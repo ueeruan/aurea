@@ -12,6 +12,7 @@
     <string name="curve_type_steps">Steps</string>
     <string name="curve_type_repeat">Repeat</string>
     <string name="curve_type_pingpong">Ping-pong</string>
+    <string name="curve_type_cyclic">Cyclic</string>
     <string name="curve_type_wave">Wave</string>
     <string name="curve_type_random">Random</string>
     <string name="curve_param_steps">Steps: %1$d</string>

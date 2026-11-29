@@ -7,6 +7,7 @@
 
 #include "aurea/core/Time.hpp"
 #include "aurea/media/DecodedFrameCache.hpp"
+#include "aurea/media/MediaDuration.hpp"
 #include "aurea/media/ThumbnailService.hpp"
 #include "aurea/media/VideoSource.hpp"
 #include "aurea/playback/Playback.hpp"
@@ -361,17 +362,21 @@ AUREA_TEST(VideoSource, VariableRateSeekWaitsForPresentationInterval) {
         Status seek_to_keyframe(i64) noexcept override { index = 0; return OkStatus; }
         Status next_frame(i64 from, FrameRef& out, i64& pts, bool& eos) noexcept override {
             const i64 starts[] = {0, 500000, 510000, 600000};
-            out.reset(); eos = index == 3; pts = starts[index];
-            if (eos) return OkStatus;
-            auto frame = frame_at(pts); frame->durationUs = starts[index + 1] - pts;
-            ++index;
+            out.reset();
+            if (index == 3) { pts = starts[2]; eos = true; return OkStatus; }
+            pts = starts[index];
+            auto frame = frame_at(pts);
+            frame->durationUs = media::presentation_duration_us(pts, starts[index + 1], 33'333);
+            eos = ++index == 3; // Some backends flag EOF with their final picture.
             if (pts >= from || frame->covers(from)) out = std::move(frame);
             return OkStatus;
         }
     };
     VideoSource source(std::make_unique<Decoder>(), MediaPriority::Export);
     source.start();
-    for (i64 time : {i64{575000}, i64{200000}, i64{505000}, i64{499999}, i64{599999}}) {
+    // After the first request reaches EOF, clear the cache and request an
+    // earlier timestamp covered by the same final picture.
+    for (i64 time : {i64{575000}, i64{550000}, i64{200000}, i64{505000}, i64{499999}, i64{599999}}) {
         source.cache().clear();
         source.request({time, DecodeMode::Still, 0, 1});
         AUREA_CHECK(source.wait_for(time, 1500));
@@ -1145,6 +1150,19 @@ AUREA_TEST(Thumbnail, ServiceDecodesAsyncAndCaches) {
     // Mesmo balde de 250 ms: vem do cache, sem abrir decoder novo.
     AUREA_CHECK(svc.video(7, a, 1'100'000, 24, img));
     AUREA_CHECK_EQ(factory.opened.load(), 1u);
+    svc.set_playback_active(true);
+    const u32 pausedGeneration = svc.generation();
+    AUREA_CHECK(svc.video(7, a, 1'100'000, 24, img));
+    AUREA_CHECK(!svc.video(8, a, 1'000'000, 24, img));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    AUREA_CHECK_EQ(svc.generation(), pausedGeneration);
+    AUREA_CHECK_EQ(factory.opened.load(), 1u);
+    svc.set_playback_active(false);
+    const u64 resumeAt = monotonic_ns();
+    while (svc.generation() == pausedGeneration && monotonic_ns() - resumeAt < 2'000'000'000ull)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    AUREA_CHECK(svc.video(8, a, 1'000'000, 24, img));
+    AUREA_CHECK_EQ(factory.opened.load(), 2u);
     svc.stop();
 }
 
@@ -1371,7 +1389,6 @@ AUREA_TEST(VideoSource, ScrubSeekShowsTheKeyframeBeforeTheExactFrame) {
     source.stop();
 }
 
-#include "aurea/media/MediaDuration.hpp"
 // 0.2.4 (C6): duração declarada falsa não vira horas de timeline.
 AUREA_TEST(MediaDuration, DeclaredDurationFarBeyondTheLastSampleIsCut) {
     using aurea::media::reconcile_duration_us;
@@ -1385,6 +1402,23 @@ AUREA_TEST(MediaDuration, DeclaredDurationFarBeyondTheLastSampleIsCut) {
     AUREA_CHECK_EQ(reconcile_duration_us(0, 4'966'667, frame), i64{5'000'000});
     AUREA_CHECK_EQ(reconcile_duration_us(8'000'000, -1, frame), i64{8'000'000});
     AUREA_CHECK_EQ(reconcile_duration_us(-5, -1, frame), i64{0});
+}
+
+AUREA_TEST(MediaDuration, NextTimestampCoversRoundingAndVariableRateGaps) {
+    DecodedFrameCache cache;
+    cache.configure({4, 128 * 1024});
+    const i64 pts[] = {33'333, 66'667, 400'000, 433'333};
+    for (usize i = 0; i + 1 < std::size(pts); ++i) {
+        auto frame = frame_at(pts[i]);
+        frame->durationUs = media::presentation_duration_us(pts[i], pts[i + 1], 33'333);
+        AUREA_CHECK(cache.insert(std::move(frame)));
+        bool exact = false;
+        const auto selected = cache.find(pts[i + 1] - 1, 16'667, &exact);
+        AUREA_CHECK(exact && selected && selected->ptsUs == pts[i]);
+        AUREA_CHECK(selected && !selected->covers(pts[i + 1]));
+    }
+    AUREA_CHECK_EQ(media::presentation_duration_us(400'000, 400'000, 0), i64{1});
+    AUREA_CHECK_EQ(media::presentation_duration_us(400'000, 390'000, 33'333), i64{33'333});
 }
 
 // 0.3.6: MKV de 60 fps (carimbos em ms: 0, 17, 33, 50...) é 60 fps, não 58,8.

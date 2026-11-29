@@ -530,6 +530,9 @@ STBIDEF char *stbi_zlib_decode_malloc_guesssize(const char *buffer, int len, int
 STBIDEF char *stbi_zlib_decode_malloc_guesssize_headerflag(const char *buffer, int len, int initial_size, int *outlen, int parse_header);
 STBIDEF char *stbi_zlib_decode_malloc(const char *buffer, int len, int *outlen);
 STBIDEF int   stbi_zlib_decode_buffer(char *obuffer, int olen, const char *ibuffer, int ilen);
+// Aurea: also report bytes consumed by the zlib header and DEFLATE stream,
+// including the final byte's padding bits and excluding the Adler-32 trailer.
+STBIDEF int   stbi_zlib_decode_buffer_consumed(char *obuffer, int olen, const char *ibuffer, int ilen, int *consumed);
 
 STBIDEF char *stbi_zlib_decode_noheader_malloc(const char *buffer, int len, int *outlen);
 STBIDEF int   stbi_zlib_decode_noheader_buffer(char *obuffer, int olen, const char *ibuffer, int ilen);
@@ -4563,6 +4566,21 @@ STBIDEF int stbi_zlib_decode_buffer(char *obuffer, int olen, char const *ibuffer
       return (int) (a.zout - a.zout_start);
    else
       return -1;
+}
+
+STBIDEF int stbi_zlib_decode_buffer_consumed(char *obuffer, int olen, char const *ibuffer, int ilen, int *consumed)
+{
+   stbi__zbuf a;
+   a.zbuffer = (stbi_uc *) ibuffer;
+   a.zbuffer_end = (stbi_uc *) ibuffer + ilen;
+   if (!stbi__do_zlib(&a, obuffer, olen, 0, 1))
+      return -1;
+   if (consumed) {
+      int buffered = a.num_bits - (a.hit_zeof_once ? 16 : 0);
+      if (buffered < 0) return -1;
+      *consumed = (int) (a.zbuffer - (stbi_uc *) ibuffer) - buffered / 8;
+   }
+   return (int) (a.zout - a.zout_start);
 }
 
 STBIDEF char *stbi_zlib_decode_noheader_malloc(char const *buffer, int len, int *outlen)

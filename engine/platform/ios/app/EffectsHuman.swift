@@ -30,6 +30,24 @@ func fxEffectTypeId(_ key: String) -> UInt32 {
     return h
 }
 
+let fxColorStudioGradeType = fxEffectTypeId("aurea.color.studio_grade")
+let fxColorStudioLookType = fxEffectTypeId("aurea.color.studio_look")
+private let FxColorGradeType = fxEffectTypeId("aurea.color.grade")
+
+func fxColorParamSpecType(_ typeId: UInt32) -> UInt32 {
+    switch typeId {
+    case fxColorStudioGradeType, fxColorStudioLookType: return FxColorGradeType
+    default: return typeId
+    }
+}
+
+func fxColorStudioPrincipal(_ typeId: UInt32) -> [Int] {
+    switch typeId {
+    case fxColorStudioGradeType, fxColorStudioLookType: return FxTableById[typeId]?.principal ?? []
+    default: return []
+    }
+}
+
 /// A busca não distingue acento nem caixa ("saturacao" acha "Saturação").
 func fxNormalizeSearch(_ s: String) -> String {
     let folded = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
@@ -78,28 +96,194 @@ private let FxMatrixLabels = [
 /// A TABELA. A ordem da declaração é a ordem do catálogo (não depende do
 /// idioma — ordenar pelo nome traduzido reordenaria a lista ao trocar de
 /// língua).
+private let FxCopyParams = Dictionary(uniqueKeysWithValues: [
+        "fxl_count", "repeat_distribution", "fxl_spacing", "fxl_columns",
+        "fxl_radius", "copies_end_layout", "copies_morph", "fxl_rotation_per_copy",
+        "copies_scale", "copies_scatter_xyz", "copies_scatter_angle", "fxl_seed",
+        "copies_focus", "copies_focus_radius", "copies_focus_scale", "copies_progress",
+        "copies_stagger_width", "copies_color_start", "copies_color_end", "copies_color_mix",
+        "copies_data_toggle", "copies_data_scale",
+    ].enumerated().map { (index, key) in (index, FxParamHuman(label: key)) })
+private let FxCopyKeywords = "replicator repeater array randomize proximity stagger color copies morph layout data repetir duplicar copias dispersar animar"
+private let FxCopyEffectTypes = Set(["aurea.3d.replicator", "aurea.repeat.arrange"].map { fxEffectTypeId($0) })
+func fxIsCopyLayoutEffect(_ type: UInt32) -> Bool { FxCopyEffectTypes.contains(type) }
+
+private let FxColorGradeParams: [Int: FxParamHuman] = [
+    1: FxParamHuman(label: "grade_temperature", decimals: 0),
+    2: FxParamHuman(label: "grade_tint", decimals: 0),
+    3: FxParamHuman(label: "grade_exposure", suffix: "EV", decimals: 2),
+    4: FxParamHuman(label: "grade_contrast", decimals: 0),
+    11: FxParamHuman(label: "grade_saturation", decimals: 0),
+    12: FxParamHuman(label: "grade_vibrance", decimals: 0),
+    76: FxParamHuman(label: "grade_intensity", decimals: 0),
+]
+
+private let FxPsykoParams = Dictionary(uniqueKeysWithValues: [
+    "fx_intensidade", "fx_frequencia", "psyko_color_cycles", "fxl_phase", "fxl_phase_speed",
+    "psyko_source_detail", "fx_saturacao", "fx_brilho",
+].enumerated().map { ($0.offset, FxParamHuman(label: $0.element)) })
+
 private let FxTable: [(key: String, effect: FxEffectHuman)] = [
+    ("aurea.stylize.psyko_blobs", FxEffectHuman(
+        keywords: "psyko blobs s_psykoblobs psychedelic color cycles manchas cores psicodelico",
+        principal: [0, 1, 2, 3, 4], params: FxPsykoParams.merging(
+            [8: FxParamHuman(label: "fxl_seed"), 9: FxParamHuman(label: "fxl_pattern_detail")]) { _, new in new })),
+    ("aurea.stylize.psyko_stripes", FxEffectHuman(
+        keywords: "psyko stripes strips psykostrips s_psykostripes psychedelic color cycles listras faixas cores psicodelico",
+        principal: [0, 1, 8, 2, 3, 4], params: FxPsykoParams.merging(
+            [8: FxParamHuman(label: "fxl_pattern_rotation")]) { _, new in new })),
+    ("aurea.3d.replicator", FxEffectHuman(name: "fx_model_repeat", keywords: FxCopyKeywords, params: FxCopyParams)),
+    ("aurea.repeat.arrange", FxEffectHuman(name: "fx_copy_arrange", keywords: FxCopyKeywords, params: FxCopyParams)),
+    ("aurea.3d.toon", FxEffectHuman(name: "fx_model_toon", keywords: "cel toon cartoon anime pintura faixas modelo",
+        params: [0: FxParamHuman(label: "toon_bands")])),
+    ("aurea.transition.ink_bloom", FxEffectHuman(name: "fx_ink_bloom", keywords: "nanquim tinta ink bloom drip splatter spill mancha revelar respingo",
+        principal: [0, 1, 2, 3, 4, 7, 5, 6],
+        params: [0: FxParamHuman(label: "ink_expansion"), 1: FxParamHuman(label: "fxl_mode"),
+                 2: FxParamHuman(label: "fxl_center"), 3: FxParamHuman(label: "ink_drops"),
+                 4: FxParamHuman(label: "ink_fibers"), 5: FxParamHuman(label: "fxl_softness"),
+                 6: FxParamHuman(label: "fxl_seed"), 7: FxParamHuman(label: "ink_color")])),
+    ("aurea.transition.radial_wipe_reference", FxEffectHuman(name: "fx_ref_radial_wipe_name",
+        keywords: "radial wipe varredura abertura circular horario anti horario both", principal: [0, 1, 2, 3, 4],
+        params: [4: FxParamHuman(scale: 1, suffix: "px", decimals: 1)])),
+    ("aurea.blur.fast_blur_reference", FxEffectHuman(name: "fx_ref_fast_blur_name", keywords: "fast blur desfoque rapido horizontal vertical", principal: [0, 1, 2],
+        params: [0: FxParamHuman(scale: 1, suffix: "px", decimals: 1)])),
+    // AE reference batch A.
+    ("aurea.blur.radial_blur_reference", FxEffectHuman(name: "fx_name_radial_blur",
+        keywords: "desfoque radial radial blur zoom blur spin giro rotacional velocidade after effects", principal: [0, 1, 2, 3, 4],
+        params: [0: FxParamHuman(decimals: 1), 4: FxParamHuman(decimals: 0)])),
+    ("aurea.transition.card_wipe_reference", FxEffectHuman(name: "fx_ref_card_wipe_name",
+        keywords: "card wipe abertura de cartao cartoes cartas virar flip transicao 3d after effects", principal: [0, 1, 4, 5, 7, 9])),
+    ("aurea.3d.card_dance_reference", FxEffectHuman(name: "fx_ref_card_dance_name",
+        keywords: "card dance danca de cartas cartoes gradiente 3d grade mosaico after effects", principal: [1, 2, 4, 6, 7])),
+    ("aurea.time.posterize_reference", FxEffectHuman(name: "fx_name_posterize_time",
+        keywords: "posterize time posterizar tempo taxa quadros stop motion animacao after effects", principal: [0],
+        params: [0: FxParamHuman(label: "fx_quadros_segundo", suffix: "fps", decimals: 2)])),
+    ("aurea.time.time_displacement_reference", FxEffectHuman(name: "fx045d_name_time_displacement",
+        keywords: "time displacement deslocamento no tempo deslocamento temporal slit scan fenda atraso mapa luminancia brilho after effects ae",
+        principal: [0, 1, 2, 3], params: [1: FxParamHuman(decimals: 2), 2: FxParamHuman(decimals: 2)])),
+    ("aurea.stylize.radial_shadow_reference", FxEffectHuman(name: "aefx_name_radial_shadow",
+        keywords: "radial shadow sombra radial luz pontual projetada after effects", principal: [0, 1, 2, 3, 4, 5, 6, 7, 8])),
+    ("aurea.distort.upscale_reference", FxEffectHuman(name: "aefx_name_upscale",
+        keywords: "upscale ampliar ampliacao preservacao detalhes super resolucao escala aumentar resolucao sd hd after effects", principal: [0, 3])),
+    // AE reference batch C.
+    ("aurea.generate.extrude_reference", FxEffectHuman(name: "refc_extrude_name",
+        keywords: "extrude extrusao vetor texto forma mascara 3d ponto de fuga camera plugin everything", principal: [2, 4, 5, 10, 14, 15])),
+    ("aurea.ai.depth_field_reference", FxEffectHuman(name: "refc_depth_field_name",
+        keywords: "depth of field profundidade de campo desfoque foco plano focal ia after effects", principal: [0, 1, 2, 3])),
+    ("aurea.distort.smear_mask_reference", FxEffectHuman(name: "refc_smear_name",
+        keywords: "smear mancha mascara origem limite esticar deformar after effects", principal: [0, 1, 2, 3, 4, 5, 6, 7])),
+    ("aurea.glitch.glitchify_reference", FxEffectHuman(name: "fx_name_glitchify",
+        keywords: "glitchify glitch defeito digital transicao canal corrupcao fatia bloco compressao cinema spice", principal: [0, 1, 2, 3])),
+    ("aurea.stylize.drop_shadow_reference", FxEffectHuman(name: "fx_name_drop_shadow", keywords: "drop shadow sombra projetada distancia suavidade", principal: [0, 1, 2, 3, 4, 5],
+        params: [1: FxParamHuman(scale: 1, suffix: "%", decimals: 0), 2: FxParamHuman(suffix: "°", decimals: 0),
+            3: FxParamHuman(scale: 1, suffix: "px", decimals: 1), 4: FxParamHuman(scale: 1, suffix: "px", decimals: 1)])),
+    ("aurea.blur.sharpen_reference", FxEffectHuman(name: "fx_name_sharpen", keywords: "sharpen nitidez detalhe", principal: [0])),
+    ("aurea.stylize.find_edges_reference", FxEffectHuman(name: "fx_name_find_edges", keywords: "find edges detectar bordas contorno", principal: [0, 1])),
+    ("aurea.transition.block_dissolve_reference", FxEffectHuman(name: "fx_ref_block_name", keywords: "block dissolve dissolver blocos transicao", principal: [0, 1, 2, 3, 4])),
+    ("aurea.distort.wave_warp_reference", FxEffectHuman(name: "fx_name_wave_warp", keywords: "wave warp onda senoide agua", principal: [0, 1, 2, 3, 4, 5, 6, 7],
+        params: [4: FxParamHuman(scale: 1, suffix: "Hz", decimals: 2)])),
+    ("aurea.distort.turbulent_displace_reference", FxEffectHuman(name: "fx_name_turbulent_displace", keywords: "turbulent displace turbulencia ruido calor agua", principal: [0, 1, 2, 3, 4, 5],
+        params: [0: FxParamHuman(label: "fxl_displacement_type"), 4: FxParamHuman(scale: 1, suffix: "", decimals: 1)])),
     ("aurea.stylize.pixel_encoder", FxEffectHuman(keywords: "pixel encoder pixel_encoder megakrunch ascii letras grunge", principal: [0, 1, 2, 3, 4])),
     ("aurea.stylize.pix_dither", FxEffectHuman(keywords: "pixdither pix dither pontilhado paleta atkinson bayer", principal: [0, 1, 2])),
     ("aurea.time.low_fps", FxEffectHuman(keywords: "low fps stop motion travado quadros choppy tremido", principal: [0, 1, 3])),
     ("aurea.light.glow_scan", FxEffectHuman(keywords: "glow scan varredura scanner faixa de luz brilho light sweep shine logo", principal: [0, 1, 5, 8])),
+    ("aurea.color.luma_posterize", FxEffectHuman(name: "fx_name_refined_posterize", keywords: "posterize")),
+    ("aurea.color.luma_hue_cycle", FxEffectHuman(name: "fx_name_refined_pseudocolor", keywords: "pseudocolor")),
+    ("aurea.color.silver_retention", FxEffectHuman(name: "fx_name_refined_bleachbypass", keywords: "bleachbypass")),
+    ("aurea.stylize.optical_vignette", FxEffectHuman(name: "fx_name_refined_vignette", keywords: "vignette")),
+    ("aurea.blur.photographic", FxEffectHuman(name: "fx_name_refined_blur", keywords: "blur")),
+    ("aurea.blur.rgb_channels", FxEffectHuman(name: "fx_name_refined_blurchannels", keywords: "blurchannels")),
+    ("aurea.blur.chroma_luma", FxEffectHuman(name: "fx_name_refined_blurchroma", keywords: "blurchroma")),
+    ("aurea.blur.photographic_direction", FxEffectHuman(name: "fx_name_refined_blurdirectional", keywords: "blurdirectional")),
+    ("aurea.blur.transform_motion", FxEffectHuman(name: "fx_name_refined_blurmotion", keywords: "blurmotion")),
+    ("aurea.blur.prism_defocus", FxEffectHuman(name: "fx_name_refined_defocusprism", keywords: "defocusprism")),
+    ("aurea.blur.edge_masked", FxEffectHuman(name: "fx_name_refined_edgeblur", keywords: "edgeblur")),
+    ("aurea.blur.detail_sharpen", FxEffectHuman(name: "fx_name_refined_sharpen", keywords: "sharpen")),
+    ("aurea.blur.soft_focus", FxEffectHuman(name: "fx_name_refined_softfocus", keywords: "softfocus")),
+    ("aurea.light.chromatic_halo", FxEffectHuman(name: "fx_name_refined_glow", keywords: "glow")),
+    ("aurea.light.shadow_halo", FxEffectHuman(name: "fx_name_refined_glowdarks", keywords: "glowdarks")),
+    ("aurea.light.outline_halo", FxEffectHuman(name: "fx_name_refined_glowedges", keywords: "glowedges")),
+    ("aurea.stylize.sinusoidal_scanlines", FxEffectHuman(name: "fx_name_refined_scanlines", keywords: "scanlines")),
+    ("aurea.stylize.sinusoidal_scanlines_mono", FxEffectHuman(name: "fx_name_refined_scanlinesmono", keywords: "scanlinesmono")),
+    ("aurea.stylize.radial_screen", FxEffectHuman(name: "fx_name_refined_halftone", keywords: "halftone")),
+    ("aurea.stylize.radial_screen_color", FxEffectHuman(name: "fx_name_refined_halftonecolor", keywords: "halftonecolor")),
+    ("aurea.stylize.chromatic_edges", FxEffectHuman(name: "fx_name_refined_edgedetect", keywords: "edgedetect")),
+    ("aurea.distort.optical_fisheye", FxEffectHuman(name: "fx_name_refined_warpfisheye", keywords: "warpfisheye")),
+    ("aurea.distort.optical_lens", FxEffectHuman(name: "fx_name_refined_warpmagnify", keywords: "warpmagnify")),
+    ("aurea.distort.repeated_transform", FxEffectHuman(name: "fx_name_refined_warprepeat", keywords: "warprepeat")),
+    ("aurea.transition.circular_aperture", FxEffectHuman(name: "fx_name_refined_wipecircle", keywords: "wipecircle")),
+    ("aurea.distort.projective_pin", FxEffectHuman(name: "fx_name_refined_warpcornerpin", keywords: "warpcornerpin")),
+    ("aurea.distort.plane_perspective", FxEffectHuman(name: "fx_name_refined_warpperspective", keywords: "warpperspective")),
+    ("aurea.stylize.photographic_grain", FxEffectHuman(name: "fx_name_refined_grain", keywords: "grain")),
+    ("aurea.distort.refraction", FxEffectHuman(name: "fx_name_refined_distort", keywords: "distort")),
+    ("aurea.distort.refraction_rgb", FxEffectHuman(name: "fx_name_refined_distortrgb", keywords: "distortrgb")),
+    ("aurea.light.exposure_streaks", FxEffectHuman(name: "fx_name_refined_streaks", keywords: "streaks")),
+    ("aurea.stylize.jpeg_compression_damage", FxEffectHuman(name: "fx_name_refined_jpegdamage", keywords: "jpegdamage")),
+    ("aurea.light.spectral_glint", FxEffectHuman(name: "fx_name_refined_glint", keywords: "glint")),
+    ("aurea.light.diffraction_glare", FxEffectHuman(name: "fx_name_refined_glare", keywords: "glare")),
+    ("aurea.light.outline_rays", FxEffectHuman(name: "fx_name_refined_edgerays", keywords: "edgerays")),
+    ("aurea.stylize.photochemical_film_damage", FxEffectHuman(name: "fx_name_refined_filmdamage", keywords: "filmdamage")),
+    ("aurea.light.spectral_aura", FxEffectHuman(name: "fx_name_refined_glowaura", keywords: "glowaura")),
+    ("aurea.light.displaced_halo", FxEffectHuman(name: "fx_name_distance_halo", keywords: "distance halo brilho contorno faixa")),
+    ("aurea.light.multiscale_glow", FxEffectHuman(name: "fx_name_multiscale_glow", keywords: "multiscale glow brilho escala fino largo bloom")),
+    ("aurea.light.prismatic_glints", FxEffectHuman(name: "fx_name_prismatic_glints", keywords: "prismatic glints reflexos dispersao prisma rainbow")),
+    ("aurea.light.light_leak", FxEffectHuman(name: "fx_name_light_leak", keywords: "light leak vazamento luz filme pelicula")),
+    ("aurea.stylize.film_profile_grain", FxEffectHuman(name: "fx_name_film_profile_grain", keywords: "grain ruido grao pelicula film profile")),
+    ("aurea.transition.blur_dissolve", FxEffectHuman(name: "fx_name_blur_dissolve", keywords: "blur dissolve dissolucao desfoque transicao")),
+    ("aurea.color.space_transform", FxEffectHuman(name: "fx_name_space_transform", keywords: "ocio aces color space transform transformacao espaco cor srgb p3")),
+    ("aurea.distort.sine_waves", FxEffectHuman(name: "fx_name_sine_waves", keywords: "sine waves ondas senoidais frequencia amplitude wave warp")),
+    ("aurea.blur.motion_curves", FxEffectHuman(name: "fx_name_motion_curve_blur", keywords: "blurmocurves motion curve blur desfoque curvas movimento obturador")),
+    ("aurea.distort.polar_kaleidoscope", FxEffectHuman(name: "fx_name_polar_kaleidoscope", keywords: "kaleidopolar caleidoscopio polar cilindro fatias espelho")),
+    ("aurea.color.duotone", FxEffectHuman(name: "fx_name_duotone", keywords: "duotone duotonico cor tons luma")),
+    ("aurea.color.quadtone", FxEffectHuman(name: "fx_name_four_tones", keywords: "quadtone quatro tons quad tone gradiente luminancia")),
+    ("aurea.blur.rack_defocus", FxEffectHuman(name: "fx_name_rack_focus", keywords: "rack defocus lens foco rack focus bokeh transicao")),
+    ("aurea.light.rainbow_halo", FxEffectHuman(name: "fx_name_refined_glowrainbow", keywords: "glowrainbow")),
+    ("aurea.light.glow_rings", FxEffectHuman(name: "fx_name_refined_glowrings", keywords: "glowrings")),
+    ("aurea.stylize.analog_tape_damage", FxEffectHuman(name: "fx_name_refined_vhsdamage", keywords: "vhsdamage")),
+    ("aurea.color.soft_rgb_threshold", FxEffectHuman(
+        name: "fx_name_soft_rgb_threshold",
+        keywords: "threshold limiar contraste rgb canais",
+        principal: [0, 1, 2, 6],
+        params: [
+            0: FxParamHuman(label: "fx_limite"),
+            1: FxParamHuman(label: "fx_suavidade"),
+            2: FxParamHuman(label: "fx_soft_rgb_threshold_offset"),
+            3: FxParamHuman(label: "fx_soft_rgb_threshold_red"),
+            4: FxParamHuman(label: "fx_soft_rgb_threshold_green"),
+            5: FxParamHuman(label: "fx_soft_rgb_threshold_blue"),
+            6: FxParamHuman(label: "fx_saturacao"),
+        ])),
+    ("aurea.color.solarize", FxEffectHuman(
+        name: "fx_name_solarize",
+        keywords: "solarize solarizar negativo inversão",
+        params: [
+            0: FxParamHuman(label: "fx_limite"),
+            1: FxParamHuman(label: "fx_saturacao"),
+            2: FxParamHuman(label: "fx_inverter"),
+            3: FxParamHuman(label: "fx_brilho"),
+            4: FxParamHuman(label: "fx_sombras"),
+        ])),
     ("aurea.color.threshold", FxEffectHuman(keywords: "threshold limiar limite preto e branco duas cores 2 cores", principal: [0, 1])),
     ("aurea.color.posterize", FxEffectHuman(keywords: "posterize posterizar niveis tons reduzir cores", principal: [0, 1])),
     ("aurea.color.palettize", FxEffectHuman(keywords: "palettize paleta gameboy game boy nes pico-8 cga lospec gimp gpl hex retro pontilhado dither oklab", principal: [0, 2, 4])),
     ("aurea.glitch.video_glitch", FxEffectHuman(keywords: "bcc glitch video continuum blocos flicker tremor", principal: [0, 1, 2, 3, 55])),
     ("aurea.distort.displace_transform", FxEffectHuman(keywords: "displace displacer pro mapa escala rotacao aberracao", principal: [0, 1, 2, 3, 4], params: [1: FxParamHuman(label: "fx_deslocamento"), 2: FxParamHuman(label: "fx_escala")])),
     ("aurea.light.starglow", FxEffectHuman(keywords: "starglow trapcode estrela brilho star raios shimmer", principal: [0, 1, 2, 9, 15], params: [0: FxParamHuman(label: "fx_comprimento")])),
-    ("aurea.distort.lens_gradient", FxEffectHuman(keywords: "s_distort sapphire distort lente lens refracao matte", principal: [0, 2, 4, 5, 6])),
+    ("aurea.distort.lens_gradient", FxEffectHuman(name: "fx_name_map_refraction", keywords: "distort lente lens refracao matte", principal: [0, 2, 4, 5, 6])),
     ("aurea.transition.wipe_flux", FxEffectHuman(keywords: "wipeflux s_wipeflux sapphire fluxo bolhas transicao", principal: [0, 1, 3, 8, 9], params: [5: FxParamHuman(scale: 1, suffix: "", decimals: 3)])),
-    ("aurea.transition.wipe_plasma", FxEffectHuman(keywords: "wipeplasma s_wipeplasma sapphire plasma filamentos transicao", principal: [0, 1, 3, 8, 9], params: [5: FxParamHuman(scale: 1, suffix: "", decimals: 3)])),
+    ("aurea.transition.wipe_plasma", FxEffectHuman(name: "fx_name_plasma_wipe", keywords: "wipeplasma plasma filamentos transicao", principal: [0, 1, 3, 8, 9], params: [5: FxParamHuman(scale: 1, suffix: "", decimals: 3)])),
+    ("aurea.move.autobeat", FxEffectHuman(keywords: "beat batida audio música music pulso sync", principal: [0, 1, 2, 3])),
     ("aurea.move.path", FxEffectHuman(name: "beta_move_path", keywords: "move along path caminho vetor trajetória percurso orientar", principal: [0, 1, 2, 3, 4, 5])),
     ("aurea.distort.bender", FxEffectHuman(name: "fx_name_bender", keywords: "bender bend curve curvar pontos", principal: [0, 1, 2, 3])),
     ("aurea.distort.bend", FxEffectHuman(name: "fx_name_bend", keywords: "bend fold dobra papel", principal: [0, 1, 2, 5])),
     ("aurea.distort.curl", FxEffectHuman(name: "fx_name_curl", keywords: "curl roll enrolar cilindro", principal: [0, 1, 2, 3, 6])),
     ("aurea.distort.page_turn", FxEffectHuman(name: "fx_name_page_turn", keywords: "page turn pagina papel cc", principal: [0, 1, 2, 3, 8])),
     ("aurea.distort.mesh_warp", FxEffectHuman(name: "fx_name_mesh_warp", keywords: "mesh warp malha deformacao grade bezier entortar", principal: [0, 1, 2])),
-    ("aurea.distort.puppet", FxEffectHuman(name: "fx_name_puppet", keywords: "puppet fantoche pino pin marionete rig personagem deformar arap", principal: [0, 1, 2])),
-    ("aurea.distort.headbop", FxEffectHuman(name: "fx_name_headbop", keywords: "headbop head bop cabeça balançar batida musica ritmo danca dancar pessoa beat nod groove", principal: [0, 1, 2, 3, 13], futurePaid: true)),
+    ("aurea.distort.puppet", FxEffectHuman(name: "fx_name_puppet", keywords: "puppet fantoche pino pin marionete rig autorig 2d autoanimacao png personagem deformar arap", principal: [0, 1, 2])),
+    ("aurea.rig.face", FxEffectHuman(name: "fx_name_face_rig", keywords: "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d", principal: [0, 1, 2, 3, 4, 5])),
+    ("aurea.rig.part", FxEffectHuman(name: "fx_name_face_rig_part", keywords: "rig parte live2d camada profundidade controle", principal: [1, 2])),
+    ("aurea.distort.headbop", FxEffectHuman(name: "fx_name_headbop", keywords: "headbop head bop cabeça balançar batida musica ritmo danca dancar pessoa beat nod groove", principal: [0, 1, 2, 3, 13])),
     ("aurea.distort.liquid_glass", FxEffectHuman(name: "fx_name_liquid_glass", keywords: "liquid glass vidro liquido lente refracao glassmorphism", principal: [0, 1, 2, 3, 5])),
     ("aurea.transition.noise_dissolve", FxEffectHuman(name: "fx_name_noise_dissolve", keywords: "dissolve dissolver ruido queimar desintegrar", principal: [0, 1, 3, 8, 10])),
     ("aurea.stylize.eight_bit", FxEffectHuman(name: "fx_name_eight_bit", keywords: "8 bit 8bit pixel retro dither pontilhado game", principal: [0, 1, 2, 3])),
@@ -125,12 +309,17 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     // Efeitos 3D (beta 12/10/2026): partes do objeto 3D, Shatter e Stroke.
     ("aurea.3d.part_transform", FxEffectHuman(name: "fx3d_name_part_transform",
         keywords: "animar parte 3d animate part mover girar escala objeto modelo forma keyframe peca", principal: Array(0...7))),
+    ("aurea.3d.spacing", FxEffectHuman(name: "fx3d_name_spacing", principal: [0])),
     ("aurea.3d.part_hide", FxEffectHuman(name: "fx3d_name_part_hide",
         keywords: "esconder partes 3d hide parts sumir ocultar visibilidade objeto modelo forma peca", principal: Array(0...3))),
     ("aurea.3d.part_texture", FxEffectHuman(name: "fx3d_name_part_texture",
         keywords: "trocar textura 3d swap texture imagem image material parte objeto modelo forma galeria", principal: Array(0...3))),
     ("aurea.3d.shatter", FxEffectHuman(name: "fx3d_name_shatter",
         keywords: "3d shatter quebrar estilhacar explodir explosao pecas vidro cacos shatter break glass", principal: [0, 1, 2, 4, 5, 3])),
+    // Explosão (aurea.3d.explode): o objeto 3D inteiro (modelo, forma, texto 3D) em pedaços. Pago (HyperEffectGate).
+    ("aurea.3d.explode", FxEffectHuman(name: "fx3d_name_explode",
+        keywords: "explosao explodir explode explosion fratura fracture estilhacar shatter pedacos fragments desintegrar disintegrate montar assemble 3d modelo texto forma",
+        principal: [0, 1, 4, 7, 9, 12, 14, 19])),
     ("aurea.3d.stroke", FxEffectHuman(name: "fx3d_name_stroke",
         keywords: "3d stroke traco linha contorno caminho mascara circulo espiral neon trapcode write on", principal: [0, 1, 3, 4, 5, 9])),
     // --- Pacote CC (CCEffects.cpp e irmãos): o nome "CC" fica só na busca ---
@@ -374,6 +563,14 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             15: FxParamHuman(label: "fx_angulo_canal_3", suffix: "°", decimals: 0),
             16: FxParamHuman(label: "fx_angulo_canal_4", suffix: "°", decimals: 0),
         ])),
+    ("aurea.blur.median", FxEffectHuman(
+        name: "fx_name_median_filter",
+        keywords: "median mediana mediano ruido limpar denoise",
+        params: [
+            0: FxParamHuman(label: "fxl_radius_x", suffix: "px", decimals: 1),
+            1: FxParamHuman(label: "fxl_radius_y", suffix: "px", decimals: 1),
+            2: FxParamHuman(label: "fx_intensidade", decimals: 0),
+        ])),
     ("aurea.stylize.minimax", FxEffectHuman(
         name: "fx_name_minimax",
         keywords: "minimax dilatar erodir morfologia matte afinar engrossar",
@@ -424,8 +621,8 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             7: FxParamHuman(label: "fx_mistura", decimals: 0),
         ])),
     ("aurea.distort.turbulence", FxEffectHuman(
-        name: "fx_name_turbulence",
-        keywords: "turbulencia displacement deslocamento ruido organico fumaca turbulent displace",
+        name: "fx_name_turbulence_legacy",
+        keywords: "turbulencia displacement deslocamento ruido organico fumaca",
         principal: [12, 0, 1, 2, 4],
         params: [
             0: FxParamHuman(label: "fx_intensidade", suffix: "px", decimals: 0),
@@ -493,6 +690,12 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             7: FxParamHuman(label: "fx_halo_tela"),
             10: FxParamHuman(label: "fx_so_brilho"),
             11: FxParamHuman(label: "fx_estouro", decimals: 0),
+            22: FxParamHuman(label: "fxl_radius", suffix: "px", decimals: 0),
+            23: FxParamHuman(label: "fxl_exposure", suffix: "x", decimals: 2),
+            24: FxParamHuman(label: "fxl_threshold", suffix: "%", decimals: 0),
+            25: FxParamHuman(label: "fxl_threshold_smoothness", suffix: "%", decimals: 0),
+            47: FxParamHuman(scale: 1, suffix: "x", decimals: 2),
+            56: FxParamHuman(label: "fxl_source_opacity", suffix: "%", decimals: 0),
         ])),
     ("aurea.light.rays", FxEffectHuman(
         name: "fx_name_rays",
@@ -666,6 +869,10 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             8: FxParamHuman(label: "fx_perder_sincronia"),
             9: FxParamHuman(label: "fx_separacao_cor", suffix: "px", decimals: 0),
         ])),
+    ("aurea.glitch.signal_reference", FxEffectHuman(
+        keywords: "signal sinal glitch vhs interferencia transmissao", principal: [35, 1, 4, 5, 7])),
+    ("aurea.motion.twitch_reference", FxEffectHuman(
+        keywords: "twitch shake tremor tranco glitch", principal: [0, 1, 6, 40, 5])),
     ("aurea.glitch.cross", FxEffectHuman(
         name: "fx_name_cross_glitch",
         keywords: "cross glitch cruz transicao varredura rasgo",
@@ -706,15 +913,17 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
         name: "fx030_name_color_grade",
         keywords: "correcao de cor color grade grading lumetri resolve log slog vlog logc apple log lut rodas wheels lift gamma gain hsl curvas temperatura",
         principal: [0, 1, 2, 3, 4, 11, 12, 76],
-        params: [
-            1: FxParamHuman(label: "grade_temperature", decimals: 0),
-            2: FxParamHuman(label: "grade_tint", decimals: 0),
-            3: FxParamHuman(label: "grade_exposure", suffix: "EV", decimals: 2),
-            4: FxParamHuman(label: "grade_contrast", decimals: 0),
-            11: FxParamHuman(label: "grade_saturation", decimals: 0),
-            12: FxParamHuman(label: "grade_vibrance", decimals: 0),
-            76: FxParamHuman(label: "grade_intensity", decimals: 0),
-        ])),
+        params: FxColorGradeParams)),
+    ("aurea.color.studio_grade", FxEffectHuman(
+        name: "fx_studio_grade_name",
+        keywords: "estudio cor color studio colorista grade correcao grading balanço white balance wheels rodas curvas curves hsl exposição",
+        principal: [3, 1, 2, 4, 11, 76],
+        params: FxColorGradeParams)),
+    ("aurea.color.studio_look", FxEffectHuman(
+        name: "fx_studio_look_name",
+        keywords: "estudio cor look looks studio cc preset ffx after effects magic bullet film cinema lut color",
+        principal: [76, 70, 71],
+        params: FxColorGradeParams)),
     // Tempo amplo (0.3.0): o CC Wide Time do AE. Par do EffectsHuman.kt.
     ("aurea.time.wide_time", FxEffectHuman(
         name: "fx030_name_wide_time",
@@ -959,10 +1168,18 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
         ])),
     // Câmera lenta por vetores e desfoque calculado da filmagem (0.1.8).
     ("aurea.time.flow_retime", FxEffectHuman(
-        keywords: "twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
-        principal: [0, 1, 2, 3, 4],
-        params: [5: FxParamHuman(suffix: "%", decimals: 0)])),
+        keywords: "twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta rife neural ia ai fantasma ghosting deformacao warping замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
+        principal: [0, 1, 2, 6, 3, 4],
+        params: [5: FxParamHuman(suffix: "%", decimals: 0), 6: FxParamHuman(suffix: "%", decimals: 0)])),
     // Aprimorar (0.3.0): a restauração do Topaz (Proteus) com nome próprio.
+    ("aurea.hyper.upscale", FxEffectHuman(
+        keywords: "aurea detail melhorar qualidade upscale nitidez sharpen enhance anime resolução",
+        principal: [2, 1, 0])),
+    ("aurea.hyper.enchance", FxEffectHuman(
+        name: "hyper_preset_enchance",
+        keywords: "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen",
+        principal: [0],
+        params: [0: FxParamHuman(label: "fxl_amount", suffix: "%", decimals: 0)])),
     ("aurea.enhance.video", FxEffectHuman(
         name: "fx030e_name",
         keywords: "aprimorar enhance topaz proteus restaurar melhorar qualidade upscale ruido denoise compressao deblock nitidez sharpen halo grao grain detalhe",
@@ -1186,6 +1403,27 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             1: FxParamHuman(label: "fx_luminosidade", decimals: 0),
             2: FxParamHuman(label: "fx_saturacao", decimals: 0),
         ])),
+    ("aurea.transition.range_wipe", FxEffectHuman(
+        name: "fx_name_range_wipe",
+        keywords: "wipe linear crop reveal mask revelar recorte varredura inicio fim",
+        params: [
+            0: FxParamHuman(label: "fxl_start"),
+            1: FxParamHuman(label: "fxl_end"),
+            2: FxParamHuman(label: "fx_angulo"),
+            3: FxParamHuman(label: "fxl_softness"),
+        ])),
+    ("aurea.blur.chromatic_zoom", FxEffectHuman(
+        name: "fx_name_chromatic_zoom",
+        keywords: "chromatic zoom blur rgb aberration desfoque zoom cromatico separacao radial",
+        principal: [0, 1, 4, 5],
+        params: [
+            0: FxParamHuman(label: "fx_centro"),
+            1: FxParamHuman(label: "fx_intensidade"),
+            2: FxParamHuman(label: "fx_esticar_bordas"),
+            3: FxParamHuman(label: "fx_mistura"),
+            4: FxParamHuman(label: "fxl_rgb_separation"),
+            5: FxParamHuman(label: "fxl_adaptive_sampling"),
+        ])),
     ("aurea.blur.zoom", FxEffectHuman(
         name: "fx_name_zoom_blur",
         keywords: "zoom rastro radial lente empurrar desfoque cc fast blur cc radial fast blur radial fast blur mais claro mais escuro brightest darkest",
@@ -1251,6 +1489,24 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             2: FxParamHuman(label: "fx_opacidade", decimals: 0),
         ])),
     // --- IA ---
+    ("aurea.color.area_deep_light", FxEffectHuman(
+        name: "fx_name_area_deep_light",
+        keywords: "area deep light iluminação relight key fill cor color profundidade depth",
+        principal: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 11],
+        params: [
+            0: FxParamHuman(label: "fx_mistura"),
+            1: FxParamHuman(label: "fxdl_main"),
+            2: FxParamHuman(label: "fx_direcao"),
+            3: FxParamHuman(label: "fxl_light_height"),
+            4: FxParamHuman(label: "fxdl_diffusion"),
+            5: FxParamHuman(label: "fxl_light_color"),
+            6: FxParamHuman(label: "fxdl_fill"),
+            7: FxParamHuman(label: "fxdl_fill_color"),
+            8: FxParamHuman(label: "fxl_exposure"),
+            9: FxParamHuman(label: "fx_contraste"),
+            10: FxParamHuman(label: "fx_saturacao"),
+            11: FxParamHuman(label: "fxdl_use_depth"),
+        ])),
     ("aurea.ai.depth_map", FxEffectHuman(
         name: "fx_name_depth_map",
         keywords: "profundidade depth mapa ia ai midas distancia perto longe z matte fundo",
@@ -1570,7 +1826,21 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.generate.particular", FxEffectHuman(
         name: "afx_name_particular",
         keywords: "particulas particles particular emissor emitter neve snow chuva rain fogo fire faiscas sparks fogos fireworks poeira dust bokeh cc rainfall snowfall particle world",
-        principal: [0, 9, 13, 15, 22, 24, 27, 32, 33, 35, 38])),
+        principal: [48, 52, 0, 9, 13, 15, 22, 24, 27, 32, 33, 35, 38],
+        params: [
+            48: FxParamHuman(label: "particular_shape"),
+            52: FxParamHuman(label: "particle_emission"),
+            53: FxParamHuman(label: "particle_path_layer"),
+            54: FxParamHuman(label: "particle_sprite_layer"),
+            55: FxParamHuman(label: "particle_form_x"),
+            56: FxParamHuman(label: "particle_form_y"),
+            57: FxParamHuman(label: "particle_form_z"),
+            58: FxParamHuman(label: "particle_disperse"),
+            59: FxParamHuman(label: "particle_size_curve"),
+            60: FxParamHuman(label: "particle_opacity_curve"),
+            61: FxParamHuman(label: "particle_use_life_gradient"),
+            62: FxParamHuman(label: "particle_life_gradient"),
+        ])),
     // --- 0.4.5: pedidos de usuários. Nomes de produtos de terceiros (Light Wrap
     // dos compositores, Magic Bullet Looks, Ballpoint/Dust dos pacotes de
     // transição) só como palavras de busca, como no pacote CC. Mesmos
@@ -1945,7 +2215,8 @@ func fxParamDisplay(_ typeId: UInt32, _ s: FxParamSlot) -> FxParamDisplay {
 /// Os parâmetros visíveis de um efeito em PRINCIPAIS (na ordem da tabela) e
 /// AVANÇADOS (na ordem do motor).
 func fxSplitPrincipal(_ typeId: UInt32, _ visible: [FxParamSlot]) -> (main: [FxParamSlot], rest: [FxParamSlot]) {
-    guard let wanted = FxTableById[typeId]?.principal else {
+    let referenceGlow = typeId == fxEffectTypeId("aurea.light.deep_glow") && visible.contains { $0.index >= 22 }
+    guard let wanted = referenceGlow ? [22, 23, 24, 25, 56] : FxTableById[typeId]?.principal else {
         if visible.count <= FX_SHOW_ALL_UP_TO { return (visible, []) }
         return (Array(visible.prefix(FX_DEFAULT_PRINCIPAL)), Array(visible.dropFirst(FX_DEFAULT_PRINCIPAL)))
     }
@@ -1999,7 +2270,8 @@ struct FxLayout {
 /// o de sempre (principais e "Avançado", `fxSplitPrincipal`). Com seção: as
 /// linhas soltas na ordem dos índices e cada seção (com pelo menos uma linha
 /// além do interruptor) na ordem do ordinal — as seções substituem o "Avançado".
-func fxEffectLayout(_ typeId: UInt32, _ visible: [EffectParamItem]) -> FxLayout {
+/// Os estúdios de cor trazem os controles principais para o topo e mantêm os demais nas seções.
+func fxEffectLayout(_ typeId: UInt32, _ visible: [EffectParamItem], quickControls: [Int] = []) -> FxLayout {
     guard visible.contains(where: { $0.section > 0 }) else {
         let slots = visible.map { FxParamSlot(index: Int($0.index), type: Int($0.type), min: $0.minValue, max: $0.maxValue,
                                               label: $0.label, unit: $0.unit, enumLabels: $0.enumLabels) }
@@ -2007,8 +2279,9 @@ func fxEffectLayout(_ typeId: UInt32, _ visible: [EffectParamItem]) -> FxLayout 
         let byIndex = Dictionary(visible.map { (Int($0.index), $0) }, uniquingKeysWith: { first, _ in first })
         return FxLayout(main: groups.main.compactMap { byIndex[$0.index] }, advanced: groups.rest.compactMap { byIndex[$0.index] }, sections: [])
     }
-    let loose = visible.filter { $0.section <= 0 }.sorted { $0.index < $1.index }
-    let grouped = Dictionary(grouping: visible.filter { $0.section > 0 }, by: \.section)
+    let remaining = quickControls.isEmpty ? visible : visible.filter { !quickControls.contains(Int($0.index)) }
+    let loose = remaining.filter { $0.section <= 0 }.sorted { $0.index < $1.index }
+    let grouped = Dictionary(grouping: remaining.filter { $0.section > 0 }, by: \.section)
     let sections: [FxSection] = grouped.keys.sorted().compactMap { ordinal in
         guard let members = grouped[ordinal], let head = members.first else { return nil }
         let toggle = members.first { Int($0.index) == head.sectionToggle && Int($0.type) == fxParamBool }
@@ -2016,7 +2289,9 @@ func fxEffectLayout(_ typeId: UInt32, _ visible: [EffectParamItem]) -> FxLayout 
         guard !rows.isEmpty else { return nil }
         return FxSection(ordinal: ordinal, key: head.sectionId, label: head.sectionLabel, toggle: toggle, open: head.sectionOpen, params: rows)
     }
-    return FxLayout(main: loose, advanced: [], sections: sections)
+    guard !quickControls.isEmpty else { return FxLayout(main: loose, advanced: [], sections: sections) }
+    let byIndex = Dictionary(visible.map { (Int($0.index), $0) }, uniquingKeysWith: { first, _ in first })
+    return FxLayout(main: quickControls.compactMap { byIndex[$0] }, advanced: loose, sections: sections)
 }
 
 /// A seção recolhida que contém o parâmetro `param` (0 = nenhuma).
@@ -2082,6 +2357,7 @@ func fxEffectCategoryLabel(_ category: String) -> String {
     case "texto": return AureaText.t("panel_texto")
     case "rastreio": return AureaText.t("panel_rastreio")
     case "mascara": return AureaText.t("sh_dock_mask")
+    case "ferramentas": return AureaText.t("fn_group_aurea_tools")   // funções do AUREA (13/11/2026)
     // Efeitos mais novos publicam a categoria em inglês: traduz igual.
     case "distort": return AureaText.t("cat_distort")
     case "light": return AureaText.t("cat_light")
@@ -2145,11 +2421,14 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
         out[fxEffectTypeId(key)] = (description, targets, keywords)
     }
     put("aurea.transform", "fx_desc_transform")
+    put("aurea.transition.radial_wipe_reference", "fx_ref_radial_wipe_desc", FxVisualTargets)
     put("aurea.color.exposure", "fx_desc_color_exposure")
     put("aurea.color.brightness_contrast", "fx_desc_color_brightness_contrast")
     put("aurea.color.saturation", "fx_desc_color_saturation")
     put("aurea.color.tint", "fx_desc_color_tint")
     put("aurea.color.threshold", "fx_desc_color_threshold")
+    put("aurea.color.soft_rgb_threshold", "fx_desc_soft_rgb_threshold")
+    put("aurea.color.solarize", "fx_desc_solarize")
     put("aurea.color.posterize", "fx_desc_color_posterize")
     put("aurea.color.palettize", "fx_desc_color_palettize")
     put("aurea.light.glow_scan", "fx_desc_light_glow_scan")
@@ -2159,6 +2438,18 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.color.curves", "fx_desc_color_curves")
     put("aurea.blur.gaussian", "fx_desc_blur_gaussian")
     put("aurea.blur.sharpen", "fx_desc_blur_sharpen")
+    put("aurea.blur.sharpen_reference", "fx_desc_blur_sharpen")
+    put("aurea.blur.fast_blur_reference", "fx_desc_blur_gaussian")
+    put("aurea.stylize.drop_shadow_reference", "fx_desc_stylize_drop_shadow", FxAllTargets, "drop shadow sombra projetada distancia suavidade")
+    // AE reference batch C.
+    put("aurea.generate.extrude_reference", "refc_extrude_desc", [.texto, .forma, .vetor, .imagem, .video, .preComposicao], "extrude extrusao vetor texto forma mascara 3d")
+    put("aurea.ai.depth_field_reference", "refc_depth_field_desc", [.imagem, .video, .preComposicao], "depth of field profundidade de campo desfoque foco")
+    put("aurea.distort.smear_mask_reference", "refc_smear_desc", FxAllTargets, "smear mancha mascara esticar")
+    put("aurea.glitch.glitchify_reference", "fx_desc_glitch_glitchify")
+    put("aurea.stylize.find_edges_reference", "fx_desc_stylize_find_edges")
+    put("aurea.distort.wave_warp_reference", "fx_desc_distort_wave_warp")
+    put("aurea.distort.turbulent_displace_reference", "fx_desc_distort_turbulence")
+    put("aurea.transition.block_dissolve_reference", "fx_ref_block_desc")
     put("aurea.light.glow", "fx_desc_light_glow")
     put("aurea.stylize.motion_tile", "fx_desc_stylize_motion_tile", FxVisualTargets)
     put("aurea.key.luma", "fx_desc_key_luma", FxKeyTargets)
@@ -2169,6 +2460,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.color.invert", "fx_desc_color_invert")
     put("aurea.color.colorama", "fx_desc_color_colorama")
     put("aurea.blur.unsharp", "fx_desc_blur_unsharp")
+    put("aurea.blur.median", "fx_desc_median_filter")
     put("aurea.blur.lens", "fx_desc_blur_lens")
     put("aurea.light.deep_glow", "fx_desc_light_deep_glow")
     put("aurea.light.rays", "fx_desc_light_rays")
@@ -2179,6 +2471,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.distort.warp", "fx_desc_distort_warp")
     put("aurea.distort.ripple_dissolve", "fx_desc_distort_ripple_dissolve")
     put("aurea.stylize.scanlines", "fx_desc_stylize_scanlines")
+    put("aurea.stylize.psyko_blobs", "psyko_blobs_desc")
+    put("aurea.stylize.psyko_stripes", "psyko_stripes_desc")
     put("aurea.stylize.grain", "fx_desc_stylize_grain")
     put("aurea.stylize.halftone", "fx_desc_stylize_halftone")
     put("aurea.stylize.minimax", "fx_desc_stylize_minimax")
@@ -2193,12 +2487,18 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.glitch.signal", "fx_desc_glitch_signal")
     put("aurea.glitch.cross", "fx_desc_glitch_cross")
     put("aurea.time.posterize", "fx_desc_time_posterize", FxTimeTargets, "stop motion quadros taxa travada")
+    put("aurea.transition.card_wipe_reference", "fx_ref_card_wipe_desc", FxAllTargets, "card wipe cartoes cartas virar flip transicao 3d after effects")
+    put("aurea.3d.card_dance_reference", "fx_ref_card_dance_desc", FxAllTargets, "card dance cartoes cartas gradiente 3d grade after effects")
+    put("aurea.time.posterize_reference", "fx_desc_time_posterize", FxTimeTargets, "stop motion quadros taxa travada after effects")
+    put("aurea.time.time_displacement_reference", "fx045d_desc_time_displacement", [.video, .preComposicao], "time displacement deslocamento no tempo slit scan mapa luminancia after effects")
     put("aurea.time.flow_retime", "fx_desc_time_flow_retime", [.video], "twixtor camera lenta slow motion slowmo optical flow quadros inventados interpolacao duplicados repetidos camara lenta")
     put("aurea.time.flow_motion_blur", "fx_desc_time_flow_motion_blur", [.video], "rsmb reelsmart desfoque de movimento vetores borrao")
     put("aurea.time.warp_rgb", "fx_desc_time_warp_rgb", [.video, .preComposicao, .imagem], "rgb no tempo canais separados atraso de cor")
     put("aurea.time.slice", "fx_desc_time_slice", [.video, .preComposicao], "timeslice fatias faixas tempo slit scan helice")
     put("aurea.time.wide_time", "fx030_desc_wide_time", FxAllTargets, "wide time cc tempo amplo rastro eco borrao quadros frente tras trail")
     put("aurea.color.grade", "fx030_desc_color_grade", FxAllTargets, "correcao de cor color grade grading lumetri resolve log lut rodas hsl curvas")
+    put("aurea.color.studio_grade", "fx_studio_grade_desc", FxAllTargets, "estudio cor color studio colorista grade correcao grading balanço white balance wheels rodas curvas curves hsl exposição")
+    put("aurea.color.studio_look", "fx_studio_look_desc", FxAllTargets, "estudio cor look looks studio cc preset ffx after effects magic bullet film cinema lut color")
     put("aurea.time.random_edits", "fx027_desc_random_edits", [.video, .preComposicao], "edicoes aleatorias random edits cortes embaralhar jump cut")
     put("aurea.generate.aurora", "fx030_desc_aurora", FxAllTargets, "aurora boreal northern lights ceu estrelas reflexo polar 3d camera")
     put("aurea.generate.constellation", "fx030c_desc", FxAllTargets, "constelacao plexus rede pontos linhas triangulos conexoes 3d camera")
@@ -2230,6 +2530,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.transition.box_wipe", "fx_desc_transition_box_wipe")
     put("aurea.transition.venetian_blinds", "fx_desc_transition_venetian_blinds")
     put("aurea.blur.radial", "fx_desc_blur_radial")
+    put("aurea.blur.radial_blur_reference", "fx_desc_blur_radial")
     put("aurea.distort.mirror", "fx_desc_distort_mirror", FxAllTargets, "espelhar camada mirror layer flip dois eixos sobrepor copia alight motion")
     put("aurea.transform.crop", "fx_desc_transform_crop")
     put("aurea.stylize.vignette", "fx_desc_stylize_vignette")
@@ -2247,6 +2548,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     // --- Pacote do editor antigo: o que só ele tinha ---
     put("aurea.color.fill", "fx_desc_color_fill", FxAllTargets, "preencher fill cor chapada tinta solido")
     put("aurea.color.balance_hls", "fx_desc_color_balance_hls", FxAllTargets, "equilibrio balanco cor hls matiz luz saturacao")
+    put("aurea.transition.range_wipe", "fx_desc_range_wipe")
+    put("aurea.blur.chromatic_zoom", "fx_desc_chromatic_zoom")
     put("aurea.blur.zoom", "fx_desc_blur_zoom", FxAllTargets, "zoom rastro radial lente empurrar desfoque cc radial fast blur mais claro mais escuro")
     put("aurea.distort.bulge", "fx_desc_distort_bulge", FxAllTargets, "bojo bulge pinca estufar puxar lente centro")
     put("aurea.pattern.checkerboard", "fx_desc_pattern_checkerboard", FxAllTargets, "xadrez checkerboard quadriculado tabuleiro celulas padrao")
@@ -2270,8 +2573,14 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.transition.disintegrate", "afx_desc_disintegrate", FxVisualTargets, "desintegrar disintegrate particulas particles fragmentos poeira dust cinzas dissolver explodir transicao")
     put("aurea.shape3d.layout", "fx_desc_shape3d_layout", [.cena3D], "forma 3d shape partes parts girar espalhar explodir atraso aleatorio")
     put("aurea.3d.part_transform", "fx3d_desc_part_transform", [.cena3D], "animar parte 3d animate part mover girar escala objeto modelo forma keyframe peca")
+    put("aurea.3d.spacing", "fx3d_desc_spacing", [.cena3D], "3d spacing espacamento separar afastar partes modelo spread separate parts exploded view")
     put("aurea.3d.part_hide", "fx3d_desc_part_hide", [.cena3D], "esconder partes 3d hide parts sumir ocultar visibilidade objeto modelo forma peca")
     put("aurea.3d.part_texture", "fx3d_desc_part_texture", [.cena3D], "trocar textura 3d swap texture imagem image material parte objeto modelo forma galeria")
+    put("aurea.3d.explode", "fx3d_desc_explode", [.cena3D], "explosão explosao explodir explode explosion fratura fracture estilhaçar estilhacar shatter pedaços pedacos fragments desintegrar disintegrate montar assemble 3d modelo texto forma")
+    put("aurea.3d.replicator", "fx_model_repeat_desc", [.cena3D])
+    put("aurea.3d.toon", "fx_model_toon_desc", [.cena3D])
+    put("aurea.repeat.arrange", "fx_copy_arrange_desc", FxVisualTargets + [.cena3D])
+    put("aurea.transition.ink_bloom", "fx_ink_bloom_desc", FxVisualTargets + [.cena3D])
     put("aurea.3d.shatter", "fx3d_desc_shatter", FxVisualTargets + [.cena3D], "3d shatter quebrar estilhacar explodir explosao pecas vidro cacos shatter break glass")
     put("aurea.3d.stroke", "fx3d_desc_stroke", FxVisualTargets + [.cena3D], "3d stroke traco linha contorno caminho mascara circulo espiral neon trapcode write on")
     // --- Pacote CC ---
@@ -2317,7 +2626,9 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.generate.particular", "afx_desc_particular", FxAllTargets, "particulas particles particular emissor emitter neve snow chuva rain fogo fire faiscas sparks fogos fireworks poeira dust bokeh")
     // --- IA: a rede lê a FONTE da camada (foto ou vídeo) ---
     put("aurea.ai.depth_map", "fx_desc_ai_depth_map", [.imagem, .video], "profundidade depth mapa ia ai midas distancia perto longe z matte fundo")
-    put("aurea.distort.puppet", "fx_desc_puppet", FxAllTargets, "fantoche puppet pino pin marionete rig personagem deformar")
+    put("aurea.color.area_deep_light", "fx_desc_area_deep_light", [.imagem, .video], "area deep light iluminação relight cor profundidade")
+    put("aurea.distort.puppet", "fx_desc_puppet", FxAllTargets, "fantoche puppet pino pin marionete rig autorig 2d autoanimacao png personagem deformar")
+    put("aurea.rig.face", "fx_desc_face_rig", [.imagem, .video], "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")
@@ -2329,6 +2640,16 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
         "boligrafo garabato шариковая ручка बॉलपॉइंट पेन قلم حبر جاف pulpen coretan")
     put("aurea.transition.dust", "fx045_desc_dust", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "polvo viento пыль ветер धूल हवा غبار رياح debu angin")
+    // Funções do AUREA (13/11/2026): as funções da camada que abrem pelo navegador.
+    put(FxEffectTool.animation.key, "fn_tool_animation_desc", FxAllTargets, FxEffectTool.animation.keywords)
+    put(FxEffectTool.tracking.key, "fn_tool_tracking_desc", [.video], FxEffectTool.tracking.keywords)
+    put(FxEffectTool.preciseCut.key, "fn_tool_precise_cut_desc", [.video], FxEffectTool.preciseCut.keywords)
+    put(FxEffectTool.puppet.key, "fn_tool_puppet_desc", [.imagem], FxEffectTool.puppet.keywords)
+    put(FxEffectTool.rigMocap.key, "fn_tool_rig_desc", [.cena3D], FxEffectTool.rigMocap.keywords)
+    put(FxEffectTool.shapeOperators.key, "fn_tool_operators_desc", [.vetor], FxEffectTool.shapeOperators.keywords)
+    put(FxEffectTool.layer3D.key, "fn_tool_layer3d_desc", FxAllTargets, FxEffectTool.layer3D.keywords)
+    put(FxEffectTool.layerOptions.key, "fn_tool_layer_options_desc", FxAllTargets, FxEffectTool.layerOptions.keywords)
+    put(FxEffectTool.textLayout.key, "fn_text_layout_desc", [.texto], FxEffectTool.textLayout.keywords)
     return out
 }()
 
@@ -2509,7 +2830,7 @@ private let FxLabelFallback: [String: String] = ["Disposição": "fxf_arrangemen
 /// Rótulo, opções e unidade de um parâmetro no idioma do app, pela IDENTIDADE
 /// (typeId + índice → tabela gerada `EffectI18nTable`). Sem entrada, o texto do motor.
 func fxLocalizedParam(_ typeId: UInt32, index: Int, label: String, unit: String, options: [String]) -> (label: String, unit: String, options: [String]) {
-    let entry = EffectI18nTable.entries["\(typeId)#\(index)"]
+    let entry = EffectI18nTable.entries["\(fxColorParamSpecType(typeId))#\(index)"]
     let localizedUnit = FxUnitKeys[unit].map { AureaText.t($0) } ?? unit
     // Plugin (0.3.0): rótulo e opções do plugin.json, no idioma do app.
     if let decl = FxPluginTexts.param(typeId, index) {
@@ -2524,14 +2845,17 @@ func fxLocalizedParam(_ typeId: UInt32, index: Int, label: String, unit: String,
 }
 
 /// Título da seção do painel pela identidade (efeito + ordinal); sem entrada, o do motor.
-func fxLocalizedSection(_ typeId: UInt32, ordinal: Int, label: String) -> String {
-    guard ordinal > 0, let key = EffectI18nTable.sections["\(typeId)#\(ordinal)"] else { return label }
+func fxLocalizedSection(_ typeId: UInt32, ordinal: Int, sectionId: String, label: String) -> String {
+    guard ordinal > 0 else { return label }
+    let specType = fxColorParamSpecType(typeId)
+    if specType != typeId, sectionId == "window" { return AureaText.t("grade_window") }
+    guard let key = EffectI18nTable.sections["\(specType)#\(ordinal)"] else { return label }
     return AureaText.t(key)
 }
 
 /// Dica (ⓘ) do parâmetro pela identidade (efeito + índice); sem entrada, a do motor.
 func fxLocalizedTip(_ typeId: UInt32, index: Int, tip: String) -> String {
-    guard !tip.isEmpty, let key = EffectI18nTable.tips["\(typeId)#\(index)"] else { return tip }
+    guard !tip.isEmpty, let key = EffectI18nTable.tips["\(fxColorParamSpecType(typeId))#\(index)"] else { return tip }
     return AureaText.t(key)
 }
 
@@ -2575,6 +2899,7 @@ struct FxPluginInfo: Identifiable {
 }
 
 enum FxPluginTexts {
+    static func isAudio(_ type: UInt32) -> Bool { byType[type]?.kind == "audio" }
     private(set) static var plugins: [FxPluginInfo] = []
     private static var byType: [UInt32: FxPluginInfo] = [:]
     /// O idioma do app, na etiqueta do plugin.json ("pt-BR", "en", …).
@@ -2624,33 +2949,70 @@ enum FxPluginTexts {
 // `FxParamMathTest` rodam em `verify/check_effects_omega.py` (swiftc no macOS).
 // =============================================================================
 enum FxParamMath {
-    /// Alturas das linhas (pt). 0.3.4 painéis: ~15 % maiores que as da referência
-    /// ("está muito compacto"; eram 51 / 57 / 38 / 43 / 37). Par do `ParamRowMath.kt`.
-    static let ROW_SLIDER: CGFloat = 60
-    static let ROW_RULER: CGFloat = 66
-    static let ROW_SMALL: CGFloat = 46
-    static let ROW_SECTION: CGFloat = 48
+    /// Alturas das linhas (pt). 1.0.8 visual minimalista: mais compactas para sobrar
+    /// espaço (eram 60 / 66 / 46 / 48). O slider virou régua: a linha dele tem a
+    /// altura da régua. Par do `ParamRowMath.kt`.
+    static let ROW_SLIDER: CGFloat = 52
+    static let ROW_RULER: CGFloat = 52
+    static let ROW_SMALL: CGFloat = 40
+    static let ROW_SECTION: CGFloat = 42
     static let ROW_LIST: CGFloat = 44
     /// Folga entre itens da lista e padding da sobreposição (pt).
     static let LIST_GAP: CGFloat = 6.5
-    /// Rótulo e caixa de valor (pt; eram 75 / 56); margem 3 em volta do rótulo.
-    static let LABEL_W: CGFloat = 80
-    static let VALUE_W: CGFloat = 62
+    /// Rótulo e caixa de valor (pt; eram 80 / 62); margem 3 em volta do rótulo.
+    static let LABEL_W: CGFloat = 74
+    static let VALUE_W: CGFloat = 56
     static let LABEL_MARGIN: CGFloat = 3
-    /// Régua: risco a cada 5,5 pt, maior a cada 5 riscos; agulha 1,5 pt.
+    /// Régua: risco a cada 5,5 pt, maior a cada 5 riscos.
     static let TICK_SPACING: CGFloat = 5.5
     static let MAJOR_EVERY = 5
-    /// Arremesso acima de 300 pt/s; o gesto começa depois de ¾ do touch slop.
+    /// Faixa de cada borda da régua (fração da largura) onde os riscos somem.
+    static let RULER_FADE_EDGE: CGFloat = 0.22
+    /// Slider-régua: a faixa inteira cabe em até ~120 riscos.
+    static let SLIDER_RULER_TICKS = 120
+    /// Arremesso acima de 300 pt/s.
     static let FLING_MIN_PX_S: CGFloat = 300
-    static let RULER_SLOP_FRACTION: CGFloat = 0.75
-    /// Slider: o gesto começa depois de ½ touch slop; 10 pt de pista em cada encaixe.
-    static let SLIDER_SLOP_FRACTION: CGFloat = 0.5
+    /// 1.0.8: régua e slider só tomam o dedo depois do touch slop INTEIRO e com
+    /// o movimento claramente de lado (par do ParamRowMath.kt).
+    static let RULER_SLOP_FRACTION: CGFloat = 1
+    /// Slider: 10 pt de pista em cada encaixe.
+    static let SLIDER_SLOP_FRACTION: CGFloat = 1
+    /// O lateral tem de passar 1,5× o vertical para o controle tomar o gesto.
+    static let HORIZONTAL_DOMINANCE: CGFloat = 1.5
     static let SLIDER_SNAP_DP: CGFloat = 10
     /// Abrir/fechar os controles e a seta da seção (ms).
     static let OPEN_MS = 200
     static let SECTION_ARROW_MS = 300
     /// iOS: o touch slop (o `scaledTouchSlop` do Android, ~8 dp).
     static let TOUCH_SLOP: CGFloat = 8
+
+    /// Esmaecimento dos riscos da régua em `x` (largura `width`): 1 no miolo e
+    /// cai suave (smoothstep) até 0 nos `RULER_FADE_EDGE` de cada borda.
+    static func rulerFade(x: CGFloat, width: CGFloat) -> CGFloat {
+        guard width > 0, x.isFinite else { return 0 }
+        let edge = width * RULER_FADE_EDGE
+        let d = Swift.min(x, width - x)
+        if d <= 0 { return 0 }
+        if d >= edge { return 1 }
+        let t = d / edge
+        return t * t * (3 - 2 * t)
+    }
+
+    /// Passo por risco do slider que virou régua (faixa fechada): o `step` do
+    /// parâmetro, mas nunca menor que o "redondo" (1, 2 ou 5 × 10ⁿ) que põe a faixa
+    /// inteira em ~`SLIDER_RULER_TICKS` riscos; continua múltiplo de `step`.
+    /// Ex.: 0–100 % com passo 1 → 1; 0–1 sem passo → 0,01; −180..180 → 5.
+    static func sliderRulerStep(min: Float, max: Float, step: Float) -> Float {
+        let span = abs(Double(max) - Double(min))
+        let base = step > 0 && step.isFinite ? Double(step) : 0
+        guard span > 0, span.isFinite else { return base > 0 ? Float(base) : 1 }
+        let need = span / Double(SLIDER_RULER_TICKS)
+        let p = pow(10, floor(log10(need)))
+        let nice = [1.0, 2.0, 5.0, 10.0].map { $0 * p }.first { $0 >= need * (1 - 1e-9) } ?? 10 * p
+        if base <= 0 { return Float(nice) }
+        if base >= nice { return Float(base) }
+        return Float(base * ceil(nice / base - 1e-9))
+    }
 
     /// Altura da linha pelo controle do motor (`ParamControl`).
     static func rowHeight(_ control: Int, _ type: Int) -> CGFloat {

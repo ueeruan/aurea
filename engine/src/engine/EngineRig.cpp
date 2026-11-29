@@ -3,7 +3,7 @@
 //
 //  API do RIG 2D (timeline/Rig.hpp): montar o esqueleto sobre a imagem
 //  (juntas em px da imagem; a UI fala em px da composição) e posar no
-//  playhead (FK / IK de 2 ossos, keyframe nas trilhas RigBone). Padrão de
+//  playhead (FK / IK, keyframe nas trilhas RigBone). Padrão de
 //  mutação do motor: modelMutex_, history_.before_mutation, modelRevision_,
 //  mark_dirty, request_render. `continuing` (arrasto) pula o passo novo.
 // =============================================================================
@@ -46,12 +46,13 @@ Plane plane_of(const Composition& comp, const Layer& l, FrameIndex t) noexcept {
 
 u32 Engine::query_rig(u64 layerId, bool bind, f32* out, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = rig_layer(comp, layerId);
     if (!l) return 0;
     const u32 need = static_cast<u32>(l->rig.joints.size()) * kRigJointFloats;
     if (!out || capacity < need) return need;
-    const FrameIndex t = playback_.current();
+    const FrameIndex t = editing_frame_locked();
     const FrameIndex local = l->local_time(t);
     std::vector<f32> deg;
     std::vector<rig::Affine> bones;
@@ -76,13 +77,14 @@ u32 Engine::query_rig(u64 layerId, bool bind, f32* out, u32 capacity) noexcept {
 
 i32 Engine::rig_add_joint(u64 layerId, i32 parentId, f32 compX, f32 compY) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
     if (!l || l->rig.joints.size() >= rig::kMaxJoints) return -1;
     const bool hasParent = parentId >= 0 && rig::index_of(l->rig, static_cast<u32>(parentId)) >= 0;
     if (parentId >= 0 && !hasParent) return -1;
     Vec2 p;
-    if (!plane_of(*comp, *l, playback_.current()).to_layer(Vec2{compX, compY}, p)) return -1;
+    if (!plane_of(*comp, *l, editing_frame_locked()).to_layer(Vec2{compX, compY}, p)) return -1;
     history_.before_mutation(*comp, project_->timeline().current(), "junta do rig");
     bump_model_revision_locked();
     RigJoint j;
@@ -97,12 +99,13 @@ i32 Engine::rig_add_joint(u64 layerId, i32 parentId, f32 compX, f32 compY) noexc
 
 bool Engine::rig_move_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
     const i32 i = l ? rig::index_of(l->rig, jointId) : -1;
     if (i < 0) return false;
     Vec2 p;
-    if (!plane_of(*comp, *l, playback_.current()).to_layer(Vec2{compX, compY}, p)) return false;
+    if (!plane_of(*comp, *l, editing_frame_locked()).to_layer(Vec2{compX, compY}, p)) return false;
     if (!continuing) history_.before_mutation(*comp, project_->timeline().current(), "mover junta");
     bump_model_revision_locked();
     l->rig.joints[static_cast<u32>(i)].pos = p;
@@ -113,6 +116,7 @@ bool Engine::rig_move_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool
 
 bool Engine::rig_remove_joint(u64 layerId, u32 jointId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
     const i32 i = l ? rig::index_of(l->rig, jointId) : -1;
@@ -131,6 +135,7 @@ bool Engine::rig_remove_joint(u64 layerId, u32 jointId) noexcept {
 
 bool Engine::rig_clear(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
     if (!l || l->rig.joints.empty()) return false;
@@ -145,6 +150,7 @@ bool Engine::rig_clear(u64 layerId) noexcept {
 
 u32 Engine::rig_auto_humanoid(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
     if (!l) return 0;
@@ -208,12 +214,13 @@ u32 Engine::rig_auto_humanoid(u64 layerId) noexcept {
 
 bool Engine::rig_pose_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
     const i32 idx = l ? rig::index_of(l->rig, jointId) : -1;
     if (idx < 0) return false;
     const u32 i = static_cast<u32>(idx);
-    const FrameIndex t = playback_.current();
+    const FrameIndex t = editing_frame_locked();
     if (!l->contains_time(t)) return false;
     Vec2 target;
     if (!plane_of(*comp, *l, t).to_layer(Vec2{compX, compY}, target)) return false;
@@ -222,28 +229,15 @@ bool Engine::rig_pose_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool
     std::vector<rig::Affine> bones;
     rig::sample_angles(*l, local, deg);
     rig::pose(l->rig, deg, bones);
-    // Ponta de cadeia (sem filhos) com avô: IK; senão FK do osso da junta.
-    bool leaf = true;
-    for (const RigJoint& j : l->rig.joints) leaf = leaf && j.parent != jointId;
-    struct Change { u32 index; f32 delta; };
-    Change changes[2]{};
-    u32 count = 0;
-    f32 dp = 0.0f, dj = 0.0f;
-    if (leaf && rig::ik_two_bone(l->rig, bones, i, target, dp, dj)) {
-        const u32 parent = static_cast<u32>(rig::index_of(l->rig, l->rig.joints[i].parent));
-        changes[count++] = Change{parent, dp};
-        changes[count++] = Change{i, dj};
-    } else {
-        const f32 d = rig::fk_delta(l->rig, bones, i, target);
-        if (l->rig.joints[i].parent == kInvalidIndex || rig::index_of(l->rig, l->rig.joints[i].parent) < 0) return false;
-        changes[count++] = Change{i, d};
-    }
+    std::array<rig::JointDelta, rig::kMaxJoints> changes{};
+    const u32 count = rig::drag_deltas(l->rig, bones, i, target, changes);
+    if (count == 0) return false;
     if (!continuing) history_.before_mutation(*comp, project_->timeline().current(), "posar rig");
     bump_model_revision_locked();
     for (u32 k = 0; k < count; ++k) {
-        const Change& c = changes[k];
+        const rig::JointDelta& c = changes[k];
         Track& tr = l->tracks.get_or_create(TrackProperty::RigBone, kInvalidIndex, l->rig.joints[c.index].id);
-        tr.set(local, deg[c.index] + c.delta);
+        tr.set(local, deg[c.index] + c.degrees);
     }
     project_->mark_dirty();
     request_render();

@@ -7,7 +7,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +81,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.aurea.aurea.R
+import com.aurea.aurea.editor.panels.colorParamSpecType
 import com.aurea.aurea.editor.panels.effectTypeId
 import com.aurea.aurea.engine.EffectCatalogEntry
 import com.aurea.aurea.state.EditorStore
@@ -159,10 +163,14 @@ internal fun EffectAfterPreview(
     previewsOn: Boolean,
     width: Int = FX_PREVIEW_W,
     height: Int = FX_PREVIEW_H,
+    generate: Boolean = true,
 ) {
     val tool = effectToolOf(entry.typeId)
     if (tool != null) { EffectToolPlate(toolGlyph(tool)); return }
-    val image = rememberEffectPreviewState(previews?.takeIf { previewsOn }, entry.typeId, width, height).image
+    val image = rememberEffectPreviewState(
+        previews?.takeIf { previewsOn }, entry.typeId, width, height,
+        generate = generate, active = LocalFxThumbnailWork.current,
+    ).image
     if (image == null) GenericPlate(categoryGlyph(entry.category)) else AfterOnlyImage(image)
 }
 
@@ -189,7 +197,7 @@ internal fun effectPresetName(typeId: Int, presetId: String, engineName: String)
 
 @StringRes
 private fun effectPresetLabelRes(typeId: Int, id: String): Int? {
-    if (typeId == effectTypeId("aurea.color.grade")) return when (id) {
+    if (colorParamSpecType(typeId) == effectTypeId("aurea.color.grade")) return when (id) {
         "cinema" -> R.string.look_cinema
         "warm" -> R.string.look_warm
         "cool" -> R.string.look_cool
@@ -205,6 +213,7 @@ private fun effectPresetLabelRes(typeId: Int, id: String): Int? {
         "matte" -> R.string.look_matte
         else -> null
     }
+    if (typeId == effectTypeId("aurea.3d.explode")) return explodePresetLabel(id)
     if (typeId == effectTypeId("aurea.enhance.video")) return when (id) {
         "auto" -> R.string.fxp_enhance_auto
         "social" -> R.string.fxp_enhance_social
@@ -233,6 +242,17 @@ private fun effectPresetLabelRes(typeId: Int, id: String): Int? {
         "living_grid" -> R.string.fxp_constellation_living_grid
         else -> null
     }
+}
+
+/** As variações da Explosão 3D (`aurea.3d.explode`, Effect::presets), só deste efeito. Par do iOS: `fxExplodePresetKey`. */
+@StringRes
+internal fun explodePresetLabel(id: String): Int? = when (id) {
+    "explode" -> R.string.fxl_explosion
+    "glass" -> R.string.fxp_explode_glass
+    "disintegrate" -> R.string.afx_name_disintegrate
+    "assemble" -> R.string.fxp_explode_assemble
+    "side_impact" -> R.string.fxp_explode_side_impact
+    else -> null
 }
 
 /**
@@ -348,8 +368,13 @@ internal fun EffectDetailOverlay(
                 .graphicsLayer { translationY = (1f - progress.value) * fullPx }
                 .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                 .background(AureaColors.FxDarkest)
-                // A caixa segura o toque: tocar nela não chega ao véu (que fecharia).
-                .pointerInput(Unit) { detectTapGestures { } }
+                // A folha cobre o véu sem consumir o toque que inicia a rolagem.
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        waitForUpOrCancellation()
+                    }
+                }
                 .testTag("effects.detail"),
         ) {
             Box(Modifier.fillMaxWidth()) {
@@ -430,7 +455,8 @@ private fun DetailPage(
         else stringResource(R.string.fx_preview_still_desc, name)
     val pageLabel = stringResource(R.string.om_fx_detail_page, index + 1, count)
     val veil = AureaColors.FxSearch
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).semantics { stateDescription = pageLabel }) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        .testTag("effects.detail.scroll").semantics { stateDescription = pageLabel }) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val side = maxWidth
             Box(Modifier.fillMaxWidth().height(side).semantics { contentDescription = previewDesc }) {
@@ -506,7 +532,9 @@ private fun DetailPage(
 @Composable
 private fun VariantList(store: EditorStore, entry: EffectCatalogEntry, onAdd: (EffectCatalogEntry, Int) -> Unit) {
     val prefs = store.effectPrefs
-    val presets = remember(entry.typeId) { if (effectToolOf(entry.typeId) != null) emptyList() else store.effectPresets(entry.typeId) }
+    val presets = remember(entry.typeId, store.plugins) {
+        if (effectToolOf(entry.typeId) != null) emptyList() else store.effectPresets(entry.typeId)
+    }
     val id = effectCardId(entry.typeId)
     val variationsLabel = stringResource(R.string.om_fx_detail_variations)
     Spacer(Modifier.fillMaxWidth().height(0.dp).semantics { contentDescription = variationsLabel; heading() })

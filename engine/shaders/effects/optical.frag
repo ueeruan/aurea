@@ -12,11 +12,30 @@ vec4 atPoint(vec2 point) {
     return texture(u_tex0, uv);
 }
 void main() {
-    vec2 point = p.p2.xy + v_uv * p.p2.zw;
+    // A measured cut can read an earlier effect whose image occupies only
+    // part of the frame. Ordinary layer effects retain their existing region.
+    bool cutLens = p.p1.x == 2.0 && p.p3.z > 0.0;
+    vec2 plateUV = cutLens ? v_uv * p.uvMap.xy + p.uvMap.zw : v_uv;
+    vec2 point = p.p2.xy + plateUV * p.p2.zw;
     vec2 delta = point - p.p0.xy;
     float radius = length(delta);
     int mode = int(p.p1.x + 0.5);
-    if (mode == 0) {
+    if (mode == 3) {
+        // Fit the measured animated ring's refraction on coordinate ramps,
+        // without allocating a surface texture or re-rendering the plate.
+        const vec2 surface = v_uv * p.p3.xy;
+        const vec2 offset = surface - p.p0.xy;
+        const float r = length(offset);
+        const vec3 width = vec3(p.p1.y * 0.2396, p.p0.w * 0.6386, p.p3.z * 0.0004662 * p.p3.y);
+        const float sigma = sqrt(max(dot(width, width), 1.0));
+        const float x = (r - max(p.p0.z - 0.005548 * p.p3.y, 0.0)) / sigma;
+        const float gradient = x * exp(-0.5 * x * x);
+        const float strength = 6.412 * p.p3.y * p.p1.z * p.p1.z * (1.0 - 1.0 / p.p1.w)
+            / (1.0 + 20.0 * sigma / p.p3.y);
+        const vec2 samplePos = surface + (offset / max(r, 1e-4)) * (gradient * strength);
+        const vec2 uv = (samplePos - p.p2.xy) / p.p2.zw;
+        o_color = texture(u_tex0, uv);
+    } else if (mode == 0) {
         // Analytic light and lens ghosts: fixed work per pixel, no history buffer.
         float unit = max(min(p.p3.x, p.p3.y) * p.p0.w / 100.0, 1.0);
         vec2 q = delta / unit;
@@ -54,9 +73,26 @@ void main() {
             o_color.rgb += vec3(spec * p.p1.w * o_color.a);
         }
     } else {
+        if (cutLens) {
+            // Orthographic lens model measured on the cut's original chart.
+            // The focal distance follows the selected horizontal, vertical,
+            // or diagonal field of view. The two modes are inverse projections.
+            float focal = max(p.p3.z * 0.5, 1.0) / tan(radians(clamp(p.p0.z, .001, 179.9)) * 0.5);
+            vec2 ray = delta;
+            if (p.p1.y > .5 && p.p0.w > .5) {
+                // The measured optimal-pixels mode fits the farthest canvas
+                // corner before applying the same reverse projection.
+                vec2 corner = max(abs(p.p0.xy), abs(p.p3.xy - p.p0.xy));
+                ray *= sqrt(1.0 + dot(corner, corner) / (focal * focal));
+            }
+            float d2 = dot(ray, ray) / (focal * focal);
+            float denominator = 1.0 + (p.p0.w > .5 ? d2 : -d2);
+            o_color = denominator > 1e-8 ? atPoint(p.p0.xy + ray * inversesqrt(denominator)) : vec4(0.0);
+            return;
+        }
         // Radial equidistant/rectilinear mapping. Reverse applies its inverse.
-        float halfWidth = max(p.p3.x*.5, 1.0);
-        float r = radius/halfWidth;
+        float halfDiameter = max(p.p3.x*.5, 1.0);
+        float r = radius/halfDiameter;
         float theta = radians(clamp(p.p0.z, .001, 160.0))*.5;
         float mapped;
         if (p.p0.w > .5) {

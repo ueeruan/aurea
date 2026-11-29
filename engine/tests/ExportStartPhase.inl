@@ -47,12 +47,13 @@ ExportSettings small_settings() {
 
 // A plataforma que não devolve a abertura da fonte (provedor de nuvem baixando)
 // e não olha o cancelar que recebe — o pior caso do Android.
-std::atomic<bool> gStuckRelease{false}, gStuckEntered{false};
+std::atomic<bool> gStuckRelease{false}, gStuckEntered{false}, gStuckExited{false};
 Result<std::string> stuck_resolver(const std::string& path, const std::string&, const std::atomic<bool>*) noexcept {
     gStuckEntered.store(true, std::memory_order_release);
     const u64 safety = monotonic_ns() + 20'000'000'000ull;
     while (!gStuckRelease.load(std::memory_order_acquire) && monotonic_ns() < safety)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    gStuckExited.store(true, std::memory_order_release);
     return path;
 }
 
@@ -128,7 +129,7 @@ AUREA_TEST(ExportStartPhase, PlatformSourceOpenThatNeverReturnsHonoursCancelAndD
     using namespace export_start_phase_test;
     for (const bool cancel : {true, false}) {
         RemoveOutput output{cancel ? "aurea_test_source_open_cancel.mp4" : "aurea_test_source_open_deadline.mp4"};
-        gStuckRelease.store(false); gStuckEntered.store(false);
+        gStuckRelease.store(false); gStuckEntered.store(false); gStuckExited.store(false);
         StartWaits waits{0, cancel ? 0u : 400u};
         SyntheticConfig cfg; cfg.width = 96; cfg.height = 64;
         auto* backend = new MockBackend(); backend->mapBuffers = true;
@@ -162,7 +163,39 @@ AUREA_TEST(ExportStartPhase, PlatformSourceOpenThatNeverReturnsHonoursCancelAndD
             AUREA_CHECK(detail.find("nao abriu a tempo") != std::string::npos);
         }
         AUREA_CHECK(r.cap.hashes.empty());
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        AUREA_CHECK(wait_flag(gStuckExited, 2'000'000'000ull));
+    }
+}
+
+AUREA_TEST(ExportStartPhase, ImageExportBoundsPlatformSourceOpen) {
+    using namespace export_start_phase_test;
+    for (const bool cancel : {true, false}) {
+        RemoveOutput output{cancel ? "aurea_test_image_source_cancel.png" : "aurea_test_image_source_timeout.gif"};
+        gStuckRelease.store(false);
+        gStuckEntered.store(false);
+        gStuckExited.store(false);
+        StartWaits waits{0, cancel ? 0u : 400u};
+        SyntheticConfig cfg; cfg.width = 96; cfg.height = 64;
+        auto* backend = new MockBackend(); backend->mapBuffers = true;
+        Rig r(cfg, 30, 4, 2, nullptr, backend, 0, false, "sintetico", ExportExecutionProfile::Balanced, false,
+              nullptr, nullptr, false, 0, true, 0, nullptr, &stuck_resolver);
+        AUREA_CHECK(r.ok); if (!r.ok) return;
+        ImageExportSettings settings;
+        settings.format = cancel ? ImageExportFormat::Png : ImageExportFormat::Gif;
+        std::atomic<bool> returned{false};
+        Errc code = Errc::InvalidState;
+        std::thread starter([&] {
+            code = r.e.start_image_export(settings, output.path.c_str()).code();
+            returned.store(true, std::memory_order_release);
+        });
+        AUREA_CHECK(wait_flag(gStuckEntered, 3'000'000'000ull));
+        if (cancel) AUREA_CHECK(r.e.cancel_export().ok());
+        AUREA_CHECK(wait_flag(returned, 3'000'000'000ull));
+        gStuckRelease.store(true, std::memory_order_release);
+        starter.join();
+        AUREA_CHECK_EQ(code, cancel ? Errc::Cancelled : Errc::MediaSourceMissing);
+        AUREA_CHECK(!fileio::exists(output.path));
+        AUREA_CHECK(wait_flag(gStuckExited, 2'000'000'000ull));
     }
 }
 

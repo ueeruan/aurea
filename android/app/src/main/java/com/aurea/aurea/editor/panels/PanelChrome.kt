@@ -119,7 +119,7 @@ internal class PanelEnv(
     val openColor: (ColorRequest) -> Unit,
     /** Painel de onde o editor de curva foi aberto (o ‹ do trilho volta para ele). */
     val returnTo: () -> EditorPanel?,
-    val onOpenAnimators: () -> Unit = { onOpenPanel(EditorPanel.Transform) },
+    val onOpenAnimators: () -> Unit = { onOpenPanel(EditorPanel.Animation) },
 )
 
 /**
@@ -177,48 +177,26 @@ internal fun LeftRail(
     expression: ExpressionLook = ExpressionLook.None,
     onExpression: (() -> Unit)? = null,
 ) {
-    Column(
-        modifier
-            .width(58.dp)
-            .fillMaxHeight()
-            .drawBehind {
-                // A divisa fica do lado do conteúdo: à direita em LTR, à esquerda em RTL.
-                val w = 1.dp.toPx()
-                val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else size.width - w
-                drawRect(ParamRowColors.RailLine, topLeft = Offset(x, 0f), size = Size(w, size.height))
-            }
-            .padding(top = 8.dp, bottom = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        RailCell(onBack, stringResource(R.string.panel_voltar_ferramentas)) {
-            Icon(AureaLineIcons.ChevronLeft, contentDescription = null, tint = AureaColors.Text, modifier = Modifier.size(PanelMetrics.RailIcon).mirrorInRtl())
+    // F11 (13/11/2026): a coluna é a MESMA da moldura comum (`PanelFrame`): ‹ · ◆ · curva · =
+    // nos mesmos lugares e no mesmo tamanho em todo painel de função. [more] não tem mais
+    // chamador (o ⋯ mora no `PanelRail.moreEntries`); fica no pé, como antes, se vier.
+    Column(modifier.fillMaxHeight()) {
+        Box(Modifier.weight(1f)) {
+            FrameLeftRail(
+                PanelRail(
+                    onBack = onBack,
+                    keyframeLook = keyframeLook,
+                    onKeyframe = onKeyframe,
+                    onCurve = onCurve,
+                    curveReady = curveAnimated || onCurve != null,
+                    expression = expression,
+                    onExpression = onExpression,
+                ),
+                onAskDeleteAll = {},
+                onCurveWarning = {},
+            )
         }
-        RailCell(onKeyframe, if (keyframeLook == KeyframeLook.KeyHere) stringResource(R.string.panel_tirar_keyframe_daqui) else stringResource(R.string.panel_marcar_keyframe_aqui)) {
-            KeyframeDiamondIcon(keyframeLook, enabled = onKeyframe != null, modifier = Modifier.size(PanelMetrics.RailIcon))
-        }
-        RailCell(onCurve, stringResource(R.string.panel_editar_curva_propriedade)) {
-            CurveRailIcon(enabled = onCurve != null, animated = curveAnimated, modifier = Modifier.size(PanelMetrics.RailIcon))
-        }
-        if (onExpression != null) {
-            // "=": o editor de expressão da propriedade (acende quando há uma).
-            RailCell(onExpression, if (expression == ExpressionLook.None) stringResource(R.string.panel_adicionar_expressao) else stringResource(R.string.panel_editar_expressao)) {
-                androidx.compose.material3.Text(
-                    "=",
-                    style = com.aurea.aurea.ui.theme.AureaType.Base.merge(
-                        androidx.compose.ui.text.TextStyle(
-                            fontSize = PanelMetrics.RailExpression,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.W700,
-                            color = if (expression == ExpressionLook.None) AureaColors.Text else expressionColor(expression),
-                        ),
-                    ),
-                )
-            }
-        }
-        if (more != null) {
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { more() }
-        }
+        if (more != null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { more() }
     }
 }
 
@@ -244,12 +222,12 @@ private fun RailCell(
 @Composable
 internal fun RailMoreButton(active: Boolean, onClick: () -> Unit) {
     Box(Modifier.size(44.dp).tocavel(onClick = onClick), contentAlignment = Alignment.Center) {
-        CupertinoIcon(CupertinoGlyph.Ellipsis, PanelMetrics.RailIcon, if (active) AureaColors.Accent else AureaColors.Text)
+        CupertinoIcon(CupertinoGlyph.Ellipsis, PanelMetrics.RailIcon, if (active) AureaColors.Accent else AureaColors.RailIconInk)
         if (active) {
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .padding(start = 26.dp, bottom = 16.dp)
+                    .padding(start = 22.dp, bottom = 14.dp)
                     .size(6.dp)
                     .background(AureaColors.Accent, CircleShape),
             )
@@ -257,42 +235,7 @@ internal fun RailMoreButton(active: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Um modo do trilho direito: ícone e rótulo de acessibilidade. */
-internal class RailMode(val icon: ImageVector, val label: String)
-
-/**
- * O TRILHO DIREITO [A] (`RailDireito`, 40 dp): os modos empilhados em
- * `spaceEvenly`; o vigente com fundo `#1E222D`, borda 1,5 `destaque` e ícone
- * aceso. O botão encolhe quando a coluna não cabe (cinco modos num painel baixo),
- * em vez de rolar e esconder justamente o último modo.
- */
-@Composable
-internal fun RightRail(modes: List<RailMode>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.width(48.dp).fillMaxHeight()) {
-        val cell = 44.dp
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
-            verticalArrangement = Arrangement.SpaceEvenly,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            modes.forEachIndexed { i, m ->
-                val on = i == selected
-                Box(
-                    Modifier
-                        .padding(vertical = 2.dp).size(cell)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (on) AureaColors.RailModeFill else Color.Transparent)
-                        .then(if (on) Modifier.border(1.5.dp, AureaColors.Accent, RoundedCornerShape(8.dp)) else Modifier)
-                        .semantics { contentDescription = m.label }
-                        .tocavel(shrink = 1f) { onSelect(i) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(m.icon, contentDescription = null, tint = if (on) AureaColors.Accent else AureaColors.Muted, modifier = Modifier.size(min(24.dp, cell * 0.6f)))
-                }
-            }
-        }
-    }
-}
+/* F11: o RightRail antigo (sem chamador) saiu; as abas moram na coluna da direita da PanelFrame. */
 
 /**
  * AS ABAS DE PARÂMETRO [A] (`AmParamTabs`): 48 de altura; abas que cabem dividem a
@@ -368,7 +311,7 @@ internal fun PanelNotice(text: String, modifier: Modifier = Modifier) {
 // Coluna esquerda: ‹ Voltar · ◆± keyframe · Curva · (= expressão, extra do
 // AUREA) · ⋯. Segurar ◆ com keyframe no quadro pede "apagar todos os keyframes"
 // (confirmação); Curva com menos de 2 keyframes mostra o aviso. Coluna direita:
-// até 4 abas de ícone (só com 2 ou mais; a aba com `alt` troca para a irmã no
+// abas de ícone roláveis (só com 2 ou mais; a aba com `alt` troca para a irmã no
 // segundo toque). Em RTL a coluna esquerda vai para a direita (a Row espelha).
 // Par de `PanelFrame`/`PanelBar` do DesignSystem.swift (mesmos ids).
 //
@@ -397,8 +340,10 @@ internal object PanelFrameDefaults {
     val TabInset = PanelMetrics.TabInset
     val TabRadius = PanelMetrics.TabRadius
     const val DISABLED_ALPHA = 0.15f
-    const val MAX_TABS = 4
 }
+
+/** 1.0.8 visual minimalista: ícone pintado da coluna em repouso (◆), como o `RailIconInk`. */
+private const val RAIL_REST_ALPHA = 0.75f
 
 /**
  * 0.3.4 painéis: AS MEDIDAS CENTRAIS dos painéis de propriedade (moldura e
@@ -408,18 +353,23 @@ internal object PanelFrameDefaults {
  * `PanelMetrics` do DesignSystem.swift: os valores são os mesmos (dp = pt, sp = pt).
  *
  * Largura: três campos de [FieldWidth] + o fio da pílula + [FieldGap] cabem
- * na coluna central de um telefone de 360 dp (360 − 2 × 60 − 2 × 0,7 − 12 = 226).
+ * na coluna central de um telefone de 360 dp (360 − 2 × 46 − 2 × 0,7 − 12 = 254).
  * O número do campo encolhe (até [FieldValueMin]) antes de vazar, com fonte grande.
  */
 internal object PanelMetrics {
     // --- Moldura -------------------------------------------------------------
-    val RailWidth = 60.dp
-    /** Ícones das colunas (‹, ◆, curva, ⋯ e as abas): antes 22. */
-    val RailIcon = 26.dp
-    /** O "=" da expressão na coluna esquerda (sp). */
-    val RailExpression = 26.sp
+    /** 1.0.8 visual minimalista: colunas mais finas (antes 60); o toque segue em [Touch]. */
+    val RailWidth = 46.dp
+    /** Ícones das colunas (‹, ◆, curva, ⋯ e as abas): antes 26. */
+    val RailIcon = 21.dp
+    /** O "=" da expressão na coluna esquerda (sp; antes 26). */
+    val RailExpression = 21.sp
     val TabInset = 5.dp
     val TabRadius = 7.dp
+    /** Colunas de presets e grupos do editor de curva (1.0.8: 48, antes 60; o gráfico ganha o resto). */
+    val CurveColumn = 48.dp
+    /** Miniatura da curva nas colunas (antes 36). */
+    val CurveThumb = 28.dp
     /** Alvo de toque mínimo de qualquer controle do painel. */
     val Touch = 44.dp
 
@@ -500,6 +450,8 @@ internal class PanelTab(
     val glyph: Char? = null,
     val icon: ImageVector? = null,
     val alt: PanelTab? = null,
+    /** Id de teste próprio da aba (nulo = `panel.tab.<n>`); os painéis antigos guardam os deles. */
+    val tag: String? = null,
 )
 
 /**
@@ -535,7 +487,7 @@ internal class PanelRail(
  * A moldura comum dos painéis de propriedade (200 dp; quem hospeda dá a altura).
  *
  * @param rail a coluna esquerda ([PanelRail]).
- * @param tabs as abas de ícone (no máximo 4); com 0 ou 1 a coluna direita não existe.
+ * @param tabs as abas de ícone; com 0 ou 1 a coluna direita não existe.
  * @param selectedTab o [PanelTab.id] ativo (ou o id da `alt` dele).
  * @param onTab troca de aba (já resolve o segundo toque para a `alt`).
  * @param scrollContent o conteúdo rola por dentro (padrão). Falso para quem tem lista preguiçosa.
@@ -548,6 +500,13 @@ internal fun PanelFrame(
     selectedTab: String? = null,
     onTab: (String) -> Unit = {},
     scrollContent: Boolean = true,
+    /**
+     * Coluna esquerda própria de um editor de modo (a coluna do Editar pontos, na aba
+     * Forma da máscara). Nulo = o trilho comum ‹ ◆ curva ⋯ de [rail].
+     */
+    leftColumn: (@Composable () -> Unit)? = null,
+    /** Faixa entre o conteúdo e as abas (a faixa de pontos do Editar pontos). */
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var askDeleteAll by remember { mutableStateOf(false) }
@@ -558,7 +517,8 @@ internal fun PanelFrame(
             .background(AureaColors.PanelFrameBackground)
             .testTag("panel.frame"),
     ) {
-        FrameLeftRail(rail, onAskDeleteAll = { askDeleteAll = true }, onCurveWarning = { curveWarning = true })
+        if (leftColumn != null) leftColumn()
+        else FrameLeftRail(rail, onAskDeleteAll = { askDeleteAll = true }, onCurveWarning = { curveWarning = true })
         FrameDivider()
         Column(
             Modifier
@@ -569,9 +529,13 @@ internal fun PanelFrame(
                 .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             content = content,
         )
+        if (trailing != null) {
+            FrameDivider()
+            trailing()
+        }
         if (tabs.size >= 2) {
             FrameDivider()
-            FrameRightRail(tabs.take(PanelFrameDefaults.MAX_TABS), selectedTab, onTab)
+            FrameRightRail(tabs, selectedTab, onTab)
         }
     }
     if (askDeleteAll) {
@@ -600,29 +564,46 @@ private fun FrameDivider() {
 }
 
 @Composable
+private fun RailColumn(rows: Int, content: @Composable (Dp) -> Unit) {
+    BoxWithConstraints(Modifier.width(PanelFrameDefaults.RailWidth).fillMaxHeight()) {
+        val count = rows.coerceAtLeast(1)
+        val overflow = constraints.hasBoundedHeight && maxHeight < PanelMetrics.Touch * count
+        val height = if (constraints.hasBoundedHeight) maxOf(PanelMetrics.Touch, maxHeight / count) else PanelMetrics.Touch
+        val scrollState = rememberScrollState()
+        val scroll = if (overflow) Modifier.verticalScroll(scrollState) else Modifier
+        Column(Modifier.fillMaxSize().then(scroll)) { content(height) }
+    }
+}
+
+@Composable
 private fun FrameLeftRail(rail: PanelRail, onAskDeleteAll: () -> Unit, onCurveWarning: () -> Unit) {
     var moreOpen by remember { mutableStateOf(false) }
-    Column(Modifier.width(PanelFrameDefaults.RailWidth).fillMaxHeight()) {
-        FrameCell("panel.rail.back", stringResource(R.string.panel_voltar_ferramentas), enabled = true, onClick = rail.onBack) {
-            CupertinoIcon(CupertinoGlyph.ChevronLeft, PanelMetrics.RailIcon, AureaColors.Text)
+    val count = 4 + if (rail.supportsAnimation && rail.onExpression != null) 1 else 0
+    RailColumn(count) { height ->
+        FrameCell("panel.rail.back", stringResource(R.string.panel_voltar_ferramentas), height, enabled = true, onClick = rail.onBack) {
+            CupertinoIcon(CupertinoGlyph.ChevronLeft, PanelMetrics.RailIcon, AureaColors.RailIconInk)
         }
-        if (!rail.supportsAnimation) {
-            Spacer(Modifier.weight(3f))
-            return@Column
-        }
+        if (!rail.supportsAnimation) return@RailColumn
         FrameCell(
             "panel.rail.keyframe",
             stringResource(if (rail.keyframeLook == KeyframeLook.KeyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui),
+            height,
             enabled = rail.onKeyframe != null,
             onClick = rail.onKeyframe,
             onLongClick = if (rail.keyframeLook == KeyframeLook.KeyHere && rail.onDeleteAllKeyframes != null) onAskDeleteAll else null,
         ) {
-            KeyframeDiamondIcon(rail.keyframeLook, enabled = true, modifier = Modifier.size(PanelMetrics.RailIcon))
+            // Em repouso (sem keyframe) o ◆ fica a 75 %, como os outros ícones da coluna.
+            KeyframeDiamondIcon(
+                rail.keyframeLook, enabled = true,
+                modifier = Modifier.size(PanelMetrics.RailIcon)
+                    .alpha(if (rail.keyframeLook == KeyframeLook.None) RAIL_REST_ALPHA else 1f),
+            )
         }
         val curve = rail.onCurve
         FrameCell(
             "panel.rail.curve",
             stringResource(R.string.panel_editar_curva_propriedade),
+            height,
             enabled = curve != null,
             onClick = if (curve != null) ({ if (rail.curveReady) curve() else onCurveWarning() }) else null,
         ) {
@@ -633,6 +614,7 @@ private fun FrameLeftRail(rail: PanelRail, onAskDeleteAll: () -> Unit, onCurveWa
             FrameCell(
                 "panel.rail.expression",
                 stringResource(if (rail.expression == ExpressionLook.None) R.string.panel_adicionar_expressao else R.string.panel_editar_expressao),
+                height,
                 enabled = true,
                 onClick = onExpression,
             ) {
@@ -642,7 +624,7 @@ private fun FrameLeftRail(rail: PanelRail, onAskDeleteAll: () -> Unit, onCurveWa
                         TextStyle(
                             fontSize = PanelMetrics.RailExpression,
                             fontWeight = FontWeight.W700,
-                            color = if (rail.expression == ExpressionLook.None) AureaColors.Text else expressionColor(rail.expression),
+                            color = if (rail.expression == ExpressionLook.None) AureaColors.RailIconInk else expressionColor(rail.expression),
                         ),
                     ),
                 )
@@ -651,14 +633,14 @@ private fun FrameLeftRail(rail: PanelRail, onAskDeleteAll: () -> Unit, onCurveWa
         val entries = rail.moreEntries
         val onMore = rail.onMore
         if (entries != null || onMore != null) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.height(height).fillMaxWidth()) {
                 FrameCellBody(
                     "panel.rail.more",
                     stringResource(R.string.editor_mais),
                     enabled = rail.moreEnabled,   // Omega efeitos (área 07)
                     onClick = { if (entries != null) moreOpen = true else onMore?.invoke() },
                 ) {
-                    CupertinoIcon(CupertinoGlyph.Ellipsis, PanelMetrics.RailIcon, if (rail.moreActive) AureaColors.Accent else AureaColors.Text)
+                    CupertinoIcon(CupertinoGlyph.Ellipsis, PanelMetrics.RailIcon, if (rail.moreActive) AureaColors.Accent else AureaColors.RailIconInk)
                 }
                 if (entries != null) {
                     AnchoredMenu(
@@ -669,23 +651,22 @@ private fun FrameLeftRail(rail: PanelRail, onAskDeleteAll: () -> Unit, onCurveWa
                     )
                 }
             }
-        } else {
-            Spacer(Modifier.weight(1f))
         }
     }
 }
 
-/** Uma célula da coluna esquerda: reparte a altura com as outras. */
+/** Uma célula da coluna esquerda: reparte a altura e preserva o alvo mínimo. */
 @Composable
-private fun ColumnScope.FrameCell(
+private fun FrameCell(
     tag: String,
     label: String,
+    height: Dp,
     enabled: Boolean,
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Box(Modifier.weight(1f).fillMaxWidth()) {
+    Box(Modifier.height(height).fillMaxWidth()) {
         FrameCellBody(tag, label, enabled, onClick, onLongClick, content)
     }
 }
@@ -714,19 +695,19 @@ private fun FrameCellBody(
 }
 
 @Composable
-private fun FrameRightRail(tabs: List<PanelTab>, selectedId: String?, onTab: (String) -> Unit) {
-    Column(Modifier.width(PanelFrameDefaults.RailWidth).fillMaxHeight()) {
+internal fun FrameRightRail(tabs: List<PanelTab>, selectedId: String?, onTab: (String) -> Unit) {
+    RailColumn(tabs.size) { height ->
         tabs.forEachIndexed { i, tab ->
             val alt = tab.alt
             val altOn = alt != null && selectedId == alt.id
             val on = selectedId == tab.id || altOn
             val shown = if (altOn && alt != null) alt else tab
-            val tint = if (on) AureaColors.Accent else AureaColors.Text
+            val tint = if (on) AureaColors.Accent else AureaColors.RailIconInk
             Box(
                 Modifier
-                    .weight(1f)
+                    .height(height)
                     .fillMaxWidth()
-                    .testTag("panel.tab.$i")
+                    .testTag(tab.tag ?: "panel.tab.$i")
                     .semantics {
                         contentDescription = shown.label
                         selected = on

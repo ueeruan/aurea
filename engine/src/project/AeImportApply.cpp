@@ -14,19 +14,34 @@
 //  o AE faz ao aplicar o preset). O Aurea tem UM seletor por animador: com
 //  intervalo cheio e parado + oscilador, vale o oscilador (é exato); com mais
 //  de um seletor de verdade, o primeiro vale e os outros são relatados.
+//
+//  Conteúdo de camada de forma (ADBE Root Vectors Group): entra numa camada
+//  VETORIAL como grupos novos — caminhos (retângulo, elipse, estrela, livre),
+//  preenchimento, contorno (traços 1..3), Aparar, Mesclar, Repetidor (escala
+//  X/Y) e os operadores de caminho (ADBE Vector Filter - Offset, PB, RC,
+//  Twist, Zigzag, Roughen = Ondular caminhos, Wiggler = Ondular transform),
+//  com keyframes nas trilhas VectorParam. Grupos aninhados são achatados.
 // =============================================================================
 #include "AeImportBind.hpp"
 
 #include "aurea/effects/EffectRegistry.hpp"
+#include "aurea/project/AeProject.hpp"
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/timeline/Composition.hpp"
+#include "aurea/vector/Vector.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <iomanip>
+#include <limits>
+#include <locale>
 #include <span>
+#include <sstream>
+#include <unordered_map>
 
 namespace aurea::ae {
 using namespace detail;
@@ -46,6 +61,121 @@ u16 suffix(std::string_view m, std::string_view effect) noexcept {
 }
 
 bool animated(const Node& n) noexcept { return n.keys.size() > 1 || !n.expression.empty(); }
+
+using LookBytes = std::span<const u8>;
+
+u32 look_u32(LookBytes from, usize pos) noexcept {
+    return (u32(from[pos]) << 24) | (u32(from[pos + 1]) << 16) |
+           (u32(from[pos + 2]) << 8) | u32(from[pos + 3]);
+}
+
+f64 look_number(LookBytes from, usize pos) noexcept {
+    return std::bit_cast<f64>((u64(look_u32(from, pos)) << 32) | look_u32(from, pos + 4));
+}
+
+std::string_view look_tag(LookBytes from) noexcept {
+    return {reinterpret_cast<const char*>(from.data()), 4};
+}
+
+struct LookRecipe {
+    std::vector<LookBytes> tools;
+    std::unordered_map<u32, f64> strength;
+    f64 mix = 100.0;
+};
+
+bool read_look_recipe(LookBytes data, LookRecipe& recipe) {
+    if (data.size() < 8 || look_tag(data) != "MBL2") return false;
+    constexpr u32 maxTools = 256, maxRecords = 4096;
+    u32 declaredTools = kInvalidIndex;
+    u32 records = 0;
+    // The header word is not a record count. Strength and color-management
+    // records can follow the nominal end of the stream.
+    usize pos = 8;
+    while (data.size() - pos >= 8) {
+        if (++records > maxRecords) return false;
+        const auto tag = look_tag(data.subspan(pos));
+        // A zero tag at the end can carry a four-byte trailer in these files.
+        if (tag == std::string_view("\0\0\0\0", 4) && data.size() - pos == 8) {
+            pos += 8;
+            break;
+        }
+        if (!std::all_of(tag.begin(), tag.end(), [](char c) { return c >= ' ' && c <= '~'; })) return false;
+        const u32 len = look_u32(data, pos + 4);
+        if (len > data.size() - pos - 8) return false;
+        const auto record = data.subspan(pos, 8 + len);
+        const auto body = record.subspan(8);
+        pos += record.size();
+        if (tag == "tool" || tag == "cust" || tag == "lutc") {
+            if (recipe.tools.size() == maxTools) return false;
+            recipe.tools.push_back(record);
+        } else if (tag == "#tls") {
+            if (len != 4 || declaredTools != kInvalidIndex) return false;
+            declaredTools = look_u32(body, 0);
+            if (declaredTools > maxTools) return false;
+        } else if (tag == "strn") {
+            if (len != 8) return false;
+            const f64 value = look_number(body, 0);
+            if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
+            recipe.mix = value * 100.0;
+        } else if (tag == "Tstr") {
+            if (len != 12) return false;
+            const u32 at = look_u32(body, 0);
+            const f64 value = look_number(body, 4);
+            if (at >= maxTools || !std::isfinite(value) || value < 0.0 || value > 100.0 ||
+                !recipe.strength.emplace(at, value / 100.0).second) return false;
+        }
+    }
+    const usize tail = data.size() - pos;
+    if (tail != 0 && tail != 4) return false;
+    if (declaredTools == kInvalidIndex ? recipe.tools.empty() : declaredTools != recipe.tools.size()) return false;
+    return std::all_of(recipe.strength.begin(), recipe.strength.end(),
+        [&](const auto& entry) { return entry.first < recipe.tools.size(); });
+}
+
+std::string look_cube(LookBytes from, u32& side, f64& intensity, f32& gamma) {
+    if (from.size() < 164 || look_tag(from.subspan(128)) != "lutc" || look_u32(from, 136) != 2) return {};
+    side = look_u32(from, 156);
+    if (side < 2 || side > 65 || from.size() != 164 + 12u * side * side * side) return {};
+    intensity = look_number(from, 148);
+    gamma = std::bit_cast<f32>(look_u32(from, 160));
+    if (!std::isfinite(intensity) || !std::isfinite(gamma) || gamma <= 0.f) return {};
+    std::ostringstream cube;
+    cube.imbue(std::locale::classic());
+    cube << "LUT_3D_SIZE " << side << '\n' << std::setprecision(std::numeric_limits<f32>::max_digits10);
+    for (usize pos = 164; pos < from.size(); pos += 12) {
+        // The grid is red-fastest, but each sample is stored as BGR in little-endian floats.
+        for (usize offset : {8u, 4u, 0u}) {
+            const usize i = pos + offset;
+            const f32 value = std::bit_cast<f32>(u32(from[i]) | (u32(from[i + 1]) << 8) |
+                                                (u32(from[i + 2]) << 16) | (u32(from[i + 3]) << 24));
+            if (!std::isfinite(value) || std::abs(value) > 65504.0f) return {};
+            cube << value << (offset == 0 ? '\n' : ' ');
+        }
+    }
+    return std::move(cube).str();
+}
+
+// Map the hue and chroma of a tint to the Aurea color wheel.
+Vec2 look_tint(f64 r, f64 g, f64 b, f64 amount) noexcept {
+    const f64 high = std::max({r, g, b}), low = std::min({r, g, b});
+    const f64 chroma = high - low;
+    if (chroma <= 1e-6) return {};
+    const f64 hue = high == r ? (g - b) / chroma : high == g ? 2.0 + (b - r) / chroma : 4.0 + (r - g) / chroma;
+    const f64 angle = hue * 1.0471975511965976;
+    const f64 scale = std::clamp(chroma * amount / 100.0, 0.0, 1.0);
+    return {static_cast<f32>(scale * std::cos(angle)), static_cast<f32>(scale * std::sin(angle))};
+}
+
+std::string_view look_tool_name(std::string_view id) noexcept {
+    constexpr std::pair<std::string_view, std::string_view> names[] = {
+        {"crv2", "Curves"}, {"csta", "Colorista"}, {"grad", "Gradient"}, {"lnsd", "Lens Distortion"},
+        {"edgs", "Edge Softness"}, {"spex", "Spot Exposure"}, {"diff", "Diffusion"}, {"haze", "Haze/Flare"},
+        {"mjo2", "Mojo II"}, {"cmix", "Channel Mixer"}, {"fgrn", "Film Grain"}, {"chab", "Chromatic Aberration"},
+        {"lgg2", "Lift/Gamma/Gain"}, {"wmcl", "Warm/Cool"}, {"2stp", "2-Strip Process"},
+    };
+    for (const auto& [code, name] : names) if (id == code) return name;
+    return id;
+}
 
 /// Propriedade de animador de texto sem equivalente parada no padrão do AE: não
 /// muda nada no resultado, então não entra no relatório. Os presets antigos
@@ -102,7 +232,7 @@ struct Applier {
             rep.skip(kind,n.name.empty() ? b.label : n.name + " (" + b.label + ")", b.unsupported);
             return;
         }
-        if (n.keys.size() > 1) write_keys(w, b, n.keys, true);
+        if (n.keys.size() > 1 || (w.compTime && !n.keys.empty())) write_keys(w, b, n.keys, true);
         else if (n.hasValue) write_static(w, b, n.value, true);
         if (!n.expression.empty()) exprs.push_back(PendingExpr{b, n.expression});
         ++applied;
@@ -162,6 +292,9 @@ struct Applier {
         if (n.kind != Node::Kind::Effect) return;
         const std::string shown = !n.effectName.empty() ? n.effectName : !n.name.empty() ? n.name : n.match;
         const ERule* rule = find_effect_rule(n.match);
+        // 1.0.8: plugin de terceiros com outro matchName (versão, fabricante):
+        // o nome no painel do AE decide (só os apelidos conhecidos).
+        if (!rule && !n.effectName.empty()) rule = find_effect_rule_alias(n.effectName);
         if (!rule) {
             std::vector<std::string> missing;
             const std::vector<const ERule*> controls = pseudo_controls(n, missing);
@@ -193,7 +326,189 @@ struct Applier {
             rep.skip("efeito", shown, rule->reason ? rule->reason : "efeito sem equivalente no Aurea");
             return;
         }
+        if (std::string_view(rule->key) == effect_keys::kLookStudio) {
+            apply_look(n, shown);
+            return;
+        }
         apply_effect(n, shown, rule, -1);
+    }
+
+    void apply_look(const Node& n, const std::string& shown) {
+        LookRecipe recipe;
+        if (!read_look_recipe(n.lookData, recipe)) {
+            rep.skip("efeito", shown, n.lookData.empty()
+                ? "receita Looks ausente ou em formato ainda não suportado"
+                : "receita Looks incompleta ou inválida");
+            return;
+        }
+
+        const EffectTypeId type = effect_type_id(effect_keys::kLookStudio);
+        const ParameterRegistry* specs = host.registry().params(type);
+        if (!specs) { rep.skip("efeito", shown, "efeito sem equivalente no Aurea"); return; }
+        std::unordered_map<std::string_view, ParamValue> values;
+        std::string cube;
+        CurveData curves = CurveData::identity();
+        bool haveCurves = false;
+        u32 side = 0;
+        f64 lutIntensity = 100.0, saturation = 100.0, exposure = 0.0, temperature = 0.0, tint = 0.0;
+        const auto set = [&](std::string_view key, f64 value) { values[key] = ParamValue::scalar(static_cast<f32>(value)); };
+        const auto unsupported = [&](std::string_view tool) {
+            rep.skip("parametro", shown + " · " + std::string(look_tool_name(tool)), "ajuste do Looks ainda sem conversão completa");
+        };
+        bool hasActiveTools = false;
+        for (u32 i = 0; i < recipe.tools.size(); ++i) {
+            const auto record = recipe.tools[i];
+            const auto tag = look_tag(record);
+            auto body = record.subspan(8);
+            const auto strength = recipe.strength.find(i);
+            const f64 blend = strength == recipe.strength.end() ? 1.0 : strength->second;
+            if (blend <= 0.0) continue;
+            hasActiveTools = true;
+            if (tag == "lutc") {
+                u32 size = 0;
+                f64 intensity = 100;
+                f32 gamma = 0;
+                auto decoded = look_cube(body, size, intensity, gamma);
+                if (decoded.empty() || !cube.empty()) { unsupported("LUT"); continue; }
+                cube = std::move(decoded);
+                side = size;
+                lutIntensity = std::clamp(intensity, 0.0, 100.0) * blend;
+                if (std::abs(gamma - 2.2f) > 0.001f) unsupported("Gamma da LUT");
+                continue;
+            }
+            const usize nameSize = tag == "cust" ? 128 : 0;
+            if (body.size() < nameSize + 12) { unsupported("Ferramenta"); continue; }
+            body = body.subspan(nameSize);
+            const auto name = look_tag(body);
+            if (!std::all_of(name.begin(), name.end(), [](char c) { return c >= ' ' && c <= '~'; })) {
+                unsupported("Ferramenta");
+                continue;
+            }
+            const u32 width = look_u32(body, 8);
+            if (width > 256 || body.size() != 12 + 8u * width) { unsupported(name); continue; }
+            // Low byte identifies the stage. The state of additional flags is unverified.
+            if ((look_u32(body, 4) & ~0xffu) != 0) { unsupported(name); continue; }
+            f64 p[256]{};
+            bool finite = true;
+            for (u32 j = 0; j < width; ++j) {
+                p[j] = look_number(body, 12 + 8 * j);
+                finite &= std::isfinite(p[j]) && std::abs(p[j]) < 1e6;
+            }
+            if (!finite) { unsupported(name); continue; }
+            if (name == "expo" && width == 1) {
+                exposure += p[0] * blend;
+                set("exposure", exposure);
+            } else if (name == "wmcl" && width == 3) {
+                temperature += p[0] * 100.0 * blend;
+                tint += p[1] * 100.0 * blend;
+                exposure += p[2] * blend;
+                set("temperature", temperature);
+                set("tint", tint);
+                set("exposure", exposure);
+            } else if (name == "lgg2" && width == 12) {
+                const f64 strength = std::clamp(p[1], 0.0, 100.0) * blend / 100.0;
+                exposure += p[2] * strength;
+                set("exposure", exposure);
+                if (std::any_of(p + 3, p + 12, [](f64 v) { return std::abs(v - 1.0) > 1e-6; })) unsupported(name);
+            } else if (name == "husa" && width == 5) {
+                saturation *= 1.0 + (p[1] / 100.0 - 1.0) * blend;
+                set("saturation", saturation);
+                if (p[0] != 0.0 || std::abs(p[2] - 0.2126) + std::abs(p[3] - 0.7152) + std::abs(p[4] - 0.0722) > 0.001)
+                    unsupported("Matiz e pesos de saturação");
+            } else if (name == "cont" && width == 3) {
+                set("contrast", p[0] * 100.0 * blend);
+                set("pivot", p[1] * 100.0);
+                exposure += p[2] * blend;
+                set("exposure", exposure);
+            } else if (name == "crv2" && width > 130 && !haveCurves) {
+                constexpr u32 offsets[] = {37, 68, 99, 130};
+                bool supported = true;
+                for (u32 channel = 0; channel < 4; ++channel) {
+                    const u32 offset = offsets[channel];
+                    const f64 points = p[offset];
+                    if (points < 0.0 || points > 15.0 || std::trunc(points) != points || offset + 2 * points >= width) {
+                        supported = false;
+                        continue;
+                    }
+                    for (u32 j = 0; j < static_cast<u32>(points); ++j) {
+                        const auto x = static_cast<f32>(std::clamp(p[offset + 1 + j * 2], 0.0, 1.0));
+                        const auto y = static_cast<f32>(std::clamp(x + p[offset + 2 + j * 2] * blend, 0.0, 1.0));
+                        auto& lane = curves.channel[channel];
+                        const auto at = std::lower_bound(lane.begin(), lane.end(), x,
+                            [](const CurveData::Point& point, f32 t) { return point.x < t; });
+                        if (at != lane.end() && at->x == x) at->y = y;
+                        else lane.insert(at, CurveData::Point{x, y});
+                    }
+                }
+                haveCurves = !curves.is_identity();
+                if (!supported || std::any_of(p + 1, p + 36, [](f64 v) { return v != 0.0; }))
+                    unsupported("Curvas paramétricas");
+            } else if (name == "csta" && (width == 202 || width == 216 || width == 228)) {
+                const f64 strength = std::clamp(p[1], 0.0, 100.0) * blend / 100.0;
+                exposure += p[2] * strength;
+                set("exposure", exposure);
+                saturation *= 1.0 + (p[12] / 100.0 - 1.0) * strength;
+                set("saturation", saturation);
+                constexpr std::string_view bands[3][8] = {
+                    {"red_hue", "orange_hue", "yellow_hue", "green_hue", "aqua_hue", "blue_hue", "purple_hue", "magenta_hue"},
+                    {"red_sat", "orange_sat", "yellow_sat", "green_sat", "aqua_sat", "blue_sat", "purple_sat", "magenta_sat"},
+                    {"red_lum", "orange_lum", "yellow_lum", "green_lum", "aqua_lum", "blue_lum", "purple_lum", "magenta_lum"}
+                };
+                for (u32 field = 0; field < 3; ++field)
+                    for (u32 color = 0; color < 8; ++color)
+                        set(bands[field][color], p[13 + field * 8 + color] * strength);
+                unsupported("Ajustes avançados Colorista");
+            } else if (name == "lenv" && width == 7) {
+                set("vignette", -std::clamp(p[1], 0.0, 100.0) * blend);
+                set("vignette_mid", p[0]);
+                if (p[3] != 0 || p[4] != 0 || p[5] != 1 || p[6] != 0) unsupported("Geometria da vinheta");
+            } else if (name == "duto" && width == 9) {
+                const Vec2 highlight = look_tint(p[0], p[1], p[2], p[3] * blend);
+                const Vec2 shadow = look_tint(p[4], p[5], p[6], p[7] * blend);
+                values["highlight_tint"] = ParamValue::vec2(highlight.x, highlight.y);
+                values["shadow_tint"] = ParamValue::vec2(shadow.x, shadow.y);
+                set("tint_balance", (p[8] - 50.0) * 2.0);
+            } else if (name != "spex" || width != 12 || p[0] != 0.0 || p[7] != 1.0 || p[8] != 1.0 || p[9] != 1.0) {
+                unsupported(name);
+            }
+        }
+        if (values.empty() && cube.empty() && !haveCurves && hasActiveTools && recipe.mix > 0) return;
+        const u32 id = host.add_effect(lid, type);
+        refresh();
+        EffectInstance* fx = w.layer ? w.layer->find_effect(EffectId{id, 0}) : nullptr;
+        if (id == kInvalidIndex || !fx) {
+            rep.skip("efeito", shown, "o Aurea recusou este efeito nesta camada");
+            return;
+        }
+        fx->enabled = (n.flags & 1u) != 0 || n.flags == 0;
+        set("mix", recipe.mix);
+        if (haveCurves) {
+            const u32 index = specs->find("curves");
+            if (index < fx->params.size() && fx->params[index].constant.ref < fx->curves.size())
+                fx->curves[fx->params[index].constant.ref] = std::move(curves);
+        }
+        if (!cube.empty()) {
+            const AssetId asset = host.store_look_lut(cube);
+            if (asset.valid()) {
+                values["lut"].ref = asset.pack();
+                set("lut_size", side);
+                set("lut_dims", 3);
+                set("lut_intensity", lutIntensity);
+            } else {
+                rep.skip("parametro", shown + " · LUT", "não foi possível salvar a tabela de cor no projeto");
+            }
+        }
+        for (const auto& [key, value] : values) {
+            const u32 index = specs->find(key);
+            if (index >= specs->count() || index >= fx->params.size()) continue;
+            const auto& spec = specs->at(index);
+            fx->params[index].constant = value;
+            for (f32& channel : fx->params[index].constant.v) channel = std::clamp(channel, spec.minValue, spec.maxValue);
+        }
+        rep.note("efeito", shown, "receita Looks convertida em ajustes editáveis do Aurea; a ordem e o espaço de cor podem variar");
+        ++rep.effects;
+        ++rep.changes;
+        ++applied;
     }
 
     /// Cria o efeito do Aurea da regra e aplica os parâmetros do nó. `onlyAe`
@@ -220,21 +535,40 @@ struct Applier {
         in.layerH = layerH;
         in.fps = w.fps;
         std::vector<std::string> missing;
-        for (const Node& c : n.children) {
-            if (c.kind != Node::Kind::Property) continue;
-            const u16 ae = suffix(c.match, n.match);
-            if (ae == 0 || (onlyAe >= 0 && ae != onlyAe)) continue;
+        std::unordered_map<std::string_view, const EffectParamDef*> definitions;
+        for (const EffectParamDef& def : n.params) definitions.try_emplace(def.match, &def);
+        const auto resolve_param = [&](u16 raw, const EffectParamDef* def, std::string_view name) -> u16 {
+            if (!rule->paramsByNameOnly && (aurea_param_for(*rule, raw) || onlyAe >= 0)) return raw;
+            if (def) {
+                if (const u16 labeled = effect_param_number(*rule, def->name)) return labeled;
+            }
+            if (const u16 labeled = effect_param_number(*rule, name)) return labeled;
+            return rule->paramsByNameOnly ? 0 : raw;
+        };
+        std::vector<const Node*> values;
+        const auto collect = [&](const auto& self, const Node& group) -> void {
+            for (const Node& c : group.children) {
+                if (c.kind == Node::Kind::Property) values.push_back(&c);
+                else if (c.kind == Node::Kind::Group) self(self, c);
+            }
+        };
+        collect(collect, n);
+        std::vector<std::pair<std::string, u16>> importedParams;
+        for (const Node* value : values) {
+            const Node& c = *value;
+            const u16 raw = suffix(c.match, n.match);
+            if (raw == 0 || (onlyAe >= 0 && raw != onlyAe)) continue;
+            const auto found = definitions.find(c.match);
+            const EffectParamDef* def = found == definitions.end() ? nullptr : found->second;
+            // Group markers, embedded UI data and buttons are not render inputs.
+            if (def && (def->type == 13 || def->type == 14 || def->type == 9 || def->type == 15)) continue;
+            const u16 ae = resolve_param(raw, def, c.name);
             in.values.push_back(PostIn::V{ae, c.hasValue ? c.value : std::vector<f64>{}, animated(c)});
             const Binding b = bind_effect_param(*rule, id, ae, std::max<u32>(1, c.dims), host.registry(), layerW, layerH, w.fps);
             if (!b.ok()) {
                 if (b.unsupported == "~") continue;
-                // Marcadores de grupo da interface (13 início, 14 fim) e o bloco
-                // embutido (9) guardam um valor fictício: nunca são parâmetro.
-                const EffectParamDef* def = nullptr;
-                for (const EffectParamDef& d : n.params) if (d.match == c.match) def = &d;
-                if (def && (def->type == 13 || def->type == 14 || def->type == 9)) continue;
                 // Sem equivalente: só relata se o valor sai do padrão do AE.
-                bool report = animated(c);
+                bool report = animated(c) || (w.compTime && !c.keys.empty());
                 bool known = false;
                 for (u32 i = 0; i < rule->paramCount; ++i) {
                     const PRule& p = rule->params[i];
@@ -242,10 +576,17 @@ struct Applier {
                     known = true;
                     if (p.hasDef && c.hasValue && !c.value.empty() && std::fabs(c.value[0] - p.def) > 1e-4) report = true;
                 }
+                // I(0, "*"): a regra aproxima o efeito; os outros parâmetros
+                // ficam no padrão do Aurea sem um item por parâmetro.
+                bool rest = false;
+                for (u32 i = 0; i < rule->paramCount; ++i)
+                    rest = rest || (rule->params[i].ae == 0 && rule->params[i].silent);
+                if (!known && rest) continue;
                 if (!known) report = report || (c.hasValue && !c.value.empty() && c.dims <= 4);
                 if (report) {
                     // Caixas de seleção guardam o rótulo no menu (pdnm), não no nome.
                     std::string pn = def ? def->name : std::string();
+                    if (pn.empty()) pn = c.name;
                     if (pn.empty() && def && !def->popup.empty()) pn = def->popup.front();
                     missing.push_back(pn.empty() ? c.match : pn);
                 }
@@ -253,6 +594,7 @@ struct Applier {
             }
             refresh();
             apply_prop(b, c, "parametro");
+            if (ae != raw || !iequals(n.match, rule->ae)) importedParams.emplace_back(c.match, ae);
         }
         refresh();
         fx = w.layer ? w.layer->find_effect(EffectId{id, 0}) : nullptr;
@@ -274,10 +616,10 @@ struct Applier {
         // sem a entrada (-0000) e o bloco embutido, com os marcadores de grupo.
         std::vector<u16> order;
         for (const EffectParamDef& d : n.params)
-            if (const u16 num = suffix(d.match, n.match); num > 0) order.push_back(num);
+            if (const u16 num = suffix(d.match, n.match); num > 0) order.push_back(resolve_param(num, &d, {}));
         for (const std::string* nm : {&n.name, &n.effectName, &n.match})
-            if (!nm->empty()) aliases.push_back(EffectAlias{*nm, ref, rule, order});
-        aliases.push_back(EffectAlias{rule->aeName, ref, rule, order});
+            if (!nm->empty()) aliases.push_back(EffectAlias{*nm, ref, rule, order, importedParams});
+        aliases.push_back(EffectAlias{rule->aeName, ref, rule, order, importedParams});
         ++rep.effects;
         ++applied;
     }
@@ -642,6 +984,645 @@ struct Applier {
         }
     }
 
+    // --- conteúdo de camada de forma (ADBE Root Vectors Group) ------------------
+    // A árvore do AE (grupos dentro de grupos; cada operador vale para tudo o
+    // que está ACIMA dele no mesmo grupo) entra achatada nos grupos do Aurea:
+    // cada grupo do AE com caminhos próprios vira um grupo; tintas e
+    // operadores do grupo de fora que estão abaixo de um subgrupo também
+    // valem para ele (herdados); o transform dos grupos de fora é composto no
+    // do grupo (exato com escala uniforme). O primeiro item do AE fica por
+    // cima (o último grupo do Aurea).
+    struct ShapeCtx {
+        Vec2 offset{0.0f, 0.0f};   ///< G(0) do grupo de fora, no espaço da camada do Aurea
+        f32 scale = 1.0f;          ///< escala uniforme acumulada (fração)
+        f32 rotation = 0.0f;       ///< giro acumulado (graus)
+        f32 opacity = 1.0f;        ///< opacidade acumulada (fração)
+        std::vector<const Node*> inherited;   ///< tintas/operadores de fora (em ordem)
+        u32 depth = 0;
+        bool moving = false;       ///< o transform do grupo de fora é animado (entrou parado)
+        bool uneven = false;       ///< escala X ≠ Y no grupo de fora (vale a média)
+    };
+    bool shapeSkipped = false;
+    u32 shapeGroups = 0;
+
+    static bool item_on(const Node& n) noexcept { return n.flags == 0 || (n.flags & 1u) != 0; }
+    static bool is_path_item(std::string_view m) noexcept { return starts(m, "ADBE Vector Shape - "); }
+    static bool is_paint_or_op(std::string_view m) noexcept {
+        return starts(m, "ADBE Vector Graphic - ") || starts(m, "ADBE Vector Filter - ");
+    }
+    static std::string shown_name(const Node& n) { return n.name.empty() ? n.match : n.name; }
+    /// Primeiro valor (o parado ou o do primeiro keyframe), componente `i`.
+    static f64 first(const Node& n, usize i, f64 def) noexcept {
+        if (!n.keys.empty() && i < n.keys.front().value.size()) return n.keys.front().value[i];
+        if (n.hasValue && i < n.value.size()) return n.value[i];
+        return def;
+    }
+    static Vec2 first2(const Node& n, Vec2 def) noexcept {
+        return Vec2{static_cast<f32>(first(n, 0, def.x)), static_cast<f32>(first(n, 1, def.y))};
+    }
+    /// Propriedades em % do conteúdo de forma: o .ffx pode guardar a fração
+    /// (como a opacidade e a escala da camada). Todos os valores em 0..1 com
+    /// algum diferente de zero = fração (não verificado num preset real).
+    static f64 pct_mul(const Node& n) noexcept {
+        bool any = false;
+        auto look = [&](const std::vector<f64>& v) {
+            for (const f64 x : v) {
+                if (std::fabs(x) > 1.0001) return false;
+                any = any || std::fabs(x) > 1e-9;
+            }
+            return true;
+        };
+        if (!look(n.value)) return 1.0;
+        for (const Key& k : n.keys) if (!look(k.value)) return 1.0;
+        return any ? 100.0 : 1.0;
+    }
+    static Channel vch(u32 gi, u32 param, u8 src, f64 mul = 1.0, f64 add = 0.0, f64 lo = -1.0e9, f64 hi = 1.0e9) {
+        Channel c;
+        c.home = Home::Track;
+        c.prop = TrackProperty::VectorParam;
+        c.ei = gi;
+        c.pi = param;
+        c.src = src;
+        c.mul = mul;
+        c.add = add;
+        c.lo = lo;
+        c.hi = hi;
+        return c;
+    }
+    VectorGroup* vgroup(u32 gi) noexcept {
+        refresh();
+        return w.layer && gi < w.layer->shape.vector.groups.size() ? &w.layer->shape.vector.groups[gi] : nullptr;
+    }
+    /// Valor/keys/expressão da propriedade nos canais VectorParam do grupo.
+    void vec_apply(const Node& n, std::vector<Channel> ch, u32 dims = 1) {
+        Binding b;
+        b.label = shown_name(n);
+        b.dims = dims;
+        b.spatial = n.spatial;
+        b.ch = std::move(ch);
+        refresh();
+        apply_prop(b, n, "forma");
+    }
+    /// Propriedade sem trilha no Aurea: vale o valor parado (o primeiro keyframe).
+    void vec_static_note(const Node& n, const char* what) {
+        if (animated(n))
+            rep.note("forma", shown_name(n) + " (" + what + ")",
+                     "animação deste ajuste do conteúdo de forma não existe no Aurea; ficou o primeiro valor");
+    }
+
+    /// Caminho do AE (retângulo, elipse, estrela/polígono, caminho livre).
+    bool shape_path(const Node& item, VectorPath& out) {
+        const std::string_view m = item.match;
+        out = VectorPath{};
+        auto vec2 = [&](std::string_view pm, Vec2 def) {
+            const Node* n = item.child(pm);
+            if (!n) return def;
+            vec_static_note(*n, "caminho");
+            return first2(*n, def);
+        };
+        auto num = [&](std::string_view pm, f64 def) {
+            const Node* n = item.child(pm);
+            if (!n) return static_cast<f32>(def);
+            vec_static_note(*n, "caminho");
+            return static_cast<f32>(first(*n, 0, def));
+        };
+        if (m == "ADBE Vector Shape - Rect") {
+            out.kind = VectorPathKind::Rect;
+            out.size = vec2("ADBE Vector Rect Size", Vec2{100.0f, 100.0f});
+            out.center = vec2("ADBE Vector Rect Position", Vec2{0.0f, 0.0f});
+            out.roundness = std::max(0.0f, num("ADBE Vector Rect Roundness", 0.0));
+        } else if (m == "ADBE Vector Shape - Ellipse") {
+            out.kind = VectorPathKind::Ellipse;
+            out.size = vec2("ADBE Vector Ellipse Size", Vec2{100.0f, 100.0f});
+            out.center = vec2("ADBE Vector Ellipse Position", Vec2{0.0f, 0.0f});
+        } else if (m == "ADBE Vector Shape - Star") {
+            out.kind = num("ADBE Vector Star Type", 1.0) > 1.5f ? VectorPathKind::Polygon : VectorPathKind::Star;
+            out.points = std::max(3.0f, num("ADBE Vector Star Points", 5.0));
+            out.center = vec2("ADBE Vector Star Position", Vec2{0.0f, 0.0f});
+            out.rotation = num("ADBE Vector Star Rotation", 0.0);
+            out.outerRadius = num("ADBE Vector Star Outer Radius", 100.0);
+            out.innerRadius = num("ADBE Vector Star Inner Radius", 50.0);
+            out.outerRoundness = num("ADBE Vector Star Outer Roundess", 0.0);   // sic: o match name do AE
+            out.innerRoundness = num("ADBE Vector Star Inner Roundess", 0.0);
+        } else if (m == "ADBE Vector Shape - Group") {
+            const Node* s = item.child("ADBE Vector Shape");
+            if (!s || !s->hasShape || s->shape.vertices.empty()) {
+                rep.note("forma", shown_name(item), "caminho do conteúdo de forma não lido; ficou de fora");
+                return false;
+            }
+            out.kind = VectorPathKind::Free;
+            out.path.closed = s->shape.closed;
+            for (const ShapeVertex& v : s->shape.vertices) {
+                BezierVertex bv;
+                bv.p = Vec2{v.x, v.y};
+                bv.in = Vec2{v.inX - v.x, v.inY - v.y};
+                bv.out = Vec2{v.outX - v.x, v.outY - v.y};
+                out.path.v.push_back(bv);
+            }
+            if (s->shapeKeyed) rep.note("forma", shown_name(item), "caminho animado: entrou só a primeira forma");
+            if (!s->expression.empty()) rep.skip("expressao", shown_name(item), "expressão no caminho não existe no Aurea");
+        } else {
+            rep.skip("forma", shown_name(item), "caminho do AE sem equivalente");
+            return false;
+        }
+        // Direção: 3 = invertida (1/2 = padrão / sentido horário).
+        if (const Node* d = item.child("ADBE Vector Shape Direction")) out.reversed = std::lround(first(*d, 0, 1.0)) == 3;
+        return true;
+    }
+
+    static Vec4 first_color(const Node& c) noexcept {
+        return Vec4{static_cast<f32>(first(c, 0, 1.0)), static_cast<f32>(first(c, 1, 1.0)), static_cast<f32>(first(c, 2, 1.0)), 1.0f};
+    }
+
+    /// Degradê: tipo e pontos entram; as cores do AE (ADBE Vector Grad Colors,
+    /// um dado próprio) não são lidas — ficam branco → preto.
+    void shape_gradient_prop(u32 gi, const Node& c, bool fill) {
+        VectorGroup* g = vgroup(gi);
+        if (!g) return;
+        VectorPaint& p = fill ? g->fill.paint : g->stroke.paint;
+        if (c.match == "ADBE Vector Grad Type") {
+            p.type = std::lround(first(c, 0, 1.0)) == 2 ? 2 : 1;
+        } else if (c.match == "ADBE Vector Grad Start Pt") {
+            vec_static_note(c, "degradê");
+            p.start = first2(c, Vec2{0.0f, 0.0f});
+        } else if (c.match == "ADBE Vector Grad End Pt") {
+            vec_static_note(c, "degradê");
+            p.end = first2(c, Vec2{100.0f, 0.0f});
+        }
+    }
+    void shape_gradient_done(u32 gi, const Node& n, bool fill) {
+        VectorGroup* g = vgroup(gi);
+        if (!g) return;
+        VectorPaint& p = fill ? g->fill.paint : g->stroke.paint;
+        if (p.type == 0) p.type = 1;
+        p.stops = {VectorStop{0.0f, Vec4{1, 1, 1, 1}}, VectorStop{1.0f, Vec4{0, 0, 0, 1}}};
+        rep.note("forma", shown_name(n), "cores do degradê do AE não lidas: ficou branco → preto (tipo e pontos entraram)");
+    }
+
+    void shape_fill(u32 gi, const Node& n, bool gradient) {
+        if (VectorGroup* g = vgroup(gi)) {
+            g->fill.enabled = true;
+            g->fill.paint.type = 0;
+        }
+        for (const Node& c : n.children) {
+            if (c.kind != Node::Kind::Property) continue;
+            if (c.match == "ADBE Vector Fill Color") {
+                vec_static_note(c, "cor");
+                if (VectorGroup* g = vgroup(gi)) g->fill.paint.color = first_color(c);
+            } else if (c.match == "ADBE Vector Fill Opacity") {
+                vec_apply(c, {vch(gi, kVecFillOpacity, 0, pct_mul(c), 0.0, 0.0, 100.0)});
+            } else if (c.match == "ADBE Vector Fill Rule") {
+                if (VectorGroup* g = vgroup(gi)) g->fill.rule = std::lround(first(c, 0, 1.0)) == 2 ? 1 : 0;
+            } else if (c.match == "ADBE Vector Blend Mode") {
+                if (std::lround(first(c, 0, 1.0)) != 1) rep.skip("forma", "Blend Mode", "modo de mesclagem do preenchimento não existe no Aurea");
+            } else if (gradient) {
+                shape_gradient_prop(gi, c, true);
+            }
+        }
+        if (gradient) shape_gradient_done(gi, n, true);
+    }
+
+    /// Traço 1..3 / vão 1..3 e deslocamento (os traços são animáveis no Aurea).
+    void shape_dashes(u32 gi, const Node& dashes) {
+        const Node* d[kVecMaxDashPairs]{};
+        const Node* gap[kVecMaxDashPairs]{};
+        const Node* off = nullptr;
+        for (const Node& c : dashes.children) {
+            if (c.kind != Node::Kind::Property) continue;
+            for (u32 k = 0; k < kVecMaxDashPairs; ++k) {
+                if (c.match == "ADBE Vector Stroke Dash " + std::to_string(k + 1)) d[k] = &c;
+                if (c.match == "ADBE Vector Stroke Gap " + std::to_string(k + 1)) gap[k] = &c;
+            }
+            if (c.match == "ADBE Vector Stroke Offset") off = &c;
+        }
+        std::vector<f32> pattern;
+        u32 pairs = 0;
+        for (u32 k = 0; k < kVecMaxDashPairs && d[k]; ++k) {
+            const f64 dv = first(*d[k], 0, 0.0);
+            pattern.push_back(static_cast<f32>(std::max(0.0, dv)));
+            pattern.push_back(static_cast<f32>(std::max(0.0, gap[k] ? first(*gap[k], 0, dv) : dv)));   // sem vão: igual ao traço (AE)
+            ++pairs;
+        }
+        if (pairs == 0) return;
+        if (VectorGroup* g = vgroup(gi)) g->stroke.dashes = pattern;
+        for (u32 k = 0; k < pairs; ++k) {
+            vec_apply(*d[k], {vch(gi, kVecDash1 + 2 * k, 0, 1.0, 0.0, 0.0, 100000.0)});
+            if (gap[k]) vec_apply(*gap[k], {vch(gi, kVecGap1 + 2 * k, 0, 1.0, 0.0, 0.0, 100000.0)});
+        }
+        if (off) vec_apply(*off, {vch(gi, kVecDashOffset, 0)});
+    }
+
+    void shape_stroke(u32 gi, const Node& n, bool gradient) {
+        if (VectorGroup* g = vgroup(gi)) {
+            g->stroke.enabled = true;
+            g->stroke.paint.type = 0;
+            g->stroke.width = 2.0f;   // padrão do AE
+        }
+        for (const Node& c : n.children) {
+            const std::string& m = c.match;
+            if (c.kind == Node::Kind::Group) {
+                if (m == "ADBE Vector Stroke Dashes") {
+                    shape_dashes(gi, c);
+                } else if (m == "ADBE Vector Stroke Taper") {
+                    for (const Node& t : c.children)
+                        if (t.kind == Node::Kind::Property && (animated(t) || std::fabs(first(t, 0, 0.0)) > 1e-6) &&
+                            (t.match == "ADBE Vector Taper Start Length" || t.match == "ADBE Vector Taper End Length")) {
+                            rep.skip("forma", "Taper", "afinar do contorno do AE não entrou (o Aurea afina por outra régua)");
+                            break;
+                        }
+                } else if (m == "ADBE Vector Stroke Wave") {
+                    for (const Node& t : c.children)
+                        if (t.kind == Node::Kind::Property && t.match == "ADBE Vector Taper Wave Amount" &&
+                            (animated(t) || std::fabs(first(t, 0, 0.0)) > 1e-6)) {
+                            rep.skip("forma", "Wave", "onda do contorno não existe no Aurea");
+                            break;
+                        }
+                }
+                continue;
+            }
+            if (c.kind != Node::Kind::Property) continue;
+            if (m == "ADBE Vector Stroke Color") {
+                vec_static_note(c, "cor");
+                if (VectorGroup* g = vgroup(gi)) g->stroke.paint.color = first_color(c);
+            } else if (m == "ADBE Vector Stroke Opacity") {
+                vec_apply(c, {vch(gi, kVecStrokeOpacity, 0, pct_mul(c), 0.0, 0.0, 100.0)});
+            } else if (m == "ADBE Vector Stroke Width") {
+                vec_apply(c, {vch(gi, kVecStrokeWidth, 0, 1.0, 0.0, 0.0, 2000.0)});
+            } else if (m == "ADBE Vector Stroke Line Cap") {
+                if (VectorGroup* g = vgroup(gi)) g->stroke.cap = static_cast<u8>(std::clamp<long>(std::lround(first(c, 0, 1.0)) - 1, 0, 2));
+            } else if (m == "ADBE Vector Stroke Line Join") {
+                if (VectorGroup* g = vgroup(gi)) g->stroke.join = static_cast<u8>(std::clamp<long>(std::lround(first(c, 0, 1.0)) - 1, 0, 2));
+            } else if (m == "ADBE Vector Stroke Miter Limit") {
+                if (VectorGroup* g = vgroup(gi)) g->stroke.miterLimit = static_cast<f32>(std::clamp(first(c, 0, 4.0), 1.0, 100.0));
+            } else if (m == "ADBE Vector Blend Mode") {
+                if (std::lround(first(c, 0, 1.0)) != 1) rep.skip("forma", "Blend Mode", "modo de mesclagem do contorno não existe no Aurea");
+            } else if (gradient) {
+                shape_gradient_prop(gi, c, false);
+            }
+        }
+        if (gradient) shape_gradient_done(gi, n, false);
+    }
+
+    void shape_trim(u32 gi, const Node& n) {
+        for (const Node& c : n.children) {
+            if (c.kind != Node::Kind::Property) continue;
+            if (c.match == "ADBE Vector Trim Start") vec_apply(c, {vch(gi, kVecTrimStart, 0, pct_mul(c), 0.0, 0.0, 100.0)});
+            else if (c.match == "ADBE Vector Trim End") vec_apply(c, {vch(gi, kVecTrimEnd, 0, pct_mul(c), 0.0, 0.0, 100.0)});
+            else if (c.match == "ADBE Vector Trim Offset") vec_apply(c, {vch(gi, kVecTrimOffset, 0, 100.0 / 360.0)});   // graus → % do comprimento
+            else if (c.match == "ADBE Vector Trim Type") {
+                if (VectorGroup* g = vgroup(gi)) g->trim.mode = std::lround(first(c, 0, 1.0)) == 2 ? 1 : 0;
+            }
+        }
+    }
+
+    void shape_repeater(u32 gi, const Node& n) {
+        std::vector<const Node*> leafs;
+        leaves(n, leafs);
+        for (const Node* c : leafs) {
+            const std::string& m = c->match;
+            if (m == "ADBE Vector Repeater Copies") {
+                vec_apply(*c, {vch(gi, kVecRepCopies, 0, 1.0, 0.0, 0.0, 500.0)});
+            } else if (m == "ADBE Vector Repeater Offset") {
+                vec_apply(*c, {vch(gi, kVecRepOffset, 0)});
+            } else if (m == "ADBE Vector Repeater Order") {
+                if (VectorGroup* g = vgroup(gi)) g->repeater.above = std::lround(first(*c, 0, 1.0)) == 2 ? 1 : 0;
+            } else if (m == "ADBE Vector Repeater Anchor") {
+                vec_static_note(*c, "âncora do repetidor");
+                if (VectorGroup* g = vgroup(gi)) g->repeater.anchor = first2(*c, Vec2{0.0f, 0.0f});
+            } else if (m == "ADBE Vector Repeater Position") {
+                vec_apply(*c, {vch(gi, kVecRepPosX, 0), vch(gi, kVecRepPosY, 1)}, 2);
+            } else if (m == "ADBE Vector Repeater Scale") {
+                // Escala X/Y (v6): X e Y iguais em todos os valores = ligada.
+                bool same = std::fabs(first(*c, 0, 100.0) - first(*c, 1, 100.0)) < 1e-6;
+                for (const Key& k : c->keys) same = same && k.value.size() >= 2 && std::fabs(k.value[0] - k.value[1]) < 1e-6;
+                if (VectorGroup* g = vgroup(gi)) g->repeater.scaleLinked = same ? 1 : 0;
+                const f64 mul = pct_mul(*c);
+                if (same) vec_apply(*c, {vch(gi, kVecRepScale, 0, mul, 0.0, -10000.0, 10000.0)}, 2);
+                else vec_apply(*c, {vch(gi, kVecRepScale, 0, mul, 0.0, -10000.0, 10000.0), vch(gi, kVecRepScaleY, 1, mul, 0.0, -10000.0, 10000.0)}, 2);
+            } else if (m == "ADBE Vector Repeater Rotation") {
+                vec_apply(*c, {vch(gi, kVecRepRotation, 0)});
+            } else if (m == "ADBE Vector Repeater Opacity 1") {
+                vec_apply(*c, {vch(gi, kVecRepStartOpacity, 0, pct_mul(*c), 0.0, 0.0, 100.0)});
+            } else if (m == "ADBE Vector Repeater Opacity 2") {
+                vec_apply(*c, {vch(gi, kVecRepEndOpacity, 0, pct_mul(*c), 0.0, 0.0, 100.0)});
+            }
+        }
+    }
+
+    /// Operador de caminho (Offset Paths, Pucker & Bloat, Wiggle Paths, Round
+    /// Corners, Twist, Zig Zag, Wiggle Transform): os parâmetros vão para as
+    /// trilhas do operador (vector_modifier_param), animáveis como no AE.
+    void shape_modifier(u32 gi, const Node& n, VectorModifierType type) {
+        VectorGroup* g = vgroup(gi);
+        if (!g) return;
+        if (g->modifiers.size() >= kVecMaxModifiers) {
+            rep.skip("forma", shown_name(n), "o grupo já tem o máximo de operadores");
+            return;
+        }
+        VectorModifier mod = vector::make_modifier(type);
+        // Padrões do AE onde o preset não traz o valor (os do Aurea são os de
+        // quem adiciona à mão: já mostram o efeito).
+        switch (type) {
+            case VectorModifierType::OffsetPaths: mod.params[kVecModOffsetAmount] = 0.0f; break;
+            case VectorModifierType::PuckerBloat: mod.params[kVecModPuckerAmount] = 0.0f; break;
+            case VectorModifierType::Twist: mod.params[kVecModTwistAngle] = 0.0f; break;
+            case VectorModifierType::RoundCorners: mod.params[kVecModRoundRadius] = 0.0f; break;
+            case VectorModifierType::ZigZag: mod.params[kVecModZigSize] = 0.0f; break;
+            case VectorModifierType::WigglePaths: mod.params[kVecModRoughSize] = 0.0f; break;
+            case VectorModifierType::WiggleTransform: mod.params[kVecModWigPosX] = mod.params[kVecModWigPosY] = 0.0f; break;
+            default: break;
+        }
+        mod.enabled = item_on(n);
+        g->modifiers.push_back(mod);
+        const u32 mi = static_cast<u32>(g->modifiers.size() - 1);
+        std::vector<const Node*> leafs;
+        leaves(n, leafs);
+        for (const Node* c : leafs) {
+            const i32 pi = vector::modifier_param_from_ae_match_name(type, c->match);
+            if (pi < 0) {
+                if (animated(*c) || (c->hasValue && !c->value.empty()))
+                    rep.skip("forma", shown_name(n) + ": " + shown_name(*c), "parâmetro do operador sem equivalente no Aurea");
+                continue;
+            }
+            const u32 p = static_cast<u32>(pi);
+            // Menus do AE começam em 1 (junta: 1 ponta, 2 redonda, 3 chanfro;
+            // pontos: 1 canto, 2 suave) → índices do Aurea a partir de 0.
+            const bool menu = (type == VectorModifierType::OffsetPaths && p == kVecModOffsetJoin) ||
+                              ((type == VectorModifierType::WigglePaths || type == VectorModifierType::Roughen) && p == kVecModRoughPoints) ||
+                              (type == VectorModifierType::ZigZag && p == kVecModZigPoints);
+            const bool pair = (type == VectorModifierType::Twist && p == kVecModTwistCenterX) ||
+                              (type == VectorModifierType::WiggleTransform &&
+                               (p == kVecModWigAnchorX || p == kVecModWigPosX || p == kVecModWigScaleX));
+            const f64 mul = type == VectorModifierType::WiggleTransform && p == kVecModWigScaleX ? pct_mul(*c) : 1.0;
+            if (pair) {
+                vec_apply(*c, {vch(gi, vector_modifier_param(mi, p), 0, mul), vch(gi, vector_modifier_param(mi, p + 1), 1, mul)}, 2);
+            } else {
+                Channel ch = vch(gi, vector_modifier_param(mi, p), 0, 1.0, menu ? -1.0 : 0.0);
+                if (menu) ch.conv = Conv::Round;
+                vec_apply(*c, {ch});
+            }
+        }
+        if (VectorGroup* back = vgroup(gi); back && mi < back->modifiers.size())
+            for (u32 k = 0; k < kVecModParams; ++k)
+                back->modifiers[mi].params[k] = vector::clamp_modifier_param(type, k, back->modifiers[mi].params[k]);
+    }
+
+    /// Transform do grupo do AE composto com o de fora (`ctx`): a matriz do
+    /// grupo do Aurea (posição · giro · escala · −âncora) = fora ∘ grupo.
+    void shape_transform(u32 gi, const Node* xf, const ShapeCtx& ctx) {
+        VectorGroup* g = vgroup(gi);
+        if (!g) return;
+        g->position = ctx.offset;
+        g->anchor = Vec2{0.0f, 0.0f};
+        g->scale = Vec2{100.0f * ctx.scale, 100.0f * ctx.scale};
+        g->rotation = ctx.rotation;
+        g->opacity = 100.0f * std::clamp(ctx.opacity, 0.0f, 1.0f);
+        if (!xf) return;
+        const f32 cr = std::cos(ctx.rotation * 0.017453292f), sr = std::sin(ctx.rotation * 0.017453292f);
+        for (const Node& c : xf->children) {
+            if (c.kind != Node::Kind::Property) continue;
+            const std::string& m = c.match;
+            if (m == "ADBE Vector Anchor") {
+                vec_static_note(c, "âncora do grupo");
+                if (VectorGroup* gg = vgroup(gi)) gg->anchor = first2(c, Vec2{0.0f, 0.0f});
+            } else if (m == "ADBE Vector Position") {
+                if (std::fabs(ctx.rotation) < 1e-6f) {
+                    vec_apply(c, {vch(gi, kVecPosX, 0, ctx.scale, ctx.offset.x), vch(gi, kVecPosY, 1, ctx.scale, ctx.offset.y)}, 2);
+                } else {
+                    // Grupo de fora girado: X e Y do AE se misturam — fica o valor parado.
+                    vec_static_note(c, "posição de grupo dentro de grupo girado");
+                    const Vec2 p = first2(c, Vec2{0.0f, 0.0f});
+                    if (VectorGroup* gg = vgroup(gi)) gg->position = ctx.offset + Vec2{cr * p.x - sr * p.y, sr * p.x + cr * p.y} * ctx.scale;
+                }
+            } else if (m == "ADBE Vector Scale") {
+                const f64 mul = pct_mul(c);
+                const f32 sx = static_cast<f32>(first(c, 0, 100.0) * mul), sy = static_cast<f32>(first(c, 1, 100.0) * mul);
+                if (VectorGroup* gg = vgroup(gi)) gg->scale = Vec2{sx * ctx.scale, sy * ctx.scale};
+                if (animated(c)) {
+                    // O Aurea anima a escala do grupo numa trilha (X); Y segue a proporção.
+                    bool uniform = true;
+                    for (const Key& k : c.keys) uniform = uniform && k.value.size() >= 2 && std::fabs(k.value[0] - k.value[1]) < 1e-6;
+                    if (!uniform) rep.note("forma", shown_name(c), "escala X/Y animada do grupo: Y segue a proporção do primeiro valor");
+                    vec_apply(c, {vch(gi, kVecScale, 0, mul * ctx.scale, 0.0, -10000.0, 10000.0)}, 2);
+                }
+            } else if (m == "ADBE Vector Rotation") {
+                vec_apply(c, {vch(gi, kVecRotation, 0, 1.0, ctx.rotation)});
+            } else if (m == "ADBE Vector Group Opacity") {
+                vec_apply(c, {vch(gi, kVecOpacity, 0, pct_mul(c) * ctx.opacity, 0.0, 0.0, 100.0)});
+            } else if (m == "ADBE Vector Skew") {
+                // Lote X: a inclinação do grupo existe (valor parado; a animação não).
+                vec_static_note(c, "inclinação do grupo");
+                if (VectorGroup* gg = vgroup(gi)) gg->skew = static_cast<f32>(std::clamp(first(c, 0, 0.0), -85.0, 85.0));
+            } else if (m == "ADBE Vector Skew Axis") {
+                vec_static_note(c, "eixo da inclinação do grupo");
+                if (VectorGroup* gg = vgroup(gi)) gg->skewAxis = static_cast<f32>(first(c, 0, 0.0));
+            }
+        }
+    }
+
+    /// O transform do grupo vira o "de fora" dos subgrupos (valores parados;
+    /// escala X ≠ Y: vale a média).
+    ShapeCtx shape_compose(const ShapeCtx& ctx, const Node* xf, const std::string& name) {
+        ShapeCtx out = ctx;
+        out.inherited.clear();
+        out.depth = ctx.depth + 1;
+        if (!xf) return out;
+        Vec2 p{0, 0}, a{0, 0};
+        f32 s = 1.0f, r = 0.0f, o = 1.0f;
+        bool moving = false, uneven = false;
+        for (const Node& c : xf->children) {
+            if (c.kind != Node::Kind::Property) continue;
+            const std::string& m = c.match;
+            if (m == "ADBE Vector Anchor") { a = first2(c, a); moving |= animated(c); }
+            else if (m == "ADBE Vector Position") { p = first2(c, p); moving |= animated(c); }
+            else if (m == "ADBE Vector Scale") {
+                const f64 mul = pct_mul(c) * 0.01;
+                const f64 sx = first(c, 0, 100.0) * mul, sy = first(c, 1, 100.0) * mul;
+                uneven = std::fabs(sx - sy) > 1e-6;
+                s = static_cast<f32>(0.5 * (sx + sy));
+                moving |= animated(c);
+            } else if (m == "ADBE Vector Rotation") { r = static_cast<f32>(first(c, 0, 0.0)); moving |= animated(c); }
+            else if (m == "ADBE Vector Group Opacity") { o = static_cast<f32>(first(c, 0, 100.0) * pct_mul(c) * 0.01); moving |= animated(c); }
+        }
+        out.moving = moving;
+        out.uneven = uneven;
+        const f32 cr = std::cos(r * 0.017453292f), sr = std::sin(r * 0.017453292f);
+        const Vec2 local = p - Vec2{cr * a.x - sr * a.y, sr * a.x + cr * a.y} * s;   // G(0)
+        const f32 oc = std::cos(ctx.rotation * 0.017453292f), os = std::sin(ctx.rotation * 0.017453292f);
+        out.offset = ctx.offset + Vec2{oc * local.x - os * local.y, os * local.x + oc * local.y} * ctx.scale;
+        out.scale = ctx.scale * s;
+        out.rotation = ctx.rotation + r;
+        out.opacity = ctx.opacity * std::clamp(o, 0.0f, 1.0f);
+        (void)name;
+        return out;
+    }
+
+    /// Um grupo do AE (ou a raiz do conteúdo): `items` na ordem do AE.
+    void shape_items(const std::vector<const Node*>& items, const ShapeCtx& ctx, const Node* xf, const std::string& name) {
+        if (ctx.depth > 32) return;
+        i32 firstPath = -1;
+        for (usize i = 0; i < items.size(); ++i)
+            if (is_path_item(items[i]->match)) { firstPath = static_cast<i32>(i); break; }
+        const ShapeCtx inner = shape_compose(ctx, xf, name);
+        bool subgroups = false;
+        for (i32 i = static_cast<i32>(items.size()) - 1; i >= 0; --i) {
+            const Node& it = *items[static_cast<usize>(i)];
+            if (it.match == "ADBE Vector Group") {
+                subgroups = true;
+                ShapeCtx child = inner;
+                for (usize k = static_cast<usize>(i) + 1; k < items.size(); ++k)
+                    if (is_paint_or_op(items[k]->match)) child.inherited.push_back(items[k]);
+                child.inherited.insert(child.inherited.end(), ctx.inherited.begin(), ctx.inherited.end());
+                std::vector<const Node*> sub;
+                if (const Node* contents = it.child("ADBE Vectors Group"))
+                    for (const Node& c : contents->children) if (item_on(c)) sub.push_back(&c);
+                shape_items(sub, child, it.child("ADBE Vector Transform Group"), it.name.empty() ? std::string("Grupo") : it.name);
+            } else if (i == firstPath) {
+                std::vector<const Node*> ops;
+                for (usize k = static_cast<usize>(firstPath) + 1; k < items.size(); ++k)
+                    if (is_paint_or_op(items[k]->match)) ops.push_back(items[k]);
+                ops.insert(ops.end(), ctx.inherited.begin(), ctx.inherited.end());
+                shape_emit(items, ops, ctx, xf, name);
+            } else if (!is_path_item(it.match) && !is_paint_or_op(it.match)) {
+                rep.skip("forma", shown_name(it), "item de camada de forma sem equivalente no Aurea");
+            }
+        }
+        if (subgroups && inner.moving) rep.note("forma", name, "grupo com subgrupos: o transform animado dele entrou parado nos subgrupos (o Aurea não aninha grupos)");
+        if (subgroups && inner.uneven) rep.note("forma", name, "grupo com subgrupos e escala X ≠ Y: os subgrupos usam a média");
+    }
+
+    void shape_emit(const std::vector<const Node*>& items, const std::vector<const Node*>& ops, const ShapeCtx& ctx,
+                    const Node* xf, const std::string& name) {
+        refresh();
+        if (!w.layer) return;
+        VectorGroup g;
+        g.name = name;
+        g.fill.enabled = false;
+        g.stroke.enabled = false;
+        for (const Node* it : items) {
+            if (!is_path_item(it->match)) continue;
+            VectorPath p;
+            if (shape_path(*it, p)) g.paths.push_back(std::move(p));
+        }
+        if (g.paths.empty()) return;
+        w.layer->shape.vector.groups.push_back(std::move(g));
+        const u32 gi = static_cast<u32>(w.layer->shape.vector.groups.size() - 1);
+        ++shapeGroups;
+        ++applied;
+        shape_transform(gi, xf, ctx);
+        bool fill = false, stroke = false, trim = false, merge = false, repeater = false;
+        for (const Node* op : ops) {
+            const std::string& m = op->match;
+            VectorModifierType type{};
+            if (m == "ADBE Vector Graphic - Fill" || m == "ADBE Vector Graphic - G-Fill") {
+                if (fill) { rep.note("forma", shown_name(*op), "o Aurea tem um preenchimento por grupo: valeu o de cima"); continue; }
+                fill = true;
+                shape_fill(gi, *op, m == "ADBE Vector Graphic - G-Fill");
+                if (VectorGroup* gg = vgroup(gi)) gg->fill.enabled = item_on(*op);
+            } else if (m == "ADBE Vector Graphic - Stroke" || m == "ADBE Vector Graphic - G-Stroke") {
+                if (stroke) { rep.note("forma", shown_name(*op), "o Aurea tem um contorno por grupo: valeu o de cima"); continue; }
+                stroke = true;
+                shape_stroke(gi, *op, m == "ADBE Vector Graphic - G-Stroke");
+                if (VectorGroup* gg = vgroup(gi)) gg->stroke.enabled = item_on(*op);
+            } else if (m == "ADBE Vector Filter - Trim") {
+                if (trim) { rep.note("forma", shown_name(*op), "o Aurea tem um Aparar por grupo: valeu o primeiro"); continue; }
+                trim = true;
+                shape_trim(gi, *op);
+                if (VectorGroup* gg = vgroup(gi)) gg->trim.enabled = item_on(*op);
+            } else if (m == "ADBE Vector Filter - Merge") {
+                if (merge) continue;
+                merge = true;
+                // AE: 1 mesclar, 2 somar, 3 subtrair, 4 interseção, 5 excluir interseções.
+                static constexpr u8 kMerge[] = {1, 1, 1, 2, 3, 4};
+                const Node* t = op->child("ADBE Vector Merge Type");
+                const long v = std::clamp<long>(t ? std::lround(first(*t, 0, 1.0)) : 1, 0, 5);
+                if (VectorGroup* gg = vgroup(gi)) gg->merge = item_on(*op) ? kMerge[v] : 0;
+            } else if (m == "ADBE Vector Filter - Repeater") {
+                if (repeater) { rep.note("forma", shown_name(*op), "o Aurea tem um Repetidor por grupo: valeu o primeiro"); continue; }
+                repeater = true;
+                shape_repeater(gi, *op);
+                if (VectorGroup* gg = vgroup(gi)) gg->repeater.enabled = item_on(*op);
+            } else if (vector::modifier_from_ae_match_name(m, type)) {
+                shape_modifier(gi, *op, type);
+            } else {
+                rep.skip("forma", shown_name(*op) + " (" + m + ")", "operador de camada de forma sem equivalente no Aurea");
+            }
+        }
+        if (!fill && !stroke) rep.note("forma", name, "grupo sem preenchimento nem contorno (no AE ele também não aparece)");
+        // Lote X: a ORDEM dos itens do AE (quem pinta por cima, o que cada operador
+        // alcança). O grupo só passa para a ordem livre quando ela difere da ordem
+        // de sempre do Aurea (operadores, Mesclar, Aparar, Contorno, Preencher,
+        // Repetidor): o preset comum continua no caminho de sempre.
+        if (VectorGroup* gg = vgroup(gi)) {
+            std::vector<VectorItemKind> order(gg->paths.size(), VectorItemKind::Path);
+            bool hasFill = false, hasStroke = false, hasTrim = false, hasMerge = false, hasRepeater = false;
+            u32 mods = 0;
+            for (const Node* op : ops) {
+                const std::string& m = op->match;
+                VectorModifierType type{};
+                if (m == "ADBE Vector Graphic - Fill" || m == "ADBE Vector Graphic - G-Fill") {
+                    if (!hasFill) order.push_back(VectorItemKind::Fill);
+                    hasFill = true;
+                } else if (m == "ADBE Vector Graphic - Stroke" || m == "ADBE Vector Graphic - G-Stroke") {
+                    if (!hasStroke) order.push_back(VectorItemKind::Stroke);
+                    hasStroke = true;
+                } else if (m == "ADBE Vector Filter - Trim") {
+                    if (!hasTrim) order.push_back(VectorItemKind::Trim);
+                    hasTrim = true;
+                } else if (m == "ADBE Vector Filter - Merge") {
+                    if (!hasMerge) order.push_back(VectorItemKind::Merge);
+                    hasMerge = true;
+                } else if (m == "ADBE Vector Filter - Repeater") {
+                    if (!hasRepeater) order.push_back(VectorItemKind::Repeater);
+                    hasRepeater = true;
+                } else if (vector::modifier_from_ae_match_name(m, type) && mods < gg->modifiers.size()) {
+                    order.push_back(VectorItemKind::Modifier);
+                    ++mods;
+                }
+            }
+            std::vector<VectorItemKind> usual(gg->paths.size(), VectorItemKind::Path);
+            usual.insert(usual.end(), mods, VectorItemKind::Modifier);
+            if (hasMerge) usual.push_back(VectorItemKind::Merge);
+            if (hasTrim) usual.push_back(VectorItemKind::Trim);
+            if (hasStroke) usual.push_back(VectorItemKind::Stroke);
+            if (hasFill) usual.push_back(VectorItemKind::Fill);
+            if (hasRepeater) usual.push_back(VectorItemKind::Repeater);
+            if (order != usual) {
+                gg->freeOrder = true;
+                gg->order = std::move(order);
+            }
+        }
+    }
+
+    void shapes(const Entry& e) {
+        Layer* l = w.layer;
+        if (!l || l->kind != LayerKind::Shape || l->shape.shapeType != kShapeVector) {
+            if (!shapeSkipped)
+                rep.skip("camada", "Contents",
+                         "o preset traz conteúdo de camada de forma: escolha uma camada vetorial (ou nenhuma camada, para o Aurea criar uma)");
+            shapeSkipped = true;
+            return;
+        }
+        if (e.path.size() > 2) {
+            rep.skip("forma", e.name.empty() ? std::string(e.path.back().match) : e.name,
+                     "o preset ajusta um item de forma que já existe na camada (não suportado)");
+            return;
+        }
+        std::vector<const Node*> items;
+        if (e.path.size() == 1) {
+            for (const Node& c : e.value.children) if (item_on(c)) items.push_back(&c);
+        } else if (item_on(e.value)) {
+            items.push_back(&e.value);
+        }
+        // Origem do conteúdo do AE = a âncora da camada (no AE a camada de
+        // forma tem âncora 0 no meio da composição; no Aurea a camada vetorial
+        // tem a âncora no centro do quadro dela).
+        ShapeCtx root;
+        root.offset = Vec2{l->transform.anchor.x, l->transform.anchor.y};
+        // Caminhos soltos na raiz (sem grupo) viram um grupo implícito.
+        shape_items(items, root, nullptr, e.name.empty() ? std::string("Forma") : e.name);
+    }
+
     // --- entrada ----------------------------------------------------------------
     void entry(const Entry& e) {
         if (e.path.empty() || !w.layer) return;
@@ -670,7 +1651,7 @@ struct Applier {
         } else if (root == "ADBE Audio Group") {
             rep.skip("propriedade", "Audio Levels", "níveis de áudio do preset não entram");
         } else if (root == "ADBE Root Vectors Group") {
-            rep.skip("camada", "Contents", "conteúdo de camada de forma do AE não existe no Aurea");
+            shapes(e);
         } else if (root == "ADBE Layer Styles") {
             rep.skip("efeito", "Layer Styles", "estilos de camada do AE não existem no Aurea");
         } else {
@@ -839,6 +1820,87 @@ bool apply_ffx(const FfxDocument& doc, Host& host, LayerId target, ImportReport&
         report.message = report.skipped.empty() ? "O preset não tem nada que o Aurea aplique."
                                                 : "Nada do preset tem equivalente no Aurea.";
     return report.ok;
+}
+
+namespace {
+void project_key_times(Node& property, f64 origin, f64 stretch) {
+    for (auto& key : property.keys) {
+        key.time = origin + key.time * stretch;
+        for (auto& ease : key.inEase) ease.speed /= std::abs(stretch);
+        for (auto& ease : key.outEase) ease.speed /= std::abs(stretch);
+        if (stretch < 0) {
+            std::swap(key.in, key.out);
+            std::swap(key.inEase, key.outEase);
+            std::swap(key.inTangent, key.outTangent);
+        }
+    }
+    if (stretch < 0) std::reverse(property.keys.begin(), property.keys.end());
+    for (auto& child : property.children) project_key_times(child, origin, stretch);
+}
+
+Interpolation project_interpolation(const Key& key) {
+    switch (key.out) {
+        case KeyInterp::Hold: return Interpolation::Hold;
+        case KeyInterp::Bezier: return Interpolation::EaseInOut;
+        default: return Interpolation::Linear;
+    }
+}
+} // namespace
+
+void apply_project_properties(ProjectLayer& source, Host& host, LayerId target, ImportReport& report) {
+    auto* comp = host.composition();
+    auto* layer = comp->layer(target);
+    Applier a(host, target, report);
+    a.comp = comp;
+    a.w.layer = layer;
+    a.w.fps = comp->fps();
+    a.w.report = &report;
+    a.w.registry = &host.registry();
+    a.w.compTime = true;
+    layer_size(*layer, comp->width(), comp->height(), a.layerW, a.layerH);
+    const f64 origin = source.start + (source.stretch < 0 ? source.stretch / 3000.0 : 0);
+    for (auto& group : source.properties.children) {
+        const auto& m = group.match;
+        if (m == "ADBE Time Remapping") {
+            if (group.keys.empty()) continue;
+            project_key_times(group, origin, source.stretch);
+            for (const auto& key : group.keys) {
+                if (key.value.empty()) continue;
+                const f32 frame = static_cast<f32>(std::clamp(key.value[0] * a.w.fps, -1e9, 1e9));
+                (void)layer->timeRemap.set(FrameIndex{a.w.local_frame(key.time)}, frame, project_interpolation(key));
+                ++report.keyframes;
+            }
+            if (!layer->timeRemap.keys.empty()) {
+                layer->timeRemapEnabled = true;
+                report.note("propriedade", "Time Remap", "curva de tempo editável; as alças temporais personalizadas precisam de revisão");
+            }
+            continue;
+        }
+        if (m == "ADBE Audio Group") {
+            const Node* levels = group.child("ADBE Audio Levels");
+            if (levels && levels->hasValue && !levels->value.empty()) {
+                const f64 left = levels->value[0];
+                const f64 right = levels->value.size() > 1 ? levels->value[1] : left;
+                layer->gain = static_cast<f32>(std::pow(10.0, std::clamp((left + right) / 2, -96.0, 24.0) / 20));
+                if (!levels->keys.empty() || left != right)
+                    report.note("propriedade", "Audio Levels", "ganho inicial importado; automação e canais separados precisam de revisão");
+            }
+            continue;
+        }
+        if (m != "ADBE Transform Group" && m != "ADBE Effect Parade" && m != "ADBE Text Properties" &&
+            m != "ADBE Mask Parade" && m != "ADBE Root Vectors Group") continue;
+        if (m == "ADBE Effect Parade" && (source.flagsC & 4) == 0) continue;
+        project_key_times(group, origin, source.stretch);
+        Entry entry;
+        entry.path.push_back(PathStep{m});
+        entry.name = group.name;
+        entry.value = std::move(group);
+        a.refresh();
+        a.entry(entry);
+    }
+    a.refresh();
+    a.finish();
+    report.changes += a.applied + a.w.writes;
 }
 
 } // namespace aurea::ae

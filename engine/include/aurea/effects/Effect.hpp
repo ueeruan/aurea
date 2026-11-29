@@ -38,6 +38,7 @@
 #include <vector>
 
 namespace aurea::vector { struct DrawProgress; }
+namespace aurea::plugins { struct AudioProgram; }
 
 namespace aurea {
 
@@ -97,6 +98,9 @@ struct LayerPlacement {
     u32  compHeight = 0;
     u32  layerWidth = 0;    ///< tamanho natural da layer (resolução cheia)
     u32  layerHeight = 0;
+    /// Original layer/path pixels -> this frame's raster source. Vector
+    /// bounds, animated shape sizes and glyph padding can move that origin.
+    Vec2 sourceShift{};
     /// Copiar fundo: o plano dos efeitos é a caixa da camada com margem, não a
     /// caixa natural. Os pontos relativos (centro...) são gravados na caixa da
     /// camada; `valor * relativeScale + relativeBias` os leva a este plano.
@@ -161,6 +165,9 @@ struct LayerPlacement {
     Mat4 layerWorld = Mat4::identity();
     f32 sceneFovY = 0.0f;    ///< radianos
     f32 sceneNearZ = 1.0f;
+    /// Crop bounds in nominal composition pixels, expanded to cover the 2D
+    /// shutter samples. A zero rectangle uses the regular composition bounds.
+    Rect exposureViewport{};
 };
 
 /// O mundo de uma camada referenciada por um parâmetro (câmera, nulo, luz),
@@ -291,10 +298,13 @@ struct DepthMapRequest {
     /// `smoothing` leva o "Reduzir trepidação".
     f32 rotoEdgeRadius = 0.0f;
     bool rotoDecontaminate = false;
+    f32 rotoMotionBlur = 0.0f;
     /// "Remover fundo" (ai::BgRemoveService): o recorte por quadro do cache
     /// em vez do mapa cru. `bgModel` = ai::kBgModel* pedido pelo efeito.
     bool backgroundRemove = false;
     u32 bgModel = 0;
+    /// Luz de cena pode renderizar com luz espacial antes de ter um mapa.
+    bool allowSpatialFallback = false;
 };
 
 /// A disparidade 256×256 da FONTE da camada (R: normalizada pelos percentis
@@ -343,9 +353,16 @@ struct AudioAnalysisResult {
 inline constexpr u32 kEffectAuxImages = 8;
 
 /// Recursos persistentes de efeito (LUTs de curva). Implementado pelo renderer.
+struct EffectMotionState;
 class EffectResources {
 public:
+    /// 0 uses the saved parameter. 1–3 are temporary cutout views.
+    [[nodiscard]] virtual u32 cutout_view(const Layer*, const EffectInstance*) const noexcept { return 0; }
     virtual ~EffectResources() = default;
+    /// Frames since the latest detected beat, or infinity when there is none.
+    [[nodiscard]] virtual f64 frames_since_beat(f64) const noexcept {
+        return std::numeric_limits<f64>::infinity();
+    }
     /// 0.4.6: imagem RGBA8 `width`×`height` (as "textures" de um plugin),
     /// guardada por `key`; `srgb` = a GPU lineariza ao amostrar. Sobe uma vez
     /// e fica enquanto for usada. Nula = sem GPU (o shader lê preto).
@@ -362,7 +379,20 @@ public:
         (void)host; (void)ref; (void)compTime; out = LayerWorldInfo{};
         return false;
     }
+    /// Rig 2D v2 (aurea.rig.part): os valores, no instante `compTime` (quadros
+    /// da composição de `host`), do primeiro efeito `type` ligado da camada `ref`
+    /// da mesma composição — o "Controle do rig" das partes. Devolve quantos
+    /// valores escreveu em `out` (0 = sem camada ou sem o efeito).
+    [[nodiscard]] virtual u32 layer_effect_values(const Layer* host, u64 ref, u32 type, f64 compTime, ParamValue* out,
+                                                  u32 capacity) noexcept {
+        (void)host; (void)ref; (void)type; (void)compTime; (void)out; (void)capacity;
+        return 0;
+    }
     /// LUT 256x1 da curva, criada/atualizada só quando a curva muda.
+    virtual void temporal_failure(Status) noexcept {}
+    /// Reports a failed effect while the preview retains its input fallback.
+    virtual void effect_failure(Status failure) noexcept { temporal_failure(failure); }
+    [[nodiscard]] virtual bool motion_state(const Layer*, u64, f64, bool, EffectMotionState&) noexcept { return false; }
     [[nodiscard]] virtual TextureHandle curve_lut(const CurveData& curve) noexcept = 0;
     [[nodiscard]] virtual TextureHandle cube_lut(AssetId) noexcept { return {}; }
     /// Textura RGBA32F `width`×`height` de DADO (lida por texelFetch no vértice:
@@ -371,9 +401,14 @@ public:
         (void)key; (void)texels; (void)width; (void)height;
         return {};
     }
+    /// Data assembled during effect graph construction, available to the same frame.
+    [[nodiscard]] virtual TextureHandle upload_effect_data(u64, const Vec4*, u32, u32) noexcept { return {}; }
     /// Fração das amostras que os efeitos caros usam neste quadro (0,25..1).
     /// Preview adaptativo/calor < 1; export e prévia do catálogo = 1 sempre.
     [[nodiscard]] virtual f32 effect_quality() const noexcept { return 1.0f; }
+    /// Motion analysis density for adaptive preview. Final-quality renderers
+    /// expose 1, independently of the device's current preview decision.
+    [[nodiscard]] virtual f32 motion_analysis_scale() const noexcept { return 1.0f; }
     /// Espectro do som que uma camada toca NESTE quadro: textura `bands`×1
     /// (R = magnitude 0..1 da faixa, dos graves aos agudos; G = nível geral
     /// do quadro). Calculado do áudio decodificado, sem estado entre quadros:
@@ -404,6 +439,26 @@ public:
 ///
 /// `instance` e `resources` só valem durante o PLANEJAMENTO (sob o lock do
 /// modelo). Na montagem dos passes o efeito lê apenas `values`, que são cópias.
+enum class TemporalCoordinates : u8 { Image, Composition };
+struct EffectTemporalSample {
+    f64 time = 0.0;
+    u32 snapshot = kInvalidIndex;
+    // Maps checkout-image pixels (ordinary sources) or composition pixels
+    // (a compositor-integrated source) into original layer coordinates.
+    Mat4 layerFromCoordinates = Mat4::identity();
+    TemporalCoordinates coordinates = TemporalCoordinates::Image;
+};
+[[nodiscard]] inline Mat4 temporal_sample_matrix(const EffectTemporalSample& sample,
+                                                const Mat4& compFromImage, Vec2 sourceShift) noexcept {
+    Mat4 matrix = Mat4::translation(Vec3{sourceShift.x,sourceShift.y,0}) * sample.layerFromCoordinates;
+    if (sample.coordinates == TemporalCoordinates::Composition) matrix = matrix * compFromImage;
+    return matrix;
+}
+struct EffectMotionState {
+    Vec3 position{}, anchor{}, rotation{};
+    Vec3 scale{1,1,1};
+};
+
 struct EffectEval {
     const Effect*         effect = nullptr;
     const EffectInstance* instance = nullptr;
@@ -414,6 +469,7 @@ struct EffectEval {
     u32                   effectIndex = 0;     ///< posição na layer (painel)
     FrameIndex            localTime{0};
     f64                   framesPerSecond = 30.0;
+    f64                   compositionTime = std::numeric_limits<f64>::quiet_NaN();
     /// Progress through the visible clip, independent of source offset/remapping.
     /// Captured while the layer is locked; effects may use it during GPU build.
     f32                   clipProgress = 0.0f;
@@ -436,6 +492,7 @@ struct EffectEval {
     f64                   auxTimeFrames = std::numeric_limits<f64>::quiet_NaN();
     i64                   foregroundSourceTimeUs = -1;
     std::shared_ptr<const std::vector<Vec4>> pathSamples;
+    std::shared_ptr<std::vector<EffectTemporalSample>> temporalSamples;
     /// Mapa de profundidade de outra camada (ver DepthMapResult::mapX).
     Vec4 auxMapX{};
     Vec4 auxMapY{};
@@ -464,20 +521,37 @@ struct PassTexture {
 };
 
 /// O que o efeito recebe para montar os passes.
+struct EffectSceneDepth {
+    FGTexture full{};
+    FGTexture half{};
+    Mat4 worldFromClip = Mat4::identity();
+    Vec3 camera{};
+};
+
 class EffectBuildContext {
 public:
     EffectBuildContext(FrameGraph& graph, ShaderLibrary& shaders, Arena& frameArena,
                        EffectResources& resources, SurfaceFormat workFormat,
-                       u32 maxTextureSize) noexcept
+                       u32 maxTextureSize, Vec2 rasterPerCompPixel = Vec2{1.0f, 1.0f}) noexcept
         : graph_(graph), shaders_(shaders), arena_(frameArena), resources_(resources),
-          workFormat_(workFormat), maxTexture_(maxTextureSize) {}
+          workFormat_(workFormat), maxTexture_(maxTextureSize), rasterPerCompPixel_(rasterPerCompPixel) {}
 
+    using TemporalCheckout = bool (*)(void*, u32, LayerImage&, Mat4&, f32&);
+    void set_temporal_checkout(void* owner, TemporalCheckout checkout) noexcept {
+        temporalOwner_ = owner; temporalCheckout_ = checkout;
+    }
+    [[nodiscard]] bool temporal_checkout(u32 snapshot, LayerImage& image, Mat4& matrix, f32& opacity) noexcept {
+        return temporalCheckout_ && temporalCheckout_(temporalOwner_, snapshot, image, matrix, opacity);
+    }
     [[nodiscard]] FrameGraph& graph() noexcept { return graph_; }
     [[nodiscard]] ShaderLibrary& shaders() noexcept { return shaders_; }
     [[nodiscard]] EffectResources& resources() noexcept { return resources_; }
     [[nodiscard]] SurfaceFormat work_format() const noexcept { return workFormat_; }
     [[nodiscard]] u32 max_texture_size() const noexcept { return maxTexture_; }
+    [[nodiscard]] Vec2 raster_per_comp_pixel() const noexcept { return rasterPerCompPixel_; }
     [[nodiscard]] f32 max_sampler_anisotropy() const noexcept { return shaders_.max_sampler_anisotropy(); }
+    [[nodiscard]] const EffectSceneDepth& scene_depth() const noexcept { return sceneDepth_; }
+    void set_scene_depth(const EffectSceneDepth& depth) noexcept { sceneDepth_ = depth; }
 
     /// Textura de trabalho (formato de trabalho, alvo de render + amostrável).
     [[nodiscard]] FGTexture texture(const char* name, u32 width, u32 height) noexcept;
@@ -541,13 +615,15 @@ public:
     struct LayerInput {
         u64 layer = 0;          ///< LayerId empacotado (com o sal da pré-composição)
         LayerImage image{};
+        bool sourceOnly = false;
     };
     void set_layer_inputs(std::span<const LayerInput> inputs) noexcept { layerInputs_ = inputs; }
     /// A camada `layer` (LayerId empacotado, como no parâmetro de referência)
     /// desenhada neste quadro; nula se ela não aparece agora (fora do tempo,
     /// apagada, sem GPU). Dentro de uma pré-composição os ids do renderer
     /// levam o sal dela: a comparação usa índice baixo + geração.
-    [[nodiscard]] const LayerImage* layer_input(u64 layer) const noexcept;
+    /// A source-only map uses the media box and ignores placement, effects and opacity.
+    [[nodiscard]] const LayerImage* layer_input(u64 layer, bool sourceOnly = false) const noexcept;
 
 private:
     FrameGraph&      graph_;
@@ -556,9 +632,13 @@ private:
     EffectResources& resources_;
     SurfaceFormat    workFormat_;
     u32              maxTexture_;
+    Vec2             rasterPerCompPixel_;
+    void* temporalOwner_ = nullptr;
+    TemporalCheckout temporalCheckout_ = nullptr;
     LayerImage       history_{};
     std::span<const NeighborImage> neighbors_{};
     std::span<const LayerInput> layerInputs_{};
+    EffectSceneDepth sceneDepth_{};
 };
 
 // -----------------------------------------------------------------------------
@@ -602,6 +682,8 @@ public:
     /// Sampling may move source pixels outside the visible viewport back into
     /// view. Earlier effects must preserve their full output for this reader.
     [[nodiscard]] virtual bool needs_full_input() const noexcept { return false; }
+    [[nodiscard]] virtual SceneDepthResolution scene_depth_resolution() const noexcept { return SceneDepthResolution::None; }
+    [[nodiscard]] virtual std::shared_ptr<const plugins::AudioProgram> audio_program() const noexcept { return {}; }
 
     /// VALORES DE DEMONSTRAÇÃO — os que a PRÉVIA do catálogo usa (Fase 7.3
     /// §13). O vetor chega preenchido com os padrões da declaração; o efeito
@@ -664,6 +746,7 @@ public:
     /// Multi-input effects retain the legacy single-map contract by default.
     [[nodiscard]] virtual u32 input_layer_count() const noexcept { return input_layer_param() >= 0 ? 1u : 0u; }
     [[nodiscard]] virtual i32 input_layer_param_at(u32 slot) const noexcept { return slot == 0 ? input_layer_param() : -1; }
+    [[nodiscard]] virtual bool input_layer_uses_source(u32) const noexcept { return false; }
 
     /// Margem (px da layer) que o efeito lê em volta de cada pixel. É o que o
     /// EffectGraph soma para recortar a região visível de um efeito anterior

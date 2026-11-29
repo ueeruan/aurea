@@ -9,6 +9,11 @@
 
 #include "aurea/hyper/Hyper.hpp"
 #include "aurea/hyper/HyperStage.hpp"
+#include "aurea/effects/EffectRegistry.hpp"
+#include "aurea/effects/Parameter.hpp"
+#include "aurea/scene3d/Image3D.hpp"
+#include "aurea/scene3d/Shape3D.hpp"
+#include "aurea/scene3d/Text3D.hpp"
 #include "hyper/HyperAnalysis.hpp"
 #include "hyper/HyperGraph.hpp"
 #include "hyper/HyperPlan.hpp"
@@ -20,6 +25,228 @@
 
 using namespace aurea;
 using namespace aurea::hyper;
+
+AUREA_TEST(Hyper, ReferenceEffectsShareAccessClassification) {
+    for (const char* key : {
+             "aurea.hyper.upscale", "aurea.hyper.motion", "aurea.hyper.clean",
+             "aurea.motion.cartoon_moblur",
+             "aurea.glitch.signal_reference", "aurea.blur.sharpen_reference",
+             "aurea.transition.radial_wipe_reference",
+             "aurea.stylize.find_edges_reference", "aurea.distort.wave_warp_reference",
+             "aurea.transition.block_dissolve_reference", "aurea.generate.extrude_reference",
+             "aurea.glitch.glitchify_reference",
+             "aurea.glitch.glitchify", "aurea.glitch.signal", "aurea.generate.raster_extrude"}) {
+        AUREA_CHECK(effect_requires_access(effect_type_id(key)));
+    }
+    AUREA_CHECK(!effect_requires_access(effect_type_id("aurea.light.deep_glow")));
+    AUREA_CHECK(!effect_requires_access(effect_type_id("aurea.light.deep_glow_2")));
+    AUREA_CHECK(!effect_requires_access(effect_type_id("aurea.blur.gaussian")));
+    // A free legacy effect stays free in its AE-faithful form (batches A/A2).
+    for (const char* key : {"aurea.blur.radial", "aurea.blur.radial_blur_reference",
+                            "aurea.stylize.radial_shadow", "aurea.stylize.radial_shadow_reference",
+                            "aurea.time.posterize", "aurea.time.posterize_reference",
+                            "aurea.time.time_displacement", "aurea.time.time_displacement_reference",
+                            // Free by the owner's decision (16/11/2026).
+                            "aurea.blur.fast_blur_reference", "aurea.distort.turbulent_displace_reference",
+                            "aurea.stylize.drop_shadow_reference", "aurea.motion.twitch_reference",
+                            "aurea.motion.twitch"}) {
+        AUREA_CHECK_MSG(!effect_requires_access(effect_type_id(key)), key);
+    }
+    AUREA_CHECK(!effect_requires_access(0));
+}
+
+AUREA_TEST(Hyper, ReviewedEffectAvailability) {
+    EffectRegistry registry;
+    register_builtin_effects(registry);
+    const std::vector<std::string> annual{kHyperSubscriptionId};
+    const std::vector<std::string> legacySignal{"aurea_fx_signal"};
+    for (const char* key : {
+             "aurea.blur.rgb_channels", "aurea.blur.chroma_luma", "aurea.blur.transform_motion",
+             "aurea.blur.prism_defocus", "aurea.blur.detail_sharpen", "aurea.blur.soft_focus",
+             "aurea.light.chromatic_halo", "aurea.light.spectral_aura", "aurea.light.shadow_halo",
+             "aurea.light.outline_halo", "aurea.light.rainbow_halo", "aurea.light.glow_rings",
+             "aurea.light.diffraction_glare", "aurea.light.outline_rays", "aurea.light.exposure_streaks",
+             "aurea.light.prismatic_glints", "aurea.light.light_leak", "aurea.stylize.film_profile_grain",
+             aurea::effect_keys::kEchoTrail, aurea::effect_keys::kRandomEdits, aurea::effect_keys::kPixelSort,
+             aurea::effect_keys::kDatamosh, "aurea.stylize.jpeg_compression_damage",
+             "aurea.stylize.analog_tape_damage", "aurea.stylize.emboss",
+             "aurea.distort.refraction", "aurea.distort.refraction_rgb", "aurea.distort.projective_pin"}) {
+        const u32 id = effect_type_id(key);
+        AUREA_CHECK_MSG(registry.find(id), key);
+        AUREA_CHECK_MSG(effect_requires_access(id), key);
+        AUREA_CHECK_MSG(!has_effect_access({}, id), key);
+        AUREA_CHECK_MSG(has_effect_access(annual, id), key);
+        AUREA_CHECK_MSG(!has_effect_access(legacySignal, id), key);
+        AUREA_CHECK_MSG(effect_product_id(id) == nullptr, key);
+    }
+    for (const char* key : {
+             "aurea.light.spectral_glint", "aurea.light.hotspots", "aurea.light.glow",
+             "aurea.light.deep_glow_2", "aurea.stylize.photochemical_film_damage",
+             "aurea.stylize.photographic_grain", "aurea.glitch.vhs",
+             "aurea.distort.lens_gradient", "aurea.distort.repeated_transform",
+             "aurea.transition.wipe_plasma", "aurea.transition.circular_aperture",
+             "aurea.light.displaced_halo", "aurea.light.multiscale_glow", "aurea.color.space_transform",
+             "aurea.distort.sine_waves", "aurea.transition.blur_dissolve",
+             "aurea.blur.motion_curves", "aurea.distort.polar_kaleidoscope",
+             "aurea.color.duotone", "aurea.color.quadtone", "aurea.blur.rack_defocus"}) {
+        const u32 id = effect_type_id(key);
+        AUREA_CHECK_MSG(registry.find(id), key);
+        AUREA_CHECK_MSG(!effect_requires_access(id), key);
+        AUREA_CHECK_MSG(has_effect_access({}, id), key);
+    }
+}
+
+// 1.0.2: só a opção Neural (IA) do Flow Retime é paga; as outras qualidades e
+// os outros parâmetros/efeitos seguem livres.
+AUREA_TEST(Hyper, FlowRetimeNeuralOptionRequiresAccess) {
+    const u32 retime = effect_type_id(aurea::effect_keys::kFlowRetime);
+    AUREA_CHECK(effect_option_requires_access(retime, kFlowRetimeVectorsParam, 3.0f));
+    AUREA_CHECK(effect_option_requires_access(retime, kFlowRetimeVectorsParam, 2.6f));
+    for (f32 v : {0.0f, 1.0f, 2.0f}) AUREA_CHECK(!effect_option_requires_access(retime, kFlowRetimeVectorsParam, v));
+    AUREA_CHECK(!effect_option_requires_access(retime, 1, 3.0f));
+    AUREA_CHECK(!effect_option_requires_access(effect_type_id(aurea::effect_keys::kFlowMotionBlur), kFlowRetimeVectorsParam, 3.0f));
+    AUREA_CHECK(!effect_option_requires_access(retime, kFlowRetimeVectorsParam, std::nanf("")));
+    AUREA_CHECK(!effect_requires_access(retime));   // o efeito em si continua grátis
+}
+
+AUREA_TEST(Hyper, Text3DIsAvailableWithoutSubscription) {
+    AUREA_CHECK(!text3d_requires_access());
+    AUREA_CHECK(has_text3d_access({}));
+    scene3d::Text3DSpec spec;
+    spec.content = "AUREA";
+    AUREA_CHECK(!model_source_requires_access(scene3d::encode_text3d(spec)));
+    AUREA_CHECK(!model_source_requires_access("aurea-text3d:v2;d=0.2500;t=old"));
+    AUREA_CHECK(!model_source_requires_access(scene3d::encode_shape3d(scene3d::default_shape3d(scene3d::Shape3DKind::Cube))));
+    AUREA_CHECK(!model_source_requires_access(std::string(scene3d::kImage3DScheme) + "x"));
+    AUREA_CHECK(!model_source_requires_access("C:/models/robot.glb"));
+    AUREA_CHECK(!model_source_requires_access(""));
+    AUREA_CHECK(!model_source_requires_access("x-aurea-text3d:"));
+}
+
+// 16/11/2026: assinaturas mensais. AureaHyper libera tudo; cada efeito pago e o
+// Texto 3D tem a sua assinatura avulsa; o legado vitalício segue liberando tudo.
+AUREA_TEST(Hyper, SubscriptionProductForEachPaidEffect) {
+    const struct { const char* key; const char* product; } table[] = {
+        {"aurea.motion.cartoon_moblur", "aurea_fx_cartoon_moblur"},
+        {"aurea.glitch.signal_reference", "aurea_fx_signal"},
+        {"aurea.glitch.signal", "aurea_fx_signal"},
+        {"aurea.glitch.glitchify_reference", "aurea_fx_glitchify"},
+        {"aurea.glitch.glitchify", "aurea_fx_glitchify"},
+        {"aurea.generate.extrude_reference", "aurea_fx_extrude"},
+        {"aurea.generate.raster_extrude", "aurea_fx_extrude"},
+        {"aurea.blur.sharpen_reference", "aurea_fx_sharpen"},
+        {"aurea.stylize.find_edges_reference", "aurea_fx_find_edges"},
+        {"aurea.distort.wave_warp_reference", "aurea_fx_wave_warp"},
+        {"aurea.transition.block_dissolve_reference", "aurea_fx_block_dissolve"},
+        {"aurea.transition.radial_wipe_reference", "aurea_fx_radial_wipe"},
+        {"aurea.distort.headbop", "aurea_fx_headbop"},
+    };
+    for (const auto& row : table) {
+        const char* product = effect_product_id(effect_type_id(row.key));
+        AUREA_CHECK_MSG(product && std::strcmp(product, row.product) == 0, row.key);
+    }
+    // As 3 ferramentas Hyper: só no AureaHyper. Efeito grátis: nenhum produto.
+    for (const char* key : {"aurea.hyper.upscale", "aurea.hyper.motion", "aurea.hyper.clean",
+                            "aurea.blur.gaussian", "aurea.blur.fast_blur_reference",
+                            "aurea.motion.twitch_reference", "aurea.motion.twitch"}) {
+        AUREA_CHECK_MSG(effect_product_id(effect_type_id(key)) == nullptr, key);
+    }
+    AUREA_CHECK(std::strcmp(text3d_product_id(), "aurea_texto3d") == 0);
+
+    // Todo efeito pago tem assinatura avulsa, exceto as 3 ferramentas Hyper.
+    const auto ids = subscription_product_ids();
+    AUREA_CHECK(ids.size() == 15);  // 1.0.9: 3 planos do AureaHyper + 12 avulsos legados
+    // Os 3 planos à venda vêm primeiro, na ordem da tela.
+    const auto sale = hyper_plans_on_sale();
+    AUREA_CHECK(sale == (std::vector<std::string>{"aurea_hyper_semanal", "aurea_hyper_mensal", "aurea_hyper_anual"}));
+    AUREA_CHECK(ids.size() >= 3 && std::equal(sale.begin(), sale.end(), ids.begin()));
+    AUREA_CHECK(std::strcmp(kHyperWeeklyId, "aurea_hyper_semanal") == 0);
+    AUREA_CHECK(std::strcmp(kHyperMonthlyId, "aurea_hyper_mensal") == 0);
+    AUREA_CHECK(std::strcmp(kHyperMonthlyLegacyId, kHyperMonthlyId) == 0);
+    AUREA_CHECK(std::strcmp(kHyperSubscriptionId, "aurea_hyper_anual") == 0);
+    // Nada avulso à venda (quem já tem continua reconhecido em `ids`).
+    for (const auto& p : sale) AUREA_CHECK(product_unlocks_everything(p));
+    AUREA_CHECK(std::find(ids.begin(), ids.end(), "aurea_texto3d") != ids.end());
+    AUREA_CHECK(std::find(ids.begin(), ids.end(), "aurea_fx_twitch") != ids.end());
+    AUREA_CHECK(std::find(ids.begin(), ids.end(), "aureahyper_lifetime") == ids.end());
+    for (const auto& row : table) AUREA_CHECK_MSG(std::find(ids.begin(), ids.end(), row.product) != ids.end(), row.product);
+    for (usize i = 0; i < ids.size(); ++i)
+        for (usize j = i + 1; j < ids.size(); ++j) AUREA_CHECK(ids[i] != ids[j]);
+}
+
+// 1.0.9: o selo "economize N%" do anual (R$ 7/semana, R$ 30/mês, R$ 150/ano).
+AUREA_TEST(Hyper, AnnualSavingsPercent) {
+    const i64 w = 7'000'000, m = 30'000'000, a = 150'000'000;
+    // Um ano do mais barato: min(7×52 = 364, 30×12 = 360) = 360 → 1 − 150/360 = 58,3% → 58.
+    AUREA_CHECK(hyper_annual_savings_percent(w, m, a) == 58);
+    AUREA_CHECK(hyper_annual_savings_percent(w, 0, a) == 58);   // 1 − 150/364 = 58,8%
+    AUREA_CHECK(hyper_annual_savings_percent(0, m, a) == 58);
+    // Preço da Apple (R$ 149,90) também dá 58%.
+    AUREA_CHECK(hyper_annual_savings_percent(w, m, 149'900'000) == 58);
+    // Sem preço do anual, sem comparação, ou anual mais caro: sem selo.
+    AUREA_CHECK(hyper_annual_savings_percent(w, m, 0) == 0);
+    AUREA_CHECK(hyper_annual_savings_percent(0, 0, a) == 0);
+    AUREA_CHECK(hyper_annual_savings_percent(-1, -1, a) == 0);
+    AUREA_CHECK(hyper_annual_savings_percent(w, m, 400'000'000) == 0);
+    AUREA_CHECK(hyper_annual_savings_percent(0, 10'000'000, 120'000'000) == 0);
+}
+
+AUREA_TEST(Hyper, SubscriptionAccessRule) {
+    const u32 twitch = effect_type_id("aurea.motion.twitch_reference");
+    const u32 twitchLegacy = effect_type_id("aurea.motion.twitch");
+    const u32 signal = effect_type_id("aurea.glitch.signal_reference");
+    const u32 upscale = effect_type_id("aurea.hyper.upscale");
+    const u32 freeFx = effect_type_id("aurea.blur.gaussian");
+    const std::vector<std::string> none;
+    const std::vector<std::string> onlyTwitch{"aurea_fx_twitch"};
+    const std::vector<std::string> onlySignal{"aurea_fx_signal"};
+    const std::vector<std::string> onlyText3D{"aurea_texto3d"};
+    const std::vector<std::string> weekly{"aurea_hyper_semanal"};
+    const std::vector<std::string> monthly{"aurea_hyper_mensal"};
+    const std::vector<std::string> annual{"aurea_hyper_anual"};
+    const std::vector<std::string> lifetime{"aureahyper_lifetime"};
+    const std::vector<std::string> unrelated{"aurea_aureaos", "", "aurea_fx_twitch_x", "aurea_hyper_semanal_x"};
+
+    // Grátis: sempre.
+    AUREA_CHECK(has_effect_access(none, freeFx));
+    AUREA_CHECK(has_effect_access(none, 0));
+    // Nada comprado: nenhum pago.
+    AUREA_CHECK(has_effect_access(none, twitch));
+    AUREA_CHECK(has_effect_access(none, twitchLegacy));
+    AUREA_CHECK(!has_effect_access(none, signal));
+    AUREA_CHECK(!has_effect_access(none, upscale));
+    AUREA_CHECK(has_text3d_access(none));
+    AUREA_CHECK(!has_access(none, nullptr));
+    // A assinatura legada de Twitch permanece isolada e ambas as versões são gratuitas.
+    AUREA_CHECK(has_effect_access(onlyTwitch, twitch));
+    AUREA_CHECK(has_effect_access(onlyTwitch, twitchLegacy));
+    AUREA_CHECK(!has_effect_access(onlyTwitch, signal));
+    AUREA_CHECK(!has_effect_access(onlyTwitch, upscale));
+    AUREA_CHECK(has_effect_access(onlySignal, signal));
+    AUREA_CHECK(has_effect_access(onlySignal, effect_type_id("aurea.glitch.signal")));
+    AUREA_CHECK(!has_effect_access(onlySignal, upscale));
+    AUREA_CHECK(has_text3d_access(onlyTwitch));
+    AUREA_CHECK(has_text3d_access(onlyText3D));
+    AUREA_CHECK(!has_effect_access(onlyText3D, signal));
+    // Qualquer plano do AureaHyper (semanal, mensal, anual) e o legado vitalício: tudo.
+    for (const auto* all : {&weekly, &annual, &monthly, &lifetime}) {
+        AUREA_CHECK(has_effect_access(*all, twitch));
+        AUREA_CHECK(has_effect_access(*all, signal));
+        AUREA_CHECK(has_effect_access(*all, upscale));
+        AUREA_CHECK(has_text3d_access(*all));
+        AUREA_CHECK(has_access(*all, nullptr));
+    }
+    AUREA_CHECK(product_unlocks_everything("aurea_hyper_semanal"));
+    AUREA_CHECK(product_unlocks_everything("aurea_hyper_anual"));
+    AUREA_CHECK(product_unlocks_everything("aurea_hyper_mensal"));
+    AUREA_CHECK(product_unlocks_everything("aureahyper_lifetime"));
+    AUREA_CHECK(!product_unlocks_everything("aurea_fx_twitch"));
+    AUREA_CHECK(!product_unlocks_everything("aurea_aureaos"));
+    // Produtos sem relação (AureaOS, vazio, parecido) não liberam nada.
+    AUREA_CHECK(!has_effect_access(unrelated, signal));
+    AUREA_CHECK(has_text3d_access(unrelated));
+    AUREA_CHECK(!has_access(unrelated, ""));
+}
 
 namespace {
 
@@ -253,44 +480,23 @@ AUREA_TEST(HyperPlan, AllTurboIsOnePassWithExactFramesAndCaps) {
     AUREA_CHECK_NEAR(bp->outFps, 30.0, 1e-9);
 }
 
-AUREA_TEST(HyperPlan, NeuralUpscaleThenMotionIsTwoPassesAndUpscalesOnlyOriginals) {
-    // Só uma rede de upscale (sem rede de Motion): o Motion Turbo vem depois.
-    StageRegistry reg;
-    StageDescriptor up;
-    up.id = "teste.anime";
-    up.kind = StageKind::Upscale;
-    up.path = Path::Lite;
-    up.mode = static_cast<i32>(UpscaleMode::Anime);
-    up.create = []() -> std::unique_ptr<HyperStage> { return std::make_unique<DoubleStage>(); };
-    reg.add(up);
+AUREA_TEST(HyperPlan, LegacyLiteUpscaleAndTurboMotionShareOneRenderPass) {
     Recipe r;
     r.upscale = 2;
     r.upscaleMode = UpscaleMode::Anime;
     r.targetFps = 60.0;
     r.path = Path::Lite;
-    auto plan = plan_job(r, measured(Path::Lite), source(320, 180, 30.0, 1.0), OutputCaps{}, reg);
+    StageRegistry empty;
+    auto plan = plan_job(r, measured(Path::Lite), source(320, 180, 30.0, 1.0), OutputCaps{}, empty);
     AUREA_CHECK(plan.ok());
     if (!plan.ok()) return;
-    AUREA_CHECK_EQ(plan->passes.size(), static_cast<usize>(2));
-    if (plan->passes.size() != 2) return;
-    const PassPlan& a = plan->passes[0];
-    const PassPlan& b = plan->passes[1];
-    // 1ª: a rede no grafo, nos quadros ORIGINAIS (30 fps), 320x180 -> 640x360.
-    AUREA_CHECK_EQ(a.graph.size(), static_cast<usize>(1));
-    AUREA_CHECK(!a.final && !a.renderMotion);
-    AUREA_CHECK_NEAR(a.fps, 30.0, 1e-9);
-    AUREA_CHECK_EQ(a.frames, static_cast<u64>(30));
-    AUREA_CHECK_EQ(a.renderW, 320u);
-    AUREA_CHECK_EQ(a.outW, 640u);
-    // 2ª: o Motion Turbo depois do upscale, a 60.
-    AUREA_CHECK(b.final && b.renderMotion && b.graph.empty() && !b.renderUpscale);
-    AUREA_CHECK_EQ(b.sourceW, 640u);
-    AUREA_CHECK_EQ(b.frames, static_cast<u64>(60));
-    AUREA_CHECK(plan->paths[static_cast<usize>(Step::Upscale)] != Path::Turbo);
-    // Turbo pedido: uma passagem, tudo no render.
-    r.path = Path::Turbo;
-    auto turbo = plan_job(r, measured(Path::Lite), source(320, 180, 30.0, 1.0), OutputCaps{}, reg);
-    AUREA_CHECK(turbo.ok() && turbo->passes.size() == 1);
+    AUREA_CHECK_EQ(plan->passes.size(), static_cast<usize>(1));
+    const PassPlan& pass = plan->passes.front();
+    AUREA_CHECK(pass.graph.empty() && pass.final && pass.renderUpscale && pass.renderMotion);
+    AUREA_CHECK_EQ(pass.sourceW, 320u);
+    AUREA_CHECK_EQ(pass.outW, 640u);
+    AUREA_CHECK_EQ(pass.frames, static_cast<u64>(60));
+    AUREA_CHECK(plan->paths[static_cast<usize>(Step::Upscale)] == Path::Turbo);
 }
 
 AUREA_TEST(HyperPlan, TurboAfterANetworkOpensANewPassAndEstimateMarksMissingPaths) {
@@ -395,11 +601,11 @@ AUREA_TEST(HyperGraph, FitStageResizesAndCancelStopsAtOnce) {
         AUREA_CHECK(!got.ok() && got.code() == Errc::Cancelled);
         AUREA_CHECK(!g.try_push(f.view()).ok());
     }
-    // Embutido: o upscale Anime (Real-ESRGAN) existe nos dois caminhos.
+    // Upscale is always spatial, including legacy Lite/Max settings.
     const StageRegistry& reg = stage_registry();
     DeviceProfile p;
-    AUREA_CHECK(reg.find(StageKind::Upscale, Path::Max, static_cast<i32>(UpscaleMode::Anime), p) != nullptr);
-    AUREA_CHECK(reg.find(StageKind::Upscale, Path::Lite, static_cast<i32>(UpscaleMode::Anime), p) != nullptr);
+    AUREA_CHECK(reg.find(StageKind::Upscale, Path::Max, static_cast<i32>(UpscaleMode::Anime), p) == nullptr);
+    AUREA_CHECK(reg.find(StageKind::Upscale, Path::Lite, static_cast<i32>(UpscaleMode::Anime), p) == nullptr);
 }
 
 AUREA_TEST(Hyper, Nv12RgbRoundTripAndFrameBuffer) {
@@ -623,6 +829,19 @@ AUREA_TEST(HyperGraph, MotionStageGetsTheSourcePairAndPhaseAndEarlierStagesSkipR
     if (out.size() == kOut) AUREA_CHECK_EQ(out[kOut - 1].nv12[0], static_cast<u8>(180));
 }
 
+AUREA_TEST(HyperPlan, DetailPreservesSizeAndNeverEntersTheNeuralGraph) {
+    Recipe r;
+    r.upscale = 0;
+    r.path = Path::Max;
+    AUREA_CHECK(!is_identity(sanitize(r)));
+    auto plan = plan_job(r, measured(Path::Max), source(1280, 720, 30.0, 1.0), OutputCaps{}, stage_registry());
+    AUREA_CHECK(plan.ok());
+    if (!plan.ok()) return;
+    AUREA_CHECK_EQ(plan->outW, 1280u);
+    AUREA_CHECK_EQ(plan->outH, 720u);
+    AUREA_CHECK(plan->passes.size() == 1 && plan->passes[0].renderUpscale && plan->passes[0].graph.empty());
+}
+
 AUREA_TEST(HyperPlan, NeuralMotionRunsInTheGraphOfTheSamePass) {
     StageRegistry reg;
     StageDescriptor up;
@@ -647,8 +866,8 @@ AUREA_TEST(HyperPlan, NeuralMotionRunsInTheGraphOfTheSamePass) {
     AUREA_CHECK_EQ(plan->passes.size(), static_cast<usize>(1));
     const PassPlan& p = plan->passes[0];
     AUREA_CHECK(p.graph_motion() && !p.renderMotion);
-    AUREA_CHECK_EQ(p.graph.size(), static_cast<usize>(2));
-    AUREA_CHECK(p.graph.size() == 2 && p.graph[0]->kind == StageKind::Upscale && p.graph[1]->kind == StageKind::Motion);
+    AUREA_CHECK(p.renderUpscale);
+    AUREA_CHECK(p.graph.size() == 1 && p.graph[0]->kind == StageKind::Motion);
     AUREA_CHECK_EQ(p.frames, static_cast<u64>(120));
     AUREA_CHECK(plan->paths[static_cast<usize>(Step::Motion)] == Path::Lite);
 }
@@ -683,4 +902,31 @@ AUREA_TEST(HyperTurbo, CpuFsrIsSharperThanBilinearAndStaysInRange) {
     AUREA_CHECK(lo >= 28 && hi <= 212);
     AUREA_CHECK_EQ(fsr[(8 * W * 2 + 4) * 3], 40);
     AUREA_CHECK_EQ(fsr[(8 * W * 2 + 60) * 3], 200);
+}
+
+AUREA_TEST(HyperAdaptive, CachedBenchmarkTimingsUseLiveMemoryAndThermalAdmission) {
+    DeviceProfile profile;
+    profile.measured = profile.abi64 = profile.vulkanFp16 = true;
+    profile.liteMsPerTile = 50.f; profile.turboMsPerFrame = 2.f;
+    refresh_profile_limits(profile, 4ull << 30, 0.f, false);
+    AUREA_CHECK(profile.defaultPath == Path::Max);
+    AUREA_CHECK_EQ(profile.tile, 128u);
+    refresh_profile_limits(profile, 1400ull << 20, 0.f, false);
+    AUREA_CHECK(profile.defaultPath == Path::Lite);
+    AUREA_CHECK_EQ(profile.tile, 96u);
+    refresh_profile_limits(profile, 300ull << 20, 1.f, false);
+    AUREA_CHECK(profile.defaultPath == Path::Turbo);
+    AUREA_CHECK_EQ(profile.tile, 64u);
+    AUREA_CHECK_EQ(profile.tileMargin, 12u);
+    AUREA_CHECK_EQ(profile.freeRamBytes, 300ull << 20);
+    refresh_profile_limits(profile, 4ull << 30, 0.f, true);
+    AUREA_CHECK(profile.defaultPath == Path::Turbo);
+    AUREA_CHECK_EQ(profile.liteMsPerTile, 50.f);
+    AUREA_CHECK_EQ(profile.turboMsPerFrame, 2.f);
+    Recipe explicitRecipe; explicitRecipe.path = Path::Max;
+    AUREA_CHECK(effective_path(explicitRecipe, profile) == Path::Max);
+    profile.abi64 = false;
+    refresh_profile_limits(profile, 4ull << 30, 0.f, false);
+    AUREA_CHECK_EQ(profile.tile, 64u);
+    AUREA_CHECK_EQ(profile.tileMargin, 8u);
 }

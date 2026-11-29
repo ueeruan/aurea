@@ -3,8 +3,7 @@
 //
 //  AureaHyper (0.3.2): a suíte de restauração do Aurea — upscale, limpeza
 //  (ruído, blocos, entrelaçado), rostos, quadros a mais (60 fps, câmera lenta)
-//  e estabilização. Substitui o "Upscale com IA" da Home; o upscaler ncnn da
-//  0.1.4 (ai/Upscaler.cpp, Real-ESRGAN animevideov3) é o primeiro módulo dele.
+//  e estabilização. Aurea Detail faz ampliação e realce no renderer.
 //
 //  CONTRATO COMUM entre o motor (src/hyper/**, src/engine/EngineHyper.cpp), as
 //  redes (src/hyper/neural/**) e as telas (Android/iOS). Mudar algo aqui exige
@@ -28,22 +27,25 @@
 
 #include <array>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace aurea::hyper {
 
 /// Caminho de processamento.
 enum class Path : u8 { Auto = 0, Turbo = 1, Lite = 2, Max = 3 };
+inline constexpr f32 kDetailStrength = 70.0f; // percentage
 inline constexpr u32 kPathCount = 4;   ///< índices de Estimate::seconds (Auto = o escolhido)
 
 /// Tipo de conteúdo do upscale (escolhe a rede/o shader).
-enum class UpscaleMode : u8 { General = 0, Anime = 1 };
+enum class UpscaleMode : u8 { General = 0, Anime = 1, Enchance = 2 };
 
 /// A receita: o que fazer com o vídeo. Zeros/false = etapa desligada.
 /// Persistida no projeto como parâmetros dos efeitos Hyper e enviada ao job
 /// da Home; valores fora da faixa são saneados por `sanitize`.
 struct Recipe {
     // Upscale -----------------------------------------------------------------
-    u32 upscale = 1;                      ///< 1 (desligado), 2 ou 4
+    u32 upscale = 1;                      ///< 0 (realce no tamanho original), 1 (desligado), 2 ou 4
     UpscaleMode upscaleMode = UpscaleMode::General;
     // Clean ---------------------------------------------------------------------
     f32 denoise = 0.0f;                   ///< 0..1 (força; mistura x4v3 ↔ wdn-x4v3 no Lite/Max)
@@ -126,12 +128,96 @@ struct JobSteps {
 /// Chaves dos efeitos de camada (editor). Registrados no catálogo de efeitos.
 namespace effect_keys {
 inline constexpr const char* kHyperUpscale = "aurea.hyper.upscale";
+inline constexpr const char* kHyperEnchance = "aurea.hyper.enchance";
 inline constexpr const char* kHyperMotion  = "aurea.hyper.motion";
 inline constexpr const char* kHyperClean   = "aurea.hyper.clean";
 } // namespace effect_keys
 
-/// Identificador do produto pago (compra única). O portão vive nas telas; o
-/// motor não decide quem pagou.
+/// Identificador do produto pago LEGADO (compra única, concedido por conta pelo
+/// dono no servidor). Continua liberando TUDO o que é pago. O portão vive nas
+/// telas; o motor não decide quem pagou.
 inline constexpr const char* kProductId = "aureahyper_lifetime";
+
+/// 16/11/2026 (decisão do dono): o conteúdo pago vira ASSINATURA.
+///   · o AureaHyper libera TUDO o que é pago (cada efeito pago, o Texto 3D e as
+///     3 ferramentas Hyper);
+///   · cada efeito pago e o Texto 3D foram uma assinatura avulsa (R$ 5,00/mês).
+/// Os preços vivem nas lojas; os ids abaixo são os mesmos na Play e na App Store
+/// (docs/release/assinaturas.md). As telas perguntam ao motor qual produto
+/// libera um item e se o conjunto de produtos da conta dá acesso a ele — a
+/// tabela não se repete no Kotlin/Swift.
+/// 1.0.2.1 (19/11/2026): acabaram as assinaturas avulsas (não se vendem mais;
+/// quem já assinou continua com o acesso dela).
+/// 1.0.9 (decisão do dono, 25/11/2026): o AureaHyper tem TRÊS planos à venda,
+/// todos liberam tudo: SEMANAL (R$ 7), MENSAL (R$ 30) e ANUAL (R$ 150). Quem já
+/// assinava mantém o preço até renovar (coisa da loja). Ordem de venda:
+/// hyper_plans_on_sale().
+inline constexpr const char* kHyperSubscriptionId = "aurea_hyper_anual";
+inline constexpr const char* kHyperAnnualId = kHyperSubscriptionId;
+/// O AureaHyper mensal (à venda de novo desde a 1.0.9).
+inline constexpr const char* kHyperMonthlyId = "aurea_hyper_mensal";
+/// Nome antigo (de quando o mensal era só legado); mantido para quem ainda chama.
+inline constexpr const char* kHyperMonthlyLegacyId = kHyperMonthlyId;
+/// O AureaHyper semanal (novo na 1.0.9).
+inline constexpr const char* kHyperWeeklyId = "aurea_hyper_semanal";
+inline constexpr const char* kText3DProductId = "aurea_texto3d";
+
+/// Classificação comum do catálogo. As plataformas continuam verificando a
+/// compra da conta antes de adicionar um efeito desse produto.
+[[nodiscard]] bool effect_requires_access(u32 effectTypeId) noexcept;
+
+/// 1.0.2 (pedido do dono, 18/11/2026): uma OPÇÃO paga dentro de um efeito
+/// grátis. Hoje só o Flow Retime › Qualidade dos vetores › "Neural (IA)" (a
+/// mesma rede RIFE do Hyper Motion): só no AureaHyper, sem assinatura avulsa.
+/// ESCOLHER a opção pede o acesso nas telas; um projeto que já a usa abre,
+/// mostra e exporta igual (mesma regra do efeito pago já aplicado).
+[[nodiscard]] bool effect_option_requires_access(u32 effectTypeId, u32 paramIndex, f32 value) noexcept;
+/// O índice do parâmetro "Qualidade dos vetores" do Flow Retime e o valor Neural.
+inline constexpr u32 kFlowRetimeVectorsParam = 2;
+inline constexpr u32 kFlowRetimeNeuralValue = 3;
+
+/// 0.5.4 (pedido do dono, 15/11/2026): o TEXTO 3D é do mesmo produto pago.
+/// CRIAR texto 3D (+ › Texto 3D, presets de texto 3D, o dock da cena) pede o
+/// acesso nas telas, como adicionar um efeito pago. Um texto 3D que JÁ está no
+/// projeto se comporta como um efeito pago já aplicado sem o acesso: abre,
+/// edita, desenha na prévia e exporta igual (sem marca d'água), só leva o
+/// cadeado. O motor não decide quem pagou (ver kProductId).
+[[nodiscard]] bool text3d_requires_access() noexcept;
+/// O asset de modelo com esta origem é um texto 3D pago (receita
+/// "aurea-text3d:")? Formas 3D e imagem para 3D continuam livres.
+[[nodiscard]] bool model_source_requires_access(const std::string& sourcePath) noexcept;
+
+/// A assinatura AVULSA que libera este efeito pago (ex. "aurea_fx_signal"), ou
+/// nullptr: efeito grátis, ou só no AureaHyper (as 3 ferramentas Hyper). As
+/// versões legadas (kSignal, kGlitchify, kRasterExtrude) apontam para
+/// a mesma assinatura da referência AE.
+[[nodiscard]] const char* effect_product_id(u32 effectTypeId) noexcept;
+/// A assinatura avulsa do Texto 3D (kText3DProductId).
+[[nodiscard]] const char* text3d_product_id() noexcept;
+/// Este produto libera TUDO o que é pago? (AureaHyper semanal, mensal, anual e o
+/// legado vitalício.)
+[[nodiscard]] bool product_unlocks_everything(std::string_view productId) noexcept;
+/// Os planos do AureaHyper À VENDA, na ordem da tela: semanal, mensal, anual.
+/// As telas mostram um cartão por plano; o anual é o destacado.
+[[nodiscard]] std::vector<std::string> hyper_plans_on_sale();
+/// Quanto o plano ANUAL economiza (%, arredondado para baixo) contra pagar um ano
+/// do plano mais barato entre semanal (×52) e mensal (×12), com os preços da
+/// loja em micros (mesma moeda). Preço ausente/≤ 0 fica fora da conta; 0 = sem
+/// economia ou sem preço para comparar (a tela não mostra o selo).
+[[nodiscard]] u32 hyper_annual_savings_percent(i64 weeklyMicros, i64 monthlyMicros, i64 annualMicros) noexcept;
+/// Os produtos que o app reconhece: os 3 planos do AureaHyper primeiro (na ordem
+/// de hyper_plans_on_sale), depois cada avulso legado (ordem estável, sem
+/// repetição). As telas usam para restaurar; à venda só hyper_plans_on_sale.
+[[nodiscard]] std::vector<std::string> subscription_product_ids();
+
+/// A REGRA de acesso (uma só, para as duas plataformas): a conta que tem
+/// `owned` pode usar o item pago cuja assinatura avulsa é `itemProduct`
+/// (nullptr/"" = item só do AureaHyper) quando tem qualquer plano do AureaHyper,
+/// o legado vitalício ou a assinatura do próprio item.
+[[nodiscard]] bool has_access(const std::vector<std::string>& owned, const char* itemProduct) noexcept;
+/// A regra aplicada a um efeito: grátis passa sempre; pago segue `has_access`.
+[[nodiscard]] bool has_effect_access(const std::vector<std::string>& owned, u32 effectTypeId) noexcept;
+/// A regra aplicada a CRIAR texto 3D.
+[[nodiscard]] bool has_text3d_access(const std::vector<std::string>& owned) noexcept;
 
 } // namespace aurea::hyper

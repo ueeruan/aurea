@@ -12,20 +12,30 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aurea.aurea.R
+import com.aurea.aurea.config.AppConfigStore
+import com.aurea.aurea.config.BetaMigrationBanner
+import com.aurea.aurea.config.BetaMigrationPhase
+import com.aurea.aurea.config.ForcedUpdateScreen
+import com.aurea.aurea.config.UpdateGateScreen
+import com.aurea.aurea.config.rememberBetaMigrationStatus
+import com.aurea.aurea.config.rememberProjectBackupAction
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.editor.EditorScreen
 import com.aurea.aurea.home.HomeScreen
@@ -43,20 +53,43 @@ import com.aurea.aurea.ui.theme.AureaTheme
 @Composable
 fun AureaApp(store: EditorStore, conta: com.aurea.aurea.conta.ContaViewModel? = null) {
     AureaTheme {
-        // 0.3.2: versão abaixo da mínima da config remota assinada = só a tela de atualizar.
-        val forced = com.aurea.aurea.config.AppConfigStore.config
-            ?.takeIf { com.aurea.aurea.config.AppConfigStore.updateRequired }
-        if (forced != null) {
-            com.aurea.aurea.config.ForcedUpdateScreen(forced)
+        val config = AppConfigStore.config
+        val migrationSession = AppConfigStore.betaMigrationSession
+        val migration = rememberBetaMigrationStatus(migrationSession, config?.betaMigration)
+        // The picker remains registered when the editing window ends during document selection.
+        val backup = if (migrationSession != null) rememberProjectBackupAction(store) else null
+        if (migration != null && migrationSession != null && backup != null && migration.phase != BetaMigrationPhase.Active) {
+            LaunchedEffect(migration.phase) {
+                if (migration.phase == BetaMigrationPhase.Expired && !migrationSession.expired) {
+                    migrationSession.finish()
+                    store.pause()
+                    // The store stays alive so its autosave and any backup can finish.
+                }
+            }
+            val startFailure = stringResource(R.string.beta_migration_start_failed)
+            UpdateGateScreen(config, store, backup, migration.phase, onStartMigration = {
+                if (!migrationSession.begin(AppConfigStore.config?.betaMigration) && migrationSession.start == null) {
+                    store.showToast(startFailure)
+                }
+            })
             return@AureaTheme
         }
+
+        // 0.3.2: versão abaixo da mínima da config remota assinada = só a tela de atualizar.
+        val forced = config?.takeIf { !AppConfigStore.betaMigrationBuild && AppConfigStore.updateRequired }
+        if (forced != null) {
+            ForcedUpdateScreen(forced, store)
+            return@AureaTheme
+        }
+        Column(Modifier.fillMaxSize().then(if (migration != null) Modifier.statusBarsPadding() else Modifier)) {
+        if (migration != null && backup != null) BetaMigrationBanner(migration, store, backup)
         Box(Modifier.fillMaxSize().background(AureaColors.Background)) {
             // A página nova entra pelo lado do fim da leitura: direita em LTR,
             // esquerda em árabe (slideInHorizontally usa x absoluto).
             val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
             // 0.4.1: conta obrigatória de novo (como até a 0.1.4) — sem sessão guardada, o app
             // inteiro é a tela de conta.
-            if (conta != null && !conta.logado) com.aurea.aurea.conta.ContaScreen(conta) else AnimatedContent(
+            if (!AppConfigStore.betaMigrationBuild && conta != null && !conta.logado) com.aurea.aurea.conta.ContaScreen(conta) else AnimatedContent(
                 targetState = store.screen,
                 transitionSpec = {
                     if (targetState == Screen.Editor) {
@@ -115,12 +148,16 @@ fun AureaApp(store: EditorStore, conta: com.aurea.aurea.conta.ContaViewModel? = 
             }
             // "Otimizar modelo": o modelo pesado demais para o aparelho como está.
             store.modelOptimize?.let { req -> ModelOptimizeDialog(store, req) }
+            // AureaMCP: conexão com os agentes de IA e as confirmações que eles pedem (Home e editor).
+            com.aurea.aurea.mcp.AureaMcpRoot(store)
+            // O link aurea://mcp/pair?code=… (página de autorização do Claude.ai/ChatGPT) abre o AureaMCP com o código.
+            com.aurea.aurea.mcp.AureaMcpDeepLinkHost(store)
             // 0.3.0: o que a sondagem da sequência de imagens achou, antes de entrar na timeline.
             store.sequenceDraft?.let { draft -> com.aurea.aurea.editor.ImageSequenceSheet(store, draft) }
-            // 0.3.1: o seletor do After Effects (.ffx/.jsx) fica aqui, fora das folhas: os
+            // O seletor do After Effects fica aqui, fora das folhas: os
             // menus (projeto, camada, Edição) fecham na hora e o retorno ainda importa.
             val pickAe = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-                if (uri != null) store.importAeFile(uri)
+                store.finishAePick(uri)
             }
             androidx.compose.runtime.LaunchedEffect(store.aePickRequested) {
                 if (store.aePickRequested) {
@@ -140,6 +177,7 @@ fun AureaApp(store: EditorStore, conta: com.aurea.aurea.conta.ContaViewModel? = 
                     onDismiss = { store.dismissError() },
                 )
             }
+        }
         }
     }
 }

@@ -51,10 +51,17 @@ struct VideoStreamConfig {
     /// Abrir diretamente o codec FFmpeg por software, preservando formato,
     /// resolução e relógio do fluxo solicitado.
     bool preferSoftware = false;
+    bool portableFrames = false; ///< Dedicated path for offline composition video.
+    bool limitedMemory = false;  ///< Cap codec workers to reduce peak allocations.
     /// O motor vai entregar, junto de cada quadro NV12, o mesmo quadro em
     /// R'G'B' num AHardwareBuffer (set_direct_surface_frame): a escada do
     /// Android tenta o degrau surface-direct antes do surface.
     bool directSurface = false;
+    /// Tentativa 1 da escada (safeMode 1): o MESMO encoder do aparelho, mesmo
+    /// perfil, taxa e tamanho, pela entrada por buffer — sem a Surface (Android)
+    /// nem o caminho sem cópia (iOS). Antes a tentativa 1 forçava Baseline:
+    /// a qualidade caía antes de trocar o caminho.
+    bool avoidSurface = false;
     /// finish closes the temporary file; independent validation must
     /// succeed before the startup gate atomically replaces the destination.
     bool validateBeforePublish = false;

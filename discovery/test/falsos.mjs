@@ -48,6 +48,14 @@ export function d1Falso() {
   db.exec(readFileSync(new URL("../migrations/0007_entitlements.sql", import.meta.url), "utf8"));
   db.exec(readFileSync(new URL("../migrations/0008_loja.sql", import.meta.url), "utf8"));
   db.exec(readFileSync(new URL("../migrations/0009_mural.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0010_aureamcp.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0011_entitlement_purchases.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0012_entitlement_subscriptions.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0013_password_resets.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0014_crash_reports.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0015_community_asset_indexes.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0016_community_feed.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0017_community_media_activity.sql", import.meta.url), "utf8"));
   const limpar = (r) => (r === undefined ? null : { ...r });
   const declaracao = (sql, params = []) => ({
     bind: (...p) => declaracao(sql, p),

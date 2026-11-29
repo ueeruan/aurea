@@ -97,9 +97,11 @@ public:
     };
     [[nodiscard]] OriginalSourceLease retain_original_sources() noexcept;
 
+    enum class SourceUse : u8 { Required, CutPreroll };
     /// Fonte da layer. Abre fora da thread de render; nula enquanto abre.
     [[nodiscard]] VideoSource* source_for(LayerId layer, AssetId assetId, const Asset& asset,
-                                          u64 frameNumber, bool finalQuality = false);
+                                          u64 frameNumber, bool finalQuality = false,
+                                          SourceUse use = SourceUse::Required);
 
     /// Retira fontes ociosas; a fila de encerramento fecha codecs fora do render.
     /// Em 32 bits o prazo da prévia encolhe (address_space::source_idle_frames).
@@ -121,6 +123,29 @@ public:
     /// em 32 bits, teto de decoders vivos e prazo de ocioso menor. O build
     /// decide; o teste do host passa 32 para exercitar o ramo do aparelho.
     void set_pointer_bits(u32 bits) noexcept;
+    /// 0.5.3: teto de decoders vivos também em 64 bits (0 = sem teto, o padrão).
+    /// Mesma regra do teto de 32 bits: acima dele, a fonte OCIOSA há mais tempo
+    /// cede o lugar; layers visíveis juntas nunca. Só a prévia do motor define:
+    /// o export (OfflineFrameRenderer) tem o próprio MediaManager, sem teto.
+    void set_source_cap(u32 cap) noexcept;
+    /// 0.5.4 ("coloquei 3 vídeos e alguns não apareciam", iPhone): a prévia
+    /// nunca desiste de uma camada visível. Com isto ligado (só o motor liga):
+    ///  - open recusado (aparelho sem sessão de decoder livre: proxy, miniatura
+    ///    e as outras camadas abrindo juntas) tenta de novo pelo RELÓGIO, não só
+    ///    por quadros — parado não há quadro novo —, com espera crescente até
+    ///    2 s e sem limite de tentativas; e na hora em que outro decoder fecha;
+    ///  - a fonte cujo decoder só falha (VideoSource::Stats::consecutiveFailures)
+    ///    é trocada por uma nova (no iOS: AVAsset novo depois de "media services
+    ///    reset"/decoder ocupado; no Android: codec novo, que cai no de software
+    ///    quando o de hardware é recusado);
+    ///  - depois de algumas falhas a fonte original pede o proxy de edição
+    ///    (decode menor e, no Android, pelo decoder de software).
+    /// O export mantém as regras antigas (o prazo dele decide).
+    void set_persistent_retry(bool on) noexcept;
+    /// Quando a próxima nova tentativa de uma camada sem decoder vence (relógio
+    /// monotônico, ns); 0 = nenhuma pendente. O motor parado agenda um quadro
+    /// para essa hora (Engine::render_frame), senão ninguém chamaria source_for.
+    [[nodiscard]] u64 next_retry_ns() const;
     /// Fontes (abertas ou abrindo, sem as que falharam) ainda na lista.
     [[nodiscard]] u32 live_sources() const;
 
@@ -131,6 +156,9 @@ public:
 
     /// Retira a fonte de uma layer sem esperar pelo decoder na thread da UI.
     void close_layer(LayerId layer);
+    /// Switch this export decoder instance to a compatible route. An opening
+    /// platform decoder can retire in the background while the new one opens.
+    [[nodiscard]] bool use_compatible_export_decoder(LayerId layer);
     /// Fecha e espera todas as fontes, inclusive as já retiradas, antes de
     /// substituir/destruir o projeto, a fábrica ou o contexto dos callbacks.
     void close_all();
@@ -151,6 +179,7 @@ public:
     /// Prioridade com que os decoders NOVOS são abertos (o export compatível
     /// abre com MediaPriority::ExportSoftwareDecode). Padrão: Preview.
     void set_open_priority(MediaPriority priority) noexcept { openPriority_.store(priority, std::memory_order_relaxed); }
+    void prefer_portable_export_sources(bool enabled) noexcept { portableExportSources_ = enabled; }
     /// O mesmo callback, para outro trabalho de fundo que o quadro espera (o
     /// mapa de profundidade de um vídeo) acordar o render do mesmo jeito.
     void ready_callback(void (*&fn)(void*), void*& ctx) const noexcept;
@@ -195,9 +224,12 @@ private:
         std::unique_ptr<VideoSource> source;
         std::unique_ptr<Opening> opening;
         u64 lastUsedFrame = 0;
+        bool cutPreroll = false;
         bool failed = false;
         u64 failedFrame = 0;   ///< quando o open falhou (nova tentativa depois de um intervalo)
         u32 failures = 0;      ///< tentativas de open que falharam nesta camada
+        u64 retryAtNs = 0;     ///< 0.5.4: nova tentativa pelo relógio (set_persistent_retry)
+        u64 freeGen = 0;       ///< capacityGen_ quando o open começou: outro decoder fechou desde então?
         /// 0.3.6: a fonte original acompanha o tempo real? (PreviewProxy.hpp)
         DecodeSpeedMonitor speed;
     };
@@ -206,12 +238,19 @@ private:
     MemoryManager* memory_ = nullptr;
     mutable std::mutex mutex_;
     std::vector<Entry> entries_;
+    std::vector<LayerId> compatibleExportLayers_;  // guarded by mutex_
     void (*readyFn_)(void*) = nullptr;
     void* readyCtx_ = nullptr;
     std::atomic<MediaPriority> openPriority_{MediaPriority::Preview};
+    std::atomic<bool> portableExportSources_{false};
     std::atomic<u64> decodeWork_{0};   ///< decode_work(); as fontes incrementam
     bool suspended_ = false;
     u32 pointerBits_ = kPointerBits;   ///< guarded by mutex_; AddressSpace.hpp
+    u32 sourceCap_ = 0;                ///< guarded by mutex_; set_source_cap (0 = sem teto)
+    bool persistentRetry_ = false;     ///< guarded by mutex_; set_persistent_retry
+    /// +1 a cada fonte retirada que terminou de fechar: uma sessão de decoder
+    /// voltou ao sistema e o open recusado pode tentar já.
+    std::atomic<u64> capacityGen_{0};
     PreviewProxyService proxies_;
     u32 originalSourceLeases_ = 0; // guarded by mutex_; never cleared by project teardown
     void release_original_sources() noexcept;

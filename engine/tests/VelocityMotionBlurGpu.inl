@@ -107,7 +107,8 @@ Frame render(Rig& rig, i64 frame, bool vector, bool finalQuality, bool blur = tr
     g.renderer.prepare(*rig.scene.comp, rig.scene.project, FrameIndex{frame}, nullptr, nullptr, nullptr,
         settings, 1, 0, DecodeMode::Still, 1, snapshot);
     AUREA_CHECK(!g.renderer.take_incomplete());
-    AUREA_CHECK_EQ(snapshot.scenes.size(), 1u);
+    const bool sky = rig.scene.comp->environment().background_at(FrameIndex{frame});
+    AUREA_CHECK_EQ(snapshot.scenes.size(), sky && !rig.models.byId.empty() ? 2u : 1u);
     if (snapshot.scenes.empty()) return out;
     out.velocity = snapshot.scenes[0].velocity.enabled;
     out.samples = snapshot.scenes[0].blurFrames.size();
@@ -252,7 +253,7 @@ AUREA_TEST(MotionBlurGpu, VectorBlurStaticObjectMovingCameraBlurs) {
     AUREA_CHECK(fastError < sharpError * .5);
 }
 
-AUREA_TEST(MotionBlurGpu, VectorBlurPanningCameraBlursTheVisibleSky) {
+AUREA_TEST(MotionBlurGpu, PanningPanoramaUsesReferenceExposureWithVectorBlur) {
     AUREA_REQUIRE_GPU();
     using namespace velocity_blur;
     Rig rig(480, 270);
@@ -267,9 +268,36 @@ AUREA_TEST(MotionBlurGpu, VectorBlurPanningCameraBlursTheVisibleSky) {
     const Frame fast = render(rig, 5, true, true);
     const f64 fastError = region_error(fast.image, reference.image, sharp.image, reference.image);
     const f64 sharpError = region_error(sharp.image, reference.image, sharp.image, reference.image);
-    std::printf("\n    camera pan with sky: velocity %u, vector error %.5f (unblurred %.5f)\n", fast.velocity, fastError, sharpError);
-    AUREA_CHECK(fast.velocity); AUREA_CHECK_EQ(fast.velocityGroups, 1u);
+    std::printf("\n    camera pan with sky: panorama samples %zu, vector error %.5f (unblurred %.5f)\n",
+                fast.samples, fastError, sharpError);
+    AUREA_CHECK(!fast.velocity); AUREA_CHECK_EQ(fast.velocityGroups, 1u); // Only the cube uses motion vectors.
+    AUREA_CHECK(reference.samples > 1); AUREA_CHECK_EQ(fast.samples, reference.samples);
     AUREA_CHECK(fastError < sharpError * .6);
+}
+
+AUREA_TEST(MotionBlurGpu, IsolatedPanoramaKeepsExactExposureAndIgnoresCameraTranslation) {
+    AUREA_REQUIRE_GPU();
+    using namespace velocity_blur;
+    Rig rig(480, 270);
+    rig.scene.comp->environment().showBackground = true;
+    Layer* camera = rig.scene.comp->layer(rig.scene.comp->add_layer(LayerKind::Camera, "pan"));
+    camera->transform.position = Vec3{240, 135, -600};
+    auto& rotation = camera->tracks.get_or_create(TrackProperty::RotationY);
+    rotation.set(FrameIndex{0}, -10); rotation.set(FrameIndex{10}, 10);
+    const Frame sharp = render(rig, 5, false, true, false);
+    const Frame reference = render(rig, 5, false, true);
+    const Frame fast = render(rig, 5, true, true);
+    AUREA_CHECK(reference.samples > 1);
+    AUREA_CHECK_EQ(fast.samples, reference.samples);
+    AUREA_CHECK_EQ(fast.hash, reference.hash);
+    AUREA_CHECK(sharp.hash != reference.hash);
+
+    rotation.set(FrameIndex{0}, 0); rotation.set(FrameIndex{10}, 0);
+    auto& translation = camera->tracks.get_or_create(TrackProperty::PositionX);
+    translation.set(FrameIndex{0}, 200); translation.set(FrameIndex{10}, 280);
+    const Frame translated = render(rig, 5, true, true);
+    AUREA_CHECK_EQ(translated.samples, 0u);
+    AUREA_CHECK_EQ(translated.hash, sharp.hash);
 }
 
 AUREA_TEST(MotionBlurGpu, VectorBlurStaticForegroundEdgeStaysSharp) {

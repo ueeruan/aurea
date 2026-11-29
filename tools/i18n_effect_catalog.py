@@ -42,7 +42,19 @@ OUT_KT = os.path.join(ROOT, "android/app/src/main/java/com/aurea/aurea/effects/E
 OUT_SWIFT = os.path.join(ROOT, "engine/platform/ios/app/EffectI18nTable.swift")
 LANGS = ["en", "es", "ru", "hi", "id", "ar"]
 REUSE_PREFIXES = ("fx_", "afx_", "fxl_", "fxo_", "fx3_", "fx3o_", "core2_fx_", "core2_fxo_", "fx045g_")
-REUSE_KEYS = {"scene_low", "scene_medium", "scene_high"}
+REUSE_KEYS = {
+    "scene_low", "scene_medium", "scene_high",
+    "deep_light_output", "deep_light_legacy", "deep_light_tab_relight",
+    "deep_light_pass_alpha", "deep_light_pass_depth", "deep_light_pass_normal",
+    "deep_light_pass_base_color", "deep_light_pass_roughness", "deep_light_pass_specular",
+    "deep_light_pass_metallic", "deep_light_material", "deep_light_light_type",
+    "deep_light_light_directional", "deep_light_light_point", "deep_light_light_distance",
+    "deep_light_light_geometry", "deep_light_delight",
+    "deep_light_tab_passes", "deep_light_output_maps", "deep_light_base_color_map",
+    "deep_light_normal_map", "deep_light_roughness_map", "deep_light_specular_map",
+    "deep_light_depth_map", "deep_light_alpha_map", "deep_light_metallic_map",
+    "deep_light_invert_depth", "deep_light_invert_linked_map",
+}
 
 
 def load_strings(folder):

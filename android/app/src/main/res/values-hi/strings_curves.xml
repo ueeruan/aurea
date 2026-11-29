@@ -12,6 +12,7 @@
     <string name="curve_type_steps">स्टेप्स</string>
     <string name="curve_type_repeat">दोहराएँ</string>
     <string name="curve_type_pingpong">आगे-पीछे</string>
+    <string name="curve_type_cyclic">चक्रीय</string>
     <string name="curve_type_wave">लहर</string>
     <string name="curve_type_random">रैंडम</string>
     <string name="curve_param_steps">स्टेप्स: %1$d</string>

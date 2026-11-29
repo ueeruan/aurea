@@ -33,6 +33,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aurea.aurea.diagnostics.ExitDiagnostics
 import com.aurea.aurea.diagnostics.ExitDiagnostics.Phase
+import com.aurea.aurea.diagnostics.ProblemReport
 import com.aurea.aurea.diagnostics.ProjectGuard
 import com.aurea.aurea.effects.EffectPreviewStore
 import com.aurea.aurea.effects.EffectPrefs
@@ -58,12 +59,16 @@ import com.aurea.aurea.engine.PerfStats
 import com.aurea.aurea.engine.PodLayout
 import com.aurea.aurea.engine.PreviewBufferRange
 import com.aurea.aurea.engine.PreRenderProgress
+import com.aurea.aurea.engine.PreExportStatus
+import com.aurea.aurea.engine.PreRenderFit
+import com.aurea.aurea.engine.PreRenderRange
 import com.aurea.aurea.engine.TrackKey
 import com.aurea.aurea.engine.TrackProperty
 import com.aurea.aurea.engine.directBuffer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -157,7 +162,8 @@ data class PreviewState(
 /** `aurea::Errc::UnsupportedFormat` (core/Result.hpp). */
 private const val ERRC_UNSUPPORTED_FORMAT = 17L
 /** Linhas de parâmetro lidas por efeito (o iOS dobra o buffer quando enche; aqui cabe o maior efeito). */
-private const val MAX_EFFECT_PARAM_ROWS = 256
+private const val MAX_EFFECT_PARAM_ROWS = 1024
+private const val MAX_LAYER_NAME_BUFFER = 8 * 1024 * 1024
 /** Quadros que o leitor de sequência do motor abre (media/ImageSequence.hpp). */
 private val SEQUENCE_FRAME_EXTENSIONS = setOf("png", "exr", "tga", "jpg", "jpeg", "bmp")
 /** `aurea::Errc::IoError` / `StorageFull` (TEMP_STORAGE_FULL). */
@@ -165,11 +171,19 @@ private const val ERRC_IO = 10
 private const val ERRC_STORAGE_FULL = 28
 
 private const val TAG = "AureaStore"
+/** Chave de um estúdio pronto no lugar do HDRI do objeto (motor: scene3d::studio_environment_key). */
+internal const val OBJECT_STUDIO_KEY = 0x5354554400000000L
 
 /** O Application, para o texto do catálogo fora do Compose (mensagens do motor). */
 private lateinit var storeApp: Application
 
 /** Texto do catálogo no idioma do app (AppText respeita a escolha em Ajustes). */
+/** Lote M: vetor vazio compartilhado (máscara sem pontos de feather). */
+private val NO_FLOATS = FloatArray(0)
+
+/** Linha de fonte do motor (`font_line` do JNI): 8 campos, 7 TABs. */
+private const val FONT_LINE_TABS = 7
+
 private fun appText(@StringRes id: Int, vararg args: Any): String =
     if (args.isEmpty()) AppText.get(storeApp, id) else AppText.get(storeApp, id, *args)
 
@@ -250,6 +264,92 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * Criadas no primeiro uso (8I): a abertura não lê o cofre da chave.
      */
     val captions by lazy { com.aurea.aurea.captions.CaptionsState(app, engine, viewModelScope) { refreshNow() } }
+    /**
+     * 1.0.8 Edição automática (folha + transcrição; as regras e a montagem são do
+     * motor, Engine::auto_edit). Ao concluir, abre a montagem no modo Edição.
+     */
+    val autoEdit by lazy {
+        com.aurea.aurea.autoedit.AutoEditState(app, engine, viewModelScope,
+            whisperQuality = { captions.quality },
+            onDone = { id, message ->
+                if (playing) pause()
+                if (id != 0L && openPrecomp(id)) {
+                    setUiMode(UI_MODE_EDIT, announce = false)
+                    seek(0)
+                } else {
+                    refreshNow()
+                    if (id != 0L) select(id, openOptions = false)
+                }
+                showToast(message)
+            })
+    }
+    internal val areaDeepLight by lazy {
+        com.aurea.aurea.editor.AreaDeepLightState(app, engine, viewModelScope) { target ->
+            screen == Screen.Editor && projectGeneration == target.project && composition?.id == target.composition
+        }
+    }
+
+    internal fun openAreaDeepLight(layer: Long? = null) {
+        val comp = composition ?: return
+        if (!engineReady || projectOperationBusy) return
+        val row = layer?.let { id -> layers.firstOrNull { it.id == id } }
+        val source = row?.takeIf { it.kind == 1 || it.kind == 2 }
+        if (layer != null && (row == null || (source == null && row.kind != 12) || source?.locked == true)) {
+            showToast(appText(R.string.deep_light_error_source))
+            return
+        }
+        if (playing) pause()
+        areaDeepLight.open(com.aurea.aurea.editor.AreaDeepLightTarget(
+            source?.id, source?.name, projectGeneration, comp.id,
+        ))
+    }
+
+    internal fun openAreaDeepLightResult(
+        group: Long, foreground: Long, contentFrame: Long, mode: com.aurea.aurea.editor.AreaDeepLightMode,
+    ): Boolean {
+        val passes = mode == com.aurea.aurea.editor.AreaDeepLightMode.Passes
+        val message = appText(when (mode) {
+            com.aurea.aurea.editor.AreaDeepLightMode.Cinematic -> R.string.deep_light_cinematic_done
+            com.aurea.aurea.editor.AreaDeepLightMode.Passes -> R.string.deep_light_passes_done
+            else -> R.string.deep_light_done
+        })
+        if (!openPrecomp(group)) {
+            refreshNow()
+            if (layers.any { it.id == group }) select(group, openOptions = false)
+            showToast(message)
+            return false
+        }
+        seek(contentFrame.coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
+        showToast(message)
+        if (passes || layers.none { it.id == foreground }) return false
+        select(foreground)
+        focusExistingEffect(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"))
+        return true
+    }
+
+    internal fun applyAreaDeepLightMaps(layer: Long): Boolean {
+        if (!ready || destroyed || layers.none { it.id == layer && it.kind in 1..2 && !it.locked }) return false
+        val type = com.aurea.aurea.editor.panels.areaDeepLightEffectType
+        val mode = com.aurea.aurea.editor.AREA_DEEP_LIGHT_MAP_OUTPUT.toFloat()
+        val before = omegaEffectIdsOfType(layer, type)
+        val existing = before.lastOrNull { id ->
+            readEffectParams(layer, id).firstOrNull { it.index == 12 }?.value?.firstOrNull() == mode
+        }
+        val effect = existing ?: run {
+            beginGesture(appText(R.string.deep_light_maps_action))
+            try {
+                send { addEffect(layer, type) }
+                val added = (omegaEffectIdsOfType(layer, type) - before).lastOrNull() ?: return false
+                send { setEffectParam(layer, added, 12, mode) }
+                added
+            } finally {
+                endGesture()
+            }
+        }
+        select(layer)
+        pendingEffectFocus = EffectFocusRequest(layer, type, before - effect)
+        return true
+    }
     /** 0.4.6: o painel que o assistente de IA pediu para abrir (o editor consome e zera). */
     var assistantPanel by mutableStateOf<String?>(null)
     /** 0.4.6: o assistente de IA (a conversa sobrevive a fechar e abrir o chat). */
@@ -257,68 +357,37 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         com.aurea.aurea.assistant.AssistantChat(app, engine, viewModelScope,
             onUi = { assistantPanel = it }, onModelChanged = { refreshNow() })
     }
+    /**
+     * AureaMCP (docs/aureamcp/DESIGN.md): agentes de IA da pessoa controlam o app pelo relay do Worker.
+     * 18/11/2026: a conexão vive no escopo do PROCESSO ([McpAgentHub.scope]), não no do
+     * ViewModel — com o serviço do agente ligado ela continua com o app fora da tela.
+     * Antes de cada chamada o motor acorda ([agentWake]); parado, volta a dormir ([agentTouch]).
+     */
+    private val mcpLazy = lazy {
+        com.aurea.aurea.mcp.AureaMcp(app, com.aurea.aurea.mcp.McpAgentHub.scope,
+            engineTools = { engine.assistantTools() },
+            engineCall = { name, args -> engine.assistantCall(name, args) },
+            host = com.aurea.aurea.mcp.McpStoreHost(this, app.cacheDir),
+            onUi = { assistantPanel = it }, onModelChanged = { refreshNow() },
+            wakeEngine = { agentWake() }, onCallEnded = { agentTouch() })
+    }
+    val mcp by mcpLazy
 
     /**
      * "Otimizar vídeos pesados" (0.2.5): modo gravado, fila do proxy de edição
      * e cache (ver `ProxyState`). A decisão e a geração são do motor.
      */
-    val proxies by lazy {
+    // 1.0.6: criado já na construção (main), não no primeiro uso. Preguiçoso, ele
+    // nascia na thread do motor (`pushModeToEngine` no initialize) DEPOIS de a
+    // composição dos Ajustes tirar o snapshot dela, e ler `mode` ali fechava o
+    // app ("Reading a state that was created after the snapshot was taken",
+    // SettingsTab ProxyGroup, 2219/2222).
+    val proxies =
         ProxyState(
             app, engine, viewModelScope,
             onOptimized = { showToast(appText(R.string.proxy_ready)) },
             onFailed = { showToast(appText(R.string.proxy_failed)) },
         )
-    }
-
-    /**
-     * Aurea AI (Fase 9.4): geracao remota de video.
-     *
-     * Nao mexe em timeline nem no motor de render: o unico ponto de contato com
-     * o editor e `importarGerado`, que faz o mesmo que importar um video do
-     * aparelho — cria uma camada. O resto (gerar, acompanhar, baixar) vive no
-     * proprio estado.
-     */
-    val aureaAi by lazy {
-        com.aurea.aurea.ai.AureaAiState(
-            app, viewModelScope,
-            aoAdicionarNaTimeline = ::importarGerado,
-        ) { refreshNow() }
-    }
-
-    /**
-     * Poe o video gerado na timeline.
-     *
-     * O arquivo ja esta dentro do app (`filesDir/aurea-ai`), entao nao ha Uri
-     * de outro app a autorizar — ao contrario de `importVideo`, que precisa
-     * pedir permissao persistente ao provedor. Pelo mesmo motivo o caminho vai
-     * como caminho absoluto: o motor le o arquivo direto.
-     */
-    private fun importarGerado(arquivo: java.io.File, titulo: String) {
-        if (!acceptsImport()) return
-        if (!arquivo.isFile() || arquivo.length() == 0L) {
-            // 3 = Errc::NotFound (core/Result.hpp); o arquivo sumiu entre o
-            // download e o toque, ou veio vazio.
-            errorMessage = appText(R.string.msg_nao_foi_possivel_importar_o_video, humanError(3))
-            return
-        }
-        busyMessage = appText(R.string.app_importing_generated_video)
-        launchImport launch@{
-            val id = withContext(Dispatchers.IO) {
-                engine.importVideo(arquivo.absolutePath, titulo)
-            }
-            busyMessage = null
-            if (id < 0) {
-                errorMessage = appText(R.string.msg_nao_foi_possivel_importar_o_video,
-                    humanError((-id).toInt()))
-                return@launch
-            }
-            refreshNow()
-            // O importador põe o clipe no zero; o gerado entra onde o usuário
-            // está (a operação de sempre de "puxar para o cabeçote").
-            moveToPlayhead(id)
-            select(id)
-        }
-    }
 
     /** Export (tela Exportar). O motor renderiza; aqui só acompanha e publica. */
     val exporter = Exporter(app, engine, viewModelScope, releaseUiCaches = { releaseExportUiCaches() },
@@ -334,7 +403,46 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     private fun suspendIfLeftDuringExport() {
         if (!suspendAfterExport) return
         suspendAfterExport = false
-        enqueueLifecycle { if (ready) engine.suspend() }
+        // O agente continua fora do app: o motor dorme só depois de ficar parado (agentTouch).
+        if (com.aurea.aurea.mcp.McpAgentHub.keepEngine) { agentTouch(); return }
+        enqueueLifecycle { if (ready) { engine.suspend(); engineSuspended = true } }
+    }
+
+    // --- AureaMCP fora do app (18/11/2026) ---------------------------------------------
+    /** O motor foi suspenso por nós (segundo plano ou ocioso) e ainda não voltou. */
+    @Volatile private var engineSuspended = false
+    /** A Activity está fora da tela (onStop sem onStart). */
+    @Volatile private var inBackground = !com.aurea.aurea.mcp.McpAgentHub.foreground
+    private val agentIdleSuspend = Runnable { agentIdle() }
+
+    /**
+     * Antes de cada chamada de um agente: com o app fora da tela e o motor suspenso,
+     * acorda o motor (sem superfície: render_frame e export usam a captura offscreen).
+     * Espera a fila de ciclo de vida (onde suspend/resume rodam, na ordem).
+     */
+    suspend fun agentWake() {
+        main.removeCallbacks(agentIdleSuspend)
+        if (!engineSuspended || destroyed) return
+        val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+        enqueueLifecycle {
+            try { synchronized(lifecycleLock) { if (ready && engineSuspended) { engine.resume(); engineSuspended = false } } }
+            finally { done.complete(Unit) }
+        }
+        if (destroyed) return
+        kotlinx.coroutines.withTimeoutOrNull(15_000) { done.await() }
+    }
+
+    /** Uma chamada terminou (ou o app saiu com o agente ligado): o motor dorme depois de [AGENT_IDLE_MS] parado. */
+    fun agentTouch() {
+        main.removeCallbacks(agentIdleSuspend)
+        if (inBackground && !destroyed) main.postDelayed(agentIdleSuspend, AGENT_IDLE_MS)
+    }
+
+    /** Ocioso fora do app: suspende como o onStop faria (export em curso segura o motor de pé). */
+    private fun agentIdle() {
+        if (!inBackground || destroyed) return
+        if (exporter.busy) { suspendAfterExport = true; return }
+        enqueueLifecycle { if (ready && inBackground && !engineSuspended) { engine.suspend(); engineSuspended = true } }
     }
 
     /**
@@ -407,6 +515,33 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         override fun text(id: Int, vararg args: Any): String = appText(id, *args)
     }
 
+    /** 0.5.4: um recurso pago (texto 3D) pedido sem o acesso: o editor mostra HyperLockedDialog. */
+    var hyperLockedPrompt by mutableStateOf(false)
+
+    /**
+     * 1.0.2 (pedido do dono, 18/11/2026): uma OPÇÃO paga de um efeito grátis
+     * (Flow Retime › Qualidade dos vetores › Neural (IA)) pedida sem o AureaHyper:
+     * o valor não muda e o editor abre o paywall do AureaHyper. Quem já tem a
+     * opção no projeto segue igual (regra de [com.aurea.aurea.effects.PaidGate]).
+     */
+    var hyperOptionPrompt by mutableStateOf(false)
+    var hyperOptionSubscriptionOnly by mutableStateOf(false)
+        private set
+
+    internal fun requireHyperSubscription(): Boolean {
+        val entitlements = com.aurea.aurea.hyper.HyperEntitlements
+        if (entitlements.accessFor(null, subscriptionOnly = true) == com.aurea.aurea.hyper.HyperAccess.Unlocked) return true
+        hyperOptionSubscriptionOnly = true
+        hyperOptionPrompt = true
+        return false
+    }
+
+    /** A opção [value] do parâmetro [paramIndex] do efeito [effectId] da camada principal é paga e está bloqueada? */
+    fun optionLocked(effectId: Int, paramIndex: Int, value: Float): Boolean {
+        val typeId = effects.firstOrNull { it.effectId == effectId }?.typeId ?: return false
+        return com.aurea.aurea.effects.HyperEffectGate.optionLocked(typeId, paramIndex, value)
+    }
+
     fun openHyper() {
         if (screen != Screen.Home || exporter.busy) return
         hyper.reset()
@@ -423,7 +558,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     var engineReady by mutableStateOf(false)
         private set
     var errorMessage by mutableStateOf<String?>(null)
-        private set
+        internal set
     var busyMessage by mutableStateOf<String?>(null)
         private set
     var projects by mutableStateOf<List<ProjectEntry>>(emptyList())
@@ -542,9 +677,31 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Omega aparência: decorações de Borda e sombra da camada principal (bordas na ordem, depois a sombra). */
     var decorations by mutableStateOf<List<LayerEffect>>(emptyList())
         private set
-    data class EffectFocusRequest(val layer: Long, val type: Int, val previous: Set<Int>)
+    data class EffectFocusRequest(
+        val layer: Long, val type: Int, val previous: Set<Int>,
+        val curveEffect: Int? = null, val curveParam: Int? = null,
+    )
     var pendingEffectFocus by mutableStateOf<EffectFocusRequest?>(null)
         private set
+    private var effectCurveReturnFocus: EffectFocusRequest? = null
+
+    internal fun rememberEffectCurveReturn(fromEffects: Boolean) {
+        effectCurveReturnFocus = null
+        if (!fromEffects) return
+        val (layer, key) = selectedKeyframe ?: return
+        if (key.property != TrackProperty.EFFECT_PARAM && key.property != TrackProperty.TIME_REMAP) return
+        val editor = timelineEffectEditor?.takeIf { canEditTimelineKeyframe(layer, key.property, key.effectIndex) } ?: return
+        val effect = effects.firstOrNull { it.effectId == editor.effect } ?: return
+        effectCurveReturnFocus = EffectFocusRequest(layer, effect.typeId, emptySet(), editor.effect,
+            key.paramIndex.takeIf { key.property == TrackProperty.EFFECT_PARAM })
+    }
+
+    internal fun finishEffectCurveReturn(toEffects: Boolean) {
+        val request = effectCurveReturnFocus
+        effectCurveReturnFocus = null
+        if (toEffects && request != null && request.layer == primary &&
+            effects.any { it.effectId == request.curveEffect && it.typeId == request.type }) pendingEffectFocus = request
+    }
 
     fun addEffectAndFocus(type: Int) {
         val layer = primary ?: return
@@ -603,7 +760,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     val appStorage by lazy { AppStorage(getApplication(), engine) { quarantinedPaths } }
 
     /** Camada principal da seleção. */
-    val primary: Long? get() = selection.firstOrNull()
+    val primary: Long? get() = groupInnerSelection?.second ?: selection.firstOrNull()
+    val editingSelection: Set<Long> get() = groupInnerSelection?.second?.let { setOf(it) } ?: selection
+    val editingLayers: List<LayerRow> get() = groupInnerSelection?.let { groupInnerRows[it.first]?.map { child -> child.row } } ?: layers
+
 
     /**
      * Keyframe escolhido (losango tocado na timeline). Estado de APRESENTAÇÃO
@@ -623,6 +783,38 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     var timelineFocus by mutableStateOf<List<com.aurea.aurea.engine.TrackKey>?>(null)
+    private data class TimelineEffectEditor(val layer: Long, val effect: Int, val remap: Boolean, val owner: Any)
+    private var timelineEffectEditor by mutableStateOf<TimelineEffectEditor?>(null)
+    val hasOpenTimelineEffectEditor: Boolean
+        get() = timelineEffectEditor?.let { it.layer == primary && editingSelection.size == 1 } == true
+
+    internal fun showTimelineEffectEditor(layer: Long, effect: Int, remap: Boolean, owner: Any) {
+        timelineEffectEditor = TimelineEffectEditor(layer, effect, remap, owner)
+    }
+
+    internal fun hideTimelineEffectEditor(layer: Long, effect: Int, owner: Any) {
+        if (timelineEffectEditor?.let { it.owner === owner && it.layer == layer && it.effect == effect } == true) {
+            timelineEffectEditor = null
+        }
+    }
+
+    fun canEditTimelineKeyframe(layer: Long, property: Int, effectId: Int): Boolean {
+        if (property != TrackProperty.EFFECT_PARAM && property != TrackProperty.MESH_WARP &&
+            property != TrackProperty.TIME_REMAP) return true
+        val editor = timelineEffectEditor ?: return false
+        return primary == layer && editingSelection.size == 1 && editor.layer == layer &&
+            if (property == TrackProperty.TIME_REMAP) editor.remap else editor.effect == effectId
+    }
+
+    private fun editableTimelineKeys(selection: KeySelection): KeySelection {
+        fun forLayer(layer: Long, refs: Set<KeyRef>) = refs.filterTo(LinkedHashSet()) {
+            canEditTimelineKeyframe(layer, it.property, it.effect)
+        }
+        return selection.copy(
+            keys = forLayer(selection.layer, selection.keys),
+            others = selection.others.mapValues { (layer, refs) -> forLayer(layer, refs) }.filterValues { it.isNotEmpty() },
+        )
+    }
     var transformAnimatorFocus by mutableStateOf<Pair<Long, TrackKey>?>(null)
     fun focusLayerAnimator(track: TrackKey) {
         primary?.let { transformAnimatorFocus = it to track }
@@ -696,15 +888,20 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Toque simples num losango da timeline: só ele fica escolhido (e é o principal). */
     fun tapTimelineKey(layer: Long, key: KeyframeRow, group: List<KeyframeRow> = listOf(key)) {
+        if (!canEditTimelineKeyframe(layer, key.property, key.effectIndex)) return
         selectedKeyframe = layer to key
         // Trilha de GRUPO (Posição X/Y/Z...): todos os eixos do instante ficam escolhidos.
-        keySelection = if (group.size <= 1) KeySelection.single(layer, key) else KeySelection.all(layer, group)
+        keySelection = if (group.size <= 1) KeySelection.single(layer, key)
+            else editableTimelineKeys(KeySelection.all(layer, group))
         keySelectMode = false
     }
 
     /** Seleção por retângulo da timeline (só no modo "Selecionar"): a seleção inteira já somada. */
     fun boxSelectTimelineKeys(next: KeySelection) {
-        if (keySelectMode && next != keySelection) keySelection = next
+        if (keySelectMode) {
+            val editable = editableTimelineKeys(next)
+            if (editable != keySelection) keySelection = editable
+        }
     }
 
     /**
@@ -724,7 +921,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             ?: return
         keySelection = sel
         keySelectMode = true
-        if (primary == sel.layer && selection.size == 1) timelineOnlySelection = selection.toSet()
+        if (primary == sel.layer && editingSelection.size == 1) {
+            if (groupInnerSelection == null) {
+                timelineOnlySelection = if (hasOpenTimelineEffectEditor) emptySet() else selection.toSet()
+            }
+        }
         else select(sel.layer, openOptions = false)
     }
 
@@ -734,7 +935,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * OUTRA camada somam à seleção (várias camadas, como no app antigo) sem
      * trocar a camada escolhida; fora dele, outra camada começa outra seleção.
      */
-    fun toggleTimelineKeys(layer: Long, group: List<KeyframeRow>) {
+    fun toggleTimelineKeys(layer: Long, keys: List<KeyframeRow>) {
+        val group = keys.filter { canEditTimelineKeyframe(layer, it.property, it.effectIndex) }
         if (group.isEmpty()) return
         val mode = keySelectMode
         val sel = keySelection
@@ -744,7 +946,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             return
         }
         // Outra camada: ela vira a escolhida (só na timeline, sem doca) e a seleção recomeça nela.
-        if (primary != layer || selection.size != 1) select(layer, openOptions = false)
+        if (primary != layer || editingSelection.size != 1) select(layer, openOptions = false)
         keySelectMode = mode
         val base = keySelection?.takeIf { it.layer == layer } ?: KeySelection(layer)
         val next = base.toggleGroupOn(layer, group)
@@ -763,8 +965,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun selectAllTimelineKeys() {
         val layer = keySelection?.layer ?: selectedKeyframe?.first ?: primary ?: return
         // As outras camadas já escolhidas continuam na seleção.
-        keySelection = KeySelection.all(layer, keyframes[layer].orEmpty(), timelineFocus)
-            .copy(others = keySelection?.takeIf { it.layer == layer }?.others.orEmpty())
+        keySelection = editableTimelineKeys(KeySelection.all(layer, keysForLayer(layer).orEmpty(), timelineFocus)
+            .copy(others = keySelection?.takeIf { it.layer == layer }?.others.orEmpty()))
     }
 
     /**
@@ -774,16 +976,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      */
     fun prepareTimelineKeyDrag(): KeySelection? {
         val original = keySelection ?: return null
-        val expanded = original.plusAll(original.layers().associateWith { layer ->
-            keyframes[layer].orEmpty().filter { key -> original.on(layer).any { it.matches(key) } }
+        val expanded = editableTimelineKeys(original.plusAll(original.layers().associateWith { layer ->
+            keysForLayer(layer).orEmpty().filter { key -> original.on(layer).any { it.matches(key) } }
                 .flatMap { graphKeyGroup(layer, it) }
-        })
+        }))
+        if (expanded.isEmpty()) return null
         keySelection = expanded
         return expanded
     }
 
     fun shiftTimelineKeys(delta: Int): Boolean {
-        val sel = keySelection ?: return false
+        val sel = keySelection?.let(::editableTimelineKeys) ?: return false
         if (sel.isEmpty() || delta == 0) return false
         // Várias camadas: cada uma é atômica no motor; se uma recusa (colisão),
         // as que já andaram voltam — tudo ou nada, no mesmo passo de desfazer.
@@ -826,7 +1029,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * viram a seleção (mesmas trilhas, deslocadas pelo mesmo delta).
      */
     fun duplicateTimelineKeys(): Boolean {
-        val sel = keySelection ?: return false
+        val sel = keySelection?.let(::editableTimelineKeys) ?: return false
         val delta = sel.duplicateDelta() ?: return false
         val row = layers.firstOrNull { it.id == sel.layer } ?: return false
         val target = sel.maxTime().toLong() + 1L + row.startFrame - row.offsetFrames
@@ -845,7 +1048,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Excluir a seleção inteira (um passo de desfazer); a barra fecha. */
     fun deleteTimelineKeys(): Boolean {
-        val sel = keySelection ?: return false
+        val sel = keySelection?.let(::editableTimelineKeys) ?: return false
         if (sel.isEmpty()) return false
         var removed = 0
         val many = sel.crossLayer
@@ -862,7 +1065,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** A seleção some se a camada sumiu ou algum keyframe referido deixou de existir. */
     private fun validateKeySelection() {
         val sel = keySelection ?: return
-        if (layers.none { it.id == sel.layer } || sel.validatedAll { id -> if (layers.any { it.id == id }) keyframes[id].orEmpty() else null } == null) clearKeySelection()
+        if (layers.none { it.id == sel.layer } || sel.validatedAll { id -> if (layers.any { it.id == id }) keysForLayer(id).orEmpty() else null } == null) clearKeySelection()
     }
 
     // =========================================================================
@@ -874,6 +1077,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     private var layerCapacity = 256
     private var layerBuffer = directBuffer(layerCapacity * PodLayout.LAYER_ROW_BYTES)
     private var nameBlob = directBuffer(32 * 1024)
+    private var layerNameSnapshot = ByteBuffer.allocate(0)
     private var keyIndexCapacity = 256
     private var keyIndex = directBuffer(keyIndexCapacity * KeyframeSnapshot.INDEX_BYTES)
     private var allKeysCapacity = 4096
@@ -885,7 +1089,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     // 0.3.0: a Correção de cor tem 79 parâmetros e a Constelação 65; com 64 linhas
     // o papel, o look e a intensidade (77, 78, 76) não chegavam à interface.
     private val rowBuffer = directBuffer(MAX_EFFECT_PARAM_ROWS * EffectParam.ROW_BYTES)
-    private val textBlob = directBuffer(64 * 1024)
+    private var textBlob = directBuffer(64 * 1024)
     private val status = EngineStatus()
 
     // =========================================================================
@@ -899,6 +1103,29 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     private val lifecycleLock = Any()
     private val lifecycleThread = Executors.newSingleThreadExecutor { r -> Thread(r, "aurea-ciclo") }
     @Volatile private var ready = false
+    /** 1.0.8: o motor recusou iniciar (a mensagem já está na tela). */
+    @Volatile private var engineStartFailed = false
+    /**
+     * 1.0.8 ("criar projeto não abre", Infinix Smart 9): num aparelho lento a
+     * primeira abertura depois de atualizar leva dezenas de segundos até o motor
+     * ficar pronto, e criar/abrir/importar era recusado em SILÊNCIO. Agora o
+     * pedido espera e roda sozinho quando o motor fica pronto (o último vale).
+     */
+    private var pendingWhenReady: (() -> Unit)? = null
+    private var slowStartupMessage: String? = null
+
+    /** true = pode seguir agora; false = guardado para quando o motor ficar pronto (ou o motor falhou). */
+    internal fun whenEngineReady(action: () -> Unit): Boolean {
+        if (ready) return true
+        if (destroyed) return false
+        if (engineStartFailed) {
+            showToast(appText(R.string.msg_nao_foi_possivel_iniciar_o_motor))
+            return false
+        }
+        pendingWhenReady = action
+        showToast(appText(R.string.engine_preparing_queued))
+        return false
+    }
     @Volatile private var destroyed = false
     private var pendingSurface: Triple<Surface, Int, Int>? = null
     private var surfaceOwner: Surface? = null
@@ -935,43 +1162,25 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 val dirs = directories()
                 // Runs on the lifecycle worker, before native text setup.
                 // A bundled face makes fallback independent of OEM font paths.
+                // 0.5.3: só copia quando falta ou a instalação mudou (installBundledFont).
+                val fontStamp = installStamp()
                 runCatching {
-                    val font = File(dirs.cache, "Roboto-Regular.ttf")
-                    val pending = File(dirs.cache, "Roboto-Regular.ttf.tmp")
-                    app.assets.open("Roboto-Regular.ttf").use { input ->
-                        pending.outputStream().use { output -> input.copyTo(output) }
-                    }
-                    check(pending.renameTo(font)) { "Could not install default font" }
+                    installBundledFont(dirs.cache, "Roboto-Regular.ttf", fontStamp)
                 }.onFailure { android.util.Log.w("AureaFonts", "Bundled fallback unavailable; using system fonts", it) }
                 // Reserva árabe embarcada (Noto Naskh Arabic, OFL): o motor a
                 // procura ao lado da fonte padrão. Sem ela, um título em árabe
                 // dependeria da fonte árabe que cada fabricante põe no sistema.
                 runCatching {
-                    val arabic = File(dirs.cache, "NotoNaskhArabic-Regular.ttf")
-                    val pending = File(dirs.cache, "NotoNaskhArabic-Regular.ttf.tmp")
-                    app.assets.open("NotoNaskhArabic-Regular.ttf").use { input ->
-                        pending.outputStream().use { output -> input.copyTo(output) }
-                    }
-                    check(pending.renameTo(arabic)) { "Could not install Arabic fallback font" }
+                    installBundledFont(dirs.cache, "NotoNaskhArabic-Regular.ttf", fontStamp)
                 }.onFailure { android.util.Log.w("AureaFonts", "Bundled Arabic fallback unavailable; using system fonts", it) }
                 // Mesma fonte de reserva japonesa do bundle iOS; carga de glifos
                 // continua sob demanda no motor, sem depender das fontes do OEM.
                 runCatching {
-                    val japanese = File(dirs.cache, "NotoSansJP-Regular.otf")
-                    val pending = File(dirs.cache, "NotoSansJP-Regular.otf.tmp")
-                    app.assets.open("NotoSansJP-Regular.otf").use { input ->
-                        pending.outputStream().use { output -> input.copyTo(output) }
-                    }
-                    check(pending.renameTo(japanese)) { "Could not install Japanese fallback font" }
+                    installBundledFont(dirs.cache, "NotoSansJP-Regular.otf", fontStamp)
                 }.onFailure { android.util.Log.w("AureaFonts", "Bundled Japanese fallback unavailable; using system fonts", it) }
                 // Hangul: a fonte CJK do Android 15 é CFF2, que o motor não lê.
                 runCatching {
-                    val korean = File(dirs.cache, "NotoSansKR-Hangul.otf")
-                    val pending = File(dirs.cache, "NotoSansKR-Hangul.otf.tmp")
-                    app.assets.open("NotoSansKR-Hangul.otf").use { input ->
-                        pending.outputStream().use { output -> input.copyTo(output) }
-                    }
-                    check(pending.renameTo(korean)) { "Could not install Korean fallback font" }
+                    installBundledFont(dirs.cache, "NotoSansKR-Hangul.otf", fontStamp)
                 }.onFailure { android.util.Log.w("AureaFonts", "Bundled Korean fallback unavailable; using system fonts", it) }
                 val debug = (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 // Sondagem do aparelho: medida UMA vez (primeira abertura ou SO
@@ -979,21 +1188,42 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 // textura/preview/export a partir dela e da GPU real.
                 val probe = runCatching { com.aurea.aurea.engine.DeviceProfile.probe(app) }.getOrNull()
                 ExitDiagnostics.mark(app, Phase.ENGINE_START)
+                val initializeStarted = android.os.SystemClock.elapsedRealtime()
+                // 1.0.8: motor que não fica pronto não pode virar silêncio na Home.
+                val showSlowStartup = Runnable {
+                    if (!destroyed && !ready && !engineStartFailed && errorMessage == null) {
+                        val message = appText(R.string.engine_slow_start) +
+                            "\n\n${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}"
+                        slowStartupMessage = message
+                        errorMessage = message
+                        ProblemReport.noteSlowEngineStart(app, android.os.SystemClock.elapsedRealtime() - initializeStarted, null)
+                    }
+                }
+                main.postDelayed(showSlowStartup, ENGINE_SLOW_START_MS)
                 val ok = engine.initialize(
                     displayRefreshRate(), dirs.cache.absolutePath, dirs.projects.absolutePath, debug,
                     probe?.memory, probe?.codecs,
                 )
                 ready = ok && !destroyed
+                engineStartFailed = !ok
+                val initializeMs = android.os.SystemClock.elapsedRealtime() - initializeStarted
+                android.util.Log.i("AureaEngine", "Engine startup completed: ready=$ok, elapsedMs=$initializeMs")
                 // Fechou por crash nativo com vídeo aberto na sessão anterior:
                 // sem zero-copy daqui em diante neste aparelho (qualquer marca).
                 if (ok && ExitDiagnostics.safeVideoMode(app)) engine.useReadableVideoPlanes()
                 // O modo de "Otimizar vídeos pesados" vale antes do primeiro projeto abrir.
                 if (ok) proxies.pushModeToEngine()
-                if (ok) ExitDiagnostics.mark(app, Phase.ENGINE_READY)
+                if (ok) ExitDiagnostics.mark(app, Phase.ENGINE_READY, "init_ms=$initializeMs")
                 if (ok) pendingSurface?.let { (s, w, h) -> engine.attachSurface(s, w, h) }
                 pendingSurface = null
                 main.post {
+                    main.removeCallbacks(showSlowStartup)
                     if (destroyed) return@post
+                    if (initializeMs >= ENGINE_SLOW_START_MS || slowStartupMessage != null) {
+                        ProblemReport.noteSlowEngineStart(app, initializeMs, ok)
+                    }
+                    if (slowStartupMessage != null && errorMessage == slowStartupMessage) errorMessage = null
+                    slowStartupMessage = null
                     if (ok) {
                         deviceReport = engine.deviceReport()
                         deviceName = engine.deviceSummary()
@@ -1007,12 +1237,15 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                         // Abertura (Fase 8I §59–63): a foto das prévias NÃO é
                         // decodificada aqui (era JPEG + cópia de 1,6 MB no main
                         // thread em toda abertura); sobe na primeira prévia.
-                        // -compare-v3: imagem de amostra nova (0.2.4) e recorte centralizado.
-                        effectPreviews = EffectPreviewStore(dirs.cache, installStamp() + "-compare-v3", ::renderEffectPreview,
+                        // Rebuild thumbnails and animated demos after the reference-effect renderer changes.
+                        effectPreviews = EffectPreviewStore(dirs.cache, installStamp() + "-compare-v4", ::renderEffectPreview,
                             ::renderEffectPreviewSequence)
                         startStatusLoop()
                         proxies.startTracking()
+                        // 1.0.8: o pedido que esperou o motor (criar, abrir, importar AE).
+                        pendingWhenReady?.let { action -> pendingWhenReady = null; action() }
                     } else {
+                        pendingWhenReady = null
                         errorMessage = appText(R.string.msg_nao_foi_possivel_iniciar_o_motor) +
                             "\n\n${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}" +
                             "\n${engine.startupError()}"
@@ -1064,6 +1297,35 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         return runCatching { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime.toString(16) }
             .getOrDefault("0")
+    }
+
+    /**
+     * 0.5.3: copia a fonte embarcada dos assets para o cache só quando precisa. Antes
+     * os quatro arquivos (~8,8 MB) eram reescritos a cada abertura fria, antes de o
+     * motor iniciar. O carimbo ao lado guarda a instalação (muda a cada atualização
+     * do app) e o tamanho gravado: arquivo ausente (o sistema limpou o cache), de
+     * outro tamanho ou de outra instalação é copiado de novo. Carimbo "0"
+     * (instalação desconhecida; no PC é sempre) copia sempre, como antes.
+     */
+    private fun installBundledFont(cacheDir: File, name: String, stamp: String) {
+        val font = File(cacheDir, name)
+        val mark = File(cacheDir, "$name.stamp")
+        if (stamp != "0" && font.isFile && font.length() > 0L &&
+            runCatching { mark.readText() }.getOrNull() == "$stamp:${font.length()}") {
+            // A limpeza automática do cache (CacheStorage.enforceLimits) apaga os
+            // arquivos MAIS ANTIGOS de `motor/` primeiro. A cópia a cada abertura
+            // renovava a data; sem ela a fonte viraria a primeira a sair. Só a data.
+            val now = System.currentTimeMillis()
+            font.setLastModified(now)
+            mark.setLastModified(now)
+            return
+        }
+        val pending = File(cacheDir, "$name.tmp")
+        getApplication<Application>().assets.open(name).use { input ->
+            pending.outputStream().use { output -> input.copyTo(output) }
+        }
+        check(pending.renameTo(font)) { "Could not install $name" }
+        runCatching { mark.writeText("$stamp:${font.length()}") }
     }
 
     /** O que o motor decidiu para ESTE aparelho (mostrado nos Ajustes). */
@@ -1138,7 +1400,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun onEnterForeground() {
         suspendAfterExport = false
-        enqueueLifecycle { synchronized(lifecycleLock) { if (ready) engine.resume() } }
+        inBackground = false
+        main.removeCallbacks(agentIdleSuspend)
+        enqueueLifecycle { synchronized(lifecycleLock) { if (ready) engine.resume(); engineSuspended = false } }
         if (ready) startStatusLoop()
         // Um export que a suspensão parou continua do trecho salvo.
     }
@@ -1152,6 +1416,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun onLeaving() = flushOnLeave(suspendAfter = false)
 
     fun onEnterBackground() {
+        inBackground = true
         stopStatusLoop()
         flushOnLeave(suspendAfter = true)
     }
@@ -1172,6 +1437,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         // plano segura o processo); a suspensão vem quando ele terminar.
         val keepForExport = suspendAfter && exporter.busy
         if (keepForExport) suspendAfterExport = true
+        // 18/11/2026: o serviço do agente segura o processo; o motor fica de pé para as
+        // chamadas e só dorme depois de AGENT_IDLE_MS sem nenhuma (agentTouch).
+        val keepForAgent = suspendAfter && !keepForExport && com.aurea.aurea.mcp.McpAgentHub.keepEngine
+        if (keepForAgent) agentTouch()
         enqueueLifecycle {
             if (path != null && ready) {
                 val t0 = System.nanoTime()
@@ -1181,7 +1450,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             }
             // suspend junta a thread do export: fora do lifecycleLock, senão o
             // surfaceDestroyed do onStop espera o export terminar na main.
-            if (suspendAfter && ready && !keepForExport) engine.suspend()
+            if (suspendAfter && ready && !keepForExport && !keepForAgent) { engine.suspend(); engineSuspended = true }
         }
     }
 
@@ -1206,6 +1475,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             return code
         }
         if (code == AureaEngine.SAVE_CLEAN && !homeCardStale && !forceCard) return 0
+        // 0.5.3 (P1-11): com export em curso a capa (um render na GPU) não disputa
+        // com ele; o projeto já foi gravado acima e a capa sai na próxima saída.
+        if (exporter.busy) { homeCardStale = true; return 0 }
         return writeHomeCard(path, withThumbnail = true)
     }
 
@@ -1226,7 +1498,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (destroyed) return
         if (level >= TRIM_RUNNING_LOW) {
             // O LMKD pode matar a seguir: a etapa no relatório tem de ser a
-            // nossa, não o resumo que o WebView do SDK de anúncios gravou.
+            // nossa, não o resumo que um WebView gravou.
             com.aurea.aurea.diagnostics.ExitDiagnostics.reassert(getApplication<Application>())
             com.aurea.aurea.engine.UiImageCaches.trim()
         }
@@ -1264,6 +1536,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 val level = withContext(Dispatchers.Default) {
                     val am = getApplication<Application>().getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
                     am?.getMemoryInfo(pressureInfo)
+                    if (am != null) engine.reportMemoryHeadroom(
+                        pressureInfo.availMem, pressureInfo.threshold, pressureInfo.lowMemory)
                     val runtime = Runtime.getRuntime()
                     memoryPressurePolicy.nextTrim(now, pressureInfo.lowMemory,
                         runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()), runtime.maxMemory(),
@@ -1344,6 +1618,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             sequenceDraft = null
             runCatching { draft.tempZip?.delete(); draft.copied?.deleteRecursively() }
         }
+        // O AureaMCP vive no escopo do processo: sai junto com o motor que ele comanda.
+        if (mcpLazy.isInitialized()) mcp.release()
+        main.removeCallbacks(agentIdleSuspend)
         shutdown()
         super.onCleared()
     }
@@ -1373,7 +1650,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Lê o status do motor e publica. Devolve se algo que a UI mostra mudou. */
     private fun pollStatus(): Boolean {
-        if (exporter.state.preparing || preRenderPreparing) return false
+        if (exporter.state.preparing || preRenderPreparing || preExportPreparing) return false
         engine.readStatus(statusBuffer)
         status.readFrom(statusBuffer)
         val n = statusSigNow
@@ -1400,7 +1677,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         statusSlow = false
         statusIdleFrames = 0
         statusLoop = RenderLoop { frameTimeNanos ->
-            if (!ready || exporter.state.preparing || preRenderPreparing) return@RenderLoop
+            if (!ready || exporter.state.preparing || preRenderPreparing || preExportPreparing) return@RenderLoop
             checkMemoryPressure()
             engine.readStatus(statusBuffer)
             status.readFrom(statusBuffer)
@@ -1546,6 +1823,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             previewBufferRanges = readPreviewBufferRanges()
             localAiActivity = engine.localAiStatus()
             updatePreRenderProgress()
+            if (preRenderPanelOpen || preExport.running || preRenderProgress.complete || preExport.complete) refreshPreRenderPanel()
             lastPreviewAuxNs = auxNow
             lastPreviewAuxRevision = status.modelRevision
         }
@@ -1575,13 +1853,39 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 // can remain at the previous frame indefinitely after seeking.
                 lastDetailPlayhead = status.playhead.toInt()
                 lastDetailNs = now
+                detailPending = false
                 refreshDetail()
                 refreshEffectParams()
+            } else if (detailPending) {
+                detailPending = false
+                refreshDetail()
             }
+        } else if (detailPending) {
+            // 0.5.3: um setter de controle contínuo pediu o detalhe (refreshDetailSoon).
+            detailPending = false
+            refreshDetail()
         }
         autosaveIfIdle()
     }
     private var lastDetailNs = 0L
+
+    /**
+     * 0.5.3: releitura do detalhe pedida por um setter de controle contínuo (slider,
+     * cor, digitação). Com o laço de status rodando, sai UMA vez no próximo quadro
+     * do laço em vez de a cada evento de toque: eram ~20 consultas ao motor na
+     * thread principal por evento, cada uma no lock que o render segura no preparo
+     * do quadro, e o comando recém-enviado só é aplicado no quadro do motor, então
+     * a leitura imediata devolvia o valor antigo. Sem laço, lê na hora como antes.
+     */
+    private var detailPending = false
+    private fun refreshDetailSoon() {
+        if (statusLoop?.isRunning == true) {
+            detailPending = true
+            wakeStatusLoop()
+            return
+        }
+        refreshDetail()
+    }
 
     // --- Autosave -------------------------------------------------------------
     //
@@ -1640,7 +1944,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Relê tudo o que depende do modelo. Barato: dezenas de linhas POD. */
     private fun refreshModel() {
+        detailPending = false   // o refreshDetail() do fim desta função já cobre o pedido
         curveRevision++
+        // Normalize legacy/unassigned tracks before reading the layer rows
+        // that the timeline joins to those tracks. The iOS model reads in
+        // the same order.
+        uiMode = engine.projectUiMode()
+        editTimeline = if (uiMode != UI_MODE_COMPOSITION) com.aurea.aurea.editor.EditTimelineData.parse(engine.queryEditTimeline()) else null
         val fresh = readLayers()
         if (!LayerRow.sameRows(layers, fresh)) layers = fresh
         captionTracks = com.aurea.aurea.captions.parseCaptionTracks(engine.captionTracks())
@@ -1648,9 +1958,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshAeTimeline()   // timeline do AE: marcas de camada e área de trabalho
         editMode = engine.editMode()
         hideShy = engine.hideShy()
-        uiMode = engine.projectUiMode()
         mainTrackAnchor = engine.mainTrackAnchor()
-        editTimeline = if (uiMode != UI_MODE_COMPOSITION) com.aurea.aurea.editor.EditTimelineData.parse(engine.queryEditTimeline()) else null
         // Bug #6: a composição mudou por fora do abrir/fechar (desfazer com o grupo
         // aberto, "Tirar do grupo"): os ids de camada da outra composição não
         // valem aqui — a seleção, as trilhas abertas e as miniaturas recomeçam.
@@ -1688,6 +1996,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         // Uma consulta para todas as camadas; o mapa só troca se algum keyframe mudou.
         if (readAllKeyframes()) keyframes = keySnapshot.map
         validateKeySelection()
+        refreshGroupRows()
         refreshComposition()
         refreshDetail()
         refreshEffects()
@@ -1699,19 +2008,30 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             // Cheio = pode haver mais: dobra e pergunta de novo. Nomes perto do fim
             // do blob (o motor pula o que não cabe) também dobram o blob.
             var used = 0
+            var namesFull = false
             for (i in 0 until n) {
                 val b = i * PodLayout.LAYER_ROW_BYTES
                 used = max(used, layerBuffer.getInt(b + PodLayout.LAYER_OFF_NAME_OFFSET) + layerBuffer.getInt(b + PodLayout.LAYER_OFF_NAME_LENGTH))
+                namesFull = namesFull || layerBuffer.getInt(b + PodLayout.LAYER_OFF_RESERVED0) and PodLayout.LAYER_NAME_BUFFER_FULL != 0
             }
             val full = n >= layerCapacity
-            val namesFull = used > nameBlob.capacity() * 3 / 4
-            if (!full && !namesFull) return List(n) { LayerRow.read(layerBuffer, it, nameBlob) }
+            if (!full && (!namesFull || nameBlob.capacity() >= MAX_LAYER_NAME_BUFFER)) {
+                layerNameSnapshot = snapshotLayerNames(nameBlob, used, layerNameSnapshot)
+                return List(n) { LayerRow.read(layerBuffer, it, layerNameSnapshot) }
+            }
             if (full) {
                 layerCapacity *= 2
                 layerBuffer = directBuffer(layerCapacity * PodLayout.LAYER_ROW_BYTES)
             }
-            if (namesFull || full) nameBlob = directBuffer(nameBlob.capacity() * 2)
+            if (namesFull && nameBlob.capacity() < MAX_LAYER_NAME_BUFFER) nameBlob = directBuffer(nameBlob.capacity() * 2)
         }
+    }
+
+    private fun snapshotLayerNames(blob: ByteBuffer, used: Int, previous: ByteBuffer? = null): ByteBuffer {
+        if (previous != null && previous.capacity() == used && (0 until used).all { previous.get(it) == blob.get(it) }) return previous
+        val bytes = ByteArray(used)
+        blob.duplicate().get(bytes)
+        return ByteBuffer.wrap(bytes).asReadOnlyBuffer()
     }
 
     /** Keyframes de todas as camadas numa consulta; devolve se o mapa mudou. */
@@ -1732,11 +2052,30 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var inlineKeys by mutableStateOf<List<KeyframeRow>>(emptyList())
+    fun keysForLayer(layer: Long?): List<KeyframeRow>? = when {
+        layer == null -> null
+        groupInnerSelection?.second == layer -> inlineKeys
+        else -> keyframes[layer]
+    }
+
+    private fun refreshInlineKeys() {
+        val target = groupInnerSelection
+        if (target == null) { if (inlineKeys.isNotEmpty()) inlineKeys = emptyList(); return }
+        val count = groupInnerRows[target.first]?.firstOrNull { it.row.id == target.second }?.row?.keyframeCount ?: 0
+        val capacity = maxOf(1, count)
+        val buffer = directBuffer(capacity * PodLayout.KEYFRAME_ROW_BYTES)
+        val written = engine.queryKeyframes(target.second, buffer, capacity)
+        val fresh = List(written) { KeyframeRow.read(buffer, it) }
+        if (fresh != inlineKeys) inlineKeys = fresh
+    }
+
     private fun refreshDetail() {
         val id = primary
+        refreshInlineKeys()
         detail = if (id != null && engine.queryLayerDetail(id, detailBuffer)) readDetailIfChanged() else null
         expressions = if (id != null) engine.queryExpressions(id) else emptyList()
-        gizmo = same(gizmo, if (id != null) {
+        gizmo = same(gizmo, if (id != null && groupInnerSelection == null) {
             val out = FloatArray(8)
             // Girar/escala editam os eixos da PRÓPRIA camada: o gizmo mostra os locais.
             val localAxes = gizmoLocalSpace || gizmoTool != GIZMO_MOVE
@@ -1818,7 +2157,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
         if (id != null && detail?.kind == com.aurea.aurea.ui.theme.LayerType.Text.kind) {
             refreshTextFont()
-            val st = FloatArray(20)
+            // 21: ordem preenchimento/contorno (v70); 22: mistura entre caracteres ("Mais opções" do animador).
+            val st = FloatArray(22)
             textStyle = same(textStyle, if (engine.queryTextStyle(id, st)) st else null)
             val dyn = engine.queryTextDynamic(id)
             if (dyn == null || textDynamic == null || !dyn.contentEquals(textDynamic)) textDynamic = dyn
@@ -1982,6 +2322,36 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         change(doc)
         engine.setVectorDocument(id, doc.encode(), doc.names(), continuing)
         refreshVector()
+    }
+
+    // --- Lote X do AE: árvore de formas (só o painel do Aurea PC chama) -----------
+    /** Muda a cada edição da árvore: o painel do PC relê as linhas. */
+    var vectorTreeRevision by mutableStateOf(0)
+        private set
+
+    /** As linhas da árvore da camada escolhida (Engine::vector_tree) e os nomes dos grupos, na ordem das linhas de grupo. */
+    fun vectorTreeRows(): Pair<FloatArray, List<String>>? {
+        val id = primary ?: return null
+        val rows = engine.vectorTree(id) ?: return null
+        return rows to (engine.vectorTreeNames(id)?.split('\n') ?: emptyList())
+    }
+
+    fun editPrecompControl(group: Long, target: Long, kind: Int, operation: Int, text: String, rgba: FloatArray): Boolean {
+        if (!engine.editPrecompControl(group, target, kind, operation, text, rgba)) return false
+        refreshNow()
+        return true
+    }
+    fun precompControls(group: Long): Array<String> = engine.precompControls(group)
+    fun exportSourceIssues(): Array<String> = engine.exportSourceIssues()
+
+    /** Edita a árvore (Engine::vector_tree_edit). `path` = o grupo dono, do primeiro nível até ele. */
+    fun editVectorTree(path: IntArray, op: Int, a: Int = 0, b: Int = 0, c: Int = 0, values: FloatArray? = null,
+        name: String? = null, continuing: Boolean = false): Boolean {
+        val id = primary ?: return false
+        val ok = engine.vectorTreeEdit(id, path, op, a, b, c, values, name, continuing)
+        refreshVector()
+        vectorTreeRevision++
+        return ok
     }
 
     /** Edita o grupo escolhido. */
@@ -2177,8 +2547,79 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
         return if (need <= 0) FloatArray(0) else buf.copyOf(need)
     }
+    fun puppetAutoRigImage(layer: Long, effect: Int, pose: FloatArray, onApplied: () -> Unit = {}): Int {
+        val pins = engine.puppetAutoRigImage(layer, effect, pose)
+        if (pins > 0) {
+            onApplied()
+            rigRevision++
+            refreshNow()
+        }
+        return pins
+    }
+
+    suspend fun puppetAutoRigParts(layer: Long, effect: Int, pose: FloatArray): Int {
+        val generation = projectGeneration
+        val parts = withContext(Dispatchers.Default) { engine.puppetAutoRigImage(layer, effect, pose, parts = true) }
+        if (parts > 0 && projectGeneration == generation) {
+            rigRevision++
+            refreshNow()
+        }
+        return parts
+    }
+
     fun puppetPins(layer: Long, effect: Int): FloatArray = puppetQuery(layer, effect, false)
     fun puppetMesh(layer: Long, effect: Int): FloatArray = puppetQuery(layer, effect, true)
+    // Rig 2D de rosto no palco (editor/FaceRigStage.kt): 10 alças (u, v) + estado dos pontos.
+    fun faceRigHandles(layer: Long, effect: Int): FloatArray {
+        val buf = FloatArray(32)
+        val need = engine.queryFaceRig(layer, effect, buf)
+        return if (need <= 0 || need > buf.size) FloatArray(0) else buf.copyOf(need)
+    }
+    /** Acha os pontos de novo nos pixels (um passo de desfazer): 2 olhos e boca, 1 só olhos, 0 proporções. */
+    fun faceRigAutoPlace(layer: Long, effect: Int): Int {
+        if (playing) pause()
+        val quality = engine.faceRigAutoPlace(layer, effect)
+        if (quality >= 0) { rigRevision++; refreshNow() }
+        return quality
+    }
+    /**
+     * Rig 2D v2 "Separar em partes": a imagem vira uma pré-composição com uma
+     * camada por parte e o nulo "Controle do rig". O motor trabalha na thread de
+     * IO; o véu mostra o andamento. No fim, abre a pré-composição com o Controle
+     * escolhido e o cartão do rig dele aberto (os mesmos controles + física do cabelo).
+     */
+    fun faceRigSplitParts(layer: Long, effect: Int) {
+        if (busyMessage != null || effect < 0) return
+        if (playing) pause()
+        val label = appText(R.string.face_rig_splitting)
+        busyMessage = label
+        viewModelScope.launch {
+            val poll = launch {
+                while (true) {
+                    val done = engine.faceRigSplitProgress()
+                    busyMessage = "$label ${(done.coerceIn(0f, 1f) * 100).toInt()}%"
+                    kotlinx.coroutines.delay(150)
+                }
+            }
+            val result = withContext(Dispatchers.IO) { engine.faceRigSplitParts(layer, effect) }
+            poll.cancel()
+            busyMessage = null
+            if (result[0] <= 0L) { errorMessage = appText(R.string.face_rig_split_failed); return@launch }
+            rigRevision++
+            refreshNow()
+            openPrecomp(result[0])
+            if (result[1] != 0L) {
+                select(result[1])
+                focusExistingEffect(com.aurea.aurea.editor.FaceRigStage.TYPE)
+            }
+            showToast(appText(R.string.face_rig_split_done))
+        }
+    }
+    /** Arrasto de uma alça; `continuing` = mesmo gesto (um passo de desfazer). */
+    fun faceRigMoveHandle(layer: Long, effect: Int, handle: Int, u: Float, v: Float, continuing: Boolean) {
+        if (playing) pause()
+        if (engine.faceRigMoveHandle(layer, effect, handle, u, v, continuing)) rigRevision++
+    }
     fun puppetAddPin(layer: Long, effect: Int, u: Float, v: Float): Int {
         if (playing) pause()
         val pin = engine.puppetAddPin(layer, effect, u, v)
@@ -2495,73 +2936,357 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     // de desfazer; o que ficou de fora vem listado, com a linha do script.
     // =========================================================================
 
-    class AeImportItem(val kind: String, val name: String, val reason: String, val line: Int)
+    /** 1.0.8: `reasonKey`/`messageKey` = código do motor para traduzir (o texto em pt-BR fica de reserva). */
+    class AeImportItem(
+        val kind: String, val name: String, val reason: String, val line: Int,
+        val reasonKey: String = "", val reasonArgs: List<String> = emptyList(),
+        val composition: Long = 0, val layer: Long = 0, val layerName: String = "",
+    )
     class AeImportResult(
         val ok: Boolean, val fileName: String, val kind: String, val message: String,
         val effects: Int, val keyframes: Int, val layers: Int, val expressions: Int, val animators: Int,
         val skipped: List<AeImportItem>, val notes: List<AeImportItem>,
         /** Escritas no projeto: com `ok` falso e > 0, o script parou com erro depois de mudar algo. */
         val changes: Int = 0,
+        val messageKey: String = "", val messageArgs: List<String> = emptyList(),
     ) {
         val hasCounts: Boolean get() = effects + keyframes + layers + expressions + animators > 0
     }
     var aeImportResult by mutableStateOf<AeImportResult?>(null)
         private set
     fun dismissAeImport() { aeImportResult = null }
+    fun focusReportedLayer(comp: Long, layer: Long): Boolean {
+        val route = engine.reportedLayerRoute(comp, layer)
+        if (route.isEmpty()) { showToast(appText(R.string.motion_control_unavailable)); return false }
+        for (index in 0 until route.lastIndex) openPrecomp(route[index])
+        if (composition?.id != comp || layers.none { it.id == layer }) return false
+        select(layer)
+        return true
+    }
 
-    /**
-     * 0.3.1: pedido de abrir o seletor do AE. O lançador mora no AureaApp (fora
-     * de qualquer folha): o menu fecha na hora e o retorno do seletor ainda acha
-     * quem importar. Sem camada escolhida, o motor cria uma (como o AE).
-     */
+    /** O lançador fica no AureaApp para sobreviver ao fechamento dos menus. */
     var aePickRequested by mutableStateOf(false)
         private set
-    /** 0.4.6: o próximo .ffx entra no Text Animator Pro (pedido pelo painel de texto). */
-    private var aeImportTextPro = false
-    fun requestAeImport(textAnimatorPro: Boolean = false) {
+    private data class AePick(val project: Long, val composition: Long?, val projectFile: Boolean, val textPro: Boolean)
+    private var pendingAePick: AePick? = null
+    internal var aeImportExecuting = false
+        private set
+
+    private fun requestAePicker(projectFile: Boolean, textPro: Boolean) {
+        if (pendingAePick != null || screen != Screen.Editor || !acceptsImport()) return
         if (playing) pause()
-        aeImportTextPro = textAnimatorPro
+        pendingAePick = AePick(projectGeneration, composition?.id, projectFile, textPro)
         aePickRequested = true
     }
+    fun requestAeProjectImport() = requestAePicker(projectFile = true, textPro = false)
+    fun requestAeImport(textAnimatorPro: Boolean = false) = requestAePicker(projectFile = false, textPro = textAnimatorPro)
     fun consumeAePickRequest() { aePickRequested = false }
 
-    fun importAeFile(uri: Uri) {
-        if (!acceptsImport()) return
+    fun finishAePick(uri: Uri?) {
+        val pick = pendingAePick ?: return
+        pendingAePick = null
+        if (uri != null) importAeFile(uri, pick)
+    }
+
+    fun importAeFile(uri: Uri) = importAeFile(uri, AePick(projectGeneration, composition?.id, projectFile = false, textPro = false))
+
+    private fun importAeFile(uri: Uri, pick: AePick) {
+        fun stillCurrent() = screen == Screen.Editor && pick.project == projectGeneration && pick.composition == composition?.id
+        if (!stillCurrent() || !acceptsImport()) return
         // Outra importação em curso: diz o porquê em vez de calar.
         if (busyMessage != null) { showToast(appText(R.string.ios_importing_media)); return }
         val app = getApplication<Application>()
-        val target = primary ?: 0L
-        val textPro = aeImportTextPro
-        aeImportTextPro = false
+        val target = if (pick.projectFile) 0L else primary ?: 0L
         busyMessage = appText(R.string.ae_importing)
         launchImport launch@{
-            val name = displayName(uri) ?: uri.lastPathSegment.orEmpty()
+            val name = withContext(Dispatchers.IO) { displayName(uri) ?: uri.lastPathSegment.orEmpty() }
+            val ext = name.substringAfterLast('.', "")
+            // 1.0.8: o tipo pelo nome, pelo MIME e pelos primeiros bytes ("msf:123" não
+            // tem extensão). Projeto escolhido no seletor de preset (ou o contrário)
+            // segue pelo caminho certo em vez de ser recusado.
+            val sourceKind = withContext(Dispatchers.IO) { aeSourceKind(uri, name) }
+            if (ext.equals("aepx", ignoreCase = true)) {
+                errorMessage = appText(R.string.ae_err_aepx)
+                return@launch
+            }
+            if (sourceKind != null) {
+                aeImportExecuting = true
+                val json = try {
+                    withContext(Dispatchers.IO) {
+                        withStagedAeProject(uri, name, sourceKind) { engine.importAeFile(it.absolutePath, 0L) }
+                    }
+                } catch (_: AeProjectTooLarge) {
+                    errorMessage = appText(R.string.ae_project_too_big)
+                    return@launch
+                } finally {
+                    aeImportExecuting = false
+                }
+                if (!stillCurrent()) return@launch
+                aeImportResult = json?.let { parseAeImportResult(it, name) }
+                if (aeImportResult == null) errorMessage = appText(R.string.ae_failed_read)
+                refreshNow(); refreshDetail()
+                return@launch
+            }
+            val presetTarget = if (pick.projectFile) primary ?: 0L else target
             var tooBig = false
-            val json = withContext(Dispatchers.IO) {
-                val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
+            val bytes = withContext(Dispatchers.IO) {
+                app.contentResolver.openInputStream(uri)?.use { input ->
                     val out = java.io.ByteArrayOutputStream()
-                    val buf = ByteArray(65536); var total = 0
+                    val buf = ByteArray(65536)
                     while (true) {
-                        val n = input.read(buf); if (n < 0) break
-                        // O mesmo teto do motor (kMaxAeFile, 64 MB).
-                        total += n; if (total > 64 * 1024 * 1024) { tooBig = true; return@withContext null }
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (n == 0) return@withContext null
+                        // Preset e script: 64 MB em memória (o .aep vai por arquivo, até 256 MB).
+                        if (n > 64 * 1024 * 1024 - out.size()) { tooBig = true; return@withContext null }
                         out.write(buf, 0, n)
                     }
                     out.toByteArray()
-                } ?: return@withContext null
-                engine.importAeData(bytes, name, target, textPro)
+                }
+            }
+            if (!stillCurrent()) return@launch
+            if (bytes == null) { errorMessage = appText(if (tooBig) R.string.ae_too_big else R.string.ae_failed_read); return@launch }
+            // O Voltar do sistema ignora o véu de progresso. Mantém o destino
+            // estável enquanto a chamada nativa já não pode ser cancelada.
+            aeImportExecuting = true
+            val json = try {
+                withContext(Dispatchers.IO) { engine.importAeData(bytes, name, presetTarget, pick.textPro) }
+            } finally {
+                aeImportExecuting = false
+            }
+            if (!stillCurrent()) return@launch
+            val result = parseAeImportResult(json, name)
+            if (result == null) { errorMessage = appText(R.string.ae_failed_read); return@launch }
+            aeImportResult = result
+            refreshNow(); refreshDetail()
+        }
+    }
+
+    private fun parseAeImportResult(json: String, fileName: String): AeImportResult? {
+        val report = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        fun strings(array: org.json.JSONArray?) = array?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        fun items(key: String) = report.optJSONArray(key)?.let { array ->
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let {
+                    AeImportItem(it.optString("kind"), it.optString("name"), it.optString("reason"), it.optInt("line"),
+                        it.optString("reasonKey"), strings(it.optJSONArray("reasonArgs")),
+                        it.optString("composition").toULongOrNull()?.toLong() ?: 0L,
+                        it.optString("layer").toULongOrNull()?.toLong() ?: 0L, it.optString("layerName"))
+                }
+            }
+        }.orEmpty()
+        return AeImportResult(
+            report.optBoolean("ok"), fileName, report.optString("kind"), report.optString("message"),
+            report.optInt("effects"), report.optInt("keyframes"), report.optInt("layers"),
+            report.optInt("expressions"), report.optInt("animators"),
+            items("skipped"), items("notes"), report.optInt("changes"),
+            report.optString("messageKey"), strings(report.optJSONArray("messageArgs")),
+        )
+    }
+
+    /**
+     * 1.0.8: o arquivo do AE pelo nome, pelos primeiros bytes e pelo MIME (o
+     * seletor e o "Abrir com" mandam nomes como "msf:1000123", sem extensão).
+     * "aep" (RIFX + Egg!, também o modelo .aet), "zip" (PK), "rar" (Rar!) ou nulo.
+     */
+    private fun aeSourceKind(uri: Uri, name: String): String? {
+        when (name.substringAfterLast('.', "").lowercase()) {
+            "aep", "aet" -> return "aep"
+            "zip" -> return "zip"
+            "rar" -> return "rar"
+        }
+        val resolver = getApplication<Application>().contentResolver
+        val header = ByteArray(12)
+        val count = runCatching {
+            resolver.openInputStream(uri)?.use { input ->
+                var read = 0
+                while (read < header.size) {
+                    val n = input.read(header, read, header.size - read)
+                    if (n <= 0) break
+                    read += n
+                }
+                read
+            } ?: 0
+        }.getOrDefault(0)
+        fun at(offset: Int, text: String) = count >= offset + text.length &&
+            text.indices.all { header[offset + it] == text[it].code.toByte() }
+        if (at(0, "RIFX") && at(8, "Egg!")) return "aep"
+        if (at(0, "PK") && count >= 4 && ((header[2] == 3.toByte() && header[3] == 4.toByte()) ||
+                (header[2] == 5.toByte() && header[3] == 6.toByte()))) return "zip"
+        if (at(0, "Rar!") && count >= 6 && header[4] == 0x1A.toByte() && header[5] == 7.toByte()) return "rar"
+        // .ffx também é RIFX (FaFX): não é projeto. Sem cabeçalho legível, o MIME decide.
+        if (at(0, "RIFX")) return null
+        val mime = runCatching { resolver.getType(uri) }.getOrNull().orEmpty().lowercase()
+        return when {
+            mime.contains("zip") -> "zip"
+            mime.contains("rar") -> "rar"
+            mime.contains("aftereffects") || mime.contains("after-effects") -> "aep"
+            else -> null
+        }
+    }
+
+    /**
+     * 1.0.8: o ZIP traz um .aep/.aet (pacote do AE)? Lê só o diretório central
+     * (fim do arquivo), sem descompactar nada. Nulo = não deu para ler (fluxo
+     * sem posição, ZIP quebrado): quem chama decide pelo resto.
+     */
+    private fun zipHasAeProject(uri: Uri): Boolean? = runCatching {
+        getApplication<Application>().contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+            java.io.FileInputStream(descriptor.fileDescriptor).channel.use { channel ->
+                val le = java.nio.ByteOrder.LITTLE_ENDIAN
+                fun readAt(position: Long, length: Int): java.nio.ByteBuffer {
+                    val buffer = java.nio.ByteBuffer.allocate(length).order(le)
+                    var at = position
+                    while (buffer.hasRemaining()) {
+                        val n = channel.read(buffer, at)
+                        if (n <= 0) break
+                        at += n
+                    }
+                    buffer.flip()
+                    return buffer
+                }
+                val size = channel.size()
+                if (size < 22) return@use null
+                val tailLength = minOf(size, 65_557L).toInt()
+                val tail = readAt(size - tailLength, tailLength)
+                var eocd = -1
+                for (i in tail.limit() - 22 downTo 0) if (tail.getInt(i) == 0x06054b50) { eocd = i; break }
+                if (eocd < 0) return@use null
+                var cdSize = tail.getInt(eocd + 12).toLong() and 0xffffffffL
+                var cdOffset = tail.getInt(eocd + 16).toLong() and 0xffffffffL
+                if (cdSize == 0xffffffffL || cdOffset == 0xffffffffL) {
+                    // ZIP64: o localizador fica logo antes do fim do diretório.
+                    val locator = eocd - 20
+                    if (locator < 0 || tail.getInt(locator) != 0x07064b50) return@use null
+                    val record = readAt(tail.getLong(locator + 8), 56)
+                    if (record.limit() < 56 || record.getInt(0) != 0x06064b50) return@use null
+                    cdSize = record.getLong(40)
+                    cdOffset = record.getLong(48)
+                }
+                if (cdSize <= 0 || cdSize > (64L shl 20) || cdOffset < 0 || cdOffset + cdSize > size) return@use null
+                val directory = readAt(cdOffset, cdSize.toInt())
+                var p = 0
+                while (p + 46 <= directory.limit() && directory.getInt(p) == 0x02014b50) {
+                    val nameLength = directory.getShort(p + 28).toInt() and 0xffff
+                    val extra = directory.getShort(p + 30).toInt() and 0xffff
+                    val comment = directory.getShort(p + 32).toInt() and 0xffff
+                    if (p + 46 + nameLength > directory.limit()) break
+                    val bytes = ByteArray(nameLength)
+                    directory.position(p + 46)
+                    directory.get(bytes)
+                    val entry = String(bytes, Charsets.UTF_8).replace('\\', '/').lowercase()
+                    if ((entry.endsWith(".aep") || entry.endsWith(".aet")) && !entry.startsWith("__macosx/") &&
+                        !entry.substringAfterLast('/').startsWith("._")) return@use true
+                    p += 46 + nameLength + extra + comment
+                }
+                false
+            }
+        }
+    }.getOrNull()
+
+    /**
+     * 1.0.8: "Abrir com" / "Compartilhar" (MainActivity). Projeto do AE
+     * (.aep/.aet, .rar, ou .zip com um .aep dentro) vai para a importação do
+     * AE; o resto segue como arquivo do projeto do Aurea (.aureaproj etc.).
+     */
+    fun openExternalFile(uri: Uri) {
+        viewModelScope.launch {
+            val afterEffects = withContext(Dispatchers.IO) {
+                val name = displayName(uri) ?: uri.lastPathSegment.orEmpty()
+                when (aeSourceKind(uri, name)) {
+                    "aep", "rar" -> true
+                    "zip" -> zipHasAeProject(uri) == true
+                    else -> false
+                }
+            }
+            if (afterEffects) importHomeAeProject(uri, fromOutside = true) else importProjectFile(uri)
+        }
+    }
+
+    private class AeProjectTooLarge : java.io.IOException()
+
+    private suspend fun <T> withStagedAeProject(uri: Uri, fileName: String, kind: String, convert: (File) -> T): T? {
+        val app = getApplication<Application>()
+        val name = fileName.substringAfterLast('/').substringAfterLast('\\')
+        // A cópia leva a extensão do tipo detectado (o motor também confere os bytes).
+        val nameExt = name.substringAfterLast('.', "").lowercase()
+        val ext = if (nameExt in setOf("aep", "aet", "zip", "rar")) nameExt else kind
+        val base = (if (nameExt == ext) name.substringBeforeLast('.') else name).replace(':', '_').ifBlank { "project" }
+            .let { if (it.toByteArray(Charsets.UTF_8).size <= 230) it else it.take(48) }
+        val directory = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "aurea-ae-").toFile()
+        val file = File(directory, "$base.$ext")
+        try {
+            val input = app.contentResolver.openInputStream(uri) ?: return null
+            var remaining = if (ext == "aep" || ext == "aet") 256L shl 20 else 8L shl 30
+            input.use { source ->
+                file.outputStream().use { destination ->
+                    val buffer = ByteArray(65_536)
+                    while (true) {
+                        kotlin.coroutines.coroutineContext.ensureActive()
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) return null
+                        if (count > remaining) throw AeProjectTooLarge()
+                        destination.write(buffer, 0, count)
+                        remaining -= count
+                    }
+                }
+            }
+            kotlin.coroutines.coroutineContext.ensureActive()
+            return convert(file)
+        } finally {
+            file.delete()
+            directory.delete()
+        }
+    }
+
+    /**
+     * Importa um projeto independente na biblioteca, sem trocar o projeto do
+     * editor. `fromOutside` ("Abrir com"): vale em qualquer tela, porque a
+     * importação não mexe no projeto aberto.
+     */
+    fun importHomeAeProject(uri: Uri, fromOutside: Boolean = false) {
+        if (!whenEngineReady { importHomeAeProject(uri, fromOutside) }) return
+        // 1.0.8: a recusa calada parecia "não importa nada"; agora diz o porquê.
+        if (screen != Screen.Home && !fromOutside) { showToast(appText(R.string.ae_project_go_home)); return }
+        if (!acceptsImport()) return
+        busyMessage = appText(R.string.ae_importing)
+        launchImport launch@{
+            val fileName = withContext(Dispatchers.IO) { displayName(uri) ?: uri.lastPathSegment.orEmpty() }
+            val sourceKind = withContext(Dispatchers.IO) { aeSourceKind(uri, fileName) }
+            if (sourceKind == null) {
+                errorMessage = appText(R.string.ae_err_choose_project)
+                return@launch
+            }
+            val fallback = fileName.substringAfterLast('/').let { if (it.contains('.')) it.substringBeforeLast('.') else it }
+                .replace(':', ' ').trim().take(60).ifBlank { appText(R.string.project_file_imported_title) }
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    withStagedAeProject(uri, fileName, sourceKind) { inputFile ->
+                        val title = uniqueName(fallback)
+                        val project = File(directories().projects, "$title.aurea")
+                        val json = engine.importAeProjectFile(inputFile.absolutePath, project.absolutePath, title)
+                        val report = parseAeImportResult(json, fileName) ?: return@withStagedAeProject null
+                        if (report.ok) {
+                            if (!project.isFile) return@withStagedAeProject null
+                            runCatching {
+                                writeTextAtomic(File(project.path + META_SUFFIX), JSONObject().put("title", title).toString())
+                            }
+                        }
+                        report
+                    }
+                }
+            } catch (_: AeProjectTooLarge) {
+                errorMessage = appText(R.string.ae_project_too_big)
+                return@launch
             }
             busyMessage = null
-            if (json == null) { errorMessage = appText(if (tooBig) R.string.ae_too_big else R.string.ae_failed_read); return@launch }
-            val o = runCatching { org.json.JSONObject(json) }.getOrNull()
-            if (o == null) { errorMessage = appText(R.string.ae_failed_read); return@launch }
-            fun items(key: String) = o.optJSONArray(key)?.let { a ->
-                List(a.length()) { i -> a.getJSONObject(i).let { AeImportItem(it.optString("kind"), it.optString("name"), it.optString("reason"), it.optInt("line")) } }
-            }.orEmpty()
-            aeImportResult = AeImportResult(o.optBoolean("ok"), name, o.optString("kind"), o.optString("message"),
-                o.optInt("effects"), o.optInt("keyframes"), o.optInt("layers"), o.optInt("expressions"), o.optInt("animators"),
-                items("skipped"), items("notes"), o.optInt("changes"))
-            refreshNow(); refreshDetail()
+            if (result == null) {
+                errorMessage = appText(R.string.ae_failed_read)
+                return@launch
+            }
+            if (result.ok) refreshProjects()
+            aeImportResult = result
         }
     }
 
@@ -2571,13 +3296,30 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     // valida, compila no aparelho e faz um quadro de teste antes de aceitar.
     // =========================================================================
 
+    private val effectPresetCache = HashMap<Int, List<Pair<String, String>>>()
     var plugins by mutableStateOf<List<com.aurea.aurea.effects.PluginTexts.Plugin>>(emptyList())
         private set
 
     /** Relê a lista do motor (nomes por idioma para o navegador e os cartões). */
     fun refreshPlugins() {
         if (!engineReady) return
-        com.aurea.aurea.effects.PluginTexts.update(engine.pluginsJson())
+        applyPlugins(engine.pluginsJson())
+    }
+
+    /**
+     * 1.0.6: o mesmo, lendo o motor fora da main. Abrir o gerenciador de
+     * plugins enquanto um plugin compila (a instalação segura o motor) travava
+     * a main no `nativeListPlugins` (ANR VER-N49, build 2225).
+     */
+    suspend fun refreshPluginsOffMain() {
+        if (!engineReady) return
+        val json = withContext(Dispatchers.Default) { engine.pluginsJson() }
+        if (engineReady) applyPlugins(json)
+    }
+
+    private fun applyPlugins(json: String) {
+        effectPresetCache.clear()
+        com.aurea.aurea.effects.PluginTexts.update(json)
         plugins = com.aurea.aurea.effects.PluginTexts.plugins
         com.aurea.aurea.effects.PluginRuntime.attach(this)   // 0.3.4 plugins: rede/seletor e painéis
     }
@@ -3270,7 +4012,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     // --- Efeitos de parte 3D (beta 12/10/2026; Object3DEffects.cpp) -------------
     /** Nome de cada parte da camada 3D escolhida (vazio = o arquivo não deu nome). */
-    fun modelPartNames(): List<String> = primary?.let { engine.modelPartNames(it).toList() } ?: emptyList()
+    fun modelPartNames(includeJoints: Boolean = false): List<String> = primary?.let { engine.modelPartNames(it, includeJoints).toList() } ?: emptyList()
 
     /**
      * Põe "Animar parte 3D", "Esconder partes 3D" ou "Trocar textura 3D" já
@@ -3392,9 +4134,26 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         null
     }
 
-    fun addText3D(openEditor: Boolean = true): Long {
-        val label = appText(R.string.target_text)
-        val id = engine.addText3d(label, Text3DInfo(label, 0.25f, 1, floatArrayOf(1f, 1f, 1f, 1f)).toFields())
+    /**
+     * 0.5.4: o texto 3D é pago (AureaHyper). Toda entrada que CRIA texto 3D passa
+     * por aqui; sem o acesso ([com.aurea.aurea.effects.Text3DGate]) nada é criado e
+     * o editor abre a tela bloqueada do Hyper ([hyperLockedPrompt]). `gate = false`
+     * só para a bateria de estresse (diagnóstico de render, projeto descartável).
+     */
+    fun addText3D(openEditor: Boolean = true, gate: Boolean = true, helical: Boolean = false): Long {
+        if (gate && com.aurea.aurea.effects.Text3DGate.locked()) {
+            showToast(appText(R.string.text3d_locked))
+            hyperLockedPrompt = true
+            return -1
+        }
+        val label = if (helical) "AUREA AUREA AUREA" else appText(R.string.target_text)
+        val recipe = Text3DInfo(
+            label, 0.25f, 1, floatArrayOf(1f, 1f, 1f, 1f),
+            helix = helical,
+            tubular = helical,
+            tubeRadius = if (helical) .027f else .045f,
+        )
+        val id = engine.addText3d(label, recipe.toFields())
         if (id < 0) {
             errorMessage = appText(R.string.msg_nao_foi_possivel_criar_o_texto, -id)
             return -1
@@ -3529,12 +4288,51 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun applyText3DPreset(preset: Text3DPreset) {
         val id = primary ?: return
+        if (preset == Text3DPreset.InkPoster && !requireHyperSubscription()) return
         typingHandler.removeCallbacks(applyText3d)
         if (text3dPending) text3d?.let { pushText3D(id, it) }
         typingHandler.removeCallbacks(closeTyping)
         closeTyping.run()
         reportText3D(engine.applyText3dPreset(id, preset.ordinal))
         refreshNow()
+    }
+
+    /**
+     * 0.5.4 Cartoon: o contorno no cabeçote — [largura px, R, G, B, ◆ largura, ◆ cor]
+     * (◆: 0 não, 1 animada, 2 keyframe aqui). Nulo = a camada não é texto Cartoon.
+     */
+    fun queryText3DOutline(): FloatArray? = primary?.let { engine.queryText3dOutline(it) }
+
+    /**
+     * Largura do contorno: com ◆ na trilha, o keyframe no cabeçote (motor); sem,
+     * a receita (o mesmo caminho atrasado das outras réguas do texto 3D).
+     */
+    fun setText3DOutlineWidth(px: Float, keyed: Boolean, lazy: Boolean = false) {
+        val id = primary ?: return
+        if (keyed) {
+            flushText3D()
+            reportText3D(engine.setText3dOutline(id, 0, px))
+            refreshNow()
+        } else text3d?.let { setText3D(it.copy(outlineWidth = px), lazy = lazy) }
+    }
+
+    /** Cor do contorno (sRGB): com ◆, os três keyframes no cabeçote; sem, a receita. */
+    fun setText3DOutlineColor(r: Float, g: Float, b: Float, keyed: Boolean) {
+        val id = primary ?: return
+        if (keyed) {
+            flushText3D()
+            engine.setText3dOutline(id, 1, r); engine.setText3dOutline(id, 2, g); engine.setText3dOutline(id, 3, b)
+            refreshNow()
+        } else text3d?.let { setText3D(it.copy(outlineColor = floatArrayOf(r, g, b, 1f)), lazy = true) }
+    }
+
+    /** ◆ da largura (0) ou da cor (1) do contorno. Um desfazer. */
+    fun toggleText3DOutlineKey(group: Int) {
+        val id = primary ?: return
+        flushText3D()
+        engine.toggleText3dOutlineKey(id, group)
+        refreshNow()
+        refreshDetail()
     }
 
     /** Animação de texto 3D: 3 modos (entrada, saída, loop) × 5 floats — preset (−1 nenhum), unidade, duração s, atraso ms, unidades. */
@@ -3688,14 +4486,26 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val id = primary ?: return
         val res = AppText.resources(getApplication())
         effectParams = (effects + decorations).associate { e ->
-            val n = engine.queryEffectParams(id, e.effectId, rowBuffer, MAX_EFFECT_PARAM_ROWS, textBlob)
-            e.effectId to localizeEffectParams(res, e.typeId, List(max(0, n)) { EffectParam.read(rowBuffer, it, textBlob) })
+            e.effectId to localizeEffectParams(res, e.typeId, readEffectParams(id, e.effectId))
+        }
+    }
+
+    private fun readEffectParams(layer: Long, effect: Int): List<EffectParam> {
+        while (true) {
+            val count = engine.queryEffectParams(layer, effect, rowBuffer, MAX_EFFECT_PARAM_ROWS, textBlob).coerceAtLeast(0)
+            val params = List(count) { EffectParam.read(rowBuffer, it, textBlob) }
+            val truncated = params.indices.any { index ->
+                val offset = index * EffectParam.ROW_BYTES
+                rowBuffer.getInt(offset + 88) == 0 || rowBuffer.getInt(offset + 12) > params[index].enumLabels.size
+            }
+            if (!truncated || textBlob.capacity() >= 4 * 1024 * 1024) return params
+            textBlob = directBuffer(textBlob.capacity() * 2)
         }
     }
 
     /** Força a releitura na mesma volta (depois de um comando local). */
     private fun refreshNow() {
-        if (destroyed || !ready || exporter.state.preparing || preRenderPreparing) return
+        if (destroyed || !ready || exporter.state.preparing || preRenderPreparing || preExportPreparing) return
         lastRevision = -1
         wakeStatusLoop()
         // Fase 8D: DENTRO de um gesto (arrasto, slider) a releitura fica para o
@@ -3784,12 +4594,20 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     // --- Seleção -------------------------------------------------------------
     fun select(layer: Long, additive: Boolean = false, openOptions: Boolean = true) {
+        val previous = primary
         // A seleção de keyframes é de UMA camada: trocar a principal a descarta.
         if (keySelection != null && (additive || keySelection?.layer != layer)) clearKeySelection()
+        groupInnerSelection = null   // 0.5.3: camada de fora escolhida = a de dentro sai
         selection = if (additive) {
             if (layer in selection) selection - layer else LinkedHashSet(selection).apply { add(layer) }
         } else {
             linkedSetOf(layer)
+        }
+        if (primary != previous || editingSelection.size != 1) {
+            timelineEffectEditor = null
+            effectCurveReturnFocus = null
+            if (pendingEffectFocus?.layer == previous) pendingEffectFocus = null
+            if (selectedKeyframe?.first != primary) selectedKeyframe = null
         }
         engine.setSelection(selection.toLongArray())
         timelineOnlySelection = if (openOptions) emptySet() else selection.toSet()
@@ -3817,6 +4635,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectAll() {
+        groupInnerSelection = null
         timelineOnlySelection = emptySet()
         clearKeySelection()
         selection = layers.map { it.id }.toCollection(LinkedHashSet())
@@ -3826,9 +4645,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearSelection() {
+        timelineEffectEditor = null
+        effectCurveReturnFocus = null
+        pendingEffectFocus = null
+        val hadInlineSelection = groupInnerSelection != null
+        groupInnerSelection = null
         timelineOnlySelection = emptySet()
         clearKeySelection()
-        if (selection.isEmpty()) return
+        if (selection.isEmpty()) {
+            if (hadInlineSelection) { detail = null; gizmo = null; effects = emptyList(); effectParams = emptyMap() }
+            return
+        }
         selection = emptySet()
         engine.clearSelection()
         detail = null
@@ -3846,27 +4673,29 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     // --- Camadas ------------------------------------------------------------
-    fun deleteLayers(ids: Collection<Long> = selection, ripple: Boolean? = null) {
-        val targets = layers.filter { it.id in ids && !it.locked }.map { it.id }
+    fun deleteLayers(ids: Collection<Long> = editingSelection, ripple: Boolean? = null) {
+        val targets = editingLayers.filter { it.id in ids && !it.locked }
         if (targets.isEmpty()) return
         if (playing) pause()
-        // A LINHA MAGNÉTICA manda: apagar um trecho dela fecha o buraco mesmo
-        // no modo Composição. Sem nenhum trecho magnético na seleção, vale o
-        // modo Edição de sempre.
-        val closes = ripple ?: (editMode || layers.any { it.id in ids && it.magnetic })
+        // Na Composição, só linhas magnéticas participam do ripple automático
+        // e apenas enquanto o ímã geral está ligado. Edição tem a fita principal.
+        val closes = ripple ?: (engine.editMode() && (uiMode == UI_MODE_EDIT || targets.any { it.magnetic }))
         if (closes) {
             // Modo Edição: some e o buraco fecha (um passo de desfazer).
-            engine.rippleDelete(targets.toLongArray())
+            engine.rippleDelete(targets.map { it.id }.toLongArray())
             refreshNow()
         } else {
-            group("apagar") { targets.forEach { deleteLayer(it) } }
+            group("apagar") { targets.forEach { deleteLayer(it.id) } }
         }
         clearSelection()
     }
 
-    fun duplicateLayers(ids: Collection<Long> = selection) {
+    fun duplicateLayers(ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty()) return
-        selectCreatedAfter = layers.map { it.id }.toSet()
+        if (groupInnerSelection != null) {
+            val groupId = groupInnerSelection!!.first
+            inlineCreatedAfter = groupId to groupInnerRows[groupId].orEmpty().map { it.row.id }.toSet()
+        } else selectCreatedAfter = layers.map { it.id }.toSet()
         group("duplicar") { ids.forEach { duplicateLayer(it) } }
     }
 
@@ -3878,6 +4707,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * apagava o ORIGINAL.
      */
     private var selectCreatedAfter: Set<Long>? = null
+    private var inlineCreatedAfter: Pair<Long, Set<Long>>? = null
 
     fun renameLayer(layer: Long, name: String) {
         send { setLayerName(layer, name) }
@@ -3990,6 +4820,127 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (engine.setHideShy(on)) refreshNow()
     }
 
+    // --- AE layers (EngineAeLayers.cpp): a regra mora no motor; aqui só pede e relê ---
+    /** Qualidade (o Quality do AE): 0 Melhor, 1 Rascunho, 2 Arame (só a prévia); sampling 0 bilinear, 1 bicúbica. */
+    fun setLayerQuality(layer: Long, quality: Int, sampling: Int) {
+        if (engine.setLayerQuality(layer, quality, sampling)) refreshNow()
+    }
+
+    /** Muda a cada troca de clipe: o seletor do modelo 3D relê o motor. */
+    var modelClipRevision by mutableIntStateOf(0)
+        private set
+
+    /** Nomes dos clipes de animação do modelo (nome vazio = a UI numera). */
+    fun modelAnimationClips(layer: Long): List<String> = engine.modelAnimationClips(layer).toList()
+
+    /** Clipe tocando no modelo: -1 = pose parada. */
+    fun modelAnimationClip(layer: Long): Int = engine.modelAnimationClip(layer)
+
+    fun setModelAnimationClip(layer: Long, clip: Int) {
+        if (engine.setModelAnimationClip(layer, clip)) {
+            modelClipRevision++
+            refreshNow()
+        }
+    }
+
+    // --- Painel do modelo 3D (EngineModelPanel.cpp): a regra mora no motor ---------
+    /**
+     * Animação do modelo no cabeçote: [clipe (−1 parado), duração s, evolução parada (−1 =
+     * toca sozinho), evolução no cabeçote 0..1, repetir, velocidade, tem keyframe, keyframe aqui].
+     */
+    fun modelAnimation(layer: Long): FloatArray? = engine.queryModelAnimation(layer)
+
+    /** 0 Evolução (0..1; negativo = volta a tocar sozinho), 1 Repetir, 2 Velocidade. */
+    fun setModelAnimationParam(layer: Long, param: Int, value: Float) {
+        if (detail?.locked == true) return
+        if (engine.setModelAnimationParam(layer, param, value)) {
+            modelClipRevision++
+            refreshNow()
+        }
+    }
+
+    /** ◆ da Evolução no cabeçote. */
+    fun toggleModelAnimationKey(layer: Long) {
+        if (detail?.locked == true) return
+        if (engine.toggleModelAnimationKey(layer)) {
+            modelClipRevision++
+            refreshNow()
+        }
+    }
+
+    /** Visual do modelo inteiro (0 Original … 6 Vidro), um passo de desfazer. */
+    fun applyModelMaterialPreset(layer: Long, preset: Int) {
+        if (detail?.locked == true) return
+        if (engine.applyModelMaterialPreset(layer, preset)) {
+            modelClipRevision++
+            refreshNow()
+        }
+    }
+
+    /** O visual que o modelo mostra (−1 = ajustado à mão). */
+    fun modelMaterialPreset(layer: Long): Int = engine.modelMaterialPreset(layer)
+    fun modelUnlitColors(layer: Long): Boolean = engineReady && engine.modelUnlitColors(layer)
+    fun setModelUnlitColors(layer: Long, enabled: Boolean) {
+        if (engineReady && engine.setModelUnlitColors(layer, enabled)) {
+            modelClipRevision++
+            refreshNow()
+        }
+    }
+
+    /** A bola do visual [preset] neste modelo. Fora da thread principal. */
+    fun renderModelLookThumb(layer: Long, preset: Int, size: Int): ImageBitmap? =
+        engine.modelMaterialPresetPreview(layer, preset, size)?.let { argb -> argbBitmap(argb, size) }
+
+    /** ◆ dos canais [paramMask] do material [material] (−1 = o modelo inteiro), num passo. */
+    fun toggleModelMaterialKeys(material: Int, paramMask: Int) {
+        val id = primary ?: return
+        if (detail?.locked == true) return
+        if (engine.toggleMaterialKeys(id, material, paramMask)) {
+            modelClipRevision++
+            refreshNow()
+        }
+    }
+
+    /** v76: ◆ de um parâmetro da Animação no cabeçote (0 Evolução, 2 Velocidade). */
+    fun toggleModelAnimationParamKey(layer: Long, param: Int) {
+        if (detail?.locked == true) return
+        if (engine.toggleModelAnimationParamKey(layer, param)) {
+            modelClipRevision++
+            refreshNow()
+        }
+    }
+
+    /** v76: emissão do material no cabeçote {R, G, B lineares, força}; −1 = o modelo inteiro. */
+    fun modelMaterialEmission(layer: Long, material: Int): FloatArray? = engine.queryMaterialEmission(layer, material)
+
+    /** v76: posição do modelo — 0 assentar no chão, 1 centralizar, 2 ajustar à tela (um passo de desfazer). */
+    fun placeModel(layer: Long, mode: Int) {
+        if (detail?.locked == true) return
+        if (engine.placeModelLayer(layer, mode)) {
+            modelClipRevision++
+            refreshNow()
+        }
+    }
+
+    /**
+     * Transição de entrada (`out` falso) ou saída da camada: tipo 0 nenhuma, 1 dissolver,
+     * 2 deslizar para cima, 3 deslizar da esquerda, 4 zoom, 5 girar. O motor prende os
+     * quadros em [1, metade do trecho]. O estado atual vem em `LayerDetail.transitions`.
+     */
+    fun setLayerTransition(layer: Long, out: Boolean, type: Int, frames: Int) {
+        if (engine.setTransition(layer, out, type, frames)) refreshNow()
+    }
+
+    /** Guias da prévia (só na tela, nunca no projeto): bit 0 grade, bit 1 margens seguras, bit 2 réguas. */
+    var previewGuides by mutableIntStateOf(0)
+        private set
+
+    fun setPreviewGuides(flags: Int, gridSpacing: Float, rgb: Int, blend: Int) {
+        if (!ready) return
+        previewGuides = flags and 7
+        engine.setPreviewGuides(flags and 7, gridSpacing, rgb, blend)
+    }
+
     // --- AE animation (EngineAeAnimation.cpp): texto-fonte, auto-orientar, dois nós ---
     /** Muda a cada edição daqui: os painéis releem o auto-orientar e o POI do motor. */
     var aeAnimRevision by mutableIntStateOf(0)
@@ -4059,7 +5010,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (query.isBlank()) emptyList() else engine.searchLayers(query.trim()).toList()
 
     /** Divide as camadas escolhidas no playhead (as que o cobrem). */
-    fun splitAtPlayhead(ids: Collection<Long> = selection) {
+    fun splitAtPlayhead(ids: Collection<Long> = editingSelection) {
         val t = playhead
         // 0.3.6 (keys, item 4): TOCANDO, `playhead` vem quadros atrás do motor: o
         // corte caía à esquerda de onde o cabeçote parava e, logo depois do começo
@@ -4069,9 +5020,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         // Parado, segue o quadro explícito de sempre.
         val live = playing
         val slack = if (live) LIVE_SPLIT_SLACK else 0
-        val targets = layers.filter { it.id in ids && t + slack > it.startFrame && t < it.endFrame + slack }
+        val targets = editingLayers.filter { it.id in ids && t + slack > it.startFrame && t < it.endFrame + slack }
         if (targets.isEmpty() || destroyed || !ready) return
-        pendingSplit = PendingSplit(layers.mapTo(HashSet()) { it.id }, targets, t)
+        groupInnerSelection?.first?.let { group ->
+            inlineCreatedAfter = group to groupInnerRows[group].orEmpty().map { it.row.id }.toSet()
+        }
+        pendingSplit = if (groupInnerSelection == null) PendingSplit(layers.mapTo(HashSet()) { it.id }, targets, t) else null
         // Sem a releitura imediata do `group`: o corte só vale no próximo quadro do
         // motor, e ela relia o modelo VELHO (dezenas de consultas JNI no lock que o
         // preview segura, logo quando o corte invalida o cache dele) — e relia de
@@ -4208,7 +5162,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun toggleTrackKeyAtPlayhead(layer: Long, track: com.aurea.aurea.engine.TrackKey, value: Float) {
         val d = detail?.takeIf { it.id == layer } ?: return
         val t = d.localFrame(playhead)
-        val here = keyframes[layer].orEmpty().any {
+        val here = keysForLayer(layer).orEmpty().any {
             it.property == track.property && it.effectIndex == track.effectIndex && it.paramIndex == track.paramIndex && it.time == t
         }
         if (here) send { deleteKeyframe(layer, track.property, track.effectIndex, track.paramIndex, t) }
@@ -4218,7 +5172,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** ◆ segurado (P1-9): apaga TODAS as chaves das trilhas, num passo de desfazer. */
     fun deleteAllKeyframes(layer: Long, tracks: List<com.aurea.aurea.engine.TrackKey>) {
-        val keys = keyframes[layer].orEmpty().filter { k ->
+        val keys = keysForLayer(layer).orEmpty().filter { k ->
             // Trilha da camada (sem efeito): basta a propriedade; de efeito/animador, o TrackRef inteiro.
             tracks.any {
                 it.property == k.property && if (it.effectIndex < 0) k.effectIndex < 0
@@ -4254,6 +5208,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     private fun detailOf(layer: Long): LayerDetail? =
         if (engine.queryLayerDetail(layer, detailBuffer)) LayerDetail.read(detailBuffer) else null
 
+    /** O detalhe de qualquer camada no playhead (a timeline estilo AE do Aurea PC mostra o Transformar de cada uma). */
+    internal fun layerDetailOf(layer: Long): LayerDetail? = if (layer == primary) detail ?: detailOf(layer) else detailOf(layer)
+
     /**
      * Detalhe de QUALQUER camada no playhead (transform avaliado, tamanho da
      * mídia). Para o hit-test do palco e afins; leitura síncrona e barata.
@@ -4281,9 +5238,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      */
     private fun keyTransformGroup(id: Long, d: LayerDetail, changes: Map<Int, Float>): Boolean {
         if (!autoKeyTransforms || changes.isEmpty()) return false
-        val threeD = d.kind in 8..10 || d.flags and com.aurea.aurea.engine.PodLayout.FLAG_THREE_D != 0 ||
-            kotlin.math.abs(d.position[2]) > .01f || kotlin.math.abs(d.rotation[0]) > .01f ||
-            kotlin.math.abs(d.rotation[1]) > .01f || d.animatedMask and ((1 shl 2) or (1 shl 6) or (1 shl 7)) != 0
+        val threeD = com.aurea.aurea.editor.panels.uses3D(d)
         val properties = transformKeyGroup(changes.keys.first(), threeD, d.animatedMask)
         if (properties.isEmpty() || changes.keys.any { it !in properties }) return false
         val values = properties.map { changes[it] ?: transformValue(d, it) }
@@ -4317,11 +5272,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val id = layer ?: return
         if (anchor.size != 3 || position.size != 3 || anchor.any { !it.isFinite() } || position.any { !it.isFinite() }) return
         val d = (if (id == primary) detail else detailOf(id)) ?: return
-        for ((base, values) in listOf(TrackProperty.ANCHOR_X to anchor, TrackProperty.POSITION_X to position)) {
-            if (keyTransformGroup(id, d, (0..2).associate { base + it to values[it] })) continue
-            val animated = (0..2).any { d.isAnimated(base + it) }
-            val keyHere = (0..2).any { d.hasKeyAtPlayhead(base + it) }
-            send {
+        send {
+            for ((base, values) in listOf(TrackProperty.ANCHOR_X to anchor, TrackProperty.POSITION_X to position)) {
+                val animated = (0..2).any { d.isAnimated(base + it) }
+                val keyHere = (0..2).any { d.hasKeyAtPlayhead(base + it) }
                 when (transformWrite(sceneEditor, autoKeyTransforms, animated, keyHere)) {
                     // Como `setScale3`: o vetor inteiro no cabeçote (Z incluso).
                     TransformWrite.Keyframe -> (0..2).forEach { gestureKeyframe(id, base + it, values[it], gestureKeyFlags(wholeGroup = true)) }
@@ -4333,6 +5287,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             }
         }
         refreshNow()
+    }
+
+    fun resetLayerPosition() {
+        val id = primary ?: return
+        if (engine.resetLayerPosition(id)) refreshNow()
     }
 
     fun setTransform(property: Int, value: Float, layer: Long? = primary) {
@@ -4422,7 +5381,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val d = (if (id == primary) detail else detailOf(id)) ?: return
         val row = layers.firstOrNull { it.id == id } ?: return
         val local = playhead - row.startFrame + row.offsetFrames
-        val keyedHere = properties.count { p -> keyframes[id].orEmpty().any {
+        val keyedHere = properties.count { p -> keysForLayer(id).orEmpty().any {
             it.property == p && it.effectIndex == NO_EFFECT && it.time == local
         } }
         val anyHere = if (properties.size == 3) keyedHere == 3 else keyedHere > 0
@@ -4547,7 +5506,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val linked2DScale = scaleAxesLinked && key.property in 3..4
         if ((!threeD && !linked2DScale) || key.effectIndex != NO_EFFECT || key.property !in 0..11) return listOf(key)
         val base = key.property / 3 * 3
-        return keyframes[layer].orEmpty().filter { it.effectIndex == NO_EFFECT && it.property in base..base + (if (threeD) 2 else 1) && it.time == key.time }.ifEmpty { listOf(key) }
+        return keysForLayer(layer).orEmpty().filter { it.effectIndex == NO_EFFECT && it.property in base..base + (if (threeD) 2 else 1) && it.time == key.time }.ifEmpty { listOf(key) }
     }
 
     /**
@@ -4577,7 +5536,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     // --- Efeitos -------------------------------------------------------------
     /** Adiciona o efeito em TODAS as camadas escolhidas. */
-    fun addEffect(typeId: Int, ids: Collection<Long> = selection) {
+    fun addEffect(typeId: Int, ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty()) return
         // 0.3.2: efeito Hyper só com o acesso (a folha de efeitos já abre a tela bloqueada).
         if (com.aurea.aurea.effects.HyperEffectGate.locked(typeId)) { showToast(appText(R.string.hyper_effect_locked)); return }
@@ -4586,7 +5545,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (typeId == com.aurea.aurea.editor.panels.effectTypeId("aurea.key.rotobrush")) {
             if (busyMessage != null) return
             val targets = ids.toList()
-            if (targets.any { id -> layers.none { it.id == id && it.kind in 1..2 } }) {
+            if (targets.any { id -> editingLayers.none { it.id == id && it.kind in 1..2 } }) {
                 showToast(appText(R.string.roto_select_media)); return
             }
             group("Rotobrush IA") { targets.forEach { addEffect(it, typeId) } }
@@ -4639,6 +5598,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun setEffectParam(effectId: Int, param: EffectParam, value: Float, component: Int = 0) {
         val id = primary ?: return
         val d = detail ?: return
+        if (component == 0 && optionLocked(effectId, param.index, value)) {
+            showToast(appText(R.string.hyper_option_locked))
+            hyperOptionSubscriptionOnly = false
+            hyperOptionPrompt = true
+            return
+        }
         val local = d.localFrame(playhead)
         send {
             if (param.animated) {
@@ -4703,7 +5668,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         // The visible playhead moves before the asynchronous detail query catches up.
         val local = d.localFrame(playhead)
         val comps = max(1, ParamType.componentCount(param.type))
-        val here = (keyframes[id] ?: emptyList()).filter {
+        val here = (keysForLayer(id) ?: emptyList()).filter {
             it.property == TrackProperty.EFFECT_PARAM && it.effectIndex == effectId &&
                 it.paramIndex / 4 == param.index && it.time == local
         }
@@ -4738,7 +5703,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun togglePlayback() { pendingPlayhead = null; send { togglePlayback() } }
 
     /** Pause immediately; the native snapshot/startup stays off the UI thread. */
-    fun startPreRender(direction: Int) {
+    fun startPreRender(direction: Int, groupLayer: Long = 0) {
         if (destroyed || !ready || screen != Screen.Editor || projectWork || exporter.busy || preRenderPreparing || preRenderProgress.running) return
         pause()
         playing = false
@@ -4756,7 +5721,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 // Fora do lifecycleLock: preparar o PreRender espera o render e
                 // a main não pode ficar presa atrás disso (ANR vivo 1938).
                 if (ready && !request.get()) {
-                    code = engine.startPreRender(normalized)
+                    code = engine.startPreRender(normalized, groupLayer)
                     if (request.get()) engine.cancelPreRender()
                 }
             } catch (failure: Exception) {
@@ -4791,6 +5756,211 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (progress.error != 0 && progress.error != preRenderProgress.error && !preRenderCancelled && progress.error != 25)
             showToast(appText(R.string.prerender_failed, humanError(progress.error)))
         if (progress != preRenderProgress) preRenderProgress = progress
+    }
+
+    // =========================================================================
+    // Pre Render & Pre Export (1.0.2). O trecho, a qualidade, o "cabe ~Xs" e os
+    // trechos desatualizados moram no motor (EnginePreRenderRange.cpp); aqui só
+    // o espelho para o painel (PreRenderPanel.kt) e a régua da timeline.
+    // =========================================================================
+    /** O painel está aberto: o laço de status lê o trecho e o "cabe" a 5 Hz. */
+    var preRenderPanelOpen by mutableStateOf(false)
+    var preRenderRange by mutableStateOf(PreRenderRange())
+        private set
+    /** Qualidade escolhida: 1 Inteira, 2, 4, 8 (divisor da composição). */
+    var preRenderQuality by mutableIntStateOf(2)
+        private set
+    /** Modo do painel: 0 PreRender, 1 pré-export (muda a conta do "cabe"). */
+    var preRenderMode by mutableIntStateOf(0)
+    /** "Cabe ~Xs" de cada qualidade no modo do painel. */
+    var preRenderFits by mutableStateOf<Map<Int, PreRenderFit>>(emptyMap())
+        private set
+    var preExport by mutableStateOf(PreExportStatus())
+        private set
+    var preExportPreparing by mutableStateOf(false)
+        private set
+    /** Trechos que edições desatualizaram ([de, até) em quadros): PreRender + pré-export. */
+    var preRenderStale by mutableStateOf<List<LongRange>>(emptyList())
+        private set
+    /** O pré-export tocando no player (caminho do MP4), ou null. */
+    var preExportWatching by mutableStateOf<String?>(null)
+    private val preRenderPanelBusy = AtomicBoolean(false)
+    private var preExportFailedShown = 0
+
+    fun openPreRenderPanel() {
+        preRenderPanelOpen = true
+        refreshPreRenderPanel()
+    }
+
+    fun closePreRenderPanel() { preRenderPanelOpen = false }
+
+    /** Lê o motor fora da main (fs::space no "cabe") e publica na main. */
+    fun refreshPreRenderPanel() {
+        if (destroyed || !ready) return
+        if (!preRenderPanelBusy.compareAndSet(false, true)) return
+        val mode = preRenderMode
+        val withFits = preRenderPanelOpen
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val range = engine.preRenderRange()
+                val fits = if (withFits) listOf(1, 2, 4, 8).associateWith { engine.preRenderFit(it, mode) } else null
+                val export = engine.preExportStatus()
+                val stale = engine.preRenderDirty(0) + engine.preRenderDirty(1)
+                withContext(Dispatchers.Main) {
+                    if (destroyed) return@withContext
+                    if (range != preRenderRange) preRenderRange = range
+                    if (fits != null && fits != preRenderFits) preRenderFits = fits
+                    if (export.error != 0 && export.error != 25 && !export.running && preExportFailedShown != export.error
+                        && preExport.running) {
+                        preExportFailedShown = export.error
+                        showToast(appText(R.string.prx_preexport_failed, humanError(export.error)))
+                    }
+                    if (export != preExport) preExport = export
+                    if (stale != preRenderStale) preRenderStale = stale
+                    if (preExportWatching != null && !export.playable) preExportWatching = null
+                }
+            } finally { preRenderPanelBusy.set(false) }
+        }
+    }
+
+    /** 0 Início, 1 Fim, 2 Inteiro, 3 Limpar (motor: o trecho é da sessão). */
+    fun preRenderRangeAction(action: Int) {
+        if (destroyed || !ready) return
+        pause()
+        playing = false
+        viewModelScope.launch(Dispatchers.Default) {
+            engine.preRenderRangeAction(action)
+            withContext(Dispatchers.Main) { refreshPreRenderPanel() }
+        }
+    }
+
+    fun changePreRenderQuality(divisor: Int) {
+        val d = divisor.takeIf { it in setOf(1, 2, 4, 8) } ?: 2
+        preRenderQuality = d
+        viewModelScope.launch(Dispatchers.Default) { engine.setPreRenderQuality(d) }
+    }
+
+    fun changePreRenderMode(mode: Int) {
+        preRenderMode = if (mode > 0) 1 else 0
+        refreshPreRenderPanel()
+    }
+
+    fun preRenderGoStart() = seek(preRenderRange.effectiveIn.toInt())
+    fun preRenderGoEnd() = seek((preRenderRange.effectiveOut - 1).coerceAtLeast(preRenderRange.effectiveIn).toInt())
+
+    /** Loop do trecho: a reprodução fica presa nele e repete; ligar começa a tocar do início dele. */
+    fun setPreRenderLoop(on: Boolean) {
+        if (destroyed || !ready) return
+        val from = preRenderRange.effectiveIn.toInt()
+        viewModelScope.launch(Dispatchers.Default) {
+            engine.setPreRenderLoop(on)
+            withContext(Dispatchers.Main) {
+                setLoop(on)
+                if (on) { seek(from); play() } else pause()
+                refreshPreRenderPanel()
+            }
+        }
+    }
+
+    /** PreRender do trecho na qualidade escolhida (mesmo ciclo do gesto: partida fora da main). */
+    fun startPreRenderRange() {
+        if (destroyed || !ready || screen != Screen.Editor || projectWork || exporter.busy || preRenderPreparing || preRenderProgress.running) return
+        if (preExport.running || preExportPreparing) { showToast(appText(R.string.prx_busy)); return }
+        pause()
+        playing = false
+        val request = AtomicBoolean(false)
+        val session = projectGeneration
+        val divisor = preRenderQuality
+        preRenderRequest = request
+        preRenderCancelled = false
+        preRenderPreparing = true
+        preRenderProgress = PreRenderProgress(divisor = divisor)
+        enqueueLifecycle {
+            var code = 5
+            try {
+                if (ready && !request.get()) {
+                    code = engine.startPreRenderRange(divisor)
+                    if (request.get()) engine.cancelPreRender()
+                }
+            } catch (failure: Exception) {
+                Log.w(TAG, "Range PreRender startup failed", failure)
+                code = 10
+            } catch (failure: OutOfMemoryError) { code = 8 }
+            finally {
+                val result = code
+                main.post {
+                    if (destroyed || preRenderRequest !== request) return@post
+                    preRenderRequest = null
+                    preRenderPreparing = false
+                    if (!ready || projectGeneration != session) return@post
+                    if (!request.get()) {
+                        updatePreRenderProgress()
+                        if (result != 0 && preRenderProgress.error != result) showToast(appText(R.string.prerender_failed, humanError(result)))
+                    }
+                    refreshPreRenderPanel()
+                    wakeStatusLoop()
+                }
+            }
+        }
+    }
+
+    /** Pré-export do trecho: um MP4 pelo encoder do aparelho, guardado no cache do motor. */
+    fun startPreExport() {
+        if (destroyed || !ready || screen != Screen.Editor || projectWork || exporter.busy || preExportPreparing || preExport.running) return
+        if (preRenderPreparing || preRenderProgress.running) { showToast(appText(R.string.prx_busy)); return }
+        pause()
+        playing = false
+        preExportWatching = null
+        preExportPreparing = true
+        preExportFailedShown = 0
+        val session = projectGeneration
+        val divisor = preRenderQuality
+        enqueueLifecycle {
+            var code = 5
+            try {
+                if (ready) code = engine.startPreExport(divisor)
+            } catch (failure: Exception) {
+                Log.w(TAG, "Pre-export startup failed", failure)
+                code = 10
+            } catch (failure: OutOfMemoryError) { code = 8 }
+            finally {
+                val result = code
+                main.post {
+                    if (destroyed) return@post
+                    preExportPreparing = false
+                    if (!ready || projectGeneration != session) return@post
+                    if (result != 0 && result != 25) showToast(appText(R.string.prx_preexport_failed, humanError(result)))
+                    refreshPreRenderPanel()
+                    wakeStatusLoop()
+                }
+            }
+        }
+    }
+
+    fun cancelPreExport() {
+        viewModelScope.launch(Dispatchers.Default) {
+            engine.cancelPreExport()
+            withContext(Dispatchers.Main) { refreshPreRenderPanel() }
+        }
+    }
+
+    /** Toca o pré-export pronto (vídeo decodificado em vez do render ao vivo). */
+    fun watchPreExport() {
+        val status = preExport
+        if (!status.playable) return
+        pause()
+        playing = false
+        preExportWatching = status.path
+    }
+
+    /** O player do pré-export parou em [seconds] do vídeo: o cabeçote vai ao quadro correspondente. */
+    fun closePreExportPlayer(seconds: Double) {
+        val status = preExport
+        preExportWatching = null
+        if (seconds >= 0.0 && status.outFrame > status.inFrame) {
+            val frame = status.inFrame + (seconds * status.fps).toLong()
+            seek(frame.coerceIn(status.inFrame, status.outFrame - 1).toInt())
+        }
     }
 
     fun seek(frame: Int) {
@@ -4838,7 +6008,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun stepToKeyframe(direction: Int): Boolean {
         val id = primary ?: return false
         val d = detail ?: return false
-        val times = (keyframes[id] ?: emptyList()).filter { it.timelineVisible }
+        val times = (keysForLayer(id) ?: emptyList()).filter { it.timelineVisible }
             .map { d.timelineFrame(it.time) }.distinct().sorted()
         val target = if (direction > 0) times.firstOrNull { it > playhead } else times.lastOrNull { it < playhead }
         target ?: return false
@@ -4857,6 +6027,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun setLoop(loop: Boolean) {
         looping = loop
         send { setLoop(loop) }
+        // 1.0.2: desligar a repetição no transporte também solta o trecho do Pre Render.
+        if (!loop && preRenderRange.loop) viewModelScope.launch(Dispatchers.Default) {
+            engine.setPreRenderLoop(false)
+            withContext(Dispatchers.Main) { refreshPreRenderPanel() }
+        }
     }
 
     fun setPreviewScale(automatic: Boolean, numerator: Int = 1, denominator: Int = 1) =
@@ -4934,6 +6109,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         private set
 
     private fun acceptsImport(): Boolean {
+        if (!ready && !destroyed) { showToast(appText(R.string.engine_not_ready)); return false }
         val ok = !destroyed && ready && !projectWork && activeImports == 0 && !exporter.busy
         // A recusa calada parecia "o arquivo não entra" (beta: "não importa nada"):
         // o seletor fechava e nada acontecia. Agora diz o porquê.
@@ -4963,6 +6139,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     private fun acceptsProjectChange(): Boolean {
         if (preRenderPreparing) { showToast(appText(R.string.prerender_preparing)); return false }
+        if (preExportPreparing || preExport.running) { showToast(appText(R.string.prx_busy)); return false }
+        if (!ready && !destroyed) { showToast(appText(R.string.engine_not_ready)); return false }
         if (destroyed || !ready || projectWork) return false
         if (exporter.busy) { showToast(appText(R.string.msg_aguarde_a_exportacao_terminar)); return false }
         if (activeImports > 0 || busyMessage != null || captions.busy != null || tracking || maskTracking || detectingBeats) return false
@@ -4981,8 +6159,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** One bounded import job, retaining selection order without parallel decoders. */
-    fun importMediaBatch(uris: List<Uri>, asOverlay: Boolean = false) {
+    /**
+     * One bounded import job, retaining selection order without parallel decoders.
+     * [trimUs] (1.0.2, AureaMCP `import_device_media`): o corte [in, out] em µs de
+     * cada VÍDEO — entra só o trecho (com folga) e a camada já sai cortada.
+     */
+    fun importMediaBatch(uris: List<Uri>, asOverlay: Boolean = false, trimUs: LongRange? = null) {
         if (uris.isEmpty() || !acceptsImport()) return
         val overlayFrame = playhead.toLong()
         val app = getApplication<Application>()
@@ -4999,13 +6181,15 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                     var audio = false
                     try {
                         val id = withContext(Dispatchers.IO) {
-                            val source = durableSource(uri)
                             val display = displayName(uri) ?: uri.lastPathSegment.orEmpty()
                             val mime = app.contentResolver.getType(uri) ?: android.webkit.MimeTypeMap.getSingleton()
                                 .getMimeTypeFromExtension(display.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT))
                             val kind = com.aurea.aurea.editor.PickedMedia.kind(mime, display)
                             audio = kind == com.aurea.aurea.editor.PickedMedia.Kind.Audio
                             val video = kind == com.aurea.aurea.editor.PickedMedia.Kind.Video
+                            val trim = trimUs?.takeIf { video && it.last > it.first }
+                            val media = if (trim != null) durableTrimmedSource(uri, trim.first, trim.last) else DurableMedia(durableSource(uri))
+                            val source = media.path
                             val name = display.ifEmpty { appText(if (video) R.string.target_video else R.string.target_image) }
                             val ext = display.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
                             // 0.2.7: GIF toca (quadros numa pré-composição) e PSD
@@ -5014,7 +6198,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                             val psd = ext == "psd" || mime == "image/vnd.adobe.photoshop"
                             if (audio) engine.importAudio(source, display.substringBeforeLast('.').ifEmpty { appText(R.string.target_audio) })
                             else if (gif || psd) importLayeredNow(uri, gif)
-                            else if (video) engine.importVideo(source, name)
+                            else if (video) engine.importVideoWindow(source, name, media.windowStartUs, media.originRef).also { created ->
+                                // Corte do agente: a camada já sai cortada (o mesmo passo de desfazer da importação).
+                                if (created >= 0 && trim != null) engine.applyImportTiming(created, 0, trim.first, trim.last)
+                            }
                             else {
                                 val orientation = AureaEngine.exifOrientation(app, uri)
                                 val bmp = AureaEngine.decodeBitmapRgba(app, uri) ?: return@withContext -1L
@@ -5036,6 +6223,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                     catch (failure: Exception) {
                         Log.w(TAG, "batch media item failed", failure)
                         errorMessage = appText(R.string.msg_nao_consegui_ler_esse_arquivo)
+                    } catch (failure: OutOfMemoryError) {
+                        // 0.5.3: a foto que não coube não derruba o lote; as que já
+                        // entraram continuam no lugar e escolhidas.
+                        Log.w(TAG, "batch media item exceeded memory", failure)
+                        errorMessage = appText(R.string.msg_memoria_insuficiente_feche_outros_apps_e)
                     }
                 }
                 // "Camada" da Edição: cada mídia numa linha própria, no cabeçote.
@@ -5082,18 +6274,25 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             try {
                 for ((index, pick) in picks.withIndex()) {
                     if (picks.size > 1) busyMessage = "${appText(R.string.ios_importing_media)} ${index + 1}/${picks.size}"
+                    var audio = false
                     try {
                         val id = withContext(Dispatchers.IO) {
                             val uri = pick.uri
-                            val source = durableSource(uri)
+                            // 1.0.2: vídeo cortado no navegador entra só com o trecho (e folga).
+                            val trimmed = pick.video && pick.trimOutUs > pick.trimInUs
+                            val media = if (trimmed) durableTrimmedSource(uri, pick.trimInUs, pick.trimOutUs)
+                                        else DurableMedia(durableSource(uri))
+                            val source = media.path
                             val display = displayName(uri) ?: uri.lastPathSegment.orEmpty()
                             val name = display.ifEmpty { appText(if (pick.video) R.string.target_video else R.string.target_image) }
                             val ext = display.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
                             val mime = app.contentResolver.getType(uri)
+                            audio = !pick.video && com.aurea.aurea.editor.PickedMedia.kind(mime, display) == com.aurea.aurea.editor.PickedMedia.Kind.Audio
                             val layered = !pick.video && (mime == "image/gif" || ext == "gif" || ext == "psd" || mime == "image/vnd.adobe.photoshop")
                             val created = when {
+                                audio -> engine.importAudio(source, display.substringBeforeLast('.').ifEmpty { appText(R.string.target_audio) })
                                 layered -> importLayeredNow(uri, mime == "image/gif" || ext == "gif")
-                                pick.video -> engine.importVideo(source, name)
+                                pick.video -> engine.importVideoWindow(source, name, media.windowStartUs, media.originRef)
                                 else -> {
                                     val orientation = AureaEngine.exifOrientation(app, uri)
                                     val bmp = AureaEngine.decodeBitmapRgba(app, uri) ?: return@withContext -1L
@@ -5105,16 +6304,24 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                                 }
                             }
                             // Duração e corte entram no MESMO passo (o lote está aberto).
-                            if (created >= 0 && !layered && (pick.durationFrames > 0 || pick.trimOutUs > pick.trimInUs))
+                            if (created >= 0 && !audio && !layered && (pick.durationFrames > 0 || pick.trimOutUs > pick.trimInUs))
                                 engine.applyImportTiming(created, if (pick.video) 0 else pick.durationFrames,
                                     if (pick.video) pick.trimInUs else 0, if (pick.video) pick.trimOutUs else 0)
                             created
                         }
-                        if (id >= 0) imported.add(id) else errorMessage = appText(R.string.msg_nao_consegui_ler_esse_arquivo)
+                        if (id >= 0) imported.add(id)
+                        else errorMessage = when {
+                            audio && -id == ERRC_UNSUPPORTED_FORMAT -> appText(R.string.app_audio_unreadable)
+                            audio -> appText(R.string.app_audio_import_failed, humanError((-id).toInt()))
+                            else -> appText(R.string.msg_nao_consegui_ler_esse_arquivo)
+                        }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) {
                         Log.w(TAG, "omega media item failed", failure)
                         errorMessage = appText(R.string.msg_nao_consegui_ler_esse_arquivo)
+                    } catch (failure: OutOfMemoryError) {
+                        Log.w(TAG, "omega media item exceeded memory", failure)
+                        errorMessage = appText(R.string.msg_memoria_insuficiente_feche_outros_apps_e)
                     }
                 }
             } finally {
@@ -5444,19 +6651,19 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         typingHandler.removeCallbacks(closeTyping)
         typingHandler.postDelayed(closeTyping, 1000)
         send { setTextContent(id, content) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     fun setTextSize(size: Float) {
         val id = primary ?: return
         send { setTextSize(id, size.coerceIn(1f, 2000f)) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     fun setTextColor(r: Float, g: Float, b: Float, a: Float) {
         val id = primary ?: return
         send { setTextColor(id, r, g, b, a) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     fun setTextAlignment(alignment: Int) {
@@ -5468,13 +6675,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun setTextStrokeWidth(width: Float) {
         val id = primary ?: return
         send { setTextStrokeWidth(id, width.coerceIn(0f, 200f)) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     fun setTextStrokeColor(r: Float, g: Float, b: Float, a: Float) {
         val id = primary ?: return
         send { setTextStrokeColor(id, r, g, b, a) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     var sceneEditor by mutableStateOf(false)
@@ -5505,11 +6712,101 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun updateSceneView(yaw: Float, pitch: Float, distance: Float) {
         // Os mesmos limites do motor: a vista nunca "vira" nem atravessa o centro.
         sceneYaw = ((yaw + 180f).mod(360f)) - 180f
-        scenePitch = pitch.coerceIn(-80f, 80f)
-        sceneDistance = distance.coerceIn(0.25f, 10f)
+        scenePitch = pitch.coerceIn(-scenePitchLimit, scenePitchLimit)
+        sceneDistance = distance.coerceIn(0.25f, sceneDistanceLimit)
         sceneCameraView = false     // orbitar sai da vista da câmera, como no Blender
         engine.setSceneEditor(sceneEditor, sceneYaw, scenePitch, sceneDistance)
         refreshNow()
+    }
+
+    // --- Aurea PC: Cena 3D no jeito do Blender (desktop/.../replace/PcScene3D*.kt). ---------
+    // O celular e o tablet não chamam nada daqui: os limites ficam em 80° e 10×, como sempre.
+    /** Limite do pitch da órbita (80 no celular; o PC sobe para 89,5 nas vistas Topo/Base). */
+    var scenePitchLimit = 80f
+        private set
+    /** Limite do afastamento da órbita (10 no celular; o PC usa o do motor, 30). */
+    var sceneDistanceLimit = 10f
+        private set
+    /** Órbita sem perspectiva (Numpad 5 do Blender). */
+    var sceneOrtho by mutableStateOf(false)
+        private set
+
+    /**
+     * Projeção e limites da vista de navegação (só a prévia). Falso = a biblioteca do motor
+     * carregada ainda não tem a função (DLL antiga): a vista continua em perspectiva e ±80°.
+     */
+    fun setSceneViewOptions(orthographic: Boolean, pitchLimit: Float): Boolean {
+        val limit = pitchLimit.coerceIn(10f, 89.5f)
+        val ok = try { engine.setSceneViewOptions(orthographic, limit); true } catch (e: UnsatisfiedLinkError) { false }
+        if (ok) { sceneOrtho = orthographic; scenePitchLimit = limit; sceneDistanceLimit = 30f }
+        scenePanTick++
+        refreshNow()
+        return ok
+    }
+
+    /** Numpad . do Blender: a órbita passa a girar em volta destas camadas. Falso = sem a função ou nada 3D. */
+    fun focusSceneView(ids: Collection<Long>): Boolean {
+        if (ids.isEmpty()) return false
+        val ok = try { engine.focusSceneView(ids.toLongArray()) } catch (e: UnsatisfiedLinkError) { false }
+        scenePanTick++
+        refreshNow()
+        return ok
+    }
+
+    /** {yaw, pitch, distância, ortográfica, alvoX, alvoY, alvoZ, limite do pitch} ou nulo (DLL antiga). */
+    fun querySceneView(): FloatArray? = try { engine.querySceneView() } catch (e: UnsatisfiedLinkError) { null }
+
+    /**
+     * Porta das consultas da Cena 3D do PC (Engine: caixa da camada/cena, enquadrar, origem no mundo,
+     * mundo → pai, girar em volta de um pivô, ponto sob o ponteiro, projetar, alinhar a câmera).
+     * Falso = recusado ou a biblioteca do motor carregada ainda não tem a função.
+     */
+    fun sceneOp(op: Int, layer: Long = 0L, layers: LongArray? = null, input: FloatArray? = null, output: FloatArray? = null): Boolean {
+        if (sceneOpMissing) return false
+        return try { engine.sceneOp(op, layer, layers, input, output) } catch (e: UnsatisfiedLinkError) { sceneOpMissing = true; false }
+    }
+    /** A biblioteca carregada não tem `nativeSceneOp`: não tenta de novo a cada quadro. */
+    private var sceneOpMissing = false
+
+    /** O motor mudou a vista de navegação por conta própria (enquadrar): a órbita daqui acompanha. */
+    fun syncSceneViewFromEngine() {
+        querySceneView()?.let { v -> sceneYaw = v[0]; scenePitch = v[1]; sceneDistance = v[2] }
+        scenePanTick++
+        refreshNow()
+    }
+
+    /** Muda quando a vista de navegação anda (órbita, mãozinha, enquadrar): quem desenha por cima relê. */
+    val sceneViewTick: Int get() = scenePanTick + sceneYaw.toRawBits() + scenePitch.toRawBits() + sceneDistance.toRawBits() + (if (sceneOrtho) 1 else 0)
+
+    /** O projeto mudou por um comando direto do motor (alinhar a câmera à vista): relê tudo. */
+    fun sceneProjectChanged() {
+        aeAnimRevision++
+        refreshNow()
+    }
+
+    /** Setas (origem + pontas X, Y, Z em px da composição) de QUALQUER camada 3D, não só da principal. */
+    fun sceneGizmoOf(id: Long, local: Boolean = gizmoLocalSpace): FloatArray? =
+        FloatArray(8).takeIf { engine.queryGizmo(id, GIZMO_LENGTH, it, local) && it.all { v -> v.isFinite() } }
+
+    /** Posição (espaço do pai) da camada depois de andar [amount] unidades no eixo (0..2 mundo, 3..5 local). Só conta. */
+    fun sceneAxisMove(id: Long, axis: Int, amount: Float): FloatArray? =
+        FloatArray(3).takeIf { engine.gizmoMoveLocal(id, axis, amount, it) && it.all { v -> v.isFinite() } }
+
+    /**
+     * Posição, Escala ou Rotação XYZ ([base]) de QUALQUER camada pelo caminho do gizmo (chave
+     * automática inclusa), com valores absolutos desde o começo do gesto. [previous] = o que o
+     * chamador gravou por último (o detalhe pode estar um quadro atrasado).
+     */
+    fun sceneSetComponents(id: Long, base: Int, values: FloatArray, previous: FloatArray? = null) {
+        val d = (if (id == primary) detail else detailOf(id)) ?: return
+        if (d.locked) return
+        val current = previous?.toList() ?: when (base) {
+            TrackProperty.POSITION_X -> d.position
+            TrackProperty.SCALE_X -> d.scale
+            TrackProperty.ROTATION_X -> d.rotation
+            else -> return
+        }
+        applyGizmoComponents(id, d, base, current, values)
     }
 
     /** Toque duplo no vazio da cena: a vista volta ao ângulo inicial. */
@@ -5719,6 +7016,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         applyGizmoComponents(id, d, base, current, values)
     }
     fun previewGestureBasis(id: Long): FloatArray? = engine.previewGestureBasis(id)
+    internal fun pivotDragBasis(id: Long): FloatArray? = engine.pivotDragBasis(id)
     /** Trackball do gizmo de girar (TrackballStage.kt). */
     fun queryTrackball(id: Long): FloatArray? = engine.queryTrackball(id)
 
@@ -5787,7 +7085,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         launchImport launch@{
             val id = withContext(Dispatchers.IO) {
                 val file = copyModelToSandbox(uri, ext) ?: return@withContext -1_000L
-                engine.importHdri(file.absolutePath)
+                engine.importHdri(file.absolutePath, showAsBackground = true)
             }
             busyMessage = null
             if (id < 0) errorMessage = hdriErrorText(if (id == -1_000L) id else -id)
@@ -5813,10 +7111,21 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     var objectEnvironment by mutableStateOf<FloatArray?>(null)
         private set
 
+    /** O asset (ou a chave do estúdio) do ambiente do objeto, exato: o [1] em float perde bits. */
+    var objectEnvironmentAsset by mutableStateOf(0L)
+        private set
+
     fun refreshObjectEnvironment() {
         val id = primary
         val out = FloatArray(5)
         objectEnvironment = if (id != null && engine.queryObjectEnvironment(id, out)) out else null
+        objectEnvironmentAsset = if (id != null && objectEnvironment != null) engine.objectEnvironmentAsset(id) else 0L
+    }
+
+    /** v76 (Luz e sombra): um estúdio pronto só para este objeto (1 escuro … 4 cromado; motor StudioEnvironment.hpp). */
+    fun setObjectStudio(preset: Int) {
+        if (preset !in 1..4) return
+        setObjectEnvironment(1, hdri = OBJECT_STUDIO_KEY or preset.toLong())
     }
 
     /** HDRI só para o objeto escolhido: o mesmo arquivo, o mesmo asset (a GPU
@@ -5832,13 +7141,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         launchImport launch@{
             val asset = withContext(Dispatchers.IO) {
                 val file = copyModelToSandbox(uri, ext) ?: return@withContext -1_000L
-                engine.importHdri(file.absolutePath)
+                engine.importHdri(file.absolutePath, objectLayer = id)
             }
             busyMessage = null
             if (asset < 0) {
                 errorMessage = hdriErrorText(if (asset == -1_000L) asset else -asset)
             } else {
-                engine.setObjectEnvironment(id, 1, asset, 1f, 0f, 1f)
                 refreshNow()
                 refreshObjectEnvironment()
             }
@@ -5852,7 +7160,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val cur = objectEnvironment
         engine.setObjectEnvironment(
             id, source,
-            hdri ?: (cur?.get(1)?.toLong() ?: 0L),
+            hdri ?: objectEnvironmentAsset,
             intensity ?: (cur?.get(2) ?: 1f),
             rotation ?: (cur?.get(3) ?: 0f),
             exposure ?: (cur?.get(4) ?: 1f),
@@ -5869,7 +7177,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         private set
 
     /** "Agrupar": as camadas viram uma pré-composição (mesmo visual, tempos iguais). */
-    fun precompose(ids: Collection<Long> = selection) {
+    fun precompose(ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty()) return
         val id = engine.precompose(ids.toLongArray())
         if (id < 0) {
@@ -5886,11 +7194,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * destravadas), sem mudar nada. Sem a biblioteca nativa (testes JVM), a
      * contagem.
      */
-    fun canGroupAndMask(ids: Collection<Long> = selection): Boolean =
+    fun canGroupAndMask(ids: Collection<Long> = editingSelection): Boolean =
         runCatching { engine.canGroupAndMask(ids.toLongArray()) }.getOrElse { ids.size >= 2 }
 
     /** The engine chooses the top selected visual layer and commits one undo step. */
-    fun groupAndMask(exclude: Boolean, ids: Collection<Long> = selection) {
+    fun groupAndMask(exclude: Boolean, ids: Collection<Long> = editingSelection) {
         if (playing) pause()
         val id = engine.groupAndMask(ids.toLongArray(), exclude, appText(R.string.editor_grupo))
         if (id < 0) {
@@ -5910,7 +7218,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun keyframeNavigation(layer: Long, target: com.aurea.aurea.engine.TrackKey,
                            compositionFrame: Int = playhead): com.aurea.aurea.engine.KeyframeNavigation? {
-        keyframes[layer] ?: return null // Observe the engine's published anchor snapshot.
+        keysForLayer(layer) ?: return null // Observe the engine's published anchor snapshot.
         return engine.queryKeyframeNavigation(layer, target.property, target.effectIndex, target.paramIndex, compositionFrame)
     }
 
@@ -5952,20 +7260,25 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         timelineOnlySelection = emptySet()
         clearKeySelection()
         timelineExpandedLayers = emptySet()
+        // 0.5.3: grupos abertos na timeline são da composição que saiu.
+        timelineInlineGroups = emptySet()
+        groupInnerRows = emptyMap()
+        groupInnerSelection = null
         // 0.3.0: os ids de camada se repetem entre grupos (cada composição tem a
         // sua tabela) e as miniaturas da timeline são guardadas pelo id: sem
         // limpar, a imagem de um grupo "pulava" para a camada de outro.
         thumbnails.clear()
     }
 
-    fun openPrecomp(layer: Long) {
-        if (!engine.openPrecomp(layer)) return
+    fun openPrecomp(layer: Long): Boolean {
+        if (aeImportExecuting || !engine.openPrecomp(layer)) return false
         onCompositionSwitched()
         refreshNow()
+        return true
     }
 
     fun closePrecomp() {
-        if (!engine.closePrecomp()) return
+        if (aeImportExecuting || !engine.closePrecomp()) return
         onCompositionSwitched()
         refreshNow()
     }
@@ -5983,6 +7296,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     var motionBackward by mutableStateOf(false)
     var motionFeature by mutableFloatStateOf(12f)
     var motionSearch by mutableFloatStateOf(48f)
+    var motionConfidence by mutableFloatStateOf(.65f)
+    var motionValidateBack by mutableStateOf(false)
+    var motionTrailVisible by mutableStateOf(true)
     var motionStatus by mutableStateOf(FloatArray(12))
     var motionMessage by mutableStateOf("")
     var motionPicked by mutableIntStateOf(0)
@@ -6001,26 +7317,85 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         beginMotionPick(0)
         if (pointPick != null) motionAutoApply = if (stabilize) 3 else 0
     }
-    fun beginMotionPick(tool: Int) {
-        cameraTrackerVisible = false
+    private var motionRectanglePick = false
+    private var motionModelOverride: Int? = null
+    private var motionConfirmPick = false
+    private var motionRepair: IntRange? = null
+    private val motionNeeded get() = if (motionTool == 0) 1 else if (motionTool == 1 || motionRectanglePick) 2 else 4
+    val motionPointsReady get() = pointPick != null && motionPicked == motionNeeded
+
+    fun beginMotionPick(tool: Int, rectangle: Boolean = false, confirm: Boolean = false,
+                        modelOverride: Int? = null, auto: Boolean = false) {
         val id = primary ?: return
-        if (layers.firstOrNull { it.id == id }?.kind != com.aurea.aurea.ui.theme.LayerType.Video.kind) {
+        val source = layers.firstOrNull { it.id == id }
+        if (source?.kind != com.aurea.aurea.ui.theme.LayerType.Video.kind) {
             showToast(appText(R.string.msg_escolha_uma_camada_de_video)); return
         }
-        if (tracking) { showToast(appText(R.string.app_track_cancel_first)); return }
+        if (source.locked) return
+        if (tracking || landmarkProgress != null) { showToast(appText(R.string.app_track_cancel_first)); return }
+        if (tool in 2..3 && !requireHyperSubscription()) return
         pause()
         motionAutoApply = -1
+        motionRepair = null
+        motionRectanglePick = rectangle && tool == 2
+        motionConfirmPick = confirm
+        motionModelOverride = modelOverride
         motionTool = tool; motionSource = id; motionSeeds.clear(); motionPicked = 0
-        if (tool == 4) { startPickedMotion(); return }
+        if (tool == 4 || auto && tool in 0..1) { startPickedMotion(); return }
         pointPick = false
-        showToast(appText(if (tool >= 2) R.string.app_track_tap_corners else R.string.app_track_tap_detail))
+        showToast(appText(when {
+            motionRectanglePick -> R.string.trk_surface_hint
+            tool >= 2 -> R.string.app_track_tap_corners
+            else -> R.string.app_track_tap_detail
+        }))
     }
-    fun cancelMotionPick() { pointPick = null; motionSeeds.clear(); motionPicked = 0; pickCursor = null; motionAutoApply = -1 }
+    fun cancelMotionPick() { pointPick = null; motionSeeds.clear(); motionPicked = 0; pickCursor = null; motionAutoApply = -1; motionRectanglePick = false; motionConfirmPick = false; motionRepair = null }
+    fun beginMotionRepair(first: Int, last: Int) {
+        val tool = motionStatus[4].toInt()
+        if (tool !in 2..3 || first >= last || motionStatus[0].toInt() != 2) return
+        beginMotionPick(tool, confirm = true)
+        if (pointPick != null) {
+            motionRepair = first..last
+            seek(first)
+        }
+    }
+    fun finishMotionRepair(accept: Boolean) {
+        if (!engine.finishMotionRepair(accept)) showToast(appText(R.string.track_start_failed))
+        refreshMotionStatus()
+    }
     fun finishPointPick(x: Float, y: Float) {
         if (pointPick == null || motionSource != primary) { cancelMotionPick(); return }
+        if (motionPointsReady) return
         motionSeeds.add(x); motionSeeds.add(y); motionPicked++
-        val needed = if (motionTool == 0) 1 else if (motionTool == 1) 2 else 4
-        if (motionPicked < needed) { showToast(appText(R.string.app_track_point_n, motionPicked, needed)); return }
+        if (!motionPointsReady) { showToast(appText(R.string.app_track_point_n, motionPicked, motionNeeded)); return }
+        if (!motionConfirmPick) confirmMotionPoints()
+    }
+    fun removeMotionPoint() {
+        if (pointPick == null || motionSeeds.size < 2) return
+        repeat(2) { motionSeeds.removeAt(motionSeeds.lastIndex) }
+        motionPicked--
+    }
+    fun pickedMotionPoints(): List<Pair<Float, Float>> {
+        if (pointPick == null || motionPicked == 0) return emptyList()
+        val transform = masks ?: return emptyList()
+        return motionSeeds.chunked(2).map { (x, y) -> transform.toCompX(x, y) to transform.toCompY(x, y) }
+    }
+    fun confirmMotionPoints() {
+        if (!motionPointsReady || motionSource != primary) return
+        if (motionRepair?.first?.let { it != playhead } == true) {
+            showToast(appText(R.string.motion_repair_seed))
+            return
+        }
+        if (motionRectanglePick) {
+            val x = motionSeeds[2]
+            val y = motionSeeds[3]
+            val left = minOf(motionSeeds[0], x)
+            val right = maxOf(motionSeeds[0], x)
+            val top = minOf(motionSeeds[1], y)
+            val bottom = maxOf(motionSeeds[1], y)
+            motionSeeds.clear()
+            motionSeeds.addAll(listOf(left, top, right, top, right, bottom, left, bottom))
+        }
         pointPick = null; pickCursor = null; startPickedMotion()
     }
     /** -1 nada; 0 cria o Nulo; 3 estabiliza pelo ponto — quando a análise do menu termina. */
@@ -6028,7 +7403,20 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     private var motionPoll: kotlinx.coroutines.Job? = null
     private fun startPickedMotion() {
         val id = motionSource ?: return
-        if (!engine.startMotionTrack(id, motionTool, motionModel, motionBackward, motionSeeds.toFloatArray(), motionFeature, motionSearch)) {
+        if (motionTool in 2..3 && !requireHyperSubscription()) {
+            cancelMotionPick()
+            return
+        }
+        val solveModel = motionModelOverride ?: if (motionRectanglePick) 0 else motionModel
+        motionRectanglePick = false
+        motionModelOverride = null
+        val range = motionRepair
+        motionRepair = null
+        val points = motionSeeds.toFloatArray()
+        val started = if (range != null) engine.startMotionRepair(id, motionTool, range.first, range.last, points)
+            else engine.startMotionTrack(id, motionTool, solveModel, motionBackward, points,
+                motionFeature, motionSearch, motionConfidence, motionValidateBack)
+        if (!started) {
             motionAutoApply = -1
             showToast(appText(R.string.track_start_failed))
             refreshMotionStatus()
@@ -6061,6 +7449,76 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             refreshMotionStatus()
         }
     }
+    fun motionSurface(): FloatArray? {
+        if (pointPick != null || motionStatus[0].toInt() !in listOf(2, 5) || motionStatus[4].toInt() !in 2..3) return null
+        val points = FloatArray(12)
+        return points.takeIf { engine.motionTrackFeatures(playhead, it) == 4 }
+    }
+    fun motionPointSamples(): FloatArray? {
+        if (pointPick != null || motionStatus[0].toInt() != 2 || motionStatus[4].toInt() !in 0..1) return null
+        val values = FloatArray(12)
+        val count = engine.motionTrackFeatures(playhead, values)
+        return if (count > 0) values.copyOf(count * 3) else null
+    }
+    fun motionReview(source: Long): FloatArray = engine.motionTrackReview(source)
+    fun motionTrail(): FloatArray? {
+        val source = primary ?: return null
+        if (pointPick != null || motionStatus[0].toInt() != 2 || !motionTrailVisible) return null
+        return engine.motionTrackTrail(source, playhead)
+    }
+    fun motionCsv(source: Long): String? = engine.motionTrackCsv(source)
+    fun pauseMotion(paused: Boolean) { engine.pauseMotionTrack(paused); refreshMotionStatus() }
+    var landmarkProgress by mutableStateOf<Float?>(null)
+        private set
+    private var landmarkJob: kotlinx.coroutines.Job? = null
+    fun cancelLandmarks() { landmarkJob?.cancel() }
+    fun trackLandmarks(face: Boolean) {
+        if (tracking || cameraTrack?.state == 1 || landmarkJob != null) return
+        val source = primary ?: return
+        val row = editingLayers.firstOrNull { it.id == source && it.kind == 1 && !it.locked } ?: return
+        val path = layerSourcePath(row.id)?.takeIf { it.isNotBlank() } ?: return
+        if (!requireHyperSubscription()) return
+        val generation = projectGeneration
+        val url = if (path.contains("://")) android.net.Uri.parse(path) else android.net.Uri.fromFile(java.io.File(path))
+        pause()
+        landmarkProgress = 0f
+        landmarkJob = viewModelScope.launch {
+            try {
+                val detector = com.aurea.aurea.mocap.MocapDetector(storeApp)
+                val stride = com.aurea.aurea.mocap.MocapDetector.FRAME_FLOATS
+                val batches = ArrayList<FloatArray>()
+                val analyzed = detector.run(url, reduced = true, maxFrames = 9000,
+                    onProgress = { progress -> withContext(Dispatchers.Main) { landmarkProgress = progress.coerceIn(0f, 1f) } }) { batch, count, _ ->
+                    batches.add(batch.copyOf(count * stride))
+                }
+                if (projectGeneration != generation || layerSourcePath(source) != path || !requireHyperSubscription()) return@launch
+                val count = withContext(Dispatchers.Default) {
+                    val rows = FloatArray(analyzed * stride)
+                    var cursor = 0
+                    for (batch in batches) { batch.copyInto(rows, cursor); cursor += batch.size }
+                    engine.applyLandmarkTracks(source, rows, face)
+                }
+                if (projectGeneration != generation) return@launch
+                if (count > 0) {
+                    refreshNow()
+                    showToast(appText(R.string.trk_landmarks_created, count))
+                } else showToast(appText(R.string.trk_landmarks_failed))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (projectGeneration == generation) showToast(appText(R.string.trk_landmarks_failed))
+            } finally {
+                landmarkProgress = null
+                landmarkJob = null
+            }
+        }
+    }
+    fun cameraReconstruction(source: Long, frame: Int): FloatArray = engine.cameraTrackReconstruction(source, frame)
+    fun selectReconstructionPoint(id: Int) {
+        cameraSelectedCount = engine.selectCameraTrackPoints(intArrayOf(id), if (cameraMultiSelect) 1 else 0)
+        refreshCameraFeatures(true)
+    }
+
     fun refreshMotionStatus() {
         // A frase do motor (pt/en) sai no idioma do app.
         val values = FloatArray(12)
@@ -6088,6 +7546,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
     private fun applyMotionFromSource(source: Long, apply: Int, lock: Boolean, smooth: Float, maxScale: Float, crop: Int, target: Long) {
         if (engine.motionTrackSource() != source) { showToast(appText(R.string.app_track_check_analysis)); return }
+        val analysis = FloatArray(12)
+        engine.motionTrackStatus(analysis)
+        if (analysis[4].toInt() in 2..3 && !requireHyperSubscription()) return
         val result = engine.applyMotionTrack(target, apply, lock, smooth, maxScale, crop)
         if (result < 0) { showToast(appText(R.string.app_track_check_analysis)); return }
         refreshNow(); refreshMotionStatus()
@@ -6115,13 +7576,30 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val points: FloatArray,
         /** Queda do feather: 0 suave (gaussiana), 1 linear (float 11 do cabeçalho). */
         val falloff: Int = 0,
+        /** Lote M (só lido no Aurea PC): chaves 1 travada, 2 oculta, 4 RotoBezier. */
+        val flags: Int = 0,
+        /** Lote M: feather Y próprio (px); < 0 = acompanha o X. */
+        val featherY: Float = -1f,
+        /** Lote M: pontos de feather, 5 floats cada (trecho, t, raio, tensão, segurar). */
+        val featherPoints: FloatArray = NO_FLOATS,
+        /** Lote M: vértices ligados a nulos ("Points Follow Nulls"). */
+        val drivers: Int = 0,
     ) {
         val count: Int get() = points.size / 6
+        val locked: Boolean get() = flags and 1 != 0
+        val hidden: Boolean get() = flags and 2 != 0
+        val rotoBezier: Boolean get() = flags and 4 != 0
     }
 
     /** Máscaras da camada principal; [m] = composição ← camada (a b c d tx ty). */
     /** `w` é a linha de perspectiva da matriz: (0, 0, 1) em 2D; numa camada 3D a conta divide por ela. */
-    class MaskState(val layer: Long, val m: FloatArray, val masks: List<MaskPath>, val w: FloatArray = floatArrayOf(0f, 0f, 1f)) {
+    class MaskState(
+        val layer: Long,
+        val m: FloatArray,
+        val masks: List<MaskPath>,
+        val w: FloatArray = floatArrayOf(0f, 0f, 1f),
+        val pinState: Int = -1,
+    ) {
         fun find(id: Int?) = masks.firstOrNull { it.id == id }
         private fun den(x: Float, y: Float): Float {
             val d = w[0] * x + w[1] * y + w[2]
@@ -6196,15 +7674,22 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             repeat(n) {
                 val pc = b[o + 7].toInt()
                 val pts = b.copyOfRange(o + MASK_HEADER, o + MASK_HEADER + pc * 6)
+                // Lote M: as chaves e o feather variável só interessam ao Aurea PC (o celular não consulta).
+                val extra = if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) maskExtrasOf(id, b[o].toInt()) else null
                 list += MaskPath(
                     id = b[o].toInt(), op = b[o + 1].toInt(), inverted = b[o + 2] > 0.5f, feather = b[o + 3],
                     expansion = b[o + 4], opacity = b[o + 5], closed = b[o + 6] > 0.5f, keyCount = b[o + 8].toInt(),
                     keyHere = b[o + 9] > 0.5f, active = b[o + 10] > 0.5f, points = pts,
                     falloff = if (b[o + 11] > 0.5f) 1 else 0,
+                    flags = extra?.get(0)?.toInt() ?: 0,
+                    featherY = extra?.get(1) ?: -1f,
+                    featherPoints = extra?.let { e -> e.copyOfRange(5, 5 + e[2].toInt() * 5) } ?: NO_FLOATS,
+                    drivers = extra?.get(3)?.toInt() ?: 0,
                 )
                 o += MASK_HEADER + pc * 6
             }
-            MaskState(id, b.copyOfRange(0, 6), list, if (o + 3 <= need) b.copyOfRange(o, o + 3) else floatArrayOf(0f, 0f, 1f))
+            val perspective = if (o + 3 <= need) b.copyOfRange(o, o + 3) else floatArrayOf(0f, 0f, 1f)
+            MaskState(id, b.copyOfRange(0, 6), list, perspective, if (o + 3 < need) b[o + 3].toInt() else -1)
         } else {
             null
         }
@@ -6229,28 +7714,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         showToast(appText(R.string.msg_toque_no_palco_para_por_pontos))
     }
 
-    /** Máscara pronta (0 retângulo, 1 elipse) em 70 % da camada, centrada. */
+    /** Cria um caminho editável nas coordenadas da camada. */
     fun addMaskPreset(shape: Int) {
         val id = primary ?: return
         val d = detail ?: return
         val w = com.aurea.aurea.editor.LayerGeometry.width(d)
         val h = com.aurea.aurea.editor.LayerGeometry.height(d)
-        if (w <= 0f || h <= 0f) return
-        val cx = w / 2
-        val cy = h / 2
-        val rx = w * 0.35f
-        val ry = h * 0.35f
-        val pts = if (shape == 0) {
-            floatArrayOf(cx - rx, cy - ry, 0f, 0f, 0f, 0f, cx + rx, cy - ry, 0f, 0f, 0f, 0f,
-                cx + rx, cy + ry, 0f, 0f, 0f, 0f, cx - rx, cy + ry, 0f, 0f, 0f, 0f)
-        } else {
-            // Elipse de 4 cúbicas (k = 0,5523: erro radial < 0,03 %).
-            val kx = rx * 0.5523f
-            val ky = ry * 0.5523f
-            floatArrayOf(cx, cy - ry, -kx, 0f, kx, 0f, cx + rx, cy, 0f, -ky, 0f, ky,
-                cx, cy + ry, kx, 0f, -kx, 0f, cx - rx, cy, 0f, ky, 0f, -ky)
-        }
-        val mid = engine.addMask(id, pts, 4, true)
+        val mid = engine.addMaskPreset(id, shape, w, h)
         if (mid < 0) { showToast(appText(R.string.msg_esta_camada_nao_aceita_mais_mascaras)); return }
         refreshNow()
         maskEdit = mid
@@ -6286,7 +7756,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             com.aurea.aurea.engine.VVertex(m.points[o], m.points[o + 1], m.points[o + 2], m.points[o + 3], m.points[o + 4], m.points[o + 5])
         }
         val flags = 1 or (if (m.keyCount > 0) 2 else 0) or (if (m.keyHere) 4 else 0)
-        return com.aurea.aurea.engine.VPathAt(state.m, flags, com.aurea.aurea.engine.VBezier(v, m.closed))
+        return com.aurea.aurea.engine.VPathAt(state.m, flags, com.aurea.aurea.engine.VBezier(v, m.closed), state.w)
     }
 
     /** Fim de um gesto de máscara no palco: relê tudo (timeline, keyframes). */
@@ -6299,6 +7769,130 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         setMaskPoints(mid, m.points, true, true)
         maskDrawing = false
         refreshNow()
+    }
+
+    // --- Lote M: máscaras e rig do AE (só o Aurea PC tem tela; o celular não chama) ----------
+    private var maskExtraBuf = FloatArray(64)
+    /** Engine::query_mask_extras: [0] chaves, [1] feather Y, [2] nº de pontos de feather, [3] vértices ligados, [4] nº de tensões, pontos (5 cada), tensões. */
+    private fun maskExtrasOf(layer: Long, mask: Int): FloatArray? {
+        var need = engine.queryMaskExtras(layer, mask, maskExtraBuf)
+        if (need > maskExtraBuf.size) {
+            maskExtraBuf = FloatArray(need + 32)
+            need = engine.queryMaskExtras(layer, mask, maskExtraBuf)
+        }
+        return if (need >= 5) maskExtraBuf.copyOf(need) else null
+    }
+
+    /** Chaves da máscara: 1 travada, 2 oculta, 4 RotoBezier; [change] = quais bits trocar. */
+    fun setMaskFlags(mask: Int, flags: Int, change: Int): Boolean {
+        val id = primary ?: return false
+        val ok = engine.setMaskFlags(id, mask, flags, change)
+        if (ok) {
+            if (change and 1 != 0 && flags and 1 != 0 && maskEdit == mask) { maskEdit = null; maskDrawing = false; maskPoint = -1 }
+            refreshNow()
+        }
+        return ok
+    }
+
+    fun pinLayerMasks(pinned: Boolean) {
+        val id = primary ?: return
+        if (engine.pinLayerMasks(id, pinned)) refreshNow()
+    }
+
+    /** Tensão do RotoBezier (0..1); [point] < 0 = todos os vértices. */
+    fun setMaskRotoTension(mask: Int, point: Int, tension: Float, continuing: Boolean) {
+        val id = primary ?: return
+        if (engine.setMaskRotoTension(id, mask, point, tension, continuing)) refreshMasks()
+    }
+
+    /** Feather X e Y separados (px da camada); [y] < 0 = o Y acompanha o X. */
+    fun setMaskFeatherXY(mask: Int, x: Float, y: Float, continuing: Boolean) {
+        val id = primary ?: return
+        if (engine.setMaskFeatherXY(id, mask, x, y, continuing)) refreshMasks()
+    }
+
+    /** Pontos de feather de largura variável: 5 floats por ponto (trecho, t, raio, tensão, segurar). */
+    fun setMaskFeatherPoints(mask: Int, points: FloatArray, continuing: Boolean): Boolean {
+        val id = primary ?: return false
+        val ok = engine.setMaskFeatherPoints(id, mask, points, continuing)
+        if (ok) refreshMasks()
+        return ok
+    }
+
+    /** Free Transform Points: afim [m6] (a b c d tx ty, px da camada) nos pontos [indices] (vazio = todos). */
+    fun transformMaskPoints(mask: Int, indices: IntArray, m6: FloatArray, continuing: Boolean): Boolean {
+        val id = primary ?: return false
+        val ok = engine.transformMaskPoints(id, mask, indices, m6, continuing)
+        if (ok) { if (continuing) refreshMasks() else refreshNow() }
+        return ok
+    }
+
+    /**
+     * Create Nulls from Paths. [pathKind] 0 = máscara ([a] = id), 1 = caminho vetorial ([a] grupo, [b] caminho);
+     * [mode] 0 pontos seguem nulos, 1 nulos seguem pontos, 2 traçar caminho. Nulos criados, ou −Errc.
+     */
+    fun createNullsFromPath(layer: Long, pathKind: Int, a: Int, b: Int, mode: Int, loop: Boolean): Int {
+        if (!ready || destroyed) return -1
+        if (playing) pause()
+        val made = engine.createNullsFromPath(layer, pathKind, a, b, mode, loop)
+        if (made > 0) { refreshNow(); refreshDetail() }
+        return made
+    }
+
+    fun clearPathDrivers(layer: Long, pathKind: Int, a: Int, b: Int): Boolean {
+        val ok = engine.clearPathDrivers(layer, pathKind, a, b)
+        if (ok) refreshNow()
+        return ok
+    }
+
+    fun clearPathFollow(layer: Long): Boolean {
+        val ok = engine.clearPathFollow(layer)
+        if (ok) { refreshNow(); refreshDetail() }
+        return ok
+    }
+
+    /** Engine::query_path_rig (9 floats: modo, tipo, a, b, vértice, progresso, laço, efeito, vértices vetoriais ligados). */
+    fun pathRig(layer: Long): FloatArray? {
+        val out = FloatArray(9)
+        return if (engine.queryPathRig(layer, out) == 9) out else null
+    }
+
+    var autoTracing by mutableStateOf(false)
+        private set
+
+    /**
+     * Auto-trace (Layer > Auto-trace): máscaras de um canal da camada. Decodifica fora da UI;
+     * [done] recebe na UI o nº de máscaras (> 0) ou −Errc. A camada que as recebeu fica selecionada.
+     */
+    fun autoTrace(
+        layer: Long, channel: Int, threshold: Float, tolerance: Float, minArea: Float, cornerRoundness: Float,
+        workArea: Boolean, newLayer: Boolean, invert: Boolean, done: (Int) -> Unit,
+    ) {
+        if (!ready || destroyed || autoTracing) return
+        if (playing) pause()
+        val session = projectGeneration
+        autoTracing = true
+        enqueueLifecycle {
+            var result = -1
+            val target = LongArray(1)
+            try {
+                result = if (ready) engine.autoTrace(layer, channel, threshold, tolerance, minArea, cornerRoundness, workArea, newLayer, invert, target) else -1
+            } catch (failure: Exception) {
+                Log.w(TAG, "auto-trace failed", failure)
+            } catch (failure: OutOfMemoryError) {
+                result = -8 // aurea::Errc::OutOfMemory
+            } finally {
+                val made = result
+                trackHandler.post {
+                    if (destroyed) return@post
+                    autoTracing = false
+                    if (!ready || projectGeneration != session) return@post
+                    refreshNow()
+                    if (made > 0 && target[0] > 0L) { select(target[0]); refreshDetail() }
+                    done(made)
+                }
+            }
+        }
     }
 
     /** Queda do feather da máscara: 0 suave (gaussiana), 1 linear. */
@@ -6482,7 +8076,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun toggleParticleKeyframe(param: Int) {
         val id = primary ?: return
         val d = detail ?: return
-        val here = (keyframes[id] ?: emptyList()).filter {
+        val here = (keysForLayer(id) ?: emptyList()).filter {
             it.property == TrackProperty.PARTICLE_PARAM && it.paramIndex == param && it.time == d.localFrame(playhead)
         }
         group(if (here.isNotEmpty()) "remover keyframe" else "adicionar keyframe") {
@@ -6499,14 +8093,14 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun particleKeyHere(param: Int): Boolean {
         val id = primary ?: return false
         val d = detail ?: return false
-        return (keyframes[id] ?: emptyList()).any {
+        return (keysForLayer(id) ?: emptyList()).any {
             it.property == TrackProperty.PARTICLE_PARAM && it.paramIndex == param && it.time == d.localFrame(playhead)
         }
     }
 
     /** A trilha do parâmetro existe (animado em algum lugar da timeline). */
     fun particleKeyed(id: Long, param: Int): Boolean =
-        (keyframes[id] ?: emptyList()).any {
+        (keysForLayer(id) ?: emptyList()).any {
             it.property == TrackProperty.PARTICLE_PARAM && it.paramIndex == param
         }
 
@@ -6518,14 +8112,15 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun setMaterialParameter(material: Int, param: Int, value: Float) {
         val id = primary ?: return
         if (!value.isFinite()) return
-        engine.setMaterialParam(id, material, param, value.coerceIn(0f, 1f))
+        // v76: a força da emissão (9) passa de 1 (até kMaterialEmissionMax = 20).
+        engine.setMaterialParam(id, material, param, value.coerceIn(0f, if (param == 9) 20f else 1f))
         refreshNow()
     }
 
     fun toggleMaterialKeyframe(material: Int, param: Int, value: Float) {
         val id = primary ?: return
         val d = detail ?: return
-        val here = (keyframes[id] ?: emptyList()).filter {
+        val here = (keysForLayer(id) ?: emptyList()).filter {
             it.property == TrackProperty.MATERIAL_PARAM && it.effectIndex == material && it.paramIndex == param && it.time == d.localFrame(playhead)
         }
         group("keyframe de material") {
@@ -6551,10 +8146,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshNow()
     }
 
-    /** Remapear tempo: o momento do vídeo (segundos da fonte) na chave do cabeçote. */
-    fun setRemapTime(effectId: Int, seconds: Float, localFrame: Int = detail?.localPlayhead ?: 0) {
+    /** Momento da fonte em quadros da composição, na chave indicada. */
+    fun setRemapSourceFrame(localFrame: Int, sourceFrame: Float) {
         val id = primary ?: return
-        if (!engine.setTimeRemapValue(id, localFrame.toLong(), seconds * project.fps.coerceAtLeast(1f))) return
+        if (!engine.setTimeRemapValue(id, localFrame.toLong(), sourceFrame)) return
         refreshNow()
     }
 
@@ -6568,7 +8163,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Ao contrário: espelha a curva de tempo no clipe (um passo de desfazer). */
     fun reverseRemap() {
         val id = primary ?: return
-        engine.reverseTimeRemap(id)
+        if (!engine.reverseTimeRemap(id)) return
         thumbnails.unalias(id)
         refreshNow()
     }
@@ -6578,7 +8173,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val id = primary ?: return
         val d = detail ?: return
         seek(d.timelineFrame(localFrame))
-        keyframes[id].orEmpty().firstOrNull { it.property == TrackProperty.TIME_REMAP && it.time == localFrame }
+        keysForLayer(id).orEmpty().firstOrNull { it.property == TrackProperty.TIME_REMAP && it.time == localFrame }
             ?.let { selectKeyframe(id, it) }
     }
 
@@ -6627,6 +8222,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         private set
     private var cameraTrackPoll: kotlinx.coroutines.Job? = null
     private var cameraTrackLayer: Long? = null
+    val selectedCameraTrack get() = cameraTrack.takeIf { cameraTrackLayer == primary }
     var cameraMultiSelect by mutableStateOf(false)
     var cameraTargetMode by mutableStateOf(true)
     var cameraTarget by mutableStateOf<FloatArray?>(null)
@@ -6647,6 +8243,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Analisa a câmera do vídeo escolhido em segundo plano (0 rápido, 1 equilibrado, 2 alta). */
     fun startCameraTrack(mode: Int, motion: Int = 0, knownFov: Float = 0f, shotType: Int = 0, lens: Int = 0) {
+        if (landmarkProgress != null) { showToast(appText(R.string.app_track_cancel_first)); return }
         val id = primary ?: return
         // 0.3.0: método (0 auto, 1 típico, 2 tripé, 3 cena quase plana), tipo de tomada e lente.
         if (!engine.startCameraTrack(id, mode, motion, knownFov, shotType, lens)) {
@@ -6671,7 +8268,6 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     var cameraSelectionFrame: Long = -1
     var cameraFeatures by mutableStateOf<FloatArray?>(null)
         private set
-    var cameraTrackerVisible by mutableStateOf(true)
     private val featureBuf = FloatArray(6 * 1500)
 
     /** Chamado a cada atualização: mostra os pontos enquanto o painel de rastreio está aberto. */
@@ -6910,9 +8506,32 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun loadFonts() {
         if (fonts.isNotEmpty()) return
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { engine.listFonts()?.lineSequence()?.mapNotNull { parseFont(it) }?.toList() ?: emptyList() }
+            val list = withContext(Dispatchers.IO) { engine.listFonts()?.let(::parseFonts) ?: emptyList() }
             fonts = list
         }
+    }
+
+    /**
+     * 1.0.6: uma linha por face, 8 campos separados por TAB. Um nome de estilo
+     * ou família com quebra de linha (fonte importada) partia a linha em duas:
+     * a primeira se perdia e a segunda virava uma face fantasma (família vazia,
+     * peso 0, caminho "1") — duas delas repetiam a chave da grade e fechavam o
+     * navegador de fontes ("Key 1#|0|0 was already used", 2225). Os pedaços
+     * voltam a ser uma linha só e o que não tem caminho de arquivo sai.
+     */
+    private fun parseFonts(text: String): List<FontItem> {
+        val out = ArrayList<FontItem>()
+        var pending: String? = null
+        for (raw in text.split('\n')) {
+            val line = (if (pending != null) "$pending $raw" else raw).replace('\r', ' ')
+            if (line.isBlank()) { pending = null; continue }
+            if (line.count { it == '\t' } < FONT_LINE_TABS) { pending = line; continue }
+            pending = null
+            val f = parseFont(line) ?: continue
+            if (f.path.isBlank() || (!f.path.contains('/') && !f.path.contains('\\') && !f.path.startsWith("docs:"))) continue
+            out += f.copy(family = f.family.trim(), style = f.style.trim())
+        }
+        return out
     }
 
     /** Estilo de parágrafo da camada de texto (ver `set_text_style`: 18 valores). */
@@ -6934,7 +8553,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         for ((k, x) in changes) if (k in 0 until 17) v[k] = x
         textTexture = v
         engine.setTextTexture(id, v.copyOf(17))
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     fun setTextDynamicValue(index: Int, value: Double) {
@@ -6943,7 +8562,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         v[index] = value
         textDynamic = v
         engine.setTextDynamic(id, v)
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     /** Põe a marca (`{#}`, `{tc}`, `{t}`, `{f}`) no fim do texto e liga o modo dinâmico. */
@@ -6961,7 +8580,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         v[index] = value
         textStyle = v
         engine.setTextStyle(id, v)
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     /** Animadores da camada de texto (40 floats cada; ver `query_text_animators`). */
@@ -7354,7 +8973,6 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     /** Presets do efeito (pares id → nome do motor), guardados por tipo. */
-    private val effectPresetCache = HashMap<Int, List<Pair<String, String>>>()
     fun effectPresets(typeId: Int): List<Pair<String, String>> = effectPresetCache.getOrPut(typeId) { engine.effectPresets(typeId) }
 
     /** Aplica o preset [preset] ao efeito: todos os valores num passo de desfazer. */
@@ -7379,37 +8997,32 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * variação [preset] (índice em [effectPresets]) no efeito NOVO de cada uma,
      * tudo num passo de desfazer. [preset] < 0 = só o efeito ([addEffect]).
      *
-     * O motor aplica o "adicionar" no próximo quadro dele; o grupo de desfazer
-     * fica aberto até o efeito novo aparecer (≤ ~1 s) e o preset entrar.
+     * A consulta dos efeitos esvazia a fila do motor antes de ler a pilha.
      */
     fun addEffectWithPreset(typeId: Int, preset: Int) {
-        val ids = selection.filter { id -> layers.firstOrNull { it.id == id }?.locked != true }
-        if (preset < 0 || ids.isEmpty() || com.aurea.aurea.effects.HyperEffectGate.locked(typeId)) {
-            addEffect(typeId, ids.ifEmpty { selection })
+        val selected = editingSelection
+        val ids = editingLayers.filter { it.id in selected && !it.locked }.map { it.id }
+        if (ids.isEmpty()) {
+            showToast(appText(if (selected.isEmpty()) R.string.edt_cmd_select_layer else R.string.sh_layers_locked_unlock_to_edit))
+            return
+        }
+        if (preset < 0 || com.aurea.aurea.effects.HyperEffectGate.locked(typeId)) {
+            addEffect(typeId, ids)
             return
         }
         if (destroyed || !ready) return
         val before = ids.associateWith { omegaEffectIdsOfType(it, typeId) }
-        val waitMs = 16L
-        val maxTries = 60
         beginGesture("adicionar efeito")
-        addEffect(typeId, ids)
-        var tries = 0
-        lateinit var poll: Runnable
-        poll = Runnable {
-            if (destroyed) return@Runnable
-            val fresh = ids.mapNotNull { layer ->
-                (omegaEffectIdsOfType(layer, typeId) - before[layer].orEmpty()).lastOrNull()?.let { layer to it }
+        try {
+            addEffect(typeId, ids)
+            ids.forEach { layer ->
+                val added = (omegaEffectIdsOfType(layer, typeId) - before[layer].orEmpty()).lastOrNull()
+                if (added != null) engine.applyEffectPreset(layer, added, preset)
             }
-            if (fresh.size < ids.size && tries++ < maxTries) {
-                main.postDelayed(poll, waitMs)
-                return@Runnable
-            }
-            fresh.forEach { (layer, effectId) -> engine.applyEffectPreset(layer, effectId, preset) }
+        } finally {
             endGesture()
-            refreshDetail()
         }
-        main.postDelayed(poll, waitMs)
+        refreshDetail()
     }
 
     /** Os efeitos do tipo [typeId] na camada [layer], na ordem da pilha (leitura direta do motor). */
@@ -7431,6 +9044,16 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (effectId < 0) return null
         if (effects.none { it.effectId == effectId }) { refreshNow(); refreshDetail() }
         return effectId
+    }
+
+    fun moveColorNode(effectId: Int, direction: Int) {
+        val layer = primary ?: return
+        val count = engine.queryLayerEffects(layer, rowBuffer, 64, textBlob)
+        val all = List(max(0, count)) { LayerEffect.read(rowBuffer, it, textBlob) }
+        val nodes = all.filter { it.typeId == com.aurea.aurea.editor.panels.effectTypeId("aurea.color.grade") }
+        val current = nodes.indexOfFirst { it.effectId == effectId }
+        val target = nodes.getOrNull(current + direction) ?: return
+        if (current >= 0) reorderEffect(effectId, all.indexOfFirst { it.effectId == target.effectId })
     }
 
     /** O look [look] (−1 = nenhum) no Filtro [effectId]: um passo de desfazer. */
@@ -7507,7 +9130,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     /** Alternar grupo: um grupo escolhido desagrupa; senão as escolhidas viram grupo. */
-    fun toggleGroup(ids: Collection<Long> = selection) {
+    fun toggleGroup(ids: Collection<Long> = editingSelection) {
         val only = ids.singleOrNull()
         if (only != null && layers.firstOrNull { it.id == only }?.let { com.aurea.aurea.ui.theme.LayerType.of(it.kind) } == com.aurea.aurea.ui.theme.LayerType.Group) ungroupPrecomp(only)
         else precompose(ids)
@@ -7667,7 +9290,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         values.forEach { (k, x) -> v[k] = x }
         textStyle = v
         engine.setTextStyle(id, v)
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     /** Trecho [start, end) do texto (índices do Kotlin, UTF-16) → caracteres do motor. */
@@ -7859,7 +9482,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     private fun afterClipboard() { clipboard = engine.clipboardState() }
 
-    fun copyLayers(ids: Collection<Long> = selection) {
+    fun copyLayers(ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty()) return
         val n = engine.copyLayers(ids.toLongArray())
         afterClipboard()
@@ -7868,9 +9491,15 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun pasteLayers() {
         // As coladas ficam escolhidas (o mesmo caminho do duplicar).
-        selectCreatedAfter = layers.map { it.id }.toSet()
+        val inlineGroup = groupInnerSelection?.first
+        if (inlineGroup != null) {
+            inlineCreatedAfter = inlineGroup to groupInnerRows[inlineGroup].orEmpty().map { it.row.id }.toSet()
+        } else selectCreatedAfter = layers.map { it.id }.toSet()
         val n = engine.pasteLayers(playhead.toLong())
-        if (n <= 0) selectCreatedAfter = null
+        if (n <= 0) {
+            selectCreatedAfter = null
+            inlineCreatedAfter = null
+        }
         refreshNow()
         showToast(
             when {
@@ -7893,14 +9522,14 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         afterClipboard()
     }
 
-    fun pasteTransform(ids: Collection<Long> = selection) {
+    fun pasteTransform(ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty()) return
         val count = engine.pasteTransform(ids.toLongArray())
         refreshNow()
         if (count > 0) showToast(appText(R.string.transform_pasted))
     }
 
-    fun pasteStyle(ids: Collection<Long> = selection) {
+    fun pasteStyle(ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty()) return
         val n = engine.pasteStyle(ids.toLongArray())
         refreshNow()
@@ -7914,7 +9543,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         showToast(if (n > 0) appText(R.string.msg_efeito_s_copiado_s, n) else appText(R.string.msg_esta_camada_nao_tem_efeitos))
     }
 
-    fun pasteEffects(ids: Collection<Long> = selection) {
+    fun pasteEffects(ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty()) return
         val n = engine.pasteEffects(ids.toLongArray())
         refreshNow()
@@ -7953,7 +9582,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         showToast(if (n > 0) appText(R.string.msg_keyframe_s_copiado_s, n) else appText(R.string.msg_nenhum_keyframe_no_cabecote))
     }
 
-    fun pasteKeyframes(ids: Collection<Long> = selection) {
+    fun pasteKeyframes(ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty()) return
         val n = engine.pasteKeyframes(ids.toLongArray(), playhead.toLong())
         refreshNow()
@@ -8002,7 +9631,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * [keysOnly] só a animação anda; senão as camadas inteiras. O motor faz
      * tudo num passo de desfazer e pula as bloqueadas.
      */
-    fun staggerSelection(stepFrames: Int, keysOnly: Boolean, ids: Collection<Long> = selection) {
+    fun staggerSelection(stepFrames: Int, keysOnly: Boolean, ids: Collection<Long> = editingSelection) {
         val ordered = layers.filter { it.id in ids && !it.locked }.map { it.id }
         if (ordered.size < 2) {
             showToast(appText(R.string.sh_pick_two_unlocked_layers))
@@ -8040,11 +9669,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Barra inferior da seleção múltipla: 0 cortes, 1 todas depois do cabeçote, 2 todas antes. */
     fun multiTimeVariant(): Int =
-        if (!ready || selection.isEmpty()) 0 else engine.queryMultiTimeActions(selection.toLongArray(), playhead)
+        if (!ready || editingSelection.isEmpty()) 0 else engine.queryMultiTimeActions(editingSelection.toLongArray(), playhead)
 
     /** Estende o início (ou o fim) das escolhidas destravadas até o cabeçote, num passo de desfazer. */
     fun extendSelectionToPlayhead(start: Boolean) {
-        val targets = layers.filter { it.id in selection && !it.locked }.map { it.id }
+        val targets = editingLayers.filter { it.id in editingSelection && !it.locked }.map { it.id }
         if (targets.isEmpty() || !ready) return
         if (playing) pause()
         beginGesture(if (start) "estender inicio" else "estender fim")
@@ -8054,7 +9683,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** "Copiar camada (com estilo)": com UMA escolhida, o estilo dela também vai para colar estilo. */
     fun copyLayersWithStyle() {
-        val ids = selection.toList()
+        val ids = editingSelection.toList()
         if (ids.isEmpty() || !ready) return
         if (ids.size == 1) engine.copyStyle(ids[0])
         copyLayers(ids)
@@ -8064,7 +9693,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun copiedStyleParts(): Int = if (ready) engine.copiedStyleParts() else 0
 
     /** Cola só as partes pedidas do estilo copiado (um passo de desfazer). */
-    fun pasteStyleParts(parts: Int, ids: Collection<Long> = selection) {
+    fun pasteStyleParts(parts: Int, ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty() || parts == 0 || !ready) return
         if (playing) pause()
         val n = engine.pasteStyleParts(ids.toLongArray(), parts)
@@ -8100,6 +9729,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     var editPlacement by mutableIntStateOf(0)
 
     fun editTrackClip(op: Int, layer: Long, frame: Long, track: Int): Boolean {
+        if (toastAction != null) toastAction = null
         val ok = engine.editTrackClip(op, layer, frame, track)
         if (!ok) showToast(appText(R.string.edit_track_blocked))
         refreshNow()
@@ -8111,9 +9741,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshNow()
     }
 
-    fun addEditTrack(audio: Boolean) {
-        engine.addEditTrack(audio)
+    fun addEditTrack(audio: Boolean): Int {
+        val track = engine.addEditTrack(audio)
         refreshNow()
+        return track
     }
 
     /** Tira as faixas vazias acima das três de cada tipo (o motor recusa as que têm clipe). */
@@ -8169,11 +9800,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** O tipo da transição no corte que entra em [incoming] (0 = nenhuma). */
     fun cutTransition(incoming: Long): Int = engine.cutTransition(incoming)
 
-    /** Transição num corte da trilha (meio segundo de cada lado; regra do motor, um passo de desfazer). */
-    fun setCutTransition(outgoing: Long, incoming: Long, type: Int): Boolean {
+    fun cutTransitionLayer(incoming: Long): Long? = engine.cutTransitionLayer(incoming)
+
+    fun cutTransitionLayerInfo(layer: Long) = engine.cutTransitionLayerInfo(layer)
+
+    /** Transição num corte da trilha (duração por lado; um passo de desfazer). */
+    fun setCutTransition(
+        outgoing: Long, incoming: Long, type: Int, secondsPerSide: Double = 0.5, layerName: String? = null,
+    ): Boolean {
         if (playing) pause()
-        val frames = ((project.fps.takeIf { it > 0f } ?: 30f) * 0.5f).roundToInt().coerceAtLeast(1)
-        val ok = engine.setCutTransition(outgoing, incoming, type, frames)
+        val frames = ((project.fps.takeIf { it > 0f } ?: 30f) * secondsPerSide).roundToInt().coerceAtLeast(1)
+        val ok = engine.setCutTransition(outgoing, incoming, type, frames, layerName)
         if (ok) refreshNow()
         return ok
     }
@@ -8496,6 +10133,158 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    // Lote K (AE): assistentes de keyframe, Lift/Extract e Motion Sketch ----------
+
+    /** "Lift Work Area" ([extract] falso: deixa o buraco) / "Extract Work Area" (fecha). Um passo de desfazer. */
+    fun liftWorkArea(extract: Boolean): Boolean {
+        if (workArea == null) return false
+        if (playing) pause()
+        val changed = engine.liftWorkArea(extract)
+        if (changed <= 0) return false
+        refreshNow()
+        showToast(appText(if (extract) R.string.aek_extracted else R.string.aek_lifted))
+        return true
+    }
+
+    /** Roda [run] nos keys escolhidos de cada camada (várias camadas = um passo de desfazer). */
+    private fun keyAssist(label: String, nothing: Int, run: (Long, LongArray) -> Int): Boolean {
+        val sel = keySelection ?: return false
+        if (sel.isEmpty()) { showToast(appText(nothing)); return false }
+        if (playing) pause()
+        val many = sel.crossLayer
+        if (many) beginGesture(label)
+        var changed = 0
+        for (id in sel.layers()) changed += maxOf(0, run(id, sel.references(id)))
+        if (many) endGesture()
+        if (changed <= 0) {
+            showToast(appText(nothing))
+            return false
+        }
+        selectedKeyframe = null
+        refreshNow()
+        return true
+    }
+
+    /** "Time-Reverse Keyframes": a seleção acompanha (t' = primeiro + último − t em cada trilha). */
+    fun timeReverseTimelineKeys(): Boolean {
+        val sel = keySelection ?: return false
+        val ok = keyAssist("inverter keyframes", R.string.aek_reverse_nothing) { id, refs -> engine.timeReverseKeys(id, refs) }
+        if (!ok) return false
+        fun mirrored(refs: Set<KeyRef>): Set<KeyRef> = refs.groupBy { Triple(it.property, it.effect, it.param) }.values
+            .flatMap { group ->
+                if (group.size < 2) group
+                else {
+                    val lo = group.minOf { it.time }
+                    val hi = group.maxOf { it.time }
+                    group.map { it.copy(time = lo + hi - it.time) }
+                }
+            }.toCollection(LinkedHashSet())
+        keySelection = sel.copy(keys = mirrored(sel.keys), others = sel.others.mapValues { (_, refs) -> mirrored(refs) })
+        return true
+    }
+
+    /** "Exponential Scale" entre o 1º e o último key de Escala escolhido. */
+    fun exponentialScaleTimelineKeys(): Boolean =
+        keyAssist("escala exponencial", R.string.aek_exp_scale_nothing) { id, refs -> engine.exponentialScaleKeys(id, refs) }
+
+    /** Suavizador; [tolerance] = fração da amplitude de cada trilha (0,01 = 1 %). */
+    fun smoothTimelineKeys(tolerance: Float): Boolean =
+        keyAssist("suavizar keyframes", R.string.aek_smoother_nothing) { id, refs -> engine.smoothKeys(id, refs, tolerance) }
+
+    /** Bézier automática / contínua / comum e vagante ([AureaEngine.KEY_MODE_BEZIER]…). */
+    fun setTimelineKeyMode(mode: Int): Boolean =
+        keyAssist("modo dos keyframes", R.string.aek_flags_nothing) { id, refs -> engine.setKeyTemporalMode(id, refs, mode) }
+
+    /** Bits que TODOS os escolhidos têm ([AureaEngine.KEY_FLAG_AUTO]…); 0 sem seleção. */
+    fun timelineKeyFlags(): Int {
+        val sel = keySelection ?: return 0
+        if (sel.isEmpty()) return 0
+        var all = 0xFF
+        for (id in sel.layers()) all = all and (engine.queryKeyFlags(id, sel.references(id)) and 0xFF)
+        return all
+    }
+
+    /**
+     * "Convert Expression to Keyframes": as trilhas dos keys escolhidos que têm
+     * expressão; sem nenhuma, todas as expressões da camada (sem seleção, a
+     * camada principal). Um key por quadro; a expressão fica desligada.
+     */
+    fun bakeExpressionKeys(): Boolean {
+        val sel = keySelection?.takeIf { !it.isEmpty() }
+        val ids = sel?.layers() ?: listOfNotNull(primary)
+        if (ids.isEmpty()) return false
+        if (playing) pause()
+        if (ids.size > 1) beginGesture("converter expressao")
+        var changed = 0
+        for (id in ids) {
+            val refs = sel?.references(id) ?: LongArray(0)
+            var n = if (refs.isNotEmpty()) engine.bakeExpressionKeys(id, refs) else 0
+            if (n <= 0) n = engine.bakeExpressionKeys(id, LongArray(0))
+            changed += maxOf(0, n)
+        }
+        if (ids.size > 1) endGesture()
+        if (changed <= 0) {
+            showToast(appText(R.string.aek_bake_nothing))
+            return false
+        }
+        refreshModel()
+        refreshNow()
+        return true
+    }
+
+    /** Motion Sketch ligado: arrastar a camada escolhida no palco grava a posição enquanto a prévia toca. */
+    var motionSketch by mutableStateOf(false)
+        private set
+    private var sketchLayer = 0L
+    private var sketchSamples = ArrayList<Double>()
+    /** Posição da camada e ponto do palco (composição) no toque. */
+    private var sketchOrigin: FloatArray? = null
+
+    fun changeMotionSketch(on: Boolean) {
+        if (motionSketch == on) return
+        motionSketch = on
+        if (!on && sketchOrigin != null) motionSketchEnd()
+        if (on) showToast(appText(R.string.aek_motion_sketch_hint))
+    }
+
+    /** Começo do arrasto ([compX], [compY] em pixels da composição): a prévia começa a tocar. */
+    fun motionSketchBegin(layer: Long, compX: Float, compY: Float): Boolean {
+        val d = queryDetail(layer) ?: return false
+        if (d.locked || d.position.size < 2) return false
+        sketchLayer = layer
+        sketchSamples = ArrayList()
+        sketchOrigin = floatArrayOf(d.position[0], d.position[1], compX, compY)
+        motionSketchSample(compX, compY)
+        if (!playing) play()
+        return true
+    }
+
+    /** Uma amostra do dedo no instante que a prévia mostra (quadro fracionário tocando). */
+    fun motionSketchSample(compX: Float, compY: Float) {
+        val o = sketchOrigin ?: return
+        val frame = playheadSmooth.takeIf { !it.isNaN() } ?: playhead.toDouble()
+        sketchSamples.add(frame)
+        sketchSamples.add((o[0] + compX - o[2]).toDouble())
+        sketchSamples.add((o[1] + compY - o[3]).toDouble())
+    }
+
+    /** Soltou: a prévia para e as amostras viram keys de posição (um passo de desfazer). Como no AE, uma captura por vez. */
+    fun motionSketchEnd() {
+        if (sketchOrigin == null) return
+        sketchOrigin = null
+        motionSketch = false
+        if (playing) pause()
+        val samples = sketchSamples.toDoubleArray()
+        sketchSamples = ArrayList()
+        val frames = if (samples.size >= 6) engine.setPositionKeys(sketchLayer, samples, 1.0, 0.5f) else 0
+        if (frames > 0) {
+            refreshNow()
+            showToast(appText(R.string.aek_motion_sketch_done, frames))
+        } else {
+            showToast(appText(R.string.aek_motion_sketch_nothing))
+        }
+    }
+
     /**
      * Alinhar (0 esquerda, 1 centro H, 2 direita, 3 topo, 4 centro V, 5 base)
      * ou distribuir (6 horizontal, 7 vertical): a conta é do motor (B6), um
@@ -8541,6 +10330,136 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val open = timelineExpandedLayers
         timelineExpandedLayers = if (layer in open) open - layer else open + layer
     }
+
+    // =========================================================================
+    // 0.5.3 — "Please let us expand group, seeing all contents of it without
+    // ungrouping!!": o grupo abre NA timeline. As camadas de dentro aparecem
+    // recuadas embaixo dele (miniatura e onda como as outras) e dá para
+    // escolher, mover e aparar no lugar. O grupo continua grupo e a composição
+    // aberta não muda; a regra (tempo de fora <-> de dentro, passo de desfazer)
+    // é do motor (EngineGroupInline.cpp), a mesma do iOS.
+    // =========================================================================
+    /** Grupos (ids da composição aberta) com o conteúdo à vista na timeline. */
+    var timelineInlineGroups by mutableStateOf<Set<Long>>(emptySet())
+        private set
+    /** As linhas de dentro de cada grupo aberto, relidas a cada revisão do modelo. */
+    var groupInnerRows by mutableStateOf<Map<Long, List<GroupInnerRow>>>(emptyMap())
+        private set
+    /** A camada de dentro escolhida na timeline: (grupo, camada). Null = nenhuma. */
+    private var inlineSelection by mutableStateOf<Pair<Long, Long>?>(null)
+    var groupInnerSelection: Pair<Long, Long>?
+        get() = inlineSelection
+        private set(value) {
+            if (inlineSelection == value) return
+            val accepted = engine.setInlineEditTarget(value?.first ?: 0L, value?.second ?: 0L)
+            inlineSelection = value.takeIf { accepted }
+        }
+    private var groupRowBuffer = directBuffer(64 * PodLayout.LAYER_ROW_BYTES)
+    private var groupNameBlob = directBuffer(8 * 1024)
+
+    fun isInlineGroupOpen(group: Long) = group in timelineInlineGroups
+
+    /** O chevron do grupo: abre/fecha o conteúdo dele na timeline (não entra no grupo). */
+    fun toggleInlineGroup(group: Long) {
+        val open = timelineInlineGroups
+        timelineInlineGroups = if (group in open) open - group else open + group
+        if (group !in timelineInlineGroups && groupInnerSelection?.first == group) groupInnerSelection = null
+        refreshGroupRows()
+    }
+
+    /** Escolhe uma camada de dentro (a seleção da composição aberta sai: são ids de outra tabela). */
+    fun selectGroupInner(group: Long, layer: Long) {
+        clearSelection()
+        groupInnerSelection = group to layer
+        refreshDetail()
+        refreshEffects()
+    }
+
+    fun clearGroupInnerSelection() { groupInnerSelection = null }
+
+    fun reorderGroupInner(group: Long, layer: Long, target: Long): Boolean {
+        if (layer == target) return false
+        val children = groupInnerRows[group] ?: return false
+        val child = children.firstOrNull { it.row.id == layer } ?: return false
+        val destination = children.indexOfFirst { it.row.id == target }
+        if (child.row.locked || destination < 0) return false
+        if (!engine.setInlineEditTarget(group, layer)) return false
+        val previous = groupInnerSelection
+        send { reorderLayer(layer, children.lastIndex - destination) }
+        engine.setInlineEditTarget(previous?.first ?: 0L, previous?.second ?: 0L)
+        refreshNow()
+        return true
+    }
+
+    private fun refreshGroupRows() {
+        val open = timelineInlineGroups
+        if (open.isEmpty()) {
+            if (groupInnerRows.isNotEmpty()) groupInnerRows = emptyMap()
+            if (groupInnerSelection != null) groupInnerSelection = null
+            return
+        }
+        // Grupo apagado/desagrupado (ou desfeito): sai da lista de abertos.
+        val groups = layers.filter { it.kind == LAYER_KIND_GROUP && it.id in open }.map { it.id }
+        if (groups.size != open.size) timelineInlineGroups = groups.toSet()
+        val next = HashMap<Long, List<GroupInnerRow>>(groups.size * 2)
+        for (g in groups) next[g] = readGroupRows(g)
+        if (next != groupInnerRows) groupInnerRows = next
+        inlineCreatedAfter?.let { (group, before) ->
+            next[group]?.firstOrNull { it.row.id !in before }?.let { child ->
+                inlineCreatedAfter = null
+                groupInnerSelection = group to child.row.id
+            }
+        }
+        groupInnerSelection?.let { (g, id) -> if (next[g]?.any { it.row.id == id } != true) groupInnerSelection = null }
+    }
+
+    private fun readGroupRows(group: Long): List<GroupInnerRow> {
+        var capacity = groupRowBuffer.capacity() / PodLayout.LAYER_ROW_BYTES
+        while (true) {
+            val n = max(0, engine.queryGroupLayers(group, groupRowBuffer, capacity, groupNameBlob))
+            var used = 0
+            var namesFull = false
+            for (i in 0 until n) {
+                val b = i * PodLayout.LAYER_ROW_BYTES
+                used = max(used, groupRowBuffer.getInt(b + PodLayout.LAYER_OFF_NAME_OFFSET) + groupRowBuffer.getInt(b + PodLayout.LAYER_OFF_NAME_LENGTH))
+                namesFull = namesFull || groupRowBuffer.getInt(b + PodLayout.LAYER_OFF_RESERVED0) and PodLayout.LAYER_NAME_BUFFER_FULL != 0
+            }
+            val full = n >= capacity
+            if (!full && (!namesFull || groupNameBlob.capacity() >= MAX_LAYER_NAME_BUFFER)) {
+                val names = snapshotLayerNames(groupNameBlob, used)
+                return List(n) {
+                    GroupInnerRow(group, LayerRow.read(groupRowBuffer, it, names),
+                        groupRowBuffer.getInt(it * PodLayout.LAYER_ROW_BYTES + PodLayout.LAYER_OFF_RESERVED0) and 1 != 0)
+                }
+            }
+            if (full) {
+                capacity *= 2
+                groupRowBuffer = directBuffer(capacity * PodLayout.LAYER_ROW_BYTES)
+            }
+            if (namesFull && groupNameBlob.capacity() < MAX_LAYER_NAME_BUFFER) groupNameBlob = directBuffer(groupNameBlob.capacity() * 2)
+        }
+    }
+
+    /** Mover/esticar camadas de dentro (tempo de fora). false = o grupo não anda 1:1 ou a borda passou do começo. */
+    fun setGroupLayerRanges(group: Long, ids: LongArray, starts: IntArray, ends: IntArray): Boolean {
+        if (ids.isEmpty()) return false
+        if (playing) pause()
+        val code = engine.setGroupLayerRanges(group, ids, LongArray(ids.size) { starts[it].toLong() },
+            LongArray(ids.size) { ends[it].toLong() })
+        refreshNow()
+        return code == 0
+    }
+
+    /** Aparar o início (0) ou o fim (1) de uma camada de dentro; `frame` no tempo de fora. */
+    fun trimGroupClip(group: Long, layer: Long, operation: Int, frame: Int): Boolean {
+        if (playing) pause()
+        val changed = engine.editGroupClipTime(group, layer, operation, frame.toLong())
+        refreshNow()
+        return changed
+    }
+
+    fun queryGroupWaveform(group: Long, layer: Long, startFrame: Double, framesPerBucket: Double, count: Int, out: java.nio.ByteBuffer): Int =
+        if (engineReady) engine.queryGroupWaveform(group, layer, startFrame, framesPerBucket, count, out) else 0
 
     /**
      * Barra de informação do gesto da timeline (mover, aparar, arrastar
@@ -8599,9 +10518,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * "Detectar batidas" no som da camada escolhida. Decodifica o áudio fora da
      * UI (thread do ciclo de vida: o motor não fecha no meio).
      */
-    fun detectBeats() {
+    fun detectBeats() = detectBeatsForLayer(primary)
+
+    fun detectBeatsForLayer(id: Long?) {
         if (!ready || destroyed || projectWork || exporter.busy) return
-        val id = primary
         val row = layers.firstOrNull { it.id == id }
         if (id == null || row == null || (row.kind != com.aurea.aurea.ui.theme.LayerType.Audio.kind && row.kind != com.aurea.aurea.ui.theme.LayerType.Video.kind)) {
             showToast(appText(R.string.msg_escolha_uma_camada_de_audio_ou))
@@ -8611,6 +10531,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val session = projectGeneration
         val compositionId = composition?.id
         detectingBeats = true
+        pause()
         showToast(appText(R.string.msg_detectando_batidas))
         enqueueLifecycle {
             val bpm = DoubleArray(1)
@@ -8642,6 +10563,53 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // --- Lote X do AE (só o Aurea PC chama; os textos ficam em desktop/) ----------
+    var convertingAudio by mutableStateOf(false)
+        private set
+
+    /**
+     * Convert Audio to Keyframes: nulo `name` com três controles deslizantes
+     * (esquerdo, direito, ambos). `layer` nulo = o som da composição. Decodifica
+     * fora da UI; `done` recebe na UI o id do nulo (> 0, já selecionado) ou −Errc.
+     */
+    fun audioToKeyframes(layer: Long?, name: String, done: (Long) -> Unit) {
+        if (!ready || destroyed || projectWork || exporter.busy || convertingAudio) return
+        val session = projectGeneration
+        val compositionId = composition?.id
+        convertingAudio = true
+        enqueueLifecycle {
+            var result = -ERRC_IO.toLong()
+            try {
+                result = if (ready) engine.audioToKeyframes(layer ?: 0L, name) else -1L
+            } catch (failure: Exception) {
+                Log.w(TAG, "audio to keyframes failed", failure)
+            } catch (failure: OutOfMemoryError) {
+                result = -8L // aurea::Errc::OutOfMemory
+            } finally {
+                val made = result
+                beatHandler.post {
+                    if (destroyed) return@post
+                    convertingAudio = false
+                    if (!ready || projectGeneration != session || composition?.id != compositionId) return@post
+                    refreshNow()
+                    if (made > 0) select(made)
+                    done(made)
+                }
+            }
+        }
+    }
+
+    /** Create Shapes from Text (`asMasks` falso) ou Create Masks from Text. Id da camada criada (selecionada) ou −Errc. */
+    fun textToVector(layer: Long, asMasks: Boolean): Long {
+        if (!ready || destroyed) return -1L
+        val made = engine.textToVector(layer, asMasks)
+        if (made <= 0) return made
+        refreshNow()
+        select(made)
+        refreshDetail()
+        return made
+    }
+
     // --- Nulo e parentesco --------------------------------------------------------
     fun addLight(kind: Int) {
         val id = engine.addLight(kind)
@@ -8663,7 +10631,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val components = component?.let { listOf(it) } ?: (0 until spec.components).toList()
         val tracks = components.mapNotNull { c -> spec.track(domain, material, c)?.let { c to it } }
         if (tracks.isEmpty()) return
-        val here = keyframes[id].orEmpty().filter { key ->
+        val here = keysForLayer(id).orEmpty().filter { key ->
             key.time == time && tracks.any { (_, track) ->
                 key.property == track.property && key.effectIndex == track.effectIndex && key.paramIndex == track.paramIndex
             }
@@ -8684,7 +10652,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val d = detail ?: return
         val property = when (param) { in 1..4 -> 20 + param; 6 -> 25; 7 -> 26; else -> return }
         send {
-            if (keyframes[id].orEmpty().any { it.property == property && it.effectIndex == NO_EFFECT && it.time == d.localFrame(playhead) }) deleteKeyframe(id, property, NO_EFFECT, 0, d.localFrame(playhead))
+            if (keysForLayer(id).orEmpty().any { it.property == property && it.effectIndex == NO_EFFECT && it.time == d.localFrame(playhead) }) deleteKeyframe(id, property, NO_EFFECT, 0, d.localFrame(playhead))
             else insertKeyframe(id, property, NO_EFFECT, 0, d.localFrame(playhead), value)
         }
         refreshNow()
@@ -8733,7 +10701,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             CAMERA_LENS_APERTURE -> lens[4]
             else -> lens[5]
         }
-        val here = keyframes[id].orEmpty().any { it.property == property && it.effectIndex == NO_EFFECT && it.time == d.localFrame(playhead) }
+        val here = keysForLayer(id).orEmpty().any { it.property == property && it.effectIndex == NO_EFFECT && it.time == d.localFrame(playhead) }
         group(if (here) "remover keyframe" else "adicionar keyframe") {
             if (here) deleteKeyframe(id, property, NO_EFFECT, 0, d.localFrame(playhead))
             else insertKeyframe(id, property, NO_EFFECT, 0, d.localFrame(playhead), value)
@@ -8854,8 +10822,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * fica onde está na tela e passa a seguir o pai dali em diante.
      */
     fun setParent(layer: Long, parent: Long) {
-        send { setLayerParent(layer, parent) }
-        refreshNow()
+        setParentMany(listOf(layer), parent)
     }
 
     // --- Prender a um osso (0.5.2) ----------------------------------------------
@@ -8877,14 +10844,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Vários filhos para o mesmo pai (0 = soltar), num passo de desfazer. */
     fun setParentMany(ids: Collection<Long>, parent: Long) {
-        val children = ids.filter { it != parent && (parent == 0L || parentCandidates(it).any { c -> c.id == parent }) }
+        val rows = editingLayers
+        val children = ids.filter { it != parent }
         if (children.isEmpty()) return
         // Bug #9c: o motor liga todas de uma vez (Engine::set_parent_many) — um passo
         // de desfazer, compensação de cada filho e as bloqueadas de fora.
         val changed = engine.setParentMany(children.toLongArray(), parent)
         refreshNow()
         if (changed < 0) {
-            if (layers.any { it.id in children && it.locked }) showToast(appText(R.string.editor_camada_bloqueada_desbloqueie_editar))
+            val reason = if (rows.any { it.id in children && it.locked }) R.string.editor_camada_bloqueada_desbloqueie_editar
+                else R.string.editor_parent_link_failed
+            showToast(appText(reason))
             return
         }
         if (parent != 0L) showToast(appText(R.string.msg_camada_s_seguindo_o_pai_escolhido, changed))
@@ -8895,16 +10865,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * alguma é 3D) e faz dele o pai de todas — nada sai do lugar na tela. Um
      * passo de desfazer; o nulo novo fica selecionado.
      */
-    fun parentSelectionToNewNull(ids: Collection<Long> = selection) {
+    fun parentSelectionToNewNull(ids: Collection<Long> = editingSelection) {
         if (ids.isEmpty()) return
+        val group = groupInnerSelection?.first
         val id = engine.parentToNewNull(ids.toLongArray())
         if (id < 0) {
             errorMessage = appText(R.string.msg_nao_foi_possivel_criar_o_nulo, -id)
             return
         }
         refreshNow()
-        select(id)
-        val rows = layers
+        if (group != null) selectGroupInner(group, id) else select(id)
+        val rows = editingLayers
         val linked = rows.count { rows.getOrNull(it.parentIndex)?.id == id }
         showToast(appText(R.string.msg_camadas_seguindo_novo_nulo, linked))
     }
@@ -8912,30 +10883,19 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Pais possíveis para todas: nenhuma das escolhidas nem descendente delas. */
     fun parentCandidatesForAll(ids: Collection<Long>): List<LayerRow> {
         if (ids.isEmpty()) return emptyList()
-        var set: Set<Long>? = null
-        for (id in ids) {
-            val c = parentCandidates(id).map { it.id }.toSet()
-            set = set?.intersect(c) ?: c
-        }
-        val ok = (set ?: emptySet()) - ids.toSet()
-        return layers.filter { it.id in ok }
-    }
-
-    /** Pais possíveis: toda camada que não é ela nem descendente dela. */
-    fun parentCandidates(layer: Long): List<LayerRow> {
-        val rows = layers
-        val self = rows.indexOfFirst { it.id == layer }
-        if (self < 0) return emptyList()
+        val rows = editingLayers
+        val selected = ids.toSet()
+        if (rows.count { it.id in selected } != selected.size) return emptyList()
         return rows.filterIndexed { i, _ ->
             var cur = i
             var steps = 0
             // Omega grid: cadeia de pais sem teto (o limite só corta um ciclo).
             while (cur >= 0 && cur < rows.size && steps <= rows.size) {
-                if (cur == self) return@filterIndexed false
+                if (rows[cur].id in selected) return@filterIndexed false
                 cur = rows[cur].parentIndex
                 steps++
             }
-            true
+            steps <= rows.size
         }
     }
 
@@ -8954,13 +10914,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun setShapeFill(r: Float, g: Float, b: Float, a: Float) {
         val id = primary ?: return
         send { setShapeFill(id, r, g, b, a) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     fun setShapeStroke(r: Float, g: Float, b: Float, a: Float) {
         val id = primary ?: return
         send { setShapeStroke(id, r, g, b, a) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     /**
@@ -9105,7 +11065,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun toggleSpeedKeyframe() {
         val id = primary ?: return
         val d = detail ?: return
-        val at = keyframes[id].orEmpty().any { it.property == TrackProperty.SPEED && it.time == d.localFrame(playhead) }
+        val at = keysForLayer(id).orEmpty().any { it.property == TrackProperty.SPEED && it.time == d.localFrame(playhead) }
         if (at) send { deleteKeyframe(id, TrackProperty.SPEED, -1, 0, d.localFrame(playhead)) }
         else send { insertKeyframe(id, TrackProperty.SPEED, -1, 0, d.localFrame(playhead), d.speed.coerceIn(0.05f, 16f)) }
         refreshNow()
@@ -9139,6 +11099,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun setLayerReversed(reversed: Boolean) {
         val id = primary ?: return
         send { setLayerReversed(id, reversed) }
+        thumbnails.unalias(id)
         refreshNow()
     }
 
@@ -9163,6 +11124,19 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshNow()
     }
 
+    /** Main-sequence audio changes preserve selection and share one undo step. */
+    fun setLayersAudioMuted(layers: Collection<Long>, muted: Boolean) {
+        if (destroyed || !ready || layers.isEmpty()) return
+        beginGesture(appText(if (muted) R.string.edit_mobile_main_audio_mute else R.string.edit_mobile_main_audio_unmute))
+        try {
+            layers.distinct().chunked(AureaEngine.MAX_COMMANDS_PER_FRAME).forEach { ids ->
+                send { ids.forEach { setAudioMuted(it, muted) } }
+            }
+        } finally {
+            endGesture()
+        }
+    }
+
     fun setAudioSolo(solo: Boolean) {
         val id = primary ?: return
         send { setAudioSolo(id, solo) }
@@ -9179,14 +11153,14 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         } else {
             send { setAudioVolume(id, v) }
         }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     /** Liga/desliga keyframe de volume no playhead. */
     fun toggleVolumeKeyframe() {
         val id = primary ?: return
         val d = detail ?: return
-        val at = keyframes[id].orEmpty().any { it.property == TrackProperty.AUDIO_VOLUME && it.time == d.localFrame(playhead) }
+        val at = keysForLayer(id).orEmpty().any { it.property == TrackProperty.AUDIO_VOLUME && it.time == d.localFrame(playhead) }
         if (at) {
             send { deleteKeyframe(id, TrackProperty.AUDIO_VOLUME, -1, 0, d.localFrame(playhead)) }
         } else {
@@ -9199,20 +11173,20 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun setAudioGain(gain: Float) {
         val id = primary ?: return
         send { setAudioGain(id, gain.coerceIn(0f, 4f)) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     fun setAudioPan(pan: Float) {
         val id = primary ?: return
         send { setAudioPan(id, pan.coerceIn(-1f, 1f)) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     fun setAudioFade(fadeIn: Boolean, frames: Int) {
         val id = primary ?: return
         val f = max(0, frames)
         send { if (fadeIn) setAudioFadeIn(id, f) else setAudioFadeOut(id, f) }
-        refreshDetail()
+        refreshDetailSoon()
     }
 
     private val MODEL_EXTS = setOf("glb", "gltf", "fbx", "obj")
@@ -9301,33 +11275,35 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 errorMessage = appText(R.string.msg_esse_arquivo_nao_e_um_modelo)
                 return@launch
             }
-            busyMessage = appText(R.string.app_importing_model)
-            // Cópia para o sandbox e o plano do motor (só cabeçalhos e contagens):
-            // o que cabe NESTE aparelho, com a memória medida agora.
-            val memory = com.aurea.aurea.engine.ModelPlan.memoryNow(getApplication())
-            var stagedPath: String? = null
-            var stagedName = ""
-            val plan = withContext(Dispatchers.IO) {
-                val staged = stageModel(picks) ?: return@withContext null
-                val file = staged.first ?: return@withContext null
-                stagedPath = file.absolutePath
-                stagedName = staged.second
-                engine.inspectModel(file.absolutePath, memory)
+            prepareModelImport { stageModel(picks) }
+        }
+    }
+
+    fun importLibraryModel(id: String, name: String) {
+        if (!acceptsImport() || !id.matches(Regex("[a-z0-9_-]+"))) return
+        launchImport { prepareModelImport { stageModel(emptyList(), "$id.glb")?.let { it.first to name } } }
+    }
+
+    private suspend fun prepareModelImport(stage: () -> Pair<File?, String>?) {
+        busyMessage = appText(R.string.app_importing_model)
+        val memory = com.aurea.aurea.engine.ModelPlan.memoryNow(getApplication())
+        val staged = withContext(Dispatchers.IO) {
+            val (file, name) = stage() ?: return@withContext null
+            file?.let { Triple(it.absolutePath, name, engine.inspectModel(it.absolutePath, memory)) }
+        }
+        busyMessage = null
+        if (staged == null) {
+            errorMessage = appText(R.string.msg_nao_consegui_ler_esse_arquivo)
+            return
+        }
+        val (path, name, plan) = staged
+        when {
+            plan.heavy && !plan.tooHeavy -> {
+                modelOptimizeQuality = plan.recommended.takeIf { it != com.aurea.aurea.engine.MODEL_QUALITY_ORIGINAL }
+                    ?: com.aurea.aurea.engine.MODEL_QUALITY_BALANCED
+                modelOptimize = ModelOptimizeRequest(path, name, plan, memory)
             }
-            busyMessage = null
-            val path = stagedPath
-            when {
-                plan == null && path == null -> errorMessage = appText(R.string.msg_nao_consegui_ler_esse_arquivo)
-                plan == null || path == null -> errorMessage = appText(R.string.msg_esse_arquivo_nao_e_um_modelo)
-                // Nem o Leve cabe: recusa com o motivo, sem arriscar o app (e o launcher) no import.
-                plan.tooHeavy -> errorMessage = appText(R.string.model3d_too_heavy)
-                plan.heavy -> {
-                    modelOptimizeQuality = plan.recommended.takeIf { it != com.aurea.aurea.engine.MODEL_QUALITY_ORIGINAL }
-                        ?: com.aurea.aurea.engine.MODEL_QUALITY_BALANCED
-                    modelOptimize = ModelOptimizeRequest(path, stagedName, plan, memory)
-                }
-                else -> runModelImport(path, stagedName, com.aurea.aurea.engine.MODEL_QUALITY_ORIGINAL, memory)
-            }
+            else -> runModelImport(path, name, com.aurea.aurea.engine.MODEL_QUALITY_ORIGINAL, memory)
         }
     }
 
@@ -9481,7 +11457,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         return (name.ifBlank { "modelo" }) + "." + sniffed
     }
 
-    private fun stageModel(picks: List<Pair<Uri, String>>): Pair<File?, String>? {
+    private fun stageModel(picks: List<Pair<Uri, String>>, bundled: String? = null): Pair<File?, String>? {
         val app = getApplication<Application>()
         val root = File(File(app.filesDir, "projetos"), "modelos").apply { mkdirs() }
         val unzipDir = File(root, "importando-zip-${java.util.UUID.randomUUID()}")
@@ -9490,6 +11466,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             // Keep each archive's identity: another ZIP's texture with the same
             // filename must not overwrite the selected model's companions.
             val sources = mutableListOf<Triple<String, () -> java.io.InputStream?, String?>>()
+            if (bundled != null) sources += Triple(bundled, { app.assets.open("ModelLibrary/$bundled") }, null)
             val archiveHashes = mutableMapOf<String, ByteArray>()
             for ((uri, name) in picks) {
                 if (name.substringAfterLast('.', "").lowercase() != "zip") {
@@ -9578,28 +11555,31 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Cópia de um arquivo único para `projetos/modelos/<hash>.<ext>` (o HDRI usa; o modelo passa por [stageModel]). */
     private fun copyModelToSandbox(uri: Uri, ext: String): File? = try {
         val dir = File(File(getApplication<Application>().filesDir, "projetos"), "modelos").apply { mkdirs() }
-        val tmp = File(dir, "importando.$ext")
-        val digest = java.security.MessageDigest.getInstance("SHA-1")
-        getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(tmp).use { out ->
-                val buf = ByteArray(1 shl 16)
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    digest.update(buf, 0, n)
-                    out.write(buf, 0, n)
+        val tmp = File.createTempFile(".hdri-", ".tmp", dir)
+        try {
+            val digest = java.security.MessageDigest.getInstance("SHA-1")
+            getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        digest.update(buf, 0, n)
+                        out.write(buf, 0, n)
+                    }
                 }
-            }
-        } ?: throw IllegalStateException("sem stream")
-        check(tmp.length() > 0) { "Empty environment file" }
-        val hash = digest.digest().joinToString("") { "%02x".format(it) }
-        val dst = File(dir, "$hash.$ext")
-        if (dst.exists()) tmp.delete() else check(tmp.renameTo(dst)) { "Could not store environment" }
-        dst
+            } ?: throw IllegalStateException("sem stream")
+            check(tmp.length() > 0) { "Empty environment file" }
+            val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            val dst = File(dir, "$hash.$ext")
+            check(dst.exists() || tmp.renameTo(dst)) { "Could not store environment" }
+            dst
+        } finally {
+            tmp.delete()
+        }
     } catch (e: Exception) {
         // Temporário tem dono (§52): a cópia pela metade (disco cheio, stream cortado) sai.
         Log.w(TAG, "copia do modelo 3D para o app falhou: ${e.javaClass.simpleName}: ${e.message}")
-        File(File(File(getApplication<Application>().filesDir, "projetos"), "modelos"), "importando.$ext").delete()
         null
     }
 
@@ -9666,38 +11646,51 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * keyframes, efeitos, máscaras e tempo ficam; vídeo mais curto encurta o
      * fim). Um passo de desfazer, feito pelo motor.
      */
-    fun replaceMedia(layer: Long, uri: Uri) {
+    fun replaceMedia(layer: Long, uri: Uri, verifyUpgrade: Boolean = false) {
         if (!acceptsImport()) return
         takePermission(uri)
         val app = getApplication<Application>()
         val mime = runCatching { app.contentResolver.getType(uri) }.getOrNull().orEmpty()
-        val name = displayName(uri) ?: appText(if (mime.startsWith("video/")) R.string.target_video else R.string.target_image)
-        busyMessage = appText(R.string.layer_replacing_media)
+        val video = verifyUpgrade || mime.startsWith("video/")
+        val name = displayName(uri) ?: appText(if (video) R.string.target_video else R.string.target_image)
+        busyMessage = appText(if (verifyUpgrade) R.string.layer_improve_source_checking else R.string.layer_replacing_media)
         launchImport launch@{
             val id = withContext(Dispatchers.IO) {
+                if (verifyUpgrade) {
+                    val file = copyIntoApp(uri, deduplicate = false) ?: return@withContext -ERRC_IO.toLong()
+                    var result = -ERRC_IO.toLong()
+                    try {
+                        result = engine.replaceLayerVideo(layer, file.absolutePath, name, verifyUpgrade = true)
+                        return@withContext result
+                    } finally {
+                        if (result < 0) file.delete()
+                    }
+                }
                 val source = durableSource(uri)
-                if (mime.startsWith("video/")) {
+                if (video) {
                     engine.replaceLayerVideo(layer, source, name)
                 } else {
                     val orientation = AureaEngine.exifOrientation(app, uri)
                     val bmp = AureaEngine.decodeBitmapRgba(app, uri) ?: return@withContext -ERRC_UNSUPPORTED_FORMAT
                     try {
-                        val buf = directBuffer(bmp.width * bmp.height * 4)
-                        bmp.copyPixelsToBuffer(buf)
-                        buf.rewind()
-                        engine.replaceLayerImage(layer, buf, bmp.width, bmp.height, name, source, orientation)
+                        engine.replaceLayerBitmap(layer, bmp, name, source, orientation)
                     } finally { bmp.recycle() }
                 }
             }
             busyMessage = null
             if (id < 0) {
-                errorMessage = appText(R.string.layer_replace_failed, humanError((-id).toInt()))
+                val code = (-id).toInt()
+                errorMessage = if (verifyUpgrade) when (code) {
+                    2 -> appText(R.string.layer_improve_source_resolution)
+                    13 -> appText(R.string.layer_improve_source_mismatch)
+                    else -> appText(R.string.layer_improve_source_failed, humanError(code))
+                } else appText(R.string.layer_replace_failed, humanError(code))
                 return@launch
             }
             thumbnails.clear()
             refreshNow()
             select(id)
-            showToast(appText(R.string.layer_media_replaced, name))
+            showToast(if (verifyUpgrade) appText(R.string.layer_improve_source_done) else appText(R.string.layer_media_replaced, name))
         }
     }
 
@@ -9727,18 +11720,167 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * o iOS já faz na importação. Bloqueia: chame fora da main.
      */
     private fun durableSource(uri: Uri): String {
-        if (uri.scheme != android.content.ContentResolver.SCHEME_CONTENT || takePermission(uri)) return uri.toString()
-        return copyIntoApp(uri)?.absolutePath ?: uri.toString()
+        // 1.0.8 ("A mídia original não está mais no aparelho", erro 18): a
+        // permissão persistente NÃO segura o arquivo — a galeria apaga, o
+        // WhatsApp limpa, o cartão sai, a nuvem fica offline, a reinstalação
+        // perde a permissão — e o projeto que guardava a URI parava no export.
+        // Agora TODA mídia vira cópia do app (projetos/import-sources, mesmo
+        // conteúdo = mesma cópia). Só sem espaço (ou provedor que recusa ler)
+        // fica a URI com permissão persistente, como antes.
+        if (uri.scheme == android.content.ContentResolver.SCHEME_CONTENT) {
+            copyIntoApp(uri)?.let { return it.absolutePath }
+            takePermission(uri)
+            return uri.toString()
+        }
+        // Arquivo: o que já mora nas pastas duráveis do app fica onde está;
+        // cache/temporário (seletor, MCP, câmera) vira cópia antes que o
+        // sistema o apague.
+        val file = localFileOf(uri) ?: return uri.toString()
+        if (isDurableAppFile(file)) return file.absolutePath
+        return copyIntoApp(uri)?.absolutePath ?: file.absolutePath
     }
 
-    private fun copyIntoApp(uri: Uri): File? {
+    /** O arquivo de uma URI `file:` (ou caminho cru); null para outras. */
+    private fun localFileOf(uri: Uri): File? = when (uri.scheme) {
+        null, "", android.content.ContentResolver.SCHEME_FILE -> uri.path?.let(::File)
+        else -> null
+    }
+
+    /** Dentro de `files/` do app e fora de qualquer cache: sobrevive às limpezas do sistema. */
+    private fun isDurableAppFile(file: File): Boolean {
+        val app = getApplication<Application>()
+        val path = runCatching { file.canonicalPath }.getOrNull() ?: return false
+        fun under(dir: File?): Boolean {
+            val root = dir?.let { runCatching { it.canonicalPath }.getOrNull() } ?: return false
+            return path.startsWith(root + File.separator)
+        }
+        if (under(app.cacheDir) || under(app.codeCacheDir) || under(app.externalCacheDir)) return false
+        return under(app.filesDir)
+    }
+
+    /** Arquivo que o sistema pode apagar sozinho (cache do app): a migração do projeto o copia. */
+    private fun isEphemeralAppFile(path: String): Boolean {
+        if (!path.startsWith("/")) return false
+        val app = getApplication<Application>()
+        val canonical = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
+        return listOfNotNull(app.cacheDir, app.codeCacheDir, app.externalCacheDir).any { dir ->
+            val root = runCatching { dir.canonicalPath }.getOrNull()
+            root != null && canonical.startsWith(root + File.separator)
+        }
+    }
+
+    /**
+     * 1.0.8 (erro 18): antes de abrir um projeto, a mídia que ele ainda guarda
+     * por URI `content://` (importações até a 1.0.7.1) ou no cache do app vira
+     * cópia do app ENQUANTO ainda abre, e o `.aurea` passa a apontar para a
+     * cópia (motor: package::relink_media). A que já não abre fica listada em
+     * [unreadableSources]: a camada mostra "mídia ausente" com Substituir mídia.
+     * Bloqueia: chame fora da main, com o projeto fechado.
+     */
+    internal fun migrateProjectMedia(path: String): Int {
+        val refs = runCatching { engine.projectFileMedia(path) }.getOrNull() ?: return 0
+        val pairs = ArrayList<String>()
+        val unreadable = HashSet<String>()
+        val seen = HashSet<String>()
+        var announced = false
+        var i = 0
+        while (i + 3 < refs.size) {
+            val stored = refs[i]
+            val kind = refs[i + 3].toIntOrNull() ?: 0
+            i += 4
+            // AssetKind: 1 vídeo, 2 áudio, 3 imagem.
+            if (kind !in 1..3 || !seen.add(stored)) continue
+            val uri = when {
+                stored.startsWith("content:") -> Uri.parse(stored)
+                isEphemeralAppFile(stored) && File(stored).isFile -> Uri.fromFile(File(stored))
+                else -> null
+            } ?: continue
+            if (!announced) {
+                announced = true
+                busyMessage = appText(R.string.media_keep_in_app)
+            }
+            val copy = copyIntoApp(uri)
+            if (copy != null) {
+                pairs += stored
+                pairs += copy.absolutePath
+            } else if (stored.startsWith("content:")) {
+                unreadable += stored
+            }
+        }
+        unreadableSources = unreadable
+        if (pairs.isEmpty()) return 0
+        val relinked = engine.relinkProjectFileMedia(path, pairs.toTypedArray())
+        Log.i(TAG, "abrir projeto: ${pairs.size / 2} midia(s) copiada(s) para o app; religadas=$relinked")
+        return relinked
+    }
+
+    /**
+     * Mídias do projeto aberto guardadas por URI que não abre mais (o motor não
+     * confere URI). A camada com uma delas mostra o aviso de mídia ausente.
+     */
+    var unreadableSources: Set<String> = emptySet()
+        private set
+
+    /** A camada aponta para uma mídia que não está mais no aparelho (URI morta). */
+    fun layerMediaUnreadable(layer: Long): Boolean {
+        if (unreadableSources.isEmpty() || !ready) return false
+        val source = engine.layerSourcePath(layer) ?: return false
+        return source in unreadableSources
+    }
+
+    /** A fonte durável de um vídeo com corte (1.0.2): o caminho, onde o trecho começa no original e de onde veio. */
+    private data class DurableMedia(val path: String, val windowStartUs: Long = 0L, val originRef: String = "")
+
+    /**
+     * 1.0.2 "importar só o trecho cortado" (pedido de usuário: cortar 10 min de um
+     * vídeo de 1 h da galeria copiava a hora inteira para o app). Com permissão
+     * persistente nada é copiado (a URI de sempre). Sem ela, o motor remuxa só o
+     * trecho [inUs, outUs] com folga (AureaEngine.importTrimmedMedia) e o projeto
+     * continua na régua do original; se não der (container, fonte sem seek,
+     * trecho grande demais para valer a pena), a cópia inteira de sempre.
+     * Bloqueia: chame fora da main.
+     */
+    private fun durableTrimmedSource(uri: Uri, inUs: Long, outUs: Long): DurableMedia {
+        // 1.0.8: com ou sem permissão persistente, o trecho (ou a cópia) mora no app.
+        if (uri.scheme != android.content.ContentResolver.SCHEME_CONTENT) return DurableMedia(durableSource(uri))
+        if (outUs > inUs && inUs >= 0) cutIntoApp(uri, inUs, outUs)?.let { return it }
+        return DurableMedia(durableSource(uri))
+    }
+
+    private fun cutIntoApp(uri: Uri, inUs: Long, outUs: Long): DurableMedia? {
         val app = getApplication<Application>()
         val dir = File(app.filesDir, "projetos/import-sources").apply { mkdirs() }
         val ext = displayName(uri)?.substringAfterLast('.', "")?.lowercase(java.util.Locale.ROOT)
-            ?.takeIf { it.length in 1..5 && it.all(Char::isLetterOrDigit) }
-        val tmp = File(dir, "copy-${System.nanoTime()}.tmp")
+        // A mesma URI com outro conteúdo (vídeo editado na galeria) não reaproveita o trecho antigo.
+        val bytes = try {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L } ?: -1L
+        } catch (_: Exception) { -1L }
+        val origin = "$uri#$bytes"
         return try {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            app.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                // O motor abre o MESMO arquivo pelo descritor (o libavformat lê o caminho do /proc).
+                val cut = AureaEngine.importTrimmedMedia("/proc/self/fd/${pfd.fd}", dir.absolutePath, origin,
+                    if (ext == "mov") "mov" else "mp4", inUs, outUs) ?: return null
+                Log.i(TAG, "trecho importado: ${cut.bytes shr 20} MB de ${cut.sourceBytes shr 20} MB" +
+                    (if (cut.reused) " (reaproveitado)" else ""))
+                DurableMedia(cut.path, cut.windowStartUs, origin)
+            }
+        } catch (failure: Exception) {
+            Log.w(TAG, "corte do trecho falhou: ${failure.javaClass.simpleName}")
+            null
+        }
+    }
+
+    private fun copyIntoApp(uri: Uri, deduplicate: Boolean = true): File? {
+        val app = getApplication<Application>()
+        val dir = File(app.filesDir, "projetos/import-sources").apply { mkdirs() }
+        val ext = (displayName(uri) ?: uri.lastPathSegment)?.substringAfterLast('.', "")?.lowercase(java.util.Locale.ROOT)
+            ?.takeIf { it.length in 1..5 && it.all(Char::isLetterOrDigit) }
+        val stamp = System.nanoTime()
+        val tmp = File(dir, "copy-$stamp.tmp")
+        return try {
+            val digest = if (deduplicate) java.security.MessageDigest.getInstance("SHA-256") else null
             var bytes = 0L
             val input = app.contentResolver.openInputStream(uri) ?: return null
             input.use { source ->
@@ -9747,17 +11889,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                     while (true) {
                         val n = source.read(buffer)
                         if (n < 0) break
-                        out.write(buffer, 0, n); digest.update(buffer, 0, n); bytes += n
+                        out.write(buffer, 0, n); digest?.update(buffer, 0, n); bytes += n
                     }
                     out.fd.sync()
                 }
             }
             if (bytes == 0L) { tmp.delete(); return null }
             // Mesmo conteúdo importado de novo reaproveita a cópia.
-            val hex = digest.digest().take(8).joinToString("") { "%02x".format(it) }
-            val target = File(dir, "$hex-$bytes" + (ext?.let { ".$it" } ?: ""))
+            val name = digest?.digest()?.take(8)?.joinToString("") { "%02x".format(it) } ?: "source-$stamp"
+            val target = File(dir, "$name-$bytes" + (ext?.let { ".$it" } ?: ""))
             when {
-                target.length() == bytes -> { tmp.delete(); target }
+                deduplicate && target.length() == bytes -> { tmp.delete(); target }
                 tmp.renameTo(target) -> target
                 else -> { tmp.delete(); null }
             }
@@ -9784,6 +11926,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** fps livre (1–240) e, opcional, o fundo inicial em RGBA sRGB (nulo = preto). */
     fun newProject(width: Int, height: Int, fps: Double, title: String, background: FloatArray?, uiMode: Int = UI_MODE_COMPOSITION) {
+        if (!whenEngineReady { newProject(width, height, fps, title, background, uiMode) }) return
         if (!acceptsProjectChange()) return
         projectGeneration++
         launchProjectWork launch@{
@@ -9809,6 +11952,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     fun openProject(path: String) {
+        if (!whenEngineReady { openProject(path) }) return
         if (!acceptsProjectChange()) return
         // Projeto que já derrubou o app: só com a pessoa escolhendo "Recuperar".
         quarantined.firstOrNull { it.path == path }?.let { quarantinePrompt = it; return }
@@ -9818,6 +11962,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             // Marcador ANTES de o motor tocar no projeto; sai alguns segundos
             // depois de abrir (os primeiros quadros também são "abrir").
             withContext(Dispatchers.IO) { ProjectGuard.begin(app, ProjectGuard.Stage.OPEN, path) }
+            // 1.0.8 (erro 18): mídia por URI/cache vira cópia do app antes de abrir.
+            try {
+                withContext(Dispatchers.IO) { runCatching { migrateProjectMedia(path) } }
+            } finally { busyMessage = null }
             val code = withContext(Dispatchers.Default) { engine.loadProject(path) }
             if (code != 0) {
                 withContext(Dispatchers.IO) { ProjectGuard.end(app, ProjectGuard.Stage.OPEN) }
@@ -9842,6 +11990,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 if (notice and 2 != 0) add(appText(R.string.app_open_notice_partial))
                 if (notice and 4 != 0) add(appText(R.string.app_open_notice_old_version))
                 if (notice and 8 != 0) add(appText(R.string.app_open_notice_missing, missing))
+                // 1.0.8: URI que não abre mais (o motor não confere URI).
+                if (unreadableSources.isNotEmpty()) add(appText(R.string.media_missing_relink_hint, unreadableSources.size))
             }
             if (parts.isNotEmpty()) {
                 Log.w(TAG, "abertura com avisos: 0x${Integer.toHexString(notice)}")
@@ -10169,11 +12319,55 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun exportProjectBackup(target: Uri) {
+        if (!acceptsImport()) return
+        val app = getApplication<Application>()
+        busyMessage = appText(R.string.project_backup_saving)
+        launchImport {
+            val openPath = project.path?.takeIf { ready && it.isNotEmpty() }
+            val result = withContext(Dispatchers.IO) {
+                if (openPath != null) {
+                    val saveCode = saveBlocking(openPath, withThumbnail = false)
+                    if (saveCode != 0) return@withContext ProjectFile.BackupOutcome(saveCode)
+                }
+                val files = directories().projects.listFiles { file -> file.isFile && file.extension.equals("aurea", ignoreCase = true) }
+                    ?: return@withContext ProjectFile.BackupOutcome(ProjectFile.ERR_IO)
+                val entries = files.sortedBy { it.name }.map { it to (readMeta(it)?.title ?: it.nameWithoutExtension) }
+                ProjectFile.exportBackup(app, engine, entries, target)
+            }
+            when {
+                result.code != 0 -> {
+                    val reason = projectFileError(result.code)
+                    errorMessage = result.projectTitle?.let { appText(R.string.project_backup_project_failed, it, reason) } ?: reason
+                }
+                result.count == 0 -> showToast(appText(R.string.project_backup_empty))
+                else -> showToast(appText(R.string.project_backup_saved, result.count))
+            }
+        }
+    }
+
+    fun restoreProjectBackup(source: Uri) {
+        if (!acceptsImport()) return
+        val app = getApplication<Application>()
+        busyMessage = appText(R.string.project_backup_restoring)
+        launchImport {
+            val result = withContext(Dispatchers.IO) { ProjectFile.restoreBackup(app, engine, source, directories().projects) }
+            if (result.code != 0) {
+                errorMessage = if (result.code == ProjectFile.ERR_NOT_PROJECT) appText(R.string.project_backup_invalid) else projectFileError(result.code)
+                return@launchImport
+            }
+            refreshProjects()
+            com.aurea.aurea.effects.PluginRuntime.offerEmbedded(result.plugins)
+            showToast(appText(R.string.project_backup_restored, result.count))
+        }
+    }
+
     private fun projectFileError(code: Int): String = when (code) {
         ProjectFile.ERR_NOT_PROJECT -> appText(R.string.project_file_err_not_project)
         ProjectFile.ERR_NEWER -> appText(R.string.project_file_err_newer)
         ProjectFile.ERR_CORRUPT, ProjectFile.ERR_CHECKSUM -> appText(R.string.project_file_err_corrupt)
         ProjectFile.ERR_IO -> appText(R.string.project_file_err_unreadable)
+        ProjectFile.ERR_MISSING_MEDIA -> appText(R.string.project_backup_missing)
         else -> humanError(code)
     }
 
@@ -10321,12 +12515,21 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * Onde fica cada um está em [CacheStorage]; projetos nunca. Devolve os
      * bytes liberados (disco + memória do motor).
      */
-    fun clearCache(): Long {
-        var freed = 0L
-        for (k in storage.scan(exporter.busy)) freed += clearStorage(k.id)
-        freed += clearStorage(MEMORY)
-        main.post { showToast(appText(R.string.msg_cache_cleared, "%.1f".format(freed / (1024.0 * 1024.0)))) }
-        return freed
+    fun clearCache() {
+        // 1.0.6: fora da main. Aqui a main varria e apagava as pastas e, no fim,
+        // esperava o lifecycleLock — que a subida do motor segura durante o
+        // initialize (10–20 s compilando shaders em PowerVR): ANR no "Limpar
+        // cache" com o motor ainda subindo (vivo 1938, build 2222/2225).
+        viewModelScope.launch(Dispatchers.IO) {
+            var freed = 0L
+            runCatching {
+                for (k in storage.scan(exporter.busy)) freed += clearStorage(k.id)
+                freed += clearStorage(MEMORY)
+            }.onFailure { Log.w(TAG, "limpar cache falhou", it) }
+            withContext(Dispatchers.Main) {
+                showToast(appText(R.string.msg_cache_cleared, "%.1f".format(freed / (1024.0 * 1024.0))))
+            }
+        }
     }
 
     /**
@@ -10384,7 +12587,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     val isDrawingLayer: Boolean get() = isVectorLayer && vectorDoc?.drawing == true
 
     /** "Mão livre": camada de desenho nova, escolhida, e o editor de desenho. */
-    fun startDrawing() {
+    fun startDrawing(inScene: Boolean = false) {
         if (playing) pause()
         vectorTool = 0
         val id = engine.addDrawingLayer()
@@ -10392,6 +12595,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             errorMessage = appText(R.string.msg_nao_foi_possivel_criar_o_desenho, -id)
             return
         }
+        if (inScene) engine.setLayer3D(id, true)
         refreshNow()
         vectorGroup = 0
         vectorPath = 0
@@ -10423,6 +12627,28 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (!continuing) refreshNow()
         return r
     }
+
+    /**
+     * Arrasto de pontos (kind 0) ou de uma alça (1 entrada, 2 saída) do caminho
+     * escolhido no palco, de `from` a `to` em px da composição: o motor leva os
+     * dois ao plano da camada (3D: raio da câmera × plano) e aplica a regra do
+     * Editar pontos. `locks`: bit0 trava o ângulo, bit1 o comprimento.
+     */
+    fun dragVectorPathOnStage(kind: Int, points: IntArray, fromX: Float, fromY: Float, toX: Float, toY: Float,
+        locks: Int, continuing: Boolean): Int {
+        val id = primary ?: return -1
+        if (playing) pause()
+        val r = engine.dragVectorPathOnStage(id, vectorGroup, vectorPath, kind, points, fromX, fromY, toX, toY, locks, continuing)
+        refreshVector()
+        if (!continuing) refreshNow()
+        return r
+    }
+
+    /** Camada 3D de lado para a câmera: o dedo não acha o plano (aviso uma vez por arrasto). */
+    fun warnVectorPlaneEdgeOn() = showToast(appText(R.string.om_pts_3d_edge))
+
+    /** Pontos do caminho escolhido no palco (Engine::vector_path_stage_points). */
+    fun vectorStagePoints(): FloatArray? = primary?.let { engine.vectorPathStagePoints(it, vectorGroup, vectorPath) }
 
     /** Escolhe o contorno (caminho) do grupo atual sem soltar o ponto da faixa. */
     fun chooseContour(path: Int) {
@@ -10498,6 +12724,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         const val META_SUFFIX = ".meta.json"
         /** Quanto tempo depois de abrir um crash ainda conta como "ao abrir" (ProjectGuard). */
         const val OPEN_GUARD_MS = 5_000L
+        /** 1.0.8: motor que não ficou pronto em 30 s vira aviso na tela (era silêncio). */
+        const val ENGINE_SLOW_START_MS = 30_000L
         /** `kInvalidIndex` do C++: keyframe que não é de efeito. */
         const val NO_EFFECT = -1
         /** Dividir TOCANDO: quadros de atraso do cabeçote lido aqui que ainda contam (o motor decide). */
@@ -10529,6 +12757,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         const val TRIM_RUNNING_CRITICAL = 15
         const val TRIM_UI_HIDDEN = 20
         const val TRIM_COMPLETE = 80
+        /** AureaMCP fora do app: o motor dorme depois deste tempo sem chamadas de agente. */
+        const val AGENT_IDLE_MS = 3L * 60 * 1000
     }
 }
 
@@ -10537,13 +12767,25 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
  * que as decodifica em baixa prioridade. `get` devolve null enquanto a
  * miniatura não chegou; a UI redesenha quando `thumbnailGeneration` muda.
  */
+/** `LayerKind::Composition` (grupo / pré-composição). */
+internal const val LAYER_KIND_GROUP = 12
+
+/** 0.5.3: uma camada de DENTRO de um grupo aberto na timeline (o id só vale com [group]). */
+class GroupInnerRow(val group: Long, val row: LayerRow, val editable: Boolean) {
+    override fun equals(other: Any?): Boolean = other is GroupInnerRow && other.group == group &&
+        other.editable == editable && row.sameAs(other.row)
+    override fun hashCode(): Int = (group * 31 + row.id).hashCode()
+}
+
 class ThumbnailCache(private val engine: AureaEngine) {
     internal var epoch = 0L
         private set
     // Chave composta: o id da camada é `geração << 32 | índice`, e o antigo
     // `layer * 31 + frame` colidia entre camadas vizinhas (camada 0 no frame 31
     // = camada 1 no frame 0 → miniatura de outra camada).
-    private data class Key(val layer: Long, val frame: Int, val height: Int)
+    // 0.5.3: `group` != 0 = camada de dentro de um grupo aberto na timeline (os
+    // ids se repetem entre composições; o grupo faz parte da chave).
+    private data class Key(val layer: Long, val frame: Int, val height: Int, val group: Long = 0L)
 
     // Por BYTES (Fase 8B §12): 400 miniaturas de 96 px de altura em 16:9 já
     // passavam de 25 MB. Teto: 1/16 do heap do app, entre 8 e 24 MB.
@@ -10576,11 +12818,12 @@ class ThumbnailCache(private val engine: AureaEngine) {
     fun unalias(layer: Long) { owners.remove(layer) }
 
     /** Quem chama arredonda o frame para a grade de 250 ms do motor (a timeline pede um frame por balde). */
-    fun get(layer: Long, timelineFrame: Int, heightPx: Int): Bitmap? {
-        val key = Key(ownerOf(layer), timelineFrame, heightPx)
+    fun get(layer: Long, timelineFrame: Int, heightPx: Int, group: Long = 0L): Bitmap? {
+        val key = if (group == 0L) Key(ownerOf(layer), timelineFrame, heightPx) else Key(layer, timelineFrame, heightPx, group)
         cache.get(key)?.let { return it }
         buffer.clear()
-        val bytes = engine.queryThumbnail(layer, timelineFrame, heightPx, buffer, width)
+        val bytes = if (group == 0L) engine.queryThumbnail(layer, timelineFrame, heightPx, buffer, width)
+            else engine.queryGroupThumbnail(group, layer, timelineFrame, heightPx, buffer, width)
         if (bytes <= 0 || width[0] <= 0) return null
         buffer.rewind()
         return try {
@@ -10660,7 +12903,24 @@ data class Text3DInfo(
     val animationAmount: Float = .3f,
     val surfaceFinish: Int = 0,
     val separateGlyphs: Boolean = false,
+    /** 0.5.4: 0 Padrão (PBR), 1 Cartoon (cel + contorno; scene3d::kText3DStyleCartoon). */
+    val style: Int = 0,
+    val toonSideAuto: Boolean = true,
+    val toonSideColor: FloatArray = floatArrayOf(0.62f, 0.2f, 0.3f, 1f),
+    val toonHighlight: Float = 0.45f,
+    val outlineColor: FloatArray = floatArrayOf(0.106f, 0.098f, 0.176f, 1f),
+    /** Largura do contorno em px da composição (o valor parado; o ◆ fica na trilha). */
+    val outlineWidth: Float = 8f,
+    val helix: Boolean = false,
+    val helixRadius: Float = 2.25f,
+    val helixTurns: Float = 1.5f,
+    val helixPitch: Float = 1.1f,
+    val helixPhase: Float = 0f,
+    val tubular: Boolean = false,
+    val tubeRadius: Float = .045f,
 ) {
+    val cartoon: Boolean get() = style == STYLE_CARTOON
+
     fun toFields(): FloatArray = floatArrayOf(
         depth, alignment.toFloat(), color[0], color[1], color[2],
         if (bevel) 1f else 0f, bevelWidth, bevelDepth, bevelSegments.toFloat(), bevelRoundness,
@@ -10671,6 +12931,10 @@ data class Text3DInfo(
         bevelColor[0], bevelColor[1], bevelColor[2], bevelMetallic, bevelRoughness,
         animation.toFloat(), animationDuration, animationStagger, animationAmount,
         surfaceFinish.toFloat(), if (separateGlyphs) 1f else 0f,
+        style.toFloat(), if (toonSideAuto) 1f else 0f, toonSideColor[0], toonSideColor[1], toonSideColor[2],
+        toonHighlight, outlineColor[0], outlineColor[1], outlineColor[2], outlineWidth,
+        if (helix) 1f else 0f, helixRadius, helixTurns, helixPitch, helixPhase,
+        if (tubular) 1f else 0f, tubeRadius,
     )
 
     fun sameAs(o: Text3DInfo?): Boolean =
@@ -10685,10 +12949,19 @@ data class Text3DInfo(
             sideMetallic == o.sideMetallic && sideRoughness == o.sideRoughness &&
             bevelMetallic == o.bevelMetallic && bevelRoughness == o.bevelRoughness &&
             color.contentEquals(o.color) && emissive.contentEquals(o.emissive) &&
-            sideColor.contentEquals(o.sideColor) && bevelColor.contentEquals(o.bevelColor)
+            sideColor.contentEquals(o.sideColor) && bevelColor.contentEquals(o.bevelColor) &&
+            style == o.style && toonSideAuto == o.toonSideAuto && toonHighlight == o.toonHighlight &&
+            outlineWidth == o.outlineWidth && toonSideColor.contentEquals(o.toonSideColor) &&
+            outlineColor.contentEquals(o.outlineColor) &&
+            helix == o.helix && helixRadius == o.helixRadius && helixTurns == o.helixTurns &&
+            helixPitch == o.helixPitch && helixPhase == o.helixPhase &&
+            tubular == o.tubular && tubeRadius == o.tubeRadius
 
     companion object {
-        const val FIELDS = 35
+        const val FIELDS = 52
+        const val STYLE_CARTOON = 1
+        /** Material pronto que liga o Cartoon (scene3d::kText3DPresetCartoon). */
+        const val PRESET_CARTOON = 14
 
         fun of(content: String, f: FloatArray, fontPath: String = ""): Text3DInfo = Text3DInfo(
             content = content,
@@ -10711,6 +12984,19 @@ data class Text3DInfo(
             fontPath = fontPath, animation = f[29].toInt(), animationDuration = f[30],
             animationStagger = f[31], animationAmount = f[32],
             surfaceFinish = f[33].toInt(), separateGlyphs = f[34] >= .5f,
+            style = if (f.size > 44 && f[35] >= .5f) STYLE_CARTOON else 0,
+            toonSideAuto = f.size <= 44 || f[36] >= .5f,
+            toonSideColor = if (f.size > 44) floatArrayOf(f[37], f[38], f[39], 1f) else floatArrayOf(0.62f, 0.2f, 0.3f, 1f),
+            toonHighlight = if (f.size > 44) f[40] else 0.45f,
+            outlineColor = if (f.size > 44) floatArrayOf(f[41], f[42], f[43], 1f) else floatArrayOf(0.106f, 0.098f, 0.176f, 1f),
+            outlineWidth = if (f.size > 44) f[44] else 8f,
+            helix = f.getOrElse(45) { 0f } >= .5f,
+            helixRadius = f.getOrElse(46) { 2.25f },
+            helixTurns = f.getOrElse(47) { 1.5f },
+            helixPitch = f.getOrElse(48) { 1.1f },
+            helixPhase = f.getOrElse(49) { 0f },
+            tubular = f.getOrElse(50) { 0f } >= .5f,
+            tubeRadius = f.getOrElse(51) { .045f },
         )
     }
 }
@@ -10748,7 +13034,10 @@ enum class Text3DPreset(val labelRes: Int) {
     Block(R.string.pn_t3d_preset_block),
     Ice(R.string.pn_t3d_preset_ice),
     Stone(R.string.pn_t3d_preset_stone),
-    RoseGold(R.string.pn_t3d_preset_rose_gold);
+    RoseGold(R.string.pn_t3d_preset_rose_gold),
+    // 0.5.4: cel chapado + contorno (scene3d::kText3DPresetCartoon = 14).
+    Cartoon(R.string.pn_t3d_preset_cartoon),
+    InkPoster(R.string.pn_t3d_preset_ink_poster);
 
 }
 

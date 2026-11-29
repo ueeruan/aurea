@@ -40,6 +40,9 @@ enum class Home : u8 {
 enum class Field : u8 {
     None, SelBasedOn, SelShape, SelRandom, SelSeed, PathReverse, PathPerpendicular, PathForceAlign,
     PathMask, Grouping,
+    TrackType, CharRange,   ///< v70: tipo de tracking e intervalo de caracteres do animador
+    CharAlign,              ///< v72: alinhamento de caractere do animador (Character Change Type)
+    RenderOrder, CharBlend, ///< v72: "Mais opções" do texto: preenchimento e traço, mistura entre caracteres
 };
 
 enum class Conv : u8 {
@@ -182,6 +185,7 @@ struct ERule {
     const FixedValue* fixed = nullptr;
     u32 fixedCount = 0;
     PostFn post = nullptr;
+    bool paramsByNameOnly = false;  ///< Plugin revisions without a verified numeric schema.
 };
 
 /// Valores parados do AE (unidades do scripting) por número de parâmetro.
@@ -202,6 +206,8 @@ struct PostIn {
 [[nodiscard]] const ERule* find_effect_rule(std::string_view aeMatch) noexcept;
 /// Regra pelo nome exibido em inglês ("Gaussian Blur") — scripting.
 [[nodiscard]] const ERule* find_effect_rule_by_name(std::string_view name) noexcept;
+/// 1.0.8: só os apelidos de plugins de terceiros (nome no painel do AE).
+[[nodiscard]] const ERule* find_effect_rule_alias(std::string_view displayName) noexcept;
 /// O parâmetro do AE pela posição na interface (1..), pelo nome em inglês ou
 /// pelo matchName ("ADBE Gaussian Blur 2-0001"). 0 = não achou.
 [[nodiscard]] u16 effect_param_number(const ERule& r, std::string_view nameOrMatch) noexcept;
@@ -232,6 +238,7 @@ struct EffectAlias {
     /// = Scale Height). Aqui, o número do parâmetro (-NNNN) de cada posição;
     /// vazio = a ordem das regras da tabela.
     std::vector<u16> uiOrder;
+    std::vector<std::pair<std::string, u16>> importedParams;
 };
 [[nodiscard]] std::string rewrite_expression(std::string_view src, const std::vector<EffectAlias>& aliases);
 [[nodiscard]] bool iequals(std::string_view a, std::string_view b) noexcept;

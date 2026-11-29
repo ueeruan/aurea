@@ -19,6 +19,7 @@
 #include "aurea/expr/Expression.hpp"
 #include "aurea/project/Presets.hpp"
 #include "aurea/text/TextAnimator.hpp"
+#include "aurea/vector/Vector.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -32,19 +33,22 @@ namespace aurea::ae {
 namespace {
 constexpr usize kMaxItems = 400;
 
-void push_item(std::vector<SkipItem>& v, std::string kind, std::string name, std::string reason, u32 line) {
+void push_item(std::vector<SkipItem>& v, std::string kind, std::string name, std::string reason, u32 line,
+               const ImportReport& report) {
     for (const SkipItem& s : v)
-        if (s.kind == kind && s.name == name && s.reason == reason && s.line == line) return;
+        if (s.kind == kind && s.name == name && s.reason == reason && s.line == line &&
+            s.composition == report.targetComposition && s.layer == report.targetLayer) return;
     if (v.size() >= kMaxItems) return;
-    v.push_back(SkipItem{std::move(kind), std::move(name), std::move(reason), line});
+    v.push_back(SkipItem{std::move(kind), std::move(name), std::move(reason), line,
+        report.targetComposition, report.targetLayer, report.targetLayerName});
 }
 } // namespace
 
 void ImportReport::skip(std::string k, std::string n, std::string r, u32 line) {
-    push_item(skipped, std::move(k), std::move(n), std::move(r), line);
+    push_item(skipped, std::move(k), std::move(n), std::move(r), line, *this);
 }
 void ImportReport::note(std::string k, std::string n, std::string r, u32 line) {
-    push_item(notes, std::move(k), std::move(n), std::move(r), line);
+    push_item(notes, std::move(k), std::move(n), std::move(r), line, *this);
 }
 
 namespace {
@@ -93,6 +97,74 @@ std::string count_parts(const ImportReport& r) {
     add(r.expressions, "expressão", "expressões");
     return parts;
 }
+
+/// 1.0.8: textos conhecidos → código estável que as interfaces traduzem
+/// (strings_aeimport030.xml / AureaStrings.swift). Casa pelo começo do texto;
+/// `arg` = o que vem depois do prefixo vira o argumento (nome de arquivo etc.).
+struct KnownText { const char* prefix; const char* key; bool arg; };
+constexpr KnownText kMessages[] = {
+    {"Projeto do After Effects importado", "ae_msg_ok_aep", false},
+    {"Script do After Effects executado", "ae_msg_ok_jsx", false},
+    {"Preset do After Effects importado", "ae_msg_ok_ffx", false},
+    {"Nada do arquivo do After Effects", "ae_err_nothing", false},
+    {"Não foi possível salvar o novo projeto", "ae_err_save_failed", false},
+    {"Não foi possível preparar o arquivo do novo projeto", "ae_err_save_failed", false},
+    {"Não foi possível criar o projeto do After Effects", "ae_err_save_failed", false},
+    {"Não foi possível preparar as composições", "ae_err_save_failed", false},
+    {"Escolha um nome livre", "ae_err_name_taken", false},
+    {"Escolha um projeto .aep ou um pacote", "ae_err_choose_project", false},
+    {"Escolha um projeto .aep, um preset", "ae_err_choose_file", false},
+    {"Projeto do After Effects ilegível", "ae_err_aep_unreadable", false},
+    {"Preset do After Effects ilegível", "ae_err_ffx_unreadable", false},
+    {"Arquivo grande demais", "ae_err_too_big", false},
+    {"Script grande demais", "ae_err_too_big", false},
+    {"O arquivo .aep dentro do pacote excede", "ae_err_too_big", false},
+    {"Não foi possível ler o projeto .aep", "ae_err_too_big", false},
+    {"O conteúdo descompactado do projeto excede", "ae_err_too_big", false},
+    {"Não foi possível ler o pacote ou ele excede", "ae_err_too_big", false},
+    {"Nenhum arquivo escolhido", "ae_err_open_failed", false},
+    {"Não foi possível abrir o arquivo", "ae_err_open_failed", false},
+    {"Não foi possível ler o arquivo inteiro", "ae_err_open_failed", false},
+    {"Não foi possível abrir o ZIP ou RAR", "ae_err_archive_invalid", false},
+    {"Abra um projeto do Aurea", "ae_err_no_project", false},
+    {"Nenhum projeto aberto", "ae_err_no_project", false},
+    {"O projeto aberto mudou", "ae_err_project_changed", false},
+    {"O projeto aberto já tem 256 composições", "ae_err_comp_limit", false},
+    {"Salve o projeto do After Effects como .aep", "ae_err_aepx", false},
+    {"Script compilado (.jsxbin)", "ae_err_jsxbin", false},
+    {"O pacote não contém um projeto .aep", "ae_err_archive_no_aep", false},
+    {"Compressão do pacote não suportada", "ae_err_archive_compression", false},
+    {"Pacote inválido", "ae_err_archive_invalid", false},
+    {"O pacote contém um caminho", "ae_err_archive_invalid", false},
+    {"O arquivo selecionado pertence a um pacote protegido", "ae_err_archive_password", false},
+    {"Um arquivo dentro do pacote está incompleto", "ae_err_archive_corrupt", false},
+    {"Espaço insuficiente", "ae_err_no_space", false},
+    {"Não foi possível guardar as mídias originais", "ae_err_no_space", false},
+    {"Erro interno ao importar", "ae_err_internal", false},
+};
+constexpr KnownText kReasons[] = {
+    {"receita Looks incompleta ou inválida", "ae_reason_looks_invalid", false},
+    {"receita Looks ausente ou em formato ainda não suportado", "ae_reason_looks_missing", false},
+    {"ajuste do Looks ainda sem conversão completa", "ae_reason_looks_tool_partial", false},
+    {"efeito sem equivalente no Aurea", "ae_reason_effect_unknown", false},
+    {"parâmetro sem equivalente no Aurea", "ae_reason_param_unknown", false},
+    {"arquivo de origem ausente", "ae_reason_media_missing", false},
+    {"o documento de texto do AE", "ae_reason_text_document", false},
+    {"parâmetros aproximados", "ae_reason_params_approx", false},
+    {"parâmetros pela ordem da documentação do AE", "ae_reason_params_doc_order", false},
+    {"curva aproximada", "ae_reason_curve_defaults", false},
+    {"tipo ou fonte sem equivalente no Aurea", "ae_reason_layer_null", false},
+    {"o Aurea comporta até 256 composições", "ae_reason_comp_limit", false},
+    {"a pré-composição usa a si mesma", "ae_reason_comp_cycle", false},
+    {"variante de mídia vinculada: ", "ae_reason_media_variant", true},
+};
+
+template <usize N>
+const KnownText* known(const KnownText (&table)[N], std::string_view text) noexcept {
+    for (const KnownText& k : table)
+        if (text.substr(0, std::strlen(k.prefix)) == k.prefix) return &k;
+    return nullptr;
+}
 } // namespace
 
 std::string report_json(const ImportReport& r) {
@@ -114,6 +186,18 @@ std::string report_json(const ImportReport& r) {
             w.key("name").value(std::string_view(valid_utf8(s.name)));
             w.key("reason").value(std::string_view(valid_utf8(s.reason)));
             w.key("line").value(s.line);
+            if (s.composition && s.layer) {
+                const auto compId = std::to_string(s.composition), layerId = std::to_string(s.layer);
+                w.key("composition").value(std::string_view(compId));
+                w.key("layer").value(std::string_view(layerId));
+                w.key("layerName").value(std::string_view(valid_utf8(s.layerName)));
+            }
+            if (const KnownText* k = known(kReasons, s.reason)) {
+                w.key("reasonKey").value(std::string_view(k->key));
+                w.key("reasonArgs").begin_array();
+                if (k->arg) w.value(std::string_view(valid_utf8(std::string_view(s.reason).substr(std::strlen(k->prefix)))));
+                w.end_array();
+            }
             w.end_object();
         }
         w.end_array();
@@ -121,6 +205,14 @@ std::string report_json(const ImportReport& r) {
     list("skipped", r.skipped);
     list("notes", r.notes);
     w.key("message").value(std::string_view(valid_utf8(r.message)));
+    const KnownText* mk = r.messageKey.empty() ? known(kMessages, r.message) : nullptr;
+    const std::string_view messageKey = !r.messageKey.empty() ? std::string_view(r.messageKey) : mk ? std::string_view(mk->key) : std::string_view();
+    if (!messageKey.empty()) {
+        w.key("messageKey").value(messageKey);
+        w.key("messageArgs").begin_array();
+        for (const std::string& a : r.messageArgs) w.value(std::string_view(valid_utf8(a)));
+        w.end_array();
+    }
     w.end_object();
     return w.str();
 }
@@ -136,7 +228,8 @@ void finish_report(ImportReport& r) {
         return;
     }
     const std::string parts = count_parts(r);
-    std::string m = r.kind == "jsx" ? "Script do After Effects executado" : "Preset do After Effects importado";
+    std::string m = r.kind == "aep" ? "Projeto do After Effects importado"
+                    : r.kind == "jsx" ? "Script do After Effects executado" : "Preset do After Effects importado";
     m += parts.empty() ? "." : ": " + parts + ".";
     if (!r.skipped.empty())
         m += " " + std::to_string(r.skipped.size()) + (r.skipped.size() == 1 ? " item ficou de fora." : " itens ficaram de fora.");
@@ -250,6 +343,8 @@ f32* home_ptr(Layer& l, const Channel& c) noexcept {
         case TrackProperty::MaskParam:
             if (Mask* m = mask_of(l, c.ei)) return c.pi == 0 ? &m->feather : c.pi == 1 ? &m->expansion : &m->opacity;
             return nullptr;
+        case TrackProperty::VectorParam:   // grupo da camada vetorial (conteúdo de camada de forma do AE)
+            return c.ei < l.shape.vector.groups.size() ? vector::param_ref(l.shape.vector.groups[c.ei], c.pi) : nullptr;
         default:
             return transform_field(l, c.prop);
     }
@@ -310,6 +405,11 @@ void set_field(WriteCtx& w, Layer& l, const Channel& c, f32 v) {
         case Field::PathForceAlign: l.text.pathForceAlign = v > 0.5f; l.text.pathLegacyLayout = false; break;
         case Field::PathMask: w.pendingPathMask = static_cast<i32>(std::lround(v)); break;
         case Field::Grouping: w.pendingGrouping = static_cast<i32>(std::lround(v)); break;
+        case Field::TrackType: if (a) a->trackingType = static_cast<u8>(std::clamp(v, 0.0f, 2.0f)); break;
+        case Field::CharRange: if (a) a->charRange = v > 0.5f ? 1 : 0; break;
+        case Field::CharAlign: if (a) a->charAlign = static_cast<u8>(std::clamp(v, 0.0f, 3.0f)); break;
+        case Field::RenderOrder: l.text.renderOrder = static_cast<u8>(std::clamp(v, 0.0f, 2.0f)); break;
+        case Field::CharBlend: l.text.interCharBlend = static_cast<u16>(std::clamp(v, 0.0f, static_cast<f32>(kLastBlendMode))); break;
         case Field::None: break;
     }
 }
@@ -338,6 +438,11 @@ f32 home_value(const Layer& l, const Channel& c) noexcept {
             case Field::PathReverse: return l.text.pathReverse ? 1.0f : 0.0f;
             case Field::PathPerpendicular: return l.text.pathPerpendicular ? 1.0f : 0.0f;
             case Field::PathForceAlign: return l.text.pathForceAlign ? 1.0f : 0.0f;
+            case Field::TrackType: return a ? a->trackingType : 2.0f;
+            case Field::CharRange: return a ? a->charRange : 0.0f;
+            case Field::CharAlign: return a ? a->charAlign : 3.0f;
+            case Field::RenderOrder: return l.text.renderOrder;
+            case Field::CharBlend: return l.text.interCharBlend;
             default: return 0.0f;
         }
     }
@@ -385,7 +490,7 @@ void write_static(WriteCtx& w, const Binding& b, const std::vector<f64>& v, bool
 u32 write_keys(WriteCtx& w, const Binding& b, const std::vector<Key>& keys, bool fromFile) {
     if (!w.layer || !b.ok() || keys.empty()) return 0;
     Layer& l = *w.layer;
-    if (keys.size() == 1) {
+    if (keys.size() == 1 && !w.compTime) {
         write_static(w, b, keys.front().value, fromFile);
         return 0;
     }
@@ -466,6 +571,14 @@ u32 write_keys(WriteCtx& w, const Binding& b, const std::vector<Key>& keys, bool
                 kf.easePower = 1;
             }
             ++written;
+        }
+        // Lote K: bézier automática/contínua e vagante do AE. Marcadas DEPOIS de
+        // gravar todos os keys: as alças do arquivo valem como vieram (a
+        // resolução automática só roda na próxima edição).
+        for (const Key& k : keys) {
+            if (!k.temporal) continue;
+            const u32 at = t.find_exact(FrameIndex{w.local_frame(k.time)});
+            if (at != kInvalidIndex) t.keys[at].flags = static_cast<u8>(k.temporal & kKeyFlagMask);
         }
         // O campo parado acompanha o primeiro keyframe (se a pessoa tirar os
         // keyframes depois, fica um valor que o arquivo tinha).
@@ -615,6 +728,21 @@ constexpr i8 kBasedOnMap[] = {-1, 0, 0, 1, 2};
 constexpr i8 kShapeMap[] = {-1, 0, 1, 2, 3, 4, 5};
 /// Agrupamento da âncora (1 letra, 2 palavra, 3 linha, 4 tudo).
 constexpr i8 kGroupingMap[] = {-1, 0, 1, 2, -1};
+/// Tipo de tracking do AE (1 antes e depois, 2 antes, 3 depois) → Aurea (0..2).
+constexpr i8 kTrackTypeMap[] = {-1, 0, 1, 2};
+/// Intervalo de caracteres do AE (1 maiúsculas e dígitos, 2 Unicode completo).
+constexpr i8 kCharRangeMap[] = {-1, 0, 1};
+/// Alinhamento de caractere do AE ("ADBE Text Character Change Type": 1 esquerda
+/// ou topo, 2 centro, 3 direita ou base, 4 ajustar kerning) → Aurea (0..3). O
+/// nome vem da ordem do grupo (Tracking, Change Type, Range, Replace, Offset é a
+/// ordem da interface: Alinhamento, Intervalo, Valor, Deslocamento de caractere).
+constexpr i8 kCharAlignMap[] = {-1, 0, 1, 2, 3};
+/// Preenchimento e traço do AE (1 paleta por caractere, 2 preenchimentos sobre os
+/// traços, 3 traços sobre os preenchimentos) → TextData::renderOrder (1, 0, 2).
+constexpr i8 kRenderOrderMap[] = {-1, 1, 0, 2};
+/// Mistura entre caracteres do AE (menu com os separadores "(-" contando posição,
+/// como nos menus de efeito do AE; inferido, não medido) → BlendMode do Aurea.
+constexpr i8 kCharBlendMap[] = {-1, 0, 31, -1, 6, 3, 21, 9, -1, 1, 7, 4, 20, 8, -1, 5, 11, 10, 26, 19, 27, 33, -1, 12, 13, -1, 14, 15, 16, 17};
 
 } // namespace
 
@@ -721,20 +849,49 @@ Binding bind_text_property(const Layer& l, u32 a, std::string_view m) {
     } else if (m == "ADBE Text Character Offset") {
         b.ch = {text_ch(a, kCharOffset, 0)};
         b.textProps = kTextPropCharOffset;
-    } else if (m == "ADBE Text Track Type" || m == "ADBE Text Character Range" || m.substr(0, 11) == "ADBE 3DText") {
+    } else if (m == "ADBE Text Character Replace" || m == "ADBE Text Character Value") {
+        // v70: Valor de caractere (o código Unicode que troca a letra).
+        Channel c = text_ch(a, kAnimCharValue, 0);
+        c.lo = 0.0; c.hi = 1114111.0;
+        b.ch = {c};
+        b.textProps = kTextPropCharValue;
+    } else if (m == "ADBE Text Track Type") {
+        b.ch = {field_ch(Field::TrackType, a, 0, Conv::Enum)};
+        b.ch[0].map = kTrackTypeMap; b.ch[0].mapN = 4;
+    } else if (m == "ADBE Text Character Range") {
+        b.ch = {field_ch(Field::CharRange, a, 0, Conv::Enum)};
+        b.ch[0].map = kCharRangeMap; b.ch[0].mapN = 3;
+    } else if (m.substr(0, 11) == "ADBE 3DText") {
         b.unsupported = "~";
     } else if (m == "ADBE Text Anchor Point 3D" || m == "ADBE Text Anchor Point") {
         b.unsupported = "ponto de âncora por caractere do animador";
     } else if (m == "ADBE Text Fill Opacity" || m == "ADBE Text Stroke Opacity") {
-        b.unsupported = "opacidade do preenchimento/contorno do animador";
-    } else if (m.find("Hue") != std::string_view::npos || m.find("Saturation") != std::string_view::npos ||
-               m.find("Brightness") != std::string_view::npos) {
-        b.unsupported = "matiz/saturação/brilho do animador";
-    } else if (m == "ADBE Text Line Spacing" || m == "ADBE Text Line Anchor") {
-        b.unsupported = "espaçamento/âncora de linha do animador";
-    } else if (m == "ADBE Text Character Change Type" || m == "ADBE Text Character Replace" ||
-               m == "ADBE Text Character Value") {
-        b.unsupported = "troca de caractere do animador (o Aurea só desloca)";
+        const bool fill = m == "ADBE Text Fill Opacity";
+        Channel c = text_ch(a, fill ? kAnimFillOpacity : kAnimStrokeOpacity, 0);
+        c.lo = 0.0; c.hi = 100.0;
+        b.ch = {c};
+        b.textProps = fill ? kTextPropFillOpacity : kTextPropStrokeOpacity;
+    } else if (m == "ADBE Text Fill Hue" || m == "ADBE Text Fill Saturation" || m == "ADBE Text Fill Brightness" ||
+               m == "ADBE Text Stroke Hue" || m == "ADBE Text Stroke Saturation" || m == "ADBE Text Stroke Brightness") {
+        // Matiz em graus; saturação e brilho em −100..100 %, como no Aurea.
+        const bool fill = m.substr(0, 14) == "ADBE Text Fill";
+        const bool hue = m.find("Hue") != std::string_view::npos, sat = m.find("Saturation") != std::string_view::npos;
+        Channel c = text_ch(a, fill ? (hue ? kAnimFillHue : sat ? kAnimFillSaturation : kAnimFillBrightness)
+                                    : (hue ? kAnimStrokeHue : sat ? kAnimStrokeSaturation : kAnimStrokeBrightness), 0);
+        if (!hue) { c.lo = -100.0; c.hi = 100.0; }
+        b.ch = {c};
+        b.textProps = fill ? kTextPropFillHsb : kTextPropStrokeHsb;
+    } else if (m == "ADBE Text Line Spacing") {
+        b.dims = 2;
+        b.ch = {text_ch(a, kAnimLineSpacingX, 0), text_ch(a, kAnimLineSpacingY, 1)};
+        b.textProps = kTextPropLineSpacing;
+    } else if (m == "ADBE Text Line Anchor") {
+        b.ch = {text_ch(a, kAnimLineAnchor, 0)};
+        b.textProps = kTextPropLineAnchor;
+    } else if (m == "ADBE Text Character Change Type") {
+        // v72: Character Alignment (a letra trocada na vaga da original ou o kerning refeito).
+        b.ch = {field_ch(Field::CharAlign, a, 0, Conv::Enum)};
+        b.ch[0].map = kCharAlignMap; b.ch[0].mapN = 5;
     } else {
         b.unsupported = "propriedade de animador de texto sem equivalente";
     }
@@ -945,8 +1102,15 @@ Binding bind_text_more(const Layer& l, std::string_view m) {
     } else if (m == "ADBE Text Anchor Point Align") {
         b.dims = 2;
         b.unsupported = "alinhamento do agrupamento (Grouping Alignment)";
-    } else if (m == "ADBE Text Render Order" || m == "ADBE Text Character Blend Mode") {
-        b.unsupported = "~";
+    } else if (m == "ADBE Text Render Order") {
+        Channel c = field_ch(Field::RenderOrder, kInvalidIndex, 0, Conv::Enum);
+        c.map = kRenderOrderMap; c.mapN = 4;
+        b.ch = {c};
+    } else if (m == "ADBE Text Character Blend Mode") {
+        // v72: Inter-Character Blending.
+        Channel c = field_ch(Field::CharBlend, kInvalidIndex, 0, Conv::Enum);
+        c.map = kCharBlendMap; c.mapN = static_cast<u8>(sizeof(kCharBlendMap));
+        b.ch = {c};
     } else {
         b.unsupported = "opção de texto sem equivalente";
     }
@@ -1092,7 +1256,13 @@ std::string rewrite_expression(std::string_view src, const std::vector<EffectAli
                         for (const EffectAlias* h : hits) {
                             if (!h->rule) continue;
                             u16 ae = 0;
-                            if (byName) ae = effect_param_number(*h->rule, trim_name(pname));
+                            if (byName) {
+                                const std::string param = trim_name(pname);
+                                for (const auto& [original, mapped] : h->importedParams) {
+                                    if (iequals(original, param)) { ae = mapped; break; }
+                                }
+                                if (!ae) ae = effect_param_number(*h->rule, param);
+                            }
                             else if (!h->uiOrder.empty()) ae = num >= 1 && num <= h->uiOrder.size() ? h->uiOrder[num - 1] : 0;
                             else if (hits.size() == 1) ae = effect_param_by_position(*h->rule, num);
                             const char* id = ae ? aurea_param_for(*h->rule, ae) : nullptr;

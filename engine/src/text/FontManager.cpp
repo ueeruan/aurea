@@ -8,9 +8,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
+#include <mutex>
 #include <vector>
 
 namespace aurea::text {
@@ -44,6 +47,33 @@ std::string decode_name(const u8* p, u16 len, u16 platform) {
     } else {
         for (u16 i = 0; i < len; ++i) out += static_cast<char>(p[i] < 0x80 ? p[i] : '?');
     }
+    return out;
+}
+
+// 1.0.6: nome de família/estilo vem do arquivo da fonte (tabela 'name'): um
+// estilo com TAB ou quebra de linha partia a linha que a JNI entrega ao
+// Kotlin (nativeListFonts, 8 campos com TAB, uma fonte por linha) e criava
+// uma face fantasma com chave repetida no navegador de fontes. Controles
+// viram espaço, bytes que não são UTF-8 válido viram '?', espaços nas pontas
+// e repetidos saem. Vale para Android e iOS (o motor é o mesmo).
+std::string clean_font_name(const std::string& in) {
+    std::string out;
+    out.reserve(in.size());
+    const auto* s = reinterpret_cast<const unsigned char*>(in.data());
+    const size_t n = in.size();
+    auto push_space = [&] { if (!out.empty() && out.back() != ' ') out.push_back(' '); };
+    for (size_t i = 0; i < n;) {
+        const unsigned char c = s[i];
+        if (c < 0x20 || c == 0x7F) { push_space(); ++i; continue; }
+        if (c < 0x80) { if (c == ' ') push_space(); else out.push_back(static_cast<char>(c)); ++i; continue; }
+        size_t len = (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+        bool ok = len != 0 && i + len <= n && !(c == 0xC0 || c == 0xC1);
+        for (size_t k = 1; ok && k < len; ++k) ok = (s[i + k] & 0xC0) == 0x80;
+        if (!ok) { out.push_back('?'); ++i; continue; }
+        out.append(in, i, len);
+        i += len;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
     return out;
 }
 
@@ -203,8 +233,9 @@ bool read_font_info(const std::string& path, FontEntry& out) {
             }
         }
     }
-    out.family = !fam16.empty() ? fam16 : fam1;
-    out.style = !sub17.empty() ? sub17 : (!sub2.empty() ? sub2 : "Regular");
+    out.family = clean_font_name(!fam16.empty() ? fam16 : fam1);
+    out.style = clean_font_name(!sub17.empty() ? sub17 : sub2);
+    if (out.style.empty()) out.style = "Regular";
     out.weight = 400;
     out.italic = false;
     // Omega conteúdo (área 06): classe IBM, PANOSE e faixas Unicode (OS/2),
@@ -244,7 +275,7 @@ bool read_font_info(const std::string& path, FontEntry& out) {
         if (read_at(f, cmapOff, cmap.data(), cmap.size())) out.scripts = scripts_from_cmap(cmap);
     }
     std::fclose(f);
-    if (out.family.empty()) out.family = std::filesystem::path(path).stem().string();
+    if (out.family.empty()) out.family = clean_font_name(std::filesystem::path(path).stem().string());
     out.category = font_category(familyClass, panose, fixedPitch, out.family);
     if (out.scripts == 0) out.scripts = kScriptLatin;
     out.path = path;
@@ -276,13 +307,17 @@ void FontManager::set_path_resolver(std::function<std::string(const std::string&
     resolver_ = std::move(fn);
 }
 
-void FontManager::scan_locked() {
-    if (scanned_) return;
-    scanned_ = true;
-    std::vector<std::string> dirs = dirs_;
+namespace {
+std::vector<std::string> system_font_dirs(std::vector<std::string> dirs) {
     if (dirs.empty()) dirs = {"/system/fonts", "/product/fonts", "C:/Windows/Fonts", "/System/Library/Fonts", "/Library/Fonts"};
+    return dirs;
+}
+
+// Lê o cabeçalho de cada arquivo de fonte das pastas do SISTEMA (centenas de
+// arquivos: a parte cara da varredura). Não toca no gerenciador.
+std::vector<FontEntry> read_system_fonts(const std::vector<std::string>& dirs) {
+    std::vector<FontEntry> found;
     std::error_code ec;
-    usize before = entries_.size();
     for (const std::string& d : dirs) {
         for (std::filesystem::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
@@ -290,11 +325,49 @@ void FontManager::scan_locked() {
             std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             if (ext != ".ttf" && ext != ".otf" && ext != ".ttc") continue;
             FontEntry e;
-            if (read_font_info(it->path().string(), e)) entries_.push_back(std::move(e));
+            if (read_font_info(it->path().string(), e)) found.push_back(std::move(e));
         }
         ec.clear();
     }
-    AUREA_LOG_INFO("fontes do sistema: %zu", entries_.size() - before);
+    return found;
+}
+
+// 0.5.3: as fontes do sistema lidas adiantado (FontManager::prewarm), para as
+// pastas em `dirs`. A varredura de verdade (scan_locked) usa isto em vez de ler
+// os arquivos de novo; se ainda não ficou pronto, ela lê como sempre leu.
+struct PrewarmedSystemFonts {
+    std::mutex mutex;
+    bool ready = false;
+    std::vector<std::string> dirs;
+    std::vector<FontEntry> fonts;
+};
+PrewarmedSystemFonts& prewarmed_system_fonts() {
+    static PrewarmedSystemFonts p;
+    return p;
+}
+} // namespace
+
+void FontManager::scan_locked() {
+    if (scanned_) return;
+    scanned_ = true;
+    const auto started = std::chrono::steady_clock::now();
+    const std::vector<std::string> dirs = system_font_dirs(dirs_);
+    std::error_code ec;
+    usize before = entries_.size();
+    bool adiantado = false;
+    {
+        PrewarmedSystemFonts& p = prewarmed_system_fonts();
+        std::lock_guard<std::mutex> lock(p.mutex);
+        if (p.ready && p.dirs == dirs) {
+            entries_.insert(entries_.end(), p.fonts.begin(), p.fonts.end());
+            adiantado = true;
+        }
+    }
+    if (!adiantado) {
+        std::vector<FontEntry> found = read_system_fonts(dirs);
+        entries_.insert(entries_.end(), std::make_move_iterator(found.begin()), std::make_move_iterator(found.end()));
+    }
+    AUREA_LOG_INFO("fontes do sistema: %zu%s", entries_.size() - before, adiantado ? " (lidas adiantado)" : "");
     // Importadas em sessões anteriores: o arquivo ficou na pasta do app, mas o
     // registro era só em memória — sumiam da lista ao reabrir.
     before = entries_.size();
@@ -315,7 +388,37 @@ void FontManager::scan_locked() {
         }
         ec.clear();
     }
-    AUREA_LOG_INFO("fontes importadas: %zu", entries_.size() - before);
+    AUREA_LOG_INFO("fontes importadas: %zu (varredura inteira em %.1f ms)", entries_.size() - before,
+                   std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
+}
+
+// 0.5.3: a varredura das pastas de fonte do sistema acontecia inteira na 1ª busca
+// de fonte por FAMÍLIA (ou na lista de fontes), na thread que perguntou; no editor
+// era a de render, no preparo do quadro, com o modelo travado. O motor chama isto
+// num worker logo depois de abrir: a leitura dos arquivos do sistema roda adiantada
+// e FORA da trava do gerenciador. A lista do gerenciador não muda aqui: quem monta
+// `entries_` continua sendo scan_locked, no mesmo momento e na mesma ordem de antes
+// (a ordem decide o desempate entre fontes de mesma família e peso).
+void FontManager::prewarm() {
+    std::vector<std::string> dirs;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (scanned_) return;
+        dirs = system_font_dirs(dirs_);
+    }
+    PrewarmedSystemFonts& p = prewarmed_system_fonts();
+    {
+        std::lock_guard<std::mutex> lock(p.mutex);
+        if (p.ready && p.dirs == dirs) return;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    std::vector<FontEntry> found = read_system_fonts(dirs);
+    AUREA_LOG_INFO("fontes do sistema lidas adiantado: %zu em %.1f ms", found.size(),
+                   std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
+    std::lock_guard<std::mutex> lock(p.mutex);
+    p.dirs = std::move(dirs);
+    p.fonts = std::move(found);
+    p.ready = true;
 }
 
 std::vector<FontEntry> FontManager::list() {
@@ -377,14 +480,23 @@ std::shared_ptr<const Font> FontManager::font_for(const TextData& t) {
         if (auto f = load(real)) return f;
     }
     if (!t.fontFamily.empty()) {
+        int generic = -1;
+        if (t.fontFamily == "serif") generic = kFontSerif;
+        else if (t.fontFamily == "monospace") generic = kFontMono;
+        else if (t.fontFamily == "sans-serif") generic = kFontSans;
         std::string best;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             scan_locked();
             int bestScore = 1 << 30;
             for (const FontEntry& e : entries_) {
-                if (e.family != t.fontFamily) continue;
-                const int score = std::abs(static_cast<int>(e.weight) - static_cast<int>(t.fontWeight)) + (e.italic != t.fontItalic ? 1000 : 0);
+                const bool exact = e.family == t.fontFamily;
+                if (!exact && (e.imported || e.category != generic)) continue;
+                // Para famílias genéricas, preserve letras latinas na face
+                // base. Outras escritas podem usar o fallback do layout.
+                const int familyScore = exact ? 0 : ((e.scripts & kScriptLatin) ? 2000 : 4000);
+                const int score = familyScore + std::abs(static_cast<int>(e.weight) - static_cast<int>(t.fontWeight))
+                    + (e.italic != t.fontItalic ? 1000 : 0);
                 if (score < bestScore) { bestScore = score; best = e.path; }
             }
         }

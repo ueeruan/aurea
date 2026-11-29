@@ -570,6 +570,25 @@ enum AureaColors {
     static var fxListIcon: Color { AureaTheme.palette.fx.listIcon }
     static var fxTextSecondary: Color { AureaTheme.palette.fx.textSecondary }
     static var fxScrim: Color { AureaTheme.palette.fx.scrim }
+    // 1.0.8 visual minimalista: tons derivados do texto e do destaque (par do AureaTokens.kt).
+    /// Ícone das colunas do painel em repouso (texto a 75 %).
+    static var railIconInk: Color { text.opacity(0.75) }
+    /// Rótulo da linha de parâmetro em repouso (texto a 85 %).
+    static var fxLabelInk: Color { text.opacity(0.85) }
+    /// Realce suave do rótulo ativo (destaque a 14 %).
+    static var fxLabelLit: Color { accent.opacity(0.14) }
+    /// Fio de 1 pt (texto a 12 %): sublinhado do valor e borda das escolhas.
+    static var fxHairline: Color { text.opacity(0.12) }
+    /// Segmento escolhido (destaque a 22 %).
+    static var fxSegmentPick: Color { accent.opacity(0.22) }
+    /// Sombra do polegar do slider (preto a 25 %).
+    static let fxThumbShadow = Color.black.opacity(0.25)
+    /// Halo do polegar enquanto arrasta (destaque a 18 %).
+    static var fxThumbHalo: Color { accent.opacity(0.18) }
+    /// Contorno fino da escolha acesa (destaque a 50 %): vagas do editor de curva.
+    static var fxPickLine: Color { accent.opacity(0.5) }
+    /// Grade do gráfico de curva (branco 6 %).
+    static let curveGridLine = Color.white.opacity(0.06)
     // Omega conteúdo (área 06): papéis dos editores de conteúdo (ver `AureaContentRoles`;
     // par dos `AureaColors.Content*` do AureaTokens.kt).
     static var contentStyleBar: Color { AureaTheme.palette.content.styleBar }
@@ -1028,10 +1047,10 @@ enum AureaDims {
     static let railModeRadius: CGFloat = 8
     static let railModeStroke: CGFloat = 1.5
     static let railMoreDot: CGFloat = 6
-    /// O ponto do `⋯` aceso, medido da referência (o `padding(start: 26,
-    /// bottom: 16)` do Android sobre um alvo de 44).
-    static let railMoreDotX: CGFloat = 13
-    static let railMoreDotY: CGFloat = -9
+    /// O ponto do `⋯` aceso (o `padding(start: 22, bottom: 14)` do Android sobre
+    /// um alvo de 44; 1.0.8: acompanha o ícone de 21, antes 13 / −9).
+    static let railMoreDotX: CGFloat = 11
+    static let railMoreDotY: CGFloat = -7
     static let chromeButtonW: CGFloat = 40
     static let chromeButtonH: CGFloat = 44
     static let chromeGlyph: CGFloat = 21
@@ -1377,11 +1396,8 @@ struct ClipTone {
 // =============================================================================
 // As alturas das zonas do editor — porte literal de `EditorLayout` do Android.
 //
-//  A regra que a casca A.01 cobrava: abrir painel, adicionar ou trocar de aba
-//  NUNCA move o preview. O painel tira espaço da TIMELINE, e a timeline nunca
-//  fica abaixo do piso. No iOS isso também é o que mantém o CAMetalLayer com o
-//  mesmo tamanho durante um arrasto (redimensionar o drawable a cada gesto
-//  custaria uma recriação de swapchain).
+//  O inspetor reserva uma zona inferior mais alta. A prévia mantém a altura
+//  ao trocar as abas do inspetor, preservando também a faixa de foco da timeline.
 // =============================================================================
 enum SheetContent { case none, hint, dock, panel, curve, batch, adding, addBar }
 
@@ -1409,8 +1425,8 @@ struct EditorMetrics {
 /// Omega fundação (F6, geometria da referência; par do `EditorLayout.kt`): no
 /// telefone em retrato o topo tem 42, o transporte 46 e embaixo fica uma ZONA
 /// FIXA de 280 (timeline + barra de adicionar, ou a timeline com o painel da
-/// camada de 200 por cima). A prévia é o resto e NUNCA muda de altura ao abrir
-/// ou fechar painel. 0.3.3: a divisa arrastável volta (`preferred`, ver `solve`).
+/// camada de 200 por cima). A prévia é o resto. O inspetor aberto reserva mais
+/// espaço para os controles. A divisa ajusta a altura via `preferred`.
 /// O largo fica.
 enum EditorLayout {
     /// Barra superior da referência (botões de 40 com alvo de 44+).
@@ -1434,9 +1450,8 @@ enum EditorLayout {
     static let addContentHeight: CGFloat = 193
     /// Altura do conteúdo do adicionar nesta geometria (nunca maior que a timeline à vista).
     static func addContent(_ m: EditorMetrics) -> CGFloat { min(addContentHeight, m.timeline) }
-    // 0.3.3 barra: altura nominal do bloco da grade do "+" (par de `ADD_BAR_GRID_HEIGHT`):
-    // margem 4 + bloco 7 + cartão 8 + 2 fileiras de (ladrilho 46 + 4 + nome 15) + 6 + 8 + 7 + 4.
-    static let addBarGridHeight: CGFloat = 174 // = 4 + 7 + 8 + 2 × (46 + 4 + 15) + 6 + 8 + 7 + 4
+    // Altura nominal do menu de categorias extras, em fonte padrão.
+    static let addBarGridHeight: CGFloat = 180
     /// Doca da camada, compacta (EditorLayout.kt `DOCK`): fileira rápida de
     /// ícones e fichas baixas; a altura é a do conteúdo.
     static let dockQuick: CGFloat = 48
@@ -1453,8 +1468,10 @@ enum EditorLayout {
     static let layerPanelHeight: CGFloat = 200
     /// O que sobra da timeline com o painel aberto: régua 42 + uma linha.
     static let timelineFocus: CGFloat = 80
-    /// O painel cresce com a fonte do sistema: 200 em 1×, 240 em 2×.
+    /// A zona da camada cresce com a fonte do sistema: 200 em 1×, 240 em 2×.
     static func layerPanel(fontScale: CGFloat = 1) -> CGFloat { layerPanelHeight + 40 * (min(max(fontScale, 1), 2) - 1) }
+    /// Espaço adicional para cabeçalho, abas e controles do inspetor aberto.
+    private static let inspectorExtra: CGFloat = 72
     /// 0.3.6: o teto dos painéis de propriedade (par do `EditorLayout.panelMax` do Android):
     /// com a divisa no alto (ou a Edição numa tela alta) o painel ocupava a zona inteira;
     /// passando disso, a timeline fica com o resto. Cresce com a fonte.
@@ -1495,17 +1512,17 @@ enum EditorLayout {
     static func maxPreview(_ total: CGFloat) -> CGFloat { max(previewMin, workspace(total) - zoneMin) }
 
     /// O retrato do telefone (e do tablet em pé): prévia = área − 42 − 46 − zona,
-    /// igual em todos os `SheetContent`. Dentro da zona: `.addBar` = timeline (210)
+    /// com 72 pt a mais na zona inferior ao abrir `.panel`. Dentro da zona: `.addBar` = timeline (210)
     /// + barra (70) embaixo; `.dock`, `.panel`, `.curve` = timeline na zona inteira
-    /// e a folha (200) POR CIMA (`overlay`; ficam 80 de timeline); `.none` = só a
+    /// e a folha sobreposta (`overlay`; ficam 80 de timeline); `.none` = só a
     /// timeline; `.hint`, `.batch`, `.adding` = empilhados embaixo dela. Tela baixa
     /// demais: a prévia fica no piso e a zona encolhe (a soma é sempre a altura).
     /// 0.3.3 recursos: `preferred` > 0 é a altura da prévia escolhida arrastando a
     /// divisa (guardada no aparelho), de `previewMin` até `maxPreview`: a zona cresce
     /// (mais timeline) ou encolhe até `zoneMin`. O painel da camada (`.dock`,
     /// `.panel`, `.curve`) e o adicionar aberto precisam da zona inteira: com a prévia
-    /// maior que a automática, ela devolve o espaço enquanto eles estão abertos (como
-    /// na 0.3.2). Sem preferência, a prévia é a automática (área − 42 − 46 − 280).
+    /// maior que a automática, ela devolve o espaço enquanto eles estão abertos.
+    /// Sem preferência, a prévia ocupa o espaço que sobra da zona automática.
     /// `width` e `aspect` ficam para quem já chamava. Par do `EditorLayout.solve`.
     static func solve(total: CGFloat, content: SheetContent, fullscreen: Bool,
                       width: CGFloat = 0, aspect: CGFloat = 0, preferred: CGFloat = 0, dockRows: Int = 2, fontScale: CGFloat = 1) -> EditorMetrics {
@@ -1517,7 +1534,8 @@ enum EditorLayout {
         let panel = layerPanel(fontScale: fontScale)
         let focus = timelineFocusHeight(fontScale: fontScale)
         let previewFloor = min(previewMin, ws * 0.25)
-        let automatic = min(max(previewFloor, ws - bottomZone(fontScale: fontScale)), ws)
+        let targetZone = bottomZone(fontScale: fontScale) + (content == .panel ? inspectorExtra : 0)
+        let automatic = min(max(previewFloor, ws - targetZone), ws)
         // 0.3.3 recursos: a altura arrastada na divisa (0 = automática).
         let chosen: CGFloat = preferred > 0 && preferred.isFinite
             ? min(min(max(preferred, previewFloor), max(previewFloor, ws - zoneMin)), ws)

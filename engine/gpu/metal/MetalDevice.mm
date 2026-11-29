@@ -13,6 +13,7 @@
 
 #include "aurea/core/Log.hpp"
 
+#include <TargetConditionals.h>
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -633,6 +634,17 @@ GpuMemoryStats Backend::memory_stats() const noexcept {
     return s;
 }
 
+GpuMemoryBudget Backend::memory_budget() const noexcept {
+    GpuMemoryBudget budget;
+    const Impl& d = *impl_;
+    const u64 workingSet = d.device ? static_cast<u64>(d.device.recommendedMaxWorkingSetSize) : 0;
+    if (workingSet) {
+        budget.heaps[0] = {workingSet, static_cast<u64>(d.device.currentAllocatedSize), true};
+        budget.heapCount = 1;
+    }
+    return budget;
+}
+
 // =============================================================================
 // Cache de pipeline (MTLBinaryArchive)
 //
@@ -725,6 +737,13 @@ void Impl::load_pipeline_cache() noexcept {
     cacheInfo = CacheInfo{};
     lastSavedCacheBytes = 0;
     archive = nil;
+    cachePath.clear();
+    // Older iOS devices have less memory at launch. The embedded Metal
+    // libraries still work without loading an optional binary archive.
+#if TARGET_OS_IOS
+    NSProcessInfo* process = NSProcessInfo.processInfo;
+    if (![process isiOSAppOnMac] && process.operatingSystemVersion.majorVersion < 17) return;
+#endif
     if (!config.cacheDirectory || !*config.cacheDirectory) return;
     cachePath = std::string(config.cacheDirectory) + "/aurea_metal_pipeline_cache.bin";
 

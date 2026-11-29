@@ -38,11 +38,11 @@ struct Size { u32 width = 0; u32 height = 0; };
 /// proporção) para ocupar no máximo METADE do que sobra — assim a foto
 /// seguinte ainda tem lugar, em vez de a 6ª encher tudo e a 7ª falhar.
 /// {0,0} = nem reduzida a kShrinkFloorSide cabe.
-[[nodiscard]] inline Size fit_to_room(u32 w, u32 h, u64 roomBytes, u64 overhead) noexcept {
+[[nodiscard]] inline Size fit_to_room(u32 w, u32 h, u64 roomBytes, u64 overhead, bool reserveForNext = true) noexcept {
     if (!w || !h) return {};
     const auto cost = [overhead](u64 a, u64 b) { return a * b * 4u + overhead; };
     if (cost(w, h) <= roomBytes) return Size{w, h};
-    const u64 share = roomBytes / 2;
+    const u64 share = reserveForNext ? roomBytes / 2 : roomBytes;
     if (share <= overhead) return {};
     const f64 k = std::sqrt(static_cast<f64>(share - overhead) / (static_cast<f64>(w) * h * 4.0));
     u32 nw = std::max(1u, static_cast<u32>(std::floor(w * k)));
@@ -68,8 +68,10 @@ struct Size { u32 width = 0; u32 height = 0; };
 /// com as bordas fracionárias). Alfa RETO na entrada e na saída; a cor é
 /// ponderada pelo alfa, senão a borda de um PNG recortado escurece.
 /// `dst` tem dw×dh×4 bytes; só reduz (dw ≤ sw, dh ≤ sh).
-inline bool resample_area(const u8* src, u32 sw, u32 sh, u8* dst, u32 dw, u32 dh) noexcept {
+inline bool resample_area(const u8* src, u32 sw, u32 sh, u8* dst, u32 dw, u32 dh, usize rowBytes = 0) noexcept {
     if (!src || !dst || !sw || !sh || !dw || !dh || dw > sw || dh > sh) return false;
+    if (!rowBytes) rowBytes = static_cast<usize>(sw) * 4;
+    if (rowBytes < static_cast<usize>(sw) * 4) return false;
     const f64 kx = static_cast<f64>(sw) / dw, ky = static_cast<f64>(sh) / dh;
     for (u32 dy = 0; dy < dh; ++dy) {
         const f64 fy0 = dy * ky, fy1 = (dy + 1) * ky;
@@ -81,7 +83,7 @@ inline bool resample_area(const u8* src, u32 sw, u32 sh, u8* dst, u32 dw, u32 dh
             for (u32 y = y0; y < y1; ++y) {
                 const f64 wy = std::min<f64>(fy1, y + 1.0) - std::max<f64>(fy0, y);
                 if (wy <= 0) continue;
-                const u8* row = src + static_cast<usize>(y) * sw * 4u;
+                const u8* row = src + static_cast<usize>(y) * rowBytes;
                 for (u32 x = x0; x < x1; ++x) {
                     const f64 w = (std::min<f64>(fx1, x + 1.0) - std::max<f64>(fx0, x)) * wy;
                     if (w <= 0) continue;
@@ -112,8 +114,10 @@ inline bool resample_area(const u8* src, u32 sw, u32 sh, u8* dst, u32 dw, u32 dh
 /// Pixels crus (w×h) → orientação de exibição. `dst` tem w×h×4 bytes e o
 /// tamanho de `oriented_size`. Tabela do EXIF: 2 espelho H, 3 180°, 4 espelho V,
 /// 5 transposta, 6 90° horário, 7 transversa, 8 90° anti-horário.
-inline bool orient(const u8* src, u32 w, u32 h, u8 o, u8* dst) noexcept {
+inline bool orient(const u8* src, u32 w, u32 h, u8 o, u8* dst, usize rowBytes = 0) noexcept {
     if (!src || !dst || !w || !h) return false;
+    if (!rowBytes) rowBytes = static_cast<usize>(w) * 4;
+    if (rowBytes < static_cast<usize>(w) * 4) return false;
     if (o < 1 || o > 8) o = 1;
     const Size out = oriented_size(w, h, o);
     for (u32 y = 0; y < out.height; ++y) {
@@ -130,7 +134,7 @@ inline bool orient(const u8* src, u32 w, u32 h, u8 o, u8* dst) noexcept {
                 default: break;
             }
             std::memcpy(dst + (static_cast<usize>(y) * out.width + x) * 4u,
-                        src + (static_cast<usize>(sy) * w + sx) * 4u, 4u);
+                        src + static_cast<usize>(sy) * rowBytes + static_cast<usize>(sx) * 4u, 4u);
         }
     }
     return true;
@@ -139,20 +143,27 @@ inline bool orient(const u8* src, u32 w, u32 h, u8 o, u8* dst) noexcept {
 /// O que fica residente: a foto crua w×h girada por `o` e reduzida a
 /// `target` (≤ o tamanho girado). Pode lançar std::bad_alloc: só nas
 /// fronteiras de import (/EHsc, -fexceptions), que traduzem em Status.
-inline bool make_display_pixels(const u8* src, u32 w, u32 h, u8 o, Size target, std::vector<u8>& out) {
+inline bool make_display_pixels(const u8* src, u32 w, u32 h, u8 o, Size target, std::vector<u8>& out,
+                                usize rowBytes = 0) {
     if (o < 1 || o > 8) o = 1;
     const Size shown = oriented_size(w, h, o);
     if (!src || !target.width || !target.height || target.width > shown.width || target.height > shown.height) return false;
     const usize shownBytes = static_cast<usize>(shown.width) * shown.height * 4u;
     const usize targetBytes = static_cast<usize>(target.width) * target.height * 4u;
     const bool shrink = target.width != shown.width || target.height != shown.height;
-    if (o == 1 && !shrink) { out.assign(src, src + shownBytes); return true; }
-    if (!shrink) { out.resize(shownBytes); return orient(src, w, h, o, out.data()); }
-    if (o == 1) { out.resize(targetBytes); return resample_area(src, w, h, out.data(), target.width, target.height); }
-    std::vector<u8> turned(shownBytes);
-    if (!orient(src, w, h, o, turned.data())) return false;
+    if (o == 1 && !shrink && (!rowBytes || rowBytes == static_cast<usize>(w) * 4)) {
+        out.assign(src, src + shownBytes);
+        return true;
+    }
+    if (!shrink) { out.resize(shownBytes); return orient(src, w, h, o, out.data(), rowBytes); }
+    if (o == 1) { out.resize(targetBytes); return resample_area(src, w, h, out.data(), target.width, target.height, rowBytes); }
+    // An EXIF rotation or reflection only permutes whole pixels. Resample in
+    // the original axes first so rotation needs at most the reduced size.
+    const Size unrotated = oriented_size(target.width, target.height, o);
+    std::vector<u8> reduced(targetBytes);
+    if (!resample_area(src, w, h, reduced.data(), unrotated.width, unrotated.height, rowBytes)) return false;
     out.resize(targetBytes);
-    return resample_area(turned.data(), shown.width, shown.height, out.data(), target.width, target.height);
+    return orient(reduced.data(), unrotated.width, unrotated.height, o, out.data());
 }
 
 /// Teto do que fica residente por foto: 2× a área da composição (zoom de
@@ -166,7 +177,8 @@ inline bool make_display_pixels(const u8* src, u32 w, u32 h, u8 o, Size target, 
 
 /// Tamanho residente de uma foto que aparece `shown` na tela: o teto por foto,
 /// depois o espaço que sobra no projeto. {0,0} = não cabe nem reduzida.
-[[nodiscard]] inline Size target_size(Size shown, u32 compW, u32 compH, u64 roomBytes, u64 overhead) noexcept {
+[[nodiscard]] inline Size target_size(Size shown, u32 compW, u32 compH, u64 roomBytes, u64 overhead,
+                                      bool reserveForNext = true) noexcept {
     if (!shown.width || !shown.height) return {};
     Size s = shown;
     const u64 cap = pixel_cap(compW, compH);
@@ -175,7 +187,7 @@ inline bool make_display_pixels(const u8* src, u32 w, u32 h, u8 o, Size target, 
         s = Size{std::max(1u, static_cast<u32>(std::floor(s.width * k))),
                  std::max(1u, static_cast<u32>(std::floor(s.height * k)))};
     }
-    return fit_to_room(s.width, s.height, roomBytes, overhead);
+    return fit_to_room(s.width, s.height, roomBytes, overhead, reserveForNext);
 }
 
 /// Import: pixels crus da plataforma (w×h, orientação EXIF `o`) → os pixels

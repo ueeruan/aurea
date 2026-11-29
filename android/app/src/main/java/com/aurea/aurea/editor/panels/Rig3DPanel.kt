@@ -85,7 +85,7 @@ internal fun Rig3DTab(env: PanelEnv) {
             progress = { store.autoRigProgress },
             modifier = Modifier.fillMaxWidth().semantics {
                 contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(store.autoRigProgress, 0f..1f)
+                progressBarRangeInfo = ProgressBarRangeInfo(store.autoRigProgress.takeIf { !it.isNaN() } ?: 0f, 0f..1f)
             },
             color = AureaColors.Accent,
             trackColor = AureaColors.Chip,
@@ -173,7 +173,11 @@ internal fun Rig3DTab(env: PanelEnv) {
     if (assigning >= 0) AssignBoneDialog(env, assigning) { assigning = -1 }
     // Motion Capture (BETA) logo abaixo, no mesmo painel (MocapSection.kt).
     // Também com esqueleto do arquivo não humanoide (status 1): a seção pede o mapeamento em "Corrigir esqueleto".
-    if (status >= 1) MocapSection(env)
+    if (status >= 1) {
+        // Aurea PC (Cena 3D): o cartão de Motion Capture dela entra no lugar. No celular é nulo.
+        val pcHost = MocapSectionHost.override
+        if (pcHost != null) pcHost(env) else MocapSection(env)
+    }
 }
 
 /** Escolher a junta do arquivo para o osso canônico [bone] (rig importado). */

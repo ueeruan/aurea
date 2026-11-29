@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.nativeCanvas
+import com.aurea.aurea.ui.platform.platformCanvas
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -59,6 +59,12 @@ import kotlin.math.roundToInt
  */
 /** Baldes de waveform por linha e quadro (tela de 4K a 1,5 dp com folga). */
 private const val WAVE_MAX = 2048
+/**
+ * Fileira sem fade (nenhuma camada aberta). 1.0.6: o fade e os clipes fecham
+ * pela altura da pilha (`restoreToCount`), nunca com um `restore()` solto —
+ * um restore a mais derrubava o app no restore do Compose ("Underflow in restore").
+ */
+private const val NO_FADE = -1
 
 internal class TimelinePainter(
     private val m: TimelineMetrics,
@@ -76,6 +82,13 @@ internal class TimelinePainter(
     private val waveLines = FloatArray(WAVE_MAX * 4)
     private val wavePaint = Paint().apply { isAntiAlias = false; strokeCap = Paint.Cap.BUTT }
     private var waveStore: com.aurea.aurea.state.EditorStore? = null
+    // 0.5.3: as ondas das linhas de dentro de um grupo aberto (tira própria: os ids se repetem).
+    private val innerWaves = WaveStrip(WAVE_MAX)
+    private var innerWaveGroup = 0L
+    private var innerWaveLayer = 0L
+    private val innerWaveSource = WaveSource { _, start, fpb, count, out ->
+        waveStore?.queryGroupWaveform(innerWaveGroup, innerWaveLayer, start, fpb, count, out) ?: 0
+    }
     private val waveSource = WaveSource { layer, start, fpb, count, out ->
         waveStore?.queryWaveform(layer, start, fpb, count, out) ?: 0
     }
@@ -227,6 +240,7 @@ internal class TimelinePainter(
         }
         drawRuler(w, view, ppf, cx, fps, st.pps)
         drawPreviewBuffer(store.previewBufferRanges, w, view, ppf, cx)
+        drawPreRenderSpans(store, w, view, ppf, cx)
         drawMarkers(store.markers, w, view, ppf, cx)
         drawTimecode(cx, store.playhead, fps)
         if (thumbs.starved) c.requestRedraw()
@@ -239,6 +253,30 @@ internal class TimelinePainter(
     }
 
     /** Completed frames only, using the same temporal axis as clips, ticks and playhead. */
+    /**
+     * 1.0.2 Pre Render & Pre Export, no topo da régua: o trecho escolhido
+     * (âmbar), o que já está pré-renderizado (verde) ou pré-exportado (azul) e,
+     * por cima, os trechos que edições desatualizaram (vermelho: tocam ao vivo).
+     */
+    private fun DrawScope.drawPreRenderSpans(
+        store: com.aurea.aurea.state.EditorStore, w: Float, view: Double, ppf: Float, cx: Float,
+    ) {
+        val band = 3f * m.density
+        fun span(from: Long, to: Long, color: Color, top: Float, height: Float) {
+            if (to <= from) return
+            val left = TimeAxis.xOf(from.toDouble(), view, ppf, cx).coerceAtLeast(0f)
+            val right = TimeAxis.xOf(to.toDouble(), view, ppf, cx).coerceAtMost(w)
+            if (right > left) drawRect(color, Offset(left, top), Size(right - left, height))
+        }
+        val range = store.preRenderRange
+        if (range.chosen) span(range.inFrame, range.outFrame, PRERENDER_RANGE, 0f, band)
+        val progress = store.preRenderProgress
+        if (progress.complete && progress.divisor > 0) span(progress.firstFrame, progress.endFrame, PRERENDER_READY, band, band * 0.7f)
+        val export = store.preExport
+        if (export.complete && !export.stale) span(export.inFrame, export.outFrame, PREEXPORT_READY, band, band * 0.7f)
+        for (stale in store.preRenderStale) span(stale.first, stale.last + 1, PRERENDER_STALE, band, band * 0.7f)
+    }
+
     private fun DrawScope.drawPreviewBuffer(ranges: List<com.aurea.aurea.engine.PreviewBufferRange>, w: Float,
                                            view: Double, ppf: Float, cx: Float) {
         val height = 3f * m.density
@@ -289,7 +327,7 @@ internal class TimelinePainter(
             }
             // Fileira recém-criada: surge com fade (RowFade, 600 ms).
             val fade = c.rowAlpha(r, frameNanos)
-            if (fade < 1f) beginFade(fade, top, c.rowHeight(r), w)
+            val fadeDepth = if (fade < 1f) beginFade(fade, top, c.rowHeight(r), w) else NO_FADE
             if (segs.size == 1) {
                 // O trecho no ar sai da fileira dele (é desenhado sob o dedo).
                 if (segs[0].id != st.liftId) drawSegment(c, segs[0], top, w, view, ppf, cx, fps, compact, selCount, multi, cache, generation, arrows = true)
@@ -321,7 +359,7 @@ internal class TimelinePainter(
                     if (offLeft) drawEdgeArrow(false, top, w, color)
                 }
             }
-            if (fade < 1f) drawContext.canvas.restore()
+            endFade(fadeDepth)
         }
 
         // Pílulas por cima das barras (as barras passam por baixo): olho + miniatura do tipo.
@@ -333,7 +371,7 @@ internal class TimelinePainter(
             if (rowTop + c.rowHeight(r) < m.rowsTop || rowTop > h) continue
             val track = r.track
             val fade = c.rowAlpha(r, frameNanos)
-            if (fade < 1f) beginFade(fade, rowTop, c.rowHeight(r), w)
+            val fadeDepth = if (fade < 1f) beginFade(fade, rowTop, c.rowHeight(r), w) else NO_FADE
             if (track != null) {
                 drawLaneGutter(r, track, rowTop, c.rowHeight(r), c.openGroups.value)
             } else {
@@ -343,7 +381,7 @@ internal class TimelinePainter(
                 if (multi) for (s in r.segments) if (c.isSelected(s.id)) inBatch = true
                 drawGutter(c, r, rowTop + m.barTop, inBatch, c.isExpanded(r), fps)
             }
-            if (fade < 1f) drawContext.canvas.restore()
+            endFade(fadeDepth)
         }
 
         // Trecho no ar (arrasto vertical de UM trecho): o traço de inserção entre
@@ -455,6 +493,14 @@ internal class TimelinePainter(
                 if (end <= x) continue
                 val tone = AureaTimeline.tone(r.type)
                 drawRoundRect(if (selected) tone.stripe.copy(alpha = .7f) else tone.body, Offset(x, top), Size(end - x, m.bar), CornerRadius(m.barRadius))
+                // 0.5.3: o bloco escolhido na aba Legendas ganha o contorno de destaque (o desenho da faixa não muda).
+                if (waveStore?.captions?.selectedBlocks?.contains(block.id) == true) {
+                    drawRoundRect(AureaColors.Accent, Offset(x + 1f, top + 1f), Size(end - x - 2f, m.bar - 2f), CornerRadius(m.barRadius), style = Stroke(2f * m.density))
+                    if (end - x > 16f * m.density) {
+                        for (edge in listOf(x + 4f * m.density, end - 4f * m.density))
+                            drawLine(AureaColors.Accent, Offset(edge, top + m.bar * .25f), Offset(edge, top + m.bar * .75f), 2f * m.density)
+                    }
+                }
                 if (end - x > 20f) {
                     val layout = measurer.measure(block.text, nameStyle, overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = (end - x - 10f).toInt().coerceAtLeast(1)))
                     clipRect(x, top, end, top + m.bar) { drawText(layout, color = tone.text, topLeft = Offset(x + 5f, top + 5f)) }
@@ -476,7 +522,7 @@ internal class TimelinePainter(
             val right = min(x1, w + m.barRadius * 2f)
             val bodyLeft = min(max(x0, left), right)
             val bottom = top + m.bar
-            val canvas = drawContext.canvas.nativeCanvas
+            val canvas = platformCanvas
             rectF.set(left, top, right, bottom)
             barClip.reset()
             // Fileira compacta, clipe escolhido: ponta esquerda bem redonda (raio 14).
@@ -489,9 +535,9 @@ internal class TimelinePainter(
             } else {
                 barClip.addRoundRect(rectF, m.barRadius, m.barRadius, android.graphics.Path.Direction.CW)
             }
-            canvas.save()
+            val barDepth = canvas.save()
             canvas.clipPath(barClip)
-            canvas.save()
+            val bodyDepth = canvas.save()
             // A decoração externa não muda a origem de miniaturas, ondas ou keyframes.
             canvas.clipRect(bodyLeft, top, right, bottom)
             // Bloco escuro no tom do tipo.
@@ -512,7 +558,7 @@ internal class TimelinePainter(
             // de cor (o mockup não tem faixa: a cor do clipe já diz o tipo).
             val stripe = ShellColors.LabelPalette.getOrNull(r.label - 1)
             if (stripe != null) drawRect(stripe, Offset(x0, top), Size(m.stripe, m.bar), alpha = alpha)
-            canvas.restore()
+            canvas.restoreToCount(bodyDepth)
             if (capped) {
                 // A borda direita da tampa coincide com o início temporal do clipe.
                 val capL = RowHit.capLeft(m, x0)
@@ -522,7 +568,7 @@ internal class TimelinePainter(
                     drawGlyph(CupertinoGlyph.ChevronLeft, m.capGlyph, CAP_INK, capL + m.capWidth / 2f, top + m.bar / 2f)
                 }
             }
-            canvas.restore()
+            canvas.restoreToCount(barDepth)
 
             // Setas ‹ › do compacto só no trecho escolhido (os outros da linha também aparecem).
             clipRect(bodyLeft, top, right, bottom) { drawBarContent(r, top, x0, x1, w, capped, tone, alpha) }
@@ -597,20 +643,26 @@ internal class TimelinePainter(
         }
     }
 
-    /** Abre a camada de desenho do fade da fileira nova (fecha com `canvas.restore()`). */
-    private fun DrawScope.beginFade(alpha: Float, top: Float, height: Float, w: Float) {
+    /** Abre a camada de desenho do fade da fileira nova (fecha com [endFade]); devolve a altura da pilha antes dela. */
+    private fun DrawScope.beginFade(alpha: Float, top: Float, height: Float, w: Float): Int {
         fadePaint.alpha = alpha
         val pad = m.pillInset + m.diamond * 2f
+        val depth = platformCanvas.saveCount
         drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, top - pad, w, top + height + pad), fadePaint)
+        return depth
     }
+
+    /** Fecha a camada do fade (por altura da pilha: nunca um restore a mais). */
+    private fun DrawScope.endFade(depth: Int) { if (depth != NO_FADE) platformCanvas.restoreToCount(depth) }
 
     /** Losangos só de referência (camada não selecionada): a mesma figura, esmaecida numa camada de desenho. */
     private inline fun DrawScope.lockedKeys(locked: Boolean, top: Float, height: Float, w: Float, block: DrawScope.() -> Unit) {
         if (!locked) { block(); return }
         val paint = androidx.compose.ui.graphics.Paint().apply { alpha = KeyframeVisibility.LOCKED_ALPHA }
         val pad = m.diamond * 2f
+        val lockedDepth = platformCanvas.saveCount
         drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, top - pad, w, top + height + pad), paint)
-        try { block() } finally { drawContext.canvas.restore() }
+        try { block() } finally { platformCanvas.restoreToCount(lockedDepth) }
     }
 
     /**
@@ -717,7 +769,7 @@ internal class TimelinePainter(
         dividers: Boolean = true,
     ): Boolean {
         val heightPx = m.bar.roundToInt().coerceIn(1, THUMB_MAX_PX)
-        val tile = heightPx * thumbs.aspect(cache, r.id)
+        val tile = heightPx * thumbs.aspect(cache, r.id, r.group)
         val origin = TimeAxis.xOf((r.start - r.offset).toDouble(), view, ppf, cx)
         val visL = max(x0, 0f)
         val visR = min(x1, w)
@@ -729,7 +781,7 @@ internal class TimelinePainter(
         while (i <= iEnd) {
             val bucket = if (image) -1 else Thumbs.bucketOf(i * tile / ppf.toDouble(), fps)
             val frame = if (image) r.start else Keyframes.toTimeline(Thumbs.requestLocalFrame(bucket, fps), r.start, r.offset)
-            val bmp = thumbs.get(cache, r.id, bucket, frame, heightPx, generation)
+            val bmp = thumbs.get(cache, r.id, bucket, frame, heightPx, generation, r.group)
             if (bmp != null) {
                 val l = origin + i * tile
                 rectF.set(l, top, l + tile, top + m.bar)
@@ -763,7 +815,12 @@ internal class TimelinePainter(
         val fpb = WaveGrid.framesPerBucket(max(1f, m.density * 1.5f), ppf)
         val first = WaveGrid.bucketAt(TimeAxis.frameAt(visL, view, ppf, cx), fpb)
         val last = WaveGrid.bucketAt(TimeAxis.frameAt(visR, view, ppf, cx), fpb)
-        val e = waves.get(waveSource, r.id, store.layers, store.thumbnailGeneration, fpb, first, last) ?: return
+        val e = if (r.inner) {
+            innerWaveGroup = r.group
+            innerWaveLayer = r.id
+            innerWaves.get(innerWaveSource, r.id xor (r.group * 31L), store.groupInnerRows, store.thumbnailGeneration, fpb, first, last)
+        } else waves.get(waveSource, r.id, store.layers, store.thumbnailGeneration, fpb, first, last)
+        if (e == null) return
         val step = (fpb * ppf).toFloat()
         val audio = r.type == LayerType.Audio
         // Faixa de baixo da barra (abaixo do nome): no áudio, mais alta.
@@ -879,6 +936,7 @@ internal class TimelinePainter(
         val groups = Keyframes.visibleGroups(inst, view, ppf, cx, w, m.keyTouchHalf, m.keyMergeGap, dimGroupBuf)
         if (groups == 0) return
         val pad = m.diamond * 2f
+        val dimDepth = platformCanvas.saveCount
         drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, cy - pad, w, cy + pad), dimPaint)
         try {
             for (g in 0 until groups) {
@@ -889,7 +947,7 @@ internal class TimelinePainter(
                 else drawKeyPill(kx, TimeAxis.xOf(inst[j].toDouble(), view, ppf, cx), cy, KEY_OFF)
             }
         } finally {
-            drawContext.canvas.restore()
+            platformCanvas.restoreToCount(dimDepth)
         }
     }
 
@@ -1063,14 +1121,14 @@ internal class TimelinePainter(
         val side = min(bw, bh)
         glyphSrc.set((bw - side) / 2, (bh - side) / 2, (bw + side) / 2, (bh + side) / 2)
         rectF.set(left, top, left + box, top + box)
-        val canvas = drawContext.canvas.nativeCanvas
+        val canvas = platformCanvas
         barClip.reset()
         barClip.addRoundRect(rectF, m.glyphBoxRadius, m.glyphBoxRadius, android.graphics.Path.Direction.CW)
-        canvas.save()
+        val glyphDepth = canvas.save()
         canvas.clipPath(barClip)
         bitmapPaint.alpha = (alpha * 255f).roundToInt()
         canvas.drawBitmap(bmp, glyphSrc, rectF, bitmapPaint)
-        canvas.restore()
+        canvas.restoreToCount(glyphDepth)
         return true
     }
 
@@ -1376,6 +1434,7 @@ internal class TimelinePainter(
         omegaRuler(st, w, view, ppf, cx, fps)
         // Timeline do AE: a área de trabalho na régua (o rascunho do arrasto vale antes).
         drawWorkArea(c.workAreaDraft ?: store.workArea, w, view, ppf, cx)
+        drawPreRenderSpans(store, w, view, ppf, cx)
         val buffer = 3f * m.density
         for (range in store.previewBufferRanges) {
             val left = TimeAxis.xOf(range.startFrame.toDouble(), view, ppf, cx).coerceAtLeast(0f)
@@ -1433,7 +1492,7 @@ internal class TimelinePainter(
         // 1) Fundo da linha da câmera principal (vermelho 10 %).
         if (camera != TimelineController.NO_ID) for (i in indices) {
             val r = c.rowAt(rows, i) ?: continue
-            if (r.track != null || r.id != camera) continue
+            if (r.track != null || r.inner || r.id != camera) continue
             val top = topOf(i)
             val rh = c.rowHeight(r)
             if (top + rh < m.rowsTop || top > h) continue
@@ -1449,10 +1508,10 @@ internal class TimelinePainter(
             if (top + rh < m.rowsTop || top > h) continue
             if (lifted) drawRect(AureaTimeline.OmegaDragRow, Offset(0f, top), Size(w, rh))
             val fade = c.rowAlpha(r, frameNanos)
-            if (fade < 1f) beginFade(fade, top, rh, w)
+            val fadeDepth = if (fade < 1f) beginFade(fade, top, rh, w) else NO_FADE
             if (r.track != null) omegaLane(c, r, top, w, view, ppf, cx, fps)
             else for (s in r.segments) omegaClip(c, s, top, w, view, ppf, cx, fps, compact, cache, generation)
-            if (fade < 1f) drawContext.canvas.restore()
+            endFade(fadeDepth)
         }
         // 3) Cabeçalhos e alças ≡ por cima: as barras passam por baixo deles.
         for (pass in passes) for (i in indices) {
@@ -1463,16 +1522,16 @@ internal class TimelinePainter(
             val rh = c.rowHeight(r)
             if (top + rh < m.rowsTop || top > h) continue
             val fade = c.rowAlpha(r, frameNanos)
-            if (fade < 1f) beginFade(fade, top, rh, w)
+            val fadeDepth = if (fade < 1f) beginFade(fade, top, rh, w) else NO_FADE
             val track = r.track
             if (track != null) {
                 drawLaneGutter(r, track, top, rh, c.openGroups.value)
             } else {
-                val activated = !compact && multi && c.isSelected(r.id)
-                omegaHeader(c, r, top, activated, hideEyes && !compact, fps)
+                val activated = !compact && multi && !r.inner && c.isSelected(r.id)
+                omegaHeader(c, r, top, activated, (hideEyes && !compact) || r.inner, fps)
                 if (!compact) omegaGrip(top, rh, w)
             }
-            if (fade < 1f) drawContext.canvas.restore()
+            endFade(fadeDepth)
         }
         // 4) Retângulo da seleção de losangos (do AUREA) e fio do ímã.
         if (st.boxActive) {
@@ -1521,9 +1580,9 @@ internal class TimelinePainter(
         val st = c.state
         val store = c.store
         val top = rowTop + m.barTop
-        val selected = c.isSelected(r.id)
+        val selected = c.isRowSelected(r)
         // Legenda (só do AUREA): os blocos dela, como antes.
-        if (store.captionTracks.any { it.layer == r.id }) {
+        if (!r.inner && store.captionTracks.any { it.layer == r.id }) {
             drawRow(r, top, w, view, ppf, cx, fps, compact, selected, false, false, Snap.NONE, Snap.NONE, cache, generation, null, keysShown = false)
             return
         }
@@ -1539,7 +1598,7 @@ internal class TimelinePainter(
             val right = min(x1, w + pad)
             val bottom = top + m.bar
             val radius = ClipGeometry.cornerRadius(right - left, m.bar, m.barRadius)
-            val moving = st.isMoving(r.id)
+            val moving = !r.inner && st.isMoving(r.id)
             val pulse = if (moving) LiftPulse.scale((frameNanos - st.liftStartNanos) / 1_000_000L) else 1f
             // Sombra: leve sempre; mais forte e espalhada com o clipe levantado.
             if (moving) {
@@ -1552,11 +1611,11 @@ internal class TimelinePainter(
                 drawRoundRect(AureaTimeline.ClipShadow, Offset(left, top + m.omegaShadow), Size(right - left, m.bar), CornerRadius(radius))
             }
             withTransform({ scale(pulse, pulse, Offset((left + right) / 2f, top + m.bar / 2f)) }) {
-                val canvas = drawContext.canvas.nativeCanvas
+                val canvas = platformCanvas
                 rectF.set(left, top, right, bottom)
                 barClip.reset()
                 barClip.addRoundRect(rectF, radius, radius, android.graphics.Path.Direction.CW)
-                canvas.save()
+                val clipDepth = canvas.save()
                 canvas.clipPath(barClip)
                 // 1. 0.3.4 (bugs-034, cores): cor SÓLIDA do tipo, um pouco dessaturada (ClipColors.solid).
                 drawRect(Color(ClipColors.solid(r.type.color.toArgb())), Offset(left, top), Size(right - left, m.bar))
@@ -1587,9 +1646,9 @@ internal class TimelinePainter(
                 }
                 // 6. Rótulo de 11 sp na borda do clipe (14 dp para dentro), reticências no meio.
                 omegaLabel(r, top, x0, x1)
-                // 7. Timeline do AE: as marcas da CAMADA (andam com o clipe).
-                drawLayerMarkers(store.layerMarkers, r.id, top, left, right, view, ppf, cx)
-                canvas.restore()
+                // 7. Timeline do AE: as marcas da CAMADA (andam com o clipe). As de dentro de um grupo não vêm.
+                if (!r.inner) drawLayerMarkers(store.layerMarkers, r.id, top, left, right, view, ppf, cx)
+                canvas.restoreToCount(clipDepth)
             }
             // Escolhida na visão geral: o contorno branco de 2 dp do AUREA.
             if (selected && !compact) {
@@ -1609,10 +1668,12 @@ internal class TimelinePainter(
                 }
             }
             // Alças do foco (P1-7; com o painel Velocidade, as de velocidade, P1-8).
-            if (compact && selected && c.selectionSize() == 1 && !r.locked) omegaHandles(st, x0, x1, top, w)
+            if (compact && selected && c.selectionSize() == 1 && !r.locked && !r.inner) omegaHandles(st, x0, x1, top, w)
+            // 0.5.3: a camada de dentro escolhida (grupo aberto) tem alças na visão geral.
+            if (!compact && selected && r.inner && r.inlineEditable && !r.locked) omegaHandles(st, x0, x1, top, w)
         }
         // Losangos (P0-6): em edição na camada escolhida; os outros, pequenos e a 160/255.
-        if (KeyframeVisibility.visible(store.showAllKeyframes, false, selected)) {
+        if (!r.inner && KeyframeVisibility.visible(store.showAllKeyframes, false, selected)) {
             val editing = KeyframeVisibility.editable(selected, store.keySelectMode) && c.selectionSize() < 2
             omegaKeys(c, r, top + m.bar / 2f, w, view, ppf, cx, fps, editing, m.omegaKeyEdit, m.omegaKeyAlt)
         }
@@ -1648,7 +1709,12 @@ internal class TimelinePainter(
         val fpb = WaveGrid.framesPerBucket(max(1f, m.density * 1.5f), ppf)
         val first = WaveGrid.bucketAt(TimeAxis.frameAt(visL, view, ppf, cx), fpb)
         val last = WaveGrid.bucketAt(TimeAxis.frameAt(visR, view, ppf, cx), fpb)
-        val e = waves.get(waveSource, r.id, store.layers, store.thumbnailGeneration, fpb, first, last) ?: return
+        val e = if (r.inner) {
+            innerWaveGroup = r.group
+            innerWaveLayer = r.id
+            innerWaves.get(innerWaveSource, r.id xor (r.group * 31L), store.groupInnerRows, store.thumbnailGeneration, fpb, first, last)
+        } else waves.get(waveSource, r.id, store.layers, store.thumbnailGeneration, fpb, first, last)
+        if (e == null) return
         val audio = r.type == LayerType.Audio
         val areaTop = if (audio) top else top + m.bar * 0.6f
         val areaBottom = top + m.bar
@@ -1904,7 +1970,20 @@ internal class TimelinePainter(
         val bh = m.omegaThumbHeight * scale
         val bcx = m.omegaThumbLeft + m.omegaThumbWidth / 2f - (if (clipped) m.omegaClipShift else 0f)
         val tinted = ink.copy(alpha = ink.alpha * alpha)
+        // 0.5.3 (grupo aberto na timeline): a linha de dentro mostra o recuo — o
+        // fio do grupo na borda e o "↳" no lugar do olho (o olho é do grupo).
+        if (r.inner) {
+            drawRect(AureaColors.Accent.copy(alpha = 0.55f), Offset(0f, rowTop), Size(m.omegaTagWidth, c.rowHeight(r)))
+            val layout = glyphClip ?: measurer.measure("↳", clipGlyphStyle).also { glyphClip = it }
+            drawText(layout, color = ink, alpha = 0.8f, topLeft = Offset(m.gutterEyeCx - layout.size.width / 2f, cy - layout.size.height / 2f))
+        }
         when (r.type) {
+            // 0.5.3: o grupo troca a pasta pelo chevron que abre o conteúdo dele na timeline.
+            LayerType.Group -> if (!r.inner) {
+                val open = c.store.isInlineGroupOpen(r.id)
+                drawGlyph(if (open) CupertinoGlyph.ChevronDown else CupertinoGlyph.ChevronRight, m.glyphIcon,
+                    if (open) AureaColors.Accent else tinted, bcx, cy)
+            } else drawGlyph(r.type.glyph, m.glyphIcon, tinted, bcx, cy)
             LayerType.Video, LayerType.Image -> if (!omegaThumb(c, r, bcx - bw / 2f, cy - bh / 2f, bw, bh, fps, alpha)) {
                 drawGlyph(r.type.glyph, m.glyphIcon, tinted, bcx, cy)
             }
@@ -1932,14 +2011,14 @@ internal class TimelinePainter(
         val image = r.type == LayerType.Image
         val bucket = if (image) -1 else Thumbs.bucketOf(r.offset.toDouble(), fps)
         val frame = if (image) r.start else Keyframes.toTimeline(Thumbs.requestLocalFrame(bucket, fps), r.start, r.offset)
-        val bmp = thumbs.get(c.store.thumbnails, r.id, bucket, frame, heightPx, c.store.thumbnailGeneration) ?: return false
+        val bmp = thumbs.get(c.store.thumbnails, r.id, bucket, frame, heightPx, c.store.thumbnailGeneration, r.group) ?: return false
         if (bmp.width <= 0 || bmp.height <= 0) return false
         val s = min(bw / bmp.width, bh / bmp.height)
         val dw = bmp.width * s
         val dh = bmp.height * s
         rectF.set(left + (bw - dw) / 2f, top + (bh - dh) / 2f, left + (bw + dw) / 2f, top + (bh + dh) / 2f)
         bitmapPaint.alpha = (alpha * 255f).roundToInt()
-        drawContext.canvas.nativeCanvas.drawBitmap(bmp, null, rectF, bitmapPaint)
+        platformCanvas.drawBitmap(bmp, null, rectF, bitmapPaint)
         return true
     }
 
@@ -1988,6 +2067,7 @@ internal class TimelinePainter(
             ),
         )
         omegaLayerPaint.alpha = alpha
+        val handleDepth = platformCanvas.saveCount
         drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(left, top, left + hw, top + bar), omegaLayerPaint)
         drawPath(omegaHandlePath, AureaTimeline.TrimGrip)
         val cx = left + hw / 2f
@@ -2002,7 +2082,7 @@ internal class TimelinePainter(
             omegaChevron.lineTo(cx + o + dir * s / 2f, cy + s)
         }
         drawPath(omegaChevron, AureaTimeline.KeyStroke, style = omegaHandleStroke, blendMode = BlendMode.Clear)
-        drawContext.canvas.restore()
+        platformCanvas.restoreToCount(handleDepth)
     }
 
     /** Régua (P0-5): tiques de 1 dp pendurados do alto — segundo 18, meio 12, quadro 5 —, sem rótulos. */
@@ -2187,6 +2267,11 @@ internal class TimelinePainter(
         val WORK_AREA_FILL = Color(0xB3FFC94D)
         val WORK_AREA_HANDLE = Color(0xFFFFC94D)
         val WORK_AREA_VEIL = Color(0x40000000)
+        /** 1.0.2 Pre Render & Pre Export: trecho escolhido, pronto, pré-exportado e desatualizado. */
+        val PRERENDER_RANGE = Color(0xE6FF9F43)
+        val PRERENDER_READY = Color(0xFF4CD08A)
+        val PREEXPORT_READY = Color(0xFF9B8CFF)
+        val PRERENDER_STALE = Color(0xFFFF6B6B)
         /** Fio do marcador: alfa 150/255 da referência. */
         const val MARKER_LINE_ALPHA = 150f / 255f
         /** Teto de faixas da zebra por clipe e quadro (uma tela larga cabe com folga). */

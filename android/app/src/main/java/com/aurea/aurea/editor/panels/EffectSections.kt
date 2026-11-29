@@ -102,20 +102,33 @@ internal data class FxLayout(val main: List<ParamSlot>, val advanced: List<Param
  * o de sempre (principais e "Avançado", [splitPrincipal]). Com seção: as linhas
  * soltas na ordem dos índices e cada seção (com pelo menos uma linha além do
  * interruptor) na ordem do ordinal — as seções substituem o "Avançado".
+ * Os estúdios de cor trazem os controles principais para o topo e mantêm os demais nas seções.
  */
 internal fun effectLayout(typeId: Int, visible: List<ParamSlot>): FxLayout {
     if (visible.none { it.section > 0 }) {
         val (main, rest) = splitPrincipal(typeId, visible)
         return FxLayout(main, rest, emptyList())
     }
-    val loose = visible.filter { it.section <= 0 }.sortedBy { it.index }
-    val sections = visible.filter { it.section > 0 }.groupBy { it.section }.toSortedMap().mapNotNull { (ordinal, members) ->
+    val quickControls = if (typeId == areaDeepLightEffectType) {
+        listOf(12, 0)
+    } else {
+        colorStudioPrincipal(typeId)
+    }
+    val remaining = if (quickControls.isEmpty()) visible else visible.filterNot { it.index in quickControls }
+    val loose = remaining.filter { it.section <= 0 }.sortedBy { it.index }
+    val groups = remaining.filter { it.section > 0 }.groupBy { it.section }.toSortedMap()
+    val ordered = if (typeId == areaDeepLightEffectType) {
+        groups.entries.sortedBy { it.value.first().sectionId != "vfx_maps" }
+    } else groups.entries.toList()
+    val sections = ordered.mapNotNull { (ordinal, members) ->
         val head = members.first()
         val toggle = members.firstOrNull { it.index == head.sectionToggle && it.type == ParamType.BOOL }
         val rows = members.filter { it.index != head.sectionToggle }.sortedBy { it.index }
         if (rows.isEmpty()) null else FxSection(ordinal, head.sectionId, head.sectionLabel, toggle, head.sectionOpen, rows)
     }
-    return FxLayout(loose, emptyList(), sections)
+    if (quickControls.isEmpty()) return FxLayout(loose, emptyList(), sections)
+    val byIndex = visible.associateBy { it.index }
+    return FxLayout(quickControls.mapNotNull { byIndex[it] }, loose, sections)
 }
 
 /** A seção [ordinal] que contém o parâmetro [param] e está recolhida (0 = nenhuma). */
@@ -170,17 +183,32 @@ internal fun FxSectionHeader(
     tag: String = "effects.section.$effectId.${section.ordinal}",
     toggleEnabled: Boolean = true,
 ) {
+    val title = when (section.id) {
+        "particle_emission" -> stringResource(R.string.particle_emission)
+        "particle_life" -> stringResource(R.string.particle_life)
+        "particle_air" -> stringResource(R.string.particle_air)
+        "particle_detail" -> stringResource(R.string.particle_detail)
+        "particle_connections" -> stringResource(R.string.particle_connections)
+        "repeat_distribution" -> stringResource(R.string.repeat_distribution)
+        "repeat_variation" -> stringResource(R.string.repeat_variation)
+        "repeat_proximity" -> stringResource(R.string.repeat_proximity)
+        "repeat_stagger" -> stringResource(R.string.repeat_stagger)
+        "repeat_colors" -> stringResource(R.string.repeat_colors)
+        "repeat_data" -> stringResource(R.string.repeat_data)
+        else -> section.label
+    }
     val angle by animateFloatAsState(
         if (section.open) 90f else 0f, tween(300, easing = FxAccelDecel), label = "secao",
     )
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val a11y = stringResource(
-        if (section.open) R.string.fxui_a11y_section_collapse else R.string.fxui_a11y_section_expand, section.label,
+        if (section.open) R.string.fxui_a11y_section_collapse else R.string.fxui_a11y_section_expand, title,
     )
     val count = section.params.size
     val countText = if (count == 1) stringResource(R.string.ds_1_ajuste) else stringResource(R.string.ds_adjustment_count, count)
-    Column(Modifier.fillMaxWidth().height(43.dp)) {
-        Spacer(Modifier.height(3.dp))
+    // 1.0.8: a altura da seção vem do FxParamMath (42 = 2 de respiro + faixa de 40), par do iOS.
+    Column(Modifier.fillMaxWidth().height(com.aurea.aurea.ui.ds.FxRow.Section)) {
+        Spacer(Modifier.height(com.aurea.aurea.ui.ds.FxRow.Section - 40.dp))
         Row(
             Modifier
                 .fillMaxWidth()
@@ -208,7 +236,7 @@ internal fun FxSectionHeader(
                 )
                 Spacer(Modifier.width(13.dp))
                 Text(
-                    section.label,
+                    title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),

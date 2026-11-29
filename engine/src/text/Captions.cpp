@@ -1,7 +1,7 @@
 // =============================================================================
 //  Aurea / text / Captions.cpp — ver Captions.hpp
 // =============================================================================
-#include "aurea/text/Captions.hpp"
+#include "CaptionReflow.hpp"
 
 #include "aurea/animation/Curve.hpp"
 #include "aurea/text/TextAnimator.hpp"
@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <string_view>
 
 namespace aurea::text {
 
@@ -116,7 +117,7 @@ void edit_caption_text(CaptionSegment& s, const std::string& text) {
 namespace {
 
 /// Caracteres visíveis (UTF-8: conta code points, não bytes).
-u32 cp_len(const std::string& s) {
+u32 cp_len(std::string_view s) {
     u32 n = 0;
     for (unsigned char c : s) n += (c & 0xC0u) != 0x80u;
     return n;
@@ -490,7 +491,11 @@ std::vector<CaptionGroup> group_captions(const std::vector<CaptionWord>& words, 
     const u32 maxLines = std::clamp<u32>(opt.maxLines, 1, 4);
     const f64 pause = static_cast<f64>(std::max(0.05f, opt.pauseSec));
     auto gap = [&](usize k) { return k + 1 < n ? std::max(0.0, items[k + 1].start - items[k].end) : 0.0; };
-    auto forced = [&](usize k) { return k + 1 < n && opt.breakOnPause && gap(k) > pause; };
+    // 0.5.3: "quebrar no fim da frase" fecha a legenda em todo ponto final.
+    auto forced = [&](usize k) { return k + 1 < n && ((opt.breakOnPause && gap(k) > pause) || (opt.breakOnSentence && items[k].sentence)); };
+    // Em milésimos: o 0,8f guardado vale exatamente o 0,8 de antes (o mesmo agrupamento).
+    const f64 minShown = std::isfinite(opt.minDurationSec) ? std::clamp(std::round(static_cast<f64>(opt.minDurationSec) * 1000.0) / 1000.0, 0.1, 10.0)
+                                                           : kCaptionMinDisplaySec;
     auto sep = [&](usize k) { return glue(items[k].text, items[k + 1].text) ? 0u : 1u; };
 
     // Blocos [a, b] de palavras. Programação dinâmica sobre a fala inteira: o
@@ -537,7 +542,7 @@ std::vector<CaptionGroup> group_captions(const std::vector<CaptionWord>& words, 
                 }
                 if (j == i) cost += 1.5;   // palavra órfã pisca sozinha na tela
                 const f64 shown = items[j].end - items[i].start + std::min(gap(j), kCaptionGapCloseSec);
-                if (shown < kCaptionMinDisplaySec) cost += 2.0 * (kCaptionMinDisplaySec - shown) / kCaptionMinDisplaySec;
+                if (shown < minShown) cost += 2.0 * (minShown - shown) / minShown;
                 if (best[i] + cost < best[j + 1] - 1e-9) { best[j + 1] = best[i] + cost; from[j + 1] = i; }
             }
         }
@@ -622,7 +627,7 @@ std::vector<CaptionGroup> group_captions(const std::vector<CaptionWord>& words, 
         const f64 next = k + 1 < out.size() ? out[k + 1].start : std::numeric_limits<f64>::infinity();
         if (next < g.end) g.end = std::max(g.start, next);
         else if (next - g.end < kCaptionGapCloseSec) g.end = next;
-        if (g.end - g.start < kCaptionMinDisplaySec) g.end = std::max(g.end, std::min(g.start + kCaptionMinDisplaySec, next));
+        if (g.end - g.start < minShown) g.end = std::max(g.end, std::min(g.start + minShown, next));
     }
     return out;
 }
@@ -631,7 +636,11 @@ std::vector<CaptionWord> parse_srt(const std::string& srt) {
     std::vector<CaptionWord> out;
     auto parse_time = [](const std::string& s, usize p, f64& t) {
         int h = 0, m = 0, sec = 0, ms = 0;
-        if (std::sscanf(s.c_str() + p, "%d:%d:%d%*[,.]%d", &h, &m, &sec, &ms) < 3) return false;
+        if (std::sscanf(s.c_str() + p, "%d:%d:%d%*[,.]%d", &h, &m, &sec, &ms) < 3) {
+            // 0.5.3: WebVTT aceita "mm:ss.mmm" (sem as horas).
+            h = 0; m = 0; sec = 0; ms = 0;
+            if (std::sscanf(s.c_str() + p, "%d:%d%*[,.]%d", &m, &sec, &ms) < 3) return false;
+        }
         t = h * 3600.0 + m * 60.0 + sec + ms / 1000.0;
         return true;
     };
@@ -786,17 +795,24 @@ void apply_caption_look(const CaptionOptions& opt, f32 size, TextData& t, u32 pa
         const f32 frac = std::clamp(opt.strokeFrac, 0.0f, 0.3f);
         t.strokeWidth = frac > 0.0f ? std::max(1.0f, size * frac) : 0.0f;
     }
+    // 0.5.3: margem, raio, cor e desfoque vêm das opções; os padrões (0,3 ·
+    // 0,25 · preto 60 % · 0,12) são os números fixos de antes.
+    auto frac = [](f32 v, f32 hi, f32 fallback) { return std::isfinite(v) ? std::clamp(v, 0.0f, hi) : fallback; };
     if (on & kCaptionLookBox) {
         t.background = opt.box;
         t.backgroundColor = opt.boxColor;
-        t.backgroundPadding = size * 0.3f;
-        t.backgroundRadius = size * 0.25f;
+        t.backgroundPadding = size * frac(opt.boxPadding, 2.0f, 0.3f);
+        t.backgroundRadius = size * frac(opt.boxRadius, 2.0f, 0.25f);
     }
     if (on & kCaptionLookShadow) {
         t.shadow = opt.shadow;
-        t.shadowColor = rgb(0x000000, 0.6f);
+        t.shadowColor = opt.shadowColor;
         t.shadowOffset = Vec2{0.0f, size * 0.06f};
-        t.shadowBlur = size * 0.12f;
+        t.shadowBlur = size * frac(opt.shadowBlur, 1.0f, 0.12f);
+    }
+    if (on & kCaptionLookLayout) {
+        t.alignment = std::min(opt.align, 2u);
+        t.lineHeight = std::isfinite(opt.lineSpacing) ? std::clamp(opt.lineSpacing, 0.6f, 3.0f) : 1.15f;
     }
 }
 
@@ -810,8 +826,11 @@ u32 changed_look(const CaptionOptions& a, const CaptionOptions& b) noexcept {
                                       a.fontItalic != b.fontItalic || a.fontPath != b.fontPath)) out |= kCaptionLookFont;
     if ((both & kCaptionLookFill) && !same(a.fill, b.fill)) out |= kCaptionLookFill;
     if ((both & kCaptionLookStroke) && (!same(a.stroke, b.stroke) || a.strokeFrac != b.strokeFrac)) out |= kCaptionLookStroke;
-    if ((both & kCaptionLookBox) && (a.box != b.box || !same(a.boxColor, b.boxColor))) out |= kCaptionLookBox;
-    if ((both & kCaptionLookShadow) && a.shadow != b.shadow) out |= kCaptionLookShadow;
+    if ((both & kCaptionLookBox) && (a.box != b.box || !same(a.boxColor, b.boxColor) || a.boxPadding != b.boxPadding ||
+                                     a.boxRadius != b.boxRadius)) out |= kCaptionLookBox;
+    if ((both & kCaptionLookShadow) && (a.shadow != b.shadow || !same(a.shadowColor, b.shadowColor) || a.shadowBlur != b.shadowBlur))
+        out |= kCaptionLookShadow;
+    if ((both & kCaptionLookLayout) && (a.align != b.align || a.lineSpacing != b.lineSpacing)) out |= kCaptionLookLayout;
     return out;
 }
 } // namespace
@@ -853,10 +872,12 @@ void update_caption_look(const CaptionOptions& before, const CaptionOptions& aft
         t.shadow = base.shadow; t.shadowColor = base.shadowColor;
         t.shadowOffset = base.shadowOffset; t.shadowBlur = base.shadowBlur;
     }
+    if (changed & kCaptionLookLayout) { t.alignment = base.alignment; t.lineHeight = base.lineHeight; }
 }
 
 void copy_caption_appearance(const CaptionOptions& from, CaptionOptions& to) {
     to.style = std::min(from.style, kCaptionStyleCount - 1);
+    to.motion = from.motion;
     to.highlight = from.highlight;
     to.uppercase = from.uppercase;
     to.highlightColor = from.highlightColor;
@@ -871,6 +892,12 @@ void copy_caption_appearance(const CaptionOptions& from, CaptionOptions& to) {
     to.box = from.box;
     to.boxColor = from.boxColor;
     to.shadow = from.shadow;
+    to.align = std::min(from.align, 2u);
+    to.lineSpacing = from.lineSpacing;
+    to.boxPadding = from.boxPadding;
+    to.boxRadius = from.boxRadius;
+    to.shadowColor = from.shadowColor;
+    to.shadowBlur = from.shadowBlur;
 }
 
 CaptionOptions caption_block_options(const CaptionOptions& track, const CaptionSegment& segment) {
@@ -936,6 +963,215 @@ const std::vector<CaptionTemplate>& caption_templates() {
             o.highlight = false;
             o.look = kCaptionLookStroke | kCaptionLookShadow; o.strokeFrac = 0.0f; o.shadow = true;
         }));
+        // 0.5.3: modelos que usam o alinhamento, a margem do fundo e a sombra novos.
+        v.push_back(make("news", 1, [](CaptionOptions& o) {
+            o.highlight = false;
+            o.look = kCaptionLookFill | kCaptionLookBox | kCaptionLookLayout;
+            o.fill = rgb(0xFFFFFF); o.box = true; o.boxColor = rgb(0x0B1E3A, 0.9f); o.boxPadding = 0.45f; o.boxRadius = 0.08f;
+            o.align = 0; o.lineSpacing = 1.25f;
+        }));
+        v.push_back(make("cinema", 0, [](CaptionOptions& o) {
+            o.highlight = false;
+            o.look = kCaptionLookStroke | kCaptionLookShadow | kCaptionLookLayout;
+            o.strokeFrac = 0.0f; o.shadow = true; o.shadowColor = rgb(0x000000, 0.85f); o.shadowBlur = 0.25f;
+            o.lineSpacing = 1.3f;
+        }));
+        const auto animated = [&](const char* id, const char* name, CaptionMotion motion, u32 words,
+                                  f32 size, auto&& tweak, u32 style = 0, const char* layout = nullptr) {
+            auto tpl = make(id, style, [&](CaptionOptions& o) {
+                o.motion = motion;
+                o.mode = words == 1 ? 1u : 0u;
+                o.maxWords = words;
+                o.sizeFrac = size;
+                o.minDurationSec = words == 1 ? 0.35f : 0.7f;
+                tweak(o);
+            });
+            tpl.name = name;
+            tpl.layout = layout;
+            v.push_back(std::move(tpl));
+        };
+        const auto font = [](CaptionOptions& o, u16 weight, const char* family = "sans-serif", bool italic = false) {
+            o.look |= kCaptionLookFont;
+            o.fontFamily = family;
+            o.fontWeight = weight;
+            o.fontItalic = italic;
+        };
+        const auto ink = [](CaptionOptions& o, u32 fill, f32 outline = 0.0f, u32 stroke = 0x101014) {
+            o.look |= kCaptionLookFill | kCaptionLookStroke;
+            o.fill = rgb(fill);
+            o.stroke = rgb(stroke);
+            o.strokeFrac = outline;
+        };
+        const auto box = [](CaptionOptions& o, Vec4 color, f32 padding, f32 radius) {
+            o.look |= kCaptionLookBox;
+            o.box = true;
+            o.boxColor = color;
+            o.boxPadding = padding;
+            o.boxRadius = radius;
+        };
+        const auto lines = [](CaptionOptions& o, u32 align, f32 spacing) {
+            o.look |= kCaptionLookLayout;
+            o.align = align;
+            o.lineSpacing = spacing;
+        };
+        const auto shadow = [](CaptionOptions& o, Vec4 color, f32 blur) {
+            o.look |= kCaptionLookShadow;
+            o.shadow = true;
+            o.shadowColor = color;
+            o.shadowBlur = blur;
+        };
+
+        animated("signal", "Sinal", CaptionMotion::Pop, 4, 0.085f, [](CaptionOptions& o) {
+            o.uppercase = true;
+            o.highlightColor = rgb(0xCBFF54);
+            o.look = kCaptionLookStroke;
+            o.stroke = rgb(0x101710); o.strokeFrac = 0.10f;
+        }, 2);
+        animated("paper", "Papel", CaptionMotion::Rise, 4, 0.068f, [](CaptionOptions& o) {
+            o.highlightColor = rgb(0x9A3625);
+            o.look = kCaptionLookFill | kCaptionLookStroke | kCaptionLookBox;
+            o.fill = rgb(0x202322); o.strokeFrac = 0.0f;
+            o.box = true; o.boxColor = rgb(0xFFF2D4); o.boxPadding = 0.38f; o.boxRadius = 0.14f;
+        });
+        animated("midnight", "Meia-noite", CaptionMotion::Drift, 4, 0.068f, [](CaptionOptions& o) {
+            o.highlightColor = rgb(0x6BF4FF);
+            o.look = kCaptionLookFill | kCaptionLookStroke | kCaptionLookBox | kCaptionLookShadow;
+            o.fill = rgb(0xE6F5FF); o.strokeFrac = 0.0f; o.shadow = false;
+            o.box = true; o.boxColor = rgb(0x172644, 0.93f); o.boxPadding = 0.36f; o.boxRadius = 0.48f;
+        }, 2);
+        animated("impact", "Impacto", CaptionMotion::Stamp, 2, 0.112f, [](CaptionOptions& o) {
+            o.uppercase = true;
+            o.highlight = false;
+            o.look = kCaptionLookFill | kCaptionLookStroke | kCaptionLookShadow;
+            o.fill = rgb(0xFFD475); o.stroke = rgb(0x24110D); o.strokeFrac = 0.13f;
+            o.shadow = true; o.shadowColor = rgb(0x2F140A, 0.76f); o.shadowBlur = 0.09f;
+        }, 5);
+        animated("rose_karaoke", "Karaokê rosé", CaptionMotion::Karaoke, 4, 0.069f, [](CaptionOptions& o) {
+            o.look = kCaptionLookFill | kCaptionLookStroke | kCaptionLookBox;
+            o.fill = rgb(0xFC99C5); o.strokeFrac = 0.0f;
+            o.box = true; o.boxColor = rgb(0x322039, 0.92f); o.boxPadding = 0.34f; o.boxRadius = 0.42f;
+        }, 4);
+        animated("editorial", "Editorial", CaptionMotion::Type, 4, 0.079f, [](CaptionOptions& o) {
+            o.highlightColor = rgb(0xFFD69A);
+            o.look = kCaptionLookFont | kCaptionLookFill | kCaptionLookStroke | kCaptionLookShadow;
+            o.fontFamily = "serif"; o.fontWeight = 600; o.fontItalic = true;
+            o.fill = rgb(0xFFFCF3); o.stroke = rgb(0x211914); o.strokeFrac = 0.035f;
+            o.shadow = true; o.shadowColor = rgb(0x180E08, 0.88f); o.shadowBlur = 0.17f;
+        });
+
+        animated("clarity", "Foco", CaptionMotion::Focus, 2, 0.12f, [&](CaptionOptions& o) {
+            font(o, 800);
+            ink(o, 0xFFFFFF);
+            shadow(o, rgb(0x08080C, 0.72f), 0.16f);
+            o.highlight = false;
+        });
+        animated("pulse", "Pulso", CaptionMotion::Pop, 1, 0.141f, [&](CaptionOptions& o) {
+            font(o, 900);
+            ink(o, 0xFFFFFF, 0.075f);
+            o.highlight = false;
+        });
+        animated("duet", "Dueto", CaptionMotion::Reveal, 2, 0.088f, [&](CaptionOptions& o) {
+            font(o, 650, "serif", true);
+            ink(o, 0xFFFAEE, 0.035f);
+            lines(o, 1, 0.95f);
+            o.highlightColor = rgb(0xFFFFFF);
+            o.posY = 0.68f;
+        }, 0, "stack");
+        animated("cascade", "Cascata", CaptionMotion::Drop, 3, 0.085f, [&](CaptionOptions& o) {
+            font(o, 760);
+            ink(o, 0xFFFFFF, 0.03f);
+            lines(o, 0, 0.92f);
+            o.highlight = false;
+            o.maxLines = 3;
+            o.posY = 0.67f;
+        }, 0, "cascade");
+        animated("headline", "Manchete", CaptionMotion::Stamp, 4, 0.082f, [&](CaptionOptions& o) {
+            font(o, 850);
+            ink(o, 0xFFFEF5, 0.045f);
+            lines(o, 1, 0.96f);
+            o.highlightColor = rgb(0xFFD240);
+            o.posY = 0.67f;
+        }, 0, "stack");
+        animated("ink", "Tinta", CaptionMotion::Type, 1, 0.119f, [&](CaptionOptions& o) {
+            font(o, 620, "serif", true);
+            ink(o, 0xFFFFFF);
+            shadow(o, rgb(0x160F1C, 0.84f), 0.20f);
+            o.highlight = false;
+        });
+        animated("spark", "Faísca", CaptionMotion::Flick, 3, 0.093f, [&](CaptionOptions& o) {
+            font(o, 750);
+            ink(o, 0xEEF6FF, 0.07f, 0x14251F);
+            o.highlightColor = rgb(0x9FFFCE);
+            o.uppercase = true;
+        });
+        animated("spectrum", "Espectro", CaptionMotion::Sweep, 2, 0.098f, [&](CaptionOptions& o) {
+            font(o, 830);
+            ink(o, 0xFFE7FC, 0.04f, 0x32123C);
+            o.highlightColor = rgb(0xFF8CF3);
+        });
+        animated("velvet", "Veludo", CaptionMotion::Drift, 3, 0.085f, [&](CaptionOptions& o) {
+            font(o, 500, "serif", true);
+            ink(o, 0xFFF1C6);
+            shadow(o, rgb(0x230E3D, 0.80f), 0.27f);
+            o.highlight = false;
+        });
+        animated("cadence", "Cadência", CaptionMotion::Karaoke, 5, 0.068f, [&](CaptionOptions& o) {
+            font(o, 700);
+            ink(o, 0x95A9C5, 0.055f, 0x101525);
+            o.maxChars = 24;
+        }, 4);
+        animated("spring", "Salto", CaptionMotion::Elastic, 1, 0.132f, [&](CaptionOptions& o) {
+            font(o, 900, "sans-serif", true);
+            ink(o, 0xEAFF77, 0.09f, 0x2E1C6A);
+            shadow(o, rgb(0x432A88, 0.85f), 0.17f);
+            o.highlight = false;
+        });
+        animated("step_up", "Degrau", CaptionMotion::Rise, 2, 0.111f, [&](CaptionOptions& o) {
+            font(o, 790);
+            ink(o, 0xFFFFFF, 0.05f);
+            o.highlight = false;
+            o.uppercase = true;
+        });
+        animated("terminal", "Terminal", CaptionMotion::Type, 3, 0.070f, [&](CaptionOptions& o) {
+            font(o, 650, "monospace");
+            ink(o, 0xD8FFAE);
+            box(o, rgb(0x122625, 0.96f), 0.38f, 0.10f);
+            lines(o, 0, 1.12f);
+            o.highlight = false;
+        });
+        animated("slate", "Lousa", CaptionMotion::Drop, 5, 0.063f, [&](CaptionOptions& o) {
+            font(o, 640);
+            ink(o, 0xEAF3FA);
+            box(o, rgb(0x222B32, 0.9f), 0.36f, 0.07f);
+            lines(o, 0, 1.15f);
+            o.highlightColor = rgb(0xFBE4BD);
+            o.maxChars = 24;
+        });
+        animated("flashcard", "Cartaz", CaptionMotion::Stamp, 1, 0.122f, [&](CaptionOptions& o) {
+            font(o, 900);
+            ink(o, 0xFFF2CA);
+            box(o, rgb(0xBD2D2F), 0.35f, 0.035f);
+            o.highlight = false;
+            o.uppercase = true;
+        });
+        animated("ice", "Gelo", CaptionMotion::Focus, 2, 0.102f, [&](CaptionOptions& o) {
+            font(o, 550);
+            ink(o, 0xE3FCFF);
+            box(o, rgb(0x183B53, 0.85f), 0.40f, 0.28f);
+            o.highlightColor = rgb(0xA6E7FF);
+        });
+        animated("counterpoint", "Contraponto", CaptionMotion::Reveal, 4, 0.078f, [&](CaptionOptions& o) {
+            font(o, 700);
+            ink(o, 0xFFF0E1, 0.04f);
+            o.highlightColor = rgb(0xFF9277);
+            o.maxChars = 22;
+        });
+        animated("beam", "Feixe", CaptionMotion::Sweep, 3, 0.087f, [&](CaptionOptions& o) {
+            font(o, 760);
+            ink(o, 0xFFFAE9, 0.06f, 0x27213F);
+            o.highlightColor = rgb(0xC8B6FF);
+            o.uppercase = true;
+        });
         return v;
     }();
     return list;
@@ -944,18 +1180,34 @@ const std::vector<CaptionTemplate>& caption_templates() {
 void apply_caption_template(const CaptionTemplate& tpl, CaptionOptions& opt) {
     const CaptionOptions& s = tpl.options;
     opt.style = s.style;
+    opt.motion = s.motion;
     opt.highlight = s.highlight;
     opt.uppercase = s.uppercase;
     opt.highlightColor = s.highlightColor;
     // A fonte escolhida pelo usuário fica; o resto da aparência é a do modelo.
     const bool keepFont = (opt.look & kCaptionLookFont) != 0;
-    opt.look = (s.look & ~kCaptionLookFont) | (keepFont ? kCaptionLookFont : 0u);
+    const bool ownFont = (s.look & kCaptionLookFont) != 0;
+    // Alinhamento e entrelinha do usuário também ficam, salvo se o modelo traz os dele.
+    const bool ownLayout = (s.look & kCaptionLookLayout) != 0;
+    const u32 layout = ownLayout ? kCaptionLookLayout : (opt.look & kCaptionLookLayout);
+    opt.look = (s.look & ~(kCaptionLookFont | kCaptionLookLayout)) | ((keepFont || ownFont) ? kCaptionLookFont : 0u) | layout;
+    if (ownFont && !keepFont) {
+        opt.fontFamily = s.fontFamily;
+        opt.fontWeight = s.fontWeight;
+        opt.fontItalic = s.fontItalic;
+        opt.fontPath = s.fontPath;
+    }
     opt.fill = s.fill;
     opt.stroke = s.stroke;
     opt.strokeFrac = s.strokeFrac;
     opt.box = s.box;
     opt.boxColor = s.boxColor;
     opt.shadow = s.shadow;
+    opt.boxPadding = s.boxPadding;
+    opt.boxRadius = s.boxRadius;
+    opt.shadowColor = s.shadowColor;
+    opt.shadowBlur = s.shadowBlur;
+    if (ownLayout) { opt.align = s.align; opt.lineSpacing = s.lineSpacing; }
 }
 
 void apply_caption_animation(const CaptionOptions& opt, TextData& t, TrackSet& tr, const std::vector<i64>& wf, i64 endFrame) {
@@ -1016,6 +1268,374 @@ void apply_caption_animation(const CaptionOptions& opt, TextData& t, TrackSet& t
         key(tr, kSelStart, f0, step * static_cast<f32>(i), Interpolation::Hold);
         key(tr, kSelEnd, f0, step * static_cast<f32>(i + 1), Interpolation::Hold);
     }
+}
+
+
+void apply_caption_motion_layout(CaptionMotion motion, TextData& t) {
+    if (motion != CaptionMotion::Reveal && motion != CaptionMotion::Drop && motion != CaptionMotion::Stamp) return;
+    const usize line = t.content.rfind('\n');
+    if (line == std::string::npos || line + 1 == t.content.size() || !t.spans.empty()) return;
+    const u32 tail = cp_len(t.content.substr(0, line + 1));
+    TextSpan setup;
+    setup.end = tail;
+    setup.scale = motion == CaptionMotion::Stamp ? 0.73f : 0.82f;
+    TextSpan title;
+    title.start = tail;
+    title.end = cp_len(t.content);
+    title.scale = motion == CaptionMotion::Stamp ? 1.23f : 1.14f;
+    t.spans = {setup, title};
+}
+
+namespace {
+void animated_caption_words(const CaptionOptions& options, const CaptionSegment& block, f32 size, f64 fps,
+                            TextData& t, TrackSet& tracks) {
+    if (block.words.empty()) return;
+    const CaptionMotion motion = options.motion;
+    const i64 duration = block.end - block.start;
+    const bool type = motion == CaptionMotion::Type;
+    const bool progressive = motion == CaptionMotion::Reveal || motion == CaptionMotion::Drop || type;
+    const bool pulse = motion == CaptionMotion::Pop || motion == CaptionMotion::Elastic || motion == CaptionMotion::Flick || motion == CaptionMotion::Stamp;
+    const bool travel = motion == CaptionMotion::Reveal || motion == CaptionMotion::Drop || motion == CaptionMotion::Flick;
+    const bool karaoke = motion == CaptionMotion::Karaoke;
+    const f32 step = 100.0f / static_cast<f32>(block.words.size());
+    const std::string_view content = block.text;
+    const u32 chars = std::max(1u, cp_len(content));
+    std::vector<Vec2> ranges;
+    ranges.reserve(block.words.size());
+    usize cursor = 0;
+    bool unseparated = false;
+    for (const auto& word : block.words) {
+        const usize match = content.find(word.text, cursor);
+        if (match == std::string_view::npos || word.text.empty()) break;
+        unseparated |= cursor > 0 && cursor == match;
+        const u32 begin = cp_len(content.substr(0, match));
+        cursor = match + word.text.size();
+        ranges.push_back(Vec2{100.0f * begin / chars, 100.0f * (begin + cp_len(word.text)) / chars});
+    }
+    const bool exactCharacters = ranges.size() == block.words.size();
+    const auto range = [&](usize i) {
+        return exactCharacters ? ranges[i] : Vec2{step * static_cast<f32>(i), step * static_cast<f32>(i + 1)};
+    };
+    if (progressive) {
+        TextAnimator unseen;
+        unseen.name = type ? "Escrita" : "Revelação";
+        unseen.props = kTextPropOpacity;
+        unseen.opacity = 0.0f;
+        unseen.selector.basedOn = type || exactCharacters ? 0 : 1;
+        t.animators.push_back(unseen);
+        if (type && duration >= 4) {
+            const i64 typing = std::clamp<i64>(std::llround(fps * .18), 1, duration - 2);
+            key(tracks, kSelStart, block.start, 100.0f / chars, Interpolation::Linear);
+            key(tracks, kSelStart, block.start + typing, 100.0f, Interpolation::Hold);
+        } else {
+            key(tracks, kSelStart, block.start, 0.0f, Interpolation::Hold);
+            for (usize i = 0; i < block.words.size(); ++i) {
+                const f32 shown = type || i + 1 == block.words.size() ? 100.0f : range(i).y;
+                key(tracks, kSelStart, block.words[i].start, shown, Interpolation::Hold);
+            }
+        }
+    }
+    if (motion == CaptionMotion::Focus && duration >= 4) {
+        TextAnimator focus;
+        focus.name = "Foco";
+        focus.props = kTextPropBlur;
+        const u32 index = static_cast<u32>(t.animators.size());
+        t.animators.push_back(focus);
+        auto& curve = tracks.get_or_create(TrackProperty::TextAnimParam, index, kBlur);
+        const i64 entry = std::clamp<i64>(std::llround(fps * .21), 1, duration * 2 / 5);
+        const i64 exit = std::clamp<i64>(std::llround(fps * .14), 1, duration / 4);
+        curve.set(FrameIndex{block.start}, size * .15f, Interpolation::Linear);
+        curve.set(FrameIndex{block.start + entry}, 0.0f, Interpolation::Hold);
+        if (block.end - 1 - exit > block.start + entry)
+            curve.set(FrameIndex{block.end - 1 - exit}, 0.0f, Interpolation::Linear);
+        curve.set(FrameIndex{block.end - 1}, size * .12f, Interpolation::Hold);
+    }
+    if (!options.highlight && !travel && !pulse && !karaoke) return;
+    TextAnimator accent;
+    accent.name = karaoke ? "Karaokê" : "Palavra falada";
+    accent.props = (options.highlight || karaoke ? kTextPropFill : 0u) |
+                   (travel ? kTextPropPosition | kTextPropOpacity : 0u) |
+                   (pulse || travel ? kTextPropScale : 0u);
+    accent.fill = options.highlightColor;
+    accent.selector.basedOn = exactCharacters ? 0 : 1;
+    accent.anchorGrouping = exactCharacters && unseparated ? 0 : 1;
+    const u32 index = static_cast<u32>(t.animators.size());
+    t.animators.push_back(accent);
+    auto put = [&](u32 param, i64 at, f32 value, Interpolation mode) {
+        tracks.get_or_create(TrackProperty::TextAnimParam, index, param).set(FrameIndex{at}, value, mode);
+    };
+    put(kSelEnd, block.start, 0.0f, Interpolation::Hold);
+    for (usize i = 0; i < block.words.size(); ++i) {
+        const i64 at = block.words[i].start;
+        const i64 next = i + 1 < block.words.size() ? block.words[i + 1].start : block.end;
+        if (!karaoke) put(kSelStart, at, range(i).x, Interpolation::Hold);
+        put(kSelEnd, at, range(i).y, Interpolation::Hold);
+        const i64 available = std::min(next - at - 1, block.words[i].end - at - 1);
+        if (available < 1) {
+            if (pulse || travel) {
+                put(kScaleX, at, 100, Interpolation::Hold);
+                put(kScaleY, at, 100, Interpolation::Hold);
+            }
+            if (travel) {
+                put(kPosX, at, 0, Interpolation::Hold);
+                put(kPosY, at, 0, Interpolation::Hold);
+                put(kOpacity, at, 100, Interpolation::Hold);
+            }
+            continue;
+        }
+        const i64 settle = at + std::min(available, std::max<i64>(1, std::llround(fps * (motion == CaptionMotion::Drop ? .14 : .10))));
+        const auto settle_to = [&](u32 param, f32 begin, f32 end) {
+            put(param, at, begin, Interpolation::Linear);
+            put(param, settle, end, Interpolation::Hold);
+        };
+        if (pulse || travel) {
+            const f32 scale = motion == CaptionMotion::Drop ? 88.0f : pulse ? 110.0f : 95.0f;
+            settle_to(kScaleX, scale, 100.0f);
+            settle_to(kScaleY, scale, 100.0f);
+        }
+        if (travel) {
+            const f32 direction = i % 2 == 0 ? -1.0f : 1.0f;
+            settle_to(kPosX, size * direction * (motion == CaptionMotion::Reveal ? .48f : .17f), 0.0f);
+            settle_to(kPosY, size * (motion == CaptionMotion::Drop ? -.40f : .08f), 0.0f);
+            settle_to(kOpacity, 62.0f, 100.0f);
+        }
+    }
+}
+} // namespace
+
+void resolve_caption_block(const CaptionOptions& track, const CaptionSegment& segment, u32 shortSide,
+                           TextData& t, TrackSet& tracks, f64 fps) {
+    const CaptionOptions options = caption_block_options(track, segment);
+    if (segment.look) apply_caption_block_look(track, options, shortSide, t);
+    t.content = options.uppercase ? upper_text(segment.text) : segment.text;
+    TextData timedText;
+    TrackSet timedTracks;
+    if (options.motion == CaptionMotion::None) {
+        std::vector<i64> starts;
+        starts.reserve(segment.words.size());
+        for (const auto& word : segment.words) starts.push_back(word.start);
+        apply_caption_animation(options, timedText, timedTracks, starts, segment.end);
+    } else {
+        apply_caption_motion_layout(options.motion, t);
+        animated_caption_words(options, segment, t.size, fps, timedText, timedTracks);
+    }
+    const u32 animatorBase = static_cast<u32>(t.animators.size());
+    for (auto& animator : timedText.animators) t.animators.push_back(std::move(animator));
+    for (u32 i = 0; i < timedTracks.size(); ++i) {
+        Track& keyframes = timedTracks.at(i);
+        keyframes.effectIndex += animatorBase;
+        tracks.add(std::move(keyframes));
+    }
+}
+
+// -----------------------------------------------------------------------------
+// 0.5.3: edição no jeito do Premiere (lista de legendas, transcrição, arquivos)
+// -----------------------------------------------------------------------------
+
+namespace {
+/// Minúsculas que não mudam o tamanho em bytes (ASCII + Latin-1): as posições
+/// achadas na cópia valem no texto original.
+std::string lower_same_size(const std::string& s) {
+    std::string o = s;
+    for (usize i = 0; i < o.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(o[i]);
+        if (c < 0x80) o[i] = static_cast<char>(std::tolower(c));
+        else if (c == 0xC3 && i + 1 < o.size()) {
+            const unsigned char d = static_cast<unsigned char>(o[i + 1]);
+            if (d >= 0x80 && d <= 0x9E && d != 0x97) o[i + 1] = static_cast<char>(d + 0x20);
+            ++i;
+        }
+    }
+    return o;
+}
+
+std::string timestamp(i64 frame, f64 fps, bool vtt) {
+    const f64 sec = std::max<f64>(0.0, static_cast<f64>(frame) / (fps > 0.0 ? fps : 30.0));
+    const i64 ms = static_cast<i64>(std::llround(sec * 1000.0));
+    char buf[40];
+    std::snprintf(buf, sizeof buf, "%02lld:%02lld:%02lld%c%03lld", static_cast<long long>(ms / 3600000),
+                  static_cast<long long>(ms / 60000 % 60), static_cast<long long>(ms / 1000 % 60), vtt ? '.' : ',',
+                  static_cast<long long>(ms % 1000));
+    return buf;
+}
+
+/// Palavras do texto (separadas por espaço ou quebra de linha).
+std::vector<std::string> tokens_of(const std::string& text) {
+    std::vector<std::string> out;
+    usize p = 0;
+    while (p < text.size()) {
+        while (p < text.size() && std::isspace(static_cast<unsigned char>(text[p]))) ++p;
+        usize q = p;
+        while (q < text.size() && !std::isspace(static_cast<unsigned char>(text[q]))) ++q;
+        if (q > p) out.push_back(text.substr(p, q - p));
+        p = q;
+    }
+    return out;
+}
+
+/// As linhas não vazias do texto (uma linha vazia fecharia o bloco do SRT antes da hora).
+std::vector<std::string> lines_of(const std::string& text) {
+    std::vector<std::string> v;
+    usize p = 0;
+    while (p <= text.size()) {
+        usize e = text.find('\n', p);
+        if (e == std::string::npos) e = text.size();
+        std::string l = text.substr(p, e - p);
+        while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+        if (!l.empty()) v.push_back(std::move(l));
+        p = e + 1;
+    }
+    return v;
+}
+} // namespace
+
+bool reflow_caption_track(std::vector<CaptionSegment>& segments, const CaptionOptions& options, f64 fps) {
+    if (!std::isfinite(fps) || fps <= 0.0) return false;
+    CaptionOptions layout = options;
+    layout.uppercase = false; // Case is a display option. Keep the authored words.
+    u64 nextId = 1;
+    for (const auto& segment : segments) nextId = std::max(nextId, segment.id + 1);
+    std::vector<CaptionSegment> result;
+    for (usize first = 0; first < segments.size();) {
+        const auto& start = segments[first];
+        if (start.words.empty()) { result.push_back(start); ++first; continue; }
+        usize last = first + 1;
+        while (last < segments.size() && !start.look && !segments[last].look &&
+               !segments[last].words.empty() && segments[last - 1].end == segments[last].start) ++last;
+        const i64 limit = segments[last - 1].end;
+        std::vector<CaptionWord> words;
+        for (usize i = first; i < last; ++i) {
+            for (const auto& token : segments[i].words)
+                words.push_back({token.text, static_cast<f64>(token.start) / fps, static_cast<f64>(token.end) / fps});
+        }
+        const auto groups = group_captions(words, layout);
+        if (groups.empty()) return false;
+        i64 previousEnd = start.start;
+        for (usize i = 0; i < groups.size(); ++i) {
+            const auto& group = groups[i];
+            const i64 begin = i == 0 ? start.start : std::llround(group.start * fps);
+            const i64 nextStart = i + 1 < groups.size() ? std::llround(groups[i + 1].start * fps) : limit;
+            if (begin < previousEnd || begin >= nextStart) return false;
+            CaptionSegment segment;
+            segment.id = i == 0 ? start.id : nextId++;
+            segment.start = begin;
+            segment.end = std::clamp<i64>(std::llround(group.end * fps), begin + 1, nextStart);
+            segment.text = group.text;
+            segment.look = start.look;
+            for (u32 j = 0; j < group.count; ++j) {
+                const auto& word = words[group.first + j];
+                const i64 wordStart = std::clamp<i64>(std::llround(word.start * fps), begin, segment.end - 1);
+                const i64 wordEnd = std::clamp<i64>(std::llround(word.end * fps), wordStart + 1, segment.end);
+                segment.words.push_back({word.text, wordStart, wordEnd});
+            }
+            previousEnd = segment.end;
+            result.push_back(std::move(segment));
+            if (result.size() > 100000) return false;
+        }
+        first = last;
+    }
+    apply_caption_gap(result, layout.gapFrames);
+    if (!valid_caption_track(result)) return false;
+    segments = std::move(result);
+    return true;
+}
+
+void apply_caption_gap(std::vector<CaptionSegment>& segments, u32 gapFrames) {
+    if (gapFrames == 0) return;
+    const i64 gap = std::min<i64>(gapFrames, 600);
+    for (usize i = 0; i + 1 < segments.size(); ++i) {
+        CaptionSegment& s = segments[i];
+        const i64 limit = segments[i + 1].start - gap;
+        if (s.end <= limit) continue;
+        // Nunca menos de 1 quadro na tela: o bloco curto encosta no seguinte.
+        s.end = std::max(s.start + 1, std::min(s.end, limit));
+        for (auto& w : s.words) {
+            w.start = std::min(w.start, s.end - 1);
+            w.end = std::clamp(w.end, w.start + 1, s.end);
+        }
+    }
+}
+
+bool split_caption_at_word(CaptionSegment& left, CaptionSegment& right, usize leftWords) {
+    if (leftWords == 0 || leftWords >= left.words.size()) return false;
+    const i64 frame = left.words[leftWords].start;
+    if (frame <= left.start || frame >= left.end) return false;
+    right = left;
+    right.start = frame;
+    right.words.erase(right.words.begin(), right.words.begin() + static_cast<std::ptrdiff_t>(leftWords));
+    left.words.resize(leftWords);
+    left.end = frame;
+    for (auto& w : left.words) { w.start = std::min(w.start, frame - 1); w.end = std::clamp(w.end, w.start + 1, frame); }
+    auto join = [](CaptionSegment& s) { s.text.clear(); for (const auto& w : s.words) s.text = caption_join(s.text, w.text); };
+    join(left); join(right);
+    return true;
+}
+
+void nudge_caption(std::vector<CaptionSegment>& segments, usize index, i64 deltaIn, i64 deltaOut) {
+    if (index >= segments.size()) return;
+    CaptionSegment& s = segments[index];
+    const i64 floor = index > 0 ? segments[index - 1].end : 0;
+    const i64 ceiling = index + 1 < segments.size() ? segments[index + 1].start : 100000000;
+    s.start = std::clamp(s.start + deltaIn, floor, std::max(floor, s.end - 1));
+    s.end = std::clamp(s.end + deltaOut, s.start + 1, std::max(s.start + 1, ceiling));
+    // Palavras presas na janela nova, em ordem crescente.
+    i64 last = s.start;
+    for (auto& w : s.words) {
+        w.start = std::clamp(std::max(w.start, last), s.start, s.end - 1);
+        w.end = std::clamp(w.end, w.start + 1, s.end);
+        last = w.start;
+    }
+}
+
+u32 replace_caption_text(std::string& text, const std::string& find, const std::string& replacement, bool matchCase) {
+    if (find.empty() || find.size() > 4096) return 0;
+    const std::string hay = matchCase ? text : lower_same_size(text);
+    const std::string needle = matchCase ? find : lower_same_size(find);
+    std::string out;
+    u32 count = 0;
+    usize p = 0;
+    for (usize hit = hay.find(needle); hit != std::string::npos; hit = hay.find(needle, p)) {
+        out.append(text, p, hit - p);
+        out += replacement;
+        p = hit + needle.size();
+        ++count;
+    }
+    if (!count) return 0;
+    out.append(text, p, std::string::npos);
+    text = std::move(out);
+    return count;
+}
+
+CaptionSegment make_caption_segment(u64 id, i64 start, i64 end, const std::string& text) {
+    CaptionSegment s;
+    s.id = id; s.start = start; s.end = std::max(end, start + 1);
+    const auto words = tokens_of(text);
+    s.text = text;
+    const i64 span = s.end - s.start;
+    const i64 n = static_cast<i64>(words.size());
+    for (i64 k = 0; k < n; ++k) {
+        // Repartido por igual; com mais palavras que quadros, as últimas dividem o último quadro.
+        const i64 a = s.start + std::min(span - 1, span * k / n);
+        const i64 b = std::max(a + 1, std::min(s.end, s.start + span * (k + 1) / n));
+        s.words.push_back({words[static_cast<usize>(k)], a, b});
+    }
+    return s;
+}
+
+std::string export_captions(const std::vector<CaptionSegment>& segments, f64 fps, i64 shift, bool vtt, bool uppercase) {
+    std::string out = vtt ? "WEBVTT\n\n" : "";
+    u32 n = 0;
+    for (const auto& s : segments) {
+        const i64 a = s.start + shift, b = s.end + shift;
+        if (b <= 0) continue;
+        out += std::to_string(++n) + "\n";
+        out += timestamp(std::max<i64>(a, 0), fps, vtt) + " --> " + timestamp(b, fps, vtt) + "\n";
+        const auto lines = lines_of(uppercase ? upper(s.text) : s.text);
+        if (lines.empty()) out += " \n";
+        for (const auto& line : lines) out += line + "\n";
+        out += "\n";
+    }
+    return out;
 }
 
 } // namespace aurea::text

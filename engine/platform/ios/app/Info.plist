@@ -25,13 +25,25 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>pt-BR</string>
     <key>CFBundleDisplayName</key>
-    <string>Aurea Beta</string>
+    <string>Aurea</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
     <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
+    <!-- 18/11/2026: tarefas contínuas do iOS 26+ (BGContinuedProcessingTask).
+         UMA chave só (chave repetida num plist: só a última vale e o
+         register() da outra derruba o app):
+         · export.video: o export seguindo em segundo plano (ExportBackgroundRun
+           em AureaModel.swift);
+         · mcp.*: o AureaMCP que a pessoa liga para o agente seguir com o app
+           fechado. Curinga: cada pedido usa <bundle>.mcp.agent<n>. -->
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>$(PRODUCT_BUNDLE_IDENTIFIER).export.video</string>
+        <string>$(PRODUCT_BUNDLE_IDENTIFIER).mcp.*</string>
+    </array>
     <key>CFBundleName</key>
     <string>$(PRODUCT_NAME)</string>
     <key>CFBundlePackageType</key>
@@ -78,6 +90,17 @@
                 <string>$(AUREA_FIREBASE_REVERSED_CLIENT_ID)</string>
             </array>
         </dict>
+        <!-- AureaMCP: "Abrir no Aurea" da página de autorização do agente (aurea://mcp/pair?code=…). -->
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.aurea.mcp</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>aurea</string>
+            </array>
+        </dict>
     </array>
     <key>UIAppFonts</key>
     <array>
@@ -86,6 +109,7 @@
     </array>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+
 
     <!-- O motor precisa de Metal. Sem esta exigência o app instalaria num
          aparelho sem GPU Metal e o preview nunca subiria — o mesmo critério do
@@ -174,6 +198,14 @@
             <key>UTTypeConformsTo</key><array><string>public.data</string></array>
             <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>pjf</string></array></dict>
         </dict>
+        <!-- 1.0.8: projeto e modelo do After Effects. "Abrir com" chega pelo
+             onOpenURL (AureaApp.swift) e o conteúdo decide a importação. -->
+        <dict>
+            <key>UTTypeIdentifier</key><string>com.adobe.after-effects.project</string>
+            <key>UTTypeDescription</key><string>After Effects project</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array>
+            <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>aep</string><string>aet</string></array></dict>
+        </dict>
     </array>
 
     <!-- Bugs 0.3.4 (importar projeto): os tipos do AUREA. Sem eles, tocar num
@@ -209,103 +241,14 @@
             <key>LSHandlerRank</key><string>Alternate</string>
             <key>LSItemContentTypes</key><array><string>com.aurea.import.pjf</string></array>
         </dict>
-    </array>
-
-    <!-- ANÚNCIOS (Unity LevelPlay + Unity Ads; consentimento pelo UMP do Google).
-         GADApplicationIdentifier: o UMP exige um App ID do Google para ler a
-         configuração de consentimento; é o App ID de TESTE, o mesmo que o
-         Android usa hoje (o AdMob direto está desligado). SKAdNetworkItems:
-         ironSource (LevelPlay) + a lista oficial da Unity
-         (skan.mz.unity3d.com). A exceção ATS fica restrita ao conteúdo web
-         dos anúncios; chamadas nativas continuam exigindo transporte seguro. -->
-    <key>GADApplicationIdentifier</key>
-    <string>ca-app-pub-3940256099942544~1458002511</string>
-    <key>NSAdvertisingAttributionReportEndpoint</key>
-    <string>https://postbacks-is.com/</string>
-    <key>NSAppTransportSecurity</key>
-    <dict>
-        <key>NSAllowsArbitraryLoadsInWebContent</key>
-        <true/>
-    </dict>
-    <key>SKAdNetworkItems</key>
-    <array>
-        <dict><key>SKAdNetworkIdentifier</key><string>su67r6k2v3.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>ppxm28t8ap.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>cstr6suwn9.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>3rd42ekr43.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>3qy4746246.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>g6gcrrvk4p.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>zq492l623r.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>32z4fx6l9h.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>a2p9lx4jpn.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>5lm9lj6jb7.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>feyaarzu9v.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>xga6mpmplv.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>8s468mfl3y.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>578prtvx9j.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>hs6bdukanm.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>k6y4y55b64.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>424m5254lk.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>5tjdwbrq8w.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>v72qych5uu.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>k674qkevps.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>t38b2kh725.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>2u9pt9hc89.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>glqzh8vgby.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>mqn7fxpca7.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>488r3q3dtq.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>f38h382jlk.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>zmvfpc5aq8.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>tl55sbb4fm.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>m8dbw4sv7c.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>klf5c3l5u5.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>a8cz6cu7e5.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>mj797d8u6f.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>9t245vhmpl.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>yclnxrl5pm.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>uw77j35x4d.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>prcb7njmu6.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>4pfyvq9l8r.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>pwa73g5rt2.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>mlmmfzh3r3.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>v9wttpbfk9.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>v79kvwwj4g.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>4fzdc2evr5.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>wzmmz9fp6w.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>97r2b46745.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>p78axxw29g.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>5a6flpkh64.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>lr83yxwka7.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>4w7y6s5ca2.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>c6k4g5qg8m.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>6yxyv74ff7.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>s39g8k73mm.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>2fnua5tdw4.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>5l3tpt7t6e.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>w9q455wk68.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>ydx93a7ass.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>mp6xlyr22a.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>vhf287vqwu.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>4468km3ulz.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>n9x2a789qt.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>kbd757ywx3.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>238da6jt44.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>7ug5zh24hu.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>44jx6755aq.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>294l99pt4k.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>e5fvkxwrpn.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>f73kdq92p3.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>4dzt52r2t5.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>f7s53z58qe.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>av6w8kgt66.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>5f5u5tfb26.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>77y3x8wds4.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>9rd848q2bz.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>x44k69ngh6.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>wg4vff78zm.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>9nlqeag3gk.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>22mmun2rn5.skadnetwork</string></dict>
-        <dict><key>SKAdNetworkIdentifier</key><string>3sh42y64q3.skadnetwork</string></dict>
+        <!-- 1.0.8: After Effects (.aep/.aet) e os pacotes do "Coletar arquivos"
+             (.zip, .rar); o AUREA aparece como alternativa, sem tomar o tipo. -->
+        <dict>
+            <key>CFBundleTypeName</key><string>After Effects project</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key><array><string>com.adobe.after-effects.project</string><string>public.zip-archive</string><string>com.rarlab.rar-archive</string></array>
+        </dict>
     </array>
 
     <!-- Sem criptografia própria: dispensa o aviso de conformidade a cada

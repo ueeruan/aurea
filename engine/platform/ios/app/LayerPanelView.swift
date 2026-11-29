@@ -38,7 +38,7 @@ enum LayerPanelBits {
 
 /// Um botão da grade. O id é `layer.panel.<rawValue>` nas duas plataformas.
 enum LayerSlot: String, CaseIterable {
-    case colorFill, borderShadow, blendOpacity, moveTransform, edit, presets, effects
+    case colorFill, borderShadow, blendOpacity, moveTransform, edit, presets, effects, cutTransition
     /// Bug #9b: Máscara (o painel de máscaras) nas camadas visuais cujo Editar não é o recorte.
     case mask
 }
@@ -85,6 +85,7 @@ struct PanelLayerInfo: Equatable {
     var start: Int32
     var end: Int32
     var adjustment = false
+    var cutAdjustment = false
     var vector = false
     /// Vetor de desenho à mão (a área 06 liga quando o tipo existir).
     var drawing = false
@@ -106,7 +107,8 @@ struct LayerPanelSpec: Equatable {
         let std: [LayerSlot?] = [.moveTransform, .edit, .presets, .effects]
         let none: [LayerSlot?] = [nil, nil, nil]
         if l.adjustment || l.kind == 7 {
-            return LayerPanelSpec(row2: [nil, nil, .blendOpacity], row3: [nil, nil, nil, .effects], edit: nil, tallRow3: false, speedArrow: false, speed: .constant)
+            return LayerPanelSpec(row2: [nil, nil, .blendOpacity], row3: [nil, nil, l.cutAdjustment ? .cutTransition : nil, .effects],
+                                  edit: nil, tallRow3: false, speedArrow: false, speed: .constant)
         }
         // Bug #9b: a máscara vale em qualquer camada visual (motor: Engine::add_mask). Imagem e
         // vídeo já chegam nela pelo Editar (.mediaShape); forma, texto, grupo e partículas
@@ -134,8 +136,9 @@ struct LayerPanelSpec: Equatable {
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .edit, .presets, nil], edit: .camera, tallRow3: true, speedArrow: false, speed: .constant)
         case 9:
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .edit, nil, l.effectCount > 0 ? .effects : nil], edit: .light, tallRow3: true, speedArrow: false, speed: .constant)
+        case 6:
+            return LayerPanelSpec(row2: none, row3: [.moveTransform, .presets, .effects], edit: nil, tallRow3: true, speedArrow: false, speed: .constant)
         default:
-            // Nulo: a vaga de edição sai da cadeia (Mover | Presets).
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .presets], edit: nil, tallRow3: true, speedArrow: false, speed: .constant)
         }
     }
@@ -158,10 +161,12 @@ struct LayerPanelView: View {
     @State private var reveal: CGFloat = 0
     @State private var enter: CGFloat = 0
     @State private var popoutLayer: Int64 = 0
+    /// 1.0.8: "Substituir mídia" pedido pelo aviso de mídia ausente.
+    @State private var replaceTarget: LayerRef?
 
     private func info(_ row: LayerItem) -> PanelLayerInfo {
         PanelLayerInfo(id: row.id, kind: row.kind, locked: row.locked, start: row.startFrame, end: row.endFrame,
-                       adjustment: row.adjustment, vector: model.isVectorLayer,
+                       adjustment: row.adjustment, cutAdjustment: row.cutAdjustment, vector: model.isVectorLayer,
                        drawing: model.isDrawingLayer,   // Omega conteúdo (área 06): a camada de desenho
                        text3D: row.kind == 10 && model.engine.text3D(forLayer: row.id) != nil, effectCount: row.effectCount)
     }
@@ -177,7 +182,8 @@ struct LayerPanelView: View {
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
                         Color.clear.frame(height: 15 * k)
-                        timeRow(l, spec: spec, bits: bits, column: geometry.size.width / 5).frame(height: 38 * k)
+                        timeRow(l, spec: spec, bits: bits, column: max(0, geometry.size.width - 44) / 5)
+                            .frame(height: 38 * k)
                         Color.clear.frame(height: 10 * k)
                         if spec.tallRow3 {
                             gridRow(spec.row3, layer: l, spec: spec, tall: true).frame(height: 120 * k)
@@ -225,6 +231,12 @@ struct LayerPanelView: View {
                 warnMissingMedia(id, bits: model.layerPanelBits(id))
             }
             .onDisappear { model.layerSpeedPopout = false }
+            .sheet(item: $replaceTarget) { target in
+                ShellMediaPicker(selectionLimit: 1, filter: .any(of: [.images, .videos])) { items in
+                    replaceTarget = nil
+                    if let (url, video) = items.first { model.replaceMedia(layer: target.id, url: url, video: video) }
+                }
+            }
         }
     }
 
@@ -234,6 +246,14 @@ struct LayerPanelView: View {
     private func timeRow(_ l: PanelLayerInfo, spec: LayerPanelSpec, bits: UInt32, column: CGFloat) -> some View {
         let locked = bits & LayerPanelBits.locked != 0
         HStack(spacing: 0) {
+            PanelPressButton(tag: "layer.panel.close", label: AureaText.t("common_close")) {
+                model.panel = .none
+                if model.groupInnerSelection != nil { model.clearSelection() }
+                else { model.select(layerId: l.id, additive: false, openOptions: false) }
+            } icon: {
+                CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: 44)
             // Col. 1 · Velocidade (no grupo, com a seta ▾ do painel embutido).
             PanelPressButton(tag: "layer.panel.speed", label: AureaText.t("editor_velocidade"),
                              value: spec.speedArrow ? AureaText.t("om_lp_opens_panel") : nil) {
@@ -381,6 +401,7 @@ struct LayerPanelView: View {
         case .edit: return edit?.glyph ?? CupertinoGlyph.Pencil
         case .presets: return CupertinoGlyph.WandStars
         case .effects: return CupertinoGlyph.Sparkles
+        case .cutTransition: return CupertinoGlyph.ArrowLeftRightSquare
         case .mask: return ShellGlyph.SquareSplit2x2
         }
     }
@@ -394,6 +415,7 @@ struct LayerPanelView: View {
         case .edit: return edit?.label ?? "sh_dock_edit_shape"
         case .presets: return "sh_dock_presets"
         case .effects: return "sh_dock_effects"
+        case .cutTransition: return "cut_library_edit_transition"
         case .mask: return "sh_dock_mask"
         }
     }
@@ -405,6 +427,10 @@ struct LayerPanelView: View {
         // Omega aparência (área 05): Cor e preenchimento (forma e texto) e Borda e
         // sombra (todas as camadas visuais) têm painel próprio.
         case .colorFill:
+            // Redesenho do vetor: Cor e preenchimento do vetor (como na referência).
+            if l.vector { model.vectorFace = .fill }
+            // F6: no 3D, Cor e preenchimento = Material (Editar = Objeto 3D; acabou a duplicata).
+            if l.kind == 10 { model.face3D = .material }
             model.openPanel(l.kind == 10 ? .layer3D : l.vector ? .vector : .shape)
         case .borderShadow:
             model.openPanel(.borderShadow)
@@ -422,12 +448,14 @@ struct LayerPanelView: View {
             case .drawing: model.openPanel(.drawing)
             case .mediaShape: model.openPanel(.mask)
             case .camera: model.openPanel(.camera)   // Omega aparência (P1-6): Opções da câmera
-            case .light, .material: model.openPanel(.layer3D)
+            // F6: Editar do objeto 3D = Objeto 3D (forma, partes, animação); Opções da luz = Cena 3D.
+            case .light, .material: model.face3D = edit == .light ? .scene : .object; model.openPanel(.layer3D)
             case .particles: model.openPanel(.particles)
             case nil: break
             }
         case .presets: openPresets(l)
         case .effects: model.openPanel(.effects)
+        case .cutTransition: model.transitionEditorTarget = LayerRef(id: l.id)
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         case .mask: model.openPanel(.mask)
         }
@@ -455,9 +483,14 @@ struct LayerPanelView: View {
     private func warnMissingMedia(_ id: Int64, bits: UInt32) {
         guard bits & LayerPanelBits.missingMedia != 0, !model.layerPanelWarnedMissing.contains(id) else { return }
         model.layerPanelWarnedMissing.insert(id)
+        // 1.0.8 (erro 18): o aviso deixa de ser beco sem saída. Vídeo (1) e foto (2)
+        // ganham "Substituir mídia" ali mesmo, como no Android (LayerPanel.kt).
+        let kind = model.selectedLayer?.id == id ? model.selectedLayer?.kind ?? 0 : 0
+        let replaceable = kind == 1 || kind == 2
         AureaPopupPresenter.shared.presentDialog { close in
             AureaAlert(title: AureaText.t("om_lp_missing_media_title"), message: AureaText.t("om_lp_missing_media"),
-                       confirmLabel: AureaText.t("common_ok"), showCancel: false, onConfirm: {}, onDismiss: close)
+                       confirmLabel: AureaText.t(replaceable ? "layer_replace_media" : "common_ok"), showCancel: replaceable,
+                       onConfirm: { if replaceable { replaceTarget = LayerRef(id: id) } }, onDismiss: close)
         }
     }
 
@@ -687,36 +720,28 @@ struct SpeedPanel: View {
     private var keyed: Bool { media || kind == 12 }
     private var remap: Bool { flags & 4 != 0 }
     private var animated: Bool { flags & 64 != 0 }
-    private var speedKeys: [KeyframeItem] { (model.keyframes[id] ?? []).filter { $0.property == 39 && $0.effectIndex == .max } }
+    private var speedKeys: [KeyframeItem] { (model.keysForLayer(id) ?? []).filter { $0.property == 39 && $0.effectIndex == .max } }
     private var look: KeyframeLook {
         guard keyed else { return .none }
         return speedKeys.contains { $0.time == model.localPlayhead } ? .keyHere : animated ? .animated : .none
     }
 
     var body: some View {
-        let canKey = keyed && !remap
-        // 0.4.1: com o Remapear ligado, o ◆ e a Curva da coluna esquerda são os do remapeamento.
-        let remapOn = keyed && remap
-        let keys = remapOn ? remapKeys : []
-        let remapHere = keys.contains { $0.time == model.localPlayhead }
+        let canKey = keyed && !remap && model.selectedLayer?.locked != true
         let rail = PanelRail(
             onBack: { model.panel = .none },
-            keyframeLook: remapOn ? (remapHere ? .keyHere : !keys.isEmpty ? .animated : .none) : look,
-            onKeyframe: canKey ? { toggleSpeedKey() } : remapOn ? { toggleRemapKey() } : nil,
-            onDeleteAllKeyframes: { model.deleteAllKeyframes(id, property: remapOn ? 30 : 39) },
-            onCurve: canKey ? { openSpeedCurve() } : remapOn ? { openRemapCurve() } : nil,
-            curveReady: remapOn ? keys.count >= 2 : speedKeys.count >= 2)
-        let tabs: [PanelTab] = media ? [
+            keyframeLook: canKey ? look : .none,
+            onKeyframe: canKey ? { toggleSpeedKey() } : nil,
+            onDeleteAllKeyframes: canKey ? { model.deleteAllKeyframes(id, property: 39) } : nil,
+            onCurve: canKey ? { openSpeedCurve() } : nil,
+            curveReady: speedKeys.count >= 2)
+        let tabs: [PanelTab] = kind == 1 ? [
             PanelTab(id: "speed", label: AureaText.t("editor_velocidade"), glyph: CupertinoGlyph.Speedometer),
-            PanelTab(id: "curve", label: AureaText.t("om_lp_speed_tab_curve"), glyph: CupertinoGlyph.Waveform),
             PanelTab(id: "options", label: AureaText.t("om_lp_speed_tab_options"), glyph: CupertinoGlyph.SliderHorizontal3),
         ] : []
-        PanelFrame(rail: rail, tabs: tabs, selectedTab: tab, onTab: { tab = $0 }) {
-            switch media ? tab : "speed" {
-            case "curve": curveTab
-            case "options": optionsTab
-            default: mainTab
-            }
+        let activeTab = kind == 1 && tab == "options" ? "options" : "speed"
+        PanelFrame(rail: rail, tabs: tabs, selectedTab: activeTab, onTab: { tab = $0 }) {
+            if activeTab == "options" { optionsTab } else { mainTab }
         }
         .foregroundStyle(AureaColors.text)
     }
@@ -729,30 +754,6 @@ struct SpeedPanel: View {
             else { core.insertKeyframe(forLayer: id, property: 39, time: model.localPlayhead, value: speed.clamped(to: 0.05...16)) }
         }
         model.refreshModel(force: true)
-    }
-
-    /// 0.4.1: chaves do remapeamento (TrackProperty::TimeRemap = 30), em ordem.
-    private var remapKeys: [KeyframeItem] {
-        (model.keyframes[id] ?? []).filter { $0.property == 30 }.sorted { $0.time < $1.time }
-    }
-
-    /// 0.4.1: ◆ do remapeamento — mesmas chamadas do ◇ da linha (a curva mantém 2 chaves).
-    private func toggleRemapKey() {
-        let keys = remapKeys
-        if let index = keys.firstIndex(where: { $0.time == model.localPlayhead }) {
-            if keys.count > 2 { model.engine.removeTimeRemap(id, index: UInt32(index)) }
-        } else {
-            _ = model.engine.editTimeRemap(id, index: -1, time: Int64(model.localPlayhead), value: 0, interpolation: -1)
-        }
-        model.refreshModel(force: true)
-    }
-
-    /// 0.4.1: Curva do remapeamento — o trecho sob o cabeçote (par do `openRemapCurve`).
-    private func openRemapCurve() {
-        let keys = remapKeys.map(\.time)
-        guard keys.count >= 2 else { return }
-        let i = max(0, min(keys.count - 2, keys.lastIndex { $0 <= model.localPlayhead } ?? 0))
-        model.openCurve(property: 30, effect: UInt32.max, param: 0, time: keys[i])
     }
 
     private func openSpeedCurve() {
@@ -776,7 +777,18 @@ struct SpeedPanel: View {
             RetimeRow(layerId: id, bits: bits)
             Color.clear.frame(height: 8)
             Group {
-                if remap { hint("om_lp_speed_remap_on") }
+                if remap {
+                    PanelItemRow(glyph: CupertinoGlyph.Clock, title: AureaText.t("remap_linha_tempo"),
+                                 tag: "speed.open-remap", chevron: true) {
+                        let type = fxEffectTypeId("aurea.time.remap")
+                        if model.effects.contains(where: { $0.typeId == type }) {
+                            model.pendingEffectFocus = AureaModel.EffectFocusRequest(layer: id, type: type, previous: [])
+                        } else if model.selectedLayer?.locked != true {
+                            model.addEffectAndFocus(type, layer: id)
+                        }
+                        model.openPanel(.effects)
+                    }
+                }
                 else if frozen { hint("panel_este_trecho_quadro_parado_apare_bordas") }
                 else if notBakeable { hint("om_lp_speed_keyed") }
                 else {
@@ -789,44 +801,31 @@ struct SpeedPanel: View {
                 }
             }
             Color.clear.frame(height: 6)
-            SpeedSlider(value: speed, enabled: !blocked, height: PanelMetrics.touch, tag: "speed.slider",
-                        onStart: { model.beginGesture("velocidade") }, onValue: { setSpeed($0) }, onEnd: { model.endGesture() })
+            if !remap {
+                SpeedSlider(value: speed, enabled: !blocked, height: PanelMetrics.touch, tag: "speed.slider",
+                            onStart: { model.beginGesture("velocidade") }, onValue: { setSpeed($0) }, onEnd: { model.endGesture() })
+            }
             if !keyed { hint("om_lp_speed_constant_hint").padding(.top, 4) }
             Color.clear.frame(height: 10)
         }
         .padding(.horizontal, 15)
     }
 
-    private var curveTab: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    SpeedChip(label: AureaText.t("remap_normal"), on: !remap) { change { $0.setTimeRemap(false, forLayer: id) } }
-                    SpeedChip(label: AureaText.t("remap_linha_tempo"), on: remap) { change { $0.setTimeRemap(true, forLayer: id) } }
-                }
-            }
-            if remap { TimeRemapEffectEditor(effectId: .max) }
-            else { hint("panel_velocidade_keyframes_duracao_fica") }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-    }
-
+    /// Aba Opções (só vídeo): de trás para a frente, repetir a mídia e a câmera lenta.
+    /// F10: as fichas 0,25x…4x saíram (a régua e o teclado da aba Velocidade fazem o mesmo).
     private var optionsTab: some View {
-        let speed = (model.detail["speed"] as? NSNumber)?.floatValue ?? 1
         let blend = flags & 16 != 0 ? 2 : flags & 8 != 0 ? 1 : 0
         return VStack(alignment: .leading, spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array([Float(0.25), 0.5, 1, 2, 4].enumerated()), id: \.offset) { index, value in
-                        SpeedChip(label: ["0,25x", "0,5x", "1x", "2x", "4x"][index], on: abs(speed - value) < 0.005) { setSpeed(value) }
-                    }
-                }
-            }
             if kind == 1 {
-                HStack {
-                    Text(AureaText.t("panel_passar_tras_frente")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                    AureaToggle(checked: flags & 1 != 0) { v in change { $0.setLayer(id, reversed: v) } }
-                }.frame(height: 48)
+                if !remap {
+                    HStack {
+                        Text(AureaText.t("panel_passar_tras_frente")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                        AureaToggle(checked: flags & 1 != 0) { value in
+                            change { $0.setLayer(id, reversed: value) }
+                            model.unaliasThumbs(id)
+                        }
+                    }.frame(height: 48)
+                }
                 // 0.4.6: repetir o vídeo além do fim da fonte (par do SpeedAudioPanels.kt).
                 HStack {
                     Text(AureaText.t("layer_media_loop")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
@@ -1090,7 +1089,7 @@ struct VolumeFrame: View {
     private func scalar(_ key: String, _ fallback: Float = 0) -> Float { (model.detail[key] as? NSNumber)?.floatValue ?? fallback }
     private var flags: UInt32 { (model.detail["audioFlags"] as? NSNumber)?.uint32Value ?? 0 }
     private var fps: Float { Float(max(1, model.compositionFps)) }
-    private var volumeKeys: [KeyframeItem] { (model.keyframes[id] ?? []).filter { $0.property == 32 && $0.effectIndex == .max && $0.paramIndex == 0 } }
+    private var volumeKeys: [KeyframeItem] { (model.keysForLayer(id) ?? []).filter { $0.property == 32 && $0.effectIndex == .max && $0.paramIndex == 0 } }
     private var keyLook: KeyframeLook { volumeKeys.contains { $0.time == model.localPlayhead } ? .keyHere : flags & 8 != 0 ? .animated : .none }
     private var expressionLook: ExpressionLook {
         let info = model.engine.expression(id, property: 32, effect: .max, param: 0)

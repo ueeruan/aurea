@@ -13,15 +13,44 @@
 #include "aurea/core/Log.hpp"
 #include "aurea/effects/Palette.hpp"
 #include "aurea/media/ImageResample.hpp"
+#include "aurea/media/SourceWindow.hpp"
 #include "aurea/scene3d/PartEffects.hpp"
 #include "aurea/scene3d/SceneAsset.hpp"
 #include "stb_image.h"   // a implementação mora no GltfImporter.cpp
+#include "tracking/AnalysisDecode.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cmath>
+#include <numeric>
 
 namespace aurea {
+namespace {
+// 0.5.3: o cache de LUTs do motor (as tabelas já lidas do .cube) era apagado INTEIRO
+// ao chegar a 8 entradas. Com mais de 8 LUTs no projeto, cada uma voltava a ser lida
+// e interpretada do disco (até 32 MB de texto) pelo render, no preparo do quadro, com
+// o modelo travado. Agora só sai o necessário para caber num teto em bytes; primeiro
+// as tabelas que mais ninguém segura (use_count 1), depois as outras. O pior caso de
+// memória é o de antes (8 tabelas de 65^3 = 35 MB); o caso comum (33^3, 575 KB cada)
+// deixa de despejar.
+constexpr usize kCubeLutCacheBytes = 32u << 20;
+constexpr usize kCubeLutCacheEntries = 256;
+void make_cube_lut_room(std::unordered_map<u64, std::shared_ptr<const CubeLut>>& cache, const std::shared_ptr<const CubeLut>& incoming) {
+    const auto bytes_of = [](const std::shared_ptr<const CubeLut>& c) {
+        return c ? c->values.size() * sizeof(Vec4) : usize{0};
+    };
+    usize total = bytes_of(incoming);
+    for (const auto& entry : cache) total += bytes_of(entry.second);
+    for (int pass = 0; pass < 2; ++pass) {
+        for (auto it = cache.begin(); it != cache.end() && (total > kCubeLutCacheBytes || cache.size() >= kCubeLutCacheEntries);) {
+            if (pass == 0 && it->second && it->second.use_count() > 1) { ++it; continue; }
+            total -= std::min(total, bytes_of(it->second));
+            it = cache.erase(it);
+        }
+    }
+}
+} // namespace
+
 std::shared_ptr<const CubeLut> Engine::cube_lookup(void* context, AssetId id) {
     auto& engine = *static_cast<Engine*>(context);
     if (auto it = engine.cubeLuts_.find(id.pack()); it != engine.cubeLuts_.end()) return it->second;
@@ -29,7 +58,7 @@ std::shared_ptr<const CubeLut> Engine::cube_lookup(void* context, AssetId id) {
     if (!asset || asset->kind != AssetKind::Lut) return {};
     auto parsed = read_color_table(engine.resolve_asset_path(asset->sourcePath));
     auto data = parsed.ok() ? std::make_shared<const CubeLut>(std::move(*parsed)) : nullptr;
-    if (engine.cubeLuts_.size() >= 8) engine.cubeLuts_.clear();
+    make_cube_lut_room(engine.cubeLuts_, data);
     engine.cubeLuts_[id.pack()] = data;
     return data;
 }
@@ -41,19 +70,19 @@ Status Engine::import_color_lut(u64 layerId, u32 effectId, const char* path) noe
     auto parsed = read_color_table(path);
     if (!parsed.ok()) return parsed.status();
     const u32 type = effect_type_id(palette ? "aurea.color.palettize" : effect_keys::kCubeLut);
-    const u32 gradeType = effect_type_id(effect_keys::kColorGrade);
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->locked) return Errc::InvalidState;
     auto effect = std::find_if(layer->effects.begin(), layer->effects.end(), [&](const EffectInstance& e) {
-        return e.id == effectId && (e.type == type || (!palette && e.type == gradeType));
+        return e.id == effectId && (e.type == type || (!palette && effect_keys::is_color_grade(e.type)));
     });
     // Correção de cor (0.3.0): a LUT criativa e os campos escondidos dela
     // (tamanho, dimensões, domínio) moram no fim dos parâmetros.
-    const bool grade = effect != layer->effects.end() && effect->type == gradeType;
-    const u32 base = grade ? 70u : 0u;   // ColorGradeEffect.cpp: kLut
+    const bool grade = effect != layer->effects.end() && effect_keys::is_color_grade(effect->type);
+    const u32 base = grade ? effect_keys::kColorGradeLutParam : 0u;
     if (effect == layer->effects.end() || effect->params.size() < (palette ? 2u : base + 6u)) return Errc::NotFound;
     history_.before_mutation(*comp, project_->timeline().current(), palette ? "importar paleta" : "importar LUT");
     Asset asset; asset.kind = AssetKind::Lut;
@@ -65,8 +94,11 @@ Status Engine::import_color_lut(u64 layerId, u32 effectId, const char* path) noe
         // Palettize: [0] paleta (5 = importada), [1] o arquivo.
         effect->params[1].constant.ref = id.pack();
         effect->params[0].constant = ParamValue::scalar(5.0f);
-        if (cubeLuts_.size() >= 8) cubeLuts_.clear();
-        cubeLuts_[id.pack()] = std::make_shared<const CubeLut>(std::move(*parsed));
+        {
+            auto table = std::make_shared<const CubeLut>(std::move(*parsed));
+            make_cube_lut_room(cubeLuts_, table);
+            cubeLuts_[id.pack()] = std::move(table);
+        }
         bump_model_revision_locked();
         project_->mark_dirty(); request_render(); return OkStatus;
     }
@@ -76,8 +108,11 @@ Status Engine::import_color_lut(u64 layerId, u32 effectId, const char* path) noe
     const Vec3 lo = parsed->domainMin, hi = parsed->domainMax;
     effect->params[base + 4].constant = ParamValue::vec3(lo.x, lo.y, lo.z);
     effect->params[base + 5].constant = ParamValue::vec3(hi.x, hi.y, hi.z);
-    if (cubeLuts_.size() >= 8) cubeLuts_.clear();
-    cubeLuts_[id.pack()] = std::make_shared<const CubeLut>(std::move(*parsed));
+    {
+        auto table = std::make_shared<const CubeLut>(std::move(*parsed));
+        make_cube_lut_room(cubeLuts_, table);
+        cubeLuts_[id.pack()] = std::move(table);
+    }
     bump_model_revision_locked();
     project_->mark_dirty(); request_render(); return OkStatus;
 }
@@ -174,6 +209,7 @@ Status Engine::set_effect_image(u64 layerId, u32 effectId, const char* path) noe
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->locked) return Errc::InvalidState;
@@ -204,6 +240,12 @@ Status Engine::set_effect_image(u64 layerId, u32 effectId, const char* path) noe
 std::string Engine::effect_image_name(u64 layerId, u32 effectId) const noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     const Composition* comp = project_ ? project_->timeline().composition(project_->timeline().current()) : nullptr;
+    if (comp && inlineEditLayer_.load() == layerId) {
+        const Layer* group = comp->layer(LayerId::unpack(inlineEditGroup_.load()));
+        comp = group && group->kind == LayerKind::Composition
+            && group->nested.composition.pack() == inlineEditInner_.load()
+            ? project_->timeline().composition(group->nested.composition) : nullptr;
+    }
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer) return {};
     for (const auto& e : layer->effects) {
@@ -214,15 +256,16 @@ std::string Engine::effect_image_name(u64 layerId, u32 effectId) const noexcept 
     return {};
 }
 
-std::vector<std::string> Engine::model_part_names(u64 layerId) noexcept {
+std::vector<std::string> Engine::model_part_names(u64 layerId, bool includeJoints) noexcept {
     std::vector<std::string> names;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Model3D) return names;
     const auto it = models_.find(layer->model.scene.pack());
     if (it == models_.end() || !it->second) return names;
-    scene3d::part_names(*it->second, names);
+    scene3d::part_names(*it->second, names, includeJoints);
     return names;
 }
 
@@ -238,6 +281,7 @@ Status Engine::set_material_texture_image(u64 layerId, u32 material, const char*
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = textured_model(comp, layerId, material, models_);
     if (!layer) return Errc::NotFound;
@@ -268,6 +312,7 @@ Status Engine::set_material_texture_layer(u64 layerId, u32 material, u64 sourceL
     if (!sourceLayer) return Errc::InvalidArgument;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = textured_model(comp, layerId, material, models_);
     if (!layer) return Errc::NotFound;
@@ -292,6 +337,7 @@ Status Engine::set_material_texture_layer(u64 layerId, u32 material, u64 sourceL
 Status Engine::clear_material_texture(u64 layerId, u32 material) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = textured_model(comp, layerId, material, models_);
     if (!layer) return Errc::NotFound;
@@ -313,6 +359,7 @@ u32 Engine::query_material_texture(u64 layerId, u32 material, u64* outRef, std::
     if (outRef) *outRef = 0;
     if (outName) outName->clear();
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Model3D) return 0;
@@ -335,6 +382,7 @@ u32 Engine::query_material_texture(u64 layerId, u32 material, u64* outRef, std::
 std::vector<u64> Engine::material_texture_layers(u64 layerId) noexcept {
     std::vector<u64> out;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Model3D) return out;
@@ -352,6 +400,7 @@ u32 add_model_camera_layers(Composition& comp, LayerId modelId, const scene3d::S
 
 u32 Engine::model_camera_count(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Model3D) return 0;
@@ -366,6 +415,7 @@ u32 Engine::model_camera_count(u64 layerId) noexcept {
 u32 Engine::add_model_cameras(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Model3D) return 0;
@@ -389,6 +439,7 @@ Result<u32> Engine::add_part_effect(u64 layerId, u32 effectType, u32 part) noexc
     add.effect_add.index = kInvalidIndex;
     if (const Status s = apply_command(add); !s.ok()) return s;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->effects.empty() || layer->effects.back().type != effectType) return Status{Errc::InvalidState, "efeito nao entrou"};
@@ -405,12 +456,16 @@ Result<u32> Engine::add_part_effect(u64 layerId, u32 effectType, u32 part) noexc
 
 std::string Engine::color_lut_name(u64 layerId, u32 effectId) const noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
-    const Composition* comp = project_ ? project_->timeline().composition(project_->timeline().current()) : nullptr;
+    const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer) return {};
     const u32 palettize = effect_type_id("aurea.color.palettize");
-    for (const auto& e : layer->effects) if (e.id == effectId && (e.type == effect_type_id(effect_keys::kCubeLut) || e.type == palettize) && !e.params.empty()) {
-        const usize file = e.type == palettize ? 1 : 0;
+    for (const auto& e : layer->effects) {
+        if (e.id != effectId) continue;
+        usize file = 0;
+        if (e.type == palettize) file = 1;
+        else if (effect_keys::is_color_grade(e.type)) file = effect_keys::kColorGradeLutParam;
+        else if (e.type != effect_type_id(effect_keys::kCubeLut)) return {};
         if (e.params.size() <= file) return {};
         const Asset* asset = project_->asset(AssetId::unpack(e.params[file].constant.ref));
         return asset ? asset->name : std::string{};
@@ -419,6 +474,29 @@ std::string Engine::color_lut_name(u64 layerId, u32 effectId) const noexcept {
 }
 
 namespace {
+
+using ResidentImages = std::unordered_map<u64, std::shared_ptr<const ImagePixels>>;
+
+struct ReplacementAsset {
+    Project& project;
+    ResidentImages& images;
+    bool dirty = project.autosave().dirty;
+    u32 commands = project.autosave().commandsSinceRecovery;
+    u64 generation = project.autosave().editGeneration;
+    AssetId id{};
+    bool committed = false;
+
+    ~ReplacementAsset() noexcept {
+        if (committed) return;
+        if (id.valid()) {
+            images.erase(id.pack());
+            project.remove_asset(id);
+        }
+        project.autosave().dirty = dirty;
+        project.autosave().commandsSinceRecovery = commands;
+        project.autosave().editGeneration = generation;
+    }
+};
 
 void scale_track(TrackSet& tracks, TrackProperty p, f32 k) {
     Track* t = tracks.find(p);
@@ -442,18 +520,20 @@ void scale_points(std::vector<MaskPoint>& pts, f32 rx, f32 ry) {
 /// Espaço da camada de `oldW×oldH` para `newW×newH`: o que é posição na mídia
 /// (âncora, máscaras) anda na proporção; a escala compensa para a mídia nova
 /// caber na caixa da antiga (nem maior, nem esticada).
-void remap_layer_space(Layer& l, f32 oldW, f32 oldH, f32 newW, f32 newH) {
+void remap_layer_space(Layer& l, f32 oldW, f32 oldH, f32 newW, f32 newH, bool sameFraming = false) {
     if (oldW <= 0.0f || oldH <= 0.0f || newW <= 0.0f || newH <= 0.0f) return;
     const f32 rx = newW / oldW, ry = newH / oldH;
     const f32 k = std::min(oldW / newW, oldH / newH);
     l.transform.anchor.x *= rx;
     l.transform.anchor.y *= ry;
-    l.transform.scale.x *= k;
-    l.transform.scale.y *= k;
+    const f32 sx = sameFraming ? 1.0f / rx : k;
+    const f32 sy = sameFraming ? 1.0f / ry : k;
+    l.transform.scale.x *= sx;
+    l.transform.scale.y *= sy;
     scale_track(l.tracks, TrackProperty::AnchorX, rx);
     scale_track(l.tracks, TrackProperty::AnchorY, ry);
-    scale_track(l.tracks, TrackProperty::ScaleX, k);
-    scale_track(l.tracks, TrackProperty::ScaleY, k);
+    scale_track(l.tracks, TrackProperty::ScaleX, sx);
+    scale_track(l.tracks, TrackProperty::ScaleY, sy);
     for (Mask& m : l.masks) {
         scale_points(m.points, rx, ry);
         for (MaskPathKey& key : m.pathKeys) scale_points(key.points, rx, ry);
@@ -492,11 +572,158 @@ bool current_media_size(const Project& project, const std::unordered_map<u64, st
     return false;
 }
 
+constexpr usize kUpgradeSamples = 8;
+constexpr u32 kSignatureSide = 20;
+using FrameSignature = std::array<f32, kSignatureSide * kSignatureSide>;
+using UpgradeTimes = std::array<i64, kUpgradeSamples>;
+using UpgradeFrames = std::array<FrameSignature, kUpgradeSamples>;
+
+Status read_upgrade_frames(VideoSourceFactory& factory, const Asset& asset, const VideoStreamInfo& info,
+                           const UpgradeTimes& times, u64 deadline, UpgradeFrames& out) {
+    auto decoder = factory.open_video(asset, MediaPriority::Thumbnail);
+    if (!decoder) return Errc::DecodeFailed;
+    static const std::atomic<bool> neverCancel{false};
+    tracking::AnalysisFramePicker picker(*decoder, info.fps, neverCancel, deadline);
+    tracking::Gray gray;
+    const i64 tolerance = static_cast<i64>(1.5e6 / info.fps);
+    for (usize i = 0; i < times.size(); ++i) {
+        FrameRef frame;
+        const auto picked = picker.pick(times[i], frame);
+        if (picked == tracking::AnalysisFramePicker::Result::Cancelled) return Errc::Timeout;
+        if (picked != tracking::AnalysisFramePicker::Result::Ok || !frame ||
+            (!frame->covers(times[i]) && std::abs(frame->ptsUs - times[i]) > tolerance) ||
+            !frame->prepare_cpu_planes() || !tracking::frame_to_gray(*frame.get(), 40, gray)) return Errc::DecodeFailed;
+        const bool limited = frame->format != PixelFormat::RGBA8 && !frame->color.fullRange;
+        for (u32 y = 0; y < kSignatureSide; ++y) {
+            for (u32 x = 0; x < kSignatureSide; ++x) {
+                const f32 gx = (x + 0.5f) * gray.width / kSignatureSide - 0.5f;
+                const f32 gy = (y + 0.5f) * gray.height / kSignatureSide - 0.5f;
+                const i32 ix = static_cast<i32>(std::floor(gx)), iy = static_cast<i32>(std::floor(gy));
+                const f32 fx = gx - ix, fy = gy - iy;
+                const f32 value = std::lerp(std::lerp(gray.at(ix, iy), gray.at(ix + 1, iy), fx),
+                                            std::lerp(gray.at(ix, iy + 1), gray.at(ix + 1, iy + 1), fx), fy);
+                out[i][y * kSignatureSide + x] = limited ? std::clamp((value * 255.f - 16.f) / 219.f, 0.f, 1.f) : value;
+            }
+        }
+    }
+    return OkStatus;
+}
+
+Status verify_video_upgrade(VideoSourceFactory& factory, const Asset& original, const Asset& candidate,
+                            const MediaProbe& newer) {
+    const auto& v = newer.video;
+    MediaProbe older;
+    if (!factory.probe(original.sourcePath.c_str(), older) || !older.hasVideo) return Errc::MediaSourceMissing;
+    const auto& old = older.video;
+    const u32 oldW = old.display_width(), oldH = old.display_height();
+    const u32 newW = v.display_width(), newH = v.display_height();
+    if (!oldW || !oldH || !std::isfinite(old.fps) || old.fps < 1.0 || !std::isfinite(v.fps) || v.fps < 1.0)
+        return Errc::UnsupportedFormat;
+    if (newW <= oldW || newH <= oldH) return Errc::OutOfRange;
+    const i64 frameUs = static_cast<i64>(std::ceil(1e6 / std::min(old.fps, v.fps)));
+    const i64 begin = original.windowStartUs;
+    const i64 end = old.durationUs;
+    const i64 span = end - begin;
+    // Rounded dimensions/timestamps can differ slightly between encodes.
+    // A cut exported from Aurea uses the original file's timeline, so the
+    // full recording can also cover the part after the stored source window.
+    const f64 aspect = (static_cast<f64>(newW) * oldH) / (static_cast<f64>(newH) * oldW);
+    if (std::abs(aspect - 1.0) > 0.015 || span < frameUs * 3 || v.durationUs < end - frameUs ||
+        (!begin && v.durationUs - end > frameUs) || old.color.hdr() != v.color.hdr() ||
+        (original.has_audio() && (!older.hasAudio || !newer.hasAudio ||
+            newer.audioDurationUs < older.audioDurationUs - frameUs))) return Errc::ChecksumMismatch;
+
+    constexpr std::array<i64, kUpgradeSamples> positions{3, 13, 26, 39, 55, 70, 84, 96};
+    UpgradeTimes times;
+    for (usize i = 0; i < times.size(); ++i) times[i] = begin + (span / 100) * positions[i];
+    UpgradeFrames low, high;
+    const u64 deadline = monotonic_ns() + 12'000'000'000ull;
+    if (const Status s = read_upgrade_frames(factory, original, old, times, deadline, low); !s.ok()) return s;
+    if (const Status s = read_upgrade_frames(factory, candidate, v, times, deadline, high); !s.ok()) return s;
+    f64 meanError = 0.0;
+    usize detailed = 0;
+    for (usize i = 0; i < times.size(); ++i) {
+        f64 error = 0.0, contrast = 0.0;
+        const f64 mean = std::accumulate(low[i].begin(), low[i].end(), 0.0) / low[i].size();
+        for (usize p = 0; p < low[i].size(); ++p) {
+            error += std::abs(low[i][p] - high[i][p]);
+            contrast += std::abs(low[i][p] - mean);
+        }
+        error /= low[i].size();
+        if (error > 0.065) return Errc::ChecksumMismatch;
+        meanError += error;
+        if (contrast / low[i].size() > 0.033) ++detailed;
+    }
+    if (meanError / times.size() > 0.028 || detailed < 3) return Errc::ChecksumMismatch;
+
+    if (original.has_audio()) {
+        audio::AudioBlockCache audio(&factory, 1u << 20, false);
+        const auto sample = [](i64 us) { return static_cast<i64>(us * (audio::kMixRate / 1e6)); };
+        audio.register_asset(1, {original.sourcePath, sample(older.audioDurationUs)});
+        audio.register_asset(2, {candidate.sourcePath, sample(newer.audioDurationUs)});
+        // Compare aligned PCM spans rather than treating the presence of an
+        // audio track as proof that the soundtrack is the same.
+        const i64 audioEnd = sample(std::min(older.audioDurationUs, newer.audioDurationUs));
+        const i64 audioStart = sample(begin);
+        if (audioEnd <= audioStart) return Errc::ChecksumMismatch;
+        for (const i64 percent : {10, 40, 65, 90}) {
+            if (monotonic_ns() >= deadline) return Errc::Timeout;
+            const i64 start = audioStart + ((audioEnd - audioStart) / 100) * percent;
+            const i64 block = start / audio::kBlockFrames;
+            const auto a = audio.fetch(1, block), b = audio.fetch(2, block);
+            const usize first = static_cast<usize>(start % audio::kBlockFrames) * audio::kMixChannels;
+            if (!a || !b) return Errc::DecodeFailed;
+            const usize last = std::min({first + 4800, a->pcm.size(), b->pcm.size()});
+            if (last <= first) return Errc::DecodeFailed;
+            f64 error = 0.0, energy = 0.0;
+            for (usize i = first; i < last; ++i) {
+                const f64 delta = a->pcm[i] - b->pcm[i];
+                error += delta * delta;
+                energy += static_cast<f64>(a->pcm[i]) * a->pcm[i];
+            }
+            if (!std::isfinite(error) || error > 0.16 * energy + 0.000064 * (last - first))
+                return Errc::ChecksumMismatch;
+        }
+    }
+    return OkStatus;
+}
+
 } // namespace
 
-Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request) noexcept {
+Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request, bool verifyUpgrade) noexcept try {
     VideoSourceFactory* factory = config_.mediaFactory;
     if (!factory) return Status{Errc::NotSupported, "sem decodificador de video nesta plataforma"};
+    const LayerId id = LayerId::unpack(layerId);
+    Asset original;
+    AssetId originalId;
+    CompositionId compositionId;
+    u64 session = 0;
+    u32 revision = 0;
+    {
+        std::lock_guard<std::mutex> lock(modelMutex_);
+        InlineEditScope inlineScope(*this, layerId);
+        const Composition* comp = project_ ? current_composition() : nullptr;
+        const Layer* layer = comp ? comp->layer(id) : nullptr;
+        if (!layer || (layer->kind != LayerKind::Video && layer->kind != LayerKind::Image))
+            return Status{Errc::NotFound, "camada de video ou imagem nao encontrada"};
+        if (layer->locked) return Status{Errc::InvalidState};
+        if (verifyUpgrade) {
+            if (layer->kind != LayerKind::Video) return Status{Errc::InvalidState};
+            const Asset* source = project_->asset(layer->source);
+            if (!source || source->sourcePath.empty()) return Status{Errc::MediaSourceMissing};
+            if (is_image_sequence(source->sourcePath)) return Status{Errc::UnsupportedFormat};
+            original.kind = AssetKind::Video;
+            original.sourcePath = resolve_asset_path(source->sourcePath);
+            original.video.width = source->video.width;
+            original.video.height = source->video.height;
+            original.windowStartUs = source->windowStartUs;
+            original.audio = source->audio;
+        }
+        originalId = layer->source;
+        compositionId = comp->id();
+        session = projectSession_;
+        revision = modelRevision_.load(std::memory_order_relaxed);
+    }
     MediaProbe probe;
     if (!factory->probe(request.sourcePath.c_str(), probe) || !probe.hasVideo) {
         return Status{Errc::UnsupportedFormat, "arquivo sem trilha de video decodificavel"};
@@ -505,20 +732,6 @@ Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request)
     const u32 dispW = v.display_width();
     const u32 dispH = v.display_height();
     if (dispW == 0 || dispH == 0) return Status{Errc::AssetCorrupted, "video sem dimensoes"};
-
-    std::lock_guard<std::mutex> lock(modelMutex_);
-    if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
-    Composition* comp = current_composition();
-    if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
-    const LayerId id = LayerId::unpack(layerId);
-    {
-        const Layer* l = comp->layer(id);
-        if (!l || (l->kind != LayerKind::Video && l->kind != LayerKind::Image)) {
-            return Status{Errc::NotFound, "camada de video ou imagem nao encontrada"};
-        }
-    }
-    history_.before_mutation(*comp, project_->timeline().current(), "substituir midia");
-    bump_model_revision_locked();
 
     Asset asset;
     asset.kind = AssetKind::Video;
@@ -540,7 +753,7 @@ Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request)
                            : v.color.transfer == TransferFunction::HLG ? ColorSpace::HLG : ColorSpace::Rec709;
     asset.profile.primaries = v.color.primaries == ColorPrimaries::BT2020 ? ColorSpace::Rec2020
                             : v.color.primaries == ColorPrimaries::P3 ? ColorSpace::DisplayP3 : ColorSpace::Rec709;
-    if (probe.hasAudio) {
+    if (probe.hasAudio && (!verifyUpgrade || original.has_audio())) {
         asset.audio.sampleRate = probe.audioSampleRate;
         asset.audio.channels = probe.audioChannels;
         asset.audio.sampleCount = FrameIndex{probe.audioDurationUs * static_cast<i64>(probe.audioSampleRate) / 1'000'000};
@@ -549,33 +762,72 @@ Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request)
         asset.audio.channels = 0;
     }
 
+    if (verifyUpgrade) {
+        if (source_window_us(request.sourcePath) > 0) return Status{Errc::ChecksumMismatch};
+        if (const Status verified = verify_video_upgrade(*factory, original, asset, probe); !verified.ok())
+            return verified;
+    }
+
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
+    if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
+    Composition* comp = current_composition();
+    if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
     Layer* l = comp->layer(id);
+    if (!l || l->locked || (l->kind != LayerKind::Video && l->kind != LayerKind::Image) ||
+        l->source != originalId || comp->id() != compositionId || projectSession_ != session ||
+        (verifyUpgrade && (l->kind != LayerKind::Video || modelRevision_.load(std::memory_order_relaxed) != revision)))
+        return Status{Errc::Cancelled};
     f32 oldW = 0.0f, oldH = 0.0f;
     const bool hadSize = current_media_size(*project_, images_, *l, oldW, oldH);
-    const AssetId assetId = project_->add_asset(std::move(asset));
-    l = comp->layer(id);   // add_asset não mexe nas camadas; relido por garantia
-    if (!l) return Status{Errc::InvalidState, "camada sumiu"};
+    ReplacementAsset replacement{*project_, images_};
+    replacement.id = project_->add_asset(std::move(asset));
+    if (!replacement.id.valid()) return Status{Errc::OutOfMemory};
+    history_.before_mutation(*comp, project_->timeline().current(), verifyUpgrade ? "melhorar fonte" : "substituir midia");
     l->kind = LayerKind::Video;
-    l->source = assetId;
-    if (hadSize) remap_layer_space(*l, oldW, oldH, static_cast<f32>(dispW), static_cast<f32>(dispH));
-    const i64 sourceFrames = static_cast<i64>(std::ceil(static_cast<f64>(v.durationUs) * comp->fps() / 1e6 - 1e-6));
-    clamp_to_source(*l, sourceFrames);
+    l->source = replacement.id;
+    if (hadSize) remap_layer_space(*l, oldW, oldH, static_cast<f32>(dispW), static_cast<f32>(dispH), verifyUpgrade);
+    if (!verifyUpgrade) {
+        const i64 sourceFrames = static_cast<i64>(std::ceil(static_cast<f64>(v.durationUs) * comp->fps() / 1e6 - 1e-6));
+        clamp_to_source(*l, sourceFrames);
+    }
     l->cacheKey = 0;
+    replacement.committed = true;
+    bump_model_revision_locked();
     // Vídeo pesado: o proxy começa já, em segundo plano.
-    if (const Asset* added = project_->asset(assetId)) (void)media_.proxies().request(*added);
+    try {
+        if (const Asset* added = project_->asset(replacement.id)) (void)media_.proxies().request(*added);
+    } catch (const std::bad_alloc&) { AUREA_LOG_WARN("proxy adiado: sem memoria para iniciar"); }
 
     project_->mark_dirty();
     request_render();
     AUREA_LOG_INFO("midia substituida: video %ux%u %.3f fps", dispW, dispH, v.fps);
     return id.pack();
+} catch (const std::bad_alloc&) {
+    return Status{Errc::OutOfMemory};
 }
 
 Result<u64> Engine::replace_layer_image(u64 layerId, const u8* rgba, u32 width, u32 height,
-                                        const char* name, const char* sourcePath, u8 orientation) noexcept {
+                                        const char* name, const char* sourcePath, u8 orientation, usize rowBytes) noexcept {
+    return replace_layer_image_impl(layerId, rgba, width, height, name, sourcePath, orientation, rowBytes, nullptr);
+}
+
+Result<u64> Engine::replace_layer_image_pixels(u64 layerId, ImagePixels&& pixels, const char* name,
+                                               const char* sourcePath) noexcept {
+    if (pixels.rgba.size() != static_cast<u64>(pixels.width) * pixels.height * 4)
+        return Status{Errc::InvalidArgument, "imagem incompleta"};
+    return replace_layer_image_impl(layerId, pixels.rgba.data(), pixels.width, pixels.height,
+                                    name, sourcePath, pixels.orientation, 0, &pixels);
+}
+
+Result<u64> Engine::replace_layer_image_impl(u64 layerId, const u8* rgba, u32 width, u32 height, const char* name,
+                                             const char* sourcePath, u8 orientation, usize rowBytes, ImagePixels* owned) noexcept try {
     if (!rgba || width == 0 || height == 0) return Status{Errc::InvalidArgument, "imagem vazia"};
     if (width > 65536 || height > 65536) return Status{Errc::BudgetExceeded, "imagem grande demais"};
+    if (rowBytes && rowBytes < static_cast<usize>(width) * 4) return Status{Errc::InvalidArgument, "linha de imagem incompleta"};
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
@@ -584,46 +836,58 @@ Result<u64> Engine::replace_layer_image(u64 layerId, const u8* rgba, u32 width, 
     if (!l || (l->kind != LayerKind::Video && l->kind != LayerKind::Image)) {
         return Status{Errc::NotFound, "camada de video ou imagem nao encontrada"};
     }
-    // Mesma regra do import_image: gira pelo EXIF e reduz em vez de recusar.
+    if (l->locked) return Status{Errc::InvalidState};
+    const auto shown = image::oriented_size(width, height, orientation);
+    const u64 room = source_asset_room_locked();
+    auto target = image::target_size(shown, comp->width(), comp->height(), room, sizeof(ImagePixels));
+    // A swap may use the remaining resident budget when reserving half of it
+    // would reject an otherwise safe replacement. Ordinary imports still reserve it.
+    if (!target.width)
+        target = image::target_size(shown, comp->width(), comp->height(), room, sizeof(ImagePixels), false);
+    if (!target.width) return Status{Errc::BudgetExceeded, "memoria de imagens e modelos do projeto esgotada"};
     ImagePixels px;
-    try {
-        const Errc fit = image::prepare_pixels(rgba, width, height, orientation, comp->width(), comp->height(),
-                                               source_asset_room_locked(), sizeof(ImagePixels), px.width, px.height, px.rgba);
-        if (fit == Errc::BudgetExceeded) return Status{Errc::BudgetExceeded, "memoria de imagens e modelos do projeto esgotada"};
-        if (fit != Errc::Ok) return Status{fit, "imagem vazia"};
-    } catch (const std::bad_alloc&) { return Status{Errc::OutOfMemory}; }
-    width = px.width;
-    height = px.height;
-    history_.before_mutation(*comp, project_->timeline().current(), "substituir midia");
-    bump_model_revision_locked();
+    px.width = target.width;
+    px.height = target.height;
+    if (owned && orientation <= 1 && target.width == width && target.height == height &&
+        owned->rgba.capacity() + sizeof(ImagePixels) <= room) {
+        px.rgba = std::move(owned->rgba);
+    } else if (!image::make_display_pixels(rgba, width, height, orientation, target, px.rgba, rowBytes)) {
+        return Status{Errc::InvalidArgument, "imagem vazia"};
+    }
+    if (px.rgba.capacity() + sizeof(ImagePixels) > room) return Status{Errc::BudgetExceeded};
 
     f32 oldW = 0.0f, oldH = 0.0f;
     const bool hadSize = current_media_size(*project_, images_, *l, oldW, oldH);
     Asset asset;
     asset.kind = AssetKind::Image;
     asset.name = name && *name ? name : "Imagem";
-    asset.sourcePath = sourcePath ? sourcePath : "";
+    asset.sourcePath = sourcePath ? store_asset_path(sourcePath) : "";
     asset.originalFilename = asset.name;
-    asset.video.width = width;
-    asset.video.height = height;
+    asset.video.width = target.width;
+    asset.video.height = target.height;
     asset.profile.profile = image::kDisplayOriented;   // reabrir gira/reduz igual
-    const AssetId assetId = project_->add_asset(std::move(asset));
-
-    images_[assetId.pack()] = std::make_shared<const ImagePixels>(std::move(px));
-
-    l = comp->layer(id);
-    if (!l) return Status{Errc::InvalidState, "camada sumiu"};
+    auto resident = std::make_shared<const ImagePixels>(std::move(px));
+    ReplacementAsset replacement{*project_, images_};
+    replacement.id = project_->add_asset(std::move(asset));
+    if (!replacement.id.valid()) return Status{Errc::OutOfMemory};
+    images_.emplace(replacement.id.pack(), std::move(resident));
+    history_.before_mutation(*comp, project_->timeline().current(), "substituir midia");
     l->kind = LayerKind::Image;
-    l->source = assetId;
-    if (hadSize) remap_layer_space(*l, oldW, oldH, static_cast<f32>(width), static_cast<f32>(height));
+    l->source = replacement.id;
+    if (hadSize) remap_layer_space(*l, oldW, oldH, static_cast<f32>(target.width), static_cast<f32>(target.height));
     l->cacheKey = 0;
+    replacement.committed = true;
+    bump_model_revision_locked();
     project_->mark_dirty();
     request_render();
     return id.pack();
+} catch (const std::bad_alloc&) {
+    return Status{Errc::OutOfMemory};
 }
 
 std::string Engine::layer_source_path(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || (l->kind != LayerKind::Video && l->kind != LayerKind::Audio && l->kind != LayerKind::Image)) return {};
@@ -655,7 +919,7 @@ Status Engine::project_file_media(const char* path, std::vector<package::MediaRe
     const Status s = package::list_media(path, out);
     if (!s.ok()) return s;
     for (package::MediaRef& m : out) {
-        const std::string r = resolve_asset_path(m.stored);
+        const std::string r = resolve_media_for_storage(m.stored);
         m.resolved = r.empty() ? m.stored : r;
     }
     return OkStatus;
@@ -672,6 +936,7 @@ bool Engine::set_text_texture(u64 layerId, const f32* v, u32 count) noexcept {
     for (u32 i = 0; i < kTextTextureValues; ++i) if (!std::isfinite(v[i])) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || l->kind != LayerKind::Text) return false;
@@ -703,6 +968,7 @@ bool Engine::query_text_texture(u64 layerId, f32* out, u32 capacity) noexcept {
     if (!out || capacity < kTextTextureValues) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Text) return false;
@@ -724,6 +990,7 @@ Status Engine::set_text_texture_image(u64 layerId, const char* path) noexcept {
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Text) return Errc::NotFound;

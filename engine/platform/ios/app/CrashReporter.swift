@@ -20,6 +20,7 @@
 // =============================================================================
 import CryptoKit
 import Darwin
+import os
 import Foundation
 import MetricKit
 
@@ -151,6 +152,27 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
         }
     }
 
+    /// 1.0.8 ("o export fecha o app do nada"): o jetsam (memória) e o watchdog
+    /// não deixam pilha nem pelo MetricKit. Durante o export a etapa leva o
+    /// quadro e a memória do processo; o próximo ABNORMAL_EXIT mostra onde e
+    /// com quanto o app morreu.
+    func etapaExport(feitos: Int, total: Int) {
+        let livre = Int(os_proc_available_memory() / 1_048_576)
+        primeiroPlano(true, etapa: "screen=editor export f=\(feitos)/\(total) mem=\(Self.memoriaMB())MB livre=\(livre)MB")
+    }
+
+    /// phys_footprint (o número que o jetsam compara com o limite), em MB.
+    static func memoriaMB() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return kr == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : -1
+    }
+
     /// Ida e volta do primeiro plano (scenePhase). Sem o "voltar", a próxima
     /// abertura sabe que o app morreu na frente.
     func primeiroPlano(_ naFrente: Bool, etapa: String) {
@@ -202,8 +224,14 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
     }
 
     private func adicionar(_ d: MXDiagnostic, motivo: String, detalhe: String, quando: Int64) {
-        let json: Data = d.jsonRepresentation()
-        let resumo: SHA256.Digest = SHA256.hash(data: json)
+        let bruto: Data = d.jsonRepresentation()
+        // 1.0.6: o JSON do MetricKit vem indentado (até ~60 níveis de subFrames): os
+        // espaços enchiam os 200 KB e a pilha chegava cortada (477 de 535 relatórios
+        // de 2219+), sem as outras threads. Compacto cabe inteiro. O id segue o bruto
+        // (a lista de vistos continua valendo).
+        let json: Data = (try? JSONSerialization.jsonObject(with: bruto))
+            .flatMap { (o: Any) -> Data? in try? JSONSerialization.data(withJSONObject: o) } ?? bruto
+        let resumo: SHA256.Digest = SHA256.hash(data: bruto)
         let hex: String = resumo.map { (b: UInt8) -> String in String(format: "%02x", b) }.joined()
         let id: String = "mx-" + String(hex.prefix(32))
         let meta: MXMetaData = d.metaData

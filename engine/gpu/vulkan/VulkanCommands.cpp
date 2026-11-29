@@ -5,6 +5,7 @@
 #include "aurea/core/Log.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 
@@ -334,7 +335,14 @@ void CommandListImpl::end_render_pass() noexcept {
 void CommandListImpl::bind_pipeline(PipelineHandle pipeline) noexcept {
     if (!cmd_) return;
     const PipelineObject* p = backend_->pipeline(pipeline.id);
-    if (!p) return;
+    if (!p || !p->pipeline || !p->layout) {
+        // 1.0.6: handle inválido (pipeline que não compilou, destruído) não
+        // deixa o anterior "amarrado" para o desenho/dispatch seguinte: com
+        // pipeline_ nulo eles saem sem chamar o driver.
+        pipeline_ = nullptr;
+        dirty_ = true;
+        return;
+    }
     if (p != pipeline_) {
         backend_->device_dispatch().vkCmdBindPipeline(cmd_, p->bindPoint, p->pipeline);
         // Layout diferente invalida o set amarrado.
@@ -433,6 +441,7 @@ bool CommandListImpl::flush_descriptors() noexcept {
     Texture& dummy = backend_->dummy_texture();
     for (u32 i = 0; i < binding::kTextureSlots; ++i) {
         Texture* t = textures_[i].texture ? backend_->texture(textures_[i].texture) : nullptr;
+        if (t && !t->view) t = nullptr;   // 1.0.6: view que não existe nunca vai ao driver
         const SamplerObject* s = textures_[i].sampler ? backend_->sampler(textures_[i].sampler) : nullptr;
         images[i].imageView = t ? t->view : dummy.view;
         images[i].imageLayout = t && t->layout == VK_IMAGE_LAYOUT_GENERAL ? VK_IMAGE_LAYOUT_GENERAL
@@ -462,6 +471,14 @@ bool CommandListImpl::flush_descriptors() noexcept {
     Texture& dummyStorage = backend_->dummy_storage();
     for (u32 i = 0; i < binding::kStorageImageSlots; ++i) {
         Texture* t = storageImages_[i] ? backend_->texture(storageImages_[i]) : nullptr;
+        // 1.0.6: storage só de imagem criada com STORAGE e com view: o
+        // descritor de uma imagem sem o uso é lido pelo driver no dispatch.
+        if (t && (!t->view || !t->desc.storage)) {
+            static std::atomic<bool> logged{false};
+            if (!logged.exchange(true))
+                AUREA_LOG_ERROR("storage image sem uso STORAGE/view no slot %u: reserva no lugar", i);
+            t = nullptr;
+        }
         storage[i].imageView = t ? t->view : dummyStorage.view;
         storage[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
         writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -546,9 +563,37 @@ void CommandListImpl::draw_indexed(u32 indexCount, u32 instanceCount, u32 firstI
 }
 
 void CommandListImpl::dispatch(u32 x, u32 y, u32 z) noexcept {
-    if (inRenderPass_ || !pipeline_ || pipeline_->bindPoint != VK_PIPELINE_BIND_POINT_COMPUTE) return;
+    if (!cmd_ || inRenderPass_ || !pipeline_ || pipeline_->bindPoint != VK_PIPELINE_BIND_POINT_COMPUTE) return;
+    if (!pipeline_->pipeline || !pipeline_->layout) return;
+    // Grade vazia: nada a fazer (e há driver que não gosta de 0).
+    if (!x || !y || !z) return;
+    if (x > backend_->maxDispatch_[0] || y > backend_->maxDispatch_[1] || z > backend_->maxDispatch_[2]) {
+        static std::atomic<bool> logged{false};
+        if (!logged.exchange(true))
+            AUREA_LOG_ERROR("dispatch %ux%ux%u acima do limite do aparelho (%ux%ux%u): passe ignorado", x, y, z,
+                            backend_->maxDispatch_[0], backend_->maxDispatch_[1], backend_->maxDispatch_[2]);
+        return;
+    }
     if (dirty_ && !flush_descriptors()) return;
+    if (!lastSet_) return;   // sem descritores amarrados o driver lê um set nulo
+    const VkPipeline handle = pipeline_->pipeline;
+    const bool proven = std::find(provenDispatch_.begin(), provenDispatch_.end(), handle) != provenDispatch_.end();
+    bool guarded = !proven;
+#if defined(__ANDROID__)
+    // Adreno also crashed hundreds of frames into the same export. A pipeline
+    // that succeeded with an earlier frame's resources can still crash later.
+    constexpr u32 qualcommVendorId = 0x5143;
+    guarded |= frame_->offscreen && backend_->caps_.vendorId == qualcommVendorId;
+#endif
+    if (guarded) backend_->guard_begin(pipeline_->guardKey, pipeline_->guardName);
     backend_->device_dispatch().vkCmdDispatch(cmd_, x, y, z);
+    if (guarded) backend_->guard_end();
+    if (!proven) {
+        // Handles de pipelines destruídos podem ser reaproveitados pelo driver:
+        // a lista é curta (efeitos de compute), então só cresce até um teto.
+        if (provenDispatch_.size() >= 64) provenDispatch_.erase(provenDispatch_.begin());
+        provenDispatch_.push_back(handle);
+    }
 }
 
 void CommandListImpl::copy_texture(TextureHandle src, TextureHandle dst) noexcept {
@@ -632,6 +677,11 @@ Status CommandListImpl::finish_pass() noexcept {
     if (!backend_) return Status{Errc::InvalidState, "sem backend"};
     if (!backend_->recordingStatus_.ok()) return backend_->recordingStatus_;
     if (!frame_ || !cmd_) return Status{Errc::InvalidState, "sem frame"};
+#if defined(__ANDROID__)
+    // Android segments run as fenced offscreen frames in Renderer. Recording
+    // another primary inside this frame triggered native Adreno driver crashes.
+    return OkStatus;
+#else
     ++frame_->passesInCommandBuffer;
     // So o export (offscreen) e fatiado: a previa manda o quadro inteiro num
     // job, como antes - fatiar a cada 8 passes e esperar a GPU entre fatias
@@ -689,6 +739,7 @@ Status CommandListImpl::finish_pass() noexcept {
     if (hasViewport_) backend_->device_dispatch().vkCmdSetViewport(cmd_, 0, 1, &viewport_);
     if (hasScissor_) backend_->device_dispatch().vkCmdSetScissor(cmd_, 0, 1, &scissor_);
     return OkStatus;
+#endif
 }
 
 // =============================================================================
@@ -863,6 +914,16 @@ Status Backend::begin_frame_impl(FrameBegin& out, bool withSurface) noexcept {
     // frame (bloco zerado pelo kernel) custava milissegundos na previa.
     if (++trimCountdown_ >= 90) { trimCountdown_ = 0; allocator_.trim_empty_blocks(); }
 
+    // Retire completed resources before retrying a present that ran out of
+    // memory, while keeping surface errors outside the command recording.
+    if (withSurface
+#if defined(AUREA_VK_HOST_PRESENT)
+        && !host_.active
+#endif
+    ) {
+        if (const Status surface = prepare_surface_frame(); !surface.ok()) return surface;
+    }
+
     FrameContext& f = frames_[frameCursor_];
     if (f.submitted) {
         const VkResult w = deviceFunctions_.vkWaitForFences(device_, 1, &f.fence, VK_TRUE, 2'000'000'000ull);
@@ -931,85 +992,76 @@ Status Backend::begin_frame_impl(FrameBegin& out, bool withSurface) noexcept {
     // Frame offscreen (prévia de efeito, export): nada de swapchain. A imagem
     // da tela não é nossa, e apresentar daqui seria apresentar o quadro errado.
     if (!withSurface) return OkStatus;
-    if (swapchain_ || swapchainDirty_) {
-        // SUBOPTIMAL não é "recrie já": o Android o devolve A CADA apresentação
-        // quando a pré-rotação escolhida difere da dica da janela (transform
-        // sem suporte, espelhado...). Recriar a cada quadro = vkDeviceWaitIdle
-        // + buffers novos e vazios por quadro — o preview PISCA. Recria só se a
-        // superfície mudou de fato (rotação); tamanho chega pelo resize_surface.
-        if (swapchainSuboptimal_ && !swapchainDirty_ && surface_ && frameNumber_ >= suboptimalCheckFrame_) {
-            swapchainSuboptimal_ = false;
-            suboptimalCheckFrame_ = frameNumber_ + 30;
-            VkSurfaceCapabilitiesKHR caps{};
-            if (instanceFunctions_.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_, surface_, &caps) == VK_SUCCESS
-                && caps.currentTransform != swapCapsTransform_) {
-                swapchainDirty_ = true;
-            } else if (suboptimalIgnored_++ == 0) {
-                AUREA_LOG_WARN("swapchain: SUBOPTIMAL sem mudanca na superficie; mantido (sem recriar a cada quadro)");
+#if defined(AUREA_VK_HOST_PRESENT)
+    if (host_.active) {
+        host_begin_frame(f, out);
+        return OkStatus;
+    }
+#endif
+    if (swapchain_ && !swapchainDirty_) {
+        // A discarded frame keeps ownership of one acquired image. Reuse
+        // it instead of acquiring another and exhausting the swapchain.
+        // Its earlier acquire semaphore was consumed by that submission.
+        const bool reuseHeld = heldImage_;
+        u32 index = reuseHeld ? imageIndex_ : 0;
+        const VkResult r = reuseHeld ? VK_SUCCESS
+            : deviceFunctions_.vkAcquireNextImageKHR(device_, swapchain_, 1'000'000'000ull, f.acquired,
+                                   VK_NULL_HANDLE, &index);
+        if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
+            if (r == VK_SUBOPTIMAL_KHR) swapchainSuboptimal_ = true;
+            imageAcquired_ = true;
+            imageAcquireWait_ = !reuseHeld;
+            imageIndex_ = index;
+            Texture* t = textures_.get(swapTextures_[index]);
+            // Conteúdo anterior do swapchain não interessa: o passe de
+            // saída limpa. UNDEFINED evita uma leitura inútil da imagem.
+            if (!reuseHeld) {
+                t->state = ResourceState::Undefined;
+                t->layout = VK_IMAGE_LAYOUT_UNDEFINED;
             }
-        }
-        if (swapchainDirty_ && surface_) {
-            if (const Status s = recreate_swapchain(); !s.ok()) {
-                AUREA_LOG_WARN("swapchain nao recriado: %s", s.message().data());
-                if (s.code() == Errc::DeviceLost) {
-                    deviceLost_ = true;
-                    return s;
-                }
+            out.backbuffer = TextureHandle{swapTextures_[index]};
+            out.backbufferWidth = swapExtent_.width;
+            out.backbufferHeight = swapExtent_.height;
+            out.backbufferFormat = from_vk(swapFormat_);
+            switch (swapTransform_) {
+                case VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR:  out.rotation = SurfaceRotation::Rotate90; break;
+                case VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR: out.rotation = SurfaceRotation::Rotate180; break;
+                case VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR: out.rotation = SurfaceRotation::Rotate270; break;
+                default: out.rotation = SurfaceRotation::None; break;
             }
-        }
-        if (swapchain_) {
-            // A discarded frame keeps ownership of one acquired image. Reuse
-            // it instead of acquiring another and exhausting the swapchain.
-            // Its earlier acquire semaphore was consumed by that submission.
-            const bool reuseHeld = heldImage_;
-            u32 index = reuseHeld ? imageIndex_ : 0;
-            VkResult r = reuseHeld ? VK_SUCCESS
-                : deviceFunctions_.vkAcquireNextImageKHR(device_, swapchain_, 1'000'000'000ull, f.acquired,
-                                       VK_NULL_HANDLE, &index);
-            if (r == VK_ERROR_OUT_OF_DATE_KHR) {
-                const Status recreated = recreate_swapchain();
-                if (recreated.ok()) {
-                    r = deviceFunctions_.vkAcquireNextImageKHR(device_, swapchain_, 1'000'000'000ull, f.acquired,
-                                              VK_NULL_HANDLE, &index);
-                } else if (recreated.code() == Errc::DeviceLost) {
-                    deviceLost_ = true;
-                    return recreated;
-                }
-            }
-            if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
-                if (r == VK_SUBOPTIMAL_KHR) swapchainSuboptimal_ = true;
-                imageAcquired_ = true;
-                imageAcquireWait_ = !reuseHeld;
-                imageIndex_ = index;
-                Texture* t = textures_.get(swapTextures_[index]);
-                // Conteúdo anterior do swapchain não interessa: o passe de
-                // saída limpa. UNDEFINED evita uma leitura inútil da imagem.
-                if (!reuseHeld) {
-                    t->state = ResourceState::Undefined;
-                    t->layout = VK_IMAGE_LAYOUT_UNDEFINED;
-                }
-                out.backbuffer = TextureHandle{swapTextures_[index]};
-                out.backbufferWidth = swapExtent_.width;
-                out.backbufferHeight = swapExtent_.height;
-                out.backbufferFormat = from_vk(swapFormat_);
-                switch (swapTransform_) {
-                    case VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR:  out.rotation = SurfaceRotation::Rotate90; break;
-                    case VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR: out.rotation = SurfaceRotation::Rotate180; break;
-                    case VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR: out.rotation = SurfaceRotation::Rotate270; break;
-                    default: out.rotation = SurfaceRotation::None; break;
-                }
-            } else if (note_device_lost(r)) {
-                return Status{Errc::DeviceLost, "aquisicao"};
-            } else {
-                // Sem imagem neste vsync (superfície sumindo, timeout): o frame
-                // segue sem backbuffer — gravado e submetido vazio, o que mantém
-                // os fences e a fila de destruição andando.
-                AUREA_LOG_WARN("swapchain: aquisicao falhou (%s)", result_name(r));
-                swapchainDirty_ = r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR;
-            }
+        } else if (r == VK_ERROR_DEVICE_LOST) {
+            return fail_recording(r, "vkAcquireNextImageKHR");
+        } else {
+            // Sem imagem neste vsync (superfície sumindo, timeout): o frame
+            // segue sem backbuffer — gravado e submetido vazio, o que mantém
+            // os fences e a fila de destruição andando.
+            AUREA_LOG_WARN("swapchain: aquisicao falhou (%s)", result_name(r));
+            swapchainDirty_ = r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR;
         }
     }
     return OkStatus;
+}
+
+Status Backend::prepare_surface_frame() noexcept {
+    // Android can report SUBOPTIMAL on every frame with its preferred transform
+    // unchanged. Rebuild on a real transform/size change or OUT_OF_DATE.
+    if (swapchainSuboptimal_ && !swapchainDirty_ && surface_ && frameNumber_ >= suboptimalCheckFrame_) {
+        swapchainSuboptimal_ = false;
+        suboptimalCheckFrame_ = frameNumber_ + 30;
+        VkSurfaceCapabilitiesKHR caps{};
+        const VkResult result = instanceFunctions_.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_, surface_, &caps);
+        if (result != VK_SUCCESS) {
+            (void)note_device_lost(result);
+            swapchainDirty_ = result == VK_ERROR_SURFACE_LOST_KHR;
+            return check(result, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+        }
+        swapchainDirty_ = caps.currentTransform != swapCapsTransform_;
+        if (!swapchainDirty_ && suboptimalIgnored_++ == 0)
+            AUREA_LOG_WARN("swapchain: SUBOPTIMAL sem mudanca na superficie; mantido");
+    }
+    if (swapchainDirty_ && surface_)
+        return create_swapchain(surfaceDesc_.width, surfaceDesc_.height);
+    return presentPending_ ? present_pending_image() : OkStatus;
 }
 
 Status Backend::end_frame() noexcept {
@@ -1052,6 +1104,13 @@ Status Backend::end_frame_impl(bool present) noexcept {
         // desenhou (layer vazia, erro), a imagem ainda precisa do layout certo.
         transition(f.cmd, *back, ResourceState::Present, back->state == ResourceState::Undefined);
     }
+#if defined(AUREA_VK_HOST_PRESENT)
+    // Quadro descartado não é publicado: a UI continua com o anterior.
+    if (host_.acquired) {
+        if (present) host_record_copy(f);
+        host_.acquired = false;
+    }
+#endif
     if (f.queries && timersEnabled_) {
         deviceFunctions_.vkCmdWriteTimestamp(f.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, f.queries, 1);
         f.timersWritten = true;
@@ -1104,6 +1163,9 @@ Status Backend::end_frame_impl(bool present) noexcept {
     frameCursor_ = (frameCursor_ + 1) % framesInFlight_;
     f.submitted = true;
     lastSubmitted_ = &f;
+#if defined(AUREA_VK_HOST_PRESENT)
+    host_after_submit();
+#endif
 
     imageAcquireWait_ = false;
     if (imageAcquired_ && !present) {
@@ -1115,27 +1177,36 @@ Status Backend::end_frame_impl(bool present) noexcept {
         imageAcquired_ = false;
     }
     if (imageAcquired_) {
-        VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
-        pi.waitSemaphoreCount = 1;
-        pi.pWaitSemaphores = &renderDone_[imageIndex_];
-        pi.swapchainCount = 1;
-        pi.pSwapchains = &swapchain_;
-        pi.pImageIndices = &imageIndex_;
-        const VkResult pr = deviceFunctions_.vkQueuePresentKHR(queue_, &pi);
         imageAcquired_ = false;
         heldImage_ = false;
-        if (pr == VK_ERROR_OUT_OF_DATE_KHR) {
-            swapchainDirty_ = true;
-        } else if (pr == VK_SUBOPTIMAL_KHR) {
-            swapchainSuboptimal_ = true;   // conferido no próximo begin_frame
-        } else if (pr == VK_ERROR_SURFACE_LOST_KHR) {
-            swapchainDirty_ = true;
-            return Status{Errc::SurfaceLost, "superficie perdida"};
-        } else if (note_device_lost(pr)) {
-            return Status{Errc::DeviceLost, "apresentacao"};
-        }
+        presentPending_ = true;
+        return present_pending_image();
     }
     return OkStatus;
+}
+
+Status Backend::present_pending_image() noexcept {
+    VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+    pi.waitSemaphoreCount = 1;
+    pi.pWaitSemaphores = &renderDone_[imageIndex_];
+    pi.swapchainCount = 1;
+    pi.pSwapchains = &swapchain_;
+    pi.pImageIndices = &imageIndex_;
+    const VkResult result = deviceFunctions_.vkQueuePresentKHR(queue_, &pi);
+    // On allocation failure Vulkan leaves both the image and its semaphore
+    // untouched. Retry that exact present before acquiring/signaling again.
+    if (result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+        return check(result, "vkQueuePresentKHR");
+    presentPending_ = false;
+    if (result == VK_SUCCESS) return OkStatus;
+    if (result == VK_SUBOPTIMAL_KHR) {
+        swapchainSuboptimal_ = true;
+        return OkStatus;
+    }
+    swapchainDirty_ = true;
+    if (result == VK_ERROR_OUT_OF_DATE_KHR) return OkStatus;
+    (void)note_device_lost(result);
+    return check(result, "vkQueuePresentKHR");
 }
 
 // =============================================================================
@@ -1177,6 +1248,22 @@ void Backend::wait_idle() noexcept {
     allocator_.trim_empty_blocks();
 }
 
+// 1.0.9: só consulta (timeout 0), não recolhe nada: quem soltaria recursos é
+// quem espera de verdade (wait_frame/poll_export_work/wait_idle).
+bool Backend::has_pending_gpu_work() const noexcept {
+    if (!device_ || deviceLost_) return false;
+    if (current_) return true;
+    for (u32 i = 0; i < framesInFlight_; ++i) {
+        const FrameContext& f = frames_[i];
+        if (f.submitted && f.fence
+            && deviceFunctions_.vkWaitForFences(device_, 1, &f.fence, VK_TRUE, 0) == VK_TIMEOUT) return true;
+    }
+    for (const PendingImmediate& p : pendingImmediate_) {
+        if (p.fence && deviceFunctions_.vkWaitForFences(device_, 1, &p.fence, VK_TRUE, 0) == VK_TIMEOUT) return true;
+    }
+    return false;
+}
+
 Status Backend::poll_export_work(Status* completedFailure) noexcept {
     if (completedFailure) *completedFailure = OkStatus;
     if (!device_) return Status{Errc::InvalidState, "backend nao inicializado"};
@@ -1197,6 +1284,7 @@ Status Backend::poll_export_work(Status* completedFailure) noexcept {
         if (const Status status = check(result, "fence auxiliar do export"); !status.ok()) return status;
     }
     collect_immediate();
+    if (pendingImmediate_.empty()) allocator_.trim_empty_blocks();
     return pendingImmediate_.empty() ? OkStatus : Status{Errc::Timeout};
 }
 

@@ -72,6 +72,7 @@ public:
     [[nodiscard]] bool has_play_range() const noexcept {
         return rangeIn_.value >= 0 && rangeOut_.value > rangeIn_.value && rangeOut_.value <= duration_.value;
     }
+    [[nodiscard]] FrameIndex playback_end() const noexcept { return has_play_range() ? rangeOut_ : duration_; }
 
     void play(u64 nowNs) noexcept;
     void pause(u64 nowNs) noexcept;

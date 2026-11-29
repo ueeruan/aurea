@@ -1,12 +1,24 @@
 #pragma once
 #include "aurea/render/Renderer.hpp"
 #include <condition_variable>
+#include <optional>
 
 namespace aurea {
 // A session owns every temporal render history and source decoder. Only the
 // immutable composition and the existing compositor implementation are shared.
 class OfflineFrameRenderer final {
 public:
+    /// Wall-clock sections of the latest render call, including failed and
+    /// cancelled calls. These are producer-thread measurements, not GPU time
+    /// or decoder-worker CPU time. prepare/record exclude explicit waits;
+    /// record also excludes acquire/exposure waits reported by Renderer.
+    struct Measurements {
+        u64 elapsedNs = 0;
+        u64 prepareNs = 0, recordNs = 0;
+        u64 mediaWaitNs = 0, resourceWaitNs = 0, fenceWaitNs = 0;
+        u32 attempts = 0, recordAttempts = 0;
+    };
+    [[nodiscard]] const Measurements& last_measurements() const noexcept { return measurements_; }
     ~OfflineFrameRenderer() { shutdown(); }
     Status initialize(GPUBackend& gpu, const EffectRegistry& effects,
                       VideoSourceFactory* sources, MemoryManager* memory,
@@ -18,7 +30,8 @@ public:
                   const ImagePixels* (*images)(void*, AssetId), void* imageContext,
                   const RenderSettings& settings, u64& submittedFrame,
                   std::mutex* pollingMutex = nullptr,
-                  const std::atomic<bool>* additionalCancel = nullptr) noexcept;
+                  const std::atomic<bool>* additionalCancel = nullptr,
+                  class ExportDiagnostics* diagnostics = nullptr) noexcept;
     /// O último render() saiu com algum quadro de vídeo aproximado (o mais
     /// próximo do MESMO trecho, depois de reabrir a fonte): o motor marca
     /// kExportFrameFallback e as telas avisam. Lê e zera.
@@ -41,7 +54,9 @@ public:
     /// degrau. Os quadros seguintes presos SÓ por esse ponto saem depois desta
     /// espera curta — o custo do prazo é pago uma vez por ponto, não por quadro.
     static constexpr u64 kUnresolvedSiteWaitNs = 150'000'000ull;
-    static constexpr u32 kMaxUnresolvedSites = 8;
+    // 1.0.7.1: 8 pontos lembrados era pouco para uma cena 3D (sombra, cor,
+    // SSR, plano, céu...): do 9º em diante cada quadro pagava a espera inteira.
+    static constexpr u32 kMaxUnresolvedSites = 64;
     /// Prazos do quadro exato (0.3.0). Sem avanço do decoder por `reopenNs`, a
     /// fonte que espera é reaberta (uma vez por quadro); sem o exato depois de
     /// `approximateNs` sem avanço (ou `approximateTotalNs` no total), sai o mais
@@ -55,6 +70,10 @@ public:
         u64 reopenAfterNs = 3'000'000'000ull, approximateAfterNs = 6'000'000'000ull, approximateTotalAfterNs = 15'000'000'000ull;
     };
     void set_exact_frame_deadlines(const ExactFrameDeadlines& d) noexcept { deadlines_ = d; }
+    void require_complete_video_frames() noexcept {
+        requireCompleteFrames_ = true;
+        media_.prefer_portable_export_sources(true);
+    }
     /// 0.4.6: decodificação compatível (MediaPriority::ExportSoftwareDecode)
     /// para os decoders abertos daqui em diante — o degrau da escada que pede
     /// (ExportSettings::softwareDecode), ou o próprio render ao reabrir uma
@@ -71,7 +90,8 @@ public:
     void retire_gpu_after_done() noexcept;
     // Transfer opens/decoders to their owner retirement worker and poll only.
     // The caller must retain this renderer/factory until this returns true.
-    [[nodiscard]] bool retire_sources() noexcept;
+    /// `timeoutNs` 1 = só consulta (padrão); maior = espera a saída que já está acontecendo.
+    [[nodiscard]] bool retire_sources(u64 timeoutNs = 1) noexcept;
     void detach_device() noexcept; // Invalidates handles without joining a platform opener.
     void forget_device() noexcept;
 private:
@@ -79,10 +99,16 @@ private:
                     const std::atomic<bool>* additionalCancel = nullptr) noexcept;
     static void source_ready(void* context) noexcept;
     GPUBackend* gpu_ = nullptr;
+    Measurements measurements_{};
     Renderer renderer_;
     MediaManager media_;
     FrameSnapshot snapshot_;
     u64 sequence_ = 0, fenceTimeoutNs_ = 120'000'000'000ull;
+    u64 sceneExposureBudgetBytes_ = 32ull << 20;
+    u64 driverBudgetSampleNs_ = 0;
+    std::optional<u64> driverHeadroom_;
+    bool serialSceneExposure_ = false;
+    bool stageUnblurredScenes_ = false;
     std::atomic<u64> generation_{0};
     std::mutex wakeMutex_;
     std::condition_variable wake_;
@@ -98,6 +124,7 @@ private:
     [[nodiscard]] bool site_unresolved(const char* file, u32 line) const noexcept;
     void remember_unresolved(const char* file, u32 line) noexcept;
     bool softwareDecode_ = false;
+    bool requireCompleteFrames_ = false;
     u32 approximateFrames_ = 0;
     u32 approximateRun_ = 0;   ///< aproximados SEGUIDOS (zera no próximo exato)
 };

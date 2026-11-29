@@ -36,9 +36,11 @@ namespace aurea::ai { class RotoService; struct RotoStroke; class BgRemoveServic
 #include "aurea/render/ParticleScene.hpp"
 #include "aurea/render/RenderScheduler.hpp"
 #include "aurea/render/ShaderLibrary.hpp"
+#include "aurea/render/TemporalReconstruction.hpp"
 #include "aurea/scene3d/SceneRenderer.hpp"
 #include "aurea/scene3d/Animation.hpp"
 #include "aurea/timeline/Composition.hpp"
+#include "aurea/timeline/CutTransition.hpp"
 
 #include <atomic>
 #include <array>
@@ -53,6 +55,7 @@ namespace aurea::ai { class RotoService; struct RotoStroke; class BgRemoveServic
 namespace aurea {
 
 class Project;
+class NeuralRetime;
 namespace audio { class AudioBlockCache; class MixState; }
 
 /// Pixels de uma imagem importada (RGBA8, sRGB, alfa reto).
@@ -214,6 +217,8 @@ struct LayerSource {
     u32  width = 0;          ///< tamanho natural da layer (px)
     u32  height = 0;
 
+    // Temporal source checkouts may share one decoder and raw upload for the same media frame.
+    u64 videoCacheKey = 0;
     // Vídeo
     FrameRef frame;
     bool     frameExact = false;
@@ -229,6 +234,10 @@ struct LayerSource {
     /// Lado maior da base do optical flow (px; 0 = o padrão). O Flow Retime e
     /// o Flow Motion Blur pedem mais (ou menos) detalhe nos vetores.
     f32      flowBase = 0.0f;
+    /// 1.0.3: qualidade dos vetores (0 rápida, 1 boa, 2 melhor, 3 neural) e
+    /// o controle Fantasma (0) ↔ Deformação (1) do quadro intermediário.
+    u8       flowQuality = 1;
+    f32      flowBias = 0.5f;
 
     // Imagem
     AssetId  image{};
@@ -254,6 +263,11 @@ struct LayerSource {
     u32      glyphFirst = 0;
     u32      glyphCount = 0;
     u32      glyphSets = 1;
+    /// v72, mistura entre caracteres (TextData::interCharBlend): 0 = Normal (um
+    /// desenho só). Senão cada glifo de [glyphBlendFrom, glyphCount) do conjunto
+    /// entra sobre os anteriores com este BlendMode (fundo e sombra vêm antes, normais).
+    u16      glyphBlend = 0;
+    u32      glyphBlendFrom = 0;
     Vec4     textPersp{0, 0, 0, 0};   ///< cx, cy da layer, distância focal (px) para o 3D por caractere
     /// 0.5.2: a imagem da galeria do preenchimento com textura (u_texfill do
     /// glyph.frag); nula = textura procedural ou cor lisa.
@@ -314,6 +328,9 @@ struct RenderLayer {
     /// Preservar transparência (Layer::preserveTransparency): entra como
     /// source-atop sobre tudo o que já foi composto abaixo.
     bool        preserveAlpha = false;
+    /// AE layers: filtro da camada na composição (0 bilinear, 1 vizinho mais
+    /// próximo = Rascunho na prévia, 2 bicúbica = amostragem bicúbica em Melhor).
+    u8          sampleFilter = 0;
     f32         texelScale = 1.0f;
     /// Desfoque de movimento: composição ← camada em cada amostra do
     /// obturador. Vazio = sem desfoque (ou camada parada no intervalo).
@@ -382,6 +399,7 @@ struct RenderLayer {
     u32 maskCount = 0;
     f32 maskStart = 0.0f;
     u64 maskKey = 0;
+    Mat4 maskFromSource = Mat4::identity();
     /// Track matte: esta camada aparece através da matte `matteIndex` (índice
     /// neste snapshot; −1 = matte ausente no instante).
     MatteMode matteMode = MatteMode::None;
@@ -423,6 +441,7 @@ struct RenderLayer {
     /// abaixo (um grupo conta como uma camada), 2 = só as de `adjustTargets`.
     u8   adjustScope = 0;
     std::vector<u64> adjustTargets;   ///< escopo 2: ids (com sal) das camadas escolhidas
+    cut_transition::Sample cutTransition{};  ///< optical cut over the accumulated backdrop
     /// Camada de ajuste com efeito de TEMPO (Eco, RGB no tempo, Posterizar,
     /// Low FPS, Remapear tempo, Flow Retime/Motion Blur, Detectar movimento,
     /// Datamosh...): a entrada dela é a composição abaixo, e o passado dessa
@@ -436,6 +455,8 @@ struct RenderLayer {
         u8  blendMode = 0;             ///< 1 mistura, 2 movimento (optical flow)
         f32 vectorBlur = 0.0f;         ///< Flow Motion Blur: fração do par que o obturador cobre
         f32 flowBase = 0.0f;
+        u8 flowQuality = 1;            ///< 0 rápida, 1 boa, 2 melhor, 3 neural (aqui: melhor)
+        f32 flowBias = 0.5f;           ///< Fantasma (0) ↔ Deformação (1)
         u32 channel[3] = {~0u, ~0u, ~0u};   ///< RGB no tempo (~0u = agora)
         bool rgb = false;
         u32 history = ~0u;             ///< o passado (Detectar movimento, Datamosh...)
@@ -456,7 +477,20 @@ struct RenderLayer {
     ParticleSpace particle;
 };
 
+struct CachedCompositionFrame {
+    TextureHandle texture{};
+    const u16* pixels = nullptr;
+};
+
 struct FrameSnapshot {
+    Status effectFailure{};   ///< preparation failure belonging to this snapshot
+    std::unique_ptr<Layer> temporalPrefixLayer;
+    std::vector<std::unique_ptr<Layer>> precompControlLayers;
+    u64 temporalSourceLayer = 0;
+    bool temporalEligible = false, temporalModelSpace = false;
+    cut_transition::Sample cutTransition{};
+    u64 temporalComposition = 0, temporalRevision = 0, temporalContentKey = 0;
+    CachedCompositionFrame cachedComposition{};
     struct VideoSourceWait {
         LayerId layer{};
         AssetId asset{};
@@ -539,14 +573,21 @@ struct SceneEditorView {
     SceneViewKind kind = SceneViewKind::Orbit;
     /// O ponto que a vista olha, somado ao centro da composição (a mãozinha da Cena 3D).
     f32 targetX = 0.0f, targetY = 0.0f, targetZ = 0.0f;
+    /// Aurea PC (Cena 3D, Numpad 5): a órbita sem perspectiva. Falso = como sempre.
+    bool orthographic = false;
 };
 [[nodiscard]] scene3d::SceneCamera scene_editor_camera(u32 width, u32 height, const SceneEditorView& view) noexcept;
 [[nodiscard]] Mat4 scene_editor_projection(u32 width, u32 height, const SceneEditorView& view) noexcept;
+
+enum class PreviewGridBlend : u32 { Normal, Difference, HighContrast };
 
 struct RenderSettings {
     // Nonzero only for the editor's composed-frame cache. Final export ignores it.
     u64 previewCacheRevision = 0;
     u64 previewCacheComposition = 0;
+    // Whole-project revision used for the shader scan, independent of composed-frame caching.
+    // Zero keeps the conservative behavior for callers without a revision contract.
+    u64 warmupRevision = 0;
     bool previewCacheOnly = false; // prepare a future frame without presenting it
     // Quadro de outra qualidade (refino parado, rascunho do dedo): passa ao lado da
     // prévia guardada. Trocar a chave por causa dele jogava fora tudo o que estava pronto.
@@ -556,10 +597,14 @@ struct RenderSettings {
     /// do buffer antes do play e no export: false. O TimeSlice em vídeo não
     /// tira o decoder do fluxo do playback para buscar faixas enquanto toca.
     bool previewPlaying = false;
+    u64 previewPlaybackGeneration = 0; ///< discontinuities, including seeks and scrub
     /// Opt-in completed540p composition. Default leaves ordinary preview/export
     /// unchanged; presentation still applies the normal zoom/color/checkerboard.
     TextureHandle cachedComposition{};
     const u16* cachedCompositionPixels = nullptr; // one-frame upload, copied during begin_frame
+    // Preview-only child composition lookup. A miss follows ordinary preparation.
+    CachedCompositionFrame (*nestedCacheLookup)(void*, CompositionId, FrameIndex) = nullptr;
+    void* nestedCacheContext = nullptr;
     u64 mediaGeneration = 0;
     SceneEditorView sceneEditor{}; ///< transient preview observer; ignored by finalQuality/export
 
@@ -583,6 +628,12 @@ struct RenderSettings {
     u32  viewSelectionCount = 0;
     u64  viewSelectionIds[64]{};     ///< ids empacotados (Engine::kOmegaViewMaxIds)
     bool pixelPreview = false;       ///< saída por vizinho mais próximo (pixels reais)
+    /// AE layers (B10): guias desenhadas só na saída da tela (output.frag):
+    /// bit 0 grade, bit 1 margens de ação/título, bit 2 réguas. 0 no export.
+    u32  previewGuides = 0;
+    f32  guideGridSpacing = 100.0f;  ///< px da composição entre as linhas da grade
+    u32  guideGridRgb = 0xFFFFFF;   ///< RGB codificado da grade (0xRRGGBB)
+    PreviewGridBlend guideGridBlend = PreviewGridBlend::Normal;
     /// Export: amostras de desfoque de movimento da qualidade final
     /// (`MotionBlurSettings::samples`); a prévia também, reduzida pela folga do aparelho.
     bool finalQuality = false;
@@ -660,15 +711,8 @@ struct OffscreenTarget {
     /// quem chama espera o fence do frame e lê do buffer mapeado.
     BufferHandle yReadback{};
     BufferHandle uvReadback{};
-    /// Upscale do export (0.1.7): planos NV12 de `planeWidth`×`planeHeight`
-    /// (> a composição). `upscaled` recebe a composição ampliada (textureNicest)
-    /// e `upscaleHistory` é a do quadro anterior (TAA modo 4, se válida).
-    u32 planeWidth = 0;
-    u32 planeHeight = 0;
-    TextureHandle upscaled{};
-    TextureHandle upscaleHistory{};
-    bool upscaleTemporal = false;
-    bool upscaleHistoryValid = false;
+    /// Spatial detail enhancement on the full-resolution composition.
+    bool enhanceDetail = false;
     /// surface-direct (Android): se válido, a composição também sai em
     /// R'G'B' de 8 bits neste alvo RGBA8 (memória de AHardwareBuffer), do
     /// mesmo tamanho dos planos NV12, que continuam sendo gerados.
@@ -743,7 +787,10 @@ public:
     void prepare(const Composition& comp, const Project& project, FrameIndex time,
                  MediaManager* media, const ImagePixels* (*imageLookup)(void*, AssetId), void* imageCtx,
                  const RenderSettings& settings, u64 frameNumber, i32 playDirection,
-                 DecodeMode decodeMode, f32 speed, FrameSnapshot& out);
+                 DecodeMode decodeMode, f32 speed, FrameSnapshot& out,
+                 f64 exactTime = std::numeric_limits<f64>::quiet_NaN(),
+                 LayerId prefixLayer = {}, u32 prefixEnd = kInvalidIndex,
+                 const CompositionRef* instance = nullptr);
 
     void prepare_raw(LayerId id, const Layer& layer, const Asset& asset, i64 mediaUs,
                      MediaManager& media, u64 frameNumber, DecodeMode mode,
@@ -776,6 +823,7 @@ public:
     /// before discarding only unleased transient targets. A timeout keeps the
     /// pending frame and blocks the next graph from acquiring those targets.
     [[nodiscard]] Status reclaim_failed_transients(u64 timeoutNs = 0) noexcept;
+    [[nodiscard]] static bool has_unblurred_scene_targets(const FrameSnapshot& snapshot) noexcept;
 
     /// Descarta texturas de imagem e LUTs (projeto fechado).
     void release_project_resources() noexcept;
@@ -789,6 +837,15 @@ public:
     /// 2048 e cache do Roto Brush pela metade. O export não muda.
     void set_low_memory_device(bool low) noexcept;
     [[nodiscard]] bool low_memory_device() const noexcept { return lowMemoryDevice_; }
+    /// 1.0.7.1: último recurso do export antes de falhar por memória — a cena
+    /// 3D passa a sombra de 4096 para 2048 e o MSAA para no máximo 2×. Uma vez
+    /// por Renderer (o do export é próprio da sessão); false = já reduzido.
+    [[nodiscard]] bool reduce_export_scene_memory() noexcept {
+        if (exportSceneMemoryReduced_) return false;
+        exportSceneMemoryReduced_ = true;
+        return true;
+    }
+    [[nodiscard]] bool export_scene_memory_reduced() const noexcept { return exportSceneMemoryReduced_; }
     /// Edição local: descarta só os quadros guardados em [start, end).
     void invalidate_preview_frames(i64 start, i64 end) noexcept;
     void clear_preview_cache() noexcept;
@@ -870,19 +927,6 @@ public:
     [[nodiscard]] bool take_memory_short() noexcept { const bool b = memoryShort_; memoryShort_ = false; return b; }
     /// Onde o último quadro incompleto foi marcado (arquivo:linha do motor), para
     /// o motivo do export dizer QUAL recurso faltou. Nulo = nenhum ainda.
-    /// Degrau de custo 3D do export (0 = qualidade final cheia). Cada degrau
-    /// corta sombra/MSAA para o passe 3D caber no prazo do driver móvel (~2 s
-    /// por envio). 0.3.2: vem do DEGRAU DA ESCADA (ExportAttempts.hpp), fixo do
-    /// primeiro ao último quadro — antes subia no meio do export quando um
-    /// quadro demorava, e o vídeo dependia da carga do aparelho.
-    [[nodiscard]] u32 export_gpu_step() const noexcept { return exportGpuStep_; }
-    void set_export_gpu_step(u32 step) noexcept { exportGpuStep_ = std::min(step, 4u); }
-    /// Teto rígido do degrau da escada (ExportAttempts.hpp): 0 = nenhum, 1 = sem desfoque.
-    void set_export_blur_hard_cap(u32 cap) noexcept { exportBlurHardCap_ = cap; }
-    /// Teto das amostras de cena 3D no export: cada amostra é a cena inteira
-    /// (sombra, MSAA), então o custo cresce sem limite com o rastro (0.2.7).
-    /// Fixo por aparelho; quando corta, o quadro registra a redução.
-    void set_export_scene_blur_cap(u32 cap) noexcept { exportSceneBlurCap_ = cap; }
     /// 0.3.2: o que a qualidade final teve de reduzir nos quadros desde a
     /// última leitura (bits de RenderReduction). O export avisa a pessoa em vez
     /// de só registrar no log.
@@ -918,17 +962,28 @@ public:
     /// Orçamento do cache do optical flow (padrão 48 MB; o gerenciador de
     /// memória pode baixar sob pressão). Acima dele sai a camada mais antiga.
     void set_flow_cache_budget(u64 bytes) noexcept { flowCacheBudget_ = bytes; }
+    /// 0.5.3: teto das faixas guardadas do TimeSlice (padrão 384 MB). O export
+    /// passa uma parte do orçamento dele; os instantes de um quadro que não
+    /// cabem perdem densidade em vez de esgotar a GPU (mínimo 16 MB).
+    void set_slice_cache_budget(u64 bytes) noexcept { sliceCacheBudget_ = bytes > (16ull << 20) ? bytes : (16ull << 20); }
+    [[nodiscard]] u64 slice_cache_budget() const noexcept { return sliceCacheBudget_; }
     void set_transient_cache_budget(u64 bytes) noexcept { pool_.set_budget(bytes); }
     void set_transient_allocation_limit(u64 bytes) noexcept { pool_.set_allocation_limit(bytes); }
     void set_tracked_resource_budget(u64 bytes, TransientTexturePool::KnownResourceUse knownUse = nullptr, void* context = nullptr) noexcept {
         pool_.set_tracked_resource_budget(bytes, knownUse, context);
+        temporalBudget_ = bytes ? std::min<u64>(bytes / 8, 64ull << 20) : 32ull << 20;
     }
     [[nodiscard]] f32 effect_quality() const noexcept override { return heavyQ_.effects; }
+    [[nodiscard]] f32 motion_analysis_scale() const noexcept override { return heavyQ_.flow; }
 
     // --- EffectResources -----------------------------------------------------
+    bool motion_state(const Layer*, u64, f64, bool, EffectMotionState&) noexcept override;
+    void temporal_failure(Status failure) noexcept override;
+    void effect_failure(Status failure) noexcept override;
     [[nodiscard]] TextureHandle curve_lut(const CurveData& curve) noexcept override;
     [[nodiscard]] TextureHandle cube_lut(AssetId id) noexcept override;
     [[nodiscard]] TextureHandle data_texture(u64 key, const Vec4* texels, u32 width, u32 height) noexcept override;
+    [[nodiscard]] TextureHandle upload_effect_data(u64 key, const Vec4* texels, u32 width, u32 height) noexcept override;
     /// 0.4.6: imagens dos plugins ("textures"), RGBA8 por conteúdo (`key`).
     [[nodiscard]] TextureHandle image_texture(u64 key, const u8* rgba, u32 width, u32 height, bool srgb) noexcept override;
     /// Espectro do som de uma camada no instante do `prepare` em curso (ver
@@ -937,14 +992,20 @@ public:
     [[nodiscard]] TextureHandle audio_spectrum(const AudioSpectrumRequest& request) noexcept override;
     [[nodiscard]] std::vector<Vec4> repeat_path(const Layer* host, u32 count, f32 phase, u64 guide = 0) noexcept override;
     [[nodiscard]] bool layer_world(const Layer* host, u64 ref, f64 compTime, LayerWorldInfo& out) noexcept override;
+    [[nodiscard]] u32 layer_effect_values(const Layer* host, u64 ref, u32 type, f64 compTime, ParamValue* out,
+                                          u32 capacity) noexcept override;
     /// Mapa de profundidade da fonte da camada no instante do `prepare` em
     /// curso (render/RendererDepth.cpp). Imagem: síncrono, uma vez. Vídeo: o
     /// export espera o quadro; o preview agenda e mostra o último pronto.
     [[nodiscard]] DepthMapResult depth_map(const DepthMapRequest& request) noexcept override;
+    [[nodiscard]] u32 cutout_view(const Layer* layer, const EffectInstance* effect) const noexcept override;
+    void set_cutout_view(const Composition* comp, const Layer* layer, const EffectInstance* effect,
+                         const Asset* asset, u32 mode) noexcept;
     /// Forma de onda / Espectro de áudio (render/RendererAudio.cpp): o som da
     /// camada escolhida, com os efeitos de áudio dela, numa janela em volta do
     /// quadro. Preview: blocos que faltam são pedidos e o quadro volta
     /// (incompleto); export: decodifica na hora.
+    [[nodiscard]] f64 frames_since_beat(f64 compositionTime) const noexcept override;
     [[nodiscard]] AudioAnalysisResult audio_analysis(const AudioAnalysisRequest& request) noexcept override;
     /// O cache de blocos do mixer (os mesmos blocos que tocam) e o resolvedor
     /// de caminhos do motor. Sem ele (testes), um cache próprio.
@@ -957,6 +1018,13 @@ public:
     /// O serviço dos mapas (testes e HUD); nulo até o primeiro pedido.
     [[nodiscard]] ai::DepthMapService* depth_service() noexcept { return depth_.get(); }
     [[nodiscard]] ai::DepthMapService* foreground_service() noexcept { return foreground_.get(); }
+    /// Acquire under the render mutex. The caller can then await a cached result off the render thread.
+    [[nodiscard]] std::shared_ptr<ai::DepthMapService> depth_analysis_service();
+    [[nodiscard]] std::shared_ptr<ai::DepthMapService> foreground_analysis_service();
+    [[nodiscard]] static u64 depth_source_key(u64 assetId, const Asset& asset) noexcept;
+    [[nodiscard]] static u64 foreground_source_key(u64 assetId, const Asset& asset) noexcept;
+    [[nodiscard]] static u64 foreground_image_key(u64 sourceKey, u32 width, u32 height) noexcept;
+    [[nodiscard]] static u64 foreground_video_key(u64 sourceKey, i64 index) noexcept;
     /// Roto Brush (traços + propagação, RendererRoto.cpp); nulo até o primeiro pedido.
     [[nodiscard]] ai::RotoService* roto_service() noexcept { return roto_.get(); }
     /// Recorte do Rotobrush JÁ calculado da camada (CPU, RotoService::kSize²,
@@ -972,6 +1040,7 @@ public:
     /// "Analisar clipe": os quadros da fonte que a camada usa, no worker.
     bool bg_analyze(const Project& project, const Composition& comp, const Layer& layer,
                     const EffectInstance& instance, MediaManager* media) noexcept;
+    void bg_cancel_analysis(const Project& project, const Layer& layer, const EffectInstance& instance) noexcept;
     /// Estado do Remover fundo desta camada + instância: out[0] analisados,
     /// [1] total da análise, [2] analisando (0/1), [3] falhou (0 ou o motivo,
     /// DepthMapService::Failure), [4] recorte do quadro `sourceFrame` pronto,
@@ -983,7 +1052,7 @@ public:
     static void bg_project_keys(const Project& project, std::vector<u64>& out);
     /// "Propagar clipe": todos os quadros da fonte da camada no worker do Roto.
     bool roto_propagate(const Project& project, const Composition& comp, const Layer& layer,
-                        const EffectInstance& instance, MediaManager* media) noexcept;
+                        const EffectInstance& instance, MediaManager* media, bool refresh = false, bool freeze = false) noexcept;
     /// Estado do Roto DESTA trilha (camada + instância), para a UI:
     /// out[0] quadros propagados, [1] total da propagação, [2] propagando (0/1),
     /// [3] falhou (0 = não; senão o motivo, DepthMapService::Failure: 1 geral,
@@ -991,11 +1060,12 @@ public:
     /// [5] quadros do clipe já com recorte válido, [6] quadros do clipe,
     /// [7] há traços (0/1). Falso = camada sem Rotobrush com traços.
     bool roto_status(const Project& project, const Composition& comp, const Layer& layer,
-                     const EffectInstance& instance, i64 sourceFrame, i64* out8) noexcept;
+                     const EffectInstance& instance, i64 sourceFrame, i64* out8, u32* strokeCounts) noexcept;
     void set_foreground_model_directory(std::string path);
 
     // --- Consultas -------------------------------------------------------------
     [[nodiscard]] const FrameGraph::Stats& graph_stats() const noexcept { return graph_.stats(); }
+    [[nodiscard]] const FrameGraph& frame_graph() const noexcept { return graph_; }
     [[nodiscard]] const TransientTexturePool::Stats& pool_stats() const noexcept { return pool_.stats(); }
     /// Tempos de GPU por passe lidos no último `render` com `gpuTimers`
     /// (rótulos estáticos; os de um quadro já concluído pela GPU).
@@ -1023,6 +1093,7 @@ public:
     [[nodiscard]] static PreviewQuality effective_quality(const RenderSettings& s) noexcept;
 
 private:
+    bool checkout_effect_sample(FrameSnapshot& parent, u32 index, u64 frameNumber, LayerImage& out, Mat4& matrix, f32& opacity) noexcept;
     struct CompositeDraw {
         FGTexture texture{};
         Rect      region{};
@@ -1049,6 +1120,8 @@ private:
         /// Preservar transparência: o mesmo source-atop, com o fundo = a pilha
         /// já composta abaixo (o alfa dela não muda).
         bool      preserveAlpha = false;
+        /// AE layers: 2 = amostra bicúbica no layer.frag (RenderLayer::sampleFilter).
+        u8        filter = 0;
     };
     /// Os desenhos da pilha → alvo: lotes de blend de hardware (Normal, Add)
     /// no mesmo alvo; modo que lê o fundo ou camada de ajuste = ping-pong.
@@ -1134,9 +1207,17 @@ private:
     /// pré-composições entram antes, cada uma no seu alvo (recursivo).
     void compose_layers(FrameSnapshot& snap, FGTexture comp, const TextureDesc& compDesc, u64 frameNumber,
                         std::vector<CompositeDraw>& draws, u32 depth) noexcept;
+    [[nodiscard]] bool build_cut_transition(EffectBuildContext& ctx, const cut_transition::Sample& cut,
+                                            const LayerImage& plate, FGTexture target) noexcept;
+    void compose_layers_content(FrameSnapshot& snap, FGTexture comp, const TextureDesc& compDesc, u64 frameNumber,
+                                std::vector<CompositeDraw>& draws, u32 depth) noexcept;
+    [[nodiscard]] bool compose_nested_target(const FrameSnapshot& parent, u32 index, u64 frameNumber) noexcept;
     [[nodiscard]] bool build_source(const RenderLayer& layer, u32 layerIndex, bool hasEffects,
                                     LayerImage& out, std::vector<FrameRef>& framesUsed,
-                                    u64 frameNumber, u32 glyphSet = kInvalidIndex) noexcept;
+                                    u64 frameNumber, u32 glyphSet = kInvalidIndex,
+                                    FGTexture* pluginDepth = nullptr) noexcept;
+    [[nodiscard]] FGTexture merge_plugin_depth(FGTexture first, FGTexture second, bool half,
+                                                FGTexture target = {}) noexcept;
     [[nodiscard]] bool build_video_source(const RenderLayer& layer, u32 layerIndex, u32 w, u32 h,
                                           FGTexture target, u64 frameNumber, DecodedFrame* frame) noexcept;
     [[nodiscard]] bool build_video_source(const RenderLayer& layer, u32 layerIndex, u32 w, u32 h,
@@ -1152,6 +1233,7 @@ private:
         const FrameSnapshot* owner = nullptr;
         u32 scene = 0;
         TextureHandle texture{};
+        TextureHandle depth{};
         u64 pendingFrame = 0;
     };
     [[nodiscard]] Status render_staged_scene_targets(const FrameSnapshot&, const RenderSettings&,
@@ -1161,7 +1243,7 @@ private:
         u32 width, u32 height, std::span<TextureHandle> textures,
         FrameStats& stats, RenderTimings& timings) noexcept;
     [[nodiscard]] Status render_segmented_graph(const RenderSettings&, FrameBegin&,
-        RenderTimings&, bool& frameOpen) noexcept;
+        RenderTimings&, bool& frameOpen, u32 passesPerSegment) noexcept;
     struct PreviewFrame;
     struct RenderCompletion {
         FrameBegin frame{};
@@ -1216,6 +1298,7 @@ private:
     mutable std::mutex sliceMutex_;
     u64 sliceGraphFrame_ = ~0ull;   ///< quadro do grafo que gravou as faixas mais novas
     u64 sliceSalt_ = 0;             ///< planos de CPU próprios para a conversão de uma faixa
+    u64 sliceCacheBudget_ = 384ull << 20;   ///< teto das faixas guardadas (set_slice_cache_budget)
     bool sliceApprox_ = false;      ///< este quadro desenhou faixa aproximada (o instante ainda não chegou)
     [[nodiscard]] bool has_slice_texture(u64 layer, i64 us) const noexcept;
     void release_slice_cache(bool destroy) noexcept;
@@ -1274,6 +1357,20 @@ private:
     /// listas reaproveitadas — eram 6 alocações por quadro (Fase 8C).
     std::vector<FrameSnapshot*> snapAll_, snapStack_;
     std::unordered_map<u64, PlanarTextures> planar_;   ///< por LayerId empacotado
+    /// 0.5.4: o último quadro de vídeo que cada camada mostrou na PRÉVIA (por
+    /// LayerId de render empacotado). Quando o decoder dela some ou ainda não
+    /// entregou nada (recusado, reabrindo, trocando para o proxy), a camada
+    /// continua com ele em vez de virar transparência. Quase sempre é o mesmo
+    /// FrameRef que o cache da fonte já segura; sai logo após a camada
+    /// deixar de participar no preparo, no trim e ao trocar de projeto.
+    struct HeldVideoFrame {
+        FrameRef frame;
+        VideoStreamInfo info{};
+        i64 frameUs = 0;
+        u64 asset = 0;
+        u64 lastFrame = 0;
+    };
+    std::unordered_map<u64, HeldVideoFrame> heldVideo_;
     // Texto na GPU: atlas de glifos (R8) e o buffer de glifos do quadro (anel).
     TextureHandle glyphAtlas_{};
     u64 glyphAtlasGen_ = 0;
@@ -1336,6 +1433,9 @@ private:
     struct FlowCache {
         TextureHandle tex[2]{};
         u64 key[2]{0, 0};
+        /// 1.0.3: o par de quadros (pts) de cada slot — o anterior dá o
+        /// contexto no tempo do seguinte (flow_temporal.frag).
+        i64 ptsA[2]{-1, -1}, ptsB[2]{-1, -1};
         u32 width = 0, height = 0;
         u32 next = 0;
         u64 lastFrame = 0;
@@ -1381,12 +1481,22 @@ private:
     bool motionBlurCropEnabled_ = true;
     bool boundedTextSurfaceEnabled_ = true;
     [[nodiscard]] FGTexture video_flow(u64 layerKey, u64 pairKey, FGTexture a, FGTexture b, u32 w, u32 h, f32 baseSide, u32& baseW, u32& baseH,
-                                       u64 frameNumber) noexcept;
+                                       u64 frameNumber, u8 quality = 1, i64 ptsA = -1, i64 ptsB = -1) noexcept;
+    /// Flow Retime "Neural (IA)": o quadro do meio pela rede (RIFE), montado
+    /// na GPU. Falso = sem rede para este par agora (o chamador usa a GPU).
+    [[nodiscard]] bool neural_interpolate(const RenderLayer& layer, u64 pairKey, FGTexture a, FGTexture b, FGTexture target) noexcept;
+    std::unique_ptr<NeuralRetime> neural_;
+    struct NeuralTextures { TextureHandle flow{}, mask{}; u32 width = 0, height = 0; u64 key = 0; } neuralTex_{};
+    void (*neuralReadyFn_)(void*) = nullptr;
+    void* neuralReadyCtx_ = nullptr;
 public:
     /// Acertos/erros do cache do optical flow (testes e HUD).
     void flow_cache_stats(u32& hits, u32& misses) const noexcept { hits = flowHits_; misses = flowMisses_; }
     /// Benchmark: sem cache, todo quadro calcula o fluxo.
     void set_flow_cache_enabled(bool on) noexcept { flowCacheEnabled_ = on; }
+    /// Flow Retime Neural na prévia parada: chamado (na thread da rede) quando
+    /// um quadro da rede fica pronto — a tela pede um novo quadro.
+    void set_neural_ready_callback(void (*fn)(void*), void* ctx) noexcept;
     /// Optimization toggle for pixel-equivalence tests and memory benchmarks.
     void set_motion_blur_crop_enabled(bool on) noexcept { motionBlurCropEnabled_ = on; }
     void set_bounded_text_surface_enabled(bool on) noexcept { boundedTextSurfaceEnabled_ = on; }
@@ -1436,9 +1546,11 @@ private:
         f32 texLo = 0.0f, texHi = 1.0f;   ///< os mesmos, no espaço da textura de `frameKey`
         u64 lastFrame = 0;
     };
-    std::unique_ptr<ai::DepthMapService> depth_;
-    std::unique_ptr<ai::DepthMapService> foreground_;
+    std::shared_ptr<ai::DepthMapService> depth_;
+    std::shared_ptr<ai::DepthMapService> foreground_;
     std::shared_ptr<ai::RotoService> roto_;   ///< shared_ptr: tipo incompleto aqui
+    u64 cutoutViewTrack_ = 0;
+    u32 cutoutViewOverride_ = 0;
     [[nodiscard]] DepthMapResult roto_map(const DepthMapRequest& request,
                                           const std::vector<ai::RotoStroke>& strokes) noexcept;
     std::shared_ptr<ai::BgRemoveService> bg_;      ///< Remover fundo (nulo até o primeiro pedido)
@@ -1487,6 +1599,10 @@ private:
     const Project* planProject_ = nullptr;
     MediaManager* planMedia_ = nullptr;
     FrameIndex planTime_{0};
+    u32 effectSampleCount_ = 0;
+    u32 effectSourceDepth_ = 0;
+    std::map<std::vector<u64>, std::map<i64,u32>> effectVideoSlots_;
+    std::map<std::array<u64,4>,LayerImage> effectVideoImages_;
     /// Copiar fundo: a camada cujo plano do FUNDO (os efeitos depois do Copiar
     /// fundo) está sendo planejado agora. Como numa camada de ajuste, o plano
     /// é o da composição (Repetição no caminho, mapa de profundidade...), ou o
@@ -1495,26 +1611,18 @@ private:
     const Layer* compSpaceHost_ = nullptr;
     Mat4 compSpaceFromHost_ = Mat4::identity();
     std::vector<PendingUpload> uploads_;
+    [[nodiscard]] TextureHandle cache_data_texture(u64 key, const Vec4* texels, u32 width, u32 height, bool uploadNow) noexcept;
     std::unordered_map<u64, u64> textKeys_;   ///< chave sintética da camada de texto → chave dos pixels
     bool incomplete_ = false;   ///< o último quadro deixou camada de fora (recurso pendente)
+    Status* effectFailureSink_ = nullptr;
+    bool preparingEffects_ = false;
     const char* incompleteFile_ = nullptr;
     u32 incompleteLine_ = 0;
     bool unavailable_ = false;  ///< take_unavailable: deixou de fora algo que nunca chega
     bool memoryShort_ = false;  ///< take_memory_short
     const char* unavailableFile_ = nullptr;
     u32 unavailableLine_ = 0;
-    u32 exportGpuStep_ = 0;
-    u32 exportBlurHardCap_ = 0;
     u32 reductions_ = 0;          ///< RenderReduction (take_reductions)   ///< degrau da escada (0 = nenhum; 1 = sem desfoque)
-    u32 exportSceneBlurCap_ = 0;  ///< amostras de CENA 3D no export (0 = nenhum)
-    /// shutter_sample_count com o teto de amostras do export em GPU fraca.
-    [[nodiscard]] u32 capped_shutter_samples(const MotionBlurSettings& settings, bool finalQuality, f32 quality,
-            f64 pathPixels, bool changing = false, u32 resourceLimit = ShutterPlan::kHardLimit) const noexcept {
-        // Degrau da escada (0.2.7): teto RÍGIDO, acima do piso da prévia e das
-        // amostras escolhidas — é a última chance de o export sair.
-        if (finalQuality && exportBlurHardCap_ >= 1) resourceLimit = std::min(resourceLimit, exportBlurHardCap_);
-        return shutter_sample_count(settings, finalQuality, quality, pathPixels, changing, resourceLimit);
-    }
     void mark_incomplete(const char* file, u32 line) noexcept { incomplete_ = true; incompleteFile_ = file; incompleteLine_ = line; }
     void mark_unavailable(const char* file, u32 line) noexcept { unavailable_ = true; unavailableFile_ = file; unavailableLine_ = line; }
     void mark_incomplete_memory(const char* file, u32 line) noexcept { mark_incomplete(file, line); memoryShort_ = true; }
@@ -1523,8 +1631,13 @@ private:
     std::vector<PreviewFrame> previewFrames_;
     u64 previewCacheBudget_ = 0, previewCacheKey_ = 0, previewCacheUse_ = 0;
     bool lowMemoryDevice_ = false;   ///< set_low_memory_device
+    bool exportSceneMemoryReduced_ = false;   ///< reduce_export_scene_memory
+    TemporalReconstruction temporalPreview_;
+    u64 temporalBudget_ = 32ull << 20;
     u64 previewCacheRevision_ = 0, previewCacheComposition_ = 0;
+    const Project* warmupProject_ = nullptr;
     u64 warmupScanRevision_ = 0;
+    bool flowPipelinesQueued_ = false;
     u32 previewCacheCapacity_ = 0;
     bool previewCacheHit_ = false;
     void publish_preview_buffer_ranges() noexcept;
@@ -1538,7 +1651,9 @@ private:
     const std::vector<scene3d::SceneFrame>* currentScenes_ = nullptr;
     std::span<const TextureHandle> boundedSceneTextures_{};
     std::span<const StagedSceneTarget> stagedSceneTargets_{};
+    std::span<const LayerImage> pluginSceneImages_{};
     const FrameSnapshot* currentSnap_ = nullptr;   ///< dono das pré-composições da composição em curso
+    u32 compositionDepth_ = 0;
     u32 prepareDepth_ = 0;                          ///< aninhamento do prepare (guarda de recursão)
     u64 exposureBytesRemaining_ = 0;                ///< one frame budget shared by text, 3D and nested prepares
     u32 nestSalt_ = 0;                              ///< ≠ 0 dentro de uma pré-composição (ids únicos)

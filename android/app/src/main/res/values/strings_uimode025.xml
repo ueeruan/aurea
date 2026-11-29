@@ -70,4 +70,15 @@
     <string name="edit_transition_spin">Girar</string>
     <string name="edit_transition_between">Transição entre %1$s e %2$s</string>
     <string name="edit_transition_applied">Transição aplicada: %1$s</string>
+    <string name="cut_library_pan">Pan</string>
+    <string name="cut_library_duration">Duração</string>
+    <string name="cut_library_target">Posicione o cursor no corte da timeline ou selecione dois clipes adjacentes.</string>
+    <string name="cut_library_unavailable">A biblioteca de transições não pôde ser carregada.</string>
+    <string name="cut_library_no_results">Nenhuma transição encontrada.</string>
+    <string name="cut_library_apply_failed">Não foi possível aplicar a transição neste corte.</string>
+    <string name="cut_library_distortion_zoom">Zoom com distorção</string>
+    <string name="cut_library_sample_preview">Prévia de exemplo</string>
+    <string name="cut_library_replay">Repetir prévia</string>
+    <string name="cut_library_edit_transition">Editar transição</string>
+    <string name="cut_library_apply">Aplicar no corte</string>
 </resources>

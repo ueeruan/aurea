@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
@@ -327,13 +328,13 @@ private fun selectPathCurve(store: EditorStore): Boolean {
  * fechar ou abrir, tipo do ponto e ± ponto. Com uma alça escolhida, as travas.
  */
 @Composable
-internal fun MaskPointsColumn(env: PanelEnv, m: EditorStore.MaskPath, look: KeyframeLook) {
+internal fun MaskPointsColumn(env: PanelEnv, m: EditorStore.MaskPath, look: KeyframeLook, onBack: () -> Unit = env.onClose) {
     val store = env.store
     val path = EditPointsState.at(store)?.path
     val kind = EditPointsState.kind
     val i = store.maskPoint
     Column(Modifier.width(60.dp).fillMaxHeight().testTag("mask.points.column")) {
-        PointsCell("mask.points.back", stringResource(R.string.panel_voltar_ferramentas), true, onClick = env.onClose) {
+        PointsCell("mask.points.back", stringResource(R.string.panel_voltar_ferramentas), true, onClick = onBack) {
             CupertinoIcon(CupertinoGlyph.ChevronLeft, 22.dp, it)
         }
         PointsCell("mask.points.key", stringResource(if (look == KeyframeLook.KeyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui),
@@ -342,6 +343,17 @@ internal fun MaskPointsColumn(env: PanelEnv, m: EditorStore.MaskPath, look: Keyf
                 if (EditPointsState.multi.isNotEmpty()) store.toggleMaskPointsKey(m.id, EditPointsState.multi) else store.toggleMaskKey(m.id)
             }) {
             KeyframeDiamondIcon(look, enabled = true, modifier = Modifier.padding(1.dp))
+        }
+        if (m.closed && m.count > 0) {
+            PointsCell("mask.points.all", stringResource(R.string.home_select_all), true,
+                on = EditPointsState.multi.size == m.count, onClick = {
+                    val all = (0 until m.count).toSet()
+                    if (EditPointsState.multi == all) EditPointsState.multi = emptySet()
+                    else {
+                        EditPointsState.choosePoint(store, 0)
+                        EditPointsState.multi = all
+                    }
+                }) { CupertinoIcon(CupertinoGlyph.SquareOnSquare, 22.dp, it) }
         }
         if (kind == EditPointsState.IN || kind == EditPointsState.OUT) {
             PointsCell("points.lock.angle", stringResource(R.string.om_pts_lock_angle), true, on = EditPointsState.lockAngle,
@@ -576,6 +588,11 @@ internal fun Trackpad(store: EditorStore, at: VPathAt?, modifier: Modifier) {
             drawLine(corner, Offset(x1, y1), Offset(x1 - l, y1), w); drawLine(corner, Offset(x1, y1), Offset(x1, y1 - l), w)
         }
         Text(guide, Modifier.padding(horizontal = 18.dp), textAlign = TextAlign.Center, style = AureaType.of(12f, color = AureaColors.ContentGuide))
+        // Camada 3D: os pontos andam no plano dela, vistos pela câmera.
+        if (at?.perspective == true) {
+            Text(stringResource(R.string.om_pts_3d_plane), Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp, start = 12.dp, end = 12.dp)
+                .testTag("points.plane3d"), textAlign = TextAlign.Center, style = AureaType.of(10f, color = AureaColors.ContentGuide))
+        }
     }
 }
 
@@ -606,8 +623,10 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.trackpad
             val dx = (c.position.x - last.x) / density
             val dy = (c.position.y - last.y) / density
             last = c.position
-            if (!at.vecFromComp(dx, dy, g)) continue
             val i = EditPointsState.point(store)
+            // Camada 3D: o passo da tela vale no ponto que anda (a perspectiva muda a escala).
+            val anchor = trackpadAnchor(store, at, path, i)
+            if (!at.vecFromComp(dx, dy, g, anchor?.x ?: Float.NaN, anchor?.y ?: Float.NaN)) continue
             when {
                 atOpenEnd(store, path) || EditPointsState.kind == EditPointsState.BETWEEN || EditPointsState.pending != null -> {
                     // O ponto pendente nasce na ponta (ou no trecho) e segue o dedo.
@@ -630,6 +649,18 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.trackpad
             }
         }
         if (!moved) confirmPending(store)
+    }
+}
+
+/** O ponto do grupo que o trackpad move agora (o pendente, a alça ou o ponto); nulo = o centro. */
+private fun trackpadAnchor(store: EditorStore, at: VPathAt, path: VBezier, i: Int): Offset? {
+    EditPointsState.pending?.let { return it }
+    val p = path.v.getOrNull(i) ?: return null
+    return when (EditPointsState.kind) {
+        EditPointsState.IN -> Offset(p.x + p.inX, p.y + p.inY)
+        EditPointsState.OUT -> Offset(p.x + p.outX, p.y + p.outY)
+        EditPointsState.POINT -> Offset(p.x, p.y)
+        else -> if (atOpenEnd(store, path) || !at.perspective) Offset(p.x, p.y) else null
     }
 }
 
@@ -841,21 +872,25 @@ internal fun DrawScope.drawEditPointsOverlay(store: EditorStore, m: StageMapper)
     val at = store.vectorPathAt ?: return
     val q = FloatArray(2)
     fun sx(x: Float, y: Float): Offset { at.toComp(x, y, q); return Offset(m.sx(q[0]), m.sy(q[1])) }
+    // Camada 3D: só o que está na frente da câmera aparece (e o contorno vira
+    // amostras levadas à tela — a perspectiva curva o bezier).
+    val persp = if (at.perspective) at else null
     // Os outros contornos do grupo (finos).
     store.vectorDoc?.groups?.getOrNull(store.vectorGroup)?.paths?.forEachIndexed { n, p ->
         if (n == store.vectorPath) return@forEachIndexed
-        drawBezier(p.path, ::sx, ShellColors.OutlineUnder, HandleInk.copy(alpha = 0.6f), 1.dp.toPx())
+        drawBezier(p.path, ::sx, ShellColors.OutlineUnder, HandleInk.copy(alpha = 0.6f), 1.dp.toPx(), persp)
     }
     val path = at.path
-    drawBezier(path, ::sx, ShellColors.OutlineUnder, PathInk, 1.5.dp.toPx())
+    drawBezier(path, ::sx, ShellColors.OutlineUnder, PathInk, 1.5.dp.toPx(), persp)
     val sel = store.vectorPoint
     val kind = EditPointsState.kind
-    if (sel in path.v.indices && kind != EditPointsState.BETWEEN) {
+    if (sel in path.v.indices && kind != EditPointsState.BETWEEN && at.visible(path.v[sel].x, path.v[sel].y)) {
         val p = path.v[sel]
         val c = sx(p.x, p.y)
         for (k in 0..1) {
             val hx = if (k == 0) p.x + p.inX else p.x + p.outX
             val hy = if (k == 0) p.y + p.inY else p.y + p.outY
+            if (!at.visible(hx, hy)) continue
             val h = sx(hx, hy)
             if (hypot(h.x - c.x, h.y - c.y) < 1f) continue
             val chosen = (k == 0 && kind == EditPointsState.IN) || (k == 1 && kind == EditPointsState.OUT)
@@ -866,6 +901,7 @@ internal fun DrawScope.drawEditPointsOverlay(store: EditorStore, m: StageMapper)
     }
     val base = 4.5.dp.toPx()
     for (i in path.v.indices) {
+        if (!at.visible(path.v[i].x, path.v[i].y)) continue
         val c = sx(path.v[i].x, path.v[i].y)
         val chosen = (i == sel && kind == EditPointsState.POINT) || i in EditPointsState.multi
         // After Effects: o primeiro ponto do caminho fechado aparece maior.
@@ -914,9 +950,13 @@ internal fun DrawScope.drawMaskPointMarks(store: EditorStore, m: StageMapper) {
     drawPendingMarks(path) { x, y -> Offset(m.sx(ms.toCompX(x, y)), m.sy(ms.toCompY(x, y))) }
 }
 
-private fun DrawScope.drawBezier(path: VBezier, sx: (Float, Float) -> Offset, under: Color, ink: Color, width: Float) {
+private fun DrawScope.drawBezier(path: VBezier, sx: (Float, Float) -> Offset, under: Color, ink: Color, width: Float, persp: VPathAt? = null) {
     val v = path.v
     if (v.size < 2) return
+    if (persp != null) {
+        drawProjectedBezier(path, sx, persp, under, ink, width)
+        return
+    }
     val p = Path()
     val o0 = sx(v[0].x, v[0].y)
     p.moveTo(o0.x, o0.y)
@@ -933,6 +973,37 @@ private fun DrawScope.drawBezier(path: VBezier, sx: (Float, Float) -> Offset, un
     drawPath(p, under, style = Stroke(width * 2f))
     drawPath(p, ink, style = Stroke(width))
 }
+
+/**
+ * Camada 3D: o bezier do plano vira uma curva racional na tela — amostras do
+ * trecho no espaço do grupo, levadas à tela uma a uma. O traço quebra onde a
+ * curva passa para trás da câmera.
+ */
+private fun DrawScope.drawProjectedBezier(path: VBezier, sx: (Float, Float) -> Offset, at: VPathAt, under: Color, ink: Color, width: Float) {
+    val v = path.v
+    val p = Path()
+    var open = false
+    val segs = if (path.closed) v.size else v.size - 1
+    for (i in 0 until segs) {
+        val a = v[i]
+        val b = v[(i + 1) % v.size]
+        for (k in 0..24) {
+            if (k == 0 && i > 0 && open) continue
+            val t = k / 24f
+            val x = cubicAt(a.x, a.x + a.outX, b.x + b.inX, b.x, t)
+            val y = cubicAt(a.y, a.y + a.outY, b.y + b.inY, b.y, t)
+            if (!at.visible(x, y)) { open = false; continue }
+            val o = sx(x, y)
+            if (open) p.lineTo(o.x, o.y) else p.moveTo(o.x, o.y)
+            open = true
+        }
+    }
+    drawPath(p, under, style = Stroke(width * 2f))
+    drawPath(p, ink, style = Stroke(width))
+}
+
+/** Bits das travas da alça para o motor (bit0 ângulo, bit1 comprimento). */
+private fun handleLocks(): Int = (if (EditPointsState.lockAngle) 1 else 0) or (if (EditPointsState.lockLength) 2 else 0)
 
 /**
  * O gesto do palco no Editar pontos. Alcance de 25 dp: alça da escolha > ponto
@@ -959,8 +1030,11 @@ internal suspend fun AwaitPointerEventScope.editPointsGesture(store: EditorStore
         val c = screen(p.x, p.y)
         val hin = screen(p.x + p.inX, p.y + p.inY)
         val hout = screen(p.x + p.outX, p.y + p.outY)
-        val din = if (hypot(hin.x - c.x, hin.y - c.y) > 1f) hypot(dp.x - hin.x, dp.y - hin.y) else Float.MAX_VALUE
-        val dout = if (hypot(hout.x - c.x, hout.y - c.y) > 1f) hypot(dp.x - hout.x, dp.y - hout.y) else Float.MAX_VALUE
+        // Camada 3D: alça atrás da câmera não se pega.
+        val inOk = at.visible(p.x, p.y) && at.visible(p.x + p.inX, p.y + p.inY)
+        val outOk = at.visible(p.x, p.y) && at.visible(p.x + p.outX, p.y + p.outY)
+        val din = if (inOk && hypot(hin.x - c.x, hin.y - c.y) > 1f) hypot(dp.x - hin.x, dp.y - hin.y) else Float.MAX_VALUE
+        val dout = if (outOk && hypot(hout.x - c.x, hout.y - c.y) > 1f) hypot(dp.x - hout.x, dp.y - hout.y) else Float.MAX_VALUE
         if (din < reach && din <= dout) handle = EditPointsState.IN else if (dout < reach) handle = EditPointsState.OUT
     }
     // 2) Pontos do contorno atual.
@@ -968,6 +1042,7 @@ internal suspend fun AwaitPointerEventScope.editPointsGesture(store: EditorStore
     if (handle < 0) {
         var best = reach
         for (i in v.indices) {
+            if (!at.visible(v[i].x, v[i].y)) continue
             val c = screen(v[i].x, v[i].y)
             val d = hypot(dp.x - c.x, dp.y - c.y)
             if (d < best) { best = d; hit = i }
@@ -979,6 +1054,7 @@ internal suspend fun AwaitPointerEventScope.editPointsGesture(store: EditorStore
         group?.paths?.forEachIndexed { n, p ->
             if (n == store.vectorPath || hit >= 0) return@forEachIndexed
             for (i in p.path.v.indices) {
+                if (!at.visible(p.path.v[i].x, p.path.v[i].y)) continue
                 val c = screen(p.path.v[i].x, p.path.v[i].y)
                 if (hypot(dp.x - c.x, dp.y - c.y) < reach) {
                     drain(down)
@@ -996,11 +1072,16 @@ internal suspend fun AwaitPointerEventScope.editPointsGesture(store: EditorStore
             EditPointsState.choosePoint(store, sel, handle)
             var last = dp
             var sent = false
+            var warned = false
+            val side = if (handle == EditPointsState.OUT) 2 else 1
             drag(down) { pos ->
-                if (!at.vecFromComp((pos.x - last.x) / m.fit, (pos.y - last.y) / m.fit, g)) return@drag
+                // O motor leva os dois toques ao plano da camada (3D: raio × plano).
+                val r = store.dragVectorPathOnStage(side, intArrayOf(sel), m.cx(last.x), m.cy(last.y), m.cx(pos.x), m.cy(pos.y), handleLocks(), sent)
+                if (r < 0) {
+                    if (at.perspective && !warned) { warned = true; store.warnVectorPlaneEdgeOn() }
+                    return@drag
+                }
                 last = pos
-                store.editVectorPath(PathOps.MOVE_HANDLE, floatArrayOf(sel.toFloat(), if (handle == EditPointsState.OUT) 1f else 0f, g[0], g[1],
-                    if (EditPointsState.lockAngle) 1f else 0f, if (EditPointsState.lockLength) 1f else 0f), sent)
                 sent = true
             }
         }
@@ -1009,15 +1090,18 @@ internal suspend fun AwaitPointerEventScope.editPointsGesture(store: EditorStore
             var last = dp
             var sent = false
             val group = (EditPointsState.multi.takeIf { hit in it } ?: setOf(hit)).sorted()
+            val indices = group.toIntArray()
+            var warned = false
             drag(down) { pos ->
                 if (!moved && hypot(pos.x - dp.x, pos.y - dp.y) < slop) return@drag
                 moved = true
-                if (!at.vecFromComp((pos.x - last.x) / m.fit, (pos.y - last.y) / m.fit, g)) return@drag
+                // O motor leva os dois toques ao plano da camada (3D: raio × plano).
+                val r = store.dragVectorPathOnStage(0, indices, m.cx(last.x), m.cy(last.y), m.cx(pos.x), m.cy(pos.y), 0, sent)
+                if (r < 0) {
+                    if (at.perspective && !warned) { warned = true; store.warnVectorPlaneEdgeOn() }
+                    return@drag
+                }
                 last = pos
-                val args = FloatArray(2 + group.size)
-                args[0] = g[0]; args[1] = g[1]
-                group.forEachIndexed { k, p -> args[2 + k] = p.toFloat() }
-                store.editVectorPath(PathOps.MOVE_POINTS, args, sent)
                 sent = true
             }
             if (!moved) {
@@ -1031,7 +1115,7 @@ internal suspend fun AwaitPointerEventScope.editPointsGesture(store: EditorStore
         }
         else -> {
             // 4) Linha: põe um ponto ali (a curva não muda).
-            val line = nearestOnLine(path, ::screen, dp, reach)
+            val line = nearestOnLine(path, ::screen, dp, reach, at::visible)
             var dragged = false
             val start = dp
             drag(down) { pos ->
@@ -1045,7 +1129,7 @@ internal suspend fun AwaitPointerEventScope.editPointsGesture(store: EditorStore
                 // Laço: os pontos dentro do retângulo andam juntos.
                 val x0 = min(box[0], box[2]); val x1 = max(box[0], box[2])
                 val y0 = min(box[1], box[3]); val y1 = max(box[1], box[3])
-                val inside = v.indices.filter { val c = screen(v[it].x, v[it].y); c.x in x0..x1 && c.y in y0..y1 }.toSet()
+                val inside = v.indices.filter { at.visible(v[it].x, v[it].y) && screen(v[it].x, v[it].y).let { c -> c.x in x0..x1 && c.y in y0..y1 } }.toSet()
                 EditPointsState.multi = inside
                 if (inside.isNotEmpty()) EditPointsState.choosePoint(store, inside.min()) else EditPointsState.choosePoint(store, -1)
                 return
@@ -1069,7 +1153,8 @@ internal suspend fun AwaitPointerEventScope.editPointsGesture(store: EditorStore
 }
 
 /** O trecho e o t do ponto da linha mais perto de [pos] (tela), ou nulo fora do alcance. */
-private fun nearestOnLine(path: VBezier, screen: (Float, Float) -> Offset, pos: Offset, reach: Float): Pair<Int, Float>? {
+private fun nearestOnLine(path: VBezier, screen: (Float, Float) -> Offset, pos: Offset, reach: Float,
+    visible: (Float, Float) -> Boolean = { _, _ -> true }): Pair<Int, Float>? {
     val n = path.v.size
     if (n < 2) return null
     val segs = if (path.closed) n else n - 1
@@ -1080,6 +1165,7 @@ private fun nearestOnLine(path: VBezier, screen: (Float, Float) -> Offset, pos: 
         for (k in 1 until 48) {
             val t = k / 48f
             val g = segmentPoint(path, i, t) ?: continue
+            if (!visible(g.x, g.y)) continue
             val c = screen(g.x, g.y)
             val d = hypot(c.x - pos.x, c.y - pos.y)
             if (d < best) { best = d; bestSeg = i; bestT = t }
@@ -1100,3 +1186,170 @@ private suspend fun AwaitPointerEventScope.drag(down: PointerInputChange, onMove
 }
 
 private suspend fun AwaitPointerEventScope.drain(down: PointerInputChange) = drag(down) { }
+
+// =============================================================================
+// Lote M — só no Aurea PC (PlatformFeatures.desktopAe): a ferramenta de FEATHER
+// de largura variável da máscara no palco (a Mask Feather Tool do After
+// Effects). O celular nunca liga [MaskFeatherTool.active]; a tela dele não muda.
+//
+// Com a ferramenta ligada (menu da máscara na timeline do PC):
+//   · clicar na borda da máscara cria um ponto de feather; arrastar para fora
+//     ou para dentro define o raio (fora = feather externo, dentro = interno);
+//   · arrastar a alça de um ponto muda o raio dele;
+//   · Alt + clique numa alça apaga o ponto.
+// A conta do feather é do motor (render/MaskRaster.cpp); aqui só a edição.
+// =============================================================================
+internal object MaskFeatherTool {
+    var active by mutableStateOf(false)
+    /** Ponto de feather escolhido (índice); −1 = nenhum. */
+    var selected by mutableIntStateOf(-1)
+    const val FLOATS = 5
+}
+
+private val FeatherInk = Color(0xFF7BE0C3)
+
+/** Ponto (x, y) e normal para FORA (nx, ny) do trecho [seg] em [t] da máscara, em px da camada. */
+private fun maskEdgeFrame(mask: EditorStore.MaskPath, seg: Int, t: Float, out: FloatArray): Boolean {
+    val n = mask.count
+    if (n < 2) return false
+    val p = mask.points
+    val s = seg.coerceIn(0, n - 1)
+    val a = s * 6
+    val b = ((s + 1) % n) * 6
+    val x0 = p[a]; val y0 = p[a + 1]
+    val x1 = x0 + p[a + 4]; val y1 = y0 + p[a + 5]
+    val x3 = p[b]; val y3 = p[b + 1]
+    val x2 = x3 + p[b + 2]; val y2 = y3 + p[b + 3]
+    val u = t.coerceIn(0f, 1f)
+    out[0] = cubicAt(x0, x1, x2, x3, u)
+    out[1] = cubicAt(y0, y1, y2, y3, u)
+    // Tangente: derivada da cúbica; trecho reto ou alça nula cai na corda.
+    val w = 1f - u
+    var tx = 3f * w * w * (x1 - x0) + 6f * w * u * (x2 - x1) + 3f * u * u * (x3 - x2)
+    var ty = 3f * w * w * (y1 - y0) + 6f * w * u * (y2 - y1) + 3f * u * u * (y3 - y2)
+    if (hypot(tx, ty) < 1e-4f) { tx = x3 - x0; ty = y3 - y0 }
+    val len = hypot(tx, ty)
+    if (len < 1e-6f) return false
+    // Área com sinal dos vértices: decide de que lado fica o "fora".
+    var area = 0f
+    for (i in 0 until n) {
+        val c = i * 6
+        val d = ((i + 1) % n) * 6
+        area += p[c] * p[d + 1] - p[d] * p[c + 1]
+    }
+    val k = if (area >= 0f) 1f else -1f
+    out[2] = k * ty / len
+    out[3] = -k * tx / len
+    return true
+}
+
+/** As alças dos pontos de feather da máscara em edição (só com a ferramenta ligada ou pontos existentes). */
+internal fun DrawScope.drawMaskFeatherOverlay(store: EditorStore, m: StageMapper) {
+    val ms = store.masks ?: return
+    val mask = ms.find(store.maskEdit) ?: return
+    val fp = mask.featherPoints
+    if (fp.isEmpty() && !MaskFeatherTool.active) return
+    val f = FloatArray(4)
+    fun scr(x: Float, y: Float) = Offset(m.sx(ms.toCompX(x, y)), m.sy(ms.toCompY(x, y)))
+    val count = fp.size / MaskFeatherTool.FLOATS
+    for (i in 0 until count) {
+        val o = i * MaskFeatherTool.FLOATS
+        if (!maskEdgeFrame(mask, fp[o].toInt(), fp[o + 1], f)) continue
+        val r = fp[o + 2]
+        val base = scr(f[0], f[1])
+        val tip = scr(f[0] + f[2] * r, f[1] + f[3] * r)
+        val chosen = i == MaskFeatherTool.selected
+        drawLine(ShellColors.OutlineUnder, base, tip, 3.dp.toPx())
+        drawLine(FeatherInk, base, tip, 1.25.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f)))
+        drawCircle(ShellColors.OutlineUnder, 3.5.dp.toPx(), base)
+        drawCircle(FeatherInk, 2.25.dp.toPx(), base)
+        drawCircle(ShellColors.OutlineUnder, 6.dp.toPx(), tip)
+        drawCircle(if (chosen) AureaColors.Accent else FeatherInk, 4.5.dp.toPx(), tip)
+        if (fp[o + 4] > 0.5f) drawCircle(ShellColors.OutlineUnder, 1.75.dp.toPx(), tip)   // "segurar": miolo escuro
+    }
+}
+
+/**
+ * Um gesto da ferramenta de feather no palco. Alça existente > borda da máscara
+ * (cria um ponto) > vazio (solta a escolha). Um arrasto = um passo de desfazer.
+ */
+internal suspend fun AwaitPointerEventScope.maskFeatherGesture(
+    store: EditorStore, m: StageMapper, ms: EditorStore.MaskState, maskId: Int, down: PointerInputChange,
+) {
+    val mask = ms.find(maskId)
+    if (mask == null || mask.locked || mask.count < 2) { drain(down); return }
+    val reach = 14.dp.toPx()
+    val f = FloatArray(4)
+    fun scr(x: Float, y: Float) = Offset(m.sx(ms.toCompX(x, y)), m.sy(ms.toCompY(x, y)))
+    var pts = mask.featherPoints.copyOf()
+    val dp = down.position
+    // 1) Alça de um ponto existente.
+    var hit = -1
+    var best = reach
+    for (i in 0 until pts.size / MaskFeatherTool.FLOATS) {
+        val o = i * MaskFeatherTool.FLOATS
+        if (!maskEdgeFrame(mask, pts[o].toInt(), pts[o + 1], f)) continue
+        val tip = scr(f[0] + f[2] * pts[o + 2], f[1] + f[3] * pts[o + 2])
+        val d = hypot(tip.x - dp.x, tip.y - dp.y)
+        if (d < best) { best = d; hit = i }
+    }
+    if (hit >= 0 && currentEvent.keyboardModifiers.isAltPressed) {
+        // Alt + clique: apaga o ponto.
+        val o = hit * MaskFeatherTool.FLOATS
+        val kept = FloatArray(pts.size - MaskFeatherTool.FLOATS)
+        pts.copyInto(kept, 0, 0, o)
+        pts.copyInto(kept, o, o + MaskFeatherTool.FLOATS, pts.size)
+        store.setMaskFeatherPoints(maskId, kept, false)
+        MaskFeatherTool.selected = -1
+        drain(down)
+        store.maskGestureEnd()
+        return
+    }
+    var sent = false
+    if (hit < 0) {
+        // 2) Borda: o ponto mais perto da linha vira um ponto de feather novo (raio 0 até arrastar).
+        var seg = -1
+        var at = 0f
+        best = reach
+        val n = mask.count
+        val segs = if (mask.closed) n else n - 1
+        for (i in 0 until segs) {
+            for (k in 0..48) {
+                val t = k / 48f
+                if (!maskEdgeFrame(mask, i, t, f)) continue
+                val c = scr(f[0], f[1])
+                val d = hypot(c.x - dp.x, c.y - dp.y)
+                if (d < best) { best = d; seg = i; at = t }
+            }
+        }
+        if (seg < 0) {
+            MaskFeatherTool.selected = -1
+            drain(down)
+            return
+        }
+        pts = pts.copyOf(pts.size + MaskFeatherTool.FLOATS)
+        hit = pts.size / MaskFeatherTool.FLOATS - 1
+        val o = hit * MaskFeatherTool.FLOATS
+        pts[o] = seg.toFloat(); pts[o + 1] = at; pts[o + 2] = 0f; pts[o + 3] = 0f; pts[o + 4] = 0f
+        if (!store.setMaskFeatherPoints(maskId, pts, false)) { drain(down); return }
+        sent = true
+    }
+    MaskFeatherTool.selected = hit
+    val o = hit * MaskFeatherTool.FLOATS
+    if (!maskEdgeFrame(mask, pts[o].toInt(), pts[o + 1], f)) { drain(down); return }
+    val px = f[0]; val py = f[1]; val nx = f[2]; val ny = f[3]
+    val slop = 4.dp.toPx()
+    var moved = false
+    drag(down) { pos ->
+        if (!moved && hypot(pos.x - dp.x, pos.y - dp.y) < slop) return@drag
+        moved = true
+        val lp = ms.toLayer(m.cx(pos.x), m.cy(pos.y)) ?: return@drag
+        // O raio é a distância do cursor à borda ao longo da normal: fora positivo, dentro negativo.
+        val r = ((lp[0] - px) * nx + (lp[1] - py) * ny).coerceIn(-2000f, 2000f)
+        pts = pts.copyOf()
+        pts[o + 2] = if (abs(r) < 0.5f) 0f else r
+        store.setMaskFeatherPoints(maskId, pts, sent)
+        sent = true
+    }
+    store.maskGestureEnd()
+}

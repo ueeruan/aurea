@@ -284,9 +284,9 @@ bool primitive_valid(const Primitive& p) {
 AUREA_TEST(ModelBudget, BudgetFollowsTheDeviceMemory) {
     // Celular de 4 GB com 1,5 GB livre: 45 % do livre (675 MB) < 18 % do total (737 MB).
     AUREA_CHECK_EQ(model_memory_budget(phone(4, 1536)), 1536ull * kMB * 45 / 100);
-    // Pouca RAM (isLowRamDevice): no máximo 256 MB, nunca abaixo do piso.
+    // Pouca RAM (isLowRamDevice): no máximo 256 MB, limitada pela folga real.
     AUREA_CHECK(model_memory_budget(phone(2, 900, true)) <= 256 * kMB);
-    AUREA_CHECK(model_memory_budget(phone(1, 50, true)) >= 96 * kMB);
+    AUREA_CHECK_EQ(model_memory_budget(phone(1, 50, true)), 50 * kMB * 45 / 100);
     // Sem medição: o piso conservador do motor.
     AUREA_CHECK_EQ(model_memory_budget(DeviceMemoryHint{}), 384 * kMB);
     // Aparelho maior → teto maior.

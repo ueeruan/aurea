@@ -1,0 +1,62 @@
+#version 450
+// AureaEnchance (network): one 3x3 convolution layer, 4 output channels per
+// workgroup layer (z = output group), optional PReLU. Matches Student in
+// tools/detail_reconstruction/distill_train.py (replicate padding = clamped
+// reads at the image border).
+//
+// Feature maps live in ONE rgba16f texture: channel group g (4 channels) is the
+// tile at ((g % grid) * W, (g / grid) * H). Weights are vec4 rows in a data
+// texture 256 texels wide; see AureaEnchanceNet.inl for the layout.
+#include "../common/bindings.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = AUREA_TEX0) uniform sampler2D features;
+layout(set = 0, binding = AUREA_TEX1) uniform sampler2D weights;
+layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
+    ivec4 dims;   // width, height, input groups, output groups
+    ivec4 grid;   // input grid columns, output grid columns, first weight row, PReLU (1) or none (0)
+} p;
+layout(set = 0, binding = AUREA_IMG0, rgba16f) writeonly uniform image2D target;
+
+const int kMaxGroups = 8;              // 32 channels
+shared uvec2 tile[100 * kMaxGroups];   // 10x10 input pixels per group, half precision
+shared vec4 taps[kMaxGroups * 36];     // this output group's weights
+
+vec4 weight(int i) { return texelFetch(weights, ivec2(i & 255, i >> 8), 0); }
+
+void main() {
+    ivec2 size = p.dims.xy;
+    int gin = p.dims.z;
+    int og = int(gl_WorkGroupID.z);
+    ivec2 base = ivec2(gl_WorkGroupID.xy) * 8 - 1;
+    uint local = gl_LocalInvocationIndex;
+    for (uint i = local; i < uint(100 * gin); i += 64u) {
+        int g = int(i) / 100, k = int(i) % 100;
+        ivec2 at = clamp(base + ivec2(k % 10, k / 10), ivec2(0), size - 1);
+        ivec2 cell = ivec2(g % p.grid.x, g / p.grid.x) * size;
+        vec4 v = texelFetch(features, cell + at, 0);
+        tile[i] = uvec2(packHalf2x16(v.xy), packHalf2x16(v.zw));
+    }
+    int first = p.grid.z + og * gin * 36;
+    for (uint i = local; i < uint(gin * 36); i += 64u) taps[i] = weight(first + int(i));
+    barrier();
+
+    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pos, size))) return;
+    int tail = p.grid.z + p.dims.w * gin * 36;
+    vec4 acc = weight(tail + og);
+    ivec2 l = ivec2(gl_LocalInvocationID.xy);
+    for (int g = 0; g < gin; ++g)
+        for (int t = 0; t < 9; ++t) {
+            uvec2 h = tile[g * 100 + (l.y + t / 3) * 10 + l.x + t % 3];
+            vec4 v = vec4(unpackHalf2x16(h.x), unpackHalf2x16(h.y));
+            int w = (g * 9 + t) * 4;
+            acc += vec4(dot(taps[w], v), dot(taps[w + 1], v), dot(taps[w + 2], v), dot(taps[w + 3], v));
+        }
+    if (p.grid.w != 0) {
+        vec4 slope = weight(tail + p.dims.w + og);
+        acc = max(acc, 0.0) + slope * min(acc, 0.0);
+    }
+    ivec2 cell = ivec2(og % p.grid.y, og / p.grid.y) * size;
+    imageStore(target, cell + pos, acc);
+}

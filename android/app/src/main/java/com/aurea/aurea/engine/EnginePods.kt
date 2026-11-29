@@ -57,6 +57,9 @@ internal object PodLayout {
     const val LAYER_OFF_OFFSET = 60       // i32 deslocamento do conteúdo
     /** u32 A LINHA da timeline (`Layer::trackId`): mesma linha = mesma fileira. */
     const val LAYER_OFF_TRACK_ID = 64
+    /** u32 `reserved0`; nas linhas de dentro de um grupo (queryGroupLayers) o bit 0 = editável no lugar. */
+    const val LAYER_OFF_RESERVED0 = 68
+    const val LAYER_NAME_BUFFER_FULL = 1 shl 1
 
     /** Bits de `LayerRow::flags`, na ordem definida em BridgePods.hpp. */
     const val FLAG_VISIBLE = 1 shl 0
@@ -65,6 +68,8 @@ internal object PodLayout {
     const val FLAG_ANIMATED = 1 shl 3
     const val FLAG_SELECTED = 1 shl 4
     const val FLAG_THREE_D = 1 shl 5
+    const val FLAG_FORCE_2D = 1 shl 21
+    const val FLAG_CUT_ADJUSTMENT = 1 shl 22
     const val FLAG_ADJUSTMENT = 1 shl 6
     const val FLAG_GUIDE = 1 shl 7
     const val FLAG_CAPTIONS = 1 shl 12
@@ -81,6 +86,11 @@ internal object PodLayout {
     const val FLAG_SHY = 1 shl 16
     /** Preservar transparência (o T do AE): pinta só onde a pilha abaixo tem alfa. */
     const val FLAG_PRESERVE_TRANSPARENCY = 1 shl 17
+    /** Qualidade (o Quality do AE) nos bits 18..19: 0 Melhor, 1 Rascunho, 2 Arame (`kLayerRowQualityShift`). */
+    const val QUALITY_SHIFT = 18
+    const val QUALITY_MASK = 0x3
+    /** Amostragem bicúbica (`kLayerRowFlagBicubic`). */
+    const val FLAG_BICUBIC = 1 shl 20
     /** Etiqueta de cor (0 = nenhuma) nos bits 8..11 (`kLayerRowLabelShift`). */
     const val LABEL_SHIFT = 8
     const val LABEL_MASK = 0xF
@@ -225,6 +235,7 @@ class LayerRow internal constructor(
     val selected: Boolean get() = (flags and PodLayout.FLAG_SELECTED) != 0
     val isThreeD: Boolean get() = (flags and PodLayout.FLAG_THREE_D) != 0
     val adjustment: Boolean get() = (flags and PodLayout.FLAG_ADJUSTMENT) != 0
+    val cutAdjustment: Boolean get() = (flags and PodLayout.FLAG_CUT_ADJUSTMENT) != 0
     val guide: Boolean get() = (flags and PodLayout.FLAG_GUIDE) != 0
     val magnetic: Boolean get() = (flags and PodLayout.FLAG_MAGNETIC) != 0
     /** Recortada pela camada abaixo (máscara de recorte). */
@@ -235,22 +246,26 @@ class LayerRow internal constructor(
     val shy: Boolean get() = (flags and PodLayout.FLAG_SHY) != 0
     /** Preservar transparência (source-atop sobre a pilha abaixo). */
     val preserveTransparency: Boolean get() = (flags and PodLayout.FLAG_PRESERVE_TRANSPARENCY) != 0
+    /** Qualidade da camada (só a prévia): 0 Melhor, 1 Rascunho, 2 Arame. */
+    val quality: Int get() = (flags ushr PodLayout.QUALITY_SHIFT) and PodLayout.QUALITY_MASK
+    /** Amostragem bicúbica (vale em Melhor). */
+    val bicubic: Boolean get() = (flags and PodLayout.FLAG_BICUBIC) != 0
     /** Etiqueta de cor: 0 = nenhuma, 1..12 = `ShellColors.LabelPalette[label - 1]`. */
     val label: Int get() = (flags ushr PodLayout.LABEL_SHIFT) and PodLayout.LABEL_MASK
 
     val durationFrames: Int get() = endFrame - startFrame
     val hasParent: Boolean get() = parentIndex != INVALID_INDEX
 
-    /** Nome da camada. Uma alocação de String, só quando o chamador pede. */
-    val name: String
-        get() {
-            if (nameLength <= 0) return ""
+    /** A decodificação fica com o snapshot imutável usado pela timeline. */
+    val name: String by lazy(LazyThreadSafetyMode.NONE) {
+        if (nameLength <= 0) "" else {
             val bytes = ByteArray(nameLength)
             val dup = nameBlob.duplicate()
             dup.position(nameOffset)
             dup.get(bytes, 0, nameLength)
-            return String(bytes, Charsets.UTF_8)
+            String(bytes, Charsets.UTF_8)
         }
+    }
 
     /** Mesmos campos e mesmo nome, sem alocar. */
     fun sameAs(o: LayerRow): Boolean {
@@ -629,6 +644,16 @@ data class EffectCatalogEntry(
     val flags: Int = 0,
 ) {
     val isNew get() = flags and 1 != 0
+
+    internal fun supportsLayer(kind: Int, textModel: Boolean?, shapeModel: Boolean?): Boolean {
+        if (kind == 6 && flags and 8 == 0) return false
+        val layerMask = flags ushr 8
+        if (layerMask == 0) return true
+        if (kind !in 1..31 || layerMask and (1 shl kind) == 0) return false
+        if (kind != 10) return true
+        return (flags and 2 == 0 || textModel != false) && (flags and 4 == 0 || shapeModel != false)
+    }
+
     companion object {
         const val ROW_BYTES = 32
 
@@ -1042,6 +1067,12 @@ object TrackProperty {
     const val CAMERA_POI_X = 51
     const val CAMERA_POI_Y = 52
     const val CAMERA_POI_Z = 53
+    /** Painel 3D › Animação: Evolução do clipe do modelo (0..1), animável (v75). */
+    const val MODEL_ANIM_PROGRESS = 54
+    /** Painel 3D › Animação: Velocidade do clipe do modelo com keyframe (1 = 100 %; v76). */
+    const val MODEL_ANIM_SPEED = 55
+    /** Cartoon do texto 3D: contorno com keyframe (param 0 largura px, 1..3 cor RGB sRGB). */
+    const val TEXT3D_OUTLINE = 56
     const val VECTOR_PARAM = 34
     const val SHAPE_PARAM = 35
     const val PARTICLE_PARAM = 36
@@ -1053,6 +1084,8 @@ object TrackProperty {
     /** Animador de camada (effect = animador, param = LayerAnimParam). */
     const val LAYER_ANIM_PARAM = 40
 }
+
+data class CutTransitionLayerInfo(val outgoing: Long, val incoming: Long, val preset: Int, val frames: Int)
 
 /**
  * Transform avaliado no playhead (animação aplicada), o que está animado e o
@@ -1170,6 +1203,8 @@ data class LayerDetail(
     val clipCandidate: Boolean get() = (flags and PodLayout.FLAG_CLIP_CANDIDATE) != 0
     val shy: Boolean get() = (flags and PodLayout.FLAG_SHY) != 0
     val preserveTransparency: Boolean get() = (flags and PodLayout.FLAG_PRESERVE_TRANSPARENCY) != 0
+    val quality: Int get() = (flags ushr PodLayout.QUALITY_SHIFT) and PodLayout.QUALITY_MASK
+    val bicubic: Boolean get() = (flags and PodLayout.FLAG_BICUBIC) != 0
     val label: Int get() = (flags ushr PodLayout.LABEL_SHIFT) and PodLayout.LABEL_MASK
 
     companion object {

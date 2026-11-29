@@ -13,9 +13,17 @@
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/expr/Expression.hpp"
 #include "aurea/project/AeImport.hpp"
+#include "aurea/project/AeProject.hpp"
+#include "aurea/project/ProjectPackage.hpp"
+#include "aurea/text/Text.hpp"
 #include "aurea/text/TextAnimator.hpp"
+#include "aurea/vector/Vector.hpp"
+
+#include <archive.h>
+#include <archive_entry.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -258,11 +266,32 @@ AUREA_TEST(AeImport, TableMatchesRegistry) {
     AUREA_CHECK(ae::table_size() >= 90);
     AUREA_CHECK(std::strcmp(ae::aurea_effect_for("ADBE Gaussian Blur 2"), "aurea.blur.gaussian") == 0);
     AUREA_CHECK(ae::aurea_effect_for("ADBE Calculations") == nullptr);
+    const char* roto = ae::aurea_effect_for("ADBE Rotobrush");
+    AUREA_CHECK(roto && std::strcmp(roto, effect_keys::kRotobrush) == 0);
 }
 
 // =============================================================================
 // .ffx sintético: efeito + parâmetro parado + keyframes com ease
 // =============================================================================
+
+AUREA_TEST(AeImport, FfxRejectsInvalidAndOversizedChunkTrees) {
+    auto riff = [](const std::string& contents) {
+        const std::string body = "FaFX" + list("besc", contents);
+        return "RIFX" + be32(static_cast<u32>(body.size())) + body;
+    };
+    ae::FfxDocument parsed;
+    std::string error;
+    AUREA_CHECK(!ae::parse_ffx(riff(chunk("LIST", "")), parsed, error));
+    AUREA_CHECK(!ae::parse_ffx(riff("tdmn" + be32(16) + "ADBE"), parsed, error));
+    AUREA_CHECK(!ae::parse_ffx("RIFX" + be32(0xffffffffu) + "FaFX", parsed, error));
+
+    const std::string empty = list("tdbs", "");
+    std::string tooMany;
+    tooMany.reserve(100000 * empty.size());
+    for (u32 i = 0; i < 100000; ++i) tooMany += empty;
+    AUREA_CHECK(!ae::parse_ffx(riff(tooMany), parsed, error));
+    AUREA_CHECK(parsed.entries.empty());
+}
 
 AUREA_TEST(AeImport, SyntheticFfxEffectWithEasedKeys) {
     // Desfoque gaussiano: Blurriness de 0 → 30 em 1 s com ease (velocidade 0,
@@ -1076,6 +1105,35 @@ app.project.activeItem.selectedLayers[0].Effects.addProperty("ADBE Slider Contro
     if (l && !l->effects.empty()) AUREA_CHECK_NEAR(l->effects[0].params[0].constant.v[0], 219.0, 1e-6);
 }
 
+AUREA_TEST(AeImport, JsxCoercionBoundsNestedArrays) {
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const char* src = R"JS(var tags = ['A'];
+var nested = [tags];
+tags.push(nested);
+tags.push('B');
+var singleton = [];
+singleton.push(singleton);
+var points = (String(tags) === 'A,,B' ? 1 : 0)
+           + (isNaN(Number(singleton)) ? 2 : 0)
+           + (Number([[12]]) === 12 ? 4 : 0);
+app.project.activeItem.selectedLayers[0].Effects.addProperty('ADBE Slider Control').property(1).setValue(points);
+)JS";
+    const auto applied = rig.e.import_ae_data(src, "collections.jsx", layer);
+    AUREA_CHECK(applied.ok);
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(l && l->effects.size() == 1);
+    if (l && !l->effects.empty()) AUREA_CHECK_NEAR(l->effects[0].params[0].constant.v[0], 7.0, 1e-6);
+
+    const u32 undoDepth = rig.e.history().depth();
+    const auto exceeded = rig.e.import_ae_data(
+        "var nested = []; for (var i = 0; i < 256; ++i) nested = [nested]; String(nested);",
+        "nested.jsx", layer);
+    AUREA_CHECK(!exceeded.ok);
+    AUREA_CHECK(has_item(exceeded.skipped, "aninhado demais"));
+    AUREA_CHECK_EQ(rig.e.history().depth(), undoDepth);
+}
+
 AUREA_TEST(AeImport, JsxSandboxBlocksFileNetworkAndSystem) {
     const char* src = "var f = new File(\"C:/Windows/win.ini\");\n"
                       "f.open(\"r\");\n"
@@ -1103,6 +1161,20 @@ AUREA_TEST(AeImport, JsxSandboxBlocksFileNetworkAndSystem) {
     AUREA_CHECK(l && l->effects.size() == 1);
     const std::string json = ae::report_json(r);
     AUREA_CHECK(json.find("\"line\":3") != std::string::npos);
+}
+
+AUREA_TEST(AeImport, JsxRejectsArrayOperationsBeforeExceedingHeapLimit) {
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const u32 undoDepth = rig.e.history().depth();
+    for (const char* source : {"var a = []; a.length = 9000000;", "var a = new Array(9000000);",
+                               "var a = []; a[9000000] = 1;",
+                               "var a = new Array(400000); a.concat(a, a, a, a, a, a, a);"}) {
+        const auto report = rig.e.import_ae_data(source, "collections.jsx", layer);
+        AUREA_CHECK(!report.ok);
+        AUREA_CHECK(has_item(report.skipped, "memória"));
+        AUREA_CHECK_EQ(rig.e.history().depth(), undoDepth);
+    }
 }
 
 AUREA_TEST(AeImport, JsxInfiniteLoopAndDeepRecursionStop) {
@@ -1568,6 +1640,239 @@ AUREA_TEST(AeImport, JsxBlendingModesCoverTheAeCompositingModes) {
     AUREA_CHECK(rig.L(layer)->blendMode == BlendMode::Normal);
 }
 
+AUREA_TEST(AeImport, RadialWipeImportsNativeCenterThreeDirectionsAndPixelFeather) {
+    const char* src = R"JS(var fx = app.project.activeItem.selectedLayers[0].Effects.addProperty("ADBE Radial Wipe");
+fx.property(1).setValue(37);
+fx.property(2).setValue(-45);
+fx.property(3).setValue([96, 54]);
+fx.property(4).setValue(3);
+fx.property(5).setValue(240);
+)JS";
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const ae::ImportReport report = rig.e.import_ae_data(src, "radial.jsx", layer);
+    if (!report.ok) dump(report);
+    AUREA_CHECK(report.ok);
+    AUREA_CHECK_EQ(report.effects, 1u);
+    AUREA_CHECK(report.skipped.empty());
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(l && l->effects.size() == 1);
+    if (!l || l->effects.size() != 1) return;
+    constexpr const char* key = "aurea.transition.radial_wipe_reference";
+    const auto& fx = l->effects.front();
+    AUREA_CHECK_EQ(fx.type, effect_type_id(key));
+    const u32 completion = param_index(rig.e, key, "completion");
+    const u32 direction = param_index(rig.e, key, "direction");
+    const u32 feather = param_index(rig.e, key, "feather");
+    const u32 center = param_index(rig.e, key, "center");
+    AUREA_CHECK_NEAR(fx.params[completion].constant.v[0], 37, 1e-6);
+    AUREA_CHECK_EQ(fx.params[direction].constant.as_enum(), 2u);
+    AUREA_CHECK_NEAR(fx.params[feather].constant.v[0], 240, 1e-6);
+    // AE scripting points are layer pixels, stored as relative coordinates here.
+    AUREA_CHECK_NEAR(fx.params[center].constant.v[0], 96.0 / l->shape.bounds.w, 1e-6);
+    AUREA_CHECK_NEAR(fx.params[center].constant.v[1], 54.0 / l->shape.bounds.h, 1e-6);
+}
+
+// AE reference batch A: Radial Blur and Radial Shadow import into the
+// reconstructed keys with every native control.
+AUREA_TEST(AeImport, RadialBlurAndRadialShadowImportIntoReferenceKeys) {
+    const char* src = R"JS(var fx = app.project.activeItem.selectedLayers[0].Effects.addProperty("ADBE Radial Blur");
+fx.property(1).setValue(25);
+fx.property(2).setValue([96, 54]);
+fx.property(3).setValue(2);
+fx.property(4).setValue(2);
+fx.property(6).setValue(7);
+var sh = app.project.activeItem.selectedLayers[0].Effects.addProperty("ADBE Radial Shadow");
+sh.property(1).setValue([1, 0, 0, 1]);
+sh.property(2).setValue(0.75);
+sh.property(4).setValue(30);
+sh.property(6).setValue(2);
+sh.property(7).setValue(1.5);
+sh.property(8).setValue(1);
+sh.property(9).setValue(1);
+)JS";
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const ae::ImportReport report = rig.e.import_ae_data(src, "batch-a.jsx", layer);
+    if (!report.ok) dump(report);
+    AUREA_CHECK(report.ok);
+    AUREA_CHECK_EQ(report.effects, 2u);
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(l && l->effects.size() == 2);
+    if (!l || l->effects.size() != 2) return;
+    constexpr const char* blur = "aurea.blur.radial_blur_reference";
+    constexpr const char* shadow = "aurea.stylize.radial_shadow_reference";
+    const auto& b = l->effects[0];
+    AUREA_CHECK_EQ(b.type, effect_type_id(blur));
+    AUREA_CHECK_NEAR(b.params[param_index(rig.e, blur, "amount")].constant.v[0], 25, 1e-6);
+    AUREA_CHECK_EQ(b.params[param_index(rig.e, blur, "type")].constant.as_enum(), 1u);
+    AUREA_CHECK_EQ(b.params[param_index(rig.e, blur, "antialias")].constant.as_enum(), 1u);
+    AUREA_CHECK_NEAR(b.params[param_index(rig.e, blur, "seed")].constant.v[0], 7, 1e-6);
+    AUREA_CHECK_NEAR(b.params[param_index(rig.e, blur, "center")].constant.v[0], 96.0 / l->shape.bounds.w, 1e-6);
+    const auto& s = l->effects[1];
+    AUREA_CHECK_EQ(s.type, effect_type_id(shadow));
+    AUREA_CHECK_NEAR(s.params[param_index(rig.e, shadow, "opacity")].constant.v[0], 75, 1e-4);
+    AUREA_CHECK_NEAR(s.params[param_index(rig.e, shadow, "projection_distance")].constant.v[0], 30, 1e-6);
+    AUREA_CHECK_EQ(s.params[param_index(rig.e, shadow, "render")].constant.as_enum(), 1u);
+    AUREA_CHECK_NEAR(s.params[param_index(rig.e, shadow, "color_influence")].constant.v[0], 150, 1e-4);
+    AUREA_CHECK(s.params[param_index(rig.e, shadow, "shadow_only")].constant.as_bool());
+    AUREA_CHECK(s.params[param_index(rig.e, shadow, "resize_layer")].constant.as_bool());
+}
+
+// AE reference batch A2: Time Displacement imports into the reconstructed key
+// (Max Displacement Time, Time Resolution, Stretch Map to Fit).
+AUREA_TEST(AeImport, TimeDisplacementImportsIntoReferenceKey) {
+    const char* src = R"JS(var fx = app.project.activeItem.selectedLayers[0].Effects.addProperty("ADBE Time Displacement");
+fx.property(2).setValue(-2.5);
+fx.property(3).setValue(12);
+fx.property(4).setValue(0);
+)JS";
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const ae::ImportReport report = rig.e.import_ae_data(src, "batch-a2.jsx", layer);
+    if (!report.ok) dump(report);
+    AUREA_CHECK(report.ok);
+    AUREA_CHECK_EQ(report.effects, 1u);
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(l && l->effects.size() == 1);
+    if (!l || l->effects.size() != 1) return;
+    constexpr const char* key = "aurea.time.time_displacement_reference";
+    const auto& fx = l->effects[0];
+    AUREA_CHECK_EQ(fx.type, effect_type_id(key));
+    AUREA_CHECK_NEAR(fx.params[param_index(rig.e, key, "max_time")].constant.v[0], -2.5, 1e-6);
+    AUREA_CHECK_NEAR(fx.params[param_index(rig.e, key, "time_resolution")].constant.v[0], 12, 1e-6);
+    AUREA_CHECK(!fx.params[param_index(rig.e, key, "stretch")].constant.as_bool());
+    AUREA_CHECK_EQ(fx.params[param_index(rig.e, key, "map_layer")].constant.ref, 0u);
+}
+
+// AE reference batch A2: Detail-preserving Upscale imports Scale, Reduce Noise,
+// Detail and Alpha (the two Fit buttons carry no value).
+AUREA_TEST(AeImport, UpscaleImportsIntoReferenceKey) {
+    const char* src = R"JS(var fx = app.project.activeItem.selectedLayers[0].Effects.addProperty("ADBE Upscale");
+fx.property(3).setValue(250);
+fx.property(4).setValue(20);
+fx.property(5).setValue(80);
+fx.property(6).setValue(1);
+)JS";
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const ae::ImportReport report = rig.e.import_ae_data(src, "batch-a2-upscale.jsx", layer);
+    if (!report.ok) dump(report);
+    AUREA_CHECK(report.ok);
+    AUREA_CHECK_EQ(report.effects, 1u);
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(l && l->effects.size() == 1);
+    if (!l || l->effects.size() != 1) return;
+    constexpr const char* key = "aurea.distort.upscale_reference";
+    const auto& fx = l->effects[0];
+    AUREA_CHECK_EQ(fx.type, effect_type_id(key));
+    AUREA_CHECK_NEAR(fx.params[param_index(rig.e, key, "scale")].constant.v[0], 250, 1e-6);
+    AUREA_CHECK_NEAR(fx.params[param_index(rig.e, key, "reduce_noise")].constant.v[0], 20, 1e-6);
+    AUREA_CHECK_NEAR(fx.params[param_index(rig.e, key, "detail")].constant.v[0], 80, 1e-6);
+    AUREA_CHECK_EQ(fx.params[param_index(rig.e, key, "alpha")].constant.as_enum(), 0u);
+}
+
+AUREA_TEST(AeImport, DeepGlowCatalogDemoUsesBoundedRadiusWithoutChangingFactoryDefaults) {
+    EffectRegistry registry;
+    register_builtin_effects(registry);
+    const EffectTypeId type = effect_type_id(effect_keys::kDeepGlow);
+    const Effect* effect = registry.find(type);
+    const ParameterRegistry* parameters = registry.params(type);
+    AUREA_CHECK(effect && parameters);
+    if (!effect || !parameters) return;
+    EffectInstance factory;
+    initialize_instance(factory, *parameters);
+    EffectInstance demo = factory;
+    std::vector<ParamValue> values;
+    for (const auto& parameter : demo.params) values.push_back(parameter.constant);
+    AUREA_CHECK(effect->demo_values(demo, values));
+    const u32 radius = parameters->find("ref_radius");
+    AUREA_CHECK_NEAR(factory.params[radius].constant.v[0], 500, 1e-6);
+    AUREA_CHECK_NEAR(demo.params[radius].constant.v[0], 0, 1e-6);
+    AUREA_CHECK_NEAR(values[radius].v[0], 32, 1e-6);
+}
+
+AUREA_TEST(AeImport, DeepGlowFfxPreservesSparseIdsAndAnimation) {
+    const u32 ts = 24000;
+    std::vector<std::pair<std::string, u8>> definitions(56, {"", 10});
+    definitions[0] = {"Radius", 10};
+    definitions[7] = {"Blend Mode", 7};
+    definitions[10] = {"Spread", 10};
+    definitions[55] = {"Layer", 6};
+    const std::string glow = effect("PEDG", "Deep Glow", definitions, {
+        {1, prop_keys("Radius", 1, {FKey{0, {5.0}}, FKey{24000, {80.0}}}, ts)},
+        {8, prop("Blend Mode", 1, {2.0}, ts)},
+        {11, prop("Spread", 1, {50.0}, ts)},
+        {56, prop("Layer", 1, {2.0}, ts)},
+    });
+    const std::string file = ffx(ts, {{{{"ADBE Effect Parade", -1}, {"PEDG", 0}}, "Deep Glow"}}, {glow});
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const ae::ImportReport r = rig.e.import_ae_data(file, "deepglow.ffx", layer);
+    if (!r.ok) dump(r);
+    AUREA_CHECK(r.ok);
+    AUREA_CHECK_EQ(r.effects, 1u);
+    AUREA_CHECK_EQ(r.keyframes, 2u);
+    AUREA_CHECK(has_item(r.notes, "Spread"));
+    AUREA_CHECK(has_item(r.skipped, "Layer"));
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(l && l->effects.size() == 1);
+    if (!l || l->effects.size() != 1) return;
+    const EffectInstance& fx = l->effects.front();
+    const u32 radius = param_index(rig.e, effect_keys::kDeepGlow, "ref_radius");
+    const u32 blend = param_index(rig.e, effect_keys::kDeepGlow, "ref_blend");
+    const u32 spread = param_index(rig.e, effect_keys::kDeepGlow, "ref_spread");
+    const u32 mode = param_index(rig.e, effect_keys::kDeepGlow, "render_mode");
+    AUREA_CHECK_EQ(fx.params[mode].constant.as_enum(), 1u);
+    AUREA_CHECK_EQ(fx.params[blend].constant.as_enum(), 1u);
+    AUREA_CHECK_NEAR(fx.params[spread].constant.v[0], 50, 1e-6);
+    AUREA_CHECK_NEAR(fx.params[radius].constant.v[0], 5, 1e-6);
+}
+
+AUREA_TEST(AeImport, DeepGlowMatchNameNumericPositionsAndSuffixes) {
+    const char* key = ae::aurea_effect_for("PEDG");
+    AUREA_CHECK(key && std::string(key) == effect_keys::kDeepGlow);
+    const char* src = R"JS(var l = app.project.activeItem.selectedLayers[0];
+var physical = l.Effects.addProperty("PEDG");
+physical.property(21).setValue(25);
+physical.property(22).setValue(2.5);
+physical.property(48).setValue(3);
+physical.property(75).setValue(1);
+var named = l.Effects.addProperty("Deep Glow");
+named.property("PEDG-0001").setValue(48);
+named.property("Exposure").setValue(1.25);
+named.property("PEDG-0011").setValue(60);
+named.property("PEDG-0056").setValue(2);
+)JS";
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const ae::ImportReport r = rig.e.import_ae_data(src, "deepglow.jsx", layer);
+    if (!r.ok) dump(r);
+    AUREA_CHECK(r.ok);
+    AUREA_CHECK_EQ(r.effects, 2u);
+    AUREA_CHECK(has_item(r.notes, "Spread"));
+    AUREA_CHECK(has_item(r.skipped, "Layer"));
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(l && l->effects.size() == 2);
+    if (!l || l->effects.size() != 2) return;
+    const u32 mode = param_index(rig.e, effect_keys::kDeepGlow, "render_mode");
+    const u32 radius = param_index(rig.e, effect_keys::kDeepGlow, "ref_radius");
+    const u32 exposure = param_index(rig.e, effect_keys::kDeepGlow, "ref_exposure");
+    const u32 channels = param_index(rig.e, effect_keys::kDeepGlow, "ref_channels");
+    const u32 view = param_index(rig.e, effect_keys::kDeepGlow, "ref_view");
+    const u32 spread = param_index(rig.e, effect_keys::kDeepGlow, "ref_spread");
+    AUREA_CHECK_EQ(l->effects[0].params[mode].constant.as_enum(), 1u);
+    AUREA_CHECK_NEAR(l->effects[0].params[radius].constant.v[0], 25, 1e-6);
+    AUREA_CHECK_NEAR(l->effects[0].params[exposure].constant.v[0], 2.5, 1e-6);
+    AUREA_CHECK_EQ(l->effects[0].params[channels].constant.as_enum(), 2u);
+    AUREA_CHECK_EQ(l->effects[0].params[view].constant.as_enum(), 0u);
+    AUREA_CHECK_NEAR(l->effects[1].params[radius].constant.v[0], 48, 1e-6);
+    AUREA_CHECK_NEAR(l->effects[1].params[exposure].constant.v[0], 1.25, 1e-6);
+    AUREA_CHECK_NEAR(l->effects[1].params[spread].constant.v[0], 60, 1e-6);
+    // Existing saved slots retain their defaults when importing the new contract.
+    AUREA_CHECK_NEAR(l->effects[0].params[0].constant.v[0], 55, 1e-6);
+}
+
 AUREA_TEST(AeImport, JsxEchoOperatorAndGlowDimensionsAreRead) {
     const char* src = R"JS(var l = app.project.activeItem.selectedLayers[0];
 var echo = l.Effects.addProperty("ADBE Echo");
@@ -1596,4 +1901,1000 @@ cc.property("To").setValue(12);
     AUREA_CHECK_NEAR(l->effects[1].params[dims].constant.v[0], 2.0, 1e-6);   // AE 3 (Vertical) → 2
     AUREA_CHECK_NEAR(l->effects[2].params[from].constant.v[0], 1.0, 1e-6);   // AE 13 (Lightness) → 1
     AUREA_CHECK_NEAR(l->effects[2].params[to].constant.v[0], 2.0, 1e-6);     // AE 12 (Blue only) → 2
+}
+
+// =============================================================================
+// .ffx sintético: conteúdo de camada de forma (ADBE Root Vectors Group) com os
+// operadores de caminho, traços 1..3, Aparar, Mesclar, Repetidor X/Y e um
+// grupo aninhado (achatado, com a tinta herdada do grupo de fora)
+// =============================================================================
+
+namespace {
+std::string vgroup_ffx(const std::string& name, const std::string& body) {
+    return list("tdgp", tdsb(1) + tdsn(name) + body + tdmn("ADBE Group End"));
+}
+std::string vp(const char* match, u32 dims, const std::vector<f64>& v, u32 ts, bool spatial = false) {
+    return tdmn(match) + prop("", dims, v, ts, 1, spatial);
+}
+} // namespace
+
+AUREA_TEST(AeImport, SyntheticFfxShapeContentsWithPathOperators) {
+    const u32 ts = 24000;
+    const std::string rect = vgroup_ffx("Retangulo 1",
+        vp("ADBE Vector Shape Direction", 1, {1.0}, ts) + vp("ADBE Vector Rect Size", 2, {200.0, 100.0}, ts) +
+        vp("ADBE Vector Rect Position", 2, {0.0, 0.0}, ts, true) + vp("ADBE Vector Rect Roundness", 1, {0.0}, ts));
+    const std::string fill = vgroup_ffx("Preenchimento 1",
+        vp("ADBE Vector Blend Mode", 1, {1.0}, ts) + vp("ADBE Vector Fill Rule", 1, {2.0}, ts) +
+        vp("ADBE Vector Fill Color", 4, {255.0, 255.0, 0.0, 0.0}, ts) +   // ARGB: vermelho
+        vp("ADBE Vector Fill Opacity", 1, {100.0}, ts));
+    const std::string dashes = vgroup_ffx("Tracos",
+        vp("ADBE Vector Stroke Dash 1", 1, {10.0}, ts) +
+        tdmn("ADBE Vector Stroke Gap 1") + prop_keys("", 1, {FKey{0, {5.0}}, FKey{24000, {15.0}}}, ts) +
+        vp("ADBE Vector Stroke Dash 2", 1, {20.0}, ts) + vp("ADBE Vector Stroke Offset", 1, {3.0}, ts));
+    const std::string stroke = vgroup_ffx("Tracado 1",
+        vp("ADBE Vector Blend Mode", 1, {1.0}, ts) + vp("ADBE Vector Stroke Color", 4, {255.0, 0.0, 0.0, 255.0}, ts) +
+        vp("ADBE Vector Stroke Opacity", 1, {100.0}, ts) + vp("ADBE Vector Stroke Width", 1, {4.0}, ts) +
+        vp("ADBE Vector Stroke Line Cap", 1, {2.0}, ts) + vp("ADBE Vector Stroke Line Join", 1, {3.0}, ts) +
+        vp("ADBE Vector Stroke Miter Limit", 1, {4.0}, ts) + tdmn("ADBE Vector Stroke Dashes") + dashes);
+    const std::string rc = vgroup_ffx("Arredondar cantos 1", vp("ADBE Vector RoundCorner Radius", 1, {12.0}, ts));
+    const std::string offset = vgroup_ffx("Deslocar caminhos 1",
+        tdmn("ADBE Vector Offset Amount") + prop_keys("", 1, {FKey{0, {0.0}}, FKey{24000, {8.0}}}, ts) +
+        vp("ADBE Vector Offset Line Join", 1, {2.0}, ts) + vp("ADBE Vector Offset Miter Limit", 1, {4.0}, ts) +
+        vp("ADBE Vector Offset Copies", 1, {1.0}, ts) + vp("ADBE Vector Offset Copy Offset", 1, {0.0}, ts));
+    const std::string zig = vgroup_ffx("Zigue-zague 1",
+        vp("ADBE Vector Zigzag Size", 1, {5.0}, ts) + vp("ADBE Vector Zigzag Detail", 1, {3.0}, ts) +
+        vp("ADBE Vector Zigzag Points", 1, {2.0}, ts));
+    const std::string wiggle = vgroup_ffx("Ondular caminhos 1",
+        vp("ADBE Vector Roughen Size", 1, {6.0}, ts) + vp("ADBE Vector Roughen Detail", 1, {2.0}, ts) +
+        vp("ADBE Vector Roughen Points", 1, {1.0}, ts) + vp("ADBE Vector Temporal Freq", 1, {3.0}, ts) +
+        vp("ADBE Vector Correlation", 1, {40.0}, ts) + vp("ADBE Vector Temporal Phase", 1, {0.0}, ts) +
+        vp("ADBE Vector Spatial Phase", 1, {0.0}, ts) + vp("ADBE Vector Random Seed", 1, {9.0}, ts));
+    const std::string twist = vgroup_ffx("Torcer 1",
+        vp("ADBE Vector Twist Angle", 1, {30.0}, ts) + vp("ADBE Vector Twist Center", 2, {5.0, -5.0}, ts, true));
+    const std::string wigXf = vgroup_ffx("Transform",
+        vp("ADBE Vector Wiggler Anchor", 2, {0.0, 0.0}, ts, true) + vp("ADBE Vector Wiggler Position", 2, {15.0, 25.0}, ts, true) +
+        vp("ADBE Vector Wiggler Scale", 2, {10.0, 20.0}, ts) + vp("ADBE Vector Wiggler Rotation", 1, {5.0}, ts));
+    const std::string wiggler = vgroup_ffx("Ondular transform 1",
+        vp("ADBE Vector Xform Temporal Freq", 1, {2.0}, ts) + vp("ADBE Vector Correlation", 1, {50.0}, ts) +
+        vp("ADBE Vector Temporal Phase", 1, {0.0}, ts) + vp("ADBE Vector Spatial Phase", 1, {0.0}, ts) +
+        vp("ADBE Vector Random Seed", 1, {4.0}, ts) + tdmn("ADBE Vector Wiggler Transform") + wigXf);
+    const std::string pb = vgroup_ffx("Franzir e inflar 1", vp("ADBE Vector PuckerBloat Amount", 1, {-20.0}, ts));
+    const std::string repXf = vgroup_ffx("Transform",
+        vp("ADBE Vector Repeater Anchor", 2, {0.0, 0.0}, ts, true) + vp("ADBE Vector Repeater Position", 2, {50.0, 0.0}, ts, true) +
+        vp("ADBE Vector Repeater Scale", 2, {90.0, 110.0}, ts) + vp("ADBE Vector Repeater Rotation", 1, {10.0}, ts) +
+        vp("ADBE Vector Repeater Opacity 1", 1, {100.0}, ts) + vp("ADBE Vector Repeater Opacity 2", 1, {40.0}, ts));
+    const std::string repeater = vgroup_ffx("Repetidor 1",
+        vp("ADBE Vector Repeater Copies", 1, {3.0}, ts) + vp("ADBE Vector Repeater Offset", 1, {0.0}, ts) +
+        vp("ADBE Vector Repeater Order", 1, {2.0}, ts) + tdmn("ADBE Vector Repeater Transform") + repXf);
+    const std::string trim = vgroup_ffx("Aparar caminhos 1",
+        vp("ADBE Vector Trim Start", 1, {0.0}, ts) +
+        tdmn("ADBE Vector Trim End") + prop_keys("", 1, {FKey{0, {0.0}}, FKey{48000, {100.0}}}, ts) +
+        vp("ADBE Vector Trim Offset", 1, {90.0}, ts) + vp("ADBE Vector Trim Type", 1, {2.0}, ts));
+    const std::string merge = vgroup_ffx("Mesclar caminhos 1", vp("ADBE Vector Merge Type", 1, {3.0}, ts));
+    const std::string contentsA = vgroup_ffx("",
+        tdmn("ADBE Vector Shape - Rect") + rect + tdmn("ADBE Vector Graphic - Fill") + fill +
+        tdmn("ADBE Vector Graphic - Stroke") + stroke + tdmn("ADBE Vector Filter - RC") + rc +
+        tdmn("ADBE Vector Filter - Offset") + offset + tdmn("ADBE Vector Filter - Zigzag") + zig +
+        tdmn("ADBE Vector Filter - Roughen") + wiggle + tdmn("ADBE Vector Filter - Twist") + twist +
+        tdmn("ADBE Vector Filter - Wiggler") + wiggler + tdmn("ADBE Vector Filter - PB") + pb +
+        tdmn("ADBE Vector Filter - Repeater") + repeater + tdmn("ADBE Vector Filter - Trim") + trim +
+        tdmn("ADBE Vector Filter - Merge") + merge);
+    const std::string xfA = vgroup_ffx("Transformar",
+        vp("ADBE Vector Anchor", 2, {0.0, 0.0}, ts, true) + vp("ADBE Vector Position", 2, {10.0, 20.0}, ts, true) +
+        vp("ADBE Vector Scale", 2, {100.0, 100.0}, ts) + vp("ADBE Vector Skew", 1, {0.0}, ts) +
+        vp("ADBE Vector Rotation", 1, {15.0}, ts) + vp("ADBE Vector Group Opacity", 1, {50.0}, ts));
+    const std::string groupA = vgroup_ffx("Estrela",
+        tdmn("ADBE Vectors Group") + contentsA + tdmn("ADBE Vector Transform Group") + xfA);
+    // Grupo aninhado: "Fora" (posição 100,0, escala 200 %) com o subgrupo
+    // "Dentro" (uma elipse) e um preenchimento ABAIXO dele (herdado).
+    const std::string ellipse = vgroup_ffx("Elipse 1",
+        vp("ADBE Vector Ellipse Size", 2, {40.0, 40.0}, ts) + vp("ADBE Vector Ellipse Position", 2, {0.0, 0.0}, ts, true));
+    const std::string xfIn = vgroup_ffx("Transformar", vp("ADBE Vector Position", 2, {5.0, 5.0}, ts, true));
+    const std::string inner = vgroup_ffx("Dentro",
+        tdmn("ADBE Vectors Group") + vgroup_ffx("", tdmn("ADBE Vector Shape - Ellipse") + ellipse) +
+        tdmn("ADBE Vector Transform Group") + xfIn);
+    const std::string outerFill = vgroup_ffx("Preenchimento 1", vp("ADBE Vector Fill Color", 4, {255.0, 0.0, 0.0, 255.0}, ts));   // azul
+    const std::string xfOut = vgroup_ffx("Transformar",
+        vp("ADBE Vector Position", 2, {100.0, 0.0}, ts, true) + vp("ADBE Vector Scale", 2, {200.0, 200.0}, ts));
+    const std::string groupB = vgroup_ffx("Fora",
+        tdmn("ADBE Vectors Group") + vgroup_ffx("", tdmn("ADBE Vector Group") + inner + tdmn("ADBE Vector Graphic - Fill") + outerFill) +
+        tdmn("ADBE Vector Transform Group") + xfOut);
+    const std::string root = vgroup_ffx("Conteudo", tdmn("ADBE Vector Group") + groupA + tdmn("ADBE Vector Group") + groupB);
+    const std::string file = ffx(ts, {{{{"ADBE Root Vectors Group", -1}}, "Conteudo"}}, {root});
+
+    AeRig rig;
+    rig.seek(0);
+    const usize before = rig.comp()->order().size();
+    // Sem camada escolhida: o Aurea cria uma camada VETORIAL para o conteúdo.
+    const ae::ImportReport r = rig.e.import_ae_data(file, "formas.ffx", 0);
+    if (!r.ok || !r.skipped.empty()) dump(r);
+    AUREA_CHECK(r.ok);
+    AUREA_CHECK(r.skipped.empty());
+    AUREA_CHECK_EQ(rig.comp()->order().size(), before + 1);
+    const Layer* l = nullptr;
+    rig.comp()->layers().for_each([&](LayerId, const Layer& x) {
+        if (x.kind == LayerKind::Shape && x.shape.shapeType == kShapeVector) l = &x;
+    });
+    AUREA_CHECK(l != nullptr);
+    if (!l) return;
+    const VectorData& d = l->shape.vector;
+    AUREA_CHECK_EQ(d.groups.size(), static_cast<usize>(2));
+    if (d.groups.size() != 2) return;
+    const Vec2 o{l->transform.anchor.x, l->transform.anchor.y};
+
+    // O primeiro item do AE fica por cima: "Estrela" é o último grupo.
+    const VectorGroup& a = d.groups[1];
+    AUREA_CHECK_EQ(a.name, std::string("Estrela"));
+    AUREA_CHECK(a.paths.size() == 1 && a.paths[0].kind == VectorPathKind::Rect);
+    if (a.paths.empty()) return;
+    AUREA_CHECK_NEAR(a.paths[0].size.x, 200.0f, 1e-4f);
+    AUREA_CHECK_NEAR(a.paths[0].size.y, 100.0f, 1e-4f);
+    AUREA_CHECK(a.fill.enabled && a.fill.rule == 1);
+    AUREA_CHECK_NEAR(a.fill.paint.color.x, 1.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.fill.paint.color.y, 0.0f, 1e-5f);
+    AUREA_CHECK(a.stroke.enabled);
+    AUREA_CHECK_NEAR(a.stroke.width, 4.0f, 1e-5f);
+    AUREA_CHECK_EQ(a.stroke.cap, u8{1});
+    AUREA_CHECK_EQ(a.stroke.join, u8{2});
+    AUREA_CHECK(a.stroke.dashes == (std::vector<f32>{10.0f, 5.0f, 20.0f, 20.0f}));   // vão 2 ausente = traço 2
+    AUREA_CHECK_NEAR(a.stroke.dashOffset, 3.0f, 1e-5f);
+    const Track* gap1 = l->tracks.find(TrackProperty::VectorParam, 1, kVecGap1);
+    AUREA_CHECK(gap1 && gap1->keys.size() == 2);
+    if (gap1 && gap1->keys.size() == 2) AUREA_CHECK_NEAR(gap1->keys[1].value, 15.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.position.x, o.x + 10.0f, 1e-4f);
+    AUREA_CHECK_NEAR(a.position.y, o.y + 20.0f, 1e-4f);
+    AUREA_CHECK_NEAR(a.rotation, 15.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.opacity, 50.0f, 1e-5f);
+    AUREA_CHECK_EQ(a.merge, u8{2});                      // AE 3 (subtrair) → 2
+    AUREA_CHECK(a.trim.enabled && a.trim.mode == 1);
+    AUREA_CHECK_NEAR(a.trim.offset, 25.0f, 1e-4f);       // 90° = um quarto do comprimento
+    const Track* trimEnd = l->tracks.find(TrackProperty::VectorParam, 1, kVecTrimEnd);
+    AUREA_CHECK(trimEnd && trimEnd->keys.size() == 2 && trimEnd->keys[1].time.value == 60);
+    AUREA_CHECK(a.repeater.enabled && a.repeater.above == 1 && a.repeater.scaleLinked == 0);
+    AUREA_CHECK_NEAR(a.repeater.copies, 3.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.repeater.scale, 90.0f, 1e-4f);
+    AUREA_CHECK_NEAR(a.repeater.scaleY, 110.0f, 1e-4f);
+    AUREA_CHECK_NEAR(a.repeater.position.x, 50.0f, 1e-4f);
+    AUREA_CHECK_NEAR(a.repeater.rotation, 10.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.repeater.endOpacity, 40.0f, 1e-5f);
+
+    // Operadores, na ordem do AE.
+    const VectorModifierType want[] = {VectorModifierType::RoundCorners, VectorModifierType::OffsetPaths, VectorModifierType::ZigZag,
+                                       VectorModifierType::WigglePaths, VectorModifierType::Twist, VectorModifierType::WiggleTransform,
+                                       VectorModifierType::PuckerBloat};
+    AUREA_CHECK_EQ(a.modifiers.size(), std::size(want));
+    if (a.modifiers.size() != std::size(want)) return;
+    for (usize i = 0; i < std::size(want); ++i) AUREA_CHECK(a.modifiers[i].type == want[i] && a.modifiers[i].enabled);
+    AUREA_CHECK_NEAR(a.modifiers[0].params[kVecModRoundRadius], 12.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[1].params[kVecModOffsetJoin], 1.0f, 1e-5f);    // AE 2 (redonda) → 1
+    const Track* amount = l->tracks.find(TrackProperty::VectorParam, 1, vector_modifier_param(1, kVecModOffsetAmount));
+    AUREA_CHECK(amount && amount->keys.size() == 2);
+    if (amount && amount->keys.size() == 2) {
+        AUREA_CHECK_EQ(amount->keys[1].time.value, 30);
+        AUREA_CHECK_NEAR(amount->keys[1].value, 8.0f, 1e-5f);
+    }
+    AUREA_CHECK_NEAR(a.modifiers[2].params[kVecModZigSize], 5.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[2].params[kVecModZigRidges], 3.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[2].params[kVecModZigPoints], 1.0f, 1e-5f);     // AE 2 (suave) → 1
+    AUREA_CHECK_NEAR(a.modifiers[3].params[kVecModRoughSize], 6.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[3].params[kVecModRoughPoints], 0.0f, 1e-5f);   // AE 1 (canto) → 0
+    AUREA_CHECK_NEAR(a.modifiers[3].params[kVecModRoughFreq], 3.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[3].params[kVecModRoughCorrelation], 40.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[3].params[kVecModSeed], 9.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[4].params[kVecModTwistAngle], 30.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[4].params[kVecModTwistCenterX], 5.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[4].params[kVecModTwistCenterY], -5.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[5].params[kVecModWigPosX], 15.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[5].params[kVecModWigPosY], 25.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[5].params[kVecModWigScaleX], 10.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[5].params[kVecModWigScaleY], 20.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[5].params[kVecModWigRotation], 5.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[5].params[kVecModWigFreq], 2.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[5].params[kVecModSeed], 4.0f, 1e-5f);
+    AUREA_CHECK_NEAR(a.modifiers[6].params[kVecModPuckerAmount], -20.0f, 1e-5f);
+
+    // Grupo aninhado achatado: o transform de fora composto e a tinta herdada.
+    const VectorGroup& b = d.groups[0];
+    AUREA_CHECK_EQ(b.name, std::string("Dentro"));
+    AUREA_CHECK(b.paths.size() == 1 && b.paths[0].kind == VectorPathKind::Ellipse);
+    AUREA_CHECK(b.fill.enabled && !b.stroke.enabled);
+    AUREA_CHECK_NEAR(b.fill.paint.color.z, 1.0f, 1e-5f);
+    AUREA_CHECK_NEAR(b.position.x, o.x + 100.0f + 2.0f * 5.0f, 1e-3f);
+    AUREA_CHECK_NEAR(b.position.y, o.y + 2.0f * 5.0f, 1e-3f);
+    AUREA_CHECK_NEAR(b.scale.x, 200.0f, 1e-3f);
+
+    // Desenha (quadro 15): o grupo de dentro inteiro; o "Estrela" com os três
+    // primeiros operadores e só o preenchimento — a pilha inteira dos sete
+    // gera milhares de vértices e o contorno disso é lento demais para um teste.
+    {
+        vector::GroupGeometry geo;
+        vector::group_geometry(vector::evaluate_group(d.groups[0], l->tracks, 0, 15.0, 30.0), 15.0, 0.25f, geo);
+        AUREA_CHECK(!geo.fill.empty());
+        VectorGroup light = vector::evaluate_group(d.groups[1], l->tracks, 1, 15.0, 30.0);
+        light.modifiers.resize(3);
+        light.stroke.enabled = false;
+        light.repeater.enabled = false;
+        vector::group_geometry(light, 15.0, 0.25f, geo);
+        AUREA_CHECK(!geo.fill.empty());
+    }
+    // Um passo de desfazer tira tudo (a camada criada inclusive).
+    AUREA_CHECK(rig.undo());
+    AUREA_CHECK_EQ(rig.comp()->order().size(), before);
+}
+
+AUREA_TEST(AeImport, SyntheticFfxShapeContentsNeedAVectorLayer) {
+    const u32 ts = 24000;
+    const std::string rect = vgroup_ffx("Retangulo 1", vp("ADBE Vector Rect Size", 2, {100.0, 100.0}, ts));
+    const std::string group = vgroup_ffx("Grupo 1",
+        tdmn("ADBE Vectors Group") + vgroup_ffx("", tdmn("ADBE Vector Shape - Rect") + rect));
+    const std::string root = vgroup_ffx("Conteudo", tdmn("ADBE Vector Group") + group);
+    const std::string file = ffx(ts, {{{{"ADBE Root Vectors Group", -1}}, "Conteudo"}}, {root});
+    AeRig rig;
+    const u64 solid = rig.shape();
+    const ae::ImportReport r = rig.e.import_ae_data(file, "formas.ffx", solid);
+    AUREA_CHECK(!r.ok);
+    AUREA_CHECK(has_item(r.skipped, "camada vetorial"));
+    // Numa camada vetorial, o grupo entra por cima dos que já existem.
+    const auto made = rig.e.add_vector_layer(1);
+    AUREA_CHECK(made.ok());
+    if (!made.ok()) return;
+    const ae::ImportReport ok = rig.e.import_ae_data(file, "formas.ffx", *made);
+    if (!ok.ok) dump(ok);
+    AUREA_CHECK(ok.ok);
+    const Layer* l = rig.L(*made);
+    AUREA_CHECK(l && l->shape.vector.groups.size() == 2);
+    if (l && l->shape.vector.groups.size() == 2) {
+        AUREA_CHECK_EQ(l->shape.vector.groups[1].name, std::string("Grupo 1"));
+        // Sem tinta no AE: o grupo não aparece (nem no Aurea).
+        AUREA_CHECK(!l->shape.vector.groups[1].fill.enabled && !l->shape.vector.groups[1].stroke.enabled);
+    }
+}
+
+// v72: Character Alignment (ADBE Text Character Change Type), Inter-Character
+// Blending e Fill & Stroke de "More Options", e os keys do texto-fonte pelo .jsx.
+AUREA_TEST(AeImport, JsxCharacterAlignmentInterCharacterBlendingAndSourceTextKeys) {
+    const char* src = R"JS(var comp = app.project.activeItem;
+var t = comp.layers.addText("UM");
+t.name = "Troca";
+var anim = t.property("ADBE Text Properties").property("ADBE Text Animators").addProperty("ADBE Text Animator");
+anim.property("ADBE Text Selectors").addProperty("ADBE Text Selector");
+var props = anim.property("ADBE Text Animator Properties");
+props.addProperty("ADBE Text Character Offset").setValue(3);
+props.addProperty("ADBE Text Character Change Type").setValue(2);
+var more = t.property("ADBE Text Properties").property("ADBE Text More Options");
+more.property("ADBE Text Character Blend Mode").setValue(5);
+more.property("ADBE Text Render Order").setValue(3);
+t.property("Source Text").setValueAtTime(0, "UM");
+t.property("Source Text").setValueAtTime(1, "DOIS");
+)JS";
+    AeRig rig;
+    const ae::ImportReport r = rig.e.import_ae_data(src, "troca.jsx", 0);
+    if (!r.ok || !r.skipped.empty()) dump(r);
+    AUREA_CHECK(r.skipped.empty());
+    AUREA_CHECK(r.ok);
+    Layer* l = layer_named(rig, "Troca");
+    AUREA_CHECK(l != nullptr);
+    if (!l) return;
+    AUREA_CHECK(l->text.animators.size() == 1u);
+    if (!l->text.animators.empty()) {
+        AUREA_CHECK((l->text.animators[0].props & kTextPropCharOffset) != 0);
+        AUREA_CHECK_EQ(static_cast<u32>(l->text.animators[0].charAlign), 1u);   // 2 = Center
+    }
+    // Menu do AE com os separadores contando: 5 = Multiply.
+    AUREA_CHECK_EQ(static_cast<u32>(l->text.interCharBlend), static_cast<u32>(BlendMode::Multiply));
+    AUREA_CHECK_EQ(static_cast<u32>(l->text.renderOrder), 2u);   // 3 = All Strokes Over All Fills
+    // Dois keys congelados do texto-fonte, nos quadros 0 e 30.
+    AUREA_CHECK_EQ(l->text.sourceKeys.size(), 2u);
+    if (l->text.sourceKeys.size() == 2u) {
+        AUREA_CHECK_EQ(l->text.sourceKeys[0].frame, i64{0});
+        AUREA_CHECK_EQ(l->text.sourceKeys[0].content, std::string("UM"));
+        AUREA_CHECK_EQ(l->text.sourceKeys[1].frame, i64{30});
+        AUREA_CHECK_EQ(l->text.sourceKeys[1].content, std::string("DOIS"));
+        TextData shown;
+        AUREA_CHECK(text::apply_source_text(l->text, 29, shown) && shown.content == "UM");
+        AUREA_CHECK(text::apply_source_text(l->text, 30, shown) && shown.content == "DOIS");
+    }
+}
+
+// =============================================================================
+// AE expressions (lote E): Dropdown Menu, Layer e 3D Point Control pelo match name
+// =============================================================================
+AUREA_TEST(AeImport, DropdownLayerAnd3DPointControlsMapToAureaControls) {
+    const u32 ts = 24000;
+    const std::string menu = effect("ADBE Dropdown Control", "Qualidade", {{"Menu", 7}}, {{1, prop("Menu", 1, {3.0}, ts)}});
+    const std::string p3 = effect("ADBE Point3D Control", "Alvo", {{"3D Point", 18}},
+                                  {{1, prop("3D Point", 3, {10.0, 20.0, 30.0}, ts)}});
+    const std::string lay = effect("ADBE Layer Control", "Guia", {{"Layer", 0}}, {});
+    const std::string file = ffx(ts,
+        {{{{"ADBE Effect Parade", -1}, {"ADBE Dropdown Control", 0}}, "Qualidade"},
+         {{{"ADBE Effect Parade", -1}, {"ADBE Point3D Control", 1}}, "Alvo"},
+         {{{"ADBE Effect Parade", -1}, {"ADBE Layer Control", 2}}, "Guia"}},
+        {menu, p3, lay});
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const ae::ImportReport r = rig.e.import_ae_data(file, "controles.ffx", layer);
+    if (!r.ok) dump(r);
+    AUREA_CHECK(r.ok);
+    Layer* l = rig.L(layer);
+    if (!l || l->effects.size() != 3) { dump(r); AUREA_CHECK(false); return; }
+    AUREA_CHECK(l->effects[0].type == effect_type_id("aurea.control.dropdown"));
+    AUREA_CHECK(l->effects[1].type == effect_type_id("aurea.control.point3d"));
+    AUREA_CHECK(l->effects[2].type == effect_type_id("aurea.control.layer"));
+    // Menu do AE em 1..: o Aurea guarda o índice (item 3 → 2) e a expressão volta a ler 3.
+    AUREA_CHECK_NEAR(l->effects[0].params[0].constant.v[0], 2.0, 1e-4);
+    AUREA_CHECK_NEAR(l->effects[1].params[0].constant.v[0], 10.0, 1e-3);
+    AUREA_CHECK_NEAR(l->effects[1].params[0].constant.v[1], 20.0, 1e-3);
+    AUREA_CHECK_NEAR(l->effects[1].params[0].constant.v[2], 30.0, 1e-3);
+    expr::Diagnostic diag;
+    const u32 rot = static_cast<u32>(TrackProperty::RotationZ);
+    AUREA_CHECK(rig.e.set_expression(layer, rot, kInvalidIndex, 0,
+        "effect(\"Dropdown Menu Control\")(\"Menu\") * 10 + effect(\"3D Point Control\")(\"3D Point\")[2]", &diag).ok() && diag.ok);
+    Engine::ExpressionInfo info;
+    AUREA_CHECK(rig.e.query_expression(layer, rot, kInvalidIndex, 0, info) && info.exists);
+    if (!info.error.ok) std::printf("\n      %s", info.error.message.c_str());
+    AUREA_CHECK(info.error.ok);
+    AUREA_CHECK_NEAR(info.value, 60.0, 1e-3);
+}
+
+// AE reference batch C: Smear and Depth of Field import into the reconstructed
+// keys (Elasticity and Interpolation menus are 1-based in AE).
+AUREA_TEST(AeImport, AepBuildsEditableCompositionAndUndoPreservesExistingProject) {
+    std::string header(204, '\0');
+    header.replace(4, 4, be32(1024));
+    header.replace(8, 4, be32(30720));
+    header.replace(0x2c, 4, be32(61440));
+    header.replace(0x30, 4, be32(30720));
+    header.replace(0x8c, 4, be16(640) + be16(360));
+    std::string identity(84, '\0');
+    identity.replace(0, 2, be16(4));
+    identity.replace(16, 4, be32(7));
+    std::string timing(164, '\0');
+    timing.replace(0, 4, be32(18));
+    timing.replace(8, 4, be32(1));       // stretch numerator
+    timing.replace(12, 8, be32(15) + be32(60));
+    timing.replace(20, 8, be32(15) + be32(60));
+    timing.replace(28, 8, be32(75) + be32(60));
+    timing.replace(0x6c, 4, be32(1));
+    timing[0x26] = 2;                  // adjustment
+    timing[0x27] = 5;                  // video and effects
+    timing[0x63] = 6;                  // Screen
+    const auto position = prop_keys("Position", 2, {{7680, {10, 20}}, {23040, {110, 120}}}, 30720, true);
+    const auto transform = list("tdgp", tdmn("ADBE Position") + position);
+    const auto blur = effect("ADBE Gaussian Blur 2", "Gaussian Blur", {{"Blurriness", 1}},
+                             {{1, prop("Blurriness", 1, {12.0}, 30720)}});
+    const auto fx = list("tdgp", tdmn("ADBE Gaussian Blur 2") + blur);
+    const auto layer = list("Layr", chunk("ldta", timing) + chunk("Utf8", "Grade") +
+                                   list("tdgp", tdmn("ADBE Transform Group") + transform + tdmn("ADBE Effect Parade") + fx));
+    const auto item = list("Item", chunk("idta", identity) + chunk("Utf8", "AE timeline") + chunk("cdta", header) + layer);
+    const auto body = "Egg!" + list("Fold", item);
+    const auto file = "RIFX" + be32(static_cast<u32>(body.size())) + body;
+
+    AeRig rig;
+    const u64 existing = rig.shape();
+    AUREA_CHECK(!rig.e.import_ae_data(file.substr(0, file.size() - 1), "broken.aep", 0).ok);
+    AUREA_CHECK(!rig.e.import_ae_data("app.project.activeItem.layers.addNull();", "script.aep", 0).ok);
+    auto cyclic = file;
+    const usize layerTiming = cyclic.find("ldta");
+    AUREA_CHECK(layerTiming != std::string::npos);
+    if (layerTiming == std::string::npos) return;
+    cyclic.replace(layerTiming + 8 + 0x28, 4, be32(7));
+    // 1.0.8: o ciclo (a composição usa a si mesma) não recusa o projeto: a
+    // referência é cortada (aqui a camada é de ajuste e nem usa a fonte) e o
+    // resto entra. O ciclo numa camada comum está em AepOverOldLimitsImportsPartially.
+    const auto cycleReport = rig.e.import_ae_data(cyclic, "cycle.aep", 0);
+    if (!cycleReport.ok) dump(cycleReport);
+    AUREA_CHECK(cycleReport.ok);
+    AUREA_CHECK(rig.undo());
+    AUREA_CHECK_EQ(rig.comp()->layers().count(), 1u);
+    const auto report = rig.e.import_ae_data(file, "test.AEP", 0);
+    if (!report.ok || report.effects != 1) dump(report);
+    AUREA_CHECK(report.ok && report.kind == "aep");
+    AUREA_CHECK_EQ(report.layers, 1u);
+    AUREA_CHECK_EQ(report.effects, 1u);
+    AUREA_CHECK_EQ(rig.comp()->layers().count(), 2u);
+    const auto* wrapper = layer_named(rig, "AE timeline");
+    AUREA_CHECK(wrapper && wrapper->kind == LayerKind::Composition);
+    if (!wrapper) return;
+    const auto* child = rig.e.project()->timeline().composition(wrapper->nested.composition);
+    AUREA_CHECK(child && child->width() == 640 && child->height() == 360 && child->duration().value == 60);
+    if (!child) return;
+    AUREA_CHECK(child->transparent_background());
+    const auto* grade = child->layer(child->order().at(0));
+    AUREA_CHECK(grade && grade->kind == LayerKind::Adjustment && grade->blendMode == BlendMode::Screen);
+    if (!grade) return;
+    AUREA_CHECK(grade->start.value == 15 && grade->end.value == 45);
+    const Track* x = grade->tracks.find(TrackProperty::PositionX);
+    AUREA_CHECK(x && x->keys.size() == 2);
+    if (x && x->keys.size() == 2) {
+        AUREA_CHECK_EQ(x->keys[0].time.value, 0);
+        AUREA_CHECK_EQ(x->keys[1].time.value, 15);
+        AUREA_CHECK_NEAR(x->keys[1].value, 110, 1e-4);
+    }
+    AUREA_CHECK(rig.undo());
+    AUREA_CHECK(rig.L(existing));
+    AUREA_CHECK_EQ(rig.comp()->layers().count(), 1u);
+
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto directory = std::filesystem::temp_directory_path() / ("aurea-home-aep-" + std::to_string(stamp));
+    std::error_code ec;
+    const bool created = std::filesystem::create_directory(directory, ec);
+    AUREA_CHECK(created);
+    if (!created) return;
+    const auto input = directory / "grade.aep";
+    const auto output = directory / "Grade.aurea";
+    std::ofstream(input, std::ios::binary) << file;
+    const auto imported = Engine::import_ae_project_file(input.string().c_str(), output.string().c_str(), "Grade edit");
+    if (!imported.ok) dump(imported);
+    AUREA_CHECK(imported.ok && imported.layers == 1 && imported.effects == 1);
+    Project opened;
+    AUREA_CHECK(opened.load(output.string()).ok());
+    const auto* root = opened.timeline().composition(opened.timeline().root());
+    AUREA_CHECK_EQ(opened.timeline().composition_count(), 1u);
+    AUREA_CHECK(root && root->width() == 640 && root->height() == 360 && root->order().size() == 1);
+    AUREA_CHECK(root && root->transparent_background());
+    if (root && !root->order().empty()) {
+        const auto* adjustment = root->layer(root->order().at(0));
+        AUREA_CHECK(adjustment && adjustment->kind == LayerKind::Adjustment && adjustment->blendMode == BlendMode::Screen);
+    }
+    const auto saved = read_file(output);
+    AUREA_CHECK(!Engine::import_ae_project_file(input.string().c_str(), output.string().c_str(), "Replacement").ok);
+    AUREA_CHECK(read_file(output) == saved);
+
+    std::string mediaId(20, '\0');
+    mediaId.replace(0, 2, be16(7));
+    mediaId.replace(16, 4, be32(8));
+    std::string mediaInfo(0x66, '\0');
+    mediaInfo.replace(0x26, 8, be32(2) + be32(1));
+    mediaInfo.replace(0x64, 2, be16(1));
+    const auto footage = list("Item", chunk("idta", mediaId) + chunk("Utf8", "Narration.wav") +
+                 list("Pin ", chunk("sspc", mediaInfo) +
+                      list("Als2", chunk("alas", R"({"fullpath":"C:/OldProject/Footage/Narration.wav"})"))));
+    timing.replace(0x28, 4, be32(8));
+    timing[0x26] = 0;
+    timing[0x27] = 2;
+    const auto audio = list("Layr", chunk("ldta", timing));
+    const auto composition = list("Item", chunk("idta", identity) + chunk("Utf8", "Archive edit") + chunk("cdta", header) + audio);
+    const auto packedBody = "Egg!" + list("Fold", composition + footage);
+    const auto packedAep = "RIFX" + be32(static_cast<u32>(packedBody.size())) + packedBody;
+    const auto bundle = directory / "Edit.zip";
+    const auto writeZip = [&](const auto& records) {
+        std::unique_ptr<archive, decltype(&archive_write_free)> zip(archive_write_new(), archive_write_free);
+        if (!zip || archive_write_set_format_zip(zip.get()) != ARCHIVE_OK) return false;
+#ifdef _WIN32
+        if (archive_write_open_filename_w(zip.get(), bundle.c_str()) != ARCHIVE_OK) return false;
+#else
+        if (archive_write_open_filename(zip.get(), bundle.c_str()) != ARCHIVE_OK) return false;
+#endif
+        for (const auto& [name, content] : records) {
+            std::unique_ptr<archive_entry, decltype(&archive_entry_free)> entry(archive_entry_new(), archive_entry_free);
+            archive_entry_set_pathname(entry.get(), name);
+            archive_entry_set_filetype(entry.get(), AE_IFREG);
+            archive_entry_set_perm(entry.get(), 0644);
+            archive_entry_set_size(entry.get(), content.size());
+            if (archive_write_header(zip.get(), entry.get()) != ARCHIVE_OK ||
+                archive_write_data(zip.get(), content.data(), content.size()) != static_cast<la_ssize_t>(content.size())) return false;
+        }
+        return archive_write_close(zip.get()) == ARCHIVE_OK;
+    };
+    using ZipContents = std::vector<std::pair<const char*, std::string>>;
+    const std::string linkedBytes = "Original footage bytes";
+    AUREA_CHECK(writeZip(ZipContents{{"Collect/Edit.aep", packedAep}, {"Collect/Adobe After Effects Auto-Save/Old.aep", file},
+                                    {"Collect/Footage/narration.WAV", linkedBytes}, {"Alternate/Narration.wav", "Different take"}}));
+    const auto utf8Path = [](const std::filesystem::path& path) {
+        const auto bytes = path.u8string();
+        return std::string(bytes.begin(), bytes.end());
+    };
+    const auto bundlePath = utf8Path(bundle);
+    const auto bundleProject = directory / "Archive.aurea";
+    const auto fromZip = Engine::import_ae_project_file(bundlePath.c_str(), utf8Path(bundleProject).c_str(), "Archive");
+    if (!fromZip.ok) dump(fromZip);
+    AUREA_CHECK(fromZip.ok && fromZip.layers == 1 && fromZip.skipped.empty());
+    Project restored;
+    AUREA_CHECK(restored.load(utf8Path(bundleProject)).ok());
+    AUREA_CHECK_EQ(restored.asset_count(), 1u);
+    restored.for_each_asset([&](AssetId, const Asset& asset) {
+        AUREA_CHECK(asset.kind == AssetKind::Audio && asset.originalFilename == "Narration.wav");
+        AUREA_CHECK(read_file(std::filesystem::u8path(asset.sourcePath)) == linkedBytes);
+    });
+    const auto intoEditor = rig.e.import_ae_file(bundlePath.c_str(), 0);
+    AUREA_CHECK(intoEditor.ok && intoEditor.layers == 1 && intoEditor.skipped.empty());
+    AUREA_CHECK(rig.undo());
+    AUREA_CHECK(rig.L(existing));
+
+    AUREA_CHECK(writeZip(ZipContents{{"Footage/Narration.wav", linkedBytes}}));
+    const auto noProject = directory / "No project.aurea";
+    AUREA_CHECK(!Engine::import_ae_project_file(bundlePath.c_str(), utf8Path(noProject).c_str(), "Missing").ok);
+    AUREA_CHECK(!std::filesystem::exists(noProject));
+    const auto rejected = directory / "Rejected.aurea";
+    std::ofstream(input, std::ios::binary | std::ios::trunc) << cyclic;
+    AUREA_CHECK(Engine::import_ae_project_file(input.string().c_str(), rejected.string().c_str(), "Cycle").ok);
+    AUREA_CHECK(std::filesystem::exists(rejected));
+    AUREA_CHECK(rig.L(existing));
+    std::filesystem::remove_all(directory, ec);
+}
+
+AUREA_TEST(AeImport, OriginalProjectArchiveRoundTrips) {
+    const char* input = std::getenv("AUREA_AEP_ARCHIVE_SAMPLE");
+    const char* output = std::getenv("AUREA_AEP_ARCHIVE_OUTPUT");
+    if (!input || !output) return;
+    const auto report = Engine::import_ae_project_file(input, output, "Archive integration test");
+    dump(report);
+    AUREA_CHECK(report.ok && report.layers > 0 && report.effects > 0);
+    if (!report.ok) return;
+    Project restored;
+    AUREA_CHECK(restored.load(output).ok());
+    u32 linked = 0, missing = 0;
+    restored.for_each_asset([&](AssetId, const Asset& asset) {
+        if (asset.sourcePath.empty()) {
+            ++missing;
+        } else {
+            AUREA_CHECK(std::filesystem::file_size(std::filesystem::u8path(asset.sourcePath)) == asset.fileSizeBytes);
+            ++linked;
+        }
+    });
+    std::printf("\n  pacote: %u mídias vinculadas, %u ausentes\n", linked, missing);
+    AUREA_CHECK(linked > 0);
+}
+
+AUREA_TEST(AeImport, JawsRestoresAnimatedAlphaOnAForegroundSolid) {
+    AeRig rig;
+    const u64 solid = rig.shape();
+    const auto completion = prop_keys("Completion", 1, {{0, {1.0}}, {30720, {0.85}}}, 30720);
+    const auto height = prop("Height", 1, {0}, 30720);
+    const auto jaws = effect("CC Jaws", "CC Jaws",
+                             {{"Completion", 1}, {"Center", 1}, {"Direction", 1}, {"Height", 1}},
+                             {{1, completion}, {4, height}});
+    const auto input = ffx(30720, {{{{"ADBE Effect Parade", -1}, {"CC Jaws", 0}}, "CC Jaws"}}, {jaws});
+    const auto result = rig.e.import_ae_data(input, "Jaws.ffx", solid);
+    if (!result.ok || result.effects != 1) dump(result);
+    AUREA_CHECK(result.ok && result.effects == 1 && result.keyframes == 2);
+    const auto* layer = rig.L(solid);
+    AUREA_CHECK(layer && layer->effects.size() == 1);
+    if (!layer || layer->effects.size() != 1) return;
+    const auto& applied = layer->effects.front();
+    AUREA_CHECK_EQ(applied.type, effect_type_id(effect_keys::kJaws));
+    const u32 index = param_index(rig.e, effect_keys::kJaws, "completion");
+    const auto* track = rig.track(solid, TrackProperty::EffectParam, applied.id, param_track_key(index, 0));
+    AUREA_CHECK(track && track->keys.size() == 2);
+    if (track && track->keys.size() == 2) {
+        AUREA_CHECK_NEAR(track->sample(FrameIndex{0}), 100.0, 1e-4);
+        AUREA_CHECK_NEAR(track->sample(FrameIndex{30}), 85.0, 1e-4);
+    }
+}
+
+AUREA_TEST(AeImport, JsxSetParentWithJumpRejectsHierarchyCycles) {
+    AeRig rig;
+    constexpr auto script = R"JS(
+var c = app.project.activeItem;
+var a = c.layers.addNull();
+var b = c.layers.addNull();
+a.name = "First";
+b.name = "Second";
+a.setParentWithJump(b);
+b.setParentWithJump(a);
+)JS";
+    const auto result = rig.e.import_ae_data(script, "cycle.jsx", 0);
+    AUREA_CHECK_EQ(result.layers, 2u);
+    const auto* first = layer_named(rig, "First");
+    const auto* second = layer_named(rig, "Second");
+    AUREA_CHECK(first && second && first->parent.valid() && !second->parent.valid());
+}
+
+AUREA_TEST(AeImport, AepLabSampleImportsAndReopens) {
+    const char* path = std::getenv("AUREA_AEP_SAMPLE");
+    if (!path || !*path) return;
+    const auto source = std::filesystem::path(path);
+    const auto file = read_file(source);
+    ae::ProjectDocument doc;
+    std::string error;
+    const bool parsed = ae::parse_project(file, doc, error);
+    AUREA_CHECK_MSG(parsed, error.c_str());
+    if (!parsed) return;
+    const auto display = std::max_element(doc.comps.begin(), doc.comps.end(), [](const auto& a, const auto& b) {
+        return a.layers.size() < b.layers.size();
+    });
+    AeRig rig;
+    AUREA_CHECK(rig.e.new_project(display->width, display->height, display->fps, nullptr).ok());
+    const bool includeMedia = std::getenv("AUREA_AEP_INCLUDE_MEDIA") != nullptr;
+    std::vector<package::MediaFile> packageMedia;
+    if (includeMedia) for (const auto& item : doc.media) {
+        if (item.solid || item.filename.empty() || item.filename == "." || item.filename == "..") continue;
+        const std::u8string filename(item.filename.begin(), item.filename.end());
+        const auto local = source.parent_path() / std::filesystem::path(filename);
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(local, ec)) continue;
+        Asset asset;
+        asset.name = item.name;
+        asset.originalFilename = item.filename;
+        const auto utf8 = local.generic_u8string();
+        asset.sourcePath.assign(utf8.begin(), utf8.end());
+        asset.kind = item.width == 0 || item.height == 0 ? AssetKind::Audio : item.duration == 0 ? AssetKind::Image : AssetKind::Video;
+        asset.video.width = item.width;
+        asset.video.height = item.height;
+        asset.timebaseFps = item.fps > 0 ? item.fps : 30;
+        asset.video.fps = asset.timebaseFps;
+        asset.duration = FrameIndex{std::llround(item.duration * asset.timebaseFps)};
+        asset.video.frameCount = asset.duration;
+        asset.audio.channels = item.channels;
+        packageMedia.push_back({asset.sourcePath, asset.sourcePath, asset.originalFilename});
+        (void)rig.e.project()->add_asset(std::move(asset));
+    }
+    const auto report = rig.e.import_ae_data(file, u8name(source), 0);
+    dump(report);
+    AUREA_CHECK(report.ok && report.layers > 0 && report.effects > 0);
+    if (!report.ok) return;
+    if (const char* save = std::getenv("AUREA_AEP_OUTPUT"); save && *save) {
+        const std::filesystem::path out(save);
+        AUREA_CHECK(rig.e.save_project(save).ok());
+        std::ofstream(out.string() + ".json", std::ios::binary) << ae::report_json(report);
+        const auto layers = rig.comp()->layers().count();
+        AeRig reopened;
+        AUREA_CHECK(reopened.e.load_project(save).ok());
+        AUREA_CHECK_EQ(reopened.comp()->layers().count(), layers);
+        auto packaged = out;
+        packaged.replace_extension(".aureaproj");
+        package::ExportResult exportResult;
+        AUREA_CHECK(package::write_package(out.string(), packaged.string(), out.stem().string(), "1.0.7.1",
+                                           packageMedia, &exportResult).ok());
+        AUREA_CHECK_EQ(exportResult.included, static_cast<u32>(packageMedia.size()));
+        const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+        const auto temp = out.parent_path() / ("package-check-" + std::to_string(nonce));
+        std::error_code ec;
+        const bool created = std::filesystem::create_directory(temp, ec);
+        AUREA_CHECK(created);
+        if (!created) return;
+        const auto restored = temp / "project.aurea";
+        package::ImportResult importResult;
+        AUREA_CHECK(package::read_package(packaged.string(), restored.string(), (temp / "media").string(), importResult).ok());
+        AUREA_CHECK_EQ(importResult.relinked, static_cast<u32>(packageMedia.size()));
+        AUREA_CHECK(reopened.e.load_project(restored.string().c_str()).ok());
+        AUREA_CHECK_EQ(reopened.comp()->layers().count(), layers);
+        (void)std::filesystem::remove_all(temp, ec);
+    }
+}
+
+AUREA_TEST(AeImport, SmearAndDepthFieldImportIntoReferenceKeys) {
+    const char* src = R"JS(var fx = app.project.activeItem.selectedLayers[0].Effects.addProperty("ADBE SCHMEAR");
+fx.property(1).setValue(1);
+fx.property(2).setValue(2);
+fx.property(4).setValue(30);
+fx.property(5).setValue(1.5);
+fx.property(6).setValue(75);
+fx.property(7).setValue(5);
+fx.property(8).setValue(3);
+var dof = app.project.activeItem.selectedLayers[0].Effects.addProperty("ADBE DEPTH FIELD");
+dof.property(1).setValue(120);
+dof.property(2).setValue(8);
+dof.property(3).setValue(40);
+dof.property(4).setValue(25);
+)JS";
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const ae::ImportReport report = rig.e.import_ae_data(src, "batch-c.jsx", layer);
+    if (!report.ok) dump(report);
+    AUREA_CHECK(report.ok);
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(l && l->effects.size() == 2);
+    if (!l || l->effects.size() != 2) return;
+    constexpr const char* smear = "aurea.distort.smear_mask_reference";
+    constexpr const char* dof = "aurea.ai.depth_field_reference";
+    const auto& s = l->effects[0];
+    AUREA_CHECK_EQ(s.type, effect_type_id(smear));
+    AUREA_CHECK_NEAR(s.params[param_index(rig.e, smear, "source_mask")].constant.v[0], 1, 1e-6);
+    AUREA_CHECK_NEAR(s.params[param_index(rig.e, smear, "boundary_mask")].constant.v[0], 2, 1e-6);
+    AUREA_CHECK_NEAR(s.params[param_index(rig.e, smear, "mask_rotation")].constant.v[0], 30, 1e-6);
+    AUREA_CHECK_NEAR(s.params[param_index(rig.e, smear, "mask_scale")].constant.v[0], 1.5, 1e-6);
+    AUREA_CHECK_NEAR(s.params[param_index(rig.e, smear, "percent")].constant.v[0], 75, 1e-6);
+    AUREA_CHECK_EQ(s.params[param_index(rig.e, smear, "elasticity")].constant.as_enum(), 4u);
+    AUREA_CHECK_EQ(s.params[param_index(rig.e, smear, "interpolation")].constant.as_enum(), 2u);
+    const auto& d = l->effects[1];
+    AUREA_CHECK_EQ(d.type, effect_type_id(dof));
+    AUREA_CHECK_NEAR(d.params[param_index(rig.e, dof, "focal_plane")].constant.v[0], 120, 1e-6);
+    AUREA_CHECK_NEAR(d.params[param_index(rig.e, dof, "max_radius")].constant.v[0], 8, 1e-6);
+    AUREA_CHECK_NEAR(d.params[param_index(rig.e, dof, "focal_thickness")].constant.v[0], 40, 1e-6);
+    AUREA_CHECK_NEAR(d.params[param_index(rig.e, dof, "focal_bias")].constant.v[0], 25, 1e-6);
+}
+
+// =============================================================================
+// 1.0.8: importar tudo do AE (sem recusar o projeto inteiro)
+// =============================================================================
+
+namespace {
+std::string aep_comp(u32 id, const std::string& name, u32 w, u32 h, const std::string& layers) {
+    std::string header(204, '\0');
+    header.replace(4, 4, be32(1024));
+    header.replace(8, 4, be32(30720));      // 30 fps
+    header.replace(0x2c, 4, be32(61440));   // 2 s
+    header.replace(0x30, 4, be32(30720));
+    header.replace(0x8c, 4, be16(w) + be16(h));
+    std::string identity(84, '\0');
+    identity.replace(0, 2, be16(4));
+    identity.replace(16, 4, be32(id));
+    return list("Item", chunk("idta", identity) + chunk("Utf8", name) + chunk("cdta", header) + layers);
+}
+std::string aep_layer(u32 id, const std::string& name, u32 source, u8 flagsB) {
+    std::string timing(164, '\0');
+    timing.replace(0, 4, be32(id));
+    timing.replace(8, 4, be32(1));
+    timing.replace(12, 8, be32(0) + be32(60));
+    timing.replace(20, 8, be32(0) + be32(60));
+    timing.replace(28, 8, be32(120) + be32(60));
+    timing.replace(0x28, 4, be32(source));
+    timing.replace(0x6c, 4, be32(1));
+    timing[0x26] = static_cast<char>(flagsB);
+    timing[0x27] = 1;
+    return list("Layr", chunk("ldta", timing) + chunk("Utf8", name));
+}
+std::string aep_file(const std::string& items) {
+    const auto body = "Egg!" + list("Fold", items);
+    return "RIFX" + be32(static_cast<u32>(body.size())) + body;
+}
+std::string u8path(const std::filesystem::path& p) {
+    const auto s = p.u8string();
+    return std::string(s.begin(), s.end());
+}
+} // namespace
+
+AUREA_TEST(AeImport, AepDetectedByHeaderWithoutExtension) {
+    const std::string file = aep_file(aep_comp(7, "Edit", 640, 360, aep_layer(1, "Nulo", 0, 0x80)));
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto directory = std::filesystem::temp_directory_path() / ("aurea-ae-sniff-" + std::to_string(stamp));
+    std::error_code ec;
+    AUREA_CHECK(std::filesystem::create_directory(directory, ec));
+    // Nome de URI do Android, sem extensão: o RIFX+Egg! decide.
+    const auto bare = directory / "msf_1000123";
+    std::ofstream(bare, std::ios::binary) << file;
+    const auto fromBare = Engine::import_ae_project_file(u8path(bare).c_str(), u8path(directory / "A.aurea").c_str(), "A");
+    if (!fromBare.ok) dump(fromBare);
+    AUREA_CHECK(fromBare.ok && fromBare.layers == 1);
+    AUREA_CHECK(ae::report_json(fromBare).find("\"messageKey\":\"ae_msg_ok_aep\"") != std::string::npos);
+    // Modelo do AE (.aet): o mesmo formato.
+    const auto templ = directory / "Modelo.aet";
+    std::ofstream(templ, std::ios::binary) << file;
+    AUREA_CHECK(Engine::import_ae_project_file(u8path(templ).c_str(), u8path(directory / "B.aurea").c_str(), "B").ok);
+    // ZIP sem extensão (o PK decide) com o .aep dentro.
+    const auto zipped = directory / "document";
+    {
+        std::unique_ptr<archive, decltype(&archive_write_free)> zip(archive_write_new(), archive_write_free);
+        AUREA_CHECK(zip && archive_write_set_format_zip(zip.get()) == ARCHIVE_OK);
+#ifdef _WIN32
+        AUREA_CHECK(archive_write_open_filename_w(zip.get(), zipped.c_str()) == ARCHIVE_OK);
+#else
+        AUREA_CHECK(archive_write_open_filename(zip.get(), zipped.c_str()) == ARCHIVE_OK);
+#endif
+        std::unique_ptr<archive_entry, decltype(&archive_entry_free)> entry(archive_entry_new(), archive_entry_free);
+        archive_entry_set_pathname(entry.get(), "Pasta/Edit.aep");
+        archive_entry_set_filetype(entry.get(), AE_IFREG);
+        archive_entry_set_perm(entry.get(), 0644);
+        archive_entry_set_size(entry.get(), static_cast<la_int64_t>(file.size()));
+        AUREA_CHECK(archive_write_header(zip.get(), entry.get()) == ARCHIVE_OK);
+        AUREA_CHECK(archive_write_data(zip.get(), file.data(), file.size()) == static_cast<la_ssize_t>(file.size()));
+        AUREA_CHECK(archive_write_close(zip.get()) == ARCHIVE_OK);
+    }
+    const auto fromZip = Engine::import_ae_project_file(u8path(zipped).c_str(), u8path(directory / "C.aurea").c_str(), "C");
+    if (!fromZip.ok) dump(fromZip);
+    AUREA_CHECK(fromZip.ok && fromZip.layers == 1);
+    // Texto qualquer sem extensão: recusa com mensagem e código para traduzir.
+    const auto text = directory / "notes";
+    std::ofstream(text, std::ios::binary) << "isto não é um projeto";
+    const auto refused = Engine::import_ae_project_file(u8path(text).c_str(), u8path(directory / "D.aurea").c_str(), "D");
+    AUREA_CHECK(!refused.ok && !refused.message.empty());
+    AUREA_CHECK(ae::report_json(refused).find("\"messageKey\":\"ae_err_choose_project\"") != std::string::npos);
+    std::filesystem::remove_all(directory, ec);
+}
+
+AUREA_TEST(AeImport, AepOverOldLimitsImportsPartially) {
+    // 1100 camadas numa pré-composição usada 5 vezes (5500 camadas somadas:
+    // antes passava do teto de 4096 e de 1024 camadas por projeto) e itens
+    // malformados que agora ficam de fora sem derrubar o resto.
+    std::string inner;
+    for (u32 i = 1; i <= 1100; ++i) inner += aep_layer(i, "N" + std::to_string(i), 0, 0x80);
+    std::string main;
+    for (u32 i = 1; i <= 5; ++i) main += aep_layer(i, "Uso " + std::to_string(i), 8, 0);
+    main += list("Layr", chunk("ldta", std::string(40, '\0')) + chunk("Utf8", "Quebrada"));
+    main += aep_layer(5, "Repetida", 0, 0x80);
+    std::string brokenIdentity(84, '\0');
+    brokenIdentity.replace(0, 2, be16(4));
+    brokenIdentity.replace(16, 4, be32(10));
+    const std::string broken = list("Item", chunk("idta", brokenIdentity) + chunk("Utf8", "Sem dados") +
+                                            chunk("cdta", std::string(16, '\0')));
+    const std::string file = aep_file(aep_comp(7, "Principal", 640, 360, main) + aep_comp(8, "Interna", 640, 360, inner) +
+                                      aep_comp(9, "Panorama", 9000, 100, aep_layer(1, "Nulo", 0, 0x80)) + broken +
+                                      aep_comp(11, "Laço", 320, 180, aep_layer(1, "Eu mesma", 11, 0)));
+    ae::ProjectDocument doc;
+    std::string error;
+    AUREA_CHECK(ae::parse_project(file, doc, error));
+    AUREA_CHECK_EQ(doc.comps.size(), 4u);
+
+    AeRig rig;
+    (void)rig.shape();
+    const auto report = rig.e.import_ae_data(file, "grande.aep", 0);
+    if (!report.ok) dump(report);
+    AUREA_CHECK(report.ok);
+    AUREA_CHECK_EQ(report.layers, 1100u + 5u + 1u + 1u);
+    AUREA_CHECK(has_item(report.skipped, "dados de camada incompletos"));
+    AUREA_CHECK(has_item(report.skipped, "identificador de camada repetido"));
+    AUREA_CHECK(has_item(report.skipped, "dados de composição incompletos"));
+    AUREA_CHECK(has_item(report.skipped, "ciclo"));
+    AUREA_CHECK(has_item(report.notes, "reduzida"));
+    // Três composições de cima (Principal, Panorama, Laço) entram na edição aberta.
+    AUREA_CHECK_EQ(rig.comp()->layers().count(), 4u);
+    const Layer* wide = layer_named(rig, "Panorama");
+    AUREA_CHECK(wide && wide->kind == LayerKind::Composition);
+    if (wide) {
+        const auto* panorama = rig.e.project()->timeline().composition(wide->nested.composition);
+        AUREA_CHECK(panorama && panorama->width() == 8192 && panorama->height() == 91);
+    }
+    const Layer* top = layer_named(rig, "Principal");
+    AUREA_CHECK(top && top->kind == LayerKind::Composition);
+    if (top) {
+        const auto* principal = rig.e.project()->timeline().composition(top->nested.composition);
+        AUREA_CHECK(principal && principal->layers().count() == 5u);
+    }
+}
+
+AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
+    struct Case { const char* match; const char* name; const char* key; };
+    const Case cases[] = {
+        {"S_Glow", "S_Glow", "aurea.light.chromatic_halo"},
+        {"S_GlowAura", "S_GlowAura", "aurea.light.spectral_aura"},
+        {"S_GlowRings", "S_GlowRings", "aurea.light.glow_rings"},
+        {"S_GlowDarks", "S_GlowDarks", "aurea.light.shadow_halo"},
+        {"S_GlowEdges", "S_GlowEdges", "aurea.light.outline_halo"},
+        {"S_GlowRainbow", "S_GlowRainbow", "aurea.light.rainbow_halo"},
+        {"S_UltraGlow", "S_UltraGlow", "aurea.light.multiscale_glow"},
+        {"S_FilmDamage", "S_FilmDamage", "aurea.stylize.photochemical_film_damage"},
+        {"S_Vignette", "S_Vignette", "aurea.stylize.optical_vignette"},
+        {"S_Flicker", "S_Flicker", "aurea.motion.flicker"},
+        {"S_DissolveShake", "S_DissolveShake", "aurea.glitch.dissolve_shake"},
+        {"S_DuoTone", "S_DuoTone", "aurea.color.duotone"},
+        {"ADBE Lumetri", "Lumetri Color", "aurea.color.grade"},
+        {"MB LookSuite3", "Looks", "aurea.color.looks"},
+        {"RSMB", "RSMB", "aurea.time.flow_motion_blur"},
+        {"CROSSPHERE_Bokeh", "Bokeh", "aurea.blur.lens"},
+        {"FilmConvert Nitrate", "FilmConvert Nitrate", "aurea.stylize.film_profile_grain"},
+        {"ADBE CurvesCustom", "Curves", "aurea.color.curves"},
+        // matchName desconhecido de outra versão: o nome no painel decide.
+        {"REVisionEffects Twixtor Pro 8", "Twixtor Pro", "aurea.time.flow_retime"},
+    };
+    const u32 ts = 24000;
+    for (const Case& c : cases) {
+        const std::string fx = effect(c.match, c.name, {{"Amount", 2}}, {{1, prop("", 1, {37.0}, ts)}});
+        const std::string file = ffx(ts, {{{{"ADBE Effect Parade", -1}, {c.match, 0}}, c.name}}, {fx});
+        AeRig rig;
+        const u64 layer = rig.shape();
+        const ae::ImportReport r = rig.e.import_ae_data(file, "plugin.ffx", layer);
+        const Layer* l = rig.L(layer);
+        const bool mapped = r.ok && r.skipped.empty() && l && l->effects.size() == 1 &&
+                            l->effects[0].type == effect_type_id(c.key);
+        if (!mapped) { std::printf("\n      %s -> %s", c.match, c.key); dump(r); }
+        AUREA_CHECK(mapped);
+        AUREA_CHECK(!r.notes.empty());
+        if (std::string_view(c.key) == "aurea.time.flow_retime" && mapped)
+            AUREA_CHECK_NEAR(l->effects[0].params[param_index(rig.e, c.key, "speed")].constant.v[0], 100.0, 1e-4);
+    }
+    // Unsharp Mask do AE: limiar em níveis (0..255) vira % do Aurea.
+    const std::string unsharp = effect("ADBE Unsharp Mask2", "Unsharp Mask", {{"Amount", 2}, {"Radius", 2}, {"Threshold", 2}},
+                                       {{1, prop("", 1, {150.0}, ts)}, {2, prop("", 1, {3.0}, ts)}, {3, prop("", 1, {255.0}, ts)}});
+    const std::string file = ffx(ts, {{{{"ADBE Effect Parade", -1}, {"ADBE Unsharp Mask2", 0}}, "Unsharp"}}, {unsharp});
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const auto r = rig.e.import_ae_data(file, "unsharp.ffx", layer);
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(r.ok && l && l->effects.size() == 1);
+    if (l && l->effects.size() == 1) {
+        const char* key = "aurea.blur.unsharp";
+        AUREA_CHECK_EQ(l->effects[0].type, effect_type_id(key));
+        AUREA_CHECK_NEAR(l->effects[0].params[param_index(rig.e, key, "amount")].constant.v[0], 150.0, 1e-3);
+        AUREA_CHECK_NEAR(l->effects[0].params[param_index(rig.e, key, "radius")].constant.v[0], 3.0, 1e-3);
+        AUREA_CHECK_NEAR(l->effects[0].params[param_index(rig.e, key, "threshold")].constant.v[0], 100.0, 1e-3);
+    }
+    // Relatório traduzível: a nota dos parâmetros aproximados tem código.
+    const std::string fx = effect("S_Glow", "S_Glow", {{"Amount", 2}}, {{1, prop("", 1, {1.0}, ts)}});
+    AeRig other;
+    const u64 glowLayer = other.shape();
+    const auto glow = other.e.import_ae_data(ffx(ts, {{{{"ADBE Effect Parade", -1}, {"S_Glow", 0}}, "S_Glow"}}, {fx}), "g.ffx", glowLayer);
+    const std::string json = ae::report_json(glow);
+    AUREA_CHECK(json.find("\"reasonKey\":\"ae_reason_params_approx\"") != std::string::npos);
+    AUREA_CHECK(json.find("\"messageKey\":\"ae_msg_ok_ffx\"") != std::string::npos);
+}
+
+AUREA_TEST(AeImport, AepReportedEffectsKeepNativeParametersAndKeyframes) {
+    constexpr u32 ts = 30720;
+    std::string stack;
+    const auto append = [&](const char* match, const char* name,
+                            const std::vector<std::pair<std::string, u8>>& definitions,
+                            const std::vector<std::pair<u32, std::string>>& values) {
+        stack += tdmn(match) + effect(match, name, definitions, values);
+    };
+    append("ADBE Upscale", "Detail-preserving Upscale", {},
+           {{1, prop("Scale", 1, {250}, ts)}, {7, prop_keys("Detail", 1, {{ts, {80}}}, ts)}});
+    append("BCC6LensBlur", "BCC Lens Blur OBS", {{"Iris Scale", 2}},
+           {{1, prop("", 1, {18}, ts)}, {77, prop("Mix with Original", 1, {25}, ts)}});
+    append("S_Shake", "S_Shake", {},
+           {{2, prop("Mask from Layer", 1, {0}, ts)}, {69, prop("Z Rand Amp", 1, {35}, ts)},
+            {110, prop("Stillness", 1, {.4}, ts)}, {111, prop("Twitch Frequency", 1, {3}, ts)},
+            {113, prop("Drift", 1, {.6}, ts)}, {114, prop("Center Bias", 1, {.2}, ts)},
+            {239, prop("Load Preset", 1, {0}, ts)}, {252, prop("X Shake", 1, {0}, ts)}});
+    append("Videocopilot Twitch", "Twitch", {},
+           {{8, prop("Slide", 1, {1}, ts)}, {45, prop_keys("Slide Amount", 1, {{0, {10}}, {ts, {80}}}, ts)},
+            {78, prop("Scale Origin", 2, {.25, .75}, ts, 1, true)}});
+    append("S_HueSatBright", "S_HueSatBright", {},
+           {{50, prop("Hue Shift", 1, {.25}, ts)}, {71, prop("Saturation", 1, {1.6}, ts)},
+            {72, prop("Brightness", 1, {.8}, ts)}});
+    // A vendor revision changes the effect match name and parameter IDs.
+    append("BCC Direction Blur Vendor", "BCC Directional Blur OBSOLETE", {},
+           {{92, prop("Blur Amount", 1, {42}, ts)}, {82, prop("Angle", 1, {63}, ts)},
+            {62, prop("Mix with Original", 1, {12}, ts)}});
+    append("BCC3Linear Luma Key", "BCC Linear Luma Key OBSOLETE", {},
+           {{5, prop_keys("", 1, {{0, {0}}, {ts, {255}}}, ts)}});
+    append("S_GlowDist", "GlowDist", {},
+           {{50, prop("Brightness", 1, {1.2}, ts)}, {51, prop("Glow Width", 1, {.2}, ts)},
+            {52, prop("Threshold", 1, {.65}, ts)}, {53, prop("Width Blue", 1, {1.7}, ts)}});
+    std::string timing(164, '\0');
+    timing.replace(0, 4, be32(18));
+    timing.replace(8, 4, be32(1));
+    timing.replace(12, 8, be32(0) + be32(60));
+    timing.replace(20, 8, be32(0) + be32(60));
+    timing.replace(28, 8, be32(120) + be32(60));
+    timing.replace(0x6c, 4, be32(1));
+    timing[0x26] = 2;
+    timing[0x27] = 5;
+    const auto layer = list("Layr", chunk("ldta", timing) + chunk("Utf8", "Effects") +
+        list("tdgp", tdmn("ADBE Effect Parade") + list("tdgp", stack)));
+    const auto file = aep_file(aep_comp(7, "Imported stack", 640, 360, layer));
+
+    AeRig rig;
+    const auto report = rig.e.import_ae_data(file, "reported.aep", 0);
+    if (!report.ok || !report.skipped.empty()) dump(report);
+    AUREA_CHECK(report.ok && report.skipped.empty());
+    AUREA_CHECK_EQ(report.effects, 8u);
+    const auto* wrapper = layer_named(rig, "Imported stack");
+    AUREA_CHECK(wrapper != nullptr);
+    if (!wrapper) return;
+    const auto* inner = rig.e.project()->timeline().composition(wrapper->nested.composition);
+    const auto* target = inner ? inner->layer(inner->order().at(0)) : nullptr;
+    AUREA_CHECK(target && target->effects.size() == 8);
+    if (!target || target->effects.size() != 8) return;
+    const char* keys[] = {"aurea.distort.upscale_reference", "aurea.blur.lens", effect_keys::kShake,
+                          "aurea.motion.twitch_reference", effect_keys::kHueSaturation, "aurea.blur.photographic_direction",
+                          effect_keys::kLumaKey, "aurea.light.displaced_halo"};
+    for (usize i = 0; i < std::size(keys); ++i) AUREA_CHECK_EQ(target->effects[i].type, effect_type_id(keys[i]));
+    const auto constant = [&](u32 index, const char* parameter, u32 channel = 0) {
+        const u32 param = param_index(rig.e, keys[index], parameter);
+        const auto& params = target->effects[index].params;
+        return param < params.size() ? params[param].constant.v[channel] : -999.0f;
+    };
+    const auto track = [&](u32 index, const char* parameter) {
+        const u32 param = param_index(rig.e, keys[index], parameter);
+        return target->tracks.find(TrackProperty::EffectParam, target->effects[index].id, param_track_key(param, 0));
+    };
+    AUREA_CHECK_NEAR(constant(0, "scale"), 250, 1e-5);
+    const Track* detail = track(0, "detail");
+    AUREA_CHECK(detail && detail->keys.size() == 1 && detail->keys.front().value == 80);
+    AUREA_CHECK_NEAR(constant(1, "radius"), 18, 1e-5);
+    AUREA_CHECK_NEAR(constant(1, "mix"), 75, 1e-5);
+    AUREA_CHECK_NEAR(constant(2, "zoom"), 35, 1e-5);
+    AUREA_CHECK_NEAR(constant(2, "stillness"), 40, 1e-5);
+    AUREA_CHECK_NEAR(constant(2, "twitch_frequency"), 3, 1e-5);
+    AUREA_CHECK_NEAR(constant(2, "drift"), 60, 1e-5);
+    AUREA_CHECK_NEAR(constant(2, "center_bias"), 20, 1e-5);
+    AUREA_CHECK_NEAR(constant(3, "slide_enabled"), 1, 1e-5);
+    AUREA_CHECK_NEAR(constant(3, "scale_origin", 0), .25, 1e-5);
+    AUREA_CHECK_NEAR(constant(3, "scale_origin", 1), .75, 1e-5);
+    const Track* slide = track(3, "slide_amount");
+    AUREA_CHECK(slide && slide->keys.size() == 2 && slide->keys.back().value == 80);
+    AUREA_CHECK_NEAR(constant(4, "hue"), 90, 1e-5);
+    AUREA_CHECK_NEAR(constant(4, "chroma_scale"), 1.6, 1e-5);
+    AUREA_CHECK_NEAR(constant(4, "brightness_gain"), .8, 1e-5);
+    AUREA_CHECK_NEAR(constant(5, "amount"), 42, 1e-5);
+    AUREA_CHECK_NEAR(constant(5, "angle"), 63, 1e-5);
+    AUREA_CHECK_NEAR(constant(5, "mix_source"), 12, 1e-5);
+    const Track* luma = track(6, "threshold");
+    AUREA_CHECK(luma && luma->keys.size() == 2);
+    if (luma && luma->keys.size() == 2) AUREA_CHECK_NEAR(luma->keys.back().value, 100, 1e-5);
+    AUREA_CHECK_NEAR(constant(7, "brightness"), 1.2, 1e-5);
+    AUREA_CHECK_NEAR(constant(7, "width"), .2, 1e-5);
+    AUREA_CHECK_NEAR(constant(7, "threshold"), 65, 1e-5);
+    AUREA_CHECK_NEAR(constant(7, "width_blue"), 1.7, 1e-5);
 }

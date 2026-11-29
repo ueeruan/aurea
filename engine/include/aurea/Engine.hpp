@@ -27,6 +27,8 @@
 #include "aurea/text/Captions.hpp"
 #include "aurea/effects/CubeLut.hpp"
 #include "aurea/project/AeImport.hpp"
+
+namespace aurea::ae { struct ProjectImportMedia; }
 #include "aurea/project/AlightMotion.hpp"
 #include "aurea/project/Presets.hpp"
 #include "aurea/project/ProjectPackage.hpp"
@@ -68,6 +70,7 @@
 #include "aurea/render/PreviewCachePolicy.hpp"
 #include "aurea/render/PreRender.hpp"
 #include "aurea/render/PreRenderCache.hpp"
+#include "aurea/render/PreRenderPlan.hpp"
 #include "aurea/hyper/Hyper.hpp"
 
 #include <array>
@@ -234,8 +237,11 @@ struct EngineConfig {
     /// the device budget; a single frame exceeding it fails before allocation.
     u64 exportFrameQueueBudgetBytes = 0;
     ExportExecutionProfile exportExecutionProfile = ExportExecutionProfile::Balanced;
+    /// Mobile composition video uses a single NV12 handoff, with a bounded
+    /// software fallback and exact source frames.
+    bool usePortableCompositionExport = false;
     /// Staged bounded 3D exposure path, retaining the original route.
-    bool enableBoundedSceneExposure = false;
+    bool enableBoundedSceneExposure = true;
     /// Admit transient targets against tracked GPU residency and known cache
     /// backing within the existing device budget, instead of a fixed half share.
     /// Other platforms retain the legacy policy until device validation.
@@ -284,10 +290,12 @@ struct EngineConfig {
     bool enablePackedYuvExport = false;
     /// Export direto na Surface do encoder (Android, degrau surface-direct da
     /// escada): a composição sai em R'G'B' num AHardwareBuffer que a Surface
-    /// recebe sem readback. DESLIGADO até ser validado em aparelho
-    /// (docs/architecture/EXPORT_SURFACE_DIRETO_2026-10-15.md); no Android
-    /// também liga com `adb shell setprop debug.aurea.enc.direct 1`.
-    bool enableDirectSurfaceExport = false;
+    /// recebe sem readback nem a dupla conversão de cor
+    /// (docs/architecture/EXPORT_SURFACE_DIRETO_2026-10-15.md). LIGADO: o
+    /// degrau tem período de teste (1o quadro conferido) e cai para a Surface
+    /// NV12 sem perder quadro; o aparelho lembra o degrau que falhou (memória
+    /// da escada). `adb shell setprop debug.aurea.enc.direct 0` desliga.
+    bool enableDirectSurfaceExport = true;
     /// Deadline for a submitted export/startup GPU fence. Zero = 120 seconds.
     u32 exportGpuTimeoutMs = 0;
     /// 0.5.2 (E4): a partida do export espera o renderMutex_ (a prévia
@@ -375,6 +383,11 @@ struct ModelImportReport {
 struct VideoImport {
     std::string sourcePath;    ///< caminho, ou "fd:<n>" no Android
     std::string displayName;
+    /// 1.0.2: `sourcePath` é um TRECHO do original (import_trimmed_media) que
+    /// começa neste instante da régua do original (µs). 0 = arquivo inteiro.
+    i64 windowStartUs = 0;
+    /// De onde o trecho veio (URI da galeria, id do PHAsset). Vazio = sem origem.
+    std::string originRef;
 };
 
 /// Pedido de importação de SEQUÊNCIA DE IMAGENS (ImageSequence.hpp). Os
@@ -420,6 +433,8 @@ public:
     /// entram. Qualquer thread. Devolve o relatório (bytes por estágio; os de
     /// GPU medidos no backend).
     MemoryManager::TrimReport trim_memory(i32 osLevel) noexcept;
+    /// Platform samples are supplied at most once per second. Any thread.
+    void report_memory_headroom(u64 availableBytes, u64 criticalBytes, bool lowMemory) noexcept;
     /// Classe de memória LOW (RAM total até ~4 GB): prévia guardada até 32 MiB,
     /// sombra do preview até 2048, cache do Roto Brush pela metade.
     [[nodiscard]] bool low_memory_device() const noexcept;
@@ -532,6 +547,12 @@ public:
     /// topo, a partir do início. Sendo o primeiro conteúdo, a composição adota
     /// a duração do som.
     [[nodiscard]] Result<u64> import_audio(const VideoImport& request) noexcept;
+    /// 1.0.2 "importar só o trecho cortado": remuxa [inUs − folga, outUs + folga]
+    /// de `source` para `destination` (cópia de pacotes; media/MediaCut.hpp).
+    /// `marginUs` < 0 = a política (max(2 s, 5% do trecho)). Não mexe no projeto;
+    /// roda em qualquer thread. Devolve o início da janela (µs, régua do original).
+    [[nodiscard]] static Result<i64> cut_media(const std::string& source, const std::string& destination,
+                                               i64 inUs, i64 outUs, i64 marginUs = -1) noexcept;
     /// Sequência de imagens (EngineImageSequence.cpp): acha o padrão
     /// (prefixo, dígitos, sufixo), a numeração, os quadros ausentes, tamanho,
     /// alfa, profundidade e o fps sugerido. Não muda o projeto. Um .zip é
@@ -557,9 +578,13 @@ public:
     /// máscaras e tempo. A mídia nova ocupa a MESMA caixa na tela (cabe dentro
     /// da antiga; âncora e máscaras acompanham na proporção). Vídeo novo mais
     /// curto que o trecho encurta o fim. Um passo de desfazer. Devolve o id.
-    [[nodiscard]] Result<u64> replace_layer_video(u64 layerId, const VideoImport& request) noexcept;
+    [[nodiscard]] Result<u64> replace_layer_video(u64 layerId, const VideoImport& request,
+                                                   bool verifyUpgrade = false) noexcept;
     [[nodiscard]] Result<u64> replace_layer_image(u64 layerId, const u8* rgba, u32 width, u32 height,
-                                                  const char* name, const char* sourcePath, u8 orientation = 1) noexcept;
+                                                  const char* name, const char* sourcePath, u8 orientation = 1,
+                                                  usize rowBytes = 0) noexcept;
+    [[nodiscard]] Result<u64> replace_layer_image_pixels(u64 layerId, ImagePixels&& rgba,
+                                                         const char* name, const char* sourcePath) noexcept;
     /// Arquivo de origem da camada de vídeo, áudio ou imagem (caminho legível
     /// neste aparelho ou URI). Vazio = sem arquivo. É o "Informações da mídia".
     [[nodiscard]] std::string layer_source_path(u64 layerId) noexcept;
@@ -681,6 +706,30 @@ public:
     /// branco — pronta para o modo de pontos), 1 retângulo, 2 elipse,
     /// 3 polígono, 4 estrela. Do cabeçote até o fim.
     [[nodiscard]] Result<u64> add_vector_layer(u32 preset) noexcept;
+    // --- Lote X: árvore de formas do After Effects (EngineVectorTree.cpp) --------
+    /// As linhas da árvore do conteúdo da camada vetorial (o painel do Aurea PC):
+    /// [versão do fluxo (1), nº de linhas] e, por linha, [profundidade, tipo
+    /// (VectorItemKind), n-ésimo do tipo no grupo dono, posição na ordem do grupo
+    /// dono, ligado, nº de valores, valores…] (campos por tipo em
+    /// vector/VectorTree.hpp). `names` = o nome de cada linha de GRUPO, um por linha.
+    bool vector_tree(u64 layerId, std::vector<f32>& out, std::string& names) noexcept;
+    /// Operações de `vector_tree_edit`. `path`/`depth` = o grupo dono: índices do
+    /// primeiro nível até ele ([2] = o 3º grupo; [2, 0] = o 1º grupo de dentro dele).
+    static constexpr u32 kVectorTreeAdd = 0;          ///< a = tipo, b = posição na ordem, c = variante (tipo do caminho/operador), name = nome do grupo
+    static constexpr u32 kVectorTreeRemove = 1;       ///< a = posição
+    static constexpr u32 kVectorTreeMove = 2;         ///< a = de, b = para (posições na ordem)
+    static constexpr u32 kVectorTreeEnable = 3;       ///< a = posição, b = 0/1
+    static constexpr u32 kVectorTreeValues = 4;       ///< a = posição, values = campos do item
+    static constexpr u32 kVectorTreeRename = 5;       ///< name = nome novo do grupo do caminho
+    static constexpr u32 kVectorTreeGroupValues = 6;  ///< values = transform do grupo do caminho (10 campos, com inclinação e eixo)
+    static constexpr u32 kVectorTreeFreeOrder = 7;    ///< a = 1 passa o grupo para a ordem livre (o desenho não muda); 0 volta, se puder
+    static constexpr u32 kVectorTreeAddGroup = 8;     ///< grupo novo (vazio) no primeiro nível; name = nome
+    /// Edita o conteúdo de um grupo na ordem do After Effects (um operador vale
+    /// para o que está ACIMA dele; quem está em cima é desenhado por cima). Um
+    /// passo de desfazer (`continuing` junta um arrasto). As trilhas dos caminhos
+    /// e operadores do primeiro nível acompanham os itens. Falso = recusado.
+    bool vector_tree_edit(u64 layerId, const u32* path, u32 depth, u32 op, u32 a, u32 b, u32 c,
+                          const f32* values, u32 count, const char* name, bool continuing) noexcept;
     /// Documento inteiro (vector::encode_document) e nomes dos grupos.
     bool vector_document(u64 layerId, std::vector<f32>& out, std::string& names) noexcept;
     /// Substitui o documento. Mesmo nº de grupos (a estrutura muda pelas
@@ -688,8 +737,30 @@ public:
     bool set_vector_document(u64 layerId, const f32* data, usize count, const std::string& names, bool continuing) noexcept;
     /// Caminho avaliado no cabeçote (morph e paramétrico resolvidos), no espaço
     /// do grupo, precedido da afim grupo → composição (a b c d tx ty) e de
-    /// flags (bit0 livre, bit1 tem keyframes de forma, bit2 keyframe no cabeçote).
+    /// flags (bit0 livre, bit1 tem keyframes de forma, bit2 keyframe no cabeçote,
+    /// bit3 camada 3D). Com o bit3, a conta é PROJETIVA (a câmera que o palco
+    /// mostra): a afim vem escalada para w = 1 no centro do caminho e os 3
+    /// últimos floats são a linha de perspectiva (w = w0·x + w1·y + w2; dividir
+    /// por ela; w ≤ 0 = atrás da câmera).
     bool vector_path_at(u64 layerId, u32 group, u32 path, std::vector<f32>& out) noexcept;
+    /// Pontos 3D no palco (EngineVector3D.cpp): cada vértice e as duas alças do
+    /// caminho projetados pela câmera do palco (a ativa, ou a de navegação da
+    /// Cena 3D). Cabeçalho [nº de pontos, 3D (0/1), fechado (0/1)] e, por ponto,
+    /// kVectorStageFloats: x, y, visível, xEntrada, yEntrada, visível, xSaída,
+    /// ySaída, visível (px da composição; visível 0 = atrás da câmera).
+    static constexpr u32 kVectorStageFloats = 9;
+    bool vector_path_stage_points(u64 layerId, u32 group, u32 path, std::vector<f32>& out) noexcept;
+    /// Composição → grupo pelo PLANO da camada: raio da câmera do palco × plano
+    /// (2D: a inversa da afim). Falso = plano de lado para a câmera ou atrás dela.
+    bool vector_path_unproject(u64 layerId, u32 group, f32 compX, f32 compY, Vec2& out) noexcept;
+    /// Arrasto no palco de pontos (`handle` 0; `indices` = os pontos) ou de uma
+    /// alça (1 entrada, 2 saída; `indices[0]` = o ponto) do dedo em `from` para
+    /// `to` (px da composição). O motor leva os dois ao plano da camada e aplica
+    /// MovePoints/MoveHandle (keyframes de forma e Auto-Key como em
+    /// edit_vector_path). `locks`: bit0 trava o ângulo, bit1 o comprimento.
+    /// `continuing` = mesmo arrasto (um passo de desfazer). −1 = recusado.
+    i32 drag_vector_path_on_stage(u64 layerId, u32 group, u32 path, u32 handle, const u32* indices, u32 count,
+                                  f32 fromX, f32 fromY, f32 toX, f32 toY, u32 locks, bool continuing) noexcept;
     /// Grava a forma do caminho livre (bezier codificado). Com keyframes de
     /// forma, grava no cabeçote (cria o keyframe se não houver).
     bool set_vector_path(u64 layerId, u32 group, u32 path, const f32* bez, usize count, bool continuing) noexcept;
@@ -710,8 +781,9 @@ public:
     /// Paramétrico → caminho livre editável (mesma forma).
     bool make_vector_path_editable(u64 layerId, u32 group, u32 path) noexcept;
     /// Valores animáveis do grupo no cabeçote (kVecParamCount floats) + bits
-    /// animados + bits com keyframe no cabeçote. Devolve quantos floats.
-    static constexpr u32 kVectorParamFloats = kVecParamCount + 2;
+    /// animados + bits com keyframe no cabeçote (ids 0..23) + bits animados +
+    /// bits com keyframe dos ids 24.. (bit 0 = id 24). Devolve quantos floats.
+    static constexpr u32 kVectorParamFloats = kVecParamCount + 4;
     u32 query_vector_params(u64 layerId, u32 group, f32* out, u32 capacity) noexcept;
     /// Valor (VectorParam): com keyframes, grava no cabeçote.
     bool set_vector_param(u64 layerId, u32 group, u32 param, f32 value, bool continuing) noexcept;
@@ -895,7 +967,7 @@ public:
     [[nodiscard]] std::string effect_image_name(u64 layer, u32 effect) const noexcept;
     /// As PARTES da camada 3D na ordem dos efeitos de parte (Parte 1, 2...):
     /// o nome de cada uma (vazio = o arquivo não deu nome). Vazio = não é 3D.
-    [[nodiscard]] std::vector<std::string> model_part_names(u64 layer) noexcept;
+    [[nodiscard]] std::vector<std::string> model_part_names(u64 layer, bool includeJoints = false) noexcept;
     /// Câmeras do arquivo do modelo (glTF/FBX) — 0.1.8. A importação já as põe
     /// na timeline (camadas de câmera filhas do modelo, com a animação do
     /// arquivo em keyframes); `add_model_cameras` põe de novo (um passo de
@@ -1047,7 +1119,10 @@ public:
     /// Fonte da camada de texto: família/peso/itálico e, se importada, o arquivo.
     bool set_text_font(u64 layerId, const std::string& family, u32 weight, bool italic, const std::string& path) noexcept;
     /// Estilo de parágrafo (18 floats): modo da caixa, largura, altura, fundo
-    /// (liga, rgba, margem, raio), sombra (liga, rgba, dx, dy, desfoque).
+    /// (liga, rgba, margem, raio), sombra (liga, rgba, dx, dy, desfoque); com 20,
+    /// entrelinha e tracking; com 21, a ordem preenchimento/traço (v70: 0
+    /// preenchimentos por cima, 1 por caractere, 2 traços por cima); com 22, a
+    /// mistura entre caracteres (v72: valor do BlendMode; os de recorte viram Normal).
     bool set_text_style(u64 layerId, const f32* values, u32 count = 18) noexcept;
     bool query_text_style(u64 layerId, f32* values, u32 capacity = 18) noexcept;
     /// 0.4.6: texto dinâmico (TextData::dynamic). v = {ligado, de, até, casas
@@ -1148,7 +1223,7 @@ public:
     /// começo da camada. Substituem as animações de texto anteriores da camada
     /// (animadores e esses mesmos efeitos), em um desfazer. Devolve false se
     /// a camada não for texto 2D ou o id não existir.
-    static constexpr u32 kMotionTextPresetCount = 10;
+    static constexpr u32 kMotionTextPresetCount = 11;
     /// `apply_text_preset` com id a partir daqui aplica o preset do modelo Motion
     /// (id − base): as grades de preset usam o mesmo número para os dois.
     static constexpr u32 kMotionTextPresetBase = 1000;
@@ -1157,6 +1232,14 @@ public:
     /// linha (2), cada uma só com o próprio texto e no mesmo lugar. Sem
     /// `keepOriginal` a original sai. Um desfazer. Devolve quantas criou.
     Result<u32> explode_text(u64 layerId, u32 mode, bool keepOriginal) noexcept;
+    /// Lote X (AE: Create Shapes from Text / Create Masks from Text). Os contornos
+    /// dos glifos do texto, no lugar em que aparecem no quadro atual (layout,
+    /// animadores e a transformação da camada), viram uma camada nova logo acima:
+    /// `asMasks` false = camada vetorial com um grupo por glifo (preenchimento e
+    /// traço copiados do estilo do texto); true = um sólido da cor do texto com
+    /// uma máscara por contorno. O texto fica escondido, não sai (como no AE). Um
+    /// passo de desfazer. Devolve o id da camada criada.
+    [[nodiscard]] Result<u64> text_to_vector(u64 layerId, bool asMasks) noexcept;
 
     // --- Animadores de CAMADA (qualquer tipo; timeline/LayerAnimator.hpp) -------
     /// Cada animador = 32 floats (kLayerAnimFloats): 0 ativo, 1 unidade (0
@@ -1227,19 +1310,19 @@ public:
     /// Um traço no quadro atual: `xy` em px da COMPOSIÇÃO (x,y intercalados),
     /// raio em px da composição. O motor leva à camada e guarda no efeito
     /// (um passo de desfazer). `background` = traço de fundo (vermelho).
-    bool roto_add_stroke(u64 layerId, u32 effectId, bool background, f32 radius, const f32* xy, u32 count, bool click = false) noexcept;
+    bool roto_add_stroke(u64 layerId, u32 effectId, bool background, f32 radius, const f32* xy, u32 count, bool click = false, bool refine = false) noexcept;
     /// Desfaz o último traço do quadro atual (sem traço aqui: o último de todos).
     bool roto_undo_stroke(u64 layerId, u32 effectId) noexcept;
     /// out3: [0] traços no quadro atual, [1] traços no total, [2] quadros-base.
     bool roto_stroke_info(u64 layerId, u32 effectId, u32* out3) noexcept;
     /// "Propagar clipe": recortes de todos os quadros do clipe no worker.
-    bool roto_propagate(u64 layerId, u32 effectId) noexcept;
+    bool roto_propagate(u64 layerId, u32 effectId, bool freeze = false) noexcept;
     /// out4: feitos, total, rodando (0/1), falhou (0/1). Falso = nada propagado.
     bool roto_progress(i64* out4) noexcept;
     /// Estado do Roto desta camada+efeito (Renderer::roto_status): out8 =
     /// [propagados, total, propagando, falhou, quadro atual pronto, quadros do
     /// clipe prontos, quadros do clipe, há traços]. Falso = sem traços.
-    bool roto_status(u64 layerId, u32 effectId, i64* out8) noexcept;
+    bool roto_status(u64 layerId, u32 effectId, i64* out8, u32* strokeCounts = nullptr) noexcept;
     void roto_cancel() noexcept;
     /// Modo de vista (0 final, 1 máscara, 2 sobreposição) sem passo de desfazer:
     /// o modo de pintura liga a sobreposição e devolve o anterior ao sair.
@@ -1330,11 +1413,18 @@ public:
         std::string      source;
         expr::Diagnostic error;       ///< sintaxe ou execução (avaliada no playhead agora)
         f32              value = 0;   ///< valor resultante no playhead (unidade guardada)
+        std::string      text;        ///< v70: texto-fonte (TrackProperty::TextSource) — o texto no playhead
     };
     bool query_expression(u64 layerId, u32 property, u32 effectIndex, u32 paramIndex, ExpressionInfo& out) noexcept;
     /// Trilhas com expressão na camada: 4 u32 por linha (property, effectIndex,
     /// paramIndex, flags: 1 ligada, 2 com erro). Devolve o número de linhas.
     u32 query_expressions(u64 layerId, u32* out, u32 capacityRows) noexcept;
+    /// AE expressions (lote E): os itens do Menu suspenso (`aurea.control.dropdown`,
+    /// o Dropdown Menu Control do AE) do efeito `effectId` da camada. O valor do
+    /// menu continua sendo o índice; a expressão lê 1..N. Vazio em `items` volta
+    /// ao padrão ("Item 1".."Item 3"). Um passo de desfazer.
+    bool set_effect_menu_items(u64 layerId, u32 effectId, const std::vector<std::string>& items) noexcept;
+    [[nodiscard]] std::vector<std::string> effect_menu_items(u64 layerId, u32 effectId) noexcept;
 
     /// Arquivo de mídia da camada de vídeo/áudio (caminho ou content://), para
     /// o provedor de transcrição ler o áudio. Vazio = não tem mídia.
@@ -1347,12 +1437,17 @@ public:
     std::atomic<int> captionProgress{0};
     std::atomic<bool> captionCancelled{false};
     [[nodiscard]] std::string caption_tracks() noexcept;
+    /// Nearest timeline frame for a source-media word, including speed/remap.
+    [[nodiscard]] i64 caption_word_frame(u64 sourceLayer, f64 seconds) noexcept;
     [[nodiscard]] bool edit_caption_track(u64 layerId, const std::string& command) noexcept;
     [[nodiscard]] std::string save_caption_bundle(u64 layerId, const std::string& name) noexcept;
     [[nodiscard]] bool apply_caption_bundle(u64 layerId, const std::string& data) noexcept;
     /// 0.4.6: opções da faixa de legendas (`layerId` = a faixa ou a camada da
     /// fala) em JSON (presets::caption_options_json). Vazio = não tem faixa.
     [[nodiscard]] std::string caption_options(u64 layerId) noexcept;
+    /// 0.5.3: as legendas da faixa (da camada ou feita da fala dela) como SRT ou
+    /// WebVTT, nos tempos da timeline. Vazio = não tem faixa.
+    [[nodiscard]] std::string caption_export(u64 layerId, bool vtt) noexcept;
     /// 0.4.6: troca as opções de uma faixa pronta, num passo de desfazer:
     /// estilo, aparência, tamanho e altura aparecem na hora; agrupamento só
     /// vale ao refazer (os blocos e os tempos ficam).
@@ -1373,6 +1468,26 @@ public:
     [[nodiscard]] u32 caption_count(u64 sourceLayer) noexcept;
     /// "família\tpeso\titálico\tcaminho real" da camada de texto (vazio = não é texto).
     [[nodiscard]] std::string text_font(u64 layerId) noexcept;
+
+    // --- Edição automática (1.0.8; EngineAutoEdit.cpp, regras em autoedit/AutoEdit.hpp) ---
+    /// Edita o clipe de vídeo `sourceLayer` sozinho (cortes, zoom, flash, sons,
+    /// música, voz, cor e legendas) numa composição NOVA "<nome> — edição
+    /// automática", mostrada por uma camada no lugar do clipe original — que
+    /// fica intacto, só desligado e mudo embaixo dela. Um passo de desfazer.
+    /// `requestJson`: {"options":{intensity 0..2, recording 0 retomadas/1
+    /// contínua, language, cuts, zoom, sounds, music, voice, color, captions},
+    /// "words":[{text,start,end}] (segundos da mídia), "library":[{path,name,
+    /// category,duration,bpm}], "captionOptions", "lightLeak", "name"}.
+    /// Devolve o relatório em JSON ({"ok":true,"layer":…} ou {"ok":false,
+    /// "error":…}). Demora (decodifica o áudio): chamar fora da thread da UI.
+    [[nodiscard]] std::string auto_edit(u64 sourceLayer, const std::string& requestJson) noexcept;
+    /// Split a media layer, or the visible scene at the playhead when sourceLayer is zero.
+    [[nodiscard]] std::string area_deep_light(u64 sourceLayer, const std::string& requestJson) noexcept;
+    [[nodiscard]] int area_deep_light_progress(bool cancel) noexcept;
+    /// Etapa × 100 + porcentagem (0 preparar, 1 áudio, 2 cortes, 3 rostos,
+    /// 4 zoom, 5 sons, 6 música, 7 voz, 8 cor, 9 montar, 10 fim); 1000 = pronto.
+    std::atomic<int> autoEditProgress{0};
+    std::atomic<bool> autoEditCancelled{false};
 
     /// Nova camada de texto ("Texto", centralizada), do cabeçote até o fim.
     [[nodiscard]] Result<u64> add_text(const char* content = nullptr) noexcept;
@@ -1453,6 +1568,48 @@ public:
     /// Mãozinha da Cena 3D: arrasta a vista em pixels da composição; a cena segue o dedo.
     void pan_scene_view(f32 dx, f32 dy) noexcept;
     void reset_scene_pan() noexcept;
+    /// Aurea PC (Cena 3D no jeito do Blender): órbita ortográfica (Numpad 5) e o
+    /// limite do pitch (80° por padrão; até 89,5° para as vistas Topo/Base). Só a
+    /// vista de navegação: nada do projeto nem do export muda.
+    void set_scene_view_options(bool orthographic, f32 pitchLimit) noexcept;
+    /// Leva o alvo da órbita ao centro das camadas dadas (Numpad . = enquadrar a
+    /// seleção; a órbita passa a girar em volta delas). Falso = nenhuma vive no 3D.
+    bool focus_scene_view(const u64* layers, u32 count) noexcept;
+    /// {yaw, pitch, distância, ortográfica 0/1, alvoX, alvoY, alvoZ, limite do pitch}.
+    void query_scene_view(f32 out[8]) noexcept;
+    // --- Aurea PC, Cena 3D fase 1 (caixas, pivôs, cursor 3D, câmera). Consultas e vista: nada
+    // do projeto muda, fora `align_camera_to_scene_view` (um passo de desfazer). -------------
+    static constexpr u32 kLayerBoundsFloats = 26;
+    /// Caixa da camada 3D no instante: [0..2] mínimo e [3..5] máximo no mundo (AABB),
+    /// [6..8] dimensões nos eixos locais (px do mundo), [9..24] os 8 cantos da caixa
+    /// ORIENTADA projetados (x, y em px da composição, pela vista de navegação ou pela
+    /// câmera ativa), [25] 1 se todos os cantos estão na frente da câmera. Modelo: a caixa
+    /// do arquivo em repouso; plano: o retângulo da fonte; câmera, luz e nulo: um ponto.
+    bool query_layer_bounds(u64 layerId, f32* out, u32 capacity) noexcept;
+    /// AABB no mundo ([0..2] mín, [3..5] máx) das camadas dadas (`count` 0 = todas as 3D visíveis).
+    bool query_scene_bounds(const u64* layers, u32 count, f32 out[6]) noexcept;
+    /// Home / Numpad . : alvo no centro da caixa e distância para ela caber (`margin` ≥ 1).
+    bool frame_scene_view(const u64* layers, u32 count, f32 margin) noexcept;
+    /// Origem da camada no mundo (a mesma do gizmo).
+    bool query_layer_world_origin(u64 layerId, f32 out[3]) noexcept;
+    /// Um deslocamento do MUNDO no espaço do pai da camada (o que a Posição dela soma).
+    bool scene_world_delta_to_parent(u64 layerId, const f32 worldDelta[3], f32 out[3]) noexcept;
+    /// Gira a camada `degrees` em volta do eixo (0..2 X/Y/Z do mundo, 3..5 X/Y/Z dela, 6 = o
+    /// olhar da vista) que passa por `pivotWorld` (nulo = a própria origem), partindo de
+    /// `basePos`/`baseRot` (espaço do pai, valores do começo do gesto). Composição de rotações
+    /// de verdade (quaternions), não soma de Euler. `followPointer`: o sentido acompanha o
+    /// ponteiro (eixo apontando para quem olha inverte). Só conta: devolve Posição e Rotação.
+    bool scene_rotate_about(u64 layerId, u32 axis, f32 degrees, bool followPointer, const f32* pivotWorld,
+                            const f32 basePos[3], const f32 baseRot[3], f32 outPos[3], f32 outRot[3]) noexcept;
+    /// Ponto do mundo sob o ponteiro (px da composição): a superfície de um modelo, se
+    /// `surfaces` e houver; senão o plano de frente para a vista que passa por `planePoint`
+    /// (nulo = o alvo da órbita). É o Shift+botão direito do cursor 3D.
+    bool scene_point_at(f32 compX, f32 compY, const f32* planePoint, bool surfaces, f32 out[3]) noexcept;
+    /// Pontos do mundo → px da composição pela vista atual (NaN = atrás da câmera). Devolve quantos projetou.
+    u32 project_scene_points(const f32* xyz, u32 count, f32* outXY) noexcept;
+    /// Ctrl+Alt+Numpad 0: a câmera vai para o olho da vista de navegação, olhando o alvo
+    /// (dois nós, rotação zerada). UM passo de desfazer; trilhas com keyframe ganham key no cabeçote.
+    bool align_camera_to_scene_view(u64 cameraLayer) noexcept;
     /// 0.4.6: vista do palco como no After Effects (só a prévia; a exportação
     /// usa sempre a câmera ativa). Modos (kViewMode*): 0 Câmera ativa,
     /// 1 Câmera padrão, 2 Frente, 3 Trás, 4 Esquerda, 5 Direita, 6 Topo,
@@ -1549,6 +1706,9 @@ public:
     /// saída x/y (px da camada, tangentes relativas ao ponto).
     /// Máscara nova com o caminho dado. Devolve o id (−1 = falhou).
     i32 add_mask(u64 layerId, const f32* pts6, u32 count, bool closed) noexcept;
+    /// Center an editable mask in layer coordinates. 0 rectangle, 1 ellipse,
+    /// 3 triangle, 4 pentagon, 5 hexagon, 6 octagon, 7 star, 8 diamond.
+    i32 add_mask_preset(u64 layerId, u32 preset, f32 width, f32 height) noexcept;
     bool remove_mask(u64 layerId, u32 maskId) noexcept;
     /// Troca o caminho inteiro. Com o caminho animado, grava/atualiza o key no
     /// CABEÇOTE. `undo` = abre um passo de desfazer (false nos eventos
@@ -1561,6 +1721,70 @@ public:
     /// Queda do feather (Mask::featherFalloff): 0 suave (gaussiana), 1 linear.
     /// Um passo de desfazer. O valor atual vem em `query_masks` (float 11).
     bool set_mask_falloff(u64 layerId, u32 maskId, u32 falloff) noexcept;
+    // --- Lote M: máscaras e rig do AE (EngineAeMasks.cpp) ---------------------------
+    /// Chaves da máscara: 1 travada (os comandos de edição do caminho recusam),
+    /// 2 oculta (o contorno some do palco; o recorte continua), 4 RotoBezier
+    /// (tangentes automáticas pelos vizinhos). `change` = quais bits trocar.
+    static constexpr u32 kMaskLocked = 1, kMaskHidden = 2, kMaskRotoBezier = 4;
+    bool set_mask_flags(u64 layerId, u32 maskId, u32 flags, u32 change) noexcept;
+    /// Tensão do RotoBezier (0 canto .. 1 curva cheia) do vértice `point`;
+    /// kInvalidIndex = todos os vértices.
+    bool set_mask_roto_tension(u64 layerId, u32 maskId, u32 point, f32 tension, bool continuing) noexcept;
+    /// Feather X e Y separados (px da camada). `y` < 0 = o Y acompanha o X.
+    bool set_mask_feather_xy(u64 layerId, u32 maskId, f32 x, f32 y, bool continuing) noexcept;
+    /// Pontos de feather de largura variável: 5 floats por ponto (trecho, t
+    /// 0..1, raio em px com sinal, tensão 0..1, segurar 0/1). `count` 0 tira todos.
+    static constexpr u32 kFeatherPointFloats = 5;
+    bool set_mask_feather_points(u64 layerId, u32 maskId, const f32* pts5, u32 count, bool continuing) noexcept;
+    /// O que `query_masks` não traz: [0] chaves (kMask*), [1] feather Y (−1 =
+    /// igual ao X), [2] nº de pontos de feather, [3] nº de vértices ligados a
+    /// nulos, [4] nº de tensões; depois 5 floats por ponto de feather e as
+    /// tensões. Devolve os floats necessários; só escreve se couber.
+    static constexpr u32 kMaskExtraHeaderFloats = 5;
+    u32 query_mask_extras(u64 layerId, u32 maskId, f32* out, u32 capacity) noexcept;
+    /// Free Transform Points: aplica o afim `m6` (a b c d tx ty, px da camada)
+    /// aos pontos `indices` (0 índices = todos) da máscara; as tangentes levam a
+    /// parte linear. Caminho animado: grava o key do cabeçote.
+    bool transform_mask_points(u64 layerId, u32 maskId, const u32* indices, u32 count, const f32* m6,
+                               bool continuing) noexcept;
+    /// Create Nulls from Paths (o painel de script do AE). `pathKind` 0 =
+    /// máscara (`a` = id), 1 = caminho vetorial (`a` grupo, `b` caminho).
+    ///  - PointsFollowNulls: um nulo por vértice; o vértice segue o nulo;
+    ///  - NullsFollowPoints: um nulo por vértice; o nulo segue o vértice;
+    ///  - TracePath: um nulo que anda pelo caminho, com o Progresso 0..100 % num
+    ///    "Controle deslizante" dele (keys 0 → 100 em 1 s) e `loop` opcional.
+    /// Um passo de desfazer. Devolve quantos nulos criou (`created` = os ids).
+    enum class NullsFromPath : u32 { PointsFollowNulls = 0, NullsFollowPoints = 1, TracePath = 2 };
+    [[nodiscard]] Result<u32> create_nulls_from_path(u64 layerId, u32 pathKind, u32 a, u32 b, NullsFromPath mode,
+                                                     bool loop, std::vector<u64>* created = nullptr) noexcept;
+    /// Solta as ligações: os vértices do caminho deixam de seguir nulos
+    /// (`pathKind`/`a`/`b` como acima) ou, com `follower`, a camada deixa de
+    /// seguir um caminho (fica onde está no cabeçote).
+    bool clear_path_drivers(u64 layerId, u32 pathKind, u32 a, u32 b) noexcept;
+    bool clear_path_follow(u64 layerId) noexcept;
+    /// Ligação da camada: [0] modo (0 nenhum, 1 vértice, 2 traçar), [1] tipo
+    /// do caminho, [2] a, [3] b, [4] vértice, [5] progresso %, [6] laço,
+    /// [7] id do efeito do progresso (−1 = nenhum), [8] nº de vértices
+    /// vetoriais desta camada ligados a nulos. Devolve 9.
+    u32 query_path_rig(u64 layerId, f32* out, u32 capacity) noexcept;
+    /// Auto-trace (Layer > Auto-trace): máscaras a partir de um canal da
+    /// camada. Imagem: os pixels da fonte. Vídeo: o quadro decodificado (sem
+    /// alfa). `workArea` = um key de caminho por quadro da área de trabalho
+    /// (ou da camada inteira sem área); senão só o quadro do cabeçote.
+    /// `newLayer` = as máscaras vão para um sólido branco novo, filho da
+    /// camada. Síncrono (decodifica): fora da thread de UI. Devolve o nº de
+    /// máscaras criadas; `outLayer` = a camada que as recebeu.
+    struct AutoTraceOptions {
+        u32  channel = 0;              ///< 0 alfa, 1 luminância, 2 R, 3 G, 4 B
+        f32  threshold = 0.5f;         ///< 0..1
+        f32  tolerance = 1.0f;         ///< px da camada
+        f32  minArea = 10.0f;          ///< px² da camada
+        f32  cornerRoundness = 50.0f;  ///< 0..100 %
+        bool workArea = false;
+        bool newLayer = false;
+        bool invert = false;
+    };
+    [[nodiscard]] Result<u32> auto_trace(u64 layerId, const AutoTraceOptions& options, u64* outLayer = nullptr) noexcept;
     bool set_mask_param(u64 layerId, u32 maskId, u32 param, f32 value) noexcept;
     bool toggle_mask_param_key(u64 layerId, u32 maskId, u32 param) noexcept;
     /// Liga/desliga o key do caminho no cabeçote (`keyed` = ficou com key).
@@ -1579,6 +1803,7 @@ public:
     /// floats necessários; só escreve se `capacity` couber.
     static constexpr u32 kMaskHeaderFloats = 12;
     u32 query_masks(u64 layerId, f32* out, u32 capacity) noexcept;
+    bool pin_layer_masks(u64 layerId, bool pinned) noexcept;
 
     // --- Rig 2D (personagem desenhado; camada de imagem) — timeline/Rig.hpp ----
     /// Juntas no playhead: por junta kRigJointFloats floats (id, id do pai ou
@@ -1601,8 +1826,8 @@ public:
     /// de corpo inteiro). Troca o rig que houver. Devolve quantas juntas.
     u32 rig_auto_humanoid(u64 layerId) noexcept;
     /// ANIMAR: leva a junta até (x, y) da composição e grava keyframe no
-    /// playhead. Ponta de cadeia com avô = IK de 2 ossos (a mão puxa o braço);
-    /// junta com filhos ou só um osso acima = gira o osso dela (FK).
+    /// playhead. A ponta usa IK de dois ou mais ossos conforme a cadeia;
+    /// juntas com filhos ou um só osso acima giram por FK.
     bool rig_pose_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool continuing) noexcept;
     /// Montagem aberta nesta camada: o preview a mostra sem deformação (0 = nenhuma).
     void set_rig_setup_layer(u64 layerId) noexcept;
@@ -1630,6 +1855,11 @@ public:
     u32 query_puppet(u64 layerId, u32 effectId, f32* out, u32 capacity) noexcept;
     /// Pino novo sob o toque (−1 = cheio/sem efeito). Um passo de desfazer.
     i32 puppet_add_pin(u64 layerId, u32 effectId, f32 u, f32 v) noexcept;
+    /// Bind confident body landmarks to a fresh image Puppet effect and key a planted idle animation.
+    /// Returns the number of pins, -1 for unavailable input, -2 if the effect already has pins.
+    i32 puppet_auto_rig_image(u64 layerId, u32 effectId, const f32* pose, u32 count) noexcept;
+    /// Build editable masked image layers and animate their independent meshes.
+    i32 puppet_auto_rig_parts(u64 layerId, u32 effectId, const f32* pose, u32 count) noexcept;
     /// Arrasto do pino; `continuing` = mesmo gesto (sem passo novo).
     bool puppet_move_pin(u64 layerId, u32 effectId, u32 pin, f32 u, f32 v, bool autoKey, bool continuing) noexcept;
     bool puppet_remove_pin(u64 layerId, u32 effectId, u32 pin) noexcept;
@@ -1646,6 +1876,31 @@ public:
     /// (alfa) ou recorte do Rotobrush já calculado. Sob modelMutex_.
     void puppet_layer_size(const Layer& l, f32& w, f32& h) const noexcept;
     bool puppet_capture_outline(const Composition& comp, const Layer& l, FrameIndex local, f32* rows) noexcept;
+    // --- Rig 2D de rosto (aurea.rig.face; effects/FaceRig.hpp) — EngineFaceRig.cpp.
+    // u, v = fração da caixa da camada (como o Fantoche).
+    /// Alças na ordem de face_rig::Handle, (u, v) cada, e no fim o estado dos
+    /// pontos (0 padrão, 1 só olhos, 2 olhos e boca, 3 ajustado à mão).
+    static constexpr u32 kFaceRigHandles = 10;
+    static constexpr u32 kFaceRigQueryFloats = kFaceRigHandles * 2 + 1;
+    u32 query_face_rig(u64 layerId, u32 effectId, f32* out, u32 capacity) noexcept;
+    /// Acha os pontos nos pixels da camada (sem IA): 2 olhos e boca, 1 só
+    /// olhos, 0 proporções do rosto; −1 sem efeito/camada. Um passo de desfazer.
+    i32 face_rig_auto_place(u64 layerId, u32 effectId) noexcept;
+    /// Arrasto de uma alça; `continuing` = o mesmo gesto (um passo de desfazer).
+    bool face_rig_move_handle(u64 layerId, u32 effectId, u32 handle, f32 u, f32 v, bool continuing) noexcept;
+    /// Todas as alças de uma vez (kFaceRigHandles × (u, v)). Um passo de desfazer.
+    bool face_rig_set_handles(u64 layerId, u32 effectId, const f32* uv, u32 count) noexcept;
+    /// Pontos iniciais do efeito recém-posto, dentro do passo de quem o pôs.
+    void face_rig_seed_locked(const Layer& l, EffectInstance& e) noexcept;
+    /// Rig 2D v2 — "Separar em partes" (effects/FaceRigParts.hpp; EngineFaceRigParts.cpp):
+    /// a imagem da camada vira a pré-composição "Rig — <camada>" com uma camada
+    /// por parte (PNG em Documents/Media: salva e reabre com o projeto), ligadas
+    /// ao nulo "Controle do rig" que leva os parâmetros (cópia do aurea.rig.face).
+    /// A original fica oculta. Pesado (CPU): fora da thread de UI. Um passo de
+    /// desfazer. Devolve a camada da pré-composição; `controllerOut` = o nulo.
+    [[nodiscard]] Result<u64> face_rig_split_parts(u64 layerId, u32 effectId, u64* controllerOut = nullptr) noexcept;
+    /// Andamento do "Separar em partes" em curso (0..1; 1 = parado).
+    [[nodiscard]] f32 face_rig_split_progress() const noexcept;
     /// Rastreia a máscara no vídeo da camada do cabeçote em diante (NCC no
     /// centro e em 4 pontos por dentro dela) e grava um key de caminho por
     /// quadro. `mode` 0 = só posição; 1 = posição + escala + giro. Síncrono
@@ -1720,6 +1975,90 @@ public:
     bool set_layer_shy(u64 layerId, bool on) noexcept;
     bool set_hide_shy(bool on) noexcept;
     [[nodiscard]] bool hide_shy() noexcept;
+    /// AE layers (EngineAeLayers.cpp). QUALIDADE da camada (o Quality switch do
+    /// AE): 0 Melhor, 1 Rascunho, 2 Arame — só a prévia muda, o export sai em
+    /// Melhor. `sampling`: 0 bilinear, 1 bicúbica (vale em Melhor). Os bits
+    /// voltam em LayerRow/LayerInfo (`kLayerRowQualityShift`, `kLayerRowFlagBicubic`).
+    bool set_layer_quality(u64 layerId, u32 quality, u32 sampling) noexcept;
+    /// Clipe de animação do modelo 3D (Model3DData::animationClip): −1 = pose
+    /// parada; senão o índice em `model_animation_clips`. Um passo de desfazer.
+    bool set_model_animation_clip(u64 layerId, i32 clip) noexcept;
+    [[nodiscard]] i32 model_animation_clip(u64 layerId) noexcept;
+    /// Nomes dos clipes do arquivo do modelo (vazio = sem animação ou modelo
+    /// ainda não carregado). Nome vazio no arquivo volta vazio (a UI numera).
+    [[nodiscard]] std::vector<std::string> model_animation_clips(u64 layerId) noexcept;
+    /// PAINEL 3D › ANIMAÇÃO do modelo importado (v75; EngineModelPanel.cpp).
+    /// `param`: 0 EVOLUÇÃO (0..1 do clipe; negativo = volta a tocar sozinho e
+    /// apaga os keyframes dela) — com keyframe na trilha
+    /// TrackProperty::ModelAnimProgress, o valor vira (ou troca) o keyframe no
+    /// cabeçote; sem, é o valor parado (a pose fica naquele ponto do clipe);
+    /// 1 REPETIR (0/1); 2 VELOCIDADE (Model3DData::timeScale, 0,05..16; com
+    /// keyframe na trilha TrackProperty::ModelAnimSpeed, vira o keyframe no
+    /// cabeçote); v76: 3 COMEÇAR EM (0..1 do clipe), 4 DE TRÁS PARA FRENTE
+    /// (0/1), 5 IDA E VOLTA (0/1) — os três só valem tocando sozinho.
+    /// Um passo de desfazer (dentro de um gesto aberto, o do gesto).
+    bool set_model_animation_param(u64 layerId, u32 param, f32 value) noexcept;
+    /// ◆ de um parâmetro da Animação no cabeçote (v76): 0 Evolução (o mesmo
+    /// de toggle_model_animation_key), 2 Velocidade (o keyframe novo leva a
+    /// velocidade do instante; tirar o último deixa a velocidade parada nele).
+    /// Um passo de desfazer; os outros parâmetros não têm keyframe.
+    bool toggle_model_animation_param_key(u64 layerId, u32 param) noexcept;
+    /// Liga/desliga o keyframe da Evolução no cabeçote (o valor do keyframe
+    /// novo = a evolução que a prévia mostra ali). Um passo de desfazer.
+    bool toggle_model_animation_key(u64 layerId) noexcept;
+    /// Estado da Animação no cabeçote (kModelAnimationValues valores): [0] clipe
+    /// (−1 parado), [1] duração do clipe (s), [2] evolução parada (−1 =
+    /// sozinho), [3] evolução no cabeçote (0..1, a que a prévia mostra), [4]
+    /// repetir, [5] velocidade, [6] trilha com keyframe, [7] keyframe no
+    /// cabeçote. Falso = não é modelo 3D. Com capacidade ≥
+    /// kModelAnimationValuesV76 vêm também: [8] começar em (0..1), [9] de trás
+    /// para frente, [10] ida e volta, [11] velocidade com keyframe, [12]
+    /// keyframe de velocidade no cabeçote, [13] velocidade no cabeçote.
+    static constexpr u32 kModelAnimationValues = 8;
+    static constexpr u32 kModelAnimationValuesV76 = 14;
+    bool query_model_animation(u64 layerId, f32* out, u32 capacity) noexcept;
+    /// POSIÇÃO DO MODELO (v76; painel 3D): 0 ASSENTAR NO CHÃO (a base da caixa
+    /// do modelo no chão dos outros modelos 3D da composição; sem outro, a 90 %
+    /// da altura da composição), 1 CENTRALIZAR (o centro da caixa no centro da
+    /// composição, profundidade 0), 2 AJUSTAR À TELA (a escala do arquivo faz
+    /// a caixa ocupar 80 % do quadro, e centraliza). Posição com keyframe anda
+    /// inteira (todos os keyframes juntos). Um passo de desfazer.
+    bool place_model_layer(u64 layerId, u32 mode) noexcept;
+    /// Clears position animation and places the layer's anchor at the composition center.
+    bool reset_layer_position(u64 layerId) noexcept;
+
+    /// PAINEL 3D › MATERIAL do modelo importado (EngineModelPanel.cpp): um
+    /// visual para o modelo INTEIRO sobre o caminho de ajuste de material
+    /// (MaterialOverride: cor, opacidade, metal, rugosidade). 0 Original (os
+    /// materiais do arquivo: tira os ajustes), 1 Plástico, 2 Fosco, 3 Metal,
+    /// 4 Cromo, 5 Ouro, 6 Vidro, 7 Neon (v76: corpo escuro e emissão ciano).
+    /// Valor com keyframe vira o keyframe no cabeçote (a regra dos
+    /// deslizantes); as texturas trocadas ficam. Um passo de desfazer.
+    static constexpr u32 kModelMaterialPresets = 8;
+    bool apply_model_material_preset(u64 layerId, u32 preset) noexcept;
+    /// O visual que o modelo mostra agora (todos os materiais batem com ele),
+    /// ou −1 (ajustado à mão / não é modelo importado).
+    [[nodiscard]] i32 model_material_preset(u64 layerId) noexcept;
+    /// A bola do visual `preset` NESTE modelo (o 1º material, com a textura
+    /// dele). Como material_preview: pode ser chamada fora da thread principal.
+    bool model_material_preset_preview(u64 layerId, u32 preset, u32 size, std::vector<u8>& outRgba) noexcept;
+    /// Material "todos" de set_material_param e toggle_material_keys.
+    static constexpr u32 kAllMaterials = 0xFFFFFFFFu;
+    /// Liga/desliga, num passo de desfazer, os keyframes no cabeçote dos
+    /// parâmetros `paramMask` (bits 0..5 = R, G, B, opacidade, metal,
+    /// rugosidade; v76: 6..8 cor da emissão, 9 força da emissão) do material
+    /// `material` (ou kAllMaterials). Algum keyframe ali → tira todos;
+    /// nenhum → põe com os valores do instante.
+    bool toggle_material_keys(u64 layerId, u32 material, u32 paramMask) noexcept;
+    /// EMISSÃO do material no cabeçote (v76): {R, G, B lineares, força}
+    /// (arquivo → ajuste → keyframe). kAllMaterials = o 1º material.
+    bool query_material_emission(u64 layerId, u32 material, f32* out, u32 capacity) noexcept;
+
+    /// Guias da prévia (o Grid/Safe/Rulers do visor do AE), só na tela: bit 0
+    /// grade, bit 1 margens de ação/título, bit 2 réguas. `gridSpacing` em px
+    /// da composição (≤ 0 = 100). Não é gravado no projeto.
+    void set_preview_guides(u32 flags, f32 gridSpacing, u32 gridRgb = 0xFFFFFF, u32 gridBlend = 0) noexcept;
+    [[nodiscard]] u32 preview_guides() noexcept;
     /// Solo: com alguma camada em solo, o preview (e o áudio) só tocam as em solo.
     bool set_layer_solo(u64 layerId, bool on) noexcept;
     /// Camadas da composição atual cujo nome ou texto contém `query` (sem
@@ -1800,18 +2139,24 @@ public:
     /// Place an already-imported GLB/3D object at the selected tracked surface.
     bool place_model_on_track(u64 layer) noexcept;
     /// Point / 2 Point / Planar / Corner Pin / Stabilizer. Seeds are source
-    /// pixels, analysis starts at the playhead (stabilizer uses the full clip),
+    /// pixels (zero seeds auto-detects for Point / 2 Point). Analysis starts
+    /// at the playhead (stabilizer uses the full clip),
     /// up to tracking::kMaxMotionTrackFrames. A cancelled job still exiting
     /// does not block a new start. Frames without a measurement stay invalid
     /// (counted in `lost`) and never block applying.
     bool start_motion_track(u64 layerId, u32 tool, u32 model, bool backward,
-                            const f32* pointsXY, u32 count, f32 featureRadius = 12, f32 searchRadius = 48) noexcept;
+                            const f32* pointsXY, u32 count, f32 featureRadius = 12, f32 searchRadius = 48,
+                            f32 minimumConfidence = .65f, bool validateBack = false,
+                            i64 repairFirst = -1, i64 repairLast = -1) noexcept;
+    bool finish_motion_repair(bool accept) noexcept;
     bool restore_motion_track(u64 layerId) noexcept;
     void cancel_motion_track() noexcept;
+    bool pause_motion_track(bool paused) noexcept;
     struct MotionTrackStatus {
         u32 state = 0, tool = 0, frames = 0, validFrames = 0, lost = 0, reacquired = 0;
         f32 progress = 0, confidence = 0, errorPx = 0, cropPercent = 0;
         u64 memoryBytes = 0;
+        bool paused = false;
         std::string message;
     };
     [[nodiscard]] MotionTrackStatus motion_track_status() noexcept;
@@ -1820,9 +2165,22 @@ public:
     [[nodiscard]] u64 motion_track_source() noexcept;
     /// x,y,confidence for the chosen source points, in composition pixels.
     u32 motion_track_features(i64 frame, f32* out3, u32 capacity) noexcept;
+    /// Recent track measurements {point id, x, y, confidence}; confidence
+    /// zero is a gap. Coordinates are evaluated in composition space.
+    [[nodiscard]] std::vector<f32> motion_track_trail(u64 source, i64 frame) noexcept;
+    /// {first timeline frame, last timeline frame, confidence buckets}.
+    /// An invalid observation marks its bucket as -1 even if others succeeded.
+    [[nodiscard]] std::vector<f32> motion_track_review(u64 source, u32 buckets) noexcept;
+    /// Measurements in chronological timeline order. Lost sample coordinates
+    /// are blank. Times are composition frames and source microseconds.
+    [[nodiscard]] std::string motion_track_csv(u64 source) noexcept;
+    /// Pose detector rows {source seconds, reserved, 33*(u,v,z,confidence)}.
+    /// Creates editable 2D null tracks, accounting for trim and speed.
+    [[nodiscard]] u32 apply_landmark_tracks(u64 source, const f32* rows, u32 frames, bool face) noexcept;
     /// Apply: 0 new Null, 1 target transform, 2 target Corner Pin,
     /// 3 stabilize source (Stabilizer = global motion; Point / 2 Point = the
-    /// tracked detail stays still), 4 new Shape, 5 new Text. One undo
+    /// tracked detail stays still), 4 new Shape, 5 new Text, 6 tracked mask
+    /// on the source video. One undo
     /// operation. Lost frames get no keyframe (interpolated by the curve).
     [[nodiscard]] Result<u64> apply_motion_track(u64 target, u32 apply, bool lock = false,
         f32 smoothSeconds = .5f, f32 maxScale = 1.15f, u32 crop = 1) noexcept;
@@ -1843,6 +2201,10 @@ public:
     u32 camera_track_features_detail(i64 frame, f32* out6, u32 maxPoints) noexcept;
     /// Pontos 3D reconstruídos, no mundo da composição (depois de aplicar).
     [[nodiscard]] std::vector<Vec3> camera_track_points() noexcept;
+    /// Preview-only rows {kind, id, x, y, z, value}. Kind 0 = solved point
+    /// (id is track id, value selected), 1 = path (id is frame, value error),
+    /// 2 = current camera frustum, 3 = estimated ground grid, 4 = XYZ axes.
+    [[nodiscard]] std::vector<f32> camera_track_reconstruction(u64 source, i64 frame) noexcept;
     /// Pontos seguidos no quadro `frame` da composição, em px da composição
     /// sobre o vídeo analisado: (x, y, estado) — estado 1 = entrou no solve,
     /// 0 = rejeitado. Como os pontos coloridos do AE. Devolve quantos.
@@ -1855,6 +2217,9 @@ public:
     bool query_gizmo(u64 layerId, f32 length, f32* out8, bool localSpace = false) noexcept;
     /// Position, screen-to-parent pan basis, rotation and rotation gain (13 floats).
     bool query_preview_gesture_basis(u64 layerId, f32* out13) noexcept;
+    /// Projected 3D pivot XY, then position and anchor XYZ deltas per screen X/Y pixel.
+    static constexpr u32 kPivotDragFloats = 14;
+    bool query_pivot_drag_basis(u64 layerId, f32 out[kPivotDragFloats]) noexcept;
     /// Posição LOCAL (espaço do pai) que leva a camada `amount` unidades do
     /// mundo ao longo do eixo `axis` (0 X, 1 Y, 2 Z) a partir de onde está.
     /// axis 0..2 uses world XYZ; 3..5 uses evaluated local XYZ. Output is parent-local position.
@@ -1867,7 +2232,7 @@ public:
     // --- Ambiente 3D (HDRI) ------------------------------------------------------
     /// HDRI Radiance (.hdr) do arquivo local: ilumina e reflete nos modelos 3D
     /// da composição atual. Devolve o asset.
-    [[nodiscard]] Result<u64> import_hdri(const char* path, u64 objectLayer = 0) noexcept;
+    [[nodiscard]] Result<u64> import_hdri(const char* path, u64 objectLayer = 0, bool showAsBackground = false) noexcept;
     /// Volta ao estúdio neutro.
     bool clear_hdri() noexcept;
     /// Intensidade (≥ 0) e giro (graus) do ambiente.
@@ -1964,6 +2329,8 @@ public:
     /// Sombras de um objeto 3D (modelo importado ou texto 3D): se ele projeta
     /// (`cast`) e se recebe (`receive`) a sombra dos outros.
     bool set_model_shadows(u64 layerId, bool cast, bool receive) noexcept;
+    bool set_model_unlit_colors(u64 layerId, bool enabled) noexcept;
+    bool model_unlit_colors(u64 layerId) noexcept;
     /// {projeta, recebe}.
     bool query_model_shadows(u64 layerId, f32* out2) noexcept;
 
@@ -2008,6 +2375,18 @@ public:
     /// cinemático) numa cena sem estúdio nem HDRI liga o "Estúdio cromado": sem
     /// ele o metal só refletia o degradê analítico e ficava chapado.
     bool apply_text3d_preset(u64 layerId, u32 preset) noexcept;
+    /// 0.5.4 CARTOON do texto 3D: o contorno no cabeçote (TrackProperty::Text3DOutline
+    /// sobre a receita). out[kText3DOutlineFloats]: 0 largura (px da composição),
+    /// 1..3 cor R/G/B (sRGB 0..1), 4 largura com keyframe e 5 cor com keyframe
+    /// (0 não, 1 animada, 2 keyframe no cabeçote). Falso se não é texto Cartoon.
+    static constexpr u32 kText3DOutlineFloats = 6;
+    bool query_text3d_outline(u64 layerId, f32* out) noexcept;
+    /// `param` 0 largura, 1..3 cor (sRGB). Com keyframe na trilha: o keyframe no
+    /// cabeçote; senão a receita. Um desfazer.
+    bool set_text3d_outline(u64 layerId, u32 param, f32 value) noexcept;
+    /// ◆ da largura (`group` 0) ou da cor (1: R, G e B juntos): sem keyframe no
+    /// cabeçote cria um com o valor da prévia; com keyframe, apaga. Um desfazer.
+    bool toggle_text3d_outline_key(u64 layerId, u32 group) noexcept;
 
     // --- Pré-composição ----------------------------------------------------------
     /// Move as camadas para uma composição nova (mesmo tamanho, taxa e
@@ -2053,6 +2432,83 @@ public:
     [[nodiscard]] u32 precomp_depth() noexcept;
     /// Nome da composição aberta.
     [[nodiscard]] std::string current_composition_name() noexcept;
+    struct ExportSourceIssue { u64 composition, layer; std::string name; bool missing; };
+    [[nodiscard]] std::vector<ExportSourceIssue> export_source_issues() noexcept;
+    [[nodiscard]] std::vector<u64> route_to_layer(u64 composition, u64 layer) noexcept;
+
+    // --- Grupo aberto NA timeline (0.5.3: "expandir o grupo sem desagrupar") -----
+    // O grupo continua grupo e a composição aberta não muda: a timeline mostra as
+    // camadas de dentro em linhas recuadas e edita no lugar. `groupLayerId` é uma
+    // camada de composição (grupo/pré-composição) da composição ABERTA; os ids de
+    // dentro só valem junto com ele (cada composição tem os seus). Os quadros
+    // destas chamadas estão no tempo da composição aberta: de dentro para fora,
+    // `fora = dentro + início do grupo − offset do grupo`.
+    /// Bit de `LayerRow::reserved0` em query_group_layers: o grupo anda 1:1 com o
+    /// tempo de dentro (sem curva de tempo/velocidade com keyframes, velocidade 1,
+    /// sem reverso, mesmo fps) e a linha pode ser movida/aparada no lugar.
+    static constexpr u32 kGroupRowEditable = 1u;
+    /// Camadas de dentro do grupo, da frente para trás (como query_layers), com
+    /// início/fim/offset já no tempo de fora. 0 = não é grupo / vazio.
+    u32 query_group_layers(u64 groupLayerId, bridge::LayerRow* out, u32 capacity,
+                           char* outNameBlob, u32 nameBlobCapacity) noexcept;
+    /// Move/estica camadas de dentro (início/fim no tempo de fora), num passo de
+    /// desfazer da composição de dentro. Só grupo editável no lugar.
+    Status set_group_layer_ranges(u64 groupLayerId, const u64* layerIds, const i64* starts,
+                                  const i64* ends, u32 count) noexcept;
+    /// `edit_clip_time` (0 aparar início, 1 aparar fim, 6 mover) numa camada de
+    /// dentro; `frame` no tempo de fora. A regra (ímã, fonte, travadas) é a mesma.
+    bool edit_group_clip_time(u64 groupLayerId, u64 layerId, u32 operation, i64 frame) noexcept;
+    /// Miniatura de uma camada de dentro (`timelineFrame` no tempo de fora).
+    u32 query_group_thumbnail(u64 groupLayerId, u64 layerId, i32 timelineFrame, u32 height,
+                              u8* out, u32 capacity, u32* outWidth) noexcept;
+    /// Onda de uma camada de dentro (`startFrame` no tempo de fora).
+    u32 query_group_waveform(u64 groupLayerId, u64 layerId, f64 startFrame, f64 framesPerBucket,
+                             u32 count, u8* out) noexcept;
+private:
+    /// A composição de dentro do grupo da composição aberta (nullptr se não for
+    /// grupo), o deslocamento `fora − dentro` e se o grupo anda 1:1.
+    Composition* group_inner_locked(u64 groupLayerId, i64* delta, bool* linear) noexcept;
+public:
+    [[nodiscard]] bool set_inline_edit_target(u64 groupLayerId, u64 childLayerId) noexcept;
+    struct PrecompControlRow {
+        PrecompControlValue value;
+        std::string name;
+        bool exposed = false, overridden = false, available = false;
+    };
+    [[nodiscard]] std::vector<PrecompControlRow> precomp_controls(u64 group) noexcept;
+    /// 0 publish, 1 hide, 2 set instance override, 3 reset instance override.
+    bool edit_precomp_control(u64 group, u64 target, u32 kind, u32 operation, const std::string& text, Vec4 rgba) noexcept;
+private:
+    class InlineEditScope {
+    public:
+        InlineEditScope(Engine& engine, u64 layerId, bool mutation = false) noexcept;
+        InlineEditScope(Engine& engine, u64 outerId, u64 groupId, bool mutation, u64 expectedInner = 0) noexcept;
+        ~InlineEditScope();
+        bool active() const noexcept { return active_; }
+        [[nodiscard]] i64 map_frame(i64 outerFrame) const noexcept;
+    private:
+        void enter(u64 outerId, u64 groupId, u64 expectedInner) noexcept;
+        Engine& engine_;
+        CompositionId outer_{};
+        FrameIndex previousTime_{};
+        FrameIndex outerTime_{};
+        const Layer* timeLayer_ = nullptr;
+        f64 timeRatio_ = 1.0;
+        std::vector<u64> previousSelection_;
+        bool previousActive_ = false, previousRejected_ = false, active_ = false, mutation_ = false, restore_ = false;
+    };
+    [[nodiscard]] FrameIndex editing_frame_locked() const noexcept;
+    std::atomic<u64> inlineEditOuter_{0}, inlineEditGroup_{0}, inlineEditLayer_{0}, inlineEditInner_{0};
+    FrameIndex inlineSampleTime_{};
+    bool inlineSampleActive_ = false;
+    bool inlineAccessRejected_ = false;
+    bool edit_clip_time_locked(u64 layerId, u32 operation, i64 amount, u64 previous, u64 next,
+                               bool atPlayhead, bool extendOnly, bool edgeToFrame) noexcept;
+    u32 query_thumbnail_scoped(u64 groupLayerId, u64 layerId, i32 timelineFrame, u32 height,
+                               u8* out, u32 capacity, u32* outWidth) noexcept;
+    u32 query_waveform_scoped(u64 groupLayerId, u64 layerId, f64 startFrame, f64 framesPerBucket,
+                              u32 count, u8* out) noexcept;
+public:
 
     // --- Copiar e colar -----------------------------------------------------------
     /// Session clipboard; pasting into another project imports its media and
@@ -2145,6 +2601,10 @@ public:
     /// O mesmo com o conteúdo já lido (`fileName` só serve para a extensão).
     [[nodiscard]] ae::ImportReport import_ae_data(const std::string& data, const std::string& fileName,
                                                   u64 targetLayer, bool textAnimatorPro = false) noexcept;
+    /// Importa um .aep como projeto novo, fora da sessão do editor. O destino
+    /// precisa ser um caminho livre na biblioteca do app.
+    [[nodiscard]] static ae::ImportReport import_ae_project_file(const char* inputPath, const char* outputPath,
+                                                                 const char* title) noexcept;
 
     // --- Modo Edição (timeline magnética) ------------------------------------------
     /// Ligar/desligar o modo Edição da COMPOSIÇÃO. Ele é o PADRÃO das camadas
@@ -2178,7 +2638,11 @@ public:
     /// dissolver, 2 deslizar p/ cima, 3 deslizar da esquerda, 4 zoom, 5 girar) e
     /// a mesma duração em quadros (cada lado limitado à metade do trecho). Um
     /// passo de desfazer. O tipo do corte é o da entrada de `incoming`.
-    bool set_cut_transition(u64 outgoing, u64 incoming, u32 type, u32 frames) noexcept;
+    bool set_cut_transition(u64 outgoing, u64 incoming, u32 type, u32 frames,
+                            const char* layerName = nullptr) noexcept;
+    u64 cut_transition_layer(u64 incoming) noexcept;
+    bool cut_transition_layer_info(u64 layer, u64& outgoing, u64& incoming,
+                                   u32& preset, u32& frames) noexcept;
     [[nodiscard]] u32 cut_transition(u64 incoming) noexcept;
 
     /// LINHA MAGNÉTICA da camada (um passo de desfazer). Ligada, os cortes
@@ -2448,6 +2912,45 @@ public:
     u32 ease_keyframe_selection(u64 layerId, const i64* references, u32 count, u32 mode) noexcept;
     static constexpr u32 kEasyEaseBoth = 0, kEasyEaseIn = 1, kEasyEaseOut = 2;
 
+    // --- Lote K (AE): assistentes de keyframe (EngineAeKeys.cpp) ----------------
+    // As mesmas referências de `edit_keyframe_selection` (4 i64 por key:
+    // propriedade, efeito, parâmetro, quadro LOCAL). Caminhos (máscara, forma,
+    // malha) ficam de fora. Cada comando é UM passo de desfazer e devolve
+    // quantas trilhas (ou keys) mudaram; 0 = nada a fazer.
+    /// "Time-Reverse Keyframes": inverte no tempo os escolhidos (2+ por trilha)
+    /// dentro do próprio intervalo; as alças de entrada e saída trocam de lado.
+    u32 time_reverse_keyframe_selection(u64 layerId, const i64* references, u32 count) noexcept;
+    /// "Exponential Scale": entre o 1º e o último key escolhido de cada trilha
+    /// de ESCALA, um key por quadro na curva exponencial (zoom com velocidade
+    /// visual constante). As pontas precisam ter o mesmo sinal.
+    u32 exponential_scale_keyframe_selection(u64 layerId, const i64* references, u32 count) noexcept;
+    /// "Smoother": reajuste por mínimos quadrados entre o 1º e o último key
+    /// escolhido (3+ por trilha); `tolerance` = fração da amplitude de cada
+    /// trilha (0.01 = 1 %, como em optimize_keyframes).
+    u32 smooth_keyframe_selection(u64 layerId, const i64* references, u32 count, f32 tolerance) noexcept;
+    /// "Convert Expression to Keyframes": um key por quadro do trecho visível da
+    /// camada (entrada/saída) com o valor da expressão; a expressão fica
+    /// desligada. `references` escolhe as trilhas (o quadro é ignorado); nulo
+    /// ou count 0 = todas as trilhas com expressão ligada. Devolve quantas trilhas.
+    u32 bake_expression_keyframes(u64 layerId, const i64* references, u32 count) noexcept;
+    /// Bits temporais dos escolhidos: 0 = tira automática/contínua (as alças
+    /// ficam), 1 = bézier automática, 2 = bézier contínua, 3 = vagante (só
+    /// posição; os do meio; re-tempo pelo comprimento do caminho), 4 = tira o
+    /// vagante. Devolve quantos keys mudaram.
+    u32 set_keyframe_temporal_mode(u64 layerId, const i64* references, u32 count, u32 mode) noexcept;
+    static constexpr u32 kKeyModeBezier = 0, kKeyModeAuto = 1, kKeyModeContinuous = 2,
+                         kKeyModeRoveOn = 3, kKeyModeRoveOff = 4;
+    /// Bits dos escolhidos: E (todos têm) nos 8 de baixo, OU (algum tem) nos 8
+    /// seguintes (kKeyAutoBezier, kKeyContinuous, kKeyRoving de Curve.hpp).
+    u32 query_keyframe_flags(u64 layerId, const i64* references, u32 count) noexcept;
+    /// Motion Sketch: grava keys de POSIÇÃO (X e Y, espaço do pai) a partir de
+    /// amostras (quadro da composição, x, y) — 3 f64 cada, gravadas enquanto a
+    /// prévia toca. `captureSpeed` 1 = tempo real (2 = toca na metade da
+    /// velocidade gravada, como o "Capture speed at 200%" do AE); `smoothing`
+    /// em px (0 = um key por quadro; acima disso o Suavizador tira keys).
+    /// Troca os keys de posição do trecho. Um passo; devolve quantos quadros.
+    u32 set_position_keys(u64 layerId, const f64* samples, u32 count, f64 captureSpeed, f32 smoothing) noexcept;
+
     /// Área de trabalho [in, out) em quadros da composição. in < 0 ou
     /// out <= in apaga (volta a composição inteira). Um passo de desfazer.
     bool set_work_area(i64 in, i64 out) noexcept;
@@ -2457,6 +2960,13 @@ public:
     /// e a duração vira o tamanho dela (camadas fora somem, as que cruzam são
     /// aparadas, marcas acompanham). Um passo de desfazer.
     bool trim_composition_to_work_area() noexcept;
+    /// Lote K: "Lift Work Area" (extract = false) tira o trecho da área de
+    /// trabalho de todas as camadas desbloqueadas e deixa o buraco; "Extract
+    /// Work Area" (extract = true) tira e fecha o buraco (o que vem depois anda
+    /// para trás). Camadas que cruzam a borda são divididas nela; a duração da
+    /// composição e as marcas da régua ficam. Um passo de desfazer; devolve
+    /// quantas camadas mudaram.
+    u32 lift_work_area(bool extract) noexcept;
     /// Opção da sessão (não vai para o projeto): a próxima exportação sai só
     /// com a área de trabalho da composição (se houver uma).
     void set_export_work_area_only(bool on) noexcept;
@@ -2473,6 +2983,14 @@ public:
     /// do trecho dela. Síncrono (decodifica o áudio): chamar fora da thread de
     /// UI. Devolve o número de batidas; `bpm` recebe o tempo.
     [[nodiscard]] Result<u32> detect_beats(u64 layerId, f64* bpm = nullptr) noexcept;
+    /// Lote X (AE: Convert Audio to Keyframes). Cria o nulo "Amplitude de áudio"
+    /// (ou `name`) com três Controles deslizantes, nesta ordem: canal esquerdo,
+    /// canal direito e os dois; um keyframe por quadro da área de trabalho (ou da
+    /// composição inteira), valor = RMS do quadro × 100. `layerId` 0 = o som da
+    /// composição como ela toca (mudo, solo, volume, pré-composições); senão só
+    /// o som dessa camada. Síncrono (decodifica e mixa o áudio): chamar fora da
+    /// thread de UI. Um passo de desfazer. Devolve o id do nulo.
+    [[nodiscard]] Result<u64> audio_to_keyframes(u64 layerId, const char* name = nullptr) noexcept;
     /// Dados de texto da camada (para a UI editar). false = não é texto.
     bool query_text(u64 layerId, TextData& out) noexcept;
     /// Imagem já decodificada pela plataforma (RGBA8 sRGB, alfa reto).
@@ -2647,6 +3165,10 @@ public:
     /// Estado térmico do aparelho (PowerManager no Android): o preview reduz
     /// as operações caras sob calor; o export não muda.
     void set_thermal(u32 level, bool throttling) noexcept;
+    /// 0.5.3 (P0-7): degrau de memória do export, 0..kExportMemoryStepMax
+    /// (export/ExportMemory.hpp). As telas sobem um degrau a cada export que
+    /// o sistema matou e voltam a 0 no primeiro que termina. Vale na próxima partida.
+    void set_export_memory_step(u32 step) noexcept;
     /// Fração de custo do preview (1 = completo): o menor entre o piso
     /// térmico do instante e o degrau de reduções do AUTO 2.0.
     [[nodiscard]] f32 preview_heavy_scale() const noexcept;
@@ -2699,6 +3221,7 @@ public:
     /// A "Correção de cor" da camada com o papel `role` (1 Filtro, 2 Ajustar):
     /// a que existe ou uma nova (o Filtro antes do Ajustar). Devolve o id do
     /// efeito; kInvalidIndex = falhou (camada travada, cheia, papel inválido).
+    /// Role 3 appends a distinct serial correction node in the existing stack.
     u32 ensure_color_grade(u64 layerId, u32 role) noexcept;
     /// O look `look` (índice dos presets da Correção de cor; −1 = nenhum) na
     /// instância `effectId`: parâmetros e chaves voltam ao padrão (menos papel
@@ -2892,6 +3415,8 @@ private:
     std::recursive_mutex sourceImportMutex_;
     Status ensure_text3d_layout(Layer& layer) noexcept; // modelMutex_ held; caller owns undo.
     Status set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec) noexcept;
+    Result<u64> replace_layer_image_impl(u64 layerId, const u8* rgba, u32 width, u32 height, const char* name,
+                                         const char* sourcePath, u8 orientation, usize rowBytes, ImagePixels* owned) noexcept;
     void fit_sequence_locked(Composition& comp) noexcept;
     void refresh_plugin_refs_locked();
     Status set_image3d_impl(u64 layerId, const scene3d::Image3DSpec& spec) noexcept;
@@ -3061,6 +3586,7 @@ public:
         /// desenhado nesta sessão (modelo 3D que falhou ao subir, recurso que
         /// nunca chegou), como a prévia mostra; antes o export parava nele.
         kExportElementsOmitted = 1u << 19,
+        kExportWaitingForDecode = 1u << 20,
         // Bits 16..17: o próximo modo de segurança sugerido quando o export
         // falhou pelo encoder (kExportRetryShift, export/ExportWatchdog.hpp).
     };
@@ -3080,9 +3606,50 @@ public:
 
     /// Whole current composition at540p in either timeline direction. The
     /// private cache preserves alpha and expires on any content revision.
-    [[nodiscard]] Status start_prerender(i32 direction) noexcept;
+    [[nodiscard]] Status start_prerender(i32 direction, u64 groupLayer = 0) noexcept;
     void cancel_prerender() noexcept;
     [[nodiscard]] PreRenderProgress query_prerender_progress() noexcept;
+
+    // =========================================================================
+    // Pre Render & Pre Export (1.0.2) — src/engine/EnginePreRenderRange.cpp e
+    // render/PreRenderPlan.hpp. O painel das duas interfaces só lê e pede.
+    //
+    // O trecho é da SESSÃO (não vai para o projeto nem para o desfazer) e vale
+    // para a composição atual. Qualidade = divisor do tamanho da composição
+    // (1 Inteira, 2, 4, 8). Edições que o motor sabe localizar (uma camada
+    // sem ninguém olhando para ela em outro instante) só desatualizam os
+    // trechos de 8 quadros que tocam: o resto do PreRender continua tocando do
+    // cache e o pré-export continua valendo fora delas.
+    // =========================================================================
+    /// Ações dos botões: 0 Início no cabeçote, 1 Fim no cabeçote, 2 Inteiro
+    /// (do começo ao fim do conteúdo), 3 Limpar. false = sem projeto.
+    enum PreRenderRangeAction : u32 { kRangeStart = 0, kRangeEnd = 1, kRangeFull = 2, kRangeClear = 3 };
+    bool prerender_range_action(u32 action) noexcept;
+    /// [in, out) direto (in < 0 ou out <= in limpa).
+    bool set_prerender_range(i64 in, i64 out) noexcept;
+    [[nodiscard]] PreRenderRangeInfo query_prerender_range() noexcept;
+    /// Loop do trecho: a reprodução fica presa nele (a repetição em si é o
+    /// loop da reprodução, que a tela liga junto).
+    void set_prerender_loop(bool on) noexcept;
+    /// A qualidade lembrada da sessão (o painel abre nela).
+    void set_prerender_quality(u32 divisor) noexcept;
+    /// "Cabe ~Xs" na qualidade e no modo (0 PreRender, 1 pré-export) pedidos,
+    /// com o trecho efetivo de agora.
+    [[nodiscard]] PreRenderFitInfo query_prerender_fit(u32 divisor, u32 mode) noexcept;
+    /// PreRender do trecho efetivo na qualidade pedida (progresso e cancelar:
+    /// query_prerender_progress / cancel_prerender).
+    [[nodiscard]] Status start_prerender_range(u32 divisor) noexcept;
+    /// Pré-export: um MP4 H.264 do trecho efetivo na qualidade pedida, no
+    /// cache privado (`<cache>/pre-export`). Usa o export do motor (o encoder
+    /// da plataforma); a reprodução depois toca o vídeo.
+    [[nodiscard]] Status start_preexport(u32 divisor) noexcept;
+    void cancel_preexport() noexcept;
+    [[nodiscard]] PreExportStatus query_preexport() noexcept;
+    /// Trechos desatualizados ([de, até) em pares) do PreRender (mode 0) ou do
+    /// pré-export (mode 1), para a régua. Devolve quantos pares existem.
+    u32 query_prerender_dirty(u32 mode, i64* pairs, u32 maxPairs) noexcept;
+    /// Bytes do pré-export guardado (a tela de armazenamento soma ao PreRender).
+    [[nodiscard]] u64 preexport_disk_bytes() const noexcept;
 
     // =========================================================================
     // AureaHyper (0.3.2) — aurea/hyper/Hyper.hpp e aurea/hyper/HyperStage.hpp.
@@ -3192,6 +3759,11 @@ public:
     [[nodiscard]] const std::string& documents_directory() const noexcept { return config_.documentsDirectory; }
 
 private:
+    explicit Engine(bool registerExpressionInputs);
+    [[nodiscard]] ae::ImportReport import_ae_data_impl(const std::string& data, const std::string& fileName,
+                                                       u64 targetLayer, bool textAnimatorPro,
+                                                       const char* standaloneTitle,
+                                                       ae::ProjectImportMedia* sourceMedia = nullptr) noexcept;
     [[nodiscard]] Status apply_command_internal(const Command& cmd, const char* stringData,
                                                 bool recordUndo) noexcept;
     /// Divide o orçamento de memória pelas categorias. Chamado na subida e de
@@ -3200,6 +3772,9 @@ private:
     /// Orçamento do processo: o configurado, senão o medido, preso pelo teto
     /// do aparelho (`memoryBudgetCapBytes`) e pelo espaço de endereços.
     [[nodiscard]] u64 process_budget_bytes() const noexcept;
+    /// 0.5.3 (P0-7): orçamento do EXPORT — o do processo, no teto do aparelho
+    /// (memória total, 32 bits) e no degrau de memória (export/ExportMemory.hpp).
+    [[nodiscard]] u64 export_budget_bytes() const noexcept;
     /// Maior lado de textura aceito ao importar modelo 3D — e o MESMO ao
     /// reabrir, senão o quadro muda entre importar e reabrir o projeto.
     [[nodiscard]] u32 model_texture_cap() const noexcept;
@@ -3227,6 +3802,7 @@ private:
     bool repair_comp_stack_locked() noexcept;
     void drain_commands_locked() noexcept;
     [[nodiscard]] Composition* current_composition() noexcept;
+    [[nodiscard]] const Composition* current_composition() const noexcept;
     [[nodiscard]] Status recover_device_locked() noexcept;
     [[nodiscard]] Status ensure_gpu_healthy_locked() noexcept;
     // renderMutex_: a failed export may leave a real submission in flight.
@@ -3276,7 +3852,8 @@ private:
     /// vem nele em vez do aberto, com o grafo Hyper entre readback e encoder.
     [[nodiscard]] Status start_export_checked(const ExportSettings& settings, const char* outputPath,
                                               const ExportRestartGuard* guard,
-                                              const HyperExportOverride* hyper = nullptr) noexcept;
+                                              const HyperExportOverride* hyper = nullptr,
+                                              const PreExportRequest* preExport = nullptr) noexcept;
     [[nodiscard]] Status save_project_impl(const char* path, bool idleOnly = false, bool dirtyOnly = false,
                                            bool* saved = nullptr) noexcept;
     mutable std::mutex saveStatsMutex_;
@@ -3364,6 +3941,10 @@ private:
     // Omega chrome (área 02): modos de visão da prévia (EngineOmegaChrome.cpp; sob modelMutex_).
     u32 omegaViewMode_ = 0;              ///< 0 normal, 1 só as escolhidas, 2 escolhidas a 50 %
     bool omegaPixelPreview_ = false;
+    u32 previewGuides_ = 0;              ///< set_preview_guides (EngineAeLayers.cpp)
+    f32 previewGridSpacing_ = 100.0f;
+    u32 previewGridRgb_ = 0xFFFFFF;
+    PreviewGridBlend previewGridBlend_ = PreviewGridBlend::Normal;
     std::vector<u64> omegaViewIds_;      ///< ids empacotados, ordenados
     void apply_omega_view_locked(RenderSettings& rs) const noexcept;
     std::unordered_map<u64, std::shared_ptr<const scene3d::HdriPixels>> hdris_;
@@ -3438,6 +4019,10 @@ private:
     /// resolve_asset_path + o contêiner anterior do iOS (o mesmo religamento da
     /// abertura): a limpeza de armazenamento compara com o arquivo de AGORA.
     [[nodiscard]] std::string resolve_media_for_storage(const std::string& stored) const;
+    /// 1.0.2: registra a janela (SourceWindow.hpp) de cada trecho do projeto,
+    /// com o caminho gravado e os resolvidos (os decoders abrem por qualquer um).
+    void register_source_windows_locked();
+    void register_source_window_paths(const std::string& stored, i64 startUs) const;
     [[nodiscard]] u32 caption_count_locked(const Composition& comp, u64 sourceLayer) const noexcept;
     void migrate_echo_to_effect() noexcept;
     [[nodiscard]] std::string store_asset_path(const std::string& absolute) const;
@@ -3453,6 +4038,10 @@ private:
     /// 0.4.6: a vista pedida pela cena 3D (set_scene_editor) vence a do palco;
     /// sem ela, vale o modo de vista do AE (`viewMode_`, com a órbita de cada um).
     SceneEditorView workspaceView_{};
+    f32 scenePitchLimit_ = 80.0f;   ///< set_scene_view_options (Aurea PC); 80 = o de sempre
+    /// Caixa local da camada e a matriz que a leva ao mundo (query_layer_bounds). Com o modelo travado.
+    bool scene_layer_box_locked(u64 layerId, Mat4& toWorld, Vec3& lo, Vec3& hi) noexcept;
+    bool scene_bounds_locked(const u64* layers, u32 count, Vec3& lo, Vec3& hi) noexcept;
     u32 viewMode_ = 0;
     struct ViewOrbit { f32 yaw, pitch, distance; };
     ViewOrbit viewOrbits_[11]{};
@@ -3475,6 +4064,9 @@ private:
     // --- Sincronização --------------------------------------------------------
     /// Protege projeto, timeline, playback, seleção e imagens.
     mutable std::mutex modelMutex_;
+    std::mutex areaDeepLightMutex_;
+    std::atomic<int> areaDeepLightProgress_{-1};
+    std::atomic<bool> areaDeepLightCancelled_{false};
     std::mutex statusCacheMutex_;   ///< só o instante de copiar statusCache_
     EngineStatus statusCache_{};    ///< a parte do modelo, do último quadro preparado
     std::atomic<bool> detailGpuTimers_{true};
@@ -3500,6 +4092,7 @@ private:
     std::atomic<u64> previewRetryDueNs_{0};   ///< retry de recurso/GPU; uma edição cancela a espera
     std::atomic<u64>  mediaReadyGen_{0};      ///< frames novos do decoder
     i64  lastRenderedFrame_ = -1;
+    PreviewIdleKey lastCompletePreview_{};
     /// Medição do transporte (log "perf:"): pedido → primeiro quadro apresentado e o
     /// desvio entre o relógio de áudio e o quadro na tela.
     u64  perfPlayAskNs_ = 0;
@@ -3519,7 +4112,16 @@ private:
     bool livePreviewGraphPlaying_ = false, livePreviewGraphRefine_ = false;
     void cancel_preview_graph_locked() noexcept;
     [[nodiscard]] bool continue_preview_graph_locked(u64 frameStart, Status& result) noexcept;
+    /// 1.0.6: threads da UI esperando o renderMutex_ (lock_render_for_ui);
+    /// o pré-aquecimento de pipelines cede o mutex enquanto houver alguma.
+    std::atomic<u32> uiRenderWaiters_{0};
+    /// Espera o renderMutex_ no máximo `budgetMs`; falso = adiar a operação.
+    [[nodiscard]] bool lock_render_for_ui(std::unique_lock<std::mutex>& rl, u32 budgetMs) noexcept;
+    static constexpr u32 kUiSurfaceWaitMs = 300;
+    void defer_surface_detach() noexcept;
     std::atomic<u64> previewPressureUntilNs_{0}; ///< trim_memory(>= RUNNING_LOW): prévia guardada pausada até aqui
+    std::atomic<f32> platformMemoryPressure_{0.0f};
+    std::atomic<u64> platformAvailableMemory_{~0ull};
     /// 0.4.6: só o aviso do SISTEMA (trim_memory). O preparo do export também pausa a
     /// prévia (previewPressureUntilNs_), mas isso não é falta de memória: o
     /// scheduler do export lia aquela pausa como aviso e rodava os primeiros 20 s
@@ -3669,6 +4271,11 @@ private:
     std::condition_variable exportWakeCv_;
     /// Calor (set_thermal): o export reduz quadros em voo, nunca a qualidade.
     std::atomic<bool> thermalDegrade_{false};
+    /// Export: um quadro em voo SÓ no calor crítico (Critical/Emergency). Antes
+    /// valia a partir de Serious/throttling (thermalDegrade_), e o export de um
+    /// aparelho só morno ficava serial o tempo todo.
+    std::atomic<bool> exportThermalSerial_{false};
+    std::atomic<u32> exportMemoryStep_{0};   ///< 0.5.3: set_export_memory_step
     void export_thread_main() noexcept;
     void export_encoder_main() noexcept;
     /// Reclaims returned workers and bounds retained native sessions before
@@ -3676,10 +4283,13 @@ private:
     [[nodiscard]] Status retire_abandoned_export_locked(bool admitNewSession = true) noexcept;
     void image_export_thread_main() noexcept;
     [[nodiscard]] Status start_image_export_internal(const ImageExportSettings& settings, const char* outputPath,
-                                                     i32 preRenderDirection) noexcept;
+                                                     i32 preRenderDirection, u64 preRenderGroupLayer = 0,
+                                                     const PreRenderRangeRequest* preRenderRange = nullptr,
+                                                     u64 preRenderGeneration = 0) noexcept;
     /// `error` is published as the progress error (Cancelled for edits/cancel;
     /// the real cause when the producer itself failed).
-    void invalidate_prerender(i32 error = static_cast<i32>(Errc::Cancelled)) noexcept;
+    void invalidate_prerender(i32 error = static_cast<i32>(Errc::Cancelled), u64 expectedToken = 0,
+                              u64 expectedGeneration = 0) noexcept;
     /// exportLifecycleMutex_: a PreRender cancelled by an edit/Cancel keeps its
     /// worker until the current frame returns. A new PreRender waits for it
     /// (bounded, cancellable) instead of failing with "export em andamento".
@@ -3698,6 +4308,11 @@ private:
     mutable std::mutex preRenderStateMutex_;
     PreRenderProgress preRenderProgress_{};
     PreRenderCache::Key preRenderKey_{};
+    bool preRenderGroup_ = false; // preRenderStateMutex_
+    [[nodiscard]] Result<i32> prerender_texture_locked(u64 token, i64 frame, const u16*& pixels) noexcept;
+    /// Lote K: quadro da composição do 1º quadro do PreRender (o começo da área
+    /// de trabalho, ou 0). O cache guarda quadros a partir dele.
+    std::atomic<i64> preRenderFirstFrame_{0};
     std::atomic<u64> preRenderToken_{0};
     std::atomic<bool> preRenderCancel_{false}, preRenderActive_{false};
     struct PreRenderGpuSlot {
@@ -3712,11 +4327,61 @@ private:
     /// prévia volta ao render ao vivo em vez de congelar a imagem.
     u64 preRenderStallSinceNs_ = 0;
     static constexpr u64 kPreRenderStallNs = 250'000'000ull;
+
+    // --- Pre Render & Pre Export (1.0.2, EnginePreRenderRange.cpp) -------------
+    /// Livro de edições por trecho (modelMutex_). Uma edição localizada
+    /// (`pendingEditScoped_`, posta por apply_command_internal antes de subir a
+    /// revisão) mexe só nos trechos dela; o resto mexe em todos.
+    prerender::EditLedger editLedger_;
+    bool pendingEditScoped_ = false;   ///< modelMutex_
+    i64 pendingEditFrom_ = 0, pendingEditTo_ = 0;
+    /// Depois de subir a revisão: o PreRender/pré-export com algum quadro
+    /// ainda limpo fica (a chave anda junto); sem nenhum, sai.
+    void note_model_edit_locked() noexcept;
+    /// O quadro do PreRender ainda é o do retrato? (modelMutex_)
+    [[nodiscard]] bool prerender_frame_clean_locked(i64 frame) const noexcept;
+    /// O trecho efetivo da composição atual (modelMutex_).
+    [[nodiscard]] prerender::RangeChoice prerender_range_locked(const Composition& comp) noexcept;
+    /// Trecho escolhido da sessão (modelMutex_); vale para a sessão/composição gravadas.
+    i64 preRangeIn_ = -1, preRangeOut_ = -1;
+    bool preRangeLoop_ = false;
+    u32 preRangeDivisor_ = prerender::kDefaultDivisor;
+    u64 preRangeSession_ = 0, preRangeComposition_ = 0;
+    /// Retrato do PreRender (modelMutex_), válido só para a partida `preRenderSnapshotGeneration_`.
+    prerender::EditLedger::Snapshot preRenderSnapshot_;
+    u64 preRenderSnapshotSession_ = 0, preRenderSnapshotGeneration_ = 0;
+    std::atomic<u64> preRenderGeneration_{0};
+    std::atomic<u32> preRenderDivisor_{0};   ///< 0 = o 540p do gesto
+    std::atomic<u32> preRenderDirty_{0};     ///< último total de trechos desatualizados lido sob modelMutex_
+    /// Bytes por pixel que o cache gravou na última sessão completa (0 = sem medida).
+    std::atomic<f64> preRenderMeasuredBpp_{0.0};
+    /// Pré-export (preRenderStateMutex_ salvo onde dito).
+    struct PreExportState {
+        u64 id = 0;
+        bool running = false, complete = false;
+        i32 error = 0;
+        u64 framesDone = 0, framesTotal = 0, bytes = 0;
+        i64 in = 0, out = 0;
+        u32 width = 0, height = 0, divisor = prerender::kDefaultDivisor;
+        f64 fps = 30.0;
+        u64 session = 0, composition = 0;
+        std::string path;
+    };
+    PreExportState preExport_;                  ///< preRenderStateMutex_
+    prerender::EditLedger::Snapshot preExportSnapshot_;   ///< modelMutex_
+    std::atomic<bool> preExportStarting_{false};
+    std::atomic<u64> preExportSerial_{0};
+    /// Lê o progresso do export do pré-export e fecha a sessão quando terminou.
+    void poll_preexport() noexcept;
+    void discard_preexport_file(const std::string& path) noexcept;
     [[nodiscard]] Status initialize_offline_export(ExportContext& ctx) noexcept;
     [[nodiscard]] Status prepare_export_resources(ExportContext& ctx) noexcept;
-    void release_offline_export(ExportContext& ctx, bool retainReadbacks = false) noexcept;
+    /// `sourceGraceNs`: quanto esperar as fontes da sessão saírem (1 = só consulta).
+    void release_offline_export(ExportContext& ctx, bool retainReadbacks = false, u64 sourceGraceNs = 1) noexcept;
     [[nodiscard]] Status render_export_frame(FrameIndex t, const OffscreenTarget& target, u64& gpuFrame) noexcept;
     [[nodiscard]] Status wait_export_gpu(u64 gpuFrame) noexcept; // renderMutex_ held by caller
+    [[nodiscard]] Status wait_export_gpu_work(ExportContext& ctx) noexcept; // renderMutex_ held by caller
+    [[nodiscard]] Status trim_export_resources(ExportContext& ctx, u8 stage, u32 frame) noexcept;
     /// O contexto vem explícito: um worker abandonado (ExportWatchdog.hpp) que
     /// volte depois nunca pode tocar no export SEGUINTE por `exportCtx_`.
     [[nodiscard]] Status write_export_audio(ExportContext& ctx, i64 untilSample) noexcept;

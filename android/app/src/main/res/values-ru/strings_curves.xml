@@ -12,6 +12,7 @@
     <string name="curve_type_steps">Шаги</string>
     <string name="curve_type_repeat">Повтор</string>
     <string name="curve_type_pingpong">Туда-обратно</string>
+    <string name="curve_type_cyclic">Циклическая</string>
     <string name="curve_type_wave">Волна</string>
     <string name="curve_type_random">Случайно</string>
     <string name="curve_param_steps">Шаги: %1$d</string>

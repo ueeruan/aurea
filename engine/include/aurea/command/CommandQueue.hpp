@@ -25,6 +25,7 @@
 #include "aurea/core/Types.hpp"
 
 #include <atomic>
+#include <type_traits>
 
 namespace aurea {
 
@@ -49,6 +50,7 @@ public:
         head_.store(0, std::memory_order_relaxed);
         tail_.store(0, std::memory_order_relaxed);
         stringWrite_.store(0, std::memory_order_relaxed);
+        draining_.store(false, std::memory_order_relaxed);
         dropped_.store(0, std::memory_order_relaxed);
     }
 
@@ -59,7 +61,7 @@ public:
     /// Escreve um comando. Devolve o índice dele, ou kInvalidIndex se a fila
     /// encheu. Fila cheia NÃO bloqueia: a UI decide (no caso real, ela para de
     /// emitir porque o dedo parou antes disso).
-    [[nodiscard]] u32 push(const Command& cmd) noexcept {
+    [[nodiscard]] u32 push(const Command& cmd, u64 scopeOuter = 0, u64 scopeGroup = 0, u64 scopeInner = 0) noexcept {
         const u32 tail = tail_.load(std::memory_order_relaxed);
         const u32 head = head_.load(std::memory_order_acquire);
         if (tail - head >= kCapacity) {
@@ -67,6 +69,9 @@ public:
             return kInvalidIndex;
         }
         slots_[tail & kMask].cmd = cmd;
+        slots_[tail & kMask].scopeOuter = scopeOuter;
+        slots_[tail & kMask].scopeGroup = scopeGroup;
+        slots_[tail & kMask].scopeInner = scopeInner;
         tail_.store(tail + 1, std::memory_order_release);
         return tail & kMask;
     }
@@ -74,13 +79,16 @@ public:
     /// Reserva espaço no blob de strings e devolve o offset. A UI escreve
     /// direto no buffer devolvido. Devolve nullptr se o blob encheu.
     ///
-    /// ANEL: quando não cabe no fim, volta ao início. Cada string é lida no
-    /// próximo quadro (a drenagem copia na hora); para uma ser sobrescrita
-    /// antes de lida, a UI teria de escrever o blob inteiro num único quadro.
+    /// Volta ao início só entre lotes já consumidos. Um comando cujo slot já
+    /// saiu da fila ainda pode estar lendo os bytes durante a drenagem.
     [[nodiscard]] char* alloc_string(u32 bytes) noexcept {
         if (bytes == 0 || bytes >= kStringBlobSize) return nullptr;
         u32 off = stringWrite_.load(std::memory_order_relaxed);
-        if (off + bytes >= kStringBlobSize) off = 0;
+        if (off + bytes >= kStringBlobSize) {
+            if (head_.load(std::memory_order_acquire) != tail_.load(std::memory_order_relaxed)
+                || draining_.load(std::memory_order_acquire)) return nullptr;
+            off = 0;
+        }
         stringWrite_.store(off + bytes, std::memory_order_relaxed);
         return stringBlob_ + off;
     }
@@ -116,10 +124,13 @@ public:
         return tail_.load(std::memory_order_acquire) - head_.load(std::memory_order_relaxed);
     }
 
-    [[nodiscard]] bool pop(Command& out) noexcept {
+    [[nodiscard]] bool pop(Command& out, u64* scopeOuter = nullptr, u64* scopeGroup = nullptr, u64* scopeInner = nullptr) noexcept {
         const u32 head = head_.load(std::memory_order_relaxed);
         if (head == tail_.load(std::memory_order_acquire)) return false;
         out = slots_[head & kMask].cmd;
+        if (scopeOuter) *scopeOuter = slots_[head & kMask].scopeOuter;
+        if (scopeGroup) *scopeGroup = slots_[head & kMask].scopeGroup;
+        if (scopeInner) *scopeInner = slots_[head & kMask].scopeInner;
         head_.store(head + 1, std::memory_order_release);
         return true;
     }
@@ -128,12 +139,16 @@ public:
     /// escreveu. Uma única travessia por frame.
     template <typename Sink>
     u32 drain(Sink&& sink, u32 maxCount = kCapacity) noexcept {
+        draining_.store(true, std::memory_order_release);
         u32 n = 0;
         Command c;
-        while (n < maxCount && pop(c)) {
-            sink(c);
+        u64 outer = 0, group = 0, inner = 0;
+        while (n < maxCount && pop(c, &outer, &group, &inner)) {
+            if constexpr (std::is_invocable_v<Sink, const Command&, u64, u64, u64>) sink(c, outer, group, inner);
+            else sink(c);
             ++n;
         }
+        draining_.store(false, std::memory_order_release);
         return n;
     }
 
@@ -156,6 +171,7 @@ private:
     // tamanho múltiplo de 64 (ver static_assert abaixo).
     struct alignas(64) Slot {
         Command cmd{};
+        u64 scopeOuter = 0, scopeGroup = 0, scopeInner = 0;
     };
 
     Slot slots_[kCapacity]{};
@@ -164,6 +180,7 @@ private:
     alignas(64) std::atomic<u32> head_{0};
     alignas(64) std::atomic<u32> tail_{0};
     alignas(64) std::atomic<u32> stringWrite_{0};
+    alignas(64) std::atomic<bool> draining_{false};
     alignas(64) std::atomic<u64> dropped_{0};
 };
 

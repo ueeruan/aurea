@@ -2,11 +2,11 @@ package com.aurea.aurea.editor.panels
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,6 +67,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,6 +81,7 @@ import com.aurea.aurea.effects.EffectDetailSheet
 import com.aurea.aurea.effects.EffectTool
 import com.aurea.aurea.effects.HyperEffectGate
 import com.aurea.aurea.effects.effectCardId
+import com.aurea.aurea.effects.effectPresetName
 import com.aurea.aurea.effects.toolGlyph
 import com.aurea.aurea.effects.toolLabelRes
 import com.aurea.aurea.engine.EffectCatalogEntry
@@ -280,6 +283,10 @@ internal fun fxShownInEffectList(e: LayerEffect): Boolean = !e.isDecoration
 /** Nome do preset de efeito pelo id estável (o motor fala pt-BR). */
 @androidx.annotation.StringRes
 private fun effectPresetLabel(id: String): Int? = when (id) {
+    "copies_line" -> R.string.copies_line
+    "copies_orbit" -> R.string.copies_orbit
+    "copies_magnet" -> R.string.copies_magnet
+    "copies_field" -> R.string.copies_field
     "impact" -> R.string.fxp_impact
     "handheld" -> R.string.fxp_handheld
     "glitch" -> R.string.fxp_glitch
@@ -333,17 +340,13 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     val store = env.store
     val context = androidx.compose.ui.platform.LocalContext.current
     val layerId = store.primary
+    val timelineEditorOwner = remember { Any() }
     val tabbed = focusedType == null
     val effects = store.effects.filter { if (tabbed) fxShownInEffectList(it) else it.typeId == focusedType }
     // `detail` muda a cada quadro da reprodução; o painel só quer o TIPO.
     val kind by remember(store) { derivedStateOf { store.detail?.kind ?: 0 } }
     val locked by remember(store) { derivedStateOf { store.detail?.locked == true } }
 
-    // Veio de um losango de efeito da timeline (ou volta da curva dele)? Abre ali.
-    val entry = remember(layerId) {
-        store.selectedKeyframe?.takeIf { it.first == layerId && (it.second.property == TrackProperty.EFFECT_PARAM || it.second.property == TrackProperty.MESH_WARP) }?.second
-            ?.takeIf { k -> effects.any { it.effectId == k.effectIndex } }
-    }
     // As ferramentas-efeito que a camada usa (linhas no topo da lista).
     val maskCount by remember(store) { derivedStateOf { store.masks?.takeIf { it.layer == store.primary }?.masks?.size ?: 0 } }
     val hasMatte by remember(store) { derivedStateOf { store.trackMatte?.let { (it.getOrNull(0) ?: 0L) != 0L && (it.getOrNull(1) ?: 0L) != 0L } == true } }
@@ -352,7 +355,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     var captionCount by remember(layerId) {
         mutableIntStateOf(if (tabbed && layerId != null) store.engineForStress.captionCount(layerId) else 0)
     }
-    LaunchedEffect(layerId, store.layers) {
+    LaunchedEffect(layerId, store.editingLayers) {
         captionCount = if (tabbed && layerId != null) store.engineForStress.captionCount(layerId) else 0
     }
     LaunchedEffect(layerId, kind) {
@@ -364,12 +367,11 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     val hasCameraTrack by remember(store) {
         derivedStateOf { store.detail?.kind == LayerType.Video.kind && store.cameraTrack?.state == 2 }
     }
-    val tools = buildList {
-        if (!tabbed) return@buildList
-        if (maskTool) add(EffectTool.Mask)
-        if (hasCameraTrack) add(EffectTool.CameraTrack)
-        if (captionCount > 0) add(EffectTool.Captions)
-    }
+    // Funções (F8, 13/11/2026): a lista de Efeitos mostra SÓ efeitos. Máscara, legendas e
+    // rastreio de câmera têm porta própria (botão Máscara / Editar da grade, navegador de
+    // Efeitos, Funções do Aurea › Rastreio); as linhas de ferramenta saíram daqui.
+    val tools = emptyList<EffectTool>()
+    @Suppress("UNUSED_VARIABLE") val toolState = Triple(maskTool, hasCameraTrack, captionCount)
     var adding by remember(layerId) { mutableStateOf(false) }
     var toolToRemove by remember { mutableStateOf<EffectTool?>(null) }
     val hasAudio by remember(store) { derivedStateOf { store.detail?.hasAudio == true } }
@@ -378,23 +380,14 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     var saveDialog by remember { mutableStateOf<Int?>(null) }        // -1 = Criar efeito (todos); id = só este efeito
     var paramMenu by remember { mutableStateOf<ParamMenuTarget?>(null) }
 
-    // ENTRAR = lista fechada (salvo pelo losango da timeline; ou o efeito em foco).
+    // O inspetor geral começa pela lista. Somente ações explícitas abrem a ficha.
     var openId by remember(layerId, focusedType) {
-        mutableStateOf(entry?.effectIndex ?: if (!tabbed) effects.firstOrNull()?.effectId else null)
+        mutableStateOf(if (!tabbed) effects.firstOrNull()?.effectId else null)
     }
     var known by remember(layerId) { mutableStateOf(effects.map { it.effectId }.toSet()) }
-    var selected by remember(layerId) {
-        mutableStateOf(entry?.takeIf { it.property == TrackProperty.EFFECT_PARAM }?.let { ParamKey(it.effectIndex, it.paramIndex / 4, it.paramIndex % 4) })
-    }
-    var selectedMesh by remember(layerId) { mutableStateOf(entry?.takeIf { it.property == TrackProperty.MESH_WARP }?.effectIndex) }
-    var advancedOpen by remember(layerId) {
-        mutableStateOf(
-            entry?.let { k ->
-                val visible = store.effectParams[k.effectIndex].orEmpty().map { ParamSlot.of(it) }.filter { !it.hidden }
-                if (effectLayout(store.typeOf(k.effectIndex), visible).advanced.any { it.index == k.paramIndex / 4 }) setOf(k.effectIndex) else emptySet()
-            } ?: emptySet(),
-        )
-    }
+    var selected by remember(layerId) { mutableStateOf<ParamKey?>(null) }
+    var selectedMesh by remember(layerId) { mutableStateOf<Int?>(null) }
+    var advancedOpen by remember(layerId) { mutableStateOf(emptySet<Int>()) }
     // Guia longo no 1º parâmetro de ponto do efeito que abriu sozinho.
     var longGuideFor by remember(layerId) { mutableStateOf<Int?>(null) }
 
@@ -422,6 +415,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     fun closeEffect(animated: Boolean) {
         val id = openId ?: return
         if (!tabbed) return
+        if (layerId != null) store.hideTimelineEffectEditor(layerId, id, timelineEditorOwner)
         EffectPointStage.hide()
         if (!animated) {
             openId = null
@@ -440,15 +434,17 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
         }
     }
 
-    // Efeito novo: abre sozinho SÓ se a camada não tinha efeito (`autoSelectEffect`
-    // da referência); o aberto que sumiu fecha. Fora da composição (bug B-09).
+    // Abre os controles quando há um pedido explícito de outro painel.
     LaunchedEffect(effects, store.pendingEffectFocus) {
         val ids = effects.map { it.effectId }.toSet()
         val added = ids - known
         val previous = known.size
         known = ids
         val request = store.pendingEffectFocus?.takeIf { it.layer == layerId }
-        val requested = effects.indexOfLast { request != null && it.typeId == request.type && it.effectId !in request.previous }
+        val requested = effects.indexOfLast {
+            request != null && it.typeId == request.type &&
+                (request.curveEffect?.let { id -> it.effectId == id } ?: (it.effectId !in request.previous))
+        }
         if (requested >= 0) store.consumeEffectFocus()
         if (!tabbed) {
             if (openId == null || openId !in ids) openId = effects.firstOrNull()?.effectId
@@ -458,11 +454,19 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             // Pedido EXPLÍCITO de outro painel (Texto: "+ animador"; Fantoche no
             // palco): é navegação, abre o efeito pedido sempre.
             requested >= 0 -> effects[requested].effectId
-            // Adicionado pela lista/navegador: só o 1º efeito da camada abre sozinho.
-            FxParamMath.opensAfterAdd(previous, added.size) -> effects.lastOrNull { it.effectId in added }?.effectId
+
             else -> null
         }
         if (target != null) {
+            request?.curveParam?.let { packed ->
+                val param = packed / 4
+                selected = ParamKey(target, param, packed % 4)
+                val visible = store.effectParams[target].orEmpty().map { ParamSlot.of(it) }.filter { !it.hidden }
+                val layout = effectLayout(store.typeOf(target), visible)
+                if (layout.advanced.any { it.index == param }) advancedOpen = advancedOpen + target
+                val closed = closedSectionOf(layout, param)
+                if (closed > 0) store.setEffectSectionOpen(target, closed, true)
+            }
             if (target in added && previous == 0) longGuideFor = target
             androidx.compose.runtime.withFrameNanos { }
             if (openId != target) openEffect(target)
@@ -498,13 +502,6 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             }
         }
     }
-    // Entrou pelo losango de um parâmetro que mora numa seção recolhida: a seção abre.
-    LaunchedEffect(entry) {
-        val k = entry?.takeIf { it.property == TrackProperty.EFFECT_PARAM } ?: return@LaunchedEffect
-        val visible = store.effectParams[k.effectIndex].orEmpty().map { ParamSlot.of(it) }.filter { !it.hidden }
-        val closed = closedSectionOf(effectLayout(store.typeOf(k.effectIndex), visible), k.paramIndex / 4)
-        if (closed > 0) store.setEffectSectionOpen(k.effectIndex, closed, true)
-    }
     // Parâmetro ativo no preview: some quando o efeito fecha ou a linha escolhida muda de efeito.
     LaunchedEffect(openId, selected?.effectId) {
         val s = EffectPointStage
@@ -516,12 +513,35 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     val meshOpen = openId != null && effects.any { it.effectId == openId && it.typeId == effectTypeId("aurea.distort.mesh_warp") }
     val meshSelected = meshOpen && selectedMesh == openId
     val puppet = com.aurea.aurea.editor.PuppetStage
-    val puppetOpen = layerId != null && puppet.layer == layerId && puppet.effect == openId &&
-        effects.any { it.effectId == openId && it.typeId == puppet.TYPE }
+    val puppetId = openId?.takeIf { id -> effects.any { it.effectId == id && it.typeId == puppet.TYPE } }
+    // A linha do Fantoche é reciclada pela lista. A sessão de pinos pertence ao cartão aberto.
+    DisposableEffect(layerId, puppetId) {
+        if (layerId != null && puppetId != null) puppet.open(layerId, puppetId)
+        onDispose {
+            if (layerId != null && puppetId != null && puppet.layer == layerId) puppet.close(puppetId)
+        }
+    }
+    LaunchedEffect(layerId, puppetId, puppet.pendingEdit) {
+        if (layerId != null && puppetId != null && puppet.pendingEdit == layerId) puppet.open(layerId, puppetId)
+    }
+    val puppetOpen = layerId != null && puppetId != null && puppet.layer == layerId && puppet.effect == puppetId
     val activePins = remember(store, layerId, openId, puppetOpen, store.rigRevision, store.curveRevision) {
         if (puppetOpen && layerId != null && openId != null) store.puppetPins(layerId, openId!!) else FloatArray(0)
     }
-    val focus = if (meshSelected) listOf(TrackKey(TrackProperty.MESH_WARP, openId!!, 0))
+    val remapOpen = effects.any { it.effectId == openId && it.typeId == effectTypeId("aurea.time.remap") }
+    val remapEditing = remapOpen && !locked && store.detail?.timeRemap == true &&
+        effects.any { it.effectId == openId && it.enabled }
+    val editableEffect = openId?.takeIf { !closing && !locked && effects.any { effect -> effect.effectId == it } }
+    DisposableEffect(store, layerId, editableEffect, remapEditing) {
+        if (layerId != null && editableEffect != null) {
+            store.showTimelineEffectEditor(layerId, editableEffect, remapEditing, timelineEditorOwner)
+        }
+        onDispose {
+            if (layerId != null && editableEffect != null) store.hideTimelineEffectEditor(layerId, editableEffect, timelineEditorOwner)
+        }
+    }
+    val focus = if (remapOpen) listOf(TrackKey(TrackProperty.TIME_REMAP))
+    else if (meshSelected) listOf(TrackKey(TrackProperty.MESH_WARP, openId!!, 0))
     else if (puppetOpen && (puppet.editing || selected == null)) puppetPanelTimelineFocus(puppet.effect, puppet.selected, activePins)
     else selected?.let { listOf(TrackKey(31, it.effectId, it.param * 4 + it.component)) } ?: emptyList()
     val puppetKey = if (!meshSelected && puppetOpen && (puppet.editing || selected == null))
@@ -562,6 +582,9 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     val exprLook by remember(store, railKey) {
         derivedStateOf { railKey?.let { k -> store.paramOf(k.effectId, k.param)?.let { store.expressionLook(paramKeys(k.effectId, ParamSlot.of(it))) } } ?: com.aurea.aurea.engine.ExpressionLook.None }
     }
+    val remapKeys = if (remapOpen) store.primaryKeys().filter { it.property == TrackProperty.TIME_REMAP }.sortedBy { it.time } else emptyList()
+    val remapDetail = store.detail?.takeIf { remapEditing && it.localPlayhead in it.offsetFrames..it.offsetFrames + (it.endFrame - it.startFrame) }
+    val remapKey = remapDetail?.let { detail -> remapKeys.indexOfFirst { it.time == detail.localPlayhead } } ?: -1
 
     // Projeto de efeitos: qualquer arquivo (o .amproj/.xml não tem MIME padrão).
     val amPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -634,8 +657,15 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     PanelFrame(
         rail = PanelRail(
             onBack = env.onClose,
-            keyframeLook = if (openId != null) railLook else KeyframeLook.None,
-            onKeyframe = if (railAnimatable) {
+            keyframeLook = when {
+                remapKey >= 0 -> KeyframeLook.KeyHere
+                remapOpen -> if (remapKeys.isEmpty()) KeyframeLook.None else KeyframeLook.Animated
+                openId != null -> railLook
+                else -> KeyframeLook.None
+            },
+            onKeyframe = if (remapOpen) {
+                remapDetail?.let { detail -> { if (remapKey >= 0) store.remapRemove(remapKey) else store.remapInsert(detail.localPlayhead.toLong()) } }
+            } else if (railAnimatable) {
                 {
                     // Lido NO TOQUE: o parâmetro e o cabeçote de agora.
                     if (meshSelected) store.primary?.let { layer -> openId?.let { store.meshWarpToggleKey(layer, it) } }
@@ -649,12 +679,14 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             } else {
                 null
             },
-            onDeleteAllKeyframes = if (railAnimatable && !meshSelected) {
+            onDeleteAllKeyframes = if (railAnimatable && !meshSelected && !remapOpen) {
                 { railKey?.let { k -> deleteParamKeyframes(store, k) } }
             } else {
                 null
             },
-            onCurve = if (railAnimatable) {
+            onCurve = if (remapOpen) {
+                if (remapEditing) ({ openRemapCurve(env, store.detail?.localPlayhead ?: 0) }) else null
+            } else if (railAnimatable) {
                 {
                     val layer = store.primary
                     if (layer != null) curveKey()?.let { key ->
@@ -665,7 +697,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             } else {
                 null
             },
-            curveReady = curveTrackReady && curveKey() != null,
+            curveReady = if (remapOpen) remapKeys.size >= 2 else curveTrackReady && curveKey() != null,
             expression = exprLook,
             onExpression = exprSlot?.let { s ->
                 {
@@ -695,14 +727,19 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
                     userScrollEnabled = openId == null,
                     contentPadding = PaddingValues(start = FxRow.Gap, end = FxRow.Gap, bottom = FxRow.Gap),
                 ) {
+                    item(key = "catalog") { FxAddRow(onAdd = openAdd) }
                     if (kind == LayerType.Adjustment.kind) item(key = "ajuste") { AdjustmentIntensity(env) }
+                    if (kind == LayerType.Text.kind) item(key = "text.animators") {
+                        PanelItemRow(CupertinoGlyph.Textformat, stringResource(R.string.la_animators),
+                            "effects.text.animators", onClick = env.onOpenAnimators)
+                    }
                     items(tools, key = { "tool." + it.key }) { tool ->
                         FxToolRow(
                             tool = tool,
                             count = when (tool) {
                                 EffectTool.Mask -> maskCount
                                 EffectTool.Captions -> captionCount
-                                EffectTool.CameraTrack -> 0
+                                else -> 0
                             },
                             onOpen = { openEffectTool(env, tool) },
                             onRemove = if (tool == EffectTool.CameraTrack) null else ({ toolToRemove = tool }),
@@ -726,7 +763,11 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
                                 name = name,
                                 lifted = dragged,
                                 onOpen = {
-                                    if (!e.known) unknownMenu = e else if (openId == null) openEffect(e.effectId)
+                                    when (e.typeId) {
+                                        EffectTool.CameraTrack.typeId -> openEffectTool(env, EffectTool.CameraTrack)
+                                        EffectTool.Tracking.typeId -> openEffectTool(env, EffectTool.Tracking)
+                                        else -> if (!e.known) unknownMenu = e else if (openId == null) openEffect(e.effectId)
+                                    }
                                 },
                                 onToggleEnabled = { store.setEffectEnabled(e.effectId, !e.enabled) },
                                 onMove = { delta ->
@@ -744,7 +785,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
                             )
                         }
                     }
-                    item(key = "rodape") { FxAddRow(onAdd = openAdd) }
+
                 }
             } else if (effects.isEmpty() && focusedType != null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -972,25 +1013,28 @@ private fun resetEffect(store: EditorStore, effectId: Int) {
 
 /**
  * "Preset Turbulência dinâmica" (⋮ do efeito Turbulência; DECISOES: também no
- * Android, paridade com o iOS): quantidade e tamanho 15, complexidade 1, o resto
- * zerado e a evolução por expressão `time*6`. Um passo de desfazer.
+ * Android, paridade com o iOS): quantidade e tamanho 15, complexidade 1 e
+ * evolução por expressão `time*6`. Um passo de desfazer.
  */
-private fun applyTurbulencePreset(store: EditorStore, effectId: Int) {
+private fun applyTurbulencePreset(store: EditorStore, effectId: Int, reference: Boolean) {
     val layer = store.primary ?: return
     if (store.detail?.locked == true) return
+    val evolution = if (reference) 5 else 3
+    val values = if (reference) listOf(0 to 0f, 1 to 15f, 2 to 15f, 4 to 1f, evolution to 0f, 8 to 0f)
+        else listOf(0 to 15f, 1 to 15f, 2 to 1f, evolution to 0f, 4 to 0f, 5 to 0f, 6 to 0f)
     store.beginGesture("Preset Turbulência dinâmica")
     try {
-        listOf(0 to 15f, 1 to 15f, 2 to 1f, 3 to 0f, 4 to 0f, 5 to 0f, 6 to 0f).forEach { (i, v) ->
+        values.forEach { (i, v) ->
             store.paramOf(effectId, i)?.let { store.setEffectParam(effectId, it, v) }
         }
+        val label = store.paramOf(effectId, evolution)?.label.orEmpty()
+        store.applyExpression(
+            EditorStore.ExpressionTarget(layer, label, listOf(TrackKey(TrackProperty.EFFECT_PARAM, effectId, evolution * 4))),
+            "time*6",
+        )?.takeIf { !it.ok }?.let { store.showToast(it.message) }
     } finally {
         store.endGesture()
     }
-    val label = store.paramOf(effectId, 24)?.label.orEmpty()
-    store.applyExpression(
-        EditorStore.ExpressionTarget(layer, label, listOf(TrackKey(TrackProperty.EFFECT_PARAM, effectId, 24 * 4))),
-        "time*6",
-    )?.takeIf { !it.ok }?.let { store.showToast(it.message) }
 }
 
 /**
@@ -1009,11 +1053,14 @@ private fun Modifier.reorderHandle(
     enabled: Boolean,
 ): Modifier = if (!enabled) this else this.then(
     Modifier.pointerInput(id, visible) {
-        detectVerticalDragGestures(
+        // 1.0.8: a alça (32 dp na borda direita, onde o polegar direito rola)
+        // tomava QUALQUER arrasto vertical e reordenava em vez de rolar a lista.
+        // Agora ergue depois do toque longo, como a linha inteira.
+        detectDragGesturesAfterLongPress(
             onDragStart = { state.begin(id, visible) },
-            onVerticalDrag = { change, amount ->
+            onDrag = { change, amount ->
                 change.consume()
-                state.offset += amount
+                state.offset += amount.y
                 state.swapIfNeeded(list)
             },
             onDragEnd = { state.finish(store) },
@@ -1108,7 +1155,8 @@ private fun removeEffectTool(store: EditorStore, tool: EffectTool) {
             store.captions.open(layer)
             store.captions.removeAll()
         }
-        EffectTool.CameraTrack -> Unit
+        // Rastreio de câmera e as funções do AUREA não entram na pilha: não há o que tirar.
+        else -> Unit
     }
 }
 
@@ -1155,8 +1203,8 @@ private fun FxListRow(
         Modifier
             .fillMaxWidth()
             .height(FxRow.List)
-            .clip(RoundedCornerShape(5.dp))
-            .background(if (lifted) AureaColors.FxSegmentOn else AureaColors.FxListSurface),
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (lifted) AureaColors.FxSegmentOn else AureaColors.Surface),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -1182,8 +1230,8 @@ private fun FxListRow(
                 .padding(start = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CupertinoIcon(CupertinoGlyph.ChevronRight, 18.dp, AureaColors.Text.copy(alpha = 0.3f))
-            Spacer(Modifier.width(6.dp))
+            CupertinoIcon(CupertinoGlyph.Sparkles, 14.dp, if (effect.enabled) AureaColors.Accent else AureaColors.Muted)
+            Spacer(Modifier.width(8.dp))
             Text(
                 shownName,
                 maxLines = 1,
@@ -1290,18 +1338,20 @@ private fun FxAddRow(onAdd: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(FxRow.List)
-                .clip(RoundedCornerShape(5.dp))
-                .background(if (pressed) AureaColors.FxListSurface else AureaColors.FxLowSurface)
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (pressed) AureaColors.SurfaceHigh else AureaColors.AccentDim)
                 .testTag("aurea.effects.add")
                 .semantics { role = Role.Button }
-                .clickable(interactionSource = interaction, indication = null, onClick = onAdd),
-            horizontalArrangement = Arrangement.Center,
+                .clickable(interactionSource = interaction, indication = null, onClick = onAdd)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CupertinoIcon(CupertinoGlyph.Plus, 12.dp, AureaColors.Text)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.panel_adicionar_efeito), style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, color = AureaColors.Text)))
+            CupertinoIcon(CupertinoGlyph.Plus, 16.dp, AureaColors.Accent)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.panel_adicionar_efeito), Modifier.weight(1f),
+                style = AureaType.of(14f, FontWeight.SemiBold, color = AureaColors.Text))
+            CupertinoIcon(CupertinoGlyph.ChevronRight, 13.dp, AureaColors.Accent)
         }
     }
 }
@@ -1338,7 +1388,8 @@ private fun AdjustmentIntensity(env: PanelEnv) {
             onStart = { store.beginGesture("opacidade") },
             onValue = { store.setTransform(TrackProperty.OPACITY, it.coerceIn(0f, 100f) / 100f) },
             onEnd = { store.endGesture() },
-            modifier = Modifier.weight(1f).height(FxRow.Slider).padding(horizontal = 8.dp).testTag("effects.intensity.slider"),
+            // 1.0.8: o slider é régua (altura da régua).
+            modifier = Modifier.weight(1f).height(FxRow.Ruler - 12.dp).testTag("effects.intensity.slider"),
             a11yLabel = label,
             a11yValue = text,
         )
@@ -1423,16 +1474,20 @@ private const val SPECIAL_GRID = 8
 private const val SPECIAL_BG_REMOVE = 45
 // 0.5.2: Headbop (Analisar, tap tempo, Converter em keyframes) — HeadbopPanel.kt.
 private const val SPECIAL_HEADBOP = 52
+private const val SPECIAL_AUTOBEAT = 53
+// Rig 2D de rosto: pontos achados, "Ajustar pontos" e "Detectar de novo" — FaceRigStage.kt.
+private const val SPECIAL_FACE_RIG = 54
 
 /**
  * O CORPO, na ordem do P0-3: 1) ferramentas do efeito especial; 2) "Variação"
- * (≥ 2 presets); 3) linhas soltas; 4) "Avançado" desenhado como seção (recolhida);
- * 5) seções do motor. Seção recolhida não lista os membros.
+ * (≥ 2 presets); 3) linhas soltas; 4) seções do motor; 5) "Avançado" desenhado como
+ * seção (recolhida), sempre a última (F8). Seção recolhida não lista os membros.
  */
 private fun fxBodyItems(store: EditorStore, effectId: Int, typeId: Int, visible: List<ParamSlot>, advancedOpen: Boolean): List<FxBody> = buildList {
     if (typeId == effectTypeId("aurea.key.rotobrush")) add(FxBody.Special(SPECIAL_ROTO))
     if (typeId == BG_REMOVE_TYPE_ID) add(FxBody.Special(SPECIAL_BG_REMOVE))
     if (typeId == effectTypeId("aurea.distort.headbop")) add(FxBody.Special(SPECIAL_HEADBOP))
+    if (typeId == effectTypeId("aurea.move.autobeat")) add(FxBody.Special(SPECIAL_AUTOBEAT))
     if (typeId == effectTypeId("aurea.ai.depth_map") || typeId == effectTypeId("aurea.key.rotobrush")) add(FxBody.Special(SPECIAL_LOCAL_AI))
     if (typeId == effectTypeId("aurea.time.remap")) {
         add(FxBody.Special(SPECIAL_TIME_REMAP))
@@ -1440,6 +1495,7 @@ private fun fxBodyItems(store: EditorStore, effectId: Int, typeId: Int, visible:
     }
     if (typeId == effectTypeId("aurea.distort.mesh_warp")) add(FxBody.Special(SPECIAL_MESH))
     if (typeId == effectTypeId("aurea.distort.puppet")) add(FxBody.Special(SPECIAL_PUPPET))
+    if (typeId == effectTypeId("aurea.rig.face")) add(FxBody.Special(SPECIAL_FACE_RIG))
     if (typeId == effectTypeId("aurea.light.saber")) add(FxBody.Special(SPECIAL_SABER))
     if (typeId == effectTypeId("aurea.layout.grid_builder")) add(FxBody.Special(SPECIAL_GRID))   // Omega grid
     if (visible.isEmpty()) {
@@ -1447,17 +1503,18 @@ private fun fxBodyItems(store: EditorStore, effectId: Int, typeId: Int, visible:
         return@buildList
     }
     val presets = store.effectPresets(typeId)
-    if (presets.size >= 2) add(FxBody.Variation(presets))
+    if (presets.isNotEmpty()) add(FxBody.Variation(presets))
     if (typeId == effectTypeId("aurea.audio.parametric_eq")) add(FxBody.Special(SPECIAL_EQ))
     val layout = effectLayout(typeId, visible)
     layout.main.forEach { add(FxBody.Param(it, null)) }
-    if (layout.advanced.isNotEmpty()) {
-        add(FxBody.Section(FxSection(0, "advanced", "", null, advancedOpen, layout.advanced), advanced = true))
-        if (advancedOpen) layout.advanced.forEach { add(FxBody.Param(it, null)) }
-    }
     layout.sections.forEach { sec ->
         add(FxBody.Section(sec, advanced = false))
         if (sec.open) sec.params.forEach { add(FxBody.Param(it, sec.toggle?.label ?: sec.label)) }
+    }
+    // Funções (F8): "Avançado" é a ÚLTIMA seção, no mesmo nível das outras (antes vinha no meio).
+    if (layout.advanced.isNotEmpty()) {
+        add(FxBody.Section(FxSection(0, "advanced", "", null, advancedOpen, layout.advanced), advanced = true))
+        if (advancedOpen) layout.advanced.forEach { add(FxBody.Param(it, null)) }
     }
 }
 
@@ -1547,8 +1604,35 @@ private fun FxSettingsOverlay(
         }
         // Corpo.
         val slots by remember(store, id) { derivedStateOf { store.effectParams[id]?.map { ParamSlot.of(it) } ?: emptyList() } }
-        val visible = slots.filter { !it.hidden }
-        val bodyItems = if (effect.known) remember(visible, effect.typeId, advancedOpen) {
+        val output = if (effect.typeId == areaDeepLightEffectType) {
+            store.paramOf(id, 12)?.value?.firstOrNull()?.roundToInt() ?: 0
+        } else null
+        val mapped = output == com.aurea.aurea.editor.AREA_DEEP_LIGHT_MAP_OUTPUT
+        val visible = if (output != null) {
+            val pointLight = store.paramOf(id, 16)?.value?.firstOrNull() == 1f
+            fun hasMap(index: Int) = (store.paramOf(id, index)?.value?.firstOrNull() ?: -1f) >= 0f
+            slots.filter { slot ->
+                !slot.hidden && when (output) {
+                    1 -> (slot.index <= 18 && (slot.index != 17 || pointLight)) || slot.index in 28..37
+                    2, 3, 4 -> slot.index == 12
+                    5 -> slot.index == 11 || slot.index == 12 || slot.index == 18
+                    6, 7, 8 -> slot.index == 12 || slot.index == output + 7
+                    com.aurea.aurea.editor.AREA_DEEP_LIGHT_MAP_OUTPUT -> when (slot.index) {
+                        11, 18 -> false
+                        13 -> !hasMap(21)
+                        14 -> !hasMap(22)
+                        15 -> !hasMap(25)
+                        17 -> pointLight
+                        26 -> hasMap(23)
+                        else -> true
+                    }
+                    else -> slot.index <= 12
+                }
+            }
+        } else {
+            slots.filter { !it.hidden }
+        }
+        val bodyItems = if (effect.known) remember(visible, effect.typeId, advancedOpen, store.plugins) {
             // Bugs 0.3.4 (bug 3): um parâmetro listado em dois lugares do layout não
             // pode repetir a chave da LazyColumn (o app fechava).
             fxBodyItems(store, id, effect.typeId, visible, advancedOpen).distinctBy { it.key }
@@ -1566,14 +1650,34 @@ private fun FxSettingsOverlay(
             state = bodyState,
             contentPadding = PaddingValues(bottom = 6.dp),
         ) {
+            if (mapped) {
+                item(key = "deepLight.mapsHint") { FxBodyNotice(stringResource(R.string.deep_light_maps_hint)) }
+            }
+            if (effect.typeId == colorStudioLookType) {
+                item(key = "looks.importFfx") {
+                    androidx.compose.material3.TextButton(
+                        onClick = { store.requestAeImport() },
+                        enabled = !locked,
+                        modifier = Modifier.fillMaxWidth().testTag("effects.looks.importFfx"),
+                    ) { Text(stringResource(R.string.fx_studio_look_import_ffx)) }
+                }
+            }
             items(bodyItems, key = { it.key }) { item ->
                 when (item) {
                     is FxBody.Special -> FxSpecialTools(env, effect, item.what, meshSelected, onSelectMesh)
                     is FxBody.Notice -> FxBodyNotice(stringResource(item.text))
                     is FxBody.Variation -> {
-                        val labels = item.presets.map { (pid, n) -> effectPresetLabel(pid)?.let { stringResource(it) } ?: n }
+                        val explode = effect.typeId == effectTypeId("aurea.3d.explode")
+                        val studioLook = effect.typeId == colorStudioLookType
+                        val labels = item.presets.map { (pid, n) ->
+                            if (studioLook) {
+                                effectPresetName(effect.typeId, pid, n)
+                            } else {
+                                (if (explode) com.aurea.aurea.effects.explodePresetLabel(pid) else effectPresetLabel(pid))?.let { stringResource(it) } ?: n
+                            }
+                        }
                         FxChoiceLayout(
-                            label = stringResource(R.string.om_fx_variation),
+                            label = stringResource(if (studioLook) R.string.fx_studio_look_preset else R.string.om_fx_variation),
                             options = labels,
                             selected = -1,
                             segmented = labels.size <= 4 && labels.all { it.length <= 10 },
@@ -1629,11 +1733,7 @@ private fun FxSpecialTools(env: PanelEnv, effect: LayerEffect, what: Int, meshSe
     val id = effect.effectId
     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
         when (what) {
-            SPECIAL_ROTO -> {
-                FxBodyNotice(stringResource(R.string.roto_note))
-                val previousView = store.effectParams[id]?.firstOrNull { it.index == 10 }?.value?.firstOrNull()?.toInt() ?: 0
-                com.aurea.aurea.editor.RotoPaintControls(store, id, previousView.coerceIn(0, 2))
-            }
+            SPECIAL_ROTO -> com.aurea.aurea.editor.RotoPaintControls(store, id)
             SPECIAL_LOCAL_AI -> {
                 val bit = if (effect.typeId == effectTypeId("aurea.ai.depth_map")) 1 else 2
                 if (effect.enabled) {
@@ -1644,14 +1744,40 @@ private fun FxSpecialTools(env: PanelEnv, effect: LayerEffect, what: Int, meshSe
                     }
                 }
             }
-            SPECIAL_TIME_REMAP -> TimeRemapEffectEditor(env, id)
+            SPECIAL_TIME_REMAP -> TimeRemapEffectEditor(env, effect.enabled)
             SPECIAL_MESH -> com.aurea.aurea.editor.MeshWarpCardTools(store, id, meshSelected, onSelectMesh)
             SPECIAL_PUPPET -> com.aurea.aurea.editor.PuppetCardTools(store, id)
+            SPECIAL_FACE_RIG -> com.aurea.aurea.editor.FaceRigCardTools(store, id)
             SPECIAL_SABER -> com.aurea.aurea.editor.SaberCardTools(store, id)
             SPECIAL_EQ -> EqResponseGraph(env, id)
             SPECIAL_GRID -> GridControlRow(store)   // Omega grid
             SPECIAL_BG_REMOVE -> BgRemoveControls(store, id)
             SPECIAL_HEADBOP -> HeadbopCardTools(store, id)
+            SPECIAL_AUTOBEAT -> AutoBeatControls(store)
+        }
+    }
+}
+
+@Composable
+private fun AutoBeatControls(store: EditorStore) {
+    var choosing by remember { mutableStateOf(false) }
+    val sources = store.layers.filter { it.kind == 3 || it.kind == 1 }
+    FxBodyNotice(stringResource(R.string.autobeat_hint), Modifier.testTag("effects.autobeat.hint"))
+    Box {
+        androidx.compose.material3.TextButton(
+            onClick = { choosing = true },
+            enabled = sources.isNotEmpty() && !store.detectingBeats,
+            modifier = Modifier.testTag("effects.autobeat.source"),
+        ) {
+            Text(stringResource(if (store.detectingBeats) R.string.msg_detectando_batidas else R.string.autobeat_source))
+        }
+        androidx.compose.material3.DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            sources.forEach { source ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(source.name) }, onClick = {
+                    choosing = false
+                    store.detectBeatsForLayer(source.id)
+                })
+            }
         }
     }
 }
@@ -1701,8 +1827,9 @@ private fun fxEffectMenu(
             add(MenuEntry.Item(expression, tag = "effects.menu.expression") { openParamExpression(store, id, exprTarget, exprLabel) })
         }
         add(MenuEntry.Item(save, tag = "effects.menu.save_preset") { onSavePreset() })
-        if (effect.typeId == effectTypeId("aurea.distort.turbulence")) {
-            add(MenuEntry.Item(turbulence, enabled = !locked, tag = "effects.menu.turbulence") { applyTurbulencePreset(store, id) })
+        val reference = effect.typeId == effectTypeId("aurea.distort.turbulent_displace_reference")
+        if (reference || effect.typeId == effectTypeId("aurea.distort.turbulence")) {
+            add(MenuEntry.Item(turbulence, enabled = !locked, tag = "effects.menu.turbulence") { applyTurbulencePreset(store, id, reference) })
         }
     }
 }

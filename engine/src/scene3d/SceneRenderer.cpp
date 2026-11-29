@@ -106,6 +106,24 @@ struct SkinVertex {
 };
 static_assert(sizeof(SkinVertex) == kMeshSkinStride, "fluxo de skin");
 
+const GpuMaterial* cutout_material(const GpuMaterial* material) noexcept {
+    return material && material->factors.alphaMode == AlphaMode::Mask ? material : nullptr;
+}
+
+void bind_cutout(CommandList& cmd, const GpuMaterial& material, TextureHandle white,
+                 SamplerHandle linearClamp, BufferHandle shading, usize offset) noexcept {
+    const auto& m = material.factors;
+    const TextureRef& tex = m.baseColorTex;
+    const Vec4 uniforms[] = {
+        {m.baseColor.w, m.alphaCutoff, tex.texCoord == 1 ? 1.0f : 0.0f, tex.rotation},
+        {tex.offset.x, tex.offset.y, tex.scale.x, tex.scale.y},
+    };
+    cmd.set_uniforms(uniforms, sizeof(uniforms));
+    cmd.bind_texture(0, material.tex[0].valid() ? material.tex[0] : white,
+                     material.samp[0].valid() ? material.samp[0] : linearClamp);
+    cmd.bind_vertex_buffer(1, shading, offset);
+}
+
 u32 mip_count(u32 w, u32 h) noexcept {
     u32 n = 1;
     while ((w | h) >> n) ++n;
@@ -134,17 +152,18 @@ void normal_matrix(const Mat4& m, Vec4 out[3]) noexcept {
 /// Caixa totalmente fora do frustum (clip com Z reverso e far infinito).
 bool outside_frustum(const Mat4& clipFromLocal, const Aabb& b, f32 nearZ) noexcept {
     if (!b.valid()) return false;
-    u32 outL = 0, outR = 0, outT = 0, outB = 0, outN = 0;
-    for (int i = 0; i < 8; ++i) {
+    // Reject only when the same plane excludes every corner. Test opposite
+    // corners first so visible and intersecting boxes can finish early.
+    u32 outside = 31u;
+    for (int i : {0, 7, 1, 6, 2, 5, 3, 4}) {
         const Vec3 p{(i & 1) ? b.max.x : b.min.x, (i & 2) ? b.max.y : b.min.y, (i & 4) ? b.max.z : b.min.z};
         const Vec4 c = clipFromLocal * Vec4{p, 1.0f};
-        outL += c.x < -c.w;
-        outR += c.x > c.w;
-        outT += c.y < -c.w;
-        outB += c.y > c.w;
-        outN += c.w < nearZ;
+        outside &= static_cast<u32>(c.x < -c.w) | (static_cast<u32>(c.x > c.w) << 1)
+                | (static_cast<u32>(c.y < -c.w) << 2) | (static_cast<u32>(c.y > c.w) << 3)
+                | (static_cast<u32>(c.w < nearZ) << 4);
+        if (!outside) return false;
     }
-    return outL == 8 || outR == 8 || outT == 8 || outB == 8 || outN == 8;
+    return true;
 }
 
 } // namespace
@@ -329,20 +348,25 @@ Status GpuModel::upload(GPUBackend& gpu, const SceneAsset& asset) noexcept {
         if (Status s = make(idx32.size() * 4, BufferUsage::Index, idx32.data(), "3d-indices", indices); !s.ok()) return s;
     }
 
-    // --- Texturas: uma por (imagem, espaço de cor) --------------------------
+    // --- Texturas: uma por (imagem, espaço de cor, mipmaps) -----------------
     Errc resourceFailure = Errc::Ok;
     std::unordered_map<u64, TextureHandle> byImage;
+    const auto authored_sampler = [&](const TextureRef& ref) {
+        return ref.sampler >= 0 && ref.sampler < static_cast<i32>(asset.samplers.size())
+            ? asset.samplers[ref.sampler] : Sampler{};
+    };
     auto texture_for = [&](const TextureRef& ref, bool srgb) -> TextureHandle {
         if (!ref.valid() || ref.image >= static_cast<i32>(asset.images.size())) return {};
         const Image& img = asset.images[ref.image];
         const auto& pixels = img.pixels();
         if (pixels.empty() || img.width == 0) return {};
-        const u64 key = (static_cast<u64>(ref.image) << 1) | (srgb ? 1u : 0u);
+        const bool mipmaps = authored_sampler(ref).mipmaps;
+        const u64 key = (static_cast<u64>(ref.image) << 2) | (srgb ? 2u : 0u) | (mipmaps ? 1u : 0u);
         if (auto it = byImage.find(key); it != byImage.end()) return it->second;
         TextureDesc d;
         d.width = img.width;
         d.height = img.height;
-        d.mipLevels = mip_count(img.width, img.height);
+        d.mipLevels = mipmaps ? mip_count(img.width, img.height) : 1u;
         d.format = srgb ? SurfaceFormat::RGBA8_sRGB : SurfaceFormat::RGBA8;
         d.sampled = true;
         d.transferDst = true;
@@ -355,8 +379,21 @@ Status GpuModel::upload(GPUBackend& gpu, const SceneAsset& asset) noexcept {
             gpu.destroy_texture(*t);
             return {};
         }
-        // Sem blit linear no formato: fica sem mips (correto, só mais serrilhado).
-        if (!gpu.generate_mipmaps(*t).ok()) AUREA_LOG_WARN("3D: mips nao gerados para uma textura");
+        const Status mipStatus = d.mipLevels > 1 ? gpu.generate_mipmaps(*t) : OkStatus;
+        if (!mipStatus.ok()) {
+            gpu.destroy_texture(*t);
+            if (mipStatus.code() != Errc::NotSupported) {
+                resourceFailure = mipStatus.code();
+                return {};
+            }
+            // Do not expose undefined mip levels to the sampler, including
+            // alpha-tested materials at a distance.
+            d.mipLevels = 1;
+            t = gpu.create_texture(d);
+            if (!t.ok()) { resourceFailure = t.code(); return {}; }
+            const Status base = gpu.upload_texture_level(*t, 0, 0, pixels.data(), pixels.size());
+            if (!base.ok()) { resourceFailure = base.code(); gpu.destroy_texture(*t); return {}; }
+        }
         ownedTextures_.push_back(*t);
         textureBytes += d.estimated_bytes();
         byImage.emplace(key, *t);
@@ -366,14 +403,14 @@ Status GpuModel::upload(GPUBackend& gpu, const SceneAsset& asset) noexcept {
     std::unordered_map<i32, SamplerHandle> bySampler;
     auto sampler_for = [&](const TextureRef& ref) -> SamplerHandle {
         if (auto it = bySampler.find(ref.sampler); it != bySampler.end()) return it->second;
-        Sampler s = ref.sampler >= 0 && ref.sampler < static_cast<i32>(asset.samplers.size()) ? asset.samplers[ref.sampler] : Sampler{};
+        const Sampler s = authored_sampler(ref);
         SamplerDesc d;
         d.magFilter = s.mag == Filter::Nearest ? SamplerDesc::Filter::Nearest : SamplerDesc::Filter::Linear;
         d.minFilter = s.min == Filter::Nearest ? SamplerDesc::Filter::Nearest : SamplerDesc::Filter::Linear;
         d.mipmap = SamplerDesc::Mipmap::Linear;
         d.wrapU = to_desc(s.wrapS);
         d.wrapV = to_desc(s.wrapT);
-        d.maxAnisotropy = aniso;
+        d.maxAnisotropy = s.mipmaps && s.min == Filter::Linear ? aniso : 1.0f;
         auto h = gpu.create_sampler(d);
         if (!h.ok()) resourceFailure = h.code();
         const SamplerHandle out = h.ok() ? *h : SamplerHandle{};
@@ -1141,11 +1178,14 @@ u64 SceneRenderer::resident_bytes() const noexcept {
     return b;
 }
 
-PipelineKey SceneRenderer::shadow_key(bool skinned) const noexcept {
-    PipelineKey k = PipelineKey::graphics(skinned ? ShaderId::scene3d_shadow_shadow_skinned_vert : ShaderId::scene3d_shadow_shadow_vert,
-                                          ShaderId::scene3d_shadow_shadow_frag, SurfaceFormat::RGBA16F, false,
-                                          BlendMode::Normal);
-    k.mesh = skinned ? MeshLayout::SkinnedPosition : MeshLayout::PositionOnly;
+PipelineKey SceneRenderer::shadow_key(bool skinned, bool cutout) const noexcept {
+    const ShaderId vertex = cutout
+        ? (skinned ? ShaderId::scene3d_shadow_cutout_skinned_vert : ShaderId::scene3d_shadow_cutout_vert)
+        : (skinned ? ShaderId::scene3d_shadow_shadow_skinned_vert : ShaderId::scene3d_shadow_shadow_vert);
+    const ShaderId fragment = cutout ? ShaderId::scene3d_shadow_cutout_frag : ShaderId::scene3d_shadow_shadow_frag;
+    PipelineKey k = PipelineKey::graphics(vertex, fragment, SurfaceFormat::RGBA16F, false, BlendMode::Normal);
+    k.mesh = cutout ? (skinned ? MeshLayout::Skinned : MeshLayout::Static)
+                    : (skinned ? MeshLayout::SkinnedPosition : MeshLayout::PositionOnly);
     k.hasDepth = true;
     k.depthOnly = true;
     k.depthTest = true;
@@ -1161,8 +1201,8 @@ PipelineKey SceneRenderer::shadow_key(bool skinned) const noexcept {
 // 0.4.6: a profundidade da oclusão ambiente — os vértices da sombra (só
 // posição, skin e morph prontos), com a câmera da cena: Z reverso como o
 // passe principal (limpa em 0), sem o viés da sombra.
-PipelineKey SceneRenderer::ao_depth_key(bool skinned) const noexcept {
-    PipelineKey k = shadow_key(skinned);
+PipelineKey SceneRenderer::ao_depth_key(bool skinned, bool cutout) const noexcept {
+    PipelineKey k = shadow_key(skinned, cutout);
     k.depthCompare = CompareOp::GreaterOrEqual;
     k.depthBiasConstant = 0.0f;
     k.depthBiasSlope = 0.0f;
@@ -1170,9 +1210,9 @@ PipelineKey SceneRenderer::ao_depth_key(bool skinned) const noexcept {
 }
 
 // 0.4.6: o mesmo pré-passe com cor — os fatores do material para o SSR.
-PipelineKey SceneRenderer::ssr_material_key(bool skinned) const noexcept {
-    PipelineKey k = ao_depth_key(skinned);
-    k.fragment = ShaderId::scene3d_shadow_material_frag;
+PipelineKey SceneRenderer::ssr_material_key(bool skinned, bool cutout) const noexcept {
+    PipelineKey k = ao_depth_key(skinned, cutout);
+    k.fragment = cutout ? ShaderId::scene3d_shadow_cutout_material_frag : ShaderId::scene3d_shadow_material_frag;
     k.format = SurfaceFormat::RGBA8;
     k.depthOnly = false;
     return k;
@@ -1248,14 +1288,15 @@ void SceneRenderer::collect_pipelines(std::vector<PipelineKey>& out) const {
             }
         }
         collect_ground_pipelines(out, groundFirst, out.size(), passSamples_);
-        out.push_back(shadow_key(false));
-        out.push_back(shadow_key(true));
+        for (bool skinned : {false, true}) {
+            for (bool cutout : {false, true}) {
+                out.push_back(shadow_key(skinned, cutout));
+                out.push_back(ao_depth_key(skinned, cutout));
+                out.push_back(ssr_material_key(skinned, cutout));
+            }
+        }
         // Sempre no aquecimento: ligar o AO depois não pode compilar no meio da cena.
         {
-            out.push_back(ao_depth_key(false));
-            out.push_back(ao_depth_key(true));
-            out.push_back(ssr_material_key(false));
-            out.push_back(ssr_material_key(true));
             out.push_back(PipelineKey::fullscreen(ShaderId::scene3d_post_ssr_frag, SurfaceFormat::RGBA16F));
             out.push_back(PipelineKey::fullscreen(ShaderId::scene3d_post_ssr_apply_frag, SurfaceFormat::RGBA16F));
             out.push_back(PipelineKey::fullscreen(ShaderId::scene3d_post_gtao_frag, SurfaceFormat::RG8));
@@ -1317,7 +1358,8 @@ void SceneRenderer::collect_pipelines(std::vector<PipelineKey>& out) const {
 
 bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& frame, u32 width, u32 height,
                           u64 frameNumber, FGTexture& outColor, const std::vector<ScenePlane>* planes,
-                          const SceneParticleDraw* particles, u32 particleCount, FGTexture* outDepth, FGTexture* outExposureHdr) noexcept {
+                          const SceneParticleDraw* particles, u32 particleCount, FGTexture* outDepth, FGTexture* outExposureHdr,
+                          Vec2 previewJitterPixels, ExposureShadow* exposureShadow) noexcept {
     if (outDepth) *outDepth = FGTexture{};
     if (outExposureHdr) *outExposureHdr = FGTexture{};
     if (frameNumber != statsFrame_) {
@@ -1355,7 +1397,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     // DOF desfoca o que está fora do foco de qualquer jeito) em vez de perder
     // o efeito — preview e export iguais em todo aparelho.
     const bool dofOn = passMrt_ && dofTaps_ > 0 && dof_lens(frame.camera, height).active();
-    if (dofOn && passSamples_ > 1 && !gpu_->capabilities().depthResolveSampleZero) passSamples_ = 1;
+    if ((dofOn || outDepth) && passSamples_ > 1 && !gpu_->capabilities().depthResolveSampleZero) passSamples_ = 1;
     passA2C_ = passSamples_ > 1 && gpu_->capabilities().alphaToOne;
     // O pipeline PBR do passe TEM de existir nesta contagem de amostras: sem
     // ele cada desenho era pulado em silêncio e o 3D sumia — no export e na
@@ -1407,7 +1449,10 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     }
 
     const f32 aspect = static_cast<f32>(width) / static_cast<f32>(height);
-    const Mat4 proj = frame.camera.imageTransform * camera_projection(frame.camera, aspect);
+    Mat4 proj = frame.camera.imageTransform * camera_projection(frame.camera, aspect);
+    if (previewJitterPixels.x != 0.f || previewJitterPixels.y != 0.f)
+        proj = Mat4::translation(Vec3{2.f * previewJitterPixels.x / width,
+            2.f * previewJitterPixels.y / height, 0.f}) * proj;
     const Mat4 viewProj = proj * frame.camera.view;
 
     // --- Cabeçalho comum a todos os desenhos do frame ---------------------------
@@ -1422,7 +1467,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     // 0.4.6 GTAO: decidida AQUI, antes de qualquer bloco por desenho/ambiente
     // (todos copiam o cabeçalho). Sem a textura no fim (pipeline faltando), o
     // slot recebe branco = sem AO.
-    const bool aoOn = ambientOcclusion_ && frame.post.ao && (frame.post.quality != 1u || !lodHysteresis_) && passMrt_;   // o export nunca herda o BAIXO
+    const bool aoOn = ambientOcclusion_ && frame.post.ao && passMrt_;
     // 0.4.6 SSR: só com algum opaco liso (decidido de novo no pré-passe).
     bool ssrOn = screenReflections_ && frame.post.quality != 1u && passMrt_;
     header.aoParams = Vec4{aoOn ? 1.0f : 0.0f, 0.0f, 1.0f / static_cast<f32>(width), 1.0f / static_cast<f32>(height)};
@@ -1443,7 +1488,9 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                                                                   : Vec4{l.position, type};
         header.lightColor[i] = Vec4{l.color * l.intensity, l.range};
         header.lightSpot[i] = Vec4{l.direction.normalized(), std::cos(l.outerCone)};
-        header.lightSpot2[i] = Vec4{std::cos(l.innerCone), std::clamp(l.shadowStrength, 0.0f, 1.0f), 0, 0};
+        const f32 cloudCoreRadius = 0.35f * std::max(1.0f, frame.camera.pixelsPerMeter);
+        header.lightSpot2[i] = Vec4{std::cos(l.innerCone), std::clamp(l.shadowStrength, 0.0f, 1.0f), 0,
+                                  cloudCoreRadius * cloudCoreRadius};
     }
     // 0.5.1: sombra de contato: o sol que projeta sombra, ou o primeiro direcional.
     i32 contactSun = -1;
@@ -1620,8 +1667,26 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     auto material_for = [&](const SceneInstance& inst, const GpuModel& model, i32 index) -> const GpuMaterial* {
         const GpuMaterial* source = index >= 0 && index < static_cast<i32>(model.materials.size()) ? &model.materials[index] : &model.defaultMaterial;
         if (inst.holdout) return holdout_of(source, inst.doubleSided);
+        // 0.5.4 Cartoon: o CONTORNO leva a cor e a largura (NDC, metal/rugosidade
+        // da cópia — o shader do contorno não usa PBR) desta instância.
+        // toonParam > 0 = desenha; os ajustes de material não mexem nele.
+        if (source->factors.toon == 2) {
+            const auto cacheKey = std::make_pair(&inst, index);
+            if (auto found = materialCopies.find(cacheKey)) return *found;
+            auto& mat = copy_material(source);
+            const Vec2 ndc = inst.pose().outlineNdc;
+            const Vec4 ink = inst.pose().outlineColor;
+            mat.factors.baseColor = Vec4{ink.x, ink.y, ink.z, 1.0f};
+            mat.factors.metallic = std::isfinite(ndc.x) ? std::max(0.0f, ndc.x) : 0.0f;
+            mat.factors.roughness = std::isfinite(ndc.y) ? std::max(0.0f, ndc.y) : 0.0f;
+            mat.factors.toonParam = mat.factors.metallic > 0.0f && mat.factors.roughness > 0.0f ? 1.0f : 0.0f;
+            mat.factors.doubleSided = false;
+            mat.factors.unlit = false;
+            materialCopies.emplace(cacheKey, &mat);
+            return &mat;
+        }
         // The common unedited model needs neither a copy nor a per-node lookup.
-        if (inst.pose().materials.empty() && !inst.doubleSided) return source;
+        if (inst.pose().materials.empty() && !inst.doubleSided && !inst.unlitColors) return source;
         const auto cacheKey = std::make_pair(&inst, index);
         if (auto found = materialCopies.find(cacheKey)) return *found;
         bool hasOverride = false;
@@ -1639,11 +1704,18 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             }
             if (over.mask & 16) values.factors[4] = over.metallic;
             if (over.mask & 32) values.factors[5] = over.roughness;
+            // v76: EMISSÃO do material (cor linear e força). Sem os bits, a do
+            // arquivo: o projeto antigo desenha bit a bit igual.
+            if (over.mask & 64) values.factors[6] = over.emissive.x;
+            if (over.mask & 128) values.factors[7] = over.emissive.y;
+            if (over.mask & 256) values.factors[8] = over.emissive.z;
+            if (over.mask & 512) values.factors[9] = std::max(0.0f, over.emissiveStrength);
             if (over.mask & 48) values.unlit = false; // An explicit PBR edit opts this instance into lighting.
             hasOverride = true;
             break;
         }
-        if (hasOverride) {
+        if (hasOverride || inst.unlitColors) {
+            values.unlit = values.unlit || inst.unlitColors;
             values.doubleSided = values.doubleSided || inst.doubleSided;
             MaterialOverrideKey key, original;
             const bool cacheable = material_override_key(source, values, key);
@@ -1686,16 +1758,28 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         if (!swap.texture.valid()) return source;
         u32 repeatBits = 0;
         std::memcpy(&repeatBits, &swap.repeat, sizeof repeatBits);
-        const auto cacheKey = std::make_pair(source, swap.texture.id * 1099511628211ull ^ repeatBits);
+        u64 key = swap.texture.id * 1099511628211ull ^ repeatBits;
+        // v76: deslocamento e giro da textura (o rolar já vem somado ao
+        // deslocamento). Zeros = a chave de antes: a mesma cópia de sempre.
+        const f32 transform[3]{swap.offset.x, swap.offset.y, swap.rotation};
+        for (const f32 v : transform) {
+            u32 bits = 0;
+            std::memcpy(&bits, &v, sizeof bits);
+            if (bits) key = (key ^ (static_cast<u64>(bits) + 0x9e3779b97f4a7c15ull + (key << 6) + (key >> 2))) * 0xbf58476d1ce4e5b9ull;
+        }
+        const auto cacheKey = std::make_pair(source, key);
         if (auto found = texturedCopies.find(cacheKey)) return *found;
         auto& mat = copy_material(source);
         mat.tex[0] = swap.texture;
+        if (mat.factors.alphaMode == AlphaMode::Opaque) mat.factors.alphaMode = AlphaMode::Mask;
         mat.graphBase = FGTexture{};   // a troca por parte vence a textura do material
         mat.samp[0] = swapSampler_;
         const f32 repeat = std::isfinite(swap.repeat) && swap.repeat > 0.0f ? swap.repeat : 1.0f;
-        mat.factors.baseColorTex.offset = Vec2{0.0f, 0.0f};
+        mat.factors.baseColorTex.offset = Vec2{std::isfinite(swap.offset.x) ? swap.offset.x : 0.0f,
+                                               std::isfinite(swap.offset.y) ? swap.offset.y : 0.0f};
         mat.factors.baseColorTex.scale = Vec2{repeat, repeat};
-        mat.factors.baseColorTex.rotation = 0.0f;
+        mat.factors.baseColorTex.rotation = std::isfinite(swap.rotation) ? swap.rotation : 0.0f;
+
         mat.factors.baseColorTex.texCoord = 0;
         mat.factors.baseColor.x = mat.factors.baseColor.y = mat.factors.baseColor.z = 1.0f;
         texturedCopies.emplace(cacheKey, &mat);
@@ -1715,6 +1799,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         auto& mat = copy_material(source);
         mat.tex[0] = layer ? TextureHandle{} : t.texture;
         mat.graphBase = layer ? t.layerImage : FGTexture{};
+        if (mat.factors.alphaMode == AlphaMode::Opaque) mat.factors.alphaMode = AlphaMode::Mask;
         mat.samp[0] = swapSampler_;
         mat.factors.baseColorTex.offset = Vec2{0.0f, 0.0f};
         mat.factors.baseColorTex.scale = Vec2{1.0f, 1.0f};
@@ -1725,12 +1810,24 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         return &mat;
     };
     auto tinted = [&](const GpuMaterial* source, const Vec4& fill) -> const GpuMaterial* {
-        if (fill.w <= 0) return source;
+        if (fill.w <= 0 || source->factors.toon == 2 || source->factors.holdout) return source;
         auto& mat = copy_material(source);
         const f32 w = std::clamp(fill.w, 0.f, 1.f);
         mat.factors.baseColor.x += (fill.x - mat.factors.baseColor.x) * w;
         mat.factors.baseColor.y += (fill.y - mat.factors.baseColor.y) * w;
         mat.factors.baseColor.z += (fill.z - mat.factors.baseColor.z) * w;
+        return &mat;
+    };
+    SceneLookup<std::pair<const GpuMaterial*, u32>, const GpuMaterial*, ScenePairHash> celCopies;
+    auto cel_shaded = [&](const GpuMaterial* source, u32 bands) -> const GpuMaterial* {
+        if (!bands || source->factors.toon == 2 || source->factors.holdout) return source;
+        const auto key = std::make_pair(source, bands);
+        if (auto found = celCopies.find(key)) return *found;
+        auto& mat = copy_material(source);
+        mat.factors.toon = 3;
+        mat.factors.toonParam = static_cast<f32>(bands);
+        mat.factors.transmission = 0.0f;
+        celCopies.emplace(key, &mat);
         return &mat;
     };
     // Equal object profiles share an EnvSlot, but a shared HDRI alone does
@@ -1758,8 +1855,11 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         // MASK com MSAA vira o modo 3 (recorte por cobertura, ver pbr.frag).
         const f32 alphaMode = m.alphaMode == AlphaMode::Mask && passA2C_ ? 3.0f
                             : static_cast<f32>(static_cast<u8>(m.alphaMode));
-        b->alpha = Vec4{m.alphaCutoff, alphaMode, m.holdout ? 2.0f : m.unlit ? 1.0f : 0.0f,
-                        m.doubleSided ? 1.0f : 0.0f};
+        // z: 2 recorte, 1 unlit, 0 PBR; 0.5.4 Cartoon: −1 − brilho (cel, −2..−1)
+        // e −4 contorno (mr.xy = largura em NDC, lida também no vértice).
+        const f32 shading = m.holdout ? 2.0f : m.toon == 2 ? -4.0f : m.toon == 3 ? -5.0f - m.toonParam
+                          : m.toon == 1 ? -1.0f - std::clamp(m.toonParam, 0.0f, 1.0f) : m.unlit ? 1.0f : 0.0f;
+        b->alpha = Vec4{m.alphaCutoff, alphaMode, shading, m.doubleSided ? 1.0f : 0.0f};
         // Verniz (pintura de carro), IOR/specular (F0 do dielétrico) e
         // transmissão (vidro fino) — lidos do glTF e antes ignorados.
         b->clearcoat = Vec4{std::clamp(m.clearcoat, 0.0f, 1.0f), std::clamp(m.clearcoatRoughness, 0.0f, 1.0f),
@@ -1974,11 +2074,13 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     struct ShadowDraw {
         const GpuModel* model;
         const GpuPrimitive* prim;
+        const GpuMaterial* cutout;
         MeshPush push;   // model = luz ← local; normalCol[0].x = início das juntas
         PipelineHandle pipeline;
         bool skinned;
         bool morph;
         usize morphPos;
+        usize morphShade;
         u32 instanceCount;
     };
     std::vector<ShadowDraw> shadowDraws;
@@ -2003,7 +2105,26 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     const u32 mapSize = std::clamp(std::max(shadowSize_, std::min(frame.shadow.mapResolution, 4096u)), 256u, mapCap);
     Vec4 shadowParams2{};
     f32 shadowBiasDepth = 0.0f;
-    if (shadowLight >= 0) {
+    const bool reuseShadow = [&] {
+        if (!exposureShadow || !exposureShadow->texture.valid() || !exposureShadow->source
+            || exposureShadow->params.w != static_cast<f32>(shadowLight)) return false;
+        if (shadowLight < 0) return true;  // shared cleared depth texel
+        // Quality and lights are fixed across this graph's exposure samples.
+        // Only camera-independent, exactly identical casters can share depth.
+        const auto& source = exposureShadow->source->instances;
+        return std::equal(frame.instances.begin(), frame.instances.end(), source.begin(), source.end(),
+            [](const SceneInstance& current, const SceneInstance& saved) {
+                if (!current.castShadows && !saved.castShadows) return true;
+                return current.castShadows == saved.castShadows
+                    && current.asset.get() == saved.asset.get() && current.assetKey == saved.assetKey
+                    && current.sharedPose && current.sharedPose == saved.sharedPose
+                    && current.replicaOpacity == saved.replicaOpacity && current.holdout == saved.holdout
+                    && current.doubleSided == saved.doubleSided && current.unlitColors == saved.unlitColors
+                    && std::memcmp(current.world.col, saved.world.col, sizeof(current.world.col)) == 0;
+            });
+    }();
+    if (shadowLight >= 0 && !reuseShadow) {
+        PipelineHandle shadowPipelines[2][2]{};
         const SceneLight& sl = frame.lights[static_cast<usize>(shadowLight)];
         const Vec3 fwd = sl.direction.normalized();
         const Vec3 upRef = std::fabs(fwd.y) > 0.95f ? Vec3{1, 0, 0} : Vec3{0, -1, 0};
@@ -2018,13 +2139,14 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         Aabb ls;   // projetores, no espaço da luz
         for (usize instIndex = 0; instIndex < frame.instances.size(); ++instIndex) {
             const SceneInstance& inst = frame.instances[instIndex];
-            if (!inst.asset || !inst.castShadows) continue;
+            if (!inst.asset || !inst.castShadows || inst.asset->volumetricCloud) continue;
             const GpuModel* gm = instanceModels[instIndex];
             if (!gm) continue;
             const std::vector<Node>& nodes = inst.asset->nodes;
             for (u32 n : gm->drawableNodes) {
                 const i32 mi = nodes[n].mesh;
-                if (n < inst.pose().nodeOpacity.size() && inst.pose().nodeOpacity[n] < 0.5f) continue;   // letra sumindo não projeta
+                const f32 opacity = n < inst.pose().nodeOpacity.size() ? inst.pose().nodeOpacity[n] : 1.0f;
+                if (opacity * inst.replicaOpacity < 0.5f) continue;
                 const i32 skinIndex = nodes[n].skin;
                 const bool skinnedNode = joints.valid() && skinIndex >= 0
                                        && skinIndex < static_cast<i32>(inst.pose().skinJointOffset.size()) && gm->skin.valid();
@@ -2036,20 +2158,28 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     const MorphJob* mj = morph_for(instIndex, n, primIndex);
                     const auto& primitive = inst.asset->meshes[mi].primitives[primIndex];
                     const GpuMaterial* mat = material_for(inst, *gm, nodes[n].material_for(primitive));
-                    if (mat->factors.alphaMode == AlphaMode::Blend) continue;   // transparente não projeta
+                    if (mat->factors.alphaMode == AlphaMode::Blend || mat->factors.transmission > 0.0f) continue;
+                    if (mat->factors.toon == 2) continue;   // contorno do Cartoon: só no passe de cor
                     const bool sk = skinnedNode && p.skinned;
-                    auto pipe = shaders_->pipeline(shadow_key(sk));
-                    if (!pipe.ok()) { mark_incomplete(__FILE__, __LINE__); continue; }
+                    const auto* cutout = cutout_material(mat);
+                    auto& pipe = shadowPipelines[sk][cutout != nullptr];
+                    if (!pipe.valid()) {
+                        const auto found = shaders_->pipeline(shadow_key(sk, cutout != nullptr));
+                        if (!found.ok()) { mark_incomplete(__FILE__, __LINE__); continue; }
+                        pipe = *found;
+                    }
                     ShadowDraw sd{};
                     sd.model = gm;
                     sd.prim = &p;
+                    sd.cutout = cutout;
                     sd.push.model = world;   // × luz depois do ajuste
                     sd.push.normalCol[0].x = sk ? static_cast<f32>(instJointBase[instIndex]
                                                                     + inst.pose().skinJointOffset[static_cast<usize>(skinIndex)]) : 0.0f;
-                    sd.pipeline = *pipe;
+                    sd.pipeline = pipe;
                     sd.skinned = sk;
                     sd.morph = mj != nullptr;
                     sd.morphPos = mj ? mj->posOffset : 0;
+                    sd.morphShade = mj ? mj->shadeOffset : 0;
                     sd.instanceCount = 1;
                     shadowDraws.push_back(sd);
                     const Aabb& box = mj && mj->bounds.valid() ? mj->bounds : p.bounds;
@@ -2107,15 +2237,22 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             shadowDraws.clear();
         }
     }
-    const bool shadowsOn = !shadowDraws.empty();
+    const bool shadowsOn = reuseShadow ? exposureShadow->params.x > 0.f : !shadowDraws.empty();
     header.shadowMatrix = shadowMatrix;
     header.shadowParams = Vec4{shadowsOn ? static_cast<f32>(pcfTaps) : 0.0f, 1.0f / static_cast<f32>(mapSize),
                                shadowBiasDepth, static_cast<f32>(shadowLight)};
     header.shadowParams2 = shadowParams2;
     // Sem sombra o mapa é 1×1 limpo: o slot de comparação do PBR precisa de uma
     // textura de PROFUNDIDADE (Metal: depth2d; Vulkan: formato com comparação).
-    FGTexture shadowTex{};
-    {
+    FGTexture shadowTex;
+    if (reuseShadow) {
+        shadowTex = exposureShadow->texture;
+        shadowMatrix = exposureShadow->matrix;
+        shadowBiasDepth = exposureShadow->params.z;
+        header.shadowMatrix = exposureShadow->matrix;
+        header.shadowParams = exposureShadow->params;
+        header.shadowParams2 = exposureShadow->params2;
+    } else {
         TextureDesc sd;
         sd.width = sd.height = shadowsOn ? mapSize : 1u;
         sd.format = SurfaceFormat::Depth32F;
@@ -2149,7 +2286,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     std::vector<VelocityDraw> velocityDraws;
     const f32 velocityLimit = velocity_max_length(width, height);
     const SamplerHandle velocitySampler = shaders_->sampler(CommonSampler::LinearRepeat);
-
+    PipelineKey lastColorKey{};
+    PipelineHandle lastColorPipeline{};
 
     for (usize instIndex = 0; instIndex < frame.instances.size(); ++instIndex) {
         const SceneInstance& inst = frame.instances[instIndex];
@@ -2160,7 +2298,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         SceneLookup<const SceneBlock*, const SceneBlock*> sampleBlocks;
         for (u32 n : gm->drawableNodes) {
             const i32 mi = nodes[n].mesh;
-            const f32 nodeAlpha = n < inst.pose().nodeOpacity.size() ? inst.pose().nodeOpacity[n] : 1.0f;
+            const f32 nodeAlpha = inst.replicaOpacity * (n < inst.pose().nodeOpacity.size() ? inst.pose().nodeOpacity[n] : 1.0f);
             if (nodeAlpha <= 0.004f) continue;   // letra ainda invisível: nada a desenhar
             // Malha com skin: a pose vem das juntas (já no espaço da cena do
             // modelo); o nó da malha não entra (regra do glTF).
@@ -2171,11 +2309,9 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             const Mat4 world = skinnedNode ? inst.world
                                            : inst.world * (n < inst.pose().nodeWorld.size() ? inst.pose().nodeWorld[n] : Mat4::identity());
             const Mat4 clipFromLocal = (inst.cameraOverride ? inst.sampleViewProj : viewProj) * world;
-            const Mat4 viewFromLocal = (inst.cameraOverride ? inst.sampleView : frame.camera.view) * world;
-            const Vec3 worldX{world.col[0].x, world.col[0].y, world.col[0].z};
-            const Vec3 worldY{world.col[1].x, world.col[1].y, world.col[1].z};
-            const Vec3 worldZ{world.col[2].x, world.col[2].y, world.col[2].z};
-            const bool mirrored = worldX.dot(worldY.cross(worldZ)) < 0.0f;
+            Mat4 viewFromLocal;
+            bool viewReady = false;
+            bool mirrored = false;
             Vec4 normalCols[3]{};
             bool normalReady = false;
             for (usize primIndex = 0; primIndex < gm->meshes[mi].size(); ++primIndex) {
@@ -2191,26 +2327,50 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 const auto& primitive = inst.asset->meshes[mi].primitives[primIndex];
                 const i32 materialIndex = nodes[n].material_for(primitive);
                 const GpuMaterial* mat = material_for(inst, *gm, materialIndex);
+                // Contorno do Cartoon com largura 0 (ou recorte): nada a desenhar.
+                if (mat->factors.toon == 2 && (mat->factors.holdout || !(mat->factors.toonParam > 0.0f))) continue;
                 for (const SceneMaterialTexture& own : inst.materialTextures)
                     if (materialIndex >= 0 && own.material == static_cast<u32>(materialIndex)) { mat = material_textured(mat, own); break; }
                 for (const SceneNodeTexture& swap : inst.nodeTextures)
                     if (swap.node == n) { mat = textured(mat, swap); break; }
                 mat = faded(mat, nodeAlpha);
                 if (n < inst.pose().nodeFill.size()) mat = tinted(mat, inst.pose().nodeFill[n]);
+                mat = tinted(mat, inst.replicaTint);
+                mat = cel_shaded(mat, inst.celBands);
                 // Opacidade 0 (o ajuste do material ou a letra sumida) = nada:
                 // o vidro físico manteria o reflexo e a peça "invisível" ainda
                 // apareceria como uma caixa clara.
                 if (mat->factors.alphaMode == AlphaMode::Blend && mat->factors.baseColor.w <= 0.001f) continue;
+                if (!viewReady) {
+                    viewFromLocal = (inst.cameraOverride ? inst.sampleView : frame.camera.view) * world;
+                    const Vec3 worldX{world.col[0].x, world.col[0].y, world.col[0].z};
+                    const Vec3 worldY{world.col[1].x, world.col[1].y, world.col[1].z};
+                    const Vec3 worldZ{world.col[2].x, world.col[2].y, world.col[2].z};
+                    mirrored = worldX.dot(worldY.cross(worldZ)) < 0.0f;
+                    viewReady = true;
+                }
                 const bool skinDraw = skinnedNode && p.skinned;
                 // Vidro (KHR_materials_transmission) mistura como transparente:
                 // o que está atrás aparece e o reflexo continua inteiro.
-                const AlphaMode drawMode = mat->factors.transmission > 0.0f ? AlphaMode::Blend : mat->factors.alphaMode;
+                const bool cloud = inst.asset->volumetricCloud;
+                const AlphaMode drawMode = cloud || mat->factors.transmission > 0.0f ? AlphaMode::Blend : mat->factors.alphaMode;
                 PipelineKey key = key_for(drawMode, mat->factors.doubleSided, skinDraw);
+                if (cloud) {
+                    key.vertex = ShaderId::scene3d_cloud_vert;
+                    key.fragment = ShaderId::scene3d_cloud_frag;
+                    // The exit face stays rasterizable when the camera is
+                    // inside the volume or its near plane clips the entry.
+                    key.cull = CullMode::Front;
+                }
                 // A reflected node/parent reverses winding without changing
                 // which authored surface is its front face.
-                if (mirrored && !mat->factors.doubleSided) key.frontFaceCCW = false;
-                auto pipe = shaders_->pipeline(key);
-                if (!pipe.ok()) { mark_incomplete(__FILE__, __LINE__); continue; }
+                if (mirrored && (cloud || !mat->factors.doubleSided)) key.frontFaceCCW = false;
+                if (!lastColorPipeline.valid() || !(key == lastColorKey)) {
+                    const auto pipe = shaders_->pipeline(key);
+                    if (!pipe.ok()) { mark_incomplete(__FILE__, __LINE__); continue; }
+                    lastColorKey = key;
+                    lastColorPipeline = *pipe;
+                }
                 const EnvSlot* env = env_of(inst);
                 const SceneBlock* blk = block_for(mat, env);
                 if (!blk) { mark_incomplete(__FILE__, __LINE__); continue; }
@@ -2235,6 +2395,14 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 d.push.model = world;
                 if (!normalReady) { normal_matrix(world, normalCols); normalReady = true; }
                 std::copy(std::begin(normalCols), std::end(normalCols), std::begin(d.push.normalCol));
+                if (cloud) {
+                    // Each cloud step also evaluates three density samples for
+                    // lighting. Follow the preview budget without an added floor.
+                    d.push.normalCol[0].w = lodHysteresis_
+                        ? static_cast<f32>(std::clamp(volumetricSteps_, 16u, 32u)) : 48.0f;
+                    d.push.normalCol[1].w = frame.camera.orthographic ? 1.0f : 0.0f;
+                    d.push.normalCol[2].w = passMrt_ ? 1.0f : 0.0f;
+                }
                 d.skinned = skinDraw;
                 d.morph = mj != nullptr;
                 if (mj) {
@@ -2245,17 +2413,18 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     d.push.normalCol[0].w = static_cast<f32>(instJointBase[instIndex]
                                                              + inst.pose().skinJointOffset[static_cast<usize>(skinIndex)]);
                 }
-                d.pipeline = *pipe;
+                d.pipeline = lastColorPipeline;
                 d.instanceCount = 1;
                 if (skinDraw || d.morph) { d.firstIndex = p.firstIndex; d.indexCount = p.indexCount; }
                 else {
                     const u64 lodKey = (inst.layerKey * 0x9E3779B97F4A7C15ull) ^ (static_cast<u64>(n) << 20) ^ static_cast<u64>(primIndex)
+                                       ^ (static_cast<u64>(inst.replicaIndex) * 0x85EBCA77C2B2AE63ull)
                                      ^ (static_cast<u64>(instIndex) << 44);
                     pick_lod(p, world, viewFromLocal, lodKey, d.firstIndex, d.indexCount);
                 }
                 d.viewDepth = viewFromLocal.transform_point(p.bounds.center()).z;
                 d.materialIndex = materialIndex;
-                if (velocityOn && drawMode != AlphaMode::Blend) {
+                if (velocityOn && drawMode != AlphaMode::Blend && mat->factors.toon != 2) {
                     PipelineKey vkey = velocity_key(skinDraw, mat->factors.doubleSided, key.frontFaceCCW);
                     auto vpipe = shaders_->pipeline(vkey);
                     auto* vb = arena.alloc_array<VelocityBlock>(1);
@@ -2300,19 +2469,26 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     // Coplanar depth ties need a deterministic material order even when a
     // model is imported again or GPU/material addresses change. Preserve the
     // authored instance/node/primitive order within each pipeline/index pair.
-    std::stable_sort(opaque.begin(), opaque.end(), [](const Draw& a, const Draw& b) {
+    const auto opaqueOrder = [](const Draw& a, const Draw& b) {
         return std::tie(a.pipeline.id, a.materialIndex) < std::tie(b.pipeline.id, b.materialIndex);
-    });
+    };
+    if (!std::is_sorted(opaque.begin(), opaque.end(), opaqueOrder))
+        std::stable_sort(opaque.begin(), opaque.end(), opaqueOrder);
     std::stable_sort(blended.begin(), blended.end(), [](const Draw& a, const Draw& b) { return a.viewDepth > b.viewDepth; });
 
     // 0.4.6: o pré-passe de profundidade (AO/neblina) desenha cada objeto com
     // a SUA matriz (clip ← local no push); as instâncias juntadas abaixo têm a
     // matriz no SSBO e o pré-passe não as veria. Fica a lista de antes.
     std::vector<Draw> depthPrepass;
+    // 0.5.4: o contorno do Cartoon (toon 2) guarda a largura em metal/rugosidade
+    // e só existe no passe de cor — fora do pré-passe, do SSR e das sombras.
     if (ssrOn) ssrOn = std::any_of(opaque.begin(), opaque.end(), [](const Draw& d) {
-        return d.material && !d.material->factors.holdout && d.material->factors.roughness < 0.65f;
+        return d.material && !d.material->factors.holdout && d.material->factors.toon != 2 && d.material->factors.roughness < 0.65f;
     });
-    if (aoOn || ssrOn || (frame.post.fog && frame.post.fogDensity > 0.0f && passMrt_) || localTiles) depthPrepass = opaque;
+    if (aoOn || ssrOn || (frame.post.fog && frame.post.fogDensity > 0.0f && passMrt_) || localTiles) {
+        depthPrepass.reserve(opaque.size());
+        for (const Draw& d : opaque) if (!d.material || d.material->factors.toon != 2) depthPrepass.push_back(d);
+    }
 
     // --- Instancing (8E) ------------------------------------------------------
     // Objetos iguais (mesma malha, primitiva, LOD, material e pipeline; sem
@@ -2322,84 +2498,82 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     // sombra (luz ← local). Transparentes ficam fora: a ordem do blend é por
     // profundidade, desenho a desenho. O recorte por frustum já aconteceu —
     // instância fora da tela nem entra no grupo.
-    std::vector<Mat4> instData;
-    if (instancing_ && (opaque.size() > 1 || shadowDraws.size() > 1)) {
-        // Merge adjacent runs only. A/B/A at the same depth must remain A/B/A;
-        // collecting all A draws before B changes the winning opaque surface.
-        // The deformation upload cache above remains shared across all runs.
-        struct Members { u32 head, tail, count; };
-        std::vector<Members> members;
-        std::vector<Draw> merged;
-        merged.reserve(opaque.size());
-        members.reserve(opaque.size());
-        for (u32 i = 0; i < opaque.size(); ++i) {
-            const Draw& d = opaque[i];
-            const Draw* prior = merged.empty() ? nullptr : &merged.back();
-            const bool equal = !d.skinned && prior && !prior->skinned
-                && prior->model == d.model && prior->prim == d.prim && prior->material == d.material
-                && prior->block == d.block && prior->pipeline.id == d.pipeline.id && prior->firstIndex == d.firstIndex
-                && prior->indexCount == d.indexCount && prior->morph == d.morph
-                && (!d.morph || (prior->morphPos == d.morphPos && prior->morphShade == d.morphShade));
-            if (!equal) { merged.push_back(d); members.push_back({i, i, 1}); }
-            else { auto& group = members.back(); group.tail = i; ++group.count; }
-        }
-        for (u32 g = 0; g < merged.size(); ++g) {
-            if (members[g].count < 2) continue;
-            const u32 base = static_cast<u32>(instData.size());
-            for (u32 idx = members[g].head; idx <= members[g].tail; ++idx) {
-                const Draw& m = opaque[idx];
-                instData.push_back(m.push.model);
-                Mat4 nm;
-                nm.col[0] = Vec4{m.push.normalCol[0].x, m.push.normalCol[0].y, m.push.normalCol[0].z, 0};
-                nm.col[1] = Vec4{m.push.normalCol[1].x, m.push.normalCol[1].y, m.push.normalCol[1].z, 0};
-                nm.col[2] = Vec4{m.push.normalCol[2].x, m.push.normalCol[2].y, m.push.normalCol[2].z, 0};
-                nm.col[3] = Vec4{0, 0, 0, 0};
-                instData.push_back(nm);
-            }
-            merged[g].instanceCount = members[g].count;
-            merged[g].push.normalCol[0].w = static_cast<f32>(base + 1u);
-            ++stats_.instancedDraws;
-        }
-        opaque.swap(merged);
-
-        // The shadow pass also preserves its original contiguous draw order.
-        std::vector<Members> smembers;
-        std::vector<ShadowDraw> smerged;
-        smerged.reserve(shadowDraws.size());
-        smembers.reserve(shadowDraws.size());
-        for (u32 i = 0; i < shadowDraws.size(); ++i) {
-            const ShadowDraw& d = shadowDraws[i];
-            const ShadowDraw* prior = smerged.empty() ? nullptr : &smerged.back();
-            const bool equal = !d.skinned && prior && !prior->skinned
-                && prior->model == d.model && prior->prim == d.prim && prior->pipeline.id == d.pipeline.id
-                && prior->morph == d.morph && (!d.morph || prior->morphPos == d.morphPos);
-            if (!equal) { smerged.push_back(d); smembers.push_back({i, i, 1}); }
-            else { auto& group = smembers.back(); group.tail = i; ++group.count; }
-        }
-        for (u32 g = 0; g < smerged.size(); ++g) {
-            if (smembers[g].count < 2) continue;
-            const u32 base = static_cast<u32>(instData.size());
-            for (u32 idx = smembers[g].head; idx <= smembers[g].tail; ++idx) instData.push_back(shadowDraws[idx].push.model);
-            smerged[g].instanceCount = smembers[g].count;
-            smerged[g].push.normalCol[0].y = static_cast<f32>(base + 1u);
-        }
-        shadowDraws.swap(smerged);
-    }
     BufferHandle instBuf{};
-    if (!instData.empty()) {
-        const BufferHandle buf = take_upload(instPool_, instData.size() * sizeof(Mat4));
-        void* ptr = nullptr;
-        if (buf.valid() && gpu_->map_buffer(buf, ptr).ok() && ptr) {
-            std::copy(instData.begin(), instData.end(), static_cast<Mat4*>(ptr));
-            gpu_->unmap_buffer(buf);
-            instBuf = buf;
+    if (instancing_ && (opaque.size() > 1 || shadowDraws.size() > 1)) {
+        // Merge adjacent runs only. A/B/A at equal depth must stay A/B/A.
+        const auto sameOpaque = [](const Draw& a, const Draw& b) {
+            return !a.skinned && !b.skinned && a.model == b.model && a.prim == b.prim
+                && a.material == b.material && a.block == b.block && a.pipeline.id == b.pipeline.id
+                && a.firstIndex == b.firstIndex && a.indexCount == b.indexCount && a.morph == b.morph
+                && (!a.morph || (a.morphPos == b.morphPos && a.morphShade == b.morphShade));
+        };
+        const auto sameShadow = [](const ShadowDraw& a, const ShadowDraw& b) {
+            return !a.skinned && !b.skinned && a.model == b.model && a.prim == b.prim
+                && a.cutout == b.cutout && a.pipeline.id == b.pipeline.id && a.morph == b.morph
+                && (!a.morph || (a.morphPos == b.morphPos && a.morphShade == b.morphShade));
+        };
+        const auto forRuns = [](const auto& draws, const auto& equal, const auto& visit) {
+            for (usize first = 0; first < draws.size();) {
+                usize end = first + 1;
+                while (end < draws.size() && equal(draws[first], draws[end])) ++end;
+                visit(first, end);
+                first = end;
+            }
+        };
+        usize matrixCount = 0;
+        forRuns(opaque, sameOpaque, [&](usize start, usize end) {
+            if (end - start > 1) matrixCount += (end - start) * 2;
+        });
+        forRuns(shadowDraws, sameShadow, [&](usize start, usize end) {
+            if (end - start > 1) matrixCount += end - start;
+        });
+        // Offsets travel as floats in the existing draw shader ABI.
+        if (matrixCount > 0 && matrixCount <= (1u << 24)) {
+            const BufferHandle buffer = take_upload(instPool_, matrixCount * sizeof(Mat4));
+            void* mapping = nullptr;
+            if (buffer.valid() && gpu_->map_buffer(buffer, mapping).ok() && mapping) {
+                auto* matrices = static_cast<Mat4*>(mapping);
+                usize offset = 0;
+                usize kept = 0;
+                // Write directly into the upload and compact in place. A
+                // failed allocation/map leaves both original lists intact.
+                forRuns(opaque, sameOpaque, [&](usize start, usize end) {
+                    Draw draw = opaque[start];
+                    if (end - start > 1) {
+                        draw.instanceCount = static_cast<u32>(end - start);
+                        draw.push.normalCol[0].w = static_cast<f32>(offset + 1);
+                        for (usize i = start; i < end; ++i) {
+                            const auto& push = opaque[i].push;
+                            matrices[offset++] = push.model;
+                            Mat4 normals;
+                            for (u32 c = 0; c < 3; ++c)
+                                normals.col[c] = Vec4{push.normalCol[c].x, push.normalCol[c].y, push.normalCol[c].z, 0};
+                            normals.col[3] = Vec4{};
+                            matrices[offset++] = normals;
+                        }
+                        ++stats_.instancedDraws;
+                    }
+                    opaque[kept++] = draw;
+                });
+                opaque.resize(kept);
+                kept = 0;
+                forRuns(shadowDraws, sameShadow, [&](usize start, usize end) {
+                    ShadowDraw draw = shadowDraws[start];
+                    if (end - start > 1) {
+                        draw.instanceCount = static_cast<u32>(end - start);
+                        draw.push.normalCol[0].y = static_cast<f32>(offset + 1);
+                        for (usize i = start; i < end; ++i) matrices[offset++] = shadowDraws[i].push.model;
+                    }
+                    shadowDraws[kept++] = draw;
+                });
+                shadowDraws.resize(kept);
+                gpu_->unmap_buffer(buffer);
+                instBuf = buffer;
+            }
         }
-        // Sem o buffer (memória de GPU): o grupo não desenha — melhor faltar
-        // um quadro do que desenhar todas as instâncias no lugar da primeira.
-        if (!instBuf.valid()) return false;
     }
 
-    {
+    if (!reuseShadow) {
         // Sem sombra: o passe só limpa o mapa 1×1 (nenhum desenho).
         const u32 n = static_cast<u32>(shadowDraws.size());
         ShadowDraw* sl = n ? arena.alloc_array<ShadowDraw>(n) : nullptr;
@@ -2413,8 +2587,9 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             BufferHandle inst;
             BufferHandle morph;
         } scap{sl, n, joints, instBuf, morphBuf};
-        graph.add_raster_pass_depth("3d-sombra", PassStage::Scene3D, FGTexture{}, LoadOp::DontCare, Vec4{}, shadowTex,
-                                    LoadOp::Clear, true, 1.0f, [scap](PassContext& pc) {
+        const SamplerHandle cutoutSampler = shaders_->sampler(CommonSampler::LinearClamp);
+        const u32 pass = graph.add_raster_pass_depth("3d-sombra", PassStage::Scene3D, FGTexture{}, LoadOp::DontCare, Vec4{}, shadowTex,
+                                    LoadOp::Clear, true, 1.0f, [scap, white = white_, cutoutSampler](PassContext& pc) {
             CommandList& c = pc.cmds;
             PipelineHandle bound{};
             for (u32 i = 0; i < scap.count; ++i) {
@@ -2426,12 +2601,16 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 if (d.skinned) c.bind_storage_buffer(scap.joints);
                 else if (d.instanceCount > 1) c.bind_storage_buffer(scap.inst);
                 c.bind_vertex_buffer(0, d.morph ? scap.morph : d.model->positions, d.morph ? d.morphPos : 0);
+                if (d.cutout) bind_cutout(c, *d.cutout, white, cutoutSampler,
+                    d.morph ? scap.morph : d.model->shading, d.morph ? d.morphShade : 0);
                 if (d.skinned) c.bind_vertex_buffer(2, d.model->skin, d.morph ? static_cast<u64>(d.prim->vertexOffset) * sizeof(SkinVertex) : 0);
                 c.bind_index_buffer(d.model->indices, 0, d.model->indexType);
                 c.push_constants(&d.push, sizeof(MeshPush));
                 c.draw_indexed(d.prim->indexCount, std::max(1u, d.instanceCount), d.prim->firstIndex, d.morph ? 0 : d.prim->vertexOffset, 0);
             }
         });
+        if (exposureShadow && pass != kInvalidIndex && !incomplete())
+            *exposureShadow = ExposureShadow{&frame, shadowTex, header.shadowMatrix, header.shadowParams, header.shadowParams2};
     }
 
     // ===== OCLUSÃO AMBIENTE DE TELA (GTAO, 0.4.6) ================================
@@ -2454,8 +2633,9 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         localAtlas = graph.create_texture("3d-sombra-local", ad);
     }
     {
-        struct FaceDraw { const GpuModel* model; const GpuPrimitive* prim; MeshPush push; PipelineHandle pipeline;
-                          bool skinned, morph; usize morphPos; u32 firstIndex, indexCount; u32 tile; };
+        struct FaceDraw { const GpuModel* model; const GpuPrimitive* prim; const GpuMaterial* cutout;
+                          MeshPush push; PipelineHandle pipeline;
+                          bool skinned, morph; usize morphPos, morphShade; u32 firstIndex, indexCount, tile; };
         std::vector<FaceDraw> faceDraws;
         auto staticPipe = localTiles ? shaders_->pipeline(shadow_key(false)) : Result<PipelineHandle>{Status{Errc::NotFound}};
         auto skinPipe = localTiles ? shaders_->pipeline(shadow_key(true)) : Result<PipelineHandle>{Status{Errc::NotFound}};
@@ -2493,8 +2673,16 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                         fd.model = d.model; fd.prim = d.prim;
                         fd.push.model = face * d.push.model;
                         fd.push.normalCol[0] = Vec4{d.skinned ? d.push.normalCol[0].w : 0.0f, 0, 0, 0};
-                        fd.pipeline = d.skinned ? *skinPipe : *staticPipe;
+                        fd.cutout = cutout_material(d.material);
+                        if (fd.cutout) {
+                            const auto pipe = shaders_->pipeline(shadow_key(d.skinned, true));
+                            if (!pipe.ok()) { mark_incomplete(__FILE__, __LINE__); continue; }
+                            fd.pipeline = *pipe;
+                        } else {
+                            fd.pipeline = d.skinned ? *skinPipe : *staticPipe;
+                        }
                         fd.skinned = d.skinned; fd.morph = d.morph; fd.morphPos = d.morphPos;
+                        fd.morphShade = d.morphShade;
                         fd.firstIndex = d.firstIndex; fd.indexCount = d.indexCount;
                         fd.tile = ls.firstTile + f;
                         faceDraws.push_back(fd);
@@ -2506,8 +2694,9 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         FaceDraw* list = n ? arena.alloc_array<FaceDraw>(n) : nullptr;
         if (n && list) std::copy(faceDraws.begin(), faceDraws.end(), list);
         struct LCap { FaceDraw* draws; u32 count; BufferHandle joints, morph; u32 tilePx, cols; } lcap{list, list ? n : 0u, joints, morphBuf, localTile, localCols};
+        const SamplerHandle cutoutSampler = shaders_->sampler(CommonSampler::LinearClamp);
         graph.add_raster_pass_depth("3d-sombra-local", PassStage::Scene3D, FGTexture{}, LoadOp::DontCare, Vec4{}, localAtlas,
-                                    LoadOp::Clear, true, 1.0f, [lcap](PassContext& pc) {
+                                    LoadOp::Clear, true, 1.0f, [lcap, white = white_, cutoutSampler](PassContext& pc) {
             CommandList& c = pc.cmds;
             PipelineHandle bound{};
             u32 tile = ~0u;
@@ -2521,6 +2710,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 if (!(d.pipeline == bound)) { c.bind_pipeline(d.pipeline); bound = d.pipeline; }
                 if (d.skinned) c.bind_storage_buffer(lcap.joints);
                 c.bind_vertex_buffer(0, d.morph ? lcap.morph : d.model->positions, d.morph ? d.morphPos : 0);
+                if (d.cutout) bind_cutout(c, *d.cutout, white, cutoutSampler,
+                    d.morph ? lcap.morph : d.model->shading, d.morph ? d.morphShade : 0);
                 if (d.skinned) c.bind_vertex_buffer(2, d.model->skin, d.morph ? static_cast<u64>(d.prim->vertexOffset) * sizeof(SkinVertex) : 0);
                 c.bind_index_buffer(d.model->indices, 0, d.model->indexType);
                 c.push_constants(&d.push, sizeof(MeshPush));
@@ -2535,7 +2726,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     f32 farthest = 0.0f;
     for (const Draw& d : depthPrepass) farthest = std::max(farthest, std::fabs(d.viewDepth));
     if ((aoOn || fogOn || ssrOn) && !depthPrepass.empty()) {
-        const u32 aw = std::max(1u, width / 2), ah = std::max(1u, height / 2);
+        const u32 divisor = lodHysteresis_ ? screenEffectDiv_ : 2u;
+        const u32 aw = std::max(1u, width / divisor), ah = std::max(1u, height / divisor);
         auto depthStatic = shaders_->pipeline(ao_depth_key(false));
         auto depthSkinned = shaders_->pipeline(ao_depth_key(true));
         if (ssrOn) {
@@ -2551,11 +2743,13 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         struct AoDraw {
             const GpuModel* model;
             const GpuPrimitive* prim;
+            const GpuMaterial* cutout;
             MeshPush push;
             PipelineHandle pipeline;
             bool skinned;
             bool morph;
             usize morphPos;
+            usize morphShade;
             u32 firstIndex, indexCount;
         };
         AoDraw* aoDraws = arena.alloc_array<AoDraw>(depthPrepass.size());
@@ -2573,10 +2767,18 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                                            // Recorte: o reflexo dele sai no grupo em que ele aparece.
                                            d.material && !d.material->factors.holdout ? d.material->factors.roughness : 1.0f,
                                            d.material ? d.material->factors.metallic : 0.0f};
-                a.pipeline = d.skinned ? *depthSkinned : *depthStatic;
+                a.cutout = cutout_material(d.material);
+                if (a.cutout) {
+                    const auto pipe = shaders_->pipeline(ssrOn ? ssr_material_key(d.skinned, true) : ao_depth_key(d.skinned, true));
+                    if (!pipe.ok()) { mark_incomplete(__FILE__, __LINE__); continue; }
+                    a.pipeline = *pipe;
+                } else {
+                    a.pipeline = d.skinned ? *depthSkinned : *depthStatic;
+                }
                 a.skinned = d.skinned;
                 a.morph = d.morph;
                 a.morphPos = d.morphPos;
+                a.morphShade = d.morphShade;
                 a.firstIndex = d.firstIndex;
                 a.indexCount = d.indexCount;
                 aoDraws[aoCount++] = a;
@@ -2599,8 +2801,9 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     materialTex = graph.create_texture("3d-ssr-material", md);
                 }
                 struct DCap { AoDraw* draws; u32 count; BufferHandle joints; BufferHandle morph; } dcap{aoDraws, aoCount, joints, morphBuf};
+                const SamplerHandle cutoutSampler = shaders_->sampler(CommonSampler::LinearClamp);
                 graph.add_raster_pass_depth("3d-ao-prof", PassStage::Scene3D, materialTex, LoadOp::Clear, Vec4{1.0f, 0.0f, 0.0f, 0.0f}, aoDepth,
-                                            LoadOp::Clear, true, 0.0f, [dcap](PassContext& pc) {
+                                            LoadOp::Clear, true, 0.0f, [dcap, white = white_, cutoutSampler](PassContext& pc) {
                     CommandList& c = pc.cmds;
                     PipelineHandle bound{};
                     for (u32 i = 0; i < dcap.count; ++i) {
@@ -2608,6 +2811,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                         if (!(d.pipeline == bound)) { c.bind_pipeline(d.pipeline); bound = d.pipeline; }
                         if (d.skinned) c.bind_storage_buffer(dcap.joints);
                         c.bind_vertex_buffer(0, d.morph ? dcap.morph : d.model->positions, d.morph ? d.morphPos : 0);
+                        if (d.cutout) bind_cutout(c, *d.cutout, white, cutoutSampler,
+                            d.morph ? dcap.morph : d.model->shading, d.morph ? d.morphShade : 0);
                         if (d.skinned) c.bind_vertex_buffer(2, d.model->skin, d.morph ? static_cast<u64>(d.prim->vertexOffset) * sizeof(SkinVertex) : 0);
                         c.bind_index_buffer(d.model->indices, 0, d.model->indexType);
                         c.push_constants(&d.push, sizeof(MeshPush));
@@ -2683,8 +2888,13 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     PipelineHandle planePipe{}, planeBlendPipe{}, tilePlanePipe{}, tilePlaneBlendPipe{}, volumePipe{}, volumeBlendPipe{};
     PipelineHandle shatterPipe{}, shatterBlendPipe{};
     if (planes && !planes->empty()) {
-        auto pp = shaders_->pipeline(plane_key());
-        auto blend = shaders_->pipeline(plane_key(true));
+        auto opaquePlane = plane_key();
+        auto translucentPlane = plane_key(true);
+        // Keep both raster pipelines on the same depth path. A Vulkan driver
+        // can lose the sampled depth when they mix explicit and implicit depth.
+        if (depthOut) opaquePlane.fragment = translucentPlane.fragment = ShaderId::scene3d_plane_sampled_depth_frag;
+        auto pp = shaders_->pipeline(opaquePlane);
+        auto blend = shaders_->pipeline(translucentPlane);
         const bool hasPeriodic = std::any_of(planes->begin(), planes->end(), [](const ScenePlane& plane) { return plane.periodic.count != 0; });
         if (hasPeriodic) {
             auto tile = shaders_->pipeline(plane_key(false, true));
@@ -2701,8 +2911,11 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         }
         const bool hasShatter=std::any_of(planes->begin(),planes->end(),[](const ScenePlane& p){return p.shatter.pieces!=0;});
         if(hasShatter) {
-            auto solid=shaders_->pipeline(plane_key(false,false,false,true));
-            auto transparent=shaders_->pipeline(plane_key(true,false,false,true));
+            auto opaqueShatter = plane_key(false, false, false, true);
+            auto translucentShatter = plane_key(true, false, false, true);
+            if (depthOut) opaqueShatter.fragment = translucentShatter.fragment = ShaderId::scene3d_shatter_sampled_depth_frag;
+            auto solid=shaders_->pipeline(opaqueShatter);
+            auto transparent=shaders_->pipeline(translucentShatter);
             if(!solid.ok()||!transparent.ok()){incomplete_=true;return false;}
             shatterPipe=*solid;shatterBlendPipe=*transparent;
         }
@@ -2840,14 +3053,19 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         auto pipe = shaders_->pipeline(key); if (pipe.ok()) skyPipe = *pipe;
         else mark_incomplete(__FILE__, __LINE__);
     }
-    struct SkyBlock { Mat4 view; Vec4 projection; Vec4 light; Vec4 post; };
+    struct SkyBlock { Mat4 view; Vec4 projection; Vec4 light; Vec4 post; Vec4 unframeX; Vec4 unframeY; };
     // Fundo: LOD pela pegada do pixel (textureGrad no shader) × o desfoque;
     // desfoque forte mistura o especular pré-filtrado (liso, GGX).
     const BackgroundSampling bgs = background_sampling(frame.environment.backgroundBlur, frame.camera.fovY, height,
                                                        backgroundSize_, prefilteredMips_);
+    Mat4 unframe = Mat4::identity();
+    Mat4 inverseImage;
+    if (skyReady && rig::inverse(frame.camera.imageTransform, inverseImage)) unframe = inverseImage;
     const SkyBlock sky{frame.camera.view, Vec4{aspect, std::tan(frame.camera.fovY*.5f), bgs.gradScale, bgs.specLod},
         // Exposição do grupo = 1 aqui: ela é aplicada no pós, junto dos modelos.
-        Vec4{frame.environment.rotation, frame.environment.intensity, 1.0f, bgs.specBlend}, Vec4{}};
+        Vec4{frame.environment.rotation, frame.environment.intensity, 1.0f, bgs.specBlend}, Vec4{},
+        Vec4{unframe.col[0].x, unframe.col[1].x, unframe.col[3].x, 0},
+        Vec4{unframe.col[0].y, unframe.col[1].y, unframe.col[3].y, 0}};
     const TextureHandle skyTexture = background_;
     // Grupo SÓ de fundo (o panorama no fundo da pilha, sem modelo, plano,
     // partícula nem chão): um passe de tela cheia de 1 amostra, sem
@@ -3096,14 +3314,15 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         if (!ssrPipe.ok() || !ssrApply.ok() || !rig::inverse(proj, invProj)) {
             mark_incomplete(__FILE__, __LINE__);
         } else {
-            const u32 sw = std::max(1u, width / 2), sh = std::max(1u, height / 2);
             const bool exportQuality = !lodHysteresis_;
+            const u32 divisor = exportQuality ? 2u : screenEffectDiv_;
+            const u32 sw = std::max(1u, width / divisor), sh = std::max(1u, height / divisor);
             struct SsrParams { Mat4 proj, invProj; Vec4 texel, cfg, holdout; } sp{};
             sp.proj = proj;
             sp.invProj = invProj;
             sp.texel = Vec4{1.0f / static_cast<f32>(sw), 1.0f / static_cast<f32>(sh), static_cast<f32>(sw), static_cast<f32>(sh)};
             // Passos; espessura 3% da profundidade; alcance 1,5× a profundidade; força.
-            sp.cfg = Vec4{exportQuality ? 48.0f : 24.0f, 0.03f, 1.5f, 1.0f};
+            sp.cfg = Vec4{exportQuality ? 48.0f : static_cast<f32>(reflectionSteps_), 0.03f, 1.5f, 1.0f};
             TextureDesc sd;
             sd.width = sw;
             sd.height = sh;
@@ -3219,8 +3438,9 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         if (!volPipe.ok() || !applyPipe.ok() || !rig::inverse(viewProj, worldFromClip)) {
             mark_incomplete(__FILE__, __LINE__);
         } else {
-            const u32 vw = std::max(1u, width / 2), vh = std::max(1u, height / 2);
             const bool exportQuality = !lodHysteresis_;
+            const u32 divisor = exportQuality ? 2u : screenEffectDiv_;
+            const u32 vw = std::max(1u, width / divisor), vh = std::max(1u, height / divisor);
             // O sol: a direcional com sombra (os feixes); sem ela, a primeira direcional.
             i32 sunIndex = shadowLight;
             for (u32 i = 0; sunIndex < 0 && i < frame.lights.size() && i < 4; ++i)
@@ -3236,7 +3456,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 vp.sunColor = Vec4{sl.color * sl.intensity, frame.post.fogRays};
             }
             vp.fog = Vec4{frame.post.fogColor * std::max(frame.environment.intensity, 0.0f), frame.post.fogDensity};
-            vp.cfg = Vec4{0.6f, shadowBiasDepth + 1e-4f, 1.0f / static_cast<f32>(mapSize), exportQuality ? 40.0f : 20.0f};
+            vp.cfg = Vec4{0.6f, shadowBiasDepth + 1e-4f, 1.0f / static_cast<f32>(mapSize),
+                         exportQuality ? 40.0f : static_cast<f32>(volumetricSteps_)};
             TextureDesc vd;
             vd.width = vw;
             vd.height = vh;
@@ -3358,8 +3579,9 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     // attachment. Their display colors still pass through unchanged; only
     // lit meshes, the sky and the floor can feed the bloom pyramid.
     bool bloomHasRadiance = frame.environment.showBackground || frame.floor.mode != 0;
-    for (const auto& draw : opaque) bloomHasRadiance |= !draw.material->factors.unlit;
-    for (const auto& draw : blended) bloomHasRadiance |= !draw.material->factors.unlit;
+    // Cartoon (toon) é cor de exibição como o unlit: não acende o bloom.
+    for (const auto& draw : opaque) bloomHasRadiance |= !draw.material->factors.unlit && !draw.material->factors.toon;
+    for (const auto& draw : blended) bloomHasRadiance |= !draw.material->factors.unlit && !draw.material->factors.toon;
     outColor = finish_exposure(graph, frame, width, height, display, scene, bloomHasRadiance);
     return outColor.valid();
 }

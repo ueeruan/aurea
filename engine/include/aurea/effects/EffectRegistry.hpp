@@ -81,6 +81,7 @@ namespace effect_keys {
     inline constexpr const char* kChromaticAberration = "aurea.color.chromatic_aberration";
     inline constexpr const char* kJpegGlitch = "aurea.glitch.jpeg_codec";
     inline constexpr const char* kAnalogSignal = "aurea.glitch.analog_signal";
+    inline constexpr const char* kSignalReference = "aurea.glitch.signal_reference";
     inline constexpr const char* kTracery = "aurea.generate.tracery";
     inline constexpr const char* kDeepGlow2 = "aurea.light.deep_glow_2";
     inline constexpr const char* kShadowStudio3 = "aurea.light.shadow_studio_3";
@@ -106,6 +107,7 @@ namespace effect_keys {
     inline constexpr const char* kLensDistortionMatch = "aurea.distort.lens_distortion_match";
     inline constexpr const char* kCornerPin = "aurea.distort.corner_pin";
     inline constexpr const char* kLinearWipe = "aurea.transition.linear_wipe";
+    inline constexpr const char* kRangeWipe = "aurea.transition.range_wipe";
     inline constexpr const char* kRadialWipe = "aurea.transition.radial_wipe";
     inline constexpr const char* kBlockDissolve = "aurea.transition.block_dissolve";
     inline constexpr const char* kTransform          = "aurea.transform";
@@ -118,8 +120,20 @@ namespace effect_keys {
     inline constexpr const char* kCurves             = "aurea.color.curves";
     /// O corretor de cor completo (0.3.0, ColorGradeEffect.cpp).
     inline constexpr const char* kColorGrade         = "aurea.color.grade";
+    inline constexpr const char* kAreaDeepLight      = "aurea.color.area_deep_light";
+    inline constexpr const char* kColorStudio        = "aurea.color.studio_grade";
+    inline constexpr const char* kLookStudio         = "aurea.color.studio_look";
+    inline constexpr u32 kColorGradeLutParam = 70;
+
+    [[nodiscard]] constexpr bool is_color_grade(EffectTypeId type) noexcept {
+        return type == effect_type_id(kColorGrade) || type == effect_type_id(kColorStudio) ||
+               type == effect_type_id(kLookStudio);
+    }
     inline constexpr const char* kGaussianBlur       = "aurea.blur.gaussian";
     inline constexpr const char* kSharpen            = "aurea.blur.sharpen";
+    inline constexpr const char* kSharpenReference   = "aurea.blur.sharpen_reference";
+    inline constexpr const char* kFindEdgesReference = "aurea.stylize.find_edges_reference";
+    inline constexpr const char* kWaveWarpReference  = "aurea.distort.wave_warp_reference";
     inline constexpr const char* kGlow               = "aurea.light.glow";
     inline constexpr const char* kMotionTile         = "aurea.stylize.motion_tile";
     inline constexpr const char* kLumaKey            = "aurea.key.luma";
@@ -179,6 +193,10 @@ namespace effect_keys {
     inline constexpr const char* kCheckboxControl    = "aurea.control.checkbox";
     inline constexpr const char* kColorControl       = "aurea.control.color";
     inline constexpr const char* kPointControl       = "aurea.control.point";
+    // AE expressions (lote E): Dropdown Menu, Layer e 3D Point Control.
+    inline constexpr const char* kDropdownControl    = "aurea.control.dropdown";
+    inline constexpr const char* kLayerControl       = "aurea.control.layer";
+    inline constexpr const char* kPoint3DControl     = "aurea.control.point3d";
 
     // --- Pacote de paridade: o que faltava para editar movimento e acabamento ---
     // Comportamentos de movimento (função pura do tempo; ver MotionBehaviorEffects.cpp)
@@ -220,6 +238,7 @@ namespace effect_keys {
     inline constexpr const char* kColorBalanceHls    = "aurea.color.balance_hls";
     // Desfoque
     inline constexpr const char* kZoomBlur           = "aurea.blur.zoom";
+    inline constexpr const char* kChromaticZoomBlur  = "aurea.blur.chromatic_zoom";
     // Distorção
     inline constexpr const char* kBulge              = "aurea.distort.bulge";
     // Padrões
@@ -272,6 +291,10 @@ namespace effect_keys {
     // Geometria na GPU, em qualquer camada.
     inline constexpr const char* kShatter3D             = "aurea.3d.shatter";
     inline constexpr const char* kStroke3D              = "aurea.3d.stroke";
+    // Explosão (23/11/2026): o objeto 3D quebra em peças da própria malha
+    // (scene3d/Explode3D.cpp); em camada 2D, peças planas como o 3D Shatter.
+    inline constexpr const char* kExplode3D             = "aurea.3d.explode";
+    inline constexpr const char* kSpacing3D             = "aurea.3d.spacing";
 
     // --- Tempo por optical flow (0.1.8; FlowTimeEffects.cpp) ----------------
     // Declarativos: o renderer lê os parâmetros onde escolhe os quadros da
@@ -332,6 +355,12 @@ namespace effect_keys {
     /// dele agem nas camadas abaixo, só dentro dela (CopyBackgroundEffect.cpp,
     /// a divisão da pilha em Renderer::prepare).
     inline constexpr const char* kCopyBackground       = "aurea.utility.copy_background";
+}
+
+[[nodiscard]] inline constexpr bool supports_null_effect(EffectTypeId type) noexcept {
+    return type == effect_type_id(effect_keys::kShake) ||
+           type == effect_type_id(effect_keys::kMotionTile) ||
+           type == effect_type_id(effect_keys::kParentingHelper);
 }
 
 /// Teto do atraso do Detectar movimento (quadros). O renderer decodifica a

@@ -84,7 +84,7 @@ AUREA_TEST(HyperGpu, DeclaresTheThreeLayerEffects) {
     AUREA_CHECK(clean && clean->wants_neighbors());
 }
 
-AUREA_TEST(HyperGpu, FsrIsSharperThanBilinearAndDoesNotRing) {
+AUREA_TEST(HyperGpu, AureaDetailIsSharperThanBilinearAndDoesNotRing) {
     AUREA_REQUIRE_GPU();
     constexpr u32 W = 64, H = 36;
     // Degrau vertical (40 | 200) e um diagonal: o que o upscale borra.
@@ -104,7 +104,7 @@ AUREA_TEST(HyperGpu, FsrIsSharperThanBilinearAndDoesNotRing) {
         }
         return s.render(FrameIndex{0}, 1, true);
     };
-    const FloatImage bil = render(false), fsr = render(true);
+    const FloatImage bil = render(false), detail = render(true);
     // Nitidez: o maior degrau entre vizinhos na borda vertical (linhas 4..24).
     auto steepest = [](const FloatImage& img) {
         f64 best = 0.0;
@@ -112,24 +112,158 @@ AUREA_TEST(HyperGpu, FsrIsSharperThanBilinearAndDoesNotRing) {
             for (u32 x = 56; x < 72; ++x) best = std::max(best, hy::code(img, x + 1, y) - hy::code(img, x, y));
         return best;
     };
-    const f64 sb = steepest(bil), sf = steepest(fsr);
-    std::printf("[degrau bilinear %.1f, FSR %.1f] ", sb, sf);
-    AUREA_CHECK_MSG(sf > 1.25 * sb, "o FSR tem de deixar a borda mais nítida que o bilinear");
+    const f64 sb = steepest(bil), sf = steepest(detail);
+    std::printf("[degrau bilinear %.1f, Detail %.1f] ", sb, sf);
+    AUREA_CHECK_MSG(sf > 1.05 * sb && sf < 1.22 * sb, "moderately sharper edges without excessive contrast");
     // Sem anel: nada passa do intervalo da fonte além de 3 códigos.
     f64 lo = 1e9, hi = -1e9;
-    for (u32 y = 2; y < fsr.height - 2; ++y)
-        for (u32 x = 2; x < fsr.width - 2; ++x) {
-            const f64 c = hy::code(fsr, x, y);
+    for (u32 y = 2; y < detail.height - 2; ++y)
+        for (u32 x = 2; x < detail.width - 2; ++x) {
+            const f64 c = hy::code(detail, x, y);
             lo = std::min(lo, c);
             hi = std::max(hi, c);
         }
-    std::printf("[faixa FSR %.1f..%.1f] ", lo, hi);
-    // EASU é preso ao mínimo/máximo dos 4 vizinhos; o RCAS (nitidez de 1
-    // parada) só passa do intervalo no lobo limitado: até 12 códigos (5%).
-    AUREA_CHECK_MSG(lo >= 28.0 && hi <= 212.0, "sem anel além do limite");
+    std::printf("[faixa Detail %.1f..%.1f] ", lo, hi);
+    AUREA_CHECK_MSG(lo >= 38.0 && hi <= 202.0, "sem anel além do limite");
     // A parte lisa continua lisa.
-    AUREA_CHECK_NEAR(hy::code(fsr, 8, 10), 40.0, 2.0);
-    AUREA_CHECK_NEAR(hy::code(fsr, 110, 10), 200.0, 2.0);
+    AUREA_CHECK_NEAR(hy::code(detail, 8, 10), 40.0, 2.0);
+    AUREA_CHECK_NEAR(hy::code(detail, 110, 10), 200.0, 2.0);
+}
+
+AUREA_TEST(HyperGpu, AureaDetailPreservesCutoutAndPremultipliedColor) {
+    AUREA_REQUIRE_GPU();
+    constexpr u32 W = 64, H = 36;
+    ImagePixels px = uniform_image(W, H, 250, 45, 25);
+    for (u32 y = 0; y < H; ++y)
+        for (u32 x = 0; x < W; ++x)
+            px.rgba[(static_cast<usize>(y) * W + x) * 4 + 3] = x < W / 2 ? 255 : 0;
+    auto render = [&](bool detail) {
+        Scene s(W * 2, H * 2);
+        s.comp->set_background_choice(Color{0, 0, 0, 0});
+        const auto layer = s.image(px, W, H, 2.0f);
+        if (detail) s.add_effect(layer, hyper::effect_keys::kHyperUpscale);
+        return s.render(FrameIndex{0}, 1, true);
+    };
+    const FloatImage before = render(false), after = render(true);
+    for (u32 x = W - 4; x < W + 4; ++x) {
+        const Vec4 a = before.v(x, H), b = after.v(x, H);
+        AUREA_CHECK_NEAR(a.w, b.w, 0.003f);
+        AUREA_CHECK_NEAR(a.x, b.x, 0.003f);
+    }
+}
+
+AUREA_TEST(HyperGpu, AureaDetailUsesOutputResolutionAndHonorsZeroStrength) {
+    AUREA_REQUIRE_GPU();
+    constexpr u32 W = 64, H = 36;
+    ImagePixels px = uniform_image(W, H, 96, 96, 96);
+    for (u32 y = 0; y < H; ++y)
+        for (u32 x = 0; x < W; ++x) {
+            const u8 gray = x < 30 ? 96 : x < 34 ? static_cast<u8>(100 + (x - 30) * 15) : 160;
+            u8* p = &px.rgba[(static_cast<usize>(y) * W + x) * 4];
+            p[0] = p[1] = p[2] = gray;
+        }
+    const auto render = [&](bool largerComposition, f32 strength) {
+        const u32 scale = largerComposition ? 2 : 1;
+        Scene s(W * scale, H * scale);
+        const LayerId id = s.image(px, W * scale * .5f, H * scale * .5f, static_cast<f32>(scale));
+        if (strength >= 0.0f) {
+            EffectInstance& e = s.add_effect(id, hyper::effect_keys::kHyperUpscale);
+            hy::set(e, hyper::effect_keys::kHyperUpscale, "sharpness", strength);
+        }
+        return s.render(FrameIndex{0}, 1, true, {}, largerComposition ? 1 : 2);
+    };
+    const auto off = render(false, -1), zero = render(false, 0);
+    const auto scaledExport = render(false, 100), scaledLayer = render(true, 100);
+    f64 peakChange = 0;
+    for (u32 x = 48; x < 80; ++x) {
+        const f64 base = hy::code(off, x, H), exportDetail = hy::code(scaledExport, x, H);
+        AUREA_CHECK_NEAR(base, hy::code(zero, x, H), 0.1);
+        AUREA_CHECK_NEAR(exportDetail, hy::code(scaledLayer, x, H), 0.5);
+        AUREA_CHECK(exportDetail >= 95.0 && exportDetail <= 161.0);
+        peakChange = std::max(peakChange, std::abs(base - exportDetail));
+    }
+    AUREA_CHECK_MSG(peakChange >= 3.0, "the upscaled result restores a measurable soft edge");
+}
+
+AUREA_TEST(HyperGpu, AureaEnchanceAppliesLearnedFilterAndPreservesMatte) {
+    AUREA_REQUIRE_GPU();
+    constexpr u32 W = 63, H = 35;
+    const auto image = [&](bool cutout) {
+        ImagePixels px = uniform_image(W, H, 64, 105, 150);
+        for (u32 y = 0; y < H; ++y) for (u32 x = 0; x < W; ++x) {
+            u8* p = &px.rgba[(static_cast<usize>(y) * W + x) * 4];
+            if ((3 * x + 2 * y) % 17 < 6) { p[0] = 190; p[1] = 158; p[2] = 100; }
+            if (cutout && x < 7) p[3] = 0;
+        }
+        return px;
+    };
+    const ImagePixels cut = image(true), full = image(false);
+    const auto render = [&](const ImagePixels& px, const char* key) {
+        Scene s(W * 2, H * 2);
+        s.comp->set_background_choice(Color{0, 0, 0, 0});
+        const auto id = s.image(px, W, H, 2.0f);
+        if (key) s.add_effect(id, key);
+        return s.render(FrameIndex{0}, 1, true);
+    };
+    const auto baseline = render(cut, nullptr);
+    const auto detail = render(cut, hyper::effect_keys::kHyperUpscale);
+    const auto enchance = render(cut, hyper::effect_keys::kHyperEnchance);
+    const auto opaque = render(full, hyper::effect_keys::kHyperEnchance);
+    f64 changed = 0.0, rim = 0.0;
+    for (u32 y = 4; y < H * 2 - 4; ++y)
+        for (u32 x = 0; x < W * 2; ++x) {
+            AUREA_CHECK_NEAR(enchance.v(x, y).w, baseline.v(x, y).w, 0.002f);
+            if (x < 13) AUREA_CHECK_NEAR(enchance.v(x, y).x, baseline.v(x, y).x, 0.002f);
+            // Next to the cutout the network must see the object, not black:
+            // the result matches the same layer without the cutout.
+            if (x >= 18 && x < 34) rim = std::max(rim, std::abs(hy::code(enchance, x, y) - hy::code(opaque, x, y)));
+            if (y == H && x > 24) changed += std::abs(hy::code(enchance, x, y) - hy::code(detail, x, y));
+        }
+    std::printf("[borda do recorte: diferenca maxima %.1f] ", rim);
+    AUREA_CHECK_MSG(rim <= 12.0, "the transparent area does not darken the rim of the object");
+    AUREA_CHECK_MSG(changed > 35.0, "the network ran instead of the Aurea Detail fallback");
+}
+
+AUREA_TEST(HyperGpu, AureaEnchanceSameSizeSharpensSoftEdgesAndKeepsTheMatte) {
+    AUREA_REQUIRE_GPU();
+    // A soft vertical edge (70 -> 180 over 5 px), a transparent strip on the left.
+    constexpr u32 W = 64, H = 36;
+    ImagePixels px = uniform_image(W, H, 70, 70, 70);
+    for (u32 y = 0; y < H; ++y)
+        for (u32 x = 0; x < W; ++x) {
+            u8* p = &px.rgba[(static_cast<usize>(y) * W + x) * 4];
+            const u8 v = x < 30 ? 70 : x >= 35 ? 180 : static_cast<u8>(70 + (x - 29) * 110 / 6);
+            p[0] = p[1] = p[2] = v;
+            if (x < 5) p[3] = 0;
+        }
+    const auto render = [&](bool effect) {
+        Scene s(W, H);
+        s.comp->set_background_choice(Color{0, 0, 0, 0});
+        const auto id = s.image(px, W * 0.5f, H * 0.5f, 1.0f);
+        if (effect) s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+        return s.render(FrameIndex{0}, 1, true);
+    };
+    const FloatImage before = render(false), after = render(true);
+    AUREA_CHECK_EQ(after.width, W);
+    f64 slopeBefore = 0, slopeAfter = 0, lo = 1e9, hi = -1e9;
+    for (u32 x = 0; x < W; ++x) {
+        AUREA_CHECK_NEAR(after.v(x, H / 2).w, before.v(x, H / 2).w, 0.002f);
+        if (x < 5) AUREA_CHECK_NEAR(after.v(x, H / 2).x, before.v(x, H / 2).x, 0.002f);
+        if (x < 8 || x + 3 >= W) continue;
+        const f64 c = hy::code(after, x, H / 2);
+        lo = std::min(lo, c);
+        hi = std::max(hi, c);
+        if (x + 1 < W - 3) {
+            slopeBefore = std::max(slopeBefore, hy::code(before, x + 1, H / 2) - hy::code(before, x, H / 2));
+            slopeAfter = std::max(slopeAfter, hy::code(after, x + 1, H / 2) - hy::code(after, x, H / 2));
+        }
+    }
+    std::printf("[degrau antes %.1f, depois %.1f; faixa %.1f..%.1f] ", slopeBefore, slopeAfter, lo, hi);
+    AUREA_CHECK_MSG(slopeAfter >= slopeBefore + 3.0, "the same-size restoration makes the soft edge crisper");
+    // The network may overshoot a little (as Real-ESRGAN does), never a ring.
+    AUREA_CHECK_MSG(lo >= 70.0 - 16.0 && hi <= 180.0 + 16.0, "no strong ring around the edge");
+    AUREA_CHECK_NEAR(hy::code(after, 16, H / 2), 70.0, 4.0);
+    AUREA_CHECK_NEAR(hy::code(after, 52, H / 2), 180.0, 4.0);
 }
 
 AUREA_TEST(HyperGpu, AnimeUpscaleKeepsLinesDarkAndThin) {
@@ -288,10 +422,11 @@ AUREA_TEST(HyperGpu, FullHdCostPerModulePrints) {
     Gpu& g = gpu();
     static u64 frame = 1990000;
     std::vector<std::pair<std::string, f32>> breakdown;
-    auto cost = [&](Scene& s, i64 t) {
+    auto cost = [&](Scene& s, i64 t, f32 previewScale = 1.0f, bool finalQuality = true) {
         RenderSettings rs;
         rs.gpuTimers = true;
-        rs.finalQuality = true;
+        rs.finalQuality = finalQuality;
+        rs.heavyScale = previewScale;
         rs.dither = false;
         OffscreenTarget off{g.target(s.comp->width(), s.comp->height()), s.comp->width(), s.comp->height()};
         f32 best = 1e9f;
@@ -342,7 +477,7 @@ AUREA_TEST(HyperGpu, FullHdCostPerModulePrints) {
         const f32 general = cost(s, 10);
         hy::set(e, hyper::effect_keys::kHyperUpscale, "mode", 1.0f);
         const f32 anime = cost(s, 10);
-        std::printf("\n    1080p (de 540p) GPU total: sem %.3f ms, Upscale General (FSR 1) +%.3f ms, Anime +%.3f ms",
+        std::printf("\n    1080p (de 540p) GPU total: sem %.3f ms, Aurea Detail Geral +%.3f ms, Anime +%.3f ms",
                     none, general - none, anime - none);
     }
     // Clean e Motion em 1080p.
@@ -361,6 +496,9 @@ AUREA_TEST(HyperGpu, FullHdCostPerModulePrints) {
         hy::set(c, hyper::effect_keys::kHyperClean, "frames", 2.0f);
         const f32 dn5 = cost(s, 20);
         print_breakdown("Clean 5 quadros");
+        const f32 dnPreviewHalf = cost(s, 20, 0.5f, false);
+        const f32 dnPreviewQuarter = cost(s, 20, 0.25f, false);
+        std::printf("\n    Clean 5-frames adaptive preview: density 1/2 %.3f ms, density 1/4 %.3f ms", dnPreviewHalf, dnPreviewQuarter);
         hy::set(c, hyper::effect_keys::kHyperClean, "denoise", 0.0f);
         hy::set(c, hyper::effect_keys::kHyperClean, "deblock", 1.0f);
         const f32 deblock = cost(s, 20);
@@ -374,11 +512,127 @@ AUREA_TEST(HyperGpu, FullHdCostPerModulePrints) {
         g.renderer.set_flow_cache_enabled(false);
         const f32 motion = cost(s, 21);
         print_breakdown("Motion sem cache");
+        const f32 motionPreviewHalf = cost(s, 21, 0.5f, false);
+        const f32 motionPreviewQuarter = cost(s, 21, 0.25f, false);
+        std::printf("\n    Motion adaptive preview without pair cache: density 1/2 %.3f ms, density 1/4 %.3f ms", motionPreviewHalf, motionPreviewQuarter);
         g.renderer.set_flow_cache_enabled(true);
         const f32 motionCached = cost(s, 21);
         std::printf("\n    1080p GPU total: sem %.3f ms; Clean denoise 3 quadros +%.3f ms, 5 quadros +%.3f ms, "
                     "deblock +%.3f ms, deinterlace +%.3f ms; Motion +%.3f ms (par em cache +%.3f ms)\n",
                     none, dn3 - none, dn5 - none, deblock - none, deint - none, motion - none, motionCached - none);
+    }
+}
+
+AUREA_TEST(HyperAdaptive, ExportReferenceFrames) {
+    const char* directory = std::getenv("AUREA_HYPER_FRAME_DIR");
+    if (!directory || !*directory) return;
+    AUREA_REQUIRE_GPU();
+    std::filesystem::create_directories(directory);
+    for (u32 kind = 0; kind < 3; ++kind) {
+        enh::FnFactory video(384, 216, 30, [](u32 x, u32 y, u32 frame) {
+            const f64 value = hy::square_scene(x, y, frame, 25, 7.5, 32, 75);
+            const f64 cut = frame >= 12 ? 24.0 : 0.0;
+            return enh::to_code(value + cut + 5.0 * enh::fast_noise(x, y, frame));
+        });
+        Scene scene(385, 217, kind == 2 ? 60.0 : 30.0);
+        const LayerId id = enh::add_video(scene, scene.comp, video, 384, 216, 30);
+        if (kind == 2) {
+            scene.add_effect(id, hyper::effect_keys::kHyperMotion);
+        } else {
+            auto& effect = scene.add_effect(id, hyper::effect_keys::kHyperClean);
+            hy::set(effect, hyper::effect_keys::kHyperClean, "denoise", 60.0f);
+            hy::set(effect, hyper::effect_keys::kHyperClean, "frames", kind == 0 ? 1.0f : 2.0f);
+            hy::set(effect, hyper::effect_keys::kHyperClean, "deblock", 1.0f);
+        }
+        for (i64 frame : {0, 1, 11, 23}) {
+            const FloatImage image = scene.render(FrameIndex{frame}, 1, true);
+            const auto path = std::filesystem::path(directory)
+                / ("hyper-" + std::to_string(kind) + "-" + std::to_string(frame) + ".rgba32f");
+            std::ofstream output(path, std::ios::binary);
+            output.write(reinterpret_cast<const char*>(image.px.data()),
+                         static_cast<std::streamsize>(image.px.size() * sizeof(f32)));
+            AUREA_CHECK(output.good());
+            std::array<GpuTiming, 512> gpuTimes{};
+            f32 gpuTotal = 0.0f;
+            const u32 measured = gpu().backend.read_gpu_timings(gpuTimes.data(),
+                static_cast<u32>(gpuTimes.size()), &gpuTotal);
+            const auto& graph = gpu().renderer.frame_graph();
+            std::ofstream report(path.string() + ".passes.tsv");
+            const auto memory = gpu().backend.memory_stats();
+            report << "# GPU-total-ms\t" << gpuTotal << "\n# GPU-used-bytes\t" << memory.usedBytes
+                   << "\n# GPU-reserved-bytes\t" << memory.reservedBytes << '\n';
+            report << "pass\tCPU-record-ms\tGPU-ms\tGPU-measured\testimated-read-bytes\testimated-write-bytes\tworking-set-bytes\n";
+            for (u32 position = 0; position < graph.order().size(); ++position) {
+                const u32 pass = graph.order()[position];
+                const auto metrics = graph.pass_metrics(pass);
+                const bool gpuMeasured = position < measured && gpuTimes[position].label
+                    && std::strcmp(gpuTimes[position].label, graph.pass_name(pass)) == 0;
+                report << graph.pass_name(pass) << '\t' << static_cast<f64>(metrics.cpuRecordNs) * 1e-6
+                       << '\t' << (gpuMeasured ? gpuTimes[position].ms : 0.0f) << '\t' << gpuMeasured
+                       << '\t' << metrics.estimatedReadBytes << '\t' << metrics.estimatedWriteBytes
+                       << '\t' << metrics.workingSetBytes << '\n';
+            }
+            AUREA_CHECK(report.good());
+        }
+    }
+}
+
+AUREA_TEST(HyperAdaptive, PreviewMotionDensityChangesWithoutChangingFinalFrames) {
+    AUREA_REQUIRE_GPU();
+    Gpu& g = gpu();
+    constexpr u32 width = 384, height = 216;
+    for (bool motion : {false, true}) {
+        enh::FnFactory video(width, height, 30, [](u32 x, u32 y, u32 frame) {
+            return enh::to_code(hy::square_scene(x, y, frame, 20, 6.0, 32, 75)
+                + 4.0 * enh::fast_noise(x, y, frame));
+        });
+        Scene scene(width, height, motion ? 60.0 : 30.0);
+        const LayerId id = enh::add_video(scene, scene.comp, video, width, height, 30);
+        scene.add_effect(id, motion ? hyper::effect_keys::kHyperMotion : hyper::effect_keys::kHyperClean);
+        std::vector<u16> reference;
+        u32 fullGrid = 0;
+        for (u32 mode = 0; mode < 4; ++mode) {
+            RenderSettings settings;
+            settings.dither = false;
+            settings.gpuTimers = true;
+            settings.finalQuality = mode == 0 || mode == 3;
+            settings.heavyScale = mode == 1 ? 0.5f : 0.25f;
+            settings.heavyExplicit = mode == 3;
+            settings.heavy = HeavyQuality::from_scale(0.25f);
+            FrameSnapshot snapshot;
+            for (u32 attempt = 0; attempt < 1500; ++attempt) {
+                g.renderer.prepare(*scene.comp, scene.project, FrameIndex{motion ? 21 : 11},
+                    &scene.media, &Scene::lookup, &scene, settings, 2'300'000 + mode, 0,
+                    DecodeMode::Still, 1.0f, snapshot);
+                if (!snapshot.missingVideoFrames && !snapshot.staleVideoFrames) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            OffscreenTarget target{g.target(width, height), width, height};
+            FrameStats stats;
+            RenderTimings timings;
+            AUREA_CHECK(g.renderer.render(snapshot, settings, &target, stats, timings).ok());
+            g.backend.wait_idle();
+            std::vector<u16> pixels(static_cast<usize>(width) * height * 4);
+            AUREA_CHECK(g.backend.read_texture(target.texture, pixels.data(), width * 8).ok());
+            const auto& graph = g.renderer.frame_graph();
+            u32 grid = 0;
+            for (u32 resource = 0; resource < graph.resource_count(); ++resource) {
+                const auto& desc = graph.desc(FGTexture{resource});
+                if (desc.debugName && std::strncmp(desc.debugName, "hyper-campo", 11) == 0)
+                    grid = std::max(grid, desc.width);
+            }
+            AUREA_CHECK(grid > 0);
+            if (mode == 0) {
+                reference = std::move(pixels);
+                fullGrid = grid;
+            } else if (mode == 3) {
+                AUREA_CHECK_EQ(grid, fullGrid);
+                AUREA_CHECK(pixels == reference);
+            } else {
+                AUREA_CHECK(grid <= (fullGrid + 1) / 2);
+                for (u16 pixel : pixels) AUREA_CHECK(std::isfinite(half_to_float(pixel)));
+            }
+        }
     }
 }
 

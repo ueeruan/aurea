@@ -218,7 +218,7 @@ internal object TransportLayout {
  * segurar e arrastar de lado pré-renderiza para aquele lado.
  */
 @Composable
-private fun PlayButton(store: EditorStore, modifier: Modifier = Modifier) {
+internal fun PlayButton(store: EditorStore, modifier: Modifier = Modifier, tag: String = "transport.play") {
     val playing = store.playing || store.preview.buffering
     val loop = store.looping
     val haptic = LocalHapticFeedback.current
@@ -231,6 +231,7 @@ private fun PlayButton(store: EditorStore, modifier: Modifier = Modifier) {
     val forward = stringResource(R.string.prerender_forward)
     val backward = stringResource(R.string.prerender_backward)
     val cancel = stringResource(R.string.prerender_cancel)
+    val panel = stringResource(R.string.prx_open)
     val hint = stringResource(R.string.prerender_gesture_hint)
     val progress = store.preRenderProgress
     val progressDescription = when {
@@ -240,7 +241,7 @@ private fun PlayButton(store: EditorStore, modifier: Modifier = Modifier) {
         else -> ""
     }
     Box(
-        modifier.height(ShellDims.Transport).testTag("transport.play")
+        modifier.height(ShellDims.Transport).testTag(tag)
             .alpha(if (pressed) 0.65f else 1f)
             .semantics {
                 role = Role.Button
@@ -252,6 +253,7 @@ private fun PlayButton(store: EditorStore, modifier: Modifier = Modifier) {
                     CustomAccessibilityAction(forward) { store.startPreRender(1); true },
                     CustomAccessibilityAction(backward) { store.startPreRender(-1); true },
                     CustomAccessibilityAction(cancel) { store.cancelPreRender(); true },
+                    CustomAccessibilityAction(panel) { store.openPreRenderPanel(); true },
                 )
             }
             .onKeyEvent { event ->

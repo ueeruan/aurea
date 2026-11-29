@@ -48,9 +48,9 @@ final class EffectPreviewStore {
     init(engine: AureaEngine) {
         self.engine = engine
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
-        // -compare-v3: imagem de amostra nova (0.2.4) e recorte centralizado.
+        // Rebuild thumbnails and animated demos after the reference-effect renderer changes.
         directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("effect-previews/\(version)-compare-v3", isDirectory: true)
+            .appendingPathComponent("effect-previews/\(version)-compare-v4", isDirectory: true)
         // Classe de memória LOW (até ~4 GB): metade, como no Android.
         memory.totalCostLimit = DeviceMemoryClass.low ? 12 * 1024 * 1024 : 24 * 1024 * 1024
         sequences.totalCostLimit = DeviceMemoryClass.low ? 4 * 1024 * 1024 : 9 * 1024 * 1024
@@ -77,14 +77,19 @@ final class EffectPreviewStore {
         var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
     }
 
-    func image(for typeId: UInt32) async -> UIImage? {
+    func cachedImage(for typeId: UInt32) -> UIImage? {
+        guard requestEpoch() != nil else { return nil }
+        return memory.object(forKey: NSNumber(value: typeId))
+    }
+
+    func image(for typeId: UInt32, generate: Bool = true) async -> UIImage? {
         guard let epoch = requestEpoch() else { return nil }
         let request = Request()
         return await withTaskCancellationHandler(operation: {
             await withCheckedContinuation { continuation in
                 queue.async { [self] in
                     guard !request.isCancelled, self.requestEpoch() == epoch else { continuation.resume(returning: nil); return }
-                    let image = autoreleasepool { load(typeId) }
+                    let image = autoreleasepool { load(typeId, generate: generate) }
                     guard self.requestEpoch() == epoch else {
                         memory.removeAllObjects()
                         continuation.resume(returning: nil); return
@@ -118,7 +123,7 @@ final class EffectPreviewStore {
         }
     }
 
-    private func load(_ typeId: UInt32) -> UIImage? {
+    private func load(_ typeId: UInt32, generate: Bool) -> UIImage? {
         let key = NSNumber(value: typeId)
         if let image = memory.object(forKey: key) { return image }
         let file = directory.appendingPathComponent("\(typeId)@320x200.png")
@@ -126,6 +131,7 @@ final class EffectPreviewStore {
             cache(image, key: key)
             return image
         }
+        guard generate else { return nil }
         // Foto ausente ou ilegível: o motor desenha a cartela procedural no
         // lugar (paridade com EditorStore.kt ensureEffectPreviewPhoto), em vez
         // de deixar todo cartão em "Prévia indisponível".

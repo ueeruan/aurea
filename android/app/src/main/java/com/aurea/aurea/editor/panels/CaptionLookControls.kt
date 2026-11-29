@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,6 +49,7 @@ import com.aurea.aurea.R
 import com.aurea.aurea.captions.CaptionLook
 import com.aurea.aurea.captions.CaptionLookTarget
 import com.aurea.aurea.captions.CaptionPreview
+import com.aurea.aurea.captions.CaptionTemplateItem
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
@@ -57,10 +59,19 @@ import com.aurea.aurea.ui.theme.tocavel
 internal val CaptionTemplateNames = mapOf(
     "highlight" to R.string.pn_caption_style_highlight, "classic" to R.string.pn_caption_style_classic,
     "box" to R.string.panel_caixa, "neon" to R.string.pn_caption_style_neon, "karaoke" to R.string.pn_karaoke,
-    "pop" to R.string.pn_pop, "soft" to R.string.pack_text_4, "glow" to R.string.pack_text_5,
+    "pop" to R.string.edt_tp_pop, "soft" to R.string.pack_text_4, "glow" to R.string.pack_text_5,
     "gold" to R.string.cap046_tpl_gold, "bubble" to R.string.cap046_tpl_bubble, "mint" to R.string.cap046_tpl_mint,
     "comic" to R.string.cap046_tpl_comic, "tag" to R.string.cap046_tpl_tag, "minimal" to R.string.cap046_tpl_minimal,
+    "news" to R.string.cap053_tpl_news, "cinema" to R.string.cap053_tpl_cinema,
+    "signal" to R.string.cap_auto_tpl_signal, "paper" to R.string.cap_auto_tpl_paper,
+    "midnight" to R.string.cap_auto_tpl_midnight, "impact" to R.string.cap_auto_tpl_impact,
+    "rose_karaoke" to R.string.cap_auto_tpl_rose_karaoke, "editorial" to R.string.cap_auto_tpl_editorial,
 )
+
+@Composable
+internal fun captionTemplateName(template: CaptionTemplateItem): String =
+    CaptionTemplateNames[template.id]?.let { stringResource(it) }
+        ?: template.name.ifBlank { stringResource(R.string.panel_estilo) }
 
 /** Paleta rápida (sRGB) e o nome de cada cor para o leitor de tela. */
 private val Swatches = listOf(
@@ -71,7 +82,7 @@ private val Swatches = listOf(
 )
 
 private fun rgba(hex: Int, a: Float = 1f) = floatArrayOf(((hex shr 16) and 255) / 255f, ((hex shr 8) and 255) / 255f, (hex and 255) / 255f, a)
-private fun FloatArray.color() = Color(this[0], this[1], this[2], getOrElse(3) { 1f })
+private fun FloatArray.color() = com.aurea.aurea.ui.ds.swatchColor(this[0], this[1], this[2], getOrElse(3) { 1f })
 private fun same(a: FloatArray, hex: Int) = (0..2).all { kotlin.math.abs(a[it] - rgba(hex)[it]) < 0.01f }
 
 /**
@@ -79,18 +90,45 @@ private fun same(a: FloatArray, hex: Int) = (0..2).all { kotlin.math.abs(a[it] -
  * preenchimento, contorno, fundo, sombra/brilho, cor do destaque no "a").
  */
 @Composable
-internal fun CaptionSample(p: CaptionPreview, text: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
+internal fun CaptionSample(
+    p: CaptionPreview, text: String, fontSize: TextUnit, modifier: Modifier = Modifier,
+    activeWord: Int? = null, cumulative: Boolean = false, visibleCharacters: Int? = null,
+    wordScale: Float = 1f,
+) {
     val shown = if (p.uppercase) text.uppercase() else text
     val fill = p.fill.color()
     val accent = if (p.highlight) p.highlightColor.color() else fill
     // Destaque na última palavra (ou na última letra, se for uma palavra só).
     val split = shown.lastIndexOf(' ').let { if (it > 0) it + 1 else (shown.length - 1).coerceAtLeast(0) }
-    val annotated = buildAnnotatedString {
-        append(shown.substring(0, split))
-        withStyle(SpanStyle(color = accent)) { append(shown.substring(split)) }
+    fun annotated(stroking: Boolean) = buildAnnotatedString {
+        if (activeWord == null) {
+            append(shown.substring(0, split))
+            withStyle(SpanStyle(color = if (stroking) p.stroke.color() else accent)) { append(shown.substring(split)) }
+        } else {
+            var offset = 0
+            shown.split(' ').forEachIndexed { index, word ->
+                if (index > 0) { append(' '); ++offset }
+                val count = (visibleCharacters?.minus(offset) ?: word.length).coerceIn(0, word.length)
+                val wordColor = when {
+                    stroking -> p.stroke.color()
+                    index == activeWord || cumulative && index <= activeWord -> accent
+                    else -> fill
+                }
+                val size = if (index == activeWord) (fontSize.value * wordScale).sp else fontSize
+                withStyle(SpanStyle(color = wordColor, fontSize = size)) { append(word.substring(0, count)) }
+                withStyle(SpanStyle(color = Color.Transparent, fontSize = size, shadow = Shadow.None)) { append(word.substring(count)) }
+                offset += word.length
+            }
+        }
+    }
+    val family = when (p.fontFamily) {
+        "serif" -> FontFamily.Serif
+        "monospace" -> FontFamily.Monospace
+        else -> null
     }
     val base = TextStyle(
-        fontSize = fontSize, fontWeight = FontWeight(p.weight.coerceIn(100, 1000)),
+        fontSize = fontSize, lineHeight = (fontSize.value * 1.1f).sp, fontWeight = FontWeight(p.weight.coerceIn(100, 1000)),
+        fontFamily = family,
         fontStyle = if (p.italic) FontStyle.Italic else FontStyle.Normal, textAlign = TextAlign.Center,
     )
     val px = fontSize.value
@@ -106,9 +144,9 @@ internal fun CaptionSample(p: CaptionPreview, text: String, fontSize: TextUnit, 
         contentAlignment = Alignment.Center,
     ) {
         if (p.strokeFrac > 0.001f) {
-            Text(shown, style = base.copy(color = p.stroke.color(), drawStyle = Stroke(width = px * p.strokeFrac * 2f)), maxLines = 1)
+            Text(annotated(stroking = true), style = base.copy(color = p.stroke.color(), drawStyle = Stroke(width = px * p.strokeFrac * 2f)), maxLines = 1)
         }
-        Text(annotated, style = base.copy(color = fill, shadow = shadow), maxLines = 1)
+        Text(annotated(stroking = false), style = base.copy(color = fill, shadow = shadow), maxLines = 1)
     }
 }
 
@@ -123,7 +161,7 @@ internal fun CaptionTemplateRow(cap: CaptionLookTarget) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         cap.templates.forEach { t ->
-            val name = stringResource(CaptionTemplateNames[t.id] ?: R.string.panel_estilo)
+            val name = captionTemplateName(t)
             val on = cap.templateId == t.id
             Column(
                 Modifier.width(92.dp).clip(RoundedCornerShape(10.dp))
@@ -151,8 +189,8 @@ internal fun CaptionTemplateRow(cap: CaptionLookTarget) {
  * gerar, vale para as legendas que vão nascer.
  */
 @Composable
-internal fun CaptionCustomize(cap: CaptionLookTarget, store: EditorStore) {
-    var open by remember { mutableStateOf(false) }
+internal fun CaptionCustomize(cap: CaptionLookTarget, store: EditorStore, startOpen: Boolean = false) {
+    var open by remember { mutableStateOf(startOpen) }
     var fonts by remember { mutableStateOf(false) }
     val s = cap.settings
     val fromStyle = stringResource(R.string.cap046_from_style)
@@ -275,5 +313,48 @@ private fun SwatchRow(current: FloatArray?, styleLabel: String?, onPick: (Int?) 
             )
         }
     }
+}
+
+/**
+ * 0.5.3 "Texto e caixa": alinhamento, entrelinha, margem e cantos do fundo,
+ * cor e desfoque da sombra. "Do estilo" desliga a parte (vale o do estilo).
+ */
+@Composable
+internal fun CaptionTextBoxControls(cap: CaptionLookTarget) {
+    val s = cap.settings
+    val fromStyle = stringResource(R.string.cap046_from_style)
+    SectionLabel(stringResource(R.string.cap053_align))
+    ChipRow(listOf(fromStyle, stringResource(R.string.cap053_align_left), stringResource(R.string.cap053_align_center),
+        stringResource(R.string.cap053_align_right)), if (!s.has(CaptionLook.LAYOUT)) 0 else s.align.coerceIn(0, 2) + 1) { i ->
+        cap.update { if (i == 0) it.with(CaptionLook.LAYOUT, false) else it.with(CaptionLook.LAYOUT, true).copy(align = i - 1) }
+    }
+    SectionLabel(stringResource(R.string.cap053_line_spacing))
+    val spacings = listOf(1.0f, 1.15f, 1.3f, 1.6f)
+    ChipRow(listOf(fromStyle) + spacings.map { com.aurea.aurea.ui.ds.numeroPtBr(it, 2) },
+        if (!s.has(CaptionLook.LAYOUT)) 0 else spacings.indexOfFirst { kotlin.math.abs(it - s.lineSpacing) < 0.01f } + 1) { i ->
+        cap.update { if (i == 0) it.with(CaptionLook.LAYOUT, false) else it.with(CaptionLook.LAYOUT, true).copy(lineSpacing = spacings[i - 1]) }
+    }
+    if (s.has(CaptionLook.BOX) && s.box) {
+        SectionLabel(stringResource(R.string.cap053_box_padding))
+        val pads = listOf(0.15f, 0.3f, 0.5f)
+        ChipRow(listOf(stringResource(R.string.pn_size_small_short), stringResource(R.string.pn_size_medium_short), stringResource(R.string.pn_size_large_short)),
+            pads.indexOfFirst { kotlin.math.abs(it - s.boxPadding) < 0.01f }) { i -> cap.update { it.copy(boxPadding = pads[i]) } }
+        SectionLabel(stringResource(R.string.cap053_box_radius))
+        val radii = listOf(0f, 0.25f, 0.6f)
+        ChipRow(listOf(stringResource(R.string.cap053_corner_square), stringResource(R.string.cap053_corner_soft), stringResource(R.string.cap053_corner_round)),
+            radii.indexOfFirst { kotlin.math.abs(it - s.boxRadius) < 0.01f }) { i -> cap.update { it.copy(boxRadius = radii[i]) } }
+    } else {
+        Text(stringResource(R.string.cap053_box_hint), Modifier.padding(vertical = 4.dp),
+            style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
+    }
+    if (s.has(CaptionLook.SHADOW) && s.shadow) {
+        SectionLabel(stringResource(R.string.cap053_shadow_color))
+        SwatchRow(s.shadowColor, null) { hex -> hex?.let { h -> cap.update { it.copy(shadowColor = rgba(h, 0.75f)) } } }
+        SectionLabel(stringResource(R.string.cap053_shadow_blur))
+        val blurs = listOf(0.06f, 0.12f, 0.3f)
+        ChipRow(listOf(stringResource(R.string.cap053_soft), stringResource(R.string.cap046_medium), stringResource(R.string.cap053_strong)),
+            blurs.indexOfFirst { kotlin.math.abs(it - s.shadowBlur) < 0.01f }) { i -> cap.update { it.copy(shadowBlur = blurs[i]) } }
+    }
+    Spacer(Modifier.height(6.dp))
 }
 

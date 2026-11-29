@@ -7,8 +7,9 @@ struct OpeningState {
     std::atomic<bool> release{false}, factoryAlive{true}, armed{false};
     std::atomic<u64> dueNs{0};
     std::atomic<u32> entered{0}, active{0}, returned{0}, ready{0}, offCaller{0};
+    std::atomic<u32> primaryCompatible{0}, secondaryCompatible{0};
 };
-enum class Mode { Immediate, Delayed, Null, Held, Stalled, StalledAndDelayed };
+enum class Mode { Immediate, Delayed, Null, Held, Stalled, StalledAndDelayed, RecoverHeld };
 
 class OpeningFactory final : public VideoSourceFactory {
 public:
@@ -29,8 +30,14 @@ public:
             return std::make_unique<SyntheticDecoder>(cfg_);
         ++state->entered;
         if (std::this_thread::get_id() != caller_) ++state->offCaller;
-        const bool delayed = mode_ == Mode::Delayed || mode_ == Mode::Held ||
-            (mode_ == Mode::StalledAndDelayed && asset.sourcePath.find("delayed") != std::string::npos);
+        const bool secondary = asset.sourcePath.find("delayed") != std::string::npos;
+        if (priority == MediaPriority::ExportSoftwareDecode) {
+            if (secondary) ++state->secondaryCompatible;
+            else ++state->primaryCompatible;
+        }
+        const bool held = mode_ == Mode::Held || (mode_ == Mode::RecoverHeld && !secondary
+            && priority != MediaPriority::ExportSoftwareDecode);
+        const bool delayed = mode_ == Mode::Delayed || held || (mode_ == Mode::StalledAndDelayed && secondary);
         if (delayed) {
             ++state->active;
             // Safety release only for a failing test. Normal release is the
@@ -38,7 +45,7 @@ public:
             const u64 safety = monotonic_ns() + 15'000'000'000ull;
             while (!state->release.load(std::memory_order_acquire) && monotonic_ns() < safety) {
                 const u64 due = state->dueNs.load(std::memory_order_acquire);
-                if (mode_ != Mode::Held && due && monotonic_ns() >= due) break;
+                if (!held && due && monotonic_ns() >= due) break;
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             --state->active;
@@ -235,6 +242,47 @@ AUREA_TEST(ExportSourceStartupGpu, FailedOpeningAndReadyStallKeepTheirOwnShortDe
         if (mode == Mode::StalledAndDelayed) {
             AUREA_CHECK(factory.state->ready.load() > 0);
             AUREA_CHECK(factory.state->active.load() > 0); // other opening cannot renew this READY deadline
+        }
+    }
+}
+
+AUREA_TEST(ExportSourceStartupGpu, PortableExportRecoversOnlyTheStuckClipAndPreservesFrames) {
+    if (!gpu_ok()) { std::printf("(sem GPU Vulkan: pulado) "); return; }
+    using namespace export_source_startup_test;
+    OwnedFiles files; AUREA_CHECK(files.create());
+    ApproximateWait reopenWait(1200);
+    std::vector<u64> expectedHashes;
+    for (Mode mode : {Mode::Immediate, Mode::RecoverHeld}) {
+        OpeningFactory factory(config(), mode);
+        Rig rig(config(), 30, 4, 3, &factory, nullptr, 0, false, OwnedFiles::primary,
+            ExportExecutionProfile::Balanced, false, nullptr, nullptr, false, 0, true, 5000,
+            nullptr, nullptr, true);
+        ReleaseBeforeRigDestruction guard{factory.state};
+        AUREA_CHECK(rig.ok); if (!rig.ok) return;
+        VideoImport second; second.sourcePath = OwnedFiles::delayed; second.displayName = "healthy clip";
+        const auto added = rig.e.import_video(second);
+        AUREA_CHECK(added.ok()); if (!added.ok()) return;
+        Layer* layer = rig.comp()->layer(LayerId::unpack(*added));
+        AUREA_CHECK(layer != nullptr); if (!layer) return;
+        layer->transform.scale = Vec3{0.5f, 0.5f, 1.0f};
+        layer->transform.position.x = 48.0f;
+        AUREA_CHECK(cut_frame_test::set_duration(rig.e, 4));
+        rig.e.media().close_all();
+        factory.arm(0);
+        const Outcome out = run_export(rig, 36, 30, false, 8);
+        AUREA_CHECK(out.finished); AUREA_CHECK_EQ(out.p.result, Errc::Ok);
+        AUREA_CHECK_EQ(out.p.framesDone, 4u);
+        AUREA_CHECK_EQ(out.p.flags & Engine::kExportFrameFallback, 0u);
+        AUREA_CHECK(rig.cap.finished);
+        AUREA_CHECK_EQ(rig.cap.hashes.size(), usize{4});
+        AUREA_CHECK_EQ(factory.state->secondaryCompatible.load(), 0u);
+        if (mode == Mode::Immediate) {
+            expectedHashes = rig.cap.hashes;
+            AUREA_CHECK_EQ(factory.state->primaryCompatible.load(), 0u);
+        } else {
+            AUREA_CHECK(rig.cap.hashes == expectedHashes);
+            AUREA_CHECK_EQ(factory.state->primaryCompatible.load(), 1u);
+            AUREA_CHECK_EQ(factory.state->active.load(), 1u);
         }
     }
 }

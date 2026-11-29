@@ -70,4 +70,15 @@
     <string name="edit_transition_spin">Putar</string>
     <string name="edit_transition_between">Transisi antara %1$s dan %2$s</string>
     <string name="edit_transition_applied">Transisi diterapkan: %1$s</string>
+    <string name="cut_library_pan">Pan</string>
+    <string name="cut_library_duration">Durasi</string>
+    <string name="cut_library_target">Tempatkan playhead pada titik potong atau pilih dua klip yang berdampingan.</string>
+    <string name="cut_library_unavailable">Pustaka transisi tidak dapat dimuat.</string>
+    <string name="cut_library_no_results">Tidak ada transisi yang ditemukan.</string>
+    <string name="cut_library_apply_failed">Transisi tidak dapat diterapkan pada titik potong ini.</string>
+    <string name="cut_library_distortion_zoom">Zoom distorsi</string>
+    <string name="cut_library_sample_preview">Pratinjau contoh</string>
+    <string name="cut_library_replay">Putar ulang pratinjau</string>
+    <string name="cut_library_edit_transition">Edit transisi</string>
+    <string name="cut_library_apply">Terapkan ke titik potong</string>
 </resources>

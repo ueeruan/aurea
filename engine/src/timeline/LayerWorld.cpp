@@ -10,6 +10,7 @@
 #include "aurea/core/LayerSkew.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/Parameter.hpp"
+#include "aurea/effects/ShakeMotion.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/GridLayout.hpp"
 #include "aurea/timeline/Layer.hpp"
@@ -20,6 +21,7 @@
 #include <atomic>
 #include <cmath>
 #include <new>
+#include <memory_resource>
 #include <unordered_map>
 #include <vector>
 
@@ -123,9 +125,17 @@ Mat4 layer_matrix_frac(const Layer& l, f64 local, f64 fps) noexcept {
     if (Vec3 sp; spatial_position(t, l.positionTangents, l.transform.position, local, sp)) {
         pos.x = sp.x + an.translate.x; pos.y = sp.y + an.translate.y;
     }
-    const Vec3 scale{s(TrackProperty::ScaleX, l.transform.scale.x) * an.scale.x,
-                     s(TrackProperty::ScaleY, l.transform.scale.y) * an.scale.y, 1.0f};
-    f32 rot = (s(TrackProperty::RotationZ, l.transform.rotation.z) + an.rotation.z) * kDeg2Rad;
+    // Lote M: a posição vem de um caminho de outra camada ("Nulls Follow
+    // Points" / "Trace Path", timeline/PathRig.hpp). Sem ligação nada muda.
+    f32 followAngle = 0.0f;
+    if (l.pathFollow.mode != PathFollow::kNone) (void)pathrig::follow_position(l, local, pos, &followAngle);
+    const auto motion = shake::null_motion(l, local, fps);
+    pos.x += motion.x;
+    pos.y += motion.y;
+    const Vec3 scale{s(TrackProperty::ScaleX, l.transform.scale.x) * an.scale.x * motion.scale,
+                     s(TrackProperty::ScaleY, l.transform.scale.y) * an.scale.y * motion.scale, 1.0f};
+    f32 rot = (s(TrackProperty::RotationZ, l.transform.rotation.z) + an.rotation.z + motion.rotation)
+            * kDeg2Rad + followAngle;
     // AE animation (v68): Auto-Orientar ao longo do caminho — o X da camada
     // segue a tangente do caminho de movimento (somado à rotação).
     if (l.autoOrient == 1) {
@@ -157,7 +167,14 @@ Mat4 layer_matrix_3d_frac(const Layer& l, f64 local, f64 fps, const Vec3* camera
     if (Vec3 sp; spatial_position(t, l.positionTangents, l.transform.position, local, sp)) {
         pos = Vec3{sp.x + an.translate.x, sp.y + an.translate.y, sp.z};
     }
-    Vec3 scale{s(TrackProperty::ScaleX, l.transform.scale.x) * an.scale.x, s(TrackProperty::ScaleY, l.transform.scale.y) * an.scale.y,
+    // Lote M: posição vinda de um caminho (o mesmo do 2D).
+    f32 followAngle = 0.0f;
+    if (l.pathFollow.mode != PathFollow::kNone) (void)pathrig::follow_position(l, local, pos, &followAngle);
+    const auto motion = shake::null_motion(l, local, fps);
+    pos.x += motion.x;
+    pos.y += motion.y;
+    Vec3 scale{s(TrackProperty::ScaleX, l.transform.scale.x) * an.scale.x * motion.scale,
+               s(TrackProperty::ScaleY, l.transform.scale.y) * an.scale.y * motion.scale,
                s(TrackProperty::ScaleZ, l.transform.scale.z)};
     // A profundidade acompanha a largura (Z multiplica X) em tudo que não é
     // câmera/luz: os controles de escala da UI mexem só em X/Y. Sem isto,
@@ -166,10 +183,24 @@ Mat4 layer_matrix_3d_frac(const Layer& l, f64 local, f64 fps, const Vec3* camera
     if (l.kind != LayerKind::Camera && l.kind != LayerKind::Light) scale.z *= scale.x;
     const Vec3 rot{(s(TrackProperty::RotationX, l.transform.rotation.x) + an.rotation.x) * kDeg2Rad,
                    (s(TrackProperty::RotationY, l.transform.rotation.y) + an.rotation.y) * kDeg2Rad,
-                   (s(TrackProperty::RotationZ, l.transform.rotation.z) + an.rotation.z) * kDeg2Rad};
+                   (s(TrackProperty::RotationZ, l.transform.rotation.z) + an.rotation.z + motion.rotation) * kDeg2Rad};
     const Vec3 anchor{s(TrackProperty::AnchorX, l.transform.anchor.x), s(TrackProperty::AnchorY, l.transform.anchor.y),
                       s(TrackProperty::AnchorZ, l.transform.anchor.z)};
+    const f32 kx = s(TrackProperty::SkewX, l.transform.skewX), ky = s(TrackProperty::SkewY, l.transform.skewY);
+    const bool skewed = has_skew(kx, ky);
+    if (rot.x == 0.0f && rot.y == 0.0f && rot.z == 0.0f && followAngle == 0.0f
+        && !skewed && l.autoOrient == 0 && !(l.kind == LayerKind::Camera && l.camera.twoNode)) {
+        // T(position) * S(scale) * T(-anchor) is diagonal plus translation.
+        // Keep scale mirroring and nonzero anchors in the direct form.
+        const Vec3 translation{scale.x * -anchor.x + pos.x, scale.y * -anchor.y + pos.y, scale.z * -anchor.z + pos.z};
+        if (std::isfinite(translation.x) && std::isfinite(translation.y) && std::isfinite(translation.z)) {
+            Mat4 result = Mat4::scale(scale);
+            result.col[3] = Vec4{translation, 1.0f};
+            return result;
+        }
+    }
     Mat4 orientation = Mat4::from_quat(Quat::from_euler_zyx(rot.x, rot.y, rot.z));
+    if (followAngle != 0.0f) orientation = Mat4::from_quat(Quat::from_axis_angle(Vec3{0, 0, 1}, followAngle)) * orientation;
     // AE animation (v68): a orientação automática vem ANTES da rotação da
     // camada (a rotação gira por cima, como a Orientation + Rotation do AE).
     if (l.kind == LayerKind::Camera && l.camera.twoNode) {
@@ -187,8 +218,7 @@ Mat4 layer_matrix_3d_frac(const Layer& l, f64 local, f64 fps, const Vec3* camera
         orientation = aim_z(pos - *cameraInParent) * orientation;
     }
     // Omega aparência (P0-6): a mesma inclinação no 3D (no plano XY da camada).
-    const f32 kx = s(TrackProperty::SkewX, l.transform.skewX), ky = s(TrackProperty::SkewY, l.transform.skewY);
-    if (has_skew(kx, ky))
+    if (skewed)
         return Mat4::translation(pos) * orientation * Mat4::scale(scale)
              * skew_matrix(kx, ky) * Mat4::translation(-anchor);
     return Mat4::translation(pos) * orientation * Mat4::scale(scale)
@@ -216,20 +246,31 @@ bool under_layering_camera(const Composition& comp, const Layer& l, FrameIndex t
 }
 
 bool wants_3d(const Composition& comp, const Layer& l, FrameIndex time) noexcept {
+    if (l.force2D && !l.threeD) return false;
     if (under_layering_camera(comp, l, time)) return true;
     const Layer* p = &l;
     // Omega grid: a cadeia de pais não tem teto; o limite só corta um ciclo.
     const u32 chainLimit = std::max(comp.layers().count(), comp.order().size()) + 1;
     for (u32 depth = 0; p && depth <= chainLimit; ++depth) {
         if (p->threeD) return true;
+        if (p->force2D) {
+            p = p->parent.valid() ? comp.layer(p->parent) : nullptr;
+            continue;
+        }
         const FrameIndex local = p->local_time(time);
         auto s = [&](TrackProperty prop, f32 fallback) noexcept {
             const Track* tr = p->tracks.find(prop);
-            return tr ? tr->value_or(local, fallback) : fallback;
+            if (!tr) return fallback != 0.0f;
+            if (tr->value_or(local, fallback) != 0.0f) return true;
+            // Keep a spatial animation in the same render path at its neutral
+            // keyframes, including descendants attached to a null.
+            return std::any_of(tr->keys.begin(), tr->keys.end(), [](const Keyframe& key) {
+                return std::isfinite(key.value) && key.value != 0.0f;
+            });
         };
-        if (s(TrackProperty::RotationX, p->transform.rotation.x) != 0.0f
-            || s(TrackProperty::RotationY, p->transform.rotation.y) != 0.0f
-            || s(TrackProperty::PositionZ, p->transform.position.z) != 0.0f) {
+        if (s(TrackProperty::RotationX, p->transform.rotation.x)
+            || s(TrackProperty::RotationY, p->transform.rotation.y)
+            || s(TrackProperty::PositionZ, p->transform.position.z)) {
             return true;
         }
         // Animador de camada girando em X/Y (entrada "de pé", "virando"): 3D.
@@ -322,9 +363,11 @@ struct WorldCacheHash {
     }
 };
 struct WorldCache {
-    std::unordered_map<WorldCacheKey, Mat4, WorldCacheHash> worlds;
+    std::pmr::unsynchronized_pool_resource storage;
+    std::pmr::unordered_map<WorldCacheKey, Mat4, WorldCacheHash> worlds{&storage};
 };
 thread_local WorldCache* tWorldCache = nullptr;
+thread_local WorldCache tWorldCacheStorage;
 
 /// A cadeia (camada, pai, avô, …) sem teto: 24 no lugar, o resto no heap.
 struct LayerChain {
@@ -348,7 +391,9 @@ bool camera_in_parent(const Composition& comp, f64 time, const Mat4& parentWorld
 
 WorldMatrixCacheScope::WorldMatrixCacheScope() noexcept {
     if (tWorldCache) return;
-    auto* cache = new (std::nothrow) WorldCache;
+    // Reuse buckets and node storage on this render thread. Entries are
+    // cleared at every outer scope, so edits cannot reuse earlier matrices.
+    auto* cache = &tWorldCacheStorage;
     tWorldCache = cache;
     owned_ = cache;
 }
@@ -356,7 +401,7 @@ WorldMatrixCacheScope::WorldMatrixCacheScope() noexcept {
 WorldMatrixCacheScope::~WorldMatrixCacheScope() {
     if (!owned_) return;
     tWorldCache = nullptr;
-    delete static_cast<WorldCache*>(owned_);
+    static_cast<WorldCache*>(owned_)->worlds.clear();
 }
 
 Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool threeD, f64 parentTime) noexcept {
@@ -367,14 +412,15 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
         const f64 local = (&node == &l ? time : parentTime) - static_cast<f64>(node.start.value) + static_cast<f64>(node.offset.value);
         const f64 fps = comp.fps() > 0.0 ? comp.fps() : 30.0;
         Vec3 camera;
-        const bool facing = threeD && node.autoOrient == 2 && tCameraProbe == 0
+        const bool node3D = threeD && (node.threeD || !node.force2D);
+        const bool facing = node3D && node.autoOrient == 2 && tCameraProbe == 0
             && node.kind != LayerKind::Camera && node.kind != LayerKind::Light
             && camera_in_parent(comp, &node == &l ? time : parentTime, parentWorld, camera);
-        const Mat4 own = threeD ? layer_matrix_3d_frac(node, local, fps, facing ? &camera : nullptr) : layer_matrix_frac(node, local, fps);
+        const Mat4 own = node3D ? layer_matrix_3d_frac(node, local, fps, facing ? &camera : nullptr) : layer_matrix_frac(node, local, fps);
         const Mat4 bound = node.hasParentBasis ? node.parentBasis * own : own;
         const Mat4 m = grid::evaluate(comp,node,&node == &l ? time : parentTime).matrix * bound;
         // 0.5.2: preso a um osso do pai (modelo 3D): o osso entra entre o pai e a camada.
-        if (threeD && node.parentBone >= 0)
+        if (node3D && node.parentBone >= 0)
             if (const Layer* p = parentOf(&node)) return bone_frame(comp, *p, node.parentBone, parentTime) * m;
         return m;
     };
@@ -459,9 +505,7 @@ Vec3 active_camera_position(const Composition& comp, f64 time) noexcept {
     // A mesma escolha do render (Renderer: camera_for_frac_own): a câmera
     // visível mais de CIMA no instante, com um quadro de folga nas bordas.
     auto containsFrac = [](const Layer& l, f64 timeF) {
-        const i64 t = static_cast<i64>(std::floor(timeF));
-        if (l.contains_time(FrameIndex{t})) return true;
-        return l.end.value > l.start.value && (t == l.start.value - 1 || t == l.end.value);
+        return l.contains_time(FrameIndex{static_cast<i64>(std::floor(timeF + 0.5))});
     };
     const auto& order = comp.order();
     for (u32 i = order.size(); i-- > 0;) {

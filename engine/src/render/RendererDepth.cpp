@@ -87,15 +87,41 @@ void Renderer::set_foreground_model_directory(std::string path) {
     clear_preview_cache();
 }
 
+std::shared_ptr<ai::DepthMapService> Renderer::foreground_analysis_service() {
+    if (!foreground_) foreground_ = std::make_shared<ai::DepthMapService>(true,
+        !lowMemoryDevice_ && sizeof(void*) == 8 && backend_ && backend_->capabilities().apiName == "Vulkan");
+    return foreground_;
+}
+
+std::shared_ptr<ai::DepthMapService> Renderer::depth_analysis_service() {
+    if (!depth_) depth_ = std::make_shared<ai::DepthMapService>();
+    return depth_;
+}
+
+u64 Renderer::depth_source_key(u64 assetId, const Asset& asset) noexcept {
+    return mix64(assetId, text_hash(asset.sourcePath) ^ asset.contentHash);
+}
+
+u64 Renderer::foreground_source_key(u64 assetId, const Asset& asset) noexcept {
+    return mix64(assetId ^ 0xDA561CD33ull, text_hash(asset.sourcePath) ^ asset.contentHash);
+}
+
+u64 Renderer::foreground_image_key(u64 sourceKey, u32 width, u32 height) noexcept {
+    return mix64(mix64(sourceKey, 0x1D), (static_cast<u64>(width) << 32) | height);
+}
+
+u64 Renderer::foreground_video_key(u64 sourceKey, i64 index) noexcept {
+    return mix64(mix64(sourceKey, 0x2D), static_cast<u64>(index));
+}
+
 DepthMapResult Renderer::depth_map(const DepthMapRequest& request) noexcept {
     DepthMapResult none; none.failed = planFinal_;
-    // Remover fundo: o recorte por quadro do cache (RendererBgRemove.cpp).
-    if (request.backgroundRemove) return bg_map(request);
     if (request.foreground && request.instance) {
-        // Rotobrush com traços: o recorte do Roto Brush (RendererRoto.cpp).
+        // Both cutout effects use the same propagation when brush strokes exist.
         ai::RotoStrokes strokes;
         if (ai::roto_instance_strokes(*request.instance, strokes)) return roto_map(request, strokes);
     }
+    if (request.backgroundRemove) return bg_map(request);
     // CAMADA DE AJUSTE: a profundidade da foto/vídeo que ela ajusta, levada
     // ao quadro (Renderer.cpp, depth_map_below).
     // O mesmo no fundo do Copiar fundo (os efeitos depois dele).
@@ -110,14 +136,17 @@ DepthMapResult Renderer::depth_map(const DepthMapRequest& request) noexcept {
     if (l.kind != LayerKind::Image && l.kind != LayerKind::Video) return none;
     const Asset* asset = planProject_->asset(l.source);
     if (!asset) return none;
-    if (!service) service = std::make_unique<ai::DepthMapService>(request.foreground);
+    if (!service) {
+        if (request.foreground) (void)foreground_analysis_service();
+        else (void)depth_analysis_service();
+    }
     if (planMedia_) {
         void (*wake)(void*) = nullptr; void* ctx = nullptr;
         planMedia_->ready_callback(wake, ctx); service->set_ready_callback(wake, ctx);
     }
 
-    const u64 assetKey = l.source.pack() ^ (request.foreground ? 0xDA561CD33ull : 0);
-    const u64 sourceKey = mix64(assetKey, text_hash(asset->sourcePath) ^ asset->contentHash);
+    const u64 sourceKey = request.foreground ? foreground_source_key(l.source.pack(), *asset)
+        : depth_source_key(l.source.pack(), *asset);
     u64 frameKey = 0;
     i64 frameIndex = 0;
     i64 sourceTimeUs = -1;
@@ -127,7 +156,7 @@ DepthMapResult Renderer::depth_map(const DepthMapRequest& request) noexcept {
         const ImagePixels* px = planImageLookup_ ? planImageLookup_(planImageCtx_, l.source) : nullptr;
         if (!px || !px->width || !px->height || px->rgba.size() < static_cast<usize>(px->width) * px->height * 4)
             return none;
-        frameKey = mix64(mix64(sourceKey, 0x1D), (static_cast<u64>(px->width) << 32) | px->height);
+        frameKey = foreground_image_key(sourceKey, px->width, px->height);
         map = service->image(frameKey, px->rgba.data(), px->width, px->height, px->width * 4, 4, planFinal_ && !planDeferLocalAi_);
     } else {
         if (!asset->has_video() || !planMedia_ || !planMedia_->factory()) return none;
@@ -142,7 +171,7 @@ DepthMapResult Renderer::depth_map(const DepthMapRequest& request) noexcept {
         if (asset->video.frameCount.value > 0) idx = std::min(idx, static_cast<f64>(asset->video.frameCount.value - 1));
         idx = std::max(idx, 0.0);
         frameIndex = static_cast<i64>(idx);
-        frameKey = mix64(mix64(sourceKey, 0x2D), static_cast<u64>(frameIndex));
+        frameKey = foreground_video_key(sourceKey, frameIndex);
         void (*wake)(void*) = nullptr;
         void* wakeCtx = nullptr;
         planMedia_->ready_callback(wake, wakeCtx);
@@ -186,7 +215,7 @@ DepthMapResult Renderer::depth_map(const DepthMapRequest& request) noexcept {
     }
     if (!map) {
         if (planFinal_) {
-            if (planDeferLocalAi_) localAiPending_ |= request.foreground ? 2u : 1u;
+            if (planDeferLocalAi_ && !request.allowSpatialFallback) localAiPending_ |= request.foreground ? 2u : 1u;
             return none;
         }
         mark_incomplete(__FILE__, __LINE__);
@@ -287,7 +316,7 @@ DepthMapResult Renderer::depth_map_preview() noexcept {
         it->second.lastFrame = frameNumber_;
         return DepthMapResult{it->second.texture, 0.0f, 1.0f};
     }
-    if (!depth_) depth_ = std::make_unique<ai::DepthMapService>();
+    if (!depth_) depth_ = std::make_shared<ai::DepthMapService>();
     const u8* origin = previewSrc_.data() + (static_cast<usize>(y0) * previewSrcW_ + x0) * 4;
     const ai::DepthMapPtr map = depth_->image(key, origin, cw, ch, previewSrcW_ * 4, 4);
     if (!map || map->disparity.size() != ai::DepthEstimator::kPixels) return none;

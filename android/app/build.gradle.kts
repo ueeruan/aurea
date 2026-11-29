@@ -1,5 +1,6 @@
 import java.io.File
 import java.util.Properties
+import java.util.zip.ZipFile
 
 // =============================================================================
 //  Módulo :app — o app Aurea.
@@ -92,6 +93,10 @@ if (pedeBundleRelease && releaseComChaveDeDebug && !permitirAssinaturaDeDebug) {
 // trocar o pacote depois. O APK de sideload continua com.aurea.aurea: no
 // aparelho são dois apps distintos, cada um com seus projetos.
 val aureaApplicationId = if (aureaStore == "play") "com.aurea.editor" else "com.aurea.aurea"
+val aureaBetaMigration = providers.gradleProperty("aureaBetaMigration").map(String::toBooleanStrict).getOrElse(false)
+require(!aureaBetaMigration || aureaStore != "play") {
+    "Beta migration is only available in the direct APK."
+}
 
 // Uma ABI por build. `--split-per-abi` produz um APK por arquitetura com um
 // nome que não bate com o que a loja espera; aqui o filtro é explícito e o APK
@@ -104,10 +109,13 @@ val aureasAbisPermitidas = setOf("armeabi-v7a", "arm64-v8a", "x86_64")
 require(aureaAbi == null || aureaAbi in aureasAbisPermitidas) {
     "aureaAbi invalida: $aureaAbi (esperado: armeabi-v7a, arm64-v8a ou x86_64 — este só para o emulador)"
 }
+val aureaNativeAbis = aureaAbi?.let { listOf(it) } ?: listOf("arm64-v8a", "armeabi-v7a")
 
 android {
     // The same licensed Roboto used by iOS; Samsung system font paths vary.
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/fonts")
+    sourceSets.getByName("main").assets.srcDir("../../engine/assets/model-library")
+    sourceSets.getByName("main").assets.srcDir("../../engine/assets/transitions")
     namespace = "com.aurea.aurea"
     compileSdk = 36
     ndkVersion = "28.2.13676358"
@@ -117,7 +125,7 @@ android {
         // Afinidade da MainActivity (AndroidManifest): o pacote de cada distribuição,
         // para o app da Play e o de sideload não dividirem a mesma tarefa.
         manifestPlaceholders["aureaTaskAffinity"] = aureaApplicationId
-        manifestPlaceholders["aureaAppLabel"] = "Aurea Beta"
+        manifestPlaceholders["aureaAppLabel"] = "Aurea"
 
         // 26 (Android 8.0) é o piso: abaixo disso não há AHardwareBuffer nem
         // Vulkan de forma confiável, e o pipeline zero-copy do motor não roda.
@@ -125,9 +133,8 @@ android {
         // duas — trocar de piso é consequência da arquitetura nova.
         minSdk = 26
         targetSdk = 36
-        // Deve superar os builds 2181–2191 já distribuídos; nunca reduzir o código.
-        versionCode = 2217
-        versionName = "0.5.2-beta"
+        versionCode = 2237
+        versionName = "1.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -139,6 +146,7 @@ android {
             "\"${project.findProperty("aureaDiscoveryRepo") ?: "ueeruan/aurea"}\"",
         )
         buildConfigField("boolean", "PLAY_STORE", (aureaStore == "play").toString())
+        buildConfigField("boolean", "AUREA_BETA_MIGRATION", aureaBetaMigration.toString())
         // 0.4.1: login com Google pelo Firebase Auth. Os valores (públicos: id do projeto,
         // id do app, chave de API e o id de cliente Web do OAuth) vêm de
         // android/firebase.properties; sem o arquivo o botão do Google não aparece.
@@ -148,17 +156,16 @@ android {
         for ((campo, chave) in listOf(
             "FIREBASE_PROJECT_ID" to "projectId", "FIREBASE_APP_ID" to "appId",
             "FIREBASE_API_KEY" to "apiKey", "FIREBASE_WEB_CLIENT_ID" to "webClientId",
+            // 18/11/2026 (AureaMCP fora do app): o número do projeto para o FCM. Opcional:
+            // sem ele o app tira do appId (1:<número>:android:…).
+            "FIREBASE_SENDER_ID" to "messagingSenderId",
         )) buildConfigField("String", campo, "\"${firebaseProps.getProperty(chave, "").trim()}\"")
         buildConfigField(
             "String", "AUREA_DISCOVERY_BRANCH",
             "\"${project.findProperty("aureaDiscoveryBranch") ?: "main"}\"",
         )
 
-        if (aureaAbi != null) {
-            ndk { abiFilters += aureaAbi }
-        } else {
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        }
+        ndk { abiFilters += aureaNativeAbis }
 
         externalNativeBuild {
             cmake {
@@ -296,6 +303,8 @@ android {
         // A identidade da marca é referenciada por nome de recurso em vários
         // pontos; o encolhimento por nome de arquivo quebraria a splash.
         noCompress += listOf("aurea")
+        // Visible transition cards read individual frame atlases from the APK.
+        noCompress += "jpgpack"
         // pt-BR (padrão), inglês, espanhol, russo, indonésio ("in" é o código
         // antigo que o Android ainda usa para o indonésio) e árabe (RTL; o que
         // não espelha está em `ui/i18n/Ltr.kt`). O hindi fica no repositório,
@@ -331,7 +340,7 @@ val ffmpegPython = providers.gradleProperty("aureaPython").getOrElse(
     if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
 )
 val aureaFFmpegCache = providers.gradleProperty("aureaFFmpegCache").orNull
-val ffmpegPrepareTasks = (aureaAbi?.let { listOf(it) } ?: listOf("arm64-v8a", "armeabi-v7a")).map { abi ->
+val ffmpegPrepareTasks = aureaNativeAbis.map { abi ->
     tasks.register<Exec>("prepareAureaFFmpeg" + abi.replace("-", "").replace("_", "")) {
         val prefix = File(aureaFFmpegRoot ?: rootProject.file("../build/ffmpeg/android").absolutePath, abi)
         inputs.file(rootProject.file("../tools/build_ffmpeg.py"))
@@ -381,9 +390,29 @@ val stageOssLicenses = tasks.register<Sync>("stageOssLicenses") {
     }
 }
 android.sourceSets.getByName("main").assets.srcDir(ossLicenseAssets.get().asFile)
+val pluginGuideAssets = layout.buildDirectory.dir("generated/assets/plugin-guide")
+val pluginGuideSource = rootProject.file("../docs/plugins")
+val pluginGuideArchive = layout.buildDirectory.file("generated/plugin-guide/Aurea-Plugin-3.1.zip")
+val buildPluginGuideArchive = tasks.register<Exec>("buildPluginGuideArchive") {
+    inputs.files(fileTree(pluginGuideSource) {
+        include("*.md", "tools/*.py", "examples/**")
+        exclude("**/*.aureaplugin", "**/__pycache__/**")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(pluginGuideArchive)
+    commandLine(
+        ffmpegPython, "-B", File(pluginGuideSource, "tools/build_sdk.py").absolutePath,
+        "--output", pluginGuideArchive.get().asFile.absolutePath,
+    )
+}
+val stagePluginGuide = tasks.register<Sync>("stagePluginGuide") {
+    from(pluginGuideSource) { include("Pluginv3.1.md", "README.en.md") }
+    from(buildPluginGuideArchive)
+    into(pluginGuideAssets.map { it.dir("plugin-guide") })
+}
+android.sourceSets.getByName("main").assets.srcDir(pluginGuideAssets.get().asFile)
 tasks.configureEach {
     if (name.startsWith("configureCMake") || name.startsWith("buildCMake")) dependsOn(ffmpegPrepareTasks)
-    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(stageNativeExportLicenses, stageOssLicenses)
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(stageNativeExportLicenses, stageOssLicenses, stagePluginGuide)
 }
 
 dependencies {
@@ -407,6 +436,9 @@ dependencies {
     // 0.4.1: login com Google (Firebase Auth + Credential Manager).
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")
+    // 18/11/2026: AureaMCP fora do app — o push (dados, prioridade alta) que acorda o
+    // app fechado para o agente continuar (mcp/McpPushService.kt). Mesmo BoM.
+    implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
@@ -419,15 +451,12 @@ dependencies {
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
-    // Anúncios (AdMob) + consentimento oficial do Google (UMP). Só o pacote
-    // `ads` do app importa isto (GoogleAdsBackend).
-    implementation(libs.play.services.ads)
-    implementation(libs.ump)
-    implementation(libs.appset)
+    // 22/11/2026: sem SDK de anúncio nem de consentimento e sem a geração de
+    // vídeo por IA (App Set ID) — o dono tirou tudo.
     // GoogleApiHandler can hold the service map during Binder IPC while the
     // supervisor's main-thread Handler waits for it (reported ANR). Keep the
-    // documented background-callback fix even when Ads/AppSet request older
-    // transitive libraries. Constraints do not add unused Google components.
+    // documented background-callback fix even when Firebase/ML Kit/Credentials
+    // request older transitive libraries. Constraints do not add unused Google components.
     // https://developers.google.com/android/guides/releases#january_12_2026
     constraints {
         implementation(libs.play.services.base) {
@@ -440,12 +469,6 @@ dependencies {
             because("Match the documented 18.10 service-binding dependency family")
         }
     }
-    // Unity LevelPlay (mediação) — o provedor ATIVO no Android. O AdMob acima
-    // fica para entrar depois como rede mediada pelo LevelPlay; o UMP segue
-    // sendo o consentimento (TCF) que o LevelPlay e as redes leem.
-    implementation(libs.levelplay)
-    implementation(libs.levelplay.unityads.adapter)
-    implementation(libs.unity.ads)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
@@ -497,4 +520,24 @@ tasks.matching { it.name == "signReleaseBundle" }.configureEach {
     val falhar = releaseComChaveDeDebug && !permitirAssinaturaDeDebug
     val mensagem = mensagemChaveDeDebug
     doFirst { if (falhar) throw GradleException(mensagem) }
+}
+
+// AGP stages the shared C++ runtime in externalNativeBuildRelease. A manual
+// Ninja build alone can leave a validly signed bundle that cannot load Aurea.
+val aureaReleaseBundle = layout.buildDirectory.file("outputs/bundle/release/app-release.aab")
+tasks.matching { it.name == "bundleRelease" }.configureEach {
+    val outputBundle = aureaReleaseBundle
+    val targetAbis = aureaNativeAbis
+    doLast {
+        ZipFile(outputBundle.get().asFile).use { bundle ->
+            for (abi in targetAbis) {
+                for (library in listOf("libaurea.so", "libc++_shared.so")) {
+                    val path = "base/lib/$abi/$library"
+                    if ((bundle.getEntry(path)?.size ?: 0) <= 0) {
+                        throw GradleException("AAB incompleto: $path ausente. Execute :app:bundleRelease com as tarefas nativas do Gradle.")
+                    }
+                }
+            }
+        }
+    }
 }

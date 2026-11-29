@@ -65,6 +65,7 @@ set(AUREA_CORE_SOURCES
     src/core/Time.cpp
     src/core/MiniXml.cpp
     src/core/Thread.cpp
+    src/core/SafeAlloc.cpp
     src/ui/BuiltinPropertySchema.cpp
     src/memory/MemoryManager.cpp
     src/jobs/JobSystem.cpp
@@ -73,18 +74,22 @@ set(AUREA_CORE_SOURCES
     src/animation/Curve.cpp
     src/animation/Track.cpp
     src/animation/KeyframeOptimize.cpp
+    src/animation/KeyframeAssist.cpp      # lote K: inverter, escala exponencial, suavizador
     src/timeline/Composition.cpp
     src/timeline/LayerAnimator.cpp
     src/timeline/Timeline.cpp
     src/timeline/Rig.cpp
     src/timeline/ShapeGeometry.cpp
     src/timeline/LayerWorld.cpp   # AE animation: matrizes da camada + Auto-Orientar + câmera de dois nós
+    src/timeline/PathRig.cpp      # lote M: RotoBezier, Points Follow Nulls, Nulls Follow Points, Trace Path
     src/project/Project.cpp
     src/project/Serialization.cpp
     src/project/FileIO.cpp
     src/project/Presets.cpp
     src/project/AlightMotion.cpp
     src/project/AeImportFfx.cpp
+    src/project/AeProject.cpp
+    src/project/AeProjectSource.cpp
     src/project/AeImportBind.cpp
     src/project/AeImportTable.cpp
     src/project/AeImportApply.cpp
@@ -113,17 +118,23 @@ set(AUREA_CORE_SOURCES
     src/export/ExportSinkStartup.cpp
     src/export/OfflineFrameQueue.cpp
     src/export/OfflineFrameRenderer.cpp
+    src/export/PortableVideoSource.cpp
     src/export/OfflineAudioSnapshot.cpp
     src/export/OfflineAudioBlockSource.cpp
     src/export/FFmpegExportSink.cpp
     src/export/AndroidVideoEncoder.cpp
+    src/export/AppleVideoEncoder.cpp   # iOS: VTCompressionSession sem copia (18/11/2026)
     src/render/GPUCapabilities.cpp
     src/render/FrameGraph.cpp
     src/render/ShaderLibrary.cpp
+    src/render/TemporalReconstruction.cpp
     src/render/RuntimeShaders.cpp
     src/render/RenderScheduler.cpp
     src/render/Renderer.cpp
+    src/render/CutTransition.cpp
+    src/render/CutTransitionOptical.cpp
     src/render/PreRenderCache.cpp
+    src/render/PreRenderPlan.cpp    # 1.0.2 Pre Render & Pre Export: qualidade, cabe ~Xs, livro por trecho
     src/render/MaskRaster.cpp
     src/render/ParticleExtras.cpp
     src/render/ParticleScene.cpp
@@ -142,6 +153,7 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/GlowEffect.cpp
     src/effects/builtin/TransformEffect.cpp
     src/effects/builtin/MotionTileEffect.cpp
+    src/effects/builtin/TrackerEffects.cpp
     src/effects/builtin/MotionDetectEffect.cpp
     src/effects/builtin/RetroDisplaceEffects.cpp
     src/effects/builtin/DatamoshEffect.cpp
@@ -162,9 +174,18 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/OpticalStylizeEffects.cpp
     src/effects/builtin/StylizeEffects.cpp
     src/effects/builtin/LightEffects.cpp
+    src/effects/builtin/DeepGlowReference.cpp
     src/effects/builtin/GlitchEffects.cpp
+    src/effects/builtin/TwitchReferenceEffect.cpp
+    src/effects/builtin/CartoonMotionEffect.cpp
+    src/effects/builtin/FastBlurReference.cpp
     src/effects/builtin/TemporalEffects.cpp
     src/effects/builtin/TransitionEffects.cpp
+    src/effects/builtin/RadialWipeReferenceEffect.cpp
+    src/effects/builtin/RadialBlurReferenceEffect.cpp
+    src/effects/builtin/RadialShadowReferenceEffect.cpp
+    src/effects/builtin/ReferenceBatchA.cpp
+    src/effects/builtin/UpscaleReferenceEffect.cpp
     src/effects/builtin/ProceduralWipeEffects.cpp
     src/effects/builtin/LensGradientEffect.cpp
     src/effects/builtin/PixelEncoderEffect.cpp
@@ -187,6 +208,10 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/MeshWarpEffect.cpp
     src/effects/Puppet.cpp
     src/effects/builtin/PuppetEffect.cpp
+    src/effects/FaceRig.cpp                      # Rig 2D de rosto
+    src/effects/builtin/FaceRigEffect.cpp
+    src/effects/FaceRigParts.cpp                 # Rig 2D v2: separar em partes
+    src/effects/builtin/FaceRigPartEffect.cpp
     src/effects/HeadbopRig.cpp
     src/effects/builtin/HeadbopEffect.cpp
     src/effects/builtin/KeyingExtras.cpp
@@ -194,6 +219,14 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/GenerateEffects.cpp
     src/effects/builtin/MatteEffects.cpp
     src/effects/builtin/RasterExtrudeEffect.cpp
+    src/effects/builtin/ExtrudeReferenceEffect.cpp
+    src/effects/builtin/ExtrudeReferencePaths.cpp
+    src/effects/builtin/ExtrudeReferenceGeometry.cpp
+    src/effects/builtin/ReferenceBatchC.cpp
+    src/effects/builtin/SmearReference.cpp
+    src/effects/builtin/GlitchifyReference.cpp
+    src/effects/builtin/CardReferenceEffects.cpp
+    src/effects/builtin/ReferenceBatchB.cpp
     src/effects/builtin/VhsLookEffect.cpp
     src/effects/builtin/DepthEffects.cpp
     src/effects/builtin/RotobrushEffect.cpp
@@ -203,6 +236,7 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/ParticularEffect.cpp
     src/effects/builtin/DisintegrateEffect.cpp
     src/effects/builtin/Object3DEffects.cpp
+    src/effects/builtin/Explode3DEffect.cpp
     src/effects/builtin/FlowTimeEffects.cpp
     src/effects/builtin/CCEffects.cpp
     src/effects/builtin/CCStylizeEffects.cpp
@@ -215,6 +249,8 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/TimeDisplacementEffect.cpp  # 0.4.5: Time Displacement
     src/expr/Expression.cpp
     src/plugins/PluginExpr.cpp
+    src/plugins/AudioGraph.cpp
+    src/plugins/AudioDsp.cpp
     src/plugins/PluginManifest.cpp
     src/plugins/PluginIsf.cpp
     src/plugins/PluginShader.cpp
@@ -232,6 +268,9 @@ set(AUREA_CORE_SOURCES
     src/media/VideoSource.cpp
     src/media/MediaManager.cpp
     src/media/ImageSequence.cpp
+    src/media/SourceWindow.cpp
+    src/media/MediaCut.cpp
+    src/media/MediaRelink.cpp   # 1.0.8: mídia ausente religada antes do erro 18
     src/media/ThumbnailService.cpp
     src/media/PreviewProxy.cpp
     src/ai/DepthMapService.cpp
@@ -240,6 +279,8 @@ set(AUREA_CORE_SOURCES
     src/ai/BackgroundRemoval.cpp
     src/ai/RotoRefine.cpp
     src/audio/AudioCore.cpp
+    src/audio/Fft.cpp
+    src/audio/PartitionedConvolution.cpp
     src/audio/AudioBlockCache.cpp
     src/audio/AudioMixer.cpp
     src/audio/AudioFx.cpp
@@ -256,13 +297,21 @@ set(AUREA_CORE_SOURCES
     src/text/TextAnimator.cpp
     src/text/TextAnimatorPro.cpp
     src/text/TextTransform.cpp
+    src/text/TextGradient.cpp
     src/text/TextAnimatorMigrate.cpp
     src/text/Captions.cpp
+    src/text/CaptionMotion.cpp
     src/engine/EngineCaptions.cpp
     src/engine/EngineTextExplode.cpp
     src/engine/EngineUiMode.cpp
     src/engine/EngineCaptionPresets.cpp
+    src/autoedit/AutoEditAudio.cpp     # 1.0.8 Edição automática (regras puras)
+    src/autoedit/AutoEditCuts.cpp
+    src/autoedit/AutoEditMotion.cpp
+    src/autoedit/AutoEditSounds.cpp
+    src/engine/EngineAutoEdit.cpp
     src/engine/EngineAssistant.cpp
+    src/engine/EngineMcpTools.cpp
     src/vector/Vector.cpp
     src/vector/ContourTrace.cpp
     src/vector/Clipper.cpp
@@ -271,9 +320,12 @@ set(AUREA_CORE_SOURCES
     src/vector/PathEdit.cpp
     src/vector/VectorModifiers.cpp
     src/engine/EngineVector.cpp
+    src/engine/EngineVector3D.cpp   # pontos do vetor 3D no palco
     src/engine/EngineRig.cpp
     src/engine/EngineMeshWarp.cpp
     src/engine/EnginePuppet.cpp
+    src/engine/EngineFaceRig.cpp   # Rig 2D de rosto
+    src/engine/EngineFaceRigParts.cpp   # Rig 2D v2: separar em partes
     src/engine/EngineHeadbop.cpp   # 0.5.2 Headbop
     src/engine/EngineShape3D.cpp
     src/engine/EngineRigPose.cpp
@@ -286,6 +338,7 @@ set(AUREA_CORE_SOURCES
     src/rig/Ik.cpp               # 0.3.6 IK de dois ossos
     src/engine/EngineMedia.cpp
     src/engine/EngineOmegaTimeline.cpp
+    src/engine/EngineGroupInline.cpp
     src/engine/EngineOmegaLayer.cpp
     src/engine/EngineOmegaEffects.cpp
     src/engine/EngineOmegaContent.cpp
@@ -295,13 +348,24 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineOmegaOutline.cpp   # bugs 0.3.4: converter em contorno
     src/engine/EngineAeCompositing.cpp  # AE compositing: tímidas, preservar transparência, queda do feather
     src/engine/EngineAeTimeline.cpp     # timeline do AE: marcas de camada, área de trabalho, escalar/easy ease, alinhar
+    src/engine/EngineAeKeys.cpp         # lote K: assistentes de keyframe do AE, bézier automática/contínua, vagante, Motion Sketch
     src/engine/EngineAeAnimation.cpp    # AE animation: texto-fonte, auto-orientar, câmera de dois nós
+    src/engine/EngineAeLayers.cpp       # AE layers: qualidade, clipe do modelo 3D, guias da prévia
+    src/engine/EngineModelPanel.cpp     # painel do modelo 3D: visuais do material, Evolução/Repetir/Velocidade do clipe
+    src/engine/EngineAeAssist.cpp       # lote X: Convert Audio to Keyframes
+    src/engine/EngineAeTextOutline.cpp  # lote X: Create Shapes / Masks from Text
+    src/engine/EngineVectorTree.cpp     # lote X: árvore de formas do AE (listar e editar pela ponte)
+    src/vector/VectorTree.cpp           # lote X: grupo vetorial em ordem livre, itens a mais, grupos de dentro
+    src/vector/VectorTreeDocument.cpp   # lote X: o fluxo da árvore (seção VectorTree do projeto)
+    src/engine/EngineAeMasks.cpp        # lote M: nulos de caminhos, auto-trace, feather variável, RotoBezier, travar/ocultar máscara
     src/engine/EnginePluginsV2.cpp   # 0.3.4 plugins
     src/engine/EngineImageSequence.cpp
     src/engine/EngineStorage.cpp   # 0.5.2 armazenamento (apagar projeto, tela, PreRender)
+    src/engine/EnginePreRenderRange.cpp   # 1.0.2 Pre Render & Pre Export (trecho, qualidade, pre-export)
     src/engine/EngineProxy.cpp
     src/engine/EngineLayerAnim.cpp
     src/engine/EngineRoto.cpp
+    src/engine/EngineAreaDeepLight.cpp
     src/engine/EngineBgRemove.cpp
     src/playback/Playback.cpp
     src/scene3d/GltfImporter.cpp
@@ -316,6 +380,7 @@ set(AUREA_CORE_SOURCES
     src/scene3d/Text3D.cpp
     src/scene3d/Shape3D.cpp
     src/scene3d/PartEffects.cpp
+    src/scene3d/Explode3D.cpp
     src/scene3d/RigPose.cpp
     src/scene3d/RigSkeleton.cpp
     src/scene3d/MaterialPreview.cpp
@@ -375,6 +440,11 @@ target_compile_options(aurea_thirdparty PRIVATE
 set_target_properties(aurea_thirdparty PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(aurea_core STATIC ${AUREA_CORE_SOURCES})
+include(cmake/AureaProjectArchives.cmake)
+target_link_libraries(aurea_core PRIVATE archive_static)
+set_source_files_properties(src/project/AeProjectSource.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${AUREA_ARCHIVE_INCLUDE_DIR}"
+    COMPILE_DEFINITIONS LIBARCHIVE_STATIC)
 include(cmake/AureaNcnn.cmake)
 include(cmake/AureaWhisper.cmake)
 target_link_libraries(aurea_core PUBLIC aurea_thirdparty)
@@ -439,11 +509,14 @@ target_compile_options(aurea_core PRIVATE ${AUREA_WARNINGS})
 # Status. Their allocating dependencies need unwind cleanup too, so a failed
 # staging allocation releases local vectors and project snapshots on mobile.
 set(AUREA_IMPORT_BOUNDARIES
+    # 0.5.3: buffers de foto sem lançar (core/SafeAlloc.hpp).
+    src/core/SafeAlloc.cpp
     src/audio/Beats.cpp
     src/audio/AudioBlockCache.cpp
     src/engine/Engine.cpp
     src/engine/EngineMedia.cpp
     src/engine/EngineOmegaTimeline.cpp
+    src/engine/EngineGroupInline.cpp
     src/engine/EngineOmegaLayer.cpp
     src/engine/EngineOmegaEffects.cpp
     src/engine/EngineOmegaContent.cpp
@@ -479,8 +552,12 @@ set(AUREA_IMPORT_BOUNDARIES
 )
 # 0.5.2 armazenamento: leitura de projetos e varredura de pastas devolvem Status.
 list(APPEND AUREA_IMPORT_BOUNDARIES src/project/MediaStorage.cpp src/engine/EngineStorage.cpp)
+list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAeImport.cpp src/project/AeProject.cpp src/project/AeProjectSource.cpp)
+# 1.0.8: religar mídia (varredura de pastas) e separar o rig em partes (alocação grande).
+list(APPEND AUREA_IMPORT_BOUNDARIES src/media/MediaRelink.cpp src/engine/EngineFaceRigParts.cpp)
+list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAreaDeepLight.cpp)
 list(APPEND AUREA_IMPORT_BOUNDARIES src/export/ExportRecovery.cpp src/export/ExportCheckpoint.cpp src/export/ExportSinkStartup.cpp
-    src/export/FFmpegExportSink.cpp src/export/AndroidVideoEncoder.cpp
+    src/export/FFmpegExportSink.cpp src/export/AndroidVideoEncoder.cpp src/export/AppleVideoEncoder.cpp
     src/export/OfflineAudioSnapshot.cpp src/export/OfflineAudioBlockSource.cpp)
 # AureaHyper: a fronteira das etapas (alocação de quadros, registro de redes,
 # JSON do medidor, job) traduz exceção em Status.
@@ -587,6 +664,14 @@ if(AUREA_HAS_VULKAN)
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wno-missing-field-initializers>)
 endif()
 
+if(AUREA_PLATFORM_HOST AND TARGET aurea_vulkan)
+    add_executable(aurea_transition_preview_renderer EXCLUDE_FROM_ALL tools/transition_preview_renderer.cpp)
+    target_link_libraries(aurea_transition_preview_renderer PRIVATE aurea_vulkan)
+    if(MSVC)
+        target_link_libraries(aurea_transition_preview_renderer PRIVATE dbghelp)
+    endif()
+endif()
+
 # -----------------------------------------------------------------------------
 # aurea — a .so que o Android carrega. A ponte não entra no núcleo: o núcleo
 # compila sem <jni.h>, senão deixa de rodar nos testes.
@@ -622,7 +707,7 @@ if(AUREA_PLATFORM_ANDROID)
     # `mediandk` é o MediaCodec/MediaExtractor/ImageReader: sem ele não há
     # decode de hardware. `android` dá ANativeWindow e AHardwareBuffer.
     # EGL + GLESv3: amostragem YUV explícita no caminho GL do vídeo.
-    target_link_libraries(aurea PRIVATE aurea_core aurea_vulkan android log mediandk aaudio EGL GLESv3)
+    target_link_libraries(aurea PRIVATE aurea_core aurea_vulkan android log mediandk aaudio jnigraphics EGL GLESv3)
     if(AUREA_GPU_GLES)
         target_link_libraries(aurea PRIVATE aurea_gles)
         target_compile_definitions(aurea PRIVATE AUREA_GPU_GLES=1)
@@ -634,6 +719,13 @@ if(AUREA_PLATFORM_ANDROID)
     # padrão no arm64; explícito para não depender do padrão do NDK e cobrir
     # também o armeabi-v7a.
     target_link_options(aurea PRIVATE -Wl,-z,max-page-size=16384)
+    # 1.0.6 (peso): relocações dinâmicas compactadas (formato APS2 do Android,
+    # lido pelo linker do sistema desde o API 23; o piso é 26). A .rela.dyn do
+    # arm64 caía de ~1 MB para ~0,1 MB por ABI sem mudar código nem símbolos.
+    # Só no link: não recompila nada. (RELR exigiria API 28+/30.)
+    if(ANDROID_PLATFORM_LEVEL GREATER_EQUAL 23 OR CMAKE_SYSTEM_VERSION GREATER_EQUAL 23)
+        target_link_options(aurea PRIVATE -Wl,--pack-dyn-relocs=android)
+    endif()
 
     option(AUREA_ANDROID_SCENE_BENCHMARK "Build isolated on-device Vulkan/GLES scene performance probes" OFF)
     if(AUREA_ANDROID_SCENE_BENCHMARK)
@@ -704,5 +796,12 @@ if(WIN32 AND NOT AUREA_PLATFORM_ANDROID)
     option(AUREA_BUILD_DESKTOP "Build the Windows desktop editor" OFF)
     if(AUREA_BUILD_DESKTOP)
         add_subdirectory(platform/windows)
+    endif()
+    # Aurea PC: a MESMA ponte JNI do Android (platform/android/aurea_jni.cpp)
+    # numa aurea.dll que a interface Compose Desktop (JVM) carrega. A prévia
+    # vai para imagens do motor lidas pela UI (apresentação no host).
+    option(AUREA_BUILD_DESKTOP_JNI "Build aurea.dll (JNI bridge) for the Compose Desktop UI" OFF)
+    if(AUREA_BUILD_DESKTOP_JNI)
+        add_subdirectory(platform/desktop)
     endif()
 endif()

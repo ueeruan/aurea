@@ -212,11 +212,20 @@ function tokenDoCabecalho(req) {
   return m ? m[1] : null;
 }
 
-async function criarSessao(env, usuario) {
+async function criarSessao(env, usuario, checkedPasswordHash = null) {
   const token = b64url(aleatorio(32));
   const registro = { uid: usuario.id, email: usuario.email, criado: Date.now() };
-  await env.AUREA_DB.prepare("INSERT INTO sessions (token_hash, uid, email, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(await sha256hex(token), usuario.id, usuario.email, registro.criado, registro.criado + SESSAO_TTL_S * 1000).run();
+  const row = [await sha256hex(token), usuario.id, usuario.email, registro.criado, registro.criado + SESSAO_TTL_S * 1000];
+  if (checkedPasswordHash != null) {
+    const inserted = await env.AUREA_DB.prepare(
+      "INSERT INTO sessions (token_hash, uid, email, created_at, expires_at) SELECT ?, ?, ?, ?, ? " +
+      "FROM users WHERE id = ? AND password_hash = ?"
+    ).bind(...row, usuario.id, checkedPasswordHash).run();
+    if (inserted.meta.changes !== 1) return null;
+  } else {
+    await env.AUREA_DB.prepare("INSERT INTO sessions (token_hash, uid, email, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(...row).run();
+  }
   return token;
 }
 
@@ -228,8 +237,11 @@ export async function lerSessao(env, req) {
   const now = Date.now();
   // Read even expired/revoked rows: they are authoritative tombstones and must
   // not fall through to an eventually-consistent legacy KV session.
-  let d = await env.AUREA_DB.prepare("SELECT uid, created_at, expires_at FROM sessions WHERE token_hash = ?")
-    .bind(hash).first();
+  // 1.0.9: sessão e conta numa consulta só. O D1 fica longe (WEUR) e cada ida
+  // e volta custava ~160 ms em todo pedido autenticado.
+  const comConta = "SELECT s.uid, s.created_at, s.expires_at, u.id AS account, u.email, u.password_changed_at " +
+    "FROM sessions s LEFT JOIN users u ON u.id = s.uid WHERE s.token_hash = ?";
+  let d = await env.AUREA_DB.prepare(comConta).bind(hash).first();
   if (!d && env.AUREA_KV) {
     const legacy = await env.AUREA_KV.get("sess:" + hash, "json");
     if (!legacy || typeof legacy.uid !== 'string' || !Number.isSafeInteger(legacy.criado) ||
@@ -239,11 +251,10 @@ export async function lerSessao(env, req) {
     await env.AUREA_DB.prepare("INSERT OR IGNORE INTO sessions (token_hash,uid,email,created_at,expires_at) VALUES (?,?,?,?,?)")
       .bind(hash, legacy.uid, account.email, legacy.criado, legacy.criado + SESSAO_TTL_S * 1000).run();
     // A concurrent logout may have written a tombstone while KV was loading.
-    d = await env.AUREA_DB.prepare("SELECT uid, created_at, expires_at FROM sessions WHERE token_hash = ?").bind(hash).first();
+    d = await env.AUREA_DB.prepare(comConta).bind(hash).first();
   }
   if (!d || d.expires_at <= now || d.created_at > now || d.created_at + SESSAO_TTL_S * 1000 <= now) return null;
-  const account = await env.AUREA_DB.prepare("SELECT email FROM users WHERE id = ?").bind(d.uid).first();
-  return account ? { uid: d.uid, email: account.email, hash } : null;
+  return d.account && d.created_at >= d.password_changed_at ? { uid: d.uid, email: d.email, hash } : null;
 }
 
 async function contarUsuarios(env) {
@@ -321,7 +332,8 @@ async function entrar(req, env, ctx) {
   const atualizar = env.AUREA_DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(Date.now(), linha.id).run()
     .catch(() => {});
   if (ctx?.waitUntil) ctx.waitUntil(atualizar); else await atualizar;
-  const token = await criarSessao(env, { id: linha.id, email: linha.email });
+  const token = await criarSessao(env, { id: linha.id, email: linha.email }, linha.password_hash);
+  if (!token) return json({ error: "credenciais_invalidas" }, 401);
   return json({ token, email: linha.email });
 }
 
@@ -374,6 +386,72 @@ async function entrarComFirebase(req, env, ctx) {
   return json({ token, email: linha.email, created });
 }
 
+async function solicitarRecuperacao(req, env, ctx) {
+  if (!env.RESEND_API_KEY || !env.ACCOUNT_EMAIL_FROM)
+    return json({ error: "contas_indisponiveis" }, 503);
+  if (!(await dentroDoLimite(env, "reset-ip", ip(req), { max: 20, janela: 900 })))
+    return json({ error: "muitas_tentativas" }, 429);
+  const { valor, erro } = await lerJson(req, CORPO_MAX);
+  if (erro) return json({ error: erro }, 400);
+  const email = normalizarEmail(valor?.email);
+  if (!email) return json({ error: "email_invalido" }, 400);
+  if (!(await dentroDoLimite(env, "reset-email", email, { max: 3, janela: 900 })))
+    return json({ ok: true });
+  const deliver = async () => {
+    const user = await env.AUREA_DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
+    if (!user) return;
+    const code = b64url(aleatorio(16));
+    const hash = await sha256hex(code);
+    await env.AUREA_DB.prepare(
+      "INSERT INTO password_resets (uid, token_hash, expires_at) VALUES (?, ?, ?) " +
+      "ON CONFLICT(uid) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at"
+    ).bind(user.id, hash, Date.now() + 15 * 60 * 1000).run();
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: env.ACCOUNT_EMAIL_FROM,
+        to: [email],
+        subject: "Aurea · Password reset / Recuperação de senha",
+        text: `Paste this code into Aurea within 15 minutes. Cole este código no Aurea em até 15 minutos.\n\n${code}\n\nIgnore this email if you did not request it. Ignore este e-mail se você não fez o pedido.`,
+      }),
+    }).catch(() => null);
+    if (!response?.ok) {
+      await env.AUREA_DB.prepare("DELETE FROM password_resets WHERE token_hash = ?").bind(hash).run();
+      console.error("contas: envio de recuperação falhou");
+    }
+  };
+  const delivery = deliver().catch(() => console.error("contas: recuperação indisponível"));
+  if (ctx?.waitUntil) ctx.waitUntil(delivery); else await delivery;
+  return json({ ok: true });
+}
+
+async function confirmarRecuperacao(req, env) {
+  if (!(await dentroDoLimite(env, "reset-confirm-ip", ip(req), { max: 20, janela: 900 })))
+    return json({ error: "muitas_tentativas" }, 429);
+  const { valor, erro } = await lerJson(req, CORPO_MAX);
+  if (erro) return json({ error: erro }, 400);
+  const code = typeof valor?.code === "string" ? valor.code.trim() : "";
+  const password = valor?.password;
+  if (!/^[A-Za-z0-9_-]{22}$/.test(code)) return json({ error: "codigo_recuperacao_invalido" }, 400);
+  const passwordError = erroDaSenha(password);
+  if (passwordError) return json({ error: passwordError }, 400);
+  const hash = await sha256hex(code);
+  const db = env.AUREA_DB;
+  const reset = await db.prepare("SELECT uid FROM password_resets WHERE token_hash = ? AND expires_at > ?")
+    .bind(hash, Date.now()).first();
+  if (!reset) return json({ error: "codigo_recuperacao_invalido" }, 400);
+  const nextPassword = await hashSenha(password);
+  const now = Date.now();
+  const eligible = "SELECT uid FROM password_resets WHERE token_hash = ? AND expires_at > ?";
+  const [updated] = await db.batch([
+    db.prepare(`UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id IN (${eligible})`).bind(nextPassword, now, hash, now),
+    db.prepare(`UPDATE sessions SET expires_at = 0 WHERE uid IN (${eligible})`).bind(hash, now),
+    db.prepare("DELETE FROM password_resets WHERE token_hash = ? AND expires_at > ?").bind(hash, now),
+  ]);
+  return updated.meta.changes === 1 ? json({ ok: true }) : json({ error: "codigo_recuperacao_invalido" }, 400);
+}
+
 async function sessao(req, env) {
   const s = await lerSessao(env, req);
   if (!s) return json({ error: "nao_autorizado" }, 401);
@@ -399,7 +477,7 @@ async function apagarSessao(env, s) {
 //    1. os arquivos da comunidade no R2 (avatar, presets, projetos publicados);
 //    2. numa transação do D1: verificações, curtidas, comentários (os dela e os
 //       feitos nas publicações dela), publicações, seguidores, arquivos,
-//       perfil, papéis, direitos pagos (entitlements), TODAS as sessões,
+//       perfil, papéis, direitos pagos (entitlements), tokens do AureaMCP, TODAS as sessões,
 //       relatos de problema com o e-mail da conta e, por fim, o usuário — e
 //       desconta 1 do contador de cadastrados.
 //  Os relatórios de crash no KV não são indexados por conta e expiram sozinhos
@@ -422,6 +500,8 @@ async function excluirConta(req, env) {
     // Os vídeos do Mural vão junto (o registro cai em cascata com o perfil).
     const mural = await q("SELECT id FROM mural_posts WHERE uid = ?", s.uid).all().catch(() => null);
     for (const x of mural?.results ?? []) arquivos.push(`mural/${x.id}/video.mp4`, `mural/${x.id}/thumb.jpg`);
+    const media = await q("SELECT id FROM community_media WHERE uid = ?", s.uid).all().catch(() => null);
+    for (const x of media?.results ?? []) arquivos.push(`community/media/${x.id}`);
   } catch {
     // Banco sem as tabelas da comunidade (migração 0004 não aplicada): nada a apagar lá.
     arquivos = [];
@@ -452,6 +532,14 @@ async function excluirConta(req, env) {
     temDireitos = false;
   }
   const direitos = temDireitos ? [q("DELETE FROM entitlements WHERE user_id = ?", s.uid)] : [];
+  // AureaMCP (migração 0010): tokens dos agentes e pareamentos da conta. Sondado igual.
+  let temMcp = true;
+  try {
+    await q("SELECT 1 FROM mcp_tokens LIMIT 1").first();
+  } catch {
+    temMcp = false;
+  }
+  if (temMcp) direitos.push(q("DELETE FROM mcp_tokens WHERE uid = ?", s.uid), q("DELETE FROM mcp_auth_requests WHERE uid = ?", s.uid));
 
   const minhasPublicacoes = "SELECT id FROM community_posts WHERE uid = ?";
   const comunidade = [
@@ -518,6 +606,8 @@ export async function rotaDeContas(req, env, ctx, url) {
   if (rota === "/api/auth/signup" && req.method === "POST") return cadastrar(req, env);
   if (rota === "/api/auth/login" && req.method === "POST") return entrar(req, env, ctx);
   if (rota === "/api/auth/firebase" && req.method === "POST") return entrarComFirebase(req, env, ctx);
+  if (rota === "/api/auth/password/reset" && req.method === "POST") return solicitarRecuperacao(req, env, ctx);
+  if (rota === "/api/auth/password/confirm" && req.method === "POST") return confirmarRecuperacao(req, env);
   if (rota === "/api/auth/session" && req.method === "GET") return sessao(req, env);
   if (rota === "/api/auth/logout" && req.method === "POST") return sair(req, env);
   if (rota === "/api/auth/delete" && req.method === "POST") return excluirConta(req, env);

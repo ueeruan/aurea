@@ -50,11 +50,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     // --- Abas ------------------------------------------------------------------
     // Omega home · P1-8 (D5): a primeira abertura é em Início; depois, sempre a
     // última aba usada (gravada), inclusive na volta do editor.
-    var tab by mutableIntStateOf(prefs.getInt(KEY_TAB, HOME_TAB).takeIf { it in 0 until TAB_COUNT } ?: HOME_TAB)
+    var tab by mutableIntStateOf(prefs.getInt(KEY_TAB, HOME_TAB).takeIf { it in HOME_TABS } ?: HOME_TAB)
         private set
 
     fun selectTab(i: Int) {
-        if (i !in 0 until TAB_COUNT) return
+        if (i !in HOME_TABS) return
         tab = i
         prefs.edit { putInt(KEY_TAB, i) }
     }
@@ -263,22 +263,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 store.showToast(com.aurea.aurea.ui.i18n.AppText.get(getApplication(), R.string.import_failed))
                 return@launch
             }
-            if (!awaitEngine(store) || request != mediaCreation || destination != store.projectGeneration) return@launch
-            val previousPath = store.project.path
             val ratio = if (media.width > 0 && media.height > 0) media.width.toFloat() / media.height else 9f / 16f
-            val frame = frameFor(ratio, 1080)
-            // Encoders de vídeo pedem medidas pares.
-            store.newProject(frame.width and 1.inv(), frame.height and 1.inv(), 30f, media.name)
-            val expectedGeneration = destination + 1
-            if (store.projectGeneration != expectedGeneration) return@launch
-            val opened = withTimeoutOrNull(ENGINE_WAIT_MS) {
-                snapshotFlow { Triple(store.project.path, store.screen, store.projectOperationBusy) }.first {
-                    it.first != previousPath && it.second == Screen.Editor && !it.third
-                }
-            }
-            if (opened == null || request != mediaCreation || store.projectGeneration != expectedGeneration) return@launch   // a falha já foi avisada pelo store
+            if (!openMediaProject(store, media.name, ratio, request, destination)) return@launch
             if (media.video) store.importVideo(uri) else store.importImage(uri)
         }
+    }
+
+
+    private suspend fun openMediaProject(store: EditorStore, name: String, ratio: Float, request: Long, destination: Long): Boolean {
+        if (!awaitEngine(store) || request != mediaCreation || destination != store.projectGeneration) return false
+        val previousPath = store.project.path
+        val frame = frameFor(ratio, 1080)
+        // Encoders de vídeo pedem medidas pares.
+        store.newProject(frame.width and 1.inv(), frame.height and 1.inv(), 30f, name)
+        val expectedGeneration = destination + 1
+        if (store.projectGeneration != expectedGeneration) return false
+        val opened = withTimeoutOrNull(ENGINE_WAIT_MS) {
+            snapshotFlow { Triple(store.project.path, store.screen, store.projectOperationBusy) }.first {
+                it.first != previousPath && it.second == Screen.Editor && !it.third
+            }
+        }
+        return opened != null && request == mediaCreation && store.projectGeneration == expectedGeneration
     }
 
     private class Media(val name: String, val video: Boolean, val width: Int, val height: Int)
@@ -323,19 +328,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        /**
-         * Omega home · P0-2: Início (Comunidade) · Perfil · [+] · Projetos ·
-         * Presets. Os Ajustes saíram da barra para a gaveta (P0-3).
-         */
-        const val TAB_COUNT = 6
+        // IDs persistidos. 2 e 6 eram as abas de Presets e Modelos.
+        private const val TAB_COUNT = 6
         const val HOME_TAB = 0
         const val PROJECTS_TAB = 1
-        const val PRESETS_TAB = 2
         const val PROFILE_TAB = 3
         /** 0.4.8: o Mural abre pela faixa grande do Início, não pelo dock. */
         const val MURAL_TAB = 4
         /** Home nova: o feed da comunidade tem aba própria; o Início é Mural + Novidades. */
         const val COMMUNITY_TAB = 5
+        private val HOME_TABS = setOf(HOME_TAB, PROJECTS_TAB, PROFILE_TAB, MURAL_TAB, COMMUNITY_TAB)
 
         private const val PREFS = "aurea.home"
         // Omega home.

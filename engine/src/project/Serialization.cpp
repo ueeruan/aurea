@@ -2,8 +2,12 @@
 #include "aurea/scene3d/StudioEnvironment.hpp"
 #include "aurea/project/FileIO.hpp"
 #include "aurea/vector/Vector.hpp"
+#include "aurea/vector/VectorTree.hpp"
+#include "aurea/timeline/PrecompControls.hpp"
+#include "aurea/timeline/CutTransition.hpp"
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Time.hpp"
+#include "aurea/media/SourceWindow.hpp"
 #include "aurea/expr/Expression.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/tracking/CameraTrackData.hpp"
@@ -18,6 +22,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <unordered_map>
 #include <vector>
 
 namespace aurea {
@@ -179,10 +184,30 @@ private:
 
 /// Versão da seção Timeline que está sendo LIDA (ver o histórico em read_layer).
 thread_local u32 g_readingTimelineVersion = kTimelineSectionVersion;
+// Same record layout as v79. Older readers refuse v80 instead of silently opening
+// a composition above their 4096-layer limit as an empty composition.
+constexpr u32 kLegacyLayerCount = 4096;
+constexpr u32 kExtendedLayerTimelineVersion = 80;
+constexpr u32 kCutPresetTimelineVersion = 81;
+constexpr u32 kCutAdjustmentTimelineVersion = 82;
 /// Teto de leitura de trilhas, efeitos e máscaras por camada. NÃO é o limite do
 /// editor (kMaxTrackCount...): nem todo caminho que grava respeita aquele, e uma
 /// camada muito animada que passava dele tornava o projeto inteiro ilegível.
 constexpr u32 kReadCountLimit = 1u << 20;
+
+// Caption look bits 8–15 carry a motion profile. Old readers mask the look
+// word to kCaptionLookAll, so they still load the same static appearance.
+constexpr u32 kCaptionMotionShift = 8;
+static_assert(text::kCaptionLookAll < (1u << kCaptionMotionShift));
+u32 caption_look_word(const text::CaptionOptions& options) noexcept {
+    return (options.look & text::kCaptionLookAll) | (static_cast<u32>(options.motion) << kCaptionMotionShift);
+}
+void read_caption_look_word(text::CaptionOptions& options, u32 word) noexcept {
+    options.look = word & text::kCaptionLookAll;
+    const u32 motion = (word >> kCaptionMotionShift) & 0xffu;
+    options.motion = motion <= static_cast<u32>(text::kLastCaptionMotion)
+        ? static_cast<text::CaptionMotion>(motion) : text::CaptionMotion::None;
+}
 
 void write_track(ByteWriter& w, const Track& t) {
     w.u16v(static_cast<u16>(t.property));
@@ -198,6 +223,7 @@ void write_track(ByteWriter& w, const Track& t) {
         w.f32v(k.tangentIn); w.f32v(k.tangentOut);
         w.u16v(k.easingPreset);
         w.u8v(clamp_ease_power(k.easePower));   // v35
+        w.u8v(static_cast<u8>(k.flags & kKeyFlagMask));   // v73 (lote K)
     }
 }
 
@@ -231,6 +257,7 @@ void read_track(ByteReader& r, Track& t) {
         k.tangentIn = r.f32v(); k.tangentOut = r.f32v();
         k.easingPreset = r.u16v();
         k.easePower = g_readingTimelineVersion >= 35 ? clamp_ease_power(r.u8v()) : u8{1};
+        k.flags = g_readingTimelineVersion >= 73 ? static_cast<u8>(r.u8v() & kKeyFlagMask) : u8{0};
         // Arquivo corrompido: NaN/Inf nas alças ou no valor entravam no
         // avaliador e no gráfico (só os comandos checavam). Como a malha de
         // deformação: o padrão no lugar do lixo.
@@ -329,7 +356,8 @@ void read_effect(ByteReader& r, EffectInstance& e) {
         e.sectionsFlipped = static_cast<u8>(panel >> 1);
     }
     const u32 paramCount = r.u32v();
-    if (paramCount > 256) { r.skip_to_end(); return; }
+    // The full-body Headbop rig stores 260 bounded parameter slots.
+    if (paramCount > 1024) { r.skip_to_end(); return; }
     e.params.resize(paramCount);
     for (ParamSlot& s : e.params) {
         for (f32& f : s.constant.v) f = r.f32v();
@@ -339,7 +367,19 @@ void read_effect(ByteReader& r, EffectInstance& e) {
         s.source = src <= static_cast<u8>(ParamSource::Expression) ? static_cast<ParamSource>(src)
                                                                    : ParamSource::Constant;
     }
+    // v76: o "Trocar textura 3D" ganhou deslocamento, giro e rolar NO FIM
+    // (Object3DEffects.cpp). A instância de um projeto antigo recebe os
+    // padrões (zeros): desenha igual e o painel 3D mostra as réguas novas.
+    if ((e.type == effect_type_id(effect_keys::kPart3DTexture) && e.params.size() >= 4)
+        || (e.type == effect_type_id(effect_keys::kPart3DTransform) && e.params.size() >= 8)) {
+        if (const ParameterRegistry* specs = expr::builtin_effects().params(e.type); specs && e.params.size() < specs->count()) {
+            EffectInstance defaults;
+            initialize_instance(defaults, *specs);
+            for (usize p = e.params.size(); p < specs->count() && p < defaults.params.size(); ++p) e.params.push_back(defaults.params[p]);
+        }
+    }
     const u32 curveCount = r.u32v();
+
     if (curveCount > 64) { r.skip_to_end(); return; }
     e.curves.resize(curveCount);
     for (CurveData& c : e.curves) {
@@ -594,7 +634,7 @@ std::shared_ptr<const tracking::CameraTrackData> read_camera_lens(ByteReader& r,
     return d;
 }
 
-void write_layer(ByteWriter& w, const Layer& l) {
+void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustments) {
     w.u8v(static_cast<u8>(l.kind));
     w.str(l.name);
 
@@ -664,10 +704,12 @@ void write_layer(ByteWriter& w, const Layer& l) {
     w.vec4(l.shape.strokeColor);
     w.f32v(l.shape.strokeWidth);
     w.boolv(l.shape.filled);
-    w.f32v(l.shape.trimStart);
-    w.f32v(l.shape.trimEnd);
-    w.f32v(l.shape.trimOffset);
-    w.boolv(l.shape.trimEnabled);
+    // B4: o trim das formas paramétricas saiu do modelo; os 4 campos ficam no
+    // arquivo com os padrões (início 0, fim 1, deslocamento 0, desligado).
+    w.f32v(0.0f);
+    w.f32v(1.0f);
+    w.f32v(0.0f);
+    w.boolv(false);
     w.u32v(static_cast<u32>(l.shape.path.size()));
     for (const Vec2& p : l.shape.path) w.vec2(p);
 
@@ -736,8 +778,13 @@ void write_layer(ByteWriter& w, const Layer& l) {
     w.f32v(l.particles.emitterOffset.x);
     w.f32v(l.particles.emitterOffset.y);
     // v8
-    w.u8v(l.transitionIn);
-    w.u8v(l.transitionOut);
+    if (cutPresets) {
+        w.u16v(l.transitionIn);
+        w.u16v(l.transitionOut);
+    } else {
+        w.u8v(static_cast<u8>(l.transitionIn));
+        w.u8v(static_cast<u8>(l.transitionOut));
+    }
     w.u32v(l.transitionInFrames);
     w.u32v(l.transitionOutFrames);
     // v9
@@ -1059,7 +1106,7 @@ void write_layer(ByteWriter& w, const Layer& l) {
     w.u32v(co.mode); w.u32v(co.maxWords); w.u32v(co.maxChars); w.u32v(co.maxLines);
     w.boolv(co.uppercase); w.boolv(co.breakOnPause);
     w.f32v(co.pauseSec); w.f32v(co.posY); w.f32v(co.sizeFrac);
-    w.u32v(co.look); w.str(co.fontFamily); w.u32v(co.fontWeight); w.boolv(co.fontItalic); w.str(co.fontPath);
+    w.u32v(caption_look_word(co)); w.str(co.fontFamily); w.u32v(co.fontWeight); w.boolv(co.fontItalic); w.str(co.fontPath);
     w.vec4(co.fill); w.vec4(co.stroke); w.f32v(co.strokeFrac);
     w.boolv(co.box); w.vec4(co.boxColor); w.boolv(co.shadow);
     // v55 (0.4.6): estilo próprio de cada bloco (só a aparência), na ordem dos blocos.
@@ -1069,7 +1116,7 @@ void write_layer(ByteWriter& w, const Layer& l) {
         if (!segment.look) continue;
         const text::CaptionOptions& b = *segment.look;
         w.u32v(b.style); w.boolv(b.highlight); w.boolv(b.uppercase); w.vec4(b.highlightColor);
-        w.u32v(b.look); w.str(b.fontFamily); w.u32v(b.fontWeight); w.boolv(b.fontItalic); w.str(b.fontPath);
+        w.u32v(caption_look_word(b)); w.str(b.fontFamily); w.u32v(b.fontWeight); w.boolv(b.fontItalic); w.str(b.fontPath);
         w.vec4(b.fill); w.vec4(b.stroke); w.f32v(b.strokeFrac);
         w.boolv(b.box); w.vec4(b.boxColor); w.boolv(b.shadow);
     }
@@ -1109,6 +1156,36 @@ void write_layer(ByteWriter& w, const Layer& l) {
         for (const MaskPathKey& k : m.pathKeys) {
             w.u32v(static_cast<u32>(k.pointMask.size()));
             for (const u8 on : k.pointMask) w.boolv(on != 0);
+        }
+    }
+    // v77 (0.5.3): o resto das opções da legenda (só nas faixas de legenda).
+    w.boolv(!l.captions.empty());
+    if (!l.captions.empty()) {
+        const text::CaptionOptions& o = l.captionOptions;
+        w.f32v(o.minDurationSec); w.u32v(o.gapFrames); w.boolv(o.breakOnSentence);
+        auto look = [&w](const text::CaptionOptions& x) {
+            w.u32v(x.align); w.f32v(x.lineSpacing); w.f32v(x.boxPadding); w.f32v(x.boxRadius);
+            w.vec4(x.shadowColor); w.f32v(x.shadowBlur);
+        };
+        look(o);
+        w.u32v(static_cast<u32>(l.captions.size()));
+        for (const auto& segment : l.captions) {
+            w.boolv(segment.look.has_value());
+            if (segment.look) look(*segment.look);
+        }
+    }
+    w.boolv(l.model.unlitColors);
+    w.boolv(l.force2D);
+    w.boolv(l.maskOnComposition.has_value());
+    if (l.maskOnComposition) for (Vec4 column : l.maskOnComposition->col) w.vec4(column);
+    if (cutAdjustments) {
+        w.u16v(l.cutPreset);
+        if (l.cutPreset) {
+            w.u64v(l.cutOutgoing.pack());
+            w.u64v(l.cutIncoming.pack());
+            w.u32v(l.cutFrames);
+            w.u32v(l.cutOutFrames);
+            w.u32v(l.cutInFrames);
         }
     }
 }
@@ -1263,10 +1340,12 @@ void read_layer(ByteReader& r, Layer& l) {
     l.shape.strokeColor = r.vec4();
     l.shape.strokeWidth = r.f32v();
     l.shape.filled = r.boolv();
-    l.shape.trimStart = r.f32v();
-    l.shape.trimEnd = r.f32v();
-    l.shape.trimOffset = r.f32v();
-    l.shape.trimEnabled = r.boolv();
+    // B4: trim antigo da forma paramétrica — lido e descartado (o render nunca
+    // o usou, então o quadro do projeto antigo continua igual).
+    (void)r.f32v();
+    (void)r.f32v();
+    (void)r.f32v();
+    (void)r.boolv();
     {
         const u32 pathCount = r.u32v();
         l.shape.path.clear();
@@ -1350,8 +1429,8 @@ void read_layer(ByteReader& r, Layer& l) {
         l.particles.emitterOffset.y = r.f32v();
     }
     if (g_readingTimelineVersion >= 8) {
-        l.transitionIn = r.u8v();
-        l.transitionOut = r.u8v();
+        l.transitionIn = g_readingTimelineVersion >= kCutPresetTimelineVersion ? r.u16v() : r.u8v();
+        l.transitionOut = g_readingTimelineVersion >= kCutPresetTimelineVersion ? r.u16v() : r.u8v();
         l.transitionInFrames = r.u32v();
         l.transitionOutFrames = r.u32v();
     }
@@ -1845,7 +1924,7 @@ void read_layer(ByteReader& r, Layer& l) {
         co.pauseSec = unit(r.f32v(), 0.05f, 5.0f, 0.6f);
         co.posY = unit(r.f32v(), 0.1f, 0.9f, 0.78f);
         co.sizeFrac = unit(r.f32v(), 0.02f, 0.25f, 0.065f);
-        co.look = r.u32v() & text::kCaptionLookAll;
+        read_caption_look_word(co, r.u32v());
         co.fontFamily = r.str();
         co.fontWeight = static_cast<u16>(std::clamp(r.u32v(), 100u, 1000u));
         co.fontItalic = r.boolv();
@@ -1864,7 +1943,7 @@ void read_layer(ByteReader& r, Layer& l) {
             if (!r.boolv()) continue;
             text::CaptionOptions b;
             b.style = r.u32v(); b.highlight = r.boolv(); b.uppercase = r.boolv(); b.highlightColor = color(r.vec4());
-            b.look = r.u32v() & text::kCaptionLookAll;
+            read_caption_look_word(b, r.u32v());
             b.fontFamily = r.str();
             b.fontWeight = static_cast<u16>(std::clamp(r.u32v(), 100u, 1000u));
             b.fontItalic = r.boolv();
@@ -1928,6 +2007,53 @@ void read_layer(ByteReader& r, Layer& l) {
                 for (u8& on : k.pointMask) on = r.boolv() ? 1 : 0;
                 if (n != k.points.size()) k.pointMask.clear();
             }
+        }
+    }
+    // v77 (0.5.3): duração mínima, intervalo, fim de frase e a aparência nova
+    // (alinhamento, entrelinha, fundo, sombra). Antes dela: os padrões, que são
+    // o que o motor desenhava (o projeto abre e renderiza igual).
+    if (g_readingTimelineVersion >= 77 && r.boolv()) {
+        auto unit = [](f32 x, f32 lo, f32 hi, f32 def) { return std::isfinite(x) ? std::clamp(x, lo, hi) : def; };
+        auto color = [&](Vec4 c) { return Vec4{unit(c.x, 0, 1, 0), unit(c.y, 0, 1, 0), unit(c.z, 0, 1, 0), unit(c.w, 0, 1, 0.6f)}; };
+        auto look = [&](text::CaptionOptions& x) {
+            x.align = std::min(r.u32v(), 2u);
+            x.lineSpacing = unit(r.f32v(), 0.6f, 3.0f, 1.15f);
+            x.boxPadding = unit(r.f32v(), 0.0f, 2.0f, 0.3f);
+            x.boxRadius = unit(r.f32v(), 0.0f, 2.0f, 0.25f);
+            x.shadowColor = color(r.vec4());
+            x.shadowBlur = unit(r.f32v(), 0.0f, 1.0f, 0.12f);
+        };
+        text::CaptionOptions& co = l.captionOptions;
+        co.minDurationSec = unit(r.f32v(), 0.1f, 10.0f, 0.8f);
+        co.gapFrames = std::min(r.u32v(), 600u);
+        co.breakOnSentence = r.boolv();
+        look(co);
+        if (r.u32v() != l.captions.size()) { r.fail(); return; }
+        for (auto& segment : l.captions) {
+            if (!r.boolv()) continue;
+            if (segment.look) look(*segment.look);
+            else { text::CaptionOptions scratch; look(scratch); }
+        }
+    }
+    if (g_readingTimelineVersion >= 78) l.model.unlitColors = r.boolv();
+    if (g_readingTimelineVersion >= 79) {
+        l.force2D = r.boolv();
+        if (r.boolv()) {
+            Mat4 pinned;
+            for (Vec4& column : pinned.col) column = r.vec4();
+            l.maskOnComposition = pinned;
+        }
+    }
+    if (g_readingTimelineVersion >= kCutAdjustmentTimelineVersion) {
+        const u16 preset = r.u16v();
+        if (preset) {
+            l.cutOutgoing = LayerId::unpack(r.u64v());
+            l.cutIncoming = LayerId::unpack(r.u64v());
+            l.cutFrames = r.u32v();
+            l.cutOutFrames = r.u32v();
+            l.cutInFrames = r.u32v();
+            if (l.kind == LayerKind::Adjustment && l.adjustment && cut_transition::find(preset))
+                l.cutPreset = preset;
         }
     }
     // Um bloco de legenda fora da regra (ordem, palavra vazia, id repetido) perdia o
@@ -2176,7 +2302,7 @@ std::vector<u8> build_project_section(const Project& p) {
     return std::vector<u8>(w.bytes().begin(), w.bytes().end());
 }
 
-std::vector<u8> build_timeline_section(const Project& p) {
+std::vector<u8> build_timeline_section(const Project& p, bool cutPresets, bool cutAdjustments) {
     ByteWriter w;
     const Timeline& t = p.timeline();
 
@@ -2187,7 +2313,7 @@ std::vector<u8> build_timeline_section(const Project& p) {
     w.boolv(t.loop());
 
     w.u32v(t.composition_count());
-    t.for_each_composition([&w](CompositionId id, const Composition& c) {
+    t.for_each_composition([&w, cutPresets, cutAdjustments](CompositionId id, const Composition& c) {
         w.u64v(id.pack());
         w.str(c.name());
         w.u32v(c.width());
@@ -2205,7 +2331,7 @@ std::vector<u8> build_timeline_section(const Project& p) {
         for (u32 i = 0; i < c.order().size(); ++i) {
             const LayerId lid = c.order().at(i);
             w.u64v(lid.pack());
-            write_layer(w, *c.layer(lid));
+            write_layer(w, *c.layer(lid), cutPresets, cutAdjustments);
         }
 
         const ShadowSettings& sh = c.shadows();
@@ -2386,6 +2512,92 @@ std::vector<u8> build_timeline_section(const Project& p) {
             w.f32v(t.speed); w.f32v(t.relief); w.f32v(t.lightAngle);
             w.u32v(t.seed); w.u64v(t.image);
         }
+        // v70: o restante do animador de texto do AE (HSB e opacidade do traço,
+        // valor e intervalo de caractere, tipo de tracking, âncora da linha) e a
+        // ordem preenchimento/traço. Só as camadas de texto: índice e campos.
+        u32 texts = 0;
+        for (u32 i = 0; i < c.order().size(); ++i) {
+            const Layer* l = c.layer(c.order().at(i));
+            if (l && l->kind == LayerKind::Text) ++texts;
+        }
+        w.u32v(texts);
+        for (u32 i = 0; i < c.order().size(); ++i) {
+            const Layer* l = c.layer(c.order().at(i));
+            if (!l || l->kind != LayerKind::Text) continue;
+            w.u32v(i);
+            w.u8v(l->text.renderOrder);
+            w.u32v(static_cast<u32>(l->text.animators.size()));
+            for (const TextAnimator& a : l->text.animators) {
+                for (f32 v : {a.strokeHue, a.strokeSaturation, a.strokeBrightness, a.strokeOpacity, a.charValue, a.lineAnchor}) w.f32v(v);
+                w.u8v(a.charRange); w.u8v(a.trackingType);
+            }
+            // A expressão do texto-fonte (ligada e o texto; vazio = nenhuma).
+            w.boolv(l->text.sourceExpressionEnabled);
+            w.str(l->text.sourceExpression ? l->text.sourceExpression->source : std::string{});
+            // v72: mistura entre caracteres e o alinhamento de caractere de cada animador.
+            w.u16v(l->text.interCharBlend);
+            for (const TextAnimator& a : l->text.animators) w.u8v(a.charAlign);
+        }
+        // v74: AE layers — qualidade e amostragem de cada camada (só as que
+        // fogem do padrão Melhor/bilinear): índice na ordem e o byte
+        // (bits 0..1 qualidade, bit 2 bicúbica).
+        u32 qualified = 0;
+        for (u32 i = 0; i < c.order().size(); ++i)
+            if (const Layer* l = c.layer(c.order().at(i)); l && (l->quality != 0 || l->sampling != 0)) ++qualified;
+        w.u32v(qualified);
+        for (u32 i = 0; i < c.order().size(); ++i) {
+            const Layer* l = c.layer(c.order().at(i));
+            if (!l || (l->quality == 0 && l->sampling == 0)) continue;
+            w.u32v(i);
+            w.u8v(static_cast<u8>((l->quality & 3u) | (l->sampling ? 4u : 0u)));
+        }
+        // v75: painel 3D › Animação — Evolução parada e Repetir do clipe de
+        // cada modelo 3D (só os que fogem do padrão: tocando sozinho, em laço).
+        // A trilha da Evolução vai com as outras trilhas da camada.
+        auto animated_model = [](const Layer* l) {
+            return l && l->kind == LayerKind::Model3D && (l->model.animProgress >= 0.0f || !l->model.animLoop);
+        };
+        u32 models = 0;
+        for (u32 i = 0; i < c.order().size(); ++i) if (animated_model(c.layer(c.order().at(i)))) ++models;
+        w.u32v(models);
+        for (u32 i = 0; i < c.order().size(); ++i) {
+            const Layer* l = c.layer(c.order().at(i));
+            if (!animated_model(l)) continue;
+            w.u32v(i);
+            w.f32v(l->model.animProgress);
+            w.boolv(l->model.animLoop);
+        }
+        // v76: painel 3D (opções extras) — Começar em, De trás para frente e
+        // Ida e volta do clipe e a EMISSÃO (cor e força) de cada material de
+        // cada modelo 3D (só os que fogem do padrão). A trilha da Velocidade
+        // (TrackProperty::ModelAnimSpeed) e os keyframes da emissão
+        // (MaterialParam 6..9) vão com as outras trilhas.
+        auto extra_model = [](const Layer* l) {
+            if (!l || l->kind != LayerKind::Model3D) return false;
+            if (l->model.animStart > 0.0f || l->model.animReverse || l->model.animPingPong) return true;
+            for (const MaterialOverride& o : l->model.materials) if (o.mask & kMaterialEmissionMask) return true;
+            return false;
+        };
+        u32 extras = 0;
+        for (u32 i = 0; i < c.order().size(); ++i) if (extra_model(c.layer(c.order().at(i)))) ++extras;
+        w.u32v(extras);
+        for (u32 i = 0; i < c.order().size(); ++i) {
+            const Layer* l = c.layer(c.order().at(i));
+            if (!extra_model(l)) continue;
+            w.u32v(i);
+            w.f32v(l->model.animStart);
+            w.u8v(static_cast<u8>((l->model.animReverse ? 1u : 0u) | (l->model.animPingPong ? 2u : 0u)));
+            u32 glowing = 0;
+            for (const MaterialOverride& o : l->model.materials) if (o.mask & kMaterialEmissionMask) ++glowing;
+            w.u32v(glowing);
+            for (const MaterialOverride& o : l->model.materials) {
+                if (!(o.mask & kMaterialEmissionMask)) continue;
+                w.u32v(o.materialIndex);
+                w.u32v(o.mask & kMaterialEmissionMask);
+                w.f32v(o.emissive.x); w.f32v(o.emissive.y); w.f32v(o.emissive.z);
+                w.f32v(o.emissiveStrength);
+            }
+        }
     });
 
     return std::vector<u8>(w.bytes().begin(), w.bytes().end());
@@ -2449,7 +2661,7 @@ void apply_project_section(const u8* data, usize size, Project& p) {
     {
         const u32 n = r.u32v();
         ed.selectedLayers.clear();
-        if (n <= 4096u) {
+        if (n <= kMaxLayerCount) {
             for (u32 i = 0; i < n && r.good(); ++i) ed.selectedLayers.push_back(r.u64v());
         }
     }
@@ -2509,13 +2721,17 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
         c->set_active_camera(LayerId::unpack(r.u64v()));
 
         const u32 layerCount = r.u32v();
-        if (layerCount > kMaxLayerCount) { r.skip_to_end(); break; }
+        if (layerCount > kMaxLayerCount) {
+            r.fail();
+            return false;
+        }
 
         // Ids do arquivo → ids desta sessão. Os slots nascem na ordem VERTICAL,
         // não na de criação: sem remapear, pai e câmera ativa apontariam para
         // outra camada (ou nenhuma) ao reabrir.
-        std::vector<std::pair<u64, LayerId>> idMap;
+        std::unordered_map<u64, LayerId> idMap;
         idMap.reserve(layerCount);
+        c->layers().reserve(layerCount);
         const u64 activeCamPack = c->active_camera().pack();
         for (u32 li = 0; li < layerCount && r.good(); ++li) {
             const u64 layerPack = r.u64v();
@@ -2527,20 +2743,13 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
                 break;
             }
             migrate_legacy_time_remap(layer, fps);
-            // O nome vindo do arquivo é preservado (add_layer só usa o padrão
-            // quando o nome está vazio).
-            const LayerId lid = c->add_layer(layer.kind, layer.name);
-            if (Layer* dst = c->layer(lid)) {
-                const std::string keepName = dst->name;
-                *dst = std::move(layer);
-                dst->name = keepName;
-            }
-            idMap.emplace_back(layerPack, lid);
+            const LayerId lid = c->add_layer(std::move(layer));
+            idMap.emplace(layerPack, lid);
         }
         auto remap = [&idMap](LayerId old) {
             if (!old.valid()) return LayerId{};
-            for (const auto& [pack, now] : idMap) if (pack == old.pack()) return now;
-            return LayerId{};
+            const auto found = idMap.find(old.pack());
+            return found == idMap.end() ? LayerId{} : found->second;
         };
         // TODA referência a camada passa pelo mapa. Antes só pai e câmera
         // passavam: track matte, legenda (camada de origem) e texto no caminho
@@ -2550,10 +2759,11 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
             const LayerId now = old ? remap(LayerId::unpack(old)) : LayerId{};
             return now.valid() ? now.pack() : u64{0};   // 0 = nenhuma (contrato desses campos)
         };
-        for (const auto& [pack, now] : idMap) {
-            (void)pack;
+        for (const LayerId now : c->order().raw()) {
             if (Layer* dst = c->layer(now)) {
                 dst->parent = remap(dst->parent);
+                dst->cutOutgoing = remap(dst->cutOutgoing);
+                dst->cutIncoming = remap(dst->cutIncoming);
                 dst->matteSource = remap(dst->matteSource);
                 dst->cameraTrackSource = remap(dst->cameraTrackSource);
                 dst->text.captionSource = remapPack(dst->text.captionSource);
@@ -2829,6 +3039,123 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
                 if (l && l->kind == LayerKind::Text) l->text.texture = sanitized(t);
             }
         }
+        // v70: o restante do animador de texto do AE e a ordem preenchimento/traço.
+        // Antes dela: os padrões (traço sem mudança, tracking só para depois).
+        if (g_readingTimelineVersion >= 70) {
+            const u32 texts = r.u32v();
+            if (texts > c->order().size()) { r.fail(); return false; }
+            const auto fin = [](f32 v, f32 lo, f32 hi, f32 fallback) { return std::isfinite(v) ? std::clamp(v, lo, hi) : fallback; };
+            for (u32 i = 0; i < texts && r.good(); ++i) {
+                const u32 index = r.u32v();
+                const u8 order = r.u8v();
+                const u32 animators = r.u32v();
+                if (index >= c->order().size() || animators > 10000u) { r.fail(); return false; }
+                Layer* l = c->layer(c->order().at(index));
+                const bool text = l && l->kind == LayerKind::Text;
+                if (text && animators != l->text.animators.size()) { r.fail(); return false; }
+                if (text) l->text.renderOrder = order <= 2 ? order : u8{0};
+                for (u32 k = 0; k < animators && r.good(); ++k) {
+                    const f32 hue = r.f32v(), sat = r.f32v(), bri = r.f32v(), op = r.f32v(), value = r.f32v(), anchor = r.f32v();
+                    const u8 range = r.u8v(), type = r.u8v();
+                    if (!text) continue;
+                    TextAnimator& a = l->text.animators[k];
+                    a.strokeHue = fin(hue, -36000.0f, 36000.0f, 0.0f);
+                    a.strokeSaturation = fin(sat, -100.0f, 100.0f, 0.0f);
+                    a.strokeBrightness = fin(bri, -100.0f, 100.0f, 0.0f);
+                    a.strokeOpacity = fin(op, 0.0f, 100.0f, 100.0f);
+                    a.charValue = fin(value, 0.0f, 1114111.0f, 0.0f);
+                    a.lineAnchor = fin(anchor, -1000.0f, 1000.0f, 0.0f);
+                    a.charRange = range == 1 ? u8{1} : u8{0};
+                    a.trackingType = type <= 2 ? type : u8{2};
+                }
+                if (g_readingTimelineVersion < 71) continue;   // v71: a expressão do texto-fonte
+                const bool exprOn = r.boolv();
+                std::string exprSource = r.str();
+                if (exprSource.size() > expr::kMaxSourceBytes) { r.fail(); return false; }
+                if (text) {
+                    l->text.sourceExpressionEnabled = exprOn;
+                    l->text.sourceExpression = exprSource.empty() ? nullptr : expr::compile(exprSource);
+                }
+                if (g_readingTimelineVersion < 72) continue;   // v72: mistura entre caracteres e alinhamento
+                const u16 blend = r.u16v();
+                if (text) l->text.interCharBlend = blend <= static_cast<u16>(kLastBlendMode) ? blend : u16{0};
+                for (u32 k = 0; k < animators && r.good(); ++k) {
+                    const u8 align = r.u8v();
+                    if (text) l->text.animators[k].charAlign = align <= 3 ? align : u8{3};
+                }
+            }
+        }
+        // v74: qualidade e amostragem (AE layers). Antes dela: Melhor/bilinear.
+        if (g_readingTimelineVersion >= 74) {
+            const u32 qualified = r.u32v();
+            if (qualified > c->order().size()) { r.fail(); return false; }
+            for (u32 i = 0; i < qualified && r.good(); ++i) {
+                const u32 index = r.u32v();
+                const u8 bits = r.u8v();
+                if (index >= c->order().size()) { r.fail(); return false; }
+                if (Layer* l = c->layer(c->order().at(index))) {
+                    const u8 q = static_cast<u8>(bits & 3u);
+                    l->quality = q <= 2 ? q : u8{0};
+                    l->sampling = (bits & 4u) != 0 ? u8{1} : u8{0};
+                }
+            }
+        }
+        // v75: Evolução parada e Repetir do clipe dos modelos 3D. Antes dela:
+        // o clipe toca sozinho, em laço (Model3DData padrão).
+        if (g_readingTimelineVersion >= 75) {
+            const u32 models = r.u32v();
+            if (models > c->order().size()) { r.fail(); return false; }
+            for (u32 i = 0; i < models && r.good(); ++i) {
+                const u32 index = r.u32v();
+                const f32 progress = r.f32v();
+                const bool loop = r.boolv();
+                if (index >= c->order().size()) { r.fail(); return false; }
+                Layer* l = c->layer(c->order().at(index));
+                if (!l || l->kind != LayerKind::Model3D) continue;
+                l->model.animProgress = std::isfinite(progress) && progress >= 0.0f ? std::min(progress, 1.0f) : -1.0f;
+                l->model.animLoop = loop;
+            }
+        }
+        // v76: Começar em / De trás para frente / Ida e volta e a emissão dos
+        // materiais. Antes dela: o clipe do começo, para frente, só de ida, e a
+        // emissão do arquivo (Model3DData e MaterialOverride padrão).
+        if (g_readingTimelineVersion >= 76) {
+            const u32 extras = r.u32v();
+            if (extras > c->order().size()) { r.fail(); return false; }
+            const auto unit = [](f32 v, f32 hi) { return std::isfinite(v) ? std::clamp(v, 0.0f, hi) : 0.0f; };
+            for (u32 i = 0; i < extras && r.good(); ++i) {
+                const u32 index = r.u32v();
+                const f32 start = r.f32v();
+                const u8 flags = r.u8v();
+                const u32 glowing = r.u32v();
+                if (index >= c->order().size() || glowing > 4096u) { r.fail(); return false; }
+                Layer* l = c->layer(c->order().at(index));
+                const bool model = l && l->kind == LayerKind::Model3D;
+                if (model) {
+                    l->model.animStart = unit(start, 1.0f);
+                    l->model.animReverse = (flags & 1u) != 0;
+                    l->model.animPingPong = (flags & 2u) != 0;
+                }
+                for (u32 k = 0; k < glowing && r.good(); ++k) {
+                    const u32 material = r.u32v();
+                    const u32 bits = r.u32v() & kMaterialEmissionMask;
+                    const f32 er = r.f32v(), eg = r.f32v(), eb = r.f32v(), strength = r.f32v();
+                    if (!model || !bits || material >= 4096u) continue;
+                    MaterialOverride* target = nullptr;
+                    for (MaterialOverride& o : l->model.materials) if (o.materialIndex == material) { target = &o; break; }
+                    if (!target) {
+                        MaterialOverride o;
+                        o.materialIndex = material;
+                        l->model.materials.push_back(o);
+                        target = &l->model.materials.back();
+                    }
+                    target->mask |= bits;
+                    target->emissive = Vec3{unit(er, 1.0f), unit(eg, 1.0f), unit(eb, 1.0f)};
+                    target->emissiveStrength = unit(strength, kMaterialEmissionMax);
+                }
+            }
+        }
+
         c->rebuild_draw_order();
         // Máscara de recorte de um arquivo mexido à mão (ou de versão futura):
         // só as regras de validade (fundo, elegibilidade, base).
@@ -2945,12 +3272,465 @@ void apply_rig3d_section(const u8* data, usize size, Project& p) {
     });
 }
 
+/// Seção SourceWindow (v1, 1.0.2 "importar só o trecho"): a janela de cada
+/// asset, na ordem da seção Assets. Seção à parte: o leitor antigo pula e o
+/// projeto sem trecho cortado não grava a seção (fica byte a byte igual).
+///   u32 quantos · por asset: i64 início da janela (µs), string origem
+std::vector<u8> build_source_window_section(const Project& p) {
+    ByteWriter w;
+    u32 count = 0;
+    p.for_each_asset([&](AssetId, const Asset&) { ++count; });
+    w.u32v(count);
+    p.for_each_asset([&w](AssetId, const Asset& a) {
+        w.i64v(a.windowStartUs);
+        w.str(a.originRef);
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+bool project_has_source_windows(const Project& p) {
+    bool any = false;
+    p.for_each_asset([&](AssetId, const Asset& a) { any = any || a.windowStartUs > 0 || !a.originRef.empty(); });
+    return any;
+}
+
+void apply_source_window_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    const u32 count = r.u32v();
+    u32 assets = 0;
+    p.for_each_asset([&](AssetId, const Asset&) { ++assets; });
+    if (!r.good() || count != assets) return;   // outra lista de assets: não adivinha
+    p.for_each_asset([&](AssetId, Asset& a) {
+        if (!r.good()) return;
+        const i64 start = r.i64v();
+        std::string origin = r.str();
+        if (!r.good() || origin.size() > 4096) return;
+        // Uma hora de vídeo cabe com folga; um valor absurdo é dado ruim.
+        if (start > 0 && start < (i64{1} << 46) && (a.kind == AssetKind::Video || a.kind == AssetKind::Audio)) {
+            a.windowStartUs = start;
+            register_source_window(a.sourcePath, start);
+        }
+        a.originRef = std::move(origin);
+    });
+}
+
 /// Seção Plugins (v1): u32 quantos · por plugin: id, versão, u32 número do efeito.
 std::vector<u8> build_plugins_section(const Project& p) {
     ByteWriter w;
     w.u32v(static_cast<u32>(p.plugin_refs().size()));
     for (const PluginRef& ref : p.plugin_refs()) { w.str(ref.id); w.str(ref.version); w.u32v(ref.typeId); }
     return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+/// Seção Expressions (v1), AE expressions (lote E): o que as expressões
+/// ganharam e que não cabe nas trilhas — os itens do Menu suspenso
+/// (`EffectInstance::menuItems`) e a expressão do caminho da máscara
+/// (`Mask::pathExpression`). Seção à parte de propósito: a Timeline não muda
+/// de versão, projeto sem nenhum dos dois fica byte a byte igual, e um leitor
+/// antigo pula a seção (o menu volta a "Item 1..3", a máscara ao caminho
+/// gravado). Camada = (composição na ordem da timeline, posição na ordem de
+/// desenho), como a v74; efeito e máscara pelo id local.
+///   u32 menus · por menu: u32 comp · u32 camada · u32 efeito · u32 itens · str…
+///   u32 caminhos · por caminho: u32 comp · u32 camada · u32 máscara · bool ligada · str fonte
+template <typename Fn>
+void for_each_ordered_layer(const Project& p, Fn&& fn) {
+    u32 ci = 0;
+    p.timeline().for_each_composition([&](CompositionId, const Composition& c) {
+        for (u32 i = 0; i < c.order().size(); ++i) {
+            if (const Layer* l = c.layer(c.order().at(i))) fn(ci, i, *l);
+        }
+        ++ci;
+    });
+}
+
+/// Seção VectorTree (v1), lote X do AE: o que a árvore de formas acrescenta ao
+/// documento vetorial de cada camada (ordem livre, vários Preencher/Contorno/
+/// Aparar/Repetidor/Mesclar, grupos de dentro, inclinação do grupo) — o fluxo
+/// de vector::encode_tree. Seção à parte de propósito: a Timeline e o
+/// documento vetorial de sempre não mudam de versão, projeto sem árvore fica
+/// byte a byte igual, e um leitor antigo pula a seção (a camada abre com o
+/// primeiro item de cada tipo, na ordem de sempre). Camada = (composição na
+/// ordem da timeline, posição na ordem de desenho), como a seção Expressions.
+///   u32 camadas · por camada: u32 comp · u32 camada · u32 floats · f32…
+std::vector<u8> build_precomp_controls_section(const Project& project) {
+    struct Row { u32 comp, layer; const Layer* value; };
+    std::vector<Row> rows;
+    for_each_ordered_layer(project, [&](u32 ci, u32 li, const Layer& layer) {
+        if (layer.precompExposed || !layer.nested.overrides.empty()) rows.push_back({ci, li, &layer});
+    });
+    if (rows.empty()) return {};
+    ByteWriter w;
+    w.u32v(static_cast<u32>(rows.size()));
+    for (const auto& row : rows) {
+        const Layer& layer = *row.value;
+        const auto* child = project.timeline().composition(layer.nested.composition);
+        w.u32v(row.comp); w.u32v(row.layer); w.u8v(layer.precompExposed);
+        w.u32v(child ? static_cast<u32>(layer.nested.overrides.size()) : 0);
+        if (!child) continue;
+        for (const auto& edit : layer.nested.overrides) {
+            u32 target = kInvalidIndex;
+            for (u32 i = 0; i < child->order().size(); ++i) {
+                if (child->order().at(i) == edit.target) { target = i; break; }
+            }
+            w.u32v(target); w.u8v(static_cast<u8>(edit.kind));
+            w.str(edit.text);
+            w.vec4(edit.rgba);
+        }
+    }
+    return {w.bytes().begin(), w.bytes().end()};
+}
+
+void apply_precomp_controls_section(const u8* data, usize size, Project& project) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    auto& timeline = project.timeline();
+    timeline.for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 count = r.u32v();
+    if (count > 1000000u || count > r.remaining() / 13) return;
+    for (u32 index = 0; index < count && r.good(); ++index) {
+        const u32 ci = r.u32v(), li = r.u32v();
+        const u8 bits = r.u8v();
+        const u32 edits = r.u32v();
+        if (edits > kMaxPrecompControls || edits > r.remaining() / 25) return;
+        Layer* layer = ci < comps.size() && li < comps[ci]->order().size()
+            ? comps[ci]->layer(comps[ci]->order().at(li)) : nullptr;
+        const auto* child = layer && layer->kind == LayerKind::Composition ? timeline.composition(layer->nested.composition) : nullptr;
+        std::vector<PrecompControlValue> values;
+        for (u32 i = 0; i < edits && r.good(); ++i) {
+            const u32 target = r.u32v();
+            const u8 kind = r.u8v();
+            std::string text = r.str();
+            const Vec4 rgba = r.vec4();
+            if (!child || kind > static_cast<u8>(PrecompControl::Opacity) || text.size() > kMaxPrecompText ||
+                !std::isfinite(rgba.x) || !std::isfinite(rgba.y) || !std::isfinite(rgba.z) || !std::isfinite(rgba.w)) continue;
+            const auto id = target < child->order().size() ? child->order().at(target) : LayerId{};
+            values.push_back({id, static_cast<PrecompControl>(kind), std::move(text),
+                {std::clamp(rgba.x, 0.f, 1.f), std::clamp(rgba.y, 0.f, 1.f), std::clamp(rgba.z, 0.f, 1.f), std::clamp(rgba.w, 0.f, 1.f)}});
+        }
+        if (layer && r.good()) {
+            layer->precompExposed = bits & 7u;
+            layer->nested.overrides = std::move(values);
+        }
+    }
+}
+
+bool project_has_vector_tree(const Project& p) {
+    bool any = false;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
+        any = any || (l.kind == LayerKind::Shape && l.shape.shapeType == kShapeVector && vector::data_has_tree(l.shape.vector));
+    });
+    return any;
+}
+
+std::vector<u8> build_vector_tree_section(const Project& p) {
+    ByteWriter w;
+    u32 layers = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
+        if (l.kind == LayerKind::Shape && l.shape.shapeType == kShapeVector && vector::data_has_tree(l.shape.vector)) ++layers;
+    });
+    w.u32v(layers);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        if (l.kind != LayerKind::Shape || l.shape.shapeType != kShapeVector || !vector::data_has_tree(l.shape.vector)) return;
+        std::vector<f32> tree;
+        vector::encode_tree(l.shape.vector, tree);
+        w.u32v(ci); w.u32v(li);
+        w.u32v(static_cast<u32>(tree.size()));
+        for (f32 v : tree) w.f32v(v);
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_vector_tree_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 layers = r.u32v();
+    if (!r.good() || layers > 1000000u) return;
+    for (u32 i = 0; i < layers && r.good(); ++i) {
+        const u32 ci = r.u32v(), li = r.u32v(), n = r.u32v();
+        if (!r.good() || n > 64u * 1024u * 1024u) return;
+        std::vector<f32> tree(n);
+        for (u32 k = 0; k < n && r.good(); ++k) tree[k] = r.f32v();
+        if (!r.good()) return;
+        if (ci >= comps.size() || li >= comps[ci]->order().size()) continue;
+        Layer* l = comps[ci]->layer(comps[ci]->order().at(li));
+        // Camada que não é mais vetorial, ou árvore que não casa com os grupos: fica o documento de sempre.
+        if (!l || l->kind != LayerKind::Shape || l->shape.shapeType != kShapeVector) continue;
+        (void)vector::decode_tree(tree.data(), tree.size(), l->shape.vector);
+    }
+}
+
+bool project_has_expression_extras(const Project& p) {
+    bool any = false;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
+        for (const EffectInstance& e : l.effects) any = any || !e.menuItems.empty();
+        for (const Mask& m : l.masks) any = any || m.pathExpression != nullptr;
+    });
+    return any;
+}
+
+std::vector<u8> build_expressions_section(const Project& p) {
+    ByteWriter w;
+    u32 menus = 0, paths = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
+        for (const EffectInstance& e : l.effects) if (!e.menuItems.empty()) ++menus;
+        for (const Mask& m : l.masks) if (m.pathExpression) ++paths;
+    });
+    w.u32v(menus);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        for (const EffectInstance& e : l.effects) {
+            if (e.menuItems.empty()) continue;
+            w.u32v(ci); w.u32v(li); w.u32v(e.id);
+            w.u32v(static_cast<u32>(e.menuItems.size()));
+            for (const std::string& s : e.menuItems) w.str(s);
+        }
+    });
+    w.u32v(paths);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        for (const Mask& m : l.masks) {
+            if (!m.pathExpression) continue;
+            w.u32v(ci); w.u32v(li); w.u32v(m.id);
+            w.boolv(m.pathExpressionEnabled);
+            w.str(m.pathExpression->source);
+        }
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_expressions_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    auto layer_at = [&](u32 ci, u32 li) -> Layer* {
+        if (ci >= comps.size() || li >= comps[ci]->order().size()) return nullptr;
+        return comps[ci]->layer(comps[ci]->order().at(li));
+    };
+    const u32 menus = r.u32v();
+    if (!r.good() || menus > 65536u) return;
+    for (u32 i = 0; i < menus && r.good(); ++i) {
+        const u32 ci = r.u32v(), li = r.u32v(), effectId = r.u32v(), count = r.u32v();
+        if (!r.good() || count > expr::kMaxMenuItems) return;
+        std::vector<std::string> items;
+        items.reserve(count);
+        for (u32 k = 0; k < count && r.good(); ++k) {
+            std::string s = r.str();
+            if (s.size() > 256) s.resize(256);
+            items.push_back(std::move(s));
+        }
+        if (!r.good()) return;
+        Layer* l = layer_at(ci, li);
+        if (!l) continue;
+        for (EffectInstance& e : l->effects) {
+            if (e.id == effectId && expr::is_menu_control(e.type)) e.menuItems = items;
+        }
+    }
+    const u32 paths = r.u32v();
+    if (!r.good() || paths > 65536u) return;
+    for (u32 i = 0; i < paths && r.good(); ++i) {
+        const u32 ci = r.u32v(), li = r.u32v(), maskId = r.u32v();
+        const bool enabled = r.boolv();
+        std::string source = r.str();
+        if (!r.good() || source.size() > expr::kMaxSourceBytes) return;
+        Layer* l = layer_at(ci, li);
+        if (!l || source.empty()) continue;
+        for (Mask& m : l->masks) {
+            if (m.id != maskId) continue;
+            m.pathExpression = expr::compile(source);
+            m.pathExpressionEnabled = enabled;
+            m.cacheKey = 0;
+        }
+    }
+}
+
+/// Seção MaskRig (v1), lote M: o que as máscaras e o rig do AE ganharam.
+/// Seção à parte, como a Expressions: a Timeline não muda de versão, projeto
+/// sem nada disso fica byte a byte igual e um leitor antigo pula a seção (as
+/// máscaras voltam ao feather comum e os nulos ficam onde estavam). Camadas
+/// pelo par (composição na ordem da timeline, posição na ordem de desenho);
+/// máscara e efeito pelo id local.
+///   u32 máscaras · por máscara: u32 comp · u32 camada · u32 id · u8 chaves
+///     (1 travada, 2 oculta, 4 RotoBezier) · f32 featherY · u32 tensões · f32…
+///     · u32 pontos de feather · (u32 trecho · f32 t · f32 raio · f32 tensão ·
+///     u8 segurar)… · u32 vértices ligados · (u32 vértice · u32 camada)…
+///   u32 camadas · por camada: u32 comp · u32 camada · u8 modo · u8 tipo do
+///     caminho · u32 camada de origem · u32 a · u32 b · u32 vértice · f32
+///     progresso · u32 efeito do progresso · u8 bits (1 laço, 2 orientar) ·
+///     u32 vértices vetoriais · (u32 grupo · u32 caminho · u32 vértice · u32 camada)…
+bool mask_has_rig(const Mask& m) noexcept {
+    return m.locked || m.hidden || m.rotoBezier || m.featherY >= 0.0f || !m.rotoTension.empty()
+        || !m.featherPoints.empty() || !m.drivers.empty();
+}
+bool layer_has_rig(const Layer& l) noexcept {
+    return l.pathFollow.mode != PathFollow::kNone || !l.vectorDrivers.empty();
+}
+
+bool project_has_mask_rig(const Project& p) {
+    bool any = false;
+    p.timeline().for_each_composition([&](CompositionId, const Composition& c) {
+        for (u32 i = 0; i < c.order().size() && !any; ++i) {
+            const Layer* l = c.layer(c.order().at(i));
+            if (!l) continue;
+            any = layer_has_rig(*l);
+            for (const Mask& m : l->masks) any = any || mask_has_rig(m);
+        }
+    });
+    return any;
+}
+
+std::vector<u8> build_mask_rig_section(const Project& p) {
+    ByteWriter w;
+    constexpr u32 kNoLayer = 0xFFFFFFFFu;
+    auto order_of = [](const Composition& c, LayerId id) {
+        for (u32 i = 0; i < c.order().size(); ++i) if (c.order().at(i) == id) return i;
+        return kNoLayer;
+    };
+    u32 masks = 0, layers = 0;
+    p.timeline().for_each_composition([&](CompositionId, const Composition& c) {
+        for (u32 i = 0; i < c.order().size(); ++i) {
+            const Layer* l = c.layer(c.order().at(i));
+            if (!l) continue;
+            if (layer_has_rig(*l)) ++layers;
+            for (const Mask& m : l->masks) if (mask_has_rig(m)) ++masks;
+        }
+    });
+    w.u32v(masks);
+    u32 ci = 0;
+    p.timeline().for_each_composition([&](CompositionId, const Composition& c) {
+        for (u32 i = 0; i < c.order().size(); ++i) {
+            const Layer* l = c.layer(c.order().at(i));
+            if (!l) continue;
+            for (const Mask& m : l->masks) {
+                if (!mask_has_rig(m)) continue;
+                w.u32v(ci); w.u32v(i); w.u32v(m.id);
+                w.u8v(static_cast<u8>((m.locked ? 1u : 0u) | (m.hidden ? 2u : 0u) | (m.rotoBezier ? 4u : 0u)));
+                w.f32v(m.featherY);
+                w.u32v(static_cast<u32>(m.rotoTension.size()));
+                for (const f32 t : m.rotoTension) w.f32v(t);
+                w.u32v(static_cast<u32>(m.featherPoints.size()));
+                for (const MaskFeatherPoint& f : m.featherPoints) {
+                    w.u32v(f.segment); w.f32v(f.t); w.f32v(f.radius); w.f32v(f.tension); w.u8v(f.hold ? 1 : 0);
+                }
+                w.u32v(static_cast<u32>(m.drivers.size()));
+                for (const PathVertexDriver& d : m.drivers) { w.u32v(d.vertex); w.u32v(order_of(c, d.driver)); }
+            }
+        }
+        ++ci;
+    });
+    w.u32v(layers);
+    ci = 0;
+    p.timeline().for_each_composition([&](CompositionId, const Composition& c) {
+        for (u32 i = 0; i < c.order().size(); ++i) {
+            const Layer* l = c.layer(c.order().at(i));
+            if (!l || !layer_has_rig(*l)) continue;
+            const PathFollow& f = l->pathFollow;
+            w.u32v(ci); w.u32v(i);
+            w.u8v(f.mode); w.u8v(f.pathKind);
+            w.u32v(order_of(c, f.source));
+            w.u32v(f.a); w.u32v(f.b); w.u32v(f.vertex);
+            w.f32v(f.progress);
+            w.u32v(f.progressEffect);
+            w.u8v(static_cast<u8>((f.loop ? 1u : 0u) | (f.orient ? 2u : 0u)));
+            w.u32v(static_cast<u32>(l->vectorDrivers.size()));
+            for (const VectorPathDriver& d : l->vectorDrivers) {
+                w.u32v(d.group); w.u32v(d.path); w.u32v(d.vertex); w.u32v(order_of(c, d.driver));
+            }
+        }
+        ++ci;
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_mask_rig_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    auto layer_at = [&](u32 ci, u32 li) -> Layer* {
+        if (ci >= comps.size() || li >= comps[ci]->order().size()) return nullptr;
+        return comps[ci]->layer(comps[ci]->order().at(li));
+    };
+    auto id_at = [&](u32 ci, u32 li) -> LayerId {
+        if (ci >= comps.size() || li >= comps[ci]->order().size()) return LayerId{};
+        return comps[ci]->order().at(li);
+    };
+    auto unit = [](f32 v, f32 fallback) { return std::isfinite(v) ? std::clamp(v, 0.0f, 1.0f) : fallback; };
+    const u32 masks = r.u32v();
+    if (!r.good() || masks > 1'000'000u) return;
+    for (u32 i = 0; i < masks && r.good(); ++i) {
+        const u32 ci = r.u32v(), li = r.u32v(), maskId = r.u32v();
+        const u8 bits = r.u8v();
+        const f32 featherY = r.f32v();
+        const u32 tensions = r.u32v();
+        if (!r.good() || tensions > 4096u) return;
+        std::vector<f32> tension(tensions);
+        for (f32& t : tension) t = unit(r.f32v(), 1.0f);
+        const u32 feathers = r.u32v();
+        if (!r.good() || feathers > kMaxFeatherPoints) return;
+        std::vector<MaskFeatherPoint> feather(feathers);
+        for (MaskFeatherPoint& f : feather) {
+            f.segment = std::min<u32>(r.u32v(), 4096u);
+            f.t = unit(r.f32v(), 0.0f);
+            const f32 radius = r.f32v();
+            f.radius = std::isfinite(radius) ? std::clamp(radius, -2000.0f, 2000.0f) : 0.0f;
+            f.tension = unit(r.f32v(), 0.0f);
+            f.hold = r.u8v() != 0;
+        }
+        const u32 drivers = r.u32v();
+        if (!r.good() || drivers > kMaxPathDrivers) return;
+        std::vector<PathVertexDriver> driver;
+        driver.reserve(drivers);
+        for (u32 k = 0; k < drivers && r.good(); ++k) {
+            const u32 vertex = r.u32v(), other = r.u32v();
+            const LayerId id = id_at(ci, other);
+            if (id.valid() && other != li && vertex <= 4096u) driver.push_back(PathVertexDriver{vertex, id});
+        }
+        if (!r.good()) return;
+        Layer* l = layer_at(ci, li);
+        if (!l) continue;
+        for (Mask& m : l->masks) {
+            if (m.id != maskId) continue;
+            m.locked = (bits & 1u) != 0;
+            m.hidden = (bits & 2u) != 0;
+            m.rotoBezier = (bits & 4u) != 0;
+            m.featherY = std::isfinite(featherY) && featherY >= 0.0f ? std::min(featherY, 2000.0f) : -1.0f;
+            m.rotoTension = tension;
+            m.featherPoints = feather;
+            m.drivers = driver;
+            m.cacheKey = 0;
+        }
+    }
+    const u32 layers = r.u32v();
+    if (!r.good() || layers > 1'000'000u) return;
+    for (u32 i = 0; i < layers && r.good(); ++i) {
+        const u32 ci = r.u32v(), li = r.u32v();
+        PathFollow f;
+        const u8 mode = r.u8v(), pathKind = r.u8v();
+        const u32 source = r.u32v();
+        f.a = r.u32v(); f.b = r.u32v(); f.vertex = r.u32v();
+        const f32 progress = r.f32v();
+        f.progressEffect = r.u32v();
+        const u8 bits = r.u8v();
+        const u32 drivers = r.u32v();
+        if (!r.good() || drivers > kMaxPathDrivers) return;
+        std::vector<VectorPathDriver> driver;
+        driver.reserve(drivers);
+        for (u32 k = 0; k < drivers && r.good(); ++k) {
+            const u32 group = r.u32v(), path = r.u32v(), vertex = r.u32v(), other = r.u32v();
+            const LayerId id = id_at(ci, other);
+            if (id.valid() && other != li && vertex <= 4096u) driver.push_back(VectorPathDriver{group, path, vertex, id});
+        }
+        if (!r.good()) return;
+        Layer* l = layer_at(ci, li);
+        if (!l) continue;
+        f.source = id_at(ci, source);
+        f.mode = mode <= PathFollow::kTrace && f.source.valid() && source != li ? mode : PathFollow::kNone;
+        f.pathKind = pathKind <= PathFollow::kVector ? pathKind : PathFollow::kMask;
+        f.progress = std::isfinite(progress) ? std::clamp(progress, -100000.0f, 100000.0f) : 0.0f;
+        f.loop = (bits & 1u) != 0;
+        f.orient = (bits & 2u) != 0;
+        l->pathFollow = f.mode == PathFollow::kNone ? PathFollow{} : f;
+        l->vectorDrivers = std::move(driver);
+        if (!l->vectorDrivers.empty()) pathrig::note_vector_drivers();
+    }
 }
 
 void apply_plugins_section(const u8* data, usize size, Project& p) {
@@ -3064,15 +3844,42 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
 
     std::vector<PendingSection> sections;
     sections.push_back(PendingSection{SectionKind::Project, 1, build_project_section(project)});
-    sections.push_back(PendingSection{SectionKind::Timeline, kTimelineSectionVersion, build_timeline_section(project)});
+    bool extendedTimeline = project.editor_settings().selectedLayers.size() > kLegacyLayerCount;
+    bool cutPresets = false;
+    bool cutAdjustments = false;
+    project.timeline().for_each_composition([&](CompositionId, const Composition& comp) {
+        extendedTimeline |= comp.order().size() > kLegacyLayerCount;
+        if (!cutPresets || !cutAdjustments) comp.layers().for_each([&](LayerId, const Layer& layer) {
+            cutPresets |= layer.transitionIn > 5 || layer.transitionOut > 5;
+            cutAdjustments |= layer.cutPreset != 0;
+        });
+    });
+    u32 timelineVersion = extendedTimeline ? kExtendedLayerTimelineVersion : kTimelineSectionVersion;
+    if (cutPresets) timelineVersion = kCutPresetTimelineVersion;
+    if (cutAdjustments) timelineVersion = kCutAdjustmentTimelineVersion;
+    sections.push_back(PendingSection{SectionKind::Timeline, timelineVersion,
+        build_timeline_section(project, cutPresets || cutAdjustments, cutAdjustments)});
     sections.push_back(PendingSection{SectionKind::Assets, 1, build_assets_section(project)});
     // Só quando algum modelo foi otimizado: projeto sem 3D fica byte a byte igual.
     if (project_has_optimized_models(project))
         sections.push_back(PendingSection{SectionKind::Scene3D, 1, build_scene3d_section(project)});
     if (project_has_rigs(project))
         sections.push_back(PendingSection{SectionKind::Rig3D, 1, build_rig3d_section(project)});
+    if (project_has_source_windows(project))
+        sections.push_back(PendingSection{SectionKind::SourceWindow, 1, build_source_window_section(project)});
     if (!project.plugin_refs().empty())
         sections.push_back(PendingSection{SectionKind::Plugins, 1, build_plugins_section(project)});
+    // AE expressions: só quando há Menu suspenso com itens ou expressão de caminho.
+    if (project_has_expression_extras(project))
+        sections.push_back(PendingSection{SectionKind::Expressions, 1, build_expressions_section(project)});
+    // Lote M: só quando alguma máscara/camada usa as chaves novas ou uma ligação de caminho.
+    if (project_has_mask_rig(project))
+        sections.push_back(PendingSection{SectionKind::MaskRig, 1, build_mask_rig_section(project)});
+    // Lote X: só quando alguma camada vetorial usa a árvore de formas.
+    if (project_has_vector_tree(project))
+        sections.push_back(PendingSection{SectionKind::VectorTree, 1, build_vector_tree_section(project)});
+    if (auto controls = build_precomp_controls_section(project); !controls.empty())
+        sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
     // As seções Animations, Effects, Scene3D, Particles, Fonts e Thumbnails
     // existem no enum e no índice, mas ainda não são gravadas separadamente:
@@ -3273,7 +4080,7 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
         // Versões lidas nativamente (sem migração): 1 de toda seção; 1 a
         // kTimelineSectionVersion da Timeline.
         const bool native = sh.version == 1 || (sh.kind == SectionKind::Timeline && sh.version >= 1
-                                                && sh.version <= kTimelineSectionVersion);
+                                                && sh.version <= kCutAdjustmentTimelineVersion);
         if (!native) {
             bool handled = false;
             for (u32 m = 0; m < g_migrationCount; ++m) {
@@ -3292,7 +4099,7 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
             if (!handled) {
                 const bool known = sh.kind == SectionKind::Project || sh.kind == SectionKind::Timeline
                                 || sh.kind == SectionKind::Assets;
-                const u32 current = sh.kind == SectionKind::Timeline ? kTimelineSectionVersion : 1u;
+                const u32 current = sh.kind == SectionKind::Timeline ? kCutAdjustmentTimelineVersion : 1u;
                 if (known && sh.version > current && !options.metadataOnly) {
                     // Seção que ESTA versão sabe ler, gravada numa versão mais
                     // nova do formato: abrir sem ela e o usuário salvar por cima
@@ -3348,8 +4155,24 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
             case SectionKind::Rig3D:
                 apply_rig3d_section(effective, effectiveSize, out);
                 break;
+            case SectionKind::SourceWindow:
+                apply_source_window_section(effective, effectiveSize, out);
+                break;
             case SectionKind::Plugins:
                 apply_plugins_section(effective, effectiveSize, out);
+                break;
+            case SectionKind::Expressions:
+                apply_expressions_section(effective, effectiveSize, out);
+                break;
+            case SectionKind::MaskRig:
+                apply_mask_rig_section(effective, effectiveSize, out);
+                break;
+            case SectionKind::VectorTree:
+                apply_vector_tree_section(effective, effectiveSize, out);
+                break;
+            case SectionKind::PrecompControls:
+                if (sh.version == 1) apply_precomp_controls_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
                 break;
             default:
                 // Seções que esta versão não grava ainda. Se aparecerem, foram

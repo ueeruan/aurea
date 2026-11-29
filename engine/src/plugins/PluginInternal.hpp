@@ -8,6 +8,7 @@
 
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/plugins/Plugin.hpp"
+#include "aurea/plugins/AudioDsp.hpp"
 #include "aurea/render/RuntimeShaders.hpp"
 #include "PluginExpr.hpp"
 
@@ -93,6 +94,14 @@ using PluginImages = std::vector<std::shared_ptr<const PluginImage>>;
 [[nodiscard]] inline u32 param_slot_size(const ParamDecl& p) noexcept {
     return p.kind == ParamKind::Curve ? kCurveSlots : p.kind == ParamKind::Gradient ? kGradientSlots : 1u;
 }
+[[nodiscard]] inline u32 preset_component_count(ParamKind kind) noexcept {
+    switch (kind) {
+        case ParamKind::Layer: case ParamKind::LayerImage: case ParamKind::Curve: case ParamKind::Gradient: return 0;
+        case ParamKind::Color: return 4;
+        case ParamKind::Point: return 2;
+        default: return 1;
+    }
+}
 /// Primeiro vec4 do parâmetro `index` (igual ao índice se não há curva nem degradê).
 [[nodiscard]] inline u32 param_slot_at(const Manifest& m, u32 index) noexcept {
     u32 slot = 0;
@@ -105,9 +114,16 @@ using PluginImages = std::vector<std::shared_ptr<const PluginImage>>;
 }
 /// Samplers que o formato 3 acrescenta depois das entradas e das texturas do pacote.
 [[nodiscard]] inline u32 extra_samplers(const Manifest& m) noexcept {
-    u32 n = (m.history ? 1u : 0u) + (m.audio ? 1u : 0u);
+    u32 n = (m.history ? 1u : 0u) + (m.audio ? 1u : 0u) + (m.textureParameters ? 1u : 0u);
+    if (m.sceneDepth != SceneDepthResolution::None) ++n;
     for (const ParamDecl& p : m.params) n += p.kind == ParamKind::LayerImage;
     return n;
+}
+
+[[nodiscard]] inline u32 shader_param_limit(const Manifest& m) noexcept {
+    if (m.textureParameters) return kMaxTextureParamSlots;
+    if (!m.scene3d) return kMaxShaderParams;
+    return kMaxShader3dParams - (m.sceneDepth == SceneDepthResolution::None ? 0u : kSceneDepthUniformSlots);
 }
 
 /// O efeito de um plugin "shader": um `ShaderId` dinâmico por passe.
@@ -115,6 +131,7 @@ using PluginImages = std::vector<std::shared_ptr<const PluginImage>>;
                                                          PluginImages images = {}, std::string frameSource = {});
 /// O efeito de um plugin "stack".
 [[nodiscard]] std::unique_ptr<Effect> make_stack_effect(const Manifest& m, std::vector<CompiledStackStep> steps);
+[[nodiscard]] std::unique_ptr<Effect> make_audio_effect(const Manifest& m, std::shared_ptr<const AudioProgram> program);
 
 /// A chave do efeito ("plugin.<id>").
 [[nodiscard]] inline std::string effect_key(std::string_view id) { return std::string(kEffectKeyPrefix) + std::string(id); }

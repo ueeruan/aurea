@@ -18,6 +18,7 @@
 #include "BuiltinEffects.hpp"
 
 #include "aurea/timeline/Layer.hpp"
+#include "aurea/tracking/TrackerEffects.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -102,34 +103,13 @@ Vec2 coverage_factors(const Params&, const LayerPlacement& pl) noexcept {
         return {std::clamp(2 * x / w, 1.f, kMaxCoverage), std::clamp(2 * y / h, 1.f, kMaxCoverage)};
     }
 
-    // A INVERSA DA TRANSFORMAÇÃO, e não uma aproximação. A layer vai à
-    // composição por q = M p; para a região cobrir o quadro, os QUATRO CANTOS
-    // do quadro, levados de volta ao plano da layer (p = M⁻¹ q), têm de cair
-    // dentro dela. Um canto é sempre o pior caso de uma transformação linear.
-    const Mat4& m = pl.compFromLayer;
-    const f32 a = m.col[0].x, b = m.col[0].y, c = m.col[1].x, d = m.col[1].y;
-    const f32 tx = m.col[3].x, ty = m.col[3].y;
-    const f32 det = a * d - b * c;
-    if (!std::isfinite(det) || std::fabs(det) < 1e-9f) return none;   // escala zero: não cresce
-    const f32 inv = 1.0f / det;
-
-    const f32 cw = static_cast<f32>(pl.compWidth), ch = static_cast<f32>(pl.compHeight);
-    const f32 corners[4][2] = {{0, 0}, {cw, 0}, {0, ch}, {cw, ch}};
-    f32 maxX = 0.0f, maxY = 0.0f;
-    for (const auto& q : corners) {
-        const f32 qx = q[0] - tx, qy = q[1] - ty;
-        const f32 lx = ( d * qx - c * qy) * inv;
-        const f32 ly = (-b * qx + a * qy) * inv;
-        // Distância ao CENTRO da layer (a cópia central é a layer; as cópias
-        // nascem para fora dela).
-        maxX = std::max(maxX, std::fabs(lx - w * 0.5f));
-        maxY = std::max(maxY, std::fabs(ly - h * 0.5f));
-    }
-    auto grow = [](f32 need) noexcept {
-        const f32 v = std::isfinite(need) ? std::max(1.0f, need) : 1.0f;
-        return std::clamp(v, 1.0f, kMaxCoverage);
-    };
-    return Vec2{grow(2.0f * maxX / w), grow(2.0f * maxY / h)};
+    LayerPlacement seen = pl;
+    seen.preserveFullExtent = false;
+    const Rect visible = visible_layer_rect(seen);
+    if (!(visible.w > 0.f && visible.h > 0.f)) return none;
+    const f32 x = std::max(std::fabs(visible.x - w * .5f), std::fabs(visible.x + visible.w - w * .5f));
+    const f32 y = std::max(std::fabs(visible.y - h * .5f), std::fabs(visible.y + visible.h - h * .5f));
+    return {std::clamp(2 * x / w, 1.f, kMaxCoverage), std::clamp(2 * y / h, 1.f, kMaxCoverage)};
 }
 
 Rect tiled_region(const Params& p, const LayerPlacement& pl) noexcept {
@@ -667,6 +647,7 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_hyper_effects(registry);
     // Remover fundo (Keying) — 0.4.5. No fim.
     builtin::register_background_remove_effect(registry);
+    tracking::register_tracker_effects(registry);
     // Pedidos de usuários da 0.4.5: Reflexo na água, Envolver com luz, Caneta
     // esferográfica, Poeira e Looks de cinema. No fim.
     builtin::register_water_wrap_ballpoint_effects(registry);
@@ -686,6 +667,22 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_sea_effects(registry);
     // Textura — 0.5.2: textura procedural (ou imagem) por cima da camada. No fim.
     builtin::register_texture_overlay_effect(registry);
+    builtin::register_cartoon_motion_effect(registry);
+    builtin::register_twitch_reference_effect(registry);
+    builtin::register_fast_blur_reference(registry);
+    // AE reference batch A (behaviour reconstructed from AE 2027): Radial
+    // Blur, Radial Shadow, Detail-preserving Upscale, Posterize Time and Time
+    // Displacement. Always appended.
+    builtin::register_reference_batch_a(registry);
+    // AE reference batch C: Extrude, Depth Field, Smear and Glitchify. Always appended.
+    builtin::register_reference_batch_c(registry);
+    // AE reference batch B: Card Wipe, Card Dance (and Shatter). Always appended.
+    builtin::register_reference_batch_b(registry);
+    // AE reference batch A2: Detail-preserving Upscale. Always appended.
+    builtin::register_upscale_reference(registry);
+    // Rig 2D de rosto (Distorcer): parâmetros de rosto sem IA. No fim.
+    builtin::register_face_rig_effect(registry);
+    builtin::register_face_rig_part_effect(registry);
 }
 
 } // namespace aurea

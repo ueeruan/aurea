@@ -1,6 +1,6 @@
 # Plugin V3 (formato 3) do AUREA
 
-> Extraído da seção 15 de [README.md](README.md), que tem a referência completa dos formatos 1 e 2.
+> Extraído da seção 15 do [Guia de Plugins](Pluginv3.1.md).
 
 Com `"aureaPlugin": 3` um plugin ganha parâmetros de curva, degradê e camada,
 histórico de quadros, som, script por quadro, interface em árvore, tela cheia e a

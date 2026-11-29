@@ -70,4 +70,15 @@
     <string name="edit_transition_spin">घुमाएँ</string>
     <string name="edit_transition_between">%1$s और %2$s के बीच ट्रांज़िशन</string>
     <string name="edit_transition_applied">ट्रांज़िशन लगाया गया: %1$s</string>
+    <string name="cut_library_pan">पैन</string>
+    <string name="cut_library_duration">अवधि</string>
+    <string name="cut_library_target">प्लेहेड को कट पर रखें या दो पास के क्लिप चुनें।</string>
+    <string name="cut_library_unavailable">ट्रांज़िशन लाइब्रेरी लोड नहीं हो सकी।</string>
+    <string name="cut_library_no_results">कोई ट्रांज़िशन नहीं मिला।</string>
+    <string name="cut_library_apply_failed">इस कट पर ट्रांज़िशन लागू नहीं हो सका।</string>
+    <string name="cut_library_distortion_zoom">विकृत ज़ूम</string>
+    <string name="cut_library_sample_preview">नमूना पूर्वावलोकन</string>
+    <string name="cut_library_replay">पूर्वावलोकन फिर चलाएँ</string>
+    <string name="cut_library_edit_transition">ट्रांज़िशन संपादित करें</string>
+    <string name="cut_library_apply">कट पर लागू करें</string>
 </resources>

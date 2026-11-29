@@ -1,5 +1,6 @@
 package com.aurea.aurea.hyper
 
+import com.aurea.aurea.effects.PaidGate
 import com.aurea.aurea.home.licenseGroup
 import com.aurea.aurea.home.licenseTitle
 import org.json.JSONObject
@@ -52,6 +53,27 @@ class HyperGateTest {
         assertEquals(HyperAccess.Locked, EntitlementRules.access(cache(emptySet()), email, product, now, false))
     }
 
+    @Test fun paidFeatureNeedsConfirmedAccess() {
+        for (access in HyperAccess.entries) {
+            assertEquals("pago com $access", access != HyperAccess.Unlocked, PaidGate.locked(true, access))
+            assertFalse("grátis com $access", PaidGate.locked(false, access))
+        }
+    }
+
+    @Test fun paidAndFreeFeaturesRespectTheirAccessRules() {
+        val signedOut = EntitlementRules.access(cache(setOf(product)), null, product, now, false)
+        val locked = EntitlementRules.access(cache(emptySet()), email, product, now, false)
+        val unlocked = EntitlementRules.access(cache(setOf(product)), email, product, now, false)
+        val expired = EntitlementRules.access(cache(setOf(product)), email, product, now + EntitlementRules.GRACE_MS + 1, false)
+        assertTrue(PaidGate.locked(true, signedOut))
+        assertTrue(PaidGate.locked(true, locked))
+        assertTrue(PaidGate.locked(true, expired))
+        assertFalse(PaidGate.locked(true, unlocked))
+        for (access in listOf(signedOut, locked, unlocked, expired)) {
+            assertFalse(PaidGate.locked(false, access))
+        }
+    }
+
     @Test fun serverResponsesMapToChecks() {
         val ok = ServerEntitlementProvider.interpret(200, JSONObject("""{"products":["aureahyper_lifetime"],"checkedAt":5}"""))
         assertEquals(EntitlementCheck.Granted(setOf(product), 5), ok)
@@ -81,7 +103,10 @@ class HyperGateTest {
         val restore = HyperPreset.Restore.recipe()
         assertTrue(restore.denoise > 0f && restore.deblock && restore.deinterlace == 1 && restore.upscale == 2 && restore.face)
         assertEquals(4, HyperPreset.Sharper.recipe(4).upscale)
-        assertEquals(2, HyperPreset.Sharper.recipe().upscale)
+        assertEquals(2, HyperPreset.Sharper.recipe(2).upscale)
+        assertEquals(0, HyperPreset.Sharper.recipe().upscale)
+        assertEquals(2, HyperPreset.Enchance.recipe().upscale)
+        assertEquals(HyperUpscaleMode.Enchance, HyperPreset.Enchance.recipe().upscaleMode)
         assertEquals(60.0, HyperPreset.Fps60.recipe().targetFps, 0.0)
         assertEquals(8, HyperPreset.SlowMotion.recipe(8).slowMotion)
         assertEquals(HyperUpscaleMode.Anime, HyperPreset.Anime.recipe().upscaleMode)

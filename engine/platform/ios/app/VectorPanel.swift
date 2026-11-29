@@ -2,18 +2,38 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Pedido de aba ao abrir o painel Vetor (par do `VectorRequest` do Android); lido e limpo ao aparecer.
+enum VectorPanelRequest {
+    /// A aba Operadores (a 6ª).
+    static let operators = 5
+    @MainActor static var tab: Int?
+}
+
+/// Redesenho de 13/11/2026 (`VECTOR_MASK_AM.md` §3.2; par do VectorPanel.kt): o painel Vetor de 7
+/// abas de texto foi dividido como na referência, um assunto por tela, na moldura comum:
+/// `.fill` = Cor e preenchimento do vetor; `.stroke` = Borda e sombra › Traço do vetor (o
+/// BorderShadowPanel hospeda, com as abas dele); `.paths` = Caminhos e operadores, com as abas de
+/// ícone Forma · Caminho · Operadores · Grupo. Os pontos se editam no Editar pontos.
+enum VectorFace { case fill, stroke, paths }
+
 struct VectorPanel: View {
     @EnvironmentObject private var model: AureaModel
+    var face: VectorFace = .paths
+    /// As abas de quem hospeda (Borda e sombra › Traço do vetor).
+    var hostTabs: [PanelTab]? = nil
+    var hostSelected: String? = nil
+    var onHostTab: ((String) -> Void)? = nil
     @State private var groups: [[String: Any]] = []
-    @State private var tab = 0
+    @State private var tab = "shape"
     @State private var selected = -1
     @State private var adding = false
-    @State private var advanced = Set<Int>()
+    @State private var advanced = Set<String>()
     @State private var pathFlags = 0
     @State private var addingModifier = false
     @State private var collapsedModifiers = Set<Int>()
-    /// VectorParam: 21 valores (o 20 é a escala Y do repetidor, v6) + bits animados + bits com keyframe.
-    private static let paramCount = 21
+    /// VectorParam do motor: 27 valores (o 20 é a escala Y do repetidor, v6; 21..26 = traço/vão 1..3,
+    /// que este painel não mostra) + bits animados + bits com keyframe (ids 0..23).
+    private static let paramCount = 27
     /// Operadores de caminho: id = modBase + operador × modParams + parâmetro (vector_modifier_param do motor).
     private static let modBase = 0x10000
     private static let modParams = 16
@@ -21,7 +41,13 @@ struct VectorPanel: View {
     private static let modifierNames = ["ae_shapeop_offset", "ae_shapeop_pucker", "ae_shapeop_roughen", "ae_shapeop_wiggle_paths",
                                         "ae_shapeop_round_corners", "ae_shapeop_twist", "ae_shapeop_zigzag", "ae_shapeop_wiggle_transform"]
     private var pathKinds: [String] { ["ios_vector_free_path", "panel_retangulo", "panel_elipse", "editor_poligono", "editor_estrela"].map { AureaText.t($0) } }
-    private var tabs: [String] { ["target_shape", "panel_preenchimento", "panel_borda", "panel_caminho", "panel_transformar", "ios_vector_operators", "panel_efeitos"].map { AureaText.t($0) } }
+    private var ownTabs: [PanelTab] {
+        guard face == .paths else { return [] }
+        return [PanelTab(id: "shape", label: AureaText.t("target_shape"), glyph: CupertinoGlyph.Pencil),
+                PanelTab(id: "path", label: AureaText.t("panel_caminho"), glyph: CupertinoGlyph.Scribble),
+                PanelTab(id: "operators", label: AureaText.t("ios_vector_operators"), glyph: CupertinoGlyph.Wrench),
+                PanelTab(id: "group", label: AureaText.t("panel_transformar"), glyph: CupertinoGlyph.Move)]
+    }
     private var id: Int64 { model.primarySelection ?? 0 }
     private var group: [String: Any] { groups.indices.contains(Int(model.vectorGroup)) ? groups[Int(model.vectorGroup)] : [:] }
     private var params: [Float] { floats(group["params"]) }
@@ -44,47 +70,59 @@ struct VectorPanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PanelHeader(title: AureaText.t("panel_vetor")) { model.panel = .none }
-            HStack(spacing: 0) {
-                LeftRail(keyframeLook: railLook, onKeyframe: canKey ? toggleKey : nil, onBack: { model.panel = .none })
-                VStack(spacing: 0) {
-                    pathPicker
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(tabs.indices, id: \.self) { n in
-                                VectorChip(tabs[n], selected: tab == n, bold: true, horizontal: 14) { tab = n; selected = -1 }
-                            }
-                        }.padding(.horizontal, 6).padding(.vertical, 6)
-                    }.frame(height: 48)
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 0) {
-                            if group.isEmpty { hint("panel_esta_camada_ainda_nao_tem_grupos") }
-                            else {
-                                switch tab {
-                                case 0: shapeTab
-                                case 1: fillTab
-                                case 2: strokeTab
-                                case 3: pathTab
-                                case 4: transformTab
-                                case 5: operatorsTab
-                                default:
-                                    VectorAction("panel_abrir_efeitos_camada", detail: "panel_desfoque_brilho_cor_outros_efeitos_aplicados") { model.openPanel(.effects) }.padding(.top, 8)
-                                }
-                            }
-                        }.padding(.leading, 4).padding(.trailing, 10).padding(.bottom, 16)
+        PanelFrame(rail: PanelRail(onBack: { model.panel = .none }, keyframeLook: railLook, onKeyframe: canKey ? toggleKey : nil),
+                   tabs: hostTabs ?? ownTabs, selectedTab: hostSelected ?? tab,
+                   onTab: { id in if let onHostTab { onHostTab(id) } else { tab = id; selected = -1 } }) {
+            VStack(alignment: .leading, spacing: 0) {
+                pathPicker
+                if group.isEmpty { hint("panel_esta_camada_ainda_nao_tem_grupos") }
+                else {
+                    switch face {
+                    case .fill: fillTab
+                    case .stroke: strokeTab
+                    case .paths:
+                        switch tab {
+                        case "path": pathTab
+                        case "operators":
+                            DrawingProgressActionView()
+                            VectorOrderView(layer: id, revision: model.status.modelRevision, onEdit: refresh)
+                            operatorsTab
+                        case "group": transformTab
+                        default: shapeTab
+                        }
                     }
                 }
+            }.padding(.leading, 4).padding(.trailing, 10).padding(.bottom, 16)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(face == .fill ? "vector.fill" : face == .stroke ? "vector.stroke" : "vector.paths")
+        }.foregroundStyle(AureaColors.text)
+            .onAppear {
+                // Pedido de aba (índices antigos: 0 Forma, 3 Caminho, 4 Transformar, 5 Operadores).
+                if let requested = VectorPanelRequest.tab {
+                    switch requested {
+                    case 3: tab = "path"
+                    case 4: tab = "group"
+                    case VectorPanelRequest.operators: tab = "operators"
+                    default: tab = "shape"
+                    }
+                    selected = -1; VectorPanelRequest.tab = nil
+                }
+                load()
             }
-        }.foregroundStyle(AureaColors.text).background(AureaColors.editorPanel)
-            .onAppear(perform: load).onChange(of: model.status.modelRevision) { _ in load() }
-            .onChange(of: model.status.playhead) { _ in load() }
+            .onChange(of: model.status.modelRevision) { _ in load() }
+            .onChange(of: model.status.playhead) { _ in if model.status.playing == 0 { load() } }
+            .onChange(of: model.status.playing) { playing in if playing == 0 { load() } }
             .onChange(of: id) { _ in selected = -1; load() }
             .onChange(of: model.vectorGroup) { _ in selected = -1; collapsedModifiers.removeAll(); model.selectedMaskPoint = nil; load() }
             .onChange(of: model.vectorPath) { _ in selected = -1; model.selectedMaskPoint = nil; load() }
     }
 
-    private var pathPicker: some View {
+    /// Os chips de caminho. Preenchimento e Traço: só com 2+ caminhos e sem "+"; o "+" (formas de
+    /// caminho) fica em Caminhos e operadores.
+    @ViewBuilder private var pathPicker: some View {
+        if face == .paths || groups.reduce(0, { $0 + (($1["paths"] as? [[NSNumber]])?.count ?? 0) }) >= 2 { pathChips }
+    }
+    private var pathChips: some View {
         VStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -99,7 +137,9 @@ struct VectorPanel: View {
                             }
                         }
                     }
-                    VectorChip(AureaText.t(adding ? "panel_fechar" : "panel_adicionar"), selected: adding) { adding.toggle() }
+                    if face == .paths {
+                        VectorChip(AureaText.t(adding ? "panel_fechar" : "panel_adicionar"), selected: adding) { adding.toggle() }
+                    }
                 }.padding(.vertical, 4)
             }
             if adding {
@@ -488,7 +528,8 @@ struct VectorPanel: View {
         return Int(params[Self.paramCount + 1]) & (1 << n) != 0 ? .keyHere : Int(params[Self.paramCount]) & (1 << n) != 0 ? .animated : .none
     }
     private func load() {
-        groups = model.engine.vectorGroups(id)
+        let next = model.engine.vectorGroups(id)
+        if !NSArray(array: next).isEqual(to: groups) { groups = next }
         if model.vectorGroup >= UInt32(groups.count) { model.vectorGroup = UInt32(max(0, groups.count - 1)) }
         if model.vectorPath >= UInt32(paths.count) { model.vectorPath = UInt32(max(0, paths.count - 1)) }
         let state = model.engine.vectorPath(id, group: model.vectorGroup, path: model.vectorPath)
@@ -517,6 +558,120 @@ struct VectorPanel: View {
     private func addGroup(_ kind: Int) {
         let created = model.engine.addVectorGroup(id, kind: UInt32(kind))
         if created >= 0 { model.vectorGroup = UInt32(created); model.vectorPath = 0; if kind == 0 { EditPointsState.shared.reset(); model.openPanel(.editPoints) } }; refresh()
+    }
+}
+
+private struct VectorOrderView: View {
+    private struct Item {
+        let group: [UInt32]
+        let kind: Int
+        let ordinal: UInt32
+        let position: UInt32
+        let name: String?
+    }
+
+    @EnvironmentObject private var model: AureaModel
+    let layer: Int64
+    let revision: UInt32
+    let onEdit: () -> Void
+    @State private var expanded = false
+    @State private var closedGroups: Set<[UInt32]> = []
+    @State private var items: [Item] = []
+    @State private var moveFailed = false
+
+    private let labels = ["panel_caminho", "panel_preenchimento_6e8f", "panel_traco",
+                          "motion_vector_trim", "motion_vector_repeat", "panel_juntar_caminhos_grupo",
+                          "edt_vec_operators", "editor_grupo"]
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            if moveFailed {
+                Text(AureaText.t("motion_vector_move_unavailable")).font(.aurea(size: 12))
+                    .foregroundStyle(AureaColors.muted)
+            }
+            let siblings = Dictionary(grouping: items.indices, by: { items[$0].group })
+            ForEach(items.indices, id: \.self) { index in
+                let item = items[index]
+                if !closedGroups.contains(where: { item.group.starts(with: $0) }) {
+                    itemRow(item, index: index, siblings: siblings[item.group] ?? [])
+                }
+            }
+        } label: {
+            Text(AureaText.t("motion_vector_order"))
+                .accessibilityHint(AureaText.t("motion_vector_order_hint"))
+        }
+        .tint(AureaColors.accent)
+        .padding(.vertical, 8)
+        .onChange(of: expanded) { if $0 { load() } }
+        .onChange(of: revision) { _ in if expanded { load() } }
+        .onChange(of: layer) { _ in
+            closedGroups.removeAll(); moveFailed = false
+            if expanded { load() }
+        }
+        .accessibilityIdentifier("vector.order")
+    }
+
+    private func itemRow(_ item: Item, index: Int, siblings: [Int]) -> some View {
+        let name = item.name.flatMap { $0.isEmpty ? nil : $0 }
+        let label = name ?? "\(AureaText.t(labels.indices.contains(item.kind) ? labels[item.kind] : "edt_vec_operators")) \(item.ordinal + 1)"
+        let group = item.group + [item.ordinal]
+        let rank = siblings.firstIndex(of: index) ?? -1
+        return HStack {
+            if item.kind == 7 {
+                Button {
+                    if closedGroups.contains(group) { closedGroups.remove(group) }
+                    else { closedGroups.insert(group) }
+                } label: {
+                    Label(label, systemImage: closedGroups.contains(group) ? "chevron.right" : "chevron.down")
+                }.buttonStyle(.plain)
+            } else {
+                Text(label)
+            }
+            Spacer()
+            if !item.group.isEmpty {
+                moveButton(item, label: label, target: rank > 0 ? items[siblings[rank - 1]] : nil, up: true)
+                moveButton(item, label: label, target: rank >= 0 && rank + 1 < siblings.count ? items[siblings[rank + 1]] : nil, up: false)
+            }
+        }
+        .font(.aurea(size: 13))
+        .padding(.leading, CGFloat(min(item.group.count, 5) * 12))
+    }
+
+    private func moveButton(_ item: Item, label: String, target: Item?, up: Bool) -> some View {
+        Button {
+            guard let target else { return }
+            moveFailed = !model.engine.moveVectorTreeItem(layer, group: item.group.map { NSNumber(value: $0) },
+                                                        from: item.position, to: target.position)
+            if !moveFailed { onEdit(); load() }
+        } label: {
+            Image(systemName: up ? "arrow.up" : "arrow.down").frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .disabled(target == nil)
+        .accessibilityLabel(AureaText.t(up ? "motion_move_up" : "motion_move_down", label))
+    }
+
+    private func load() {
+        let tree = model.engine.vectorTree(layer)
+        let data = (tree["rows"] as? [NSNumber] ?? []).map(\.uint32Value)
+        let names = (tree["names"] as? String ?? "").components(separatedBy: "\n")
+        guard data.count >= 2, data[0] == 1 else { items = []; return }
+        var ancestors: [UInt32] = []
+        var result: [Item] = []
+        var offset = 2
+        var nameIndex = 0
+        for _ in 0..<min(Int(data[1]), (data.count - 2) / 6) {
+            guard data.count - offset >= 6 else { break }
+            let depth = Int(data[offset]), kind = Int(data[offset + 1])
+            let ordinal = data[offset + 2], position = data[offset + 3], fields = Int(data[offset + 5])
+            guard depth <= ancestors.count, fields <= data.count - offset - 6 else { break }
+            ancestors = Array(ancestors.prefix(depth))
+            result.append(Item(group: ancestors, kind: kind, ordinal: ordinal, position: position,
+                               name: kind == 7 && nameIndex < names.count ? names[nameIndex] : nil))
+            if kind == 7 { ancestors.append(ordinal); nameIndex += 1 }
+            offset += 6 + fields
+        }
+        items = result
     }
 }
 

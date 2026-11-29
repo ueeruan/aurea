@@ -24,6 +24,7 @@ class EffectPickerLogicTest {
     private val toneByKey = fx("aurea.audio.tone", "Gerador", "Áudio")
     private val toneByName = fx("aurea.audio.qualquer", "Tom", "Áudio")
     private val catalog = listOf(gaussian, lens, glow, vhs, reverb, toneByKey, toneByName)
+    private val rasterFlags = listOf(1, 2, 4, 5, 12).fold(0) { mask, kind -> mask or (1 shl (8 + kind)) }
 
     @Test
     fun categoryIdsAreStableSlugsWithoutAccents() {
@@ -60,7 +61,7 @@ class EffectPickerLogicTest {
 
     @Test
     fun rasterExtrusionUsesThe3dGroupAndOnlyOffersRasterLayers() {
-        val extrusion = fx("aurea.generate.raster_extrude", "Extrusão 3D", "Gerar")
+        val extrusion = fx("aurea.generate.raster_extrude", "Extrusão 3D", "Gerar").copy(flags = rasterFlags)
         assertEquals(EffectGroup.ThreeD, effectGroupOf(extrusion))
         val choices = listOf(glow, extrusion)
         for (kind in listOf(1, 2, 4, 5, 12)) {
@@ -69,6 +70,19 @@ class EffectPickerLogicTest {
         for (kind in listOf(0, 3, 6, 7, 8, 9, 10, 11)) {
             assertEquals(listOf(glow), pickableEffects(choices, layerHasAudio = true, layerKind = kind))
         }
+    }
+
+    @Test
+    fun modelOnlyEffectsHonorTheNativeCatalogFlags() {
+        val modelMask = 1 shl (8 + 10)
+        val part = fx("aurea.3d.part_transform", "Animar parte 3D", "3D").copy(flags = modelMask)
+        val text = fx("aurea.text3d.layout", "Text 3D Layout", "3D").copy(flags = modelMask or 2)
+        val shape = fx("aurea.shape3d.layout", "Shape 3D Layout", "3D").copy(flags = modelMask or 4)
+        val choices = listOf(glow, part, text, shape)
+        assertEquals(listOf(glow), pickableEffects(choices, false, 5))
+        assertEquals(listOf(glow, part), pickableEffects(choices, false, 10, false, false))
+        assertEquals(listOf(glow, part, text), pickableEffects(choices, false, 10, true, false))
+        assertEquals(listOf(glow, part, shape), pickableEffects(choices, false, 10, false, true))
     }
 
     @Test
@@ -237,7 +251,8 @@ class EffectPickerLogicTest {
         // Rastreio de câmera só para vídeo (tipo 1).
         assertTrue(EffectTool.CameraTrack in pickableTools(1))
         assertFalse(EffectTool.CameraTrack in pickableTools(4))
-        assertTrue(EffectTool.Captions in pickableTools(4) && EffectTool.Mask in pickableTools(4))
+        assertFalse(EffectTool.Captions in pickableTools(4))
+        assertTrue(EffectTool.Mask in pickableTools(4))
     }
 
     @Test
@@ -246,7 +261,7 @@ class EffectPickerLogicTest {
         val title = fx("aurea.text.animator", "Animador", "Text")
         assertEquals(title, groupBannerEntry(EffectGroup.Text, listOf(captions, title)))
         assertEquals(null, groupBannerEntry(EffectGroup.Text, listOf(captions)))
-        val radial = fx("aurea.blur.radial", "Radial", "Desfoque")
+        val radial = fx("aurea.blur.radial_blur_reference", "Radial", "Desfoque")
         assertEquals(radial, groupBannerEntry(EffectGroup.Blur, listOf(gaussian, radial)))
     }
 
@@ -285,12 +300,11 @@ class EffectPickerLogicTest {
     fun groupRowKeysNeverCollideWithTheFixedHomeKeys() {
         // Regressão 0.3.0: com um plugin instalado, a linha que começava no grupo
         // "plugins" usava a chave "plugins", a mesma da porta, e o app fechava.
-        val fixed = setOf(HOME_RECOMMENDED_KEY, HOME_QUICK_KEY, HOME_CATEGORIES_HEADER_KEY, EMPTY_ITEM_KEY, PLUGIN_DOOR_KEY, "plugins")
+        val fixed = setOf(HOME_RECOMMENDED_KEY, HOME_QUICK_KEY, HOME_CATEGORIES_HEADER_KEY, EMPTY_ITEM_KEY, "plugins")
         val rows = EffectGroup.entries.chunked(2) + EffectGroup.entries.chunked(1) +
             EffectGroup.entries.drop(1).chunked(2)
         val keys = rows.map(::groupRowKey)
         keys.forEach { assertFalse("chave $it colide com uma chave fixa", it in fixed) }
-        assertTrue(EffectGroup.entries.none { it.id == PLUGIN_DOOR_KEY })
         // Cada arranjo de linhas tem chaves únicas entre si.
         listOf(EffectGroup.entries.chunked(2), EffectGroup.entries.drop(1).chunked(2)).forEach { layout ->
             val k = layout.map(::groupRowKey)
@@ -315,12 +329,11 @@ class EffectPickerLogicTest {
                 val keys = rows.map { it.key }
                 assertEquals("chave repetida na tela inicial: $keys", keys.size, keys.toSet().size)
                 assertTrue(keys.none { it == "plugins" })
-                assertEquals(PLUGIN_DOOR_KEY, keys.last())
                 // Toda chave tem prefixo de tipo.
                 assertTrue(keys.all { it.substringBefore(':') in setOf("section", "header", "category", "action") })
                 // Todo grupo aparece numa linha, uma vez.
                 val shown = rows.filterIsInstance<BrowserHomeRow.Categories>().flatMap { it.groups }
-                assertEquals(groups.map { it.first }, shown)
+                assertEquals(groups.map { it.first }.filter { it != EffectGroup.Plugins }, shown)
             }
             // A grade de cada categoria (com a linha "vazio") e a busca: chaves únicas.
             groups.forEach { (_, entries) ->
@@ -330,8 +343,8 @@ class EffectPickerLogicTest {
             val pluginKeys = plugins.map { pluginItemKey("aurea_test." + it.name) }
             assertEquals(pluginKeys.size, pluginKeys.toSet().size)
         }
-        // As famílias de chave não se cruzam: o grupo "plugins", a porta e um plugin chamado "plugins".
-        val mixed = listOf(groupRowKey(listOf(EffectGroup.Plugins)), PLUGIN_DOOR_KEY, pluginItemKey("plugins"),
+        // As famílias de chave não se cruzam, mesmo com um plugin chamado "plugins".
+        val mixed = listOf(groupRowKey(listOf(EffectGroup.Plugins)), pluginItemKey("plugins"),
             tagItemKey("plugins"), effectItemKey(effectTypeId("plugins")), EMPTY_ITEM_KEY)
         assertEquals(mixed.size, mixed.toSet().size)
         // Grupo repetido por engano não repete a linha.
@@ -354,15 +367,35 @@ class EffectPickerLogicTest {
     @Test
     fun groupOrderIsTheReferenceThenAureaExtrasThenOther() {
         assertEquals(
+            // Funções do AUREA (13/11/2026): "Funções do Aurea" é o primeiro ladrilho.
             listOf(
-                "color_light", "draw_edge", "blur", "distort", "procedural", "3d", "motion", "repeat", "matte",
-                "visibility", "text", "stylize", "glitch", "time", "audio", "utility", "plugins", "other",
+                "aurea_tools",
+                "color_light", "halos_reflections", "draw_edge", "blur", "distort", "procedural", "3d",
+                "motion", "repeat", "matte", "visibility", "text", "stylize", "video_film",
+                "glitch", "time", "audio", "utility", "plugins", "other",
             ),
             EffectGroup.entries.map { it.id },
         )
         val captions = toolCatalogEntry(EffectTool.Captions, "Legendas")
         val groups = groupEntries(listOf(vhs, captions, glow)).map { it.first }
         assertEquals(listOf(EffectGroup.ColorLight, EffectGroup.Text, EffectGroup.Glitch), groups)
+    }
+
+    @Test
+    fun revisedEffectsAppearInTheirDedicatedGroups() {
+        val aura = fx("aurea.light.spectral_aura", "Aura espectral", "Luz")
+        val tape = fx("aurea.stylize.analog_tape_damage", "Degradação de fita VHS", "Glitch")
+        val repeat = fx("aurea.distort.repeated_transform", "Transformações múltiplas", "Distorcer")
+        assertEquals(
+            listOf(
+                EffectGroup.ColorLight to listOf(glow),
+                EffectGroup.HalosReflections to listOf(aura),
+                EffectGroup.Repeat to listOf(repeat),
+                EffectGroup.VideoFilm to listOf(tape),
+                EffectGroup.Glitch to listOf(vhs),
+            ),
+            groupEntries(listOf(tape, repeat, vhs, aura, glow)),
+        )
     }
 
     @Test
@@ -386,7 +419,7 @@ class EffectPickerLogicTest {
         val newAudio = EffectCatalogEntry(typeId = effectTypeId("aurea.audio.novo"), effectClass = 0, paramCount = 0,
             name = "Eco novo", category = "Áudio", flags = 1)
         val extrusion = EffectCatalogEntry(typeId = effectTypeId("aurea.generate.raster_extrude"), effectClass = 0, paramCount = 0,
-            name = "Extrusão", category = "Gerar", flags = 1)
+            name = "Extrusão", category = "Gerar", flags = rasterFlags or 1)
         val all = listOf(vhs, newAudio, extrusion)
         assertEquals(listOf(vhs), recommendedEffects(all, layerKind = 3, applied = emptyList(), layerHasAudio = false))
         assertEquals(listOf(vhs, newAudio, extrusion), recommendedEffects(all, layerKind = 1, applied = emptyList(), layerHasAudio = true))

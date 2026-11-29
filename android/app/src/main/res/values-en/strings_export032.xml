@@ -4,7 +4,7 @@
     <string name="export_note_blur_reduced">Motion blur used fewer samples in some frames (this device\'s memory or GPU limit).</string>
     <string name="export_note_resolution_capped">Exported at the largest size this device supports.</string>
     <string name="export_note_environment_fallback">The 3D environment HDR image did not fit in memory: the neutral environment was used.</string>
-    <string name="export_note_model_fallback">A 3D model used the preview quality (the Original version did not fit in memory).</string>
+    <string name="export_note_model_fallback">A 3D model was exported at preview quality.</string>
     <string name="export_service_channel">Video export</string>
     <string name="export_service_title">Exporting the video</string>
     <string name="export_service_preparing">Preparing…</string>

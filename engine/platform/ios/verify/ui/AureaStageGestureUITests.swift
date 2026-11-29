@@ -278,20 +278,21 @@ import UIKit
         XCTAssertEqual(initial.count, 6)
         XCTAssertEqual(initial[1], 181, accuracy: 0.001)
         XCTAssertEqual(initial[2], 45, accuracy: 0.001)
+        // F10: the scene opens Project settings on "Preview & render", where the
+        // composition shutter lives as one flat list (no Advanced group).
+        XCTAssertTrue(element("projectSettings").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["projectSettings.tab.render"].firstMatch.isSelected)
         let shutter = app.descendants(matching: .any)["motionblur.shutter"].firstMatch
         XCTAssertTrue(shutter.waitForExistence(timeout: 5))
         XCTAssertTrue((shutter.value as? String ?? "").contains("°"))
-        let advanced = app.buttons["motionblur.advanced"].firstMatch
-        XCTAssertTrue(advanced.waitForExistence(timeout: 5)); advanced.tap()
+        XCTAssertFalse(app.buttons["motionblur.advanced"].exists)
         let center = app.buttons["motionblur.center"].firstMatch
         XCTAssertTrue(center.waitForExistence(timeout: 5))
-        // A DisclosureGroup also exposes its label as a StaticText child.
-        // Count actionable controls: expanded buttons must keep distinct IDs.
-        for identifier in ["advanced", "phase", "center", "samples", "adaptive"] {
-            XCTAssertEqual(app.buttons
+        for identifier in ["phase", "samples", "adaptive", "center"] {
+            XCTAssertEqual(app.descendants(matching: .any)
                 .matching(identifier: "motionblur.\(identifier)").count, 1, identifier)
         }
-        if !center.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        if !center.isHittable { try bringIntoView(center, scrolling: element("projectSettings")) }
         center.tap()
         let changed = try awaitSnapshot("Center places the shutter around the frame") {
             ($0.motionBlurSettings?.count ?? 0) == 6 && abs($0.motionBlurSettings![2] + 90.5) < 0.001
@@ -379,6 +380,11 @@ import UIKit
             .press(forDuration: 0.05, thenDragTo: surface.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)))
         _ = try awaitSnapshot("The stroke reaches the engine") { ($0.modelRevision ?? 0) > revision }
         XCTAssertEqual(try snapshot().layerCount, before.layerCount, "Strokes are groups of the same drawing layer")
+        let animate = app.buttons["draw.progress.open"].firstMatch
+        XCTAssertTrue(animate.waitForExistence(timeout: 5))
+        animate.tap()
+        let progress = effectCardId("aurea.draw.drawing_progress")
+        XCTAssertTrue(app.descendants(matching: .any)["effects.settings.\(progress)"].firstMatch.waitForExistence(timeout: 5))
     }
     func testEditPointsModeSegmentAndTrackpadPlacePoints() throws {
         _ = try launch("content-points")
@@ -466,16 +472,13 @@ import UIKit
         XCTAssertTrue(field.waitForExistence(timeout: 5)); field.tap(); field.typeText("3D Extrusion")
         let result = app.buttons["effects.result.\(effectCardId("aurea.generate.raster_extrude"))"].firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 5) && result.isHittable); result.tap()
-        // Omega: o resultado abre o detalhe; a linha do efeito base adiciona.
-        let base = app.buttons["effects.detail.variant.\(effectCardId("aurea.generate.raster_extrude"))"].firstMatch
-        XCTAssertTrue(base.waitForExistence(timeout: 5)); base.tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: field)], timeout: 8), .completed)
         let initial = try awaitSnapshot("The extrusion card adds its real native effect") { $0.effectCount == 1 && ($0.rasterDepth ?? -1) >= 0 }
         let effect = try XCTUnwrap(initial.rasterEffectId)
         let depth = try XCTUnwrap(initial.rasterDepth)
         XCTAssertEqual(depth, 32, accuracy: 0.001)
-        // Omega efeitos (P0-2/P0-3): o 1º efeito da camada abre os controles sozinho,
-        // sobre a lista; a profundidade é régua (ou slider, pelo controle do motor).
+        let row = app.descendants(matching: .any)["effects.expand.\(effectCardId("aurea.generate.raster_extrude"))"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5)); row.tap()
         let ruler = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR identifier == %@",
             "effects.ruler.\(effect).0", "effects.slider.\(effect).0")).firstMatch
         let stack = app.descendants(matching: .any)["effects.settings.\(effectCardId("aurea.generate.raster_extrude"))"].firstMatch
@@ -608,6 +611,18 @@ import UIKit
         XCTAssertTrue(edit.waitForExistence(timeout: 5))
         edit.tap()
         XCTAssertTrue(app.staticTexts["[540, 515]"].exists || app.textViews.firstMatch.waitForExistence(timeout: 5))
+        let close = app.buttons["expression.close"]
+        let apply = app.buttons["expression.apply"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(apply.exists)
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText(" ")
+        XCTAssertTrue(close.isHittable)
+        XCTAssertTrue(apply.isHittable)
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }
 
     func testPausedPreviewPreparesFutureFramesBeforePlay() throws {
@@ -753,19 +768,20 @@ import UIKit
 
     func testMaskOpacityOpensItsOwnAnimatedCurve() throws {
         _ = try launch("mask-animation")
-        let border = app.buttons["3 Border"].firstMatch
+        // Redesenho (13/11/2026): a máscara aberta tem abas Forma · Modo · Borda; na Borda,
+        // tocar no rótulo escolhe a linha e a Curva do trilho abre a curva dela.
+        let border = app.buttons["panel.tab.2"].firstMatch
         XCTAssertTrue(border.waitForExistence(timeout: 5)); border.tap()
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES %@", "mask\\.[0-9]+\\.param\\.2")).firstMatch
-        let scroll = app.scrollViews["mask.scroll"].firstMatch
+        let scroll = app.scrollViews.firstMatch
         for _ in 0..<6 {
             if row.exists && row.isHittable { break }
             scroll.swipeUp()
         }
         XCTAssertTrue(row.isHittable)
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap()
-        let curve = app.buttons.matching(NSPredicate(format: "identifier MATCHES %@", "mask\\.[0-9]+\\.curve\\.2")).firstMatch
+        let curve = app.buttons["panel.rail.curve"].firstMatch
         XCTAssertTrue(curve.waitForExistence(timeout: 5))
-        if !curve.isHittable { scroll.swipeUp() }
         XCTAssertTrue(curve.isEnabled); curve.tap()
         let opened = try awaitSnapshot("Mask opacity has its own editable curve") { $0.curveProperty == 43 && $0.curveParam == 2 }
         XCTAssertEqual(opened.curveKeys.count, 2)
@@ -1322,13 +1338,15 @@ import UIKit
         let search = app.buttons["effects.search"].firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5)); XCTAssertTrue(search.isHittable)
         XCTAssertGreaterThanOrEqual(search.frame.height, 44)
-        // Os Recomendados ficam no topo.
-        XCTAssertTrue(app.descendants(matching: .any)["effects.featured"].firstMatch.waitForExistence(timeout: 5))
-        // Os ladrilhos de categoria ficam embaixo (grade preguiçosa).
         let home = app.scrollViews["effects.home"].firstMatch
         let first = app.buttons["effects.category.color_light"].firstMatch
         for _ in 0..<6 where !(first.exists && first.isHittable) && home.exists { home.swipeUp() }
         XCTAssertTrue(first.exists); XCTAssertGreaterThanOrEqual(first.frame.height, 44)
+        for _ in 0..<4 { home.swipeUp() }
+        app.buttons["effects.plugins"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["plugins.install"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["effects.tab.catalog"].firstMatch.tap()
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
 
         // Busca: o campo abre focado acima do teclado; um toque no resultado adiciona.
         search.tap()
@@ -1339,23 +1357,20 @@ import UIKit
         let result = app.buttons["effects.result.\(deepGlow)"].firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 5))
         result.tap()
-        // O resultado abre o detalhe; a linha do efeito base adiciona e fecha.
-        let deepBase = app.buttons["effects.detail.variant.\(deepGlow)"].firstMatch
-        XCTAssertTrue(deepBase.waitForExistence(timeout: 5)); deepBase.tap()
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: field)
         XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 8), .completed)
         _ = try awaitSnapshot("One tap on a search result adds the effect") { $0.effectCount == 1 }
 
-        // Omega efeitos (P0-2/P0-3): o 1º efeito da camada abre os controles sozinho,
-        // sobre a lista (a tela de adicionar fecha).
         let leftCatalog = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: addTab)
         XCTAssertEqual(XCTWaiter.wait(for: [leftCatalog], timeout: 5), .completed)
-        XCTAssertTrue(app.descendants(matching: .any)["effects.settings.\(deepGlow)"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["effects.more.\(deepGlow)"].firstMatch.waitForExistence(timeout: 5))
-        // Tocar no cabeçalho fecha os controles e a lista volta.
+        let row = app.descendants(matching: .any)["effects.expand.\(deepGlow)"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let settings = app.descendants(matching: .any)["effects.settings.\(deepGlow)"].firstMatch
+        XCTAssertFalse(settings.exists)
+        row.tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
         let header = app.descendants(matching: .any)["effects.settings.header"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 5)); header.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["effects.expand.\(deepGlow)"].firstMatch.waitForExistence(timeout: 5))
 
         // O "+ Adicionar efeito" da lista leva de volta ao catálogo, com o recente à vista.
         let stack = app.scrollViews["aurea.effects.stack"].firstMatch
@@ -1381,8 +1396,6 @@ import UIKit
         for _ in 0..<8 where !(vhs.exists && vhs.isHittable) { grid.swipeUp() }
         XCTAssertTrue(vhs.waitForExistence(timeout: 5))
         vhs.tap()
-        let vhsBase = app.buttons["effects.detail.variant.\(effectCardId("aurea.glitch.vhs"))"].firstMatch
-        XCTAssertTrue(vhsBase.waitForExistence(timeout: 5)); vhsBase.tap()
         _ = try awaitSnapshot("One tap on a grid card adds the effect") { $0.effectCount == 2 }
         // Omega efeitos (P0-2): com um efeito já na camada, o novo entra no FIM da
         // lista, que continua fechada.
@@ -1451,8 +1464,7 @@ import UIKit
         attach("After undo added shape", stage.value as? String ?? "missing")
     }
 
-    /// 0.3.3 barra: a pílula de 5 categorias; o "+" abre a grade 4 × 2 com as 8
-    /// categorias e vira o "X", que fecha; cada ladrilho abre o seu destino.
+    /// A barra e o "+" oferecem conjuntos distintos de categorias.
     func testAddBarPlusOpensTheGridAndTheXClosesIt() throws {
         _ = try launch("layer-dock")
         app.buttons["Back (clear the selection)"].firstMatch.tap()
@@ -1464,15 +1476,18 @@ import UIKit
         }
         let more = app.buttons["addBar.more"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
-        for name in ["Shape", "Media", "Audio", "Text", "TextPresets", "Element", "Model3D", "Draw"] {
+        for name in ["TextPresets", "Model3D", "Draw", "Vector"] {
             XCTAssertTrue(app.buttons["addBar.grid.\(name)"].firstMatch.waitForExistence(timeout: 5), "grid \(name)")
+        }
+        for name in ["Shape", "Media", "Audio", "Text", "Element"] {
+            XCTAssertFalse(app.buttons["addBar.grid.\(name)"].firstMatch.exists, "duplicate \(name)")
         }
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Add bar grid"; shot.lifetime = .keepAlways; self.add(shot)
         let close = app.buttons["addBar.close"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 5) && close.isHittable); close.tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
-                                             object: app.buttons["addBar.grid.Shape"].firstMatch)
+                                             object: app.buttons["addBar.grid.Model3D"].firstMatch)
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
         // 3D pela grade abre a grade de objetos 3D.
         XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
@@ -1481,6 +1496,11 @@ import UIKit
         XCTAssertTrue(app.buttons["add.model3d.shapes"].firstMatch.waitForExistence(timeout: 5))
         let opened = XCTAttachment(screenshot: app.screenshot())
         opened.name = "Add bar with 3D open"; opened.lifetime = .keepAlways; self.add(opened)
+        app.buttons["add.close"].firstMatch.tap()
+        XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
+        let vector = app.buttons["addBar.grid.Vector"].firstMatch
+        XCTAssertTrue(vector.waitForExistence(timeout: 5)); vector.tap()
+        XCTAssertTrue(app.buttons["add.vector.rect"].firstMatch.waitForExistence(timeout: 5))
     }
 
     /// Presets de texto de volta (2026-10-03): a categoria ao lado do Texto
@@ -1608,6 +1628,14 @@ import UIKit
             let panel = app.otherElements["curve.panel"].firstMatch
             XCTAssertTrue(panel.waitForExistence(timeout: 5))
             XCTAssertLessThanOrEqual(panel.frame.height, 281)
+            let play = app.buttons["transport.play"].firstMatch
+            XCTAssertTrue(play.exists && play.isHittable)
+            XCTAssertFalse(panel.frame.intersects(play.frame), "The curve panel must leave the playback control clear")
+            let playPoint = coordinate(CGPoint(x: play.frame.midX, y: play.frame.midY))
+            playPoint.tap()
+            _ = try awaitSnapshot("Preview can play with the curve panel open") { $0.playing != 0 }
+            playPoint.tap()
+            _ = try awaitSnapshot("Preview can pause with the curve panel open") { $0.playing == 0 }
             for mode in [1, 2, 0] {
                 // Omega painel (P1-11): os modos do gráfico moram no ⋯ do editor de curva.
                 openCurveMenu()

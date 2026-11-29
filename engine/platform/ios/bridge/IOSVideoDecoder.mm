@@ -36,6 +36,7 @@
 #include "aurea/text/Text.hpp"
 
 #include "aurea/core/Log.hpp"
+#include "aurea/media/MediaDuration.hpp"
 #include "aurea/core/Time.hpp"
 #include "aurea/media/MediaManager.hpp"
 
@@ -49,6 +50,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cerrno>
 #include <cstdio>
 #include <cmath>
@@ -284,6 +286,48 @@ u64 buffer_identity(CVPixelBufferRef pixel) {
     return static_cast<u64>(reinterpret_cast<uintptr_t>(pixel));
 }
 
+/// 0.5.4 ("coloquei 3 vídeos e alguns não apareciam", iPhone): o motivo REAL da
+/// recusa no log — domínio e código do AVFoundation e o erro de baixo (o
+/// OSStatus do VideoToolbox). Com 3+ vídeos 4K abrindo junto com o proxy e a
+/// miniatura, o reader falha com "decoder ocupado" (AVErrorDecoderTemporarily-
+/// Unavailable, -11839; VT -12913) ou "serviços de mídia reiniciados" (-11819).
+/// Os dois são passageiros: o motor tenta de novo (VideoSource) e troca o
+/// decoder que não volta (MediaManager::set_persistent_retry).
+void log_reader_error(const char* what, NSError* error) {
+    if (!error) {
+        AUREA_LOG_ERROR("videotoolbox: %s (sem NSError)", what);
+        return;
+    }
+    NSError* under = [error.userInfo[NSUnderlyingErrorKey] isKindOfClass:[NSError class]]
+        ? (NSError*)error.userInfo[NSUnderlyingErrorKey] : nil;
+    AUREA_LOG_ERROR("videotoolbox: %s (%s %ld; por baixo %s %ld): %s", what,
+                    error.domain.UTF8String ? error.domain.UTF8String : "?", static_cast<long>(error.code),
+                    under && under.domain.UTF8String ? under.domain.UTF8String : "-",
+                    under ? static_cast<long>(under.code) : 0L,
+                    error.localizedDescription.UTF8String ? error.localizedDescription.UTF8String : "");
+}
+
+/// Erro passageiro do decoder do sistema (ocupado, sessões tomadas, serviços
+/// de mídia reiniciados, memória): vale tentar de novo com um reader novo.
+bool reader_error_transient(NSError* error) {
+    if (!error) return true;
+    if ([error.domain isEqualToString:AVFoundationErrorDomain]) {
+        switch (error.code) {
+            case AVErrorDecoderTemporarilyUnavailable:
+            case AVErrorMediaServicesWereReset:
+            case AVErrorOperationInterrupted:
+            case AVErrorOutOfMemory:
+                return true;
+            default: break;
+        }
+    }
+    NSError* under = [error.userInfo[NSUnderlyingErrorKey] isKindOfClass:[NSError class]]
+        ? (NSError*)error.userInfo[NSUnderlyingErrorKey] : nil;
+    // kVTVideoDecoderNotAvailableNowErr (-12913) e kVTVideoDecoderMalfunctionErr
+    // (-12911): sessão de hardware recusada ou derrubada.
+    return under && (under.code == -12913 || under.code == -12911);
+}
+
 } // namespace
 
 // =============================================================================
@@ -309,13 +353,14 @@ private:
     bool start_reader(i64 fromUs) noexcept;
     bool build_timing_index() noexcept;
     void teardown() noexcept;
-    [[nodiscard]] Status wrap_sample(CMSampleBufferRef sample, i64 deliverFromUs, FrameRef& out,
-                                    i64& outPtsUs) noexcept;
+    [[nodiscard]] Status wrap_sample(CMSampleBufferRef sample, i64 nextPresentationUs,
+                                    i64 deliverFromUs, FrameRef& out, i64& outPtsUs) noexcept;
 
     __strong AVAsset* asset_ = nil;
     __strong AVAssetTrack* track_ = nil;
     __strong AVAssetReader* reader_ = nil;
     __strong AVAssetReaderTrackOutput* output_ = nil;
+    CMSampleBufferRef pendingSample_ = nullptr; // Owned lookahead when no timing index is available.
 
     VideoStreamInfo info_{};
     i64 keyframeUs_ = 2'000'000;
@@ -330,6 +375,9 @@ private:
     std::vector<PresentationTime> presentationTimes_;
     bool timingIndexed_ = false;
     bool timingIndexLimited_ = false;
+    /// 1.0.6: o índice passou do prazo uma vez; este decoder segue sem ele (o seek
+    /// usa o recuo de 1 s do start_reader) em vez de reler o arquivo a cada seek.
+    bool timingIndexGaveUp_ = false;
 };
 
 AVFoundationVideoDecoder::AVFoundationVideoDecoder(AVAsset* asset, AVAssetTrack* track,
@@ -380,6 +428,10 @@ AVFoundationVideoDecoder::AVFoundationVideoDecoder(AVAsset* asset, AVAssetTrack*
 AVFoundationVideoDecoder::~AVFoundationVideoDecoder() { teardown(); }
 
 void AVFoundationVideoDecoder::teardown() noexcept {
+    if (pendingSample_) {
+        CFRelease(pendingSample_);
+        pendingSample_ = nullptr;
+    }
     if (reader_.status == AVAssetReaderStatusReading) [reader_ cancelReading];
     output_ = nil;
     reader_ = nil;
@@ -387,6 +439,7 @@ void AVFoundationVideoDecoder::teardown() noexcept {
 
 bool AVFoundationVideoDecoder::build_timing_index() noexcept {
     if (timingIndexed_) return true;
+    if (timingIndexGaveUp_) return false;
     timingIndexLimited_ = false;
     // A complete VFR/B-frame index must not grow outside every memory budget.
     // Limit each decoder to 16 MiB and at most 1/16 of current process headroom.
@@ -402,6 +455,12 @@ bool AVFoundationVideoDecoder::build_timing_index() noexcept {
     [indexReader addOutput:references];
     if (![indexReader startReading]) return false;
     std::vector<PresentationTime> times;
+    // 1.0.6: prazo de 400 ms. Num vídeo longo ler todas as referências levava
+    // segundos de CPU, sem como parar: o VideoSource::stop() (e com ele o
+    // MediaManager::close_all() do abrir projeto, na main) esperava o fim —
+    // HANG de 3–7 s e morte pelo watchdog (sinal 9) no MetricKit de 2223/2224.
+    const auto indexStarted = std::chrono::steady_clock::now();
+    size_t scanned = 0;
     while (CMSampleBufferRef sample = [references copyNextSampleBuffer]) {
         const CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
         if (CMTIME_IS_NUMERIC(time)) {
@@ -427,6 +486,13 @@ bool AVFoundationVideoDecoder::build_timing_index() noexcept {
             }
         }
         CFRelease(sample);
+        if ((++scanned & 255u) == 0u &&
+            std::chrono::steady_clock::now() - indexStarted > std::chrono::milliseconds(400)) {
+            [indexReader cancelReading];
+            timingIndexGaveUp_ = true;
+            AUREA_LOG_WARN("videotoolbox: indice de tempo passou de 400 ms (%zu amostras); seek com recuo de 1 s", scanned);
+            return false;
+        }
     }
     if (indexReader.status != AVAssetReaderStatusCompleted || times.empty()) return false;
     std::sort(times.begin(), times.end(), [](const auto& a, const auto& b) { return CMTimeCompare(a.exact, b.exact) < 0; });
@@ -443,7 +509,7 @@ bool AVFoundationVideoDecoder::start_reader(i64 fromUs) noexcept {
         NSError* error = nil;
         AVAssetReader* reader = [[AVAssetReader alloc] initWithAsset:asset_ error:&error];
         if (!reader) {
-            AUREA_LOG_ERROR("videotoolbox: reader recusado (%s)", error.localizedDescription.UTF8String);
+            log_reader_error("reader recusado", error);
             return false;
         }
         // Non-nil settings ask AVFoundation to decode and reorder B-frames.
@@ -468,20 +534,31 @@ bool AVFoundationVideoDecoder::start_reader(i64 fromUs) noexcept {
         // one nominal frame misses long VFR samples that began much earlier.
         i64 begin = 0;
         CMTime exactBegin = kCMTimeZero;
-        if (start > 0) {
-            if (!build_timing_index()) return false;
+        if (start > 0 && build_timing_index()) {
             const auto after = std::upper_bound(presentationTimes_.begin(), presentationTimes_.end(), start,
                 [](i64 us, const PresentationTime& sample) { return us < sample.us; });
             if (after != presentationTimes_.begin()) {
                 begin = (after - 1)->us;
                 exactBegin = (after - 1)->exact;
             }
+        } else if (start > 0) {
+            // 0.5.4: sem o índice de tempo (folga de memória do processo curta
+            // com 3+ vídeos 4K abertos, ou o leitor do índice recusado), o seek
+            // falhava e a camada ficava sem quadro em qualquer instante depois
+            // do 0. Agora o reader começa 1 s antes do alvo: cobre a amostra
+            // longa de um VFR e os quadros antes do alvo saem descartados
+            // (wrap_sample com deliverFromUs) — mais decode, nunca camada vazia.
+            begin = std::max<i64>(0, start - 1'000'000);
+            exactBegin = cm_time_us(begin);
+            AUREA_LOG_WARN("videotoolbox: sem indice de tempo; reader a partir de %lld us (alvo %lld us)",
+                           static_cast<long long>(begin), static_cast<long long>(start));
         }
         // Rounding a rational PTS to microseconds can move the range start
         // beyond the requested sample (e.g. 2/3s -> 666667us), excluding it.
         reader.timeRange = CMTimeRangeMake(exactBegin, kCMTimePositiveInfinity);
         if (![reader startReading]) {
-            AUREA_LOG_ERROR("videotoolbox: reader nao comecou (%s)", reader.error.localizedDescription.UTF8String);
+            log_reader_error(reader_error_transient(reader.error) ? "reader nao comecou (decoder ocupado; tenta de novo)"
+                                                                  : "reader nao comecou", reader.error);
             return false;
         }
         reader_ = reader;
@@ -504,8 +581,8 @@ Status AVFoundationVideoDecoder::seek_to_keyframe(i64 targetUs) noexcept {
     }
 }
 
-Status AVFoundationVideoDecoder::wrap_sample(CMSampleBufferRef sample, i64 deliverFromUs, FrameRef& out,
-                                               i64& outPtsUs) noexcept {
+Status AVFoundationVideoDecoder::wrap_sample(CMSampleBufferRef sample, i64 nextPresentationUs,
+                                            i64 deliverFromUs, FrameRef& out, i64& outPtsUs) noexcept {
     const CMTime pts = CMSampleBufferGetPresentationTimeStamp(sample);
     if (!CMTIME_IS_NUMERIC(pts)) return Status{Errc::DecodeFailed, "timestamp de video invalido"};
     outPtsUs = us_of(pts);
@@ -515,11 +592,12 @@ Status AVFoundationVideoDecoder::wrap_sample(CMSampleBufferRef sample, i64 deliv
     if (timingIndexed_) {
         const auto next = std::upper_bound(presentationTimes_.begin(), presentationTimes_.end(), outPtsUs,
             [](i64 us, const PresentationTime& sample) { return us < sample.us; });
-        const i64 end = next != presentationTimes_.end() ? next->us : info_.durationUs;
-        // Container PTS define the display interval. A decoded sample may carry
-        // nominal duration even when a VFR frame remains visible much longer.
-        if (end > outPtsUs) durationUs = end - outPtsUs;
+        nextPresentationUs = next != presentationTimes_.end() ? next->us : info_.durationUs;
     }
+    // Use the two presentation endpoints in the same rounded timebase. On
+    // phone recordings, sample duration can be nominal or round differently,
+    // leaving a hole precisely where the export requests an exact frame.
+    durationUs = media::presentation_duration_us(outPtsUs, nextPresentationUs, durationUs);
     if (outPtsUs < deliverFromUs && deliverFromUs - outPtsUs >= durationUs) return OkStatus;
     CVPixelBufferRef pixel = CMSampleBufferGetImageBuffer(sample);
     if (!pixel) return Status{Errc::DecodeFailed, "amostra decodificada sem imagem"};
@@ -592,23 +670,64 @@ Status AVFoundationVideoDecoder::next_frame(i64 deliverFromUs, FrameRef& out, i6
         }
         // O reader pode estar "failed" (arquivo truncado no meio): a fonte
         // recebe o fim e mostra o último quadro bom.
+        // 0.5.4: também falha quando o sistema recusa ou derruba o decoder (3+
+        // vídeos 4K abrindo junto com o proxy e a miniatura). Sai o reader: a
+        // próxima tentativa (VideoSource, com espera) monta outro do zero.
         if (reader_.status == AVAssetReaderStatusFailed) {
+            const bool transient = reader_error_transient(reader_.error);
+            log_reader_error(transient ? "reader falhou (decoder ocupado/derrubado; tenta de novo)" : "reader falhou",
+                             reader_.error);
+            teardown();
             endOfStream = true;
-            return Status{Errc::DecodeFailed, "leitura do arquivo falhou"};
+            return Status{Errc::DecodeFailed, transient ? "decoder de video ocupado" : "leitura do arquivo falhou"};
         }
-        CMSampleBufferRef sample = [output_ copyNextSampleBuffer];
+        CMSampleBufferRef sample = pendingSample_;
+        pendingSample_ = nullptr;
+        if (!sample) sample = [output_ copyNextSampleBuffer];
         if (!sample) {
             if (reader_.status == AVAssetReaderStatusCompleted) {
                 endOfStream = true;
                 return OkStatus;
             }
             if (reader_.status == AVAssetReaderStatusCancelled || reader_.status == AVAssetReaderStatusFailed) {
+                const bool transient = reader_.status == AVAssetReaderStatusFailed && reader_error_transient(reader_.error);
+                if (reader_.status == AVAssetReaderStatusFailed)
+                    log_reader_error(transient ? "reader parou (decoder ocupado/derrubado; tenta de novo)" : "reader parou",
+                                     reader_.error);
+                teardown();
                 endOfStream = true;
-                return Status{Errc::DecodeFailed, "leitura do arquivo terminou mal"};
+                return Status{Errc::DecodeFailed, transient ? "decoder de video ocupado" : "leitura do arquivo terminou mal"};
             }
             return Status{Errc::DecodeFailed, "reader sem amostra antes do fim"};
         }
-        const Status s = wrap_sample(sample, deliverFromUs, out, outPtsUs);
+        i64 nextPresentationUs = std::numeric_limits<i64>::min();
+        const CMTime currentPts = CMSampleBufferGetPresentationTimeStamp(sample);
+        if (!timingIndexed_ && CMTIME_IS_NUMERIC(currentPts)) {
+            // Long or fragmented assets can exceed the timing-index deadline.
+            // AVAssetReader's decoded output is in presentation order. Keep
+            // just the next sample so this path still has exact VFR intervals.
+            const i64 currentUs = us_of(currentPts);
+            for (u32 skipped = 0; ; ++skipped) {
+                pendingSample_ = [output_ copyNextSampleBuffer];
+                if (!pendingSample_) {
+                    if (reader_.status == AVAssetReaderStatusCompleted) nextPresentationUs = info_.durationUs;
+                    break;
+                }
+                const CMTime nextPts = CMSampleBufferGetPresentationTimeStamp(pendingSample_);
+                const i64 nextUs = CMTIME_IS_NUMERIC(nextPts) ? us_of(nextPts) : std::numeric_limits<i64>::min();
+                if (nextUs > currentUs) {
+                    nextPresentationUs = nextUs;
+                    break;
+                }
+                CFRelease(pendingSample_);
+                pendingSample_ = nullptr;
+                if (skipped == 64) {
+                    CFRelease(sample);
+                    return Status{Errc::DecodeFailed, "PTS de video fora de ordem"};
+                }
+            }
+        }
+        const Status s = wrap_sample(sample, nextPresentationUs, deliverFromUs, out, outPtsUs);
         CFRelease(sample);
         positionUs_ = outPtsUs;
         return s;
@@ -778,7 +897,9 @@ public:
     [[nodiscard]] bool probe(const char* sourcePath, MediaProbe& out) override {
         @autoreleasepool {
             if (!sourcePath || !*sourcePath) return false;
-            NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:sourcePath]];
+            NSString* path = [NSString stringWithUTF8String:sourcePath];   // UTF-8 inválido: nil (fileURLWithPath:nil lança)
+            if (!path) return {};
+            NSURL* url = [NSURL fileURLWithPath:path];
             if (!url) return false;
             AVURLAsset* asset = [AVURLAsset URLAssetWithURL:url options:nil];
             if (!asset) return false;
@@ -839,7 +960,11 @@ public:
                                                                  MediaPriority priority) override {
         @autoreleasepool {
             if (asset.sourcePath.empty()) return nullptr;
-            NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:asset.sourcePath.c_str()]];
+            // Caminho com UTF-8 inválido: nil, e fileURLWithPath:nil lança (na
+            // thread do open, o app fechava). Mesma guarda do ios_load_image.
+            NSString* path = [NSString stringWithUTF8String:asset.sourcePath.c_str()];
+            if (!path) return nullptr;
+            NSURL* url = [NSURL fileURLWithPath:path];
             if (!url) return nullptr;
             AVURLAsset* av = [AVURLAsset URLAssetWithURL:url options:nil];
             NSArray<AVAssetTrack*>* tracks = [av tracksWithMediaType:AVMediaTypeVideo];
@@ -855,7 +980,9 @@ public:
     [[nodiscard]] std::unique_ptr<audio::AudioDecoderBackend> open_audio(const char* sourcePath) override {
         @autoreleasepool {
             if (!sourcePath || !*sourcePath) return nullptr;
-            NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:sourcePath]];
+            NSString* path = [NSString stringWithUTF8String:sourcePath];   // UTF-8 inválido: nil (fileURLWithPath:nil lança)
+            if (!path) return {};
+            NSURL* url = [NSURL fileURLWithPath:path];
             if (!url) return nullptr;
             AVURLAsset* av = [AVURLAsset URLAssetWithURL:url options:nil];
             NSArray<AVAssetTrack*>* tracks = [av tracksWithMediaType:AVMediaTypeAudio];
@@ -1115,10 +1242,18 @@ NSDictionary<NSString*, id>* AureaVerifyVideoDecoder(NSString* path, NSUInteger 
                 return hash == reference.hash;
             };
             FrameRef retained;
-            for (const auto& reference : expected) {
+            for (usize index = 0; index < expected.size(); ++index) {
+                const auto& reference = expected[index];
                 FrameRef frame; i64 pts = -1; bool eos = false;
                 if (!decoder->next_frame(0, frame, pts, eos).ok() || eos || pts != reference.pts || !matches(frame, reference))
                     return failure(@"Sequential decode pixels/PTS differ");
+                // Starting at zero has no timing index. Check the production
+                // fallback on VFR and B-frame fixtures as well as pixel order.
+                if (index + 1 < expected.size()) {
+                    const i64 next = expected[index + 1].pts;
+                    if (!frame->covers(next - 1) || frame->covers(next))
+                        return failure(@"Sequential decode leaves gaps or overlaps between presentation timestamps");
+                }
                 if (!retained) retained = frame;
             }
             FrameRef frame; i64 pts = -1; bool eos = false;
@@ -1457,7 +1592,11 @@ bool ios_load_image(const char* sourcePath, ImagePixels& out, void* ctx) {
     (void)ctx;
     @autoreleasepool {
         if (!sourcePath || !*sourcePath) return false;
-        NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:sourcePath]];
+        // 0.5.3: caminho com UTF-8 inválido dá nil, e fileURLWithPath:nil lança
+        // NSInvalidArgumentException (o app fechava ao reabrir o projeto).
+        NSString* path = [NSString stringWithUTF8String:sourcePath];
+        if (!path) return false;
+        NSURL* url = [NSURL fileURLWithPath:path];
         if (!url) return false;
         CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url,
             (__bridge CFDictionaryRef)@{(id)kCGImageSourceShouldCache: @NO});

@@ -23,6 +23,17 @@ struct ShutterPlan {
     [[nodiscard]] f32 weight() const noexcept { return 1.f / std::max(1u, count); }
 };
 
+/// 1.0.7.1: quantas cenas 3D inteiras (uma por amostra do obturador) cabem
+/// num envio de GPU no export. O vigia do driver do celular (Mali, Adreno) e o
+/// TDR do Windows derrubam envios de ~2 s; uma cena 3D na qualidade final
+/// (sombra 4096, MSAA, AO) custa dezenas de ms num celular. Quatro em 1080p,
+/// menos em telas maiores, nunca menos de uma; a soma das amostras é a mesma.
+[[nodiscard]] constexpr u32 scene_exposure_samples_per_submission(u32 width, u32 height) noexcept {
+    const u64 pixels = static_cast<u64>(width ? width : 1) * (height ? height : 1);
+    const u64 fit = (4ull * 1920ull * 1080ull) / pixels;
+    return fit < 1 ? 1u : fit > 8 ? 8u : static_cast<u32>(fit);
+}
+
 inline f32 motion_blur_amount(f32 amount) noexcept {
     return std::isfinite(amount) ? std::clamp(amount, 0.f, 4.f) : 0.f;
 }
@@ -116,6 +127,20 @@ f64 shutter_projected_path(const ShutterPlan& window, f32 width, f32 height, Mat
         }
     }
     return *std::max_element(distance.begin(), distance.end());
+}
+
+[[nodiscard]] inline f64 shutter_projected_chord(f32 width, f32 height, const Mat4& begin, const Mat4& end,
+                                                f32 pixelScale) noexcept {
+    f64 chord = 0.0;
+    for (const Vec4 point : {Vec4{0, 0, 0, 1}, Vec4{width, 0, 0, 1}, Vec4{0, height, 0, 1},
+                             Vec4{width, height, 0, 1}, Vec4{width * .5f, height * .5f, 0, 1}}) {
+        const Vec4 b = begin * point, e = end * point;
+        if (!(b.w > 1e-5f) || !(e.w > 1e-5f)) return -1.0;
+        const f64 dx = static_cast<f64>(e.x) / e.w - static_cast<f64>(b.x) / b.w;
+        const f64 dy = static_cast<f64>(e.y) / e.w - static_cast<f64>(b.y) / b.w;
+        chord = std::max(chord, std::sqrt(dx * dx + dy * dy) * std::max(.001f, pixelScale));
+    }
+    return chord;
 }
 
 } // namespace aurea

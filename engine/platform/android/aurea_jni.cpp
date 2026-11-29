@@ -18,6 +18,8 @@
 #include "aurea/text/TextAnimator.hpp"
 #include <jni.h>
 #include "aurea/DefaultNames.hpp"
+#if defined(__ANDROID__)
+#include <android/bitmap.h>
 #include <android/log.h>
 #include <android/native_window_jni.h>
 #include <sys/system_properties.h>
@@ -29,16 +31,24 @@ extern "C" {
 }
 #include "MediaCodecSource.hpp"
 #include "ExportAssetSource.hpp"
+#else
+// Aurea PC (aurea.dll da interface Compose Desktop): platform/desktop.
+#include "DesktopJniPlatform.hpp"
+#include "aurea/export/FFmpegExportSink.hpp"
+#endif
 #include "VulkanBackend.hpp"
 #if defined(AUREA_GPU_GLES)
 #include "GlesBackend.hpp"
 #endif
 
 #include "aurea/Engine.hpp"
+#include "aurea/ai/IllustratedPose.hpp"
 #include "aurea/timeline/ShapeGeometry.hpp"
 #include "aurea/bridge/BridgePods.hpp"
+#include "aurea/media/MediaCut.hpp"
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Version.hpp"
+#include "aurea/core/SafeAlloc.hpp"
 #include "aurea/core/GestureMath.hpp"
 // Omega aparência: ímã dos gestos e código de cor (contas puras).
 #include "aurea/core/ColorCode.hpp"
@@ -51,8 +61,10 @@ extern "C" {
 #include "aurea/hyper/Hyper.hpp"
 #include "aurea/hyper/HyperNeural.hpp"
 #include "aurea/rig/Mocap.hpp"
+#if defined(__ANDROID__)
 #include <unistd.h>
 #include <dlfcn.h>
+#endif
 #include <cmath>
 #include <vector>
 #include "aurea/ui/BuiltinPropertySchema.hpp"
@@ -76,12 +88,22 @@ namespace {
 // JVM
 // -----------------------------------------------------------------------------
 JavaVM* g_vm = nullptr;
+
+/// O jni.h do NDK recebe `JNIEnv**`; o do JDK (Aurea PC), `void**`.
+inline jint attach_current_thread(JavaVM* vm, JNIEnv** env) noexcept {
+#if defined(__ANDROID__)
+    return vm->AttachCurrentThread(env, nullptr);
+#else
+    return vm->AttachCurrentThread(reinterpret_cast<void**>(env), nullptr);
+#endif
+}
 jclass g_engineClass = nullptr;          // referência global: FindClass numa thread
 jmethodID g_openContentFd = nullptr;     // nativa usaria o class loader do sistema
 jmethodID g_decodeImage = nullptr;       // AureaEngine.decodeImage(String): ByteArray?
 jclass g_faceClass = nullptr;            // hyper/HyperFaceDetector (AureaHyper, etapa Face)
 jmethodID g_faceDetect = nullptr;        // detect(ShortArray, Int, Int, Int): FloatArray?
 
+#if defined(__ANDROID__)
 void android_log_sink(LogLevel level, const char* message, void*) {
     int prio = ANDROID_LOG_INFO;
     switch (level) {
@@ -94,6 +116,7 @@ void android_log_sink(LogLevel level, const char* message, void*) {
     }
     __android_log_write(prio, "AureaEngine", message);
 }
+#endif
 
 /// Abre uma URI content:// pelo ContentResolver (lado Kotlin) e devolve um
 /// descritor que passa a ser nosso. Chamado das threads do motor (sondagem,
@@ -103,7 +126,7 @@ int open_content_fd(const char* uri, void*) {
     JNIEnv* env = nullptr;
     bool attached = false;
     if (g_vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
-        if (g_vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return -1;
+        if (attach_current_thread(g_vm, &env) != JNI_OK) return -1;
         attached = true;
     }
     int fd = -1;
@@ -146,9 +169,17 @@ Status content_source_identity(const std::string& uri, export_checkpoint::Source
 std::atomic<bool> g_copyExportSources{false};
 Result<std::string> preserve_export_asset(const std::string& source, const std::string& documents,
                                         const std::atomic<bool>* cancel) noexcept {
+#if defined(__ANDROID__)
     if (!g_copyExportSources.load(std::memory_order_acquire))
         return android_export::validate_asset(source, cancel, &open_content_fd);
     return android_export::preserve_asset(source, documents, cancel, &open_content_fd);
+#else
+    // PC: as fontes são arquivos comuns (sem content://); o export as lê no lugar.
+    (void)documents;
+    if (cancel && cancel->load(std::memory_order_acquire)) return Status{Errc::Cancelled};
+    if (source.rfind("content:", 0) == 0) return Status{Errc::NotSupported};
+    return source;
+#endif
 }
 
 /// Pede à plataforma os pixels de uma imagem do projeto (reabrir projeto).
@@ -159,7 +190,7 @@ bool load_image(const char* source, ImagePixels& out, void*) {
     JNIEnv* env = nullptr;
     bool attached = false;
     if (g_vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
-        if (g_vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return false;
+        if (attach_current_thread(g_vm, &env) != JNI_OK) return false;
         attached = true;
     }
     bool ok = false;
@@ -183,13 +214,24 @@ bool load_image(const char* source, ImagePixels& out, void*) {
                 // Em u64: no armeabi-v7a o usize é de 32 bits e w*h*4 daria a volta.
                 const u64 bytes64 = static_cast<u64>(w) * h * 4;
                 const usize bytes = static_cast<usize>(bytes64);
-                if (w && h && bytes64 + 12 == static_cast<u64>(n)) {
+                // 0.5.3: a cópia nativa da foto (até 64 MB) sem lançar. Este arquivo é
+                // -fno-exceptions e o chamador (load_project) é noexcept: o resize que
+                // falhava com o ByteArray da foto ainda vivo fechava o app ao reabrir um
+                // projeto com duas fotos grandes. Sem memória a foto vira placeholder.
+                if (w && h && bytes64 + 12 == static_cast<u64>(n) && try_resize_bytes(out.rgba, bytes)) {
                     out.width = w;
                     out.height = h;
                     out.orientation = orientation >= 1 && orientation <= 8 ? static_cast<u8>(orientation) : u8{1};
-                    out.rgba.resize(bytes);
                     env->GetByteArrayRegion(arr, 12, static_cast<jsize>(bytes), reinterpret_cast<jbyte*>(out.rgba.data()));
-                    ok = true;
+                    if (env->ExceptionCheck()) {
+                        env->ExceptionClear();
+                        out.rgba.clear();
+                        out.width = out.height = 0;
+                    } else {
+                        ok = true;
+                    }
+                } else if (w && h && bytes64 + 12 == static_cast<u64>(n)) {
+                    AUREA_LOG_WARN("decodeImage: sem memoria para a copia nativa (imagem vira placeholder)");
                 }
             }
             env->DeleteLocalRef(arr);
@@ -204,12 +246,21 @@ bool load_image(const char* source, ImagePixels& out, void*) {
 // Contexto nativo: um por motor
 // -----------------------------------------------------------------------------
 struct NativeContext {
+#if defined(__ANDROID__)
     android::AAudioOutput audioOut;    ///< antes do motor: o motor fecha a saída no shutdown
     android::MediaCodecFactory media;
+#else
+    std::unique_ptr<audio::AudioOutput> audioOut = windows::make_audio_output();
+    windows::MediaFactory media;       ///< Media Foundation (decode de hardware do Windows)
+#endif
     Engine engine;                    ///< morre antes da fábrica usada pelos workers
     std::string startupError;
     std::mutex surfaceMutex;
+#if defined(__ANDROID__)
     ANativeWindow* window = nullptr;   ///< referência adquirida; devolvida no detach
+#else
+    bool window = false;               ///< alvo da apresentação no host anexado
+#endif
     bool initialized = false;
     scene3d::ImportProgress importProgress;   ///< o import 3D em curso (um por vez)
 };
@@ -251,6 +302,7 @@ template <typename Row>
     return result;
 }
 
+#if defined(__ANDROID__)
 /// Emulador do Android Studio (goldfish/ranchu com gfxstream).
 [[nodiscard]] bool running_on_emulator() noexcept {
     char value[PROP_VALUE_MAX]{};
@@ -269,6 +321,9 @@ void release_window_locked(NativeContext& c) noexcept {
         c.window = nullptr;
     }
 }
+#else
+void release_window_locked(NativeContext& c) noexcept { c.window = false; }
+#endif
 
 } // namespace
 
@@ -346,7 +401,7 @@ u32 android_face_detector(void*, const u8* rgb, u32 width, u32 height, u32 strid
     JNIEnv* env = nullptr;
     bool attached = false;
     if (g_vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
-        if (g_vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return 0;
+        if (attach_current_thread(g_vm, &env) != JNI_OK) return 0;
         attached = true;
     }
     u32 found = 0;
@@ -391,6 +446,10 @@ u32 android_face_detector(void*, const u8* rgb, u32 width, u32 height, u32 strid
 /// NNAPI com um dispositivo ACELERADOR (NPU/DSP): só informa o medidor do
 /// Hyper (EngineConfig::hyperNpuAvailable). dlopen: o app não passa a
 /// depender da biblioteca (Android < 10 não tem a enumeração).
+#if !defined(__ANDROID__)
+/// PC: sem NNAPI; o medidor do Hyper conta só com GPU e CPU.
+bool android_nnapi_accelerator() noexcept { return false; }
+#else
 bool android_nnapi_accelerator() noexcept {
     void* lib = dlopen("libneuralnetworks.so", RTLD_NOW | RTLD_LOCAL);
     if (!lib) return false;
@@ -416,14 +475,27 @@ bool android_nnapi_accelerator() noexcept {
     // thread de binder termina — visto no emulador API 35. Fica carregada.
     return accelerator;
 }
+#endif
 } // namespace
 
 AUREA_JNI jint JNI_OnLoad(JavaVM* vm, void*) {
     g_vm = vm;
+#if defined(__ANDROID__)
     if (av_jni_set_java_vm(vm, nullptr) < 0) return JNI_ERR;
+#endif
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
+#if defined(__ANDROID__)
     set_log_sink(&android_log_sink, nullptr);
+#else
+    set_log_sink(&desktop::log_sink, nullptr);
+    // Media Foundation (vídeo/áudio) e o COM da thread que carregou a DLL.
+    if (!windows::initialize_media()) AUREA_LOG_WARN("Media Foundation indisponivel: video e audio importados nao abrem");
+    // Esperas de 1 ms de verdade: sem isto o Windows 11 arredonda os timeouts
+    // deste processo para 15,6 ms, e o acordar do quadro seguinte (a espera da
+    // thread de render tocando) chega com até um quadro de atraso.
+    timeBeginPeriod(1);
+#endif
     if (jclass local = env->FindClass("com/aurea/aurea/engine/AureaEngine")) {
         g_engineClass = static_cast<jclass>(env->NewGlobalRef(local));
         env->DeleteLocalRef(local);
@@ -461,8 +533,12 @@ AUREA_JNI jlong AUREA_FN(nativeCreate)(JNIEnv*, jclass) {
         AUREA_LOG_FATAL("nao foi possivel alocar o motor");
         return 0;
     }
+#if defined(__ANDROID__)
     c->media.set_fd_opener(&open_content_fd, nullptr);
+#endif
     AUREA_LOG_INFO("motor criado (v%s)", AUREA_VERSION_LABEL);
+    // Preserve ARM64 heap tags. Kotlin must accept any nonzero handle,
+    // including values whose signed jlong representation is negative.
     return static_cast<jlong>(reinterpret_cast<intptr_t>(c));
 }
 
@@ -616,6 +692,7 @@ AUREA_JNI jboolean AUREA_FN(nativeInitialize)(JNIEnv* env, jclass, jlong handle,
     config.hasPlatformInfo = hasInfo;
     config.mediaFactory = &c->media;
     config.exportSinkFactory = &make_ffmpeg_export_sink;
+    config.usePortableCompositionExport = true;
     config.exportAssetPathResolver = &preserve_export_asset;
     // 0.3.2 (CheckpointManager, export/ExportCheckpoint.hpp): o vídeo vai para
     // um registro de pacotes com checksum e o MP4 é montado e validado no fim.
@@ -624,19 +701,33 @@ AUREA_JNI jboolean AUREA_FN(nativeInitialize)(JNIEnv* env, jclass, jlong handle,
     // Sem espaço para o registro, o motor exporta direto (sem retomada).
     config.enableResumableExport = true;
     config.exportSourceIdentity = &content_source_identity;
+#if defined(__ANDROID__)
     config.audioOutput = &c->audioOut;
+#else
+    config.audioOutput = c->audioOut.get();
+#endif
     config.defaultFontPath = config.cacheDirectory + "/Roboto-Regular.ttf";
     // The shared text engine finds the bundled Japanese fallback beside Roboto,
     // exactly as on iOS; it does not depend on the device's system font inventory.
+#if defined(__ANDROID__)
     config.imageLoader = &load_image;
+#else
+    // PC: a UI copia a Roboto para o cache como no Android; sem ela, a fonte do Windows.
+    if (!std::filesystem::exists(std::filesystem::u8path(config.defaultFontPath)))
+        config.defaultFontPath = "C:/Windows/Fonts/segoeui.ttf";
+    // Imagens do projeto são caminhos de arquivo: WIC decodifica direto.
+    config.imageLoader = &windows::load_image;
+#endif
     config.enableTelemetry = true;
     // AureaHyper: o medidor do aparelho conta com a NPU quando há (DeviceProfile::npu).
     config.hyperNpuAvailable = android_nnapi_accelerator();
 
     g_copyExportSources.store(config.enableExportRecovery, std::memory_order_release);
+#if defined(__ANDROID__)
     // Sem recuperação, as cópias antigas não servem; com ela, teto de 2 GB.
     (void)android_export::prune_export_sources(config.documentsDirectory,
         config.enableExportRecovery ? (2ull << 30) : 0);
+#endif
     if (const Status s = c->engine.initialize(config); !s.ok()) {
         c->startupError = std::string(s.message()) + ": " + std::string(s.detail());
         AUREA_LOG_ERROR("falha ao inicializar: %s", s.message().data());
@@ -670,6 +761,11 @@ AUREA_JNI jboolean AUREA_FN(nativeInitialize)(JNIEnv* env, jclass, jlong handle,
         c->engine.shutdown();
         return JNI_FALSE;
     }
+#if !defined(__ANDROID__)
+    // PC: o "vsync" da apresentação no host segue a taxa do monitor que a UI mediu.
+    static_cast<vk::Backend*>(gpu)->set_host_refresh_rate(config.displayRefreshRate);
+    AUREA_LOG_INFO("video: Media Foundation; previa apresentada no host (%s)", gpu->capabilities().deviceName.c_str());
+#else
     // Caminho do vídeo (aurea/platform/AndroidVideoPath.hpp): o GL do DRIVER em
     // todo aparelho cujo backend importa AHardwareBuffer RGBA — Samsung, Mali,
     // Immortalis, PowerVR, Adreno, emulador. O driver converte o YUV (como no
@@ -710,6 +806,7 @@ AUREA_JNI jboolean AUREA_FN(nativeInitialize)(JNIEnv* env, jclass, jlong handle,
     AUREA_LOG_INFO("video: %s%s", rgbaImport ? "caminho GL do driver (padrao)" : "planos pela CPU",
                    rgbaImport ? "; queda por decoder: planos pela CPU -> decoder de software"
                    : emulatorVideo ? " (decoder de software no emulador)" : " (backend sem importacao de AHardwareBuffer)");
+#endif
     c->engine.start_render_thread();
     c->initialized = true;
     return JNI_TRUE;
@@ -721,10 +818,15 @@ AUREA_JNI jboolean AUREA_FN(nativeInitialize)(JNIEnv* env, jclass, jlong handle,
 AUREA_JNI void AUREA_FN(nativeUseReadableVideoPlanes)(JNIEnv*, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     if (!c) return;
+#if defined(__ANDROID__)
     c->media.set_driver_gl(false);
     c->media.set_software_only(true);
     c->media.set_zero_copy(false);
     AUREA_LOG_INFO("video: decoder de software e planos proprios (modo seguro)");
+#else
+    // PC: o Media Foundation já entrega quadros legíveis pela CPU.
+    AUREA_LOG_INFO("video: modo seguro sem efeito no PC");
+#endif
 }
 
 AUREA_JNI void AUREA_FN(nativeShutdown)(JNIEnv*, jclass, jlong handle) {
@@ -751,7 +853,7 @@ AUREA_JNI jstring AUREA_FN(nativeBuiltinPropertySchema)(JNIEnv* env, jclass) {
 
 AUREA_JNI jstring AUREA_FN(nativeStartupError)(JNIEnv* env, jclass, jlong handle) {
     auto* c = ctx_of(handle);
-    return env->NewStringUTF(c ? c->startupError.c_str() : "nativeCreate failed");
+    return env->NewStringUTF(c ? c->startupError.c_str() : "JNI nativeCreate: native engine context allocation failed");
 }
 
 AUREA_JNI void AUREA_FN(nativeResume)(JNIEnv*, jclass, jlong handle) {
@@ -764,6 +866,13 @@ AUREA_JNI jlong AUREA_FN(nativeTrimMemory)(JNIEnv*, jclass, jlong handle, jint l
     NativeContext* c = ctx_of(handle);
     if (!c) return 0;
     return static_cast<jlong>(c->engine.trim_memory(static_cast<i32>(level)).total);
+}
+
+AUREA_JNI void AUREA_FN(nativeReportMemoryHeadroom)(JNIEnv*, jclass, jlong handle,
+    jlong available, jlong critical, jboolean lowMemory) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.report_memory_headroom(
+        available > 0 ? static_cast<u64>(available) : 0,
+        critical > 0 ? static_cast<u64>(critical) : 0, lowMemory == JNI_TRUE);
 }
 
 // Fase 8B §12/§15: uso e orçamento por categoria de memória do motor, para a
@@ -791,6 +900,22 @@ AUREA_JNI jboolean AUREA_FN(nativeAttachSurface)(JNIEnv* env, jclass, jlong hand
                                                  jint width, jint height) {
     NativeContext* c = ctx_of(handle);
     if (!c || !surface) return JNI_FALSE;
+#if !defined(__ANDROID__)
+    // Aurea PC: `surface` é só um marcador da UI. O motor desenha num alvo
+    // próprio que a UI lê (DesktopFrames.nativeAcquireFrame) e compõe por
+    // baixo da interface; nenhuma janela recebe o quadro.
+    (void)env;
+    if (width <= 0 || height <= 0) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(c->surfaceMutex);
+    const Status s = c->engine.attach_surface(vk::Backend::host_present_window(), static_cast<u32>(width),
+                                              static_cast<u32>(height));
+    if (!s.ok()) {
+        AUREA_LOG_ERROR("superficie recusada: %s", s.message().data());
+        return JNI_FALSE;
+    }
+    c->window = true;
+    return JNI_TRUE;
+#else
     // `fromSurface` adquire uma referência: guardada até o detach. Sem ela o
     // Vulkan desenharia numa janela que o sistema já destruiu.
     ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
@@ -805,6 +930,7 @@ AUREA_JNI jboolean AUREA_FN(nativeAttachSurface)(JNIEnv* env, jclass, jlong hand
     release_window_locked(*c);
     c->window = window;
     return JNI_TRUE;
+#endif
 }
 
 /// Volta só depois que a GPU largou a janela: o Android a destrói em seguida.
@@ -847,7 +973,6 @@ AUREA_JNI jint AUREA_FN(nativeSubmitCommands)(JNIEnv* env, jclass, jlong handle,
         blobSize = static_cast<u32>(std::min<jlong>(stringBlobSize, buffer_capacity(env, stringBlob)));
     }
     const u32 accepted = c->engine.submit_commands(commands, static_cast<u32>(count), blob, blobSize);
-    c->engine.request_render();
     return static_cast<jint>(accepted);
 }
 
@@ -1307,6 +1432,63 @@ AUREA_JNI jlong AUREA_FN(nativeImportAudio)(JNIEnv* env, jclass, jlong handle, j
     return static_cast<jlong>(*r);
 }
 
+/// 1.0.2: vídeo cujo arquivo é um TRECHO do original (nativeImportTrimmedMedia):
+/// `windowStartUs` = onde o trecho começa na régua do original. Id ou −Errc.
+AUREA_JNI jlong AUREA_FN(nativeImportVideoWindow)(JNIEnv* env, jclass, jlong handle, jstring source, jstring name,
+                                                  jlong windowStartUs, jstring originRef) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -static_cast<jlong>(Errc::InvalidState);
+    VideoImport request;
+    request.sourcePath = to_string(env, source);
+    request.displayName = to_string(env, name);
+    request.windowStartUs = std::max<jlong>(0, windowStartUs);
+    request.originRef = to_string(env, originRef);
+    const Result<u64> r = c->engine.import_video(request);
+    if (!r.ok()) {
+        AUREA_LOG_ERROR("importacao do trecho de video falhou: %s", r.status().message().data());
+        return -static_cast<jlong>(r.status().code());
+    }
+    return static_cast<jlong>(*r);
+}
+
+/// 1.0.2 "importar só o trecho cortado" (media/MediaCut.hpp): remuxa o trecho
+/// [inUs, outUs] (com folga) de `source` ("/proc/self/fd/N" de um descritor
+/// que o Kotlin mantém aberto) para `directory`, reaproveitando um trecho do
+/// mesmo `originRef` que já cubra o corte. Devolve
+/// [caminho, início da janela µs, fim µs, bytes, bytes da fonte, reaproveitado 0/1]
+/// ou [""] + código do erro (o app copia o arquivo inteiro, como antes).
+AUREA_JNI jobjectArray AUREA_FN(nativeImportTrimmedMedia)(JNIEnv* env, jclass, jstring source, jstring directory,
+                                                          jstring originRef, jstring extension, jlong inUs, jlong outUs) {
+    TrimmedImportRequest request;
+    request.source = to_string(env, source);
+    request.directory = to_string(env, directory);
+    request.originRef = to_string(env, originRef);
+    request.extension = to_string(env, extension);
+    request.inUs = inUs;
+    request.outUs = outUs;
+    TrimmedImportResult result;
+    const Status s = import_trimmed_media(request, result);
+    std::vector<std::string> fields;
+    if (s.ok()) {
+        fields = {result.path, std::to_string(result.windowStartUs), std::to_string(result.windowEndUs),
+                  std::to_string(result.bytes), std::to_string(result.sourceBytes), result.reused ? "1" : "0"};
+    } else {
+        AUREA_LOG_INFO("trecho nao cortado (%d): %.*s", s.raw(), static_cast<int>(s.detail().size()), s.detail().data());
+        fields = {std::string{}, std::to_string(s.raw())};
+    }
+    jclass stringClass = env->FindClass("java/lang/String");
+    if (!stringClass) return nullptr;
+    jobjectArray out = env->NewObjectArray(static_cast<jsize>(fields.size()), stringClass, nullptr);
+    if (!out) return nullptr;
+    for (jsize i = 0; i < static_cast<jsize>(fields.size()); ++i) {
+        jstring v = env->NewStringUTF(fields[static_cast<usize>(i)].c_str());
+        if (!v) return nullptr;
+        env->SetObjectArrayElement(out, i, v);
+        env->DeleteLocalRef(v);
+    }
+    return out;
+}
+
 // --- Sequência de imagens (ImageSequence.hpp) --------------------------------
 // O Kotlin copia os arquivos de `content://` para o armazenamento do app e
 // passa os caminhos ABSOLUTOS: os quadros, um quadro só (o motor acha os
@@ -1580,6 +1762,14 @@ AUREA_JNI jboolean AUREA_FN(nativePreviewGestureBasis)(JNIEnv* env, jclass, jlon
     if (!c || !out || env->GetArrayLength(out) < 13 || !c->engine.query_preview_gesture_basis(static_cast<u64>(layer), values)) return JNI_FALSE;
     env->SetFloatArrayRegion(out, 0, 13, values); return JNI_TRUE;
 }
+AUREA_JNI jboolean AUREA_FN(nativePivotDragBasis)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    auto* c = ctx_of(handle);
+    constexpr jsize count = static_cast<jsize>(Engine::kPivotDragFloats);
+    f32 values[count]{};
+    if (!c || !out || env->GetArrayLength(out) < count || !c->engine.query_pivot_drag_basis(static_cast<u64>(layer), values)) return JNI_FALSE;
+    env->SetFloatArrayRegion(out, 0, count, values);
+    return JNI_TRUE;
+}
 AUREA_JNI jfloatArray AUREA_FN(previewGestureValue)(JNIEnv* env, jclass, jfloatArray basis, jfloat dx, jfloat dy, jboolean rotate) {
     if (!basis || env->GetArrayLength(basis) != 13) return env->NewFloatArray(0);
     f32 values[13]{}; env->GetFloatArrayRegion(basis, 0, 13, values);
@@ -1596,11 +1786,13 @@ AUREA_JNI jboolean AUREA_FN(nativeGizmoMoveLocal)(JNIEnv* env, jclass, jlong han
     return JNI_TRUE;
 }
 
-AUREA_JNI jlong AUREA_FN(nativeImportHdri)(JNIEnv* env, jclass, jlong handle, jstring path) {
+AUREA_JNI jlong AUREA_FN(nativeImportHdri)(JNIEnv* env, jclass, jlong handle, jstring path,
+                                           jlong objectLayer, jboolean showAsBackground) {
     NativeContext* c = ctx_of(handle);
     if (!c || !path) return -static_cast<jlong>(Errc::InvalidState);
     const char* p = env->GetStringUTFChars(path, nullptr);
-    const Result<u64> r = c->engine.import_hdri(p);
+    if (!p) return -static_cast<jlong>(Errc::OutOfMemory);
+    const Result<u64> r = c->engine.import_hdri(p, static_cast<u64>(objectLayer), showAsBackground == JNI_TRUE);
     env->ReleaseStringUTFChars(path, p);
     if (!r.ok()) return -static_cast<jlong>(r.status().code());
     return static_cast<jlong>(*r);
@@ -1653,6 +1845,16 @@ AUREA_JNI jboolean AUREA_FN(nativeQueryObjectEnvironment)(JNIEnv* env, jclass, j
     if (!c->engine.query_object_environment(static_cast<u64>(layer), v)) return JNI_FALSE;
     env->SetFloatArrayRegion(out, 0, 5, v);
     return JNI_TRUE;
+}
+
+/// O asset (ou a chave do estúdio) do ambiente do objeto, exato — o [1] do
+/// float acima perde os bits altos (v76: painel 3D › Luz e sombra).
+AUREA_JNI jlong AUREA_FN(nativeObjectEnvironmentAsset)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    f32 v[5];
+    u64 asset = 0;
+    if (!c || !c->engine.query_object_environment(static_cast<u64>(layer), v, &asset)) return 0;
+    return static_cast<jlong>(asset);
 }
 
 AUREA_JNI jfloatArray AUREA_FN(nativeQueryMaterials)(JNIEnv* env, jclass, jlong handle, jlong layer) {
@@ -1751,6 +1953,72 @@ AUREA_JNI jboolean AUREA_FN(nativeOpenPrecomp)(JNIEnv*, jclass, jlong handle, jl
     return c && c->engine.open_precomp(static_cast<u64>(layer)) ? JNI_TRUE : JNI_FALSE;
 }
 
+// 0.5.3: o grupo aberto NA timeline (EngineGroupInline.cpp) — sem entrar nele.
+AUREA_JNI jboolean AUREA_FN(nativeSetInlineEditTarget)(JNIEnv*, jclass, jlong handle, jlong group, jlong layer) {
+    NativeContext* context = ctx_of(handle);
+    return context && context->engine.set_inline_edit_target(static_cast<u64>(group), static_cast<u64>(layer)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeQueryGroupLayers)(JNIEnv* env, jclass, jlong handle, jlong group, jobject rows,
+                                                jint capacity, jobject blob, jint blobCapacity) {
+    NativeContext* c = ctx_of(handle);
+    auto* out = static_cast<bridge::LayerRow*>(buffer_ptr(env, rows));
+    if (!c || !out) return 0;
+    const u32 cap = row_capacity<bridge::LayerRow>(env, rows, capacity);
+    const u32 blobCap = static_cast<u32>(std::min<jlong>(std::max(0, blobCapacity), buffer_capacity(env, blob)));
+    return static_cast<jint>(c->engine.query_group_layers(static_cast<u64>(group), out, cap,
+        static_cast<char*>(buffer_ptr(env, blob)), blobCap));
+}
+
+AUREA_JNI jint AUREA_FN(nativeSetGroupLayerRanges)(JNIEnv* env, jclass, jlong handle, jlong group,
+                                                   jlongArray ids, jlongArray starts, jlongArray ends) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !ids || !starts || !ends) return -static_cast<jint>(Errc::InvalidArgument);
+    const jsize n = env->GetArrayLength(ids);
+    if (n <= 0 || n > 512 || env->GetArrayLength(starts) != n || env->GetArrayLength(ends) != n)
+        return -static_cast<jint>(Errc::InvalidArgument);
+    jlong idv[512], sv[512], ev[512];   // 12 KB de pilha; um arrasto dentro do grupo nunca chega perto
+    env->GetLongArrayRegion(ids, 0, n, idv);
+    env->GetLongArrayRegion(starts, 0, n, sv);
+    env->GetLongArrayRegion(ends, 0, n, ev);
+    static_assert(sizeof(jlong) == sizeof(u64) && sizeof(jlong) == sizeof(i64), "jlong de 64 bits");
+    const Status s = c->engine.set_group_layer_ranges(static_cast<u64>(group), reinterpret_cast<const u64*>(idv),
+        reinterpret_cast<const i64*>(sv), reinterpret_cast<const i64*>(ev), static_cast<u32>(n));
+    return s.ok() ? 0 : -static_cast<jint>(s.code());
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeEditGroupClipTime)(JNIEnv*, jclass, jlong handle, jlong group, jlong layer,
+                                                     jint operation, jlong frame) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.edit_group_clip_time(static_cast<u64>(group), static_cast<u64>(layer),
+        static_cast<u32>(operation), frame) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeQueryGroupThumbnail)(JNIEnv* env, jclass, jlong handle, jlong group, jlong layer,
+                                                   jint frame, jint height, jobject out, jintArray outWidth) {
+    NativeContext* c = ctx_of(handle);
+    auto* dst = static_cast<u8*>(buffer_ptr(env, out));
+    if (!c || !dst || height <= 0) return 0;
+    u32 width = 0;
+    const u32 bytes = c->engine.query_group_thumbnail(static_cast<u64>(group), static_cast<u64>(layer), frame,
+        static_cast<u32>(height), dst, static_cast<u32>(buffer_capacity(env, out)), &width);
+    if (bytes && outWidth && env->GetArrayLength(outWidth) > 0) {
+        const jint w = static_cast<jint>(width);
+        env->SetIntArrayRegion(outWidth, 0, 1, &w);
+    }
+    return static_cast<jint>(bytes);
+}
+
+AUREA_JNI jint AUREA_FN(nativeQueryGroupWaveform)(JNIEnv* env, jclass, jlong handle, jlong group, jlong layer,
+                                                  jdouble startFrame, jdouble framesPerBucket, jint count, jobject out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || count <= 0) return 0;
+    auto* dst = pod_buffer<u8>(env, out, count);
+    if (!dst) return 0;
+    return static_cast<jint>(c->engine.query_group_waveform(static_cast<u64>(group), static_cast<u64>(layer),
+        startFrame, framesPerBucket, static_cast<u32>(count), dst));
+}
+
 AUREA_JNI jboolean AUREA_FN(nativeClosePrecomp)(JNIEnv*, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     return c && c->engine.close_precomp() ? JNI_TRUE : JNI_FALSE;
@@ -1812,6 +2080,12 @@ AUREA_JNI jint AUREA_FN(nativeAddMask)(JNIEnv* env, jclass, jlong handle, jlong 
     u32 n = 0;
     const std::vector<f32> v = mask_points(env, pts, count, n);
     return c->engine.add_mask(static_cast<u64>(layer), v.data(), n, closed == JNI_TRUE);
+}
+
+AUREA_JNI jint AUREA_FN(nativeAddMaskPreset)(JNIEnv*, jclass, jlong handle, jlong layer, jint preset, jfloat width, jfloat height) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || preset < 0) return -1;
+    return c->engine.add_mask_preset(static_cast<u64>(layer), static_cast<u32>(preset), width, height);
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeRemoveMask)(JNIEnv*, jclass, jlong handle, jlong layer, jint mask) {
@@ -1975,6 +2249,30 @@ AUREA_JNI jint AUREA_FN(nativeQueryPuppetMesh)(JNIEnv* env, jclass, jlong handle
                         ctx_of(handle), layer, effect);
 }
 
+AUREA_JNI jint AUREA_FN(nativePuppetAutoRigImage)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jfloatArray pose, jboolean parts) {
+    auto* c = ctx_of(handle);
+    constexpr jsize count = 2 + 33 * 4;
+    if (!c || effect < 0 || !pose || env->GetArrayLength(pose) != count) return -1;
+    jfloat data[count];
+    env->GetFloatArrayRegion(pose, 0, count, data);
+    if (env->ExceptionCheck()) return -1;
+    if (parts) return c->engine.puppet_auto_rig_parts(static_cast<u64>(layer), static_cast<u32>(effect), data, count);
+    return c->engine.puppet_auto_rig_image(static_cast<u64>(layer), static_cast<u32>(effect), data, count);
+}
+
+AUREA_JNI jfloatArray AUREA_FN(nativeDetectIllustratedPose)(JNIEnv* env, jclass, jobject rgba,
+                                                            jint width, jint height, jint stride, jstring prefix) {
+    if (!rgba || width <= 0 || height <= 0 || stride <= 0 ||
+        env->GetDirectBufferCapacity(rgba) < static_cast<jlong>(stride) * height) return nullptr;
+    const auto* pixels = static_cast<const u8*>(env->GetDirectBufferAddress(rgba));
+    const std::string model = to_string(env, prefix);
+    f32 pose[aurea::ai::kIllustratedPoseFloats];
+    if (!aurea::ai::detect_illustrated_pose(pixels, width, height, stride, model.c_str(), pose)) return nullptr;
+    const auto count = static_cast<jsize>(aurea::ai::kIllustratedPoseFloats);
+    jfloatArray result = env->NewFloatArray(count);
+    if (result) env->SetFloatArrayRegion(result, 0, count, pose);
+    return result;
+}
 AUREA_JNI jint AUREA_FN(nativePuppetAddPin)(JNIEnv*, jclass, jlong handle, jlong layer, jint effect, jfloat u, jfloat v) {
     NativeContext* c = ctx_of(handle);
     return c && effect >= 0 ? c->engine.puppet_add_pin(static_cast<u64>(layer), static_cast<u32>(effect), u, v) : -1;
@@ -2004,6 +2302,46 @@ AUREA_JNI jboolean AUREA_FN(nativePuppetRotatePins)(JNIEnv*, jclass, jlong handl
         && c->engine.puppet_rotate_pins(static_cast<u64>(layer), static_cast<u32>(effect), static_cast<u32>(pivot),
                                         static_cast<u32>(mask), u0, v0, u1, v1, autoKey == JNI_TRUE, continuing == JNI_TRUE)
         ? JNI_TRUE : JNI_FALSE;
+}
+
+// --- Rig 2D de rosto (Engine::query_face_rig e família; u, v = fração da camada) ---
+AUREA_JNI jint AUREA_FN(nativeQueryFaceRig)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jfloatArray out) {
+    return puppet_query(env, out, [](NativeContext* c, u64 l, u32 e, f32* o, u32 n) { return c->engine.query_face_rig(l, e, o, n); },
+                        ctx_of(handle), layer, effect);
+}
+
+AUREA_JNI jint AUREA_FN(nativeFaceRigAutoPlace)(JNIEnv*, jclass, jlong handle, jlong layer, jint effect) {
+    NativeContext* c = ctx_of(handle);
+    return c && effect >= 0 ? c->engine.face_rig_auto_place(static_cast<u64>(layer), static_cast<u32>(effect)) : -1;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeFaceRigMoveHandle)(JNIEnv*, jclass, jlong handle, jlong layer, jint effect, jint h, jfloat u,
+                                                     jfloat v, jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    return c && effect >= 0 && h >= 0
+        && c->engine.face_rig_move_handle(static_cast<u64>(layer), static_cast<u32>(effect), static_cast<u32>(h), u, v,
+                                          continuing == JNI_TRUE)
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+/// Rig 2D v2 "Separar em partes" (pesado: chamar fora da UI). Devolve a camada
+/// da pré-composição (e o Controle em out[0]) ou −Errc.
+AUREA_JNI jlong AUREA_FN(nativeFaceRigSplitParts)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jlongArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || effect < 0) return -static_cast<jlong>(Errc::InvalidArgument);
+    u64 controller = 0;
+    const auto r = c->engine.face_rig_split_parts(static_cast<u64>(layer), static_cast<u32>(effect), &controller);
+    if (!r.ok()) return -static_cast<jlong>(r.status().code());
+    if (out && env->GetArrayLength(out) >= 1) {
+        const jlong v = static_cast<jlong>(controller);
+        env->SetLongArrayRegion(out, 0, 1, &v);
+    }
+    return static_cast<jlong>(*r);
+}
+
+AUREA_JNI jfloat AUREA_FN(nativeFaceRigSplitProgress)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c ? c->engine.face_rig_split_progress() : 1.0f;
 }
 
 /// Quadros rastreados, ou −Errc.
@@ -2061,7 +2399,10 @@ AUREA_JNI jboolean AUREA_FN(nativeSetTransition)(JNIEnv*, jclass, jlong handle, 
 namespace {
 /// Receita do texto 3D, campo a campo. O Kotlin manda e recebe os números num
 /// FloatArray só: a ordem é o contrato entre os dois lados (kText3DFields).
-constexpr jint kText3DFields = 35;
+// 0.5.4: 35..44 = estilo Cartoon (estilo, lateral auto, lateral RGB, brilho,
+// contorno RGB, largura do contorno em px).
+constexpr jint kText3DBaseFields = 45;
+constexpr jint kText3DFields = 52;
 
 void write_text3d(const aurea::scene3d::Text3DSpec& s, f32* v) {
     v[0] = s.depth;
@@ -2083,15 +2424,29 @@ void write_text3d(const aurea::scene3d::Text3DSpec& s, f32* v) {
     v[29] = static_cast<f32>(s.animation); v[30] = s.animationDuration;
     v[31] = s.animationStagger; v[32] = s.animationAmount;
     v[33] = static_cast<f32>(s.surfaceFinish); v[34] = s.separateGlyphs ? 1.f : 0.f;
+    v[35] = static_cast<f32>(s.style); v[36] = s.toonSideAuto ? 1.f : 0.f;
+    v[37] = s.toonSideColor.x; v[38] = s.toonSideColor.y; v[39] = s.toonSideColor.z;
+    v[40] = s.toonHighlight;
+    v[41] = s.outlineColor.x; v[42] = s.outlineColor.y; v[43] = s.outlineColor.z;
+    v[44] = s.outlineWidth;
+    v[45] = s.helix ? 1.f : 0.f;
+    v[46] = s.helixRadius;
+    v[47] = s.helixTurns;
+    v[48] = s.helixPitch;
+    v[49] = s.helixPhase;
+    v[50] = s.tubular ? 1.f : 0.f;
+    v[51] = s.tubeRadius;
 }
 
 bool read_text3d(JNIEnv* env, jstring content, jfloatArray p, aurea::scene3d::Text3DSpec& s) {
     const char* text = env->GetStringUTFChars(content, nullptr);
     s.content = text ? text : "";
     if (text) env->ReleaseStringUTFChars(content, text);
-    if (!p || env->GetArrayLength(p) < kText3DFields) return false;
+    if (!p) return false;
+    const jint fields = env->GetArrayLength(p);
+    if (fields < kText3DBaseFields) return false;
     f32 v[kText3DFields]{};
-    env->GetFloatArrayRegion(p, 0, kText3DFields, v);
+    env->GetFloatArrayRegion(p, 0, fields >= kText3DFields ? kText3DFields : kText3DBaseFields, v);
     s.depth = v[0];
     s.alignment = static_cast<u32>(std::max(0.0f, v[1]));
     s.color = Vec4{v[2], v[3], v[4], 1.0f};
@@ -2113,6 +2468,22 @@ bool read_text3d(JNIEnv* env, jstring content, jfloatArray p, aurea::scene3d::Te
     s.animationStagger = std::clamp(v[31], 0.f, 1.f);
     s.animationAmount = std::clamp(v[32], 0.f, 2.f);
     s.surfaceFinish = static_cast<u32>(std::clamp(v[33], 0.f, 4.f)); s.separateGlyphs = v[34] >= .5f;
+    s.style = v[35] >= 0.5f ? aurea::scene3d::kText3DStyleCartoon : aurea::scene3d::kText3DStyleStandard;
+    s.toonSideAuto = v[36] >= 0.5f;
+    s.toonSideColor = Vec4{v[37], v[38], v[39], 1.0f};
+    s.toonHighlight = v[40];
+    s.outlineColor = Vec4{v[41], v[42], v[43], 1.0f};
+    s.outlineWidth = v[44];
+    if (fields >= kText3DFields) {
+        s.helix = v[45] >= .5f;
+        s.helixRadius = v[46];
+        s.helixTurns = v[47];
+        s.helixPitch = v[48];
+        s.helixPhase = v[49];
+        s.tubular = v[50] >= .5f;
+        s.tubeRadius = v[51];
+    }
+    aurea::scene3d::sanitize_text3d(s);
     return true;
 }
 } // namespace
@@ -2192,6 +2563,29 @@ AUREA_JNI jboolean AUREA_FN(nativeApplyImage3dPreset)(JNIEnv*, jclass, jlong han
     return c->engine.apply_image3d_preset(static_cast<u64>(layer), static_cast<u32>(preset)) ? JNI_TRUE : JNI_FALSE;
 }
 
+/// 0.5.4 Cartoon: o contorno no cabeçote (Engine::kText3DOutlineFloats floats:
+/// largura px, R, G, B sRGB, ◆ da largura, ◆ da cor — 0 não, 1 animada, 2 aqui).
+AUREA_JNI jboolean AUREA_FN(nativeQueryText3dOutline)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !out || env->GetArrayLength(out) < static_cast<jsize>(aurea::Engine::kText3DOutlineFloats)) return JNI_FALSE;
+    f32 v[aurea::Engine::kText3DOutlineFloats]{};
+    if (!c->engine.query_text3d_outline(static_cast<u64>(layer), v)) return JNI_FALSE;
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(aurea::Engine::kText3DOutlineFloats), v);
+    return JNI_TRUE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeSetText3dOutline)(JNIEnv*, jclass, jlong handle, jlong layer, jint param, jfloat value) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || param < 0) return JNI_FALSE;
+    return c->engine.set_text3d_outline(static_cast<u64>(layer), static_cast<u32>(param), value) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeToggleText3dOutlineKey)(JNIEnv*, jclass, jlong handle, jlong layer, jint group) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || group < 0) return JNI_FALSE;
+    return c->engine.toggle_text3d_outline_key(static_cast<u64>(layer), static_cast<u32>(group)) ? JNI_TRUE : JNI_FALSE;
+}
+
 AUREA_JNI jboolean AUREA_FN(nativeApplyText3dPreset)(JNIEnv*, jclass, jlong handle, jlong layer, jint preset) {
     NativeContext* c = ctx_of(handle);
     if (!c || preset < 0) return JNI_FALSE;
@@ -2216,15 +2610,16 @@ AUREA_JNI jstring AUREA_FN(nativeQueryText3dTexture)(JNIEnv* env, jclass, jlong 
 }
 
 /// Receita do texto 3D: devolve o texto (nulo = não é texto 3D) e preenche o
-/// FloatArray com os 29 campos de `write_text3d`.
+/// FloatArray com os kText3DFields campos de `write_text3d`.
 AUREA_JNI jstring AUREA_FN(nativeQueryText3d)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
     NativeContext* c = ctx_of(handle);
-    if (!c || !out || env->GetArrayLength(out) < kText3DFields) return nullptr;
+    if (!c || !out || env->GetArrayLength(out) < kText3DBaseFields) return nullptr;
     aurea::scene3d::Text3DSpec s;
     if (!c->engine.query_text3d(static_cast<u64>(layer), s)) return nullptr;
     f32 v[kText3DFields]{};
     write_text3d(s, v);
-    env->SetFloatArrayRegion(out, 0, kText3DFields, v);
+    const jint fields = env->GetArrayLength(out);
+    env->SetFloatArrayRegion(out, 0, fields >= kText3DFields ? kText3DFields : kText3DBaseFields, v);
     return env->NewStringUTF(s.content.c_str());
 }
 
@@ -2234,6 +2629,16 @@ AUREA_JNI jstring AUREA_FN(nativeQueryText3dFont)(JNIEnv* env, jclass, jlong han
     aurea::scene3d::Text3DSpec s;
     if (!c || !c->engine.query_text3d(static_cast<u64>(layer), s)) return nullptr;
     return env->NewStringUTF(s.fontPath.c_str());
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeSetModelUnlitColors)(JNIEnv*, jclass, jlong handle, jlong layer, jboolean enabled) {
+    auto* c = ctx_of(handle);
+    return c && c->engine.set_model_unlit_colors(static_cast<u64>(layer), enabled == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeModelUnlitColors)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    auto* c = ctx_of(handle);
+    return c && c->engine.model_unlit_colors(static_cast<u64>(layer)) ? JNI_TRUE : JNI_FALSE;
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeSetModelShadows)(JNIEnv*, jclass, jlong handle, jlong layer, jboolean cast, jboolean receive) {
@@ -2606,10 +3011,259 @@ AUREA_JNI jboolean AUREA_FN(nativeHideShy)(JNIEnv*, jclass, jlong handle) {
     return c && c->engine.hide_shy() ? JNI_TRUE : JNI_FALSE;
 }
 
+// AE layers (EngineAeLayers.cpp): qualidade, clipe do modelo 3D, guias da prévia.
+AUREA_JNI jboolean AUREA_FN(nativeSetLayerQuality)(JNIEnv*, jclass, jlong handle, jlong layer, jint quality, jint sampling) {
+    NativeContext* c = ctx_of(handle);
+    return c && quality >= 0 && sampling >= 0
+        && c->engine.set_layer_quality(static_cast<u64>(layer), static_cast<u32>(quality), static_cast<u32>(sampling)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeSetModelAnimationClip)(JNIEnv*, jclass, jlong handle, jlong layer, jint clip) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.set_model_animation_clip(static_cast<u64>(layer), static_cast<i32>(clip)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeModelAnimationClip)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.model_animation_clip(static_cast<u64>(layer))) : -1;
+}
+
+AUREA_JNI jobjectArray AUREA_FN(nativeModelAnimationClips)(JNIEnv* env, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    const auto names = c ? c->engine.model_animation_clips(static_cast<u64>(layer)) : std::vector<std::string>{};
+    jclass stringClass = env->FindClass("java/lang/String");
+    jobjectArray out = env->NewObjectArray(static_cast<jsize>(names.size()), stringClass, nullptr);
+    if (!out) return nullptr;
+    for (jsize i = 0; i < static_cast<jsize>(names.size()); ++i) {
+        jstring s = env->NewStringUTF(names[static_cast<usize>(i)].c_str());
+        env->SetObjectArrayElement(out, i, s);
+        env->DeleteLocalRef(s);
+    }
+    return out;
+}
+
+// --- Painel do modelo 3D (EngineModelPanel.cpp): Animação e Material ------------
+AUREA_JNI jboolean AUREA_FN(nativeSetModelAnimationParam)(JNIEnv*, jclass, jlong handle, jlong layer, jint param, jfloat value) {
+    NativeContext* c = ctx_of(handle);
+    return c && param >= 0 && c->engine.set_model_animation_param(static_cast<u64>(layer), static_cast<u32>(param), value) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeToggleModelAnimationKey)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.toggle_model_animation_key(static_cast<u64>(layer)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jfloatArray AUREA_FN(nativeQueryModelAnimation)(JNIEnv* env, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    // v76: os 14 valores (Começar em, De trás para frente, Ida e volta, Velocidade com ◆).
+    f32 values[Engine::kModelAnimationValuesV76]{};
+    if (!c || !c->engine.query_model_animation(static_cast<u64>(layer), values, Engine::kModelAnimationValuesV76)) return nullptr;
+    jfloatArray out = env->NewFloatArray(static_cast<jsize>(Engine::kModelAnimationValuesV76));
+    if (out) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(Engine::kModelAnimationValuesV76), values);
+    return out;
+}
+
+/// v76: ◆ de um parâmetro da Animação (0 Evolução, 2 Velocidade).
+AUREA_JNI jboolean AUREA_FN(nativeToggleModelAnimationParamKey)(JNIEnv*, jclass, jlong handle, jlong layer, jint param) {
+    NativeContext* c = ctx_of(handle);
+    return c && param >= 0 && c->engine.toggle_model_animation_param_key(static_cast<u64>(layer), static_cast<u32>(param)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/// v76: posição do modelo — 0 assentar no chão, 1 centralizar, 2 ajustar à tela.
+AUREA_JNI jboolean AUREA_FN(nativePlaceModelLayer)(JNIEnv*, jclass, jlong handle, jlong layer, jint mode) {
+    NativeContext* c = ctx_of(handle);
+    return c && mode >= 0 && c->engine.place_model_layer(static_cast<u64>(layer), static_cast<u32>(mode)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeResetLayerPosition)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.reset_layer_position(static_cast<u64>(layer)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/// v76: emissão do material no cabeçote {R, G, B, força}; `material` −1 = o modelo inteiro.
+AUREA_JNI jfloatArray AUREA_FN(nativeQueryMaterialEmission)(JNIEnv* env, jclass, jlong handle, jlong layer, jint material) {
+    NativeContext* c = ctx_of(handle);
+    f32 values[4]{};
+    if (!c || !c->engine.query_material_emission(static_cast<u64>(layer), static_cast<u32>(material), values, 4)) return nullptr;
+    jfloatArray out = env->NewFloatArray(4);
+    if (out) env->SetFloatArrayRegion(out, 0, 4, values);
+    return out;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeApplyModelMaterialPreset)(JNIEnv*, jclass, jlong handle, jlong layer, jint preset) {
+    NativeContext* c = ctx_of(handle);
+    return c && preset >= 0 && c->engine.apply_model_material_preset(static_cast<u64>(layer), static_cast<u32>(preset)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeModelMaterialPreset)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.model_material_preset(static_cast<u64>(layer))) : -1;
+}
+
+AUREA_JNI jintArray AUREA_FN(nativeModelMaterialPresetPreview)(JNIEnv* env, jclass, jlong handle, jlong layer, jint preset, jint size) {
+    NativeContext* c = ctx_of(handle);
+    std::vector<u8> rgba;
+    if (!c || preset < 0 || size <= 0
+        || !c->engine.model_material_preset_preview(static_cast<u64>(layer), static_cast<u32>(preset), static_cast<u32>(size), rgba)) return nullptr;
+    return argb_array(env, rgba);
+}
+
+/// `material` −1 = o modelo inteiro (Engine::kAllMaterials).
+AUREA_JNI jboolean AUREA_FN(nativeToggleMaterialKeys)(JNIEnv*, jclass, jlong handle, jlong layer, jint material, jint paramMask) {
+    NativeContext* c = ctx_of(handle);
+    return c && paramMask > 0 && c->engine.toggle_material_keys(static_cast<u64>(layer), static_cast<u32>(material), static_cast<u32>(paramMask))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI void AUREA_FN(nativeSetPreviewGuides)(JNIEnv*, jclass, jlong handle, jint flags, jfloat gridSpacing, jint rgb, jint blend) {
+    NativeContext* c = ctx_of(handle);
+    if (c && flags >= 0) c->engine.set_preview_guides(static_cast<u32>(flags), gridSpacing,
+                                                    static_cast<u32>(rgb), static_cast<u32>(blend));
+}
+
+AUREA_JNI jint AUREA_FN(nativePreviewGuides)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.preview_guides()) : 0;
+}
+
 AUREA_JNI jboolean AUREA_FN(nativeSetMaskFalloff)(JNIEnv*, jclass, jlong handle, jlong layer, jint mask, jint falloff) {
     NativeContext* c = ctx_of(handle);
     return c && mask >= 0 && falloff >= 0
                && c->engine.set_mask_falloff(static_cast<u64>(layer), static_cast<u32>(mask), static_cast<u32>(falloff)) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Lote M (EngineAeMasks.cpp): máscaras e rig do AE. Só o Aurea PC tem tela para isto.
+AUREA_JNI jboolean AUREA_FN(nativePinLayerMasks)(JNIEnv*, jclass, jlong handle, jlong layer, jboolean pinned) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.pin_layer_masks(static_cast<u64>(layer), pinned == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeSetMaskFlags)(JNIEnv*, jclass, jlong handle, jlong layer, jint mask, jint flags, jint change) {
+    NativeContext* c = ctx_of(handle);
+    return c && mask >= 0 && flags >= 0 && change >= 0
+               && c->engine.set_mask_flags(static_cast<u64>(layer), static_cast<u32>(mask), static_cast<u32>(flags), static_cast<u32>(change))
+               ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeSetMaskRotoTension)(JNIEnv*, jclass, jlong handle, jlong layer, jint mask, jint point,
+                                                      jfloat tension, jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    return c && mask >= 0
+               && c->engine.set_mask_roto_tension(static_cast<u64>(layer), static_cast<u32>(mask),
+                                                  point < 0 ? kInvalidIndex : static_cast<u32>(point), tension, continuing == JNI_TRUE)
+               ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeSetMaskFeatherXY)(JNIEnv*, jclass, jlong handle, jlong layer, jint mask, jfloat x, jfloat y,
+                                                    jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    return c && mask >= 0
+               && c->engine.set_mask_feather_xy(static_cast<u64>(layer), static_cast<u32>(mask), x, y, continuing == JNI_TRUE)
+               ? JNI_TRUE : JNI_FALSE;
+}
+
+/// `points` = 5 floats por ponto (trecho, t, raio, tensão, segurar); nulo/vazio tira todos.
+AUREA_JNI jboolean AUREA_FN(nativeSetMaskFeatherPoints)(JNIEnv* env, jclass, jlong handle, jlong layer, jint mask,
+                                                        jfloatArray points, jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || mask < 0) return JNI_FALSE;
+    const jsize n = points ? env->GetArrayLength(points) : 0;
+    if (n % static_cast<jsize>(Engine::kFeatherPointFloats) != 0) return JNI_FALSE;
+    std::vector<f32> v(static_cast<usize>(n));
+    if (n > 0) env->GetFloatArrayRegion(points, 0, n, v.data());
+    return c->engine.set_mask_feather_points(static_cast<u64>(layer), static_cast<u32>(mask), v.empty() ? nullptr : v.data(),
+                                             static_cast<u32>(n) / Engine::kFeatherPointFloats, continuing == JNI_TRUE)
+               ? JNI_TRUE : JNI_FALSE;
+}
+
+/// Floats necessários (escreve só se couberem em `out`).
+AUREA_JNI jint AUREA_FN(nativeQueryMaskExtras)(JNIEnv* env, jclass, jlong handle, jlong layer, jint mask, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || mask < 0) return 0;
+    const jsize cap = out ? env->GetArrayLength(out) : 0;
+    std::vector<f32> v(static_cast<usize>(cap));
+    const u32 need = c->engine.query_mask_extras(static_cast<u64>(layer), static_cast<u32>(mask), cap ? v.data() : nullptr,
+                                                 static_cast<u32>(cap));
+    if (need && need <= static_cast<u32>(cap)) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(need), v.data());
+    return static_cast<jint>(need);
+}
+
+/// Free Transform Points: `indices` nulo/vazio = todos os pontos; `m6` = a b c d tx ty.
+AUREA_JNI jboolean AUREA_FN(nativeTransformMaskPoints)(JNIEnv* env, jclass, jlong handle, jlong layer, jint mask,
+                                                       jintArray indices, jfloatArray m6, jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || mask < 0 || !m6 || env->GetArrayLength(m6) < 6) return JNI_FALSE;
+    f32 m[6];
+    env->GetFloatArrayRegion(m6, 0, 6, m);
+    const jsize n = indices ? env->GetArrayLength(indices) : 0;
+    std::vector<jint> raw(static_cast<usize>(n));
+    if (n > 0) env->GetIntArrayRegion(indices, 0, n, raw.data());
+    std::vector<u32> idx;
+    idx.reserve(raw.size());
+    for (const jint i : raw) { if (i < 0) return JNI_FALSE; idx.push_back(static_cast<u32>(i)); }
+    return c->engine.transform_mask_points(static_cast<u64>(layer), static_cast<u32>(mask), idx.empty() ? nullptr : idx.data(),
+                                           static_cast<u32>(idx.size()), m, continuing == JNI_TRUE)
+               ? JNI_TRUE : JNI_FALSE;
+}
+
+/// Create Nulls from Paths. Nulos criados, ou −Errc.
+AUREA_JNI jint AUREA_FN(nativeCreateNullsFromPath)(JNIEnv*, jclass, jlong handle, jlong layer, jint pathKind, jint a, jint b,
+                                                   jint mode, jboolean loop) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || pathKind < 0 || a < 0 || b < 0 || mode < 0 || mode > 2) return -static_cast<jint>(Errc::InvalidState);
+    const Result<u32> r = c->engine.create_nulls_from_path(static_cast<u64>(layer), static_cast<u32>(pathKind), static_cast<u32>(a),
+                                                           static_cast<u32>(b), static_cast<Engine::NullsFromPath>(mode),
+                                                           loop == JNI_TRUE);
+    if (!r.ok()) return -static_cast<jint>(r.status().code());
+    return static_cast<jint>(*r);
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeClearPathDrivers)(JNIEnv*, jclass, jlong handle, jlong layer, jint pathKind, jint a, jint b) {
+    NativeContext* c = ctx_of(handle);
+    return c && pathKind >= 0 && a >= 0 && b >= 0
+               && c->engine.clear_path_drivers(static_cast<u64>(layer), static_cast<u32>(pathKind), static_cast<u32>(a), static_cast<u32>(b))
+               ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeClearPathFollow)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.clear_path_follow(static_cast<u64>(layer)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeQueryPathRig)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return 0;
+    const jsize cap = out ? env->GetArrayLength(out) : 0;
+    std::vector<f32> v(static_cast<usize>(cap));
+    const u32 need = c->engine.query_path_rig(static_cast<u64>(layer), cap ? v.data() : nullptr, static_cast<u32>(cap));
+    if (need && need <= static_cast<u32>(cap)) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(need), v.data());
+    return static_cast<jint>(need);
+}
+
+/// Auto-trace (síncrono: fora da thread de UI). Máscaras criadas, ou −Errc.
+/// `outLayer` (opcional, 1 long) recebe a camada que ganhou as máscaras.
+AUREA_JNI jint AUREA_FN(nativeAutoTrace)(JNIEnv* env, jclass, jlong handle, jlong layer, jint channel, jfloat threshold,
+                                         jfloat tolerance, jfloat minArea, jfloat cornerRoundness, jboolean workArea,
+                                         jboolean newLayer, jboolean invert, jlongArray outLayer) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || channel < 0) return -static_cast<jint>(Errc::InvalidState);
+    Engine::AutoTraceOptions o;
+    o.channel = static_cast<u32>(channel);
+    o.threshold = threshold;
+    o.tolerance = tolerance;
+    o.minArea = minArea;
+    o.cornerRoundness = cornerRoundness;
+    o.workArea = workArea == JNI_TRUE;
+    o.newLayer = newLayer == JNI_TRUE;
+    o.invert = invert == JNI_TRUE;
+    u64 target = 0;
+    const Result<u32> r = c->engine.auto_trace(static_cast<u64>(layer), o, &target);
+    if (!r.ok()) return -static_cast<jint>(r.status().code());
+    if (outLayer && env->GetArrayLength(outLayer) >= 1) {
+        const jlong id = static_cast<jlong>(target);
+        env->SetLongArrayRegion(outLayer, 0, 1, &id);
+    }
+    return static_cast<jint>(*r);
 }
 
 // AE animation (EngineAeAnimation.cpp): texto-fonte, auto-orientar e câmera de dois nós.
@@ -2697,6 +3351,11 @@ AUREA_JNI void AUREA_FN(nativeSetThermal)(JNIEnv*, jclass, jlong handle, jint st
     if (!c) return;
     const ThermalState t = thermal_state_from_android(static_cast<i32>(status));
     c->engine.set_thermal(static_cast<u32>(t.level), t.throttling);
+}
+
+/// 0.5.3 (P0-7): degrau de memória do export (0..3, export/ExportMemory.hpp); vale na próxima partida.
+AUREA_JNI void AUREA_FN(nativeSetExportMemoryStep)(JNIEnv*, jclass, jlong handle, jint step) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.set_export_memory_step(static_cast<u32>(std::max<jint>(0, step)));
 }
 
 /// Foto de base das prévias de efeito: RGBA8 (alfa reto), largura × altura.
@@ -2797,9 +3456,16 @@ AUREA_JNI jlong AUREA_FN(nativeClearProxyCache)(JNIEnv*, jclass, jlong handle) {
 }
 
 namespace {
+// 1.0.6: TAB/quebra de linha num campo partiam a linha (face fantasma, chave
+// repetida no navegador de fontes). O FontManager já limpa os nomes; aqui o
+// formato da linha se defende sozinho (caminho incluído).
+std::string font_field(std::string s) {
+    for (char& ch : s) if (ch == '\t' || ch == '\n' || ch == '\r') ch = ' ';
+    return s;
+}
 std::string font_line(const aurea::text::FontEntry& e) {
     // Omega conteúdo (área 06): + categoria e escritas (bits) no fim da linha.
-    return e.family + "\t" + e.style + "\t" + std::to_string(e.weight) + "\t" + (e.italic ? "1" : "0") + "\t" + e.path + "\t" + (e.imported ? "1" : "0")
+    return font_field(e.family) + "\t" + font_field(e.style) + "\t" + std::to_string(e.weight) + "\t" + (e.italic ? "1" : "0") + "\t" + font_field(e.path) + "\t" + (e.imported ? "1" : "0")
          + "\t" + std::to_string(static_cast<unsigned>(e.category)) + "\t" + std::to_string(e.scripts);
 }
 } // namespace
@@ -2858,9 +3524,9 @@ AUREA_JNI jstring AUREA_FN(nativeEffectImageName)(JNIEnv* env, jclass, jlong han
     const auto name = c ? c->engine.effect_image_name(static_cast<u64>(layer), static_cast<u32>(effect)) : std::string{};
     return env->NewStringUTF(name.c_str());
 }
-AUREA_JNI jobjectArray AUREA_FN(nativeModelPartNames)(JNIEnv* env, jclass, jlong handle, jlong layer) {
+AUREA_JNI jobjectArray AUREA_FN(nativeModelPartNames)(JNIEnv* env, jclass, jlong handle, jlong layer, jboolean includeJoints) {
     NativeContext* c = ctx_of(handle);
-    const auto names = c ? c->engine.model_part_names(static_cast<u64>(layer)) : std::vector<std::string>{};
+    const auto names = c ? c->engine.model_part_names(static_cast<u64>(layer), includeJoints == JNI_TRUE) : std::vector<std::string>{};
     jclass stringClass = env->FindClass("java/lang/String");
     jobjectArray out = env->NewObjectArray(static_cast<jsize>(names.size()), stringClass, nullptr);
     if (!out) return nullptr;
@@ -2887,8 +3553,10 @@ AUREA_JNI jboolean AUREA_FN(nativeSetTextFont)(JNIEnv* env, jclass, jlong handle
 AUREA_JNI jboolean AUREA_FN(nativeSetTextStyle)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray in) {
     NativeContext* c = ctx_of(handle);
     if (!c || !in || env->GetArrayLength(in) < 18) return JNI_FALSE;
-    const u32 n = env->GetArrayLength(in) >= 20 ? 20 : 18;
-    f32 v[20]{};
+    // 20 = entrelinha e tracking; 21 = ordem preenchimento/contorno (v70); 22 = mistura entre caracteres.
+    const jsize len = env->GetArrayLength(in);
+    const u32 n = len >= 22 ? 22 : len >= 21 ? 21 : len >= 20 ? 20 : 18;
+    f32 v[22]{};
     env->GetFloatArrayRegion(in, 0, n, v);
     return c->engine.set_text_style(static_cast<u64>(layer), v, n) ? JNI_TRUE : JNI_FALSE;
 }
@@ -2969,8 +3637,9 @@ AUREA_JNI jdoubleArray AUREA_FN(nativeQueryTextDynamic)(JNIEnv* env, jclass, jlo
 AUREA_JNI jboolean AUREA_FN(nativeQueryTextStyle)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
     NativeContext* c = ctx_of(handle);
     if (!c || !out || env->GetArrayLength(out) < 18) return JNI_FALSE;
-    const u32 n = env->GetArrayLength(out) >= 20 ? 20 : 18;
-    f32 v[20]{};
+    const jsize len = env->GetArrayLength(out);
+    const u32 n = len >= 22 ? 22 : len >= 21 ? 21 : len >= 20 ? 20 : 18;
+    f32 v[22]{};
     if (!c->engine.query_text_style(static_cast<u64>(layer), v, n)) return JNI_FALSE;
     env->SetFloatArrayRegion(out, 0, n, v);
     return JNI_TRUE;
@@ -3002,13 +3671,14 @@ AUREA_JNI jstring AUREA_FN(nativeLayerMediaPath)(JNIEnv* env, jclass, jlong hand
 // Substituir mídia, informações da mídia e arquivo do projeto (EngineMedia.cpp,
 // ProjectPackage.cpp).
 // =============================================================================
-AUREA_JNI jlong AUREA_FN(nativeReplaceLayerVideo)(JNIEnv* env, jclass, jlong handle, jlong layer, jstring source, jstring name) {
+AUREA_JNI jlong AUREA_FN(nativeReplaceLayerVideo)(JNIEnv* env, jclass, jlong handle, jlong layer, jstring source,
+                                                jstring name, jboolean verifyUpgrade) {
     NativeContext* c = ctx_of(handle);
     if (!c) return -static_cast<jlong>(Errc::InvalidState);
     VideoImport request;
     request.sourcePath = to_string(env, source);
     request.displayName = to_string(env, name);
-    const Result<u64> r = c->engine.replace_layer_video(static_cast<u64>(layer), request);
+    const Result<u64> r = c->engine.replace_layer_video(static_cast<u64>(layer), request, verifyUpgrade == JNI_TRUE);
     if (!r.ok()) return -static_cast<jlong>(r.status().code());
     return static_cast<jlong>(*r);
 }
@@ -3027,6 +3697,32 @@ AUREA_JNI jlong AUREA_FN(nativeReplaceLayerImage)(JNIEnv* env, jclass, jlong han
     if (!r.ok()) return -static_cast<jlong>(r.status().code());
     return static_cast<jlong>(*r);
 }
+
+#if defined(__ANDROID__)
+AUREA_JNI jlong AUREA_FN(nativeReplaceLayerBitmap)(JNIEnv* env, jclass, jlong handle, jlong layer, jobject bitmap,
+                                                   jstring name, jstring source, jint orientation) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !bitmap) return -static_cast<jlong>(Errc::InvalidArgument);
+    AndroidBitmapInfo info{};
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
+        info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || !info.width || !info.height)
+        return -static_cast<jlong>(Errc::InvalidArgument);
+    const std::string display = to_string(env, name);
+    const std::string src = to_string(env, source);
+    void* pixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS)
+        return -static_cast<jlong>(Errc::OutOfMemory);
+    struct BitmapLock {
+        JNIEnv* env;
+        jobject bitmap;
+        ~BitmapLock() { AndroidBitmap_unlockPixels(env, bitmap); }
+    } lock{env, bitmap};
+    const auto result = c->engine.replace_layer_image(static_cast<u64>(layer), static_cast<const u8*>(pixels),
+        info.width, info.height, display.c_str(), src.c_str(),
+        orientation >= 1 && orientation <= 8 ? static_cast<u8>(orientation) : u8{1}, info.stride);
+    return result.ok() ? static_cast<jlong>(*result) : -static_cast<jlong>(result.status().code());
+}
+#endif
 
 AUREA_JNI jstring AUREA_FN(nativeLayerSourcePath)(JNIEnv* env, jclass, jlong handle, jlong layer) {
     NativeContext* c = ctx_of(handle);
@@ -3064,6 +3760,28 @@ AUREA_JNI jobjectArray AUREA_FN(nativeProjectFileMedia)(JNIEnv* env, jclass, jlo
         flat.push_back(std::to_string(static_cast<int>(m.kind)));
     }
     return string_array(env, flat);
+}
+
+/// 1.0.8 (erro 18): troca, num `.aurea` FECHADO, o caminho gravado de cada
+/// mídia pelo arquivo novo dentro do app (pares gravado, novo). É a migração
+/// das mídias guardadas por URI `content://` para cópias do app antes de
+/// abrir o projeto. Devolve quantas religou, ou −Errc.
+AUREA_JNI jint AUREA_FN(nativeRelinkProjectFileMedia)(JNIEnv* env, jclass, jlong handle, jstring path, jobjectArray pairs) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !path || !pairs) return -static_cast<jint>(Errc::InvalidArgument);
+    const jsize n = env->GetArrayLength(pairs);
+    std::vector<std::pair<std::string, std::string>> map;
+    for (jsize i = 0; i + 1 < n; i += 2) {
+        auto* from = static_cast<jstring>(env->GetObjectArrayElement(pairs, i));
+        auto* to = static_cast<jstring>(env->GetObjectArrayElement(pairs, i + 1));
+        if (from && to) map.emplace_back(to_string(env, from), to_string(env, to));
+        if (from) env->DeleteLocalRef(from);
+        if (to) env->DeleteLocalRef(to);
+    }
+    if (map.empty()) return 0;
+    u32 relinked = 0;
+    const Status s = package::relink_media(to_string(env, path), map, &relinked);
+    return s.ok() ? static_cast<jint>(relinked) : -static_cast<jint>(s.raw());
 }
 
 /// Plugins instalados que um `.aurea` fechado usa: 3 strings por plugin (id, versão, pasta).
@@ -3260,6 +3978,22 @@ AUREA_JNI jobjectArray AUREA_FN(nativeExtractModelArchive)(JNIEnv* env, jclass, 
     return string_array(env, files);
 }
 
+AUREA_JNI jint AUREA_FN(nativeAppendBackupProject)(JNIEnv* env, jclass, jstring backup, jstring project,
+                                                  jint index, jint count) {
+    return static_cast<jint>(package::append_backup_project(to_string(env, backup), to_string(env, project),
+                                                            static_cast<u32>(index), static_cast<u32>(count)).code());
+}
+
+AUREA_JNI jobjectArray AUREA_FN(nativeRestoreProjectBackup)(JNIEnv* env, jclass, jstring backup, jstring projects,
+                                                           jstring media, jstring batch) {
+    package::BackupRestoreResult result;
+    const Status s = package::restore_backup(to_string(env, backup), to_string(env, projects), to_string(env, media),
+                                              to_string(env, batch), result);
+    std::vector<std::string> values{std::to_string(static_cast<int>(s.code())), std::to_string(result.projects)};
+    for (const auto& plugin : result.plugins) { values.push_back(plugin.id); values.push_back(plugin.directory); }
+    return string_array(env, values);
+}
+
 /// Legendas: palavras (texto + [início, fim] em segundos da mídia) e opções.
 /// ints = modo, palavras, caracteres, linhas, estilo, destaque, maiúsculas,
 /// quebrar nas pausas, tirar vícios; floats = pausa, y, tamanho, cor (rgb).
@@ -3331,6 +4065,25 @@ AUREA_JNI jint AUREA_FN(nativeCaptionProgress)(JNIEnv*, jclass, jlong handle, jb
     if (cancel) c->engine.captionCancelled.store(true);
     return c->engine.captionProgress.load();
 }
+// 1.0.8: edição automática (relatório JSON; roda numa thread de trabalho do app).
+AUREA_JNI jbyteArray AUREA_FN(nativeAutoEdit)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray request) {
+    auto* c = ctx_of(handle);
+    return bytes_of(env, c ? c->engine.auto_edit(static_cast<u64>(layer), utf8_of(env, request)) : std::string("{\"ok\":false,\"error\":\"engine\"}"));
+}
+AUREA_JNI jint AUREA_FN(nativeAutoEditProgress)(JNIEnv*, jclass, jlong handle, jboolean cancel) {
+    auto* c = ctx_of(handle); if (!c) return 0;
+    if (cancel) c->engine.autoEditCancelled.store(true);
+    return c->engine.autoEditProgress.load();
+}
+AUREA_JNI jbyteArray AUREA_FN(nativeAreaDeepLight)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray request) {
+    auto* c = ctx_of(handle);
+    return bytes_of(env, c ? c->engine.area_deep_light(static_cast<u64>(layer), utf8_of(env, request))
+                           : std::string("{\"ok\":false,\"error\":\"engine\"}"));
+}
+AUREA_JNI jint AUREA_FN(nativeAreaDeepLightProgress)(JNIEnv*, jclass, jlong handle, jboolean cancel) {
+    auto* c = ctx_of(handle);
+    return c ? c->engine.area_deep_light_progress(cancel) : -1;
+}
 AUREA_JNI jint AUREA_FN(nativeCaptionCount)(JNIEnv*, jclass, jlong handle, jlong layer) {
     NativeContext* c = ctx_of(handle);
     return c ? static_cast<jint>(c->engine.caption_count(static_cast<u64>(layer))) : 0;
@@ -3347,6 +4100,10 @@ AUREA_JNI jboolean AUREA_FN(nativeApplyCaptionBundle)(JNIEnv* env, jclass, jlong
 }
 AUREA_JNI jboolean AUREA_FN(nativeEditCaptionTrack)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray command) {
     auto* c = ctx_of(handle); return c && c->engine.edit_caption_track(static_cast<u64>(layer), utf8_of(env, command));
+}
+AUREA_JNI jlong AUREA_FN(nativeCaptionWordFrame)(JNIEnv*, jclass, jlong handle, jlong layer, jdouble seconds) {
+    auto* c = ctx_of(handle);
+    return c ? c->engine.caption_word_frame(static_cast<u64>(layer), seconds) : -1;
 }
 
 // 0.4.6: opções da legenda em JSON (presets::caption_options_json) — a mesma
@@ -3373,6 +4130,10 @@ AUREA_JNI jint AUREA_FN(nativeCreateCaptionsJson)(JNIEnv* env, jclass, jlong han
     if (removeFillers) words = text::remove_filler_words(words);
     auto r = c->engine.create_captions(static_cast<u64>(layer), words, o);
     return r.ok() ? static_cast<jint>(*r) : -static_cast<jint>(r.status().code());
+}
+// 0.5.3: legendas da faixa como SRT ou WebVTT (tempos da timeline); vazio = sem faixa.
+AUREA_JNI jbyteArray AUREA_FN(nativeCaptionExport)(JNIEnv* env, jclass, jlong handle, jlong layer, jboolean vtt) {
+    auto* c = ctx_of(handle); return bytes_of(env, c ? c->engine.caption_export(static_cast<u64>(layer), vtt == JNI_TRUE) : "");
 }
 AUREA_JNI jbyteArray AUREA_FN(nativeCaptionOptions)(JNIEnv* env, jclass, jlong handle, jlong layer) {
     auto* c = ctx_of(handle); return bytes_of(env, c ? c->engine.caption_options(static_cast<u64>(layer)) : "");
@@ -3609,14 +4370,14 @@ AUREA_JNI jint AUREA_FN(nativeLayerAnimatorClipboard)(JNIEnv*, jclass, jlong han
 
 // --- Roto Brush (EngineRoto.cpp) ---------------------------------------------
 AUREA_JNI jboolean AUREA_FN(nativeRotoAddStroke)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effectId,
-                                                 jboolean background, jfloat radius, jfloatArray xy) {
+                                                 jboolean background, jfloat radius, jfloatArray xy, jboolean refine) {
     NativeContext* c = ctx_of(handle);
     if (!c || !xy) return JNI_FALSE;
     const jsize n = env->GetArrayLength(xy);
     std::vector<f32> pts(static_cast<usize>(n));
     if (n > 0) env->GetFloatArrayRegion(xy, 0, n, pts.data());
     return c->engine.roto_add_stroke(static_cast<u64>(layer), static_cast<u32>(effectId), background == JNI_TRUE, radius,
-                                     pts.data(), static_cast<u32>(n / 2)) ? JNI_TRUE : JNI_FALSE;
+                                     pts.data(), static_cast<u32>(n / 2), false, refine == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 /// Um toque: a seleção por clique (px da composição).
 AUREA_JNI jboolean AUREA_FN(nativeRotoAddClick)(JNIEnv*, jclass, jlong handle, jlong layer, jint effectId,
@@ -3631,9 +4392,9 @@ AUREA_JNI jboolean AUREA_FN(nativeRotoUndoStroke)(JNIEnv*, jclass, jlong handle,
     NativeContext* c = ctx_of(handle);
     return c && c->engine.roto_undo_stroke(static_cast<u64>(layer), static_cast<u32>(effectId)) ? JNI_TRUE : JNI_FALSE;
 }
-AUREA_JNI jboolean AUREA_FN(nativeRotoPropagate)(JNIEnv*, jclass, jlong handle, jlong layer, jint effectId) {
+AUREA_JNI jboolean AUREA_FN(nativeRotoPropagate)(JNIEnv*, jclass, jlong handle, jlong layer, jint effectId, jboolean freeze) {
     NativeContext* c = ctx_of(handle);
-    return c && c->engine.roto_propagate(static_cast<u64>(layer), static_cast<u32>(effectId)) ? JNI_TRUE : JNI_FALSE;
+    return c && c->engine.roto_propagate(static_cast<u64>(layer), static_cast<u32>(effectId), freeze == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 AUREA_JNI void AUREA_FN(nativeRotoCancel)(JNIEnv*, jclass, jlong handle) {
     if (NativeContext* c = ctx_of(handle)) c->engine.roto_cancel();
@@ -3643,19 +4404,18 @@ AUREA_JNI jboolean AUREA_FN(nativeRotoSetView)(JNIEnv*, jclass, jlong handle, jl
     return c && c->engine.roto_set_view(static_cast<u64>(layer), static_cast<u32>(effectId), static_cast<u32>(std::max(0, mode))) ? JNI_TRUE : JNI_FALSE;
 }
 /// [propagados, total, propagando, falhou, traços aqui, traços total,
-///  quadro atual pronto, quadros do clipe prontos, quadros do clipe, há traços]
+///  quadro atual pronto, quadros do clipe prontos, quadros do clipe, há traços, válido]
 AUREA_JNI jlongArray AUREA_FN(nativeRotoStatus)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effectId) {
     NativeContext* c = ctx_of(handle);
-    jlong v[10]{};
+    jlong v[11]{};
     if (c) {
-        i64 st[8]{}; u32 info[3]{};
-        (void)c->engine.roto_status(static_cast<u64>(layer), static_cast<u32>(effectId), st);
-        (void)c->engine.roto_stroke_info(static_cast<u64>(layer), static_cast<u32>(effectId), info);
+        i64 st[8]{}; u32 info[2]{};
+        v[10] = c->engine.roto_status(static_cast<u64>(layer), static_cast<u32>(effectId), st, info);
         v[0] = st[0]; v[1] = st[1]; v[2] = st[2]; v[3] = st[3]; v[4] = info[0]; v[5] = info[1];
         v[6] = st[4]; v[7] = st[5]; v[8] = st[6]; v[9] = st[7];
     }
-    jlongArray out = env->NewLongArray(10);
-    if (out) env->SetLongArrayRegion(out, 0, 10, v);
+    jlongArray out = env->NewLongArray(11);
+    if (out) env->SetLongArrayRegion(out, 0, 11, v);
     return out;
 }
 
@@ -3788,7 +4548,7 @@ AUREA_JNI jlongArray AUREA_FN(nativeQueryAdjustmentTargets)(JNIEnv* env, jclass,
 AUREA_JNI jobjectArray AUREA_FN(nativeEffectPresets)(JNIEnv* env, jclass, jlong handle, jint typeId) {
     NativeContext* c = ctx_of(handle);
     std::vector<std::string> flat;
-    if (c && typeId >= 0) {
+    if (c) {
         for (auto& [id, name] : c->engine.effect_presets(static_cast<u32>(typeId))) {
             flat.push_back(id);
             flat.push_back(name);
@@ -3806,7 +4566,7 @@ AUREA_JNI jboolean AUREA_FN(nativeApplyEffectPreset)(JNIEnv*, jclass, jlong hand
 // --- Correção de cor no modo de edição (0.3.0, EngineColor.cpp) --------------
 AUREA_JNI jint AUREA_FN(nativeEnsureColorGrade)(JNIEnv*, jclass, jlong handle, jlong layer, jint role) {
     NativeContext* c = ctx_of(handle);
-    if (!c || role < 1 || role > 2) return -1;
+    if (!c || role < 1 || role > 3) return -1;
     const u32 id = c->engine.ensure_color_grade(static_cast<u64>(layer), static_cast<u32>(role));
     return id == kInvalidIndex ? -1 : static_cast<jint>(id);
 }
@@ -3996,6 +4756,12 @@ AUREA_JNI jbyteArray AUREA_FN(nativeImportAeData)(JNIEnv* env, jclass, jlong han
     return bytes_of(env, ae::report_json(report));
 }
 
+AUREA_JNI jbyteArray AUREA_FN(nativeImportAeProjectFile)(JNIEnv* env, jclass, jbyteArray input, jbyteArray output, jbyteArray title) {
+    const auto report = Engine::import_ae_project_file(utf8_of(env, input).c_str(),
+                                                      utf8_of(env, output).c_str(), utf8_of(env, title).c_str());
+    return bytes_of(env, ae::report_json(report));
+}
+
 /// Aplica (um passo de desfazer). Nulo = aplicado; senão, o motivo (UTF-8).
 AUREA_JNI jbyteArray AUREA_FN(nativeApplyPreset)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray json, jlong duration) {
     NativeContext* c = ctx_of(handle);
@@ -4054,6 +4820,20 @@ AUREA_JNI jbyteArray AUREA_FN(nativeMakeCurvePreset)(JNIEnv* env, jclass, jbyteA
 
 /// Velocidade e influência <-> alças da bézier. `in`/`out`: [x1, y1, x2, y2] ou
 /// [velocidade saída, influência saída, velocidade entrada, influência entrada].
+AUREA_JNI jfloatArray AUREA_FN(nativeSpeedGraphTangent)(JNIEnv* env, jclass, jfloatArray handles,
+    jboolean incoming, jint power, jfloat base, jfloat fraction, jfloat velocity, jboolean editing) {
+    if (!handles || env->GetArrayLength(handles) < 4) return nullptr;
+    f32 values[4]{};
+    env->GetFloatArrayRegion(handles, 0, 4, values);
+    if (env->ExceptionCheck() || !speed_graph_tangent(values, incoming, static_cast<u32>(std::max(power, 1)),
+                                                     base, fraction, velocity, editing)) return nullptr;
+    const f32 position[] = {fraction, velocity};
+    const jsize size = editing ? 4 : 2;
+    auto out = env->NewFloatArray(size);
+    if (out) env->SetFloatArrayRegion(out, 0, size, editing ? values : position);
+    return out;
+}
+
 AUREA_JNI jboolean AUREA_FN(nativeTemporalEase)(JNIEnv* env, jclass, jboolean toHandles, jfloat a, jfloat b, jfloat c, jfloat d,
                                                 jfloat seconds, jfloat delta, jfloatArray out) {
     if (!out || env->GetArrayLength(out) < 4) return JNI_FALSE;
@@ -4168,8 +4948,11 @@ AUREA_JNI jbyteArray AUREA_FN(nativeQueryExpression)(JNIEnv* env, jclass, jlong 
     }
     char value[32];
     std::snprintf(value, sizeof(value), "%.6g", static_cast<double>(info.value));
+    // v70: o texto do texto-fonte vem antes da fonte (a fonte é sempre o último campo).
+    std::string shown = info.text;
+    for (char& ch : shown) if (ch == '\x1F') ch = ' ';
     const std::string out = std::string(info.exists ? "1" : "0") + '\x1F' + (info.enabled ? "1" : "0") + '\x1F'
-                          + diag_fields(info.error) + '\x1F' + value + '\x1F' + info.source;
+                          + diag_fields(info.error) + '\x1F' + value + '\x1F' + shown + '\x1F' + info.source;
     return string_to_bytes(env, out);
 }
 
@@ -4203,19 +4986,75 @@ AUREA_JNI jboolean AUREA_FN(nativeSetVectorBlur)(JNIEnv*, jclass, jlong handle, 
     return c && c->engine.set_vector_blur(static_cast<u64>(layer), amount) ? JNI_TRUE : JNI_FALSE;
 }
 
-AUREA_JNI jboolean AUREA_FN(nativeStartMotionTrack)(JNIEnv* env, jclass, jlong handle, jlong layer, jint tool, jint model, jboolean backward, jfloatArray points, jfloat feature, jfloat search) {
+AUREA_JNI jboolean AUREA_FN(nativeStartMotionTrack)(JNIEnv* env, jclass, jlong handle, jlong layer, jint tool, jint model, jboolean backward, jfloatArray points, jfloat feature, jfloat search, jfloat confidence, jboolean validateBack) {
     auto* c=ctx_of(handle);if(!c||!points)return JNI_FALSE;
     const auto n=env->GetArrayLength(points);if(n>8||n%2)return JNI_FALSE;
     f32 xy[8]{};if(n)env->GetFloatArrayRegion(points,0,n,xy);
-    return c->engine.start_motion_track(layer,tool,model,backward,xy,n/2,feature,search)?JNI_TRUE:JNI_FALSE;
+    return c->engine.start_motion_track(layer,tool,model,backward,xy,n/2,feature,search,confidence,validateBack)?JNI_TRUE:JNI_FALSE;
+}
+AUREA_JNI jboolean AUREA_FN(nativeStartMotionRepair)(JNIEnv* env, jclass, jlong handle, jlong layer,
+    jint tool, jlong first, jlong last, jfloatArray points) {
+    auto* c = ctx_of(handle);
+    if (!c || !points || env->GetArrayLength(points) != 8) return JNI_FALSE;
+    f32 xy[8]{};
+    env->GetFloatArrayRegion(points, 0, 8, xy);
+    return !env->ExceptionCheck() && c->engine.start_motion_track(layer, tool, 0, false, xy, 4, 12, 48, .65f, false, first, last);
+}
+AUREA_JNI jboolean AUREA_FN(nativeFinishMotionRepair)(JNIEnv*, jclass, jlong handle, jboolean accept) {
+    auto* c = ctx_of(handle);
+    return c && c->engine.finish_motion_repair(accept);
 }
 AUREA_JNI void AUREA_FN(nativeCancelMotionTrack)(JNIEnv*,jclass,jlong handle){if(auto* c=ctx_of(handle))c->engine.cancel_motion_track();}
+AUREA_JNI void AUREA_FN(nativePauseMotionTrack)(JNIEnv*, jclass, jlong handle, jboolean paused) {
+    if (auto* c = ctx_of(handle)) (void)c->engine.pause_motion_track(paused);
+}
 AUREA_JNI jboolean AUREA_FN(nativeRestoreMotionTrack)(JNIEnv*,jclass,jlong handle,jlong layer){auto* c=ctx_of(handle);return c&&c->engine.restore_motion_track(layer)?JNI_TRUE:JNI_FALSE;}
 AUREA_JNI jlong AUREA_FN(nativeMotionTrackSource)(JNIEnv*,jclass,jlong handle){auto* c=ctx_of(handle);return c?static_cast<jlong>(c->engine.motion_track_source()):0;}
 AUREA_JNI jstring AUREA_FN(nativeMotionTrackStatus)(JNIEnv* env,jclass,jlong handle,jfloatArray out){
     auto* c=ctx_of(handle);if(!c||!out||env->GetArrayLength(out)<12)return nullptr;
-    auto s=c->engine.motion_track_status();const f32 v[]={static_cast<f32>(s.state),s.progress,static_cast<f32>(s.frames),static_cast<f32>(s.validFrames),static_cast<f32>(s.tool),static_cast<f32>(s.lost),static_cast<f32>(s.reacquired),s.confidence,s.errorPx,s.cropPercent,static_cast<f32>(s.memoryBytes)/1048576.f,0};
+    auto s=c->engine.motion_track_status();const f32 v[]={static_cast<f32>(s.state),s.progress,static_cast<f32>(s.frames),static_cast<f32>(s.validFrames),static_cast<f32>(s.tool),static_cast<f32>(s.lost),static_cast<f32>(s.reacquired),s.confidence,s.errorPx,s.cropPercent,static_cast<f32>(s.memoryBytes)/1048576.f,s.paused?1.f:0.f};
     env->SetFloatArrayRegion(out,0,12,v);return env->NewStringUTF(s.message.c_str());
+}
+AUREA_JNI jfloatArray AUREA_FN(nativeMotionTrackReview)(JNIEnv* env, jclass, jlong handle, jlong source) {
+    auto* c = ctx_of(handle);
+    if (!c) return nullptr;
+    const auto values = c->engine.motion_track_review(source, 160);
+    auto out = env->NewFloatArray(static_cast<jsize>(values.size()));
+    if (out && !values.empty()) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(values.size()), values.data());
+    return out;
+}
+AUREA_JNI jfloatArray AUREA_FN(nativeMotionTrackTrail)(JNIEnv* env, jclass, jlong handle, jlong source, jlong frame) {
+    auto* c = ctx_of(handle);
+    if (!c) return nullptr;
+    const auto values = c->engine.motion_track_trail(source, frame);
+    auto out = env->NewFloatArray(static_cast<jsize>(values.size()));
+    if (out && !values.empty()) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(values.size()), values.data());
+    return out;
+}
+AUREA_JNI jstring AUREA_FN(nativeMotionTrackCsv)(JNIEnv* env, jclass, jlong handle, jlong source) {
+    auto* c = ctx_of(handle);
+    if (!c) return nullptr;
+    const auto csv = c->engine.motion_track_csv(source);
+    return csv.empty() ? nullptr : env->NewStringUTF(csv.c_str());
+}
+AUREA_JNI jint AUREA_FN(nativeApplyLandmarkTracks)(JNIEnv* env, jclass, jlong handle, jlong source, jfloatArray rows, jboolean face) {
+    auto* c = ctx_of(handle);
+    if (!c || !rows) return 0;
+    constexpr jsize stride = 2 + 33 * 4;
+    const jsize length = env->GetArrayLength(rows);
+    if (length % stride || length > 9000 * stride) return 0;
+    std::vector<f32> samples(static_cast<usize>(length));
+    if (length) env->GetFloatArrayRegion(rows, 0, length, samples.data());
+    if (env->ExceptionCheck()) return 0;
+    return static_cast<jint>(c->engine.apply_landmark_tracks(source, samples.data(), static_cast<u32>(length / stride), face));
+}
+AUREA_JNI jint AUREA_FN(nativeMotionTrackFeatures)(JNIEnv* env, jclass, jlong handle, jlong frame, jfloatArray out) {
+    auto* c = ctx_of(handle);
+    if (!c || !out || env->GetArrayLength(out) < 12) return 0;
+    f32 features[12]{};
+    const u32 count = c->engine.motion_track_features(frame, features, 4);
+    if (count) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(count * 3), features);
+    return static_cast<jint>(count);
 }
 AUREA_JNI jlong AUREA_FN(nativeApplyMotionTrack)(JNIEnv*,jclass,jlong handle,jlong target,jint apply,jboolean lock,jfloat smooth,jfloat maxScale,jint crop){
     auto* c=ctx_of(handle);if(!c)return -1;auto r=c->engine.apply_motion_track(target,apply,lock,smooth,maxScale,crop);return r.ok()?static_cast<jlong>(*r):-static_cast<jlong>(r.code());
@@ -4223,6 +5062,14 @@ AUREA_JNI jlong AUREA_FN(nativeApplyMotionTrack)(JNIEnv*,jclass,jlong handle,jlo
 AUREA_JNI jboolean AUREA_FN(nativeStartCameraTrack)(JNIEnv*, jclass, jlong handle, jlong layer, jint mode) {
     NativeContext* c = ctx_of(handle);
     return c && c->engine.start_camera_track(static_cast<u64>(layer), static_cast<u32>(mode)) ? JNI_TRUE : JNI_FALSE;
+}
+AUREA_JNI jfloatArray AUREA_FN(nativeCameraTrackReconstruction)(JNIEnv* env, jclass, jlong handle, jlong source, jlong frame) {
+    auto* c = ctx_of(handle);
+    if (!c) return nullptr;
+    const auto values = c->engine.camera_track_reconstruction(source, frame);
+    auto out = env->NewFloatArray(static_cast<jsize>(values.size()));
+    if (out && !values.empty()) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(values.size()), values.data());
+    return out;
 }
 
 /// Com tipo de tomada (0 FOV fixa, 1 zoom variável, 2 FOV informada), método
@@ -4737,15 +5584,36 @@ AUREA_JNI jboolean AUREA_FN(nativeMoveClipToOverlay)(JNIEnv*, jclass, jlong hand
     return c && c->engine.move_clip_to_overlay(static_cast<u64>(layer), static_cast<i64>(atFrame)) ? JNI_TRUE : JNI_FALSE;
 }
 
-AUREA_JNI jboolean AUREA_FN(nativeSetCutTransition)(JNIEnv*, jclass, jlong handle, jlong outgoing, jlong incoming, jint type, jint frames) {
+AUREA_JNI jboolean AUREA_FN(nativeSetCutTransition)(JNIEnv* env, jclass, jlong handle, jlong outgoing, jlong incoming,
+                                                  jint type, jint frames, jstring layerName) {
     NativeContext* c = ctx_of(handle);
-    return c && type >= 0 && frames >= 0 && c->engine.set_cut_transition(static_cast<u64>(outgoing), static_cast<u64>(incoming),
-        static_cast<u32>(type), static_cast<u32>(frames)) ? JNI_TRUE : JNI_FALSE;
+    if (!c || type < 0 || frames < 0) return JNI_FALSE;
+    const auto name = to_string(env, layerName);
+    return c->engine.set_cut_transition(static_cast<u64>(outgoing), static_cast<u64>(incoming),
+        static_cast<u32>(type), static_cast<u32>(frames), name.empty() ? nullptr : name.c_str()) ? JNI_TRUE : JNI_FALSE;
 }
 
 AUREA_JNI jint AUREA_FN(nativeCutTransition)(JNIEnv*, jclass, jlong handle, jlong incoming) {
     NativeContext* c = ctx_of(handle);
     return c ? static_cast<jint>(c->engine.cut_transition(static_cast<u64>(incoming))) : 0;
+}
+
+AUREA_JNI jlong AUREA_FN(nativeCutTransitionLayer)(JNIEnv*, jclass, jlong handle, jlong incoming) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jlong>(c->engine.cut_transition_layer(static_cast<u64>(incoming))) : 0;
+}
+
+AUREA_JNI jlongArray AUREA_FN(nativeCutTransitionLayerInfo)(JNIEnv* env, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    u64 outgoing = 0, incoming = 0;
+    u32 preset = 0, frames = 0;
+    if (!c || !c->engine.cut_transition_layer_info(static_cast<u64>(layer), outgoing, incoming, preset, frames))
+        return nullptr;
+    const jlong values[] = {static_cast<jlong>(outgoing), static_cast<jlong>(incoming),
+                            static_cast<jlong>(preset), static_cast<jlong>(frames)};
+    jlongArray result = env->NewLongArray(4);
+    if (result) env->SetLongArrayRegion(result, 0, 4, values);
+    return result;
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeMoveClipToMainTrack)(JNIEnv*, jclass, jlong handle, jlong layer) {
@@ -5053,12 +5921,79 @@ AUREA_JNI jint AUREA_FN(nativeAlignLayers)(JNIEnv* env, jclass, jlong handle, jl
     return static_cast<jint>(c->engine.align_layers(v.data(), static_cast<u32>(v.size()), static_cast<u32>(mode)));
 }
 
+// --- Lote K (AE): assistentes de keyframe, Lift/Extract e Motion Sketch -------
+AUREA_JNI jint AUREA_FN(nativeLiftWorkArea)(JNIEnv*, jclass, jlong handle, jboolean extract) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.lift_work_area(extract == JNI_TRUE)) : 0;
+}
+
+/// 0 inverter no tempo, 1 escala exponencial, 2 suavizar (`amount` = tolerância),
+/// 3 converter expressão (referências vazias = todas as trilhas com expressão),
+/// 10 + modo = bits temporais (Engine::kKeyMode*).
+AUREA_JNI jint AUREA_FN(nativeKeyAssistant)(JNIEnv* env, jclass, jlong handle, jlong layer, jlongArray references,
+                                            jint op, jfloat amount) {
+    NativeContext* c = ctx_of(handle);
+    const std::vector<i64> refs = references ? ae_refs(env, references) : std::vector<i64>{};
+    if (!c || op < 0) return 0;
+    const u64 id = static_cast<u64>(layer);
+    const u32 n = static_cast<u32>(refs.size() / 4);
+    if (op == 3) return static_cast<jint>(c->engine.bake_expression_keyframes(id, n ? refs.data() : nullptr, n));
+    if (refs.empty()) return 0;
+    switch (op) {
+        case 0: return static_cast<jint>(c->engine.time_reverse_keyframe_selection(id, refs.data(), n));
+        case 1: return static_cast<jint>(c->engine.exponential_scale_keyframe_selection(id, refs.data(), n));
+        case 2: return static_cast<jint>(c->engine.smooth_keyframe_selection(id, refs.data(), n, amount));
+        default: break;
+    }
+    if (op >= 10 && op <= 14) return static_cast<jint>(c->engine.set_keyframe_temporal_mode(id, refs.data(), n, static_cast<u32>(op - 10)));
+    return 0;
+}
+
+/// Bits dos escolhidos: E nos 8 de baixo, OU nos 8 seguintes.
+AUREA_JNI jint AUREA_FN(nativeQueryKeyframeFlags)(JNIEnv* env, jclass, jlong handle, jlong layer, jlongArray references) {
+    NativeContext* c = ctx_of(handle);
+    const std::vector<i64> refs = ae_refs(env, references);
+    if (!c || refs.empty()) return 0;
+    return static_cast<jint>(c->engine.query_keyframe_flags(static_cast<u64>(layer), refs.data(), static_cast<u32>(refs.size() / 4)));
+}
+
+/// Motion Sketch: `samples` = (quadro da composição, x, y) em trincas.
+AUREA_JNI jint AUREA_FN(nativeSetPositionKeys)(JNIEnv* env, jclass, jlong handle, jlong layer, jdoubleArray samples,
+                                               jdouble captureSpeed, jfloat smoothing) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !samples) return 0;
+    const jsize len = env->GetArrayLength(samples);
+    if (len < 6 || len % 3 != 0 || len > (1 << 20) * 3) return 0;
+    std::vector<f64> v(static_cast<usize>(len));
+    env->GetDoubleArrayRegion(samples, 0, len, v.data());
+    return static_cast<jint>(c->engine.set_position_keys(static_cast<u64>(layer), v.data(), static_cast<u32>(len / 3),
+                                                         captureSpeed, smoothing));
+}
+
 AUREA_JNI jlong AUREA_FN(nativeDetectBeats)(JNIEnv* env, jclass, jlong handle, jlong layerId, jdoubleArray bpmOut) {
     NativeContext* c = ctx_of(handle);
     if (!c) return -static_cast<jlong>(Errc::InvalidState);
     f64 bpm = 0.0;
     const Result<u32> r = c->engine.detect_beats(static_cast<u64>(layerId), &bpm);
     if (bpmOut && env->GetArrayLength(bpmOut) > 0) env->SetDoubleArrayRegion(bpmOut, 0, 1, &bpm);
+    if (!r.ok()) return -static_cast<jlong>(r.status().code());
+    return static_cast<jlong>(*r);
+}
+
+// Lote X do AE (EngineAeAssist.cpp, EngineAeTextOutline.cpp): id da camada criada ou -Errc.
+AUREA_JNI jlong AUREA_FN(nativeAudioToKeyframes)(JNIEnv* env, jclass, jlong handle, jlong layerId, jstring name) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -static_cast<jlong>(Errc::InvalidState);
+    const std::string label = name ? to_string(env, name) : std::string();
+    const Result<u64> r = c->engine.audio_to_keyframes(static_cast<u64>(layerId), label.empty() ? nullptr : label.c_str());
+    if (!r.ok()) return -static_cast<jlong>(r.status().code());
+    return static_cast<jlong>(*r);
+}
+
+AUREA_JNI jlong AUREA_FN(nativeTextToVector)(JNIEnv*, jclass, jlong handle, jlong layerId, jboolean asMasks) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -static_cast<jlong>(Errc::InvalidState);
+    const Result<u64> r = c->engine.text_to_vector(static_cast<u64>(layerId), asMasks == JNI_TRUE);
     if (!r.ok()) return -static_cast<jlong>(r.status().code());
     return static_cast<jlong>(*r);
 }
@@ -5091,6 +6026,82 @@ AUREA_JNI void AUREA_FN(nativePanSceneView)(JNIEnv*, jclass, jlong handle, jfloa
 }
 AUREA_JNI void AUREA_FN(nativeResetScenePan)(JNIEnv*, jclass, jlong handle) {
     if (auto* c = ctx_of(handle)) c->engine.reset_scene_pan();
+}
+// Aurea PC (Cena 3D no jeito do Blender): órbita ortográfica, limite do pitch e enquadrar a seleção.
+AUREA_JNI void AUREA_FN(nativeSetSceneViewOptions)(JNIEnv*, jclass, jlong handle, jboolean orthographic, jfloat pitchLimit) {
+    if (auto* c = ctx_of(handle)) c->engine.set_scene_view_options(orthographic == JNI_TRUE, pitchLimit);
+}
+AUREA_JNI jboolean AUREA_FN(nativeFocusSceneView)(JNIEnv* env, jclass, jlong handle, jlongArray layers) {
+    auto* c = ctx_of(handle);
+    if (!c || !layers) return JNI_FALSE;
+    const jsize n = env->GetArrayLength(layers);
+    if (n <= 0 || n > 4096) return JNI_FALSE;
+    std::vector<jlong> raw(static_cast<size_t>(n));
+    env->GetLongArrayRegion(layers, 0, n, raw.data());
+    std::vector<u64> ids;
+    ids.reserve(raw.size());
+    for (jlong v : raw) ids.push_back(static_cast<u64>(v));
+    return c->engine.focus_scene_view(ids.data(), static_cast<u32>(ids.size())) ? JNI_TRUE : JNI_FALSE;
+}
+// Aurea PC, Cena 3D fase 1: uma porta para as consultas (caixas, pivôs, cursor 3D, câmera).
+// op: 0 caixa da camada (out 26) · 1 caixa da cena (ids → out 6) · 2 enquadrar (ids, in[0] margem)
+// 3 origem no mundo (out 3) · 4 passo do mundo → pai (in 3 → out 3)
+// 5 girar em volta (in: eixo, graus, seguir, temPivô, pivô 3, pos 3, rot 3 → out pos 3 + rot 3)
+// 6 ponto sob o ponteiro (in: x, y, superfícies, temPlano, plano 3 → out 3) · 7 projetar (in xyz… → out xy…)
+// 8 alinhar a câmera à vista. Devolve 1 = feito, 0 = não.
+AUREA_JNI jint AUREA_FN(nativeSceneOp)(JNIEnv* env, jclass, jlong handle, jint op, jlong layer, jlongArray layers,
+                                       jfloatArray input, jfloatArray output) {
+    auto* c = ctx_of(handle);
+    if (!c) return 0;
+    std::vector<u64> ids;
+    if (layers) {
+        const jsize n = env->GetArrayLength(layers);
+        if (n > 0 && n <= 4096) {
+            std::vector<jlong> raw(static_cast<size_t>(n));
+            env->GetLongArrayRegion(layers, 0, n, raw.data());
+            for (jlong v : raw) ids.push_back(static_cast<u64>(v));
+        }
+    }
+    std::vector<f32> in, out;
+    if (input) {
+        const jsize n = env->GetArrayLength(input);
+        if (n > 0 && n <= 65536) { in.resize(static_cast<size_t>(n)); env->GetFloatArrayRegion(input, 0, n, in.data()); }
+    }
+    const jsize outSize = output ? env->GetArrayLength(output) : 0;
+    if (outSize > 0 && outSize <= 65536) out.assign(static_cast<size_t>(outSize), 0.0f);
+    bool ok = false;
+    Engine& e = c->engine;
+    const u64 id = static_cast<u64>(layer);
+    switch (op) {
+        case 0: ok = out.size() >= Engine::kLayerBoundsFloats && e.query_layer_bounds(id, out.data(), static_cast<u32>(out.size())); break;
+        case 1: ok = out.size() >= 6 && e.query_scene_bounds(ids.empty() ? nullptr : ids.data(), static_cast<u32>(ids.size()), out.data()); break;
+        case 2: ok = e.frame_scene_view(ids.empty() ? nullptr : ids.data(), static_cast<u32>(ids.size()), in.empty() ? 1.15f : in[0]); break;
+        case 3: ok = out.size() >= 3 && e.query_layer_world_origin(id, out.data()); break;
+        case 4: ok = in.size() >= 3 && out.size() >= 3 && e.scene_world_delta_to_parent(id, in.data(), out.data()); break;
+        case 5: ok = in.size() >= 13 && out.size() >= 6 && in[0] >= 0.0f && in[0] <= 6.0f
+                    && e.scene_rotate_about(id, static_cast<u32>(in[0]), in[1], in[2] > 0.5f, in[3] > 0.5f ? in.data() + 4 : nullptr,
+                                            in.data() + 7, in.data() + 10, out.data(), out.data() + 3); break;
+        case 6: ok = in.size() >= 7 && out.size() >= 3
+                    && e.scene_point_at(in[0], in[1], in[3] > 0.5f ? in.data() + 4 : nullptr, in[2] > 0.5f, out.data()); break;
+        case 7: {
+            const u32 n = static_cast<u32>(std::min(in.size() / 3, out.size() / 2));
+            ok = n > 0;
+            if (ok) (void)e.project_scene_points(in.data(), n, out.data());
+            break;
+        }
+        case 8: ok = e.align_camera_to_scene_view(id); break;
+        default: break;
+    }
+    if (ok && !out.empty()) env->SetFloatArrayRegion(output, 0, static_cast<jsize>(out.size()), out.data());
+    return ok ? 1 : 0;
+}
+AUREA_JNI jboolean AUREA_FN(nativeQuerySceneView)(JNIEnv* env, jclass, jlong handle, jfloatArray out) {
+    auto* c = ctx_of(handle);
+    if (!c || !out || env->GetArrayLength(out) < 8) return JNI_FALSE;
+    f32 v[8]{};
+    c->engine.query_scene_view(v);
+    env->SetFloatArrayRegion(out, 0, 8, v);
+    return JNI_TRUE;
 }
 // 0.4.6: assistente de IA (assistant/Assistant.hpp): ferramentas, instruções e execução.
 AUREA_JNI jbyteArray AUREA_FN(nativeAssistantTools)(JNIEnv* env, jclass) {
@@ -5666,6 +6677,23 @@ AUREA_JNI jstring AUREA_FN(nativeLastExportEncoderPath)(JNIEnv* env, jclass) {
     return env->NewStringUTF(text);
 }
 
+/// 0.5.3 (P2-1): a memória da escada de encoders entre aberturas do app
+/// (FFmpegExportSink.hpp). `identity`: aparelho + versão do sistema + versão do
+/// app; outra identidade apaga o que o arquivo guardava.
+AUREA_JNI void AUREA_FN(nativeConfigureExportRungMemory)(JNIEnv* env, jclass, jstring path, jstring identity) {
+    const std::string p = path ? to_string(env, path) : std::string{};
+    const std::string id = identity ? to_string(env, identity) : std::string{};
+    configure_export_rung_memory(p.c_str(), id.c_str());
+}
+
+/// O que a memória da escada guarda (uma nota por linha), para o relato local.
+AUREA_JNI jstring AUREA_FN(nativeExportRungMemory)(JNIEnv* env, jclass) {
+    char text[2048]{};
+    (void)export_rung_memory_text(text, sizeof(text));
+    for (char& c : text) if (static_cast<unsigned char>(c) >= 0x80) c = '?';
+    return env->NewStringUTF(text);
+}
+
 AUREA_JNI jboolean AUREA_FN(nativeExportUsesMotionBlur)(JNIEnv*, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     return c && c->engine.query_export_uses_motion_blur() ? JNI_TRUE : JNI_FALSE;
@@ -5696,17 +6724,133 @@ AUREA_JNI void AUREA_FN(nativeCancelPreRender)(JNIEnv*, jclass, jlong handle) {
     if (c) c->engine.cancel_prerender();
 }
 
+AUREA_JNI jint AUREA_FN(nativeStartGroupPreRender)(JNIEnv*, jclass, jlong handle, jlong layer, jint direction) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.start_prerender(direction < 0 ? -1 : 1, static_cast<u64>(layer)).raw())
+             : static_cast<jint>(Errc::InvalidState);
+}
+
 AUREA_JNI jlongArray AUREA_FN(nativePreRenderProgress)(JNIEnv* env, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     if (!c) return env->NewLongArray(0);
     const auto p = c->engine.query_prerender_progress();
-    const jlong values[10] = {p.running ? 1 : 0, p.complete ? 1 : 0,
+    const jlong values[] = {p.running ? 1 : 0, p.complete ? 1 : 0,
         static_cast<jlong>(p.framesDone), static_cast<jlong>(p.framesTotal),
         static_cast<jlong>(p.width), static_cast<jlong>(p.height), p.direction, p.error,
-        static_cast<jlong>(p.diskBytes), static_cast<jlong>(p.residentBytes)};
-    jlongArray result = env->NewLongArray(10);
-    if (result) env->SetLongArrayRegion(result, 0, 10, values);
+        static_cast<jlong>(p.diskBytes), static_cast<jlong>(p.residentBytes),
+        // 1.0.2 Pre Render & Pre Export: trecho, qualidade e trechos desatualizados.
+        static_cast<jlong>(p.firstFrame), static_cast<jlong>(p.endFrame),
+        static_cast<jlong>(p.divisor), static_cast<jlong>(p.dirtySegments)};
+    constexpr jsize n = static_cast<jsize>(sizeof(values) / sizeof(values[0]));
+    jlongArray result = env->NewLongArray(n);
+    if (result) env->SetLongArrayRegion(result, 0, n, values);
     return result;
+}
+
+// --- Pre Render & Pre Export (1.0.2, src/engine/EnginePreRenderRange.cpp) ------
+/// 0 Início no cabeçote, 1 Fim no cabeçote, 2 Inteiro, 3 Limpar.
+AUREA_JNI jboolean AUREA_FN(nativePreRenderRangeAction)(JNIEnv*, jclass, jlong handle, jint action) {
+    NativeContext* c = ctx_of(handle);
+    return c && action >= 0 && c->engine.prerender_range_action(static_cast<u32>(action)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/// [in, out, effectiveIn, effectiveOut, loop, divisor, fps × 1000].
+AUREA_JNI jlongArray AUREA_FN(nativePreRenderRange)(JNIEnv* env, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return env->NewLongArray(0);
+    const auto r = c->engine.query_prerender_range();
+    const jlong values[7] = {static_cast<jlong>(r.in), static_cast<jlong>(r.out), static_cast<jlong>(r.effectiveIn),
+        static_cast<jlong>(r.effectiveOut), r.loop ? 1 : 0, static_cast<jlong>(r.divisor),
+        static_cast<jlong>(std::llround(r.fps * 1000.0))};
+    jlongArray result = env->NewLongArray(7);
+    if (result) env->SetLongArrayRegion(result, 0, 7, values);
+    return result;
+}
+
+AUREA_JNI void AUREA_FN(nativeSetPreRenderLoop)(JNIEnv*, jclass, jlong handle, jboolean on) {
+    NativeContext* c = ctx_of(handle);
+    if (c) c->engine.set_prerender_loop(on == JNI_TRUE);
+}
+
+AUREA_JNI void AUREA_FN(nativeSetPreRenderQuality)(JNIEnv*, jclass, jlong handle, jint divisor) {
+    NativeContext* c = ctx_of(handle);
+    if (c) c->engine.set_prerender_quality(divisor > 0 ? static_cast<u32>(divisor) : 0u);
+}
+
+/// [width, height, divisor, mode, fps × 1000, fitsSeconds × 1000, rangeSeconds × 1000,
+///  bytesPerSecond, availableBytes, rangeBytes, fits].
+AUREA_JNI jlongArray AUREA_FN(nativePreRenderFit)(JNIEnv* env, jclass, jlong handle, jint divisor, jint mode) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return env->NewLongArray(0);
+    const auto f = c->engine.query_prerender_fit(divisor > 0 ? static_cast<u32>(divisor) : 0u, mode > 0 ? 1u : 0u);
+    const auto milli = [](f64 v) { return static_cast<jlong>(std::llround(std::clamp(v, 0.0, 9.0e12) * 1000.0)); };
+    const jlong values[11] = {static_cast<jlong>(f.width), static_cast<jlong>(f.height), static_cast<jlong>(f.divisor),
+        static_cast<jlong>(f.mode), milli(f.fps), milli(f.fitsSeconds), milli(f.rangeSeconds),
+        static_cast<jlong>(f.bytesPerSecond), static_cast<jlong>(f.availableBytes), static_cast<jlong>(f.rangeBytes),
+        f.fits ? 1 : 0};
+    jlongArray result = env->NewLongArray(11);
+    if (result) env->SetLongArrayRegion(result, 0, 11, values);
+    return result;
+}
+
+AUREA_JNI jint AUREA_FN(nativeStartPreRenderRange)(JNIEnv*, jclass, jlong handle, jint divisor) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.start_prerender_range(divisor > 0 ? static_cast<u32>(divisor) : 0u).raw())
+             : static_cast<jint>(Errc::InvalidState);
+}
+
+AUREA_JNI jint AUREA_FN(nativeStartPreExport)(JNIEnv*, jclass, jlong handle, jint divisor) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.start_preexport(divisor > 0 ? static_cast<u32>(divisor) : 0u).raw())
+             : static_cast<jint>(Errc::InvalidState);
+}
+
+AUREA_JNI void AUREA_FN(nativeCancelPreExport)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    if (c) c->engine.cancel_preexport();
+}
+
+/// [running, complete, stale, framesDone, framesTotal, in, out, width, height, divisor,
+///  dirtySegments, fps × 1000, bytes, error]; o caminho vem em nativePreExportPath.
+AUREA_JNI jlongArray AUREA_FN(nativePreExportStatus)(JNIEnv* env, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return env->NewLongArray(0);
+    const auto s = c->engine.query_preexport();
+    const jlong values[14] = {s.running ? 1 : 0, s.complete ? 1 : 0, s.stale ? 1 : 0,
+        static_cast<jlong>(s.framesDone), static_cast<jlong>(s.framesTotal), static_cast<jlong>(s.in),
+        static_cast<jlong>(s.out), static_cast<jlong>(s.width), static_cast<jlong>(s.height),
+        static_cast<jlong>(s.divisor), static_cast<jlong>(s.dirtySegments),
+        static_cast<jlong>(std::llround(s.fps * 1000.0)), static_cast<jlong>(s.bytes), s.error};
+    jlongArray result = env->NewLongArray(14);
+    if (result) env->SetLongArrayRegion(result, 0, 14, values);
+    return result;
+}
+
+AUREA_JNI jstring AUREA_FN(nativePreExportPath)(JNIEnv* env, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return env->NewStringUTF("");
+    const auto s = c->engine.query_preexport();
+    return env->NewStringUTF(s.complete ? s.path : "");
+}
+
+/// Trechos desatualizados [de, até) em pares, para a régua (mode 0 PreRender, 1 pré-export).
+AUREA_JNI jlongArray AUREA_FN(nativePreRenderDirty)(JNIEnv* env, jclass, jlong handle, jint mode) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return env->NewLongArray(0);
+    i64 pairs[64 * 2]{};
+    const u32 n = std::min<u32>(64, c->engine.query_prerender_dirty(mode > 0 ? 1u : 0u, pairs, 64));
+    jlongArray result = env->NewLongArray(static_cast<jsize>(n * 2));
+    if (result && n) {
+        jlong values[64 * 2];
+        for (u32 i = 0; i < n * 2; ++i) values[i] = static_cast<jlong>(pairs[i]);
+        env->SetLongArrayRegion(result, 0, static_cast<jsize>(n * 2), values);
+    }
+    return result;
+}
+
+AUREA_JNI jlong AUREA_FN(nativePreExportDiskBytes)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jlong>(c->engine.preexport_disk_bytes()) : 0;
 }
 
 /// Export como imagem (export/ImageEncode.hpp). `format` 0 PNG do playhead,
@@ -5771,8 +6915,8 @@ bool hyper_recipe_from(JNIEnv* env, jdoubleArray packed, hyper::Recipe& r) {
     for (jdouble& x : v) if (!std::isfinite(x)) x = 0.0;
     auto on = [](jdouble x) { return x >= 0.5; };
     r = hyper::Recipe{};
-    r.upscale = static_cast<u32>(std::clamp(v[0], 1.0, 8.0));
-    r.upscaleMode = on(v[1]) ? hyper::UpscaleMode::Anime : hyper::UpscaleMode::General;
+    r.upscale = static_cast<u32>(std::clamp(v[0], 0.0, 8.0));
+    r.upscaleMode = static_cast<hyper::UpscaleMode>(std::lround(std::clamp(v[1], 0.0, 2.0)));
     r.denoise = static_cast<f32>(std::clamp(v[2], 0.0, 1.0));
     r.deblock = on(v[3]);
     r.deinterlace = static_cast<u8>(std::clamp(v[4], 0.0, 2.0));
@@ -5917,6 +7061,77 @@ AUREA_JNI jintArray AUREA_FN(nativeHyperJobSteps)(JNIEnv* env, jclass, jlong han
     return out;
 }
 
+/// A classificação do produto é comum às interfaces nativas.
+AUREA_JNI jboolean AUREA_FN(nativeEffectRequiresHyper)(JNIEnv*, jclass, jint typeId) {
+    return hyper::effect_requires_access(static_cast<u32>(typeId)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/// 1.0.2: uma opção paga de um efeito grátis (Flow Retime › Neural (IA): AureaHyper).
+AUREA_JNI jboolean AUREA_FN(nativeEffectOptionRequiresHyper)(JNIEnv*, jclass, jint typeId, jint paramIndex, jfloat value) {
+    return hyper::effect_option_requires_access(static_cast<u32>(typeId), static_cast<u32>(paramIndex), value) ? JNI_TRUE : JNI_FALSE;
+}
+
+/// 0.5.4: criar texto 3D pede o mesmo acesso (hyper::text3d_requires_access).
+AUREA_JNI jboolean AUREA_FN(nativeText3dRequiresHyper)(JNIEnv*, jclass) {
+    return hyper::text3d_requires_access() ? JNI_TRUE : JNI_FALSE;
+}
+
+// 16/11/2026: assinaturas mensais. A tabela "efeito -> assinatura" e a regra de
+// acesso vivem no motor (hyper::effect_product_id / has_access); o Kotlin só
+// passa os produtos da conta.
+AUREA_JNI jstring AUREA_FN(nativeEffectProductId)(JNIEnv* env, jclass, jint typeId) {
+    const char* product = hyper::effect_product_id(static_cast<u32>(typeId));
+    return product ? env->NewStringUTF(product) : nullptr;
+}
+
+AUREA_JNI jstring AUREA_FN(nativeText3dProductId)(JNIEnv* env, jclass) {
+    return env->NewStringUTF(hyper::text3d_product_id());
+}
+
+AUREA_JNI jstring AUREA_FN(nativeHyperSubscriptionId)(JNIEnv* env, jclass) {
+    return env->NewStringUTF(hyper::kHyperSubscriptionId);
+}
+
+AUREA_JNI jobjectArray AUREA_FN(nativeSubscriptionProductIds)(JNIEnv* env, jclass) {
+    const auto ids = hyper::subscription_product_ids();
+    jclass stringClass = env->FindClass("java/lang/String");
+    jobjectArray out = env->NewObjectArray(static_cast<jsize>(ids.size()), stringClass, nullptr);
+    if (!out) return nullptr;
+    for (jsize i = 0; i < static_cast<jsize>(ids.size()); ++i) {
+        jstring s = env->NewStringUTF(ids[static_cast<usize>(i)].c_str());
+        env->SetObjectArrayElement(out, i, s);
+        env->DeleteLocalRef(s);
+    }
+    return out;
+}
+
+/// 1.0.9: os planos do AureaHyper à venda, na ordem da tela (semanal, mensal, anual).
+AUREA_JNI jobjectArray AUREA_FN(nativeHyperPlansOnSale)(JNIEnv* env, jclass) {
+    const auto ids = hyper::hyper_plans_on_sale();
+    jclass stringClass = env->FindClass("java/lang/String");
+    jobjectArray out = env->NewObjectArray(static_cast<jsize>(ids.size()), stringClass, nullptr);
+    if (!out) return nullptr;
+    for (jsize i = 0; i < static_cast<jsize>(ids.size()); ++i) {
+        jstring s = env->NewStringUTF(ids[static_cast<usize>(i)].c_str());
+        env->SetObjectArrayElement(out, i, s);
+        env->DeleteLocalRef(s);
+    }
+    return out;
+}
+
+/// 1.0.9: o selo "economize N%" do anual (preços da loja em micros; 0 = sem selo).
+AUREA_JNI jint AUREA_FN(nativeHyperAnnualSavingsPercent)(JNIEnv*, jclass, jlong weekly, jlong monthly, jlong annual) {
+    return static_cast<jint>(hyper::hyper_annual_savings_percent(weekly, monthly, annual));
+}
+
+/// `itemProduct` null = item só do AureaHyper (as 3 ferramentas Hyper).
+AUREA_JNI jboolean AUREA_FN(nativeHasPaidAccess)(JNIEnv* env, jclass, jobjectArray owned, jstring itemProduct) {
+    const std::vector<std::string> products = jni_string_list(env, owned);
+    if (!itemProduct) return hyper::has_access(products, nullptr) ? JNI_TRUE : JNI_FALSE;
+    const std::string item = to_string(env, itemProduct);
+    return hyper::has_access(products, item.c_str()) ? JNI_TRUE : JNI_FALSE;
+}
+
 /// A pasta dos modelos sob demanda (GFPGAN; hyper/HyperNeural.hpp).
 AUREA_JNI void AUREA_FN(nativeHyperSetModelDirectory)(JNIEnv* env, jclass, jstring path) {
     hyper::set_model_directory(to_string(env, path));
@@ -6011,11 +7226,81 @@ AUREA_JNI jboolean AUREA_FN(nativeSetVectorDocument)(JNIEnv* env, jclass, jlong 
     return c->engine.set_vector_document(static_cast<u64>(layer), v.data(), v.size(), to_string(env, names), continuing == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 
+// Lote X do AE: árvore de formas (EngineVectorTree.cpp), só o painel do Aurea PC usa.
+AUREA_JNI jfloatArray AUREA_FN(nativeVectorTree)(JNIEnv* env, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    std::vector<f32> v;
+    std::string names;
+    if (!c || !c->engine.vector_tree(static_cast<u64>(layer), v, names)) return nullptr;
+    return to_float_array(env, v);
+}
+
+AUREA_JNI jstring AUREA_FN(nativeVectorTreeNames)(JNIEnv* env, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    std::vector<f32> v;
+    std::string names;
+    if (!c || !c->engine.vector_tree(static_cast<u64>(layer), v, names)) return nullptr;
+    return env->NewStringUTF(names.c_str());
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeVectorTreeEdit)(JNIEnv* env, jclass, jlong handle, jlong layer, jintArray path, jint op, jint a, jint b,
+                                                  jint c3, jfloatArray values, jstring name, jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || op < 0 || a < 0 || b < 0 || c3 < 0) return JNI_FALSE;
+    std::vector<jint> raw;
+    if (path) {
+        const jsize n = env->GetArrayLength(path);
+        if (n > 16) return JNI_FALSE;
+        raw.resize(static_cast<usize>(n));
+        if (n > 0) env->GetIntArrayRegion(path, 0, n, raw.data());
+    }
+    std::vector<u32> where;
+    where.reserve(raw.size());
+    for (jint v : raw) {
+        if (v < 0) return JNI_FALSE;
+        where.push_back(static_cast<u32>(v));
+    }
+    const std::vector<f32> vals = values ? from_float_array(env, values) : std::vector<f32>{};
+    const std::string label = name ? to_string(env, name) : std::string();
+    return c->engine.vector_tree_edit(static_cast<u64>(layer), where.empty() ? nullptr : where.data(), static_cast<u32>(where.size()),
+                                      static_cast<u32>(op), static_cast<u32>(a), static_cast<u32>(b), static_cast<u32>(c3),
+                                      vals.empty() ? nullptr : vals.data(), static_cast<u32>(vals.size()),
+                                      label.empty() ? nullptr : label.c_str(), continuing == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+}
+
 AUREA_JNI jfloatArray AUREA_FN(nativeVectorPathAt)(JNIEnv* env, jclass, jlong handle, jlong layer, jint group, jint path) {
     NativeContext* c = ctx_of(handle);
     std::vector<f32> v;
     if (!c || group < 0 || path < 0 || !c->engine.vector_path_at(static_cast<u64>(layer), static_cast<u32>(group), static_cast<u32>(path), v)) return nullptr;
     return to_float_array(env, v);
+}
+
+// Pontos do vetor 3D no palco (EngineVector3D.cpp): projetar, levar ao plano e arrastar.
+AUREA_JNI jfloatArray AUREA_FN(nativeVectorPathStagePoints)(JNIEnv* env, jclass, jlong handle, jlong layer, jint group, jint path) {
+    NativeContext* c = ctx_of(handle);
+    std::vector<f32> v;
+    if (!c || group < 0 || path < 0 || !c->engine.vector_path_stage_points(static_cast<u64>(layer), static_cast<u32>(group), static_cast<u32>(path), v)) return nullptr;
+    return to_float_array(env, v);
+}
+
+AUREA_JNI jfloatArray AUREA_FN(nativeVectorPathUnproject)(JNIEnv* env, jclass, jlong handle, jlong layer, jint group, jfloat x, jfloat y) {
+    NativeContext* c = ctx_of(handle);
+    Vec2 g;
+    if (!c || group < 0 || !c->engine.vector_path_unproject(static_cast<u64>(layer), static_cast<u32>(group), x, y, g)) return nullptr;
+    const std::vector<f32> v{g.x, g.y};
+    return to_float_array(env, v);
+}
+
+AUREA_JNI jint AUREA_FN(nativeDragVectorPathOnStage)(JNIEnv* env, jclass, jlong handle, jlong layer, jint group, jint path, jint kind,
+                                                     jintArray points, jfloat fromX, jfloat fromY, jfloat toX, jfloat toY, jint locks, jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || group < 0 || path < 0 || kind < 0 || !points) return -1;
+    const jsize n = env->GetArrayLength(points);
+    if (n <= 0 || n > 4096) return -1;
+    std::vector<u32> idx(static_cast<usize>(n));
+    env->GetIntArrayRegion(points, 0, n, reinterpret_cast<jint*>(idx.data()));
+    return c->engine.drag_vector_path_on_stage(static_cast<u64>(layer), static_cast<u32>(group), static_cast<u32>(path), static_cast<u32>(kind),
+                                               idx.data(), static_cast<u32>(idx.size()), fromX, fromY, toX, toY, static_cast<u32>(locks), continuing == JNI_TRUE);
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeSetVectorPath)(JNIEnv* env, jclass, jlong handle, jlong layer, jint group, jint path, jfloatArray bez, jboolean continuing) {
@@ -6669,7 +7954,7 @@ JNIEnv* plugin_env() {
     if (!g_vm) return nullptr;
     JNIEnv* env = nullptr;
     if (g_vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
-        if (g_vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return nullptr;
+        if (attach_current_thread(g_vm, &env) != JNI_OK) return nullptr;
     }
     return env;
 }
@@ -6779,6 +8064,70 @@ plugins::HostIO make_plugin_host_io() {
 }
 
 } // namespace
+
+AUREA_JNI jlongArray AUREA_FN(nativeReportedLayerRoute)(JNIEnv* env, jclass, jlong handle, jlong comp, jlong layer) {
+    auto* c = ctx_of(handle);
+    if (!c) return nullptr;
+    const auto route = c->engine.route_to_layer(comp, layer);
+    const std::vector<jlong> ids(route.begin(), route.end());
+    auto out = env->NewLongArray(static_cast<jsize>(ids.size()));
+    if (out && !ids.empty()) env->SetLongArrayRegion(out, 0, static_cast<jsize>(ids.size()), ids.data());
+    return out;
+}
+
+AUREA_JNI jobjectArray AUREA_FN(nativeExportSourceIssues)(JNIEnv* env, jclass, jlong handle) {
+    auto* c = ctx_of(handle);
+    if (!c) return nullptr;
+    const auto issues = c->engine.export_source_issues();
+    jclass type = env->FindClass("java/lang/String");
+    if (!type) return nullptr;
+    auto out = env->NewObjectArray(static_cast<jsize>(issues.size() * 4), type, nullptr);
+    env->DeleteLocalRef(type);
+    if (!out) return nullptr;
+    jsize index = 0;
+    for (const auto& issue : issues) {
+        for (const auto& field : {std::to_string(static_cast<i64>(issue.composition)),
+             std::to_string(static_cast<i64>(issue.layer)), issue.name, std::string(issue.missing ? "1" : "0")}) {
+            jstring item = utf8_jstring(env, field);
+            if (!item) return nullptr;
+            env->SetObjectArrayElement(out, index++, item);
+            env->DeleteLocalRef(item);
+        }
+    }
+    return out;
+}
+
+AUREA_JNI jobjectArray AUREA_FN(nativePrecompControls)(JNIEnv* env, jclass, jlong handle, jlong group) {
+    auto* c = ctx_of(handle);
+    if (!c) return nullptr;
+    const auto rows = c->engine.precomp_controls(static_cast<u64>(group));
+    jclass type = env->FindClass("java/lang/String");
+    if (!type) return nullptr;
+    auto out = env->NewObjectArray(static_cast<jsize>(rows.size() * 9), type, nullptr);
+    env->DeleteLocalRef(type);
+    if (!out) return nullptr;
+    jsize index = 0;
+    for (const auto& row : rows) {
+        const auto& v = row.value;
+        const unsigned flags = (row.exposed ? 1u : 0u) | (row.overridden ? 2u : 0u) | (row.available ? 4u : 0u);
+        for (const auto& field : {std::to_string(static_cast<i64>(v.target.pack())),
+             std::to_string(static_cast<u32>(v.kind)), std::to_string(flags), row.name, v.text,
+             std::to_string(v.rgba.x), std::to_string(v.rgba.y), std::to_string(v.rgba.z), std::to_string(v.rgba.w)}) {
+            jstring item = utf8_jstring(env, field);
+            if (!item) return nullptr;
+            env->SetObjectArrayElement(out, index++, item);
+            env->DeleteLocalRef(item);
+        }
+    }
+    return out;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeEditPrecompControl)(JNIEnv* env, jclass, jlong handle, jlong group, jlong target,
+    jint kind, jint operation, jstring text, jfloat r, jfloat g, jfloat b, jfloat a) {
+    auto* c = ctx_of(handle);
+    return c && c->engine.edit_precomp_control(static_cast<u64>(group), static_cast<u64>(target),
+        static_cast<u32>(kind), static_cast<u32>(operation), plugin_utf8(env, text), Vec4{r, g, b, a});
+}
 
 /// Liga rede/área de transferência/seletor do Kotlin (`effects.PluginHost`) ao motor.
 AUREA_JNI jboolean AUREA_FN(nativeInstallPluginHost)(JNIEnv* env, jclass, jlong handle) {
@@ -6898,3 +8247,13 @@ AUREA_JNI void AUREA_FN(nativeSetPreviewView)(JNIEnv* env, jclass, jlong handle,
     const auto v = jlongs(env, ids);
     c->engine.set_preview_view(static_cast<u32>(mode), v.data(), static_cast<u32>(v.size()), pixel == JNI_TRUE);
 }
+
+#if !defined(__ANDROID__)
+// Aurea PC: o backend de um handle para a bomba de quadros da UI
+// (platform/desktop/DesktopFrames.cpp). Nulo antes do nativeInitialize e
+// depois do nativeShutdown; a UI para a bomba antes do nativeDestroy.
+aurea::GPUBackend* aurea_desktop_backend(jlong handle) noexcept {
+    NativeContext* c = ctx_of(handle);
+    return c && c->initialized ? c->engine.gpu() : nullptr;
+}
+#endif

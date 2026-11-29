@@ -16,6 +16,7 @@
 #include "aurea/bridge/BridgePods.hpp"
 #include "aurea/project/Presets.hpp"
 #include "aurea/timeline/Composition.hpp"
+#include "aurea/text/TextAnimator.hpp"
 #include "aurea/text/WhisperWords.hpp"
 
 #include <algorithm>
@@ -506,6 +507,47 @@ AUREA_TEST(Captions, StyleSwitchAndCaptionPresetKeepsTheBlocksAndTiming) {
     AUREA_CHECK(!rig.edit("{\"op\":\"preset\",\"ids\":" + rig.one_of(0) + ",\"preset\":\"{\\\"aurea_preset\\\":1,\\\"kind\\\":\\\"text\\\"}\"}"));
 }
 
+AUREA_TEST(Captions, WordLayoutAndPersonalPresetKeepEditedWords) {
+    CaptionRig rig(8);
+    AUREA_CHECK(rig.track() != nullptr);
+    if (!rig.track()) return;
+    AUREA_CHECK(rig.edit("{\"op\":\"text\",\"ids\":" + rig.one_of(0) + ",\"text\":\"Fala corrigida\"}"));
+    auto tokens = [&] {
+        std::vector<std::string> result;
+        for (const auto& block : rig.track()->captions)
+            for (const auto& word : block.words) result.push_back(word.text);
+        return result;
+    };
+    const auto before = tokens();
+    const auto start = rig.track()->captions.front().start;
+    AUREA_CHECK(rig.edit("{\"op\":\"layout\",\"words\":1}"));
+    AUREA_CHECK_EQ(rig.track()->captions.size(), before.size());
+    AUREA_CHECK_EQ(rig.track()->captions.front().start, start);
+    AUREA_CHECK(tokens() == before);
+    auto appearance = rig.track()->captionOptions;
+    appearance.look |= text::kCaptionLookFont;
+    appearance.fontFamily = "Caption Fixture";
+    appearance.fontPath = "docs:Fonts/CaptionFixture.ttf";
+    AUREA_CHECK(rig.engine.set_caption_options(rig.trackId, appearance));
+    auto preset = rig.engine.save_caption_bundle(rig.trackId, "Palavra por palavra");
+    AUREA_CHECK(!preset.empty());
+    if (preset.empty()) return;
+    AUREA_CHECK(rig.edit("{\"op\":\"layout\",\"words\":3}"));
+    AUREA_CHECK(rig.track()->captions.size() < before.size());
+    for (const auto& block : rig.track()->captions) AUREA_CHECK(block.words.size() <= 3);
+    AUREA_CHECK(tokens() == before);
+    const usize groupedCount = rig.track()->captions.size();
+    AUREA_CHECK(rig.engine.apply_caption_bundle(rig.trackId, preset));
+    AUREA_CHECK_EQ(rig.track()->captions.size(), groupedCount); // Legacy presets style existing blocks.
+    AUREA_CHECK(rig.edit("{\"op\":\"layout\",\"words\":2}"));
+    preset.insert(1, "\"reflowWords\":true,");
+    AUREA_CHECK(rig.engine.apply_caption_bundle(rig.trackId, preset));
+    AUREA_CHECK_EQ(rig.track()->captions.size(), before.size());
+    AUREA_CHECK_EQ(rig.track()->text.fontPath, appearance.fontPath);
+    AUREA_CHECK(tokens() == before);
+    AUREA_CHECK(!rig.edit("{\"op\":\"layout\",\"words\":0}"));
+}
+
 AUREA_TEST(Captions, RegroupRebuildsOnlyTheChosenBlocks) {
     CaptionRig rig(8);
     const Layer* before = rig.track();
@@ -602,6 +644,7 @@ AUREA_TEST(Captions, CaptionPresetRoundTripsEveryFieldTheTrackUses) {
     o.maxChars = 24;
     o.maxLines = 3;
     o.style = 4;
+    o.motion = text::CaptionMotion::Karaoke;
     o.highlight = false;
     o.uppercase = true;
     o.breakOnPause = false;
@@ -622,6 +665,7 @@ AUREA_TEST(Captions, CaptionPresetRoundTripsEveryFieldTheTrackUses) {
     AUREA_CHECK_EQ(p.caption.maxChars, o.maxChars);
     AUREA_CHECK_EQ(p.caption.maxLines, o.maxLines);
     AUREA_CHECK_EQ(p.caption.style, o.style);
+    AUREA_CHECK(p.caption.motion == o.motion);
     AUREA_CHECK_EQ(p.caption.highlight, o.highlight);
     AUREA_CHECK_EQ(p.caption.uppercase, o.uppercase);
     AUREA_CHECK_EQ(p.caption.breakOnPause, o.breakOnPause);
@@ -650,6 +694,64 @@ bool undo_once(Engine& engine) {
     return engine.apply_command(u).ok();
 }
 } // namespace
+
+AUREA_TEST(Captions, ConvertTrackToEditableTextWithOneUndo) {
+    text::CaptionOptions options;
+    options.maxWords = 2;
+    options.uppercase = true;
+    options.style = 5;
+    CaptionRig rig(8, options);
+    Layer* source = rig.track_mut();
+    AUREA_CHECK(source != nullptr && source->captions.size() > 1);
+    if (!source || source->captions.size() <= 1) return;
+    const LayerId id = LayerId::unpack(rig.trackId);
+    auto& comp = *rig.comp();
+    const auto rejectedLayer = comp.add_layer(LayerKind::Shape, "Needs the caption track");
+    comp.layer(rejectedLayer)->matteSource = id;
+    AUREA_CHECK(!rig.edit(R"({"op":"to_layers"})"));
+    AUREA_CHECK(rig.track() != nullptr);
+    comp.layer(rejectedLayer)->matteSource = {};
+    source = rig.track_mut();
+    const auto originalPlacement = source->transform.position;
+    auto look = options;
+    look.look = text::kCaptionLookFill;
+    look.fill = {0.2f, 0.5f, 0.7f, 1.0f};
+    source->captions[1].look = look;
+    source->offset = FrameIndex{source->captions.front().start + 1};
+    source->start = FrameIndex{17};
+    const auto originalStart = source->start;
+    const auto segments = source->captions;
+    const auto firstIndex = static_cast<u32>(comp.z_index_of(id));
+    const u32 originalLayerCount = comp.order().size();
+    const i64 shift = source->start.value - source->offset.value;
+    AUREA_CHECK(rig.edit(R"({"op":"to_layers","ids":[]})"));
+    AUREA_CHECK(!rig.track());
+    AUREA_CHECK_EQ(comp.order().size(), originalLayerCount + segments.size() - 1);
+    AUREA_CHECK(comp.order().at(firstIndex) == id);
+    AUREA_CHECK(comp.order().at(firstIndex + static_cast<u32>(segments.size())) == rejectedLayer);
+    u32 previousTrack = 0;
+    for (u32 i = 0; i < segments.size(); ++i) {
+        const Layer* layer = comp.layer(comp.order().at(firstIndex + i));
+        AUREA_CHECK(layer != nullptr);
+        if (!layer) return;
+        AUREA_CHECK(layer->kind == LayerKind::Text && layer->captions.empty());
+        AUREA_CHECK(layer->trackId != previousTrack && layer->text.captionSource == 0);
+        previousTrack = layer->trackId;
+        AUREA_CHECK_EQ(layer->text.content, text::upper_text(segments[i].text));
+        AUREA_CHECK_EQ(layer->start.value, std::max(originalStart.value, segments[i].start + shift));
+        AUREA_CHECK_EQ(layer->end.value, segments[i].end + shift);
+        AUREA_CHECK_EQ(layer->timeline_time(FrameIndex{segments[i].start}).value, segments[i].start + shift);
+        AUREA_CHECK_EQ(layer->transform.position.y, originalPlacement.y);
+        AUREA_CHECK_EQ(layer->text.animators.size(), 1u);
+        const auto* timing = layer->tracks.find(TrackProperty::TextAnimParam, 0, text::kSelStart);
+        AUREA_CHECK(timing && timing->keys.front().time.value == segments[i].words.front().start);
+        if (i == 1) AUREA_CHECK(near_color(layer->text.color, look.fill));
+    }
+    AUREA_CHECK(!rig.edit(R"({"op":"to_layers"})"));
+    AUREA_CHECK(undo_once(rig.engine));
+    AUREA_CHECK_EQ(rig.blocks(), segments.size());
+    AUREA_CHECK_EQ(rig.comp()->order().size(), originalLayerCount);
+}
 
 AUREA_TEST(Captions, LookChosenBeforeGeneratingIsOnTheTrack) {
     text::CaptionOptions o;
@@ -740,17 +842,26 @@ AUREA_TEST(Captions, SetOptionsRefusesLayersWithoutTrack) {
 AUREA_TEST(Captions, FullOptionsSurviveSaveAndReopen) {
     text::CaptionOptions o;
     o.style = 1; o.uppercase = true; o.posY = 0.3f; o.sizeFrac = 0.05f; o.maxWords = 3;
+    o.motion = text::CaptionMotion::Focus;
     o.look = text::kCaptionLookAll;
     o.fontFamily = "Fonte X"; o.fontWeight = 900; o.fontItalic = true;
     o.fill = Vec4{0.1f, 0.2f, 0.3f, 1.0f}; o.stroke = Vec4{0.9f, 0.8f, 0.7f, 1.0f}; o.strokeFrac = 0.12f;
     o.box = true; o.boxColor = Vec4{0.5f, 0.5f, 0.5f, 0.5f}; o.shadow = true;
     CaptionRig rig(6, o);
+    auto local = o;
+    local.motion = text::CaptionMotion::Drop;
+    auto* source = rig.track_mut();
+    AUREA_CHECK(source != nullptr && !source->captions.empty());
+    if (!source || source->captions.empty()) return;
+    source->captions.front().look = local;
     const std::string path = caption_path("aparencia");
     AUREA_CHECK(rig.engine.save_project(path.c_str()).ok());
     AUREA_CHECK(rig.engine.load_project(path.c_str()).ok());
     const Layer* l = rig.track();
     AUREA_CHECK(l != nullptr); if (!l) { std::remove(path.c_str()); return; }
     const auto& c = l->captionOptions;
+    AUREA_CHECK(c.motion == o.motion);
+    AUREA_CHECK(l->captions.front().look && l->captions.front().look->motion == local.motion);
     AUREA_CHECK(c.uppercase);
     AUREA_CHECK(std::fabs(c.posY - 0.3f) < 1e-6f);
     AUREA_CHECK(std::fabs(c.sizeFrac - 0.05f) < 1e-6f);
@@ -765,6 +876,46 @@ AUREA_TEST(Captions, FullOptionsSurviveSaveAndReopen) {
     AUREA_CHECK(c.box && c.shadow);
     AUREA_CHECK(near_color(c.boxColor, o.boxColor));
     std::remove(path.c_str());
+}
+
+AUREA_TEST(Captions, AnimatedRevealFollowsUnspacedTokensByCharacter) {
+    const text::CaptionSegment block{1, 20, 50, "你好", {{"你", 22, 30}, {"好", 35, 46}}, {}};
+    text::CaptionOptions options;
+    options.motion = text::CaptionMotion::Reveal;
+    TextData data;
+    TrackSet tracks;
+    text::resolve_caption_block(options, block, 1080, data, tracks, 30.0);
+    const std::vector<text::GlyphUnits> chars{{0, 0, 0}, {1, 0, 0}};
+    std::vector<text::GlyphAnim> out;
+    text::evaluate_text_animators(data, tracks, 24, 30, chars, 2, 1, 1, out);
+    AUREA_CHECK(out[0].opacity > 0.5f && out[1].opacity < 0.001f);
+    text::evaluate_text_animators(data, tracks, 35, 30, chars, 2, 1, 1, out);
+    AUREA_CHECK(out[1].opacity > 0.5f && out[1].translate.x > 0.0f);
+    text::evaluate_text_animators(data, tracks, 42, 30, chars, 2, 1, 1, out);
+    AUREA_CHECK(out[0].opacity == 1.0f && out[1].opacity == 1.0f && out[1].translate.x == 0.0f);
+}
+
+AUREA_TEST(Captions, SplitAnimatedBlocksIntoEditableMotionKeyframes) {
+    text::CaptionOptions options;
+    options.motion = text::CaptionMotion::Rise;
+    CaptionRig rig(6, options);
+    const auto* source = rig.track();
+    AUREA_CHECK(source != nullptr && !source->captions.empty());
+    if (!source || source->captions.empty()) return;
+    const auto block = source->captions.front();
+    const f32 baseY = source->transform.position.y;
+    AUREA_CHECK(rig.edit(R"({"op":"to_layers"})"));
+    const auto* layer = rig.comp()->layer(LayerId::unpack(rig.trackId));
+    AUREA_CHECK(layer != nullptr && layer->captions.empty());
+    if (!layer) return;
+    const auto* position = layer->tracks.find(TrackProperty::PositionY);
+    const auto* opacity = layer->tracks.find(TrackProperty::Opacity);
+    AUREA_CHECK(position != nullptr && opacity != nullptr);
+    if (!position || !opacity) return;
+    AUREA_CHECK(position->keys.size() > 2 && position->value_or(FrameIndex{block.start}, 0) > baseY);
+    AUREA_CHECK(opacity->value_or(FrameIndex{block.start}, 1) < 0.3f);
+    AUREA_CHECK(opacity->value_or(FrameIndex{block.end - 1}, 1) == 0.0f);
+    AUREA_CHECK(layer->captionOptions.motion == text::CaptionMotion::None);
 }
 
 AUREA_TEST(Captions, OptionsJsonRoundTripsLookAndOldPresetsHaveNone) {
@@ -784,6 +935,7 @@ AUREA_TEST(Captions, OptionsJsonRoundTripsLookAndOldPresetsHaveNone) {
     presets::Preset p; std::string error;
     AUREA_CHECK(presets::parse("{\"aurea_preset\":1,\"kind\":\"caption\",\"name\":\"x\",\"caption\":{\"style\":1}}", p, nullptr, &error));
     AUREA_CHECK_EQ(p.caption.look, 0u);
+    AUREA_CHECK(p.caption.motion == text::CaptionMotion::None);
     // Bits desconhecidos e cor fora de 0..1 são recusados.
     AUREA_CHECK(!presets::parse_caption_options("{\"look\":64}", back, fillers));
     AUREA_CHECK(!presets::parse_caption_options("{\"fill\":[2,0,0,1]}", back, fillers));
@@ -792,12 +944,11 @@ AUREA_TEST(Captions, OptionsJsonRoundTripsLookAndOldPresetsHaveNone) {
 
 AUREA_TEST(Captions, TemplatesAreDistinctAndKeepTheUsersFont) {
     const auto& list = text::caption_templates();
-    AUREA_CHECK(list.size() >= 14u);
+    AUREA_CHECK(list.size() >= 40u);
     std::vector<std::string> ids;
     for (const auto& t : list) {
         ids.push_back(t.id);
         AUREA_CHECK(t.options.style < text::kCaptionStyleCount);
-        AUREA_CHECK_EQ(t.options.look & text::kCaptionLookFont, 0u);   // modelo não escolhe fonte
     }
     std::sort(ids.begin(), ids.end());
     AUREA_CHECK(std::adjacent_find(ids.begin(), ids.end()) == ids.end());
@@ -811,12 +962,49 @@ AUREA_TEST(Captions, TemplatesAreDistinctAndKeepTheUsersFont) {
     AUREA_CHECK_EQ(mine.fontFamily, std::string("Minha"));
     AUREA_CHECK(std::fabs(mine.posY - 0.3f) < 1e-6f);   // posição e agrupamento continuam
     AUREA_CHECK_EQ(mine.maxWords, 2u);
+    const auto editorial = std::find_if(list.begin(), list.end(), [](const auto& t) {
+        return std::string_view(t.id) == "editorial";
+    });
+    AUREA_CHECK(editorial != list.end());
+    if (editorial != list.end()) {
+        text::CaptionOptions subtitle;
+        text::apply_caption_template(*editorial, subtitle);
+        AUREA_CHECK(subtitle.look & text::kCaptionLookFont);
+        AUREA_CHECK_EQ(subtitle.fontFamily, std::string("serif"));
+        AUREA_CHECK(subtitle.fontItalic);
+        AUREA_CHECK(subtitle.motion == text::CaptionMotion::Type);
+        text::apply_caption_template(*editorial, mine);
+        AUREA_CHECK_EQ(mine.fontFamily, std::string("Minha"));
+        AUREA_CHECK_EQ(mine.maxWords, 2u);
+        text::apply_caption_template(bubble, mine);
+        AUREA_CHECK(mine.motion == text::CaptionMotion::None);
+    }
     // O JSON da interface tem id, opções e a prévia resolvida.
     json::Value root;
     AUREA_CHECK(json::parse(presets::caption_templates_json(), root));
     AUREA_CHECK(root.is_array() && root.array.size() == list.size());
     const json::Value* preview = root.array.empty() ? nullptr : root.array[0].get("preview");
     AUREA_CHECK(preview && preview->get("fill") && preview->get("strokeFrac"));
+    usize animated = 0;
+    for (const auto& item : root.array) {
+        const auto* motion = item.get("motion");
+        if (!motion) continue;
+        ++animated;
+        const auto* name = item.get("name");
+        const auto* options = item.get("options");
+        const auto* words = motion->get("groupSize");
+        const auto* layout = motion->get("layout");
+        const auto* enterPoses = motion->get("enterPoses");
+        const auto* exitPoses = motion->get("exitPoses");
+        AUREA_CHECK(name && name->is_string() && !name->string.empty());
+        AUREA_CHECK(options && options->get("motion") && options->get("motion")->number > 0.0);
+        AUREA_CHECK(motion->get("entry") && motion->get("exit") && motion->get("words"));
+        AUREA_CHECK(words && words->number >= 1.0 && words->number <= 5.0);
+        AUREA_CHECK(layout && (layout->string == "inline" || layout->string == "stack" || layout->string == "cascade"));
+        AUREA_CHECK(enterPoses && enterPoses->is_array() && enterPoses->array.size() == 45);
+        AUREA_CHECK(exitPoses && exitPoses->is_array() && exitPoses->array.size() == 45);
+    }
+    AUREA_CHECK(animated >= 24u);
 }
 
 // -----------------------------------------------------------------------------
@@ -963,4 +1151,300 @@ AUREA_TEST(Captions, BlockLookSurvivesSaveAndReopen) {
     AUREA_CHECK(rig.engine.apply_caption_bundle(rig.trackId, bundle));
     AUREA_CHECK(rig.track()->captions[1].look.has_value());
     std::remove(path.c_str());
+}
+
+// -----------------------------------------------------------------------------
+// 0.5.3: legendas no jeito do Premiere (lista, transcrição, criar, arquivos)
+// -----------------------------------------------------------------------------
+
+namespace {
+std::string id_list(const Layer* l, std::initializer_list<usize> at) {
+    std::string out = "[";
+    for (usize i : at) out += (out.size() > 1 ? "," : "") + std::to_string(l->captions[i].id);
+    return out + "]";
+}
+} // namespace
+
+AUREA_TEST(Captions, DefaultsOfTheNewOptionsDrawExactlyLikeBefore) {
+    // Projeto antigo: as opções novas nascem nos padrões e o texto sai igual ao de antes.
+    text::CaptionOptions o;
+    o.style = 1;
+    o.look = text::kCaptionLookBox | text::kCaptionLookShadow;
+    o.box = true; o.shadow = true;
+    TextData t; TrackSet tracks;
+    text::apply_caption_style(o, 1000, t, tracks, {}, 0);
+    const f32 size = t.size;
+    AUREA_CHECK(std::fabs(t.backgroundPadding - size * 0.3f) < 1e-4f);
+    AUREA_CHECK(std::fabs(t.backgroundRadius - size * 0.25f) < 1e-4f);
+    AUREA_CHECK(std::fabs(t.shadowBlur - size * 0.12f) < 1e-4f);
+    AUREA_CHECK(near_color(t.shadowColor, Vec4{0, 0, 0, 0.6f}));
+    AUREA_CHECK_EQ(t.alignment, 1u);
+    AUREA_CHECK(std::fabs(t.lineHeight - 1.15f) < 1e-6f);
+    // Grupos iguais com a duração mínima padrão (0,8 s) e sem fim de frase forçado.
+    std::vector<text::CaptionWord> words;
+    for (u32 i = 0; i < 12; ++i) words.push_back({i % 4 == 3 ? "fim." : "palavra", 1.0 + i * 0.4, 1.3 + i * 0.4});
+    text::CaptionOptions a, b;
+    b.minDurationSec = 0.8f;
+    const auto ga = text::group_captions(words, a), gb = text::group_captions(words, b);
+    AUREA_CHECK_EQ(ga.size(), gb.size());
+    for (usize i = 0; i < ga.size() && i < gb.size(); ++i) AUREA_CHECK(ga[i].start == gb[i].start && ga[i].end == gb[i].end && ga[i].text == gb[i].text);
+}
+
+AUREA_TEST(Captions, LayoutBoxAndShadowOptionsReachTheText) {
+    text::CaptionOptions o;
+    o.look = text::kCaptionLookLayout | text::kCaptionLookBox | text::kCaptionLookShadow;
+    o.align = 0; o.lineSpacing = 1.6f; o.box = true; o.boxPadding = 0.5f; o.boxRadius = 0.0f;
+    o.shadow = true; o.shadowColor = Vec4{1, 0, 0, 1}; o.shadowBlur = 0.3f;
+    TextData t; TrackSet tracks;
+    text::apply_caption_style(o, 1000, t, tracks, {}, 0);
+    AUREA_CHECK_EQ(t.alignment, 0u);
+    AUREA_CHECK(std::fabs(t.lineHeight - 1.6f) < 1e-6f);
+    AUREA_CHECK(std::fabs(t.backgroundPadding - t.size * 0.5f) < 1e-4f);
+    AUREA_CHECK(t.backgroundRadius == 0.0f);
+    AUREA_CHECK(near_color(t.shadowColor, Vec4{1, 0, 0, 1}));
+    AUREA_CHECK(std::fabs(t.shadowBlur - t.size * 0.3f) < 1e-4f);
+    // Na faixa pronta: trocar só o alinhamento mexe só no alinhamento (um passo).
+    CaptionRig rig(6, o);
+    text::CaptionOptions next = o; next.align = 2;
+    AUREA_CHECK(rig.engine.set_caption_options(rig.trackId, next));
+    const Layer* l = rig.track();
+    AUREA_CHECK(l != nullptr); if (!l) return;
+    AUREA_CHECK_EQ(l->text.alignment, 2u);
+    AUREA_CHECK(std::fabs(l->text.lineHeight - 1.6f) < 1e-6f);
+    AUREA_CHECK(undo_once(rig.engine));
+    AUREA_CHECK_EQ(rig.track()->text.alignment, 0u);
+}
+
+AUREA_TEST(Captions, MinimumDurationGapAndSentenceBreakShapeTheBlocks) {
+    std::vector<text::CaptionWord> words = {{"Oi.", 1.0, 1.2}, {"Tudo", 1.3, 1.5}, {"bem?", 1.6, 1.8}, {"Sim", 1.9, 2.1}};
+    text::CaptionOptions o;
+    o.maxWords = 4; o.maxChars = 40;
+    o.breakOnSentence = true;
+    const auto g = text::group_captions(words, o);
+    // Fim de frase fecha a legenda: "Oi." | "Tudo bem?" | "Sim".
+    AUREA_CHECK_EQ(g.size(), 3u);
+    if (g.size() == 3) { AUREA_CHECK_EQ(g[0].text, std::string("Oi.")); AUREA_CHECK_EQ(g[1].text, std::string("Tudo bem?")); }
+    // Duração mínima de 2 s: o bloco fica até o seguinte (sem invadir).
+    text::CaptionOptions slow;
+    slow.mode = 1; slow.minDurationSec = 2.0f;
+    const auto s = text::group_captions(words, slow);
+    for (usize i = 0; i + 1 < s.size(); ++i) AUREA_CHECK(std::fabs(s[i].end - s[i + 1].start) < 1e-9);
+    AUREA_CHECK(s.back().end - s.back().start >= 2.0 - 1e-9);
+    // Intervalo de 4 quadros entre os blocos gerados.
+    text::CaptionOptions gap;
+    gap.maxWords = 1; gap.gapFrames = 4;
+    CaptionRig rig(6, gap);
+    const Layer* l = rig.track();
+    AUREA_CHECK(l != nullptr); if (!l) return;
+    AUREA_CHECK(l->captions.size() >= 2);
+    for (usize i = 0; i + 1 < l->captions.size(); ++i) {
+        const auto& a = l->captions[i];
+        AUREA_CHECK(l->captions[i + 1].start - a.end >= 4 || a.end - a.start == 1);
+    }
+    AUREA_CHECK(text::valid_caption_track(l->captions));
+}
+
+AUREA_TEST(Captions, InsertNudgeAndSplitAtTheTextCursorAreUndoableSteps) {
+    CaptionRig rig(6);
+    const Layer* l = rig.track();
+    AUREA_CHECK(l != nullptr); if (!l) return;
+    const usize was = l->captions.size();
+    // Inserir na agulha depois do último bloco: até 2 s, sem invadir nada.
+    const i64 after = l->captions.back().end + 10;
+    AUREA_CHECK(rig.edit("{\"op\":\"insert\",\"playhead\":" + std::to_string(after) + ",\"text\":\"nova legenda\"}"));
+    l = rig.track();
+    AUREA_CHECK_EQ(l->captions.size(), was + 1);
+    AUREA_CHECK_EQ(l->captions.back().start, after);
+    AUREA_CHECK_EQ(l->captions.back().end, after + 60);
+    AUREA_CHECK_EQ(l->captions.back().words.size(), 2u);
+    AUREA_CHECK(text::valid_caption_track(l->captions));
+    // Inserir dentro de um bloco cai depois dele (e dos que encostam nele), sem invadir nenhum.
+    const i64 inside = l->captions[0].start + 1;
+    const i64 firstEnd = l->captions[0].end;
+    if (rig.edit("{\"op\":\"insert\",\"playhead\":" + std::to_string(inside) + ",\"text\":\"x\"}")) {
+        AUREA_CHECK(text::valid_caption_track(rig.track()->captions));
+        bool after = false;
+        for (const auto& s : rig.track()->captions) after = after || (s.text == "x" && s.start >= firstEnd);
+        AUREA_CHECK(after);
+        AUREA_CHECK(undo_once(rig.engine));
+    }
+    AUREA_CHECK(undo_once(rig.engine));
+    AUREA_CHECK_EQ(rig.blocks(), was);
+    // Entrada/saída de um quadro presas no vizinho.
+    l = rig.track();
+    if (l->captions.size() >= 2) {
+        const i64 neighbour = l->captions[1].start;
+        AUREA_CHECK(rig.edit("{\"op\":\"nudge\",\"ids\":" + id_list(l, {0}) + ",\"out\":100000}"));
+        l = rig.track();
+        AUREA_CHECK_EQ(l->captions[0].end, neighbour);
+        const i64 start = l->captions[0].start;
+        AUREA_CHECK(rig.edit("{\"op\":\"nudge\",\"ids\":" + id_list(l, {0}) + ",\"in\":1}"));
+        AUREA_CHECK_EQ(rig.track()->captions[0].start, start + 1);
+        for (const auto& w : rig.track()->captions[0].words) AUREA_CHECK(w.start >= start + 1);
+        AUREA_CHECK(undo_once(rig.engine) && undo_once(rig.engine));
+    }
+    // Dividir no cursor do texto: as 2 primeiras palavras ficam.
+    l = rig.track();
+    const auto first = l->captions[0];
+    AUREA_CHECK(first.words.size() >= 3);
+    AUREA_CHECK(rig.edit("{\"op\":\"split_word\",\"ids\":" + id_list(l, {0}) + ",\"words\":2}"));
+    l = rig.track();
+    AUREA_CHECK_EQ(l->captions.size(), was + 1);
+    AUREA_CHECK_EQ(l->captions[0].words.size(), 2u);
+    AUREA_CHECK_EQ(l->captions[1].start, first.words[2].start);
+    AUREA_CHECK_EQ(l->captions[1].words.front().text, first.words[2].text);
+    AUREA_CHECK(!rig.edit("{\"op\":\"split_word\",\"ids\":" + id_list(l, {0}) + ",\"words\":2}"));   // nada à direita
+    AUREA_CHECK(undo_once(rig.engine));
+    AUREA_CHECK_EQ(rig.blocks(), was);
+}
+
+AUREA_TEST(Captions, ReplaceKeepsTheTimingAndRefusesWhenNothingMatches) {
+    CaptionRig rig(6);
+    const Layer* l = rig.track();
+    AUREA_CHECK(l != nullptr); if (!l) return;
+    const auto before = l->captions;
+    AUREA_CHECK(!rig.edit("{\"op\":\"replace\",\"find\":\"inexistente\",\"replace\":\"x\"}"));
+    // "UM" acha "um" sem diferenciar maiúsculas; a palavra trocada fica no lugar dela.
+    AUREA_CHECK(rig.edit("{\"op\":\"replace\",\"find\":\"UM\",\"replace\":\"Olá\"}"));
+    l = rig.track();
+    AUREA_CHECK(l->captions[0].text.find("Olá") != std::string::npos);
+    AUREA_CHECK_EQ(l->captions[0].words.size(), before[0].words.size());
+    for (usize w = 1; w < before[0].words.size(); ++w) AUREA_CHECK_EQ(l->captions[0].words[w].start, before[0].words[w].start);
+    AUREA_CHECK(!rig.edit("{\"op\":\"replace\",\"find\":\"olá\",\"replace\":\"y\",\"matchCase\":true}"));
+    AUREA_CHECK(undo_once(rig.engine));
+    AUREA_CHECK_EQ(rig.track()->captions[0].text, before[0].text);
+    std::string t = "Ação AÇÃO ação";
+    AUREA_CHECK_EQ(text::replace_caption_text(t, "ação", "x", false), 3u);
+    AUREA_CHECK_EQ(t, std::string("x x x"));
+}
+
+AUREA_TEST(Captions, ExportSrtAndVttInTimelineTimeAndReadBack) {
+    CaptionRig rig(6);
+    const Layer* l = rig.track();
+    AUREA_CHECK(l != nullptr); if (!l) return;
+    const std::string srt = rig.engine.caption_export(rig.video, false);
+    const std::string vtt = rig.engine.caption_export(rig.trackId, true);
+    AUREA_CHECK(srt.rfind("1\n00:00:", 0) == 0);
+    AUREA_CHECK(srt.find(" --> ") != std::string::npos && srt.find(',') != std::string::npos);
+    AUREA_CHECK(vtt.rfind("WEBVTT\n\n1\n", 0) == 0);
+    // Lido de volta: as mesmas palavras, na mesma ordem.
+    auto words = [](const std::vector<text::CaptionWord>& v) { std::string s; for (const auto& w : v) s += w.text + " "; return s; };
+    std::string expected;
+    for (const auto& s : l->captions) { std::string t = s.text; std::replace(t.begin(), t.end(), '\n', ' '); expected += t + " "; }
+    auto squash = [](std::string s) { std::string o; for (char c : s) if (c != ' ') o += c; return o; };
+    AUREA_CHECK_EQ(squash(words(text::parse_srt(srt))), squash(expected));
+    AUREA_CHECK_EQ(squash(words(text::parse_srt(vtt))), squash(expected));
+    // Sem hora no WebVTT ("mm:ss.mmm") também lê.
+    const auto shortVtt = text::parse_srt("WEBVTT\n\n00:01.000 --> 00:02.500\nolá mundo\n");
+    AUREA_CHECK_EQ(shortVtt.size(), 2u);
+    if (shortVtt.size() == 2) AUREA_CHECK(std::fabs(shortVtt[0].start - 1.0) < 1e-9 && std::fabs(shortVtt[1].end - 2.5) < 1e-9);
+    AUREA_CHECK(rig.engine.caption_export(0, false).empty());
+}
+
+AUREA_TEST(Captions, FromWordsRebuildsOnlyTheRangeTheSelectionCovers) {
+    CaptionRig rig(12);
+    const Layer* l = rig.track();
+    AUREA_CHECK(l != nullptr); if (!l) return;
+    const auto before = l->captions;
+    AUREA_CHECK(before.size() >= 3);
+    // Trecho da transcrição sobre o segundo bloco (segundos da mídia, como a transcrição guarda).
+    const f64 fps = 30.0;
+    const auto& mid = before[1];
+    std::string words = "[";
+    for (usize w = 0; w < mid.words.size(); ++w) {
+        if (w) words += ",";
+        words += "{\"text\":\"novo" + std::to_string(w) + "\",\"start\":" + std::to_string(mid.words[w].start / fps + 0.001) +
+                 ",\"end\":" + std::to_string(mid.words[w].end / fps - 0.001) + "}";
+    }
+    words += "]";
+    AUREA_CHECK(rig.edit("{\"op\":\"from_words\",\"words\":" + words + "}"));
+    l = rig.track();
+    AUREA_CHECK(text::valid_caption_track(l->captions));
+    AUREA_CHECK_EQ(l->captions.front().text, before.front().text);   // o de antes fica
+    AUREA_CHECK_EQ(l->captions.back().text, before.back().text);     // o de depois também
+    bool rebuilt = false;
+    for (const auto& s : l->captions) rebuilt = rebuilt || s.text.find("novo0") != std::string::npos;
+    AUREA_CHECK(rebuilt);
+    AUREA_CHECK(undo_once(rig.engine));
+    AUREA_CHECK_EQ(rig.track()->captions[1].text, mid.text);
+    AUREA_CHECK(!rig.edit("{\"op\":\"from_words\",\"words\":[]}"));
+}
+
+AUREA_TEST(Captions, NewOptionsAndBlockLookSurviveSaveAndReopen) {
+    text::CaptionOptions o;
+    o.minDurationSec = 1.5f; o.gapFrames = 3; o.breakOnSentence = true;
+    o.look = text::kCaptionLookLayout | text::kCaptionLookBox | text::kCaptionLookShadow;
+    o.align = 2; o.lineSpacing = 1.4f; o.box = true; o.boxPadding = 0.6f; o.boxRadius = 0.1f;
+    o.shadow = true; o.shadowColor = Vec4{0.2f, 0.3f, 0.4f, 0.5f}; o.shadowBlur = 0.2f;
+    CaptionRig rig(6, o);
+    text::CaptionOptions own;
+    own.look = text::kCaptionLookLayout; own.align = 0; own.lineSpacing = 2.0f;
+    AUREA_CHECK(rig.edit(look_command(rig.one_of(0), own)));
+    const std::string path = caption_path("premiere");
+    AUREA_CHECK(rig.engine.save_project(path.c_str()).ok());
+    AUREA_CHECK(rig.engine.load_project(path.c_str()).ok());
+    const Layer* l = rig.track();
+    AUREA_CHECK(l != nullptr); if (!l) { std::remove(path.c_str()); return; }
+    const auto& c = l->captionOptions;
+    AUREA_CHECK(std::fabs(c.minDurationSec - 1.5f) < 1e-6f);
+    AUREA_CHECK_EQ(c.gapFrames, 3u);
+    AUREA_CHECK(c.breakOnSentence);
+    AUREA_CHECK_EQ(c.align, 2u);
+    AUREA_CHECK(std::fabs(c.lineSpacing - 1.4f) < 1e-6f);
+    AUREA_CHECK(std::fabs(c.boxPadding - 0.6f) < 1e-6f && std::fabs(c.boxRadius - 0.1f) < 1e-6f);
+    AUREA_CHECK(near_color(c.shadowColor, o.shadowColor));
+    AUREA_CHECK(std::fabs(c.shadowBlur - 0.2f) < 1e-6f);
+    AUREA_CHECK(l->captions[0].look.has_value());
+    if (l->captions[0].look) {
+        AUREA_CHECK_EQ(l->captions[0].look->align, 0u);
+        AUREA_CHECK(std::fabs(l->captions[0].look->lineSpacing - 2.0f) < 1e-6f);
+    }
+    // O JSON das opções leva e traz tudo; preset antigo (sem as chaves) fica nos padrões.
+    text::CaptionOptions back; bool rf = true;
+    AUREA_CHECK(presets::parse_caption_options(presets::caption_options_json(c, true), back, rf));
+    AUREA_CHECK_EQ(back.gapFrames, 3u);
+    AUREA_CHECK_EQ(back.align, 2u);
+    text::CaptionOptions old; rf = true;
+    AUREA_CHECK(presets::parse_caption_options("{\"style\":1}", old, rf));
+    AUREA_CHECK(std::fabs(old.minDurationSec - 0.8f) < 1e-6f && old.gapFrames == 0 && old.align == 1 && !old.breakOnSentence);
+    std::remove(path.c_str());
+}
+
+AUREA_TEST(Captions, TemplatesKeepTheUsersLayoutUnlessTheyBringTheirOwn) {
+    text::CaptionOptions mine;
+    mine.look = text::kCaptionLookLayout; mine.align = 2; mine.lineSpacing = 1.8f;
+    const text::CaptionTemplate* news = nullptr;
+    const text::CaptionTemplate* classic = nullptr;
+    for (const auto& t : text::caption_templates()) {
+        if (std::string(t.id) == "news") news = &t;
+        if (std::string(t.id) == "classic") classic = &t;
+    }
+    AUREA_CHECK(news && classic); if (!news || !classic) return;
+    text::CaptionOptions a = mine;
+    text::apply_caption_template(*classic, a);
+    AUREA_CHECK((a.look & text::kCaptionLookLayout) && a.align == 2);
+    text::CaptionOptions b = mine;
+    text::apply_caption_template(*news, b);
+    AUREA_CHECK((b.look & text::kCaptionLookLayout) && b.align == 0);
+}
+
+AUREA_TEST(Captions, TranscriptSeekUsesSpeedReverseAndRemapping) {
+    CaptionRig rig(4);
+    auto* source = rig.comp()->layer(LayerId::unpack(rig.video));
+    AUREA_CHECK(source != nullptr); if (!source) return;
+    source->start = FrameIndex{30}; source->end = FrameIndex{150};
+    source->offset = FrameIndex{12}; source->speed = 2.f;
+    AUREA_CHECK_EQ(rig.engine.caption_word_frame(rig.video, 1.0), 39ll);
+    source->reversed = true;
+    AUREA_CHECK_EQ(rig.engine.caption_word_frame(rig.video, 1.0), 140ll);
+    source->timeRemapEnabled = true;
+    source->timeRemap.set(FrameIndex{12}, 0.f);
+    source->timeRemap.set(FrameIndex{131}, 119.f);
+    const i64 mapped = rig.engine.caption_word_frame(rig.video, 2.0);
+    AUREA_CHECK(mapped >= 30 && mapped < 150);
+    const f64 error = std::abs(source->source_frame(FrameIndex{mapped}) - 60.0);
+    for (i64 f = 30; f < 150; ++f)
+        AUREA_CHECK(error <= std::abs(source->source_frame(FrameIndex{f}) - 60.0));
+    AUREA_CHECK_EQ(rig.engine.caption_word_frame(rig.video, -1), -1ll);
+    AUREA_CHECK_EQ(rig.engine.caption_word_frame(rig.video, std::numeric_limits<f64>::quiet_NaN()), -1ll);
 }

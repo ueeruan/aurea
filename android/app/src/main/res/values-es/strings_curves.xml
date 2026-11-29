@@ -12,6 +12,7 @@
     <string name="curve_type_steps">Pasos</string>
     <string name="curve_type_repeat">Repetir</string>
     <string name="curve_type_pingpong">Ida y vuelta</string>
+    <string name="curve_type_cyclic">Cíclica</string>
     <string name="curve_type_wave">Onda</string>
     <string name="curve_type_random">Aleatorio</string>
     <string name="curve_param_steps">Pasos: %1$d</string>

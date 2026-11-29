@@ -2,15 +2,29 @@ package com.aurea.aurea.editor
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.platform.app.InstrumentationRegistry
+import com.aurea.aurea.R
+import com.aurea.aurea.captions.CaptionSettings
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.theme.AureaTheme
 import org.junit.Assert.assertEquals
@@ -18,6 +32,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * Omega 0.3.2, área 08: as jornadas por id (as mesmas do iOS) — a barra de
@@ -49,6 +65,189 @@ class OmegaAddExportTest {
         compose.waitUntil(30000) { ::store.isInitialized && store.engineReady }
         compose.runOnIdle { store.newProject(720, 1280, 30f, title) }
         compose.waitUntil(15000) { store.project.title == title }
+    }
+
+    @Test fun elementsTransitionLibraryFiltersAndAppliesExtendedId() {
+        launch("AUREA · Transition library")
+        val source = File(context.filesDir, "transition-library-test.mp4")
+        instrumentation.context.assets.open("video-with-tone.mp4").use { input ->
+            source.outputStream().use { output -> input.copyTo(output) }
+        }
+        compose.runOnIdle { store.importVideo(Uri.fromFile(source)) }
+        compose.waitUntil(15000) { store.layers.size == 1 }
+        val outgoing = compose.runOnIdle { store.layers.single().id }
+        compose.runOnIdle { store.importVideo(Uri.fromFile(source)) }
+        compose.waitUntil(15000) { store.layers.size == 2 }
+        val incoming = compose.runOnIdle { store.layers.single { it.id != outgoing }.id }
+        compose.runOnIdle {
+            store.setLayerRanges(longArrayOf(outgoing, incoming), intArrayOf(0, 24), intArrayOf(24, 48))
+            store.clearSelection()
+            store.seek(24)
+        }
+        compose.waitUntil(5000) {
+            store.playhead == 24 && store.layers.any { it.id == outgoing && it.endFrame == 24 } &&
+                store.layers.any { it.id == incoming && it.startFrame == 24 }
+        }
+
+        compose.onNodeWithTag("addBar.Element").performClick()
+        compose.onNodeWithTag("add.element.transitions").performScrollTo().performClick()
+        val library = compose.onNodeWithTag("transition.library").assertIsDisplayed()
+        val bounds = library.getUnclippedBoundsInRoot()
+        val screen = context.resources.configuration
+        assertTrue("The transition library fills the screen width",
+            (bounds.right - bounds.left).value >= screen.screenWidthDp * 0.95f)
+        assertTrue("The transition library fills the screen height",
+            (bounds.bottom - bounds.top).value >= screen.screenHeightDp * 0.85f)
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithTag("transition.library.results").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        fun previewTag(id: Int) = "transition.preview.$id"
+        fun waitForTilePreview(id: Int) {
+            compose.waitUntil(10000) {
+                compose.onAllNodesWithTag(previewTag(id), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag(previewTag(id), useUnmergedTree = true).assertIsDisplayed()
+        }
+
+        fun previewColors(id: Int): List<Int> {
+            val pixels = compose.onNodeWithTag(previewTag(id), useUnmergedTree = true)
+                .captureToImage().toPixelMap()
+            // Sample the image, away from any corner badge or the card border.
+            return (1..5).flatMap { row ->
+                (1..7).map { column ->
+                    pixels[(pixels.width - 1) * column / 8, (pixels.height - 1) * row / 6].toArgb()
+                }
+            }
+        }
+
+        compose.onNodeWithTag("transition.family.1").performClick().assertIsSelected()
+        val visiblePresets = listOf(678, 681)
+        visiblePresets.forEach(::waitForTilePreview)
+        val firstFrames = visiblePresets.associateWith(::previewColors)
+        val awaitingMotion = visiblePresets.toMutableSet()
+        compose.waitUntil(6000) {
+            Thread.sleep(100)
+            awaitingMotion.removeAll { id ->
+                firstFrames.getValue(id).zip(previewColors(id)).count { (before, after) -> before != after } >= 5
+            }
+            awaitingMotion.isEmpty()
+        }
+        compose.runOnIdle { assertEquals(0, store.cutTransition(incoming)) }
+        capture("transition-library")
+
+        val search = compose.onNodeWithTag("transition.library.search")
+        search.performTextInput("TV Satellite 5")
+        search.performImeAction()
+        compose.onNodeWithTag("transition.library.empty").assertIsDisplayed()
+
+        val glitch = "transition.family.3"
+        compose.onNodeWithTag("transition.library.families").performScrollToNode(hasTestTag(glitch))
+        compose.onNodeWithTag(glitch).performClick().assertIsSelected()
+        val preset = "transition.preset.677"
+        compose.onNodeWithTag("transition.library.results").performScrollToNode(hasTestTag(preset))
+        waitForTilePreview(677)
+        compose.onNodeWithTag(preset).assertIsEnabled().performClick().assertIsSelected()
+        library.assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, store.cutTransition(incoming)) }
+        compose.onNodeWithTag("transition.library.apply").assertIsEnabled().performClick()
+        library.assertDoesNotExist()
+        val adjustment = compose.runOnIdle {
+            assertEquals(677, store.cutTransition(incoming))
+            val layer = store.layers.single { it.cutAdjustment }
+            assertTrue(layer.adjustment && layer.startFrame < 24 && layer.endFrame > 24)
+            assertEquals(layer.id, store.primary)
+            assertEquals(layer.id, store.cutTransitionLayer(incoming))
+            val info = checkNotNull(store.cutTransitionLayerInfo(layer.id))
+            assertEquals(outgoing, info.outgoing)
+            assertEquals(incoming, info.incoming)
+            layer.id
+        }
+
+        val results = "transition.library.results"
+        fun selectOpticalPreset(id: Int) {
+            compose.onNodeWithTag("transition.family.1").performClick().assertIsSelected()
+            val opticalZoom = "transition.preset.$id"
+            compose.waitUntil(10000) { compose.onAllNodesWithTag(results).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag(results).performScrollToNode(hasTestTag(opticalZoom))
+            waitForTilePreview(id)
+            compose.onNodeWithTag(opticalZoom).assertIsEnabled().performClick().assertIsSelected()
+        }
+
+        val editTransition = compose.onNodeWithTag("layer.panel.cutTransition")
+        editTransition.assertIsDisplayed().performClick()
+        selectOpticalPreset(678)
+        compose.onNodeWithTag("transition.duration.0").performClick().assertIsSelected()
+        compose.onNodeWithTag("transition.duration.2").performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(677, store.cutTransition(incoming)) }
+        compose.onNodeWithTag("transition.library.back").performClick()
+        library.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(677, store.cutTransition(incoming)) }
+
+        editTransition.assertIsDisplayed().performClick()
+        selectOpticalPreset(678)
+        compose.onNodeWithTag("transition.duration.2").performClick().assertIsSelected()
+        compose.onNodeWithTag("transition.library.apply").assertIsEnabled().performClick()
+        library.assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(678, store.cutTransition(incoming))
+            assertEquals(adjustment, store.layers.single { it.cutAdjustment }.id)
+            // Power Zoom 2 - In has a catalog duration of 1.36 s at 30 fps.
+            assertEquals(20, checkNotNull(store.cutTransitionLayerInfo(adjustment)).frames)
+        }
+
+        editTransition.assertIsDisplayed().performClick()
+        waitForTilePreview(678)
+        compose.onNodeWithTag("transition.duration.2").assertIsSelected()
+        selectOpticalPreset(771)
+        compose.runOnIdle { assertEquals(678, store.cutTransition(incoming)) }
+        compose.onNodeWithTag("transition.library.apply").assertIsEnabled().performClick()
+        library.assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(771, store.cutTransition(incoming))
+            assertEquals(adjustment, store.layers.single { it.cutAdjustment }.id)
+        }
+        capture("transition-adjustment")
+        compose.runOnIdle { store.deleteLayers(listOf(adjustment)) }
+        compose.waitUntil(5000) { store.layers.none { it.id == adjustment } }
+        compose.runOnIdle { assertEquals(0, store.cutTransition(incoming)) }
+        compose.runOnIdle { store.undo() }
+        compose.waitUntil(5000) { store.layers.any { it.cutAdjustment } }
+        compose.runOnIdle { assertEquals(771, store.cutTransition(incoming)) }
+    }
+
+    @Test fun captionStarOpensFromTheBottomBarAndShowsItsFourTabs() {
+        launch("AUREA · Auto Caption Star")
+        val samples = 48000 * 2
+        val audio = File(context.cacheDir, "caption-star.wav")
+        audio.writeBytes(ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray()); putInt(capacity() - 8); put("WAVEfmt ".toByteArray())
+            putInt(16); putShort(1); putShort(1); putInt(48000); putInt(96000); putShort(2); putShort(16)
+            put("data".toByteArray()); putInt(samples * 2)
+        }.array())
+        compose.runOnIdle { store.importAudioSource(audio.absolutePath, "Caption Star source") }
+        compose.waitUntil(10000) { store.detail?.kind == 3 }
+        compose.runOnIdle {
+            val words = arrayOf("Sua", "história", "ganha", "ritmo", "com", "legendas")
+            val times = doubleArrayOf(0.0, 0.24, 0.25, 0.55, 0.56, 0.85, 0.86, 1.15, 1.16, 1.37, 1.38, 1.8)
+            val look = CaptionSettings(maxWords = 2, style = 5, uppercase = true)
+            assertTrue(store.engineForStress.createCaptionsJson(checkNotNull(store.primary), words, times, look.toJson()) >= 0)
+        }
+        compose.waitUntil(10000) { store.captionTracks.isNotEmpty() }
+        compose.runOnIdle { store.clearSelection() }
+        compose.onNodeWithTag("addBar.Captions").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Caption Star source").performClick()
+        for (tab in listOf("list", "style", "setup", "presets")) {
+            compose.onNodeWithTag("captions.tab.$tab").assertIsDisplayed().performClick()
+        }
+        val saved = java.util.concurrent.atomic.AtomicBoolean(false)
+        compose.runOnIdle { store.saveProject { saved.set(true) } }
+        compose.waitUntil(15000) { saved.get() }
+        compose.onNodeWithTag("captions.tab.list").performClick()
+        val count = store.captionTracks.single().segments.size
+        compose.onNodeWithText(context.getString(R.string.caption_star_to_layers)).assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { store.captionTracks.isEmpty() && store.layers.size == count + 1 }
+        assertTrue(store.layers.any { it.name.contains("Sua", ignoreCase = true) })
     }
 
     @Test fun addBarOpensEmbeddedContentAndAddsFromEachCategory() {
@@ -107,7 +306,7 @@ class OmegaAddExportTest {
         assertEquals(0, compose.onAllNodesWithTag("add.panel").fetchSemanticsNodes().size)
     }
 
-    /** 0.3.3 barra: a pílula de 5, o "+" que abre a grade 4 × 2 e o "X" que fecha. */
+    /** A barra e o "+" oferecem conjuntos distintos de categorias. */
     @Test fun addBarPillAndPlusGridOpenEachDestination() {
         launch("AUREA · 0.3.3 barra")
         for (tab in listOf("Shape", "Media", "Audio", "Text", "Element")) compose.onNodeWithTag("addBar.$tab").assertIsDisplayed()
@@ -121,8 +320,11 @@ class OmegaAddExportTest {
         // O "+" fecha o conteúdo e abre a grade; o "X" fecha.
         compose.onNodeWithTag("addBar.more").performClick()
         compose.onNodeWithTag("addBar.grid").assertIsDisplayed()
-        for (tab in listOf("Shape", "Media", "Audio", "Text", "TextPresets", "Element", "Model3D", "Draw")) {
+        for (tab in listOf("TextPresets", "Model3D", "Draw", "Vector")) {
             compose.onNodeWithTag("addBar.grid.$tab").assertIsDisplayed()
+        }
+        for (tab in listOf("Shape", "Media", "Audio", "Text", "Element")) {
+            compose.onNodeWithTag("addBar.grid.$tab").assertDoesNotExist()
         }
         compose.onNodeWithTag("addBar.close").assertIsDisplayed()
         capture("bar-grid")
@@ -134,9 +336,12 @@ class OmegaAddExportTest {
         compose.onNodeWithTag("add.model3d.shapes").assertIsDisplayed()
         compose.onNodeWithTag("add.close").performClick()
         compose.waitUntil(3000) { compose.onAllNodesWithTag("add.panel").fetchSemanticsNodes().isEmpty() }
-        // Forma pela grade adiciona como pela pílula.
         compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid.Shape").performClick()
+        compose.onNodeWithTag("addBar.grid.Vector").performClick()
+        compose.onNodeWithTag("add.vector.rect").assertIsDisplayed()
+        compose.onNodeWithTag("add.close").performClick()
+        compose.waitUntil(3000) { compose.onAllNodesWithTag("add.panel").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("addBar.Shape").performClick()
         compose.onNodeWithTag("add.shape.0").performClick()
         compose.waitUntil(5000) { store.layers.size == 1 }
     }

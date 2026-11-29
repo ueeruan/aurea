@@ -233,6 +233,8 @@ Writer& Writer::key(std::string_view k) {
     afterKey_ = true;
     return *this;
 }
+Writer& Writer::null() { comma(); out_ += "null"; return *this; }
+
 Writer& Writer::value(std::string_view s) {
     comma();
     out_ += '"';
@@ -432,6 +434,15 @@ void write_animators(json::Writer& w, const Preset& p) {
         w.key("fillSaturation").value(a.fillSaturation);
         w.key("fillBrightness").value(a.fillBrightness);
         w.key("fillOpacity").value(a.fillOpacity);
+        w.key("strokeHue").value(a.strokeHue);
+        w.key("strokeSaturation").value(a.strokeSaturation);
+        w.key("strokeBrightness").value(a.strokeBrightness);
+        w.key("strokeOpacity").value(a.strokeOpacity);
+        w.key("charValue").value(a.charValue);
+        w.key("charRange").value(static_cast<u32>(a.charRange));
+        w.key("trackingType").value(static_cast<u32>(a.trackingType));
+        w.key("charAlign").value(static_cast<u32>(a.charAlign));
+        w.key("lineAnchor").value(a.lineAnchor);
         w.key("cursor").value(static_cast<u32>(a.cursor));
         w.key("cursorBlink").value(a.cursorBlink);
         w.key("charset").value(static_cast<u32>(a.charset));
@@ -552,6 +563,7 @@ void write_caption_body(json::Writer& w, const text::CaptionOptions& o, bool rem
     w.key("maxChars").value(o.maxChars);
     w.key("maxLines").value(o.maxLines);
     w.key("style").value(o.style);
+    w.key("motion").value(static_cast<u32>(o.motion));
     w.key("highlight").value(o.highlight);
     w.key("uppercase").value(o.uppercase);
     w.key("breakOnPause").value(o.breakOnPause);
@@ -572,6 +584,16 @@ void write_caption_body(json::Writer& w, const text::CaptionOptions& o, bool rem
     w.key("box").value(o.box);
     write_vec4(w, "boxColor", o.boxColor);
     w.key("shadow").value(o.shadow);
+    // 0.5.3: a janela "Criar legendas" e a aparência nova (texto e caixa).
+    w.key("minDurationSec").value(o.minDurationSec);
+    w.key("gapFrames").value(o.gapFrames);
+    w.key("breakOnSentence").value(o.breakOnSentence);
+    w.key("align").value(o.align);
+    w.key("lineSpacing").value(o.lineSpacing);
+    w.key("boxPadding").value(o.boxPadding);
+    w.key("boxRadius").value(o.boxRadius);
+    write_vec4(w, "shadowColor", o.shadowColor);
+    w.key("shadowBlur").value(o.shadowBlur);
     w.end_object();
 }
 
@@ -750,7 +772,7 @@ bool read_animators(Reader& r, const json::Value& root, Preset& p) {
                 a.moreSelectors.push_back(std::move(s));
             }
         }
-        a.props = r.u(ao, "props", 0, 0x3FFFF);
+        a.props = r.u(ao, "props", 0, kTextPropMask);
         a.position = r.vec3(ao, "position", a.position);
         a.scale = r.vec2(ao, "scale", a.scale);
         a.rotation = r.vec3(ao, "rotation", a.rotation);
@@ -773,6 +795,15 @@ bool read_animators(Reader& r, const json::Value& root, Preset& p) {
         a.fillSaturation = r.f(ao, "fillSaturation", 0.0f);
         a.fillBrightness = r.f(ao, "fillBrightness", 0.0f);
         a.fillOpacity = r.f(ao, "fillOpacity", 100.0f, 0.0, 100.0);
+        a.strokeHue = r.f(ao, "strokeHue", 0.0f);
+        a.strokeSaturation = r.f(ao, "strokeSaturation", 0.0f, -100.0, 100.0);
+        a.strokeBrightness = r.f(ao, "strokeBrightness", 0.0f, -100.0, 100.0);
+        a.strokeOpacity = r.f(ao, "strokeOpacity", 100.0f, 0.0, 100.0);
+        a.charValue = std::round(r.f(ao, "charValue", 0.0f, 0.0, 1114111.0));
+        a.charRange = static_cast<u8>(r.u(ao, "charRange", 0, 1));
+        a.trackingType = static_cast<u8>(r.u(ao, "trackingType", 2, 2));
+        a.charAlign = static_cast<u8>(r.u(ao, "charAlign", 3, 3));
+        a.lineAnchor = r.f(ao, "lineAnchor", 0.0f, -1000.0, 1000.0);
         a.cursor = static_cast<u8>(r.u(ao, "cursor", 0, 255));
         a.cursorBlink = r.b(ao, "cursorBlink", false);
         a.charset = static_cast<u8>(r.u(ao, "charset", 0, 255));
@@ -834,12 +865,12 @@ bool read_effects(Reader& r, const json::Value& root, const EffectRegistry* reg,
                     if (k != kInvalidIndex) return k;
                 }
             }
-            const u32 idx = r.u(o, "index", kInvalidIndex, 255);
+            const u32 idx = r.u(o, "index", kInvalidIndex, 1023);
             if (specs && idx != kInvalidIndex && idx >= specs->count()) return kInvalidIndex;
             return idx;
         };
 
-        if (const json::Value* ps = r.arr(ev, "params", 256)) {
+        if (const json::Value* ps = r.arr(ev, "params", 1024)) {
             for (const json::Value& pv : ps->array) {
                 if (!pv.is_object()) return r.fail("parametro invalido");
                 const u32 idx = param_index(pv, "id");
@@ -857,6 +888,9 @@ bool read_effects(Reader& r, const json::Value& root, const EffectRegistry* reg,
             }
         }
         if (const json::Value* cs = r.arr(ev, "curves", kMaxCurves)) {
+            // Os índices salvos apontam para esta lista, sem as curvas
+            // identidade criadas por initialize_instance.
+            if (!cs->array.empty()) e.curves.clear();
             for (const json::Value& cv : cs->array) {
                 if (!cv.is_array() || cv.array.size() != 4) return r.fail("curva invalida");
                 CurveData c;
@@ -1002,6 +1036,7 @@ bool read_caption_body(Reader& r, const json::Value* c, text::CaptionOptions& ou
     o.maxChars = std::max(4u, r.u(*c, "maxChars", o.maxChars, 80));
     o.maxLines = std::max(1u, r.u(*c, "maxLines", o.maxLines, 5));
     o.style = r.u(*c, "style", o.style, text::kCaptionStyleCount - 1);
+    o.motion = static_cast<text::CaptionMotion>(r.u(*c, "motion", static_cast<u32>(out.motion), static_cast<u32>(text::kLastCaptionMotion)));
     o.highlight = r.b(*c, "highlight", o.highlight);
     o.uppercase = r.b(*c, "uppercase", o.uppercase);
     o.breakOnPause = r.b(*c, "breakOnPause", o.breakOnPause);
@@ -1022,6 +1057,16 @@ bool read_caption_body(Reader& r, const json::Value* c, text::CaptionOptions& ou
     o.box = r.b(*c, "box", false);
     o.boxColor = r.vec4(*c, "boxColor", o.boxColor, 0.0, 1.0);
     o.shadow = r.b(*c, "shadow", false);
+    // 0.5.3: ausentes num preset antigo = os padrões (o que o motor fazia).
+    o.minDurationSec = r.f(*c, "minDurationSec", o.minDurationSec, 0.1, 10.0);
+    o.gapFrames = r.u(*c, "gapFrames", o.gapFrames, 600);
+    o.breakOnSentence = r.b(*c, "breakOnSentence", o.breakOnSentence);
+    o.align = r.u(*c, "align", o.align, 2);
+    o.lineSpacing = r.f(*c, "lineSpacing", o.lineSpacing, 0.6, 3.0);
+    o.boxPadding = r.f(*c, "boxPadding", o.boxPadding, 0.0, 2.0);
+    o.boxRadius = r.f(*c, "boxRadius", o.boxRadius, 0.0, 2.0);
+    o.shadowColor = r.vec4(*c, "shadowColor", o.shadowColor, 0.0, 1.0);
+    o.shadowBlur = r.f(*c, "shadowBlur", o.shadowBlur, 0.0, 1.0);
     if (!r.ok()) return false;
     out = o;
     removeFillers = rf;
@@ -1456,7 +1501,7 @@ void write_caption_preview(json::Writer& w, const text::CaptionOptions& o) {
     w.key("shadow").value(t.shadow);
     write_vec4(w, "shadowColor", t.shadowColor);
     w.key("glow").value(t.shadow && t.shadowOffset.x == 0.0f && t.shadowOffset.y == 0.0f);
-    w.key("highlight").value(o.highlight && o.style != 4);
+    w.key("highlight").value(o.style == 4 || o.highlight);
     // Karaokê: a palavra falada fica branca; nos outros, a cor do destaque.
     write_vec4(w, "highlightColor", o.style == 4 ? Vec4{1, 1, 1, 1} : o.highlightColor);
     w.key("uppercase").value(o.uppercase);
@@ -1475,10 +1520,40 @@ std::string caption_templates_json() {
     w.begin_array();
     for (const auto& tpl : text::caption_templates()) {
         w.begin_object().key("id").value(std::string(tpl.id));
+        if (tpl.name) w.key("name").value(std::string(tpl.name));
         w.key("options");
         write_caption_body(w, tpl.options, true);
         w.key("preview");
         write_caption_preview(w, tpl.options);
+        if (tpl.options.motion != text::CaptionMotion::None) {
+            const auto& motion = text::caption_motion_spec(tpl.options.motion);
+            constexpr i64 lastFrame = 89;
+            constexpr f64 fps = 30.0;
+            constexpr u32 samples = 9;
+            const auto write_poses = [&](const char* key, f64 first, f64 duration) {
+                w.key(key).begin_array();
+                for (u32 i = 0; i < samples; ++i) {
+                    const f64 t = first + duration * i / (samples - 1);
+                    const auto pose = text::evaluate_caption_motion(tpl.options.motion, 0, lastFrame + 1, t, fps);
+                    w.value(pose.scale.x).value(pose.scale.y)
+                     .value(pose.offsetEm.x).value(pose.offsetEm.y).value(pose.opacity);
+                }
+                w.end_array();
+            };
+            const f64 enterFrames = motion.enterMs * fps / 1000.0;
+            const f64 exitFrames = motion.exitMs * fps / 1000.0;
+            w.key("motion").begin_object()
+                .key("entry").value(std::string(motion.entry))
+                .key("exit").value(std::string(motion.exit))
+                .key("words").value(std::string(motion.words))
+                .key("enterMs").value(motion.enterMs)
+                .key("exitMs").value(motion.exitMs)
+                .key("groupSize").value(tpl.options.mode == 1 ? 1u : tpl.options.maxWords)
+                .key("layout").value(std::string(tpl.layout ? tpl.layout : "inline"));
+            write_poses("enterPoses", 0.0, enterFrames);
+            write_poses("exitPoses", lastFrame - exitFrames, exitFrames);
+            w.end_object();
+        }
         w.end_object();
     }
     return w.end_array().str();

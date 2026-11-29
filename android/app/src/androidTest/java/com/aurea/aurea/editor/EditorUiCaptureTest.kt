@@ -17,6 +17,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.nio.ByteBuffer
 
 /** Captures the production editor layout; no replacement panels or preview overlays. */
 class EditorUiCaptureTest {
@@ -43,6 +44,60 @@ class EditorUiCaptureTest {
     private fun back() {
         instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         settle()
+    }
+
+    @Test fun cinematicDeepLightCreatesTheSceneAndOpensItsLightingControls() {
+        assertTrue(context.packageName.endsWith(".uitest"))
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            AureaTheme { EditorScreen(store) }
+        }
+        compose.waitUntil(30000) { ::store.isInitialized && store.engineReady }
+        compose.runOnIdle { store.newProject(640, 360, 24f, "AUREA · Cena de luz") }
+        compose.waitUntil(15000) { store.project.title == "AUREA · Cena de luz" && !store.projectOperationBusy }
+        val video = File(context.filesDir, "deep-light-motion.mp4")
+        instrumentation.context.assets.open("motion-fixture.mp4").use { input ->
+            video.outputStream().use { input.copyTo(it) }
+        }
+        compose.runOnIdle { store.importVideo(android.net.Uri.fromFile(video)) }
+        compose.waitUntil(20000) { store.layers.any { it.kind == 1 } }
+        compose.runOnIdle { store.openAreaDeepLight(store.layers.first { it.kind == 1 }.id) }
+
+        val background = compose.onNodeWithTag("deepLight.hideBackground")
+        background.performScrollTo().assertIsOff()
+        compose.onNodeWithTag("deepLight.mode.cinematic").performScrollTo().performClick()
+        background.performScrollTo().assertIsOn()
+        compose.onNodeWithTag("deepLight.mode.passes").performScrollTo().performClick()
+        background.performScrollTo().assertIsOff()
+        compose.onNodeWithTag("deepLight.mode.cinematic").performScrollTo().performClick()
+        // The test clip consists of synthetic motion. Keep the plate for this flow.
+        background.performScrollTo().assertIsOn().performClick()
+        background.assertIsOff()
+        capture("deep-light-cinematic-options")
+        compose.onNodeWithTag("deepLight.start").performScrollTo().performClick()
+
+        val light = effectTypeId("aurea.color.area_deep_light")
+        val expected = setOf(light, effectTypeId("aurea.ai.fog_3d"), effectTypeId("aurea.ai.depth_field_reference"))
+        compose.waitUntil(55000) {
+            store.precompDepth == 1 && store.layers.size == 11 && store.effects.map { it.typeId }.toSet() == expected
+        }
+        val lightCard = "effects.settings.${com.aurea.aurea.effects.effectCardId(light)}"
+        compose.onNodeWithTag(lightCard).assertIsDisplayed()
+        val lightEffect = store.effects.single { it.typeId == light }.effectId
+        compose.waitUntil(10000) { store.paramOf(lightEffect, 28) != null && store.paramOf(lightEffect, 33) != null }
+        val inspector = compose.onNodeWithTag("effects.settings.body")
+        for (index in listOf(28, 33)) {
+            val control = requireNotNull(store.paramOf(lightEffect, index))
+            if (!control.sectionOpen) {
+                val section = "effects.section.$lightEffect.${control.section}"
+                inspector.performScrollToNode(hasTestTag(section))
+                compose.onNodeWithTag(section).performClick()
+            }
+            val row = "effects.param.$lightEffect.$index.0"
+            inspector.performScrollToNode(hasTestTag(row))
+            compose.onNodeWithTag(row).assertIsDisplayed()
+        }
+        capture("deep-light-cinematic-result")
     }
 
     @Test fun compactTimelineKeepsTheAddMenuAccessible() {
@@ -81,6 +136,121 @@ class EditorUiCaptureTest {
         back()
         compose.onNodeWithTag("editor.addBar").assertIsDisplayed()
         compose.onNodeWithTag("timeline.add").assertDoesNotExist()
+    }
+
+    @Test fun octagonalPrismAndCloudOpenFromTheProduction3DTab() {
+        assertTrue(context.packageName.endsWith(".uitest"))
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            AureaTheme { EditorScreen(store) }
+        }
+        compose.waitUntil(30000) { ::store.isInitialized && store.engineReady }
+        compose.runOnIdle { store.newProject(480, 480, 30f, "AUREA · Formas 3D") }
+        compose.waitUntil(10000) { store.project.title == "AUREA · Formas 3D" }
+        compose.onNodeWithTag("addBar.more").performClick()
+        compose.onNodeWithTag("addBar.grid.Model3D").performClick()
+        compose.onNodeWithTag("add.model3d.shapes").performClick()
+        compose.onNodeWithTag("shape3d.add.13").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(10000) { store.shape3d?.kind == 13 && store.shape3d?.partCount == 3 }
+        compose.runOnIdle { store.clearSelection() }
+        compose.onNodeWithTag("addBar.more").performClick()
+        compose.onNodeWithTag("addBar.grid.Model3D").performClick()
+        val cloud = compose.onNodeWithTag("add.model3d.cloud").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("add.model3d.null").assertIsDisplayed()
+        capture("cloud-3d-menu")
+        cloud.performClick()
+        compose.waitUntil(10000) { store.shape3d?.kind == com.aurea.aurea.state.Shape3DCatalog.CLOUD }
+    }
+
+    @Test fun tubularSpiralOpensAndEditsThroughThe3DTextPanel() {
+        assertTrue(context.packageName.endsWith(".uitest"))
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            AureaTheme { EditorScreen(store) }
+        }
+        compose.waitUntil(30000) { ::store.isInitialized && store.engineReady }
+        val title = "AUREA · Espiral tubular"
+        compose.runOnIdle { store.newProject(640, 360, 25f, title) }
+        compose.waitUntil(15000) { store.project.title == title && !store.projectOperationBusy }
+        compose.onNodeWithTag("addBar.more").performClick()
+        compose.onNodeWithTag("addBar.grid.Model3D").performClick()
+        compose.onNodeWithTag("add.model3d.helicalText").performScrollTo().performClick()
+        compose.waitUntil(20000) { store.text3d?.let { it.helix && it.tubular } == true }
+        compose.runOnIdle { store.closeTextEdit() }
+        compose.onNodeWithTag("layer.panel.colorFill").performClick()
+        compose.onNodeWithTag("panel3d.tab.shape").performClick()
+
+        val switchState = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState)
+        val helix = compose.onNode(hasAnyAncestor(hasTestTag("text3d.helix")) and switchState, useUnmergedTree = true)
+        val tube = compose.onNode(hasAnyAncestor(hasTestTag("text3d.tube")) and switchState, useUnmergedTree = true)
+        helix.performScrollTo().assertIsOn()
+        tube.performScrollTo().assertIsOn().performClick()
+        compose.waitUntil(15000) { store.text3d?.let { it.helix && !it.tubular } == true }
+        tube.performScrollTo().assertIsOff().performClick()
+        compose.waitUntil(15000) { store.text3d?.let { it.helix && it.tubular } == true }
+        helix.performScrollTo().assertIsOn()
+        capture("text3d-helix-controls")
+
+        val layer = requireNotNull(store.primary)
+        val changed = requireNotNull(store.text3d).copy(helixTurns = 2.25f, helixPitch = -.75f)
+        compose.runOnIdle { store.setText3D(changed) }
+        val fields = FloatArray(com.aurea.aurea.state.Text3DInfo.FIELDS)
+        val content = requireNotNull(store.engineForStress.queryText3d(layer, fields))
+        val readback = com.aurea.aurea.state.Text3DInfo.of(content, fields, store.engineForStress.queryText3dFont(layer))
+        assertEquals(changed.content, readback.content)
+        assertTrue(readback.helix && readback.tubular)
+        assertEquals(changed.helixTurns, readback.helixTurns, .001f)
+        assertEquals(changed.helixPitch, readback.helixPitch, .001f)
+        val image = ByteBuffer.allocateDirect(640 * 360 * 4)
+        val size = IntArray(2)
+        assertEquals(image.capacity(), store.engineForStress.captureFrame(640, image, size))
+        assertArrayEquals(intArrayOf(640, 360), size)
+        assertTrue("The edited 3D text should render bright glyph pixels",
+            (0 until image.capacity() step 4).count { index ->
+                (image[index].toInt() and 255) + (image[index + 1].toInt() and 255) + (image[index + 2].toInt() and 255) > 192
+            } > 200)
+    }
+
+    @Test fun shakeFromTheEffectsBrowserAnimatesANullsChild() {
+        assertTrue(context.packageName.endsWith(".uitest"))
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            AureaTheme { EditorScreen(store) }
+        }
+        compose.waitUntil(30000) { ::store.isInitialized && store.engineReady }
+        val title = "AUREA · Tremor no nulo"
+        compose.runOnIdle { store.newProject(640, 360, 25f, title) }
+        compose.waitUntil(15000) { store.project.title == title && !store.projectOperationBusy }
+        compose.runOnIdle {
+            store.addNull(threeD = false)
+            val parent = requireNotNull(store.primary)
+            store.addShape(0)
+            store.setParent(requireNotNull(store.primary), parent)
+            store.select(parent)
+        }
+        seek(14)
+        fun frame(): ByteArray {
+            val out = ByteBuffer.allocateDirect(640 * 360 * 4)
+            val size = IntArray(2)
+            assertEquals(out.capacity(), store.engineForStress.captureFrame(640, out, size))
+            assertArrayEquals(intArrayOf(640, 360), size)
+            return ByteArray(out.capacity()).also { out.get(it) }
+        }
+        val before = frame()
+        val shake = effectTypeId("aurea.distort.shake")
+        val result = "effects.result.${com.aurea.aurea.effects.effectCardId(shake)}"
+        compose.onNodeWithTag("layer.panel.effects").performClick()
+        compose.onNodeWithTag("aurea.effects.add").performScrollTo().performClick()
+        compose.onNodeWithTag("effects.search").performClick()
+        compose.onNodeWithTag("effects.search.field").performTextInput(context.getString(R.string.fx_name_shake))
+        compose.onNodeWithTag("effects.search.results").performScrollToNode(hasTestTag(result))
+        compose.onNodeWithTag(result).performClick()
+        compose.waitUntil(15000) { store.effects.any { it.typeId == shake } }
+        val applied = store.effects.single { it.typeId == shake }.effectId
+        assertFalse("The child should move at the same frame when Shake is enabled", before.contentEquals(frame()))
+        compose.runOnIdle { store.setEffectEnabled(applied, false) }
+        assertArrayEquals("Disabling Shake restores the child's base transform", before, frame())
+        capture("null-shake-controls")
     }
 
     @Test fun captureOscillateAndEditableBounceInTheProductionEditor() {
@@ -147,9 +317,10 @@ class EditorUiCaptureTest {
         compose.runOnIdle { store.setTextAnimParam(0, 6, 0.8f); store.setMaskParam(mask, 0, 40f); store.setMaskParam(mask, 2, 0.6f) }
         seek(0)
         capture("editor")
-        compose.onNodeWithTag("layer.panel.colorFill").performClick()
+        // Funções (F4): os animadores de texto moram em Animadores (atalho no Editar texto).
+        compose.onNodeWithTag("layer.panel.edit").performClick()
         settle()
-        compose.onNodeWithTag("text.tab.animator").performClick()
+        compose.onNodeWithTag("text.layer.animators").performScrollTo().performClick()
         compose.onNodeWithTag("text.transform.add").performScrollTo().performClick()
         capture("text-stack")
         back()

@@ -69,11 +69,9 @@ constexpr i8 kGlowOperation[] = {-1, -1, 0, 1, -1, -1, -1, -1, -1, -1, -1, -1, -
 constexpr i8 kInvertAlpha[] = {-1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1};
 constexpr i8 kMinimaxOp[] = {-1, 1, 0, 2, 3};                    // Min → Erodir, Max → Dilatar
 constexpr i8 kMinimaxChannel[] = {-1, 2, 3, -1, -1, -1, 1};
-constexpr i8 kWaveSquare[] = {-1, 0, 1, -1, -1, -1, -1, -1, -1, -1};
-constexpr i8 kWavePin[] = {-1, 0, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+constexpr i8 kWavePin[] = {-1, 0, 1, 2, -1, 3, 4, 5, 6, -1, 7, 8};
 constexpr i8 kTurbDisplace[] = {-1, 0, 1, 2, -1, 3, 4, 5, -1, 6, 7, 8};
-constexpr i8 kTurbPinning[] = {-1, 0, -1, 1, 6, 7, 2, 3, 4, 5, -1, 8, 9, 10, -1, -1, -1, -1};
-constexpr i8 kRadialWipeDir[] = {-1, 0, 1, -1};
+constexpr i8 kTurbPinning[] = {-1, 0, -1, 1, 2, 3, 4, 5, 6, 7, -1, 8, 9, 10, 11, 12, 13, 14};
 constexpr i8 kRadialFastZoom[] = {-1, 0, 1, 2};
 constexpr i8 kColoramaInput[] = {-1, 0, 2, 3, 4, 1, -1, -1, -1, -1, -1};
 // AE 2026
@@ -97,6 +95,12 @@ constexpr PRule kAngle[] = {P(1, "Angle", "angle")};
 constexpr PRule kCheckbox[] = {P(1, "Checkbox", "checkbox", PConv::Bool)};
 constexpr PRule kColor[] = {P(1, "Color", "color", PConv::Color)};
 constexpr PRule kPoint[] = {P(1, "Point", "point", PConv::PointPx)};
+// AE expressions (lote E): Dropdown Menu (o valor do AE é 1..; o Aurea guarda
+// o índice 0.. e a expressão volta a ler 1..), Layer (a camada escolhida não
+// vem no preset: fica para escolher aqui) e 3D Point Control.
+constexpr PRule kDropdown[] = {E(1, "Menu", "menu", kMinus1Long)};
+constexpr PRule kLayerControl[] = {U(1, "Layer", 0)};
+constexpr PRule kPoint3D[] = {P(1, "3D Point", "point3d")};
 
 constexpr PRule kGeometry2[] = {
     P(1, "Anchor Point", "anchor", PConv::PointRel),
@@ -193,6 +197,55 @@ constexpr PRule kGlow[] = {
     E(14, "Glow Dimensions", "glow_dimensions", kMinus1),   // H e V, Horizontal, Vertical
 };
 
+// PEDG 1.6.6: parameter numbers are matchName suffixes, not UI positions.
+// REA ParamSetup and the installed host property enumeration agree on these IDs.
+constexpr PRule kDeepGlow[] = {
+    I(72, "Version"), I(73, "Vendor"), I(74, "Renderer"), I(75, "Shader Version"),
+    P(1, "Radius", "ref_radius"),
+    P(2, "Exposure", "ref_exposure"),
+    P(4, "Threshold", "ref_threshold"),
+    P(5, "Threshold Smooth", "ref_threshold_smooth"),
+    U(56, "Layer", 0), // AE layer indices need composition-level reference resolution.
+    E(57, "Mask Mode", "ref_mask_mode", kTwoChoice),
+    P(59, "Invert", "ref_mask_invert", PConv::Bool),
+    E(8, "Blend Mode", "ref_blend", kTwoChoice),
+    P(35, "Smooth Blending", "ref_smooth_blending", PConv::Bool),
+    P(11, "Spread", "ref_spread"),
+    P(43, "Auto Detect Gamma", "ref_auto_gamma", PConv::Bool),
+    P(9, "Gamma Correction", "ref_gamma", PConv::Bool),
+    P(10, "Aspect Ratio", "ref_aspect"),
+    P(52, "Enable Angle", "ref_angle_enabled", PConv::Bool),
+    P(53, "Aspect Angle", "ref_angle"),
+    P(13, "Enable Chromatic", "ref_chromatic_enabled", PConv::Bool),
+    E(14, "Channels", "ref_channels", kMinus1),
+    P(15, "Amount", "ref_chromatic_amount"),
+    P(37, "Enable Tint", "ref_tint_enabled", PConv::Bool),
+    P(38, "Color", "ref_tint_color", PConv::Color),
+    E(39, "Mode", "ref_tint_mode", kMinus1),
+    P(41, "Mix", "ref_tint_mix"),
+    P(47, "Fixed Steps", "ref_fixed_steps", PConv::Bool),
+    P(48, "Number of Steps", "ref_steps"),
+    P(19, "Downsample", "ref_downsample"),
+    P(20, "Steps Multiplier", "ref_steps_multiplier"),
+    P(50, "Auto Iterations", "ref_auto_iterations", PConv::Bool),
+    P(21, "Glow Iterations", "ref_iterations"),
+    E(84, "Buffer Expansion", "ref_buffer_expansion", kTwoChoice),
+    P(85, "Aux Expansion", "ref_aux_expansion"),
+    P(31, "Enable Dither", "ref_dither_enabled", PConv::Bool),
+    P(32, "Monochromatic", "ref_dither_mono", PConv::Bool),
+    P(33, "Dither Amount", "ref_dither_amount"),
+    E(23, "View", "ref_view", kTwoChoice),
+    P(24, "Source Opacity", "ref_source_opacity"),
+    P(25, "Unmult", "ref_unmult", PConv::Bool),
+    E(55, "Edge Behaviour", "ref_edge_behaviour", kMinus1),
+    I(66, "Show Buffers"), I(88, "Draw Dimensions Comp UI"),
+    I(86, "Output PreRender Rects"), I(87, "Output Buffer Dimensions"),
+    U(89, "View Input CPU", 0),
+    P(26, "Left", "ref_left"), P(27, "Top", "ref_top"),
+    P(28, "Right", "ref_right"), P(29, "Bottom", "ref_bottom"),
+};
+constexpr FixedValue kDeepGlowFixed[] = {{"render_mode", {1, 0, 0, 0}}};
+
 constexpr PRule kInvert[] = {
     E(1, "Channel", "invert_color", kInvertColorAll),
     E(1, "Channel", "invert_alpha", kInvertAlpha),
@@ -272,17 +325,17 @@ constexpr PRule kMinimax[] = {
 };
 
 constexpr PRule kWaveWarp[] = {
-    E(1, "Wave Type", "square", kWaveSquare),
     E(1, "Wave Type", "wave_type", kMinus1),
     P(2, "Wave Height", "height"),
-    P(3, "Wave Width", "wavelength"),
-    P(4, "Direction", "direction_angle"),
+    P(3, "Wave Width", "width"),
+    P(4, "Direction", "direction"),
     P(5, "Wave Speed", "speed"),
-    E(6, "Pinning", "pin_edges", kWavePin),
+    E(6, "Pinning", "pinning", kWavePin),
     P(7, "Phase", "phase"),
-    I(8, "Antialiasing (Best Quality)"),
+    E(8, "Antialiasing (Best Quality)", "antialias", kMinus1),
 };
-constexpr FixedValue kWaveWarpFixed[] = {{"direction", {4, 0, 0, 0}}};
+
+constexpr PRule kSharpen[] = {P(1, "Sharpen Amount", "amount")};
 
 constexpr PRule kNoise[] = {
     P(1, "Amount of Noise", "intensity"),
@@ -294,8 +347,8 @@ constexpr PRule kBlockDissolve[] = {
     P(1, "Transition Completion", "completion"),
     P(2, "Block Width", "block_width"),
     P(3, "Block Height", "block_height"),
-    P(4, "Feather", "feather", PConv::PxPercentMax),
-    I(5, "Soft Edges (Best Quality)"),
+    P(4, "Feather", "feather"),
+    P(5, "Soft Edges (Best Quality)", "soft_edges", PConv::Bool),
 };
 
 constexpr PRule kDirectionalBlur[] = {
@@ -306,8 +359,24 @@ constexpr PRule kDirectionalBlur[] = {
 
 constexpr PRule kPosterizeTime[] = {P(1, "Frame Rate", "frame_rate")};
 
+// AE reference batch A2 (Time_Displace.aex). The layer menu defaults to the
+// layer itself, which is the Aurea default (no map layer); another AE layer
+// needs composition-level index resolution and is left at that default.
+constexpr PRule kTimeDisplacementReference[] = {
+    I(1, "Time Displacement Layer"),
+    P(2, "Max Displacement Time [sec]", "max_time"),
+    P(3, "Time Resolution [fps]", "time_resolution"),
+    P(4, "If Layer Sizes Differ", "stretch", PConv::Bool),
+};
+
 constexpr PRule kGaussian[] = {
     P(1, "Blurriness", "blurriness"),
+    E(2, "Blur Dimensions", "dimensions", kMinus1),
+    P(3, "Repeat Edge Pixels", "repeat_edges", PConv::Bool),
+};
+
+constexpr PRule kFastBlurReference[] = {
+    P(1, "Blurriness", "radius"),
     E(2, "Blur Dimensions", "dimensions", kMinus1),
     P(3, "Repeat Edge Pixels", "repeat_edges", PConv::Bool),
 };
@@ -343,9 +412,8 @@ constexpr PRule kColorama[] = {
 };
 
 constexpr PRule kFindEdges[] = {
-    // O "Inverter" do Aurea nasce ligado = o visual padrão do AE (desligado).
-    P(1, "Invert", "invert", PConv::Bool, -1, 1),
-    P(2, "Blend With Original", "mix", PConv::Same, -1, 100),
+    P(1, "Invert", "invert", PConv::Bool),
+    P(2, "Blend With Original", "blend_original"),
 };
 
 constexpr PRule kRadialFastBlur[] = {
@@ -358,16 +426,17 @@ constexpr PRule kTurbulentDisplace[] = {
     E(1, "Displacement", "displacement", kTurbDisplace),
     P(2, "Amount", "amount"),
     P(3, "Size", "size"),
-    P(4, "Offset (Turbulence)", "offset_x", PConv::PointCenter, 1, 0, 0),
-    P(4, "Offset (Turbulence)", "offset_y", PConv::PointCenter, 1, 0, 1),
+    P(4, "Offset (Turbulence)", "offset", PConv::PointRel),
     P(5, "Complexity", "complexity"),
     P(6, "Evolution", "evolution"),
+    I(7, "Evolution Options"),
     P(8, "Cycle Evolution", "cycle_evolution", PConv::Bool),
     P(9, "Cycle (in Revolutions)", "cycle"),
     P(10, "Random Seed", "seed"),
+    I(11, "Random Seed"),
     E(12, "Pinning", "pinning", kTurbPinning),
-    I(13, "Resize Layer"),
-    I(14, "Antialiasing for Best Quality"),
+    P(13, "Resize Layer", "resize", PConv::Bool),
+    E(14, "Antialiasing for Best Quality", "antialias", kTwoChoice),
 };
 
 constexpr PRule kFill[] = {
@@ -415,13 +484,35 @@ constexpr PRule kMotionTile[] = {
 
 constexpr PRule kPosterize[] = {P(1, "Level", "levels")};
 
-constexpr PRule kRadialBlur[] = {
+// AE reference batch A (RadialBlurReferenceEffect.cpp): every native control.
+constexpr PRule kRadialBlurReference[] = {
     P(1, "Amount", "amount"),
     P(2, "Center", "center", PConv::PointRel),
     E(3, "Type", "type", kMinus1),
-    I(4, "Antialiasing (Best Quality)"),
+    E(4, "Antialiasing (Best Quality)", "antialias", kMinus1),
     I(5, ""),
-    I(6, "Random Seed"),
+    P(6, "Random Seed", "seed"),
+};
+
+constexpr PRule kRotoBrush[] = {
+    P(0, "Feather", "feather"),
+    P(0, "Contrast", "contrast"),
+    P(0, "Shift Edge", "expand"),
+    P(0, "Shift Edges", "expand"),
+    P(0, "Reduce Chatter", "chatter"),
+    P(0, "Decontaminate Edge Colors", "decontaminate", PConv::Same, 100.0),
+    P(0, "Decontamination Amount", "decontaminate"),
+    P(0, "Base Refine Edge Radius", "edge_radius"),
+};
+
+// Detail-preserving Upscale (batch A2): the Fit buttons have no value.
+constexpr PRule kUpscaleReference[] = {
+    I(3, "Fit to Comp Width"),
+    I(4, "Fit to Comp Height"),
+    P(1, "Scale", "scale"),
+    P(2, "Reduce Noise", "reduce_noise"),
+    P(7, "Detail", "detail"),
+    E(5, "Alpha", "alpha", kMinus1),
 };
 
 constexpr PRule kRipple[] = {
@@ -447,10 +538,9 @@ constexpr PRule kEcho[] = {
 constexpr PRule kRadialWipe[] = {
     P(1, "Transition Completion", "completion"),
     P(2, "Start Angle", "angle"),
-    P(3, "Wipe Center", "center_x", PConv::PointPercent, 1, 0, 0),
-    P(3, "Wipe Center", "center_y", PConv::PointPercent, 1, 0, 1),
-    E(4, "Wipe", "reverse", kRadialWipeDir),
-    P(5, "Feather", "feather", PConv::PxPercentMax),
+    P(3, "Wipe Center", "center", PConv::PointRel),
+    E(4, "Wipe", "direction", kMinus1),
+    P(5, "Feather", "feather"),
 };
 
 constexpr PRule kBulge[] = {
@@ -765,16 +855,176 @@ constexpr PRule kBrushStrokes[] = {
     E(6, "Paint Surface", "paint_surface", kMinus1),
     P(7, "Blend With Original", "blend"),
 };
-constexpr PRule kRadialShadow[] = {
+// AE reference batch A (RadialShadowReferenceEffect.cpp): opacity and color
+// influence are stored as fractions (1 = 100%).
+constexpr PRule kRadialShadowReference[] = {
     P(1, "Shadow Color", "shadow_color", PConv::Color),
-    P(2, "Opacity", "opacity"),
+    P(2, "Opacity", "opacity", PConv::Same, 100),
     P(3, "Light Source", "light_source", PConv::PointRel),
     P(4, "Projection Distance", "projection_distance"),
     P(5, "Softness", "softness"),
     E(6, "Render", "render", kMinus1),
-    P(7, "Color Influence", "color_influence"),
+    P(7, "Color Influence", "color_influence", PConv::Same, 100),
     P(8, "Shadow Only", "shadow_only", PConv::Bool),
     P(9, "Resize Layer", "resize_layer", PConv::Bool),
+};
+#define AUREA_CARD_CAMERA(sys, rx, ry, rz, xy, z, fl, ord, ul, ur, ll, lr, af, cf)              E(sys, "Camera System", "camera_system", kMinus1), P(rx, "X Rotation", "camera_rotation_x"),     P(ry, "Y Rotation", "camera_rotation_y"), P(rz, "Z Rotation", "camera_rotation_z"),             P(xy, "X,Y Position", "camera_position", PConv::PointRel), P(z, "Z Position", "camera_z"),       P(fl, "Focal Length", "focal_length"), E(ord, "Transform Order", "camera_order", kMinus1Long),     P(ul, "Upper Left Corner", "corner_upper_left", PConv::PointRel),                               P(ur, "Upper Right Corner", "corner_upper_right", PConv::PointRel),                             P(ll, "Lower Left Corner", "corner_lower_left", PConv::PointRel),                               P(lr, "Lower Right Corner", "corner_lower_right", PConv::PointRel),                             P(af, "Auto Focal Length", "auto_focal_length", PConv::Bool), P(cf, "Focal Length", "corner_focal_length")
+#define AUREA_CARD_LIGHT(in, co, po, de, ty, am, di, sp, sh)                                          P(in, "Light Intensity", "light_intensity"), P(co, "Light Color", "light_color", PConv::Color),     P(po, "Light Position", "light_position", PConv::PointRel), P(de, "Light Depth", "light_depth"),     E(ty, "Light Type", "light_type", kMinus1), P(am, "Ambient Light", "ambient_light"),              P(di, "Diffuse Reflection", "diffuse_reflection"), P(sp, "Specular Reflection", "specular_reflection"),     P(sh, "Highlight Sharpness", "highlight_sharpness")
+// AE reference batch B (CardReferenceEffects.cpp): the NNNN of the live AE
+// matchNames (added/runtime/parameters.jsonl). Layer choices are not in the
+// preset: the back layer stays this layer, the gradient layers are reported.
+constexpr PRule kCardWipeReference[] = {
+    P(2, "Transition Completion", "completion"), P(4, "Transition Width", "width"), I(6, "Back Layer"),
+    E(8, "Rows & Columns", "rows_columns", kMinus1), P(10, "Rows", "rows"), P(12, "Columns", "columns"),
+    P(14, "Card Scale", "card_scale"), E(16, "Flip Axis", "flip_axis", kMinus1),
+    E(18, "Flip Direction", "flip_direction", kMinus1), E(20, "Flip Order", "flip_order", kMinus1),
+    U(22, "Gradient Layer", 1), P(24, "Timing Randomness", "timing_randomness"),
+    P(26, "Random Seed", "random_seed"),
+    AUREA_CARD_CAMERA(28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54),
+    AUREA_CARD_LIGHT(56, 58, 60, 62, 64, 66, 68, 70, 72),
+    P(74, "X Jitter Amount", "x_jitter"), P(76, "X Jitter Speed", "x_jitter_speed"),
+    P(78, "Y Jitter Amount", "y_jitter"), P(80, "Y Jitter Speed", "y_jitter_speed"),
+    P(82, "Z Jitter Amount", "z_jitter"), P(84, "Z Jitter Speed", "z_jitter_speed"),
+    P(86, "X Rot Jitter Amount", "x_rotation_jitter"), P(88, "X Rot Jitter Speed", "x_rotation_jitter_speed"),
+    P(90, "Y Rot Jitter Amount", "y_rotation_jitter"), P(92, "Y Rot Jitter Speed", "y_rotation_jitter_speed"),
+    P(94, "Z Rot Jitter Amount", "z_rotation_jitter"), P(96, "Z Rot Jitter Speed", "z_rotation_jitter_speed"),
+};
+constexpr PRule kCardDanceReference[] = {
+    E(2, "Rows & Columns", "rows_columns", kMinus1), P(4, "Rows", "rows"), P(6, "Columns", "columns"),
+    I(8, "Back Layer"), U(10, "Gradient Layer 1", 0), U(12, "Gradient Layer 2", 0),
+    E(14, "Rotation Order", "rotation_order", kMinus1), E(16, "Transformation Order", "transformation_order", kMinus1),
+    E(18, "Source", "x_position_source", kMinus1Long), P(20, "Multiplier", "x_position_multiplier"),
+    P(22, "Offset", "x_position_offset"),
+    E(24, "Source", "y_position_source", kMinus1Long), P(26, "Multiplier", "y_position_multiplier"),
+    P(28, "Offset", "y_position_offset"),
+    E(30, "Source", "z_position_source", kMinus1Long), P(32, "Multiplier", "z_position_multiplier"),
+    P(34, "Offset", "z_position_offset"),
+    E(36, "Source", "x_rotation_source", kMinus1Long), P(38, "Multiplier", "x_rotation_multiplier"),
+    P(40, "Offset", "x_rotation_offset"),
+    E(42, "Source", "y_rotation_source", kMinus1Long), P(44, "Multiplier", "y_rotation_multiplier"),
+    P(46, "Offset", "y_rotation_offset"),
+    E(48, "Source", "z_rotation_source", kMinus1Long), P(50, "Multiplier", "z_rotation_multiplier"),
+    P(52, "Offset", "z_rotation_offset"),
+    E(54, "Source", "x_scale_source", kMinus1Long), P(56, "Multiplier", "x_scale_multiplier"),
+    P(58, "Offset", "x_scale_offset"),
+    E(60, "Source", "y_scale_source", kMinus1Long), P(62, "Multiplier", "y_scale_multiplier"),
+    P(64, "Offset", "y_scale_offset"),
+    AUREA_CARD_CAMERA(66, 68, 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 92),
+    AUREA_CARD_LIGHT(94, 96, 98, 100, 102, 104, 106, 108, 110),
+};
+#undef AUREA_CARD_CAMERA
+#undef AUREA_CARD_LIGHT
+// AE reference batch C (ExtrudeReferenceEffect.cpp): Plugin Everything Extrude.
+// The NNNN numbers come from the live AE property matchNames
+// (batch-c/status.json, deepglow-extrude/PEMUEXTRUDE-runtime-controls.json).
+// The gradient-wheel editor (Gradient Pt Select / Point Angle) is UI state.
+constexpr PRule kExtrudeReference[] = {
+    P(35, "Mask Path", "mask_path"),
+    P(36, "Use All Paths", "all_paths", PConv::Bool),
+    E(2, "Mode", "mode", kMinus1),
+    P(10, "Inner Extrude", "inner", PConv::Bool),
+    P(1002, "Extrusion Direction", "direction"),
+    P(3, "Extrusion Length Back", "back_length"),
+    P(4, "Extrusion Length Front", "front_length"),
+    P(5, "Vanishing Point", "vanishing", PConv::PointRel),
+    P(6, "Extrusion Amount Back", "back_amount"),
+    P(7, "Extrusion Amount Front", "front_amount"),
+    P(8, "Stroke Width", "stroke_width"),
+    P(9, "Stroke Color", "stroke_color", PConv::Color),
+    P(66, "Stroke Opacity", "stroke_opacity"),
+    P(11, "Inherit Layer Color", "inherit_color", PConv::Bool),
+    P(12, "Front Fill Color", "front_color", PConv::Color),
+    E(28, "Side Fill Mode", "side_mode", kMinus1),
+    P(13, "Number of Side Fill Colors", "color_count"),
+    P(14, "Side Fill Color", "side_color", PConv::Color),
+    I(33, "Gradient Pt Select"),
+    I(17, "Point Angle"),
+    P(15, "Global Offset", "global_offset"),
+    P(58, "Interpolate Gradient", "interpolate", PConv::Bool),
+    P(70, "Fill Opacity", "fill_opacity"),
+    P(16, "Side Fill 2 Color", "color_2", PConv::Color),
+    P(18, "Side Fill 3 Color", "color_3", PConv::Color),
+    P(19, "Side Fill 3 Angle", "angle_3"),
+    P(20, "Side Fill 4 Color", "color_4", PConv::Color),
+    P(21, "Side Fill 4 Angle", "angle_4"),
+    P(22, "Side Fill 5 Color", "color_5", PConv::Color),
+    P(23, "Side Fill 5 Angle", "angle_5"),
+    U(80, "Parent Layer", 0),
+    P(81, "Anchor Point", "anchor", PConv::PointRel),
+    P(65, "Input Opacity", "input_opacity"),
+    P(57, "Master Resolution", "resolution"),
+    P(24, "Corner Angle Threshold", "corner_threshold"),
+    P(25, "Flatness Threshold", "flatness"),
+    P(26, "Front Mask Resolution Scale", "front_resolution"),
+    E(59, "Debug View", "debug_view", kMinus1),
+    P(60, "Debug View X-Offset", "debug_x"),
+    P(61, "Debug View Y-Offset", "debug_y"),
+    P(71, "Left", "left"),
+    P(72, "Top", "top"),
+    P(73, "Right", "right"),
+    P(74, "Bottom", "bottom"),
+    I(75, "Sentinel Init Value"),
+};
+// AE reference batch C: Depth of Field (Z from the Aurea AI depth, see
+// ReferenceBatchC.cpp), Smear (masks by index) and Glitchify (native PF ids).
+constexpr PRule kDepthFieldReference[] = {
+    P(1, "Focal Plane", "focal_plane"),
+    P(2, "Maximum Radius", "max_radius"),
+    P(3, "Focal Plane Thickness", "focal_thickness"),
+    P(4, "Focal Bias", "focal_bias"),
+};
+constexpr PRule kSmearReference[] = {
+    P(1, "Source Mask", "source_mask"),
+    P(2, "Boundary Mask", "boundary_mask"),
+    P(3, "Mask Offset", "mask_offset", PConv::PointRel),
+    P(4, "Mask Rotation", "mask_rotation"),
+    P(5, "Mask Scale", "mask_scale"),
+    P(6, "Percent", "percent"),
+    E(7, "Elasticity", "elasticity", kMinus1),
+    E(8, "Interpolation Method", "interpolation", kMinus1),
+};
+// Glitchify menus keep their separators in AE: Red, Green, Blue, Alpha, (-,
+// Luminance, Lightness, Hue, Saturation, (-, Noise …
+constexpr i8 kGlitchTransition[] = {-1, 0, 1, 2, 3, -1, 4, 5, 6, 7, -1, 8};
+constexpr i8 kGlitchSplit[] = {-1, 0, 1, 2, -1, 3, 4, 5, -1, 6, 7, 8};
+constexpr i8 kGlitchScale[] = {-1, 0, 1, 2, 3, -1, 4, 5, 6, 7};
+constexpr i8 kGlitchTransfer[] = {-1, 0, 1, 2, 3, -1, 4, 5, 6, 7, 8, 9, -1, 10, 11, 12, 13, 14, 15, 16, -1,
+                                  17, 18, 19, 20, 21, 22, 23, -1, 24, 25, 26, 27, 28, -1, 29, 30, 31, 32, -1,
+                                  33, 34, 35, 36, -1, 37, 38};
+constexpr PRule kGlitchifyReference[] = {
+    P(1, "Glitchify Amount", "amount"), P(2, "Glitchify Speed", "speed"), P(3, "Random Seed", "seed"),
+    P(5, "Completion", "completion"), P(6, "Softness", "softness"),
+    E(7, "Channel", "transition_channel", kGlitchTransition),
+    P(10, "Speed", "transform_speed"), P(11, "Position", "position", PConv::PointRel),
+    P(12, "Position Wiggle", "position_wiggle"), P(13, "Scale", "scale"), P(14, "Scale Wiggle", "scale_wiggle"),
+    P(15, "Crop", "crop_top_left", PConv::PointRel), P(16, "Crop", "crop_bottom_right", PConv::PointRel),
+    P(17, "Crop Wiggle", "crop_wiggle"), P(18, "Opacity", "transform_opacity"),
+    E(19, "Transfer Mode", "transform_mode", kGlitchTransfer), P(20, "Composite Over", "composite_over", PConv::Bool),
+    P(23, "Enable", "channel_enabled", PConv::Bool), E(25, "Channel", "split_channel", kGlitchSplit),
+    P(26, "Horizontal Amount", "split_horizontal"), P(27, "Vertical amount", "split_vertical"),
+    P(28, "Speed Multiplier", "split_speed"), P(31, "Scale", "channel_scale"),
+    E(32, "Channel", "scale_channel", kGlitchScale), P(33, "Vertical", "scale_vertical", PConv::Bool),
+    P(34, "Offset", "scale_offset"), P(35, "Speed Multiplier", "scale_speed"),
+    E(37, "Transfer Mode", "channel_mode", kGlitchTransfer),
+    P(40, "Enable", "color_enabled", PConv::Bool), P(41, "Offset", "color_offset"), P(42, "Amount", "color_amount"),
+    P(43, "Opacity", "color_opacity"), E(44, "Transfer Mode", "color_mode", kGlitchTransfer),
+    P(47, "Enable", "image_enabled", PConv::Bool), P(48, "Pixel Streak", "pixel_streak"),
+    P(49, "Vertical Sort", "vertical_sort", PConv::Bool), P(51, "Amount", "slice_amount"),
+    P(52, "Position", "slice_position"), P(53, "Opacity", "slice_opacity"),
+    E(54, "Transfer Mode", "slice_mode", kGlitchTransfer), P(57, "Amount", "block_amount"),
+    P(58, "Speed Multiplier", "block_speed"), P(59, "Horizontal Size", "block_width"),
+    P(60, "Vertical Size", "block_height"), E(61, "Direction", "block_direction", kMinus1),
+    E(63, "Transfer Mode", "image_mode", kGlitchTransfer),
+    P(66, "Enable", "compression_enabled", PConv::Bool), P(67, "Multiplier", "compression_multiplier"),
+    P(68, "Dither Amount", "dither_amount"), P(69, "JPEG Amount", "jpeg_amount"),
+    P(73, "Show noise engine", "show_noise", PConv::Bool), P(74, "Gain", "noise_gain"),
+    P(75, "Lacunarity", "noise_lacunarity"), P(76, "Octaves", "noise_octaves"),
+    P(79, "Repeat Edge Pixels", "repeat_edges", PConv::Bool), P(82, "Sigmoidal Steps", "sigmoid_steps", PConv::Bool),
+    P(83, "Quantization Steps", "scale_steps"), P(84, "Fill Gaps", "fill_gaps", PConv::Bool),
+    P(87, "Use Noise", "use_noise", PConv::Bool), P(88, "Noise Cutoff", "noise_cutoff"),
+    P(91, "Quality", "slice_quality"), P(92, "Max Random Shift", "slice_shift"),
+    P(93, "Quantization Steps", "slice_steps"), P(96, "Grouping Factor", "grouping"),
+    P(99, "Wiggle Quantization Steps", "wiggle_steps"),
 };
 constexpr PRule kBevelEdges[] = {
     P(1, "Edge Thickness", "edge_thickness", PConv::Same, 100),
@@ -893,6 +1143,15 @@ constexpr PRule kLightWipe[] = {
     P(7, "Color", "color", PConv::Color),
     P(8, "Reverse Transition", "reverse", PConv::Bool),
 };
+
+constexpr PRule kJaws[] = {
+    P(1, "Completion", "completion"),
+    P(2, "Center", "center", PConv::PointRel),
+    P(3, "Direction", "direction"),
+    P(4, "Height", "height"),
+    P(5, "Width", "width"),
+    E(6, "Shape", "shape", kMinus1),
+};
 constexpr PRule kLineSweep[] = {
     P(1, "Completion", "completion"),
     P(2, "Direction", "direction"),
@@ -971,12 +1230,6 @@ void post_glow(EffectInstance& fx, const ParameterRegistry& s, const PostIn& in,
         set_param(fx, s, "tint_amount", 0, 0.0f);   // cores originais
         if (mode > 2.5) rep.note("parametro", "Glow > Glow Colors", "mapa arbitrário de cores não existe no Aurea");
     }
-}
-
-void post_wave_warp(EffectInstance& fx, const ParameterRegistry& s, const PostIn& in, ImportReport&) {
-    // Velocidade do AE em ondas por segundo → px por quadro do Aurea.
-    const f64 speed = in.get(5, 0, 0.0), width = in.get(3, 0, 40.0);
-    set_param(fx, s, "speed", 0, static_cast<f32>(std::clamp(speed * width / std::max(1.0, in.fps), -5000.0, 5000.0)));
 }
 
 void post_mosaic(EffectInstance&, const ParameterRegistry&, const PostIn& in, ImportReport& rep) {
@@ -1114,11 +1367,172 @@ constexpr PRule kOverbrights[] = {
     P(2, "Clip Color", "clip_color", PConv::Color),
 };
 
+// Mapeamentos a partir dos match names e pard do projeto AEP de referência.
+constexpr i8 kExposureMode[] = {-1, 0, 1};
+constexpr PRule kAeExposure[] = {
+    E(1, "Channel", "channels", kExposureMode),
+    I(2, "Master Group"), P(3, "Exposure", "exposure"), P(4, "Offset", "offset"), P(5, "Gamma Correction", "gamma"),
+    I(6, "Master End"), I(7, "Red Group"),
+    P(8, "Red Exposure", "red_exposure"), P(9, "Red Offset", "red_offset"), P(10, "Red Gamma", "red_gamma"),
+    I(11, "Red End"), I(12, "Green Group"),
+    P(13, "Green Exposure", "green_exposure"), P(14, "Green Offset", "green_offset"), P(15, "Green Gamma", "green_gamma"),
+    I(16, "Green End"), I(17, "Blue Group"),
+    P(18, "Blue Exposure", "blue_exposure"), P(19, "Blue Offset", "blue_offset"), P(20, "Blue Gamma", "blue_gamma"),
+    I(21, "Blue End"),
+};
+constexpr PRule kAeBlackWhite[] = {
+    P(1, "Reds", "reds"), P(2, "Yellows", "yellows"), P(3, "Greens", "greens"),
+    P(4, "Cyans", "cyans"), P(5, "Blues", "blues"), P(6, "Magentas", "magentas"),
+    P(7, "Tint", "tint", PConv::Bool), P(8, "Tint Color", "tint_color", PConv::Color),
+};
+constexpr PRule kAeVibrance[] = {
+    P(1, "Vibrance", "vibrance"), P(2, "Saturation", "saturation", PConv::Same, 1, 100),
+};
+constexpr PRule kSapphireRandomEdits[] = {
+    P(50, "Edit Frame Length", "edit_length"), P(51, "Seed", "seed"),
+};
+constexpr PRule kSapphireShake[] = {
+    U(2, "Mask from Layer", 0),
+    E(1100, "Style", "style", kMinus1),
+    P(50, "Amplitude", "amount", PConv::Same, 100),
+    P(51, "Frequency", "frequency"), P(52, "Phase", "phase"),
+    P(56, "Seed", "seed"), P(59, "X Rand Amp", "amplitude_x"),
+    P(60, "X Rand Freq", "frequency_x"), P(64, "Y Rand Amp", "amplitude_y"),
+    P(1101, "Y Rand Freq", "frequency_y"), P(68, "Y Phase", "phase_y"),
+    P(69, "Z Rand Amp", "zoom"), P(1102, "Z Rand Freq", "frequency_zoom"),
+    P(74, "Tilt Rand Amp", "rotation"), P(1103, "Tilt Rand Freq", "frequency_rotation"),
+    P(110, "Stillness", "stillness", PConv::Same, 100),
+    P(111, "Twitch Frequency", "twitch_frequency"),
+    P(113, "Drift", "drift", PConv::Same, 100),
+    P(114, "Center Bias", "center_bias", PConv::Same, 100),
+    I(238, "Save Preset"), I(239, "Load Preset"), I(241, "Edit Mocha"), I(249, "Help"),
+    I(250, "Mocha"), I(251, ""), I(252, "X Shake"), I(253, ""), I(254, "Y Shake"), I(255, ""),
+    I(256, "Z Shake"), I(257, ""), I(258, "Tilt Shake"), I(259, ""), I(260, "Channels"),
+    I(261, ""), I(262, "Crop Input"), I(263, ""),
+};
+constexpr PRule kTwitchReference[] = {
+    P(2, "Amount", "amount"), P(1, "Speed", "speed"), I(64, "Enable"),
+    P(7, "Blur", "blur_enabled", PConv::Bool), P(4, "Color", "color_enabled", PConv::Bool),
+    P(5, "Light", "light_enabled", PConv::Bool), P(6, "Scale", "scale_enabled", PConv::Bool),
+    P(8, "Slide", "slide_enabled", PConv::Bool), P(9, "Time", "time_enabled", PConv::Bool),
+    I(65, ""), I(66, "Behaviour"), P(10, "Ease In", "ease_in"), P(11, "Ease Out", "ease_out"),
+    E(15, "Border", "border", kMinus1), P(13, "Show Twitch Only", "show_twitch_only", PConv::Bool),
+    P(16, "Seed", "seed"), P(63, "Randomize Minimum", "randomize_minimum"), I(67, ""),
+    I(12, "Operator Controls"), I(33, ""),
+    P(34, "Blur Amount", "blur_amount"), P(35, "Blur Twitches [sec]", "blur_rate"),
+    P(39, "Blur Tint", "blur_tint", PConv::Color), P(40, "Blur Holdout", "blur_holdout"),
+    P(59, "Blur Holdout Sharpness", "blur_sharpness"), P(41, "Blur Boost", "blur_boost"),
+    P(36, "Blur Opacity", "blur_opacity"), E(37, "Blur Transfer Mode", "blur_blend", kMinus1),
+    P(38, "Blur Aspect", "blur_aspect"), P(60, "Use Lens Blur", "lens_blur", PConv::Bool),
+    P(42, "Unique Blur Seed", "blur_seed"), I(43, ""), I(17, ""),
+    P(18, "Color Amount", "color_amount"), P(19, "Color Twitches [sec]", "color_rate"),
+    P(3, "Colorize", "colorize", PConv::Color), P(20, "Color Randomize", "color_randomize"),
+    P(21, "Unique Color Seed", "color_seed"), I(22, ""), I(23, ""),
+    P(24, "Light Amount", "light_amount"), P(25, "Light Twitches [sec]", "light_rate"),
+    E(68, "Light Behaviour", "light_behavior", kMinus1), P(26, "Unique Light Seed", "light_seed"),
+    I(27, ""), I(28, ""), P(29, "Scale Amount", "scale_amount"), P(30, "Scale Twitches [sec]", "scale_rate"),
+    P(78, "Scale Origin", "scale_origin", PConv::PointRel), P(79, "Scale Origin Randomize", "scale_origin_random"),
+    P(82, "Scale Motion Blur", "scale_motion_blur"), P(31, "Unique Scale Seed", "scale_seed"), I(32, ""),
+    I(44, ""), P(45, "Slide Amount", "slide_amount"), P(46, "Slide Twitches [sec]", "slide_rate"),
+    P(49, "Slide Direction", "slide_direction"), P(61, "Slide Spread", "slide_spread"),
+    P(62, "Slide Tendency", "slide_tendency"), P(77, "Slide RGB Split", "slide_rgb_split"),
+    P(14, "Slide Motion Blur", "slide_motion_blur"), P(50, "Unique Slide Seed", "slide_seed"), I(51, ""),
+    I(52, ""), P(56, "Time Amount", "time_amount"), P(54, "Time Twitches [sec]", "time_rate"),
+    E(55, "Time Direction", "time_direction", kMinus1), P(53, "Unique Time Seed", "time_seed"), I(57, ""), I(58, ""),
+};
+constexpr PRule kBccLensBlur[] = {
+    P(1, "Iris Scale", "radius"), P(2, "Scale X", "scale_x"), P(3, "Scale Y", "scale_y"),
+    P(4, "Iris Rotation", "iris_rotation"), P(5, "Iris Curvature", "iris_curvature"),
+    P(6, "Highlight Boost", "highlight_boost"), P(7, "Mix with Original", "mix", PConv::Same, -1, 100),
+    I(8, "Show Iris Widget"),
+};
+constexpr PRule kBccDirectionalBlur[] = {
+    P(1, "Blur Amount", "amount"), P(2, "Angle", "angle"), P(3, "Mix with Original", "mix_source"),
+    P(4, "Avoid Clipping", "boundary", PConv::Same, 1, 1),
+};
+constexpr PRule kBccLinearLumaKey[] = {
+    I(1, "Effect Presets & Docs"), P(5, "Threshold", "threshold", PConv::Same, 100.0 / 255.0),
+    P(1100, "Softness", "softness", PConv::Same, 100.0 / 255.0),
+};
+constexpr PRule kSapphireGlowDist[] = {
+    P(1, "Brightness", "brightness"), P(2, "Color", "tint", PConv::Color),
+    P(3, "Threshold", "threshold", PConv::Same, 100),
+    P(4, "Threshold Add Color", "threshold_color", PConv::Color), P(5, "Glow Width", "width"),
+    P(6, "Width Red", "width_red"), P(7, "Width Green", "width_green"), P(8, "Width Blue", "width_blue"),
+    U(9, "Mask from Layer", 0), I(10, "Load Preset"), I(11, "Save Preset"), I(12, "Edit Mocha"),
+    I(13, "Show Glow Width"), I(14, "Help"),
+};
+constexpr PRule kSapphireVignette[] = {
+    U(45, "Effect", 1), P(50, "Center XY", "center", PConv::PointRel),
+    P(51, "Squareness", "squareness"), P(52, "Radius", "radius"),
+    P(53, "Rel Height", "relative_height"), P(54, "Rel Width", "relative_width"),
+    P(55, "Rotate", "rotation"), P(56, "Edge Softness", "softness"), P(57, "Smooth Curve", "curve"),
+    P(58, "Color", "color", PConv::Color), P(59, "Opacity", "opacity", PConv::Same, 100),
+    U(60, "Source Brightness", 1), U(61, "Combine", 1),
+    U(101, "Blur Amount", 0), U(102, "Blur Inside", 0),
+    I(200, "Show Radius"), I(201, "Show Rotate"), I(202, "Show Center"),
+    I(238, "Save Preset"), I(239, "Load Preset"), I(249, "Help"), I(241, "Edit Mocha"), I(250, "Mocha"),
+};
+constexpr PRule kSapphireSharpen[] = {
+    P(50, "Sharpen Amp", "strength"), P(106, "Small Detail Size", "detail_size"),
+    P(101, "Sharpen Chroma", "chroma"), I(0, "*"),
+};
+constexpr PRule kSapphireHueSatBright[] = {
+    P(1, "Hue Shift", "hue", PConv::Same, 360), P(2, "Saturation", "chroma_scale"),
+    P(3, "Brightness", "brightness_gain"), P(4, "Preserve Luma", "preserve_luma", PConv::Bool),
+    P(5, "Scale Colors", "channel_scale", PConv::Color), P(6, "Offset Darks", "dark_offset"),
+    U(7, "Mask from Layer", 0), I(8, "Load Preset"), I(9, "Save Preset"), I(10, "Edit Mocha"), I(11, "Help"),
+};
+constexpr FixedValue kBccLensDefaults[] = {{"highlight_boost", {0, 0, 0, 0}}};
+constexpr FixedValue kBccDirectionalDefaults[] = {{"boundary", {1, 0, 0, 0}}, {"angle", {0, 0, 0, 0}}};
+constexpr FixedValue kBccLinearLumaDefaults[] = {{"key_type", {1, 0, 0, 0}}, {"softness", {0, 0, 0, 0}}};
+constexpr PRule kSapphireRays[] = {
+    P(50, "Center XY", "center", PConv::PointRel),
+    P(51, "Rays Length", "length", PConv::Same, 100),
+    P(52, "Rays Brightness", "intensity"), P(53, "Rays Color", "color", PConv::Color),
+    P(56, "Threshold", "threshold", PConv::Same, 100),
+};
+constexpr PRule kBccUnsharp[] = {
+    P(2, "Radius", "radius"), P(3, "Amount", "amount"), P(4, "Threshold", "threshold"),
+    P(6, "Mix with Original", "blend", PConv::Same, -1, 100),
+};
+constexpr PRule kBccHls[] = {
+    P(2, "Hue", "hue"), P(3, "Saturation", "saturation"), P(4, "Lightness", "lightness"),
+};
+
+// 1.0.8: "Importar tudo do AE". Efeitos de plugins e do AE que o Aurea tem,
+// sem a lista de parâmetros conferida num preset: entram com os padrões do
+// Aurea (nota "parâmetros aproximados"). I(0, "*") = os parâmetros do AE que
+// a regra não conhece ficam de fora em silêncio (a nota já diz).
+constexpr PRule kApprox[] = {I(0, "*")};
+// Unsharp Mask do AE: Amount (%), Radius (px), Threshold (0..255 níveis).
+constexpr PRule kAeUnsharp[] = {
+    P(1, "Amount", "amount"), P(2, "Radius", "radius"),
+    P(3, "Threshold", "threshold", PConv::Same, 100.0 / 255.0),
+    I(0, "*"),
+};
+// Camera Lens Blur: o raio; íris, mapa de desfoque e realces ficam no padrão.
+constexpr PRule kCameraLensBlur[] = {P(1, "Blur Radius", "radius"), I(0, "*")};
+constexpr PRule kColorista[] = {
+    P(1, "Exposure", "exposure"), P(2, "Temperature", "temperature"), P(3, "Tint", "tint"),
+    P(4, "Contrast", "contrast"), P(5, "Saturation", "saturation"),
+    P(6, "Highlights", "highlights"), P(7, "Shadows", "shadows"),
+    P(8, "Whites", "whites"), P(9, "Blacks", "blacks"), P(10, "Strength", "mix"),
+};
+constexpr PRule kBccBrightnessContrast[] = {
+    P(2, "Brightness", "brightness"), P(3, "Contrast", "contrast"), I(0, "*"),
+};
+// O padrão do Flow Retime é 50 %; sem a velocidade do plugin, fica 100 %.
+constexpr FixedValue kRetimeFixed[] = {{"speed", {100, 0, 0, 0}}};
+
 // --- a tabela ----------------------------------------------------------------
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
 #define NONE(ae, name, reason) ERule{ae, name, nullptr, nullptr, 0, reason, nullptr, 0, nullptr}
+#define NAMED_RULE(ae, name, key, params, reason, fixed, nfixed) \
+    ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, nullptr, true}
+#define SAPPHIRE(ae, key) RULEX(ae, ae, key, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr)
 
 const ERule kRules[] = {
     // Controles de expressão
@@ -1127,6 +1541,9 @@ const ERule kRules[] = {
     RULE("ADBE Checkbox Control", "Checkbox Control", effect_keys::kCheckboxControl, kCheckbox),
     RULE("ADBE Color Control", "Color Control", effect_keys::kColorControl, kColor),
     RULE("ADBE Point Control", "Point Control", effect_keys::kPointControl, kPoint),
+    RULE("ADBE Dropdown Control", "Dropdown Menu Control", effect_keys::kDropdownControl, kDropdown),
+    RULE("ADBE Layer Control", "Layer Control", effect_keys::kLayerControl, kLayerControl),
+    RULE("ADBE Point3D Control", "3D Point Control", effect_keys::kPoint3DControl, kPoint3D),
     // Transformar e geradores
     RULEX("ADBE Geometry2", "Transform", effect_keys::kTransform, kGeometry2, nullptr, nullptr, 0, post_geometry2),
     RULEX("ADBE Fractal Noise", "Fractal Noise", effect_keys::kFractalNoise, kFractalNoise,
@@ -1137,6 +1554,13 @@ const ERule kRules[] = {
     RULE("ADBE Tritone", "Tritone", "aurea.color.gradient_map", kTritone),
     RULE("CC Toner", "CC Toner", "aurea.color.gradient_map", kToner),
     RULE("ADBE Easy Levels2", "Levels", effect_keys::kLevels, kLevels),
+    RULE("ADBE Exposure2", "Exposure", effect_keys::kExposure, kAeExposure),
+    RULE("ADBE Black&White", "Black & White", "aurea.color.black_white", kAeBlackWhite),
+    RULEX("ADBE Vibrance", "Vibrance", effect_keys::kColorGrade, kAeVibrance,
+          "vibração e saturação usam a correção de cor nativa", nullptr, 0, nullptr),
+    RULEX("BCC3Hue-Sat-Lightness", "BCC Hue-Sat-Lightness", effect_keys::kColorBalanceHls, kBccHls,
+          "matiz, saturação e luminosidade entram; opções de espaço de cor e recortes do plugin precisam de revisão",
+          nullptr, 0, nullptr),
     RULE("ADBE Tint", "Tint", effect_keys::kTint, kTint),
     RULE("ADBE Fill", "Fill", effect_keys::kFill, kFill),
     RULE("ADBE Invert", "Invert", effect_keys::kInvert, kInvert),
@@ -1150,26 +1574,40 @@ const ERule kRules[] = {
     RULEX("ADBE Shift Channels", "Shift Channels", effect_keys::kColorMatrix, kShiftChannels, nullptr, nullptr, 0,
           post_shift_channels),
     RULE("ADBE Brightness & Contrast 2", "Brightness & Contrast", effect_keys::kBrightnessContrast, kBrightnessContrast),
+    RULEX("BCC3Brightness-Contrast", "BCC Brightness-Contrast", effect_keys::kBrightnessContrast, kBccBrightnessContrast,
+          "brilho e contraste convertidos; a máscara e os controles secundários do BCC não foram convertidos", nullptr, 0, nullptr),
     // Desfoque
     RULE("ADBE Gaussian Blur 2", "Gaussian Blur", effect_keys::kGaussianBlur, kGaussian),
     RULE("ADBE Gaussian Blur", "Gaussian Blur (Legacy)", effect_keys::kGaussianBlur, kGaussian),
+    RULE("ADBE Fast Blur", "Fast Blur (Legacy)", "aurea.blur.fast_blur_reference", kFastBlurReference),
+    RULE("ADBE Sharpen", "Sharpen", effect_keys::kSharpenReference, kSharpen),
+    RULEX("BCC3Unsharp Mask", "BCC Unsharp Mask", effect_keys::kUnsharp, kBccUnsharp,
+          "o ganho e o raio entram na máscara de nitidez nativa; o filtro e a seleção de pixels do plugin diferem",
+          nullptr, 0, nullptr),
     RULE("ADBE Box Blur2", "Fast Box Blur", effect_keys::kBoxBlur, kBoxBlur),
     RULE("ADBE Motion Blur", "Directional Blur", effect_keys::kDirectionalBlur, kDirectionalBlur),
-    RULE("ADBE Radial Blur", "Radial Blur", effect_keys::kRadialBlur, kRadialBlur),
+    RULE("ADBE Radial Blur", "Radial Blur", "aurea.blur.radial_blur_reference", kRadialBlurReference),
+    NAMED_RULE("ADBE Roto Brush & Refine Edge", "Roto Brush & Refine Edge", effect_keys::kRotobrush,
+               kRotoBrush, "Pinte o quadro-base no Aurea. Os traços e o cache do After Effects precisam ser refeitos.", nullptr, 0),
+    RULE("ADBE Upscale", "Detail-preserving Upscale", "aurea.distort.upscale_reference", kUpscaleReference),
+    RULE("Videocopilot Twitch", "Twitch", "aurea.motion.twitch_reference", kTwitchReference),
     RULE("CC Radial Fast Blur", "CC Radial Fast Blur", effect_keys::kZoomBlur, kRadialFastBlur),
     // Luz e estilo
     RULEX("ADBE Glo2", "Glow", effect_keys::kGlow, kGlow, nullptr, nullptr, 0, post_glow),
-    RULE("ADBE Drop Shadow", "Drop Shadow", effect_keys::kDropShadow, kDropShadow),
+    RULEX("PEDG", "Deep Glow", effect_keys::kDeepGlow, kDeepGlow, nullptr, kDeepGlowFixed, 1, nullptr),
+    RULE("ADBE Drop Shadow", "Drop Shadow", "aurea.stylize.drop_shadow_reference", kDropShadow),
     RULE("ADBE Bevel Alpha", "Bevel Alpha", "aurea.stylize.bevel_alpha", kBevelAlpha),
     RULEX("ADBE Mosaic", "Mosaic", effect_keys::kMosaic, kMosaic, nullptr, nullptr, 0, post_mosaic),
     RULE("ADBE Minimax", "Minimax", effect_keys::kMinimax, kMinimax),
     RULE("ADBE Noise2", "Noise", effect_keys::kGrain, kNoise),
-    RULE("ADBE Find Edges", "Find Edges", effect_keys::kFindEdges, kFindEdges),
+    RULE("ADBE Find Edges", "Find Edges", effect_keys::kFindEdgesReference, kFindEdges),
     RULE("ADBE Tile", "Motion Tile", effect_keys::kMotionTile, kMotionTile),
     RULE("CS Vignette", "CC Vignette", effect_keys::kVignette, kVignette),
+    RULEX("S_Rays", "Rays", effect_keys::kRays, kSapphireRays,
+          "raios de luz nativos; o perfil luminoso e a dispersão espectral diferem", nullptr, 0, nullptr),
     // Distorção
-    RULEX("ADBE Wave Warp", "Wave Warp", effect_keys::kWaveWarp, kWaveWarp, nullptr, kWaveWarpFixed, 1, post_wave_warp),
-    RULE("ADBE Turbulent Displace", "Turbulent Displace", effect_keys::kTurbulence, kTurbulentDisplace),
+    RULE("ADBE Wave Warp", "Wave Warp", effect_keys::kWaveWarpReference, kWaveWarp),
+    RULE("ADBE Turbulent Displace", "Turbulent Displace", "aurea.distort.turbulent_displace_reference", kTurbulentDisplace),
     RULEX("ADBE Ripple", "Ripple", effect_keys::kRipple, kRipple, "o Aurea ondula a camada inteira (sem o raio do AE)", nullptr, 0,
           nullptr),
     RULEX("ADBE Bulge", "Bulge", effect_keys::kBulge, kBulge, "raio e altura do bojo convertidos por aproximação", nullptr, 0,
@@ -1177,20 +1615,29 @@ const ERule kRules[] = {
     RULEX("ADBE Spherize", "Spherize", effect_keys::kWarp, kSpherize, nullptr, kSpherizeFixed, 1, nullptr),
     RULE("CC Power Pin", "CC Power Pin", effect_keys::kCornerPin, kPowerPin),
     RULE("ADBE Offset", "Offset", "aurea.transform.offset", kOffset),
+    RULEX("S_Shake", "Shake", effect_keys::kShake, kSapphireShake,
+          "amplitudes e frequência entram; a trajetória de ruído do Aurea difere", nullptr, 0, nullptr),
     // Transições
     RULE("ADBE Linear Wipe", "Linear Wipe", effect_keys::kLinearWipe, kLinearWipe),
-    RULE("ADBE Radial Wipe", "Radial Wipe", effect_keys::kRadialWipe, kRadialWipe),
-    RULE("ADBE Block Dissolve", "Block Dissolve", effect_keys::kBlockDissolve, kBlockDissolve),
+    RULE("CC Jaws", "CC Jaws", effect_keys::kJaws, kJaws),
+    RULE("ADBE Radial Wipe", "Radial Wipe", "aurea.transition.radial_wipe_reference", kRadialWipe),
+    RULE("ADBE Block Dissolve", "Block Dissolve", "aurea.transition.block_dissolve_reference", kBlockDissolve),
     RULEX("ADBE Venetian Blinds", "Venetian Blinds", effect_keys::kVenetianBlinds, kVenetian,
           "largura das faixas convertida em quantidade de faixas", nullptr, 0, nullptr),
     // Tempo
-    RULE("ADBE Posterize Time", "Posterize Time", effect_keys::kPosterizeTime, kPosterizeTime),
+    RULE("ADBE Posterize Time", "Posterize Time", "aurea.time.posterize_reference", kPosterizeTime),
+    RULE("ADBE Time Displacement", "Time Displacement", "aurea.time.time_displacement_reference", kTimeDisplacementReference),
     RULE("ADBE Echo", "Echo", effect_keys::kEchoTrail, kEcho),
+    RULEX("S_RandomEdits", "Random Edits", effect_keys::kRandomEdits, kSapphireRandomEdits,
+          "duração dos cortes arredondada em quadros; a ordem sorteada pelo Aurea difere", nullptr, 0, nullptr),
     RULEX("ADBE OFMotionBlur", "Pixel Motion Blur", effect_keys::kFlowMotionBlur, kPixelMotionBlur,
           "desfoque pelo movimento dos pixels do Aurea (fluxo óptico próprio)", nullptr, 0, nullptr),
     // Chave
     RULEX("Keylight 906", "Keylight (1.2)", effect_keys::kChromaKey, kKeylight,
           "Keylight: só a cor da tela entra; o resto é a chave de croma do Aurea", nullptr, 0, nullptr),
+    RULEX("BCC3Linear Luma Key", "BCC Linear Luma Key", effect_keys::kLumaKey, kBccLinearLumaKey,
+          "limiar convertido para a chave de luma do Aurea; confira o tipo de recorte", kBccLinearLumaDefaults,
+          std::size(kBccLinearLumaDefaults), nullptr),
     // Áudio
     RULE("ADBE Aud Tone", "Tone", "aurea.audio.tone", kTone),
     RULE("ADBE Aud Reverb", "Reverb", "aurea.audio.room_reverb", kReverb),
@@ -1221,7 +1668,12 @@ const ERule kRules[] = {
     RULEX("ADBE Bilateral", "Bilateral Blur", "aurea.blur.bilateral", kBilateral, "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
     RULEX("ADBE Smart Blur", "Smart Blur", "aurea.blur.smart", kSmartBlur, "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
     RULEX("ADBE Brush Strokes", "Brush Strokes", "aurea.stylize.brush_strokes", kBrushStrokes, "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
-    RULEX("ADBE Radial Shadow", "Radial Shadow", "aurea.stylize.radial_shadow", kRadialShadow, "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
+    RULE("ADBE Radial Shadow", "Radial Shadow", "aurea.stylize.radial_shadow_reference", kRadialShadowReference),
+    RULE("PEMUEXTRUDE", "Extrude", "aurea.generate.extrude_reference", kExtrudeReference),
+    RULEX("ADBE DEPTH FIELD", "Depth of Field", "aurea.ai.depth_field_reference", kDepthFieldReference,
+          "a profundidade vem da IA do Aurea, não do canal 3D do render", nullptr, 0, nullptr),
+    RULE("ADBE SCHMEAR", "Smear", "aurea.distort.smear_mask_reference", kSmearReference),
+    RULE("CSpice Glitchify", "Glitchify", "aurea.glitch.glitchify_reference", kGlitchifyReference),
     RULEX("ADBE Bevel Edges", "Bevel Edges", "aurea.stylize.bevel_edges", kBevelEdges, "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
     RULEX("ADBE ELLIPSE", "Ellipse", "aurea.generate.ellipse", kEllipse, "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
     RULEX("ADBE Eyedropper Fill", "Eyedropper Fill", "aurea.generate.eyedropper_fill", kEyedropperFill, "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0,
@@ -1275,16 +1727,111 @@ const ERule kRules[] = {
           "curvas do Aurea com os nomes do AE; índices dos grupos pela ordem do .aex (sem preset para conferir)", nullptr, 0, nullptr),
     RULEX("ADBE Aud Gate", "Gate", "aurea.audio.gate", kAudGate, "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
 
+    // 1.0.8: plugins e efeitos que antes ficavam "sem equivalente".
+    RULEX("ADBE Unsharp Mask", "Unsharp Mask", effect_keys::kUnsharp, kAeUnsharp,
+          "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
+    RULEX("ADBE Unsharp Mask2", "Unsharp Mask", effect_keys::kUnsharp, kAeUnsharp,
+          "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
+    RULEX("ADBE Camera Lens Blur", "Camera Lens Blur", effect_keys::kLensBlur, kCameraLensBlur, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("ADBE Lumetri", "Lumetri Color", effect_keys::kColorGrade, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("ADBE CurvesCustom", "Curves", effect_keys::kCurves, kApprox,
+          "curva aproximada: os pontos da curva do AE não são lidos; a curva do Aurea entrou neutra para ajustar",
+          nullptr, 0, nullptr),
+    RULEX("ADBE Displacement Map", "Displacement Map", effect_keys::kDisplacementMap, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("ADBE Optics Compensation", "Optics Compensation", effect_keys::kOpticsCompensation, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("CC Scale Wipe", "CC Scale Wipe", effect_keys::kScaleWipe, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("CC Light Rays", "CC Light Rays", effect_keys::kRays, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    ERule{"MB LookSuite3", "Looks", effect_keys::kLookStudio, nullptr, 0, nullptr, nullptr, 0, nullptr},
+    NAMED_RULE("RG MB COLORISTA IV", "Colorista", effect_keys::kColorStudio, kColorista,
+               "ajustes Colorista convertidos pelo nome publicado dos controles; a resposta tonal pode variar", nullptr, 0),
+    RULEX("Twixtor Pro", "Twixtor Pro", effect_keys::kFlowRetime, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", kRetimeFixed, 1, nullptr),
+    RULEX("RSMB", "RSMB", effect_keys::kFlowMotionBlur, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("CROSSPHERE_Bokeh", "Bokeh", effect_keys::kLensBlur, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("Universe_Blur_Box_Bokeh", "uni.Bokeh", effect_keys::kLensBlur, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("DRFL Depth of Field", "FL Depth Of Field", effect_keys::kLensBlur, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("DRFL RadialBlur", "FL Radial Blur", "aurea.blur.radial_blur_reference", kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("FilmConvert Nitrate", "FilmConvert Nitrate", "aurea.stylize.film_profile_grain", kApprox,
+          "parâmetros aproximados: só o grão de película entra; a emulação de cor do FilmConvert não", nullptr, 0, nullptr),
+    RULEX("BCC Magic Sharp", "BCC Magic Sharp", effect_keys::kUnsharp, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("BCC Fast Film Glow", "BCC Fast Film Glow", effect_keys::kGlow, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    NAMED_RULE("BCC6LensBlur", "BCC Lens Blur", effect_keys::kLensBlur, kBccLensBlur,
+               "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", kBccLensDefaults, 1),
+    NAMED_RULE("BCC3Directional Blur", "BCC Directional Blur", "aurea.blur.photographic_direction", kBccDirectionalBlur,
+               "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", kBccDirectionalDefaults, 2),
+    RULEX("Universe_Stylize_Glitch", "uni.Glitch", "aurea.glitch.video_glitch", kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("com.FXHOME.HitFilm.Flicker", "HitFilm Flicker", "aurea.motion.flicker", kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("com.FXHOME.HitFilm.Echo", "HitFilm Echo", effect_keys::kEchoTrail, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+
+    // Sapphire (docs/release/1.0.7-effects.md): o efeito do Aurea de cada um,
+    // com os padrões do Aurea. S_Rays, S_Shake e S_RandomEdits têm tabela acima.
+    SAPPHIRE("S_Invert", "aurea.color.invert"), SAPPHIRE("S_Threshold", "aurea.color.soft_rgb_threshold"),
+    SAPPHIRE("S_Gamma", "aurea.color.levels"), SAPPHIRE("S_Tint", "aurea.color.tint"),
+    SAPPHIRE("S_DuoTone", "aurea.color.duotone"), SAPPHIRE("S_TriTone", "aurea.color.gradient_map"),
+    SAPPHIRE("S_QuadTone", "aurea.color.quadtone"), SAPPHIRE("S_Monochrome", "aurea.color.black_white"),
+    NAMED_RULE("S_HueSatBright", "HueSatBright", effect_keys::kHueSaturation, kSapphireHueSatBright,
+               "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0),
+    SAPPHIRE("S_ChannelSwitcher", "aurea.color.shift_channels"),
+    SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"), SAPPHIRE("S_PseudoColor", "aurea.color.luma_hue_cycle"),
+    SAPPHIRE("S_BleachBypass", "aurea.color.silver_retention"), SAPPHIRE("S_Solarize", "aurea.color.solarize"),
+    SAPPHIRE("S_ClampChroma", "aurea.color.video_limiter"), SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
+    SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"), SAPPHIRE("S_ShowBadColors", "aurea.color.overbrights"),
+    RULEX("S_Vignette", "S_Vignette", "aurea.stylize.optical_vignette", kSapphireVignette,
+          "geometria e opacidade da vinheta convertidas; o perfil de suavidade pode variar", nullptr, 0, nullptr),
+    SAPPHIRE("S_Blur", "aurea.blur.photographic"),
+    SAPPHIRE("S_BlurChannels", "aurea.blur.rgb_channels"), SAPPHIRE("S_BlurChroma", "aurea.blur.chroma_luma"),
+    SAPPHIRE("S_BlurDirectional", "aurea.blur.photographic_direction"), SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
+    SAPPHIRE("S_BlurMotion", "aurea.blur.transform_motion"), SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
+    SAPPHIRE("S_DefocusPrism", "aurea.blur.prism_defocus"), SAPPHIRE("S_EdgeAwareBlur", "aurea.blur.bilateral"),
+    SAPPHIRE("S_EdgeBlur", "aurea.blur.edge_masked"), SAPPHIRE("S_RackDefocus", "aurea.blur.rack_defocus"),
+    RULEX("S_Sharpen", "S_Sharpen", "aurea.blur.detail_sharpen", kSapphireSharpen,
+          "intensidade, detalhe e croma de nitidez convertidos; a escala de detalhes foi aproximada", nullptr, 0, nullptr),
+    SAPPHIRE("S_SoftFocus", "aurea.blur.soft_focus"),
+    SAPPHIRE("S_Median", "aurea.blur.median"), SAPPHIRE("S_Glow", "aurea.light.chromatic_halo"),
+    SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"), SAPPHIRE("S_GlowDarks", "aurea.light.shadow_halo"),
+    NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
+               "halo por distância do Aurea; máscaras e composição avançada do plugin podem diferir", nullptr, 0),
+    SAPPHIRE("S_GlowEdges", "aurea.light.outline_halo"), SAPPHIRE("S_GlowRainbow", "aurea.light.rainbow_halo"),
+    SAPPHIRE("S_GlowRings", "aurea.light.glow_rings"), SAPPHIRE("S_UltraGlow", "aurea.light.multiscale_glow"),
+    SAPPHIRE("S_Glare", "aurea.light.diffraction_glare"), SAPPHIRE("S_Glint", "aurea.light.spectral_glint"),
+    SAPPHIRE("S_GlintRainbow", "aurea.light.prismatic_glints"), SAPPHIRE("S_LensFlare", "aurea.light.lens_flare"),
+    SAPPHIRE("S_EdgeRays", "aurea.light.outline_rays"), SAPPHIRE("S_SpotLight", "aurea.light.spotlight"),
+    SAPPHIRE("S_Hotspots", "aurea.light.hotspots"), SAPPHIRE("S_Streaks", "aurea.light.exposure_streaks"),
+    SAPPHIRE("S_LightLeak", "aurea.light.light_leak"), SAPPHIRE("S_Caustics", "aurea.light.caustics"),
+    SAPPHIRE("S_DropShadow", "aurea.stylize.drop_shadow_reference"), SAPPHIRE("S_Flicker", "aurea.motion.flicker"),
+    SAPPHIRE("S_MotionDetect", "aurea.time.motion_detect"), SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
+    SAPPHIRE("S_TimeDisplace", "aurea.time.time_displacement_reference"), SAPPHIRE("S_TimeSlice", "aurea.time.slice"),
+    SAPPHIRE("S_TimeWarpRGB", "aurea.time.warp_rgb"), SAPPHIRE("S_TimeAverage", "aurea.time.wide_time"),
+    SAPPHIRE("S_Trails", "aurea.time.echo"), SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
+    SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),
+    SAPPHIRE("S_VHSDamage", "aurea.stylize.analog_tape_damage"), SAPPHIRE("S_TVDamage", "aurea.glitch.signal_reference"),
+    SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"), SAPPHIRE("S_Grain", "aurea.stylize.photographic_grain"),
+    SAPPHIRE("S_UltraGrain", "aurea.stylize.film_profile_grain"), SAPPHIRE("S_ScanLines", "aurea.stylize.sinusoidal_scanlines"),
+    SAPPHIRE("S_ScanLinesMono", "aurea.stylize.sinusoidal_scanlines_mono"), SAPPHIRE("S_HalfTone", "aurea.stylize.radial_screen"),
+    SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"), SAPPHIRE("S_Mosaic", "aurea.stylize.mosaic"),
+    SAPPHIRE("S_Emboss", "aurea.stylize.emboss"), SAPPHIRE("S_EdgeDetect", "aurea.stylize.chromatic_edges"),
+    SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
+    SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"), SAPPHIRE("S_WarpCornerPin", "aurea.distort.projective_pin"),
+    SAPPHIRE("S_WarpFishEye", "aurea.distort.optical_fisheye"), SAPPHIRE("S_WarpMagnify", "aurea.distort.optical_lens"),
+    SAPPHIRE("S_WarpPerspective", "aurea.distort.plane_perspective"), SAPPHIRE("S_WarpPolar", "aurea.distort.polar_coordinates"),
+    SAPPHIRE("S_WarpRepeat", "aurea.distort.repeated_transform"), SAPPHIRE("S_WarpTransform", "aurea.transform.raster"),
+    SAPPHIRE("S_WarpVortex", "aurea.distort.swirl"), SAPPHIRE("S_WarpWaves", "aurea.distort.sine_waves"),
+    SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
+    SAPPHIRE("S_KaleidoPolar", "aurea.distort.polar_kaleidoscope"), SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
+    SAPPHIRE("S_DissolveLuma", "aurea.transition.luma_dissolve"), SAPPHIRE("S_DissolveBlur", "aurea.transition.blur_dissolve"),
+    SAPPHIRE("S_WipeLine", "aurea.transition.range_wipe"), SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),
+    SAPPHIRE("S_WipePlasma", "aurea.transition.wipe_plasma"), SAPPHIRE("S_WipeCircle", "aurea.transition.circular_aperture"),
+
     // --- sem equivalente no Aurea (relatados com o motivo) --------------------
     RULE("ADBE Solid Composite", "Solid Composite", "aurea.key.solid_matte", kSolidComposite),
     // Cálculos existe (aurea.color.calculations), mas a importação fica de fora: a segunda camada e
     // os 30 modos do menu do AE não têm leitura confiável (os testes AeImport usam este como "desconhecido").
     NONE("ADBE Calculations", "Calculations", "a importação de Cálculos não lê a segunda camada nem os modos do AE: aplique Cálculos no Aurea"),
-    NONE("ADBE CurvesCustom", "Curves", "a curva é um dado próprio do AE que o importador não lê"),
     NONE("ADBE Set Matte3", "Set Matte", "fosco de outra camada: use o recorte (track matte) do Aurea"),
     NONE("CS Composite", "CC Composite", "composição com o original não existe no Aurea"),
     NONE("ADBE Layer Control", "Layer Control", "controle de camada não existe no Aurea"),
-    NONE("APC CardWipeCam", "Card Wipe", "transição de cartões 3D não existe no Aurea"),
+    RULE("APC CardWipeCam", "Card Wipe", "aurea.transition.card_wipe_reference", kCardWipeReference),
+    RULE("APC CardDanceCam", "Card Dance", "aurea.3d.card_dance_reference", kCardDanceReference),
+    NONE("APC Shatter", "Shatter", "Shatter (simulação de peças) ainda não foi reconstruído no Aurea"),
     NONE("ADBE Stroke", "Stroke", "traço de máscara não existe no Aurea"),
     NONE("ADBE Channel Blur", "Channel Blur", "desfoque por canal não existe no Aurea"),
     NONE("APC Vegas", "Vegas", "traço luminoso em contornos não existe no Aurea"),
@@ -1310,6 +1857,8 @@ const ERule kRules[] = {
 #undef RULE
 #undef RULEX
 #undef NONE
+#undef SAPPHIRE
+#undef NAMED_RULE
 
 /// Número do sufixo "-NNNN" do matchName do parâmetro (0 = não tem).
 u16 suffix_number(std::string_view m, std::string_view effect) noexcept {
@@ -1324,9 +1873,52 @@ u16 suffix_number(std::string_view m, std::string_view effect) noexcept {
 
 } // namespace
 
-const ERule* find_effect_rule(std::string_view m) noexcept {
-    for (const ERule& r : kRules) if (m == r.ae) return &r;
+namespace {
+/// matchNames e nomes de exibição alternativos de plugins de terceiros (a
+/// versão e o fabricante mudam o matchName; o nome no painel do AE fica).
+struct RuleAlias { const char* name; const char* rule; };
+constexpr RuleAlias kAliases[] = {
+    {"Twixtor", "Twixtor Pro"}, {"Twixtor Pro, Vectors In", "Twixtor Pro"},
+    {"REVisionEffects Twixtor", "Twixtor Pro"}, {"REVisionEffects Twixtor Pro", "Twixtor Pro"},
+    {"RE:Vision Twixtor Pro", "Twixtor Pro"},
+    {"RSMB Pro", "RSMB"}, {"RSMB Pro Vectors", "RSMB"}, {"ReelSmart Motion Blur", "RSMB"},
+    {"ReelSmart Motion Blur Pro", "RSMB"}, {"RE:Vision Smart Motion Blur", "RSMB"},
+    {"REVisionEffects RSMB", "RSMB"}, {"REVisionEffects RSMB Pro", "RSMB"},
+    {"Magic Bullet Looks", "MB LookSuite3"}, {"Looks", "MB LookSuite3"}, {"MB LookSuite", "MB LookSuite3"},
+    {"MB LookSuite4", "MB LookSuite3"}, {"MB Looks", "MB LookSuite3"},
+    {"FilmConvert", "FilmConvert Nitrate"}, {"FilmConvert Pro", "FilmConvert Nitrate"},
+    {"FilmConvert Nitrate AE", "FilmConvert Nitrate"},
+    {"Colorista V", "RG MB COLORISTA IV"}, {"Colorista IV", "RG MB COLORISTA IV"},
+    {"VIDEOCOPILOT CROSSPHERE", "CROSSPHERE_Bokeh"}, {"CROSSPHERE Bokeh", "CROSSPHERE_Bokeh"},
+    {"Lumetri Color", "ADBE Lumetri"}, {"BCC Magic Sharp OBSOLETE", "BCC Magic Sharp"},
+    {"BCC Fast Film Glow OBSOLETE", "BCC Fast Film Glow"},
+    {"BCC Lens Blur", "BCC6LensBlur"}, {"BCC Lens Blur OBS", "BCC6LensBlur"},
+    {"BCC Lens Blur OBSOLETE", "BCC6LensBlur"}, {"BCC Fast Lens Blur", "BCC6LensBlur"},
+    {"BCC Directional Blur", "BCC3Directional Blur"}, {"BCC Directional Blur OBS", "BCC3Directional Blur"},
+    {"BCC Directional Blur OBSOLETE", "BCC3Directional Blur"},
+    {"BCC Linear Luma Key", "BCC3Linear Luma Key"}, {"BCC Linear Luma Key OBSOLETE", "BCC3Linear Luma Key"},
+    {"ADBE Rotobrush", "ADBE Roto Brush & Refine Edge"},
+    {"Roto Brush", "ADBE Roto Brush & Refine Edge"},
+    {"Twitch", "Videocopilot Twitch"}, {"Video Copilot Twitch", "Videocopilot Twitch"},
+    {"HueSatBright", "S_HueSatBright"}, {"Sapphire HueSatBright", "S_HueSatBright"},
+};
+
+const ERule* exact_rule(std::string_view m) noexcept {
+    for (const ERule& r : kRules) if (iequals(m, r.ae)) return &r;
     return nullptr;
+}
+} // namespace
+
+const ERule* find_effect_rule(std::string_view m) noexcept {
+    if (const ERule* r = exact_rule(m)) return r;
+    for (const RuleAlias& a : kAliases) if (iequals(m, a.name)) return exact_rule(a.rule);
+    return nullptr;
+}
+
+const ERule* find_effect_rule_alias(std::string_view displayName) noexcept {
+    for (const RuleAlias& a : kAliases) if (iequals(displayName, a.name)) return exact_rule(a.rule);
+    // Plugin cujo nome no painel é o matchName de uma regra ("Twixtor Pro").
+    return exact_rule(displayName);
 }
 
 const ERule* find_effect_rule_by_name(std::string_view name) noexcept {
@@ -1335,12 +1927,32 @@ const ERule* find_effect_rule_by_name(std::string_view name) noexcept {
 }
 
 u16 effect_param_number(const ERule& r, std::string_view s) noexcept {
-    if (const u16 n = suffix_number(s, r.ae)) return n;
+    if (!r.paramsByNameOnly) {
+        if (const u16 n = suffix_number(s, r.ae)) return n;
+    }
     for (u32 i = 0; i < r.paramCount; ++i) if (iequals(s, r.params[i].aeName) && r.params[i].aeName[0]) return r.params[i].ae;
     return 0;
 }
 
 u16 effect_param_by_position(const ERule& r, u32 position) noexcept {
+    if (r.paramsByNameOnly) return 0;
+    if (std::strcmp(r.ae, "PEDG") == 0) {
+        // The native UI includes nested groups and help fields between controls.
+        // Numeric JSX property access must retain the observed physical positions.
+        struct Position { u16 ui; u16 suffix; };
+        static constexpr Position positions[] = {
+            {10,72},{11,73},{12,74},{13,75},
+            {21,1},{22,2},{24,4},{25,5},{27,56},{28,57},{29,59},
+            {33,8},{34,35},{35,11},{37,43},{38,9},{42,10},{43,52},{44,53},
+            {47,13},{48,14},{49,15},{52,37},{53,38},{54,39},{55,41},
+            {58,47},{59,48},{63,19},{64,20},{65,50},{66,21},{67,84},{68,85},
+            {70,31},{71,32},{72,33},{75,23},{76,24},{77,25},{78,55},
+            {80,66},{81,88},{82,86},{83,87},{84,89},
+            {85,26},{86,27},{87,28},{88,29},
+        };
+        for (const Position& p : positions) if (p.ui == position) return p.suffix;
+        return 0;
+    }
     // Posição na interface = ordem das regras, sem repetir o mesmo parâmetro.
     u32 seen = 0;
     u16 last = 0;
@@ -1363,6 +1975,11 @@ const ERule& rule_at(u32 i) noexcept { return kRules[std::min<u32>(i, rule_count
 Binding bind_effect_param(const ERule& r, u32 effectId, u16 ae, u32 dims, const EffectRegistry& reg, f64 w, f64 h, f64 fps) {
     Binding b;
     b.label = std::string(r.aeName) + " > ";
+    if (std::strcmp(r.ae, "PEDG") == 0 && ae == 11)
+        b.approx = "Spread foi preservado no projeto; seu comportamento visual ainda não foi implementado";
+    // CC Jaws stores Completion as a fraction in the project/preset. The
+    // scripting API and the Aurea parameter both use percentages.
+    if (std::strcmp(r.ae, "CC Jaws") == 0 && ae == 1) b.fileMul[0] = 100.0;
     const ParameterRegistry* specs = r.key ? reg.params(effect_type_id(r.key)) : nullptr;
     w = std::max(1.0, w);
     h = std::max(1.0, h);

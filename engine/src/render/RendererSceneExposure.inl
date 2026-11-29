@@ -2,18 +2,15 @@
 void Renderer::configure_scene_quality(const scene3d::SceneFrame& group) noexcept {
     HeavyQuality q = heavyQ_;
     apply_scene3d_quality(q, static_cast<Scene3DQuality>(group.post.quality));
-    if (heavyQ_.exportFrame && exportGpuStep_ > 0) {
-        // Degraus medidos (Engine::render_export_frame): o passe 3D passava de
-        // ~2 s numa Adreno 610 com PCSS 16+32 + MSAA 4x e o driver resetava a GPU.
-        if (exportGpuStep_ >= 1) q.shadowFilter = std::min(q.shadowFilter, 2u);
-        if (exportGpuStep_ >= 2) { q.msaaSamples = std::min(q.msaaSamples, 2u); q.shadowMapSize = std::min(q.shadowMapSize, 2048u); q.shadowFilter = std::min(q.shadowFilter, 1u); }
-        if (exportGpuStep_ >= 3) { q.msaaSamples = 1; q.fxaa = true; q.shadowFilter = 0; }
-        if (exportGpuStep_ >= 4) q.shadowMapSize = std::min(q.shadowMapSize, 1024u);
-    }
-    scene3d_.set_shadow_map_cap(heavyQ_.exportFrame || !lowMemoryDevice_ ? 4096u : 2048u);
+    // 1.0.7.1: o export usa sombra 4096 e o MSAA pedido; depois de
+    // reduce_export_scene_memory (sem memória mesmo em etapas), 2048 e até 2×.
+    const bool fullShadow = heavyQ_.exportFrame ? !exportSceneMemoryReduced_ : !lowMemoryDevice_;
+    scene3d_.set_shadow_map_cap(fullShadow ? 4096u : 2048u);
     scene3d_.set_quality(q.shadowMapSize, q.shadowFilter, heavyQ_.lodBias, !heavyQ_.exportFrame);
-    scene3d_.set_post_quality(q.msaaSamples, q.fxaa, q.bloomStartDiv, q.bloomLevels);
+    const u32 msaa = heavyQ_.exportFrame && exportSceneMemoryReduced_ ? std::min<u32>(q.msaaSamples, 2u) : q.msaaSamples;
+    scene3d_.set_post_quality(msaa, q.fxaa, q.bloomStartDiv, q.bloomLevels);
     scene3d_.set_ao_quality(q.aoDirections, q.aoSteps);
+    scene3d_.set_screen_effect_quality(q.screenEffectDiv, q.reflectionSteps, q.volumetricSteps);
     scene3d_.set_dof_quality(heavyQ_.exportFrame ? 96u
         : static_cast<Scene3DQuality>(group.post.quality) == Scene3DQuality::Low ? 16u : 32u);
     const auto tier = static_cast<Scene3DQuality>(group.post.quality);
@@ -71,7 +68,7 @@ Status Renderer::render_bounded_scene_exposures(const FrameSnapshot& snap, const
             flush_uploads();
             const u64 started = monotonic_ns();
             pool_.begin_frame(*backend_, frame.frameNumber);
-            graph_.reset(); arena_.reset();
+            graph_.reset(); effectVideoImages_.clear(); arena_.reset();
             bool executed = false;
             u32 integrationDraws = 0;
             auto finish = [&](Status status) {
@@ -112,11 +109,11 @@ Status Renderer::render_bounded_scene_exposures(const FrameSnapshot& snap, const
                 return OkStatus;
             };
             if (!held.display.valid()) held.display = pool_.acquire(desc);
-            if (!held.hdr.valid()) held.hdr = pool_.acquire(desc);
-            if (!held.display.valid() || !held.hdr.valid())
+            if (!held.display.valid())
                 return finish(Status{Errc::OutOfDeviceMemory, "acumulador de exposicao 3D"});
             const FGTexture display = graph_.import_texture("3d-exposicao-display", held.display, desc);
-            const FGTexture radiance = graph_.import_texture("3d-exposicao-linear", held.hdr, desc);
+            FGTexture radiance;
+            if (held.hdr.valid()) radiance = graph_.import_texture("3d-exposicao-linear", held.hdr, desc);
             const u32 stop = std::min(count, first + batch.samplesPerBatch);
             auto integrate = [&](FGTexture destination, FGTexture source, LoadOp load, bool hdr) {
                 const u32 pass = graph_.add_raster_pass("3d-desfoque", PassStage::Composite,
@@ -132,15 +129,22 @@ Status Renderer::render_bounded_scene_exposures(const FrameSnapshot& snap, const
                 if (pass != kInvalidIndex) ++integrationDraws;
                 return pass != kInvalidIndex;
             };
+            scene3d::SceneRenderer::ExposureShadow exposureShadow;
             for (u32 sample = first; sample < stop; ++sample) {
                 if (cancelled()) return finish(Errc::Cancelled);
                 FGTexture color, hdr;
                 if (!scene3d_.build(graph_, arena_, group.blurFrames[sample], width, height,
-                        frame.frameNumber, color, nullptr, nullptr, 0, nullptr, &hdr))
+                        frame.frameNumber, color, nullptr, nullptr, 0, nullptr, &hdr, {}, &exposureShadow))
                     return finish(Status{Errc::InvalidState, "amostra de exposicao 3D incompleta"});
                 if (!integrate(display, color, sample == 0 ? LoadOp::Clear : LoadOp::Load, false))
                     return finish(Status{Errc::OutOfMemory, "passe de exposicao 3D"});
                 if (hdr.valid()) {
+                    if (!radiance.valid()) {
+                        held.hdr = pool_.acquire(desc);
+                        if (!held.hdr.valid())
+                            return finish(Status{Errc::OutOfDeviceMemory, "acumulador HDR de exposicao 3D"});
+                        radiance = graph_.import_texture("3d-exposicao-linear", held.hdr, desc);
+                    }
                     if (!integrate(radiance, hdr, hdrUsed ? LoadOp::Load : LoadOp::Clear, true))
                         return finish(Status{Errc::OutOfMemory, "passe HDR de exposicao 3D"});
                     hdrUsed = true;

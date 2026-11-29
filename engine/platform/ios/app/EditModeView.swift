@@ -7,77 +7,123 @@
 // aciona. Os painéis são os da Composição.
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Os níveis do Dock. `root` = nada escolhido; os `*Clip` seguem o tipo do corte.
-enum EditDockLevel { case root, audio, text, videoClip, textClip, audioClip, otherClip }
-
+enum EditDockLevel: Hashable { case root, audio, text, videoClip, textClip, audioClip, otherClip }
 private struct EditDockItem: Identifiable {
     let id: String
-    let glyph: Character
+    let icon: EditIcon
     let label: String
     let action: () -> Void
 }
 
-/// Cores próprias da Edição: fundo preto como nos editores de vídeo, Dock um tom acima.
+/// A Edição acompanha os mesmos papéis de cor do tema AUREA ativo.
 private enum EditColors {
-    static let canvas = Color.black
-    static let preview = Color(red: 0.043, green: 0.043, blue: 0.051)
-    static let bar = Color(red: 0.071, green: 0.071, blue: 0.078)
-    static let dockLevel = Color(red: 0.106, green: 0.106, blue: 0.122)
-    static let ruler = Color(red: 0.54, green: 0.54, blue: 0.57)
+    static var canvas: Color { AureaColors.background }
+    static var preview: Color { AureaColors.editorCanvas }
+    static var bar: Color { AureaColors.editorTopBar }
+    static var dockLevel: Color { AureaColors.editorRowPill }
+    static var ruler: Color { AureaColors.muted }
 }
 
 struct EditModeView: View {
+    private static let playBarHeight: CGFloat = 40
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
     let height: CGFloat
+    var floatingCurve = false
+    var floatingText = false
     @State private var level: EditDockLevel = .root
+    @State private var timelineOptions = false
+    @State private var previewOptions = false
+    @State private var renameOpen = false
+    @State private var renameDraft = ""
+    @ScaledMetric(relativeTo: .caption) private var dockLabelSize: CGFloat = 12
     @State private var replaceTarget: LayerItem?
+    @State private var improveSourceTarget: Int64?
+    @State private var pickingBetterSource = false
     /// O corte cujas transições estão abertas (saída, entrada).
     @State private var cut: EditCut?
 
     var body: some View {
-        // 0.4.0: com painel aberto o palco cede espaço (30 %) e a linha do tempo fica com
-        // 72 no mínimo: em tela baixa as abas eram uma faixa onde nada dava para mexer.
-        let panelOpen = model.panel != .none && model.panel != .dock && !model.textModeActive
-        let previewH = model.fullscreen ? max(0, height - 52)
-            : panelOpen ? min(max(height * 0.30, 140), 420) : min(max(height * 0.40, 160), 560)
-        // Omega conteúdo (área 06, P2-15): o modo de texto também na Edição — a barra de
-        // estilo no topo (52) e o painel grande embaixo do palco.
-        let texting = model.textModeActive && !model.fullscreen
-        VStack(spacing: 0) {
-            if texting { TextStyleBar().frame(height: 52).zIndex(2) }
-            else if !model.fullscreen { topBar }
-            PreviewStage(height: previewH).background(EditColors.preview)
-                .environment(\.layoutDirection, .leftToRight)
-            if texting {
-                TextEditPanel().frame(maxHeight: .infinity)
-            } else {
-            playBar
-            if !model.fullscreen {
-                if model.panel != .none && model.panel != .dock {
-                    // Painel aberto: a linha do tempo encolhe e o painel da Composição sobe.
-                    // 0.3.6: o painel vai até o teto (`EditorLayout.panelMax`); numa tela alta o
-                    // que passa dele fica com a linha do tempo (112 no mínimo). Par do Android.
-                    let panelH = min(max(0, height - 52 - previewH - 48 - 72),
-                                     EditorLayout.panelMax(fontScale: UIFont.preferredFont(forTextStyle: .body).pointSize / 17))
-                    EditTimelineView(compact: true, onAddMedia: addMedia, onTransition: { cut = EditCut(outgoing: $0, incoming: $1) })
-                        .frame(minHeight: 72, maxHeight: .infinity)
-                        .environment(\.layoutDirection, .leftToRight)
-                    ContextSheet(metrics: EditorMetrics(topBar: 0, preview: 0, strip: 0, transport: 0, timeline: 0, sheet: 0))
-                        .frame(height: panelH)
-                } else {
-                    EditTimelineView(compact: false, onAddMedia: addMedia, onTransition: { cut = EditCut(outgoing: $0, incoming: $1) }).frame(maxHeight: .infinity)
-                        .environment(\.layoutDirection, .leftToRight)
-                    dock
+        GeometryReader { geometry in
+            let texting = model.textModeActive && !model.fullscreen
+            let inlineText = texting && !floatingText
+            let top: CGFloat = model.fullscreen ? 0 : texting ? 52 : 50
+            let wide = geometry.size.width >= 600 && geometry.size.width > geometry.size.height && !inlineText && !model.fullscreen
+            let keepsTextLayout: Bool = wide && floatingCurve && model.curveReturnPanel == AureaModel.PanelKind.textLayout
+            let retainedPanel: AureaModel.PanelKind? = keepsTextLayout ? AureaModel.PanelKind.textLayout : nil
+            let panelOpen: Bool = model.panel != .none && model.panel != .dock
+            let inspecting: Bool = retainedPanel != nil || (!floatingCurve && panelOpen)
+            let available = max(0, geometry.size.height - top - Self.playBarHeight)
+            let lowerFloor: CGFloat = inlineText ? 180 : inspecting ? 220 : floatingCurve ? 212 : 170
+            let preferred = geometry.size.height * (inspecting || inlineText ? 0.30 : 0.48)
+            let previewHeight = model.fullscreen ? available : min(available, max(72, min(preferred, available - lowerFloor)))
+            let lower = max(0, available - previewHeight)
+            let editorHeight = wide ? max(0, geometry.size.height - top) : lower
+            let timelineHeight = inspecting ? min(100, editorHeight * 0.30) : max(0, editorHeight - dockHeight)
+            let workspace = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            VStack(spacing: 0) {
+                if texting { TextStyleBar().frame(height: 52) }
+                else if !model.fullscreen { topBar }
+                workspace {
+                    VStack(spacing: 0) {
+                        PreviewStage(height: wide ? max(0, editorHeight - Self.playBarHeight) : previewHeight)
+                            .background(EditColors.preview)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .padding(.horizontal, 8)
+                            .accessibilityIdentifier("edit.preview")
+                            .environment(\.layoutDirection, .leftToRight)
+                        playBar
+                    }.frame(maxWidth: .infinity)
+                    .overlay(alignment: .bottomLeading) {
+                        if wide && floatingCurve && !texting {
+                            FloatingCurveCard(maxWidth: geometry.size.width * 0.52 - 32,
+                                              maxHeight: editorHeight - Self.playBarHeight - 32)
+                                .padding(16).padding(.bottom, Self.playBarHeight)
+                        }
+                    }
+                    if !model.fullscreen {
+                        VStack(spacing: 0) {
+                            if inlineText { TextEditPanel().frame(height: lower) }
+                            else {
+                                EditTimelineView(compact: inspecting && !floatingCurve, showMore: $timelineOptions, onAddMedia: addMedia,
+                                                 onTransition: { cut = EditCut(outgoing: $0, incoming: $1) })
+                                    .frame(height: timelineHeight)
+                                    .environment(\.layoutDirection, .leftToRight)
+                                if inspecting {
+                                    ContextSheet(metrics: EditorMetrics(topBar: 0, preview: 0, strip: 0, transport: 0, timeline: 0, sheet: 0),
+                                                 retainedPanel: retainedPanel)
+                                        .frame(height: max(0, editorHeight - timelineHeight))
+                                        .background(EditColors.bar)
+                                } else { dock }
+                            }
+                        }.frame(width: wide ? geometry.size.width * 0.48 : nil, height: editorHeight)
+                        .overlay(alignment: .bottomLeading) {
+                            if !wide && floatingCurve && !texting {
+                                FloatingCurveCard(maxWidth: min(geometry.size.width * 0.62, geometry.size.width - 32),
+                                                  maxHeight: editorHeight - 32)
+                                    .padding(16)
+                            }
+                        }
+                    }
                 }
             }
-            }
         }
-        .overlay(alignment: .top) { if texting { TextStylePopupLayer(top: 52) } }
+        .overlay(alignment: .top) { if model.textModeActive && !model.fullscreen { TextStylePopupLayer(top: 52) } }
         .background(EditColors.canvas.ignoresSafeArea())
         .onChange(of: model.primarySelection) { _ in syncLevel() }
         .onAppear(perform: syncLevel)
+        .alert(AureaText.t("editor_renomear"), isPresented: $renameOpen) {
+            TextField(AureaText.t("edt_untitled"), text: $renameDraft).accessibilityIdentifier("edit.rename.field")
+            Button(AureaText.t("common_cancel"), role: .cancel) { }
+            Button(AureaText.t("common_save")) { model.renameCurrentProject(to: renameDraft) }
+        }
+        .sheet(isPresented: $previewOptions, onDismiss: { ViewModeState.shared.columnOpen = false }) {
+            ViewModeColumn(width: 160).frame(height: 360).padding(16)
+                .presentationDetents([.height(400)])
+        }
         .sheet(item: $cut) { target in
             CutTransitionSheet(cut: target).environmentObject(model)
                 .presentationDetents([.height(180)])
@@ -88,7 +134,13 @@ struct EditModeView: View {
                 if let (url, video) = items.first { model.replaceMedia(layer: target.id, url: url, video: video) }
             }
         }
+        .fileImporter(isPresented: $pickingBetterSource, allowedContentTypes: [.movie, .video]) { result in
+            model.completeVideoSourcePicker(layer: improveSourceTarget, result: result)
+            improveSourceTarget = nil
+        }
     }
+
+    private var dockHeight: CGFloat { max(80, dockLabelSize * 2 + 48) }
 
     /// O corte escolhido manda no Dock; sem corte, volta ao nível de cima (ou
     /// fica no submenu que a pessoa abriu, como Áudio ou Texto).
@@ -105,40 +157,55 @@ struct EditModeView: View {
         }
     }
 
-    // --- Topo: ✕ · resolução · ⋯ · Exportar ------------------------------------
+    // --- Topo: voltar · projeto · resolução · mais · exportar ------------------
     private var topBar: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 4) {
             Button { model.closeProject() } label: {
-                CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 22).frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityLabel(AureaText.t("common_close"))
+                EditToolIcon(icon: .back, size: 22).frame(width: 44, height: 50).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel(AureaText.t("common_close"))
                 .accessibilityIdentifier("edit.close")
-            Spacer()
+            Text(model.projectName).font(.aurea(size: 14, weight: .semibold))
+                .lineLimit(1).truncationMode(.tail).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(-1).accessibilityIdentifier("edit.title")
             let short = min(model.compositionWidth, model.compositionHeight)
             Button { model.showProjectSettings = true } label: {
-                Text(short > 0 ? "\(short)P" : "—").font(.aurea(size: 13, weight: .bold))
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(EditColors.dockLevel, in: RoundedRectangle(cornerRadius: 8))
-            }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityIdentifier("edit.resolution")
+                HStack(spacing: 4) {
+                    Text(short > 0 ? "\(short)P" : "—").font(.aurea(size: 13, weight: .semibold))
+                    EditToolIcon(icon: .chevronDown, size: 10)
+                }.padding(.horizontal, 8).frame(height: 28)
+                    .background(AureaColors.editorRowPill, in: Capsule())
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel(AureaText.t("edit_dock_ratio"))
+                .accessibilityIdentifier("edit.resolution")
             Menu {
+                Button(AureaText.t("editor_renomear")) { renameDraft = model.projectName; renameOpen = true }
+                    .accessibilityIdentifier("edit.rename")
+                Button(AureaText.t("editor_ajustes_projeto")) { model.showProjectSettings = true }
+                Button(AureaText.t("edit_timeline")) { timelineOptions = true }
+                    .accessibilityIdentifier("edit.tools.more")
+                Button(AureaText.t("fxl_view")) { ViewModeState.shared.columnOpen = true; previewOptions = true }
+                    .accessibilityIdentifier("edit.previewControls")
+                Button(AureaText.t("deep_light_title")) { model.openAreaDeepLight(0) }
+                    .accessibilityIdentifier("edit.deepLight")
+                Button(AureaText.t(model.autoKeyTransforms ? "i18n_autokey_on" : "i18n_autokey_off")) { model.autoKeyTransforms.toggle() }
+                    .accessibilityIdentifier("edit.autokey")
                 Button(AureaText.t("ui_mode_switch_to_composition")) { model.setUiMode(AureaUiMode.composition) }
                 Button(AureaText.t(model.editMode ? "edit_magnet_on" : "edit_magnet_off")) { model.toggleEditMode() }
-                Button(AureaText.t("editor_plano_fundo")) { model.showProjectSettings = true }
-                // 0.3.1 (EditModeScreen.kt): o mesmo "Importar do After Effects" da Composição
-                // (seletor da raiz); vale a camada escolhida, ou o preset cria uma.
-                Button(AureaText.t("ae_import_menu")) {
-                    if model.status.playing != 0 { model.pause() }
-                    shell.addPicker = .aeImport
-                }.accessibilityIdentifier("edit.aeImport")
+                Button(AureaText.t("ae_project_import")) { model.pause(); shell.addPicker = .aeProjectImport }
+                    .accessibilityIdentifier("edit.aeProjectImport")
+                Button(AureaText.t("ae_import_menu")) { model.pause(); shell.addPicker = .aeImport }
+                    .accessibilityIdentifier("edit.aeImport")
             } label: {
-                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 20).frame(width: 44, height: 44).contentShape(Rectangle())
+                EditToolIcon(icon: .more, size: 22).frame(width: 44, height: 50).contentShape(Rectangle())
             }.accessibilityLabel(AureaText.t("edit_more")).accessibilityIdentifier("edit.more")
-            Button { if model.status.playing != 0 { model.pause() }; model.openExport() /* Omega adicionar (área 08, P1-12): limpa o resultado anterior */ } label: {
-                Text(AureaText.t("edit_export")).font(.aurea(size: 14, weight: .bold)).foregroundStyle(AureaColors.background)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 8))
-            }.buttonStyle(AureaPressStyle(shrink: 0.96)).accessibilityIdentifier("edit.export").padding(.leading, 4)
+            Button { model.pause(); model.openExport() } label: {
+                EditToolIcon(icon: .export, color: AureaColors.accent, size: 23)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel(AureaText.t("edit_export"))
+                .accessibilityIdentifier("edit.export")
         }
-        .padding(.horizontal, 6).frame(height: 52).foregroundStyle(AureaColors.text)
+        .padding(.horizontal, 10).frame(height: 50).foregroundStyle(AureaColors.text)
+        .background(EditColors.bar)
     }
 
     // --- Barra de reprodução: tempo · ▶ · desfazer · refazer · tela cheia ------
@@ -147,27 +214,31 @@ struct EditModeView: View {
         return ZStack {
             HStack {
                 EditClockText(fps: fps, total: model.compositionDuration)
+                    .padding(.horizontal, 8).frame(height: 28)
+                    .background(AureaColors.editorRowPill, in: Capsule())
                 Spacer()
-                barIcon(CupertinoGlyph.ArrowUturnLeft, "common_undo", enabled: model.status.canUndo != 0, id: "edit.undo") { model.undo() }
-                barIcon(CupertinoGlyph.ArrowUturnRight, "common_redo", enabled: model.status.canRedo != 0, id: "edit.redo") { model.redo() }
-                barIcon(model.fullscreen ? CupertinoGlyph.FullscreenExit : CupertinoGlyph.Fullscreen, "editor_tela_cheia", enabled: true, id: "edit.fullscreen") {
+                barIcon(.undo, "common_undo", enabled: model.status.canUndo != 0, id: "edit.undo") { model.undo() }
+                barIcon(.redo, "common_redo", enabled: model.status.canRedo != 0, id: "edit.redo") { model.redo() }
+                barIcon(model.fullscreen ? .fullscreenExit : .fullscreen, "editor_tela_cheia", enabled: true, id: "edit.fullscreen") {
                     model.fullscreen.toggle()
                 }
             }
             Button { model.playPause() } label: {
-                CupertinoGlyph.text(model.status.playing != 0 ? CupertinoGlyph.PauseFill : CupertinoGlyph.PlayFill, size: 24)
+                EditToolIcon(icon: model.status.playing != 0 ? .pause : .play, color: AureaColors.accent, size: 24)
+                    .frame(width: 40, height: 40).background(AureaColors.accentDim, in: Circle())
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(AureaPressStyle(shrink: 0.9))
+                .modifier(PlaybackShortcut(enabled: !model.textModeActive))
                 .accessibilityLabel(AureaText.t(model.status.playing != 0 ? "editor_pausar" : "editor_reproduzir"))
                 .accessibilityIdentifier("edit.play")
         }
-        .padding(.horizontal, 12).frame(height: 48).foregroundStyle(AureaColors.text)
+        .padding(.horizontal, 10).frame(height: Self.playBarHeight).foregroundStyle(AureaColors.text).background(AureaColors.editorBar)
     }
 
-    private func barIcon(_ glyph: Character, _ key: String, enabled: Bool, id: String, action: @escaping () -> Void) -> some View {
+    private func barIcon(_ icon: EditIcon, _ key: String, enabled: Bool, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            CupertinoGlyph.text(glyph, size: 20, color: enabled ? AureaColors.text : AureaColors.muted.opacity(0.4))
-                .frame(width: 40, height: 40).contentShape(Rectangle())
+            EditToolIcon(icon: icon, color: enabled ? AureaColors.text : AureaColors.muted.opacity(0.4), size: 20)
+                .frame(width: 32, height: 40).contentShape(Rectangle())
         }.buttonStyle(AureaPressStyle(shrink: 0.9)).disabled(!enabled)
             .accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(id)
     }
@@ -180,8 +251,8 @@ struct EditModeView: View {
                     if [.videoClip, .textClip, .audioClip, .otherClip].contains(level) { model.clearSelection() }
                     level = .root
                 } label: {
-                    CupertinoGlyph.text(CupertinoGlyph.ChevronBack, size: 18)
-                        .frame(width: 32, height: 58).background(EditColors.bar, in: RoundedRectangle(cornerRadius: 8))
+                    EditToolIcon(icon: .back, size: 18)
+                        .frame(width: 32, height: 58).contentShape(Rectangle())
                 }.buttonStyle(AureaPressStyle(shrink: 0.92)).padding(.leading, 10)
                     .accessibilityLabel(AureaText.t("edit_back")).accessibilityIdentifier("edit.dock.back")
             }
@@ -190,8 +261,8 @@ struct EditModeView: View {
                     ForEach(items(for: level)) { item in
                         Button(action: item.action) {
                             VStack(spacing: 6) {
-                                CupertinoGlyph.text(item.glyph, size: 24)
-                                Text(item.label).font(.aurea(size: 11)).lineLimit(1)
+                                EditToolIcon(icon: item.icon, size: 24)
+                                Text(item.label).font(.aurea(size: dockLabelSize, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
                             }.frame(minWidth: 64, minHeight: 64).padding(.horizontal, 6).contentShape(Rectangle())
                         }.buttonStyle(AureaPressStyle(shrink: 0.92))
                             .accessibilityElement(children: .ignore)
@@ -199,10 +270,14 @@ struct EditModeView: View {
                             .accessibilityIdentifier("edit.dock." + item.id)
                     }
                 }.padding(.horizontal, 6)
-            }
+            }.id(level)
         }
-        .frame(height: 76).frame(maxWidth: .infinity)
-        .background(level == .root ? EditColors.bar : EditColors.dockLevel)
+        .padding(.vertical, 4)
+        .background(EditColors.dockLevel, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(AureaColors.editorBarLine, lineWidth: 1))
+        .padding(.horizontal, 8)
+        .frame(height: dockHeight).frame(maxWidth: .infinity)
+        .background(EditColors.bar)
         .foregroundStyle(AureaColors.text)
         .accessibilityIdentifier("edit.dock")
     }
@@ -220,7 +295,10 @@ struct EditModeView: View {
     /// empilhava mais um "Ajuste"; par do EditModeScreen.kt).
     private func globalEffect() {
         let frame = model.status.playhead
-        if let empty = model.layers.first(where: { $0.adjustment && $0.effectCount == 0 && frame >= Int64($0.startFrame) && frame < Int64($0.endFrame) }) {
+        if let empty = model.layers.first(where: {
+            $0.adjustment && !$0.cutAdjustment && $0.effectCount == 0 &&
+                frame >= Int64($0.startFrame) && frame < Int64($0.endFrame)
+        }) {
             model.select(layerId: empty.id)
         } else {
             model.addAdjustmentLayer()
@@ -233,7 +311,9 @@ struct EditModeView: View {
     private func globalColor(_ kind: AureaModel.PanelKind) {
         if model.status.playing != 0 { model.pause() }
         let frame = model.status.playhead
-        if let existing = model.layers.last(where: { $0.adjustment && frame >= Int64($0.startFrame) && frame < Int64($0.endFrame) }) {
+        if let existing = model.layers.last(where: {
+            $0.adjustment && !$0.cutAdjustment && frame >= Int64($0.startFrame) && frame < Int64($0.endFrame)
+        }) {
             model.select(layerId: existing.id)
         } else {
             model.addAdjustmentLayer()
@@ -253,113 +333,131 @@ struct EditModeView: View {
         return model.layers.first { isMain($0) && frame >= Int64($0.startFrame) && frame < Int64($0.endFrame) }
     }
 
-    private func item(_ id: String, _ glyph: Character, _ key: String, _ action: @escaping () -> Void) -> EditDockItem {
-        EditDockItem(id: id, glyph: glyph, label: AureaText.t(key), action: action)
+    private func item(_ id: String, _ icon: EditIcon, _ key: String, _ action: @escaping () -> Void) -> EditDockItem {
+        EditDockItem(id: id, icon: icon, label: AureaText.t(key), action: action)
     }
 
     private func items(for level: EditDockLevel) -> [EditDockItem] {
-        let ids = model.layers.filter { model.selection.contains($0.id) }.map(\.id)
-        let split = item("split", CupertinoGlyph.Scissors, "edit_clip_split") { model.splitAtPlayhead(ids) }
-        let duplicate = item("duplicate", CupertinoGlyph.PlusSquareOnSquare, "edit_clip_duplicate") {
-            model.engine.duplicateLayers(ids.map { NSNumber(value: $0) }); model.refreshModel(force: true)
+        let ids = model.editingLayers.filter { model.editingSelection.contains($0.id) }.map(\.id)
+        let split = item("split", .razor, "edit_clip_split") { model.splitAtPlayhead(ids) }
+        let duplicate = item("duplicate", .duplicate, "edit_clip_duplicate") {
+            model.duplicateSelectedLayers(ids)
         }
-        let delete = item("delete", CupertinoGlyph.Trash, "edit_clip_delete") { model.deleteSelectedLayers() }
-        let effects = item("effects", CupertinoGlyph.Sparkles, "edit_clip_effects") { panel(.effects) }
-        let transform = item("transform", CupertinoGlyph.Move, "edit_clip_transform") { panel(.transform) }
-        let opacity = item("opacity", CupertinoGlyph.CircleLefthalfFill, "edit_clip_opacity") { panel(.appearance) }
-        let mask = item("mask", ShellGlyph.SquareSplit2x2, "edit_clip_mask") { panel(.mask) }
-        let animations = item("animations", CupertinoGlyph.WandStars, "edit_clip_animations") { panel(.presets) }
-        let filters = item("filters", CupertinoGlyph.ColorFilter, "edit_dock_filters") { if model.status.playing != 0 { model.pause() }; panel(.filters) }
-        let adjust = item("adjust", CupertinoGlyph.SliderHorizontal3, "edit_dock_adjust") { if model.status.playing != 0 { model.pause() }; panel(.adjust) }
+        let delete = item("delete", .delete, "edit_clip_delete") { model.deleteSelectedLayers() }
+        let effects = item("effects", .effects, "edit_clip_effects") { panel(.effects) }
+        let transform = item("transform", .transform, "edit_clip_transform") { panel(.transform) }
+        let opacity = item("opacity", .opacity, "edit_clip_opacity") { panel(.appearance) }
+        let mask = item("mask", .mask, "edit_clip_mask") { panel(.mask) }
+        let animations = item("animations", .presets, "edit_clip_animations") { panel(.presets) }
+        let filters = item("filters", .filters, "edit_dock_filters") { if model.status.playing != 0 { model.pause() }; panel(.filters) }
+        let adjust = item("adjust", .adjust, "edit_dock_adjust") { if model.status.playing != 0 { model.pause() }; panel(.adjust) }
         switch level {
         case .root:
             return [
-                item("edit", CupertinoGlyph.Scissors, "edit_dock_edit") {
+                item("edit", .razor, "edit_dock_edit") {
                     if let hit = clipUnderPlayhead() { model.select(layerId: hit.id) } else { model.toast = AureaText.t("edit_no_clip_here") }
                 },
-                item("audio", CupertinoGlyph.MusicNote, "edit_dock_audio") { self.level = .audio },
-                item("text", CupertinoGlyph.Textformat, "edit_dock_text") { self.level = .text },
-                item("stickers", ShellGlyph.SquareOnCircle, "edit_dock_stickers") { shell.addCategory = 0; model.openAddLayer() },
-                item("overlay", CupertinoGlyph.SquareOnSquare, "edit_dock_overlay") {
+                item("audio", .waveform, "edit_dock_audio") { self.level = .audio },
+                item("text", .text, "edit_dock_text") { self.level = .text },
+                item("effects", .effects, "edit_dock_effects") { globalEffect() },
+                item("overlay", .overlay, "edit_dock_overlay") {
                     if model.status.playing != 0 { model.pause() }
                     model.pendingOverlayImport = true
                     shell.addPicker = .gallery
                 },
+                item("captions", .captions, "edit_dock_captions") { panel(.captions) },
+                item("filters", .filters, "edit_dock_filters") { globalColor(.filters) },
+                item("adjust", .adjust, "edit_dock_adjust") { globalColor(.adjust) },
+                item("ratio", .crop, "edit_dock_ratio") { model.showProjectSettings = true },
+                item("background", .background, "edit_dock_background") { model.showProjectSettings = true },
+                item("stickers", .shapes, "edit_dock_stickers") { shell.addCategory = 0; model.openAddLayer() },
                 // 0.3.0: sequência de imagens (render do Blender com alfa) numa linha própria, no cabeçote.
-                item("sequence", CupertinoGlyph.SquareStack3dUp, "seq_dock") {
+                item("sequence", .sequence, "seq_dock") {
                     if model.status.playing != 0 { model.pause() }
                     model.pendingOverlayImport = true
                     shell.sequenceChooser = true
                 },
-                item("effects", CupertinoGlyph.Sparkles, "edit_dock_effects") { globalEffect() },
-                item("captions", CupertinoGlyph.CaptionsBubble, "edit_dock_captions") { panel(.captions) },
-                item("filters", CupertinoGlyph.ColorFilter, "edit_dock_filters") { globalColor(.filters) },
-                item("adjust", CupertinoGlyph.SliderHorizontal3, "edit_dock_adjust") { globalColor(.adjust) },
-                item("ratio", CupertinoGlyph.Crop, "edit_dock_ratio") { model.showProjectSettings = true },
-                item("background", CupertinoGlyph.Paintbrush, "edit_dock_background") { model.showProjectSettings = true },
+                item("templates", .presets, "edit_text_templates") { shell.addCategory = ShellAddCategories.textPresets; model.openAddLayer() },
             ]
         case .audio:
             return [
-                item("music", CupertinoGlyph.MusicNote2, "edit_audio_music") { if model.status.playing != 0 { model.pause() }; shell.addPicker = .audioFile },
-                item("voice", CupertinoGlyph.Mic, "edit_audio_voice") { if model.status.playing != 0 { model.pause() }; shell.voiceRecorder = true },
-                item("extract", CupertinoGlyph.Waveform, "edit_clip_extract_audio") {
+                item("music", .music, "edit_audio_music") { if model.status.playing != 0 { model.pause() }; shell.addPicker = .audioFile },
+                item("voice", .voice, "edit_audio_voice") { if model.status.playing != 0 { model.pause() }; shell.voiceRecorder = true },
+                item("extract", .extract, "edit_clip_extract_audio") {
                     guard let hit = clipUnderPlayhead() else { model.toast = AureaText.t("edit_no_clip_here"); return }
                     _ = model.engine.extractAudio(fromLayer: hit.id); model.refreshModel(force: true)
                 },
             ]
         case .text:
             return [
-                item("addText", CupertinoGlyph.Textformat, "edit_text_add") { _ = model.addText() },
-                item("autoCaptions", CupertinoGlyph.CaptionsBubble, "edit_text_auto_captions") { panel(.captions) },
-                item("templates", CupertinoGlyph.WandStars, "edit_text_templates") { shell.addCategory = ShellAddCategories.textPresets; model.openAddLayer() },
+                item("addText", .text, "edit_text_add") { _ = model.addText() },
+                item("autoCaptions", .captions, "edit_text_auto_captions") { panel(.captions) },
+                item("templates", .presets, "edit_text_templates") { shell.addCategory = ShellAddCategories.textPresets; model.openAddLayer() },
             ]
         case .videoClip:
             guard let clip = model.selectedLayer else { return [] }
             let video = clip.kind == 1
-            var list = [split, item("speed", CupertinoGlyph.Speedometer, "edit_clip_speed") { panel(.speed) }, animations, effects, filters, adjust, delete, mask]
-            if video { list.append(item("volume", CupertinoGlyph.Speaker2, "edit_clip_volume") { panel(.audio) }) }
+            var list = [split, item("speed", .speed, "edit_clip_speed") { panel(.speed) }, animations, effects, delete, mask, adjust, filters]
+            if video { list.append(item("volume", .speaker, "edit_clip_volume") { panel(.audio) }) }
             list += [transform, opacity, duplicate]
-            if clip.kind != 12 { list.append(item("replace", CupertinoGlyph.Arrow2Squarepath, "edit_clip_replace") { replaceTarget = clip }) }
+            if clip.kind != 12 { list.append(item("replace", .replace, "edit_clip_replace") { replaceTarget = clip }) }
+            if video && !clip.locked {
+                list.append(item("improveSource", .replace, "layer_improve_source") {
+                    if model.status.playing != 0 { model.pause() }
+                    improveSourceTarget = clip.id
+                    pickingBetterSource = true
+                })
+            }
             // 0.4.5: Remover fundo (vídeo/imagem): efeito + análise do clipe.
             if clip.kind == 1 || clip.kind == 2 {
-                list.append(item("bgRemove", CupertinoGlyph.PersonCropCircle, "bg_remove_action") { model.removeBackground(clip.id) })
+                list.append(item("bgRemove", .cutout, "bg_remove_action") { model.removeBackground(clip.id) })
+            }
+            if !clip.locked {
+                list.append(item("deepLight", .adjust, "deep_light_title") { model.openAreaDeepLight(clip.id) })
             }
             if video {
-                list.append(item("freeze", ShellGlyph.Snow, "edit_clip_freeze") {
+                list.append(item("freeze", .freeze, "edit_clip_freeze") {
                     let created = model.engine.freezeFrame(forLayer: clip.id, frame: Int32(clamping: model.status.playhead),
                                                            hold: Int32(max(1, model.compositionFps * 3)))
                     model.refreshModel(force: true)
                     if created >= 0 { model.select(layerId: created) }
                 })
-                list.append(item("extract", CupertinoGlyph.Waveform, "edit_clip_extract_audio") {
+                list.append(item("extract", .extract, "edit_clip_extract_audio") {
                     _ = model.engine.extractAudio(fromLayer: clip.id); model.refreshModel(force: true)
                 })
-                list.append(item("stabilize", ShellGlyph.Viewfinder, "edit_clip_stabilize") { panel(.tracking) })
+                list.append(item("stabilize", .track, "edit_clip_stabilize") { fxOpenEffectTool(.tracking, in: model) })
+                // 1.0.8: Edição automática do clipe (cortes, zoom, sons, música, voz, cor, legendas).
+                list.append(item("autoEdit", .sequence, "autoedit_title") { model.pause(); model.autoEdit.open(clip.id, model: model) })
             }
-            if isMain(clip) { list.append(item("toOverlay", CupertinoGlyph.SquareOnSquare, "edit_clip_to_overlay") { model.moveClipToOverlay(clip.id) }) }
-            else { list.append(item("toMain", CupertinoGlyph.RectangleStack, "edit_clip_to_main") { model.moveClipToMainTrack(clip.id) }) }
+            if isMain(clip) { list.append(item("toOverlay", .overlay, "edit_clip_to_overlay") { model.moveClipToOverlay(clip.id) }) }
+            else { list.append(item("toMain", .mainTrack, "edit_clip_to_main") { model.moveClipToMainTrack(clip.id) }) }
             return list
         case .textClip:
             return [
                 // Omega conteúdo (área 06, P2-15): "Editar texto" abre o MODO DE TEXTO e "Fonte"
                 // o navegador de fontes (par do EditModeScreen.kt).
-                item("editText", CupertinoGlyph.Pencil, "edit_clip_edit_text") { _ = model.openTextEdit() },
-                item("font", CupertinoGlyph.Textformat, "edit_clip_font") { FontBrowserRequest.shared.open = true },
+                item("editText", .pencil, "edit_clip_edit_text") { _ = model.openTextEdit() },
+                item("font", .font, "edit_clip_font") { FontBrowserRequest.shared.open = true },
                 animations, effects, transform, split, duplicate, delete,
             ]
         case .audioClip:
             return [
-                item("volume", CupertinoGlyph.Speaker2, "edit_clip_volume") { panel(.audio) },
-                item("speed", CupertinoGlyph.Speedometer, "edit_clip_speed") { panel(.speed) },
+                item("volume", .speaker, "edit_clip_volume") { panel(.audio) },
+                item("speed", .speed, "edit_clip_speed") { panel(.speed) },
                 effects, split, duplicate, delete,
             ]
         case .otherClip:
             // Omega conteúdo (área 06, P2-15): forma → Editar forma; vetor → Editar pontos; desenho → desenho.
             var list: [EditDockItem] = []
+            if let layer = model.selectedLayer, layer.cutAdjustment {
+                list.append(item("cutTransition", .roll, "cut_library_edit_transition") {
+                    model.transitionEditorTarget = LayerRef(id: layer.id)
+                })
+            }
             if model.selectedLayer?.kind == 5 {
-                if model.isDrawingLayer { list.append(item("editDrawing", CupertinoGlyph.Scribble, "om_draw_title") { panel(.drawing) }) }
-                else if model.isVectorLayer { list.append(item("editPoints", CupertinoGlyph.PencilOutline, "om_pts_title") { EditPointsState.shared.reset(); panel(.editPoints) }) }
-                else { list.append(item("editShape", ShellGlyph.SliderHorizontalBelowRectangle, "sh_dock_edit_shape") { panel(.shapeEdit) }) }
+                if model.isDrawingLayer { list.append(item("editDrawing", .draw, "om_draw_title") { panel(.drawing) }) }
+                else if model.isVectorLayer { list.append(item("editPoints", .vector, "om_pts_title") { EditPointsState.shared.reset(); panel(.editPoints) }) }
+                else { list.append(item("editShape", .shapeEdit, "sh_dock_edit_shape") { panel(.shapeEdit) }) }
             }
             return list + [effects, filters, adjust, transform, opacity, mask, split, duplicate, delete]
         }
@@ -420,7 +518,7 @@ struct EditTimelineData: Equatable {
     let markOut: Int64
 
     /// De cima para baixo na tela: V3, V2, V1, A1, A2, A3.
-    var lanes: [EditTrackInfo] { tracks.filter { !$0.audio }.reversed() + tracks.filter(\.audio) }
+    var lanes: [EditTrackInfo] { tracks.filter { !$0.audio } + tracks.filter(\.audio) }
 
     static func parse(_ raw: [NSNumber]) -> EditTimelineData? {
         guard raw.count >= 4 else { return nil }
@@ -453,6 +551,7 @@ enum TrackOp {
 extension AureaModel {
     @discardableResult
     func editTrackClip(_ op: UInt32, layer: Int64, frame: Int64, track: UInt32 = 0) -> Bool {
+        commitPendingCommands()
         let ok = engine.editTrackClip(op, layer: layer, frame: frame, track: track)
         if !ok { toast = AureaText.t("edit_track_blocked") }
         refreshModel(force: true)
@@ -464,9 +563,11 @@ extension AureaModel {
         refreshModel(force: true)
     }
 
-    func addEditTrack(audio: Bool) {
-        _ = engine.addEditTrack(audio: audio)
+    @discardableResult
+    func addEditTrack(audio: Bool) -> UInt32 {
+        let track = engine.addEditTrack(audio: audio)
         refreshModel(force: true)
+        return track
     }
 
     /// Tira as faixas vazias acima das três de cada tipo (o motor recusa as que têm clipe).
@@ -495,7 +596,7 @@ extension AureaModel {
 
     /// Leva a mídia recém-importada (que entrou no fim da V1) para o cabeçote. Par do Android.
     func placeImportedClips(_ ids: [Int64], from: Int64) {
-        guard uiMode != AureaUiMode.composition, editPlacement != 0 else { return }
+        guard usesEditingWorkspace, editPlacement != 0 else { return }
         let op = editPlacement == 1 ? TrackOp.moveInsert : TrackOp.move
         var frame = from
         for id in ids {
@@ -506,49 +607,121 @@ extension AureaModel {
     }
 }
 
-enum EditIcon {
-    case select, ripple, roll, razor, slip, slide, snap, markIn, markOut, lift, extract, razorAll, addVideo, addAudio, clearTracks, placeEnd, placeInsert, placeOverwrite
+enum EditIcon: Hashable {
+    case select, ripple, roll, razor, slip, slide, snap, markIn
+    case markOut, lift, extract, razorAll, addVideo, addAudio, clearTracks, placeEnd
+    case placeInsert, placeOverwrite, back, chevronDown, more, export, play, pause
+    case undo, redo, fullscreen, fullscreenExit, plus, close, start, lock
+    case unlock, eye, eyeOff, speaker, muted, text, font, captions
+    case effects, overlay, filters, adjust, crop, background, shapes, sequence
+    case presets, music, voice, waveform, speed, delete, mask, replace
+    case cutout, freeze, track, mainTrack, pencil, transform, duplicate, opacity
+    case draw, vector, shapeEdit, cube
 
-    var filled: Bool { self == .select }
+    var filled: Bool { self == .select || self == .play || self == .pause }
+    var paths: [Path] { Self.geometry[self] ?? [] }
 
-    var strokes: [[CGFloat]] {
-        switch self {
-        case .select: return [[6, 3, 6, 19.5, 10.4, 15.6, 13.2, 21.6, 15.9, 20.4, 13.1, 14.4, 19, 14.4, 6, 3]]
-        case .ripple: return [[9.5, 4, 5, 4, 5, 20, 9.5, 20], [9, 12, 20, 12], [16, 8, 20, 12, 16, 16]]
-        case .roll: return [[3, 4, 7.5, 4, 7.5, 20, 3, 20], [21, 4, 16.5, 4, 16.5, 20, 21, 20], [10, 12, 14, 12], [11.5, 9.5, 9.5, 12, 11.5, 14.5], [12.5, 9.5, 14.5, 12, 12.5, 14.5]]
-        case .razor: return [[9.1, 18, 8.84, 19.13, 8.12, 20.03, 7.08, 20.53, 5.92, 20.53, 4.88, 20.03, 4.16, 19.13, 3.9, 18, 4.16, 16.87, 4.88, 15.97, 5.92, 15.47, 7.08, 15.47, 8.12, 15.97, 8.84, 16.87, 9.1, 18], [9.1, 6, 8.84, 7.13, 8.12, 8.03, 7.08, 8.53, 5.92, 8.53, 4.88, 8.03, 4.16, 7.13, 3.9, 6, 4.16, 4.87, 4.88, 3.97, 5.92, 3.47, 7.08, 3.47, 8.12, 3.97, 8.84, 4.87, 9.1, 6], [8.7, 7.5, 20.5, 18.5], [8.7, 16.5, 20.5, 5.5]]
-        case .slip: return [[7, 4, 3, 4, 3, 20, 7, 20], [17, 4, 21, 4, 21, 20, 17, 20], [7.5, 12, 16.5, 12], [10, 9, 7, 12, 10, 15], [14, 9, 17, 12, 14, 15]]
-        case .slide: return [[8, 4, 16, 4, 16, 13, 8, 13, 8, 4], [3, 19, 21, 19], [6, 16, 3, 19, 6, 22], [18, 16, 21, 19, 18, 22]]
-        case .snap: return [[4, 4, 4, 12, 4, 12, 4.39, 14.47, 5.53, 16.7, 7.3, 18.47, 9.53, 19.61, 12, 20, 14.47, 19.61, 16.7, 18.47, 18.47, 16.7, 19.61, 14.47, 20, 12, 20, 4], [9, 4, 9, 12, 9, 12, 9.15, 12.93, 9.57, 13.76, 10.24, 14.43, 11.07, 14.85, 12, 15, 12.93, 14.85, 13.76, 14.43, 14.43, 13.76, 14.85, 12.93, 15, 12, 15, 4], [4, 4, 9, 4], [15, 4, 20, 4], [4, 8, 9, 8], [15, 8, 20, 8]]
-        case .markIn: return [[15, 3.5, 12, 3.5, 10.5, 5, 10.5, 10, 8, 12, 10.5, 14, 10.5, 19, 12, 20.5, 15, 20.5]]
-        case .markOut: return [[9, 3.5, 12, 3.5, 13.5, 5, 13.5, 10, 16, 12, 13.5, 14, 13.5, 19, 12, 20.5, 9, 20.5]]
-        case .lift: return [[12, 15, 12, 4], [8, 8, 12, 4, 16, 8], [3, 20, 9, 20], [15, 20, 21, 20]]
-        case .extract: return [[12, 15, 12, 4], [8, 8, 12, 4, 16, 8], [3, 20, 9, 20], [6.5, 17.5, 9, 20, 6.5, 22.5], [21, 20, 15, 20], [17.5, 17.5, 15, 20, 17.5, 22.5]]
-        case .razorAll: return [[3, 6, 10, 6], [14, 6, 21, 6], [3, 12, 10, 12], [14, 12, 21, 12], [3, 18, 10, 18], [14, 18, 21, 18], [12, 2.5, 12, 21.5]]
-        case .addVideo: return [[3, 7, 14.5, 7, 14.5, 17, 3, 17, 3, 7], [19, 9, 19, 15], [16, 12, 22, 12]]
-        case .addAudio: return [[3.5, 10, 3.5, 14], [7, 7, 7, 17], [10.5, 9, 10.5, 15], [14, 11, 14, 13], [19, 9, 19, 15], [16, 12, 22, 12]]
-        case .clearTracks: return [[4, 6, 20, 6], [9, 6, 9, 3.5, 15, 3.5, 15, 6], [6, 6, 7, 21, 17, 21, 18, 6]]
-        case .placeEnd: return [[3, 12, 15, 12], [11, 8, 15, 12, 11, 16], [19, 5, 19, 19]]
-        case .placeInsert: return [[3, 20, 9, 20], [15, 20, 21, 20], [12, 3, 12, 15], [8, 11, 12, 15, 16, 11]]
-        case .placeOverwrite: return [[12, 3, 12, 13], [8, 9, 12, 13, 16, 9], [3, 17, 21, 17, 21, 21, 3, 21, 3, 17]]
+    // Same 24-point artwork as Android's EditToolIcons.kt. Build each path once.
+    private static let geometry: [EditIcon: [Path]] = {
+        let strokes: [EditIcon: [[CGFloat]]] = [
+            .select: [[6, 3, 19, 13, 13, 14, 16, 20, 13, 22, 10, 16, 6, 20, 6, 3]],
+            .ripple: [[9, 4, 5, 4, 3, 6, 3, 18, 5, 20, 9, 20], [8, 12, 21, 12], [16, 7, 21, 12, 16, 17]],
+            .roll: [[3, 5, 6, 5, 6, 19, 3, 19], [21, 5, 18, 5, 18, 19, 21, 19], [12, 5, 12, 19], [9, 9, 6, 12, 9, 15], [15, 9, 18, 12, 15, 15]],
+            .razor: [[4, 4, 8, 3, 10, 6, 8, 9, 4, 8, 4, 4], [4, 16, 8, 15, 10, 18, 8, 21, 4, 20, 4, 16], [9, 8, 21, 19], [9, 16, 21, 5]],
+            .slip: [[6, 5, 3, 5, 3, 19, 6, 19], [18, 5, 21, 5, 21, 19, 18, 19], [7, 12, 17, 12], [10, 9, 7, 12, 10, 15], [14, 9, 17, 12, 14, 15]],
+            .slide: [[8, 4, 16, 4, 18, 6, 18, 11, 16, 13, 8, 13, 6, 11, 6, 6, 8, 4], [3, 19, 21, 19], [6, 16, 3, 19, 6, 22], [18, 16, 21, 19, 18, 22]],
+            .snap: [[4, 4, 9, 4, 9, 13, 12, 16, 15, 13, 15, 4, 20, 4, 20, 14, 17, 19, 12, 21, 7, 19, 4, 14, 4, 4], [4, 8, 9, 8], [15, 8, 20, 8]],
+            .markIn: [[15, 4, 9, 4, 7, 6, 7, 18, 9, 20, 15, 20], [10, 12, 20, 12], [16, 8, 20, 12, 16, 16]],
+            .markOut: [[9, 4, 15, 4, 17, 6, 17, 18, 15, 20, 9, 20], [4, 12, 14, 12], [8, 8, 4, 12, 8, 16]],
+            .lift: [[12, 15, 12, 4], [8, 8, 12, 4, 16, 8], [3, 17, 3, 20, 8, 20], [21, 17, 21, 20, 16, 20]],
+            .extract: [[12, 14, 12, 3], [8, 7, 12, 3, 16, 7], [3, 19, 9, 19], [6, 16, 9, 19, 6, 22], [21, 19, 15, 19], [18, 16, 15, 19, 18, 22]],
+            .razorAll: [[3, 5, 9, 5], [15, 5, 21, 5], [3, 12, 9, 12], [15, 12, 21, 12], [3, 19, 9, 19], [15, 19, 21, 19], [12, 3, 12, 21]],
+            .addVideo: [[4, 7, 12, 7, 14, 9, 14, 15, 12, 17, 3, 17, 3, 8, 4, 7], [19, 9, 19, 15], [16, 12, 22, 12]],
+            .addAudio: [[3, 10, 3, 14], [6, 7, 6, 17], [9, 9, 9, 15], [12, 11, 12, 13], [19, 9, 19, 15], [16, 12, 22, 12]],
+            .clearTracks: [[4, 6, 20, 6], [9, 6, 9, 3, 15, 3, 15, 6], [6, 6, 7, 19, 9, 21, 15, 21, 17, 19, 18, 6]],
+            .placeEnd: [[3, 12, 15, 12], [11, 8, 15, 12, 11, 16], [19, 5, 21, 5, 21, 19, 19, 19]],
+            .placeInsert: [[3, 20, 8, 20], [16, 20, 21, 20], [12, 3, 12, 17], [8, 13, 12, 17, 16, 13]],
+            .placeOverwrite: [[12, 3, 12, 12], [8, 8, 12, 12, 16, 8], [4, 16, 20, 16, 21, 17, 21, 20, 20, 21, 4, 21, 3, 20, 3, 17, 4, 16]],
+            .back: [[12, 5, 5, 12, 12, 19], [5, 12, 20, 12]],
+            .chevronDown: [[5, 9, 12, 16, 19, 9]],
+            .more: [[3, 12, 5, 10, 7, 12, 5, 14, 3, 12], [10, 12, 12, 10, 14, 12, 12, 14, 10, 12], [17, 12, 19, 10, 21, 12, 19, 14, 17, 12]],
+            .export: [[5, 12, 5, 19, 7, 21, 17, 21, 19, 19, 19, 12], [12, 15, 12, 3], [7, 8, 12, 3, 17, 8]],
+            .play: [[8, 4, 20, 12, 8, 20, 6, 19, 6, 5, 8, 4]],
+            .pause: [[5, 4, 8, 4, 9, 5, 9, 19, 8, 20, 5, 20, 4, 19, 4, 5, 5, 4], [16, 4, 19, 4, 20, 5, 20, 19, 19, 20, 16, 20, 15, 19, 15, 5, 16, 4]],
+            .undo: [[8, 5, 3, 10, 8, 15], [3, 10, 16, 10, 20, 14, 20, 19]],
+            .redo: [[16, 5, 21, 10, 16, 15], [21, 10, 8, 10, 4, 14, 4, 19]],
+            .fullscreen: [[4, 9, 4, 4, 9, 4], [15, 4, 20, 4, 20, 9], [20, 15, 20, 20, 15, 20], [9, 20, 4, 20, 4, 15]],
+            .fullscreenExit: [[4, 9, 9, 9, 9, 4], [15, 4, 15, 9, 20, 9], [20, 15, 15, 15, 15, 20], [9, 20, 9, 15, 4, 15]],
+            .plus: [[12, 4, 12, 20], [4, 12, 20, 12]],
+            .close: [[6, 6, 18, 18], [18, 6, 6, 18]],
+            .start: [[5, 5, 5, 19], [19, 5, 9, 12, 19, 19, 19, 5]],
+            .lock: [[6, 11, 18, 11, 20, 13, 20, 19, 18, 21, 6, 21, 4, 19, 4, 13, 6, 11], [8, 11, 8, 7, 10, 4, 14, 4, 16, 7, 16, 11], [12, 15, 12, 17]],
+            .unlock: [[6, 11, 18, 11, 20, 13, 20, 19, 18, 21, 6, 21, 4, 19, 4, 13, 6, 11], [8, 11, 8, 7, 10, 4, 14, 4, 16, 7], [12, 15, 12, 17]],
+            .eye: [[2, 12, 7, 7, 12, 5, 17, 7, 22, 12, 17, 17, 12, 19, 7, 17, 2, 12], [9, 12, 12, 9, 15, 12, 12, 15, 9, 12]],
+            .eyeOff: [[2, 12, 7, 7, 12, 5, 17, 7, 22, 12, 17, 17, 12, 19, 7, 17, 2, 12], [4, 3, 20, 21]],
+            .speaker: [[3, 9, 6, 9, 11, 5, 11, 19, 6, 15, 3, 15, 3, 9], [15, 9, 17, 12, 15, 15], [18, 6, 21, 9, 21, 15, 18, 18]],
+            .muted: [[3, 9, 6, 9, 11, 5, 11, 19, 6, 15, 3, 15, 3, 9], [15, 9, 21, 15], [21, 9, 15, 15]],
+            .text: [[4, 7, 4, 5, 20, 5, 20, 7], [12, 5, 12, 19], [9, 19, 15, 19]],
+            .font: [[3, 19, 9, 5, 15, 19], [5, 14, 13, 14], [21, 12, 17, 12, 16, 15, 16, 17, 18, 19, 21, 19, 21, 12]],
+            .captions: [[4, 5, 20, 5, 22, 7, 22, 16, 20, 18, 10, 18, 6, 21, 6, 18, 4, 18, 2, 16, 2, 7, 4, 5], [6, 10, 11, 10], [14, 10, 18, 10], [6, 14, 18, 14]],
+            .effects: [[12, 2, 14.5, 9.5, 22, 12, 14.5, 14.5, 12, 22, 9.5, 14.5, 2, 12, 9.5, 9.5, 12, 2], [19, 3, 19, 7], [17, 5, 21, 5]],
+            .overlay: [[5, 9, 15, 9, 17, 11, 17, 19, 15, 21, 5, 21, 3, 19, 3, 11, 5, 9], [8, 6, 8, 5, 10, 3, 19, 3, 21, 5, 21, 14, 20, 15]],
+            .filters: [[12, 3, 16, 7, 12, 11, 8, 7, 12, 3], [7, 11, 11, 15, 7, 19, 3, 15, 7, 11], [17, 11, 21, 15, 17, 19, 13, 15, 17, 11]],
+            .adjust: [[3, 6, 10, 6], [14, 6, 21, 6], [10, 6, 12, 4, 14, 6, 12, 8, 10, 6], [3, 12, 6, 12], [10, 12, 21, 12], [6, 12, 8, 10, 10, 12, 8, 14, 6, 12], [3, 18, 14, 18], [18, 18, 21, 18], [14, 18, 16, 16, 18, 18, 16, 20, 14, 18]],
+            .crop: [[7, 3, 7, 16, 9, 18, 21, 18], [3, 7, 15, 7, 17, 9, 17, 21]],
+            .background: [[12, 3, 21, 12, 14, 19, 10, 19, 3, 12, 12, 3], [3, 12, 21, 12], [21, 15, 19, 19, 20, 21, 22, 21, 23, 19, 21, 15]],
+            .shapes: [[5, 4, 15, 4, 17, 6, 17, 10], [9, 18, 5, 18, 3, 16, 3, 6, 5, 4], [16, 10, 22, 14, 20, 21, 12, 21, 10, 14, 16, 10]],
+            .sequence: [[4, 5, 16, 5, 18, 7, 18, 15, 16, 17, 4, 17, 2, 15, 2, 7, 4, 5], [7, 20, 20, 20, 22, 18, 22, 9], [8, 8, 13, 11, 8, 14, 8, 8]],
+            .presets: [[5, 3, 19, 3, 21, 5, 21, 19, 19, 21, 5, 21, 3, 19, 3, 5, 5, 3], [12, 6, 14, 10, 18, 12, 14, 14, 12, 18, 10, 14, 6, 12, 10, 10, 12, 6]],
+            .music: [[9, 17, 9, 5, 20, 3, 20, 14], [9, 15, 6, 14, 3, 16, 3, 19, 6, 20, 9, 18, 9, 15], [20, 12, 17, 11, 14, 13, 14, 16, 17, 17, 20, 15, 20, 12], [9, 9, 20, 7]],
+            .voice: [[10, 3, 14, 3, 16, 5, 16, 12, 14, 14, 10, 14, 8, 12, 8, 5, 10, 3], [5, 11, 5, 14, 9, 18, 15, 18, 19, 14, 19, 11], [12, 18, 12, 21], [8, 21, 16, 21]],
+            .waveform: [[2, 12, 5, 12, 7, 7, 10, 18, 13, 4, 16, 20, 18, 12, 22, 12]],
+            .speed: [[4, 18, 3, 14, 5, 8, 9, 4, 15, 4, 19, 8, 21, 14, 20, 18, 4, 18], [10, 14, 16, 8]],
+            .delete: [[4, 6, 20, 6], [8, 6, 9, 3, 15, 3, 16, 6], [6, 6, 7, 19, 9, 21, 15, 21, 17, 19, 18, 6], [10, 10, 10, 16], [14, 10, 14, 16]],
+            .mask: [[5, 3, 19, 3, 21, 5, 21, 19, 19, 21, 5, 21, 3, 19, 3, 5, 5, 3], [9, 9, 15, 9, 15, 15, 9, 15, 9, 9], [3, 13, 8, 8], [4, 20, 9, 15], [13, 21, 21, 13]],
+            .replace: [[4, 10, 4, 7, 7, 4, 19, 4], [15, 1, 19, 4, 15, 8], [20, 14, 20, 17, 17, 20, 5, 20], [9, 16, 5, 20, 9, 23]],
+            .cutout: [[3, 8, 3, 4, 7, 4], [17, 4, 21, 4, 21, 8], [21, 16, 21, 20, 17, 20], [7, 20, 3, 20, 3, 16], [9, 15, 9, 12, 12, 8, 15, 12, 15, 15, 12, 17, 9, 15]],
+            .freeze: [[12, 2, 12, 22], [3, 7, 21, 17], [3, 17, 21, 7], [9, 4, 12, 7, 15, 4], [9, 20, 12, 17, 15, 20], [4, 10, 8, 10, 7, 6], [20, 14, 16, 14, 17, 18], [4, 14, 8, 14, 7, 18], [20, 10, 16, 10, 17, 6]],
+            .track: [[3, 8, 3, 3, 8, 3], [16, 3, 21, 3, 21, 8], [21, 16, 21, 21, 16, 21], [8, 21, 3, 21, 3, 16], [7, 12, 12, 7, 17, 12, 12, 17, 7, 12]],
+            .mainTrack: [[3, 5, 21, 5], [3, 10, 12, 10, 14, 12, 14, 17, 12, 19, 3, 19, 3, 10], [18, 14, 22, 14], [20, 12, 22, 14, 20, 16]],
+            .pencil: [[4, 15, 15, 4, 17, 3, 21, 7, 20, 9, 9, 20, 3, 21, 4, 15], [14, 5, 19, 10]],
+            .transform: [[12, 2, 12, 22], [2, 12, 22, 12], [9, 5, 12, 2, 15, 5], [9, 19, 12, 22, 15, 19], [5, 9, 2, 12, 5, 15], [19, 9, 22, 12, 19, 15]],
+            .duplicate: [[8, 9, 19, 9, 21, 11, 21, 19, 19, 21, 8, 21, 6, 19, 6, 11, 8, 9], [3, 15, 3, 5, 5, 3, 16, 3, 18, 5], [13.5, 12, 13.5, 18], [10.5, 15, 16.5, 15]],
+            .opacity: [[12, 3, 17, 5, 21, 10, 21, 14, 17, 19, 12, 21, 7, 19, 3, 14, 3, 10, 7, 5, 12, 3, 12, 21], [6, 15, 12, 9], [5, 10, 10, 5], [9, 19, 12, 16]],
+            .draw: [[3, 16, 7, 5, 10, 4, 10, 9, 6, 17, 8, 20, 14, 14, 16, 13, 17, 16, 16, 19, 18, 20, 22, 17]],
+            .vector: [[5, 19, 11, 6, 19, 13], [3, 19, 5, 17, 7, 19, 5, 21, 3, 19], [9, 6, 11, 4, 13, 6, 11, 8, 9, 6], [17, 13, 19, 11, 21, 13, 19, 15, 17, 13]],
+            .shapeEdit: [[5, 4, 17, 4, 19, 6, 19, 11, 17, 13, 5, 13, 3, 11, 3, 6, 5, 4], [3, 19, 10, 19], [14, 19, 21, 19], [10, 19, 12, 17, 14, 19, 12, 21, 10, 19]],
+            .cube: [[12, 2, 21, 7, 21, 17, 12, 22, 3, 17, 3, 7, 12, 2], [3, 7, 12, 12, 21, 7], [12, 12, 12, 22]],
+        ]
+        var paths: [EditIcon: [Path]] = [:]
+        for (icon, segments) in strokes {
+            paths[icon] = segments.map { points in
+                var path = Path()
+                path.move(to: CGPoint(x: points[0], y: points[1]))
+                for i in stride(from: 2, to: points.count, by: 2) {
+                    path.addLine(to: CGPoint(x: points[i], y: points[i + 1]))
+                }
+                if icon.filled { path.closeSubpath() }
+                return path
+            }
         }
-    }
+        return paths
+    }()
 }
 
-private struct EditToolIcon: View {
+struct EditToolIcon: View {
     let icon: EditIcon
-    let color: Color
+    var color: Color = AureaColors.text
     var size: CGFloat = 22
 
     var body: some View {
         Canvas { context, canvasSize in
             let k = canvasSize.width / 24
-            for points in icon.strokes {
-                var path = Path()
-                path.move(to: CGPoint(x: points[0] * k, y: points[1] * k))
-                for i in stride(from: 2, to: points.count - 1, by: 2) { path.addLine(to: CGPoint(x: points[i] * k, y: points[i + 1] * k)) }
-                if icon.filled { context.fill(path, with: .color(color)) }
-                else { context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.7 * k, lineCap: .round, lineJoin: .round)) }
+            var scaled = context
+            scaled.scaleBy(x: k, y: k)
+            for path in icon.paths {
+                if icon.filled { scaled.fill(path, with: .color(color)) }
+                else { scaled.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)) }
             }
         }
         .frame(width: size, height: size)
@@ -575,15 +748,100 @@ private enum EditPalette {
     static func hex(_ value: UInt32) -> Color {
         Color(red: Double((value >> 16) & 255) / 255, green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
     }
-    static let lane = hex(0x17191E), head = hex(0x20232A), rulerBg = hex(0x101114), tick = hex(0x5B606B), separator = hex(0x3A3E47)
+    static let lane = hex(0x0D0F12), head = hex(0x08090B), rulerBg = hex(0x08090B), tick = hex(0x5B606B), separator = hex(0x3A3E47)
     static let video = hex(0x1F6F8B), videoTop = hex(0x17566C), overlay = hex(0x7A2FA8), overlayTop = hex(0x5E2482)
     static let adjustment = hex(0xD016C4), adjustmentTop = hex(0xA30F99), audio = hex(0x2F6A23), audioWave = hex(0x9FE08A)
-    static let linked = hex(0x17465A), linkedWave = hex(0x67C4F2), playhead = hex(0x4EA8F2), snap = hex(0xFFD54A), cut = hex(0xE8EDF5)
+    static let linked = hex(0x17465A), linkedWave = hex(0x67C4F2), snap = hex(0xFFD54A), cut = hex(0xE8EDF5)
+    static var playhead: Color { AureaColors.accent }
 }
 
 private struct LaneClip {
     let row: LayerItem
     let virtual: Bool
+}
+
+private func firstEditIndex(_ count: Int, matching: (Int) -> Bool) -> Int {
+    var low = 0, high = count
+    while low < high {
+        let middle = low + (high - low) / 2
+        if matching(middle) { high = middle } else { low = middle + 1 }
+    }
+    return low
+}
+
+private func visibleEditLanes(_ count: Int, ruler: CGFloat, laneHeight: CGFloat, gap: CGFloat,
+                              scroll: CGFloat, height: CGFloat) -> Range<Int> {
+    let pitch = laneHeight + gap
+    let first = firstEditIndex(count) { CGFloat($0) * pitch + laneHeight > scroll }
+    let last = firstEditIndex(count) { ruler + CGFloat($0) * pitch >= scroll + height }
+    return min(first, last)..<last
+}
+
+// A clip can overlap other clips. Index the maximum end up to each start so
+// an older clip extending into the viewport can't be dropped by the search.
+private struct EditLaneClips: RandomAccessCollection {
+    private let clips: [LaneClip]
+    private let prefixEnds: [Int32]
+    var startIndex: Int { clips.startIndex }
+    var endIndex: Int { clips.endIndex }
+    func index(after i: Int) -> Int { i + 1 }
+    func index(before i: Int) -> Int { i - 1 }
+    subscript(index: Int) -> LaneClip { clips[index] }
+
+    init(_ clips: [LaneClip]) {
+        self.clips = clips
+        var end = Int32.min
+        prefixEnds = clips.map { clip in
+            end = Swift.max(end, clip.row.endFrame)
+            return end
+        }
+    }
+
+    func candidates(from: CGFloat, to: CGFloat) -> Range<Int> {
+        let first = firstEditIndex(count) { CGFloat(prefixEnds[$0]) >= from }
+        let last = firstEditIndex(count) { CGFloat(clips[$0].row.startFrame) > to }
+        return Swift.min(first, last)..<last
+    }
+}
+
+@MainActor private final class EditTimelineLaneCache {
+    private var owner: ObjectIdentifier?
+    private var generation: UInt64?
+    private var anchor: Int64?
+    private var revealedTrack: UInt32?
+    private var presentation: (data: EditTimelineData, clips: [EditLaneClips])?
+
+    func resolve(_ model: AureaModel, revealedTrack: UInt32?) -> (data: EditTimelineData, clips: [EditLaneClips])? {
+        if owner == ObjectIdentifier(model), generation == model.editLaneGeneration,
+           anchor == model.mainTrackAnchor, self.revealedTrack == revealedTrack {
+            return presentation
+        }
+        owner = ObjectIdentifier(model)
+        generation = model.editLaneGeneration
+        anchor = model.mainTrackAnchor
+        self.revealedTrack = revealedTrack
+        guard let raw = model.editTimeline else { presentation = nil; return nil }
+
+        let used = Set(model.layers.map(\.trackId)).union(raw.linkedAudio.values)
+        let main = model.layers.first { $0.id == model.mainTrackAnchor }?.trackId ?? raw.tracks.first { !$0.audio }?.id
+        let tracks = raw.tracks.filter { used.contains($0.id) || $0.id == main || $0.id == revealedTrack }
+        let ordered = tracks.filter { $0.id == main }
+            + Array(tracks.filter { !$0.audio && $0.id != main }.reversed())
+            + tracks.filter(\.audio)
+        let data = EditTimelineData(tracks: ordered, linkedAudio: raw.linkedAudio, markIn: raw.markIn, markOut: raw.markOut)
+        let byTrack = Dictionary(grouping: model.layers, by: \.trackId)
+        var linkedByTrack: [UInt32: [LayerItem]] = [:]
+        for row in model.layers {
+            if let track = raw.linkedAudio[row.id] { linkedByTrack[track, default: []].append(row) }
+        }
+        let clips = data.lanes.map { lane in
+            let real = (byTrack[lane.id] ?? []).map { LaneClip(row: $0, virtual: false) }
+            let linked = lane.audio ? (linkedByTrack[lane.id] ?? []).map { LaneClip(row: $0, virtual: true) } : []
+            return EditLaneClips((real + linked).sorted { $0.row.startFrame < $1.row.startFrame })
+        }
+        presentation = (data, clips)
+        return presentation
+    }
 }
 
 private enum EditDragKind { case trimIn, trimOut, move, slip, slide, audioLane }
@@ -612,65 +870,63 @@ private func snapFrame(_ frame: Int32, _ targets: [Int32], reach: CGFloat) -> In
 private struct EditTimelineView: View {
     @EnvironmentObject private var model: AureaModel
     let compact: Bool
+    @Binding var showMore: Bool
     let onAddMedia: () -> Void
     var onTransition: (Int64, Int64) -> Void = { _, _ in }
     @State private var tool = EditToolKind.select
     @State private var snap = true
-    @State private var showMore = false
+    @State private var revealedTrack: UInt32?
+    @State private var laneCache = EditTimelineLaneCache()
 
     var body: some View {
-        VStack(spacing: 0) {
-            toolStrip
-            if let data = model.editTimeline {
-                EditTimelineBody(clock: model.playheadClock, data: data, tool: tool, snap: snap, compact: compact, onTransition: onTransition)
-            } else {
-                Spacer(minLength: 0)
-            }
+        Group {
+            if let presentation = laneCache.resolve(model, revealedTrack: revealedTrack) {
+                EditTimelineBody(clock: model.playheadClock, data: presentation.data, clips: presentation.clips, tool: tool, snap: snap, compact: compact,
+                                 onAddMedia: onAddMedia, onTransition: onTransition)
+            } else { Color.clear }
         }
         .background(EditColors.canvas)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(AureaText.t("edit_timeline"))
         .accessibilityIdentifier("edit.timeline")
-    }
-
-    /// A linha fixa: mídia, as seis ferramentas num grupo só, encaixe e o resto no "⋯".
-    private var toolStrip: some View {
-        HStack(spacing: 0) {
-            Button(action: onAddMedia) {
-                CupertinoGlyph.text(CupertinoGlyph.Plus, size: 18, color: .black)
-                    .frame(width: 34, height: 34).background(model.editPlacement != 0 ? AureaColors.accent : Color.white, in: RoundedRectangle(cornerRadius: 9))
-            }.buttonStyle(AureaPressStyle(shrink: 0.9))
-                .accessibilityLabel(AureaText.t("edit_add_media")).accessibilityIdentifier("edit.add")
-            HStack(spacing: 0) {
-                ForEach(EditToolKind.allCases, id: \.self) { kind in
-                    toolButton(kind.icon, key: kind.key, id: "edit.tool.\(kind.rawValue)", on: kind == tool) { tool = kind }
-                }
-            }
-            .padding(2).background(EditColors.dockLevel, in: RoundedRectangle(cornerRadius: 10)).padding(.leading, 8)
-            Spacer(minLength: 0)
-            toolButton(.snap, key: "edit_snap", id: "edit.snap", on: snap) { snap.toggle() }
-            Button { showMore = true } label: {
-                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 20).foregroundStyle(AureaColors.text).frame(width: 36, height: 36).contentShape(Rectangle())
-            }.buttonStyle(AureaPressStyle(shrink: 0.92))
-                .accessibilityLabel(AureaText.t("edit_more")).accessibilityIdentifier("edit.tools.more")
+        .sheet(isPresented: $showMore) {
+            ScrollView { moreSheet }.presentationDetents([.medium, .large])
         }
-        .padding(.horizontal, 8).frame(height: 44).background(EditColors.bar)
-        .sheet(isPresented: $showMore) { moreSheet.presentationDetents([.height(340)]) }
-    }
-
-    private func toolButton(_ icon: EditIcon, key: String, id: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            EditToolIcon(icon: icon, color: on ? AureaColors.accent : AureaColors.text)
-                .frame(width: 36, height: 34).background(on ? AureaColors.accentDim : Color.clear, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
-        }.buttonStyle(AureaPressStyle(shrink: 0.92))
-            .accessibilityLabel(AureaText.t(key))
-            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-            .accessibilityIdentifier(id)
     }
 
     /// O que não é ferramenta de arrasto, em três grupos.
     private var moreSheet: some View {
         VStack(alignment: .leading, spacing: 14) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                ForEach(EditToolKind.allCases, id: \.self) { kind in
+                    moreTile(kind.icon, key: kind.key, id: "edit.tool.\(kind.rawValue)", on: kind == tool) { tool = kind }
+                }
+                moreTile(.snap, key: "edit_snap", id: "edit.snap", on: snap) { snap.toggle() }
+                moreTile(.ripple, key: model.editMode ? "edit_magnet_on" : "edit_magnet_off", id: "edit.magnet", on: model.editMode) { model.toggleEditMode() }
+            }
+            if let tracks = model.editTimeline?.tracks {
+                ForEach(tracks) { track in
+                    Menu {
+                        Button(AureaText.t("edit_track_target", track.label)) {
+                            revealedTrack = track.id
+                            model.setEditTrackFlag(track.id, flag: 3, on: !track.target)
+                            showMore = false
+                        }
+                            .accessibilityIdentifier("edit.track.\(track.label).target")
+                        Button(AureaText.t("edit_track_lock")) { model.setEditTrackFlag(track.id, flag: 0, on: !track.locked) }
+                            .accessibilityIdentifier("edit.track.\(track.label).lock")
+                        Button(AureaText.t(track.audio ? "edit_track_mute" : "edit_track_visible")) { model.setEditTrackFlag(track.id, flag: 1, on: !track.muted) }
+                            .accessibilityIdentifier("edit.track.\(track.label).\(track.audio ? "mute" : "visible")")
+                        if track.audio {
+                            Button(AureaText.t("edit_track_solo")) { model.setEditTrackFlag(track.id, flag: 2, on: !track.solo) }
+                                .accessibilityIdentifier("edit.track.\(track.label).solo")
+                        }
+                    } label: {
+                        HStack { Text(track.label); Spacer(); EditToolIcon(icon: .more, size: 16) }
+                            .font(.aurea(size: 13)).padding(.horizontal, 12).frame(minHeight: 44)
+                    }.accessibilityIdentifier("edit.track.\(track.label).menu")
+                }
+            }
             moreSection("edit_section_marks") {
                 moreTile(.markIn, key: "edit_mark_in", id: "edit.markIn") { model.toggleEditMark(0) }
                 moreTile(.markOut, key: "edit_mark_out", id: "edit.markOut") { model.toggleEditMark(1) }
@@ -679,8 +935,8 @@ private struct EditTimelineView: View {
             }
             moreSection("edit_section_tracks") {
                 moreTile(.razorAll, key: "edit_razor_all", id: "edit.razorAll") { model.razorAllAtPlayhead() }
-                moreTile(.addVideo, key: "edit_add_video_track", id: "edit.addVideoTrack") { model.addEditTrack(audio: false) }
-                moreTile(.addAudio, key: "edit_add_audio_track", id: "edit.addAudio") { model.addEditTrack(audio: true) }
+                moreTile(.addVideo, key: "edit_add_video_track", id: "edit.addVideoTrack") { revealedTrack = model.addEditTrack(audio: false) }
+                moreTile(.addAudio, key: "edit_add_audio_track", id: "edit.addAudio") { revealedTrack = model.addEditTrack(audio: true) }
                 moreTile(.clearTracks, key: "edit_remove_empty_tracks", id: "edit.clearTracks") { model.removeEmptyEditTracks() }
             }
             moreSection("edit_section_placement") {
@@ -719,17 +975,22 @@ private struct EditTimelineView: View {
 
 private struct EditTimelineBody: View {
     @EnvironmentObject private var model: AureaModel
+    @EnvironmentObject private var shell: ShellPresentation
     let clock: PlayheadClock
     let data: EditTimelineData
+    let clips: [EditLaneClips]
     let tool: EditToolKind
     let snap: Bool
     let compact: Bool
+    let onAddMedia: () -> Void
     let onTransition: (Int64, Int64) -> Void
 
+    @State private var viewportWidth: CGFloat = 0
+    @State private var mainAudio: [Int64: Bool] = [:]
+    @State private var scrubStart: CGFloat = 0
     @State private var pxPerSecond: CGFloat = 72
     @State private var zoomStart: CGFloat?
-    @State private var zoomAnchor: CGFloat?
-    @State private var scrollFrames: CGFloat = -8
+    @State private var scrollFrames: CGFloat = 0
     @State private var scrollY: CGFloat = 0
     @State private var drag: ClipDrag?
     @State private var gestureStart: CGPoint?
@@ -740,55 +1001,121 @@ private struct EditTimelineBody: View {
     @State private var thumbs = TimelineThumbStrip()
     @State private var waves = EditWaveCache()
 
-    private let headW: CGFloat = 98, rulerH: CGFloat = 26, gap: CGFloat = 1, edge: CGFloat = 13, slop: CGFloat = 6
-    private var laneH: CGFloat { compact ? 34 : 44 }
+    private let headW: CGFloat = 0, rulerH: CGFloat = 20, gap: CGFloat = 6, edge: CGFloat = 13, slop: CGFloat = 6
+    private var laneH: CGFloat { compact ? 40 : 50 }
     private var fps: Double { max(model.compositionFps, 1) }
     private var pxPerFrame: CGFloat { pxPerSecond / CGFloat(fps) }
     private var lanes: [EditTrackInfo] { data.lanes }
     private func laneTop(_ index: Int) -> CGFloat { rulerH + CGFloat(index) * (laneH + gap) }
-    private var contentBottom: CGFloat { rulerH + CGFloat(lanes.count) * (laneH + gap) }
-
-    private var laneClips: [[LaneClip]] {
-        let byTrack = Dictionary(grouping: model.layers, by: \.trackId)
-        return lanes.map { lane in
-            let real = (byTrack[lane.id] ?? []).map { LaneClip(row: $0, virtual: false) }
-            let linked = lane.audio ? model.layers.filter { data.linkedAudio[$0.id] == lane.id }.map { LaneClip(row: $0, virtual: true) } : []
-            return (real + linked).sorted { $0.row.startFrame < $1.row.startFrame }
-        }
+    private var missingAudio: Bool { !model.layers.contains { $0.kind == 3 } && data.linkedAudio.isEmpty }
+    private var missingText: Bool { !model.layers.contains { $0.kind == 4 } }
+    private var contentBottom: CGFloat { rulerH + CGFloat(lanes.count) * (laneH + gap) + (missingAudio ? 36 : 0) + (missingText ? 36 : 0) }
+    private var inlineAddLanes: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if missingAudio {
+                Button { model.pause(); shell.addPicker = .audioFile } label: {
+                    Label { Text(AureaText.t("edit_add_audio_lane")) } icon: { EditToolIcon(icon: .plus, color: AureaColors.muted, size: 14) }.font(.aurea(size: 12)).frame(minHeight: 32)
+                }.accessibilityIdentifier("edit.inline.audio")
+            }
+            if missingText {
+                Button { model.pause(); _ = model.addText() } label: {
+                    Label { Text(AureaText.t("edit_text_add")) } icon: { EditToolIcon(icon: .plus, color: AureaColors.muted, size: 14) }.font(.aurea(size: 12)).frame(minHeight: 32)
+                }.accessibilityIdentifier("edit.inline.text")
+            }
+        }.buttonStyle(.plain).foregroundStyle(AureaColors.muted).padding(.horizontal, 8)
+            .frame(width: max(160, viewportWidth / 2), alignment: .leading)
     }
 
-    private func frameAt(_ x: CGFloat) -> CGFloat { scrollFrames + (x - headW) / pxPerFrame }
+    private func refreshMainAudio() {
+        let anchor = model.layers.first { $0.id == model.mainTrackAnchor }
+        guard let main = anchor?.trackId ?? data.tracks.first(where: { !$0.audio })?.id else {
+            if !mainAudio.isEmpty { mainAudio = [:] }
+            return
+        }
+        var next: [Int64: Bool] = [:]
+        for row in model.layers {
+            guard anchor?.id == row.id || (main != 0 && row.trackId == main),
+                  row.kind == 1 || row.kind == 3,
+                  let detail = model.engine.layerDetail(row.id) else { continue }
+            let flags = (detail["audioFlags"] as? NSNumber)?.uint32Value ?? 0
+            if flags & 4 != 0 { next[row.id] = flags & 1 != 0 }
+        }
+        if mainAudio != next { mainAudio = next }
+    }
+    private var sequencePrefixWidth: CGFloat { mainAudio.isEmpty ? 50 : 86 }
+    private var sequenceStart: some View {
+        let audio = mainAudio
+        let muted = !audio.isEmpty && audio.values.allSatisfy { $0 }
+        return HStack(spacing: 4) {
+            if !audio.isEmpty {
+                Button {
+                    model.beginGesture("main audio mute")
+                    model.mutate { core in for id in audio.keys { core.setLayer(id, audioMuted: !muted) } }
+                    model.endGesture(); model.refreshModel(force: true)
+                } label: {
+                    EditToolIcon(icon: muted ? .muted : .speaker, size: 18)
+                        .frame(width: 32, height: 50).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(AureaText.t(muted ? "edit_mobile_main_audio_unmute" : "edit_mobile_main_audio_mute"))
+                    .accessibilityIdentifier("edit.mainAudio")
+            }
+            Button { model.pause(); model.seek(toFrame: 0); scrollFrames = 0 } label: {
+                VStack(spacing: 4) {
+                    EditToolIcon(icon: .start, size: 16)
+                    Text(AureaText.t("panel_inicio")).font(.aurea(size: 10)).lineLimit(1)
+                }.frame(width: 50, height: 50).background(EditColors.bar, in: RoundedRectangle(cornerRadius: 5))
+            }.buttonStyle(.plain).accessibilityLabel(AureaText.t("edit_mobile_sequence_start")).accessibilityIdentifier("edit.sequenceStart")
+        }.foregroundStyle(AureaColors.text)
+    }
+
+    private func frameAt(_ x: CGFloat) -> CGFloat { scrollFrames + (x - viewportWidth / 2) / pxPerFrame }
     private func maxScroll(_ height: CGFloat) -> CGFloat { height > 0 ? max(0, contentBottom - height) : 0 }
+    private func clampedScroll(_ offset: CGFloat, width: CGFloat) -> CGFloat {
+        let viewport = width - headW
+        guard offset.isFinite, viewport.isFinite, pxPerFrame.isFinite, viewport > 0, pxPerFrame > 0 else { return 0 }
+        let lastOffset = max(0, CGFloat(model.compositionDuration))
+        return min(max(0, offset), lastOffset)
+    }
 
     var body: some View {
         GeometryReader { geometry in
-            let clips = laneClips
             let size = geometry.size
+            let firstFrame = scrollFrames + (headW - size.width / 2) / pxPerFrame
+            let lastFrame = scrollFrames + size.width / 2 / pxPerFrame
+            let visible = visibleEditLanes(lanes.count, ruler: rulerH, laneHeight: laneH, gap: gap, scroll: scrollY, height: size.height)
             ZStack(alignment: .topLeading) {
                 EditLanesCanvas(clock: clock, data: data, lanes: lanes, clips: clips, drag: drag, pxPerFrame: pxPerFrame, scrollFrames: scrollFrames,
-                                scrollY: scrollY, headW: headW, rulerH: rulerH, laneH: laneH, gap: gap, fps: fps, thumbs: thumbs, waves: waves) { frame in
+                                scrollY: scrollY, centerX: size.width / 2, headW: headW, rulerH: rulerH, laneH: laneH, gap: gap, fps: fps, thumbs: thumbs, waves: waves) { frame in
                     follow(frame: frame, width: size.width)
                 }
                 .frame(width: size.width, height: size.height)
                 .contentShape(Rectangle())
-                .gesture(touchGesture(clips: clips, height: size.height))
-                .simultaneousGesture(zoomGesture)
+                .gesture(touchGesture(clips: clips, height: size.height, width: size.width))
+                .simultaneousGesture(zoomGesture(width: size.width))
 
-                ForEach(lanes.indices, id: \.self) { index in
-                    trackHead(lanes[index]).frame(width: headW, height: laneH).background(EditPalette.head)
-                        .offset(y: laneTop(index) - scrollY)
-                        .opacity(laneTop(index) - scrollY + laneH <= rulerH ? 0 : 1)
-                }
-                // O canto da régua diz qual ferramenta está ativa: a barra é só de ícones.
-                Text(AureaText.t(tool.key)).font(.aurea(size: 11, weight: .semibold)).lineLimit(1).foregroundStyle(AureaColors.accent)
-                    .frame(width: headW, height: rulerH).background(EditPalette.rulerBg)
-
+                inlineAddLanes
+                    .offset(x: size.width / 2 - scrollFrames * pxPerFrame, y: rulerH + CGFloat(lanes.count) * (laneH + gap) - scrollY)
+                sequenceStart
+                    .offset(x: size.width / 2 - scrollFrames * pxPerFrame - sequencePrefixWidth, y: rulerH + 2 - scrollY)
+                Button(action: onAddMedia) {
+                    EditToolIcon(icon: .plus, color: AureaColors.onAction, size: 20)
+                        .frame(width: 36, height: 36).background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 12))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(AureaText.t("edit_add_media"))
+                    .accessibilityIdentifier("edit.add")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.trailing, 4).padding(.top, rulerH + max(0, (laneH - 44) / 2))
                 // Alvos do leitor de tela: não interceptam toque, só dão nome e ação ao clipe.
-                ForEach(lanes.indices, id: \.self) { index in
-                    ForEach(clips[index].filter { !$0.virtual }, id: \.row.id) { clip in
+                ForEach(visible, id: \.self) { index in
+                    let candidates = clips[index].candidates(from: firstFrame, to: lastFrame)
+                    ForEach(clips[index][candidates].filter {
+                        !$0.virtual && CGFloat($0.row.endFrame) > firstFrame && CGFloat($0.row.startFrame) < lastFrame
+                    }, id: \.row.id) { clip in
+                        let left = size.width / 2 + (CGFloat(clip.row.startFrame) - scrollFrames) * pxPerFrame
+                        let right = size.width / 2 + (CGFloat(clip.row.endFrame) - scrollFrames) * pxPerFrame
                         Color.clear
-                            .frame(width: max(1, CGFloat(clip.row.endFrame - clip.row.startFrame) * pxPerFrame), height: laneH)
-                            .offset(x: headW + (CGFloat(clip.row.startFrame) - scrollFrames) * pxPerFrame, y: max(rulerH, laneTop(index) - scrollY))
+                            .frame(width: max(0, min(size.width, right) - max(headW, left)), height: laneH)
+                            .offset(x: max(headW, left), y: max(rulerH, laneTop(index) - scrollY))
                             .allowsHitTesting(false)
                             .accessibilityElement()
                             .accessibilityLabel(model.selection.contains(clip.row.id) ? AureaText.t("edit_clip_selected", clip.row.name) : clip.row.name)
@@ -797,26 +1124,41 @@ private struct EditTimelineBody: View {
                             .accessibilityIdentifier("edit.clip.\(clip.row.id)")
                     }
                 }
-                if model.layers.isEmpty {
-                    Text(AureaText.t("edit_empty_hint")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                        .offset(x: headW + 12, y: rulerH + 12).allowsHitTesting(false)
-                }
             }
             .clipped()
+            .accessibilityScrollAction { edge in
+                if edge == .top || edge == .bottom {
+                    let distance = max(laneH, size.height - rulerH - laneH)
+                    scrollY = min(max(0, scrollY + (edge == .bottom ? distance : -distance)), maxScroll(size.height))
+                } else {
+                    let distance = max(1, (size.width - headW) / pxPerFrame * 0.8)
+                    let next = clampedScroll(scrollFrames + (edge == .trailing ? distance : -distance), width: size.width)
+                    if next != scrollFrames {
+                        model.pause()
+                        scrollFrames = next
+                        model.seek(toFrame: Int64(next.rounded()))
+                    }
+                }
+            }
+            .onAppear { viewportWidth = size.width; scrollFrames = clampedScroll(CGFloat(clock.frame), width: size.width); refreshMainAudio() }
+            .onChange(of: model.status.modelRevision) { _ in refreshMainAudio() }
+            .onChange(of: model.mainTrackAnchor) { _ in refreshMainAudio() }
+            .onChange(of: model.layers) { _ in refreshMainAudio() }
+            .onChange(of: data.tracks) { _ in refreshMainAudio() }
             .onChange(of: model.primarySelection) { _ in reveal(clips: clips, height: size.height) }
             .onChange(of: size.height) { h in reveal(clips: clips, height: h) }
+            .onChange(of: size.width) { width in viewportWidth = width; scrollFrames = clampedScroll(scrollFrames, width: width) }
+            .onChange(of: model.compositionDuration) { _ in scrollFrames = clampedScroll(scrollFrames, width: size.width) }
         }
     }
 
-    /// Tocando, o cabeçote nunca sai da tela: a vista vira a página, como no Premiere.
+    /// Playback and scrubbing share the absolute frame under the center line.
     private func follow(frame: Int64, width: CGFloat) {
-        guard drag == nil, !scrubbing, width > headW else { return }
-        let visible = (width - headW) / pxPerFrame
-        let f = CGFloat(frame)
-        if f < scrollFrames || f > scrollFrames + visible * 0.92 { scrollFrames = f - visible * 0.08 }
+        guard drag == nil, gestureStart == nil else { return }
+        scrollFrames = clampedScroll(CGFloat(frame), width: width)
     }
 
-    private func reveal(clips: [[LaneClip]], height: CGFloat) {
+    private func reveal(clips: [EditLaneClips], height: CGFloat) {
         guard height > 0, let id = model.primarySelection,
               let index = clips.firstIndex(where: { $0.contains { $0.row.id == id && !$0.virtual } }) else { return }
         let top = laneTop(index) - scrollY
@@ -826,7 +1168,7 @@ private struct EditTimelineBody: View {
         if next != scrollY { scrollY = next }
     }
 
-    private var zoomGesture: some Gesture {
+    private func zoomGesture(width: CGFloat) -> some Gesture {
         MagnificationGesture()
             .onChanged { scale in
                 if zoomStart == nil {
@@ -834,43 +1176,48 @@ private struct EditTimelineBody: View {
                     longPress?.cancel(); longPress = nil
                     drag = nil
                     gestureMoved = true
-                    zoomAnchor = gestureStart.map { frameAt($0.x) }
                 }
                 pxPerSecond = min(max((zoomStart ?? pxPerSecond) * scale, 4.5), 1200)
-                if let anchor = zoomAnchor, let start = gestureStart { scrollFrames = anchor - (start.x - headW) / pxPerFrame }
+                scrollFrames = clampedScroll(scrollFrames, width: width)
             }
-            .onEnded { _ in zoomStart = nil; zoomAnchor = nil }
+            .onEnded { _ in zoomStart = nil }
     }
 
-    private func touchGesture(clips: [[LaneClip]], height: CGFloat) -> some Gesture {
+    private func touchGesture(clips: [EditLaneClips], height: CGFloat, width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if gestureStart == nil { touchBegan(value.startLocation, clips: clips) }
-                touchMoved(value, height: height, clips: clips)
+                touchMoved(value, height: height, width: width, clips: clips)
             }
             .onEnded { value in touchEnded(value, clips: clips) }
     }
 
-    private func hitClip(_ p: CGPoint, clips: [[LaneClip]]) -> (lane: Int, clip: LaneClip, zone: EditDragKind)? {
+    private func hitClip(_ p: CGPoint, clips: [EditLaneClips]) -> (lane: Int, clip: LaneClip, zone: EditDragKind)? {
         guard p.x >= headW, p.y >= rulerH else { return nil }
         let y = p.y + scrollY
         guard let lane = lanes.indices.first(where: { y >= laneTop($0) && y < laneTop($0) + laneH }) else { return nil }
         let frame = frameAt(p.x)
         let edgeFrames = edge / pxPerFrame
         var near: (lane: Int, clip: LaneClip, zone: EditDragKind)?
-        for clip in clips[lane] {
+        var nearestEdge = CGFloat.infinity
+        let candidates = clips[lane].candidates(from: frame - edgeFrames, to: frame + edgeFrames)
+        for clip in clips[lane][candidates] {
             let s = CGFloat(clip.row.startFrame), e = CGFloat(clip.row.endFrame)
             if frame < s - edgeFrames || frame > e + edgeFrames { continue }
-            let wide = (e - s) * pxPerFrame > edge * 3
-            // Clipe estreito: o miolo continua alcançável.
-            let zone: EditDragKind = wide && frame <= s + edgeFrames ? .trimIn : wide && frame >= e - edgeFrames ? .trimOut : .move
-            if frame >= s && frame <= e { return (lane, clip, zone) }
-            near = (lane, clip, frame < s ? .trimIn : .trimOut)
+            // Reserve a middle drag zone even when zoomed far out.
+            let inset = min(edgeFrames, (e - s) / 3)
+            let zone: EditDragKind = clip.virtual ? .move : frame <= s + inset ? .trimIn : frame >= e - inset ? .trimOut : .move
+            if frame >= s && frame < e { return (lane, clip, zone) }
+            let distance = min(abs(frame - s), abs(frame - e))
+            if !clip.virtual && distance < nearestEdge {
+                nearestEdge = distance
+                near = (lane, clip, zone)
+            }
         }
         return near
     }
 
-    private func touchBegan(_ start: CGPoint, clips: [[LaneClip]]) {
+    private func touchBegan(_ start: CGPoint, clips: [EditLaneClips]) {
         gestureStart = start
         gestureLast = start
         gestureMoved = false
@@ -878,7 +1225,7 @@ private struct EditTimelineBody: View {
         if start.y < rulerH {
             if model.status.playing != 0 { model.pause() }
             scrubbing = true
-            model.seek(toFrame: max(0, Int64(frameAt(start.x).rounded())))
+            scrubStart = scrollFrames
             return
         }
         // Segurar: pega o clipe mesmo sem estar escolhido.
@@ -895,7 +1242,7 @@ private struct EditTimelineBody: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
-    private func beginDrag(_ hit: (lane: Int, clip: LaneClip, zone: EditDragKind), longPress: Bool, clips: [[LaneClip]]) -> ClipDrag? {
+    private func beginDrag(_ hit: (lane: Int, clip: LaneClip, zone: EditDragKind), longPress: Bool, clips: [EditLaneClips]) -> ClipDrag? {
         let row = hit.clip.row
         let selected = model.selection.contains(row.id)
         guard selected || longPress || tool != .select else { return nil }
@@ -929,10 +1276,11 @@ private struct EditTimelineBody: View {
         return ClipDrag(kind: kind, clip: row, neighbour: neighbour, targets: targets, lane: lanes[hit.lane].id)
     }
 
-    private func touchMoved(_ value: DragGesture.Value, height: CGFloat, clips: [[LaneClip]]) {
+    private func touchMoved(_ value: DragGesture.Value, height: CGFloat, width: CGFloat, clips: [EditLaneClips]) {
         guard let start = gestureStart, start.x >= headW, zoomStart == nil else { return }
         if scrubbing {
-            let target = min(max(0, Int64(frameAt(value.location.x).rounded())), model.compositionDuration)
+            scrollFrames = clampedScroll(scrubStart - value.translation.width / pxPerFrame, width: width)
+            let target = Int64(scrollFrames.rounded())
             if target != clock.frame { model.seek(toFrame: target) }
             return
         }
@@ -946,7 +1294,9 @@ private struct EditTimelineBody: View {
             update(&current, translation: value.translation.width, location: value.location)
             drag = current
         } else {
-            scrollFrames -= (value.location.x - gestureLast.x) / pxPerFrame
+            scrollFrames = clampedScroll(scrollFrames - (value.location.x - gestureLast.x) / pxPerFrame, width: width)
+            if model.status.playing != 0 { model.pause() }
+            model.seek(toFrame: Int64(scrollFrames.rounded()))
             scrollY = min(max(0, scrollY - (value.location.y - gestureLast.y)), maxScroll(height))
         }
         gestureLast = value.location
@@ -986,12 +1336,16 @@ private struct EditTimelineBody: View {
         }
     }
 
-    private func touchEnded(_ value: DragGesture.Value, clips: [[LaneClip]]) {
+    private func touchEnded(_ value: DragGesture.Value, clips: [EditLaneClips]) {
         longPress?.cancel(); longPress = nil
         defer { gestureStart = nil; drag = nil; scrubbing = false; gestureMoved = false }
         guard let start = gestureStart, start.x >= headW else { return }
         if scrubbing { return }
-        if let current = drag { commit(current); return }
+        if var current = drag {
+            if gestureMoved { update(&current, translation: value.translation.width, location: value.location) }
+            commit(current)
+            return
+        }
         if !gestureMoved && zoomStart == nil { tap(start, clips: clips) }
     }
 
@@ -1019,13 +1373,12 @@ private struct EditTimelineBody: View {
         }
     }
 
-    private func tap(_ p: CGPoint, clips: [[LaneClip]]) {
+    private func tap(_ p: CGPoint, clips: [EditLaneClips]) {
         let hit = hitClip(p, clips: clips)
         if tool == .razor {
             if let hit, !hit.clip.virtual {
                 var frame = Int64(frameAt(p.x).rounded())
-                // Cair em cima do cabeçote é quase sempre o que se queria.
-                if CGFloat(abs(frame - clock.frame)) * pxPerFrame < edge { frame = clock.frame }
+                if snap, CGFloat(abs(frame - clock.frame)) * pxPerFrame < edge { frame = clock.frame }
                 model.editTrackClip(TrackOp.razor, layer: hit.clip.row.id, frame: frame)
             }
             return
@@ -1048,49 +1401,7 @@ private struct EditTimelineBody: View {
         model.select(layerId: row.id)
     }
 
-    private func trackHead(_ lane: EditTrackInfo) -> some View {
-        HStack(spacing: 2) {
-            Button { model.setEditTrackFlag(lane.id, flag: 3, on: !lane.target) } label: {
-                Text(lane.label).font(.aurea(size: 10, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
-                    .background(lane.target ? EditPalette.hex(0x3B6EA8) : EditColors.dockLevel, in: RoundedRectangle(cornerRadius: 5))
-            }.buttonStyle(AureaPressStyle(shrink: 0.92))
-                .accessibilityLabel(AureaText.t("edit_track_target", lane.label))
-                .accessibilityAddTraits(lane.target ? [.isButton, .isSelected] : .isButton)
-                .accessibilityIdentifier("edit.track.\(lane.label).target")
-            headIcon(lane.locked ? CupertinoGlyph.LockFill : CupertinoGlyph.LockOpen, on: lane.locked, key: "edit_track_lock", id: "edit.track.\(lane.label).lock") {
-                model.setEditTrackFlag(lane.id, flag: 0, on: !lane.locked)
-            }
-            if lane.audio {
-                headLetter("M", on: lane.muted, key: "edit_track_mute", id: "edit.track.\(lane.label).mute") { model.setEditTrackFlag(lane.id, flag: 1, on: !lane.muted) }
-                headLetter("S", on: lane.solo, key: "edit_track_solo", id: "edit.track.\(lane.label).solo") { model.setEditTrackFlag(lane.id, flag: 2, on: !lane.solo) }
-            } else {
-                headIcon(lane.muted ? CupertinoGlyph.EyeSlash : CupertinoGlyph.Eye, on: lane.muted, key: "edit_track_visible", id: "edit.track.\(lane.label).visible") {
-                    model.setEditTrackFlag(lane.id, flag: 1, on: !lane.muted)
-                }
-            }
-            Spacer(minLength: 0)
-        }.padding(.horizontal, 3)
-    }
 
-    private func headIcon(_ glyph: Character, on: Bool, key: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            CupertinoGlyph.text(glyph, size: 13, color: on ? AureaColors.accent : AureaColors.muted).frame(width: 22, height: 22).contentShape(Rectangle())
-        }.buttonStyle(AureaPressStyle(shrink: 0.9))
-            .accessibilityLabel(AureaText.t(key))
-            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-            .accessibilityIdentifier(id)
-    }
-
-    private func headLetter(_ letter: String, on: Bool, key: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(letter).font(.aurea(size: 11, weight: .bold)).foregroundStyle(on ? Color.white : AureaColors.muted)
-                .frame(width: 22, height: 22).background(on ? EditPalette.hex(0xB9472F) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
-        }.buttonStyle(AureaPressStyle(shrink: 0.9))
-            .accessibilityLabel(AureaText.t(key))
-            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-            .accessibilityIdentifier(id)
-    }
 }
 
 /// O desenho das faixas. Só esta view observa o relógio: tocar um vídeo redesenha o
@@ -1100,11 +1411,12 @@ private struct EditLanesCanvas: View {
     @ObservedObject var clock: PlayheadClock
     let data: EditTimelineData
     let lanes: [EditTrackInfo]
-    let clips: [[LaneClip]]
+    let clips: [EditLaneClips]
     let drag: ClipDrag?
     let pxPerFrame: CGFloat
     let scrollFrames: CGFloat
     let scrollY: CGFloat
+    let centerX: CGFloat
     let headW: CGFloat
     let rulerH: CGFloat
     let laneH: CGFloat
@@ -1124,10 +1436,15 @@ private struct EditLanesCanvas: View {
         let fpb: Double
         let first: Int64
         let last: Int64
-        let thumb: UIImage?
+        let thumbnails: [ClipThumbnail]
+    }
+    private struct ClipThumbnail {
+        let image: UIImage
+        let x: CGFloat
+        let width: CGFloat
     }
 
-    private func xOf(_ frame: CGFloat) -> CGFloat { headW + (frame - scrollFrames) * pxPerFrame }
+    private func xOf(_ frame: CGFloat) -> CGFloat { centerX + (frame - scrollFrames) * pxPerFrame }
 
     private func geometry(_ row: LayerItem) -> (Int32, Int32) {
         var s = row.startFrame, e = row.endFrame
@@ -1159,12 +1476,22 @@ private struct EditLanesCanvas: View {
             last = WaveGrid.bucketAt(min(to, Double(clip.row.endFrame)) - 1e-6, fpb)
             if last >= first { wave = waves.get(model, clip: clip.row, fpb: fpb, generation: model.status.thumbnailGeneration, first: first, last: last) }
         }
-        var thumb: UIImage?
-        if [1, 2, 12].contains(clip.row.kind), !clip.virtual, right - left > 44, left >= headW - 44 {
-            let heightPx = Int(((laneH * 0.66) * UIScreen.main.scale).rounded())
-            thumb = thumbs.get(model, layer: clip.row.id, bucket: 0, timelineFrame: clip.row.startFrame, heightPx: min(max(heightPx, 16), 128), generation: 0)
+        var thumbnails: [ClipThumbnail] = []
+        if [1, 2, 12].contains(clip.row.kind), !clip.virtual {
+            let tileWidth = max(36, laneH * 16 / 9)
+            let first = max(0, Int(floor((max(left, headW) - left) / tileWidth)))
+            let last = max(first, Int(ceil((min(right, width) - left) / tileWidth)))
+            let heightPx = min(max(Int((laneH * UIScreen.main.scale).rounded()), 16), 128)
+            for tile in first..<last {
+                let x = left + CGFloat(tile) * tileWidth
+                let frame = Int32(clamping: Int64(clip.row.startFrame) + Int64((CGFloat(tile) * tileWidth / pxPerFrame).rounded()))
+                if let image = thumbs.get(model, layer: clip.row.id, bucket: frame, timelineFrame: frame,
+                                          heightPx: heightPx, generation: model.status.thumbnailGeneration) {
+                    thumbnails.append(ClipThumbnail(image: image, x: x, width: tileWidth))
+                }
+            }
         }
-        return Paint(clip: clip, lane: lane, top: top, start: s, end: e, wave: wave, fpb: fpb, first: first, last: last, thumb: thumb)
+        return Paint(clip: clip, lane: lane, top: top, start: s, end: e, wave: wave, fpb: fpb, first: first, last: last, thumbnails: thumbnails)
     }
 
     var body: some View {
@@ -1172,10 +1499,14 @@ private struct EditLanesCanvas: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let _ = thumbs.beginFrame(12)
-            let paints: [Paint] = lanes.indices.flatMap { i -> [Paint] in
+            let visible = visibleEditLanes(lanes.count, ruler: rulerH, laneHeight: laneH, gap: gap, scroll: scrollY, height: proxy.size.height)
+            let from = scrollFrames + (headW - centerX) / pxPerFrame
+            let to = scrollFrames + (width - centerX) / pxPerFrame
+            let paints: [Paint] = visible.flatMap { i -> [Paint] in
                 let top = rulerH + CGFloat(i) * (laneH + gap) - scrollY
-                guard top + laneH >= rulerH, top <= proxy.size.height else { return [] }
-                return clips[i].compactMap { clip -> Paint? in
+                // A dragged trim or roll may move an offscreen edge into view.
+                let candidates = drag == nil ? clips[i].candidates(from: from, to: to) : (clips[i].startIndex..<clips[i].endIndex)
+                return clips[i][candidates].compactMap { clip -> Paint? in
                     if let drag, drag.kind == .move, drag.clip.id == clip.row.id, !clip.virtual { return nil }
                     return paint(clip, lane: lanes[i], top: top, width: width)
                 }
@@ -1196,16 +1527,22 @@ private struct EditLanesCanvas: View {
     private func drawContent(_ context: inout GraphicsContext, size: CGSize, paints: [Paint], dragged: Paint?, firstAudio: Int?, playhead: Int64) {
         var lanesContext = context
         lanesContext.clip(to: Path(CGRect(x: headW, y: rulerH, width: size.width - headW, height: size.height - rulerH)))
-        for i in lanes.indices {
+        let visible = visibleEditLanes(lanes.count, ruler: rulerH, laneHeight: laneH, gap: gap, scroll: scrollY, height: size.height)
+        for i in visible {
             let top = rulerH + CGFloat(i) * (laneH + gap) - scrollY
             lanesContext.fill(Path(CGRect(x: headW, y: top, width: size.width - headW, height: laneH)), with: .color(EditPalette.lane))
             if i == firstAudio { lanesContext.fill(Path(CGRect(x: headW, y: top - 1.5, width: size.width - headW, height: 1.5)), with: .color(EditPalette.separator)) }
         }
         for paint in paints { drawClip(&lanesContext, paint, width: size.width) }
         // A marca de cada corte encostado.
-        for i in lanes.indices where !lanes[i].audio {
+        let fromFrame = scrollFrames + (headW - centerX) / pxPerFrame
+        let toFrame = scrollFrames + (size.width - centerX) / pxPerFrame
+        for i in visible where !lanes[i].audio {
             let top = rulerH + CGFloat(i) * (laneH + gap) - scrollY
-            for (a, b) in zip(clips[i], clips[i].dropFirst()) where a.row.endFrame == b.row.startFrame {
+            let clipLane = clips[i]
+            for index in clipLane.candidates(from: fromFrame, to: toFrame) where index + 1 < clipLane.endIndex {
+                let a = clipLane[index], b = clipLane[index + 1]
+                guard a.row.endFrame == b.row.startFrame else { continue }
                 let cx = xOf(CGFloat(a.row.endFrame))
                 guard cx > headW, cx < size.width else { continue }
                 let mid = top + laneH / 2, s: CGFloat = 3.5
@@ -1231,8 +1568,8 @@ private struct EditLanesCanvas: View {
         let pxPerSecond = pxPerFrame * CGFloat(fps)
         let stepSeconds = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].first { CGFloat($0) * pxPerSecond >= 64 } ?? 1200
         let step = max(1, Int((Double(stepSeconds) * fps).rounded()))
-        var tick = max(0, Int(scrollFrames) / step) * step
-        let lastFrame = scrollFrames + (size.width - headW) / pxPerFrame
+        var tick = max(0, Int(scrollFrames - centerX / pxPerFrame) / step) * step
+        let lastFrame = scrollFrames + (size.width - centerX) / pxPerFrame
         while CGFloat(tick) <= lastFrame {
             let x = xOf(CGFloat(tick))
             if x >= headW {
@@ -1248,12 +1585,14 @@ private struct EditLanesCanvas: View {
         if data.markIn >= 0 { drawMark(&context, x: xOf(CGFloat(data.markIn)), direction: 1) }
         if data.markOut >= 0 { drawMark(&context, x: xOf(CGFloat(data.markOut)), direction: -1) }
 
-        let playX = xOf(CGFloat(playhead))
+        let playX = centerX
         if playX >= headW && playX <= size.width {
             context.fill(Path(CGRect(x: playX - 0.75, y: rulerH - 8, width: 1.5, height: size.height - rulerH + 8)), with: .color(EditPalette.playhead))
             var head = Path()
-            head.move(to: CGPoint(x: playX - 5, y: rulerH - 12)); head.addLine(to: CGPoint(x: playX + 5, y: rulerH - 12))
-            head.addLine(to: CGPoint(x: playX, y: rulerH - 5)); head.closeSubpath()
+            head.move(to: CGPoint(x: playX, y: rulerH - 13))
+            head.addLine(to: CGPoint(x: playX + 4, y: rulerH - 9))
+            head.addLine(to: CGPoint(x: playX, y: rulerH - 5))
+            head.addLine(to: CGPoint(x: playX - 4, y: rulerH - 9)); head.closeSubpath()
             context.fill(head, with: .color(EditPalette.playhead))
         }
     }
@@ -1299,16 +1638,15 @@ private struct EditLanesCanvas: View {
                 context.stroke(path, with: .color(paint.clip.virtual ? EditPalette.linkedWave : EditPalette.audioWave), lineWidth: stroke)
             }
         } else {
-            let stripH = min(13, laneH * 0.34)
-            context.fill(Path(CGRect(x: left, y: top, width: w, height: stripH)), with: .color(strip.opacity(alpha)))
-            // Miniatura no começo do clipe, como no Premiere.
-            if let thumb = paint.thumb {
-                let thumbH = h - stripH
-                context.opacity = alpha
-                context.draw(Image(uiImage: thumb), in: CGRect(x: left, y: top + stripH, width: thumbH * thumb.size.width / max(thumb.size.height, 1), height: thumbH))
-                context.opacity = 1
+            let stripH: CGFloat = isVisual ? 0 : min(14, laneH * 0.34)
+            var images = context
+            images.clip(to: Path(roundedRect: rect, cornerRadius: 3))
+            images.opacity = alpha
+            for thumb in paint.thumbnails {
+                images.draw(Image(uiImage: thumb.image), in: CGRect(x: thumb.x, y: top, width: thumb.width, height: h))
             }
-            if visibleW > 16 {
+            if stripH > 0 { context.fill(Path(CGRect(x: left, y: top, width: w, height: stripH)), with: .color(strip.opacity(alpha))) }
+            if visibleW > 16 && !isVisual {
                 var label = context
                 label.clip(to: Path(CGRect(x: visibleLeft + 3, y: top, width: max(0, visibleW - 6 - (row.effectCount > 0 ? 16 : 0)), height: stripH)))
                 label.draw(Text(row.name).font(.system(size: 9.5)).foregroundColor(.white), at: CGPoint(x: visibleLeft + 3, y: top), anchor: .topLeading)
@@ -1318,11 +1656,11 @@ private struct EditLanesCanvas: View {
             }
         }
         if model.selection.contains(row.id) {
-            context.stroke(Path(roundedRect: rect, cornerRadius: 2), with: .color(.white), lineWidth: 1.5)
+            context.stroke(Path(roundedRect: rect, cornerRadius: 2), with: .color(AureaColors.accent), lineWidth: 1.5)
             if !paint.clip.virtual && w > 26 {
                 let y = paint.top + laneH * 0.25, tickH = laneH * 0.5
-                context.fill(Path(roundedRect: CGRect(x: left + 1, y: y, width: 3, height: tickH), cornerRadius: 1.5), with: .color(.white))
-                context.fill(Path(roundedRect: CGRect(x: right - 4, y: y, width: 3, height: tickH), cornerRadius: 1.5), with: .color(.white))
+                context.fill(Path(roundedRect: CGRect(x: left + 1, y: y, width: 3, height: tickH), cornerRadius: 1.5), with: .color(AureaColors.accent))
+                context.fill(Path(roundedRect: CGRect(x: right - 4, y: y, width: 3, height: tickH), cornerRadius: 1.5), with: .color(AureaColors.accent))
             }
         }
     }
@@ -1378,8 +1716,10 @@ struct EditCut: Identifiable {
 /// os tipos do motor (0 nenhuma … 5 girar), meio segundo de cada lado.
 private struct CutTransitionSheet: View {
     @EnvironmentObject private var model: AureaModel
+    @Environment(\.dismiss) private var dismiss
     let cut: EditCut
     @State private var current: UInt32 = 0
+    @State private var library = false
     private let keys = ["edit_transition_none", "edit_transition_dissolve", "edit_transition_slide_up",
                         "edit_transition_slide_left", "edit_transition_zoom", "edit_transition_spin"]
 
@@ -1404,11 +1744,22 @@ private struct CutTransitionSheet: View {
                     }
                 }
             }
+            Button { library = true } label: {
+                Text(AureaText.t("ae_transitions")).font(.aurea(size: 14, weight: .semibold))
+                    .foregroundStyle(AureaColors.accent).frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("edit.transition.library")
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(AureaColors.text)
         .background(AureaColors.editorPanel.ignoresSafeArea())
         .onAppear { current = model.engine.cutTransition(into: cut.incoming) }
+        .fullScreenCover(isPresented: $library) {
+            CutTransitionLibraryView(fixedCut: cut, onDismiss: { library = false }, onApply: {
+                library = false
+                dismiss()
+            }).environmentObject(model)
+        }
     }
 }
 
@@ -1610,11 +1961,15 @@ struct EditAdjustView: View {
     @State private var tab = 0
     @State private var tool = 0
     @State private var band = 0
-    @State private var wheel = 0
     @State private var hueCurves = false
     @State private var scopes = false
     @State private var scopeKind = 0
     @State private var scopeData: GradeScopes?
+    @State private var scopeJob: DispatchWorkItem?
+    @State private var scopeBusy = false
+    @State private var scopeDirty = false
+    @State private var scopeVisible = false
+    private var nodes: [EffectItem] { model.effects.filter { $0.typeId == fxEffectTypeId("aurea.color.grade") } }
     private let tools: [(UInt32, String, ClosedRange<Float>, Float)] = [
         (GradeParam.brightness, "grade_brightness", -100...100, 0), (GradeParam.contrast, "grade_contrast", -100...100, 0),
         (GradeParam.saturation, "grade_saturation", 0...200, 100), (GradeParam.exposure, "grade_exposure", -5...5, 0),
@@ -1638,23 +1993,61 @@ struct EditAdjustView: View {
     ]
     var body: some View {
         VStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(Array(nodes.enumerated()), id: \.element.effectId) { index, node in
+                        if index > 0 { Text("→").foregroundStyle(AureaColors.muted) }
+                        Button { selectNode(node.effectId) } label: {
+                            Text(AureaText.t("grade_node_number", index + 1)).font(.aurea(size: 12, weight: .medium))
+                                .padding(.horizontal, 12).frame(height: 40)
+                                .background(node.effectId == effect ? AureaColors.accent.opacity(0.2) : AureaColors.chip,
+                                            in: RoundedRectangle(cornerRadius: 6))
+                        }.buttonStyle(.plain).accessibilityIdentifier("grade.node.\(node.effectId)")
+                            .accessibilityAddTraits(node.effectId == effect ? .isSelected : [])
+                    }
+                    Button(AureaText.t("grade_add_node")) {
+                        if let node = model.colorGrade(role: 3) { selectNode(node) }
+                    }
+                        .frame(minHeight: 44).accessibilityIdentifier("grade.node.add")
+                }
+            }.accessibilityIdentifier("grade.nodes")
             HStack {
                 Button(AureaText.t("grade_scopes")) { scopes.toggle(); loadScopes() }
                     .font(.aurea(size: 12)).padding(.horizontal, 10).frame(minHeight: 36)
                     .background(scopes ? AureaColors.accent.opacity(0.2) : AureaColors.chip).clipShape(Capsule())
                     .accessibilityIdentifier("grade.scopes")
                 Spacer()
+                if let effect, let node = nodes.first(where: { $0.effectId == effect }), let layer = model.primarySelection {
+                    Toggle(AureaText.t("grade_node_enabled"), isOn: Binding(get: { node.enabled }, set: { enabled in
+                        model.mutate { $0.setEffect(effect, forLayer: layer, enabled: enabled) }
+                        model.refreshSelectedLayer()
+                    })).labelsHidden().accessibilityLabel(AureaText.t("grade_node_enabled"))
+                        .accessibilityIdentifier("grade.node.enabled")
+                    Menu {
+                        Button(AureaText.t("grade_node_previous")) { moveNode(effect, direction: -1) }
+                        Button(AureaText.t("grade_node_next")) { moveNode(effect, direction: 1) }
+                        Button(AureaText.t("common_delete")) { model.removeEffectWithUndo(effect) }
+                    } label: { Text("⋯").frame(width: 44, height: 44) }
+                        .accessibilityLabel(AureaText.t("grade_node_actions")).accessibilityIdentifier("grade.node.menu")
+                }
                 if let effect {
                     Button(AureaText.t("grade_reset")) { model.resetColorGrade(effect: effect) }
                         .font(.aurea(size: 13)).frame(minHeight: 44).accessibilityIdentifier("grade.reset")
                 }
             }.padding(.horizontal, 10)
             if scopes { scopesView }
-            Picker("", selection: $tab) {
-                Text(AureaText.t("grade_tab_basic")).tag(0); Text(AureaText.t("grade_tab_hsl")).tag(1)
-                Text(AureaText.t("grade_tab_curves")).tag(2); Text(AureaText.t("grade_tab_wheels")).tag(3)
-                Text(AureaText.t("grade_tab_more")).tag(4)
-            }.pickerStyle(.segmented).padding(.horizontal, 10)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(["grade_tab_basic", "grade_tab_hsl", "grade_tab_curves", "grade_tab_wheels", "grade_tab_more", "grade_window"].enumerated()), id: \.offset) { index, label in
+                        Button { tab = index } label: {
+                            Text(AureaText.t(label)).font(.aurea(size: 12, weight: .medium))
+                                .padding(.horizontal, 12).frame(minHeight: 40)
+                                .background(tab == index ? AureaColors.accent.opacity(0.18) : AureaColors.chip,
+                                            in: RoundedRectangle(cornerRadius: 6))
+                        }.buttonStyle(.plain).accessibilityAddTraits(tab == index ? .isSelected : [])
+                    }
+                }.padding(.horizontal, 10)
+            }
             if let effect, let layer = model.primarySelection {
                 ScrollView {
                     switch tab {
@@ -1662,6 +2055,7 @@ struct EditAdjustView: View {
                     case 1: hslTab(effect)
                     case 2: curvesTab(effect, layer: layer)
                     case 3: wheelsTab(effect)
+                    case 5: windowTab(effect)
                     default: moreTab(effect, layer: layer)
                     }
                 }
@@ -1669,10 +2063,61 @@ struct EditAdjustView: View {
             Spacer(minLength: 0)
         }
         .padding(.top, 6)
-        .onAppear { effect = model.colorGrade(role: 2) }
-        .onChange(of: model.primarySelection) { _ in effect = model.colorGrade(role: 2) }
+        .onAppear { scopeVisible = true; effect = model.colorGrade(role: 2) ?? nodes.last?.effectId }
+        .onChange(of: model.primarySelection) { _ in effect = model.colorGrade(role: 2) ?? nodes.last?.effectId }
+        .onChange(of: model.effects) { _ in synchronizeNode() }
         .onChange(of: model.status.modelRevision) { _ in if scopes && model.status.playing == 0 { loadScopes() } }
+        .onChange(of: model.status.playhead) { _ in if model.status.playing == 0 { loadScopes() } }
+        .onChange(of: model.status.playing) { _ in if model.status.playing == 0 { loadScopes() } }
+        .onDisappear { scopeVisible = false; scopeJob?.cancel(); scopeJob = nil }
 
+    }
+
+    private func selectNode(_ id: UInt32) {
+        effect = id
+        if let layer = model.primarySelection { model.loadParams(layerId: layer, effectId: id) }
+    }
+
+    private func synchronizeNode() {
+        if let effect, nodes.contains(where: { $0.effectId == effect }) { return }
+        if let node = nodes.last { selectNode(node.effectId) }
+        else { effect = model.colorGrade(role: 2) }
+    }
+
+    private func moveNode(_ id: UInt32, direction: Int) {
+        guard let layer = model.primarySelection, let index = nodes.firstIndex(where: { $0.effectId == id }),
+              nodes.indices.contains(index + direction) else { return }
+        let target = nodes[index + direction].effectId
+        let all = model.engine.effects(forLayer: layer).compactMap { ($0["effectId"] as? NSNumber)?.uint32Value }
+        guard let destination = all.firstIndex(of: target) else { return }
+        model.mutate { $0.moveEffect(id, inLayer: layer, to: UInt32(destination)) }
+        model.refreshSelectedLayer()
+    }
+
+    private func windowTab(_ effect: UInt32) -> some View {
+        let shape = Int(model.gradeParam(79)?.value.first ?? 0)
+        return VStack(spacing: 8) {
+            Picker(AureaText.t("grade_window"), selection: Binding(get: { shape }, set: {
+                model.writeGrade(effect, index: 79, value: Float($0))
+            })) {
+                Text(AureaText.t("grade_none")).tag(0)
+                Text(AureaText.t("grade_window_rectangle")).tag(1)
+                Text(AureaText.t("grade_window_ellipse")).tag(2)
+            }.pickerStyle(.segmented).accessibilityIdentifier("grade.window")
+            if shape > 0 {
+                GradeSliderRow(effect: effect, index: 80, label: "X", range: 0...1, component: 0)
+                GradeSliderRow(effect: effect, index: 80, label: "Y", range: 0...1, component: 1)
+                GradeSliderRow(effect: effect, index: 81, label: AureaText.t("grade_window_width"), range: 0.01...2, component: 0)
+                GradeSliderRow(effect: effect, index: 81, label: AureaText.t("grade_window_height"), range: 0.01...2, component: 1)
+                GradeSliderRow(effect: effect, index: 82, label: AureaText.t("grade_window_rotation"), range: -180...180)
+                GradeSliderRow(effect: effect, index: 83, label: AureaText.t("grade_q_softness"), range: 0...100)
+                ForEach([84, 85], id: \.self) { index in
+                    Toggle(AureaText.t(index == 84 ? "grade_q_invert" : "grade_q_show"), isOn: Binding(
+                        get: { (model.gradeParam(UInt32(index))?.value.first ?? 0) > 0.5 },
+                        set: { model.writeGrade(effect, index: UInt32(index), value: $0 ? 1 : 0) }))
+                }
+            }
+        }.padding(.horizontal, 10)
     }
     @ViewBuilder private func basicTab(_ effect: UInt32) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1730,29 +2175,26 @@ struct EditAdjustView: View {
         }.padding(.horizontal, 10)
     }
     @ViewBuilder private func wheelsTab(_ effect: UInt32) -> some View {
-        let w = wheels[min(max(wheel, 0), wheels.count - 1)]
-        VStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(wheels.indices, id: \.self) { i in
-                        Button(AureaText.t(wheels[i].2)) { wheel = i }.font(.aurea(size: 12)).padding(.horizontal, 10).frame(minHeight: 36)
-                            .background(i == wheel ? AureaColors.accent.opacity(0.2) : AureaColors.chip).clipShape(Capsule())
-                            .accessibilityIdentifier("grade.wheel.tab.\(i)")
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 14) {
+            ForEach(wheels.indices, id: \.self) { index in
+                let wheel = wheels[index]
+                let value = model.gradeParam(wheel.0)?.value ?? [0, 0]
+                VStack(spacing: 6) {
+                    Text(AureaText.t(wheel.2)).font(.aurea(size: 12)).foregroundStyle(AureaColors.text)
+                    GradeWheelView(x: value[safe: 0] ?? 0, y: value[safe: 1] ?? 0, label: AureaText.t(wheel.2),
+                                   onBegin: { model.beginGesture(AureaText.t(wheel.2)) },
+                                   onChange: { x, y in model.writeGradePoint(effect, index: wheel.0, x: x, y: y) },
+                                   onEnd: { model.endGesture() })
+                        .frame(width: 140, height: 140).accessibilityIdentifier("grade.wheel.\(wheel.0)")
+                    if let luma = wheel.1 {
+                        GradeSliderRow(effect: effect, index: luma, label: AureaText.t("grade_luminance"), range: -100...100)
                     }
-                }.padding(.horizontal, 10)
+                    if wheel.0 == GradeParam.shadowTint || wheel.0 == GradeParam.highlightTint {
+                        GradeSliderRow(effect: effect, index: GradeParam.tintBalance, label: AureaText.t("grade_tint_balance"), range: -100...100)
+                    }
+                }
             }
-            let value = model.gradeParam(w.0)?.value ?? [0, 0]
-            GradeWheelView(x: value[safe: 0] ?? 0, y: value[safe: 1] ?? 0, label: AureaText.t(w.2),
-                           onBegin: { model.beginGesture(AureaText.t(w.2)) },
-                           onChange: { x, y in model.writeGradePoint(effect, index: w.0, x: x, y: y) },
-                           onEnd: { model.endGesture() })
-                .frame(width: 200, height: 200).accessibilityIdentifier("grade.wheel.\(w.0)")
-            Text(AureaText.t("grade_wheel_hint")).font(.aurea(size: 11)).foregroundStyle(AureaColors.muted)
-            if let luma = w.1 { GradeSliderRow(effect: effect, index: luma, label: AureaText.t("grade_luminance"), range: -100...100).padding(.horizontal, 10) }
-            if w.0 == GradeParam.shadowTint || w.0 == GradeParam.highlightTint {
-                GradeSliderRow(effect: effect, index: GradeParam.tintBalance, label: AureaText.t("grade_tint_balance"), range: -100...100).padding(.horizontal, 10)
-            }
-        }
+        }.padding(8)
     }
     @ViewBuilder private func moreTab(_ effect: UInt32, layer: Int64) -> some View {
         let profiles = [AureaText.t("grade_log_none"), "S-Log3 (Sony)", "LogC3 (ARRI)", "V-Log (Panasonic)", "Apple Log", "Cineon"]
@@ -1793,12 +2235,28 @@ struct EditAdjustView: View {
         }.padding(.horizontal, 10)
     }
     private func loadScopes() {
-        guard scopes else { return }
-        let engine = model.engine
-        DispatchQueue.global(qos: .userInitiated).async {
-            let dict = engine.colorScopes(192)
-            DispatchQueue.main.async { scopeData = AureaModel.gradeScopes(from: dict) }
+        guard scopes, scopeVisible, model.status.playing == 0 else { return }
+        scopeDirty = true
+        scopeJob?.cancel()
+        let job = DispatchWorkItem {
+            guard scopes, scopeVisible, model.status.playing == 0, !scopeBusy else { return }
+            scopeJob = nil
+            scopeBusy = true
+            scopeDirty = false
+            let engine = model.engine, project = model.projectURL, layer = model.primarySelection
+            DispatchQueue.global(qos: .userInitiated).async {
+                let dict = engine.colorScopes(192)
+                DispatchQueue.main.async {
+                    scopeBusy = false
+                    if scopeVisible && scopes && model.projectURL == project && model.primarySelection == layer {
+                        scopeData = AureaModel.gradeScopes(from: dict)
+                    }
+                    if scopeDirty { loadScopes() }
+                }
+            }
         }
+        scopeJob = job
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: job)
     }
     @ViewBuilder private var scopesView: some View {
         VStack(spacing: 4) {

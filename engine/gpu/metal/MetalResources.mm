@@ -40,12 +40,20 @@ constexpr char kMslMagic[8] = {'A', 'U', 'R', 'E', 'A', 'M', 'S', 'L'};
 struct MslHeader {
     char magic[8];
     u32  version;
-    u32  flags;            ///< bit 0: o payload é um `.metallib` já compilado
+    u32  flags;            ///< xlate::kMslFlag*: payload type and reflected resource requirements
     u32  payloadBytes;
     u32  threadgroup[3];   ///< compute: tamanho do grupo (0 = não declarado)
 };
 static_assert(sizeof(MslHeader) == 32, "cabecalho do MSL com tamanho fixo");
-constexpr u32 kMslFlagMetallib = 1u;
+bool supports_shader_resources(id<MTLDevice> device, u32 flags) noexcept {
+    if (flags & xlate::kMslFlagUnsupportedReadWriteFormat)
+        return false;
+    if (flags & xlate::kMslFlagRequiresReadWriteTier2)
+        return device.readWriteTextureSupport >= MTLReadWriteTextureTier2;
+    if (flags & xlate::kMslFlagRequiresReadWriteTier1)
+        return device.readWriteTextureSupport >= MTLReadWriteTextureTier1;
+    return true;
+}
 
 bool looks_like_spirv(const u8* bytes, usize len) noexcept {
     if (len < 4) return false;
@@ -437,6 +445,8 @@ Result<ShaderHandle> Backend::create_shader(const ShaderDesc& desc) noexcept {
             MslHeader h{};
             std::memcpy(&h, bytes, sizeof(h));
             if (h.version != 1) return Status{Errc::UnsupportedVersion, "versao do cabecalho MSL"};
+            if (h.flags & ~xlate::kMslKnownFlags)
+                return Status{Errc::UnsupportedVersion, "unknown MSL resource capability flags"};
             if (h.payloadBytes == 0 || h.payloadBytes > desc.spirvBytes - sizeof(MslHeader)) {
                 return Status{Errc::CorruptData, "tamanho do payload MSL"};
             }
@@ -444,7 +454,9 @@ Result<ShaderHandle> Backend::create_shader(const ShaderDesc& desc) noexcept {
             // O comprimento é o DECLARADO: o blob vem alinhado em palavras de
             // 32 bits, e o preenchimento que sobra não faz parte do shader.
             payloadBytes = h.payloadBytes;
-            metallib = (h.flags & kMslFlagMetallib) != 0;
+            if (!supports_shader_resources(d.device, h.flags))
+                return Status{Errc::NotSupported, "Metal device cannot support the shader's read-write texture formats"};
+            metallib = (h.flags & xlate::kMslFlagMetallib) != 0;
             threadgroup[0] = h.threadgroup[0];
             threadgroup[1] = h.threadgroup[1];
             threadgroup[2] = h.threadgroup[2];
@@ -549,6 +561,16 @@ Result<ShaderHandle> Backend::create_runtime_shader(const ShaderDesc& desc, std:
             return Status{Errc::InvalidArgument, "SPIR-V invalido"};
         }
         const usize words = desc.spirvBytes / 4;
+        u32 resourceFlags = 0;
+        std::string reflectionError;
+        if (!xlate::spirv_msl_resource_flags(desc.spirv, words, resourceFlags, reflectionError)) {
+            if (error) *error = "SPIR-V resource reflection: " + reflectionError;
+            return Status{Errc::ShaderCompileFailed, "cannot reflect plugin storage-image requirements"};
+        }
+        if (!supports_shader_resources(d.device, resourceFlags)) {
+            if (error) *error = "Metal device does not support the plugin's read-write texture formats";
+            return Status{Errc::NotSupported, "Metal device cannot support the shader's read-write texture formats"};
+        }
         const xlate::Stage stage = desc.stage == ShaderStage::Vertex ? xlate::Stage::Vertex
                                  : desc.stage == ShaderStage::Fragment ? xlate::Stage::Fragment
                                  : xlate::Stage::Compute;
@@ -1046,11 +1068,16 @@ Status Backend::read_texture(TextureHandle src, void* outData, u32 bytesPerRow) 
         Impl& d = *impl_;
         Texture* t = d.textures.get(src.id);
         if (!t || !outData) return Errc::InvalidArgument;
+        if (t->desc.is_depth() || is_block_compressed(t->desc.format) || t->desc.sampleCount != 1
+            || t->desc.depth != 1)
+            return Status{Errc::UnsupportedFormat, "Metal texture is not a readable color target"};
         const u32 bpp = t->desc.bytes_per_pixel();
         if (bpp == 0) return Status{Errc::InvalidArgument, "formato sem bytes por texel"};
         const u32 w = t->desc.width;
         const u32 h = t->desc.height;
         const u32 rowBytes = w * bpp;
+        const u32 pitch = bytesPerRow ? bytesPerRow : rowBytes;
+        if (pitch < rowBytes) return Status{Errc::OutOfRange, "Metal readback stride"};
         const usize total = static_cast<usize>(rowBytes) * h;
 
         BufferDesc rd;
@@ -1069,7 +1096,7 @@ Status Backend::read_texture(TextureHandle src, void* outData, u32 bytesPerRow) 
 
         struct Ctx { id<MTLTexture> src; id<MTLBuffer> dst; u32 w, h, rowBytes; usize total; bool managed; }
             ctx{t->texture, target, w, h, rowBytes, total, managed};
-        const Status st = d.submit_immediate([](Impl&, id<MTLCommandBuffer> cb, void* p) {
+        Status st = d.submit_immediate([](Impl&, id<MTLCommandBuffer> cb, void* p) {
             auto* c = static_cast<Ctx*>(p);
             id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
             [blit copyFromTexture:c->src
@@ -1087,14 +1114,13 @@ Status Backend::read_texture(TextureHandle src, void* outData, u32 bytesPerRow) 
             [blit endEncoding];
         }, &ctx);
         if (st.ok()) {
-            const u32 pitch = bytesPerRow ? bytesPerRow : rowBytes;
             const u8* mapped = static_cast<const u8*>(target.contents);
             if (mapped) {
                 for (u32 y = 0; y < h; ++y) {
                     std::memcpy(static_cast<u8*>(outData) + static_cast<usize>(y) * pitch,
                                 mapped + static_cast<usize>(y) * rowBytes, rowBytes);
                 }
-            }
+            } else st = Status{Errc::InvalidState, "Metal readback buffer is not mapped"};
         }
         Buffer dead;
         if (d.buffers.remove(readback->id, dead)) d.destroy_buffer_now(dead);
@@ -1218,6 +1244,87 @@ Result<ExternalTexture> Backend::import_external_image(const ExternalImageDesc& 
         out.formatKey = colorKey ^ (static_cast<u64>(pixelFormat) * 0x9E3779B97F4A7C15ull);
         out.rgb = true;
         return out;
+    }
+}
+
+
+// =============================================================================
+// Export sem cópia (18/11/2026): Metal → CVPixelBuffer → VTCompressionSession
+//
+// O equivalente do surface-direct do Android: o passe `export-rgb` escreve o
+// R'G'B' de 8 bits do quadro numa textura cuja memória é um CVPixelBuffer
+// IOSurface (32BGRA, compatível com Metal), e o encoder do VideoToolbox recebe
+// ESSE buffer — sem blit para buffer compartilhado, sem cópia na CPU, sem
+// sws_scale nem a segunda cópia do h264_videotoolbox. O buffer vai etiquetado
+// em BT.709 (primárias, curva e matriz) para o VideoToolbox converter para
+// Y'CbCr com a mesma matriz do NV12 do motor.
+// =============================================================================
+Result<TextureHandle> Backend::create_shared_render_target(u32 width, u32 height, void** nativeBuffer) noexcept {
+    if (nativeBuffer) *nativeBuffer = nullptr;
+    @autoreleasepool {
+        Impl& d = *impl_;
+        if (!d.device || !d.textureCache) return Status{Errc::NotSupported, "sem CVMetalTextureCache"};
+        if (!width || !height) return Status{Errc::InvalidArgument, "alvo sem tamanho"};
+        NSDictionary* attributes = @{
+            (__bridge NSString*)kCVPixelBufferIOSurfacePropertiesKey: @{},
+            (__bridge NSString*)kCVPixelBufferMetalCompatibilityKey: @YES,
+        };
+        CVPixelBufferRef pixelBuffer = nullptr;
+        const CVReturn made = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
+                                                  (__bridge CFDictionaryRef)attributes, &pixelBuffer);
+        if (made != kCVReturnSuccess || !pixelBuffer) {
+            AUREA_LOG_WARN("metal: CVPixelBuffer do export indisponivel (CVReturn %d)", static_cast<int>(made));
+            return Status{Errc::OutOfMemory, "CVPixelBuffer do export indisponivel"};
+        }
+        CVBufferSetAttachment(pixelBuffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2,
+                              kCVAttachmentMode_ShouldPropagate);
+        CVBufferSetAttachment(pixelBuffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2,
+                              kCVAttachmentMode_ShouldPropagate);
+        CVBufferSetAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2,
+                              kCVAttachmentMode_ShouldPropagate);
+        // A textura do cache sai só para leitura sem pedir: o passe escreve nela.
+        NSDictionary* textureAttributes = @{
+            (__bridge NSString*)kCVMetalTextureUsage: @(MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead),
+        };
+        CVMetalTextureRef cvTexture = nullptr;
+        const CVReturn wrapped = CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, d.textureCache, pixelBuffer,
+                                                                           (__bridge CFDictionaryRef)textureAttributes,
+                                                                           MTLPixelFormatBGRA8Unorm, width, height, 0,
+                                                                           &cvTexture);
+        id<MTLTexture> texture = (wrapped == kCVReturnSuccess && cvTexture) ? CVMetalTextureGetTexture(cvTexture) : nil;
+        if (!texture) {
+            if (cvTexture) CFRelease(cvTexture);
+            CVPixelBufferRelease(pixelBuffer);
+            AUREA_LOG_WARN("metal: alvo do export sem textura (CVReturn %d)", static_cast<int>(wrapped));
+            return Status{Errc::UnsupportedFeature, "alvo compartilhado do export indisponivel"};
+        }
+        if ((texture.usage & MTLTextureUsageRenderTarget) == 0) {
+            // Sem uso de alvo de render a GPU não pode escrever nele: o export
+            // segue no NV12 de sempre (o motor desfaz os alvos).
+            CFRelease(cvTexture);
+            CVPixelBufferRelease(pixelBuffer);
+            return Status{Errc::UnsupportedFeature, "textura do CVPixelBuffer sem uso de alvo de render"};
+        }
+        Texture t;
+        t.texture = texture;
+        t.format = MTLPixelFormatBGRA8Unorm;
+        t.ownsTexture = false;
+        t.external = true;            // destroy_texture_now solta o CVMetalTexture e o CVPixelBuffer
+        t.externalRgb = true;
+        t.cvTexture = cvTexture;
+        t.pixelBuffer = pixelBuffer;  // a referência de CVPixelBufferCreate fica com a textura
+        t.desc.width = width;
+        t.desc.height = height;
+        t.desc.format = SurfaceFormat::BGRA8;
+        t.desc.sampled = true;
+        t.desc.renderTarget = true;
+        t.desc.storage = false;
+        t.desc.debugName = "export-rgb-iosurface";
+        t.lastUsedFrame = d.frameNumber;
+        const u64 id = d.textures.add(std::move(t));
+        ++d.allocationCount;
+        if (nativeBuffer) *nativeBuffer = pixelBuffer;
+        return TextureHandle{id};
     }
 }
 

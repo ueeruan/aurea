@@ -88,7 +88,9 @@ u64 model_memory_budget(const DeviceMemoryHint& hint) noexcept {
     if (budget == 0) budget = 384 * kMB;   // sem medição: o piso conservador do motor
     if (hint.lowRam) budget = std::min<u64>(budget, 256 * kMB);
     if constexpr (sizeof(void*) <= 4) budget = std::min<u64>(budget, 320 * kMB);   // espaço de endereço de 32 bits
-    return std::clamp<u64>(budget, 96 * kMB, 2048 * kMB);
+    // The default above is for an unknown device. Raising a measured low
+    // budget to a fixed minimum can allocate more than the OS says is free.
+    return std::min<u64>(budget, 2048 * kMB);
 }
 
 ModelBudget model_budget(const DeviceMemoryHint& hint, ModelQuality quality, u32 textureCap) noexcept {

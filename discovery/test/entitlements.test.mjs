@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 import worker from "../worker.js";
 import { esquecerMemo } from "../contas.js";
-import { PRODUTOS, LIMITE_ADMIN } from "../entitlements.js";
+import { PRODUTOS, ASSINATURAS, LIMITE_ADMIN } from "../entitlements.js";
 import { kvFalso, d1Falso, pedido } from "./falsos.mjs";
 
 const SEGREDO = "segredo-do-admin-de-teste-0123456789";
@@ -27,7 +27,10 @@ const admin = (env, corpo, token = SEGREDO, ip) =>
   chamar(env, "/api/admin/entitlements", { metodo: "POST", corpo, token, ip });
 
 test("entitlements: lista de produtos conhecidos", () => {
-  assert.deepEqual([...PRODUTOS], [HYPER]);
+  assert.deepEqual([...PRODUTOS], [HYPER, "aurea_aureaos", ...ASSINATURAS]);
+  assert.equal(ASSINATURAS.length, 15, "a mesma contagem de hyper::subscription_product_ids (1.0.9: 3 planos + avulsos legados)");
+  assert.deepEqual(ASSINATURAS.slice(0, 3), ["aurea_hyper_semanal", "aurea_hyper_mensal", "aurea_hyper_anual"],
+    "os 3 planos à venda primeiro, na ordem de hyper::hyper_plans_on_sale");
   assert.ok(Object.isFrozen(PRODUTOS));
 });
 

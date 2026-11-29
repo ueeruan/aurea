@@ -1,5 +1,5 @@
 #include "aurea/project/Psd.hpp"
-#include "stb_image.h"
+#include "../../third_party/stb/stb_image.h"
 #include <algorithm>
 #include <limits>
 
@@ -41,13 +41,54 @@ BlendMode blend(const std::string& key, bool& approximate) {
     for (u32 i = 0; i < std::size(keys); ++i) if (key == keys[i]) return static_cast<BlendMode>(i);
     approximate = true; return BlendMode::Normal;
 }
+constexpr usize aligned_channel_size(usize size) noexcept { return (size + 3) & ~usize{3}; }
+
+u32 adler32(std::span<const u8> bytes) noexcept {
+    u32 a = 1, b = 0;
+    while (!bytes.empty()) {
+        // Keep both sums in 32 bits before reducing them modulo 65521.
+        const usize count = std::min<usize>(bytes.size(), 5552);
+        for (u8 value : bytes.first(count)) { a += value; b += a; }
+        a %= 65521;
+        b %= 65521;
+        bytes = bytes.subspan(count);
+    }
+    return (b << 16) | a;
+}
+
+bool zip_channel(std::span<const u8> compressed, usize count, bool predicted, std::vector<u8>& out) {
+    if (compressed.size() < 8) return false;
+    const u8 method = compressed[0], flags = compressed[1];
+    if ((method & 15) != 8 || (method >> 4) > 7 || ((method << 8) | flags) % 31 != 0 || (flags & 32))
+        return false;
+    Reader footer{compressed.last(4)};
+    const u32 checksum = footer.dword();
+    // Photopea's minified PSD writes a zero checksum and rounds the expanded
+    // predicted channel to four bytes. The padding is outside the image rows.
+    const usize capacity = predicted && checksum == 0 ? aligned_channel_size(count) : count;
+    out.resize(capacity);
+    int consumed = 0;
+    const int decoded = stbi_zlib_decode_buffer_consumed(reinterpret_cast<char*>(out.data()), static_cast<int>(capacity),
+        reinterpret_cast<const char*>(compressed.data()), static_cast<int>(compressed.size()), &consumed);
+    if (consumed != static_cast<int>(compressed.size() - 4)) return false;
+    if (decoded != static_cast<int>(count)) {
+        const auto padding = std::span(out).subspan(count);
+        if (decoded != static_cast<int>(capacity) ||
+            std::any_of(padding.begin(), padding.end(), [](u8 value) { return value != 0; }))
+            return false;
+    }
+    out.resize(count);
+    return checksum == 0 || adler32(out) == checksum;
+}
+
 bool channel(Reader r, u32 w, u32 h, u16 depth, std::vector<u8>& out) {
     const usize row = static_cast<usize>(w) * (depth / 8), count = row * h;
     if (count > kMaxDecodedBytes || r.data.size() < 2) return false;
-    const auto compression = r.word(); out.assign(count, 0);
+    const auto compression = r.word();
     if (compression == 0) {
-        auto s = r.take(count); if (!r.ok) return false; std::copy(s.begin(), s.end(), out.begin());
+        auto s = r.take(count); if (!r.ok) return false; out.assign(s.begin(), s.end());
     } else if (compression == 1) {
+        out.resize(count);
         std::vector<u16> sizes(h); for (auto& n : sizes) n = r.word();
         if (!r.ok) return false;
         for (u32 y = 0; y < h; ++y) {
@@ -64,9 +105,7 @@ bool channel(Reader r, u32 w, u32 h, u16 depth, std::vector<u8>& out) {
             if (!r.ok || !rowData.ok || x != row) return false;
         }
     } else if (compression == 2 || compression == 3) {
-        auto s = r.take(r.data.size() - r.p);
-        if (stbi_zlib_decode_buffer(reinterpret_cast<char*>(out.data()), static_cast<int>(count),
-                reinterpret_cast<const char*>(s.data()), static_cast<int>(s.size())) != static_cast<int>(count)) return false;
+        if (!zip_channel(r.data.subspan(r.p), count, compression == 3, out)) return false;
         if (compression == 3) for (u32 y = 0; y < h; ++y) {
             auto* d = out.data() + y * row;
             if (depth == 8) for (u32 x = 1; x < w; ++x) d[x] = static_cast<u8>(d[x] + d[x - 1]);
@@ -183,7 +222,7 @@ Status read(std::span<const u8> bytes, Document& out, usize decodedBudget) {
                 if (c.id < -2 || c.id > (mode == 1 ? 0 : 2)) continue;
                 const usize plane = c.id == -2 ? static_cast<usize>(rec.mw) * rec.mh
                                                : static_cast<usize>(l.width) * l.height;
-                largestScratch = std::max(largestScratch, plane * (depth / 8) * 2);
+                largestScratch = std::max(largestScratch, aligned_channel_size(plane * (depth / 8)) * 2);
             }
             if (largestScratch > decodedBudget - budget) return Errc::BudgetExceeded;
         }

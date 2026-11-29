@@ -25,7 +25,7 @@ Status Renderer::reclaim_failed_transients(u64 timeoutNs) noexcept {
     // and returned through all held-output RAII. Its uploads may still have
     // been submitted, so neither graph reset nor physical retirement preceded
     // the fence. Quarantined/held pool entries remain inUse and cannot be freed.
-    graph_.reset();
+    graph_.reset(); effectVideoImages_.clear();
     arena_.reset();
     const u64 before = pool_.stats().bytes;
     const auto gpuBefore = backend_->memory_stats();
@@ -40,6 +40,10 @@ Status Renderer::reclaim_failed_transients(u64 timeoutNs) noexcept {
     // Actual backend used/reserved statistics remain authoritative. Vulkan
     // can retain an empty allocation block until its own safe collection.
     return OkStatus;
+}
+
+bool Renderer::has_unblurred_scene_targets(const FrameSnapshot& snapshot) noexcept {
+    return unblurred_scene_target_count(snapshot, 0) != 0;
 }
 
 bool Renderer::can_stage_small_scene_capture(const FrameSnapshot& root, u32 width, u32 height) noexcept {
@@ -110,6 +114,7 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
             const u32 ch = std::max(1u, static_cast<u32>(std::lround(static_cast<f32>(child->compHeight) * ky)));
             if (auto status = self(self, *child, cw, ch, depth + 1); !status.ok()) return status;
         }
+        const auto [fullPluginDepth, halfPluginDepth] = plugin_depth_requests(snap);
         for (u32 scene = 0; scene < snap.scenes.size(); ++scene) {
             const auto& group = snap.scenes[scene];
             if (!pure_unblurred_scene(group)) continue;
@@ -133,7 +138,7 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
             // principal vem depois) e a 1ª captura saía preta.
             flush_uploads();
             const u64 recorded = monotonic_ns();
-            pool_.begin_frame(*backend_, frame.frameNumber); graph_.reset(); arena_.reset();
+            pool_.begin_frame(*backend_, frame.frameNumber); graph_.reset(); effectVideoImages_.clear(); arena_.reset();
             bool executed = false;
             auto finish = [&](Status status) {
                 graph_.release(pool_); pool_.end_frame();
@@ -154,8 +159,9 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
             };
             configure_scene_quality(group);
             scene3d_.finish_environment(group.environment);
-            FGTexture output;
-            if (!scene3d_.build(graph_, arena_, group, w, h, frame.frameNumber, output)) {
+            FGTexture output, surface;
+            if (!scene3d_.build(graph_, arena_, group, w, h, frame.frameNumber, output,
+                    nullptr, nullptr, 0, fullPluginDepth || halfPluginDepth ? &surface : nullptr)) {
                 incompleteStage = true;
                 mark_incomplete(__FILE__, __LINE__);
                 return finish(OkStatus);
@@ -172,6 +178,19 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
                 {PassTexture{output, {}, CommonSampler::NearestClamp}}, &identity, sizeof(identity)) == kInvalidIndex)
                 return finish(Status{Errc::PipelineCompileFailed, "copia 3D da captura"});
             graph_.set_output(target, ResourceState::ShaderRead);
+            if (surface.valid()) {
+                const TextureDesc depthDesc = graph_.desc(surface);
+                saved.depth = pool_.acquire(depthDesc);
+                if (saved.depth.valid()) {
+                    const FGTexture outputDepth = graph_.import_texture("plugin-scene-depth-staged", saved.depth, depthDesc);
+                    if (merge_plugin_depth(surface, {}, false, outputDepth).valid())
+                        graph_.set_output(outputDepth, ResourceState::ShaderRead);
+                    else {
+                        pool_.release(saved.depth);
+                        saved.depth = {};
+                    }
+                }
+            }
             Status status = graph_.compile(pool_);
             if (scene3d_.incomplete()) mark_incomplete(__FILE__, __LINE__);
             if (status.ok() && cancelled()) status = Errc::Cancelled;

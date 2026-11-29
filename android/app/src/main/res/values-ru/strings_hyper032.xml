@@ -22,7 +22,7 @@
     <string name="hyper_adjust_stable_on">Стабилизировать</string>
     <string name="hyper_adjust_strength">Сила</string>
     <string name="hyper_adjust_target_fps">Кадров в секунду</string>
-    <string name="hyper_adjust_upscale">Разрешение</string>
+    <string name="hyper_adjust_upscale">Aurea Detail</string>
     <string name="hyper_always">Всегда</string>
     <string name="hyper_audio_muted">Замедление: видео выйдет без звука (звук не растягивается).</string>
     <string name="hyper_back_to_preview">Назад к превью</string>
@@ -39,7 +39,10 @@
     <string name="hyper_choose_record">Снять сейчас</string>
     <string name="hyper_continue">Продолжить</string>
     <string name="hyper_creating_project">Создаём проект…</string>
-    <string name="hyper_effect_locked">AureaHyper: платная функция, недоступна для этого аккаунта</string>
+    <string name="hyper_effect_locked">Платная функция: оформите подписку</string>
+    <string name="text3d_locked">3D-текст платный: оформите подписку на 3D-текст или AureaHyper, чтобы создавать</string>
+    <string name="hyper_option_locked">Neural (ИИ) входит в AureaHyper: оформите подписку, чтобы использовать ИИ во Flow Retime</string>
+    <string name="text3d_locked_existing">3D-текст (платный): этот текст остаётся в проекте и экспортируется как обычно; для создания нового нужна подписка</string>
     <string name="hyper_error_project">Видео готово, но проект создать не удалось. Попробуйте снова.</string>
     <string name="hyper_error_result">Видео готово, но его не удалось прочитать. Попробуйте снова.</string>
     <string name="hyper_error_video">Не удалось открыть это видео. Попробуйте другой файл.</string>
@@ -53,17 +56,17 @@
     <string name="hyper_feature_motion">60 fps и замедление 2×, 4× или 8× с новыми кадрами</string>
     <string name="hyper_feature_offline">Всё на устройстве: видео никуда не отправляется</string>
     <string name="hyper_feature_stable">Стабилизация с возможностью записать ключевые кадры</string>
-    <string name="hyper_feature_upscale">Апскейл 2× или 4× (живое видео или аниме)</string>
+    <string name="hyper_feature_upscale">Aurea Detail сохраняет исходный размер или увеличивает его в 2 или 4 раза.</string>
     <string name="hyper_frames">кадр %1$d из %2$d</string>
     <string name="hyper_keep">Оставить</string>
-    <string name="hyper_locked_badge">Платная функция — скоро</string>
+    <string name="hyper_locked_badge">Ежемесячная подписка</string>
     <string name="hyper_locked_check_again">Проверить снова</string>
     <string name="hyper_locked_checking">Проверяем доступ вашего аккаунта…</string>
     <string name="hyper_locked_expired">Доступ не подтверждался больше 30 дней. Подключитесь к интернету, чтобы продолжить.</string>
     <string name="hyper_locked_intro">AureaHyper восстанавливает и улучшает видео прямо на устройстве: больше чёткости, меньше шума, больше кадров и стабильная картинка.</string>
     <string name="hyper_locked_not_owned">В этом аккаунте пока нет AureaHyper.</string>
     <string name="hyper_locked_offline">Сейчас не удалось подтвердить доступ. Подключитесь к интернету и попробуйте снова.</string>
-    <string name="hyper_locked_payment_note">Это будет разовая покупка, привязанная к вашему аккаунту Aurea. Покупка в приложении пока недоступна; здесь ничего не списывается.</string>
+    <string name="hyper_locked_payment_note">Ежемесячная подписка, привязанная к вашему аккаунту Aurea. AureaHyper также открывает все платные эффекты.</string>
     <string name="hyper_locked_signed_out">Войдите в аккаунт Aurea, чтобы проверить, есть ли в нём AureaHyper.</string>
     <string name="hyper_measure_again">Измерить устройство снова</string>
     <string name="hyper_meter_almost">Почти готово…</string>
@@ -88,13 +91,15 @@
     <string name="hyper_path_turbo">Turbo</string>
     <string name="hyper_path_turbo_body">Быстрее всего, на GPU. Работает на любом устройстве.</string>
     <string name="hyper_preset_anime">Аниме</string>
-    <string name="hyper_preset_anime_body">Удваивает разрешение сетью, созданной для мультфильмов и аниме.</string>
+    <string name="hyper_preset_anime_body">Увеличивает анимацию и аниме, сохраняя чёткие контуры.</string>
     <string name="hyper_preset_fps60">60 fps</string>
     <string name="hyper_preset_fps60_body">Создаёт кадры между исходными для более плавного движения.</string>
     <string name="hyper_preset_restore">Восстановить старое видео</string>
     <string name="hyper_preset_restore_body">Убирает шум и блоки, исправляет чересстрочность, удваивает разрешение и улучшает лица.</string>
-    <string name="hyper_preset_sharper">Чётче</string>
-    <string name="hyper_preset_sharper_body">Повышает разрешение, добавляя детали.</string>
+    <string name="hyper_preset_sharper">Aurea Detail</string>
+    <string name="hyper_preset_sharper_body">Улучшает детали и контуры за один проход на GPU.</string>
+    <string name="hyper_preset_enchance">AureaEnchance</string>
+    <string name="hyper_preset_enchance_body">Делает видео чётче и чище — в 2 раза больше или в том же размере — с помощью обученных фильтров на GPU.</string>
     <string name="hyper_preset_slowmo">Замедление</string>
     <string name="hyper_preset_slowmo_body">Замедляет видео, создавая новые кадры, без рывков.</string>
     <string name="hyper_preset_stabilize">Стабилизировать</string>
@@ -123,7 +128,7 @@
     <string name="hyper_step_of">%1$d из %2$d</string>
     <string name="hyper_step_prepare">Подготовка</string>
     <string name="hyper_step_stable">Стабилизация</string>
-    <string name="hyper_step_upscale">Повышение разрешения</string>
+    <string name="hyper_step_upscale">Aurea Detail</string>
     <string name="hyper_time_hours">%1$d ч %2$d мин</string>
     <string name="hyper_time_left">осталось %1$s</string>
     <string name="hyper_time_minutes">%1$d мин</string>
@@ -143,4 +148,5 @@
     <string name="licenses_oss_intro">Aurea использует открытое ПО и модели. Нажмите на пункт, чтобы прочитать лицензию в том виде, в каком она поставляется с приложением.</string>
     <string name="licenses_oss_title">Лицензии открытого ПО</string>
     <string name="licenses_read_failed">Не удалось прочитать этот файл.</string>
+    <string name="hyper_detail_same_size">Тот же размер</string>
 </resources>

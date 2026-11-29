@@ -12,6 +12,7 @@ void register_matte_choker(EffectRegistry& r);
 
 void register_color_effects(EffectRegistry& r);
 void register_blur_effects(EffectRegistry& r);
+void register_fast_blur_reference(EffectRegistry& r);
 void register_glow_effect(EffectRegistry& r);
 void register_transform_effect(EffectRegistry& r);
 void register_motion_tile_effect(EffectRegistry& r);
@@ -29,8 +30,20 @@ void register_stylize_effects(EffectRegistry& r);
 void register_light_effects(EffectRegistry& r);
 void register_glitch_effects(EffectRegistry& r);
 void register_temporal_effects(EffectRegistry& r);
+void register_cartoon_motion_effect(EffectRegistry& r);
+void register_twitch_reference_effect(EffectRegistry& r);
 void register_random_edits_effect(EffectRegistry& r);
 void register_transition_effects(EffectRegistry& r);
+void register_radial_wipe_reference(EffectRegistry& r);
+/// AE reference batch A (RadialBlurReferenceEffect.cpp and siblings). At the end.
+void register_reference_batch_a(EffectRegistry& r);
+void register_reference_batch_c(EffectRegistry& r);
+/// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
+void register_reference_batch_b(EffectRegistry& r);
+/// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.
+void register_upscale_reference(EffectRegistry& r);
+void register_radial_blur_reference(EffectRegistry& r);
+void register_radial_shadow_reference(EffectRegistry& r);
 void register_optical_effects(EffectRegistry& r);
 void register_sampled_blur_effects(EffectRegistry& r);
 void register_pattern_effects(EffectRegistry& r);
@@ -77,6 +90,8 @@ void register_raster_extrude(EffectRegistry& r);
 /// Animar parte 3D, Esconder partes 3D, Trocar textura 3D, 3D Shatter e
 /// 3D Stroke (Object3DEffects.cpp). No fim.
 void register_object3d_effects(EffectRegistry& r);
+/// Explosão (Explode3DEffect.cpp; o movimento 3D em scene3d/Explode3D.cpp).
+void register_explode3d_effect(EffectRegistry& r);
 /// Flow Retime (câmera lenta por optical flow) e Flow Motion Blur
 /// (FlowTimeEffects.cpp). No fim.
 void register_flow_time_effects(EffectRegistry& r);
@@ -97,6 +112,9 @@ void register_disintegrate_effect(EffectRegistry& r);
 void register_mesh_warp_effect(EffectRegistry& r);
 /// Fantoche — pinos com ARAP (PuppetEffect.cpp). No fim.
 void register_puppet_effect(EffectRegistry& r);
+/// Rig 2D de rosto — parâmetros de rosto sem IA (FaceRigEffect.cpp). No fim.
+void register_face_rig_effect(EffectRegistry& r);
+void register_face_rig_part_effect(EffectRegistry& r);   // Rig 2D v2: partes separadas
 /// Pacote CC: distorções/ladrilhos (CCEffects.cpp), estilo/luz/cor
 /// (CCStylizeEffects.cpp) e transições (CCTransitions.cpp). No fim.
 void register_cc_distort_effects(EffectRegistry& r);
@@ -199,6 +217,11 @@ struct BlurRequest {
 
 [[nodiscard]] Status build_gaussian(EffectBuildContext& ctx, const LayerImage& input,
                                     const BlurRequest& request, LayerImage& out);
+
+enum class BlurKernel { Gaussian, Box, Triangle };
+
+[[nodiscard]] Status build_separable_blur(EffectBuildContext& ctx, const LayerImage& input,
+                                          const BlurRequest& request, BlurKernel kernel, LayerImage& out);
 
 /// Região de saída de um efeito que espalha luz: a entrada expandida pela
 /// extensão do kernel, recortada ao que o quadro mostra (mais a margem que os

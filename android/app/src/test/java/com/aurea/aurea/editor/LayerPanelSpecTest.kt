@@ -75,10 +75,9 @@ class LayerPanelSpecTest {
         assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, null), camera.row3)
         assertEquals(LayerEdit.Camera, camera.edit)
 
-        // Nulo: a vaga de edição sai da cadeia (Mover | Presets).
         val nul = spec(LayerType.Null)
         assertTrue(nul.tallRow3)
-        assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Presets), nul.row3)
+        assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Presets, LayerSlot.Effects), nul.row3)
         assertNull(nul.edit)
 
         val light = spec(LayerType.Light)

@@ -164,7 +164,7 @@ AUREA_TEST(OriginalModelExportGpu, SourceTexturePixelsSurviveOfflineExportReopen
     AUREA_CHECK(original.cap.frames == savedFrames);
 }
 
-AUREA_TEST(OriginalModelExport, UnsupportedDegradedSourceCannotSilentlyExportPreviewMaps) {
+AUREA_TEST(OriginalModelExport, RestoresObjTexturesWithoutReplacingEditorPreview) {
     OriginalModelFixture fixture("aurea-original-format");
     const auto source = fixture.glb(4096, "-source.glb");
     AUREA_CHECK(!source.empty()); if (source.empty()) return;
@@ -186,15 +186,12 @@ AUREA_TEST(OriginalModelExport, UnsupportedDegradedSourceCannotSilentlyExportPre
     const auto prior = rig.e.model_asset(key);
     AUREA_CHECK(prior && prior->stats.texturesReduced > 0);
     ExportSettings settings; settings.height = 64;
-    const auto failed = rig.e.start_export(settings, (fixture.prefix + ".mp4").c_str());
-    // The snapshot can fingerprint OBJ, but cannot promote this degraded Original
-    // OBJ texture through the glTF-only reimporter: since 0.1.8 it exports as the
-    // preview shows and the screen warns (kExportModelFallback).
-    AUREA_CHECK(failed.ok());
+    const auto started = rig.e.start_export(settings, (fixture.prefix + ".mp4").c_str());
+    AUREA_CHECK(started.ok());
     for (int i = 0; i < 60000 && !rig.e.export_progress().finished; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     AUREA_CHECK(rig.e.export_progress().finished);
     AUREA_CHECK_EQ(rig.e.export_progress().result, Errc::Ok);
-    AUREA_CHECK((rig.e.export_progress().flags & Engine::kExportModelFallback) != 0);
+    AUREA_CHECK((rig.e.export_progress().flags & Engine::kExportModelFallback) == 0);
     AUREA_CHECK(rig.e.model_asset(key) == prior);
 }
 

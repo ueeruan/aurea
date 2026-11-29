@@ -36,6 +36,7 @@
 #include "aurea/project/Project.hpp"
 
 #include <atomic>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -154,6 +155,9 @@ inline constexpr u64 kStaleMaxAgeSeconds = 7ull * 24 * 3600;
 /// Procura na pasta o manifesto com `requestKey` e confere o registro. Só vale
 /// com progresso desde a última continuação e dentro de kMaxFailureResumes.
 [[nodiscard]] Candidate find_candidate(const std::string& directory, u64 requestKey) noexcept;
+/// Calcula a chave do projeto uma vez, só se houver um manifesto legível.
+[[nodiscard]] Candidate find_candidate(const std::string& directory,
+                                       const std::function<u64()>& requestKeyForProject) noexcept;
 
 /// Espaço para o export com registro: o registro inteiro (≈ o vídeo), o PCM
 /// do render e o MP4 montado no fim, juntos, menos o que já está gravado. A

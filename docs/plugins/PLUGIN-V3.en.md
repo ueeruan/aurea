@@ -66,10 +66,10 @@ function onFrame(f) {
 }
 ```
 
-Pack and install:
+Pack and install from the extracted ZIP folder or from `docs/plugins` in the repository:
 
 ```
-python docs/plugins/tools/pack_plugin.py my-plugin
+python tools/pack_plugin.py my-plugin
 ```
 
 Copy `my-plugin.aureaplugin` to the device and open
@@ -294,7 +294,7 @@ loops need a fixed end.
 
 ## 12. Checklist before publishing
 
-- [ ] `python docs/plugins/tools/pack_plugin.py --check my-folder` with no errors
+- [ ] `python tools/pack_plugin.py --check my-folder` with no errors
 - [ ] Texts in at least `pt-BR` and `en`
 - [ ] Tested on a layer with transparency and on a small layer in a large frame
 - [ ] Preview and export match (with `frameScript`, compare one frame of each)

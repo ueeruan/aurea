@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
@@ -28,6 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.aurea.aurea.R
+import com.aurea.aurea.editor.panels.EditorPanel
+import com.aurea.aurea.editor.panels.TrackingStageProgress
 import com.aurea.aurea.ui.i18n.AppText
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -41,6 +44,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,8 +101,7 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
     val haptic = LocalHapticFeedback.current
     val insetPx = 0f
     // Pontos do rastreio de câmera no vídeo (painel de Rastreio aberto).
-    val showTrack = ui.panel == com.aurea.aurea.editor.panels.EditorPanel.Tracking
-    val showCamera = showTrack && store.cameraTrackerVisible
+    val showCamera = ui.panel == EditorPanel.CameraTracking
     // O cabeçote só é lido com o rastreio de câmera à mostra: lido aqui, o palco
     // inteiro recompunha a cada quadro tocando.
     if (showCamera) CameraTrackFollower(store) else androidx.compose.runtime.LaunchedEffect(store.cameraTrack, store.primary) { store.refreshCameraFeatures(false) }
@@ -105,6 +109,17 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
     // salvo no arquivo; aqui a vista e o motor voltam juntos a 100 %).
     androidx.compose.runtime.LaunchedEffect(store) {
         androidx.compose.runtime.snapshotFlow { store.project.path }.collect { StageView.reset(store) }
+    }
+    // The display pass can blend the grid with pixels from the native surface.
+    val context = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(store, ui, context) {
+        ViewModes.load(context)
+        val desktop = com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
+        androidx.compose.runtime.snapshotFlow {
+            val bits = (if (ViewModes.grid && (desktop || (!store.rawPlayback && !ui.fullscreen))) 1 else 0) or
+                (if (desktop && ViewModes.safe) 2 else 0) or (if (desktop && ViewModes.rulers) 4 else 0)
+            Triple(store.project.path, bits to ViewModes.gridSpacing, ViewModes.gridAppearance)
+        }.collect { (_, controls, look) -> store.setPreviewGuides(controls.first, controls.second.toFloat(), look.rgb, look.blend.wire) }
     }
     Box(modifier.testTag("editor.stage").background(AureaColors.EditorTopBar).clipToBounds()) {
         PreviewSurface(store, Modifier.fillMaxSize())
@@ -118,7 +133,7 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         // cima dos gestos do palco (ColorStage.kt); sem pedido, não põe nada.
         if (!store.rawPlayback) com.aurea.aurea.editor.panels.ColorStageOverlay(store, mapper)
         if (showCamera && store.cameraFeatures != null && store.pointPick == null) {
-            Spacer(Modifier.fillMaxSize().pointerInput(store, showTrack) {
+            Spacer(Modifier.fillMaxSize().pointerInput(store) {
                 detectTapGestures(
                     onTap = { point -> store.selectCameraPoint(mapper.cx(point.x), mapper.cy(point.y), 24.dp.toPx() / mapper.fit) },
                     onLongPress = { point ->
@@ -126,7 +141,7 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
                         store.cameraContextMenu = true
                     },
                 )
-            }.pointerInput(store, showTrack) {
+            }.pointerInput(store) {
                 detectDragGestures(onDragStart = { point ->
                     store.pause()
                     store.cameraSelectionFrame = store.playhead.toLong()
@@ -171,17 +186,23 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         VectorToolBanner(store, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp, start = 8.dp, end = 8.dp))
         RigModeBar(store, Modifier.align(Alignment.TopCenter).padding(top = 8.dp, start = 8.dp, end = 8.dp))
         PreviewBufferBadge(store, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp))
+        if (!store.rawPlayback && !ui.fullscreen) {
+            Column(Modifier.align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                TrackingStageProgress(store)
+                CutoutStageStatus(store, Modifier)
+            }
+        }
         // Omega chrome (área 02, P1-2): o botão de modo zoom do canvas e o
         // rótulo "NN%" no canto sup-esq (o chip "250 %" saiu: o 100 % mora no
         // número da coluna de modos).
         // Na Cena 3D a vista mora na coluna da direita (Scene3DViewport.kt).
-        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor) CanvasZoomMode(store, Modifier.align(Alignment.TopStart))
+        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && store.uiMode != com.aurea.aurea.state.UI_MODE_EDIT) CanvasZoomMode(store, Modifier.align(Alignment.TopStart))
         // 0.4.1 (mockup "interface 03"): grade, modos de visão e zoom flutuando no canto sup-dir.
-        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor) StageFloatPills(store, Modifier.align(Alignment.TopEnd))
+        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && store.uiMode != com.aurea.aurea.state.UI_MODE_EDIT) StageFloatPills(store, Modifier.align(Alignment.TopEnd))
         // 0.4.6: o nome da vista do AE escolhida (Frente, Topo, Vista personalizada 1…).
-        if (!store.rawPlayback) StageViewLabel(store, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp))
+        if (!store.rawPlayback && (store.sceneEditor || store.uiMode != com.aurea.aurea.state.UI_MODE_EDIT)) StageViewLabel(store, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp))
         // Na Cena 3D as ferramentas ficam na barra da esquerda (Scene3DViewport.kt).
-        if (store.selection.size == 1 && !store.rawPlayback && !store.sceneEditor) {
+        if (store.selection.size == 1 && !store.rawPlayback && !store.sceneEditor && store.uiMode != com.aurea.aurea.state.UI_MODE_EDIT) {
             Row(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
                 if (store.gizmoAxes) {
                     val toolLabel = stringResource(R.string.gizmo_tool_label)
@@ -475,39 +496,8 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
     m.handlesValid = false
     m.markerAnchorValid = false
     if (!m.valid) return
-    // Omega chrome (área 02, P1-2): grade de ESPAÇAMENTO (px da composição, a
-    // partir do centro) + cruz do centro, ligada pela coluna de modos. O
-    // tamanho da composição em 1× vai para os degraus de zoom da coluna.
+    // O tamanho da composição em 1× define os degraus de zoom da coluna.
     StageView.noteExtent(m.compW * m.baseFit, m.compH * m.baseFit)
-    if (ViewModes.grid) {
-        val gridInk = AureaColors.Text.copy(alpha = .35f)
-        val gridStroke = 1.dp.toPx()
-        val step = ViewModes.gridSpacing.toFloat().coerceAtLeast(1f)
-        val halfW = m.compW / 2f
-        val halfH = m.compH / 2f
-        // Linhas a menos de 4 px na tela viram borrão: só a cruz do centro.
-        if (step * m.fit >= 4f) {
-            var d = step
-            while (d <= halfW) {
-                for (gx in floatArrayOf(m.sx(halfW - d), m.sx(halfW + d))) {
-                    drawLine(gridInk, Offset(gx, m.sy(0f)), Offset(gx, m.sy(m.compH)), gridStroke)
-                }
-                d += step
-            }
-            d = step
-            while (d <= halfH) {
-                for (gy in floatArrayOf(m.sy(halfH - d), m.sy(halfH + d))) {
-                    drawLine(gridInk, Offset(m.sx(0f), gy), Offset(m.sx(m.compW), gy), gridStroke)
-                }
-                d += step
-            }
-        }
-        val cx = m.sx(halfW)
-        val cy = m.sy(halfH)
-        val arm = 10.dp.toPx()
-        drawLine(AureaColors.Text.copy(alpha = .6f), Offset(cx - arm, cy), Offset(cx + arm, cy), gridStroke * 1.5f)
-        drawLine(AureaColors.Text.copy(alpha = .6f), Offset(cx, cy - arm), Offset(cx, cy + arm), gridStroke * 1.5f)
-    }
     // Borda do quadro: dá para ver onde a composição termina mesmo com o fundo
     // do projeto da cor da área de trabalho (só na prévia, nunca no export).
     drawRect(Color.White.copy(alpha = .16f), topLeft = Offset(m.sx(0f), m.sy(0f)),
@@ -529,8 +519,10 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
         // linhas saem do motor, que não é estado do Compose).
         store.sceneYaw; store.scenePitch; store.sceneDistance; store.sceneCameraView
         val lines = store.sceneGuideLines()
+        val hiddenGuides = SceneWorkspaceHost.hiddenGuides   // Aurea PC: sobreposições (0 = todas)
         for (i in lines.indices step 5) {
             val kind = lines[i + 4].toInt()
+            if (hiddenGuides != 0 && kind in 0..30 && (hiddenGuides ushr kind) and 1 != 0) continue
             val color = when (kind) {
                 1 -> Color(0xFFFFCC55); 2 -> Color.Cyan
                 3 -> Color.White.copy(alpha = .10f)        // chão quadriculado
@@ -560,6 +552,11 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
     // Fantoche no modo de pinos: malha deformada e pinos (PuppetStage.kt).
     if (puppetActive(store)) {
         drawPuppetOverlay(store, m)
+        return
+    }
+    // Rig 2D de rosto em "Ajustar pontos": elipses e alças (FaceRigStage.kt).
+    if (faceRigActive(store)) {
+        drawFaceRigOverlay(store, m)
         return
     }
     // Saber com o cartão aberto (núcleo único): início e fim do núcleo (SaberStage.kt).
@@ -607,20 +604,72 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
         }
         val arm = store.cameraPointSize.dp.toPx()
         val w = 1.2.dp.toPx()
+        val outlines = Path()
+        val selectedPoints = Path()
+        val solvedPoints = Path()
+        val rejectedPoints = Path()
+        fun cross(path: Path, x: Float, y: Float, radius: Float) {
+            path.moveTo(x - radius, y); path.lineTo(x + radius, y)
+            path.moveTo(x, y - radius); path.lineTo(x, y + radius)
+        }
         var k = 0
         while (k + 5 < f.size) {
             if (store.cameraGoodPointsOnly && f[k + 2] < 0.4f) { k += 6; continue }
-            val c = Offset(m.sx(f[k]), m.sy(f[k + 1]))
+            val x = m.sx(f[k]); val y = m.sy(f[k + 1])
             val r = store.cameraSelection
             val selected = f[k + 4] > 0.5f || (r != null && f[k] >= min(r[0],r[2]) && f[k] <= max(r[0],r[2]) && f[k+1] >= min(r[1],r[3]) && f[k+1] <= max(r[1],r[3]))
-            val col = if (selected) Color.Green else if (f[k + 2] > 0.5f) TrackSolved else TrackRejected
-            drawLine(Color.Black.copy(alpha = 0.5f), Offset(c.x - arm - 1, c.y), Offset(c.x + arm + 1, c.y), w + 1.5f)
-            drawLine(Color.Black.copy(alpha = 0.5f), Offset(c.x, c.y - arm - 1), Offset(c.x, c.y + arm + 1), w + 1.5f)
-            drawLine(col, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), w)
-            drawLine(col, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), w)
+            cross(outlines, x, y, arm + 1)
+            cross(if (selected) selectedPoints else if (f[k + 2] > 0.5f) solvedPoints else rejectedPoints, x, y, arm)
             k += 6
         }
+        drawPath(outlines, Color.Black.copy(alpha = .5f), style = Stroke(w + 1.5f))
+        val markerStroke = Stroke(w)
+        drawPath(rejectedPoints, TrackRejected, style = markerStroke)
+        drawPath(solvedPoints, TrackSolved, style = markerStroke)
+        drawPath(selectedPoints, Color.Green, style = markerStroke)
     }
+    if (ui.panel == EditorPanel.Tracking) {
+        store.motionTrail()?.let { trail ->
+            val previous = arrayOfNulls<Offset>(4)
+            for (i in trail.indices step 4) {
+                val point = trail[i].toInt()
+                if (point !in previous.indices) continue
+                if (trail[i + 3] <= 0f) {
+                    previous[point] = null
+                    continue
+                }
+                val at = Offset(m.sx(trail[i + 1]), m.sy(trail[i + 2]))
+                previous[point]?.let { drawLine(TrackSolved.copy(alpha = .70f), it, at, 1.3.dp.toPx()) }
+                previous[point] = at
+            }
+        }
+        store.pickedMotionPoints().forEach { (x, y) ->
+            drawCircle(Color.Black.copy(alpha = .72f), 7.dp.toPx(), Offset(m.sx(x), m.sy(y)))
+            drawCircle(TrackSolved, 4.dp.toPx(), Offset(m.sx(x), m.sy(y)))
+        }
+        store.motionPointSamples()?.let { samples ->
+            for (i in samples.indices step 3) {
+                if (!samples[i].isFinite() || !samples[i + 1].isFinite()) continue
+                val at = Offset(m.sx(samples[i]), m.sy(samples[i + 1]))
+                val confidence = samples[i + 2]
+                val color = if (confidence <= 0) TrackRejected else TrackSolved.copy(alpha = .45f + .55f * confidence.coerceIn(0f, 1f))
+                drawCircle(Color.Black.copy(alpha = .68f), 7.dp.toPx(), at)
+                drawCircle(color, 4.dp.toPx(), at)
+            }
+        }
+        store.motionSurface()?.let { surface ->
+            if ((0 until 4).all { surface[it * 3 + 2] > 0f && surface[it * 3].isFinite() && surface[it * 3 + 1].isFinite() }) {
+                val path = Path().apply {
+                    moveTo(m.sx(surface[0]), m.sy(surface[1]))
+                    for (index in 1..3) lineTo(m.sx(surface[index * 3]), m.sy(surface[index * 3 + 1]))
+                    close()
+                }
+                drawPath(path, TrackSolved.copy(alpha = .12f))
+                drawPath(path, TrackSolved, style = Stroke(1.5.dp.toPx()))
+            }
+        }
+    }
+
     // Rastreio de ponto: a mira onde o dedo está (bloco seguido + janela de busca).
     store.pickCursor?.let { p ->
         val c = Offset(m.sx(p.x), m.sy(p.y))
@@ -644,6 +693,8 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
     if (ui.panel == com.aurea.aurea.editor.panels.EditorPanel.Mask) {
         store.masks?.let { drawMasks(m, it, store.maskEdit, store.maskPoint, store.maskDrawing) }
         drawMaskPointMarks(store, m)
+        // Lote M (só o Aurea PC): as alças do feather de largura variável.
+        if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) drawMaskFeatherOverlay(store, m)
     }
 
     val selection = store.selection
@@ -688,7 +739,7 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
     }
     // Setas XYZ e trackball: só no editor de cena 3D (têm prioridade no toque).
     if (store.gizmoAxes) store.gizmo?.let { if (!drawTrackball(store, m)) drawGizmo(m, it, store.gizmoTool) }
-    if (!chrome || store.pointPick != null || ui.panel == com.aurea.aurea.editor.panels.EditorPanel.Tracking) return
+    if (!chrome || store.pointPick != null || ui.panel == EditorPanel.Tracking || ui.panel == EditorPanel.CameraTracking) return
     val anchor = m.scratch
     val gizmo = store.gizmo
     if (gizmo != null) { anchor[0] = gizmo[0]; anchor[1] = gizmo[1] }
@@ -1283,6 +1334,12 @@ private suspend fun PointerInputScope.stageGestures(
         val down = awaitFirstDown(requireUnconsumed = false)
         val downX = down.position.x
         val downY = down.position.y
+        // Aurea PC (Cena 3D no jeito do Blender): botão do meio, Alt+arrasto e o clique do modo
+        // modal são da área de trabalho do PC. Nulo no celular e no tablet: nada muda.
+        if (store.sceneEditor && m.valid) {
+            val platformPointer = SceneWorkspaceHost.pointer
+            if (platformPointer != null && with(platformPointer) { press(store, m, down) }) return@awaitEachGesture
+        }
 
         // Rig 2D: criar/mover juntas (Montar) ou posar (Animar).
         if (rigActive(store)) {
@@ -1295,6 +1352,10 @@ private suspend fun PointerInputScope.stageGestures(
         }
         if (puppetActive(store)) {
             puppetGesture(store, m, down)
+            return@awaitEachGesture
+        }
+        if (faceRigActive(store)) {
+            faceRigGesture(store, m, down)
             return@awaitEachGesture
         }
         // Saber (cartão aberto, núcleo único): os pontos de início/fim têm a vez;
@@ -1329,6 +1390,12 @@ private suspend fun PointerInputScope.stageGestures(
         // de forma RELATIVA (a alça, acima, continua absoluta); tocar sai do modo.
         if (m.valid && effectParamDragActive(store)) {
             effectParamRelativeGesture(store, m, down, slop)
+            return@awaitEachGesture
+        }
+        // Lote K (AE): Motion Sketch — arrastar a camada escolhida grava a posição
+        // enquanto a prévia toca (a regra dos keys mora no motor).
+        if (m.valid && store.motionSketch && com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) {
+            motionSketchGesture(store, m, down, slop)
             return@awaitEachGesture
         }
 
@@ -1402,7 +1469,11 @@ private suspend fun PointerInputScope.stageGestures(
                 rigPoseGesture(store, m, down, slop)
                 return@awaitEachGesture
             }
-            if (m.valid) sceneGesture(store, m, edit, down, slop, haptic)
+            if (m.valid) {
+                // Aurea PC: clique escolhe e arrastar no vazio abre a caixa (nulo = o toque de sempre).
+                val platformPointer = SceneWorkspaceHost.pointer
+                if (platformPointer != null) with(platformPointer) { gesture(store, m, down) } else sceneGesture(store, m, edit, down, slop, haptic)
+            }
             return@awaitEachGesture
         }
         // 0.4.6: vistas do AE (Frente..Base, Personalizada). Sem nada escolhido e
@@ -1516,7 +1587,9 @@ private suspend fun PointerInputScope.stageGestures(
         val ms = store.masks
         val editMask = store.maskEdit
         if (maskMode(store, ui) && ms != null && editMask != null && m.valid && ms.layer == store.primary) {
-            maskGesture(store, m, ms, editMask, down, slop, 28.dp.toPx(), haptic)
+            // Lote M (só o Aurea PC): com a ferramenta de feather ligada o gesto edita os pontos de feather.
+            if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe && MaskFeatherTool.active) maskFeatherGesture(store, m, ms, editMask, down)
+            else maskGesture(store, m, ms, editMask, down, slop, 28.dp.toPx(), haptic)
             return@awaitEachGesture
         }
 
@@ -2222,6 +2295,7 @@ private fun DrawScope.drawMasks(m: StageMapper, ms: EditorStore.MaskState, edit:
         if (n == 0) continue
         val p = mask.points
         val on = mask.id == edit
+        if (mask.hidden && !on) continue   // lote M: máscara oculta (só o Aurea PC marca) some do palco
         path.reset()
         path.moveTo(sx(p[0], p[1]), sy(p[0], p[1]))
         val segs = if (mask.closed) n else n - 1
@@ -2368,4 +2442,32 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.mas
 @Composable
 private fun CameraTrackFollower(store: EditorStore) {
     androidx.compose.runtime.LaunchedEffect(store.playhead, store.cameraTrack, store.primary) { store.refreshCameraFeatures(true) }
+}
+
+/**
+ * Lote K (AE): Motion Sketch. O dedo que pousa no palco com a camada escolhida
+ * começa a captura (a prévia toca); cada movimento é uma amostra (quadro,
+ * x, y) na composição; soltar para a prévia e grava os keys de posição.
+ * Sem camada escolhida, nada acontece.
+ */
+private suspend fun AwaitPointerEventScope.motionSketchGesture(store: EditorStore, m: StageMapper, down: PointerInputChange, slop: Float) {
+    val layer = store.primary ?: return
+    down.consume()
+    var started = false
+    try {
+        while (true) {
+            val e = awaitPointerEvent()
+            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+            ch.consume()
+            if (!ch.pressed) break
+            if (!started) {
+                if (hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) < slop) continue
+                started = store.motionSketchBegin(layer, m.cx(down.position.x), m.cy(down.position.y))
+                if (!started) break
+            }
+            store.motionSketchSample(m.cx(ch.position.x), m.cy(ch.position.y))
+        }
+    } finally {
+        if (started) store.motionSketchEnd()
+    }
 }

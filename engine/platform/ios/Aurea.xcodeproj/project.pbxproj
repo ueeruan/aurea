@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DA3D11000000000000000001 /* ModelLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA3D11000000000000000002 /* ModelLibraryView.swift */; };
+		DA3D11000000000000000003 /* ModelLibrary in Resources */ = {isa = PBXBuildFile; fileRef = DA3D11000000000000000004 /* ModelLibrary */; };
+		DA3D11000000000000000005 /* Pluginv3.1.md in Resources */ = {isa = PBXBuildFile; fileRef = DA3D11000000000000000006 /* Pluginv3.1.md */; };
+		DA3D11000000000000000007 /* README.en.md in Resources */ = {isa = PBXBuildFile; fileRef = DA3D11000000000000000008 /* README.en.md */; };
 		CC2130000000000000000001 /* CommunityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2130000000000000000002 /* CommunityView.swift */; };
 		CC4810000000000000000001 /* MuralView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4810000000000000000002 /* MuralView.swift */; };
 		CC4610000000000000000001 /* StoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4610000000000000000002 /* StoreView.swift */; };
@@ -16,8 +20,13 @@
 		CA2127000000000000000005 /* CrashReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2127000000000000000006 /* CrashReporter.swift */; };
 		CA2127000000000000000007 /* GoogleLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2127000000000000000008 /* GoogleLogin.swift */; };
 		CA2141000000000000000001 /* CloudCaptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2141000000000000000002 /* CloudCaptions.swift */; };
+		CA0530C0000000000000000A /* CaptionsWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0530C0000000000000000B /* CaptionsWorkspace.swift */; };
 		DA2121000000000000000001 /* CommandSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2121000000000000000002 /* CommandSearch.swift */; };
 		DA2121000000000000000003 /* editor_commands.json in Resources */ = {isa = PBXBuildFile; fileRef = DA2121000000000000000004 /* editor_commands.json */; };
+		F2A510000000000000000001 /* CutTransitionLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000002 /* CutTransitionLibraryView.swift */; };
+		F2A510000000000000000003 /* transition_catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000004 /* transition_catalog.json */; };
+		F2A510000000000000000005 /* transition_grid_previews.jpgpack in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000006 /* transition_grid_previews.jpgpack */; };
+		F2A510000000000000000007 /* transition_grid_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000008 /* transition_grid_preview_index.json */; };
 		DA2113000000000000000001 /* PerformanceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2113000000000000000002 /* PerformanceTest.swift */; };
 		AE0000000000000000000121 /* HomeBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000120 /* HomeBackdrop.swift */; };
 		AE0000000000000000000111 /* ParityExportProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000110 /* ParityExportProbe.swift */; };
@@ -51,6 +60,9 @@
 		B4A30000000000000000000D /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A300000000000000000011 /* AppConfig.swift */; };
 		AE00000000000000000029D1 /* ProxyOptimizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000029D0 /* ProxyOptimizer.swift */; };
 		AE00000000000000000052A1 /* StorageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000052A0 /* StorageView.swift */; };
+		AE0000000000000000010201 /* PreRenderPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000010200 /* PreRenderPanelView.swift */; };
+		AE0000000000000000010801 /* AutoEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000010800 /* AutoEditView.swift */; };
+		AE00000000000000000D11A1 /* AreaDeepLightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000D11A0 /* AreaDeepLightView.swift */; };
 		AE00000000000000000000F4 /* RealCameraStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000F3 /* RealCameraStage.swift */; };
 		AE0000000000000000000E02 /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000E01 /* VoiceRecorder.swift */; };
 		AE0000000000000000003402 /* PluginsV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000003401 /* PluginsV2.swift */; };
@@ -79,6 +91,7 @@
 		AE0000000000000000000083 /* LayerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000082 /* LayerPanels.swift */; };
 		AE00000000000000000027C1 /* AureaPropertyPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000027C0 /* AureaPropertyPanel.swift */; };
 		AE00000000000000B1E0C004 /* PuppetStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000B1E0C003 /* PuppetStage.swift */; };
+		AE00000000000000FACE0002 /* FaceRigStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000FACE0001 /* FaceRigStage.swift */; };
 		AE00000000000000B2FE5A02 /* SaberStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000B2FE5A01 /* SaberStage.swift */; };
 		AE00000000000000B1E0C002 /* BlendCutThumb.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000B1E0C001 /* BlendCutThumb.swift */; };
 		AE0000000000000000000085 /* ParticleControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000084 /* ParticleControls.swift */; };
@@ -86,6 +99,9 @@
 		AE0000000000000000000089 /* MediaPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000088 /* MediaPanels.swift */; };
 		AE0000000000000000036D01 /* AssistantClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000036D00 /* AssistantClient.swift */; };
 		AE0000000000000000036E01 /* AssistantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000036E00 /* AssistantView.swift */; };
+		AE0000000000000000036F01 /* AureaMcp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000036F00 /* AureaMcp.swift */; };
+		AE0000000000000000037001 /* AureaMcpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000037000 /* AureaMcpView.swift */; };
+		AE0000000000000000037101 /* AureaSubscriptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000037100 /* AureaSubscriptions.swift */; };
 		AE000000000000000000008B /* AnimationTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000008A /* AnimationTools.swift */; };
 		AE000000000000000000008D /* VectorPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000008C /* VectorPanel.swift */; };
 		AE000000000000000000008F /* AppPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000008E /* AppPanels.swift */; };
@@ -119,21 +135,8 @@
 		AE0000000000000000025A01 /* EditModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000025A00 /* EditModeView.swift */; };
 		AE00000000000000000000C3 /* EffectPreviewStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000C2 /* EffectPreviewStore.swift */; };
 		AE00000000000000000000C5 /* previa_efeitos.jpg in Resources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000C4 /* previa_efeitos.jpg */; };
-		AD0000000000000000000011 /* AureaAdsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000001 /* AureaAdsManager.swift */; };
-		AD0000000000000000000012 /* LevelPlayAdsBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000002 /* LevelPlayAdsBackend.swift */; };
-		AD0000000000000000000013 /* UmpConsent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000003 /* UmpConsent.swift */; };
-		AD0000000000000000000014 /* AureaAds.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000004 /* AureaAds.swift */; };
-		AD0000000000000000000041 /* UnityMediationSDK in Frameworks */ = {isa = PBXBuildFile; productRef = AD0000000000000000000031 /* UnityMediationSDK */; };
-		AD0000000000000000000042 /* UnityAdsAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = AD0000000000000000000032 /* UnityAdsAdapter */; };
-		AD0000000000000000000043 /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = AD0000000000000000000033 /* GoogleUserMessagingPlatform */; };
 		AD0000000000000000000044 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = AD0000000000000000000034 /* FirebaseAuth */; };
 		AD0000000000000000000045 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = AD0000000000000000000035 /* GoogleSignIn */; };
-		AD0000000000000000000061 /* AureaAiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000051 /* AureaAiClient.swift */; };
-		AD0000000000000000000062 /* AiRewardFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000052 /* AiRewardFlow.swift */; };
-		AD000000000000000000051 /* GuardaDaSessao.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD000000000000000000050 /* GuardaDaSessao.swift */; };
-		AD0000000000000000000063 /* AureaAiState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000053 /* AureaAiState.swift */; };
-		AD0000000000000000000064 /* AiVideoPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000054 /* AiVideoPanel.swift */; };
-		AD0000000000000000000065 /* minimax_h3_api.json in Resources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000055 /* minimax_h3_api.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -147,6 +150,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		DA3D11000000000000000002 /* ModelLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelLibraryView.swift; sourceTree = "<group>"; };
+		DA3D11000000000000000004 /* ModelLibrary */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ModelLibrary; path = ../../../assets/model-library/ModelLibrary; sourceTree = "<group>"; };
+		DA3D11000000000000000006 /* Pluginv3.1.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = Pluginv3.1.md; path = "../../../../docs/plugins/Pluginv3.1.md"; sourceTree = "<group>"; };
+		DA3D11000000000000000008 /* README.en.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = README.en.md; path = "../../../../docs/plugins/README.en.md"; sourceTree = "<group>"; };
 		CC2130000000000000000002 /* CommunityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityView.swift; sourceTree = "<group>"; };
 		CC4810000000000000000002 /* MuralView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuralView.swift; sourceTree = "<group>"; };
 		CC4610000000000000000002 /* StoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreView.swift; sourceTree = "<group>"; };
@@ -156,8 +163,13 @@
 		CA2127000000000000000006 /* CrashReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporter.swift; sourceTree = "<group>"; };
 		CA2127000000000000000008 /* GoogleLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleLogin.swift; sourceTree = "<group>"; };
 		CA2141000000000000000002 /* CloudCaptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudCaptions.swift; sourceTree = "<group>"; };
+		CA0530C0000000000000000B /* CaptionsWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptionsWorkspace.swift; sourceTree = "<group>"; };
 		DA2121000000000000000002 /* CommandSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandSearch.swift; sourceTree = "<group>"; };
 		DA2121000000000000000004 /* editor_commands.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/editor_commands.json; sourceTree = "<group>"; };
+		F2A510000000000000000002 /* CutTransitionLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutTransitionLibraryView.swift; sourceTree = "<group>"; };
+		F2A510000000000000000004 /* transition_catalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = transition_catalog.json; path = ../../../assets/transitions/transition_catalog.json; sourceTree = "<group>"; };
+		F2A510000000000000000006 /* transition_grid_previews.jpgpack */ = {isa = PBXFileReference; lastKnownFileType = file; name = transition_grid_previews.jpgpack; path = ../../../assets/transitions/transition_grid_previews.jpgpack; sourceTree = "<group>"; };
+		F2A510000000000000000008 /* transition_grid_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = transition_grid_preview_index.json; path = ../../../assets/transitions/transition_grid_preview_index.json; sourceTree = "<group>"; };
 		DA2113000000000000000002 /* PerformanceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTest.swift; sourceTree = "<group>"; };
 		AE0000000000000000000120 /* HomeBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeBackdrop.swift; sourceTree = "<group>"; };
 		AE0000000000000000000110 /* ParityExportProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParityExportProbe.swift; sourceTree = "<group>"; };
@@ -193,6 +205,9 @@
 		B4A300000000000000000011 /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
 		AE00000000000000000029D0 /* ProxyOptimizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyOptimizer.swift; sourceTree = "<group>"; };
 		AE00000000000000000052A0 /* StorageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageView.swift; sourceTree = "<group>"; };
+		AE0000000000000000010200 /* PreRenderPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreRenderPanelView.swift; sourceTree = "<group>"; };
+		AE0000000000000000010800 /* AutoEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEditView.swift; sourceTree = "<group>"; };
+		AE00000000000000000D11A0 /* AreaDeepLightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaDeepLightView.swift; sourceTree = "<group>"; };
 		AE00000000000000000000F3 /* RealCameraStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealCameraStage.swift; sourceTree = "<group>"; };
 		AE0000000000000000000E01 /* VoiceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecorder.swift; sourceTree = "<group>"; };
 		AE0000000000000000003401 /* PluginsV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsV2.swift; sourceTree = "<group>"; };
@@ -226,6 +241,7 @@
 		AE0000000000000000000082 /* LayerPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPanels.swift; sourceTree = "<group>"; };
 		AE00000000000000000027C0 /* AureaPropertyPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaPropertyPanel.swift; sourceTree = "<group>"; };
 		AE00000000000000B1E0C003 /* PuppetStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PuppetStage.swift; sourceTree = "<group>"; };
+		AE00000000000000FACE0001 /* FaceRigStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceRigStage.swift; sourceTree = "<group>"; };
 		AE00000000000000B2FE5A01 /* SaberStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaberStage.swift; sourceTree = "<group>"; };
 		AE00000000000000B1E0C001 /* BlendCutThumb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlendCutThumb.swift; sourceTree = "<group>"; };
 		AE0000000000000000000084 /* ParticleControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParticleControls.swift; sourceTree = "<group>"; };
@@ -233,6 +249,9 @@
 		AE0000000000000000000088 /* MediaPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPanels.swift; sourceTree = "<group>"; };
 		AE0000000000000000036D00 /* AssistantClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantClient.swift; sourceTree = "<group>"; };
 		AE0000000000000000036E00 /* AssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantView.swift; sourceTree = "<group>"; };
+		AE0000000000000000036F00 /* AureaMcp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaMcp.swift; sourceTree = "<group>"; };
+		AE0000000000000000037000 /* AureaMcpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaMcpView.swift; sourceTree = "<group>"; };
+		AE0000000000000000037100 /* AureaSubscriptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaSubscriptions.swift; sourceTree = "<group>"; };
 		AE000000000000000000008A /* AnimationTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimationTools.swift; sourceTree = "<group>"; };
 		AE000000000000000000008C /* VectorPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VectorPanel.swift; sourceTree = "<group>"; };
 		AE000000000000000000008E /* AppPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPanels.swift; sourceTree = "<group>"; };
@@ -266,16 +285,6 @@
 		AE0000000000000000025A00 /* EditModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditModeView.swift; sourceTree = "<group>"; };
 		AE00000000000000000000C2 /* EffectPreviewStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectPreviewStore.swift; sourceTree = "<group>"; };
 		AE00000000000000000000C4 /* previa_efeitos.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = previa_efeitos.jpg; sourceTree = "<group>"; };
-		AD0000000000000000000001 /* AureaAdsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AureaAdsManager.swift; path = Ads/AureaAdsManager.swift; sourceTree = "<group>"; };
-		AD0000000000000000000002 /* LevelPlayAdsBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LevelPlayAdsBackend.swift; path = Ads/LevelPlayAdsBackend.swift; sourceTree = "<group>"; };
-		AD0000000000000000000003 /* UmpConsent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UmpConsent.swift; path = Ads/UmpConsent.swift; sourceTree = "<group>"; };
-		AD0000000000000000000004 /* AureaAds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AureaAds.swift; path = Ads/AureaAds.swift; sourceTree = "<group>"; };
-		AD0000000000000000000051 /* AureaAiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AureaAiClient.swift; path = Ai/AureaAiClient.swift; sourceTree = "<group>"; };
-		AD0000000000000000000052 /* AiRewardFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AiRewardFlow.swift; path = Ai/AiRewardFlow.swift; sourceTree = "<group>"; };
-		AD000000000000000000050 /* GuardaDaSessao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GuardaDaSessao.swift; path = Ai/GuardaDaSessao.swift; sourceTree = "<group>"; };
-		AD0000000000000000000053 /* AureaAiState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AureaAiState.swift; path = Ai/AureaAiState.swift; sourceTree = "<group>"; };
-		AD0000000000000000000054 /* AiVideoPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AiVideoPanel.swift; path = Ai/AiVideoPanel.swift; sourceTree = "<group>"; };
-		AD0000000000000000000055 /* minimax_h3_api.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = minimax_h3_api.json; path = Resources/ai/minimax_h3_api.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -303,9 +312,6 @@
 				AE0000000000000000000057 /* UniformTypeIdentifiers.framework in Frameworks */,
 				AE0000000000000000000058 /* Foundation.framework in Frameworks */,
 				AE0000000000000000000059 /* UIKit.framework in Frameworks */,
-				AD0000000000000000000041 /* UnityMediationSDK in Frameworks */,
-				AD0000000000000000000042 /* UnityAdsAdapter in Frameworks */,
-				AD0000000000000000000043 /* GoogleUserMessagingPlatform in Frameworks */,
 				AD0000000000000000000044 /* FirebaseAuth in Frameworks */,
 				AD0000000000000000000045 /* GoogleSignIn in Frameworks */,
 			);
@@ -339,7 +345,12 @@
 				CA2127000000000000000006 /* CrashReporter.swift */,
 				CA2127000000000000000008 /* GoogleLogin.swift */,
 				CA2141000000000000000002 /* CloudCaptions.swift */,
+				CA0530C0000000000000000B /* CaptionsWorkspace.swift */,
 				AE0000000000000000000003 /* HomeView.swift */,
+				DA3D11000000000000000002 /* ModelLibraryView.swift */,
+				DA3D11000000000000000004 /* ModelLibrary */,
+				DA3D11000000000000000006 /* Pluginv3.1.md */,
+				DA3D11000000000000000008 /* README.en.md */,
 				AE0000000000000000000120 /* HomeBackdrop.swift */,
 				AE0000000000000000000004 /* EditorView.swift */,
 				AE0000000000000000000005 /* PreviewMetalView.swift */,
@@ -361,17 +372,25 @@
 				AE0000000000000000000082 /* LayerPanels.swift */,
 				AE00000000000000000027C0 /* AureaPropertyPanel.swift */,
 				AE00000000000000B1E0C003 /* PuppetStage.swift */,
+				AE00000000000000FACE0001 /* FaceRigStage.swift */,
 				AE00000000000000B2FE5A01 /* SaberStage.swift */,
 				AE00000000000000B1E0C001 /* BlendCutThumb.swift */,
 				AE0000000000000000000088 /* MediaPanels.swift */,
 				AE0000000000000000036D00 /* AssistantClient.swift */,
 				AE0000000000000000036E00 /* AssistantView.swift */,
+				AE0000000000000000036F00 /* AureaMcp.swift */,
+				AE0000000000000000037000 /* AureaMcpView.swift */,
+				AE0000000000000000037100 /* AureaSubscriptions.swift */,
 				AE000000000000000000008A /* AnimationTools.swift */,
 				AE000000000000000000008C /* VectorPanel.swift */,
 				AE000000000000000000008E /* AppPanels.swift */,
 				DA2113000000000000000002 /* PerformanceTest.swift */,
 				DA2121000000000000000002 /* CommandSearch.swift */,
 				DA2121000000000000000004 /* editor_commands.json */,
+				F2A510000000000000000002 /* CutTransitionLibraryView.swift */,
+				F2A510000000000000000004 /* transition_catalog.json */,
+				F2A510000000000000000006 /* transition_grid_previews.jpgpack */,
+				F2A510000000000000000008 /* transition_grid_preview_index.json */,
 				AE0000000000000000000086 /* presets */,
 				AE0000000000000000000084 /* ParticleControls.swift */,
 				AE000000000000000000000A /* Panel3DView.swift */,
@@ -382,19 +401,12 @@
 				B4A300000000000000000011 /* AppConfig.swift */,
 				AE00000000000000000029D0 /* ProxyOptimizer.swift */,
 				AE00000000000000000052A0 /* StorageView.swift */,
+				AE0000000000000000010200 /* PreRenderPanelView.swift */,
+				AE0000000000000000010800 /* AutoEditView.swift */,
+				AE00000000000000000D11A0 /* AreaDeepLightView.swift */,
 				AE00000000000000000000F3 /* RealCameraStage.swift */,
 				AE0000000000000000000E01 /* VoiceRecorder.swift */,
 				AE0000000000000000003401 /* PluginsV2.swift */,
-				AD0000000000000000000001 /* AureaAdsManager.swift */,
-				AD0000000000000000000002 /* LevelPlayAdsBackend.swift */,
-				AD0000000000000000000003 /* UmpConsent.swift */,
-				AD0000000000000000000004 /* AureaAds.swift */,
-				AD0000000000000000000051 /* AureaAiClient.swift */,
-				AD0000000000000000000052 /* AiRewardFlow.swift */,
-				AD000000000000000000050 /* GuardaDaSessao.swift */,
-				AD0000000000000000000053 /* AureaAiState.swift */,
-				AD0000000000000000000054 /* AiVideoPanel.swift */,
-				AD0000000000000000000055 /* minimax_h3_api.json */,
 				AE000000000000000000000C /* Theme.swift */,
 				AE000000000000000000000D /* AureaModel.swift */,
 				AE000000000000000000000E /* AureaStrings.swift */,
@@ -501,6 +513,7 @@
 				AE000000000000000000002F /* Sources */,
 				AE0000000000000000000030 /* Frameworks */,
 				AE0000000000000000000031 /* Resources */,
+				DA3D11000000000000000009 /* Stage Plugin Guide SDK */,
 				B4A300000000000000000020 /* Stage open-source licenses */,
 			);
 			buildRules = (
@@ -509,9 +522,6 @@
 			);
 			name = Aurea;
 			packageProductDependencies = (
-				AD0000000000000000000031 /* UnityMediationSDK */,
-				AD0000000000000000000032 /* UnityAdsAdapter */,
-				AD0000000000000000000033 /* GoogleUserMessagingPlatform */,
 				AD0000000000000000000034 /* FirebaseAuth */,
 				AD0000000000000000000035 /* GoogleSignIn */,
 			);
@@ -566,9 +576,6 @@
 			);
 			mainGroup = AE0000000000000000000027;
 			packageReferences = (
-				AD0000000000000000000021 /* XCRemoteSwiftPackageReference "LevelPlay-Swift-Package" */,
-				AD0000000000000000000022 /* XCRemoteSwiftPackageReference "LevelPlay-UnityAds-Adapter-Swift-Package" */,
-				AD0000000000000000000023 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 				AD0000000000000000000024 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				AD0000000000000000000025 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 			);
@@ -594,10 +601,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				AE0000000000000000000080 /* Assets.xcassets in Resources */,
-				AD0000000000000000000065 /* minimax_h3_api.json in Resources */,
 				AE00000000000000000000E0 /* Fonts in Resources */,
 				AE0000000000000000000087 /* presets in Resources */,
+				DA3D11000000000000000003 /* ModelLibrary in Resources */,
+				DA3D11000000000000000005 /* Pluginv3.1.md in Resources */,
+				DA3D11000000000000000007 /* README.en.md in Resources */,
 				DA2121000000000000000003 /* editor_commands.json in Resources */,
+				F2A510000000000000000003 /* transition_catalog.json in Resources */,
+				F2A510000000000000000005 /* transition_grid_previews.jpgpack in Resources */,
+				F2A510000000000000000007 /* transition_grid_preview_index.json in Resources */,
 				AE00000000000000000000C5 /* previa_efeitos.jpg in Resources */,
 				AE0000000000000000000090 /* CupertinoIcons.ttf in Resources */,
 				AE0000000000000000000130 /* PrivacyInfo.xcprivacy in Resources */,
@@ -620,11 +632,28 @@
 			name = "Build Aurea core (CMake)";
 			outputPaths = (
 				"$(SRCROOT)/build/core/libaurea_ios.a",
+				"$(SRCROOT)/build/core/libaurea_project_archive.a",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/licenses/native-export/NativeExport-DEPENDENCIES.txt",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -e\n# O nucleo C++ e os terceiros sao compilados pelo CMake, com os MESMOS alvos do\n# Android (aurea_core, aurea_thirdparty) mais a ponte iOS (aurea_ios) e o backend\n# Metal (aurea_metal). E o unico passo que o Xcode nao sabe fazer sozinho.\nBUILD_DIR=\"${SRCROOT}/build/core\"\nFFMPEG_PLATFORM=ios\nFFMPEG_ARCH=arm64\nif [ \"${PLATFORM_NAME}\" = \"iphonesimulator\" ]; then\n  FFMPEG_PLATFORM=ios-simulator\n  FFMPEG_ARCH=\"${NATIVE_ARCH_ACTUAL}\"\nfi\nFFMPEG_FAMILY=ffmpeg\nFFMPEG_EXTRA_ARGS=\"\"\nif [ \"${AUREA_FFMPEG_WITH_X265}\" = \"YES\" ]; then\n  FFMPEG_FAMILY=ffmpeg-gpl\n  FFMPEG_EXTRA_ARGS=--with-x265\nfi\nFFMPEG_PREFIX=\"${SRCROOT}/../../../build/${FFMPEG_FAMILY}/${FFMPEG_PLATFORM}/${FFMPEG_ARCH}\"\n\"${AUREA_PYTHON:-python3}\" \"${SRCROOT}/../../../tools/build_ffmpeg.py\" --platform \"${FFMPEG_PLATFORM}\" --arch \"${FFMPEG_ARCH}\" --prefix \"${FFMPEG_PREFIX}\" --jobs 3 ${FFMPEG_EXTRA_ARGS}\nEXPORT_LICENSES=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/licenses/native-export\"\nmkdir -p \"${EXPORT_LICENSES}\"\nfor LICENSE in FFmpeg-LGPL-2.1.txt FFmpeg-GPL-2.0.txt OpenH264-BSD-2-Clause.txt Kvazaar-BSD-3-Clause.txt x265-GPL-2.0.txt NativeExport-DEPENDENCIES.txt; do\n  rm -f \"${EXPORT_LICENSES}/${LICENSE}\"\ndone\ncp \"${FFMPEG_PREFIX}/licenses/\"*.txt \"${EXPORT_LICENSES}/\"\nEXTRA=\"\"\nif [ \"${PLATFORM_NAME}\" = \"iphonesimulator\" ]; then\n  EXTRA=\"-DAUREA_IOS_SIMULATOR=ON -DCMAKE_OSX_ARCHITECTURES=${NATIVE_ARCH_ACTUAL}\"\nfi\ncmake -S \"${SRCROOT}\" -B \"${BUILD_DIR}\" \\\n      -DCMAKE_TOOLCHAIN_FILE=\"${SRCROOT}/ios_toolchain.cmake\" \\\n      -DCMAKE_BUILD_TYPE=\"${CONFIGURATION}\" \\\n      -DAUREA_FFMPEG_ROOT=\"${FFMPEG_PREFIX}\" -DAUREA_BUILD_TESTS=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache ${EXTRA}\ncmake --build \"${BUILD_DIR}\" --parallel 3\n";
+		};
+		DA3D11000000000000000009 /* Stage Plugin Guide SDK */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/../../../docs/plugins/tools/build_sdk.py",
+			);
+			name = "Stage Plugin Guide SDK";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Aurea-Plugin-3.1.zip",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\n\"${AUREA_PYTHON:-python3}\" -B \"${SRCROOT}/../../../docs/plugins/tools/build_sdk.py\" --output \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 		};
 		B4A300000000000000000020 /* Stage open-source licenses */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -667,7 +696,9 @@
 				CA2127000000000000000005 /* CrashReporter.swift in Sources */,
 				CA2127000000000000000007 /* GoogleLogin.swift in Sources */,
 				CA2141000000000000000001 /* CloudCaptions.swift in Sources */,
+				CA0530C0000000000000000A /* CaptionsWorkspace.swift in Sources */,
 				AE000000000000000000003B /* HomeView.swift in Sources */,
+				DA3D11000000000000000001 /* ModelLibraryView.swift in Sources */,
 				AE0000000000000000000121 /* HomeBackdrop.swift in Sources */,
 				AE000000000000000000003C /* EditorView.swift in Sources */,
 				AE000000000000000000003D /* PreviewMetalView.swift in Sources */,
@@ -689,11 +720,15 @@
 				AE0000000000000000000083 /* LayerPanels.swift in Sources */,
 				AE00000000000000000027C1 /* AureaPropertyPanel.swift in Sources */,
 				AE00000000000000B1E0C004 /* PuppetStage.swift in Sources */,
+				AE00000000000000FACE0002 /* FaceRigStage.swift in Sources */,
 				AE00000000000000B2FE5A02 /* SaberStage.swift in Sources */,
 				AE00000000000000B1E0C002 /* BlendCutThumb.swift in Sources */,
 				AE0000000000000000000089 /* MediaPanels.swift in Sources */,
 				AE0000000000000000036D01 /* AssistantClient.swift in Sources */,
 				AE0000000000000000036E01 /* AssistantView.swift in Sources */,
+				AE0000000000000000036F01 /* AureaMcp.swift in Sources */,
+				AE0000000000000000037001 /* AureaMcpView.swift in Sources */,
+				AE0000000000000000037101 /* AureaSubscriptions.swift in Sources */,
 				AE000000000000000000008B /* AnimationTools.swift in Sources */,
 				AE000000000000000000008D /* VectorPanel.swift in Sources */,
 				AE000000000000000000008F /* AppPanels.swift in Sources */,
@@ -708,18 +743,12 @@
 				B4A30000000000000000000D /* AppConfig.swift in Sources */,
 				AE00000000000000000029D1 /* ProxyOptimizer.swift in Sources */,
 				AE00000000000000000052A1 /* StorageView.swift in Sources */,
+				AE0000000000000000010201 /* PreRenderPanelView.swift in Sources */,
+				AE0000000000000000010801 /* AutoEditView.swift in Sources */,
+				AE00000000000000000D11A1 /* AreaDeepLightView.swift in Sources */,
 				AE00000000000000000000F4 /* RealCameraStage.swift in Sources */,
 				AE0000000000000000000E02 /* VoiceRecorder.swift in Sources */,
 				AE0000000000000000003402 /* PluginsV2.swift in Sources */,
-				AD0000000000000000000011 /* AureaAdsManager.swift in Sources */,
-				AD0000000000000000000012 /* LevelPlayAdsBackend.swift in Sources */,
-				AD0000000000000000000013 /* UmpConsent.swift in Sources */,
-				AD0000000000000000000014 /* AureaAds.swift in Sources */,
-				AD0000000000000000000061 /* AureaAiClient.swift in Sources */,
-				AD0000000000000000000062 /* AiRewardFlow.swift in Sources */,
-				AD000000000000000000051 /* GuardaDaSessao.swift in Sources */,
-				AD0000000000000000000063 /* AureaAiState.swift in Sources */,
-				AD0000000000000000000064 /* AiVideoPanel.swift in Sources */,
 				AE0000000000000000000044 /* Theme.swift in Sources */,
 				AE0000000000000000000045 /* AureaModel.swift in Sources */,
 				AE00000000000000000000A1 /* DesignSystem.swift in Sources */,
@@ -738,6 +767,7 @@
 				0E06000000000000000006AA /* EditPointsView.swift in Sources */,
 				0E05000000000000000000A2 /* AppearanceModel.swift in Sources */,
 				0E08000000000000000008A2 /* AddPanelView.swift in Sources */,
+				F2A510000000000000000001 /* CutTransitionLibraryView.swift in Sources */,
 				0E08000000000000000008B2 /* MediaBrowserView.swift in Sources */,
 				0E08000000000000000008C2 /* AudioBrowserView.swift in Sources */,
 				0E05000000000000000000A4 /* ColorPickerKit.swift in Sources */,
@@ -823,8 +853,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2217;
-				MARKETING_VERSION = 0.5.2;
+				CURRENT_PROJECT_VERSION = 2237;
+				MARKETING_VERSION = 1.1.1;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -858,6 +888,7 @@
 					"-laurea_metal",
 					"-laurea_core",
 					"-laurea_thirdparty",
+					"-laurea_project_archive",
 					"-lavformat",
 					"-lavcodec",
 					"-lswscale",
@@ -900,8 +931,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2217;
-				MARKETING_VERSION = 0.5.2;
+				CURRENT_PROJECT_VERSION = 2237;
+				MARKETING_VERSION = 1.1.1;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -935,6 +966,7 @@
 					"-laurea_metal",
 					"-laurea_core",
 					"-laurea_thirdparty",
+					"-laurea_project_archive",
 					"-lavformat",
 					"-lavcodec",
 					"-lswscale",
@@ -956,12 +988,12 @@
 					"-lc++",
 				);
 				AUREA_FIREBASE_API_KEY = "AIzaSyDXVjS5vLuADdVI0C64R9gsx7NMuUq_tBE";
-				AUREA_FIREBASE_APP_ID = "1:3607796908:ios:214d4807d790a0c6c61309";
-				AUREA_FIREBASE_CLIENT_ID = "3607796908-6eg4hj9vq9on08qb0jj9ch2f23ci0h4b.apps.googleusercontent.com";
+				AUREA_FIREBASE_APP_ID = "1:3607796908:ios:a5cf0cd8aef3d45ec61309";
+				AUREA_FIREBASE_CLIENT_ID = "3607796908-js15dnfa46f6ikfgrlucfu1370q48qgi.apps.googleusercontent.com";
 				AUREA_FIREBASE_PROJECT_ID = "aurea-8e5f1";
-				AUREA_FIREBASE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.3607796908-6eg4hj9vq9on08qb0jj9ch2f23ci0h4b";
+				AUREA_FIREBASE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.3607796908-js15dnfa46f6ikfgrlucfu1370q48qgi";
 				AUREA_FIREBASE_SENDER_ID = "3607796908";
-				PRODUCT_BUNDLE_IDENTIFIER = com.aurea.aurea;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aurea.aurea.3ATTUN44P8;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "app/Aurea-Bridging-Header.h";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -1038,30 +1070,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		AD0000000000000000000021 /* XCRemoteSwiftPackageReference "LevelPlay-Swift-Package" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ironsource-mobile/LevelPlay-Swift-Package";
-			requirement = {
-				kind = exactVersion;
-				version = 9.6.0;
-			};
-		};
-		AD0000000000000000000022 /* XCRemoteSwiftPackageReference "LevelPlay-UnityAds-Adapter-Swift-Package" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ironsource-mobile/LevelPlay-UnityAds-Adapter-Swift-Package";
-			requirement = {
-				kind = exactVersion;
-				version = 5.12.0;
-			};
-		};
-		AD0000000000000000000023 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/googleads/swift-package-manager-google-user-messaging-platform";
-			requirement = {
-				kind = exactVersion;
-				version = 3.1.0;
-			};
-		};
 		AD0000000000000000000024 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
@@ -1081,21 +1089,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		AD0000000000000000000031 /* UnityMediationSDK */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = AD0000000000000000000021 /* XCRemoteSwiftPackageReference "LevelPlay-Swift-Package" */;
-			productName = UnityMediationSDK;
-		};
-		AD0000000000000000000032 /* UnityAdsAdapter */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = AD0000000000000000000022 /* XCRemoteSwiftPackageReference "LevelPlay-UnityAds-Adapter-Swift-Package" */;
-			productName = UnityAdsAdapter;
-		};
-		AD0000000000000000000033 /* GoogleUserMessagingPlatform */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = AD0000000000000000000023 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */;
-			productName = GoogleUserMessagingPlatform;
-		};
 		AD0000000000000000000034 /* FirebaseAuth */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = AD0000000000000000000024 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;

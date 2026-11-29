@@ -28,8 +28,13 @@
 #include "VulkanLoader.hpp"
 #include "aurea/render/GPUBackend.hpp"
 
+#include <cstdio>
 #include <mutex>
 #include <string>
+#if defined(AUREA_VK_HOST_PRESENT)
+#include <atomic>
+#include <condition_variable>
+#endif
 #include <unordered_map>
 #include <vector>
 
@@ -222,6 +227,10 @@ struct PipelineObject {
     VkDescriptorSetLayout setLayout = VK_NULL_HANDLE;
     VkPipelineBindPoint bindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     u64 sharedKey = 0;   ///< chave no cache de pipelines; 0 = exclusivo deste handle
+    /// 1.0.6: chave estável entre aberturas (identidade ou nome) para o guarda
+    /// de travamento do driver; 0 = sem guarda.
+    u64 guardKey = 0;
+    char guardName[48]{};   ///< cópia do debugName, para o log do guarda
 };
 
 /// Tudo que `create_pipeline` entrega ao driver, em palavras: dois pedidos
@@ -357,6 +366,10 @@ private:
     VkPipelineLayout pushLayout_ = VK_NULL_HANDLE;
     u8 pushData_[binding::kPushConstantBytes]{};
     u32 pushBytes_ = 0, labelDepth_ = 0;
+    /// 1.0.6: compute pipelines whose first vkCmdDispatch in this process has
+    /// already returned. Until then the dispatch runs under the driver crash
+    /// guard (Backend::guard_begin); this list is per command list, so no lock.
+    std::vector<VkPipeline> provenDispatch_;
 };
 
 // -----------------------------------------------------------------------------
@@ -417,14 +430,23 @@ public:
     [[nodiscard]] Status attach_surface(const SurfaceDesc& desc) noexcept override;
     void detach_surface() noexcept override;
     [[nodiscard]] Status resize_surface(u32 width, u32 height) noexcept override;
+#if defined(AUREA_VK_HOST_PRESENT)
+    [[nodiscard]] bool has_surface() const noexcept override { return swapchain_ != VK_NULL_HANDLE || host_.active; }
+#else
     [[nodiscard]] bool has_surface() const noexcept override { return swapchain_ != VK_NULL_HANDLE; }
+#endif
 
     [[nodiscard]] Status begin_frame(FrameBegin& out) noexcept override;
     [[nodiscard]] Status end_frame() noexcept override;
     [[nodiscard]] bool can_discard_frame() const noexcept override { return true; }
     [[nodiscard]] Status discard_frame() noexcept override;
     [[nodiscard]] Status begin_offscreen_frame(FrameBegin& out) noexcept override;
+#if defined(AUREA_VK_HOST_PRESENT)
+    // O aluguel prende uma imagem do SWAPCHAIN; na apresentação no host não há.
+    [[nodiscard]] bool can_lease_presentable_frame() const noexcept override { return !host_.active; }
+#else
     [[nodiscard]] bool can_lease_presentable_frame() const noexcept override { return true; }
+#endif
     [[nodiscard]] Status begin_presentable_frame_lease() noexcept override;
     [[nodiscard]] Status begin_leased_frame(FrameBegin& out) noexcept override;
     void end_presentable_frame_lease() noexcept override;
@@ -465,7 +487,11 @@ public:
     void defer_until_gpu_done(void (*fn)(void*), void* ctx) noexcept override;
 
     void wait_idle() noexcept override;
+    [[nodiscard]] bool has_pending_gpu_work() const noexcept override;
     [[nodiscard]] Status poll_export_work(Status* completedFailure = nullptr) noexcept override;
+    void set_export_pass_split(bool split, u32 passes = 1) noexcept override;
+    [[nodiscard]] bool export_pass_split() const noexcept override { return passesPerCommandBuffer_ != 0; }
+    [[nodiscard]] u32 export_pass_budget() const noexcept override { return passesPerCommandBuffer_; }
     [[nodiscard]] u64 last_submitted_frame() const noexcept override;
     [[nodiscard]] Status wait_frame(u64 frameNumber, u64 timeoutNs) noexcept override;
     /// Mensagens da camada de validação (erros / avisos) desde o início do
@@ -478,6 +504,7 @@ public:
     [[nodiscard]] Status prepare_reinitialization(u64 timeoutNs) noexcept override;
     [[nodiscard]] u32 frames_in_flight() const noexcept override { return framesInFlight_; }
     [[nodiscard]] GpuMemoryStats memory_stats() const noexcept override;
+    [[nodiscard]] GpuMemoryBudget memory_budget() const noexcept override;
     void log_memory_breakdown() noexcept override;
     void save_pipeline_cache() noexcept override;
     [[nodiscard]] PipelineCacheInfo pipeline_cache_info() const noexcept override { return cacheInfo_; }
@@ -540,6 +567,28 @@ public:
     void destroy_texture_now(Texture& t) noexcept;
     void destroy_buffer_now(Buffer& b) noexcept;
 
+#if defined(AUREA_VK_HOST_PRESENT)
+    // --- Apresentação no host (Aurea PC, VulkanHostPresent.cpp) ---------------
+    // A interface do PC (Compose Desktop sobre Direct3D) desenha POR CIMA do
+    // palco, então o motor não apresenta numa janela: a thread de render
+    // desenha o quadro como desenharia no swapchain, mas num anel de imagens
+    // do motor, e a GPU copia o quadro pronto para buffers mapeados da CPU.
+    // A UI pega o mais novo terminado sem nunca travar a thread de render.
+    // Ativada por `attach_surface` com `host_present_window()` como janela.
+
+    /// Janela-sentinela: nenhum HWND/ANativeWindow real tem este endereço.
+    [[nodiscard]] static void* host_present_window() noexcept;
+    struct HostFrameInfo { u32 width = 0; u32 height = 0; u32 rowBytes = 0; };
+    /// Thread da UI. Copia o quadro terminado mais novo (BGRA8, sRGB, alfa
+    /// pré-multiplicado, linhas de `rowBytes`) para `dst` e devolve o número
+    /// de série dele; 0 = nada novo desde a última entrega (ou sem alvo).
+    /// `info` sai preenchido sempre que há quadro, mesmo quando `capacity`
+    /// não basta (aí devolve 0 e o quadro continua pendente).
+    [[nodiscard]] u64 copy_host_frame(void* dst, usize capacity, HostFrameInfo& info) noexcept;
+    /// Ritmo do "vsync" do host (padrão 60 Hz).
+    void set_host_refresh_rate(f32 hz) noexcept;
+#endif
+
     static constexpr u32 kMaxTimers = 512;   // um por passe: 50 camadas com efeitos passam de 190 (64 cortava o detalhe por etapa)
 
 private:
@@ -551,7 +600,8 @@ private:
     void destroy_frames() noexcept;
     [[nodiscard]] Status create_swapchain(u32 width, u32 height) noexcept;
     void destroy_swapchain() noexcept;
-    [[nodiscard]] Status recreate_swapchain() noexcept;
+    [[nodiscard]] Status prepare_surface_frame() noexcept;
+    [[nodiscard]] Status present_pending_image() noexcept;
     [[nodiscard]] Status create_dummies() noexcept;
     [[nodiscard]] VkPipelineLayout pipeline_layout(u64 immutableSampler, VkDescriptorSetLayout& outSet) noexcept;
     /// Identidade de `desc`; falso quando algum shader é exclusivo (sem chave).
@@ -566,6 +616,38 @@ private:
     [[nodiscard]] FrameContext* deferral_target() noexcept;
     void load_pipeline_cache() noexcept;
     [[nodiscard]] bool note_device_lost(VkResult r) noexcept;
+    /// Dispositivo perdido com um quadro de export sem fatia na GPU: as próximas
+    /// inicializações (neste processo e, pelo arquivo no cache, nas próximas
+    /// aberturas) fatiam o export por passe.
+    void remember_export_loss() noexcept;
+    [[nodiscard]] std::string export_split_marker_path() const;
+    [[nodiscard]] std::string export_split_identity() const;
+    /// Testes: esquece a perda deste processo (o arquivo no cache continua).
+    static void forget_export_loss_for_tests() noexcept;
+
+    // --- 1.0.6: guarda de travamento do driver --------------------------------
+    // SIGSEGV dentro do driver (vulkan.adreno.so em vkCmdDispatch, fault 0xf0,
+    // Galaxy Tab S7 FE / S20+; vulkan.sp9863a.so em vkCreateGraphicsPipelines)
+    // não volta como VkResult: o processo morre e o usuário repete o mesmo
+    // passo. Antes de cada chamada arriscada a chave do pipeline vai para um
+    // marcador no cache; a chamada que volta limpa o marcador. Se o processo
+    // morrer no meio, a próxima abertura conta a chave; com 2 mortes no mesmo
+    // driver o pipeline passa a falhar com PipelineCompileFailed (o efeito sai
+    // em bypass, como em qualquer pipeline recusado) em vez de matar o app.
+    // Driver atualizado (outra identidade) zera a lista.
+public:
+    /// Pipelines bloqueados neste driver (diagnóstico e testes).
+    [[nodiscard]] u32 blocked_pipeline_count() const noexcept { return static_cast<u32>(blockedKeys_.size()); }
+    /// Testes: chave de guarda que `create_pipeline` usaria para `desc`.
+    [[nodiscard]] u64 guard_key_for_tests(const PipelineDesc& desc) noexcept;
+private:
+    void load_crash_guard() noexcept;
+    void close_crash_guard() noexcept;
+    void guard_begin(u64 key, const char* what) noexcept;
+    void guard_end() noexcept;
+    [[nodiscard]] bool pipeline_blocked(u64 key) const noexcept { return key && blockedKeys_.count(key) != 0; }
+    [[nodiscard]] u64 pipeline_guard_key(const PipelineDesc& desc, const PipelineIdentity* identity) const noexcept;
+    void save_blocklist() noexcept;
     /// Corpo comum de `begin_frame` e `begin_offscreen_frame`; `withSurface`
     /// decide se o swapchain é adquirido.
     [[nodiscard]] Status begin_frame_impl(FrameBegin& out, bool withSurface) noexcept;
@@ -589,11 +671,17 @@ private:
     VkFence recoveryFence_ = VK_NULL_HANDLE;
     // Bound temporal 3D batches without changing resolution or sample count.
     // end_frame completes each primary before admitting the next GPU batch.
-    // Export (quadro offscreen): UM pass por envio. O driver Qualcomm (KGSL)
-    // reseta a GPU quando um único envio passa de ~2 s, e um quadro 3D pesado
-    // leva ~2 s numa Adreno 610: com 8 passes por envio o export morria com
-    // VK_ERROR_DEVICE_LOST no meio (moto g52, Project 13, quadro 42/300).
-    u32 passesPerCommandBuffer_ = 1;
+    // Export (quadro offscreen): com fatia, UM pass por envio. O driver
+    // Qualcomm (KGSL) reseta a GPU quando um único envio passa de ~2 s, e um
+    // quadro 3D pesado leva ~2 s numa Adreno 610: com 8 passes por envio o
+    // export morria com VK_ERROR_DEVICE_LOST no meio (moto g52, Project 13,
+    // quadro 42/300). Mas a fatia custa uma espera da CPU por passe EM TODO
+    // quadro, e valia para todo aparelho: a CPU não gravava o quadro seguinte
+    // enquanto a GPU trabalhava. Agora 0 (o quadro inteiro num envio) por
+    // padrão; 1 só neste aparelho depois de um dispositivo perdido no export
+    // (lembrado no diretório do cache) ou quando o motor mede um quadro longo
+    // num driver Qualcomm (set_export_pass_split).
+    u32 passesPerCommandBuffer_ = 0;
     u32 trimCountdown_ = 0;   ///< begin_frame: blocos vazios devolvidos a cada ~90 quadros, nao a cada um
     bool debugUtils_ = false;
     bool timersEnabled_ = false;
@@ -608,18 +696,31 @@ private:
     u32 graphicsFamily_ = 0;
     bool hasSurfaceExt_ = false;
     bool hasAhb_ = false;
+    bool hasMemoryBudget_ = false;
     bool hasForeignQueue_ = false;
     bool hasYcbcr_ = false;
     bool depthResolve_ = false;      ///< VK_KHR_depth_stencil_resolve + create_renderpass2
     bool alphaToOne_ = false;        ///< recurso `alphaToOne` ligado no dispositivo
+    bool fp16Shader_ = false;        ///< PC: shaderFloat16 ligado (VK_KHR_shader_float16_int8)
+    bool storage16_ = false;         ///< PC: storageBuffer16BitAccess ligado
     u32 apiVersion_ = 0;
     u32 instanceApiVersion_ = VK_API_VERSION_1_0;
 
     MemoryAllocator allocator_;
     VkPipelineCache pipelineCache_ = VK_NULL_HANDLE;
     std::string cachePath_;
+    std::string splitMarkerPath_;   ///< arquivo do dispositivo perdido no export (export_split_marker_path)
+    // Guarda de travamento do driver (load_crash_guard).
+    std::mutex guardMutex_;
+    std::FILE* guardFile_ = nullptr;      ///< marcador aberto: chave da chamada em curso
+    std::string blocklistPath_;
+    struct BlockEntry { u32 crashes = 0; std::string name; };
+    std::unordered_map<u64, BlockEntry> crashCounts_;   ///< por chave, neste driver
+    std::unordered_map<u64, u32> blockedKeys_;          ///< crashes >= kGuardCrashesToBlock
+    static constexpr u32 kGuardCrashesToBlock = 2;
+    u32 maxDispatch_[3] = {65535, 65535, 65535};   ///< maxComputeWorkGroupCount
     std::vector<u8> cacheHeader_;        ///< cabeçalho esperado (aparelho + versão), montado na carga
-    usize lastSavedCacheBytes_ = 0;      ///< tamanho do blob no disco (pula gravação sem novidade)
+    bool pipelineCacheDirty_ = false;
     PipelineCacheInfo cacheInfo_{};
 
     HandlePool<Texture> textures_;
@@ -707,6 +808,7 @@ private:
     bool imageAcquired_ = false;
     bool imageAcquireWait_ = false; ///< this frame acquired; its semaphore must be consumed once
     bool heldImage_ = false;        ///< discarded image retained for the next surface frame
+    bool presentPending_ = false;  ///< submitted render whose present wait was not enqueued
     VkSwapchainKHR leasedSwapchain_ = VK_NULL_HANDLE;
     FrameBegin leasedDisplay_{}; ///< commands/frame number are not retained
     u32 leasedImageIndex_ = 0;
@@ -718,6 +820,53 @@ private:
     VkSurfaceTransformFlagBitsKHR swapCapsTransform_ = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     u64 suboptimalCheckFrame_ = 0;
     u32 suboptimalIgnored_ = 0;
+
+#if defined(AUREA_VK_HOST_PRESENT)
+    static constexpr u32 kHostSlots = 6;   ///< 3 em voo + 1 sendo lido + 1 mais novo + folga
+    struct HostSlot {
+        enum class State : u8 { Free = 0, InFlight, Ready };
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        void* mapped = nullptr;
+        VkDeviceSize bytes = 0;
+        bool coherent = true;
+        VkFence fence = VK_NULL_HANDLE;       ///< sinaliza depois da cópia deste quadro
+        State state = State::Free;
+        u32 readers = 0;                      ///< UI copiando os bytes agora
+        u64 serial = 0;
+        u32 width = 0, height = 0;
+    };
+    struct HostPresent {
+        std::atomic<bool> active{false};      ///< escrito sob `mutex`; lido também fora (has_surface)
+        bool dirty = false;                   ///< tamanho mudou: imagens refeitas no próximo quadro
+        u32 width = 0, height = 0;
+        u32 imageWidth = 0, imageHeight = 0;
+        u64 images[3]{};                      ///< um alvo por contexto de frame
+        bool acquired = false;
+        u32 imageIndex = 0;
+        i32 pendingSlot = -1;                 ///< cópia gravada, fence ainda não enviado
+        u64 nextSerial = 0;
+        u64 delivered = 0;                    ///< último número de série entregue à UI
+        u64 periodNs = 16'666'667;
+        u64 nextTickNs = 0;
+        i64 lastSlotNs = 0;                   ///< início da janela de vblank usada pelo último quadro
+        u64 lastFrameNs = 0;                  ///< quando o último quadro começou (0 = parado)
+        void* timer = nullptr;                ///< HANDLE do timer de alta resolução
+        HostSlot slots[kHostSlots];
+        std::mutex mutex;                     ///< estado dos slots (UI × render)
+        std::condition_variable readersDone;
+    };
+    HostPresent host_;
+    [[nodiscard]] Status attach_host_present(u32 width, u32 height) noexcept;
+    void detach_host_present() noexcept;
+    [[nodiscard]] Status prepare_host_images() noexcept;
+    void destroy_host_slot(HostSlot& s) noexcept;
+    void host_refresh_locked() noexcept;
+    void host_pace() noexcept;
+    void host_begin_frame(FrameContext& f, FrameBegin& out) noexcept;
+    void host_record_copy(FrameContext& f) noexcept;
+    void host_after_submit() noexcept;
+#endif
 
     // Medição
     std::vector<GpuTiming> timings_;

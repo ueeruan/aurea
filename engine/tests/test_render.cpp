@@ -5,6 +5,7 @@
 // =============================================================================
 #include "TestFramework.hpp"
 #include "aurea/render/PreviewCachePolicy.hpp"
+#include "aurea/render/TemporalReconstruction.hpp"
 #include "aurea/render/ShutterPlan.hpp"
 #include "aurea/render/MotionBlurBounds.hpp"
 #include <limits>
@@ -140,13 +141,24 @@ AUREA_TEST(PreviewRefill, SeekHoldsAreBoundedAndRecoverOnDecodeAndProjectChange)
     PreviewRefill refill;
     AUREA_CHECK(!refill.hold(true, false, 100)); // initial frame, no previous picture
     AUREA_CHECK(refill.hold(true, true, 1000));
-    AUREA_CHECK(refill.hold(true, true, 200001000)); // rapid seeks do not restart timeout
+    AUREA_CHECK(refill.hold(true, true, 200001000)); // retrying the same target retains its deadline
     AUREA_CHECK(!refill.hold(true, true, 250001000));
     AUREA_CHECK(!refill.hold(true, true, 900001000)); // failed source cannot freeze forever
     AUREA_CHECK(!refill.hold(false, true, 900002000)); // decoded picture releases hold
     AUREA_CHECK(refill.hold(true, true, 900003000));
     AUREA_CHECK(!refill.hold(true, false, 900004000)); // new project/playback
     AUREA_CHECK(refill.hold(true, true, 1900000000));
+    AUREA_CHECK(!refill.hold(false, true, 1900000001));
+    constexpr u64 transition = PreviewRefill::kDecodeTransitionNs;
+    AUREA_CHECK(refill.hold(true, true, 2000000000, transition));
+    AUREA_CHECK(refill.hold(true, true, 2000000000 + transition - 1, transition));
+    AUREA_CHECK(!refill.hold(true, true, 2000000000 + transition, transition));
+    const u64 firstSeek = 2000000000 + transition;
+    AUREA_CHECK(refill.hold(true, true, firstSeek, transition, 1));
+    AUREA_CHECK(refill.hold(true, true, firstSeek + transition - 1, transition, 1));
+    const u64 secondSeek = firstSeek + transition;
+    AUREA_CHECK(refill.hold(true, true, secondSeek, transition, 2));
+    AUREA_CHECK(!refill.hold(true, true, secondSeek + transition, transition, 2));
 }
 
 AUREA_TEST(CameraShake, ContinuousSeededMotionWorksInBothTimeDirections) {
@@ -336,6 +348,50 @@ AUREA_TEST(FrameGraph, PassWithoutReaderIsCulled) {
     AUREA_CHECK_EQ(f.graph.stats().passesExecuted, static_cast<u32>(1));
     // Recurso de passe podado não aloca textura.
     AUREA_CHECK_EQ(f.graph.stats().transientTextures, static_cast<u32>(1));
+}
+
+AUREA_TEST(FrameGraph, PassMetricsCountUniqueTrafficAndDiscardedDepth) {
+    GraphFixture f;
+    const TextureDesc colorDesc = rt(32, 16);
+    TextureDesc depthDesc = colorDesc;
+    depthDesc.format = SurfaceFormat::Depth32F;
+    const FGTexture source = f.graph.import_texture("source", TextureHandle{99}, colorDesc);
+    const FGTexture output = f.graph.create_texture("output", colorDesc);
+    const FGTexture depth = f.graph.create_texture("depth", depthDesc);
+    const u32 pass = f.graph.add_raster_pass_depth("profile", PassStage::Scene3D, output,
+        LoadOp::Clear, {}, depth, LoadOp::Clear, false, 0.0f, [](PassContext&) {});
+    f.graph.read(pass, source);
+    f.graph.read(pass, source);
+    f.graph.set_output(output, ResourceState::ShaderRead);
+    FrameBegin frame;
+    AUREA_CHECK(f.backend.begin_frame(frame).ok());
+    f.pool.begin_frame(f.backend, frame.frameNumber);
+    AUREA_CHECK(f.graph.compile(f.pool).ok());
+    f.graph.execute(*frame.commands, true);
+    const auto metrics = f.graph.pass_metrics(pass);
+    AUREA_CHECK(metrics.cpuMeasured);
+    AUREA_CHECK_EQ(metrics.estimatedReadBytes, colorDesc.estimated_bytes());
+    AUREA_CHECK_EQ(metrics.estimatedWriteBytes, colorDesc.estimated_bytes());
+    AUREA_CHECK_EQ(metrics.workingSetBytes, 2 * colorDesc.estimated_bytes() + depthDesc.estimated_bytes());
+    AUREA_CHECK(!f.graph.pass_metrics(kInvalidIndex).cpuMeasured);
+    f.graph.release(f.pool);
+    f.pool.end_frame();
+    AUREA_CHECK(f.backend.end_frame().ok());
+}
+
+AUREA_TEST(FrameGraph, PassMetricsKeepUnprofiledAndCulledPassesUnmeasured) {
+    GraphFixture f;
+    const FGTexture output = f.graph.create_texture("output", rt());
+    const FGTexture unused = f.graph.create_texture("unused", rt());
+    const u32 pass = f.graph.add_raster_pass("output", PassStage::Output, output,
+        LoadOp::Clear, {}, [](PassContext&) {});
+    const u32 culled = f.graph.add_raster_pass("unused", PassStage::Effects, unused,
+        LoadOp::Clear, {}, [](PassContext&) {});
+    f.graph.set_output(output, ResourceState::ShaderRead);
+    AUREA_CHECK(f.run().ok());
+    AUREA_CHECK(!f.graph.pass_metrics(pass).cpuMeasured);
+    AUREA_CHECK_EQ(f.graph.pass_metrics(pass).cpuRecordNs, 0ull);
+    AUREA_CHECK_EQ(f.graph.pass_metrics(culled).estimatedWriteBytes, 0ull);
 }
 
 AUREA_TEST(FrameGraph, RecordingFailureStopsLaterPassesAndOutputTransitions) {
@@ -1475,6 +1531,22 @@ AUREA_TEST(MotionTile, ADownstreamBlurMarginUsesTheTransformInputCoordinates) {
     AUREA_CHECK_NEAR(plan.stages[2].margin, 0.0f, 1e-5f);
 }
 
+AUREA_TEST(EffectGraph, PerspectiveViewportBoundsPreserveTheVisiblePlane) {
+    LayerPlacement plane = placement(160, 90);
+    plane.inScene3d = true;
+    plane.compFromLayer.col[0].w = .002f;
+    const Rect bounds = visible_layer_rect(plane);
+    AUREA_CHECK_NEAR(bounds.x, 0.f, 1e-5f);
+    AUREA_CHECK_NEAR(bounds.y, 0.f, 1e-5f);
+    AUREA_CHECK_NEAR(bounds.w, 160.f / .68f, 1e-3f);
+    AUREA_CHECK_NEAR(bounds.h, 90.f / .68f, 1e-3f);
+    plane.preserveFullExtent = true;
+    AUREA_CHECK_EQ(visible_layer_rect(plane).w, 0.f);
+    plane.preserveFullExtent = false;
+    plane.compFromLayer.col[0].w = .01f;
+    AUREA_CHECK_EQ(visible_layer_rect(plane).w, 0.f);
+}
+
 AUREA_TEST(MotionTile, EarlierEffectsKeepPixelsThatTheTileMayReadOffscreen) {
     EffectRegistry reg;
     register_builtin_effects(reg);
@@ -1638,6 +1710,7 @@ AUREA_TEST(ShaderLibrary, RejectedNewShaderDoesNotTakeDownTheRenderer) {
         ShaderId::effects_glow_octave_down_frag, ShaderId::effects_glow_octave_up_frag,
         ShaderId::effects_glow_octave_composite_frag, ShaderId::effects_mesh_warp_vert,
         ShaderId::effects_mesh_warp_frag, ShaderId::effects_puppet_vert, ShaderId::effects_puppet_frag,
+        ShaderId::effects_face_rig_vert, ShaderId::effects_face_rig_frag,
         ShaderId::effects_ball_grid_vert, ShaderId::effects_ball_grid_frag, ShaderId::effects_rotobrush_frag,
         ShaderId::scene3d_plane_frag, ShaderId::composite_blend_frag,
     };
@@ -1897,6 +1970,99 @@ AUREA_TEST(PrecompInstances, NamespaceTracksTheEntireInstancePathAndStaysStableA
             previous[i] = ids[i];
         }
         AUREA_CHECK(ids[0] != ids[1]);
+    }
+}
+
+AUREA_TEST(PrecompInstances, Preserve3DUsesTheParentDepthPassAcrossDifferentCanvases) {
+    RenderFixture f;
+    auto built = scene3d::build_shape3d(scene3d::default_shape3d(scene3d::Shape3DKind::Cube));
+    AUREA_CHECK(built.ok());
+    if (!built.ok()) return;
+    built.asset->shapeParts = false;
+    std::shared_ptr<const scene3d::SceneAsset> model(std::move(built.asset));
+    f.renderer.set_model_lookup([](void* context, AssetId) {
+        return *static_cast<std::shared_ptr<const scene3d::SceneAsset>*>(context);
+    }, &model);
+    Asset asset; asset.kind = AssetKind::Model3D;
+    const auto assetId = f.project.add_asset(std::move(asset));
+    auto& timeline = f.project.timeline();
+    const auto childId = timeline.create_composition("portrait", 720, 1080, 30);
+    f.comp = timeline.composition(timeline.root());
+    auto* child = timeline.composition(childId);
+    const auto addCube = [&](Composition& comp, Vec3 position) {
+        const auto id = comp.add_layer(LayerKind::Model3D, "cube");
+        auto* layer = comp.layer(id);
+        layer->model.scene = assetId;
+        layer->model.unitScale = 100.f;
+        layer->threeD = true;
+        layer->transform.position = position;
+    };
+    addCube(*f.comp, {600, 540, -120});
+    addCube(*child, {360, 540, 0});
+    const auto insidePlane = child->add_layer(LayerKind::Shape, "plain 3D shape");
+    auto* shape = child->layer(insidePlane);
+    shape->shape.bounds = {0, 0, 80, 80};
+    shape->threeD = true;
+    shape->transform.position = {360, 540, 20};
+    const auto group = f.comp->add_layer(LayerKind::Composition, "portrait group");
+    auto* layer = f.comp->layer(group);
+    layer->nested.composition = childId;
+    layer->transform.anchor = {360, 540, 0};
+    layer->transform.position = {600, 540, 50};
+    FrameSnapshot flat;
+    f.prepare(flat, FrameIndex{5});
+    AUREA_CHECK_EQ(flat.nested.size(), 1u);
+
+    layer->nested.cameraPassThrough = true;
+    FrameSnapshot preserve;
+    f.prepare(preserve, FrameIndex{5});
+    AUREA_CHECK(preserve.nested.empty());
+    AUREA_CHECK_EQ(preserve.scenes.size(), 1u);
+    if (preserve.scenes.size() != 1) return;
+    const auto& instances = preserve.scenes.front().instances;
+    AUREA_CHECK_EQ(instances.size(), 2u);
+    if (instances.size() != 2) return;
+    AUREA_CHECK_NEAR(instances[1].world.col[3].x, instances[0].world.col[3].x, .001f);
+    AUREA_CHECK_NEAR(instances[1].world.col[3].z - instances[0].world.col[3].z, 170.f, .001f);
+    const auto& planes = preserve.scenes.front().planeLayers;
+    AUREA_CHECK_EQ(planes.size(), 1u);
+    if (!planes.empty()) {
+        const auto& plane = preserve.layers[planes.front()];
+        AUREA_CHECK_EQ(plane.planeGroup, 0);
+        AUREA_CHECK_NEAR(plane.worldFromLayer.col[3].z, 70.f, .001f);
+    }
+    RenderSettings exportSettings;
+    exportSettings.finalQuality = true;
+    FrameSnapshot exported;
+    f.renderer.prepare(*f.comp, f.project, FrameIndex{5}, nullptr, nullptr, nullptr,
+        exportSettings, 2, 0, DecodeMode::Still, 1.0f, exported);
+    AUREA_CHECK(exported.nested.empty());
+    AUREA_CHECK_EQ(exported.scenes.size(), 1u);
+    if (exported.scenes.size() == 1) AUREA_CHECK_EQ(exported.scenes.front().instances.size(), 2u);
+}
+
+AUREA_TEST(PrecompInstances, Preserve3DLeavesAnOrdinary2DGroupTransformIntact) {
+    RenderFixture f;
+    const auto childId = f.project.timeline().create_composition("inside", 720, 1080, 30);
+    f.comp = f.project.timeline().composition(f.project.timeline().root());
+    auto* child = f.project.timeline().composition(childId);
+    child->add_layer(LayerKind::Shape, "shape");
+    const auto group = f.comp->add_layer(LayerKind::Composition, "inside");
+    auto* layer = f.comp->layer(group);
+    layer->nested.composition = childId;
+    layer->transform.position = {230, 480, 0};
+    FrameSnapshot flat;
+    f.prepare(flat);
+    layer->nested.cameraPassThrough = true;
+    FrameSnapshot preserve;
+    f.prepare(preserve);
+    AUREA_CHECK_EQ(flat.nested.size(), 1u);
+    AUREA_CHECK_EQ(preserve.nested.size(), 1u);
+    AUREA_CHECK_EQ(flat.layers.size(), preserve.layers.size());
+    if (!flat.layers.empty() && !preserve.layers.empty()) {
+        const auto& a = flat.layers.front().compFromLayer;
+        const auto& b = preserve.layers.front().compFromLayer;
+        for (u32 column = 0; column < 4; ++column) AUREA_CHECK(a.col[column] == b.col[column]);
     }
 }
 
@@ -2886,7 +3052,9 @@ AUREA_TEST(MotionBlur, MissingIntegrationPipelineCannotCompleteASharpExportFrame
 }
 
 AUREA_TEST(MotionBlur, RejectedVectorBlurPassRetainsAValidSourceAndRecovers) {
-    for (const auto failedShader : {ShaderId::video_flow_vblur_frag,ShaderId::video_flow_lk_frag}) {
+    // 1.0.7.1: desde a 1.0.2 o fluxo usa DIS em toda qualidade (flow_tuning);
+    // o Lucas-Kanade (video_flow_lk_frag) não roda mais, o DIS é o passe a recusar.
+    for (const auto failedShader : {ShaderId::video_flow_vblur_frag,ShaderId::video_flow_dis_patch_frag}) {
         RenderFixture f;
         const auto id = f.solid("footage blur",Vec4{1,1,1,1});
         FrameSnapshot snapshot; f.prepare(snapshot);
@@ -2943,6 +3111,70 @@ AUREA_TEST(Compositor, TransformEffectAtTheEndAddsNoPass) {
 // backbuffer. É a sequência que, errada, deixa o vídeo preto na tela e
 // invisível em todo teste que lê a composição de volta.
 // -----------------------------------------------------------------------------
+AUREA_TEST(VideoPreview, PlaybackPresentsTheCurrentFrameWhileInterpolationWaitsForItsNeighbor) {
+    RenderFixture f;
+    test::SyntheticConfig config;
+    config.width = 64; config.height = 36;
+    test::SyntheticFactory factory(config);
+    MediaManager media;
+    media.set_factory(&factory);
+    Asset asset;
+    asset.kind = AssetKind::Video;
+    asset.sourcePath = "synthetic-retime";
+    asset.duration = FrameIndex{config.frameCount};
+    asset.video.width = config.width;
+    asset.video.height = config.height;
+    asset.video.fps = config.fps;
+    const AssetId aid = f.project.add_asset(std::move(asset));
+    const LayerId id = f.comp->add_layer(LayerKind::Video, "retime");
+    Layer& layer = *f.comp->layer(id);
+    layer.source = aid;
+    layer.end = FrameIndex{30};
+    auto flow = make_effect(f.effects, effect_keys::kFlowRetime, 0);
+    AUREA_CHECK(flow.params.size() >= 2);
+    if (flow.params.size() < 2) return;
+    flow.params[0].constant = ParamValue::scalar(50.0f);
+    flow.params[1].constant = ParamValue::scalar(1.0f);
+    layer.effects.push_back(std::move(flow));
+    VideoSource* source = nullptr;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!(source = media.source_for(id, aid, *f.project.asset(aid), 1)) &&
+           std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    AUREA_CHECK(source != nullptr);
+    if (!source) return;
+    source->stop(); // The test controls exactly when each sample reaches the cache.
+    test::SyntheticDecoder decoder(config);
+    const auto insert = [&] {
+        FrameRef frame;
+        i64 pts = 0;
+        bool eos = false;
+        AUREA_CHECK(decoder.next_frame(0, frame, pts, eos).ok() && frame);
+        if (frame) (void)source->cache().insert(std::move(frame));
+    };
+    insert();
+    RenderSettings settings;
+    FrameSnapshot snap;
+    const auto prepare = [&] {
+        f.renderer.prepare(*f.comp, f.project, FrameIndex{1}, &media, nullptr, nullptr, settings,
+                           1, 1, DecodeMode::Playback, 1.0f, snap);
+    };
+    settings.previewPlaying = true;
+    prepare();
+    AUREA_CHECK_EQ(snap.layers.size(), usize{1});
+    if (snap.layers.empty()) return;
+    AUREA_CHECK(snap.layers[0].source.frameExact && !snap.layers[0].source.frameB);
+    AUREA_CHECK_EQ(snap.staleVideoFrames, 0u);
+    AUREA_CHECK(f.renderer.take_incomplete());
+    settings.previewPlaying = false;
+    prepare();
+    AUREA_CHECK_EQ(snap.staleVideoFrames, 1u);
+    insert();
+    prepare();
+    AUREA_CHECK(snap.layers[0].source.frameExact && snap.layers[0].source.frameB);
+    AUREA_CHECK_EQ(snap.staleVideoFrames, 0u);
+}
+
 AUREA_TEST(Compositor, OutputPassReadsTheCompositionWithPhoneSettings) {
     RenderFixture f;
     f.backend.surfaceWidth = 2400;                             // backbuffer físico em paisagem
@@ -3557,3 +3789,136 @@ AUREA_TEST(MotionBlur, SamplesPerFrameDrivesThePreviewToo) {
 #include "FrameGraphSegments.inl"
 #include "FrameGraphLease.inl"
 #include "FrameGraphMemoryOrder.inl"
+
+// =============================================================================
+//  0.5.4 — "Coloquei uns 3 vídeos e alguns não apareciam" (iPhone): o palco
+//  mostrava só o xadrez no lugar de uma camada de vídeo cujo decoder tinha sido
+//  recusado/derrubado, mesmo ela já tendo mostrado o quadro antes. Agora a
+//  camada fica com o último quadro (aproximado) na PRÉVIA enquanto o decoder
+//  volta; o export (finalQuality) continua esperando o quadro exato.
+// =============================================================================
+namespace {
+class RefusingFactory final : public VideoSourceFactory {
+public:
+    explicit RefusingFactory(const aurea::test::SyntheticConfig& c) : inner_(c) {}
+    bool probe(const char* path, MediaProbe& out) override { return inner_.probe(path, out); }
+    std::unique_ptr<VideoDecoderBackend> open_video(const Asset& asset, MediaPriority priority) override {
+        if (refuse.load()) { ++refused; return nullptr; }
+        return inner_.open_video(asset, priority);
+    }
+    std::atomic<bool> refuse{false};
+    std::atomic<u32> refused{0};
+private:
+    aurea::test::SyntheticFactory inner_;
+};
+} // namespace
+
+AUREA_TEST(Renderer, Fix054VideoLayerKeepsItsLastFrameWhileItsDecoderIsRefused) {
+    RenderFixture f;
+    aurea::test::SyntheticConfig config;
+    RefusingFactory factory(config);
+    MediaManager media;
+    media.set_factory(&factory);
+    media.set_persistent_retry(true);
+    Asset asset;
+    asset.kind = AssetKind::Video;
+    asset.video.width = config.width; asset.video.height = config.height; asset.video.fps = config.fps;
+    const AssetId aid = f.project.add_asset(std::move(asset));
+    LayerId ids[3];
+    for (u32 i = 0; i < 3; ++i) {
+        ids[i] = f.comp->add_layer(LayerKind::Video, "video");
+        Layer* layer = f.comp->layer(ids[i]);
+        layer->source = aid; layer->end = FrameIndex{300};
+        // Sobrepostas, como as 3 do relato.
+        layer->transform.position = Vec3{760.0f + 200.0f * static_cast<f32>(i), 540, 0};
+    }
+    RenderSettings preview;
+    FrameSnapshot snapshot;
+    u64 frame = 1;
+    bool ready = false;
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - start < std::chrono::seconds(3)) {
+        f.renderer.prepare(*f.comp, f.project, FrameIndex{30}, &media, nullptr, nullptr, preview, ++frame, 0,
+                           DecodeMode::Still, 1, snapshot);
+        ready = snapshot.layers.size() == 3 && snapshot.missingVideoFrames == 0 && snapshot.staleVideoFrames == 0;
+        if (ready) break;
+        snapshot.release_video_frames();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    AUREA_CHECK(ready);
+    if (!ready) { media.close_all(); return; }
+    snapshot.release_video_frames();
+    // O aparelho tira o decoder da camada do meio (fechado para o proxy, para
+    // a exportação, por pressão de memória) e recusa o próximo.
+    factory.refuse = true;
+    media.close_layer(ids[1]);
+    for (u32 k = 0; k < 4; ++k) {
+        f.renderer.prepare(*f.comp, f.project, FrameIndex{30}, &media, nullptr, nullptr, preview, ++frame, 0,
+                           DecodeMode::Still, 1, snapshot);
+        AUREA_CHECK_EQ(snapshot.layers.size(), 3u);         // nenhuma camada some do palco
+        AUREA_CHECK_EQ(snapshot.missingVideoFrames, 0u);
+        AUREA_CHECK_EQ(snapshot.staleVideoFrames, 1u);      // a do meio, aproximada (a prévia segue tentando)
+        bool middle = false;
+        for (const auto& rl : snapshot.layers)
+            if (rl.id.pack() == ids[1].pack()) middle = rl.source.frame && !rl.source.frameExact;
+        AUREA_CHECK(middle);
+        snapshot.release_video_frames();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    // O export não usa o quadro guardado: espera o exato.
+    RenderSettings exact; exact.finalQuality = true;
+    f.renderer.prepare(*f.comp, f.project, FrameIndex{30}, &media, nullptr, nullptr, exact, ++frame, 0,
+                       DecodeMode::Still, 1, snapshot);
+    AUREA_CHECK_EQ(snapshot.missingVideoFrames, 1u);
+    AUREA_CHECK_EQ(snapshot.layers.size(), 2u);
+    snapshot.release_video_frames();
+    // O decoder volta: a camada recupera o quadro exato sem ninguém mexer.
+    factory.refuse = false;
+    ready = false;
+    const auto again = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - again < std::chrono::seconds(4)) {
+        f.renderer.prepare(*f.comp, f.project, FrameIndex{30}, &media, nullptr, nullptr, preview, ++frame, 0,
+                           DecodeMode::Still, 1, snapshot);
+        ready = snapshot.layers.size() == 3 && snapshot.missingVideoFrames == 0 && snapshot.staleVideoFrames == 0;
+        snapshot.release_video_frames();
+        if (ready) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    AUREA_CHECK(ready);
+    AUREA_CHECK(factory.refused.load() >= 1u);
+    media.close_all();
+}
+
+AUREA_TEST(HyperAdaptive, TemporalAdmissionUsesRealCapabilitiesAndRetiresPartialAllocations) {
+    MockBackend backend;
+    ShaderLibrary shaders;
+    AUREA_CHECK(shaders.initialize(backend).ok());
+    TemporalReconstruction temporal;
+    AUREA_CHECK(!temporal.admit(backend, shaders, 64, 32, 1ull << 20));
+    backend.caps.rgba16fRenderable = backend.caps.rgba16fFilterable = backend.caps.depth32fSampled = true;
+    constexpr u64 bytes = 64ull * 32 * 24;
+    AUREA_CHECK(!temporal.admit(backend, shaders, 64, 32, bytes - 1));
+    AUREA_CHECK_EQ(temporal.bytes(), 0ull);
+    u32 creates = 0;
+    backend.beforeCreateTexture = [&](const TextureDesc&) {
+        return ++creates == 3 ? Status{Errc::OutOfDeviceMemory} : OkStatus;
+    };
+    const u32 destroyed = backend.texturesDestroyed;
+    AUREA_CHECK(!temporal.admit(backend, shaders, 64, 32, bytes));
+    AUREA_CHECK_EQ(temporal.bytes(), 0ull);
+    AUREA_CHECK_EQ(backend.texturesDestroyed - destroyed, 2u);
+    backend.beforeCreateTexture = {};
+    AUREA_CHECK(temporal.admit(backend, shaders, 64, 32, bytes));
+    AUREA_CHECK_EQ(temporal.bytes(), bytes);
+    const u32 allocated = backend.texturesCreated;
+    AUREA_CHECK(temporal.admit(backend, shaders, 64, 32, bytes));
+    AUREA_CHECK_EQ(backend.texturesCreated, allocated);
+    temporal.clear(&backend);
+    AUREA_CHECK_EQ(temporal.bytes(), 0ull);
+    for (i64 frame : std::array<i64, 5>{std::numeric_limits<i64>::min(), -1, 0, 1, std::numeric_limits<i64>::max()}) {
+        const auto jitter = TemporalReconstruction::jitter(frame);
+        AUREA_CHECK(std::isfinite(jitter.x) && std::isfinite(jitter.y));
+        AUREA_CHECK(std::fabs(jitter.x) < .5f && std::fabs(jitter.y) < .5f);
+    }
+    shaders.shutdown();
+}

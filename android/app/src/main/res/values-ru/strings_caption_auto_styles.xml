@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cap_auto_tpl_signal">Сигнал</string>
+    <string name="cap_auto_tpl_paper">Бумага</string>
+    <string name="cap_auto_tpl_midnight">Полночь</string>
+    <string name="cap_auto_tpl_impact">Удар</string>
+    <string name="cap_auto_tpl_rose_karaoke">Розовое караоке</string>
+    <string name="cap_auto_tpl_editorial">Редакционный</string>
+    <string name="cap_auto_sample">в фокусе</string>
+    <string name="cap_auto_preview_words">это меняет всё в вашем монтаже</string>
+    <string name="cap_auto_one_word">1 слово</string>
+    <string name="cap_auto_two_words">2 слова</string>
+    <string name="cap_auto_many_words">3+ слова</string>
+    <string name="cap_auto_play">Воспроизвести предпросмотр</string>
+    <string name="cap_auto_stop">Остановить предпросмотр</string>
+</resources>

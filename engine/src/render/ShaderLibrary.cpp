@@ -35,6 +35,7 @@ usize PipelineKeyHash::operator()(const PipelineKey& k) const noexcept {
     mix((static_cast<u64>(bc) << 32) | bs);
     mix(static_cast<u64>(k.sampleCount) | (static_cast<u64>(k.alphaToCoverage) << 8)
         | (static_cast<u64>(k.hasColor1) << 9));
+    if (k.colorFormat1) mix(static_cast<u64>(*k.colorFormat1));
     return static_cast<usize>(h ^ (h >> 32));
 }
 
@@ -94,6 +95,10 @@ f32 ShaderLibrary::max_sampler_anisotropy() const noexcept {
     if (!backend_) return 1.0f;
     const f32 supported = backend_->capabilities().maxSamplerAnisotropy;
     return std::isfinite(supported) ? std::clamp(supported, 1.0f, 16.0f) : 1.0f;
+}
+
+bool ShaderLibrary::supports_rgba16f_storage() const noexcept {
+    return backend_ && backend_->capabilities().rgba16fStorage;
 }
 
 u64 ShaderLibrary::spirv_fingerprint() noexcept {
@@ -358,7 +363,7 @@ Result<PipelineHandle> ShaderLibrary::pipeline(const PipelineKey& key) noexcept 
     desc.sampleCount = std::max<u32>(1u, key.sampleCount);
     desc.alphaToCoverage = key.alphaToCoverage && desc.sampleCount > 1;
     desc.hasColor1 = key.hasColor1 && !key.depthOnly;
-    desc.colorFormat1 = key.format;
+    desc.colorFormat1 = key.colorFormat1.value_or(key.format);
 
     const u64 createStarted = pipelineProbe_ ? monotonic_ns() : 0;
     auto created = backend_->create_pipeline(desc);
@@ -380,16 +385,19 @@ Result<PipelineHandle> ShaderLibrary::pipeline(const PipelineKey& key) noexcept 
     return *created;
 }
 
-u32 ShaderLibrary::prewarm(const PipelineKey* keys, u32 count) noexcept {
+u32 ShaderLibrary::prewarm(const PipelineKey* keys, u32 count, u32* processed) noexcept {
     u32 created = 0;
     const bool wasSteady = steady_;
     steady_ = false;   // pré-aquecer não é "durante o playback"
-    for (u32 i = 0; i < count; ++i) {
+    u32 i = 0;
+    for (; i < count; ++i) {
         if (abort_ && abort_->load(std::memory_order_acquire)) break;   // set_abort
+        if (yield_ && yield_->load(std::memory_order_acquire) > 0) break;   // set_yield
         const usize before = pipelines_.size();
         (void)pipeline(keys[i]);
         if (pipelines_.size() > before) ++created;
     }
+    if (processed) *processed = i;
     steady_ = wasSteady;
     return created;
 }

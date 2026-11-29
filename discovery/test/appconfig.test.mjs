@@ -6,7 +6,7 @@ import { webcrypto } from "node:crypto";
 
 import worker from "../worker.js";
 import { esquecerMemo } from "../contas.js";
-import { LIMITE_ADMIN_CONFIG, URL_PADRAO, montarPayload } from "../appconfig.js";
+import { LIMITE_ADMIN_CONFIG, MIGRACAO_BETA_ID, URL_PADRAO, montarPayload } from "../appconfig.js";
 import { kvFalso, d1Falso, pedido } from "./falsos.mjs";
 
 const SEGREDO = "segredo-do-admin-de-teste-0123456789";
@@ -22,7 +22,7 @@ const chamar = async (env, caminho, opcoes) => {
   const r = await worker.fetch(pedido(caminho, opcoes), env, ctx);
   return { status: r.status, corpo: await r.json(), cabecalhos: r.headers };
 };
-const config = (env, plataforma = "android") => chamar(env, `/api/app-config?platform=${plataforma}&version=2198`);
+const config = (env, plataforma = "android", versao = 2226) => chamar(env, `/api/app-config?platform=${plataforma}&version=${versao}`);
 const admin = (env, corpo, token = SEGREDO, ip) => chamar(env, "/api/admin/app-config", { metodo: "POST", corpo, token, ip });
 
 async function confere(resposta, chave = par.publicKey) {
@@ -30,6 +30,79 @@ async function confere(resposta, chave = par.publicKey) {
   assert.equal(assinatura.length, 64, "assinatura crua r||s de 64 bytes");
   return webcrypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, chave, assinatura, new TextEncoder().encode(resposta.payload));
 }
+
+test("migração só é assinada para o bridge ativo; loja e Beta legado mantêm suas regras", async () => {
+  const env = ambiente();
+  await env.AUREA_KV.put("appconfig:android", JSON.stringify({ minVersionCode: 2225, latestVersionCode: 0, hyperMode: "entitled" }));
+  const notice = { "pt-BR": "Faça backup dos projetos no Beta antes de instalar o Aurea da loja." };
+  const original = JSON.parse((await config(env, "android", 2237)).corpo.payload);
+  const toggled = await admin(env, { platform: "android", betaMigrationEnabled: true, betaLegacyNotice: notice });
+  assert.equal(toggled.status, 200);
+
+  const ordinary = JSON.parse((await config(env, "android", 2237)).corpo.payload);
+  for (const key of ["minVersionCode", "latestVersionCode", "updateUrl", "message", "hyper"]) {
+    assert.deepEqual(ordinary[key], original[key]);
+  }
+  assert.equal(ordinary.betaMigration, undefined);
+  const legacy = JSON.parse((await config(env, "android", 2220)).corpo.payload);
+  assert.equal(legacy.minVersionCode, 0);
+  assert.deepEqual(legacy.message, notice);
+  assert.equal(legacy.betaMigration, undefined);
+
+  const migrationQuery = `&migration=${MIGRACAO_BETA_ID}`;
+  const bridge = (platform) => chamar(env, `/api/app-config?platform=${platform}&version=2237${migrationQuery}`);
+  const r = await bridge("android");
+  assert.ok(await confere(r.corpo));
+  const payload = JSON.parse(r.corpo.payload);
+  assert.deepEqual(payload.betaMigration, { id: MIGRACAO_BETA_ID, graceSeconds: 600 });
+  assert.equal(payload.minVersionCode, 0);
+  assert.equal(payload.message, original.message);
+  assert.equal(JSON.parse((await bridge("ios")).corpo.payload).betaMigration, undefined);
+  await admin(env, { platform: "ios", betaMigrationEnabled: true, betaLegacyNotice: notice });
+  assert.equal(JSON.parse((await bridge("ios")).corpo.payload).betaMigration, undefined);
+  const legacyIOS = JSON.parse((await config(env, "ios", 2220)).corpo.payload);
+  assert.equal(legacyIOS.betaMigration, undefined);
+  assert.deepEqual(legacyIOS.message, notice);
+  assert.equal(JSON.parse((await config(env, "ios", 2221)).corpo.payload).message, null);
+  assert.equal(JSON.parse((await config(env, "ios", 2197)).corpo.payload).message, null);
+  await admin(env, { platform: "android", betaMigrationEnabled: false, betaLegacyNotice: null });
+  assert.equal(JSON.parse((await bridge("android")).corpo.payload).betaMigration, undefined);
+  assert.equal(JSON.parse((await config(env, "android", 2220)).corpo.payload).message, original.message);
+});
+
+test("bloqueio iOS encaminha apenas os Betas 2198–2220 para a App Store", async () => {
+  const env = ambiente();
+  const notice = { en: "Install the official Aurea from the App Store." };
+  const original = JSON.parse((await config(env, "ios", 2221)).corpo.payload);
+  const active = await admin(env, { platform: "ios", betaLegacyLock: true, betaLegacyNotice: notice });
+  assert.equal(active.status, 200);
+  for (const version of [2198, 2220]) {
+    const response = await config(env, "ios", version);
+    assert.ok(await confere(response.corpo));
+    const locked = JSON.parse(response.corpo.payload);
+    assert.equal(locked.minVersionCode, 2221);
+    assert.match(locked.updateUrl, /^https:\/\/apps\.apple\.com\/.*\/id6835459251$/);
+    assert.deepEqual(locked.message, notice);
+    assert.deepEqual(locked.hyper, original.hyper);
+    assert.equal(locked.betaMigration, undefined);
+  }
+  for (const query of ["", "&version=2197", "&version=2221", "&version=2237", "&version=2220x"]) {
+    const response = await chamar(env, `/api/app-config?platform=ios${query}`);
+    const unchanged = JSON.parse(response.corpo.payload);
+    for (const key of ["minVersionCode", "latestVersionCode", "updateUrl", "message", "hyper"]) {
+      assert.deepEqual(unchanged[key], original[key]);
+    }
+    assert.equal(unchanged.betaMigration, undefined);
+  }
+  assert.equal(JSON.parse((await config(env, "android", 2220)).corpo.payload).minVersionCode, 0);
+  assert.equal((await admin(env, { platform: "android", betaLegacyLock: true })).status, 400);
+  assert.equal((await admin(env, { platform: "ios", betaLegacyLock: "true" })).status, 400);
+  assert.equal((await admin(env, { platform: "ios", betaLegacyLock: false })).status, 200);
+  const unlocked = JSON.parse((await config(env, "ios", 2220)).corpo.payload);
+  assert.equal(unlocked.minVersionCode, original.minVersionCode);
+  assert.equal(unlocked.updateUrl, original.updateUrl);
+  assert.deepEqual(unlocked.message, notice);
+});
 
 test("app-config: sem nada guardado -> padroes assinados, validade de 7 dias, no-store", async () => {
   const env = ambiente();
@@ -128,6 +201,8 @@ test("app-config admin: entradas invalidas -> 400 sem gravar", async () => {
     [{ platform: "android", message: "texto" }, "mensagem_invalida"],
     [{ platform: "android", ttlDays: 0 }, "validade_invalida"],
     [{ platform: "android", ttlDays: 31 }, "validade_invalida"],
+    [{ platform: "android", betaMigrationEnabled: "true" }, "migracao_beta_invalida"],
+    [{ platform: "android", betaLegacyNotice: { en: 12 } }, "mensagem_invalida"],
   ];
   for (const [corpo, erro] of casos) {
     const r = await admin(env, corpo);
@@ -153,4 +228,21 @@ test("app-config: payload canonico estavel (mesmas entradas -> mesmos bytes)", (
   assert.equal(a, b);
   assert.equal(JSON.parse(a).message["pt-BR"], "oi");
   assert.equal(Object.keys(JSON.parse(a).message)[0], "pt-BR");
+});
+
+test("app-config: betas do Android (APK direto, <= 2220) nunca recebem a atualizacao obrigatoria", async () => {
+  const env = ambiente();
+  await admin(env, { platform: "android", minVersionCode: 2225 });
+  for (const v of [2199, 2219, 2220]) {
+    const r = await config(env, "android", v);
+    assert.ok(await confere(r.corpo));
+    assert.equal(JSON.parse(r.corpo.payload).minVersionCode, 0, `beta ${v}`);
+  }
+  for (const v of [2221, 2224]) assert.equal(JSON.parse((await config(env, "android", v)).corpo.payload).minVersionCode, 2225, `play ${v}`);
+  // Sem versao ou versao estranha: segue a regra normal.
+  assert.equal(JSON.parse((await chamar(env, "/api/app-config?platform=android")).corpo.payload).minVersionCode, 2225);
+  assert.equal(JSON.parse((await chamar(env, "/api/app-config?platform=android&version=abc")).corpo.payload).minVersionCode, 2225);
+  // iOS nao tem esta excecao.
+  await admin(env, { platform: "ios", minVersionCode: 2225 });
+  assert.equal(JSON.parse((await config(env, "ios", 2219)).corpo.payload).minVersionCode, 2225);
 });

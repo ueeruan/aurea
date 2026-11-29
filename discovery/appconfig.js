@@ -23,8 +23,9 @@
 //
 //  A chave privada é o secret AUREA_CONFIG_SIGNING_KEY (PKCS8 em base64, gerada
 //  por scripts/gen-config-key.mjs). Os apps embutem só a pública (SPKI).
-//  Sem nada guardado: minVersionCode 0, hyper "free", validade de 7 dias. O
-//  `version` da consulta não muda a resposta (fica para diagnóstico).
+//  Sem nada guardado: minVersionCode 0, hyper "free", validade de 7 dias.
+//  O APK Beta legado fica isento do piso comum. O executável de migração
+//  pede explicitamente a campanha, com seu próprio fluxo de backup e prazo.
 // =============================================================================
 
 import { json, lerJson, dentroDoLimite } from "./contas.js";
@@ -39,6 +40,25 @@ const MENSAGEM_MAX = 500;
 const URL_MAX = 500;
 const SEGREDO_MIN = 16;
 const VERSAO_MAX = 2_100_000_000;
+/** 1.0.0 (2220) foi o último APK direto; a Play começou na 1.0.1 (2221). */
+export const ULTIMA_BETA_ANDROID = 2220;
+const PRIMEIRA_VERSAO_APP_STORE = 2221;
+const APP_STORE_AUREA = "https://apps.apple.com/br/app/aurea-video-editor/id6835459251";
+export const MIGRACAO_BETA_ID = "beta-1.0.0";
+const MIGRACAO_BETA_SEGUNDOS = 600;
+
+/** Beta Android: o `version` da consulta é um versionCode de APK direto. */
+export function ehBetaAndroid(plataforma, versao) {
+  if (plataforma !== "android" || versao === null || !/^\d{1,10}$/.test(versao)) return false;
+  return Number(versao) <= ULTIMA_BETA_ANDROID;
+}
+
+function ehBetaIos(plataforma, versao) {
+  // A configuração assinada entrou no iOS no build 2198. A primeira versão
+  // pública da App Store usou outro pacote e começou no build 2221.
+  return plataforma === "ios" && /^\d{1,10}$/.test(versao ?? "") &&
+    Number(versao) >= 2198 && Number(versao) < PRIMEIRA_VERSAO_APP_STORE;
+}
 
 const ip = (req) => req.headers.get("cf-connecting-ip") ?? "local";
 const chaveKv = (plataforma) => `appconfig:${plataforma}`;
@@ -96,11 +116,14 @@ export function normalizarGuardado(plataforma, g) {
     hyperMode: MODOS_HYPER.includes(o.hyperMode) ? o.hyperMode : "free",
     message: o.message && typeof o.message === "object" ? o.message : null,
     ttlDays: Number.isSafeInteger(o.ttlDays) && o.ttlDays >= 1 && o.ttlDays <= 30 ? o.ttlDays : VALIDADE_PADRAO_DIAS,
+    betaMigrationEnabled: o.betaMigrationEnabled === true,
+    betaLegacyNotice: o.betaLegacyNotice && typeof o.betaLegacyNotice === "object" ? o.betaLegacyNotice : null,
+    betaLegacyLock: plataforma === "ios" && o.betaLegacyLock === true,
   };
 }
 
 /** O payload canônico: as chaves SEMPRE nesta ordem (os apps verificam estes bytes). */
-export function montarPayload(plataforma, guardado, agoraS = Math.floor(Date.now() / 1000)) {
+export function montarPayload(plataforma, guardado, agoraS = Math.floor(Date.now() / 1000), migration = false) {
   const c = normalizarGuardado(plataforma, guardado);
   let message = null;
   if (c.message) {
@@ -108,7 +131,7 @@ export function montarPayload(plataforma, guardado, agoraS = Math.floor(Date.now
     for (const idioma of IDIOMAS) if (typeof c.message[idioma] === "string") message[idioma] = c.message[idioma];
     if (Object.keys(message).length === 0) message = null;
   }
-  return JSON.stringify({
+  const payload = {
     v: 1,
     platform: plataforma,
     minVersionCode: c.minVersionCode,
@@ -118,7 +141,11 @@ export function montarPayload(plataforma, guardado, agoraS = Math.floor(Date.now
     message,
     issuedAt: agoraS,
     expiresAt: agoraS + c.ttlDays * 86400,
-  });
+  };
+  if (migration && c.betaMigrationEnabled) {
+    payload.betaMigration = { id: MIGRACAO_BETA_ID, graceSeconds: MIGRACAO_BETA_SEGUNDOS };
+  }
+  return JSON.stringify(payload);
 }
 
 export async function assinar(chave, payload) {
@@ -140,7 +167,23 @@ async function consultar(req, env, url) {
   const chave = await chavePrivada(env);
   // Sem chave não há config: o app segue com a última válida (nunca bloqueia por isto).
   if (!chave) return json({ error: "config_indisponivel" }, 503);
-  const payload = montarPayload(plataforma, await lerGuardado(env, plataforma));
+  let guardado = normalizarGuardado(plataforma, await lerGuardado(env, plataforma));
+  const migration = plataforma === "android" && url.searchParams.get("migration") === MIGRACAO_BETA_ID;
+  const versao = url.searchParams.get("version");
+  const betaAndroid = ehBetaAndroid(plataforma, versao);
+  const betaIos = ehBetaIos(plataforma, versao);
+  if (migration && guardado.betaMigrationEnabled) {
+    // This client has its own signed migration gate and a backup action.
+    guardado.minVersionCode = 0;
+  } else {
+    if (betaAndroid) guardado.minVersionCode = 0;
+    if (betaAndroid || betaIos) guardado.message = guardado.betaLegacyNotice ?? guardado.message;
+    if (betaIos && guardado.betaLegacyLock) {
+      guardado.minVersionCode = Math.max(guardado.minVersionCode, PRIMEIRA_VERSAO_APP_STORE);
+      guardado.updateUrl = APP_STORE_AUREA;
+    }
+  }
+  const payload = montarPayload(plataforma, guardado, undefined, migration);
   return json({ payload, signature: await assinar(chave, payload) });
 }
 
@@ -198,7 +241,24 @@ async function administrar(req, env) {
     if (!Number.isSafeInteger(valor.ttlDays) || valor.ttlDays < 1 || valor.ttlDays > 30) return json({ error: "validade_invalida" }, 400);
     atual.ttlDays = valor.ttlDays;
   }
-  if (atual.latestVersionCode < atual.minVersionCode) atual.latestVersionCode = atual.minVersionCode;
+  if (valor.betaMigrationEnabled !== undefined) {
+    if (typeof valor.betaMigrationEnabled !== "boolean") return json({ error: "migracao_beta_invalida" }, 400);
+    atual.betaMigrationEnabled = valor.betaMigrationEnabled;
+  }
+  if (valor.betaLegacyNotice !== undefined) {
+    const notice = validarMensagem(valor.betaLegacyNotice);
+    if (!notice.ok) return json({ error: "mensagem_invalida" }, 400);
+    atual.betaLegacyNotice = notice.valor;
+  }
+  if (valor.betaLegacyLock !== undefined) {
+    if (plataforma !== "ios" || typeof valor.betaLegacyLock !== "boolean") {
+      return json({ error: "bloqueio_beta_invalido" }, 400);
+    }
+    atual.betaLegacyLock = valor.betaLegacyLock;
+  }
+  if ((valor.minVersionCode !== undefined || valor.latestVersionCode !== undefined) && atual.latestVersionCode < atual.minVersionCode) {
+    atual.latestVersionCode = atual.minVersionCode;
+  }
   await env.AUREA_KV.put(chaveKv(plataforma), JSON.stringify(atual));
   return json({ ok: true, platform: plataforma, config: atual });
 }

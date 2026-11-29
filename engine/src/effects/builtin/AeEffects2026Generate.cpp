@@ -373,13 +373,14 @@ protected:
 // =============================================================================
 class AeDepthEffect : public Effect {
 public:
+    bool input_layer_uses_source(u32) const noexcept override { return true; }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_ae_depth_frag, work));
     }
     void resolve_resources(EffectEval& e) const noexcept override {
         e.aux = TextureHandle{};
         e.auxInfo = Vec4{0.0f, 1.0f, 0.0f, 0.0f};
-        if (!e.resources) return;
+        if (!e.resources || linked_depth(e)) return;
         DepthMapRequest req;
         req.host = e.layer;
         req.instance = e.instance;
@@ -393,23 +394,20 @@ public:
         e.auxMapY = r.mapY;
     }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
-        // Sem mapa (camada sem foto/vídeo, rede indisponível, ainda calculando): a camada como está.
-        if (!e.aux.valid()) { out = input; return OkStatus; }
         AeUniforms u = ae_uniforms(e, input, false);   // o mapa cobre a caixa NATURAL da fonte
+        const auto depth = bind_depth_texture(ctx, e, u, linked_depth(e), invert_linked_depth(e));
+        if (!depth.graph.valid() && !depth.raw.valid()) { out = input; return OkStatus; }
         fill(e, u);
-        u.p[8] = Vec4{1.0f, 0.0f, e.auxInfo.x, e.auxInfo.y};
-        if (e.auxMapX.w > 0.0f && e.auxMapY.w > 0.0f) {
-            // Camada de ajuste: o mapa é da foto/vídeo abaixo (o mesmo contrato do Mapa de profundidade).
-            u.p[8].y = 1.0f;
-            u.p[9] = Vec4{e.auxMapX.x, e.auxMapX.y, e.auxMapY.x, e.auxMapY.y};
-            u.p[10] = Vec4{e.auxMapX.w, e.auxMapY.w, e.auxMapX.z, e.auxMapY.z};
-        }
         u.p[11].w = static_cast<f32>(op());
-        const PassTexture depth{{}, e.aux, CommonSampler::LinearClamp};
         return ae_pass(ctx, input, u, ShaderId::effects_ae_depth_frag, "ae-profundidade", CommonSampler::LinearClamp, out, &depth, 1);
     }
 
 protected:
+    [[nodiscard]] u64 linked_depth(const EffectEval& e) const noexcept {
+        const i32 param = input_layer_param();
+        return param >= 0 ? depth_layer_ref(e, static_cast<u32>(param)) : 0;
+    }
+    [[nodiscard]] virtual bool invert_linked_depth(const EffectEval&) const noexcept { return false; }
     [[nodiscard]] virtual u32 op() const noexcept = 0;
     [[nodiscard]] virtual u32 smoothing_param() const noexcept = 0;
     virtual void fill(const EffectEval& e, AeUniforms& u) const noexcept = 0;
@@ -439,7 +437,7 @@ protected:
 
 class Fog3D final : public AeDepthEffect {
 public:
-    enum : u32 { kColor = 0, kStart, kEnd, kOpacity, kDensity, kFoggyBackground, kSmoothing };
+    enum : u32 { kColor = 0, kStart, kEnd, kOpacity, kDensity, kFoggyBackground, kSmoothing, kDepthSource, kDepthInvert };
     const EffectInfo& info() const noexcept override {
         static const EffectInfo i{"aurea.ai.fog_3d", "Neblina 3D (IA)", "3D", EffectClass::Neighborhood};
         return i;
@@ -452,10 +450,14 @@ public:
         p.add_float("scattering_density", "Densidade de dispersão", 50.0f, 0.0f, 100.0f, kAnimPct, "%");
         p.add_bool("foggy_background", "Fundo com neblina", true);
         p.add_float("smoothing", "Suavização", 70.0f, 0.0f, 100.0f, kAnimPct, "%");
+        p.add_layer_ref("depth_source", "Mapa de profundidade");
+        p.add_bool("depth_invert", "Inverter mapa vinculado", false);
     }
     bool is_identity(const EffectEval& e) const noexcept override { return pct(e, kOpacity) < 1e-4f; }
+    i32 input_layer_param() const noexcept override { return kDepthSource; }
 
 protected:
+    bool invert_linked_depth(const EffectEval& e) const noexcept override { return e.count > kDepthInvert && e.b(kDepthInvert); }
     u32 op() const noexcept override { return 1; }
     u32 smoothing_param() const noexcept override { return kSmoothing; }
     void fill(const EffectEval& e, AeUniforms& u) const noexcept override {

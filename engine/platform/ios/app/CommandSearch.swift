@@ -161,13 +161,14 @@ struct CommandSearchView: View {
             let title = localized("edt_cmdx_\($0.id)", $0.title), detail = localized("edt_cmdx_\($0.id)_d", $0.detail)
             return CommandHit(id: $0.id, title: title, detail: detail, search: fxNormalizeSearch("\(title) \($0.title) \(detail) \($0.detail) \($0.keywords)"), category: "Ações", requires: $0.requires)
         }
-        hits += model.effectCatalog.filter { $0.typeId != fxEffectTypeId("aurea.motion.oscillate") && $0.typeId != fxEffectTypeId("aurea.time.remap") }.map {
+        hits += model.effectCatalog.filter { $0.typeId != fxEffectTypeId("aurea.motion.oscillate") }.map {
             CommandHit(id: "effect:\($0.typeId)", title: fxEffectDisplayName($0.typeId, $0.name), detail: AureaText.t("edt_cmd_add_effect", fxEffectCategoryLabel($0.category)), search: fxEffectSearchText($0.typeId, $0.name, $0.category), category: "Efeitos", requires: $0.typeId == fxEffectTypeId("aurea.text3d.layout") ? "text3d" : $0.typeId == fxEffectTypeId("aurea.shape3d.layout") ? "shape3d" : "selection", effect: $0.typeId)
         }
         // Os presets saíram da busca (o navegador de presets não tem mais entrada);
         // máscara, legendas e rastreio de câmera chegam como FERRAMENTAS-EFEITO
-        // (EffectsBrowser.swift): o toque abre a ferramenta.
-        hits += FxEffectTool.allCases.map { tool in
+        // (EffectsBrowser.swift): o toque abre a ferramenta. Funções (13/11/2026): só as
+        // que valem para a camada escolhida (as funções do AUREA entram aqui também).
+        hits += fxToolsForSelection(model).map { tool in
             CommandHit(id: "tool:" + tool.key, title: tool.label,
                        detail: AureaText.t("edt_cmd_add_effect", fxEffectGroupOf(fxToolCatalogItem(tool)).label),
                        search: fxNormalizeSearch(tool.label + " " + tool.keywords), category: "Efeitos", requires: "selection")
@@ -198,7 +199,7 @@ struct CommandSearchView: View {
         let layer = model.primarySelection
         switch hit.id {
         case "split": model.splitAtPlayhead(Array(model.selection))
-        case "duplicate": model.engine.duplicateLayers(model.selection.map { NSNumber(value: $0) }); model.refreshModel(force: true)
+        case "duplicate": model.duplicateSelectedLayers()
         case "ripple_delete": model.deleteSelectedLayers(ripple: true)
         case "trim_start": if let layer { model.trimStartToPlayhead(layer, at: model.status.playhead) }
         case "trim_end": if let layer { model.trimEnd(layer, at: model.status.playhead) }
@@ -216,10 +217,10 @@ struct CommandSearchView: View {
             if let id = model.primarySelection, model.engine.text3D(forLayer: id) != nil { model.openTextContentEditor() } else { model.openPanel(.text) }
         case "effects": model.openPanel(.effects)
         case "appearance": model.openPanel(.appearance)
-        case "tracking": model.openPanel(.tracking)
+        case "tracking": fxOpenEffectTool(.tracking, in: model)
         case "environment": model.openPanel(.layer3D)
         case "particles": model.openPanel(.particles)
-        case "vector": model.openPanel(.vector)
+        case "vector": model.vectorFace = .paths; model.openPanel(.vector)
         case "precompose": model.groupSelection()
         case "enter_precomp": if let layer { model.openGroup(layer) }
         case "marker": model.toggleMarker()

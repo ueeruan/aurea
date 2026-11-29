@@ -1,4 +1,8 @@
 #include "aurea/ai/RotoService.hpp"
+#include "aurea/project/FileIO.hpp"
+#include <cstring>
+#include <filesystem>
+#include <functional>
 
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Thread.hpp"
@@ -16,17 +20,125 @@ bool has_stroke(const RotoStrokes& s, i64 frame) noexcept {
     return std::any_of(s.begin(), s.end(), [frame](const RotoStroke& r) { return r.frame == frame; });
 }
 usize refined_cap(usize coarseCap) noexcept { return coarseCap / 3 * RotoService::kRefinedShare; }
+
+// Zoom the existing selection around its footprint. The crop and prompts
+// share one pixel transform; restore the result to source coordinates.
+bool refine_click_crop(RotoClick& click, u64 imageKey, const RotoImage& image,
+                       const std::vector<RotoClick::Point>& points, u32 size,
+                       std::vector<f32>& matte, bool gpu) {
+    u32 left = size, top = size, right = 0, bottom = 0;
+    usize area = 0;
+    for (u32 y = 0; y < size; ++y) for (u32 x = 0; x < size; ++x) {
+        if (matte[static_cast<usize>(y) * size + x] < 0.5f) continue;
+        left = std::min(left, x); top = std::min(top, y);
+        right = std::max(right, x + 1); bottom = std::max(bottom, y + 1);
+        ++area;
+    }
+    if (area < static_cast<usize>(size) * size / 1000) return false;
+    const u32 pad = std::max(8u, std::max(right - left, bottom - top) / 5);
+    left -= std::min(left, pad); top -= std::min(top, pad);
+    right = std::min(size, right + pad); bottom = std::min(size, bottom + pad);
+    if ((right - left) * (bottom - top) >= size * size * 2 / 3) return false;
+    const u32 x0 = left * image.width / size, y0 = top * image.height / size;
+    const u32 x1 = (right * image.width + size - 1) / size, y1 = (bottom * image.height + size - 1) / size;
+    const u32 width = x1 - x0, height = y1 - y0;
+    if (width < 32 || height < 32) return false;
+    std::vector<RotoClick::Point> local;
+    for (auto p : points) {
+        p.x = (p.x * image.width - x0) / width;
+        p.y = (p.y * image.height - y0) / height;
+        if (p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1) local.push_back(p);
+        else if (p.positive) return false;
+    }
+    if (local.empty()) return false;
+    const u8* origin = image.rgb.data() + (static_cast<usize>(y0) * image.width + x0) * 3;
+    RotoImage crop;
+    roto_image_from(origin, width, height, image.width * 3, 3, RotoClick::kInput, crop);
+    std::vector<u8> rgb;
+    roto_grid_rgb(crop, RotoClick::kInput, rgb);
+    const u64 key = imageKey ^ (static_cast<u64>(x0) << 48) ^ (static_cast<u64>(y0) << 32)
+                 ^ (static_cast<u64>(x1) << 16) ^ y1 ^ 0x524F49434C49434Bull;
+    std::vector<f32> zoom, restored(matte.size(), 0.0f);
+    if (!click.run(key, rgb.data(), local.data(), static_cast<u32>(local.size()), size, zoom, gpu)) return false;
+    usize overlap = 0, combined = 0;
+    for (u32 y = 0; y < size; ++y) for (u32 x = 0; x < size; ++x) {
+        const f32 u = ((x + 0.5f) * image.width / size - x0) / width;
+        const f32 v = ((y + 0.5f) * image.height / size - y0) / height;
+        const usize i = static_cast<usize>(y) * size + x;
+        if (u >= 0 && u < 1 && v >= 0 && v < 1)
+            restored[i] = zoom[static_cast<usize>(v * size) * size + static_cast<u32>(u * size)];
+        const bool a = matte[i] >= 0.5f, b = restored[i] >= 0.5f;
+        overlap += a && b; combined += a || b;
+    }
+    if (overlap * 2 < combined) return false;
+    matte.swap(restored);
+    return true;
+}
+
 } // namespace
 
 RotoService::~RotoService() { clear(); }
+
+std::string RotoService::frozen_path(u64 track, const RotoStrokes& strokes, const Source& source, i64 frame) {
+    if (source.frozenDirectory.empty()) return {};
+    const u64 key = key_of(roto_dependency(strokes, frame), static_cast<i64>(source.refine.hash()))
+                  ^ key_of(source.refineMaxSide, static_cast<i64>(source.temporalModel));
+    return source.frozenDirectory + "/" + std::to_string(track) + "-" + std::to_string(frame)
+           + "-" + std::to_string(key) + ".alpha";
+}
+
+RotoService::Result RotoService::read_frozen(u64 track, const RotoStrokes& strokes, const Source& source, i64 frame) {
+    if (source.frozenDirectory.empty()) return {};
+    std::vector<u8> packed;
+    const std::string path = frozen_path(track, strokes, source, frame);
+    if (!fileio::read_all(path, packed, 16u << 20) || packed.size() < 8 ||
+        std::memcmp(packed.data(), "ARM1", 4) != 0) return {};
+    u32 coarseBytes = 0;
+    std::memcpy(&coarseBytes, packed.data() + 4, sizeof(coarseBytes));
+    if (coarseBytes == 0 || coarseBytes > packed.size() - 8) return {};
+    const auto coarseEnd = packed.begin() + 8 + coarseBytes;
+    const std::vector<u8> coarse(packed.begin() + 8, coarseEnd);
+    auto matte = std::make_shared<std::vector<f32>>();
+    if (!roto_unpack(coarse, static_cast<usize>(kSize) * kSize, *matte)) return {};
+    auto refined = std::shared_ptr<RotoRefined>{};
+    const u64 dep = roto_dependency(strokes, frame);
+    if (source.refine.on()) {
+        refined = std::make_shared<RotoRefined>();
+        const std::vector<u8> edge(coarseEnd, packed.end());
+        if (!roto_refined_unpack(edge, *refined)) return {};
+        store_refined(track, frame, refined_dep(dep, source.refine.hash()), *refined);
+    }
+    store(track, frame, dep, *matte);
+    return {matte, refined};
+}
+
+bool RotoService::write_frozen(const std::string& path, const Result& frame, usize& budget) try {
+    std::vector<u8> coarse, refined;
+    roto_pack(*frame.matte, coarse);
+    if (frame.refined) roto_refined_pack(*frame.refined, refined);
+    const usize bytes = 8 + coarse.size() + refined.size();
+    if (bytes > budget || bytes > (16u << 20)) return false;
+    std::vector<u8> encoded;
+    encoded.reserve(bytes);
+    encoded.insert(encoded.end(), {'A', 'R', 'M', '1'});
+    const u32 coarseBytes = static_cast<u32>(coarse.size());
+    const auto* header = reinterpret_cast<const u8*>(&coarseBytes);
+    encoded.insert(encoded.end(), header, header + sizeof(coarseBytes));
+    encoded.insert(encoded.end(), coarse.begin(), coarse.end());
+    encoded.insert(encoded.end(), refined.begin(), refined.end());
+    if (!fileio::write_atomic(path, encoded.data(), encoded.size(), {.fsync = false}).ok()) return false;
+    budget -= bytes;
+    return true;
+} catch (...) {
+    return false;
+}
 
 u64 RotoService::key_of(u64 track, i64 frame) noexcept {
     u64 h = track ^ (static_cast<u64>(frame) * 0x9E3779B97F4A7C15ull);
     h ^= h >> 31; h *= 0xBF58476D1CE4E5B9ull; return h ^ (h >> 29);
 }
 
-u64 RotoService::refined_dep(const RotoStrokes& strokes, i64 frame, u64 refineKey) noexcept {
-    const u64 dep = roto_dependency(strokes, frame);
+u64 RotoService::refined_dep(u64 dep, u64 refineKey) noexcept {
     if (!dep || !refineKey) return 0;
     u64 h = dep ^ (refineKey * 0x9E3779B97F4A7C15ull);
     h ^= h >> 29; h *= 0xBF58476D1CE4E5B9ull; h ^= h >> 32;
@@ -63,7 +175,7 @@ RotoService::RefinedPtr RotoService::cached_refined_dep(u64 track, i64 frame, u6
 RotoService::RefinedPtr RotoService::cached_refined(u64 track, const RotoStrokes& strokes, const RotoRefineSettings& refine,
                                                     i64 frame) {
     if (!refine.on()) return nullptr;
-    return cached_refined_dep(track, frame, refined_dep(strokes, frame, refine.hash()));
+    return cached_refined_dep(track, frame, refined_dep(roto_dependency(strokes, frame), refine.hash()));
 }
 
 bool RotoService::ready(u64 track, const RotoStrokes& strokes, i64 frame, u64 refineKey) const {
@@ -74,22 +186,36 @@ bool RotoService::ready(u64 track, const RotoStrokes& strokes, i64 frame, u64 re
     if (it == cache_.end() || it->second.dep != dep) return false;
     if (!refineKey) return true;
     const auto rt = refined_.find(key_of(track, frame));
-    return rt != refined_.end() && rt->second.dep == refined_dep(strokes, frame, refineKey);
+    return rt != refined_.end() && rt->second.dep == refined_dep(dep, refineKey);
 }
 
 i64 RotoService::ready_count(u64 track, const RotoStrokes& strokes, i64 first, i64 last, u64 refineKey) const {
+    if (strokes.empty()) return 0;
     if (last < first) std::swap(first, last);
     if (last - first > 100'000) last = first + 100'000;   // teto de custo da consulta
     i64 n = 0;
+    auto bases = roto_bases(strokes);
+    const i64 anchor = roto_base_frame(strokes);
+    for (const auto& stroke : strokes) if (stroke.refine && stroke.frame < anchor) bases.push_back(stroke.frame + 1);
+    std::sort(bases.begin(), bases.end());
+    bases.erase(std::unique(bases.begin(), bases.end()), bases.end());
+    auto next = std::upper_bound(bases.begin(), bases.end(), first);
+    u64 dep = roto_dependency(strokes, first);
+    u64 refined = refined_dep(dep, refineKey);
     std::lock_guard<std::mutex> lock(mutex_);
     for (i64 f = first; f <= last; ++f) {
-        const u64 dep = roto_dependency(strokes, f);
-        if (!dep) continue;
+        // A dependency only changes at a painted frame. Between boundaries,
+        // progress uses the same hashes without walking the stroke points.
+        if (next != bases.end() && f == *next) {
+            dep = roto_dependency(strokes, f);
+            refined = refined_dep(dep, refineKey);
+            ++next;
+        }
         const auto it = cache_.find(key_of(track, f));
         if (it == cache_.end() || it->second.dep != dep) continue;
         if (refineKey) {
             const auto rt = refined_.find(key_of(track, f));
-            if (rt == refined_.end() || rt->second.dep != refined_dep(strokes, f, refineKey)) continue;
+            if (rt == refined_.end() || rt->second.dep != refined) continue;
         }
         ++n;
     }
@@ -203,11 +329,11 @@ RotoImagePtr RotoService::frame_image(const Source& source, i64 frame) {
 
 RotoService::Result RotoService::compute_impl(u64 track, const RotoStrokes& strokes, const Source& source, i64 frame,
                                               u64 deadlineNs, const std::atomic<u64>* generation, u64 expected) try {
-    const std::vector<i64> bases = roto_bases(strokes);
-    if (bases.empty()) return {};
+    if (strokes.empty()) return {};
     const i64 last = source.factory ? std::max<i64>(0, source.frameCount - 1) : 0;
     frame = std::clamp<i64>(frame, 0, last);
-    const i64 first = std::clamp<i64>(bases.front(), 0, last);
+    const i64 first = std::clamp<i64>(roto_base_frame(strokes), 0, last);
+    if (Result frozen = read_frozen(track, strokes, source, frame); frozen.matte) return frozen;
     const i64 dir = frame >= first ? 1 : -1;
     const bool refine = source.refine.on();
     const u64 refineKey = refine ? source.refine.hash() : 0;
@@ -221,7 +347,7 @@ RotoService::Result RotoService::compute_impl(u64 track, const RotoStrokes& stro
     RefinedPtr rhit;
     for (;;) {
         hit = cached(track, strokes, k);
-        rhit = hit && refine ? cached_refined_dep(track, k, refined_dep(strokes, k, refineKey)) : nullptr;
+        rhit = hit && refine ? cached_refined(track, strokes, source.refine, k) : nullptr;
         if ((hit && (!refine || rhit || !chained)) || k == first) break;
         k -= dir;
     }
@@ -233,7 +359,7 @@ RotoService::Result RotoService::compute_impl(u64 track, const RotoStrokes& stro
     // Um passo do refino: o raio vem em px da fonte; o quadro do refino pode
     // ser menor (4K → 1920). Com trepidação, o refinado anterior levado pelo
     // fluxo entre as grades dos dois quadros.
-    std::vector<u8> gridPrev, gridCur;
+    std::vector<u8> gridPrev, gridCur, painted;
     std::vector<Vec2> flow;
     auto refine_step = [&](i64 m, const std::vector<f32>& matteM, const RotoImagePtr& img, const RotoRefined* prev,
                            const RotoImage* prevImg) -> RefinedPtr {
@@ -243,7 +369,7 @@ RotoService::Result RotoService::compute_impl(u64 track, const RotoStrokes& stro
         if (sourceSide > 1.0f) s.radius *= static_cast<f32>(std::max(img->width, img->height)) / sourceSide;
         s.radius = std::max(s.radius, 0.5f);
         RotoTemporal t;
-        const bool temporal = s.chatter > 0.0f && prev && prevImg && prev->width == img->width && prev->height == img->height;
+        const bool temporal = prevImg && (s.motionBlur > 0.0f || (s.chatter > 0.0f && prev && prev->width == img->width && prev->height == img->height));
         if (temporal) {
             roto_grid_rgb(*prevImg, kSize, gridPrev);
             roto_grid_rgb(*img, kSize, gridCur);
@@ -251,8 +377,10 @@ RotoService::Result RotoService::compute_impl(u64 track, const RotoStrokes& stro
             t.prev = prev; t.flow = flow.data(); t.n = kSize;
         }
         auto out = std::make_shared<RotoRefined>();
-        roto_refine(matteM.data(), kSize, *img, s, temporal ? &t : nullptr, *out);
-        store_refined(track, m, refined_dep(strokes, m, refineKey), *out);
+        const bool localHere = s.local && std::any_of(strokes.begin(), strokes.end(), [&](const auto& brush) { return brush.refine && brush.frame == m; });
+        if (localHere) roto_rasterize(strokes, m, kSize, source.layerW, source.layerH, painted, true);
+        roto_refine(matteM.data(), kSize, *img, s, temporal ? &t : nullptr, *out, localHere ? painted.data() : nullptr);
+        store_refined(track, m, refined_dep(roto_dependency(strokes, m), refineKey), *out);
         return out;
     };
 
@@ -268,14 +396,55 @@ RotoService::Result RotoService::compute_impl(u64 track, const RotoStrokes& stro
         }
         if (!object) return false;
         std::vector<u8> rgb;
-        if (const RotoImagePtr image = frame_image(source, f)) roto_grid_rgb(*image, RotoClick::kInput, rgb);
+        const RotoImagePtr image = frame_image(source, f);
+        if (image) roto_grid_rgb(*image, RotoClick::kInput, rgb);
         else if (map) {
             RotoImage grid;
             grid.width = grid.height = kSize;
             grid.rgb = map->foregroundRgb;
             roto_grid_rgb(grid, RotoClick::kInput, rgb);
         } else return false;
-        return click_.run(key_of(source.sourceKey, f), rgb.data(), points.data(), static_cast<u32>(points.size()), kSize, out);
+        const u64 key = key_of(source.sourceKey, f);
+        if (!click_.run(key, rgb.data(), points.data(), static_cast<u32>(points.size()), kSize, out, source.preferGpu))
+            return false;
+        if (image && source.temporalModel) (void)refine_click_crop(click_, key, *image, points, kSize, out, source.preferGpu);
+        return true;
+    };
+
+    auto tracked_matte = [&](i64 f, const DepthMapPtr& map, std::vector<f32>& out) {
+        // Use learned memory at regular intervals. Between these points the
+        // existing optical propagation keeps motion responsive on mobile.
+        constexpr i64 interval = 8;
+        const i64 travel = (f - first) * dir;
+        if (!source.temporalModel || travel <= 0 || travel % interval != 0 || stop()) return false;
+        std::array<i64, RotoClick::kMemoryFrames> history{};
+        u32 count = 1;
+        history[0] = first;
+        const i64 recent = std::max<i64>(interval, travel - interval * (RotoClick::kMemoryFrames - 1));
+        for (i64 d = recent; d < travel; d += interval) history[count++] = first + dir * d;
+        using Loader = std::function<bool(i64, std::vector<u8>&, std::vector<f32>&)>;
+        const auto load_rgb = [&](i64 at, const DepthMapPtr& fallback, std::vector<u8>& rgb) {
+            if (const auto image = frame_image(source, at)) roto_grid_rgb(*image, RotoClick::kInput, rgb);
+            else if (fallback && !fallback->foregroundRgb.empty()) {
+                RotoImage grid{kSize, kSize, fallback->foregroundRgb};
+                roto_grid_rgb(grid, RotoClick::kInput, rgb);
+            }
+            return !rgb.empty();
+        };
+        Loader read = [&](i64 at, std::vector<u8>& rgb, std::vector<f32>& a) {
+            if (stop()) return false;
+            MattePtr m = cached(track, strokes, at);
+            if (!m) m = read_frozen(track, strokes, source, at).matte;
+            if (!m) return false;
+            a = *m;
+            return load_rgb(at, {}, rgb);
+        };
+        std::vector<u8> rgb;
+        if (!load_rgb(f, map, rgb)) return false;
+        return click_.track(rgb.data(), kSize, key_of(track ^ strokes_key(strokes), dir),
+            std::span(history.data(), count), [](void* fn, i64 at, std::vector<u8>& rgb, std::vector<f32>& a) {
+                return (*static_cast<Loader*>(fn))(at, rgb, a);
+            }, &read, out, source.preferGpu);
     };
 
     std::vector<f32> matte;
@@ -307,7 +476,8 @@ RotoService::Result RotoService::compute_impl(u64 track, const RotoStrokes& stro
         }
         if (refine) {
             if (stop()) return {};
-            prevRefined = refine_step(k, matte, prevImg, nullptr, nullptr);
+            const RotoImagePtr before = source.refine.motionBlur > 0.0f && k != first ? frame_image(source, k - dir) : nullptr;
+            prevRefined = refine_step(k, matte, prevImg, nullptr, before.get());
             if (!prevRefined) return {};
         }
     }
@@ -334,6 +504,7 @@ RotoService::Result RotoService::compute_impl(u64 track, const RotoStrokes& stro
             }
             std::vector<f32> next, picked;
             if (lab && click_matte(m, cur, picked)) roto_segment(nullptr, cur->foregroundRgb.data(), lab, picked.data(), kSize, next);
+            else if (tracked_matte(m, cur, picked)) roto_segment(nullptr, cur->foregroundRgb.data(), lab, picked.data(), kSize, next);
             else roto_propagate(matte, prev->foregroundRgb.data(), cur->foregroundRgb.data(), cur->disparity.data(), lab, kSize, next);
             store(track, m, roto_dependency(strokes, m), next);
             // O que continua a cadeia é o MESMO valor do cache: retomar do cache
@@ -345,7 +516,7 @@ RotoService::Result RotoService::compute_impl(u64 track, const RotoStrokes& stro
         }
         if (refineHere) {
             // O quadro anterior só faz falta para o fluxo da trepidação.
-            if (!prevImg && source.refine.chatter > 0.0f) prevImg = frame_image(source, k);
+            if (!prevImg && (source.refine.chatter > 0.0f || source.refine.motionBlur > 0.0f)) prevImg = frame_image(source, k);
             if (stop()) return {};
             RefinedPtr r = refine_step(m, matte, curImg, prevRefined.get(), prevImg.get());
             if (!r) return {};
@@ -378,10 +549,16 @@ void RotoService::ensure_thread() {
 }
 
 void RotoService::request(u64 track, const RotoStrokes& strokes, const Source& source, i64 frame) try {
+    const PreviewKey key{track, strokes_key(strokes), source.refine.hash(), frame};
     std::lock_guard<std::mutex> lock(queueMutex_);
+    const bool duringRange = (progress_.running && progress_.track == track) || (pending_ && pending_->range);
+    if (failedPreview_ == key) return;
+    if (duringRange ? (focus_ && focus_->preview == key)
+                    : (pending_ ? pending_->preview == key : activePreview_ == key)) return;
     auto job = std::make_unique<Job>();
     job->track = track; job->strokes = strokes; job->source = source; job->first = job->last = frame;
-    if ((progress_.running && progress_.track == track) || (pending_ && pending_->range)) {
+    job->preview = key;
+    if (duringRange) {
         // A propagação segue, mas este quadro (o que o usuário olha/pinta) vai
         // na frente: antes o pedido era descartado e o palco esperava a
         // propagação chegar nele - "o quadro congela".
@@ -391,7 +568,10 @@ void RotoService::request(u64 track, const RotoStrokes& strokes, const Source& s
         return;
     }
     // Um pedido de um quadro em curso (scrub antigo) para: o mais novo vence.
-    if (runningSingle_) generation_.fetch_add(1, std::memory_order_relaxed);
+    if (runningSingle_) {
+        generation_.fetch_add(1, std::memory_order_relaxed);
+        activePreview_.reset();
+    }
     pending_ = std::move(job);
     ensure_thread();
     wake_.notify_one();
@@ -399,12 +579,16 @@ void RotoService::request(u64 track, const RotoStrokes& strokes, const Source& s
     AUREA_LOG_WARN("Roto: worker indisponivel");
 }
 
-void RotoService::propagate(u64 track, const RotoStrokes& strokes, const Source& source, i64 first, i64 last) try {
+void RotoService::propagate(u64 track, const RotoStrokes& strokes, const Source& source, i64 first, i64 last, bool freeze) try {
     std::lock_guard<std::mutex> lock(queueMutex_);
     generation_.fetch_add(1, std::memory_order_relaxed);   // o que estava rodando para
+    activePreview_.reset();
+    failedPreview_.reset();
+    focus_.reset();
     auto job = std::make_unique<Job>();
     job->track = track; job->strokes = strokes; job->source = source;
     job->first = std::min(first, last); job->last = std::max(first, last); job->range = true;
+    job->freeze = freeze;
     progress_ = Progress{track, 0, job->last - job->first + 1, true, false};
     pending_ = std::move(job);
     ensure_thread();
@@ -418,11 +602,19 @@ RotoService::Progress RotoService::progress() const {
     return progress_;
 }
 
+u32 RotoService::preview_failure(u64 track, const RotoStrokes& strokes, i64 frame, u64 refineKey) const {
+    const PreviewKey key{track, strokes_key(strokes), refineKey, frame};
+    std::lock_guard<std::mutex> lock(queueMutex_);
+    return failedPreview_ == key ? failedPreviewReason_ : 0;
+}
+
 void RotoService::cancel() noexcept {
     std::lock_guard<std::mutex> lock(queueMutex_);
     generation_.fetch_add(1, std::memory_order_relaxed);
     if (pending_) pending_.reset();
     focus_.reset();
+    activePreview_.reset();
+    failedPreview_.reset();
     progress_.running = false;
 }
 
@@ -445,6 +637,7 @@ void RotoService::thread_main() noexcept {
             job = pending_ ? std::move(pending_) : std::move(focus_);
             gen = generation_.load(std::memory_order_relaxed);
             runningSingle_ = !job->range;
+            activePreview_ = job->preview;
         }
         auto notify = [&] {
             void (*fn)(void*) = nullptr; void* ctx = nullptr;
@@ -453,8 +646,17 @@ void RotoService::thread_main() noexcept {
         };
         bool ok = true;
         if (!job->range) {
+            lastFailure_.store(0, std::memory_order_relaxed);
             ok = compute_impl(job->track, job->strokes, job->source, job->first, 0, &generation_, gen).matte != nullptr;
-            { std::lock_guard<std::mutex> lock(queueMutex_); runningSingle_ = false; }
+            {
+                std::lock_guard<std::mutex> lock(queueMutex_);
+                runningSingle_ = false;
+                activePreview_.reset();
+                if (generation_.load(std::memory_order_relaxed) == gen) {
+                    failedPreview_ = ok ? std::nullopt : job->preview;
+                    failedPreviewReason_ = std::max(1u, lastFailure_.load(std::memory_order_relaxed));
+                }
+            }
             // Acorda a prévia também na falha/interrupção: o palco não fica
             // esperando um recorte que nunca vem.
             notify();
@@ -462,8 +664,7 @@ void RotoService::thread_main() noexcept {
         }
         // Propagar: para a frente da primeira base até o fim, depois para trás.
         // Entre quadros, o FOCO (o quadro que o usuário está olhando) vai antes.
-        const std::vector<i64> bases = roto_bases(job->strokes);
-        const i64 base = bases.empty() ? job->first : std::clamp(bases.front(), job->first, job->last);
+        const i64 base = job->strokes.empty() ? job->first : std::clamp(roto_base_frame(job->strokes), job->first, job->last);
         i64 done = 0;
         lastFailure_.store(0, std::memory_order_relaxed);
         auto serveFocus = [&] {
@@ -473,10 +674,32 @@ void RotoService::thread_main() noexcept {
             (void)compute_impl(focus->track, focus->strokes, focus->source, focus->first, 0, &generation_, gen);
             notify();
         };
+        usize diskBudget = 512u << 20;
+        if (job->freeze) {
+            std::error_code error;
+            const auto dir = std::filesystem::u8path(job->source.frozenDirectory);
+            std::filesystem::create_directories(dir, error);
+            if (!error) {
+                for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
+                    if (it->path().extension() != ".alpha") continue;
+                    const auto bytes = it->file_size(error);
+                    if (error || bytes >= diskBudget) { diskBudget = 0; break; }
+                    diskBudget -= static_cast<usize>(bytes);
+                }
+            }
+            ok = !error;
+        }
         auto step = [&](i64 f) {
-            if (!ok) return;
+            if (!ok || generation_.load(std::memory_order_relaxed) != gen) { ok = false; return; }
             serveFocus();
-            ok = compute_impl(job->track, job->strokes, job->source, f, 0, &generation_, gen).matte != nullptr;
+            const Result result = compute_impl(job->track, job->strokes, job->source, f, 0, &generation_, gen);
+            ok = result.matte != nullptr;
+            if (ok && job->freeze) {
+                const std::string path = frozen_path(job->track, job->strokes, job->source, f);
+                ok = (fileio::exists(path) && read_frozen(job->track, job->strokes, job->source, f).matte)
+                    || write_frozen(path, result, diskBudget);
+                if (!ok) lastFailure_.store(5, std::memory_order_relaxed);
+            }
             std::lock_guard<std::mutex> lock(queueMutex_);
             if (generation_.load(std::memory_order_relaxed) == gen) progress_.done = ++done;
         };
@@ -506,6 +729,8 @@ void RotoService::clear() noexcept {
         running_ = false;
         pending_.reset();
         focus_.reset();
+        activePreview_.reset();
+        failedPreview_.reset();
         generation_.fetch_add(1, std::memory_order_relaxed);
         progress_ = Progress{};
     }

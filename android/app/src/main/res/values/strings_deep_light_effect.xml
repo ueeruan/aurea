@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_area_deep_light">Luz de cena</string>
+    <string name="fx_desc_area_deep_light">Ajuste a direção e a cor da luz, o preenchimento e os tons da camada.</string>
+    <string name="fxdl_main">Luz principal</string>
+    <string name="fxdl_diffusion">Difusão</string>
+    <string name="fxdl_fill">Preenchimento</string>
+    <string name="fxdl_fill_color">Cor do preenchimento</string>
+    <string name="fxdl_use_depth">Usar profundidade estimada</string>
+    <string name="fxs_area_fill_light">Luz de preenchimento</string>
+</resources>

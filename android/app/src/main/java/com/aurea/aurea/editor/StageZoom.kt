@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -277,6 +278,13 @@ internal object StageView {
  * degraus). Tudo é da SESSÃO e só da prévia: nada vai para o projeto nem para
  * o export. O espaçamento da grade fica guardado no aparelho.
  */
+internal enum class GridBlend(val wire: Int, val label: Int) {
+    Normal(0, R.string.particular_blend_normal), Difference(1, R.string.pn_blend_difference),
+    HighContrast(2, R.string.preview_grid_contrast),
+}
+
+internal data class GridAppearance(val rgb: Int = 0xFFFFFF, val blend: GridBlend = GridBlend.Normal)
+
 internal object ViewModes {
     const val GRID_MIN = 5
     const val GRID_MAX = 500
@@ -286,9 +294,14 @@ internal object ViewModes {
     var columnOpen by mutableStateOf(false)
     var pixel by mutableStateOf(false)
     var grid by mutableStateOf(false)
+    /** AE layers (B10): margens de ação/título + cruz do centro e réguas (desenhadas pelo motor). */
+    var safe by mutableStateOf(false)
+    var rulers by mutableStateOf(false)
     /** 0.4.1 (mockup "interface 03", o "olho" do palco): esconde contorno, alças e gizmo da seleção. */
     var hideOverlay by mutableStateOf(false)
     var gridSpacing by mutableIntStateOf(GRID_MARK)
+        private set
+    var gridAppearance by mutableStateOf(GridAppearance())
         private set
     /** 0 normal, 1 só a(s) escolhida(s), 2 a(s) escolhida(s) a 50 % (só na prévia). */
     var solo by mutableIntStateOf(0)
@@ -302,6 +315,14 @@ internal object ViewModes {
         val p = context.applicationContext.getSharedPreferences("aurea.omega.chrome", Context.MODE_PRIVATE)
         prefs = p
         gridSpacing = p.getInt("gridSpacing", GRID_MARK).coerceIn(GRID_MIN, GRID_MAX)
+        val blend = GridBlend.entries.firstOrNull { it.wire == p.getInt("gridBlend", 0) } ?: GridBlend.Normal
+        gridAppearance = GridAppearance(p.getInt("gridRgb", 0xFFFFFF) and 0xFFFFFF, blend)
+    }
+
+    fun changeGridAppearance(value: GridAppearance) {
+        if (gridAppearance == value) return
+        gridAppearance = value
+        prefs?.edit()?.putInt("gridRgb", value.rgb)?.putInt("gridBlend", value.blend.wire)?.apply()
     }
 
     fun changeGridSpacing(value: Int) {
@@ -396,6 +417,25 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
         Modifier.fillMaxWidth().fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // 1.0.2: Pre Render & Pre Export (o painel do trecho e da qualidade).
+        val preRenderLabel = stringResource(R.string.prx_open)
+        val preRenderState = when {
+            store.preRenderProgress.running || store.preExport.running -> stringResource(R.string.prx_preparing)
+            store.preRenderProgress.complete && store.preRenderProgress.divisor > 0 -> stringResource(R.string.prx_ready_prerender)
+            store.preExport.playable -> stringResource(R.string.prx_ready_preexport)
+            else -> stringResource(R.string.prx_open_detail)
+        }
+        ViewModeCell(
+            glyph = CupertinoGlyph.Speedometer,
+            description = preRenderLabel,
+            state = preRenderState,
+            on = store.preRenderPanelOpen || store.preRenderProgress.running || store.preExport.running,
+            tag = "viewmode.prerender",
+            modifier = Modifier.weight(1f),
+        ) {
+            if (store.playing) store.pause()
+            store.openPreRenderPanel()
+        }
         ViewModeCell(
             glyph = ShellGlyph.PixelGrid,
             description = stringResource(R.string.om_vm_pixel),
@@ -425,9 +465,31 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
                     onDismissRequest = { ViewModes.spacingOpen = false },
                     properties = PopupProperties(focusable = true),
                 ) {
-                    GridSpacingSpinner(ViewModes.gridSpacing) { ViewModes.changeGridSpacing(it) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GridAppearanceButton()
+                        GridSpacingSpinner(ViewModes.gridSpacing) { ViewModes.changeGridSpacing(it) }
+                    }
                 }
             }
+        }
+        // AE layers (B10): margens seguras (ação 90 %, título 80 %) e réguas. Só no Aurea PC.
+        if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) {
+        ViewModeCell(
+            glyph = CupertinoGlyph.Square,
+            description = stringResource(R.string.ae_guides_safe),
+            state = if (ViewModes.safe) onLabel else offLabel,
+            on = ViewModes.safe,
+            tag = "viewmode.safe",
+            modifier = Modifier.weight(1f),
+        ) { ViewModes.safe = !ViewModes.safe }
+        ViewModeCell(
+            glyph = CupertinoGlyph.SliderHorizontal3,
+            description = stringResource(R.string.ae_guides_rulers),
+            state = if (ViewModes.rulers) onLabel else offLabel,
+            on = ViewModes.rulers,
+            tag = "viewmode.rulers",
+            modifier = Modifier.weight(1f),
+        ) { ViewModes.rulers = !ViewModes.rulers }
         }
         val soloState = when (ViewModes.solo) {
             1 -> stringResource(R.string.om_vm_solo_only)

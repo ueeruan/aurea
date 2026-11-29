@@ -21,7 +21,7 @@ class ModelPlan(private val v: LongArray) {
     val exact: Boolean get() = at(1) != 0L
     /** O Original não cabe (ou é denso demais para o preview): oferecer "Otimizar modelo". */
     val heavy: Boolean get() = valid && at(2) != 0L
-    /** Nem o Leve cabe neste aparelho: recusar com o motivo, sem tentar. */
+    /** A estimativa indica que até o perfil Leve pode precisar de ajustes. */
     val tooHeavy: Boolean get() = valid && at(3) != 0L
     val recommended: Int get() = at(4).toInt().coerceIn(MODEL_QUALITY_ORIGINAL, MODEL_QUALITY_LIGHT)
     val triangles: Long get() = at(5)
@@ -33,12 +33,7 @@ class ModelPlan(private val v: LongArray) {
     fun keptTriangles(quality: Int): Long = at(16 + quality.coerceIn(0, 2))
     fun textureCap(quality: Int): Int = at(19 + quality.coerceIn(0, 2)).toInt()
 
-    /** Qualidades oferecidas, da mais fiel à mais leve; o Original só quando cabe. */
-    fun offered(): List<Int> = buildList {
-        if (fits(MODEL_QUALITY_ORIGINAL)) add(MODEL_QUALITY_ORIGINAL)
-        add(MODEL_QUALITY_BALANCED)
-        add(MODEL_QUALITY_LIGHT)
-    }
+    fun offered(): List<Int> = listOf(MODEL_QUALITY_ORIGINAL, MODEL_QUALITY_BALANCED, MODEL_QUALITY_LIGHT)
 
     companion object {
         /** [totalMem, availMem, isLowRamDevice] medidos agora — o motor completa o que faltar. */

@@ -97,6 +97,42 @@ AUREA_TEST(Psd, TruncationNeverReturnsPartialDocument) {
     for(usize n=0;n<b.size();++n) {psd::Document doc;doc.width=777;AUREA_CHECK(!psd::read(std::span(b).first(n),doc).ok());AUREA_CHECK_EQ(doc.width,777u);}
     b[18]=255; b[19]=255;psd::Document doc;AUREA_CHECK(!psd::read(b,doc).ok());
 }
+
+AUREA_TEST(Psd, PhotopeaMinifiedZipAcceptsOnlyAlignedZeroPadding) {
+    const auto psd_with_channel = [](const Bytes& compressed) {
+        Bytes b;
+        tag(b, "8BPS"); w(b, 1); b.insert(b.end(), 6, 0); w(b, 3);
+        d(b, 1); d(b, 3); w(b, 8); w(b, 3); d(b, 0); d(b, 0);
+        Bytes info;
+        w(info, 1); d(info, 0); d(info, 0); d(info, 1); d(info, 3); w(info, 1);
+        w(info, 0); d(info, static_cast<u32>(compressed.size()) + 2);
+        tag(info, "8BIM"); tag(info, "norm"); info.insert(info.end(), {255, 0, 0, 0});
+        Bytes extra;
+        d(extra, 0); d(extra, 0); extra.insert(extra.end(), {1, 'A', 0, 0}); block(info, extra);
+        w(info, 3);
+        info.insert(info.end(), compressed.begin(), compressed.end());
+        Bytes layerMask;
+        block(layerMask, info); d(layerMask, 0); block(b, layerMask);
+        return b;
+    };
+    const Bytes aligned{0x78, 0x9c, 0x53, 0xe4, 0xe6, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    psd::Document doc;
+    PSD_REQUIRE(psd::read(psd_with_channel(aligned), doc).ok());
+    PSD_REQUIRE(doc.layers.size() == 1);
+    AUREA_CHECK((doc.layers[0].rgba == Bytes{33, 0, 0, 255, 44, 0, 0, 255, 55, 0, 0, 255}));
+    Bytes truncated = aligned;
+    truncated.erase(truncated.begin() + 7); // removes the final DEFLATE byte, leaving all pixel data
+    const Bytes nonZero{0x78, 0x9c, 0x53, 0xe4, 0xe6, 0x66, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
+    const Bytes shortData{0x78, 0x9c, 0x53, 0xe4, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00};
+    for (const Bytes& rejected : {nonZero, shortData, truncated}) {
+        psd::Document result;
+        result.width = 777;
+        AUREA_CHECK_EQ(psd::read(psd_with_channel(rejected), result).code(), Errc::CorruptData);
+        AUREA_CHECK_EQ(result.width, 777u);
+        AUREA_CHECK(result.layers.empty());
+    }
+}
+
 AUREA_TEST(Psd, ImportedLayersAnimateAndSurviveSave) {
     const auto data=fixture(); const std::string path="aurea_test_layers.psd",project="aurea_test_layers.aurea";
     PSD_REQUIRE(fileio::write_atomic(path,data.data(),data.size()).ok());

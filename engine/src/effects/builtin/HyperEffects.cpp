@@ -8,10 +8,8 @@
 //  guardado no projeto. Os mesmos passes renderizam o job: a prévia de um
 //  quadro e o export Turbo do mesmo quadro são o mesmo cálculo.
 //
-//  Hyper Upscale — General: FSR 1 (EASU + RCAS, AMD, MIT); Anime: EASU +
-//    afinamento de linhas + endurecimento de bordas (ideia do Anime4K 0.9,
-//    MIT). A densidade de saída é a que a tela pede (a escala da camada na
-//    composição), limitada a 2x/4x da entrada e ao teto de textura.
+//  Aurea Detail — one spatial GPU pass for general video and animation.
+//    Output density follows the layer's projected scale in the composition.
 //  Hyper Clean — desentrelaçar (pente + direção de borda, detecção
 //    automática), desbloquear (grade 8x8) e reduzir ruído no tempo (3 a 5
 //    quadros alinhados por blocos 16x16, pesos de semelhança) + bilateral.
@@ -33,9 +31,15 @@
 
 namespace aurea::hyper::fx {
 
-void field_size(u32 w, u32 h, u32& fw, u32& fh) noexcept {
-    fw = std::max(1u, (w + kBlock - 1) / kBlock);
-    fh = std::max(1u, (h + kBlock - 1) / kBlock);
+void field_size(u32 w, u32 h, u32& fw, u32& fh, u32 blockSize) noexcept {
+    const u32 block = std::clamp(blockSize, kBlock, kBlock * 4);
+    fw = std::max(1u, w / block + (w % block != 0));
+    fh = std::max(1u, h / block + (h % block != 0));
+}
+
+u32 motion_block_size(EffectBuildContext& ctx) noexcept {
+    const f32 scale = ctx.resources().motion_analysis_scale();
+    return scale <= 0.3f ? kBlock * 4 : scale < 0.75f ? kBlock * 2 : kBlock;
 }
 
 FGTexture luma_pair(EffectBuildContext& ctx, FGTexture a, FGTexture b, u32 w, u32 h, bool aPerc, bool bPerc,
@@ -49,15 +53,24 @@ FGTexture luma_pair(EffectBuildContext& ctx, FGTexture a, FGTexture b, u32 w, u3
     return out;
 }
 
-FGTexture motion_field(EffectBuildContext& ctx, FGTexture luma, u32 w, u32 h, bool backward, PassStage stage) noexcept {
-    if (!luma.valid()) return FGTexture{};
+namespace {
+struct MotionPyramid {
+    FGTexture textures[4]{};
+    u32 widths[4]{}, heights[4]{};
+    u32 levels = 0;
+};
+
+MotionPyramid build_motion_pyramid(EffectBuildContext& ctx, FGTexture luma, u32 w, u32 h, PassStage stage) noexcept {
+    MotionPyramid pyramid;
+    if (!luma.valid()) return pyramid;
     // Pirâmide: 1, 1/2, 1/4, 1/8 (caixa 4x4 de effects/downsample.frag).
-    FGTexture lv[4];
-    u32 lw[4], lh[4];
+    auto& lv = pyramid.textures;
+    auto& lw = pyramid.widths;
+    auto& lh = pyramid.heights;
     lv[0] = luma;
     lw[0] = w;
     lh[0] = h;
-    u32 levels = 1;
+    pyramid.levels = 1;
     for (u32 k = 1; k < 4; ++k) {
         if (std::min(lw[k - 1], lh[k - 1]) < 16) break;
         lw[k] = (lw[k - 1] + 1) / 2;
@@ -66,12 +79,24 @@ FGTexture motion_field(EffectBuildContext& ctx, FGTexture luma, u32 w, u32 h, bo
             Vec4{1.0f / static_cast<f32>(lw[k - 1]), 1.0f / static_cast<f32>(lh[k - 1]), 0, 0}};
         lv[k] = ctx.texture("hyper-piramide", lw[k], lh[k]);
         if (ctx.fullscreen_pass("hyper-piramide", stage, lv[k], ShaderId::effects_downsample_frag,
-                                {PassTexture{lv[k - 1]}}, &dp, sizeof(dp)) == kInvalidIndex)
-            return FGTexture{};
-        ++levels;
+                                {PassTexture{lv[k - 1]}}, &dp, sizeof(dp)) == kInvalidIndex) {
+            pyramid.levels = 0;
+            return pyramid;
+        }
+        ++pyramid.levels;
     }
+    return pyramid;
+}
+
+FGTexture search_motion_pyramid(EffectBuildContext& ctx, const MotionPyramid& pyramid,
+                                bool backward, u32 blockSize, PassStage stage) noexcept {
+    if (!pyramid.levels) return {};
+    const auto& lv = pyramid.textures;
+    const auto& lw = pyramid.widths;
+    const auto& lh = pyramid.heights;
+    const u32 levels = pyramid.levels;
     u32 fw = 0, fh = 0;
-    field_size(w, h, fw, fh);
+    field_size(lw[0], lh[0], fw, fh, blockSize);
     struct MeUniforms { Vec4 level; Vec4 search; Vec4 block; Vec4 sub; };
     FGTexture field{};
     for (u32 k = levels; k-- > 0;) {
@@ -91,7 +116,7 @@ FGTexture motion_field(EffectBuildContext& ctx, FGTexture luma, u32 w, u32 h, bo
         else if (k == 1) { step = 2.0f; }
         else { step = 4.0f; sub = 0.5f; }
         u.search = Vec4{predR, half, step, backward ? 1.0f : 0.0f};
-        u.block = Vec4{static_cast<f32>(kBlock), static_cast<f32>(fw), static_cast<f32>(fh), 0.5f};
+        u.block = Vec4{static_cast<f32>(blockSize), static_cast<f32>(fw), static_cast<f32>(fh), 0.5f};
         u.sub = Vec4{sub, full, 0, 0};
         const FGTexture next = ctx.texture("hyper-campo", fw, fh);
         if (ctx.fullscreen_pass("hyper-busca", stage, next, ShaderId::hyper_me_search_frag,
@@ -115,12 +140,20 @@ FGTexture motion_field(EffectBuildContext& ctx, FGTexture luma, u32 w, u32 h, bo
     }
     return field;
 }
+} // namespace
+
+FGTexture motion_field(EffectBuildContext& ctx, FGTexture luma, u32 w, u32 h, bool backward, PassStage stage) noexcept {
+    return search_motion_pyramid(ctx, build_motion_pyramid(ctx, luma, w, h, stage),
+                                 backward, motion_block_size(ctx), stage);
+}
 
 bool bidirectional_field(EffectBuildContext& ctx, FGTexture a, FGTexture b, u32 w, u32 h, FGTexture target,
                          PassStage stage) noexcept {
     const FGTexture luma = luma_pair(ctx, a, b, w, h, false, false, stage);
-    const FGTexture fwd = motion_field(ctx, luma, w, h, false, stage);
-    const FGTexture bwd = motion_field(ctx, luma, w, h, true, stage);
+    const MotionPyramid pyramid = build_motion_pyramid(ctx, luma, w, h, stage);
+    const u32 blockSize = motion_block_size(ctx);
+    const FGTexture fwd = search_motion_pyramid(ctx, pyramid, false, blockSize, stage);
+    const FGTexture bwd = search_motion_pyramid(ctx, pyramid, true, blockSize, stage);
     if (!fwd.valid() || !bwd.valid()) return false;
     return ctx.fullscreen_pass("hyper-campo-junta", stage, target, ShaderId::hyper_me_pack_frag,
                                {PassTexture{fwd, {}, CommonSampler::NearestClamp}, PassTexture{bwd, {}, CommonSampler::NearestClamp}},
@@ -133,10 +166,11 @@ FGTexture interpolate(EffectBuildContext& ctx, FGTexture a, FGTexture b, FGTextu
     if (!luma.valid()) luma = luma_pair(ctx, a, b, w, h, false, false, stage);
     if (!luma.valid()) return FGTexture{};
     u32 fw = 0, fh = 0;
-    field_size(w, h, fw, fh);
+    const u32 blockSize = motion_block_size(ctx);
+    field_size(w, h, fw, fh, blockSize);
     struct { Vec4 size; Vec4 field; Vec4 tune; } u{
         Vec4{static_cast<f32>(w), static_cast<f32>(h), 1.0f / static_cast<f32>(w), 1.0f / static_cast<f32>(h)},
-        Vec4{static_cast<f32>(kBlock), static_cast<f32>(fw), static_cast<f32>(fh), std::clamp(t, 0.0f, 1.0f)},
+        Vec4{static_cast<f32>(blockSize), static_cast<f32>(fw), static_cast<f32>(fh), std::clamp(t, 0.0f, 1.0f)},
         Vec4{0.06f, 1.5f, 0, 0}};
     const FGTexture out = ctx.texture("hyper-quadro-meio", w, h);
     if (ctx.fullscreen_pass("hyper-interpola", stage, out, ShaderId::hyper_mi_interp_frag,
@@ -164,6 +198,44 @@ Vec4 size_vec(u32 w, u32 h) noexcept {
     return Vec4{static_cast<f32>(w), static_cast<f32>(h), 1.0f / static_cast<f32>(w), 1.0f / static_cast<f32>(h)};
 }
 
+f32 detail_texture_limit(EffectBuildContext& ctx, const LayerImage& image) noexcept {
+    constexpr f32 kMaxPixels = 8294400.0f;
+    return std::min(static_cast<f32>(ctx.max_texture_size()) / std::max(image.width, image.height),
+                    std::sqrt(kMaxPixels / (static_cast<f32>(image.width) * image.height)));
+}
+
+f32 projected_scale(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& image) noexcept {
+    if (!e.placement || e.placement->inScene3d) return 1.0f;
+    const Mat4& m = e.placement->compFromLayer;
+    const Vec2 raster = ctx.raster_per_comp_pixel();
+    const f32 sx = std::hypot(m.col[0].x * raster.x, m.col[0].y * raster.y) / std::max(image.texel_scale_x(), 1e-3f);
+    const f32 sy = std::hypot(m.col[1].x * raster.x, m.col[1].y * raster.y) / std::max(image.texel_scale_y(), 1e-3f);
+    return std::isfinite(sx) && std::isfinite(sy) ? std::max(sx, sy) : 1.0f;
+}
+
+Status render_spatial_detail(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input,
+                             u32 factor, bool anime, f32 sharp, LayerImage& out) {
+    out = input;
+    if (sharp == 0.0f) return OkStatus;
+    const u32 w = input.width, h = input.height;
+    const f32 ratio = std::clamp(std::min(projected_scale(ctx, e, input), detail_texture_limit(ctx, input)),
+                                 1.0f, static_cast<f32>(factor));
+    const u32 ow = std::max(w, static_cast<u32>(std::floor(w * ratio)));
+    const u32 oh = std::max(h, static_cast<u32>(std::floor(h * ratio)));
+    const bool enlarge = ow != w || oh != h;
+    const TwoU params{size_vec(w, h), Vec4{sharp, anime ? 1.0f : 0.0f, enlarge ? 1.0f : 0.0f, 0.0f}};
+    const FGTexture result = ctx.texture("aurea-detail", ow, oh);
+    if (ctx.fullscreen_pass("aurea-detail", PassStage::Effects, result, ShaderId::effects_adaptive_detail_frag,
+                            {PassTexture{input.texture, {}, CommonSampler::LinearClamp}}, &params, sizeof(params)) == kInvalidIndex)
+        return Errc::PipelineCompileFailed;
+    out.texture = result;
+    out.width = ow;
+    out.height = oh;
+    out.history = {};
+    out.neighbors = {};
+    return OkStatus;
+}
+
 // =============================================================================
 // Hyper Upscale
 // =============================================================================
@@ -172,7 +244,7 @@ public:
     enum : u32 { kScale = 0, kMode, kSharpness, kPath, kCount };
 
     const EffectInfo& info() const noexcept override {
-        static const EffectInfo i{hyper::effect_keys::kHyperUpscale, "Hyper Upscale", "Hyper", EffectClass::Neighborhood};
+        static const EffectInfo i{hyper::effect_keys::kHyperUpscale, "Aurea Detail", "Hyper", EffectClass::Neighborhood};
         return i;
     }
     void declare_parameters(ParameterRegistry& p) const override {
@@ -180,98 +252,194 @@ public:
         static const char* const kModes[] = {"Geral", "Anime"};
         p.add_enum("scale", "Escala", kScales, 2, 0);
         p.add_enum("mode", "Conteúdo", kModes, 2, 0);
-        p.add_float("sharpness", "Nitidez", 50.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
-        p.add_enum("path", "Caminho", kPathLabels, 3, 0);
-        p.set_tip(kScale, "Amplia a camada quando ela aparece maior que a fonte (a escala da camada na composição). "
-                          "Sem ampliação na tela, só a nitidez age.");
-        p.set_tip(kPath, "A prévia usa sempre o Turbo. Lite e Max (redes) valem no job Hyper da Home; "
-                         "no export do editor o Turbo é usado.");
+        p.add_float("sharpness", "Nitidez", hyper::kDetailStrength, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        // Same ID, type and slot for projects saved with Turbo/Lite/Max.
+        ParamSpec path{};
+        path.id = "path";
+        path.label = "Caminho";
+        path.type = ParamType::Enum;
+        path.flags = kParamHidden;
+        path.enumLabels = kPathLabels;
+        path.enumCount = 3;
+        path.maxValue = 2.0f;
+        p.add(path);
+        p.set_tip(kScale, "Realça detalhes no tamanho atual e reconstrói bordas quando a camada é ampliada.");
     }
     bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
         if (v.size() < kCount) return false;
         v[kSharpness] = ParamValue::scalar(80.0f);
         return true;
     }
-    f32 input_margin(const EffectEval&) const noexcept override { return 3.0f; }
+    f32 input_margin(const EffectEval&) const noexcept override { return 2.0f; }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
-        for (ShaderId id : {ShaderId::hyper_to_perc_frag, ShaderId::hyper_fsr_easu_frag, ShaderId::hyper_fsr_rcas_frag,
-                            ShaderId::hyper_a4k_thin_frag, ShaderId::hyper_a4k_grad_frag, ShaderId::hyper_a4k_refine_frag})
-            out.push_back(PipelineKey::fullscreen(id, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_adaptive_detail_frag, work));
     }
 
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
         if (!input.valid() || e.count < kCount) return Errc::InvalidArgument;
         const u32 factor = e.e(kScale) >= 1 ? 4u : 2u;
         const bool anime = e.e(kMode) >= 1;
-        const f32 sharp = std::clamp(finite_or(e.f(kSharpness), 50.0f) * 0.01f, 0.0f, 1.0f);
-        const u32 W = input.width, H = input.height;
-        const f32 k = std::max(input.texel_scale_x(), 1e-3f);
-        // Densidade que a tela pede (px da composição por px da camada).
-        f32 onScreen = static_cast<f32>(factor);
-        if (e.placement && !e.placement->inScene3d) {
-            const Mat4& m = e.placement->compFromLayer;
-            const f32 sx = std::sqrt(m.col[0].x * m.col[0].x + m.col[0].y * m.col[0].y);
-            const f32 sy = std::sqrt(m.col[1].x * m.col[1].x + m.col[1].y * m.col[1].y);
-            if (std::isfinite(sx) && std::isfinite(sy) && std::max(sx, sy) > 0.0f) onScreen = std::max(sx, sy);
-        }
-        f32 ratio = std::clamp(onScreen / k, 1.0f, static_cast<f32>(factor));
-        // Teto: lado de textura e ~16,7 MP (4096²) por camada.
-        const u32 maxTex = std::max(1u, ctx.max_texture_size());
-        ratio = std::min(ratio, static_cast<f32>(maxTex) / static_cast<f32>(std::max(W, H)));
-        ratio = std::min(ratio, std::sqrt(16777216.0f / static_cast<f32>(static_cast<u64>(W) * H)));
-        ratio = std::max(ratio, 1.0f);
-        const u32 oW = std::max(1u, static_cast<u32>(std::lround(static_cast<f32>(W) * ratio)));
-        const u32 oH = std::max(1u, static_cast<u32>(std::lround(static_cast<f32>(H) * ratio)));
+        const f32 sharp = std::clamp(finite_or(e.f(kSharpness), hyper::kDetailStrength) * 0.01f, 0.0f, 1.0f);
+        return render_spatial_detail(ctx, e, input, factor, anime, sharp, out);
+    }
+};
 
-        FGTexture cur = ctx.texture("hyper-perceptual", W, H);
-        if (ctx.fullscreen_pass("hyper-perceptual", PassStage::Effects, cur, ShaderId::hyper_to_perc_frag,
-                                {PassTexture{input.texture, {}, CommonSampler::NearestClamp}}, nullptr, 0) == kInvalidIndex)
-            return Errc::PipelineCompileFailed;
-        u32 cw = W, ch = H;
-        // EASU: até 2,5x numa passada (480p -> 1080p é uma); 4x = duas.
-        while (cw < oW || ch < oH) {
-            const bool last = static_cast<f32>(oW) <= 2.5f * static_cast<f32>(cw) && static_cast<f32>(oH) <= 2.5f * static_cast<f32>(ch);
-            const u32 nw = last ? oW : std::min(oW, cw * 2), nh = last ? oH : std::min(oH, ch * 2);
-            const TwoU u{size_vec(cw, ch), size_vec(nw, nh)};
-            const FGTexture next = ctx.texture("hyper-easu", nw, nh);
-            if (ctx.fullscreen_pass("hyper-easu", PassStage::Effects, next, ShaderId::hyper_fsr_easu_frag,
-                                    {PassTexture{cur, {}, CommonSampler::NearestClamp}}, &u, sizeof(u)) == kInvalidIndex)
-                return Errc::PipelineCompileFailed;
-            cur = next;
-            cw = nw;
-            ch = nh;
-        }
+// AureaEnchance: a small convolutional network (a student of Real-ESRGAN
+// general-x4v3, tools/detail_reconstruction/distill_train.py) run as compute
+// passes: prepare -> one pass per 3x3 layer -> picture (2x or 1x). Feature maps
+// are rgba16f, 4 channels per tile of one packed texture. Tall frames go in
+// horizontal strips with a margin of one row per layer, so the intermediate
+// memory stays bounded; the frame graph reuses the strip textures.
+struct EnchanceLayer {
+    u32 gin, gout, first;   ///< input/output channel groups, first weight row (vec4)
+    bool prelu;
+};
+#include "AureaEnchanceNet.inl"
+
+constexpr u64 kEnchanceStripBytes = 48ull << 20;   // two feature textures per strip
+
+class AureaEnchance final : public Effect {
+public:
+    const EffectInfo& info() const noexcept override {
+        static const EffectInfo i{hyper::effect_keys::kHyperEnchance, "AureaEnchance", "Hyper", EffectClass::Neighborhood};
+        return i;
+    }
+    void declare_parameters(ParameterRegistry& p) const override {
+        p.add_float("amount", "Intensidade", 100.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+    }
+    bool is_identity(const EffectEval& e) const noexcept override { return e.f(0) <= 0.0f; }
+    f32 input_margin(const EffectEval&) const noexcept override { return 2.0f; }
+    void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_adaptive_detail_frag, work));
+        for (ShaderId id : {ShaderId::effects_aurea_enchance_prep_comp, ShaderId::effects_aurea_enchance_conv_comp,
+                            ShaderId::effects_aurea_enchance_out_comp})
+            out.push_back(PipelineKey::compute_shader(id));
+    }
+    void resolve_resources(EffectEval& e) const noexcept override {
+        if (!e.resources) return;
+        static_assert(sizeof(kEnchanceWeights) == 256 * kEnchanceWeightRows * sizeof(Vec4));
+        e.aux = e.resources->data_texture(0x41454e4348410003ull, kEnchanceWeights, 256, kEnchanceWeightRows);
+    }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
+        if (!input.valid() || e.count == 0) return Errc::InvalidArgument;
+        const f32 amount = std::clamp(finite_or(e.f(0), 100.0f) * 0.01f, 0.0f, 1.0f);
         out = input;
-        out.history = FGTexture{};
-        out.neighbors = TemporalNeighbors{};
-        out.width = cw;
-        out.height = ch;
-        if (anime) {
-            const TwoU tu{size_vec(cw, ch), Vec4{0.20f + 0.25f * sharp, 0, 0, 0}};
-            const FGTexture thin = ctx.texture("hyper-linhas", cw, ch);
-            if (ctx.fullscreen_pass("hyper-linhas", PassStage::Effects, thin, ShaderId::hyper_a4k_thin_frag,
-                                    {PassTexture{cur, {}, CommonSampler::NearestClamp}}, &tu, sizeof(tu)) == kInvalidIndex)
-                return Errc::PipelineCompileFailed;
-            const SizeU su{size_vec(cw, ch)};
-            const FGTexture grad = ctx.texture("hyper-gradiente", cw, ch);
-            if (ctx.fullscreen_pass("hyper-gradiente", PassStage::Effects, grad, ShaderId::hyper_a4k_grad_frag,
-                                    {PassTexture{thin, {}, CommonSampler::NearestClamp}}, &su, sizeof(su)) == kInvalidIndex)
-                return Errc::PipelineCompileFailed;
-            const TwoU ru{size_vec(cw, ch), Vec4{0.45f + 0.55f * sharp, 1.0f, 0, 0}};
-            out.texture = ctx.texture("hyper-upscale", cw, ch);
-            if (ctx.fullscreen_pass("hyper-bordas", PassStage::Effects, out.texture, ShaderId::hyper_a4k_refine_frag,
-                                    {PassTexture{thin, {}, CommonSampler::NearestClamp}, PassTexture{grad, {}, CommonSampler::NearestClamp}},
-                                    &ru, sizeof(ru)) == kInvalidIndex)
-                return Errc::PipelineCompileFailed;
-            return OkStatus;
+        if (amount == 0.0f) return OkStatus;
+        const auto prep = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_prep_comp));
+        const auto conv = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_conv_comp));
+        const auto pict = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_out_comp));
+        if (!ctx.shaders().supports_rgba16f_storage() || !e.aux.valid() || !prep.ok() || !conv.ok() || !pict.ok())
+            return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
+
+        // 2x only when the layer is shown larger than its pixels; otherwise the
+        // same-size restoration (a quarter of the output memory).
+        const bool enlarge = projected_scale(ctx, e, input) >= 1.125f && detail_texture_limit(ctx, input) >= 2.0f;
+        const u32 scale = enlarge ? 2u : 1u;
+        const EnchanceLayer* layers = enlarge ? kEnchance2x : kEnchance1x;
+        const u32 count = enlarge ? static_cast<u32>(std::size(kEnchance2x)) : static_cast<u32>(std::size(kEnchance1x));
+        const u32 W = input.width, H = input.height;
+        u32 groups = 1;
+        for (u32 i = 0; i < count; ++i) groups = std::max(groups, layers[i].gout);
+        const u32 maxTex = std::max(1u, ctx.max_texture_size());
+        if (W > maxTex) return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
+        const u32 columns = std::clamp(maxTex / W, 1u, groups);
+        const u32 rows = (groups + columns - 1) / columns;
+        // Strip height: the memory budget and the texture limit. A margin of one
+        // row per layer on each side keeps every kept row exact.
+        const u32 margin = count + 1;
+        const u64 rowBytes = static_cast<u64>(W) * columns * rows * 8 * 2;
+        u32 stripRows = static_cast<u32>(std::min<u64>(std::max<u64>(kEnchanceStripBytes / std::max<u64>(rowBytes, 1), 64), H));
+        stripRows = std::min(stripRows, maxTex / rows);
+        if (stripRows < H && stripRows <= 2 * margin + 8)
+            return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
+        const u32 keep = stripRows < H ? stripRows - 2 * margin : H;
+
+        TextureDesc desc;
+        desc.width = W * scale;
+        desc.height = H * scale;
+        desc.format = SurfaceFormat::RGBA16F;
+        desc.sampled = true;
+        desc.storage = true;
+        const FGTexture result = ctx.graph().create_texture("aurea-enchance", desc);
+        const auto border = ctx.shaders().sampler(CommonSampler::LinearBorder);
+        const auto nearest = ctx.shaders().sampler(CommonSampler::NearestClamp);
+        const TextureHandle table = e.aux;
+
+        for (u32 y0 = 0; y0 < H; y0 += keep) {
+            const u32 top = y0 > margin ? y0 - margin : 0;
+            const u32 bottom = std::min(H, y0 + keep + margin);
+            const u32 sh = bottom - top;
+            const u32 gx = (W + 7) / 8, gy = (sh + 7) / 8;
+            TextureDesc fd;
+            fd.width = W;
+            fd.height = sh;
+            fd.format = SurfaceFormat::RGBA16F;
+            fd.sampled = true;
+            fd.storage = true;
+            const FGTexture prepared = ctx.graph().create_texture("aurea-enchance-prep", fd);
+            {
+                struct { i32 region[4]; } u{{static_cast<i32>(top), static_cast<i32>(sh), 0, 0}};
+                const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-prep", PassStage::Effects,
+                    [pipe = *prep, source = input.texture, prepared, border, u, gx, gy](PassContext& pc) {
+                        pc.cmds.bind_pipeline(pipe);
+                        pc.cmds.bind_texture(0, pc.texture(source), border);
+                        pc.cmds.bind_storage_image(0, pc.texture(prepared));
+                        pc.cmds.set_uniforms(&u, sizeof(u));
+                        pc.cmds.dispatch(gx, gy, 1);
+                    });
+                ctx.graph().read(pass, input.texture);
+                ctx.graph().write_storage(pass, prepared);
+            }
+            TextureDesc md = fd;
+            md.width = W * columns;
+            md.height = sh * rows;
+            FGTexture current = prepared;
+            u32 currentColumns = 1;
+            for (u32 li = 0; li < count; ++li) {
+                const EnchanceLayer& L = layers[li];
+                const FGTexture next = ctx.graph().create_texture("aurea-enchance-camada", md);
+                struct { i32 dims[4]; i32 grid[4]; } u{
+                    {static_cast<i32>(W), static_cast<i32>(sh), static_cast<i32>(L.gin), static_cast<i32>(L.gout)},
+                    {static_cast<i32>(currentColumns), static_cast<i32>(columns), static_cast<i32>(L.first), L.prelu ? 1 : 0}};
+                const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-camada", PassStage::Effects,
+                    [pipe = *conv, current, next, table, nearest, u, gx, gy, groupsZ = L.gout](PassContext& pc) {
+                        pc.cmds.bind_pipeline(pipe);
+                        pc.cmds.bind_texture(0, pc.texture(current), nearest);
+                        pc.cmds.bind_texture(1, table, nearest);
+                        pc.cmds.bind_storage_image(0, pc.texture(next));
+                        pc.cmds.set_uniforms(&u, sizeof(u));
+                        pc.cmds.dispatch(gx, gy, groupsZ);
+                    });
+                ctx.graph().read(pass, current);
+                ctx.graph().write_storage(pass, next);
+                current = next;
+                currentColumns = columns;
+            }
+            struct { i32 dims[4]; i32 region[4]; Vec4 settings; } u{
+                {static_cast<i32>(W), static_cast<i32>(sh), static_cast<i32>(columns), static_cast<i32>(scale)},
+                {static_cast<i32>(top), static_cast<i32>(y0 - top), static_cast<i32>(std::min(H, y0 + keep) - top),
+                 static_cast<i32>(H)},
+                Vec4{amount, 0, 0, 0}};
+            const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-imagem", PassStage::Effects,
+                [pipe = *pict, current, prepared, source = input.texture, result, nearest, border, u, gx, gy](PassContext& pc) {
+                    pc.cmds.bind_pipeline(pipe);
+                    pc.cmds.bind_texture(0, pc.texture(current), nearest);
+                    pc.cmds.bind_texture(1, pc.texture(prepared), nearest);
+                    pc.cmds.bind_texture(2, pc.texture(source), border);
+                    pc.cmds.bind_storage_image(0, pc.texture(result));
+                    pc.cmds.set_uniforms(&u, sizeof(u));
+                    pc.cmds.dispatch(gx, gy, 1);
+                });
+            ctx.graph().read(pass, current);
+            ctx.graph().read(pass, prepared);
+            ctx.graph().read(pass, input.texture);
+            ctx.graph().write_storage(pass, result);
         }
-        // RCAS: nitidez em paradas (0 = máxima); 50% = 1 parada.
-        const f32 stops = 2.0f * (1.0f - sharp);
-        const TwoU ru{size_vec(cw, ch), Vec4{std::exp2(-stops), 1.0f, 1.0f, 0}};
-        out.texture = ctx.texture("hyper-upscale", cw, ch);
-        if (ctx.fullscreen_pass("hyper-rcas", PassStage::Effects, out.texture, ShaderId::hyper_fsr_rcas_frag,
-                                {PassTexture{cur, {}, CommonSampler::NearestClamp}}, &ru, sizeof(ru)) == kInvalidIndex)
-            return Errc::PipelineCompileFailed;
+        out.texture = result;
+        out.width = desc.width;
+        out.height = desc.height;
+        out.history = {};
+        out.neighbors = {};
         return OkStatus;
     }
 };
@@ -413,7 +581,8 @@ public:
             }
             std::stable_sort(order, order + count, [](const auto& a, const auto& b) { return std::abs(a.offset) < std::abs(b.offset); });
             u32 fw = 0, fh = 0;
-            hyper::fx::field_size(W, H, fw, fh);
+            const u32 blockSize = hyper::fx::motion_block_size(ctx);
+            hyper::fx::field_size(W, H, fw, fh, blockSize);
             const f32 h = 0.006f + 0.05f * denoise;
             FGTexture acc = cur;
             f32 accMode = curPerc ? 2.0f : 1.0f;   // 0 acumulado, 1 linear, 2 perceptual
@@ -425,7 +594,7 @@ public:
                 const FGTexture field = hyper::fx::motion_field(ctx, luma, W, H, false, PassStage::Effects);
                 if (!field.valid()) continue;
                 const f32 distance = 1.0f / (1.0f + 0.3f * static_cast<f32>(std::abs(order[n].offset) - 1));
-                const ThreeU u{size_vec(W, H), Vec4{static_cast<f32>(hyper::fx::kBlock), static_cast<f32>(fw), static_cast<f32>(fh), 0},
+                const ThreeU u{size_vec(W, H), Vec4{static_cast<f32>(blockSize), static_cast<f32>(fw), static_cast<f32>(fh), 0},
                                Vec4{h, accMode, distance, nbrPerc ? 1.0f : 0.0f}};
                 const FGTexture next = ctx.texture("hyper-tempo", W, H);
                 if (ctx.fullscreen_pass("hyper-tempo", PassStage::Effects, next, ShaderId::hyper_dn_accum_frag,
@@ -488,6 +657,7 @@ public:
 
 void register_hyper_effects(EffectRegistry& r) {
     (void)r.add(std::make_unique<HyperUpscale>());
+    (void)r.add(std::make_unique<AureaEnchance>());
     (void)r.add(std::make_unique<HyperClean>());
     (void)r.add(std::make_unique<HyperMotion>());
 }

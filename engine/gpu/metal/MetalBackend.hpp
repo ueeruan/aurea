@@ -156,6 +156,9 @@ public:
     [[nodiscard]] bool can_discard_frame() const noexcept override { return true; }
     [[nodiscard]] Status discard_frame() noexcept override;
     [[nodiscard]] Status begin_offscreen_frame(FrameBegin& out) noexcept override;
+    void set_export_pass_split(bool split, u32 passes = 1) noexcept override;
+    [[nodiscard]] bool export_pass_split() const noexcept override;
+    [[nodiscard]] u32 export_pass_budget() const noexcept override;
     [[nodiscard]] bool can_lease_presentable_frame() const noexcept override { return true; }
     [[nodiscard]] Status begin_presentable_frame_lease() noexcept override;
     [[nodiscard]] Status begin_leased_frame(FrameBegin& out) noexcept override;
@@ -225,6 +228,11 @@ public:
     [[nodiscard]] Result<ExternalTexture> import_external_image(
         const ExternalImageDesc& img) noexcept override;
     void release_external_image(TextureHandle imported) noexcept override;
+    /// Export sem cópia (18/11/2026): alvo BGRA8 com a memória de um
+    /// CVPixelBuffer IOSurface novo (`nativeBuffer`), que o VTCompressionSession
+    /// codifica direto (AppleVideoEncoder). A textura é a dona do buffer.
+    [[nodiscard]] Result<TextureHandle> create_shared_render_target(u32 width, u32 height,
+                                                                    void** nativeBuffer) noexcept override;
     u32 trim_external_images() noexcept override;
     void begin_external_image_scope() noexcept override;
     void end_external_image_scope() noexcept override;
@@ -239,6 +247,7 @@ public:
     [[nodiscard]] bool is_device_lost() const noexcept override;
     [[nodiscard]] u32 frames_in_flight() const noexcept override;
     [[nodiscard]] GpuMemoryStats memory_stats() const noexcept override;
+    [[nodiscard]] GpuMemoryBudget memory_budget() const noexcept override;
 
     void save_pipeline_cache() noexcept override;
     [[nodiscard]] PipelineCacheInfo pipeline_cache_info() const noexcept override;

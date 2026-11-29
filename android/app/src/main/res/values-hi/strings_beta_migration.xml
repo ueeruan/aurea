@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="beta_migration_title">Aurea Beta से माइग्रेशन</string>
+    <string name="beta_migration_notice">इस डिवाइस के प्रोजेक्ट संपादित और सहेजने के लिए आपको एक बार 10 मिनट मिलेंगे। बटन टैप करने पर समय शुरू होगा और ऐप बंद करने पर भी चलता रहेगा।</string>
+    <string name="beta_migration_start">10 मिनट शुरू करें</string>
+    <string name="beta_migration_expired">संपादन का समय खत्म हो गया है। आप अब भी इस डिवाइस के सभी प्रोजेक्ट का बैकअप ले सकते हैं।</string>
+    <string name="beta_migration_time_left">संपादन के लिए बचा समय · %1$s</string>
+    <string name="beta_migration_open_store">आधिकारिक स्टोर खोलें</string>
+    <string name="beta_migration_restore_hint">बैकअप सहेजें, फिर आधिकारिक Aurea ऐप में सेटिंग → प्रोजेक्ट → प्रोजेक्ट बैकअप बहाल करें खोलें।</string>
+    <string name="beta_migration_start_failed">टाइमर शुरू नहीं हो सका। फिर से कोशिश करें या प्रोजेक्ट का बैकअप लें।</string>
+</resources>

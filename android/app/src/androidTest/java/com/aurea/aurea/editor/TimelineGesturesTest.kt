@@ -14,6 +14,7 @@ import com.aurea.aurea.editor.panels.applyEase
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.theme.AureaTheme
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -27,6 +28,8 @@ class TimelineGesturesTest {
     private val metrics get() = com.aurea.aurea.editor.timeline.TimelineMetrics(
         density, context.resources.configuration.fontScale, EditorTimelineRefresh.enabled)
     private fun rowY(index: Int = 0) = metrics.rowsTop + index * metrics.row + metrics.bar / 2f
+
+    @Before fun configureOrientation() { configureMobileWorkspaceOrientation(compose) }
 
 
     private fun launch(count: Int = 1, shape: Boolean = false) {
@@ -52,20 +55,31 @@ class TimelineGesturesTest {
         val id = store.layers.single().id
         val end = store.layers.single().endFrame
         compose.runOnIdle { store.select(id) }
-        // Omega chrome (área 02, P0-3): 3D e desfoque de movimento saíram da barra
-        // da camada e moram no ⋮ (menu ancorado). O 3D alterna sem fechar o menu.
-        compose.onNodeWithTag("layer.menu").performClick()
-        compose.onNodeWithTag("layer.menu.threeD").performScrollTo().performClick()
+        compose.onNodeWithTag("layer.menu.popup").assertDoesNotExist()
+        val header = compose.onNodeWithTag("layer.back").fetchSemanticsNode().boundsInRoot
+        for (tag in listOf("trial.layer.3d", "trial.layer.motionBlur")) {
+            val control = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertEquals(header.center.y, control.center.y, 2f)
+        }
+        stabilityScreenshot("composition-header-3d-motion-blur.png")
+        compose.onNodeWithTag("trial.layer.3d").assertIsNotSelected().performClick()
         compose.waitUntil(5000) { (store.detail?.flags?.and(com.aurea.aurea.engine.PodLayout.FLAG_THREE_D) ?: 0) != 0 }
-        compose.onNodeWithTag("layer.menu.threeD").performScrollTo().performClick()
+        compose.onNodeWithTag("trial.layer.3d").assertIsSelected()
+        compose.runOnIdle { store.undo() }
         compose.waitUntil(5000) { store.detail?.flags?.and(com.aurea.aurea.engine.PodLayout.FLAG_THREE_D) == 0 }
-        compose.onNodeWithTag("layer.menu.motionBlur").performScrollTo().performClick()
+        compose.onNodeWithTag("trial.layer.3d").assertIsNotSelected()
+        val originalCompBlur = store.compMotionBlur
+        compose.onNodeWithTag("trial.layer.motionBlur").assertIsNotSelected().performTouchInput { longClick(center) }
         compose.waitUntil(5000) { store.detail?.motionBlur == true && store.compMotionBlur }
-        compose.onNodeWithTag("layer.menu").performClick()
-        compose.onNodeWithTag("layer.menu.motionBlur").performScrollTo().performClick()
-        compose.waitUntil(5000) { store.detail?.motionBlur == false }
+        compose.onNodeWithTag("trial.layer.motionBlur").assertIsSelected()
+        compose.runOnIdle { store.undo() }
+        compose.waitUntil(5000) { store.detail?.motionBlur == false && store.compMotionBlur == originalCompBlur }
+        compose.onNodeWithTag("trial.layer.motionBlur").assertIsNotSelected()
         // Omega painel: a máscara mora em Efeitos; o painel da camada mostra a grade da forma.
         compose.onNodeWithTag("layer.panel.effects").assertExists()
+        // O toque no desfoque da barra abre o painel do desfoque (o resto do teste usa o store).
+        compose.onNodeWithTag("trial.layer.motionBlur").performClick()
+        compose.onNodeWithTag("motionblur.panel").assertExists()
         compose.runOnIdle { store.seek(end + 9000); assertEquals(end, store.playhead) }
         compose.waitUntil(5000) { store.playhead == end }
         compose.runOnIdle { store.scrubStart(end + 90); assertEquals(end, store.playhead); store.scrubTo(-10); assertEquals(0, store.playhead); store.scrubEnd() }
@@ -168,6 +182,7 @@ class TimelineGesturesTest {
         // and remains hit-testable, rather than merely retained in the engine.
         val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         try {
+            assertMobileWorkspaceScreenshotOrientation(screenshot, "keyframe-end-2150")
             java.io.File(context.getExternalFilesDir(null), "keyframe-end-2150.png").outputStream().use {
                 assertTrue(screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
             }
@@ -438,6 +453,9 @@ class TimelineGesturesTest {
      */
     @Test fun secondFingerAfterAcceptedHoldPinchesInsteadOfSelectingOrLiftingTheLayer() {
         launch(5)
+        val zoomAnchor = 45
+        compose.runOnIdle { store.seek(zoomAnchor) }
+        compose.waitUntil(5000) { store.playhead == zoomAnchor }
         val before = store.layers.map { Triple(it.id, it.startFrame, it.endFrame) }
         val order = store.layers.map { it.id }
         val height = timeline().fetchSemanticsNode().size.height
@@ -458,6 +476,7 @@ class TimelineGesturesTest {
         }
         compose.waitForIdle()
         compose.runOnIdle {
+            assertEquals("A pinça longe do cabeçote deve manter o instante atual", zoomAnchor, store.playhead)
             assertTrue("A pinça depois do toque longo não escolhe", store.selection.isEmpty())
             assertEquals("A pinça depois do toque longo não reordena", order, store.layers.map { it.id })
             assertEquals(before, store.layers.map { Triple(it.id, it.startFrame, it.endFrame) })
@@ -480,6 +499,38 @@ class TimelineGesturesTest {
             val frames = store.playhead - playhead
             assertTrue("A pinça deveria ter ampliado a timeline: 40 dp = $frames quadros", frames in 1..10)
         }
+    }
+
+    @Test fun deletingWithMagneticTimelineOffKeepsTheNextClipAtItsTime() {
+        launch(4, shape = true)
+        val ids = compose.runOnIdle { store.layers.map { it.id } }
+        val (first, middle, loose, last) = ids
+        compose.runOnIdle {
+            store.setLayerRanges(ids.toLongArray(), intArrayOf(0, 30, 60, 90), intArrayOf(30, 60, 90, 120))
+        }
+        compose.waitUntil(5000) { store.layers.firstOrNull { it.id == last }?.startFrame == 90 }
+        compose.runOnIdle {
+            assertTrue(store.moveLayerToRow(middle, first, 1))
+            assertTrue(store.moveLayerToRow(loose, first, 1))
+            assertTrue(store.moveLayerToRow(last, first, 1))
+            store.setLayerMagneticTrack(middle, true)
+            store.toggleEditMode()
+            assertTrue(store.editMode)
+            store.toggleEditMode()
+            assertFalse(store.editMode)
+        }
+        compose.waitUntil(5000) { store.layers.firstOrNull { it.id == middle }?.magnetic == true }
+        compose.runOnIdle { store.deleteLayers(listOf(middle)) }
+        compose.waitUntil(5000) { store.layers.none { it.id == middle } }
+        compose.runOnIdle {
+            assertEquals(90, store.layers.single { it.id == last }.startFrame)
+            store.toggleEditMode()
+            assertTrue(store.editMode)
+            assertFalse(store.layers.single { it.id == loose }.magnetic)
+            store.deleteLayers(listOf(loose))
+        }
+        compose.waitUntil(5000) { store.layers.none { it.id == loose } }
+        compose.runOnIdle { assertEquals(90, store.layers.single { it.id == last }.startFrame) }
     }
 
     /**
@@ -747,6 +798,37 @@ class TimelineGesturesTest {
 
     @Test fun compactTimelineKeepsTrimHandlesUsableWithTransformPanelOpen() {
         trimPastEnd(openTransform = true)
+    }
+
+    @Test fun draggingTheEndpointKeyframeDoesNotResizeTheClipAndOptionsCanClose() {
+        launch(shape = true)
+        val id = store.layers.single().id
+        compose.runOnIdle {
+            assertTrue(store.trimEnd(id, 90))
+            store.select(id)
+            store.showAllKeyframes = true
+            store.snapping = false
+        }
+        for (frame in listOf(30, 90)) {
+            compose.runOnIdle { store.seek(frame) }
+            compose.waitUntil(5000) { store.playhead == frame }
+            compose.runOnIdle { store.toggleTransformKeyframe(intArrayOf(0)) }
+            compose.waitUntil(5000) { store.keyframes[id].orEmpty().any { it.property == 0 && it.time == frame } }
+        }
+        val keyY = metrics.rowsTop + metrics.barTop + metrics.diamondCyCompact
+        timeline().performTouchInput {
+            // This point is in both the keyframe's wider touch target and the end handle.
+            val start = Offset(width / 2f + 18 * density, keyY)
+            down(start)
+            moveTo(start - Offset(26 * density, 0f))
+            moveTo(start - Offset(82 * density, 0f))
+            up()
+        }
+        compose.waitUntil(5000) { store.keyframes[id].orEmpty().any { it.property == 0 && it.time in 31..89 } }
+        compose.runOnIdle { assertEquals(90, store.layers.single().endFrame) }
+        compose.onNodeWithTag("layer.panel.close").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("layer.panel.close").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(id, store.primary) }
     }
 
     private fun trimPastEnd(openTransform: Boolean) {

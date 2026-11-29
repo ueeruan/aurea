@@ -24,6 +24,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <limits>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -185,6 +186,9 @@ struct ParamSpec {
     /// kInvalidIndex = sempre habilitado (salvo o interruptor da seção).
     u32         enabledBy = kInvalidIndex;
     u32         enabledMask = 0;
+    /// Visibility in the effect editor, evaluated at the playhead.
+    u32         visibleIfParam = kInvalidIndex;
+    f32         visibleIfValue = 0.0f;
 
     [[nodiscard]] bool animatable() const noexcept {
         return (flags & kParamAnimatable) != 0 && component_count(type) > 0;
@@ -423,6 +427,10 @@ struct EffectInstance {
     MaskId       mask{};
     /// Malha de deformação (só aurea.distort.mesh_warp; vazio nos outros).
     std::vector<MeshWarpData> meshes;
+    /// Itens do Menu suspenso (só aurea.control.dropdown, o Dropdown Menu
+    /// Control do AE; vazio nos outros e = "Item 1..3" nele). Gravado na seção
+    /// Expressions do projeto, fora da Timeline.
+    std::vector<std::string> menuItems;
 };
 
 // Omega aparência (P0-4): papéis de `EffectInstance::role`. A ordem numérica é

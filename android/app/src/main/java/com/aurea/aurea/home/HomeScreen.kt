@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +42,7 @@ import com.aurea.aurea.conta.ContaEstado
 import com.aurea.aurea.conta.ContaViewModel
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.state.ProjectEntry
+import com.aurea.aurea.state.ProjectFile
 import com.aurea.aurea.ui.ds.AureaAlert
 import com.aurea.aurea.ui.ds.AureaDialog
 import com.aurea.aurea.ui.ds.DialogAction
@@ -51,10 +52,8 @@ import com.aurea.aurea.ui.theme.*
 import kotlinx.coroutines.launch
 
 /**
- * A HOME (Omega 0.3.2, área 01): barra superior de 57 dp (☰ · AUREA · ✦ ·
- * avatar), as abas Início (Comunidade) · Perfil · [+] · Projetos · Presets no
- * dock de 72 dp e a gaveta de ajustes. Selecionando projetos, o cabeçalho de
- * seleção cobre a barra superior e a barra de seleção cobre o dock.
+ * A Home reúne Início, Comunidade, criar e Projetos no dock de 72 dp.
+ * Selecionando projetos, os controles da seleção substituem as barras.
  *
  * Clara no Omega (D6): pinta só com os papéis claros e os da Home.
  */
@@ -68,6 +67,7 @@ fun HomeScreen(store: EditorStore) {
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
+    var accountRecoveryEmail by rememberSaveable { mutableStateOf<String?>(null) }
     var accountMenu by remember { mutableStateOf(false) }
     LaunchedEffect(conta.logado) { if (conta.logado) showAccount = false }
     val projects = rememberTabListState(vm, HomeViewModel.PROJECTS_TAB)
@@ -84,10 +84,23 @@ fun HomeScreen(store: EditorStore) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.createFromMedia(store, uri)
     }
+    // 1.0.8 Edição automática: um vídeo vira projeto e a folha abre nele (EditorScreen).
+    val autoEditPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) { store.autoEdit.armForProject(store.projectGeneration + 1); vm.createFromMedia(store, uri) }
+    }
     // "Importar arquivo do projeto": qualquer tipo (o .aureaproj não tem MIME
     // registrado); o motor diz se é projeto do Aurea.
     val projectFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.afterEngine(store) { store.importProjectFile(uri) }
+    }
+    val aeProjectPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.afterEngine(store) { store.importHomeAeProject(uri) }
+    }
+    val backupTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) vm.afterEngine(store) { store.exportProjectBackup(uri) }
+    }
+    val backupSource = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.afterEngine(store) { store.restoreProjectBackup(uri) }
     }
     // Omega home · P2-1: "Prévia leve" abre o editor com a prévia em 1/2.
     val openProject: (ProjectEntry) -> Unit = { e ->
@@ -113,20 +126,23 @@ fun HomeScreen(store: EditorStore) {
             val drawerTitle = stringResource(R.string.home_title_settings)
             ModalDrawerSheet(
                 // O leitor de tela anuncia "Ajustes" ao abrir (P0-3).
-                modifier = Modifier.width(minOf(OmegaHomeDims.Drawer, screenWidth * 0.85f)).testTag("home.drawer")
+                modifier = Modifier.width(minOf(416.dp, screenWidth * 0.92f)).testTag("home.drawer")
                     .semantics { paneTitle = drawerTitle },
                 drawerShape = RectangleShape,
                 drawerContainerColor = AureaColors.HomeDrawer,
                 drawerContentColor = AureaColors.LightText,
             ) {
-                SettingsDrawer(
+                if (drawer.isOpen || drawer.targetValue == DrawerValue.Open) SettingsDrawer(
                     store = store,
                     vm = vm,
+                    onClose = closeDrawer,
                     onImportMedia = {
                         closeDrawer()
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                     },
                     onImportProject = { closeDrawer(); projectFilePicker.launch(arrayOf("*/*")) },
+                    onSaveBackup = { closeDrawer(); backupTarget.launch("Aurea.${ProjectFile.BACKUP_EXTENSION}") },
+                    onRestoreBackup = { closeDrawer(); backupSource.launch(arrayOf("*/*")) },
                     onHyper = { closeDrawer(); store.openHyper() },
                     onAbout = { closeDrawer(); about = true },
                     onSupport = { closeDrawer(); reportProblem = true },
@@ -145,7 +161,13 @@ fun HomeScreen(store: EditorStore) {
             LiveNoticeBanners(vm.notices, banners = pluginTab || vm.tab != HomeViewModel.HOME_TAB)
             com.aurea.aurea.config.AppConfigBanner()
             val signedIn = (conta.estado as? ContaEstado.Dentro)?.email
-            Crossfade(selecting, animationSpec = tween(300), label = "topo") { picking ->
+            val communityChrome = !pluginTab && vm.tab == HomeViewModel.COMMUNITY_TAB && !selecting
+            fun signIn() {
+                accountRecoveryEmail = null
+                conta.entrando = true
+                showAccount = true
+            }
+            if (!communityChrome) Crossfade(selecting, animationSpec = tween(300), label = "topo") { picking ->
                 if (picking) {
                     HomeSelectionHeader(
                         count = selection.size,
@@ -155,12 +177,11 @@ fun HomeScreen(store: EditorStore) {
                 } else {
                     HomeTopBar(
                         onMenu = { scope.launch { drawer.open() } },
+                        onImportAurea = { projectFilePicker.launch(arrayOf("*/*")) },
+                        onImportAe = { aeProjectPicker.launch(arrayOf("*/*")) },
                         signedInEmail = signedIn,
                         onAccount = {
-                            if (signedIn == null) {
-                                conta.entrando = true
-                                showAccount = true
-                            } else accountMenu = true
+                            if (signedIn == null) signIn() else accountMenu = true
                         },
                         accountMenuOpen = accountMenu,
                         onDismissAccountMenu = { accountMenu = false },
@@ -168,6 +189,13 @@ fun HomeScreen(store: EditorStore) {
                             MenuEntry.Header(stringResource(R.string.conta_conectado, signedIn), tag = "home.account.email"),
                             MenuEntry.Item(stringResource(R.string.social_profile), glyph = CupertinoGlyph.PersonCropCircle,
                                 tag = "home.account.profile") { accountMenu = false; pluginTab = false; vm.selectTab(HomeViewModel.PROFILE_TAB) },
+                            MenuEntry.Item(stringResource(R.string.conta_reset_new), glyph = CupertinoGlyph.Lock,
+                                tag = "home.account.password") {
+                                accountMenu = false
+                                conta.erro = null
+                                accountRecoveryEmail = signedIn
+                                showAccount = true
+                            },
                             MenuEntry.Item(stringResource(R.string.conta_sair), glyph = CupertinoGlyph.ArrowUturnLeft,
                                 tag = "home.account.logout") { confirmLogout = true },
                             MenuEntry.Item(stringResource(R.string.conta_excluir), glyph = CupertinoGlyph.Trash,
@@ -176,17 +204,22 @@ fun HomeScreen(store: EditorStore) {
                     )
                 }
             }
-            // A faixa do Mural fica à vista em toda aba: a Home reabre na última usada.
-            if (!pluginTab && vm.tab != HomeViewModel.MURAL_TAB && !selecting)
-                com.aurea.aurea.community.MuralBanner { vm.selectTab(HomeViewModel.MURAL_TAB) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (pluginTab) com.aurea.aurea.effects.PluginHomeTab(store)   // 0.3.4 plugins
                 else when (vm.tab) {
-                    HomeViewModel.HOME_TAB -> HomeNewsFeed(vm.notices)
-                    HomeViewModel.COMMUNITY_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, false)
+                    HomeViewModel.HOME_TAB -> HomeWorkspace(
+                        service = vm.notices,
+                        projects = store.projects,
+                        projectsLoaded = store.projectsLoaded,
+                        thumbnails = vm.thumbnails,
+                        onCreate = { newProject = true },
+                        onProjects = { vm.selectTab(HomeViewModel.PROJECTS_TAB) },
+                        onOpen = openProject,
+                        onMural = { vm.selectTab(HomeViewModel.MURAL_TAB) },
+                    )
+                    HomeViewModel.COMMUNITY_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, false, onSignIn = ::signIn)
                     HomeViewModel.MURAL_TAB -> com.aurea.aurea.community.MuralScreen(store, conta) { vm.selectTab(HomeViewModel.HOME_TAB) }
                     HomeViewModel.PROFILE_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, true)
-                    HomeViewModel.PRESETS_TAB -> PresetsTab(store)
                     else -> ProjectsTab(store, vm, projects, dialogs, openProject)
                 }
             }
@@ -219,7 +252,10 @@ fun HomeScreen(store: EditorStore) {
     }
 
     ProjectDialogs(store, vm, store.projects, dialogs, openProject)
-    if (newProject) NewProjectSheetFor(store, vm, store.projects) { newProject = false }
+    if (newProject) NewProjectSheetFor(store, vm, store.projects, onAutoEdit = {
+        newProject = false
+        autoEditPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+    }) { newProject = false }
     if (showAccount) androidx.compose.ui.window.Dialog(
         onDismissRequest = { showAccount = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
@@ -228,7 +264,9 @@ fun HomeScreen(store: EditorStore) {
             TextButton(onClick = { showAccount = false }, modifier = Modifier.align(Alignment.End).testTag("conta.fechar")) {
                 Text(stringResource(R.string.editor_fechar))
             }
-            Box(Modifier.weight(1f)) { com.aurea.aurea.conta.ContaScreen(conta) }
+            Box(Modifier.weight(1f)) {
+                com.aurea.aurea.conta.ContaScreen(conta, accountRecoveryEmail) { showAccount = false }
+            }
         }
     }
     if (reportProblem) ReportProblemSheet(sessao = { conta.sessao() }, onResult = { store.showToast(it) }) { reportProblem = false }
@@ -259,6 +297,25 @@ fun HomeScreen(store: EditorStore) {
     if (about) AboutScreen(store, onLicenses = { licenses = true }) { about = false }
     // Depois do Sobre: as licenças abertas de lá ficam por cima dele.
     if (licenses) LicensesScreen { licenses = false }
+    val savingBackup = stringResource(R.string.project_backup_saving)
+    val restoringBackup = stringResource(R.string.project_backup_restoring)
+    val importingAe = stringResource(R.string.ae_importing)
+    store.busyMessage?.takeIf { it == savingBackup || it == restoringBackup || it == importingAe }?.let { message ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().background(AureaColors.Surface, RoundedCornerShape(14.dp)).padding(24.dp)
+                    .testTag(if (message == importingAe) "home.import.progress" else "home.projectBackup.progress"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp))
+                Text(message, style = AureaType.Base, color = AureaColors.Text, textAlign = TextAlign.Center)
+            }
+        }
+    }
 }
 
 /**
@@ -310,42 +367,38 @@ internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Un
     Box(
         Modifier
             .fillMaxWidth()
-            .homeShadow(30.dp, RectangleShape, AureaColors.LightShadow)
             .background(AureaColors.LightSurface)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
             .testTag("home.dock"),
     ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(AureaColors.LightDivider))
         Row(
-            Modifier.fillMaxWidth().height(OmegaHomeDims.Dock).padding(horizontal = 8.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.Center,
+            Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxWidth()
+                .height(OmegaHomeDims.Dock).padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Home nova: o "A" do Aurea é o Início; a Comunidade tem aba própria e o Perfil
-            // abre pelo avatar da barra de cima.
             DockLogoTab(stringResource(R.string.home_tab_start), selected == HomeViewModel.HOME_TAB, "home.start") {
                 onSelect(HomeViewModel.HOME_TAB)
             }
             DockTab(CupertinoGlyph.Person3, CupertinoGlyph.Person3Fill, stringResource(R.string.social_community),
                 selected == HomeViewModel.COMMUNITY_TAB, "home.community") { onSelect(HomeViewModel.COMMUNITY_TAB) }
-            val createLabel = stringResource(R.string.home_new_project)
-            Box(
-                Modifier
-                    .padding(horizontal = 4.dp)
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(AureaColors.Accent)
-                    .testTag("home.create")
-                    .semantics { contentDescription = createLabel }
-                    .clickable(role = Role.Button, onClick = onCreate),
-                contentAlignment = Alignment.Center,
-            ) {
-                CupertinoIcon(CupertinoGlyph.Plus, 30.dp, AureaColors.OnAccent)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                val createLabel = stringResource(R.string.home_new_project)
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(AureaColors.Accent)
+                        .testTag("home.create")
+                        .semantics { contentDescription = createLabel }
+                        .clickable(role = Role.Button, onClick = onCreate),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CupertinoIcon(CupertinoGlyph.Plus, 30.dp, AureaColors.OnAccent)
+                }
             }
             DockTab(CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, stringResource(R.string.home_tab_projects),
                 selected == HomeViewModel.PROJECTS_TAB, "home.projects") { onSelect(HomeViewModel.PROJECTS_TAB) }
-            DockTab(CupertinoGlyph.WandStars, CupertinoGlyph.WandStars, stringResource(R.string.home_presets_short),
-                selected == HomeViewModel.PRESETS_TAB, "home.presets") { onSelect(HomeViewModel.PRESETS_TAB) }
-            // 0.3.4 plugins: a aba dos plugins (nome e ícone do plugin quando há uma só).
             pluginTab?.let { (label, glyph) ->
                 DockTab(glyph, glyph, label, selected == com.aurea.aurea.effects.PLUGIN_HOME_TAB, "home.pluginsTab") {
                     onSelect(com.aurea.aurea.effects.PLUGIN_HOME_TAB)
@@ -363,13 +416,13 @@ internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Un
 /** A aba Início do dock: o "A" do Aurea no lugar do ícone (apagado quando fora dela). */
 @Composable
 private fun RowScope.DockLogoTab(label: String, active: Boolean, tag: String, onClick: () -> Unit) {
-    val ink by animateColorAsState(if (active) AureaColors.LightText else AureaColors.LightTextMuted, tween(300), label = "aba-cor")
+    val ink = if (active) AureaColors.LightAccentInk else AureaColors.LightTextMuted
     Column(
         Modifier
             .weight(1f)
-            .widthIn(max = 158.dp)
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
+            .background(if (active) AureaColors.AccentDim else Color.Transparent)
             .testTag(tag)
             .semantics { selected = active; contentDescription = label }
             .clickable(role = Role.Tab, onClick = onClick),
@@ -389,13 +442,13 @@ private fun RowScope.DockLogoTab(label: String, active: Boolean, tag: String, on
 
 @Composable
 private fun RowScope.DockTab(icon: Char, iconOn: Char, label: String, active: Boolean, tag: String, onClick: () -> Unit) {
-    val ink by animateColorAsState(if (active) AureaColors.LightText else AureaColors.LightTextMuted, tween(300), label = "aba-cor")
+    val ink = if (active) AureaColors.LightAccentInk else AureaColors.LightTextMuted
     Column(
         Modifier
             .weight(1f)
-            .widthIn(max = 158.dp)
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
+            .background(if (active) AureaColors.AccentDim else Color.Transparent)
             .testTag(tag)
             .semantics { selected = active; contentDescription = label }
             .clickable(role = Role.Tab, onClick = onClick),

@@ -39,6 +39,12 @@ u64 rhash(const std::string& s) noexcept {
 
 /// A trilha do Roto: (camada, instância). A mesma conta do preview, do export
 /// e do "Propagar clipe".
+bool temporal_roto(const EffectInstance* effect) noexcept {
+    return effect && effect->type == effect_type_id(effect_keys::kRotobrush)
+        && effect->params.size() > ai::kRotoTemporalModelParam
+        && effect->params[ai::kRotoTemporalModelParam].constant.v[0] >= 0.5f;
+}
+
 u64 roto_track(const Composition* comp, const Layer& layer, const EffectInstance* instance, const Asset* asset) noexcept {
     u64 layerKey = static_cast<u64>(reinterpret_cast<uintptr_t>(&layer));
     if (comp) {
@@ -49,8 +55,8 @@ u64 roto_track(const Composition* comp, const Layer& layer, const EffectInstance
     // Replacing media preserves layer/effect IDs and strokes. Its matte must
     // still be recomputed for the new source instead of reusing the old person.
     u64 source = layer.source.pack();
-    if (asset) source = rmix(source, rhash(asset->sourcePath) ^ asset->contentHash);
-    return rmix(rmix(rmix(layerKey, instance ? instance->id : 0u), source), 0x7070);
+    if (asset) source = rmix(source, asset->contentHash ? asset->contentHash : rhash(asset->sourcePath));
+    return rmix(rmix(rmix(layerKey, instance ? instance->id : 0u), source), temporal_roto(instance) ? 0x7071 : 0x7070);
 }
 
 /// Fonte da camada para o Roto (quadro da fonte que a camada mostra agora).
@@ -63,14 +69,37 @@ struct RotoFrame {
 
 } // namespace
 
+void Renderer::set_cutout_view(const Composition* comp, const Layer* layer, const EffectInstance* effect,
+                               const Asset* asset, u32 mode) noexcept {
+    cutoutViewOverride_ = (layer && effect && (mode < 3 || mode == 4 || mode == 5)) ? mode + 1 : 0;
+    cutoutViewTrack_ = cutoutViewOverride_ ? roto_track(comp, *layer, effect, asset) : 0;
+    clear_preview_cache();
+}
+
+u32 Renderer::cutout_view(const Layer* layer, const EffectInstance* effect) const noexcept {
+    if (!cutoutViewOverride_ || planFinal_ || !layer || !effect || !planProject_) return 0;
+    const Asset* asset = planProject_->asset(layer->source);
+    return roto_track(planComp_, *layer, effect, asset) == cutoutViewTrack_ ? cutoutViewOverride_ : 0;
+}
+
 bool Renderer::roto_propagate(const Project& project, const Composition& comp, const Layer& layer,
-                              const EffectInstance& instance, MediaManager* media) noexcept try {
-    ai::RotoStrokes strokes;
-    if (!ai::roto_instance_strokes(instance, strokes)) return false;
-    if (layer.kind != LayerKind::Video || !media || !media->factory()) return false;
+                              const EffectInstance& instance, MediaManager* media, bool refresh, bool freeze) noexcept try {
+    if (layer.kind != LayerKind::Video || !media || !media->factory() || (freeze && project.path().empty())) return false;
     const Asset* asset = project.asset(layer.source);
     if (!asset || !asset->has_video()) return false;
-    if (!foreground_) foreground_ = std::make_unique<ai::DepthMapService>(true);
+    const u64 track = roto_track(&comp, layer, &instance, asset);
+    if (refresh) {
+        if (!roto_) return false;
+        const auto previous = roto_->progress();
+        if (previous.track != track || previous.total <= 0) return false;
+    }
+    ai::RotoStrokes strokes;
+    if (!ai::roto_instance_strokes(instance, strokes)) {
+        if (refresh) roto_->cancel();
+        return false;
+    }
+    if (!foreground_) foreground_ = std::make_unique<ai::DepthMapService>(true,
+        !lowMemoryDevice_ && sizeof(void*) == 8 && backend_ && backend_->capabilities().apiName == "Vulkan");
     // Bugs 0.3.4: "Propagar clipe" é pedido explícito — a rede que não carregou
     // antes tenta de novo (antes só depois de trocar de projeto).
     foreground_->retry_failed();
@@ -85,6 +114,7 @@ bool Renderer::roto_propagate(const Project& project, const Composition& comp, c
     src.fg = foreground_.get();
     src.factory = media->factory();
     src.asset = *asset;
+    if (!project.path().empty()) src.frozenDirectory = project.path() + ".rotocache";
     src.sourceKey = rmix(layer.source.pack() ^ 0xDA561CD33ull, rhash(asset->sourcePath) ^ asset->contentHash);
     src.fps = asset->video.fps > 0.0 ? asset->video.fps : (comp.fps() > 0.0 ? comp.fps() : 30.0);
     // Só o trecho da fonte que a camada usa (o clipe na timeline).
@@ -95,7 +125,9 @@ bool Renderer::roto_propagate(const Project& project, const Composition& comp, c
     src.layerW = static_cast<f32>(asset->video.width);
     src.layerH = static_cast<f32>(asset->video.height);
     // "Propagar clipe" já leva o Refinar borda (o refinado entra no cache junto).
-    src.refine = ai::roto_instance_refine(instance);
+    src.refine = ai::roto_instance_refine(instance, strokes);
+    src.temporalModel = temporal_roto(&instance);
+    src.preferGpu = backend_ && !lowMemoryDevice_ && sizeof(void*) == 8 && backend_->capabilities().apiName == "Vulkan";
     src.refineMaxSide = lowMemoryDevice_ ? 1280u : ai::kRotoRefineMaxSide;
     auto source_index = [&](i64 timelineTime) {
         const f64 sf = layer.source_frame(FrameIndex{timelineTime});
@@ -106,7 +138,7 @@ bool Renderer::roto_propagate(const Project& project, const Composition& comp, c
     if (a > b) std::swap(a, b);
     // Os traços sempre entram no trecho propagado.
     for (const ai::RotoStroke& s : strokes) { a = std::min(a, s.frame); b = std::max(b, s.frame); }
-    roto_->propagate(roto_track(&comp, layer, &instance, asset), strokes, src, std::max<i64>(0, a), std::min(total - 1, b));
+    roto_->propagate(track, strokes, src, std::max<i64>(0, a), std::min(total - 1, b), freeze);
     return true;
 } catch (...) {
     return false;
@@ -120,7 +152,8 @@ DepthMapResult Renderer::roto_map(const DepthMapRequest& request, const std::vec
     if (l.kind != LayerKind::Image && l.kind != LayerKind::Video) return none;
     const Asset* asset = planProject_->asset(l.source);
     if (!asset) return none;
-    if (!foreground_) foreground_ = std::make_unique<ai::DepthMapService>(true);
+    if (!foreground_) foreground_ = std::make_unique<ai::DepthMapService>(true,
+        !lowMemoryDevice_ && sizeof(void*) == 8 && backend_ && backend_->capabilities().apiName == "Vulkan");
     if (!roto_) {
         roto_ = std::make_shared<ai::RotoService>();
         roto_->set_max_bytes(lowMemoryDevice_ ? ai::RotoService::kLowMemoryMaxBytes : ai::RotoService::kMaxBytes);
@@ -141,6 +174,10 @@ DepthMapResult Renderer::roto_map(const DepthMapRequest& request, const std::vec
     src.refine.radius = std::isfinite(request.rotoEdgeRadius) ? std::max(0.0f, request.rotoEdgeRadius) : 0.0f;
     src.refine.chatter = chatter;
     src.refine.decontaminate = request.rotoDecontaminate;
+    src.refine.motionBlur = request.rotoMotionBlur;
+    src.temporalModel = temporal_roto(request.instance);
+    src.preferGpu = backend_ && !lowMemoryDevice_ && sizeof(void*) == 8 && backend_->capabilities().apiName == "Vulkan";
+    src.refine.local = std::any_of(strokes.begin(), strokes.end(), [](const auto& s) { return s.refine; });
     src.refineMaxSide = lowMemoryDevice_ ? 1280u : ai::kRotoRefineMaxSide;
     const bool refine = src.refine.on();
     i64 frame = 0, sourceTimeUs = -1;
@@ -173,6 +210,7 @@ DepthMapResult Renderer::roto_map(const DepthMapRequest& request, const std::vec
         sourceTimeUs = static_cast<i64>(std::llround(static_cast<f64>(frame) * 1e6 / srcFps));
         src.factory = planMedia_->factory();
         src.asset = *asset;
+        if (!planProject_->path().empty()) src.frozenDirectory = planProject_->path() + ".rotocache";
         src.fps = srcFps;
         src.frameCount = asset->video.frameCount.value > 0 ? asset->video.frameCount.value : frame + 1;
         src.layerW = static_cast<f32>(asset->video.width);
@@ -184,6 +222,17 @@ DepthMapResult Renderer::roto_map(const DepthMapRequest& request, const std::vec
         const u64 k = rmix(rmix(track, static_cast<u64>(f)), ai::roto_dependency(strokes, f));
         return rmix(k, std::bit_cast<u32>(chatter));
     };
+    if (refine) {
+        const u64 key = rmix(tex_key(frame), refineKey);
+        for (const u32 kind : {2u, 1u}) {
+            auto cached = rotoRefinedTex_.find(rmix(key, kind));
+            if (cached == rotoRefinedTex_.end()) continue;
+            cached->second.lastFrame = frameNumber_;
+            DepthMapResult result{cached->second.texture, 0.0f, 1.0f, false, sourceTimeUs};
+            result.rotoRefined = kind;
+            return result;
+        }
+    }
     ai::RotoService::MattePtr matte = roto_->cached(track, strokes, frame);
     ai::RotoService::RefinedPtr refined = refine && matte ? roto_->cached_refined(track, strokes, src.refine, frame) : nullptr;
     if (!matte || (refine && !refined)) {
@@ -326,12 +375,17 @@ std::shared_ptr<const std::vector<f32>> Renderer::roto_cached_matte(const Compos
 }
 
 bool Renderer::roto_status(const Project& project, const Composition& comp, const Layer& layer,
-                           const EffectInstance& instance, i64 sourceFrame, i64* out8) noexcept try {
+                           const EffectInstance& instance, i64 sourceFrame, i64* out8, u32* strokeCounts) noexcept try {
     if (!out8) return false;
     for (u32 i = 0; i < 8; ++i) out8[i] = 0;
     ai::RotoStrokes strokes;
-    if (!ai::roto_instance_strokes(instance, strokes) || strokes.empty()) return false;
+    if (!ai::roto_instance_strokes(instance, strokes)) return true;
     out8[7] = 1;
+    if (strokeCounts) {
+        strokeCounts[0] = static_cast<u32>(std::count_if(strokes.begin(), strokes.end(),
+            [sourceFrame](const ai::RotoStroke& stroke) { return stroke.frame == sourceFrame; }));
+        strokeCounts[1] = static_cast<u32>(strokes.size());
+    }
     const Asset* asset = project.asset(layer.source);
     const u64 track = roto_track(&comp, layer, &instance, asset);
     i64 first = 0, last = 0;
@@ -360,8 +414,9 @@ bool Renderer::roto_status(const Project& project, const Composition& comp, cons
         out8[3] = p.failed ? std::max<i64>(1, static_cast<i64>(p.reason)) : 0;
     }
     // Com Refinar borda, "pronto" é o refinado também.
-    const u64 refineKey = ai::roto_instance_refine(instance).hash();
+    const u64 refineKey = ai::roto_instance_refine(instance, strokes).hash();
     out8[4] = roto_->ready(track, strokes, sourceFrame, refineKey) ? 1 : 0;
+    if (!out8[2] && !out8[3] && !out8[4]) out8[3] = roto_->preview_failure(track, strokes, sourceFrame, refineKey);
     out8[5] = roto_->ready_count(track, strokes, first, last, refineKey);
     return true;
 } catch (...) {

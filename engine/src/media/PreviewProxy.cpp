@@ -18,8 +18,13 @@ namespace {
 namespace fs = std::filesystem;
 constexpr u64 kMaxFrames = 2'000'000;
 constexpr usize kMaxQueue = 64;
-/// Espaço livre que o cache de proxies nunca consome (galeria, câmera, export).
-constexpr u64 kFreeSpaceReserve = 1ull << 30;
+constexpr u64 proxy_cache_space_reserve(u64 capacity) noexcept {
+    // Preserve 5% on small volumes and keep the original cap on large ones.
+    return std::clamp<u64>(capacity / 20, 256ull << 20, 1ull << 30);
+}
+static_assert(proxy_cache_space_reserve(6ull << 30) < (578ull << 20));
+static_assert(proxy_cache_space_reserve(1ull << 30) == (256ull << 20));
+static_assert(proxy_cache_space_reserve(32ull << 30) == (1ull << 30));
 constexpr u32 kTagAvc1 = 0x61766331u, kTagHvc1 = 0x68766331u, kTagHev1 = 0x68657631u,
               kTagAv01 = 0x61763031u, kTagVp09 = 0x76703039u;
 
@@ -292,7 +297,10 @@ u32 proxy_codec_tag(const char* mime) noexcept {
 
 u64 proxy_source_bitrate(const Asset& a) noexcept {
     if (!a.fileSizeBytes || !(a.video.fps > 0) || a.video.frameCount.value <= 0) return 0;
-    const f64 seconds = static_cast<f64>(a.video.frameCount.value) / a.video.fps;
+    // 1.0.2: um trecho importado (Asset::windowStartUs) mede até o fim da janela
+    // na régua do original; o arquivo só tem o que vem depois do início dela.
+    const f64 seconds = static_cast<f64>(a.video.frameCount.value) / a.video.fps
+                      - static_cast<f64>(std::max<i64>(0, a.windowStartUs)) / 1e6;
     // Clipe muito curto: cabeçalho e áudio dominam o arquivo; a média mente.
     if (!(seconds >= 1.0)) return 0;
     return static_cast<u64>(static_cast<f64>(a.fileSizeBytes) * 8.0 / seconds);
@@ -659,13 +667,14 @@ bool PreviewProxyService::make_room(u64 bytes, const std::string& preserve) {
         used += size; files.push_back({it->path(), it->last_write_time(ec), size});
     }
     if (ec) return false;
-    // O orçamento nunca come o espaço livre do aparelho: sobra sempre 1 GB.
+    // Reserva espaço para a exportação também em volumes pequenos.
     // O arquivo preservado (o parcial pronto) já saiu do espaço livre.
     u64 budget = diskBudget_;
     if (const auto space = fs::space(fs::u8path(directory_), ec); !ec) {
         u64 available = space.available;
         if (!preserve.empty()) { const u64 own = fs::file_size(fs::u8path(preserve), ec); if (!ec) available += own; }
-        const u64 room = available > kFreeSpaceReserve ? available - kFreeSpaceReserve : 0;
+        const u64 reserve = proxy_cache_space_reserve(space.capacity);
+        const u64 room = available > reserve ? available - reserve : 0;
         budget = std::min(budget, used + room);
     }
     ec.clear();
@@ -800,6 +809,9 @@ std::shared_ptr<PreviewProxy> PreviewProxyService::generate(const Request& reque
     u32 empty = 0;
     bool eos = false, success = false;
     i64 lastPts = std::numeric_limits<i64>::min(), lastEnd = 0;
+    // 1.0.2: o trecho importado começa no meio da régua do original
+    // (SourceWindow.hpp); progresso e espaço contam só o que o arquivo tem.
+    i64 firstPts = std::numeric_limits<i64>::min();
     const i64 durationUs = std::max<i64>(1, result->original.durationUs);
     // Quadro sem duração (decoder antigo): um intervalo nominal da fonte.
     const i64 nominalUs = result->original.fps > 0 ? std::max<i64>(1, std::llround(1e6 / result->original.fps)) : 33'333;
@@ -810,10 +822,17 @@ std::shared_ptr<PreviewProxy> PreviewProxyService::generate(const Request& reque
             // lets a costly 4K resample consume a core continuously (iOS CPU
             // exception); allow at most 25% wall-time duty for this worker.
             const auto work = std::chrono::steady_clock::now() - started;
+            const u32 pacing = pacingMs_.load();
             const auto floor = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                std::chrono::milliseconds(std::max(1u, pacingMs_.load())));
+                std::chrono::milliseconds(std::max(1u, pacing)));
+            // 0.5.3: aparelho FRIO (política térmica sem pausa de fundo, pacing 0):
+            // até 50% do tempo. O proxy é o que deixa o aparelho fraco tocar o clipe
+            // (na classe LOW, todo vídeo acima de 720p espera por ele), e a 25% ele
+            // levava 4× o tempo do trabalho. Morno, quente ou crítico: os 25% de antes.
+            // A geração continua parada enquanto toca (holding_, logo abaixo).
+            const auto rest = pacing == 0 ? work : work * 3;
             std::unique_lock<std::mutex> lock(mutex_);
-            wake_.wait_for(lock, std::max(work * 3, floor), [&] { return cancelled(request.generation); });
+            wake_.wait_for(lock, std::max(rest, floor), [&] { return cancelled(request.generation); });
             // Reprodução: segura aqui, com decoder, encoder e progresso, até pausar.
             wake_.wait(lock, [&] { return cancelled(request.generation) || !holding_.load(); });
         };
@@ -824,7 +843,9 @@ std::shared_ptr<PreviewProxy> PreviewProxyService::generate(const Request& reque
         if (pts <= lastPts) break;
         lastPts = pts;
         lastEnd = std::max(lastEnd, pts + (frame->durationUs > 0 ? frame->durationUs : nominalUs));
-        progress_.store(static_cast<f32>(std::clamp(static_cast<f64>(pts) / static_cast<f64>(durationUs), 0.0, 1.0)));
+        if (firstPts == std::numeric_limits<i64>::min()) firstPts = std::max<i64>(0, std::min(pts, durationUs - 1));
+        progress_.store(static_cast<f32>(std::clamp(static_cast<f64>(pts - firstPts)
+                                                    / static_cast<f64>(std::max<i64>(1, durationUs - firstPts)), 0.0, 1.0)));
         // Acima de 60 fps: o quadro fora da grade nem é reamostrado nem codificado.
         if (!decimator.keep(pts)) { frame.reset(); pace(); continue; }
         if (!sink) {
@@ -847,7 +868,8 @@ std::shared_ptr<PreviewProxy> PreviewProxyService::generate(const Request& reque
             config.color.primaries = color.primaries == ColorPrimaries::BT601 ? 6 : color.primaries == ColorPrimaries::BT2020 ? 9 : color.primaries == ColorPrimaries::P3 ? 12 : 1;
             config.color.transfer = color.transfer == TransferFunction::PQ ? 16 : color.transfer == TransferFunction::HLG ? 18 : color.transfer == TransferFunction::Linear ? 8 : 1;
             config.color.fullRange = color.fullRange;
-            const u64 expected = static_cast<u64>(std::max<i64>(0, result->original.durationUs) / 1e6 * config.bitrateBps / 8 * 1.25) + (1ull << 20);
+            const u64 expected = static_cast<u64>(std::max<i64>(0, result->original.durationUs - std::max<i64>(0, firstPts)) / 1e6
+                                                  * config.bitrateBps / 8 * 1.25) + (1ull << 20);
             if (!make_room(expected, path)) { AUREA_LOG_WARN("proxy: cache sem espaco ou inacessivel (%llu bytes)", static_cast<unsigned long long>(expected)); break; }
             sink = sink_(context_);
             if (!sink || !sink->open(partial.c_str(), config, nullptr).ok()) break;

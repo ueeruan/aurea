@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_guide_download_zip">प्लगइन किट डाउनलोड करें (.zip)</string>
+    <string name="plugin_guide_download_detail">गाइड देखने और .aureaplugin के उदाहरण इन्स्टॉल करने के लिए ZIP फ़ाइल एक्सट्रैक्ट करें।</string>
+    <string name="plugin_guide_download_saving">ZIP पैकेज सहेजा जा रहा है…</string>
+    <string name="plugin_guide_download_saved">ZIP पैकेज सहेजा गया।</string>
+    <string name="plugin_guide_download_failed">ZIP पैकेज सहेजा नहीं जा सका।</string>
+</resources>

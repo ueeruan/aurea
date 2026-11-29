@@ -20,7 +20,7 @@ SCENES = ('home', 'home-scroll', 'editor-empty', 'layer-dock', 'transform', 'eff
           'android-complex-3d', 'android-complex-particles',
           'android-hdri',
           'metal-face-control', 'metal-face-culling',
-          'android-precomp', 'android-precomp-inside', 'export-render')
+          'android-precomp', 'android-precomp-inside', 'export-render', 'paywall')
 # A identidade de um fixture de TEXTO é a forma LF, que é o que o repositório
 # guarda (`* text=auto eol=lf`) e o que QUALQUER checkout entrega — no Windows o
 # arquivo em disco fica com CRLF e o hash do disco não é o que o CI vê. Foi
@@ -521,7 +521,7 @@ def capture_scene(scene, app, output, udid, console_option, report, frame_checke
             collect_export_artifacts(documents, output, record)
             if not probe.get('passed'):
                 raise RuntimeError('Real export/MP4 decode failed: ' + probe.get('error', 'missing terminal export result'))
-        if not state.get('coreStarted'):
+        if not state.get('coreStarted') and scene != 'paywall':
             raise RuntimeError('Metal/core startup failed; inspect app stdout/stderr and scene JSON')
         if scene not in ('home', 'home-scroll') and (not record.get('coreFrame') or state.get('frameWidth', 0) <= 0 or state.get('frameHeight', 0) <= 0):
             raise RuntimeError('Core did not produce a real preview frame')
@@ -645,10 +645,22 @@ def main(argv=None):
         run(report, 'xcrun', 'swiftc', 'engine/platform/ios/verify/check_core_frame.swift',
             '-o', str(frame_checker))
         devices = json.loads(run(report, 'xcrun', 'simctl', 'list', 'devices', 'available', '-j'))['devices']
-        phones = [d for group in devices.values() for d in group if 'iPhone' in d['name']]
-        if not phones:
-            raise RuntimeError('no available iPhone simulator')
-        phone = next((d for d in phones if d['name'] == 'iPhone 16'), phones[0])
+        # 1.0.2: AUREA_SIM_DEVICE escolhe outro simulador (os prints de iPad 13" da
+        # App Store saem do "iPad Pro 13-inch (M4)"); vazio = o iPhone 16 de sempre.
+        wanted = os.environ.get('AUREA_SIM_DEVICE', '').strip()
+        available = [d for group in devices.values() for d in group]
+        if wanted:
+            family = 'iPad' if 'iPad' in wanted else 'iPhone'
+            phones = [d for d in available if family in d['name']]
+            if not phones:
+                raise RuntimeError(f'no available {family} simulator for {wanted!r}')
+            phone = next((d for d in phones if d['name'] == wanted), None) or next(
+                (d for d in phones if 'iPad Pro 13' in d['name']), None) or phones[0]
+        else:
+            phones = [d for d in available if 'iPhone' in d['name']]
+            if not phones:
+                raise RuntimeError('no available iPhone simulator')
+            phone = next((d for d in phones if d['name'] == 'iPhone 16'), phones[0])
         udid = phone['udid']
         report['device'] = phone
         if phone['state'] != 'Booted':

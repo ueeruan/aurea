@@ -1,0 +1,58 @@
+7767517
+56 58
+Input                    in0                      0 1 in0
+Input                    in1                      0 1 in1
+Convolution              conv_4                   1 1 in1 2 0=4 1=3 11=3 12=1 13=2 14=1 2=1 3=2 4=1 5=1 6=36
+Reshape                  reshape_35               1 1 2 3 0=65536 1=4
+Permute                  permute_23               1 1 3 4 0=1
+LayerNorm                ln_17                    1 1 4 5 0=4 1=1.000000e-6 2=1
+Permute                  permute_24               1 1 5 6 0=1
+Reshape                  reshape_36               1 1 6 7 0=256 1=256 2=4
+GELU                     gelu_11                  1 1 7 8
+Convolution              conv_5                   1 1 8 9 0=16 1=3 11=3 12=1 13=2 14=1 2=1 3=2 4=1 5=1 6=576
+Reshape                  reshape_37               1 1 9 10 0=16384 1=16
+Permute                  permute_25               1 1 10 11 0=1
+LayerNorm                ln_18                    1 1 11 12 0=16 1=1.000000e-6 2=1
+Permute                  permute_26               1 1 12 13 0=1
+Reshape                  reshape_38               1 1 13 14 0=128 1=128 2=16
+GELU                     gelu_12                  1 1 14 15
+Convolution              conv_6                   1 1 15 16 0=64 1=3 11=3 12=1 13=2 14=1 2=1 3=2 4=1 5=1 6=9216
+Reshape                  reshape_39               1 1 16 17 0=4096 1=64
+Permute                  permute_27               1 1 17 18 0=1
+LayerNorm                ln_19                    1 1 18 19 0=64 1=1.000000e-6 2=1
+Permute                  permute_28               1 1 19 20 0=1
+Reshape                  reshape_40               1 1 20 21 0=64 1=64 2=64
+GELU                     gelu_13                  1 1 21 22
+Convolution              conv_7                   1 1 22 23 0=256 1=3 11=3 12=1 13=2 14=1 2=1 3=2 4=1 5=1 6=147456
+Reshape                  reshape_41               1 1 23 24 0=1024 1=256
+Permute                  permute_29               1 1 24 25 0=1
+LayerNorm                ln_20                    1 1 25 26 0=256 1=1.000000e-6 2=1
+Permute                  permute_30               1 1 26 27 0=1
+Reshape                  reshape_42               1 1 27 28 0=32 1=32 2=256
+GELU                     gelu_14                  1 1 28 29
+Convolution              conv_8                   1 1 in0 30 0=256 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=65536
+Convolution              conv_9                   1 1 29 31 0=256 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=65536
+BinaryOp                 add_0                    2 1 30 31 32 0=0
+Split                    splitncnn_0              1 2 32 33 34
+ConvolutionDepthWise     convdw_47                1 1 34 35 0=256 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=12544 7=256
+Reshape                  reshape_43               1 1 35 36 0=1024 1=256
+Permute                  permute_31               1 1 36 37 0=1
+LayerNorm                ln_21                    1 1 37 38 0=256 1=1.000000e-6 2=1
+Gemm                     gemm_0                   1 1 38 39 10=4 2=0 3=1 4=0 5=1 6=1 7=1024 8=1024 9=256
+GELU                     gelu_15                  1 1 39 40
+Gemm                     gemm_1                   1 1 40 41 10=4 2=0 3=1 4=0 5=1 6=1 7=1024 8=256 9=1024
+Permute                  permute_32               1 1 41 42 0=1
+Reshape                  reshape_44               1 1 42 43 0=32 1=32 2=256
+BinaryOp                 add_1                    2 1 33 43 44 0=0
+Split                    splitncnn_1              1 2 44 45 46
+ConvolutionDepthWise     convdw_48                1 1 46 47 0=256 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=12544 7=256
+Reshape                  reshape_45               1 1 47 48 0=1024 1=256
+Permute                  permute_33               1 1 48 49 0=1
+LayerNorm                ln_22                    1 1 49 50 0=256 1=1.000000e-6 2=1
+Gemm                     gemm_2                   1 1 50 51 10=4 2=0 3=1 4=0 5=1 6=1 7=1024 8=1024 9=256
+GELU                     gelu_16                  1 1 51 52
+Gemm                     gemm_3                   1 1 52 53 10=4 2=0 3=1 4=0 5=1 6=1 7=1024 8=256 9=1024
+Permute                  permute_34               1 1 53 54 0=1
+Reshape                  reshape_46               1 1 54 55 0=32 1=32 2=256
+BinaryOp                 add_2                    2 1 45 55 56 0=0
+Convolution              conv_10                  1 1 56 out0 0=64 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=16384

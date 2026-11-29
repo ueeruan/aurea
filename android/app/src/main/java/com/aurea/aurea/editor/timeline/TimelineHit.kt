@@ -60,6 +60,7 @@ internal object RowHit {
         pxPerFrame: Float,
         centerX: Float,
         out: IntArray,
+        canEditKey: (Int) -> Boolean = { true },
     ): HitKind {
         out[0] = -1
         if (y < 0f || y >= m.row) return HitKind.NONE
@@ -67,24 +68,27 @@ internal object RowHit {
         // tipo (tocar abre/fecha as trilhas, segurar trava/reordena).
         if (x < m.headerColumn) return if (x < m.eyeHitRight) HitKind.HEADER_EYE else HitKind.HEADER
 
-        // Alvo de toque centrado no mesmo ponto usado pelo desenho. Dois anéis
-        // (beta "difícil mover o keyframe"): o NÚCLEO de 28 ganha de tudo; a
-        // FOLGA até 48 dp (alvo mínimo de toque) ganha do corpo e do vazio, mas
-        // cede às alças, à tampa e às setas — elas continuam alcançáveis.
+        // O alvo de um losango editável conserva a folga junto às alças. O
+        // centro ainda tem prioridade sobre a tampa e as setas do modo antigo.
         var key = -1
-        var keyWide = -1
+        var keyDistance = m.keyHitHalf
         val keyCy = if (compact) m.diamondCyCompact else m.diamondCyNormal
         if (keysEnabled && abs(y - keyCy) <= m.keyTouchHalf && instants.isNotEmpty()) {
-            val i = Keyframes.nearestIndex(instants, TimeAxis.frameAt(x, view, pxPerFrame, centerX))
-            val kx = TimeAxis.xOf(instants[i].toDouble(), view, pxPerFrame, centerX)
-            val dx = abs(kx - x)
-            if (dx <= m.keyTouchHalf) key = i
-            else if (dx <= m.keyHitHalf) keyWide = i
+            val left = TimeAxis.frameAt(x - m.keyHitHalf, view, pxPerFrame, centerX)
+            val right = TimeAxis.frameAt(x + m.keyHitHalf, view, pxPerFrame, centerX)
+            val first = Keyframes.nearestIndex(instants, left)
+            val last = Keyframes.nearestIndex(instants, right)
+            for (i in first..last) {
+                val dx = abs(TimeAxis.xOf(instants[i].toDouble(), view, pxPerFrame, centerX) - x)
+                if (dx <= keyDistance && (key < 0 || dx < keyDistance) && canEditKey(i)) {
+                    key = i
+                    keyDistance = dx
+                }
+            }
         }
 
-        // Wide grips use external touch space; a narrow painted end grip also
-        // owns its visible inset, limited to the right half of the short body.
-        // The boundary diamond still wins its complete core target.
+        // A alça curta ocupa só a sua metade do clipe e segue ativa ao lado
+        // dos losangos, dentro da área reservada à borda.
         val overBar = y < m.bodyHitBottom
         val mid = (x0 + x1) / 2f
         val inStart = handles && overBar && startHandleVisible(m, x0) &&
@@ -94,9 +98,7 @@ internal object RowHit {
             x > max(x1 - ClipGeometry.trimPaintEndInset(x1 - x0, m.trimWidth), mid) &&
             x <= x1 - m.trimInsetEnd + m.trimWidth + m.trimTouchOut
 
-        // A visible diamond owns its complete touch target, including at the
-        // clip boundary. Trim remains reachable outside that target.
-        if (key >= 0) {
+        if (key >= 0 && (keyDistance <= m.keyTouchHalf || inStart || inEnd)) {
             out[0] = key
             return HitKind.KEYFRAME
         }
@@ -114,8 +116,8 @@ internal object RowHit {
                 if (x >= prev - m.arrowTouchPad && x < next) return HitKind.ARROW_PREV
             }
         }
-        if (keyWide >= 0) {
-            out[0] = keyWide
+        if (key >= 0) {
+            out[0] = key
             return HitKind.KEYFRAME
         }
         if (overBar && x >= x0 && x <= x1) return HitKind.BODY

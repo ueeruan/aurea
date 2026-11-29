@@ -14,7 +14,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aurea.aurea.R
-import com.aurea.aurea.editor.panels.effectTypeId
+import com.aurea.aurea.engine.AureaEngine
+import com.aurea.aurea.hyper.HyperAccess
 import com.aurea.aurea.hyper.HyperEntitlements
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaShape
@@ -22,20 +23,60 @@ import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
 
 // =============================================================================
-//  Os efeitos de camada do AureaHyper (hyper::effect_keys: Hyper Upscale /
-//  Motion / Clean) aparecem no navegador de efeitos para todo mundo; sem o
+//  Os efeitos do pacote AureaHyper são classificados pelo motor compartilhado
+//  e aparecem no navegador de efeitos para todo mundo; sem o
 //  acesso (HyperEntitlements) eles levam o cadeado e o toque abre a tela
 //  bloqueada em vez de pôr o efeito. O par do iOS: EffectsBrowser.swift.
 // =============================================================================
 
 internal object HyperEffectGate {
-    val Keys = listOf("aurea.hyper.upscale", "aurea.hyper.motion", "aurea.hyper.clean")
-    private val TypeIds: Set<Int> = Keys.map(::effectTypeId).toSet()
+    fun isHyper(typeId: Int): Boolean = AureaEngine.nativeEffectRequiresHyper(typeId)
 
-    fun isHyper(typeId: Int): Boolean = typeId in TypeIds
+    /**
+     * Lê o estado do portão (Compose recompõe quando muda). 16/11/2026: cada efeito
+     * pago tem a sua assinatura (hyper::effect_product_id) e o AureaHyper libera
+     * todos; a regra é do motor (HyperEntitlements.accessFor → hyper::has_access).
+     */
+    fun locked(typeId: Int): Boolean {
+        if (!isHyper(typeId)) return false
+        return PaidGate.locked(true, HyperEntitlements.accessFor(AureaEngine.nativeEffectProductId(typeId)))
+    }
 
-    /** Lê o estado do portão (Compose recompõe quando muda). */
-    fun locked(typeId: Int): Boolean = isHyper(typeId) && !HyperEntitlements.unlocked
+    /**
+     * 1.0.2: a opção [value] do parâmetro [paramIndex] é paga (Flow Retime › Neural (IA),
+     * hyper::effect_option_requires_access) e a conta não tem o AureaHyper?
+     */
+    fun optionLocked(typeId: Int, paramIndex: Int, value: Float): Boolean {
+        if (!AureaEngine.nativeEffectOptionRequiresHyper(typeId, paramIndex, value)) return false
+        return PaidGate.locked(true, HyperEntitlements.accessFor(null))
+    }
+}
+
+/**
+ * A regra do portão, sem ponte nem estado (HyperGateTest): um recurso pago só
+ * passa com o acesso confirmado; qualquer outro estado (sem conta, conferindo,
+ * expirado, sem config, desligado) bloqueia. O par do iOS: HyperModel.swift.
+ */
+internal object PaidGate {
+    // Um recurso pago que JÁ está no projeto (efeito aplicado, texto 3D criado)
+    // nunca é tirado: abre, edita, aparece na prévia e exporta igual, sem marca
+    // d'água (o motor não conhece o acesso); sem o acesso ele só leva o cadeado
+    // (EffectsPanel.kt: o selo da linha do efeito). Só CRIAR um novo pede o acesso.
+    fun locked(paid: Boolean, access: HyperAccess): Boolean = paid && access != HyperAccess.Unlocked
+}
+
+/**
+ * Consulta a política compartilhada do Texto 3D. As entradas de criação e os
+ * presets usam a mesma regra de [EditorStore.addText3D].
+ */
+internal object Text3DGate {
+    fun isPaid(): Boolean = AureaEngine.nativeText3dRequiresHyper()
+
+    /** Só consulta a assinatura quando o motor exige acesso pago. */
+    fun locked(): Boolean {
+        if (!isPaid()) return false
+        return PaidGate.locked(true, HyperEntitlements.accessFor(AureaEngine.nativeText3dProductId()))
+    }
 }
 
 /** O cadeado no canto da miniatura de um efeito Hyper bloqueado. */

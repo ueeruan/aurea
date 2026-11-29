@@ -64,12 +64,30 @@ private val SoundGeneratorNames = setOf("tom", "tone", "gerador de tom", "tone g
 fun makesSound(entry: EffectCatalogEntry): Boolean =
     entry.typeId in SoundGeneratorIds || normalizeSearch(entry.name) in SoundGeneratorNames
 
+/**
+ * AE expressions (lote E): os controles Menu suspenso, Camada e Ponto 3D só
+ * entram na lista do Aurea PC (PlatformFeatures.desktopAe); o celular fica como estava.
+ */
+private val AeDesktopOnlyEffects = setOf(
+    effectTypeId("aurea.control.dropdown"), effectTypeId("aurea.control.layer"), effectTypeId("aurea.control.point3d"),
+)
+
+private val HiddenCatalogEffects = setOf(
+    effectTypeId("aurea.motion.oscillate"), effectTypeId("aurea.layout.grid_builder"),
+    effectTypeId("aurea.layout.grid_item"), effectTypeId("aurea.light.scene_flare"),
+)
+
 /** O que o catálogo oferece para ESTA camada: sem som, some o que só mexe no som. */
-fun pickableEffects(catalog: List<EffectCatalogEntry>, layerHasAudio: Boolean, layerKind: Int = 0): List<EffectCatalogEntry> =
+fun pickableEffects(
+    catalog: List<EffectCatalogEntry>, layerHasAudio: Boolean, layerKind: Int = 0,
+    textModel: Boolean? = null, shapeModel: Boolean? = null,
+): List<EffectCatalogEntry> =
     catalog.filter {
-        it.typeId !in setOf(effectTypeId("aurea.motion.oscillate"), effectTypeId("aurea.layout.grid_builder"), effectTypeId("aurea.layout.grid_item"), effectTypeId("aurea.light.scene_flare")) &&
+        it.typeId !in HiddenCatalogEffects &&
             (layerHasAudio || !isAudioCategory(it.category) || makesSound(it)) &&
-            (it.typeId != effectTypeId("aurea.generate.raster_extrude") || layerKind in setOf(1, 2, 4, 5, 12))
+            (layerKind != 12 || !PluginTexts.isAudio(it.typeId)) &&
+            (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe || it.typeId !in AeDesktopOnlyEffects) &&
+            it.supportsLayer(layerKind, textModel, shapeModel)
     }
 
 // --- Ferramentas que moram no catálogo de efeitos ------------------------------
@@ -88,6 +106,21 @@ enum class EffectTool(val key: String, val category: String) {
     Captions("aurea.tool.auto_captions", "Texto"),
     CameraTrack("aurea.tool.camera_track", "Rastreio"),
     Mask("aurea.tool.mask", "Máscara"),
+    // Funções do AUREA (decisão 1 do dono, 13/11/2026): sem página 2 na grade da
+    // camada; os extras abrem pelo navegador de Efeitos, no grupo "Funções do
+    // Aurea" ([EffectGroup.AureaTools]). O toque abre o painel da função (o de
+    // sempre), nada entra na pilha de efeitos. A ordem aqui é a da tela.
+    Animation("aurea.tool.animation", "Ferramentas"),
+    Tracking("aurea.tool.tracking", "Rastreio"),
+    PreciseCut("aurea.tool.precise_cut", "Ferramentas"),
+    Puppet("aurea.tool.puppet", "Ferramentas"),
+    RigMocap("aurea.tool.rig_mocap", "Ferramentas"),
+    ShapeOperators("aurea.tool.shape_operators", "Ferramentas"),
+    Layer3D("aurea.tool.layer_3d", "Ferramentas"),
+    LayerOptions("aurea.tool.layer_options", "Ferramentas"),
+    AreaDeepLight("aurea.tool.area_deep_light", "Ferramentas"),
+    /** F4: espaçamento, caixa, texto no caminho e texto dinâmico (só texto). */
+    TextLayout("aurea.tool.text_layout", "Ferramentas"),
     ;
 
     val typeId: Int get() = effectTypeId(key)
@@ -96,9 +129,28 @@ enum class EffectTool(val key: String, val category: String) {
 /** A ferramenta por trás de um `typeId` do catálogo (nulo = efeito de verdade). */
 fun effectToolOf(typeId: Int): EffectTool? = EffectTool.entries.firstOrNull { it.typeId == typeId }
 
-/** Rastreio de câmera só tem o que analisar num VÍDEO (tipo 1); o resto serve para qualquer camada. */
-fun pickableTools(layerKind: Int): List<EffectTool> =
-    EffectTool.entries.filter { it != EffectTool.CameraTrack || layerKind == 1 }
+/**
+ * As ferramentas que valem para a camada (conta pura, gêmea de `fxPickableTools`
+ * no iOS). Tipos: 1 vídeo, 2 imagem, 3 áudio, 5 forma, 10 objeto 3D.
+ * [vector]: forma vetorial (caminhos editáveis). [importedModel]: objeto 3D vindo
+ * de arquivo (o que tem esqueleto); forma, texto e imagem 3D não têm.
+ * Legendas tem acesso próprio na barra inferior.
+ */
+fun pickableTools(layerKind: Int, vector: Boolean = false, importedModel: Boolean = false): List<EffectTool> =
+    EffectTool.entries.filter { tool ->
+        when (tool) {
+            EffectTool.Captions -> false
+            EffectTool.Mask, EffectTool.LayerOptions -> true
+            EffectTool.CameraTrack, EffectTool.Tracking -> layerKind == 1
+            EffectTool.AreaDeepLight -> layerKind == 1 || layerKind == 2 || layerKind == 12
+            EffectTool.PreciseCut -> layerKind == 1 || layerKind == 3
+            EffectTool.Puppet -> layerKind == 2
+            EffectTool.RigMocap -> layerKind == 10 && importedModel
+            EffectTool.ShapeOperators -> layerKind == 5 && vector
+            EffectTool.Animation, EffectTool.Layer3D -> layerKind != 3 && layerKind != 0
+            EffectTool.TextLayout -> layerKind == 4
+        }
+    }
 
 /** A ferramenta como entrada do catálogo; [name] é o rótulo no idioma do app. */
 fun toolCatalogEntry(tool: EffectTool, name: String): EffectCatalogEntry =
@@ -116,9 +168,14 @@ fun toolCatalogEntry(tool: EffectTool, name: String): EffectCatalogEntry =
  * Omega efeitos (navegador, P0-6): primeiro os grupos da referência, na ordem
  * dela (Cor e luz … Visibilidade, Texto); depois os extras do AUREA (Estilizar,
  * Glitch, Tempo, Áudio, Utilitário, Plugins); "Outros" sempre por último.
+ * Funções (13/11/2026): "Funções do Aurea" vem ANTES de todos — é onde moram as
+ * funções da camada que não cabem na grade (decisão 1 do dono).
  */
 enum class EffectGroup(val id: String) {
+    /** Funções do AUREA (13/11/2026): animadores, rastreio, corte preciso, fantoche, rig, operadores, 3D, camada. */
+    AureaTools("aurea_tools"),
     ColorLight("color_light"),
+    HalosReflections("halos_reflections"),
     DrawEdge("draw_edge"),
     Blur("blur"),
     Distort("distort"),
@@ -130,6 +187,7 @@ enum class EffectGroup(val id: String) {
     Visibility("visibility"),
     Text("text"),
     Stylize("stylize"),
+    VideoFilm("video_film"),
     Glitch("glitch"),
     Time("time"),
     Audio("audio"),
@@ -156,6 +214,7 @@ private val GroupByCategory: Map<String, EffectGroup> = buildMap {
     listOf("texto", "text").forEach { put(it, EffectGroup.Text) }
     put("3d", EffectGroup.ThreeD)
     put("plugins", EffectGroup.Plugins)
+    listOf("ferramentas", "tools", "funcoes do aurea", "aurea tools").forEach { put(it, EffectGroup.AureaTools) }
     listOf("audio", "som", "sound").forEach { put(it, EffectGroup.Audio) }
     listOf("utilitario", "utility", "controles de expressao", "expression controls").forEach { put(it, EffectGroup.Utility) }
 }
@@ -166,8 +225,23 @@ private val GroupByKey: Map<Int, EffectGroup> by lazy {
         put(effectTypeId("aurea.generate.raster_extrude"), EffectGroup.ThreeD)
         put(effectTypeId("aurea.distort.hollow_box"), EffectGroup.ThreeD)
         listOf(
-            "aurea.stylize.stroke_outline", "aurea.stylize.border", "aurea.stylize.drop_shadow",
-            "aurea.stylize.find_edges", "aurea.stylize.bevel_alpha", "aurea.draw.drawing_progress",
+            "aurea.light.chromatic_halo", "aurea.light.spectral_aura", "aurea.light.shadow_halo",
+            "aurea.light.outline_halo", "aurea.light.rainbow_halo", "aurea.light.glow_rings",
+            "aurea.light.spectral_glint", "aurea.light.diffraction_glare",
+            "aurea.light.outline_rays", "aurea.light.exposure_streaks",
+            "aurea.light.displaced_halo", "aurea.light.multiscale_glow",
+            "aurea.light.prismatic_glints", "aurea.light.light_leak",
+        ).forEach { put(effectTypeId(it), EffectGroup.HalosReflections) }
+        listOf(
+            "aurea.stylize.jpeg_compression_damage", "aurea.stylize.analog_tape_damage",
+            "aurea.stylize.photochemical_film_damage", "aurea.stylize.photographic_grain",
+            "aurea.stylize.sinusoidal_scanlines", "aurea.stylize.sinusoidal_scanlines_mono",
+            "aurea.stylize.film_profile_grain",
+        ).forEach { put(effectTypeId(it), EffectGroup.VideoFilm) }
+        listOf(
+            "aurea.stylize.stroke_outline", "aurea.stylize.border", "aurea.stylize.drop_shadow", "aurea.stylize.drop_shadow_reference",
+            "aurea.stylize.find_edges", "aurea.stylize.find_edges_reference", "aurea.stylize.bevel_alpha",
+            "aurea.draw.drawing_progress", "aurea.stylize.chromatic_edges",
         ).forEach { put(effectTypeId(it), EffectGroup.DrawEdge) }
         listOf(
             "aurea.transform", "aurea.motion.oscillate.cycles", "aurea.motion.swing", "aurea.motion.wiggle",
@@ -177,6 +251,7 @@ private val GroupByKey: Map<Int, EffectGroup> by lazy {
             "aurea.stylize.repeat_tile", "aurea.stylize.motion_tile", "aurea.stylize.tiler", "aurea.stylize.hex_tile",
             "aurea.distort.kaleidoscope", "aurea.distort.mirror", "aurea.distort.griddler", "aurea.stylize.ball_grid",
             "aurea.distort.tile_shift", "aurea.distort.hex_tile_rotate", "aurea.distort.hex_tile_shift",
+            "aurea.distort.repeated_transform",
         ).forEach { put(effectTypeId(it), EffectGroup.Repeat) }
     }
 }
@@ -200,7 +275,6 @@ fun groupEntries(sorted: List<EffectCatalogEntry>): List<Pair<EffectGroup, List<
 // derruba o app ("Key … was already used", SubcomposeLayout).
 
 /** Chave fixa da porta "Gerenciar plugins" no fim da tela inicial do navegador. */
-const val PLUGIN_DOOR_KEY = "action:manage-plugins"
 
 /** Faixa de recomendados da tela inicial. */
 const val HOME_RECOMMENDED_KEY = "section:recommended"
@@ -243,31 +317,31 @@ sealed class BrowserHomeRow(val key: String) {
     data object Quick : BrowserHomeRow(HOME_QUICK_KEY)
     data object CategoriesHeader : BrowserHomeRow(HOME_CATEGORIES_HEADER_KEY)
     class Categories(val groups: List<EffectGroup>) : BrowserHomeRow(groupRowKey(groups))
-    data object PluginDoor : BrowserHomeRow(PLUGIN_DOOR_KEY)
 }
 
 /**
  * Os itens da tela inicial: recomendados e rápidos (se houver), o título das
- * categorias, as linhas de 2 ladrilhos e a porta dos plugins, sempre no fim.
+ * categorias e as linhas de 2 ladrilhos. Plugins têm uma aba própria.
  */
 fun browserHomeRows(hasRecommended: Boolean, hasQuick: Boolean, groups: List<EffectGroup>): List<BrowserHomeRow> = buildList {
     if (hasRecommended) add(BrowserHomeRow.Recommended)
     if (hasQuick) add(BrowserHomeRow.Quick)
     add(BrowserHomeRow.CategoriesHeader)
-    groups.distinct().chunked(2).forEach { add(BrowserHomeRow.Categories(it)) }
-    add(BrowserHomeRow.PluginDoor)
+    groups.filter { it != EffectGroup.Plugins }.distinct().chunked(2).forEach { add(BrowserHomeRow.Categories(it)) }
 }
 
 /** O efeito cuja prévia (escurecida) vira o fundo do ladrilho do grupo. */
 private val GroupBannerKeys: Map<EffectGroup, String> = mapOf(
     EffectGroup.ColorLight to "aurea.color.colorama",
-    EffectGroup.Blur to "aurea.blur.radial",
-    EffectGroup.Distort to "aurea.distort.wave_warp",
+    EffectGroup.HalosReflections to "aurea.light.rainbow_halo",
+    EffectGroup.Blur to "aurea.blur.radial_blur_reference",
+    EffectGroup.Distort to "aurea.distort.wave_warp_reference",
     EffectGroup.Motion to "aurea.distort.corner_pin",
     EffectGroup.Repeat to "aurea.stylize.motion_tile",
     EffectGroup.Stylize to "aurea.stylize.halftone",
+    EffectGroup.VideoFilm to "aurea.stylize.photochemical_film_damage",
     EffectGroup.Glitch to "aurea.glitch.glitchify",
-    EffectGroup.DrawEdge to "aurea.stylize.find_edges",
+    EffectGroup.DrawEdge to "aurea.stylize.find_edges_reference",
     EffectGroup.Procedural to "aurea.generate.fractal_noise",
     EffectGroup.Matte to "aurea.key.chroma",
     EffectGroup.Visibility to "aurea.transition.radial_wipe",
@@ -286,7 +360,7 @@ fun groupBannerEntry(group: EffectGroup, entries: List<EffectCatalogEntry>): Eff
 /** A faixa de DESTAQUES: estes, na ordem, os que existirem para esta camada. */
 private val FeaturedKeys = listOf(
     "aurea.draw.drawing_progress", "aurea.key.chroma", "aurea.blur.directional", "aurea.light.deep_glow",
-    "aurea.glitch.vhs", EffectTool.Captions.key, "aurea.stylize.halftone", "aurea.distort.wave_warp",
+    "aurea.glitch.vhs", EffectTool.Captions.key, "aurea.stylize.halftone", "aurea.distort.wave_warp_reference",
     "aurea.light.rays", "aurea.color.colorama", "aurea.stylize.pixel_sort", "aurea.generate.fractal_noise",
 )
 

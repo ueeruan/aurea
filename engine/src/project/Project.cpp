@@ -2,9 +2,12 @@
 #include "aurea/project/Serialization.hpp"
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Time.hpp"
+#include "aurea/effects/EffectRegistry.hpp"
+#include "aurea/media/SourceWindow.hpp"
 
 #include <algorithm>
 #include <cstdio>
+#include <unordered_set>
 
 namespace aurea {
 namespace {
@@ -61,6 +64,10 @@ AssetId Project::add_asset(Asset asset) {
             return existing;
         }
     }
+    // Trecho de um original (1.0.2): os decoders deste arquivo andam na régua
+    // do original (SourceWindow.hpp). Colar de outro projeto e inserir projeto
+    // como camada passam por aqui com o caminho já resolvido.
+    if (asset.windowStartUs > 0) register_source_window(asset.sourcePath, asset.windowStartUs);
     const AssetId id = assets_.create(std::move(asset));
     mark_dirty();
     return id;
@@ -99,6 +106,10 @@ void collect_layer_assets(const Layer& l, std::vector<AssetId>& used) {
     if (l.kind == LayerKind::Text && l.text.texture.kind == kTextTextureImage && l.text.texture.image != 0)
         used.push_back(AssetId::unpack(l.text.texture.image));
     for (const auto& effect : l.effects) {
+        if (effect_keys::is_color_grade(effect.type) && effect.params.size() > effect_keys::kColorGradeLutParam) {
+            const auto id = AssetId::unpack(effect.params[effect_keys::kColorGradeLutParam].constant.ref);
+            if (id.valid()) used.push_back(id);
+        }
         if (effect.type == effect_type_id("aurea.color.cube_lut") && !effect.params.empty()) {
             const auto id = AssetId::unpack(effect.params[0].constant.ref);
             if (id.valid()) used.push_back(id);
@@ -126,13 +137,12 @@ std::vector<AssetId> Project::unreferenced_assets() const {
     timeline_.for_each_composition([&](CompositionId, const Composition& comp) {
         collect_composition_assets(comp, used);
     });
+    const auto byId = [](AssetId a, AssetId b) { return a.pack() < b.pack(); };
+    std::sort(used.begin(), used.end(), byId);
 
     std::vector<AssetId> result;
     assets_.for_each([&](AssetId id, const Asset&) {
-        for (AssetId u : used) {
-            if (u == id) return;
-        }
-        result.push_back(id);
+        if (!std::binary_search(used.begin(), used.end(), id, byId)) result.push_back(id);
     });
     return result;
 }
@@ -152,8 +162,10 @@ std::vector<AssetId> Project::assets_reachable_from(CompositionId root) const {
         });
     }
     std::vector<AssetId> result;
+    std::unordered_set<u64> seen;
+    seen.reserve(std::min<usize>(used.size(), assets_.count()));
     for (AssetId u : used)
-        if (assets_.contains(u) && std::find(result.begin(), result.end(), u) == result.end()) result.push_back(u);
+        if (assets_.contains(u) && seen.insert(u.pack()).second) result.push_back(u);
     return result;
 }
 

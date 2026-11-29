@@ -49,6 +49,8 @@ class GalleryVideoExportDeviceTest {
         val name = args.getString("aureaGalleryVideo")!!
         val source = File(context.getExternalFilesDir(null), name)
         assertTrue("Video ausente: $source", source.isFile)
+        val frames = args.getString("aureaGalleryFrames")?.toIntOrNull()?.coerceAtLeast(1) ?: 600
+        val safeMode = if (args.getString("aureaGallerySoftware") == "true") 2 else 0
         // Publica na galeria (MediaStore) e usa a URI content:// como o seletor do app entrega.
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -66,13 +68,13 @@ class GalleryVideoExportDeviceTest {
             assertTrue("Importar o vídeo da galeria", video > 0)
             val comp = engine.queryComposition(DoubleArray(8)); assertTrue(comp > 0)
             engine.beginCommandBatch()
-            assertTrue(CommandBatch(engine).setCompositionDuration(comp, 600))
+            assertTrue(CommandBatch(engine).setCompositionDuration(comp, frames))
             assertEquals(1, engine.submitCommands())
             SystemClock.sleep(3000)
             val movie = File(folder, "galeria.mp4"); movie.delete()
             val began = SystemClock.elapsedRealtime()
-            val started = engine.startExport(movie.absolutePath, 1080, 0.0, 0, 0)
-            note("startExport=$started largadaMs=${SystemClock.elapsedRealtime() - began}")
+            val started = engine.startExport(movie.absolutePath, 1080, 0.0, 0, 0, safeMode = safeMode)
+            note("startExport=$started modo=$safeMode largadaMs=${SystemClock.elapsedRealtime() - began}")
             assertEquals("O export precisa abrir", 0, started)
             val copies = File(folder, "export-sources").listFiles()?.size ?: 0
             note("copias=$copies")
@@ -92,7 +94,7 @@ class GalleryVideoExportDeviceTest {
                 note("fim resultado=${progress.result} quadros=${progress.framesDone}/${progress.framesTotal} " +
                     "msg=${progress.message} bytes=${movie.length()} s=${(SystemClock.elapsedRealtime() - began) / 1000}")
                 assertEquals(progress.message, 0, progress.result)
-                assertEquals(600, progress.framesDone)
+                assertEquals(frames, progress.framesDone)
                 assertTrue(movie.isFile && movie.length() > 0)
             } finally { if (!progress.finished) engine.cancelExport() }
         } finally { resolver.delete(uri, null, null) }

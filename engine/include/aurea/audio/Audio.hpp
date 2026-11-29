@@ -45,6 +45,7 @@
 #include <vector>
 
 namespace aurea {
+class EffectRegistry;
 
 struct Asset;
 class VideoSourceFactory;
@@ -177,6 +178,7 @@ public:
     AudioBlockCache& operator=(const AudioBlockCache&) = delete;
 
     void register_asset(u64 key, AudioAssetRef ref);
+    u64 register_asset_revision(u64 key, AudioAssetRef ref);
     [[nodiscard]] bool knows(u64 key) const;
     /// Decoders abertos daqui em diante usam o de SOFTWARE da plataforma
     /// (export compatível, VideoSourceFactory::open_audio_software).
@@ -293,6 +295,7 @@ private:
 struct AudioSend {
     u32 kind = 0; // 0 reverb, 1 flanger, 2 echo
     f32 wet = .3f, seconds = .12f, rate = .3f, decay = .5f;
+    bool operator==(const AudioSend&) const = default;
 };
 struct AudioClip {
     std::vector<AudioSend> sends; // independent parallel sends; dry signal retained
@@ -343,14 +346,16 @@ struct AudioClip {
     /// o hash do que ele toca: o fluxo continua enquanto os dois batem.
     u64 streamKey = 0;
     u64 fxHash = 0;
+    bool operator==(const AudioClip&) const = default;
 };
 
 class MixState;
 
 struct AudioMixSnapshot {
+    Errc dspError = Errc::Ok;
     std::vector<AudioClip> clips;
     i64 endSample = 0;      ///< fim da composição
-    u64 revision = 0;
+    u64 revision = 0;      ///< Identifica as versões das fontes registradas no cache.
     [[nodiscard]] bool audible() const noexcept { return !clips.empty(); }
 };
 
@@ -367,13 +372,15 @@ struct ExportNestedAudioSource {
 [[nodiscard]] std::shared_ptr<AudioMixSnapshot> build_snapshot(const Composition& comp, const Project& project,
                                                                AudioBlockCache* cache, AssetPathResolver resolve,
                                                                void* resolveCtx,
-                                                               const ExportNestedAudioSource* exportNested = nullptr);
+                                                               const ExportNestedAudioSource* exportNested = nullptr,
+                                                               const EffectRegistry* registry = nullptr);
 /// O som de UMA camada de `comp` (com os efeitos de áudio dela e, se for
 /// pré-composição, o que há dentro): o que a Forma de onda e o Espectro de
 /// áudio analisam. Ignora mudo/solo — a camada escolhida é a fonte.
 [[nodiscard]] std::shared_ptr<AudioMixSnapshot> build_layer_snapshot(const Composition& comp, const Project& project,
                                                                      u64 layerId, AudioBlockCache* cache,
-                                                                     AssetPathResolver resolve, void* resolveCtx);
+                                                                     AssetPathResolver resolve, void* resolveCtx,
+                                                                     const EffectRegistry* registry = nullptr);
 
 
 
@@ -386,6 +393,7 @@ public:
 };
 
 struct MixStats {
+    Errc dspError = Errc::Ok;
     u32 missingBlocks = 0;
     f32 peak = 0.0f;
 };
@@ -421,8 +429,10 @@ private:
 /// chamadas; sem `state`, cada chamada recomeça com pré-rolagem (certo, só
 /// mais caro). Faltou bloco: o fluxo daquele clipe é descartado e a próxima
 /// chamada (a repetição do mixer) recomeça do mesmo jeito.
+enum class MixQuality { Realtime, Offline };
 void mix(const AudioMixSnapshot& snap, i64 start, u32 frames, BlockSource& blocks, f32* outStereo,
-         MixStats* stats = nullptr, MixState* state = nullptr, bool limitOutput = true) noexcept;
+         MixStats* stats = nullptr, MixState* state = nullptr, bool limitOutput = true,
+         MixQuality quality = MixQuality::Realtime) noexcept;
 
 /// Blocos que o trecho [start, start+frames) vai precisar (para pedir antes).
 void blocks_needed(const AudioMixSnapshot& snap, i64 start, i64 frames,

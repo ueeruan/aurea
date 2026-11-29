@@ -107,6 +107,8 @@ extern NSString* const AureaLayerLabel;
 /// A LINHA da timeline (`LayerRow::trackId`): mesma linha = mesma fileira.
 /// 0 = projeto antigo sem linha (a camada é a linha dela).
 extern NSString* const AureaLayerTrackId;
+/// 0.5.3 (`-groupLayers:`): a linha de dentro pode ser movida/aparada no lugar.
+extern NSString* const AureaLayerInlineEditable;
 
 /// Chaves de um keyframe (`-keyframesForLayer:` / `-allKeyframes`).
 extern NSString* const AureaKeyframeProperty;
@@ -290,6 +292,7 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSArray<NSNumber*>*)gestureScale3D:(int)kind scaleX:(float)x scaleY:(float)y scaleZ:(float)z axis:(int)axis factor:(float)factor NS_SWIFT_NAME(gestureScale3D(_:scaleX:scaleY:scaleZ:axis:factor:));
 - (NSArray<NSNumber*>*)fitCanvas:(NSArray<NSNumber*>*)values fill:(BOOL)fill NS_SWIFT_NAME(fitCanvas(_:fill:));
 - (NSArray<NSNumber*>*)previewGestureBasis:(long long)layer;
+- (NSArray<NSNumber*>*)pivotDragBasis:(long long)layer;
 - (NSArray<NSNumber*>*)previewGestureValue:(NSArray<NSNumber*>*)basis dx:(float)dx dy:(float)dy rotate:(BOOL)rotate;
 
 /// `cache` e `documents` são as pastas do app. `documents` é onde o .aurea e a
@@ -313,11 +316,17 @@ NS_SWIFT_NAME(AureaEngine)
 - (void)invalidate;
 /// Pressão de memória: `level` no mesmo espírito do TRIM_MEMORY_* do Android.
 - (int64_t)trimMemory:(int32_t)level;
+- (void)reportMemoryHeadroom:(uint64_t)available critical:(uint64_t)critical lowMemory:(BOOL)lowMemory;
 /// Process allocation headroom reported by iOS; zero can mean the app exceeded its limit.
 /// Simulator without an app limit uses a measured host-RAM/residency budget.
 - (uint64_t)availableMemoryBytes;
 /// Estado térmico (0 nominal … 4 crítico) vindo de NSProcessInfo.
 - (void)setThermalLevel:(uint32_t)level throttling:(BOOL)throttling;
+/// 0.5.3: degrau do orçamento de memória do export (0 = o normal … 3 = o mais
+/// contido). O app sobe um degrau quando o processo anterior morreu no meio de
+/// um export de vídeo e volta a 0 quando um export termina; chamado antes de
+/// cada partida de vídeo (vale para o próximo start).
+- (void)setExportMemoryStep:(uint32_t)step;
 
 @property (nonatomic, readonly) BOOL running;
 /// Nome da GPU + versão do driver, para os Ajustes.
@@ -416,6 +425,24 @@ NS_SWIFT_NAME(AureaEngine)
 @property (nonatomic, readonly) uint32_t precompDepth;
 - (BOOL)openPrecomp:(long long)layerId;
 - (BOOL)closePrecomp;
+// --- 0.5.3: o grupo aberto NA timeline (EngineGroupInline.cpp) -----------------
+// Sem entrar no grupo: as camadas de dentro de `groupId` (camada de grupo da
+// composição aberta). Os ids de dentro só valem junto com o grupo; os quadros
+// estão no tempo de fora (dentro + início do grupo − offset do grupo).
+/// Linhas de dentro (as chaves de `-layers`, mais `AureaLayerInlineEditable`).
+- (NSArray<NSDictionary<NSString*, id>*>*)groupLayers:(long long)groupId;
+- (BOOL)setInlineEditTarget:(long long)groupId layer:(long long)layerId;
+/// Move/estica camadas de dentro (tempo de fora), um passo de desfazer.
+- (BOOL)setGroupLayerRanges:(long long)groupId layers:(NSArray<NSNumber*>*)layerIds
+                     starts:(NSArray<NSNumber*>*)starts ends:(NSArray<NSNumber*>*)ends;
+/// Aparar início (0) / fim (1) ou mover (6) uma camada de dentro; `frame` no tempo de fora.
+- (BOOL)editGroupClipTime:(long long)groupId layer:(long long)layerId operation:(uint32_t)operation frame:(int64_t)frame;
+/// Miniatura de uma camada de dentro (`frame` no tempo de fora).
+- (nullable NSData*)thumbnailForGroup:(long long)groupId layer:(long long)layerId frame:(int32_t)frame
+                               height:(uint32_t)height outWidth:(nullable uint32_t*)outWidth;
+/// Onda de uma camada de dentro (`startFrame` no tempo de fora).
+- (nullable NSData*)waveformForGroup:(long long)groupId layer:(long long)layerId startFrame:(double)startFrame
+                     framesPerBucket:(double)framesPerBucket count:(uint32_t)count;
 /// Bits do que a última abertura precisou fazer (Engine::LoadNotice).
 @property (nonatomic, readonly) uint32_t lastLoadNotice;
 @property (nonatomic, readonly) uint32_t lastLoadMissingAssets;
@@ -438,9 +465,31 @@ NS_SWIFT_NAME(AureaEngine)
 - (void)togglePlayback;
 /// Startup runs on the lifecycle queue; progress is a no-I/O snapshot.
 - (int32_t)startPreRender:(int32_t)direction NS_SWIFT_NAME(startPreRender(direction:));
+- (int32_t)startGroupPreRender:(int64_t)layer direction:(int32_t)direction NS_SWIFT_NAME(startGroupPreRender(_:direction:));
 - (void)cancelPreRender NS_SWIFT_NAME(cancelPreRender());
-/// running, complete, framesDone, framesTotal, width, height, direction, error, diskBytes, residentBytes.
+/// running, complete, framesDone, framesTotal, width, height, direction, error, diskBytes, residentBytes,
+/// firstFrame, endFrame, divisor (0 = gesto), dirtySegments (1.0.2).
 - (NSArray<NSNumber*>*)preRenderProgress NS_SWIFT_NAME(preRenderProgress());
+// --- Pre Render & Pre Export (1.0.2, motor: EnginePreRenderRange.cpp) ----------
+/// 0 Início no cabeçote, 1 Fim no cabeçote, 2 Inteiro, 3 Limpar.
+- (BOOL)preRenderRangeAction:(int32_t)action NS_SWIFT_NAME(preRenderRangeAction(_:));
+/// in, out (-1 = nenhum), effectiveIn, effectiveOut, loop, divisor, fps.
+- (NSArray<NSNumber*>*)preRenderRange NS_SWIFT_NAME(preRenderRange());
+- (void)setPreRenderLoop:(BOOL)on NS_SWIFT_NAME(setPreRenderLoop(_:));
+- (void)setPreRenderQuality:(int32_t)divisor NS_SWIFT_NAME(setPreRenderQuality(_:));
+/// width, height, divisor, mode, fps, fitsSeconds, rangeSeconds, bytesPerSecond, availableBytes, rangeBytes, fits.
+- (NSArray<NSNumber*>*)preRenderFit:(int32_t)divisor mode:(int32_t)mode NS_SWIFT_NAME(preRenderFit(_:mode:));
+/// Startup freezes a document: lifecycle queue.
+- (int32_t)startPreRenderRange:(int32_t)divisor NS_SWIFT_NAME(startPreRenderRange(_:));
+- (int32_t)startPreExport:(int32_t)divisor NS_SWIFT_NAME(startPreExport(_:));
+- (void)cancelPreExport NS_SWIFT_NAME(cancelPreExport());
+/// running, complete, stale, framesDone, framesTotal, in, out, width, height, divisor, dirtySegments, fps, bytes, error.
+- (NSArray<NSNumber*>*)preExportStatus NS_SWIFT_NAME(preExportStatus());
+/// Caminho do MP4 pronto ("" = nenhum).
+- (NSString*)preExportPath NS_SWIFT_NAME(preExportPath());
+/// Trechos desatualizados [de, até) em pares (mode 0 PreRender, 1 pré-export).
+- (NSArray<NSNumber*>*)preRenderDirty:(int32_t)mode NS_SWIFT_NAME(preRenderDirty(_:));
+- (int64_t)preExportDiskBytes NS_SWIFT_NAME(preExportDiskBytes());
 - (void)seekToFrame:(int64_t)frame;
 - (void)stepFrames:(int32_t)frames;
 - (void)scrubToFrame:(int64_t)frame;
@@ -452,6 +501,7 @@ NS_SWIFT_NAME(AureaEngine)
 /// Zoom/pan da VISTA da prévia (pan em px do drawable). Só o passe de saída:
 /// sem desfazer, nunca no render/export.
 - (void)setViewportZoom:(float)zoom panX:(float)panX panY:(float)panY;
+- (void)setPreviewGuideFlags:(uint32_t)flags gridSpacing:(float)spacing gridRGB:(uint32_t)rgb blendMode:(uint32_t)mode;
 
 // --- Camadas ----------------------------------------------------------------
 - (void)setLayer:(long long)layerId name:(NSString*)name;
@@ -520,6 +570,13 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)setCutTransitionFrom:(long long)outgoing to:(long long)incoming type:(uint32_t)type frames:(uint32_t)frames
     NS_SWIFT_NAME(setCutTransition(from:to:type:frames:));
 - (uint32_t)cutTransitionInto:(long long)incoming NS_SWIFT_NAME(cutTransition(into:));
+/// Aplica um preset do catálogo e devolve a camada de ajuste (0 em caso de falha).
+- (long long)setCatalogCutTransitionFrom:(long long)outgoing to:(long long)incoming type:(uint32_t)type
+                                  frames:(uint32_t)frames name:(NSString*)name
+    NS_SWIFT_NAME(setCatalogCutTransition(from:to:type:frames:name:));
+- (long long)cutTransitionLayerInto:(long long)incoming NS_SWIFT_NAME(cutTransitionLayer(into:));
+/// [saída, entrada, preset, duração solicitada em quadros].
+- (NSArray<NSNumber*>*)cutTransitionLayerInfo:(long long)layer NS_SWIFT_NAME(cutTransitionLayerInfo(_:));
 /// LINHA MAGNÉTICA da camada: cortes dela andam como faixa de montagem.
 - (BOOL)setLayer:(long long)layerId magneticTrack:(BOOL)on;
 - (BOOL)layerMagneticTrack:(long long)layerId;
@@ -674,11 +731,11 @@ NS_SWIFT_NAME(AureaEngine)
 /// @"parade", @"vectorscope" (NSData de uint16). nil = sem quadro.
 - (nullable NSDictionary<NSString *, id> *)colorScopes:(uint32_t)maxDim NS_SWIFT_NAME(colorScopes(_:));
 /// Roto Brush do Rotobrush IA: pontos em px da composição (x,y intercalados).
-- (BOOL)rotoAddStroke:(NSArray<NSNumber *> *)xy background:(BOOL)background radius:(float)radius effect:(uint32_t)effectId forLayer:(long long)layerId NS_SWIFT_NAME(rotoAddStroke(_:background:radius:effect:forLayer:));
+- (BOOL)rotoAddStroke:(NSArray<NSNumber *> *)xy background:(BOOL)background radius:(float)radius refine:(BOOL)refine effect:(uint32_t)effectId forLayer:(long long)layerId NS_SWIFT_NAME(rotoAddStroke(_:background:radius:refine:effect:forLayer:));
 /// Um toque: a seleção por clique (px da composição).
 - (BOOL)rotoAddClickAtX:(float)x y:(float)y background:(BOOL)background effect:(uint32_t)effectId forLayer:(long long)layerId NS_SWIFT_NAME(rotoAddClick(x:y:background:effect:forLayer:));
 - (BOOL)rotoUndoStrokeForEffect:(uint32_t)effectId layer:(long long)layerId NS_SWIFT_NAME(rotoUndoStroke(effect:layer:));
-- (BOOL)rotoPropagateEffect:(uint32_t)effectId layer:(long long)layerId NS_SWIFT_NAME(rotoPropagate(effect:layer:));
+- (BOOL)rotoPropagateEffect:(uint32_t)effectId layer:(long long)layerId freeze:(BOOL)freeze NS_SWIFT_NAME(rotoPropagate(effect:layer:freeze:));
 - (void)rotoCancel NS_SWIFT_NAME(rotoCancel());
 - (BOOL)rotoSetView:(uint32_t)mode effect:(uint32_t)effectId layer:(long long)layerId NS_SWIFT_NAME(rotoSetView(_:effect:layer:));
 /// [feitos, total, rodando, falhou, traços no quadro, traços no total]
@@ -732,6 +789,7 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSString *)effectImageName:(uint32_t)effect forLayer:(long long)layerId;
 /// Nome de cada parte da camada 3D (vazio = sem nome no arquivo).
 - (NSArray<NSString *> *)modelPartNames:(long long)layerId;
+- (NSArray<NSString *> *)modelPartNames:(long long)layerId includeJoints:(BOOL)includeJoints;
 - (void)setModelTransformInScene:(uint64_t)scene modelIndex:(uint32_t)modelIndex
                           x:(float)x y:(float)y z:(float)z
                          sx:(float)sx sy:(float)sy sz:(float)sz
@@ -788,6 +846,20 @@ NS_SWIFT_NAME(AureaEngine)
 /// Caminho de arquivo no sandbox (o Swift copia o que vem do seletor para lá).
 /// Devolve o id da camada, ou −Errc (ver `-lastImportError`).
 - (long long)importVideo:(NSString*)path name:(NSString*)name;
+/// 1.0.2: vídeo cujo arquivo é um TRECHO do original (`+importTrimmedMedia:`):
+/// `windowStartUs` = onde ele começa na régua do original; o projeto continua
+/// nessa régua. 0 e origem vazia = `-importVideo:name:`.
+- (long long)importVideo:(NSString*)path name:(NSString*)name windowStartUs:(int64_t)windowStartUs
+               originRef:(NSString*)originRef NS_SWIFT_NAME(importVideo(_:name:windowStartUs:originRef:));
+/// 1.0.2 "importar só o trecho cortado" (motor: media/MediaCut.hpp): remuxa
+/// [inUs, outUs] (com folga) de `source` para `directory`, reaproveitando um
+/// trecho do mesmo `originRef` que já cubra o corte. Bloqueia (segundos): fora
+/// da main. Devolve @{path, windowStartUs, windowEndUs, bytes, sourceBytes,
+/// reused} ou nil (o app copia o arquivo inteiro, como antes).
++ (nullable NSDictionary<NSString*, id>*)importTrimmedMedia:(NSString*)source directory:(NSString*)directory
+                                                  originRef:(NSString*)originRef fileExtension:(NSString*)fileExtension
+                                                       inUs:(int64_t)inUs outUs:(int64_t)outUs
+    NS_SWIFT_NAME(importTrimmedMedia(_:directory:originRef:fileExtension:inUs:outUs:));
 - (long long)importAudio:(NSString*)path name:(NSString*)name;
 /// Sequência de imagens (PNG/JPG/TGA/BMP/EXR numerados, ou um .zip deles).
 /// `paths`: caminhos no sandbox — os quadros, um quadro só (o motor acha os
@@ -833,6 +905,7 @@ NS_SWIFT_NAME(AureaEngine)
 /// (motivo em lastImportError). Bloqueia: chamar fora da thread principal.
 - (int)reloadModelTextures:(long long)layerId;
 - (long long)importHdri:(NSString*)path;
+- (long long)importHdri:(NSString*)path showAsBackground:(BOOL)visible;
 - (long long)importObjectHDRI:(NSString*)path layer:(long long)layer;
 - (void)clearHdri;
 - (long long)addShape:(uint32_t)preset;
@@ -895,6 +968,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (int)arrangeLayerTimes:(NSArray<NSNumber*>*)layerIds mode:(uint32_t)mode playhead:(int64_t)playhead;
 - (long long)addText3D:(NSString*)content depth:(float)depth alignment:(uint32_t)alignment
                      r:(float)r g:(float)g b:(float)b;
+- (long long)addText3D:(NSString*)content depth:(float)depth alignment:(uint32_t)alignment
+                     r:(float)r g:(float)g b:(float)b helical:(BOOL)helical
+    NS_SWIFT_NAME(addText3D(_:depth:alignment:r:g:b:helical:));
 - (long long)addParticles:(uint32_t)preset;
 /// 0.4.1: Elementos › Aurora (Engine::add_aurora).
 - (long long)addAurora;
@@ -970,7 +1046,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)keyShape:(long long)layerId param:(uint32_t)param;
 - (NSArray<NSNumber*>*)trackMatte:(long long)layerId;
 - (NSArray<NSNumber*>*)maskData:(long long)layerId;
+- (BOOL)pinLayerMasks:(long long)layerId pinned:(BOOL)pinned;
 - (int32_t)addMask:(long long)layerId points:(NSArray<NSNumber*>*)points closed:(BOOL)closed;
+- (int32_t)addMaskPreset:(long long)layerId preset:(uint32_t)preset width:(float)width height:(float)height;
 - (BOOL)removeMask:(long long)layerId mask:(uint32_t)mask;
 - (BOOL)setMaskPath:(long long)layerId mask:(uint32_t)mask points:(NSArray<NSNumber*>*)points closed:(BOOL)closed undo:(BOOL)undo;
 - (BOOL)setMaskProps:(long long)layerId mask:(uint32_t)mask operation:(uint32_t)operation inverted:(BOOL)inverted feather:(float)feather expansion:(float)expansion opacity:(float)opacity;
@@ -1002,11 +1080,26 @@ NS_SWIFT_NAME(AureaEngine)
 // pinos = 4 floats cada {índice, u, v, key no cabeçote}; malha = 6 por triângulo.
 - (NSArray<NSNumber*>*)puppetPins:(long long)layerId effect:(int32_t)effectId NS_SWIFT_NAME(puppetPins(_:effect:));
 - (NSArray<NSNumber*>*)puppetMesh:(long long)layerId effect:(int32_t)effectId NS_SWIFT_NAME(puppetMesh(_:effect:));
+- (int32_t)puppetAutoRigImage:(long long)layerId effect:(int32_t)effectId pose:(NSData *)pose parts:(BOOL)parts NS_SWIFT_NAME(puppetAutoRigImage(_:effect:pose:parts:));
++ (nullable NSData *)detectIllustratedPose:(NSData *)rgba width:(uint32_t)width height:(uint32_t)height
+                                     stride:(uint32_t)stride modelPrefix:(NSString *)modelPrefix
+    NS_SWIFT_NAME(detectIllustratedPose(_:width:height:stride:modelPrefix:));
 - (int32_t)puppetAddPin:(long long)layerId effect:(int32_t)effectId u:(float)u v:(float)v NS_SWIFT_NAME(puppetAddPin(_:effect:u:v:));
 - (BOOL)puppetMovePin:(long long)layerId effect:(int32_t)effectId pin:(int32_t)pin u:(float)u v:(float)v autoKey:(BOOL)autoKey continuing:(BOOL)continuing NS_SWIFT_NAME(puppetMovePin(_:effect:pin:u:v:autoKey:continuing:));
 - (BOOL)puppetRemovePin:(long long)layerId effect:(int32_t)effectId pin:(int32_t)pin NS_SWIFT_NAME(puppetRemovePin(_:effect:pin:));
 /// 0.4.5: gira os pinos de `mask` (bit i = pino i) em volta do pino `pivot`; o dedo de (u0, v0) a (u1, v1).
 - (BOOL)puppetRotatePins:(long long)layerId effect:(int32_t)effectId pivot:(int32_t)pivot mask:(int32_t)mask u0:(float)u0 v0:(float)v0 u1:(float)u1 v1:(float)v1 autoKey:(BOOL)autoKey continuing:(BOOL)continuing NS_SWIFT_NAME(puppetRotatePins(_:effect:pivot:mask:u0:v0:u1:v1:autoKey:continuing:));
+// Rig 2D de rosto (Engine::query_face_rig e família; u, v = fração da caixa da camada):
+// 10 alças (u, v) na ordem de face_rig::Handle e o estado dos pontos (0 proporções,
+// 1 só olhos, 2 olhos e boca, 3 à mão). Detectar: 2/1/0 ou −1 sem efeito.
+- (NSArray<NSNumber*>*)faceRigHandles:(long long)layerId effect:(int32_t)effectId NS_SWIFT_NAME(faceRigHandles(_:effect:));
+- (int32_t)faceRigAutoPlace:(long long)layerId effect:(int32_t)effectId NS_SWIFT_NAME(faceRigAutoPlace(_:effect:));
+- (BOOL)faceRigMoveHandle:(long long)layerId effect:(int32_t)effectId handle:(int32_t)handle u:(float)u v:(float)v continuing:(BOOL)continuing NS_SWIFT_NAME(faceRigMoveHandle(_:effect:handle:u:v:continuing:));
+/// Rig 2D v2 "Separar em partes" (pesado: fora da main). Devolve a camada da
+/// pré-composição (e o Controle em `controller`) ou −código.
+- (long long)faceRigSplitParts:(long long)layerId effect:(int32_t)effectId controller:(long long*)controller NS_SWIFT_NAME(faceRigSplitParts(_:effect:controller:));
+/// Andamento do "Separar em partes" em curso (0..1; 1 = parado).
+- (float)faceRigSplitProgress NS_SWIFT_NAME(faceRigSplitProgress());
 // Formas 3D (Engine::add_shape3d e família; scene3d/Shape3D.hpp). Receita:
 // [forma, nº de partes, 5 por parte (RGBA sRGB, 1 = tem imagem)]. Partes no
 // cabeçote: 14 floats cada (Engine::kShapePartFloats).
@@ -1066,6 +1159,7 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSString*)importAeData:(NSData*)data fileName:(NSString*)fileName layer:(uint64_t)layer NS_SWIFT_NAME(importAeData(_:fileName:layer:));
 /// 0.4.6: `textAnimatorPro` = animadores de texto do .ffx viram efeitos Text Animator Pro (editáveis).
 - (NSString*)importAeData:(NSData*)data fileName:(NSString*)fileName layer:(uint64_t)layer textAnimatorPro:(BOOL)pro NS_SWIFT_NAME(importAeData(_:fileName:layer:textAnimatorPro:));
++ (NSString*)importAeProjectFile:(NSString*)inputPath outputPath:(NSString*)outputPath title:(NSString*)title NS_SWIFT_NAME(importAeProjectFile(_:outputPath:title:));
 - (NSArray<NSNumber*>*)parseCaptionPreset:(NSString*)json NS_SWIFT_NAME(parseCaptionPreset(_:));
 - (NSString*)makeCaptionPreset:(NSString*)name options:(NSDictionary<NSString*, NSNumber*>*)options NS_SWIFT_NAME(makeCaptionPreset(_:options:));
 - (NSArray<NSNumber*>*)parseCurvePreset:(NSString*)json NS_SWIFT_NAME(parseCurvePreset(_:));
@@ -1076,13 +1170,23 @@ NS_SWIFT_NAME(AureaEngine)
 /// Velocidade e influência <-> alças da bézier: [x1, y1, x2, y2] ou
 /// [velocidade saída, influência saída, velocidade entrada, influência entrada]; [] = recusado.
 - (NSArray<NSNumber*>*)temporalEase:(BOOL)toHandles values:(NSArray<NSNumber*>*)values seconds:(float)seconds delta:(float)delta NS_SWIFT_NAME(temporalEase(_:values:seconds:delta:));
+- (NSArray<NSNumber*>*)speedGraphTangent:(NSArray<NSNumber*>*)handles incoming:(BOOL)incoming
+    power:(uint32_t)power base:(float)base fraction:(float)fraction velocity:(float)velocity editing:(BOOL)editing;
 - (NSString*)applyPreset:(long long)layerId json:(NSString*)json duration:(int64_t)duration;
 - (NSString*)trackPoint:(long long)layerId x:(float)x y:(float)y stabilize:(BOOL)stabilize;
 - (NSDictionary<NSString*, id>*)cameraTrackingStatus;
-- (BOOL)startMotionTrack:(long long)layer tool:(uint32_t)tool model:(uint32_t)model backward:(BOOL)backward points:(NSArray<NSNumber*>*)points feature:(float)feature search:(float)search;
+- (BOOL)startMotionTrack:(long long)layer tool:(uint32_t)tool model:(uint32_t)model backward:(BOOL)backward points:(NSArray<NSNumber*>*)points feature:(float)feature search:(float)search confidence:(float)confidence validateBack:(BOOL)validateBack;
+- (BOOL)startMotionRepair:(long long)layer tool:(uint32_t)tool first:(long long)first last:(long long)last points:(NSArray<NSNumber*>*)points;
+- (BOOL)finishMotionRepair:(BOOL)accept;
 - (void)cancelMotionTrack;
+- (void)pauseMotionTrack:(BOOL)paused;
+- (NSArray<NSNumber*>*)motionTrackReview:(long long)source;
+- (NSArray<NSNumber*>*)motionTrackTrail:(long long)source frame:(long long)frame;
+- (nullable NSString*)motionTrackCsv:(long long)source;
+- (uint32_t)applyLandmarkTracks:(long long)source samples:(NSData*)samples face:(BOOL)face;
 - (BOOL)restoreMotionTrack:(long long)layer;
 - (long long)motionTrackSource;
+- (NSArray<NSNumber*>*)motionTrackFeatures:(long long)frame;
 - (NSDictionary<NSString*, id>*)motionTrackStatus;
 - (NSString*)applyMotionTrack:(long long)target apply:(uint32_t)apply lock:(BOOL)lock smooth:(float)smooth maxScale:(float)maxScale crop:(uint32_t)crop;
 - (NSArray<NSNumber*>*)gizmo:(long long)layerId length:(float)length NS_SWIFT_NAME(gizmo(_:length:));
@@ -1115,6 +1219,7 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)restoreCameraTrackForLayer:(long long)layerId NS_SWIFT_NAME(restoreCameraTrack(forLayer:));
 - (NSArray<NSNumber*>*)cameraTrackDetailsAtFrame:(long long)frame NS_SWIFT_NAME(cameraTrackDetails(atFrame:));
 - (uint32_t)selectCameraTrackPoints:(NSArray<NSNumber*>*)ids operation:(uint32_t)operation NS_SWIFT_NAME(selectCameraTrackPoints(_:operation:));
+- (NSArray<NSNumber*>*)cameraTrackReconstruction:(long long)source frame:(long long)frame;
 - (NSString*)createCameraTrackObject:(uint32_t)kind NS_SWIFT_NAME(createCameraTrackObject(_:));
 - (NSArray<NSNumber*>*)cameraFeaturesAtFrame:(long long)frame NS_SWIFT_NAME(cameraFeatures(atFrame:));
 - (NSString*)applyCameraSelectionAtFrame:(long long)frame x0:(float)x0 y0:(float)y0 x1:(float)x1 y1:(float)y1 NS_SWIFT_NAME(applyCameraSelection(atFrame:x0:y0:x1:y1:));
@@ -1123,6 +1228,7 @@ NS_SWIFT_NAME(AureaEngine)
 /// "Substituir mídia" (EngineMedia.cpp): vídeo ou foto novo na MESMA camada
 /// (transform, keyframes, efeitos, máscaras e tempo ficam). Id ou −Errc.
 - (long long)replaceLayer:(long long)layerId withVideo:(NSString*)path name:(NSString*)name;
+- (long long)replaceLayer:(long long)layerId withVideo:(NSString*)path name:(NSString*)name verifyUpgrade:(BOOL)verifyUpgrade;
 - (long long)replaceLayer:(long long)layerId withImageFile:(NSString*)path name:(NSString*)name;
 /// Arquivo de origem da camada de vídeo/áudio/imagem ("" = nenhum).
 - (NSString*)layerSourcePath:(long long)layerId;
@@ -1167,6 +1273,8 @@ NS_SWIFT_NAME(AureaEngine)
                                   appVersion:(NSString*)appVersion media:(NSArray<NSString*>*)media plugins:(NSArray<NSString*>*)plugins;
 /// [erro (0 = ok), título, versão do app, religadas, ausentes]. Nunca sobrescreve `projectOut`.
 + (NSArray<NSString*>*)importProjectPackage:(NSString*)packagePath project:(NSString*)projectOut mediaDir:(NSString*)mediaDir;
++ (NSInteger)appendBackupProject:(NSString*)packagePath to:(NSString*)backupPath index:(NSInteger)index count:(NSInteger)count;
++ (NSArray<NSString*>*)restoreProjectBackup:(NSString*)backupPath projects:(NSString*)projectsDir media:(NSString*)mediaRoot batch:(NSString*)batch;
 - (NSArray<NSDictionary<NSString*, id>*>*)parseSRT:(NSString*)srt;
 - (BOOL)isFillerWord:(NSString*)word NS_SWIFT_NAME(isFillerWord(_:));
 - (NSString*)createCaptions:(long long)layerId words:(NSArray<NSDictionary<NSString*, id>*>*)words options:(NSDictionary<NSString*, NSNumber*>*)options;
@@ -1175,10 +1283,20 @@ NS_SWIFT_NAME(AureaEngine)
 /// 0.4.1 (legendas na nuvem): trechos WAV 16 kHz mono da camada em `dir`; linhas "início	fim	caminho".
 - (NSString* _Nullable)exportSpeechChunks:(long long)layerId dir:(NSString*)dir error:(NSError* _Nullable * _Nullable)error;
 - (int)captionProgress:(BOOL)cancel;
+/// 1.0.8 Edição automática (Engine::auto_edit): relatório JSON ({"ok":…}); demora — chamar fora da thread principal.
+- (NSString*)autoEdit:(long long)layer request:(NSString*)request;
+/// Etapa × 100 + porcentagem (1000 = pronto); `cancel` pede para parar.
+- (int)autoEditProgress:(BOOL)cancel;
+/// Área Deep Light analisa uma mídia ou o quadro da composição (layer = 0).
+- (NSString*)areaDeepLight:(long long)layer request:(NSString*)request;
+- (int)areaDeepLightProgress:(BOOL)cancel;
 - (NSString*)captionTracks;
 - (NSString*)saveCaptionBundle:(long long)layer name:(NSString*)name;
 - (BOOL)applyCaptionBundle:(long long)layer data:(NSString*)data;
 - (BOOL)editCaptionTrack:(long long)layer command:(NSString*)command;
+- (long long)captionWordFrame:(long long)layer seconds:(double)seconds;
+/// 0.5.3: as legendas da faixa como SRT (ou WebVTT), nos tempos da timeline; vazio = sem faixa.
+- (NSString*)captionExport:(long long)layer vtt:(BOOL)vtt;
 /// 0.4.6: opções da legenda em JSON (o bloco "caption" do preset), com fonte,
 /// cores, contorno, fundo e sombra próprios. Vazio = gerou; senão, o erro.
 - (NSString*)createCaptions:(long long)layerId words:(NSArray<NSDictionary<NSString*, id>*>*)words optionsJSON:(NSString*)json;
@@ -1273,6 +1391,13 @@ NS_SWIFT_NAME(AureaEngine)
 - (uint32_t)addModelCameras:(long long)layerId;
 - (long long)addVector:(uint32_t)preset;
 - (NSArray<NSDictionary<NSString*, id>*>*)vectorGroups:(long long)layerId;
+- (NSDictionary<NSString*, id>*)vectorTree:(long long)layerId;
+- (NSArray<NSDictionary<NSString*, id>*>*)precompControls:(long long)group;
+- (NSArray<NSDictionary<NSString*, id>*>*)exportSourceIssues;
+- (NSArray<NSNumber*>*)reportedLayerRoute:(long long)comp layer:(long long)layer;
+- (BOOL)editPrecompControl:(long long)group target:(long long)target kind:(uint32_t)kind operation:(uint32_t)operation
+    text:(NSString*)text rgba:(NSArray<NSNumber*>*)rgba;
+- (BOOL)moveVectorTreeItem:(long long)layerId group:(NSArray<NSNumber*>*)path from:(uint32_t)from to:(uint32_t)to;
 - (BOOL)editVectorGroup:(long long)layerId group:(uint32_t)group field:(uint32_t)field values:(NSArray<NSNumber*>*)values;
 - (BOOL)renameVectorGroup:(long long)layerId group:(uint32_t)group name:(NSString*)name;
 - (int32_t)addVectorGroup:(long long)layerId kind:(uint32_t)kind;
@@ -1280,6 +1405,19 @@ NS_SWIFT_NAME(AureaEngine)
 - (int32_t)addVectorPath:(long long)layerId group:(uint32_t)group kind:(uint32_t)kind;
 - (BOOL)removeVectorPath:(long long)layerId group:(uint32_t)group path:(uint32_t)path;
 - (NSArray<NSNumber*>*)vectorPath:(long long)layerId group:(uint32_t)group path:(uint32_t)path;
+/// Pontos do vetor 3D no palco (Engine::vector_path_stage_points): [nº, 3D, fechado] + 9 por ponto
+/// (x, y, visível; entrada; saída) em px da composição. Par do `vectorPathStagePoints` do AureaEngine.kt.
+- (NSArray<NSNumber*>*)vectorPathStagePoints:(long long)layerId group:(uint32_t)group path:(uint32_t)path
+    NS_SWIFT_NAME(vectorPathStagePoints(_:group:path:));
+/// Composição → grupo pelo plano da camada (raio × plano). Vazio = de lado ou atrás da câmera.
+- (NSArray<NSNumber*>*)vectorPathUnproject:(long long)layerId group:(uint32_t)group x:(float)x y:(float)y
+    NS_SWIFT_NAME(vectorPathUnproject(_:group:x:y:));
+/// Arrasto no palco (kind 0 pontos, 1 alça de entrada, 2 de saída) de from a to (px da composição) no
+/// plano da camada; locks: bit0 ângulo, bit1 comprimento. −1 = recusado. Par do `dragVectorPathOnStage`.
+- (int32_t)dragVectorPathOnStage:(long long)layerId group:(uint32_t)group path:(uint32_t)path kind:(uint32_t)kind
+                          points:(NSArray<NSNumber*>*)points fromX:(float)fromX fromY:(float)fromY toX:(float)toX toY:(float)toY
+                           locks:(uint32_t)locks continuing:(BOOL)continuing
+    NS_SWIFT_NAME(dragVectorPathOnStage(_:group:path:kind:points:fromX:fromY:toX:toY:locks:continuing:));
 - (BOOL)setVectorPath:(long long)layerId group:(uint32_t)group path:(uint32_t)path values:(NSArray<NSNumber*>*)values continuing:(BOOL)continuing;
 - (BOOL)keyVectorPath:(long long)layerId group:(uint32_t)group path:(uint32_t)path;
 - (BOOL)makeVectorPathEditable:(long long)layerId group:(uint32_t)group path:(uint32_t)path NS_SWIFT_NAME(makeVectorPathEditable(_:group:path:));
@@ -1355,6 +1493,13 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)clearTextSpans:(long long)layerId start:(uint32_t)start end:(uint32_t)end;
 - (BOOL)setText3DColor:(long long)layerId region:(uint32_t)region values:(NSArray<NSNumber*>*)values;
 - (BOOL)applyText3DPreset:(long long)layerId preset:(uint32_t)preset;
+/// 0.5.4 Cartoon: contorno no cabeçote [largura px, R, G, B sRGB, ◆ largura, ◆ cor] (◆: 0 não,
+/// 1 animada, 2 keyframe aqui). Vazio = não é texto Cartoon (Engine::query_text3d_outline).
+- (NSArray<NSNumber*>*)text3DOutline:(long long)layerId;
+/// `param` 0 largura (px da composição), 1..3 cor sRGB: com ◆ na trilha, o keyframe no cabeçote.
+- (BOOL)setText3DOutline:(long long)layerId param:(uint32_t)param value:(float)value;
+/// ◆ da largura (0) ou da cor (1) do contorno.
+- (BOOL)toggleText3DOutlineKey:(long long)layerId group:(uint32_t)group;
 /// Animação de texto 3D: 3 modos (entrada, saída, loop) × 5 floats — preset (−1
 /// nenhum), unidade (1 letra, 2 palavra, 3 linha), duração (s), atraso (ms),
 /// unidades do texto. Vazio = a camada não é texto 3D.
@@ -1363,6 +1508,8 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)applyText3DAnim:(long long)layerId preset:(int32_t)preset mode:(uint32_t)mode unit:(uint32_t)unit
                duration:(float)duration stagger:(float)stagger;
 - (NSArray<NSNumber*>*)modelShadows:(long long)layerId;
+- (BOOL)modelUnlitColors:(long long)layerId;
+- (BOOL)setModelUnlitColors:(long long)layerId enabled:(BOOL)enabled;
 - (BOOL)setModelShadows:(long long)layerId cast:(BOOL)cast receive:(BOOL)receive;
 /// Mostrar interior (dupla face) do objeto 3D: 1 mostra, 0 não, −1 não é objeto 3D.
 - (int32_t)modelInterior:(long long)layerId;
@@ -1373,6 +1520,38 @@ NS_SWIFT_NAME(AureaEngine)
 - (nullable NSData*)materialPreview:(long long)layerId material:(uint32_t)material size:(uint32_t)size;
 /// A bola de um material pronto do texto 3D (0..6), no mesmo formato.
 - (nullable NSData*)text3DPresetPreview:(uint32_t)preset size:(uint32_t)size;
+/// PAINEL DO MODELO 3D (EngineModelPanel.cpp; par do AureaEngine.kt). Clipe de animação
+/// do arquivo: −1 = pose parada; nomes vazios = a UI numera.
+- (NSArray<NSString*>*)modelAnimationClips:(long long)layerId;
+- (int32_t)modelAnimationClip:(long long)layerId;
+- (BOOL)setModelAnimationClip:(long long)layerId clip:(int32_t)clip;
+/// Animação: `param` 0 Evolução (0..1; negativo = toca sozinho), 1 Repetir (0/1), 2 Velocidade
+/// (com ◆, vira o keyframe no cabeçote); v76: 3 Começar em (0..1), 4 De trás para frente, 5 Ida e volta.
+- (BOOL)setModelAnimationParam:(long long)layerId param:(uint32_t)param value:(float)value;
+/// ◆ da Evolução no cabeçote (liga/desliga), um passo de desfazer.
+- (BOOL)toggleModelAnimationKey:(long long)layerId;
+/// v76: ◆ de um parâmetro da Animação (0 Evolução, 2 Velocidade), um passo de desfazer.
+- (BOOL)toggleModelAnimationParamKey:(long long)layerId param:(uint32_t)param;
+/// [clipe, duração s, evolução parada (−1), evolução no cabeçote, repetir, velocidade,
+/// tem keyframe, keyframe aqui, (v76) começar em, de trás para frente, ida e volta,
+/// velocidade tem keyframe, keyframe de velocidade aqui, velocidade no cabeçote];
+/// vazio = não é modelo 3D.
+- (NSArray<NSNumber*>*)modelAnimation:(long long)layerId;
+/// v76: posição do modelo — 0 assentar no chão, 1 centralizar, 2 ajustar à tela (um passo de desfazer).
+- (BOOL)placeModelLayer:(long long)layerId mode:(uint32_t)mode;
+- (BOOL)resetLayerPosition:(long long)layerId;
+/// v76: emissão do material no cabeçote {R, G, B lineares, força}; `UInt32.max` = o modelo inteiro.
+- (NSArray<NSNumber*>*)materialEmission:(long long)layerId material:(uint32_t)material;
+/// Visual do modelo inteiro: 0 Original, 1 Plástico, 2 Fosco, 3 Metal, 4 Cromo, 5 Ouro, 6 Vidro, 7 Neon (v76).
+- (BOOL)applyModelMaterialPreset:(long long)layerId preset:(uint32_t)preset;
+/// O visual que o modelo mostra (−1 = ajustado à mão).
+- (int32_t)modelMaterialPreset:(long long)layerId;
+/// A bola do visual `preset` neste modelo (RGBA8 sRGB, alfa reto). Fora da main thread.
+- (nullable NSData*)modelMaterialPresetPreview:(long long)layerId preset:(uint32_t)preset size:(uint32_t)size;
+/// ◆ dos canais `paramMask` (bits R, G, B, opacidade, metal, rugosidade; v76: 6..8 cor da emissão,
+/// 9 força da emissão) do material
+/// (`UInt32.max` = o modelo inteiro), num passo de desfazer.
+- (BOOL)toggleMaterialKeys:(long long)layerId material:(uint32_t)material paramMask:(uint32_t)paramMask;
 /// 0.3.6 Textura do material (EngineMedia.cpp): cobre o material com uma imagem
 /// (arquivo) ou com uma camada da composição; cada troca é um passo de desfazer.
 - (BOOL)setMaterialTextureImage:(long long)layerId material:(uint32_t)material path:(NSString*)path;
@@ -1484,7 +1663,7 @@ NS_SWIFT_NAME(AureaEngine)
 - (void)setRgbTimeForLayer:(long long)layerId delay:(float)delay;
 - (void)setMotionBlur:(BOOL)on forLayer:(long long)layerId;
 - (void)setTransitionForLayer:(long long)layerId out:(BOOL)out type:(uint32_t)type frames:(uint32_t)frames;
-- (void)setTrackMatteForLayer:(long long)layerId matte:(long long)matteLayerId mode:(uint32_t)mode;
+- (BOOL)setTrackMatteForLayer:(long long)layerId matte:(long long)matteLayerId mode:(uint32_t)mode;
 - (void)setFrameBlendForLayer:(long long)layerId mode:(uint32_t)mode;
 /// Ao contrário do Remapear tempo: espelha a curva no clipe (liga se preciso).
 - (BOOL)reverseTimeRemapForLayer:(long long)layerId NS_SWIFT_NAME(reverseTimeRemap(forLayer:));
@@ -1655,6 +1834,13 @@ NS_SWIFT_NAME(AureaEngine)
 /// com os que falharam antes), para o log e o diagnóstico do relato de bug.
 /// Vazio = nenhum export neste processo. Mesmo texto do Android.
 + (NSString*)lastExportEncoderPath;
+/// 0.5.3 (P2-1): a memória da escada de encoders entre aberturas do app
+/// (FFmpegExportSink.hpp): o degrau que falhou duas vezes é pulado, o encoder
+/// que descartou quadros vai em taxa constante. `identity` = aparelho + iOS +
+/// build do app; outra identidade começa do zero. Mesma regra do Android.
++ (void)configureExportRungMemory:(NSString*)path identity:(NSString*)identity;
+/// O que essa memória guarda, uma nota por linha (relato local).
++ (NSString*)exportRungMemory;
 /// A escada de tentativas do export (export/ExportAttempts.hpp): o próximo
 /// degrau depois de uma falha. 0 = nada mais ajuda; bit 0x100 = esperar e
 /// refazer o mesmo degrau. A mesma regra do Android.
@@ -1717,6 +1903,29 @@ NS_SWIFT_NAME(AureaEngine)
 + (void)hyperSetModelDirectory:(NSString*)path NS_SWIFT_NAME(hyperSetModelDirectory(_:));
 /// [detector de rostos registrado, modelo de rostos (gfpgan-v1.4) presente e conferido].
 + (NSArray<NSNumber*>*)hyperFaceStatus;
+/// Classificação de acesso do catálogo comum às duas plataformas.
++ (BOOL)effectRequiresHyper:(uint32_t)typeId NS_SWIFT_NAME(effectRequiresHyper(_:));
+/// 1.0.2: uma opção paga de um efeito grátis (Flow Retime › Neural (IA)); só o AureaHyper libera.
++ (BOOL)effectOptionRequiresHyper:(uint32_t)typeId param:(uint32_t)paramIndex value:(float)value NS_SWIFT_NAME(effectOptionRequiresHyper(_:param:value:));
+/// 0.5.4: criar texto 3D pede o mesmo acesso (hyper::text3d_requires_access).
++ (BOOL)text3DRequiresHyper NS_SWIFT_NAME(text3DRequiresHyper());
+/// 16/11/2026: assinaturas mensais. A assinatura avulsa que libera o efeito pago
+/// (hyper::effect_product_id); nil = grátis ou só no AureaHyper.
++ (nullable NSString*)effectProductId:(uint32_t)typeId NS_SWIFT_NAME(effectProductId(_:));
+/// A assinatura avulsa do Texto 3D (hyper::text3d_product_id).
++ (NSString*)text3DProductId NS_SWIFT_NAME(text3DProductId());
+/// A assinatura que libera tudo (hyper::kHyperSubscriptionId).
++ (NSString*)hyperSubscriptionId NS_SWIFT_NAME(hyperSubscriptionId());
+/// Tudo o que o app reconhece (restaurar): os 3 planos do AureaHyper, depois cada avulso legado (hyper::subscription_product_ids).
++ (NSArray<NSString*>*)subscriptionProductIds NS_SWIFT_NAME(subscriptionProductIds());
+/// 1.0.9: os planos do AureaHyper à venda, na ordem da tela: semanal, mensal, anual (hyper::hyper_plans_on_sale).
++ (NSArray<NSString*>*)hyperPlansOnSale NS_SWIFT_NAME(hyperPlansOnSale());
+/// 1.0.9: "economize N%" do anual contra um ano do plano curto mais barato
+/// (preços da loja em micros, mesma moeda; 0 = sem selo). hyper::hyper_annual_savings_percent.
++ (int32_t)hyperAnnualSavingsPercentWeekly:(int64_t)weeklyMicros monthly:(int64_t)monthlyMicros annual:(int64_t)annualMicros
+    NS_SWIFT_NAME(hyperAnnualSavingsPercent(weekly:monthly:annual:));
+/// A regra única de acesso (hyper::has_access); `item` nil = item só do AureaHyper.
++ (BOOL)hasPaidAccess:(NSArray<NSString*>*)owned item:(nullable NSString*)item NS_SWIFT_NAME(hasPaidAccess(_:item:));
 /// O detector de rostos da plataforma (Vision, HyperPlatform.swift) para a
 /// etapa Face. O bloco roda na thread do grafo com um quadro R'G'B' 8 bits
 /// (`rgb` vale só durante a chamada) e devolve 17 números por rosto: x, y,

@@ -36,6 +36,23 @@ __asm__(
     AUREA_CLICK_LABEL("aurea_roto_click_decoder_param")
     ".incbin \"@AI_ROTO_CLICK_DECODER_PARAM@\"\n"
     ".byte 0\n"
+    ".p2align 4\n"
+    AUREA_CLICK_LABEL("aurea_roto_mem_encoder_weights")
+    ".incbin \"@AI_ROTO_MEM_ENC_BIN@\"\n"
+    ".p2align 4\n"
+    AUREA_CLICK_LABEL("aurea_roto_mem_encoder_param")
+    ".incbin \"@AI_ROTO_MEM_ENC_PARAM@\"\n"
+    ".byte 0\n"
+    ".p2align 4\n"
+    AUREA_CLICK_LABEL("aurea_roto_mem_attention_weights")
+    ".incbin \"@AI_ROTO_MEM_ATTN_BIN@\"\n"
+    ".p2align 4\n"
+    AUREA_CLICK_LABEL("aurea_roto_mem_attention_param")
+    ".incbin \"@AI_ROTO_MEM_ATTN_PARAM@\"\n"
+    ".byte 0\n"
+    ".p2align 4\n"
+    AUREA_CLICK_LABEL("aurea_roto_mem_tables")
+    ".incbin \"@AI_ROTO_MEM_TABLES@\"\n"
     ".text\n");
 
 extern "C" const unsigned char aurea_roto_click_encoder_bin[];
@@ -44,7 +61,18 @@ extern "C" const unsigned char aurea_roto_click_prompt[];
 extern "C" const char aurea_roto_click_encoder_param[];
 extern "C" const char aurea_roto_click_decoder_param[];
 
+extern "C" const unsigned char aurea_roto_mem_encoder_weights[];
+extern "C" const char aurea_roto_mem_encoder_param[];
+extern "C" const unsigned char aurea_roto_mem_attention_weights[];
+extern "C" const char aurea_roto_mem_attention_param[];
+extern "C" const unsigned char aurea_roto_mem_tables[];
+
 namespace aurea::ai::embedded {
+const unsigned char* roto_mem_encoder_weights() { return aurea_roto_mem_encoder_weights; }
+const char* roto_mem_encoder_param() { return aurea_roto_mem_encoder_param; }
+const unsigned char* roto_mem_attention_weights() { return aurea_roto_mem_attention_weights; }
+const char* roto_mem_attention_param() { return aurea_roto_mem_attention_param; }
+const unsigned char* roto_mem_tables() { return aurea_roto_mem_tables; }
 const unsigned char* roto_click_encoder_weights() { return aurea_roto_click_encoder_bin; }
 const char* roto_click_encoder_param() { return aurea_roto_click_encoder_param; }
 const unsigned char* roto_click_decoder_weights() { return aurea_roto_click_decoder_bin; }

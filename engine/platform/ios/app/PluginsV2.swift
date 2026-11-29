@@ -129,7 +129,7 @@ private func pv2Texts(_ any: Any?) -> [String: String] {
     return out
 }
 
-private func pv2Places(_ any: Any?) -> Set<String> { Set((any as? [String]) ?? []) }
+private func pv2Places(_ value: Any?) -> Set<String> { Set((value as? [String]) ?? []) }
 
 private func pv2Control(_ c: [String: Any]) -> PluginV2Control {
     PluginV2Control(
@@ -439,7 +439,9 @@ final class PluginRuntime: ObservableObject {
                     self.pendingInstall = PluginPendingInstall(path: temp.path, info: info)
                 } else {
                     try? fm.removeItem(at: temp)
-                    model.toast = AureaText.t("pv2_inspect_failed", (info?["error"] as? String) ?? "")
+                    let detail = (info?["error"] as? String) ?? ""
+                    self.alert = AureaText.t("pv2_inspect_failed", detail.isEmpty ? AureaText.t("msg_nao_consegui_ler_esse_arquivo") : detail)
+                    self.nextEmbedded()
                 }
             }
         }
@@ -464,7 +466,8 @@ final class PluginRuntime: ObservableObject {
                     self.states[id] = nil
                     self.errors[id] = nil
                 } else {
-                    model.toast = AureaText.t("plug_failed", raw.hasPrefix("error:") ? String(raw.dropFirst(6)) : raw)
+                    let detail = raw.hasPrefix("error:") ? String(raw.dropFirst(6)) : raw
+                    self.alert = AureaText.t("plug_failed", detail.isEmpty ? AureaText.t("msg_nao_consegui_ler_esse_arquivo") : detail)
                 }
                 self.nextEmbedded()
             }
@@ -624,12 +627,12 @@ private struct PluginNodeView: View {
     let busy: Bool
     let parentEnabled: Bool
     let tag: String
-    @State private var open: Bool?
+    @State private var expanded: Bool?
     @State private var tab = 0
 
     private var disabled: Set<String> { Set(state["disabled"] as? [String] ?? []) }
     private var enabled: Bool { parentEnabled && !busy && !disabled.contains(control.id) }
-    private var isOpen: Bool { open ?? !control.collapsed }
+    private var isOpen: Bool { expanded ?? !control.collapsed }
 
     private func labelOf(_ c: PluginV2Control) -> String {
         let override = (state["labels"] as? [String: Any])?[c.id] as? String
@@ -667,7 +670,7 @@ private struct PluginNodeView: View {
             .accessibilityElement(children: .contain)
         case "section":
             VStack(alignment: .leading, spacing: 0) {
-                Button { open = !isOpen } label: {
+                Button { expanded = !isOpen } label: {
                     HStack {
                         Text(labelOf(control)).font(.aurea(size: 14, weight: .semibold))
                         Spacer()
@@ -755,13 +758,12 @@ private struct PluginControlView: View {
             let shown = live ?? stored
             VStack(spacing: 4) {
                 header(pv2Number(shown, c.step) + (c.unit.isEmpty ? "" : " \(c.unit)"))
-                Slider(value: Binding(get: { shown }, set: { live = $0 }), in: c.min...max(c.max, c.min + 0.0001),
-                       step: c.step > 0 ? c.step : (c.max - c.min) / 1000,
-                       onEditingChanged: { editing in
-                           if !editing, let v = live { runtime.event(pluginId, c.id, "change", v); live = nil }
-                       })
-                .tint(AureaColors.accent)
-                .accessibilityLabel(label)
+                // 1.0.8: o slider é a régua de faixa fechada (par do `AureaSlider` do PluginUi.kt).
+                AureaSlider(value: Float(shown), min: Float(c.min), max: Float(max(c.max, c.min + 0.0001)),
+                            origin: Float(c.min), step: Float(c.step), enabled: enabled,
+                            accessibilityLabel: label, accessibilityValue: pv2Number(shown, c.step),
+                            onBegin: {}, onValue: { live = Double($0) },
+                            onEnd: { if let v = live { runtime.event(pluginId, c.id, "change", v); live = nil } })
             }
         case "ruler":
             let stored = (values[c.id] as? NSNumber)?.doubleValue ?? 0
@@ -902,6 +904,7 @@ private struct PluginControlView: View {
 
 /// O painel aberto no editor, por cima da zona inferior, na moldura comum (EditorView).
 struct PluginEditorPanelHost: View {
+    var inScene = false
     @ObservedObject private var runtime = PluginRuntime.shared
 
     var body: some View {
@@ -909,8 +912,8 @@ struct PluginEditorPanelHost: View {
             PluginOverlays()
             if let open = runtime.editorPanel,
                let plugin = runtime.active.first(where: { $0.id == open.plugin }),
-               let panel = plugin.panels.first(where: { $0.id == open.panel }) {
-                if panel.placement.contains("editor.fullscreen") && !panel.placement.contains("editor.panel") {
+               let panel = plugin.panels.first(where: { $0.id == open.panel && visible($0) }) {
+                if !inScene && panel.placement.contains("editor.fullscreen") && !panel.placement.contains("editor.panel") {
                     PluginFullscreenPanel(plugin: plugin, panel: panel)
                 } else {
                 PanelFrame(rail: PanelRail(onBack: { runtime.editorPanel = nil }, supportsAnimation: false)) {
@@ -930,10 +933,64 @@ struct PluginEditorPanelHost: View {
                 }
             }
         }
+        .onChange(of: inScene) { _ in
+            guard let open = runtime.editorPanel, let plugin = runtime.plugin(open.plugin),
+                  let panel = plugin.panels.first(where: { $0.id == open.panel }), !visible(panel) else { return }
+            runtime.editorPanel = nil
+        }
         // Quinze segundos de editor de pé: esta abertura não foi uma queda (modo seguro).
         .task {
             try? await Task.sleep(nanoseconds: 15_000_000_000)
             if !Task.isCancelled { runtime.markHealthy() }
+        }
+    }
+
+    private func visible(_ panel: PluginV2Panel) -> Bool {
+        inScene ? panel.placement.contains("scene.panel")
+            : panel.placement.contains("editor.panel") || panel.placement.contains("editor.fullscreen")
+    }
+}
+
+@MainActor
+struct ScenePluginMenuItems: View {
+    @EnvironmentObject private var model: AureaModel
+    @ObservedObject private var runtime = PluginRuntime.shared
+    var onShader: (UInt32) -> Void
+
+    private var hasLayer: Bool { model.selection.count == 1 && model.selectedLayer != nil }
+    private var canApplyShader: Bool {
+        guard hasLayer, let layer = model.selectedLayer, !layer.locked else { return false }
+        return [1, 2, 4, 5, 7, 10, 11, 12].contains(layer.kind)
+    }
+
+    var body: some View {
+        Button(AureaText.t("plug_install")) {
+            DocumentImportPicker.present(types: [UTType(filenameExtension: "aureaplugin") ?? .data, .zip, .data]) { urls in
+                if let url = urls?.first { PluginRuntime.shared.beginInstall(url) }
+            }
+        }.disabled(model.importingMedia).accessibilityIdentifier("scene.plugins.install")
+
+        ForEach(runtime.active) { plugin in
+            let actions = plugin.actions.filter { $0.placement.contains("scene.menu") }
+            let linked = Set(actions.map(\.panel))
+            let enabled = !runtime.busy.contains(plugin.id)
+            ForEach(plugin.panels.filter { $0.placement.contains("scene.panel") && !linked.contains($0.id) }, id: \.id) { panel in
+                Button(pv2Pick(panel.title, runtime.locale)) {
+                    if model.status.playing != 0 { model.playPause() }
+                    runtime.openPanel(plugin.id, panel.id)
+                }.disabled(!enabled).accessibilityIdentifier("scene.plugin.panel.\(plugin.id).\(panel.id)")
+            }
+            ForEach(actions, id: \.id) { action in
+                Button(pv2Pick(action.title, runtime.locale)) {
+                    if model.status.playing != 0 { model.playPause() }
+                    runtime.runAction(plugin.id, action)
+                }.disabled(!enabled || (action.needsLayer && !hasLayer))
+                 .accessibilityIdentifier("scene.plugin.action.\(plugin.id).\(action.id)")
+            }
+            if let shader = model.plugins.first(where: { $0.id == plugin.id && $0.scene3d }) {
+                Button(pv2Pick(shader.names, runtime.locale)) { onShader(shader.effectTypeId) }
+                    .disabled(!canApplyShader).accessibilityIdentifier("scene.plugin.shader.\(plugin.id)")
+            }
         }
     }
 }
@@ -1082,7 +1139,8 @@ struct GradientParamEditor: View {
     @State private var stops: [Float] = []
     @State private var selected = 0
     @State private var grabbed: Int?
-    @State private var dragged = false
+    @GestureState private var barDragActive = false
+    @State private var barScrollGesture = false
     @State private var gesturing = false
     private let inset: CGFloat = 14
     private let gap: Float = 0.001
@@ -1153,33 +1211,50 @@ struct GradientParamEditor: View {
         }
         .frame(width: width, height: 44, alignment: .leading)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+        .simultaneousGesture(SpatialTapGesture().onEnded { touch in
             guard !locked else { return }
-            if grabbed == nil {
-                let x = g.startLocation.x
-                let nearest = (0..<count).min { abs(inset + CGFloat(stops[$0 * 5]) * usable - x) < abs(inset + CGFloat(stops[$1 * 5]) * usable - x) } ?? 0
-                if abs(inset + CGFloat(stops[nearest * 5]) * usable - x) <= 24 {
-                    grabbed = nearest
-                } else if count < maxStops {
-                    grabbed = insert(toT(x))
-                    dragged = true
-                } else {
-                    return
-                }
-                selected = grabbed ?? 0
+            if let stop = selectStop(at: touch.location.x, usable: usable, position: toT) {
+                selected = stop.index
+                if stop.inserted { commit() }
             }
-            if let index = grabbed, abs(g.translation.width) > 1 {
-                move(index, toT(g.location.x))
-                dragged = true
-            }
-        }.onEnded { _ in
-            if dragged { commit() }
-            grabbed = nil
-            dragged = false
         })
+        .simultaneousGesture(DragGesture(minimumDistance: FxParamMath.TOUCH_SLOP)
+            .updating($barDragActive) { _, active, _ in active = true }
+            .onChanged { gesture in
+                guard !locked, !barScrollGesture else { return }
+                if grabbed == nil {
+                    if abs(gesture.translation.width) <= abs(gesture.translation.height) {
+                        barScrollGesture = true
+                        return
+                    }
+                    guard let stop = selectStop(at: gesture.startLocation.x, usable: usable, position: toT) else { return }
+                    grabbed = stop.index
+                    selected = stop.index
+                }
+                if let index = grabbed { move(index, toT(gesture.location.x)) }
+            }.onEnded { _ in
+                if grabbed != nil { commit() }
+                grabbed = nil
+                barScrollGesture = false
+            })
+        .onChange(of: barDragActive) { active in
+            guard !active else { return }
+            DispatchQueue.main.async {
+                barScrollGesture = false
+                if grabbed != nil { grabbed = nil; reload() }
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityIdentifier("fx.gradient.bar")
+    }
+
+    private func selectStop(at x: CGFloat, usable: CGFloat, position: (CGFloat) -> Float) -> (index: Int, inserted: Bool)? {
+        guard let nearest = (0..<count).min(by: {
+            abs(inset + CGFloat(stops[$0 * 5]) * usable - x) < abs(inset + CGFloat(stops[$1 * 5]) * usable - x)
+        }) else { return nil }
+        if abs(inset + CGFloat(stops[nearest * 5]) * usable - x) <= 24 { return (nearest, false) }
+        return count < maxStops ? (insert(position(x)), true) : nil
     }
 
     var body: some View {
@@ -1209,13 +1284,12 @@ struct GradientParamEditor: View {
                 }
                 HStack(spacing: 8) {
                     Text(AureaText.t("plugv3_gradient_position")).font(.aurea(size: 13))
-                    Slider(value: Binding(get: { Double(stops[min(selected, count - 1) * 5]) }, set: { move(selected, Float($0)) }), in: 0...1, onEditingChanged: { editing in
-                        gesturing = editing
-                        if !editing { commit() }
-                    })
-                    .tint(AureaColors.accent)
-                    .disabled(locked)
-                    .accessibilityLabel(AureaText.t("plugv3_gradient_position"))
+                    // 1.0.8: a posição da parada é a régua de faixa fechada (par do GradientParamEditor.kt).
+                    AureaSlider(value: stops[min(selected, count - 1) * 5], min: 0, max: 1, origin: 0, step: 0, enabled: !locked,
+                                accessibilityLabel: AureaText.t("plugv3_gradient_position"),
+                                accessibilityValue: "\(Int((stops[min(selected, count - 1) * 5] * 100).rounded())) %",
+                                onBegin: { gesturing = true }, onValue: { move(selected, $0) },
+                                onEnd: { gesturing = false; commit() })
                     Text("\(Int((stops[min(selected, count - 1) * 5] * 100).rounded())) %").font(.aurea(size: 13))
                     if count > 2 {
                         Button { removeSelected() } label: {
@@ -1239,10 +1313,14 @@ struct GradientParamEditor: View {
 /// Alertas, console e consentimento pedidos pelos plugins.
 struct PluginOverlays: View {
     @ObservedObject private var runtime = PluginRuntime.shared
+    /// 1.0.6: o título do alerta fica no último texto: `runtime.alert ?? ""` virava "" no
+    /// fechamento e mudava o alerta ainda na tela (o UIKit aborta nisso).
+    @State private var alertTitle = ""
 
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
-            .alert(runtime.alert ?? "", isPresented: Binding(get: { runtime.alert != nil }, set: { if !$0 { runtime.alert = nil } })) {
+            .onReceive(runtime.$alert) { next in if let next, next != alertTitle { alertTitle = next } }
+            .alert(alertTitle, isPresented: Binding(get: { runtime.alert != nil }, set: { if !$0 { runtime.alert = nil } })) {
                 Button(AureaText.t("common_ok"), role: .cancel) { runtime.alert = nil }
             }
             .sheet(isPresented: Binding(get: { runtime.console != nil }, set: { if !$0 { runtime.console = nil } })) {

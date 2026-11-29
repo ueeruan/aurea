@@ -4,6 +4,7 @@
 #include "aurea/audio/Audio.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -63,12 +64,25 @@ struct Kernel {
     f64 step = -1.0;
     i32 half = 0;
     i32 taps = 0;
+    u64 lastUsed = 0;
     std::vector<f32> table;   ///< (kPhases + 1) × taps
 };
 
 const Kernel& kernel_for(f64 step) {
-    thread_local Kernel k;
-    if (k.step == step) return k;
+    // A retimed mix can alternate rates and source sample rates on every
+    // block. Retain a few recent tables rather than rebuilding each time.
+    thread_local std::array<Kernel, 4> kernels;
+    thread_local u64 use = 0;
+    Kernel* oldest = &kernels.front();
+    for (auto& entry : kernels) {
+        if (entry.step == step) {
+            entry.lastUsed = ++use;
+            return entry;
+        }
+        if (entry.lastUsed < oldest->lastUsed) oldest = &entry;
+    }
+    Kernel& k = *oldest;
+    k.lastUsed = ++use;
     k.step = step;
     k.half = resample_half_width(step);
     k.taps = 2 * k.half;

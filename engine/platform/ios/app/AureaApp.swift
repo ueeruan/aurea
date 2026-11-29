@@ -14,11 +14,18 @@ struct AureaApp: App {
     /// A conta opcional, compartilhada com a Home.
     @StateObject private var conta = ContaModel()
     @Environment(\.scenePhase) private var scenePhase
+    /// AureaMCP fora do app (18/11/2026): token APNs e as respostas às notificações do agente.
+    @UIApplicationDelegateAdaptor(AureaAppDelegate.self) private var appDelegate
 
     init() {
         // Antes de qualquer tela: a pilha de um crash precisa ser gravada mesmo
         // que ele aconteça no primeiro quadro (CrashReporter.swift).
         CrashReporter.shared.instalar()
+        // 1.0.8 ("desci até o fim e não consigo apertar nada"): o quique no fim de
+        // uma rolagem conta como rolagem em curso e o toque seguinte só a parava;
+        // subir "pesado" era o quique voltando. Sem quique nas listas do app
+        // (a Comunidade religa para o puxar-para-atualizar: `ScrollBounceProbe`).
+        UIScrollView.appearance().bounces = false
     }
 
     var body: some Scene {
@@ -45,13 +52,17 @@ struct AureaApp: App {
                 // AUREA: barra de status e controles do sistema no modo escuro.
                 .preferredColorScheme(.dark)
                 .onAppear {
+                    // 1.0.6: os relatórios pendentes saem ANTES de ligar o motor — um crash
+                    // que se repete em toda abertura não pode impedir o envio do anterior.
+                    // Relatórios de crash só saem com conta: o cadastro avisa do envio antes.
+                    if conta.logado { CrashReporter.shared.enviarPendentes(sessao: conta.sessao()) }
                     model.start()
                     // 0.3.2: config remota assinada (atualização obrigatória, política do AureaHyper, aviso).
                     AppConfigStore.shared.refresh(force: true)
+                    // Assinaturas (16/11/2026): renovações e compras de fora do app chegam por Transaction.updates.
+                    AureaSubscriptions.shared.startListening()
                     // Número de cadastrados + revalidação (com rede; offline, segue dentro).
                     conta.aoAbrir()
-                    // Relatórios de crash só saem com conta: o cadastro avisa do envio antes.
-                    if conta.logado { CrashReporter.shared.enviarPendentes(sessao: conta.sessao()) }
 #if DEBUG
                     model.prepareParityCapture()
 #endif
@@ -66,11 +77,12 @@ struct AureaApp: App {
                 .onOpenURL { url in
                     // 0.4.1: a volta da folha do Google (GoogleLogin.swift) não é projeto.
                     if GoogleLogin.tratar(url) { return }
+                    // AureaMCP: aurea://mcp/pair?code=… (página de autorização do agente) abre o AureaMCP com o código.
+                    if AureaMcpClient.shared.openPairLink(url) { return }
                     openProjectFileFromOutside(url)
                 }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { AureaAds.start() }   // anúncios: uma vez (o manager ignora as repetidas)
             // O motor tem uma thread de render e decoders de hardware: em
             // segundo plano ele PAUSA e devolve os decoders ao sistema. O
             // projeto fica intacto (é o `Engine::suspend`).
@@ -104,6 +116,15 @@ struct AureaApp: App {
         // O que o sistema copiou para Documents/Inbox sai depois de importado.
         let inbox = file.path.hasPrefix(documents.appendingPathComponent("Inbox", isDirectory: true).path + "/")
         let model = self.model
+        // 1.0.8 (par do EditorStore.openExternalFile): projeto do After Effects
+        // (.aep/.aet, .rar, .zip com .aep) vai para a importação do AE; o
+        // conteúdo decide, não só o nome.
+        if AureaModel.isAeProjectSource(url) {
+            model.importHomeAeProject(url, fromOutside: true) {
+                if inbox { try? FileManager.default.removeItem(at: url) }
+            }
+            return
+        }
         model.importProjectFile(url) {
             model.refreshProjectList()
             if inbox { try? FileManager.default.removeItem(at: url) }
@@ -208,7 +229,19 @@ private struct CreatorWelcome<Content: View>: View {
     /// Versão do texto de privacidade/termos aceito (o build em que mudou).
     static var currentConsent: Int { 2181 }
     @AppStorage("consentVersion") private var consentVersion = 0
-    @AppStorage("creatorWelcomeOpened") private var opened = 0
+    @AppStorage("creatorWelcomeOpened") private var openedOld = 0
+    /// 0.5.4 (pedido do dono, 14/11/2026): a tela "siga" volta para TODOS, mesmo quem já
+    /// seguiu, agora com os perfis do Aurea. Subir `currentSocial` faz ela aparecer de novo.
+    static var currentSocial: Int { 54 }
+    @AppStorage("socialVersion") private var socialVersion = 0
+    @AppStorage("socialOpened54") private var opened = 0
+    private static var profiles: [(String, String)] { [
+        ("TikTok @ruanzitwo", "https://www.tiktok.com/@ruanzitwo"),
+        ("Instagram @ofruanzitwo", "https://www.instagram.com/ofruanzitwo/"),
+        ("Instagram @aureaediting", "https://www.instagram.com/aureaediting/"),
+        ("TikTok @aurea.video", "https://www.tiktok.com/@aurea.video"),
+    ] }
+    private var allOpened: Int { (1 << Self.profiles.count) - 1 }
     @Environment(\.openURL) private var openURL
     @State private var failed = false
     @ViewBuilder var content: () -> Content
@@ -239,15 +272,22 @@ private struct CreatorWelcome<Content: View>: View {
                     .accessibilityIdentifier("welcome.consent.accept")
             }.padding(24).background(Color.black)
         }
-        else if opened == 3 || testing { content() }
+        else if socialVersion >= Self.currentSocial || testing { content() }
         else {
+            // App Store: abrir perfis não pode ser condição para usar o app (diretriz da loja);
+            // a tela aparece para todos, com "Continuar".
             VStack(alignment: .leading, spacing: 20) {
                 Text(AureaText.t("social_title")).font(.title)
-                Text(AureaText.t("social_body"))
-                profile("TikTok @ruanzitwo", "https://www.tiktok.com/@ruanzitwo", bit: 1)
-                profile("Instagram @ofruanzitwo", "https://www.instagram.com/ofruanzitwo/", bit: 2)
+                Text(AureaText.t("social_body_054_store"))
+                ForEach(Array(Self.profiles.enumerated()), id: \.offset) { i, p in
+                    profile(p.0, p.1, bit: 1 << i)
+                }
                 if failed { Text(AureaText.t("social_open_error")).foregroundStyle(.red) }
+                Button(AureaText.t("social_continue")) { socialVersion = Self.currentSocial }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityIdentifier("welcome.social.continue")
             }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black)
+            .onChange(of: opened) { value in if value == allOpened { socialVersion = Self.currentSocial } }
         }
     }
     private func profile(_ title: String, _ address: String, bit: Int) -> some View {

@@ -13,6 +13,7 @@
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/export/ImageEncode.hpp"
+#include "aurea/media/ImageResample.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -52,6 +53,45 @@ private:
     }
     SyntheticFactory& pick(const char* path) { return std::string(path).find("curto") != std::string::npos ? curto_ : longo_; }
     SyntheticFactory longo_, curto_;
+};
+
+class UpgradeClips final : public VideoSourceFactory {
+public:
+    static SyntheticConfig config(u32 width, u32 height, u32 frames, f64 tone = 440.0) {
+        SyntheticConfig c;
+        c.width = width;
+        c.height = height;
+        c.frameCount = frames;
+        c.audioRate = 48000;
+        c.audioSeconds = frames / c.fps;
+        c.audioFreq = tone;
+        return c;
+    }
+
+    bool probe(const char* path, MediaProbe& out) override { return pick(path).probe(path, out); }
+    std::unique_ptr<VideoDecoderBackend> open_video(const Asset& a, MediaPriority p) override {
+        return pick(a.sourcePath.c_str()).open_video(a, p);
+    }
+    std::unique_ptr<audio::AudioDecoderBackend> open_audio(const char* path) override {
+        return pick(path).open_audio(path);
+    }
+
+private:
+    SyntheticFactory& pick(std::string_view path) {
+        if (path.ends_with("upgrade-wrong-audio.mp4")) return wrongAudio_;
+        if (path.ends_with("upgrade-unrelated.mp4")) return unrelated_;
+        if (path.ends_with("upgrade-high.mp4")) return high_;
+        return low_;
+    }
+
+    SyntheticFactory low_{config(64, 36, 90)};
+    SyntheticFactory high_{config(128, 72, 150)};
+    SyntheticFactory wrongAudio_{config(128, 72, 150, 880.0)};
+    SyntheticFactory unrelated_{[] {
+        auto c = config(128, 72, 150);
+        c.pattern = SyntheticPattern::FrameGray;
+        return c;
+    }()};
 };
 
 struct Rig {
@@ -164,6 +204,123 @@ AUREA_TEST(ReplaceMedia, KeepsLayerStateClampsShortClipAndUndoes) {
     AUREA_CHECK(!r.e.replace_layer_image(0xDEAD, px.data(), 8, 4, "x", "x").ok());
 }
 
+AUREA_TEST(ReplaceMedia, UsesAvailableImageQuotaAndPreservesUndoOnFailure) {
+    Engine e;
+    EngineConfig config;
+    config.workerCount = 1;
+    config.disableAutosave = true;
+    config.memoryBudgetBytes = 4ull << 20;
+    AUREA_CHECK(e.initialize(config).ok());
+    AUREA_CHECK(e.new_project(800, 800, 30.0, "Memory replacement").ok());
+    std::vector<u8> original(128 * 128 * 4, 255);
+    const auto id = e.import_image(original.data(), 128, 128, "Original", "original.png");
+    AUREA_CHECK(id.ok());
+    if (!id.ok()) return;
+    auto layer = [&]() -> Layer* {
+        return e.project()->timeline().composition(e.project()->timeline().root())->layer(LayerId::unpack(*id));
+    };
+    const AssetId oldSource = layer()->source;
+    layer()->transform.position = {312, 108, 0};
+    ImagePixels replacement;
+    replacement.width = replacement.height = 800;
+    replacement.orientation = 6;
+    replacement.rgba.assign(800 * 800 * 4, 120);
+    const auto applied = e.replace_layer_image_pixels(*id, std::move(replacement), "Replacement", "replacement.png");
+    AUREA_CHECK(applied.ok());
+    if (!applied.ok()) return;
+    const auto newSource = layer()->source;
+    const auto* asset = e.project()->asset(newSource);
+    AUREA_CHECK(newSource != oldSource && asset && asset->video.width >= 512 && asset->video.width < 800);
+    AUREA_CHECK_NEAR(layer()->transform.position.x, 312.f, 0.001f);
+
+    e.project()->mark_clean();
+    const auto depth = e.history().depth();
+    const auto assets = e.project()->asset_count();
+    const std::vector<u8> tooLarge(800 * 800 * 4, 90);
+    AUREA_CHECK_EQ(e.replace_layer_image(*id, tooLarge.data(), 800, 800, "Too large", "other.png").code(),
+                   Errc::BudgetExceeded);
+    AUREA_CHECK_EQ(e.history().depth(), depth);
+    AUREA_CHECK_EQ(e.project()->asset_count(), assets);
+    AUREA_CHECK(!e.project()->dirty() && layer()->source == newSource);
+    Command undo;
+    undo.type = CommandType::Undo;
+    AUREA_CHECK(e.apply_command(undo).ok());
+    AUREA_CHECK(layer()->source == oldSource);
+}
+
+AUREA_TEST(ReplaceMedia, PaddedRowsAndRotationMatchTheOriginalPixels) {
+    constexpr u32 width = 6, height = 4;
+    constexpr usize stride = width * 4 + 8;
+    std::vector<u8> tight(width * height * 4), padded(stride * height, 13);
+    for (u32 y = 0; y < height; ++y) for (u32 x = 0; x < width; ++x) {
+        const u8 color[]{u8(19 * x), u8(51 * y), u8(7 * x + y), 255};
+        std::copy_n(color, 4, tight.data() + (y * width + x) * 4);
+        std::copy_n(color, 4, padded.data() + y * stride + x * 4);
+    }
+    for (u8 orientation = 1; orientation <= 8; ++orientation) {
+        const auto shown = image::oriented_size(width, height, orientation);
+        const image::Size target{shown.width / 2, shown.height / 2};
+        std::vector<u8> turned(tight.size()), expected(target.width * target.height * 4), actual;
+        AUREA_CHECK(image::orient(tight.data(), width, height, orientation, turned.data()));
+        AUREA_CHECK(image::resample_area(turned.data(), shown.width, shown.height, expected.data(), target.width, target.height));
+        AUREA_CHECK(image::make_display_pixels(padded.data(), width, height, orientation, target, actual, stride));
+        AUREA_CHECK(actual == expected);
+    }
+}
+
+AUREA_TEST(ImproveVideoSource, MatchesWindowAndPreservesEditsOrRejectsCandidate) {
+    UpgradeClips factory;
+    Engine e;
+    EngineConfig ec;
+    ec.workerCount = 2;
+    ec.memoryBudgetBytes = 64ull << 20;
+    ec.disableAutosave = true;
+    ec.mediaFactory = &factory;
+    AUREA_CHECK(e.initialize(ec).ok());
+    AUREA_CHECK(e.new_project(64, 36, 30.0, nullptr).ok());
+    const auto imported = e.import_video(VideoImport{"upgrade-low.mp4", "Gravação", 1'000'000});
+    AUREA_CHECK(imported.ok());
+    if (!imported.ok()) return;
+    const LayerId id = LayerId::unpack(*imported);
+    auto* comp = e.project()->timeline().composition(e.project()->timeline().current());
+    Layer* layer = comp->layer(id);
+    layer->start = FrameIndex{15};
+    layer->end = FrameIndex{45};
+    layer->offset = FrameIndex{42};
+    layer->speed = 1.25f;
+    layer->reversed = true;
+    Command fx;
+    fx.type = CommandType::EffectAdd;
+    fx.effect_add.layer = id;
+    fx.effect_add.effectType = effect_type_id(effect_keys::kGaussianBlur);
+    fx.effect_add.index = kInvalidIndex;
+    AUREA_CHECK(e.apply_command(fx).ok());
+    const Layer before = *comp->layer(id);
+
+    const auto upgrade = [&](const char* path) { return e.replace_layer_video(id.pack(), VideoImport{path, "Alternativa"}, true); };
+    AUREA_CHECK(upgrade("upgrade-same-res.mp4").status().code() == Errc::OutOfRange);
+    AUREA_CHECK(upgrade("upgrade-unrelated.mp4").status().code() == Errc::ChecksumMismatch);
+    AUREA_CHECK(upgrade("upgrade-wrong-audio.mp4").status().code() == Errc::ChecksumMismatch);
+    AUREA_CHECK(comp->layer(id)->source == before.source);
+
+    const auto replaced = upgrade("upgrade-high.mp4");
+    AUREA_CHECK(replaced.ok());
+    if (!replaced.ok()) return;
+    AUREA_CHECK_EQ(*replaced, id.pack());
+    layer = comp->layer(id);
+    const Asset* source = e.project()->asset(layer->source);
+    AUREA_CHECK(source && source->video.width == 128 && source->has_audio() && source->windowStartUs == 0);
+    AUREA_CHECK(layer->source != before.source && layer->name == before.name);
+    AUREA_CHECK(layer->start == before.start && layer->end == before.end && layer->offset == before.offset);
+    AUREA_CHECK(layer->speed == before.speed && layer->reversed == before.reversed);
+    AUREA_CHECK_EQ(layer->effects.size(), before.effects.size());
+    AUREA_CHECK_NEAR(layer->transform.scale.x * 2, before.transform.scale.x, 1e-5f);
+    Command undo;
+    undo.type = CommandType::Undo;
+    AUREA_CHECK(e.apply_command(undo).ok());
+    AUREA_CHECK(e.project()->timeline().composition(e.project()->timeline().current())->layer(id)->source == before.source);
+}
+
 AUREA_TEST(ProjectPackage, ExportImportRelinksMediaAndNeverOverwrites) {
     const fs::path dir = scratch("ida_volta");
     const std::string media = s8(dir / "longo.mp4");
@@ -225,6 +382,59 @@ AUREA_TEST(ProjectPackage, ExportImportRelinksMediaAndNeverOverwrites) {
     package::ImportResult in3;
     AUREA_CHECK(package::read_package(aurea, s8(dir / "c.aurea"), s8(dir / "midia_c"), in3).ok());
     AUREA_CHECK_EQ(in3.missing, 2u);
+}
+
+AUREA_TEST(ProjectPackage, BackupRestoresEveryProjectAndRejectsDamageBeforePublishing) {
+    const auto dir = scratch("library-backup");
+    const auto target = dir / "official";
+    const auto existing = s8(target / "Existing.aurea");
+    std::error_code ec;
+    fs::create_directory(target, ec);
+    Rig rig;
+    const auto source = s8(dir / "source.aurea");
+    AUREA_CHECK(rig.e.save_project(source.c_str()).ok());
+    const auto original = read_text(source);
+    const auto media = s8(dir / "longo.mp4");
+    write_text(media, "local video bytes");
+    write_text(existing, original);
+    const std::vector<package::MediaFile> mediaFiles{{"longo.mp4", media, "longo.mp4"}};
+    const auto archive = s8(dir / "library.aureabackup");
+    const auto pkg = s8(dir / "single.aureaproj");
+    for (u32 index = 0; index < 2; ++index) {
+        AUREA_CHECK(package::write_package(source, pkg, index ? "Second" : "First", "1", mediaFiles).ok());
+        AUREA_CHECK(package::append_backup_project(archive, pkg, index, 2).ok());
+    }
+    auto damaged = read_text(archive);
+    AUREA_CHECK(damaged.size() > 32);
+    if (damaged.size() <= 32) return;
+    damaged.back() ^= 0x01;
+    const auto corrupt = s8(dir / "corrupt.aureabackup");
+    write_text(corrupt, damaged);
+    package::BackupRestoreResult result;
+    const auto mediaRoot = s8(target / "media");
+    AUREA_CHECK_EQ(package::restore_backup(corrupt, s8(target), mediaRoot, "bad", result).code(), Errc::ChecksumMismatch);
+    AUREA_CHECK_EQ(result.projects, 0u);
+    AUREA_CHECK(!fs::exists(target / "restored-bad-1.aurea"));
+    AUREA_CHECK(!fs::exists(target / "media" / "backup-bad"));
+    const auto incomplete = s8(dir / "incomplete.aureabackup");
+    AUREA_CHECK(package::write_package(source, pkg, "Missing media", "1", {}).ok());
+    AUREA_CHECK(package::append_backup_project(incomplete, pkg, 0, 1).ok());
+    AUREA_CHECK_EQ(package::restore_backup(incomplete, s8(target), mediaRoot, "dead", result).code(), Errc::MediaSourceMissing);
+    AUREA_CHECK(!fs::exists(target / "restored-dead-1.aurea"));
+    AUREA_CHECK(package::restore_backup(archive, s8(target), mediaRoot, "ace", result).ok());
+    AUREA_CHECK_EQ(result.projects, 2u);
+    AUREA_CHECK_EQ(read_text(existing), original);
+    AUREA_CHECK_EQ(read_text(source), original);
+    for (u32 index = 1; index <= result.projects; ++index) {
+        const auto path = s8(target / ("restored-ace-" + std::to_string(index) + ".aurea"));
+        std::vector<package::MediaRef> restoredMedia;
+        AUREA_CHECK(package::list_media(path, restoredMedia).ok());
+        AUREA_CHECK_EQ(restoredMedia.size(), 1u);
+        if (!restoredMedia.empty()) AUREA_CHECK_EQ(read_text(restoredMedia.front().stored), "local video bytes");
+        AUREA_CHECK(read_text(path + ".meta.json").find(index == 1 ? "First" : "Second") != std::string::npos);
+    }
+    AUREA_CHECK(!package::restore_backup(archive, s8(target), mediaRoot, "ace", result).ok());
+    AUREA_CHECK(fs::exists(target / "restored-ace-1.aurea"));
 }
 
 AUREA_TEST(ProjectPackage, RejectsMalformedDirectoryAndMismatchedLocalHeader) {
@@ -525,6 +735,12 @@ AUREA_TEST(ModelArchive, InvalidNamesAndCorruptPayloadLeaveNoPartialDirectory) {
         AUREA_CHECK(!package::extract_model_archive(archive, s8(root), files).ok());
         AUREA_CHECK(files.empty() && !fs::exists(root));
         AUREA_CHECK(!fs::exists(dir / "outside.obj"));
+    }
+    for (const char* name : {"model/\xFF.obj", "model/\xED\xA0\x80.obj", "model/\xF4\x90\x80\x80.obj"}) {
+        write_text(archive, model_zip({{"first.obj", "good", false}, {name, "model", false}}));
+        std::vector<std::string> files;
+        AUREA_CHECK(package::extract_model_archive(archive, s8(root), files).code() == Errc::CorruptData);
+        AUREA_CHECK(files.empty() && !fs::exists(root));
     }
     write_text(archive, model_zip({{"plane.obj", "one", false}, {"Plane.obj", "two", true}}));
     std::vector<std::string> files;

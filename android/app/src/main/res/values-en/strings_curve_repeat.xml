@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curve_repeat_easing_button">Easing · %1$d×</string>
+    <string name="curve_repeat_easing_title">Cycle easing</string>
+    <string name="curve_repeat_ease_in">Ease in</string>
+    <string name="curve_repeat_ease_out">Ease out</string>
+</resources>

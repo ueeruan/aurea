@@ -116,7 +116,7 @@ struct TickNs {
 // Limites
 // -----------------------------------------------------------------------------
 inline constexpr u32 kInvalidIndex    = std::numeric_limits<u32>::max();
-inline constexpr u32 kMaxLayerCount   = 4096;   // por composição
+inline constexpr u32 kMaxLayerCount   = 8192;   // por composição
 inline constexpr u32 kMaxTrackCount   = 512;    // por layer
 inline constexpr u32 kMaxKeyframes    = 1u << 20;
 inline constexpr u32 kMaxEffectCount  = 64;     // por layer
@@ -214,11 +214,12 @@ enum class Interpolation : u8 {
     PingPong,   ///< vai e volta: 0→1→0→1… em N meias-voltas (ímpar: termina em 1)
     Wave,       ///< onda: o linear com uma senoide de N ciclos por cima
     Random,     ///< degraus aleatórios (fixos por semente), com suavização
+    Cyclic,     ///< oscilações suaves entre os valores dos dois keyframes
 };
 
 /// O último tipo de curva conhecido: os limites de leitura/validação usam este
 /// nome, não `Steps`, para um tipo novo não ser recusado como lixo.
-inline constexpr Interpolation kLastInterpolation = Interpolation::Random;
+inline constexpr Interpolation kLastInterpolation = Interpolation::Cyclic;
 
 /// Modo da máscara na pilha (AE). `None` entra no FIM para os projetos
 /// gravados antes dele continuarem com os mesmos números.
@@ -289,6 +290,21 @@ enum class TrackProperty : u16 {
     TextSource,
     /// Câmera de dois nós: o Ponto de Interesse (px do espaço do pai), animável.
     CameraPoiX, CameraPoiY, CameraPoiZ,
+    /// EVOLUÇÃO do clipe de animação do modelo 3D importado (v75): 0..1 do
+    /// clipe escolhido (Model3DData::animProgress é o valor parado; negativo =
+    /// o clipe toca sozinho com o tempo da camada). effectIndex = kInvalidIndex,
+    /// paramIndex = 0. Ver model_clip_seconds (Layer.hpp).
+    ModelAnimProgress,
+    /// VELOCIDADE do clipe do modelo 3D com keyframe (v76; painel 3D ›
+    /// Animação): 1 = 100 %. O valor parado é Model3DData::timeScale; com
+    /// keyframes, o tempo do clipe é a integral dela (Layer::speed_integral),
+    /// como a Velocidade do conteúdo. effectIndex = kInvalidIndex, paramIndex = 0.
+    ModelAnimSpeed,
+    /// Estilo CARTOON do texto 3D (Text3DSpec::style): o CONTORNO com keyframe.
+    /// paramIndex 0 = largura (px da composição), 1..3 = cor R/G/B (sRGB 0..1).
+    /// O valor parado é o da receita (Text3DSpec::outlineWidth/outlineColor).
+    /// effectIndex = kInvalidIndex.
+    Text3DOutline,
     _Count,
 };
 static_assert(static_cast<u16>(TrackProperty::MeshWarp) == 44);
@@ -297,6 +313,9 @@ static_assert(static_cast<u16>(TrackProperty::TextPathLastMargin) == 47);
 static_assert(static_cast<u16>(TrackProperty::VectorPath) == 48);
 static_assert(static_cast<u16>(TrackProperty::MaskPath) == 49);
 static_assert(static_cast<u16>(TrackProperty::TextSource) == 50 && static_cast<u16>(TrackProperty::CameraPoiZ) == 53);
+static_assert(static_cast<u16>(TrackProperty::ModelAnimProgress) == 54);
+static_assert(static_cast<u16>(TrackProperty::ModelAnimSpeed) == 55);
+static_assert(static_cast<u16>(TrackProperty::Text3DOutline) == 56);
 
 enum class ExportCodec : u16 {
     H264 = 0, HEVC, AV1, ProRes,
@@ -327,6 +346,8 @@ enum class PixelFormat : u16 {
 
 /// Formato de textura da GPU. Os valores novos entram no fim, pelo mesmo
 /// motivo do PixelFormat.
+enum class SceneDepthResolution : u8 { None, Half, Full };
+
 enum class SurfaceFormat : u16 {
     R8 = 0, RG8, RGBA8, R16F, RGBA16F, R32F, Depth24, Depth32F,
     R16,      ///< unorm 16 — plano Y de P010 enviado pela CPU

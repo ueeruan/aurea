@@ -30,6 +30,12 @@ object ContaApi {
     fun entrar(email: String, senha: String): Resposta =
         chamar("POST", "/api/auth/login", JSONObject().put("email", email).put("password", senha), null)
 
+    fun solicitarRecuperacao(email: String): Resposta =
+        chamar("POST", "/api/auth/password/reset", JSONObject().put("email", email), null)
+
+    fun confirmarRecuperacao(code: String, password: String): Resposta =
+        chamar("POST", "/api/auth/password/confirm", JSONObject().put("code", code).put("password", password), null)
+
     /** 0.4.1: login com Google — o ID token do Firebase (GoogleLogin). */
     fun entrarComFirebase(idToken: String): Resposta =
         chamar("POST", "/api/auth/firebase", JSONObject().put("idToken", idToken), null)
@@ -45,11 +51,19 @@ object ContaApi {
     fun usuarios(): Resposta = chamar("GET", "/api/stats/users", null, null)
 
     /** A configuração remota assinada (discovery/appconfig.js): `{payload, signature}`. */
-    fun appConfig(platform: String, versionCode: Long): Resposta =
-        chamar("GET", "/api/app-config?platform=$platform&version=$versionCode", null, null)
+    fun appConfig(platform: String, versionCode: Long, migration: String? = null): Resposta {
+        val endpoint = "/api/app-config?platform=$platform&version=$versionCode"
+        val query = migration?.let { "&migration=${java.net.URLEncoder.encode(it, "UTF-8")}" }.orEmpty()
+        return chamar("GET", endpoint + query, null, null)
+    }
 
     /** O que esta conta comprou (discovery/entitlements.js): `{products: [...], checkedAt}`. */
-    fun entitlements(token: String): Resposta = chamar("GET", "/api/entitlements", null, token)
+    fun entitlements(token: String): Resposta = chamar("GET", "/api/entitlements?platform=google", null, token)   // `purchasable` da Play
+
+    /** Assinatura confirmada na loja (discovery/entitlements.js, POST /api/entitlements/purchase). */
+    fun purchase(token: String, product: String, purchaseToken: String): Resposta =
+        chamar("POST", "/api/entitlements/purchase", JSONObject().put("platform", "google").put("product", product)
+            .put("token", purchaseToken), token)
 
     /** "Relatar um problema" (discovery/relato.js). Sessão opcional: dá o e-mail da conta ao relato. */
     fun relatar(corpo: JSONObject, token: String?): Resposta = chamar("POST", "/api/report", corpo, token)

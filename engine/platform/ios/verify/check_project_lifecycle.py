@@ -29,7 +29,8 @@ rename = method("func renameCurrentProject(to")
 assert "projectURL =" not in rename, "failed rename must not redirect autosave to another document"
 assert "projectName =" not in rename
 beats = method("private func finishBeatDetection(")
-beat_start = method("func detectBeats()")
+# 1.0.4: detectBeats() virou atalho de detectBeats(for:), que tem a lógica.
+beat_start = method("func detectBeats(for source: LayerItem?)")
 assert "guard started, !importingMedia" in beat_start
 assert "beatDetectionRequest = request" in beat_start
 assert beats.index("beatDetectionRequest == request") < beats.index("importingMedia = false")
@@ -39,6 +40,7 @@ assert "uint64Value == compositionID" in beats
 assert "bpm.isFinite, bpm >= 0" in beats and "Int32(exactly: bpm.rounded())" in beats
 engine_root = HERE.parents[2]
 cmake = (engine_root / "CMakeLists.txt").read_text(encoding="utf-8")
+cmake = re.sub(r"(?m)^[ \t]*#.*$", "", cmake)
 boundaries = re.search(r"set\(AUREA_IMPORT_BOUNDARIES\s+(.*?)\)", cmake, re.S)
 assert boundaries and "src/audio/Beats.cpp" in boundaries.group(1) and "src/engine/Engine.cpp" in boundaries.group(1)
 assert "${AUREA_IMPORT_BOUNDARIES} PROPERTIES COMPILE_OPTIONS -fexceptions" in cmake

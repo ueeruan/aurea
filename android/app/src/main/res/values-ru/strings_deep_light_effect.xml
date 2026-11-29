@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_area_deep_light">Освещение сцены</string>
+    <string name="fx_desc_area_deep_light">Настройте направление и цвет света, заполняющий свет и тон слоя.</string>
+    <string name="fxdl_main">Основной свет</string>
+    <string name="fxdl_diffusion">Рассеивание</string>
+    <string name="fxdl_fill">Заполнение</string>
+    <string name="fxdl_fill_color">Цвет заполнения</string>
+    <string name="fxdl_use_depth">Использовать оценку глубины</string>
+    <string name="fxs_area_fill_light">Заполняющий свет</string>
+</resources>

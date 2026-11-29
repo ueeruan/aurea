@@ -30,7 +30,9 @@ add_executable(aurea_tests
     test_timeline.cpp
     test_render.cpp
     test_prerender_cache.cpp
+    test_prerender_plan.cpp   # 1.0.2 Pre Render & Pre Export: qualidade, cabe ~Xs, livro por trecho
     test_storage.cpp
+    test_media_relink.cpp   # 1.0.8: mídia ausente religada antes do erro 18
     test_motion_blur.cpp
     test_serialization.cpp
     test_engine.cpp
@@ -45,6 +47,7 @@ add_executable(aurea_tests
     test_export_pixel_copy.cpp
     test_aac_output_integrity.cpp
     test_gpu.cpp
+    test_flow_live_action.cpp
     test_scene3d.cpp
     test_scene_environment_jobs.cpp
     test_morph_deformation.cpp
@@ -53,28 +56,41 @@ add_executable(aurea_tests
     test_text3d.cpp
     test_text3d_anim.cpp
     test_text3d_shared.cpp
+    test_text3d_cartoon.cpp
     test_hdri.cpp
     test_cube_lut.cpp
     test_transform3d_keys.cpp
     test_scene_pick.cpp
     test_assistant.cpp
+    test_mcp_tools.cpp
     test_beta_heavy.cpp
     test_camera_lens.cpp
     test_scene_param_keys.cpp
     test_builtin_property_schema.cpp
     test_effect3d_sweep.cpp
+    test_explode3d.cpp
     test_audio.cpp
     test_audio_fx.cpp
+    test_audio_plugins.cpp
     test_audio_transport.cpp
     test_captions.cpp
+    test_autoedit.cpp         # 1.0.8 Edição automática
     test_captions_quality.cpp
     test_cliptime.cpp
     test_omega_timeline.cpp
     test_omega_content.cpp
+    test_vector3d_points.cpp  # pontos do vetor 3D no palco (raio × plano)
     test_omega_appearance.cpp
     test_ae_compositing.cpp   # AE compositing: modos, máscaras, tímidas, preservar transparência, B1/B2/B3/B9
     test_ae_timeline.cpp      # timeline do AE: marcas de camada, área de trabalho, escalar/easy ease, alinhar
+    test_ae_keys.cpp          # lote K: assistentes de keyframe, Lift/Extract, bézier automática/contínua, vagante, Motion Sketch
     test_ae_animation.cpp     # AE animation: texto-fonte, toComp/lookAt/sourceRectAtTime/comp(), auto-orientar, câmera de dois nós
+    test_ae_layers.cpp        # AE layers: qualidade, clipe do modelo 3D, transições, B4/B8/B10
+    test_model_panel.cpp      # painel do modelo 3D: visuais do material, Evolução/Repetir/Velocidade (v75)
+    test_ae_assist.cpp        # lote X: áudio em keyframes
+    test_ae_text_outline.cpp  # lote X: formas e máscaras a partir do texto
+    test_vector_tree.cpp      # lote X: grupo vetorial em ordem livre, grupos de dentro, migração exata
+    test_ae_masks.cpp         # lote M: nulos de caminhos, auto-trace, feather variável, RotoBezier, seção MaskRig
     test_omega_chrome.cpp
     test_omega_layer.cpp
     test_omega_effects.cpp
@@ -83,6 +99,8 @@ add_executable(aurea_tests
     test_beats.cpp
     test_headbop_motion.cpp
     test_headbop.cpp          # 0.5.2 Headbop: rig e deformação
+    test_face_rig.cpp         # Rig 2D de rosto: campo, grade e busca dos pontos
+    test_face_rig_parts.cpp   # Rig 2D v2: separar em partes, preencher, mover
     test_edit.cpp
     test_ui_mode.cpp
     test_edit_tracks.cpp
@@ -92,6 +110,7 @@ add_executable(aurea_tests
     test_trackball.cpp
     test_tracking.cpp
     test_motion_geometry.cpp
+    test_cartoon_motion.cpp
     test_motion_extras.cpp
     test_tracking_flow.cpp
     test_text.cpp
@@ -104,6 +123,7 @@ add_executable(aurea_tests
     test_roto.cpp
     test_bgremove.cpp
     test_expr.cpp
+    test_expr_ae.cpp          # AE expressions (lote E): cor, footage, controles, caminhos, sampleImage, funções/vetores/objetos
     test_keyframe_shape.cpp
     test_vector.cpp
     test_vector_gpu.cpp
@@ -152,6 +172,13 @@ target_include_directories(aurea_tests PRIVATE
 )
 
 target_link_libraries(aurea_tests PRIVATE aurea_core)
+set_source_files_properties(test_ae_import.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${AUREA_ARCHIVE_INCLUDE_DIR}"
+    COMPILE_DEFINITIONS LIBARCHIVE_STATIC)
+# Motion Capture do Aurea PC: o PoseEstimator só existe no Windows (AureaNcnn.cmake).
+if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+    target_sources(aurea_tests PRIVATE test_pose_estimator.cpp)
+endif()
 # Plugins: os testes conferem também a tradução SPIR-V → ESSL/MSL dos shaders
 # de plugin (o mesmo tradutor dos backends GLES e Metal).
 include(${PROJECT_SOURCE_DIR}/cmake/AureaShaderXlate.cmake)
@@ -172,9 +199,23 @@ if(TARGET aurea_ffmpeg)
     add_test(NAME aurea_ffmpeg_export_tests COMMAND aurea_ffmpeg_export_tests FFmpegExport)
     set_tests_properties(aurea_ffmpeg_export_tests PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR} TIMEOUT 600)
+    # 1.0.2 "importar só o trecho cortado": remux do trecho, decoders na régua
+    # do original e a seção SourceWindow, num executável pequeno.
+    target_sources(aurea_tests PRIVATE test_media_cut.cpp)
+    add_executable(aurea_media_cut_tests main.cpp test_media_cut.cpp)
+    target_include_directories(aurea_media_cut_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(aurea_media_cut_tests PRIVATE aurea_core aurea_ffmpeg)
+    if(MSVC)
+        target_link_libraries(aurea_media_cut_tests PRIVATE dbghelp)
+        target_compile_options(aurea_media_cut_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME aurea_media_cut_tests COMMAND aurea_media_cut_tests)
+    set_tests_properties(aurea_media_cut_tests PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR} TIMEOUT 600)
 endif()
 if(MSVC)
-    target_compile_options(aurea_tests PRIVATE /MP2)
+    # /bigobj: test_gpu.cpp junta dezenas de .inl e passa do limite de seções do .obj.
+    target_compile_options(aurea_tests PRIVATE /MP2 /bigobj)
     target_link_options(aurea_tests PRIVATE /DEBUG)
     target_link_libraries(aurea_tests PRIVATE dbghelp)
 endif()

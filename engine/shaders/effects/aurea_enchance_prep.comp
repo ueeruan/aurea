@@ -1,0 +1,45 @@
+#version 450
+// AureaEnchance (network): one strip of the layer as the network was trained
+// on it - straight sRGB in 0..1 - in channel group 0. Alpha rides in .a (the
+// convolutions give it zero weight); pixels that are not opaque SDR get
+// alpha < 1 and keep the original in the last pass.
+//
+// Fully transparent pixels take the colour of the nearest opaque pixel found
+// on 8 rays (1 to 8 px). The network never saw transparency: with black there
+// it would sharpen every cutout edge against black and darken the object's rim.
+#include "../common/bindings.glsl"
+#include "../common/color.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = AUREA_TEX0) uniform sampler2D source;
+layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
+    ivec4 region;   // first source row of the strip, strip height
+} p;
+layout(set = 0, binding = AUREA_IMG0, rgba16f) writeonly uniform image2D target;
+
+vec4 fetch(ivec2 at, ivec2 size) { return texelFetch(source, clamp(at, ivec2(0), size - 1), 0); }
+
+void main() {
+    ivec2 size = textureSize(source, 0);
+    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+    if (pos.x >= size.x || pos.y >= p.region.y) return;
+    ivec2 at = pos + ivec2(0, p.region.x);
+    vec4 c = fetch(at, size);
+    vec3 straight = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
+    if (c.a <= 0.0) {
+        const ivec2 rays[8] = ivec2[8](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1),
+                                       ivec2(1, 1), ivec2(-1, 1), ivec2(1, -1), ivec2(-1, -1));
+        const int steps[5] = int[5](1, 2, 3, 5, 8);
+        vec3 sum = vec3(0.0);
+        float found = 0.0;
+        for (int s = 0; s < 5 && found == 0.0; ++s)
+            for (int r = 0; r < 8; ++r) {
+                vec4 n = fetch(at + rays[r] * steps[s], size);
+                if (n.a > 0.0) { sum += n.rgb / n.a; found += 1.0; }
+            }
+        if (found > 0.0) straight = sum / found;
+    }
+    bool sdr = all(greaterThanEqual(straight, vec3(0.0))) && all(lessThanEqual(straight, vec3(1.0 + 1e-4)));
+    vec3 srgb = linear_to_srgb(clamp(straight, 0.0, 1.0));
+    imageStore(target, pos, vec4(srgb, sdr ? c.a : min(c.a, 0.5)));
+}

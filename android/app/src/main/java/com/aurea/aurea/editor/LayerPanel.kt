@@ -1,6 +1,10 @@
 package com.aurea.aurea.editor
 
 import android.app.Application
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
@@ -133,6 +137,7 @@ internal enum class LayerSlot(val tag: String) {
     Edit("edit"),
     Presets("presets"),
     Effects("effects"),
+    CutTransition("cutTransition"),
     /** Bug #9b: Máscara (o painel de máscaras) nas camadas visuais cujo Editar não é o recorte. */
     Mask("mask"),
 }
@@ -168,6 +173,7 @@ internal data class PanelLayer(
     val drawing: Boolean = false,
     val text3D: Boolean = false,
     val effectCount: Int = 0,
+    val cutTransition: Boolean = false,
 )
 
 /**
@@ -196,8 +202,9 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
     val k = LayerSlot.Mask
     val std = listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.Effects)
     if (l.adjustment || type == LayerType.Adjustment) {
-        // Camada de ajuste: só a mistura e os efeitos que ela aplica embaixo.
-        return LayerPanelSpec(listOf(null, null, m), listOf(null, null, null, LayerSlot.Effects), null, false, false, SpeedRoute.Constant)
+        val transition = LayerSlot.CutTransition.takeIf { l.cutTransition }
+        return LayerPanelSpec(listOf(null, null, m), listOf(null, null, transition, LayerSlot.Effects),
+            null, false, false, SpeedRoute.Constant)
     }
     return when (type) {
         LayerType.Shape -> LayerPanelSpec(
@@ -226,9 +233,9 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
             listOf(LayerSlot.MoveTransform, LayerSlot.Edit, null, if (l.effectCount > 0) LayerSlot.Effects else null),
             LayerEdit.Light, true, false, SpeedRoute.Constant,
         )
-        // Nulo: a vaga de edição sai da cadeia (colapso "b"): Mover | Presets.
         LayerType.Null -> LayerPanelSpec(
-            listOf(null, null, null), listOf(LayerSlot.MoveTransform, LayerSlot.Presets), null, true, false, SpeedRoute.Constant,
+            listOf(null, null, null), listOf(LayerSlot.MoveTransform, LayerSlot.Presets, LayerSlot.Effects),
+            null, true, false, SpeedRoute.Constant,
         )
         LayerType.Adjustment -> LayerPanelSpec(listOf(null, null, m), listOf(null, null, null, LayerSlot.Effects), null, false, false, SpeedRoute.Constant)
     }
@@ -256,7 +263,7 @@ private enum class LayerPopout { None, Speed, Volume }
 /** A camada como o painel a vê (ou nula, se ela sumiu). */
 private fun panelLayerOf(store: EditorStore, layerId: Long): PanelLayer? {
     val d = store.detail?.takeIf { it.id == layerId }
-    return store.layers.firstOrNull { it.id == layerId }?.let {
+    return store.editingLayers.firstOrNull { it.id == layerId }?.let {
         PanelLayer(
             id = it.id,
             kind = it.kind,
@@ -269,6 +276,7 @@ private fun panelLayerOf(store: EditorStore, layerId: Long): PanelLayer? {
             drawing = d != null && store.isDrawingLayer,
             text3D = store.text3d != null,
             effectCount = it.effectCount,
+            cutTransition = it.cutAdjustment,
         )
     }
 }
@@ -310,7 +318,7 @@ internal fun LayerPanel(store: EditorStore, ui: EditorUi, layerId: Long) {
     DisposableEffect(Unit) { onDispose { LayerPanelState.speedPopout = false } }
     // Voltar fecha o painel embutido antes de sair do painel da camada.
     BackHandler(enabled = popout != LayerPopout.None) { closePopout() }
-    MissingMediaNotice(layerId, bits)
+    MissingMediaNotice(store, layerId, l.kind, bits)
 
     // P1-10: o painel sobe 100 dp em 100 ms ao escolher a camada (voltar de um
     // painel de propriedade não anima: ele já estava embaixo).
@@ -332,6 +340,11 @@ internal fun LayerPanel(store: EditorStore, ui: EditorUi, layerId: Long) {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height((15f * k).dp))
             LayerTimeRow(store, l, spec, bits, height = (38f * k).dp,
+                onClose = {
+                    ui.panel = null
+                    if (store.groupInnerSelection != null) store.clearSelection()
+                    else store.select(layerId, openOptions = false)
+                },
                 onSpeed = {
                     when (spec.speed) {
                         SpeedRoute.Group -> if (popout == LayerPopout.Speed) closePopout() else openPopout(LayerPopout.Speed)
@@ -397,11 +410,20 @@ private fun LayerTimeRow(
     spec: LayerPanelSpec,
     bits: Int,
     height: Dp,
+    onClose: () -> Unit,
     onSpeed: () -> Unit,
     onAudio: () -> Unit,
 ) {
     val locked = bits and LayerPanelBits.LOCKED != 0
     Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
+        val closeLabel = stringResource(R.string.common_close)
+        PanelPress(
+            Modifier.width(44.dp).fillMaxHeight().testTag("layer.panel.close")
+                .semantics { contentDescription = closeLabel },
+            onClick = onClose,
+        ) {
+            CupertinoIcon(CupertinoGlyph.Xmark, 16.dp, AureaColors.Text)
+        }
         // Col. 1 · Velocidade (todos os tipos; no grupo, com a seta ▾ do painel embutido).
         val speedLabel = stringResource(R.string.editor_velocidade)
         val opens = stringResource(R.string.om_lp_opens_panel)
@@ -609,6 +631,7 @@ private fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.Edit -> edit?.glyph ?: CupertinoGlyph.Pencil
     LayerSlot.Presets -> CupertinoGlyph.WandStars
     LayerSlot.Effects -> CupertinoGlyph.Sparkles
+    LayerSlot.CutTransition -> CupertinoGlyph.ArrowLeftRightSquare
     LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
 }
 
@@ -621,6 +644,7 @@ private fun slotLabel(slot: LayerSlot, edit: LayerEdit?): Int = when (slot) {
     LayerSlot.Edit -> edit?.label ?: R.string.sh_dock_edit_shape
     LayerSlot.Presets -> R.string.sh_dock_presets
     LayerSlot.Effects -> R.string.sh_dock_effects
+    LayerSlot.CutTransition -> R.string.cut_library_edit_transition
     LayerSlot.Mask -> R.string.sh_dock_mask
 }
 
@@ -635,8 +659,9 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         // Omega aparência (área 05): Cor e preenchimento (forma e texto) e Borda e
         // sombra (todas as camadas visuais) têm painel próprio.
         LayerSlot.ColorFill -> openPanel(store, ui, when {
-            type == LayerType.Model3D -> EditorPanel.Element3D
-            l.vector -> EditorPanel.Vector
+            // F6: no 3D, Cor e preenchimento = Material (Editar = Objeto 3D; acabou a duplicata).
+            type == LayerType.Model3D -> EditorPanel.Element3D.also { com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.Material }
+            l.vector -> EditorPanel.VectorFill
             else -> EditorPanel.Shape
         })
         LayerSlot.BorderShadow -> openPanel(store, ui, EditorPanel.BorderShadow)
@@ -653,12 +678,18 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
             LayerEdit.MediaShape -> openPanel(store, ui, EditorPanel.Mask)
             // Omega aparência (P1-6): a lente saiu de Transformar para Opções da câmera.
             LayerEdit.Camera -> openPanel(store, ui, EditorPanel.Camera)
-            LayerEdit.Light, LayerEdit.Material -> openPanel(store, ui, EditorPanel.Element3D)
+            // F6: Editar do objeto 3D = Objeto 3D (forma, partes, animação); Opções da luz = Cena 3D.
+            LayerEdit.Light, LayerEdit.Material -> {
+                com.aurea.aurea.editor.panels.Element3DRequest.face =
+                    if (edit == LayerEdit.Light) com.aurea.aurea.editor.panels.Face3D.Scene else com.aurea.aurea.editor.panels.Face3D.Object
+                openPanel(store, ui, EditorPanel.Element3D)
+            }
             LayerEdit.Particles -> openPanel(store, ui, EditorPanel.Particles)
             null -> Unit
         }
         LayerSlot.Presets -> openLayerPresets(store, ui, l)
         LayerSlot.Effects -> openPanel(store, ui, EditorPanel.Effects)
+        LayerSlot.CutTransition -> ui.editingCutTransition = l.id
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         LayerSlot.Mask -> openPanel(store, ui, EditorPanel.Mask)
     }
@@ -711,18 +742,32 @@ internal fun LayerPresetsEmptyDialog(store: EditorStore, ui: EditorUi) {
 // =============================================================================
 
 @Composable
-private fun MissingMediaNotice(layerId: Long, bits: Int) {
+private fun MissingMediaNotice(store: EditorStore, layerId: Long, kind: Int, bits: Int) {
     var show by remember(layerId) { mutableStateOf(false) }
+    // 1.0.8 (erro 18): o aviso deixa de ser beco sem saída. Vídeo e foto
+    // ganham "Substituir mídia" ali mesmo (o motor troca a fonte e mantém
+    // transformação, keyframes, efeitos e máscaras). A mídia guardada por URI
+    // que não abre mais (o motor não confere URI) também acende o aviso.
+    val replaceable = kind == LayerType.Video.kind || kind == LayerType.Image.kind
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) store.replaceMedia(layerId, uri)
+    }
     LaunchedEffect(layerId, bits and LayerPanelBits.MISSING_MEDIA) {
-        if (bits and LayerPanelBits.MISSING_MEDIA != 0 && LayerPanelState.warnedMissing.add(layerId)) show = true
+        val missing = bits and LayerPanelBits.MISSING_MEDIA != 0 ||
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.layerMediaUnreadable(layerId) }
+        if (missing && LayerPanelState.warnedMissing.add(layerId)) show = true
     }
     if (show) {
         AureaAlert(
             title = stringResource(R.string.om_lp_missing_media_title),
             message = stringResource(R.string.om_lp_missing_media),
-            confirmLabel = stringResource(R.string.common_ok),
-            showCancel = false,
-            onConfirm = {},
+            confirmLabel = stringResource(if (replaceable) R.string.layer_replace_media else R.string.common_ok),
+            showCancel = replaceable,
+            onConfirm = {
+                if (replaceable) runCatching {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                }
+            },
             onDismiss = { show = false },
         )
     }

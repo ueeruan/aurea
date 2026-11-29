@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,14 +61,14 @@ import kotlin.math.sin
 internal fun layerIndexOf(id: Long): Int = (id and 0xFFFFFFFFL).toInt()
 
 @Composable
-internal fun EffectLayerRow(env: PanelEnv, effectId: Int, s: ParamSlot, label: String, onMenu: () -> Unit) {
+internal fun EffectLayerRow(env: PanelEnv, effectId: Int, s: ParamSlot, label: String, onMenu: () -> Unit, mediaOnly: Boolean) {
     val store = env.store
     val chosen by remember(store, effectId, s.index) {
         derivedStateOf { store.paramOf(effectId, s.index)?.value?.getOrNull(0)?.roundToInt() ?: -1 }
     }
-    val none = stringResource(R.string.afx_layer_none)
+    val none = stringResource(if (mediaOnly) R.string.fxo_none_2 else R.string.afx_layer_none)
     val self = store.primary
-    val layers = store.layers
+    val layers = store.editingLayers
     val name = if (chosen < 0) none else layers.firstOrNull { layerIndexOf(it.id) == chosen }?.name?.ifEmpty { none } ?: none
     var picking by remember { mutableStateOf(false) }
     PropertyCustomRow(label, selected = false, onSelect = { picking = true }, onExpression = onMenu) {
@@ -79,6 +81,7 @@ internal fun EffectLayerRow(env: PanelEnv, effectId: Int, s: ParamSlot, label: S
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .testTag("effects.layer_ref.$effectId.${s.index}")
+                    .semantics { contentDescription = label }
                     .tocavel(shrink = 1f) { picking = true }
                     .padding(horizontal = 6.dp, vertical = 8.dp),
             )
@@ -90,7 +93,7 @@ internal fun EffectLayerRow(env: PanelEnv, effectId: Int, s: ParamSlot, label: S
             title = label,
             actions = buildList {
                 add(SheetAction(none) { write(env, effectId, s.index, -1) })
-                layers.filter { it.id != self && acceptsLayer(s.flags, it.kind) }.forEach { l ->
+                layers.filter { it.id != self && (!mediaOnly || it.kind in 1..2) && acceptsLayer(s.flags, it.kind) }.forEach { l ->
                     add(SheetAction(l.name.ifEmpty { "#${layerIndexOf(l.id)}" }) { write(env, effectId, s.index, layerIndexOf(l.id)) })
                 }
             },

@@ -1,18 +1,25 @@
 package com.aurea.aurea.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,9 +41,7 @@ import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.tocavel
 
 /**
- * Omega home · P0-1: a barra superior da Home (57 dp). ☰ (50 × 50) abre a
- * gaveta de ajustes; a marca do AUREA fica centrada na largura toda; à direita
- * as Novidades (o lugar do botão extra da referência) e o avatar da conta.
+ * Barra superior da Home: menu de ajustes, importação de projetos e conta.
  *
  * [accountMenu]: com login, o avatar abre um menu ancorado (conectado como,
  * sair, excluir); sem login, [onAccount] abre a tela de entrar.
@@ -44,34 +49,58 @@ import com.aurea.aurea.ui.theme.tocavel
 @Composable
 internal fun HomeTopBar(
     onMenu: () -> Unit,
+    onImportAurea: () -> Unit,
+    onImportAe: () -> Unit,
     signedInEmail: String?,
     onAccount: () -> Unit,
     accountMenuOpen: Boolean,
     onDismissAccountMenu: () -> Unit,
     accountMenu: List<MenuEntry>,
 ) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(OmegaHomeDims.TopBar)
-            .background(AureaColors.LightBackground)
-            .testTag("home.topBar"),
+    val menuLabel = stringResource(R.string.home_tab_settings)
+    var importMenuOpen by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().height(OmegaHomeDims.TopBar)
+            .background(AureaColors.LightBackground).padding(end = 10.dp).testTag("home.topBar"),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val menuLabel = stringResource(R.string.home_tab_settings)
         Box(
-            Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 4.dp)
-                .size(50.dp)
-                .testTag("home.menu")
-                .semantics { contentDescription = menuLabel }
-                .tocavel(onClick = onMenu),
+            Modifier.size(48.dp).testTag("home.menu")
+                .semantics { contentDescription = menuLabel }.tocavel(onClick = onMenu),
             contentAlignment = Alignment.Center,
         ) {
-            CupertinoIcon(CupertinoGlyph.LineHorizontal3, 24.dp, AureaColors.LightText)
+            CupertinoIcon(CupertinoGlyph.LineHorizontal3, 21.dp, AureaColors.LightText)
         }
-        Row(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            // A abertura das Novidades uma vez por versão (e o pedido de doação) continua.
+        Text("Aurea", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = AureaType.of(23f, FontWeight.Bold, color = AureaColors.LightText))
+        Box {
+            val importLabel = stringResource(R.string.home_project_import)
+            Row(
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp))
+                    .background(AureaColors.LightSurface).testTag("home.import")
+                    .semantics { contentDescription = importLabel }.tocavel { importMenuOpen = true }
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CupertinoIcon(CupertinoGlyph.ArrowDownToLine, 16.dp, AureaColors.LightAccentInk)
+                Text(importLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = AureaType.of(13f, FontWeight.SemiBold, color = AureaColors.LightText),
+                    modifier = Modifier.widthIn(max = 93.dp))
+            }
+            AnchoredMenu(
+                expanded = importMenuOpen, onDismiss = { importMenuOpen = false }, width = 276.dp,
+                entries = listOf(
+                    MenuEntry.Item(stringResource(R.string.home_project_import_aurea),
+                        glyph = CupertinoGlyph.DocText, tag = "home.import.aurea", onClick = onImportAurea),
+                    MenuEntry.Item(stringResource(R.string.home_project_import_aep),
+                        glyph = CupertinoGlyph.Film, tag = "home.import.aep", onClick = onImportAe),
+                ),
+                alignEnd = true, tag = "home.import.menu",
+            )
+        }
+        Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // As Novidades continuam abrindo uma vez por versão.
             ReleaseNotesEntry(button = false)
             Box {
                 val accountLabel = stringResource(R.string.om_home_account)

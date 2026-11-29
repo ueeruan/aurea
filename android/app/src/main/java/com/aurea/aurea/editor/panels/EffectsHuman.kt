@@ -30,6 +30,24 @@ internal fun effectTypeId(key: String): Int {
     return h
 }
 
+private val copyEffectTypes = setOf(effectTypeId("aurea.3d.replicator"), effectTypeId("aurea.repeat.arrange"))
+internal fun isCopyLayoutEffect(type: Int?): Boolean = type != null && type in copyEffectTypes
+
+internal val colorStudioGradeType = effectTypeId("aurea.color.studio_grade")
+internal val colorStudioLookType = effectTypeId("aurea.color.studio_look")
+internal val areaDeepLightEffectType = effectTypeId("aurea.color.area_deep_light")
+private val colorGradeType = effectTypeId("aurea.color.grade")
+
+internal fun colorParamSpecType(typeId: Int): Int = when (typeId) {
+    colorStudioGradeType, colorStudioLookType -> colorGradeType
+    else -> typeId
+}
+
+internal fun colorStudioPrincipal(typeId: Int): List<Int> = when (typeId) {
+    colorStudioGradeType, colorStudioLookType -> Table[typeId]?.principal.orEmpty()
+    else -> emptyList()
+}
+
 /**
  * Como UM parâmetro aparece: rótulo simples, fator de exibição (motor × [scale]
  * = o que a pessoa vê), sufixo ("%", "°", "px", "x") e casas FIXAS. Campos nulos
@@ -79,6 +97,85 @@ private val MatrixLabels = listOf(
 
 private val Table: Map<Int, EffectHuman> = buildMap {
     fun put(key: String, e: EffectHuman) = put(effectTypeId(key), e)
+    val psykoParams = listOf(
+        R.string.fx_intensidade, R.string.fx_frequencia, R.string.psyko_color_cycles,
+        R.string.fxl_phase, R.string.fxl_phase_speed, R.string.psyko_source_detail,
+        R.string.fx_saturacao, R.string.fx_brilho,
+    ).mapIndexed { index, label -> index to ParamHuman(label = label) }.toMap()
+    put("aurea.stylize.psyko_blobs", EffectHuman(
+        keywords = "psyko blobs s_psykoblobs psychedelic color cycles manchas cores psicodelico",
+        principal = listOf(0, 1, 2, 3, 4),
+        params = psykoParams + (8 to ParamHuman(label = R.string.fxl_seed)) +
+            (9 to ParamHuman(label = R.string.fxl_pattern_detail)),
+    ))
+    put("aurea.stylize.psyko_stripes", EffectHuman(
+        keywords = "psyko stripes strips psykostrips s_psykostripes psychedelic color cycles listras faixas cores psicodelico",
+        principal = listOf(0, 1, 8, 2, 3, 4),
+        params = psykoParams + (8 to ParamHuman(label = R.string.fxl_pattern_rotation)),
+    ))
+    val copyParams = listOf(
+        R.string.fxl_count, R.string.repeat_distribution, R.string.fxl_spacing, R.string.fxl_columns,
+        R.string.fxl_radius, R.string.copies_end_layout, R.string.copies_morph, R.string.fxl_rotation_per_copy,
+        R.string.copies_scale, R.string.copies_scatter_xyz, R.string.copies_scatter_angle, R.string.fxl_seed,
+        R.string.copies_focus, R.string.copies_focus_radius, R.string.copies_focus_scale, R.string.copies_progress,
+        R.string.copies_stagger_width, R.string.copies_color_start, R.string.copies_color_end, R.string.copies_color_mix,
+        R.string.copies_data_toggle, R.string.copies_data_scale,
+    ).mapIndexed { index, label -> index to ParamHuman(label = label) }.toMap()
+    val copyKeywords = "replicator repeater array randomize proximity stagger color copies morph layout data repetir duplicar copias dispersar animar"
+    put("aurea.3d.replicator", EffectHuman(name = R.string.fx_model_repeat, keywords = copyKeywords, params = copyParams))
+    put("aurea.repeat.arrange", EffectHuman(name = R.string.fx_copy_arrange, keywords = copyKeywords, params = copyParams))
+    put("aurea.3d.toon", EffectHuman(name = R.string.fx_model_toon, keywords = "cel toon cartoon anime pintura faixas modelo",
+        params = mapOf(0 to ParamHuman(label = R.string.toon_bands))))
+    put("aurea.transition.ink_bloom", EffectHuman(name = R.string.fx_ink_bloom,
+        keywords = "nanquim tinta ink bloom drip splatter spill mancha revelar respingo",
+        principal = listOf(0, 1, 2, 3, 4, 7, 5, 6),
+        params = mapOf(0 to ParamHuman(label = R.string.ink_expansion), 1 to ParamHuman(label = R.string.fxl_mode),
+            2 to ParamHuman(label = R.string.fxl_center), 3 to ParamHuman(label = R.string.ink_drops),
+            4 to ParamHuman(label = R.string.ink_fibers), 5 to ParamHuman(label = R.string.fxl_softness), 6 to ParamHuman(label = R.string.fxl_seed),
+            7 to ParamHuman(label = R.string.ink_color))))
+    put("aurea.transition.radial_wipe_reference", EffectHuman(name = R.string.fx_ref_radial_wipe_name,
+        keywords = "radial wipe varredura abertura circular horario anti horario both", principal = listOf(0, 1, 2, 3, 4),
+        params = mapOf(4 to ParamHuman(scale = 1f, suffix = "px", decimals = 1))))
+    put("aurea.blur.fast_blur_reference", EffectHuman(name = R.string.fx_ref_fast_blur_name, keywords = "fast blur desfoque rapido horizontal vertical", principal = listOf(0, 1, 2),
+        params = mapOf(0 to ParamHuman(scale = 1f, suffix = "px", decimals = 1))))
+    // AE reference batch B.
+    put("aurea.transition.card_wipe_reference", EffectHuman(name = R.string.fx_ref_card_wipe_name,
+        keywords = "card wipe abertura de cartao cartoes cartas virar flip transicao 3d after effects", principal = listOf(0, 1, 4, 5, 7, 9)))
+    put("aurea.3d.card_dance_reference", EffectHuman(name = R.string.fx_ref_card_dance_name,
+        keywords = "card dance danca de cartas cartoes gradiente 3d grade mosaico after effects", principal = listOf(1, 2, 4, 6, 7)))
+    // AE reference batch A.
+    put("aurea.blur.radial_blur_reference", EffectHuman(name = R.string.fx_name_radial_blur,
+        keywords = "desfoque radial radial blur zoom blur spin giro rotacional velocidade after effects", principal = listOf(0, 1, 2, 3, 4),
+        params = mapOf(0 to ParamHuman(decimals = 1), 4 to ParamHuman(decimals = 0))))
+    put("aurea.time.posterize_reference", EffectHuman(name = R.string.fx_name_posterize_time,
+        keywords = "posterize time posterizar tempo taxa quadros stop motion animacao after effects", principal = listOf(0),
+        params = mapOf(0 to ParamHuman(label = R.string.fx_quadros_segundo, suffix = "fps", decimals = 2))))
+    put("aurea.time.time_displacement_reference", EffectHuman(name = R.string.fx045d_name_time_displacement,
+        keywords = "time displacement deslocamento no tempo deslocamento temporal slit scan fenda atraso mapa luminancia brilho after effects ae",
+        principal = listOf(0, 1, 2, 3), params = mapOf(1 to ParamHuman(decimals = 2), 2 to ParamHuman(decimals = 2))))
+    put("aurea.stylize.radial_shadow_reference", EffectHuman(name = R.string.aefx_name_radial_shadow,
+        keywords = "radial shadow sombra radial luz pontual projetada after effects", principal = listOf(0, 1, 2, 3, 4, 5, 6, 7, 8)))
+    put("aurea.distort.upscale_reference", EffectHuman(name = R.string.aefx_name_upscale,
+        keywords = "upscale ampliar ampliacao preservacao detalhes super resolucao escala aumentar resolucao sd hd after effects", principal = listOf(0, 3)))
+    // AE reference batch C.
+    put("aurea.generate.extrude_reference", EffectHuman(name = R.string.refc_extrude_name,
+        keywords = "extrude extrusao vetor texto forma mascara 3d ponto de fuga camera plugin everything", principal = listOf(2, 4, 5, 10, 14, 15)))
+    put("aurea.ai.depth_field_reference", EffectHuman(name = R.string.refc_depth_field_name,
+        keywords = "depth of field profundidade de campo desfoque foco plano focal ia after effects", principal = listOf(0, 1, 2, 3)))
+    put("aurea.distort.smear_mask_reference", EffectHuman(name = R.string.refc_smear_name,
+        keywords = "smear mancha mascara origem limite esticar deformar after effects", principal = listOf(0, 1, 2, 3, 4, 5, 6, 7)))
+    put("aurea.glitch.glitchify_reference", EffectHuman(name = R.string.fx_name_glitchify,
+        keywords = "glitchify glitch defeito digital transicao canal corrupcao fatia bloco compressao cinema spice", principal = listOf(0, 1, 2, 3)))
+    put("aurea.stylize.drop_shadow_reference", EffectHuman(name = R.string.fx_name_drop_shadow, keywords = "drop shadow sombra projetada distancia suavidade", principal = listOf(0, 1, 2, 3, 4, 5),
+        params = mapOf(1 to ParamHuman(scale = 1f, suffix = "%", decimals = 0), 2 to ParamHuman(suffix = "°", decimals = 0),
+            3 to ParamHuman(scale = 1f, suffix = "px", decimals = 1), 4 to ParamHuman(scale = 1f, suffix = "px", decimals = 1))))
+    put("aurea.blur.sharpen_reference", EffectHuman(name = R.string.fx_name_sharpen, keywords = "sharpen nitidez detalhe", principal = listOf(0)))
+    put("aurea.stylize.find_edges_reference", EffectHuman(name = R.string.fx_name_find_edges, keywords = "find edges detectar bordas contorno", principal = listOf(0, 1)))
+    put("aurea.transition.block_dissolve_reference", EffectHuman(name = R.string.fx_ref_block_name, keywords = "block dissolve dissolver blocos transicao", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.distort.wave_warp_reference", EffectHuman(name = R.string.fx_name_wave_warp, keywords = "wave warp onda senoide agua", principal = listOf(0, 1, 2, 3, 4, 5, 6, 7),
+        params = mapOf(4 to ParamHuman(scale = 1f, suffix = "Hz", decimals = 2))))
+    put("aurea.distort.turbulent_displace_reference", EffectHuman(name = R.string.fx_name_turbulent_displace, keywords = "turbulent displace turbulencia ruido calor agua", principal = listOf(0, 1, 2, 3, 4, 5),
+        params = mapOf(0 to ParamHuman(label = R.string.fxl_displacement_type), 4 to ParamHuman(scale = 1f, suffix = "", decimals = 1))))
     put("aurea.stylize.pixel_encoder", EffectHuman(keywords = "pixel encoder pixel_encoder megakrunch ascii letras grunge",
         principal = listOf(0, 1, 2, 3, 4)))
     put("aurea.stylize.pix_dither", EffectHuman(keywords = "pixdither pix dither pontilhado paleta atkinson bayer", principal = listOf(0, 1, 2)))
@@ -86,6 +183,84 @@ private val Table: Map<Int, EffectHuman> = buildMap {
         params = mapOf(0 to ParamHuman(suffix = " fps", decimals = 0), 1 to ParamHuman(decimals = 1), 3 to ParamHuman(decimals = 0))))
     put("aurea.light.glow_scan", EffectHuman(keywords = "glow scan varredura scanner faixa de luz brilho light sweep shine logo",
         principal = listOf(0, 1, 5, 8), params = mapOf(0 to ParamHuman(decimals = 0), 8 to ParamHuman(decimals = 0), 10 to ParamHuman(decimals = 0))))
+    put("aurea.color.luma_posterize", EffectHuman(name = R.string.fx_name_refined_posterize, keywords = "posterize"))
+    put("aurea.color.luma_hue_cycle", EffectHuman(name = R.string.fx_name_refined_pseudocolor, keywords = "pseudocolor"))
+    put("aurea.color.silver_retention", EffectHuman(name = R.string.fx_name_refined_bleachbypass, keywords = "bleachbypass"))
+    put("aurea.stylize.optical_vignette", EffectHuman(name = R.string.fx_name_refined_vignette, keywords = "vignette"))
+    put("aurea.blur.photographic", EffectHuman(name = R.string.fx_name_refined_blur, keywords = "blur"))
+    put("aurea.blur.rgb_channels", EffectHuman(name = R.string.fx_name_refined_blurchannels, keywords = "blurchannels"))
+    put("aurea.blur.chroma_luma", EffectHuman(name = R.string.fx_name_refined_blurchroma, keywords = "blurchroma"))
+    put("aurea.blur.photographic_direction", EffectHuman(name = R.string.fx_name_refined_blurdirectional, keywords = "blurdirectional"))
+    put("aurea.blur.transform_motion", EffectHuman(name = R.string.fx_name_refined_blurmotion, keywords = "blurmotion"))
+    put("aurea.blur.prism_defocus", EffectHuman(name = R.string.fx_name_refined_defocusprism, keywords = "defocusprism"))
+    put("aurea.blur.edge_masked", EffectHuman(name = R.string.fx_name_refined_edgeblur, keywords = "edgeblur"))
+    put("aurea.blur.detail_sharpen", EffectHuman(name = R.string.fx_name_refined_sharpen, keywords = "sharpen"))
+    put("aurea.blur.soft_focus", EffectHuman(name = R.string.fx_name_refined_softfocus, keywords = "softfocus"))
+    put("aurea.light.chromatic_halo", EffectHuman(name = R.string.fx_name_refined_glow, keywords = "glow"))
+    put("aurea.light.shadow_halo", EffectHuman(name = R.string.fx_name_refined_glowdarks, keywords = "glowdarks"))
+    put("aurea.light.outline_halo", EffectHuman(name = R.string.fx_name_refined_glowedges, keywords = "glowedges"))
+    put("aurea.stylize.sinusoidal_scanlines", EffectHuman(name = R.string.fx_name_refined_scanlines, keywords = "scanlines"))
+    put("aurea.stylize.sinusoidal_scanlines_mono", EffectHuman(name = R.string.fx_name_refined_scanlinesmono, keywords = "scanlinesmono"))
+    put("aurea.stylize.radial_screen", EffectHuman(name = R.string.fx_name_refined_halftone, keywords = "halftone"))
+    put("aurea.stylize.radial_screen_color", EffectHuman(name = R.string.fx_name_refined_halftonecolor, keywords = "halftonecolor"))
+    put("aurea.stylize.chromatic_edges", EffectHuman(name = R.string.fx_name_refined_edgedetect, keywords = "edgedetect"))
+    put("aurea.distort.optical_fisheye", EffectHuman(name = R.string.fx_name_refined_warpfisheye, keywords = "warpfisheye"))
+    put("aurea.distort.optical_lens", EffectHuman(name = R.string.fx_name_refined_warpmagnify, keywords = "warpmagnify"))
+    put("aurea.distort.repeated_transform", EffectHuman(name = R.string.fx_name_refined_warprepeat, keywords = "warprepeat"))
+    put("aurea.transition.circular_aperture", EffectHuman(name = R.string.fx_name_refined_wipecircle, keywords = "wipecircle"))
+    put("aurea.distort.projective_pin", EffectHuman(name = R.string.fx_name_refined_warpcornerpin, keywords = "warpcornerpin"))
+    put("aurea.distort.plane_perspective", EffectHuman(name = R.string.fx_name_refined_warpperspective, keywords = "warpperspective"))
+    put("aurea.stylize.photographic_grain", EffectHuman(name = R.string.fx_name_refined_grain, keywords = "grain"))
+    put("aurea.distort.refraction", EffectHuman(name = R.string.fx_name_refined_distort, keywords = "distort"))
+    put("aurea.distort.refraction_rgb", EffectHuman(name = R.string.fx_name_refined_distortrgb, keywords = "distortrgb"))
+    put("aurea.light.exposure_streaks", EffectHuman(name = R.string.fx_name_refined_streaks, keywords = "streaks"))
+    put("aurea.stylize.jpeg_compression_damage", EffectHuman(name = R.string.fx_name_refined_jpegdamage, keywords = "jpegdamage"))
+    put("aurea.light.spectral_glint", EffectHuman(name = R.string.fx_name_refined_glint, keywords = "glint"))
+    put("aurea.light.diffraction_glare", EffectHuman(name = R.string.fx_name_refined_glare, keywords = "glare"))
+    put("aurea.light.outline_rays", EffectHuman(name = R.string.fx_name_refined_edgerays, keywords = "edgerays"))
+    put("aurea.stylize.photochemical_film_damage", EffectHuman(name = R.string.fx_name_refined_filmdamage, keywords = "filmdamage"))
+    put("aurea.light.spectral_aura", EffectHuman(name = R.string.fx_name_refined_glowaura, keywords = "glowaura"))
+    put("aurea.light.displaced_halo", EffectHuman(name = R.string.fx_name_distance_halo, keywords = "distance halo brilho contorno faixa"))
+    put("aurea.light.multiscale_glow", EffectHuman(name = R.string.fx_name_multiscale_glow, keywords = "multiscale glow brilho escala fino largo bloom"))
+    put("aurea.light.prismatic_glints", EffectHuman(name = R.string.fx_name_prismatic_glints, keywords = "prismatic glints reflexos dispersao prisma rainbow"))
+    put("aurea.light.light_leak", EffectHuman(name = R.string.fx_name_light_leak, keywords = "light leak vazamento luz filme pelicula"))
+    put("aurea.stylize.film_profile_grain", EffectHuman(name = R.string.fx_name_film_profile_grain, keywords = "grain ruido grao pelicula film profile"))
+    put("aurea.transition.blur_dissolve", EffectHuman(name = R.string.fx_name_blur_dissolve, keywords = "blur dissolve dissolucao desfoque transicao"))
+    put("aurea.color.space_transform", EffectHuman(name = R.string.fx_name_space_transform, keywords = "ocio aces color space transform transformacao espaco cor srgb p3"))
+    put("aurea.distort.sine_waves", EffectHuman(name = R.string.fx_name_sine_waves, keywords = "sine waves ondas senoidais frequencia amplitude wave warp"))
+    put("aurea.blur.motion_curves", EffectHuman(name = R.string.fx_name_motion_curve_blur, keywords = "blurmocurves motion curve blur desfoque curvas movimento obturador"))
+    put("aurea.distort.polar_kaleidoscope", EffectHuman(name = R.string.fx_name_polar_kaleidoscope, keywords = "kaleidopolar caleidoscopio polar cilindro fatias espelho"))
+    put("aurea.color.duotone", EffectHuman(name = R.string.fx_name_duotone, keywords = "duotone duotonico cor tons luma"))
+    put("aurea.color.quadtone", EffectHuman(name = R.string.fx_name_four_tones, keywords = "quadtone quatro tons quad tone gradiente luminancia"))
+    put("aurea.blur.rack_defocus", EffectHuman(name = R.string.fx_name_rack_focus, keywords = "rack defocus lens foco rack focus bokeh transicao"))
+    put("aurea.light.rainbow_halo", EffectHuman(name = R.string.fx_name_refined_glowrainbow, keywords = "glowrainbow"))
+    put("aurea.light.glow_rings", EffectHuman(name = R.string.fx_name_refined_glowrings, keywords = "glowrings"))
+    put("aurea.stylize.analog_tape_damage", EffectHuman(name = R.string.fx_name_refined_vhsdamage, keywords = "vhsdamage"))
+    put("aurea.color.soft_rgb_threshold", EffectHuman(
+        name = R.string.fx_name_soft_rgb_threshold,
+        keywords = "threshold limiar contraste rgb canais",
+        principal = listOf(0, 1, 2, 6),
+        params = mapOf(
+            0 to ParamHuman(label = R.string.fx_limite),
+            1 to ParamHuman(label = R.string.fx_suavidade),
+            2 to ParamHuman(label = R.string.fx_soft_rgb_threshold_offset),
+            3 to ParamHuman(label = R.string.fx_soft_rgb_threshold_red),
+            4 to ParamHuman(label = R.string.fx_soft_rgb_threshold_green),
+            5 to ParamHuman(label = R.string.fx_soft_rgb_threshold_blue),
+            6 to ParamHuman(label = R.string.fx_saturacao),
+        ),
+    ))
+    put("aurea.color.solarize", EffectHuman(
+        name = R.string.fx_name_solarize,
+        keywords = "solarize solarizar negativo inversão",
+        params = mapOf(
+            0 to ParamHuman(label = R.string.fx_limite),
+            1 to ParamHuman(label = R.string.fx_saturacao),
+            2 to ParamHuman(label = R.string.fx_inverter),
+            3 to ParamHuman(label = R.string.fx_brilho),
+            4 to ParamHuman(label = R.string.fx_sombras),
+        ),
+    ))
     put("aurea.color.threshold", EffectHuman(keywords = "threshold limiar limite preto e branco duas cores 2 cores", principal = listOf(0, 1),
         params = mapOf(0 to ParamHuman(decimals = 0), 1 to ParamHuman(decimals = 0))))
     put("aurea.color.posterize", EffectHuman(keywords = "posterize posterizar niveis tons reduzir cores", principal = listOf(0, 1),
@@ -97,11 +272,11 @@ private val Table: Map<Int, EffectHuman> = buildMap {
         params = mapOf(1 to ParamHuman(label = R.string.fx_deslocamento), 2 to ParamHuman(label = R.string.fx_escala))))
     put("aurea.light.starglow", EffectHuman(keywords = "starglow trapcode estrela brilho star raios shimmer",
         principal = listOf(0, 1, 2, 9, 15), params = mapOf(0 to ParamHuman(label = R.string.fx_comprimento))))
-    put("aurea.distort.lens_gradient", EffectHuman(keywords = "s_distort sapphire distort lente lens refracao matte",
+    put("aurea.distort.lens_gradient", EffectHuman(name = R.string.fx_name_map_refraction, keywords = "distort lente lens refracao matte",
         principal = listOf(0, 2, 4, 5, 6)))
     put("aurea.transition.wipe_flux", EffectHuman(keywords = "wipeflux s_wipeflux sapphire fluxo bolhas transicao",
         principal = listOf(0, 1, 3, 8, 9), params = mapOf(5 to ParamHuman(scale = 1f, suffix = "", decimals = 3))))
-    put("aurea.transition.wipe_plasma", EffectHuman(keywords = "wipeplasma s_wipeplasma sapphire plasma filamentos transicao",
+    put("aurea.transition.wipe_plasma", EffectHuman(name = R.string.fx_name_plasma_wipe, keywords = "wipeplasma plasma filamentos transicao",
         principal = listOf(0, 1, 3, 8, 9), params = mapOf(5 to ParamHuman(scale = 1f, suffix = "", decimals = 3))))
     put("aurea.distort.bender", EffectHuman(name = R.string.fx_name_bender,
         keywords = "bender bend curve curvar pontos", principal = listOf(0, 1, 2, 3)))
@@ -114,10 +289,15 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.distort.mesh_warp", EffectHuman(name = R.string.fx_name_mesh_warp,
         keywords = "mesh warp malha deformacao grade bezier entortar", principal = listOf(0, 1, 2)))
     put("aurea.distort.puppet", EffectHuman(name = R.string.fx_name_puppet,
-        keywords = "puppet fantoche pino pin marionete rig personagem deformar arap", principal = listOf(0, 1, 2)))
+        keywords = "puppet fantoche pino pin marionete rig autorig 2d autoanimacao png personagem deformar arap", principal = listOf(0, 1, 2)))
+    put("aurea.rig.face", EffectHuman(name = R.string.fx_name_face_rig,
+        keywords = "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d", principal = listOf(0, 1, 2, 3, 4, 5)))
+    // Rig 2D v2: o efeito de cada camada de parte (nasce pelo "Separar em partes").
+    put("aurea.rig.part", EffectHuman(name = R.string.fx_name_face_rig_part,
+        keywords = "rig parte live2d camada profundidade controle", principal = listOf(1, 2)))
     put("aurea.distort.headbop", EffectHuman(name = R.string.fx_name_headbop,
-        keywords = "headbop head bop cabeça balançar batida musica ritmo danca dancar pessoa beat nod groove", principal = listOf(0, 1, 2, 3, 13),
-        futurePaid = true))
+        keywords = "headbop head bop cabeça balançar batida musica ritmo danca dancar pessoa beat nod groove", principal = listOf(0, 1, 2, 3, 13)))
+    put("aurea.move.autobeat", EffectHuman(keywords = "beat batida audio música music pulso sync", principal = listOf(0, 1, 2, 3)))
     put("aurea.move.path", EffectHuman(name = R.string.beta_move_path,
         keywords = "move along path caminho vetor trajetória percurso orientar", principal = listOf(0, 1, 2, 3, 4, 5)))
     put("aurea.distort.liquid_glass", EffectHuman(name = R.string.fx_name_liquid_glass,
@@ -164,12 +344,17 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     // Efeitos 3D (beta 12/10/2026): partes do objeto 3D, Shatter e Stroke.
     put("aurea.3d.part_transform", EffectHuman(name = R.string.fx3d_name_part_transform,
         keywords = "animar parte 3d animate part mover girar escala objeto modelo forma keyframe peca", principal = (0..7).toList()))
+    put("aurea.3d.spacing", EffectHuman(name = R.string.fx3d_name_spacing, principal = listOf(0)))
     put("aurea.3d.part_hide", EffectHuman(name = R.string.fx3d_name_part_hide,
         keywords = "esconder partes 3d hide parts sumir ocultar visibilidade objeto modelo forma peca", principal = (0..3).toList()))
     put("aurea.3d.part_texture", EffectHuman(name = R.string.fx3d_name_part_texture,
         keywords = "trocar textura 3d swap texture imagem image material parte objeto modelo forma galeria", principal = (0..3).toList()))
     put("aurea.3d.shatter", EffectHuman(name = R.string.fx3d_name_shatter,
         keywords = "3d shatter quebrar estilhacar explodir explosao pecas vidro cacos shatter break glass", principal = listOf(0, 1, 2, 4, 5, 3)))
+    // Explosão (aurea.3d.explode): o objeto 3D inteiro (modelo, forma, texto 3D) em pedaços. Pago (HyperEffectGate).
+    put("aurea.3d.explode", EffectHuman(name = R.string.fx3d_name_explode,
+        keywords = "explosao explodir explode explosion fratura fracture estilhacar shatter pedacos fragments desintegrar disintegrate montar assemble 3d modelo texto forma",
+        principal = listOf(0, 1, 4, 7, 9, 12, 14, 19)))
     put("aurea.3d.stroke", EffectHuman(name = R.string.fx3d_name_stroke,
         keywords = "3d stroke traco linha contorno caminho mascara circulo espiral neon trapcode write on", principal = listOf(0, 1, 3, 4, 5, 9)))
     // --- Pacote CC (CCEffects.cpp e irmãos): o nome "CC" fica só na busca ---
@@ -478,6 +663,18 @@ private val Table: Map<Int, EffectHuman> = buildMap {
         ),
     )
     put(
+        "aurea.blur.median",
+        EffectHuman(
+            name = R.string.fx_name_median_filter,
+            keywords = "median mediana mediano ruido limpar denoise",
+            params = mapOf(
+                0 to ParamHuman(label = R.string.fxl_radius_x, suffix = "px", decimals = 1),
+                1 to ParamHuman(label = R.string.fxl_radius_y, suffix = "px", decimals = 1),
+                2 to ParamHuman(label = R.string.fx_intensidade, decimals = 0),
+            ),
+        ),
+    )
+    put(
         "aurea.stylize.minimax",
         EffectHuman(
             name = R.string.fx_name_minimax,
@@ -547,8 +744,8 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put(
         "aurea.distort.turbulence",
         EffectHuman(
-            name = R.string.fx_name_turbulence,
-            keywords = "turbulencia displacement deslocamento ruido organico fumaca turbulent displace",
+            name = R.string.fx_name_turbulence_legacy,
+            keywords = "turbulencia displacement deslocamento ruido organico fumaca",
             principal = listOf(12, 0, 1, 2, 4),
             params = mapOf(
                 0 to ParamHuman(label = R.string.fx_intensidade, suffix = "px", decimals = 0),
@@ -632,6 +829,12 @@ private val Table: Map<Int, EffectHuman> = buildMap {
                 7 to ParamHuman(label = R.string.fx_halo_tela),
                 10 to ParamHuman(label = R.string.fx_so_brilho),
                 11 to ParamHuman(label = R.string.fx_estouro, decimals = 0),
+                22 to ParamHuman(label = R.string.fxl_radius, suffix = "px", decimals = 0),
+                23 to ParamHuman(label = R.string.fxl_exposure, suffix = "x", decimals = 2),
+                24 to ParamHuman(label = R.string.fxl_threshold, suffix = "%", decimals = 0),
+                25 to ParamHuman(label = R.string.fxl_threshold_smoothness, suffix = "%", decimals = 0),
+                47 to ParamHuman(suffix = "x", scale = 1f, decimals = 2),
+                56 to ParamHuman(label = R.string.fxl_source_opacity, suffix = "%", decimals = 0),
             ),
         ),
     )
@@ -839,6 +1042,16 @@ private val Table: Map<Int, EffectHuman> = buildMap {
                 9 to ParamHuman(label = R.string.fx_separacao_cor, suffix = "px", decimals = 0),
             ),
         ),
+    )
+    put(
+        "aurea.glitch.signal_reference",
+        EffectHuman(keywords = "signal sinal glitch vhs interferencia transmissao",
+            principal = listOf(35, 1, 4, 5, 7)),
+    )
+    put(
+        "aurea.motion.twitch_reference",
+        EffectHuman(keywords = "twitch shake tremor tranco glitch",
+            principal = listOf(0, 1, 6, 40, 5)),
     )
     put(
         "aurea.glitch.cross",
@@ -1054,10 +1267,18 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     // Câmera lenta por vetores e desfoque calculado da filmagem (0.1.8). Nomes
     // próprios; a busca acha pelos nomes dos plugins de mesmo propósito.
     put("aurea.time.flow_retime", EffectHuman(
-        keywords = "twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
-        principal = listOf(0, 1, 2, 3, 4),
-        params = mapOf(5 to ParamHuman(suffix = "%", decimals = 0))))
+        keywords = "twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta rife neural ia ai fantasma ghosting deformacao warping замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
+        principal = listOf(0, 1, 2, 6, 3, 4),
+        params = mapOf(5 to ParamHuman(suffix = "%", decimals = 0), 6 to ParamHuman(suffix = "%", decimals = 0))))
     // Aprimorar (0.3.0): a restauração do Topaz (Proteus) com nome próprio.
+    put("aurea.hyper.upscale", EffectHuman(
+        keywords = "aurea detail melhorar qualidade upscale nitidez sharpen enhance anime resolução",
+        principal = listOf(2, 1, 0)))
+    put("aurea.hyper.enchance", EffectHuman(
+        name = R.string.hyper_preset_enchance,
+        keywords = "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen",
+        principal = listOf(0),
+        params = mapOf(0 to ParamHuman(label = R.string.fxl_amount, suffix = "%", decimals = 0))))
     put("aurea.enhance.video", EffectHuman(
         name = R.string.fx030e_name,
         keywords = "aprimorar enhance topaz proteus restaurar melhorar qualidade upscale ruido denoise compressao deblock nitidez sharpen halo grao grain detalhe",
@@ -1109,6 +1330,10 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.control.checkbox", EffectHuman(name = R.string.fx_name_checkbox_control, keywords = "expressao caixa controle"))
     put("aurea.control.color", EffectHuman(name = R.string.fx_name_color_control, keywords = "expressao cor controle"))
     put("aurea.control.point", EffectHuman(name = R.string.fx_name_point_control, keywords = "expressao ponto controle"))
+    // AE expressions (lote E).
+    put("aurea.control.dropdown", EffectHuman(name = R.string.fx_name_dropdown_control, keywords = "expressao menu suspenso lista dropdown controle"))
+    put("aurea.control.layer", EffectHuman(name = R.string.fx_name_layer_control, keywords = "expressao camada layer controle"))
+    put("aurea.control.point3d", EffectHuman(name = R.string.fx_name_point3d_control, keywords = "expressao ponto 3d controle"))
     // --- Pacote de paridade: movimento, transições por forma e acabamento ---
     put("aurea.motion.oscillate.cycles", EffectHuman(
         name = R.string.fx_name_oscillate, keywords = "oscilar oscillate seno triangulo fase orbita",
@@ -1286,6 +1511,27 @@ private val Table: Map<Int, EffectHuman> = buildMap {
             1 to ParamHuman(label = R.string.fx_luminosidade, decimals = 0),
             2 to ParamHuman(label = R.string.fx_saturacao, decimals = 0),
         )))
+    put("aurea.transition.range_wipe", EffectHuman(
+        name = R.string.fx_name_range_wipe,
+        keywords = "wipe linear crop reveal mask revelar recorte varredura inicio fim",
+        params = mapOf(
+            0 to ParamHuman(label = R.string.fxl_start),
+            1 to ParamHuman(label = R.string.fxl_end),
+            2 to ParamHuman(label = R.string.fx_angulo),
+            3 to ParamHuman(label = R.string.fxl_softness),
+        )))
+    put("aurea.blur.chromatic_zoom", EffectHuman(
+        name = R.string.fx_name_chromatic_zoom,
+        keywords = "chromatic zoom blur rgb aberration desfoque zoom cromatico separacao radial",
+        principal = listOf(0, 1, 4, 5),
+        params = mapOf(
+            0 to ParamHuman(label = R.string.fx_centro),
+            1 to ParamHuman(label = R.string.fx_intensidade),
+            2 to ParamHuman(label = R.string.fx_esticar_bordas),
+            3 to ParamHuman(label = R.string.fx_mistura),
+            4 to ParamHuman(label = R.string.fxl_rgb_separation),
+            5 to ParamHuman(label = R.string.fxl_adaptive_sampling),
+        )))
     put("aurea.blur.zoom", EffectHuman(
         name = R.string.fx_name_zoom_blur,
         keywords = "zoom rastro radial lente empurrar desfoque cc fast blur cc radial fast blur radial fast blur mais claro mais escuro brightest darkest",
@@ -1351,6 +1597,31 @@ private val Table: Map<Int, EffectHuman> = buildMap {
             2 to ParamHuman(label = R.string.fx_opacidade, decimals = 0),
         )))
     // --- IA ---
+    put("aurea.color.area_deep_light", EffectHuman(
+        name = R.string.fx_name_area_deep_light,
+        keywords = "area deep light iluminação relight key fill cor color profundidade depth vfx normals pbr material albedo",
+        principal = listOf(12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11),
+        params = mapOf(
+            0 to ParamHuman(label = R.string.fx_mistura),
+            1 to ParamHuman(label = R.string.fxdl_main),
+            2 to ParamHuman(label = R.string.fx_direcao),
+            3 to ParamHuman(label = R.string.fxl_light_height),
+            4 to ParamHuman(label = R.string.fxdl_diffusion),
+            5 to ParamHuman(label = R.string.fxl_light_color),
+            6 to ParamHuman(label = R.string.fxdl_fill),
+            7 to ParamHuman(label = R.string.fxdl_fill_color),
+            8 to ParamHuman(label = R.string.fxl_exposure),
+            9 to ParamHuman(label = R.string.fx_contraste),
+            10 to ParamHuman(label = R.string.fx_saturacao),
+            11 to ParamHuman(label = R.string.fxdl_use_depth),
+            12 to ParamHuman(label = R.string.deep_light_output),
+            13 to ParamHuman(label = R.string.deep_light_pass_roughness),
+            14 to ParamHuman(label = R.string.deep_light_pass_specular),
+            15 to ParamHuman(label = R.string.deep_light_pass_metallic),
+            16 to ParamHuman(label = R.string.deep_light_light_type),
+            17 to ParamHuman(label = R.string.deep_light_light_distance, decimals = 2),
+            18 to ParamHuman(label = R.string.deep_light_delight),
+        )))
     put("aurea.ai.depth_map", EffectHuman(
         name = R.string.fx_name_depth_map,
         keywords = "profundidade depth mapa ia ai midas distancia perto longe z matte fundo",
@@ -1427,19 +1698,33 @@ private val Table: Map<Int, EffectHuman> = buildMap {
             23 to ParamHuman(label = R.string.fxl_quality),
         )))
     // Correção de cor (0.3.0): o corretor completo (os painéis Filtros/Ajustar usam o mesmo efeito).
+    val gradeParams = mapOf(
+        1 to ParamHuman(label = R.string.grade_temperature, decimals = 0),
+        2 to ParamHuman(label = R.string.grade_tint, decimals = 0),
+        3 to ParamHuman(label = R.string.grade_exposure, suffix = "EV", decimals = 2),
+        4 to ParamHuman(label = R.string.grade_contrast, decimals = 0),
+        11 to ParamHuman(label = R.string.grade_saturation, decimals = 0),
+        12 to ParamHuman(label = R.string.grade_vibrance, decimals = 0),
+        76 to ParamHuman(label = R.string.grade_intensity, decimals = 0),
+    )
     put("aurea.color.grade", EffectHuman(
         name = R.string.fx030_name_color_grade,
         keywords = "correcao de cor color grade grading lumetri resolve log slog vlog logc apple log lut rodas wheels lift gamma gain hsl curvas temperatura",
         principal = listOf(0, 1, 2, 3, 4, 11, 12, 76),
-        params = mapOf(
-            1 to ParamHuman(label = R.string.grade_temperature, decimals = 0),
-            2 to ParamHuman(label = R.string.grade_tint, decimals = 0),
-            3 to ParamHuman(label = R.string.grade_exposure, suffix = "EV", decimals = 2),
-            4 to ParamHuman(label = R.string.grade_contrast, decimals = 0),
-            11 to ParamHuman(label = R.string.grade_saturation, decimals = 0),
-            12 to ParamHuman(label = R.string.grade_vibrance, decimals = 0),
-            76 to ParamHuman(label = R.string.grade_intensity, decimals = 0),
-        )))
+        params = gradeParams,
+    ))
+    put("aurea.color.studio_grade", EffectHuman(
+        name = R.string.fx_studio_grade_name,
+        keywords = "estudio cor color studio colorista grade correcao grading balanço white balance wheels rodas curvas curves hsl exposição",
+        principal = listOf(3, 1, 2, 4, 11, 76),
+        params = gradeParams,
+    ))
+    put("aurea.color.studio_look", EffectHuman(
+        name = R.string.fx_studio_look_name,
+        keywords = "estudio cor look looks studio cc preset ffx after effects magic bullet film cinema lut color",
+        principal = listOf(76, 70, 71),
+        params = gradeParams,
+    ))
     // Tempo amplo (0.3.0): o CC Wide Time do AE.
     put("aurea.time.wide_time", EffectHuman(
         name = R.string.fx030_name_wide_time,
@@ -1813,7 +2098,21 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.generate.particular", EffectHuman(
         name = R.string.afx_name_particular,
         keywords = "particulas particles particular emissor emitter neve snow chuva rain fogo fire faiscas sparks fogos fireworks poeira dust bokeh cc rainfall snowfall particle world",
-        principal = listOf(0, 9, 13, 15, 22, 24, 27, 32, 33, 35, 38),
+        principal = listOf(48, 52, 0, 9, 13, 15, 22, 24, 27, 32, 33, 35, 38),
+        params = mapOf(
+            48 to ParamHuman(label = R.string.particular_shape),
+            52 to ParamHuman(label = R.string.particle_emission),
+            53 to ParamHuman(label = R.string.particle_path_layer),
+            54 to ParamHuman(label = R.string.particle_sprite_layer),
+            55 to ParamHuman(label = R.string.particle_form_x),
+            56 to ParamHuman(label = R.string.particle_form_y),
+            57 to ParamHuman(label = R.string.particle_form_z),
+            58 to ParamHuman(label = R.string.particle_disperse),
+            59 to ParamHuman(label = R.string.particle_size_curve),
+            60 to ParamHuman(label = R.string.particle_opacity_curve),
+            61 to ParamHuman(label = R.string.particle_use_life_gradient),
+            62 to ParamHuman(label = R.string.particle_life_gradient),
+        ),
     ))
     // --- 0.4.5: pedidos de usuários. Nomes de produtos de terceiros (Light Wrap
     // dos compositores, Magic Bullet Looks, Ballpoint/Dust dos pacotes de
@@ -2211,7 +2510,9 @@ internal fun paramDisplay(typeId: Int, s: ParamSlot): ParamDisplay {
  * tabela) e AVANÇADOS (na ordem do motor).
  */
 internal fun splitPrincipal(typeId: Int, visible: List<ParamSlot>): Pair<List<ParamSlot>, List<ParamSlot>> {
-    val wanted = Table[typeId]?.principal
+    val wanted = if (typeId == effectTypeId("aurea.light.deep_glow") && visible.any { it.index >= 22 }) {
+        listOf(22, 23, 24, 25, 56)
+    } else Table[typeId]?.principal
     if (wanted == null) {
         if (visible.size <= SHOW_ALL_UP_TO) return visible to emptyList()
         return visible.take(DEFAULT_PRINCIPAL) to visible.drop(DEFAULT_PRINCIPAL)

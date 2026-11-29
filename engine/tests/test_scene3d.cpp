@@ -350,6 +350,11 @@ AUREA_TEST(Scene3D, EnvironmentBuildIsFastAndSane) {
         AUREA_CHECK(a >= 0.0f && b >= 0.0f && a + b <= 1.05f);
     }
     for (f32 v : {0.0f, 0.5f, 1.0f, 65504.0f, 1e-3f}) AUREA_CHECK_NEAR(half_to_float(float_to_half(v)), v, std::fmax(1e-3f, v * 1e-3f));
+    for (f32 boundary : {0.0625f, 0.25f, 1.0f, 4.0f}) {
+        const f32 justBelow = std::nextafter(boundary, 0.f);
+        AUREA_CHECK_EQ(half_to_float(float_to_half(justBelow)), boundary);
+        AUREA_CHECK_EQ(half_to_float(float_to_half(-justBelow)), -boundary);
+    }
 }
 
 namespace {

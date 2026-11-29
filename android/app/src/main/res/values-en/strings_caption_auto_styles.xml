@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cap_auto_tpl_signal">Signal</string>
+    <string name="cap_auto_tpl_paper">Paper</string>
+    <string name="cap_auto_tpl_midnight">Midnight</string>
+    <string name="cap_auto_tpl_impact">Impact</string>
+    <string name="cap_auto_tpl_rose_karaoke">Rosé karaoke</string>
+    <string name="cap_auto_tpl_editorial">Editorial</string>
+    <string name="cap_auto_sample">in focus</string>
+    <string name="cap_auto_preview_words">this changes everything about your edit</string>
+    <string name="cap_auto_one_word">1 word</string>
+    <string name="cap_auto_two_words">2 words</string>
+    <string name="cap_auto_many_words">3+ words</string>
+    <string name="cap_auto_play">Play preview</string>
+    <string name="cap_auto_stop">Stop preview</string>
+</resources>

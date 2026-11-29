@@ -36,7 +36,9 @@
 #include "aurea/core/Result.hpp"
 #include "aurea/core/Math.hpp"
 #include "aurea/render/GPUCapabilities.hpp"
+#include <array>
 #include <limits>
+#include <optional>
 #include <string>
 
 namespace aurea {
@@ -486,6 +488,33 @@ struct GpuMemoryStats {
     u64 uploadBytesThisFrame = 0;
 };
 
+struct GpuHeapBudget {
+    u64 budgetBytes = 0;  ///< Zero when unavailable.
+    u64 usageBytes = 0;   ///< Driver accounting, including this process's backing allocations.
+    bool deviceLocal = false;
+
+    [[nodiscard]] constexpr u64 headroom_bytes() const noexcept {
+        return budgetBytes > usageBytes ? budgetBytes - usageBytes : 0;
+    }
+};
+
+struct GpuMemoryBudget {
+    std::array<GpuHeapBudget, 16> heaps{};
+    u32 heapCount = 0;
+
+    /// An individual allocation must fit in one heap. Ignore host-only heaps.
+    [[nodiscard]] constexpr std::optional<u64> largest_device_local_headroom() const noexcept {
+        std::optional<u64> largest;
+        for (u32 i = 0; i < heapCount && i < heaps.size(); ++i) {
+            const auto& heap = heaps[i];
+            if (!heap.deviceLocal || !heap.budgetBytes) continue;
+            const u64 headroom = heap.headroom_bytes();
+            if (!largest || headroom > *largest) largest = headroom;
+        }
+        return largest;
+    }
+};
+
 // -----------------------------------------------------------------------------
 // Lista de comandos do frame. O backend grava; o motor só descreve.
 // -----------------------------------------------------------------------------
@@ -765,6 +794,12 @@ public:
     // --- Sincronização e medição ----------------------------------------------
     virtual void wait_idle() noexcept = 0;
 
+    /// 1.0.9: read-only, never waits, no side effects. True while commands
+    /// already submitted to the GPU (frames, uploads, export work) have not
+    /// finished. Engine::detach_surface uses it to keep the UI thread out of a
+    /// device-wide wait. Default false = the previous synchronous behavior.
+    [[nodiscard]] virtual bool has_pending_gpu_work() const noexcept { return false; }
+
     /// Export-only retirement proof, without waiting for the entire device.
     /// Covers normal submissions AND auxiliary uploads, including no-frame
     /// initialization. Caller excludes new GPU work from first poll through
@@ -775,6 +810,19 @@ public:
         if (completedFailure) *completedFailure = OkStatus;
         return Status{Errc::Timeout, "backend sem prova de conclusao do export"};
     }
+
+    /// Export (quadro offscreen): enviar cada passe num envio próprio, com a
+    /// CPU esperando a GPU entre eles. Só para o driver que reseta a GPU quando
+    /// um envio passa de ~2 s (Qualcomm KGSL num quadro 3D pesado). Desligado,
+    /// o quadro inteiro vai num envio e a CPU já grava o próximo. O backend
+    /// liga sozinho depois de um dispositivo perdido no export deste aparelho;
+    /// o motor liga quando mede um quadro longo num driver que precisa disso.
+    /// 1.0.7.1: `passes` = passes por envio quando ligado (1 = o mais fino;
+    /// o motor usa 8 como prevenção em projeto 3D e 1 depois de um estouro).
+    virtual void set_export_pass_split(bool split, u32 passes = 1) noexcept { (void)split; (void)passes; }
+    [[nodiscard]] virtual bool export_pass_split() const noexcept { return false; }
+    /// Passes por envio no export (0 = desligado).
+    [[nodiscard]] virtual u32 export_pass_budget() const noexcept { return 0; }
 
     /// Número do último frame submetido (o `FrameBegin::frameNumber` dele).
     /// 0 = nenhum / backend sem essa noção.
@@ -811,6 +859,8 @@ public:
     }
     [[nodiscard]] virtual u32  frames_in_flight() const noexcept = 0;
     [[nodiscard]] virtual GpuMemoryStats memory_stats() const noexcept = 0;
+    /// Advisory driver snapshot. Use independently of allocator-tracked bytes.
+    [[nodiscard]] virtual GpuMemoryBudget memory_budget() const noexcept { return {}; }
     /// Optional, failure-only allocation diagnostics. Never changes residency.
     virtual void log_memory_breakdown() noexcept {}
 

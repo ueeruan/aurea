@@ -47,14 +47,22 @@ struct CurveEase: Equatable {
     var isParametric: Bool { interpolation == 7 || interpolation == 8 || interpolation == 10 || isCycle }
     /// 0.4.6: Degraus (9), Repetir (11), Vai e volta (12), Onda (13), Aleatório (14)
     /// — `ease_cycle_curve` (core/Math.hpp; CurvePanel.kt `cycleCurve`).
-    var isCycle: Bool { interpolation == 9 || (11...14).contains(interpolation) }
+    var isCycle: Bool { interpolation == 9 || (11...15).contains(interpolation) }
+    var cyclicCount: Int { interpolation == 15 && marked ? min(8, max(0, curveRoundHalfUp(x1 * 8))) : 3 }
+    func cyclic(_ count: Int? = nil) -> CurveEase {
+        CurveEase(interpolation: 15, x1: Float(min(8, max(0, count ?? cyclicCount))) / 8, y1: 0, x2: 0, y2: Self.paramMarker)
+    }
     var stepsCount: Int { interpolation == 9 && marked ? 2 + min(30, max(0, curveRoundHalfUp(x1 * 30))) : 4 }
     func steps(_ count: Int) -> CurveEase {
         CurveEase(interpolation: 9, x1: Float(min(32, max(2, count)) - 2) / 30, y1: 0, x2: 0, y2: CurveEase.paramMarker)
     }
     var repeatCount: Int { interpolation == 11 && marked ? 1 + min(15, max(0, curveRoundHalfUp(x1 * 15))) : 3 }
-    func repeating(_ count: Int) -> CurveEase {
-        CurveEase(interpolation: 11, x1: Float(min(16, max(1, count)) - 1) / 15, y1: 0, x2: 0, y2: CurveEase.paramMarker)
+    var repeatEaseIn: Float { interpolation == 11 && marked ? min(1, max(0, y1)) : 0 }
+    var repeatEaseOut: Float { interpolation == 11 && marked ? min(1, max(0, x2)) : 0 }
+    func repeating(_ count: Int, easeIn: Float? = nil, easeOut: Float? = nil) -> CurveEase {
+        CurveEase(interpolation: 11, x1: Float(min(16, max(1, count)) - 1) / 15,
+                  y1: min(1, max(0, easeIn ?? repeatEaseIn)), x2: min(1, max(0, easeOut ?? repeatEaseOut)),
+                  y2: Self.paramMarker)
     }
     var pingPongTurns: Int { interpolation == 12 && marked ? 2 * min(8, max(0, curveRoundHalfUp(x1 * 8))) + 1 : 3 }
     func pingPong(_ turns: Int) -> CurveEase {
@@ -133,6 +141,7 @@ struct CurveEase: Equatable {
         case 12: let e = pingPong(pingPongTurns); return curveCycle(12, t, e.x1, e.y1, e.x2)
         case 13: let e = wave(); return curveCycle(13, t, e.x1, e.y1, e.x2)
         case 14: let e = random(); return curveCycle(14, t, e.x1, e.y1, e.x2)
+        case 15: let e = cyclic(); return curveCycle(15, t, e.x1, e.y1, e.x2)
         case 10: return marked ? curveOvershoot(t, amount: x1, reverse: x2 < 0.5) : curveOvershoot(t, amount: CurveEase.overshootDefaultAmount, reverse: false)
         default:
             // `keyframe_ease` (Curve.hpp): a força repete a MESMA bézier sobre o resultado.
@@ -200,6 +209,7 @@ struct CurveEase: Equatable {
         case 12: key = "curve_type_pingpong"
         case 13: key = "curve_type_wave"
         case 14: key = "curve_type_random"
+        case 15: key = "curve_type_cyclic"
         default: key = "pn_ease_bezier_custom"
         }
         return AureaText.t(key)
@@ -336,23 +346,6 @@ func cubicBezierLabel(_ ease: CurveEase) -> String {
     return ease.isBezier && ease.power > 1 ? label + " ×\(ease.power)" : label
 }
 
-/// s^power com o sinal de s (SpeedGraphHandles.kt `powered`).
-func curvePowered(_ s: Double, _ power: Int) -> Double {
-    var out = s
-    for _ in 1..<min(3, max(1, power)) { out *= s }
-    return out
-}
-
-/// A inversa: raiz `power` com sinal. Com força par a velocidade não fica
-/// negativa: abaixo de zero a alça para em zero (SpeedGraphHandles.kt).
-func curveRooted(_ v: Double, _ power: Int) -> Double {
-    let p = min(3, max(1, power))
-    if p == 1 { return v }
-    if v < 0 && p % 2 == 0 { return 0 }
-    let r = pow(abs(v), 1.0 / Double(p))
-    return v < 0 ? -r : r
-}
-
 /// Próxima força ao tocar no texto (CurveMath.kt `nextPower`): ×1 → ×2 → ×3 → ×1.
 func curveNextPower(_ ease: CurveEase) -> CurveEase {
     let h = ease.handles
@@ -380,6 +373,7 @@ extension CurveEase {
         case 9: return Float(stepsCount - 2) / 30
         case 11: return Float(repeatCount - 1) / 15
         case 12: return Float((pingPongTurns - 1) / 2) / 8
+        case 15: return Float(cyclicCount) / 8
         case 13: return Float(waveCycles - 1) / 15
         case 14: return Float(randomSteps - 2) / 30
         default: return 0
@@ -403,6 +397,7 @@ extension CurveEase {
         case 9: return steps(2 + Int((x * 30).rounded()))
         case 11: return repeating(1 + Int((x * 15).rounded()))
         case 12: return pingPong(2 * Int((x * 8).rounded()) + 1)
+        case 15: return cyclic(curveRoundHalfUp(x * 8))
         case 13: return wave(cycles: 1 + Int((x * 15).rounded()), amplitude: y)
         case 14: return random(steps: 2 + Int((x * 30).rounded()), smooth: y)
         default: return self
@@ -432,7 +427,9 @@ func curveCycle(_ kind: Int, _ t: Float, _ a: Float, _ b: Float, _ c: Float) -> 
         return floor(t * n) / n
     case 11:
         let p = t * Float(1 + min(15, max(0, curveRoundHalfUp(a * 15))))
-        return p - floor(p)
+        let u = p - floor(p)
+        let remaining = 1 - u
+        return u + u * remaining * (min(1, max(0, c)) * u - min(1, max(0, b)) * remaining)
     case 12:
         let h = 2 * min(8, max(0, curveRoundHalfUp(a * 8))) + 1
         let p = t * Float(h); let k = Int(floor(p)); let f = p - Float(k)
@@ -440,6 +437,9 @@ func curveCycle(_ kind: Int, _ t: Float, _ a: Float, _ b: Float, _ c: Float) -> 
     case 13:
         let n = Float(1 + min(15, max(0, curveRoundHalfUp(a * 15))))
         return t + 0.5 * min(1, max(0, b)) * sin(2 * Float.pi * n * t)
+    case 15:
+        let cycles = min(8, max(0, curveRoundHalfUp(a * 8)))
+        return 0.5 - 0.5 * cos(Float.pi * Float(2 * cycles + 1) * t)
     case 14:
         let n = 2 + min(30, max(0, curveRoundHalfUp(a * 30)))
         let seed = UInt32(min(1, max(0, c)) * 65535)
@@ -610,7 +610,8 @@ func curveSlots(_ c: CurveCategory) -> [CurveSlot?] {
                 CurveSlot(nameKey: "pn_textpreset_elastic", ease: CurveEase(interpolation: 8, x1: 0, y1: 0, x2: 1, y2: 1).elastic()),
                 CurveSlot(nameKey: "curve_type_overshoot", ease: CurveEase(interpolation: 10, x1: 0, y1: 0, x2: 1, y2: 1).overshoot()),
                 // 0.4.6: "Oscilar" = a Onda.
-                CurveSlot(nameKey: "curve_type_wave", ease: CurveEase(interpolation: 13, x1: 0, y1: 0, x2: 0, y2: 0).wave())]
+                CurveSlot(nameKey: "curve_type_wave", ease: CurveEase(interpolation: 13, x1: 0, y1: 0, x2: 0, y2: 0).wave()),
+                CurveSlot(nameKey: "curve_type_cyclic", ease: CurveEase(interpolation: 15, x1: 0, y1: 0, x2: 0, y2: 0).cyclic())]
     case .steps:
         return [CurveSlot(nameKey: "pn_curve_steps4", ease: CurveEase(interpolation: 9, x1: 0, y1: 0, x2: 1, y2: 1)),
                 CurveSlot(nameKey: "pn_ease_hold", ease: CurveEase(interpolation: 0, x1: 0, y1: 0, x2: 1, y2: 1)),
@@ -624,7 +625,7 @@ func curveSlots(_ c: CurveCategory) -> [CurveSlot?] {
 /// O grupo que contém a curva do trecho (o grupo ativo).
 func curveCategoryOf(_ e: CurveEase) -> CurveCategory {
     switch e.interpolation {
-    case 7, 8, 10, 13: return .bounces
+    case 7, 8, 10, 13, 15: return .bounces
     case 9, 0, 11, 12, 14: return .steps
     default: return .curves
     }
@@ -658,9 +659,12 @@ private let curveInset: CGFloat = 15
 /// Encaixe da alça nas linhas 0 e 1 (x e y).
 private let curveHandleSnap: CGFloat = 10
 
-/// O GRÁFICO DA CURVA (`EasingCurveView`): margem 15, grade 32 × 32 (grossa a cada
-/// 8; 6 % na faixa 0..1, 3 % fora), curva de 3, alças de 12 (×1,2 no dedo) e o
-/// cabeçote tracejado. Pega a alça mais perto; o arrasto é relativo.
+/// O GRÁFICO DA CURVA (`EasingCurveView`): margem 15. 1.0.8 visual minimalista:
+/// grade discreta 4 × 4 (branco 6 %), curva de 2,5 com o degradê do slider
+/// (destaque 70 % → 100 %), pontas = ponto de 6, linhas das alças de 1,5 em
+/// destaque a 60 %, alças = círculo branco de 14 com sombra macia e halo de 26
+/// (destaque 18 %) no dedo; cabeçote tracejado fino a 35 %. Pega a alça mais
+/// perto; o arrasto é relativo.
 private struct NativeCurveGraph: View {
     let ease: CurveEase
     /// A curva amostrada pelo MOTOR (`sample_keyframe_ease`); nil = a mesma conta em Swift.
@@ -693,7 +697,7 @@ private struct NativeCurveGraph: View {
                     if let progress {
                         let x = curveInset + CGFloat(progress) * max(1, size.width - 2 * curveInset)
                         var line = Path(); line.move(to: CGPoint(x: x, y: 0)); line.addLine(to: CGPoint(x: x, y: size.height))
-                        context.stroke(line, with: .color(.white.opacity(0.6)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        context.stroke(line, with: .color(.white.opacity(0.35)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     }
                 }
             }.contentShape(Rectangle()).accessibilityIdentifier("curve.easingGraph").gesture(DragGesture(minimumDistance: 0)
@@ -714,56 +718,74 @@ private struct NativeCurveGraph: View {
         func point(_ x: Float, _ y: Float) -> CGPoint { plot(x, y, size, low, high) }
         func line(_ a: CGPoint, _ b: CGPoint, _ color: Color, _ width: CGFloat, _ dash: [CGFloat] = []) {
             var path = Path(); path.move(to: a); path.addLine(to: b)
-            context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, dash: dash))
+            context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: dash.isEmpty ? .round : .butt, dash: dash))
         }
         let w = max(1, size.width - 2 * curveInset), h = max(1, size.height - 2 * curveInset)
         let top = point(0, 1).y, bottom = point(0, 0).y
-        func grid(_ alpha: Double, in ctx: GraphicsContext) {
-            for index in 0...32 {
-                let width: CGFloat = index % 8 == 0 ? 1 : 0.5
-                let x = curveInset + w * CGFloat(index) / 32, y = curveInset + h * CGFloat(index) / 32
-                var v = Path(); v.move(to: CGPoint(x: x, y: curveInset)); v.addLine(to: CGPoint(x: x, y: curveInset + h))
-                var hz = Path(); hz.move(to: CGPoint(x: curveInset, y: y)); hz.addLine(to: CGPoint(x: curveInset + w, y: y))
-                ctx.stroke(v, with: .color(.white.opacity(alpha)), lineWidth: width)
-                ctx.stroke(hz, with: .color(.white.opacity(alpha)), lineWidth: width)
-            }
+        // Grade discreta 4 × 4 a 6 %, sem borda pesada.
+        for index in 0...4 {
+            let x = curveInset + w * CGFloat(index) / 4, y = curveInset + h * CGFloat(index) / 4
+            line(CGPoint(x: x, y: curveInset), CGPoint(x: x, y: curveInset + h), AureaColors.curveGridLine, 1, [CGFloat]())
+            line(CGPoint(x: curveInset, y: y), CGPoint(x: curveInset + w, y: y), AureaColors.curveGridLine, 1, [CGFloat]())
         }
-        grid(0.03, in: context)
-        var band = context
-        band.clip(to: Path(CGRect(x: 0, y: min(top, bottom), width: size.width, height: abs(bottom - top))))
-        grid(0.03, in: band)
-        for y in [top, bottom] { line(CGPoint(x: curveInset, y: y), CGPoint(x: curveInset + w, y: y), .white.opacity(0.25), 1, [2, 2]) }
+        // 0 e 1: só um tracejado fino a 12 % (com passar do ponto).
+        for y in [top, bottom] { line(CGPoint(x: curveInset, y: y), CGPoint(x: curveInset + w, y: y), .white.opacity(0.12), 1, [2, 3]) }
         var curve = Path()
-        for index in 0...256 {
-            let t = Float(index) / 256
-            let p = point(t, samples.flatMap { index < $0.count ? $0[index] : nil } ?? ease.transform(t))
-            if index == 0 { curve.move(to: p) } else { curve.addLine(to: p) }
+        if ease.isBezier && ease.power == 1 {
+            let handles = ease.handles
+            curve.move(to: point(0, 0))
+            curve.addCurve(to: point(1, 1), control1: point(handles[0], handles[1]),
+                           control2: point(handles[2], handles[3]))
+        } else if ease.interpolation == 11 {
+            let cycles = ease.repeatCount
+            let span = 1 / Float(cycles)
+            for cycle in 0..<cycles {
+                let x = Float(cycle) * span
+                let next = Float(cycle + 1) / Float(cycles)
+                curve.move(to: point(x, 0))
+                curve.addCurve(to: point(next, 1),
+                               control1: point(x + span / 3, (1 - ease.repeatEaseIn) / 3),
+                               control2: point(x + span * 2 / 3, 1 - (1 - ease.repeatEaseOut) / 3))
+                if cycle + 1 < cycles { line(point(next, 1), point(next, 0), curveGreen.opacity(0.45), 1, [2, 3]) }
+            }
+        } else {
+            for index in 0...256 {
+                let t = Float(index) / 256
+                let p = point(t, samples.flatMap { index < $0.count ? $0[index] : nil } ?? ease.transform(t))
+                if index == 0 { curve.move(to: p) } else { curve.addLine(to: p) }
+            }
         }
         let start = point(0, 0), end = point(1, 1)
         if ease.hasHandles {
+            // A linha da marca até a alça: fina, em destaque a 60 %.
             let hh = ease.handles
-            line(start, point(hh[0], hh[1]), .white.opacity(0.8), 1.5)
-            line(end, point(hh[2], hh[3]), .white.opacity(0.8), 1.5)
+            line(start, point(hh[0], hh[1]), curveGreen.opacity(0.6), 1.5)
+            line(end, point(hh[2], hh[3]), curveGreen.opacity(0.6), 1.5)
         }
-        context.stroke(curve, with: .color(curveGreen), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        // A curva com o degradê do slider (70 % → 100 %).
+        context.stroke(curve, with: .linearGradient(Gradient(colors: [curveGreen.opacity(0.7), curveGreen]), startPoint: start, endPoint: end),
+                       style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
         for p in [start, end] { context.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(curveGreen)) }
+        // A alça: círculo branco de 14 com sombra macia e, no dedo, halo de 26 (o polegar do slider).
+        func knob(_ c: CGPoint, held: Bool) {
+            if held {
+                context.fill(Path(ellipseIn: CGRect(x: c.x - 13, y: c.y - 13, width: 26, height: 26)), with: .color(AureaColors.fxThumbHalo))
+            }
+            var shadowed = context
+            shadowed.addFilter(.shadow(color: AureaColors.fxThumbShadow, radius: 2, x: 0, y: 1))
+            shadowed.fill(Path(ellipseIn: CGRect(x: c.x - 7, y: c.y - 7, width: 14, height: 14)), with: .color(.white))
+        }
         if !ease.hasHandles && ease.isParametric {
             let c = CGPoint(x: curveInset + CGFloat(curveParamMin + ease.paramA * curveParamSpan) * w,
                             y: curveInset + (1 - CGFloat(curveParamMin + (ease.paramB ?? 0.5) * curveParamSpan)) * h)
-            let r: CGFloat = paramDrag != nil ? 14.4 : 12
-            let rect = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
-            context.fill(Path(ellipseIn: rect), with: .color(.white))
-            context.stroke(Path(ellipseIn: rect), with: .color(curveGreen), lineWidth: 2)
-            line(CGPoint(x: c.x - 5, y: c.y), CGPoint(x: c.x + 5, y: c.y), curveGreen, 1.5)
-            if ease.paramB != nil { line(CGPoint(x: c.x, y: c.y - 5), CGPoint(x: c.x, y: c.y + 5), curveGreen, 1.5) }
+            knob(c, held: paramDrag != nil)
+            line(CGPoint(x: c.x - 3.5, y: c.y), CGPoint(x: c.x + 3.5, y: c.y), curveGreen, 1.5)
+            if ease.paramB != nil { line(CGPoint(x: c.x, y: c.y - 3.5), CGPoint(x: c.x, y: c.y + 3.5), curveGreen, 1.5) }
         }
         if ease.hasHandles {
             let hh = ease.handles
             for (index, p) in [point(hh[0], hh[1]), point(hh[2], hh[3])].enumerated() {
-                let r: CGFloat = (drag.map { ($0.first ? 0 : 1) == index } ?? false) ? 14.4 : 12
-                let rect = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
-                context.fill(Path(ellipseIn: rect), with: .color(.white))
-                context.stroke(Path(ellipseIn: rect), with: .color(curveGreen), lineWidth: 2)
+                knob(p, held: drag.map { ($0.first ? 0 : 1) == index } ?? false)
             }
         }
     }
@@ -819,7 +841,8 @@ private struct NativeCurveGraph: View {
     }
 }
 
-/// Miniatura de uma curva (vagas e grupos): a curva amostrada pelo motor.
+/// Miniatura de uma curva (vagas e grupos): a curva amostrada pelo motor (1.0.8: 28,
+/// traço 1,5; acesa em destaque, senão texto a 75 %).
 private struct CurveTypeThumbnail: View {
     let points: [Float]
     let active: Bool
@@ -827,16 +850,27 @@ private struct CurveTypeThumbnail: View {
         Canvas { context, size in
             guard points.count >= 2 else { return }
             let range = curveEaseRange(CurveEase(interpolation: 0, x1: 0, y1: 0, x2: 1, y2: 1), samples: points)
-            let pad: CGFloat = 4, w = size.width - 2 * pad, h = size.height - 2 * pad
+            let pad: CGFloat = 3, w = size.width - 2 * pad, h = size.height - 2 * pad
             var path = Path()
             for (index, v) in points.enumerated() {
                 let p = CGPoint(x: pad + w * CGFloat(index) / CGFloat(points.count - 1),
                                 y: pad + h - CGFloat((v - range.0) / (range.1 - range.0)) * h)
                 if index == 0 { path.move(to: p) } else { path.addLine(to: p) }
             }
-            context.stroke(path, with: .color(active ? curveGreen : .white), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+            context.stroke(path, with: .color(active ? curveGreen : AureaColors.railIconInk), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
         }
-        .frame(width: 36, height: 36)
+        .frame(width: PanelMetrics.curveThumb, height: PanelMetrics.curveThumb)
+    }
+}
+
+/// A pílula da vaga/grupo aceso (1.0.8 visual minimalista): destaque a 22 % e
+/// contorno fino; o resto transparente. Par do `Modifier.curvePick` do CurvePanel.kt.
+private struct CurvePick: ViewModifier {
+    let active: Bool
+    func body(content: Content) -> some View {
+        content
+            .background(active ? AureaColors.fxSegmentPick : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay { if active { RoundedRectangle(cornerRadius: 8).strokeBorder(AureaColors.fxPickLine, lineWidth: 1) } }
     }
 }
 
@@ -845,6 +879,7 @@ struct NativeCurvePanel: View {
     @EnvironmentObject private var model: AureaModel
     @Environment(\.dismiss) private var dismissExpanded
     var expanded = false
+    var showsPlayback = false
     @State private var fullscreen = false
     @State private var ease = CurveEase.linear
     /// A curva do trecho amostrada pelo motor (o que o gráfico desenha).
@@ -856,6 +891,8 @@ struct NativeCurvePanel: View {
     @State private var menuOpen = false
     @State private var overshoot = CurveSettings.overshoot
     @State private var temporalOpen = false
+    @State private var repeatEasingOpen = false
+    @State private var repeatDraft: CurveEase?
     private var graphMode: Int { model.curveGraphMode }
     private struct Segment {
         let start: KeyframeItem
@@ -865,7 +902,7 @@ struct NativeCurvePanel: View {
     }
     private var layer: Int64 { model.primarySelection ?? 0 }
     private var track: [KeyframeItem] {
-        (model.keyframes[layer] ?? []).filter {
+        (model.keysForLayer(layer) ?? []).filter {
             $0.timelineVisible && $0.property == model.curveProperty && (model.curveProperty < 31 ||
                 ($0.effectIndex == model.curveEffect && $0.paramIndex == model.curveParam))
         }.sorted { $0.time < $1.time }
@@ -940,6 +977,7 @@ struct NativeCurvePanel: View {
                         set(CurveEase(interpolation: 2, x1: handles[0], y1: handles[1], x2: handles[2], y2: handles[3]), to: segment.start, label: "velocidade e influência")
                     }
                 }
+                .sheet(isPresented: $repeatEasingOpen, onDismiss: { repeatDraft = nil }) { repeatEasingSheet(segment) }
             } else {
                 VStack(spacing: 12) {
                     Text(AureaText.t(model.curveSelectedTime == nil ? "panel_toque_num_keyframe_timeline_npara_editar" : "panel_crie_pelo_menos_2_keyframes_npara"))
@@ -960,6 +998,9 @@ struct NativeCurvePanel: View {
         }.clipped().contentShape(Rectangle())
         .background(AureaColors.panelFrameBackground, ignoresSafeAreaEdges: [])
         .accessibilityElement(children: .contain).accessibilityIdentifier("curve.panel")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if expanded || showsPlayback { playbackControl }
+        }
         .overlay {
             if expanded {
                 ZStack {
@@ -981,6 +1022,20 @@ struct NativeCurvePanel: View {
         .onChange(of: model.status.playing) { playing in if playing == 0 { followPlayhead() } }
     }
 
+    private var playbackControl: some View {
+        let playing = model.status.playing != 0
+        return Button { model.playPause() } label: {
+            TransportGlyph(icon: playing ? .pause : .play, size: 18, color: AureaColors.accent)
+                .frame(width: 48, height: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(PlaybackShortcut(enabled: true))
+        .accessibilityLabel(AureaText.t(playing ? "editor_pausar" : "editor_reproduzir"))
+        .accessibilityIdentifier(expanded ? "curve.expanded.play" : "curve.scene.play")
+        .frame(maxWidth: .infinity)
+        .background(AureaColors.editorPanelHigh)
+    }
+
     private var divider: some View { AureaColors.panelFrameDivider.frame(width: PanelFrameMetrics.divider).frame(maxHeight: .infinity) }
 
     private func followLayer() {
@@ -996,7 +1051,7 @@ struct NativeCurvePanel: View {
         }
         let like = KeyframeItem(property: model.curveProperty, paramIndex: model.curveParam, effectIndex: model.curveEffect,
                                 time: 0, value: 0, interpolation: 1)
-        let next = graphTrackFor((model.keyframes[layer] ?? []).filter { $0.timelineVisible }, like: like)
+        let next = graphTrackFor((model.keysForLayer(layer) ?? []).filter { $0.timelineVisible }, like: like)
         guard let head = next.first else { model.curveSelectedTime = nil; return }
         model.curveProperty = head.property; model.curveEffect = head.effectIndex; model.curveParam = head.paramIndex
         let query = navigation(at: model.status.playhead)
@@ -1025,7 +1080,7 @@ struct NativeCurvePanel: View {
         }
         let like = KeyframeItem(property: model.curveProperty, paramIndex: model.curveParam, effectIndex: model.curveEffect,
                                 time: 0, value: 0, interpolation: 1)
-        let next = graphTrackFor((model.keyframes[layer] ?? []).filter { $0.timelineVisible }, like: like)
+        let next = graphTrackFor((model.keysForLayer(layer) ?? []).filter { $0.timelineVisible }, like: like)
         guard next.count >= 2, let head = next.first else { return false }
         model.curveProperty = head.property; model.curveEffect = head.effectIndex; model.curveParam = head.paramIndex
         model.curveSelectedTime = head.time
@@ -1086,7 +1141,7 @@ struct NativeCurvePanel: View {
         let invertible = ease.supportsInversion
         return VStack(spacing: 0) {
             cell("curve.back", label: AureaText.t("panel_voltar"), action: back) {
-                CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: PanelMetrics.railIcon).mirrorsInRtl()
+                CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: PanelMetrics.railIcon, color: AureaColors.railIconInk).mirrorsInRtl()
             }
             cell("curve.keyframe", label: AureaText.t(keyHere ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui"), action: { toggleKey(segment) }) {
                 KeyframeDiamondIcon(look: keyHere ? .keyHere : .animated, enabled: true)
@@ -1096,12 +1151,12 @@ struct NativeCurvePanel: View {
                 if let inverted = ease.inverted { set(inverted, to: segment.start, label: "inverter curva") }
                 else { model.toast = AureaText.t("pn_curve_symmetric") }
             }) {
-                CupertinoGlyph.text(CupertinoGlyph.ArrowRightArrowLeft, size: 24,
-                                    color: invertible && Self.isInverted(ease) ? AureaColors.accent : AureaColors.text)
+                CupertinoGlyph.text(CupertinoGlyph.ArrowRightArrowLeft, size: PanelMetrics.railIcon,
+                                    color: invertible && Self.isInverted(ease) ? AureaColors.accent : AureaColors.railIconInk)
             }
             .opacity(invertible ? 1 : 0.5)
             cell("curve.menu", label: AureaText.t("editor_mais"), action: { menuOpen = true }) {
-                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: PanelMetrics.railIcon)
+                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: PanelMetrics.railIcon, color: AureaColors.railIconInk)
             }
             .aureaAnchoredMenu(isPresented: $menuOpen, tag: "curve.menu.list") { menuEntries(segment) }
         }
@@ -1140,7 +1195,7 @@ struct NativeCurvePanel: View {
         } else {
             let value: Float
             if let p = progress(segment) {
-                let curve = samples.map { curveSampleAt($0, p) } ?? ease.transform(p)
+                let curve = ease.interpolation == 11 ? ease.transform(p) : samples.map { curveSampleAt($0, p) } ?? ease.transform(p)
                 value = segment.start.value + (segment.end.value - segment.start.value) * curve
             } else { value = local >= segment.end.time ? segment.end.value : segment.start.value }
             model.engine.editTrackKey(layer, property: key.property, effect: key.effectIndex, param: key.paramIndex, time: local,
@@ -1194,7 +1249,7 @@ struct NativeCurvePanel: View {
 
     /// Todos os trechos da propriedade (e dos eixos do grupo): um desfazer.
     private func applyToProperty(_ value: CurveEase) {
-        let starts = curvePropertySegmentStarts(model.keyframes[layer] ?? [], track)
+        let starts = curvePropertySegmentStarts(model.keysForLayer(layer) ?? [], track)
         guard !starts.isEmpty else { model.toast = AureaText.t("pn_curve_need_two_keys"); return }
         model.beginGesture("curva na propriedade")
         for key in starts { apply(value, to: key) }
@@ -1208,21 +1263,32 @@ struct NativeCurvePanel: View {
         let after = (navigation(local: segment.end.time)?["flags"]?.uint32Value ?? 0) & 4 != 0
         let label = graphMode == 0 ? (ease.hasHandles ? cubicBezierLabel(ease) : ease.name.uppercased())
             : AureaText.t(graphMode == 1 ? "particular_curve_value" : "panel_velocidade").uppercased()
+        // 1.0.8 visual minimalista: setas finas de 14 a 60 % e rótulo 12 a 60 %, sem caixa.
         return HStack(spacing: 0) {
             Button { jump(-1) } label: {
-                CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: 18, color: before ? AureaColors.text : AureaColors.disabled)
+                CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: 14, color: before ? AureaColors.text.opacity(0.6) : AureaColors.disabled)
                     .frame(width: 44, height: PanelMetrics.touch).contentShape(Rectangle())
             }.buttonStyle(AureaPressStyle(shrink: 1)).disabled(!before)
                 .accessibilityLabel(AureaText.t("om_curve_prev")).accessibilityIdentifier("curve.prev")
             // A curva do trecho; tocar troca a força (×1 → ×2 → ×3) — extra do AUREA.
-            Text(label)
-                .font(.aurea(size: PanelMetrics.note, weight: .medium)).foregroundStyle(.white.opacity(0.5))
-                .lineLimit(1).truncationMode(.tail).multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: PanelMetrics.touch).contentShape(Rectangle())
-                .onTapGesture { if graphMode == 0 && ease.hasHandles { set(curveNextPower(ease), to: segment.start, label: "força da curva") } }
-                .accessibilityIdentifier("curve.power")
+            if graphMode == 0 && ease.interpolation == 11 {
+                Button { repeatDraft = ease; repeatEasingOpen = true } label: {
+                    Text("\(AureaText.t("curve_repeat_easing")) · \(ease.repeatCount)×")
+                        .font(.aurea(size: PanelMetrics.note, weight: .semibold)).foregroundStyle(AureaColors.accent)
+                        .lineLimit(1).frame(maxWidth: .infinity, minHeight: PanelMetrics.touch).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("curve.repeat.easing")
+            } else {
+                Text(label)
+                    .font(.aurea(size: PanelMetrics.note, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1).truncationMode(.tail).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: PanelMetrics.touch).contentShape(Rectangle())
+                    .onTapGesture { if graphMode == 0 && ease.hasHandles { set(curveNextPower(ease), to: segment.start, label: "força da curva") } }
+                    .accessibilityIdentifier("curve.power")
+            }
             Button { jump(1) } label: {
-                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 18, color: after ? AureaColors.text : AureaColors.disabled)
+                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 14, color: after ? AureaColors.text.opacity(0.6) : AureaColors.disabled)
                     .frame(width: 44, height: PanelMetrics.touch).contentShape(Rectangle())
             }.buttonStyle(AureaPressStyle(shrink: 1)).disabled(!after)
                 .accessibilityLabel(AureaText.t("om_curve_next")).accessibilityIdentifier("curve.next")
@@ -1230,6 +1296,50 @@ struct NativeCurvePanel: View {
         .frame(maxWidth: .infinity).frame(height: PanelMetrics.touch)  // 0.3.4 painéis: antes 40
         // Trecho anterior/seguinte andam no tempo: LTR como o gráfico.
         .keepLtr()
+    }
+
+    private func repeatEasingSheet(_ segment: Segment) -> some View {
+        let draft = repeatDraft ?? ease
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(AureaText.t("curve_repeat_easing")).font(.aurea(size: 18, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                NativeCurveGraph(ease: draft, samples: nil, progress: nil, overshoot: false,
+                                 onBegin: {}, onChange: { _ in }, onEnd: {})
+                    .frame(height: 100)
+                    .background(AureaColors.curveGraphBackground, in: RoundedRectangle(cornerRadius: 10))
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                repeatSlider("curve_repeat_ease_in", id: "curve.repeat.easeIn", value: draft.repeatEaseIn) {
+                    repeatDraft = draft.repeating(draft.repeatCount, easeIn: $0)
+                }
+                repeatSlider("curve_repeat_ease_out", id: "curve.repeat.easeOut", value: draft.repeatEaseOut) {
+                    repeatDraft = draft.repeating(draft.repeatCount, easeOut: $0)
+                }
+                HStack(spacing: 16) {
+                    Spacer()
+                    Button(AureaText.t("common_cancel")) { repeatEasingOpen = false }.frame(minHeight: 44)
+                    Button(AureaText.t("common_apply")) {
+                        if draft != ease { set(draft, to: segment.start) }
+                        repeatEasingOpen = false
+                    }.frame(minHeight: 44).accessibilityIdentifier("curve.repeat.apply")
+                }
+            }
+            .foregroundStyle(AureaColors.text)
+            .padding(.horizontal, 16).padding(.vertical, 8)
+        }
+        .background(AureaColors.editorPanel.ignoresSafeArea())
+        .presentationDetents([.height(320), .large])
+    }
+
+    private func repeatSlider(_ key: String, id: String, value: Float, _ update: @escaping (Float) -> Void) -> some View {
+        HStack(spacing: 12) {
+            Text(AureaText.t(key)).font(.aurea(size: 14))
+            Slider(value: Binding(get: { value }, set: update), in: 0...1, step: 0.01)
+                .tint(curveGreen)
+                .accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(id)
+            Text("\(Int((value * 100).rounded()))%").font(.aurea(size: 13)).monospacedDigit()
+                .accessibilityHidden(true)
+        }.frame(minHeight: 44)
     }
 
     // MARK: Colunas de presets e de grupos
@@ -1246,8 +1356,8 @@ struct NativeCurvePanel: View {
                     } label: {
                         CurveTypeThumbnail(points: thumbnails[thumbnailKey(slot.ease)] ?? [], active: active)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(active ? AureaColors.panelFrameBackground.opacity(0.5) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
-                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .modifier(CurvePick(active: active))
+                            .padding(.horizontal, 6).padding(.vertical, 4)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(AureaPressStyle(shrink: 1))
@@ -1261,8 +1371,7 @@ struct NativeCurvePanel: View {
                 }
             }
         }
-        .frame(width: PanelFrameMetrics.railWidth).frame(maxHeight: .infinity)
-        .background(AureaColors.curveColumn)
+        .frame(width: PanelMetrics.curveColumn).frame(maxHeight: .infinity)
     }
 
     private func groupColumn(_ segment: Segment) -> some View {
@@ -1277,15 +1386,8 @@ struct NativeCurvePanel: View {
                 } label: {
                     CurveTypeThumbnail(points: thumbnails[thumbnailKey(first)] ?? [], active: active)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(active ? AureaColors.panelFrameDivider : Color.clear, in: RoundedRectangle(cornerRadius: 5))
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .overlay(alignment: .leading) {
-                            // O losango de 45° encostado nos presets (cue do grupo ativo).
-                            if active {
-                                Rectangle().fill(AureaColors.panelFrameDivider).frame(width: 10, height: 10)
-                                    .rotationEffect(.degrees(45)).offset(x: -5)
-                            }
-                        }
+                        .modifier(CurvePick(active: active))
+                        .padding(.horizontal, 6).padding(.vertical, 4)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(AureaPressStyle(shrink: 1))
@@ -1296,8 +1398,7 @@ struct NativeCurvePanel: View {
                 .accessibilityIdentifier("curve.category.\(c.rawValue)")
             }
         }
-        .frame(width: PanelFrameMetrics.railWidth).frame(maxHeight: .infinity)
-        .background(AureaColors.curveColumn)
+        .frame(width: PanelMetrics.curveColumn).frame(maxHeight: .infinity)
     }
 
     /// Quique: saltos (×1..×8) e força (um desfazer por arrasto).
@@ -1345,6 +1446,8 @@ struct NativeCurvePanel: View {
                 cycleCount("curve_param_repeats", ease.repeatCount, 1...16, "curve.repeat.count", "repeat") { apply(ease.repeating($0), to: segment.start) }
             case 12:
                 cycleCount("curve_param_turns", ease.pingPongTurns, 1...17, "curve.pingpong.turns", "pingpong", by: 2) { apply(ease.pingPong($0), to: segment.start) }
+            case 15:
+                cycleCount("curve_param_cycles", ease.cyclicCount, 0...8, "curve.cyclic.count", "cyclic") { apply(ease.cyclic($0), to: segment.start) }
             case 13:
                 cycleCount("curve_param_cycles", ease.waveCycles, 1...16, "curve.wave.cycles", "wave") { apply(ease.wave(cycles: $0), to: segment.start) }
                 Slider(value: Binding(get: { ease.waveAmplitude }, set: { apply(ease.wave(amplitude: $0), to: segment.start) }),
@@ -1449,211 +1552,109 @@ struct ExpressionEditor: View {
     }
 }
 
-/// REMAPEAR TEMPO em lista (par do TimeRemapEffectEditor do Android; UX
-/// inspirada no Node Video, com o tema do Aurea). Três linhas e o Ao contrário:
-///  1. Manter o tom do áudio.
-///  2. Remapear tempo — o MOMENTO DA FONTE no cabeçote em timecode: arrastar o
-///     valor para os lados (1 quadro a cada 4 pt) ou tocar para digitar grava a
-///     chave ali. O ◇ marca/tira a chave; a faixa fina mostra as chaves e o
-///     cabeçote (tocar numa chave vai até ela e a escolhe) e a curva abre o
-///     editor de curva NORMAL do Aurea para aquele trecho.
-///  3. Interpolação do tempo — Desligado / Mistura de quadros / Optical flow.
-/// O dado é a MESMA curva da camada (prévia, exportação e som).
+/// Source time at the playhead. The Effects sidebar edits its track.
 struct TimeRemapEffectEditor: View {
     @EnvironmentObject private var model: AureaModel
-    /// O efeito antigo (projetos salvos com ele); na aba Remapear do painel de velocidade não há efeito.
-    var effectId: UInt32 = 0
-    var showInterpolation = true
-    @State private var values: [Float] = []
-    /// Quadro da fonte no cabeçote (`query_speed_curve` [7]), em quadros da composição.
-    @State private var sourceFrame: Float = 0
-    @State private var drag: Float?
-    @State private var dragStart: Float?
+    let enabled: Bool
     @State private var dragLocal: Int32?
-    @State private var selectedKey: Int32?
     private var id: Int64 { model.primarySelection ?? 0 }
     private var fps: Float { Float(model.compositionFps > 0 ? model.compositionFps : 30) }
     private var flags: UInt32 { (model.detail["timeFlags"] as? NSNumber)?.uint32Value ?? 0 }
-    private var isVideo: Bool { model.selectedLayer?.kind == 1 }
-    private var keyTimes: [Int32] {
-        guard values.count >= 5 else { return [] }
-        let count = min(max(0, Int(values[0])), (values.count - 5) / 7)
-        return (0..<count).map { Int32(values[5 + $0 * 7]) }
-    }
-    private var lo: Int32 { values.count >= 5 ? Int32(values[1]) : 0 }
-    private var hi: Int32 { values.count >= 5 ? Int32(values[2]) : 1 }
-    private var lastFrame: Float {
-        guard values.count >= 5 else { return 1 }
-        return max(1, values[3] > 0 ? values[3] : values[2])
-    }
-    private var inside: Bool { values.count >= 5 && model.localPlayhead >= lo && model.localPlayhead <= hi }
-    private var sourceFrames: Float {
-        let source = model.engine.timeRemapCurrentSource(id)
-        return source.isFinite ? Float(source) : 0
-    }
-    private var keyHere: Int? { keyTimes.firstIndex(of: model.localPlayhead) }
-    private var shownFrames: Float { drag ?? sourceFrames }
-    private func load() { values = model.engine.timeRemap(id).map(\.floatValue) }
-    private func refresh() { model.refreshModel(force: true); load() }
-    private func seekLocal(_ local: Int32) {
-        guard let layer = model.selectedLayer else { return }
-        model.seek(toFrame: Int64(local) + Int64(layer.startFrame) - Int64(layer.offsetFrames))
-    }
+    private var unlocked: Bool { model.selectedLayer?.locked == false }
 
     var body: some View {
+        let layer = id
+        let data = model.engine.timeRemap(layer).map(\.floatValue)
         VStack(alignment: .leading, spacing: 4) {
-            toggleRow("remap_manter_tom", checked: flags & 128 != 0) { on in
-                model.mutate { $0.setKeepPitch(forLayer: id, on: on) }
-                refresh()
-            }
-            if values.count < 5 {
-                PanelNotice(AureaText.t("remap_ligue_efeito"))
-            } else {
-                PropertyCustomRow(AureaText.t("remap_linha_tempo"), selected: keyHere != nil, onSelect: toggleKey,
-                                  keyframe: keyHere != nil ? .keyHere : .animated) {
-                    HStack(spacing: 0) {
-                        ValueBox(Self.timecode(Int(shownFrames.rounded()), fps: fps), enabled: inside, width: 112) { openKeypad() }
-                            .highPriorityGesture(DragGesture(minimumDistance: 6).onChanged { value in
-                                guard inside else { return }
-                                if dragStart == nil { dragStart = sourceFrames; dragLocal = model.localPlayhead; model.beginGesture("tempo do vídeo") }
-                                let frames = min(lastFrame, max(0, (dragStart ?? 0) + Float(value.translation.width) * 0.25))
-                                drag = frames.rounded()
-                                _ = model.engine.setTimeRemapValue(id, time: Int64(dragLocal ?? model.localPlayhead), value: frames.rounded())
-                            }.onEnded { _ in finishDrag() })
-                        // 0.4.1: a curva do trecho é a da coluna esquerda (Curva), como em toda propriedade.
+            if enabled && flags & 4 != 0 && data.count >= 5 {
+                let source = model.engine.timeRemapCurrentSource(layer)
+                let value = source.isFinite ? Float(source) : 0
+                let last = max(1, data[3] > 0 ? data[3] : data[2] - data[1] - 1)
+                let local = model.localPlayhead
+                let inside = Float(local) >= data[1] && Float(local) <= data[2]
+                let editable = inside && unlocked
+                let title = AureaText.t("remap_linha_tempo")
+                let label = timecode(Int(value.rounded()))
+                HStack(spacing: 0) {
+                    FxParamLabel(label: title, height: 45, active: editable, enabled: editable)
+                        .padding(FxParamMath.LABEL_MARGIN)
+                    FxRuler(value: value, step: 1, min: 0, max: last, enabled: editable,
+                            identifier: "effects.remap.ruler", accessibilityLabel: AureaText.t("om_fx_ruler", title),
+                            accessibilityValue: label, limits: true, onBegin: {
+                        dragLocal = local
+                        model.beginGesture(title)
+                    }, onValue: { next in
+                        write(next, on: layer, at: dragLocal ?? local)
+                    }, onEnd: { finishDrag() })
+                    .frame(height: FxParamMath.ROW_RULER - 12)
+                    FxValueBox(text: label, height: 45, width: 85, enabled: editable, onTap: {
+                        openKeypad(title: title, value: value, last: last, local: local)
+                    })
+                    .padding(FxParamMath.LABEL_MARGIN)
+                    .accessibilityIdentifier("effects.remap.timecode")
+                }
+                .frame(height: FxParamMath.ROW_RULER)
+                if !inside && unlocked { PanelNotice(AureaText.t("remap_fora_clipe")) }
+                if unlocked && data[2] - data[1] >= 2 {
+                    PanelItemRow(glyph: CupertinoGlyph.ArrowLeftRight, title: AureaText.t("remap_ao_contrario"), tag: "effects.remap.reverse") {
+                        guard model.engine.reverseTimeRemap(forLayer: id) else { return }
+                        model.unaliasThumbs(id)
+                        model.refreshModel(force: true)
                     }
                 }
-                keyStrip.padding(.leading, 102).padding(.trailing, 4)
-                if !inside {
-                    Text(AureaText.t("remap_fora_clipe")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if isVideo && showInterpolation {
-                    Text(AureaText.t("remap_interpolacao")).font(.aurea(size: 13)).padding(.top, 6)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach([(0, "remap_interp_off"), (1, "remap_interp_blend"), (2, "remap_interp_flow")], id: \.0) { mode, label in
-                                chip(label, on: (flags & 16 != 0 ? 2 : flags & 8 != 0 ? 1 : 0) == mode) {
-                                    model.mutate { $0.setFrameBlendForLayer(id, mode: UInt32(mode)) }
-                                    refresh()
-                                }
+                if unlocked {
+                    PanelSection(title: AureaText.t("om_lp_speed_tab_options"), glyph: CupertinoGlyph.SliderHorizontal3,
+                                 tag: "effects.remap.options", startOpen: false, flat: true) {
+                        NativePanelToggle(AureaText.t("remap_manter_tom"), checked: flags & 128 != 0, fontSize: 13, weight: .regular) { value in
+                            model.mutate { $0.setKeepPitch(forLayer: id, on: value) }
+                            model.refreshModel(force: true)
+                        }
+                        if model.selectedLayer?.kind == 1 {
+                            PanelChoiceRow(label: AureaText.t("remap_interpolacao"),
+                                           options: ["remap_interp_off", "remap_interp_blend", "remap_interp_flow"].map { AureaText.t($0) },
+                                           isOn: { $0 == (flags & 16 != 0 ? 2 : flags & 8 != 0 ? 1 : 0) }) { mode in
+                                model.mutate { $0.setFrameBlendForLayer(id, mode: UInt32(mode)) }
+                                model.refreshModel(force: true)
                             }
                         }
                     }
                 }
-                toggleRow("remap_ao_contrario", checked: flags & 256 != 0) { _ in
-                    model.mutate { _ = $0.reverseTimeRemap(forLayer: id) }
-                    model.unaliasThumbs(id)   // o tempo do pedaço mudou: a tira dele é outra
-                    refresh()
-                }
-                Text(AureaText.t("remap_dica_lista")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-                    .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+            } else {
+                PanelNotice(AureaText.t("remap_ligue_efeito"))
             }
-        }.frame(maxWidth: .infinity, alignment: .leading)
-            .onAppear(perform: load)
-            .onChange(of: model.status.modelRevision) { _ in load() }
-            .onChange(of: model.status.playhead) { _ in load() }
-            .onChange(of: id) { _ in load(); selectedKey = nil }
-            .onDisappear { finishDrag() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("effects.remap.controls")
+        .onDisappear { finishDrag() }
     }
 
-    /// Timecode da fonte, H:MM:SS:QQ (quadros na taxa do projeto).
-    /// SpeedAudioPanels.kt `timecode`: taxa livre (29,97, 144…) com os segundos
-    /// REAIS — a mesma conta do relógio da timeline (`Timecode.split`).
-    static func timecode(_ frames: Int, fps: Float) -> String {
-        let p = Timecode.split(Int32(clamping: max(0, frames)), fps)
-        return String(format: fps > 100 ? "%d:%02d:%02d:%03d" : "%d:%02d:%02d:%02d", p.hours, p.minutes, p.seconds, p.frames)
+    private func timecode(_ frames: Int) -> String {
+        let parts = Timecode.split(Int32(clamping: max(0, frames)), fps)
+        return String(format: fps > 100 ? "%d:%02d:%02d:%03d" : "%d:%02d:%02d:%02d", parts.hours, parts.minutes, parts.seconds, parts.frames)
     }
 
     private func finishDrag() {
-        guard dragStart != nil else { return }
-        dragStart = nil; drag = nil; dragLocal = nil
+        guard dragLocal != nil else { return }
+        dragLocal = nil
         model.endGesture()
-        load()
     }
 
-    private func openKeypad() {
-        guard inside else { return }
-        let top = lastFrame / fps
-        model.numericKeypad = KeypadRequest(title: AureaText.t("remap_linha_tempo"), value: shownFrames / fps, unit: "s",
-                                            min: 0, max: top, decimals: 2) { s in
-            _ = model.engine.setTimeRemapValue(id, time: Int64(model.localPlayhead), value: (min(top, max(0, s)) * fps).rounded())
-            refresh()
+    private func write(_ value: Float, on layer: Int64, at local: Int32) {
+        guard model.primarySelection == layer,
+              model.engine.setTimeRemapValue(layer, time: Int64(local), value: value.rounded()) else { return }
+        model.refreshModel(force: true)
+    }
+
+    private func openKeypad(title: String, value: Float, last: Float, local: Int32) {
+        let project = model.projectGeneration, layer = id
+        let composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
+        model.numericKeypad = KeypadRequest(title: title, value: value / fps, unit: "s", min: 0, max: last / fps, decimals: 3) { seconds in
+            guard model.projectGeneration == project, model.primarySelection == layer,
+                  (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
+            model.beginGesture(title)
+            write(seconds * fps, on: layer, at: local)
+            model.endGesture()
         }
-    }
-
-    /// Editor de curva NORMAL: a chave escolhida na faixa, senão a que abre o
-    /// trecho sob o cabeçote (TrackProperty::TimeRemap = 30).
-    private func openCurve() {
-        let keys = keyTimes
-        guard keys.count >= 2 else { return }
-        let time: Int32
-        if let s = selectedKey, keys.contains(s), s != keys.last { time = s }
-        else if let s = selectedKey, s == keys.last { time = keys[keys.count - 2] }
-        else { time = keys[max(0, min(keys.count - 2, keys.lastIndex { $0 <= model.localPlayhead } ?? 0))] }
-        model.openCurve(property: 30, effect: UInt32.max, param: 0, time: time)
-    }
-
-    private func toggleKey() {
-        guard inside else { return }
-        if let index = keyHere {
-            if keyTimes.count > 2 { model.engine.removeTimeRemap(id, index: UInt32(index)) }
-        } else {
-            _ = model.engine.editTimeRemap(id, index: -1, time: Int64(model.localPlayhead), value: 0, interpolation: -1)
-        }
-        refresh()
-    }
-
-    /// Faixa fina das chaves: losangos, o escolhido aceso e o cabeçote. Tocar
-    /// perto de um losango vai até ele e o escolhe; o resto move o cabeçote.
-    private var keyStrip: some View {
-        GeometryReader { geometry in
-            let pad: CGFloat = 8
-            let width = max(1, geometry.size.width - pad * 2)
-            let span = CGFloat(max(1, hi - lo))
-            let xOf: (Int32) -> CGFloat = { t in pad + width * CGFloat(min(max(t, lo), hi) - lo) / span }
-            let frameAt: (CGFloat) -> Int32 = { x in lo + Int32((min(1, max(0, (x - pad) / width)) * span).rounded()) }
-            Canvas { ctx, size in
-                let y = size.height / 2
-                ctx.fill(Path(roundedRect: CGRect(x: pad, y: y - 1.5, width: width, height: 3), cornerRadius: 1.5), with: .color(AureaColors.chip))
-                let r: CGFloat = 5
-                for t in keyTimes where t >= lo - 1 && t <= hi + 1 {
-                    let x = xOf(t)
-                    var p = Path()
-                    p.move(to: CGPoint(x: x, y: y - r)); p.addLine(to: CGPoint(x: x + r, y: y))
-                    p.addLine(to: CGPoint(x: x, y: y + r)); p.addLine(to: CGPoint(x: x - r, y: y)); p.closeSubpath()
-                    ctx.fill(p, with: .color(t == selectedKey || t == model.localPlayhead ? AureaColors.accent : AureaColors.text))
-                }
-                let px = xOf(model.localPlayhead)
-                var line = Path()
-                line.move(to: CGPoint(x: px, y: 2)); line.addLine(to: CGPoint(x: px, y: size.height - 2))
-                ctx.stroke(line, with: .color(AureaColors.playhead), lineWidth: 2)
-            }.contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                    let start = value.startLocation.x
-                    if let hit = keyTimes.min(by: { abs(xOf($0) - start) < abs(xOf($1) - start) }), abs(xOf(hit) - start) <= 14 {
-                        if selectedKey != hit { selectedKey = hit; seekLocal(hit) }
-                    } else {
-                        selectedKey = nil
-                        seekLocal(min(max(frameAt(value.location.x), lo), max(lo, hi - 1)))
-                    }
-                })
-        }.frame(height: 32).keepLtr().accessibilityLabel(AureaText.t("remap_faixa_chaves"))
-    }
-
-    private func toggleRow(_ key: String, checked: Bool, _ onChange: @escaping (Bool) -> Void) -> some View {
-        HStack {
-            Text(AureaText.t(key)).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-            AureaToggle(checked: checked, onCheckedChange: onChange)
-        }.frame(height: 48)
-    }
-
-    private func chip(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(AureaText.t(label)).font(.aurea(size: 12)).foregroundStyle(on ? AureaColors.accent : AureaColors.text)
-                .padding(.horizontal, 12).frame(height: 44)
-                .background(on ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
-        }.buttonStyle(AureaPressStyle()).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -1876,7 +1877,11 @@ private struct TimeRemapTouchSurface: UIViewRepresentable {
         return view
     }
     func updateUIView(_ uiView: UIView, context: Context) { context.coordinator.owner = self }
-    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) { coordinator.finish() }
+    /// 1.0.6: o `onEnd` publica no modelo; de dentro do dismantle isso reentra o grafo
+    /// do SwiftUI que está desmontando (abort). Vai para a próxima volta do runloop.
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        DispatchQueue.main.async { coordinator.finish() }
+    }
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var owner: TimeRemapTouchSurface
         private var index: Int?
@@ -1924,6 +1929,61 @@ struct ExpressionTrack: Equatable {
         self.property = property; self.effect = effect; self.param = param
     }
 }
+/// v70: os bounces do After Effects inteiros (ExpressionSheet.kt `BounceInertia`/`BounceDrop`).
+enum ExpressionCode {
+    static let bounceInertia = """
+    amp = .06;
+    freq = 2.5;
+    decay = 5.0;
+    n = 0;
+    if (numKeys > 0) {
+      n = nearestKey(time).index;
+      if (key(n).time > time) n--;
+    }
+    t = n == 0 ? 0 : time - key(n).time;
+    if (n > 0 && t < 1) {
+      v = velocityAtTime(key(n).time - thisComp.frameDuration / 10);
+      value + v * amp * Math.sin(freq * t * 2 * Math.PI) / Math.exp(decay * t);
+    } else {
+      value;
+    }
+    """
+    static let bounceDrop = """
+    e = .7;
+    g = 5000;
+    nMax = 9;
+    n = 0;
+    if (numKeys > 0) {
+      n = nearestKey(time).index;
+      if (key(n).time > time) n--;
+    }
+    if (n > 0) {
+      t = time - key(n).time;
+      v = -velocityAtTime(key(n).time - .001) * e;
+      vl = length(v);
+      vu = vl > 0 ? v / vl : v * 0;
+      tCur = 0;
+      segDur = 2 * vl / g;
+      tNext = segDur;
+      nb = 1;
+      while (tNext < t && nb <= nMax) {
+        vl *= e;
+        segDur *= e;
+        tCur = tNext;
+        tNext += segDur;
+        nb++;
+      }
+      if (nb <= nMax) {
+        delta = t - tCur;
+        value + vu * delta * (vl - g * delta / 2);
+      } else {
+        value;
+      }
+    } else {
+      value;
+    }
+    """
+}
 struct ExpressionRequest: Identifiable {
     let id = UUID()
     let layer: Int64
@@ -1969,6 +2029,18 @@ struct ExpressionSheet: View {
         "thisComp.layer(1).toWorld(thisComp.layer(1).anchorPoint)", "lookAt(position, thisComp.layer(1).position)",
         "var r = thisLayer.sourceRectAtTime(); [r.left + r.width / 2, r.top + r.height / 2]",
         "comp(\"Comp 1\").layer(1).transform.position"]
+    /// v70: atalhos do texto-fonte (o resultado vira o texto) — ExpressionSheet.kt `TextSnippets`.
+    private let textSnippets = ["value.substr(0, Math.floor(time * 12))", "Math.round(linear(time, 0, 2, 0, 1000))", "timeToTimecode()",
+        "value.toUpperCase()", "\"Pontos: \" + Math.floor(time * 10)", "time.toFixed(1) + \"s\"", "thisComp.layer(1).name",
+        "value + \" \" + Math.floor(time)"]
+    /// v70: no texto-fonte o resultado é texto.
+    private var textSource: Bool { request.tracks.first?.property == 50 }
+    /// Atalho: o rótulo (nil = o próprio código) e o código. Os bounces trocam o texto todo.
+    private var shortcuts: [(String?, String)] {
+        textSource ? textSnippets.map { (nil, $0) }
+            : [(AureaText.t("expr_snip_bounce"), ExpressionCode.bounceInertia), (AureaText.t("expr_snip_bounce_drop"), ExpressionCode.bounceDrop)]
+                + snippets.map { (nil, $0) }
+    }
     private var applied: Bool { (info["exists"] as? NSNumber)?.boolValue == true }
     private var enabled: Bool { (info["enabled"] as? NSNumber)?.boolValue == true }
     private var dirty: Bool { source != (info["source"] as? String ?? "") }
@@ -1990,46 +2062,67 @@ struct ExpressionSheet: View {
         }
         if dirty { return (AureaText.t(source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "panel_aplicar_sem_texto_remove_expressao" : "panel_sintaxe_ok_toque_aplicar"), AureaColors.muted) }
         if applied && !enabled { return (AureaText.t("panel_desligada_propriedade_usa_keyframes"), AureaColors.muted) }
+        if applied && textSource { return (AureaText.t("panel_resultado_agora") + "\u{201C}" + (info["text"] as? String ?? "") + "\u{201D}", AureaColors.keyframe) }
         if applied { return (AureaText.t("panel_resultado_agora") + values.map { numeroPtBr($0, casas: 2) + request.unit }.joined(separator: " · "), AureaColors.keyframe) }
         return (AureaText.t("panel_escreva_expressao_ou_toque_num_atalho"), AureaColors.muted)
     }
     var body: some View {
-        AureaBottomOverlay(modal: true, onDismiss: onDismiss, fixedFooter: AnyView(
+        VStack(spacing: 0) {
             HStack(spacing: 8) {
-                if applied { sheetButton(AureaText.t("panel_remover"), color: AureaColors.danger) { apply(""); source = ""; selection = NSRange(location: 0, length: 0) } }
                 sheetButton(AureaText.t("panel_fechar"), color: AureaColors.text, action: onDismiss)
+                    .accessibilityIdentifier("expression.close").keyboardShortcut(.cancelAction)
                 sheetButton(AureaText.t("panel_aplicar"), color: AureaColors.accent, enabled: dirty) { apply(source) }
-            }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
-        )) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(AureaText.t("panel_expressao")).font(.aurea(size: 17, weight: .bold))
-                        Text(request.label).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("expression.apply")
+            }.padding(.horizontal, 16).padding(.vertical, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(AureaText.t("panel_expressao")).font(.aurea(size: 17, weight: .bold))
+                            Text(request.label).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        if applied {
+                            Text(AureaText.t(enabled ? "panel_ligada" : "panel_desligada")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+                            AureaToggle(checked: enabled) { on in
+                                _ = model.engine.enableExpressions(request.layer, tracks: request.packedTracks, enabled: on)
+                                model.refreshModel(force: true); reread()
+                            }
+                        }
+                    }.padding(.bottom, 12)
+                    codeEditor
+                    Text(status.0).font(.aurea(size: 12)).foregroundStyle(status.1).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(shortcuts.enumerated()), id: \.offset) { _, item in
+                                Button {
+                                    if item.0 != nil {
+                                        source = item.1; selection = NSRange(location: (item.1 as NSString).length, length: 0)
+                                    } else { insert(item.1) }
+                                } label: {
+                                    Group {
+                                        if let name = item.0 { Text(name).font(.aurea(size: 12, weight: .semibold)) }
+                                        else { Text(item.1).font(.aurea(size: 12, design: .monospaced)) }
+                                    }.foregroundStyle(AureaColors.keyframe)
+                                        .padding(.horizontal, 10).padding(.vertical, 7).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                                }.buttonStyle(AureaPressStyle())
+                            }
+                        }
+                    }.padding(.top, 10)
                     if applied {
-                        Text(AureaText.t(enabled ? "panel_ligada" : "panel_desligada")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                        AureaToggle(checked: enabled) { on in
-                            _ = model.engine.enableExpressions(request.layer, tracks: request.packedTracks, enabled: on)
-                            model.refreshModel(force: true); reread()
+                        sheetButton(AureaText.t("panel_remover"), color: AureaColors.danger) {
+                            apply("")
+                            if !refused { source = ""; selection = NSRange(location: 0, length: 0) }
                         }
+                        .padding(.top, 12).accessibilityIdentifier("expression.remove")
                     }
-                }.padding(.bottom, 12)
-                codeEditor
-                Text(status.0).font(.aurea(size: 12)).foregroundStyle(status.1).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(snippets, id: \.self) { snippet in
-                            Button { insert(snippet) } label: {
-                                Text(snippet).font(.aurea(size: 12, design: .monospaced)).foregroundStyle(AureaColors.keyframe)
-                                    .padding(.horizontal, 10).padding(.vertical, 7).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
-                            }.buttonStyle(AureaPressStyle())
-                        }
-                    }
-                }.padding(.top, 10)
-                Spacer().frame(height: 10)
-            }.padding(.horizontal, 16).foregroundStyle(AureaColors.text)
+                    Spacer().frame(height: 10)
+                }.padding(.horizontal, 16).foregroundStyle(AureaColors.text)
+            }.scrollDismissesKeyboard(.interactively)
         }
+        .background(AureaColors.surface.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("expression.sheet")
+        .accessibilityAction(.escape, onDismiss)
         .onAppear {
             reread(); source = info["source"] as? String ?? ""; selection = NSRange(location: (source as NSString).length, length: 0); loaded = true
         }
@@ -2351,20 +2444,10 @@ private struct NativeTrackGraph: View {
         /// As alças GRAVADAS (sem prender): o arrasto só escreve o par desta alça.
         let handles: [Float]
         let base: Double
-        var power: Int = 1
-        var influence: Double { min(0.99, max(0.01, Double(incoming ? 1 - handles[2] : handles[0]))) }
-        private var slope: Double { Double(incoming ? 1 - handles[3] : handles[1]) / influence }
-        var velocity: Double { base * curvePowered(slope, power) }
-        var frame: Double { Double(key.time) + (Double(end.time) - Double(key.time)) * (incoming ? 1 - influence : influence) }
-        func changed(frame: Double, velocity: Double) -> [Float] {
-            var h = handles
-            let fraction = min(0.99, max(0.01, (frame - Double(key.time)) / (Double(end.time) - Double(key.time))))
-            let s = curveRooted(velocity / base, power)
-            // y nos mesmos −2..3 da curva, do preset e do motor.
-            if incoming { h[2] = Float(fraction); h[3] = Float(min(3, max(-2, 1 - s * (1 - fraction)))) }
-            else { h[0] = Float(fraction); h[1] = Float(min(3, max(-2, s * fraction))) }
-            return h
-        }
+        let power: Int
+        let fraction: Double
+        let velocity: Double
+        var frame: Double { Double(key.time) + (Double(end.time) - Double(key.time)) * fraction }
     }
     /// Posição com outro eixo marcado nos MESMOS instantes: velocidade espacial.
     private var spatialAxes: [[KeyframeItem]] {
@@ -2400,8 +2483,13 @@ private struct NativeTrackGraph: View {
             if a.interpolation == 1 { h = [0.33333334,0.33333334,0.6666667,0.6666667] }
             // As curvas nomeadas ignoram a força no motor (`keyframe_ease`).
             let power = ease.isBezier ? min(3, max(1, ease.power)) : 1
-            result.append(SpeedHandle(key:a,end:b,incoming:false,handles:h,base:base,power:power))
-            result.append(SpeedHandle(key:a,end:b,incoming:true,handles:h,base:base,power:power))
+            for incoming in [false, true] {
+                let location = model.engine.speedGraphTangent(h.map { NSNumber(value: $0) }, incoming: incoming,
+                    power: UInt32(power), base: Float(base), fraction: 0, velocity: 0, editing: false)
+                guard location.count == 2 else { continue }
+                result.append(SpeedHandle(key: a, end: b, incoming: incoming, handles: h, base: base,
+                    power: power, fraction: location[0].doubleValue, velocity: location[1].doubleValue))
+            }
         }
         return result
     }
@@ -2434,7 +2522,7 @@ private struct NativeTrackGraph: View {
     /// O grupo inteiro (X/Y/Z, componentes) com a trilha escolhida por último.
     private var group: [[KeyframeItem]] {
         guard let first = keys.first else { return [] }
-        let all = graphGroup(model.keyframes[layer] ?? [], keys)
+        let all = graphGroup(model.keysForLayer(layer) ?? [], keys)
         return all.filter { !curveSameTrack($0[0], first) } + all.filter { curveSameTrack($0[0], first) }
     }
     private func ease(_ key: KeyframeItem) -> CurveEase {
@@ -2665,7 +2753,7 @@ private struct NativeTrackGraph: View {
             if let nearest {
                 let peers = model.graphKeyGroup(layer, nearest)
                 drag?.originalPeers = peers
-                let tracks = (model.keyframes[layer] ?? []).filter { candidate in peers.contains { curveSameTrack($0, candidate) } }
+                let tracks = (model.keysForLayer(layer) ?? []).filter { candidate in peers.contains { curveSameTrack($0, candidate) } }
                 drag?.previous = tracks.filter { $0.time < nearest.time }.map(\.time).max()
                 drag?.next = tracks.filter { $0.time > nearest.time }.map(\.time).min()
             }
@@ -2683,16 +2771,19 @@ private struct NativeTrackGraph: View {
         guard var current = drag, !current.picked else { return }
         if let handle = current.handle {
             guard current.began || hypot(value.translation.width,value.translation.height) >= 4 else { return }
-            let h = handle.changed(frame:handle.frame+Double(value.translation.width/size.width)*current.initial.duration,
-                velocity:handle.velocity-Double(value.translation.height/size.height)*current.initial.range)
-            guard h.allSatisfy({ $0.isFinite }) else { return }
+            let frames = Double(handle.end.time) - Double(handle.key.time)
+            let fraction = handle.fraction + Double(value.translation.width / size.width) * current.initial.duration / frames
+            let velocity = handle.velocity - Double(value.translation.height / size.height) * current.initial.range
+            let h = model.engine.speedGraphTangent(handle.handles.map { NSNumber(value: $0) }, incoming: handle.incoming,
+                power: UInt32(handle.power), base: Float(handle.base), fraction: Float(fraction), velocity: Float(velocity), editing: true)
+            guard h.count == 4 else { return }
             if !current.began { model.beginGesture("editar velocidade do intervalo");current.began = true }
             // A curva é da PROPRIEDADE, como no painel de curva: força 0 (mantém)
             // e eixos ligados — o motor leva a mesma curva a X/Y/Z (também na 2D).
             let key = handle.key
             model.engine.editTrackKey(layer,property:key.property,effect:key.effectIndex,param:key.paramIndex,
                 time:key.time,action:3,value:key.value,targetTime:key.time,interpolation:2,
-                handles:h.map { NSNumber(value:$0) } + [NSNumber(value: 0), NSNumber(value: 1)])
+                handles:h + [NSNumber(value: handle.power), NSNumber(value: 1)])
             drag = current; model.refreshModel(force:true)
         } else if let key = current.key {
             guard current.began || hypot(value.translation.width, value.translation.height) >= 4 else { return }

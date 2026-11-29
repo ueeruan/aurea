@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { communityRoute } from '../community.js';
 import { sha256hex } from '../contas.js';
 import { d1Falso, kvFalso, pedido } from './falsos.mjs';
@@ -9,7 +11,12 @@ async function fixture() {
   const files = new Map();
   env.COMMUNITY_FILES = {
     async put(id, data) { const bytes = data instanceof ReadableStream ? new Uint8Array(await new Response(data).arrayBuffer()) : data; files.set(id, bytes); return { size: bytes.length }; },
-    async get(id) { const bytes = files.get(id); return bytes && { body: bytes, size: bytes.length }; },
+    async head(id) { const bytes = files.get(id); return bytes && { size: bytes.length }; },
+    async get(id, options) {
+      const bytes = files.get(id);
+      const range = options?.range;
+      return bytes && { body: range ? bytes.subarray(range.offset, range.offset + range.length) : bytes, size: bytes.length };
+    },
     async delete(id) { files.delete(id); },
   };
   const users = [];
@@ -28,6 +35,85 @@ async function fixture() {
   for (let i = 0; i < 3; ++i) assert.equal((await call('/me', i, 'PUT', { username: `person_${i}`, name: `Person ${i}`, bio: 'Bio' })).status, 200);
   return { env, users, call, files };
 }
+test('community media stays private before publishing, supports ranges and is removed with the post', async () => {
+  const { env, users, call, files } = await fixture();
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  async function send(kind, name, bytes) {
+    const req = new Request(`https://test.local/api/community/media?kind=${kind}&name=${name}`, {
+      method: 'POST', headers: { authorization: `Bearer ${users[1].token}`, 'content-length': String(bytes.length) }, body: bytes,
+    });
+    return communityRoute(req, env, {}, new URL(req.url));
+  }
+  async function media(id, options) {
+    const req = new Request(`https://test.local/api/community/media/${id}`, options);
+    return communityRoute(req, env, {}, new URL(req.url));
+  }
+  assert.equal((await send('image', 'bad.png', Buffer.alloc(100))).status, 400);
+  assert.equal((await send('video', 'bad.mp4', Buffer.alloc(100))).status, 400);
+  const imageUpload = await send('image', 'frame.png', image);
+  assert.equal(imageUpload.status, 201);
+  const { id } = await imageUpload.json();
+  assert.equal((await media(id)).status, 404);
+  assert.equal((await call('/posts', 2, 'POST', { body: '', media: id })).status, 400);
+  const post = await call('/posts', 1, 'POST', { body: '', media: id });
+  assert.equal(post.status, 201);
+  assert.equal((await call('/posts', 1, 'POST', { body: '', media: id })).status, 400);
+  assert.equal((await call('/posts/' + post.data.id, 2)).data.media.id, id);
+  assert.deepEqual(Buffer.from(await (await media(id)).arrayBuffer()), image);
+  const part = await media(id, { headers: { range: 'bytes=2-5' } });
+  assert.equal(part.status, 206);
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), image.subarray(2, 6));
+  assert.equal((await media(id, { method: 'HEAD' })).headers.get('content-length'), String(image.length));
+  assert.equal((await call('/posts/' + post.data.id, 1, 'DELETE')).status, 200);
+  assert.equal((await media(id)).status, 404);
+  assert.equal(files.size, 0);
+  const clip = Buffer.alloc(1024); clip.write('ftypisom', 4);
+  const video = await send('video', 'clip.mp4', clip);
+  assert.equal(video.status, 201);
+  const pending = (await video.json()).id;
+  await call('/media/' + pending, 2, 'DELETE');
+  assert.equal(files.size, 1);
+  await call('/media/' + pending, 1, 'DELETE');
+  assert.equal(files.size, 0);
+});
+
+test('comment, reply and announcement notifications are personal, can be read and honor moderation', async () => {
+  const { call } = await fixture();
+  const post = (await call('/posts', 1, 'POST', { body: 'A project' })).data.id;
+  const comments = `/posts/${post}/comments`;
+  const parent = (await call(comments, 2, 'POST', { body: 'First comment' })).data.id;
+  const other = (await call('/posts', 2, 'POST', { body: 'Another post' })).data.id;
+  assert.equal((await call(`/posts/${other}/comments`, 0, 'POST', { body: 'Wrong post', replyTo: parent })).status, 400);
+  const reply = (await call(comments, 1, 'POST', { body: 'My reply', replyTo: parent })).data.id;
+  const list = (await call(comments, 2)).data.items;
+  assert.equal(list.find(x => x.id === reply).replyTo, parent);
+  assert.equal(list.find(x => x.id === reply).replyName, 'Person 2');
+  const announce = (await call('/posts', 0, 'POST', { body: 'Aurea news', category: 'announcement' })).data.id;
+  const own = (await call('/notifications', 1)).data;
+  assert.equal(own.unread, 2);
+  assert.deepEqual(new Set(own.items.map(x => x.kind)), new Set(['comment', 'announcement']));
+  const responder = (await call('/notifications', 2)).data;
+  assert.deepEqual(new Set(responder.items.map(x => x.id)), new Set([reply, announce]));
+  assert.equal((await call('/notifications?summary=1', 0)).data.unread, 0);
+  assert.equal((await call('/notifications/read', 1, 'PUT', { through: own.through })).status, 200);
+  assert.equal((await call('/notifications?summary=1', 1)).data.unread, 0);
+  assert.equal((await call('/notifications?summary=1', 2)).data.unread, 2);
+  await call('/comments/' + reply, 1, 'DELETE');
+  assert.equal((await call('/notifications?summary=1', 2)).data.unread, 1);
+});
+
+test('bundled first page is compact and its cursor continues the same feed', async () => {
+  const { call } = await fixture();
+  for (let i = 0; i < 14; ++i) await call('/posts', 1, 'POST', { body: `Item ${i}` });
+  const bundled = (await call('/me?includeFeed=1')).data;
+  assert.equal(bundled.feed.items.length, 12);
+  assert.equal(bundled.activity, true);
+  assert.equal(bundled.mediaPosts, true);
+  const next = (await call('/posts?compact=1&cursor=' + encodeURIComponent(bundled.feed.cursor))).data;
+  assert.equal(next.items.length, 2);
+  assert.equal(new Set([...bundled.feed.items, ...next.items].map(p => p.id)).size, 14);
+  assert.equal(next.cursor, null);
+});
 test('profiles use existing accounts, unique usernames and never expose email/session', async () => {
   const { call, users } = await fixture();
   assert.equal((await call('/me', null)).status, 401);
@@ -72,6 +158,83 @@ test('follow, like and unlike are idempotent; comments and deletions enforce own
   await call(`/posts/${id}`, 1, 'DELETE');
   assert.equal((await call(`/posts/${id}/like`, 2, 'PUT')).status, 404);
   assert.equal((await call(`/profiles/${users[1].uid}/follow`, 1, 'PUT')).status, 400);
+});
+
+test('feed categories preserve old attachments and only admins can publish an announcement', async () => {
+  const { env, call, users } = await fixture();
+  const db = env.AUREA_DB.sqlite;
+  const insertAsset = db.prepare('INSERT INTO community_assets(id,uid,kind,name,mime,bytes,created_at) VALUES(?,?,?,?,?,?,?)');
+  const project = crypto.randomUUID(), preset = crypto.randomUUID();
+  insertAsset.run(project, users[1].uid, 'project', 'edit.aureaproj', 'application/octet-stream', 50, 1);
+  insertAsset.run(preset, users[1].uid, 'preset', 'preset.json', 'application/json', 30, 1);
+  const legacy = crypto.randomUUID();
+  db.prepare('INSERT INTO community_posts(id,uid,body,asset,created_at) VALUES(?,?,?,?,?)').run(legacy, users[1].uid, '', project, 1);
+  const create = async (body, user = 1) => {
+    const result = await call('/posts', user, 'POST', body);
+    assert.equal(result.status, 201);
+    return result.data.id;
+  };
+  assert.equal((await call('/me')).data.feedFilters, true);
+  const text = await create({ body: 'Plain post' });
+  const showcase = await create({ body: 'My edit', category: 'showcase', asset: project });
+  const projectPost = await create({ body: '', asset: project });
+  const presetPost = await create({ body: '', asset: preset });
+  const announcement = await create({ body: 'Release notes', category: 'announcement' }, 0);
+  const otherAdminPost = await create({ body: 'Personal post' }, 0);
+  assert.equal((await call('/posts', 1, 'POST', { body: 'Fake notice', category: 'announcement' })).status, 403);
+  assert.equal((await call('/posts', 2, 'POST', { body: 'Fake notice', category: 'announcement' })).status, 403);
+  assert.equal((await call('/posts', 1, 'POST', { body: 'Fake attachment', category: 'project' })).status, 400);
+  for (const [category, ids] of Object.entries({
+    text: [text, otherAdminPost], showcase: [showcase], project: [legacy, projectPost], preset: [presetPost], announcement: [announcement],
+  })) {
+    const result = await call(`/posts?category=${category}`, 2);
+    assert.equal(result.status, 200);
+    assert.ok(result.data.items.every(p => p.category === category));
+    assert.deepEqual(result.data.items.map(p => p.id).sort(), ids.sort());
+  }
+  assert.equal((await call('/posts?sort=unknown')).status, 400);
+  assert.equal((await call('/posts?category=unknown')).status, 400);
+});
+
+test('feed migration backfills the category and popularity of existing posts', () => {
+  const db = new DatabaseSync(':memory:');
+  const migrate = name => db.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'));
+  try {
+    migrate('0001_contas');
+    migrate('0004_comunidade');
+    db.exec(`INSERT INTO users(id,email,password_hash,created_at) VALUES('u','legacy@example.com','fixture',1);
+      INSERT INTO community_profiles(uid,created_at,updated_at) VALUES('u',1,1);
+      INSERT INTO community_assets(id,uid,kind,name,mime,bytes,created_at)
+      VALUES('a','u','project','archive.aureaproj','application/octet-stream',100,1);
+      INSERT INTO community_posts(id,uid,body,asset,created_at) VALUES('p','u','Legacy edit','a',1);
+      INSERT INTO community_likes(post,uid) VALUES('p','u');
+      INSERT INTO community_comments(id,post,uid,body,created_at) VALUES('c','p','u','Comment',2);`);
+    migrate('0016_community_feed');
+    const row = db.prepare("SELECT category, popularity FROM community_posts WHERE id='p'").get();
+    assert.deepEqual({ ...row }, { category: 'project', popularity: 2 });
+  } finally { db.close(); }
+});
+
+test('every feed sort paginates across ties and popular tracks likes and comments', async () => {
+  const { env, call, users } = await fixture();
+  const insert = env.AUREA_DB.sqlite.prepare('INSERT INTO community_posts(id,uid,body,created_at) VALUES(?,?,?,?)');
+  const ids = Array.from({ length: 34 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+  ids.forEach(id => insert.run(id, users[1].uid, 'Tie', 123));
+  await call(`/posts/${ids[1]}/like`, 2, 'PUT');
+  await call(`/posts/${ids[1]}/like`, 2, 'PUT');
+  const comment = await call(`/posts/${ids[0]}/comments`, 2, 'POST', { body: 'Nice edit' });
+  const desc = [...ids].reverse();
+  for (const [sort, expected] of Object.entries({ newest: desc, oldest: ids, popular: [ids[1], ids[0], ...desc.slice(0, -2)] })) {
+    const page = await call(`/posts?sort=${sort}&category=text`);
+    assert.equal(page.data.items.length, 30);
+    const more = await call(`/posts?sort=${sort}&category=text&cursor=${encodeURIComponent(page.data.cursor)}`);
+    assert.equal(more.data.cursor, null);
+    assert.deepEqual([...page.data.items, ...more.data.items].map(p => p.id), expected);
+  }
+  await call(`/posts/${ids[1]}/like`, 2, 'DELETE');
+  assert.equal((await call('/posts?sort=popular')).data.items[0].id, ids[0]);
+  await call(`/comments/${comment.data.id}`, 2, 'DELETE');
+  assert.equal((await call('/posts?sort=popular')).data.items[0].id, desc[0]);
 });
 test('stable pagination across equal timestamps does not repeat or drop posts/comments', async () => {
   const { call, env, users } = await fixture();

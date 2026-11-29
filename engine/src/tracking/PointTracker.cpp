@@ -232,7 +232,45 @@ f32 weighted_ncc(const std::vector<f32>& t, const std::vector<f32>& w, i32 half,
 /// refino subpixel pela parábola dos vizinhos.
 TrackStep weighted_search(const std::vector<f32>& t, const std::vector<f32>& w, i32 half, const Gray& g, Vec2 center, i32 radius) {
     TrackStep best;
+    best.pos = center;
     best.score = -2.0f;
+    if (!g.width || !g.height || !std::isfinite(center.x) || !std::isfinite(center.y)) return best;
+    // The template and its weights stay fixed throughout the search window.
+    // Cache their moments once, then read each candidate pixel once.
+    f64 weightSum = 0, templateMean = 0;
+    for (usize k = 0; k < t.size(); ++k) {
+        weightSum += w[k];
+        templateMean += static_cast<f64>(w[k]) * t[k];
+    }
+    if (!(weightSum > 0)) return best;
+    templateMean /= weightSum;
+    std::vector<f64> centered(t.size());
+    f64 templateVariance = 0, centeredSum = 0;
+    for (usize k = 0; k < t.size(); ++k) {
+        const f64 delta = t[k] - templateMean;
+        centered[k] = w[k] * delta;
+        templateVariance += centered[k] * delta;
+        centeredSum += centered[k];
+    }
+    if (!(templateVariance > 1e-10 * weightSum)) return best;
+    const auto correlation = [&](i32 px, i32 py) {
+        f64 sum = 0, squared = 0, cross = 0;
+        usize k = 0;
+        for (i32 y = -half; y <= half; ++y) {
+            const i32 row = std::clamp(py + y, 0, static_cast<i32>(g.height) - 1);
+            const f32* pixels = g.px.data() + static_cast<usize>(row) * g.width;
+            for (i32 x = -half; x <= half; ++x, ++k) {
+                const f64 value = pixels[std::clamp(px + x, 0, static_cast<i32>(g.width) - 1)];
+                const f64 weighted = w[k] * value;
+                sum += weighted;
+                squared += weighted * value;
+                cross += centered[k] * value;
+            }
+        }
+        const f64 variance = squared - sum * sum / weightSum;
+        if (!(variance > 1e-10 * weightSum)) return -1.0f;
+        return static_cast<f32>((cross - centeredSum * sum / weightSum) / std::sqrt(templateVariance * variance));
+    };
     const i32 cx = static_cast<i32>(std::lround(std::clamp(center.x, 0.f, static_cast<f32>(g.width - 1))));
     const i32 cy = static_cast<i32>(std::lround(std::clamp(center.y, 0.f, static_cast<f32>(g.height - 1))));
     const i32 side = 2 * radius + 1;
@@ -240,7 +278,7 @@ TrackStep weighted_search(const std::vector<f32>& t, const std::vector<f32>& w, 
     i32 bx = 0, by = 0;
     for (i32 dy = -radius; dy <= radius; ++dy)
         for (i32 dx = -radius; dx <= radius; ++dx) {
-            const f32 s = weighted_ncc(t, w, half, g, cx + dx, cy + dy);
+            const f32 s = correlation(cx + dx, cy + dy);
             score[static_cast<usize>((dy + radius) * side + (dx + radius))] = s;
             if (s > best.score) { best.score = s; bx = dx; by = dy; }
         }
@@ -277,13 +315,15 @@ i32 feature_half_at(const Gray& g, Vec2 c, i32 minHalf, i32 maxHalf) noexcept {
     return std::clamp(static_cast<i32>(std::lround(3.0 * bestSigma)), minHalf, maxHalf);
 }
 
-void TemplateTracker::build(const Gray& g, Vec2 seed) {
+TemplateFrame::TemplateFrame(Gray gray)
+    : full(std::make_shared<const Gray>(std::move(gray))), coarse(half_res(*full)) {}
+
+void TemplateTracker::build(const TemplateFrame& frame, Vec2 seed) {
     const i32 n = 2 * half_ + 1;
     l0_.half = half_;
-    l0_.t = patch(g, seed, half_);
-    const Gray g1 = half_res(g);
+    l0_.t = patch(*frame.full, seed, half_);
     l1_.half = std::max(2, half_ / 2);
-    l1_.t = patch(g1, Vec2{(seed.x + 0.5f) * 0.5f - 0.5f, (seed.y + 0.5f) * 0.5f - 0.5f}, l1_.half);
+    l1_.t = patch(frame.coarse, Vec2{(seed.x + 0.5f) * 0.5f - 0.5f, (seed.y + 0.5f) * 0.5f - 0.5f}, l1_.half);
     prior_.assign(static_cast<usize>(n) * n, 0.0f);
     const f64 sigma = std::max(1.0, static_cast<f64>(half_));
     for (i32 y = -half_; y <= half_; ++y)
@@ -305,44 +345,51 @@ void TemplateTracker::refresh_weights() {
         }
 }
 
-void TemplateTracker::start(const Gray& g, Vec2 seed, i32 half) {
+void TemplateTracker::start(const TemplateFrame& frame, Vec2 seed, i32 half) {
     half_ = std::clamp(half, 2, 48);
-    build(g, seed);
-    last_ = g;
+    build(frame, seed);
+    last_ = frame.full;
     lastPos_ = seed;
 }
 
-TrackStep TemplateTracker::track(const Gray& cur, Vec2 predicted, i32 radius, f32 accept) {
+TrackStep TemplateTracker::track(const TemplateFrame& frame, Vec2 predicted, i32 radius, f32 accept, bool validateBack) {
+    const auto& cur = *frame.full;
     radius = std::clamp(radius, 2, 192);
     // 1. Janela inteira na metade da resolução; 2. refino ±2 px; 3. pesos
     //    robustos (resíduo de cada pixel) e um novo refino ±1 px.
-    const Gray c1 = half_res(cur);
     const Vec2 p1{(predicted.x + 0.5f) * 0.5f - 0.5f, (predicted.y + 0.5f) * 0.5f - 0.5f};
-    const TrackStep coarse = weighted_search(l1_.t, l1_.w, l1_.half, c1, p1, std::max(2, (radius + 1) / 2));
+    const TrackStep coarse = weighted_search(l1_.t, l1_.w, l1_.half, frame.coarse, p1, std::max(2, (radius + 1) / 2));
     TrackStep step = weighted_search(l0_.t, l0_.w, half_, cur, Vec2{coarse.pos.x * 2 + 0.5f, coarse.pos.y * 2 + 0.5f}, 2);
+    auto agrees = [&](Vec2 candidate) {
+        if (!validateBack) return true;
+        const auto reverse = track_step(cur, *last_, candidate, std::min(half_, 14), 4, lastPos_, true);
+        return reverse.score >= .55f && (reverse.pos - lastPos_).length_sq() <= 2.25f;
+    };
     // A aceitação usa os pesos JÁ aprendidos: o reajuste dos pesos no próprio
     // quadro não pode "explicar" um objeto que sumiu (oclusão) pelo fundo.
-    if (step.score >= accept) {
-        std::vector<f32> resid;
-        (void)weighted_ncc(l0_.t, l0_.w, half_, cur, static_cast<i32>(std::lround(step.pos.x)), static_cast<i32>(std::lround(step.pos.y)), &resid);
-        for (usize k = 0; k < rho_.size(); ++k) rho_[k] = 0.7f * rho_[k] + 0.3f * resid[k] * resid[k];
+    if (step.score >= accept && agrees(step.pos)) {
+        (void)weighted_ncc(l0_.t, l0_.w, half_, cur, static_cast<i32>(std::lround(step.pos.x)), static_cast<i32>(std::lround(step.pos.y)), &residuals_);
+        for (usize k = 0; k < rho_.size(); ++k) rho_[k] = 0.7f * rho_[k] + 0.3f * residuals_[k] * residuals_[k];
         refresh_weights();
         const TrackStep again = weighted_search(l0_.t, l0_.w, half_, cur, step.pos, 1);
-        if (again.score >= accept) step.pos = again.pos;
-        last_ = cur;
+        if (again.score >= accept && agrees(again.pos)) step.pos = again.pos;
+        last_ = frame.full;
         lastPos_ = step.pos;
         return step;
     }
     // Aparência mudou (giro, escala, luz local): o passo a passo desde o
     // último quadro aceito; se ele casar bem, o bloco é renovado ali.
-    const TrackStep chained = track_step(last_, cur, lastPos_, half_, std::min(radius, 96), predicted);
-    if (chained.score >= std::max(accept, 0.8f)) {
-        build(cur, chained.pos);
-        last_ = cur;
+    const TrackStep chained = track_step(*last_, cur, lastPos_, half_, std::min(radius, 96), predicted);
+    if (chained.score >= std::max(accept, 0.8f) && agrees(chained.pos)) {
+        build(frame, chained.pos);
+        last_ = frame.full;
         lastPos_ = chained.pos;
         return chained;
     }
-    return step.score >= chained.score ? step : chained;
+    // Only report a measurement above accept when the tracker advanced its
+    // state. The chained match has a stricter threshold because it can drift.
+    if (step.score >= accept) step.score = 0;
+    return step;
 }
 
 } // namespace aurea::tracking

@@ -40,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -52,6 +54,11 @@ import androidx.compose.ui.unit.sp
 import com.aurea.aurea.engine.TrackProperty
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.ds.AureaToggle
+import com.aurea.aurea.ui.ds.FxParamLabel
+import com.aurea.aurea.ui.ds.FxRow
+import com.aurea.aurea.ui.ds.FxRuler
+import com.aurea.aurea.ui.ds.FxValueBox
+import com.aurea.aurea.ui.ds.rememberFxRulerState
 import com.aurea.aurea.ui.ds.KeypadRequest
 import com.aurea.aurea.ui.ds.KeyframeLook
 import com.aurea.aurea.ui.ds.PropertyCustomRow
@@ -97,13 +104,13 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ClipEditPanel(env: PanelEnv) {
     val store = env.store
-    val row = store.layers.firstOrNull { it.id == store.primary } ?: return
+    val row = store.editingLayers.firstOrNull { it.id == store.primary } ?: return
     var mode by remember(row.id) { mutableStateOf(2) }
     var step by remember(row.id) { mutableStateOf("1") }
     var previous by remember(row.id) { mutableStateOf(0L) }
     var next by remember(row.id) { mutableStateOf(0L) }
-    val before = store.layers.filter { it.id != row.id && !it.locked && it.endFrame == row.startFrame }
-    val after = store.layers.filter { it.id != row.id && !it.locked && it.startFrame == row.endFrame }
+    val before = store.editingLayers.filter { it.id != row.id && !it.locked && it.endFrame == row.startFrame }
+    val after = store.editingLayers.filter { it.id != row.id && !it.locked && it.startFrame == row.endFrame }
     val left = before.firstOrNull { it.id == previous }?.id ?: before.singleOrNull()?.id ?: 0L
     val right = after.firstOrNull { it.id == next }?.id ?: after.singleOrNull()?.id ?: 0L
     val needsLeft = mode == 3 || mode == 5
@@ -115,6 +122,13 @@ internal fun ClipEditPanel(env: PanelEnv) {
         Text(stringResource(R.string.edt_clip_range, row.startFrame, row.endFrame, row.durationFrames), color = AureaColors.Muted, fontSize = 12.sp)
         TextButton(onClick = { store.editClipTime(7, 0) }, enabled = !row.locked,
             modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.beta_extend_clip)) }
+        // Funções (13/11/2026): Congelar quadro saiu do ⋮ e mora no Corte preciso (só vídeo,
+        // com o cabeçote dentro do clipe).
+        if (row.kind == com.aurea.aurea.ui.theme.LayerType.Video.kind) {
+            val inside = store.playhead > row.startFrame && store.playhead < row.endFrame
+            TextButton(onClick = { store.freezeFrame(row.id) }, enabled = inside && !row.locked,
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("clipEdit.freeze")) { Text(stringResource(R.string.sh_menu_freeze_frame)) }
+        }
         listOf(2 to stringResource(R.string.i18n_clip_slip), 3 to stringResource(R.string.edt_clip_roll_start), 4 to stringResource(R.string.edt_clip_roll_end), 5 to stringResource(R.string.i18n_clip_slide)).chunked(2).forEach { choices ->
             Row(Modifier.fillMaxWidth()) {
                 choices.forEach { (value, name) ->
@@ -170,8 +184,7 @@ private fun clock(frames: Int, fps: Float): String {
 // (`fragment_speed_keyframe` da referência: retempo · valor · régua)
 //
 // Coluna esquerda: ‹ · ◆ (velocidade no cabeçote) · Curva (só Bézier) · ⋯.
-// Vídeo e áudio têm os extras do AUREA nas abas da direita: Velocidade ·
-// Curva de tempo · Opções. Nas camadas sem fonte (forma, texto, nulo…) a
+// Vídeo tem a aba Opções. Nas camadas sem fonte (forma, texto, nulo…) a
 // velocidade é constante e o motor reescala a animação da própria camada.
 // =============================================================================
 
@@ -185,7 +198,7 @@ internal fun SpeedPanel(env: PanelEnv) {
     val group = kind == LayerType.Group.kind
     val keyed = media || group
     var tab by rememberSaveable(detail.id) { mutableStateOf("speed") }
-    val speedKeys = store.keyframes[detail.id].orEmpty().filter { it.property == TrackProperty.SPEED }
+    val speedKeys = store.keysForLayer(detail.id).orEmpty().filter { it.property == TrackProperty.SPEED }
     val keyHere = speedKeys.any { it.time == detail.localPlayhead }
     val look = when {
         !keyed -> KeyframeLook.None
@@ -193,39 +206,23 @@ internal fun SpeedPanel(env: PanelEnv) {
         detail.speedAnimated -> KeyframeLook.Animated
         else -> KeyframeLook.None
     }
-    val canKey = keyed && !detail.timeRemap
-    // 0.4.1: com o Remapear ligado, o ◆ e a Curva da coluna esquerda passam a ser os do
-    // remapeamento (antes a curva tinha um botão próprio na linha do tempo da fonte).
-    val remap = keyed && detail.timeRemap
-    val remapKeys = if (remap) store.keyframes[detail.id].orEmpty().filter { it.property == TrackProperty.TIME_REMAP }.sortedBy { it.time } else emptyList()
-    val remapHere = remapKeys.indexOfFirst { it.time == detail.localPlayhead }
+    val canKey = keyed && !detail.locked && !detail.timeRemap
     val rail = PanelRail(
         onBack = env.onClose,
-        keyframeLook = if (remap) (if (remapHere >= 0) KeyframeLook.KeyHere else if (remapKeys.isNotEmpty()) KeyframeLook.Animated else KeyframeLook.None) else look,
-        onKeyframe = when {
-            canKey -> ({ store.toggleSpeedKeyframe() })
-            remap -> ({ if (remapHere >= 0) store.remapRemove(remapHere) else store.remapInsert(detail.localPlayhead.toLong()) })
-            else -> null
-        },
-        onDeleteAllKeyframes = { store.deleteAllKeyframes(detail.id, listOf(TrackKey(if (remap) TrackProperty.TIME_REMAP else TrackProperty.SPEED))) },
-        onCurve = when {
-            canKey -> ({ openTrackCurve(env, TrackProperty.SPEED) })
-            remap -> ({ openRemapCurve(env, detail.localPlayhead) })
-            else -> null
-        },
-        curveReady = if (remap) remapKeys.size >= 2 else speedKeys.size >= 2,
+        keyframeLook = if (canKey) look else KeyframeLook.None,
+        onKeyframe = if (canKey) ({ store.toggleSpeedKeyframe() }) else null,
+        onDeleteAllKeyframes = if (canKey) ({ store.deleteAllKeyframes(detail.id, listOf(TrackKey(TrackProperty.SPEED))) }) else null,
+        onCurve = if (canKey) ({ openTrackCurve(env, TrackProperty.SPEED) }) else null,
+        curveReady = speedKeys.size >= 2,
     )
-    val tabs = if (media) listOf(
+    val video = kind == LayerType.Video.kind
+    val tabs = if (video) listOf(
         PanelTab("speed", stringResource(R.string.editor_velocidade), glyph = CupertinoGlyph.Speedometer),
-        PanelTab("curve", stringResource(R.string.om_lp_speed_tab_curve), glyph = CupertinoGlyph.Waveform),
         PanelTab("options", stringResource(R.string.om_lp_speed_tab_options), glyph = CupertinoGlyph.SliderHorizontal3),
     ) else emptyList()
-    PanelFrame(rail = rail, tabs = tabs, selectedTab = tab, onTab = { tab = it }) {
-        when (if (media) tab else "speed") {
-            "curve" -> SpeedCurveTab(env)
-            "options" -> SpeedOptionsTab(env)
-            else -> SpeedMainTab(env, keyed)
-        }
+    val activeTab = if (video && tab == "options") "options" else "speed"
+    PanelFrame(rail = rail, tabs = tabs, selectedTab = activeTab, onTab = { tab = it }) {
+        if (activeTab == "options") SpeedOptionsTab(env) else SpeedMainTab(env, keyed)
     }
 }
 
@@ -235,7 +232,7 @@ private fun SpeedMainTab(env: PanelEnv, keyed: Boolean) {
     val store = env.store
     val detail = store.detail ?: return
     val id = detail.id
-    val row = store.layers.firstOrNull { it.id == id }
+    val row = store.editingLayers.firstOrNull { it.id == id }
     // O cabeçote é lido dentro do derivedStateOf: só recompõe quando os bits mudam.
     val bits by remember(id, row?.startFrame, row?.endFrame, row?.locked, detail.speed, detail.timeFlags) {
         derivedStateOf { store.layerPanelBits(id) }
@@ -253,7 +250,12 @@ private fun SpeedMainTab(env: PanelEnv, keyed: Boolean) {
         val blocked = detail.timeRemap || frozen || notBakeable
         val value = "${speedLabel(speed)} · ${clock(detail.endFrame - detail.startFrame, store.project.fps)}"
         when {
-            detail.timeRemap -> Text(stringResource(R.string.om_lp_speed_remap_on), style = muted)
+            detail.timeRemap -> PanelItemRow(CupertinoGlyph.Clock, stringResource(R.string.remap_linha_tempo), "speed.open-remap", chevron = true) {
+                val type = effectTypeId("aurea.time.remap")
+                if (store.effects.any { it.typeId == type }) store.focusExistingEffect(type)
+                else if (!detail.locked) store.addEffectAndFocus(type)
+                env.onOpenPanel(EditorPanel.Effects)
+            }
             frozen -> Text(stringResource(R.string.panel_este_trecho_quadro_parado_apare_bordas), style = muted)
             notBakeable -> Text(stringResource(R.string.om_lp_speed_keyed), style = muted)
             else -> Text(
@@ -268,7 +270,7 @@ private fun SpeedMainTab(env: PanelEnv, keyed: Boolean) {
             )
         }
         Spacer(Modifier.height(6.dp))
-        SpeedSlider(
+        if (!detail.timeRemap) SpeedSlider(
             value = speed,
             enabled = !blocked,
             height = PanelMetrics.Touch,
@@ -285,40 +287,20 @@ private fun SpeedMainTab(env: PanelEnv, keyed: Boolean) {
     }
 }
 
-/** Aba Curva de tempo (extra do AUREA): Normal/Remapear, a curva de velocidade e os prontos. */
-@Composable
-private fun SpeedCurveTab(env: PanelEnv) {
-    val store = env.store
-    val remapping by remember(store) { derivedStateOf { store.detail?.timeRemap ?: false } }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RemapChip(stringResource(R.string.remap_normal), on = !remapping) { store.applySpeedRamp(-1) }
-            RemapChip(stringResource(R.string.remap_linha_tempo), on = remapping) { store.enableManualTimeRemap() }
-        }
-        Spacer(Modifier.height(8.dp))
-        // As mesmas linhas do painel antigo (par do iOS): o remapeamento em lista,
-        // ou a dica de como a curva de velocidade nasce dos keyframes (◆ na coluna).
-        if (remapping) TimeRemapEffectEditor(env, -1)
-        else Text(stringResource(R.string.panel_velocidade_keyframes_duracao_fica), style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
-    }
-}
-
-/** Aba Opções (extras do AUREA): valores prontos, de trás para a frente e câmera lenta. */
+/**
+ * Aba Opções (extras do AUREA, só vídeo): de trás para a frente, repetir a mídia e a
+ * câmera lenta (quadros entre os da fonte). F10: as fichas 0,25x…4x saíram (a régua e
+ * o teclado da aba Velocidade fazem o mesmo).
+ */
 @Composable
 private fun SpeedOptionsTab(env: PanelEnv) {
     val store = env.store
-    val speed by remember(store) { derivedStateOf { store.detail?.speed ?: 1f } }
     val reversed by remember(store) { derivedStateOf { store.detail?.reversed ?: false } }
     val frameBlend by remember(store) { derivedStateOf { store.detail?.frameBlendMode ?: 0 } }
     val isVideo by remember(store) { derivedStateOf { store.detail?.kind == LayerType.Video.kind } }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0.25f to "0,25x", 0.5f to "0,5x", 1f to "1x", 2f to "2x", 4f to "4x").forEach { (value, label) ->
-                RemapChip(label, on = abs(speed - value) < 0.005f) { store.setLayerSpeed(value) }
-            }
-        }
         if (isVideo) {
-            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (store.detail?.timeRemap != true) Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.panel_passar_tras_frente), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Label)))
                 AureaToggle(checked = reversed, onCheckedChange = { store.setLayerReversed(it) })
             }
@@ -348,7 +330,7 @@ internal fun openTrackCurve(env: PanelEnv, property: Int) = openTrackCurve(env.s
 internal fun openTrackCurve(store: EditorStore, property: Int, open: () -> Unit) {
     val layer = store.primary ?: return
     val local = store.detail?.localPlayhead ?: 0
-    val keys = store.keyframes[layer].orEmpty().filter { it.property == property }.sortedBy { it.time }
+    val keys = store.keysForLayer(layer).orEmpty().filter { it.property == property }.sortedBy { it.time }
     if (keys.size < 2) return
     val key = keys.lastOrNull { it.time <= local }?.takeIf { it != keys.last() }
         ?: keys[keys.size - 2].takeIf { local >= keys.last().time }
@@ -615,6 +597,7 @@ private fun SpeedCurveSection(env: PanelEnv, data: FloatArray) {
     val samples = data[0].toInt()
     val keyCount = data[1].toInt()
     val keyTimes = (0 until keyCount).mapNotNull { i -> data.getOrNull(8 + samples + i * 3)?.toInt() }
+    val keyValues = (0 until keyCount).mapNotNull { i -> data.getOrNull(8 + samples + i * 3 + 1) }
     if (selected >= keyCount) selected = -1
     val local = store.detail?.localPlayhead ?: 0
     val muted = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Note, lineHeight = 16.sp, color = AureaColors.Muted))
@@ -650,10 +633,23 @@ private fun SpeedCurveSection(env: PanelEnv, data: FloatArray) {
     }
     Spacer(Modifier.height(10.dp))
     val target = if (selected >= 0) selected else keyTimes.indexOf(local)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // B8 (só no Aurea PC): a ficha "Inverter sentido" e a dica; no celular a fileira fica como era.
+    val desktopAe = com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
+    Row(if (desktopAe) Modifier.horizontalScroll(rememberScrollState()) else Modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         RemapChip(stringResource(R.string.speed_add_point), on = false) { selected = store.speedKeyInsert(local) }
         if (target >= 0) RemapChip(stringResource(R.string.speed_delete_point), on = false) { store.speedKeyRemove(target); selected = -1 }
         RemapChip(stringResource(R.string.speed_smooth), on = false) { store.applySpeedCurve(7) }
+        // B8: velocidade negativa (a fonte anda para trás dentro da rampa).
+        if (desktopAe && target >= 0 && target < keyValues.size) {
+            RemapChip(stringResource(R.string.ae_speed_reverse_point), on = keyValues[target] < 0f) {
+                val moved = store.speedKeyMove(target, keyTimes[target], -keyValues[target])
+                if (moved >= 0) selected = moved
+            }
+        }
+    }
+    if (desktopAe && keyCount > 0) {
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.ae_speed_reverse_hint), style = muted)
     }
     Spacer(Modifier.height(12.dp))
     Text(stringResource(R.string.speed_presets), style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Label)))
@@ -669,27 +665,6 @@ private fun SpeedCurveSection(env: PanelEnv, data: FloatArray) {
     }
     Spacer(Modifier.height(8.dp))
     Text(stringResource(R.string.speed_curve_hint), style = muted)
-}
-
-/**
- * Remapear: tempo da fonte, keyframes e rampas prontas.
- */
-@Composable
-private fun RemapSection(env: PanelEnv, @Suppress("UNUSED_PARAMETER") data: FloatArray?) {
-    val store = env.store
-    Text(stringResource(R.string.speed_presets), style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Label)))
-    Spacer(Modifier.height(6.dp))
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(
-            0 to R.string.panel_linear, 1 to R.string.panel_suave, 2 to R.string.speed_preset_hero,
-            3 to R.string.remap_acelerar, 4 to R.string.panel_desacelerar, 7 to R.string.remap_congelar_aqui,
-            5 to R.string.speed_ramp_freeze_all,
-        ).forEach { (preset, label) ->
-            RemapChip(stringResource(label), on = false) { store.applySpeedRamp(preset) }
-        }
-    }
-    Spacer(Modifier.height(4.dp))
-    TimeRemapControls(env, showInterpolation = false)
 }
 
 private fun log2Speed(s: Float): Float = (kotlin.math.ln(s.coerceIn(0.05f, 16f)) / kotlin.math.ln(2f)) * 100f
@@ -731,15 +706,15 @@ private fun VolumeFrame(
 ) {
     val d by remember(store) { derivedStateOf { store.detail } }
     val detail = d ?: return
-    val row = store.layers.firstOrNull { it.id == detail.id }
-    val bits = remember(detail.id, row?.startFrame, row?.endFrame, row?.locked, store.keyframes[detail.id]?.size, detail.audioFlags) {
+    val row = store.editingLayers.firstOrNull { it.id == detail.id }
+    val bits = remember(detail.id, row?.startFrame, row?.endFrame, row?.locked, store.keysForLayer(detail.id)?.size, detail.audioFlags) {
         store.layerPanelBits(detail.id)
     }
     // O que a referência chama de `hasAnyAudio` (todo vídeo, áudio, grupo com som) + o som real do vídeo.
     val hasAudio = detail.hasAudio || layerAudioEnabled(bits)
     var tab by rememberSaveable(detail.id) { mutableStateOf("volume") }
     val volumeKeys = listOf(TrackKey(TrackProperty.AUDIO_VOLUME))
-    val keys = store.keyframes[detail.id].orEmpty().filter { it.property == TrackProperty.AUDIO_VOLUME }
+    val keys = store.keysForLayer(detail.id).orEmpty().filter { it.property == TrackProperty.AUDIO_VOLUME }
     val look = when {
         keys.any { it.time == detail.localPlayhead } -> KeyframeLook.KeyHere
         detail.volumeAnimated -> KeyframeLook.Animated
@@ -950,146 +925,82 @@ private fun AudioRuler(
     }
 }
 
-/**
- * REMAPEAR TEMPO em lista (inspirado no Node Video, com o tema do Aurea): três
- * linhas e o Ao contrário, nada de gráfico de valor.
- *  1. Manter o tom do áudio — liga/desliga (o som segue a curva sem mudar a nota).
- *  2. Remapear tempo — o MOMENTO DA FONTE no cabeçote, em timecode. Arrastar o
- *     valor para os lados (ajuste fino: 1 quadro a cada 4 dp) ou tocar para
- *     digitar grava a chave ali: "neste instante da timeline mostra este
- *     instante do vídeo". O ◇ do rótulo marca/tira a chave; a faixa fina embaixo
- *     mostra as chaves e o cabeçote (tocar numa chave vai até ela e a escolhe; a
- *     curva ao lado abre o editor de curva NORMAL do Aurea para aquele trecho).
- *  3. Interpolação do tempo — Desligado / Mistura de quadros / Optical flow.
- * O dado é a MESMA curva da camada: prévia, exportação e som seguem ela.
- */
+/** Source time at the playhead. Keyframes and curve use the Effects sidebar. */
 @Composable
-internal fun TimeRemapEffectEditor(env: PanelEnv, @Suppress("UNUSED_PARAMETER") effectId: Int) {
-    TimeRemapControls(env, showInterpolation = true)
-}
-
-/**
- * As linhas do remapeamento, no efeito antigo (projetos salvos com ele) e na
- * aba Remapear do painel de velocidade (0.1.8). O momento da fonte no cabeçote
- * vem do motor (`query_speed_curve`), não do parâmetro do efeito.
- */
-@Composable
-internal fun TimeRemapControls(env: PanelEnv, showInterpolation: Boolean) {
+internal fun TimeRemapEffectEditor(env: PanelEnv, effectEnabled: Boolean) {
     val store = env.store
-    val q by remember(store) { derivedStateOf { store.timeRemap } }
-    val local by remember(store) { derivedStateOf { store.detail?.localPlayhead ?: 0 } }
-    // Manual remap has no effect id. Read the source moment from the same core
-    // curve used by preview/export instead of looking up an effect parameter.
-    val sourceFrames by remember(store) {
-        derivedStateOf {
-            if (store.timeRemap == null) 0f else store.detail?.let { detail ->
-                // detail is observable and includes localPlayhead; the curve
-                // state above also invalidates this value when keys change.
-                store.timeRemapCurrentSource(detail.id).takeIf { it.isFinite() }?.toFloat()
-            } ?: 0f
+    val detail = store.detail ?: return
+    val data = store.timeRemap
+    if (!effectEnabled || data == null || data.size < 5 || !detail.timeRemap) {
+        KitHint(stringResource(R.string.remap_ligue_efeito))
+        return
+    }
+    val layer = detail.id
+    val local = detail.localPlayhead
+    val inside = local in data[1].toInt()..data[2].toInt() && !detail.locked
+    val fps = store.project.fps.takeIf { it > 0f } ?: 30f
+    val last = max(1f, if (data[3] > 0f) data[3] else data[2] - data[1] - 1f)
+    val value = store.timeRemapCurrentSource(layer).takeIf { it.isFinite() }?.toFloat() ?: 0f
+    val ruler = rememberFxRulerState()
+    val shown = timecode((ruler.live ?: value).roundToInt(), fps)
+    val title = stringResource(R.string.remap_linha_tempo)
+    val rulerLabel = stringResource(R.string.om_fx_ruler, title)
+    var dragLocal by remember(layer) { mutableStateOf<Int?>(null) }
+    val project = store.projectGeneration
+    val composition = store.composition?.id
+    val write = { frame: Int, source: Float ->
+        if (store.primary == layer && store.projectGeneration == project && store.composition?.id == composition) {
+            store.setRemapSourceFrame(frame, source.roundToInt().toFloat())
         }
     }
-    val keepPitch by remember(store) { derivedStateOf { store.detail?.keepPitch ?: false } }
-    val frameBlend by remember(store) { derivedStateOf { store.detail?.frameBlendMode ?: 0 } }
-    val reversed by remember(store) { derivedStateOf { store.detail?.remapReversed ?: false } }
-    val isVideo by remember(store) { derivedStateOf { store.detail?.kind == LayerType.Video.kind } }
-    val selectedKey by remember(store) {
-        derivedStateOf { store.selectedKeyframe?.second?.takeIf { it.property == TrackProperty.TIME_REMAP }?.time }
-    }
-    val muted = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Note, lineHeight = 16.sp, color = AureaColors.Muted))
-    val rowText = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Label))
-    Column(Modifier.fillMaxWidth()) {
-        // 1) Manter o tom do áudio.
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.remap_manter_tom), modifier = Modifier.weight(1f), style = rowText)
-            AureaToggle(checked = keepPitch, onCheckedChange = { store.setKeepPitch(it) })
+    val begin = { dragLocal = local; store.beginGesture(title) }
+    val finish = { dragLocal = null; store.endGesture() }
+    Column(Modifier.fillMaxWidth().testTag("effects.remap.controls")) {
+        Row(Modifier.fillMaxWidth().height(FxRow.Ruler), verticalAlignment = Alignment.CenterVertically) {
+            FxParamLabel(title, 45.dp, Modifier.padding(FxRow.Margin), active = inside, enabled = inside)
+            FxRuler(value, 1f, 0f, last, onStart = begin, onValue = { write(dragLocal ?: local, it) },
+                onEnd = finish, state = ruler, enabled = inside, limits = true,
+                modifier = Modifier.weight(1f).height(FxRow.Ruler - 12.dp).testTag("effects.remap.ruler").semantics {
+                    contentDescription = rulerLabel
+                    stateDescription = shown
+                    if (inside) setProgress { next ->
+                        if (!next.isFinite()) return@setProgress false
+                        begin()
+                        write(local, next.coerceIn(0f, last))
+                        finish()
+                        true
+                    }
+                })
+            FxValueBox(shown, 45.dp, Modifier.padding(FxRow.Margin).testTag("effects.remap.timecode"), width = 85.dp, enabled = inside,
+                onClick = {
+                    env.openKeypad(KeypadRequest(title, value / fps, "s", 0f, last / fps, 3) { seconds ->
+                        store.beginGesture(title)
+                        write(local, seconds * fps)
+                        store.endGesture()
+                    })
+                })
         }
-        val data = q
-        if (data == null || data.size < 5) {
-            Text(stringResource(R.string.remap_ligue_efeito), style = muted)
-            return@Column
-        }
-        val fps = store.project.fps.takeIf { it > 0f } ?: 30f
-        val lo = data[1].toInt()
-        val hi = data[2].toInt()
-        val lastFrame = max(1f, if (data[3] > 0f) data[3] else data[2])
-        val keyTimes = (0 until data[0].toInt()).mapNotNull { i -> data.getOrNull(5 + i * 7)?.toInt() }
-        val keyHere = keyTimes.indexOf(local)
-        val inside = local in lo..hi
-        // 2) Remapear tempo: ◇ no rótulo, timecode arrastável/digitável e a curva.
-        var drag by remember { mutableStateOf<Float?>(null) }
-        var dragLocal by remember(store.primary) { mutableStateOf<Int?>(null) }
-        val shownFrames = drag ?: sourceFrames
-        val title = stringResource(R.string.remap_linha_tempo)
-        PropertyCustomRow(
-            label = title,
-            selected = keyHere >= 0,
-            onSelect = {
-                if (inside) {
-                    if (keyHere >= 0) store.remapRemove(keyHere) else store.remapInsert(local.toLong())
-                }
-            },
-            keyframe = if (keyHere >= 0) KeyframeLook.KeyHere else KeyframeLook.Animated,
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.weight(1f).height(48.dp).valueDrag(
-                        enabled = inside,
-                        start = { sourceFrames },
-                        unitsPerDp = { 0.25f },
-                        min = 0f,
-                        max = lastFrame,
-                        onStart = { dragLocal = local; store.beginGesture("tempo do vídeo") },
-                        onValue = { f -> drag = f.roundToInt().toFloat(); store.setRemapTime(0, f.roundToInt() / fps, dragLocal ?: local) },
-                        onEnd = { store.endGesture(); drag = null; dragLocal = null },
-                    ),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    ValueBox(
-                        timecode(shownFrames.roundToInt(), fps),
-                        width = 112.dp,
-                        enabled = inside,
-                        onTap = {
-                            env.openKeypad(
-                                KeypadRequest(title, (shownFrames / fps), "s", 0f, lastFrame / fps, 2) { s ->
-                                    store.setRemapTime(0, s.coerceIn(0f, lastFrame / fps))
-                                },
-                            )
-                        },
-                    )
-                }
-                // 0.4.1: a curva do trecho é a da coluna esquerda (Curva), como em toda propriedade.
+        if (!inside && !detail.locked) KitHint(stringResource(R.string.remap_fora_clipe))
+        if (!detail.locked && detail.endFrame - detail.startFrame >= 2) {
+            PanelItemRow(CupertinoGlyph.ArrowLeftRight, stringResource(R.string.remap_ao_contrario), "effects.remap.reverse") {
+                store.reverseRemap()
             }
         }
-        RemapKeyStrip(
-            keys = keyTimes,
-            lo = lo,
-            hi = hi,
-            playhead = local,
-            selected = selectedKey,
-            description = stringResource(R.string.remap_faixa_chaves),
-            onKey = { t -> store.selectRemapKey(t) },
-            onScrub = { t -> store.detail?.let { d -> store.seek(d.timelineFrame(t.coerceIn(lo, max(lo, hi - 1)))) } },
-        )
-        if (!inside) Text(stringResource(R.string.remap_fora_clipe), style = muted)
-        Spacer(Modifier.height(6.dp))
-        // 3) Interpolação do tempo (quadros entre os da fonte: prévia e exportação).
-        if (isVideo && showInterpolation) {
-            Text(stringResource(R.string.remap_interpolacao), style = rowText)
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0 to R.string.remap_interp_off, 1 to R.string.remap_interp_blend, 2 to R.string.remap_interp_flow).forEach { (m, label) ->
-                    RemapChip(stringResource(label), on = frameBlend == m) { store.setFrameBlend(m) }
+        if (!detail.locked) {
+            PanelSection(stringResource(R.string.om_lp_speed_tab_options), CupertinoGlyph.SliderHorizontal3,
+                "effects.remap.options", startOpen = false, flat = true) {
+                Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.remap_manter_tom), modifier = Modifier.weight(1f),
+                        style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Label)))
+                    AureaToggle(checked = detail.keepPitch, onCheckedChange = { store.setKeepPitch(it) })
+                }
+                if (detail.kind == LayerType.Video.kind) {
+                    ChipRow(stringResource(R.string.remap_interpolacao),
+                        listOf(R.string.remap_interp_off, R.string.remap_interp_blend, R.string.remap_interp_flow).map { stringResource(it) },
+                        detail.frameBlendMode, onPick = { store.setFrameBlend(it) })
                 }
             }
-            Spacer(Modifier.height(4.dp))
         }
-        // Ao contrário: espelha a curva (duas vezes volta ao que era).
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.remap_ao_contrario), modifier = Modifier.weight(1f), style = rowText)
-            AureaToggle(checked = reversed, onCheckedChange = { store.reverseRemap() })
-        }
-        Text(stringResource(R.string.remap_dica_lista), style = muted)
     }
 }
 
@@ -1108,13 +1019,13 @@ internal fun timecode(frames: Int, fps: Float): String {
  * Editor de curva NORMAL do Aurea para o trecho do remapeamento: a chave
  * escolhida na faixa, senão a que abre o trecho sob o cabeçote.
  */
-private fun openRemapCurve(env: PanelEnv, local: Int) {
+internal fun openRemapCurve(env: PanelEnv, local: Int) {
     val store = env.store
     val layer = store.primary ?: return
-    val keys = store.keyframes[layer].orEmpty().filter { it.property == TrackProperty.TIME_REMAP }.sortedBy { it.time }
+    val keys = store.keysForLayer(layer).orEmpty().filter { it.property == TrackProperty.TIME_REMAP }.sortedBy { it.time }
     if (keys.size < 2) return
     val chosen = store.selectedKeyframe?.takeIf { it.first == layer && it.second.property == TrackProperty.TIME_REMAP }?.second
-    val key = chosen?.let { c -> keys.firstOrNull { it.time == c.time } }
+    val key = chosen?.let { c -> keys.dropLast(1).firstOrNull { it.time == c.time } ?: keys[keys.size - 2] }
         ?: keys.lastOrNull { it.time <= local }?.takeIf { it != keys.last() }
         ?: keys[keys.size - 2].takeIf { local >= keys.last().time }
         ?: keys.first()
@@ -1133,73 +1044,4 @@ private fun RemapChip(label: String, on: Boolean, onClick: () -> Unit) {
     ) {
         Text(label, maxLines = 1, style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.ChipText, color = if (on) AureaColors.Accent else AureaColors.Text)))
     }
-}
-
-/**
- * A faixa fina das chaves (tempo local do clipe, lo..hi): losangos nas chaves,
- * o escolhido aceso, e a linha do cabeçote. Tocar perto de um losango vai até
- * ele e o escolhe; tocar/arrastar no resto move o cabeçote (a prévia segue).
- */
-@Composable
-private fun RemapKeyStrip(
-    keys: List<Int>,
-    lo: Int,
-    hi: Int,
-    playhead: Int,
-    selected: Int?,
-    description: String,
-    onKey: (Int) -> Unit,
-    onScrub: (Int) -> Unit,
-) {
-    val span = max(1, hi - lo)
-    val accent = AureaColors.Accent
-    val keyColor = AureaColors.Text
-    val track = AureaColors.Chip
-    val head = AureaColors.Playhead
-    val readKeys by androidx.compose.runtime.rememberUpdatedState(keys)
-    val readKey by androidx.compose.runtime.rememberUpdatedState(onKey)
-    val readScrub by androidx.compose.runtime.rememberUpdatedState(onScrub)
-    Box(
-        Modifier.fillMaxWidth().height(32.dp).padding(start = 102.dp, end = 4.dp)
-            .semantics { contentDescription = description }
-            .pointerInput(lo, hi) {
-                val pad = 8.dp.toPx()
-                fun frameAt(x: Float): Int {
-                    val w = (size.width - pad * 2).coerceAtLeast(1f)
-                    return lo + (((x - pad) / w).coerceIn(0f, 1f) * span).roundToInt()
-                }
-                fun xOf(t: Int): Float = pad + (size.width - pad * 2).coerceAtLeast(1f) * ((t - lo).toFloat() / span)
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    down.consume()
-                    val hit = readKeys.minByOrNull { abs(xOf(it) - down.position.x) }
-                        ?.takeIf { abs(xOf(it) - down.position.x) <= 14.dp.toPx() }
-                    if (hit != null) readKey(hit) else readScrub(frameAt(down.position.x))
-                    while (true) {
-                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        change.consume()
-                        if (hit == null) readScrub(frameAt(change.position.x))
-                    }
-                }
-            }
-            .drawBehind {
-                val pad = 8.dp.toPx()
-                val w = (size.width - pad * 2).coerceAtLeast(1f)
-                fun xOf(t: Int): Float = pad + w * ((t - lo).toFloat() / span)
-                val y = size.height / 2f
-                drawRoundRect(track, topLeft = Offset(pad, y - 1.5.dp.toPx()), size = Size(w, 3.dp.toPx()), cornerRadius = CornerRadius(2f, 2f))
-                val r = 5.dp.toPx()
-                keys.forEach { t ->
-                    if (t < lo - 1 || t > hi + 1) return@forEach
-                    val x = xOf(t.coerceIn(lo, hi))
-                    val path = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(x, y - r); lineTo(x + r, y); lineTo(x, y + r); lineTo(x - r, y); close()
-                    }
-                    drawPath(path, if (t == selected || t == playhead) accent else keyColor)
-                }
-                val px = xOf(playhead.coerceIn(lo, hi))
-                drawLine(head, Offset(px, 2.dp.toPx()), Offset(px, size.height - 2.dp.toPx()), strokeWidth = 2.dp.toPx())
-            },
-    )
 }

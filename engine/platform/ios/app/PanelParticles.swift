@@ -2,6 +2,7 @@
 // Camadas do sistema anterior mantêm os controles até a conversão explícita.
 // Parameter IDs remain compatible with existing saved projects.
 import SwiftUI
+import UIKit
 
 /// Índices de `ParticleParam` no motor. Nomes legíveis, números do contrato.
 private enum PPP {
@@ -48,6 +49,8 @@ struct ParticlesPanel: View {
     @State private var values: [Float] = []
     @State private var curves: [[Float]] = [[], [], []]
     @State private var selected: Int?
+    /// Funções (F9): a aba dos controles.
+    @State private var tab = 0
 
     private var id: Int64 { model.primarySelection ?? 0 }
 
@@ -82,13 +85,29 @@ struct ParticlesPanel: View {
                          onCurve: railTrack.count >= 2 ? { openCurveAtPlayhead() } : nil,
                          onMore: nil,
                          onBack: { model.panel = .none })
+                // Funções (F9): um grupo por aba — Presets · Emissor · Física · Partícula
+                // (par do ParticlesPanel.kt). Sem os controles (camada antiga) só Presets.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        presetRow
-                        Spacer(minLength: 10)
-                        parameterGroups
+                        if shownTab == 0 {
+                            presetRow
+                            Spacer(minLength: 10)
+                            PanelNotice(AureaText.t("particular_convert_note"))
+                        } else {
+                            parameterGroups
+                        }
                     }
                     .padding(.init(top: 12, leading: 18, bottom: 24, trailing: 18))
+                }
+                .id(shownTab)
+                if tabbed {
+                    AureaColors.contentStrongLine.frame(width: 0.7)
+                    PanelIconTabs(tabs: [
+                        PanelIconTab(glyph: CupertinoGlyph.WandStars, label: AureaText.t("panel_presets"), id: "particles.tab.presets"),
+                        PanelIconTab(glyph: CupertinoGlyph.Sparkles, label: AureaText.t("particular_group_emitter"), id: "particles.tab.emitter"),
+                        PanelIconTab(glyph: CupertinoGlyph.ArrowDown, label: AureaText.t("particular_group_physics"), id: "particles.tab.physics"),
+                        PanelIconTab(glyph: CupertinoGlyph.Circle, label: AureaText.t("particular_group_particle"), id: "particles.tab.particle"),
+                    ], selected: shownTab, group: AureaText.t("panel_particulas")) { tab = $0; selected = nil }
                 }
             }
         }
@@ -99,10 +118,11 @@ struct ParticlesPanel: View {
     }
 
     // =========================================================================
+    /// F9: a aba escolhida (0 Presets, 1 Emissor, 2 Física, 3 Partícula).
+    private var tabbed: Bool { value(PPP.emitterType) >= 10 }
+    private var shownTab: Int { tabbed ? min(max(tab, 0), 3) : 0 }
     @ViewBuilder private var parameterGroups: some View {
-        PanelNotice(AureaText.t("particular_convert_note"))
-        if value(PPP.emitterType) >= 10 {
-        group(AureaText.t("particular_group_emitter"))
+        if tabbed && shownTab == 1 {
         if value(PPP.emitterType) >= 13 {
             dim(AureaText.t("particular_width"), PPP.emitterWidth, 10, 0, 8000, " px")
             dim(AureaText.t("particular_height"), PPP.emitterHeight, 10, 0, 8000, " px")
@@ -113,13 +133,15 @@ struct ParticlesPanel: View {
         }
         dim(AureaText.t("panel_particulas_segundo"), PPP.rate, 5, 0, 6000, "/s")
         dim(AureaText.t("panel_duracao_cada"), PPP.lifetime, 0.02, 0.05, 10, " s", decimals: 2)
-        group(AureaText.t("particular_group_physics"))
+        }
+        if tabbed && shownTab == 2 {
         dim(AureaText.t("panel_velocidade"), PPP.speed, 2, 0, 4000, " px/s")
         dim(AureaText.t("panel_gravidade"), PPP.gravityY, 4, -4000, 4000, " px/s²", negate: true)
         dim(AureaText.t("world_resistance"), PPP.drag, 0.02, 0, 10, "", decimals: 2)
-        group(AureaText.t("particular_group_particle"))
+        }
+        if tabbed && shownTab == 3 {
         choice(AureaText.t("particular_shape"), PPP.particleType,
-               ["particular_shape_circle", "particular_shape_square", "particular_shape_streak", "particular_shape_soft", "world_purple_crystals"])
+               ["particular_shape_circle", "particular_shape_square", "particular_shape_streak", "particular_shape_soft", "world_purple_crystals", "fx3d_name_money"])
         dim(AureaText.t("panel_tamanho_inicial"), PPP.startSize, 0.25, 0.1, 120, " px", decimals: 1)
         dim(AureaText.t("panel_tamanho_final"), PPP.endSize, 0.25, 0, 120, " px", decimals: 1)
         percent(AureaText.t("panel_opacidade"), PPP.startOpacity)
@@ -137,7 +159,7 @@ struct ParticlesPanel: View {
 
     private var railTrack: [KeyframeItem] {
         guard let param = selected else { return [] }
-        return (model.keyframes[id] ?? [])
+        return (model.keysForLayer(id) ?? [])
             .filter { $0.property == particleProperty && $0.paramIndex == UInt32(param) }
             .sorted { $0.time < $1.time }
     }
@@ -155,7 +177,7 @@ struct ParticlesPanel: View {
 
     private func look(_ param: Int) -> KeyframeLook {
         var animated = false
-        for key in model.keyframes[id] ?? [] where key.property == particleProperty && key.paramIndex == UInt32(param) {
+        for key in model.keysForLayer(id) ?? [] where key.property == particleProperty && key.paramIndex == UInt32(param) {
             if key.time == model.localPlayhead { return .keyHere }
             animated = true
         }
@@ -163,12 +185,12 @@ struct ParticlesPanel: View {
     }
 
     private func keyed(_ param: Int) -> Bool {
-        (model.keyframes[id] ?? []).contains { $0.property == particleProperty && $0.paramIndex == UInt32(param) }
+        (model.keysForLayer(id) ?? []).contains { $0.property == particleProperty && $0.paramIndex == UInt32(param) }
     }
 
     /// Losango de keyframe de um parâmetro: no cabeçote apaga, fora dele grava.
     private func toggleKey(_ param: Int) {
-        let here = (model.keyframes[id] ?? []).filter {
+        let here = (model.keysForLayer(id) ?? []).filter {
             $0.property == particleProperty && $0.paramIndex == UInt32(param) && $0.time == model.localPlayhead
         }
         model.mutate { engine in
@@ -216,7 +238,11 @@ struct ParticlesPanel: View {
     // Os presets do Particular (ordem = `particular::apply_preset`).
     private let presetKeys = ["particular_preset_default", "particular_preset_rain", "particular_preset_snow",
                               "particular_preset_fire", "particular_preset_sparks", "particular_preset_fireworks",
-                              "particular_preset_dust", "particular_preset_bokeh", "particular_preset_plexus"]
+                              "particular_preset_dust", "particular_preset_bokeh", "particular_preset_plexus",
+                              // 1.0.8: formas (borboleta, folha, pétala, coração, brilho, confete, floco).
+                              "particular_preset_butterflies", "particular_preset_leaves", "particular_preset_petals",
+                              "particular_preset_hearts", "particular_preset_twinkle", "particular_preset_fireflies",
+                              "particular_preset_confetti", "particular_preset_snowflakes"]
 
     private func group(_ title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -233,7 +259,7 @@ struct ParticlesPanel: View {
                 // the shared, dimmed property-picker appearance.
                 HStack(spacing: 5) {
                     ForEach(Array(options.enumerated()), id: \.offset) { index, key in
-                        let option = param == PPP.particleType && index == 4 ? 6 : index
+                        let option = param == PPP.particleType && index >= 4 ? index + 2 : index
                         let on = option == Int(value(param).rounded())
                         Button { set(param, Float(option)) } label: {
                             Text(AureaText.t(key))
@@ -366,3 +392,156 @@ struct ParticlesPanel: View {
 
 /// O respiro à esquerda dos botões de preset (12 dp do Android).
 private let Aurca12: CGFloat = 12
+
+
+// The atlas is generated with the particle fragment shader. Preview cells
+// are decoded once and do not spin up a renderer for every tile.
+private enum ParticleShapeAtlas {
+    static let cells: [UIImage?] = {
+        guard let atlas = UIImage(named: "ParticleShapeAtlas")?.cgImage else { return [] }
+        return (0..<35).map { index in
+            atlas.cropping(to: CGRect(x: (index % 7) * 80, y: (index / 7) * 80, width: 80, height: 80))
+                .map { UIImage(cgImage: $0) }
+        }
+    }()
+}
+
+struct ParticleShapeField: View {
+    let current: Int
+    let enabled: Bool
+    let tag: String
+    let onPick: (Int) -> Void
+    @State private var show = false
+
+    var body: some View {
+        let label = AureaText.t("particle_gallery")
+        let name = AureaText.t(particleShapeKeys.indices.contains(current) ? particleShapeKeys[current] : particleShapeKeys[0])
+        Button { show = true } label: {
+            HStack(spacing: 10) {
+                CupertinoGlyph.text(CupertinoGlyph.Sparkles, size: 18, color: AureaColors.accent).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AureaText.t("particular_shape")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                    Text(name).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text).lineLimit(1)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 14, color: AureaColors.accent)
+                    .mirrorsInRtl().accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 52)
+            .background(AureaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle()).disabled(!enabled).padding(6)
+        .accessibilityLabel(label).accessibilityValue(name).accessibilityIdentifier(tag)
+        .sheet(isPresented: $show) {
+            ParticleShapeGallery(current: current, close: { show = false }) {
+                show = false
+                onPick($0)
+            }
+        }
+    }
+}
+
+private let particleShapeKeys = [
+    "particle_shape_sphere",
+    "particle_shape_star",
+    "particle_shape_heart",
+    "particle_shape_leaf",
+    "particle_shape_petal",
+    "particle_shape_butterfly",
+    "particle_shape_confetti",
+    "particle_shape_sparkle",
+    "particle_shape_snowflake",
+    "particle_shape_line",
+    "particle_shape_shaded",
+    "particle_shape_faded",
+    "particle_shape_dark_faded",
+    "particle_shape_bubble",
+    "particle_shape_motion_polygon",
+    "particle_shape_motion_square",
+    "particle_shape_triangle",
+    "particle_shape_quad",
+    "particle_shape_textured_triangle",
+    "particle_shape_textured_quad",
+    "particle_shape_tetrahedron",
+    "particle_shape_cube",
+    "particle_shape_lens_convex",
+    "particle_shape_lens_concave",
+    "particle_shape_lens_fade",
+    "particle_shape_lens_dark_fade",
+    "particle_shape_lens_bubble",
+    "particle_shape_textured_square",
+    "particle_shape_textured_disc",
+    "particle_shape_textured_faded_disc",
+    "particle_shape_glow_sphere",
+    "particle_shape_glow_star",
+    "particle_shape_cloudlet",
+    "particle_shape_streaklet",
+    "particle_shape_sprite",
+]
+private let particleShapeSections: [(title: String, shapes: [Int])] = [
+    ("particle_basic", [0, 1, 9, 14, 15, 16, 17, 20, 21]),
+    ("particle_natural", [2, 3, 4, 5, 6, 8, 32]),
+    ("particle_optical", [7, 10, 11, 12, 13, 22, 23, 24, 25, 26, 30, 31, 33]),
+    ("particle_textures", [18, 19, 27, 28, 29, 34]),
+]
+
+private struct ParticleShapeGallery: View {
+    let current: Int
+    let close: () -> Void
+    let pick: (Int) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Button(action: close) {
+                    CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 18, color: AureaColors.text)
+                        .frame(width: 48, height: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(AureaText.t("common_close"))
+                .accessibilityIdentifier("particles.gallery.close")
+                Text(AureaText.t("particle_gallery")).font(.aurea(size: 19, weight: .bold))
+                    .foregroundStyle(AureaColors.text).frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+            }.padding(.trailing, 16).frame(minHeight: 54).background(AureaColors.surface)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(particleShapeSections, id: \.title) { entry in
+                        Text(AureaText.t(entry.title)).font(.aurea(size: 14, weight: .semibold))
+                            .foregroundStyle(AureaColors.text).accessibilityAddTraits(.isHeader).padding(.top, 7)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
+                            ForEach(entry.shapes, id: \.self) { id in cell(id) }
+                        }
+                    }
+                }.padding(14)
+            }
+            .accessibilityIdentifier("particles.gallery.grid")
+        }
+        .background(AureaColors.background.ignoresSafeArea())
+        .accessibilityIdentifier("particles.gallery")
+    }
+
+    private func cell(_ id: Int) -> some View {
+        let active = id == current
+        let name = AureaText.t(particleShapeKeys[id])
+        let shape = RoundedRectangle(cornerRadius: 12)
+        return Button { pick(id) } label: {
+            VStack(spacing: 3) {
+                Group {
+                    if ParticleShapeAtlas.cells.indices.contains(id), let image = ParticleShapeAtlas.cells[id] {
+                        Image(uiImage: image).resizable().scaledToFit()
+                    }
+                }.frame(width: 70, height: 70).accessibilityHidden(true)
+                Text(name).font(.aurea(size: 11.5, weight: .medium)).foregroundStyle(AureaColors.text)
+                    .multilineTextAlignment(.center).lineLimit(3).frame(minHeight: 29)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 122)
+            .background(active ? AureaColors.accentDim : AureaColors.surface, in: shape)
+            .overlay(shape.strokeBorder(active ? AureaColors.accent : AureaColors.border).allowsHitTesting(false))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle()).accessibilityLabel(name)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier("particles.gallery.shape.\(id)")
+    }
+}
+

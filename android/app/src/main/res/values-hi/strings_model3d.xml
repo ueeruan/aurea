@@ -6,7 +6,7 @@
     <string name="model3d_quality_original">मूल</string>
     <string name="model3d_quality_balanced">संतुलित</string>
     <string name="model3d_quality_light">हल्का</string>
-    <string name="model3d_quality_original_hint">कोई कमी नहीं</string>
+    <string name="model3d_quality_original_hint">मूल स्रोत और डिवाइस के अनुसार प्रीव्यू</string>
     <string name="model3d_quality_balanced_hint">%1$s त्रिकोण तक, टेक्सचर %2$d px तक</string>
     <string name="model3d_quality_light_hint">%1$s त्रिकोण तक, टेक्सचर %2$d px तक · ज़्यादा स्मूद</string>
     <string name="model3d_recommended">सुझाया गया</string>

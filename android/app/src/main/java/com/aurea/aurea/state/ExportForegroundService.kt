@@ -35,32 +35,57 @@ class ExportForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val session = intent?.getLongExtra(EXTRA_SESSION, 0L) ?: 0L
         if (intent?.action == ACTION_STOP) {
+            if (session != activeSession || exportActive) return START_NOT_STICKY
             release()
+            foreground = false
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
-        val type = when {
-            Build.VERSION.SDK_INT >= 35 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-            Build.VERSION.SDK_INT >= 29 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            else -> 0
+        // 0.5.3 (P0-4): os tipos declarados no manifesto, na ordem. O Android 15+
+        // dá a cada tipo um orçamento diário próprio: mediaProcessing esgotado
+        // (ou recusado pelo fabricante) ainda deixa o dataSync.
+        var refusal: Throwable? = null
+        val started = foregroundTypes(Build.VERSION.SDK_INT).any { type ->
+            runCatching {
+                // 0.3.5: a chamada da plataforma, direto. O ServiceCompat desta versão do
+                // androidx não conhece o mediaProcessing (API 35) e mandava o tipo 0, que o
+                // Android 14+ recusa ("FGS with type none"): o export seguia sem o serviço e
+                // o sistema podia matá-lo no meio (bug 12).
+                if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification(this, percent = -1), type)
+                else startForeground(NOTIFICATION_ID, notification(this, percent = -1))
+            }.onFailure { refusal = it; Log.w(TAG, "foreground service type $type refused", it) }.isSuccess
         }
-        val started = runCatching {
-            // 0.3.5: a chamada da plataforma, direto. O ServiceCompat desta versão do
-            // androidx não conhece o mediaProcessing (API 35) e mandava o tipo 0, que o
-            // Android 14+ recusa ("FGS with type none"): o export seguia sem o serviço e
-            // o sistema podia matá-lo no meio (bug 12).
-            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification(this, percent = -1), type)
-            else startForeground(NOTIFICATION_ID, notification(this, percent = -1))
-        }
-        if (started.isFailure) {
+        if (!started) {
             // Android 12+ recusa começar de segundo plano: o export segue, só
-            // sem a garantia de continuar fora do app.
-            Log.w(TAG, "foreground service refused", started.exceptionOrNull())
-            stopSelf()
+            // sem a garantia de continuar fora do app. 0.5.3: a recusa fica
+            // registrada (o Exporter a põe no relato local), `running` deixa de
+            // mentir e o wake lock de reserva do processo continua segurando a CPU.
+            Log.w(TAG, "foreground service refused", refusal)
+            if (session == activeSession) {
+                refused = true
+                running = false
+                foreground = false
+            }
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
+        // Aceito: vale mesmo depois de um onDestroy da instância anterior. Com o
+        // export já encerrado (este comando chegou atrasado), o STOP vem logo atrás.
+        foreground = true
+        if (session != activeSession || !exportActive) {
+            // A pending start must enter foreground even when its export has ended.
+            // Only terminate it if it is still the latest service command.
+            if (!exportActive) {
+                foreground = false
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelfResult(startId)
+            }
+            return START_NOT_STICKY
+        }
+        running = true
         if (wakeLock == null) {
             wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aurea:export").apply {
@@ -68,6 +93,8 @@ class ExportForegroundService : Service() {
                     acquire(MAX_WAKE_MS)
                 }
         }
+        // 0.5.3: o wake lock do serviço assumiu; o de reserva do processo sai.
+        releaseFallbackWake()
         // Morto pelo sistema, não volta sozinho: o motor decide o que retomar.
         return START_NOT_STICKY
     }
@@ -81,20 +108,31 @@ class ExportForegroundService : Service() {
      * se o processo for encerrado a próxima exportação continua de onde parou.
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Log.w(TAG, "foreground service timeout (type $fgsType); leaving foreground and warning the user")
+        // Meet the system deadline before touching the wake lock or composing
+        // the notification. Native export owns its checkpoint independently.
         timedOut = true
-        release()
-        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
         running = false
+        foreground = false
+        stopSelf()
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+        release()
+        Log.w(TAG, "foreground service timeout (type $fgsType)")
         runCatching {
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
                 .notify(TIMEOUT_NOTIFICATION_ID, timeoutNotification(this))
         }
-        stopSelf()
     }
 
     override fun onDestroy() {
         release()
+        // 0.5.3 (P0-4): sem serviço, `running` não pode continuar verdadeiro (a
+        // notificação de progresso seguiria sendo postada e o stop() mandaria um
+        // comando a um serviço morto). Destruído com o export ainda em curso (o
+        // sistema, ou a corrida de um export que começa quando o anterior acaba):
+        // a CPU fica com o wake lock de reserva.
+        running = false
+        foreground = false
+        if (exportActive && !timedOut) acquireFallbackWake(applicationContext)
         super.onDestroy()
     }
 
@@ -109,6 +147,8 @@ class ExportForegroundService : Service() {
         private const val NOTIFICATION_ID = 0x3202
         private const val TIMEOUT_NOTIFICATION_ID = 0x3203
         private const val ACTION_STOP = "com.aurea.aurea.export.STOP"
+        private const val EXTRA_SESSION = "export_session"
+        @Volatile private var activeSession = 0L
         /** Teto do wake lock: um export nunca segura a CPU além disto. */
         private const val MAX_WAKE_MS = 6L * 60 * 60 * 1000
         @Volatile private var running = false
@@ -116,24 +156,92 @@ class ExportForegroundService : Service() {
         /** 0.3.6: o sistema esgotou o tempo do serviço neste export (onTimeout). */
         @Volatile var timedOut = false
             private set
+        /** 0.5.3 (P0-4): o Android recusou o serviço em primeiro plano neste export (todos os tipos). */
+        @Volatile var refused = false
+            private set
+        /** 0.5.3: o `startForeground` foi aceito e o serviço segue em primeiro plano. */
+        @Volatile private var foreground = false
+        /** 0.5.3: há um export entre [start] e [stop] (com ou sem serviço). */
+        @Volatile private var exportActive = false
+        /** 0.5.3: wake lock do PROCESSO enquanto o serviço não assume (recusado, nunca começou, destruído). */
+        private var fallbackWake: PowerManager.WakeLock? = null
+
+        /**
+         * 0.5.3 (P0-4): os tipos de serviço em primeiro plano a tentar, na ordem.
+         * Android 15+: mediaProcessing e, recusado, dataSync (os dois estão no
+         * manifesto); Android 10–14: dataSync; antes disso não há tipo (0).
+         */
+        internal fun foregroundTypes(sdk: Int): List<Int> = when {
+            sdk >= 35 -> listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            sdk >= 29 -> listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            else -> listOf(0)
+        }
+
+        /** O estado do serviço numa palavra, para o relato local do export. */
+        internal fun stateLabel(timedOut: Boolean, refused: Boolean, foreground: Boolean, running: Boolean): String = when {
+            timedOut -> "timeout"
+            refused -> "refused"
+            foreground -> "started"
+            running -> "starting"
+            else -> "off"
+        }
+
+        /** "started", "refused", "timeout", "starting" (pedido e ainda sem resposta) ou "off"; "+wake" = o wake lock de reserva está segurando a CPU. */
+        fun diagnosticState(): String =
+            stateLabel(timedOut, refused, foreground, running) + if (fallbackHeld()) "+wake" else ""
+
+        @Synchronized private fun fallbackHeld(): Boolean = runCatching { fallbackWake?.isHeld == true }.getOrDefault(false)
+
+        /**
+         * 0.5.3 (P0-4): sem o serviço não havia wake lock nenhum — com a tela
+         * apagada a CPU dormia e o export congelava. Este é do processo, com o
+         * mesmo teto; sai quando o serviço assume e no [stop].
+         */
+        @Synchronized private fun acquireFallbackWake(app: Context) {
+            if (fallbackWake?.isHeld == true) return
+            runCatching {
+                fallbackWake = (app.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aurea:export-fallback").apply {
+                        setReferenceCounted(false)
+                        acquire(MAX_WAKE_MS)
+                    }
+            }.onFailure { Log.w(TAG, "fallback wake lock unavailable", it) }
+        }
+
+        @Synchronized private fun releaseFallbackWake() {
+            runCatching { fallbackWake?.let { if (it.isHeld) it.release() } }
+            fallbackWake = null
+        }
 
         /** O export começou (chamado com o app na frente). */
-        fun start(context: Context) {
+        @Synchronized fun start(context: Context): Long {
             val app = context.applicationContext
+            val session = ++activeSession
             lastPercent = -2
             timedOut = false
+            refused = false
+            foreground = false
+            exportActive = true
+            // 0.5.3: a CPU fica acordada desde já; o serviço troca pelo dele ao começar.
+            acquireFallbackWake(app)
             runCatching {
                 (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(TIMEOUT_NOTIFICATION_ID)
             }
+            running = true
             runCatching {
-                androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, ExportForegroundService::class.java))
-                running = true
-            }.onFailure { Log.w(TAG, "could not start export service", it) }
+                val intent = Intent(app, ExportForegroundService::class.java).putExtra(EXTRA_SESSION, session)
+                androidx.core.content.ContextCompat.startForegroundService(app, intent)
+            }.onFailure {
+                running = false
+                refused = true
+                Log.w(TAG, "could not start export service", it)
+            }
+            return session
         }
 
         /** Progresso na notificação (só quando o inteiro muda). */
         fun update(context: Context, framesDone: Int, framesTotal: Int) {
-            if (!running) return
+            if (!running || !foreground || !exportActive) return
             val percent = if (framesTotal > 0) (framesDone.toLong() * 100 / framesTotal).toInt().coerceIn(0, 100) else -1
             if (percent == lastPercent) return
             lastPercent = percent
@@ -145,11 +253,16 @@ class ExportForegroundService : Service() {
         }
 
         /** O export terminou (ok, falha ou cancelado). */
-        fun stop(context: Context) {
+        @Synchronized fun stop(context: Context, session: Long) {
+            if (session != activeSession) return
+            // 0.5.3: antes do `running` — recusado ou destruído, o serviço não está
+            // "rodando", mas o wake lock de reserva pode estar seguro.
+            exportActive = false
+            releaseFallbackWake()
             if (!running) return
             running = false
             val app = context.applicationContext
-            runCatching { app.startService(Intent(app, ExportForegroundService::class.java).setAction(ACTION_STOP)) }
+            runCatching { app.startService(Intent(app, ExportForegroundService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_SESSION, session)) }
                 .onFailure { runCatching { app.stopService(Intent(app, ExportForegroundService::class.java)) } }
         }
 

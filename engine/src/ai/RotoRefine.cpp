@@ -186,7 +186,9 @@ u64 RotoRefineSettings::hash() const noexcept {
     mix(std::bit_cast<u32>(radius));
     mix(std::bit_cast<u32>(chatter));
     mix(decontaminate ? 1u : 0u);
-    mix(2);   // versão do algoritmo: muda o resultado, muda a chave
+    mix(3);
+    mix(local ? 1u : 0u);
+    mix(std::bit_cast<u32>(motionBlur));
     return h ? h : 1;
 }
 
@@ -266,6 +268,8 @@ struct RefineJob {
     const std::vector<f32>* dist = nullptr;   // n·n, px até a borda 0,5
     const RotoTemporal* temporal = nullptr;   // nulo = sem trepidação
     RotoRefined* out = nullptr;
+    const u8* local = nullptr;
+    f32 baseRadius = 0.0f;
     u32 W = 0, H = 0, n = 0;
     f32 R = 0;
     u32 s = 1, rwL = 1, rgL = 1, rdL = 0, margin = 0;
@@ -340,7 +344,10 @@ void refine_tile(const RefineJob& j, u32 tx, u32 ty, u32 tx1, u32 ty1, Work& wk)
             const bool soft = v > kSoftLo && v < kSoftHi;
             const usize i = static_cast<usize>(y) * rW + x;
             wk.v[i] = v;
-            if (soft || d < R) { wk.cls[i] = 0; wk.wband[i] = soft ? 1.0f : 1.0f - smooth01(0.7f * R, R, d); }
+            const u32 gxLocal = std::min(j.n - 1, (rx0 + x) * j.n / W);
+            const u32 gyLocal = std::min(j.n - 1, (ry0 + y) * j.n / H);
+            const f32 radius = j.local && j.local[static_cast<usize>(gyLocal) * j.n + gxLocal] ? R : j.baseRadius;
+            if (soft || d < radius) { wk.cls[i] = 0; wk.wband[i] = soft ? 1.0f : 1.0f - smooth01(0.7f * radius, radius, d); }
             else { wk.cls[i] = v >= 0.5f ? 1 : 2; wk.wband[i] = 0.0f; }
             cnt[static_cast<usize>(y / s) * lw + x / s] += 1.0f;
         }
@@ -507,14 +514,17 @@ void refine_tile(const RefineJob& j, u32 tx, u32 ty, u32 tx1, u32 ty1, Work& wk)
 u32 g_rotoRefineThreads = 0;
 
 void roto_refine(const f32* coarse, u32 n, const RotoImage& frame, const RotoRefineSettings& settings,
-                 const RotoTemporal* temporal, RotoRefined& out) {
+                 const RotoTemporal* temporal, RotoRefined& out, const u8* local) {
     const u32 W = frame.width, H = frame.height;
     out.width = W; out.height = H;
     out.alpha.assign(static_cast<usize>(W) * H, 0);
     out.fg.clear();
     if (!coarse || n < 2 || !W || !H || frame.rgb.size() < static_cast<usize>(W) * H * 3) return;
-    const f32 R = std::clamp(settings.radius, 0.5f, 256.0f);
+    const f32 baseRadius = std::clamp(settings.radius, 0.5f, 256.0f);
+    const f32 R = local ? std::min(256.0f, std::max(10.0f, baseRadius * 2.5f)) : baseRadius;
     RefineJob job;
+    job.local = local;
+    job.baseRadius = baseRadius;
     job.decon = settings.decontaminate;
     if (job.decon) out.fg.assign(static_cast<usize>(W) * H * 3, 0);
     Coarse C;
@@ -651,6 +661,27 @@ void roto_refine(const f32* coarse, u32 n, const RotoImage& frame, const RotoRef
     }
     run();
     for (std::thread& t : pool) t.join();
+
+    if (!(settings.motionBlur > 0.0f) || !temporal || !temporal->flow || !temporal->n) return;
+    const auto source = out.alpha;
+    const u32 grid = temporal->n;
+    const f32 scaleX = static_cast<f32>(W) / grid;
+    const f32 scaleY = static_cast<f32>(H) / grid;
+    for (u32 y = 0; y < H; ++y) for (u32 x = 0; x < W; ++x) {
+        const usize at = static_cast<usize>(y) * W + x;
+        const Vec2 v = temporal->flow[static_cast<usize>(y * grid / H) * grid + x * grid / W];
+        const f32 dx = std::clamp(v.x * scaleX * settings.motionBlur, -64.0f, 64.0f);
+        const f32 dy = std::clamp(v.y * scaleY * settings.motionBlur, -64.0f, 64.0f);
+        if (std::abs(dx) + std::abs(dy) < 0.5f) continue;
+        f32 sum = 0.0f;
+        for (int tap = -2; tap <= 2; ++tap) {
+            const f32 time = static_cast<f32>(tap) * 0.25f;
+            sum += sample_u8(source, W, H, x + dx * time, y + dy * time);
+        }
+        out.alpha[at] = to_u8(sum * 0.2f);
+        if (!out.fg.empty() && (source[at] == 0 || source[at] == 255) && out.alpha[at] != source[at])
+            std::copy_n(frame.rgb.data() + 3 * at, 3, out.fg.data() + 3 * at);
+    }
 }
 
 // ----------------------------------------------------------- compactar ----

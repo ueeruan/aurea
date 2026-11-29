@@ -85,7 +85,7 @@ def main():
         'text editing is the text mode, not a sheet or a dialog':
             '.sheet(item: $model.textContentRequest)' not in editor and re.search(r'(?<![A-Za-z])TextContentEditor\(', editor) is None and 'TextEditPanel()' in editor,
         'text mode input strip is 60 pt and scrolls long text natively':
-            'let strip: CGFloat = 60' in text and '.frame(height: strip)' in text and 'view.isScrollEnabled = true' in textmode,
+            '.frame(height: 60)' in textmode and 'private func input(alignment: Int, is3D: Bool)' in textmode and 'view.isScrollEnabled = true' in textmode,
         'text mode Done lives in the style bar and refuses an empty 3D text':
             '"text.style.done"' in textmode and 'state.draftBlank' in textmode and 'enabled: !blank' in textmode,
         'text input focuses, selects new text and types live':
@@ -105,8 +105,12 @@ def main():
             action.index('AureaSheetScroll(') < action.index('Text(AureaText.t("common_cancel"))') and 'footer: AureaDims.actionRowMinH' in action,
         'alerts scroll with confirmation outside body and width limited to viewport':
             alert.index('AureaSheetScroll(') < alert.index('HStack(spacing: 0)') and 'geometry.size.width - 2 * AureaDialogMetrics.outerPadding' in alert,
-        'color and expression actions use fixed footer':
-            'color.picker.done' in sheets and 'AureaBottomOverlay(modal: true, onDismiss: onDismiss, fixedFooter:' in animation,
+        # 1.0.3: Fechar e Aplicar da Expressão ficam no TOPO, acima do editor que rola
+        # com o teclado aberto (antes: rodapé fixo do AureaBottomOverlay).
+        'color actions use fixed footer and expression actions sit above the scrolling editor':
+            'color.picker.done' in sheets and '.accessibilityIdentifier("expression.close")' in animation
+            and animation.index('.accessibilityIdentifier("expression.apply")')
+            < animation.index('ScrollView {', animation.index('.accessibilityIdentifier("expression.apply")')),
         'local keypad and color native windows have compact detents and controlled dismissal':
             all(token in keypad_host for token in ['.height(456)', '.presentationDragIndicator(.hidden)', '.interactiveDismissDisabled()'])
             and all(token in color_host for token in ['.height(560)', '.presentationDragIndicator(.hidden)', '.interactiveDismissDisabled()']),

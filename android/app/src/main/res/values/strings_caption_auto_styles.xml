@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cap_auto_tpl_signal">Sinal</string>
+    <string name="cap_auto_tpl_paper">Papel</string>
+    <string name="cap_auto_tpl_midnight">Meia-noite</string>
+    <string name="cap_auto_tpl_impact">Impacto</string>
+    <string name="cap_auto_tpl_rose_karaoke">Karaokê rosé</string>
+    <string name="cap_auto_tpl_editorial">Editorial</string>
+    <string name="cap_auto_sample">em foco</string>
+    <string name="cap_auto_preview_words">isso muda tudo na sua edição</string>
+    <string name="cap_auto_one_word">1 palavra</string>
+    <string name="cap_auto_two_words">2 palavras</string>
+    <string name="cap_auto_many_words">3+ palavras</string>
+    <string name="cap_auto_play">Reproduzir prévia</string>
+    <string name="cap_auto_stop">Parar prévia</string>
+</resources>

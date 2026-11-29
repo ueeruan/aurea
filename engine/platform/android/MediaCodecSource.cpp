@@ -7,6 +7,7 @@
 
 #include "aurea/core/Log.hpp"
 #include "aurea/export/CodecOutputPacket.hpp"
+#include "aurea/export/PortableVideoSource.hpp"
 #include "aurea/platform/AndroidVideoPath.hpp"
 #include "aurea/core/Time.hpp"
 #include "aurea/media/DecodedPlaneBounds.hpp"
@@ -290,14 +291,17 @@ struct ReaderState {
 class CodecFrame final : public DecodedFrame {
 public:
     bool owns_cpu_backing() const noexcept override {
-        return !image && !owner && !compact.empty() && planes[0] == compact.data() && compact.size() >= approx_bytes();
+        return !image && !owner && compact && planes[0] == compact.get() && compactBytes >= approx_bytes();
     }
     ~CodecFrame() override {
         if (image) AImage_delete(image);
     }
     AImage* image = nullptr;
     std::shared_ptr<ReaderState> owner;
-    std::vector<u8> compact;   // só para layouts de plano que o renderer não lê direto
+    // Só para layouts de plano que o renderer não lê direto. Alocação sem
+    // exceção (1.0.6): bad_alloc no 32 bits abortava a thread aurea-decode.
+    std::unique_ptr<u8[]> compact;
+    size_t compactBytes = 0;
 };
 
 /// Quadro do caminho GL do driver: um alvo RGBA8 (AHardwareBuffer) já com a
@@ -531,9 +535,8 @@ public:
             if (const Status s = next_raw_frame(next, nextPts, eos); !s.ok()) return s;
         }
         FrameRef current = std::move(pendingFrame_);
-        current->durationUs = next ? next->ptsUs - current->ptsUs
-            : info_.durationUs > current->ptsUs ? info_.durationUs - current->ptsUs
-            : std::max<i64>(1, static_cast<i64>(1e6 / std::max(1.0, info_.fps)));
+        current->durationUs = media::presentation_duration_us(current->ptsUs,
+            next ? next->ptsUs : info_.durationUs, static_cast<i64>(1e6 / std::max(1.0, info_.fps)));
         outPtsUs = current->ptsUs;
         nextDeliveryUs_ = current->ptsUs + current->durationUs;
         pendingFrame_ = std::move(next);
@@ -1152,10 +1155,10 @@ private:
             if (!media::decoded_plane_fits(w, h, row[i], pixel[i], len[i])) return false;
         }
         const uint8_t* input[3]{data[0], data[1], data[2]};
-        if (!media::copy_decoded_yuv420(f.width, f.height, input, row, pixel, len, f.compact)) return false;
+        if (!media::copy_decoded_yuv420(f.width, f.height, input, row, pixel, len, f.compact, f.compactBytes)) return false;
         const u32 cw = (f.width + 1) / 2, ch = (f.height + 1) / 2;
         f.format = PixelFormat::YUV420P;
-        f.planes[0] = f.compact.data();
+        f.planes[0] = f.compact.get();
         f.planes[1] = f.planes[0] + static_cast<size_t>(f.width) * f.height;
         f.planes[2] = f.planes[1] + static_cast<size_t>(cw) * ch;
         f.strides[0] = f.width;
@@ -1264,7 +1267,7 @@ public:
                 if (codec_) break;
                 if (const char* name = android::software_audio_decoder(mime_, legacy)) codec_ = AMediaCodec_createCodecByName(name);
             }
-            if (codec_) AUREA_LOG_INFO("audio: decoder de software (export compativel)");
+            if (codec_) AUREA_LOG_INFO("audio: decoder de software");
         }
         if (!codec_) codec_ = AMediaCodec_createDecoderByType(mime_.c_str());
         if (!codec_) {
@@ -1292,7 +1295,7 @@ public:
         i64 pts = 0;
         bool eos = false;
         for (int i = 0; i < 8 && !formatKnown_ && !eos; ++i) {
-            if (!read(tmp, pts, eos).ok()) break;
+            if (const Status warm = read(tmp, pts, eos); !warm.ok()) return warm;
         }
         if (info_.sampleRate == 0 || info_.channels == 0) return Status{Errc::UnsupportedFormat, "audio sem formato"};
         return seek(0);
@@ -1470,6 +1473,22 @@ std::unique_ptr<VideoDecoderBackend> MediaCodecFactory::open_video(const Asset& 
         AUREA_LOG_ERROR("midia do asset '%s' inacessivel", asset.name.c_str());
         return nullptr;
     }
+    if (priority == MediaPriority::ExportSoftwareDecode &&
+        (asset.sourcePath.starts_with("content:") || asset.sourcePath.starts_with("fd:"))) {
+        // The gallery grants access to this descriptor. Keep it alive and feed
+        // FFmpeg directly, even if reopening the file by its path is forbidden.
+        const int copy = ::fcntl(fd.fd, F_DUPFD_CLOEXEC, 0);
+        if (copy >= 0) {
+            if (auto* stream = ::fdopen(copy, "rb")) {
+                if (auto compatible = open_portable_video_stream(stream, fd.offset, fd.length)) {
+                    AUREA_LOG_INFO("export: source decoder %s (gallery descriptor)", compatible->info().decoderName);
+                    return compatible;
+                }
+            } else {
+                ::close(copy);
+            }
+        }
+    }
     // Caminho de partida (AndroidVideoPath.hpp): GL do driver em todo aparelho
     // cujo backend importa AHardwareBuffer RGBA; modo seguro = software.
     VideoPathInputs in;
@@ -1498,7 +1517,11 @@ std::unique_ptr<audio::AudioDecoderBackend> MediaCodecFactory::open_audio(const 
     auto d = std::make_unique<MediaCodecAudioDecoder>(std::move(fd));
     if (const Status s = d->open(); !s.ok()) {
         AUREA_LOG_WARN("decoder de audio nao abriu: %s", s.message().data());
-        return nullptr;
+        if (s.code() == Errc::OutOfMemory) return nullptr;
+        // Release the failed codec before asking the system for its software
+        // implementation. The preview can use that same source immediately.
+        d.reset();
+        return open_audio_software(sourcePath);
     }
     AUREA_LOG_INFO("audio: %u Hz, %u canais", d->info().sampleRate, d->info().channels);
     return d;

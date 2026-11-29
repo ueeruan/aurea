@@ -8,7 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -100,6 +99,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -133,7 +133,7 @@ import kotlin.math.sin
 
 /**
  * Destinos do adicionar. 0.3.3 barra: a pílula mostra 5 ([ADD_BAR_PILL]) e o
- * "+" abre a grade de 8 ([ADD_BAR_GRID]); o Vetor abre pelo Elemento.
+ * "+" abre as categorias extras ([ADD_BAR_GRID]).
  *
  * Categorias do adicionar (7.2): ícone grande + nome curto, cada recurso num
  * lugar só. O antigo "Mais" e o trilho da direita (mão livre, vetorial, texto)
@@ -167,18 +167,38 @@ internal fun omegaAddPrefs(context: Context) = context.getSharedPreferences("ome
  * botão aceso, no palco, no Voltar ou adicionar algo fecha.
  */
 @Composable
-internal fun AddLayerPanel(store: EditorStore, ui: EditorUi, modifier: Modifier = Modifier.fillMaxSize()) {
+internal fun AddLayerPanel(
+    store: EditorStore,
+    ui: EditorUi,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    /** A gaveta flutuante com o ✕ (tablet/celular). O Aurea PC passa `false`: painel fixo da biblioteca. */
+    chrome: Boolean = true,
+) {
     val close = { ui.adding = false }
     val closeLabel = stringResource(R.string.editor_fechar_adicionar)
-    // 0.4.1 (mockup "interface 03"): a gaveta é um cartão flutuante — margem de 8, cantos
-    // de 24, vidro escuro (#121214 a 96 %) e fio de 14 %.
-    val card = RoundedCornerShape(24.dp)
-    Box(
-        modifier.padding(horizontal = 8.dp, vertical = 4.dp).clip(card)
-            .background(Color(0xF5121214)).border(1.dp, Color.White.copy(alpha = 0.14f), card)
+    val card = RoundedCornerShape(16.dp)
+    Column(
+        (if (chrome) modifier.padding(horizontal = 8.dp, vertical = 4.dp).clip(card)
+            .background(AureaColors.Surface).border(1.dp, AureaColors.EditorBarLine, card) else modifier)
             .testTag("add.panel"),
     ) {
-        Box(Modifier.fillMaxSize().testTag("editor.addPanel")) {
+        if (chrome) {
+            Row(
+                Modifier.fillMaxWidth().background(AureaColors.EditorBar).padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AddBarIcon(ui.addTab, 18.dp, AureaColors.Accent)
+                Text(stringResource(ui.addTab.label), Modifier.weight(1f).semantics { heading() },
+                    style = AureaType.of(14f, FontWeight.SemiBold, color = AureaColors.Text))
+                Box(Modifier.size(44.dp).testTag("add.close")
+                    .semantics { contentDescription = closeLabel }
+                    .tocavel(shrink = 1f, onClick = close), contentAlignment = Alignment.Center) {
+                    CupertinoIcon(CupertinoGlyph.Xmark, 16.dp, AureaColors.Muted)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f).testTag("editor.addPanel")) {
             when (ui.addTab) {
                 AddTab.Shape -> ShapesPager(store, close)
                 AddTab.Media -> MediaStrip(store, ui, close)
@@ -201,22 +221,6 @@ internal fun AddLayerPanel(store: EditorStore, ui: EditorUi, modifier: Modifier 
                 AddTab.Vector -> VectorGrid(store, ui)
             }
         }
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .size(48.dp)
-                .testTag("add.close")
-                .semantics { contentDescription = closeLabel }
-                .tocavel(shrink = 1f, onClick = close),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier.size(24.dp).clip(CircleShape).background(AureaColors.SurfaceHigh),
-                contentAlignment = Alignment.Center,
-            ) {
-                CupertinoIcon(CupertinoGlyph.Xmark, 12.dp, AureaColors.Text)
-            }
-        }
     }
 }
 
@@ -231,6 +235,8 @@ internal class ObjectCell(
     val glyph: Char? = null,
     val tint: Color? = null,
     val draw: (DrawScope.() -> Unit)? = null,
+    /** 0.5.4: recurso pago sem o acesso (Texto 3D): o cadeado do Hyper no fim da célula. */
+    val locked: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -241,10 +247,8 @@ internal class ObjectCell(
  */
 @Composable
 internal fun ObjectGrid(cells: List<ObjectCell>, footer: String? = null, warning: String? = null) {
-    // 0.4.1 (mockup "interface 03"): duas colunas de botões (ícone no destaque + nome),
-    // fundo #1C1C1E, cantos de 12; rola na vertical dentro do cartão.
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 40.dp, top = 12.dp, bottom = 10.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         cells.chunked(2).forEach { row ->
@@ -272,13 +276,12 @@ internal fun ObjectGrid(cells: List<ObjectCell>, footer: String? = null, warning
 
 @Composable
 private fun ObjectCellView(cell: ObjectCell, modifier: Modifier) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier
-            .height(40.dp)
+            .heightIn(min = 46.dp)
             .clip(shape)
             .background(AureaColors.SurfaceHigh)
-            .border(1.dp, Color.White.copy(alpha = 0.03f), shape)
             .semantics { contentDescription = cell.label }
             .testTag(cell.tag)
             .tocavel(onClick = cell.onClick)
@@ -292,10 +295,15 @@ private fun ObjectCellView(cell: ObjectCell, modifier: Modifier) {
         Spacer(Modifier.width(8.dp))
         Text(
             cell.label,
-            maxLines = 1,
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.W500, color = AureaColors.Text)),
         )
+        if (cell.locked) {
+            Spacer(Modifier.width(6.dp))
+            com.aurea.aurea.effects.HyperLockBadge()
+        }
     }
 }
 
@@ -336,7 +344,8 @@ private fun ShapesPager(store: EditorStore, close: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().testTag("add.shape.pager")) {
         val usable = maxWidth - 18.dp
         val cols = max(4, (usable / 48.dp).toInt())
-        val perPage = cols * 3
+        val rows = ((maxHeight - 20.dp) / 48.dp).toInt().coerceIn(1, 3)
+        val perPage = cols * rows
         val pages = (SHAPES.size + perPage - 1) / perPage
         val state = rememberPagerState { pages }
         val cellWidth = usable / cols
@@ -347,7 +356,7 @@ private fun ShapesPager(store: EditorStore, close: () -> Unit) {
                     Modifier.fillMaxSize().padding(horizontal = 9.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    for (row in 0 until 3) {
+                    for (row in 0 until rows) {
                         Row {
                             for (col in 0 until cols) {
                                 val shape = slice.getOrNull(row * cols + col)
@@ -400,7 +409,7 @@ internal fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {
 }
 
 /** Silhueta de cada preset do motor (mesmo tipo e proporção que a camada nasce). */
-private fun DrawScope.drawShapePreset(preset: Int, fill: Color = ShellColors.DockTileContent) {
+internal fun DrawScope.drawShapePreset(preset: Int, fill: Color = ShellColors.DockTileContent) {
     val s = size.minDimension
     val o = Offset((size.width - s) / 2, (size.height - s) / 2)
     fun p(x: Float, y: Float) = Offset(o.x + x * s, o.y + y * s)
@@ -516,6 +525,11 @@ private fun DrawScope.drawShapePreset(preset: Int, fill: Color = ShellColors.Doc
 @Composable
 private fun ElementGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
     var projects by rememberSaveable { mutableStateOf(false) }
+    var transitions by rememberSaveable { mutableStateOf(false) }
+    if (transitions) TransitionLibraryDialog(store, onDismiss = { transitions = false }, onApply = {
+        transitions = false
+        close()
+    })
     if (projects) {
         ProjectStrip(store, onBack = { projects = false }, close = close)
         return
@@ -536,6 +550,10 @@ private fun ElementGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
             },
             ObjectCell(stringResource(R.string.om_add_element_project), "add.element.project", glyph = CupertinoGlyph.SquareStack3dUp) {
                 projects = true
+            },
+            ObjectCell(stringResource(R.string.ae_transitions), "add.element.transitions", glyph = CupertinoGlyph.ArrowLeftRightSquare) {
+                if (store.playing) store.pause()
+                transitions = true
             },
             // Extras do AUREA.
             ObjectCell(stringResource(R.string.particular_title), "add.element.particles", glyph = CupertinoGlyph.Sparkles, tint = ShellColors.Text3D) {
@@ -753,10 +771,16 @@ private fun Model3DGrid(store: EditorStore, close: () -> Unit) {
     }
     // "Formas 3D": a grade das 10 formas prontas (motor: scene3d/Shape3D.hpp).
     var shapes by rememberSaveable { mutableStateOf(false) }
+    var library by rememberSaveable { mutableStateOf(false) }
+    if (library) com.aurea.aurea.home.ModelLibraryDialog(onUse = { id, name ->
+        library = false
+        close()
+        store.importLibraryModel(id, name)
+    }, onDismiss = { library = false })
     if (shapes) {
         ObjectGrid(
             listOf(ObjectCell(stringResource(R.string.shape3d_back), "add.model3d.back", glyph = CupertinoGlyph.ChevronLeft) { shapes = false }) +
-                (0 until com.aurea.aurea.state.Shape3DCatalog.COUNT).map { k ->
+                (0 until com.aurea.aurea.state.Shape3DCatalog.CLOUD).map { k ->
                     ObjectCell(stringResource(com.aurea.aurea.state.Shape3DCatalog.names[k]), "shape3d.add.$k", draw = { drawShape3DIcon(k) }) {
                         store.addShape3D(k)
                         close()
@@ -768,6 +792,11 @@ private fun Model3DGrid(store: EditorStore, close: () -> Unit) {
     }
     ObjectGrid(
         listOf(
+            ObjectCell(stringResource(R.string.model_library_3d), "add.model3d.library", glyph = CupertinoGlyph.Cube,
+                tint = AureaColors.Accent) { library = true },
+            ObjectCell(stringResource(R.string.fx3d_name_money), "add.model3d.money", glyph = CupertinoGlyph.Sparkles, tint = ShellColors.Text3D) {
+                if (store.addParticles(19) >= 0) close()
+            },
             ObjectCell(stringResource(R.string.shape3d_title), "add.model3d.shapes", draw = { drawShape3DIcon(0) }) { shapes = true },
             ObjectCell(stringResource(R.string.sh_add_model_3d), "add.model3d.file", glyph = CupertinoGlyph.Cube, tint = AureaColors.Accent) {
                 // Keep the broad fallback for providers that assign FBX/OBJ a
@@ -775,7 +804,13 @@ private fun Model3DGrid(store: EditorStore, close: () -> Unit) {
                 picker.launch(arrayOf("model/gltf-binary", "model/gltf+json", "model/obj", "model/mtl",
                     "application/x-fbx", "application/zip", "text/plain", "image/*", "application/octet-stream", "*/*"))
             },
-            ObjectCell(stringResource(R.string.sh_add_text_3d), "add.model3d.text", glyph = ShellGlyph.TextformatAlt, tint = ShellColors.Text3D) { store.addText3D(); close() },
+            ObjectCell(stringResource(R.string.sh_add_text_3d), "add.model3d.text", glyph = ShellGlyph.TextformatAlt, tint = ShellColors.Text3D,
+                locked = com.aurea.aurea.effects.Text3DGate.locked()) { store.addText3D(); close() },
+            ObjectCell(stringResource(R.string.t3d_helix_add), "add.model3d.helicalText", glyph = ShellGlyph.TextformatAlt,
+                tint = ShellColors.Text3D, locked = com.aurea.aurea.effects.Text3DGate.locked()) {
+                store.addText3D(helical = true)
+                close()
+            },
             ObjectCell(stringResource(R.string.image3d_add), "add.model3d.image", glyph = CupertinoGlyph.Photo, tint = ShellColors.Text3D) {
                 imagePicker.launch(arrayOf("image/png", "image/webp", "image/*"))
             },
@@ -787,6 +822,10 @@ private fun Model3DGrid(store: EditorStore, close: () -> Unit) {
             ObjectCell(stringResource(R.string.panel_camera_3d), "add.model3d.camera", glyph = CupertinoGlyph.CameraFill) { store.addCamera(); close() },
             ObjectCell(stringResource(R.string.real_camera_title), "add.model3d.realCamera", glyph = CupertinoGlyph.CameraViewfinder) { store.startRealCamera(); close() },
             ObjectCell(stringResource(R.string.sh_add_null_3d), "add.model3d.null", draw = { drawNullIcon(AureaColors.Text) }) { store.addNull(true); close() },
+            ObjectCell(stringResource(R.string.shape3d_cloud), "add.model3d.cloud",
+                draw = { drawShape3DIcon(com.aurea.aurea.state.Shape3DCatalog.CLOUD) }) {
+                if (store.addShape3D(com.aurea.aurea.state.Shape3DCatalog.CLOUD) >= 0) close()
+            },
         ),
         footer = stringResource(R.string.sh_add_model_3d_hint),
         warning = stringResource(R.string.model3d_risk_warning),
@@ -814,7 +853,9 @@ private fun VectorGrid(store: EditorStore, ui: EditorUi) {
         }
     }
     fun start(preset: Int) {
-        if (store.addVectorLayer(preset) >= 0) openPanel(store, ui, EditorPanel.Vector)
+        // Como o desenho vetorial da referência: o caminho livre abre o Editar pontos;
+        // as formas prontas abrem Caminhos e operadores (aba Forma).
+        if (store.addVectorLayer(preset) >= 0) openPanel(store, ui, if (preset == 0) EditorPanel.EditPoints else EditorPanel.VectorPaths)
     }
     ObjectGrid(
         listOf(
@@ -1024,11 +1065,11 @@ internal fun AddLayerOverlay(store: EditorStore, ui: EditorUi) {
 /** As 5 categorias da pílula, na ordem. Ids `addBar.<AddTab>` (iguais no iOS). */
 internal val ADD_BAR_PILL = listOf(AddTab.Shape, AddTab.Media, AddTab.Audio, AddTab.Text, AddTab.Element)
 
-/** A grade 4 × 2 do "+", na ordem de leitura. Ids `addBar.grid.<AddTab>`. */
-internal val ADD_BAR_GRID = listOf(
-    AddTab.Shape, AddTab.Media, AddTab.Audio, AddTab.Text,
-    AddTab.TextPresets, AddTab.Element, AddTab.Model3D, AddTab.Draw,
-)
+/** Categorias extras do "+", na ordem de leitura. */
+internal val ADD_BAR_GRID = listOf(AddTab.TextPresets, AddTab.Model3D, AddTab.Draw, AddTab.Vector)
+private val addBarExtras = ADD_BAR_GRID.zip(
+    listOf(EditIcon.Presets, EditIcon.Cube, EditIcon.Draw, EditIcon.Vector),
+).chunked(2)
 
 /**
  * A vaga da pílula que acende para o conteúdo aberto. Os destinos sem vaga
@@ -1088,8 +1129,6 @@ private object AddBarDims {
     val Icon = 19.dp
     val Line = 1.dp
     val CardRadius = 28.dp
-    val TileHeight = 46.dp
-    val TileRadius = 14.dp
     /** Peso da vaga acesa na pílula (as outras pesam 1; ficam com 44+ dp a partir de 360 dp de tela). */
     const val ACTIVE_WEIGHT = 2f
 }
@@ -1110,13 +1149,8 @@ private object AddBarColors {
 
 private val AddBarPillShape = RoundedCornerShape(percent = 50)
 
-/**
- * Altura nominal do bloco da grade do "+" (dp, fonte 1×): margem 4 + bloco 7 +
- * cartão 8 + 2 fileiras de (ladrilho 46 + 4 + nome 15) + 6 entre elas + 8 + 7 + 4.
- * Cabe na zona mínima da divisa ([EditorLayout.ZONE_MIN]). O iOS tem o par
- * `EditorLayout.addBarGridHeight`.
- */
-internal const val ADD_BAR_GRID_HEIGHT = 4f + 7f + 8f + 2f * (46f + 4f + 15f) + 6f + 8f + 7f + 4f
+/** Altura nominal em dp do menu com a fonte a 1×. */
+internal const val ADD_BAR_GRID_HEIGHT = 2f * (4f + 10f) + 44f + 2f * 48f + 2f * 6f
 
 /**
  * Traço dos ícones desenhados da barra, na caixa de 24 (o mesmo no iOS): 0.3.4, o
@@ -1207,7 +1241,7 @@ private fun DrawScope.drawAddBarDrawing(c: Color) {
  * redondo à direita. Sem nada aberto, cada categoria tem ícone e nome; com uma
  * aberta, a pílula mostra só os ícones e a aberta vira a pílula interna acesa
  * (ícone e nome lado a lado), que desliza e cresce até ela. Tocar na acesa
- * fecha. O "+" abre a grade de todas as categorias ([AddBarMore]).
+ * fecha. O "+" abre as categorias extras ([AddBarMore]).
  */
 @Composable
 internal fun AddBar(store: EditorStore, ui: EditorUi, modifier: Modifier = Modifier) {
@@ -1259,7 +1293,7 @@ private fun AddBarPill(store: EditorStore, ui: EditorUi, reduce: Boolean, modifi
             .border(AddBarDims.Line, AddBarColors.Raised, AddBarPillShape)
             .testTag("addBar.pill"),
     ) {
-        val total = weights.sum()
+        val total = weights.sum() + 1f
         val index = ADD_BAR_PILL.indexOf(glowTab)
         val start = maxWidth * (weights.take(index).sum() / total)
         val width = maxWidth * (weights[index] / total)
@@ -1284,6 +1318,21 @@ private fun AddBarPill(store: EditorStore, ui: EditorUi, reduce: Boolean, modifi
                     else -> AddBarLook.IconOnly
                 }
                 AddBarPillItem(store, ui, tab, if (on && open != null) open else tab, look, on, reduce, Modifier.weight(weights[k]).fillMaxHeight())
+            }
+            val captions = stringResource(R.string.panel_legendas)
+            Column(
+                Modifier.weight(1f).fillMaxHeight().testTag("addBar.Captions")
+                    .semantics { contentDescription = captions }
+                    .tocavel(shrink = 1f, haptic = true, role = androidx.compose.ui.semantics.Role.Button) {
+                        AddBarState.more = false
+                        openPanel(store, ui, EditorPanel.Captions)
+                    },
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CupertinoIcon(CupertinoGlyph.CaptionsBubble, AddBarDims.Icon, AureaColors.Accent)
+                Spacer(Modifier.height(2.dp))
+                AddBarLabel(captions, 10, color = AureaColors.Accent)
             }
         }
     }
@@ -1362,13 +1411,7 @@ private fun AddBarRoundButton(label: String, tag: String, rotation: Float, onCli
     }
 }
 
-/**
- * A grade do "+": o bloco cresce para cima, por cima da timeline e da própria
- * barra, com o cartão 4 × 2 das categorias e o "X" redondo no lugar do "+".
- * [modifier] dá a área que o véu transparente cobre (tocar fora do cartão
- * fecha, e nada passa para a timeline). Abre e fecha em ~200 ms com mola
- * suave; com "remover animações" troca na hora. O Voltar fecha.
- */
+/** O menu de categorias extras sobe por cima da timeline e fecha ao tocar fora. */
 @Composable
 internal fun AddBarMore(store: EditorStore, ui: EditorUi, modifier: Modifier = Modifier) {
     val reduce = com.aurea.aurea.effects.rememberReduceMotion()
@@ -1389,75 +1432,69 @@ internal fun AddBarMore(store: EditorStore, ui: EditorUi, modifier: Modifier = M
                 fadeOut(tween(140)) + scaleOut(tween(160), targetScale = 0.9f, transformOrigin = origin),
             label = "addBar.more",
         ) {
-            val rotation by transition.animateFloat(
-                transitionSpec = { if (reduce) snap() else spring(dampingRatio = 0.8f, stiffness = 600f) },
-                label = "addBar.x",
-            ) { if (it == EnterExitState.Visible) 45f else 0f }
-            AddBarGridBlock(store, ui, rotation)
+            AddBarGridBlock(store, ui)
         }
     }
 }
 
 @Composable
-private fun AddBarGridBlock(store: EditorStore, ui: EditorUi, rotation: Float) {
+private fun AddBarGridBlock(store: EditorStore, ui: EditorUi) {
+    val title = stringResource(R.string.editor_adicionar_camada)
     val closeLabel = stringResource(R.string.bar33_close)
-    val gridLabel = stringResource(R.string.bar33_grid)
-    val cardShape = RoundedCornerShape(AddBarDims.CardRadius)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AddBarDims.SideMargin, vertical = AddBarDims.VerticalMargin)
-            .clip(RoundedCornerShape(AddBarDims.BlockRadius))
-            .background(AddBarColors.Block)
-            // O fundo do bloco segura o toque: não fecha nem passa para a timeline.
-            .pointerInput(Unit) { detectTapGestures { } }
-            .padding(AddBarDims.BlockPadding),
+    val cardShape = RoundedCornerShape(16.dp)
+    Box(Modifier.fillMaxWidth().padding(horizontal = AddBarDims.SideMargin, vertical = AddBarDims.VerticalMargin),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(cardShape)
-                    .background(AddBarColors.Pill)
-                    .border(AddBarDims.Line, AddBarColors.Raised, cardShape)
-                    .semantics { contentDescription = gridLabel }
-                    .testTag("addBar.grid")
-                    .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ADD_BAR_GRID.chunked(4).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { tab -> AddBarGridTile(store, ui, tab, Modifier.weight(1f)) }
+        Column(
+            Modifier.widthIn(max = 470.dp).fillMaxWidth()
+                .clip(cardShape)
+                .background(AddBarColors.Pill)
+                .border(AddBarDims.Line, AddBarColors.Raised, cardShape)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .testTag("addBar.grid")
+                .padding(10.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f).padding(start = 6.dp).semantics { heading() },
+                    style = AureaType.of(16f, FontWeight.W700, color = AureaColors.Text))
+                Box(
+                    Modifier.size(44.dp).testTag("addBar.close")
+                        .semantics { role = Role.Button; contentDescription = closeLabel }
+                        .tocavel { AddBarState.more = false },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(32.dp).background(AddBarColors.Tile, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center) {
+                        EditToolIcon(EditIcon.Close, AureaColors.Text, 18.dp)
                     }
                 }
             }
-            Spacer(Modifier.width(AddBarDims.Gap))
-            AddBarRoundButton(closeLabel, "addBar.close", rotation) { AddBarState.more = false }
+            addBarExtras.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { (tab, icon) -> AddBarGridTile(store, ui, tab, icon, Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AddBarGridTile(store: EditorStore, ui: EditorUi, tab: AddTab, modifier: Modifier) {
+private fun AddBarGridTile(store: EditorStore, ui: EditorUi, tab: AddTab, icon: EditIcon, modifier: Modifier) {
     val label = stringResource(tab.label)
-    Column(
-        modifier
-            .semantics { contentDescription = label }
+    Row(
+        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp))
+            .background(AddBarColors.Tile)
             .testTag("addBar.grid.${tab.name}")
-            .tocavel(haptic = true) { openFromAddBar(store, ui, tab) },
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .semantics { role = Role.Button }
+            .tocavel(haptic = true) { openFromAddBar(store, ui, tab) }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(AddBarDims.TileHeight)
-                .clip(RoundedCornerShape(AddBarDims.TileRadius))
-                .background(AddBarColors.Tile),
-            contentAlignment = Alignment.Center,
-        ) {
-            AddBarIcon(tab, 20.dp, AureaColors.Text)
-        }
-        Spacer(Modifier.height(4.dp))
-        AddBarLabel(label, 10, color = AureaColors.Muted)
+        EditToolIcon(icon, AureaColors.Accent, 19.dp)
+        Text(label, Modifier.weight(1f), style = AureaType.of(13f, FontWeight.W600, color = AureaColors.Text))
+        CupertinoIcon(CupertinoGlyph.ChevronRight, 12.dp, AureaColors.Muted)
     }
 }

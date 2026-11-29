@@ -54,6 +54,8 @@ struct SkipItem {
     std::string name;     ///< nome/matchName do AE (ou a chamada do script)
     std::string reason;   ///< por quê, em pt-BR
     u32         line = 0; ///< linha do .jsx (0 = não se aplica)
+    u64         composition = 0, layer = 0;
+    std::string layerName;
 };
 
 struct ImportReport {
@@ -68,6 +70,13 @@ struct ImportReport {
     u32 changes = 0;              ///< escritas no projeto (0 = nada mudou: sem passo de desfazer)
     std::vector<SkipItem> skipped;
     std::vector<SkipItem> notes;
+    /// 1.0.8: código estável da mensagem para as interfaces traduzirem (vazio =
+    /// report_json deduz pela tabela de textos conhecidos); `message` fica como
+    /// o texto em pt-BR de reserva.
+    std::string messageKey;
+    std::vector<std::string> messageArgs;
+    u64 targetComposition = 0, targetLayer = 0;
+    std::string targetLayerName;
 
     /// Acrescenta (sem repetir o mesmo item; teto de 400 por lista).
     void skip(std::string kind, std::string name, std::string reason, u32 line = 0);
@@ -77,7 +86,8 @@ struct ImportReport {
 /// JSON para as pontes (contrato com Android e iOS):
 /// {"ok":bool,"kind":"ffx|jsx","effects":n,"keyframes":n,"layers":n,
 ///  "expressions":n,"animators":n,"changes":n,
-///  "skipped":[{"kind","name","reason","line"}],
+///  "skipped":[{"kind","name","reason","line","reasonKey"?,"reasonArgs"?}],
+///  "messageKey"?,"messageArgs"? (1.0.8: códigos para traduzir; o texto fica de reserva),
 ///  "notes":[{"kind","name","reason","line"}],"message":"…"}
 /// Os textos saem sempre em UTF-8 válido. `ok` falso com `changes` > 0 = o
 /// script parou com erro depois de mudar o projeto (o que entrou fica).
@@ -106,6 +116,9 @@ struct Key {
     KeyInterp in = KeyInterp::Linear;
     KeyInterp out = KeyInterp::Linear;
     u16 flags = 0;                     ///< bit 3 = contínuo (observado)
+    /// Lote K: bits temporais do Aurea (Curve.hpp: kKeyAutoBezier,
+    /// kKeyContinuous, kKeyRoving) que o arquivo/script declarou.
+    u8 temporal = 0;
     std::vector<Ease> inEase, outEase; ///< 1 (espacial) ou um por componente
     std::vector<f64> inTangent, outTangent;   ///< espacial (vazio nos outros)
 };
@@ -145,6 +158,8 @@ struct Node {
     std::string effectName;  ///< fnam
     std::vector<EffectParamDef> params;
     std::vector<Node> children;
+    /// Serialized look recipe from an AE arbitrary-data property.
+    std::vector<u8> lookData;
 
     [[nodiscard]] bool hidden() const noexcept { return (flags & 2u) != 0; }
     [[nodiscard]] bool enabled() const noexcept { return (flags & 1u) != 0; }
@@ -201,6 +216,8 @@ public:
     /// Efeito novo no fim da pilha (as mesmas regras do EffectAdd). Devolve o
     /// id estável do efeito na camada (kInvalidIndex = recusado).
     [[nodiscard]] virtual u32 add_effect(LayerId layer, u32 effectType) noexcept = 0;
+    /// Save a decoded table from an imported look as a normal project LUT.
+    [[nodiscard]] virtual AssetId store_look_lut(std::string_view cube) { (void)cube; return {}; }
     /// Conteúdo/estilo do texto mudou: o motor refaz a caixa.
     virtual void text_changed(LayerId layer) noexcept = 0;
     /// Camada removida pelo script (layer.remove()).

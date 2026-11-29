@@ -12,77 +12,34 @@ struct NativeCaptionBlock: Codable, Equatable, Identifiable {
 }
 struct NativeCaptionTrack: Codable, Equatable {
     var layer: Int64; var source: Int64; var segments: [NativeCaptionBlock]
+    /// 0.5.3: quadro local do bloco + shift = quadro da timeline.
+    var shift: Int32? = nil
 }
 
+/// 0.5.3: estilo próprio só das legendas escolhidas na aba Legendas (aba Estilo,
+/// "Aplicar em: Escolhidas"). Os mesmos controles da faixa, mandados ao motor (op "look").
 @MainActor
-struct CaptionBlockEditor: View {
+struct CaptionBlockStyleView: View {
     @EnvironmentObject private var model: AureaModel
     let track: NativeCaptionTrack
-    @State private var selected: Set<Int64> = []
-    @State private var text = ""
-    @State private var start = ""
-    @State private var end = ""
+    let selected: Set<Int64>
     @State private var error: String?
-    /// 0.4.6: "Estilo" dos blocos marcados — o mesmo modelo/aparência da faixa, só neles.
-    @State private var styling = false
     @State private var blockStyle = 2
+    @State private var blockMotion = 0
     @State private var blockHighlight = true
     @State private var blockUppercase = false
     @State private var blockLook = CaptionLook()
-    @State private var blockTemplate: String?
     @State private var fontsOpen = false
     private func edit(_ op: String, _ fields: [String: Any] = [:]) {
-        var value = fields; value["op"] = op; value["ids"] = Array(selected)
-        guard let data = try? JSONSerialization.data(withJSONObject: value), let command = String(data: data, encoding: .utf8) else { return }
-        if model.engine.editCaptionTrack(track.layer, command: command) { error = nil; model.refreshModel(force: true) }
-        else { error = AureaText.t("ios_caption_edit_invalid") }
+        error = captionEdit(model, layer: track.layer, op: op, ids: Array(selected), fields: fields) ? nil : AureaText.t("ios_caption_edit_invalid")
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(AureaText.t("ios_caption_track_hint")).frame(maxWidth: .infinity, alignment: .leading)
-                // 0.4.6: escolher todos os blocos de uma vez (para apagar ou mover juntos).
-                let all = !track.segments.isEmpty && selected.count == track.segments.count
-                Button(AureaText.t(all ? "editor_limpar_selecao" : "home_select_all")) {
-                    selected = all ? [] : Set(track.segments.map(\.id))
-                }
-            }
-            ScrollView(.horizontal) {
-                HStack {
-                    ForEach(track.segments) { block in
-                        Button { if selected.contains(block.id) { selected.remove(block.id) } else { selected.insert(block.id) }; text = block.text; start = String(block.start); end = String(block.end) } label: {
-                            HStack(alignment: .top, spacing: 4) {
-                                // Bloco com estilo próprio: um ponto na cor de destaque.
-                                if block.look != nil { Circle().fill(AureaColors.accent).frame(width: 8, height: 8).padding(.top, 4) }
-                                Text("\(ltrIsolado("\(block.start)–\(block.end)"))\n\(block.text)").lineLimit(2)
-                            }.padding(8).background(selected.contains(block.id) ? AureaColors.accent.opacity(0.5) : AureaColors.muted.opacity(0.15)).clipShape(RoundedRectangle(cornerRadius: 8))
-                        }.buttonStyle(.plain)
-                        .accessibilityValue(block.look != nil ? AureaText.t("cap046_block_own_style") : "")
-                    }
-                }
-            }
-            if !selected.isEmpty {
-                HStack {
-                    Button(AureaText.t("edt_cap_back_frame")) { edit("move", ["delta": -1]) }
-                    Button(AureaText.t("edt_cap_fwd_frame")) { edit("move", ["delta": 1]) }
-                    Button(AureaText.t("dock_short_split")) { edit("split", ["frame": model.status.playhead]) }.disabled(selected.count != 1)
-                    Button(AureaText.t("panel_unir")) { edit("merge"); selected.removeAll() }.disabled(selected.count < 2)
-                    Button(AureaText.t("common_delete")) { edit("delete"); selected.removeAll() }
-                    Button(AureaText.t("panel_estilo") + (styling ? "  ▴" : "  ▾")) { styling.toggle(); if styling { loadBlockStyle() } }
-                        .accessibilityAddTraits(styling ? .isSelected : [])
-                }
-                if styling { blockStyleControls }
-                if selected.count == 1 {
-                    TextField(AureaText.t("panel_texto"), text: $text).textFieldStyle(.roundedBorder)
-                    Button(AureaText.t("ios_caption_apply_text")) { edit("text", ["text": text]) }
-                    HStack { TextField(AureaText.t("ios_caption_start_frame"), text: $start); TextField(AureaText.t("ios_caption_end_frame"), text: $end) }.textFieldStyle(.roundedBorder).keyboardType(.numberPad)
-                    Button(AureaText.t("ios_caption_adjust_duration")) { if let a = Int(start), let b = Int(end) { edit("trim", ["start": a, "end": b]) } }
-                }
-                Button(AureaText.t("editor_limpar_selecao")) { selected.removeAll() }
-            }
-            if let error { Text(error).foregroundStyle(.red) }
-        }.padding(.vertical, 10)
-        .onChange(of: selected) { _ in if styling { loadBlockStyle() } }
+            blockStyleControls
+            if let error { Text(error).font(.aurea(size: 13)).foregroundStyle(AureaColors.danger) }
+        }.padding(.vertical, 6)
+        .onAppear { loadBlockStyle() }
+        .onChange(of: selected) { _ in loadBlockStyle() }
         .fullScreenCover(isPresented: $fontsOpen) {
             FontBrowserView(onPick: { f in
                 let path = (f.imported || f.path.hasPrefix(AureaPaths.documents.path)) ? f.path : ""
@@ -93,17 +50,24 @@ struct CaptionBlockEditor: View {
         }
     }
 
-    /// Modelos e aparência só dos blocos marcados (os mesmos controles da faixa).
+    /// Aparência só dos blocos marcados.
     private var blockStyleControls: some View {
         let own = track.segments.contains { selected.contains($0.id) && $0.look != nil }
         return VStack(alignment: .leading, spacing: 0) {
             Text(AureaText.t("cap046_block_style_n", selected.count)).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted).padding(.top, 6)
-            CaptionTemplateRow(selected: blockTemplate, enabled: true) { applyBlockTemplate($0) }
+            Text(AureaText.t("caption_star_motion")).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted)
+            CaptionChips(options: ["caption_star_cut", "pn_caption_style_highlight", "edt_tp_pop"].map { AureaText.t($0) },
+                         selected: blockStyle == 5 ? 2 : blockHighlight ? 1 : 0) { index in
+                blockStyle = [0, 2, 5][index]; blockMotion = 0; blockHighlight = index != 0; pushBlockStyle()
+            }
+            CaptionAction(label: AureaText.t("caption_star_impact")) { applyBlockTemplate("comic") }
             blockToggle("pn_caption_highlight_word", blockHighlight) { blockHighlight = $0; pushBlockStyle() }
             blockToggle("pn_caption_uppercase", blockUppercase) { blockUppercase = $0; pushBlockStyle() }
             CaptionCustomizeView(look: $blockLook, highlight: blockHighlight, preview: CaptionPreview(json: model.engine.captionPreview(blockOptionsJSON)),
-                                 openFonts: { fontsOpen = true }, onChange: blockCustomized)
-            Button(AureaText.t("cap046_block_use_track")) { edit("clear_look"); loadBlockStyle() }.disabled(!own).frame(minHeight: 44)
+                                 openFonts: { fontsOpen = true }, onChange: blockCustomized, startOpen: true)
+            Text(AureaText.t("cap053_text_box")).font(.aurea(size: 15, weight: .bold)).padding(.top, 10).accessibilityAddTraits(.isHeader)
+            CaptionTextBoxView(look: $blockLook, onChange: blockCustomized)
+            CaptionAction(label: AureaText.t("cap046_block_use_track"), enabled: own) { edit("clear_look"); loadBlockStyle() }
         }
     }
     private func blockToggle(_ key: String, _ value: Bool, _ set: @escaping (Bool) -> Void) -> some View {
@@ -114,7 +78,7 @@ struct CaptionBlockEditor: View {
     }
     /// Só a aparência (estilo, destaque, caixa alta e `look`): o agrupamento é o da faixa.
     private var blockOptionsJSON: String {
-        var dict: [String: Any] = ["style": blockStyle, "highlight": blockHighlight, "uppercase": blockUppercase]
+        var dict: [String: Any] = ["style": blockStyle, "motion": blockMotion, "highlight": blockHighlight, "uppercase": blockUppercase]
         dict.merge(blockLook.dictionary) { _, fresh in fresh }
         guard let data = try? JSONSerialization.data(withJSONObject: dict), let text = String(data: data, encoding: .utf8) else { return "{}" }
         return text
@@ -122,6 +86,7 @@ struct CaptionBlockEditor: View {
     private func loadBlock(json: String) {
         guard let data = json.data(using: .utf8), let v = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         blockStyle = ((v["style"] as? NSNumber)?.intValue ?? blockStyle).clamped(to: 0...7)
+        blockMotion = (v["motion"] as? NSNumber)?.intValue ?? 0
         blockHighlight = (v["highlight"] as? NSNumber)?.boolValue ?? blockHighlight
         blockUppercase = (v["uppercase"] as? NSNumber)?.boolValue ?? blockUppercase
         blockLook = CaptionLook(dictionary: v, fallback: CaptionLook())
@@ -130,27 +95,28 @@ struct CaptionBlockEditor: View {
     private func loadBlockStyle() {
         let first = track.segments.first { selected.contains($0.id) }
         loadBlock(json: first?.look ?? model.engine.captionOptions(track.layer))
-        blockTemplate = nil
     }
     private func pushBlockStyle() {
         guard !selected.isEmpty else { return }
         edit("look", ["options": blockOptionsJSON])
     }
-    private func blockCustomized() { blockTemplate = nil; pushBlockStyle() }
+    private func blockCustomized() { pushBlockStyle() }
     private func applyBlockTemplate(_ id: String) {
         let json = model.engine.captionOptions(blockOptionsJSON, withTemplate: id)
         guard !json.isEmpty else { return }
-        loadBlock(json: json); blockTemplate = id; pushBlockStyle()
+        loadBlock(json: json); pushBlockStyle()
     }
 }
 
 @MainActor
-struct TrackingPanel: View {
+struct CameraTrackerPanel: View {
     @EnvironmentObject private var model: AureaModel
     @State private var mode: UInt32 = 1
     @State private var status: [String: Any] = [:]
     @State private var sourceLayer: Int64? = nil
     @State private var advanced = false
+    @State private var analyzeOptions = false
+    @State private var showReconstruction = false
     @State private var cameraMotion: UInt32 = 0
     @State private var knownFov: Float = 0
     @State private var distanceText = "100"
@@ -161,36 +127,54 @@ struct TrackingPanel: View {
     @State private var shotType: UInt32 = 0
     @State private var lens = false
     private let objectTitles = ["cam_create_null_anchor", "cam_create_camera_shape", "cam_create_camera_text", "cam_create_camera_solid"]
-    private let timer = Timer.publish(every: 0.4, on: .main, in: .common).autoconnect()
     private var state: Int { (status["state"] as? NSNumber)?.intValue ?? 0 }
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: AureaText.t("panel_rastreio"), onBack: { model.panel = .none })
+            PanelHeader(title: AureaText.t("cam_tracker_title"), onBack: { model.panel = .none })
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Picker(AureaText.t("panel_rastreio"), selection: $model.cameraTrackerVisible) {
-                        Text(AureaText.t("cam_mode_2d")).tag(false)
-                        Text(AureaText.t("panel_camera_3d")).tag(true)
-                    }.pickerStyle(.segmented).frame(minHeight: 44)
-                    Spacer().frame(height: 16)
-                    if model.cameraTrackerVisible { cameraSection } else { MotionTrackingSection() }
-                }.padding(.init(top: 12, leading: 18, bottom: 24, trailing: 18))
+                VStack(alignment: .leading, spacing: 5) {
+                    if model.selectedLayer?.kind == 1 { cameraSection }
+                    else { note(AureaText.t("trk_video_required")) }
+                }.padding(.init(top: 10, leading: 14, bottom: 20, trailing: 14))
             }
         }.foregroundStyle(AureaColors.text).background(AureaColors.editorPanel)
-            .onAppear { restore(); reload() }.onReceive(timer) { _ in reload() }
+            .accessibilityIdentifier("tracker.camera.panel")
+            .onAppear { restore(); reload() }
             .onChange(of: model.primarySelection) { _ in restore(); reload() }
-            .onDisappear { model.cameraFeatures = []; model.cameraSelection = nil }
+            .onChange(of: model.cameraTrackerProgress) { _ in reload() }
+            .onDisappear { model.cameraFeatures = []; model.cameraTarget = []; model.cameraSelection = nil }
+            .sheet(isPresented: $showReconstruction) {
+                if let sourceLayer {
+                    CameraReconstructionView(source: sourceLayer).environmentObject(model)
+                }
+            }
     }
+
     @ViewBuilder private var cameraSection: some View {
-        Text(AureaText.t(state == 2 ? "cam_step_place" : "cam_step_analyze")).font(.aurea(size: 17, weight: .bold))
-        Spacer().frame(height: 6)
-        if state != 1 && state != 2 {
-            qualityPicker
-            solveOptions
+        if state == 2 {
+            // Funções (F9): os passos à vista — "2. Posicionar na cena" e "3. Refazer a análise".
+            HStack(spacing: 8) {
+                ForEach([false, true], id: \.self) { redo in
+                    Button { advanced = redo } label: {
+                        Text(AureaText.t(redo ? "fn_cam_step_redo" : "cam_step_place")).font(.aurea(size: 13, weight: advanced == redo ? .semibold : .regular))
+                            .foregroundStyle(advanced == redo ? AureaColors.accent : AureaColors.muted)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(advanced == redo ? AureaColors.accentDim : AureaColors.background, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(AureaPressStyle(shrink: 1))
+                    .accessibilityAddTraits(advanced == redo ? .isSelected : [])
+                    .accessibilityIdentifier(redo ? "cam.step.redo" : "cam.step.place")
+                }
+            }
+        } else {
+            Text(AureaText.t("cam_step_analyze")).font(.aurea(size: 17, weight: .bold))
         }
+        Spacer().frame(height: 6)
         Spacer().frame(height: 8)
         if state == 1 {
             let progress = number("progress").clamped(to: 0...1)
+            Text(AureaText.t(progress < 0.5 ? "cam_stage_features" : "cam_stage_solve"))
+                .font(.aurea(size: 14, weight: .semibold))
             Text(AureaText.t("ios_analyzing_motion_pct", Int(progress * 100))).font(.aurea(size: 13))
             Spacer().frame(height: 6)
             GeometryReader { geometry in
@@ -211,7 +195,10 @@ struct TrackingPanel: View {
             // 0.3.0: o erro médio em px da fonte (o "Average Error" do AE), a faixa do zoom e a lente.
             note(solveSummary).accessibilityIdentifier("cam.average_error")
             Spacer().frame(height: 8)
+            if !advanced {
             action("panel_criar_camera", "cam_create_camera_desc") { model.createTrackedObject(0); reload() }
+            Button(AureaText.t("trk_reconstruction")) { showReconstruction = true }
+                .frame(minHeight: 44).accessibilityIdentifier("cam.reconstruction")
             if flag("lensSolved") {
                 Spacer().frame(height: 6)
                 action("cam_lens_remove", "cam_lens_remove_desc") { model.addCameraLensEffect(redistort: false, trackedLayer: sourceLayer) }
@@ -246,24 +233,30 @@ struct TrackingPanel: View {
                     TextField(AureaText.t("cam_distance"), text: $distanceText).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
                     Button(AureaText.t("cam_set_scale")) { if let value = Float(distanceText.replacingOccurrences(of: ",", with: ".")) { model.calibrateCamera(2, distance: value) } }.padding(.vertical, 12)
                 }
-                ForEach(model.layers.filter { $0.kind == 10 }) { layer in
+                ForEach(model.editingLayers.filter { $0.kind == 10 }) { layer in
                     Button(AureaText.t("cam_place_3d", layer.name)) { model.placeTrackedModel(layer.id) }.padding(.vertical, 12)
                 }
                 }.padding(.vertical, 12)
             }
-            Button(AureaText.t(advanced ? "cam_hide_advanced" : "panel_avancado")) { advanced.toggle() }.padding(.vertical, 12)
-            if advanced { note(AureaText.t("cam_stats_short", Int(number("solved")), Int(number("frames")), String(format: "%.2f", number("error")), Int(number("fovDeg").rounded()))) }
+            }
+            // Funções (F9): "3. Refazer a análise" é um passo à vista (escolhido no topo), não um
+            // "Avançado" escondido. Par do TrackingPanel.kt.
             if advanced {
+                note(AureaText.t("cam_stats_short", Int(number("solved")), Int(number("frames")), String(format: "%.2f", number("error")), Int(number("fovDeg").rounded())))
                 qualityPicker
                 solveOptions
                 action("cam_resolve", "cam_resolve_desc") {
                     if !model.engine.refineCameraTrack(false, motion: cameraMotion, fov: knownFov, shotType: shotType, lens: lens ? 1 : 0) { model.toast = AureaText.t("app_cam_refine_failed") }
+                    else if let sourceLayer { model.monitorCameraTracker(source: sourceLayer) }
                     reload()
                 }
                 if model.cameraSelectedCount > 0 {
                     action("cam_delete_resolve", "cam_delete_resolve_desc") {
                         // Par do Android: falhou = avisa e mantém a seleção.
-                        if model.engine.refineCameraTrack(true, motion: cameraMotion, fov: knownFov, shotType: shotType, lens: lens ? 1 : 0) { model.cameraSelectedCount = 0 }
+                        if model.engine.refineCameraTrack(true, motion: cameraMotion, fov: knownFov, shotType: shotType, lens: lens ? 1 : 0) {
+                            model.cameraSelectedCount = 0
+                            if let sourceLayer { model.monitorCameraTracker(source: sourceLayer) }
+                        }
                         else { model.toast = AureaText.t("app_cam_refine_failed") }
                         reload()
                     }
@@ -276,7 +269,12 @@ struct TrackingPanel: View {
                 note(state == 4 ? AureaText.t("panel_analise_cancelada") : AureaText.t("ios_camera_solve_failed", AureaEngineText.reason(status["message"] as? String)))
                 Spacer().frame(height: 8)
             }
-            action("panel_analisar_camera", "panel_acha_movimento_camera_video_roda_segundo", run: analyze)
+            action("panel_analisar_camera", "panel_acha_movimento_camera_video_roda_segundo", primary: true, run: analyze)
+                .accessibilityIdentifier("tracker.camera.analyze")
+            DisclosureGroup(AureaText.t(analyzeOptions ? "trk_hide_advanced" : "trk_show_advanced"), isExpanded: $analyzeOptions) {
+                qualityPicker
+                solveOptions
+            }.accessibilityIdentifier("cam.analyze.options")
         }
     }
     private func number(_ key: String) -> Double { (status[key] as? NSNumber)?.doubleValue ?? 0 }
@@ -285,15 +283,21 @@ struct TrackingPanel: View {
         Text(text).font(.aurea(size: 12)).lineSpacing(2).foregroundStyle(AureaColors.muted)
     }
     private func reload() {
-        guard sourceLayer == model.primarySelection else { status = [:]; model.cameraFeatures = []; return }
+        guard let sourceLayer, sourceLayer == model.primarySelection else { status = [:]; model.cameraFeatures = []; model.cameraTarget = []; return }
         status = model.engine.cameraTrackingStatus()
-        if state == 2 && model.cameraTrackerVisible { model.refreshCameraTrackPoints() } else { model.cameraFeatures = []; model.cameraTarget = [] }
+        if state == 2 { model.refreshCameraTrackPoints() } else { model.cameraFeatures = []; model.cameraTarget = [] }
     }
     private func restore() {
         guard let id = model.primarySelection else { sourceLayer = nil; return }
-        if model.engine.restoreCameraTrack(forLayer: id) { sourceLayer = id; model.cameraSelectedCount = 0 }
+        if model.cameraTrackerSource == id && model.cameraTrackerProgress != nil {
+            sourceLayer = id
+        } else {
+            sourceLayer = model.engine.restoreCameraTrack(forLayer: id) ? id : nil
+            model.cameraSelectedCount = 0
+        }
     }
     private func analyze() {
+        guard model.landmarkProgress == nil else { return }
         guard let id = model.primarySelection else { return }
         // Não começou (outra análise rodando, clipe curto): avisa e NÃO adota a
         // camada — antes o painel desta camada mostrava a análise de outra.
@@ -303,6 +307,7 @@ struct TrackingPanel: View {
             return
         }
         sourceLayer = id
+        model.monitorCameraTracker(source: id)
         reload()
     }
     private var solveSummary: String {
@@ -348,14 +353,56 @@ struct TrackingPanel: View {
             }
         }
     }
-    private func action(_ title: String, _ subtitle: String, enabled: Bool = true, run: @escaping () -> Void) -> some View {
+    private func action(_ title: String, _ subtitle: String, enabled: Bool = true, primary: Bool = false, run: @escaping () -> Void) -> some View {
         Button(action: run) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(AureaText.t(title)).font(.aurea(size: 14, weight: .semibold))
+                    .foregroundStyle(primary ? AureaColors.accent : AureaColors.text)
                 Text(AureaText.t(subtitle)).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 12)
-                .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
+                .background(primary ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
         }.buttonStyle(AureaPressStyle()).disabled(!enabled)
+    }
+}
+
+@MainActor
+struct MotionTrackerPanel: View {
+    @EnvironmentObject private var model: AureaModel
+    var body: some View {
+        VStack(spacing: 0) {
+            PanelHeader(title: AureaText.t("trk_motion_title"), onBack: { model.panel = .none })
+            ScrollView {
+                if model.selectedLayer?.kind == 1 { MotionTrackingSection().padding(14) }
+                else { Text(AureaText.t("trk_video_required")).foregroundStyle(AureaColors.muted).padding(14) }
+            }
+        }.foregroundStyle(AureaColors.text).background(AureaColors.editorPanel)
+            .accessibilityIdentifier("tracker.motion.panel")
+            .onDisappear { if model.pointPick != nil { model.cancelMotionPick() } }
+    }
+}
+
+@MainActor
+struct TrackerStageProgress: View {
+    @EnvironmentObject private var model: AureaModel
+    var body: some View {
+        let camera = model.cameraTrackerProgress
+        let motion = (model.motionStatus["state"] as? NSNumber)?.intValue == 1
+        let motionProgress = (model.motionStatus["progress"] as? NSNumber)?.doubleValue ?? 0
+        if let raw = camera ?? (motion ? motionProgress : model.landmarkProgress.map { Double($0) }), raw.isFinite {
+            let progress = min(1, max(0, raw))
+            let label = camera != nil ? (progress < 0.5 ? "cam_stage_features" : "cam_stage_solve")
+                : "trk_motion_title"
+            VStack(alignment: .leading, spacing: 4) {
+                Text(AureaText.t(label)).font(.aurea(size: 12, weight: .semibold))
+                ProgressView(value: progress).tint(AureaColors.accent)
+                Text(AureaText.t("edt_track_analyzing", Int((progress * 100).rounded())))
+                    .font(.aurea(size: 11)).foregroundStyle(AureaColors.muted)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: 230, alignment: .leading)
+            .background(AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityElement(children: .combine).accessibilityIdentifier("stage.tracker.progress")
+            .allowsHitTesting(false)
+        }
     }
 }
 
@@ -366,37 +413,110 @@ private struct MotionTrackingSection: View {
     @State private var smooth: Float = 0.5
     @State private var zoom: Float = 1.15
     @State private var crop: UInt32 = 1
-    private let timer = Timer.publish(every: 0.4, on: .main, in: .common).autoconnect()
+    @State private var tool = 0
+    @State private var advanced = false
+    @State private var setup = false
     private func n(_ key: String) -> Double { (model.motionStatus[key] as? NSNumber)?.doubleValue ?? 0 }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(AureaText.t("trk_title")).font(.aurea(size: 14, weight: .bold))
-            if n("state") != 1 && model.pointPick == nil {
-                ForEach(Array(["trk_tool_point", "trk_tool_two_points", "trk_tool_planar", "trk_tool_corner_pin", "trk_tool_stabilizer"].map { AureaText.t($0) }.enumerated()), id: \.offset) { i, name in
-                    button(name) { model.beginMotionPick(UInt32(i)) }
+            if let progress = model.landmarkProgress {
+                ProgressView(value: progress)
+                Text(AureaText.t("ios_analyzing_pct", Int(progress * 100)))
+                button(AureaText.t("common_cancel")) { model.cancelLandmarks() }
+            } else if n("state") != 1 && n("state") != 5 && model.pointPick == nil {
+                if n("state") == 2 {
+                    Button(AureaText.t(setup ? "trk_back_to_result" : "panel_analisar_novo")) { setup.toggle() }
+                        .frame(minHeight: 44)
                 }
-                Toggle(AureaText.t("trk_backward"), isOn: $model.motionBackward)
-                Picker(AureaText.t("trk_motion"), selection: $model.motionModel) {
-                    Text(AureaText.t("trk_auto")).tag(UInt32(0)); Text(AureaText.t("trk_motion_position")).tag(UInt32(1))
-                    Text(AureaText.t("trk_motion_prs")).tag(UInt32(2)); Text(AureaText.t("trk_motion_perspective")).tag(UInt32(3))
+                if n("state") != 2 || setup {
+                    Text(AureaText.t("fn_tool_tracking_desc")).foregroundStyle(AureaColors.muted)
+                    let tools = ["trk_tool_point", "trk_tool_two_points", "trk_object", "trk_surface_quick", "trk_tool_corner_pin", "trk_tool_stabilizer", "trk_tool_planar"]
+                    Picker(AureaText.t("trk_title"), selection: $tool) {
+                        ForEach(tools.indices, id: \.self) { i in Text(AureaText.t(tools[i])).tag(i) }
+                    }.pickerStyle(.menu).accessibilityIdentifier("tracker.motion.method")
+                    if tool != 5 {
+                        Picker(AureaText.t("trk_backward"), selection: $model.motionBackward) {
+                            Text(AureaText.t("trk_direction_forward")).tag(false)
+                            Text(AureaText.t("trk_direction_backward")).tag(true)
+                        }.pickerStyle(.segmented)
+                    }
+                    let mode = UInt32(tool <= 1 ? tool : tool == 4 ? 3 : tool == 5 ? 4 : 2)
+                    let title = AureaText.t(tools[tool]) + ((2...4).contains(tool) || tool == 6 ? " · " + AureaText.t("hyper_title") : "")
+                    let hint = tool == 2 ? "trk_object_hint" : tool == 3 ? "trk_surface_hint"
+                        : tool == 5 ? "edt_track_global_motion" : "edt_track_pick_points"
+                    Button {
+                        if (2...3).contains(tool) {
+                            model.beginMotionPick(2, rectangle: true, confirm: true, modelOverride: UInt32(tool))
+                        } else {
+                            model.beginMotionPick(mode, confirm: true)
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.accent)
+                            Text(AureaText.t(hint)).foregroundStyle(AureaColors.muted)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                            .background(AureaColors.accentDim, in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(AureaPressStyle()).accessibilityIdentifier("tracker.motion.start")
+                    if tool <= 1 {
+                        Button(AureaText.t("trk_auto_point")) { model.beginMotionPick(mode, auto: true) }
+                            .frame(minHeight: 44).accessibilityIdentifier("tracking.autoPoint")
+                    }
+                    DisclosureGroup(AureaText.t(advanced ? "trk_hide_advanced" : "trk_show_advanced"), isExpanded: $advanced) {
+                        Button(AureaText.t("trk_restore")) { model.restoreMotion() }.frame(minHeight: 44)
+                        if tool == 0 {
+                            button(AureaText.t("editor_estabilizar_pelo_ponto")) { model.beginPointPick(stabilize: true) }
+                        }
+                        HStack {
+                            Button(AureaText.t("trk_face") + " · " + AureaText.t("hyper_title")) { model.trackLandmarks(face: true) }
+                                .frame(minHeight: 44).accessibilityIdentifier("tracking.face")
+                            Button(AureaText.t("trk_body") + " · " + AureaText.t("hyper_title")) { model.trackLandmarks(face: false) }
+                                .frame(minHeight: 44).accessibilityIdentifier("tracking.body")
+                        }
+                        Picker(AureaText.t("trk_motion"), selection: $model.motionModel) {
+                            Text(AureaText.t("trk_auto")).tag(UInt32(0)); Text(AureaText.t("trk_motion_position")).tag(UInt32(1))
+                            Text(AureaText.t("trk_motion_prs")).tag(UInt32(2)); Text(AureaText.t("trk_motion_perspective")).tag(UInt32(3))
+                        }
+                        if tool <= 1 {
+                            Text(AureaText.t("trk_feature_radius", Int(model.motionFeature)))
+                            Slider(value: $model.motionFeature, in: 6...48)
+                                .accessibilityLabel(AureaText.t("trk_feature_radius", Int(model.motionFeature)))
+                            Text(AureaText.t("trk_search_radius", Int(model.motionSearch)))
+                            Slider(value: $model.motionSearch, in: 16...192)
+                                .accessibilityLabel(AureaText.t("trk_search_radius", Int(model.motionSearch)))
+                            Text(AureaText.t("trk_min_confidence", Int((model.motionConfidence * 100).rounded())))
+                            Slider(value: $model.motionConfidence, in: 0.4...0.95)
+                                .accessibilityLabel(AureaText.t("trk_min_confidence", Int((model.motionConfidence * 100).rounded())))
+                            Toggle(AureaText.t("trk_validate_backward"), isOn: $model.motionValidateBack)
+                        }
+                    }.accessibilityIdentifier("tracking.advanced")
                 }
-                Text(AureaText.t("trk_feature_radius", Int(model.motionFeature)))
-                Slider(value: $model.motionFeature, in: 6...48)
-                Text(AureaText.t("trk_search_radius", Int(model.motionSearch)))
-                Slider(value: $model.motionSearch, in: 16...192)
-                button(AureaText.t("trk_restore")) { model.restoreMotion() }
             }
+
             if model.pointPick != nil {
                 Text(AureaText.t("ios_motion_points_selected", model.motionPicked))
+                button(AureaText.t("trk_track_selection")) { model.confirmMotionPoints() }
+                    .disabled(!model.motionPointsReady).accessibilityIdentifier("tracking.confirm")
+                button(AureaText.t("trk_remove_last_point")) { model.removeMotionPoint() }.disabled(model.motionPicked == 0)
                 button(AureaText.t("editor_cancelar_selecao")) { model.cancelMotionPick() }
             }
             if n("state") == 1 {
                 ProgressView(value: n("progress"))
                 Text(AureaText.t("ios_analyzing_pct", Int(n("progress") * 100)))
+                button(AureaText.t(n("paused") != 0 ? "trk_resume" : "trk_pause")) {
+                    model.engine.pauseMotionTrack(n("paused") == 0)
+                    model.refreshMotionStatus()
+                }
                 button(AureaText.t("common_cancel")) { model.engine.cancelMotionTrack() }
             }
             if let message = model.motionStatus["message"] as? String, !message.isEmpty { Text(AureaEngineText.sentence(message)).foregroundStyle(AureaColors.muted) }
-            if n("state") == 2 {
+            if n("state") == 5 {
+                Text(AureaText.t("motion_repair_ready"))
+                button(AureaText.t("common_apply")) { model.finishMotionRepair(true) }
+                button(AureaText.t("common_cancel")) { model.finishMotionRepair(false) }
+            }
+            if n("state") == 2 && model.landmarkProgress == nil && !setup && model.pointPick == nil {
+                if let source = model.primarySelection { MotionTrackReview(source: source, revision: n("confidence"), planar: (2...3).contains(n("tool"))) }
+                if n("tool") != 4 { Toggle(AureaText.t("trk_show_trails"), isOn: $model.motionTrailVisible) }
                 Text(AureaText.t("trk_stats", Int(n("validFrames")), Int(n("frames")), Int(n("confidence") * 100), String(format: "%.2f", n("error"))))
                 // Quadros perdidos não escondem mais as ações: ficam sem key (interpolados).
                 if n("lost") > 0 { Text(AureaText.t("track_lost_frames_note", Int(n("lost")))).foregroundStyle(AureaColors.muted) }
@@ -413,13 +533,15 @@ private struct MotionTrackingSection: View {
                         button(AureaText.t("trk_create_null")) { model.applyMotion(0) }
                         // Alvo escolhido aqui: a camada que recebe o rastreio não tem
                         // este painel (é do vídeo), então "a selecionada" era o próprio vídeo.
-                        let targets = model.layers.filter { $0.id != model.primarySelection && !$0.threeD && $0.parentIndex < 0 && !$0.adjustment && [1, 2, 4, 5, 6, 11, 12].contains($0.kind) }
+                        let targets = model.editingLayers.filter { $0.id != model.primarySelection && !$0.threeD && $0.parentIndex < 0 && !$0.adjustment && [1, 2, 4, 5, 6, 11, 12].contains($0.kind) }
                         if targets.isEmpty { Text(AureaText.t("track_no_target")).foregroundStyle(AureaColors.muted) }
                         ForEach(targets) { layer in
                             Button(AureaText.t("track_apply_to", layer.name)) { model.applyMotion(1, target: layer.id) }.padding(.vertical, 6)
                         }
                         if n("tool") <= 1 { button(AureaText.t("editor_estabilizar_pelo_ponto")) { model.applyMotion(3, lock: true, smooth: 0.5, maxScale: 1, crop: 0) } }
                         if n("tool") >= 2 {
+                            button(AureaText.t("trk_create_mask")) { model.applyMotion(6) }
+                            Text(AureaText.t("trk_create_mask_hint")).foregroundStyle(AureaColors.muted)
                             ForEach(targets.filter { $0.kind == 1 || $0.kind == 2 }) { layer in
                                 Button(AureaText.t("track_corner_pin_to", layer.name)) { model.applyMotion(2, target: layer.id) }.padding(.vertical, 6)
                             }
@@ -429,12 +551,244 @@ private struct MotionTrackingSection: View {
             }
         }.font(.aurea(size: 12)).tint(AureaColors.accent)
             .onAppear { model.refreshMotionStatus() }
-            .onChange(of: model.primarySelection) { _ in model.refreshMotionStatus() }
-            .onReceive(timer) { _ in model.refreshMotionStatus() }
+            .onChange(of: model.primarySelection) { _ in setup = false; model.refreshMotionStatus() }
+            .onChange(of: n("state")) { state in if state == 1 { setup = false } }
     }
     private func button(_ title: String, run: @escaping () -> Void) -> some View {
         Button(action: run) { Text(title).font(.aurea(size: 14, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(12).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12)) }.buttonStyle(AureaPressStyle())
     }
+}
+
+@MainActor private struct MotionTrackReview: View {
+    @EnvironmentObject private var model: AureaModel
+    let source: Int64
+    let revision: Double
+    let planar: Bool
+    @State private var bins: [Float] = []
+    @State private var export: MotionCsvDocument?
+    @State private var saving = false
+    @State private var exporting = false
+    @State private var repairFirst: Int64?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            // 1.0.6 (par do TrackingPanel.kt): NaN ou faixa invertida do motor não derrubam o painel.
+            if bins.count > 2, bins[0].isFinite, bins[1].isFinite {
+                let first = Int64(bins[0]), last = max(Int64(bins[0]), Int64(bins[1]))
+                let playhead = model.status.playhead
+                let range = max(1, last - first)
+                let label = AureaText.t("trk_review")
+                Text(label)
+                Canvas { graphics, size in
+                    let width = size.width / CGFloat(bins.count - 2)
+                    for i in 2..<bins.count {
+                        let confidence = CGFloat(bins[i].clamped(to: 0...1))
+                        let h = size.height * (0.18 + 0.82 * confidence)
+                        let color: Color = bins[i] < 0 ? Color(red: 0.8, green: 0.36, blue: 0.38) : AureaColors.accent.opacity(0.35 + 0.65 * confidence)
+                        graphics.fill(Path(CGRect(x: CGFloat(i - 2)*width, y: size.height - h, width: width, height: h)), with: .color(color))
+                    }
+                    let x = size.width * CGFloat((playhead - first).clamped(to: 0...range)) / CGFloat(range)
+                    var line = Path()
+                    line.move(to: CGPoint(x: x, y: 0)); line.addLine(to: CGPoint(x: x, y: size.height))
+                    graphics.stroke(line, with: .color(.red), lineWidth: 2)
+                }
+                .frame(height: 42)
+                .overlay {
+                    GeometryReader { geo in
+                        Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                            let fraction = (value.location.x / max(1, geo.size.width)).clamped(to: 0...1)
+                            model.seek(toFrame: first + Int64((CGFloat(range) * fraction).rounded()))
+                        })
+                    }
+                }
+                .accessibilityElement()
+                .accessibilityLabel(label)
+                .accessibilityIdentifier("tracking.review")
+                .accessibilityAdjustableAction { direction in
+                    let delta: Int64 = direction == .increment ? 1 : -1
+                    model.seek(toFrame: (playhead + delta).clamped(to: first...last))
+                }
+                Button(AureaText.t("trk_export_csv")) {
+                    let engine = model.engine
+                    exporting = true
+                    Task {
+                        let csv = await Task.detached { engine.motionTrackCsv(source) }.value
+                        exporting = false
+                        guard let csv else { model.toast = AureaText.t("trk_csv_failed"); return }
+                        export = MotionCsvDocument(data: Data(csv.utf8))
+                        saving = true
+                    }
+                }.disabled(exporting).frame(minHeight: 44)
+                if planar && model.pointPick == nil {
+                    if let start = repairFirst {
+                        Text(AureaText.t("motion_repair_end")).foregroundStyle(AureaColors.muted)
+                        Button(AureaText.t("motion_repair_corners")) {
+                            model.beginMotionRepair(first: start, last: playhead)
+                            repairFirst = nil
+                        }.disabled(playhead <= start || playhead > last).frame(minHeight: 44)
+                        Button(AureaText.t("common_cancel")) { repairFirst = nil }.frame(minHeight: 44)
+                    } else {
+                        Button(AureaText.t("motion_repair_range")) { repairFirst = playhead }
+                            .disabled(playhead < first || playhead >= last).frame(minHeight: 44)
+                            .accessibilityIdentifier("tracking.repair.start")
+                    }
+                }
+            }
+        }
+        .task(id: "\(source):\(revision):\(model.status.modelRevision)") { bins = model.engine.motionTrackReview(source).map(\.floatValue) }
+        .onChange(of: source) { _ in repairFirst = nil }
+        .fileExporter(isPresented: $saving, document: export, contentType: .commaSeparatedText, defaultFilename: "aurea-motion") { result in
+            if case .failure = result { model.toast = AureaText.t("trk_csv_failed") }
+        }
+    }
+}
+
+@MainActor private struct CameraReconstructionView: View {
+    @EnvironmentObject private var model: AureaModel
+    @Environment(\.dismiss) private var dismiss
+    let source: Int64
+    @State private var rows: [Float] = []
+    @State private var yaw = -0.35
+    @State private var pitch = -0.20
+    @State private var zoom = 1.0
+    @State private var pan = CGSize.zero
+    @State private var panning = false
+    @GestureState private var drag = CGSize.zero
+    @GestureState private var pinch = 1.0
+    @State private var revision = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PanelHeader(title: AureaText.t("trk_reconstruction"), onBack: { dismiss() })
+            GeometryReader { geo in
+                Canvas { graphics, size in
+                    var previous: CGPoint?
+                    var gridStart: CGPoint?
+                    var frustum: [CGPoint] = []
+                    var axes: [CGPoint] = []
+                    for i in stride(from: 0, to: rows.count, by: 6) {
+                        let at = project(i, in: size)
+                        switch Int(rows[i]) {
+                        case 0:
+                            let selected = rows[i + 5] > 0
+                            let r: CGFloat = selected ? 3.5 : 1.8
+                            graphics.fill(Path(ellipseIn: CGRect(x: at.x-r, y: at.y-r, width: 2*r, height: 2*r)),
+                                          with: .color(selected ? .green : AureaColors.accent))
+                        case 1:
+                            if let previous { line(graphics, previous, at, rows[i + 5] > 2 ? .orange : .purple, 1.5) }
+                            previous = at
+                        case 2: frustum.append(at)
+                        case 3:
+                            if let start = gridStart {
+                                line(graphics, start, at, AureaColors.muted.opacity(0.3))
+                                gridStart = nil
+                            } else { gridStart = at }
+                        case 4: axes.append(at)
+                        default: break
+                        }
+                    }
+                    if frustum.count == 5 {
+                        for i in 1...4 {
+                            line(graphics, frustum[0], frustum[i], .white)
+                            line(graphics, frustum[i], frustum[i == 4 ? 1 : i + 1], .white)
+                        }
+                    }
+                    if axes.count == 4 {
+                        for (i, color) in [Color.red, .green, .blue].enumerated() {
+                            line(graphics, axes[0], axes[i + 1], color, 1.8)
+                        }
+                    }
+                }
+                .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+                .gesture(DragGesture().updating($drag) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        if panning {
+                            pan.width += value.translation.width
+                            pan.height += value.translation.height
+                        } else {
+                            yaw += Double(value.translation.width) * 0.009
+                            pitch = (pitch + Double(value.translation.height) * 0.009).clamped(to: -1.55...1.55)
+                        }
+                    })
+                .simultaneousGesture(MagnificationGesture().updating($pinch) { value, state, _ in state = Double(value) }
+                    .onEnded { zoom = (zoom * Double($0)).clamped(to: 0.35...5) })
+                .simultaneousGesture(SpatialTapGesture().onEnded { select($0.location, in: geo.size) })
+                .accessibilityLabel(AureaText.t("trk_reconstruction"))
+                .accessibilityIdentifier("cam.reconstruction.canvas")
+            }.frame(minHeight: 180, maxHeight: .infinity)
+            Picker(AureaText.t("trk_reconstruction"), selection: $panning) {
+                Text(AureaText.t("trk_orbit")).tag(false)
+                Text(AureaText.t("trk_pan")).tag(true)
+            }.pickerStyle(.segmented)
+            Slider(value: $zoom, in: 0.35...5).accessibilityLabel("Zoom")
+            let path = stride(from: 0, to: rows.count, by: 6).filter { rows[$0] == 1 }
+            if let first = path.first, let last = path.last, rows[last + 1] > rows[first + 1] {
+                let limits = Double(rows[first + 1])...Double(rows[last + 1])
+                Slider(value: Binding(get: { Double(model.status.playhead).clamped(to: limits) },
+                    set: { model.seek(toFrame: Int64($0.rounded())) }), in: limits)
+                    .accessibilityLabel(AureaText.t("trk_camera_frame"))
+            }
+            Toggle(AureaText.t("cam_multi_select"), isOn: $model.cameraMultiSelect)
+            if model.cameraSelectedCount > 0 {
+                HStack {
+                    Button(AureaText.t("cam_set_origin")) { model.calibrateCamera(0); revision += 1 }
+                    Button(AureaText.t("cam_set_ground")) { model.calibrateCamera(1); revision += 1 }.disabled(model.cameraSelectedCount < 3)
+                    Button(AureaText.t("cam_create_null_anchor")) { model.createTrackedObject(1); dismiss() }
+                }.frame(minHeight: 44)
+            }
+        }
+        .padding(16).background(AureaColors.editorPanel)
+        .task(id: "\(source):\(model.status.playhead):\(revision)") {
+            let engine = model.engine, frame = model.status.playhead
+            let data = await Task.detached { engine.cameraTrackReconstruction(source, frame: frame).map(\.floatValue) }.value
+            if !Task.isCancelled { rows = data }
+        }
+    }
+
+    private func project(_ i: Int, in size: CGSize) -> CGPoint {
+        let x = Double(rows[i + 2]), y = Double(rows[i + 3]), z = Double(rows[i + 4])
+        let a = yaw + (panning ? 0 : Double(drag.width) * 0.009)
+        let b = (pitch + (panning ? 0 : Double(drag.height) * 0.009)).clamped(to: -1.55...1.55)
+        let horizontal = cos(a)*x + sin(a)*z
+        let depth = -sin(a)*x + cos(a)*z
+        let vertical = cos(b)*y - sin(b)*depth
+        let scale = min(size.width, size.height)*0.31*CGFloat((zoom*pinch).clamped(to: 0.35...5))
+        return CGPoint(x: size.width/2 + pan.width + (panning ? drag.width : 0) + scale*CGFloat(horizontal),
+                       y: size.height/2 + pan.height + (panning ? drag.height : 0) + scale*CGFloat(vertical))
+    }
+
+    private func line(_ graphics: GraphicsContext, _ a: CGPoint, _ b: CGPoint, _ color: Color, _ width: CGFloat = 1) {
+        var path = Path()
+        path.move(to: a)
+        path.addLine(to: b)
+        graphics.stroke(path, with: .color(color), lineWidth: width)
+    }
+
+    private func select(_ at: CGPoint, in size: CGSize) {
+        func distance(_ i: Int) -> CGFloat {
+            let p = project(i, in: size)
+            return hypot(at.x - p.x, at.y - p.y)
+        }
+        guard let i = stride(from: 0, to: rows.count, by: 6).filter({ rows[$0] == 0 }).min(by: { distance($0) < distance($1) }),
+              distance(i) < 24 else { return }
+        model.cameraSelectedCount = engineSelection(rows[i + 1])
+        model.refreshCameraTrackPoints()
+        revision += 1
+    }
+
+    private func engineSelection(_ id: Float) -> UInt32 {
+        model.engine.selectCameraTrackPoints([NSNumber(value: id)], operation: model.cameraMultiSelect ? 1 : 0)
+    }
+}
+
+private struct MotionCsvDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.commaSeparatedText]
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 
 struct CaptionWord: Codable, Identifiable {
@@ -673,7 +1027,19 @@ enum CaptionTranscriber {
 
 @MainActor
 struct CaptionsPanel: View {
+    @State private var communityOpen = false
     @EnvironmentObject private var model: AureaModel
+    @State private var capTab = 0
+    @State private var showTranscript = false
+    @State private var presetsOnBlocks = false
+    @State private var savePresetOpen = false
+    @State private var presetName = ""
+    @State private var personalPresets: [CaptionLocalPreset] = []
+    /// Estilo: faixa toda (falso) ou só as legendas escolhidas na aba Legendas.
+    @State private var styleOnChosen = false
+    @State private var minDurationSec: Float = 0.8
+    @State private var gapFrames = 0
+    @State private var breakOnSentence = false
     @State private var words: [CaptionWord] = []
     @State private var sourcePath = ""
     @State private var transcriptSource: String?
@@ -696,6 +1062,7 @@ struct CaptionsPanel: View {
     @State private var captionCount = 0
     @State private var mode = 0
     @State private var style = 2
+    @State private var motion = 0
     @State private var maxWords = 4
     @State private var maxChars = 18
     @State private var maxLines = 2
@@ -717,32 +1084,53 @@ struct CaptionsPanel: View {
     private var path: String { model.engine.layerMediaPath(id) }
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: AureaText.t("panel_legendas"), onBack: { model.panel = .none })
+            PanelHeader(title: AureaText.t("caption_star_title"), onBack: { model.panel = .none })
+            if model.primarySelection != nil && ([1, 3].contains(model.selectedLayer?.kind ?? 0) || captionTrack != nil) {
+                captionTabs
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if model.primarySelection == nil || (![1, 3].contains(model.selectedLayer?.kind ?? 0) && captionTrack == nil) {
                         Text(AureaText.t("sh_add_captions_need_speech")).font(.aurea(size: 13))
-                        ForEach(model.layers.filter { $0.kind == 1 || $0.kind == 3 }) { layer in
+                        let tracks = Set(model.captionTracks.map(\.layer))
+                        ForEach(model.editingLayers.filter { tracks.contains($0.id) || $0.kind == 1 || $0.kind == 3 }) { layer in
                             CaptionAction(label: layer.name) {
                                 model.select(layerId: layer.id)
                                 model.panel = .captions
                             }
                         }
                     } else { controls }
-                    // 0.4.1: a lista de palavras só com "Mais opções" aberto.
-                    if moreOptions {
-                        ForEach(0..<((words.count + 23) / 24), id: \.self) { chunk in
-                            transcriptChunk(chunk)
-                        }
-                    }
                     Spacer().frame(height: 24)
                 }.padding(.horizontal, 18).padding(.vertical, 10)
             }
         }.foregroundStyle(AureaColors.text).background(AureaColors.editorPanel)
         .onAppear { loadOptions() }
-        // 0.3.5: `.task(id:)` roda ao aparecer e a cada troca de camada com a view NOVA;
-        // o `onChange(of: id) { _ in open() }` lia o `id`/`path` antigos (legendas da camada anterior).
-        .task(id: id) { open(); loadTrackOptions() }
+        .task(id: id) {
+            communityOpen = false; showTranscript = false; presetsOnBlocks = false; capTab = 0
+            open(); loadTrackOptions()
+        }
+        .alert(AureaText.t("caption_star_save"), isPresented: $savePresetOpen) {
+            TextField(AureaText.t("edt_cp_name"), text: $presetName)
+                .accessibilityIdentifier("captions.preset.name")
+            Button(AureaText.t("edt_cp_save_private"), action: savePreset)
+                .disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button(AureaText.t("common_cancel"), role: .cancel) { }
+        }
+        .sheet(isPresented: $communityOpen) {
+            let project = model.projectGeneration
+            let target = captionTrack?.layer
+            NavigationStack {
+                HomeCommunityPresets(onUse: { bundle in
+                    guard model.projectGeneration == project, target == captionTrack?.layer, let target else { return }
+                    if model.engine.applyCaptionBundle(target, data: bundle) {
+                        model.refreshModel(force: true); loadTrackOptions(); communityOpen = false
+                    } else { error = AureaText.t("app_caption_preset_incompatible"); communityOpen = false }
+                })
+                .toolbar { ToolbarItem(placement: .cancellationAction) {
+                    Button(AureaText.t("common_close")) { communityOpen = false }
+                } }
+            }
+        }
         .fullScreenCover(isPresented: $fontsOpen) {
             FontBrowserView(onPick: { f in
                 let path = (f.imported || f.path.hasPrefix(AureaPaths.documents.path)) ? f.path : ""
@@ -761,87 +1149,265 @@ struct CaptionsPanel: View {
             importSRT(.success(url))
         }
     }
+    private var captionTabs: some View {
+        let tabs: [(Character, String, String)] = [
+            (CupertinoGlyph.CaptionsBubble, "fn_cap_tab_list", "list"),
+            (CupertinoGlyph.Paintbrush, "tx_tab_style", "style"),
+            (CupertinoGlyph.Gear, "caption_star_setup", "setup"),
+            (CupertinoGlyph.Sparkles, "home_presets_short", "presets"),
+        ]
+        return HStack(spacing: 4) {
+            ForEach(tabs.indices, id: \.self) { index in
+                let (glyph, key, identifier) = tabs[index]
+                let selected = capTab == index
+                let tint = selected ? AureaColors.accent : AureaColors.muted
+                Button { capTab = index } label: {
+                    VStack(spacing: 2) {
+                        CupertinoGlyph.text(glyph, size: 17, color: tint).accessibilityHidden(true)
+                        Text(AureaText.t(key)).font(.aurea(size: 11)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(tint)
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 48)
+                    .background(selected ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 10))
+                    .contentShape(Rectangle())
+                }.buttonStyle(AureaPressStyle()).accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("captions.tab.\(identifier)")
+            }
+        }.padding(.horizontal, 12).padding(.vertical, 4)
+    }
+
     private var controls: some View {
-        // 0.4.1: tela simplificada — estilo, idioma (um chip) e UM botão; depois de gerar,
-        // só posição, tamanho e dois interruptores. O resto fica em "Mais opções".
-        let idle = busy == nil
         return VStack(alignment: .leading, spacing: 0) {
-            if let captionTrack { CaptionBlockEditor(track: captionTrack) }
-            // 0.4.6: modelos prontos antes de gerar (e trocáveis depois, na hora).
-            label("cap046_templates")
-            CaptionTemplateRow(selected: templateId, enabled: idle) { applyTemplate($0) }
-            languageControls
+            // Estado do trabalho (vale em qualquer aba).
             if let busy {
                 note(busy, color: AureaColors.accent)
                 CaptionAction(label: AureaText.t("common_cancel")) { _ = model.engine.captionProgress(true); job?.cancel() }
             }
             if let error { note(error, color: AureaColors.danger) }
             if let notice { note(notice, color: AureaColors.muted) }
-            // O botão principal: gera (transcreve e cria) ou refaz.
+            switch capTab {
+            case 0: captionsTab
+            case 1: styleTab
+            case 2: createTab
+            default: presetsTab
+            }
+        }
+    }
+    private var captionsTab: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !words.isEmpty {
+                CaptionChips(options: [AureaText.t("fn_cap_tab_list"), AureaText.t("fn_cap_tab_transcript")],
+                             selected: showTranscript ? 1 : 0) { showTranscript = $0 == 1 }
+            }
+            if showTranscript && !words.isEmpty {
+                CaptionTranscriptView(words: words, fillers: fillers, struckOn: removeFillers, source: transcriptSource, busy: busy != nil,
+                                      onSeek: seek(to:), onEdit: { edit($0, text: $1) }, onReplace: replaceInTranscript, onCreate: createFromWords)
+            } else if let captionTrack {
+                CaptionAction(label: AureaText.t("caption_star_to_layers"), primary: true, enabled: busy == nil) {
+                    guard captionEdit(model, layer: captionTrack.layer, op: "to_layers", ids: []) else {
+                        error = AureaText.t("caption_star_to_layers_failed")
+                        return
+                    }
+                    model.captionSelection = []
+                    model.select(layerId: captionTrack.layer, openOptions: false)
+                    model.panel = .none
+                }
+                .accessibilityIdentifier("captions.convertToLayers")
+                CaptionListView(track: captionTrack, onOwnStyle: { styleOnChosen = true; capTab = 1 })
+            } else {
+                note(AureaText.t("cap053_no_captions"), color: AureaColors.muted)
+                CaptionAction(label: AureaText.t("panel_gerar_legendas"), primary: true, enabled: busy == nil) {
+                    if words.isEmpty { transcribe() } else { apply() }
+                }
+                CaptionAction(label: AureaText.t("cap053_import"), enabled: busy == nil, action: pickSRT)
+            }
+        }
+    }
+    /// CRIAR: transcrever e a janela "Criar legendas" (valem ao criar ou refazer).
+    private var createTab: some View {
+        let idle = busy == nil
+        return VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("cap053_transcribe_title")
+            languageControls
+            captionToggle("beta_translate_english", value: $translateEnglish).disabled(!idle)
             HStack(spacing: 8) {
-                CaptionAction(label: AureaText.t(captionCount > 0 ? "panel_transcrever_novo" : "panel_gerar_legendas"), primary: true, enabled: idle, action: transcribe)
-                if captionCount > 0 {
+                CaptionAction(label: AureaText.t(words.isEmpty ? "panel_gerar_legendas" : "panel_transcrever_novo"), primary: words.isEmpty, enabled: idle, action: transcribe)
+                CaptionAction(label: AureaText.t("cap053_import"), enabled: idle, action: pickSRT)
+            }.padding(.vertical, 8)
+            label("cap041_offline_model")
+            qualityControls
+            sectionTitle("cap053_create_title")
+            if mode == 0 { groupingControls }
+            label("cap053_min_duration")
+            let mins: [Float] = [0.5, 0.8, 1.2, 2]
+            CaptionChips(options: mins.map { AureaText.t("cap053_seconds", numeroPtBr($0, casas: 1)) },
+                         selected: mins.firstIndex { abs($0 - minDurationSec) < 0.01 } ?? -1) { minDurationSec = mins[$0] }
+            label("cap053_gap")
+            let gaps = [0, 2, 4, 8]
+            CaptionChips(options: gaps.map(String.init), selected: gaps.firstIndex(of: gapFrames) ?? -1) { gapFrames = gaps[$0] }
+            captionToggle("cap053_break_sentence", value: $breakOnSentence)
+            captionToggle("pn_caption_break_pauses", value: $breakOnPause)
+            captionToggle("pn_caption_remove_fillers", value: $removeFillers)
+            note(AureaText.t("cap053_create_note"), color: AureaColors.muted)
+            HStack(spacing: 8) {
+                if captionCount == 0 {
+                    CaptionAction(label: AureaText.t("pn_caption_create"), primary: true, enabled: !words.isEmpty && idle, action: apply)
+                } else {
+                    CaptionAction(label: AureaText.t("pn_caption_redo"), primary: true, enabled: !words.isEmpty && idle, action: apply)
                     CaptionAction(label: AureaText.t("pn_caption_remove_n", captionCount), enabled: idle) {
                         model.engine.removeCaptions(id); model.refreshModel(force: true)
-                        captionCount = Int(model.engine.captionCount(id))
+                        captionCount = Int(model.engine.captionCount(id)); model.captionSelection = []
                     }
                 }
             }.padding(.vertical, 8)
-            if captionCount == 0 && words.isEmpty {
-                Button(action: pickSRT) {
-                    Text(AureaText.t("panel_importar_legenda_srt")).font(.aurea(size: 13)).foregroundStyle(AureaColors.accent)
-                }.buttonStyle(AureaPressStyle()).disabled(!idle).padding(.vertical, 4)
+        }
+    }
+    private var styleTab: some View {
+        let chosen = model.captionSelection
+        let onChosen = styleOnChosen && !chosen.isEmpty && captionTrack != nil
+        let idle = busy == nil
+        return VStack(alignment: .leading, spacing: 0) {
+            if captionTrack != nil && !chosen.isEmpty {
+                label("cap053_apply_to")
+                CaptionChips(options: [AureaText.t("cap053_scope_track"), AureaText.t("cap053_scope_selected", chosen.count)],
+                             selected: onChosen ? 1 : 0) { styleOnChosen = $0 == 1 }
             }
-            // 0.4.6: posição, tamanho e aparência também antes de gerar; com a faixa pronta, na hora.
-            Group {
+            if onChosen, let captionTrack {
+                CaptionBlockStyleView(track: captionTrack, selected: chosen)
+            } else {
+                label("pn_caption_words_per_caption")
+                CaptionChips(options: (1...8).map(String.init), selected: mode == 1 ? 0 : maxWords - 1,
+                             enabled: { _ in idle }) { setWordsPerBlock($0 + 1) }
+                savePresetButton
+                label("caption_star_motion")
+                CaptionChips(options: ["caption_star_cut", "pn_caption_style_highlight", "edt_tp_pop"].map { AureaText.t($0) },
+                             selected: style == 5 ? 2 : highlight ? 1 : 0, enabled: { _ in idle }) { index in
+                    style = [0, 2, 5][index]; motion = 0; highlight = index != 0; customized()
+                }
+                CaptionAction(label: AureaText.t("caption_star_impact"), enabled: idle) { applyTemplate("comic") }
+                captionToggle("pn_caption_highlight_word", value: live($highlight))
+                captionToggle("pn_caption_uppercase", value: live($uppercase))
+                CaptionCustomizeView(look: $look, highlight: highlight, preview: preview, openFonts: { fontsOpen = true }, onChange: customized, startOpen: true)
+                sectionTitle("cap053_text_box")
+                CaptionTextBoxView(look: $look, onChange: customized)
+                sectionTitle("cap053_position")
                 label("pn_caption_screen_height")
                 CaptionChips(options: ["pn_caption_pos_top", "pn_caption_pos_middle", "pn_caption_pos_bottom"].map { AureaText.t($0) },
                     selected: [Float(0.2), 0.5, 0.78].firstIndex(where: { abs($0 - posY) < 0.01 }) ?? -1) { posY = [0.2, 0.5, 0.78][$0]; pushLive() }
                 label("panel_tamanho")
                 CaptionChips(options: ["pn_size_small_short", "pn_size_medium_short", "pn_size_large_short"].map { AureaText.t($0) },
                     selected: [Float(0.045), 0.065, 0.09].firstIndex(where: { abs($0 - size) < 0.001 }) ?? -1) { size = [0.045, 0.065, 0.09][$0]; pushLive() }
-                captionToggle("pn_caption_highlight_word", value: live($highlight))
-                captionToggle("pn_caption_uppercase", value: live($uppercase))
-                CaptionCustomizeView(look: $look, highlight: highlight, preview: preview, openFonts: { fontsOpen = true }, onChange: customized)
-                if !words.isEmpty && captionCount == 0 {
-                    CaptionAction(label: AureaText.t("pn_caption_create"), primary: true, enabled: idle, action: apply).padding(.vertical, 6)
-                }
-            }
-            // Mais opções (fechado): agrupamento, quebras, vícios, tradução, modelo do aparelho.
-            Button { moreOptions.toggle() } label: {
-                HStack {
-                    Text(AureaText.t("cap041_more_options")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(moreOptions ? "▴" : "▾").font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                }.frame(minHeight: 48).contentShape(Rectangle())
-            }.buttonStyle(AureaPressStyle())
-            .accessibilityAddTraits(moreOptions ? .isSelected : [])
-            if moreOptions {
-                label("pn_caption")
-                CaptionChips(options: [AureaText.t("pn_caption_grouped"), AureaText.t("pn_caption_one_per_word")], selected: mode) { mode = $0 }
-                if mode == 0 { groupingControls }
-                captionToggle("pn_caption_break_pauses", value: $breakOnPause)
-                captionToggle("pn_caption_remove_fillers", value: $removeFillers)
-                Toggle(AureaText.t("beta_translate_english"), isOn: $translateEnglish)
-                    .frame(minHeight: 44).disabled(!idle)
-                label("cap041_offline_model")
-                qualityControls
-                if captionCount > 0 {
-                    CaptionAction(label: AureaText.t("pn_caption_redo"), enabled: !words.isEmpty && idle, action: apply).padding(.vertical, 6)
-                }
-                if captionCount == 0 && !words.isEmpty {
-                    CaptionAction(label: AureaText.t("panel_importar_legenda_srt"), enabled: idle, action: pickSRT).padding(.vertical, 6)
-                }
-                if !words.isEmpty {
-                    Text(transcriptSource.map { AureaText.plural("pn_caption_transcript_source", words.count, $0, words.count) }
-                        ?? AureaText.plural("pn_caption_transcript", words.count, words.count))
-                        .font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted).padding(.top, 8)
-                }
             }
         }
     }
+
+    private var presetsTab: some View {
+        let chosen = model.captionSelection
+        let onBlocks = presetsOnBlocks && !chosen.isEmpty && captionTrack != nil
+        return VStack(alignment: .leading, spacing: 8) {
+            label("cap046_templates")
+            if !chosen.isEmpty {
+                CaptionChips(options: [AureaText.t("cap053_scope_track"), AureaText.t("cap053_scope_selected", chosen.count)],
+                             selected: onBlocks ? 1 : 0) { presetsOnBlocks = $0 == 1 }
+            }
+            CaptionTemplateRow(selected: onBlocks ? nil : templateId, enabled: busy == nil) { template in
+                if onBlocks, let track = captionTrack {
+                    let base = track.segments.first { chosen.contains($0.id) }?.look ?? model.engine.captionOptions(track.layer)
+                    let options = model.engine.captionOptions(base, withTemplate: template)
+                    error = captionEdit(model, layer: track.layer, op: "look", ids: Array(chosen), fields: ["options": options])
+                        ? nil : AureaText.t("ios_caption_edit_invalid")
+                } else { applyTemplate(template) }
+            }
+            sectionTitle("edt_cp_tab_mine")
+            savePresetButton
+            if personalPresets.isEmpty {
+                note(AureaText.t("caption_star_empty_presets"), color: AureaColors.muted)
+            }
+            ForEach(personalPresets) { preset in
+                CaptionAction(label: preset.name, enabled: busy == nil && captionTrack != nil) {
+                    guard let track = captionTrack else { return }
+                    if model.engine.applyCaptionBundle(track.layer, data: preset.bundle) {
+                        error = nil; model.captionSelection = []
+                        model.refreshModel(force: true); loadTrackOptions()
+                    } else { error = AureaText.t("app_caption_preset_incompatible") }
+                }
+            }
+            CaptionAction(label: AureaText.t("home_community_title"), enabled: busy == nil && captionTrack != nil) {
+                communityOpen = true
+            }
+        }.task {
+            personalPresets = await Task.detached(priority: .utility) { CaptionLocalPreset.list() }.value
+        }
+    }
+
+    private var savePresetButton: some View {
+        CaptionAction(label: AureaText.t("caption_star_save"), enabled: busy == nil && captionTrack != nil) {
+            presetName = ""; savePresetOpen = true
+        }
+    }
+
+    private func savePreset() {
+        guard let track = captionTrack else { return }
+        let name = String(presetName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        guard !name.isEmpty else { return }
+        let project = model.projectGeneration
+        let bundle = model.engine.saveCaptionBundle(track.layer, name: name)
+        Task {
+            do {
+                let presets = try await Task.detached(priority: .utility) {
+                    try CaptionLocalPreset.save(bundle)
+                    return CaptionLocalPreset.list()
+                }.value
+                guard model.projectGeneration == project else { return }
+                error = nil; personalPresets = presets; capTab = 3
+            } catch {
+                guard model.projectGeneration == project else { return }
+                self.error = AureaText.t("caption_star_save_failed")
+            }
+        }
+    }
+
+    private func setWordsPerBlock(_ count: Int) {
+        guard busy == nil else { return }
+        if let track = captionTrack {
+            guard captionEdit(model, layer: track.layer, op: "layout", ids: [], fields: ["words": count]) else {
+                error = AureaText.t("caption_star_reflow_failed")
+                return
+            }
+            model.captionSelection = []
+            loadTrackOptions()
+        } else {
+            mode = count == 1 ? 1 : 0
+            maxWords = count
+        }
+        error = nil
+    }
+    private func sectionTitle(_ key: String) -> some View {
+        Text(AureaText.t(key)).font(.aurea(size: 15, weight: .bold)).foregroundStyle(AureaColors.text).padding(.top, 10).accessibilityAddTraits(.isHeader)
+    }
+    /// O motor resolve o tempo da mídia com velocidade, reverso e remapeamento.
+    private func seek(to word: CaptionWord) {
+        let frame = model.engine.captionWordFrame(id, seconds: word.start)
+        if frame >= 0 { model.seek(toFrame: frame) }
+    }
+    /// Buscar e substituir na transcrição (o tempo das palavras fica).
+    private func replaceInTranscript(_ find: String, _ with: String, _ exact: Bool) -> Int {
+        let (next, n) = CaptionWorkspace.replaceWords(words, find: find, replacement: with, matchCase: exact)
+        guard n > 0 else { return 0 }
+        setWords(next, from: transcriptSource); persist()
+        return n
+    }
+    /// Legendas só do trecho: com a faixa pronta, o motor refaz os blocos que ele cobre; sem faixa, ela nasce com o trecho.
+    private func createFromWords(_ range: ClosedRange<Int>) {
+        guard busy == nil, !words.isEmpty else { return }
+        let r = max(0, range.lowerBound)...min(words.count - 1, range.upperBound)
+        let part = Array(words[r]).filter { !(removeFillers && fillers.contains($0.id)) }
+        guard !part.isEmpty else { return }
+        guard let track = captionTrack else { apply(only: part); return }
+        let list: [[String: Any]] = part.map { ["text": $0.word, "start": $0.start, "end": $0.end] }
+        error = captionEdit(model, layer: track.layer, op: "from_words", ids: [], fields: ["words": list]) ? nil : AureaText.t("cap053_selection_failed")
+    }
     private func pickSRT() {
-        DocumentImportPicker.present(types: [UTType(filenameExtension: "srt") ?? .plainText, .plainText, .data]) { urls in srtPick = urls?.first }
+        DocumentImportPicker.present(types: [UTType(filenameExtension: "srt") ?? .plainText, UTType(filenameExtension: "vtt") ?? .plainText, .plainText, .data]) { urls in srtPick = urls?.first }
     }
     /// 0.4.1: idioma da fala num chip só; tocar abre a lista.
     private var languageControls: some View {
@@ -893,12 +1459,10 @@ struct CaptionsPanel: View {
     }
     private var groupingControls: some View {
         VStack(alignment: .leading, spacing: 0) {
-            label("pn_caption_words_per_caption")
-            CaptionChips(options: (1...6).map(String.init), selected: maxWords - 1) { maxWords = $0 + 1 }
-            label("pn_caption_chars_per_line")
-            CaptionChips(options: ["12", "18", "24", "32"], selected: [12, 18, 24, 32].firstIndex(of: maxChars) ?? -1) { maxChars = [12, 18, 24, 32][$0] }
             label("pn_caption_lines")
-            CaptionChips(options: ["1", "2", "3"], selected: maxLines - 1) { maxLines = $0 + 1 }
+            CaptionChips(options: ["1", "2"], selected: maxLines - 1) { maxLines = $0 + 1 }
+            label("pn_caption_chars_per_line")
+            CaptionChips(options: ["12", "18", "24", "32", "42"], selected: [12, 18, 24, 32, 42].firstIndex(of: maxChars) ?? -1) { maxChars = [12, 18, 24, 32, 42][$0] }
         }
     }
     private func label(_ key: String) -> some View {
@@ -913,26 +1477,6 @@ struct CaptionsPanel: View {
             AureaToggle(checked: value.wrappedValue, onCheckedChange: { value.wrappedValue = $0 })
         }.frame(height: 44)
     }
-    private func transcriptChunk(_ chunk: Int) -> some View {
-        let lower = chunk * 24, upper = min(words.count, lower + 24)
-        let items = Array(words[lower..<upper])
-        return VStack(alignment: .leading, spacing: 0) {
-            AureaFlowLayout(hGap: 6, vGap: 6) {
-                ForEach(items) { word in
-                    let struck = removeFillers && fillers.contains(word.id)
-                    Button { editing = word.id } label: {
-                        Text(word.word).font(.aurea(size: 13)).strikethrough(struck)
-                            .foregroundStyle(struck ? AureaColors.muted : AureaColors.text)
-                            .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(editing == word.id ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 6))
-                    }.buttonStyle(AureaPressStyle())
-                }
-            }.padding(.bottom, 6)
-            if let editing, let word = items.first(where: { $0.id == editing }) {
-                CaptionWordEditor(word: word) { edit(word.id, text: $0) }.id(word.id).padding(.bottom, 8)
-            }
-        }
-    }
     private func open() {
         jobRevision = UUID()
         loading?.cancel(); job?.cancel(); busy = nil; error = nil; editing = nil
@@ -942,7 +1486,7 @@ struct CaptionsPanel: View {
         guard !source.isEmpty else { return }
         loading = Task {
             let cached = await Task.detached(priority: .userInitiated) { CaptionTranscriber.load(source) }.value
-            guard !Task.isCancelled, model.projectGeneration == project, model.primarySelection == sourceId, words.isEmpty else { return }
+            guard !Task.isCancelled, model.projectGeneration == project, id == sourceId, words.isEmpty else { return }
             setWords(cached, from: cached.isEmpty ? nil : AureaText.t("i18n_caption_source_cache"))
         }
     }
@@ -997,7 +1541,7 @@ struct CaptionsPanel: View {
                     guard let text = String(data: bytes, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
                     return engine.parseSRT(text).compactMap(CaptionWord.init)
                 }.value
-                guard !Task.isCancelled, jobRevision == revision, model.projectGeneration == project, model.primarySelection == sourceId else { return }
+                guard !Task.isCancelled, jobRevision == revision, model.projectGeneration == project, id == sourceId else { return }
                 if parsed.isEmpty { error = AureaText.t("ios_srt_unreadable"); return }
                 error = nil; setWords(parsed, from: "SRT"); persist()
             } catch { if !Task.isCancelled && jobRevision == revision { self.error = error.localizedDescription } }
@@ -1028,14 +1572,14 @@ struct CaptionsPanel: View {
                 }
                 try Task.checkCancellation()
                 guard jobRevision == revision else { return }
-                guard model.projectGeneration == project, model.primarySelection == sourceId else { busy = nil; return }
+                guard model.projectGeneration == project, id == sourceId else { busy = nil; return }
                 busy = nil
                 if result.isEmpty { error = AureaText.t("app_caption_no_speech"); return }
                 setWords(result, from: AureaText.t("cap041_cloud_source")); persist(); apply()
             } catch {
                 guard jobRevision == revision else { return }
                 busy = nil
-                guard !Task.isCancelled, model.projectGeneration == project, model.primarySelection == sourceId else { return }
+                guard !Task.isCancelled, model.projectGeneration == project, id == sourceId else { return }
                 notice = AureaText.t("cap041_cloud_fallback")
                 transcribeOnDevice()
             }
@@ -1082,7 +1626,7 @@ struct CaptionsPanel: View {
                 } onCancel: { _ = engine.captionProgress(true) }
                 try Task.checkCancellation()
                 guard jobRevision == revision else { return }
-                guard model.projectGeneration == project, model.primarySelection == sourceId else { busy = nil; return }
+                guard model.projectGeneration == project, id == sourceId else { busy = nil; return }
                 setWords(result, from: AureaText.t("i18n_caption_source_whisper")); busy = nil; persist(); apply()
             } catch {
                 if jobRevision == revision {
@@ -1092,13 +1636,16 @@ struct CaptionsPanel: View {
             }
         }
     }
-    private func apply() {
-        guard busy == nil, !words.isEmpty else { return }
-        guard words.allSatisfy({ $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.end > $0.start && !$0.word.isEmpty }) else {
+    private func apply() { apply(only: nil) }
+    /// Cria (ou refaz) a faixa; `only` = só um trecho da transcrição (a faixa nasce com ele).
+    private func apply(only: [CaptionWord]?) {
+        let source = only ?? words
+        guard busy == nil, !source.isEmpty else { return }
+        guard source.allSatisfy({ $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.end > $0.start && !$0.word.isEmpty }) else {
             error = AureaText.t("ios_check_word_times"); return
         }
-        persist(); model.captionOptions = options; busy = AureaText.t("ios_creating_captions"); error = nil
-        let sourceId = id, engine = model.engine, snapshot = words.map(\.native), settings = optionsJSON, project = model.projectGeneration
+        persist(); model.captionOptions = options; busy = AureaText.t("ios_creating_captions"); error = nil; model.captionSelection = []
+        let sourceId = id, engine = model.engine, snapshot = source.map(\.native), settings = optionsJSON, project = model.projectGeneration
         let operation = model.beginProjectOperation()
         let revision = UUID(); jobRevision = revision
         job = Task {
@@ -1111,13 +1658,13 @@ struct CaptionsPanel: View {
             }.value
             guard !Task.isCancelled, jobRevision == revision, model.projectGeneration == project else { return }
             model.refreshModel(force: true)
-            guard model.primarySelection == sourceId else { busy = nil; return }
+            guard id == sourceId else { busy = nil; return }
             busy = nil; error = result.isEmpty ? nil : AureaEngineText.sentence(result); captionCount = Int(engine.captionCount(sourceId))
         }
     }
     private var options: [String: NSNumber] {
         var result = model.captionOptions
-        result.merge(["mode": NSNumber(value: mode), "style": NSNumber(value: style), "maxWords": NSNumber(value: maxWords),
+        result.merge(["mode": NSNumber(value: mode), "style": NSNumber(value: style), "motion": NSNumber(value: motion), "maxWords": NSNumber(value: maxWords),
             "maxChars": NSNumber(value: maxChars), "maxLines": NSNumber(value: maxLines), "highlight": NSNumber(value: highlight),
             "uppercase": NSNumber(value: uppercase), "breakOnPause": NSNumber(value: breakOnPause), "removeFillers": NSNumber(value: removeFillers),
             "posY": NSNumber(value: posY), "sizeFrac": NSNumber(value: size)]) { _, fresh in fresh }
@@ -1126,6 +1673,7 @@ struct CaptionsPanel: View {
     private func loadOptions() {
         let v = model.captionOptions
         mode = (v["mode"]?.intValue ?? 0).clamped(to: 0...1); style = (v["style"]?.intValue ?? 2).clamped(to: 0...7)
+        motion = v["motion"]?.intValue ?? 0
         maxWords = (v["maxWords"]?.intValue ?? 4).clamped(to: 1...12); maxChars = (v["maxChars"]?.intValue ?? 18).clamped(to: 6...60); maxLines = (v["maxLines"]?.intValue ?? 2).clamped(to: 1...4)
         highlight = v["highlight"]?.boolValue ?? true; uppercase = v["uppercase"]?.boolValue ?? false
         breakOnPause = v["breakOnPause"]?.boolValue ?? true; removeFillers = v["removeFillers"]?.boolValue ?? true
@@ -1137,9 +1685,10 @@ struct CaptionsPanel: View {
 
     /// O bloco "caption" do preset (presets::caption_options_json): a forma que o motor lê.
     private var optionsJSON: String {
-        var dict: [String: Any] = ["mode": mode, "style": style, "maxWords": maxWords, "maxChars": maxChars, "maxLines": maxLines,
+        var dict: [String: Any] = ["mode": mode, "style": style, "motion": motion, "maxWords": maxWords, "maxChars": maxChars, "maxLines": maxLines,
             "highlight": highlight, "uppercase": uppercase, "breakOnPause": breakOnPause, "removeFillers": removeFillers,
-            "pauseSec": Double(model.captionOptions["pauseSec"]?.floatValue ?? 0.6), "posY": Double(posY), "sizeFrac": Double(size)]
+            "pauseSec": Double(model.captionOptions["pauseSec"]?.floatValue ?? 0.6), "posY": Double(posY), "sizeFrac": Double(size),
+            "minDurationSec": Double(minDurationSec), "gapFrames": gapFrames, "breakOnSentence": breakOnSentence]
         dict.merge(look.dictionary) { _, fresh in fresh }
         guard let data = try? JSONSerialization.data(withJSONObject: dict), let text = String(data: data, encoding: .utf8) else { return "{}" }
         return text
@@ -1149,11 +1698,15 @@ struct CaptionsPanel: View {
         func int(_ k: String, _ d: Int) -> Int { (v[k] as? NSNumber)?.intValue ?? d }
         func bool(_ k: String, _ d: Bool) -> Bool { (v[k] as? NSNumber)?.boolValue ?? d }
         mode = int("mode", mode).clamped(to: 0...1); style = int("style", style).clamped(to: 0...7)
+        motion = int("motion", 0)
         maxWords = int("maxWords", maxWords).clamped(to: 1...12); maxChars = int("maxChars", maxChars).clamped(to: 6...60)
         maxLines = int("maxLines", maxLines).clamped(to: 1...4)
         highlight = bool("highlight", highlight); uppercase = bool("uppercase", uppercase); breakOnPause = bool("breakOnPause", breakOnPause)
         posY = ((v["posY"] as? NSNumber)?.floatValue ?? posY).clamped(to: 0.1...0.9)
         size = ((v["sizeFrac"] as? NSNumber)?.floatValue ?? size).clamped(to: 0.02...0.15)
+        minDurationSec = ((v["minDurationSec"] as? NSNumber)?.floatValue ?? minDurationSec).clamped(to: 0.1...10)
+        gapFrames = int("gapFrames", gapFrames).clamped(to: 0...600)
+        breakOnSentence = bool("breakOnSentence", breakOnSentence)
         look = CaptionLook(dictionary: v, fallback: look)
     }
     /// Amostra da aparência atual (estilo + personalização).
@@ -1184,9 +1737,49 @@ struct CaptionsPanel: View {
     }
 }
 
+private struct CaptionLocalPreset: Identifiable, Sendable {
+    let id: String
+    let name: String
+    let bundle: String
+
+    private static var directory: URL {
+        AureaPaths.documents.appendingPathComponent("caption-presets/mine", isDirectory: true)
+    }
+
+    static func save(_ bundle: String) throws {
+        let data = Data(bundle.utf8)
+        guard data.count <= 128 * 1024,
+              var options = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              options["schema"] as? Int == 1 else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
+        options["reflowWords"] = true
+        let saved = try JSONSerialization.data(withJSONObject: options)
+        guard saved.count <= 128 * 1024 else { throw CocoaError(.fileWriteOutOfSpace) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try saved.write(to: directory.appendingPathComponent(UUID().uuidString + ".json"), options: .atomic)
+    }
+
+    static func list() -> [Self] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return urls.filter { $0.pathExtension == "json" }.compactMap { url in
+            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 128 * 1024,
+                  let data = try? Data(contentsOf: url), let options = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let name = options["name"] as? String else { return nil }
+            return Self(id: url.lastPathComponent, name: name, bundle: String(decoding: data, as: UTF8.self))
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
 /// 0.4.6: aparência própria da legenda (espelha text::CaptionOptions; bits iguais a kCaptionLook*).
 struct CaptionLook: Equatable {
     static let font = 1, fill = 2, stroke = 4, box = 8, shadow = 16
+    /// 0.5.3: alinhamento e entrelinha (text::kCaptionLookLayout).
+    static let layout = 32
+    var align = 1
+    var lineSpacing: Float = 1.15
+    var boxPadding: Float = 0.3
+    var boxRadius: Float = 0.25
+    var shadowColor: [Float] = [0, 0, 0, 0.6]
+    var shadowBlur: Float = 0.12
     /// Última aparência usada (o painel volta com ela).
     @MainActor static var draft: String?
     var bits = 0
@@ -1207,7 +1800,9 @@ struct CaptionLook: Equatable {
         func c(_ v: [Float]) -> [Double] { (0..<4).map { Double(v.indices.contains($0) ? v[$0] : 1).clamped(to: 0...1) } }
         return ["look": bits, "fontFamily": fontFamily, "fontWeight": fontWeight, "fontItalic": fontItalic, "fontPath": fontPath,
                 "fill": c(fillColor), "stroke": c(strokeColor), "strokeFrac": Double(strokeFrac), "box": boxOn, "boxColor": c(boxColor),
-                "shadow": shadowOn, "highlightColor": c(highlightColor)]
+                "shadow": shadowOn, "highlightColor": c(highlightColor),
+                "align": align, "lineSpacing": Double(lineSpacing), "boxPadding": Double(boxPadding), "boxRadius": Double(boxRadius),
+                "shadowColor": c(shadowColor), "shadowBlur": Double(shadowBlur)]
     }
     init() {}
     init(dictionary v: [String: Any], fallback: CaptionLook) {
@@ -1226,11 +1821,18 @@ struct CaptionLook: Equatable {
         boxOn = (v["box"] as? NSNumber)?.boolValue ?? boxOn; boxColor = color("boxColor", boxColor)
         shadowOn = (v["shadow"] as? NSNumber)?.boolValue ?? shadowOn
         highlightColor = color("highlightColor", highlightColor)
+        align = ((v["align"] as? NSNumber)?.intValue ?? align).clamped(to: 0...2)
+        lineSpacing = (v["lineSpacing"] as? NSNumber)?.floatValue ?? lineSpacing
+        boxPadding = (v["boxPadding"] as? NSNumber)?.floatValue ?? boxPadding
+        boxRadius = (v["boxRadius"] as? NSNumber)?.floatValue ?? boxRadius
+        shadowColor = color("shadowColor", shadowColor)
+        shadowBlur = (v["shadowBlur"] as? NSNumber)?.floatValue ?? shadowBlur
     }
 }
 
 /// Aparência resolvida pelo motor (presets::caption_preview_json), para desenhar a amostra.
 struct CaptionPreview: Equatable {
+    var fontFamily = ""
     var weight = 700, italic = false, fill: [Float] = [1, 1, 1, 1], stroke: [Float] = [0, 0, 0, 1], strokeFrac: Float = 0
     var box = false, boxColor: [Float] = [0, 0, 0, 0.7], shadow = false, shadowColor: [Float] = [0, 0, 0, 0.6], glow = false
     var highlight = false, highlightColor: [Float] = [1, 1, 1, 1], uppercase = false
@@ -1240,6 +1842,7 @@ struct CaptionPreview: Equatable {
     }
     init(dictionary v: [String: Any]) {
         func c(_ k: String, _ d: [Float]) -> [Float] { (v[k] as? [NSNumber]).map { $0.prefix(4).map(\.floatValue) } ?? d }
+        fontFamily = v["fontFamily"] as? String ?? ""
         weight = (v["weight"] as? NSNumber)?.intValue ?? 700; italic = (v["italic"] as? NSNumber)?.boolValue ?? false
         fill = c("fill", fill); stroke = c("stroke", stroke); strokeFrac = (v["strokeFrac"] as? NSNumber)?.floatValue ?? 0
         box = (v["box"] as? NSNumber)?.boolValue ?? false; boxColor = c("boxColor", boxColor)
@@ -1259,32 +1862,64 @@ struct CaptionSampleView: View {
     let preview: CaptionPreview
     let text: String
     let size: CGFloat
+    var activeWord: Int? = nil
+    var cumulative = false
+    var visibleCharacters: Int? = nil
+    var wordScale: CGFloat = 1
     var body: some View {
         let shown = preview.uppercase ? text.uppercased() : text
-        let split = shown.lastIndex(of: " ").map { shown.index(after: $0) } ?? shown.index(before: shown.endIndex)
+        let split = shown.lastIndex(of: " ").map { shown.index(after: $0) }
+            ?? (shown.isEmpty ? shown.endIndex : shown.index(before: shown.endIndex))
         let fill = preview.fill.color
         let accent = preview.highlight ? preview.highlightColor.color : fill
-        // `Font.italic(_:)` com argumento é só do iOS 26; o `.italic()` sem argumento vale no 16.
-        let upright = Font.system(size: size, weight: Self.weight(preview.weight))
-        let font = preview.italic ? upright.italic() : upright
-        let styled = Text(String(shown[..<split])).foregroundColor(fill) + Text(String(shown[split...])).foregroundColor(accent)
+        let styled = highlightedText(shown, split: split, fill: fill, accent: accent)
         let width = size * CGFloat(preview.strokeFrac)
         return ZStack {
             if width > 0.3 {
                 // Contorno: a mesma linha deslocada em oito direções, na cor do contorno.
+                let outline = highlightedText(shown, split: split, fill: preview.stroke.color, accent: preview.stroke.color)
                 ForEach(0..<8, id: \.self) { i in
                     let a = Double(i) * .pi / 4
-                    Text(shown).font(font).foregroundColor(preview.stroke.color)
-                        .offset(x: cos(a) * width, y: sin(a) * width)
+                    outline.offset(x: cos(a) * width, y: sin(a) * width)
                 }
             }
-            styled.font(font)
+            styled
                 .shadow(color: preview.shadow ? preview.shadowColor.color : .clear,
                         radius: preview.glow ? size * 0.4 : size * 0.12, x: 0, y: preview.glow ? 0 : size * 0.08)
         }
         .lineLimit(1)
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(preview.box ? preview.boxColor.color : .clear, in: RoundedRectangle(cornerRadius: 6))
+    }
+    private func font(_ pointSize: CGFloat) -> Font {
+        let design: Font.Design
+        switch preview.fontFamily {
+        case "serif": design = .serif
+        case "monospace": design = .monospaced
+        default: design = .default
+        }
+        let upright = Font.system(size: pointSize, weight: Self.weight(preview.weight), design: design)
+        return preview.italic ? upright.italic() : upright
+    }
+
+    private func highlightedText(_ shown: String, split: String.Index, fill: Color, accent: Color) -> Text {
+        guard let activeWord else {
+            return Text(String(shown[..<split])).font(font(size)).foregroundColor(fill)
+                + Text(String(shown[split...])).font(font(size)).foregroundColor(accent)
+        }
+        var offset = 0
+        return shown.split(separator: " ", omittingEmptySubsequences: false).enumerated().reduce(Text("")) { result, item in
+            let (index, word) = item
+            if index > 0 { offset += 1 }
+            let count = (visibleCharacters.map { $0 - offset } ?? word.count).clamped(to: 0...word.count)
+            offset += word.count
+            let color = index == activeWord || (cumulative && index <= activeWord) ? accent : fill
+            let wordFont = font(index == activeWord ? size * wordScale : size)
+            let gap = index == 0 ? Text("") : Text(" ").font(font(size))
+            let visible = Text(String(word.prefix(count))).font(wordFont).foregroundColor(color)
+            let hidden = Text(String(word.dropFirst(count))).font(wordFont).foregroundColor(.clear)
+            return result + gap + visible + hidden
+        }
     }
     static func weight(_ w: Int) -> Font.Weight {
         switch w { case ..<250: return .thin; case ..<350: return .light; case ..<450: return .regular; case ..<550: return .medium
@@ -1293,21 +1928,60 @@ struct CaptionSampleView: View {
 }
 
 /// Nome de cada modelo do motor (o id é estável; o texto, do idioma do app).
+struct CaptionTemplateMotion {
+    let entry: String, words: String, layout: String
+    let enterMs: Int, exitMs: Int, groupSize: Int
+    let enterPoses: [Double], exitPoses: [Double]
+
+    init(dictionary: [String: Any]) {
+        entry = dictionary["entry"] as? String ?? ""
+        words = dictionary["words"] as? String ?? ""
+        layout = dictionary["layout"] as? String ?? "inline"
+        enterMs = ((dictionary["enterMs"] as? NSNumber)?.intValue ?? 0).clamped(to: 0...1000)
+        exitMs = ((dictionary["exitMs"] as? NSNumber)?.intValue ?? 0).clamped(to: 0...1000)
+        groupSize = ((dictionary["groupSize"] as? NSNumber)?.intValue ?? 3).clamped(to: 1...6)
+        func poses(_ key: String) -> [Double] {
+            guard let list = dictionary[key] as? [NSNumber], list.count == 45 else { return [] }
+            let values = list.map(\.doubleValue)
+            return values.allSatisfy(\.isFinite) ? values : []
+        }
+        enterPoses = poses("enterPoses")
+        exitPoses = poses("exitPoses")
+    }
+}
+
+struct CaptionTemplateItem: Identifiable {
+    let id: String
+    let preview: CaptionPreview
+    let name: String
+    let motion: CaptionTemplateMotion?
+
+    var label: String {
+        if let localized = CaptionTemplates.names[id] { return AureaText.t(localized) }
+        return name.isEmpty ? AureaText.t("panel_estilo") : name
+    }
+}
+
 enum CaptionTemplates {
     static let names: [String: String] = [
         "highlight": "pn_caption_style_highlight", "classic": "pn_caption_style_classic", "box": "panel_caixa",
-        "neon": "pn_caption_style_neon", "karaoke": "pn_karaoke", "pop": "pn_pop", "soft": "pack_text_4", "glow": "pack_text_5",
+        "neon": "pn_caption_style_neon", "karaoke": "pn_karaoke", "pop": "edt_tp_pop", "soft": "pack_text_4", "glow": "pack_text_5",
         "gold": "cap046_tpl_gold", "bubble": "cap046_tpl_bubble", "mint": "cap046_tpl_mint",
         "comic": "cap046_tpl_comic", "tag": "cap046_tpl_tag", "minimal": "cap046_tpl_minimal",
+        "news": "cap053_tpl_news", "cinema": "cap053_tpl_cinema",
+        "signal": "cap_auto_tpl_signal", "paper": "cap_auto_tpl_paper",
+        "midnight": "cap_auto_tpl_midnight", "impact": "cap_auto_tpl_impact",
+        "rose_karaoke": "cap_auto_tpl_rose_karaoke", "editorial": "cap_auto_tpl_editorial",
     ]
-    @MainActor static var cached: [(id: String, preview: CaptionPreview)]?
-    @MainActor static func list(_ engine: AureaEngine) -> [(id: String, preview: CaptionPreview)] {
+    @MainActor static var cached: [CaptionTemplateItem]?
+    @MainActor static func list(_ engine: AureaEngine) -> [CaptionTemplateItem] {
         if let cached { return cached }
         guard let data = engine.captionTemplates().data(using: .utf8),
               let array = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
-        let list = array.compactMap { o -> (id: String, preview: CaptionPreview)? in
+        let list = array.compactMap { o -> CaptionTemplateItem? in
             guard let id = o["id"] as? String, let p = o["preview"] as? [String: Any] else { return nil }
-            return (id, CaptionPreview(dictionary: p))
+            let motion = (o["motion"] as? [String: Any]).map(CaptionTemplateMotion.init(dictionary:))
+            return CaptionTemplateItem(id: id, preview: CaptionPreview(dictionary: p), name: o["name"] as? String ?? "", motion: motion)
         }
         cached = list
         return list
@@ -1325,7 +1999,7 @@ struct CaptionTemplateRow: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(CaptionTemplates.list(model.engine), id: \.id) { t in
-                    let name = AureaText.t(CaptionTemplates.names[t.id] ?? "panel_estilo")
+                    let name = t.label
                     let on = selected == t.id
                     Button { onPick(t.id) } label: {
                         VStack(spacing: 6) {
@@ -1354,7 +2028,10 @@ struct CaptionCustomizeView: View {
     let preview: CaptionPreview?
     let openFonts: () -> Void
     let onChange: () -> Void
-    @State private var open = false
+    /// 0.5.3: a aba Estilo abre já aberto (tudo editável à vista).
+    var startOpen = false
+    @State private var opened: Bool?
+    private var open: Bool { opened ?? startOpen }
     private static let swatches: [(UInt32, String)] = [
         (0xFFFFFF, "cap046_color_white"), (0x000000, "cap046_color_black"), (0xFFE34D, "cap046_color_yellow"),
         (0xFFC23D, "cap046_color_gold"), (0xFF8A00, "cap046_color_orange"), (0xE5252A, "cap046_color_red"),
@@ -1368,7 +2045,7 @@ struct CaptionCustomizeView: View {
     var body: some View {
         let fromStyle = AureaText.t("cap046_from_style")
         VStack(alignment: .leading, spacing: 0) {
-            Button { open.toggle() } label: {
+            Button { opened = !open } label: {
                 HStack {
                     Text(AureaText.t("cap046_customize")).font(.aurea(size: 13, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
                     Text(open ? "▴" : "▾").font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
@@ -1458,7 +2135,7 @@ struct CaptionCustomizeView: View {
     }
 }
 
-private struct CaptionChips: View {
+struct CaptionChips: View {
     let options: [String]
     let selected: Int
     /// Rótulo para o VoiceOver (nome do idioma no idioma do app, motivo de estar desligada).
@@ -1490,7 +2167,7 @@ private struct CaptionChips: View {
     }
 }
 
-private struct CaptionAction: View {
+struct CaptionAction: View {
     let label: String
     var primary = false
     var enabled = true
@@ -1505,18 +2182,25 @@ private struct CaptionAction: View {
     }
 }
 
-private struct CaptionWordEditor: View {
+/// A palavra escolhida na Transcrição: corrigir (o tempo fica), tirar, ou começar um trecho a partir dela.
+struct CaptionWordEditor: View {
     let word: CaptionWord
     let onDone: (String) -> Void
+    var onExtend: (() -> Void)? = nil
     @State private var text = ""
     var body: some View {
-        HStack(spacing: 8) {
-            Text(numeroPtBr(Float(word.start), casas: 2) + " s").font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-            TextField("", text: $text).font(.aurea(size: 14)).foregroundStyle(AureaColors.text)
-                .tint(AureaColors.accent).padding(10).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
-                .submitLabel(.done).onSubmit { onDone(text) }
-            CaptionAction(label: AureaText.t("pn_ok"), primary: true) { onDone(text) }
-            CaptionAction(label: AureaText.t("pn_caption_delete_word")) { onDone("") }
-        }.padding(.top, 10).onAppear { text = word.word }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(ltrIsolado(numeroPtBr(Float(word.start), casas: 2) + " s")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                TextField("", text: $text).font(.aurea(size: 14)).foregroundStyle(AureaColors.text)
+                    .tint(AureaColors.accent).padding(10).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                    .submitLabel(.done).onSubmit { onDone(text) }
+            }
+            HStack(spacing: 6) {
+                CaptionAction(label: AureaText.t("pn_ok"), primary: true) { onDone(text) }
+                CaptionAction(label: AureaText.t("pn_caption_delete_word")) { onDone("") }
+                if let onExtend { CaptionAction(label: AureaText.t("cap053_select_from_here"), action: onExtend) }
+            }
+        }.padding(.top, 8).onAppear { text = word.word }
     }
 }

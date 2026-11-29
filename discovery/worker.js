@@ -14,7 +14,8 @@
 //
 //  As demais rotas moram nos módulos importados abaixo; cada um lista as suas
 //  no cabeçalho. Direitos pagos (entitlements.js):
-//    GET  /api/entitlements        Bearer <sessão>             → {products, checkedAt}
+//    GET  /api/entitlements        Bearer <sessão>             → {products, checkedAt, purchasable, expires}
+//    POST /api/entitlements/purchase  Bearer <sessão>          → compra/assinatura conferida na loja
 //    POST /api/admin/entitlements  Bearer <AUREA_ADMIN_SECRET> → concede/revoga por e-mail
 //    GET  /api/app-config?platform= android|ios                → {payload, signature} (assinada, appconfig.js)
 //    POST /api/admin/app-config    Bearer <AUREA_ADMIN_SECRET> → versão mínima, modo do Hyper, aviso
@@ -37,6 +38,9 @@ import { rotaDePaginas } from "./paginas.js";
 import { rotaDeTranscricao } from "./transcribe.js";
 
 export { CofreDeVideo } from "./cofre.js";
+// AureaMCP (docs/aureamcp/DESIGN.md): agentes de IA controlam o app da conta.
+import { rotaDoMcp } from "./mcp.js";
+export { AureaMcpRelay } from "./mcp_relay.js";
 
 const CHAVE = "atual";
 
@@ -88,6 +92,9 @@ async function handle(req, env, ctx, url) {
     // Política de privacidade e exclusão de conta (URLs públicas da Play/App Store).
     const pagina = rotaDePaginas(req, url);
     if (pagina) return pagina;
+    // AureaMCP: /mcp, /mcp/oauth/*, /.well-known/oauth-*, /api/mcp/*.
+    const mcp = await rotaDoMcp(req, env, ctx, url);
+    if (mcp) return mcp;
     const captions = await captionRoute(req, env, url);
     if (captions) return captions;
     const contas = await rotaDeContas(req, env, ctx, url);

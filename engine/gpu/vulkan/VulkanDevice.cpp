@@ -3,11 +3,16 @@
 // =============================================================================
 #include "VulkanBackend.hpp"
 #include "aurea/core/Log.hpp"
+#include "aurea/project/FileIO.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#if defined(__ANDROID__)
+#include <signal.h>
+#include <sys/system_properties.h>
+#endif
 #if !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -46,13 +51,260 @@ Backend::~Backend() { shutdown(); }
 u32 Backend::validation_errors() noexcept { return gValidationErrors.load(std::memory_order_relaxed); }
 u32 Backend::validation_warnings() noexcept { return gValidationWarnings.load(std::memory_order_relaxed); }
 
+// Dispositivo perdido durante um quadro de export sem fatia: vale para o resto
+// do processo (a recuperação reinicializa o MESMO backend) e, pelo arquivo no
+// diretório do cache, para as próximas aberturas do app neste aparelho/driver.
+namespace {
+std::atomic<bool> gExportSplitAfterLoss{false};
+bool read_whole(const std::string& path, std::vector<u8>& out) noexcept;
+} // namespace
+
 bool Backend::note_device_lost(VkResult r) noexcept {
     if (r == VK_ERROR_DEVICE_LOST) {
-        if (!deviceLost_) AUREA_LOG_ERROR("vulkan: dispositivo perdido");
+        if (!deviceLost_) {
+            AUREA_LOG_ERROR("vulkan: dispositivo perdido");
+            // 1.0.7.1: também com a fatia preventiva (8 passes): só o passe a
+            // passe já é o mais fino, e aí lembrar não muda nada.
+            if (lastSubmitted_ && lastSubmitted_->offscreen && passesPerCommandBuffer_ != 1) remember_export_loss();
+        }
         deviceLost_ = true;
         return true;
     }
     return false;
+}
+
+std::string Backend::export_split_identity() const {
+    char id[96];
+    std::snprintf(id, sizeof(id), "%08x:%08x:%s|", caps_.vendorId, caps_.deviceId, caps_.driverInfo.c_str());
+    return id;
+}
+
+std::string Backend::export_split_marker_path() const {
+    if (!config_.cacheDirectory || !*config_.cacheDirectory) return {};
+    return std::string(config_.cacheDirectory) + "/aurea_vk_export_split.txt";
+}
+
+void Backend::remember_export_loss() noexcept {
+    gExportSplitAfterLoss.store(true, std::memory_order_release);
+    AUREA_LOG_WARN("vulkan: dispositivo perdido num quadro de export inteiro; o export deste aparelho passa a "
+                   "enviar um passe por vez");
+    if (splitMarkerPath_.empty()) return;
+    const std::string id = export_split_identity();
+    (void)fileio::write_atomic(splitMarkerPath_, id.data(), id.size());
+}
+
+void Backend::forget_export_loss_for_tests() noexcept {
+    gExportSplitAfterLoss.store(false, std::memory_order_release);
+}
+
+// =============================================================================
+// 1.0.6: guarda de travamento do driver (ver VulkanBackend.hpp)
+//
+// Marcador (aurea_vk_guard.txt): "<16 hex> <nome>\n" enquanto uma chamada
+// arriscada está no driver, "0000000000000000\n" fora dela. Escrito com
+// fwrite+fflush (vai para o kernel: sobrevive à morte do processo; não precisa
+// de fsync — desligar o aparelho no meio só perde uma contagem).
+// Lista (aurea_vk_blocklist.txt): 1ª linha = identidade do driver
+// (export_split_identity), depois "<16 hex> <mortes> <nome>" por chave.
+// =============================================================================
+namespace {
+constexpr usize kGuardRecordBytes = 64;   // registro de tamanho fixo: sobrescreve sem truncar
+// Byte do registro que o tratador de sinal marca com 'C': o processo morreu
+// por SIGSEGV/SIGBUS/SIGILL/SIGFPE DENTRO da chamada guardada. Morte por
+// SIGKILL (LMK, usuario fechando, ANR) nao marca e nao conta: senao um app
+// fechado no meio do pre-aquecimento bloquearia um pipeline sadio.
+constexpr usize kGuardCrashFlag = kGuardRecordBytes - 2;
+
+#if defined(__ANDROID__)
+std::atomic<int> gGuardFd{-1};
+std::atomic<bool> gGuardArmed{false};
+constexpr int kGuardSignals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE};
+constexpr usize kGuardSignalCount = sizeof(kGuardSignals) / sizeof(kGuardSignals[0]);
+struct sigaction gGuardPrevious[kGuardSignalCount];
+std::atomic<bool> gGuardHandlersInstalled{false};
+
+void guard_signal(int sig, siginfo_t* info, void*) {
+    if (gGuardArmed.load(std::memory_order_relaxed)) {
+        const int fd = gGuardFd.load(std::memory_order_relaxed);
+        if (fd >= 0) {
+            const char crashed = 'C';
+            (void)pwrite(fd, &crashed, 1, static_cast<off_t>(kGuardCrashFlag));
+        }
+    }
+    // Devolve o sinal a quem estava antes (debuggerd/Crashlytics, via
+    // libsigchain): restaura o tratador anterior e retorna; a instrucao que
+    // falhou executa de novo e cai nele com o contexto verdadeiro. Sinal
+    // mandado por kill/tgkill nao se repete sozinho: reenvia.
+    for (usize i = 0; i < kGuardSignalCount; ++i) {
+        if (kGuardSignals[i] != sig) continue;
+        (void)sigaction(sig, &gGuardPrevious[i], nullptr);
+        if (!info || info->si_code <= 0) (void)raise(sig);
+        return;
+    }
+}
+
+void install_guard_handlers() noexcept {
+    if (gGuardHandlersInstalled.exchange(true)) return;
+    for (usize i = 0; i < kGuardSignalCount; ++i) {
+        struct sigaction sa{};
+        sa.sa_sigaction = &guard_signal;
+        sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+        sigemptyset(&sa.sa_mask);
+        (void)sigaction(kGuardSignals[i], &sa, &gGuardPrevious[i]);
+    }
+}
+#endif
+}
+
+void Backend::save_blocklist() noexcept {
+    if (blocklistPath_.empty()) return;
+    std::string out = export_split_identity();
+    out += '\n';
+    for (const auto& [key, e] : crashCounts_) {
+        char line[128];
+        std::snprintf(line, sizeof(line), "%016llx %u %s\n", static_cast<unsigned long long>(key), e.crashes,
+                      e.name.empty() ? "?" : e.name.c_str());
+        out += line;
+    }
+    (void)fileio::write_atomic(blocklistPath_, out.data(), out.size());
+}
+
+void Backend::load_crash_guard() noexcept {
+    std::lock_guard<std::mutex> lock(guardMutex_);
+    if (guardFile_) { std::fclose(guardFile_); guardFile_ = nullptr; }
+    // Recuperação de dispositivo reinicializa sem diretório de cache: fica o
+    // estado (e os caminhos) da primeira inicialização deste processo.
+    if (!config_.cacheDirectory || !*config_.cacheDirectory) {
+        if (blocklistPath_.empty()) return;
+    } else {
+        blocklistPath_ = std::string(config_.cacheDirectory) + "/aurea_vk_blocklist.txt";
+    }
+    const std::string guardPath = blocklistPath_.substr(0, blocklistPath_.size() - std::strlen("blocklist.txt")) + "guard.txt";
+
+    crashCounts_.clear();
+    blockedKeys_.clear();
+    const std::string id = export_split_identity();
+    std::vector<u8> file;
+    if (read_whole(blocklistPath_, file)) {
+        const std::string text(file.begin(), file.end());
+        const usize eol = text.find('\n');
+        if (eol == std::string::npos || text.compare(0, eol, id) != 0) {
+            // Outro driver (sistema atualizado) ou outra GPU: tudo de novo.
+            std::remove(blocklistPath_.c_str());
+        } else {
+            usize pos = eol + 1;
+            while (pos < text.size()) {
+                const usize end = std::min(text.find('\n', pos), text.size());
+                const std::string line = text.substr(pos, end - pos);
+                pos = end + 1;
+                unsigned long long key = 0;
+                unsigned crashes = 0;
+                char name[64]{};
+                if (std::sscanf(line.c_str(), "%16llx %u %63s", &key, &crashes, name) >= 2 && key) {
+                    crashCounts_[key] = BlockEntry{crashes, name};
+                }
+            }
+        }
+    }
+
+    // O processo anterior morreu dentro do driver?
+    bool changed = false;
+    if (read_whole(guardPath, file) && file.size() >= kGuardRecordBytes) {
+        const std::string text(file.begin(), file.end());
+        unsigned long long key = 0;
+        char name[64]{};
+        const bool crashed = text[kGuardCrashFlag] == 'C';
+        const bool inside = std::sscanf(text.c_str(), "%16llx %63s", &key, name) >= 1 && key;
+        if (inside && !crashed) {
+            AUREA_LOG_INFO("vulkan: o processo anterior terminou durante '%s' sem travar (morto pelo sistema); "
+                           "nao conta", name[0] ? name : "?");
+        } else if (inside) {
+            BlockEntry& e = crashCounts_[key];
+            ++e.crashes;
+            if (name[0]) e.name = name;
+            changed = true;
+            AUREA_LOG_ERROR("vulkan: o processo anterior morreu dentro do driver em '%s' (%016llx), %u vez(es) "
+                            "neste driver", e.name.c_str(), key, e.crashes);
+        }
+    }
+    for (const auto& [key, e] : crashCounts_) {
+        if (e.crashes >= kGuardCrashesToBlock) {
+            blockedKeys_[key] = e.crashes;
+            AUREA_LOG_WARN("vulkan: '%s' (%016llx) bloqueado neste driver (%u travamentos); sai em bypass",
+                           e.name.c_str(), static_cast<unsigned long long>(key), e.crashes);
+        }
+    }
+    if (changed) save_blocklist();
+
+    guardFile_ = std::fopen(guardPath.c_str(), "wb");
+    if (guardFile_) {
+        char rec[kGuardRecordBytes];
+        std::memset(rec, ' ', sizeof(rec));
+        std::memcpy(rec, "0000000000000000", 16);
+        rec[sizeof(rec) - 1] = '\n';
+        (void)std::fwrite(rec, 1, sizeof(rec), guardFile_);
+        (void)std::fflush(guardFile_);
+#if defined(__ANDROID__)
+        gGuardFd.store(fileno(guardFile_), std::memory_order_release);
+        install_guard_handlers();
+#endif
+    }
+}
+
+void Backend::close_crash_guard() noexcept {
+    std::lock_guard<std::mutex> lock(guardMutex_);
+    if (!guardFile_) return;
+#if defined(__ANDROID__)
+    gGuardArmed.store(false, std::memory_order_release);
+    gGuardFd.store(-1, std::memory_order_release);
+#endif
+    std::fclose(guardFile_);
+    guardFile_ = nullptr;
+}
+
+void Backend::guard_begin(u64 key, const char* what) noexcept {
+    if (!key) return;
+    std::lock_guard<std::mutex> lock(guardMutex_);
+    if (!guardFile_) return;
+    char rec[kGuardRecordBytes];
+    std::memset(rec, ' ', sizeof(rec));
+    char name[40]{};
+    usize n = 0;
+    // Nome sem espaços (o leitor usa %s): o resto vira '_'.
+    for (const char* s = what && *what ? what : "?"; *s && n + 1 < sizeof(name); ++s)
+        name[n++] = (*s == ' ' || *s == '\n' || *s == '\t') ? '_' : *s;
+    const int len = std::snprintf(rec, sizeof(rec), "%016llx %s", static_cast<unsigned long long>(key), name);
+    if (len > 0 && static_cast<usize>(len) < sizeof(rec)) rec[len] = ' ';
+    rec[sizeof(rec) - 1] = '\n';
+    std::rewind(guardFile_);
+    (void)std::fwrite(rec, 1, sizeof(rec), guardFile_);
+    (void)std::fflush(guardFile_);
+#if defined(__ANDROID__)
+    gGuardArmed.store(true, std::memory_order_release);
+#endif
+}
+
+void Backend::guard_end() noexcept {
+    std::lock_guard<std::mutex> lock(guardMutex_);
+    if (!guardFile_) return;
+    char rec[kGuardRecordBytes];
+    std::memset(rec, ' ', sizeof(rec));
+#if defined(__ANDROID__)
+    gGuardArmed.store(false, std::memory_order_release);
+#endif
+    std::memcpy(rec, "0000000000000000", 16);
+    rec[sizeof(rec) - 1] = '\n';
+    std::rewind(guardFile_);
+    (void)std::fwrite(rec, 1, sizeof(rec), guardFile_);
+    (void)std::fflush(guardFile_);
+}
+
+void Backend::set_export_pass_split(bool split, u32 passes) noexcept {
+    const u32 want = split ? std::max(1u, passes) : 0u;
+    if (want == passesPerCommandBuffer_) return;
+    if (split) AUREA_LOG_INFO("vulkan: export com %u passe(s) por envio", want);
+    else AUREA_LOG_INFO("vulkan: export com o quadro inteiro num envio");
+    passesPerCommandBuffer_ = want;
 }
 
 // =============================================================================
@@ -67,12 +319,48 @@ Status Backend::initialize(const BackendConfig& config) noexcept {
 
     if (!load_library()) return Status{Errc::NotSupported, "biblioteca Vulkan ausente"};
     if (const Status s = create_instance(config.enableValidation); !s.ok()) return s;
+#if defined(__ANDROID__)
+    if (config.enableValidation) {
+        char startupProbe[PROP_VALUE_MAX]{};
+        __system_property_get("debug.aurea.gpu", startupProbe);
+        if (std::strcmp(startupProbe, "reject-vulkan") == 0)
+            return Status{Errc::NotSupported, "diagnostic: Vulkan device rejected after instance creation"};
+    }
+#endif
     if (const Status s = pick_device(); !s.ok()) return s;
     if (const Status s = create_device(); !s.ok()) return s;
 
     allocator_.initialize(physical_, device_, instanceFunctions_, deviceFunctions_);
     fill_capabilities();
     load_pipeline_cache();
+    {
+        // A recuperação de dispositivo reinicializa sem diretório de cache:
+        // fica o caminho da primeira inicialização.
+        if (std::string marker = export_split_marker_path(); !marker.empty()) splitMarkerPath_ = std::move(marker);
+        bool split = gExportSplitAfterLoss.load(std::memory_order_acquire);
+        if (!split && !splitMarkerPath_.empty()) {
+            std::vector<u8> file;
+            if (read_whole(splitMarkerPath_, file)) {
+                const std::string id = export_split_identity();
+                split = file.size() == id.size() && std::memcmp(file.data(), id.data(), id.size()) == 0;
+                // Outro driver (sistema atualizado) ou outra GPU: mede de novo.
+                if (!split) std::remove(splitMarkerPath_.c_str());
+            }
+        }
+        passesPerCommandBuffer_ = split ? 1u : 0u;
+        if (split) AUREA_LOG_INFO("vulkan: export em um passe por envio (dispositivo perdido antes neste aparelho)");
+    }
+    load_crash_guard();
+#if defined(__ANDROID__)
+    // Três pipelines diferentes já derrubaram este driver: ele não é confiável
+    // para o motor. Recusar aqui faz a JNI subir o OpenGL ES 3.1 (aurea_jni.cpp)
+    // em vez de o app morrer a cada abertura. No PC não há reserva: segue.
+    if (blockedKeys_.size() >= 3) {
+        AUREA_LOG_ERROR("vulkan: %u pipelines travaram este driver; usando a reserva OpenGL ES",
+                        static_cast<u32>(blockedKeys_.size()));
+        return Status{Errc::NotSupported, "driver Vulkan instavel neste aparelho (travou em varios pipelines)"};
+    }
+#endif
 
     if (const Status s = create_frames(); !s.ok()) return s;
     if (const Status s = create_dummies(); !s.ok()) return s;
@@ -83,12 +371,17 @@ Status Backend::initialize(const BackendConfig& config) noexcept {
 }
 
 void Backend::shutdown() noexcept {
+    close_crash_guard();
     if (!device_ && !instance_) return;
     if (device_) deviceFunctions_.vkDeviceWaitIdle(device_);
     if (device_ && recoveryFence_) deviceFunctions_.vkDestroyFence(device_, recoveryFence_, nullptr);
     recoveryFence_ = VK_NULL_HANDLE;
     if (device_) collect_immediate(true);
 
+#if defined(AUREA_VK_HOST_PRESENT)
+    // Antes da fila adiada: as imagens do anel saem por ela.
+    detach_host_present();
+#endif
     for (u32 i = 0; i < 3; ++i) run_deferred(frames_[i]);
     destroy_swapchain();
     if (surface_) {
@@ -323,11 +616,39 @@ Status Backend::create_device() noexcept {
         instanceFunctions_.vkGetPhysicalDeviceFeatures(physical_, &features2.features);
     }
     hasYcbcr_ = ycbcr.samplerYcbcrConversion == VK_TRUE;
+#if !defined(__ANDROID__)
+    // PC: float16 em shader (VK_KHR_shader_float16_int8; a instância fica no
+    // 1.1, então é a extensão e não o núcleo 1.2) e armazenamento de 16 bits.
+    // Sem consultar, toda placa de mesa saía "fp16 nao" e caía para MID. O
+    // Android segue como estava (recurso desligado e caps falsas).
+    fp16Shader_ = storage16_ = false;
+    VkPhysicalDeviceShaderFloat16Int8FeaturesKHR f16{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES_KHR};
+    VkPhysicalDevice16BitStorageFeatures s16{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES};
+    if (apiVersion_ >= VK_API_VERSION_1_1 && instanceFunctions_.vkGetPhysicalDeviceFeatures2) {
+        const bool hasF16 = has_extension(exts, VK_KHR_SHADER_FLOAT16_INT8_EXTENSION_NAME);
+        VkPhysicalDeviceFeatures2 q{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        q.pNext = &s16;
+        if (hasF16) s16.pNext = &f16;
+        instanceFunctions_.vkGetPhysicalDeviceFeatures2(physical_, &q);
+        s16.pNext = nullptr;
+        fp16Shader_ = hasF16 && f16.shaderFloat16 == VK_TRUE;
+        storage16_ = s16.storageBuffer16BitAccess == VK_TRUE;
+        if (fp16Shader_) enabled.push_back(VK_KHR_SHADER_FLOAT16_INT8_EXTENSION_NAME);
+    }
+#endif
 
     VkPhysicalDeviceSamplerYcbcrConversionFeatures ycbcrEnable{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLER_YCBCR_CONVERSION_FEATURES};
     ycbcrEnable.samplerYcbcrConversion = hasYcbcr_ ? VK_TRUE : VK_FALSE;
     VkPhysicalDeviceFeatures2 enable{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     enable.pNext = &ycbcrEnable;
+#if !defined(__ANDROID__)
+    VkPhysicalDeviceShaderFloat16Int8FeaturesKHR f16Enable{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES_KHR};
+    VkPhysicalDevice16BitStorageFeatures s16Enable{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES};
+    f16Enable.shaderFloat16 = fp16Shader_ ? VK_TRUE : VK_FALSE;
+    s16Enable.storageBuffer16BitAccess = storage16_ ? VK_TRUE : VK_FALSE;
+    if (storage16_) { s16Enable.pNext = enable.pNext; enable.pNext = &s16Enable; }
+    if (fp16Shader_) { f16Enable.pNext = enable.pNext; enable.pNext = &f16Enable; }
+#endif
     // Só o que o motor usa. Ligar recurso "por via das dúvidas" custa em alguns
     // drivers móveis (e alguns recusam o dispositivo inteiro).
     enable.features.samplerAnisotropy = features2.features.samplerAnisotropy;
@@ -347,6 +668,11 @@ Status Backend::create_device() noexcept {
     q.queueCount = 1;
     q.pQueuePriorities = &priority;
 
+    hasMemoryBudget_ = apiVersion_ >= VK_API_VERSION_1_1
+        && instanceFunctions_.vkGetPhysicalDeviceMemoryProperties2
+        && has_extension(exts, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    if (hasMemoryBudget_) enabled.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+
     VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     info.pNext = apiVersion_ >= VK_API_VERSION_1_1 ? &enable : nullptr;
     info.pEnabledFeatures = info.pNext ? nullptr : &enable.features;
@@ -355,6 +681,18 @@ Status Backend::create_device() noexcept {
     info.enabledExtensionCount = static_cast<u32>(enabled.size());
     info.ppEnabledExtensionNames = enabled.data();
     VkResult created = instanceFunctions_.vkCreateDevice(physical_, &info, nullptr, &device_);
+    if (hasMemoryBudget_ && (created == VK_ERROR_EXTENSION_NOT_PRESENT
+        || created == VK_ERROR_FEATURE_NOT_PRESENT || created == VK_ERROR_INITIALIZATION_FAILED)) {
+        AUREA_LOG_WARN("Vulkan: tentando dispositivo sem VK_EXT_memory_budget");
+        enabled.erase(std::remove_if(enabled.begin(), enabled.end(), [](const char* name) {
+            return std::strcmp(name, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0;
+        }), enabled.end());
+        hasMemoryBudget_ = false;
+        info.enabledExtensionCount = static_cast<u32>(enabled.size());
+        info.ppEnabledExtensionNames = enabled.data();
+        device_ = VK_NULL_HANDLE;
+        created = instanceFunctions_.vkCreateDevice(physical_, &info, nullptr, &device_);
+    }
     if (created != VK_SUCCESS && (hasAhb_ || hasYcbcr_)) {
         // Some mobile drivers advertise external video features but reject
         // device creation with them. Keep Vulkan and use the YUV upload path.
@@ -364,6 +702,13 @@ Status Backend::create_device() noexcept {
                 || std::strcmp(e, "VK_EXT_queue_family_foreign") == 0;
         }), enabled.end());
         hasAhb_ = hasForeignQueue_ = hasYcbcr_ = false;
+#if !defined(__ANDROID__)
+        // Sem a cadeia de recursos: fp16 também não fica ligado.
+        enabled.erase(std::remove_if(enabled.begin(), enabled.end(), [](const char* e) {
+            return std::strcmp(e, VK_KHR_SHADER_FLOAT16_INT8_EXTENSION_NAME) == 0;
+        }), enabled.end());
+        fp16Shader_ = storage16_ = false;
+#endif
         info.pNext = nullptr;
         info.pEnabledFeatures = &enable.features;
         info.enabledExtensionCount = static_cast<u32>(enabled.size());
@@ -427,15 +772,22 @@ void Backend::fill_capabilities() noexcept {
         case VK_PHYSICAL_DEVICE_TYPE_CPU:            caps_.deviceType = GpuDeviceType::Cpu; break;
         default: break;
     }
+#if !defined(__ANDROID__)
+    // PC: o que ficou ligado no dispositivo (create_device).
+    caps_.fp16Arithmetic = fp16Shader_;
+    caps_.fp16Storage = storage16_;
+#else
     caps_.fp16Arithmetic = false; // shaderFloat16 não foi habilitado no dispositivo
-    caps_.int16Arithmetic = f.shaderInt16 == VK_TRUE;
     caps_.fp16Storage = s16.storageBuffer16BitAccess == VK_TRUE;
+#endif
+    caps_.int16Arithmetic = f.shaderInt16 == VK_TRUE;
 
     const VkPhysicalDeviceLimits& l = p.limits;
     caps_.maxTexture2D = l.maxImageDimension2D;
     caps_.maxComputeWorkGroupInvocations = l.maxComputeWorkGroupInvocations;
     for (int i = 0; i < 3; ++i) caps_.maxComputeWorkGroupSize[i] = l.maxComputeWorkGroupSize[i];
     caps_.maxComputeSharedMemoryBytes = l.maxComputeSharedMemorySize;
+    for (int i = 0; i < 3; ++i) maxDispatch_[i] = std::max<u32>(1, l.maxComputeWorkGroupCount[i]);
     caps_.maxPushConstantBytes = l.maxPushConstantsSize;
     caps_.maxUniformBufferRange = l.maxUniformBufferRange;
     caps_.maxBoundDescriptorSets = l.maxBoundDescriptorSets;
@@ -443,8 +795,19 @@ void Backend::fill_capabilities() noexcept {
     caps_.maxPerStageStorageImages = l.maxPerStageDescriptorStorageImages;
     caps_.maxColorAttachments = l.maxColorAttachments;
     caps_.minUniformBufferOffsetAlignment = static_cast<u32>(std::max<VkDeviceSize>(16, l.minUniformBufferOffsetAlignment));
-    caps_.colorSampleCountMask = l.framebufferColorSampleCounts;
-    caps_.depthSampleCountMask = l.framebufferDepthSampleCounts;
+    // A framebuffer limit is the union of supported formats. 3D specifically
+    // uses RGBA16F and D32F transient attachments for multisampling.
+    const auto attachment_samples = [&](VkFormat format, VkImageUsageFlags usage) {
+        VkImageFormatProperties props{};
+        const VkResult result = instanceFunctions_.vkGetPhysicalDeviceImageFormatProperties(
+            physical_, format, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+            usage | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, 0, &props);
+        return result == VK_SUCCESS ? static_cast<u32>(props.sampleCounts) : 0u;
+    };
+    caps_.colorSampleCountMask = 1u | (l.framebufferColorSampleCounts
+        & attachment_samples(VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT));
+    caps_.depthSampleCountMask = 1u | (l.framebufferDepthSampleCounts
+        & attachment_samples(VK_FORMAT_D32_SFLOAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT));
     caps_.depthResolveSampleZero = depthResolve_;
     caps_.alphaToOne = alphaToOne_;
 
@@ -614,7 +977,7 @@ bool file_exists(const std::string& path) noexcept {
 
 void Backend::load_pipeline_cache() noexcept {
     cacheInfo_ = PipelineCacheInfo{};
-    lastSavedCacheBytes_ = 0;
+    pipelineCacheDirty_ = false;
     std::vector<u8> file;
     const u8* initial = nullptr;
     usize initialBytes = 0;
@@ -666,18 +1029,17 @@ void Backend::load_pipeline_cache() noexcept {
     } else if (initial) {
         cacheInfo_.load = PipelineCacheInfo::Load::Loaded;
         cacheInfo_.loadedBytes = initialBytes;
-        lastSavedCacheBytes_ = initialBytes;
         AUREA_LOG_INFO("vulkan: cache de pipeline carregado (%zu KB)", initialBytes / 1024);
     }
 }
 
 void Backend::save_pipeline_cache() noexcept {
     if (!device_ || !pipelineCache_ || cachePath_.empty() || cacheHeader_.size() != sizeof(CacheFileHeader)) return;
+    // Drivers can update a pipeline-cache blob without changing its size.
+    // Track successful pipeline creation instead of treating size as identity.
+    if (!pipelineCacheDirty_ && file_exists(cachePath_)) return;
     usize size = 0;
     if (deviceFunctions_.vkGetPipelineCacheData(device_, pipelineCache_, &size, nullptr) != VK_SUCCESS || size == 0) return;
-    // Nada novo desde a carga/última gravação: ir para segundo plano não
-    // regrava centenas de KB à toa. (O blob só cresce quando entra pipeline.)
-    if (size == lastSavedCacheBytes_ && file_exists(cachePath_)) return;
     if (size > kCacheMaxBytes) {
         AUREA_LOG_WARN("vulkan: cache de pipeline grande demais (%zu KB); nao gravado", size / 1024);
         return;
@@ -691,29 +1053,8 @@ void Backend::save_pipeline_cache() noexcept {
     h.checksum = fnv1a(file.data() + sizeof(CacheFileHeader), size);
     std::memcpy(file.data(), &h, sizeof(h));
 
-    const std::string tmp = cachePath_ + ".tmp";
-    std::FILE* f = std::fopen(tmp.c_str(), "wb");
-    if (!f) return;
-    bool ok = std::fwrite(file.data(), 1, file.size(), f) == file.size();
-    ok = std::fflush(f) == 0 && ok;
-#if !defined(_WIN32)
-    ok = ::fsync(::fileno(f)) == 0 && ok;
-#endif
-    ok = std::fclose(f) == 0 && ok;
-    // Troca atômica: um cache pela metade (app morto no meio, disco cheio)
-    // nunca substitui o bom. No POSIX o rename substitui; no Windows não.
-    if (!ok) {
-        std::remove(tmp.c_str());
-        return;
-    }
-#if defined(_WIN32)
-    std::remove(cachePath_.c_str());
-#endif
-    if (std::rename(tmp.c_str(), cachePath_.c_str()) != 0) {
-        std::remove(tmp.c_str());
-        return;
-    }
-    lastSavedCacheBytes_ = size;
+    if (!fileio::write_atomic(cachePath_, file.data(), file.size()).ok()) return;
+    pipelineCacheDirty_ = false;
     cacheInfo_.savedBytes = size;
     ++cacheInfo_.saves;
 }

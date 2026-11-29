@@ -2,24 +2,34 @@
 #include "aurea/DefaultNames.hpp"
 #include "aurea/Engine.hpp"
 #include "aurea/scene3d/Image3D.hpp"
+#include "aurea/rig/Ik.hpp"
 #include "aurea/media/ImageResample.hpp"
+#include "aurea/media/MediaCut.hpp"
+#include "aurea/media/MediaRelink.hpp"
+#include "aurea/media/SourceWindow.hpp"
+#include "aurea/timeline/PrecompControls.hpp"
 #include "aurea/tracking/RealCameraPreviewScope.hpp"
 #include "aurea/render/PreviewCachePolicy.hpp"
 #include "aurea/render/PreviewViewport.hpp"
 #include "aurea/scene3d/StudioEnvironment.hpp"
 #include "aurea/scene3d/PartEffects.hpp"
+#include "aurea/scene3d/Explode3D.hpp"
 #include "aurea/text/LocalWhisper.hpp"
 #include "aurea/audio/Beats.hpp"
 #include "aurea/effects/Headbop.hpp"
+#include "aurea/effects/TwitchMotion.hpp"
 #include "aurea/tracking/PointTracker.hpp"
 #include "aurea/render/MaskRaster.hpp"
 #include "aurea/tracking/CameraTracker.hpp"
 #include "aurea/tracking/CameraTrackData.hpp"
 #include "aurea/tracking/TrackingValidation.hpp"
+#include "aurea/tracking/TrackerEffects.hpp"
 #include "../tracking/AnalysisDecode.hpp"
 #include "EngineAeAnimation.hpp"   // AE animation: texto-fonte
+#include "TextShadowMigration.hpp"   // D2: sombra antiga do texto → decoração
 
 #include "aurea/text/Text.hpp"
+#include "aurea/text/TextLayerName.hpp"
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/text/TextTransform.hpp"
 #include "aurea/timeline/LayerAnimator.hpp"
@@ -35,10 +45,8 @@
 #include "aurea/core/Thread.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/project/FileIO.hpp"
-#include "aurea/ai/Upscaler.hpp"
 #include "hyper/HyperExport.hpp"
 #include "hyper/HyperGraph.hpp"
-#include "aurea/ai/TemporalStabilizer.hpp"
 #include "aurea/export/UpscaleColor.hpp"
 #include "aurea/export/BitratePolicy.hpp"
 #include "aurea/export/ExportRules.hpp"
@@ -46,6 +54,8 @@
 #include "aurea/export/ExportBoundedCall.hpp"
 #include "aurea/platform/AddressSpace.hpp"
 #include "aurea/export/ExportWatchdog.hpp"
+#include "aurea/export/ExportMemory.hpp"
+#include "aurea/export/ExportRate.hpp"
 #include "aurea/export/ExportRecovery.hpp"
 #include "aurea/export/ExportCheckpoint.hpp"
 #include "aurea/export/ExportPacketLog.hpp"
@@ -59,17 +69,23 @@
 #include "aurea/effects/MeshWarp.hpp"
 #include "aurea/effects/MotionTile.hpp"
 #include "aurea/effects/RasterExtrude.hpp"
+#include "aurea/effects/DeepGlowReference.hpp"
 #include "aurea/effects/Particular.hpp"
+#include "aurea/timeline/LayerWorld.hpp"
+#include "aurea/text/TextGradient.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <cassert>
+#include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <optional>
 #include <unordered_set>
 
 namespace aurea {
@@ -287,7 +303,7 @@ void write_time_remap(Layer& l, FrameIndex local, f32 sourceFrames, Interpolatio
 } // namespace
 
 namespace {
-constexpr u32 kCameraTrackerVersion = 4;   // 4: zoom variável, lente, cena plana
+constexpr u32 kCameraTrackerVersion = 5;   // 5: low-contrast features and bounded replenishment
 using CameraTrackResult = tracking::CameraTrackData;
 } // namespace
 
@@ -367,7 +383,7 @@ struct Engine::ExportContext {
     std::string    outputPath;
     /// AureaHyper: o projeto temporário e as etapas do grafo (job da Home).
     std::shared_ptr<const HyperExportOverride> hyper;
-    /// O grafo Hyper roda entre readback e encoder (aiUpscale ou etapas do job).
+    /// O grafo Hyper roda entre readback e encoder quando o job tem etapas de CPU.
     bool graphWanted = false;
     bool graphResumable = true;
     std::atomic<bool> cancelRequested{false};
@@ -375,6 +391,7 @@ struct Engine::ExportContext {
     std::thread    encoder;            ///< consumidor (sink)
     std::unique_ptr<ExportSink> sink;
     std::unique_ptr<Project> frozenProject;
+    std::string rotoProjectPath;
     export_recovery::Package recovery;
     std::string recoveryPath;
     std::unordered_map<u64, std::shared_ptr<const ImagePixels>> frozenImages;
@@ -409,6 +426,11 @@ struct Engine::ExportContext {
     i64 audioWritten = 0;
     std::vector<f32> audioMix;
     std::vector<i16> audioPcm;
+    /// 18/11/2026: o áudio mixado à frente numa thread própria durante o render
+    /// (ExportAudioPremix). Nulo = mix na hora, na thread do encoder (montagem
+    /// do registro, grafo Hyper, sessão retomada).
+    struct AudioPremix;
+    AudioPremix* premix = nullptr;
 
     // --- Pipeline -------------------------------------------------------------
     struct Slot {
@@ -436,6 +458,8 @@ struct Engine::ExportContext {
     u64 queueByteLimit = 0;
     bool withAudio = false;
     bool strictVerification = false;
+    bool portableComposition = false;
+    bool limitedExportMemory = false;
     // --- CheckpointManager (export/ExportCheckpoint.hpp) ---------------------
     // Vídeo no registro de pacotes; o MP4 é montado, validado e publicado no
     // fim. `startFrame` > 0: esta sessão continua um checkpoint desse quadro.
@@ -481,6 +505,7 @@ struct Engine::ExportContext {
     f64 recordMs = 0.0, firstFrameMs = 0.0;
     std::atomic<u64> writeNs{0}, audioNs{0};                // encoder
     u64 startNs = 0;
+    ExportRate rate;
     u32 thermalReducedFrames = 0;
     // --- Watchdog do worker do encoder (export/ExportWatchdog.hpp) -----------
     // O worker bate a cada passo e o sink a cada chamada da plataforma que
@@ -562,7 +587,10 @@ struct Engine::ExportContext {
     bool imageMode = false;
     bool preRenderMode = false;
     i32 preRenderDirection = 1;
+    i64 preRenderFirst = 0;   ///< lote K: 1º quadro da composição (o começo da área de trabalho)
     u64 preRenderToken = 0;
+    /// 1.0.2: o pré-export (EnginePreRenderRange.cpp) dono desta sessão de vídeo (0 = export comum).
+    u64 preExportId = 0;
     ImageExportSettings image{};
     FrameIndex imageFrame{};   ///< PNG: o quadro do playhead no início
     bool imageAlpha = false;   ///< fundo transparente: PNG RGBA, GIF com transparência
@@ -631,20 +659,122 @@ GpuCapabilities device_gpu_from(const GPUCapabilities& g) noexcept {
     return p;
 }
 
-Engine::Engine() {
+namespace {
+/// AE expressions (sampleImage): a imagem do projeto reduzida a no máximo 128
+/// px de lado, feita UMA vez por imagem e guardada enquanto a imagem cheia
+/// viver (a referência fraca não a segura). É o que a expressão lê na CPU: a
+/// avaliação nunca espera a GPU nem decodifica arquivo.
+std::shared_ptr<const expr::LayerPixels> small_image_for_expressions(const std::shared_ptr<const ImagePixels>& full) {
+    struct Entry {
+        std::weak_ptr<const ImagePixels> full;
+        std::shared_ptr<const expr::LayerPixels> small;
+    };
+    static std::mutex mutex;
+    static std::vector<Entry> cache;
+    if (!full) return nullptr;
+    std::lock_guard<std::mutex> guard(mutex);
+    for (usize i = 0; i < cache.size();) {
+        const std::shared_ptr<const ImagePixels> alive = cache[i].full.lock();
+        if (!alive) { cache.erase(cache.begin() + static_cast<std::ptrdiff_t>(i)); continue; }
+        if (alive.get() == full.get()) return cache[i].small;
+        ++i;
+    }
+    const ImagePixels& px = *full;
+    if (!px.width || !px.height || px.rgba.size() < static_cast<usize>(px.width) * px.height * 4) return nullptr;
+    auto out = std::make_shared<expr::LayerPixels>();
+    const f64 k = std::min(1.0, 128.0 / static_cast<f64>(std::max(px.width, px.height)));
+    out->width = std::max<u32>(1, static_cast<u32>(std::lround(px.width * k)));
+    out->height = std::max<u32>(1, static_cast<u32>(std::lround(px.height * k)));
+    out->layerWidth = static_cast<f32>(px.width);
+    out->layerHeight = static_cast<f32>(px.height);
+    out->rgba.resize(static_cast<usize>(out->width) * out->height * 4);
+    constexpr u32 kTaps = 4;   // 4×4 amostras por texel: média ponderada pelo alfa
+    for (u32 y = 0; y < out->height; ++y) {
+        for (u32 x = 0; x < out->width; ++x) {
+            f64 sumA = 0.0, sum[3]{};
+            for (u32 j = 0; j < kTaps; ++j) {
+                for (u32 i = 0; i < kTaps; ++i) {
+                    const u32 sx = std::min<u32>(px.width - 1, static_cast<u32>((x + (i + 0.5) / kTaps) * px.width / out->width));
+                    const u32 sy = std::min<u32>(px.height - 1, static_cast<u32>((y + (j + 0.5) / kTaps) * px.height / out->height));
+                    const u8* q = &px.rgba[(static_cast<usize>(sy) * px.width + sx) * 4];
+                    const f64 a = q[3] / 255.0;
+                    sumA += a;
+                    for (u32 c = 0; c < 3; ++c) sum[c] += a * q[c];
+                }
+            }
+            u8* d = &out->rgba[(static_cast<usize>(y) * out->width + x) * 4];
+            for (u32 c = 0; c < 3; ++c) d[c] = static_cast<u8>(std::lround(sumA > 0.0 ? sum[c] / sumA : 0.0));
+            d[3] = static_cast<u8>(std::lround(sumA / (kTaps * kTaps) * 255.0));
+        }
+    }
+    if (cache.size() >= 32) cache.erase(cache.begin());
+    cache.push_back(Entry{full, out});
+    return out;
+}
+} // namespace
+
+Engine::Engine() : Engine(true) {}
+
+Engine::Engine(bool registerExpressionInputs) {
     commandQueue_ = std::make_unique<CommandQueue>();
     preRenderCache_ = std::make_unique<PreRenderCache>();
     adaptive_ = new AdaptiveResolutionController(caps_);
+    if (!registerExpressionInputs) return;
     // Expressões lidas FORA de um quadro do renderer (consultas da UI, que já
     // seguram o lock do modelo) acham a camada dona pela timeline deste motor.
     expr::register_provider([](void* self) -> const Timeline* {
         const Engine* e = static_cast<const Engine*>(self);
         return e->project_ ? &e->project_->timeline() : nullptr;
     }, this);
+    // AE expressions (lote E): footage("nome") e layer.source leem os arquivos
+    // do projeto deste motor (a avaliação já acontece sob o lock do modelo).
+    expr::register_footage_provider([](void* self, const Timeline* tl, std::string_view name, u64 asset,
+                                       expr::FootageInfo& out) -> bool {
+        const Engine* e = static_cast<const Engine*>(self);
+        if (!e->project_ || tl != &e->project_->timeline()) return false;
+        auto same = [](std::string_view a, std::string_view b) {
+            if (a.size() != b.size()) return false;
+            for (usize i = 0; i < a.size(); ++i) {
+                const char x = a[i] >= 'A' && a[i] <= 'Z' ? static_cast<char>(a[i] + 32) : a[i];
+                const char y = b[i] >= 'A' && b[i] <= 'Z' ? static_cast<char>(b[i] + 32) : b[i];
+                if (x != y) return false;
+            }
+            return true;
+        };
+        bool found = false;
+        for (int pass = 0; pass < 2 && !found; ++pass) {
+            const Project& project = *e->project_;
+            project.for_each_asset([&](AssetId id, const Asset& a) {
+                if (found) return;
+                if (name.empty()) { if (pass != 0 || id.pack() != asset) return; }
+                else if (pass == 0 ? a.name != name : !same(a.name, name)) return;
+                found = true;
+                const f64 fps = a.timebaseFps > 0.0 ? a.timebaseFps : 30.0;
+                out.name = a.name;
+                out.width = a.video.width;
+                out.height = a.video.height;
+                out.duration = static_cast<f64>(a.duration.value) / fps;
+                out.frameDuration = a.duration.value > 0 ? 1.0 / (a.video.fps > 0.0 ? a.video.fps : fps) : 0.0;
+                out.asset = id.pack();
+            });
+        }
+        return found;
+    }, this);
+    // AE expressions: sampleImage numa camada de IMAGEM lê os pixels da fonte que
+    // o motor já guarda na CPU (`images_`), sem efeitos nem máscaras. As outras
+    // camadas dependem de alguém publicar a imagem (expr::publish_layer_image).
+    expr::register_image_source([](void* self, const Timeline* tl, const Layer& layer, f64) -> std::shared_ptr<const expr::LayerPixels> {
+        const Engine* e = static_cast<const Engine*>(self);
+        if (!e->project_ || tl != &e->project_->timeline() || layer.kind != LayerKind::Image || !layer.source.valid()) return nullptr;
+        const auto it = e->images_.find(layer.source.pack());
+        return it == e->images_.end() ? nullptr : small_image_for_expressions(it->second);
+    }, this);
 }
 
 Engine::~Engine() {
     expr::unregister_provider(this);
+    expr::unregister_footage_provider(this);
+    expr::unregister_image_source(this);
     shutdown();
     {
         std::lock_guard<std::mutex> lifecycle(exportLifecycleMutex_);
@@ -678,6 +808,10 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
     if (state_ != EngineState::Uninitialized) {
         return Status{Errc::InvalidState, "motor ja inicializado"};
     }
+    lastError_ = Errc::Ok;
+    lastErrorDetail_[0] = '\0';
+    platformMemoryPressure_.store(0.f, std::memory_order_relaxed);
+    platformAvailableMemory_.store(~0ull, std::memory_order_relaxed);
     offscreenCancelled_.store(false, std::memory_order_release);
     config_ = config;
     // Sequência de imagens (ImageSequence.hpp): a fábrica da plataforma fica
@@ -728,6 +862,7 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
     // 0.5.2 (E4): o pré-aquecimento da prévia para quando o export começa
     // (ShaderLibrary::set_abort): a partida não espera a lista inteira.
     renderer_.shaders().set_abort(&exportActive_);
+    renderer_.shaders().set_yield(&uiRenderWaiters_);
     if (gpu_) {
         // O backend guarda o caminho do cache de pipeline: por padrão, o mesmo
         // diretório de cache do motor (que vive em config_, não no chamador).
@@ -782,6 +917,12 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
         text::FontManager::instance().set_imported_dirs({config.documentsDirectory + "/fontes",
                                                          config.documentsDirectory + "/Media"});
     }
+    // 0.5.3: a varredura das pastas de fonte do sistema acontecia na 1ª busca de fonte
+    // por família, na thread de render, dentro do preparo do quadro e com o modelo
+    // travado. Sai agora num worker de fundo (FontManager::prewarm lê os arquivos fora
+    // da trava). O `jobs_.stop()` do shutdown espera o worker terminar.
+    (void)jobs_.submit(JobPriority::Background,
+                       [](void*, JobContext&) { text::FontManager::instance().prewarm(); }, nullptr);
     // 0.5.2: PreRender de uma sessão que morreu (crash, app fechado à força)
     // nunca mais é lido — a chave é da sessão do processo — e ficava no disco
     // até o próximo PreRender. Sai agora, na thread de limpeza do cache.
@@ -798,8 +939,27 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
     media_.set_factory(config_.mediaFactory);
     media_.set_memory(&memory_);
     media_.set_ready_callback(&Engine::on_frame_ready, this);
-    // Proxy de edição (0.2.5): 2 GB no máximo, nunca o último 1 GB livre do
-    // aparelho (PreviewProxyService::make_room).
+    {
+        // 0.5.3: teto de decoders da PRÉVIA também em 64 bits. Numa timeline de
+        // cortes rápidos cada corte é uma layer com decoder próprio, e cada um
+        // ficava aberto 180 quadros depois de sair de cena (mais o que abre 1,5 s
+        // antes): uma dúzia de sessões de codec até o aparelho recusar a próxima,
+        // que caía no decoder de SOFTWARE para sempre. Aparelho de entrada: 4; os
+        // outros: 8; nunca acima das instâncias de hardware que o aparelho declara
+        // (mínimo 2). Só fontes ociosas cedem o lugar (MediaManager::set_source_cap).
+        const DeviceTier tier = caps_.device_class().tier;
+        u32 cap = tier == DeviceTier::Low ? 4u : 8u;
+        const CodecCapability& h264 = caps_.decoder_h264();
+        if (h264.supported && h264.hardwareAccelerated && h264.concurrentInstances > 0)
+            cap = std::min(cap, std::max(2u, h264.concurrentInstances));
+        media_.set_source_cap(cap);
+        // 0.5.4: camada visível sem decoder (recusado pelo aparelho, ocupado,
+        // derrubado) tenta de novo até conseguir, inclusive com a prévia parada
+        // (MediaManager::set_persistent_retry; o agendamento fica no render_frame).
+        media_.set_persistent_retry(true);
+    }
+    // Proxy de edição: cache de até 2 GB, com reserva proporcional ao volume
+    // para guardar mídias originais e exportações (PreviewProxyService::make_room).
     media_.proxies().configure(config_.mediaFactory, config.exportSinkFactory, config.exportSinkContext,
         config.cacheDirectory.empty() ? std::string{} : config.cacheDirectory + "/preview-proxies", 2048ull << 20,
         [](const std::string& path, void* context) { return static_cast<Engine*>(context)->resolve_asset_path(path); }, this);
@@ -811,6 +971,8 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
     // Pronto → redesenha já (mesmo parado): o quadro seguinte abre o proxy, e
     // o play e o arrasto seguintes já decodificam a versão leve.
     media_.proxies().set_ready_callback([](void* self) { static_cast<Engine*>(self)->request_render(); }, this);
+    // Flow Retime Neural (1.0.2): o quadro da rede ficou pronto na prévia parada.
+    renderer_.set_neural_ready_callback([](void* self) { static_cast<Engine*>(self)->request_render(); }, this);
     media_.proxies().set_reduced_preview(config.initialPreviewScale == PreviewScale::Half
         || config.initialPreviewScale == PreviewScale::Quarter || config.initialPreviewScale == PreviewScale::Eighth);
     media_.proxies().set_policy(caps_.policy().proxyShortSide, caps_.policy().backgroundPauseMs);
@@ -827,6 +989,8 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
     // Headbop: a trilha do rig no cache (regenerável); sem desfoque de movimento no aparelho fraco.
     headbop::RigStore::shared().set_directory(config_.cacheDirectory.empty() ? std::string{} : config_.cacheDirectory + "/headbop");
     headbop::set_low_end_device(caps_.tier() == DeviceTier::Low);
+    // Explosão 3D: teto de peças pela classe do aparelho (Explode3D.hpp).
+    scene3d::explode3d::set_device_tier(caps_.tier());
     waveforms_->attach(&memory_);
     thumbs_.set_factory(config_.mediaFactory);
     thumbs_.attach(&memory_);
@@ -861,7 +1025,10 @@ scene3d::DeviceMemoryHint Engine::model_memory_hint(const scene3d::DeviceMemoryH
     // vem da sondagem do início. Host sem nada: o piso conservador do orçamento.
     scene3d::DeviceMemoryHint h = fromPlatform;
     if (!h.totalBytes) h.totalBytes = caps_.cpu().totalMemoryBytes;
-    if (!h.availableBytes) h.availableBytes = caps_.cpu().availableMemoryBytes;
+    if (!h.availableBytes) {
+        const u64 reported = platformAvailableMemory_.load(std::memory_order_relaxed);
+        h.availableBytes = reported == ~0ull ? caps_.cpu().availableMemoryBytes : reported;
+    }
     if (!h.gpuMaxTexture) h.gpuMaxTexture = caps_.max_texture_dimension();
     return h;
 }
@@ -911,7 +1078,7 @@ bool model_texture_references_complete(const scene3d::SceneAsset& scene) noexcep
 // Only degraded Original assets need a new CPU scene; intact scenes remain shared.
 Status prepare_original_export_models(Project& project, CompositionId root,
         std::unordered_map<u64, std::shared_ptr<const scene3d::SceneAsset>>& models,
-        u64& room, const scene3d::DeviceMemoryHint& memory, u32 gpuTextureLimit,
+        u64& room, u64 scratch, const scene3d::DeviceMemoryHint& memory, u32 gpuTextureLimit,
         std::atomic<bool>& cancel, std::atomic<u64>& extraBytes, bool& promoted, bool& previewFallback) noexcept {
     try {
         std::vector<CompositionId> pending{root};
@@ -984,7 +1151,7 @@ Status prepare_original_export_models(Project& project, CompositionId root,
             const auto dot = source->sourcePath.find_last_of('.');
             std::string extension = dot == std::string::npos ? std::string{} : source->sourcePath.substr(dot);
             for (char& c : extension) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-            if (extension != ".glb" && extension != ".gltf") {
+            if (extension != ".glb" && extension != ".gltf" && extension != ".fbx" && extension != ".obj") {
                 const Status why{Errc::NotSupported, "nao foi possivel restaurar a fonte Original deste formato 3D"};
                 if (keepPreview(why)) continue;
                 return why;
@@ -1001,11 +1168,13 @@ Status prepare_original_export_models(Project& project, CompositionId root,
             // Strict import admits actual images within the GPU/source memory
             // limits, never a guessed 2048 side masquerading as Original.
             options.maxTextureSize = gpuTextureLimit;
-            options.memoryBudget = std::min(room, scene3d::model_memory_budget(memory));
+            // The decoder and parser need working memory in addition to the
+            // bytes of the scene that stays resident for the frame renderer.
+            options.memoryBudget = std::min(room + scratch, scene3d::model_memory_budget(memory));
             options.requireAllTextures = true;
             scene3d::ImportProgress progress;
             progress.externalCancel = &cancel;
-            auto result = scene3d::import_gltf_file(source->sourcePath, options, &progress);
+            auto result = scene3d::import_scene_file(source->sourcePath, options, &progress);
             if (cancel.load(std::memory_order_acquire)) return Errc::Cancelled;
             if (!result.ok()) {
                 AUREA_LOG_WARN("export Original: modelo %s recusado: %s", source->name.c_str(), result.detail.c_str());
@@ -1017,6 +1186,11 @@ Status prepare_original_export_models(Project& project, CompositionId root,
                     why = Status{Errc::NotSupported, "uma textura Original usa um formato que este motor nao suporta"};
                 else
                     why = Status{Errc::AssetCorrupted, "fonte ou textura do modelo Original ausente ou invalida"};
+                if (keepPreview(why)) continue;
+                return why;
+            }
+            if (!source->model.rig.empty() && rig::apply_rig_spec(*result.asset, source->model.rig) != rig::AutoRigError::None) {
+                const Status why{Errc::AssetCorrupted, "nao foi possivel restaurar o rig do modelo Original"};
                 if (keepPreview(why)) continue;
                 return why;
             }
@@ -1087,6 +1261,25 @@ u64 Engine::process_budget_bytes() const noexcept {
     return DeviceCapabilities::process_budget_limit(budget);
 }
 
+// 0.5.3 (P0-7): o export usa o orçamento do processo preso pelo teto do APARELHO
+// (memória total e 32 bits; nenhuma marca) e pelo degrau de memória que as telas
+// pedem depois de o sistema matar um export. Orçamento fixado na config (testes,
+// debug.aurea.memory_budget_mb) não leva o teto do aparelho: só o degrau.
+u64 Engine::export_budget_bytes() const noexcept {
+    const u64 cap = config_.memoryBudgetBytes ? 0 : export_device_memory_cap_bytes(caps_.cpu().totalMemoryBytes, kPointerBits);
+    return export_memory_budget_bytes(process_budget_bytes(), cap, exportMemoryStep_.load(std::memory_order_relaxed));
+}
+
+void Engine::set_export_memory_step(u32 step) noexcept {
+    exportMemoryStep_.store(std::min(step, kExportMemoryStepMax), std::memory_order_relaxed);
+}
+
+void Engine::report_memory_headroom(u64 availableBytes, u64 criticalBytes, bool lowMemory) noexcept {
+    platformAvailableMemory_.store(availableBytes, std::memory_order_relaxed);
+    const f32 pressure = lowMemory ? 1.0f : memory_headroom_pressure(availableBytes, criticalBytes);
+    platformMemoryPressure_.store(pressure, std::memory_order_relaxed);
+}
+
 void Engine::apply_memory_budgets() noexcept {
     renderer_.set_bounded_text_surface_enabled(config_.enableBoundedTextSurface);
     // Uma tabela só (kBudgetShare, em MemoryManager.hpp): cada consumidor com o
@@ -1147,6 +1340,7 @@ void Engine::shutdown() noexcept {
     state_ = EngineState::ShuttingDown;
     offscreenCancelled_.store(true, std::memory_order_release);
     captionCancelled.store(true);
+    autoEditCancelled.store(true);   // 1.0.8: a edição automática do projeto anterior para
 
     if (exportCtx_ && exportCtx_->thread.joinable()) {
         (void)cancel_export();   // marca e ACORDA as esperas do pipeline
@@ -1210,7 +1404,9 @@ void Engine::shutdown() noexcept {
         previewBuffering_ = false;
         previewBufferStatus_.store(0, std::memory_order_release);
         ++projectSession_;
+    inlineEditGroup_.store(0); inlineEditLayer_.store(0); inlineEditOuter_.store(0);
         captionCancelled.store(true);
+        autoEditCancelled.store(true);   // 1.0.8: a edição automática do projeto anterior para
         images_.clear();
         models_.clear();
         hdris_.clear();
@@ -1318,30 +1514,28 @@ MemoryManager::TrimReport Engine::trim_memory(i32 osLevel) noexcept {
     // próprio lock. O projeto (Persistent) não é registrável.
     (void)memory_.trim(upTo);
     const u8 st = static_cast<u8>(upTo);
-    // Export em andamento: o renderizador DO EXPORT (pool, Roto, redes, cache
-    // de imagens) também solta, entre dois quadros (export_thread_main). Antes
-    // só o da prévia ouvia o aviso, e o iPhone 11/XR e os celulares de até 4 GB
-    // fechavam no meio do export com Roto Brush, BCC Glitch ou Ball Action.
-    if (exportActive_.load(std::memory_order_acquire) && st >= static_cast<u8>(TrimStage::OldRenderCache)) {
-        u8 pending = exportTrimRequest_.load(std::memory_order_relaxed);
-        while (pending < st && !exportTrimRequest_.compare_exchange_weak(pending, st, std::memory_order_acq_rel)) {}
-    }
+    const auto deferExportTrim = [&]() noexcept {
+        if (!exportActive_.load(std::memory_order_acquire)) return false;
+        if (previewRelease) {
+            u8 pending = exportTrimRequest_.load(std::memory_order_relaxed);
+            while (pending < st && !exportTrimRequest_.compare_exchange_weak(pending, st, std::memory_order_acq_rel)) {}
+        }
+        return true;
+    };
+    // The producer owns GPU retirement during export. In particular, the
+    // platform memory callback must not wait for a stalled graphics driver.
+    if (deferExportTrim()) return memory_.last_trim();
     // Estágio 3 (RUNNING_LOW, UI_HIDDEN): só a prévia guardada da GPU; o resto
     // do cache de render fica para o estágio 4. wait_idle roda as destruições
     // adiadas e devolve ao driver (vkFreeMemory) os blocos que ficaram vazios —
     // o LMKD da Samsung conta a memória da GPU (dmabuf/mali), não o pool.
-    // vivo 1938 / V2026 (2185, ANR com LOW_MEMORY): o início do export segura
-    // renderMutex_ dentro do driver Vulkan (compilação de pipeline, segundos);
-    // o aviso de memória esperava esse mutex na thread "aurea-ciclo", que
-    // segura o lifecycleLock do Kotlin, e o surfaceDestroyed da main ficava
-    // atrás dela → ANR e "Preparando" sem fim. Com export ativo, a etapa de
-    // GPU só roda se o mutex estiver livre AGORA; o export libera os próprios
-    // caches (prepare_export_resources) e o próximo aviso tenta de novo.
-    auto lockRender = [this](std::unique_lock<std::mutex>& rl) noexcept {
-        if (!exportActive_.load(std::memory_order_acquire)) { rl.lock(); return true; }
-        if (rl.try_lock()) return true;
-        AUREA_LOG_INFO("memoria: export segura a GPU; etapa de GPU do aviso adiada");
-        return false;
+    auto lockRender = [&](std::unique_lock<std::mutex>& rl) noexcept {
+        if (deferExportTrim()) return false;
+        if (!rl.try_lock()) {
+            if (deferExportTrim()) return false;
+            rl.lock();
+        }
+        return !deferExportTrim();
     };
     if (previewRelease && st < static_cast<u8>(TrimStage::OldRenderCache)) {
         std::unique_lock<std::mutex> rl(renderMutex_, std::defer_lock);
@@ -1365,11 +1559,7 @@ MemoryManager::TrimReport Engine::trim_memory(i32 osLevel) noexcept {
                            static_cast<unsigned long long>((before.reservedBytes > after.reservedBytes ? before.reservedBytes - after.reservedBytes : 0) / 1024));
         }
     }
-    // Reusable render resources can be reclaimed during export too. Every
-    // producer GPU operation holds renderMutex_; waiting for submitted work
-    // makes the cache safe to drop between frames. Export targets and mapped
-    // encoder slots belong to ExportContext, not the renderer cache/pool.
-    // Skipping this during export ignored pressure precisely at its peak.
+    // Idle editor memory reclamation. The active export owns its own drain.
     if (st >= static_cast<u8>(TrimStage::OldRenderCache)) {
         std::unique_lock<std::mutex> rl(renderMutex_, std::defer_lock);
         if (lockRender(rl) && gpu_ && renderer_.ready() && poll_export_gpu_locked().ok()) {
@@ -1431,6 +1621,7 @@ void Engine::invalidate() noexcept {
 
 void Engine::apply_pending_surface_locked(bool allowAttach) noexcept {
     if (!surfaceOpPending_.exchange(false, std::memory_order_acq_rel)) return;
+    lastCompletePreview_ = {};
     PendingSurfaceAttach attach;
     {
         std::lock_guard<std::mutex> pl(surfacePendingMutex_);
@@ -1440,7 +1631,7 @@ void Engine::apply_pending_surface_locked(bool allowAttach) noexcept {
     if (surfaceDetachPending_.exchange(false, std::memory_order_acq_rel) && surface_.nativeWindow) {
         if (gpu_) gpu_->detach_surface();
         surface_.nativeWindow = nullptr;
-        AUREA_LOG_INFO("superficie: soltura adiada pelo export aplicada");
+        AUREA_LOG_INFO("superficie: soltura adiada aplicada");
     }
     if (!attach.valid || !allowAttach || !gpu_) return;
     surface_.nativeWindow = attach.window;
@@ -1457,6 +1648,38 @@ void Engine::apply_pending_surface_locked(bool allowAttach) noexcept {
     forceRender_.store(true, std::memory_order_release);
 }
 
+// 1.0.6: a thread da UI (surfaceCreated/Destroyed) esperando o renderMutex_
+// avisa o pré-aquecimento de pipelines, que para entre um pipeline e o próximo
+// (ShaderLibrary::set_yield) e devolve o mutex. Antes, numa PowerVR o render
+// segurava o mutex compilando a lista inteira e o Android dava ANR (53 dumps
+// com a main em nativeDetachSurface: flush_warmup/create_pipeline no render,
+// trim_memory/shutdown no aurea-ciclo, prévia de efeito criando pipeline).
+// Espera no máximo `budgetMs`; sem o mutex, quem chama adia a operação para
+// a thread de render (o mesmo caminho que o export já usava): a superfície
+// Vulkan/EGL/CAMetalLayer guarda a própria referência da janela.
+bool Engine::lock_render_for_ui(std::unique_lock<std::mutex>& rl, u32 budgetMs) noexcept {
+    if (rl.try_lock()) return true;
+    uiRenderWaiters_.fetch_add(1, std::memory_order_acq_rel);
+    const u64 deadline = monotonic_ns() + static_cast<u64>(budgetMs) * 1'000'000ull;
+    bool got = false;
+    while (!(got = rl.try_lock()) && monotonic_ns() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    uiRenderWaiters_.fetch_sub(1, std::memory_order_acq_rel);
+    return got;
+}
+
+void Engine::defer_surface_detach() noexcept {
+    surfaceAttached_ = false;
+    pendingSurfaceSize_.store(0, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> pl(surfacePendingMutex_);
+        pendingAttach_ = {};   // a janela de um anexo ainda não aplicado morre agora
+    }
+    surfaceDetachPending_.store(true, std::memory_order_release);
+    surfaceOpPending_.store(true, std::memory_order_release);
+    wake_render();
+}
+
 Status Engine::attach_surface(void* nativeWindow, u32 width, u32 height) noexcept {
     std::unique_lock<std::mutex> rl(renderMutex_, std::defer_lock);
     // vivo 1938 (2185): o start do export segura renderMutex_ dentro do driver
@@ -1471,12 +1694,23 @@ Status Engine::attach_surface(void* nativeWindow, u32 width, u32 height) noexcep
         AUREA_LOG_INFO("superficie: export segura a GPU; anexo adiado");
         return OkStatus;
     }
-    if (!rl.owns_lock()) rl.lock();
+    if (!rl.owns_lock() && !lock_render_for_ui(rl, kUiSurfaceWaitMs)) {
+        if (!gpu_) return Status{Errc::NotSupported, "sem backend grafico"};
+        {
+            std::lock_guard<std::mutex> pl(surfacePendingMutex_);
+            pendingAttach_ = PendingSurfaceAttach{nativeWindow, width, height, true};
+        }
+        surfaceOpPending_.store(true, std::memory_order_release);
+        wake_render();
+        AUREA_LOG_INFO("superficie: render ocupado; anexo adiado para a thread de render");
+        return OkStatus;
+    }
     apply_pending_surface_locked(false);
     cancel_preview_graph_locked();
     if (!gpu_) return Status{Errc::NotSupported, "sem backend grafico"};
     if (const Status ready = poll_export_gpu_locked(); !ready.ok()) return ready;
     pendingSurfaceSize_.store(0, std::memory_order_release);
+    lastCompletePreview_ = {};
     surface_.nativeWindow = nativeWindow;
     surface_.width = width;
     surface_.height = height;
@@ -1498,18 +1732,27 @@ void Engine::detach_surface() noexcept {
         // A prévia está estacionada durante o export (não apresenta). O
         // VkSurfaceKHR/EGLSurface guarda a própria referência da janela; a
         // thread de render solta a superfície quando o export larga a GPU.
-        surfaceAttached_ = false;
-        pendingSurfaceSize_.store(0, std::memory_order_release);
-        {
-            std::lock_guard<std::mutex> pl(surfacePendingMutex_);
-            pendingAttach_ = {};   // a janela de um anexo ainda não aplicado morre agora
-        }
-        surfaceDetachPending_.store(true, std::memory_order_release);
-        surfaceOpPending_.store(true, std::memory_order_release);
+        defer_surface_detach();
         AUREA_LOG_INFO("superficie: export segura a GPU; soltura adiada");
         return;
     }
-    if (!rl.owns_lock()) rl.lock();
+    if (!rl.owns_lock() && !lock_render_for_ui(rl, kUiSurfaceWaitMs)) {
+        defer_surface_detach();
+        AUREA_LOG_INFO("superficie: render ocupado; soltura adiada para a thread de render");
+        return;
+    }
+    // 1.0.9 (2235: ANR com a main em nativeDetachSurface → vkDeviceWaitIdle,
+    // Mali RMX5020 e Adreno ALT-LX2, ao entrar/sair da exportação): ter o mutex
+    // não quer dizer GPU livre. O soltar do backend espera o dispositivo
+    // inteiro — inclusive o trabalho do export e uploads já enviados — e a
+    // thread da UI não pode esperar isso. Com comandos ainda na fila, a
+    // soltura vai para a thread de render (o mesmo caminho do export acima: a
+    // superfície Vulkan/EGL/CAMetalLayer guarda a própria referência da janela).
+    if (gpu_ && surfaceAttached_ && !gpu_->is_device_lost() && gpu_->has_pending_gpu_work()) {
+        defer_surface_detach();   // ainda com o mutex: surfaceAttached_ muda sob ele
+        AUREA_LOG_INFO("superficie: GPU com trabalho na fila; soltura adiada para a thread de render");
+        return;
+    }
     apply_pending_surface_locked(false);
     cancel_preview_graph_locked();
     surfaceAttached_ = false;
@@ -1589,7 +1832,14 @@ void Engine::on_frame_ready(void* self) {
 void Engine::render_thread_main() noexcept {
     set_current_thread_name("aurea-render");
     set_current_thread_priority(ThreadPriority::Display);
+    // 0.5.3: quantos pipelines existiam na última gravação do cache em disco. O cache
+    // só era gravado no shutdown e no suspend: se o sistema matava o app (comum com
+    // 3-4 GB), os pipelines compilados na sessão se perdiam e a abertura seguinte
+    // recompilava tudo. Agora, com o motor PARADO há 500 ms (nada tocando, sem refino
+    // nem preenchimento pendente) e pipelines novos desde a última gravação, grava.
+    u32 savedPipelines = 0;
     while (renderRunning_) {
+        bool idleTimeout = false;
         {
             std::unique_lock<std::mutex> lock(wakeMutex_);
             if (exportActive_.load(std::memory_order_acquire)
@@ -1648,7 +1898,7 @@ void Engine::render_thread_main() noexcept {
                 // rede das mudanças do modelo que sobem `modelRevision_` sem
                 // chamar request_render (a render_frame pula barato quando
                 // nada mudou).
-                wakeCv_.wait_for(lock, std::chrono::milliseconds(500), [this] {
+                idleTimeout = !wakeCv_.wait_for(lock, std::chrono::milliseconds(500), [this] {
                     return !renderRunning_ || wakeFlag_ || playingHint_.load();
                 });
             }
@@ -1668,6 +1918,22 @@ void Engine::render_thread_main() noexcept {
             continue;
         }
         (void)render_frame(true);
+        if (idleTimeout && !playingHint_.load() && !exportActive_.load(std::memory_order_acquire)
+            && !offscreenReaders_.load(std::memory_order_acquire)) {
+            // Só se ninguém estiver com o render: nunca espera aqui.
+            std::unique_lock<std::mutex> rl(renderMutex_, std::try_to_lock);
+            if (rl.owns_lock() && gpu_ && surfaceAttached_ && state_ != EngineState::Suspended) {
+                const u32 pipelines = renderer_.shaders().pipeline_count();
+                if (pipelines != savedPipelines) {
+                    const u64 started = monotonic_ns();
+                    gpu_->wait_idle();
+                    gpu_->save_pipeline_cache();
+                    savedPipelines = pipelines;
+                    AUREA_LOG_INFO("cache de pipelines gravado com o motor parado: %u pipelines, %.1f ms", pipelines,
+                                   static_cast<double>(monotonic_ns() - started) * 1e-6);
+                }
+            }
+        }
     }
 }
 
@@ -1720,7 +1986,9 @@ Status Engine::new_project(u32 width, u32 height, f64 fps, const char* title, co
     }
     bg_remove_project_opened_locked();   // Remover fundo: projeto novo, sem recortes
     ++projectSession_;
+    inlineEditGroup_.store(0); inlineEditLayer_.store(0); inlineEditOuter_.store(0);
     captionCancelled.store(true);
+    autoEditCancelled.store(true);   // 1.0.8: a edição automática do projeto anterior para
     compStack_.clear();
     images_.clear();
     models_.clear();
@@ -1843,6 +2111,40 @@ u32 rebase_project_paths(Project& project, const std::string& docs) {
     return moved;
 }
 
+/// 1.0.8 ("a mídia original não está mais no aparelho", erro 18): vídeo,
+/// áudio e foto cujo arquivo gravado não abre mais são procurados ANTES de
+/// qualquer aviso — no contêiner atual (qualquer pasta do app, não só
+/// Documents) e pelo nome/tamanho nas pastas de mídia do app
+/// (media/MediaRelink.hpp). URI (`content:`) não é conferida aqui: a
+/// plataforma copia para o app antes de abrir. Devolve quantas mudaram.
+template <class Resolve>
+u32 relink_missing_media(Project& project, const std::string& docs, Resolve&& resolve) {
+    if (docs.empty()) return 0;
+    namespace fs = std::filesystem;
+    media_relink::NameIndex index;
+    bool indexed = false;
+    u32 moved = 0;
+    project.for_each_asset([&](AssetId, Asset& a) {
+        if (a.kind != AssetKind::Video && a.kind != AssetKind::Audio && a.kind != AssetKind::Image) return;
+        if (a.sourcePath.empty()) return;
+        const bool docsRef = a.sourcePath.rfind("docs:", 0) == 0;
+        if (!docsRef && !media_relink::is_local_file_path(a.sourcePath)) return;
+        const std::string resolved = resolve(a.sourcePath);
+        std::error_code ec;
+        if (!resolved.empty() && fs::is_regular_file(fs::u8path(resolved), ec) && !ec) return;
+        if (!indexed) {
+            index.build(media_relink::search_roots(docs));
+            indexed = true;
+        }
+        std::string found = media_relink::relocate(a.sourcePath, docs, a.fileSizeBytes, a.originalFilename, &index);
+        if (found.empty()) return;
+        AUREA_LOG_INFO("projeto: midia ausente religada (%s)", docsRef ? "docs" : "caminho absoluto");
+        a.sourcePath = std::move(found);
+        ++moved;
+    });
+    return moved;
+}
+
 /// Abertura estrita: só vale se TODAS as seções vieram (checksum, versão).
 bool load_strict(const std::string& path, Project& out, LoadReport& report, Status& status) {
     LoadOptions o;
@@ -1857,7 +2159,13 @@ bool load_strict(const std::string& path, Project& out, LoadReport& report, Stat
 } // namespace
 
 Status Engine::load_project(const char* path) noexcept {
-    return load_project_checked(path, nullptr);
+    // 0.5.3 (medição): abrir um projeto não tinha tempo no log. Linha única, com o
+    // total (ler o arquivo, religar mídia, decodificar imagens, fontes, modelos 3D).
+    const u64 started = monotonic_ns();
+    const Status s = load_project_checked(path, nullptr);
+    AUREA_LOG_INFO("projeto aberto em %.1f ms (%s)", static_cast<double>(monotonic_ns() - started) * 1e-6,
+                   s.ok() ? "ok" : "falhou");
+    return s;
 }
 
 bool Engine::export_restart_matches_locked(const ExportRestartGuard& guard) const noexcept {
@@ -1977,6 +2285,11 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
     if (const u32 moved = rebase_project_paths(loaded, config_.documentsDirectory)) {
         AUREA_LOG_INFO("projeto: %u caminho(s) da instalacao anterior religados a pasta atual", moved);
     }
+    // 1.0.8: o que ainda não abre é procurado antes de virar "mídia ausente";
+    // o caminho novo fica gravado (o projeto sai sujo e o autosave o grava).
+    const u32 relinkedMedia = relink_missing_media(loaded, config_.documentsDirectory,
+        [this](const std::string& stored) { return resolve_asset_path(stored); });
+    if (relinkedMedia) AUREA_LOG_INFO("projeto: %u midia(s) ausente(s) religada(s) a arquivos do app", relinkedMedia);
 
     join_camera_track();
     join_motion_track();
@@ -1997,14 +2310,22 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
     u64 loadedSession = 0;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
+        const bool reopenPresentedProject = project_ && project_->path() == main && !project_->dirty()
+            && !restartGuard && !(notice & (kLoadRecoveredCopy | kLoadPartial))
+            && lastCompletePreview_.session == projectSession_
+            && lastCompletePreview_.revision == preview_cache_revision()
+            && lastCompletePreview_.composition == project_->timeline().root().pack();
         rawPlaybackLayer_ = {};
         {
             std::lock_guard<std::mutex> commands(commandSubmitMutex_);
             commandQueue_->reset();
             project_ = std::make_unique<Project>(std::move(loaded));
         }
+        register_source_windows_locked();   // 1.0.2: trechos na régua do original
         loadedSession = ++projectSession_;
+    inlineEditGroup_.store(0); inlineEditLayer_.store(0); inlineEditOuter_.store(0);
         captionCancelled.store(true);
+        autoEditCancelled.store(true);   // 1.0.8: a edição automática do projeto anterior para
         // The saved current composition is only an editor view. Its navigation
         // stack is not serialized, so reopening it would strand the user in a
         // child and make the rest of the project appear lost after a crash.
@@ -2014,6 +2335,11 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
         bg_remove_project_opened_locked();   // Remover fundo: `<projeto>.bgmask`
         mainFileSuspect_ = (notice & (kLoadRecoveredCopy | kLoadPartial)) != 0;
         migrate_echo_to_effect();
+        // D2 (13/11/2026): a sombra antiga do texto vira a decoração Sombra.
+        project_->timeline().for_each_composition([&](CompositionId, Composition& c) {
+            for (u32 i = 0; i < c.order().size(); ++i)
+                if (Layer* layer = c.layer(c.order().at(i))) (void)migrate_text_shadow_to_decoration(*layer, effectRegistry_);
+        });
         // Append newly introduced parameters without resetting old values,
         // expressions or keyframe addresses. Old projects otherwise display
         // the new controls but EffectSetParam rejects their missing slots.
@@ -2065,6 +2391,17 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
         }
         // Recuperado de cópia/parcial: está sujo (o principal ainda é o ruim).
         if (mainFileSuspect_) project_->mark_dirty();
+        if (relinkedMedia) project_->mark_dirty();   // 1.0.8: grava o caminho religado
+        // Reopening the saved project may keep its complete picture while its
+        // decoder reopens. Never carry a picture across different files.
+        if (reopenPresentedProject) {
+            lastCompletePreview_.session = loadedSession;
+            lastCompletePreview_.revision = preview_cache_revision();
+            lastCompletePreview_.composition = project_->timeline().current().pack();
+        } else {
+            lastCompletePreview_ = {};
+        }
+        previewRefill_ = {};
         if (restartGuard) *restartGuard = ExportRestartGuard{loadedSession, project_->edit_generation(),
             modelRevision_.load(std::memory_order_acquire), project_->timeline().current()};
     }
@@ -2459,6 +2796,10 @@ Result<u64> Engine::import_video(const VideoImport& request) noexcept {
         session = projectSession_; composition = project_->timeline().current();
     }
 
+    // Trecho de um original (1.0.2): antes da sondagem, para ela já medir na
+    // régua do original (até o fim da janela).
+    const i64 windowUs = std::max<i64>(0, request.windowStartUs);
+    if (windowUs > 0) register_source_window_paths(request.sourcePath, windowUs);
     // Sondagem FORA do lock: abrir o container custa alguns ms e a UI e o
     // render não podem esperar por isso.
     MediaProbe probe;
@@ -2466,6 +2807,7 @@ Result<u64> Engine::import_video(const VideoImport& request) noexcept {
         return Status{Errc::UnsupportedFormat, "arquivo sem trilha de video decodificavel"};
     }
     const VideoStreamInfo& v = probe.video;
+    if (windowUs > 0 && v.durationUs <= windowUs) return Status{Errc::AssetCorrupted, "trecho sem duracao"};
     const u32 dispW = v.display_width();
     const u32 dispH = v.display_height();
     if (dispW == 0 || dispH == 0) return Status{Errc::AssetCorrupted, "video sem dimensoes"};
@@ -2512,6 +2854,8 @@ Result<u64> Engine::import_video(const VideoImport& request) noexcept {
         asset.audio.sampleRate = 0;
         asset.audio.channels = 0;
     }
+    asset.windowStartUs = windowUs;
+    asset.originRef = request.originRef;
     const AssetId assetId = project_->add_asset(std::move(asset));
     // Vídeo pesado: o proxy começa já, em segundo plano (um por vez, pausa no play).
     if (const Asset* added = project_->asset(assetId)) (void)media_.proxies().request(*added);
@@ -2520,7 +2864,10 @@ Result<u64> Engine::import_video(const VideoImport& request) noexcept {
     // Fit the layer below; only the duration grows to accommodate the clip.
     const bool first = comp->layers().count() == 0;
     const f64 fps = comp->fps();
-    const i64 frames = std::max<i64>(1, static_cast<i64>(std::ceil(static_cast<f64>(v.durationUs) * fps / 1e6 - 1e-6)));
+    // Trecho: a camada começa no 1º quadro do arquivo (o offset fica na régua
+    // do original) e dura só o que o trecho tem.
+    const i64 windowFrame = windowUs > 0 ? static_cast<i64>(std::ceil(static_cast<f64>(windowUs) * fps / 1e6 - 1e-6)) : 0;
+    const i64 frames = std::max<i64>(1, static_cast<i64>(std::ceil(static_cast<f64>(v.durationUs) * fps / 1e6 - 1e-6)) - windowFrame);
     const i64 endFrame = insertionFrame + frames;
     if ((first && insertionFrame == 0) || endFrame > comp->duration().value) comp->set_duration(FrameIndex{endFrame});
 
@@ -2530,6 +2877,7 @@ Result<u64> Engine::import_video(const VideoImport& request) noexcept {
     l->source = assetId;
     l->start = FrameIndex{insertionFrame};
     l->end = FrameIndex{endFrame};
+    l->offset = FrameIndex{windowFrame};
     // Modo Edição: na linha magnética o trecho entra no fim dela, não no cabeçote.
     if (place_on_magnetic_line_locked(*comp, lid, frames)) l = comp->layer(lid);
     l->transform.anchor = Vec3{static_cast<f32>(dispW) * 0.5f, static_cast<f32>(dispH) * 0.5f, 0.0f};
@@ -2560,11 +2908,13 @@ Result<u64> Engine::import_audio(const VideoImport& request) noexcept {
         insertionFrame = std::max<i64>(0, playback_.current().value);
         session = projectSession_; composition = project_->timeline().current();
     }
+    const i64 windowUs = std::max<i64>(0, request.windowStartUs);
+    if (windowUs > 0) register_source_window_paths(request.sourcePath, windowUs);
     MediaProbe probe;
     if (!factory->probe(request.sourcePath.c_str(), probe) || !probe.hasAudio || probe.audioSampleRate == 0) {
         return Status{Errc::UnsupportedFormat, "arquivo sem trilha de audio decodificavel"};
     }
-    if (probe.audioDurationUs <= 0) return Status{Errc::AssetCorrupted, "audio sem duracao"};
+    if (probe.audioDurationUs <= windowUs) return Status{Errc::AssetCorrupted, "audio sem duracao"};
 
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!project_ || session != projectSession_ || composition != project_->timeline().current()
@@ -2586,9 +2936,14 @@ Result<u64> Engine::import_audio(const VideoImport& request) noexcept {
     asset.audio.channels = probe.audioChannels;
     asset.audio.sampleCount = FrameIndex{probe.audioDurationUs * static_cast<i64>(probe.audioSampleRate) / 1'000'000};
     asset.timebaseFps = fps;
-    const i64 frames = std::max<i64>(1, static_cast<i64>(std::ceil(static_cast<f64>(probe.audioDurationUs) * fps / 1e6 - 1e-6)));
-    asset.duration = FrameIndex{frames};
+    const i64 sourceFrames = std::max<i64>(1, static_cast<i64>(std::ceil(static_cast<f64>(probe.audioDurationUs) * fps / 1e6 - 1e-6)));
+    asset.duration = FrameIndex{sourceFrames};
+    asset.windowStartUs = windowUs;
+    asset.originRef = request.originRef;
     const AssetId assetId = project_->add_asset(std::move(asset));
+    // Trecho (1.0.2): a camada começa no 1º instante do arquivo.
+    const i64 windowFrame = windowUs > 0 ? static_cast<i64>(std::ceil(static_cast<f64>(windowUs) * fps / 1e6 - 1e-6)) : 0;
+    const i64 frames = std::max<i64>(1, sourceFrames - windowFrame);
 
     const bool first = comp->layers().count() == 0;
     const i64 endFrame = insertionFrame + frames;
@@ -2599,6 +2954,7 @@ Result<u64> Engine::import_audio(const VideoImport& request) noexcept {
     l->source = assetId;
     l->start = FrameIndex{insertionFrame};
     l->end = FrameIndex{endFrame};
+    l->offset = FrameIndex{windowFrame};
     // Interface de Edição: áudio no cabeçote, numa linha de áudio embaixo da
     // trilha principal (nunca na sequência dos vídeos). Composição: como sempre.
     if (project_->editor_settings().uiMode == 1) place_on_audio_line_locked(*comp, lid);
@@ -2652,6 +3008,7 @@ Result<u64> Engine::extract_audio(u64 videoLayerId) noexcept {
 
 Result<u64> Engine::freeze_frame(u64 layerId, i64 frame, i64 holdFrames) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
@@ -2725,13 +3082,14 @@ void Engine::recenter_text(Layer& l) noexcept {
 
 bool Engine::query_text(u64 layerId, TextData& out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = current_composition();
     if (!comp) return false;
     const Layer* l = comp->layer(LayerId::unpack(layerId));
     if (!l || l->kind != LayerKind::Text) return false;
     out = l->text;
     // AE animation: com keys do texto-fonte, o que aparece no cabeçote.
-    (void)text::apply_source_text(l->text, l->local_time(playback_.current()).value, out);
+    (void)text::apply_source_text(l->text, l->local_time(editing_frame_locked()).value, out);
     return true;
 }
 
@@ -2747,6 +3105,7 @@ Result<u64> Engine::add_text(const char* content) noexcept {
     Layer* l = comp->layer(lid);
     if (!l) return Status{Errc::OutOfMemory, "camada nao criada"};
     l->text.content = content && *content ? std::string(content) : default_name(DefaultName::Text);
+    l->name = text::source_layer_name(l->text.content);
     l->text.size = std::round(0.12f * static_cast<f32>(std::min(comp->width(), comp->height())));
     l->text.color = Vec4{1, 1, 1, 1};
     l->text.alignment = 1;
@@ -2956,6 +3315,7 @@ bool transform_is_static(const Layer& l) noexcept {
 
 u32 Engine::query_materials(u64 layerId, f32* values, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     auto* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Model3D) return 0;
@@ -2963,7 +3323,7 @@ u32 Engine::query_materials(u64 layerId, f32* values, u32 capacity) noexcept {
     if (found == models_.end() || !found->second) return 0;
     const auto& materials = found->second->materials;
     if (!values) return static_cast<u32>(materials.size());
-    const auto local = layer->local_time(playback_.current());
+    const auto local = layer->local_time(editing_frame_locked());
     const u32 count = std::min<u32>(capacity, static_cast<u32>(materials.size()));
     for (u32 i = 0; i < count; ++i) {
         const auto& source = materials[i];
@@ -3043,10 +3403,11 @@ Result<u64> Engine::add_light(u32 kind) noexcept {
 bool Engine::query_light(u64 layerId, f32* values, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     auto* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Light || !values || capacity < 10) return false;
-    const auto local = layer->local_time(playback_.current());
+    const auto local = layer->local_time(editing_frame_locked());
     const auto& light = layer->light;
     values[0] = static_cast<f32>(light.kind);
     values[1] = layer->tracks.sample_or(TrackProperty::LightIntensity, local, light.intensity);
@@ -3063,10 +3424,11 @@ bool Engine::query_light(u64 layerId, f32* values, u32 capacity) noexcept {
 
 bool Engine::query_camera_lens(u64 layerId, f32* values, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     auto* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Camera || !values || capacity < 9) return false;
-    const FrameIndex local = layer->local_time(playback_.current());
+    const FrameIndex local = layer->local_time(editing_frame_locked());
     const CameraData& cam = layer->camera;
     // A MESMA conta da projeção: mm com keyframe manda; senão o FOV (parado
     // ou animado) vira o mm equivalente.
@@ -3092,10 +3454,11 @@ bool Engine::query_camera_lens(u64 layerId, f32* values, u32 capacity) noexcept 
 
 f32 Engine::pick_focus_distance(u64 layerId, f32 compX, f32 compY) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Camera) return -1.0f;
-    const FrameIndex now = playback_.current();
+    const FrameIndex now = editing_frame_locked();
     Vec3 hit{};
     if (!pick_scene_point(*comp, now, compX, compY, &Engine::model_lookup, this, hit)) return -1.0f;
     // Plano de foco perpendicular ao eixo ótico DESTA câmera (a mesma
@@ -3211,14 +3574,18 @@ Result<u64> Engine::add_null(bool threeD) noexcept {
 }
 
 Result<u64> Engine::parent_to_new_null(const u64* layerIds, u32 count) noexcept {
-    if (!layerIds || count == 0 || count > 4096) return Status{Errc::InvalidArgument, "nenhuma camada"};
+    if (!layerIds || count == 0 || count > kMaxLayerCount) return Status{Errc::InvalidArgument, "nenhuma camada"};
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     // Edições ainda na fila (arrastos, keys) vêm ANTES: a compensação mede o estado final.
     drain_commands_locked();
+    const u64 group = inlineEditGroup_.load(std::memory_order_acquire);
+    InlineEditScope inlineScope(*this, inlineEditOuter_.load(std::memory_order_relaxed), group, true,
+                                inlineEditInner_.load(std::memory_order_relaxed));
+    if (group && !inlineScope.active()) return Status{Errc::NotFound, "grupo da selecao indisponivel"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
-    const FrameIndex now = playback_.current();
+    const FrameIndex now = editing_frame_locked();
     std::vector<LayerId> children;
     bool threeD = false;
     Vec3 center{0.0f, 0.0f, 0.0f};
@@ -3275,11 +3642,15 @@ Result<u64> Engine::parent_to_new_null(const u64* layerIds, u32 count) noexcept 
 }
 
 Result<u32> Engine::set_parent_many(const u64* layerIds, u32 count, u64 parentId) noexcept {
-    if (!layerIds || count == 0 || count > 4096) return Status{Errc::InvalidArgument, "nenhuma camada"};
+    if (!layerIds || count == 0 || count > kMaxLayerCount) return Status{Errc::InvalidArgument, "nenhuma camada"};
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     // Edições ainda na fila (arrastos, keys) vêm ANTES: a compensação mede o estado final.
     drain_commands_locked();
+    const u64 group = inlineEditGroup_.load(std::memory_order_acquire);
+    InlineEditScope inlineScope(*this, inlineEditOuter_.load(std::memory_order_relaxed), group, true,
+                                inlineEditInner_.load(std::memory_order_relaxed));
+    if (group && !inlineScope.active()) return Status{Errc::NotFound, "grupo da selecao indisponivel"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
     // As duas UIs mandam 0 para "nenhum" (mesma regra do LayerSetParent).
@@ -3325,6 +3696,7 @@ Result<u32> Engine::set_parent_many(const u64* layerIds, u32 count, u64 parentId
     project_->mark_dirty();
     request_render();
     AUREA_LOG_INFO("vincular em lote: %u de %zu camadas", changed, children.size());
+    if (!changed) return Status{Errc::InvalidArgument, "camadas nao vinculadas"};
     return changed;
 }
 
@@ -3345,12 +3717,13 @@ void shift_layer_animation(Layer& l, i64 delta) noexcept {
 } // namespace
 
 Result<u32> Engine::stagger_layers(const u64* layerIds, u32 count, i64 stepFrames, bool keysOnly) noexcept {
-    if (!layerIds || count < 2 || count > 4096) return Status{Errc::InvalidArgument, "escolha duas camadas ou mais"};
+    if (!layerIds || count < 2 || count > kMaxLayerCount) return Status{Errc::InvalidArgument, "escolha duas camadas ou mais"};
     if (stepFrames == 0 || stepFrames < -100000 || stepFrames > 100000) return Status{Errc::InvalidArgument, "passo invalido"};
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     // O que a UI enfileirou (arrastos, keys) vale antes: a cascata parte do estado final.
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, (count == 1 && layerIds ? layerIds[0] : 0), true);
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
     std::vector<LayerId> order;
@@ -3398,10 +3771,11 @@ Result<u32> Engine::stagger_layers(const u64* layerIds, u32 count, i64 stepFrame
 Result<u32> Engine::arrange_layer_times(const u64* layerIds, u32 count,
                                       LayerTimeArrangement mode, i64 playhead) noexcept {
     constexpr i64 limit = i64{1} << 31;
-    if (!layerIds || count == 0 || count > 4096 || static_cast<u32>(mode) > 6)
+    if (!layerIds || count == 0 || count > kMaxLayerCount || static_cast<u32>(mode) > 6)
         return Status{Errc::InvalidArgument, "arranjo de tempo invalido"};
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, (count == 1 && layerIds ? layerIds[0] : 0), true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return Status{Errc::InvalidState, "nenhuma composicao"};
     struct Item { LayerId id; i64 start, length, target; };
@@ -3558,6 +3932,7 @@ Result<u64> Engine::track_point(u64 layerId, f32 x, f32 y, bool stabilize, u32* 
     u32 layerW = 0, layerH = 0;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
+        InlineEditScope inlineScope(*this, layerId, true);
         Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
         if (!l || l->kind != LayerKind::Video) return Status{Errc::InvalidArgument, "rastreio precisa de camada de video"};
@@ -3568,7 +3943,7 @@ Result<u64> Engine::track_point(u64 layerId, f32 x, f32 y, bool stabilize, u32* 
         fps = comp->fps() > 0.0 ? comp->fps() : 30.0;
         // Do quadro do cabeçote (onde o ponto foi tocado) até o fim, como o
         // rastreio para a frente do AE; antes dele o Nulo fica no 1º ponto.
-        start = std::clamp<i64>(playback_.current().value, l->start.value, std::max<i64>(l->start.value, l->end.value - 2));
+        start = std::clamp<i64>(editing_frame_locked().value, l->start.value, std::max<i64>(l->start.value, l->end.value - 2));
         end = std::min<i64>(l->end.value, start + 3600);   // até 2 min a 30 fps por vez
         layerW = a->video.width;
         layerH = a->video.height;
@@ -3772,6 +4147,7 @@ Status mask_key_command(Layer& layer, const Command& command, FrameIndex playhea
 i32 Engine::add_mask(u64 layerId, const f32* pts6, u32 count, bool closed) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->masks.size() >= kMaxMaskCount || count > 4096 || (count > 0 && !pts6)) return -1;
@@ -3788,9 +4164,40 @@ i32 Engine::add_mask(u64 layerId, const f32* pts6, u32 count, bool closed) noexc
     return static_cast<i32>(l->masks.back().id);
 }
 
+i32 Engine::add_mask_preset(u64 layerId, u32 preset, f32 width, f32 height) noexcept {
+    if (!std::isfinite(width) || !std::isfinite(height) || width <= 0 || height <= 0) return -1;
+    const f32 cx = width * 0.5f, cy = height * 0.5f;
+    const f32 rx = width * 0.35f, ry = height * 0.35f;
+    if (preset == 0) {
+        const f32 p[] = { cx-rx, cy-ry, 0,0,0,0, cx+rx, cy-ry, 0,0,0,0,
+                          cx+rx, cy+ry, 0,0,0,0, cx-rx, cy+ry, 0,0,0,0 };
+        return add_mask(layerId, p, 4, true);
+    }
+    if (preset == 1) {
+        const f32 kx = rx * 0.5523f, ky = ry * 0.5523f;
+        const f32 p[] = { cx, cy-ry, -kx,0,kx,0, cx+rx, cy, 0,-ky,0,ky,
+                          cx, cy+ry, kx,0,-kx,0, cx-rx, cy, 0,ky,0,-ky };
+        return add_mask(layerId, p, 4, true);
+    }
+
+    constexpr u32 sides[] = {3, 5, 6, 8, 10, 4};
+    if (preset < 3 || preset >= 3 + sizeof(sides) / sizeof(sides[0])) return -1;
+    const u32 count = sides[preset - 3];
+    constexpr f32 pi = 3.14159265358979323846f;
+    f32 p[10 * 6]{};
+    for (u32 index = 0; index < count; ++index) {
+        const f32 angle = (2 * pi * index) / count - pi / 2;
+        const f32 radius = (preset == 7 && index % 2 != 0) ? 0.46f : 1.0f;
+        p[index * 6] = cx + rx * radius * std::cos(angle);
+        p[index * 6 + 1] = cy + ry * radius * std::sin(angle);
+    }
+    return add_mask(layerId, p, count, true);
+}
+
 bool Engine::remove_mask(u64 layerId, u32 maskId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !mask_by_id(*l, maskId)) return false;
@@ -3808,15 +4215,16 @@ bool Engine::remove_mask(u64 layerId, u32 maskId) noexcept {
 bool Engine::set_mask_path(u64 layerId, u32 maskId, const f32* pts6, u32 count, bool closed, bool undo) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Mask* m = l ? mask_by_id(*l, maskId) : nullptr;
-    if (!m || count > 4096 || (count > 0 && !pts6)) return false;
+    if (!m || m->locked || count > 4096 || (count > 0 && !pts6)) return false;   // lote M: travada
     if (undo) history_.before_mutation(*comp, project_->timeline().current(), "editar mascara");
     std::vector<MaskPoint> pts;
     read_points6(pts6, count, pts);
     // Caminho animado: a edição vira (ou atualiza) o key no cabeçote.
-    if (!m->pathKeys.empty()) put_path_key(*m, l->local_time(playback_.current()).value, pts);
+    if (!m->pathKeys.empty()) put_path_key(*m, l->local_time(editing_frame_locked()).value, pts);
     else m->points = std::move(pts);
     m->closed = closed;
     m->cacheKey = 0;
@@ -3833,12 +4241,13 @@ void adjust_point_mask(std::vector<u8>& mask, Engine::PathOp op, const f32* args
 i32 Engine::edit_mask_path(u64 layerId, u32 maskId, PathOp op, const f32* args, u32 argc, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Mask* m = l ? mask_by_id(*l, maskId) : nullptr;
-    if (!m || l->locked || (argc > 0 && !args)) return -1;
+    if (!m || l->locked || m->locked || (argc > 0 && !args)) return -1;   // lote M: máscara travada não edita
     for (u32 i = 0; i < argc; ++i) if (!std::isfinite(args[i])) return -1;
-    const i64 local = l->local_time(playback_.current()).value;
+    const i64 local = l->local_time(editing_frame_locked()).value;
     std::vector<MaskPoint> shape;
     mask::evaluate_path(*m, static_cast<f64>(local), shape);
     BezierPath b;
@@ -3926,11 +4335,12 @@ i32 Engine::edit_mask_path(u64 layerId, u32 maskId, PathOp op, const f32* args, 
 bool Engine::toggle_mask_path_points_key(u64 layerId, u32 maskId, const u32* indices, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Mask* m = l ? mask_by_id(*l, maskId) : nullptr;
     if (!m || l->locked || !indices || count == 0) return false;
-    const i64 local = l->local_time(playback_.current()).value;
+    const i64 local = l->local_time(editing_frame_locked()).value;
     std::vector<MaskPoint> now;
     mask::evaluate_path(*m, static_cast<f64>(local), now);
     const usize n = now.size();
@@ -3972,6 +4382,7 @@ bool Engine::toggle_mask_path_points_key(u64 layerId, u32 maskId, const u32* ind
 bool Engine::set_mask_props(u64 layerId, u32 maskId, u32 op, bool inverted, f32 feather, f32 expansion, f32 opacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Mask* m = l ? mask_by_id(*l, maskId) : nullptr;
@@ -3980,10 +4391,10 @@ bool Engine::set_mask_props(u64 layerId, u32 maskId, u32 op, bool inverted, f32 
     bump_model_revision_locked();
     m->operation = static_cast<MaskOperation>(op);
     m->inverted = inverted;
-    const Vec3 current = mask::evaluate_props(*l, *m, static_cast<f64>(l->local_time(playback_.current()).value));
-    if (feather != current.x) write_mask_param(*l, *m, 0, feather, playback_.current());
-    if (expansion != current.y) write_mask_param(*l, *m, 1, expansion, playback_.current());
-    if (opacity != current.z) write_mask_param(*l, *m, 2, opacity, playback_.current());
+    const Vec3 current = mask::evaluate_props(*l, *m, static_cast<f64>(l->local_time(editing_frame_locked()).value));
+    if (feather != current.x) write_mask_param(*l, *m, 0, feather, editing_frame_locked());
+    if (expansion != current.y) write_mask_param(*l, *m, 1, expansion, editing_frame_locked());
+    if (opacity != current.z) write_mask_param(*l, *m, 2, opacity, editing_frame_locked());
     m->cacheKey = 0;
     project_->mark_dirty();
     request_render();
@@ -3994,12 +4405,13 @@ bool Engine::set_mask_param(u64 layerId, u32 maskId, u32 param, f32 value) noexc
     if (param > 2 || !std::isfinite(value)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Mask* m = l ? mask_by_id(*l, maskId) : nullptr;
     if (!m || l->locked) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "valor da mascara");
-    write_mask_param(*l, *m, param, value, playback_.current());
+    write_mask_param(*l, *m, param, value, editing_frame_locked());
     bump_model_revision_locked();
     project_->mark_dirty(); request_render();
     return true;
@@ -4009,13 +4421,14 @@ bool Engine::toggle_mask_param_key(u64 layerId, u32 maskId, u32 param) noexcept 
     if (param > 2) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Mask* m = l ? mask_by_id(*l, maskId) : nullptr;
     if (!m || l->locked) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "keyframe da mascara");
     f32* base = mask_param_ref(*m, param);
-    const FrameIndex local = l->local_time(playback_.current());
+    const FrameIndex local = l->local_time(editing_frame_locked());
     Track& tr = l->tracks.get_or_create(TrackProperty::MaskParam, maskId, param);
     const u32 at = tr.find_exact(local);
     if (at != kInvalidIndex) {
@@ -4030,13 +4443,14 @@ bool Engine::toggle_mask_param_key(u64 layerId, u32 maskId, u32 param) noexcept 
 bool Engine::ensure_mask_path_key(u64 layerId, u32 maskId, bool* keyedOut) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Mask* m = l ? mask_by_id(*l, maskId) : nullptr;
     if (!m) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "keyframe da mascara");
     bump_model_revision_locked();
-    const i64 local = l->local_time(playback_.current()).value;
+    const i64 local = l->local_time(editing_frame_locked()).value;
     // Com keyframe aqui, regrava a forma AVALIADA — nunca apaga (ver
     // `ensure_shape_param_key`).
     std::vector<MaskPoint> shape;
@@ -4052,13 +4466,14 @@ bool Engine::ensure_mask_path_key(u64 layerId, u32 maskId, bool* keyedOut) noexc
 bool Engine::toggle_mask_path_key(u64 layerId, u32 maskId, bool* keyedOut) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Mask* m = l ? mask_by_id(*l, maskId) : nullptr;
     if (!m) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "keyframe da mascara");
     bump_model_revision_locked();
-    const i64 local = l->local_time(playback_.current()).value;
+    const i64 local = l->local_time(editing_frame_locked()).value;
     const i32 at = path_key_at(*m, local);
     bool keyed = false;
     if (at >= 0) {
@@ -4081,11 +4496,12 @@ bool Engine::toggle_mask_path_key(u64 layerId, u32 maskId, bool* keyedOut) noexc
 i32 Engine::toggle_mask_point_curve(u64 layerId, u32 maskId, u32 point) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Mask* m = l ? mask_by_id(*l, maskId) : nullptr;
     if (!m) return -1;
-    const i64 local = l->local_time(playback_.current()).value;
+    const i64 local = l->local_time(editing_frame_locked()).value;
     std::vector<MaskPoint> shape;
     mask::evaluate_path(*m, static_cast<f64>(local), shape);
     if (point >= shape.size()) return -1;
@@ -4111,22 +4527,56 @@ i32 Engine::toggle_mask_point_curve(u64 layerId, u32 maskId, u32 point) noexcept
     return curve ? 1 : 0;
 }
 
+namespace {
+bool can_pin_masks(const Composition& comp, const Layer& layer, FrameIndex frame) noexcept {
+    return !layer.adjustment && layer.kind != LayerKind::Adjustment && layer.kind != LayerKind::ParticleSystem
+        && !world::wants_3d(comp, layer, frame);
+}
+} // namespace
+
+bool Engine::pin_layer_masks(u64 layerId, bool pinned) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!layer || layer->locked || layer->masks.empty()) return false;
+    if (pinned == layer->maskOnComposition.has_value()) return true;
+    std::optional<Mat4> placement;
+    if (pinned) {
+        const FrameIndex frame = editing_frame_locked();
+        if (!can_pin_masks(*comp, *layer, frame)) return false;
+        const Mat4 reference = world::world_2d_frac(*comp, *layer, static_cast<f64>(frame.value));
+        Mat4 inverse;
+        if (!world::invert(reference, inverse)) return false;
+        placement = reference;
+    }
+    history_.before_mutation(*comp, project_->timeline().current(), "posição das máscaras");
+    bump_model_revision_locked();
+    layer->maskOnComposition = placement;
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
 u32 Engine::query_masks(u64 layerId, f32* out, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return 0;
-    const FrameIndex t = playback_.current();
+    const FrameIndex t = editing_frame_locked();
     const i64 local = l->local_time(t).value;
     // Tamanho primeiro: quem chama realoca se não couber.
     std::vector<MaskPoint> pts;
-    u32 need = 7 + 3;   // os 3 últimos: a linha de perspectiva
+    u32 need = 7 + 3 + 1;   // linha de perspectiva e estado da fixação
     for (const Mask& m : l->masks) {
         mask::evaluate_path(m, static_cast<f64>(local), pts);
         need += kMaskHeaderFloats + static_cast<u32>(pts.size()) * 6;
     }
     if (!out || capacity < need) return need;
-    const Mat4 w = layer_comp_matrix(*comp, *l, t);
+    const bool canPin = can_pin_masks(*comp, *l, t);
+    const Mat4 w = canPin && l->maskOnComposition ? *l->maskOnComposition : layer_comp_matrix(*comp, *l, t);
     // Camada 3D: a matriz é PROJETIVA. Lida como afim, o caminho caía fora da tela e o
     // toque virava ponto perto da origem da camada: a curva sumia e a máscara fechada
     // apagava o elemento. Escala para w = 1 na âncora (a parte afim vale ali) e manda
@@ -4162,6 +4612,7 @@ u32 Engine::query_masks(u64 layerId, f32* out, u32 capacity) noexcept {
         }
     }
     out[o++] = w.col[0].w * k; out[o++] = w.col[1].w * k; out[o++] = w.col[3].w * k;
+    out[o++] = l->maskOnComposition ? 1.0f : canPin ? 0.0f : -1.0f;
     return o;
 }
 
@@ -4175,6 +4626,7 @@ Result<u32> Engine::track_mask(u64 layerId, u32 maskId, u32 mode) noexcept {
     std::vector<MaskPoint> base;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
+        InlineEditScope inlineScope(*this, layerId, true);
         Composition* comp = project_ ? current_composition() : nullptr;
         Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
         if (!l || l->kind != LayerKind::Video) return Status{Errc::InvalidArgument, "rastreio de mascara precisa de camada de video"};
@@ -4185,7 +4637,7 @@ Result<u32> Engine::track_mask(u64 layerId, u32 maskId, u32 mode) noexcept {
         asset = *a;
         asset.sourcePath = resolve_asset_path(asset.sourcePath);
         fps = comp->fps() > 0.0 ? comp->fps() : 30.0;
-        start = std::clamp<i64>(playback_.current().value, l->start.value, std::max<i64>(l->start.value, l->end.value - 2));
+        start = std::clamp<i64>(editing_frame_locked().value, l->start.value, std::max<i64>(l->start.value, l->end.value - 2));
         end = std::min<i64>(l->end.value, start + 3600);
         localStart = l->local_time(FrameIndex{start}).value;
         mask::evaluate_path(*m, static_cast<f64>(localStart), base);
@@ -4277,6 +4729,7 @@ Result<u32> Engine::track_mask(u64 layerId, u32 maskId, u32 mode) noexcept {
 
 bool Engine::set_track_matte(u64 layerId, u64 matteLayerId, u32 mode) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || mode > static_cast<u32>(MatteMode::LumaInverted)) return false;
@@ -4306,6 +4759,7 @@ bool Engine::set_track_matte(u64 layerId, u64 matteLayerId, u32 mode) noexcept {
 
 bool Engine::query_track_matte(u64 layerId, u64& matte, u32& mode) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -4325,12 +4779,14 @@ void Engine::join_camera_track() noexcept {
 }
 
 bool Engine::restore_camera_track(u64 layerId) noexcept {
-    if (cameraTrack_ && !cameraTrack_->finished.load()) return false;
+    if (cameraTrack_ && !cameraTrack_->finished.load() &&
+        (cameraTrack_->state.load() == 1 || cameraTrack_->cancel.load())) return false;
     std::shared_ptr<const CameraTrackResult> saved;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
         // Um desfazer/refazer acabou de ser enfileirado pela UI: aplica antes de ler.
         drain_commands_locked();
+        InlineEditScope inlineScope(*this, layerId, true);
         Composition* comp = project_ ? current_composition() : nullptr;
         Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
         if (!l || l->kind != LayerKind::Video) return false;
@@ -4389,7 +4845,7 @@ bool Engine::start_camera_track(u64 layerId, u32 mode, u32 motion, f32 knownFov,
     if (shotType == 2 && knownFov <= 0) return false;   // "FOV informada" sem o valor
     // Uma análise por vez; uma CANCELADA ainda saindo não bloqueia a próxima
     // (decode e solve olham o cancelamento a cada quadro/iteração).
-    if (cameraTrack_ && !cameraTrack_->finished.load() && !cameraTrack_->cancel.load()) return false;
+    if (cameraTrack_ && cameraTrack_->state.load() == 1 && !cameraTrack_->cancel.load()) return false;
     join_camera_track();
     bool tooLong = false;
     Asset asset;
@@ -4407,6 +4863,7 @@ bool Engine::start_camera_track(u64 layerId, u32 mode, u32 motion, f32 knownFov,
         // Um corte feito logo antes de "Analisar" ainda pode estar na fila:
         // sem aplicar, a análise inteira terminava em "tempo mudou".
         drain_commands_locked();
+        InlineEditScope inlineScope(*this, layerId, true);
         Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
         if (!l || l->kind != LayerKind::Video) return false;
@@ -4472,7 +4929,7 @@ bool Engine::start_camera_track(u64 layerId, u32 mode, u32 motion, f32 knownFov,
     job->state.store(1);
     job->finished.store(false);
     VideoSourceFactory* factory = config_.mediaFactory;
-    job->thread = std::thread([this, job, asset, targetUs, analysisH, mode, motion, knownFov, shotType, lens, factory, sourceSignature]() {
+    job->thread = std::thread([this, job, asset, targetUs = std::move(targetUs), analysisH, mode, motion, knownFov, shotType, lens, factory, sourceSignature]() mutable {
         struct Completion { CameraTrackJob* job; ~Completion() { job->finished.store(true); } } completion{job};
         auto fail = [&](const char* why) {
             std::lock_guard<std::mutex> g(job->mutex);
@@ -4487,17 +4944,15 @@ bool Engine::start_camera_track(u64 layerId, u32 mode, u32 motion, f32 knownFov,
         const f64 fps = asset.timebaseFps > 0.0 ? asset.timebaseFps : 30.0;
         // O mesmo quadro que o preview mostra em cada instante (VFR incluso) e
         // luma por área (sem o serrilhado da miniatura por vizinho mais próximo).
-        tracking::AnalysisFramePicker picker(*dec, fps, job->cancel);
+        tracking::AnalysisGraySequence sequence(*dec, fps, job->cancel, targetUs,
+                                                analysisH, asset.video.width, asset.video.height);
         u32 aw = 0, ah = 0;
+        tracking::Gray gray;
         for (usize i = 0; i < targetUs.size(); ++i) {
             if (job->cancel.load()) return fail("cancelado");
-            FrameRef frame;
-            const auto picked = picker.pick(targetUs[i], frame);
-            if (picked == tracking::AnalysisFramePicker::Result::Cancelled) return fail("cancelado");
-            if (picked != tracking::AnalysisFramePicker::Result::Ok || !frame) break;
-            tracking::Gray gray;
-            if (!tracking::frame_to_gray(*frame.get(), analysisH, gray)) break;
-            frame = {};
+            const auto picked = sequence.read(i, gray);
+            if (picked == tracking::AnalysisGraySequence::Result::Cancelled) return fail("cancelado");
+            if (picked != tracking::AnalysisGraySequence::Result::Ok) break;
             aw = gray.width;
             ah = gray.height;
             ft.add_frame(gray);
@@ -4526,11 +4981,11 @@ bool Engine::start_camera_track(u64 layerId, u32 mode, u32 motion, f32 knownFov,
         if (job->cancel.load()) return fail("cancelado");
         auto res = std::make_shared<CameraTrackResult>();
         res->solution = std::move(sol);
-        res->tracks = ft.tracks();
-        res->frames = ft.tracks().frames;
+        res->tracks = std::move(ft).take_tracks();
+        res->frames = res->tracks.frames;
         res->analysisW = aw;
         res->analysisH = ah;
-        res->cacheKey = job->cacheKey; res->mode = mode; res->sourceUs = targetUs;
+        res->cacheKey = job->cacheKey; res->mode = mode; res->sourceUs = std::move(targetUs);
         res->sourceSignature = sourceSignature;
         if (res->solution.ok) {
             std::lock_guard<std::mutex> lock(modelMutex_);
@@ -4560,7 +5015,7 @@ bool Engine::start_camera_track(u64 layerId, u32 mode, u32 motion, f32 knownFov,
 }
 
 bool Engine::refine_camera_track(bool removeSelected, u32 motion, f32 knownFov, u32 shotType, u32 lens) noexcept {
-    if (!cameraTrack_ || !cameraTrack_->finished.load() || cameraTrack_->state.load()!=2 || motion>3 || shotType>2 || lens>1 ||
+    if (!cameraTrack_ || cameraTrack_->state.load()!=2 || motion>3 || shotType>2 || lens>1 ||
         !std::isfinite(knownFov) || knownFov<0 || knownFov>150 || (shotType==2 && knownFov<=0)) return false;
     join_camera_track();
     auto* job=cameraTrack_.get();
@@ -4898,6 +5353,111 @@ Mat4 camera_scene_mapping(const CameraTrackResult& res,const Composition& comp) 
 Vec3 mapped_point(const Mat4& m,Vec3 p){auto q=m*Vec4{p.x,p.y,p.z,1};return {q.x,q.y,q.z};}
 }
 
+std::vector<f32> Engine::camera_track_reconstruction(u64 source, i64 frame) noexcept {
+    if (!cameraTrack_ || cameraTrack_->state.load() != 2 || cameraTrack_->layerId != source) return {};
+    auto* job = cameraTrack_.get();
+    std::shared_ptr<const CameraTrackResult> result;
+    std::vector<u32> selected;
+    {
+        std::lock_guard<std::mutex> lock(job->mutex);
+        result = job->result;
+        selected = job->selectedTracks;
+    }
+    if (!result || !result->solution.ok) return {};
+    Mat4 mapping;
+    i64 start;
+    {
+        std::lock_guard<std::mutex> lock(modelMutex_);
+        if (!project_ || projectSession_ != job->session || project_->timeline().current() != job->composition) return {};
+        const auto* comp = current_composition();
+        const auto* video = comp ? comp->layer(LayerId::unpack(source)) : nullptr;
+        if (!video || video->cameraTrack != result || video->source != job->source ||
+            result->sourceSignature != tracking::source_signature(project_->asset(video->source))) return {};
+        mapping = camera_scene_mapping(*result, *comp);
+        start = video->start.value;
+    }
+    const auto& solution = result->solution;
+    std::vector<Vec3> cloud;
+    cloud.reserve(solution.points.size());
+    for (Vec3 p : solution.points) cloud.push_back(mapped_point(mapping, p));
+    Vec3 centre{};
+    f32 radius = 1;
+    if (!cloud.empty()) {
+        std::vector<f32> values;
+        values.reserve(cloud.size());
+        auto quantile = [&](auto get, usize index) {
+            values.clear();
+            for (Vec3 p : cloud) values.push_back(get(p));
+            std::nth_element(values.begin(), values.begin() + index, values.end());
+            return values[index];
+        };
+        centre = {quantile([](Vec3 p) { return p.x; }, cloud.size() / 2),
+                  quantile([](Vec3 p) { return p.y; }, cloud.size() / 2),
+                  quantile([](Vec3 p) { return p.z; }, cloud.size() / 2)};
+        radius = std::max(1.f, quantile([&](Vec3 p) { return (p - centre).length(); }, cloud.size() * 9 / 10));
+    } else {
+        const auto pose = std::find_if(solution.poses.begin(), solution.poses.end(), [](const auto& p) { return p.valid; });
+        if (pose == solution.poses.end()) return {};
+        centre = mapped_point(mapping, pose->center());
+    }
+    std::vector<f32> rows;
+    auto append = [&](u32 kind, f32 id, Vec3 p, f32 value) {
+        p = (p - centre) / radius;
+        if (std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z))
+            rows.insert(rows.end(), {static_cast<f32>(kind), id, p.x, p.y, p.z, value});
+    };
+    usize index = 0;
+    const usize pointStep = std::max<usize>(1, (cloud.size() + 511) / 512);
+    for (u32 track = 0; track < solution.trackSolved.size() && index < cloud.size(); ++track) {
+        if (!solution.trackSolved[track]) continue;
+        const bool active = std::find(selected.begin(), selected.end(), track) != selected.end();
+        if (index % pointStep == 0 || active) append(0, static_cast<f32>(track), cloud[index], active ? 1.f : 0.f);
+        ++index;
+    }
+    const usize pathStep = std::max<usize>(1, (solution.poses.size() + 239) / 240);
+    for (usize i = 0; i < solution.poses.size(); ++i) {
+        const auto& pose = solution.poses[i];
+        if (!pose.valid || (i % pathStep != 0 && i + 1 != solution.poses.size())) continue;
+        append(1, static_cast<f32>(start + i), mapped_point(mapping, pose.center()),
+               i < solution.frameErrorPx.size() ? solution.frameErrorPx[i] : -1.f);
+    }
+    if (!solution.poses.empty() && frame >= start && frame - start < static_cast<i64>(solution.poses.size())) {
+        const auto i = static_cast<usize>(frame - start);
+        const auto& pose = solution.poses[i];
+        if (pose.valid) {
+            const Vec3 c = mapped_point(mapping, pose.center());
+            const auto basis = [&](u32 row) {
+                const Vec3 d{static_cast<f32>(pose.R[row * 3]), static_cast<f32>(pose.R[row * 3 + 1]), static_cast<f32>(pose.R[row * 3 + 2])};
+                return (mapped_point(mapping, pose.center() + d) - c).normalized();
+            };
+            const f32 length = .22f * radius;
+            const f32 halfH = length * std::tan(solution.fov_at(static_cast<u32>(i)) * .5f);
+            const f32 halfW = halfH * result->analysisW / std::max(1u, result->analysisH);
+            const Vec3 image = c + basis(2) * length;
+            const Vec3 right = basis(0) * halfW, down = basis(1) * halfH;
+            append(2, 0, c, 0);
+            append(2, 1, image - right - down, 0); append(2, 2, image + right - down, 0);
+            append(2, 3, image + right + down, 0); append(2, 4, image - right + down, 0);
+        }
+    }
+    Vec3 floor, normal;
+    if (cloud.size() >= 6 && tracking::dominant_plane(cloud, .035f * radius, .38f, floor, normal)) {
+        const Vec3 right = normal.cross(std::abs(normal.x) > .8f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}).normalized();
+        const Vec3 forward = right.cross(normal).normalized();
+        for (i32 i = -4; i <= 4; ++i) {
+            const Vec3 x = right * radius, z = forward * radius;
+            const f32 t = static_cast<f32>(i) * .25f;
+            append(3, 0, floor + x * t - z, 0); append(3, 0, floor + x * t + z, 0);
+            append(3, 0, floor + z * t - x, 0); append(3, 0, floor + z * t + x, 0);
+        }
+    }
+    append(4, 0, centre, 0);
+    append(4, 1, centre + Vec3{radius * .38f, 0, 0}, 0);
+    append(4, 2, centre + Vec3{0, -radius * .38f, 0}, 0);
+    append(4, 3, centre + Vec3{0, 0, radius * .38f}, 0);
+    return rows;
+}
+
 u32 Engine::camera_track_target(i64 frame,f32* xy,u32 capacity) noexcept {
     if(!cameraTrack_||cameraTrack_->state.load()!=2||!xy||capacity<32)return 0;
     std::shared_ptr<const CameraTrackResult> res;std::vector<u32> ids;
@@ -5103,6 +5663,7 @@ Result<u32> Engine::add_camera_track_lens_effect(u64 layerId, bool redistort) no
     const ParameterRegistry* specs = effectRegistry_.params(type);
     if (!specs) return Status{Errc::NotFound, "efeito de lente indisponivel"};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer) return Status{Errc::NotFound, "camada sumiu"};
@@ -5128,6 +5689,7 @@ Result<u32> Engine::add_camera_track_lens_effect(u64 layerId, bool redistort) no
 
 bool Engine::set_echo(u64 layerId, u32 count, f32 delay, f32 decay) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -5143,6 +5705,7 @@ bool Engine::set_echo(u64 layerId, u32 count, f32 delay, f32 decay) noexcept {
 
 bool Engine::set_rgb_time(u64 layerId, f32 delay) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -5156,6 +5719,7 @@ bool Engine::set_rgb_time(u64 layerId, f32 delay) noexcept {
 
 bool Engine::query_echo(u64 layerId, f32* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out) return false;
@@ -5168,6 +5732,7 @@ bool Engine::query_echo(u64 layerId, f32* out) noexcept {
 
 bool Engine::set_transition(u64 layerId, bool out, u32 type, u32 frames) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || type > 5) return false;
@@ -5175,14 +5740,16 @@ bool Engine::set_transition(u64 layerId, bool out, u32 type, u32 frames) noexcep
     bump_model_revision_locked();
     const u32 maxF = static_cast<u32>(std::max<i64>(1, (l->end.value - l->start.value) / 2));
     const u32 f = std::clamp<u32>(frames, 1u, maxF);
-    if (out) { l->transitionOut = static_cast<u8>(type); l->transitionOutFrames = type ? f : 0; }
-    else { l->transitionIn = static_cast<u8>(type); l->transitionInFrames = type ? f : 0; }
+    if (out) { l->transitionOut = static_cast<u16>(type); l->transitionOutFrames = type ? f : 0; }
+    else { l->transitionIn = static_cast<u16>(type); l->transitionInFrames = type ? f : 0; }
     project_->mark_dirty();
     request_render();
     return true;
 }
 
 namespace {
+
+constexpr u32 kMoney3DPreset = 19;  // Last native preset, before Particular starts at 20.
 
 /// Os presets do AUREA PARTICULAR.
 ///
@@ -5194,6 +5761,36 @@ namespace {
 /// editaveis depois, e nenhum deles cria um motor proprio.
 void particle_preset(ParticleData& p, u32 preset, f32 w, f32 h) noexcept {
     p = ParticleData{};
+    if (preset == kMoney3DPreset) {
+        p.emitterType = static_cast<u32>(ParticleEmitter::WorldBox);
+        p.emitterSize = Vec2{w * 0.98f, h * 0.16f};
+        p.emitterOffset = Vec2{0, -h * 0.32f};
+        p.emitterDepth = w * 0.60f;
+        p.emitterSpace = 1;
+        p.direction = 90.0f;
+        p.spread = 28.0f;
+        p.rate = 32.0f;
+        p.burst = 14;
+        p.maxParticles = 420;
+        p.lifetime = 4.0f;
+        p.speed = h * 0.18f;
+        p.speedRandom = 0.48f;
+        p.gravity = Vec3{0, -h * 0.26f, 0};
+        p.drag = 0.6f;
+        p.turbulence = w * 0.055f;
+        p.turbulenceScale = 1.45f;
+        p.startColor = p.endColor = Vec4{1, 1, 1, 1};
+        p.startSize = w * 0.075f;
+        p.endSize = w * 0.075f;
+        p.sizeRandom = 0.54f;
+        p.rotationRandom = 180.0f;
+        p.spin = 150.0f;
+        p.startOpacity = 1.0f;
+        p.endOpacity = 0.0f;
+        p.particleType = static_cast<u32>(ParticleShape::Money);
+        p.meshLit = true;
+        return;
+    }
     if (preset >= 10 && preset <= 18) {
         // Particle World: new analytic 3D dynamics, compact mobile controls.
         // IDs 0..9 remain readable for existing projects, but are no longer
@@ -5429,7 +6026,7 @@ Result<u64> Engine::add_particles(u32 preset) noexcept {
     const bool particularPreset = preset >= particular::kPresetBase
                                && preset < particular::kPresetBase + particular::kPresetCount;
     const LayerId lid = comp->add_layer(LayerKind::ParticleSystem,
-                                        default_name(particularPreset ? DefaultName::Particles3D : DefaultName::Particles));
+                                        default_name(particularPreset || preset == kMoney3DPreset ? DefaultName::Particles3D : DefaultName::Particles));
     Layer* l = comp->layer(lid);
     if (!l) return Status{Errc::OutOfMemory, "camada nao criada"};
     const f32 w = static_cast<f32>(comp->width()), h = static_cast<f32>(comp->height());
@@ -5441,7 +6038,7 @@ Result<u64> Engine::add_particles(u32 preset) noexcept {
         }
     } else {
         particle_preset(l->particles, preset, w, h);
-        if (preset >= 10 && preset <= 18) l->threeD = true;
+        if (preset >= 10 && preset <= kMoney3DPreset) l->threeD = true;
         if (preset == 9) logo_burst_from_text(*comp, lid, l->particles);
         l->particles.seed = lid.index * 7919u + 1u;
     }
@@ -5519,6 +6116,7 @@ Result<u64> Engine::add_effect_adjustment_layer(const char* name, const char* ef
 
 bool Engine::apply_particle_preset(u64 layerId, u32 preset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::ParticleSystem) return false;
@@ -5537,7 +6135,7 @@ bool Engine::apply_particle_preset(u64 layerId, u32 preset) noexcept {
     bump_model_revision_locked();
     const u32 seed = l->particles.seed;
     particle_preset(l->particles, preset, static_cast<f32>(comp->width()), static_cast<f32>(comp->height()));
-    if (preset >= 10 && preset <= 18) {
+    if (preset >= 10 && preset <= kMoney3DPreset) {
         l->threeD = true;
         l->tracks.remove_if([](const Track& track) { return track.property == TrackProperty::ParticleParam; });
     }
@@ -5550,6 +6148,7 @@ bool Engine::apply_particle_preset(u64 layerId, u32 preset) noexcept {
 
 bool Engine::set_particle_param(u64 layerId, u32 param, f32 v) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::ParticleSystem || param >= static_cast<u32>(ParticleParam::Count)) return false;
@@ -5665,6 +6264,7 @@ bool Engine::set_particle_param(u64 layerId, u32 param, f32 v) noexcept {
 
 bool Engine::query_particles(u64 layerId, f32* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::ParticleSystem || !out) return false;
@@ -5672,7 +6272,7 @@ bool Engine::query_particles(u64 layerId, f32* out) noexcept {
     // entao a ordem aqui e o outro lado do contrato de `set_particle_param`.
     // Com keyframe, sai o valor do instante: o controle da UI mostra o que a
     // previa esta desenhando.
-    const ParticleData p = sampled_particles(*l, l->local_time(playback_.current()));
+    const ParticleData p = sampled_particles(*l, l->local_time(editing_frame_locked()));
     out[0]  = static_cast<f32>(p.emitterType);
     out[1]  = p.emitterSize.x;
     out[2]  = p.emitterSize.y;
@@ -5760,6 +6360,7 @@ Layer* particle_layer(Composition* comp, u64 layerId) noexcept {
 
 bool Engine::set_particle_source(u64 layerId, u64 sourceLayerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = particle_layer(comp, layerId);
     if (!l) return false;
@@ -5779,6 +6380,7 @@ bool Engine::set_particle_source(u64 layerId, u64 sourceLayerId) noexcept {
 
 bool Engine::set_particle_texture(u64 layerId, u64 assetOrImageLayer) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = particle_layer(comp, layerId);
     if (!l) return false;
@@ -5802,6 +6404,7 @@ bool Engine::set_particle_texture(u64 layerId, u64 assetOrImageLayer) noexcept {
 
 bool Engine::set_particle_mesh(u64 layerId, u64 modelLayerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = particle_layer(comp, layerId);
     if (!l) return false;
@@ -5821,6 +6424,7 @@ bool Engine::set_particle_mesh(u64 layerId, u64 modelLayerId) noexcept {
 bool Engine::set_particle_life_curves(u64 layerId, u32 kind, const f32* values, u32 count) noexcept {
     if (kind > 2 || (count > 0 && !values)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = particle_layer(comp, layerId);
     if (!l) return false;
@@ -5852,6 +6456,7 @@ bool Engine::set_particle_life_curves(u64 layerId, u32 kind, const f32* values, 
 
 bool Engine::query_particle_links(u64 layerId, u64* out4) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = particle_layer(comp, layerId);
     if (!l || !out4) return false;
@@ -5875,6 +6480,7 @@ bool Engine::query_particle_links(u64 layerId, u64* out4) noexcept {
 
 u32 Engine::query_particle_curve(u64 layerId, u32 kind, f32* out, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = particle_layer(comp, layerId);
     if (!l || !out || kind > 2) return 0;
@@ -5896,19 +6502,16 @@ u32 Engine::query_particle_curve(u64 layerId, u32 kind, f32* out, u32 capacity) 
 
 bool Engine::set_time_remap(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
-    if (!l || l->timeRemapEnabled == on) return l != nullptr;
+    if (!l || l->locked) return false;
+    if (l->timeRemapEnabled == on) return true;
     history_.before_mutation(*comp, project_->timeline().current(), on ? "remapear o tempo" : "desligar remapeamento");
     bump_model_revision_locked();
-    if (on && l->timeRemap.keys.empty()) {
-        // Curva equivalente ao tempo de agora: tocar igual até alguém mexer.
-        const f64 s0 = l->source_frame(l->start), s1 = l->source_frame(l->end);
-        l->timeRemap.property = TrackProperty::TimeRemap;
-        l->timeRemap.set(l->local_time(l->start), static_cast<f32>(s0));
-        l->timeRemap.set(l->local_time(l->end), static_cast<f32>(s1));
-    }
-    l->timeRemapEnabled = on;
+    if (on) enable_time_remap_curve(*l);
+    else l->timeRemapEnabled = false;
     project_->mark_dirty();
     request_render();
     return true;
@@ -5925,12 +6528,13 @@ f64 source_last_frame(const Project& project, const Layer& l, f64 compFps) noexc
 
 u32 Engine::query_time_remap(u64 layerId, f32* out, u32 maxFloats) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || maxFloats < 5) return 0;
     const f64 fps = comp->fps() > 0.0 ? comp->fps() : 30.0;
     const Track& t = l->timeRemap;
-    const FrameIndex now = playback_.current();
+    const FrameIndex now = editing_frame_locked();
     const f64 speed = l->source_frame(FrameIndex{now.value + 1}) - l->source_frame(now);
     out[0] = static_cast<f32>(t.keys.size());
     out[1] = static_cast<f32>(l->local_time(l->start).value);
@@ -5953,9 +6557,10 @@ u32 Engine::query_time_remap(u64 layerId, f32* out, u32 maxFloats) noexcept {
 
 f64 Engine::query_time_remap_current_source(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
-    return layer ? layer->source_frame_f(static_cast<f64>(playback_.current().value))
+    return layer ? layer->source_frame_f(static_cast<f64>(editing_frame_locked().value))
                  : std::numeric_limits<f64>::quiet_NaN();
 }
 
@@ -5965,6 +6570,7 @@ bool Engine::set_time_remap_value(u64 layerId, i64 localFrame, f32 sourceFrame) 
     // Apply a queued seek and begin-undo before editing. The gesture supplies
     // its fixed timeline key, so decoder feedback cannot move the edit target.
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || localFrame < l->local_time(l->start).value || localFrame > l->local_time(l->end).value) return false;
@@ -5983,6 +6589,7 @@ bool Engine::set_time_remap_value(u64 layerId, i64 localFrame, f32 sourceFrame) 
 
 i32 Engine::edit_time_remap_key(u64 layerId, i32 index, i64 localFrame, f32 sourceFrame, i32 interp) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !l->timeRemapEnabled || interp > static_cast<i32>(kLastInterpolation)) return -1;
@@ -6020,6 +6627,7 @@ i32 Engine::edit_time_remap_key(u64 layerId, i32 index, i64 localFrame, f32 sour
 
 bool Engine::remove_time_remap_key(u64 layerId, u32 index) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || index >= l->timeRemap.keys.size() || l->timeRemap.keys.size() <= 2) return false;
@@ -6058,6 +6666,7 @@ void flatten_speed_curve(Layer& l) noexcept {
 
 u32 Engine::query_speed_curve(u64 layerId, u32 samples, f32* out, u32 maxFloats) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     constexpr u32 kHeader = 8;
@@ -6066,7 +6675,7 @@ u32 Engine::query_speed_curve(u64 layerId, u32 samples, f32* out, u32 maxFloats)
     const bool remap = l->timeRemapEnabled && !l->timeRemap.keys.empty();
     const Track* st = l->speed_track();
     const i64 lo = l->local_time(l->start).value, hi = l->local_time(l->end).value;
-    const FrameIndex now = playback_.current();
+    const FrameIndex now = editing_frame_locked();
     const f64 nowLocal = static_cast<f64>(l->local_time(now).value);
     auto speed_at_local = [&](f64 local) -> f64 {
         if (remap) {
@@ -6114,6 +6723,7 @@ u32 Engine::query_speed_curve(u64 layerId, u32 samples, f32* out, u32 maxFloats)
 bool Engine::apply_speed_curve(u64 layerId, u32 preset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || preset > 8) return false;
@@ -6177,6 +6787,7 @@ i32 Engine::edit_speed_key(u64 layerId, i32 index, i64 localFrame, f32 speed, i3
     if (!std::isfinite(speed)) return -1;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || interp > static_cast<i32>(kLastInterpolation)) return -1;
@@ -6194,13 +6805,17 @@ i32 Engine::edit_speed_key(u64 layerId, i32 index, i64 localFrame, f32 speed, i3
         if (const u32 found = t.find_exact(f); found != kInvalidIndex) return static_cast<i32>(found);
         const u32 prev = t.find_before(f);
         const Interpolation in = prev != kInvalidIndex ? t.keys[prev].interp : Interpolation::EaseInOut;
-        at = static_cast<i32>(t.set(f, static_cast<f32>(std::clamp(before, 0.05, 16.0)), interp >= 0 ? static_cast<Interpolation>(interp) : in));
+        // B8: o sinal fica (negativa = a fonte anda para trás); o módulo em [0,05; 16].
+        const f64 mag = std::clamp(std::fabs(before), 0.05, 16.0);
+        at = static_cast<i32>(t.set(f, static_cast<f32>(before < 0.0 ? -mag : mag), interp >= 0 ? static_cast<Interpolation>(interp) : in));
     } else {
         Keyframe& k = t.keys[static_cast<u32>(index)];
         const i64 minT = index > 0 ? t.keys[static_cast<u32>(index) - 1].time.value + 1 : std::min(lo, k.time.value);
         const i64 maxT = static_cast<u32>(index) + 1 < t.keys.size() ? t.keys[static_cast<u32>(index) + 1].time.value - 1 : std::max(hi, k.time.value);
         k.time = FrameIndex{std::clamp(localFrame, minT, std::max(minT, maxT))};
-        k.value = std::clamp(speed, 0.05f, 16.0f);
+        // B8: velocidade negativa vale (reverso dentro da rampa); módulo em [0,05; 16].
+        const f32 mag = std::clamp(std::fabs(speed), 0.05f, 16.0f);
+        k.value = speed < 0.0f ? -mag : mag;
         if (interp >= 0) k.interp = static_cast<Interpolation>(interp);
     }
     t.lastIndex = 0;
@@ -6212,6 +6827,7 @@ i32 Engine::edit_speed_key(u64 layerId, i32 index, i64 localFrame, f32 speed, i3
 bool Engine::remove_speed_key(u64 layerId, u32 index) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     Track* t = l ? l->tracks.find(TrackProperty::Speed) : nullptr;
@@ -6256,9 +6872,10 @@ void mirror_remap_ease(Keyframe& k) noexcept {
 
 bool Engine::reverse_time_remap(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
-    if (!l || l->end.value - l->start.value < 2 || l->timeRemap.has_expression()) return false;
+    if (!l || l->locked || l->end.value - l->start.value < 2 || l->timeRemap.has_expression()) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "remapear ao contrário");
     bump_model_revision_locked();
     enable_time_remap_curve(*l);
@@ -6301,6 +6918,7 @@ bool Engine::reverse_time_remap(u64 layerId) noexcept {
 
 bool Engine::set_keep_pitch(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -6315,6 +6933,7 @@ bool Engine::set_keep_pitch(u64 layerId, bool on) noexcept {
 
 bool Engine::apply_speed_ramp(u64 layerId, u32 preset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || preset > 7) return false;
@@ -6326,7 +6945,7 @@ bool Engine::apply_speed_ramp(u64 layerId, u32 preset) noexcept {
         // cabeçote ficam (dá para congelar em vários pontos, da esquerda para
         // a direita); as depois dele dão lugar ao congelamento.
         const i64 lo = l->local_time(l->start).value, hi = l->local_time(l->end).value;
-        const i64 t0 = std::clamp(l->local_time(playback_.current()).value, lo, hi);
+        const i64 t0 = std::clamp(l->local_time(editing_frame_locked()).value, lo, hi);
         if (t0 >= hi) return false;   // no último quadro não há o que segurar
         history_.before_mutation(*comp, project_->timeline().current(), "congelar aqui");
         bump_model_revision_locked();
@@ -6358,7 +6977,7 @@ bool Engine::apply_speed_ramp(u64 layerId, u32 preset) noexcept {
     history_.before_mutation(*comp, project_->timeline().current(), "rampa de velocidade");
     bump_model_revision_locked();
     // O trecho da fonte que a camada mostra agora (sem a curva antiga).
-    const f32 freezeFrame = static_cast<f32>(l->source_frame(playback_.current()));
+    const f32 freezeFrame = static_cast<f32>(l->source_frame(editing_frame_locked()));
     const bool had = l->timeRemapEnabled;
     l->timeRemapEnabled = false;
     const f64 s0 = l->source_frame(l->start), s1 = l->source_frame(l->end);
@@ -6404,6 +7023,7 @@ bool Engine::apply_speed_ramp(u64 layerId, u32 preset) noexcept {
 
 bool Engine::set_motion_blur(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -6463,9 +7083,10 @@ std::string fold_for_search(const std::string& s) {
 
 bool Engine::set_layer_adjustment(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
-    if (!l) return false;
+    if (!l || (l->cutPreset && !on)) return false;
     if (l->adjustment == on) return true;
     history_.before_mutation(*comp, project_->timeline().current(), on ? "camada de ajuste" : "desligar camada de ajuste");
     bump_model_revision_locked();
@@ -6479,6 +7100,7 @@ bool Engine::set_layer_adjustment(u64 layerId, bool on) noexcept {
 
 bool Engine::set_layer_guide(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -6494,6 +7116,7 @@ bool Engine::set_layer_guide(u64 layerId, bool on) noexcept {
 bool Engine::set_layer_label(u64 layerId, u32 label) noexcept {
     if (label >= kLayerLabelCount) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -6507,6 +7130,7 @@ bool Engine::set_layer_label(u64 layerId, u32 label) noexcept {
 
 bool Engine::set_layer_clip_to_below(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     const LayerId id = LayerId::unpack(layerId);
     Layer* l = comp ? comp->layer(id) : nullptr;
@@ -6537,6 +7161,7 @@ bool Engine::set_layer_clip_to_below(u64 layerId, bool on) noexcept {
 
 bool Engine::set_layer_solo(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -6570,6 +7195,7 @@ std::vector<u64> Engine::search_layers(const std::string& query) noexcept {
 
 bool Engine::set_frame_blend(u64 layerId, u32 mode) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Video || mode > 2) return false;
@@ -6584,6 +7210,7 @@ bool Engine::set_frame_blend(u64 layerId, u32 mode) noexcept {
 bool Engine::set_vector_blur(u64 layerId, f32 amount) noexcept {
     if (!std::isfinite(amount)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Video) return false;
@@ -6698,6 +7325,7 @@ bool Engine::set_raw_playback(bool enabled) noexcept {
         if (!chosen.valid() && layer.kind == LayerKind::Video) chosen = id;
     });
     if (enabled && !chosen.valid()) return false;
+    if (chosen == rawPlaybackLayer_) return true;
     rawPlaybackLayer_ = chosen;
     { std::lock_guard<std::mutex> perfLock(perfMutex_); playbackMeasurement_ = {}; }
     audio_.stop();
@@ -6711,8 +7339,9 @@ void Engine::set_scene_editor(bool enabled, f32 yaw, f32 pitch, f32 distance) no
     if (!std::isfinite(yaw) || !std::isfinite(pitch) || !std::isfinite(distance)) return;
     std::lock_guard<std::mutex> lock(modelMutex_);
     const SceneEditorView before = workspaceView_;
-    workspaceView_ = SceneEditorView{enabled, std::remainder(yaw, 360.0f), std::clamp(pitch, -80.0f, 80.0f), std::clamp(distance, 0.25f, 30.0f)};
+    workspaceView_ = SceneEditorView{enabled, std::remainder(yaw, 360.0f), std::clamp(pitch, -scenePitchLimit_, scenePitchLimit_), std::clamp(distance, 0.25f, 30.0f)};
     workspaceView_.targetX = before.targetX; workspaceView_.targetY = before.targetY; workspaceView_.targetZ = before.targetZ;
+    workspaceView_.orthographic = before.orthographic;
     apply_scene_view_locked();
     request_render();
 }
@@ -6750,6 +7379,59 @@ void Engine::reset_scene_pan() noexcept {
     workspaceView_.targetX = workspaceView_.targetY = workspaceView_.targetZ = 0.0f;
     apply_scene_view_locked();
     request_render();
+}
+
+void Engine::set_scene_view_options(bool orthographic, f32 pitchLimit) noexcept {
+    if (!std::isfinite(pitchLimit)) return;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    scenePitchLimit_ = std::clamp(pitchLimit, 10.0f, 89.5f);
+    workspaceView_.orthographic = orthographic;
+    workspaceView_.pitch = std::clamp(workspaceView_.pitch, -scenePitchLimit_, scenePitchLimit_);
+    apply_scene_view_locked();
+    request_render();
+}
+
+bool Engine::focus_scene_view(const u64* layers, u32 count) noexcept {
+    if (!layers || count == 0) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return false;
+    const FrameIndex now = playback_.current();
+    Vec3 sum{0, 0, 0};
+    u32 used = 0;
+    for (u32 i = 0; i < count; ++i) {
+        const Layer* l = comp->layer(LayerId::unpack(layers[i]));
+        if (!l || !lives_in_3d(*l)) continue;
+        const FrameIndex local = l->local_time(now);
+        // A mesma origem do gizmo (query_gizmo): a âncora editada do modelo também conta.
+        const Vec3 a = (l->kind == LayerKind::Light || l->kind == LayerKind::Camera) ? Vec3{0, 0, 0} : Vec3{
+            l->tracks.sample_or(TrackProperty::AnchorX, local, l->transform.anchor.x),
+            l->tracks.sample_or(TrackProperty::AnchorY, local, l->transform.anchor.y),
+            l->tracks.sample_or(TrackProperty::AnchorZ, local, l->transform.anchor.z)};
+        const Vec3 o = layer_world_3d(*comp, *l, now).transform_point(a);
+        if (!std::isfinite(o.x) || !std::isfinite(o.y) || !std::isfinite(o.z)) continue;
+        sum = sum + o;
+        ++used;
+    }
+    if (used == 0) return false;
+    const f32 inv = 1.0f / static_cast<f32>(used);
+    const f32 limit = static_cast<f32>(std::max(comp->width(), comp->height())) * 50.0f;
+    workspaceView_.targetX = std::clamp(sum.x * inv - static_cast<f32>(comp->width()) * 0.5f, -limit, limit);
+    workspaceView_.targetY = std::clamp(sum.y * inv - static_cast<f32>(comp->height()) * 0.5f, -limit, limit);
+    workspaceView_.targetZ = std::clamp(sum.z * inv, -limit, limit);
+    apply_scene_view_locked();
+    request_render();
+    return true;
+}
+
+void Engine::query_scene_view(f32 out[8]) noexcept {
+    if (!out) return;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    out[0] = workspaceView_.yaw; out[1] = workspaceView_.pitch; out[2] = workspaceView_.distance;
+    out[3] = workspaceView_.orthographic ? 1.0f : 0.0f;
+    out[4] = workspaceView_.targetX; out[5] = workspaceView_.targetY; out[6] = workspaceView_.targetZ;
+    out[7] = scenePitchLimit_;
 }
 
 void Engine::apply_scene_view_locked() noexcept {
@@ -6877,15 +7559,16 @@ u32 Engine::query_scene_guides(f32* lines, u32 capacity) noexcept {
 
 bool Engine::query_gizmo(u64 layerId, f32 length, f32* out, bool localSpace) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     // 0.5.2: camada presa a um osso — a alça fica no osso (pose do modelo pai).
     const BoneAttachScope bones(&Engine::model_lookup, this);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || !lives_in_3d(*l)) return false;
-    const FrameIndex now = playback_.current();
+    const FrameIndex now = editing_frame_locked();
     const Mat4 w = layer_world_3d(*comp, *l, now);
     const FrameIndex local = l->local_time(now);
-    const Vec3 a = (l->kind == LayerKind::Model3D || l->kind == LayerKind::Light) ? Vec3{0, 0, 0} : Vec3{
+    const Vec3 a = l->kind == LayerKind::Light ? Vec3{} : Vec3{
         l->tracks.sample_or(TrackProperty::AnchorX, local, l->transform.anchor.x),
         l->tracks.sample_or(TrackProperty::AnchorY, local, l->transform.anchor.y),
         l->tracks.sample_or(TrackProperty::AnchorZ, local, l->transform.anchor.z)};
@@ -6990,10 +7673,11 @@ u64 Engine::scene_pick(f32 compX, f32 compY, f32 radius) noexcept {
 
 bool Engine::query_preview_gesture_basis(u64 layerId, f32* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || !lives_in_3d(*l) || l->locked) return false;
-    const auto now = playback_.current(), local = l->local_time(now);
+    const auto now = editing_frame_locked(), local = l->local_time(now);
     if (!l->contains_time(now)) return false;
     for (u32 i = 0; i < 3; ++i) {
         out[i] = l->tracks.sample_or(static_cast<TrackProperty>(i), local, (&l->transform.position.x)[i]);
@@ -7036,12 +7720,13 @@ Mat4 bone_world_delta(const Composition& comp, const Layer& l, FrameIndex now) n
 
 bool Engine::gizmo_move_local(u64 layerId, u32 axis, f32 amount, f32* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     // 0.5.2: camada presa a um osso — eixos e espaço do pai com o osso (como a alça).
     const BoneAttachScope bones(&Engine::model_lookup, this);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || axis > 5 || !std::isfinite(amount)) return false;
-    const FrameIndex now = playback_.current();
+    const FrameIndex now = editing_frame_locked();
     const FrameIndex local = l->local_time(now);
     auto s = [&](TrackProperty prop, f32 fallback) {
         const Track* tr = l->tracks.find(prop);
@@ -7075,13 +7760,14 @@ bool Engine::gizmo_move_local(u64 layerId, u32 axis, f32 amount, f32* out) noexc
 // gizmo (câmera ativa ou a da Cena 3D); o pai entra só com a rotação.
 bool Engine::query_trackball(u64 layerId, f32* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || !lives_in_3d(*l)) return false;
-    const FrameIndex now = playback_.current();
+    const FrameIndex now = editing_frame_locked();
     const FrameIndex local = l->local_time(now);
     const Mat4 w = layer_world_3d(*comp, *l, now);
-    const Vec3 a = (l->kind == LayerKind::Model3D || l->kind == LayerKind::Light) ? Vec3{0, 0, 0} : Vec3{
+    const Vec3 a = l->kind == LayerKind::Light ? Vec3{} : Vec3{
         l->tracks.sample_or(TrackProperty::AnchorX, local, l->transform.anchor.x),
         l->tracks.sample_or(TrackProperty::AnchorY, local, l->transform.anchor.y),
         l->tracks.sample_or(TrackProperty::AnchorZ, local, l->transform.anchor.z)};
@@ -7108,6 +7794,516 @@ bool Engine::query_trackball(u64 layerId, f32* out) noexcept {
     trackball::axes(out + 11, e, out + 2);
     out[20] = e.x; out[21] = e.y; out[22] = e.z;
     for (u32 i = 0; i < trackball::kQueryFloats; ++i) if (!std::isfinite(out[i])) return false;
+    return true;
+}
+
+// =============================================================================
+// Aurea PC, Cena 3D no jeito do Blender — fase 1 (12/11/2026): caixas, pivôs,
+// cursor 3D e câmera. Consultas e vista de navegação; o projeto só muda em
+// `align_camera_to_scene_view`.
+// =============================================================================
+namespace {
+/// Espaço do pai da camada no mundo (base herdada e osso), como em gizmo_move_local.
+Mat4 scene_parent_world(const Composition& comp, const Layer& l, FrameIndex now) noexcept {
+    const Layer* p = l.parent.valid() ? comp.layer(l.parent) : nullptr;
+    if (!p && !l.hasParentBasis) return Mat4::identity();
+    Mat4 pw = (p ? layer_world_3d(comp, *p, now) : Mat4::identity()) * l.parentBasis;
+    if (p && l.parentBone >= 0 && p->kind == LayerKind::Model3D) pw = bone_world_delta(comp, l, now) * pw;
+    return pw;
+}
+
+/// Origem da camada no mundo: a do gizmo, incluindo a âncora dos modelos.
+Vec3 scene_layer_origin(const Composition& comp, const Layer& l, FrameIndex now) noexcept {
+    const FrameIndex local = l.local_time(now);
+    const Vec3 a = (l.kind == LayerKind::Light || l.kind == LayerKind::Camera) ? Vec3{} : Vec3{
+        l.tracks.sample_or(TrackProperty::AnchorX, local, l.transform.anchor.x),
+        l.tracks.sample_or(TrackProperty::AnchorY, local, l.transform.anchor.y),
+        l.tracks.sample_or(TrackProperty::AnchorZ, local, l.transform.anchor.z)};
+    return layer_world_3d(comp, l, now).transform_point(a);
+}
+
+bool scene_is_3d(const Composition& comp, const Layer& l, FrameIndex now) noexcept {
+    return l.kind != LayerKind::Audio && (wants_layer_3d(comp, l, now) || lives_in_3d(l));
+}
+} // namespace
+
+bool Engine::query_pivot_drag_basis(u64 layerId, f32 out[kPivotDragFloats]) noexcept {
+    if (!out) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->locked || l->kind == LayerKind::Camera || l->kind == LayerKind::Light) return false;
+    const FrameIndex now = editing_frame_locked();
+    if (!lives_in_3d(*l) && !wants_layer_3d(*comp, *l, now)) return false;
+
+    const Mat4 localToWorld = layer_world_3d(*comp, *l, now);
+    const Mat4 parentToWorld = scene_parent_world(*comp, *l, now);
+    const Mat4 projection = sceneEditor_.enabled ? scene_editor_projection(comp->width(), comp->height(), sceneEditor_)
+                                               : comp_view_projection(*comp, now);
+    Mat4 worldToLocal, worldToParent, fromScreen;
+    if (!world::invert(localToWorld, worldToLocal) || !world::invert(parentToWorld, worldToParent)
+        || !world::invert(projection, fromScreen)) return false;
+
+    const FrameIndex local = l->local_time(now);
+    const Vec3 anchor{l->tracks.sample_or(TrackProperty::AnchorX, local, l->transform.anchor.x),
+                      l->tracks.sample_or(TrackProperty::AnchorY, local, l->transform.anchor.y),
+                      l->tracks.sample_or(TrackProperty::AnchorZ, local, l->transform.anchor.z)};
+    const Vec4 clip = projection * localToWorld * Vec4{anchor.x, anchor.y, anchor.z, 1};
+    if (!(clip.w > 1e-6f)) return false;
+    const Vec3 center{clip.x / clip.w, clip.y / clip.w, clip.z / clip.w};
+    const Vec3 origin = fromScreen.transform_point(center);
+    const Vec3 x = fromScreen.transform_point(center + Vec3{1, 0, 0}) - origin;
+    const Vec3 y = fromScreen.transform_point(center + Vec3{0, 1, 0}) - origin;
+    const auto delta = [](const Mat4& toSpace, Vec3 worldStep) {
+        return toSpace * Vec4{worldStep.x, worldStep.y, worldStep.z, 0};
+    };
+    const Vec4 px = delta(worldToParent, x), py = delta(worldToParent, y);
+    const Vec4 ax = delta(worldToLocal, x), ay = delta(worldToLocal, y);
+    const f32 values[kPivotDragFloats]{center.x, center.y, px.x, px.y, px.z, py.x, py.y, py.z,
+                                       ax.x, ax.y, ax.z, ay.x, ay.y, ay.z};
+    for (f32 value : values) if (!std::isfinite(value)) return false;
+    std::copy_n(values, kPivotDragFloats, out);
+    return true;
+}
+
+bool Engine::scene_layer_box_locked(u64 layerId, Mat4& toWorld, Vec3& lo, Vec3& hi) noexcept {
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l) return false;
+    const FrameIndex now = editing_frame_locked();
+    toWorld = layer_world_3d(*comp, *l, now);
+    if (l->kind == LayerKind::Model3D) {
+        const auto asset = model_lookup(this, l->model.scene);
+        if (asset && asset->bounds.valid()) {
+            // O mesmo `layer_from_model` do Renderer: arquivo (Y para cima) → camada (Y para baixo, px).
+            Mat4 flip;
+            flip.col[1] = Vec4{0, -1, 0, 0};
+            flip.col[2] = Vec4{0, 0, -1, 0};
+            const f32 s = l->model.unitScale;
+            toWorld = toWorld * (flip * Mat4::scale(Vec3{s, s, s}) * Mat4::translation(-l->model.pivot));
+            lo = asset->bounds.min; hi = asset->bounds.max;
+            return true;
+        }
+    } else if (l->kind != LayerKind::Camera && l->kind != LayerKind::Light && l->kind != LayerKind::Null) {
+        bridge::LayerDetailPOD pod{};
+        if (fill_layer_detail_locked(layerId, pod) && pod.sourceWidth > 0 && pod.sourceHeight > 0) {
+            Vec2 o{0.0f, 0.0f};
+            if (l->kind == LayerKind::Shape && l->shape.shapeType == kShapeVector) {
+                const Rect b = vector_content_box(*l, l->local_time(now), comp->fps());
+                o = Vec2{b.x, b.y};
+            } else if (l->kind == LayerKind::Shape) {
+                bool centered = false;
+                const ShapeData shape = evaluated_sdf_shape(*l, l->local_time(now), &centered);
+                if (centered) o = Vec2{l->transform.anchor.x - shape.bounds.w * 0.5f, l->transform.anchor.y - shape.bounds.h * 0.5f};
+            }
+            lo = Vec3{o.x, o.y, 0.0f};
+            hi = Vec3{o.x + static_cast<f32>(pod.sourceWidth), o.y + static_cast<f32>(pod.sourceHeight), 0.0f};
+            return true;
+        }
+    }
+    // Sem corpo (câmera, luz, nulo): um ponto na origem.
+    const Vec3 o = scene_layer_origin(*comp, *l, now);
+    toWorld = Mat4::translation(o);
+    lo = hi = Vec3{0, 0, 0};
+    return true;
+}
+
+bool Engine::query_layer_bounds(u64 layerId, f32* out, u32 capacity) noexcept {
+    if (!out || capacity < kLayerBoundsFloats) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return false;
+    Mat4 m; Vec3 lo, hi;
+    if (!scene_layer_box_locked(layerId, m, lo, hi)) return false;
+    const FrameIndex now = editing_frame_locked();
+    const Mat4 vp = sceneEditor_.enabled ? scene_editor_projection(comp->width(), comp->height(), sceneEditor_)
+        : comp_view_projection(*comp, now);
+    scene3d::Aabb box;
+    bool front = true;
+    for (u32 i = 0; i < 8; ++i) {
+        const Vec3 c = m.transform_point(Vec3{(i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z});
+        box.add(c);
+        const Vec4 p = vp * Vec4{c.x, c.y, c.z, 1};
+        if (p.w > 1e-4f) { out[9 + i * 2] = p.x / p.w; out[10 + i * 2] = p.y / p.w; }
+        else { out[9 + i * 2] = out[10 + i * 2] = 0.0f; front = false; }
+    }
+    out[0] = box.min.x; out[1] = box.min.y; out[2] = box.min.z;
+    out[3] = box.max.x; out[4] = box.max.y; out[5] = box.max.z;
+    const Vec3 e = hi - lo;
+    out[6] = e.x * Vec3{m.col[0].x, m.col[0].y, m.col[0].z}.length();
+    out[7] = e.y * Vec3{m.col[1].x, m.col[1].y, m.col[1].z}.length();
+    out[8] = e.z * Vec3{m.col[2].x, m.col[2].y, m.col[2].z}.length();
+    out[25] = front ? 1.0f : 0.0f;
+    for (u32 i = 0; i < kLayerBoundsFloats; ++i) if (!std::isfinite(out[i])) return false;
+    return true;
+}
+
+bool Engine::scene_bounds_locked(const u64* layers, u32 count, Vec3& lo, Vec3& hi) noexcept {
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return false;
+    const FrameIndex now = editing_frame_locked();
+    scene3d::Aabb all;
+    auto add = [&](LayerId id) {
+        const Layer* l = comp->layer(id);
+        if (!l || !scene_is_3d(*comp, *l, now)) return;
+        Mat4 m; Vec3 a, b;
+        if (!scene_layer_box_locked(id.pack(), m, a, b)) return;
+        for (u32 i = 0; i < 8; ++i) {
+            const Vec3 c = m.transform_point(Vec3{(i & 1) ? b.x : a.x, (i & 2) ? b.y : a.y, (i & 4) ? b.z : a.z});
+            if (std::isfinite(c.x) && std::isfinite(c.y) && std::isfinite(c.z)) all.add(c);
+        }
+    };
+    if (layers && count > 0) {
+        for (u32 i = 0; i < count; ++i) add(LayerId::unpack(layers[i]));
+    } else {
+        const OrderedIds<LayerId>& order = comp->order();
+        for (u32 i = 0; i < order.size(); ++i) {
+            const Layer* l = comp->layer(order.at(i));
+            if (l && l->visible && l->contains_time(now)) add(order.at(i));
+        }
+    }
+    if (!all.valid()) return false;
+    lo = all.min; hi = all.max;
+    return true;
+}
+
+bool Engine::query_scene_bounds(const u64* layers, u32 count, f32 out[6]) noexcept {
+    if (!out) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    Vec3 lo, hi;
+    if (!scene_bounds_locked(layers, count, lo, hi)) return false;
+    out[0] = lo.x; out[1] = lo.y; out[2] = lo.z; out[3] = hi.x; out[4] = hi.y; out[5] = hi.z;
+    return true;
+}
+
+bool Engine::frame_scene_view(const u64* layers, u32 count, f32 margin) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    Vec3 lo, hi;
+    if (!comp || !scene_bounds_locked(layers, count, lo, hi)) return false;
+    const u32 w = std::max(1u, comp->width()), h = std::max(1u, comp->height());
+    const Vec3 center = (lo + hi) * 0.5f;
+    const f32 radius = (hi - lo).length() * 0.5f;
+    const f32 limit = static_cast<f32>(std::max(w, h)) * 50.0f;
+    workspaceView_.targetX = std::clamp(center.x - static_cast<f32>(w) * 0.5f, -limit, limit);
+    workspaceView_.targetY = std::clamp(center.y - static_cast<f32>(h) * 0.5f, -limit, limit);
+    workspaceView_.targetZ = std::clamp(center.z, -limit, limit);
+    // A esfera da caixa cabe no campo de visão mais estreito (vertical ou horizontal).
+    const f32 fovY = scene3d::default_camera(w, h).fovY;
+    const f32 halfY = fovY * 0.5f;
+    const f32 halfX = std::atan(std::tan(halfY) * static_cast<f32>(w) / static_cast<f32>(h));
+    const f32 half = std::max(0.05f, std::min(halfX, halfY));
+    const f32 m = std::isfinite(margin) ? std::clamp(margin, 1.0f, 4.0f) : 1.15f;
+    const f32 distancePx = std::max(radius, static_cast<f32>(h) * 0.08f) * m / std::sin(half);
+    workspaceView_.distance = std::clamp(distancePx / static_cast<f32>(h), 0.25f, 30.0f);
+    apply_scene_view_locked();
+    request_render();
+    return true;
+}
+
+bool Engine::query_layer_world_origin(u64 layerId, f32 out[3]) noexcept {
+    if (!out) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l) return false;
+    const Vec3 o = scene_layer_origin(*comp, *l, editing_frame_locked());
+    if (!std::isfinite(o.x) || !std::isfinite(o.y) || !std::isfinite(o.z)) return false;
+    out[0] = o.x; out[1] = o.y; out[2] = o.z;
+    return true;
+}
+
+namespace {
+/// Soma `delta` a uma propriedade da transformação: com keyframes, todos eles
+/// andam juntos (a animação continua a mesma, no lugar novo); sem, o valor parado.
+void shift_transform(Layer& l, TrackProperty property, f32& field, f32 delta) noexcept {
+    if (!(std::fabs(delta) > 0.0f) || !std::isfinite(delta)) return;
+    if (Track* track = l.tracks.find(property); track && !track->keys.empty() && !track->has_expression()) {
+        for (Keyframe& k : track->keys) k.value += delta;
+        track->staticValue += delta;
+        return;
+    }
+    field += delta;
+    sync_static_transform_track(l, property, field);
+}
+} // namespace
+
+bool Engine::place_model_layer(u64 layerId, u32 mode) noexcept {
+    if (mode > 2) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->kind != LayerKind::Model3D || l->locked) return false;
+    const auto asset = model_lookup(this, l->model.scene);
+    if (!asset || !asset->bounds.valid()) return false;
+    const FrameIndex now = editing_frame_locked();
+    const f32 w = static_cast<f32>(std::max(1u, comp->width())), h = static_cast<f32>(std::max(1u, comp->height()));
+    // A caixa do modelo no mundo, no cabeçote (a mesma da cena 3D do PC).
+    auto world_box = [&](Vec3& lo, Vec3& hi) {
+        return scene_bounds_locked(&layerId, 1, lo, hi) && std::isfinite(lo.x) && std::isfinite(hi.x)
+            && std::isfinite(lo.y) && std::isfinite(hi.y) && std::isfinite(lo.z) && std::isfinite(hi.z);
+    };
+    Vec3 lo, hi;
+    if (!world_box(lo, hi)) return false;
+    const char* label = mode == 0 ? "assentar o modelo no chão" : mode == 1 ? "centralizar o modelo" : "ajustar o modelo à tela";
+    history_.before_mutation(*comp, project_->timeline().current(), label);
+    if (mode == 2) {
+        // A silhueta vista de frente (largura × altura) ocupa 80 % do quadro;
+        // a escala da camada (e os keyframes dela) ficam como estão.
+        const f32 ex = std::max(hi.x - lo.x, 1e-3f), ey = std::max(hi.y - lo.y, 1e-3f);
+        const f32 k = std::min(0.8f * w / ex, 0.8f * h / ey);
+        if (std::isfinite(k) && k > 0.0f) l->model.unitScale = std::clamp(l->model.unitScale * k, 1e-6f, 1e9f);
+        if (!world_box(lo, hi)) lo = hi = Vec3{w * 0.5f, h * 0.5f, 0.0f};
+    }
+    Vec3 delta{0.0f, 0.0f, 0.0f};
+    if (mode == 0) {
+        // O chão: a base (maior Y) dos OUTROS modelos 3D visíveis agora — o
+        // mesmo chão que a cena põe sob eles. Sem outro modelo, a 90 % da altura.
+        f32 floorY = -1e30f;
+        const OrderedIds<LayerId>& order = comp->order();
+        for (u32 i = 0; i < order.size(); ++i) {
+            const Layer* o = comp->layer(order.at(i));
+            if (!o || o == l || o->kind != LayerKind::Model3D || !o->visible || !o->contains_time(now)) continue;
+            const u64 other = order.at(i).pack();
+            Vec3 a, b;
+            if (scene_bounds_locked(&other, 1, a, b) && std::isfinite(b.y)) floorY = std::max(floorY, b.y);
+        }
+        if (floorY < -1e29f) floorY = 0.9f * h;
+        delta.y = floorY - hi.y;
+    } else {
+        const Vec3 c = (lo + hi) * 0.5f;
+        delta = Vec3{w * 0.5f - c.x, h * 0.5f - c.y, -c.z};
+    }
+    // O passo no mundo vira o passo no espaço do pai (o que a Posição soma).
+    const Mat4 inv = inverse4(scene_parent_world(*comp, *l, now));
+    const Vec4 step = inv * Vec4{delta.x, delta.y, delta.z, 0.0f};
+    if (std::isfinite(step.x) && std::isfinite(step.y) && std::isfinite(step.z)) {
+        shift_transform(*l, TrackProperty::PositionX, l->transform.position.x, step.x);
+        shift_transform(*l, TrackProperty::PositionY, l->transform.position.y, step.y);
+        shift_transform(*l, TrackProperty::PositionZ, l->transform.position.z, step.z);
+    }
+    bump_model_revision_locked();
+    comp->touch();
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+bool Engine::reset_layer_position(u64 layerId) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!layer || layer->locked) return false;
+
+    const FrameIndex now = editing_frame_locked();
+    const bool spatial = scene_is_3d(*comp, *layer, now);
+    const bool resetDepth = layer->kind != LayerKind::Camera && layer->kind != LayerKind::Light;
+    const Vec3 center{comp->width() * 0.5f, comp->height() * 0.5f, 0.f};
+    Vec3 position = layer->transform.position;
+    if (spatial && resetDepth) {
+        Mat4 inverse;
+        if (!rig::inverse(scene_parent_world(*comp, *layer, now), inverse)) return false;
+        position = inverse.transform_point(center);
+    } else {
+        const Layer* parent = comp->layer(layer->parent);
+        const Mat4 parentWorld = spatial ? scene_parent_world(*comp, *layer, now)
+            : (parent ? layer_world_matrix(*comp, *parent, now) : Mat4::identity()) * layer->parentBasis;
+        const f32 z = layer->tracks.sample_or(TrackProperty::PositionZ, layer->local_time(now), position.z);
+        const Vec3 origin = parentWorld.transform_point(Vec3{0, 0, spatial ? z : 0.f});
+        const Vec4 x = parentWorld.col[0], y = parentWorld.col[1];
+        const f32 det = x.x * y.y - x.y * y.x;
+        if (!std::isfinite(det) || std::abs(det) < 1e-8f) return false;
+        const Vec3 delta = center - origin;
+        position.x = (delta.x * y.y - delta.y * y.x) / det;
+        position.y = (x.x * delta.y - x.y * delta.x) / det;
+        if (resetDepth) position.z = 0.f;
+    }
+    if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z)) return false;
+
+    history_.before_mutation(*comp, project_->timeline().current(), "redefinir posição");
+    layer->tracks.remove_if([resetDepth](const Track& track) {
+        return track.property == TrackProperty::PositionX || track.property == TrackProperty::PositionY ||
+            (resetDepth && track.property == TrackProperty::PositionZ);
+    });
+    if (resetDepth) layer->positionTangents.clear();
+    layer->transform.position = position;
+    bump_model_revision_locked();
+    comp->touch();
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+bool Engine::scene_world_delta_to_parent(u64 layerId, const f32 worldDelta[3], f32 out[3]) noexcept {
+
+    if (!worldDelta || !out) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l) return false;
+    const Mat4 inv = inverse4(scene_parent_world(*comp, *l, editing_frame_locked()));
+    const Vec4 v = inv * Vec4{worldDelta[0], worldDelta[1], worldDelta[2], 0};
+    if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) return false;
+    out[0] = v.x; out[1] = v.y; out[2] = v.z;
+    return true;
+}
+
+bool Engine::scene_rotate_about(u64 layerId, u32 axis, f32 degrees, bool followPointer, const f32* pivotWorld,
+                                const f32 basePos[3], const f32 baseRot[3], f32 outPos[3], f32 outRot[3]) noexcept {
+    if (axis > 6 || !basePos || !baseRot || !outPos || !outRot || !std::isfinite(degrees)) return false;
+    for (u32 i = 0; i < 3; ++i) if (!std::isfinite(basePos[i]) || !std::isfinite(baseRot[i])) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
+    const BoneAttachScope bones(&Engine::model_lookup, this);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l) return false;
+    const FrameIndex now = editing_frame_locked();
+    const u32 w = std::max(1u, comp->width()), h = std::max(1u, comp->height());
+    const Mat4 pw = scene_parent_world(*comp, *l, now);
+    const f32 frame[9]{pw.col[0].x, pw.col[0].y, pw.col[0].z, pw.col[1].x, pw.col[1].y, pw.col[1].z, pw.col[2].x, pw.col[2].y, pw.col[2].z};
+    using namespace trackball::detail;
+    const DQ parent = frame_quat(frame);
+    const DQ local0 = from_euler_deg(baseRot[0], baseRot[1], baseRot[2]);
+    const DQ world0 = qmul(parent, local0);
+    const scene3d::SceneCamera cam = sceneEditor_.enabled ? scene_editor_camera(w, h, sceneEditor_) : comp_camera(*comp, now, w, h);
+    const D3 forward = unit(D3{cam.view.col[0].z, cam.view.col[1].z, cam.view.col[2].z});
+    D3 a{};
+    if (axis < 3) a = D3{axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0, axis == 2 ? 1.0 : 0.0};
+    else if (axis < 6) a = unit(rotate(world0, D3{axis == 3 ? 1.0 : 0.0, axis == 4 ? 1.0 : 0.0, axis == 5 ? 1.0 : 0.0}));
+    else a = forward;
+    if (dot(a, a) < 0.5) return false;
+    f64 angle = static_cast<f64>(degrees);
+    if (followPointer && axis != 6 && dot(a, forward) < 0.0) angle = -angle;
+    const DQ turn = axis_angle(a, angle * kRad);
+    const DQ local1 = qunit(qmul(qconj(parent), qmul(turn, world0)));
+    const D3 e = euler_near(local1, D3{baseRot[0], baseRot[1], baseRot[2]});
+    outRot[0] = static_cast<f32>(e.x); outRot[1] = static_cast<f32>(e.y); outRot[2] = static_cast<f32>(e.z);
+    // A origem gira em volta do pivô; o passo no mundo volta para o espaço do pai.
+    const Vec3 o0 = pw.transform_point(Vec3{basePos[0], basePos[1], basePos[2]});
+    outPos[0] = basePos[0]; outPos[1] = basePos[1]; outPos[2] = basePos[2];
+    if (pivotWorld && std::isfinite(pivotWorld[0]) && std::isfinite(pivotWorld[1]) && std::isfinite(pivotWorld[2])) {
+        const D3 arm{o0.x - pivotWorld[0], o0.y - pivotWorld[1], o0.z - pivotWorld[2]};
+        const D3 turned = rotate(turn, arm);
+        const Vec4 step = inverse4(pw) * Vec4{static_cast<f32>(turned.x - arm.x), static_cast<f32>(turned.y - arm.y), static_cast<f32>(turned.z - arm.z), 0};
+        outPos[0] += step.x; outPos[1] += step.y; outPos[2] += step.z;
+    }
+    for (u32 i = 0; i < 3; ++i) if (!std::isfinite(outPos[i]) || !std::isfinite(outRot[i])) return false;
+    return true;
+}
+
+bool Engine::scene_point_at(f32 compX, f32 compY, const f32* planePoint, bool surfaces, f32 out[3]) noexcept {
+    if (!out || !std::isfinite(compX) || !std::isfinite(compY)) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return false;
+    const FrameIndex now = playback_.current();
+    const u32 w = std::max(1u, comp->width()), h = std::max(1u, comp->height());
+    const scene3d::SceneCamera cam = sceneEditor_.enabled ? scene_editor_camera(w, h, sceneEditor_) : comp_camera(*comp, now, w, h);
+    Vec3 origin, dir;
+    if (!scene_ray(cam, w, h, compX, compY, origin, dir)) return false;
+    if (surfaces) {
+        f32 best = std::numeric_limits<f32>::max();
+        bool hit = false;
+        const OrderedIds<LayerId>& order = comp->order();
+        for (u32 i = 0; i < order.size(); ++i) {
+            const Layer* l = comp->layer(order.at(i));
+            if (!l || !l->visible || !l->contains_time(now) || l->kind != LayerKind::Model3D) continue;
+            if (auto asset = model_lookup(this, l->model.scene))
+                if (ray_hits_model_layer(*comp, *l, now, *asset, origin, dir, best)) hit = true;
+        }
+        if (hit && std::isfinite(best)) {
+            const Vec3 p = origin + dir * best;
+            out[0] = p.x; out[1] = p.y; out[2] = p.z;
+            return true;
+        }
+    }
+    const Vec3 n{cam.view.col[0].z, cam.view.col[1].z, cam.view.col[2].z};
+    Vec3 through{static_cast<f32>(w) * 0.5f + workspaceView_.targetX, static_cast<f32>(h) * 0.5f + workspaceView_.targetY, workspaceView_.targetZ};
+    if (planePoint && std::isfinite(planePoint[0]) && std::isfinite(planePoint[1]) && std::isfinite(planePoint[2]))
+        through = Vec3{planePoint[0], planePoint[1], planePoint[2]};
+    const f32 denom = n.dot(dir);
+    if (std::fabs(denom) < 1e-9f) return false;
+    const f32 t = n.dot(through - origin) / denom;
+    const Vec3 p = origin + dir * t;
+    if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+    out[0] = p.x; out[1] = p.y; out[2] = p.z;
+    return true;
+}
+
+u32 Engine::project_scene_points(const f32* xyz, u32 count, f32* outXY) noexcept {
+    if (!xyz || !outXY || count == 0) return 0;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return 0;
+    const Mat4 vp = sceneEditor_.enabled ? scene_editor_projection(comp->width(), comp->height(), sceneEditor_)
+        : comp_view_projection(*comp, playback_.current());
+    u32 made = 0;
+    const f32 nan = std::numeric_limits<f32>::quiet_NaN();
+    for (u32 i = 0; i < count; ++i) {
+        const Vec4 p = vp * Vec4{xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2], 1};
+        if (p.w > 1e-4f && std::isfinite(p.x) && std::isfinite(p.y)) { outXY[i * 2] = p.x / p.w; outXY[i * 2 + 1] = p.y / p.w; ++made; }
+        else outXY[i * 2] = outXY[i * 2 + 1] = nan;
+    }
+    return made;
+}
+
+bool Engine::align_camera_to_scene_view(u64 cameraLayer) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(cameraLayer)) : nullptr;
+    if (!l || l->locked || l->kind != LayerKind::Camera) return false;
+    const FrameIndex now = playback_.current();
+    const u32 w = std::max(1u, comp->width()), h = std::max(1u, comp->height());
+    // O olho e o alvo da órbita (a vista de navegação pedida pela Cena 3D, ligada ou não agora).
+    SceneEditorView view = workspaceView_;
+    view.enabled = true;
+    view.orthographic = false;      // a ortográfica recua a câmera; o olho é o da perspectiva
+    const scene3d::SceneCamera cam = scene_editor_camera(w, h, view);
+    const Vec3 target{static_cast<f32>(w) * 0.5f + view.targetX, static_cast<f32>(h) * 0.5f + view.targetY, view.targetZ};
+    const Mat4 inv = inverse4(scene_parent_world(*comp, *l, now));
+    const Vec3 eye = inv.transform_point(cam.position);
+    const Vec3 poi = inv.transform_point(target);
+    if (!std::isfinite(eye.x) || !std::isfinite(eye.y) || !std::isfinite(eye.z) || !std::isfinite(poi.x) || !std::isfinite(poi.y) || !std::isfinite(poi.z)) return false;
+    history_.before_mutation(*comp, project_->timeline().current(), "alinhar câmera à vista");
+    bump_model_revision_locked();
+    const FrameIndex local = l->local_time(now);
+    // Trilha com keyframe: a edição vira (ou troca) o key do cabeçote; parada: o valor.
+    auto put = [&](TrackProperty prop, f32& field, f32 value) {
+        if (const Track* t = l->tracks.find(prop); t && !t->keys.empty()) {
+            Track& track = l->tracks.get_or_create(prop, kInvalidIndex, 0);
+            if (const u32 at = track.find_exact(local); at != kInvalidIndex) track.keys[at].value = value;
+            else (void)track.set(local, value, Interpolation::Linear);
+        } else field = value;
+    };
+    l->camera.twoNode = true;
+    put(TrackProperty::PositionX, l->transform.position.x, eye.x);
+    put(TrackProperty::PositionY, l->transform.position.y, eye.y);
+    put(TrackProperty::PositionZ, l->transform.position.z, eye.z);
+    put(TrackProperty::RotationX, l->transform.rotation.x, 0.0f);
+    put(TrackProperty::RotationY, l->transform.rotation.y, 0.0f);
+    put(TrackProperty::RotationZ, l->transform.rotation.z, 0.0f);
+    put(TrackProperty::CameraPoiX, l->camera.poi.x, poi.x);
+    put(TrackProperty::CameraPoiY, l->camera.poi.y, poi.y);
+    put(TrackProperty::CameraPoiZ, l->camera.poi.z, poi.z);
+    request_render();
     return true;
 }
 
@@ -7165,7 +8361,7 @@ std::shared_ptr<const scene3d::HdriPixels> Engine::hdri_lookup(void* selfPtr, As
     return px ? px : missing;
 }
 
-Result<u64> Engine::import_hdri(const char* path, u64 objectLayer) noexcept {
+Result<u64> Engine::import_hdri(const char* path, u64 objectLayer, bool showAsBackground) noexcept {
     if (!path || !*path) return Status{Errc::InvalidArgument, "sem arquivo"};
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     u64 session = 0;
@@ -7173,6 +8369,7 @@ Result<u64> Engine::import_hdri(const char* path, u64 objectLayer) noexcept {
     CompositionId composition;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
+        InlineEditScope inlineScope(*this, objectLayer);
         if (!project_ || !current_composition()) return Status{Errc::InvalidState, "nenhum projeto aberto"};
         session = projectSession_; composition = project_->timeline().current();
         room = source_asset_room_locked();
@@ -7187,6 +8384,7 @@ Result<u64> Engine::import_hdri(const char* path, u64 objectLayer) noexcept {
     if (!decoded.pixels) return hdri_failure(decoded.status);
     std::shared_ptr<scene3d::HdriPixels> px = std::move(decoded.pixels);
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, objectLayer, true);
     if (!project_ || session != projectSession_ || composition != project_->timeline().current()
         || state_ == EngineState::ShuttingDown)
         return Status{Errc::Cancelled, "projeto alterado durante a importacao"};
@@ -7210,7 +8408,10 @@ Result<u64> Engine::import_hdri(const char* path, u64 objectLayer) noexcept {
     if (object) {
         object->environmentSource = 1; object->environmentAsset = id.pack();
         object->environmentIntensity = 1; object->environmentRotation = 0; object->environmentExposure = 1;
-    } else { comp->environment().hdri = id; }
+    } else {
+        comp->environment().hdri = id;
+        if (showAsBackground) comp->environment().showBackground = true;
+    }
     project_->mark_dirty();
     request_render();
     AUREA_LOG_INFO("hdri: %ux%u", px->width, px->height);
@@ -7503,6 +8704,7 @@ bool Engine::query_scene3d_post(f32* out) noexcept {
 bool Engine::set_object_environment(u64 layerId, u32 source, u64 hdriAsset, f32 intensity, f32 rotationDeg,
                                     f32 exposure) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     // Só objeto que vive no 3D tem ambiente próprio.
@@ -7521,6 +8723,7 @@ bool Engine::set_object_environment(u64 layerId, u32 source, u64 hdriAsset, f32 
 
 bool Engine::query_object_environment(u64 layerId, f32* out, u64* outAsset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out) return false;
@@ -7535,6 +8738,7 @@ bool Engine::query_object_environment(u64 layerId, f32* out, u64* outAsset) noex
 
 bool Engine::set_model_shadows(u64 layerId, bool cast, bool receive) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Model3D) return false;
@@ -7547,8 +8751,33 @@ bool Engine::set_model_shadows(u64 layerId, bool cast, bool receive) noexcept {
     return true;
 }
 
+bool Engine::set_model_unlit_colors(u64 layerId, bool enabled) noexcept {
+    std::lock_guard lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope scope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!layer || layer->locked || layer->kind != LayerKind::Model3D) return false;
+    if (layer->model.unlitColors == enabled) return true;
+    history_.before_mutation(*comp, project_->timeline().current(), "cores sem iluminacao");
+    layer->model.unlitColors = enabled;
+    bump_model_revision_locked();
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+bool Engine::model_unlit_colors(u64 layerId) noexcept {
+    std::lock_guard lock(modelMutex_);
+    InlineEditScope scope(*this, layerId);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    return layer && layer->kind == LayerKind::Model3D && layer->model.unlitColors;
+}
+
 bool Engine::query_model_shadows(u64 layerId, f32* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || l->kind != LayerKind::Model3D) return false;
@@ -7563,11 +8792,12 @@ bool Engine::query_model_shadows(u64 layerId, f32* out) noexcept {
 Result<u64> Engine::precompose(const u64* ids, u32 count, const char* name) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     return precompose_locked(ids, count, name, false, false);
 }
 
 Status Engine::group_and_mask_admission_locked(const u64* ids, u32 count) const noexcept {
-    const Composition* comp = project_ ? project_->timeline().composition(project_->timeline().current()) : nullptr;
+    const Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !ids || count < 2) return Status{Errc::InvalidArgument, "selecione duas camadas visuais"};
     std::unordered_set<u64> unique;
     for (u32 i = 0; i < count; ++i) {
@@ -7588,12 +8818,14 @@ Status Engine::group_and_mask_admission_locked(const u64* ids, u32 count) const 
 bool Engine::can_group_and_mask(const u64* ids, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0));
     return group_and_mask_admission_locked(ids, count).ok();
 }
 
 Result<u64> Engine::group_and_mask(const u64* ids, u32 count, bool exclude, const char* name) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     if (const Status admitted = group_and_mask_admission_locked(ids, count); !admitted.ok()) return admitted;
     return precompose_locked(ids, count, name, true, exclude);
 }
@@ -7677,8 +8909,14 @@ Result<u64> Engine::precompose_locked(const u64* ids, u32 count, const char* nam
         if (!dst) continue;
         const LayerId oldMatte = dst->matteSource;
         dst->matteSource = LayerId{};
-        for (const auto& [oldSource, newSource] : map)
+        LayerId outgoing{}, incoming{};
+        for (const auto& [oldSource, newSource] : map) {
             if (oldSource == oldMatte) dst->matteSource = newSource;
+            if (oldSource == dst->cutOutgoing) outgoing = newSource;
+            if (oldSource == dst->cutIncoming) incoming = newSource;
+        }
+        dst->cutOutgoing = incoming.valid() ? outgoing : LayerId{};
+        dst->cutIncoming = outgoing.valid() ? incoming : LayerId{};
         if (!dst->matteSource.valid()) dst->matteMode = MatteMode::None;
         if (mask && oldId == moving.back()) {
             dst->blendMode = exclude ? BlendMode::Exclude : BlendMode::Mask;
@@ -7694,7 +8932,7 @@ Result<u64> Engine::precompose_locked(const u64* ids, u32 count, const char* nam
             }
         }
     }
-    const FrameIndex now = playback_.current();
+    const FrameIndex now = editing_frame_locked();
     for (auto& [oldId, nid] : map) {
         Layer* dst = child->layer(nid);
         if (!dst || !dst->parent.valid()) continue;
@@ -7748,6 +8986,7 @@ Result<u32> Engine::ungroup_precomp(u64 layerId, std::string* why) noexcept {
     // Bug #6: comandos ainda na fila (um renomear, o fim de um arrasto) entram
     // ANTES, como no agrupar — senão caíam depois, fora de ordem no desfazer.
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     std::vector<u64> added;
     const Result<u32> r = ungroup_precomp_locked(layerId, why, &added);
     if (r.ok()) {
@@ -7763,6 +9002,7 @@ Result<u32> Engine::ungroup_precomps(const u64* ids, u32 count, std::string* why
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     if (!ids || count == 0) return Status{Errc::InvalidArgument, "nao e uma pre-composicao"};
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     std::vector<u64> groups;
     for (u32 i = 0; i < count; ++i)
         if (std::find(groups.begin(), groups.end(), ids[i]) == groups.end()) groups.push_back(ids[i]);
@@ -7911,8 +9151,12 @@ Result<u32> Engine::ungroup_precomp_locked(u64 layerId, std::string* why, std::v
         Layer* dst = comp->layer(nid);
         if (!dst) continue;
         *dst = *src;
-        // As linhas de dentro do grupo são números de OUTRA composição: aqui
-        // viram linhas novas (as que dividiam linha lá continuam juntas).
+        for (const auto& value : group.nested.overrides) {
+            if (value.target == cid && (src->precompExposed & available_precomp_controls(*src) & precomp_control_bit(value.kind)))
+                apply_precomp_value(*dst, value);
+        }
+        dst->precompExposed = 0;
+        // As linhas de dentro pertencem a outra composição. Remapeie-as sem separar camadas que dividiam linha.
         dst->trackId = ungroupedTrack(src->trackId);
         dst->start = FrameIndex{s};
         dst->end = FrameIndex{e};
@@ -7938,9 +9182,15 @@ Result<u32> Engine::ungroup_precomp_locked(u64 layerId, std::string* why, std::v
         LayerId np{};
         for (auto& [o, nn] : map) if (o == dst->parent) np = nn;
         dst->parent = np.valid() ? np : nullId;
-        LayerId matte{};
-        for (const auto& [oldSource, newSource] : map) if (oldSource == dst->matteSource) matte = newSource;
+        LayerId matte{}, outgoing{}, incoming{};
+        for (const auto& [oldSource, newSource] : map) {
+            if (oldSource == dst->matteSource) matte = newSource;
+            if (oldSource == dst->cutOutgoing) outgoing = newSource;
+            if (oldSource == dst->cutIncoming) incoming = newSource;
+        }
         dst->matteSource = matte;
+        dst->cutOutgoing = incoming.valid() ? outgoing : LayerId{};
+        dst->cutIncoming = outgoing.valid() ? incoming : LayerId{};
         if (!matte.valid()) dst->matteMode = MatteMode::None;
     }
     // Quem era filho da camada do grupo passa a ser do Nulo (ou do pai dela).
@@ -7977,19 +9227,45 @@ bool Engine::open_precomp(u64 layerId) noexcept {
     // aplicado depois de entrar — na camada de mesmo id DENTRO do grupo.
     if (project_) drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
-    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
-    if (!l || l->kind != LayerKind::Composition) return false;
+    if (!comp) return false;
     Timeline& tl = project_->timeline();
-    if (!tl.composition(l->nested.composition)) return false;
-    // Cabeçote no tempo correspondente dentro da filha.
-    const f64 f = l->source_frame(playback_.current());
-    compStack_.push_back(tl.current());
-    tl.set_current(l->nested.composition);
-    selection_.clear();
-    if (Composition* child = current_composition()) {
-        configure_playback_locked(child);
-        playback_.seek(FrameIndex{std::clamp<i64>(static_cast<i64>(f), 0, child->duration().value - 1)}, monotonic_ns());
+    std::array<u64, 2> path{layerId, 0};
+    u32 count = 1;
+    const u64 inlineGroup = inlineEditGroup_.load(std::memory_order_acquire);
+    if (inlineGroup && inlineEditLayer_.load(std::memory_order_relaxed) == layerId) {
+        if (inlineEditOuter_.load(std::memory_order_relaxed) != tl.current().pack()) return false;
+        const Layer* group = comp->layer(LayerId::unpack(inlineGroup));
+        if (!group || group->nested.composition.pack() != inlineEditInner_.load(std::memory_order_relaxed)) return false;
+        path = {inlineGroup, layerId};
+        count = 2;
     }
+    std::array<CompositionId, 2> destinations{};
+    std::array<FrameIndex, 2> frames{};
+    FrameIndex time = editing_frame_locked();
+    for (u32 i = 0; i < count; ++i) {
+        const Layer* layer = comp->layer(LayerId::unpack(path[i]));
+        if (!layer || layer->kind != LayerKind::Composition) return false;
+        Composition* child = tl.composition(layer->nested.composition);
+        if (!child || child == comp) return false;
+        const f64 mapped = layer->source_frame(time) * child->fps() / comp->fps();
+        if (!std::isfinite(mapped)) return false;
+        time = FrameIndex{static_cast<i64>(std::floor(std::clamp(mapped, 0., f64(std::max<i64>(0, child->duration().value - 1))) + 1e-6))};
+        destinations[i] = layer->nested.composition;
+        frames[i] = time;
+        comp = child;
+    }
+    // Validate the whole path before publishing either navigation step.
+    inlineEditGroup_.store(0, std::memory_order_release);
+    inlineEditLayer_.store(0, std::memory_order_relaxed);
+    inlineEditOuter_.store(0, std::memory_order_relaxed);
+    inlineEditInner_.store(0, std::memory_order_relaxed);
+    for (u32 i = 0; i < count; ++i) {
+        compStack_.push_back(tl.current());
+        tl.set_current(destinations[i]);
+        configure_playback_locked(tl.composition(destinations[i]));
+        playback_.seek(frames[i], monotonic_ns());
+    }
+    selection_.clear();
     bump_model_revision_locked();
     request_render();
     return true;
@@ -8019,7 +9295,9 @@ bool Engine::close_precomp() noexcept {
             const Layer* g = c->layer(c->order().at(i));
             if (!g || g->kind != LayerKind::Composition || g->nested.composition != inner) continue;
             if (g->timeRemapEnabled || g->speed != 1.0f || g->reversed || g->speed_track()) break;
-            const i64 outer = innerFrame + g->start.value - g->offset.value;
+            const Composition* child = tl.composition(inner);
+            const f64 ratio = child && child->fps() > 0 ? c->fps() / child->fps() : 1.;
+            const i64 outer = static_cast<i64>(std::floor(innerFrame * ratio + 1e-6)) + g->start.value - g->offset.value;
             playback_.seek(FrameIndex{std::clamp<i64>(outer, 0, std::max<i64>(0, c->duration().value - 1))}, monotonic_ns());
             break;
         }
@@ -8146,6 +9424,7 @@ void Engine::restore_clipboard_media_locked(const ClipboardMedia& bundle, std::v
 
 u32 Engine::copy_layers(const u64* ids, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0));
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !ids) return 0;
     clipboard_.layers.clear();
@@ -8169,6 +9448,8 @@ u32 Engine::copy_layers(const u64* ids, u32 count) noexcept {
 
 u32 Engine::paste_layers(i64 frame) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, inlineEditLayer_.load(std::memory_order_relaxed), true);
+    frame = inlineScope.map_frame(frame);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || clipboard_.layers.empty()) return 0;
     history_.before_mutation(*comp, project_->timeline().current(), "colar camadas");
@@ -8248,6 +9529,15 @@ u32 Engine::paste_layers(i64 frame) noexcept {
     };
     for (const auto& entry : made) {
         Layer* layer = comp->layer(entry.second);
+        if (layer->cutPreset) {
+            LayerId outgoing{}, incoming{};
+            for (const auto& [before, after] : made) {
+                if (before == layer->cutOutgoing.pack()) outgoing = after;
+                if (before == layer->cutIncoming.pack()) incoming = after;
+            }
+            layer->cutOutgoing = incoming.valid() ? outgoing : LayerId{};
+            layer->cutIncoming = outgoing.valid() ? incoming : LayerId{};
+        }
         layer->matteSource = LayerId::unpack(remapLayer(layer->matteSource.pack()));
         layer->cameraTrackSource = LayerId::unpack(remapLayer(layer->cameraTrackSource.pack()));
         layer->text.pathLayer = remapLayer(layer->text.pathLayer);
@@ -8270,6 +9560,7 @@ u32 Engine::paste_layers(i64 frame) noexcept {
 
 bool Engine::copy_style(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -8333,6 +9624,7 @@ void copy_track(Layer& dst, const Layer& src, TrackProperty p) {
 bool Engine::copy_transform(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* source = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!source) return false;
@@ -8344,8 +9636,9 @@ bool Engine::copy_transform(u64 layerId) noexcept {
 u32 Engine::paste_transform(const u64* ids, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     Composition* comp = project_ ? current_composition() : nullptr;
-    if (!comp || !ids || !count || count > 4096 || !clipboard_.hasTransform) return 0;
+    if (!comp || !ids || !count || count > kMaxLayerCount || !clipboard_.hasTransform) return 0;
     std::vector<LayerId> targets;
     for (u32 i = 0; i < count; ++i) {
         const LayerId id = LayerId::unpack(ids[i]);
@@ -8369,6 +9662,7 @@ u32 Engine::paste_transform(const u64* ids, u32 count) noexcept {
 
 u32 Engine::paste_style(const u64* ids, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !ids || !clipboard_.hasStyle) return 0;
     history_.before_mutation(*comp, project_->timeline().current(), "colar estilo");
@@ -8411,6 +9705,7 @@ u32 Engine::copy_effects(u64 layerId, u32 effectId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     // Comandos na fila (um keyframe recém-posto) entram ANTES da cópia.
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return 0;
@@ -8442,6 +9737,7 @@ u32 Engine::paste_effects(const u64* ids, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     // Um aparo/movimento ainda na fila muda o `offset` do destino: entra antes.
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !ids || (clipboard_.effects.empty() && clipboard_.textAnimators.empty())) return 0;
     // Pré-comp com outro fps: o mesmo instante em SEGUNDOS (1 s a 30 fps = 60
@@ -8462,6 +9758,8 @@ u32 Engine::paste_effects(const u64* ids, u32 count) noexcept {
     for (u32 i = 0; i < count; ++i) {
         Layer* d = comp->layer(LayerId::unpack(ids[i]));
         if (!d || d->locked) continue;
+        if (d->kind == LayerKind::Null && std::none_of(copiedEffects.begin(), copiedEffects.end(),
+            [](const EffectInstance& effect) { return supports_null_effect(effect.type); })) continue;
         if (done == 0) {
             history_.before_mutation(*comp, project_->timeline().current(), "colar efeitos");
             bump_model_revision_locked();
@@ -8473,6 +9771,8 @@ u32 Engine::paste_effects(const u64* ids, u32 count) noexcept {
         u32 next = d->nextEffectId;
         for (const EffectInstance& e : d->effects) if (e.id != kInvalidIndex) next = std::max(next, e.id + 1);
         for (const EffectInstance& e : copiedEffects) {
+            if (d->kind == LayerKind::Null && !supports_null_effect(e.type)) continue;
+            if (e.type == effect_type_id(text::kTextPrismEffect) && d->kind != LayerKind::Text) continue;
             if ((text::is_animator_effect(e.type) || e.type == effect_type_id(text::kTransformEffect)) && !supports_text_animation(*d)) continue;
             if ((e.type == effect_type_id(effect_keys::kText3DLayout) ||
                  ((text::is_animator_effect(e.type) || e.type == effect_type_id(text::kTransformEffect)) && d->kind == LayerKind::Model3D)) &&
@@ -8517,6 +9817,7 @@ u32 Engine::paste_effects(const u64* ids, u32 count) noexcept {
 
 u32 Engine::copy_keyframes(u64 layerId, i64 frame) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return 0;
@@ -8619,6 +9920,7 @@ bool resolve_selected_keys(const Layer& layer, const i64* refs, u32 count,
 u32 Engine::copy_keyframe_selection(u64 layerId, const i64* refs, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     std::vector<SelectedTrackKey> selected;
@@ -8695,6 +9997,7 @@ u32 Engine::retime_keyframe_selection(u64 layerId, const i64* refs, u32 count, i
     // enfileirar precisa valer ANTES desta mutação, senão o 1º passo do
     // arrasto vira um desfazer à parte (arrasto = UM passo).
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     std::vector<SelectedTrackKey> selected;
@@ -8748,7 +10051,7 @@ u32 Engine::retime_keyframe_selection(u64 layerId, const i64* refs, u32 count, i
         for (usize k = 1; k < next.keys.size(); ++k) if (next.keys[k - 1].frame == next.keys[k].frame) return 0;
         if (remove && next.keys.empty())
             (void)mesh_warp::evaluate(&original, original.rows, original.cols,
-                static_cast<f64>(layer->local_time(playback_.current()).value), next.values);
+                static_cast<f64>(layer->local_time(editing_frame_locked()).value), next.values);
         changedMeshes.emplace_back(index, std::move(next));
     }
     struct ChangedPath { u32 group, path; VectorPath next; };
@@ -8777,14 +10080,14 @@ u32 Engine::retime_keyframe_selection(u64 layerId, const i64* refs, u32 count, i
         for (usize k = 1; k < next.keys.size(); ++k) if (next.keys[k - 1].frame == next.keys[k].frame) return 0;
         // Sem key nenhum, a forma fica parada como se via no cabeçote.
         if (remove && next.keys.empty())
-            next.path = vector::path_at(original, static_cast<f64>(layer->local_time(playback_.current()).value));
+            next.path = vector::path_at(original, static_cast<f64>(layer->local_time(editing_frame_locked()).value));
         changedPaths.push_back({item.track, item.pathIndex, std::move(next)});
     }
     history_.before_mutation(*comp, project_->timeline().current(),
                             remove ? "remover keyframes" : scaling ? "escalar keyframes" : "mover keyframes");
     for (auto& entry : changed) {
         Track& original = selected_track(*layer, entry.first);
-        if (remove && entry.second.keys.empty()) freeze_last_shape_key(*layer, original, layer->local_time(playback_.current()));
+        if (remove && entry.second.keys.empty()) freeze_last_shape_key(*layer, original, layer->local_time(editing_frame_locked()));
         original = std::move(entry.second);
     }
     for (auto& entry : changedMeshes) *mesh_warp::animation(layer->effects[entry.first]) = std::move(entry.second);
@@ -8797,6 +10100,8 @@ u32 Engine::retime_keyframe_selection(u64 layerId, const i64* refs, u32 count, i
 u32 Engine::paste_keyframes(const u64* ids, u32 count, i64 frame) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
+    frame = inlineScope.map_frame(frame);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !ids || (clipboard_.keys.empty() && clipboard_.pathKeys.empty() && clipboard_.meshKeys.empty())
         || frame < INT32_MIN || frame > INT32_MAX) return 0;
@@ -8897,6 +10202,7 @@ u32 Engine::paste_keyframes(const u64* ids, u32 count, i64 frame) noexcept {
 u32 Engine::copy_animation(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return 0;
@@ -8964,6 +10270,7 @@ u32 Engine::copy_animation(u64 layerId) noexcept {
 u32 Engine::optimize_keyframes(u64 layerId, i32 property, f32 tolerance) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || !(tolerance >= 0.0f)) return 0;
@@ -9000,25 +10307,100 @@ u32 Engine::clipboard_state() noexcept {
 // =============================================================================
 // Presets (JSON; formato em project/Presets.hpp)
 // =============================================================================
+namespace {
+
+// Mesmo limite do leitor dos presets. A LUT viaja como conteúdo .cube, sem
+// depender de caminho, ID do asset ou arquivo do projeto que criou o preset.
+constexpr usize kPortablePresetMaxBytes = 4u << 20;
+
+std::string asset_path_utf8(const std::filesystem::path& path);
+
+std::string write_color_preset(const presets::Preset& preset, std::span<const EffectInstance> effects,
+                               const EffectRegistry& registry, const Project& project, const auto& resolve) {
+    std::string result = presets::write(preset, &registry);
+    json::Writer luts;
+    luts.begin_array();
+    bool hasLuts = false;
+    for (u32 i = 0; i < effects.size(); ++i) {
+        const auto& effect = effects[i];
+        constexpr u32 base = effect_keys::kColorGradeLutParam;
+        if (!effect_keys::is_color_grade(effect.type) || effect.params.size() <= base) continue;
+        const u64 ref = effect.params[base].constant.ref;
+        if (!ref) continue;
+        const Asset* asset = project.asset(AssetId::unpack(ref));
+        std::vector<u8> bytes;
+        if (!asset || asset->kind != AssetKind::Lut ||
+            !fileio::read_all(resolve(asset->sourcePath), bytes, kPortablePresetMaxBytes) || bytes.empty()) return {};
+        luts.begin_object().key("effect").value(i)
+            .key("cube").value(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())).end_object();
+        if (luts.str().size() + result.size() + 16 >= kPortablePresetMaxBytes) return {};
+        hasLuts = true;
+    }
+    if (hasLuts) {
+        luts.end_array();
+        result.pop_back();
+        result += ",\"colorLuts\":" + luts.str() + "}";
+    }
+    return result;
+}
+
+struct PresetColorLut {
+    u32 effect;
+    std::string_view source;
+    CubeLut table;
+};
+
+bool read_color_preset_luts(const json::Value& root, const presets::Preset& preset,
+                            std::vector<PresetColorLut>& luts) {
+    const auto* list = root.get("colorLuts");
+    if (!list) return true;
+    if (!list->is_array() || preset.kind != presets::PresetKind::Effects || list->array.size() > preset.effects.size()) return false;
+    std::vector<bool> seen(preset.effects.size(), false);
+    for (const auto& entry : list->array) {
+        const auto* index = entry.get("effect");
+        const auto* cube = entry.get("cube");
+        if (!index || !index->is_number() || !cube || !cube->is_string() || index->number < 0 ||
+            index->number >= static_cast<f64>(preset.effects.size()) || std::trunc(index->number) != index->number) return false;
+        const auto pos = static_cast<u32>(index->number);
+        const auto& effect = preset.effects[pos];
+        if (seen[pos] || !effect_keys::is_color_grade(effect.type) ||
+            effect.params.size() < effect_keys::kColorGradeLutParam + 6) return false;
+        auto parsed = parse_cube_lut(cube->string);
+        if (!parsed.ok()) return false;
+        luts.push_back(PresetColorLut{pos, cube->string, std::move(*parsed)});
+        seen[pos] = true;
+    }
+    return true;
+}
+
+} // namespace
+
 std::string Engine::save_preset(u64 layerId, presets::PresetKind kind, const std::string& name, u32 parts) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return {};
     presets::Preset p;
     if (!presets::capture(*l, kind, name, comp->fps(), parts, &effectRegistry_, p,
                          l->kind == LayerKind::Model3D && supports_text_animation(*l))) return {};
-    return presets::write(p, &effectRegistry_);
+    if (kind != presets::PresetKind::Effects) return presets::write(p, &effectRegistry_);
+    return write_color_preset(p, l->effects, effectRegistry_, *project_,
+        [this](const std::string& path) { return resolve_asset_path(path); });
 }
 
 std::string Engine::save_effect_preset(u64 layerId, u32 effectId, const std::string& name) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return {};
     presets::Preset p;
     if (!presets::capture_effect(*l, effectId, name, comp->fps(), &effectRegistry_, p)) return {};
-    return presets::write(p, &effectRegistry_);
+    const auto effect = std::find_if(l->effects.begin(), l->effects.end(),
+        [effectId](const EffectInstance& fx) { return fx.id == effectId; });
+    return write_color_preset(p, {&*effect, 1}, effectRegistry_, *project_,
+        [this](const std::string& path) { return resolve_asset_path(path); });
 }
 
 std::string Engine::import_alight_motion(const std::string& data, presets::AlightImportReport& report) noexcept {
@@ -9032,11 +10414,22 @@ bool Engine::apply_preset(u64 layerId, const std::string& json, i64 durationFram
     // quebrado não deixa passo vazio no histórico nem camada pela metade.
     presets::Preset p;
     std::string err;
-    if (!presets::parse(json, p, &effectRegistry_, &err)) {
+    json::Value root;
+    if (!json::parse(json, root, &err)) {
+        if (error) *error = "JSON invalido: " + err;
+        return false;
+    }
+    if (!presets::parse_value(root, p, &effectRegistry_, &err)) {
         if (error) *error = err;
         return false;
     }
+    std::vector<PresetColorLut> luts;
+    if (!read_color_preset_luts(root, p, luts)) {
+        if (error) *error = "LUT invalida no preset de cor";
+        return false;
+    }
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) {
@@ -9050,6 +10443,11 @@ bool Engine::apply_preset(u64 layerId, const std::string& json, i64 durationFram
     }
     if (l->locked) {
         if (error) *error = "camada bloqueada";
+        return false;
+    }
+    if (l->kind == LayerKind::Null && std::any_of(p.effects.begin(), p.effects.end(),
+        [](const EffectInstance& effect) { return !supports_null_effect(effect.type); })) {
+        if (error) *error = "este preset contém efeitos que não se aplicam a um nulo";
         return false;
     }
     // O layout das partes (Shape 3D Layout) só existe em forma 3D.
@@ -9068,6 +10466,12 @@ bool Engine::apply_preset(u64 layerId, const std::string& json, i64 durationFram
         if (error) *error = "este preset precisa de texto";
         return false;
     }
+    if (l->kind != LayerKind::Text && std::any_of(p.effects.begin(), p.effects.end(), [](const EffectInstance& effect) {
+        return effect.type == effect_type_id(text::kTextPrismEffect);
+    })) {
+        if (error) *error = "Text Prism precisa de texto 2D";
+        return false;
+    }
     Layer prepared = *l;
     if ((meshText && (p.kind == presets::PresetKind::Text || !p.animators.empty())) || std::any_of(p.effects.begin(), p.effects.end(), [&](const EffectInstance& effect) {
         return effect.type == effect_type_id(effect_keys::kText3DLayout) ||
@@ -9079,14 +10483,57 @@ bool Engine::apply_preset(u64 layerId, const std::string& json, i64 durationFram
             return false;
         }
     }
+    if (!luts.empty()) {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const auto dir = fs::u8path(config_.documentsDirectory) / "preset-luts";
+        const auto failed = [&] {
+            if (error) *error = "nao foi possivel salvar a LUT do preset de cor";
+            return false;
+        };
+        if (config_.documentsDirectory.empty()) return failed();
+        fs::create_directories(dir, ec);
+        if (ec) return failed();
+
+        const auto stamp = std::to_string(monotonic_ns());
+        static std::atomic<u64> sequence{0};
+        const auto batch = std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
+        std::vector<fs::path> saved;
+        for (const auto& lut : luts) {
+            const auto dst = dir / ("look-" + stamp + "-" + batch + "-" + std::to_string(lut.effect) + ".cube");
+            if (!fileio::write_atomic(asset_path_utf8(dst), lut.source.data(), lut.source.size()).ok()) {
+                for (const auto& path : saved) fs::remove(path, ec);
+                return failed();
+            }
+            saved.push_back(dst);
+        }
+        for (usize i = 0; i < luts.size(); ++i) {
+            const auto& lut = luts[i];
+            Asset asset;
+            asset.kind = AssetKind::Lut;
+            asset.sourcePath = store_asset_path(asset_path_utf8(saved[i]));
+            asset.name = asset_path_utf8(saved[i].filename());
+            const AssetId id = project_->add_asset(std::move(asset));
+            constexpr u32 base = effect_keys::kColorGradeLutParam;
+            auto& params = p.effects[lut.effect].params;
+            params[base].constant.ref = id.pack();
+            params[base + 2].constant = ParamValue::scalar(static_cast<f32>(lut.table.size));
+            params[base + 3].constant = ParamValue::scalar(static_cast<f32>(lut.table.dimensions));
+            const Vec3 lo = lut.table.domainMin, hi = lut.table.domainMax;
+            params[base + 4].constant = ParamValue::vec3(lo.x, lo.y, lo.z);
+            params[base + 5].constant = ParamValue::vec3(hi.x, hi.y, hi.z);
+        }
+    }
     history_.before_mutation(*comp, project_->timeline().current(), "aplicar preset");
     bump_model_revision_locked();
     *l = std::move(prepared);
     // Animação: começa no cabeçote; fora da camada, no início dela.
-    const FrameIndex ph = playback_.current();
+    const FrameIndex ph = editing_frame_locked();
     const i64 anchor = l->contains_time(ph) ? l->local_time(ph).value : l->local_time(l->start).value;
     const bool ok = presets::apply(p, *l, anchor, durationFrames, comp->fps(), &effectRegistry_, meshText);
     if (ok && p.kind == presets::PresetKind::Text && !meshText) recenter_text(*l);
+    // D2: preset de texto salvo com a sombra antiga chega como a decoração Sombra.
+    if (ok && p.kind == presets::PresetKind::Text && !meshText) (void)migrate_text_shadow_to_decoration(*l, effectRegistry_);
     project_->mark_dirty();
     request_render();
     return ok;
@@ -9110,6 +10557,7 @@ bool Engine::edit_mode() noexcept {
 
 bool Engine::set_layer_magnetic_track(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* current = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!current || current->locked || current->magneticTrack == on) return false;
@@ -9123,6 +10571,7 @@ bool Engine::set_layer_magnetic_track(u64 layerId, bool on) noexcept {
 
 bool Engine::layer_magnetic_track(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     return l && l->magneticTrack;
@@ -9131,6 +10580,7 @@ bool Engine::layer_magnetic_track(u64 layerId) noexcept {
 bool Engine::ripple_delete(const u64* ids, u32 count) noexcept {
     if (!ids || count == 0) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     // Trecho que as camadas excluídas ocupavam: só buracos DENTRO dele fecham.
@@ -9193,6 +10643,14 @@ f64 clip_source_limit(const Project& project, const Composition& comp, const Lay
         return std::max(0.0, asset->duration.value * comp.fps() / asset->timebaseFps - 1.0);
     }
     return -1.0;
+}
+
+/// Primeiro quadro da fonte que a mídia tem (quadros da composição): 0, ou o
+/// início da janela de um trecho importado (1.0.2, Asset::windowStartUs).
+f64 clip_source_first(const Project& project, const Composition& comp, const Layer& item) noexcept {
+    if (item.kind == LayerKind::Composition) return 0.0;
+    const Asset* asset = project.asset(item.source);
+    return asset ? asset->source_first_frame(comp.fps()) : 0.0;
 }
 
 /// Velocidade com keyframes → curva de tempo equivalente (a integral amostrada
@@ -9275,6 +10733,8 @@ void trim_clip_copy(Layer& l, i64 start, i64 end, f64 sourceLimit = -1) noexcept
 u32 Engine::query_clip_time_actions(u64 layerId, i64 frame) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
+    frame = inlineScope.map_frame(frame);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || frame < 0 || frame >= (i64{1} << 31)) return 0;
@@ -9299,13 +10759,23 @@ bool Engine::edit_clip_time(u64 layerId, u32 operation, i64 amount, u64 previous
     if (edgeToFrame) operation = 0;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    if (!atPlayhead && (operation <= 1 || operation == 6)) amount = inlineScope.map_frame(amount);
+    return edit_clip_time_locked(layerId, operation, amount, previous, next, atPlayhead, extendOnly, edgeToFrame);
+}
+
+/// O corpo de `edit_clip_time` na composição ATUAL, com o modelo travado (0.5.3:
+/// o grupo aberto na timeline reaproveita a mesma regra na composição de dentro).
+bool Engine::edit_clip_time_locked(u64 layerId, u32 operation, i64 amount, u64 previous, u64 next,
+                                   bool atPlayhead, bool extendOnly, bool edgeToFrame) noexcept {
+    constexpr i64 limit = i64{1} << 31;
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->locked) return false;
     if (atPlayhead) {
         // Só DENTRO do clipe: com o cabeçote fora, o aparar "no cabeçote" não
         // vira um corte preso na borda (o clamp abaixo faria um clipe de 1 quadro).
-        amount = playback_.current().value;
+        amount = editing_frame_locked().value;
         if (amount <= layer->start.value || amount >= layer->end.value) return false;
     }
     const bool needsPrevious = operation == 3 || operation == 5;
@@ -9319,7 +10789,11 @@ bool Engine::edit_clip_time(u64 layerId, u32 operation, i64 amount, u64 previous
     if (extendOnly && (amount < 0 || (operation == 0 ? amount >= start : amount <= end))) return false;
     const i64 length = end - start;
     if (length <= 0 || length >= limit) return false;
-    const i64 target = operation == 0 ? std::clamp(amount, i64{0}, end - 1)
+    // Magnetic trim keeps the layer anchored. It can restore its trimmed
+    // lead-in even at frame zero while the resulting layer stays in range.
+    const bool magnetic = !extendOnly && !edgeToFrame && (layer->magneticTrack || comp->edit_mode());
+    const i64 trimStartMin = magnetic ? start - std::clamp(layer->offset.value, i64{0}, limit - 1) : 0;
+    const i64 target = operation == 0 ? std::clamp(amount, std::min<i64>(0, trimStartMin), end - 1)
                      : operation == 1 ? std::max(amount, start + 1)
                      : operation == 6 ? std::clamp(amount, i64{0}, limit - 1 - length) : amount;
     if (((operation == 0 || operation == 6) && target == start) || (operation == 1 && target == end) ||
@@ -9331,11 +10805,12 @@ bool Engine::edit_clip_time(u64 layerId, u32 operation, i64 amount, u64 previous
             restoredEnd = std::max(end, comp->duration().value);
         } else {
             const f64 sourceLimit = clip_source_limit(*project_, *comp, edited);
+            const f64 sourceFirst = clip_source_first(*project_, *comp, edited);
             if (sourceLimit < 0 || edited.timeRemap.has_expression() || edited.speed_track()) return false;
             if (!edited.timeRemapEnabled && edited.reversed) materialize_clip_time(edited, start, end, sourceLimit);
             const auto available = [&](i64 frame) {
                 const f64 sampled = edited.source_frame(FrameIndex{frame});
-                return std::isfinite(sampled) && sampled >= -0.001 && sampled <= sourceLimit + 0.001;
+                return std::isfinite(sampled) && sampled >= sourceFirst - 0.001 && sampled <= sourceLimit + 0.001;
             };
             // A held remap has no remaining source handle: extending it would
             // silently freeze the final frame instead of restoring the clip.
@@ -9364,7 +10839,6 @@ bool Engine::edit_clip_time(u64 layerId, u32 operation, i64 amount, u64 previous
     // A LINHA MAGNÉTICA da camada comanda o ripple, e o modo Edição da
     // composição continua valendo como antes para as camadas que não têm a
     // opção ligada (projetos já montados não mudam de comportamento).
-    const bool magnetic = !extendOnly && !edgeToFrame && (layer->magneticTrack || comp->edit_mode());
     i64 ripple = 0;
     const auto trim = [&](Layer& item, i64 s, i64 e) { trim_clip_copy(item, s, e, clip_source_limit(*project_, *comp, item)); };
     if (operation == 7) {
@@ -9406,7 +10880,11 @@ bool Engine::edit_clip_time(u64 layerId, u32 operation, i64 amount, u64 previous
         // Missing media cannot supply a reliable source bound; timeline edits
         // must still work so it can be relinked later.
         if (maxSource < 0) return true;
-        const auto inside = [&](f64 value) { return std::isfinite(value) && value >= -0.001 && value <= maxSource + 0.001; };
+        // Trecho importado (1.0.2): antes da janela o arquivo não tem quadro.
+        const f64 minSource = clip_source_first(*project_, *comp, item);
+        const auto inside = [&](f64 value) {
+            return std::isfinite(value) && value >= minSource - 0.001 && value <= maxSource + 0.001;
+        };
         // Older projects and manually extended clips may hold the last source
         // frame beyond the media's duration. Removing part of such a clip is
         // still valid: no new source range is introduced by a shorter interval.
@@ -9464,10 +10942,12 @@ bool Engine::reorder_clip(u64 layerId, i64 targetFrame) noexcept {
     if (targetFrame < 0 || targetFrame >= limit) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     Layer* layer = comp->layer(LayerId::unpack(layerId));
-    if (!layer || layer->locked || !layer->magneticTrack || !has_clip_source(*layer)) return false;
+    if (!layer || layer->locked || !layer->magneticTrack) return false;
+    if (!has_clip_source(*layer) && layer->kind != LayerKind::Image) return false;
     const u32 track = layer->trackId;
     const i64 start = layer->start.value;
     const i64 length = layer->end.value - start;
@@ -9513,6 +10993,7 @@ bool Engine::move_layer_to_row(u64 layerId, u64 anchorId, i32 mode) noexcept {
     if (mode != 0 && mode != 1) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     const LayerId id = LayerId::unpack(layerId);
@@ -9725,6 +11206,74 @@ bool Engine::trim_composition_to_work_area() noexcept {
     return true;
 }
 
+// Lote K (gap_system item 8): "Lift Work Area" / "Extract Work Area" do AE.
+// Mora aqui porque divide e apara com o mesmo corte de clipe (trim_clip_copy,
+// duplicate_layer + ClipChainEdit) da divisão no cabeçote.
+u32 Engine::lift_work_area(bool extract) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp || !comp->has_work_area()) return 0;
+    const i64 in = comp->work_in(), out = comp->work_out(), gap = out - in;
+    std::vector<LayerId> ids;
+    comp->layers().for_each([&](LayerId id, const Layer& l) {
+        if (l.locked || l.end.value <= in || (!extract && l.start.value >= out)) return;
+        ids.push_back(id);
+    });
+    if (ids.empty() || gap <= 0) return 0;
+    history_.before_mutation(*comp, project_->timeline().current(),
+                             extract ? "extrair area de trabalho" : "levantar area de trabalho");
+    bump_model_revision_locked();
+    ClipChainEdit clipChains(comp);
+    u32 changed = 0;
+    for (const LayerId id : ids) {
+        Layer* l = comp->layer(id);
+        if (!l) continue;
+        const i64 s = l->start.value, e = l->end.value;
+        if (s >= out) {   // só no extrair: o que vem depois fecha o buraco
+            l->start.value -= gap; l->end.value -= gap;
+            ++changed;
+            continue;
+        }
+        if (s >= in && e <= out) {   // inteira dentro: sai
+            media_.close_layer(id);
+            comp->remove_layer(id);
+            ++changed;
+            continue;
+        }
+        const f64 limit = clip_source_limit(*project_, *comp, *l);
+        if (s < in && e > out) {
+            // Cruza as duas bordas: vira duas (a de depois é uma cópia, como
+            // na divisão no cabeçote) e o miolo some.
+            const FrameIndex originalOffset = l->offset;
+            const LayerId second = comp->duplicate_layer(id, FrameIndex{out});
+            if (!second.valid()) continue;
+            clipChains.alias(second, id);
+            if (Layer* b = comp->layer(second)) {
+                b->start = FrameIndex{s}; b->end = FrameIndex{e}; b->offset = originalOffset;
+                trim_clip_copy(*b, out, e, limit);
+                if (extract) { b->start.value -= gap; b->end.value -= gap; }
+            }
+            if (Layer* a = comp->layer(id)) trim_clip_copy(*a, s, in, limit);
+            ++changed;
+            continue;
+        }
+        if (s < in) {   // cruza só a entrada: perde o fim
+            trim_clip_copy(*l, s, in, limit);
+        } else {        // cruza só a saída: perde o começo
+            trim_clip_copy(*l, out, e, limit);
+            if (extract) { l->start.value -= gap; l->end.value -= gap; }
+        }
+        ++changed;
+    }
+    comp->rebuild_draw_order();
+    comp->touch();
+    configure_playback_locked(comp);
+    project_->mark_dirty();
+    request_render();
+    return changed;
+}
+
 void Engine::bump_revision_without_audio_locked() noexcept {
     const u32 before = bump_model_revision_locked();
     if (audioRevision_ == before) audioRevision_ = before + 1;
@@ -9877,6 +11426,7 @@ Result<u32> Engine::detect_beats(u64 layerId, f64* bpmOut) noexcept {
         i64 start = 0, end = 0;
         {
             std::lock_guard<std::mutex> lock(modelMutex_);
+            InlineEditScope inlineScope(*this, layerId, true);
             const Composition* comp = project_ ? current_composition() : nullptr;
             if (!comp) return Status{Errc::InvalidState, "nenhum projeto aberto"};
             const Layer* layer = comp->layer(LayerId::unpack(layerId));
@@ -10063,7 +11613,7 @@ Result<u64> Engine::add_shape(u32 preset) noexcept {
 
 u64 Engine::source_asset_room_locked() const noexcept {
     const u64 budget = process_budget_bytes();
-    u64 room = std::min<u64>(budget / 3, 256ull << 20);
+    u64 room = budget / 3;
     auto consume = [&room](u64 bytes) { room -= std::min(room, bytes); };
     for (const auto& [key, image] : images_) if (image) consume(image->rgba.capacity() + sizeof(*image));
     for (const auto& [key, model] : models_) if (model) consume(scene3d::scene_asset_memory_bytes(*model));
@@ -10220,7 +11770,7 @@ std::string Engine::store_asset_path(const std::string& absolute) const {
 }
 
 std::string Engine::audio_path_resolver(void* self, const std::string& stored) {
-    return static_cast<Engine*>(self)->resolve_asset_path(stored);
+    return static_cast<Engine*>(self)->resolve_media_for_storage(stored);
 }
 
 void Engine::sync_audio_locked(const Composition& comp) noexcept {
@@ -10237,10 +11787,11 @@ void Engine::sync_audio_locked(const Composition& comp) noexcept {
                 clip.fadeTo = clip.end;
                 snap->endSample = clip.end;
                 snap->clips.push_back(clip);
-                audio_.cache()->register_asset(clip.asset, audio::AudioAssetRef{resolve_asset_path(asset->sourcePath), clip.end});
+                snap->revision = audio_.cache()->register_asset_revision(clip.asset,
+                    audio::AudioAssetRef{resolve_media_for_storage(asset->sourcePath), clip.end});
             }
             audio_.set_snapshot(std::move(snap), playback_.playing() ? playback_.current_ns() : -1);
-        } else audio_.set_snapshot(audio::build_snapshot(comp, *project_, audio_.cache(), &Engine::audio_path_resolver, this),
+        } else audio_.set_snapshot(audio::build_snapshot(comp, *project_, audio_.cache(), &Engine::audio_path_resolver, this, nullptr, &effectRegistry_),
                                    playback_.playing() ? playback_.current_ns() : -1);
     }
     // Audio remains master at every supported transport rate. Agulha segurada
@@ -10264,7 +11815,49 @@ void Engine::sync_audio_locked(const Composition& comp) noexcept {
     }
 }
 
+/// URI `file:` → caminho local (vazio se não for um). O PC grava a mídia como o
+/// Java escreve (`file:/C:/Users/.../Valorant%202026.mp4`, uma barra só), e o
+/// `file:///` também vale; `%XX` volta ao byte. Com o URI cru, o aviso de mídia
+/// ausente, o pacote e a limpeza procuravam um arquivo chamado "file:/C:/…".
+static std::string local_path_from_file_uri(const std::string& uri) {
+    if (uri.size() < 6 || (uri.compare(0, 5, "file:") != 0 && uri.compare(0, 5, "FILE:") != 0)) return {};
+    std::string rest = uri.substr(5);
+    if (rest.rfind("//", 0) == 0) {
+        const usize slash = rest.find('/', 2);
+        const std::string host = rest.substr(2, slash == std::string::npos ? std::string::npos : slash - 2);
+        rest = slash == std::string::npos ? std::string{} : rest.substr(slash);
+        // Compartilhamento de rede (file://servidor/pasta): \\servidor\pasta.
+        if (!host.empty() && host != "localhost") rest = "//" + host + rest;
+    }
+    std::string out;
+    out.reserve(rest.size());
+    auto hex = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    for (usize i = 0; i < rest.size(); ++i) {
+        if (rest[i] == '%' && i + 2 < rest.size() && hex(rest[i + 1]) >= 0 && hex(rest[i + 2]) >= 0) {
+            const char c = static_cast<char>(hex(rest[i + 1]) * 16 + hex(rest[i + 2]));
+            if (c == '\0') return {};
+            out.push_back(c);
+            i += 2;
+        } else {
+            out.push_back(rest[i]);
+        }
+    }
+#if defined(_WIN32)
+    // "/C:/..." → "C:\..." (e "//servidor/pasta" → "\\servidor\pasta"): a forma
+    // nativa que o Media Foundation e o resto do Windows abrem.
+    if (out.size() >= 3 && out[0] == '/' && std::isalpha(static_cast<unsigned char>(out[1])) && out[2] == ':') out.erase(0, 1);
+    for (char& c : out) if (c == '/') c = '\\';
+#endif
+    return out;
+}
+
 std::string Engine::resolve_asset_path(const std::string& stored) const {
+    if (std::string local = local_path_from_file_uri(stored); !local.empty()) return local;
     if (stored.rfind("docs:", 0) == 0) {
         return document_asset_path(config_.documentsDirectory, safe_asset_relative(stored.substr(5)), false);
     }
@@ -10303,11 +11896,44 @@ std::string Engine::resolve_asset_path(const std::string& stored) const {
     return stored;
 }
 
+void Engine::register_source_window_paths(const std::string& stored, i64 startUs) const {
+    if (stored.empty() || startUs <= 0) return;
+    register_source_window(stored, startUs);
+    if (const std::string resolved = resolve_asset_path(stored); !resolved.empty() && resolved != stored)
+        register_source_window(resolved, startUs);
+    if (const std::string moved = resolve_media_for_storage(stored); !moved.empty() && moved != stored)
+        register_source_window(moved, startUs);
+}
+
+void Engine::register_source_windows_locked() {
+    if (!project_) return;
+    project_->for_each_asset([&](AssetId, const Asset& a) {
+        if (a.windowStartUs > 0) register_source_window_paths(a.sourcePath, a.windowStartUs);
+    });
+}
+
+Result<i64> Engine::cut_media(const std::string& source, const std::string& destination, i64 inUs, i64 outUs,
+                              i64 marginUs) noexcept {
+    MediaCutRequest request;
+    request.source = source;
+    request.destination = destination;
+    request.inUs = inUs;
+    request.outUs = outUs;
+    request.marginUs = marginUs;
+    MediaCutResult result;
+    if (const Status s = aurea::cut_media(request, result); !s.ok()) return s;
+    return result.windowStartUs;
+}
+
 std::string Engine::resolve_media_for_storage(const std::string& stored) const {
     // Caminho absoluto do contêiner anterior do iOS (o app atualizado muda o
     // UUID da pasta): a abertura religa ao arquivo de agora; a limpeza também,
     // senão a mídia em uso pareceria sem dono.
     if (std::string moved = rebase_moved_documents(stored, config_.documentsDirectory); !moved.empty()) return moved;
+    // 1.0.8: qualquer pasta do contêiner anterior (não só Documents) e o
+    // outro nome da mesma pasta no Android (/data/data ↔ /data/user/0).
+    if (std::string moved = media_relink::rebase_into_container(stored, config_.documentsDirectory); !moved.empty())
+        return moved;
     return resolve_asset_path(stored);
 }
 
@@ -10454,9 +12080,22 @@ Result<u64> Engine::import_model(const ModelImport& request, scene3d::ImportProg
     // Orçamento do aparelho (ModelBudget.hpp): texturas reduzidas no decode,
     // malhas simplificadas por partes, e recusa com motivo antes de passar.
     if (room < 4096) return Status{Errc::BudgetExceeded, "memoria de imagens e modelos do projeto esgotada"};
-    scene3d::ImportOptions options = model_import_options(request.path, request.quality, request.memory, false);
-    fit_model_textures_to_room(options, request.path, room);
-    scene3d::ImportResult r = scene3d::import_scene_file(request.path, options, progress);
+    auto load = [&](scene3d::ModelQuality quality) {
+        auto options = model_import_options(request.path, quality, request.memory, false);
+        fit_model_textures_to_room(options, request.path, room);
+        auto loaded = scene3d::import_scene_file(request.path, options, progress);
+        if (loaded.ok() && scene3d::scene_asset_memory_bytes(*loaded.asset) > room) {
+            loaded.asset.reset();
+            loaded.error = scene3d::ImportError::TooHeavy;
+            loaded.detail = "memoria de imagens e modelos do projeto esgotada";
+        }
+        return loaded;
+    };
+    scene3d::ImportResult r = load(request.quality);
+    for (u32 q = static_cast<u32>(request.quality) + 1; q < scene3d::kModelQualityCount
+         && (r.error == scene3d::ImportError::TooHeavy || r.error == scene3d::ImportError::OutOfMemory); ++q) {
+        r = load(static_cast<scene3d::ModelQuality>(q));
+    }
     if (!r.ok()) {
         if (detail) *detail = r.detail;
         const Errc code = r.error == scene3d::ImportError::Cancelled ? Errc::Cancelled
@@ -10577,18 +12216,19 @@ Result<text::FontEntry> Engine::import_font(const char* path) noexcept {
 
 bool Engine::set_text_font(u64 layerId, const std::string& family, u32 weight, bool italic, const std::string& path) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Text) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "fonte do texto");
     bump_model_revision_locked();
-    ae_anim::begin_text_edit(*l, playback_.current());
+    ae_anim::begin_text_edit(*l, editing_frame_locked());
     l->text.fontFamily = family;
     l->text.fontWeight = static_cast<u16>(std::clamp<u32>(weight, 100, 1000));
     l->text.fontItalic = italic;
     // Importada: o arquivo vai relativo ao projeto (abre em outro aparelho).
     l->text.fontPath = path.empty() ? std::string{} : store_asset_path(path);
-    ae_anim::end_text_edit(*l, playback_.current());
+    ae_anim::end_text_edit(*l, editing_frame_locked());
     recenter_text(*l);
     project_->mark_dirty();
     request_render();
@@ -10598,10 +12238,11 @@ bool Engine::set_text_font(u64 layerId, const std::string& family, u32 weight, b
 bool Engine::set_text_style(u64 layerId, const f32* v, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || l->kind != LayerKind::Text || !v || count < 18) return false;
-    for (u32 i = 0; i < std::min(count, 20u); ++i) if (!std::isfinite(v[i])) return false;
+    for (u32 i = 0; i < std::min(count, 22u); ++i) if (!std::isfinite(v[i])) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "estilo do texto");
     bump_model_revision_locked();
     TextData& t = l->text;
@@ -10622,10 +12263,19 @@ bool Engine::set_text_style(u64 layerId, const f32* v, u32 count) noexcept {
         const f32 desired = std::clamp(v[19], -1000.0f, 1000.0f);
         Track* tracking = l->tracks.find(TrackProperty::TextTracking);
         if (tracking && !tracking->keys.empty()) {
-            const FrameIndex local = l->local_time(playback_.current());
+            const FrameIndex local = l->local_time(editing_frame_locked());
             if (std::fabs(tracking->value_or(local, t.tracking) - desired) > 1e-5f)
                 (void)tracking->set(local, desired, Interpolation::Linear);
         } else t.tracking = desired;
+    }
+    // v70, "Preenchimento e traço" do AE: 0 preenchimentos por cima, 1 por
+    // caractere, 2 traços por cima.
+    if (count >= 21) t.renderOrder = static_cast<u8>(std::clamp(v[20], 0.0f, 2.0f));
+    // v72, mistura entre caracteres (Inter-Character Blending do AE): um BlendMode
+    // que pinta cor (os de recorte não têm sentido entre letras e viram Normal).
+    if (count >= 22) {
+        const u16 blend = static_cast<u16>(std::clamp(v[21], 0.0f, static_cast<f32>(kLastBlendMode)));
+        t.interCharBlend = blend_is_stencil(static_cast<BlendMode>(blend)) ? u16{0} : blend;
     }
     recenter_text(*l);
     project_->mark_dirty();
@@ -10636,6 +12286,7 @@ bool Engine::set_text_style(u64 layerId, const f32* v, u32 count) noexcept {
 bool Engine::set_position_tangents(u64 layerId, i64 time, const f32* v) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || !v) return false;
@@ -10668,6 +12319,7 @@ bool Engine::set_position_tangents(u64 layerId, i64 time, const f32* v) noexcept
 u32 Engine::query_position_path(u64 layerId, f32* out, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || capacity < 2) return 0;
@@ -10710,6 +12362,7 @@ u32 Engine::query_position_path(u64 layerId, f32* out, u32 capacity) noexcept {
 bool Engine::set_layer_media_loop(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || l->kind != LayerKind::Video) return false;
@@ -10725,6 +12378,7 @@ bool Engine::set_layer_media_loop(u64 layerId, bool on) noexcept {
 bool Engine::set_text_dynamic(u64 layerId, const f64* v) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || l->kind != LayerKind::Text || !v) return false;
@@ -10749,6 +12403,7 @@ bool Engine::set_text_dynamic(u64 layerId, const f64* v) noexcept {
 bool Engine::query_text_dynamic(u64 layerId, f64* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Text || !out) return false;
@@ -10761,6 +12416,7 @@ bool Engine::query_text_dynamic(u64 layerId, f64* out) noexcept {
 bool Engine::query_text_style(u64 layerId, f32* v, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Text || !v || capacity < 18) return false;
@@ -10771,8 +12427,10 @@ bool Engine::query_text_style(u64 layerId, f32* v, u32 capacity) noexcept {
     std::copy(o, o + 18, v);
     if (capacity >= 20) {
         v[18] = t.lineHeight;
-        v[19] = l->tracks.sample_or(TrackProperty::TextTracking, l->local_time(playback_.current()), t.tracking);
+        v[19] = l->tracks.sample_or(TrackProperty::TextTracking, l->local_time(editing_frame_locked()), t.tracking);
     }
+    if (capacity >= 21) v[20] = static_cast<f32>(t.renderOrder);   // v70: preenchimento e traço
+    if (capacity >= 22) v[21] = static_cast<f32>(t.interCharBlend);   // v72: mistura entre caracteres
     return true;
 }
 
@@ -10791,12 +12449,13 @@ void cut_spans(std::vector<TextSpan>& spans, u32 s, u32 e) {
 
 bool Engine::set_text_span(u64 layerId, u32 start, u32 end, bool hasColor, Vec4 color, u32 weight, f32 scale) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Text || end <= start) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "estilo do trecho");
     bump_model_revision_locked();
-    ae_anim::begin_text_edit(*l, playback_.current());
+    ae_anim::begin_text_edit(*l, editing_frame_locked());
     // O mesmo trecho de novo: junta (cor + negrito + tamanho), não substitui.
     for (const TextSpan& old : l->text.spans) {
         if (old.start != start || old.end != end) continue;
@@ -10813,7 +12472,7 @@ bool Engine::set_text_span(u64 layerId, u32 start, u32 end, bool hasColor, Vec4 
     sp.weight = static_cast<u16>(std::min<u32>(weight, 1000));
     sp.scale = std::clamp(scale, 0.1f, 10.0f);
     l->text.spans.push_back(sp);
-    ae_anim::end_text_edit(*l, playback_.current());
+    ae_anim::end_text_edit(*l, editing_frame_locked());
     project_->mark_dirty();
     request_render();
     return true;
@@ -10821,14 +12480,15 @@ bool Engine::set_text_span(u64 layerId, u32 start, u32 end, bool hasColor, Vec4 
 
 bool Engine::clear_text_spans(u64 layerId, u32 start, u32 end) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Text) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "limpar estilo do trecho");
     bump_model_revision_locked();
-    ae_anim::begin_text_edit(*l, playback_.current());
+    ae_anim::begin_text_edit(*l, editing_frame_locked());
     cut_spans(l->text.spans, start, end);
-    ae_anim::end_text_edit(*l, playback_.current());
+    ae_anim::end_text_edit(*l, editing_frame_locked());
     project_->mark_dirty();
     request_render();
     return true;
@@ -10847,10 +12507,11 @@ f32* text_param_ref(TextAnimator& a, u32 p) noexcept { return text::animator_par
 
 u32 Engine::query_text_animators(u64 layerId, f32* out, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !supports_text_animation(*l)) return 0;
-    const FrameIndex local = l->local_time(playback_.current());
+    const FrameIndex local = l->local_time(editing_frame_locked());
     const u32 n = static_cast<u32>(l->text.animators.size());
     for (u32 i = 0; i < n && out && (i + 1) * kTextAnimFloats <= capacity; ++i) {
         TextAnimator a = l->text.animators[i];
@@ -10881,6 +12542,7 @@ u32 Engine::query_text_animators(u64 layerId, f32* out, u32 capacity) noexcept {
 
 u32 Engine::query_text_animator_fields(u64 layerId, u32 index, f32* out, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || index >= l->text.animators.size() || !out || capacity < text::kTextAnimatorFieldCount) return 0;
@@ -10891,6 +12553,7 @@ u32 Engine::query_text_animator_fields(u64 layerId, u32 index, f32* out, u32 cap
 bool Engine::set_text_animator_field(u64 layerId, u32 index, u32 field, f32 value) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || index >= l->text.animators.size()) return false;
@@ -10906,10 +12569,11 @@ bool Engine::set_text_animator_field(u64 layerId, u32 index, u32 field, f32 valu
 
 u32 Engine::query_text_anim_values(u64 layerId, u32 index, const u32* keys, u32 count, f32* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || index >= l->text.animators.size() || !keys || !out) return 0;
-    const FrameIndex local = l->local_time(playback_.current());
+    const FrameIndex local = l->local_time(editing_frame_locked());
     const TextAnimator& a = l->text.animators[index];
     for (u32 i = 0; i < count; ++i) {
         const f32* ref = text::animator_param_ref(a, keys[i]);
@@ -10930,10 +12594,12 @@ u32 Engine::query_text_anim_values(u64 layerId, u32 index, const u32* keys, u32 
 i32 Engine::add_text_selector(u64 layerId, u32 index, u32 type) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || index >= l->text.animators.size()) return -1;
-    if (type != kTextSelectorRange && type != kTextSelectorWiggly && type != kTextSelectorExpression) return -1;
+    // v72: a varredura (janela do Transformar texto do Motion) também entra como seletor.
+    if (type != kTextSelectorRange && type != kTextSelectorWiggly && type != kTextSelectorExpression && type != kTextSelectorSweep) return -1;
     TextAnimator& a = l->text.animators[index];
     if (a.rig != 0 || a.moreSelectors.size() + 1 >= text::kMaxTextSelectors) return -1;
     history_.before_mutation(*comp, project_->timeline().current(), "seletor do animador de texto");
@@ -10947,6 +12613,7 @@ i32 Engine::add_text_selector(u64 layerId, u32 index, u32 type) noexcept {
 bool Engine::remove_text_selector(u64 layerId, u32 index, u32 selector) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || index >= l->text.animators.size() || selector == 0) return false;
@@ -10970,6 +12637,7 @@ bool Engine::remove_text_selector(u64 layerId, u32 index, u32 selector) noexcept
 i32 Engine::add_text_animator(u64 layerId, u32 props) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || !supports_text_animation(*l) || l->text.animators.size() >= 64) return -1;
@@ -10980,7 +12648,7 @@ i32 Engine::add_text_animator(u64 layerId, u32 props) noexcept {
     bump_model_revision_locked();
     TextAnimator a;
     a.name = default_name(DefaultName::Animator) + " " + std::to_string(l->text.animators.size() + 1);
-    a.props = props & 0x3FFFFu;
+    a.props = props & kTextPropMask;
     a.selector.type = kTextSelectorRange;
     const u32 index = static_cast<u32>(l->text.animators.size());
     // The default "Add animation" action must create motion, rather than an
@@ -10988,7 +12656,7 @@ i32 Engine::add_text_animator(u64 layerId, u32 props) noexcept {
     if (a.props == kTextPropOpacity) {
         a.opacity = 0;
         a.selector.shape = 0;
-        const i64 at = l->contains_time(playback_.current()) ? playback_.current().value : l->start.value;
+        const i64 at = l->contains_time(editing_frame_locked()) ? editing_frame_locked().value : l->start.value;
         const i64 begin = std::min(at, std::max(l->start.value, l->end.value - 2));
         const i64 remaining = std::max<i64>(1, l->end.value - 1 - begin);
         const i64 duration = std::min(remaining, std::max<i64>(1, static_cast<i64>(std::lround(comp->fps()))));
@@ -11007,6 +12675,7 @@ i32 Engine::add_text_animator(u64 layerId, u32 props) noexcept {
 bool Engine::remove_text_animator(u64 layerId, u32 index) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || !supports_text_animation(*l) || index >= l->text.animators.size()) return false;
@@ -11027,6 +12696,7 @@ bool Engine::remove_text_animator(u64 layerId, u32 index) noexcept {
 i32 Engine::duplicate_text_animator(u64 layerId, u32 index) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || !supports_text_animation(*l) || index >= l->text.animators.size() || l->text.animators.size() >= 64) return -1;
@@ -11056,6 +12726,7 @@ i32 Engine::duplicate_text_animator(u64 layerId, u32 index) noexcept {
 bool Engine::move_text_animator(u64 layerId, u32 from, u32 to) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || !supports_text_animation(*l) || from >= l->text.animators.size() || to >= l->text.animators.size()) return false;
@@ -11080,6 +12751,7 @@ bool Engine::move_text_animator(u64 layerId, u32 from, u32 to) noexcept {
 bool Engine::set_text_animator(u64 layerId, u32 index, const f32* v) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || !supports_text_animation(*l) || !v || index >= l->text.animators.size()) return false;
@@ -11087,7 +12759,7 @@ bool Engine::set_text_animator(u64 layerId, u32 index, const f32* v) noexcept {
     bump_model_revision_locked();
     TextAnimator& a = l->text.animators[index];
     a.enabled = v[0] > 0.5f;
-    a.props = static_cast<u32>(std::max(0.0f, v[1])) & 0x3FFFFu;
+    a.props = static_cast<u32>(std::max(0.0f, v[1])) & kTextPropMask;
     a.selector.basedOn = static_cast<u8>(std::clamp(v[2], 0.0f, 3.0f));
     a.selector.type = static_cast<u8>(std::clamp(v[3], 0.0f, 5.0f));
     a.selector.shape = static_cast<u8>(std::clamp(v[4], 0.0f, 5.0f));
@@ -11104,6 +12776,7 @@ bool Engine::set_text_anim_param(u64 layerId, u32 index, u32 param, f32 value) n
     if (!std::isfinite(value)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || !supports_text_animation(*l) || index >= l->text.animators.size()) return false;
@@ -11115,7 +12788,7 @@ bool Engine::set_text_anim_param(u64 layerId, u32 index, u32 param, f32 value) n
     Track* tr = l->tracks.find(TrackProperty::TextAnimParam, index, param);
     if (tr && !tr->keys.empty()) {
         // Animado: o valor vira keyframe no playhead (como nas outras propriedades).
-        const FrameIndex local = l->local_time(playback_.current());
+        const FrameIndex local = l->local_time(editing_frame_locked());
         const u32 k = tr->find_exact(local);
         if (k != kInvalidIndex) tr->keys[k].value = value;
         else (void)tr->set(local, value, Interpolation::Bezier);
@@ -11130,6 +12803,7 @@ bool Engine::set_text_anim_param(u64 layerId, u32 index, u32 param, f32 value) n
 bool Engine::toggle_text_anim_key(u64 layerId, u32 index, u32 param) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || !supports_text_animation(*l) || index >= l->text.animators.size()) return false;
@@ -11137,7 +12811,7 @@ bool Engine::toggle_text_anim_key(u64 layerId, u32 index, u32 param) noexcept {
     if (!r) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "keyframe do animador de texto");
     bump_model_revision_locked();
-    const FrameIndex local = l->local_time(playback_.current());
+    const FrameIndex local = l->local_time(editing_frame_locked());
     Track& tr = l->tracks.get_or_create(TrackProperty::TextAnimParam, index, param);
     const u32 k = tr.find_exact(local);
     if (k != kInvalidIndex) {
@@ -11189,6 +12863,7 @@ Status Engine::set_expression(u64 layerId, u32 property, u32 effectIndex, u32 pa
 
 Status Engine::set_expressions(u64 layerId, const u32* keys3, u32 count, const char* source, expr::Diagnostic* diag) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     if (diag) *diag = expr::Diagnostic{};
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -11197,6 +12872,43 @@ Status Engine::set_expressions(u64 layerId, const u32* keys3, u32 count, const c
     const std::string_view src = source ? std::string_view(source) : std::string_view();
     if (src.size() > expr::kMaxSourceBytes) return Status{Errc::InvalidArgument, "expressao longa demais"};
     const bool remove = src.find_first_not_of(" \t\r\n") == std::string_view::npos;
+    // v70: expressão no texto-fonte (mora no TextData, não numa trilha).
+    if (keys3[0] == static_cast<u32>(TrackProperty::TextSource)) {
+        if (count != 1 || l->kind != LayerKind::Text) return Errc::NotSupported;
+        if (remove && !l->text.sourceExpression) return OkStatus;
+        if (!remove && l->text.sourceExpression && l->text.sourceExpression->source == src && l->text.sourceExpressionEnabled) {
+            if (diag) *diag = l->text.sourceExpression->parseError;
+            return OkStatus;
+        }
+        history_.before_mutation(*comp, project_->timeline().current(), remove ? "remover expressão" : "expressão do texto");
+        bump_model_revision_locked();
+        l->text.sourceExpression = remove ? nullptr : expr::compile(src);
+        l->text.sourceExpressionEnabled = true;
+        if (diag && l->text.sourceExpression) *diag = l->text.sourceExpression->parseError;
+        project_->mark_dirty();
+        request_render();
+        return OkStatus;
+    }
+    // AE expressions (lote E): expressão no CAMINHO da máscara (mora na Mask;
+    // effectIndex = id da máscara). O resultado é um caminho: createPath(...).
+    if (keys3[0] == static_cast<u32>(TrackProperty::MaskPath)) {
+        Mask* m = count == 1 ? mask_by_id(*l, keys3[1]) : nullptr;
+        if (!m) return Status{Errc::InvalidArgument, "mascara invalida"};
+        if (remove && !m->pathExpression) return OkStatus;
+        if (!remove && m->pathExpression && m->pathExpression->source == src && m->pathExpressionEnabled) {
+            if (diag) *diag = m->pathExpression->parseError;
+            return OkStatus;
+        }
+        history_.before_mutation(*comp, project_->timeline().current(), remove ? "remover expressão" : "expressão do caminho");
+        bump_model_revision_locked();
+        m->pathExpression = remove ? nullptr : expr::compile(src);
+        m->pathExpressionEnabled = true;
+        m->cacheKey = 0;
+        if (diag && m->pathExpression) *diag = m->pathExpression->parseError;
+        project_->mark_dirty();
+        request_render();
+        return OkStatus;
+    }
     // Tudo validado ANTES de mexer: ou todas as trilhas recebem, ou nenhuma.
     bool anyChange = false;
     for (u32 i = 0; i < count; ++i) {
@@ -11242,9 +12954,32 @@ bool Engine::set_expression_enabled(u64 layerId, u32 property, u32 effectIndex, 
 
 bool Engine::set_expressions_enabled(u64 layerId, const u32* keys3, u32 count, bool enabled) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !keys3 || count == 0 || count > 16) return false;
+    if (keys3[0] == static_cast<u32>(TrackProperty::TextSource)) {   // v70: texto-fonte
+        if (count != 1 || !l->text.sourceExpression) return false;
+        if (l->text.sourceExpressionEnabled == enabled) return true;
+        history_.before_mutation(*comp, project_->timeline().current(), enabled ? "ligar expressão" : "desligar expressão");
+        bump_model_revision_locked();
+        l->text.sourceExpressionEnabled = enabled;
+        project_->mark_dirty();
+        request_render();
+        return true;
+    }
+    if (keys3[0] == static_cast<u32>(TrackProperty::MaskPath)) {   // AE expressions: caminho da máscara
+        Mask* m = count == 1 ? mask_by_id(*l, keys3[1]) : nullptr;
+        if (!m || !m->pathExpression) return false;
+        if (m->pathExpressionEnabled == enabled) return true;
+        history_.before_mutation(*comp, project_->timeline().current(), enabled ? "ligar expressão" : "desligar expressão");
+        bump_model_revision_locked();
+        m->pathExpressionEnabled = enabled;
+        m->cacheKey = 0;
+        project_->mark_dirty();
+        request_render();
+        return true;
+    }
     bool found = false, change = false;
     for (u32 i = 0; i < count; ++i) {
         const Track* t = expression_track(*l, keys3[i * 3], keys3[i * 3 + 1], keys3[i * 3 + 2], false);
@@ -11267,9 +13002,43 @@ bool Engine::set_expressions_enabled(u64 layerId, const u32* keys3, u32 count, b
 
 bool Engine::query_expression(u64 layerId, u32 property, u32 effectIndex, u32 paramIndex, ExpressionInfo& out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     out = ExpressionInfo{};
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (l && property == static_cast<u32>(TrackProperty::TextSource)) {
+        // v70: o texto que a expressão do texto-fonte dá no cabeçote.
+        if (l->kind != LayerKind::Text || !l->text.sourceExpression) return true;
+        out.exists = true;
+        out.enabled = l->text.sourceExpressionEnabled;
+        out.source = l->text.sourceExpression->source;
+        const expr::Scope scope(project_->timeline());
+        const i64 local = l->local_time(editing_frame_locked()).value;
+        TextData shown = l->text;
+        (void)text::apply_source_text(l->text, local, shown);
+        out.text = shown.content;
+        if (l->text.sourceExpression->program) {
+            expr::TextResult r = expr::evaluate_text(*l->text.sourceExpression, *l, shown.content, static_cast<f64>(local));
+            if (r.ok) out.text = std::move(r.text);
+        }
+        out.error = l->text.sourceExpression->error();
+        return true;
+    }
+    if (l && property == static_cast<u32>(TrackProperty::MaskPath)) {
+        // AE expressions: a expressão do caminho da máscara `effectIndex`; `value`
+        // = quantos pontos o caminho tem no cabeçote (avaliado agora, para o erro).
+        const Mask* m = mask_by_id(*l, effectIndex);
+        if (!m || !m->pathExpression) return true;
+        out.exists = true;
+        out.enabled = m->pathExpressionEnabled;
+        out.source = m->pathExpression->source;
+        const expr::Scope scope(project_->timeline());
+        std::vector<MaskPoint> shape;
+        mask::evaluate_path(*m, static_cast<f64>(l->local_time(editing_frame_locked()).value), shape);
+        out.value = static_cast<f32>(shape.size());
+        out.error = m->pathExpression->error();
+        return true;
+    }
     const Track* t = l ? expression_track(*l, property, effectIndex, paramIndex, false) : nullptr;
     if (!t || !t->expression) return l != nullptr;
     out.exists = true;
@@ -11278,7 +13047,7 @@ bool Engine::query_expression(u64 layerId, u32 property, u32 effectIndex, u32 pa
     // Avalia no playhead agora: o erro de execução mostrado é o do instante
     // que a pessoa está vendo, não o de um quadro antigo.
     const expr::Scope scope(project_->timeline());
-    const FrameIndex local = l->local_time(playback_.current());
+    const FrameIndex local = l->local_time(editing_frame_locked());
     out.value = t->value_or(local, expr::static_value(*l, *t));
     out.error = t->expression->error();
     return true;
@@ -11286,6 +13055,7 @@ bool Engine::query_expression(u64 layerId, u32 property, u32 effectIndex, u32 pa
 
 u32 Engine::query_expressions(u64 layerId, u32* out, u32 capacityRows) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return 0;
@@ -11302,23 +13072,120 @@ u32 Engine::query_expressions(u64 layerId, u32* out, u32 capacityRows) noexcept 
     };
     put(l->timeRemap, static_cast<u32>(TrackProperty::TimeRemap));
     for (u32 i = 0; i < l->tracks.size(); ++i) put(l->tracks.at(i), static_cast<u32>(l->tracks.at(i).property));
+    if (l->kind == LayerKind::Text && l->text.sourceExpression) {   // v70: texto-fonte
+        if (out && n < capacityRows) {
+            out[n * 4 + 0] = static_cast<u32>(TrackProperty::TextSource);
+            out[n * 4 + 1] = 0;
+            out[n * 4 + 2] = 0;
+            out[n * 4 + 3] = (l->text.sourceExpressionEnabled ? 1u : 0u) | (l->text.sourceExpression->error().ok ? 0u : 2u);
+        }
+        ++n;
+    }
+    for (const Mask& m : l->masks) {   // AE expressions: caminho da máscara
+        if (!m.pathExpression) continue;
+        if (out && n < capacityRows) {
+            out[n * 4 + 0] = static_cast<u32>(TrackProperty::MaskPath);
+            out[n * 4 + 1] = m.id;
+            out[n * 4 + 2] = 0;
+            out[n * 4 + 3] = (m.pathExpressionEnabled ? 1u : 0u) | (m.pathExpression->error().ok ? 0u : 2u);
+        }
+        ++n;
+    }
     return std::min(n, capacityRows);
 }
 
-bool Engine::apply_text_preset(u64 layerId, u32 preset) noexcept {
-    if (preset >= kMotionTextPresetBase) return apply_motion_text_preset(layerId, preset - kMotionTextPresetBase);
+// AE expressions (lote E): os itens do Menu suspenso (Dropdown Menu Control).
+bool Engine::set_effect_menu_items(u64 layerId, u32 effectId, const std::vector<std::string>& items) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
-    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
-    if (!l || l->locked || !supports_text_animation(*l) || preset >= text::kTextPresetCount) return false;
+    EffectInstance* fx = l ? l->find_effect(EffectId{effectId, 0}) : nullptr;
+    if (!fx || l->locked || !expr::is_menu_control(fx->type) || items.size() > expr::kMaxMenuItems) return false;
+    std::vector<std::string> clean;
+    clean.reserve(items.size());
+    for (const std::string& item : items) {
+        std::string s = item.substr(0, 256);
+        // '|' separa as opções na linha do parâmetro; quebra de linha não cabe num item.
+        for (char& c : s) if (c == '|' || c == '\n' || c == '\r' || c == '\t') c = ' ';
+        clean.push_back(std::move(s));
+    }
+    if (fx->menuItems == clean) return true;
+    history_.before_mutation(*comp, project_->timeline().current(), "itens do menu");
+    bump_model_revision_locked();
+    fx->menuItems = std::move(clean);
+    // O item escolhido não fica além do último.
+    const f32 last = static_cast<f32>(expr::menu_items(*fx).size() - 1);
+    if (!fx->params.empty() && fx->params[0].constant.v[0] > last) fx->params[0].constant.v[0] = last;
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+std::vector<std::string> Engine::effect_menu_items(u64 layerId, u32 effectId) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    const EffectInstance* fx = l ? l->find_effect(EffectId{effectId, 0}) : nullptr;
+    if (!fx || !expr::is_menu_control(fx->type)) return {};
+    return expr::menu_items(*fx);
+}
+
+#include "TitleMotionPresets.inc"
+
+bool Engine::apply_text_preset(u64 layerId, u32 preset) noexcept {
+    const bool titlePreset = preset >= kTitleMotionBase && preset - kTitleMotionBase < kTitleMotionNames.size();
+    if (!titlePreset && preset >= kMotionTextPresetBase) return apply_motion_text_preset(layerId, preset - kMotionTextPresetBase);
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->locked || !supports_text_animation(*l)) return false;
+    if (titlePreset) {
+        const u32 index = preset - kTitleMotionBase;
+        if (l->kind != LayerKind::Text || l->duration().value < 8 || l->text.content.empty()) return false;
+        if (index < 2 && l->text.animators.size() > 61) return false;
+        if (index >= 2 && comp->layers().count() >= kMaxLayerCount) return false;
+        if (index >= 2 && index <= 5 && l->masks.size() >= kMaxMaskCount) return false;
+        if (index >= 4 && l->layerAnimators.size() >= 32) return false;
+        Rect ink{};
+        if (index >= 2 && index <= 5) {
+            if (l->text.pathLayer != 0 || l->text.pathMask != kInvalidIndex) return false;
+            const auto font = text::FontManager::instance().font_for(l->text);
+            text::TextLayout layout;
+            if (!font || !text::layout_quads(*font, l->text, std::max(2.0f, l->text.strokeWidth + 2.0f), layout)
+                || layout.quads.empty()) return false;
+            f32 minX = layout.quads.front().x0, maxX = layout.quads.front().x1;
+            f32 minY = layout.quads.front().y0, maxY = layout.quads.front().y1;
+            for (const auto& glyph : layout.quads) {
+                minX = std::min(minX, glyph.x0);
+                maxX = std::max(maxX, glyph.x1);
+                minY = std::min(minY, glyph.y0);
+                maxY = std::max(maxY, glyph.y1);
+            }
+            ink = Rect{minX, minY, maxX - minX, maxY - minY};
+        }
+        const f64 seconds = index < 2 ? 2.5 : index <= 4 ? 3.4 : 4.3;
+        const i64 frames = std::clamp<i64>(std::lround(comp->fps() * seconds), 7, l->duration().value - 1);
+        history_.before_mutation(*comp, project_->timeline().current(), kTitleMotionNames[index]);
+        const bool applied = apply_title_motion(*comp, LayerId::unpack(layerId), index, ink, frames);
+        if (applied) {
+            bump_model_revision_locked();
+            project_->mark_dirty();
+            request_render();
+        }
+        return applied;
+    }
+    if (preset >= text::kTextPresetCount) return false;
     Layer prepared = *l;
     if (prepared.kind == LayerKind::Model3D && !ensure_text3d_layout(prepared).ok()) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "preset de texto");
     *l = std::move(prepared);
     bump_model_revision_locked();
     const f64 fps = comp->fps();
-    const i64 at = l->contains_time(playback_.current()) ? playback_.current().value : l->start.value;
+    const i64 at = l->contains_time(editing_frame_locked()) ? editing_frame_locked().value : l->start.value;
     const i64 begin = std::min(at, std::max(l->start.value, l->end.value - 3));
     const i64 s = l->local_time(FrameIndex{begin}).value;
     const i64 len = std::max<i64>(2, l->end.value - begin);
@@ -11359,6 +13226,7 @@ bool Engine::apply_text_preset(u64 layerId, u32 preset) noexcept {
 
 std::string Engine::layer_media_path(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || (l->kind != LayerKind::Video && l->kind != LayerKind::Audio)) return {};
@@ -11396,6 +13264,7 @@ Result<std::vector<text::CaptionWord>> Engine::transcribe_local(u64 layerId, con
     u64 session = 0; CompositionId composition; AssetId source;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
+        InlineEditScope inlineScope(*this, layerId, true);
         Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
         const Asset* asset = layer && (layer->kind == LayerKind::Video || layer->kind == LayerKind::Audio)
@@ -11430,6 +13299,7 @@ Result<std::string> Engine::export_speech_chunks(u64 layerId, const std::string&
     std::string path;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
+        InlineEditScope inlineScope(*this, layerId, true);
         Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
         const Asset* asset = layer && (layer->kind == LayerKind::Video || layer->kind == LayerKind::Audio)
@@ -11528,6 +13398,8 @@ Result<u32> Engine::create_captions(u64 sourceLayer, const std::vector<text::Cap
         }
         track->captions.push_back(std::move(segment));
     }
+    // 0.5.3: "intervalo entre legendas" da janela Criar legendas (0 = encostadas, como antes).
+    text::apply_caption_gap(track->captions, track->captionOptions.gapFrames);
     if (track->captions.empty()) { comp->remove_layer(captionId); }
     else { track->text.content = track->captions.front().text; recenter_text(*track); }
     project_->mark_dirty();
@@ -11564,6 +13436,7 @@ u32 Engine::caption_count(u64 sourceLayer) noexcept {
 
 std::string Engine::text_font(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Text) return {};
@@ -11660,6 +13533,10 @@ Result<u64> Engine::add_text3d(const scene3d::Text3DSpec& requested) noexcept {
     const Vec3 ext = scene->bounds.extent();
     const f32 w = static_cast<f32>(comp->width()), h = static_cast<f32>(comp->height());
     l->model.unitScale = std::min(0.25f * h, 0.8f * w / std::max(ext.x, 1e-3f));
+    if (spec.helix) {
+        l->model.unitScale = std::min({l->model.unitScale, 0.76f * h / std::max(ext.y, 1e-3f),
+            0.76f * std::min(w, h) / std::max(ext.z, 1e-3f)});
+    }
     l->model.pivot = scene->bounds.center();
     l->transform.position = Vec3{w * 0.5f, h * 0.5f, 0.0f};
     l->transform.scale = Vec3{1.0f, 1.0f, 1.0f};
@@ -11686,6 +13563,13 @@ namespace {
 /// Material da receita que vira o material `index` da malha (build_text3d:
 /// 0 = frente, ou o texto todo sem materiais por região; 1 lateral; 2 chanfro).
 scene3d::Text3DMaterial text3d_region_material(const scene3d::Text3DSpec& s, u32 index) noexcept {
+    // 0.5.4 Cartoon: frente, lateral (a do cartoon), chanfro (= frente) e contorno.
+    if (s.style == scene3d::kText3DStyleCartoon) {
+        scene3d::Text3DMaterial m = s.front_material();
+        if (index == 1) m.color = scene3d::text3d_cartoon_side(s);
+        else if (index == scene3d::kText3DOutlineMaterial) m.color = s.outlineColor;
+        return m;
+    }
     if (!s.regionMaterials || index == 0) return s.front_material();
     return index == 1 ? s.side : s.bevelMat;
 }
@@ -11746,6 +13630,7 @@ Status Engine::set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec) noe
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
         drain_commands_locked();
+        InlineEditScope inlineScope(*this, layerId, true);
         Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
         if (!l || l->kind != LayerKind::Model3D) return Status{Errc::InvalidArgument, "selecione texto 3D"};
@@ -11799,7 +13684,7 @@ Status Engine::set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec) noe
     const bool dropReplaced = meshBytes > text3d_room_locked();
     history_.before_mutation(*comp, project_->timeline().current(), "editar texto 3D");
     bump_model_revision_locked();
-    follow_text3d_material_edit(*l, prev, edited, *scene, l->local_time(playback_.current()));
+    follow_text3d_material_edit(*l, prev, edited, *scene, l->local_time(editing_frame_locked()));
     // Asset novo (o antigo fica para o desfazer religar a malha anterior).
     const AssetId assetId = add_model_asset(*project_, *scene, "Texto 3D", scene3d::encode_text3d(edited));
     models_[assetId.pack()] = scene;
@@ -11880,6 +13765,7 @@ void Engine::restore_text3d_models_locked() noexcept {
 
 bool Engine::query_text3d(u64 layerId, scene3d::Text3DSpec& out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Model3D) return false;
@@ -11971,6 +13857,7 @@ Status Engine::set_image3d_impl(u64 layerId, const scene3d::Image3DSpec& spec) n
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
         drain_commands_locked();
+        InlineEditScope inlineScope(*this, layerId, true);
         Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
         if (!l || l->kind != LayerKind::Model3D) return Status{Errc::InvalidArgument, "selecione uma imagem 3D"};
@@ -12013,6 +13900,7 @@ Status Engine::set_image3d_impl(u64 layerId, const scene3d::Image3DSpec& spec) n
 
 bool Engine::query_image3d(u64 layerId, scene3d::Image3DSpec& out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Model3D) return false;
@@ -12028,6 +13916,7 @@ std::shared_ptr<const scene3d::SceneAsset> Engine::model_asset(u64 assetId) cons
 
 std::vector<std::string> Engine::model_missing_textures(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Model3D) return {};
@@ -12038,6 +13927,7 @@ std::vector<std::string> Engine::model_missing_textures(u64 layerId) noexcept {
 
 std::string Engine::model_folder(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->kind != LayerKind::Model3D) return {};
@@ -12056,6 +13946,7 @@ Result<u32> Engine::reload_model_textures(u64 layerId, std::string* detail) noex
     u64 room = 0, session = 0; CompositionId composition;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
+        InlineEditScope inlineScope(*this, layerId, true);
         const Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
         if (!l || l->kind != LayerKind::Model3D) return Status{Errc::InvalidArgument, "selecione um modelo 3D"};
@@ -12174,7 +14065,12 @@ u32 Engine::submit_commands(const Command* commands, u32 count,
                 c.stringOffset += base;
             }
         }
-        if (commandQueue_->push(c) == kInvalidIndex) break;
+        const bool compositionCommand = c.type >= CommandType::CompositionSetSize && c.type <= CommandType::CompositionSetBackground;
+        const bool scoped = (mutates_model(c.type) && !compositionCommand) || c.type == CommandType::UndoBeginGroup || c.type == CommandType::UndoEndGroup;
+        const u64 group = scoped ? inlineEditGroup_.load(std::memory_order_acquire) : 0;
+        const u64 outer = group ? inlineEditOuter_.load(std::memory_order_relaxed) : 0;
+        const u64 inner = group ? inlineEditInner_.load(std::memory_order_relaxed) : 0;
+        if (commandQueue_->push(c, outer, group, inner) == kInvalidIndex) break;
         ++accepted;
     }
     commandQueue_->commit();
@@ -12184,7 +14080,9 @@ u32 Engine::submit_commands(const Command* commands, u32 count,
 
 void Engine::drain_commands_locked() noexcept {
     if (!project_) return;
-    commandQueue_->drain([this](const Command& cmd) {
+    commandQueue_->drain([this](const Command& cmd, u64 outer, u64 group, u64 inner) {
+        InlineEditScope scope(*this, outer, group, true, inner);
+        if (group && !scope.active()) return;
         // O blob da fila guarda as strings coladas, SEM terminador: cópia com o
         // comprimento exato (lida até o NUL, um texto novo levava junto os
         // anteriores — "Texto ATexto AuTexto…").
@@ -12199,7 +14097,10 @@ void Engine::drain_commands_locked() noexcept {
                 return;
             }
         }
-        const Status s = apply_command_internal(cmd, str, true);
+        Command routed = cmd;
+        if (scope.active() && routed.type == CommandType::LayerSplit && routed.layer_split.at.value != kEditAtPlayhead)
+            routed.layer_split.at = FrameIndex{scope.map_frame(routed.layer_split.at.value)};
+        const Status s = apply_command_internal(routed, str, true);
         if (!s.ok()) {
             AUREA_LOG_WARN("comando %u recusado: %s", static_cast<unsigned>(cmd.type), s.message().data());
         } else if (mutates_model(cmd.type) || cmd.type == CommandType::CompositionCreate || cmd.type == CommandType::CompositionDelete) {
@@ -12209,11 +14110,18 @@ void Engine::drain_commands_locked() noexcept {
 }
 
 RenderSettings Engine::current_render_settings() noexcept {
+    // 0.5.3: o piso de resolução da política térmica (DevicePolicy::minPreviewDenominator:
+    // QUENTE = 1/2, CRÍTICO = 1/4) não chegava ao AUTO: `set_quality_floor` não tinha
+    // quem chamasse e só o CRÍTICO valia (pelo `severe()` do próprio controlador).
+    // Aqui, na thread de render, a mesma que roda `adapt().update()`: sem corrida.
+    adapt().set_quality_floor(caps_.policy().minPreviewDenominator, 0);
     RenderSettings rs;
     rs.previewCacheRevision = preview_cache_revision();
+    rs.warmupRevision = static_cast<u64>(modelRevision_.load(std::memory_order_acquire)) + 1;
     if (project_) rs.previewCacheComposition = project_->timeline().current().pack();
     rs.sceneEditor = sceneEditor_;
     rs.mediaGeneration = playback_.media_epoch();
+    rs.previewPlaybackGeneration = playback_.generation();
     if (rawPlaybackLayer_.valid()) {
         rs.rawPlayback = true;
         rs.gpuTimers = true;
@@ -12333,6 +14241,15 @@ Status Engine::recover_device_locked() noexcept {
     }
     AUREA_LOG_WARN("GPU indisponivel: recriando recursos sem alterar o projeto");
     if (++gpuGeneration_ == 0) ++gpuGeneration_;
+    // 1.0.9 (2235: SIGSEGV em vkCreateAndroidSurfaceKHR, fault 0x4, CPH2711/ALT-LX2):
+    // uma soltura adiada quer dizer que a plataforma JÁ devolveu a janela
+    // (nativeDetachSurface solta o ANativeWindow logo depois). Recriar a
+    // superfície com esse ponteiro usava memória solta. A superfície antiga
+    // morre com o backend abaixo; um anexo novo pendente continua na fila.
+    if (surfaceDetachPending_.exchange(false, std::memory_order_acq_rel) && surface_.nativeWindow) {
+        surface_.nativeWindow = nullptr;
+        AUREA_LOG_INFO("superficie: soltura adiada aplicada na recuperacao da GPU");
+    }
     cancel_preview_graph_locked();
     media_.close_all();   // os frames importados pertenciam ao dispositivo morto
     renderer_.forget_device();
@@ -12346,6 +14263,7 @@ Status Engine::recover_device_locked() noexcept {
     renderer_.set_hdri_lookup(&Engine::hdri_lookup, this);
     renderer_.set_cube_lookup(&Engine::cube_lookup, this);
     renderer_.shaders().set_abort(&exportActive_);   // 0.5.2 (E4): ShaderLibrary::set_abort
+    renderer_.shaders().set_yield(&uiRenderWaiters_);
     if (const Status s = renderer_.initialize(*gpu_, effectRegistry_); !s.ok()) {
         renderer_.forget_device(); gpu_->shutdown();
         return s;
@@ -12415,6 +14333,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
     if (const u64 size = pendingSurfaceSize_.exchange(0, std::memory_order_acq_rel)) {
         const u32 width = static_cast<u32>(size >> 32), height = static_cast<u32>(size);
         if (width != surface_.width || height != surface_.height) {
+            lastCompletePreview_ = {};
             if (gpu_ && surfaceAttached_) {
                 if (const Status s = gpu_->resize_surface(width, height); !s.ok()) {
                     set_last_error(s, "redimensionar preview");
@@ -12435,6 +14354,15 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
     bool warming = false, cachedPreview = false, idleWarming = false;
     bool preRendered = false, preRenderReadPending = false;
     i32 preRenderSlot = -1;
+    i64 preRenderFrame = -1;
+    struct GroupCacheContext {
+        Engine* engine;
+        u64 token = 0, composition = 0;
+        i32& slot;
+        i64& frame;
+        bool& pending;
+        const u16* pixels = nullptr;
+    } groupCache{this, 0, 0, preRenderSlot, preRenderFrame, preRenderReadPending};
     PreviewIdleKey idleKey;
     u64 idleMediaReady = 0;
     u64 preparedPlaybackGeneration = 0;
@@ -12450,6 +14378,8 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         const auto preRenderStats = preRenderCache_->stats();
         const u64 preRenderToken = preRenderToken_.load(std::memory_order_acquire);
         const bool preRenderComplete = preRenderValid && preRenderToken && preRenderStats.complete;
+        bool groupPreRender = false;
+        { std::lock_guard state(preRenderStateMutex_); groupPreRender = preRenderGroup_; }
         if (!preRenderValid || std::any_of(preRenderTextures_.begin(), preRenderTextures_.end(),
             [&](const auto& slot) { return slot.texture.valid() && slot.generation != gpuGeneration_; }))
             clear_prerender_gpu_locked();
@@ -12494,7 +14424,10 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         pubFps_.store(comp->fps() > 0.0 ? static_cast<f64>(comp->fps()) : 30.0, std::memory_order_relaxed);
         pubWallNs_.store(frameStart, std::memory_order_release);
         const bool busyPreview = playing || previewBuffering_;
-        if (playingHint_.exchange(busyPreview) != busyPreview) media_.proxies().set_pause_reason(PreviewProxyService::Playback, busyPreview);
+        if (playingHint_.exchange(busyPreview) != busyPreview) {
+            media_.proxies().set_pause_reason(PreviewProxyService::Playback, busyPreview);
+            thumbs_.set_playback_active(busyPreview);
+        }
 
         if (!gpu_ || !renderer_.ready()) return OkStatus;   // sem GPU: só o modelo avança
 
@@ -12507,7 +14440,9 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         const u32 rev = modelRevision_.load(std::memory_order_acquire);
         const bool force = forceRender_.exchange(false, std::memory_order_acq_rel) || rev != lastRenderedRevision_;
         lastRenderedRevision_ = rev;
-        idleKey = {projectSession_, rev, project_->timeline().current().pack(), playback_.media_epoch(), t.value};
+        // 0.5.3: a revisão da PRÉVIA (não a do modelo): uma edição que não muda pixel
+        // (travar, renomear) não descarta o que o preenchimento ocioso já guardou.
+        idleKey = {projectSession_, preview_cache_revision(), project_->timeline().current().pack(), playback_.media_epoch(), t.value};
         preparedPlaybackGeneration = playback_.generation();
         const bool idleEligible = !playing && !previewBuffering_ && playback_.mode() == PlaybackMode::Paused
             && !rawPlaybackLayer_.valid() && surfaceAttached_ && state() == EngineState::Ready
@@ -12542,7 +14477,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         // já é ao vivo; uma espera antiga não pode valer para o próximo cache.
         if (!(preRenderComplete && surfaceAttached_ && !rs.rawPlayback && !rs.sceneEditor.enabled))
             preRenderStallSinceNs_ = 0;
-        if (preRenderComplete && surfaceAttached_ && !rs.rawPlayback && !rs.sceneEditor.enabled) {
+        if (preRenderComplete && !groupPreRender && surfaceAttached_ && !rs.rawPlayback && !rs.sceneEditor.enabled) {
             idleWarming = false;
             // Um quadro 540p (ler + descomprimir) custa mais que um intervalo de
             // 30 fps. Antes: pedia SÓ o quadro do relógio e, sem ele pronto,
@@ -12552,13 +14487,17 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
             const i32 readDirection = previewBuffering_ ? (playback_.speed() < 0 ? -1 : 1)
                                                         : (playback_.direction() < 0 ? -1 : 1);
             const u64 cacheFrames = preRenderStats.framesTotal;
-            const bool inCache = t.value >= 0 && static_cast<u64>(t.value) < cacheFrames;
+            // Lote K: o cache começa no 1º quadro do PreRender (área de trabalho).
+            const i64 cacheIndex = t.value - preRenderFirstFrame_.load(std::memory_order_acquire);
+            // 1.0.2: quadro num trecho que uma edição mudou toca ao vivo.
+            const bool inCache = cacheIndex >= 0 && static_cast<u64>(cacheIndex) < cacheFrames
+                && prerender_frame_clean_locked(t.value);
             const u32 window = std::max(1u, preRenderStats.residentLimit);
-            const u32 readyRun = inCache ? preRenderCache_->prefetch(preRenderToken, static_cast<u64>(t.value),
+            const u32 readyRun = inCache ? preRenderCache_->prefetch(preRenderToken, static_cast<u64>(cacheIndex),
                 readDirection, window, playback_.loop()) : 0;
             if (previewBuffering_) {
-                const u64 left = !inCache ? 0 : readDirection > 0 ? cacheFrames - static_cast<u64>(t.value)
-                                                                  : static_cast<u64>(t.value) + 1;
+                const u64 left = !inCache ? 0 : readDirection > 0 ? cacheFrames - static_cast<u64>(cacheIndex)
+                                                                  : static_cast<u64>(cacheIndex) + 1;
                 const u32 target = static_cast<u32>(std::min<u64>(window, playback_.loop() ? window : left));
                 // Teto de 1,5 s: um aparelho lento ainda toca (segurando quadros).
                 if (!inCache || readyRun >= target || frameStart - previewBufferSince_ > 1'500'000'000ull) {
@@ -12573,51 +14512,15 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
                     return OkStatus; // a imagem atual fica; o relógio ainda não andou
                 }
             }
-            for (i32 i = 0; i < 2; ++i) {
-                const auto& slot = preRenderTextures_[i];
-                if (slot.texture.valid() && slot.token == preRenderToken && slot.time == t.value) {
-                    preRenderSlot = i; break;
-                }
-            }
-            if (preRenderSlot < 0 && inCache) {
-                preRenderReadPending = true; // até achar textura livre e quadro pronto
-                for (i32 i = 0; i < 2; ++i) {
-                    auto& slot = preRenderTextures_[i];
-                    if (slot.texture.valid() && !gpu_->wait_frame(slot.gpuFrame, 0).ok()) continue;
-                    const Status ready = preRenderCache_->take(preRenderToken, static_cast<u64>(t.value), preRenderUpload_);
-                    if (ready.code() == Errc::Busy || ready.code() == Errc::NotFound) { preRenderReadPending = true; break; }
-                    if (!ready.ok()) {
-                        invalidate_prerender();
-                        std::lock_guard state(preRenderStateMutex_);
-                        preRenderProgress_.error = ready.raw();
-                        break;
-                    }
-                    PreRenderCache::Key key;
-                    { std::lock_guard state(preRenderStateMutex_); key = preRenderKey_; }
-                    if (slot.texture.valid()) {
-                        const auto desc = gpu_->texture_desc(slot.texture);
-                        if (desc.width != key.width || desc.height != key.height) { gpu_->destroy_texture(slot.texture); slot.texture = {}; }
-                    }
-                    if (!slot.texture.valid()) {
-                        TextureDesc desc; desc.width = key.width; desc.height = key.height;
-                        desc.format = SurfaceFormat::RGBA16F; desc.sampled = true; desc.transferDst = true;
-                        desc.debugName = "prerender-540p";
-                        auto texture = gpu_->create_texture(desc);
-                        if (!texture.ok()) {
-                            invalidate_prerender();
-                            std::lock_guard state(preRenderStateMutex_);
-                            preRenderProgress_.error = texture.status().raw();
-                            break;
-                        }
-                        slot.texture = *texture;
-                    }
-                    // A CPU frame is only pending here. Surface acquisition or
-                    // begin_frame may still fail before upload is recorded.
-                    slot.generation = gpuGeneration_; slot.token = preRenderToken; slot.time = -1;
-                    rs.cachedCompositionPixels = preRenderUpload_.data(); preRenderSlot = i; break;
-                }
+            const auto texture = prerender_texture_locked(preRenderToken, t.value, rs.cachedCompositionPixels);
+            if (texture.ok()) preRenderSlot = *texture;
+            else if (texture.status().code() == Errc::Busy || texture.status().code() == Errc::NotFound)
+                preRenderReadPending = inCache;
+            else {
+                invalidate_prerender(texture.status().raw(), preRenderToken);
             }
             if (preRenderSlot >= 0) {
+                preRenderFrame = t.value;
                 rs.cachedComposition = preRenderTextures_[preRenderSlot].texture;
                 rs.previewCacheRevision = 0; preRendered = true;
                 preRenderReadPending = false; // a janela à frente já foi pedida pelo prefetch
@@ -12641,6 +14544,40 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
                 preRenderStallSinceNs_ = 0; // pausado/scrub: exato, sem segurar
             }
         }
+        if (preRenderComplete && groupPreRender && surfaceAttached_ && !rs.rawPlayback && !rs.sceneEditor.enabled) {
+            idleWarming = false;
+            rs.previewCacheBypass = true;
+            rs.previewCacheRevision = 0;
+            groupCache.token = preRenderToken;
+            { std::lock_guard state(preRenderStateMutex_); groupCache.composition = preRenderKey_.composition; }
+            rs.nestedCacheContext = &groupCache;
+            rs.nestedCacheLookup = [](void* context, CompositionId composition, FrameIndex at) -> CachedCompositionFrame {
+                auto& cache = *static_cast<GroupCacheContext*>(context);
+                Engine& engine = *cache.engine;
+                if (composition.pack() != cache.composition) return {};
+                // Temporal effects may ask for several child times in one
+                // frame. Keep the first cached frame immutable until submission.
+                if (cache.slot >= 0) {
+                    if (cache.frame != at.value) return {};
+                    return {engine.preRenderTextures_[cache.slot].texture, cache.pixels};
+                }
+                const i64 index = at.value - engine.preRenderFirstFrame_.load(std::memory_order_acquire);
+                const auto stats = engine.preRenderCache_->stats();
+                if (index < 0 || static_cast<u64>(index) >= stats.framesTotal) return {};
+                (void)engine.preRenderCache_->prefetch(cache.token, static_cast<u64>(index), 1,
+                    std::max(1u, stats.residentLimit), false);
+                auto texture = engine.prerender_texture_locked(cache.token, at.value, cache.pixels);
+                if (!texture.ok()) {
+                    cache.pending = true;
+                    if (texture.status().code() != Errc::Busy && texture.status().code() != Errc::NotFound)
+                        engine.invalidate_prerender(texture.status().raw(), cache.token);
+                    return {};
+                }
+                cache.slot = *texture;
+                cache.frame = at.value;
+                return {engine.preRenderTextures_[cache.slot].texture, cache.pixels};
+            };
+        }
         if (caps_.thermal().severe() || memory_.pressure() >= .85f || preview_memory_hold()) rs.previewCacheRevision = 0;
         const u32 cacheCapacity = renderer_.configure_preview_cache(comp->width(), comp->height(), rs);
         // Corte/aparar de uma camada: só o trecho dela sai da prévia guardada.
@@ -12648,7 +14585,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         pendingPreviewRanges_.clear();
         if (previewBuffering_) {
             previewBufferTarget_ = preview_cache_target(comp->fps(), cacheCapacity,
-                comp->duration().value - previewBufferStart_, renderSpeed, previewStuttered_);
+                playback_.playback_end().value - previewBufferStart_, renderSpeed, previewStuttered_);
             previewBufferReady_ = 0;
             while (previewBufferReady_ < previewBufferTarget_
                 && renderer_.preview_cached(FrameIndex{previewBufferStart_ + previewBufferReady_})) ++previewBufferReady_;
@@ -12720,6 +14657,10 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
                                   decodeDirection, mode, playback_.speed(), snapshot_);
             }
         }
+        // Preparation consumes this stack-owned lookup context. A retained
+        // preview graph only needs the immutable textures in the snapshot.
+        rs.nestedCacheLookup = nullptr;
+        rs.nestedCacheContext = nullptr;
         { EngineStatus published; fill_status_model_locked(published); }
     }
     const u64 tPrepared = monotonic_ns();
@@ -12748,15 +14689,24 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         media_.collect(frameCounter_);
         return OkStatus;
     }
-    // Também TOCANDO: uma camada de vídeo sem quadro nenhum (decoder abrindo
-    // no corte, primeiro quadro a caminho) segura a última imagem inteira em
-    // vez de apresentar a composição sem ela — preto no meio do play. A
-    // espera é limitada (PreviewRefill); o relógio segue, nada atrasa o som.
-    const bool refill = previewRefill_.hold(!warming && !idleWarming && !cachedPreview && snapshot_.missingVideoFrames > 0,
-        !rs.rawPlayback && lastRenderedFrame_ >= 0, frameStart);
+    // Keep the previous complete picture through a short decoder transition.
+    // A project/comp/edit change invalidates it. Continuous playback still
+    // permits in-range approximate frames while it advances in the same epoch.
+    const bool samePreview = lastCompletePreview_.session == idleKey.session
+        && lastCompletePreview_.composition == idleKey.composition
+        && lastCompletePreview_.revision == idleKey.revision;
+    const bool transitioning = !playing || lastCompletePreview_.mediaEpoch != idleKey.mediaEpoch;
+    const bool awaitingVideo = snapshot_.missingVideoFrames || (snapshot_.staleVideoFrames && transitioning);
+    const bool refill = previewRefill_.hold(!warming && !idleWarming && !cachedPreview && awaitingVideo,
+        !rs.rawPlayback && !rs.sceneEditor.enabled && samePreview, frameStart, PreviewRefill::kDecodeTransitionNs,
+        playing ? 0 : preparedPlaybackGeneration);
     if (refill) {
         snapshot_.release_video_frames();
-        nextFrameDueNs_ = frameStart + static_cast<u64>(1e9 / std::max(1.0f, config_.displayRefreshRate));
+        media_.collect(frameCounter_);
+        const u64 interval = playing ? static_cast<u64>(1e9 / std::max(1.0f, config_.displayRefreshRate))
+                                     : 50'000'000ull;
+        nextFrameDueNs_ = monotonic_ns() + interval;
+        previewRetryDueNs_.store(nextFrameDueNs_, std::memory_order_release);
         lastIncomplete_ = true; lastSkipped_ = true;
         // Recheck even when decode fails silently, so the bounded hold expires.
         forceRender_.store(true, std::memory_order_release);
@@ -12790,7 +14740,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
             return OkStatus;
         }
     }
-    if (preRendered && (!preRenderActive_.load(std::memory_order_acquire)
+    if (preRenderSlot >= 0 && (!preRenderActive_.load(std::memory_order_acquire)
         || preRenderTextures_[preRenderSlot].token != preRenderToken_.load(std::memory_order_acquire))) {
         snapshot_.release_video_frames(); forceRender_.store(true, std::memory_order_release);
         return OkStatus;
@@ -12801,16 +14751,14 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         auto& slot = preRenderTextures_[preRenderSlot];
         const u64 submitted = gpu_->last_submitted_frame();
         slot.gpuFrame = submitted;
-        if (rs.cachedCompositionPixels) {
+        if (rs.cachedCompositionPixels || groupCache.pixels) {
             // Publish the frame identity after its upload was submitted. A
             // pending texture cannot satisfy a later cache hit by itself.
-            if (s.ok() && submitted != preRenderBeforeSubmit) slot.time = t.value;
+            if (s.ok() && submitted != preRenderBeforeSubmit) slot.time = preRenderFrame;
             else { slot.time = -1; forceRender_.store(true, std::memory_order_release); }
         }
         if (!s.ok() && s.code() != Errc::SurfaceLost && s.code() != Errc::Timeout && s.code() != Errc::Busy) {
-            invalidate_prerender();
-            std::lock_guard state(preRenderStateMutex_);
-            preRenderProgress_.error = s.raw();
+            invalidate_prerender(s.raw(), slot.token);
         }
     }
     if (renderer_.preview_graph_pending()) {
@@ -12837,7 +14785,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         const u64 now = monotonic_ns();
         snapshot_.release_video_frames();
         std::lock_guard<std::mutex> lock(modelMutex_);
-        const PreviewIdleKey current{projectSession_, modelRevision_.load(std::memory_order_acquire),
+        const PreviewIdleKey current{projectSession_, preview_cache_revision(),
             project_ ? project_->timeline().current().pack() : 0, playback_.media_epoch(), playback_.current().value};
         // Seek/Play during preparation keeps the frame: it was prepared from
         // this same revision (seek/play only restart the decoder epoch, not
@@ -12867,7 +14815,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
             stats.cpuMs = timings.cpuPrepareMs + timings.cpuRecordMs;
             stats.decodeMs = media_.stats().decodeMsAvg;
             stats.droppedFrames = frameScheduler_.dropped_total();
-            stats.memoryPressure = memory_.pressure();
+            stats.memoryPressure = std::max(memory_.pressure(), platformMemoryPressure_.load(std::memory_order_relaxed));
             (void)adapt().update(stats, caps_.thermal());
         }
         std::lock_guard<std::mutex> lock(modelMutex_);
@@ -12934,6 +14882,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
     // media generation; retain incomplete state so that wake actually renders
     // the paused frame instead of being skipped forever as "unchanged".
     lastIncomplete_ = !s.ok() || snapshot_.missingVideoFrames > 0 || snapshot_.staleVideoFrames > 0 || rendererIncomplete;
+    if (!lastIncomplete_ && !rs.sceneEditor.enabled) lastCompletePreview_ = idleKey;
     lastCulledLayers_.store(snapshot_.culledLayers, std::memory_order_relaxed);
     // Resource retries are bounded, and occur at most once per display tick.
     // GPU/surface errors get a longer delay because they may bypass vsync.
@@ -12948,6 +14897,19 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         forceRender_.store(true, std::memory_order_release);
         lastSkipped_ = true;
         wake_render();
+    } else if (!playing && (snapshot_.missingVideoFrames || snapshot_.staleVideoFrames)) {
+        // 0.5.4 ("coloquei 3 vídeos e alguns não apareciam"): a camada cujo
+        // decoder foi recusado só tenta de novo quando o render chama o
+        // MediaManager — e parado ninguém chamava: ela ficava vazia até o
+        // usuário mexer. Agenda o quadro para a hora da nova tentativa; uma
+        // edição, um decoder que fecha ou um quadro que chega acordam antes.
+        if (const u64 due = media_.next_retry_ns()) {
+            const u64 at = std::max<u64>(due, monotonic_ns() + 1'000'000ull);
+            const u64 current = previewRetryDueNs_.load(std::memory_order_acquire);
+            if (!current || at < current) previewRetryDueNs_.store(at, std::memory_order_release);
+            nextFrameDueNs_ = at;
+            forceRender_.store(true, std::memory_order_release);
+        }
     }
     if (s.ok() && !warming) {
         const u64 shownNs = monotonic_ns();
@@ -12985,7 +14947,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
     stats.decodeMs = media_.stats().decodeMsAvg;
     stats.droppedFrames = frameScheduler_.dropped_total();
     stats.cpuMemoryBytes = memory_.total_used();
-    stats.memoryPressure = memory_.pressure();
+    stats.memoryPressure = std::max(memory_.pressure(), platformMemoryPressure_.load(std::memory_order_relaxed));
     // O refino não entra na média do AUTO: é um quadro avulso em outra
     // resolução, não o ritmo do preview.
     if (!preRendered && !refineNow_ && !rs.rawPlayback && !lastFrameDrafted_.load(std::memory_order_acquire)
@@ -13006,7 +14968,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
     }
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
-        const PreviewIdleKey current{projectSession_, modelRevision_.load(std::memory_order_acquire),
+        const PreviewIdleKey current{projectSession_, preview_cache_revision(),
             project_ ? project_->timeline().current().pack() : 0, playback_.media_epoch(), playback_.current().value};
         const bool eligible = s.ok() && current == idleKey && !lastIncomplete_ && !refinePending_
             && !playing && !previewBuffering_ && playback_.mode() == PlaybackMode::Paused
@@ -13031,6 +14993,7 @@ void Engine::set_thermal(u32 level, bool throttling) noexcept {
     t.throttling = throttling;
     caps_.set_thermal_state(t);
     thermalDegrade_.store(t.should_degrade(), std::memory_order_release);
+    exportThermalSerial_.store(t.severe(), std::memory_order_release);
     // Morno: menos tarefa de fundo; crítico: metade do pool (§33, §35).
     jobs_.apply_thermal(static_cast<u32>(t.level));
     // A política térmica (DevicePolicy, §35–36) nos knobs que existem hoje:
@@ -14166,7 +16129,10 @@ u32 Engine::local_ai_status() noexcept {
 
 u32 Engine::copy_preview_buffer_ranges(i64* outPairs, u32 capacityRanges) noexcept {
     if (!outPairs || !capacityRanges) return 0;
-    std::lock_guard<std::mutex> lock(modelMutex_);
+    // Both native app UIs poll this for the timeline decoration. Export may
+    // hold the model lock while planning a frame or resolving source media.
+    std::unique_lock<std::mutex> lock(modelMutex_, std::try_to_lock);
+    if (!lock.owns_lock()) return 0;
     if (!project_ || !current_composition()) return 0;
     return renderer_.copy_preview_buffer_ranges(
         preview_cache_revision(),
@@ -14231,7 +16197,7 @@ void Engine::fill_status_model_locked(EngineStatus& st) noexcept {
     st.previewDenominator = adapt().current_denominator();
     st.previewAuto = adapt().auto_mode();
     if (project_) {
-        st.playhead = playback_.current();
+        st.playhead = editing_frame_locked();
         st.playing = playback_.playing() || previewBuffering_;
         st.assetCount = project_->asset_count();
         st.dirty = project_->dirty();
@@ -14307,7 +16273,13 @@ void Engine::debug_feed_frame_stats(const FrameStats& stats) noexcept {
 }
 
 Composition* Engine::current_composition() noexcept {
+    if (inlineAccessRejected_) return nullptr;
     if (!project_) return nullptr;
+    return project_->timeline().composition(project_->timeline().current());
+}
+
+const Composition* Engine::current_composition() const noexcept {
+    if (!project_ || inlineAccessRejected_) return nullptr;
     return project_->timeline().composition(project_->timeline().current());
 }
 
@@ -14355,6 +16327,7 @@ u32 Engine::query_layers(bridge::LayerRow* out, u32 capacity, char* outNameBlob,
         if (std::binary_search(selection_.begin(), selection_.end(), row.id)) flags |= bridge::kLayerRowFlagSelected;
         if (l->threeD)  flags |= bridge::kLayerRowFlagThreeD;
         if (l->adjustment) flags |= bridge::kLayerRowFlagAdjustment;
+        if (l->cutPreset) flags |= bridge::kLayerRowFlagCutAdjustment;
         if (l->guide)   flags |= bridge::kLayerRowFlagGuide;
         if (!l->captions.empty()) flags |= bridge::kLayerRowFlagCaptions;
         if (l->magneticTrack) flags |= bridge::kLayerRowFlagMagnetic;
@@ -14362,15 +16335,19 @@ u32 Engine::query_layers(bridge::LayerRow* out, u32 capacity, char* outNameBlob,
         if (can_create_clip(*comp, n - 1 - i)) flags |= bridge::kLayerRowFlagClipCandidate;
         if (l->shy) flags |= bridge::kLayerRowFlagShy;
         if (l->preserveTransparency) flags |= bridge::kLayerRowFlagPreserveTransparency;
+        flags |= (static_cast<u32>(l->quality) << bridge::kLayerRowQualityShift) & bridge::kLayerRowQualityMask;
+        if (l->sampling == 1) flags |= bridge::kLayerRowFlagBicubic;
         flags |= (static_cast<u32>(l->label) << bridge::kLayerRowLabelShift) & bridge::kLayerRowLabelMask;
         row.flags = flags;
         row.parentIndex = kInvalidIndex;
         hasParents |= l->parent.valid();
-        if (outNameBlob && nameCursor + l->name.size() < nameBlobCapacity) {
+        if (outNameBlob && l->name.size() <= nameBlobCapacity - nameCursor) {
             std::memcpy(outNameBlob + nameCursor, l->name.data(), l->name.size());
             row.nameOffset = nameCursor;
             row.nameLength = static_cast<u32>(l->name.size());
             nameCursor += static_cast<u32>(l->name.size());
+        } else if (outNameBlob) {
+            row.reserved0 |= bridge::kLayerRowNameBufferFull;
         }
         out[written++] = row;
     }
@@ -14494,6 +16471,7 @@ u32 write_keyframe_rows(const Layer& l, bridge::KeyframeRow* out, u32 capacity) 
 u32 Engine::query_keyframes(u64 layerId, bridge::KeyframeRow* out, u32 capacity) noexcept {
     if (!out) return 0;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = current_composition();
     if (!comp) return 0;
     Layer* l = comp->layer(LayerId::unpack(layerId));
@@ -14508,6 +16486,7 @@ bool Engine::query_keyframe_navigation(u64 layerId, u32 property, u32 effectInde
         || compositionFrame > INT32_MAX) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer) return false;
@@ -14563,6 +16542,7 @@ bool Engine::query_timeline_navigation(u64 layerId, i64 compositionFrame, i32 di
     if (direction == 0) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     bool found = false;
@@ -14649,6 +16629,19 @@ u32 Engine::query_all_keyframes(bridge::KeyframeIndexRow* outIndex, u32 layerCap
 }
 
 u32 Engine::query_waveform(u64 layerId, f64 startFrame, f64 framesPerBucket, u32 count, u8* out) noexcept {
+    return query_waveform_scoped(0, layerId, startFrame, framesPerBucket, count, out);
+}
+
+u32 Engine::query_group_waveform(u64 groupLayerId, u64 layerId, f64 startFrame, f64 framesPerBucket,
+                                 u32 count, u8* out) noexcept {
+    if (groupLayerId == 0) return 0;
+    return query_waveform_scoped(groupLayerId, layerId, startFrame, framesPerBucket, count, out);
+}
+
+/// `groupLayerId` != 0: a camada é de DENTRO desse grupo da composição aberta
+/// e `startFrame` vem no tempo de fora (0.5.3, grupo aberto na timeline).
+u32 Engine::query_waveform_scoped(u64 groupLayerId, u64 layerId, f64 startFrame, f64 framesPerBucket,
+                                  u32 count, u8* out) noexcept {
     if (!out || count == 0 || !waveforms_ || !(framesPerBucket > 0.0)) return 0;
     u64 key = 0;
     f64 srcStart = 0.0, perBucket = 0.0;
@@ -14658,8 +16651,11 @@ u32 Engine::query_waveform(u64 layerId, f64 startFrame, f64 framesPerBucket, u32
     f64 remapFps = 30.0;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
-        Composition* comp = current_composition();
+        InlineEditScope inlineScope(*this, layerId);
+        i64 delta = 0;
+        Composition* comp = groupLayerId ? group_inner_locked(groupLayerId, &delta, nullptr) : current_composition();
         if (!comp || !project_) return 0;
+        startFrame -= static_cast<f64>(delta);   // tempo de fora → tempo de dentro
         const Layer* l = comp->layer(LayerId::unpack(layerId));
         if (!l || (l->kind != LayerKind::Video && l->kind != LayerKind::Audio)) return 0;
         const Asset* a = project_->asset(l->source);
@@ -14723,12 +16719,28 @@ u32 Engine::query_waveform(u64 layerId, f64 startFrame, f64 framesPerBucket, u32
 
 u32 Engine::query_thumbnail(u64 layerId, i32 timelineFrame, u32 height, u8* out, u32 capacity,
                             u32* outWidth) noexcept {
+    return query_thumbnail_scoped(0, layerId, timelineFrame, height, out, capacity, outWidth);
+}
+
+u32 Engine::query_group_thumbnail(u64 groupLayerId, u64 layerId, i32 timelineFrame, u32 height,
+                                  u8* out, u32 capacity, u32* outWidth) noexcept {
+    if (groupLayerId == 0) return 0;
+    return query_thumbnail_scoped(groupLayerId, layerId, timelineFrame, height, out, capacity, outWidth);
+}
+
+/// `groupLayerId` != 0: a camada é de DENTRO desse grupo da composição aberta
+/// e `timelineFrame` vem no tempo de fora (0.5.3, grupo aberto na timeline).
+u32 Engine::query_thumbnail_scoped(u64 groupLayerId, u64 layerId, i32 timelineFrame, u32 height,
+                                   u8* out, u32 capacity, u32* outWidth) noexcept {
     if (!out || height == 0 || height > 512) return 0;
     ThumbnailService::Image img;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
-        Composition* comp = current_composition();
+        i64 delta = 0;
+        Composition* comp = groupLayerId ? group_inner_locked(groupLayerId, &delta, nullptr) : current_composition();
         if (!comp || !project_) return 0;
+        timelineFrame = static_cast<i32>(std::clamp<i64>(static_cast<i64>(timelineFrame) - delta,
+            std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max()));
         const Layer* l = comp->layer(LayerId::unpack(layerId));
         if (!l || !l->source.valid()) return 0;
         const Asset* a = project_->asset(l->source);
@@ -14797,6 +16809,7 @@ Rect vector_content_box(const Layer& l, FrameIndex local, f64 fps) {
 bool Engine::query_layer_detail(u64 layerId, bridge::LayerDetailPOD& out) noexcept {
     out = bridge::LayerDetailPOD{};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     // 0.5.2: camada presa a um osso — o contorno no palco segue o osso.
     const BoneAttachScope bones(&Engine::model_lookup, this);
     if (!fill_layer_detail_locked(layerId, out)) return false;
@@ -14804,7 +16817,7 @@ bool Engine::query_layer_detail(u64 layerId, bridge::LayerDetailPOD& out) noexce
     const Composition* comp = current_composition();
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return true;
-    const FrameIndex now = playback_.current();
+    const FrameIndex now = editing_frame_locked();
     const Layer* p = l->parent.valid() ? comp->layer(l->parent) : nullptr;
     if (p || l->hasParentBasis) {
         const Mat4 pm = (p ? (wants_layer_3d(*comp, *l, now) ? layer_world_3d(*comp, *p, now) : layer_world_matrix(*comp, *p, now)) : Mat4::identity()) * l->parentBasis;
@@ -14899,7 +16912,7 @@ bool Engine::fill_layer_detail_locked(u64 layerId, bridge::LayerDetailPOD& out) 
     if (!comp || !project_) return false;
     const Layer* l = comp->layer(LayerId::unpack(layerId));
     if (!l) return false;
-    const FrameIndex local = l->local_time(playback_.current());
+    const FrameIndex local = l->local_time(editing_frame_locked());
     auto value = [&](TrackProperty p, f32 fallback, u32 bit) noexcept {
         const Track* tr = l->tracks.find(p);
         if (!tr) return fallback;
@@ -14919,12 +16932,16 @@ bool Engine::fill_layer_detail_locked(u64 layerId, bridge::LayerDetailPOD& out) 
     out.flags = (l->visible ? bridge::kLayerRowFlagVisible : 0u) | (l->locked ? bridge::kLayerRowFlagLocked : 0u)
               | (selected ? bridge::kLayerRowFlagSelected : 0u) | (l->solo ? bridge::kLayerRowFlagSolo : 0u)
               | (l->adjustment ? bridge::kLayerRowFlagAdjustment : 0u) | (l->guide ? bridge::kLayerRowFlagGuide : 0u)
+              | (l->cutPreset ? bridge::kLayerRowFlagCutAdjustment : 0u)
               | (l->threeD ? bridge::kLayerRowFlagThreeD : 0u)
+              | (l->force2D && !l->threeD ? bridge::kLayerRowFlagForce2D : 0u)
               | (l->captions.empty() ? 0u : bridge::kLayerRowFlagCaptions)
               | (l->magneticTrack ? bridge::kLayerRowFlagMagnetic : 0u)
               | (l->clipToBelow ? bridge::kLayerRowFlagClipToBelow : 0u)
               | (l->shy ? bridge::kLayerRowFlagShy : 0u)
               | (l->preserveTransparency ? bridge::kLayerRowFlagPreserveTransparency : 0u)
+              | ((static_cast<u32>(l->quality) << bridge::kLayerRowQualityShift) & bridge::kLayerRowQualityMask)
+              | (l->sampling == 1 ? bridge::kLayerRowFlagBicubic : 0u)
               | ((static_cast<u32>(l->label) << bridge::kLayerRowLabelShift) & bridge::kLayerRowLabelMask);
     if (const i32 zi = comp->z_index_of(LayerId::unpack(layerId)); zi >= 0 && can_create_clip(*comp, static_cast<u32>(zi)))
         out.flags |= bridge::kLayerRowFlagClipCandidate;
@@ -14956,15 +16973,20 @@ bool Engine::fill_layer_detail_locked(u64 layerId, bridge::LayerDetailPOD& out) 
     out.audioPan = l->pan;
     out.audioFadeIn = static_cast<i32>(l->fadeIn.value);
     out.audioFadeOut = static_cast<i32>(l->fadeOut.value);
-    out.speed = l->speed_at(playback_.current());
+    out.speed = l->speed_at(editing_frame_locked());
     out.timeFlags = (l->speed_track() ? 64u : 0u) | (l->reversed ? 1u : 0u) | (l->motionBlur ? 2u : 0u) | (l->timeRemapEnabled ? 4u : 0u)
                   | (l->frameBlend == 1 ? 8u : 0u) | (l->frameBlend == 2 ? 16u : 0u) | (l->vectorBlur > 0.0f ? 32u : 0u)
                   | (l->keepPitch ? 128u : 0u) | (l->loopMedia ? 512u : 0u)
                   | (l->timeRemapEnabled && l->timeRemap.keys.size() >= 2
                      && l->timeRemap.keys.back().value < l->timeRemap.keys.front().value ? 256u : 0u);
-    // Transições: tipo entrada (4 bits) | saída (4) | quadros entrada (12) | saída (12).
-    out.reserved0 = (l->transitionIn & 0xFu) | ((l->transitionOut & 0xFu) << 4)
-                  | ((std::min<u32>(l->transitionInFrames, 4095u)) << 8) | ((std::min<u32>(l->transitionOutFrames, 4095u)) << 20);
+    // The layer inspector exposes the original transition types. Editorial
+    // cut presets use cut_transition() with the full identifier.
+    const u32 transitionIn = l->transitionIn <= 5 ? l->transitionIn : 0;
+    const u32 transitionOut = l->transitionOut <= 5 ? l->transitionOut : 0;
+    const u32 transitionInFrames = transitionIn ? std::min(l->transitionInFrames, 4095u) : 0;
+    const u32 transitionOutFrames = transitionOut ? std::min(l->transitionOutFrames, 4095u) : 0;
+    out.reserved0 = transitionIn | (transitionOut << 4)
+                  | (transitionInFrames << 8) | (transitionOutFrames << 20);
     {
         const Asset* aa = project_->asset(l->source);
         const Track* vt = l->tracks.find(TrackProperty::AudioVolume);
@@ -15051,6 +17073,7 @@ bool Engine::query_keyframe_easing(u64 layerId, u32 property, u32 effectIndex, u
                                    i32 frame, f32* out4, u8* outPower) noexcept {
     if (!out4 || property >= static_cast<u32>(TrackProperty::_Count)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = current_composition();
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     const TrackRef ref{LayerId::unpack(layerId), static_cast<TrackProperty>(property), effectIndex, paramIndex};
@@ -15107,6 +17130,7 @@ u32 Engine::query_track_curve(u64 layerId, u32 property, u32 effectIndex, u32 pa
                               i32 startFrame, i32 endFrame, f32* outValues, u32 sampleCount) noexcept {
     if (!outValues || sampleCount == 0 || endFrame <= startFrame || property >= static_cast<u32>(TrackProperty::_Count)) return 0;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = current_composition();
     if (!comp) return 0;
     Layer* l = comp->layer(LayerId::unpack(layerId));
@@ -15122,9 +17146,52 @@ u32 Engine::query_track_curve(u64 layerId, u32 property, u32 effectIndex, u32 pa
     return sampleCount;
 }
 
+namespace {
+
+constexpr u32 effect_layer_bit(LayerKind kind) noexcept {
+    const u32 index = static_cast<u32>(kind);
+    return index < 32 ? 1u << index : 0;
+}
+
+bool is_tracker_effect(EffectTypeId type) noexcept {
+    return type == effect_type_id(tracking::kCameraTrackerEffect) || type == effect_type_id(tracking::kMotionTrackerEffect);
+}
+
+// The picker and EffectAdd share the same layer-kind restrictions.
+u32 effect_catalog_layer_flags(EffectTypeId type) noexcept {
+    u32 kinds = 0;
+    u32 flags = supports_null_effect(type) ? bridge::kEffectCatalogNull : 0u;
+    if (type == effect_type_id(effect_keys::kText3DLayout)) {
+        kinds = effect_layer_bit(LayerKind::Model3D);
+        flags = bridge::kEffectCatalogTextModel;
+    } else if (type == effect_type_id(effect_keys::kShape3DLayout)) {
+        kinds = effect_layer_bit(LayerKind::Model3D);
+        flags = bridge::kEffectCatalogShapeModel;
+    } else if (scene3d::is_part3d_effect(type)) {
+        kinds = effect_layer_bit(LayerKind::Model3D);
+    } else if (is_tracker_effect(type)) {
+        kinds = effect_layer_bit(LayerKind::Video);
+    } else if (type == effect_type_id(effect_keys::kRotobrush) || type == effect_type_id(effect_keys::kBackgroundRemove)) {
+        kinds = effect_layer_bit(LayerKind::Image) | effect_layer_bit(LayerKind::Video);
+    } else if (type == effect_type_id(text::kAnimatorProEffect) || type == effect_type_id(text::kTextPrismEffect)) {
+        kinds = effect_layer_bit(LayerKind::Text);
+    } else if (type == effect_type_id(text::kAnimatorEffect) || type == effect_type_id(text::kTransformEffect)) {
+        kinds = effect_layer_bit(LayerKind::Text) | effect_layer_bit(LayerKind::Model3D);
+        flags = bridge::kEffectCatalogTextModel;
+    } else if (type == effect_type_id(effect_keys::kRasterExtrude)) {
+        for (u32 kind = 1; kind <= static_cast<u32>(LayerKind::Composition); ++kind) {
+            if (raster_extrude::accepts(static_cast<LayerKind>(kind))) kinds |= 1u << kind;
+        }
+    }
+    return (kinds << bridge::kEffectCatalogLayerShift) | flags;
+}
+
+} // namespace
+
 u32 Engine::query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity, char* blob,
                                  u32 blobCapacity) noexcept {
     if (!out) return 0;
+    std::lock_guard<std::mutex> lock(modelMutex_);
     // Aposentados do CATÁLOGO (não do registro): projetos antigos abrem e tocam
     // igual, mas quem adiciona um efeito recebe as versões completas do pacote
     // de áudio — os envios de reverb/flanger/eco sem estado e o espectro antigo.
@@ -15133,9 +17200,32 @@ u32 Engine::query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity, ch
         effect_type_id("aurea.audio.echo"), effect_type_id(effect_keys::kAudioSpectrum),
         // Created together with their controller/membership by create_grid.
         effect_type_id("aurea.layout.grid_builder"), effect_type_id("aurea.layout.grid_item"),
+        // Rig 2D v2: cada parte nasce com o seu efeito pelo "Separar em partes".
+        effect_type_id("aurea.rig.part"),
         // Brilho profundo 2 duplica o Brilho profundo (brilho em oitavas):
         // projetos que o usam abrem e renderizam igual; não entra mais no menu.
         effect_type_id(effect_keys::kDeepGlow2),
+    };
+    // New additions use the reconstructed parameter contracts. Saved instances
+    // retain their original type and parameters in the registry.
+    static const struct Replacement { EffectTypeId legacy, current; } kReplacements[] = {
+        {effect_type_id(effect_keys::kSignal), effect_type_id("aurea.glitch.signal_reference")},
+        {effect_type_id(effect_keys::kTwitch), effect_type_id("aurea.motion.twitch_reference")},
+        {effect_type_id(effect_keys::kSharpen), effect_type_id(effect_keys::kSharpenReference)},
+        {effect_type_id(effect_keys::kFindEdges), effect_type_id(effect_keys::kFindEdgesReference)},
+        {effect_type_id(effect_keys::kWaveWarp), effect_type_id(effect_keys::kWaveWarpReference)},
+        {effect_type_id(effect_keys::kBlockDissolve), effect_type_id("aurea.transition.block_dissolve_reference")},
+        {effect_type_id(effect_keys::kRadialWipe), effect_type_id("aurea.transition.radial_wipe_reference")},
+        {effect_type_id(effect_keys::kTurbulence), effect_type_id("aurea.distort.turbulent_displace_reference")},
+        {effect_type_id(effect_keys::kDropShadow), effect_type_id("aurea.stylize.drop_shadow_reference")},
+        // AE reference batch A.
+        {effect_type_id(effect_keys::kRadialBlur), effect_type_id("aurea.blur.radial_blur_reference")},
+        {effect_type_id("aurea.stylize.radial_shadow"), effect_type_id("aurea.stylize.radial_shadow_reference")},
+        {effect_type_id(effect_keys::kPosterizeTime), effect_type_id("aurea.time.posterize_reference")},
+        // AE reference batch C.
+        {effect_type_id(effect_keys::kGlitchify), effect_type_id("aurea.glitch.glitchify_reference")},
+        // AE reference batch A2.
+        {effect_type_id("aurea.time.time_displacement"), effect_type_id("aurea.time.time_displacement_reference")},
     };
     u32 cursor = 0, written = 0;
     for (u32 i = 0; i < effectRegistry_.count() && written < capacity; ++i) {
@@ -15143,6 +17233,9 @@ u32 Engine::query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity, ch
         if (effectRegistry_.retired_at(i)) continue;
         const Effect& e = effectRegistry_.at(i);
         if (std::find(std::begin(kRetired), std::end(kRetired), e.type_id()) != std::end(kRetired)) continue;
+        const auto replacement = std::find_if(std::begin(kReplacements), std::end(kReplacements),
+            [&](const Replacement& r) { return r.legacy == e.type_id(); });
+        if (replacement != std::end(kReplacements) && effectRegistry_.find(replacement->current)) continue;
         bridge::EffectCatalogRow row;
         row.typeId = e.type_id();
         row.effectClass = static_cast<u32>(e.effect_class());
@@ -15168,6 +17261,7 @@ u32 Engine::query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity, ch
             effect_type_id("aurea.time.time_displacement"),
         };
         row.reserved = std::find(std::begin(newlyAdded), std::end(newlyAdded), e.type_id()) != std::end(newlyAdded) ? 1u : 0u;
+        row.reserved |= effect_catalog_layer_flags(e.type_id());
         (void)put_string(blob, blobCapacity, cursor, e.info().name, row.nameOffset, row.nameLength);
         (void)put_string(blob, blobCapacity, cursor, e.info().category, row.categoryOffset, row.categoryLength);
         out[written++] = row;
@@ -15181,6 +17275,7 @@ u32 Engine::query_layer_effects(u64 layerId, bridge::LayerEffectRow* out, u32 ca
     std::lock_guard<std::mutex> lock(modelMutex_);
     // O efeito que o painel acabou de pôr (ainda na fila) já aparece na pilha.
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return 0;
     const Layer* l = comp->layer(LayerId::unpack(layerId));
@@ -15226,6 +17321,7 @@ u32 Engine::query_effect_curve(u64 layer, u32 effect, u32 param, u32 channel,
     if (channel > 3 || !out || capacity < 2) return 0;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layer);
     CurveData* curve = editable_tone_curve(project_ ? current_composition() : nullptr, effectRegistry_, layer, effect, param);
     if (!curve) return 0;
     if (samples) {
@@ -15255,6 +17351,7 @@ u32 Engine::query_effect_gradient(u64 layer, u32 effect, u32 param, f32* out, u3
     if (!out || capacity < 5) return 0;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layer);
     const GradientData* gradient = editable_gradient(project_ ? current_composition() : nullptr, effectRegistry_, layer, effect, param);
     if (!gradient) return 0;
     const u32 count = std::min(static_cast<u32>(gradient->stops.size()), capacity / 5);
@@ -15279,6 +17376,7 @@ bool Engine::set_effect_gradient(u64 layer, u32 effect, u32 param, const f32* va
     std::stable_sort(next.begin(), next.end(), [](const GradientStop& a, const GradientStop& b) { return a.position < b.position; });
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layer, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     GradientData* gradient = editable_gradient(comp, effectRegistry_, layer, effect, param);
     if (!gradient) return false;
@@ -15301,6 +17399,7 @@ i32 Engine::edit_effect_curve(u64 layer, u32 effect, u32 param, u32 channel,
     if (channel > 3 || action > 3 || !std::isfinite(x) || !std::isfinite(y)) return -1;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layer, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     CurveData* curve = editable_tone_curve(comp, effectRegistry_, layer, effect, param);
     if (!curve) return -1;
@@ -15383,6 +17482,7 @@ u32 Engine::query_effect_params(u64 layerId, u32 effectId, bridge::EffectParamRo
     // escrever, o controle voltava e um vetor (cor, ponto) escrito por
     // componente perdia o que já tinha mudado.
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return 0;
     Layer* l = comp->layer(LayerId::unpack(layerId));
@@ -15392,7 +17492,8 @@ u32 Engine::query_effect_params(u64 layerId, u32 effectId, bridge::EffectParamRo
     const ParameterRegistry* params = effectRegistry_.params(inst->type);
     if (!params) return 0;
 
-    const FrameIndex local = l->local_time(playback_.current());
+    const FrameIndex local = l->local_time(editing_frame_locked());
+    const bool nullShake = l->kind == LayerKind::Null && inst->type == effect_type_id(effect_keys::kShake);
     // Brilho / Brilho profundo salvos antes do brilho em oitavas (slot
     // "algorithm" = 0, projetos até a 0.0.4): o desenho de antes continua
     // valendo, então o card mostra OS CONTROLES DELE (núcleo, halo, estouro...)
@@ -15417,12 +17518,23 @@ u32 Engine::query_effect_params(u64 layerId, u32 effectId, bridge::EffectParamRo
         row.index = i;
         row.type = static_cast<u32>(spec.type);
         row.flags = spec.flags;
+        if (nullShake) {
+            const std::string_view key{spec.id};
+            if (key == "motion_blur" || key == "edges") row.flags |= kParamHidden;
+        }
+        if (spec.visibleIfParam < params->count()) {
+            const ParamSpec& controller = params->at(spec.visibleIfParam);
+            const ParamValue value = evaluate_param(l->tracks, *inst, spec.visibleIfParam, controller, local);
+            if (std::round(value.v[0]) != spec.visibleIfValue) row.flags |= kParamHidden;
+        }
         if(inst->type==effect_type_id(effect_keys::kStrokeOutline) && i==raster_extrude::kStrokeDepth
             && !raster_extrude::accepts(l->kind))row.flags|=kParamHidden;
         if (glowAlgorithmSlot != kInvalidIndex && i != glowAlgorithmSlot) {
             if (i > glowAlgorithmSlot) row.flags |= kParamHidden;     // só o algoritmo novo lê
             else row.flags &= ~static_cast<u32>(kParamHidden);       // desenho de antes: visível
         }
+        if (inst->type == effect_type_id(effect_keys::kDeepGlow) && deep_glow_reference::hidden(inst, i))
+            row.flags |= kParamHidden;
         row.enumCount = spec.enumCount;
         row.minValue = spec.minValue;
         row.maxValue = spec.maxValue;
@@ -15450,6 +17562,19 @@ u32 Engine::query_effect_params(u64 layerId, u32 effectId, bridge::EffectParamRo
                 (void)put_string(blob, blobCapacity, cursor, spec.enumLabels[k], o, n);
             }
             row.enumLength = cursor - row.enumOffset;
+        } else if (i == 0 && expr::is_menu_control(inst->type)) {
+            // AE expressions: Menu suspenso — as opções são os itens DA INSTÂNCIA.
+            const std::vector<std::string> items = expr::menu_items(*inst);
+            row.enumCount = static_cast<u32>(items.size());
+            row.maxValue = static_cast<f32>(items.size() - 1);
+            row.hardMax = row.maxValue;
+            row.enumOffset = cursor;
+            for (u32 k = 0; k < items.size(); ++k) {
+                u32 o = 0, n = 0;
+                if (k) (void)put_string(blob, blobCapacity, cursor, "|", o, n);
+                (void)put_string(blob, blobCapacity, cursor, items[k].c_str(), o, n);
+            }
+            row.enumLength = cursor - row.enumOffset;
         }
         // O id por último: se o blob encher, perde-se só a chave de tradução
         // (a UI cai no rótulo do motor), nunca o rótulo.
@@ -15466,7 +17591,7 @@ u32 Engine::query_effect_params(u64 layerId, u32 effectId, bridge::EffectParamRo
         if (is_time_remap_type(inst->type)) {
             const f64 compFps = comp->fps() > 0.0 ? comp->fps() : 30.0;
             if (i == 0) {
-                const f32 base = static_cast<f32>(l->source_frame(playback_.current()));
+                const f32 base = static_cast<f32>(l->source_frame(editing_frame_locked()));
                 const f32 frames = l->timeRemapEnabled ? l->timeRemap.value_or(local, base) : base;
                 row.value[0] = static_cast<f32>(frames / compFps);   // segundos da fonte
                 row.animated = l->timeRemap.keys.size() > 1 ? 1u : 0u;
@@ -15493,6 +17618,8 @@ u32 Engine::query_effect_specs(u32 typeId, bridge::EffectParamRow* out, u32 capa
         row.index = i;
         row.type = static_cast<u32>(spec.type);
         row.flags = spec.flags;
+        if (typeId == effect_type_id(effect_keys::kDeepGlow) && deep_glow_reference::hidden(nullptr, i))
+            row.flags |= kParamHidden;
         row.enumCount = spec.enumCount;
         row.minValue = spec.minValue;
         row.maxValue = spec.maxValue;
@@ -15526,6 +17653,7 @@ u32 Engine::query_effect_specs(u32 typeId, bridge::EffectParamRow* out, u32 capa
 bool Engine::set_effect_section_open(u64 layerId, u32 effectId, u32 section, bool open) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     EffectInstance* inst = l ? l->find_effect(EffectId{effectId, 0}) : nullptr;
@@ -15618,7 +17746,7 @@ void Engine::configure_playback_locked(const Composition* comp, i64 rawDuration)
     const bool keepEventCursor = bounded && playback_.mode() == PlaybackMode::Paused
         && pausedTimelineEventFrame_ > end && pausedTimelineEventSession_ == projectSession_
         && project_ && pausedTimelineEventComposition_ == project_->timeline().current()
-        && playback_.current().value == pausedTimelineEventFrame_
+        && editing_frame_locked().value == pausedTimelineEventFrame_
         && pausedTimelineEventFrame_ < comp->duration().value
         && std::any_of(comp->markers().begin(), comp->markers().end(), [&](const Marker& marker) {
             return marker.frame.value == pausedTimelineEventFrame_;
@@ -15630,7 +17758,14 @@ void Engine::configure_playback_locked(const Composition* comp, i64 rawDuration)
         : bounded ? std::max<i64>(1, end) : comp->duration().value});
     // Timeline do AE: a prévia toca e repete dentro da área de trabalho
     // (presa no que a reprodução alcança; nada além do fim configurado).
-    if (comp->has_work_area()) {
+    // 1.0.2: o Loop do painel Pre Render & Pre Export prende a reprodução no
+    // trecho escolhido (vence a área de trabalho enquanto ligado).
+    if (preRangeLoop_ && preRangeOut_ > preRangeIn_ && preRangeIn_ >= 0 && preRangeSession_ == projectSession_
+        && preRangeComposition_ == comp->id().pack()) {
+        const i64 limit = playback_.duration().value;
+        const i64 in = std::clamp<i64>(preRangeIn_, 0, std::max<i64>(0, limit - 1)), out = std::min(preRangeOut_, limit);
+        playback_.set_play_range(FrameIndex{in}, FrameIndex{out > in ? out : -1});
+    } else if (comp->has_work_area()) {
         const i64 limit = playback_.duration().value;
         const i64 in = std::min(comp->work_in(), limit - 1), out = std::min(comp->work_out(), limit);
         playback_.set_play_range(FrameIndex{in}, FrameIndex{out > in ? out : -1});
@@ -15685,8 +17820,66 @@ Status Engine::start_export(const ExportSettings& settings, const char* outputPa
     return result;
 }
 
+std::vector<Engine::ExportSourceIssue> Engine::export_source_issues() noexcept {
+    struct Source { u64 comp, layer; std::string name, path; };
+    std::vector<Source> sources;
+    {
+        std::lock_guard<std::mutex> lock(modelMutex_);
+        if (!project_) return {};
+        const auto& timeline = project_->timeline();
+        const auto root = timeline.current();
+        const auto reachable = project_->assets_reachable_from(root);
+        std::vector<CompositionId> pending{root};
+        std::vector<CompositionId> visited;
+        while (!pending.empty()) {
+            const auto id = pending.back(); pending.pop_back();
+            if (std::find(visited.begin(), visited.end(), id) != visited.end()) continue;
+            const auto* comp = timeline.composition(id);
+            if (!comp) continue;
+            visited.push_back(id);
+            comp->layers().for_each([&](LayerId lid, const Layer& layer) {
+                if (layer.guide) return;
+                const bool visual = layer.visible && !layer.trackHidden;
+                if (layer.kind == LayerKind::Composition && (visual || !layer.muted))
+                    pending.push_back(layer.nested.composition);
+                if (sources.size() >= 512 || std::find(reachable.begin(), reachable.end(), layer.source) == reachable.end()) return;
+                if (!(layer.kind == LayerKind::Image && visual) && !(layer.kind == LayerKind::Video && (visual || !layer.muted)) &&
+                    !(layer.kind == LayerKind::Audio && !layer.muted)) return;
+                if (layer.kind == LayerKind::Image && images_.contains(layer.source.pack())) return;
+                const auto* asset = project_->asset(layer.source);
+                if (!asset) return;
+                std::string path = resolve_asset_path(asset->sourcePath);
+                // Providers and recipes are checked by their own resolver during export.
+                if (path.find("://") != std::string::npos || path.rfind("aurea:", 0) == 0 ||
+                    path.rfind("aurea-seq:", 0) == 0) return;
+                sources.push_back({id.pack(), lid.pack(), layer.name, std::move(path)});
+            });
+        }
+    }
+    std::vector<ExportSourceIssue> issues;
+    std::unordered_map<std::string, u32> checked;
+    for (const auto& source : sources) {
+        const auto [it, inserted] = checked.try_emplace(source.path, 0);
+        if (inserted) {
+            try {
+                std::error_code ec;
+                const bool exists = !source.path.empty() &&
+                    std::filesystem::exists(std::filesystem::u8path(source.path), ec);
+                if (!exists && !ec) it->second = 1;
+                else {
+                    std::unique_ptr<std::FILE, decltype(&std::fclose)> file(fileio::open_file(source.path, "rb"), &std::fclose);
+                    if (!file || std::fgetc(file.get()) == EOF) it->second = 2;
+                }
+            } catch (...) { it->second = 2; }
+        }
+        if (it->second) issues.push_back({source.comp, source.layer, source.name, it->second == 1});
+    }
+    return issues;
+}
+
 Status Engine::start_export_checked(const ExportSettings& requested, const char* outputPath,
-                                  const ExportRestartGuard* restartGuard, const HyperExportOverride* hyper) noexcept {
+                                  const ExportRestartGuard* restartGuard, const HyperExportOverride* hyper,
+                                  const PreExportRequest* preExport) noexcept {
     // 0.5.2 (E4): a partida anterior que a tela abandonou (a plataforma não
     // voltou) ainda segura o lifecycle; esta não espera sem fim por ela.
     std::unique_lock<std::mutex> lifecycle(exportLifecycleMutex_, std::defer_lock);
@@ -15857,12 +18050,10 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         try { ctx->hyper = std::make_shared<const HyperExportOverride>(*hyper); }
         catch (...) { return Errc::OutOfMemory; }
     }
-    ctx->graphWanted = settings.aiUpscale != 0 || (hyper && !hyper->graph.empty());
+    ctx->graphWanted = hyper && !hyper->graph.empty();
     if (ctx->graphWanted) {
-        // Etapa com estado ou vizinhos: a passagem não retoma no meio (o
-        // upscale de IA embutido suaviza no tempo — o "off_temporal" de antes).
-        ctx->graphResumable = settings.aiUpscale == 0;
-        if (hyper) for (const hyper::StageDescriptor* d : hyper->graph) {
+        // Etapas com estado ou vizinhos precisam do histórico da passagem.
+        for (const hyper::StageDescriptor* d : hyper->graph) {
             auto probe = d && d->create ? d->create() : nullptr;
             if (!probe || probe->stateful() || probe->temporal_radius() > 0) ctx->graphResumable = false;
         }
@@ -15912,7 +18103,22 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         // Timeline do AE: "só a área de trabalho" congela a cópia aparada (o
         // documento congelado já sai com ela; o editor volta no fim do escopo).
         WorkAreaFreeze workArea;
-        if (exportWorkAreaOnly_.load(std::memory_order_relaxed) && comp->has_work_area()) {
+        if (preExport) {
+            // 1.0.2 pré-export: só o trecho do painel, pelo MESMO aparar da
+            // área de trabalho (a composição do editor volta no fim do escopo).
+            workArea.keep = comp->clone();
+            workArea.comp = comp;
+            const i64 duration = comp->duration().value;
+            const i64 out = std::clamp<i64>(preExport->out, 1, duration);
+            const i64 in = std::clamp<i64>(preExport->in, 0, out - 1);
+            if (in > 0 || out < duration) {
+                comp->set_work_area(in, out);
+                (void)trim_to_work_area_locked(*comp, false);
+            }
+            ctx->preExportId = preExport->id;
+            // O retrato do livro por trecho no instante do congelamento.
+            preExportSnapshot_ = editLedger_.capture(in, out);
+        } else if (exportWorkAreaOnly_.load(std::memory_order_relaxed) && comp->has_work_area()) {
             workArea.keep = comp->clone();
             workArea.comp = comp;
             (void)trim_to_work_area_locked(*comp, false);
@@ -15920,6 +18126,7 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         SaveOptions save; save.writeThumbnail = false;
         if (const Status saved = ProjectSerializer::encode(*project_, save, frozenBytes); !saved.ok()) return saved;
         frozenComposition = project_->timeline().current();
+        ctx->rotoProjectPath = project_->path();
         ctx->frozenImages = images_;
         ctx->frozenModels = models_;
         ctx->frozenHdris = hdris_;
@@ -15980,6 +18187,7 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         }, ctx->frozenProject, ctx->recovery, config_.enableExportRecovery, &retainedImages);
     if (!sourceStatus.ok()) return sourceStatus;
     if (!captured.ok()) return captured;
+    ctx->frozenProject->set_path(ctx->rotoProjectPath);
     if (ctx->cancelRequested.load(std::memory_order_acquire)) return Errc::Cancelled;
     {
         if (config_.enableExportRecovery) {
@@ -16043,7 +18251,7 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         ctx->diagnostic_stage(ExportDiagnostics::Lane::Session, ExportDiagnostics::Stage::AudioSnapshot);
         auto offlineAudio = OfflineAudioSnapshot::create(*comp, *ctx->frozenProject,
             ctx->audioCache.get(), &Engine::audio_path_resolver, this,
-            OfflineAudioSnapshot::kDefaultBlockBudget, &ctx->cancelRequested);
+            OfflineAudioSnapshot::kDefaultBlockBudget, &ctx->cancelRequested, &effectRegistry_);
         if (!offlineAudio.ok()) return offlineAudio.status();
         ctx->offlineAudio = std::move(*offlineAudio);
         ctx->audioSnap = ctx->offlineAudio->snapshot();
@@ -16056,31 +18264,8 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         return !(capLong > 0 && (std::max(w, h) > capLong || std::min(w, h) > capShort)) &&
                !(maxTex > 0 && std::max(w, h) > maxTex);
     };
-    if (!fitsDevice(ctx->width, ctx->height)) {
-        // 0.2.6: acima do teto do aparelho (32 bits fica em 1080p) ou da textura
-        // da GPU, o vídeo sai no MAIOR tamanho que cabe, com a mesma proporção,
-        // em vez de recusar ("resolução acima do que este aparelho exporta").
-        const u32 longSide = std::max(ctx->width, ctx->height), shortSide = std::min(ctx->width, ctx->height);
-        f64 scale = 1.0;
-        if (capLong > 0) scale = std::min(scale, static_cast<f64>(capLong) / longSide);
-        if (capShort > 0) scale = std::min(scale, static_cast<f64>(capShort) / shortSide);
-        if (maxTex > 0) scale = std::min(scale, static_cast<f64>(maxTex) / longSide);
-        const Composition* frozenComp = ctx->frozenProject
-            ? ctx->frozenProject->timeline().composition(ctx->recovery.composition) : nullptr;
-        u32 wantShort = static_cast<u32>(std::floor(shortSide * scale)) & ~1u;
-        ExportFrameSize reduced{};
-        while (frozenComp && wantShort >= 16) {
-            reduced = export_attempt_frame_size(frozenComp->width(), frozenComp->height(), wantShort, attemptPlan.align16);
-            if (reduced.width && reduced.height && fitsDevice(reduced.width, reduced.height)) break;
-            reduced = ExportFrameSize{};
-            wantShort -= 16;
-        }
-        if (!reduced.width || !reduced.height) return Status{Errc::NotSupported, "resolucao acima do que este aparelho exporta"};
-        AUREA_LOG_INFO("export: %ux%u acima do aparelho; saindo em %ux%u", ctx->width, ctx->height, reduced.width, reduced.height);
-        ctx->progress.flags |= kExportResolutionCapped;   // 0.3.2: a tela diz o tamanho que saiu
-        ctx->width = reduced.width;
-        ctx->height = reduced.height;
-    }
+    if (!fitsDevice(ctx->width, ctx->height))
+        return Status{Errc::NotSupported, "requested export dimensions exceed this device's capabilities"};
     ctx->outputWidth = ctx->width;
     ctx->outputHeight = ctx->height;
     if (hyper && !hyper->graph.empty()) {
@@ -16094,17 +18279,6 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         if (working > std::max<u64>(64ull << 20, caps_.memory_budget_bytes()))
             return Status{Errc::OutOfMemory, "memoria insuficiente para o Hyper nesta resolucao"};
         ctx->dither = false; // A rede não recebe o ruído da quantização.
-    } else if (settings.aiUpscale) {
-        // Keep the entire composition and the selected output exactly. Round the
-        // inference input to even dimensions, then shrink the full neural image.
-        const u32 scale = settings.aiUpscale;
-        ctx->width = ((ctx->outputWidth + scale * 2 - 1) / (scale * 2)) * 2;
-        ctx->height = ((ctx->outputHeight + scale * 2 - 1) / (scale * 2)) * 2;
-        const u64 working = static_cast<u64>(ctx->width) * ctx->height * 3 +
-                            static_cast<u64>(ctx->width * scale) * (ctx->height * scale) * 3 / 2 + (64ull << 20);
-        if (working > std::max<u64>(32ull << 20, caps_.memory_budget_bytes() / 2))
-            return Status{Errc::OutOfMemory, "memoria insuficiente para upscale nesta resolucao"};
-        ctx->dither = false; // Do not feed quantization noise to the neural network.
     }
 
     // "Preparando" das fontes. Cancelável a cada bloco; a mensagem anda com os
@@ -16199,21 +18373,37 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
     vc.fps = ctx->fps;
     vc.codec = settings.videoCodec;
     vc.validateBeforePublish = true;
+    vc.portableFrames = config_.usePortableCompositionExport && !preExport && !hyper;
+    vc.limitedMemory = vc.portableFrames && (kAddressSpace32 || low_memory_device());
+    ctx->portableComposition = vc.portableFrames;
+    ctx->limitedExportMemory = vc.limitedMemory;
     // A taxa vem da MESMA regra que a tela Exportar mostra (BitratePolicy):
     // 1080p30 Normal ≈ 8 Mbps, 4K30 ≈ 32 Mbps; Mbps manual só com teto. No
     // modo de segurança, o bitrate continua sendo o solicitado.
     // Omega adicionar (área 08, P1-9): `quality` 0..2 = fichas antigas; 20..100 = porcentagem.
     vc.bitrateBps = export_video_bitrate_bps_code(ctx->outputWidth, ctx->outputHeight, ctx->fps, vc.codec,
         settings.quality, settings.videoBitrateMbps);
-    vc.profile = ctx->safeMode > 0 ? kExportProfileBaseline : kExportProfileDefault;
-    vc.preferSoftware = ctx->safeMode >= 2;
+    // A escada muda o CAMINHO do encoder, nunca a qualidade primeiro: perfil
+    // de qualidade (H.264 High) em toda tentativa; a 1 só sai da Surface
+    // (VideoStreamConfig::avoidSurface), a 2 vai para o software.
+    vc.profile = kExportProfileDefault;
+    vc.avoidSurface = ctx->safeMode != 0;
+    vc.preferSoftware = vc.portableFrames ? ctx->safeMode >= 1 : ctx->safeMode >= 2;
+    // 1.0.6: no software o HEVC (kvazaar) leva minutos por segundo de vídeo num
+    // aparelho de entrada e a exportação "não termina"; o degrau 2 sai em H.264
+    // (openh264) com a MESMA taxa já calculada acima (ExportWatchdog.inl).
+    if (!vc.portableFrames && vc.preferSoftware && vc.codec == ExportCodec::HEVC) vc.codec = ExportCodec::H264;
     // CBR só quando pedido; o padrão é VBR com pico limitado no encoder.
     vc.rateMode = settings.rateMode == 0 ? 0u : 1u;
     vc.keyframeIntervalFrames = settings.keyframeIntervalFrames;
-    // surface-direct (EXPORT_SURFACE_DIRETO_2026-10-15.md): desligado por
-    // padrão; no Android também por debug.aurea.enc.direct=1 (CI/aparelho).
-    ctx->directSurface = vc.directSurface = (config_.enableDirectSurfaceExport ||
+    // surface-direct (EXPORT_SURFACE_DIRETO_2026-10-15.md): ligado por padrão
+    // em todo projeto, com ou sem efeitos (o quadro sai do MESMO render). Fora
+    // só o grafo Hyper (o quadro final vem da CPU, não do slot da
+    // GPU) e as tentativas de compatibilidade (sem Surface). debug.aurea.enc.direct=0
+    // desliga no aparelho; =1 liga mesmo com a config desligada.
+    ctx->directSurface = vc.directSurface = !vc.portableFrames && (config_.enableDirectSurfaceExport ||
             android_video::debug_flag("debug.aurea.enc.direct", nullptr)) &&
+        !android_video::debug_flag("debug.aurea.enc.direct", "0") && !vc.avoidSurface &&
         !ctx->graphWanted && gpu_ && gpu_->capabilities().externalMemoryHardwareBuffer;
     if (ctx->diagnostics) ctx->diagnostics->format({vc.width, vc.height, vc.bitrateBps,
         vc.profile, ctx->safeMode, vc.fps});
@@ -16241,7 +18431,7 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         const u64 effective[] = {
             settings.safeMode, static_cast<u64>(vc.codec), vc.width, vc.height, std::bit_cast<u64>(vc.fps),
             vc.bitrateBps, vc.profile, vc.preferSoftware ? 1u : 0u, vc.rateMode, vc.keyframeIntervalFrames,
-            vc.directSurface ? 1u : 0u, ctx->width, ctx->height, ctx->frames, std::bit_cast<u64>(ctx->compFps),
+            vc.directSurface ? 1u : 0u, vc.portableFrames ? 1u : 0u, ctx->width, ctx->height, ctx->frames, std::bit_cast<u64>(ctx->compFps),
             withAudio ? 1u : 0u, ac.sampleRate, ac.channels, ac.bitrateBps, ctx->dither ? 1u : 0u,
             ctx->attemptBlurCap, ctx->attemptGpuStep, ctx->recovery.dependencies.size(), ctx->recovery.uriSources.size(),
         };
@@ -16339,6 +18529,22 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
                           static_cast<unsigned long long>(sp.available >> 20));
             AUREA_LOG_WARN("export: %s", detail);
             return Status{Errc::StorageFull, detail};
+        }
+        // 0.5.3 (P0-10): a pasta de saída aceita arquivo? Com checkpoint o MP4 só
+        // abre na montagem: uma pasta que não existe (título com "/" no iOS) ou
+        // sem permissão custava o render inteiro e falhava no fim, sem nova
+        // tentativa. Agora falha aqui, antes de abrir encoder e GPU.
+        {
+            std::string probe;
+            probe.reserve(std::strlen(outputPath) + 16);
+            probe.append(outputPath).append(".aurea-probe");
+            std::FILE* f = fileio::open_file(probe, "wb");
+            if (!f) {
+                AUREA_LOG_WARN("export: a pasta de saida nao aceita arquivos (errno %d)", errno);
+                return Status{errno == ENOSPC ? Errc::StorageFull : Errc::IoError, "a pasta de saida do video nao aceita arquivos"};
+            }
+            std::fclose(f);
+            (void)fileio::remove_file(probe);
         }
         ctx->outputDir = dir;
     }
@@ -16559,18 +18765,27 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         // ignorava a tabela e usava 3 em todo celular: um aparelho de 4 GB
         // segurava um slot de leitura a mais do que a política dele manda.
         const u32 policyDepth = caps_.policy().exportPipelineDepth;
-        const u64 trackedBudget = DeviceCapabilities::process_budget_limit(
-            config_.memoryBudgetBytes ? config_.memoryBudgetBytes : caps_.memory_budget_bytes());
+        const u64 exportBudget = export_budget_bytes();   // 0.5.3 (P0-7): teto do aparelho + degrau de memória
+        const u64 trackedBudget = exportBudget;
         // Small envelopes cannot retain readback buffers for several full-HD
         // frames beside a large effect target. Serialize instead of changing
         // output dimensions or shutter samples.
-        const bool limitedBacking = config_.enableTrackedGpuAdmission && trackedBudget < (192ull << 20);
-        const u32 want = limitedBacking || config_.exportExecutionProfile == ExportExecutionProfile::HighQuality ? 1u
+        // 18/11/2026: o mesmo vale quando o orçamento não segura 6 quadros de
+        // composição (RGBA16F) nesta resolução — é o 4K num aparelho de 4 GB,
+        // que antes era cortado para 1080p (DeviceCapabilities::compute_budget).
+        const u64 compFrameBytes = static_cast<u64>(ctx->width) * ctx->height * 8ull;
+        const bool limitedDriverBudget = config_.enableTrackedGpuAdmission && !export_gpu_can_overlap_frames(
+            gpu_->memory_budget().largest_device_local_headroom(), ctx->width, ctx->height);
+        const bool limitedBacking = (config_.enableTrackedGpuAdmission && trackedBudget < (192ull << 20))
+            || limitedDriverBudget
+            || platformMemoryPressure_.load(std::memory_order_relaxed) >= 1.f
+            || (exportBudget && exportBudget < compFrameBytes * 6);
+        const u32 want = vc.limitedMemory || limitedBacking || config_.exportExecutionProfile == ExportExecutionProfile::HighQuality ? 1u
             : address_space::export_readback_slots(std::clamp<u32>(config_.exportPipelineDepth ? config_.exportPipelineDepth
                                                          : (policyDepth ? policyDepth : 3u), 1u, 4u));
         const u64 slotBytes = static_cast<u64>(ctx->width) * ctx->height * 3 / 2;
         ctx->queueByteLimit = config_.exportFrameQueueBudgetBytes ? config_.exportFrameQueueBudgetBytes
-            : std::min<u64>(64ull << 20, std::max<u64>(8ull << 20, caps_.memory_budget_bytes() / 8));
+            : std::min<u64>(64ull << 20, std::max<u64>(16ull << 20, exportBudget / 8));   // 16 MB: um quadro 4K NV12 sempre cabe
         const u32 boundedSlots = static_cast<u32>(std::min<u64>(want, ctx->queueByteLimit / slotBytes));
         if (!boundedSlots) { ctx->sink->abort(); return Status{Errc::BudgetExceeded, "um quadro nao cabe na fila de exportacao"}; }
         Status readbackFailure = OkStatus;
@@ -16661,7 +18876,7 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
     }
 
     ctx->withAudio = withAudio;
-    ctx->strictVerification = config_.strictExportVerification;
+    ctx->strictVerification = config_.strictExportVerification || vc.portableFrames;
     ctx->diagnostic_stage(ExportDiagnostics::Lane::Session, ExportDiagnostics::Stage::Render);
     ctx->progress.running = true;
     ctx->progress.framesTotal = ctx->frames;
@@ -16752,24 +18967,39 @@ Status Engine::retire_abandoned_export_locked(bool admitNewSession) noexcept {
         return session.imageMode || session.encoderExited;
     };
     usize retained = 0;
-    for (auto& retired : retiredExports_) {
-        if (!retired) continue;
-        if (exited(*retired)) {
-            // The flag is the worker's final access, after native codec close.
-            // Device generations prevent stale handles from touching a reset GPU.
-            release_offline_export(*retired, false);
-            if (!retired->deferredGpuCleanup && !retired->deferredSourceCleanup) retired.reset();
+    // A fonte presa na plataforma que acabou de voltar ainda está saindo (a
+    // thread de retirada do MediaManager fecha o decoder dela). A consulta
+    // instantânea via as duas sessões "presas" e recusava o export seguinte
+    // logo depois de a plataforma soltar — corrida que a prioridade das
+    // threads do export tornava frequente (ExportSourceStartupGpu.
+    // TwoRetiringSourcesBoundAdmissionAndReleaseAllowsRetry, 1 em 3). Com a
+    // quarentena cheia, a admissão dá a cada sessão até 250 ms para terminar a
+    // saída que já começou antes de recusar.
+    bool activeRetirement = false;
+    const auto sweep = [&](u64 graceNs) {
+        retained = 0;
+        for (auto& retired : retiredExports_) {
+            if (!retired) continue;
+            if (exited(*retired)) {
+                // The flag is the worker's final access, after native codec close.
+                // Device generations prevent stale handles from touching a reset GPU.
+                release_offline_export(*retired, false, graceNs);
+                if (!retired->deferredGpuCleanup && !retired->deferredSourceCleanup) retired.reset();
+            }
+            if (retired) ++retained;
         }
-        if (retired) ++retained;
-    }
-    const bool retiring = exportCtx_ && !exportCtx_->thread.joinable()
-        && (exportCtx_->abandoned_worker() || exportCtx_->deferredSourceCleanup);
-    if (retiring && exited(*exportCtx_)) {
-        release_offline_export(*exportCtx_, false);
-        if (!exportCtx_->deferredGpuCleanup && !exportCtx_->deferredSourceCleanup) exportCtx_.reset();
-    }
-    const bool activeRetirement = exportCtx_ && !exportCtx_->thread.joinable()
-        && (exportCtx_->abandoned_worker() || exportCtx_->deferredSourceCleanup);
+        const bool retiring = exportCtx_ && !exportCtx_->thread.joinable()
+            && (exportCtx_->abandoned_worker() || exportCtx_->deferredSourceCleanup);
+        if (retiring && exited(*exportCtx_)) {
+            release_offline_export(*exportCtx_, false, graceNs);
+            if (!exportCtx_->deferredGpuCleanup && !exportCtx_->deferredSourceCleanup) exportCtx_.reset();
+        }
+        activeRetirement = exportCtx_ && !exportCtx_->thread.joinable()
+            && (exportCtx_->abandoned_worker() || exportCtx_->deferredSourceCleanup);
+    };
+    sweep(1);
+    if (admitNewSession && retained + static_cast<usize>(activeRetirement) >= retiredExports_.size())
+        sweep(250'000'000ull);
     const usize held = retained + static_cast<usize>(activeRetirement);
     if (admitNewSession && held >= retiredExports_.size()) {
         // Preserve the previous progress/error. No third encoder or frame
@@ -16800,6 +19030,42 @@ Status Engine::wait_export_gpu(u64 gpuFrame) noexcept {
         const Status s = gpu_->wait_frame(gpuFrame, 100'000'000ull);
         if (s.ok() || s.code() != Errc::Timeout || monotonic_ns() >= deadline) return s;
     }
+}
+
+Status Engine::wait_export_gpu_work(ExportContext& ctx) noexcept {
+    ctx.diagnostic_stage(ExportDiagnostics::Lane::Producer, ExportDiagnostics::Stage::Readback);
+    if (!gpu_) return Status{Errc::InvalidState, "sem GPU"};
+    const u64 begin = monotonic_ns();
+    const u64 timeout = config_.exportGpuTimeoutMs
+        ? static_cast<u64>(config_.exportGpuTimeoutMs) * 1'000'000ull : kExportWorkerHangNs;
+    for (;;) {
+        if (ctx.cancelRequested.load(std::memory_order_acquire)
+            || (ctx.preRenderMode && preRenderCancel_.load(std::memory_order_acquire))) return Errc::Cancelled;
+        Status completedFailure;
+        const Status ready = gpu_->poll_export_work(&completedFailure);
+        if (ready.ok()) return completedFailure;
+        if (ready.code() != Errc::Timeout) return ready;
+        if (monotonic_ns() - begin >= timeout)
+            return Status{Errc::Timeout, "GPU sem resposta ao liberar memoria da exportacao"};
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+}
+
+Status Engine::trim_export_resources(ExportContext& ctx, u8 stage, u32 frame) noexcept {
+    std::lock_guard<std::mutex> renderLock(renderMutex_);
+    if (const Status ready = wait_export_gpu_work(ctx); !ready.ok()) return ready;
+    const u64 before = gpu_->memory_stats().usedBytes;
+    cancel_preview_graph_locked();
+    u32 textures = stage >= static_cast<u8>(TrimStage::OldRenderCache)
+        ? renderer_.trim_memory(stage, frameCounter_) : renderer_.release_preview_cache();
+    if (ctx.offline) textures += ctx.offline->compositor().trim_memory(stage, ~0ull);
+    if (const Status ready = wait_export_gpu_work(ctx); !ready.ok()) return ready;
+    const u64 after = gpu_->memory_stats().usedBytes;
+    const u64 freed = before > after ? before - after : 0;
+    memory_.note_trim_freed(static_cast<TrimStage>(stage), freed);
+    AUREA_LOG_INFO("export: aviso de memoria no quadro %u; renderizadores soltaram %u texturas (%llu KB)",
+                   frame, textures, static_cast<unsigned long long>(freed / 1024));
+    return OkStatus;
 }
 
 Status Engine::prepare_export_resources(ExportContext& ctx) noexcept {
@@ -16878,11 +19144,12 @@ Status Engine::prepare_export_resources(ExportContext& ctx) noexcept {
 Status Engine::initialize_offline_export(ExportContext& ctx) noexcept {
     ctx.resourceGpuGeneration = gpuGeneration_;
     ctx.offline = std::make_unique<OfflineFrameRenderer>();
-    const u64 renderBudget = address_space::export_render_budget(std::max<u64>(32ull << 20, caps_.memory_budget_bytes() / 2));
+    const u64 renderBudget = address_space::export_render_budget(std::max<u64>(32ull << 20, export_budget_bytes() / 2));
     if (const Status initialized = ctx.offline->initialize(*gpu_, effectRegistry_, config_.mediaFactory,
             &memory_, renderBudget, static_cast<u64>(config_.exportGpuTimeoutMs) * 1'000'000ull,
             &ctx.cancelRequested); !initialized.ok())
         return initialized;
+    if (ctx.portableComposition) ctx.offline->require_complete_video_frames();
     ctx.offline->set_software_decode(ctx.settings.softwareDecode);
     auto& offlineRenderer = ctx.offline->compositor();
     // Remover fundo: o export lê os recortes já analisados na prévia.
@@ -16902,7 +19169,14 @@ Status Engine::initialize_offline_export(ExportContext& ctx) noexcept {
     }
     if (low_memory_device()) {
         offlineRenderer.set_low_memory_device(true);
-        offlineRenderer.set_transient_allocation_limit(std::max<u64>(192ull << 20, process_budget_bytes()));
+        offlineRenderer.set_transient_allocation_limit(std::max<u64>(192ull << 20, export_budget_bytes()));
+#if defined(__APPLE__)
+        // 1.0.8 ("o export fecha o app" no iPhone de 4 GB): no iOS o jetsam
+        // mata o processo sem a alocação falhar, então a redução reativa do
+        // OfflineFrameRenderer nunca chega a rodar. Sombra 2048 e MSAA ≤ 2 já
+        // desde o primeiro quadro.
+        (void)offlineRenderer.reduce_export_scene_memory();
+#endif
     }
     offlineRenderer.set_model_lookup([](void* p, AssetId id) -> std::shared_ptr<const scene3d::SceneAsset> {
         const auto& c = *static_cast<ExportContext*>(p);
@@ -16956,9 +19230,18 @@ Status Engine::initialize_offline_export(ExportContext& ctx) noexcept {
     // Track each session's real CPU allocation until its deferred cleanup ends.
     const u64 originalBytesBefore = exportOriginalModelBytes_.load(std::memory_order_relaxed);
     bool modelFallback = false;
+    const auto measured = model_memory_hint({});
+    const bool pressure = platformMemoryPressure_.load(std::memory_order_relaxed) >= .85f;
+    // The preview and its decoder caches have already been released. Use a
+    // separate, measured export allowance, keeping most of the render budget
+    // available for GPU work and the encoder.
+    const u64 reserve = pressure ? 0 : std::min(export_budget_bytes() / 8, measured.availableBytes / 16);
+    const u64 originalRoom = ctx.frozenAssetBudget + reserve / 2;
+    u64 remaining = originalRoom;
     const Status originals = prepare_original_export_models(*ctx.frozenProject, ctx.recovery.composition,
-        ctx.frozenModels, ctx.frozenAssetBudget, model_memory_hint({}), gpu_->capabilities().maxTexture2D,
+        ctx.frozenModels, remaining, reserve / 2, measured, gpu_->capabilities().maxTexture2D,
         ctx.cancelRequested, exportOriginalModelBytes_, ctx.promotedOriginalModels, modelFallback);
+    ctx.frozenAssetBudget -= std::min(ctx.frozenAssetBudget, originalRoom - remaining);
     if (modelFallback) {
         std::lock_guard<std::mutex> pl(ctx.mutex);
         ctx.progress.flags |= kExportModelFallback;
@@ -16967,7 +19250,7 @@ Status Engine::initialize_offline_export(ExportContext& ctx) noexcept {
     return originals;
 }
 
-void Engine::release_offline_export(ExportContext& ctx, bool retainReadbacks) noexcept {
+void Engine::release_offline_export(ExportContext& ctx, bool retainReadbacks, u64 sourceGraceNs) noexcept {
     bool lostDevice = !gpu_ || gpu_->is_device_lost()
         || (ctx.resourceGpuGeneration && ctx.resourceGpuGeneration != gpuGeneration_)
         || (ctx.deferredGpuCleanup && ctx.deferredGpuGeneration != gpuGeneration_);
@@ -17025,7 +19308,7 @@ void Engine::release_offline_export(ExportContext& ctx, bool retainReadbacks) no
     // releases just queued above without another device-wide wait; no new GPU
     // submission is permitted between the full proof and this retirement.
     if (retirementFrame && gpu_ && !lostDevice) (void)gpu_->wait_frame(retirementFrame, 0);
-    if (ctx.offline && !ctx.offline->retire_sources()) {
+    if (ctx.offline && !ctx.offline->retire_sources(sourceGraceNs)) {
         // A platform opener/decoder may not honor cancellation. Publishing
         // failure/cancel must not join it. The session, callbacks and immutable
         // sources stay owned; next admission polls at most two quarantines.
@@ -17075,15 +19358,30 @@ Status Engine::render_export_frame(FrameIndex time, const OffscreenTarget& targe
             if (out > 0 && out < full) { settings.previewNumerator = out; settings.previewDenominator = full; }
         }
     }
-    const u64 begin = monotonic_ns();
     const Status result = c.offline->render(*c.frozenProject, c.recovery.composition, time, target,
         [](void* p, AssetId id) -> const ImagePixels* {
             const auto& ctx = *static_cast<ExportContext*>(p);
             if (const auto it = ctx.frozenImages.find(id.pack()); it != ctx.frozenImages.end()) return it->second.get();
             return nullptr;
         }, &c, settings, gpuFrame, c.preRenderMode ? &renderMutex_ : nullptr,
-        c.preRenderMode ? &preRenderCancel_ : nullptr);
-    c.renderNs.fetch_add(monotonic_ns() - begin, std::memory_order_relaxed);
+        c.preRenderMode ? &preRenderCancel_ : nullptr, c.diagnostics.get());
+    // 1.0.7.1: quadro que estourou o prazo da GPU: a próxima tentativa (o
+    // mesmo degrau, export_next_attempt) já sai um passe por envio.
+    if (result.code() == Errc::Timeout && !c.preRenderMode && gpu_ && gpu_->export_pass_budget() != 1)
+        gpu_->set_export_pass_split(true, 1);
+    const auto& measured = c.offline->last_measurements();
+    // Producer wall time: source condition waits are separate from prepare /
+    // recording. Readback includes explicit internal GPU waits here plus the
+    // final-frame fence/mapping measured later by deliver_oldest().
+    c.decodeNs.fetch_add(measured.mediaWaitNs, std::memory_order_relaxed);
+    c.renderNs.fetch_add(measured.prepareNs + measured.recordNs, std::memory_order_relaxed);
+    c.readNs.fetch_add(measured.fenceWaitNs, std::memory_order_relaxed);
+    if (settings.gpuTimers && measured.recordAttempts) {
+        const f64 cpuMs = static_cast<f64>(measured.prepareNs + measured.recordNs) * 1e-6;
+        if (c.profiledFrames == 0) c.firstFrameMs = cpuMs;
+        else c.recordMs += cpuMs;
+        ++c.profiledFrames;
+    }
     // 0.5.2 (E2): onde o render parou, em segundos da timeline (o degrau que
     // limita a taxa muda o índice do mesmo instante). A escada compara isso
     // entre tentativas para não refazer uma falha determinística.
@@ -17116,7 +19414,131 @@ Status Engine::render_export_frame(FrameIndex time, const OffscreenTarget& targe
     return c.frozenAssetStatus.ok() ? result : c.frozenAssetStatus;
 }
 
+
+// =============================================================================
+//  18/11/2026: o MIX do áudio do export numa thread própria, à frente do vídeo.
+//  Antes a thread do encoder mixava (decodificar as fontes, efeitos) o som de
+//  cada quadro entre um write_video e o próximo: o tempo do mix somava ao do
+//  encoder em todo quadro. Agora uma thread mixa até 2 s à frente, na MESMA
+//  sequência de pedaços de antes (limites de quadro, no máximo 4096 amostras),
+//  com o mesmo estado de efeitos — os bytes são os mesmos. O sink continua
+//  sendo chamado só pela thread do encoder (write_audio do pedaço já pronto).
+//  A espera do encoder pelo mix não bate o coração: o mixer bate quando anda
+//  (mix → encoderBeatNs), e um decoder de áudio preso ainda dispara o vigia.
+// =============================================================================
+struct Engine::ExportContext::AudioPremix {
+    struct Chunk { i64 start = 0; u32 n = 0; std::vector<i16> pcm; };
+    static constexpr i64 kAheadSamples = static_cast<i64>(audio::kMixRate) * 2;
+    static constexpr u32 kChunk = 4096;
+
+    ExportContext& ctx;
+    i64 total = 0;
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::deque<Chunk> ready;
+    i64 buffered = 0;
+    Status status = OkStatus;
+    bool stop = false, done = false;
+    std::thread thread;
+
+    explicit AudioPremix(ExportContext& c) noexcept : ctx(c) {}
+    ~AudioPremix() { shutdown(); }
+
+    bool start(i64 totalSamples) noexcept {
+        total = totalSamples;
+        thread = std::thread([this] { run(); });   // sem exceções (-fno-exceptions)
+        return true;
+    }
+    void shutdown() noexcept {
+        { std::lock_guard<std::mutex> lock(mutex); stop = true; }
+        wake.notify_all();
+        if (thread.joinable()) thread.join();
+    }
+    void fail(Status s) noexcept {
+        { std::lock_guard<std::mutex> lock(mutex); if (status.ok()) status = s; done = true; }
+        wake.notify_all();
+    }
+    void run() noexcept {
+        set_current_thread_name("aurea-export-aud");
+        set_current_thread_priority(ThreadPriority::Export);
+        std::vector<f32> mix;
+        mix.resize(static_cast<usize>(kChunk) * audio::kMixChannels);
+        i64 written = ctx.audioWritten;
+        for (u32 frame = ctx.startFrame; written < total; ++frame) {
+            const i64 until = std::min<i64>(total, audio::frame_to_sample(static_cast<i64>(frame) + 1, ctx.fps));
+            if (until <= written) continue;
+            // Uma fonte de blocos por quadro, como write_export_audio fazia.
+            OfflineAudioBlockSource blocks(*ctx.audioCache, ctx.cancelRequested, &ctx.encoderBeatNs);
+            while (written < until) {
+                {
+                    std::unique_lock<std::mutex> lock(mutex);
+                    wake.wait(lock, [&] { return stop || buffered < kAheadSamples; });
+                    if (stop) return;
+                }
+                if (ctx.cancelRequested.load(std::memory_order_acquire)) { fail(Errc::Cancelled); return; }
+                if (!ctx.offlineAudio) { fail(Errc::InvalidState); return; }
+                const u32 n = static_cast<u32>(std::min<i64>(kChunk, until - written));
+                blocks.begin_chunk();
+                const Status mixed = ctx.offlineAudio->mix(written, n, blocks, mix.data(),
+                    nullptr, &ctx.audioFx, &ctx.cancelRequested, &ctx.encoderBeatNs);
+                if (!blocks.status().ok()) { fail(blocks.status()); return; }
+                if (!mixed.ok()) { fail(mixed); return; }
+                Chunk chunk;
+                chunk.start = written;
+                chunk.n = n;
+                chunk.pcm.resize(static_cast<usize>(n) * audio::kMixChannels);
+                audio::to_pcm16(mix.data(), static_cast<usize>(n) * audio::kMixChannels, chunk.pcm.data());
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    ready.push_back(std::move(chunk));
+                    if (done) { wake.notify_all(); return; }
+                    buffered += n;
+                }
+                wake.notify_all();
+                written += n;
+            }
+        }
+        { std::lock_guard<std::mutex> lock(mutex); done = true; }
+        wake.notify_all();
+    }
+    /// Thread do encoder: o próximo pedaço pronto (espera o mixer, olhando o cancelar).
+    Status take(Chunk& out) noexcept {
+        std::unique_lock<std::mutex> lock(mutex);
+        for (;;) {
+            if (!ready.empty()) {
+                out = std::move(ready.front());
+                ready.pop_front();
+                buffered -= out.n;
+                lock.unlock();
+                wake.notify_all();
+                return OkStatus;
+            }
+            if (!status.ok()) return status;
+            if (done) return Status{Errc::InvalidState, "o mix do audio do export terminou antes do video"};
+            if (ctx.cancelRequested.load(std::memory_order_acquire)) return Errc::Cancelled;
+            wake.wait_for(lock, std::chrono::milliseconds(20));
+        }
+    }
+};
+
 Status Engine::write_export_audio(ExportContext& ctx, i64 untilSample) noexcept {
+    if (ctx.premix) {
+        // O som até `untilSample` já vem mixado (os pedaços terminam nos
+        // mesmos limites de quadro): só a entrega ao sink fica aqui.
+        while (ctx.audioWritten < untilSample) {
+            ctx.enter(ExportWorkerPhase::AudioMix);
+            ExportContext::AudioPremix::Chunk chunk;
+            if (const Status s = ctx.premix->take(chunk); !s.ok()) return s;
+            if (chunk.start != ctx.audioWritten || ctx.audioWritten + chunk.n > untilSample)
+                return Status{Errc::InvalidState, "pedaco de audio do export fora de ordem"};
+            ctx.enter(ExportWorkerPhase::AudioWrite);
+            if (ctx.cancelRequested.load(std::memory_order_acquire)) return Errc::Cancelled;
+            const i64 ptsUs = audio::sample_to_ns(ctx.audioWritten) / 1000;
+            if (const Status s = ctx.sink->write_audio(chunk.pcm.data(), chunk.n, ptsUs); !s.ok()) return s;
+            ctx.audioWritten += chunk.n;
+        }
+        return OkStatus;
+    }
     OfflineAudioBlockSource blocks(*ctx.audioCache, ctx.cancelRequested, &ctx.encoderBeatNs);
     constexpr u32 kChunk = 4096;
     ctx.audioMix.resize(static_cast<usize>(kChunk) * audio::kMixChannels);
@@ -17163,13 +19585,27 @@ void Engine::log_export_profile() noexcept {
         used += static_cast<usize>(w);
     }
     const f64 steady = ctx.profiledFrames > 1 ? ctx.recordMs / static_cast<f64>(ctx.profiledFrames - 1) : 0.0;
-    AUREA_LOG_INFO("export perfil: %u q %ux%u | 1o quadro %.0f ms de CPU, depois %.2f ms/q | GPU %.2f ms/q: %s",
-                   ctx.profiledFrames, ctx.width, ctx.height, ctx.firstFrameMs, steady, gpuTotal * kg, top);
+    if (ctx.gpuFrames) {
+        AUREA_LOG_INFO("export perfil: %u q %ux%u | CPU parede prepare+record: 1o %.0f ms, depois %.2f ms/q | GPU %.2f ms/q: %s",
+                       ctx.profiledFrames, ctx.width, ctx.height, ctx.firstFrameMs, steady, gpuTotal * kg, top);
+    } else {
+        AUREA_LOG_INFO("export perfil: %u q %ux%u | CPU parede prepare+record: 1o %.0f ms, depois %.2f ms/q | GPU indisponivel",
+                       ctx.profiledFrames, ctx.width, ctx.height, ctx.firstFrameMs, steady);
+    }
 }
+
+namespace {
+/// 1.0.7.1: passes por envio da fatia preventiva do export 3D (a reativa,
+/// depois de um quadro longo ou de um estouro, é 1).
+constexpr u32 kPreventiveExportPasses = 8;
+} // namespace
 
 void Engine::export_thread_main() noexcept {
     set_current_thread_name("aurea-export");
+    set_current_thread_priority(ThreadPriority::Export);   // 18/11/2026: ver export_encoder_main
     ExportContext& ctx = *exportCtx_;
+    PerformanceHintSession hint;
+    (void)hint.open_for_current_thread(static_cast<i64>(1e9 / std::max(1.0, ctx.fps)));
     ctx.producerBeatNs.store(monotonic_ns(), std::memory_order_release);
     ctx.producerBusy.store(true, std::memory_order_release);
     OffscreenTarget target;
@@ -17179,30 +19615,48 @@ void Engine::export_thread_main() noexcept {
     target.yPlane = ctx.y;
     target.uvPlane = ctx.uv;
     target.encodeDither = ctx.dither;
+    // The legacy scale flag now requests detail at the selected output size.
+    target.enhanceDetail = ctx.settings.aiUpscale != 0;
+
+    // 1.0.7.1 ("nem um cubo 3D exporta no celular"): projeto com 3D vai um
+    // passe por envio DESDE O 1º QUADRO. Antes a fatia só ligava depois de um
+    // quadro que fez a CPU esperar 400 ms (e só no Qualcomm): o 1º quadro 3D
+    // na qualidade final (sombra 4096, MSAA, AO, motion blur com camadas 2D
+    // em 3D, partículas ou pré-comps, que não vão em lotes) já passava do
+    // vigia do driver. A fatia não muda a imagem; volta ao que era no fim.
+    struct PassSplitRestore {
+        Engine* engine = nullptr;
+        bool restore = false;
+        ~PassSplitRestore() {
+            if (!restore) return;
+            std::lock_guard<std::mutex> rl(engine->renderMutex_);
+            // Um estouro neste export passou a 1 passe por envio: isso fica
+            // (a próxima tentativa precisa dele); só a prevenção volta.
+            if (engine->gpu_ && engine->gpu_->export_pass_budget() == kPreventiveExportPasses)
+                engine->gpu_->set_export_pass_split(false);
+        }
+    } passSplit{this};
+    {
+        bool has3d = false;
+        if (ctx.frozenProject) ctx.frozenProject->timeline().for_each_composition([&](CompositionId, const Composition& c) {
+            for (u32 i = 0; i < c.order().size() && !has3d; ++i) {
+                const Layer* l = c.layer(c.order().at(i));
+                has3d = l && (l->threeD || l->kind == LayerKind::Model3D);
+            }
+        });
+        std::lock_guard<std::mutex> rl(renderMutex_);
+        if (has3d && gpu_ && !gpu_->export_pass_split()) {
+            gpu_->set_export_pass_split(true, kPreventiveExportPasses);
+            passSplit.restore = gpu_->export_pass_split();
+        }
+    }
 
     ctx.startNs = monotonic_ns();
     ctx.encoder = std::thread([this] { export_encoder_main(); });
 
     // Quadros submetidos à GPU e ainda não entregues ao encoder, em ordem.
     std::deque<u32> inflight;
-    // Motion blur 3D (beta 2185): até 128 renders completos da cena por
-    // quadro. Até a 0.3.1 o tempo real de cada quadro ajustava amostras e
-    // sombra/MSAA no meio do export; o arquivo dependia da carga do aparelho
-    // (docs/diagnostico/export-engine-2.0.md, 1.2). 0.3.2: tetos fixos por
-    // aparelho e por degrau da escada; GPU que estoura o prazo falha a
-    // tentativa e a próxima já começa mais leve, com aviso.
-    if (ctx.offline && !ctx.preRenderMode) {
-        Renderer& compositor = ctx.offline->compositor();
-        // 0.2.7: cada amostra de motion blur 3D é a cena inteira. Teto por
-        // aparelho (fixo) e o teto do degrau da escada por cima. 0.3.2: o
-        // degrau de custo 3D também vem da escada e não muda no meio do export.
-        compositor.set_export_scene_blur_cap(kAddressSpace32 ? 8u : low_memory_device() ? 16u : 32u);
-        compositor.set_export_blur_hard_cap(ctx.attemptBlurCap);
-        compositor.set_export_gpu_step(ctx.attemptGpuStep);
-        (void)compositor.take_reductions();
-        if (ctx.attemptBlurCap || ctx.attemptGpuStep)
-            AUREA_LOG_INFO("export: degrau com motion blur ate %u amostra(s), custo 3D %u", ctx.attemptBlurCap, ctx.attemptGpuStep);
-    }
+    if (ctx.offline) (void)ctx.offline->compositor().take_reductions();
     auto cancelled = [&] { return ctx.cancelRequested.load(std::memory_order_acquire); };
     // Espera a GPU terminar o quadro mais antigo em voo e o passa ao encoder.
     const auto beatProducer = [&ctx]() noexcept { ctx.producerBeatNs.store(monotonic_ns(), std::memory_order_release); };
@@ -17217,7 +19671,24 @@ void Engine::export_thread_main() noexcept {
             // A dense 3D frame can legitimately take longer than five seconds
             // on a mobile/software GPU. Poll in cancellable slices; keep a
             // finite deadline for a hung driver without dropping this frame.
-            if (const Status s = wait_export_gpu(slot.gpuFrame); !s.ok()) return s;
+            if (const Status s = wait_export_gpu(slot.gpuFrame); !s.ok()) {
+                // 1.0.7.1: o quadro passou do prazo da GPU; a tentativa seguinte
+                // (o mesmo degrau) vai um passe por envio.
+                if (s.code() == Errc::Timeout && gpu_->export_pass_budget() != 1) gpu_->set_export_pass_split(true, 1);
+                return s;
+            }
+            // O quadro inteiro vai num envio só (a CPU já grava o próximo). No
+            // driver Qualcomm (KGSL), um envio acima de ~2 s reseta a GPU: quadro
+            // que fez a CPU esperar mais de 400 ms pela GPU passa o resto deste
+            // export a um passe por envio, antes de chegar perto do limite.
+            // 1.0.7.1: Mali, Xclipse, PowerVR e o Windows (TDR de 2 s) têm o
+            // mesmo tipo de vigia do driver; a proteção vale para todo fabricante.
+            if (gpu_->export_pass_budget() != 1
+                && monotonic_ns() - r0 > 400'000'000ull) {
+                AUREA_LOG_WARN("export: quadro %u esperou a GPU %.0f ms; um passe por envio (limite do driver)",
+                               slot.frame, static_cast<f64>(monotonic_ns() - r0) / 1e6);
+                gpu_->set_export_pass_split(true, 1);
+            }
             // Memória não coerente: invalida para a CPU ver o que a GPU
             // escreveu (o ponteiro é o mesmo; coerente = nada a fazer).
             void* py = nullptr;
@@ -17241,8 +19712,11 @@ void Engine::export_thread_main() noexcept {
     Status result = OkStatus;
     bool abandonedWorker = false;   ///< o worker do encoder travou na plataforma (ExportWatchdog.hpp)
     u32 previousAdmission = ctx.depth;
+    u64 driverBudgetSampleNs = 0;
+    std::optional<u64> driverHeadroom;
     // Checkpoint: os quadros antes de `startFrame` já estão no registro em GOPs
     // íntegros; o render (determinístico por tentativa) segue do seguinte.
+    bool serialAfterMemoryPressure = false;
     for (u32 i = ctx.startFrame; i < ctx.frames && result.ok(); ++i) {
         beatProducer();
         if (config_.testHoldExportProducer && i >= config_.testHoldExportProducerFrame)
@@ -17257,47 +19731,51 @@ void Engine::export_thread_main() noexcept {
             trim && ctx.offline && !ctx.preRenderMode) {
             while (!inflight.empty() && result.ok()) result = deliver_oldest();
             if (!result.ok()) break;
-            std::lock_guard<std::mutex> rl(renderMutex_);
-            if (gpu_) {
-                // 0.4.6: espera LIMITADA (o mesmo prazo e o cancelar do quadro):
-                // o wait_idle sem prazo segurava o renderMutex_ para sempre
-                // com o driver travado — fora de todo watchdog do export.
-                if (const u64 f = gpu_->last_submitted_frame(); f) result = wait_export_gpu(f);
-                if (result.ok()) gpu_->wait_idle();   // já ocioso: só cobre uploads imediatos
-                if (!result.ok()) break;
-                const u64 before = gpu_->memory_stats().usedBytes;
-                const u32 textures = ctx.offline->compositor().trim_memory(trim, ~0ull);
-                if (const u64 f = gpu_->last_submitted_frame(); f) result = wait_export_gpu(f);
-                if (result.ok()) gpu_->wait_idle();   // já ocioso: só cobre uploads imediatos
-                if (!result.ok()) break;
-                const u64 after = gpu_->memory_stats().usedBytes;
-                AUREA_LOG_INFO("export: aviso de memoria no quadro %u; renderizador do export soltou %u texturas (%llu KB)",
-                               i, textures, static_cast<unsigned long long>((before > after ? before - after : 0) / 1024));
-            }
+            result = trim_export_resources(ctx, trim, i);
+            if (!result.ok()) break;
         }
-        // Calor (§37): um quadro em voo só — menos CPU e GPU ao mesmo tempo.
-        // Resolução, fps, efeitos e amostras NÃO mudam.
-        const bool hot = thermalDegrade_.load(std::memory_order_acquire);
-        u32 allowed = ctx.scheduler.admission_limit(memory_.pressure(), monotonic_ns() < osMemoryWarningUntilNs_.load(std::memory_order_acquire),
-                                                    hot, monotonic_ns());
-        if (ctx.queue && config_.enableTrackedGpuAdmission) {
+        // Calor CRÍTICO (§37): um quadro em voo só — menos CPU e GPU ao mesmo
+        // tempo. Resolução, fps, efeitos e amostras NÃO mudam. Morno/quente
+        // (Serious, throttling) não serializa mais: o sistema já baixou o clock.
+        const bool hot = exportThermalSerial_.load(std::memory_order_acquire);
+        const f32 pressure = std::max(memory_.pressure(), platformMemoryPressure_.load(std::memory_order_relaxed));
+        const u64 now = monotonic_ns();
+        u32 allowed = ctx.scheduler.admission_limit(pressure, now < osMemoryWarningUntilNs_.load(std::memory_order_acquire),
+                                                    hot, now);
+        if (serialAfterMemoryPressure) allowed = 1;
+        if (allowed > 1 && ctx.queue && config_.enableTrackedGpuAdmission) {
             // Reclaim completed uploads before admitting another expensive
             // scene. This changes concurrency, never shadows/blur or pixels.
             const auto residency = gpu_->memory_stats();
-            const u64 budget = DeviceCapabilities::process_budget_limit(
-                config_.memoryBudgetBytes ? config_.memoryBudgetBytes : caps_.memory_budget_bytes());
-            if (std::max(residency.usedBytes, residency.reservedBytes) > budget * 3 / 4) {
+            const u64 budget = export_budget_bytes();   // 0.5.3 (P0-7)
+            // 18/11/2026: só ACIMA do orçamento (antes 3/4): o orçamento já é a
+            // fatia segura do aparelho, e a fila cheia é o que deixa a GPU e o
+            // encoder trabalhando juntos.
+            if (std::max(residency.usedBytes, residency.reservedBytes) > budget) {
                 if (allowed != 1 && previousAdmission != 1)
-                    AUREA_LOG_INFO("export: residencia da GPU %llu/%llu MB (usado/reservado) acima de 3/4 de %llu MB",
+                    AUREA_LOG_INFO("export: residencia da GPU %llu/%llu MB (usado/reservado) acima de %llu MB",
                                    static_cast<unsigned long long>(residency.usedBytes >> 20),
                                    static_cast<unsigned long long>(residency.reservedBytes >> 20),
                                    static_cast<unsigned long long>(budget >> 20));
                 allowed = 1;
             }
+            if (allowed > 1) {
+                const u64 now = monotonic_ns();
+                if (!driverBudgetSampleNs || now - driverBudgetSampleNs >= kExportGpuBudgetSampleIntervalNs) {
+                    driverHeadroom = gpu_->memory_budget().largest_device_local_headroom();
+                    driverBudgetSampleNs = now;
+                }
+                if (!export_gpu_can_overlap_frames(driverHeadroom, ctx.width, ctx.height)) {
+                    if (previousAdmission != 1)
+                        AUREA_LOG_INFO("export: %llu MB disponiveis em um heap local da GPU, fila serial",
+                            static_cast<unsigned long long>(driverHeadroom.value_or(0) >> 20));
+                    allowed = 1;
+                }
+            }
         }
         if (allowed != previousAdmission) {
             AUREA_LOG_INFO("export: scheduler permite %u quadros em voo (pressao %.2f, qualidade igual)",
-                           allowed, static_cast<double>(memory_.pressure()));
+                           allowed, static_cast<double>(pressure));
             previousAdmission = allowed;
             std::lock_guard<std::mutex> pl(ctx.mutex);
             ctx.progress.pipelineDepth = allowed;
@@ -17343,7 +19821,20 @@ void Engine::export_thread_main() noexcept {
         if (!plan.ok()) { result = plan.status(); break; }
         const u64 renderStarted = monotonic_ns();
         if (i == ctx.startFrame) ctx.first_frame_stage("primeiro quadro: decodificando fontes e preparando shaders");
+        const f64 previousFailureTime = ctx.failedAt;
         result = render_export_frame(plan->compositionFrame, target, slot.gpuFrame);
+        if (!serialAfterMemoryPressure && ctx.offline && !ctx.preRenderMode &&
+            export_failure_reason(ExportStage::Render, result.code()) == ExportFailure::GpuMemory) {
+            // Finish earlier frames before retrying this slot. The local
+            // renderer cannot reclaim their in-flight leases or preview caches.
+            serialAfterMemoryPressure = true;
+            AUREA_LOG_WARN("export: repetindo quadro %u apos liberar caches e serializar a fila", i);
+            result = OkStatus;
+            while (!inflight.empty() && result.ok()) result = deliver_oldest();
+            if (result.ok()) result = trim_export_resources(ctx, static_cast<u8>(TrimStage::Temporaries), i);
+            if (result.ok()) result = render_export_frame(plan->compositionFrame, target, slot.gpuFrame);
+            if (result.ok()) ctx.failedAt = previousFailureTime;
+        }
         if (ctx.queue && (i == ctx.startFrame || i + 1 == ctx.frames || (i + 1) % 300 == 0 || !result.ok()))
             AUREA_LOG_INFO("export-ffmpeg frame=%u pts_us=%lld phase=render timestamp_ns=%llu duration_ns=%llu result=%d",
             i, static_cast<long long>(plan->ptsUs), static_cast<unsigned long long>(monotonic_ns()),
@@ -17351,6 +19842,7 @@ void Engine::export_thread_main() noexcept {
         if (!result.ok()) break;
         slot.submitNs = renderStarted;
         slot.renderCpuNs = monotonic_ns() - renderStarted;
+        hint.report(static_cast<i64>(slot.renderCpuNs));
         inflight.push_back(si);
     }
     // Fim da timeline: entrega o que ainda está na GPU.
@@ -17455,6 +19947,16 @@ void Engine::export_thread_main() noexcept {
     // menos um GOP novo (até kMaxFailureResumes vezes); uma sessão retomada
     // que falhou no encoder sem gravar nada (o encoder pode não reproduzir o
     // fluxo do registro) descarta o checkpoint e refaz a tentativa do zero.
+    // 0.5.3 (P0-9): o app foi para o segundo plano no meio de um quadro. No iOS a
+    // GPU deixa de aceitar trabalho e o erro do Metal (InvalidState/Render) podia
+    // chegar antes do cancelamento: a sessão terminava como falha e a escada descia
+    // para 720p em vez de pausar. Com a marca de suspensão posta, a falha é a pausa
+    // (o checkpoint fica; a volta ao app continua do último GOP).
+    if (!result.ok() && result.code() != Errc::Cancelled && !abandonedWorker &&
+        !ctx.producerAbandoned.load(std::memory_order_acquire) && exportSuspendCancel_.load(std::memory_order_acquire)) {
+        AUREA_LOG_WARN("export: falha durante a suspensao do app (%s); tratada como pausa", resultDetail);
+        result = Status{Errc::Cancelled, resultDetail};
+    }
     const bool suspendedExport = result.code() == Errc::Cancelled && exportSuspendCancel_.load(std::memory_order_acquire);
     const bool userCancelled = result.code() == Errc::Cancelled && !suspendedExport;
     bool resumable = false;
@@ -17577,28 +20079,16 @@ void Engine::export_encoder_hyper_loop(ExportContext& ctx) noexcept {
           ctx.set_encoder_status(st); ctx.encoderFailed = true; ctx.stop = true; }
         ctx.qCv.notify_all();
     };
-    std::vector<const hyper::StageDescriptor*> stages;
-    hyper::Recipe recipe;
-    hyper::DeviceProfile profile = ctx.hyper ? ctx.hyper->profile : hyper_cached_profile();
-    if (ctx.hyper && !ctx.hyper->graph.empty()) {
-        stages = ctx.hyper->graph;
-        recipe = ctx.hyper->graphRecipe;
-    } else {
-        // ExportSettings::aiUpscale: Hyper Upscale Anime no caminho Max (o
-        // Real-ESRGAN da 0.1.4, tile 128 — o mesmo do export de antes).
-        recipe.upscale = ctx.settings.aiUpscale == 4 ? 4u : 2u;
-        recipe.upscaleMode = hyper::UpscaleMode::Anime;
-        recipe.path = hyper::Path::Max;
-        const auto& reg = hyper::stage_registry();
-        const hyper::StageDescriptor* d = reg.find(hyper::StageKind::Upscale, hyper::Path::Max,
-                                                   static_cast<i32>(hyper::UpscaleMode::Anime), profile);
-        if (!d) d = reg.find(hyper::StageKind::Upscale, hyper::Path::Lite, static_cast<i32>(hyper::UpscaleMode::Anime), profile);
-        if (!d) { failWith(Status{Errc::NotSupported, "upscale de IA indisponivel neste aparelho"}); return; }
-        stages.push_back(d);
+    if (!ctx.hyper || ctx.hyper->graph.empty()) {
+        failWith(Errc::InvalidState);
+        return;
     }
+    const auto& stages = ctx.hyper->graph;
+    const auto& recipe = ctx.hyper->graphRecipe;
+    const auto& profile = ctx.hyper->profile;
     hyper::HyperGraph graph;
     ctx.enter(ExportWorkerPhase::Upscale);
-    // Pesos e preparo das etapas também ficam neste worker.
+    // O preparo das etapas também fica neste worker.
     const hyper::StageFormat in{ctx.width, ctx.height, ctx.fps};
     const Status started = graph.start(profile, recipe, stages, in, ctx.outputWidth, ctx.outputHeight, &ctx.cancelRequested,
         [](void* p) noexcept { static_cast<ExportContext*>(p)->beat(); }, &ctx);
@@ -17659,7 +20149,7 @@ void Engine::export_encoder_hyper_loop(ExportContext& ctx) noexcept {
         ctx.progress.encodeMs = static_cast<f32>(ctx.writeNs.load(std::memory_order_relaxed) * k);
         ctx.progress.audioMs = static_cast<f32>(ctx.audioNs.load(std::memory_order_relaxed) * k);
         ctx.progress.fps = elapsed > 0.0 ? static_cast<f32>(doneHere / elapsed) : 0.0f;
-        ctx.progress.etaSeconds = ctx.progress.fps > 0.0f ? static_cast<u32>((ctx.frames - written) / ctx.progress.fps) : 0;
+        ctx.rate.observe(written, monotonic_ns());
         return OkStatus;
     };
     // A mensagem da IA ("IA: quadro/total · %", lida pelas telas) enquanto o
@@ -17767,7 +20257,13 @@ void Engine::export_encoder_hyper_loop(ExportContext& ctx) noexcept {
 
 void Engine::export_encoder_main() noexcept {
     set_current_thread_name("aurea-export-enc");
+    // 18/11/2026: o aparelho inteiro para o export — prioridade alta (Android
+    // nice -8, iOS userInitiated) e a dica de desempenho do sistema (Android
+    // 13+): o escalonador sobe o clock da CPU para o quadro caber no tempo alvo.
+    set_current_thread_priority(ThreadPriority::Export);
     ExportContext& ctx = *exportCtx_;
+    PerformanceHintSession hint;
+    (void)hint.open_for_current_thread(static_cast<i64>(1e9 / std::max(1.0, ctx.fps)));
     ctx.beat();
     // Saída do worker (qualquer `return` abaixo): ELE fecha o arquivo (finish)
     // ou o aborta — toda chamada ao sink fica nesta thread, e o produtor só
@@ -17841,7 +20337,9 @@ void Engine::export_encoder_main() noexcept {
                         c.validatedFrames.store(0, std::memory_order_relaxed);
                         expected.validatedFrames = &c.validatedFrames;
                         expected.strict = c.strictVerification;
-                        expected.decodeThreads = c.safeMode ? 2 : 4;
+                        // Todos os núcleos (até 8) na validação: o render já acabou.
+                        expected.decodeThreads = c.limitedExportMemory || c.safeMode ? 2
+                            : static_cast<int>(std::clamp(std::thread::hardware_concurrency(), 2u, c.portableComposition ? 4u : 8u));
                         if (fin.ok()) fin = c.sink->validate_output(expected);
                         if (c.abandoned_worker()) { retiredExit(); return; }
                         if (const char* warned = c.sink->validation_warnings(); fin.ok() && warned && *warned)
@@ -17874,11 +20372,23 @@ void Engine::export_encoder_main() noexcept {
             }
         }
     } workerExit{*this, ctx};
-    // AureaHyper: upscale de IA (aiUpscale) e as etapas Lite/Max do job — o
+    // AureaHyper: etapas Lite/Max do job — o
     // grafo (hyper/HyperGraph.hpp) entre o readback e o sink, nesta thread.
     if (ctx.graphWanted) {
         export_encoder_hyper_loop(ctx);
         return;
+    }
+    // Mix do áudio à frente, numa thread própria (ExportContext::AudioPremix).
+    // Sai ANTES do workerExit: a montagem do registro mixa de novo na hora.
+    ExportContext::AudioPremix premix(ctx);
+    struct PremixLink {
+        ExportContext& c;
+        ExportContext::AudioPremix& p;
+        ~PremixLink() { c.premix = nullptr; p.shutdown(); }
+    } premixLink{ctx, premix};
+    if (ctx.audioSnap && ctx.offlineAudio && ctx.audioCache && (ctx.packetLogPath.empty() || ctx.startFrame == 0)) {
+        const i64 totalSamples = audio::frame_to_sample(static_cast<i64>(ctx.frames), ctx.fps);
+        if (ctx.audioWritten < totalSamples && premix.start(totalSamples)) ctx.premix = &premix;
     }
     u32 sinceLog = 0;
     u64 logWrite = 0, logRead = 0, logRender = 0, logDecode = 0;
@@ -17946,6 +20456,7 @@ void Engine::export_encoder_main() noexcept {
             ctx.audioNs.fetch_add(monotonic_ns() - w1, std::memory_order_relaxed);
         }
         ctx.leave();
+        hint.report(static_cast<i64>(monotonic_ns() - w0));
         if (ctx.queue) {
             if (s.ok()) { if (!slotReleased) s = ctx.queue->encoded(si, i); }
             else ctx.queue->fail(s);
@@ -18026,38 +20537,39 @@ void Engine::export_encoder_main() noexcept {
         ctx.progress.encodeMs = static_cast<f32>(ctx.writeNs.load(std::memory_order_relaxed) * k);
         ctx.progress.audioMs = static_cast<f32>(ctx.audioNs.load(std::memory_order_relaxed) * k);
         ctx.progress.fps = elapsed > 0.0 ? static_cast<f32>(doneHere / elapsed) : 0.0f;
-        ctx.progress.etaSeconds = ctx.progress.fps > 0.0f
-                                ? static_cast<u32>((ctx.frames - done) / ctx.progress.fps) : 0;
+        ctx.rate.observe(done, monotonic_ns());
     }
 }
 
 Engine::ExportResumeCandidate Engine::export_resume_candidate(const ExportSettings& requested) noexcept {
     ExportResumeCandidate out;
-    if (!config_.enableResumableExport || requested.aiUpscale) return out;
-    std::vector<u8> bytes;
-    CompositionId composition{};
-    {
-        std::lock_guard<std::mutex> lock(modelMutex_);
-        if (!project_) return out;
-        drain_commands_locked();
-        // A mesma cópia aparada da partida (a chave do pedido tem de bater).
-        WorkAreaFreeze workArea;
-        if (Composition* comp = current_composition();
-            comp && exportWorkAreaOnly_.load(std::memory_order_relaxed) && comp->has_work_area()) {
-            workArea.keep = comp->clone();
-            workArea.comp = comp;
-            (void)trim_to_work_area_locked(*comp, false);
-        }
-        SaveOptions save; save.writeThumbnail = false;
-        if (!ProjectSerializer::encode(*project_, save, bytes).ok()) return out;
-        composition = project_->timeline().current();
-    }
-    // A mesma conta da partida (start_export_checked), fora do lock do modelo.
-    ExportSettings asked = requested;
-    asked.safeMode = 0;
-    const u64 requestKey = export_checkpoint::request_key(export_checkpoint::project_key(bytes), composition, asked);
+    if (!config_.enableResumableExport) return out;
     const std::string dir = export_checkpoint::directory(config_.exportTemporaryDirectory, config_.cacheDirectory, {});
-    const export_checkpoint::Candidate found = export_checkpoint::find_candidate(dir, requestKey);
+    // Sem manifesto na pasta, não serializa o projeto nem disputa modelMutex_.
+    const export_checkpoint::Candidate found = export_checkpoint::find_candidate(dir, [this, &requested]() -> u64 {
+        std::vector<u8> bytes;
+        CompositionId composition{};
+        {
+            std::lock_guard<std::mutex> lock(modelMutex_);
+            if (!project_) return 0;
+            drain_commands_locked();
+            // A mesma cópia aparada da partida (a chave do pedido tem de bater).
+            WorkAreaFreeze workArea;
+            if (Composition* comp = current_composition();
+                comp && exportWorkAreaOnly_.load(std::memory_order_relaxed) && comp->has_work_area()) {
+                workArea.keep = comp->clone();
+                workArea.comp = comp;
+                (void)trim_to_work_area_locked(*comp, false);
+            }
+            SaveOptions save; save.writeThumbnail = false;
+            if (!ProjectSerializer::encode(*project_, save, bytes).ok()) return 0;
+            composition = project_->timeline().current();
+        }
+        // A mesma conta da partida, fora do lock do modelo.
+        ExportSettings asked = requested;
+        asked.safeMode = 0;
+        return export_checkpoint::request_key(export_checkpoint::project_key(bytes), composition, asked);
+    });
     if (!found.valid) return out;
     out.valid = true;
     out.resumeFrame = found.resumeFrame;
@@ -18149,6 +20661,7 @@ Engine::ExportProgress Engine::export_progress() const noexcept {
         }
     }
     ExportProgress p = exportCtx_->progress;
+    p.etaSeconds = p.running ? exportCtx_->rate.estimate(p.framesTotal, monotonic_ns()) : 0;
     // Export retomável: a montagem do MP4 a partir do registro (pacotes de
     // vídeo + áudio do começo) anda quadro a quadro; mesma regra do "validando".
     if (p.running && ((p.flags & kExportPhaseMask) >> kExportPhaseShift) == static_cast<u32>(ExportPhase::Finalizing)) {
@@ -18162,11 +20675,31 @@ Engine::ExportProgress Engine::export_progress() const noexcept {
         if (const u64 n = exportCtx_->validatedFrames.load(std::memory_order_relaxed))
             std::snprintf(p.message, sizeof(p.message), "validando %llu/%u", static_cast<unsigned long long>(n), p.framesTotal);
     }
+    // 0.5.3 (P0-3): finalizando / montando / validando sem contador novo (o AAC do
+    // áudio inteiro, o trailer do MP4, a abertura da validação): a mensagem leva
+    // o segundo da última batida do worker. Ela muda enquanto o trabalho anda
+    // (toda escrita/leitura do sink bate) e para quando ele trava — o vigia das
+    // telas (180 s sem mudança) não cancela mais um vídeo pronto nos 100%. A
+    // mensagem é diagnóstico; a tela só a mostra crua numa falha.
+    if (p.running) {
+        const u32 phase = (p.flags & kExportPhaseMask) >> kExportPhaseShift;
+        if (phase == static_cast<u32>(ExportPhase::Finalizing) || phase == static_cast<u32>(ExportPhase::Validating)) {
+            const u64 beat = exportCtx_->encoderBeatNs.load(std::memory_order_acquire);
+            const usize used = std::strlen(p.message);
+            if (beat && used + 24 < sizeof(p.message))
+                std::snprintf(p.message + used, sizeof(p.message) - used, " ~%llu", static_cast<unsigned long long>(beat / 1'000'000'000ull));
+        }
+    }
     return p;
     }();
     // Job Hyper: entre passagens (e na análise do Stable) o export "não
     // terminou" para as telas; o resultado final é o do job.
     hyper_overlay_progress(progress);
+    if (progress.running) {
+        std::unique_lock lock(exportDiagnosticsMutex_, std::try_to_lock);
+        if (lock.owns_lock() && exportDiagnostics_ && exportDiagnostics_->waiting_for_decode())
+            progress.flags |= kExportWaitingForDecode;
+    }
     return progress;
 }
 
@@ -18225,18 +20758,17 @@ Status Engine::export_too_long_status() noexcept {
     return Status{Errc::NotSupported, "duracao acima de 3 h: apare o projeto ao conteudo antes de exportar"};
 }
 
-void Engine::invalidate_prerender(i32 error) noexcept {
+void Engine::invalidate_prerender(i32 error, u64 expectedToken, u64 expectedGeneration) noexcept {
+    // Invalidation from a reader or worker belongs to its cache session.
+    std::scoped_lock locks(preRenderStateMutex_, exportContextMutex_);
+    if (expectedToken && preRenderToken_.load(std::memory_order_acquire) != expectedToken) return;
+    if (expectedGeneration && preRenderGeneration_.load(std::memory_order_acquire) != expectedGeneration) return;
     if (!preRenderActive_.exchange(false, std::memory_order_acq_rel)) return;
     preRenderCancel_.store(true, std::memory_order_release);
     preRenderToken_.store(0, std::memory_order_release);
     preRenderCache_->invalidate();
-    {
-        std::lock_guard lock(preRenderStateMutex_);
-        preRenderProgress_.running = preRenderProgress_.complete = false;
-        preRenderProgress_.error = error;
-    }
-    // Short context lock only; never join the producer or remove files here.
-    std::lock_guard context(exportContextMutex_);
+    preRenderProgress_.running = preRenderProgress_.complete = false;
+    preRenderProgress_.error = error;
     if (preRenderStartupCancel_) preRenderStartupCancel_->store(true, std::memory_order_release);
     if (exportCtx_ && exportCtx_->preRenderMode) exportCtx_->cancelRequested.store(true, std::memory_order_release);
 }
@@ -18268,7 +20800,12 @@ Status Engine::await_cancelled_prerender_worker(u64 deadlineNs, bool forExport) 
 
 u32 Engine::bump_model_revision_locked() noexcept {
     const u32 before=modelRevision_.fetch_add(1, std::memory_order_acq_rel);
-    invalidate_prerender();
+    // 1.0.2: a edição vai para o livro por trecho; o PreRender só sai quando
+    // nenhum quadro dele continua valendo (note_model_edit_locked).
+    if (pendingEditScoped_) editLedger_.touch(pendingEditFrom_, pendingEditTo_);
+    else editLedger_.touch_all();
+    pendingEditScoped_ = false;
+    note_model_edit_locked();
     return before;
 }
 
@@ -18279,8 +20816,9 @@ bool Engine::prerender_valid_locked() noexcept {
     {
         std::lock_guard lock(preRenderStateMutex_);
         matches = project_ && preRenderKey_.projectSession == projectSession_
-            && preRenderKey_.composition == project_->timeline().current().pack()
-            && preRenderKey_.modelRevision == modelRevision_.load(std::memory_order_acquire);
+            && (preRenderGroup_ || preRenderKey_.composition == project_->timeline().current().pack())
+            && project_->timeline().composition(CompositionId::unpack(preRenderKey_.composition))
+            && preRenderKey_.modelRevision == preview_cache_revision();   // 0.5.3: revisão da prévia
     }
     if (!matches) invalidate_prerender();
     return matches;
@@ -18294,23 +20832,70 @@ void Engine::clear_prerender_gpu_locked() noexcept {
     std::vector<u16>().swap(preRenderUpload_);
 }
 
-Status Engine::start_prerender(i32 direction) noexcept {
+Result<i32> Engine::prerender_texture_locked(u64 token, i64 frame, const u16*& pixels) noexcept {
+    pixels = nullptr;
+    for (i32 i = 0; i < static_cast<i32>(preRenderTextures_.size()); ++i) {
+        const auto& slot = preRenderTextures_[i];
+        if (slot.texture.valid() && slot.token == token && slot.time == frame) return i;
+    }
+    const i64 index = frame - preRenderFirstFrame_.load(std::memory_order_acquire);
+    if (index < 0 || static_cast<u64>(index) >= preRenderCache_->stats().framesTotal) return Status{Errc::NotFound};
+    for (i32 i = 0; i < static_cast<i32>(preRenderTextures_.size()); ++i) {
+        auto& slot = preRenderTextures_[i];
+        if (slot.texture.valid() && !gpu_->wait_frame(slot.gpuFrame, 0).ok()) continue;
+        const Status ready = preRenderCache_->take(token, static_cast<u64>(index), preRenderUpload_);
+        if (!ready.ok()) return ready;
+        PreRenderCache::Key key;
+        { std::lock_guard state(preRenderStateMutex_); key = preRenderKey_; }
+        if (slot.texture.valid()) {
+            const auto desc = gpu_->texture_desc(slot.texture);
+            if (desc.width != key.width || desc.height != key.height) {
+                gpu_->destroy_texture(slot.texture);
+                slot.texture = {};
+            }
+        }
+        if (!slot.texture.valid()) {
+            TextureDesc desc;
+            desc.width = key.width; desc.height = key.height;
+            desc.format = SurfaceFormat::RGBA16F;
+            desc.sampled = true; desc.transferDst = true;
+            desc.debugName = "prerender-540p";
+            auto texture = gpu_->create_texture(desc);
+            if (!texture.ok()) return texture.status();
+            slot.texture = *texture;
+        }
+        // Publish identity only after the ordinary frame upload was submitted.
+        slot.generation = gpuGeneration_; slot.token = token; slot.time = -1;
+        pixels = preRenderUpload_.data();
+        return i;
+    }
+    return Status{Errc::Busy};
+}
+
+Status Engine::start_prerender(i32 direction, u64 groupLayer) noexcept {
     if (direction != 1 && direction != -1) return Errc::InvalidArgument;
     if (config_.cacheDirectory.empty()) return Status{Errc::NotSupported, "PreRender precisa de cache privado"};
-    bool expected = false;
-    if (!preRenderActive_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
-        const auto p = query_prerender_progress();
-        return p.complete ? OkStatus : Status{Errc::Busy, "PreRender em andamento"};
-    }
-    preRenderCancel_.store(false, std::memory_order_release);
+    // A group request replaces the previous completed cache through the same
+    // cancellable producer lifecycle used by composition pre-rendering.
+    bool replaceGroup = false;
+    { std::lock_guard state(preRenderStateMutex_); replaceGroup = preRenderGroup_; }
+    if (groupLayer || replaceGroup) invalidate_prerender();
+    u64 generation;
     {
         std::lock_guard lock(preRenderStateMutex_);
+        if (preRenderActive_.load(std::memory_order_acquire)) {
+            return preRenderProgress_.complete ? OkStatus : Status{Errc::Busy, "PreRender em andamento"};
+        }
+        preRenderCancel_.store(false, std::memory_order_release);
+        generation = preRenderGeneration_.fetch_add(1, std::memory_order_acq_rel) + 1;
+        preRenderDivisor_.store(0, std::memory_order_release);
         preRenderProgress_ = {}; preRenderProgress_.running = true; preRenderProgress_.direction = direction;
+        preRenderActive_.store(true, std::memory_order_release);
     }
     ImageExportSettings settings;
     settings.format = ImageExportFormat::PngSequence; settings.shortSide = 540; settings.trimToContent = false;
-    const Status result = start_image_export_internal(settings, config_.cacheDirectory.c_str(), direction);
-    if (!result.ok()) invalidate_prerender(result.raw());
+    const Status result = start_image_export_internal(settings, config_.cacheDirectory.c_str(), direction, groupLayer, nullptr, generation);
+    if (!result.ok()) invalidate_prerender(result.raw(), 0, generation);
     return result;
 }
 
@@ -18319,19 +20904,97 @@ void Engine::cancel_prerender() noexcept { invalidate_prerender(); request_rende
 PreRenderProgress Engine::query_prerender_progress() noexcept {
     {
         std::unique_lock lock(modelMutex_, std::try_to_lock);
-        if (lock.owns_lock()) (void)prerender_valid_locked();
+        if (lock.owns_lock()) {
+            (void)prerender_valid_locked();
+            // 1.0.2: trechos que edições desatualizaram (tocam ao vivo).
+            const bool ours = !preRenderSnapshot_.empty() && preRenderSnapshotSession_ == projectSession_
+                && preRenderSnapshotGeneration_ == preRenderGeneration_.load(std::memory_order_acquire);
+            preRenderDirty_.store(ours ? editLedger_.dirty_segments(preRenderSnapshot_) : 0u, std::memory_order_release);
+        }
     }
     const auto stats = preRenderCache_->stats();
-    if (stats.lastError != Errc::Ok && stats.lastError != Errc::Cancelled && stats.lastError != Errc::Busy
-        && preRenderActive_.load(std::memory_order_acquire)) {
-        invalidate_prerender();
-        std::lock_guard lock(preRenderStateMutex_);
-        preRenderProgress_.error = static_cast<i32>(stats.lastError);
+    if (stats.token != 0 && stats.lastError != Errc::Ok
+        && stats.lastError != Errc::Cancelled && stats.lastError != Errc::Busy) {
+        invalidate_prerender(static_cast<i32>(stats.lastError), stats.token);
     }
     std::lock_guard lock(preRenderStateMutex_);
     auto p = preRenderProgress_;
-    p.diskBytes = stats.diskBytes; p.residentBytes = stats.residentBytes + stats.workingBytes;
+    if (stats.token && stats.token == preRenderToken_.load(std::memory_order_acquire)) {
+        p.diskBytes = stats.diskBytes;
+        p.residentBytes = stats.residentBytes + stats.workingBytes;
+    }
+    p.dirtySegments = p.complete || p.running ? preRenderDirty_.load(std::memory_order_acquire) : 0u;
     return p;
+}
+
+// 1.0.2 Pre Render & Pre Export: o pré-export é uma sessão comum do export de
+// vídeo (start_export_checked com o trecho); aqui só o que precisa do contexto.
+void Engine::poll_preexport() noexcept {
+    u64 id = 0;
+    {
+        std::lock_guard state(preRenderStateMutex_);
+        if (!preExport_.running) return;
+        id = preExport_.id;
+    }
+    bool ours = false, finished = false;
+    Errc result = Errc::Ok;
+    u64 done = 0, total = 0;
+    {
+        std::lock_guard<std::mutex> context(exportContextMutex_);
+        if (exportCtx_ && exportCtx_->preExportId == id) {
+            ours = true;
+            std::lock_guard<std::mutex> pl(exportCtx_->mutex);
+            finished = exportCtx_->progress.finished && !exportCtx_->progress.running;
+            result = exportCtx_->progress.result;
+            done = exportCtx_->progress.framesDone;
+            total = exportCtx_->progress.framesTotal;
+        }
+    }
+    // A partida ainda não publicou o contexto: nada a fechar.
+    if (!ours && preExportStarting_.load(std::memory_order_acquire)) return;
+    std::string discard;
+    {
+        std::lock_guard state(preRenderStateMutex_);
+        if (!preExport_.running || preExport_.id != id) return;
+        if (ours) {
+            preExport_.framesDone = done;
+            if (total) preExport_.framesTotal = total;
+        }
+        if (!ours || finished) {
+            preExport_.running = false;
+            std::error_code ec;
+            const auto bytes = ours && result == Errc::Ok
+                ? std::filesystem::file_size(std::filesystem::u8path(preExport_.path), ec) : 0;
+            if (ours && result == Errc::Ok && !ec && bytes > 0) {
+                preExport_.complete = true;
+                preExport_.bytes = static_cast<u64>(bytes);
+                preExport_.error = 0;
+            } else {
+                // Outro export tomou o contexto, cancelado ou falhou: sem vídeo pela metade.
+                preExport_.error = !ours ? static_cast<i32>(Errc::Cancelled)
+                    : result == Errc::Ok ? static_cast<i32>(Errc::IoError) : static_cast<i32>(result);
+                discard = preExport_.path;
+                preExport_.path.clear();
+            }
+        }
+    }
+    if (!discard.empty()) discard_preexport_file(discard);
+}
+
+void Engine::cancel_preexport() noexcept {
+    u64 id = 0;
+    {
+        std::lock_guard state(preRenderStateMutex_);
+        if (!preExport_.running) return;
+        id = preExport_.id;
+    }
+    bool ours = false;
+    {
+        std::lock_guard<std::mutex> context(exportContextMutex_);
+        ours = exportCtx_ && exportCtx_->preExportId == id;
+    }
+    if (ours || preExportStarting_.load(std::memory_order_acquire)) (void)cancel_export();
+    request_render();
 }
 
 Status Engine::start_image_export(const ImageExportSettings& settings, const char* outputPath) noexcept {
@@ -18339,7 +21002,8 @@ Status Engine::start_image_export(const ImageExportSettings& settings, const cha
 }
 
 Status Engine::start_image_export_internal(const ImageExportSettings& settings, const char* outputPath,
-                                          i32 preRenderDirection) noexcept {
+                                          i32 preRenderDirection, u64 preRenderGroupLayer,
+                                          const PreRenderRangeRequest* preRenderRange, u64 preRenderGeneration) noexcept {
     std::lock_guard<std::mutex> lifecycle(exportLifecycleMutex_);
     if (state_ != EngineState::Ready && state_ != EngineState::Rendering) return Errc::InvalidState;
     if (!project_) return Errc::InvalidState;
@@ -18347,6 +21011,12 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
     if (static_cast<u32>(settings.format) > static_cast<u32>(ImageExportFormat::Gif)) return Errc::InvalidArgument;
     if (!gpu_ || !renderer_.ready()) return Status{Errc::NotSupported, "export precisa de GPU"};
     const bool preRenderStart = preRenderDirection != 0;
+    const auto owns_prerender = [&] {
+        return preRenderActive_.load(std::memory_order_acquire)
+            && !preRenderCancel_.load(std::memory_order_acquire)
+            && preRenderGeneration_.load(std::memory_order_acquire) == preRenderGeneration;
+    };
+    if (preRenderStart && !owns_prerender()) return Errc::Cancelled;
     const u64 preRenderWaitDeadline = monotonic_ns() + kPreRenderStartupWaitNs;
     const bool cancelledPreRender = !preRenderStart && cancel_prerender_for_export();
     if (preRenderStart || cancelledPreRender) {
@@ -18412,6 +21082,7 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
             if (engine.preRenderStartupCancel_ == &flag) engine.preRenderStartupCancel_ = nullptr;
         }
     } startupCancellation{*this, ctx->cancelRequested, ctx->preRenderMode};
+    if (preRenderStart && !owns_prerender()) return Errc::Cancelled;
     struct ProxyExportPause {
         PreviewProxyService& service;
         bool started = false;
@@ -18427,6 +21098,12 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
         drain_commands_locked();
         Composition* comp = current_composition();
         if (!comp) return Errc::NotFound;
+        if (preRenderGroupLayer) {
+            const Layer* group = comp->layer(LayerId::unpack(preRenderGroupLayer));
+            if (!group || group->kind != LayerKind::Composition) return Errc::InvalidArgument;
+            comp = project_->timeline().composition(group->nested.composition);
+            if (!comp) return Errc::NotFound;
+        }
         // Timeline do AE: sequência PNG e GIF "só da área de trabalho".
         WorkAreaFreeze workArea;
         if (!ctx->preRenderMode && settings.format != ImageExportFormat::Png
@@ -18437,8 +21114,25 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
         }
         // 0.2.4 (C4): o PreRender ia ate a duracao da composicao, que pode ter
         // inflado a horas; agora para no fim da ultima camada.
-        const i64 span = ctx->preRenderMode
-            ? std::clamp<i64>(navigation_end_locked(comp), 1, comp->duration().value)
+        // Lote K: com área de trabalho, o PreRender cobre só ela (o cache guarda
+        // quadros a partir do começo dela; a prévia repete dentro dela).
+        // 1.0.2: o painel Pre Render & Pre Export manda o trecho dele (o
+        // escolhido com Início/Fim, a área de trabalho ou o conteúdo).
+        const bool rangeRequest = ctx->preRenderMode && preRenderRange && !preRenderGroupLayer
+            && preRenderRange->out > preRenderRange->in;
+        i64 rangeSpan = 0;
+        if (rangeRequest) {
+            const i64 end = std::clamp<i64>(preRenderRange->out, 1, comp->duration().value);
+            ctx->preRenderFirst = std::clamp<i64>(preRenderRange->in, 0, end - 1);
+            rangeSpan = end - ctx->preRenderFirst;
+        } else if (ctx->preRenderMode && comp->has_work_area()) {
+            const i64 end = std::clamp<i64>(comp->work_out(), 1, comp->duration().value);
+            ctx->preRenderFirst = std::clamp<i64>(comp->work_in(), 0, end - 1);
+        }
+        const i64 span = rangeRequest ? rangeSpan : ctx->preRenderMode
+            ? (comp->has_work_area()
+                ? std::clamp<i64>(comp->work_out(), 1, comp->duration().value) - ctx->preRenderFirst
+                : std::clamp<i64>(navigation_end_locked(comp), 1, comp->duration().value))
             : comp->export_duration(settings.trimToContent).value;
         if (!ctx->preRenderMode && config_.maxExportSeconds > 0 && static_cast<f64>(span) / comp->fps() > config_.maxExportSeconds + 1e-6)
             return export_too_long_status();
@@ -18454,29 +21148,43 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
         ctx->imageFrame = project_->timeline().playhead();
         if (ctx->preRenderMode) {
             std::lock_guard state(preRenderStateMutex_);
-            preRenderKey_ = {projectSession_, project_->timeline().current().pack(),
-                modelRevision_.load(std::memory_order_acquire), plan.width, plan.height,
+            if (!owns_prerender()) return Errc::Cancelled;
+            preRenderGroup_ = preRenderGroupLayer != 0;
+            preRenderKey_ = {projectSession_, comp->id().pack(),
+                preview_cache_revision(), plan.width, plan.height,
                 static_cast<u32>(std::llround(comp->fps() * 1000.0)), 1000u, 1u};
             preRenderProgress_.width = plan.width; preRenderProgress_.height = plan.height;
             preRenderProgress_.framesTotal = plan.frames;
+            preRenderProgress_.firstFrame = ctx->preRenderFirst;
+            preRenderProgress_.endFrame = ctx->preRenderFirst + span;
+            preRenderProgress_.divisor = preRenderDivisor_.load(std::memory_order_acquire);
+            preRenderFirstFrame_.store(ctx->preRenderFirst, std::memory_order_release);
+        }
+        if (ctx->preRenderMode) {
+            // 1.0.2: o retrato do livro por trecho no MESMO instante em que o
+            // projeto é congelado (modelMutex_). O grupo segue a regra antiga
+            // (qualquer edição o descarta): o cache dele é de outra composição.
+            preRenderSnapshot_ = preRenderGroupLayer ? prerender::EditLedger::Snapshot{}
+                : editLedger_.capture(ctx->preRenderFirst, ctx->preRenderFirst + span);
+            preRenderSnapshotSession_ = projectSession_;
+            preRenderSnapshotGeneration_ = preRenderGeneration_.load(std::memory_order_acquire);
         }
         freezeSettings.fps = plan.fps;
         freezeSettings.trimToContent = settings.trimToContent;
         SaveOptions save; save.writeThumbnail = false;
         if (const Status saved = ProjectSerializer::encode(*project_, save, frozenBytes); !saved.ok()) return saved;
-        frozenComposition = project_->timeline().current();
+        frozenComposition = comp->id();
+        ctx->rotoProjectPath = project_->path();
         ctx->frozenImages = images_; ctx->frozenModels = models_;
         ctx->frozenHdris = hdris_; ctx->frozenLuts = cubeLuts_;
         ctx->frozenAssetBudget = source_asset_room_locked();
         ctx->audioCache = std::make_unique<audio::AudioBlockCache>(config_.mediaFactory, 16ull << 20, false);
     }
-    // A MESMA resolução de fontes do vídeo. `add_path` recusa qualquer coisa
-    // que não seja um arquivo — e a mídia vinda do seletor do Android é
-    // `content://`, não um caminho. O vídeo passava pelo resolvedor da
-    // plataforma (que copia a fonte para Documents) e exportava; o GIF, o PNG
-    // e a sequência não, e recusavam QUALQUER projeto com mídia do seletor
-    // antes de desenhar um quadro ("export de imagem falha"; a cópia com mídia
-    // embutida funcionava porque o arquivo já estava no app).
+    // PNG, GIF, sequências e pré-render também resolvem fontes pela plataforma.
+    // Um provedor pode bloquear a abertura de uma URI; preserve o prazo e o
+    // cancelamento usados na exportação de vídeo.
+    const u64 sourceOpenWaitNs = config_.exportSourceOpenWaitMs
+        ? static_cast<u64>(config_.exportSourceOpenWaitMs) * 1'000'000ull : kExportSourceOpenWaitNs;
     Status sourceStatus;
     std::unordered_map<std::string, std::string> preparedPaths;
     std::vector<u64> retainedImages;
@@ -18488,10 +21196,19 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
             }
             if (const auto found = preparedPaths.find(path); found != preparedPaths.end()) return found->second;
             std::string resolved = resolve_asset_path(path);
-            if (config_.exportAssetPathResolver) {
-                auto persistent = config_.exportAssetPathResolver(resolved, config_.documentsDirectory,
-                                                                 &ctx->cancelRequested);
-                if (!persistent.ok()) { sourceStatus = persistent.status(); return std::string{}; }
+            if (const auto resolver = config_.exportAssetPathResolver) {
+                const std::string documents = config_.documentsDirectory;
+                Result<std::string> persistent = Status{Errc::Cancelled};
+                const Status called = run_bounded_platform_call(
+                    [resolver, resolved, documents](const std::atomic<bool>* cancel) noexcept {
+                        return resolver(resolved, documents, cancel);
+                    }, persistent, &ctx->cancelRequested, sourceOpenWaitNs);
+                if (!called.ok()) {
+                    sourceStatus = called.code() == Errc::Cancelled ? Status{Errc::Cancelled}
+                        : Status{Errc::MediaSourceMissing, "uma midia do projeto nao abriu a tempo"};
+                    return std::string{};
+                }
+                if (!persistent.ok()) { sourceStatus = Status{persistent.code()}; return std::string{}; }
                 resolved = std::move(*persistent);
             }
             preparedPaths.emplace(path, resolved);
@@ -18501,6 +21218,7 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
     // que o `add_path` devolve quando o caminho chega vazio.
     if (!sourceStatus.ok()) return sourceStatus;
     if (!frozen.ok()) return frozen;
+    ctx->frozenProject->set_path(ctx->rotoProjectPath);
     if (ctx->cancelRequested.load(std::memory_order_acquire)) return Errc::Cancelled;
     if (settings.format == ImageExportFormat::Gif && ctx->frames > kGifMaxFrames)
         return Status{Errc::NotSupported, "GIF longo demais: use um trecho menor ou menos quadros por segundo"};
@@ -18531,7 +21249,7 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
         ctx->outputDir = dir;
     }
     if (ctx->preRenderMode) {
-        if (preRenderCancel_.load(std::memory_order_acquire)) return Errc::Cancelled;
+        if (!owns_prerender()) return Errc::Cancelled;
         PreRenderCache::Key key;
         { std::lock_guard state(preRenderStateMutex_); key = preRenderKey_; }
         // Janela de leitura à frente medida pelo aparelho: cada quadro 540p
@@ -18563,6 +21281,9 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
                 return Errc::Cancelled;
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
+        std::lock_guard state(preRenderStateMutex_);
+        if (!owns_prerender() || ctx->cancelRequested.load(std::memory_order_acquire))
+            return Errc::Cancelled;
         preRenderToken_.store(ctx->preRenderToken, std::memory_order_release);
     }
     struct OfflineStartupCleanup {
@@ -18657,6 +21378,16 @@ void Engine::image_export_thread_main() noexcept {
     StoredZipWriter zip;
     auto cancelled = [&] { return ctx.cancelRequested.load(std::memory_order_acquire)
         || (ctx.preRenderMode && preRenderCancel_.load(std::memory_order_acquire)); };
+    auto retry_cache_busy = [&](auto&& operation) {
+        const u64 deadline = monotonic_ns() + kPreRenderStartupWaitNs;
+        do {
+            if (cancelled()) return Status{Errc::Cancelled};
+            const Status status = operation();
+            if (status.code() != Errc::Busy) return status;
+            if (monotonic_ns() >= deadline) return Status{Errc::Timeout, "PreRender aguardou o cache ocupado"};
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        } while (true);
+    };
 
     Status result = OkStatus;
     if (ctx.preRenderMode) {
@@ -18673,21 +21404,16 @@ void Engine::image_export_thread_main() noexcept {
         // soltava o renderizador do export. Aqui o quadro anterior já foi lido da
         // GPU (read_texture esperou o fence): nada do renderizador está em uso.
         if (const u8 trim = exportTrimRequest_.exchange(0, std::memory_order_acq_rel);
-            trim && ctx.offline && !ctx.preRenderMode) {
-            std::lock_guard<std::mutex> rl(renderMutex_);
-            if (gpu_) {
-                gpu_->wait_idle();
-                const u32 textures = ctx.offline->compositor().trim_memory(trim, ~0ull);
-                gpu_->wait_idle();
-                AUREA_LOG_INFO("export imagem: aviso de memoria no quadro %u; renderizador soltou %u texturas", i, textures);
-            }
+            trim && ctx.offline) {
+            result = trim_export_resources(ctx, trim, i);
+            if (!result.ok()) break;
         }
         const u32 sourceFrame = ctx.preRenderMode && ctx.preRenderDirection < 0 ? ctx.frames - 1 - i : i;
         // Tempo de SAÍDA → quadro da composição (como no vídeo). O PNG é o
         // quadro do playhead.
         const FrameIndex t = format == ImageExportFormat::Png
             ? ctx.imageFrame
-            : FrameIndex{static_cast<i64>(std::floor(static_cast<f64>(sourceFrame) / ctx.fps * ctx.compFps + 1e-6))};
+            : FrameIndex{static_cast<i64>(std::floor(static_cast<f64>(sourceFrame) / ctx.fps * ctx.compFps + 1e-6)) + ctx.preRenderFirst};
         u64 gpuFrame = 0;
         result = render_export_frame(t, target, gpuFrame);
         if (!result.ok()) break;
@@ -18717,7 +21443,9 @@ void Engine::image_export_thread_main() noexcept {
         const u64 w0 = monotonic_ns();
         ctx.readNs.fetch_add(w0 - r0, std::memory_order_relaxed);
         if (ctx.preRenderMode) {
-            result = preRenderCache_->write(ctx.preRenderToken, sourceFrame, half, &preRenderCancel_);
+            result = retry_cache_busy([&] {
+                return preRenderCache_->write(ctx.preRenderToken, sourceFrame, half, &preRenderCancel_);
+            });
         } else switch (format) {
             case ImageExportFormat::Png: {
                 result = encode_png(rgba.data(), ctx.width, ctx.height, ctx.imageAlpha, png);
@@ -18756,7 +21484,7 @@ void Engine::image_export_thread_main() noexcept {
         ctx.progress.readbackMs = static_cast<f32>(ctx.readNs.load(std::memory_order_relaxed) * k);
         ctx.progress.encodeMs = static_cast<f32>(ctx.writeNs.load(std::memory_order_relaxed) * k);
         ctx.progress.fps = elapsed > 0.0 ? static_cast<f32>(done / elapsed) : 0.0f;
-        ctx.progress.etaSeconds = ctx.progress.fps > 0.0f ? static_cast<u32>((ctx.frames - done) / ctx.progress.fps) : 0;
+        ctx.rate.observe(done, monotonic_ns());
     }
     if (result.ok() && cancelled()) result = Errc::Cancelled;
     if (ctx.preRenderMode) {
@@ -18784,9 +21512,14 @@ void Engine::image_export_thread_main() noexcept {
         // aparelho lento) cancelava o novo e escrevia "cancelado" no progresso
         // dele: o PreRender seguinte não fazia nada e a UI não avisava (25).
         const bool owner = preRenderToken_.load(std::memory_order_acquire) == ctx.preRenderToken;
-        if (owner && result.ok()) result = preRenderCache_->finish(ctx.preRenderToken);
-        if (owner && !result.ok()) invalidate_prerender(result.raw());
+        if (owner && result.ok()) result = retry_cache_busy([&] { return preRenderCache_->finish(ctx.preRenderToken); });
+        if (owner && !result.ok()) invalidate_prerender(result.raw(), ctx.preRenderToken);
         if (owner && result.ok()) {
+            // 1.0.2: quanto o cache gravou por pixel neste aparelho (o "cabe ~Xs").
+            const auto written = preRenderCache_->stats();
+            if (written.framesWritten && ctx.width && ctx.height)
+                preRenderMeasuredBpp_.store(static_cast<f64>(written.diskBytes)
+                    / (static_cast<f64>(written.framesWritten) * ctx.width * ctx.height), std::memory_order_release);
             std::lock_guard state(preRenderStateMutex_);
             if (preRenderToken_.load(std::memory_order_acquire) == ctx.preRenderToken) {
                 preRenderProgress_.running = false;
@@ -18825,7 +21558,16 @@ void Engine::image_export_thread_main() noexcept {
 // =============================================================================
 Status Engine::apply_command(const Command& cmd, const char* stringData) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
-    const Status s = apply_command_internal(cmd, stringData, true);
+    const bool compositionCommand = cmd.type >= CommandType::CompositionSetSize && cmd.type <= CommandType::CompositionSetBackground;
+    const bool scoped = (mutates_model(cmd.type) && !compositionCommand) || cmd.type == CommandType::UndoBeginGroup || cmd.type == CommandType::UndoEndGroup;
+    const u64 group = scoped ? inlineEditGroup_.load(std::memory_order_acquire) : 0;
+    InlineEditScope scope(*this, group ? inlineEditOuter_.load(std::memory_order_relaxed) : 0, group, true,
+        group ? inlineEditInner_.load(std::memory_order_relaxed) : 0);
+    if (group && !scope.active()) return Errc::NotFound;
+    Command routed = cmd;
+    if (scope.active() && routed.type == CommandType::LayerSplit && routed.layer_split.at.value != kEditAtPlayhead)
+        routed.layer_split.at = FrameIndex{scope.map_frame(routed.layer_split.at.value)};
+    const Status s = apply_command_internal(routed, stringData, true);
     if (s.ok() && (mutates_model(cmd.type) || cmd.type == CommandType::CompositionCreate || cmd.type == CommandType::CompositionDelete)) project_->mark_dirty();
     request_render();
     return s;
@@ -18966,6 +21708,89 @@ std::optional<std::pair<i64, i64>> preview_local_range(const Composition& comp, 
     return std::pair<i64, i64>{edited->start.value - 1, edited->end.value + 1};
 }
 
+// 0.5.3: um nome de camada só aparece na imagem por uma expressão (thisLayer.name,
+// layer("nome"), texto-fonte com expressão). Sem nenhuma expressão no projeto,
+// renomear não muda pixel nenhum. A varredura é conservadora: qualquer expressão,
+// ligada ou não, em qualquer composição, conta.
+bool project_has_expressions(const Project& project) noexcept {
+    bool found = false;
+    project.timeline().for_each_composition([&](CompositionId, const Composition& c) {
+        if (found) return;
+        c.layers().for_each([&](LayerId, const Layer& l) {
+            if (found) return;
+            if (l.timeRemap.expression || l.text.sourceExpression) { found = true; return; }
+            for (u32 i = 0; i < l.tracks.size(); ++i)
+                if (l.tracks.at(i).expression) { found = true; return; }
+            for (const Mask& m : l.masks)
+                if (m.pathExpression) { found = true; return; }
+            for (const EffectInstance& e : l.effects)
+                for (const ParamSlot& p : e.params)
+                    if (p.source == ParamSource::Expression) { found = true; return; }
+        });
+    });
+    return found;
+}
+
+// 1.0.2 (Pre Render & Pre Export): o trecho [de, até) da composição atual que
+// um comando de UMA camada pode mudar, ou nada (qualquer quadro pode mudar).
+// Só comandos de propriedade/keyframe/máscara/efeito/texto de uma camada que
+// preview_local_range considera isolada; um quadro de folga (desfoque de
+// movimento) já vem de lá. Com o Modo Edição (ímã), aparar/cortar empurra
+// quem vem depois: o trecho vai até o fim.
+std::optional<std::pair<i64, i64>> scoped_command_range(const Command& cmd, const Composition* comp,
+                                                        const Project& project, const EffectRegistry& registry,
+                                                        bool inlineGroup) noexcept {
+    if (!comp || inlineGroup) return std::nullopt;
+    LayerId id{};
+    bool ripple = false;
+    switch (cmd.type) {
+        case CommandType::LayerSetTimeRange: id = cmd.layer_ref.layer; ripple = true; break;
+        case CommandType::LayerSplit: id = cmd.layer_ref.layer; ripple = true; break;
+        case CommandType::LayerSetVisible: id = cmd.layer_visible.layer; break;
+        case CommandType::LayerSetBlendMode: id = cmd.layer_blend.layer; break;
+        case CommandType::LayerSetTransform: id = cmd.transform.layer; break;
+        case CommandType::LayerSetPosition: id = cmd.position.layer; break;
+        case CommandType::LayerSetScale: id = cmd.scale.layer; break;
+        case CommandType::LayerSetRotation: id = cmd.rotation.layer; break;
+        case CommandType::LayerSetAnchor: id = cmd.anchor.layer; break;
+        case CommandType::LayerSetOpacity: id = cmd.opacity.layer; break;
+        case CommandType::LayerSetSkew: id = cmd.skew.layer; break;
+        case CommandType::KeyframeInsert:
+        case CommandType::KeyframeDelete:
+        case CommandType::KeyframeSetValue: id = cmd.keyframe.track.layer; break;
+        case CommandType::KeyframeMove: id = cmd.keyframe_move.track.layer; break;
+        case CommandType::KeyframeSetInterpolation:
+        case CommandType::KeyframeSetBezier:
+        case CommandType::KeyframeSetEasing: id = cmd.keyframe_interp.track.layer; break;
+        case CommandType::MaskSetOperation: id = cmd.mask_op.layer; break;
+        case CommandType::MaskSetFeather:
+        case CommandType::MaskSetExpansion:
+        case CommandType::MaskSetOpacity: id = cmd.mask_scalar.layer; break;
+        case CommandType::MaskSetPath: id = cmd.mask_point.layer; break;
+        case CommandType::MaskSetPathCommit: id = cmd.mask_commit.layer; break;
+        case CommandType::EffectSetEnabled: id = cmd.effect_enabled.layer; break;
+        case CommandType::EffectSetParam: id = cmd.effect_param.layer; break;
+        case CommandType::EffectSetColorParam: id = cmd.effect_color.layer; break;
+        case CommandType::TextSetColor:
+        case CommandType::TextSetStrokeColor: id = cmd.text_color.layer; break;
+        case CommandType::TextSetAlignment: id = cmd.text_align.layer; break;
+        case CommandType::TextSetStrokeWidth: id = cmd.text_stroke_width.layer; break;
+        default: return std::nullopt;
+    }
+    const Layer* layer = comp->layer(id);
+    if (!layer || layer->kind == LayerKind::Camera || layer->kind == LayerKind::Light) return std::nullopt;
+    auto range = preview_local_range(*comp, id, registry);
+    if (!range || project_has_expressions(project)) return std::nullopt;
+    if (cmd.type == CommandType::LayerSetTimeRange) {
+        range->first = std::min(range->first, cmd.layer_range.start.value - 1);
+        range->second = std::max(range->second, cmd.layer_range.end.value + 1);
+    }
+    if (ripple && comp->edit_mode()) range->second = std::numeric_limits<i64>::max() / 4;
+    range->first = std::max<i64>(0, range->first);
+    if (range->second <= range->first) return std::nullopt;
+    return range;
+}
+
 bool command_valid(const Command& c) noexcept {
     switch (c.type) {
         case CommandType::LayerCreate:
@@ -19023,7 +21848,9 @@ bool command_valid(const Command& c) noexcept {
         case CommandType::AudioSetFadeIn:
         case CommandType::AudioSetFadeOut:      return frame_ok(c.audio_fade.duration);
         case CommandType::ShapeSetParam:        return finite(c.shape_param.value);
-        case CommandType::LayerSetMaterialParam: return c.material_param.param < 6 && finite(c.material_param.value) && c.material_param.value >= 0 && c.material_param.value <= 1;
+        // v76: 6..8 cor da emissão (0..1) e 9 força da emissão (0..kMaterialEmissionMax).
+        case CommandType::LayerSetMaterialParam: return c.material_param.param < kMaterialParamCount && finite(c.material_param.value)
+            && c.material_param.value >= 0 && c.material_param.value <= material_param_max(c.material_param.param);
         case CommandType::LayerSetLightParam: {
             const u32 p = c.shape_param.param;
             const f32 v = c.shape_param.value;
@@ -19088,7 +21915,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                 return Status{Errc::InvalidState, "propriedade controlada por expressao; pause a expressao para editar"};
             // Gesto: o quadro que a prévia mostra, não o cabeçote que a UI leu.
             const FrameIndex at = (cmd.keyframe.onlyIfChanged & kAutoKeyAtPlayhead)
-                ? layer->local_time(playback_.current()) : cmd.keyframe.time;
+                ? layer->local_time(editing_frame_locked()) : cmd.keyframe.time;
             const f32 current = track ? track->value_or(at, base[property]) : base[property];
             const f32 value = property == static_cast<u32>(TrackProperty::Opacity)
                 && (cmd.keyframe.onlyIfChanged & kAutoKeyStaticWhenUnanimated) && !(track && track->driven())
@@ -19115,6 +21942,17 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
         if (!layer || layer->locked || layer->kind != LayerKind::Model3D)
             return Status{Errc::InvalidArgument, "selecione um objeto 3D desbloqueado"};
     }
+    if (cmd.type == CommandType::EffectAdd) {
+        const Effect* effect = effectRegistry_.find(cmd.effect_add.effectType);
+        const Layer* layer = need_layer(cmd.effect_add.layer);
+        if (layer && layer->kind == LayerKind::Null) {
+            if (layer->locked) return Status{Errc::InvalidState, "camada bloqueada"};
+            if (!supports_null_effect(cmd.effect_add.effectType))
+                return Status{Errc::NotSupported, "efeito incompatível com camada nula"};
+        }
+        if (effect && effect->audio_program() && layer && layer->kind == LayerKind::Composition)
+            return Status{Errc::NotSupported, "audio plugins attach to source audio layers"};
+    }
     // A lock protects timeline edits at the shared boundary, including queued
     // commands after a gesture has started. Reject before recording undo.
     if (cmd.type == CommandType::LayerDelete || cmd.type == CommandType::LayerSetTimeRange ||
@@ -19126,10 +21964,13 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
     // para quem a consulta (serialização, estado da UI).
     auto sync_timeline = [&] {
         const bool playing = playback_.playing() || previewBuffering_;
-        if (playingHint_.exchange(playing) != playing) media_.proxies().set_pause_reason(PreviewProxyService::Playback, playing);
+        if (playingHint_.exchange(playing) != playing) {
+            media_.proxies().set_pause_reason(PreviewProxyService::Playback, playing);
+            thumbs_.set_playback_active(playing);
+        }
         if (playback_.playing()) timeline.play();
         else timeline.pause();
-        timeline.set_playhead(playback_.current());
+        timeline.set_playhead(editing_frame_locked());
     };
 
     if (recordUndo) record_history_locked(cmd.type);
@@ -19139,7 +21980,34 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
         // Beta 08/10: esconder/travar/renomear não muda o som. Reconstruir o
         // mix durante o play descartava a fila e reancorava o relógio do áudio
         // ("esconder qualquer camada faz o áudio voltar para o começo").
-        if (cmd.type == CommandType::LayerSetVisible || cmd.type == CommandType::LayerSetLocked ||
+        // 0.5.3: travar, ligar o ímã da trilha e renomear (sem expressão no projeto)
+        // não mudam pixel nenhum. Antes cada um descartava a prévia guardada inteira
+        // (e a linha azul) e cancelava o PreRender; depois o preenchimento ocioso
+        // re-renderizava até 300 quadros. Agora a revisão do MODELO sobe (a UI relê
+        // a lista) junto com `previewRangeEdits_`, o mecanismo de edição "por trecho":
+        // `preview_cache_revision()` não muda e não há trecho a invalidar. O
+        // PreRender também fica (a chave dele passou a ser a revisão da prévia).
+        const bool previewNeutral = cmd.type == CommandType::LayerSetLocked
+            || cmd.type == CommandType::LayerSetMagnetic
+            || (cmd.type == CommandType::LayerSetName && !project_has_expressions(*project_));
+        // 1.0.2 (Pre Render & Pre Export): uma edição de UMA camada que ninguém
+        // olha em outro instante muda só os quadros dela — o livro por trecho
+        // guarda esse trecho e o PreRender/pré-export fora dele continua.
+        pendingEditScoped_ = false;
+        if (!previewNeutral) {
+            if (const auto range = scoped_command_range(cmd, comp, *project_, effectRegistry_,
+                    inlineEditGroup_.load(std::memory_order_acquire) != 0)) {
+                pendingEditScoped_ = true;
+                pendingEditFrom_ = range->first;
+                pendingEditTo_ = range->second;
+            }
+        }
+        if (previewNeutral) {
+            const u32 before = modelRevision_.fetch_add(1, std::memory_order_acq_rel);
+            previewRangeEdits_.fetch_add(1, std::memory_order_acq_rel);
+            // Como antes: travar e renomear não reconstroem o som; o ímã reconstruía.
+            if (cmd.type != CommandType::LayerSetMagnetic && audioRevision_ == before) audioRevision_ = before + 1;
+        } else if (cmd.type == CommandType::LayerSetVisible || cmd.type == CommandType::LayerSetLocked ||
             cmd.type == CommandType::LayerSetName) bump_revision_without_audio_locked();
         else bump_model_revision_locked();
     }
@@ -19161,7 +22029,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             previewStuttered_ = dropped >= previewDroppedAtPlay_ && dropped - previewDroppedAtPlay_ > 3;
             previewDroppedAtPlay_ = dropped;
             previewBuffering_ = true;
-            previewBufferStart_ = playback_.current().value;
+            previewBufferStart_ = editing_frame_locked().value;
             previewBufferSince_ = now;
             previewBufferReady_ = previewBufferTarget_ = 0;
             previewBufferStatus_.store(preview_buffer_status(0, 0, true));
@@ -19322,7 +22190,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             // mostra AGORA (com o pausar do mesmo lote já aplicado). A UI mandava
             // o cabeçote que tinha lido: tocando, ele vinha quadros atrás e o
             // corte caía à esquerda do ponto (ou nem acontecia perto do começo).
-            const FrameIndex at = cmd.layer_split.at.value == kEditAtPlayhead ? playback_.current() : cmd.layer_split.at;
+            const FrameIndex at = cmd.layer_split.at.value == kEditAtPlayhead ? editing_frame_locked() : cmd.layer_split.at;
             if (at.value <= l->start.value || at.value >= l->end.value) return Errc::OutOfRange;
             const FrameIndex originalStart = l->start, originalEnd = l->end, originalOffset = l->offset;
             ClipChainEdit clipChains(comp);
@@ -19396,10 +22264,11 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             // antigo para o do novo; os valores parados viram "M × local" e os
             // keyframes animados passam pela MESMA M (a animação continua igual
             // na tela). Modelo 3D, câmera e luz: tudo pelo mundo 3D.
+            const i32 oldBone = l->parentBone;
             // Outro pai (ou nenhum): o osso do pai antigo não vale mais.
             if (parent != l->parent) l->parentBone = -1;
             if (!comp) { l->parent = parent; return OkStatus; }
-            const FrameIndex now = playback_.current();
+            const FrameIndex now = editing_frame_locked();
             const LayerId oldParent = l->parent;
             const bool wasThreeD = l->threeD;
             const bool in3d = l->kind == LayerKind::Model3D || l->kind == LayerKind::Camera || l->kind == LayerKind::Light
@@ -19439,6 +22308,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                 const f32 determinant = x.dot(y.cross(z));
                 if (!std::isfinite(determinant) || std::fabs(determinant) < 1e-12f) {
                     l->parent = oldParent;
+                    l->parentBone = oldBone;
                     l->threeD = wasThreeD;
                     return Errc::InvalidArgument;
                 }
@@ -19571,26 +22441,33 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             if (!l || l->kind != LayerKind::Model3D) return Errc::NotFound;
             if (l->locked) return Errc::InvalidState;
             const auto found = models_.find(l->model.scene.pack());
-            if (found == models_.end() || !found->second || c.material >= found->second->materials.size() || c.material >= 4096) return Errc::OutOfRange;
-            const auto& source = found->second->materials[c.material];
-            MaterialOverride* target = nullptr;
-            for (auto& over : l->model.materials) if (over.materialIndex == c.material) { target = &over; break; }
-            Track* track = l->tracks.find(TrackProperty::MaterialParam, c.material, c.param);
-            if (track && track->has_expression()) return Errc::InvalidState;
-            f32 next = c.value;
-            if (track && !track->keys.empty()) {
-                const auto local = l->local_time(playback_.current());
-                track->set(local, c.value);
-            }
-            if (!target) {
-                MaterialOverride over; over.materialIndex = c.material; over.baseColor = source.baseColor; over.metallic = source.metallic; over.roughness = source.roughness;
-                l->model.materials.push_back(over); target = &l->model.materials.back();
-            }
-            target->mask |= 1u << c.param;
-            switch (c.param) {
-                case 0: target->baseColor.x = next; break; case 1: target->baseColor.y = next; break;
-                case 2: target->baseColor.z = next; break; case 3: target->baseColor.w = next; break;
-                case 4: target->metallic = next; break; case 5: target->roughness = next; break;
+            if (found == models_.end() || !found->second) return Errc::OutOfRange;
+            const u32 materialCount = static_cast<u32>(std::min<usize>(found->second->materials.size(), 4096));
+            // Painel 3D (13/11/2026): kAllMaterials = o modelo INTEIRO, num comando só.
+            const bool all = c.material == Engine::kAllMaterials;
+            if (all ? materialCount == 0 : c.material >= materialCount) return Errc::OutOfRange;
+            const u32 firstMaterial = all ? 0u : c.material;
+            const u32 lastMaterial = all ? materialCount : c.material + 1u;
+            for (u32 m = firstMaterial; m < lastMaterial; ++m)
+                if (const Track* t = l->tracks.find(TrackProperty::MaterialParam, m, c.param); t && t->has_expression())
+                    return Errc::InvalidState;
+            for (u32 m = firstMaterial; m < lastMaterial; ++m) {
+                const auto& source = found->second->materials[m];
+                MaterialOverride* target = nullptr;
+                for (auto& over : l->model.materials) if (over.materialIndex == m) { target = &over; break; }
+                Track* track = l->tracks.find(TrackProperty::MaterialParam, m, c.param);
+                const f32 next = c.value;
+                if (track && !track->keys.empty()) {
+                    const auto local = l->local_time(editing_frame_locked());
+                    track->set(local, c.value);
+                }
+                if (!target) {
+                    MaterialOverride over; over.materialIndex = m; over.baseColor = source.baseColor; over.metallic = source.metallic; over.roughness = source.roughness;
+                    over.emissive = source.emissive; over.emissiveStrength = source.emissiveStrength;
+                    l->model.materials.push_back(over); target = &l->model.materials.back();
+                }
+                target->mask |= 1u << c.param;
+                set_material_override_field(*target, c.param, next);
             }
             return OkStatus;
         }
@@ -19617,7 +22494,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                             : p == 6 ? TrackProperty::LightConeAngle : p == 7 ? TrackProperty::LightPenumbra : TrackProperty::_Count;
             Track* track = prop != TrackProperty::_Count ? l->tracks.find(prop) : nullptr;
             if (track && track->has_expression()) return Errc::InvalidState;
-            if (track && !track->keys.empty()) track->set(l->local_time(playback_.current()), v);
+            if (track && !track->keys.empty()) track->set(l->local_time(editing_frame_locked()), v);
             else { if (track) track->staticValue = v; *field = v; }
             return OkStatus;
         }
@@ -19629,7 +22506,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             if (l->locked) return Errc::InvalidState;
             const u32 p = cmd.shape_param.param;
             const f32 v = cmd.shape_param.value;
-            const FrameIndex local = l->local_time(playback_.current());
+            const FrameIndex local = l->local_time(editing_frame_locked());
             if (p == 1) { l->camera.dofEnabled = v >= 0.5f; return OkStatus; }
             if (p == 7) { l->camera.affectsLayersBelow = v >= 0.5f; return OkStatus; }
             if (p == 8) { l->camera.parallel = v >= 0.5f; return OkStatus; }   // 0.4.6: câmera paralela
@@ -19680,7 +22557,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             const f32 base = scalar ? *scalar : axis == 0 ? vector->x : axis == 1 ? vector->y : vector->z;
             Track* track = l->tracks.find(static_cast<TrackProperty>(property));
             if (track && track->has_expression()) return Status{Errc::InvalidState, "layout transform controlled by expression"};
-            const f32 current = track ? track->value_or(l->local_time(playback_.current()), base) : base;
+            const f32 current = track ? track->value_or(l->local_time(editing_frame_locked()), base) : base;
             const f64 target = cmd.shape_param.value;
             // At zero scale, multiplication cannot restore a visible object:
             // translate the whole scale curve instead, preserving its deltas.
@@ -19773,13 +22650,13 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             if (!l) return Errc::NotFound;
             if(const Status depth=prepare_raster_depth_key(*l,cmd.keyframe.track,cmd.keyframe.value);!depth.ok())return depth;
             if (cmd.keyframe.track.property == TrackProperty::MeshWarp)
-                return mesh_warp::key_command(*l, cmd, playback_.current());
+                return mesh_warp::key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe.track.property == TrackProperty::VectorPath)
-                return path_key_command(*l, cmd, playback_.current());
+                return path_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe.track.property == TrackProperty::MaskPath)
-                return mask_key_command(*l, cmd, playback_.current());
+                return mask_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe.track.property == TrackProperty::TextSource)
-                return ae_anim::text_source_key_command(*l, cmd, playback_.current());
+                return ae_anim::text_source_key_command(*l, cmd, editing_frame_locked());
             // Gesto de transform (kAutoKey*): o tempo é o do quadro na tela e,
             // sem keyframe na trilha, o valor parado muda — a mesma regra nas
             // duas UIs, com o estado vivo do motor. Antes a UI decidia pelo
@@ -19788,7 +22665,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             // gravava o valor parado, que a animação esconde, ou a chave em
             // outro quadro — e a camada não andava.
             const u32 autoKey = cmd.keyframe.onlyIfChanged;
-            const FrameIndex time = (autoKey & kAutoKeyAtPlayhead) ? l->local_time(playback_.current()) : cmd.keyframe.time;
+            const FrameIndex time = (autoKey & kAutoKeyAtPlayhead) ? l->local_time(editing_frame_locked()) : cmd.keyframe.time;
             const u32 property = static_cast<u32>(cmd.keyframe.track.property);
             if ((autoKey & kAutoKeyStaticWhenUnanimated) && property <= static_cast<u32>(TrackProperty::SkewY)) {
                 const Track* existing = command_track(*l, cmd.keyframe.track, false);
@@ -19811,8 +22688,9 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                 return OkStatus;
             }
             if (track->property == TrackProperty::Speed) {
-                // Velocidade: presa em [0, 16]; regravar mantém a facilidade.
-                const f32 v = clampf(cmd.keyframe.value, 0.0f, 16.0f);
+                // Velocidade: presa em [−16, 16] (B8: negativa = para trás);
+                // regravar mantém a facilidade.
+                const f32 v = clampf(cmd.keyframe.value, -16.0f, 16.0f);
                 if (const u32 at = track->find_exact(time); at != kInvalidIndex) track->keys[at].value = v;
                 else (void)track->set(time, v, Interpolation::Linear);
                 return OkStatus;
@@ -19824,16 +22702,16 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             Layer* l = need_layer(cmd.keyframe.track.layer);
             if (!l) return Errc::NotFound;
             if (cmd.keyframe.track.property == TrackProperty::MeshWarp)
-                return mesh_warp::key_command(*l, cmd, playback_.current());
+                return mesh_warp::key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe.track.property == TrackProperty::VectorPath)
-                return path_key_command(*l, cmd, playback_.current());
+                return path_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe.track.property == TrackProperty::MaskPath)
-                return mask_key_command(*l, cmd, playback_.current());
+                return mask_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe.track.property == TrackProperty::TextSource)
-                return ae_anim::text_source_key_command(*l, cmd, playback_.current());
+                return ae_anim::text_source_key_command(*l, cmd, editing_frame_locked());
             Track* track = command_track(*l, cmd.keyframe.track, false);
             if (!track || track->find_exact(cmd.keyframe.time) == kInvalidIndex) return Errc::NotFound;
-            if (track->keys.size() == 1) freeze_last_shape_key(*l, *track, l->local_time(playback_.current()));
+            if (track->keys.size() == 1) freeze_last_shape_key(*l, *track, l->local_time(editing_frame_locked()));
             (void)track->remove(cmd.keyframe.time);
             return OkStatus;
         }
@@ -19841,13 +22719,13 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             Layer* l = need_layer(cmd.keyframe_move.track.layer);
             if (!l) return Errc::NotFound;
             if (cmd.keyframe_move.track.property == TrackProperty::MeshWarp)
-                return mesh_warp::key_command(*l, cmd, playback_.current());
+                return mesh_warp::key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe_move.track.property == TrackProperty::VectorPath)
-                return path_key_command(*l, cmd, playback_.current());
+                return path_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe_move.track.property == TrackProperty::MaskPath)
-                return mask_key_command(*l, cmd, playback_.current());
+                return mask_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe_move.track.property == TrackProperty::TextSource)
-                return ae_anim::text_source_key_command(*l, cmd, playback_.current());
+                return ae_anim::text_source_key_command(*l, cmd, editing_frame_locked());
             Track* track = command_track(*l, cmd.keyframe_move.track, false);
             if (!track) return Errc::NotFound;
             if (track->move(cmd.keyframe_move.fromTime, cmd.keyframe_move.toTime) == kInvalidIndex) return Errc::NotFound;
@@ -19857,20 +22735,20 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             Layer* l = need_layer(cmd.keyframe.track.layer);
             if (!l) return Errc::NotFound;
             if (cmd.keyframe.track.property == TrackProperty::MeshWarp)
-                return mesh_warp::key_command(*l, cmd, playback_.current());
+                return mesh_warp::key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe.track.property == TrackProperty::VectorPath)
-                return path_key_command(*l, cmd, playback_.current());
+                return path_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe.track.property == TrackProperty::MaskPath)
-                return mask_key_command(*l, cmd, playback_.current());
+                return mask_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe.track.property == TrackProperty::TextSource)
-                return ae_anim::text_source_key_command(*l, cmd, playback_.current());
+                return ae_anim::text_source_key_command(*l, cmd, editing_frame_locked());
             Track* track = command_track(*l, cmd.keyframe.track, false);
             if (!track) return Errc::NotFound;
             const u32 idx = track->find_exact(cmd.keyframe.time);
             if (idx == kInvalidIndex) return Errc::NotFound;
             if(const Status depth=prepare_raster_depth_key(*l,cmd.keyframe.track,cmd.keyframe.value);!depth.ok())return depth;
             track->keys[idx].value = cmd.keyframe.value * (is_remap_time_alias(*l, cmd.keyframe.track) ? static_cast<f32>(comp->fps()) : 1.0f);
-            if (track->property == TrackProperty::Speed) track->keys[idx].value = clampf(track->keys[idx].value, 0.0f, 16.0f);
+            if (track->property == TrackProperty::Speed) track->keys[idx].value = clampf(track->keys[idx].value, -16.0f, 16.0f);
             return OkStatus;
         }
         case CommandType::KeyframeSetInterpolation:
@@ -19879,13 +22757,13 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             Layer* l = need_layer(cmd.keyframe_interp.track.layer);
             if (!l) return Errc::NotFound;
             if (cmd.keyframe_interp.track.property == TrackProperty::MeshWarp)
-                return mesh_warp::key_command(*l, cmd, playback_.current());
+                return mesh_warp::key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe_interp.track.property == TrackProperty::VectorPath)
-                return path_key_command(*l, cmd, playback_.current());
+                return path_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe_interp.track.property == TrackProperty::MaskPath)
-                return mask_key_command(*l, cmd, playback_.current());
+                return mask_key_command(*l, cmd, editing_frame_locked());
             if (cmd.keyframe_interp.track.property == TrackProperty::TextSource)
-                return ae_anim::text_source_key_command(*l, cmd, playback_.current());
+                return ae_anim::text_source_key_command(*l, cmd, editing_frame_locked());
             const KeyframeInterpPayload& k = cmd.keyframe_interp;
             Track* track = command_track(*l, k.track, false);
             if (!track) return Errc::NotFound;
@@ -19950,7 +22828,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             if (!m) return Errc::NotFound;
             m->cacheKey = 0;
             const u32 param = cmd.type == CommandType::MaskSetFeather ? 0 : cmd.type == CommandType::MaskSetExpansion ? 1 : 2;
-            write_mask_param(*l, *m, param, cmd.mask_scalar.value, playback_.current());
+            write_mask_param(*l, *m, param, cmd.mask_scalar.value, editing_frame_locked());
             return OkStatus;
         }
         case CommandType::MaskSetPath: {
@@ -19987,16 +22865,12 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
         case CommandType::EffectAdd: {
             Layer* l = need_layer(cmd.effect_add.layer);
             if (!l) return Errc::NotFound;
-            // Mexeu nos efeitos: o modelo 3D passa a aplicá-los (projeto antigo
-            // ficava com eles ignorados até aqui).
-            l->modelEffects = true;
-            if (l->effects.size() >= kMaxEffectCount) return Errc::OutOfRange;
             const EffectTypeId type = cmd.effect_add.effectType;
-            if (type == effect_type_id(effect_keys::kRasterExtrude) && !raster_extrude::accepts(l->kind)) return Errc::InvalidArgument;
-            if (type == effect_type_id(effect_keys::kRotobrush) && l->kind != LayerKind::Image && l->kind != LayerKind::Video) return Errc::InvalidArgument;
-            if (type == effect_type_id(effect_keys::kBackgroundRemove) && l->kind != LayerKind::Image && l->kind != LayerKind::Video) return Errc::InvalidArgument;
-            // 0.4.6: o Text Animator Pro e so de texto 2D (a forma 3D usa o Text Animator).
-            if (type == effect_type_id(text::kAnimatorProEffect) && l->kind != LayerKind::Text) return Errc::InvalidArgument;
+            const u32 allowedKinds = effect_catalog_layer_flags(type) >> bridge::kEffectCatalogLayerShift;
+            if (allowedKinds && !(allowedKinds & effect_layer_bit(l->kind))) return Errc::InvalidArgument;
+            if (is_tracker_effect(type) && std::any_of(l->effects.begin(), l->effects.end(),
+                [type](const EffectInstance& effect) { return effect.type == type; })) return OkStatus;
+            if (l->effects.size() >= kMaxEffectCount) return Errc::OutOfRange;
             if ((type == effect_type_id(text::kTransformEffect) || type == effect_type_id(text::kAnimatorEffect)) && l->kind != LayerKind::Text) {
                 const Asset* source = project_->asset(l->model.scene);
                 scene3d::Text3DSpec spec;
@@ -20011,7 +22885,6 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                 if (!ready.ok()) return ready;
             }
             if (scene3d::is_part3d_effect(type)) {
-                if (l->kind != LayerKind::Model3D) return Errc::InvalidArgument;
                 // Texto 3D: cada letra vira uma parte (o preparo do Text 3D Layout).
                 const Asset* source = project_->asset(l->model.scene);
                 scene3d::Text3DSpec spec;
@@ -20024,6 +22897,19 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             e.id = l->alloc_effect_id();
             e.type = type;
             initialize_instance(e, *params);
+            if (type == effect_type_id("aurea.motion.twitch_reference")) {
+                // The reference stores its operators off. Start editor additions
+                // with a visible slide while preserving imported and saved states.
+                using namespace twitch_motion;
+                e.params[SlideEnabled].constant = ParamValue::boolean(true);
+                e.params[SlideAmount].constant = ParamValue::scalar(22.0f);
+                e.params[EaseIn].constant = ParamValue::scalar(4.0f);
+                e.params[EaseOut].constant = ParamValue::scalar(4.0f);
+            }
+            // Activate the stored 3D effects only after accepting this add.
+            l->modelEffects = true;
+            // Rig 2D de rosto: os pontos saem dos pixels já ao pôr (mesmo passo).
+            face_rig_seed_locked(*l, e);
             // One history transaction owns both the effect and3D activation.
             if (type == effect_type_id(effect_keys::kRasterExtrude)) l->threeD = true;
             // 3D Shatter de verdade: a camada entra na cena 3D e as peças voam
@@ -20144,7 +23030,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             // em segundos da fonte como no After Effects.
             if (is_time_remap_type(e->type)) {
                 const f64 compFps = comp && comp->fps() > 0.0 ? comp->fps() : 30.0;
-                const FrameIndex local = l->local_time(playback_.current());
+                const FrameIndex local = l->local_time(editing_frame_locked());
                 enable_time_remap_curve(*l);
                 const u32 at = l->timeRemap.find_exact(local);
                 if (p == 0) {
@@ -20341,9 +23227,11 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
         case CommandType::TextSetContent: {
             Layer* l = need_layer(cmd.layer_ref.layer);
             if (!l) return Errc::NotFound;
-            ae_anim::begin_text_edit(*l, playback_.current());
+            const bool rename = stringData && text::follows_source_name(*l);
+            ae_anim::begin_text_edit(*l, editing_frame_locked());
             if (stringData) l->text.content = stringData;
-            ae_anim::end_text_edit(*l, playback_.current());
+            ae_anim::end_text_edit(*l, editing_frame_locked());
+            if (rename) l->name = text::source_layer_name(stringData);
             recenter_text(*l);
             return OkStatus;
         }
@@ -20352,36 +23240,36 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
         case CommandType::TextSetSize: {
             Layer* l = need_layer(cmd.text_size.layer);
             if (!l) return Errc::NotFound;
-            ae_anim::begin_text_edit(*l, playback_.current());
+            ae_anim::begin_text_edit(*l, editing_frame_locked());
             l->text.size = std::clamp(cmd.text_size.size, 1.0f, 2000.0f);
-            ae_anim::end_text_edit(*l, playback_.current());
+            ae_anim::end_text_edit(*l, editing_frame_locked());
             recenter_text(*l);
             return OkStatus;
         }
         case CommandType::TextSetColor: {
             Layer* l = need_layer(cmd.text_color.layer);
             if (!l) return Errc::NotFound;
-            ae_anim::begin_text_edit(*l, playback_.current());
+            ae_anim::begin_text_edit(*l, editing_frame_locked());
             l->text.color = Vec4{cmd.text_color.r, cmd.text_color.g, cmd.text_color.b, cmd.text_color.a};
-            ae_anim::end_text_edit(*l, playback_.current());
+            ae_anim::end_text_edit(*l, editing_frame_locked());
             return OkStatus;
         }
         case CommandType::TextSetAlignment: {
             Layer* l = need_layer(cmd.text_align.layer);
             if (!l) return Errc::NotFound;
-            ae_anim::begin_text_edit(*l, playback_.current());
+            ae_anim::begin_text_edit(*l, editing_frame_locked());
             l->text.alignment = std::min(cmd.text_align.alignment, 2u);
-            ae_anim::end_text_edit(*l, playback_.current());
+            ae_anim::end_text_edit(*l, editing_frame_locked());
             recenter_text(*l);
             return OkStatus;
         }
         case CommandType::TextSetStrokeWidth: {
             Layer* l = need_layer(cmd.text_stroke_width.layer);
             if (!l) return Errc::NotFound;
-            ae_anim::begin_text_edit(*l, playback_.current());
+            ae_anim::begin_text_edit(*l, editing_frame_locked());
             const f32 previousPadding = std::max(0.0f, l->text.strokeWidth);
             l->text.strokeWidth = std::clamp(cmd.text_stroke_width.width, 0.0f, 200.0f);
-            ae_anim::end_text_edit(*l, playback_.current());
+            ae_anim::end_text_edit(*l, editing_frame_locked());
             // A stroke expands the source margin, not the authored pivot. Move
             // anchor coordinates by that margin delta so a manual anchor or an
             // anchor animation keeps the same position relative to the glyphs.
@@ -20401,9 +23289,9 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
         case CommandType::TextSetStrokeColor: {
             Layer* l = need_layer(cmd.text_color.layer);
             if (!l) return Errc::NotFound;
-            ae_anim::begin_text_edit(*l, playback_.current());
+            ae_anim::begin_text_edit(*l, editing_frame_locked());
             l->text.strokeColor = Vec4{cmd.text_color.r, cmd.text_color.g, cmd.text_color.b, cmd.text_color.a};
-            ae_anim::end_text_edit(*l, playback_.current());
+            ae_anim::end_text_edit(*l, editing_frame_locked());
             return OkStatus;
         }
 
@@ -20449,7 +23337,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             if (c == comp) {
                 timeline.clock().set_fps(newFps);
                 // O cabeçote fica no mesmo SEGUNDO.
-                const FrameIndex at{static_cast<i64>(std::llround(static_cast<f64>(playback_.current().value) * k))};
+                const FrameIndex at{static_cast<i64>(std::llround(static_cast<f64>(editing_frame_locked().value) * k))};
                 configure_playback_locked(c);
                 playback_.seek(at, now);
                 sync_timeline();
@@ -20629,11 +23517,21 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                 && lastFrameDrafted_.load(std::memory_order_acquire)) request_render();
             return OkStatus;
         case CommandType::Undo:
-            if (!history_.undo(timeline)) return Errc::InvalidState;
+            {
+                const CompositionId outer = timeline.current();
+                const bool inlineEdit = inlineEditGroup_.load(std::memory_order_acquire) != 0;
+                if (!history_.undo(timeline)) return Errc::InvalidState;
+                if (inlineEdit && timeline.composition(outer)) timeline.set_current(outer);
+            }
             after_history_restore_locked();
             return OkStatus;
         case CommandType::Redo:
-            if (!history_.redo(timeline)) return Errc::InvalidState;
+            {
+                const CompositionId outer = timeline.current();
+                const bool inlineEdit = inlineEditGroup_.load(std::memory_order_acquire) != 0;
+                if (!history_.redo(timeline)) return Errc::InvalidState;
+                if (inlineEdit && timeline.composition(outer)) timeline.set_current(outer);
+            }
             after_history_restore_locked();
             return OkStatus;
 

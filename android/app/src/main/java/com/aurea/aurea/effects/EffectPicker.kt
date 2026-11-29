@@ -3,22 +3,14 @@ package com.aurea.aurea.effects
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -40,18 +33,19 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+
+
+
+
+
+
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -60,6 +54,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -73,6 +68,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -80,7 +76,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -97,8 +92,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.Hyphens
-import androidx.compose.ui.text.style.LineBreak
+
+
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -119,29 +114,7 @@ import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.tocavel
 import java.util.Locale
 
-// =============================================================================
-//  O NAVEGADOR DE EFEITOS (0.3.2 Omega, área 07 P0-6): as medidas e os fluxos
-//  da referência, com os extras do AUREA.
-//
-//   · Moldura: fundo «superfície de lista», cabeçalho de 44 (✕/‹ · título 17 ·
-//     🔍, que some dentro da categoria) e o fio de 0,5 só com conteúdo rolado.
-//     Entrar numa categoria desliza 100 dp em 100 ms; voltar faz o inverso.
-//   · Início: RECOMENDADOS (faixa de 186, até 6, sem os efeitos que a camada já
-//     tem), RECENTES/FAVORITOS (faixa de 210 em páginas de 2 linhas; toque
-//     ADICIONA, toque longo abre o DETALHE) e as CATEGORIAS (2 colunas, 65 dp).
-//     A porta "Gerenciar plugins" continua no fim.
-//   · Categoria: grade de cartões de 88 dp em ordem alfabética, anterior/próxima
-//     nas pontas. Toque no cartão → detalhe.
-//   · Busca: etiquetas sugeridas, etiqueta vira ficha no campo, resultados em
-//     linhas por pontos (etiqueta ×7, nome ×3, inglês ×2, descrição ×1) somados
-//     à busca do AUREA em 7 idiomas. Toque → detalhe.
-//   · Detalhe (EffectsCatalogView.kt): folha paginada com as variações; tocar
-//     numa variação adiciona (efeito + preset, um passo de desfazer) e fecha.
-//
-//  Extras do AUREA mantidos: ferramentas-efeito (Máscara, Rastreio, Legendas
-//  abrem o painel delas), plugins, selo "Novo", "!" de efeito pesado, cadeado
-//  Hyper e as prévias reais do motor (só o "depois", sem rótulos).
-// =============================================================================
+// Catálogo móvel: toque para aplicar; opções preservam a ficha, os favoritos e os presets.
 
 /** Onde o detalhe abriu: a lista que ele pagina e o item tocado. */
 private class DetailRequest(val entries: List<EffectCatalogEntry>, val index: Int)
@@ -149,6 +122,7 @@ private class DetailRequest(val entries: List<EffectCatalogEntry>, val index: In
 /** A pilha do navegador: categoria aberta, busca (com fichas) e detalhe. */
 @Stable
 private class BrowserNav {
+    var plugins by mutableStateOf(false)
     var groupId by mutableStateOf<String?>(null)
     var searching by mutableStateOf(false)
     var searchChips by mutableStateOf<List<String>>(emptyList())
@@ -191,15 +165,72 @@ internal fun EffectAddSheet(
     onTool: (EffectTool) -> Unit,
     onDismiss: () -> Unit,
     onPickVariant: ((EffectCatalogEntry, Int) -> Unit)? = null,
+    /** Sem a folha modal: a galeria desenhada no lugar (a aba Efeitos da biblioteca do Aurea PC). */
+    inline: Boolean = false,
 ) {
     val nav = remember { BrowserNav() }
+    val content: @Composable () -> Unit = {
+        // The stretch left over at either end of a fling can consume the next tap.
+        CompositionLocalProvider(LocalOverscrollFactory provides null) {
+            EffectBrowserBody(store, layerHasAudio, nav, onPick, onTool, onPickVariant, onDismiss)
+        }
+    }
+    if (inline) {
+        SheetWidthScope(content)
+        return
+    }
+    val maxSize = LocalEffectSheetMaxSize.current
     Dialog(
         onDismissRequest = { nav.back(onDismiss) },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        EffectBrowserBody(store, layerHasAudio, nav, onPick, onTool, onPickVariant, onDismiss)
+        if (maxSize == null) {
+            content()
+        } else {
+            // Aurea PC: um cartão no meio da janela, não a tela inteira; clicar fora fecha.
+            Box(
+                Modifier.fillMaxSize().pointerInput(onDismiss) { detectTapGestures { nav.back(onDismiss) } },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.sizeIn(maxWidth = maxSize.width, maxHeight = maxSize.height).fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp)).pointerInput(Unit) { detectTapGestures { } },
+                ) {
+                    SheetWidthScope(content)
+                }
+            }
+        }
     }
 }
+
+/**
+ * A galeria fora da tela inteira (só no Aurea PC): a grade conta colunas pela
+ * largura da "tela", então a tela vira o espaço que a galeria tem de verdade.
+ */
+@Composable
+private fun SheetWidthScope(content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val base = LocalConfiguration.current
+        val w = maxWidth.value.toInt()
+        val h = maxHeight.value.toInt()
+        val scoped = remember(base, w, h) {
+            android.content.res.Configuration(base).apply { screenWidthDp = w; screenHeightDp = h; smallestScreenWidthDp = minOf(w, h) }
+        }
+        androidx.compose.runtime.CompositionLocalProvider(LocalConfiguration provides scoped) { content() }
+    }
+}
+
+/**
+ * Tamanho máximo da galeria de efeitos. Nulo (celular e tablet) = a tela
+ * inteira; o Aurea PC fornece um cartão no meio da janela.
+ */
+val LocalEffectSheetMaxSize = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.unit.DpSize?> { null }
+
+/**
+ * Tocar num efeito dos recentes/favoritos: falso (celular e tablet) = adiciona
+ * na hora; verdadeiro (Aurea PC) = abre o detalhe, com a prévia e o adicionar.
+ */
+val LocalEffectTapOpensDetail = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
 private fun EffectBrowserBody(
@@ -216,38 +247,55 @@ private fun EffectBrowserBody(
     // `detail` muda a cada quadro da reprodução: a folha só quer o TIPO da camada.
     val kind by remember(store) { derivedStateOf { store.detail?.kind ?: 0 } }
     val text3dLayer = store.text3d != null
+    val shape3dLayer = store.shape3d != null
     val toolNames = EffectTool.entries.associateWith { stringResource(toolLabelRes(it)) }
-    val sorted = remember(catalog, layerHasAudio, kind, text3dLayer, toolNames) {
+    // Funções do AUREA (13/11/2026): as ferramentas que valem para esta camada.
+    val tools = com.aurea.aurea.editor.panels.toolsForSelection(store)
+    val sorted = remember(catalog, layerHasAudio, kind, text3dLayer, shape3dLayer, toolNames, tools) {
         val textLayer = kind == 4
-        val effects = pickableEffects(catalog, layerHasAudio, layerKind = kind).filter {
+        val effects = pickableEffects(catalog, layerHasAudio, kind, text3dLayer, shape3dLayer).filter {
             (textLayer || text3dLayer || it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.text.transform")) &&
                 (textLayer || it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.text.progress")) &&
                 (textLayer || it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.text.randomizer")) &&
                 (textLayer || it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.text.spacing")) &&
                 (textLayer || text3dLayer || it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.text.animator")) &&
-                (textLayer || it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.text.animator_pro"))   // 0.4.6: só texto 2D
+                (textLayer || it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.text.animator_pro")) &&
+                (textLayer || it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.text.prism"))
         }
         // Bugs 0.3.4 (bug 3): um efeito por typeId (a chave das grades é o typeId).
-        val all = distinctEffects(effects + pickableTools(kind).map { toolCatalogEntry(it, toolNames.getValue(it)) })
+        val all = distinctEffects(effects + tools.map { toolCatalogEntry(it, toolNames.getValue(it)) })
         arrangeCatalog(all, effectCategories(all))
     }
+    val (pluginCatalog, browserEntries) = remember(sorted, store.plugins) {
+        sorted.partition { PluginTexts.isPlugin(it.typeId) || effectGroupOf(it) == EffectGroup.Plugins }
+    }
+    val safeMode = PluginRuntime.safeMode
+    val pluginEntries = remember(pluginCatalog, store.plugins, safeMode) {
+        val available = store.plugins.filter { it.enabled && it.ok }.map { it.effectTypeId }.toSet()
+        if (safeMode) emptyList() else pluginCatalog.filter { it.typeId in available }
+    }
     val locale = LocalConfiguration.current.locales[0]
-    val names = sorted.associate { it.typeId to pickerEntryName(it) }
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val english = remember(context, configuration) { englishResources(context) }
     // Dentro da categoria, ordem ALFABÉTICA pelo nome mostrado (como a referência).
-    val groups = remember(sorted, names, locale) {
-        groupEntries(sorted).map { (g, list) -> g to sortedByName(list, locale) { names[it.typeId] ?: it.name } }
+    val groups = remember(browserEntries, locale, toolNames, english) {
+        groupEntries(browserEntries).map { (group, entries) ->
+            group to sortedByName(entries, locale) { entry ->
+                effectToolOf(entry.typeId)?.let(toolNames::get) ?: englishEffectName(entry.typeId, entry.name, english)
+            }
+        }
     }
     val presetCount: (Int) -> Int = remember(store) { { t: Int -> if (effectToolOf(t) != null) 0 else store.effectPresets(t).size } }
-    val recents = remember(prefs.recentRefs, sorted) { recentItems(prefs.recentRefs, sorted, presetCount) }
-    val favorites = remember(prefs.favoriteRefs, sorted) { favoriteItems(prefs.favoriteRefs, sorted, presetCount) }
+    val recents = remember(prefs.recentRefs, browserEntries) { recentItems(prefs.recentRefs, browserEntries, presetCount) }
+    val favorites = remember(prefs.favoriteRefs, browserEntries) { favoriteItems(prefs.favoriteRefs, browserEntries, presetCount) }
     val applied = store.effects.map { it.typeId }
-    val recommended = remember(sorted, kind, applied, layerHasAudio) { recommendedEffects(sorted, kind, applied, 6, layerHasAudio) }
-    var managingPlugins by remember { mutableStateOf(false) }
-    // 0.3.2: efeito Hyper sem o acesso abre a tela bloqueada (HyperEffectGate).
-    var hyperLocked by remember { mutableStateOf(false) }
+    val recommended = remember(browserEntries, kind, applied, layerHasAudio) { recommendedEffects(browserEntries, kind, applied, 6, layerHasAudio) }
+    // 0.3.2: efeito pago sem o acesso abre o paywall das assinaturas (HyperEffectGate).
+    var hyperLocked by remember { mutableStateOf<EffectCatalogEntry?>(null) }
     val add: (EffectCatalogEntry, Int) -> Unit = { e, preset ->
         if (HyperEffectGate.locked(e.typeId)) {
-            hyperLocked = true
+            hyperLocked = e
         } else {
             val tool = effectToolOf(e.typeId)
             val variant = if (tool != null) -1 else preset
@@ -262,15 +310,14 @@ private fun EffectBrowserBody(
     }
     val openDetail: (List<EffectCatalogEntry>, Int) -> Unit = { list, i -> nav.detail = DetailRequest(list, i) }
     val homeState = rememberLazyListState()
-    val gridState = rememberLazyGridState()
+    val groupState = key(nav.groupId) { rememberLazyListState() }
     val previewsOn = prefs.previewsEnabled
-    val shift = with(LocalDensity.current) { 100.dp.roundToPx() } * (if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1)
 
     Box(Modifier.fillMaxSize().background(AureaColors.FxListSurface)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val openId = nav.groupId?.takeIf { id -> groups.any { it.first.id == id } }
             val open = groups.firstOrNull { it.first.id == openId }
-            val scrolled = if (open == null) homeState.canScrollBackward else gridState.canScrollBackward
+            val scrolled = if (open == null) homeState.canScrollBackward else groupState.canScrollBackward
             BrowserTopBar(
                 title = open?.let { stringResource(effectGroupLabelRes(it.first)) } ?: stringResource(R.string.fx_browser_title),
                 inGroup = open != null,
@@ -279,41 +326,37 @@ private fun EffectBrowserBody(
                 onClose = onDismiss,
                 onSearch = { nav.openSearch(emptyList()) },
             )
-            AnimatedContent(
-                targetState = openId,
-                // Anterior/próxima trocam a categoria NO LUGAR: só início ↔ categoria anima.
-                contentKey = { it != null },
-                transitionSpec = {
-                    if (targetState != null) {
-                        (slideInHorizontally(tween(100, easing = LinearOutSlowInEasing)) { shift } + fadeIn(tween(25)))
-                            .togetherWith(ExitTransition.None)
-                    } else {
-                        EnterTransition.None.togetherWith(
-                            slideOutHorizontally(tween(100, easing = FastOutLinearInEasing)) { shift } +
-                                fadeOut(tween(25, delayMillis = 75)),
-                        ).apply { targetContentZIndex = -1f }
-                    }
-                },
-                label = "fx-categoria",
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            ) { id ->
-                val shown = id?.let { g -> groups.firstOrNull { it.first.id == g } }
-                if (shown == null) {
+            if (open == null) BrowserTabs(nav.plugins) { nav.plugins = it }
+            if (nav.plugins) {
+                val pluginRecents = remember(prefs.recentRefs, pluginEntries) { recentItems(prefs.recentRefs, pluginEntries, presetCount) }
+                val pluginFavorites = remember(prefs.favoriteRefs, pluginEntries) { favoriteItems(prefs.favoriteRefs, pluginEntries, presetCount) }
+                val perPage = favoritesPerPage(LocalConfiguration.current.screenWidthDp.toFloat())
+                val pages = remember(pluginRecents, pluginFavorites, perPage) { quickPages(pluginRecents, pluginFavorites, perPage) }
+                PluginManagerPane(
+                    store, Modifier.weight(1f), pluginEntries,
+                    onOpenEffect = { entry -> add(entry, -1) },
+                    shortcuts = if (pages.isEmpty()) null else ({
+                        QuickBand(store, pages, perPage, pluginFavorites.isEmpty(), previewsOn, add, openDetail)
+                    }),
+                )
+            } else Box(Modifier.fillMaxWidth().weight(1f)) {
+                if (open == null) {
                     BrowserHome(
                         store, homeState, recommended, recents, favorites, groups, previewsOn,
-                        onAdd = add, onDetail = openDetail, onGroup = { nav.groupId = it.id }, onPlugins = { managingPlugins = true },
+                        onAdd = add, onDetail = openDetail, onGroup = { nav.groupId = it.id },
                     )
                 } else {
-                    val (previous, next) = adjacentGroups(groups.map { it.first }, shown.first)
-                    GroupGrid(store, gridState, shown.first, shown.second, previous, next, previewsOn, openDetail) { nav.groupId = it.id }
+                    key(open.first) {
+                        EffectResults(store, groupState, open.second, previewsOn, add, openDetail)
+                    }
                 }
             }
         }
         if (nav.searching) {
             key(nav.searchEpoch) {
                 SearchPane(
-                    store, sorted, nav.searchChips, onChips = { nav.searchChips = it }, previewsOn = previewsOn,
-                    onDetail = openDetail, onClose = { nav.searching = false },
+                    store, if (nav.plugins) pluginEntries else browserEntries, nav.searchChips, onChips = { nav.searchChips = it }, previewsOn = previewsOn,
+                    onAdd = add, onDetail = openDetail, onClose = { nav.searching = false },
                 )
             }
         }
@@ -332,9 +375,37 @@ private fun EffectBrowserBody(
             }
         }
     }
-    if (hyperLocked) com.aurea.aurea.hyper.HyperLockedDialog { hyperLocked = false }
-    // 0.3.0: plugins de efeito (instalar, ver, remover); o catálogo relido entra nos grupos acima.
-    if (managingPlugins) PluginManagerSheet(store) { managingPlugins = false }
+    hyperLocked?.let { locked ->
+        com.aurea.aurea.hyper.PaywallDialog(com.aurea.aurea.hyper.PaidItem.effect(locked.typeId), pickerEntryName(locked)) { hyperLocked = null }
+    }
+}
+
+@Composable
+private fun BrowserTabs(plugins: Boolean, onSelect: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(16.dp)).background(AureaColors.FxLowSurface).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (isPluginTab in listOf(false, true)) {
+            val active = isPluginTab == plugins
+            val color = if (active) AureaColors.Accent else AureaColors.FxTextSecondary
+            Row(
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (active) AureaColors.Accent.copy(alpha = .15f) else AureaColors.FxLowSurface)
+                    .testTag(if (isPluginTab) "effects.plugins" else "effects.tab.catalog")
+                    .selectable(selected = active, role = Role.Tab) { onSelect(isPluginTab) },
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CupertinoIcon(if (isPluginTab) CupertinoGlyph.SquareStack3dUp else CupertinoGlyph.Sparkles, 18.dp, color)
+                Text(
+                    stringResource(if (isPluginTab) R.string.fxui_group_plugins else R.string.panel_efeitos),
+                    style = AureaType.of(14f, FontWeight.SemiBold, color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -348,7 +419,7 @@ private fun BrowserTopBar(title: String, inGroup: Boolean, divider: Boolean, onB
     val backLabel = stringResource(R.string.fxui_back_categories)
     val searchLabel = stringResource(R.string.fxui_search_effects)
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .size(AureaDims.MinTap)
@@ -363,23 +434,16 @@ private fun BrowserTopBar(title: String, inGroup: Boolean, divider: Boolean, onB
                 title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = AureaType.of(17f, FontWeight.W500, color = AureaColors.Text),
-                textAlign = TextAlign.Center,
+                style = AureaType.of(19f, FontWeight.SemiBold, color = AureaColors.Text),
                 modifier = Modifier.weight(1f).padding(horizontal = AureaDims.S1).semantics { heading() },
             )
-            if (inGroup) {
-                Spacer(Modifier.size(AureaDims.MinTap))
-            } else {
-                Box(
-                    Modifier
-                        .size(AureaDims.MinTap)
-                        .testTag("effects.search")
-                        .semantics { contentDescription = searchLabel; role = Role.Button }
-                        .tocavel(shrink = 1f, role = null, onClick = onSearch),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CupertinoIcon(CupertinoGlyph.Search, 22.dp, AureaColors.Text)
-                }
+            Box(
+                Modifier.size(AureaDims.MinTap).testTag("effects.search")
+                    .semantics { contentDescription = searchLabel; role = Role.Button }
+                    .tocavel(shrink = 1f, role = null, onClick = onSearch),
+                contentAlignment = Alignment.Center,
+            ) {
+                CupertinoIcon(CupertinoGlyph.Search, 22.dp, AureaColors.Accent)
             }
         }
         if (divider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(AureaColors.FxLowSurface))
@@ -389,7 +453,7 @@ private fun BrowserTopBar(title: String, inGroup: Boolean, divider: Boolean, onB
 
 /**
  * A TELA INICIAL: Recomendados, Recentes/Favoritos, as categorias em 2
- * colunas e a porta "Gerenciar plugins" (`effects.home`).
+ * colunas (`effects.home`).
  */
 @Composable
 private fun BrowserHome(
@@ -403,154 +467,54 @@ private fun BrowserHome(
     onAdd: (EffectCatalogEntry, Int) -> Unit,
     onDetail: (List<EffectCatalogEntry>, Int) -> Unit,
     onGroup: (EffectGroup) -> Unit,
-    onPlugins: () -> Unit,
 ) {
     val perPage = favoritesPerPage(LocalConfiguration.current.screenWidthDp.toFloat())
     val pages = remember(recents, favorites, perPage) { quickPages(recents, favorites, perPage) }
     // Só Recentes à vista: uma página de Favoritos com o convite da estrela.
     val hint = favorites.isEmpty() && recents.isNotEmpty()
-    val categoriesLabel = stringResource(R.string.fx_browser_categories)
-    // Bugs 0.3.4 (bug 3): os itens e as chaves vêm de browserHomeRows (testada na JVM),
-    // todas com prefixo por tipo ("section:", "header:", "category:", "action:").
-    val byGroup = remember(groups) { groups.toMap() }
-    val rows = remember(recommended.isNotEmpty(), pages.isNotEmpty(), groups) {
-        browserHomeRows(recommended.isNotEmpty(), pages.isNotEmpty(), groups.map { it.first })
-    }
-    LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("effects.home")) {
-        items(rows, key = { it.key }) { homeRow ->
-            when (homeRow) {
-                BrowserHomeRow.Recommended -> RecommendedBand(store, recommended, previewsOn, onDetail)
-                BrowserHomeRow.Quick -> QuickBand(store, pages, perPage, hint, previewsOn, onAdd, onDetail)
-                BrowserHomeRow.CategoriesHeader ->
-                    Spacer(Modifier.height(0.dp).semantics { contentDescription = categoriesLabel; heading() })
-                is BrowserHomeRow.Categories -> CategoryRow(store, homeRow.groups, byGroup, previewsOn, onGroup)
-                // 0.3.0: a porta dos plugins fica sempre à vista (a categoria só aparece com um instalado).
-                BrowserHomeRow.PluginDoor -> PluginDoor(onPlugins)
-            }
-        }
-    }
-}
-
-/** Uma linha de 2 ladrilhos de categoria (fundo «mais escuro», espaço de 1). */
-@Composable
-private fun CategoryRow(
-    store: EditorStore,
-    row: List<EffectGroup>,
-    byGroup: Map<EffectGroup, List<EffectCatalogEntry>>,
-    previewsOn: Boolean,
-    onGroup: (EffectGroup) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().background(AureaColors.FxDarkest).padding(bottom = 1.dp),
-        horizontalArrangement = Arrangement.spacedBy(1.dp),
-    ) {
-        row.forEach { g -> GroupTile(store, g, byGroup[g].orEmpty(), previewsOn, Modifier.weight(1f)) { onGroup(g) } }
-        if (row.size == 1) Spacer(Modifier.weight(1f))
-    }
-}
-
-/** A porta "Gerenciar plugins" (`effects.plugins`), no fim da tela inicial. */
-@Composable
-private fun PluginDoor(onPlugins: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .background(AureaColors.FxListSurface)
-            .testTag("effects.plugins")
-            .tocavel(shrink = 1f, onClick = onPlugins)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CupertinoIcon(CupertinoGlyph.SquareStack3dUp, 20.dp, AureaColors.Accent)
-        Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.plug_manage), modifier = Modifier.weight(1f), style = AureaType.of(14f, color = AureaColors.Text))
-        CupertinoIcon(CupertinoGlyph.ChevronRight, 14.dp, AureaColors.FxTextSecondary)
-    }
-}
-
-/**
- * RECOMENDADOS: faixa de 186 «superfície baixa» que rola para o lado, itens de
- * 121×153 (miniatura 115) e véus de 80 nas bordas só quando dá para rolar
- * daquele lado. Toque → detalhe paginado pelos recomendados.
- */
-@Composable
-private fun RecommendedBand(
-    store: EditorStore,
-    entries: List<EffectCatalogEntry>,
-    previewsOn: Boolean,
-    onDetail: (List<EffectCatalogEntry>, Int) -> Unit,
-) {
-    val label = stringResource(R.string.om_fx_recommended)
-    val row = rememberLazyListState()
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val veil = AureaColors.FxSunken
-    val clear = veil.copy(alpha = 0f)
-    Box(
-        Modifier.fillMaxWidth().height(186.dp).background(AureaColors.FxLowSurface)
-            .testTag("effects.featured").semantics { contentDescription = label },
-    ) {
-        LazyRow(
-            state = row,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 7.5.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.5.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    CompositionLocalProvider(LocalFxThumbnailWork provides !state.isScrollInProgress) {
+        LazyColumn(
+            state = state, modifier = Modifier.fillMaxSize().testTag("effects.home"),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
         ) {
-            itemsIndexed(entries, key = { _, e -> effectItemKey(e.typeId) }) { i, e ->
-                RecommendedItem(e, store.effectPreviews, previewsOn) { onDetail(entries, i) }
+            if (pages.isNotEmpty()) item(key = "shortcuts") {
+                QuickBand(store, pages, perPage, hint, previewsOn, onAdd, onDetail)
             }
-        }
-        if (row.canScrollBackward) {
-            Box(
-                Modifier.align(Alignment.CenterStart).width(80.dp).fillMaxHeight()
-                    .background(Brush.horizontalGradient(if (rtl) listOf(clear, veil) else listOf(veil, clear))),
-            )
-        }
-        if (row.canScrollForward) {
-            Box(
-                Modifier.align(Alignment.CenterEnd).width(80.dp).fillMaxHeight()
-                    .background(Brush.horizontalGradient(if (rtl) listOf(veil, clear) else listOf(clear, veil))),
-            )
+            item(key = "category-heading") { CatalogHeading(stringResource(R.string.fx_browser_categories)) }
+            items(groups, key = { it.first.id }) { (group, entries) ->
+                val label = stringResource(effectGroupLabelRes(group))
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(AureaColors.Surface)
+                        .testTag("effects.category." + group.id)
+                        .clickable(role = Role.Button) { onGroup(group) }
+                        .heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CupertinoIcon(effectGroupGlyph(group), 18.dp, AureaColors.Accent)
+                    Text(label, Modifier.weight(1f), style = AureaType.of(14f, FontWeight.Medium, color = AureaColors.Text))
+                    Text(entries.size.toString(), style = AureaType.of(12f, color = AureaColors.FxTextSecondary))
+                    CupertinoIcon(CupertinoGlyph.ChevronRight, 13.dp, AureaColors.FxTextSecondary)
+                }
+            }
+            if (recommended.isNotEmpty()) item(key = "recommended-heading") {
+                CatalogHeading(stringResource(R.string.fx_browser_featured))
+            }
+            itemsIndexed(recommended, key = { _, entry -> "recommended:" + effectCardId(entry.typeId) }) { index, entry ->
+                CatalogEffectRow(entry, store.effectPreviews, previewsOn, "effects.featured.",
+                    onDetails = { onDetail(recommended, index) }) { onAdd(entry, -1) }
+            }
         }
     }
 }
 
 @Composable
-private fun RecommendedItem(entry: EffectCatalogEntry, previews: EffectPreviewStore?, previewsOn: Boolean, onClick: () -> Unit) {
-    val name = pickerEntryName(entry)
-    Column(
-        Modifier
-            .width(121.dp)
-            .height(153.dp)
-            .testTag("effects.featured." + effectCardId(entry.typeId))
-            .semantics { contentDescription = name }
-            .tocavel(shrink = 0.96f, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.padding(top = 8.dp).size(115.dp)) {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(AureaColors.FxPanel)) {
-                EffectAfterPreview(entry, previews, previewsOn, FX_PREVIEW_LARGE_W, FX_PREVIEW_LARGE_H)
-            }
-            if (entry.isNew) NewBadge(Modifier.align(Alignment.TopStart).padding(5.dp))
-            if (com.aurea.aurea.editor.panels.effectFuturePaid(entry.typeId)) FreeForNowBadge(Modifier.align(Alignment.BottomStart).padding(5.dp))
-            EffectBadge(entry, Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp))
-        }
-        Text(
-            name,
-            style = AureaType.of(10f, color = AureaColors.Text, lineHeight = 1.2f),
-            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
-        )
-    }
+private fun CatalogHeading(label: String) {
+    Text(label, style = AureaType.of(15f, FontWeight.SemiBold, color = AureaColors.Text),
+        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp).semantics { heading() })
 }
 
-/**
- * RECENTES/FAVORITOS: faixa de 210 com páginas de 2 linhas (a de Recentes, se
- * houver, e as de Favoritos) e o indicador de 9 dp embaixo (relógio = Recentes,
- * estrela = cada página de Favoritos). A página à vista é lembrada.
- * Toque ADICIONA; toque longo abre o DETALHE.
- */
 @Composable
 private fun QuickBand(
     store: EditorStore,
@@ -566,6 +530,7 @@ private fun QuickBand(
     val pager = rememberPagerState(initialPage = prefs.quickPage.coerceIn(0, (total - 1).coerceAtLeast(0))) { total }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { prefs.updateQuickPage(it) } }
     val columns = (perPage / 2).coerceAtLeast(1)
+    val rowCount = if (pages.any { it.second.size > columns }) 2 else 1
     // O detalhe pagina por todos os efeitos da faixa (um por efeito, sem repetir).
     val detailList = remember(pages) { pages.flatMap { it.second }.map { it.entry }.distinctBy { it.typeId } }
     val openDetail: (QuickItem) -> Unit = { item ->
@@ -573,29 +538,29 @@ private fun QuickBand(
     }
     val recentLabel = stringResource(R.string.om_fx_recent)
     val favoritesLabel = stringResource(R.string.om_fx_favorites)
-    Column(Modifier.fillMaxWidth().height(210.dp).background(AureaColors.FxListSurface).testTag("effects.quick")) {
+    Column(Modifier.fillMaxWidth().height(if (rowCount == 1) 112.dp else 194.dp)
+        .background(AureaColors.FxListSurface).testTag("effects.quick")) {
         HorizontalPager(
             pager,
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(vertical = 5.dp),
         ) { page ->
             val p = pages.getOrNull(page)
             if (p == null) {
-                Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().padding(horizontal = 34.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.om_fx_favorites_empty_star), style = AureaType.of(13f, color = AureaColors.FxTextSecondary),
                         textAlign = TextAlign.Center)
                 }
             } else {
-                Row(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
                     repeat(columns) { c ->
                         Column(
                             Modifier.weight(1f).fillMaxHeight(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            repeat(2) { r ->
-                                val (col, row) = c to r
-                                val item = p.second.getOrNull(col * 2 + row)
+                            repeat(rowCount) { row ->
+                                val item = p.second.getOrNull(c * rowCount + row)
                                 if (item == null) Spacer(Modifier.size(62.dp, 82.dp))
                                 else QuickTile(item, p.first, store.effectPreviews, previewsOn, onAdd, openDetail)
                             }
@@ -641,6 +606,7 @@ private fun QuickTile(
     val addLabel = stringResource(R.string.effects_card_add, if (code.isEmpty()) name else "$name $code")
     val detailsLabel = stringResource(R.string.om_fx_menu_details)
     val panel = AureaColors.FxPanel
+    val tapOpensDetail = LocalEffectTapOpensDetail.current
     Column(
         Modifier
             .size(62.dp, 82.dp)
@@ -649,7 +615,7 @@ private fun QuickTile(
                 contentDescription = addLabel
                 customActions = listOf(CustomAccessibilityAction(detailsLabel) { onDetail(item); true })
             }
-            .tocavel(shrink = 0.94f, haptic = true, onLongClick = { onDetail(item) }, onClick = { onAdd(e, item.preset) }),
+            .tocavel(shrink = 0.94f, haptic = true, onLongClick = { onDetail(item) }, onClick = { if (tapOpensDetail) onDetail(item) else onAdd(e, item.preset) }),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.padding(top = 8.dp).size(55.dp)) {
@@ -682,139 +648,30 @@ private fun QuickTile(
  * prévia (Texto, Áudio, Utilitário) usa a cartela com o glifo do grupo.
  */
 @Composable
-private fun GroupTile(
+private fun EffectResults(
     store: EditorStore,
-    group: EffectGroup,
+    state: LazyListState,
     entries: List<EffectCatalogEntry>,
     previewsOn: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    val label = stringResource(effectGroupLabelRes(group))
-    val description = stringResource(R.string.fx_browser_open_group, label)
-    val banner = remember(group, entries) { groupBannerEntry(group, entries) }
-    Box(
-        modifier
-            .height(65.dp)
-            .background(AureaColors.FxPanel)
-            .testTag("effects.category." + group.id)
-            .semantics { contentDescription = description; role = Role.Button }
-            .tocavel(shrink = 1f, role = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.7f }) {
-            if (banner != null) EffectAfterPreview(banner, store.effectPreviews, previewsOn)
-            else EffectToolPlate(effectGroupGlyph(group), alpha = 0.35f)
-        }
-        Box(Modifier.fillMaxSize().background(AureaColors.FxPanel.copy(alpha = 0.5f)))
-        Text(
-            label,
-            style = AureaType.of(15f, FontWeight.Bold, color = AureaColors.Text),
-            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-    }
-}
-
-/**
- * Dentro de uma categoria: a grade de cartões de 88 dp (⌊(L − 30) / 103⌋
- * colunas) e, embaixo, anterior/próxima nas pontas (desabilitados nas pontas),
- * que trocam a categoria no lugar. Toque no cartão → detalhe.
- */
-@Composable
-private fun GroupGrid(
-    store: EditorStore,
-    state: LazyGridState,
-    group: EffectGroup,
-    entries: List<EffectCatalogEntry>,
-    previous: EffectGroup?,
-    next: EffectGroup?,
-    previewsOn: Boolean,
+    onAdd: (EffectCatalogEntry, Int) -> Unit,
     onDetail: (List<EffectCatalogEntry>, Int) -> Unit,
-    onGroup: (EffectGroup) -> Unit,
 ) {
-    LaunchedEffect(group) { state.scrollToItem(0) }
-    val columns = categoryGridColumns(LocalConfiguration.current.screenWidthDp.toFloat())
-    Column(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            state = state,
-            contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 4.dp, bottom = 8.dp),
-            modifier = Modifier.fillMaxWidth().weight(1f).testTag("effects.grid"),
+    CompositionLocalProvider(LocalFxThumbnailWork provides !state.isScrollInProgress) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("effects.grid"),
+            state = state, contentPadding = PaddingValues(vertical = 8.dp),
         ) {
-            if (entries.isEmpty()) item(key = EMPTY_ITEM_KEY, span = { GridItemSpan(maxLineSpan) }) {
+            if (entries.isEmpty()) item(key = EMPTY_ITEM_KEY) {
                 EmptyLine(stringResource(R.string.effect_empty_category))
             }
-            itemsIndexed(entries, key = { _, e -> effectItemKey(e.typeId) }) { i, e ->
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    GridCard(e, store.effectPreviews, previewsOn) { onDetail(entries, i) }
-                }
+            itemsIndexed(entries, key = { _, e -> effectItemKey(e.typeId) }) { index, entry ->
+                CatalogEffectRow(entry, store.effectPreviews, previewsOn, "effects.card.",
+                    onDetails = { onDetail(entries, index) }) { onAdd(entry, -1) }
             }
         }
-        Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
-            NeighborArrow(previous, forward = false, onGroup)
-            Spacer(Modifier.weight(1f))
-            NeighborArrow(next, forward = true, onGroup)
-        }
     }
 }
 
-/** Cartão de 88: miniatura 80 (raio 5), selo 23 no canto e nome 10 em 2 linhas (com hifenização). */
-@Composable
-private fun GridCard(entry: EffectCatalogEntry, previews: EffectPreviewStore?, previewsOn: Boolean, onClick: () -> Unit) {
-    val name = pickerEntryName(entry)
-    Column(
-        Modifier
-            .width(88.dp)
-            .testTag("effects.card." + effectCardId(entry.typeId))
-            .semantics { contentDescription = name }
-            .tocavel(shrink = 0.96f, onClick = onClick)
-            .padding(bottom = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.padding(top = 8.dp).size(80.dp)) {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(AureaColors.FxPanel)) {
-                EffectAfterPreview(entry, previews, previewsOn)
-            }
-            if (entry.isNew) NewBadge(Modifier.align(Alignment.TopStart).padding(4.dp))
-            if (com.aurea.aurea.editor.panels.effectFuturePaid(entry.typeId)) FreeForNowBadge(Modifier.align(Alignment.BottomStart).padding(4.dp))
-            EffectBadge(entry, Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp))
-        }
-        Text(
-            name,
-            style = AureaType.of(10f, color = AureaColors.Text, lineHeight = 1.2f).copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph),
-            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        )
-    }
-}
-
-/** Anterior/próxima categoria: 40×50 na referência, alvo de 44×50 aqui. */
-@Composable
-private fun NeighborArrow(target: EffectGroup?, forward: Boolean, onGroup: (EffectGroup) -> Unit) {
-    val targetLabel = target?.let { stringResource(effectGroupLabelRes(it)) }
-    val label = if (targetLabel != null) {
-        stringResource(if (forward) R.string.fx_browser_next_group else R.string.fx_browser_prev_group, targetLabel)
-    } else {
-        stringResource(if (forward) R.string.om_fx_category_next else R.string.om_fx_category_prev)
-    }
-    val enabled = target != null
-    Box(
-        Modifier
-            .size(width = AureaDims.MinTap, height = 50.dp)
-            .testTag(if (forward) "effects.category.next" else "effects.category.prev")
-            .semantics { contentDescription = label; role = Role.Button }
-            .tocavel(enabled = enabled, shrink = 1f, role = null, onClick = { target?.let(onGroup) }),
-        contentAlignment = Alignment.Center,
-    ) {
-        CupertinoIcon(
-            if (forward) CupertinoGlyph.ChevronRight else CupertinoGlyph.ChevronLeft, 20.dp,
-            if (enabled) AureaColors.Text else AureaColors.FxDisabledText,
-        )
-    }
-}
-
-/** O selo de 23 no canto: cadeado Hyper ou o "!" de efeito pesado. */
 @Composable
 private fun EffectBadge(entry: EffectCatalogEntry, modifier: Modifier = Modifier) {
     when {
@@ -888,6 +745,7 @@ private fun SearchPane(
     chips: List<String>,
     onChips: (List<String>) -> Unit,
     previewsOn: Boolean,
+    onAdd: (EffectCatalogEntry, Int) -> Unit,
     onDetail: (List<EffectCatalogEntry>, Int) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -1034,9 +892,10 @@ private fun SearchPane(
             LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("effects.search.results")) {
                 if (results.isEmpty()) item(key = EMPTY_ITEM_KEY) { EmptyLine(stringResource(R.string.effect_empty_search)) }
                 itemsIndexed(results, key = { _, e -> effectItemKey(e.typeId) }) { i, e ->
-                    ResultRow(e, index.english[e.typeId], store.effectPreviews, previewsOn) {
+                    CatalogEffectRow(e, store.effectPreviews, previewsOn, "effects.result.",
+                        onDetails = { keyboard?.hide(); onDetail(results, i) }) {
                         keyboard?.hide()
-                        onDetail(results, i)
+                        onAdd(e, -1)
                     }
                 }
             }
@@ -1087,44 +946,56 @@ private fun FieldChip(tag: String, label: String, onRemove: () -> Unit) {
 
 /** Linha de resultado: miniatura 80, nome 17, nome em inglês 14 (se diferente) e a descrição 11 até a base. */
 @Composable
-private fun ResultRow(
+private fun CatalogEffectRow(
     entry: EffectCatalogEntry,
-    english: String?,
     previews: EffectPreviewStore?,
     previewsOn: Boolean,
+    tagPrefix: String,
+    onDetails: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val name = pickerEntryName(entry)
-    val description = effectDescription(entry.typeId, entry.category)
-    val second = english?.takeIf { it.isNotBlank() && it != name }
+    val details = stringResource(R.string.om_fx_menu_details)
+    val tag = effectCardId(entry.typeId)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .testTag("effects.result." + effectCardId(entry.typeId))
-            .semantics { contentDescription = name }
-            .tocavel(shrink = 1f, onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(12.dp)).background(AureaColors.Surface),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(80.dp)) {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(AureaColors.FxPanel)) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 64.dp).testTag(tagPrefix + tag)
+                .semantics { contentDescription = name }
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(AureaColors.FxPanel)) {
                 EffectAfterPreview(entry, previews, previewsOn)
             }
-            if (entry.isNew) NewBadge(Modifier.align(Alignment.TopStart).padding(4.dp))
-            if (com.aurea.aurea.editor.panels.effectFuturePaid(entry.typeId)) FreeForNowBadge(Modifier.align(Alignment.BottomStart).padding(4.dp))
-            EffectBadge(entry, Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).height(80.dp)) {
-            Text(name, style = AureaType.of(17f, color = AureaColors.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (second != null) {
-                Text(second, style = AureaType.of(14f, color = AureaColors.FxTextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f)) {
+                Text(name, style = AureaType.of(14f, FontWeight.SemiBold, color = AureaColors.Text),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(effectDescription(entry.typeId, entry.category),
+                    style = AureaType.of(11f, color = AureaColors.FxTextSecondary), maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
             }
-            Text(
-                description,
-                style = AureaType.of(11f, color = AureaColors.Text, lineHeight = 1.3f),
-                maxLines = if (second != null) 2 else 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+            EffectBadge(entry)
+            if (effectToolOf(entry.typeId) != null) {
+                CupertinoIcon(CupertinoGlyph.ChevronRight, 16.dp, AureaColors.Accent)
+            } else if (!HyperEffectGate.locked(entry.typeId)) {
+                CupertinoIcon(CupertinoGlyph.Plus, 16.dp, AureaColors.Accent)
+            }
+        }
+        if (onDetails != null) {
+            Box(
+                Modifier.size(44.dp).testTag("effects.options." + tag)
+                    .semantics { contentDescription = details }
+                    .clickable(role = Role.Button, onClick = onDetails),
+                contentAlignment = Alignment.Center,
+            ) {
+                CupertinoIcon(CupertinoGlyph.Ellipsis, 16.dp, AureaColors.FxTextSecondary)
+            }
         }
     }
 }

@@ -36,6 +36,127 @@ Project make_project() {
 
 } // namespace
 
+AUREA_TEST(Serialization, CatalogCutPreservesFullIdsAndLegacyTransitions) {
+    auto original = make_project();
+    auto& timeline = original.timeline();
+    auto* root = timeline.composition(timeline.root());
+    const auto a = root->add_layer(LayerKind::Image, "A");
+    const auto b = root->add_layer(LayerKind::Image, "B");
+    root->layer(a)->transitionIn = 5;
+    root->layer(a)->transitionInFrames = 7;
+    root->layer(a)->transitionOut = 512;
+    root->layer(a)->transitionOutFrames = 9;
+    root->layer(b)->transitionIn = 512;
+    root->layer(b)->transitionInFrames = 12;
+    root->layer(b)->transitionOut = 2;
+    root->layer(b)->transitionOutFrames = 10;
+    std::vector<u8> bytes;
+    AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+    Project restored;
+    AUREA_CHECK(ProjectSerializer::load_bytes(restored, bytes.data(), bytes.size(), LoadOptions{}, nullptr).ok());
+    const auto* composition = restored.timeline().composition(restored.timeline().root());
+    AUREA_CHECK(composition && composition->order().size() == 2);
+    if (!composition || composition->order().size() != 2) return;
+    composition->layers().for_each([&](LayerId, const Layer& layer) {
+        if (layer.name == "A") {
+            AUREA_CHECK_EQ(layer.transitionIn, 5);
+            AUREA_CHECK_EQ(layer.transitionOut, 512);
+            AUREA_CHECK_EQ(layer.transitionInFrames, 7u);
+            AUREA_CHECK_EQ(layer.transitionOutFrames, 9u);
+        } else {
+            AUREA_CHECK_EQ(layer.name, std::string("B"));
+            AUREA_CHECK_EQ(layer.transitionIn, 512);
+            AUREA_CHECK_EQ(layer.transitionOut, 2);
+            AUREA_CHECK_EQ(layer.transitionInFrames, 12u);
+            AUREA_CHECK_EQ(layer.transitionOutFrames, 10u);
+        }
+    });
+}
+
+AUREA_TEST(Serialization, PrecompControlsKeepInstanceAndTargetIdentity) {
+    auto original = make_project();
+    auto& timeline = original.timeline();
+    auto* root = timeline.composition(timeline.root());
+    const auto childId = timeline.create_composition("Reusable", 1280, 720, 30.);
+    auto* child = timeline.composition(childId);
+    const auto old = child->add_layer(LayerKind::Shape, "Deleted");
+    const auto title = child->add_layer(LayerKind::Text, "Title");
+    child->layer(title)->text.content = "Original";
+    child->layer(title)->precompExposed = 1;
+    const auto a = root->add_layer(LayerKind::Composition, "A");
+    const auto b = root->add_layer(LayerKind::Composition, "B");
+    root->layer(a)->nested.composition = childId;
+    root->layer(b)->nested.composition = childId;
+    root->layer(a)->nested.overrides.push_back({title, PrecompControl::Text, "Second title", {}});
+    root->layer(a)->nested.overrides.push_back({old, PrecompControl::Color, {}, {0.f, 1.f, 0.f, 1.f}});
+    (void)child->remove_layer(old);
+
+    std::vector<u8> bytes;
+    AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+    Project restored;
+    AUREA_CHECK(ProjectSerializer::load_bytes(restored, bytes.data(), bytes.size(), LoadOptions{}, nullptr).ok());
+    const auto* composition = restored.timeline().composition(restored.timeline().root());
+    AUREA_CHECK(composition != nullptr);
+    if (!composition) return;
+    const Layer* first = nullptr;
+    const Layer* second = nullptr;
+    composition->layers().for_each([&](LayerId, const Layer& layer) {
+        if (layer.name == "A") first = &layer;
+        if (layer.name == "B") second = &layer;
+    });
+    AUREA_CHECK(first && second);
+    if (!first || !second) return;
+    AUREA_CHECK(first->nested.composition == second->nested.composition);
+    AUREA_CHECK(second->nested.overrides.empty());
+    AUREA_CHECK_EQ(first->nested.overrides.size(), 2u);
+    if (first->nested.overrides.size() != 2) return;
+    const auto* source = restored.timeline().composition(first->nested.composition);
+    const auto* restoredTitle = source ? source->layer(first->nested.overrides[0].target) : nullptr;
+    AUREA_CHECK(restoredTitle != nullptr);
+    if (!restoredTitle) return;
+    AUREA_CHECK_EQ(restoredTitle->name, std::string("Title"));
+    AUREA_CHECK_EQ(restoredTitle->text.content, std::string("Original"));
+    AUREA_CHECK_EQ(restoredTitle->precompExposed, 1u);
+    AUREA_CHECK_EQ(first->nested.overrides[0].text, std::string("Second title"));
+    AUREA_CHECK(!first->nested.overrides[1].target.valid());
+}
+
+AUREA_TEST(Serialization, PrecompControlEditsAreInstanceLocalAndUndoable) {
+    Engine engine;
+    AUREA_CHECK(engine.initialize(EngineConfig{}).ok());
+    AUREA_CHECK(engine.new_project(1280, 720, 30., "Reusable").ok());
+    if (!engine.project()) return;
+    auto& timeline = engine.project()->timeline();
+    auto* root = timeline.composition(timeline.root());
+    const auto inner = timeline.create_composition("Source", 1280, 720, 30.);
+    auto* child = timeline.composition(inner);
+    const auto title = child->add_layer(LayerKind::Text, "Title");
+    child->layer(title)->text.content = "Source title";
+    const auto a = root->add_layer(LayerKind::Composition, "A");
+    const auto b = root->add_layer(LayerKind::Composition, "B");
+    root->layer(a)->nested.composition = inner;
+    root->layer(b)->nested.composition = inner;
+    AUREA_CHECK(engine.edit_precomp_control(a.pack(), title.pack(), 0, 0, {}, {}));
+    AUREA_CHECK(engine.edit_precomp_control(a.pack(), title.pack(), 0, 2, "Instance title", {}));
+    const auto first = engine.precomp_controls(a.pack());
+    const auto second = engine.precomp_controls(b.pack());
+    AUREA_CHECK(!first.empty() && !second.empty());
+    if (first.empty() || second.empty()) return;
+    AUREA_CHECK(first[0].exposed && second[0].exposed);
+    AUREA_CHECK(first[0].overridden && !second[0].overridden);
+    AUREA_CHECK_EQ(first[0].value.text, std::string("Instance title"));
+    AUREA_CHECK_EQ(second[0].value.text, std::string("Source title"));
+    AUREA_CHECK(engine.edit_precomp_control(a.pack(), title.pack(), 0, 3, {}, {}));
+    const auto reset = engine.precomp_controls(a.pack());
+    AUREA_CHECK(!reset.empty() && !reset[0].overridden);
+    Command undo;
+    undo.type = CommandType::Undo;
+    AUREA_CHECK(engine.apply_command(undo).ok());
+    const auto restored = engine.precomp_controls(a.pack());
+    AUREA_CHECK(!restored.empty() && restored[0].overridden);
+    engine.shutdown();
+}
+
 AUREA_TEST(Serialization, Timeline47CameraLayeringPreservesMultipleLayersAndNestedCompositions) {
     auto original = make_project();
     auto* root = original.timeline().composition(original.timeline().root());
@@ -864,6 +985,120 @@ AUREA_TEST(Serialization, RejectsTruncatedFile) {
     std::remove(path.c_str());
 }
 
+AUREA_TEST(Serialization, FiveThousandVideoClipsKeepTheirTracksOrderAndSources) {
+    constexpr u32 clipCount = 5000;
+    auto original = make_project();
+    Composition* comp = original.timeline().composition(original.timeline().root());
+    comp->set_duration(FrameIndex{clipCount * 3});
+    AssetId media[2];
+    for (u32 i = 0; i < 2; ++i) {
+        Asset asset;
+        asset.kind = AssetKind::Video;
+        asset.sourcePath = i == 0 ? "one.mp4" : "two.mp4";
+        media[i] = original.add_asset(std::move(asset));
+    }
+    for (u32 i = 0; i < clipCount; ++i) {
+        const LayerId id = comp->add_layer(LayerKind::Video, "Clip " + std::to_string(i));
+        AUREA_CHECK(id.valid());
+        if (!id.valid()) return;
+        Layer& clip = *comp->layer(id);
+        clip.trackId = 17;
+        clip.start = FrameIndex{i * 3};
+        clip.end = FrameIndex{i * 3 + 3};
+        clip.offset = FrameIndex{i % 90};
+        clip.source = media[i % 2];
+        original.editor_settings().selectedLayers.push_back(id.pack());
+    }
+    const LayerId parent = comp->order().at(clipCount - 1);
+    const LayerId child = comp->order().at(1);
+    comp->layer(child)->parent = parent;
+    AUREA_CHECK(comp->reorder_layer(parent, 0));
+    comp->restore_edit_track(17, 0);
+    (void)comp->arrange_edit_tracks();
+
+    std::vector<u8> bytes;
+    AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+    Project reopened;
+    LoadReport report;
+    AUREA_CHECK(ProjectSerializer::load_bytes(reopened, bytes.data(), bytes.size(), LoadOptions{}, &report).ok());
+    AUREA_CHECK(report.timelineVersion > kTimelineSectionVersion && !report.partial);
+    AUREA_CHECK_EQ(reopened.editor_settings().selectedLayers.size(), static_cast<usize>(clipCount));
+    Composition* decoded = reopened.timeline().composition(reopened.timeline().root());
+    AUREA_CHECK(decoded != nullptr);
+    if (!decoded) return;
+    AUREA_CHECK_EQ(decoded->order().size(), clipCount);
+    if (decoded->order().size() != clipCount) return;
+    AUREA_CHECK(!decoded->arrange_edit_tracks());
+    for (u32 i = 0; i < clipCount; ++i) {
+        const Layer& expected = *comp->layer(comp->order().at(i));
+        const Layer& actual = *decoded->layer(decoded->order().at(i));
+        AUREA_CHECK_EQ(actual.name, expected.name);
+        AUREA_CHECK_EQ(actual.trackId, expected.trackId);
+        AUREA_CHECK_EQ(actual.start.value, expected.start.value);
+        AUREA_CHECK_EQ(actual.end.value, expected.end.value);
+        AUREA_CHECK_EQ(actual.offset.value, expected.offset.value);
+        AUREA_CHECK_EQ(actual.drawIndex, i);
+        const Asset* actualMedia = reopened.asset(actual.source);
+        AUREA_CHECK(actualMedia && actualMedia->sourcePath == original.asset(expected.source)->sourcePath);
+    }
+    AUREA_CHECK(decoded->layer(decoded->order().at(2))->parent == decoded->order().at(0));
+    decoded->apply_edit_track_state(false);
+    const LayerId added = decoded->add_layer(LayerKind::Video, "Additional clip");
+    AUREA_CHECK(added.valid());
+    if (added.valid()) AUREA_CHECK(decoded->layer(added)->trackId > 17);
+}
+
+AUREA_TEST(Serialization, InvalidTimelineLayerCountCannotOpenAsAnEmptyComposition) {
+    auto original = make_project();
+    Composition* comp = original.timeline().composition(original.timeline().root());
+    (void)comp->add_layer(LayerKind::Video, "Clip");
+    std::vector<u8> bytes;
+    SaveOptions options;
+    options.compress = false;
+    AUREA_CHECK(ProjectSerializer::encode(original, options, bytes).ok());
+    const auto read = [&](usize at, usize count) {
+        u64 value = 0;
+        for (usize i = 0; i < count; ++i) value |= static_cast<u64>(bytes.at(at + i)) << (8 * i);
+        return value;
+    };
+    const auto write = [&](usize at, u32 value) {
+        for (usize i = 0; i < 4; ++i) bytes.at(at + i) = static_cast<u8>(value >> (8 * i));
+    };
+    const auto index = static_cast<usize>(read(12, 8));
+    bool changed = false;
+    for (u32 i = 0; i < read(8, 4); ++i) {
+        const usize header = index + 40 * i;
+        if (read(header, 2) != static_cast<u16>(SectionKind::Timeline)) continue;
+        AUREA_CHECK_EQ(read(header + 2, 4), kTimelineSectionVersion);
+        AUREA_CHECK_EQ(read(header + 34, 4), 0u);
+        const auto offset = static_cast<usize>(read(header + 6, 8));
+        const auto size = static_cast<usize>(read(header + 14, 8));
+        // Timeline header, then the first composition up to its active camera.
+        const usize layerCountAt = offset + 33 + 65 + comp->name().size();
+        AUREA_CHECK_EQ(read(layerCountAt, 4), 1u);
+        if (read(layerCountAt, 4) != 1) return;
+        write(layerCountAt, kMaxLayerCount + 1);
+        u32 checksum = ~0u;
+        for (usize b = offset; b < offset + size; ++b) {
+            checksum ^= bytes[b];
+            for (u32 bit = 0; bit < 8; ++bit) checksum = (checksum >> 1) ^ (0xedb88320u & (0u - (checksum & 1u)));
+        }
+        write(header + 30, ~checksum);
+        changed = true;
+        break;
+    }
+    AUREA_CHECK(changed);
+    if (!changed) return;
+    for (bool tolerate : {false, true}) {
+        Project reopened;
+        LoadReport report;
+        LoadOptions load;
+        load.tolerateCorruptSections = tolerate;
+        AUREA_CHECK_EQ(ProjectSerializer::load_bytes(reopened, bytes.data(), bytes.size(), load, &report).code(), Errc::CorruptData);
+        AUREA_CHECK(report.partial);
+    }
+}
+
 AUREA_TEST(Serialization, CorruptedSectionIsDetectedByChecksum) {
     const std::string path = temp_path("corrupt");
     std::remove(path.c_str());
@@ -1652,7 +1887,8 @@ AUREA_TEST(Serialization, InvalidMaterialOverridesAreRepairedOnLoad) {
         Layer* layer=comp->layer(comp->add_layer(LayerKind::Model3D,"Invalid"));
         MaterialOverride value;
         if (invalid==0) value.materialIndex=4096;
-        if (invalid==1) value.mask=64;
+        // v76: os bits 6..9 viraram a emissão; 1024 (bit 10) continua fora da faixa.
+        if (invalid==1) value.mask=1024;
         if (invalid==2) value.roughness=1.1f;
         if (invalid==3) value.baseColor.x=std::numeric_limits<f32>::quiet_NaN();
         layer->model.materials.push_back(value);

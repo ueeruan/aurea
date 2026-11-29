@@ -48,3 +48,18 @@
 # legíveis com o mapping.txt do build (guardar junto com o APK publicado).
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# 1.0.6.1: o Room cria `<Banco>_Impl` por reflexão (Class.forName). A regra
+# vinha junto com o SDK de anúncio; sem ele o R8 apagou o WorkDatabase_Impl do
+# WorkManager e o app fechava na abertura (androidx.startup.InitializationProvider:
+# "Failed to create an instance of androidx.work.impl.WorkDatabase").
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class androidx.work.** { *; }
+
+# 1.0.8: o Firebase/ML Kit acha os componentes por reflexão (ComponentDiscovery
+# chama o construtor vazio de cada ComponentRegistrar). No build de loja o R8
+# tirava esses construtores ("NoSuchMethodException: PoseRegistrar.<init>") e a
+# pose do ML Kit (auto rig) e o FCM ficavam sem registro.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
+-keepnames class * implements com.google.firebase.components.ComponentRegistrar

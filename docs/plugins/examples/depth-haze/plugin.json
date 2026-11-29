@@ -1,0 +1,15 @@
+{
+  "aureaPlugin": 3.1,
+  "id": "com.aurea.examples.depthhaze",
+  "version": "1.0.0",
+  "author": "AUREA",
+  "name": { "pt-BR": "Neblina por profundidade", "en": "Depth Haze" },
+  "description": {
+    "pt-BR": "Aplica neblina à distância em uma camada de ajuste sobre a cena 3D.",
+    "en": "Adds distance-based haze from an adjustment layer over a 3D scene."
+  },
+  "category": "3D",
+  "kind": "shader3d",
+  "sceneDepth": "half",
+  "passes": [{ "shader": "depth_haze.frag" }]
+}

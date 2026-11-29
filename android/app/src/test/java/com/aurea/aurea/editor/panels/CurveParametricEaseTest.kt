@@ -76,6 +76,35 @@ class CurveParametricEaseTest {
         assertTrue(samples(Ease(Interp.BOUNCE, 0f, 0f, 1f, 1f)).all { it <= 1f })
     }
 
+    @Test fun repeatEasesInsideEveryCycleAndKeepsTheResetAtItsBoundary() {
+        val legacy = Ease(Interp.REPEAT, .9f, .8f, .7f, 1f)
+        assertEquals(REPEAT_DEFAULT, legacy.repeatCount)
+        assertEquals(.25f, legacy.transform(.25f / REPEAT_DEFAULT), 0f)
+        assertEquals(0f, legacy.repeatEaseIn, 0f)
+        assertEquals(0f, legacy.repeatEaseOut, 0f)
+
+        val eased = legacy.repeat(4, easeIn = 1f, easeOut = .75f)
+        for (cycle in 0 until eased.repeatCount) {
+            val start = cycle / 4f
+            assertEquals(0f, eased.transform(start), 0f)
+            assertTrue(eased.transform(start + .25f / 4f) < .25f)
+            assertTrue(eased.transform(start + .9f / 4f) > .9f)
+            var previous = 0f
+            for (sample in 1..99) {
+                val value = eased.transform(start + sample / 400f)
+                assertTrue(value in previous..1f)
+                previous = value
+            }
+        }
+        assertEquals(1f, eased.transform(1f), 0f)
+
+        val edited = eased.withParams(8f / 15f, null).repeat(easeOut = .01f)
+        assertEquals(9, edited.repeatCount)
+        assertEquals(1f, edited.repeatEaseIn, 0f)
+        assertEquals(.01f, edited.repeatEaseOut, 0f)
+        assertEquals(edited, curvePresetEase(curvePresetValues(edited)))
+    }
+
     @Test fun quickTypesMapEveryCurveAndKeepParametersOnRepeat() {
         assertEquals(CurveQuickType.Linear, quickTypeOf(Ease(Interp.LINEAR, 0f, 0f, 1f, 1f)))
         for (kind in listOf(Interp.BEZIER, Interp.CUSTOM, Interp.EASE_IN, Interp.EASE_OUT, Interp.EASE_IN_OUT))

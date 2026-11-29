@@ -88,7 +88,8 @@ class TimelineHitTest {
         assertEquals(HitKind.KEYFRAME, hit(190f, 20f, instants = atStart))
         assertEquals(HitKind.KEYFRAME, hit(210f, 20f, instants = atStart))
         assertEquals(HitKind.KEYFRAME, hit(203f, 2f, instants = atStart))
-        assertEquals(HitKind.TRIM_START, hit(185f, 20f, instants = atStart)) // trim outside the diamond target
+        assertEquals(HitKind.KEYFRAME, hit(185f, 20f, instants = atStart))
+        assertEquals(HitKind.TRIM_START, hit(175f, 20f, instants = atStart))
         assertEquals(HitKind.KEYFRAME, hit(190f, 20f, instants = atStart, handles = false))
     }
 
@@ -128,7 +129,7 @@ class TimelineHitTest {
     @Test
     fun `tampa externa preserva trim e as duas metades do keyframe na borda`() {
         val keys = intArrayOf(100)
-        assertEquals(HitKind.TRIM_START, hit(180f, 10f, compact = true, instants = keys))
+        assertEquals(HitKind.KEYFRAME, hit(180f, 10f, compact = true, instants = keys))
         assertEquals(HitKind.KEYFRAME, hit(190f, 10f, compact = true, instants = keys))
         assertEquals(HitKind.KEYFRAME, hit(197f, 12f, compact = true, instants = keys))
         assertEquals(HitKind.KEYFRAME, hit(203f, 12f, compact = true, instants = keys))

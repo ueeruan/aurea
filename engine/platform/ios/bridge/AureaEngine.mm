@@ -31,10 +31,12 @@
 #include "aurea/animation/TemporalEase.hpp"
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/ai/BackgroundRemoval.hpp"
+#include "aurea/ai/IllustratedPose.hpp"
 #include "aurea/timeline/ShapeGeometry.hpp"
 #include "aurea/DefaultNames.hpp"
 
 #include "aurea/core/Log.hpp"
+#include "aurea/core/SafeAlloc.hpp"
 #include "aurea/core/GestureMath.hpp"
 // Omega aparência: ímã dos gestos e código de cor (contas puras).
 #include "aurea/core/ColorCode.hpp"
@@ -46,6 +48,7 @@
 #include "aurea/export/ExportAttempts.hpp"
 #include "aurea/export/ExportWatchdog.hpp"
 #include "aurea/export/FFmpegExportSink.hpp"
+#include "aurea/media/MediaCut.hpp"
 #include "aurea/vector/Vector.hpp"
 #include "aurea/ui/BuiltinPropertySchema.hpp"
 #include "aurea/tracking/CameraTrackData.hpp"
@@ -117,6 +120,7 @@ NSString* const AureaLayerAnimated      = @"animated";
 NSString* const AureaLayerThreeD        = @"threeD";
 NSString* const AureaLayerLabel         = @"label";
 NSString* const AureaLayerTrackId       = @"trackId";
+NSString* const AureaLayerInlineEditable = @"inlineEditable";
 
 NSString* const AureaKeyframeProperty      = @"property";
 NSString* const AureaKeyframeEffectIndex   = @"effectIndex";
@@ -328,6 +332,21 @@ NSString* slice(const std::vector<char>& blob, u32 offset, u32 length) {
     return [[NSString alloc] initWithBytes:blob.data() + offset length:len encoding:NSUTF8StringEncoding] ?: @"";
 }
 
+template <typename Query>
+u32 read_layer_rows(std::vector<aurea::bridge::LayerRow>& rows, std::vector<char>& names, const Query& query) {
+    constexpr usize kMaxNameBytes = 8 * 1024 * 1024;
+    for (;;) {
+        const u32 written = query(rows.data(), static_cast<u32>(rows.size()), names.data(), static_cast<u32>(names.size()));
+        const bool growRows = written == rows.size() && rows.size() < 65536;
+        const bool growNames = names.size() < kMaxNameBytes && std::any_of(rows.begin(), rows.begin() + written, [](const auto& row) {
+            return (row.reserved0 & aurea::bridge::kLayerRowNameBufferFull) != 0;
+        });
+        if (!growRows && !growNames) return written;
+        if (growRows) rows.resize(rows.size() * 2);
+        if (growNames) names.resize(names.size() * 2);
+    }
+}
+
 NSDictionary<NSString*, id>* param_row_dict(const aurea::bridge::EffectParamRow& p, const std::vector<char>& blob) {
     NSMutableArray<NSString*>* enums = [NSMutableArray array];
     if (p.enumLength > 0) {
@@ -395,8 +414,8 @@ bool hyper_recipe_from(NSArray<NSNumber*>* packed, aurea::hyper::Recipe& r) {
     }
     auto on = [](double x) { return x >= 0.5; };
     r = aurea::hyper::Recipe{};
-    r.upscale = static_cast<uint32_t>(std::clamp(v[0], 1.0, 8.0));
-    r.upscaleMode = on(v[1]) ? aurea::hyper::UpscaleMode::Anime : aurea::hyper::UpscaleMode::General;
+    r.upscale = static_cast<uint32_t>(std::clamp(v[0], 0.0, 8.0));
+    r.upscaleMode = static_cast<aurea::hyper::UpscaleMode>(std::lround(std::clamp(v[1], 0.0, 2.0)));
     r.denoise = static_cast<float>(std::clamp(v[2], 0.0, 1.0));
     r.deblock = on(v[3]);
     r.deinterlace = static_cast<uint8_t>(std::clamp(v[4], 0.0, 2.0));
@@ -604,12 +623,94 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
     if (auto* e = self.engine) e->cancel_prerender();
 }
 
+- (int32_t)startGroupPreRender:(int64_t)layer direction:(int32_t)direction {
+    auto* e = self.engine;
+    return e ? e->start_prerender(direction < 0 ? -1 : 1, static_cast<aurea::u64>(layer)).raw()
+             : static_cast<int32_t>(aurea::Errc::InvalidState);
+}
+
 - (NSArray<NSNumber*>*)preRenderProgress {
     auto* e = self.engine;
     if (!e) return @[];
     const auto p = e->query_prerender_progress();
     return @[@(p.running), @(p.complete), @(p.framesDone), @(p.framesTotal),
-             @(p.width), @(p.height), @(p.direction), @(p.error), @(p.diskBytes), @(p.residentBytes)];
+             @(p.width), @(p.height), @(p.direction), @(p.error), @(p.diskBytes), @(p.residentBytes),
+             @(p.firstFrame), @(p.endFrame), @(p.divisor), @(p.dirtySegments)];
+}
+
+// --- Pre Render & Pre Export (1.0.2) -------------------------------------------
+- (BOOL)preRenderRangeAction:(int32_t)action {
+    auto* e = self.engine;
+    return e && action >= 0 && e->prerender_range_action(static_cast<aurea::u32>(action)) ? YES : NO;
+}
+
+- (NSArray<NSNumber*>*)preRenderRange {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const auto r = e->query_prerender_range();
+    return @[@(r.in), @(r.out), @(r.effectiveIn), @(r.effectiveOut), @(r.loop), @(r.divisor), @(r.fps)];
+}
+
+- (void)setPreRenderLoop:(BOOL)on {
+    if (auto* e = self.engine) e->set_prerender_loop(on == YES);
+}
+
+- (void)setPreRenderQuality:(int32_t)divisor {
+    if (auto* e = self.engine) e->set_prerender_quality(divisor > 0 ? static_cast<aurea::u32>(divisor) : 0u);
+}
+
+- (NSArray<NSNumber*>*)preRenderFit:(int32_t)divisor mode:(int32_t)mode {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const auto f = e->query_prerender_fit(divisor > 0 ? static_cast<aurea::u32>(divisor) : 0u, mode > 0 ? 1u : 0u);
+    return @[@(f.width), @(f.height), @(f.divisor), @(f.mode), @(f.fps), @(f.fitsSeconds), @(f.rangeSeconds),
+             @(f.bytesPerSecond), @(f.availableBytes), @(f.rangeBytes), @(f.fits)];
+}
+
+- (int32_t)startPreRenderRange:(int32_t)divisor {
+    auto* e = self.engine;
+    return e ? e->start_prerender_range(divisor > 0 ? static_cast<aurea::u32>(divisor) : 0u).raw()
+             : static_cast<int32_t>(aurea::Errc::InvalidState);
+}
+
+- (int32_t)startPreExport:(int32_t)divisor {
+    auto* e = self.engine;
+    return e ? e->start_preexport(divisor > 0 ? static_cast<aurea::u32>(divisor) : 0u).raw()
+             : static_cast<int32_t>(aurea::Errc::InvalidState);
+}
+
+- (void)cancelPreExport {
+    if (auto* e = self.engine) e->cancel_preexport();
+}
+
+- (NSArray<NSNumber*>*)preExportStatus {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const auto s = e->query_preexport();
+    return @[@(s.running), @(s.complete), @(s.stale), @(s.framesDone), @(s.framesTotal), @(s.in), @(s.out),
+             @(s.width), @(s.height), @(s.divisor), @(s.dirtySegments), @(s.fps), @(s.bytes), @(s.error)];
+}
+
+- (NSString*)preExportPath {
+    auto* e = self.engine;
+    if (!e) return @"";
+    const auto s = e->query_preexport();
+    return s.complete ? ([NSString stringWithUTF8String:s.path] ?: @"") : @"";
+}
+
+- (NSArray<NSNumber*>*)preRenderDirty:(int32_t)mode {
+    auto* e = self.engine;
+    if (!e) return @[];
+    aurea::i64 pairs[64 * 2]{};
+    const aurea::u32 n = std::min<aurea::u32>(64, e->query_prerender_dirty(mode > 0 ? 1u : 0u, pairs, 64));
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:n * 2];
+    for (aurea::u32 i = 0; i < n * 2; ++i) [out addObject:@(pairs[i])];
+    return out;
+}
+
+- (int64_t)preExportDiskBytes {
+    auto* e = self.engine;
+    return e ? static_cast<int64_t>(e->preexport_disk_bytes()) : 0;
 }
 
 // =============================================================================
@@ -670,12 +771,22 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
     return e ? static_cast<int64_t>(e->trim_memory(level).total) : 0;
 }
 
+- (void)reportMemoryHeadroom:(uint64_t)available critical:(uint64_t)critical lowMemory:(BOOL)lowMemory {
+    if (auto* e = self.engine) e->report_memory_headroom(available, critical, lowMemory != NO);
+}
+
 - (uint64_t)availableMemoryBytes {
     return aurea::ios::process_memory_headroom();
 }
 
 - (void)setThermalLevel:(uint32_t)level throttling:(BOOL)throttling {
     if (auto* e = self.engine) e->set_thermal(level, throttling != NO);
+}
+
+// 0.5.3: o degrau do orçamento de memória do export (o app o guarda entre
+// execuções; ver AureaModel.ExportMemoryStep). Só repassa ao motor.
+- (void)setExportMemoryStep:(uint32_t)step {
+    if (auto* e = self.engine) e->set_export_memory_step(step);
 }
 
 - (NSString*)deviceSummary {
@@ -1068,6 +1179,12 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
         AureaExportFlags:       @(p.flags),
         AureaExportFailure:     @(p.failure),
         AureaExportMessage:     to_ns(std::string(p.message)),
+        @"decodeWaitMs":        @(p.decodeWaitMs),
+        @"renderMs":            @(p.renderMs),
+        @"readbackMs":          @(p.readbackMs),
+        @"encodeMs":            @(p.encodeMs),
+        @"audioMs":             @(p.audioMs),
+        @"pipelineDepth":       @(p.pipelineDepth),
     };
 }
 
@@ -1299,6 +1416,10 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
         c->viewport_pan.y = panY;
     }
     [self flush];
+}
+
+- (void)setPreviewGuideFlags:(uint32_t)flags gridSpacing:(float)spacing gridRGB:(uint32_t)rgb blendMode:(uint32_t)mode {
+    if (auto* e = self.engine) e->set_preview_guides(flags, spacing, rgb, mode);
 }
 
 // =============================================================================
@@ -1550,6 +1671,27 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
     return e ? e->cut_transition(static_cast<aurea::u64>(incoming)) : 0;
 }
 
+- (long long)setCatalogCutTransitionFrom:(long long)outgoing to:(long long)incoming type:(uint32_t)type
+                                  frames:(uint32_t)frames name:(NSString*)name {
+    auto* e = self.engine;
+    if (!e || !e->set_cut_transition(static_cast<aurea::u64>(outgoing), static_cast<aurea::u64>(incoming),
+                                     type, frames, name.UTF8String)) return 0;
+    return static_cast<long long>(e->cut_transition_layer(static_cast<aurea::u64>(incoming)));
+}
+
+- (long long)cutTransitionLayerInto:(long long)incoming {
+    auto* e = self.engine;
+    return e ? static_cast<long long>(e->cut_transition_layer(static_cast<aurea::u64>(incoming))) : 0;
+}
+
+- (NSArray<NSNumber*>*)cutTransitionLayerInfo:(long long)layer {
+    auto* e = self.engine;
+    aurea::u64 outgoing = 0, incoming = 0;
+    aurea::u32 preset = 0, frames = 0;
+    if (!e || !e->cut_transition_layer_info(static_cast<aurea::u64>(layer), outgoing, incoming, preset, frames)) return @[];
+    return @[@(outgoing), @(incoming), @(preset), @(frames)];
+}
+
 - (BOOL)moveClipToMainTrack:(long long)layerId {
     auto* e = self.engine;
     return e && e->move_clip_to_main_track(static_cast<aurea::u64>(layerId));
@@ -1566,6 +1708,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (BOOL)reorderClip:(long long)layerId toFrame:(int64_t)targetFrame {
+    [self flush];
     auto* e = self.engine;
     return e && e->reorder_clip(static_cast<aurea::u64>(layerId), static_cast<aurea::i64>(targetFrame));
 }
@@ -2005,7 +2148,15 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
               @"depth": @(spec.depth), @"animation": @(spec.animation),
               @"animationDuration": @(spec.animationDuration), @"animationStagger": @(spec.animationStagger),
               @"animationAmount": @(spec.animationAmount), @"metallic": @(spec.metallic),
-              @"roughness": @(spec.roughness), @"alignment": @(spec.alignment), @"bevel": @(spec.bevel), @"bevelWidth": @(spec.bevelWidth), @"bevelDepth": @(spec.bevelDepth), @"bevelSegments": @(spec.bevelSegments), @"bevelRoundness": @(spec.bevelRoundness), @"regionMaterials": @(spec.regionMaterials), @"specular": @(spec.specular), @"emissiveStrength": @(spec.emissiveStrength), @"sideMetallic": @(spec.side.metallic), @"sideRoughness": @(spec.side.roughness), @"bevelMetallic": @(spec.bevelMat.metallic), @"bevelRoughness": @(spec.bevelMat.roughness), @"color": @[@(spec.color.x), @(spec.color.y), @(spec.color.z), @(spec.color.w)], @"sideColor": @[@(spec.side.color.x), @(spec.side.color.y), @(spec.side.color.z), @(spec.side.color.w)], @"bevelColor": @[@(spec.bevelMat.color.x), @(spec.bevelMat.color.y), @(spec.bevelMat.color.z), @(spec.bevelMat.color.w)], @"emissive": @[@(spec.emissive.x), @(spec.emissive.y), @(spec.emissive.z), @1] };
+              @"roughness": @(spec.roughness), @"alignment": @(spec.alignment), @"bevel": @(spec.bevel), @"bevelWidth": @(spec.bevelWidth), @"bevelDepth": @(spec.bevelDepth), @"bevelSegments": @(spec.bevelSegments), @"bevelRoundness": @(spec.bevelRoundness), @"regionMaterials": @(spec.regionMaterials), @"specular": @(spec.specular), @"emissiveStrength": @(spec.emissiveStrength), @"sideMetallic": @(spec.side.metallic), @"sideRoughness": @(spec.side.roughness), @"bevelMetallic": @(spec.bevelMat.metallic), @"bevelRoughness": @(spec.bevelMat.roughness), @"color": @[@(spec.color.x), @(spec.color.y), @(spec.color.z), @(spec.color.w)], @"sideColor": @[@(spec.side.color.x), @(spec.side.color.y), @(spec.side.color.z), @(spec.side.color.w)], @"bevelColor": @[@(spec.bevelMat.color.x), @(spec.bevelMat.color.y), @(spec.bevelMat.color.z), @(spec.bevelMat.color.w)], @"emissive": @[@(spec.emissive.x), @(spec.emissive.y), @(spec.emissive.z), @1],
+              // 0.5.4 Cartoon (Text3DSpec::style 1): lateral, brilho e contorno.
+              @"style": @(spec.style), @"toonSideAuto": @(spec.toonSideAuto), @"toonHighlight": @(spec.toonHighlight),
+              @"outlineWidth": @(spec.outlineWidth),
+              @"toonSideColor": @[@(spec.toonSideColor.x), @(spec.toonSideColor.y), @(spec.toonSideColor.z), @1],
+              @"outlineColor": @[@(spec.outlineColor.x), @(spec.outlineColor.y), @(spec.outlineColor.z), @1],
+              @"helix": @(spec.helix), @"helixRadius": @(spec.helixRadius), @"helixTurns": @(spec.helixTurns),
+              @"helixPitch": @(spec.helixPitch), @"helixPhase": @(spec.helixPhase),
+              @"tubular": @(spec.tubular), @"tubeRadius": @(spec.tubeRadius) };
 }
 
 - (BOOL)setText3DForLayer:(long long)layerId property:(NSString*)property stringValue:(NSString*)stringValue numberValue:(float)numberValue {
@@ -2038,6 +2189,17 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     else if ([property isEqualToString:@"sideRoughness"]) spec.side.roughness = numberValue;
     else if ([property isEqualToString:@"bevelMetallic"]) spec.bevelMat.metallic = numberValue;
     else if ([property isEqualToString:@"bevelRoughness"]) spec.bevelMat.roughness = numberValue;
+    else if ([property isEqualToString:@"style"]) spec.style = numberValue > 0.5f ? aurea::scene3d::kText3DStyleCartoon : aurea::scene3d::kText3DStyleStandard;
+    else if ([property isEqualToString:@"toonSideAuto"]) spec.toonSideAuto = numberValue > 0.5f;
+    else if ([property isEqualToString:@"toonHighlight"]) spec.toonHighlight = numberValue;
+    else if ([property isEqualToString:@"outlineWidth"]) spec.outlineWidth = numberValue;
+    else if ([property isEqualToString:@"helix"]) spec.helix = numberValue > .5f;
+    else if ([property isEqualToString:@"helixRadius"]) spec.helixRadius = numberValue;
+    else if ([property isEqualToString:@"helixTurns"]) spec.helixTurns = numberValue;
+    else if ([property isEqualToString:@"helixPitch"]) spec.helixPitch = numberValue;
+    else if ([property isEqualToString:@"helixPhase"]) spec.helixPhase = numberValue;
+    else if ([property isEqualToString:@"tubular"]) spec.tubular = numberValue > .5f;
+    else if ([property isEqualToString:@"tubeRadius"]) spec.tubeRadius = numberValue;
     else return NO;
     return e->set_text3d(static_cast<aurea::u64>(layerId), spec).ok();
 }
@@ -2055,12 +2217,30 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     else if (region == 1) spec.side.color = color;
     else if (region == 2) spec.bevelMat.color = color;
     else if (region == 3) spec.emissive = {color.x, color.y, color.z};
+    else if (region == 4) spec.toonSideColor = aurea::Vec4{color.x, color.y, color.z, 1.0f};   // 0.5.4 Cartoon: lateral
+    else if (region == 5) spec.outlineColor = aurea::Vec4{color.x, color.y, color.z, 1.0f};    // 0.5.4 Cartoon: contorno
     else return NO;
     return e->set_text3d(layerId, spec).ok();
 }
 - (BOOL)applyText3DPreset:(long long)layerId preset:(uint32_t)preset {
     auto* e = self.engine;
     return e && e->apply_text3d_preset(static_cast<aurea::u64>(layerId), preset);
+}
+- (NSArray<NSNumber*>*)text3DOutline:(long long)layerId {
+    auto* e = self.engine;
+    float v[aurea::Engine::kText3DOutlineFloats]{};
+    if (!e || !e->query_text3d_outline(static_cast<aurea::u64>(layerId), v)) return @[];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:aurea::Engine::kText3DOutlineFloats];
+    for (aurea::u32 i = 0; i < aurea::Engine::kText3DOutlineFloats; ++i) [out addObject:@(v[i])];
+    return out;
+}
+- (BOOL)setText3DOutline:(long long)layerId param:(uint32_t)param value:(float)value {
+    auto* e = self.engine;
+    return e && e->set_text3d_outline(static_cast<aurea::u64>(layerId), param, value);
+}
+- (BOOL)toggleText3DOutlineKey:(long long)layerId group:(uint32_t)group {
+    auto* e = self.engine;
+    return e && e->toggle_text3d_outline_key(static_cast<aurea::u64>(layerId), group);
 }
 - (NSArray<NSNumber*>*)text3DAnim:(long long)layerId {
     auto* e = self.engine;
@@ -2075,6 +2255,14 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
                duration:(float)duration stagger:(float)stagger {
     auto* e = self.engine;
     return e && e->apply_text3d_anim(static_cast<aurea::u64>(layerId), preset, mode, unit, duration, stagger);
+}
+- (BOOL)modelUnlitColors:(long long)layerId {
+    auto* engine = self.engine;
+    return engine && engine->model_unlit_colors(layerId);
+}
+- (BOOL)setModelUnlitColors:(long long)layerId enabled:(BOOL)enabled {
+    auto* engine = self.engine;
+    return engine && engine->set_model_unlit_colors(layerId, enabled);
 }
 - (NSArray<NSNumber*>*)modelShadows:(long long)layerId {
     auto* e = self.engine; float v[2]{}; if (!e || !e->query_model_shadows(layerId, v)) return @[]; return @[@(v[0]), @(v[1])];
@@ -2099,6 +2287,66 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     std::vector<u8> rgba;
     if (!e || !e->text3d_preset_preview(preset, size, rgba) || rgba.empty()) return nil;
     return [NSData dataWithBytes:rgba.data() length:rgba.size()];
+}
+// --- Painel do modelo 3D (EngineModelPanel.cpp, EngineAeLayers.cpp) ---------------
+- (NSArray<NSString*>*)modelAnimationClips:(long long)layerId {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const auto names = e->model_animation_clips(static_cast<u64>(layerId));
+    NSMutableArray<NSString*>* out = [NSMutableArray arrayWithCapacity:names.size()];
+    for (const auto& n : names) [out addObject:[NSString stringWithUTF8String:n.c_str()] ?: @""];
+    return out;
+}
+- (int32_t)modelAnimationClip:(long long)layerId {
+    auto* e = self.engine; return e ? e->model_animation_clip(static_cast<u64>(layerId)) : -1;
+}
+- (BOOL)setModelAnimationClip:(long long)layerId clip:(int32_t)clip {
+    auto* e = self.engine; return e && e->set_model_animation_clip(static_cast<u64>(layerId), clip);
+}
+- (BOOL)setModelAnimationParam:(long long)layerId param:(uint32_t)param value:(float)value {
+    auto* e = self.engine; return e && e->set_model_animation_param(static_cast<u64>(layerId), param, value);
+}
+- (BOOL)toggleModelAnimationKey:(long long)layerId {
+    auto* e = self.engine; return e && e->toggle_model_animation_key(static_cast<u64>(layerId));
+}
+- (BOOL)toggleModelAnimationParamKey:(long long)layerId param:(uint32_t)param {
+    auto* e = self.engine; return e && e->toggle_model_animation_param_key(static_cast<u64>(layerId), param);
+}
+- (NSArray<NSNumber*>*)modelAnimation:(long long)layerId {
+    auto* e = self.engine;
+    // v76: os 14 valores (Começar em, De trás para frente, Ida e volta, Velocidade com ◆).
+    f32 values[aurea::Engine::kModelAnimationValuesV76]{};
+    if (!e || !e->query_model_animation(static_cast<u64>(layerId), values, aurea::Engine::kModelAnimationValuesV76)) return @[];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:aurea::Engine::kModelAnimationValuesV76];
+    for (u32 i = 0; i < aurea::Engine::kModelAnimationValuesV76; ++i) [out addObject:@(values[i])];
+    return out;
+}
+- (BOOL)placeModelLayer:(long long)layerId mode:(uint32_t)mode {
+    auto* e = self.engine; return e && e->place_model_layer(static_cast<u64>(layerId), mode);
+}
+- (BOOL)resetLayerPosition:(long long)layerId {
+    auto* e = self.engine; return e && e->reset_layer_position(static_cast<u64>(layerId));
+}
+- (NSArray<NSNumber*>*)materialEmission:(long long)layerId material:(uint32_t)material {
+    auto* e = self.engine;
+    f32 values[4]{};
+    if (!e || !e->query_material_emission(static_cast<u64>(layerId), material, values, 4)) return @[];
+    return @[@(values[0]), @(values[1]), @(values[2]), @(values[3])];
+}
+- (BOOL)applyModelMaterialPreset:(long long)layerId preset:(uint32_t)preset {
+    auto* e = self.engine; return e && e->apply_model_material_preset(static_cast<u64>(layerId), preset);
+}
+- (int32_t)modelMaterialPreset:(long long)layerId {
+    auto* e = self.engine; return e ? e->model_material_preset(static_cast<u64>(layerId)) : -1;
+}
+- (NSData*)modelMaterialPresetPreview:(long long)layerId preset:(uint32_t)preset size:(uint32_t)size {
+    auto* e = self.engine;
+    std::vector<u8> rgba;
+    if (!e || !e->model_material_preset_preview(static_cast<u64>(layerId), preset, size, rgba) || rgba.empty()) return nil;
+    return [NSData dataWithBytes:rgba.data() length:rgba.size()];
+}
+- (BOOL)toggleMaterialKeys:(long long)layerId material:(uint32_t)material paramMask:(uint32_t)paramMask {
+    auto* e = self.engine; return e && e->toggle_material_keys(static_cast<u64>(layerId), material, paramMask);
 }
 - (BOOL)setMaterialTextureImage:(long long)layerId material:(uint32_t)material path:(NSString*)path {
     auto* e = self.engine;
@@ -2129,6 +2377,8 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 - (int64_t)removeGaps { auto* e = self.engine; return e ? e->remove_gaps() : 0; }
 - (BOOL)editClipTime:(long long)layerId operation:(uint32_t)operation amount:(int64_t)amount previous:(long long)previous next:(long long)next {
+    // Preserve the order of pending text/effect edits and the timeline edit.
+    [self flush];
     auto* e = self.engine; return e && e->edit_clip_time(layerId, operation, amount, previous, next);
 }
 - (uint32_t)queryClipTimeActions:(long long)layerId frame:(int64_t)frame {
@@ -2371,10 +2621,13 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (NSArray<NSString *> *)modelPartNames:(long long)layerId {
+    return [self modelPartNames:layerId includeJoints:NO];
+}
+- (NSArray<NSString *> *)modelPartNames:(long long)layerId includeJoints:(BOOL)includeJoints {
     auto* e = self.engine;
     NSMutableArray<NSString *>* out = [NSMutableArray array];
     if (!e) return out;
-    for (const auto& name : e->model_part_names(static_cast<aurea::u64>(layerId)))
+    for (const auto& name : e->model_part_names(static_cast<aurea::u64>(layerId), includeJoints))
         [out addObject:[NSString stringWithUTF8String:name.c_str()] ?: @""];
     return out;
 }
@@ -2584,6 +2837,45 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     }
     _lastImportError = @"";
     return static_cast<long long>(*r);
+}
+
+- (long long)importVideo:(NSString*)path name:(NSString*)name windowStartUs:(int64_t)windowStartUs
+               originRef:(NSString*)originRef {
+    if (windowStartUs <= 0 && originRef.length == 0) return [self importVideo:path name:name];
+    auto* e = self.engine;
+    if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
+    aurea::VideoImport request;
+    request.sourcePath = to_std(path);
+    request.displayName = to_std(name);
+    request.windowStartUs = std::max<int64_t>(0, windowStartUs);
+    request.originRef = to_std(originRef);
+    const aurea::Result<aurea::u64> r = e->import_video(request);
+    if (!r.ok()) {
+        _lastImportError = to_ns(std::string(r.status().message()));
+        return -static_cast<long long>(r.status().code());
+    }
+    _lastImportError = @"";
+    return static_cast<long long>(*r);
+}
+
++ (NSDictionary<NSString*, id>*)importTrimmedMedia:(NSString*)source directory:(NSString*)directory
+                                          originRef:(NSString*)originRef fileExtension:(NSString*)fileExtension
+                                               inUs:(int64_t)inUs outUs:(int64_t)outUs {
+    aurea::TrimmedImportRequest request;
+    request.source = to_std(source);
+    request.directory = to_std(directory);
+    request.originRef = to_std(originRef);
+    request.extension = to_std(fileExtension);
+    request.inUs = inUs;
+    request.outUs = outUs;
+    aurea::TrimmedImportResult result;
+    const aurea::Status s = aurea::import_trimmed_media(request, result);
+    if (!s.ok()) {
+        AUREA_LOG_INFO("trecho nao cortado (%d): %.*s", s.raw(), static_cast<int>(s.detail().size()), s.detail().data());
+        return nil;
+    }
+    return @{ @"path": to_ns(result.path), @"windowStartUs": @(result.windowStartUs), @"windowEndUs": @(result.windowEndUs),
+              @"bytes": @(result.bytes), @"sourceBytes": @(result.sourceBytes), @"reused": @(result.reused) };
 }
 
 - (NSDictionary<NSString*, id>*)probeImageSequence:(NSArray<NSString*>*)paths {
@@ -2800,10 +3092,14 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     _lastImportError = @""; return static_cast<long long>(*result);
 }
 - (long long)importHdri:(NSString*)path {
+    return [self importHdri:path showAsBackground:NO];
+}
+
+- (long long)importHdri:(NSString*)path showAsBackground:(BOOL)visible {
     auto* e = self.engine;
     if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
     const std::string p = to_std(path);
-    const aurea::Result<aurea::u64> r = e->import_hdri(p.c_str());
+    const aurea::Result<aurea::u64> r = e->import_hdri(p.c_str(), 0, visible);
     if (!r.ok()) {
         _lastImportError = to_ns(std::string(r.status().message()));
         return -static_cast<long long>(r.status().code());
@@ -2984,6 +3280,11 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
 
 - (long long)addText3D:(NSString*)content depth:(float)depth alignment:(uint32_t)alignment
                      r:(float)r g:(float)g b:(float)b {
+    return [self addText3D:content depth:depth alignment:alignment r:r g:g b:b helical:NO];
+}
+
+- (long long)addText3D:(NSString*)content depth:(float)depth alignment:(uint32_t)alignment
+                     r:(float)r g:(float)g b:(float)b helical:(BOOL)helical {
     auto* e = self.engine;
     if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
     aurea::scene3d::Text3DSpec spec;
@@ -2991,6 +3292,9 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     spec.depth = depth;
     spec.alignment = alignment;
     spec.color = aurea::Vec4{r, g, b, 1.0f};
+    spec.helix = helical;
+    spec.tubular = helical;
+    if (helical) spec.tubeRadius = .027f;
     const aurea::Result<aurea::u64> res = e->add_text3d(spec);
     return res.ok() ? static_cast<long long>(*res) : -static_cast<long long>(res.status().code());
 }
@@ -3001,6 +3305,7 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
 - (void)markPluginsHealthy { if (auto* e = self.engine) e->mark_plugins_healthy(); }
 
 - (BOOL)editTrackClip:(uint32_t)op layer:(long long)layer frame:(long long)frame track:(uint32_t)track {
+    [self flush];
     auto* e = self.engine;
     return e && e->edit_track_clip(op, static_cast<aurea::u64>(layer), frame, track);
 }
@@ -3122,18 +3427,89 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
 
     std::vector<aurea::bridge::LayerRow> rows(capacity);
     std::vector<char> blob(blobCapacity);
-    u32 written = e->query_layers(rows.data(), capacity, blob.data(), blobCapacity);
-    if (written == capacity) {
-        // Encheu: o projeto cresceu entre o status e a consulta. Cresce e relê.
-        capacity *= 2;
-        rows.assign(capacity, {});
-        written = e->query_layers(rows.data(), capacity, blob.data(), blobCapacity);
-    }
+    const u32 written = read_layer_rows(rows, blob, [e](auto* rows, u32 capacity, char* names, u32 nameBytes) {
+        return e->query_layers(rows, capacity, names, nameBytes);
+    });
     NSMutableArray<NSDictionary<NSString*, id>*>* out = [NSMutableArray arrayWithCapacity:written];
     for (u32 i = 0; i < written; ++i) {
         [out addObject:layer_row_dict(rows[i], slice(blob, rows[i].nameOffset, rows[i].nameLength))];
     }
     return out;
+}
+
+// 0.5.3: o grupo aberto NA timeline (EngineGroupInline.cpp) — sem entrar nele.
+- (NSArray<NSDictionary<NSString*, id>*>*)groupLayers:(long long)groupId {
+    auto* e = self.engine;
+    if (!e || groupId == 0) return @[];
+    u32 capacity = 64;
+    const u32 blobCapacity = 32 * 1024;
+    std::vector<aurea::bridge::LayerRow> rows(capacity);
+    std::vector<char> blob(blobCapacity);
+    const u32 written = read_layer_rows(rows, blob, [e, groupId](auto* rows, u32 capacity, char* names, u32 nameBytes) {
+        return e->query_group_layers(static_cast<aurea::u64>(groupId), rows, capacity, names, nameBytes);
+    });
+    NSMutableArray<NSDictionary<NSString*, id>*>* out = [NSMutableArray arrayWithCapacity:written];
+    for (u32 i = 0; i < written; ++i) {
+        NSMutableDictionary<NSString*, id>* row = [layer_row_dict(rows[i], slice(blob, rows[i].nameOffset, rows[i].nameLength)) mutableCopy];
+        row[AureaLayerInlineEditable] = @((rows[i].reserved0 & aurea::Engine::kGroupRowEditable) != 0);
+        [out addObject:row];
+    }
+    return out;
+}
+
+- (BOOL)setGroupLayerRanges:(long long)groupId layers:(NSArray<NSNumber*>*)layerIds
+                     starts:(NSArray<NSNumber*>*)starts ends:(NSArray<NSNumber*>*)ends {
+    auto* e = self.engine;
+    const NSUInteger n = layerIds.count;
+    if (!e || n == 0 || n > 4096 || starts.count != n || ends.count != n) return NO;
+    std::vector<aurea::u64> ids(n);
+    std::vector<aurea::i64> s0(n), s1(n);
+    for (NSUInteger i = 0; i < n; ++i) {
+        ids[i] = static_cast<aurea::u64>(layerIds[i].longLongValue);
+        s0[i] = starts[i].longLongValue;
+        s1[i] = ends[i].longLongValue;
+    }
+    return e->set_group_layer_ranges(static_cast<aurea::u64>(groupId), ids.data(), s0.data(), s1.data(), static_cast<u32>(n)).ok();
+}
+
+- (BOOL)setInlineEditTarget:(long long)groupId layer:(long long)layerId {
+    [self flush];
+    auto* e = self.engine;
+    return e && e->set_inline_edit_target(static_cast<aurea::u64>(groupId), static_cast<aurea::u64>(layerId));
+}
+
+- (BOOL)editGroupClipTime:(long long)groupId layer:(long long)layerId operation:(uint32_t)operation frame:(int64_t)frame {
+    auto* e = self.engine;
+    return e && e->edit_group_clip_time(static_cast<aurea::u64>(groupId), static_cast<aurea::u64>(layerId), operation, frame);
+}
+
+- (NSData*)thumbnailForGroup:(long long)groupId layer:(long long)layerId frame:(int32_t)frame
+                      height:(uint32_t)height outWidth:(uint32_t*)outWidth {
+    auto* e = self.engine;
+    if (!e || groupId == 0 || height == 0 || height > 512) return nil;
+    // Como a de fora: a tira segue a largura da mídia, até 64 MB e sem lançar.
+    const usize capacity = static_cast<usize>(height) * 4096u * 4u;
+    std::vector<u8> pixels;
+    if (!aurea::try_resize_bytes(pixels, capacity)) return nil;
+    u32 width = 0;
+    const u32 bytes = e->query_group_thumbnail(static_cast<aurea::u64>(groupId), static_cast<aurea::u64>(layerId), frame, height,
+                                               pixels.data(), static_cast<u32>(capacity), &width);
+    if (bytes == 0) return nil;
+    if (outWidth) *outWidth = width;
+    return [NSData dataWithBytes:pixels.data() length:bytes];
+}
+
+- (NSData*)waveformForGroup:(long long)groupId layer:(long long)layerId startFrame:(double)startFrame
+            framesPerBucket:(double)framesPerBucket count:(uint32_t)count {
+    auto* e = self.engine;
+    if (!e || groupId == 0 || count == 0 || count > 1u << 20) return nil;
+    NSMutableData* data = [NSMutableData dataWithLength:count];
+    if (!data) return nil;
+    const u32 n = e->query_group_waveform(static_cast<aurea::u64>(groupId), static_cast<aurea::u64>(layerId), startFrame,
+                                          framesPerBucket, count, static_cast<u8*>(data.mutableBytes));
+    if (n == 0) return nil;
+    data.length = n;
+    return data;
 }
 
 - (NSArray<NSDictionary<NSString*, id>*>*)keyframesForLayer:(long long)layerId {
@@ -3186,6 +3562,7 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     if (!e->query_layer_detail(static_cast<aurea::u64>(layerId), d)) return nil;
     return @{
         AureaDetailKind:           @(d.kind),
+        @"force2D":               @((d.flags & aurea::bridge::kLayerRowFlagForce2D) != 0),
         AureaDetailStartFrame:     @(d.startFrame),
         AureaDetailEndFrame:       @(d.endFrame),
         @"offsetFrames":          @(d.offsetFrames),
@@ -3218,6 +3595,8 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
         AureaDetailCorners:        floats_to_array(d.corners, 8),
         AureaDetailParentAffine:   floats_to_array(d.parentAffine, 6),
         AureaDetailGeomFlags:      @(d.geomFlags),
+        // Transições da camada (+252): tipo de entrada bits 0..3, de saída 4..7,
+        // quadros de entrada 8..19, de saída 20..31.
     };
 }
 
@@ -3301,11 +3680,28 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     u32 written = e->query_effect_params(static_cast<aurea::u64>(layerId), effectId, rows.data(),
                                          static_cast<u32>(rows.size()), blob.data(),
                                          static_cast<u32>(blob.size()));
-    if (written == static_cast<u32>(rows.size())) {
+    while (written == static_cast<u32>(rows.size()) && rows.size() < 1024) {
         rows.assign(written * 2, {});
         written = e->query_effect_params(static_cast<aurea::u64>(layerId), effectId, rows.data(),
                                          static_cast<u32>(rows.size()), blob.data(),
                                          static_cast<u32>(blob.size()));
+    }
+    const auto textTruncated = [&] {
+        for (u32 i = 0; i < written; ++i) {
+            const auto& row = rows[i];
+            if (!row.idLength) return true;
+            if (row.enumCount) {
+                u32 options = row.enumLength ? 1u : 0u;
+                for (u32 k = 0; k < row.enumLength; ++k) if (blob[row.enumOffset + k] == '|') ++options;
+                if (options < row.enumCount) return true;
+            }
+        }
+        return false;
+    };
+    while (blob.size() < (4u << 20) && textTruncated()) {
+        blob.resize(blob.size() * 2);
+        written = e->query_effect_params(static_cast<aurea::u64>(layerId), effectId, rows.data(),
+            static_cast<u32>(rows.size()), blob.data(), static_cast<u32>(blob.size()));
     }
     NSMutableArray<NSDictionary<NSString*, id>*>* out = [NSMutableArray arrayWithCapacity:written];
     for (u32 i = 0; i < written; ++i) [out addObject:param_row_dict(rows[i], blob)];
@@ -3836,6 +4232,11 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     else report.message = e ? "arquivo vazio" : "motor indisponivel";
     return to_ns(aurea::ae::report_json(report));
 }
++ (NSString*)importAeProjectFile:(NSString*)inputPath outputPath:(NSString*)outputPath title:(NSString*)title {
+    const auto report = aurea::Engine::import_ae_project_file(to_std(inputPath).c_str(),
+                                                             to_std(outputPath).c_str(), to_std(title).c_str());
+    return to_ns(aurea::ae::report_json(report));
+}
 - (NSString*)applyPreset:(long long)layerId json:(NSString*)json duration:(int64_t)duration {
     auto* e = self.engine;
     if (!e) return @"Motor indisponível";
@@ -3881,6 +4282,14 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
         ? aurea::kEaseParamMarker : std::clamp(handles[3].floatValue, -2.f, 3.f);
     return to_ns(aurea::presets::make_curve_preset(to_std(name), interp, std::clamp(handles[0].floatValue, 0.f, 1.f), std::clamp(handles[1].floatValue, -2.f, 3.f), std::clamp(handles[2].floatValue, 0.f, 1.f), y2, power));
 }
+- (NSArray<NSNumber*>*)speedGraphTangent:(NSArray<NSNumber*>*)handles incoming:(BOOL)incoming
+    power:(uint32_t)power base:(float)base fraction:(float)fraction velocity:(float)velocity editing:(BOOL)editing {
+    if (handles.count < 4) return @[];
+    float values[4] = {handles[0].floatValue, handles[1].floatValue, handles[2].floatValue, handles[3].floatValue};
+    if (!aurea::speed_graph_tangent(values, incoming, power, base, fraction, velocity, editing)) return @[];
+    const float position[] = {fraction, velocity};
+    return editing ? floats_to_array(values, 4) : floats_to_array(position, 2);
+}
 - (NSArray<NSNumber*>*)temporalEase:(BOOL)toHandles values:(NSArray<NSNumber*>*)values seconds:(float)seconds delta:(float)delta {
     if (values.count < 4) return @[];
     const float a = values[0].floatValue, b = values[1].floatValue, c = values[2].floatValue, d = values[3].floatValue;
@@ -3911,17 +4320,62 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     auto result = e->track_point(layerId, x, y, stabilize);
     return result.ok() ? @"" : @"Não foi possível rastrear esse ponto. Escolha um detalhe visível no vídeo.";
 }
-- (BOOL)startMotionTrack:(long long)layer tool:(uint32_t)tool model:(uint32_t)model backward:(BOOL)backward points:(NSArray<NSNumber*>*)points feature:(float)feature search:(float)search {
+- (BOOL)startMotionTrack:(long long)layer tool:(uint32_t)tool model:(uint32_t)model backward:(BOOL)backward points:(NSArray<NSNumber*>*)points feature:(float)feature search:(float)search confidence:(float)confidence validateBack:(BOOL)validateBack {
     auto* e=self.engine;if(!e||points.count>8||points.count%2)return NO;
     float xy[8]{};for(NSUInteger i=0;i<points.count;++i)xy[i]=points[i].floatValue;
-    return e->start_motion_track(layer,tool,model,backward,xy,static_cast<aurea::u32>(points.count/2),feature,search);
+    return e->start_motion_track(layer,tool,model,backward,xy,static_cast<aurea::u32>(points.count/2),feature,search,confidence,validateBack);
 }
 - (void)cancelMotionTrack { if(auto* e=self.engine)e->cancel_motion_track(); }
+- (void)pauseMotionTrack:(BOOL)paused { if (auto* e = self.engine) (void)e->pause_motion_track(paused); }
+- (BOOL)startMotionRepair:(long long)layer tool:(uint32_t)tool first:(long long)first last:(long long)last points:(NSArray<NSNumber*>*)points {
+    auto* e = self.engine;
+    if (!e || points.count != 8) return NO;
+    float xy[8]{};
+    for (u32 i = 0; i < 8; ++i) xy[i] = points[i].floatValue;
+    return e->start_motion_track(layer, tool, 0, false, xy, 4, 12, 48, .65f, false, first, last);
+}
+- (BOOL)finishMotionRepair:(BOOL)accept {
+    auto* e = self.engine;
+    return e && e->finish_motion_repair(accept);
+}
+- (NSArray<NSNumber*>*)motionTrackReview:(long long)source {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const auto data = e->motion_track_review(source, 160);
+    return floats_to_array(data.data(), data.size());
+}
+- (NSArray<NSNumber*>*)motionTrackTrail:(long long)source frame:(long long)frame {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const auto data = e->motion_track_trail(source, frame);
+    return floats_to_array(data.data(), data.size());
+}
+- (NSString*)motionTrackCsv:(long long)source {
+    auto* e = self.engine;
+    if (!e) return nil;
+    const auto data = e->motion_track_csv(source);
+    return data.empty() ? nil : [NSString stringWithUTF8String:data.c_str()];
+}
+- (uint32_t)applyLandmarkTracks:(long long)source samples:(NSData*)samples face:(BOOL)face {
+    auto* e = self.engine;
+    constexpr NSUInteger stride = (2 + 33 * 4) * sizeof(float);
+    if (!e || samples.length % stride || samples.length > 9000 * stride) return 0;
+    std::vector<float> values(samples.length / sizeof(float));
+    [samples getBytes:values.data() length:samples.length];
+    return e->apply_landmark_tracks(source, values.data(), static_cast<aurea::u32>(samples.length / stride), face);
+}
 - (BOOL)restoreMotionTrack:(long long)layer { auto* e=self.engine;return e&&e->restore_motion_track(layer); }
 - (long long)motionTrackSource { auto* e=self.engine;return e?static_cast<long long>(e->motion_track_source()):0; }
+- (NSArray<NSNumber*>*)motionTrackFeatures:(long long)frame {
+    auto* e = self.engine;
+    if (!e) return @[];
+    float features[12]{};
+    const auto count = e->motion_track_features(frame, features, 4);
+    return floats_to_array(features, count * 3);
+}
 - (NSDictionary<NSString*, id>*)motionTrackStatus {
     auto* e=self.engine;if(!e)return @{};const auto s=e->motion_track_status();
-    return @{ @"state":@(s.state), @"progress":@(s.progress), @"tool":@(s.tool), @"frames":@(s.frames), @"validFrames":@(s.validFrames), @"lost":@(s.lost), @"reacquired":@(s.reacquired), @"confidence":@(s.confidence), @"error":@(s.errorPx), @"crop":@(s.cropPercent), @"memoryMB":@(s.memoryBytes/1048576.0), @"message":[NSString stringWithUTF8String:s.message.c_str()]?:@"" };
+    return @{ @"state":@(s.state), @"progress":@(s.progress), @"tool":@(s.tool), @"frames":@(s.frames), @"validFrames":@(s.validFrames), @"lost":@(s.lost), @"reacquired":@(s.reacquired), @"confidence":@(s.confidence), @"error":@(s.errorPx), @"crop":@(s.cropPercent), @"memoryMB":@(s.memoryBytes/1048576.0), @"paused":@(s.paused), @"message":[NSString stringWithUTF8String:s.message.c_str()]?:@"" };
 }
 - (NSString*)applyMotionTrack:(long long)target apply:(uint32_t)apply lock:(BOOL)lock smooth:(float)smooth maxScale:(float)maxScale crop:(uint32_t)crop {
     auto* e=self.engine;if(!e)return @"Motor indisponível";
@@ -3943,6 +4397,12 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     float points[8]{}; auto* e = self.engine;
     return e && e->query_gizmo(layerId, length, points) ? floats_to_array(points, 8) : @[];
 }
+- (NSArray<NSNumber*>*)pivotDragBasis:(long long)layer {
+    f32 values[aurea::Engine::kPivotDragFloats]{};
+    if (!self.engine || !self.engine->query_pivot_drag_basis(static_cast<u64>(layer), values)) return @[];
+    return floats_to_array(values, aurea::Engine::kPivotDragFloats);
+}
+
 - (NSArray<NSNumber*>*)previewGestureBasis:(long long)layer {
     float values[13]{};
     if (!self.engine || !self.engine->query_preview_gesture_basis(static_cast<u64>(layer), values)) return @[];
@@ -4028,6 +4488,12 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     const auto count = e->camera_track_features_detail(frame, values.data(), 1500);
     return floats_to_array(values.data(), count * 6);
 }
+- (NSArray<NSNumber*>*)cameraTrackReconstruction:(long long)source frame:(long long)frame {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const auto values = e->camera_track_reconstruction(source, frame);
+    return floats_to_array(values.data(), values.size());
+}
 - (uint32_t)selectCameraTrackPoints:(NSArray<NSNumber*>*)ids operation:(uint32_t)operation {
     auto* e = self.engine; if (!e || ids.count > 1500) return 0;
     std::vector<aurea::u32> values; for (NSNumber* value in ids) if (value.longLongValue >= 0) values.push_back(value.unsignedIntValue);
@@ -4047,12 +4513,15 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     const auto p = e->layer_media_path(layerId); return [NSString stringWithUTF8String:p.c_str()] ?: @"";
 }
 - (long long)replaceLayer:(long long)layerId withVideo:(NSString*)path name:(NSString*)name {
+    return [self replaceLayer:layerId withVideo:path name:name verifyUpgrade:NO];
+}
+- (long long)replaceLayer:(long long)layerId withVideo:(NSString*)path name:(NSString*)name verifyUpgrade:(BOOL)verifyUpgrade {
     auto* e = self.engine;
     if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
     aurea::VideoImport request;
     request.sourcePath = to_std(path);
     request.displayName = to_std(name);
-    const aurea::Result<aurea::u64> r = e->replace_layer_video(static_cast<aurea::u64>(layerId), request);
+    const aurea::Result<aurea::u64> r = e->replace_layer_video(static_cast<aurea::u64>(layerId), request, verifyUpgrade);
     if (!r.ok()) {
         _lastImportError = to_ns(std::string(r.status().message()));
         return -static_cast<long long>(r.status().code());
@@ -4070,10 +4539,8 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
         return -static_cast<long long>(aurea::Errc::UnsupportedFormat);
     }
     const std::string display = to_std(name);
-    const aurea::Result<aurea::u64> r = e->replace_layer_image(static_cast<aurea::u64>(layerId), pixels.rgba.data(),
-                                                               pixels.width, pixels.height,
-                                                               display.empty() ? source.c_str() : display.c_str(), source.c_str(),
-                                                               pixels.orientation);
+    const aurea::Result<aurea::u64> r = e->replace_layer_image_pixels(static_cast<aurea::u64>(layerId),
+        std::move(pixels), display.empty() ? source.c_str() : display.c_str(), source.c_str());
     if (!r.ok()) {
         _lastImportError = to_ns(std::string(r.status().message()));
         return -static_cast<long long>(r.status().code());
@@ -4197,6 +4664,18 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     for (const auto& p : r.plugins) { [out addObject:to_ns(p.id)]; [out addObject:to_ns(p.version)]; [out addObject:to_ns(p.directory)]; }
     return out;
 }
++ (NSInteger)appendBackupProject:(NSString*)packagePath to:(NSString*)backupPath index:(NSInteger)index count:(NSInteger)count {
+    return static_cast<NSInteger>(aurea::package::append_backup_project(to_std(backupPath), to_std(packagePath),
+        static_cast<aurea::u32>(index), static_cast<aurea::u32>(count)).code());
+}
++ (NSArray<NSString*>*)restoreProjectBackup:(NSString*)backupPath projects:(NSString*)projectsDir media:(NSString*)mediaRoot batch:(NSString*)batch {
+    aurea::package::BackupRestoreResult result;
+    const auto status = aurea::package::restore_backup(to_std(backupPath), to_std(projectsDir), to_std(mediaRoot), to_std(batch), result);
+    auto* out = [@[[NSString stringWithFormat:@"%d", static_cast<int>(status.code())],
+                   [NSString stringWithFormat:@"%u", result.projects]] mutableCopy];
+    for (const auto& plugin : result.plugins) { [out addObject:to_ns(plugin.id)]; [out addObject:to_ns(plugin.directory)]; }
+    return out;
+}
 - (NSArray<NSDictionary<NSString*, id>*>*)parseSRT:(NSString*)srt {
     NSMutableArray* out = [NSMutableArray array];
     for (const auto& word : aurea::text::parse_srt(to_std(srt))) {
@@ -4252,10 +4731,25 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     return to_ns(*result);
 }
 - (int)captionProgress:(BOOL)cancel { auto* e = self.engine; if (!e) return 0; if (cancel) e->captionCancelled.store(true); return e->captionProgress.load(); }
+- (NSString*)autoEdit:(long long)layer request:(NSString*)request {
+    auto* e = self.engine;
+    return e ? to_ns(e->auto_edit(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
+}
+- (int)autoEditProgress:(BOOL)cancel { auto* e = self.engine; if (!e) return 0; if (cancel) e->autoEditCancelled.store(true); return e->autoEditProgress.load(); }
+- (NSString*)areaDeepLight:(long long)layer request:(NSString*)request {
+    auto* e = self.engine;
+    return e ? to_ns(e->area_deep_light(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
+}
+- (int)areaDeepLightProgress:(BOOL)cancel {
+    auto* e = self.engine;
+    return e ? e->area_deep_light_progress(cancel) : -1;
+}
 - (NSString*)captionTracks { auto* e = self.engine; return e ? to_ns(e->caption_tracks()) : @"[]"; }
 - (NSString*)saveCaptionBundle:(long long)layer name:(NSString*)name { auto* e = self.engine; return e ? to_ns(e->save_caption_bundle(layer,to_std(name))) : @""; }
 - (BOOL)applyCaptionBundle:(long long)layer data:(NSString*)data { auto* e = self.engine; return e && e->apply_caption_bundle(layer,to_std(data)); }
 - (BOOL)editCaptionTrack:(long long)layer command:(NSString*)command { auto* e = self.engine; return e && e->edit_caption_track(layer, to_std(command)); }
+- (long long)captionWordFrame:(long long)layer seconds:(double)seconds { auto* e = self.engine; return e ? e->caption_word_frame(layer, seconds) : -1; }
+- (NSString*)captionExport:(long long)layer vtt:(BOOL)vtt { auto* e = self.engine; return e ? to_ns(e->caption_export(static_cast<aurea::u64>(layer), vtt)) : @""; }
 // 0.4.6: opções da legenda em JSON (presets::caption_options_json), com a aparência própria.
 - (NSString*)createCaptions:(long long)layerId words:(NSArray<NSDictionary<NSString*, id>*>*)words optionsJSON:(NSString*)json {
     auto* e = self.engine; if (!e) return @"Motor indisponível";
@@ -4326,7 +4820,8 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
 - (NSDictionary<NSString*, id>*)expression:(long long)layerId property:(uint32_t)property effect:(uint32_t)effect param:(uint32_t)param {
     auto* e = self.engine; aurea::Engine::ExpressionInfo info;
     if (!e || !e->query_expression(layerId, property, effect, param, info)) return @{};
-    return @{@"exists": @(info.exists), @"enabled": @(info.enabled), @"source": to_ns(info.source), @"error": to_ns(info.error.message), @"line": @(info.error.line), @"column": @(info.error.column), @"value": @(info.value)};
+    return @{@"exists": @(info.exists), @"enabled": @(info.enabled), @"source": to_ns(info.source), @"error": to_ns(info.error.message), @"line": @(info.error.line), @"column": @(info.error.column), @"value": @(info.value),
+             @"text": to_ns(info.text)};   // v70: texto-fonte
 }
 - (NSString*)setExpression:(long long)layerId property:(uint32_t)property effect:(uint32_t)effect param:(uint32_t)param source:(NSString*)source {
     auto* e = self.engine; if (!e) return @"Motor indisponível";
@@ -4551,6 +5046,56 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
 - (long long)addVector:(uint32_t)preset {
     auto* e = self.engine; if (!e) return -1; const auto r = e->add_vector_layer(preset); return r.ok() ? static_cast<long long>(*r) : -1;
 }
+- (NSArray<NSNumber*>*)reportedLayerRoute:(long long)comp layer:(long long)layer {
+    auto* e = self.engine;
+    if (!e) return @[];
+    NSMutableArray* ids = [NSMutableArray array];
+    for (u64 id : e->route_to_layer(comp, layer)) [ids addObject:@(static_cast<long long>(id))];
+    return ids;
+}
+- (NSArray<NSDictionary<NSString*, id>*>*)exportSourceIssues {
+    auto* e = self.engine;
+    if (!e) return @[];
+    NSMutableArray* rows = [NSMutableArray array];
+    for (const auto& issue : e->export_source_issues()) {
+        [rows addObject:@{@"composition": @(static_cast<long long>(issue.composition)), @"layer": @(static_cast<long long>(issue.layer)),
+            @"name": to_ns(issue.name), @"missing": @(issue.missing)}];
+    }
+    return rows;
+}
+- (NSArray<NSDictionary<NSString*, id>*>*)precompControls:(long long)group {
+    auto* e = self.engine;
+    if (!e) return @[];
+    NSMutableArray* rows = [NSMutableArray array];
+    for (const auto& row : e->precomp_controls(group)) {
+        const auto& v = row.value;
+        [rows addObject:@{@"target": @(static_cast<long long>(v.target.pack())), @"kind": @(static_cast<u32>(v.kind)),
+            @"name": to_ns(row.name), @"text": to_ns(v.text), @"rgba": @[@(v.rgba.x), @(v.rgba.y), @(v.rgba.z), @(v.rgba.w)],
+            @"exposed": @(row.exposed), @"overridden": @(row.overridden), @"available": @(row.available)}];
+    }
+    return rows;
+}
+- (BOOL)editPrecompControl:(long long)group target:(long long)target kind:(uint32_t)kind operation:(uint32_t)operation
+    text:(NSString*)text rgba:(NSArray<NSNumber*>*)rgba {
+    auto* e = self.engine;
+    return e && rgba.count == 4 && e->edit_precomp_control(group, target, kind, operation, to_std(text),
+        aurea::Vec4{rgba[0].floatValue, rgba[1].floatValue, rgba[2].floatValue, rgba[3].floatValue});
+}
+- (NSDictionary<NSString*, id>*)vectorTree:(long long)layerId {
+    auto* e = self.engine;
+    std::vector<float> rows;
+    std::string names;
+    if (!e || !e->vector_tree(layerId, rows, names)) return @{};
+    return @{@"rows": floats_to_array(rows.data(), static_cast<u32>(rows.size())), @"names": to_ns(names)};
+}
+- (BOOL)moveVectorTreeItem:(long long)layerId group:(NSArray<NSNumber*>*)path from:(uint32_t)from to:(uint32_t)to {
+    auto* e = self.engine;
+    if (!e || path.count == 0 || path.count > 32) return NO;
+    std::vector<u32> group;
+    for (NSNumber* item in path) group.push_back(item.unsignedIntValue);
+    return e->vector_tree_edit(layerId, group.data(), static_cast<u32>(group.size()),
+                               aurea::Engine::kVectorTreeMove, from, to, 1, nullptr, 0, nullptr, false);
+}
 - (NSArray<NSDictionary<NSString*, id>*>*)vectorGroups:(long long)layerId {
     auto* e = self.engine; std::vector<float> data; std::string names; aurea::VectorData doc;
     if (!e || !e->vector_document(layerId, data, names) || !aurea::vector::decode_document(data.data(), data.size(), names, doc)) return @[];
@@ -4650,6 +5195,24 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
 - (BOOL)removeVectorPath:(long long)layerId group:(uint32_t)group path:(uint32_t)path { auto* e = self.engine; return e && e->remove_vector_path(layerId, group, path); }
 - (NSArray<NSNumber*>*)vectorPath:(long long)layerId group:(uint32_t)group path:(uint32_t)path {
     auto* e = self.engine; std::vector<float> v; if (!e || !e->vector_path_at(layerId, group, path, v)) return @[]; return floats_to_array(v.data(), static_cast<u32>(v.size()));
+}
+// Pontos do vetor 3D no palco (EngineVector3D.cpp).
+- (NSArray<NSNumber*>*)vectorPathStagePoints:(long long)layerId group:(uint32_t)group path:(uint32_t)path {
+    auto* e = self.engine; std::vector<float> v; if (!e || !e->vector_path_stage_points(layerId, group, path, v)) return @[];
+    return floats_to_array(v.data(), static_cast<u32>(v.size()));
+}
+- (NSArray<NSNumber*>*)vectorPathUnproject:(long long)layerId group:(uint32_t)group x:(float)x y:(float)y {
+    auto* e = self.engine; aurea::Vec2 g; if (!e || !e->vector_path_unproject(layerId, group, x, y, g)) return @[];
+    return @[@(g.x), @(g.y)];
+}
+- (int32_t)dragVectorPathOnStage:(long long)layerId group:(uint32_t)group path:(uint32_t)path kind:(uint32_t)kind
+                          points:(NSArray<NSNumber*>*)points fromX:(float)fromX fromY:(float)fromY toX:(float)toX toY:(float)toY
+                           locks:(uint32_t)locks continuing:(BOOL)continuing {
+    auto* e = self.engine; if (!e || points.count == 0) return -1;
+    std::vector<aurea::u32> idx; idx.reserve(points.count);
+    for (NSNumber* n in points) idx.push_back(n.unsignedIntValue);
+    return e->drag_vector_path_on_stage(static_cast<aurea::u64>(layerId), group, path, kind, idx.data(), static_cast<aurea::u32>(idx.size()),
+                                        fromX, fromY, toX, toY, locks, continuing);
 }
 - (BOOL)setVectorPath:(long long)layerId group:(uint32_t)group path:(uint32_t)path values:(NSArray<NSNumber*>*)values continuing:(BOOL)continuing {
     auto* e = self.engine; std::vector<float> v; for (NSNumber* n in values) v.push_back(n.floatValue);
@@ -4816,6 +5379,9 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     if (!e || !e->query_track_matte(layerId, matte, mode)) return @[];
     return @[@(matte), @(mode)];
 }
+- (BOOL)pinLayerMasks:(long long)layerId pinned:(BOOL)pinned {
+    auto* e = self.engine; return e && e->pin_layer_masks(layerId, pinned);
+}
 - (NSArray<NSNumber*>*)maskData:(long long)layerId {
     auto* e = self.engine; if (!e) return @[];
     std::vector<float> values(4096);
@@ -4823,6 +5389,11 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     if (size > values.size()) { values.resize(size); size = e->query_masks(layerId, values.data(), static_cast<aurea::u32>(values.size())); }
     return floats_to_array(values.data(), std::min<size_t>(size, values.size()));
 }
+- (int32_t)addMaskPreset:(long long)layerId preset:(uint32_t)preset width:(float)width height:(float)height {
+    auto* e = self.engine;
+    return e ? e->add_mask_preset(layerId, preset, width, height) : -1;
+}
+
 - (int32_t)addMask:(long long)layerId points:(NSArray<NSNumber*>*)points closed:(BOOL)closed {
     auto* e = self.engine;
     if (!e || points.count % 6 || points.count > 24576) return -1;
@@ -4935,6 +5506,25 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     const aurea::u32 got = e->query_puppet_mesh(layerId, static_cast<aurea::u32>(effectId), v.data(), need);
     return got == need ? floats_to_array(v.data(), need) : @[];
 }
+- (int32_t)puppetAutoRigImage:(long long)layerId effect:(int32_t)effectId pose:(NSData *)pose parts:(BOOL)parts {
+    auto* e = self.engine;
+    constexpr aurea::u32 count = 2 + 33 * 4;
+    if (!e || effectId < 0 || pose.length != count * sizeof(float)) return -1;
+    float data[count];
+    [pose getBytes:data length:sizeof(data)];
+    if (parts) return e->puppet_auto_rig_parts(layerId, static_cast<aurea::u32>(effectId), data, count);
+    return e->puppet_auto_rig_image(layerId, static_cast<aurea::u32>(effectId), data, count);
+}
+
++ (NSData *)detectIllustratedPose:(NSData *)rgba width:(uint32_t)width height:(uint32_t)height
+                            stride:(uint32_t)stride modelPrefix:(NSString *)modelPrefix {
+    if (rgba.length < static_cast<aurea::u64>(stride) * height) return nil;
+    float pose[aurea::ai::kIllustratedPoseFloats];
+    if (!aurea::ai::detect_illustrated_pose(static_cast<const aurea::u8*>(rgba.bytes),
+                                            width, height, stride, modelPrefix.fileSystemRepresentation, pose)) return nil;
+    return [NSData dataWithBytes:pose length:sizeof(pose)];
+}
+
 - (int32_t)puppetAddPin:(long long)layerId effect:(int32_t)effectId u:(float)u v:(float)v {
     auto* e = self.engine; return e && effectId >= 0 ? e->puppet_add_pin(layerId, static_cast<aurea::u32>(effectId), u, v) : -1;
 }
@@ -4952,6 +5542,34 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     return e && effectId >= 0 && pivot >= 0
         && e->puppet_rotate_pins(layerId, static_cast<aurea::u32>(effectId), static_cast<aurea::u32>(pivot),
                                  static_cast<aurea::u32>(mask), u0, v0, u1, v1, autoKey, continuing);
+}
+- (NSArray<NSNumber*>*)faceRigHandles:(long long)layerId effect:(int32_t)effectId {
+    auto* e = self.engine;
+    if (!e || effectId < 0) return @[];
+    float v[aurea::Engine::kFaceRigQueryFloats];
+    const aurea::u32 got = e->query_face_rig(layerId, static_cast<aurea::u32>(effectId), v, aurea::Engine::kFaceRigQueryFloats);
+    return got == aurea::Engine::kFaceRigQueryFloats ? floats_to_array(v, got) : @[];
+}
+- (int32_t)faceRigAutoPlace:(long long)layerId effect:(int32_t)effectId {
+    auto* e = self.engine; return e && effectId >= 0 ? e->face_rig_auto_place(layerId, static_cast<aurea::u32>(effectId)) : -1;
+}
+- (BOOL)faceRigMoveHandle:(long long)layerId effect:(int32_t)effectId handle:(int32_t)handle u:(float)u v:(float)v continuing:(BOOL)continuing {
+    auto* e = self.engine;
+    return e && effectId >= 0 && handle >= 0
+        && e->face_rig_move_handle(layerId, static_cast<aurea::u32>(effectId), static_cast<aurea::u32>(handle), u, v, continuing);
+}
+- (long long)faceRigSplitParts:(long long)layerId effect:(int32_t)effectId controller:(long long*)controller {
+    if (controller) *controller = 0;
+    auto* e = self.engine;
+    if (!e || effectId < 0) return -static_cast<long long>(aurea::Errc::InvalidArgument);
+    aurea::u64 control = 0;
+    const auto r = e->face_rig_split_parts(static_cast<aurea::u64>(layerId), static_cast<aurea::u32>(effectId), &control);
+    if (!r.ok()) return -static_cast<long long>(r.status().code());
+    if (controller) *controller = static_cast<long long>(control);
+    return static_cast<long long>(*r);
+}
+- (float)faceRigSplitProgress {
+    auto* e = self.engine; return e ? e->face_rig_split_progress() : 1.0f;
 }
 - (long long)layerToImage3D:(long long)layerId path:(NSString*)path name:(NSString*)name {
     auto* e = self.engine;
@@ -5126,14 +5744,14 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     }
     return out;
 }
-- (BOOL)rotoAddStroke:(NSArray<NSNumber *> *)xy background:(BOOL)background radius:(float)radius effect:(uint32_t)effectId forLayer:(long long)layerId {
+- (BOOL)rotoAddStroke:(NSArray<NSNumber *> *)xy background:(BOOL)background radius:(float)radius refine:(BOOL)refine effect:(uint32_t)effectId forLayer:(long long)layerId {
     auto* e = self.engine;
     if (!e || xy.count < 2) return NO;
     std::vector<float> pts;
     pts.reserve(xy.count);
     for (NSNumber* n in xy) pts.push_back(n.floatValue);
     return e->roto_add_stroke(static_cast<aurea::u64>(layerId), effectId, background == YES, radius, pts.data(),
-                              static_cast<aurea::u32>(pts.size() / 2)) ? YES : NO;
+                              static_cast<aurea::u32>(pts.size() / 2), false, refine == YES) ? YES : NO;
 }
 
 - (BOOL)rotoAddClickAtX:(float)x y:(float)y background:(BOOL)background effect:(uint32_t)effectId forLayer:(long long)layerId {
@@ -5148,8 +5766,8 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     return NO;
 }
 
-- (BOOL)rotoPropagateEffect:(uint32_t)effectId layer:(long long)layerId {
-    if (auto* e = self.engine) return e->roto_propagate(static_cast<aurea::u64>(layerId), effectId) ? YES : NO;
+- (BOOL)rotoPropagateEffect:(uint32_t)effectId layer:(long long)layerId freeze:(BOOL)freeze {
+    if (auto* e = self.engine) return e->roto_propagate(static_cast<aurea::u64>(layerId), effectId, freeze == YES) ? YES : NO;
     return NO;
 }
 
@@ -5164,17 +5782,16 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
 
 - (NSArray<NSNumber *> *)rotoStatusForEffect:(uint32_t)effectId layer:(long long)layerId {
     // [propagados, total, propagando, falhou, traços aqui, traços total,
-    //  quadro atual pronto, quadros do clipe prontos, quadros do clipe, há traços]
-    long long v[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    //  quadro atual pronto, quadros do clipe prontos, quadros do clipe, há traços, válido]
+    long long v[11]{};
     if (auto* e = self.engine) {
         aurea::i64 st[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-        aurea::u32 info[3] = {0, 0, 0};
-        (void)e->roto_status(static_cast<aurea::u64>(layerId), effectId, st);
-        (void)e->roto_stroke_info(static_cast<aurea::u64>(layerId), effectId, info);
+        aurea::u32 info[2]{};
+        v[10] = e->roto_status(static_cast<aurea::u64>(layerId), effectId, st, info);
         v[0] = st[0]; v[1] = st[1]; v[2] = st[2]; v[3] = st[3]; v[4] = info[0]; v[5] = info[1];
         v[6] = st[4]; v[7] = st[5]; v[8] = st[6]; v[9] = st[7];
     }
-    return @[@(v[0]), @(v[1]), @(v[2]), @(v[3]), @(v[4]), @(v[5]), @(v[6]), @(v[7]), @(v[8]), @(v[9])];
+    return @[@(v[0]), @(v[1]), @(v[2]), @(v[3]), @(v[4]), @(v[5]), @(v[6]), @(v[7]), @(v[8]), @(v[9]), @(v[10])];
 }
 
 - (int32_t)bgRemoveApplyForLayer:(long long)layerId {
@@ -5340,14 +5957,15 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
 }
 - (NSArray<NSNumber*>*)textStyle:(long long)layerId {
     auto* e = self.engine;
-    float values[20]{};
-    if (!e || !e->query_text_style(layerId, values, 20)) return @[];
-    return floats_to_array(values, 20);
+    // 21: ordem preenchimento/contorno (v70); 22: mistura entre caracteres.
+    float values[22]{};
+    if (!e || !e->query_text_style(layerId, values, 22)) return @[];
+    return floats_to_array(values, 22);
 }
 - (BOOL)setTextStyle:(long long)layerId values:(NSArray<NSNumber*>*)values {
     auto* e = self.engine;
-    if (!e || (values.count != 18 && values.count != 20)) return NO;
-    float raw[20]{};
+    if (!e || (values.count != 18 && values.count != 20 && values.count != 21 && values.count != 22)) return NO;
+    float raw[22]{};
     for (NSUInteger i = 0; i < values.count; ++i) raw[i] = values[i].floatValue;
     return e->set_text_style(layerId, raw, static_cast<u32>(values.count));
 }
@@ -5551,10 +6169,9 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     }
 }
 
-- (void)setTrackMatteForLayer:(long long)layerId matte:(long long)matteLayerId mode:(uint32_t)mode {
-    if (auto* e = self.engine) {
-        (void)e->set_track_matte(static_cast<aurea::u64>(layerId), static_cast<aurea::u64>(matteLayerId), mode);
-    }
+- (BOOL)setTrackMatteForLayer:(long long)layerId matte:(long long)matteLayerId mode:(uint32_t)mode {
+    auto* e = self.engine;
+    return e && e->set_track_matte(static_cast<aurea::u64>(layerId), static_cast<aurea::u64>(matteLayerId), mode);
 }
 
 - (void)setFrameBlendForLayer:(long long)layerId mode:(uint32_t)mode {
@@ -5728,7 +6345,9 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     const auto widthHint = std::max<usize>(1, static_cast<usize>(std::ceil(static_cast<double>(height) * detail.sourceWidth / detail.sourceHeight)));
     const usize capacity = widthHint * height * 4;
     if (capacity > 64 * 1024 * 1024) return nil;
-    std::vector<u8> pixels(capacity);
+    // 0.5.3: sem lançar (este arquivo é -fno-exceptions): sem memória, sem miniatura.
+    std::vector<u8> pixels;
+    if (!aurea::try_resize_bytes(pixels, capacity)) return nil;
     u32 width = 0;
     const u32 bytes = e->query_thumbnail(static_cast<aurea::u64>(layerId), frame, height,
                                          pixels.data(), static_cast<u32>(capacity), &width);
@@ -5843,6 +6462,17 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     (void)aurea::last_export_encoder_path(text, sizeof(text));
     NSString* path = [NSString stringWithUTF8String:text];
     return path ? path : @"";
+}
+
++ (void)configureExportRungMemory:(NSString*)path identity:(NSString*)identity {
+    aurea::configure_export_rung_memory(path ? path.UTF8String : "", identity ? identity.UTF8String : "");
+}
+
++ (NSString*)exportRungMemory {
+    char text[2048] = {};
+    (void)aurea::export_rung_memory_text(text, sizeof(text));
+    NSString* memory = [NSString stringWithUTF8String:text];
+    return memory ? memory : @"";
 }
 
 + (uint32_t)exportNextAttempt:(uint32_t)attempt code:(int32_t)code failure:(uint32_t)failure stalled:(BOOL)stalled
@@ -6155,6 +6785,56 @@ static aurea::ImageExportSettings AureaImageSettings(uint32_t format, uint32_t s
 
 + (NSArray<NSNumber*>*)hyperFaceStatus {
     return @[@(aurea::hyper::face_detector_available()), @(aurea::hyper::ondemand_model_ready("gfpgan-v1.4"))];
+}
+
++ (BOOL)effectRequiresHyper:(uint32_t)typeId {
+    return aurea::hyper::effect_requires_access(typeId) ? YES : NO;
+}
+
++ (BOOL)effectOptionRequiresHyper:(uint32_t)typeId param:(uint32_t)paramIndex value:(float)value {
+    return aurea::hyper::effect_option_requires_access(typeId, paramIndex, value) ? YES : NO;
+}
+
++ (BOOL)text3DRequiresHyper {
+    return aurea::hyper::text3d_requires_access() ? YES : NO;
+}
+
++ (nullable NSString*)effectProductId:(uint32_t)typeId {
+    const char* product = aurea::hyper::effect_product_id(typeId);
+    return product ? [NSString stringWithUTF8String:product] : nil;
+}
+
++ (NSString*)text3DProductId {
+    return [NSString stringWithUTF8String:aurea::hyper::text3d_product_id()];
+}
+
++ (NSString*)hyperSubscriptionId {
+    return [NSString stringWithUTF8String:aurea::hyper::kHyperSubscriptionId];
+}
+
++ (NSArray<NSString*>*)subscriptionProductIds {
+    NSMutableArray<NSString*>* out = [NSMutableArray array];
+    for (const std::string& id : aurea::hyper::subscription_product_ids()) [out addObject:[NSString stringWithUTF8String:id.c_str()]];
+    return out;
+}
+
++ (NSArray<NSString*>*)hyperPlansOnSale {
+    NSMutableArray<NSString*>* out = [NSMutableArray array];
+    for (const std::string& id : aurea::hyper::hyper_plans_on_sale()) [out addObject:[NSString stringWithUTF8String:id.c_str()]];
+    return out;
+}
+
++ (int32_t)hyperAnnualSavingsPercentWeekly:(int64_t)weeklyMicros monthly:(int64_t)monthlyMicros annual:(int64_t)annualMicros {
+    return static_cast<int32_t>(aurea::hyper::hyper_annual_savings_percent(weeklyMicros, monthlyMicros, annualMicros));
+}
+
++ (BOOL)hasPaidAccess:(NSArray<NSString*>*)owned item:(nullable NSString*)item {
+    std::vector<std::string> products;
+    products.reserve(owned.count);
+    for (NSString* p in owned) products.emplace_back(p.UTF8String ? p.UTF8String : "");
+    if (!item) return aurea::hyper::has_access(products, nullptr) ? YES : NO;
+    const std::string itemProduct = item.UTF8String ? item.UTF8String : "";
+    return aurea::hyper::has_access(products, itemProduct.c_str()) ? YES : NO;
 }
 
 + (void)setHyperFaceDetector:(nullable NSArray<NSNumber*>* _Nullable (^)(NSData*, uint32_t, uint32_t, uint32_t, uint32_t))detector {

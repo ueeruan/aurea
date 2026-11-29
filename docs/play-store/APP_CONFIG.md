@@ -105,3 +105,27 @@ curl -X POST "$HOST/api/admin/entitlements" -H "Authorization: Bearer $AUREA_ADM
   -H "content-type: application/json" \
   -d '{"email":"pessoa@exemplo.com","product":"aureahyper_lifetime","action":"grant"}'
 ```
+
+## Migração do Beta até 1.0.0
+
+No Android, o cronômetro exige uma atualização do próprio Beta. Ela deve usar o
+pacote e a assinatura compatíveis com a instalação antiga para preservar o
+acesso aos projetos. Ative o fluxo com `-PaureaBetaMigration=true` no APK de
+sideload e distribua no canal Beta com um número de compilação superior.
+
+Quando os binários estiverem disponíveis, `betaMigrationEnabled: true` no
+POST de configuração ativa a campanha da plataforma. A resposta assinada
+inclui a campanha somente para o cliente que solicita `migration=beta-1.0.0`.
+O prazo de 10 minutos começa no botão da tela de migração. Depois, o Beta deixa
+disponíveis o backup dos projetos e o link da loja oficial. `betaMigrationEnabled: false`
+retira a campanha na próxima consulta verificada do cliente.
+
+No iOS, `betaLegacyLock: true` aplica a tela de atualização obrigatória aos builds
+2198 a 2220 e aponta o botão para o Aurea oficial na App Store. O bloqueio preserva
+os arquivos no Beta, mas os builds antigos não oferecem backup nessa tela. Use
+`betaLegacyLock: false` para reabrir o editor na próxima consulta verificada.
+
+`betaLegacyNotice` apresenta o texto direcionado aos Betas no mesmo formato de
+idiomas de `message`. Use `null` para remover o aviso direcionado. Os Betas
+anteriores à configuração assinada não recebem a campanha. O piso da versão
+oficial é independente desses dois controles.

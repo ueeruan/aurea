@@ -190,10 +190,6 @@
     <string name="i18n_timeline_surface">Timeline do Aurea</string>
     <string name="i18n_caption_source_cache">cache</string>
     <string name="i18n_caption_source_whisper">Whisper local</string>
-    <string name="ai_state_searching">Procurando</string>
-    <string name="ai_state_online">Online</string>
-    <string name="ai_state_reconnecting">Reconectando</string>
-    <string name="ai_state_offline">Offline</string>
     <string name="perf_section_test">Teste no seu iPhone</string>
     <string name="perf_intro">Abra um projeto com vídeo. O relatório mede prévia, CPU/GPU, decodificação, memória, áudio e pausas da interface. Nenhum vídeo é enviado para um servidor.</string>
     <string name="perf_mark_stall">Marcar: travou aqui</string>
@@ -209,4 +205,24 @@
     <string name="perf_badge">Teste · %1$ds</string>
     <string name="perf_badge_stall">Travou aqui</string>
     <string name="perf_badge_stop">Parar</string>
+    <string name="cam_stage_features">Detectando e acompanhando pontos</string>
+    <string name="cam_stage_solve">Resolvendo câmera 3D</string>
+    <string name="prerender_group">Pré-renderizar grupo</string>
+    <string name="edit_workspace_media">Mídia</string>
+    <string name="edit_workspace_edit">Editar</string>
+    <string name="edit_workspace_color">Cor</string>
+    <string name="edit_workspace_audio">Áudio</string>
+    <string name="edit_workspace_text">Texto</string>
+    <string name="grade_node_number">Nó %1$d</string>
+    <string name="grade_add_node">Novo nó</string>
+    <string name="grade_node_enabled">Correção ativa</string>
+    <string name="grade_node_previous">Mover nó para antes</string>
+    <string name="grade_node_next">Mover nó para depois</string>
+    <string name="grade_window">Janelas</string>
+    <string name="grade_window_rectangle">Retângulo</string>
+    <string name="grade_window_ellipse">Elipse</string>
+    <string name="grade_window_width">Largura</string>
+    <string name="grade_window_height">Altura</string>
+    <string name="grade_window_rotation">Rotação</string>
+    <string name="grade_node_actions">Ações do nó</string>
 </resources>

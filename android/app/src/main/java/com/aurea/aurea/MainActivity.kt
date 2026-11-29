@@ -22,8 +22,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.lifecycleScope
-import com.aurea.aurea.ads.AureaAds
-import com.aurea.aurea.ads.AureaAdsManager
 import com.aurea.aurea.conta.ContaEstado
 import com.aurea.aurea.conta.ContaViewModel
 import com.aurea.aurea.diagnostics.CrashReporter
@@ -41,10 +39,14 @@ import com.aurea.aurea.ui.i18n.KeepAppLanguage
  * A única Activity. O [EditorStore] é um ViewModel de verdade: sobrevive a
  * mudanças de configuração e o motor é desligado em `onCleared` do ciclo do
  * ViewModel, não no `onDestroy` de uma rotação.
+ *
+ * 18/11/2026: o editor é do PROCESSO ([AureaApplication.editorStore]) para o
+ * agente do AureaMCP continuar com o app fora da tela; sem o serviço do agente,
+ * fechar esta Activity solta o editor como antes (onDestroy → releaseEditorIfIdle).
  */
 class MainActivity : ComponentActivity() {
 
-    private val store: EditorStore by viewModels()
+    private val store: EditorStore by lazy { (application as AureaApplication).editorStore() }
 
     /** A conta opcional, compartilhada com a Home. */
     private val conta: ContaViewModel by viewModels()
@@ -80,11 +82,42 @@ class MainActivity : ComponentActivity() {
         super.onConfigurationChanged(fixed ?: newConfig)
     }
 
+    /**
+     * 1.0.6: TODO seletor do app (`rememberLauncherForActivityResult`: abrir
+     * documento, pasta, câmera, criar arquivo…) passa por aqui. Num aparelho
+     * sem o app de Arquivos (ou com ele desligado) o `launch` lançava
+     * ActivityNotFoundException e fechava o app (OPEN_DOCUMENT no AudioBrowser,
+     * build 2222). Agora: aviso na tela e o pedido volta como "cancelado" para
+     * quem esperava a resposta (o callback recebe nulo/vazio, como se a pessoa
+     * tivesse desistido).
+     *
+     * Só os pedidos com resposta (requestCode >= 0, os do ActivityResultRegistry):
+     * um `startActivity` comum (-1) continua lançando para quem já trata a falha
+     * com um caminho alternativo (notas da versão, perfil).
+     */
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        if (requestCode < 0) return super.startActivityForResult(intent, requestCode, options)
+        try {
+            super.startActivityForResult(intent, requestCode, options)
+        } catch (failure: RuntimeException) {
+            if (failure !is android.content.ActivityNotFoundException && failure !is SecurityException) throw failure
+            android.util.Log.w("Aurea", "nenhum app para ${intent.action}", failure)
+            runCatching { store.showToast(getString(R.string.common_no_app_for_action)) }
+            // Depois de o launch voltar: quem chamou ainda pode estar marcando "esperando".
+            window.decorView.post {
+                runCatching { activityResultRegistry.dispatchResult(requestCode, RESULT_CANCELED, null) }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Antes de tudo: a pilha de um crash Java precisa ser gravada mesmo que
         // ele aconteça no primeiro quadro.
         CrashReporter.instalar(this)
         super.onCreate(savedInstanceState)
+        (application as AureaApplication).activityCreated()
         // Barras do sistema escuras (o app antigo tinha o véu #0B0F13 sobre o fundo).
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -97,15 +130,22 @@ class MainActivity : ComponentActivity() {
         opcional("tema") { com.aurea.aurea.home.HomeViewModel.loadTheme(this) }
         // 0.3.2: config remota assinada (atualização obrigatória, política do AureaHyper, aviso).
         opcional("config") { com.aurea.aurea.config.AppConfigStore.init(this) }
-        opcional("hyper") { com.aurea.aurea.hyper.HyperEntitlements.init(this) }
+        opcional("hyper") {
+            val entitlements = com.aurea.aurea.hyper.HyperEntitlements
+            entitlements.init(this)
+            // O opt-in é gravado via adb run-as no pacote de teste, nunca por um intent.
+            if (BuildConfig.DEBUG && packageName == "com.aurea.aurea.uitest" && runningOnEmulator()) {
+                entitlements.platformUnlocked = java.io.File(filesDir, "unlock-emulator-editor").isFile
+            }
+        }
         if (savedInstanceState == null) opcional("config") { com.aurea.aurea.config.AppConfigStore.refresh(force = true) }
         // Debug (0.4.6): a cena demo — e QUALQUER teste no emulador — abre direto,
         // sem as telas de boas-vindas, do criador e da conta. Só no build de
         // debug rodando em emulador; release e aparelho de verdade não mudam.
-        if (BuildConfig.DEBUG && (intent.getStringExtra("aureaDemo") != null || runningOnEmulator()))
-            setContent { KeepAppLanguage { AureaApp(store, null) } }   // sem a tela de conta (só debug)
-        else
-            setContent { KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, conta) } } } }
+        val recoveryBuild = com.aurea.aurea.config.AppConfigStore.betaMigrationBuild
+        val debugReview = BuildConfig.DEBUG && (intent.getStringExtra("aureaDemo") != null || runningOnEmulator())
+        if (recoveryBuild || debugReview) setContent { KeepAppLanguage { AureaApp(store) } }
+        else setContent { KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, conta) } } } }
 
         if (savedInstanceState == null) {
             // Número de cadastrados + revalidação da sessão (com rede; offline, segue dentro).
@@ -243,6 +283,12 @@ class MainActivity : ComponentActivity() {
                     engine.importVideo(media.absolutePath, name)
                 }
                 if (id < 0) { android.util.Log.e("AureaExportTest", "import failed"); return@launch }
+                // testEffect=<chave>: o efeito no clipe antes do export (ex.: aurea.hyper.enchance).
+                intent.getStringExtra("testEffect")?.let { key ->
+                    kotlinx.coroutines.delay(800)
+                    store.addEffect(com.aurea.aurea.editor.panels.effectTypeId(key), listOf(id))
+                    android.util.Log.i("AureaExportTest", "effect $key on clip $id")
+                }
                 // testScene=transition: o caso dos relatórios — 2 clipes no corte
                 // com transição e shake nos dois.
                 if (intent.getStringExtra("testScene") == "transition") {
@@ -338,19 +384,17 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Anúncios: consentimento + SDK fora do caminho do app (nada aqui espera).
-        AureaAds.initialize(this)
         if (savedInstanceState == null) {
-            // Abertura fria: o App Open só tem chance no instante em que o Aurea
-            // termina de carregar. Se o anúncio não estiver pronto nessa hora, a
-            // Home segue e ele não aparece depois.
             lifecycleScope.launch {
                 snapshotFlow { store.engineReady }.first { it }
-                AureaAdsManager.onAppLoaded(this@MainActivity, trabalhando())
+                // 0.5.3 (medição): o sistema registra "Fully drawn" no logcat com o
+                // tempo da abertura até o motor pronto. Nada muda na tela.
+                runCatching { reportFullyDrawn() }
             }
         }
         // Bugs 0.3.4 (importar projeto): aberto por um arquivo do projeto.
-        if (savedInstanceState == null) importProjectFileFrom(intent)
+        if (savedInstanceState == null && com.aurea.aurea.config.AppConfigStore.betaMigrationAllowsEditing() &&
+            !com.aurea.aurea.mcp.AureaMcp.openPairLink(intent?.dataString)) importProjectFileFrom(intent)
     }
 
     // Bugs 0.3.4 (importar projeto): com o app já aberto (singleTask), o
@@ -358,6 +402,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!com.aurea.aurea.config.AppConfigStore.betaMigrationAllowsEditing()) return
+        // AureaMCP: aurea://mcp/pair?code=… (página de autorização do agente) preenche o código.
+        if (com.aurea.aurea.mcp.AureaMcp.openPairLink(intent.dataString)) return
         importProjectFileFrom(intent)
     }
 
@@ -372,7 +419,10 @@ class MainActivity : ComponentActivity() {
         val uri = projectFileUri(intent) ?: return
         lifecycleScope.launch {
             snapshotFlow { store.engineReady }.first { it }
-            store.importProjectFile(uri)
+            if (!com.aurea.aurea.config.AppConfigStore.betaMigrationAllowsEditing()) return@launch
+            // 1.0.8: o After Effects (.aep/.aet, .rar, .zip com .aep) chega como
+            // octet-stream também: o conteúdo decide para qual importação vai.
+            store.openExternalFile(uri)
         }
     }
 
@@ -388,9 +438,6 @@ class MainActivity : ComponentActivity() {
         return uri.takeIf { it.scheme == android.content.ContentResolver.SCHEME_CONTENT }
     }
 
-    /** No editor, exportando ou na tela de conta: nenhum App Open. */
-    private fun trabalhando(): Boolean = store.screen == Screen.Editor || store.exporter.busy || !conta.logado
-
     override fun onStart() {
         super.onStart()
         CrashReporter.primeiroPlano(this, true)
@@ -399,12 +446,13 @@ class MainActivity : ComponentActivity() {
         opcional("config") { com.aurea.aurea.config.AppConfigStore.refresh() }
         opcional("hyper") { com.aurea.aurea.hyper.HyperEntitlements.recheck() }
         store.onEnterForeground()
-        opcional("ads") { AureaAdsManager.onForeground(this, trabalhando()) }
+        // AureaMCP: na frente (o serviço do agente só pode começar daqui).
+        opcional("mcp") { com.aurea.aurea.mcp.McpAgentHub.markForeground(true) }
     }
 
     /**
      * Bug #2 (abre e fecha): um serviço OPCIONAL (config remota, conta, Hyper,
-     * anúncios) que falhe fica no log; o app continua aberto sem ele.
+     * AureaMCP) que falhe fica no log; o app continua aberto sem ele.
      */
     private inline fun opcional(nome: String, bloco: () -> Unit) {
         try {
@@ -416,9 +464,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        AureaAdsManager.attach(this)
-        // O WebView do anúncio pode ter gravado o resumo de estado do processo
-        // por cima da nossa etapa enquanto estava na frente.
+        // Um WebView pode ter gravado o resumo de estado do processo por cima
+        // da nossa etapa enquanto estava na frente.
         com.aurea.aurea.diagnostics.ExitDiagnostics.reassert(this)
     }
 
@@ -426,15 +473,25 @@ class MainActivity : ComponentActivity() {
         // Grava já no onPause (fora da main): arrastar o app para fora dos
         // recentes mata o processo sem esperar pelo onStop.
         store.onLeaving()
-        AureaAdsManager.detach(this)
         super.onPause()
     }
 
     override fun onStop() {
+        opcional("mcp") { com.aurea.aurea.mcp.McpAgentHub.markForeground(false) }
         store.onEnterBackground()
-        AureaAdsManager.onBackground()
         CrashReporter.primeiroPlano(this, false)
         super.onStop()
+    }
+
+    /**
+     * O editor é do processo: fechado de vez (não rotação nem troca de idioma) e sem
+     * o serviço do agente, ele sai como antes; com o agente trabalhando fora do app,
+     * fica até o serviço terminar (AureaApplication.releaseEditorIfIdle).
+     */
+    override fun onDestroy() {
+        val changing = isChangingConfigurations
+        super.onDestroy()
+        (application as AureaApplication).activityDestroyed(changing)
     }
 
     /**
@@ -479,12 +536,28 @@ private fun MainActivity.LanguageWelcome(content: @Composable () -> Unit) {
 
 /** Versão do texto de privacidade/termos aceito (o build em que mudou). */
 private const val CONSENT_VERSION = 2181
+/**
+ * 0.5.4 (pedido do dono, 14/11/2026): a tela "siga" volta para TODOS, mesmo quem já
+ * seguiu o criador, agora com os perfis do Aurea. Subir este número numa versão nova
+ * faz a tela aparecer de novo uma vez.
+ */
+private const val SOCIAL_VERSION = 54
+/** Perfis da tela "siga": criador e Aurea (TikTok e Instagram de cada um). */
+private val SocialProfiles = listOf(
+    "TikTok @ruanzitwo" to "https://www.tiktok.com/@ruanzitwo",
+    "Instagram @ofruanzitwo" to "https://www.instagram.com/ofruanzitwo/",
+    "Instagram @aureaediting" to "https://www.instagram.com/aureaediting/",
+    "TikTok @aurea.video" to "https://www.tiktok.com/@aurea.video",
+)
 
 @Composable
 private fun MainActivity.CreatorWelcome(content: @Composable () -> Unit) {
     val prefs = remember { getSharedPreferences("creator_welcome", Context.MODE_PRIVATE) }
     var consent by remember { mutableIntStateOf(prefs.getInt("consent_version", 0)) }
-    var opened by remember { mutableIntStateOf(prefs.getInt("opened", 0)) }
+    // Perfis abertos NESTA versão da tela (bits de SocialProfiles); a versão anterior não conta.
+    var socialVersion by remember { mutableIntStateOf(prefs.getInt("social_version", 0)) }
+    var opened by remember { mutableIntStateOf(if (prefs.getInt("social_version", 0) >= SOCIAL_VERSION) prefs.getInt("opened_v", 0) else 0) }
+    val allOpened = (1 shl SocialProfiles.size) - 1
     var error by remember { mutableStateOf(false) }
     // 0.1.7 BETA 3: privacidade + termos com o bonequinho, mostrados uma vez
     // a todos (quem aceitou a versão 2125 vê o texto novo uma vez).
@@ -516,32 +589,50 @@ private fun MainActivity.CreatorWelcome(content: @Composable () -> Unit) {
         }
         return
     }
-    // Google Play: abrir os perfis do criador não pode ser condição para usar o
-    // app (e travaria a revisão). O APK de sideload mantém a tela.
-    if (opened == 3 || BuildConfig.PLAY_STORE) { content(); return }
-    BackHandler { finish() }
+    // Já passou pela tela desta versão: segue para o app.
+    if (socialVersion >= SOCIAL_VERSION) { content(); return }
+    fun done() {
+        prefs.edit().putInt("social_version", SOCIAL_VERSION).putInt("opened_v", opened).apply()
+        socialVersion = SOCIAL_VERSION
+    }
+    // Todos os perfis abertos: libera sozinho.
+    if (opened == allOpened) { androidx.compose.runtime.LaunchedEffect(Unit) { done() } }
+    // Google Play: abrir perfis não pode ser condição para usar o app (política da loja e
+    // revisão). Na loja a tela aparece para todos, mas tem "Continuar". O sideload exige abrir.
+    val canSkip = BuildConfig.PLAY_STORE
+    if (!canSkip) BackHandler { finish() } else BackHandler { done() }
     MaterialTheme(colorScheme = darkColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
                 Text(stringResource(R.string.social_title), style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.social_body))
+                Text(stringResource(if (canSkip) R.string.social_body_054_store else R.string.social_body_054))
                 Spacer(Modifier.height(24.dp))
-                listOf("TikTok @ruanzitwo" to "https://www.tiktok.com/@ruanzitwo", "Instagram @ofruanzitwo" to "https://www.instagram.com/ofruanzitwo/").forEachIndexed { i, profile ->
+                SocialProfiles.forEachIndexed { i, profile ->
                     val bit = 1 shl i
                     Button(onClick = {
                         try {
                             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(profile.second)))
                             opened = opened or bit
-                            prefs.edit().putInt("opened", opened).apply()
+                            prefs.edit().putInt("opened_v", opened).apply()
                             error = false
-                        } catch (_: android.content.ActivityNotFoundException) { error = true }
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            error = true
+                        } catch (_: SecurityException) {
+                            error = true
+                        }
                     }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = opened and bit == 0) {
                         Text(profile.first)
                     }
                     Spacer(Modifier.height(12.dp))
                 }
                 if (error) Text(stringResource(R.string.social_open_error), color = MaterialTheme.colorScheme.error)
+                if (canSkip) {
+                    Spacer(Modifier.height(4.dp))
+                    androidx.compose.material3.TextButton(onClick = { done() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.social_continue))
+                    }
+                }
             }
         }
     }

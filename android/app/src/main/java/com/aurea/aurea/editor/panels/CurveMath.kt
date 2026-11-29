@@ -4,6 +4,12 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+/** Same monotone Hermite curve as the shared core, within one Repeat cycle. */
+internal fun repeatCycleEase(progress: Float, easeIn: Float, easeOut: Float): Float {
+    val remaining = 1f - progress
+    return progress + progress * remaining * (easeOut * progress - easeIn * remaining)
+}
+
 /** Same safeguarded inverse as the shared core: flat time tangents need
  * parameter convergence, not an absolute x-error early exit. */
 internal fun cubicBezier(x1: Float, y1: Float, x2: Float, y2: Float, x: Float): Float {
@@ -205,6 +211,7 @@ internal fun curveSlots(c: CurveCategory): List<CurveSlot?> = when (c) {
         CurveSlot(com.aurea.aurea.R.string.curve_type_overshoot, Ease(Interp.OVERSHOOT, 0f, 0f, 1f, 1f).overshoot()),
         // 0.4.6: "Oscilar" = a Onda (o linear com uma senoide por cima).
         CurveSlot(com.aurea.aurea.R.string.curve_type_wave, Ease(Interp.WAVE, 0f, 0f, 0f, 0f).wave()),
+        CurveSlot(com.aurea.aurea.R.string.curve_type_cyclic, Ease(Interp.CYCLIC, 0f, 0f, 0f, 0f).cyclic()),
     )
     CurveCategory.Steps -> listOf(
         CurveSlot(com.aurea.aurea.R.string.pn_curve_steps4, Ease(Interp.STEPS, 0f, 0f, 1f, 1f)),
@@ -218,7 +225,7 @@ internal fun curveSlots(c: CurveCategory): List<CurveSlot?> = when (c) {
 
 /** O grupo que contém a curva do trecho (o grupo ativo da coluna). */
 internal fun curveCategoryOf(e: Ease): CurveCategory = when (e.interp) {
-    Interp.BOUNCE, Interp.ELASTIC, Interp.OVERSHOOT, Interp.WAVE -> CurveCategory.Bounces
+    Interp.BOUNCE, Interp.ELASTIC, Interp.OVERSHOOT, Interp.WAVE, Interp.CYCLIC -> CurveCategory.Bounces
     Interp.STEPS, Interp.HOLD, Interp.REPEAT, Interp.PING_PONG, Interp.RANDOM -> CurveCategory.Steps
     else -> CurveCategory.Curves
 }

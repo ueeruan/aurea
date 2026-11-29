@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_area_deep_light">दृश्य का प्रकाश</string>
+    <string name="fx_desc_area_deep_light">प्रकाश की दिशा और रंग, पूरक प्रकाश और लेयर के टोन समायोजित करें।</string>
+    <string name="fxdl_main">मुख्य प्रकाश</string>
+    <string name="fxdl_diffusion">प्रसार</string>
+    <string name="fxdl_fill">पूरक प्रकाश</string>
+    <string name="fxdl_fill_color">पूरक प्रकाश का रंग</string>
+    <string name="fxdl_use_depth">अनुमानित गहराई का उपयोग करें</string>
+    <string name="fxs_area_fill_light">पूरक प्रकाश</string>
+</resources>

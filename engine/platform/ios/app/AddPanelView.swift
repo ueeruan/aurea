@@ -34,17 +34,17 @@ extension AureaColors {
     static let addNewBadge = Color(hex: 0xFFCD4B)
     static let addOnNewBadge = Color(hex: 0x1F2238)
     /// Página "Exportar e compartilhar" (clara no Omega, D1).
-    static var exportPage: Color { lightSheet }
-    static var exportCard: Color { lightSurface }
-    static var exportText: Color { lightText }
-    static var exportHint: Color { lightTextMuted }
-    static var exportLine: Color { lightDivider }
-    static var exportPrimary: Color { lightInk }
-    static var exportOnPrimary: Color { lightOnInk }
+    static var exportPage: Color { background }
+    static var exportCard: Color { surface }
+    static var exportText: Color { text }
+    static var exportHint: Color { muted }
+    static var exportLine: Color { editorBarLine }
+    static var exportPrimary: Color { accent }
+    static var exportOnPrimary: Color { onAccent }
     /// Seta e ⓘ das linhas (#a4a4a4 no Omega).
-    static var exportAction: Color { lightTextFaint }
+    static var exportAction: Color { muted }
     /// Página do resultado (azul-marinho) e os botões dela (S9).
-    static var exportResult: Color { lightIsLight ? lightInk : background }
+    static var exportResult: Color { background }
     static var exportResultButton: Color { chipHigh }
     /// Véu do progresso sobre a página (50 %).
     static let exportScrim = Color.black.opacity(0.5)
@@ -70,26 +70,32 @@ struct AddPanelView: View {
     @EnvironmentObject private var shell: ShellPresentation
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        let category = shell.addCategory
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                AddBarIcon(category: category, size: 18, color: AureaColors.accent).accessibilityHidden(true)
+                Text(AureaText.t(ShellAddCategories.all[category].0))
+                    .font(.aurea(size: 14, weight: .semibold))
+                    .foregroundStyle(AureaColors.text)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(action: close) {
+                    CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16, color: AureaColors.muted)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(AureaText.t("editor_fechar_adicionar"))
+                .accessibilityIdentifier("add.close")
+            }
+            .padding(.leading, 12).background(AureaColors.editorBar)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("editor.addPanel")
-            Button(action: close) {
-                ZStack {
-                    // 0.4.1 (mockup "interface 03"): ✕ de 24 em surfaceHigh, xmark de 12.
-                    Circle().fill(AureaColors.surfaceHigh).frame(width: 24, height: 24)
-                    CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 12, color: AureaColors.text)
-                }.frame(width: 48, height: 48).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-                .accessibilityLabel(AureaText.t("editor_fechar_adicionar"))
-                .accessibilityIdentifier("add.close")
         }
-        // 0.4.1 (mockup "interface 03"): a gaveta é um cartão flutuante — margem de 8, cantos
-        // de 24, vidro escuro (#121214 a 96 %) e fio de 14 %.
-        .background(Color(red: 18.0 / 255.0, green: 18.0 / 255.0, blue: 20.0 / 255.0).opacity(245.0 / 255.0))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .background(AureaColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AureaColors.editorBarLine).allowsHitTesting(false))
         .padding(.horizontal, 8).padding(.vertical, 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("add.panel")
@@ -133,6 +139,8 @@ struct ObjectCell: Identifiable {
     var glyph: Character? = nil
     var tint: Color? = nil
     var icon: AnyView? = nil
+    /// 0.5.4: recurso pago sem o acesso (Texto 3D): o cadeado do Hyper no fim da célula.
+    var locked = false
     let action: () -> Void
 }
 
@@ -143,8 +151,7 @@ struct ObjectGridView: View {
     var footer: String? = nil
     var warning: String? = nil
 
-    // 0.4.1 (mockup "interface 03"): duas colunas de botões (ícone no destaque + nome),
-    // fundo surfaceHigh, cantos de 12; rola na vertical dentro do cartão.
+
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 6) {
@@ -166,7 +173,7 @@ struct ObjectGridView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 12).padding(.trailing, 40).padding(.top, 12).padding(.bottom, 10)
+            .padding(.horizontal, 10).padding(.vertical, 8)
         }
     }
 }
@@ -179,14 +186,14 @@ private struct ObjectCellView: View {
                 if let icon = cell.icon { icon.frame(width: 18, height: 18) }
                 else if let glyph = cell.glyph { CupertinoGlyph.text(glyph, size: 17, color: cell.tint ?? AureaColors.accent).frame(width: 18, height: 18) }
                 Text(cell.label).font(.aurea(size: 11, weight: .medium)).foregroundStyle(AureaColors.text)
-                    .lineLimit(1).truncationMode(.tail)
+                    .lineLimit(2).truncationMode(.tail)
                 Spacer(minLength: 0)
+                if cell.locked { HyperLockBadge() }
             }
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
-            .background(AureaColors.surfaceHigh, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.03), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(AureaColors.surfaceHigh, in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle())
         .accessibilityLabel(cell.label)
@@ -222,7 +229,8 @@ private struct ShapesPagerView: View {
         GeometryReader { geometry in
             let usable = max(0, geometry.size.width - 18)
             let cols = max(4, Int(usable / 48))
-            let perPage = cols * 3
+            let rows = max(1, min(3, Int((geometry.size.height - 20) / 48)))
+            let perPage = cols * rows
             let pages = max(1, (omegaShapes.count + perPage - 1) / perPage)
             let cellWidth = usable / CGFloat(cols)
             VStack(spacing: 0) {
@@ -230,7 +238,7 @@ private struct ShapesPagerView: View {
                     ForEach(0..<pages, id: \.self) { index in
                         let slice = Array(omegaShapes.dropFirst(index * perPage).prefix(perPage))
                         VStack(spacing: 0) {
-                            ForEach(0..<3, id: \.self) { row in
+                            ForEach(0..<rows, id: \.self) { row in
                                 HStack(spacing: 0) {
                                     ForEach(0..<cols, id: \.self) { col in
                                         let at = row * cols + col
@@ -247,7 +255,8 @@ private struct ShapesPagerView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .accessibilityIdentifier("add.shape.pager")
-                PageDots(count: pages, current: page).accessibilityIdentifier("add.shape.dots")
+                PageDots(count: pages, current: min(page, pages - 1)).accessibilityIdentifier("add.shape.dots")
+                    .onChange(of: pages) { page = min(page, $0 - 1) }
             }
             .padding(.vertical, 5)
         }
@@ -394,6 +403,7 @@ private struct ElementGridView: View {
     @EnvironmentObject private var shell: ShellPresentation
     let close: () -> Void
     @State private var projects = false
+    @State private var transitions = false
 
     var body: some View {
         if projects {
@@ -407,6 +417,10 @@ private struct ElementGridView: View {
                     model.addEmptyGroup(AureaText.t("om_add_empty_group")); close()
                 },
                 ObjectCell(label: AureaText.t("om_add_element_project"), tag: "add.element.project", glyph: CupertinoGlyph.SquareStack3dUp) { projects = true },
+                ObjectCell(label: AureaText.t("ae_transitions"), tag: "add.element.transitions", glyph: CupertinoGlyph.ArrowLeftRightSquare) {
+                    if model.status.playing != 0 { model.pause() }
+                    transitions = true
+                },
                 // Extras do AUREA.
                 ObjectCell(label: AureaText.t("particular_title"), tag: "add.element.particles", glyph: CupertinoGlyph.Sparkles, tint: ShellColors.text3D) {
                     close(); model.addParticles(20)   // 20 = Particular (preset Padrão)
@@ -427,6 +441,12 @@ private struct ElementGridView: View {
                     shell.addCategory = 7
                 },
             ], close: close))
+            .fullScreenCover(isPresented: $transitions) {
+                CutTransitionLibraryView(onDismiss: { transitions = false }, onApply: {
+                    transitions = false
+                    close()
+                }).environmentObject(model)
+            }
         }
     }
 }
@@ -531,25 +551,34 @@ private struct Model3DGridView: View {
     @EnvironmentObject private var shell: ShellPresentation
     let close: () -> Void
     @State private var shapes = false
+    @State private var library = false
     @State private var choosingImage3D = false
     @State private var pickingImage3D = false
 
     var body: some View {
         if shapes {
             ObjectGridView(cells: [ObjectCell(label: AureaText.t("shape3d_back"), tag: "add.model3d.back", glyph: CupertinoGlyph.ChevronLeft) { shapes = false }]
-                           + (0..<Shape3DState.names.count).map { kind in
+                           + (0..<Shape3DState.cloud).map { kind in
                 ObjectCell(label: AureaText.t(Shape3DState.names[kind]), tag: "shape3d.add.\(kind)", icon: AnyView(Shape3DGlyph(kind: kind))) {
                     model.addShape3D(kind: kind); close()
                 }
             }, footer: AureaText.t("shape3d_hint"))
         } else {
             ObjectGridView(cells: [
+                ObjectCell(label: AureaText.t("model_library_3d"), tag: "add.model3d.library", glyph: CupertinoGlyph.Cube,
+                           tint: AureaColors.accent) { library = true },
                 ObjectCell(label: AureaText.t("shape3d_title"), tag: "add.model3d.shapes", icon: AnyView(Shape3DGlyph(kind: 0))) { shapes = true },
                 ObjectCell(label: AureaText.t("sh_add_model_3d"), tag: "add.model3d.file", glyph: CupertinoGlyph.Cube, tint: AureaColors.accent) {
                     omegaRequestPicker(model, shell, .model)
                 },
-                ObjectCell(label: AureaText.t("sh_add_text_3d"), tag: "add.model3d.text", glyph: ShellGlyph.TextformatAlt, tint: ShellColors.text3D) {
+                ObjectCell(label: AureaText.t("sh_add_text_3d"), tag: "add.model3d.text", glyph: ShellGlyph.TextformatAlt, tint: ShellColors.text3D,
+                           locked: Text3DGate.locked()) {
                     _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25); close()
+                },
+                ObjectCell(label: AureaText.t("t3d_helix_add"), tag: "add.model3d.helicalText",
+                           glyph: ShellGlyph.TextformatAlt, tint: ShellColors.text3D, locked: Text3DGate.locked()) {
+                    _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25, helical: true)
+                    close()
                 },
                 // 0.4.1: Reflective Floor — o chão polido que espelha tudo o que é 3D, num toque. Par do Android.
                 // PNG para 3D: o alfa da imagem vira a silhueta do objeto. Par do Android.
@@ -563,7 +592,16 @@ private struct Model3DGridView: View {
                 ObjectCell(label: AureaText.t("panel_camera_3d"), tag: "add.model3d.camera", glyph: CupertinoGlyph.CameraFill) { model.addCamera(); close() },
                 ObjectCell(label: AureaText.t("real_camera_title"), tag: "add.model3d.realCamera", glyph: CupertinoGlyph.CameraViewfinder) { model.startRealCamera(); close() },
                 ObjectCell(label: AureaText.t("sh_add_null_3d"), tag: "add.model3d.null", icon: AnyView(ShellNullGlyph())) { model.addNull(threeD: true); close() },
+                ObjectCell(label: AureaText.t("shape3d_cloud"), tag: "add.model3d.cloud",
+                           icon: AnyView(Shape3DGlyph(kind: Shape3DState.cloud))) { model.addShape3D(kind: Shape3DState.cloud); close() },
             ], footer: AureaText.t("sh_add_model_3d_hint"), warning: AureaText.t("model3d_risk_warning"))
+            .fullScreenCover(isPresented: $library) {
+                ModelLibraryView(actionKey: "model_shop_insert", onUse: { url, name in
+                    library = false
+                    model.importModelFiles(urls: [url], displayName: name)
+                    close()
+                }, onClose: { library = false })
+            }
             // O seletor de Fotos não abre o app Arquivos, onde costuma estar o PNG sem fundo.
             .confirmationDialog(AureaText.t("image3d_add"), isPresented: $choosingImage3D, titleVisibility: .visible) {
                 Button(AureaText.t("image3d_from_photos")) { pickingImage3D = true }
@@ -744,9 +782,8 @@ struct PresetsBrowserView: View {
 enum AddBarCatalog {
     /// As 5 da pílula: Forma, Mídia, Áudio, Texto, Elemento. Ids `addBar.<AddTab>`.
     static let pill = [0, 1, 2, 3, 4]
-    /// A grade 4 × 2 do "+": Forma, Mídia, Áudio, Texto / Presets, Elemento, 3D, Desenho.
-    /// Ids `addBar.grid.<AddTab>`.
-    static let grid = [0, 1, 2, 3, ShellAddCategories.textPresets, 4, 5, 6]
+    /// Categorias extras do "+", na ordem de leitura.
+    static let grid = [ShellAddCategories.textPresets, 5, 6, 7]
     /// A vaga da pílula que acende para o conteúdo aberto (Presets no Texto; 3D e
     /// Vetor no Elemento), mostrando o ícone e o nome do que está aberto.
     static func slot(_ index: Int) -> Int {
@@ -968,7 +1005,7 @@ private enum AddBarDrawing {
     private func pill(open: Int?, slot: Int?) -> some View {
         GeometryReader { geometry in
             let weights: [CGFloat] = AddBarCatalog.pill.map { slot == $0 ? 2 : 1 }
-            let total = weights.reduce(0, +)
+            let total = weights.reduce(1, +)
             HStack(spacing: 0) {
                 ForEach(Array(AddBarCatalog.pill.enumerated()), id: \.element) { k, index in
                     let on = slot == index
@@ -976,6 +1013,18 @@ private enum AddBarDrawing {
                     item(index, shown: on ? (open ?? index) : index, look: look, on: on)
                         .frame(width: geometry.size.width * weights[k] / total, height: geometry.size.height)
                 }
+                Button {
+                    AddBarState.close(reduce: reduceMotion)
+                    model.openPanel(.captions)
+                } label: {
+                    VStack(spacing: 2) {
+                        CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: 19, color: AureaColors.accent)
+                        Text(AureaText.t("panel_legendas")).font(.aurea(size: 10, weight: .medium))
+                            .foregroundStyle(AureaColors.accent).lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    .frame(width: geometry.size.width / total, height: geometry.size.height)
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("addBar.Captions")
             }
         }
         .background(AddBarColors.pill, in: Capsule())
@@ -1025,10 +1074,7 @@ private enum AddBarDrawing {
     }
 }
 
-/// A grade do "+": o bloco cresce para cima, por cima da timeline e da própria
-/// barra, com o cartão 4 × 2 das categorias e o "X" redondo no lugar do "+".
-/// Ocupa a área que recebe (o véu transparente: tocar fora do cartão fecha e nada
-/// passa para a timeline). Mola suave de ~200 ms; nada com "reduzir movimento".
+/// O menu de categorias extras sobe por cima da timeline e fecha ao tocar fora.
 @MainActor struct AddBarMoreOverlay: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
@@ -1043,7 +1089,7 @@ private enum AddBarDrawing {
                 Color.black.opacity(0.45).contentShape(Rectangle())
                     .onTapGesture { AddBarState.close(reduce: reduceMotion) }
                     .accessibilityHidden(true)
-                AddBarGridBlock(reduce: reduceMotion) { index in
+                AddBarGridBlock(close: { AddBarState.close(reduce: reduceMotion) }) { index in
                     AddBarState.open(index, model: model, shell: shell, reduce: reduceMotion)
                 }
                 .transition(gridTransition)
@@ -1060,54 +1106,74 @@ private enum AddBarDrawing {
 }
 
 @MainActor private struct AddBarGridBlock: View {
-    let reduce: Bool
+    let close: () -> Void
     let open: (Int) -> Void
-    @State private var turned = false
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            VStack(spacing: 6) {
-                ForEach(0..<2, id: \.self) { row in
-                    HStack(spacing: 6) {
-                        ForEach(Array(AddBarCatalog.grid[(row * 4)..<(row * 4 + 4)]), id: \.self) { index in
-                            tile(index)
-                        }
-                    }
-                }
-            }
-            .padding(8)
-            .background(AddBarColors.pill, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(AddBarColors.raised, lineWidth: 1))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(AureaText.t("bar33_grid"))
-            .accessibilityIdentifier("addBar.grid")
-            AddBarRoundButton(label: AureaText.t("bar33_close"), id: "addBar.close", rotation: turned ? 45 : 0) {
-                AddBarState.close(reduce: reduce)
-            }
+        ViewThatFits(in: .vertical) {
+            card
+            ScrollView { card }
         }
-        .padding(6)
-        .background(AddBarColors.block, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        // O fundo do bloco segura o toque: não fecha nem passa para a timeline.
-        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .onTapGesture { }
+        .frame(maxWidth: 470)
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .onAppear {
-            if reduce { turned = true } else { withAnimation(.spring(response: 0.26, dampingFraction: 0.8)) { turned = true } }
-        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("addBar.grid")
+        .accessibilityAction(.escape, close)
     }
 
-    private func tile(_ index: Int) -> some View {
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(AureaText.t("editor_adicionar_camada"))
+                    .font(.aurea(size: 16, weight: .bold))
+                    .foregroundStyle(AureaColors.text)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.leading, 6)
+                Spacer(minLength: 0)
+                Button(action: close) {
+                    EditToolIcon(icon: .close, size: 18)
+                        .frame(width: 32, height: 32)
+                        .background(AddBarColors.tile, in: RoundedRectangle(cornerRadius: 12))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(AureaPressStyle())
+                .accessibilityLabel(AureaText.t("bar33_close"))
+                .accessibilityIdentifier("addBar.close")
+            }
+            HStack(spacing: 6) {
+                tile(AddBarCatalog.grid[0], icon: .presets)
+                tile(AddBarCatalog.grid[1], icon: .cube)
+            }
+            HStack(spacing: 6) {
+                tile(AddBarCatalog.grid[2], icon: .draw)
+                tile(AddBarCatalog.grid[3], icon: .vector)
+            }
+        }
+        .padding(10)
+        .background(AddBarColors.pill, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AddBarColors.raised).allowsHitTesting(false))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .onTapGesture { }
+    }
+
+    private func tile(_ index: Int, icon: EditIcon) -> some View {
         let name = AureaText.t(ShellAddCategories.all[index].0)
         return Button { open(index) } label: {
-            VStack(spacing: 4) {
-                AddBarIcon(category: index, size: 20)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(AddBarColors.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                Text(name).font(.aurea(size: 10, weight: .medium)).foregroundStyle(AureaColors.muted)
-                    .lineLimit(1).minimumScaleFactor(0.75)
+            HStack(spacing: 8) {
+                EditToolIcon(icon: icon, color: AureaColors.accent, size: 19)
+                    .accessibilityHidden(true)
+                Text(name).font(.aurea(size: 13, weight: .semibold))
+                    .foregroundStyle(AureaColors.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 12, color: AureaColors.muted)
+                    .mirrorsInRtl().accessibilityHidden(true)
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background(AddBarColors.tile, in: RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle())
@@ -1115,7 +1181,6 @@ private enum AddBarDrawing {
         .accessibilityIdentifier("addBar.grid.\(ShellAddCategories.name(index))")
     }
 }
-
 
 /// 0.4.1 (mockup "interface 03"): o véu de cima (barra, palco e transporte) com a grade do
 /// "+" ou uma gaveta aberta. Par do `editor.dock.veil` do Android.

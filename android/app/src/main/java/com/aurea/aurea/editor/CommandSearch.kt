@@ -126,14 +126,15 @@ internal fun CommandSearchSheet(store: EditorStore, ui: EditorUi, onDismiss: () 
         val detail = res?.let { r -> stringResource(r.second) } ?: it.detail
         CommandHit(it.id, title, detail, normalizeSearch("$title ${it.title} ${it.keywords} $detail ${it.detail}"), "Ações", it.requires)
     } +
-        store.catalog.filter { it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.motion.oscillate") && it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.time.remap") }.map { CommandHit("effect:${it.typeId}", effectDisplayName(it.typeId, it.name), addEffectDetail.format(com.aurea.aurea.effects.effectCategoryLabel(it.category)),
+        store.catalog.filter { it.typeId != com.aurea.aurea.editor.panels.effectTypeId("aurea.motion.oscillate") }.map { CommandHit("effect:${it.typeId}", effectDisplayName(it.typeId, it.name), addEffectDetail.format(com.aurea.aurea.effects.effectCategoryLabel(it.category)),
             effectSearchText(it.typeId, it.name, it.category), "Efeitos", when (it.typeId) {
                 effectTypeId("aurea.text3d.layout") -> "text3d"
                 effectTypeId("aurea.shape3d.layout") -> "shape3d"
                 else -> "selection"
             }, effect = it.typeId) } +
-        // Ferramentas-efeito (legendas, rastreio de câmera, máscara): o toque abre a ferramenta.
-        com.aurea.aurea.effects.EffectTool.entries.map { t ->
+        // Ferramentas-efeito (legendas, rastreio de câmera, máscara e as funções do AUREA):
+        // o toque abre a ferramenta; só as que valem para a camada escolhida.
+        com.aurea.aurea.editor.panels.toolsForSelection(store).map { t ->
             val label = stringResource(com.aurea.aurea.effects.toolLabelRes(t))
             val group = stringResource(com.aurea.aurea.effects.effectGroupLabelRes(com.aurea.aurea.effects.effectGroupOf(com.aurea.aurea.effects.toolCatalogEntry(t, label))))
             CommandHit("tool:${t.key}", label, addEffectDetail.format(group), normalizeSearch("$label $group ${t.key}"), "Efeitos", "selection")
@@ -214,10 +215,10 @@ private fun executeEditorCommand(id: String, store: EditorStore, ui: EditorUi) {
         "text" -> if (store.text3d != null) store.openTextContentEditor() else panel(EditorPanel.Text)
         "effects" -> panel(EditorPanel.Effects)
         "appearance" -> panel(EditorPanel.Appearance)
-        "tracking" -> panel(EditorPanel.Tracking)
+        "tracking" -> com.aurea.aurea.editor.panels.openEffectTool(store, ::panel, com.aurea.aurea.effects.EffectTool.Tracking)
         "environment" -> panel(EditorPanel.Element3D)
         "particles" -> panel(EditorPanel.Particles)
-        "vector" -> panel(EditorPanel.Vector)
+        "vector" -> panel(EditorPanel.VectorPaths)
         "precompose" -> store.precompose()
         "enter_precomp" -> layer?.let { store.openPrecomp(it) }
         "marker" -> store.toggleMarker()

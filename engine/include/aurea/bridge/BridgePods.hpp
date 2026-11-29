@@ -81,6 +81,10 @@ struct LayerRow {
     u32 reserved0     = 0;    // +68  alinhamento de 8 (o id é u64)
 };
 
+// LayerRow::reserved0 bit 0 is used for inline editing. Bit 1 tells clients
+// to enlarge the name buffer even when the first missing UTF-8 name was large.
+inline constexpr u32 kLayerRowNameBufferFull = 1u << 1;
+
 inline constexpr u32 kLayerRowFlagVisible  = 1u << 0;
 inline constexpr u32 kLayerRowFlagLocked   = 1u << 1;
 inline constexpr u32 kLayerRowFlagSolo     = 1u << 2;
@@ -104,6 +108,13 @@ inline constexpr u32 kLayerRowFlagClipCandidate = 1u << 15;
 inline constexpr u32 kLayerRowFlagShy = 1u << 16;
 /// Preservar transparência (o T do AE): pinta só onde a pilha abaixo tem alfa.
 inline constexpr u32 kLayerRowFlagPreserveTransparency = 1u << 17;
+/// Qualidade (o Quality switch do AE, Layer::quality) nos bits 18..19:
+/// 0 Melhor, 1 Rascunho, 2 Arame. Bit 20: amostragem bicúbica (Layer::sampling).
+inline constexpr u32 kLayerRowQualityShift = 18;
+inline constexpr u32 kLayerRowQualityMask  = 0x3u << kLayerRowQualityShift;
+inline constexpr u32 kLayerRowFlagBicubic  = 1u << 20;
+inline constexpr u32 kLayerRowFlagForce2D = 1u << 21;
+inline constexpr u32 kLayerRowFlagCutAdjustment = 1u << 22;
 /// Etiqueta de cor (0 = nenhuma) nos bits 8..11.
 inline constexpr u32 kLayerRowLabelShift   = 8;
 inline constexpr u32 kLayerRowLabelMask    = 0xFu << kLayerRowLabelShift;
@@ -474,9 +485,13 @@ struct EffectCatalogRow {
     u32 nameLength      = 0;   // +16
     u32 categoryOffset  = 0;   // +20
     u32 categoryLength  = 0;   // +24
-    u32 reserved        = 0;   // +28 catalog flags: bit 0 = new in this release
+    u32 reserved        = 0;   // +28 flags, including layer applicability
 };
 static_assert(sizeof(EffectCatalogRow) == 32, "EffectCatalogRow e contrato de ABI");
+inline constexpr u32 kEffectCatalogTextModel = 1u << 1;
+inline constexpr u32 kEffectCatalogShapeModel = 1u << 2;
+inline constexpr u32 kEffectCatalogNull = 1u << 3;
+inline constexpr u32 kEffectCatalogLayerShift = 8; // LayerKind mask above the flags; 0 means unrestricted.
 
 /// Um efeito aplicado numa layer, na ordem de aplicação.
 struct LayerEffectRow {

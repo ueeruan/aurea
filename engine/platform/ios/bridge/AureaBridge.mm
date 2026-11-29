@@ -173,6 +173,7 @@ Status Host::initialize(const std::string& cacheDirectory, const std::string& do
 
     config.mediaFactory = media_.get();
     config.exportSinkFactory = &make_ffmpeg_export_sink;
+    config.usePortableCompositionExport = true;
     // 0.3.2 (CheckpointManager, export/ExportCheckpoint.hpp): o vídeo vai para
     // um registro de pacotes com checksum (em <Caches>/export-checkpoints) e o
     // MP4 é montado, validado e publicado no fim. O iOS não deixa usar a GPU em
@@ -185,6 +186,17 @@ Status Host::initialize(const std::string& cacheDirectory, const std::string& do
     // livre passava de 1 GB num iPhone de 6–8 GB e o jetsam encerra o app
     // muito antes do limite nominal quando GPU e caches crescem juntos.
     config.memoryBudgetCapBytes = 1024ull << 20;
+    // 18/11/2026: iPhone de 8 GB ou mais (15 Pro em diante) usa 1,5 GB — o
+    // export 4K com a fila cheia. Ainda limitado por ¼ da RAM livre medida e
+    // pelos degraus depois de o sistema encerrar o app (ExportMemoryStep).
+    if (NSProcessInfo.processInfo.physicalMemory >= (7ull << 30)) config.memoryBudgetCapBytes = 1536ull << 20;
+    // Keep the buffered VideoToolbox path as the iOS default. The direct
+    // encoder synchronously drains VideoToolbox on every frame to safely
+    // return the Metal render target. A stalled driver can hold that call
+    // past the sink deadline while the input decoder is also active.
+    NSUserDefaults* exportDefaults = NSUserDefaults.standardUserDefaults;
+    config.enableDirectSurfaceExport = [exportDefaults boolForKey:@"aurea.export.enableZeroCopy"]
+                                    && ![exportDefaults boolForKey:@"aurea.export.disableZeroCopy"];
     // Admit against tracked Metal resources within the existing device budget.
     // The legacy half-share rejects a 101 MiB Motion Tile target even when
     // the measured device envelope is larger and live GPU use is below 8 MiB.

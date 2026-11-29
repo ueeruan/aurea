@@ -12,6 +12,7 @@
 #include "aurea/media/ImageSequence.hpp"
 #include "aurea/platform/AddressSpace.hpp"
 #include "aurea/project/Project.hpp"
+#include "aurea/project/Presets.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/scene3d/Shape3D.hpp"
 #include "aurea/scene3d/Text3D.hpp"
@@ -28,6 +29,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <string_view>
 
 namespace aurea::package {
 namespace {
@@ -39,6 +41,7 @@ constexpr u32 kSigLocal = 0x04034b50u;
 constexpr u32 kSigCentral = 0x02014b50u;
 constexpr u32 kSigEnd = 0x06054b50u;
 constexpr u16 kFlagUtf8 = 0x0800;
+constexpr usize kCopyChunk = 1u << 20;
 std::mutex packageWriteMutex;
 
 const std::array<u32, 256>& crc_table() {
@@ -132,6 +135,22 @@ std::string utf8_of(const fs::path& p) {
     return {reinterpret_cast<const char*>(s.data()), s.size()};
 }
 
+bool valid_utf8_path(std::string_view name) noexcept {
+    for (usize i = 0; i < name.size();) {
+        const auto lead = static_cast<u8>(name[i++]);
+        if (lead < 0x80) continue;
+        if (lead < 0xC2 || lead > 0xF4) return false;
+        const usize remaining = lead < 0xE0 ? 1 : lead < 0xF0 ? 2 : 3;
+        if (remaining > name.size() - i) return false;
+        const auto next = static_cast<u8>(name[i]);
+        if ((lead == 0xE0 && next < 0xA0) || (lead == 0xED && next >= 0xA0)
+            || (lead == 0xF0 && next < 0x90) || (lead == 0xF4 && next >= 0x90)) return false;
+        for (usize j = 0; j < remaining; ++j)
+            if ((static_cast<u8>(name[i++]) & 0xC0) != 0x80) return false;
+    }
+    return true;
+}
+
 /// Nome de arquivo seguro para a entrada e para o disco: só o último pedaço,
 /// sem separador, controle, `:` ou ponto na frente; até 100 bytes (a extensão
 /// fica — o decodificador escolhe o demuxer por ela).
@@ -202,16 +221,16 @@ public:
 
         u32 crc = 0;
         u64 size = 0;
-        std::vector<u8> buf(1u << 20);
+        if (copyBuffer_.empty()) copyBuffer_.resize(kCopyChunk);
         for (;;) {
             usize n = 0;
-            const Status rs = read(buf.data(), buf.size(), n);
+            const Status rs = read(copyBuffer_.data(), copyBuffer_.size(), n);
             if (!rs.ok()) return rs;
             if (n == 0) break;
-            crc = crc_update(crc, buf.data(), n);
+            crc = crc_update(crc, copyBuffer_.data(), n);
             size += n;
             if (start + h.size() + size > kZipLimit) return Status{Errc::NotSupported, "pacote maior que 4 GB"};
-            if (std::fwrite(buf.data(), 1, n, f_) != n) return write_error();
+            if (std::fwrite(copyBuffer_.data(), 1, n, f_) != n) return write_error();
         }
         const u64 end = tell(f_);
         std::vector<u8> fix;
@@ -268,6 +287,7 @@ private:
     }
     std::FILE* f_;
     std::vector<CentralEntry> entries_;
+    std::vector<u8> copyBuffer_;
 };
 
 // --- Leitura -------------------------------------------------------------------
@@ -301,8 +321,10 @@ Status read_directory(std::FILE* f, std::vector<ZipEntry>& out) {
     // diretório 10 bytes a menos (StoredZipWriter). Sem ZIP64, o diretório
     // termina onde o EOCD começa: um tamanho declarado MENOR que esse espaço
     // usa o espaço real (cada registro continua conferido abaixo).
-    if (const u64 eocdAt = total - tail + eocd; cdOffset <= eocdAt && static_cast<u64>(cdOffset) + cdSize < eocdAt)
+    if (const u64 eocdAt = total - tail + eocd; cdOffset <= eocdAt && static_cast<u64>(cdOffset) + cdSize < eocdAt) {
+        if (eocdAt - cdOffset > kZipLimit) return Status{Errc::UnsupportedFormat, "diretorio ZIP64"};
         cdSize = static_cast<u32>(eocdAt - cdOffset);
+    }
     if (get16(&b[eocd + 4]) || get16(&b[eocd + 6]) || get16(&b[eocd + 8]) != count)
         return Status{Errc::UnsupportedFormat, "pacote em varios volumes"};
     if (static_cast<u64>(cdOffset) + cdSize > total - tail + eocd || count > cdSize / 46)
@@ -311,9 +333,10 @@ Status read_directory(std::FILE* f, std::vector<ZipEntry>& out) {
     u64 p = 0, nameBytes = 0;
     constexpr u64 kNameBudget = 8ull << 20;
     std::set<std::string> names;
+    if (!seek(f, cdOffset)) return Status{Errc::CorruptData, "diretorio do pacote"};
     for (u32 i = 0; i < count; ++i) {
         u8 h[46];
-        if (p + sizeof h > cdSize || !seek(f, cdOffset + p) || std::fread(h, 1, sizeof h, f) != sizeof h || get32(h) != kSigCentral)
+        if (p + sizeof h > cdSize || std::fread(h, 1, sizeof h, f) != sizeof h || get32(h) != kSigCentral)
             return Status{Errc::CorruptData, "diretorio do pacote"};
         if ((get16(h + 8) & ~static_cast<u16>(kFlagUtf8 | 8)) || get16(h + 34))
             return Status{Errc::UnsupportedFormat, "entrada nao suportada"};
@@ -336,10 +359,32 @@ Status read_directory(std::FILE* f, std::vector<ZipEntry>& out) {
         if (std::fread(e.name.data(), 1, nameLen, f) != nameLen || !names.insert(e.name).second)
             return Status{Errc::CorruptData, "diretorio do pacote"};
         p += 46 + nameLen + extraLen + commentLen;
+        if ((extraLen || commentLen) && !seek(f, cdOffset + p))
+            return Status{Errc::CorruptData, "diretorio do pacote"};
         out.push_back(std::move(e));
     }
     return p == cdSize ? OkStatus : Status{Errc::CorruptData, "diretorio do pacote"};
 }
+
+// Keep central-directory order for legacy packages with a wrapping folder.
+// Look up manifest entries through a separate sorted index.
+class ZipEntryIndex {
+public:
+    explicit ZipEntryIndex(const std::vector<ZipEntry>& entries) {
+        sorted_.reserve(entries.size());
+        for (const ZipEntry& entry : entries) sorted_.push_back(&entry);
+        std::sort(sorted_.begin(), sorted_.end(), [](const ZipEntry* a, const ZipEntry* b) { return a->name < b->name; });
+    }
+
+    const ZipEntry* find(std::string_view name) const noexcept {
+        const auto it = std::lower_bound(sorted_.begin(), sorted_.end(), name,
+            [](const ZipEntry* entry, std::string_view key) { return entry->name < key; });
+        return it != sorted_.end() && (*it)->name == name ? *it : nullptr;
+    }
+
+private:
+    std::vector<const ZipEntry*> sorted_;
+};
 
 Status seek_entry(std::FILE* f, const ZipEntry& e, bool allowDeflate = false) {
     if ((e.method != 0 && !(allowDeflate && e.method == 8)) || (e.method == 0 && e.compressed != e.size))
@@ -384,7 +429,7 @@ Status inflate_entry(std::FILE* f, const ZipEntry& e, std::vector<u8>& out) {
 
 /// Copia a entrada para `dest` conferindo o CRC. "stored" em pedaços;
 /// "deflate" (pacote recompactado) pela memória, com teto.
-Status extract(std::FILE* f, const ZipEntry& e, const std::string& dest) {
+Status extract(std::FILE* f, const ZipEntry& e, const std::string& dest, std::vector<u8>& copyBuffer) {
     if (e.method == 8) {
         std::vector<u8> data;
         if (const Status s = inflate_entry(f, e, data); !s.ok()) return s;
@@ -393,14 +438,14 @@ Status extract(std::FILE* f, const ZipEntry& e, const std::string& dest) {
     if (const Status s = seek_entry(f, e); !s.ok()) return s;
     File out(fileio::open_file(dest, "wb"));
     if (!out.f) return Status{Errc::IoError, "destino"};
-    std::vector<u8> buf(1u << 20);
+    if (e.size > copyBuffer.size()) copyBuffer.resize(std::min<usize>(e.size, kCopyChunk));
     u64 left = e.size;
     u32 crc = 0;
     while (left > 0) {
-        const usize want = static_cast<usize>(std::min<u64>(left, buf.size()));
-        if (std::fread(buf.data(), 1, want, f) != want) return Status{Errc::CorruptData, "pacote cortado"};
-        crc = crc_update(crc, buf.data(), want);
-        if (std::fwrite(buf.data(), 1, want, out.f) != want) {
+        const usize want = static_cast<usize>(std::min<u64>(left, copyBuffer.size()));
+        if (std::fread(copyBuffer.data(), 1, want, f) != want) return Status{Errc::CorruptData, "pacote cortado"};
+        crc = crc_update(crc, copyBuffer.data(), want);
+        if (std::fwrite(copyBuffer.data(), 1, want, out.f) != want) {
             return errno == ENOSPC ? Status{Errc::StorageFull, "sem espaco"} : Status{Errc::IoError, "falha ao gravar"};
         }
         left -= want;
@@ -433,6 +478,7 @@ Status read_entry_text(std::FILE* f, const ZipEntry& e, std::string& out) {
 
 /// Caminho livre em `dir` para `name` ("foto.jpg", "foto-2.jpg", ...).
 std::string free_path(const fs::path& dir, const std::string& name) {
+    if (!valid_utf8_path(name)) return {};
     const fs::path base = fs::u8path(name);
     const std::string stem = utf8_of(base.stem());
     const std::string ext = utf8_of(base.extension());
@@ -747,12 +793,9 @@ Status read_package(const std::string& packagePath, const std::string& projectOu
     if (std::fread(sig, 1, 4, f.f) != 4 || get32(sig) != kSigLocal) return Status{Errc::UnsupportedFormat, "nao e um projeto do Aurea"};
     std::vector<ZipEntry> entries;
     if (const Status s = read_directory(f.f, entries); !s.ok()) return s;
-    const auto find = [&](const std::string& name) -> const ZipEntry* {
-        for (const ZipEntry& e : entries) if (e.name == name) return &e;
-        return nullptr;
-    };
-    const ZipEntry* manifestEntry = find(kManifestEntry);
-    const ZipEntry* projectEntry = find(kProjectEntry);
+    const ZipEntryIndex index(entries);
+    const ZipEntry* manifestEntry = index.find(kManifestEntry);
+    const ZipEntry* projectEntry = index.find(kProjectEntry);
     // Bugs 0.3.4 (importar projeto): o pacote descompactado e compactado de
     // novo ganha uma pasta por cima ("Meu projeto/manifest.txt"). É o mesmo
     // pacote: as entradas valem a partir dessa pasta (`root`).
@@ -765,7 +808,7 @@ Status read_package(const std::string& packagePath, const std::string& projectOu
             if (n.size() <= tail.size() || n.compare(n.size() - tail.size(), tail.size(), tail) != 0) continue;
             const std::string prefix = n.substr(0, n.size() - std::strlen(kManifestEntry));
             if (prefix.find('/') != prefix.size() - 1 || prefix.rfind("__MACOSX/", 0) == 0 || prefix.rfind("._", 0) == 0) continue;
-            if (const ZipEntry* p = find(prefix + kProjectEntry)) {
+            if (const ZipEntry* p = index.find(prefix + kProjectEntry)) {
                 root = prefix;
                 manifestEntry = &e;
                 projectEntry = p;
@@ -842,7 +885,8 @@ Status read_package(const std::string& packagePath, const std::string& projectOu
         if (fs::is_empty(fs::u8path(mediaDir), e2)) fs::remove(fs::u8path(mediaDir), e2);
     };
 
-    if (const Status s = extract(f.f, *projectEntry, projectOut); !s.ok()) {
+    std::vector<u8> copyBuffer;
+    if (const Status s = extract(f.f, *projectEntry, projectOut, copyBuffer); !s.ok()) {
         fileio::remove_file(projectOut);
         return s;
     }
@@ -875,7 +919,7 @@ Status read_package(const std::string& packagePath, const std::string& projectOu
         if (ec) { rollback(); return Status{Errc::IoError, "pasta de midia"}; }
     }
     for (const auto& [entryName, stored] : mediaLines) {
-        const ZipEntry* e = find(root + entryName);   // `root`: pasta por cima (pacote recompactado)
+        const ZipEntry* e = index.find(root + entryName);   // `root`: pasta por cima (pacote recompactado)
         if (!e || entryName.rfind("media/", 0) != 0) continue;
         std::string name = safe_file_name(entryName.substr(6));
         // "NNN-" do pacote sai: o arquivo volta com o nome que a pessoa conhece.
@@ -899,7 +943,7 @@ Status read_package(const std::string& packagePath, const std::string& projectOu
             dest = free_path(fs::u8path(mediaDir), name);
         }
         if (dest.empty()) { rollback(); return Status{Errc::AlreadyExists, "nenhum nome de midia disponivel"}; }
-        if (const Status s = extract(f.f, *e, dest); !s.ok()) {
+        if (const Status s = extract(f.f, *e, dest, copyBuffer); !s.ok()) {
             fileio::remove_file(dest);
             // Mídia comprimida grande demais para a memória (pacote recompactado):
             // fica de fora e conta como ausente ("Substituir mídia" depois).
@@ -911,14 +955,14 @@ Status read_package(const std::string& packagePath, const std::string& projectOu
         relink.emplace_back(stored, dest);
     }
     for (const PluginLine& line : pluginLines) {
-        const ZipEntry* e = find(root + line.entry);
+        const ZipEntry* e = index.find(root + line.entry);
         if (!e || line.entry.rfind("plugins/", 0) != 0) continue;
         const fs::path dir = fs::u8path(mediaDir) / "plugins";
         fs::create_directories(dir, ec);
         const std::string dest = ec ? std::string{} : free_path(dir, safe_file_name(line.entry.substr(8)));
         if (dest.empty()) continue;
         // Plugin ilegível não impede abrir o projeto: o efeito só fica indisponível.
-        if (!extract(f.f, *e, dest).ok()) { fileio::remove_file(dest); continue; }
+        if (!extract(f.f, *e, dest, copyBuffer).ok()) { fileio::remove_file(dest); continue; }
         written.push_back(dest);
         out.plugins.push_back({line.id, line.version, dest});
     }
@@ -929,6 +973,135 @@ Status read_package(const std::string& packagePath, const std::string& projectOu
     out.relinked = relinked;
     const u32 total = distinct_media(projectOut);
     out.missing = total > static_cast<u32>(relink.size()) ? total - static_cast<u32>(relink.size()) : 0;
+    return OkStatus;
+}
+
+namespace {
+
+constexpr std::array<u8, 8> kBackupMagic{'A', 'U', 'R', 'E', 'A', 'B', 'A', 'K'};
+constexpr u32 kBackupVersion = 1;
+constexpr u32 kBackupMaxProjects = 10000;
+
+Status copy_backup_record(std::FILE* in, std::FILE* out, u64 bytes, std::vector<u8>& buffer, u32& crc) {
+    while (bytes > 0) {
+        const usize size = static_cast<usize>(std::min<u64>(bytes, buffer.size()));
+        if (std::fread(buffer.data(), 1, size, in) != size) return Errc::CorruptData;
+        if (std::fwrite(buffer.data(), 1, size, out) != size) return errno == ENOSPC ? Errc::StorageFull : Errc::IoError;
+        crc = crc_update(crc, buffer.data(), size);
+        bytes -= size;
+    }
+    return OkStatus;
+}
+
+} // namespace
+
+Status append_backup_project(const std::string& backupPath, const std::string& packagePath,
+                             u32 index, u32 count) noexcept {
+    if (backupPath == packagePath || count == 0 || count > kBackupMaxProjects || index >= count) return Errc::InvalidArgument;
+    std::error_code ec;
+    const u64 size = fs::file_size(fs::u8path(packagePath), ec);
+    if (ec || size == 0) return Errc::IoError;
+    if (size >= kZipLimit) return Errc::BudgetExceeded;
+    File src(fileio::open_file(packagePath, "rb"));
+    File out(fileio::open_file(backupPath, index == 0 ? "wb" : "ab"));
+    if (!src.f || !out.f) return Errc::IoError;
+    std::vector<u8> fields;
+    if (index == 0) {
+        fields.assign(kBackupMagic.begin(), kBackupMagic.end());
+        put32(fields, kBackupVersion);
+        put32(fields, count);
+    }
+    put32(fields, index);
+    put32(fields, static_cast<u32>(size));
+    if (std::fwrite(fields.data(), 1, fields.size(), out.f) != fields.size()) return Errc::IoError;
+    std::vector<u8> buffer(kCopyChunk);
+    u32 crc = 0;
+    if (const Status s = copy_backup_record(src.f, out.f, size, buffer, crc); !s.ok()) return s;
+    fields.clear();
+    put32(fields, crc);
+    if (std::fwrite(fields.data(), 1, fields.size(), out.f) != fields.size()) return Errc::IoError;
+    return std::fclose(out.release()) == 0 ? OkStatus : Status{Errc::IoError};
+}
+
+Status restore_backup(const std::string& backupPath, const std::string& projectsDir, const std::string& mediaRoot,
+                      const std::string& batchId, BackupRestoreResult& out) noexcept {
+    out = {};
+    if (batchId.empty() || batchId.size() > 64 || batchId.find_first_not_of("0123456789abcdefABCDEF-") != std::string::npos)
+        return Errc::InvalidArgument;
+    File input(fileio::open_file(backupPath, "rb"));
+    if (!input.f) return Errc::IoError;
+    u8 header[16];
+    if (std::fread(header, 1, sizeof(header), input.f) != sizeof(header) ||
+        !std::equal(kBackupMagic.begin(), kBackupMagic.end(), header)) return Errc::UnsupportedFormat;
+    if (get32(header + 8) != kBackupVersion) return Errc::UnsupportedVersion;
+    const u32 count = get32(header + 12);
+    if (count == 0 || count > kBackupMaxProjects) return Errc::CorruptData;
+
+    const fs::path projects = fs::u8path(projectsDir);
+    const fs::path staging = projects / (".restore-" + batchId);
+    const fs::path media = fs::u8path(mediaRoot) / ("backup-" + batchId);
+    std::error_code ec;
+    if (!fs::create_directory(staging, ec) || ec) return Errc::IoError;
+    if (!fs::create_directories(media.parent_path(), ec) && ec) {
+        fs::remove(staging, ec);
+        return Errc::IoError;
+    }
+    if (!fs::create_directory(media, ec) || ec) {
+        fs::remove(staging, ec);
+        return Errc::IoError;
+    }
+    std::vector<fs::path> published;
+    auto fail = [&](Status status) {
+        std::error_code ignored;
+        for (const auto& file : published) fs::remove(file, ignored);
+        fs::remove_all(staging, ignored);
+        fs::remove_all(media, ignored);
+        return status;
+    };
+    std::vector<fs::path> ready;
+    std::vector<u8> buffer(kCopyChunk);
+    BackupRestoreResult result;
+    const std::string package = utf8_of(staging / "project.aureaproj");
+    for (u32 index = 0; index < count; ++index) {
+        u8 record[8];
+        if (std::fread(record, 1, sizeof(record), input.f) != sizeof(record) || get32(record) != index) return fail(Errc::CorruptData);
+        const u32 bytes = get32(record + 4);
+        if (bytes == 0 || bytes == kZipLimit) return fail(Errc::CorruptData);
+        u32 crc = 0;
+        {
+            File part(fileio::open_file(package, "wb"));
+            if (!part.f) return fail(Errc::IoError);
+            const Status copied = copy_backup_record(input.f, part.f, bytes, buffer, crc);
+            const int closed = std::fclose(part.release());
+            if (!copied.ok()) return fail(copied);
+            if (closed != 0) return fail(Errc::IoError);
+        }
+        if (std::fread(record, 1, 4, input.f) != 4 || get32(record) != crc) return fail(Errc::ChecksumMismatch);
+        const std::string name = "restored-" + batchId + "-" + std::to_string(index + 1) + ".aurea";
+        const fs::path stageProject = staging / name;
+        ImportResult project;
+        const Status unpacked = read_package(package, utf8_of(stageProject), utf8_of(media / std::to_string(index + 1)), project);
+        if (!unpacked.ok()) return fail(unpacked);
+        if (project.missing != 0) return fail(Errc::MediaSourceMissing);
+        json::Writer meta;
+        meta.begin_object().key("title").value(project.title.empty() ? std::string("Aurea ") + std::to_string(index + 1) : project.title).end_object();
+        const fs::path sidecar = staging / (name + ".meta.json");
+        if (const Status s = fileio::write_atomic(utf8_of(sidecar), meta.str().data(), meta.str().size()); !s.ok()) return fail(s);
+        ready.push_back(sidecar);
+        ready.push_back(stageProject);
+        for (auto& plugin : project.plugins) result.plugins.push_back(std::move(plugin));
+    }
+    if (std::fgetc(input.f) != EOF || std::ferror(input.f)) return fail(Errc::CorruptData);
+    for (const auto& staged : ready) {
+        const fs::path final = projects / staged.filename();
+        if (fs::exists(final, ec) || ec) return fail(Errc::AlreadyExists);
+        fs::rename(staged, final, ec);
+        if (ec) return fail(Errc::IoError);
+        published.push_back(final);
+    }
+    fs::remove_all(staging, ec);
+    result.projects = count;
+    out = std::move(result);
     return OkStatus;
 }
 
@@ -952,7 +1125,7 @@ Status extract_model_archive(const std::string& archivePath, const std::string& 
     for (const ZipEntry& entry : entries) {
         std::string name = entry.name;
         std::replace(name.begin(), name.end(), '\\', '/');
-        if (name.empty() || name.front() == '/' || name.find('\0') != std::string::npos)
+        if (name.empty() || name.front() == '/' || name.find('\0') != std::string::npos || !valid_utf8_path(name))
             return Errc::CorruptData;
         if (name.back() == '/') continue;
         if (name.starts_with("__MACOSX/") || name.find("/._") != std::string::npos || name.starts_with("._")) continue;
@@ -983,13 +1156,14 @@ Status extract_model_archive(const std::string& archivePath, const std::string& 
         files.clear();
         return status;
     };
+    std::vector<u8> copyBuffer;
     for (const auto& item : plan) {
         const ZipEntry& entry = *item.first;
         fs::create_directories(item.second.parent_path(), ec);
         if (ec) return fail(Errc::IoError);
         const std::string path = utf8_of(item.second);
         if (entry.method == 0) {
-            if (const Status s = extract(input.f, entry, path); !s.ok()) return fail(s);
+            if (const Status s = extract(input.f, entry, path, copyBuffer); !s.ok()) return fail(s);
         } else {
             if (const Status s = seek_entry(input.f, entry, true); !s.ok()) return fail(s);
             std::vector<u8> compressed(entry.compressed), decoded(std::max(entry.size, 1u));

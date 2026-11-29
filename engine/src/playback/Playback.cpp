@@ -190,7 +190,7 @@ FrameIndex PlaybackController::update(u64 nowNs) noexcept {
     // Área de trabalho: o fim dela é o fim da reprodução (e o loop volta ao início dela).
     const bool ranged = has_play_range();
     const i64 startNs = ranged ? frame_to_ns(rangeIn_) : 0;
-    const FrameIndex endFrame = ranged ? rangeOut_ : duration_;
+    const FrameIndex endFrame = playback_end();
     const i64 endNs = frame_to_ns(endFrame);
     if (ns >= endNs) {
         if (loop_ && endNs > startNs) {

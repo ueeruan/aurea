@@ -6,7 +6,7 @@
     <string name="model3d_quality_original">Asli</string>
     <string name="model3d_quality_balanced">Seimbang</string>
     <string name="model3d_quality_light">Ringan</string>
-    <string name="model3d_quality_original_hint">Tanpa pengurangan</string>
+    <string name="model3d_quality_original_hint">Sumber asli dengan pratinjau adaptif</string>
     <string name="model3d_quality_balanced_hint">Hingga %1$s segitiga, tekstur hingga %2$d px</string>
     <string name="model3d_quality_light_hint">Hingga %1$s segitiga, tekstur hingga %2$d px · lebih lancar</string>
     <string name="model3d_recommended">disarankan</string>

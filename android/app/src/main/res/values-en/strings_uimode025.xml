@@ -70,4 +70,15 @@
     <string name="edit_transition_spin">Spin</string>
     <string name="edit_transition_between">Transition between %1$s and %2$s</string>
     <string name="edit_transition_applied">Transition applied: %1$s</string>
+    <string name="cut_library_pan">Pan</string>
+    <string name="cut_library_duration">Duration</string>
+    <string name="cut_library_target">Place the playhead at a cut or select two adjacent clips.</string>
+    <string name="cut_library_unavailable">The transition library could not be loaded.</string>
+    <string name="cut_library_no_results">No transitions found.</string>
+    <string name="cut_library_apply_failed">This transition could not be applied to the cut.</string>
+    <string name="cut_library_distortion_zoom">Distortion zoom</string>
+    <string name="cut_library_sample_preview">Sample preview</string>
+    <string name="cut_library_replay">Replay preview</string>
+    <string name="cut_library_edit_transition">Edit transition</string>
+    <string name="cut_library_apply">Apply to cut</string>
 </resources>

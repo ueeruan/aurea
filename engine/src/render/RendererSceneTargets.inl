@@ -114,6 +114,7 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
             const u32 ch = std::max(1u, static_cast<u32>(std::lround(static_cast<f32>(child->compHeight) * ky)));
             if (auto status = self(self, *child, cw, ch, depth + 1); !status.ok()) return status;
         }
+        const auto [fullPluginDepth, halfPluginDepth] = plugin_depth_requests(snap);
         for (u32 scene = 0; scene < snap.scenes.size(); ++scene) {
             const auto& group = snap.scenes[scene];
             if (!pure_unblurred_scene(group)) continue;
@@ -158,8 +159,9 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
             };
             configure_scene_quality(group);
             scene3d_.finish_environment(group.environment);
-            FGTexture output;
-            if (!scene3d_.build(graph_, arena_, group, w, h, frame.frameNumber, output)) {
+            FGTexture output, surface;
+            if (!scene3d_.build(graph_, arena_, group, w, h, frame.frameNumber, output,
+                    nullptr, nullptr, 0, fullPluginDepth || halfPluginDepth ? &surface : nullptr)) {
                 incompleteStage = true;
                 mark_incomplete(__FILE__, __LINE__);
                 return finish(OkStatus);
@@ -176,6 +178,19 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
                 {PassTexture{output, {}, CommonSampler::NearestClamp}}, &identity, sizeof(identity)) == kInvalidIndex)
                 return finish(Status{Errc::PipelineCompileFailed, "copia 3D da captura"});
             graph_.set_output(target, ResourceState::ShaderRead);
+            if (surface.valid()) {
+                const TextureDesc depthDesc = graph_.desc(surface);
+                saved.depth = pool_.acquire(depthDesc);
+                if (saved.depth.valid()) {
+                    const FGTexture outputDepth = graph_.import_texture("plugin-scene-depth-staged", saved.depth, depthDesc);
+                    if (merge_plugin_depth(surface, {}, false, outputDepth).valid())
+                        graph_.set_output(outputDepth, ResourceState::ShaderRead);
+                    else {
+                        pool_.release(saved.depth);
+                        saved.depth = {};
+                    }
+                }
+            }
             Status status = graph_.compile(pool_);
             if (scene3d_.incomplete()) mark_incomplete(__FILE__, __LINE__);
             if (status.ok() && cancelled()) status = Errc::Cancelled;

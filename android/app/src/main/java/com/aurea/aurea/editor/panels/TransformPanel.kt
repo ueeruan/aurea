@@ -482,14 +482,6 @@ private fun mediaFitState(store: EditorStore): Int? {
 
 private fun isCameraOrLight(d: LayerDetail) = d.kind == LayerType.Camera.kind || d.kind == LayerType.Light.kind
 
-/** Posição no centro da composição (no espaço do pai); Z volta a 0 (câmera e luz mantêm o Z). */
-private fun resetPosition(store: EditorStore, d: LayerDetail, show3D: Boolean) {
-    val c = FloatArray(2)
-    d.compToParent(store.project.width / 2f, store.project.height / 2f, c)
-    store.setTransform2(TrackProperty.POSITION_X, c[0], TrackProperty.POSITION_Y, c[1])
-    if (show3D && !isCameraOrLight(d) && d.position[2] != 0f) store.setTransform(TrackProperty.POSITION_Z, 0f)
-}
-
 /** Pivô no centro da mídia (o objeto 3D centrado tem o centro no zero). */
 private fun resetPivot(store: EditorStore, d: LayerDetail, show3D: Boolean) {
     val centered = d.kind == LayerType.Model3D.kind
@@ -525,7 +517,7 @@ internal fun resetTransformFace(store: EditorStore, face: TransformTab, show3D: 
     val d = store.detail ?: return
     store.beginGesture("redefinir")
     when (face) {
-        TransformTab.Mover -> resetPosition(store, d, show3D)
+        TransformTab.Mover -> store.resetLayerPosition()
         TransformTab.Pivo -> resetPivot(store, d, show3D)
         TransformTab.Girar -> resetRotation(store, d, show3D)
         TransformTab.Escalar -> if (isCamera) resetCameraView(store) else resetScale(store)
@@ -537,9 +529,9 @@ internal fun resetTransformFace(store: EditorStore, face: TransformTab, show3D: 
 
 /** "Redefinir transformação": posição, pivô, rotação, escala e inclinação num passo só. */
 internal fun resetWholeTransform(store: EditorStore, show3D: Boolean, isCamera: Boolean) {
-    val d = store.detail ?: return
+    if (store.detail == null) return
     store.beginGesture("redefinir transformação")
-    resetPosition(store, d, show3D)
+    store.resetLayerPosition()
     store.detail?.let { resetPivot(store, it, show3D) }
     store.detail?.let { resetRotation(store, it, show3D) }
     if (!isCamera) {

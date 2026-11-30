@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,9 +68,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aurea.aurea.editor.PlayButton
 import com.aurea.aurea.engine.KeyframeRow
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.ds.AureaActionSheet
+import com.aurea.aurea.ui.ds.AureaModalSheet
 import com.aurea.aurea.ui.ds.AureaNamePrompt
 import com.aurea.aurea.ui.ds.SheetAction
 import com.aurea.aurea.ui.theme.AureaColors
@@ -105,6 +109,7 @@ internal object Interp {
     const val PING_PONG = 12
     const val WAVE = 13
     const val RANDOM = 14
+    const val CYCLIC = 15
 }
 
 /** `ease_hash01` (core/Math.hpp): a mesma conta em u32. */
@@ -120,7 +125,10 @@ internal fun cycleCurve(interp: Int, t: Float, a: Float, b: Float, c: Float): Fl
     if (t >= 1f) return 1f
     return when (interp) {
         Interp.STEPS -> { val n = (2 + roundHalfUp(a * 30f).coerceIn(0, 30)).toFloat(); kotlin.math.floor(t * n) / n }
-        Interp.REPEAT -> { val p = t * (1 + roundHalfUp(a * 15f).coerceIn(0, 15)); p - kotlin.math.floor(p) }
+        Interp.REPEAT -> {
+            val p = t * (1 + roundHalfUp(a.coerceIn(0f, 1f) * 15f).coerceIn(0, 15))
+            repeatCycleEase(p - kotlin.math.floor(p), b.coerceIn(0f, 1f), c.coerceIn(0f, 1f))
+        }
         Interp.PING_PONG -> {
             val h = 2 * roundHalfUp(a * 8f).coerceIn(0, 8) + 1
             val p = t * h; val k = kotlin.math.floor(p).toInt(); val f = p - k
@@ -129,6 +137,10 @@ internal fun cycleCurve(interp: Int, t: Float, a: Float, b: Float, c: Float): Fl
         Interp.WAVE -> {
             val n = 1 + roundHalfUp(a * 15f).coerceIn(0, 15)
             t + .5f * b.coerceIn(0f, 1f) * kotlin.math.sin(2f * Math.PI.toFloat() * n * t)
+        }
+        Interp.CYCLIC -> {
+            val cycles = roundHalfUp(a * 8f).coerceIn(0, 8)
+            .5f - .5f * kotlin.math.cos(Math.PI.toFloat() * (2 * cycles + 1) * t)
         }
         Interp.RANDOM -> {
             val n = 2 + roundHalfUp(a * 30f).coerceIn(0, 30)
@@ -207,16 +219,21 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
     /** Família com parâmetros (Quique, Elástico, Overshoot e, 0.4.6, as de repetição): x1..y2 são os parâmetros. */
     val isParametric get() = interp == Interp.BOUNCE || interp == Interp.ELASTIC || interp == Interp.OVERSHOOT || isCycle
     /** Degraus, Repetir, Vai e volta, Onda e Aleatório (`ease_cycle_curve`). */
-    val isCycle get() = interp == Interp.STEPS || interp in Interp.REPEAT..Interp.RANDOM
+    val isCycle get() = interp == Interp.STEPS || interp in Interp.REPEAT..Interp.CYCLIC
     private val marked get() = y2 == EASE_PARAM_MARKER
 
     // 0.4.6: parâmetros das curvas de repetição (a mesma codificação do motor).
     val stepsCount get() = if (interp == Interp.STEPS && marked) 2 + roundHalfUp(x1 * 30).coerceIn(0, 30) else STEPS_DEFAULT
     fun steps(count: Int) = Ease(Interp.STEPS, (count.coerceIn(2, 32) - 2) / 30f, 0f, 0f, EASE_PARAM_MARKER)
     val repeatCount get() = if (interp == Interp.REPEAT && marked) 1 + roundHalfUp(x1 * 15).coerceIn(0, 15) else REPEAT_DEFAULT
-    fun repeat(count: Int) = Ease(Interp.REPEAT, (count.coerceIn(1, 16) - 1) / 15f, 0f, 0f, EASE_PARAM_MARKER)
+    val repeatEaseIn get() = if (interp == Interp.REPEAT && marked) y1.coerceIn(0f, 1f) else 0f
+    val repeatEaseOut get() = if (interp == Interp.REPEAT && marked) x2.coerceIn(0f, 1f) else 0f
+    fun repeat(count: Int = repeatCount, easeIn: Float = repeatEaseIn, easeOut: Float = repeatEaseOut) =
+        Ease(Interp.REPEAT, (count.coerceIn(1, 16) - 1) / 15f, easeIn.coerceIn(0f, 1f), easeOut.coerceIn(0f, 1f), EASE_PARAM_MARKER)
     val pingPongTurns get() = if (interp == Interp.PING_PONG && marked) 2 * roundHalfUp(x1 * 8).coerceIn(0, 8) + 1 else PING_PONG_DEFAULT
     fun pingPong(turns: Int) = Ease(Interp.PING_PONG, ((turns.coerceIn(1, 17) - 1) / 2) / 8f, 0f, 0f, EASE_PARAM_MARKER)
+    val cyclicCount get() = if (interp == Interp.CYCLIC && marked) roundHalfUp(x1 * 8f).coerceIn(0, 8) else 3
+    fun cyclic(count: Int = cyclicCount) = Ease(Interp.CYCLIC, count.coerceIn(0, 8) / 8f, 0f, 0f, EASE_PARAM_MARKER)
     val waveCycles get() = if (interp == Interp.WAVE && marked) 1 + roundHalfUp(x1 * 15).coerceIn(0, 15) else WAVE_DEFAULT_CYCLES
     val waveAmplitude get() = if (interp == Interp.WAVE && marked) y1.coerceIn(0f, 1f) else WAVE_DEFAULT_AMPLITUDE
     fun wave(cycles: Int = waveCycles, amplitude: Float = waveAmplitude) =
@@ -281,11 +298,12 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
         }
         Interp.ELASTIC -> if (marked) elasticCurve(t, x1, y1, x2 < .5f) else if (t <= 0f) 0f else if (t >= 1f) 1f else ((1-kotlin.math.exp(-6.0*t)*kotlin.math.cos(6*Math.PI*t))/(1-kotlin.math.exp(-6.0))).toFloat()
         Interp.STEPS -> if (marked) cycleCurve(interp, t, x1, y1, x2) else kotlin.math.floor(t.coerceIn(0f,1f)*4f)/4f
-        Interp.REPEAT, Interp.PING_PONG, Interp.WAVE, Interp.RANDOM -> {
+        Interp.REPEAT, Interp.PING_PONG, Interp.WAVE, Interp.RANDOM, Interp.CYCLIC -> {
             val e = when (interp) {
-                Interp.REPEAT -> repeat(repeatCount)
+                Interp.REPEAT -> repeat()
                 Interp.PING_PONG -> pingPong(pingPongTurns)
                 Interp.WAVE -> wave()
+                Interp.CYCLIC -> cyclic()
                 else -> random()
             }
             cycleCurve(interp, t, e.x1, e.y1, e.x2)
@@ -350,6 +368,7 @@ internal fun Ease.paramA(): Float = when (interp) {
     Interp.STEPS -> (stepsCount - 2) / 30f
     Interp.REPEAT -> (repeatCount - 1) / 15f
     Interp.PING_PONG -> ((pingPongTurns - 1) / 2) / 8f
+    Interp.CYCLIC -> cyclicCount / 8f
     Interp.WAVE -> (waveCycles - 1) / 15f
     Interp.RANDOM -> (randomSteps - 2) / 30f
     else -> 0f
@@ -371,8 +390,9 @@ internal fun Ease.withParams(a: Float, b: Float?): Ease {
         Interp.ELASTIC -> elastic(cycles = 1 + kotlin.math.round(x * 7).toInt(), damping = y)
         Interp.OVERSHOOT -> overshoot(amount = x)
         Interp.STEPS -> steps(2 + kotlin.math.round(x * 30).toInt())
-        Interp.REPEAT -> repeat(1 + kotlin.math.round(x * 15).toInt())
+        Interp.REPEAT -> repeat(1 + roundHalfUp(x * 15f))
         Interp.PING_PONG -> pingPong(2 * kotlin.math.round(x * 8).toInt() + 1)
+        Interp.CYCLIC -> cyclic(roundHalfUp(x * 8f))
         Interp.WAVE -> wave(cycles = 1 + kotlin.math.round(x * 15).toInt(), amplitude = y)
         Interp.RANDOM -> random(steps = 2 + kotlin.math.round(x * 30).toInt(), smooth = y)
         else -> this
@@ -446,6 +466,7 @@ private fun nameOf(e: Ease): Int {
         Interp.STEPS -> R.string.curve_type_steps
         Interp.REPEAT -> R.string.curve_type_repeat
         Interp.PING_PONG -> R.string.curve_type_pingpong
+        Interp.CYCLIC -> R.string.curve_type_cyclic
         Interp.WAVE -> R.string.curve_type_wave
         Interp.RANDOM -> R.string.curve_type_random
         Interp.EASE_IN -> R.string.pn_ease_in
@@ -526,8 +547,11 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
     var fullscreen by remember { mutableStateOf(false) }
     if (fullscreen) androidx.compose.ui.window.Dialog(onDismissRequest = { fullscreen = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(CurvePanelFill).padding(8.dp)) {
-            ReferenceCurvePanel(env, expanded = true, collapse = { fullscreen = false })
+        Column(Modifier.fillMaxSize().background(CurvePanelFill).padding(8.dp)) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                ReferenceCurvePanel(env, expanded = true, collapse = { fullscreen = false })
+            }
+            PlayButton(env.store, Modifier.width(48.dp).align(Alignment.CenterHorizontally), tag = "curve.expanded.play")
         }
     }
     val store = env.store
@@ -607,6 +631,7 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
     val needTwoMsg = stringResource(R.string.pn_curve_need_two_keys)
     var savePrompt by remember { mutableStateOf(false) }
     var temporalPrompt by remember { mutableStateOf(false) }
+    var repeatPrompt by remember(layer, start.property, start.effectIndex, start.paramIndex, start.time) { mutableStateOf(false) }
     // As curvas que a pessoa salvou (Presets › Curva): lidas uma vez por lista.
     val savedEntries = store.presets.user[com.aurea.aurea.presets.PresetKind.Curve].orEmpty()
     val saved = remember(savedEntries) {
@@ -658,6 +683,7 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
     val toggleKey = {
         val p = progress()
         val value = when {
+            p != null && ease.interp == Interp.REPEAT -> start.value + (end.value - start.value) * ease.transform(p)
             p != null -> start.value + (end.value - start.value) * (samples?.let { easeSampleAt(it, p) } ?: ease.transform(p))
             local != null && local >= end.time -> end.value
             else -> start.value
@@ -722,15 +748,21 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
             // O gráfico é tempo × valor: não espelha em árabe (ver `KeepLtr`).
             KeepLtr {
                 val segmentBar: @Composable (Modifier) -> Unit = { barModifier ->
+                    val editingRepeat = graphMode == 0 && ease.interp == Interp.REPEAT
                     CurveSegmentBar(
                         modifier = barModifier,
                         before = before,
                         after = after,
                         label = if (graphMode == 0) {
-                            if (!ease.hasHandles) stringResource(nameOf(ease)).uppercase() else cubicBezierLabel(ease)
+                            when {
+                                editingRepeat -> stringResource(R.string.curve_repeat_easing_button, ease.repeatCount)
+                                !ease.hasHandles -> stringResource(nameOf(ease)).uppercase()
+                                else -> cubicBezierLabel(ease)
+                            }
                         } else stringResource(if (graphMode == 1) R.string.particular_curve_value else R.string.panel_velocidade).uppercase(),
                         powered = graphMode == 0 && ease.hasHandles,
                         onPower = { setCurve("força da curva", nextPower(ease)) },
+                        onRepeat = if (editingRepeat) ({ repeatPrompt = true }) else null,
                         onJump = { jump(it) },
                     )
                 }
@@ -769,6 +801,18 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
                 curveCategoryEase(c, ease)?.let { setCurve("tipo de curva", it) }
             }
         }
+    }
+
+    if (repeatPrompt && graphMode == 0 && ease.interp == Interp.REPEAT) {
+        val label = stringResource(R.string.curve_repeat_easing_title)
+        RepeatEaseSheet(
+            ease = ease,
+            onApply = { next ->
+                if (next != ease.repeat()) setCurve(label, next)
+                repeatPrompt = false
+            },
+            onDismiss = { repeatPrompt = false },
+        )
     }
 
     if (temporalPrompt) {
@@ -907,6 +951,7 @@ private fun CurveSegmentBar(
     label: String,
     powered: Boolean,
     onPower: () -> Unit,
+    onRepeat: (() -> Unit)?,
     onJump: (Int) -> Unit,
 ) {
     val previousLabel = stringResource(R.string.om_curve_prev)
@@ -923,8 +968,10 @@ private fun CurveSegmentBar(
             label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).testTag("curve.power").tocavel(enabled = powered, shrink = 1f, onClick = onPower).padding(vertical = 12.dp),
-            style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Note, fontWeight = FontWeight.W500, color = Color.White.copy(alpha = .6f), textAlign = TextAlign.Center)),
+            modifier = Modifier.weight(1f).testTag(if (onRepeat == null) "curve.power" else "curve.repeat.easing")
+                .tocavel(enabled = powered || onRepeat != null, shrink = 1f, onClick = onRepeat ?: onPower).padding(vertical = 12.dp),
+            style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Note, fontWeight = FontWeight.W500,
+                color = if (onRepeat == null) Color.White.copy(alpha = .6f) else CurveGreen, textAlign = TextAlign.Center)),
         )
         Box(Modifier.size(44.dp, PanelMetrics.Touch).testTag("curve.next").semantics { contentDescription = nextLabel }.tocavel(enabled = after) { onJump(1) },
             contentAlignment = Alignment.Center) {
@@ -1013,10 +1060,14 @@ private fun CurveThumb(ease: Ease, points: FloatArray, color: Color) {
         val w = size.width - 2 * pad
         val h = size.height - 2 * pad
         val path = Path()
-        points.forEachIndexed { i, v ->
-            val x = pad + w * i / (points.size - 1)
-            val y = pad + h - (v - lo) / (hi - lo) * h
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        if (ease.interp == Interp.REPEAT) {
+            path.addRepeatCycles(ease) { x, y -> Offset(pad + x * w, pad + h - (y - lo) / (hi - lo) * h) }
+        } else {
+            points.forEachIndexed { i, v ->
+                val x = pad + w * i / (points.size - 1)
+                val y = pad + h - (v - lo) / (hi - lo) * h
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
         }
         drawPath(path, color, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
     }
@@ -1155,7 +1206,10 @@ private fun CurveGraph(
             val y1 = pt(0f, 1f).y
             drawGrid(inset, w, h, y1, y0)
             val curve = Path()
-            if (ease.isBezier && ease.power == 1) {
+            if (ease.interp == Interp.REPEAT) {
+                drawRepeatResets(ease, ::pt)
+                curve.addRepeatCycles(ease, ::pt)
+            } else if (ease.isBezier && ease.power == 1) {
                 val hh = ease.handles()
                 val first = pt(0f, 0f)
                 val last = pt(1f, 1f)
@@ -1211,6 +1265,29 @@ private fun CurveGraph(
     }
 }
 
+/** Draws each one-sided limit exactly and leaves the actual discontinuity open. */
+private fun Path.addRepeatCycles(ease: Ease, plot: (Float, Float) -> Offset) {
+    val cycles = ease.repeatCount
+    val controlIn = (1f - ease.repeatEaseIn) / 3f
+    val controlOut = 1f - (1f - ease.repeatEaseOut) / 3f
+    for (cycle in 0 until cycles) {
+        val first = plot(cycle.toFloat() / cycles, 0f)
+        val handle1 = plot((cycle + 1f / 3f) / cycles, controlIn)
+        val handle2 = plot((cycle + 2f / 3f) / cycles, controlOut)
+        val last = plot((cycle + 1f) / cycles, 1f)
+        moveTo(first.x, first.y)
+        cubicTo(handle1.x, handle1.y, handle2.x, handle2.y, last.x, last.y)
+    }
+}
+
+private fun DrawScope.drawRepeatResets(ease: Ease, plot: (Float, Float) -> Offset) {
+    val resets = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
+    for (cycle in 1 until ease.repeatCount) {
+        val t = cycle.toFloat() / ease.repeatCount
+        drawLine(CurveGreen.copy(alpha = .3f), plot(t, 1f), plot(t, 0f), 1.dp.toPx(), pathEffect = resets)
+    }
+}
+
 /**
  * A curva do trecho amostrada pelo MOTOR (`sample_keyframe_ease`): o gráfico
  * desenha exatamente o que anima o projeto. Nulo (sem a biblioteca nativa, nos
@@ -1221,32 +1298,61 @@ internal fun engineEaseSamples(e: Ease, count: Int = CURVE_SAMPLES): FloatArray?
     if (com.aurea.aurea.engine.AureaEngine.nativeSampleEase(e.interp, e.x1, e.y1, e.x2, e.y2, e.power, out) == count) out else null
 } catch (_: Throwable) { null }
 
-/**
- * Um parâmetro da curva (Quantidade, Oscilações, Amortecimento): rótulo curto e
- * slider; um arrasto inteiro é UM passo de desfazer. [steps] > 0 = valores
- * inteiros; [state] = o valor falado pelo leitor de tela.
- */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.CurveParamSlider(
-    label: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, tag: String,
-    state: String?, store: EditorStore, gesture: String, onChange: (Float) -> Unit,
-) {
-    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp).widthIn(max = 96.dp),
-        style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Note, color = Color.White)))
-    var changing by remember { mutableStateOf(false) }
-    // 0.4.0: o dedo manda durante o arrasto; o valor do motor chega depois e
-    // fazia o polegar voltar (parecia "travar").
-    var dragValue by remember { mutableStateOf<Float?>(null) }
-    val change by rememberUpdatedState(onChange)
-    androidx.compose.material3.Slider(value = (dragValue ?: value).coerceIn(range.start, range.endInclusive), valueRange = range, steps = steps,
-        onValueChange = { if (!changing) { changing = true; store.beginGesture(gesture) }; dragValue = it; change(it) },
-        onValueChangeFinished = { dragValue = null; if (changing) { changing = false; store.endGesture() } },
+private fun RepeatEaseSheet(ease: Ease, onApply: (Ease) -> Unit, onDismiss: () -> Unit) {
+    var draft by remember(ease) { mutableStateOf(ease.repeat()) }
+    AureaModalSheet(onDismiss = onDismiss) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 430.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Text(
+                    stringResource(R.string.curve_repeat_easing_title),
+                    modifier = Modifier.semantics { heading() },
+                    style = AureaType.of(19f, FontWeight.SemiBold),
+                )
+                Canvas(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(96.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(AureaColors.CurveGraphBackground)
+                    .testTag("curve.repeat.preview")) {
+                    val inset = 10.dp.toPx()
+                    val w = max(1f, size.width - 2 * inset)
+                    val h = max(1f, size.height - 2 * inset)
+                    fun pt(x: Float, y: Float) = Offset(inset + x * w, inset + (1f - y) * h)
+                    drawGrid(inset, w, h, inset, inset + h)
+                    drawRepeatResets(draft, ::pt)
+                    val cycles = Path().apply { addRepeatCycles(draft, ::pt) }
+                    drawPath(cycles, CurveGreen, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                }
+                RepeatEaseSlider(
+                    stringResource(R.string.curve_repeat_ease_in), draft.repeatEaseIn, "curve.repeat.easeIn",
+                ) { draft = draft.repeat(easeIn = it) }
+                RepeatEaseSlider(
+                    stringResource(R.string.curve_repeat_ease_out), draft.repeatEaseOut, "curve.repeat.easeOut",
+                ) { draft = draft.repeat(easeOut = it) }
+                TextButton(onClick = { onApply(draft) }, modifier = Modifier.align(Alignment.End).testTag("curve.repeat.apply")) {
+                    Text(stringResource(R.string.common_apply))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepeatEaseSlider(label: String, value: Float, tag: String, onChange: (Float) -> Unit) {
+    val percent = stringResource(R.string.common_percent, roundHalfUp(value * 100f))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = AureaType.of(14f, FontWeight.Medium))
+        Text(percent, style = AureaType.of(13f, color = AureaColors.Muted))
+    }
+    androidx.compose.material3.Slider(
+        value = value,
+        onValueChange = onChange,
         colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = CurveGreen,
             activeTrackColor = CurveGreen, inactiveTrackColor = CurveRailFill),
-        modifier = Modifier.weight(1f).testTag(tag).semantics {
+        modifier = Modifier.fillMaxWidth().testTag(tag).semantics {
             contentDescription = label
-            if (state != null) stateDescription = state
-        })
+            stateDescription = percent
+        },
+    )
 }
 
 /** Pastilha da fileira de presets (mesmo desenho do botão Bounce), alvo de 40 dp. */

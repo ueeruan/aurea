@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_guide_download_zip">Unduh kit plugin (.zip)</string>
+    <string name="plugin_guide_download_detail">Ekstrak ZIP untuk membuka panduan dan memasang contoh .aureaplugin.</string>
+    <string name="plugin_guide_download_saving">Menyimpan paket ZIP…</string>
+    <string name="plugin_guide_download_saved">Paket ZIP tersimpan.</string>
+    <string name="plugin_guide_download_failed">Paket ZIP tidak dapat disimpan.</string>
+</resources>

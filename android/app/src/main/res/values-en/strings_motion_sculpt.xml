@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1 Motion Sculpt (MotionSculptPanel.kt / MotionSculptView.swift). -->
+<resources>
+    <string name="sculpt_intro">Drag on the stage and the layer moves at the speed of your finger: slow stays slow, fast stays fast, still stays still.</string>
+    <string name="sculpt_duration">Duration</string>
+    <string name="sculpt_starts_at">Starts at %1$s (the playhead)</string>
+    <string name="sculpt_record">Record movement</string>
+    <string name="sculpt_drag_now">Drag on the stage to record</string>
+    <string name="sculpt_drag_hint">Time starts running when your finger moves. Lifting it ends the recording.</string>
+    <string name="sculpt_recording">Recording…</string>
+    <string name="sculpt_release_hint">Lift your finger to finish before the end of the interval.</string>
+    <string name="sculpt_play">Play again</string>
+    <string name="sculpt_record_again">Record again</string>
+    <string name="sculpt_points_count">%1$d points on the path</string>
+    <string name="sculpt_smoothing">Smooth</string>
+    <string name="sculpt_intensity">Intensity</string>
+    <string name="sculpt_detail">Points</string>
+    <string name="sculpt_speed">Speed</string>
+    <string name="sculpt_speed_recorded">Your finger</string>
+    <string name="sculpt_speed_constant">Constant</string>
+    <string name="sculpt_speed_eased">Smooth</string>
+    <string name="sculpt_follow">Follow the path</string>
+    <string name="sculpt_follow_hint">The layer turns smoothly along the path and holds still when you stop; Smooth makes the turn softer. Off, it keeps its original direction.</string>
+    <string name="sculpt_part_from">From</string>
+    <string name="sculpt_part_to">To</string>
+    <string name="sculpt_part_record">Re-record this part</string>
+    <string name="sculpt_discard">Discard</string>
+    <string name="sculpt_apply">Apply</string>
+    <string name="sculpt_locked">The layer is locked or has no position to animate.</string>
+    <string name="sculpt_nothing">No movement recorded. Drag your finger on the stage.</string>
+    <string name="sculpt_done">Movement applied: %1$d keyframes. The path points can be adjusted on the stage.</string>
+    <string name="sculpt_tab_record">Record</string>
+    <string name="sculpt_tab_adjust">Adjust</string>
+    <string name="sculpt_tab_part">Part</string>
+    <string name="sculpt_free">Duration from the gesture</string>
+    <string name="sculpt_free_hint">Records while you drag: the animation lasts as long as the gesture.</string>
+    <string name="sculpt_record_first">Record a movement first, in the Record tab.</string>
+    <string name="sculpt_part_hint">Pick a part and record it again: the rest of the animation stays and the new gesture joins without a jump.</string>
+    <string name="sculpt_existing">This layer already has a Motion Sculpt. Open its settings or record a new one.</string>
+    <string name="sculpt_edit">Edit settings</string>
+    <string name="sculpt_new">Record new</string>
+    <string name="sculpt_new_hint">Record new starts at the playhead and replaces the movement there.</string>
+</resources>

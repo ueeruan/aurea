@@ -362,18 +362,21 @@ AUREA_TEST(VideoSource, VariableRateSeekWaitsForPresentationInterval) {
         Status seek_to_keyframe(i64) noexcept override { index = 0; return OkStatus; }
         Status next_frame(i64 from, FrameRef& out, i64& pts, bool& eos) noexcept override {
             const i64 starts[] = {0, 500000, 510000, 600000};
-            out.reset(); eos = index == 3; pts = starts[index];
-            if (eos) return OkStatus;
+            out.reset();
+            if (index == 3) { pts = starts[2]; eos = true; return OkStatus; }
+            pts = starts[index];
             auto frame = frame_at(pts);
             frame->durationUs = media::presentation_duration_us(pts, starts[index + 1], 33'333);
-            ++index;
+            eos = ++index == 3; // Some backends flag EOF with their final picture.
             if (pts >= from || frame->covers(from)) out = std::move(frame);
             return OkStatus;
         }
     };
     VideoSource source(std::make_unique<Decoder>(), MediaPriority::Export);
     source.start();
-    for (i64 time : {i64{575000}, i64{200000}, i64{505000}, i64{499999}, i64{599999}}) {
+    // After the first request reaches EOF, clear the cache and request an
+    // earlier timestamp covered by the same final picture.
+    for (i64 time : {i64{575000}, i64{550000}, i64{200000}, i64{505000}, i64{499999}, i64{599999}}) {
         source.cache().clear();
         source.request({time, DecodeMode::Still, 0, 1});
         AUREA_CHECK(source.wait_for(time, 1500));

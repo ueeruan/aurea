@@ -563,6 +563,7 @@ void write_caption_body(json::Writer& w, const text::CaptionOptions& o, bool rem
     w.key("maxChars").value(o.maxChars);
     w.key("maxLines").value(o.maxLines);
     w.key("style").value(o.style);
+    w.key("motion").value(static_cast<u32>(o.motion));
     w.key("highlight").value(o.highlight);
     w.key("uppercase").value(o.uppercase);
     w.key("breakOnPause").value(o.breakOnPause);
@@ -1035,6 +1036,7 @@ bool read_caption_body(Reader& r, const json::Value* c, text::CaptionOptions& ou
     o.maxChars = std::max(4u, r.u(*c, "maxChars", o.maxChars, 80));
     o.maxLines = std::max(1u, r.u(*c, "maxLines", o.maxLines, 5));
     o.style = r.u(*c, "style", o.style, text::kCaptionStyleCount - 1);
+    o.motion = static_cast<text::CaptionMotion>(r.u(*c, "motion", static_cast<u32>(out.motion), static_cast<u32>(text::kLastCaptionMotion)));
     o.highlight = r.b(*c, "highlight", o.highlight);
     o.uppercase = r.b(*c, "uppercase", o.uppercase);
     o.breakOnPause = r.b(*c, "breakOnPause", o.breakOnPause);
@@ -1499,7 +1501,7 @@ void write_caption_preview(json::Writer& w, const text::CaptionOptions& o) {
     w.key("shadow").value(t.shadow);
     write_vec4(w, "shadowColor", t.shadowColor);
     w.key("glow").value(t.shadow && t.shadowOffset.x == 0.0f && t.shadowOffset.y == 0.0f);
-    w.key("highlight").value(o.highlight && o.style != 4);
+    w.key("highlight").value(o.style == 4 || o.highlight);
     // Karaokê: a palavra falada fica branca; nos outros, a cor do destaque.
     write_vec4(w, "highlightColor", o.style == 4 ? Vec4{1, 1, 1, 1} : o.highlightColor);
     w.key("uppercase").value(o.uppercase);
@@ -1518,10 +1520,40 @@ std::string caption_templates_json() {
     w.begin_array();
     for (const auto& tpl : text::caption_templates()) {
         w.begin_object().key("id").value(std::string(tpl.id));
+        if (tpl.name) w.key("name").value(std::string(tpl.name));
         w.key("options");
         write_caption_body(w, tpl.options, true);
         w.key("preview");
         write_caption_preview(w, tpl.options);
+        if (tpl.options.motion != text::CaptionMotion::None) {
+            const auto& motion = text::caption_motion_spec(tpl.options.motion);
+            constexpr i64 lastFrame = 89;
+            constexpr f64 fps = 30.0;
+            constexpr u32 samples = 9;
+            const auto write_poses = [&](const char* key, f64 first, f64 duration) {
+                w.key(key).begin_array();
+                for (u32 i = 0; i < samples; ++i) {
+                    const f64 t = first + duration * i / (samples - 1);
+                    const auto pose = text::evaluate_caption_motion(tpl.options.motion, 0, lastFrame + 1, t, fps);
+                    w.value(pose.scale.x).value(pose.scale.y)
+                     .value(pose.offsetEm.x).value(pose.offsetEm.y).value(pose.opacity);
+                }
+                w.end_array();
+            };
+            const f64 enterFrames = motion.enterMs * fps / 1000.0;
+            const f64 exitFrames = motion.exitMs * fps / 1000.0;
+            w.key("motion").begin_object()
+                .key("entry").value(std::string(motion.entry))
+                .key("exit").value(std::string(motion.exit))
+                .key("words").value(std::string(motion.words))
+                .key("enterMs").value(motion.enterMs)
+                .key("exitMs").value(motion.exitMs)
+                .key("groupSize").value(tpl.options.mode == 1 ? 1u : tpl.options.maxWords)
+                .key("layout").value(std::string(tpl.layout ? tpl.layout : "inline"));
+            write_poses("enterPoses", 0.0, enterFrames);
+            write_poses("exitPoses", lastFrame - exitFrames, exitFrames);
+            w.end_object();
+        }
         w.end_object();
     }
     return w.end_array().str();

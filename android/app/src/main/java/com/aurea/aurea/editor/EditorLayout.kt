@@ -43,12 +43,16 @@ internal data class EditorMetrics(
 /** O que ocupa a zona do painel contextual. */
 internal enum class SheetContent { None, Hint, Dock, Panel, Curve, Batch, Adding, AddBar }
 
+internal data class FloatingCurveMetrics(val width: Float, val height: Float, val bottom: Float)
+
 internal object EditorLayout {
     /** Barra superior da referência (botões de 40 com alvo de 44+). */
     const val TOP_BAR = 42f
     /** Barra de reprodução da referência. */
     const val TRANSPORT = 46f
     const val STRIP = 0f
+    const val EDIT_TOP_BAR = 50f
+    const val FLOATING_CURVE_MARGIN = 16f
     /** Prévia natural do layout antigo (fica para quem lê o token). */
     const val PREVIEW_NATURAL_FRACTION = 0.45f
     const val TIMELINE_MIN = 110f
@@ -222,4 +226,41 @@ internal object EditorLayout {
     fun wideTimeline(totalHeight: Float) = ((totalHeight - TOP_BAR - TRANSPORT - STRIP) * 0.34f).coerceIn(88f, 280f)
 
     fun wideSheetWidth(width: Float) = (width * 0.4f).coerceIn(240f, 420f)
+
+    fun editIsWide(width: Float, height: Float) = width >= 600f && width > height
+
+    fun editTransportHeight(fontScale: Float) = 40f + (fontScale.coerceIn(1f, 2f) - 1f) * 16f
+
+    fun editTimelineHeight(height: Float) = (height * 0.30f).coerceIn(134f, 260f)
+
+    fun editDockHeight(fontScale: Float) = 80f + (fontScale.coerceIn(1f, 2f) - 1f) * 30f
+
+    fun floatingCurve(
+        width: Float,
+        height: Float,
+        compositionZone: Float,
+        wide: Boolean,
+        editing: Boolean,
+        inspectorWidth: Float,
+        fontScale: Float,
+    ): FloatingCurveMetrics {
+        val margin = FLOATING_CURVE_MARGIN
+        val timeline = wideTimeline(height)
+        val belowWideTransport = wide && !editing && timeline - margin * 2f >= 180f
+        val bottomInset = when {
+            !wide || belowWideTransport -> 0f
+            editing -> editTransportHeight(fontScale)
+            else -> timeline + TRANSPORT
+        }
+        val verticalSpace = when {
+            wide && editing -> height - EDIT_TOP_BAR - bottomInset
+            belowWideTransport -> timeline
+            wide -> height - TOP_BAR - bottomInset
+            editing -> editTimelineHeight(height) + editDockHeight(fontScale)
+            else -> compositionZone
+        }
+        val cardWidth = minOf(width * 0.62f, 440f, width - inspectorWidth - 2f * margin).coerceAtLeast(0f)
+        val cardHeight = min(cardWidth * 0.64f, verticalSpace - 2f * margin).coerceAtLeast(0f)
+        return FloatingCurveMetrics(cardWidth, cardHeight, bottomInset + margin)
+    }
 }

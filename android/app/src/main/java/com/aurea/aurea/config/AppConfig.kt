@@ -68,6 +68,7 @@ data class AppConfig(
     val expiresAt: Long,
     val payload: String,
     val signature: String,
+    val betaMigration: BetaMigrationConfig? = null,
 ) {
     /** O aviso no idioma do app: o idioma, depois inglês, depois português. */
     fun messageFor(language: String): String? {
@@ -115,8 +116,11 @@ object AppConfigVerifier {
             val mode = HyperMode.of(o.optJSONObject("hyper")?.optString("mode")) ?: return null
             val messages = HashMap<String, String>()
             o.optJSONObject("message")?.let { m -> m.keys().forEach { k -> m.optString(k).takeIf { it.isNotBlank() }?.let { messages[k] = it } } }
+            val betaMigration = o.optJSONObject("betaMigration")?.let { migration ->
+                BetaMigrationConfig.validated(migration.optString("id"), migration.opt("graceSeconds"))
+            }
             AppConfig(platform, o.getLong("minVersionCode"), o.optLong("latestVersionCode"), o.optString("updateUrl"), mode,
-                messages, issued, expires, payload, signatureB64)
+                messages, issued, expires, payload, signatureB64, betaMigration)
         }.getOrNull()
     }
 
@@ -193,8 +197,19 @@ object AppConfigStore {
         private set
     var dismissedMessage by mutableStateOf("")
         private set
+    internal var betaMigrationSession: BetaMigrationSession? = null
+        private set
+
+    internal val betaMigrationBuild: Boolean = BetaMigrationPolicy.isBridge(
+        BuildConfig.APPLICATION_ID, BuildConfig.PLAY_STORE, BuildConfig.AUREA_BETA_MIGRATION,
+    )
 
     val updateRequired: Boolean get() = AppConfigPolicy.updateRequired(config, BuildConfig.VERSION_CODE.toLong())
+
+    internal fun betaMigrationAllowsEditing(): Boolean {
+        val current = betaMigrationSession?.status(config?.betaMigration) ?: return true
+        return current.phase == BetaMigrationPhase.Active
+    }
 
     fun now(): Long = System.currentTimeMillis() / 1000
 
@@ -204,6 +219,7 @@ object AppConfigStore {
     fun init(context: Context) {
         if (appContext != null) return
         appContext = context.applicationContext
+        if (betaMigrationBuild) betaMigrationSession = BetaMigrationSession(context.applicationContext)
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         dismissedMessage = prefs.getString(KEY_DISMISSED, "") ?: ""
         val payload = prefs.getString(KEY_PAYLOAD, null)
@@ -233,7 +249,10 @@ object AppConfigStore {
         fetching = true
         notifyChange()
         try {
-            val r = withContext(Dispatchers.IO) { ContaApi.appConfig(AppConfigKeys.PLATFORM, BuildConfig.VERSION_CODE.toLong()) }
+            val migration = BetaMigrationConfig.ID.takeIf { betaMigrationBuild }
+            val r = withContext(Dispatchers.IO) {
+                ContaApi.appConfig(AppConfigKeys.PLATFORM, BuildConfig.VERSION_CODE.toLong(), migration)
+            }
             if (!r.ok) return
             val payload = r.corpo.optString("payload")
             val signature = r.corpo.optString("signature")

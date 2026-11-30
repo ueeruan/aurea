@@ -429,8 +429,10 @@ private:
 /// chamadas; sem `state`, cada chamada recomeça com pré-rolagem (certo, só
 /// mais caro). Faltou bloco: o fluxo daquele clipe é descartado e a próxima
 /// chamada (a repetição do mixer) recomeça do mesmo jeito.
+enum class MixQuality { Realtime, Offline };
 void mix(const AudioMixSnapshot& snap, i64 start, u32 frames, BlockSource& blocks, f32* outStereo,
-         MixStats* stats = nullptr, MixState* state = nullptr, bool limitOutput = true) noexcept;
+         MixStats* stats = nullptr, MixState* state = nullptr, bool limitOutput = true,
+         MixQuality quality = MixQuality::Realtime) noexcept;
 
 /// Blocos que o trecho [start, start+frames) vai precisar (para pedir antes).
 void blocks_needed(const AudioMixSnapshot& snap, i64 start, i64 frames,

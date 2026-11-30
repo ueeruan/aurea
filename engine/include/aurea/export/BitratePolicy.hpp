@@ -36,7 +36,7 @@ inline constexpr f64 kExportMaxAutoVideoBps = 100.0e6;
 inline constexpr f64 kExportMaxVideoBps = 150.0e6;
 inline constexpr f64 kExportMinVideoBps = 0.5e6;
 /// Áudio AAC-LC estéreo do export.
-inline constexpr u32 kExportAudioKbps = 192;
+inline constexpr u32 kExportAudioKbps = 256;
 
 /// Multiplicador da qualidade escolhida.
 [[nodiscard]] inline f64 export_quality_factor(ExportQuality q) noexcept {

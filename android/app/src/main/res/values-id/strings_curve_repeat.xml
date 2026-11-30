@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curve_repeat_easing_button">Pelandaian · %1$d×</string>
+    <string name="curve_repeat_easing_title">Pelandaian siklus</string>
+    <string name="curve_repeat_ease_in">Awal</string>
+    <string name="curve_repeat_ease_out">Akhir</string>
+</resources>

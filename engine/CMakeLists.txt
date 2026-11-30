@@ -75,6 +75,7 @@ set(AUREA_CORE_SOURCES
     src/animation/Track.cpp
     src/animation/KeyframeOptimize.cpp
     src/animation/KeyframeAssist.cpp      # lote K: inverter, escala exponencial, suavizador
+    src/animation/MotionSculpt.cpp        # 1.1.1: gesto -> trajetoria -> keyframes
     src/timeline/Composition.cpp
     src/timeline/LayerAnimator.cpp
     src/timeline/Timeline.cpp
@@ -131,6 +132,8 @@ set(AUREA_CORE_SOURCES
     src/render/RuntimeShaders.cpp
     src/render/RenderScheduler.cpp
     src/render/Renderer.cpp
+    src/render/CutTransition.cpp
+    src/render/CutTransitionOptical.cpp
     src/render/PreRenderCache.cpp
     src/render/PreRenderPlan.cpp    # 1.0.2 Pre Render & Pre Export: qualidade, cabe ~Xs, livro por trecho
     src/render/MaskRaster.cpp
@@ -298,6 +301,7 @@ set(AUREA_CORE_SOURCES
     src/text/TextGradient.cpp
     src/text/TextAnimatorMigrate.cpp
     src/text/Captions.cpp
+    src/text/CaptionMotion.cpp
     src/engine/EngineCaptions.cpp
     src/engine/EngineTextExplode.cpp
     src/engine/EngineUiMode.cpp
@@ -347,6 +351,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineAeTimeline.cpp     # timeline do AE: marcas de camada, área de trabalho, escalar/easy ease, alinhar
     src/engine/EngineAeKeys.cpp         # lote K: assistentes de keyframe do AE, bézier automática/contínua, vagante, Motion Sketch
     src/engine/EngineAeAnimation.cpp    # AE animation: texto-fonte, auto-orientar, câmera de dois nós
+    src/engine/EngineMotionSculpt.cpp   # 1.1.1: Motion Sculpt (gesto vira keys de posicao)
     src/engine/EngineAeLayers.cpp       # AE layers: qualidade, clipe do modelo 3D, guias da prévia
     src/engine/EngineModelPanel.cpp     # painel do modelo 3D: visuais do material, Evolução/Repetir/Velocidade do clipe
     src/engine/EngineAeAssist.cpp       # lote X: Convert Audio to Keyframes
@@ -362,6 +367,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineProxy.cpp
     src/engine/EngineLayerAnim.cpp
     src/engine/EngineRoto.cpp
+    src/engine/EngineAreaDeepLight.cpp
     src/engine/EngineBgRemove.cpp
     src/playback/Playback.cpp
     src/scene3d/GltfImporter.cpp
@@ -551,6 +557,7 @@ list(APPEND AUREA_IMPORT_BOUNDARIES src/project/MediaStorage.cpp src/engine/Engi
 list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAeImport.cpp src/project/AeProject.cpp src/project/AeProjectSource.cpp)
 # 1.0.8: religar mídia (varredura de pastas) e separar o rig em partes (alocação grande).
 list(APPEND AUREA_IMPORT_BOUNDARIES src/media/MediaRelink.cpp src/engine/EngineFaceRigParts.cpp)
+list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAreaDeepLight.cpp)
 list(APPEND AUREA_IMPORT_BOUNDARIES src/export/ExportRecovery.cpp src/export/ExportCheckpoint.cpp src/export/ExportSinkStartup.cpp
     src/export/FFmpegExportSink.cpp src/export/AndroidVideoEncoder.cpp src/export/AppleVideoEncoder.cpp
     src/export/OfflineAudioSnapshot.cpp src/export/OfflineAudioBlockSource.cpp)
@@ -659,6 +666,14 @@ if(AUREA_HAS_VULKAN)
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wno-missing-field-initializers>)
 endif()
 
+if(AUREA_PLATFORM_HOST AND TARGET aurea_vulkan)
+    add_executable(aurea_transition_preview_renderer EXCLUDE_FROM_ALL tools/transition_preview_renderer.cpp)
+    target_link_libraries(aurea_transition_preview_renderer PRIVATE aurea_vulkan)
+    if(MSVC)
+        target_link_libraries(aurea_transition_preview_renderer PRIVATE dbghelp)
+    endif()
+endif()
+
 # -----------------------------------------------------------------------------
 # aurea — a .so que o Android carrega. A ponte não entra no núcleo: o núcleo
 # compila sem <jni.h>, senão deixa de rodar nos testes.
@@ -694,7 +709,7 @@ if(AUREA_PLATFORM_ANDROID)
     # `mediandk` é o MediaCodec/MediaExtractor/ImageReader: sem ele não há
     # decode de hardware. `android` dá ANativeWindow e AHardwareBuffer.
     # EGL + GLESv3: amostragem YUV explícita no caminho GL do vídeo.
-    target_link_libraries(aurea PRIVATE aurea_core aurea_vulkan android log mediandk aaudio EGL GLESv3)
+    target_link_libraries(aurea PRIVATE aurea_core aurea_vulkan android log mediandk aaudio jnigraphics EGL GLESv3)
     if(AUREA_GPU_GLES)
         target_link_libraries(aurea PRIVATE aurea_gles)
         target_compile_definitions(aurea PRIVATE AUREA_GPU_GLES=1)

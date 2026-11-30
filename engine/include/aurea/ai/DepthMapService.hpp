@@ -62,7 +62,7 @@ public:
         bool modelLoaded = false;
     };
 
-    explicit DepthMapService(bool foreground = false);
+    explicit DepthMapService(bool foreground = false, bool foregroundGpu = false);
     ~DepthMapService();
     DepthMapService(const DepthMapService&) = delete;
     DepthMapService& operator=(const DepthMapService&) = delete;
@@ -90,6 +90,8 @@ public:
 
     /// O que já está no cache, sem pedir nada.
     [[nodiscard]] DepthMapPtr cached(u64 key);
+    /// A captured still receives its permanent asset ID only after analysis.
+    void store_image(u64 key, const DepthMapPtr& prepared) noexcept;
 
     /// O mapa de vídeo pronto mais recente desta fonte (chave e instante dele).
     /// No play a rede leva mais que um quadro: quando o mapa do quadro N fica
@@ -163,6 +165,7 @@ private:
     std::mutex work_;
     DepthEstimator estimator_;
     bool foregroundMode_ = false;
+    bool foregroundGpu_ = false;
     ForegroundEstimator foreground_;
     bool modelFailed_ = false;
     std::unique_ptr<VideoDecoderBackend> decoder_;

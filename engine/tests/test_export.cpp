@@ -34,6 +34,7 @@ namespace aurea { namespace vk = gles; }
 #include "aurea/core/Time.hpp"
 #include "aurea/export/BitratePolicy.hpp"
 #include "aurea/export/ExportWatchdog.hpp"
+#include "aurea/export/ExportRate.hpp"
 #include "aurea/export/ExportRecovery.hpp"
 #include "aurea/export/FFmpegExportSink.hpp"
 #include "aurea/export/OfflineFrameRenderer.hpp"
@@ -352,9 +353,11 @@ struct Rig {
         u64 trackedBudget = 0, bool boundedText = true, u32 resourceTimeoutMs = 0,
         ExportSinkFactory nativeSink = nullptr,
         Result<std::string> (*pathResolver)(const std::string&, const std::string&,
-            const std::atomic<bool>*) noexcept = nullptr) : factory(cfg) {
+            const std::atomic<bool>*) noexcept = nullptr,
+        bool portableFrames = false) : factory(cfg) {
         EngineConfig ec;
         ec.exportAssetPathResolver = pathResolver;
+        ec.usePortableCompositionExport = portableFrames;
         ec.exportGpuTimeoutMs = resourceTimeoutMs;
         ec.enableBoundedTextSurface = boundedText;
         ec.memoryBudgetBytes = trackedBudget;
@@ -1815,6 +1818,61 @@ AUREA_TEST(Export, ManyClipsRetireDecodersDuringExport) {
     AUREA_CHECK(factory.slots->peak.load() <= factory.slots->limit);
 }
 
+AUREA_TEST(ExportClipScaleGpu, FiveThousandCutsPreserveEveryPictureAndTimestamp) {
+    if (!gpu_ok()) { std::printf("(sem GPU Vulkan: pulado) "); return; }
+    constexpr i64 clipCount = 5000;
+    SyntheticConfig cfg;
+    cfg.width = 64; cfg.height = 36;
+    cfg.pattern = SyntheticPattern::FrameGray;
+    cfg.frameCount = static_cast<u32>(clipCount);
+    cfg.gop = 12;
+    std::vector<u64> referencePixels;
+    std::vector<i64> referencePts;
+    for (const bool split : {false, true}) {
+        SlotFactory factory(cfg);
+        Rig rig(cfg, 30, clipCount, 3, &factory, nullptr, 0, false, "sintetico",
+            ExportExecutionProfile::Balanced, false, nullptr, nullptr, false, 0, true, 0,
+            nullptr, nullptr, true);
+        AUREA_CHECK(rig.ok); if (!rig.ok) return;
+        if (split) {
+            Composition& composition = *rig.comp();
+            const LayerId first = rig.video_layer();
+            const Layer original = *composition.layer(first);
+            for (i64 frame = 0; frame < clipCount; ++frame) {
+                const LayerId id = frame == 0 ? first : composition.add_layer(LayerKind::Video, original.name);
+                Layer* clip = composition.layer(id);
+                if (!clip) { AUREA_CHECK(clip != nullptr); return; }
+                const u32 z = clip->zOrder;
+                *clip = original;
+                clip->zOrder = z;
+                clip->start = FrameIndex{frame};
+                clip->end = FrameIndex{frame + 1};
+                clip->offset = FrameIndex{frame};
+            }
+            AUREA_CHECK_EQ(composition.order().size(), static_cast<u32>(clipCount));
+        }
+        const Outcome out = run_export(rig, cfg.height, 30, false, 180);
+        AUREA_CHECK(out.finished);
+        AUREA_CHECK_EQ(out.p.result, Errc::Ok);
+        AUREA_CHECK_EQ(out.p.framesDone, static_cast<u32>(clipCount));
+        AUREA_CHECK_EQ(out.p.flags & Engine::kExportFrameFallback, 0u);
+        AUREA_CHECK_EQ(rig.cap.hashes.size(), static_cast<usize>(clipCount));
+        if (!out.finished || out.p.result != Errc::Ok) return;
+        if (split) {
+            AUREA_CHECK(rig.cap.hashes == referencePixels);
+            AUREA_CHECK(rig.cap.pts == referencePts);
+        } else {
+            referencePixels = rig.cap.hashes;
+            referencePts = rig.cap.pts;
+            AUREA_CHECK(referencePixels.size() >= 2 && referencePixels[0] != referencePixels[1]);
+        }
+        AUREA_CHECK(factory.slots->peak.load() <= factory.slots->limit);
+        std::printf("\n    %s: %u frames at %.3fs; decoder peak %u, opened %u, refused %u\n",
+            split ? "5000 clips" : "uncut reference", out.p.framesDone, out.seconds,
+            factory.slots->peak.load(), factory.slots->opened.load(), factory.slots->refused.load());
+    }
+}
+
 /// Galaxy A32: "trava em 68% e fecha em 70%, com qualquer ajuste". O prepare
 /// pula a camada com opacidade 0 antes de pedir o decoder; com o collect de 2
 /// preparos do export, um fade no MEIO do clipe fechava o codec e o reabria na
@@ -2110,6 +2168,29 @@ AUREA_TEST(Export, TemporaryMissingGpuTextBufferRetriesBeforeEncoding) {
     AUREA_CHECK_EQ(r.cap.hashes.size(), usize{1});
     AUREA_CHECK(refused >= 2);
     AUREA_CHECK(backend->framesSubmitted >= 2);
+}
+
+AUREA_TEST(Export, ProducerReclaimsMemoryAndRetriesTheSameFrameAtRequestedSize) {
+    SyntheticConfig cfg; cfg.width = 64; cfg.height = 36;
+    auto* backend = new MockBackend(); backend->mapBuffers = true;
+    Rig r(cfg, 30, 1, 1, nullptr, backend, 0, false, "sintetico",
+          ExportExecutionProfile::Balanced, false, nullptr, nullptr, false, 0, true, 300);
+    AUREA_CHECK(r.ok); if (!r.ok) return;
+    r.comp()->layer(r.video_layer())->visible = false;
+    AUREA_CHECK(r.e.add_text("Text").ok());
+    u32 denied = 0;
+    backend->beforeCreateBuffer = [&](const BufferDesc& desc) {
+        if (desc.debugName && std::strcmp(desc.debugName, "glifos") == 0 && denied < 3) {
+            ++denied;
+            return Status{Errc::OutOfDeviceMemory};
+        }
+        return OkStatus;
+    };
+    const Outcome o = run_export(r, 36, 30, false, 8);
+    AUREA_CHECK(o.finished && o.p.result == Errc::Ok);
+    AUREA_CHECK_EQ(denied, 3u);
+    AUREA_CHECK_EQ(r.cap.hashes.size(), usize{1});
+    AUREA_CHECK(r.cap.finished && !r.cap.aborted);
 }
 
 AUREA_TEST(Export, PersistentMissingGpuTextBufferFailsInsteadOfSavingIncompleteVideo) {
@@ -2915,6 +2996,24 @@ AUREA_TEST(Regression2135Gpu, SharedTextTransformAndPresetReach3DExportAndSurviv
 }
 
 #include "ExportAudioProgress.inl"
+
+AUREA_TEST(ExportRate, IgnoresStartupAndStaleProgressAndGuardsConversions) {
+    ExportRate rate;
+    constexpr u64 sec = 1'000'000'000;
+    // Opening sources or restoring a checkpoint can take a long time before
+    // the first completed picture. The new sample starts at that picture.
+    rate.observe(60, 120 * sec);
+    AUREA_CHECK_EQ(rate.estimate(360, 120 * sec), 0u);
+    rate.observe(63, 121 * sec);
+    AUREA_CHECK_EQ(rate.estimate(360, 121 * sec), 99u);
+    rate.observe(63, 134 * sec);
+    AUREA_CHECK_EQ(rate.estimate(360, 134 * sec), 0u);
+    rate.observe(1, 140 * sec);
+    AUREA_CHECK_EQ(rate.estimate(360, 140 * sec), 0u);
+    AUREA_CHECK_EQ(export_eta_seconds(1'000'000, .001), 0u);
+    AUREA_CHECK_EQ(export_eta_seconds(250, std::numeric_limits<double>::infinity()), 0u);
+    AUREA_CHECK_EQ(export_eta_seconds(5, 1'000), 1u);
+}
 #include "CutFrameGpu.inl"
 #include "ExportWatchdog.inl"
 #include "ExportSlowMedia.inl"
@@ -3223,4 +3322,3 @@ AUREA_TEST(VulkanCrashGuard, TwoDeathsInsideTheDriverBlockThatPipelineOnly) {
     fs::remove_all(dir, ec);
 }
 #endif
-

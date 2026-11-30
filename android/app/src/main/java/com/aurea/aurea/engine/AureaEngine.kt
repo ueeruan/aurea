@@ -506,6 +506,7 @@ class AureaEngine private constructor() {
             nativeCancelPreRender(nativeHandle)
             nativeCaptionProgress(nativeHandle, true)
             nativeAutoEditProgress(nativeHandle, true)   // 1.0.8: a edição automática também para
+            nativeAreaDeepLightProgress(nativeHandle, true)
         }
     }) { if (nativeHandle != 0L) nativeShutdown(nativeHandle) }
 
@@ -1191,6 +1192,7 @@ class AureaEngine private constructor() {
     fun queryModelAnimation(layer: Long): FloatArray? = nativeQueryModelAnimation(nativeHandle, layer)
     /** v76: posição do modelo — 0 assentar no chão, 1 centralizar, 2 ajustar à tela (um passo de desfazer). */
     fun placeModelLayer(layer: Long, mode: Int): Boolean = nativePlaceModelLayer(nativeHandle, layer, mode)
+    fun resetLayerPosition(layer: Long): Boolean = nativeResetLayerPosition(nativeHandle, layer)
     /** v76: emissão do material no cabeçote {R, G, B lineares, força}; −1 = o modelo inteiro (1º material). */
     fun queryMaterialEmission(layer: Long, material: Int): FloatArray? = nativeQueryMaterialEmission(nativeHandle, layer, material)
     /** Visual do modelo inteiro: 0 Original, 1 Plástico, 2 Fosco, 3 Metal, 4 Cromo, 5 Ouro, 6 Vidro, 7 Neon (v76). */
@@ -1314,6 +1316,8 @@ class AureaEngine private constructor() {
     fun replaceLayerImage(layer: Long, rgba: ByteBuffer, width: Int, height: Int, name: String, source: String,
                           orientation: Int = 1): Long =
         nativeWork.run(-5L) { nativeReplaceLayerImage(nativeHandle, layer, rgba, width, height, name, source, orientation) }
+    fun replaceLayerBitmap(layer: Long, bitmap: android.graphics.Bitmap, name: String, source: String, orientation: Int): Long =
+        nativeWork.run(-5L) { nativeReplaceLayerBitmap(nativeHandle, layer, bitmap, name, source, orientation) }
     /** Arquivo de origem da camada de vídeo, áudio ou imagem (caminho ou URI); null = nenhum. */
     fun layerSourcePath(layer: Long): String? = nativeWork.run(null) { nativeLayerSourcePath(nativeHandle, layer) }
     /** Mídias de um `.aurea` fechado: 4 strings por mídia (gravado, legível, nome, tipo). null = não abre. */
@@ -1394,6 +1398,17 @@ class AureaEngine private constructor() {
     fun autoEditProgress(cancel: Boolean = false): Int = nativeWork.run(0) { nativeAutoEditProgress(nativeHandle, cancel) }
     private external fun nativeAutoEdit(handle: Long, layer: Long, request: ByteArray): ByteArray
     private external fun nativeAutoEditProgress(handle: Long, cancel: Boolean): Int
+
+    fun areaDeepLight(layer: Long, request: String): String =
+        nativeWork.run("{\"ok\":false,\"error\":\"engine\"}") {
+            nativeAreaDeepLight(nativeHandle, layer, request.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8)
+        }
+
+    fun areaDeepLightProgress(cancel: Boolean = false): Int =
+        nativeWork.run(-1) { nativeAreaDeepLightProgress(nativeHandle, cancel) }
+
+    private external fun nativeAreaDeepLight(handle: Long, layer: Long, request: ByteArray): ByteArray
+    private external fun nativeAreaDeepLightProgress(handle: Long, cancel: Boolean): Int
     fun captionTracks(): String = nativeCaptionTracks(nativeHandle).toString(Charsets.UTF_8)
     fun saveCaptionBundle(layer: Long, name: String): String = nativeSaveCaptionBundle(nativeHandle, layer, name.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8)
     fun applyCaptionBundle(layer: Long, data: String): Boolean = nativeApplyCaptionBundle(nativeHandle, layer, data.toByteArray(Charsets.UTF_8))
@@ -1483,13 +1498,13 @@ class AureaEngine private constructor() {
     fun computeScopes(maxDim: Int, histogram: IntArray, waveform: ShortArray, parade: ShortArray, vectorscope: ShortArray,
                       size: IntArray): Boolean = nativeComputeScopes(nativeHandle, maxDim, histogram, waveform, parade, vectorscope, size)
     // Roto Brush do Rotobrush IA: pontos em px da composição (x,y intercalados).
-    fun rotoAddStroke(layer: Long, effectId: Int, background: Boolean, radius: Float, xy: FloatArray): Boolean =
-        nativeRotoAddStroke(nativeHandle, layer, effectId, background, radius, xy)
+    fun rotoAddStroke(layer: Long, effectId: Int, background: Boolean, radius: Float, xy: FloatArray, refine: Boolean = false): Boolean =
+        nativeRotoAddStroke(nativeHandle, layer, effectId, background, radius, xy, refine)
     /** Um toque: a seleção por clique (px da composição). */
     fun rotoAddClick(layer: Long, effectId: Int, background: Boolean, x: Float, y: Float): Boolean =
         nativeRotoAddClick(nativeHandle, layer, effectId, background, x, y)
     fun rotoUndoStroke(layer: Long, effectId: Int): Boolean = nativeRotoUndoStroke(nativeHandle, layer, effectId)
-    fun rotoPropagate(layer: Long, effectId: Int): Boolean = nativeRotoPropagate(nativeHandle, layer, effectId)
+    fun rotoPropagate(layer: Long, effectId: Int, freeze: Boolean = false): Boolean = nativeRotoPropagate(nativeHandle, layer, effectId, freeze)
     fun rotoCancel() = nativeRotoCancel(nativeHandle)
     fun rotoSetView(layer: Long, effectId: Int, mode: Int): Boolean = nativeRotoSetView(nativeHandle, layer, effectId, mode)
     /** [feitos, total, rodando, falhou, traços no quadro, traços no total] */
@@ -1788,9 +1803,14 @@ class AureaEngine private constructor() {
     /** "Para trilha principal": entra no fim dela, magnético. Um passo de desfazer. */
     fun moveClipToMainTrack(layer: Long): Boolean = nativeMoveClipToMainTrack(nativeHandle, layer)
     /** Transição num corte: saída de [outgoing] e entrada de [incoming] (0 nenhuma … 5 girar). Um passo de desfazer. */
-    fun setCutTransition(outgoing: Long, incoming: Long, type: Int, frames: Int): Boolean =
-        nativeSetCutTransition(nativeHandle, outgoing, incoming, type, frames)
+    fun setCutTransition(outgoing: Long, incoming: Long, type: Int, frames: Int, layerName: String? = null): Boolean =
+        nativeSetCutTransition(nativeHandle, outgoing, incoming, type, frames, layerName)
     fun cutTransition(incoming: Long): Int = nativeCutTransition(nativeHandle, incoming)
+    fun cutTransitionLayer(incoming: Long): Long? = nativeCutTransitionLayer(nativeHandle, incoming).takeIf { it != 0L }
+    fun cutTransitionLayerInfo(layer: Long): CutTransitionLayerInfo? =
+        nativeCutTransitionLayerInfo(nativeHandle, layer)?.let {
+            CutTransitionLayerInfo(it[0], it[1], it[2].toInt(), it[3].toInt())
+        }
     /** Exclui e fecha só os buracos criados (um passo de desfazer). */
     fun rippleDelete(ids: LongArray): Boolean = nativeRippleDelete(nativeHandle, ids)
     /** Fecha todos os espaços vazios. Devolve os frames removidos. */
@@ -1961,6 +1981,16 @@ class AureaEngine private constructor() {
     /** Motion Sketch: trincas (quadro da composição, x, y) viram keys de posição. Quadros gravados. */
     fun setPositionKeys(layer: Long, samples: DoubleArray, captureSpeed: Double, smoothing: Float): Int =
         nativeSetPositionKeys(nativeHandle, layer, samples, captureSpeed, smoothing)
+    /**
+     * 1.1.1 Motion Sculpt: o gesto vira poucos keys de posição com curva (Engine::motion_sculpt).
+     * [samples] = (segundos, x, y no espaço do pai); [options] = MOTION_SCULPT_OPTIONS valores
+     * (quadro inicial, quadros, suavizar, intensidade, velocidade, detalhe, seguir caminho,
+     * aplicar, emendar no que vem depois, reservado); [out] = [m, k, m × (x, y), k × (quadro, x, y)].
+     */
+    fun motionSculpt(layer: Long, samples: DoubleArray, options: DoubleArray, out: FloatArray?): Int =
+        nativeMotionSculpt(nativeHandle, layer, samples, options, out)
+    /** A gravação do Motion Sculpt guardada na camada: [partes, 12 opções, amostras…]; null = nenhuma. */
+    fun motionSculptTake(layer: Long): DoubleArray? = nativeMotionSculptTake(nativeHandle, layer)
     /** Síncrono (decodifica o som): fora da thread de UI. Nº de batidas ou −Errc. */
     fun detectBeats(layer: Long, bpm: DoubleArray): Long = nativeWork.run(-5L) { nativeDetectBeats(nativeHandle, layer, bpm) }
     /** Lote X (AE, Convert Audio to Keyframes): nulo com três controles deslizantes (esquerdo, direito, ambos) e um key por quadro. `layer` 0 = o som da composição. Id do nulo ou −Errc. Decodifica o áudio: fora da UI. */
@@ -2394,8 +2424,10 @@ class AureaEngine private constructor() {
     private external fun nativeMainTrackAnchor(handle: Long): Long
     private external fun nativeMoveClipToOverlay(handle: Long, layer: Long, atFrame: Long): Boolean
     private external fun nativeMoveClipToMainTrack(handle: Long, layer: Long): Boolean
-    private external fun nativeSetCutTransition(handle: Long, outgoing: Long, incoming: Long, type: Int, frames: Int): Boolean
+    private external fun nativeSetCutTransition(handle: Long, outgoing: Long, incoming: Long, type: Int, frames: Int, layerName: String?): Boolean
     private external fun nativeCutTransition(handle: Long, incoming: Long): Int
+    private external fun nativeCutTransitionLayer(handle: Long, incoming: Long): Long
+    private external fun nativeCutTransitionLayerInfo(handle: Long, layer: Long): LongArray?
     private external fun nativeSetMotionBlur(handle: Long, layer: Long, on: Boolean): Boolean
     private external fun nativeSetLayerAdjustment(handle: Long, layer: Long, on: Boolean): Boolean
     private external fun nativeSetLayerGuide(handle: Long, layer: Long, on: Boolean): Boolean
@@ -2414,6 +2446,7 @@ class AureaEngine private constructor() {
     private external fun nativeQueryModelAnimation(handle: Long, layer: Long): FloatArray?
     private external fun nativeToggleModelAnimationParamKey(handle: Long, layer: Long, param: Int): Boolean
     private external fun nativePlaceModelLayer(handle: Long, layer: Long, mode: Int): Boolean
+    private external fun nativeResetLayerPosition(handle: Long, layer: Long): Boolean
     private external fun nativeQueryMaterialEmission(handle: Long, layer: Long, material: Int): FloatArray?
     private external fun nativeObjectEnvironmentAsset(handle: Long, layer: Long): Long
     private external fun nativeApplyModelMaterialPreset(handle: Long, layer: Long, preset: Int): Boolean
@@ -2474,6 +2507,9 @@ class AureaEngine private constructor() {
     private external fun nativeReplaceLayerVideo(handle: Long, layer: Long, source: String, name: String, verifyUpgrade: Boolean): Long
     private external fun nativeReplaceLayerImage(
         handle: Long, layer: Long, rgba: ByteBuffer, width: Int, height: Int, name: String, source: String, orientation: Int,
+    ): Long
+    private external fun nativeReplaceLayerBitmap(
+        handle: Long, layer: Long, bitmap: android.graphics.Bitmap, name: String, source: String, orientation: Int,
     ): Long
     private external fun nativeLayerSourcePath(handle: Long, layer: Long): String?
     private external fun nativeProjectFileMedia(handle: Long, path: String): Array<String>?
@@ -2538,9 +2574,9 @@ class AureaEngine private constructor() {
     private external fun nativeComputeScopes(handle: Long, maxDim: Int, histogram: IntArray, waveform: ShortArray,
                                              parade: ShortArray, vectorscope: ShortArray, size: IntArray): Boolean
     private external fun nativeRotoAddClick(handle: Long, layer: Long, effectId: Int, background: Boolean, x: Float, y: Float): Boolean
-    private external fun nativeRotoAddStroke(handle: Long, layer: Long, effectId: Int, background: Boolean, radius: Float, xy: FloatArray): Boolean
+    private external fun nativeRotoAddStroke(handle: Long, layer: Long, effectId: Int, background: Boolean, radius: Float, xy: FloatArray, refine: Boolean): Boolean
     private external fun nativeRotoUndoStroke(handle: Long, layer: Long, effectId: Int): Boolean
-    private external fun nativeRotoPropagate(handle: Long, layer: Long, effectId: Int): Boolean
+    private external fun nativeRotoPropagate(handle: Long, layer: Long, effectId: Int, freeze: Boolean): Boolean
     private external fun nativeRotoCancel(handle: Long)
     private external fun nativeRotoSetView(handle: Long, layer: Long, effectId: Int, mode: Int): Boolean
     private external fun nativeRotoStatus(handle: Long, layer: Long, effectId: Int): LongArray?
@@ -2830,6 +2866,8 @@ class AureaEngine private constructor() {
     private external fun nativeKeyAssistant(handle: Long, layer: Long, references: LongArray?, op: Int, amount: Float): Int
     private external fun nativeQueryKeyframeFlags(handle: Long, layer: Long, references: LongArray): Int
     private external fun nativeSetPositionKeys(handle: Long, layer: Long, samples: DoubleArray, captureSpeed: Double, smoothing: Float): Int
+    private external fun nativeMotionSculpt(handle: Long, layer: Long, samples: DoubleArray, options: DoubleArray, out: FloatArray?): Int
+    private external fun nativeMotionSculptTake(handle: Long, layer: Long): DoubleArray?
     private external fun nativeDetectBeats(handle: Long, layer: Long, bpm: DoubleArray): Long
     private external fun nativeAudioToKeyframes(handle: Long, layer: Long, name: String?): Long
     private external fun nativeTextToVector(handle: Long, layer: Long, asMasks: Boolean): Long

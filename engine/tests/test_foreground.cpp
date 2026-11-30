@@ -1,8 +1,11 @@
 #include "TestFramework.hpp"
+#include "aurea/Engine.hpp"
 #include "aurea/ai/ForegroundEstimator.hpp"
 #include "aurea/ai/ForegroundMatte.hpp"
 #include "aurea/ai/DepthMapService.hpp"
 #include "aurea/ai/RotoService.hpp"
+#include "aurea/effects/AreaDeepLight.hpp"
+#include "aurea/project/Presets.hpp"
 #include <chrono>
 #include <cmath>
 #include <thread>
@@ -66,6 +69,188 @@ AUREA_TEST(ForegroundAI, RealModelProducesDeterministicFiniteMasks) {
     AUREA_CHECK(hi-lo>.8f);AUREA_CHECK(first[160*320+160]>.5f);AUREA_CHECK(first[0]<.5f);
     cancel=true;AUREA_CHECK_EQ(model.run(pixels.data(),320,320,1280,4,cancel,second.data()).code(),Errc::Cancelled);
     model.unload();AUREA_CHECK(!model.loaded());set_log_sink(nullptr,nullptr);
+}
+
+AUREA_TEST(ForegroundAI, AreaDeepLightReusesOriginalImageInEditableLayers) {
+    Engine engine;
+    EngineConfig config;
+    config.workerCount = 1;
+    config.disableAutosave = true;
+    const auto initialized = engine.initialize(config);
+    AUREA_CHECK(initialized.ok());
+    if (!initialized.ok()) return;
+    AUREA_CHECK(engine.new_project(320, 320, 30, "Area split").ok());
+    std::vector<u8> rgba(320u * 320u * 4u, 255);
+    for (u32 y = 0; y < 320; ++y) for (u32 x = 0; x < 320; ++x) {
+        const auto dx = static_cast<int>(x) - 160, dy = static_cast<int>(y) - 160;
+        const bool inside = dx * dx + dy * dy < 6400;
+        auto* pixel = rgba.data() + (y * 320 + x) * 4;
+        pixel[0] = inside ? 220 : 30;
+        pixel[1] = inside ? 40 : 120;
+        pixel[2] = inside ? 30 : 70;
+    }
+    const auto imported = engine.import_image(rgba.data(), 320, 320, "Disc");
+    AUREA_CHECK(imported.ok());
+    if (!imported.ok()) return;
+    const auto sourceId = LayerId::unpack(*imported);
+    auto& timeline = engine.project()->timeline();
+    const auto parentId = timeline.current();
+    const auto before = timeline.composition(parentId)->layer(sourceId)->transform;
+    const auto sourceAsset = timeline.composition(parentId)->layer(sourceId)->source;
+    const auto response = engine.area_deep_light(*imported, R"({"foregroundOnly":true})");
+    json::Value data;
+    AUREA_CHECK(json::parse(response, data));
+    const auto* ok = data.get("ok");
+    if (!ok || !ok->boolean) std::printf("\n    Area Deep Light: %s\n", response.c_str());
+    AUREA_CHECK(ok && ok->boolean);
+    if (!ok || !ok->boolean) return;
+    const auto* groupValue = data.get("layer");
+    AUREA_CHECK(groupValue && groupValue->is_number());
+    if (!groupValue || !groupValue->is_number()) return;
+    const auto groupId = LayerId::unpack(static_cast<u64>(groupValue->number));
+    const auto* parent = timeline.composition(parentId);
+    const auto* group = parent->layer(groupId);
+    AUREA_CHECK(group && group->kind == LayerKind::Composition && group->transform == before);
+    AUREA_CHECK(!parent->layer(sourceId)->visible && parent->layer(sourceId)->source == sourceAsset);
+    if (!group) return;
+    const auto* child = timeline.composition(group->nested.composition);
+    AUREA_CHECK(child && child->transparent_background() && child->order().size() == 2);
+    if (!child || child->order().size() != 2) return;
+    const auto* bg = child->layer(child->order().at(0));
+    const auto* fg = child->layer(child->order().at(1));
+    AUREA_CHECK(!bg->visible && fg->visible && bg->source == sourceAsset && fg->source == sourceAsset);
+    AUREA_CHECK(fg->effects.size() == 2 && bg->effects.size() == 2);
+    AUREA_CHECK_EQ(engine.area_deep_light_progress(false), 100);
+
+    // VFX gallery layers share one asset and its exact frame range.
+    const auto vfxSource = engine.import_image(rgba.data(), 320, 320, "VFX plate");
+    AUREA_CHECK(vfxSource.ok());
+    if (!vfxSource.ok()) return;
+    auto* vfxPlate = timeline.composition(parentId)->layer(LayerId::unpack(*vfxSource));
+    AUREA_CHECK(vfxPlate);
+    if (!vfxPlate) return;
+    vfxPlate->start = FrameIndex{9};
+    vfxPlate->end = FrameIndex{75};
+    vfxPlate->offset = FrameIndex{13};
+    vfxPlate->speed = 1.5f;
+    vfxPlate->reversed = true;
+    const Layer timing = *vfxPlate;
+    const auto vfxAsset = timing.source;
+    const auto gallery = engine.area_deep_light(*vfxSource,
+        R"({"passOutput":"passes","passNames":["Plate"],"foregroundOnly":true})");
+    json::Value galleryResult;
+    AUREA_CHECK(json::parse(gallery, galleryResult));
+    const auto* galleryLayer = galleryResult.get("layer");
+    AUREA_CHECK(galleryLayer && galleryLayer->is_number());
+    if (!galleryLayer || !galleryLayer->is_number()) return;
+    const auto galleryId = LayerId::unpack(static_cast<u64>(galleryLayer->number));
+    const auto* galleryGroup = timeline.composition(parentId)->layer(galleryId);
+    AUREA_CHECK(galleryGroup);
+    if (!galleryGroup) return;
+    const auto* galleryComp = timeline.composition(galleryGroup->nested.composition);
+    AUREA_CHECK(galleryComp && galleryComp->order().size() == 9);
+    if (!galleryComp || galleryComp->order().size() != 9) return;
+    for (u32 index = 0; index < 9; ++index) {
+        const auto* pass = galleryComp->layer(galleryComp->order().at(index));
+        AUREA_CHECK(pass && pass->source == vfxAsset);
+        if (!pass) return;
+        AUREA_CHECK_EQ(pass->duration(), galleryGroup->duration());
+        for (const f64 active : {9.0, 17.25, 74.0}) {
+            const f64 childTime = galleryGroup->source_frame_f(active);
+            AUREA_CHECK_NEAR(pass->source_frame_f(childTime), timing.source_frame_f(active), 1e-9);
+        }
+        AUREA_CHECK_EQ(pass->visible, index == 8);
+        AUREA_CHECK_EQ(pass->muted, index != 8);
+        if (index == 0) {
+            AUREA_CHECK_EQ(pass->name, std::string{"Plate"});
+            AUREA_CHECK(pass->effects.empty());
+        } else {
+            AUREA_CHECK(!pass->effects.empty());
+            if (pass->effects.empty()) return;
+            const auto& effect = pass->effects.back();
+            AUREA_CHECK_EQ(effect.params[area_light_param::kOutput].constant.v[0],
+                static_cast<f32>(index == 8 ? 1 : index + 1));
+            AUREA_CHECK_EQ(effect.params[area_light_param::kIntrinsic].constant.as_bool(), index >= 3);
+            AUREA_CHECK_EQ(pass->effects.size(), 2u);
+            AUREA_CHECK_EQ(pass->effects.front().type, effect_type_id(effect_keys::kRotobrush));
+        }
+    }
+
+    // A supplied matte is kept on both output and Alfa, even when cutout was requested.
+    for (u32 y = 0; y < 320; ++y) for (u32 x = 0; x < 320; ++x) {
+        rgba[(y * 320 + x) * 4 + 3] = x < 160 ? u8{0} : u8{192};
+    }
+    const auto keyed = engine.import_image(rgba.data(), 320, 320, "VFX with alpha");
+    AUREA_CHECK(keyed.ok());
+    if (!keyed.ok()) return;
+    const auto keyedResult = engine.area_deep_light(*keyed, R"({"passOutput":"passes","foregroundOnly":true})");
+    json::Value keyedJson;
+    AUREA_CHECK(json::parse(keyedResult, keyedJson));
+    const auto* keyedLayer = keyedJson.get("layer");
+    AUREA_CHECK(keyedLayer && keyedLayer->is_number());
+    if (!keyedLayer || !keyedLayer->is_number()) return;
+    const auto* keyedGroup = timeline.composition(parentId)->layer(LayerId::unpack(static_cast<u64>(keyedLayer->number)));
+    const auto* keyedComp = keyedGroup ? timeline.composition(keyedGroup->nested.composition) : nullptr;
+    AUREA_CHECK(keyedComp && keyedComp->order().size() == 9);
+    if (!keyedComp || keyedComp->order().size() != 9) return;
+    const auto* keyedAlpha = keyedComp->layer(keyedComp->order().at(1));
+    const auto* keyedLit = keyedComp->layer(keyedComp->order().at(8));
+    AUREA_CHECK(keyedAlpha && keyedAlpha->effects.size() == 1);
+    AUREA_CHECK(keyedLit && keyedLit->visible && keyedLit->effects.size() == 1);
+
+    for (usize i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
+    const auto cinematic = engine.import_image(rgba.data(), 320, 320, "Cinematic plate with drawn mask");
+    AUREA_CHECK(cinematic.ok());
+    if (!cinematic.ok()) return;
+    auto* cinematicPlate = timeline.composition(parentId)->layer(LayerId::unpack(*cinematic));
+    AUREA_CHECK(cinematicPlate);
+    if (!cinematicPlate) return;
+    Mask drawn;
+    drawn.id = cinematicPlate->alloc_mask_id();
+    drawn.points = {{{60, 55}}, {{260, 55}}, {{260, 265}}, {{60, 265}}};
+    MaskPathKey end;
+    end.frame = 20;
+    end.points = drawn.points;
+    end.points[0].position.x += 15;
+    drawn.pathKeys.push_back(end);
+    cinematicPlate->masks.push_back(drawn);
+    json::Value cinematicJson;
+    AUREA_CHECK(json::parse(engine.area_deep_light(*cinematic,
+        R"({"passOutput":"passes","cinematic":true,"foregroundOnly":true,
+             "stageName":"Editable backdrop","particlesName":"Editable particles","gradeName":"Editable finish"})"),
+        cinematicJson));
+    const auto* cinematicLayer = cinematicJson.get("layer");
+    const auto* cinematicSubject = cinematicJson.get("foreground");
+    AUREA_CHECK(cinematicLayer && cinematicSubject && cinematicLayer->is_number() && cinematicSubject->is_number());
+    if (!cinematicLayer || !cinematicSubject || !cinematicLayer->is_number() || !cinematicSubject->is_number()) return;
+    const auto* cinematicGroup = timeline.composition(parentId)->layer(
+        LayerId::unpack(static_cast<u64>(cinematicLayer->number)));
+    const auto* cinematicComp = cinematicGroup ? timeline.composition(cinematicGroup->nested.composition) : nullptr;
+    AUREA_CHECK(cinematicComp && cinematicComp->order().size() == 12 && cinematicGroup->masks.empty());
+    if (!cinematicComp || cinematicComp->order().size() != 12) return;
+    AUREA_CHECK_EQ(cinematicComp->fps(), 30.);
+    const auto* backdrop = cinematicComp->layer(cinematicComp->order().at(0));
+    const auto* particles = cinematicComp->layer(cinematicComp->order().at(9));
+    const auto* finish = cinematicComp->layer(cinematicComp->order().at(11));
+    const auto* subject = cinematicComp->layer(LayerId::unpack(static_cast<u64>(cinematicSubject->number)));
+    AUREA_CHECK(backdrop && backdrop->name == "Editable backdrop" && backdrop->kind == LayerKind::Shape);
+    AUREA_CHECK(particles && particles->name == "Editable particles" && particles->kind == LayerKind::ParticleSystem);
+    AUREA_CHECK(finish && finish->name == "Editable finish" && finish->kind == LayerKind::Adjustment);
+    AUREA_CHECK(subject && subject->visible && subject->effects.size() == 3 && subject->masks.size() == 1);
+    const auto* alphaPass = cinematicComp->layer(cinematicComp->order().at(2));
+    AUREA_CHECK(alphaPass && alphaPass->masks.size() == 1 && alphaPass->effects.size() == 1);
+    if (subject && subject->effects.size() == 3) {
+        AUREA_CHECK_EQ(subject->effects[0].type, effect_type_id(effect_keys::kAreaDeepLight));
+        AUREA_CHECK_EQ(subject->effects[1].type, effect_type_id("aurea.ai.fog_3d"));
+        AUREA_CHECK_EQ(subject->effects[2].type, effect_type_id("aurea.ai.depth_field_reference"));
+    }
+    if (subject && subject->masks.size() == 1) {
+        const auto& preserved = subject->masks.front();
+        AUREA_CHECK(preserved.pathKeys.size() == 1);
+        if (!preserved.pathKeys.empty())
+            AUREA_CHECK_NEAR(preserved.pathKeys.front().points.front().position.x, 75., 1e-6);
+    }
+    engine.shutdown();
 }
 
 AUREA_TEST(ForegroundAI, Regression2131FinalVideoFrameWorksWithoutContainerFrameCount) {

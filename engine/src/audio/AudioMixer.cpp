@@ -381,16 +381,6 @@ f32 envelope(const AudioClip& c, i64 t) noexcept {
     return g;
 }
 
-/// Limitador suave acima de −1 dBFS: abaixo disso o sinal passa intacto (bit a
-/// bit); acima, satura com tanh em vez de ceifar (sem o estalo do clip duro).
-inline f32 soft_limit(f32 x) noexcept {
-    constexpr f32 t = 0.891251f;
-    const f32 ax = std::fabs(x);
-    if (ax <= t) return x;
-    const f32 y = t + (1.0f - t) * std::tanh((ax - t) / (1.0f - t));
-    return x < 0.0f ? -y : y;
-}
-
 } // namespace
 
 std::shared_ptr<AudioMixSnapshot> build_snapshot(const Composition& comp, const Project& project, AudioBlockCache* cache,
@@ -450,7 +440,7 @@ f64 clip_source_pos(const AudioClip& c, i64 t) noexcept { return clip_pos(c, t);
 } // namespace detail
 
 void mix(const AudioMixSnapshot& snap, i64 start, u32 frames, BlockSource& blocks, f32* out, MixStats* stats,
-         MixState* state, bool limitOutput) noexcept {
+         MixState* state, bool limitOutput, MixQuality quality) noexcept {
     std::fill(out, out + static_cast<usize>(frames) * kMixChannels, 0.0f);
     if (snap.dspError != Errc::Ok) { if (stats) stats->dspError = snap.dspError; return; }
     const i64 stop = start + frames;
@@ -581,6 +571,42 @@ void mix(const AudioMixSnapshot& snap, i64 start, u32 frames, BlockSource& block
                 }
                 continue;
             }
+            const f64 step = std::abs(c.rate);
+            if (quality == MixQuality::Offline && c.srcByFrame.empty() && step > 0.0 && step <= 32.0) {
+                // Reuse the band-limited source resampler. Read a short source
+                // window per batch, even for reverse playback, to bound memory.
+                constexpr u32 batch = 16;
+                std::array<f32, 2 * (batch * 32 + 8 * kResampleTaps + 2)> source{};
+                std::array<f32, 2 * batch> filtered{};
+                const i64 dir = c.rate < 0.0 ? -1 : 1;
+                const i64 half = resample_half_width(step);
+                for (i64 t = s0; t < s1;) {
+                    const f64 pos = clip_pos(c, t);
+                    if (pos < 0.0 || pos >= static_cast<f64>(c.sourceLength)) { ++t; continue; }
+                    const f64 oriented = pos * static_cast<f64>(dir);
+                    u32 count = 1;
+                    for (; count < batch && t + count < s1; ++count) {
+                        const f64 next = clip_pos(c, t + count);
+                        if (next < 0.0 || next >= static_cast<f64>(c.sourceLength)) break;
+                    }
+                    const i64 first = static_cast<i64>(std::floor(oriented)) - half;
+                    const i64 length = static_cast<i64>(std::ceil(step * (count - 1))) + 2 * half + 2;
+                    for (i64 j = 0; j < length; ++j) {
+                        f32 l = 0.0f, r = 0.0f;
+                        (void)sample_at(std::clamp((first + j) * dir, i64{0}, c.sourceLength - 1), l, r);
+                        source[2 * j] = l; source[2 * j + 1] = r;
+                    }
+                    resample_to_mix(source.data(), length, oriented - static_cast<f64>(first), step, filtered.data(), count);
+                    for (u32 j = 0; j < count; ++j) {
+                        const f32 gain = envelope(c, t + j);
+                        f32* sample = out + static_cast<usize>(t + j - start) * 2;
+                        sample[0] += filtered[2 * j] * gain * balL;
+                        sample[1] += filtered[2 * j + 1] * gain * balR;
+                    }
+                    t += count;
+                }
+                continue;
+            }
             for (i64 t = s0; t < s1; ++t) {
                 const f64 pos = clip_pos(c, t);
                 if (pos < 0.0 || pos >= static_cast<f64>(c.sourceLength)) continue;
@@ -618,9 +644,18 @@ void mix(const AudioMixSnapshot& snap, i64 start, u32 frames, BlockSource& block
     }
     if (dspError != Errc::Ok) std::fill(out, out + static_cast<usize>(frames) * kMixChannels, 0.f);
     f32 peak = 0.0f;
-    for (usize i = 0; i < static_cast<usize>(frames) * kMixChannels; ++i) {
-        if (limitOutput) out[i] = soft_limit(out[i]);
-        peak = std::max(peak, std::fabs(out[i]));
+    for (usize i = 0; i < static_cast<usize>(frames) * kMixChannels; i += kMixChannels) {
+        if (limitOutput) {
+            // Preview and export keep the same stereo balance and leave
+            // already mastered signals unchanged at or below full scale.
+            const f32 samplePeak = std::max(std::fabs(out[i]), std::fabs(out[i + 1]));
+            if (samplePeak > 1.0f) {
+                const f32 gain = 1.0f / samplePeak;
+                out[i] *= gain;
+                out[i + 1] *= gain;
+            }
+        }
+        peak = std::max({peak, std::fabs(out[i]), std::fabs(out[i + 1])});
     }
     if (stats) {
         if (dspError != Errc::Ok) stats->dspError = dspError;

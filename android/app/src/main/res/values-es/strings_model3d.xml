@@ -6,7 +6,7 @@
     <string name="model3d_quality_original">Original</string>
     <string name="model3d_quality_balanced">Equilibrado</string>
     <string name="model3d_quality_light">Ligero</string>
-    <string name="model3d_quality_original_hint">Sin reducción</string>
+    <string name="model3d_quality_original_hint">Fuente original con vista previa adaptable</string>
     <string name="model3d_quality_balanced_hint">Hasta %1$s triángulos, texturas de hasta %2$d px</string>
     <string name="model3d_quality_light_hint">Hasta %1$s triángulos, texturas de hasta %2$d px · más fluido</string>
     <string name="model3d_recommended">recomendado</string>

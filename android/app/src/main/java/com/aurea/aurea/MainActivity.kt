@@ -1,6 +1,7 @@
 package com.aurea.aurea
 
 import android.content.Context
+import androidx.compose.foundation.layout.fillMaxSize
 import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
@@ -45,6 +46,12 @@ import com.aurea.aurea.ui.i18n.KeepAppLanguage
  * fechar esta Activity solta o editor como antes (onDestroy → releaseEditorIfIdle).
  */
 class MainActivity : ComponentActivity() {
+    /** 1.1.1: todo toque passa pelo Mostrar toques antes do app (nada é consumido). */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        com.aurea.aurea.ui.TouchIndicator.onTouch(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
 
     private val store: EditorStore by lazy { (application as AureaApplication).editorStore() }
 
@@ -142,10 +149,12 @@ class MainActivity : ComponentActivity() {
         // Debug (0.4.6): a cena demo — e QUALQUER teste no emulador — abre direto,
         // sem as telas de boas-vindas, do criador e da conta. Só no build de
         // debug rodando em emulador; release e aparelho de verdade não mudam.
-        if (BuildConfig.DEBUG && (intent.getStringExtra("aureaDemo") != null || runningOnEmulator()))
-            setContent { KeepAppLanguage { AureaApp(store, null) } }   // sem a tela de conta (só debug)
-        else
-            setContent { KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, conta) } } } }
+        val recoveryBuild = com.aurea.aurea.config.AppConfigStore.betaMigrationBuild
+        val debugReview = BuildConfig.DEBUG && (intent.getStringExtra("aureaDemo") != null || runningOnEmulator())
+        // 1.1.1: Mostrar toques (Configurações › Geral) — as bolinhas por cima de tudo.
+        opcional("toques") { com.aurea.aurea.ui.TouchIndicator.enabled = com.aurea.aurea.home.HomeViewModel.showTouchesEnabled(this) }
+        if (recoveryBuild || debugReview) setContent { WithTouches { KeepAppLanguage { AureaApp(store) } } }
+        else setContent { WithTouches { KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, conta) } } } } }
 
         if (savedInstanceState == null) {
             // Número de cadastrados + revalidação da sessão (com rede; offline, segue dentro).
@@ -283,6 +292,12 @@ class MainActivity : ComponentActivity() {
                     engine.importVideo(media.absolutePath, name)
                 }
                 if (id < 0) { android.util.Log.e("AureaExportTest", "import failed"); return@launch }
+                // testEffect=<chave>: o efeito no clipe antes do export (ex.: aurea.hyper.enchance).
+                intent.getStringExtra("testEffect")?.let { key ->
+                    kotlinx.coroutines.delay(800)
+                    store.addEffect(com.aurea.aurea.editor.panels.effectTypeId(key), listOf(id))
+                    android.util.Log.i("AureaExportTest", "effect $key on clip $id")
+                }
                 // testScene=transition: o caso dos relatórios — 2 clipes no corte
                 // com transição e shake nos dois.
                 if (intent.getStringExtra("testScene") == "transition") {
@@ -387,7 +402,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         // Bugs 0.3.4 (importar projeto): aberto por um arquivo do projeto.
-        if (savedInstanceState == null && !com.aurea.aurea.mcp.AureaMcp.openPairLink(intent?.dataString)) importProjectFileFrom(intent)
+        if (savedInstanceState == null && com.aurea.aurea.config.AppConfigStore.betaMigrationAllowsEditing() &&
+            !com.aurea.aurea.mcp.AureaMcp.openPairLink(intent?.dataString)) importProjectFileFrom(intent)
     }
 
     // Bugs 0.3.4 (importar projeto): com o app já aberto (singleTask), o
@@ -395,6 +411,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!com.aurea.aurea.config.AppConfigStore.betaMigrationAllowsEditing()) return
         // AureaMCP: aurea://mcp/pair?code=… (página de autorização do agente) preenche o código.
         if (com.aurea.aurea.mcp.AureaMcp.openPairLink(intent.dataString)) return
         importProjectFileFrom(intent)
@@ -411,6 +428,7 @@ class MainActivity : ComponentActivity() {
         val uri = projectFileUri(intent) ?: return
         lifecycleScope.launch {
             snapshotFlow { store.engineReady }.first { it }
+            if (!com.aurea.aurea.config.AppConfigStore.betaMigrationAllowsEditing()) return@launch
             // 1.0.8: o After Effects (.aep/.aet, .rar, .zip com .aep) chega como
             // octet-stream também: o conteúdo decide para qual importação vai.
             store.openExternalFile(uri)
@@ -635,4 +653,13 @@ private fun runningOnEmulator(): Boolean {
     return b.contains("generic", ignoreCase = true) || b.contains("emulator", ignoreCase = true) ||
         b.contains("ranchu", ignoreCase = true) || b.contains("goldfish", ignoreCase = true) ||
         b.contains("sdk_gphone", ignoreCase = true) || b.contains("google_sdk", ignoreCase = true)
+}
+
+/** O app com a camada do Mostrar toques por cima (ela não pega toque). */
+@androidx.compose.runtime.Composable
+private fun WithTouches(content: @androidx.compose.runtime.Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+        content()
+        com.aurea.aurea.ui.TouchIndicatorOverlay()
+    }
 }

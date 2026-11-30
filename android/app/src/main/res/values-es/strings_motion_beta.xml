@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Esperando al decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular medio</string>
     <string name="motion_view_layer">Ver capa</string>
-    <string name="motion_release_body">Aurea 1.1.0 (2236)\n• Auto Caption Star está en la barra inferior, con estilos, ajustes preestablecidos y conversión a capas editables.\n• Aurea Enhance reduce el ruido y los artefactos de compresión. El Estudio de looks importa ajustes de color compatibles de After Effects en .ffx.\n• Camera Tracker y Motion Tracker tienen paneles propios. Rotobrush tiene una interfaz renovada.\n• Siete modelos 3D editables, Espaciado 3D animable y Lluvia de dinero 3D.\n• Twitch y Texto 3D gratis. Nuevos efectos PsykoBlobs y PsykoStripes.\n• Comunidad con fotos, videos, respuestas, notificaciones y proyectos para descargar.\n• El zoom de Composición conserva el fotograma actual. Al borrar un clip con el imán desactivado, los demás conservan su posición.\n• Los nombres de las capas de texto siguen su contenido. Optimizaciones en la línea de tiempo y corrección de la iluminación de nubes 3D.</string>
+    <string name="motion_release_body">Aurea 1.1.1 (2237)\n• AAC a 256 kbps y mayor fidelidad al exportar cambios de velocidad.\n• Vista previa de Time Remap más estable durante la interpolación.\n• Recuperación de memoria al exportar y ajustes de compatibilidad con Mac e iOS 16.</string>
     <string name="motion_export_checking_media">Verificando archivos…</string>
 </resources>

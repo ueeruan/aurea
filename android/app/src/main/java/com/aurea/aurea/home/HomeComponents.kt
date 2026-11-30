@@ -287,7 +287,7 @@ internal fun Group(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
             .background(AureaColors.LightSurfaceAlt),
     ) { content() }
 }

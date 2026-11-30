@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cap_auto_tpl_signal">संकेत</string>
+    <string name="cap_auto_tpl_paper">कागज़</string>
+    <string name="cap_auto_tpl_midnight">आधी रात</string>
+    <string name="cap_auto_tpl_impact">प्रभाव</string>
+    <string name="cap_auto_tpl_rose_karaoke">रोज़े कराओके</string>
+    <string name="cap_auto_tpl_editorial">संपादकीय</string>
+    <string name="cap_auto_sample">फ़ोकस में</string>
+    <string name="cap_auto_preview_words">अब आपकी एडिट पूरी तरह बदलेगी</string>
+    <string name="cap_auto_one_word">1 शब्द</string>
+    <string name="cap_auto_two_words">2 शब्द</string>
+    <string name="cap_auto_many_words">3+ शब्द</string>
+    <string name="cap_auto_play">पूर्वावलोकन चलाएँ</string>
+    <string name="cap_auto_stop">पूर्वावलोकन रोकें</string>
+</resources>

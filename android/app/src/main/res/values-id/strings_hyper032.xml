@@ -99,7 +99,7 @@
     <string name="hyper_preset_sharper">Aurea Detail</string>
     <string name="hyper_preset_sharper_body">Memperjelas detail dan tepi dalam satu proses GPU.</string>
     <string name="hyper_preset_enchance">AureaEnchance</string>
-    <string name="hyper_preset_enchance_body">Merekonstruksi detail pada skala 2× dengan filter terlatih di GPU.</string>
+    <string name="hyper_preset_enchance_body">Membuat video lebih tajam dan bersih, pada 2× atau ukuran yang sama, dengan filter terlatih di GPU.</string>
     <string name="hyper_preset_slowmo">Gerak lambat</string>
     <string name="hyper_preset_slowmo_body">Memperlambat video dengan membuat frame baru, tanpa patah-patah.</string>
     <string name="hyper_preset_stabilize">Stabilkan</string>

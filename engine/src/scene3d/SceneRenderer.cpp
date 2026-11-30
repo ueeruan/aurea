@@ -1397,7 +1397,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     // DOF desfoca o que está fora do foco de qualquer jeito) em vez de perder
     // o efeito — preview e export iguais em todo aparelho.
     const bool dofOn = passMrt_ && dofTaps_ > 0 && dof_lens(frame.camera, height).active();
-    if (dofOn && passSamples_ > 1 && !gpu_->capabilities().depthResolveSampleZero) passSamples_ = 1;
+    if ((dofOn || outDepth) && passSamples_ > 1 && !gpu_->capabilities().depthResolveSampleZero) passSamples_ = 1;
     passA2C_ = passSamples_ > 1 && gpu_->capabilities().alphaToOne;
     // O pipeline PBR do passe TEM de existir nesta contagem de amostras: sem
     // ele cada desenho era pulado em silêncio e o 3D sumia — no export e na
@@ -2888,8 +2888,13 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     PipelineHandle planePipe{}, planeBlendPipe{}, tilePlanePipe{}, tilePlaneBlendPipe{}, volumePipe{}, volumeBlendPipe{};
     PipelineHandle shatterPipe{}, shatterBlendPipe{};
     if (planes && !planes->empty()) {
-        auto pp = shaders_->pipeline(plane_key());
-        auto blend = shaders_->pipeline(plane_key(true));
+        auto opaquePlane = plane_key();
+        auto translucentPlane = plane_key(true);
+        // Keep both raster pipelines on the same depth path. A Vulkan driver
+        // can lose the sampled depth when they mix explicit and implicit depth.
+        if (depthOut) opaquePlane.fragment = translucentPlane.fragment = ShaderId::scene3d_plane_sampled_depth_frag;
+        auto pp = shaders_->pipeline(opaquePlane);
+        auto blend = shaders_->pipeline(translucentPlane);
         const bool hasPeriodic = std::any_of(planes->begin(), planes->end(), [](const ScenePlane& plane) { return plane.periodic.count != 0; });
         if (hasPeriodic) {
             auto tile = shaders_->pipeline(plane_key(false, true));
@@ -2906,8 +2911,11 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         }
         const bool hasShatter=std::any_of(planes->begin(),planes->end(),[](const ScenePlane& p){return p.shatter.pieces!=0;});
         if(hasShatter) {
-            auto solid=shaders_->pipeline(plane_key(false,false,false,true));
-            auto transparent=shaders_->pipeline(plane_key(true,false,false,true));
+            auto opaqueShatter = plane_key(false, false, false, true);
+            auto translucentShatter = plane_key(true, false, false, true);
+            if (depthOut) opaqueShatter.fragment = translucentShatter.fragment = ShaderId::scene3d_shatter_sampled_depth_frag;
+            auto solid=shaders_->pipeline(opaqueShatter);
+            auto transparent=shaders_->pipeline(translucentShatter);
             if(!solid.ok()||!transparent.ok()){incomplete_=true;return false;}
             shatterPipe=*solid;shatterBlendPipe=*transparent;
         }

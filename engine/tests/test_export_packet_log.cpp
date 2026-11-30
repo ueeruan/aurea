@@ -249,6 +249,10 @@ AUREA_TEST(ExportCheckpoint, ManifestCandidateAndCleanupFollowTheResumeRules) {
     ckpt::Manifest m;
     m.sessionKey = key; m.requestKey = request; m.safeMode = 1; m.totalFrames = 40;
     m.state = ckpt::SessionState::Paused; m.failureResumes = 0; m.lastResumeFrame = 0;
+    u32 keyCalculations = 0;
+    const auto keyForProject = [&] { ++keyCalculations; return request; };
+    AUREA_CHECK(!ckpt::find_candidate(dir, keyForProject).valid);
+    AUREA_CHECK_EQ(keyCalculations, 0u);
     AUREA_CHECK(ckpt::write_manifest(log, m).ok());
     ckpt::Manifest back;
     AUREA_CHECK(ckpt::read_manifest(log, back));
@@ -257,6 +261,9 @@ AUREA_TEST(ExportCheckpoint, ManifestCandidateAndCleanupFollowTheResumeRules) {
     AUREA_CHECK(back.state == ckpt::SessionState::Paused);
     auto c = ckpt::find_candidate(dir, request);
     AUREA_CHECK(c.valid); AUREA_CHECK_EQ(c.resumeFrame, 20u); AUREA_CHECK_EQ(c.safeMode, 1u); AUREA_CHECK_EQ(c.totalFrames, 40u);
+    const auto lazy = ckpt::find_candidate(dir, keyForProject);
+    AUREA_CHECK(lazy.valid); AUREA_CHECK_EQ(lazy.resumeFrame, c.resumeFrame);
+    AUREA_CHECK_EQ(keyCalculations, 1u);
     AUREA_CHECK(!ckpt::find_candidate(dir, request + 1).valid);
     // A sessão que partiu do quadro 20 morreu sem fechar outro GOP: sem progresso.
     m.state = ckpt::SessionState::Running; m.lastResumeFrame = 20;

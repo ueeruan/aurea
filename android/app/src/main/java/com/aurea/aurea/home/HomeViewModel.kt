@@ -50,11 +50,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     // --- Abas ------------------------------------------------------------------
     // Omega home · P1-8 (D5): a primeira abertura é em Início; depois, sempre a
     // última aba usada (gravada), inclusive na volta do editor.
-    var tab by mutableIntStateOf(prefs.getInt(KEY_TAB, HOME_TAB).takeIf { it in 0 until TAB_COUNT } ?: HOME_TAB)
+    var tab by mutableIntStateOf(prefs.getInt(KEY_TAB, HOME_TAB).takeIf { it in HOME_TABS } ?: HOME_TAB)
         private set
 
     fun selectTab(i: Int) {
-        if (i !in 0 until TAB_COUNT) return
+        if (i !in HOME_TABS) return
         tab = i
         prefs.edit { putInt(KEY_TAB, i) }
     }
@@ -98,6 +98,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             if (aspectKey != null) putString(KEY_ASPECT, aspectKey)
             if (resolution != null) putInt(KEY_RESOLUTION, resolution)
         }
+    }
+
+    // --- 1.1.1: Mostrar toques (bolinha onde o dedo encosta, para gravar a tela).
+    internal var showTouches by mutableStateOf(prefs.getBoolean(KEY_SHOW_TOUCHES, false))
+        private set
+
+    internal fun changeShowTouches(on: Boolean) {
+        showTouches = on
+        com.aurea.aurea.ui.TouchIndicator.enabled = on
+        prefs.edit { putBoolean(KEY_SHOW_TOUCHES, on) }
     }
 
     // --- Omega home · P2-1: "Prévia leve" (o editor abre com a prévia em 1/2).
@@ -269,16 +279,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    internal fun createFromLibraryModel(store: EditorStore, id: String, name: String) {
-        val request = ++mediaCreation
-        val destination = store.projectGeneration
-        val create: () -> Unit = {
-            viewModelScope.launch {
-                if (openMediaProject(store, name, 1f, request, destination)) store.importLibraryModel(id, name)
-            }
-        }
-        if (store.whenEngineReady(create)) create()
-    }
 
     private suspend fun openMediaProject(store: EditorStore, name: String, ratio: Float, request: Long, destination: Long): Boolean {
         if (!awaitEngine(store) || request != mediaCreation || destination != store.projectGeneration) return false
@@ -338,20 +338,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        /**
-         * Omega home · P0-2: Início (Comunidade) · Perfil · [+] · Projetos ·
-         * Presets. Os Ajustes saíram da barra para a gaveta (P0-3).
-         */
-        const val TAB_COUNT = 7
+        // IDs persistidos. 2 e 6 eram as abas de Presets e Modelos.
+        private const val TAB_COUNT = 6
         const val HOME_TAB = 0
         const val PROJECTS_TAB = 1
-        const val PRESETS_TAB = 2
         const val PROFILE_TAB = 3
         /** 0.4.8: o Mural abre pela faixa grande do Início, não pelo dock. */
         const val MURAL_TAB = 4
         /** Home nova: o feed da comunidade tem aba própria; o Início é Mural + Novidades. */
         const val COMMUNITY_TAB = 5
-        const val MODELS_TAB = 6
+        private val HOME_TABS = setOf(HOME_TAB, PROJECTS_TAB, PROFILE_TAB, MURAL_TAB, COMMUNITY_TAB)
 
         private const val PREFS = "aurea.home"
         // Omega home.
@@ -363,6 +359,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_NP_FPS = "newProject.fps"
         private const val KEY_NP_BG = "newProject.background"
         internal const val KEY_LIGHT_PREVIEW = "settings.lightPreview"
+        internal const val KEY_SHOW_TOUCHES = "settings.showTouches"
+
+        /** "Mostrar toques" ligado (lido pela Activity ao abrir). */
+        fun showTouchesEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SHOW_TOUCHES, false)
 
         /** "Prévia leve" ligada (lida pelo editor ao abrir um projeto). */
         fun lightPreviewEnabled(context: Context): Boolean =

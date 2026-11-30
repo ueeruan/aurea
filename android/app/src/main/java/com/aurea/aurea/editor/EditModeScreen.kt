@@ -61,6 +61,8 @@ import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.state.UI_MODE_COMPOSITION
 import com.aurea.aurea.ui.i18n.KeepLtr
 import com.aurea.aurea.ui.theme.AureaColors
+import com.aurea.aurea.ui.theme.CupertinoGlyph
+import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.AureaShape
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.tocavel
@@ -116,7 +118,7 @@ internal fun EditModeEditor(store: EditorStore, ui: EditorUi, stage: @Composable
     BoxWithConstraints(Modifier.fillMaxSize().background(EditColors.Canvas)) {
         val total = maxHeight
         val texting = store.textEditLayer != null && !ui.fullscreen
-        val wide = maxWidth >= 600.dp && maxWidth > maxHeight && !ui.fullscreen && (!texting || floatingText)
+        val wide = EditorLayout.editIsWide(maxWidth.value, total.value) && !ui.fullscreen && (!texting || floatingText)
         val panel = if (floatingCurve) ui.curveReturnPanel?.takeIf { wide && it == EditorPanel.TextLayout } else ui.panel
         val inspector: @Composable () -> Unit = {
             if (panel != null) {
@@ -176,7 +178,7 @@ internal fun EditModeEditor(store: EditorStore, ui: EditorUi, stage: @Composable
                         inspector()
                     }
                 } else {
-                    KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().height((total * .30f).coerceIn(134.dp, 260.dp)), compact = false, onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText) }
+                    KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().height(EditorLayout.editTimelineHeight(total.value).dp), compact = false, onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText) }
                     EditDock(level, actions.itemsFor(level, selected)) {
                         if (level in ClipLevels) store.clearSelection()
                         level = EditDockLevel.Root
@@ -208,6 +210,11 @@ private val CutTransitions = listOf(
 @Composable
 private fun CutTransitionSheet(store: EditorStore, outgoing: Long, incoming: Long, onDismiss: () -> Unit) {
     var current by remember(incoming) { mutableStateOf(store.cutTransition(incoming)) }
+    var library by remember(incoming) { mutableStateOf(false) }
+    if (library) {
+        TransitionLibraryDialog(store, outgoing to incoming, onDismiss = { library = false }, onApply = onDismiss)
+        return
+    }
     com.aurea.aurea.ui.ds.AureaModalSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             Text(stringResource(R.string.edit_transition), style = AureaType.of(16f, FontWeight.W700),
@@ -231,6 +238,10 @@ private fun CutTransitionSheet(store: EditorStore, outgoing: Long, incoming: Lon
                             textAlign = TextAlign.Center, maxLines = 2)
                     }
                 }
+            }
+            Row(Modifier.padding(top = 8.dp).height(48.dp).testTag("edit.transition.library")
+                .tocavel { library = true }, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.ae_transitions), style = AureaType.of(14f, FontWeight.W600, color = AureaColors.Accent))
             }
         }
     }
@@ -260,7 +271,7 @@ private fun EditTopBar(store: EditorStore, ui: EditorUi) {
     val more = stringResource(R.string.edit_more)
     val export = stringResource(R.string.edit_export)
     Row(
-        Modifier.fillMaxWidth().height(50.dp).background(EditColors.Bar).padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().height(EditorLayout.EDIT_TOP_BAR.dp).background(EditColors.Bar).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -325,6 +336,15 @@ private fun EditTopBar(store: EditorStore, ui: EditorUi) {
                     modifier = Modifier.testTag("edit.autokey"),
                 )
                 DropdownMenuItem(
+                    text = { Text(stringResource(R.string.deep_light_title)) },
+                    trailingIcon = if (store.areaDeepLightLocked) {
+                        { CupertinoIcon(CupertinoGlyph.LockFill, 14.dp, AureaColors.Accent) }
+                    } else null,
+                    onClick = { menu = false; store.openAreaDeepLight() },
+                    enabled = store.layers.isNotEmpty(),
+                    modifier = Modifier.testTag("edit.deepLight"),
+                )
+                DropdownMenuItem(
                     text = { Text(stringResource(R.string.ae_project_import)) },
                     onClick = { menu = false; store.requestAeProjectImport() },
                     modifier = Modifier.testTag("edit.aeProjectImport"),
@@ -375,8 +395,8 @@ private fun EditPlayBar(store: EditorStore, ui: EditorUi) {
     val undo = stringResource(R.string.common_undo)
     val redo = stringResource(R.string.common_redo)
     val full = stringResource(R.string.editor_tela_cheia)
-    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
-    Box(Modifier.fillMaxWidth().height((40f + (fontScale - 1f) * 16f).dp).background(AureaColors.EditorBar).padding(horizontal = 8.dp)) {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    Box(Modifier.fillMaxWidth().height(EditorLayout.editTransportHeight(fontScale).dp).background(AureaColors.EditorBar).padding(horizontal = 8.dp)) {
         KeepLtr {
             Box(Modifier.align(Alignment.CenterStart).testTag("edit.clock").clip(RoundedCornerShape(8.dp))
                 .background(AureaColors.EditorRowPill).padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -430,7 +450,7 @@ private fun EditDock(level: EditDockLevel, items: List<EditDockItem>, onBack: ()
     val scroll = rememberLazyListState()
     LaunchedEffect(level) { scroll.scrollToItem(0) }
     Row(
-        Modifier.fillMaxWidth().height((80f + (androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f) - 1f) * 30f).dp)
+        Modifier.fillMaxWidth().height(EditorLayout.editDockHeight(androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)
             .testTag("edit.dock").padding(8.dp).clip(RoundedCornerShape(22.dp))
             .background(AureaColors.EditorRowPill).border(1.dp, AureaColors.EditorBarLine, RoundedCornerShape(22.dp)).padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -525,7 +545,7 @@ private fun rememberEditActions(store: EditorStore, ui: EditorUi, setLevel: (Edi
         /** A camada de ajuste do projeto sob o cabeçote (reaproveitada) ou uma nova. */
         fun globalAdjustment() {
             val existing = store.layers.lastOrNull {
-                it.adjustment && store.playhead >= it.startFrame && store.playhead < it.endFrame
+                it.adjustment && !it.cutAdjustment && store.playhead >= it.startFrame && store.playhead < it.endFrame
             }
             if (existing != null) store.select(existing.id) else store.addAdjustmentLayer()
         }
@@ -534,7 +554,8 @@ private fun rememberEditActions(store: EditorStore, ui: EditorUi, setLevel: (Edi
             // abriam o mesmo editor). Efeito do projeto: a camada de ajuste por cima
             // e o NAVEGADOR de efeitos direto; escolhido o efeito, a pilha abre.
             val empty = store.layers.firstOrNull {
-                it.adjustment && it.effectCount == 0 && store.playhead >= it.startFrame && store.playhead < it.endFrame
+                it.adjustment && !it.cutAdjustment && it.effectCount == 0 &&
+                    store.playhead >= it.startFrame && store.playhead < it.endFrame
             }
             if (empty != null) store.select(empty.id) else store.addAdjustmentLayer()
             if (store.playing) store.pause()
@@ -607,6 +628,9 @@ private fun rememberEditActions(store: EditorStore, ui: EditorUi, setLevel: (Edi
                     if (clip != null && (clip.kind == 1 || clip.kind == 2)) add(EditDockItem("bgRemove", EditIcon.Cutout, R.string.bg_remove_action) {
                         if (store.removeBackground(clip.id)) panel(EditorPanel.Effects)
                     })
+                    if (clip != null && (clip.kind == 12 || (clip.kind in 1..2 && !clip.locked))) {
+                        add(EditDockItem("deepLight", EditIcon.Adjust, R.string.deep_light_title) { store.openAreaDeepLight(clip.id) })
+                    }
                     if (video) add(EditDockItem("freeze", EditIcon.Freeze, R.string.edit_clip_freeze) { store.freezeFrame() })
                     if (video) add(EditDockItem("extract", EditIcon.Extract, R.string.edit_clip_extract_audio) { store.extractAudio() })
                     if (video) add(EditDockItem("stabilize", EditIcon.Track, R.string.edit_clip_stabilize) {
@@ -642,6 +666,11 @@ private fun rememberEditActions(store: EditorStore, ui: EditorUi, setLevel: (Edi
                     EditDockItem("delete", EditIcon.Delete, R.string.edit_clip_delete) { store.deleteLayers() },
                 )
                 EditDockLevel.OtherClip -> buildList {
+                    if (clip != null && clip.cutAdjustment) {
+                        add(EditDockItem("cutTransition", EditIcon.Effects, R.string.cut_library_edit_transition) {
+                            ui.editingCutTransition = clip.id
+                        })
+                    }
                     // Omega conteúdo (área 06, P2-15): forma → Editar forma; vetor →
                     // Editar pontos; desenho → o editor de desenho.
                     if (clip?.kind == com.aurea.aurea.ui.theme.LayerType.Shape.kind) {

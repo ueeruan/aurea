@@ -28,6 +28,7 @@ private enum EditColors {
 }
 
 struct EditModeView: View {
+    private static let playBarHeight: CGFloat = 40
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
     let height: CGFloat
@@ -55,8 +56,8 @@ struct EditModeView: View {
             let retainedPanel: AureaModel.PanelKind? = keepsTextLayout ? AureaModel.PanelKind.textLayout : nil
             let panelOpen: Bool = model.panel != .none && model.panel != .dock
             let inspecting: Bool = retainedPanel != nil || (!floatingCurve && panelOpen)
-            let available = max(0, geometry.size.height - top - 40)
-            let lowerFloor: CGFloat = inlineText ? 180 : inspecting ? 220 : 170
+            let available = max(0, geometry.size.height - top - Self.playBarHeight)
+            let lowerFloor: CGFloat = inlineText ? 180 : inspecting ? 220 : floatingCurve ? 212 : 170
             let preferred = geometry.size.height * (inspecting || inlineText ? 0.30 : 0.48)
             let previewHeight = model.fullscreen ? available : min(available, max(72, min(preferred, available - lowerFloor)))
             let lower = max(0, available - previewHeight)
@@ -68,7 +69,7 @@ struct EditModeView: View {
                 else if !model.fullscreen { topBar }
                 workspace {
                     VStack(spacing: 0) {
-                        PreviewStage(height: wide ? max(0, editorHeight - 40) : previewHeight)
+                        PreviewStage(height: wide ? max(0, editorHeight - Self.playBarHeight) : previewHeight)
                             .background(EditColors.preview)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                             .padding(.horizontal, 8)
@@ -76,6 +77,13 @@ struct EditModeView: View {
                             .environment(\.layoutDirection, .leftToRight)
                         playBar
                     }.frame(maxWidth: .infinity)
+                    .overlay(alignment: .bottomLeading) {
+                        if wide && floatingCurve && !texting {
+                            FloatingCurveCard(maxWidth: geometry.size.width * 0.52 - 32,
+                                              maxHeight: editorHeight - Self.playBarHeight - 32)
+                                .padding(16).padding(.bottom, Self.playBarHeight)
+                        }
+                    }
                     if !model.fullscreen {
                         VStack(spacing: 0) {
                             if inlineText { TextEditPanel().frame(height: lower) }
@@ -92,6 +100,13 @@ struct EditModeView: View {
                                 } else { dock }
                             }
                         }.frame(width: wide ? geometry.size.width * 0.48 : nil, height: editorHeight)
+                        .overlay(alignment: .bottomLeading) {
+                            if !wide && floatingCurve && !texting {
+                                FloatingCurveCard(maxWidth: min(geometry.size.width * 0.62, geometry.size.width - 32),
+                                                  maxHeight: editorHeight - 32)
+                                    .padding(16)
+                            }
+                        }
                     }
                 }
             }
@@ -170,6 +185,11 @@ struct EditModeView: View {
                     .accessibilityIdentifier("edit.tools.more")
                 Button(AureaText.t("fxl_view")) { ViewModeState.shared.columnOpen = true; previewOptions = true }
                     .accessibilityIdentifier("edit.previewControls")
+                Button { model.openAreaDeepLight(0) } label: {
+                    if model.areaDeepLightLocked { Label(AureaText.t("deep_light_title"), systemImage: "lock.fill") }
+                    else { Text(AureaText.t("deep_light_title")) }
+                }
+                .accessibilityIdentifier("edit.deepLight")
                 Button(AureaText.t(model.autoKeyTransforms ? "i18n_autokey_on" : "i18n_autokey_off")) { model.autoKeyTransforms.toggle() }
                     .accessibilityIdentifier("edit.autokey")
                 Button(AureaText.t("ui_mode_switch_to_composition")) { model.setUiMode(AureaUiMode.composition) }
@@ -215,7 +235,7 @@ struct EditModeView: View {
                 .accessibilityLabel(AureaText.t(model.status.playing != 0 ? "editor_pausar" : "editor_reproduzir"))
                 .accessibilityIdentifier("edit.play")
         }
-        .padding(.horizontal, 10).frame(height: 40).foregroundStyle(AureaColors.text).background(AureaColors.editorBar)
+        .padding(.horizontal, 10).frame(height: Self.playBarHeight).foregroundStyle(AureaColors.text).background(AureaColors.editorBar)
     }
 
     private func barIcon(_ icon: EditIcon, _ key: String, enabled: Bool, id: String, action: @escaping () -> Void) -> some View {
@@ -278,7 +298,10 @@ struct EditModeView: View {
     /// empilhava mais um "Ajuste"; par do EditModeScreen.kt).
     private func globalEffect() {
         let frame = model.status.playhead
-        if let empty = model.layers.first(where: { $0.adjustment && $0.effectCount == 0 && frame >= Int64($0.startFrame) && frame < Int64($0.endFrame) }) {
+        if let empty = model.layers.first(where: {
+            $0.adjustment && !$0.cutAdjustment && $0.effectCount == 0 &&
+                frame >= Int64($0.startFrame) && frame < Int64($0.endFrame)
+        }) {
             model.select(layerId: empty.id)
         } else {
             model.addAdjustmentLayer()
@@ -291,7 +314,9 @@ struct EditModeView: View {
     private func globalColor(_ kind: AureaModel.PanelKind) {
         if model.status.playing != 0 { model.pause() }
         let frame = model.status.playhead
-        if let existing = model.layers.last(where: { $0.adjustment && frame >= Int64($0.startFrame) && frame < Int64($0.endFrame) }) {
+        if let existing = model.layers.last(where: {
+            $0.adjustment && !$0.cutAdjustment && frame >= Int64($0.startFrame) && frame < Int64($0.endFrame)
+        }) {
             model.select(layerId: existing.id)
         } else {
             model.addAdjustmentLayer()
@@ -390,6 +415,9 @@ struct EditModeView: View {
             if clip.kind == 1 || clip.kind == 2 {
                 list.append(item("bgRemove", .cutout, "bg_remove_action") { model.removeBackground(clip.id) })
             }
+            if !clip.locked {
+                list.append(item("deepLight", .adjust, "deep_light_title") { model.openAreaDeepLight(clip.id) })
+            }
             if video {
                 list.append(item("freeze", .freeze, "edit_clip_freeze") {
                     let created = model.engine.freezeFrame(forLayer: clip.id, frame: Int32(clamping: model.status.playhead),
@@ -424,6 +452,11 @@ struct EditModeView: View {
         case .otherClip:
             // Omega conteúdo (área 06, P2-15): forma → Editar forma; vetor → Editar pontos; desenho → desenho.
             var list: [EditDockItem] = []
+            if let layer = model.selectedLayer, layer.cutAdjustment {
+                list.append(item("cutTransition", .roll, "cut_library_edit_transition") {
+                    model.transitionEditorTarget = LayerRef(id: layer.id)
+                })
+            }
             if model.selectedLayer?.kind == 5 {
                 if model.isDrawingLayer { list.append(item("editDrawing", .draw, "om_draw_title") { panel(.drawing) }) }
                 else if model.isVectorLayer { list.append(item("editPoints", .vector, "om_pts_title") { EditPointsState.shared.reset(); panel(.editPoints) }) }
@@ -566,7 +599,7 @@ extension AureaModel {
 
     /// Leva a mídia recém-importada (que entrou no fim da V1) para o cabeçote. Par do Android.
     func placeImportedClips(_ ids: [Int64], from: Int64) {
-        guard uiMode != AureaUiMode.composition, editPlacement != 0 else { return }
+        guard usesEditingWorkspace, editPlacement != 0 else { return }
         let op = editPlacement == 1 ? TrackOp.moveInsert : TrackOp.move
         var frame = from
         for id in ids {
@@ -730,6 +763,90 @@ private struct LaneClip {
     let virtual: Bool
 }
 
+private func firstEditIndex(_ count: Int, matching: (Int) -> Bool) -> Int {
+    var low = 0, high = count
+    while low < high {
+        let middle = low + (high - low) / 2
+        if matching(middle) { high = middle } else { low = middle + 1 }
+    }
+    return low
+}
+
+private func visibleEditLanes(_ count: Int, ruler: CGFloat, laneHeight: CGFloat, gap: CGFloat,
+                              scroll: CGFloat, height: CGFloat) -> Range<Int> {
+    let pitch = laneHeight + gap
+    let first = firstEditIndex(count) { CGFloat($0) * pitch + laneHeight > scroll }
+    let last = firstEditIndex(count) { ruler + CGFloat($0) * pitch >= scroll + height }
+    return min(first, last)..<last
+}
+
+// A clip can overlap other clips. Index the maximum end up to each start so
+// an older clip extending into the viewport can't be dropped by the search.
+private struct EditLaneClips: RandomAccessCollection {
+    private let clips: [LaneClip]
+    private let prefixEnds: [Int32]
+    var startIndex: Int { clips.startIndex }
+    var endIndex: Int { clips.endIndex }
+    func index(after i: Int) -> Int { i + 1 }
+    func index(before i: Int) -> Int { i - 1 }
+    subscript(index: Int) -> LaneClip { clips[index] }
+
+    init(_ clips: [LaneClip]) {
+        self.clips = clips
+        var end = Int32.min
+        prefixEnds = clips.map { clip in
+            end = Swift.max(end, clip.row.endFrame)
+            return end
+        }
+    }
+
+    func candidates(from: CGFloat, to: CGFloat) -> Range<Int> {
+        let first = firstEditIndex(count) { CGFloat(prefixEnds[$0]) >= from }
+        let last = firstEditIndex(count) { CGFloat(clips[$0].row.startFrame) > to }
+        return Swift.min(first, last)..<last
+    }
+}
+
+@MainActor private final class EditTimelineLaneCache {
+    private var owner: ObjectIdentifier?
+    private var generation: UInt64?
+    private var anchor: Int64?
+    private var revealedTrack: UInt32?
+    private var presentation: (data: EditTimelineData, clips: [EditLaneClips])?
+
+    func resolve(_ model: AureaModel, revealedTrack: UInt32?) -> (data: EditTimelineData, clips: [EditLaneClips])? {
+        if owner == ObjectIdentifier(model), generation == model.editLaneGeneration,
+           anchor == model.mainTrackAnchor, self.revealedTrack == revealedTrack {
+            return presentation
+        }
+        owner = ObjectIdentifier(model)
+        generation = model.editLaneGeneration
+        anchor = model.mainTrackAnchor
+        self.revealedTrack = revealedTrack
+        guard let raw = model.editTimeline else { presentation = nil; return nil }
+
+        let used = Set(model.layers.map(\.trackId)).union(raw.linkedAudio.values)
+        let main = model.layers.first { $0.id == model.mainTrackAnchor }?.trackId ?? raw.tracks.first { !$0.audio }?.id
+        let tracks = raw.tracks.filter { used.contains($0.id) || $0.id == main || $0.id == revealedTrack }
+        let ordered = tracks.filter { $0.id == main }
+            + Array(tracks.filter { !$0.audio && $0.id != main }.reversed())
+            + tracks.filter(\.audio)
+        let data = EditTimelineData(tracks: ordered, linkedAudio: raw.linkedAudio, markIn: raw.markIn, markOut: raw.markOut)
+        let byTrack = Dictionary(grouping: model.layers, by: \.trackId)
+        var linkedByTrack: [UInt32: [LayerItem]] = [:]
+        for row in model.layers {
+            if let track = raw.linkedAudio[row.id] { linkedByTrack[track, default: []].append(row) }
+        }
+        let clips = data.lanes.map { lane in
+            let real = (byTrack[lane.id] ?? []).map { LaneClip(row: $0, virtual: false) }
+            let linked = lane.audio ? (linkedByTrack[lane.id] ?? []).map { LaneClip(row: $0, virtual: true) } : []
+            return EditLaneClips((real + linked).sorted { $0.row.startFrame < $1.row.startFrame })
+        }
+        presentation = (data, clips)
+        return presentation
+    }
+}
+
 private enum EditDragKind { case trimIn, trimOut, move, slip, slide, audioLane }
 
 private struct ClipDrag {
@@ -762,18 +879,12 @@ private struct EditTimelineView: View {
     @State private var tool = EditToolKind.select
     @State private var snap = true
     @State private var revealedTrack: UInt32?
+    @State private var laneCache = EditTimelineLaneCache()
 
     var body: some View {
         Group {
-            if let raw = model.editTimeline {
-                let used = Set(model.layers.map(\.trackId)).union(raw.linkedAudio.values)
-                let main = model.layers.first { $0.id == model.mainTrackAnchor }?.trackId ?? raw.tracks.first { !$0.audio }?.id
-                let tracks = raw.tracks.filter { used.contains($0.id) || $0.id == main || $0.id == revealedTrack }
-                let ordered = tracks.filter { $0.id == main }
-                    + Array(tracks.filter { !$0.audio && $0.id != main }.reversed())
-                    + tracks.filter(\.audio)
-                let data = EditTimelineData(tracks: ordered, linkedAudio: raw.linkedAudio, markIn: raw.markIn, markOut: raw.markOut)
-                EditTimelineBody(clock: model.playheadClock, data: data, tool: tool, snap: snap, compact: compact,
+            if let presentation = laneCache.resolve(model, revealedTrack: revealedTrack) {
+                EditTimelineBody(clock: model.playheadClock, data: presentation.data, clips: presentation.clips, tool: tool, snap: snap, compact: compact,
                                  onAddMedia: onAddMedia, onTransition: onTransition)
             } else { Color.clear }
         }
@@ -870,6 +981,7 @@ private struct EditTimelineBody: View {
     @EnvironmentObject private var shell: ShellPresentation
     let clock: PlayheadClock
     let data: EditTimelineData
+    let clips: [EditLaneClips]
     let tool: EditToolKind
     let snap: Bool
     let compact: Bool
@@ -959,15 +1071,6 @@ private struct EditTimelineBody: View {
         }.foregroundStyle(AureaColors.text)
     }
 
-    private var laneClips: [[LaneClip]] {
-        let byTrack = Dictionary(grouping: model.layers, by: \.trackId)
-        return lanes.map { lane in
-            let real = (byTrack[lane.id] ?? []).map { LaneClip(row: $0, virtual: false) }
-            let linked = lane.audio ? model.layers.filter { data.linkedAudio[$0.id] == lane.id }.map { LaneClip(row: $0, virtual: true) } : []
-            return (real + linked).sorted { $0.row.startFrame < $1.row.startFrame }
-        }
-    }
-
     private func frameAt(_ x: CGFloat) -> CGFloat { scrollFrames + (x - viewportWidth / 2) / pxPerFrame }
     private func maxScroll(_ height: CGFloat) -> CGFloat { height > 0 ? max(0, contentBottom - height) : 0 }
     private func clampedScroll(_ offset: CGFloat, width: CGFloat) -> CGFloat {
@@ -979,8 +1082,10 @@ private struct EditTimelineBody: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let clips = laneClips
             let size = geometry.size
+            let firstFrame = scrollFrames + (headW - size.width / 2) / pxPerFrame
+            let lastFrame = scrollFrames + size.width / 2 / pxPerFrame
+            let visible = visibleEditLanes(lanes.count, ruler: rulerH, laneHeight: laneH, gap: gap, scroll: scrollY, height: size.height)
             ZStack(alignment: .topLeading) {
                 EditLanesCanvas(clock: clock, data: data, lanes: lanes, clips: clips, drag: drag, pxPerFrame: pxPerFrame, scrollFrames: scrollFrames,
                                 scrollY: scrollY, centerX: size.width / 2, headW: headW, rulerH: rulerH, laneH: laneH, gap: gap, fps: fps, thumbs: thumbs, waves: waves) { frame in
@@ -1004,15 +1109,17 @@ private struct EditTimelineBody: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.trailing, 4).padding(.top, rulerH + max(0, (laneH - 44) / 2))
                 // Alvos do leitor de tela: não interceptam toque, só dão nome e ação ao clipe.
-                ForEach(lanes.indices, id: \.self) { index in
-                    ForEach(clips[index].filter { !$0.virtual }, id: \.row.id) { clip in
+                ForEach(visible, id: \.self) { index in
+                    let candidates = clips[index].candidates(from: firstFrame, to: lastFrame)
+                    ForEach(clips[index][candidates].filter {
+                        !$0.virtual && CGFloat($0.row.endFrame) > firstFrame && CGFloat($0.row.startFrame) < lastFrame
+                    }, id: \.row.id) { clip in
                         let left = size.width / 2 + (CGFloat(clip.row.startFrame) - scrollFrames) * pxPerFrame
                         let right = size.width / 2 + (CGFloat(clip.row.endFrame) - scrollFrames) * pxPerFrame
                         Color.clear
                             .frame(width: max(0, min(size.width, right) - max(headW, left)), height: laneH)
                             .offset(x: max(headW, left), y: max(rulerH, laneTop(index) - scrollY))
                             .allowsHitTesting(false)
-                            .accessibilityHidden(right <= headW || left >= size.width)
                             .accessibilityElement()
                             .accessibilityLabel(model.selection.contains(clip.row.id) ? AureaText.t("edit_clip_selected", clip.row.name) : clip.row.name)
                             .accessibilityAddTraits(model.selection.contains(clip.row.id) ? [.isButton, .isSelected] : .isButton)
@@ -1022,6 +1129,20 @@ private struct EditTimelineBody: View {
                 }
             }
             .clipped()
+            .accessibilityScrollAction { edge in
+                if edge == .top || edge == .bottom {
+                    let distance = max(laneH, size.height - rulerH - laneH)
+                    scrollY = min(max(0, scrollY + (edge == .bottom ? distance : -distance)), maxScroll(size.height))
+                } else {
+                    let distance = max(1, (size.width - headW) / pxPerFrame * 0.8)
+                    let next = clampedScroll(scrollFrames + (edge == .trailing ? distance : -distance), width: size.width)
+                    if next != scrollFrames {
+                        model.pause()
+                        scrollFrames = next
+                        model.seek(toFrame: Int64(next.rounded()))
+                    }
+                }
+            }
             .onAppear { viewportWidth = size.width; scrollFrames = clampedScroll(CGFloat(clock.frame), width: size.width); refreshMainAudio() }
             .onChange(of: model.status.modelRevision) { _ in refreshMainAudio() }
             .onChange(of: model.mainTrackAnchor) { _ in refreshMainAudio() }
@@ -1040,7 +1161,7 @@ private struct EditTimelineBody: View {
         scrollFrames = clampedScroll(CGFloat(frame), width: width)
     }
 
-    private func reveal(clips: [[LaneClip]], height: CGFloat) {
+    private func reveal(clips: [EditLaneClips], height: CGFloat) {
         guard height > 0, let id = model.primarySelection,
               let index = clips.firstIndex(where: { $0.contains { $0.row.id == id && !$0.virtual } }) else { return }
         let top = laneTop(index) - scrollY
@@ -1065,7 +1186,7 @@ private struct EditTimelineBody: View {
             .onEnded { _ in zoomStart = nil }
     }
 
-    private func touchGesture(clips: [[LaneClip]], height: CGFloat, width: CGFloat) -> some Gesture {
+    private func touchGesture(clips: [EditLaneClips], height: CGFloat, width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if gestureStart == nil { touchBegan(value.startLocation, clips: clips) }
@@ -1074,7 +1195,7 @@ private struct EditTimelineBody: View {
             .onEnded { value in touchEnded(value, clips: clips) }
     }
 
-    private func hitClip(_ p: CGPoint, clips: [[LaneClip]]) -> (lane: Int, clip: LaneClip, zone: EditDragKind)? {
+    private func hitClip(_ p: CGPoint, clips: [EditLaneClips]) -> (lane: Int, clip: LaneClip, zone: EditDragKind)? {
         guard p.x >= headW, p.y >= rulerH else { return nil }
         let y = p.y + scrollY
         guard let lane = lanes.indices.first(where: { y >= laneTop($0) && y < laneTop($0) + laneH }) else { return nil }
@@ -1082,7 +1203,8 @@ private struct EditTimelineBody: View {
         let edgeFrames = edge / pxPerFrame
         var near: (lane: Int, clip: LaneClip, zone: EditDragKind)?
         var nearestEdge = CGFloat.infinity
-        for clip in clips[lane] {
+        let candidates = clips[lane].candidates(from: frame - edgeFrames, to: frame + edgeFrames)
+        for clip in clips[lane][candidates] {
             let s = CGFloat(clip.row.startFrame), e = CGFloat(clip.row.endFrame)
             if frame < s - edgeFrames || frame > e + edgeFrames { continue }
             // Reserve a middle drag zone even when zoomed far out.
@@ -1098,7 +1220,7 @@ private struct EditTimelineBody: View {
         return near
     }
 
-    private func touchBegan(_ start: CGPoint, clips: [[LaneClip]]) {
+    private func touchBegan(_ start: CGPoint, clips: [EditLaneClips]) {
         gestureStart = start
         gestureLast = start
         gestureMoved = false
@@ -1123,7 +1245,7 @@ private struct EditTimelineBody: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
-    private func beginDrag(_ hit: (lane: Int, clip: LaneClip, zone: EditDragKind), longPress: Bool, clips: [[LaneClip]]) -> ClipDrag? {
+    private func beginDrag(_ hit: (lane: Int, clip: LaneClip, zone: EditDragKind), longPress: Bool, clips: [EditLaneClips]) -> ClipDrag? {
         let row = hit.clip.row
         let selected = model.selection.contains(row.id)
         guard selected || longPress || tool != .select else { return nil }
@@ -1157,7 +1279,7 @@ private struct EditTimelineBody: View {
         return ClipDrag(kind: kind, clip: row, neighbour: neighbour, targets: targets, lane: lanes[hit.lane].id)
     }
 
-    private func touchMoved(_ value: DragGesture.Value, height: CGFloat, width: CGFloat, clips: [[LaneClip]]) {
+    private func touchMoved(_ value: DragGesture.Value, height: CGFloat, width: CGFloat, clips: [EditLaneClips]) {
         guard let start = gestureStart, start.x >= headW, zoomStart == nil else { return }
         if scrubbing {
             scrollFrames = clampedScroll(scrubStart - value.translation.width / pxPerFrame, width: width)
@@ -1217,7 +1339,7 @@ private struct EditTimelineBody: View {
         }
     }
 
-    private func touchEnded(_ value: DragGesture.Value, clips: [[LaneClip]]) {
+    private func touchEnded(_ value: DragGesture.Value, clips: [EditLaneClips]) {
         longPress?.cancel(); longPress = nil
         defer { gestureStart = nil; drag = nil; scrubbing = false; gestureMoved = false }
         guard let start = gestureStart, start.x >= headW else { return }
@@ -1254,13 +1376,12 @@ private struct EditTimelineBody: View {
         }
     }
 
-    private func tap(_ p: CGPoint, clips: [[LaneClip]]) {
+    private func tap(_ p: CGPoint, clips: [EditLaneClips]) {
         let hit = hitClip(p, clips: clips)
         if tool == .razor {
             if let hit, !hit.clip.virtual {
                 var frame = Int64(frameAt(p.x).rounded())
-                // Cair em cima do cabeçote é quase sempre o que se queria.
-                if CGFloat(abs(frame - clock.frame)) * pxPerFrame < edge { frame = clock.frame }
+                if snap, CGFloat(abs(frame - clock.frame)) * pxPerFrame < edge { frame = clock.frame }
                 model.editTrackClip(TrackOp.razor, layer: hit.clip.row.id, frame: frame)
             }
             return
@@ -1293,7 +1414,7 @@ private struct EditLanesCanvas: View {
     @ObservedObject var clock: PlayheadClock
     let data: EditTimelineData
     let lanes: [EditTrackInfo]
-    let clips: [[LaneClip]]
+    let clips: [EditLaneClips]
     let drag: ClipDrag?
     let pxPerFrame: CGFloat
     let scrollFrames: CGFloat
@@ -1381,10 +1502,14 @@ private struct EditLanesCanvas: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let _ = thumbs.beginFrame(12)
-            let paints: [Paint] = lanes.indices.flatMap { i -> [Paint] in
+            let visible = visibleEditLanes(lanes.count, ruler: rulerH, laneHeight: laneH, gap: gap, scroll: scrollY, height: proxy.size.height)
+            let from = scrollFrames + (headW - centerX) / pxPerFrame
+            let to = scrollFrames + (width - centerX) / pxPerFrame
+            let paints: [Paint] = visible.flatMap { i -> [Paint] in
                 let top = rulerH + CGFloat(i) * (laneH + gap) - scrollY
-                guard top + laneH >= rulerH, top <= proxy.size.height else { return [] }
-                return clips[i].compactMap { clip -> Paint? in
+                // A dragged trim or roll may move an offscreen edge into view.
+                let candidates = drag == nil ? clips[i].candidates(from: from, to: to) : (clips[i].startIndex..<clips[i].endIndex)
+                return clips[i][candidates].compactMap { clip -> Paint? in
                     if let drag, drag.kind == .move, drag.clip.id == clip.row.id, !clip.virtual { return nil }
                     return paint(clip, lane: lanes[i], top: top, width: width)
                 }
@@ -1405,16 +1530,22 @@ private struct EditLanesCanvas: View {
     private func drawContent(_ context: inout GraphicsContext, size: CGSize, paints: [Paint], dragged: Paint?, firstAudio: Int?, playhead: Int64) {
         var lanesContext = context
         lanesContext.clip(to: Path(CGRect(x: headW, y: rulerH, width: size.width - headW, height: size.height - rulerH)))
-        for i in lanes.indices {
+        let visible = visibleEditLanes(lanes.count, ruler: rulerH, laneHeight: laneH, gap: gap, scroll: scrollY, height: size.height)
+        for i in visible {
             let top = rulerH + CGFloat(i) * (laneH + gap) - scrollY
             lanesContext.fill(Path(CGRect(x: headW, y: top, width: size.width - headW, height: laneH)), with: .color(EditPalette.lane))
             if i == firstAudio { lanesContext.fill(Path(CGRect(x: headW, y: top - 1.5, width: size.width - headW, height: 1.5)), with: .color(EditPalette.separator)) }
         }
         for paint in paints { drawClip(&lanesContext, paint, width: size.width) }
         // A marca de cada corte encostado.
-        for i in lanes.indices where !lanes[i].audio {
+        let fromFrame = scrollFrames + (headW - centerX) / pxPerFrame
+        let toFrame = scrollFrames + (size.width - centerX) / pxPerFrame
+        for i in visible where !lanes[i].audio {
             let top = rulerH + CGFloat(i) * (laneH + gap) - scrollY
-            for (a, b) in zip(clips[i], clips[i].dropFirst()) where a.row.endFrame == b.row.startFrame {
+            let clipLane = clips[i]
+            for index in clipLane.candidates(from: fromFrame, to: toFrame) where index + 1 < clipLane.endIndex {
+                let a = clipLane[index], b = clipLane[index + 1]
+                guard a.row.endFrame == b.row.startFrame else { continue }
                 let cx = xOf(CGFloat(a.row.endFrame))
                 guard cx > headW, cx < size.width else { continue }
                 let mid = top + laneH / 2, s: CGFloat = 3.5
@@ -1588,8 +1719,10 @@ struct EditCut: Identifiable {
 /// os tipos do motor (0 nenhuma … 5 girar), meio segundo de cada lado.
 private struct CutTransitionSheet: View {
     @EnvironmentObject private var model: AureaModel
+    @Environment(\.dismiss) private var dismiss
     let cut: EditCut
     @State private var current: UInt32 = 0
+    @State private var library = false
     private let keys = ["edit_transition_none", "edit_transition_dissolve", "edit_transition_slide_up",
                         "edit_transition_slide_left", "edit_transition_zoom", "edit_transition_spin"]
 
@@ -1614,11 +1747,22 @@ private struct CutTransitionSheet: View {
                     }
                 }
             }
+            Button { library = true } label: {
+                Text(AureaText.t("ae_transitions")).font(.aurea(size: 14, weight: .semibold))
+                    .foregroundStyle(AureaColors.accent).frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("edit.transition.library")
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(AureaColors.text)
         .background(AureaColors.editorPanel.ignoresSafeArea())
         .onAppear { current = model.engine.cutTransition(into: cut.incoming) }
+        .fullScreenCover(isPresented: $library) {
+            CutTransitionLibraryView(fixedCut: cut, onDismiss: { library = false }, onApply: {
+                library = false
+                dismiss()
+            }).environmentObject(model)
+        }
     }
 }
 

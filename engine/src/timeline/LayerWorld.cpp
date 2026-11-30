@@ -10,6 +10,7 @@
 #include "aurea/core/LayerSkew.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/Parameter.hpp"
+#include "aurea/effects/ShakeMotion.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/GridLayout.hpp"
 #include "aurea/timeline/Layer.hpp"
@@ -128,9 +129,13 @@ Mat4 layer_matrix_frac(const Layer& l, f64 local, f64 fps) noexcept {
     // Points" / "Trace Path", timeline/PathRig.hpp). Sem ligação nada muda.
     f32 followAngle = 0.0f;
     if (l.pathFollow.mode != PathFollow::kNone) (void)pathrig::follow_position(l, local, pos, &followAngle);
-    const Vec3 scale{s(TrackProperty::ScaleX, l.transform.scale.x) * an.scale.x,
-                     s(TrackProperty::ScaleY, l.transform.scale.y) * an.scale.y, 1.0f};
-    f32 rot = (s(TrackProperty::RotationZ, l.transform.rotation.z) + an.rotation.z) * kDeg2Rad + followAngle;
+    const auto motion = shake::null_motion(l, local, fps);
+    pos.x += motion.x;
+    pos.y += motion.y;
+    const Vec3 scale{s(TrackProperty::ScaleX, l.transform.scale.x) * an.scale.x * motion.scale,
+                     s(TrackProperty::ScaleY, l.transform.scale.y) * an.scale.y * motion.scale, 1.0f};
+    f32 rot = (s(TrackProperty::RotationZ, l.transform.rotation.z) + an.rotation.z + motion.rotation)
+            * kDeg2Rad + followAngle;
     // AE animation (v68): Auto-Orientar ao longo do caminho — o X da camada
     // segue a tangente do caminho de movimento (somado à rotação).
     if (l.autoOrient == 1) {
@@ -165,7 +170,11 @@ Mat4 layer_matrix_3d_frac(const Layer& l, f64 local, f64 fps, const Vec3* camera
     // Lote M: posição vinda de um caminho (o mesmo do 2D).
     f32 followAngle = 0.0f;
     if (l.pathFollow.mode != PathFollow::kNone) (void)pathrig::follow_position(l, local, pos, &followAngle);
-    Vec3 scale{s(TrackProperty::ScaleX, l.transform.scale.x) * an.scale.x, s(TrackProperty::ScaleY, l.transform.scale.y) * an.scale.y,
+    const auto motion = shake::null_motion(l, local, fps);
+    pos.x += motion.x;
+    pos.y += motion.y;
+    Vec3 scale{s(TrackProperty::ScaleX, l.transform.scale.x) * an.scale.x * motion.scale,
+               s(TrackProperty::ScaleY, l.transform.scale.y) * an.scale.y * motion.scale,
                s(TrackProperty::ScaleZ, l.transform.scale.z)};
     // A profundidade acompanha a largura (Z multiplica X) em tudo que não é
     // câmera/luz: os controles de escala da UI mexem só em X/Y. Sem isto,
@@ -174,7 +183,7 @@ Mat4 layer_matrix_3d_frac(const Layer& l, f64 local, f64 fps, const Vec3* camera
     if (l.kind != LayerKind::Camera && l.kind != LayerKind::Light) scale.z *= scale.x;
     const Vec3 rot{(s(TrackProperty::RotationX, l.transform.rotation.x) + an.rotation.x) * kDeg2Rad,
                    (s(TrackProperty::RotationY, l.transform.rotation.y) + an.rotation.y) * kDeg2Rad,
-                   (s(TrackProperty::RotationZ, l.transform.rotation.z) + an.rotation.z) * kDeg2Rad};
+                   (s(TrackProperty::RotationZ, l.transform.rotation.z) + an.rotation.z + motion.rotation) * kDeg2Rad};
     const Vec3 anchor{s(TrackProperty::AnchorX, l.transform.anchor.x), s(TrackProperty::AnchorY, l.transform.anchor.y),
                       s(TrackProperty::AnchorZ, l.transform.anchor.z)};
     const f32 kx = s(TrackProperty::SkewX, l.transform.skewX), ky = s(TrackProperty::SkewY, l.transform.skewY);

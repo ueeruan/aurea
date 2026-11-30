@@ -44,15 +44,12 @@ struct EditorView: View {
             let wide: Bool = !model.fullscreen && curveAllowsWide && EditorLayout.isWide(width, height)
             let layoutContent: SheetContent = floatingCurve ? SheetContent.dock : model.sheetContent
             let sideWidth = EditorLayout.wideSheetWidth(width)
-            let editingWorkspace: Bool = model.uiMode == AureaUiMode.edit
+            let editingWorkspace: Bool = model.usesEditingWorkspace
             let returnsToTextLayout: Bool = model.curveReturnPanel == AureaModel.PanelKind.textLayout
             let besideRoom: Bool = editingWorkspace ? width > height : wide
             let textLayoutBeside: Bool = floatingCurve && returnsToTextLayout && besideRoom
-            let besideWidth: CGFloat = editingWorkspace ? width * 0.48 : sideWidth
-            let inspectorWidth: CGFloat = textLayoutBeside ? besideWidth : 0
             let besidePanel: AureaModel.PanelKind? = textLayoutBeside ? AureaModel.PanelKind.textLayout : nil
-            let curveAlignment: Alignment = textLayoutBeside ? Alignment.bottomTrailing : Alignment.bottomLeading
-            let curveCardWidth: CGFloat = min(440, min(width * 0.62, width - inspectorWidth - 32))
+            let curveAlignment: Alignment = textLayoutBeside ? .bottomTrailing : .bottomLeading
             let aspect: CGFloat = model.compositionHeight > 0 ? CGFloat(model.compositionWidth) / CGFloat(model.compositionHeight) : 0
             // Fora da tela cheia o palco tem 8 pt de margem de cada lado.
             let sideMargin: CGFloat = model.fullscreen ? 0 : EditorLayout.previewSideMargin
@@ -195,19 +192,30 @@ struct EditorView: View {
                 }
             }
             .overlay(alignment: curveAlignment) {
-                if floatingCurve && !model.textModeActive {
-                    FloatingCurveCard(width: curveCardWidth)
-                        .padding(.trailing, inspectorWidth)
+                if floatingCurve && !editingWorkspace && !model.textModeActive {
+                    compositionCurveCard(width: width, height: height, wide: wide, metrics: metrics, beside: textLayoutBeside)
                 }
             }
             // Omega conteúdo (área 06, P0-3): os popups da barra de estilo do modo de texto.
             .overlay(alignment: .top) {
-                if !model.sceneEditor && model.uiMode != AureaUiMode.edit && !model.fullscreen {
+                if !model.sceneEditor && !model.usesEditingWorkspace && !model.fullscreen {
                     TextStylePopupLayer(top: wide ? EditorLayout.topBar : metrics.topBar)
                 }
             }
             .background(AureaColors.editorCanvas.ignoresSafeArea())
         }
+    }
+
+    private func compositionCurveCard(width: CGFloat, height: CGFloat, wide: Bool, metrics: EditorMetrics, beside: Bool) -> some View {
+        let room = wide ? EditorLayout.wideTimeline(height) : metrics.zone
+        let transport = wide ? EditorLayout.transport + EditorLayout.strip : metrics.transport
+        let aboveTransport = room < 212
+        let preview = wide ? height - EditorLayout.topBar - transport - room : metrics.preview
+        let widthLimit = min(width * 0.62, width - (wide ? EditorLayout.wideSheetWidth(width) : 0) - 32)
+        return FloatingCurveCard(maxWidth: widthLimit, maxHeight: (aboveTransport ? preview : room) - 32)
+            .padding(16)
+            .padding(.bottom, aboveTransport ? room + transport : 0)
+            .padding(.trailing, beside ? EditorLayout.wideSheetWidth(width) : 0)
     }
 
     var body: some View {
@@ -223,6 +231,7 @@ struct EditorView: View {
         .modifier(EditorPresentations102(model: model))
         // 1.0.8: Edição automática (AutoEditView.swift).
         .modifier(AutoEditPresentation(model: model))
+        .modifier(AreaDeepLightPresentation(model: model))
         // 0.4.6: o assistente de IA em tela cheia (AssistantView.swift).
         .background(Color.clear.fullScreenCover(isPresented: $model.assistantOpen) {
             // AureaMCP substitui o chat de IA; o chat antigo volta com AureaMcpFlags.legacyChat.
@@ -235,11 +244,12 @@ struct EditorView: View {
         // 0.5.4: texto 3D pedido sem o acesso (Text3DGate em AureaModel.addText3D): o paywall (assinatura do
         // Texto 3D ou AureaHyper; 16/11/2026).
         // (o sheet está em EditorPresentations102, no fim do arquivo)
-        .fullScreenCover(item: $model.effectSearch) { request in
+        .fullScreenCover(item: $model.effectSearch, onDismiss: { model.presentAreaDeepLightAfterCatalog() }) { request in
             // A tela "Adicionar efeito" (ou só a busca): EffectsBrowser.swift.
             EffectAddSheet(request: request, close: { model.effectSearch = nil })
                 .environmentObject(model)
         }
+        .modifier(CutTransitionLayerPresentation(model: model))
         // Omega conteúdo (área 06, P2-15): o navegador de fontes pedido pelas Opções de texto e pela UI Edição.
         .background(Color.clear.fullScreenCover(isPresented: $fontBrowser.open) {
             FontBrowserView(onPick: { f in
@@ -269,7 +279,7 @@ struct EditorView: View {
         }
         // Omega adicionar (área 08, P0-1): o adicionar é embutido acima da barra; só a
         // interface de Edição (sem a barra) segue com a janela.
-        .overlay { if model.showAddLayer && !model.sceneEditor && model.uiMode == AureaUiMode.edit { ShellAddCategoryDialog() } }
+        .overlay { if model.showAddLayer && !model.sceneEditor && model.usesEditingWorkspace { ShellAddCategoryDialog() } }
         // Omega adicionar (área 08, P1-1/P1-3/P0-6): os "Ver tudo" em tela cheia (um por fundo:
         // várias apresentações no mesmo nó o SwiftUI ignora).
         .background(Color.clear.fullScreenCover(isPresented: $model.omegaMediaBrowser) { MediaBrowserView().environmentObject(model) })
@@ -300,19 +310,21 @@ private struct FloatingTextEntry: View {
     }
 }
 
-private struct FloatingCurveCard: View {
-    let width: CGFloat
+struct FloatingCurveCard: View {
+    let maxWidth: CGFloat
+    let maxHeight: CGFloat
     var body: some View {
+        let width = min(440, max(0, maxWidth))
+        let height = max(0, min(width * 0.64, maxHeight))
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         CurvePanel()
-            .frame(width: width, height: width * 0.64)
+            .frame(width: width, height: height)
             .background(AureaColors.editorPanel, in: shape)
             .clipShape(shape)
             .overlay { shape.strokeBorder(AureaColors.panelFrameDivider).allowsHitTesting(false) }
             .shadow(color: .black.opacity(0.28), radius: 12, y: 4)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("curve.floating")
-            .padding(16)
     }
 }
 
@@ -551,7 +563,7 @@ private struct ModelOptimizePrompt: ViewModifier {
                 }.padding(.bottom, 10).padding(.horizontal, 8).frame(maxHeight: .infinity, alignment: .bottom)
             }
             // A Cena 3D mantém as ferramentas no dock contextual.
-            if !model.fullscreen && !model.rawPlayback && !model.sceneEditor && model.uiMode != AureaUiMode.edit, model.selection.count == 1, let id = model.primarySelection {
+            if !model.fullscreen && !model.rawPlayback && !model.sceneEditor && !model.usesEditingWorkspace, model.selection.count == 1, let id = model.primarySelection {
                 HStack(spacing: 6) {
                     let hasGizmo = !model.engine.gizmo(id, length: ShellStageGeometry.gizmoLength).isEmpty
                     if hasGizmo {
@@ -607,17 +619,17 @@ private struct ModelOptimizePrompt: ViewModifier {
             // "NN%" no canto sup-esq (o chip "250 %" saiu: o 100 % mora no número da
             // coluna de modos) e a coluna de modos presa à direita (P0-5).
             if !model.rawPlayback && !model.fullscreen && !model.sceneEditor {
-                if model.uiMode != AureaUiMode.edit {
+                if !model.usesEditingWorkspace {
                     CanvasZoomMode().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 // 0.4.1 (mockup "interface 03"): grade, modos de visão e zoom flutuando no canto sup-dir.
                 StageFloatPills().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
-                if model.uiMode != AureaUiMode.edit {
+                if !model.usesEditingWorkspace {
                     ViewModeColumn(width: ViewModeState.columnWidth(UIScreen.main.bounds.width))
                 }
             }
             // 0.4.6: o nome da vista do AE escolhida (Frente, Topo, Vista personalizada 1…).
-            if !model.rawPlayback && model.viewMode != 0 && !model.sceneEditor && model.uiMode != AureaUiMode.edit {
+            if !model.rawPlayback && model.viewMode != 0 && !model.sceneEditor && !model.usesEditingWorkspace {
                 Text(AureaModel.viewModeName(model.viewMode))
                     .font(.aurea(size: 11, weight: .semibold)).foregroundStyle(AureaColors.accent)
                     .padding(.horizontal, 8).padding(.vertical, 4)
@@ -1191,6 +1203,8 @@ struct ContextSheet: View {
                 TextPanelView(layout: true)
             case .animation:
                 AnimationPanelView()
+            case .motionSculpt:
+                MotionSculptView()
             }
             }
             .modifier(PanelEntrance(panel: panel, onAppear: false))
@@ -2343,7 +2357,7 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
             TransformView().environmentObject(model).presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $curve, onDismiss: { if model.panel == .curve { model.openPanel(.none) } }) {
-            CurvePanel().environmentObject(model).presentationDetents([.large])
+            NativeCurvePanel(showsPlayback: true).environmentObject(model).presentationDetents([.large])
         }
         .onChange(of: model.panel) { panel in if panel == .none { materials = false; curve = false } }
         .onChange(of: model.skeletonPanel) { on in if on { area = Self.skeletonArea; expanded = true } }
@@ -3980,6 +3994,10 @@ private struct EditorPresentations102: ViewModifier {
             // 0.5.4: Texto 3D pedido sem o acesso (Text3DGate em AureaModel.addText3D).
             .background(Color.clear.sheet(isPresented: $model.hyperLockedPrompt) {
                 PaywallSheet(item: PaidItem.text3D()) { model.hyperLockedPrompt = false }
+            })
+            // 1.1.1: Area Deep Light sem o AureaHyper (AureaModel.openAreaDeepLight).
+            .background(Color.clear.sheet(item: $model.hyperEffectPrompt) { item in
+                PaywallSheet(item: item) { model.hyperEffectPrompt = nil }
             })
             // Neural (IA) do Flow Retime sem o AureaHyper (EffectsView.choiceRow).
             .background(Color.clear.sheet(isPresented: $model.hyperOptionPrompt) {

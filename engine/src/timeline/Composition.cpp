@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <map>
 #include "aurea/core/Log.hpp"
 
 #if !defined(NDEBUG)
@@ -120,8 +122,6 @@ LayerId Composition::add_layer(LayerKind kind, std::string name) {
         return LayerId{};
     }
 
-    if (name.empty()) name = default_layer_noun(kind);
-
     Layer layer;
     layer.kind = kind;
     layer.name = std::move(name);
@@ -132,7 +132,6 @@ LayerId Composition::add_layer(LayerKind kind, std::string name) {
     layer.magneticTrack = editMode_ && !editTracksActive_;
     layer.start = FrameIndex{0};
     layer.end = duration_;
-    layer.zOrder = order_.size();
     // Um projeto aberto do disco pode trazer linhas com número acima do nosso
     // contador (o do arquivo é outra sessão). Sem este ajuste, um trecho novo
     // cairia numa linha que já existe e o ripple mexeria no vizinho errado.
@@ -174,9 +173,16 @@ LayerId Composition::add_layer(LayerKind kind, std::string name) {
         }
     }
 
+    return add_layer(std::move(layer));
+}
+
+LayerId Composition::add_layer(Layer&& layer) {
+    if (layers_.count() >= kMaxLayerCount) return {};
+    if (layer.name.empty()) layer.name = default_layer_noun(layer.kind);
+    // Appending leaves the draw indices of the preceding layers intact.
+    layer.zOrder = layer.drawIndex = order_.size();
     const LayerId id = layers_.create(std::move(layer));
     order_.push_back(id);
-    rebuild_draw_order();
     touch();
     return id;
 }
@@ -188,6 +194,10 @@ LayerId Composition::duplicate_layer(LayerId source, FrameIndex atTime) {
     if (layers_.count() >= kMaxLayerCount) return LayerId{};
 
     Layer copy = *src;   // cópia profunda: tracks, efeitos, máscaras, texto
+    // A single duplicate has no separate clips to own. Group copies and
+    // clipboard paste remap both sources when the complete cut is copied.
+    copy.cutOutgoing = {};
+    copy.cutIncoming = {};
     if (text::follows_source_name(*src)) copy.name = text::text_name_at(*src, atTime);
     else if (src->kind != LayerKind::Text) copy.name += " copia";
     // A duplicate/split is an independent layer, including its timeline row.
@@ -238,6 +248,8 @@ bool Composition::remove_layer(LayerId id) noexcept {
     // pendurado faria a avaliação de transform subir para uma layer morta.
     layers_.for_each([id](LayerId childId, Layer& child) {
         if (child.parent == id) child.parent = LayerId{};
+        if (child.cutOutgoing == id) child.cutOutgoing = {};
+        if (child.cutIncoming == id) child.cutIncoming = {};
         (void)childId;
     });
 
@@ -357,6 +369,9 @@ void Composition::retime(f64 fps, const EffectRegistry* effects, bool coverEnds)
         const auto frames = [k](u32 f) { return f ? std::max<u32>(1, static_cast<u32>(std::llround(f * k))) : 0u; };
         l.transitionInFrames = frames(l.transitionInFrames);
         l.transitionOutFrames = frames(l.transitionOutFrames);
+        l.cutFrames = frames(l.cutFrames);
+        l.cutInFrames = frames(l.cutInFrames);
+        l.cutOutFrames = frames(l.cutOutFrames);
         l.echoDelay = static_cast<f32>(l.echoDelay * k);
         l.rgbDelay = static_cast<f32>(l.rgbDelay * k);
         if (effects) {
@@ -479,13 +494,34 @@ bool Composition::arrange_edit_tracks() {
     for (const bool audio : {false, true}) {
         while (kind_count(audio) < kMinPerKind) { (void)add_edit_track(audio); changed = true; }
     }
-    struct Span { i64 start, end; };
-    std::unordered_map<u32, std::vector<Span>> taken;
+    // A track can contain thousands of disjoint cuts. Keep the union of its
+    // occupied half-open intervals so finding room only visits the neighbor.
+    std::unordered_map<u32, std::map<i64, i64>> taken;
     const auto fits = [&](u32 track, const Layer& l) {
         const auto found = taken.find(track);
-        if (found == taken.end()) return true;
-        for (const Span& s : found->second) if (l.start.value < s.end && l.end.value > s.start) return false;
-        return true;
+        if (found == taken.end() || l.end.value <= l.start.value) return true;
+        const auto& ranges = found->second;
+        const auto next = ranges.lower_bound(l.end.value);
+        return next == ranges.begin() || std::prev(next)->second <= l.start.value;
+    };
+    const auto occupy = [&](u32 track, const Layer& l) {
+        i64 start = l.start.value, end = l.end.value;
+        if (end <= start) return;
+        auto& ranges = taken[track];
+        auto next = ranges.lower_bound(start);
+        if (next != ranges.begin()) {
+            const auto prev = std::prev(next);
+            if (prev->second >= start) {
+                start = prev->first;
+                end = std::max(end, prev->second);
+                next = ranges.erase(prev);
+            }
+        }
+        while (next != ranges.end() && next->first <= end) {
+            end = std::max(end, next->second);
+            next = ranges.erase(next);
+        }
+        ranges.emplace_hint(next, start, end);
     };
     std::vector<LayerId> strays;
     for (u32 i = 0; i < order_.size(); ++i) {
@@ -493,7 +529,7 @@ bool Composition::arrange_edit_tracks() {
         const Layer* l = layers_.get(id);
         if (!l) continue;
         const EditTrack* t = edit_track(l->trackId);
-        if (t && t->audio == (l->kind == LayerKind::Audio) && fits(t->id, *l)) taken[t->id].push_back({l->start.value, l->end.value});
+        if (t && t->audio == (l->kind == LayerKind::Audio) && fits(t->id, *l)) occupy(t->id, *l);
         else strays.push_back(id);
     }
     std::unordered_map<u32, u32> adopted;
@@ -522,7 +558,7 @@ bool Composition::arrange_edit_tracks() {
             else for (const EditTrack& t : editTracks_) if (t.audio == audio) chosen = t.id;
         }
         l->trackId = chosen;
-        taken[chosen].push_back({l->start.value, l->end.value});
+        occupy(chosen, *l);
         if (oldLine != 0) adopted[oldLine] = chosen;
         changed = true;
     }

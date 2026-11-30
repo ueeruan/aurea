@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1: Mostrar toques (Configurações › Geral). -->
+<resources>
+    <string name="settings_group_screen">Экран</string>
+    <string name="settings_show_touches">Показывать касания</string>
+    <string name="settings_show_touches_note">В месте касания пальца появляется точка. Удобно для записи экрана и обучающих видео.</string>
+</resources>

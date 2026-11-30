@@ -196,8 +196,10 @@ public:
         kSharpen, kConnections, kVhs, kDestruction, kLumaModulation, kFrequency, kPhase, kLightness,
         kQuantize, kTapeErrors, kTapeStart, kTapeEnd, kTapeProbability, kTapeFade, kTapeGamma,
         kThickDistortion, kFineDistortion, kDistortionSpeed, kRollSpeed, kLowPassIn, kLowPassOut,
-        kPhaseShift, kPhaseOffset, kSVideo, kChromaVerticalBlend, kSharpenEnabled, kScanlineBlur, kCount
+        kPhaseShift, kPhaseOffset, kSVideo, kChromaVerticalBlend, kSharpenEnabled, kScanlineBlur,
+        kIntensity, kCount
     };
+    static_assert(kCount == 36);
 
     const EffectInfo& info() const noexcept override {
         static const EffectInfo info{effect_keys::kSignalReference, "Signal", "Glitch", EffectClass::Global};
@@ -242,12 +244,14 @@ public:
         p.add_bool("chroma_vertical_blend", "Chroma vertical blend", true);
         p.add_bool("sharpen_enabled", "Sharpen On/Off", true);
         p.add_float("scanline_blur", "Scanlines blur", 1.5f, 0, 100);
+        p.add_float("intensity", "Intensity", 100, 0, 100, kParamAnimatable | kParamPercent, "%");
         p.add_section_range("luma", "Luma modulation", kFrequency, kTapeGamma, kLumaModulation, false);
         p.add_section_range("distortion", "TV distortion", kThickDistortion, kRollSpeed, kInvalidIndex, false);
         p.add_section_range("experimental", "Experimental parameters", kLowPassIn, kScanlineBlur, kInvalidIndex, false);
     }
 
     bool needs_full_input() const noexcept override { return true; }
+    bool is_identity(const EffectEval& e) const noexcept override { return e.f(kIntensity) <= 0.0f; }
 
     void pipelines(std::vector<PipelineKey>& pipelines, SurfaceFormat work) const override {
         pipelines.push_back(PipelineKey::fullscreen(ShaderId::effects_signal_reference_frag, SurfaceFormat::RGBA32F));

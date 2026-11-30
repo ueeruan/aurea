@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curve_repeat_easing_button">ईज़िंग · %1$d×</string>
+    <string name="curve_repeat_easing_title">चक्र की ईज़िंग</string>
+    <string name="curve_repeat_ease_in">शुरुआत</string>
+    <string name="curve_repeat_ease_out">अंत</string>
+</resources>

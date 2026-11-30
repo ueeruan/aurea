@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <unordered_set>
 
 namespace aurea {
 namespace {
@@ -136,13 +137,12 @@ std::vector<AssetId> Project::unreferenced_assets() const {
     timeline_.for_each_composition([&](CompositionId, const Composition& comp) {
         collect_composition_assets(comp, used);
     });
+    const auto byId = [](AssetId a, AssetId b) { return a.pack() < b.pack(); };
+    std::sort(used.begin(), used.end(), byId);
 
     std::vector<AssetId> result;
     assets_.for_each([&](AssetId id, const Asset&) {
-        for (AssetId u : used) {
-            if (u == id) return;
-        }
-        result.push_back(id);
+        if (!std::binary_search(used.begin(), used.end(), id, byId)) result.push_back(id);
     });
     return result;
 }
@@ -162,8 +162,10 @@ std::vector<AssetId> Project::assets_reachable_from(CompositionId root) const {
         });
     }
     std::vector<AssetId> result;
+    std::unordered_set<u64> seen;
+    seen.reserve(std::min<usize>(used.size(), assets_.count()));
     for (AssetId u : used)
-        if (assets_.contains(u) && std::find(result.begin(), result.end(), u) == result.end()) result.push_back(u);
+        if (assets_.contains(u) && seen.insert(u.pack()).second) result.push_back(u);
     return result;
 }
 

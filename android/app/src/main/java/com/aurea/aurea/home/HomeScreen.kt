@@ -52,10 +52,8 @@ import com.aurea.aurea.ui.theme.*
 import kotlinx.coroutines.launch
 
 /**
- * A HOME (Omega 0.3.2, área 01): barra superior de 57 dp (☰ · AUREA · ✦ ·
- * avatar), as abas Início (Comunidade) · Perfil · [+] · Projetos · Presets no
- * dock de 72 dp e a gaveta de ajustes. Selecionando projetos, o cabeçalho de
- * seleção cobre a barra superior e a barra de seleção cobre o dock.
+ * A Home reúne Início, Comunidade, criar e Projetos no dock de 72 dp.
+ * Selecionando projetos, os controles da seleção substituem as barras.
  *
  * Clara no Omega (D6): pinta só com os papéis claros e os da Home.
  */
@@ -128,7 +126,7 @@ fun HomeScreen(store: EditorStore) {
             val drawerTitle = stringResource(R.string.home_title_settings)
             ModalDrawerSheet(
                 // O leitor de tela anuncia "Ajustes" ao abrir (P0-3).
-                modifier = Modifier.width(minOf(OmegaHomeDims.Drawer, screenWidth * 0.85f)).testTag("home.drawer")
+                modifier = Modifier.width(minOf(416.dp, screenWidth * 0.92f)).testTag("home.drawer")
                     .semantics { paneTitle = drawerTitle },
                 drawerShape = RectangleShape,
                 drawerContainerColor = AureaColors.HomeDrawer,
@@ -137,6 +135,7 @@ fun HomeScreen(store: EditorStore) {
                 if (drawer.isOpen || drawer.targetValue == DrawerValue.Open) SettingsDrawer(
                     store = store,
                     vm = vm,
+                    onClose = closeDrawer,
                     onImportMedia = {
                         closeDrawer()
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
@@ -221,9 +220,6 @@ fun HomeScreen(store: EditorStore) {
                     HomeViewModel.COMMUNITY_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, false, onSignIn = ::signIn)
                     HomeViewModel.MURAL_TAB -> com.aurea.aurea.community.MuralScreen(store, conta) { vm.selectTab(HomeViewModel.HOME_TAB) }
                     HomeViewModel.PROFILE_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, true)
-                    HomeViewModel.PRESETS_TAB -> PresetsTab(store)
-                    HomeViewModel.MODELS_TAB -> ModelLibrary(stringResource(R.string.model_shop_create),
-                        onUse = { id, name -> vm.createFromLibraryModel(store, id, name) })
                     else -> ProjectsTab(store, vm, projects, dialogs, openProject)
                 }
             }
@@ -377,38 +373,32 @@ internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Un
     ) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(AureaColors.LightDivider))
         Row(
-            Modifier.fillMaxWidth().height(OmegaHomeDims.Dock).padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
+            Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxWidth()
+                .height(OmegaHomeDims.Dock).padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Home nova: o "A" do Aurea é o Início; a Comunidade tem aba própria e o Perfil
-            // abre pelo avatar da barra de cima.
             DockLogoTab(stringResource(R.string.home_tab_start), selected == HomeViewModel.HOME_TAB, "home.start") {
                 onSelect(HomeViewModel.HOME_TAB)
             }
             DockTab(CupertinoGlyph.Person3, CupertinoGlyph.Person3Fill, stringResource(R.string.social_community),
                 selected == HomeViewModel.COMMUNITY_TAB, "home.community") { onSelect(HomeViewModel.COMMUNITY_TAB) }
-            val createLabel = stringResource(R.string.home_new_project)
-            Box(
-                Modifier
-                    .padding(horizontal = 4.dp)
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(AureaColors.Accent)
-                    .testTag("home.create")
-                    .semantics { contentDescription = createLabel }
-                    .clickable(role = Role.Button, onClick = onCreate),
-                contentAlignment = Alignment.Center,
-            ) {
-                CupertinoIcon(CupertinoGlyph.Plus, 30.dp, AureaColors.OnAccent)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                val createLabel = stringResource(R.string.home_new_project)
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(AureaColors.Accent)
+                        .testTag("home.create")
+                        .semantics { contentDescription = createLabel }
+                        .clickable(role = Role.Button, onClick = onCreate),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CupertinoIcon(CupertinoGlyph.Plus, 30.dp, AureaColors.OnAccent)
+                }
             }
             DockTab(CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, stringResource(R.string.home_tab_projects),
                 selected == HomeViewModel.PROJECTS_TAB, "home.projects") { onSelect(HomeViewModel.PROJECTS_TAB) }
-            DockTab(CupertinoGlyph.WandStars, CupertinoGlyph.WandStars, stringResource(R.string.home_presets_short),
-                selected == HomeViewModel.PRESETS_TAB, "home.presets") { onSelect(HomeViewModel.PRESETS_TAB) }
-            DockTab(CupertinoGlyph.Cube, CupertinoGlyph.Cube, stringResource(R.string.model_shop_tab),
-                selected == HomeViewModel.MODELS_TAB, "home.models") { onSelect(HomeViewModel.MODELS_TAB) }
-            // 0.3.4 plugins: a aba dos plugins (nome e ícone do plugin quando há uma só).
             pluginTab?.let { (label, glyph) ->
                 DockTab(glyph, glyph, label, selected == com.aurea.aurea.effects.PLUGIN_HOME_TAB, "home.pluginsTab") {
                     onSelect(com.aurea.aurea.effects.PLUGIN_HOME_TAB)
@@ -430,7 +420,6 @@ private fun RowScope.DockLogoTab(label: String, active: Boolean, tag: String, on
     Column(
         Modifier
             .weight(1f)
-            .widthIn(max = 158.dp)
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (active) AureaColors.AccentDim else Color.Transparent)
@@ -457,7 +446,6 @@ private fun RowScope.DockTab(icon: Char, iconOn: Char, label: String, active: Bo
     Column(
         Modifier
             .weight(1f)
-            .widthIn(max = 158.dp)
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (active) AureaColors.AccentDim else Color.Transparent)

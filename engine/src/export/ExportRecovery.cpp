@@ -51,17 +51,19 @@ bool unsupported_uri(const std::string& p) noexcept {
     return colon != std::string::npos && (slash == std::string::npos || colon < slash) && !(colon == 1 && p.size() > 2 &&
         ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')));
 }
-/// `index` (opcional): os caminhos já listados, para não procurar na lista
-/// inteira a cada quadro de uma sequência.
-Status add_path(Package& package, std::string& path, const PathResolver& resolve, bool allowUri = false,
-                std::unordered_set<std::string>* index = nullptr) {
+struct PathIndex {
+    std::unordered_set<std::string> files;
+    std::unordered_set<std::string> uris;
+};
+
+Status add_path(Package& package, PathIndex& index, std::string& path, const PathResolver& resolve,
+                bool allowUri = false) {
     if (path.empty()) return OkStatus;
     std::string real = resolve ? resolve(path) : path;
     // Sem recuperação (0.2.4, C3): a plataforma valida a URI e a devolve como
     // está; o decoder a abre pelo fd. Não vira dependência verificada.
     if (allowUri && !real.empty() && real.rfind("file://", 0) != 0 && unsupported_uri(real)) {
-        if (std::find(package.uriSources.begin(), package.uriSources.end(), real) == package.uriSources.end())
-            package.uriSources.push_back(real);
+        if (index.uris.insert(real).second) package.uriSources.push_back(real);
         path = std::move(real);
         return OkStatus;
     }
@@ -94,14 +96,11 @@ Status add_path(Package& package, std::string& path, const PathResolver& resolve
     auto absolute = std::filesystem::absolute(std::filesystem::u8path(real), ec).lexically_normal();
     if (ec) return Errc::IoError;
     path = utf8(absolute);
-    if (path.size() > kMaxPathBytes || package.dependencies.size() >= kMaxDependencies)
-        return Errc::BudgetExceeded;
-    if (index) {
-        if (index->insert(path).second) package.dependencies.push_back({path, 0, 0});
-        return OkStatus;
-    }
-    if (std::none_of(package.dependencies.begin(), package.dependencies.end(), [&](const Dependency& d) { return d.path == path; }))
+    if (path.size() > kMaxPathBytes) return Errc::BudgetExceeded;
+    if (index.files.insert(path).second) {
+        if (package.dependencies.size() >= kMaxDependencies) return Errc::BudgetExceeded;
         package.dependencies.push_back({path, 0, 0});
+    }
     return OkStatus;
 }
 /// Hash do conteúdo inteiro, em fluxo: quatro faixas FNV-1a independentes
@@ -174,7 +173,7 @@ Status fingerprint(const std::string& path, Dependency& out, const std::atomic<b
 
 // cgltf parses only the bounded JSON chunk here, never the model's binary
 // payload. External image and buffer URIs must be fingerprinted too.
-Status add_gltf_dependencies(Package& package, const std::string& source) {
+Status add_gltf_dependencies(Package& package, PathIndex& index, const std::string& source) {
     const auto file = std::filesystem::u8path(source);
     std::string ext = utf8(file.extension());
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -212,7 +211,7 @@ Status add_gltf_dependencies(Package& package, const std::string& source) {
         decoded.resize(cgltf_decode_uri(decoded.data()));
         if (decoded.empty() || unsupported_uri(decoded)) return Errc::NotSupported;
         auto path = utf8(file.parent_path() / std::filesystem::u8path(decoded));
-        return add_path(package, path, {});
+        return add_path(package, index, path, {});
     };
     for (usize i = 0; i < data->buffers_count; ++i) if (const Status s = addUri(data->buffers[i].uri); !s.ok()) return s;
     for (usize i = 0; i < data->images_count; ++i) if (const Status s = addUri(data->images[i].uri); !s.ok()) return s;
@@ -302,27 +301,34 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
         // de midia substituida derrubava todo export com erro 18. Os demais
         // ficam no snapshot com o caminho intacto, sem passar pelo resolvedor.
         const auto reachable = copy->assets_reachable_from(composition);
-        const auto reaches = [&](AssetId id) { return std::find(reachable.begin(), reachable.end(), id) != reachable.end(); };
-        std::vector<CompositionId> compositions, pendingComps{composition};
+        std::unordered_set<u64> reachableIds;
+        reachableIds.reserve(reachable.size());
+        for (const AssetId id : reachable) reachableIds.insert(id.pack());
+        std::unordered_set<u64> retainedImageIds;
+        if (retainedImages) retainedImageIds.insert(retainedImages->begin(), retainedImages->end());
+        std::unordered_set<u64> compositions;
+        std::vector<CompositionId> pendingComps{composition};
         while (!pendingComps.empty()) {
             const CompositionId id = pendingComps.back(); pendingComps.pop_back();
-            if (std::find(compositions.begin(), compositions.end(), id) != compositions.end()) continue;
+            if (!compositions.insert(id.pack()).second) continue;
             const Composition* comp = copy->timeline().composition(id);
             if (!comp) continue;
-            compositions.push_back(id);
             comp->layers().for_each([&](LayerId, const Layer& l) {
                 if (l.kind == LayerKind::Composition && l.nested.composition.valid()) pendingComps.push_back(l.nested.composition);
             });
         }
+        PathIndex pathIndex;
+        const auto trackPath = [&](std::string& path, bool allowUri = false) {
+            return add_path(candidate, pathIndex, path, resolve, allowUri);
+        };
         Status status;
         copy->for_each_asset([&](AssetId id, Asset& asset) {
             if (!status.ok()) return;
             asset.proxyPath.clear(); // Final export always resolves the original.
-            if (!reaches(id)) return;
+            if (!reachableIds.contains(id.pack())) return;
             // Imagem com os pixels ja retidos pelo export: o render nao abre o
             // arquivo, entao uma URI que expirou nao precisa ser lida de novo.
-            if (!requirePersistentSources && retainedImages && asset.kind == AssetKind::Image &&
-                std::find(retainedImages->begin(), retainedImages->end(), id.pack()) != retainedImages->end()) return;
+            if (!requirePersistentSources && asset.kind == AssetKind::Image && retainedImageIds.contains(id.pack())) return;
             scene3d::Text3DSpec text;
             scene3d::Shape3DSpec shape;
             scene3d::Image3DSpec image3d;
@@ -330,12 +336,10 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
             if (decode_image_sequence(asset.sourcePath, sequence)) {
                 // Sequência de imagens: cada quadro presente é uma dependência,
                 // e a receita congelada aponta para a pasta já resolvida.
-                std::unordered_set<std::string> index;
-                for (const Dependency& d : candidate.dependencies) index.insert(d.path);
                 std::string folder;
                 for (i64 n : sequence.present_numbers()) {
                     std::string path = sequence.directory + "/" + sequence.file_name(n);
-                    status = add_path(candidate, path, resolve, false, &index);
+                    status = trackPath(path);
                     if (!status.ok()) return;
                     if (folder.empty()) folder = utf8(std::filesystem::u8path(path).parent_path());
                 }
@@ -346,39 +350,39 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
                     text.fontPath = font->source_path();
                     TextData data; data.content = text.content;
                     for (auto path : aurea::text::source_dependencies(*font, data)) {
-                        status = add_path(candidate, path, resolve); if (!status.ok()) return;
+                        status = trackPath(path); if (!status.ok()) return;
                     }
-                    status = add_path(candidate, text.fontPath, resolve);
+                    status = trackPath(text.fontPath);
                 }
                 // Fonte nao resolvida: o render usa a de reserva (como na previa);
                 // antes isto derrubava o export inteiro com "midia nao pode ser lida".
-                if (status.ok()) status = add_path(candidate, text.texturePath, resolve);
+                if (status.ok()) status = trackPath(text.texturePath);
                 asset.sourcePath = scene3d::encode_text3d(text);
             } else if (scene3d::decode_shape3d(asset.sourcePath, shape)) {
-                for (auto& part : shape.parts) { status = add_path(candidate, part.image, resolve); if (!status.ok()) break; }
+                for (auto& part : shape.parts) { status = trackPath(part.image); if (!status.ok()) break; }
                 asset.sourcePath = scene3d::encode_shape3d(shape);
             } else if (scene3d::decode_image3d(asset.sourcePath, image3d)) {
-                status = add_path(candidate, image3d.imagePath, resolve);
+                status = trackPath(image3d.imagePath);
                 asset.sourcePath = scene3d::encode_image3d(image3d);
             } else if (!asset.sourcePath.empty()) {
-                status = add_path(candidate, asset.sourcePath, resolve, !requirePersistentSources);
+                status = trackPath(asset.sourcePath, !requirePersistentSources);
                 if (status.ok() && requirePersistentSources && asset.kind == AssetKind::Model3D)
-                    status = add_gltf_dependencies(candidate, asset.sourcePath);
+                    status = add_gltf_dependencies(candidate, pathIndex, asset.sourcePath);
             } else if (requirePersistentSources && (asset.kind == AssetKind::Image || asset.kind == AssetKind::Video || asset.kind == AssetKind::Audio || asset.kind == AssetKind::Model3D)) {
                 status = Status{Errc::NotSupported, "fonte apenas em memoria nao pode ser recuperada apos fechar o app"};
             }
         });
         if (!status.ok()) return status;
         copy->timeline().for_each_composition([&](CompositionId compId, Composition& comp) {
-            if (std::find(compositions.begin(), compositions.end(), compId) == compositions.end()) return;
+            if (!compositions.contains(compId.pack())) return;
             comp.layers().for_each([&](LayerId, Layer& layer) {
                 if (!status.ok() || layer.kind != LayerKind::Text) return;
                 if (const auto font = text::FontManager::instance().font_for(layer.text)) {
                     layer.text.fontPath = font->source_path();
                     for (auto path : text::source_dependencies(*font, layer.text)) {
-                        status = add_path(candidate, path, resolve); if (!status.ok()) return;
+                        status = trackPath(path); if (!status.ok()) return;
                     }
-                    status = add_path(candidate, layer.text.fontPath, resolve);
+                    status = trackPath(layer.text.fontPath);
                 }   // sem fonte resolvida: a de reserva, igual a previa
             });
         });

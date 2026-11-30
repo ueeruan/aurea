@@ -93,6 +93,10 @@ if (pedeBundleRelease && releaseComChaveDeDebug && !permitirAssinaturaDeDebug) {
 // trocar o pacote depois. O APK de sideload continua com.aurea.aurea: no
 // aparelho são dois apps distintos, cada um com seus projetos.
 val aureaApplicationId = if (aureaStore == "play") "com.aurea.editor" else "com.aurea.aurea"
+val aureaBetaMigration = providers.gradleProperty("aureaBetaMigration").map(String::toBooleanStrict).getOrElse(false)
+require(!aureaBetaMigration || aureaStore != "play") {
+    "Beta migration is only available in the direct APK."
+}
 
 // Uma ABI por build. `--split-per-abi` produz um APK por arquitetura com um
 // nome que não bate com o que a loja espera; aqui o filtro é explícito e o APK
@@ -111,6 +115,7 @@ android {
     // The same licensed Roboto used by iOS; Samsung system font paths vary.
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/fonts")
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/model-library")
+    sourceSets.getByName("main").assets.srcDir("../../engine/assets/transitions")
     namespace = "com.aurea.aurea"
     compileSdk = 36
     ndkVersion = "28.2.13676358"
@@ -128,8 +133,8 @@ android {
         // duas — trocar de piso é consequência da arquitetura nova.
         minSdk = 26
         targetSdk = 36
-        versionCode = 2236
-        versionName = "1.1.0"
+        versionCode = 2237
+        versionName = "1.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -141,6 +146,7 @@ android {
             "\"${project.findProperty("aureaDiscoveryRepo") ?: "ueeruan/aurea"}\"",
         )
         buildConfigField("boolean", "PLAY_STORE", (aureaStore == "play").toString())
+        buildConfigField("boolean", "AUREA_BETA_MIGRATION", aureaBetaMigration.toString())
         // 0.4.1: login com Google pelo Firebase Auth. Os valores (públicos: id do projeto,
         // id do app, chave de API e o id de cliente Web do OAuth) vêm de
         // android/firebase.properties; sem o arquivo o botão do Google não aparece.
@@ -297,6 +303,8 @@ android {
         // A identidade da marca é referenciada por nome de recurso em vários
         // pontos; o encolhimento por nome de arquivo quebraria a splash.
         noCompress += listOf("aurea")
+        // Visible transition cards read individual frame atlases from the APK.
+        noCompress += "jpgpack"
         // pt-BR (padrão), inglês, espanhol, russo, indonésio ("in" é o código
         // antigo que o Android ainda usa para o indonésio) e árabe (RTL; o que
         // não espelha está em `ui/i18n/Ltr.kt`). O hindi fica no repositório,
@@ -382,9 +390,29 @@ val stageOssLicenses = tasks.register<Sync>("stageOssLicenses") {
     }
 }
 android.sourceSets.getByName("main").assets.srcDir(ossLicenseAssets.get().asFile)
+val pluginGuideAssets = layout.buildDirectory.dir("generated/assets/plugin-guide")
+val pluginGuideSource = rootProject.file("../docs/plugins")
+val pluginGuideArchive = layout.buildDirectory.file("generated/plugin-guide/Aurea-Plugin-3.1.zip")
+val buildPluginGuideArchive = tasks.register<Exec>("buildPluginGuideArchive") {
+    inputs.files(fileTree(pluginGuideSource) {
+        include("*.md", "tools/*.py", "examples/**")
+        exclude("**/*.aureaplugin", "**/__pycache__/**")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(pluginGuideArchive)
+    commandLine(
+        ffmpegPython, "-B", File(pluginGuideSource, "tools/build_sdk.py").absolutePath,
+        "--output", pluginGuideArchive.get().asFile.absolutePath,
+    )
+}
+val stagePluginGuide = tasks.register<Sync>("stagePluginGuide") {
+    from(pluginGuideSource) { include("Pluginv3.1.md", "README.en.md") }
+    from(buildPluginGuideArchive)
+    into(pluginGuideAssets.map { it.dir("plugin-guide") })
+}
+android.sourceSets.getByName("main").assets.srcDir(pluginGuideAssets.get().asFile)
 tasks.configureEach {
     if (name.startsWith("configureCMake") || name.startsWith("buildCMake")) dependsOn(ffmpegPrepareTasks)
-    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(stageNativeExportLicenses, stageOssLicenses)
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(stageNativeExportLicenses, stageOssLicenses, stagePluginGuide)
 }
 
 dependencies {

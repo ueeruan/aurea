@@ -47,14 +47,22 @@ struct CurveEase: Equatable {
     var isParametric: Bool { interpolation == 7 || interpolation == 8 || interpolation == 10 || isCycle }
     /// 0.4.6: Degraus (9), Repetir (11), Vai e volta (12), Onda (13), Aleatório (14)
     /// — `ease_cycle_curve` (core/Math.hpp; CurvePanel.kt `cycleCurve`).
-    var isCycle: Bool { interpolation == 9 || (11...14).contains(interpolation) }
+    var isCycle: Bool { interpolation == 9 || (11...15).contains(interpolation) }
+    var cyclicCount: Int { interpolation == 15 && marked ? min(8, max(0, curveRoundHalfUp(x1 * 8))) : 3 }
+    func cyclic(_ count: Int? = nil) -> CurveEase {
+        CurveEase(interpolation: 15, x1: Float(min(8, max(0, count ?? cyclicCount))) / 8, y1: 0, x2: 0, y2: Self.paramMarker)
+    }
     var stepsCount: Int { interpolation == 9 && marked ? 2 + min(30, max(0, curveRoundHalfUp(x1 * 30))) : 4 }
     func steps(_ count: Int) -> CurveEase {
         CurveEase(interpolation: 9, x1: Float(min(32, max(2, count)) - 2) / 30, y1: 0, x2: 0, y2: CurveEase.paramMarker)
     }
     var repeatCount: Int { interpolation == 11 && marked ? 1 + min(15, max(0, curveRoundHalfUp(x1 * 15))) : 3 }
-    func repeating(_ count: Int) -> CurveEase {
-        CurveEase(interpolation: 11, x1: Float(min(16, max(1, count)) - 1) / 15, y1: 0, x2: 0, y2: CurveEase.paramMarker)
+    var repeatEaseIn: Float { interpolation == 11 && marked ? min(1, max(0, y1)) : 0 }
+    var repeatEaseOut: Float { interpolation == 11 && marked ? min(1, max(0, x2)) : 0 }
+    func repeating(_ count: Int, easeIn: Float? = nil, easeOut: Float? = nil) -> CurveEase {
+        CurveEase(interpolation: 11, x1: Float(min(16, max(1, count)) - 1) / 15,
+                  y1: min(1, max(0, easeIn ?? repeatEaseIn)), x2: min(1, max(0, easeOut ?? repeatEaseOut)),
+                  y2: Self.paramMarker)
     }
     var pingPongTurns: Int { interpolation == 12 && marked ? 2 * min(8, max(0, curveRoundHalfUp(x1 * 8))) + 1 : 3 }
     func pingPong(_ turns: Int) -> CurveEase {
@@ -133,6 +141,7 @@ struct CurveEase: Equatable {
         case 12: let e = pingPong(pingPongTurns); return curveCycle(12, t, e.x1, e.y1, e.x2)
         case 13: let e = wave(); return curveCycle(13, t, e.x1, e.y1, e.x2)
         case 14: let e = random(); return curveCycle(14, t, e.x1, e.y1, e.x2)
+        case 15: let e = cyclic(); return curveCycle(15, t, e.x1, e.y1, e.x2)
         case 10: return marked ? curveOvershoot(t, amount: x1, reverse: x2 < 0.5) : curveOvershoot(t, amount: CurveEase.overshootDefaultAmount, reverse: false)
         default:
             // `keyframe_ease` (Curve.hpp): a força repete a MESMA bézier sobre o resultado.
@@ -200,6 +209,7 @@ struct CurveEase: Equatable {
         case 12: key = "curve_type_pingpong"
         case 13: key = "curve_type_wave"
         case 14: key = "curve_type_random"
+        case 15: key = "curve_type_cyclic"
         default: key = "pn_ease_bezier_custom"
         }
         return AureaText.t(key)
@@ -363,6 +373,7 @@ extension CurveEase {
         case 9: return Float(stepsCount - 2) / 30
         case 11: return Float(repeatCount - 1) / 15
         case 12: return Float((pingPongTurns - 1) / 2) / 8
+        case 15: return Float(cyclicCount) / 8
         case 13: return Float(waveCycles - 1) / 15
         case 14: return Float(randomSteps - 2) / 30
         default: return 0
@@ -386,6 +397,7 @@ extension CurveEase {
         case 9: return steps(2 + Int((x * 30).rounded()))
         case 11: return repeating(1 + Int((x * 15).rounded()))
         case 12: return pingPong(2 * Int((x * 8).rounded()) + 1)
+        case 15: return cyclic(curveRoundHalfUp(x * 8))
         case 13: return wave(cycles: 1 + Int((x * 15).rounded()), amplitude: y)
         case 14: return random(steps: 2 + Int((x * 30).rounded()), smooth: y)
         default: return self
@@ -415,7 +427,9 @@ func curveCycle(_ kind: Int, _ t: Float, _ a: Float, _ b: Float, _ c: Float) -> 
         return floor(t * n) / n
     case 11:
         let p = t * Float(1 + min(15, max(0, curveRoundHalfUp(a * 15))))
-        return p - floor(p)
+        let u = p - floor(p)
+        let remaining = 1 - u
+        return u + u * remaining * (min(1, max(0, c)) * u - min(1, max(0, b)) * remaining)
     case 12:
         let h = 2 * min(8, max(0, curveRoundHalfUp(a * 8))) + 1
         let p = t * Float(h); let k = Int(floor(p)); let f = p - Float(k)
@@ -423,6 +437,9 @@ func curveCycle(_ kind: Int, _ t: Float, _ a: Float, _ b: Float, _ c: Float) -> 
     case 13:
         let n = Float(1 + min(15, max(0, curveRoundHalfUp(a * 15))))
         return t + 0.5 * min(1, max(0, b)) * sin(2 * Float.pi * n * t)
+    case 15:
+        let cycles = min(8, max(0, curveRoundHalfUp(a * 8)))
+        return 0.5 - 0.5 * cos(Float.pi * Float(2 * cycles + 1) * t)
     case 14:
         let n = 2 + min(30, max(0, curveRoundHalfUp(a * 30)))
         let seed = UInt32(min(1, max(0, c)) * 65535)
@@ -593,7 +610,8 @@ func curveSlots(_ c: CurveCategory) -> [CurveSlot?] {
                 CurveSlot(nameKey: "pn_textpreset_elastic", ease: CurveEase(interpolation: 8, x1: 0, y1: 0, x2: 1, y2: 1).elastic()),
                 CurveSlot(nameKey: "curve_type_overshoot", ease: CurveEase(interpolation: 10, x1: 0, y1: 0, x2: 1, y2: 1).overshoot()),
                 // 0.4.6: "Oscilar" = a Onda.
-                CurveSlot(nameKey: "curve_type_wave", ease: CurveEase(interpolation: 13, x1: 0, y1: 0, x2: 0, y2: 0).wave())]
+                CurveSlot(nameKey: "curve_type_wave", ease: CurveEase(interpolation: 13, x1: 0, y1: 0, x2: 0, y2: 0).wave()),
+                CurveSlot(nameKey: "curve_type_cyclic", ease: CurveEase(interpolation: 15, x1: 0, y1: 0, x2: 0, y2: 0).cyclic())]
     case .steps:
         return [CurveSlot(nameKey: "pn_curve_steps4", ease: CurveEase(interpolation: 9, x1: 0, y1: 0, x2: 1, y2: 1)),
                 CurveSlot(nameKey: "pn_ease_hold", ease: CurveEase(interpolation: 0, x1: 0, y1: 0, x2: 1, y2: 1)),
@@ -607,7 +625,7 @@ func curveSlots(_ c: CurveCategory) -> [CurveSlot?] {
 /// O grupo que contém a curva do trecho (o grupo ativo).
 func curveCategoryOf(_ e: CurveEase) -> CurveCategory {
     switch e.interpolation {
-    case 7, 8, 10, 13: return .bounces
+    case 7, 8, 10, 13, 15: return .bounces
     case 9, 0, 11, 12, 14: return .steps
     default: return .curves
     }
@@ -718,6 +736,18 @@ private struct NativeCurveGraph: View {
             curve.move(to: point(0, 0))
             curve.addCurve(to: point(1, 1), control1: point(handles[0], handles[1]),
                            control2: point(handles[2], handles[3]))
+        } else if ease.interpolation == 11 {
+            let cycles = ease.repeatCount
+            let span = 1 / Float(cycles)
+            for cycle in 0..<cycles {
+                let x = Float(cycle) * span
+                let next = Float(cycle + 1) / Float(cycles)
+                curve.move(to: point(x, 0))
+                curve.addCurve(to: point(next, 1),
+                               control1: point(x + span / 3, (1 - ease.repeatEaseIn) / 3),
+                               control2: point(x + span * 2 / 3, 1 - (1 - ease.repeatEaseOut) / 3))
+                if cycle + 1 < cycles { line(point(next, 1), point(next, 0), curveGreen.opacity(0.45), 1, [2, 3]) }
+            }
         } else {
             for index in 0...256 {
                 let t = Float(index) / 256
@@ -849,6 +879,7 @@ struct NativeCurvePanel: View {
     @EnvironmentObject private var model: AureaModel
     @Environment(\.dismiss) private var dismissExpanded
     var expanded = false
+    var showsPlayback = false
     @State private var fullscreen = false
     @State private var ease = CurveEase.linear
     /// A curva do trecho amostrada pelo motor (o que o gráfico desenha).
@@ -860,6 +891,8 @@ struct NativeCurvePanel: View {
     @State private var menuOpen = false
     @State private var overshoot = CurveSettings.overshoot
     @State private var temporalOpen = false
+    @State private var repeatEasingOpen = false
+    @State private var repeatDraft: CurveEase?
     private var graphMode: Int { model.curveGraphMode }
     private struct Segment {
         let start: KeyframeItem
@@ -944,6 +977,7 @@ struct NativeCurvePanel: View {
                         set(CurveEase(interpolation: 2, x1: handles[0], y1: handles[1], x2: handles[2], y2: handles[3]), to: segment.start, label: "velocidade e influência")
                     }
                 }
+                .sheet(isPresented: $repeatEasingOpen, onDismiss: { repeatDraft = nil }) { repeatEasingSheet(segment) }
             } else {
                 VStack(spacing: 12) {
                     Text(AureaText.t(model.curveSelectedTime == nil ? "panel_toque_num_keyframe_timeline_npara_editar" : "panel_crie_pelo_menos_2_keyframes_npara"))
@@ -964,6 +998,9 @@ struct NativeCurvePanel: View {
         }.clipped().contentShape(Rectangle())
         .background(AureaColors.panelFrameBackground, ignoresSafeAreaEdges: [])
         .accessibilityElement(children: .contain).accessibilityIdentifier("curve.panel")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if expanded || showsPlayback { playbackControl }
+        }
         .overlay {
             if expanded {
                 ZStack {
@@ -983,6 +1020,20 @@ struct NativeCurvePanel: View {
         .onChange(of: model.primarySelection) { _ in followLayer() }
         .onChange(of: model.status.playhead) { _ in if model.status.playing == 0 { followPlayhead() } }
         .onChange(of: model.status.playing) { playing in if playing == 0 { followPlayhead() } }
+    }
+
+    private var playbackControl: some View {
+        let playing = model.status.playing != 0
+        return Button { model.playPause() } label: {
+            TransportGlyph(icon: playing ? .pause : .play, size: 18, color: AureaColors.accent)
+                .frame(width: 48, height: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(PlaybackShortcut(enabled: true))
+        .accessibilityLabel(AureaText.t(playing ? "editor_pausar" : "editor_reproduzir"))
+        .accessibilityIdentifier(expanded ? "curve.expanded.play" : "curve.scene.play")
+        .frame(maxWidth: .infinity)
+        .background(AureaColors.editorPanelHigh)
     }
 
     private var divider: some View { AureaColors.panelFrameDivider.frame(width: PanelFrameMetrics.divider).frame(maxHeight: .infinity) }
@@ -1144,7 +1195,7 @@ struct NativeCurvePanel: View {
         } else {
             let value: Float
             if let p = progress(segment) {
-                let curve = samples.map { curveSampleAt($0, p) } ?? ease.transform(p)
+                let curve = ease.interpolation == 11 ? ease.transform(p) : samples.map { curveSampleAt($0, p) } ?? ease.transform(p)
                 value = segment.start.value + (segment.end.value - segment.start.value) * curve
             } else { value = local >= segment.end.time ? segment.end.value : segment.start.value }
             model.engine.editTrackKey(layer, property: key.property, effect: key.effectIndex, param: key.paramIndex, time: local,
@@ -1220,12 +1271,22 @@ struct NativeCurvePanel: View {
             }.buttonStyle(AureaPressStyle(shrink: 1)).disabled(!before)
                 .accessibilityLabel(AureaText.t("om_curve_prev")).accessibilityIdentifier("curve.prev")
             // A curva do trecho; tocar troca a força (×1 → ×2 → ×3) — extra do AUREA.
-            Text(label)
-                .font(.aurea(size: PanelMetrics.note, weight: .medium)).foregroundStyle(.white.opacity(0.6))
-                .lineLimit(1).truncationMode(.tail).multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: PanelMetrics.touch).contentShape(Rectangle())
-                .onTapGesture { if graphMode == 0 && ease.hasHandles { set(curveNextPower(ease), to: segment.start, label: "força da curva") } }
-                .accessibilityIdentifier("curve.power")
+            if graphMode == 0 && ease.interpolation == 11 {
+                Button { repeatDraft = ease; repeatEasingOpen = true } label: {
+                    Text("\(AureaText.t("curve_repeat_easing")) · \(ease.repeatCount)×")
+                        .font(.aurea(size: PanelMetrics.note, weight: .semibold)).foregroundStyle(AureaColors.accent)
+                        .lineLimit(1).frame(maxWidth: .infinity, minHeight: PanelMetrics.touch).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("curve.repeat.easing")
+            } else {
+                Text(label)
+                    .font(.aurea(size: PanelMetrics.note, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1).truncationMode(.tail).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: PanelMetrics.touch).contentShape(Rectangle())
+                    .onTapGesture { if graphMode == 0 && ease.hasHandles { set(curveNextPower(ease), to: segment.start, label: "força da curva") } }
+                    .accessibilityIdentifier("curve.power")
+            }
             Button { jump(1) } label: {
                 CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 14, color: after ? AureaColors.text.opacity(0.6) : AureaColors.disabled)
                     .frame(width: 44, height: PanelMetrics.touch).contentShape(Rectangle())
@@ -1235,6 +1296,50 @@ struct NativeCurvePanel: View {
         .frame(maxWidth: .infinity).frame(height: PanelMetrics.touch)  // 0.3.4 painéis: antes 40
         // Trecho anterior/seguinte andam no tempo: LTR como o gráfico.
         .keepLtr()
+    }
+
+    private func repeatEasingSheet(_ segment: Segment) -> some View {
+        let draft = repeatDraft ?? ease
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(AureaText.t("curve_repeat_easing")).font(.aurea(size: 18, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                NativeCurveGraph(ease: draft, samples: nil, progress: nil, overshoot: false,
+                                 onBegin: {}, onChange: { _ in }, onEnd: {})
+                    .frame(height: 100)
+                    .background(AureaColors.curveGraphBackground, in: RoundedRectangle(cornerRadius: 10))
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                repeatSlider("curve_repeat_ease_in", id: "curve.repeat.easeIn", value: draft.repeatEaseIn) {
+                    repeatDraft = draft.repeating(draft.repeatCount, easeIn: $0)
+                }
+                repeatSlider("curve_repeat_ease_out", id: "curve.repeat.easeOut", value: draft.repeatEaseOut) {
+                    repeatDraft = draft.repeating(draft.repeatCount, easeOut: $0)
+                }
+                HStack(spacing: 16) {
+                    Spacer()
+                    Button(AureaText.t("common_cancel")) { repeatEasingOpen = false }.frame(minHeight: 44)
+                    Button(AureaText.t("common_apply")) {
+                        if draft != ease { set(draft, to: segment.start) }
+                        repeatEasingOpen = false
+                    }.frame(minHeight: 44).accessibilityIdentifier("curve.repeat.apply")
+                }
+            }
+            .foregroundStyle(AureaColors.text)
+            .padding(.horizontal, 16).padding(.vertical, 8)
+        }
+        .background(AureaColors.editorPanel.ignoresSafeArea())
+        .presentationDetents([.height(320), .large])
+    }
+
+    private func repeatSlider(_ key: String, id: String, value: Float, _ update: @escaping (Float) -> Void) -> some View {
+        HStack(spacing: 12) {
+            Text(AureaText.t(key)).font(.aurea(size: 14))
+            Slider(value: Binding(get: { value }, set: update), in: 0...1, step: 0.01)
+                .tint(curveGreen)
+                .accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(id)
+            Text("\(Int((value * 100).rounded()))%").font(.aurea(size: 13)).monospacedDigit()
+                .accessibilityHidden(true)
+        }.frame(minHeight: 44)
     }
 
     // MARK: Colunas de presets e de grupos
@@ -1341,6 +1446,8 @@ struct NativeCurvePanel: View {
                 cycleCount("curve_param_repeats", ease.repeatCount, 1...16, "curve.repeat.count", "repeat") { apply(ease.repeating($0), to: segment.start) }
             case 12:
                 cycleCount("curve_param_turns", ease.pingPongTurns, 1...17, "curve.pingpong.turns", "pingpong", by: 2) { apply(ease.pingPong($0), to: segment.start) }
+            case 15:
+                cycleCount("curve_param_cycles", ease.cyclicCount, 0...8, "curve.cyclic.count", "cyclic") { apply(ease.cyclic($0), to: segment.start) }
             case 13:
                 cycleCount("curve_param_cycles", ease.waveCycles, 1...16, "curve.wave.cycles", "wave") { apply(ease.wave(cycles: $0), to: segment.start) }
                 Slider(value: Binding(get: { ease.waveAmplitude }, set: { apply(ease.wave(amplitude: $0), to: segment.start) }),

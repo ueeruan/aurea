@@ -1393,6 +1393,6 @@ class Exporter internal constructor(
         /** 0.5.3 (P2-1): a memória da escada de encoders (em noBackupFilesDir). */
         const val RUNG_MEMORY_FILE = "export-rungs.txt"
         /** AAC do export (kExportAudioKbps no motor). */
-        const val AUDIO_BPS = 192_000.0
+        const val AUDIO_BPS = 256_000.0
     }
 }

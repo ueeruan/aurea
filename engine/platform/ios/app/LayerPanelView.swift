@@ -38,9 +38,11 @@ enum LayerPanelBits {
 
 /// Um botão da grade. O id é `layer.panel.<rawValue>` nas duas plataformas.
 enum LayerSlot: String, CaseIterable {
-    case colorFill, borderShadow, blendOpacity, moveTransform, edit, presets, effects
+    case colorFill, borderShadow, blendOpacity, moveTransform, edit, presets, effects, cutTransition
     /// Bug #9b: Máscara (o painel de máscaras) nas camadas visuais cujo Editar não é o recorte.
     case mask
+    /// 1.1.1: Motion Sculpt — arrastar a camada grava a animação de posição.
+    case motionSculpt
 }
 
 /// O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência).
@@ -85,6 +87,7 @@ struct PanelLayerInfo: Equatable {
     var start: Int32
     var end: Int32
     var adjustment = false
+    var cutAdjustment = false
     var vector = false
     /// Vetor de desenho à mão (a área 06 liga quando o tipo existir).
     var drawing = false
@@ -103,10 +106,11 @@ struct LayerPanelSpec: Equatable {
     let speed: SpeedRoute
 
     static func of(_ l: PanelLayerInfo) -> LayerPanelSpec {
-        let std: [LayerSlot?] = [.moveTransform, .edit, .presets, .effects]
+        let std: [LayerSlot?] = [.moveTransform, .motionSculpt, .edit, .presets, .effects]
         let none: [LayerSlot?] = [nil, nil, nil]
         if l.adjustment || l.kind == 7 {
-            return LayerPanelSpec(row2: [nil, nil, .blendOpacity], row3: [nil, nil, nil, .effects], edit: nil, tallRow3: false, speedArrow: false, speed: .constant)
+            return LayerPanelSpec(row2: [nil, nil, .blendOpacity], row3: [nil, nil, l.cutAdjustment ? .cutTransition : nil, .effects],
+                                  edit: nil, tallRow3: false, speedArrow: false, speed: .constant)
         }
         // Bug #9b: a máscara vale em qualquer camada visual (motor: Engine::add_mask). Imagem e
         // vídeo já chegam nela pelo Editar (.mediaShape); forma, texto, grupo e partículas
@@ -134,8 +138,9 @@ struct LayerPanelSpec: Equatable {
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .edit, .presets, nil], edit: .camera, tallRow3: true, speedArrow: false, speed: .constant)
         case 9:
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .edit, nil, l.effectCount > 0 ? .effects : nil], edit: .light, tallRow3: true, speedArrow: false, speed: .constant)
+        case 6:
+            return LayerPanelSpec(row2: none, row3: [.moveTransform, .motionSculpt, .presets, .effects], edit: nil, tallRow3: true, speedArrow: false, speed: .constant)
         default:
-            // Nulo: a vaga de edição sai da cadeia (Mover | Presets).
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .presets], edit: nil, tallRow3: true, speedArrow: false, speed: .constant)
         }
     }
@@ -163,7 +168,7 @@ struct LayerPanelView: View {
 
     private func info(_ row: LayerItem) -> PanelLayerInfo {
         PanelLayerInfo(id: row.id, kind: row.kind, locked: row.locked, start: row.startFrame, end: row.endFrame,
-                       adjustment: row.adjustment, vector: model.isVectorLayer,
+                       adjustment: row.adjustment, cutAdjustment: row.cutAdjustment, vector: model.isVectorLayer,
                        drawing: model.isDrawingLayer,   // Omega conteúdo (área 06): a camada de desenho
                        text3D: row.kind == 10 && model.engine.text3D(forLayer: row.id) != nil, effectCount: row.effectCount)
     }
@@ -179,7 +184,8 @@ struct LayerPanelView: View {
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
                         Color.clear.frame(height: 15 * k)
-                        timeRow(l, spec: spec, bits: bits, column: geometry.size.width / 5).frame(height: 38 * k)
+                        timeRow(l, spec: spec, bits: bits, column: max(0, geometry.size.width - 44) / 5)
+                            .frame(height: 38 * k)
                         Color.clear.frame(height: 10 * k)
                         if spec.tallRow3 {
                             gridRow(spec.row3, layer: l, spec: spec, tall: true).frame(height: 120 * k)
@@ -242,6 +248,14 @@ struct LayerPanelView: View {
     private func timeRow(_ l: PanelLayerInfo, spec: LayerPanelSpec, bits: UInt32, column: CGFloat) -> some View {
         let locked = bits & LayerPanelBits.locked != 0
         HStack(spacing: 0) {
+            PanelPressButton(tag: "layer.panel.close", label: AureaText.t("common_close")) {
+                model.panel = .none
+                if model.groupInnerSelection != nil { model.clearSelection() }
+                else { model.select(layerId: l.id, additive: false, openOptions: false) }
+            } icon: {
+                CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: 44)
             // Col. 1 · Velocidade (no grupo, com a seta ▾ do painel embutido).
             PanelPressButton(tag: "layer.panel.speed", label: AureaText.t("editor_velocidade"),
                              value: spec.speedArrow ? AureaText.t("om_lp_opens_panel") : nil) {
@@ -389,7 +403,9 @@ struct LayerPanelView: View {
         case .edit: return edit?.glyph ?? CupertinoGlyph.Pencil
         case .presets: return CupertinoGlyph.WandStars
         case .effects: return CupertinoGlyph.Sparkles
+        case .cutTransition: return CupertinoGlyph.ArrowLeftRightSquare
         case .mask: return ShellGlyph.SquareSplit2x2
+        case .motionSculpt: return CupertinoGlyph.Scribble
         }
     }
 
@@ -402,7 +418,9 @@ struct LayerPanelView: View {
         case .edit: return edit?.label ?? "sh_dock_edit_shape"
         case .presets: return "sh_dock_presets"
         case .effects: return "sh_dock_effects"
+        case .cutTransition: return "cut_library_edit_transition"
         case .mask: return "sh_dock_mask"
+        case .motionSculpt: return "sculpt_title"
         }
     }
 
@@ -441,8 +459,10 @@ struct LayerPanelView: View {
             }
         case .presets: openPresets(l)
         case .effects: model.openPanel(.effects)
+        case .cutTransition: model.transitionEditorTarget = LayerRef(id: l.id)
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         case .mask: model.openPanel(.mask)
+        case .motionSculpt: model.openPanel(.motionSculpt)
         }
     }
 

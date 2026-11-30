@@ -25,6 +25,7 @@ struct CaptionBlockStyleView: View {
     let selected: Set<Int64>
     @State private var error: String?
     @State private var blockStyle = 2
+    @State private var blockMotion = 0
     @State private var blockHighlight = true
     @State private var blockUppercase = false
     @State private var blockLook = CaptionLook()
@@ -57,7 +58,7 @@ struct CaptionBlockStyleView: View {
             Text(AureaText.t("caption_star_motion")).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted)
             CaptionChips(options: ["caption_star_cut", "pn_caption_style_highlight", "edt_tp_pop"].map { AureaText.t($0) },
                          selected: blockStyle == 5 ? 2 : blockHighlight ? 1 : 0) { index in
-                blockStyle = [0, 2, 5][index]; blockHighlight = index != 0; pushBlockStyle()
+                blockStyle = [0, 2, 5][index]; blockMotion = 0; blockHighlight = index != 0; pushBlockStyle()
             }
             CaptionAction(label: AureaText.t("caption_star_impact")) { applyBlockTemplate("comic") }
             blockToggle("pn_caption_highlight_word", blockHighlight) { blockHighlight = $0; pushBlockStyle() }
@@ -77,7 +78,7 @@ struct CaptionBlockStyleView: View {
     }
     /// Só a aparência (estilo, destaque, caixa alta e `look`): o agrupamento é o da faixa.
     private var blockOptionsJSON: String {
-        var dict: [String: Any] = ["style": blockStyle, "highlight": blockHighlight, "uppercase": blockUppercase]
+        var dict: [String: Any] = ["style": blockStyle, "motion": blockMotion, "highlight": blockHighlight, "uppercase": blockUppercase]
         dict.merge(blockLook.dictionary) { _, fresh in fresh }
         guard let data = try? JSONSerialization.data(withJSONObject: dict), let text = String(data: data, encoding: .utf8) else { return "{}" }
         return text
@@ -85,6 +86,7 @@ struct CaptionBlockStyleView: View {
     private func loadBlock(json: String) {
         guard let data = json.data(using: .utf8), let v = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         blockStyle = ((v["style"] as? NSNumber)?.intValue ?? blockStyle).clamped(to: 0...7)
+        blockMotion = (v["motion"] as? NSNumber)?.intValue ?? 0
         blockHighlight = (v["highlight"] as? NSNumber)?.boolValue ?? blockHighlight
         blockUppercase = (v["uppercase"] as? NSNumber)?.boolValue ?? blockUppercase
         blockLook = CaptionLook(dictionary: v, fallback: CaptionLook())
@@ -1060,6 +1062,7 @@ struct CaptionsPanel: View {
     @State private var captionCount = 0
     @State private var mode = 0
     @State private var style = 2
+    @State private var motion = 0
     @State private var maxWords = 4
     @State private var maxChars = 18
     @State private var maxLines = 2
@@ -1278,7 +1281,7 @@ struct CaptionsPanel: View {
                 label("caption_star_motion")
                 CaptionChips(options: ["caption_star_cut", "pn_caption_style_highlight", "edt_tp_pop"].map { AureaText.t($0) },
                              selected: style == 5 ? 2 : highlight ? 1 : 0, enabled: { _ in idle }) { index in
-                    style = [0, 2, 5][index]; highlight = index != 0; customized()
+                    style = [0, 2, 5][index]; motion = 0; highlight = index != 0; customized()
                 }
                 CaptionAction(label: AureaText.t("caption_star_impact"), enabled: idle) { applyTemplate("comic") }
                 captionToggle("pn_caption_highlight_word", value: live($highlight))
@@ -1661,7 +1664,7 @@ struct CaptionsPanel: View {
     }
     private var options: [String: NSNumber] {
         var result = model.captionOptions
-        result.merge(["mode": NSNumber(value: mode), "style": NSNumber(value: style), "maxWords": NSNumber(value: maxWords),
+        result.merge(["mode": NSNumber(value: mode), "style": NSNumber(value: style), "motion": NSNumber(value: motion), "maxWords": NSNumber(value: maxWords),
             "maxChars": NSNumber(value: maxChars), "maxLines": NSNumber(value: maxLines), "highlight": NSNumber(value: highlight),
             "uppercase": NSNumber(value: uppercase), "breakOnPause": NSNumber(value: breakOnPause), "removeFillers": NSNumber(value: removeFillers),
             "posY": NSNumber(value: posY), "sizeFrac": NSNumber(value: size)]) { _, fresh in fresh }
@@ -1670,6 +1673,7 @@ struct CaptionsPanel: View {
     private func loadOptions() {
         let v = model.captionOptions
         mode = (v["mode"]?.intValue ?? 0).clamped(to: 0...1); style = (v["style"]?.intValue ?? 2).clamped(to: 0...7)
+        motion = v["motion"]?.intValue ?? 0
         maxWords = (v["maxWords"]?.intValue ?? 4).clamped(to: 1...12); maxChars = (v["maxChars"]?.intValue ?? 18).clamped(to: 6...60); maxLines = (v["maxLines"]?.intValue ?? 2).clamped(to: 1...4)
         highlight = v["highlight"]?.boolValue ?? true; uppercase = v["uppercase"]?.boolValue ?? false
         breakOnPause = v["breakOnPause"]?.boolValue ?? true; removeFillers = v["removeFillers"]?.boolValue ?? true
@@ -1681,7 +1685,7 @@ struct CaptionsPanel: View {
 
     /// O bloco "caption" do preset (presets::caption_options_json): a forma que o motor lê.
     private var optionsJSON: String {
-        var dict: [String: Any] = ["mode": mode, "style": style, "maxWords": maxWords, "maxChars": maxChars, "maxLines": maxLines,
+        var dict: [String: Any] = ["mode": mode, "style": style, "motion": motion, "maxWords": maxWords, "maxChars": maxChars, "maxLines": maxLines,
             "highlight": highlight, "uppercase": uppercase, "breakOnPause": breakOnPause, "removeFillers": removeFillers,
             "pauseSec": Double(model.captionOptions["pauseSec"]?.floatValue ?? 0.6), "posY": Double(posY), "sizeFrac": Double(size),
             "minDurationSec": Double(minDurationSec), "gapFrames": gapFrames, "breakOnSentence": breakOnSentence]
@@ -1694,6 +1698,7 @@ struct CaptionsPanel: View {
         func int(_ k: String, _ d: Int) -> Int { (v[k] as? NSNumber)?.intValue ?? d }
         func bool(_ k: String, _ d: Bool) -> Bool { (v[k] as? NSNumber)?.boolValue ?? d }
         mode = int("mode", mode).clamped(to: 0...1); style = int("style", style).clamped(to: 0...7)
+        motion = int("motion", 0)
         maxWords = int("maxWords", maxWords).clamped(to: 1...12); maxChars = int("maxChars", maxChars).clamped(to: 6...60)
         maxLines = int("maxLines", maxLines).clamped(to: 1...4)
         highlight = bool("highlight", highlight); uppercase = bool("uppercase", uppercase); breakOnPause = bool("breakOnPause", breakOnPause)
@@ -1827,6 +1832,7 @@ struct CaptionLook: Equatable {
 
 /// Aparência resolvida pelo motor (presets::caption_preview_json), para desenhar a amostra.
 struct CaptionPreview: Equatable {
+    var fontFamily = ""
     var weight = 700, italic = false, fill: [Float] = [1, 1, 1, 1], stroke: [Float] = [0, 0, 0, 1], strokeFrac: Float = 0
     var box = false, boxColor: [Float] = [0, 0, 0, 0.7], shadow = false, shadowColor: [Float] = [0, 0, 0, 0.6], glow = false
     var highlight = false, highlightColor: [Float] = [1, 1, 1, 1], uppercase = false
@@ -1836,6 +1842,7 @@ struct CaptionPreview: Equatable {
     }
     init(dictionary v: [String: Any]) {
         func c(_ k: String, _ d: [Float]) -> [Float] { (v[k] as? [NSNumber]).map { $0.prefix(4).map(\.floatValue) } ?? d }
+        fontFamily = v["fontFamily"] as? String ?? ""
         weight = (v["weight"] as? NSNumber)?.intValue ?? 700; italic = (v["italic"] as? NSNumber)?.boolValue ?? false
         fill = c("fill", fill); stroke = c("stroke", stroke); strokeFrac = (v["strokeFrac"] as? NSNumber)?.floatValue ?? 0
         box = (v["box"] as? NSNumber)?.boolValue ?? false; boxColor = c("boxColor", boxColor)
@@ -1855,32 +1862,64 @@ struct CaptionSampleView: View {
     let preview: CaptionPreview
     let text: String
     let size: CGFloat
+    var activeWord: Int? = nil
+    var cumulative = false
+    var visibleCharacters: Int? = nil
+    var wordScale: CGFloat = 1
     var body: some View {
         let shown = preview.uppercase ? text.uppercased() : text
-        let split = shown.lastIndex(of: " ").map { shown.index(after: $0) } ?? shown.index(before: shown.endIndex)
+        let split = shown.lastIndex(of: " ").map { shown.index(after: $0) }
+            ?? (shown.isEmpty ? shown.endIndex : shown.index(before: shown.endIndex))
         let fill = preview.fill.color
         let accent = preview.highlight ? preview.highlightColor.color : fill
-        // `Font.italic(_:)` com argumento é só do iOS 26; o `.italic()` sem argumento vale no 16.
-        let upright = Font.system(size: size, weight: Self.weight(preview.weight))
-        let font = preview.italic ? upright.italic() : upright
-        let styled = Text(String(shown[..<split])).foregroundColor(fill) + Text(String(shown[split...])).foregroundColor(accent)
+        let styled = highlightedText(shown, split: split, fill: fill, accent: accent)
         let width = size * CGFloat(preview.strokeFrac)
         return ZStack {
             if width > 0.3 {
                 // Contorno: a mesma linha deslocada em oito direções, na cor do contorno.
+                let outline = highlightedText(shown, split: split, fill: preview.stroke.color, accent: preview.stroke.color)
                 ForEach(0..<8, id: \.self) { i in
                     let a = Double(i) * .pi / 4
-                    Text(shown).font(font).foregroundColor(preview.stroke.color)
-                        .offset(x: cos(a) * width, y: sin(a) * width)
+                    outline.offset(x: cos(a) * width, y: sin(a) * width)
                 }
             }
-            styled.font(font)
+            styled
                 .shadow(color: preview.shadow ? preview.shadowColor.color : .clear,
                         radius: preview.glow ? size * 0.4 : size * 0.12, x: 0, y: preview.glow ? 0 : size * 0.08)
         }
         .lineLimit(1)
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(preview.box ? preview.boxColor.color : .clear, in: RoundedRectangle(cornerRadius: 6))
+    }
+    private func font(_ pointSize: CGFloat) -> Font {
+        let design: Font.Design
+        switch preview.fontFamily {
+        case "serif": design = .serif
+        case "monospace": design = .monospaced
+        default: design = .default
+        }
+        let upright = Font.system(size: pointSize, weight: Self.weight(preview.weight), design: design)
+        return preview.italic ? upright.italic() : upright
+    }
+
+    private func highlightedText(_ shown: String, split: String.Index, fill: Color, accent: Color) -> Text {
+        guard let activeWord else {
+            return Text(String(shown[..<split])).font(font(size)).foregroundColor(fill)
+                + Text(String(shown[split...])).font(font(size)).foregroundColor(accent)
+        }
+        var offset = 0
+        return shown.split(separator: " ", omittingEmptySubsequences: false).enumerated().reduce(Text("")) { result, item in
+            let (index, word) = item
+            if index > 0 { offset += 1 }
+            let count = (visibleCharacters.map { $0 - offset } ?? word.count).clamped(to: 0...word.count)
+            offset += word.count
+            let color = index == activeWord || (cumulative && index <= activeWord) ? accent : fill
+            let wordFont = font(index == activeWord ? size * wordScale : size)
+            let gap = index == 0 ? Text("") : Text(" ").font(font(size))
+            let visible = Text(String(word.prefix(count))).font(wordFont).foregroundColor(color)
+            let hidden = Text(String(word.dropFirst(count))).font(wordFont).foregroundColor(.clear)
+            return result + gap + visible + hidden
+        }
     }
     static func weight(_ w: Int) -> Font.Weight {
         switch w { case ..<250: return .thin; case ..<350: return .light; case ..<450: return .regular; case ..<550: return .medium
@@ -1889,21 +1928,60 @@ struct CaptionSampleView: View {
 }
 
 /// Nome de cada modelo do motor (o id é estável; o texto, do idioma do app).
+struct CaptionTemplateMotion {
+    let entry: String, words: String, layout: String
+    let enterMs: Int, exitMs: Int, groupSize: Int
+    let enterPoses: [Double], exitPoses: [Double]
+
+    init(dictionary: [String: Any]) {
+        entry = dictionary["entry"] as? String ?? ""
+        words = dictionary["words"] as? String ?? ""
+        layout = dictionary["layout"] as? String ?? "inline"
+        enterMs = ((dictionary["enterMs"] as? NSNumber)?.intValue ?? 0).clamped(to: 0...1000)
+        exitMs = ((dictionary["exitMs"] as? NSNumber)?.intValue ?? 0).clamped(to: 0...1000)
+        groupSize = ((dictionary["groupSize"] as? NSNumber)?.intValue ?? 3).clamped(to: 1...6)
+        func poses(_ key: String) -> [Double] {
+            guard let list = dictionary[key] as? [NSNumber], list.count == 45 else { return [] }
+            let values = list.map(\.doubleValue)
+            return values.allSatisfy(\.isFinite) ? values : []
+        }
+        enterPoses = poses("enterPoses")
+        exitPoses = poses("exitPoses")
+    }
+}
+
+struct CaptionTemplateItem: Identifiable {
+    let id: String
+    let preview: CaptionPreview
+    let name: String
+    let motion: CaptionTemplateMotion?
+
+    var label: String {
+        if let localized = CaptionTemplates.names[id] { return AureaText.t(localized) }
+        return name.isEmpty ? AureaText.t("panel_estilo") : name
+    }
+}
+
 enum CaptionTemplates {
     static let names: [String: String] = [
         "highlight": "pn_caption_style_highlight", "classic": "pn_caption_style_classic", "box": "panel_caixa",
         "neon": "pn_caption_style_neon", "karaoke": "pn_karaoke", "pop": "edt_tp_pop", "soft": "pack_text_4", "glow": "pack_text_5",
         "gold": "cap046_tpl_gold", "bubble": "cap046_tpl_bubble", "mint": "cap046_tpl_mint",
         "comic": "cap046_tpl_comic", "tag": "cap046_tpl_tag", "minimal": "cap046_tpl_minimal",
+        "news": "cap053_tpl_news", "cinema": "cap053_tpl_cinema",
+        "signal": "cap_auto_tpl_signal", "paper": "cap_auto_tpl_paper",
+        "midnight": "cap_auto_tpl_midnight", "impact": "cap_auto_tpl_impact",
+        "rose_karaoke": "cap_auto_tpl_rose_karaoke", "editorial": "cap_auto_tpl_editorial",
     ]
-    @MainActor static var cached: [(id: String, preview: CaptionPreview)]?
-    @MainActor static func list(_ engine: AureaEngine) -> [(id: String, preview: CaptionPreview)] {
+    @MainActor static var cached: [CaptionTemplateItem]?
+    @MainActor static func list(_ engine: AureaEngine) -> [CaptionTemplateItem] {
         if let cached { return cached }
         guard let data = engine.captionTemplates().data(using: .utf8),
               let array = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
-        let list = array.compactMap { o -> (id: String, preview: CaptionPreview)? in
+        let list = array.compactMap { o -> CaptionTemplateItem? in
             guard let id = o["id"] as? String, let p = o["preview"] as? [String: Any] else { return nil }
-            return (id, CaptionPreview(dictionary: p))
+            let motion = (o["motion"] as? [String: Any]).map(CaptionTemplateMotion.init(dictionary:))
+            return CaptionTemplateItem(id: id, preview: CaptionPreview(dictionary: p), name: o["name"] as? String ?? "", motion: motion)
         }
         cached = list
         return list
@@ -1921,7 +1999,7 @@ struct CaptionTemplateRow: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(CaptionTemplates.list(model.engine), id: \.id) { t in
-                    let name = AureaText.t(CaptionTemplates.names[t.id] ?? "panel_estilo")
+                    let name = t.label
                     let on = selected == t.id
                     Button { onPick(t.id) } label: {
                         VStack(spacing: 6) {

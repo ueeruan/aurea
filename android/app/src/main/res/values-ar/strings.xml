@@ -19,6 +19,8 @@
   (nome padrão de camada/projeto/texto).
 -->
 <resources>
+    <string name="settings_plugin_guide">دليل الإضافات 3.1</string>
+    <string name="settings_plugin_guide_note">ملفات التعريف والشيدرات والأمثلة</string>
 
     <string name="common_ok">فهمت</string>
     <string name="common_cancel">إلغاء</string>
@@ -3049,8 +3051,8 @@
     <string name="la_affected_all">كل الطبقات أسفلها</string>
     <string name="la_affected_below">الطبقة السفلى فقط</string>
     <string name="la_affected_hint">المجموعة أسفلها مباشرة تُحسب طبقة واحدة: التعديل يسري عليها وحدها.</string>
-    <string name="la_group_camera">الكاميرا تصل إلى المجموعة</string>
-    <string name="la_group_camera_hint">ترى الكاميرا الخارجية الطبقات ثلاثية الأبعاد داخل المجموعة</string>
+    <string name="la_group_camera">الحفاظ على 3D</string>
+    <string name="la_group_camera_hint">تستخدم طبقات المجموعة ثلاثية الأبعاد كاميرا هذا التركيب.</string>
     <string name="la_accepts_lights">تقبل الإضاءة</string>
     <string name="la_accepts_lights_hint">أضواء المشهد تضيء هذه الطبقة في الفضاء ثلاثي الأبعاد</string>
     <string name="la_add_to_group">إضافة إلى مجموعة</string>
@@ -3619,6 +3621,13 @@
     <string name="roto_view_label">عرض</string>
     <string name="roto_view_final">النهائي</string>
     <string name="roto_view_overlay">تراكب</string>
+    <string name="roto_refine_local">تحسين الحافة</string>
+    <string name="roto_view_xray">أشعة سينية</string>
+    <string name="roto_view_boundary">حدود ألفا</string>
+    <string name="roto_freeze">تجميد القناع</string>
+    <string name="roto_freeze_failed">لتجميد القناع، احفظ المشروع وحرّر مساحة التخزين.</string>
+    <string name="roto_temporal_tracking">التتبّع بالذاكرة</string>
+    <string name="roto_matte_motion_blur">تمويه حركة القناع</string>
     <string name="roto_view_mask">قناع</string>
     <string name="roto_propagate_count">نشر على المقطع (%1$d إطارًا)</string>
     <string name="fxl_roto_contrast">التباين</string>
@@ -5877,4 +5886,23 @@
     <string name="editor_parent_link_failed">تعذر ربط الطبقات بالطبقة الأصل المختارة.</string>
     <string name="mask_use_layer">استخدام طبقة كقناع</string>
     <string name="mask_hexagon">سداسي الأضلاع</string>
+    <string name="fxl_rim_intensity">شدة إضاءة الحواف</string>
+    <string name="fxl_rim_direction">اتجاه إضاءة الحواف</string>
+    <string name="fxl_rim_elevation">ارتفاع إضاءة الحواف</string>
+    <string name="fxl_rim_softness">نعومة إضاءة الحواف</string>
+    <string name="fxl_side_light_intensity">شدة الإضاءة الجانبية</string>
+    <string name="fxl_side_light_direction">اتجاه الإضاءة الجانبية</string>
+    <string name="fxl_side_light_elevation">ارتفاع الإضاءة الجانبية</string>
+    <string name="fxl_side_light_softness">نعومة الإضاءة الجانبية</string>
+    <string name="fxl_side_light_color">لون الإضاءة الجانبية</string>
+    <string name="fxl_rim_color_2">لون إضاءة الحواف</string>
+    <string name="t3d_helix_add">لولب أنبوبي</string>
+    <string name="t3d_helix_layout">حلزون</string>
+    <string name="t3d_helix_radius">نصف قطر الحلزون</string>
+    <string name="t3d_helix_turns">عدد اللفات</string>
+    <string name="t3d_helix_pitch">الارتفاع لكل لفة</string>
+    <string name="t3d_helix_phase">زاوية البداية</string>
+    <string name="t3d_tube_style">محيط أنبوبي</string>
+    <string name="t3d_tube_radius">نصف قطر الأنبوب</string>
+    <string name="t3d_helix_hint">يُقاس نصف القطر والارتفاع لكل لفة نسبةً إلى ارتفاع الحرف. تعكس القيمة السالبة اتجاه الصعود.</string>
 </resources>

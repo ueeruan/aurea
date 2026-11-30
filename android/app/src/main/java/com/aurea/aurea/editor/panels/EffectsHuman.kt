@@ -35,6 +35,7 @@ internal fun isCopyLayoutEffect(type: Int?): Boolean = type != null && type in c
 
 internal val colorStudioGradeType = effectTypeId("aurea.color.studio_grade")
 internal val colorStudioLookType = effectTypeId("aurea.color.studio_look")
+internal val areaDeepLightEffectType = effectTypeId("aurea.color.area_deep_light")
 private val colorGradeType = effectTypeId("aurea.color.grade")
 
 internal fun colorParamSpecType(typeId: Int): Int = when (typeId) {
@@ -1043,6 +1044,16 @@ private val Table: Map<Int, EffectHuman> = buildMap {
         ),
     )
     put(
+        "aurea.glitch.signal_reference",
+        EffectHuman(keywords = "signal sinal glitch vhs interferencia transmissao",
+            principal = listOf(35, 1, 4, 5, 7)),
+    )
+    put(
+        "aurea.motion.twitch_reference",
+        EffectHuman(keywords = "twitch shake tremor tranco glitch",
+            principal = listOf(0, 1, 6, 40, 5)),
+    )
+    put(
         "aurea.glitch.cross",
         EffectHuman(
             name = R.string.fx_name_cross_glitch,
@@ -1265,7 +1276,7 @@ private val Table: Map<Int, EffectHuman> = buildMap {
         principal = listOf(2, 1, 0)))
     put("aurea.hyper.enchance", EffectHuman(
         name = R.string.hyper_preset_enchance,
-        keywords = "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo",
+        keywords = "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen",
         principal = listOf(0),
         params = mapOf(0 to ParamHuman(label = R.string.fxl_amount, suffix = "%", decimals = 0))))
     put("aurea.enhance.video", EffectHuman(
@@ -1586,6 +1597,31 @@ private val Table: Map<Int, EffectHuman> = buildMap {
             2 to ParamHuman(label = R.string.fx_opacidade, decimals = 0),
         )))
     // --- IA ---
+    put("aurea.color.area_deep_light", EffectHuman(
+        name = R.string.fx_name_area_deep_light,
+        keywords = "area deep light iluminação relight key fill cor color profundidade depth vfx normals pbr material albedo",
+        principal = listOf(12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11),
+        params = mapOf(
+            0 to ParamHuman(label = R.string.fx_mistura),
+            1 to ParamHuman(label = R.string.fxdl_main),
+            2 to ParamHuman(label = R.string.fx_direcao),
+            3 to ParamHuman(label = R.string.fxl_light_height),
+            4 to ParamHuman(label = R.string.fxdl_diffusion),
+            5 to ParamHuman(label = R.string.fxl_light_color),
+            6 to ParamHuman(label = R.string.fxdl_fill),
+            7 to ParamHuman(label = R.string.fxdl_fill_color),
+            8 to ParamHuman(label = R.string.fxl_exposure),
+            9 to ParamHuman(label = R.string.fx_contraste),
+            10 to ParamHuman(label = R.string.fx_saturacao),
+            11 to ParamHuman(label = R.string.fxdl_use_depth),
+            12 to ParamHuman(label = R.string.deep_light_output),
+            13 to ParamHuman(label = R.string.deep_light_pass_roughness),
+            14 to ParamHuman(label = R.string.deep_light_pass_specular),
+            15 to ParamHuman(label = R.string.deep_light_pass_metallic),
+            16 to ParamHuman(label = R.string.deep_light_light_type),
+            17 to ParamHuman(label = R.string.deep_light_light_distance, decimals = 2),
+            18 to ParamHuman(label = R.string.deep_light_delight),
+        )))
     put("aurea.ai.depth_map", EffectHuman(
         name = R.string.fx_name_depth_map,
         keywords = "profundidade depth mapa ia ai midas distancia perto longe z matte fundo",

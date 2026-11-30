@@ -12,6 +12,9 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <filesystem>
+#include <thread>
+#include <chrono>
 #include <string>
 
 using namespace aurea;
@@ -391,6 +394,82 @@ AUREA_TEST(Roto, BenchRefineEdge1080p) {
     AUREA_CHECK(r.edgeRefined < r.edgeGrid);
 }
 
+AUREA_TEST(Roto, MatteMotionFollowsTheFlowWithoutChangingDistantPixels) {
+    constexpr u32 grid = 16;
+    constexpr u32 width = 64, height = 32;
+    std::vector<f32> coarse(grid * grid);
+    ai::RotoImage image{width, height, std::vector<u8>(width * height * 3)};
+    for (u32 y = 0; y < grid; ++y) for (u32 x = 0; x < grid; ++x)
+        coarse[y * grid + x] = x >= grid / 2 ? 1.0f : 0.0f;
+    for (u32 y = 0; y < height; ++y) for (u32 x = 0; x < width; ++x) {
+        const u8 tone = x >= width / 2 ? 240 : 25;
+        std::fill_n(image.rgb.data() + (y * width + x) * 3, 3, tone);
+    }
+    ai::RotoRefineSettings settings;
+    settings.radius = 1.0f;
+    ai::RotoRefined sharp, blurred;
+    ai::roto_refine(coarse.data(), grid, image, settings, nullptr, sharp);
+    std::vector<Vec2> flow(grid * grid, Vec2{2.0f, 0.0f});
+    const ai::RotoTemporal time{nullptr, flow.data(), grid};
+    settings.motionBlur = 1.0f;
+    ai::roto_refine(coarse.data(), grid, image, settings, &time, blurred);
+    const usize row = (height / 2) * width;
+    AUREA_CHECK(blurred.alpha[row + width / 2 - 2] > sharp.alpha[row + width / 2 - 2]);
+    AUREA_CHECK(blurred.alpha[row + width / 2 + 1] < sharp.alpha[row + width / 2 + 1]);
+    AUREA_CHECK_EQ(blurred.alpha[row + 4], sharp.alpha[row + 4]);
+    AUREA_CHECK_EQ(blurred.alpha[row + width - 4], sharp.alpha[row + width - 4]);
+}
+
+AUREA_TEST(Roto, LocalRefineRoundTripsWithoutBecomingASelectionOrBaseFrame) {
+    ai::RotoStrokes strokes{stroke(10, false, .04f, {{120, 150}}), stroke(8, false, .12f, {{160, 140}})};
+    strokes[1].refine = true;
+    CurveData encoded;
+    ai::roto_encode(strokes, encoded);
+    ai::RotoStrokes saved;
+    AUREA_CHECK(ai::roto_decode(encoded, saved));
+    AUREA_CHECK_EQ(saved.size(), usize{2});
+    if (saved.size() != 2) return;
+    AUREA_CHECK(saved[1].refine && !saved[1].click);
+    AUREA_CHECK_EQ(ai::roto_base_frame(saved), i64{10});
+    std::vector<u8> labels;
+    ai::roto_rasterize(saved, 8, N, N, N, labels);
+    AUREA_CHECK_EQ(labels[140 * N + 160], u8{0});
+    ai::roto_rasterize(saved, 8, N, N, N, labels, true);
+    AUREA_CHECK_EQ(labels[140 * N + 160], u8{1});
+}
+
+AUREA_TEST(Roto, FrozenMatteSurvivesEngineCacheDropAndRejectsChangedStrokes) {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / ("aurea-roto-freeze-" + std::to_string(monotonic_ns()));
+    struct Cleanup {
+        fs::path dir;
+        ~Cleanup() { std::error_code ec; fs::remove_all(dir, ec); }
+    } cleanup{dir};
+    ai::RotoService::Source src;
+    src.frozenDirectory = dir.string();
+    src.layerW = src.layerH = N;
+    auto image = std::make_shared<ai::DepthMap>();
+    std::vector<u8> truth;
+    scene_frame(120, 150, 30, image->foregroundRgb, &truth);
+    image->disparity.assign(truth.begin(), truth.end());
+    src.image = image;
+    ai::RotoStrokes strokes{stroke(0, false, .03f, {{120, 150}})};
+    ai::RotoService service;
+    service.propagate(77, strokes, src, 0, 0, true);
+    const u64 deadline = monotonic_ns() + 3'000'000'000ull;
+    while (service.progress().running && monotonic_ns() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    const auto progress = service.progress();
+    AUREA_CHECK(!progress.running && !progress.failed && progress.done == 1);
+    auto before = service.cached(77, strokes, 0);
+    service.clear();
+    src.image.reset();
+    auto after = service.compute(77, strokes, src, 0);
+    AUREA_CHECK(before && after && *before == *after);
+    strokes[0].radius *= .5f;
+    AUREA_CHECK(!service.compute(77, strokes, src, 0));
+}
+
 AUREA_TEST(Roto, RefineServiceCachesTheRefinedChainAndOldInstancesStayOnTheGrid) {
     // Camada de imagem: a cadeia do serviço dá o mesmo refinado da conta
     // direta, guarda no cache certo e um ajuste novo não reaproveita o velho.
@@ -430,8 +509,13 @@ AUREA_TEST(Roto, RefineServiceCachesTheRefinedChainAndOldInstancesStayOnTheGrid)
     const ParameterRegistry* specs = registry.params(effect_type_id(effect_keys::kRotobrush));
     AUREA_CHECK(specs != nullptr);
     if (!specs) return;
-    AUREA_CHECK_EQ(specs->count(), ai::kRotoEdgeRadiusParam + 1);
+    AUREA_CHECK_EQ(specs->count(), ai::kRotoAreaSplitParam + 1);
+    AUREA_CHECK_EQ(std::string(specs->at(ai::kRotoMotionBlurParam).id), std::string("matte_motion_blur"));
+    AUREA_CHECK_EQ(std::string(specs->at(ai::kRotoTemporalModelParam).id), std::string("temporal_tracking"));
     AUREA_CHECK_EQ(std::string(specs->at(ai::kRotoEdgeRadiusParam).id), std::string("edge_radius"));
+    const auto& split = specs->at(ai::kRotoAreaSplitParam);
+    AUREA_CHECK_EQ(std::string(split.id), std::string("area_split"));
+    AUREA_CHECK((split.flags & kParamHidden) != 0);
     EffectInstance fresh;
     initialize_instance(fresh, *specs);
     AUREA_CHECK_NEAR(ai::roto_instance_refine(fresh).radius, 6.0f, 1e-6);
@@ -441,4 +525,5 @@ AUREA_TEST(Roto, RefineServiceCachesTheRefinedChainAndOldInstancesStayOnTheGrid)
     legacy.params[ai::kRotoChatterParam].constant = ParamValue::scalar(0.0f);   // o padrão de antes
     AUREA_CHECK(!ai::roto_instance_refine(legacy).on());
     AUREA_CHECK_EQ(evaluate_param_f(TrackSet{}, legacy, ai::kRotoEdgeRadiusParam, specs->at(ai::kRotoEdgeRadiusParam), 0.0).v[0], 0.0f);
+    AUREA_CHECK_EQ(evaluate_param_f(TrackSet{}, legacy, ai::kRotoAreaSplitParam, split, 0.0).v[0], 0.0f);
 }

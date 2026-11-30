@@ -99,7 +99,7 @@
     <string name="hyper_preset_sharper">Aurea Detail</string>
     <string name="hyper_preset_sharper_body">Realça detalhes e melhora contornos em um único passe na GPU.</string>
     <string name="hyper_preset_enchance">AureaEnchance</string>
-    <string name="hyper_preset_enchance_body">Reconstrói detalhes em 2× usando filtros aprendidos na GPU.</string>
+    <string name="hyper_preset_enchance_body">Deixa o vídeo mais nítido e limpo, em 2× ou no mesmo tamanho, com filtros aprendidos na GPU.</string>
     <string name="hyper_preset_slowmo">Câmera lenta</string>
     <string name="hyper_preset_slowmo_body">Deixa o vídeo mais lento criando quadros novos, sem engasgos.</string>
     <string name="hyper_preset_stabilize">Estabilizar</string>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_area_deep_light">Pencahayaan Adegan</string>
+    <string name="fx_desc_area_deep_light">Atur arah dan warna cahaya, cahaya pengisi, dan rona lapisan.</string>
+    <string name="fxdl_main">Cahaya utama</string>
+    <string name="fxdl_diffusion">Difusi</string>
+    <string name="fxdl_fill">Isian</string>
+    <string name="fxdl_fill_color">Warna isian</string>
+    <string name="fxdl_use_depth">Gunakan perkiraan kedalaman</string>
+    <string name="fxs_area_fill_light">Cahaya pengisi</string>
+</resources>

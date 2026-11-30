@@ -515,7 +515,11 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "layout texto text espacamento spacing entrelinha leading letras tracking caixa box paragrafo caminho path dinamico dynamic contador counter макет लेआउट تخطيط tata letak"))
     put(EffectTool.LayerOptions.key, EffectMeta(R.string.fn_tool_layer_options_desc, AllTargets,
         "camada layer ajuste adjustment guia guide transparencia transparency shy timida linha magnetica magnetic qualidade quality слой परत طبقة lapisan"))
+    put(EffectTool.AreaDeepLight.key, EffectMeta(R.string.deep_light_intro, listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Cena3D),
+        "area deep light iluminar relight separar camadas assunto sujeito subject fundo background recorte color luz luzes lights scene escena"))
     // --- IA: a rede lê a FONTE da camada (foto ou vídeo) ---
+    put("aurea.color.area_deep_light", EffectMeta(R.string.fx_desc_area_deep_light, listOf(EffectTarget.Imagem, EffectTarget.Video),
+        "area deep light iluminação relight cor profundidade"))
     put("aurea.ai.depth_map", EffectMeta(R.string.fx_desc_ai_depth_map, listOf(EffectTarget.Imagem, EffectTarget.Video),
         "profundidade depth mapa ia ai midas distancia perto longe z matte fundo"))
     // --- 0.4.5: pedidos de usuários (mesma tabela no iOS, EffectsHuman.swift) ---
@@ -770,6 +774,7 @@ fun toolLabelRes(tool: EffectTool): Int = when (tool) {
     EffectTool.ShapeOperators -> R.string.edt_vec_operators
     EffectTool.Layer3D -> R.string.fn_tool_layer3d
     EffectTool.LayerOptions -> R.string.fn_tool_layer_options
+    EffectTool.AreaDeepLight -> R.string.deep_light_title
     EffectTool.TextLayout -> R.string.fn_text_layout
 }
 
@@ -786,6 +791,7 @@ fun toolGlyph(tool: EffectTool): Char = when (tool) {
     EffectTool.ShapeOperators -> CupertinoGlyph.Scribble
     EffectTool.Layer3D -> CupertinoGlyph.Cube
     EffectTool.LayerOptions -> CupertinoGlyph.SliderHorizontal3
+    EffectTool.AreaDeepLight -> CupertinoGlyph.Lightbulb
     EffectTool.TextLayout -> CupertinoGlyph.DocText
 }
 

@@ -15,6 +15,7 @@
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/timeline/Composition.hpp"
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -352,6 +353,45 @@ AUREA_TEST(Audio, DiskWaveformAccountsPyramidAndCanBeReclaimed) {
         AUREA_CHECK_EQ(cache.entry_count(), 0u);
     }
     std::error_code ec; std::filesystem::remove_all(dir, ec);
+}
+
+AUREA_TEST(Audio, OfflineMixPreservesMasteredPeaksAndRejectsFastPlaybackAliases) {
+    struct Fixture final : audio::BlockSource {
+        audio::AudioBlock samples;
+        const audio::AudioBlock* block(u64, i64 index) override { return index == 0 ? &samples : nullptr; }
+    } blocks;
+    blocks.samples.pcm.resize(audio::kBlockFrames * 2);
+    audio::AudioMixSnapshot snapshot;
+    auto& clip = snapshot.clips.emplace_back();
+    clip.asset = 1;
+    clip.end = 512;
+    clip.sourceLength = audio::kBlockFrames;
+    snapshot.endSample = clip.end;
+    for (u32 i = 0; i < audio::kBlockFrames; ++i) {
+        blocks.samples.pcm[2 * i] = 0.98f;
+        blocks.samples.pcm[2 * i + 1] = -0.94f;
+    }
+    std::array<f32, 1024> output{};
+    auto mix_offline = [&] {
+        audio::mix(snapshot, 0, 512, blocks, output.data(), nullptr, nullptr, true, audio::MixQuality::Offline);
+    };
+    mix_offline();
+    AUREA_CHECK_EQ(output[0], 0.98f);
+    AUREA_CHECK_EQ(output[1], -0.94f);
+
+    for (u32 i = 0; i < audio::kBlockFrames; ++i) {
+        const auto tone = static_cast<f32>(0.5 * std::sin(2.0 * kTestPi * i / 3.0));  // 16 kHz at 48 kHz
+        blocks.samples.pcm[2 * i] = tone;
+        blocks.samples.pcm[2 * i + 1] = -tone;
+    }
+    for (const f64 rate : {2.0, -2.0}) {
+        clip.rate = rate;
+        clip.sourceStartF = rate > 0 ? 256.0 : 1536.0;
+        audio::mix(snapshot, 0, 512, blocks, output.data());
+        AUREA_CHECK(std::abs(output[4]) > 0.1f);  // Unfiltered playback audibly folds the tone.
+        mix_offline();
+        for (f32 sample : output) AUREA_CHECK(std::abs(sample) < 0.004f);
+    }
 }
 
 AUREA_TEST(Audio, MixerPlacesClipsWithEqualPowerFadesAndBalance) {

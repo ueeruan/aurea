@@ -28,6 +28,7 @@ public:
 
 struct Shared {
     std::atomic<u32> opened{0}, seeks{0}, delivered{0}, stalls{0};
+    bool patterned = false;
     /// Pressão de buffers do decoder no quadro `stallIndex` do arquivo
     /// `stallTag` (−1 = nunca): BudgetExceeded, o quadro fica retido, por
     /// `stallMs` — como o ImageReader com todas as imagens presas.
@@ -77,6 +78,14 @@ public:
         f->format = PixelFormat::NV12;
         f->bufferId = (static_cast<u64>(tag_) << 32) | i;
         f->y.assign(static_cast<usize>(kW) * kH, luma_of(i));
+        if (shared_->patterned) {
+            for (u32 y = 0; y < kH; ++y) {
+                for (u32 x = 0; x < kW; ++x) {
+                    const u8 patch = ((x / 11 + y / 7) % 3) * 19;
+                    f->y[static_cast<usize>(y) * kW + x] += 18 + patch;
+                }
+            }
+        }
         f->uv.resize(static_cast<usize>(kW / 2) * (kH / 2) * 2);
         for (usize k = 0; k < f->uv.size(); k += 2) { f->uv[k] = cb_of(tag_); f->uv[k + 1] = 128; }
         f->planes[0] = f->y.data(); f->planes[1] = f->uv.data();
@@ -248,6 +257,133 @@ AUREA_TEST(CutFrame, AdjacentClipsExportEveryFrameFromTheRightFile) {
         AUREA_CHECK_EQ(s.tag, tag);
         AUREA_CHECK_EQ(s.index, index);
     }
+}
+
+AUREA_TEST(CutFrame, CatalogTransitionExportsBothSidesWithoutBlackEdges) {
+    if (!gpu_ok()) { std::printf("(sem GPU Vulkan: pulado) "); return; }
+    using namespace cut_frame_test;
+    constexpr i64 cut = 12, total = 24;
+    SyntheticConfig cfg; cfg.width = kW; cfg.height = kH;
+    Factory factory(30, 30, 0);
+    factory.shared->patterned = true;
+    Rig r(cfg, kFps, total, 3, &factory);
+    AUREA_CHECK(r.ok); if (!r.ok) return;
+    const LayerId a = r.video_layer();
+    VideoImport vi; vi.sourcePath = "clip-b"; vi.displayName = "clip-b";
+    const auto imported = r.e.import_video(vi);
+    AUREA_CHECK(imported.ok()); if (!imported.ok()) return;
+    const LayerId b = LayerId::unpack(*imported);
+    AUREA_CHECK(set_range(r.e, a, 0, cut, 0));
+    AUREA_CHECK(set_range(r.e, b, cut, total, 0));
+    AUREA_CHECK(set_duration(r.e, total));
+
+    const auto reference = run_export(r, kH, kFps, false, 60);
+    AUREA_CHECK(reference.finished && reference.p.result == Errc::Ok);
+    const auto original = r.cap.hashes;
+    AUREA_CHECK(original.size() == total); if (original.size() != total) return;
+
+    AUREA_CHECK(r.e.set_cut_transition(a.pack(), b.pack(), 16, 4));
+    r.cap = BenchCapture{};
+    r.cap.keepFrames = true;
+    const auto transitioned = run_export(r, kH, kFps, false, 60);
+    AUREA_CHECK(transitioned.finished && transitioned.p.result == Errc::Ok);
+    AUREA_CHECK_EQ(transitioned.p.flags & Engine::kExportFrameFallback, 0u);
+    AUREA_CHECK(r.cap.frames.size() == total && r.cap.hashes.size() == total);
+    if (r.cap.frames.size() != total || r.cap.hashes.size() != total) return;
+    AUREA_CHECK_EQ(r.cap.hashes[cut - 5], original[cut - 5]);
+    AUREA_CHECK(r.cap.hashes[cut - 1] != original[cut - 1]);
+    AUREA_CHECK(r.cap.hashes[cut] != original[cut]);
+    AUREA_CHECK_EQ(r.cap.hashes[cut + 4], original[cut + 4]);
+
+    const usize lumaBytes = static_cast<usize>(r.cap.video.width) * r.cap.video.height;
+    for (i64 frame : {cut - 1, cut}) {
+        const auto& pixels = r.cap.frames[frame];
+        AUREA_CHECK(lumaBytes > 0 && pixels.size() > lumaBytes);
+        if (!lumaBytes || pixels.size() <= lumaBytes) return;
+        AUREA_CHECK(*std::min_element(pixels.begin(), pixels.begin() + lumaBytes) > 34);
+        u32 cb = 0;
+        for (usize i = lumaBytes; i < pixels.size(); i += 2) cb += pixels[i];
+        const u32 mean = cb / static_cast<u32>((pixels.size() - lumaBytes + 1) / 2);
+        AUREA_CHECK(std::abs(static_cast<i32>(mean) - cb_of(frame >= cut ? 1u : 0u)) < 9);
+    }
+}
+
+AUREA_TEST(CutFrame, OpticalAdjustmentReplacesBackdropWithoutWarpingUpperLayers) {
+    if (!gpu_ok()) { std::printf("(sem GPU Vulkan: pulado) "); return; }
+    using namespace cut_frame_test;
+    constexpr i64 cut = 12, total = 54;
+    Engine e;
+    EngineConfig config;
+    config.backend = new vk::Backend();
+    config.disableAutosave = true;
+    AUREA_CHECK(e.initialize(config).ok());
+    if (!e.new_project(kW, kH, kFps, "optical cut").ok()) { AUREA_CHECK(false); return; }
+    auto& timeline = e.project()->timeline();
+    auto& comp = *timeline.composition(timeline.current());
+    comp.set_transparent_background(true);
+
+    std::vector<u8> plate(kW * kH * 4, 255);
+    for (u32 y = 0; y < kH; ++y) {
+        for (u32 x = 0; x < kW; ++x) {
+            u8* px = &plate[(y * kW + x) * 4];
+            px[0] = y < 5 || y >= kH - 5 ? 243 : 58;
+            px[1] = x < kW / 3 ? 32 : 146;
+            px[2] = x < kW / 2 ? 78 : 212;
+        }
+    }
+    const auto from = e.import_image(plate.data(), kW, kH, "outgoing");
+    for (usize i = 0; i < plate.size(); i += 4) std::swap(plate[i], plate[i + 2]);
+    const auto into = e.import_image(plate.data(), kW, kH, "incoming");
+    AUREA_CHECK(from.ok() && into.ok());
+    if (!from.ok() || !into.ok()) return;
+    AUREA_CHECK(set_range(e, LayerId::unpack(*from), 0, cut, 0));
+    AUREA_CHECK(set_range(e, LayerId::unpack(*into), cut, total, 0));
+
+    constexpr u32 patchSize = 6, markerX = 7, markerY = 7;
+    std::array<u8, patchSize * patchSize * 4> marker{};
+    for (usize i = 0; i < marker.size(); i += 4) marker[i + 1] = marker[i + 3] = 255;
+    const auto above = e.import_image(marker.data(), patchSize, patchSize, "fixed upper layer");
+    AUREA_CHECK(above.ok());
+    if (!above.ok()) return;
+    const LayerId aboveId = LayerId::unpack(*above);
+    auto* stamp = comp.layer(aboveId);
+    stamp->transform.position = {markerX, markerY, 0};
+    stamp->transform.scale = {1, 1, 1};
+    AUREA_CHECK(set_range(e, aboveId, 0, total, 0));
+    AUREA_CHECK(set_duration(e, total));
+    AUREA_CHECK(seek(e, cut));
+
+    const auto capture = [&](bool preview) {
+        u32 width = 0, height = 0;
+        std::vector<u8> pixels;
+        const auto status = preview ? e.capture_preview_frame_rgba(kW, pixels, width, height)
+                                    : e.capture_frame_rgba(kW, pixels, width, height);
+        AUREA_CHECK(status.ok() && width == kW && height == kH && pixels.size() == kW * kH * 4);
+        return pixels;
+    };
+    const auto original = capture(false);
+    // This optical variant exposes the backdrop through reduced coverage
+    // along the top and bottom at the cut, even with an opaque source.
+    AUREA_CHECK(e.set_cut_transition(*from, *into, 693, 34));
+    const auto fullQuality = capture(false);
+    const auto preview = capture(true);
+    if (original.size() != kW * kH * 4 || fullQuality.size() != original.size() ||
+        preview.size() != original.size()) return;
+
+    constexpr usize markerAt = (markerY * kW + markerX) * 4;
+    constexpr usize aboveEdge = (2 * kW + kW / 2) * 4;
+    constexpr usize belowEdge = ((kH - 3) * kW + kW / 2) * 4;
+    AUREA_CHECK(original[markerAt + 1] > 248 && original[markerAt + 3] == 255);
+    for (usize edge : {aboveEdge, belowEdge}) {
+        AUREA_CHECK_EQ(original[edge + 3], 255);
+        AUREA_CHECK(fullQuality[edge + 3] < 242);
+        AUREA_CHECK(preview[edge + 3] < 242);
+    }
+    for (usize channel = 0; channel < 4; ++channel) {
+        AUREA_CHECK_EQ(fullQuality[markerAt + channel], original[markerAt + channel]);
+        AUREA_CHECK_EQ(preview[markerAt + channel], original[markerAt + channel]);
+    }
+    AUREA_CHECK(fullQuality[((kH / 2) * kW + kW / 2) * 4 + 3] > 180);
 }
 
 /// Split do MESMO arquivo: a segunda metade começa no quadro seguinte ao
@@ -524,4 +660,106 @@ AUREA_TEST(CutFrame, PrerolledCutIsExactOnTheFirstFrame) {
         AUREA_CHECK_EQ(r.aAfterCut, 0u);
         AUREA_CHECK(r.exactAtCut);
     }
+}
+
+AUREA_TEST(CutFrame, ThrottledPrerollFindsTheClosestCutInEitherDirection) {
+    using namespace cut_frame_test;
+    constexpr i64 clips = 2048;
+    constexpr i64 current = clips / 2;
+    for (const i32 direction : {1, -1}) {
+        PreviewRig rig(false, 1000);
+        rig.media.set_source_cap(2);
+        (void)rig.comp->remove_layer(rig.a);
+        (void)rig.comp->remove_layer(rig.b);
+        std::vector<LayerId> layers(static_cast<usize>(clips));
+        // The layer stack deliberately disagrees with playback order.
+        for (i64 i = clips; i-- > 0;)
+            layers[static_cast<usize>(i)] = rig.add("clip-a", i, i + 1, i % 10);
+        const auto layer_at = [&](i64 frame) { return layers[static_cast<usize>(frame)]; };
+        const i64 next = current + direction;
+        const LayerId upcoming = layer_at(next);
+        const AssetId assetId = rig.comp->layer(upcoming)->source;
+        const Asset* asset = rig.project.asset(assetId);
+        AUREA_CHECK(asset != nullptr); if (!asset) return;
+        RenderSettings settings; settings.mediaGeneration = 1;
+        bool warmed = false;
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!warmed && std::chrono::steady_clock::now() < until) {
+            rig.prepare(current, settings, direction, DecodeMode::Playback);
+            AUREA_CHECK(rig.media.live_sources() <= 2u);
+            if (rig.media.source_startup(upcoming, assetId) == MediaManager::SourceStartup::Ready) {
+                auto* source = rig.media.source_for(upcoming, assetId, *asset, rig.frameNumber - 1,
+                    false, MediaManager::SourceUse::CutPreroll);
+                if (source) (void)source->frame_for(Decoder::pts_of(static_cast<u32>(next % 10)), &warmed);
+            }
+            if (!warmed) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        AUREA_CHECK(warmed);
+        AUREA_CHECK_EQ(rig.media.source_startup(layer_at(current + 2 * direction), assetId),
+            MediaManager::SourceStartup::Unavailable);
+        rig.prepare(next, settings, direction, DecodeMode::Playback);
+        const RenderLayer* shown = rig.find(upcoming);
+        AUREA_CHECK(shown && shown->source.frame && shown->source.frameExact);
+        if (shown && shown->source.frame)
+            AUREA_CHECK_EQ(shown->source.frame->ptsUs, Decoder::pts_of(static_cast<u32>(next % 10)));
+    }
+}
+
+AUREA_TEST(CutFrame, SeekCanRetireOptionalPrerollAtTheDecoderLimit) {
+    using namespace cut_frame_test;
+    PreviewRig rig(false, 1000);
+    rig.media.set_source_cap(2);
+    const LayerId distant = rig.add("clip-a", 600, 601, 4);
+    const AssetId oldAsset = rig.comp->layer(rig.b)->source;
+    RenderSettings settings; settings.mediaGeneration = 1;
+    rig.prepare(0, settings, 1, DecodeMode::Playback);
+    AUREA_CHECK_EQ(rig.media.live_sources(), 2u);
+    ++settings.mediaGeneration;
+    bool opened = false;
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (!opened && std::chrono::steady_clock::now() < until) {
+        rig.prepare(600, settings, 0, DecodeMode::Still);
+        AUREA_CHECK(rig.media.live_sources() <= 2u);
+        const RenderLayer* shown = rig.find(distant);
+        opened = shown && shown->source.frame && shown->source.frameExact;
+        if (!opened) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    AUREA_CHECK(opened);
+    AUREA_CHECK_EQ(rig.media.source_startup(rig.b, oldAsset), MediaManager::SourceStartup::Unavailable);
+}
+
+AUREA_TEST(CutFrame, RetiresInactiveVideoUploadPlanesBetweenCuts) {
+    using namespace cut_frame_test;
+    PreviewRig rig(false, 0);
+    (void)rig.comp->remove_layer(rig.a);
+    (void)rig.comp->remove_layer(rig.b);
+    TextureDesc desc; desc.width = kW; desc.height = kH; desc.format = SurfaceFormat::RGBA16F;
+    desc.sampled = desc.renderTarget = true;
+    const auto texture = rig.backend.create_texture(desc);
+    AUREA_CHECK(texture.ok()); if (!texture) return;
+    OffscreenTarget target{*texture, kW, kH};
+    RenderSettings settings; settings.finalQuality = true;
+    for (i64 frame = 0; frame < 16; ++frame) {
+        const LayerId clip = rig.add("clip-a", frame, frame + 1, frame);
+        bool decoded = false;
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (!decoded && std::chrono::steady_clock::now() < until) {
+            rig.prepare(frame, settings, 0, DecodeMode::Still);
+            const RenderLayer* shown = rig.find(clip);
+            decoded = shown && shown->source.frame && shown->source.frameExact;
+            if (!decoded) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        AUREA_CHECK(decoded); if (!decoded) break;
+        FrameStats stats;
+        RenderTimings timings;
+        AUREA_CHECK(rig.renderer.render(rig.snap, settings, &target, stats, timings).ok());
+        u32 activePlanes = 0;
+        for (usize i = 0; i < rig.backend.textures.size(); ++i) {
+            const char* name = rig.backend.textures[i].debugName;
+            if (rig.backend.textureAlive[i] && name && std::strcmp(name, "plano-de-video") == 0) ++activePlanes;
+        }
+        AUREA_CHECK(activePlanes >= 2 && activePlanes <= 6);
+        rig.media.collect(rig.frameNumber - 1, 0);
+    }
+    rig.backend.destroy_texture(*texture);
 }

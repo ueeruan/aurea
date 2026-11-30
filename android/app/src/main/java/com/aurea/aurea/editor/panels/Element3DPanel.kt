@@ -123,7 +123,9 @@ internal fun Element3DPanel(env: PanelEnv) {
     // F6: só as abas do assunto pedido (Material · Objeto 3D · Rig · Cena 3D); vazio = todas.
     // Modelo importado: Cor e preenchimento e Editar abrem o painel do modelo (as quatro abas).
     val face = Element3DRequest.face
-    val faceTabs = face.tabsFor(imported)
+    val faceTabs = face.tabsFor(imported)?.let {
+        if (text != null && face == Face3D.Material) it + Tab3D.Shape else it
+    }
     val tabs = allTabs.filter { faceTabs == null || it in faceTabs }.ifEmpty { allTabs }
     // Aurea PC (Cena 3D): o editor de propriedades de lá pede UMA aba, sem trilho nem coluna de abas.
     // (As Partes do modelo importado passaram para a Textura.)
@@ -628,25 +630,57 @@ private fun Text3DShapeTab(env: PanelEnv, info: Text3DInfo) {
         },
         confirmButton = { TextButton(onClick = { fontsOpen = false }) { Text(stringResource(R.string.t3d_close)) } },
     )
-    EnvSection(stringResource(R.string.ui3d_extrusion), null) {
-    // 100 % = a altura da letra (a malha é gerada de novo a cada passo).
-    T3DRow(env, stringResource(R.string.pn_depth), info.depth, 3f, 0.25f, "profundidade do texto 3D", step = 0.5f) { t, v -> t.copy(depth = v) }
-    KitHint(stringResource(R.string.ui3d_depth_hint))
+    EnvSection(
+        stringResource(R.string.t3d_helix_layout),
+        stringResource(R.string.t3d_helix_hint),
+        Modifier.testTag("text3d.helix"),
+        on = info.helix,
+        onSwitch = { on -> store.text3d?.let { store.setText3D(it.copy(helix = on)) } },
+    ) {
+        T3DRow(env, stringResource(R.string.t3d_helix_radius), info.helixRadius, 24f, 2.25f,
+            "raio da hélice", step = 5f, min = .25f) { t, v -> t.copy(helixRadius = v) }
+        T3DRow(env, stringResource(R.string.t3d_helix_turns), info.helixTurns, 8f, 1.5f,
+            "voltas da hélice", step = .1f, decimals = 2, min = .25f, factor = 1f, unit = "") { t, v ->
+            t.copy(helixTurns = v)
+        }
+        T3DRow(env, stringResource(R.string.t3d_helix_pitch), info.helixPitch, 12f, 1.1f,
+            "altura por volta", step = 5f, min = -12f) { t, v -> t.copy(helixPitch = v) }
+        T3DRow(env, stringResource(R.string.t3d_helix_phase), info.helixPhase, 360f, 0f,
+            "ângulo inicial", step = 3f, min = -360f, factor = 1f, unit = "°") { t, v ->
+            t.copy(helixPhase = v)
+        }
     }
-    // O chanfro é GEOMETRIA: frente/fundo recuados e o anel do chanfro.
-    EnvSection(stringResource(R.string.pn_t3d_bevel), null, on = info.bevel, onSwitch = { on -> store.text3d?.let { store.setText3D(it.copy(bevel = on)) } }) {
-        T3DRow(env, stringResource(R.string.pn_t3d_bevel_width), info.bevelWidth, 0.2f, 0.02f, "chanfro", step = 0.05f, decimals = 1) { t, v ->
-            t.copy(bevelWidth = v)
+    EnvSection(
+        stringResource(R.string.t3d_tube_style),
+        null,
+        Modifier.testTag("text3d.tube"),
+        on = info.tubular,
+        onSwitch = { on -> store.text3d?.let { store.setText3D(it.copy(tubular = on)) } },
+    ) {
+        T3DRow(env, stringResource(R.string.t3d_tube_radius), info.tubeRadius, .25f, .045f,
+            "raio do tubo", step = .2f, decimals = 1, min = .008f) { t, v -> t.copy(tubeRadius = v) }
+    }
+    if (!info.tubular) {
+        EnvSection(stringResource(R.string.ui3d_extrusion), null) {
+            // 100 % = a altura da letra (a malha é gerada de novo a cada passo).
+            T3DRow(env, stringResource(R.string.pn_depth), info.depth, 3f, 0.25f, "profundidade do texto 3D", step = 0.5f) { t, v -> t.copy(depth = v) }
+            KitHint(stringResource(R.string.ui3d_depth_hint))
         }
-        T3DRow(env, stringResource(R.string.pn_t3d_bevel_depth), info.bevelDepth, 0.2f, 0.02f, "chanfro", step = 0.05f, decimals = 1) { t, v ->
-            t.copy(bevelDepth = v)
-        }
-        T3DRow(env, stringResource(R.string.pn_t3d_bevel_roundness), info.bevelRoundness, 1f, 1f, "arredondamento") { t, v -> t.copy(bevelRoundness = v) }
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.pn_t3d_bevel_segments), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1, 2, 3, 5, 8).forEach { n ->
-                    KitChip("$n", on = info.bevelSegments == n) { store.text3d?.let { store.setText3D(it.copy(bevelSegments = n)) } }
+        // O chanfro é GEOMETRIA: frente/fundo recuados e o anel do chanfro.
+        EnvSection(stringResource(R.string.pn_t3d_bevel), null, on = info.bevel, onSwitch = { on -> store.text3d?.let { store.setText3D(it.copy(bevel = on)) } }) {
+            T3DRow(env, stringResource(R.string.pn_t3d_bevel_width), info.bevelWidth, 0.2f, 0.02f, "chanfro", step = 0.05f, decimals = 1) { t, v ->
+                t.copy(bevelWidth = v)
+            }
+            T3DRow(env, stringResource(R.string.pn_t3d_bevel_depth), info.bevelDepth, 0.2f, 0.02f, "chanfro", step = 0.05f, decimals = 1) { t, v ->
+                t.copy(bevelDepth = v)
+            }
+            T3DRow(env, stringResource(R.string.pn_t3d_bevel_roundness), info.bevelRoundness, 1f, 1f, "arredondamento") { t, v -> t.copy(bevelRoundness = v) }
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.pn_t3d_bevel_segments), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1, 2, 3, 5, 8).forEach { n ->
+                        KitChip("$n", on = info.bevelSegments == n) { store.text3d?.let { store.setText3D(it.copy(bevelSegments = n)) } }
+                    }
                 }
             }
         }
@@ -746,7 +780,7 @@ private fun I3DRow(env: PanelEnv, label: String, f: FloatArray, field: Int, max:
 }
 
 /**
- * Uma linha de valor do texto 3D em % (1 = 100 %): arrasto em passos leves
+ * Uma linha de valor do texto 3D (por padrão 1 = 100 %): arrasto em passos leves
  * (`lazy`, a malha acompanha) e um passo de desfazer por gesto; teclado e ↺
  * gravam o valor inteiro.
  */
@@ -760,17 +794,20 @@ private fun T3DRow(
     gesture: String,
     step: Float = 0.5f,
     decimals: Int = 0,
+    min: Float = 0f,
+    factor: Float = 100f,
+    unit: String = "%",
     apply: (Text3DInfo, Float) -> Text3DInfo,
 ) {
     val store = env.store
     HumanRow(
-        env, label, value * 100f, step, 0f, max * 100f, "%", decimals, default * 100f,
+        env, label, value * factor, step, min * factor, max * factor, unit, decimals, default * factor,
         onStart = { store.beginGesture(gesture) },
-        onValue = { v -> store.text3d?.let { store.setText3D(apply(it, v / 100f), lazy = true) } },
+        onValue = { v -> store.text3d?.let { store.setText3D(apply(it, v / factor), lazy = true) } },
         onEnd = { store.endGesture() },
         onCommit = { v ->
             store.beginGesture(gesture)
-            store.text3d?.let { store.setText3D(apply(it, v / 100f)) }
+            store.text3d?.let { store.setText3D(apply(it, v / factor)) }
             store.endGesture()
         },
     )

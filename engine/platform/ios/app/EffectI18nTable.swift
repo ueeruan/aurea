@@ -1536,6 +1536,7 @@ enum EffectI18nTable {
     aurea.glitch.signal_reference|32|chroma_vertical_blend|fxl_chroma_vertical_blend|
     aurea.glitch.signal_reference|33|sharpen_enabled|fxl_sharpen_on_off|
     aurea.glitch.signal_reference|34|scanline_blur|fxl_scanlines_blur|
+    aurea.glitch.signal_reference|35|intensity|fx_intensidade|
     aurea.light.deep_glow_2|0|radius|fxl_radius|
     aurea.light.deep_glow_2|1|exposure|fxl_exposure|
     aurea.light.deep_glow_2|2|threshold|fxl_threshold|
@@ -2713,7 +2714,6 @@ enum EffectI18nTable {
     aurea.generate.raster_extrude|5|metal|fxl_metal|
     aurea.generate.raster_extrude|6|roughness|fx_rugosidade|
     aurea.3d.part_transform|0|part|fxl_part|
-    aurea.3d.spacing|0|spacing|fxl_spacing|
     aurea.3d.part_transform|1|position_x|fx_posicao_x|
     aurea.3d.part_transform|2|position_y|fx_posicao_y|
     aurea.3d.part_transform|3|position_z|fxl_position_z|
@@ -3266,6 +3266,7 @@ enum EffectI18nTable {
     aurea.hyper.upscale|0|scale|fxl_scale|fxo_2,fxo_4
     aurea.hyper.upscale|1|mode|fxl_content|fxo_general,fxo_anime
     aurea.hyper.upscale|2|sharpness|fxl_sea_sharpness|
+    aurea.hyper.upscale|3|path|fxo_path|fxo_turbo_preview,fxo_lite,fxo_max
     aurea.hyper.clean|0|denoise|fxl_reduce_noise|
     aurea.hyper.clean|1|deblock|fxl_remove_compression_blocks|
     aurea.hyper.clean|2|deinterlace|fxl_deinterlace|fxo_off,fxo_auto,fxo_always
@@ -3693,6 +3694,8 @@ enum EffectI18nTable {
     aurea.ai.fog_3d|4|scattering_density|fxl_scattering_density|
     aurea.ai.fog_3d|5|foggy_background|fxl_foggy_background|
     aurea.ai.fog_3d|6|smoothing|fx_suavizacao|
+    aurea.ai.fog_3d|7|depth_source|deep_light_depth_map|
+    aurea.ai.fog_3d|8|depth_invert|deep_light_invert_linked_map|
     aurea.audio.bass_treble|0|bass|fxl_bass|
     aurea.audio.bass_treble|1|treble|fxl_treble|
     aurea.color.channel_combiner|0|from|fxl_from_2|fx_matiz,fxl_lightness,fx_saturacao,fxo_luminance,fx_vermelho_c031,fx_verde_14e6,fx_azul_582d,fxo_alpha_2,fxo_min_rgb,fxo_max_rgb,fxo_rgb_to_hls,fxo_hls_to_rgb,fxo_rgb_to_yuv,fxo_yuv_to_rgb
@@ -4021,6 +4024,8 @@ enum EffectI18nTable {
     aurea.ai.depth_field_reference|4|near_z|fxl_near_depth|
     aurea.ai.depth_field_reference|5|far_z|fxl_far_depth|
     aurea.ai.depth_field_reference|6|smoothing|fx_suavizacao|
+    aurea.ai.depth_field_reference|7|depth_source|deep_light_depth_map|
+    aurea.ai.depth_field_reference|8|depth_invert|deep_light_invert_linked_map|
     aurea.distort.smear_mask_reference|0|source_mask|fxl_source_mask|
     aurea.distort.smear_mask_reference|1|boundary_mask|fxl_boundary_mask|
     aurea.distort.smear_mask_reference|2|mask_offset|fxl_mask_offset|
@@ -4217,6 +4222,43 @@ enum EffectI18nTable {
     aurea.rig.part|0|role|fxl_part|fxo_background,fxo_back_hair,fxl_body,fxo_neck,fxo_face,fxo_ears,fxo_left_eye_white,fxo_right_eye_white,fxo_left_iris,fxo_right_iris,fxo_left_lashes,fxo_right_lashes,fxl_left_brow,fxl_right_brow,fxo_nose,fxo_mouth,fxo_bangs,fxo_side_locks,fxo_glasses
     aurea.rig.part|1|depth|fxo_depth|
     aurea.rig.part|2|controller|fxl_rig_control|
+    aurea.color.area_deep_light|0|mix|fx_mistura|
+    aurea.color.area_deep_light|1|intensity|fxdl_main|
+    aurea.color.area_deep_light|2|azimuth|fx_direcao|
+    aurea.color.area_deep_light|3|elevation|fxl_light_height|
+    aurea.color.area_deep_light|4|softness|fxdl_diffusion|
+    aurea.color.area_deep_light|5|key_color|fxl_light_color|
+    aurea.color.area_deep_light|6|fill|fxdl_fill|
+    aurea.color.area_deep_light|7|fill_color|fxdl_fill_color|
+    aurea.color.area_deep_light|8|exposure|fxl_exposure|
+    aurea.color.area_deep_light|9|contrast|fx_contraste|
+    aurea.color.area_deep_light|10|saturation|fx_saturacao|
+    aurea.color.area_deep_light|11|use_depth|fxdl_use_depth|
+    aurea.color.area_deep_light|12|output|deep_light_output|deep_light_legacy,deep_light_tab_relight,deep_light_pass_alpha,deep_light_pass_depth,deep_light_pass_normal,deep_light_pass_base_color,deep_light_pass_roughness,deep_light_pass_specular,deep_light_pass_metallic,deep_light_output_maps
+    aurea.color.area_deep_light|13|roughness|deep_light_pass_roughness|
+    aurea.color.area_deep_light|14|specular|deep_light_pass_specular|
+    aurea.color.area_deep_light|15|metallic|deep_light_pass_metallic|
+    aurea.color.area_deep_light|16|light_type|deep_light_light_type|deep_light_light_directional,deep_light_light_point
+    aurea.color.area_deep_light|17|light_distance|deep_light_light_distance|
+    aurea.color.area_deep_light|18|delight|deep_light_delight|
+    aurea.color.area_deep_light|19|vfx_base_color|deep_light_base_color_map|
+    aurea.color.area_deep_light|20|vfx_normals|deep_light_normal_map|
+    aurea.color.area_deep_light|21|vfx_roughness|deep_light_roughness_map|
+    aurea.color.area_deep_light|22|vfx_specular|deep_light_specular_map|
+    aurea.color.area_deep_light|23|vfx_depth|deep_light_depth_map|
+    aurea.color.area_deep_light|24|vfx_alpha|deep_light_alpha_map|
+    aurea.color.area_deep_light|25|vfx_metallic|deep_light_metallic_map|
+    aurea.color.area_deep_light|26|vfx_invert_depth|deep_light_invert_depth|
+    aurea.color.area_deep_light|28|rim_intensity|fxl_rim_intensity|
+    aurea.color.area_deep_light|29|rim_azimuth|fxl_rim_direction|
+    aurea.color.area_deep_light|30|rim_elevation|fxl_rim_elevation|
+    aurea.color.area_deep_light|31|rim_softness|fxl_rim_softness|
+    aurea.color.area_deep_light|32|rim_color|fxl_rim_color_2|
+    aurea.color.area_deep_light|33|side_intensity|fxl_side_light_intensity|
+    aurea.color.area_deep_light|34|side_azimuth|fxl_side_light_direction|
+    aurea.color.area_deep_light|35|side_elevation|fxl_side_light_elevation|
+    aurea.color.area_deep_light|36|side_softness|fxl_side_light_softness|
+    aurea.color.area_deep_light|37|side_color|fxl_side_light_color|
     """
 
     /// "typeId#índice" → dica do parâmetro.
@@ -4248,6 +4290,7 @@ enum EffectI18nTable {
     aurea.enhance.video|10|temporal_frames|fxt_frames_on_each_side_used_by_noise_reduct
     aurea.utility.copy_background|0|window|fxt_effects_after_this_one_act_on_the_layers
     aurea.hyper.upscale|0|scale|fxt_upscales_the_layer_when_it_appears_large
+    aurea.hyper.upscale|3|path|fxt_the_preview_always_uses_turbo_lite_and_m
     aurea.hyper.clean|2|deinterlace|fxt_automatic_acts_only_when_the_frame_shows
     aurea.hyper.clean|3|frames|fxt_frames_on_each_side_aligned_by_motion_1
     aurea.hyper.clean|4|path|fxt_the_preview_always_uses_turbo_lite_and_m_2
@@ -4370,7 +4413,7 @@ enum EffectI18nTable {
     aurea.generate.extrude_reference|5|placement|fxs_placement
     aurea.generate.extrude_reference|6|quality|fxl_quality
     aurea.generate.extrude_reference|7|buffers|fxs_buffers
-    aurea.ai.depth_field_reference|1|depth|fxs_depth_ai
+    aurea.ai.depth_field_reference|1|depth|fxo_depth
     aurea.glitch.glitchify_reference|1|transition|fxl_transition
     aurea.glitch.glitchify_reference|2|transform|fxs_transform_glitch
     aurea.glitch.glitchify_reference|3|channel|fxl_channel_glitch
@@ -4392,6 +4435,13 @@ enum EffectI18nTable {
     aurea.3d.card_dance_reference|5|camera|fxo_camera_position
     aurea.3d.card_dance_reference|6|lighting|fx_deform_lighting
     aurea.3d.card_dance_reference|7|material|fxs_material
+    aurea.color.area_deep_light|1|light|fx_deform_lighting
+    aurea.color.area_deep_light|2|fill_light|fxs_area_fill_light
+    aurea.color.area_deep_light|3|grade|fx_cor
+    aurea.color.area_deep_light|4|depth|fxo_depth
+    aurea.color.area_deep_light|5|vfx_maps|deep_light_tab_passes
+    aurea.color.area_deep_light|6|pbr_material|deep_light_material
+    aurea.color.area_deep_light|7|light_geometry|deep_light_light_geometry
     """
 
 }

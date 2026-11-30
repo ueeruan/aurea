@@ -45,6 +45,9 @@ Exemplos prontos em [`examples/`](examples/):
 | `animated-text/` → `animated-text.aureaplugin` | panel + script (0.3.4) | **Gerador de texto animado**: painel, aba na Home, botão na barra da camada; cria camadas e keyframes |
 | `weather-text/` → `weather-text.aureaplugin` | panel + script (0.3.4) | **Clima na tela**: `fetch` numa API pública declarada (Open-Meteo) e cria um texto |
 | `v3-showcase/` → `v3-showcase.aureaplugin` | shader + script (formato 3) | curva, degradê, outra camada, histórico, som, `frameScript`, abas e seções, item no Adicionar |
+| `depth-haze/` → `depth-haze.aureaplugin` | shader3d (formato 3.1) | neblina em uma camada de ajuste, com profundidade da cena em meia resolução |
+
+O ZIP do Guia de Plugins contém as fontes e pacotes prontos dos exemplos.
 
 ---
 
@@ -511,10 +514,43 @@ Outras receitas comuns:
 - A projeção é a mesma em todas as GPUs (Vulkan, OpenGL ES e Metal), e o
   quadro de teste da instalação roda com a câmera padrão e sem camada ligada.
   Teste o caso `aurea_layer_valid(...) == false`.
-- O bloco 3D ocupa até 2096 dos 4096 bytes de parâmetros por passe; os 64
-  parâmetros continuam valendo.
-- Não existe acesso a modelos 3D, malhas ou profundidade da cena: o plugin
-  enxerga a câmera e as camadas ligadas, não a geometria.
+
+#### Profundidade da cena (3.1)
+
+Em `plugin.json`, combine `"aureaPlugin": 3.1`, `"kind": "shader3d"` e
+`"sceneDepth": "full"` (resolução do quadro renderizado) ou `"sceneDepth": "half"`
+(metade da largura e altura, guardando a superfície mais próxima de cada bloco 2 × 2).
+Os auxiliares recebem o mesmo UV de `aurea_main`. Funcionam também em camadas
+deslocadas e em passes de resolução reduzida.
+
+| GLSL | Resultado |
+|---|---|
+| `AUREA_DEPTH_VALID` | Há uma textura de profundidade disponível para este quadro. |
+| `aurea_depth(uv)` | Distância linear, em unidades do mundo, da câmera à superfície mais próxima. Retorna `AUREA_DEPTH_SKY` (`1e20`) no céu, fora do quadro ou sem profundidade. |
+| `aurea_world_pos(uv)` | Posição dessa superfície no mundo, reconstruída a partir de profundidade de 32 bits. Retorna zero sem superfície. |
+| `aurea_normal(uv)` | Normal geométrica estimada a partir da profundidade, voltada à câmera. Retorna zero onde não há amostras vizinhas suficientes. |
+
+Use em uma camada de ajuste acima da cena para efeitos que combinam com o
+quadro inteiro. O buffer inclui modelos e camadas 3D, como formas e texto,
+onde seus materiais escrevem profundidade. Superfícies com mesclagem transparente
+que não escrevem profundidade ficam de fora. O mapa é do quadro central quando
+há desfoque de movimento e pertence à composição em que o plugin é aplicado.
+Em entradas da cena, como um material que usa outra camada ou um efeito aplicado
+ao próprio plano 3D, a leitura depende da saída do mesmo passe. Nesses casos,
+na instalação, ou quando falta um buffer compatível, `AUREA_DEPTH_VALID` é falso.
+O acesso é somente leitura e ocupa um sampler e cinco posições de uniforme
+(até 184 posições de parâmetros com armazenamento uniforme).
+
+```glsl
+vec4 aurea_main(vec2 uv) {
+    vec4 base = texture(aurea_source, uv);
+    if (!AUREA_DEPTH_VALID) return base;
+    float distance = aurea_depth(uv);
+    if (distance >= AUREA_DEPTH_SKY) return base;
+    float haze = smoothstep(100.0, 800.0, distance);
+    return mix(base, vec4(vec3(0.18, 0.26, 0.36) * base.a, base.a), haze);
+}
+```
 
 ## 5. Plugins de pilha e expressões
 
@@ -646,16 +682,17 @@ laço cujo fim depende de um valor calculado.
 ## 9. Testar e empacotar
 
 1. Crie uma pasta com `plugin.json` e os `.frag` (use um exemplo como base).
-2. Confira e empacote com o script (Python 3.8+, sem dependências):
+2. Confira e empacote com o script (Python 3.8+, sem dependências). Rode os
+   comandos na pasta extraída do ZIP ou em `docs/plugins` no repositório:
 
    ```
-   python docs/plugins/tools/pack_plugin.py minha-pasta          # → minha-pasta.aureaplugin
-   python docs/plugins/tools/pack_plugin.py minha-pasta -o x.aureaplugin
-   python docs/plugins/tools/pack_plugin.py --check minha-pasta  # só confere
+   python tools/pack_plugin.py minha-pasta          # → minha-pasta.aureaplugin
+   python tools/pack_plugin.py minha-pasta -o x.aureaplugin
+   python tools/pack_plugin.py --check minha-pasta  # só confere
    ```
 
    O script aplica as mesmas regras do app (formato, id, versão, parâmetros,
-   passes, entradas, pilha, tamanhos, `shader3d`, `layer` e `accept`). A compilação do GLSL e o quadro de teste
+   passes, entradas, pilha, tamanhos, `shader3d`, `layer`, `accept` e a estrutura do grafo DSP). A compilação do GLSL e o quadro de teste
    só o app faz.
 3. Para compilar o GLSL no computador antes, junte o cabeçalho da seção 4 com
    o seu arquivo e use o `glslangValidator -V` do Vulkan SDK (o mesmo
@@ -1127,7 +1164,7 @@ projetos que o usam não mudam.
 | `animated-text/` → `animated-text.aureaplugin` | **Gerador de texto animado**: painel no editor e aba na Home; texto, escolha, slider, régua, chave, cor; cria camadas de texto com keyframes (opacidade, posição, escala, rotação, `ease`) num passo de desfazer; botão na barra da camada que anima as camadas escolhidas; `storage`; textos nos 7 idiomas |
 | `weather-text/` → `weather-text.aureaplugin` | **Clima na tela**: `fetch` na API pública Open-Meteo (`permissions.network: ["open-meteo.com"]`, com os subdomínios `geocoding-api` e `api`), lista de resultados preenchida pelo script, `NetworkError` tratado, cria uma camada de texto com a temperatura |
 
-Empacote com `python docs/plugins/tools/pack_plugin.py <pasta>` (confere o
+Empacote com `python tools/pack_plugin.py <pasta>` como na seção 9 (confere o
 formato 2: ids, ícones, lugares, permissões e se cada função chamada pela
 interface existe no script).
 

@@ -282,7 +282,7 @@ struct ExportView: View {
             let fps = options.fps > 0 ? options.fps : model.compositionFps
             let mbps = Double(model.engine.exportBitrateBps(size.0, height: size.1, fps: fps, codec: options.codec,
                                                             quality: options.quality, customMbps: options.bitrateMbps)) / 1_000_000
-            return seconds > 0 ? (mbps * 1_000_000 + 192_000) * seconds / 8 * 1.015 : 0
+            return seconds > 0 ? (mbps * 1_000_000 + Double(options.audioBitrateKbps) * 1000) * seconds / 8 * 1.015 : 0
         }
         guard which.kind == model.exportOptions.kind else {
             // O plano do motor lê as opções do modelo: só o item escolhido tem plano.
@@ -859,9 +859,6 @@ enum ExportFormatText {
 private struct ExportProgressPanel: View {
     @EnvironmentObject private var model: AureaModel
     @Binding var cancelled: Bool
-    @State private var startedAt: Date?
-    @State private var lastEta: Double = -1
-    @State private var shownEta: Double = -1
 
     var body: some View {
         let done = (model.exportProgress["framesDone"] as? NSNumber)?.intValue ?? 0
@@ -886,8 +883,9 @@ private struct ExportProgressPanel: View {
                                 .font(.aurea(size: 34, weight: .bold).monospacedDigit()).foregroundStyle(AureaColors.exportText)
                                 .accessibilityIdentifier("export.progress.percent")
                             Spacer(minLength: 12)
-                            if !publishing && shownEta > 0 {
-                                Text(shownEta < 60 ? AureaText.t("om_exp_eta_less") : AureaText.plural("om_exp_eta_minutes", Int((shownEta / 60).rounded(.up)), Int((shownEta / 60).rounded(.up))))
+                            if !publishing && eta > 0 {
+                                let minutes = Int((eta / 60).rounded(.up))
+                                Text(eta < 60 ? AureaText.t("om_exp_eta_less") : AureaText.plural("om_exp_eta_minutes", minutes, minutes))
                                     .font(.aurea(size: 13)).foregroundStyle(AureaColors.exportHint)
                                     .accessibilityIdentifier("export.progress.eta")
                             }
@@ -920,15 +918,6 @@ private struct ExportProgressPanel: View {
         .background(AureaColors.exportPage.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("export.progress")
-        .onAppear { if !model.exportPreparing && startedAt == nil { startedAt = Date() } }
-        .onChange(of: preparing) { if !$0 && startedAt == nil { startedAt = Date() } }
-        // Tempo restante da referência: só depois de 5 s e só quando a estimativa
-        // muda menos de 40 s da anterior (estabilizou). Constantes de interface.
-        .onChange(of: eta) { value in
-            guard value > 0, let startedAt, Date().timeIntervalSince(startedAt) >= 5 else { return }
-            if lastEta >= 0 && abs(value - lastEta) < 40 { shownEta = value }
-            lastEta = value
-        }
     }
 
     static func renderingKey(_ kind: ExportKind) -> String {

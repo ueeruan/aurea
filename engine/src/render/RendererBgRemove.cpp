@@ -101,7 +101,8 @@ bool Renderer::bg_analyze(const Project& project, const Composition& comp, const
     if (ai::roto_instance_strokes(instance, strokes)) return roto_propagate(project, comp, layer, instance, media);
     const Asset* asset = project.asset(layer.source);
     if (!asset || !asset->has_video()) return false;
-    if (!foreground_) foreground_ = std::make_unique<ai::DepthMapService>(true);
+    if (!foreground_) foreground_ = std::make_unique<ai::DepthMapService>(true,
+        !lowMemoryDevice_ && sizeof(void*) == 8 && backend_ && backend_->capabilities().apiName == "Vulkan");
     foreground_->retry_failed();   // pedido explícito: a rede que falhou tenta de novo
     if (!bgStore_) bgStore_ = ai::make_bg_matte_store();
     if (!bg_) {
@@ -182,7 +183,8 @@ DepthMapResult Renderer::bg_map(const DepthMapRequest& request) noexcept try {
     if (l.kind != LayerKind::Image && l.kind != LayerKind::Video) return none;
     const Asset* asset = planProject_->asset(l.source);
     if (!asset) return none;
-    if (!foreground_) foreground_ = std::make_unique<ai::DepthMapService>(true);
+    if (!foreground_) foreground_ = std::make_unique<ai::DepthMapService>(true,
+        !lowMemoryDevice_ && sizeof(void*) == 8 && backend_ && backend_->capabilities().apiName == "Vulkan");
     if (!bgStore_) bgStore_ = ai::make_bg_matte_store();
     if (!bg_) {
         bg_ = std::make_shared<ai::BgRemoveService>(bgStore_);

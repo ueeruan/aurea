@@ -31,7 +31,8 @@ using namespace ae26;
 // -----------------------------------------------------------------------------
 class DepthFieldReference final : public Effect {
 public:
-    enum : u32 { kFocalPlane = 0, kMaxRadius, kThickness, kFocalBias, kNearZ, kFarZ, kSmoothing };
+    enum : u32 { kFocalPlane = 0, kMaxRadius, kThickness, kFocalBias, kNearZ, kFarZ, kSmoothing,
+                 kDepthSource, kDepthInvert };
     static constexpr u32 kMaxLevels = 10;
     const EffectInfo& info() const noexcept override {
         static const EffectInfo i{"aurea.ai.depth_field_reference", "Profundidade de campo", "3D", EffectClass::Neighborhood};
@@ -51,7 +52,9 @@ public:
         p.add_float("far_z", "Profundidade longe", 1000.0f, -1000.0f, 2000.0f, kParamAnimatable);
         p.typed_range(-10000000.0f, 10000000.0f);
         p.add_float("smoothing", "Suavização", 70.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
-        p.add_section_range("depth", "Profundidade (IA)", kNearZ, kSmoothing);
+        p.add_layer_ref("depth_source", "Mapa de profundidade");
+        p.add_bool("depth_invert", "Inverter mapa vinculado", false);
+        p.add_section_range("depth", "Profundidade", kNearZ, kDepthInvert);
     }
     bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
         v[kMaxRadius] = ParamValue::scalar(12.0f);
@@ -59,6 +62,8 @@ public:
         return true;
     }
     bool is_identity(const EffectEval& e) const noexcept override { return !(fin(e.f(kMaxRadius), 0.0f) > 0.0f); }
+    i32 input_layer_param() const noexcept override { return kDepthSource; }
+    bool input_layer_uses_source(u32) const noexcept override { return true; }
     f32 input_margin(const EffectEval& e) const noexcept override { return std::clamp(fin(e.f(kMaxRadius), 0.0f), 0.0f, 1000.0f); }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_depth_field_reference_down_frag, work));
@@ -67,7 +72,7 @@ public:
     void resolve_resources(EffectEval& e) const noexcept override {
         e.aux = TextureHandle{};
         e.auxInfo = Vec4{0.0f, 1.0f, 0.0f, 0.0f};
-        if (!e.resources || is_identity(e)) return;
+        if (!e.resources || is_identity(e) || depth_layer_ref(e, kDepthSource)) return;
         DepthMapRequest req;
         req.host = e.layer;
         req.instance = e.instance;
@@ -81,13 +86,17 @@ public:
         e.auxMapY = r.mapY;
     }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
-        // Native: no depth channel → the layer as it is.
-        if (!e.aux.valid() || is_identity(e) || !input.width || !input.height) { out = input; return OkStatus; }
+        out = input;
+        if (is_identity(e) || !input.width || !input.height) return OkStatus;
+        AeUniforms u = ae_uniforms(e, input, false);
+        const auto depth = bind_depth_texture(ctx, e, u, depth_layer_ref(e, kDepthSource),
+            e.count > kDepthInvert && e.b(kDepthInvert));
+        if (!depth.graph.valid() && !depth.raw.valid()) return OkStatus;
         const f32 radius = std::clamp(fin(e.f(kMaxRadius), 0.0f), 0.0f, 1000.0f) * input.texel_scale_x();
         const u32 wanted = std::min<u32>(kMaxLevels, static_cast<u32>(std::ceil(std::log2(std::max(radius, 1.0f)))) + 1u);
         PassTexture textures[12];
         textures[0] = PassTexture{input.texture, {}, CommonSampler::LinearBorder};
-        textures[1] = PassTexture{{}, e.aux, CommonSampler::LinearClamp};
+        textures[1] = depth;
         FGTexture previous = input.texture;
         u32 pw = input.width, ph = input.height, levels = 0;
         static const char* const kNames[kMaxLevels] = {"dof-ref-l1", "dof-ref-l2", "dof-ref-l3", "dof-ref-l4", "dof-ref-l5",
@@ -105,17 +114,9 @@ public:
             ++levels;
         }
         for (u32 i = 2 + levels; i < 12; ++i) textures[i] = textures[0];
-        AeUniforms u = ae_uniforms(e, input, false);
         const f32 bias = 1.0f - (std::clamp(fin(e.f(kFocalBias), 50.0f), 0.0f, 100.0f) * 0.006f + 0.2f);
         u.p[0] = Vec4{fin(e.f(kFocalPlane), 0.0f), radius, std::max(0.0f, fin(e.f(kThickness), 0.0f)), bias};
         u.p[1] = Vec4{fin(e.f(kNearZ), 0.0f), fin(e.f(kFarZ), 1000.0f), static_cast<f32>(levels), 0.0f};
-        u.p[8] = Vec4{1.0f, 0.0f, e.auxInfo.x, e.auxInfo.y};
-        if (e.auxMapX.w > 0.0f && e.auxMapY.w > 0.0f) {
-            u.p[8].y = 1.0f;
-            u.p[9] = Vec4{e.auxMapX.x, e.auxMapX.y, e.auxMapY.x, e.auxMapY.y};
-            u.p[10] = Vec4{e.auxMapX.w, e.auxMapY.w, e.auxMapX.z, e.auxMapY.z};
-        }
-        out = input;
         out.texture = ctx.texture("dof-reference", input.width, input.height);
         if (ctx.fullscreen_pass("dof-reference", PassStage::Effects, out.texture, ShaderId::effects_depth_field_reference_frag,
                 textures, 12, &u, sizeof(u)) == kInvalidIndex)

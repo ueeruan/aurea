@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdint>
 
+namespace aurea { struct Layer; }
+
 namespace aurea::shake {
 // Evaluated in seconds, without mutable RNG state. Scrubbing, reverse and
 // export sample the same continuous camera path at the same timestamp.
@@ -33,6 +35,10 @@ struct Settings {
     float phaseY = 0, stillness = .7f, twitchFrequency = 0, drift = .15f, centerBias = 0;
 };
 struct Pose { float x = 0, y = 0, rotation = 0, scale = 1; };
+/// Motion from the enabled Shake instances on a controller. Transform-only:
+/// texture edge sampling and the raster effect's shutter do not apply.
+[[nodiscard]] Pose null_motion(const Layer& layer, double localFrame, double fps) noexcept;
+
 inline Pose sample(const Settings& s, double seconds) noexcept {
     if (!std::isfinite(seconds) || s.amount <= 0 || s.frequency <= 0) return {};
     auto axis = [&](std::uint32_t index) {

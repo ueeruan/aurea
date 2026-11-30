@@ -6,7 +6,7 @@
     <string name="model3d_quality_original">الأصلي</string>
     <string name="model3d_quality_balanced">متوازن</string>
     <string name="model3d_quality_light">خفيف</string>
-    <string name="model3d_quality_original_hint">بدون تقليل</string>
+    <string name="model3d_quality_original_hint">المصدر الأصلي مع معاينة قابلة للتكيّف</string>
     <string name="model3d_quality_balanced_hint">حتى %1$s مثلث، وأنسجة حتى ⁨%2$d px⁩</string>
     <string name="model3d_quality_light_hint">حتى %1$s مثلث، وأنسجة حتى ⁨%2$d px⁩ · أكثر سلاسة</string>
     <string name="model3d_recommended">موصى به</string>

@@ -76,6 +76,7 @@ internal data class CutoutStatus(
 internal object RotoPaint {
     var session by mutableStateOf<CutoutTarget?>(null)
     var background by mutableStateOf(false)
+    var refine by mutableStateOf(false)
     /** Visualização DENTRO do modo pintar: 0 final, 1 máscara, 2 sobreposição. */
     var view by mutableStateOf(2)
     /** Raio do pincel em px da composição. */
@@ -90,6 +91,7 @@ internal object RotoPaint {
 internal fun rotoFailedText(reason: Long): Int = when (reason) {
     2L, 4L -> R.string.om_roto_failed_model
     3L -> R.string.om_roto_failed_decode
+    5L -> R.string.roto_freeze_failed
     else -> R.string.roto_failed
 }
 
@@ -143,7 +145,7 @@ internal suspend fun AwaitPointerEventScope.rotoGesture(store: EditorStore, m: S
     screen.clear()
     if (RotoPaint.session != s || store.primary != s.layer) return
     val engine = store.engineForStress
-    val added = if (moved) engine.rotoAddStroke(s.layer, s.effectId, RotoPaint.background, RotoPaint.radius, xy.toFloatArray())
+    val added = if (moved || RotoPaint.refine) engine.rotoAddStroke(s.layer, s.effectId, RotoPaint.background, RotoPaint.radius, xy.toFloatArray(), RotoPaint.refine)
                 else engine.rotoAddClick(s.layer, s.effectId, RotoPaint.background, xy[0], xy[1])
     if (added) store.rotoChanged()
 }
@@ -153,7 +155,7 @@ internal fun DrawScope.drawRotoOverlay(m: StageMapper) {
     val pts = RotoPaint.live
     val scale = kotlin.math.abs(m.sx(1f) - m.sx(0f)).coerceAtLeast(0.01f)
     val r = RotoPaint.radius * scale
-    val color = if (RotoPaint.background) Color(0xCCE5484D) else Color(0xCC30C46C)
+    val color = if (RotoPaint.refine) Color(0xCC42D7F5) else if (RotoPaint.background) Color(0xCCE5484D) else Color(0xCC30C46C)
     for (i in 1 until pts.size) drawLine(color, pts[i - 1], pts[i], strokeWidth = r * 2f, cap = StrokeCap.Round)
     pts.lastOrNull()?.let { drawCircle(color, r, it) }
 }
@@ -265,6 +267,7 @@ internal fun RotoPaintControls(store: EditorStore, effectId: Int, automatic: Boo
                 store.pause()
                 if (store.engineForStress.rotoSetView(layer, effectId, 2)) {
                     RotoPaint.background = false
+                    RotoPaint.refine = false
                     RotoPaint.view = 2
                     RotoPaint.session = target
                     store.rotoChanged()
@@ -289,12 +292,21 @@ internal fun RotoPaintControls(store: EditorStore, effectId: Int, automatic: Boo
                     readCutout(store, target)?.let { RotoPaint.statuses = RotoPaint.statuses + (target to it) }
                 }
             }
+            if (video && status.hasStrokes && !status.running) {
+                val freezeFailure = stringResource(R.string.roto_freeze_failed)
+                RotoChip(stringResource(R.string.roto_freeze), "fx.roto.freeze") {
+                    store.pause()
+                    if (!store.engineForStress.rotoPropagate(layer, effectId, freeze = true)) store.showToast(freezeFailure)
+                    readCutout(store, target)?.let { RotoPaint.statuses = RotoPaint.statuses + (target to it) }
+                }
+            }
             if (mine) RotoChip(stringResource(R.string.roto_done), "fx.roto.done", true) { rotoEnd(store) }
         }
         if (mine) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                RotoChip(stringResource(R.string.cutout_brush_add), "fx.roto.object", !RotoPaint.background, AureaColors.Success) { RotoPaint.background = false }
-                RotoChip(stringResource(R.string.cutout_brush_subtract), "fx.roto.background", RotoPaint.background, AureaColors.Danger) { RotoPaint.background = true }
+                RotoChip(stringResource(R.string.cutout_brush_add), "fx.roto.object", !RotoPaint.background && !RotoPaint.refine, AureaColors.Success) { RotoPaint.background = false; RotoPaint.refine = false }
+                RotoChip(stringResource(R.string.cutout_brush_subtract), "fx.roto.background", RotoPaint.background && !RotoPaint.refine, AureaColors.Danger) { RotoPaint.background = true; RotoPaint.refine = false }
+                RotoChip(stringResource(R.string.roto_refine_local), "fx.roto.refine", RotoPaint.refine) { RotoPaint.background = false; RotoPaint.refine = true }
                 if (status.strokesHere > 0) RotoChip(stringResource(R.string.roto_undo), "fx.roto.undo") {
                     if (store.engineForStress.rotoUndoStroke(layer, effectId)) store.rotoChanged()
                 }
@@ -310,6 +322,8 @@ internal fun RotoPaintControls(store: EditorStore, effectId: Int, automatic: Boo
                     Triple(2, R.string.roto_view_overlay, "fx.roto.view.overlay"),
                     Triple(0, R.string.roto_view_final, "fx.roto.view.final"),
                     Triple(1, R.string.roto_view_mask, "fx.roto.view.mask"),
+                    Triple(4, R.string.roto_view_xray, "fx.roto.view.xray"),
+                    Triple(5, R.string.roto_view_boundary, "fx.roto.view.boundary"),
                 )) RotoChip(stringResource(res), tag, RotoPaint.view == mode) {
                     if (store.engineForStress.rotoSetView(layer, effectId, mode)) {
                         RotoPaint.view = mode

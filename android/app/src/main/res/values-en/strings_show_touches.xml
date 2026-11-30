@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1: Mostrar toques (Configurações › Geral). -->
+<resources>
+    <string name="settings_group_screen">Screen</string>
+    <string name="settings_show_touches">Show touches</string>
+    <string name="settings_show_touches_note">A dot appears where your finger touches the screen. Great for screen recordings and tutorials.</string>
+</resources>

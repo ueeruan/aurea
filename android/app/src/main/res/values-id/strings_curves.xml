@@ -12,6 +12,7 @@
     <string name="curve_type_steps">Langkah</string>
     <string name="curve_type_repeat">Ulangi</string>
     <string name="curve_type_pingpong">Bolak-balik</string>
+    <string name="curve_type_cyclic">Siklik</string>
     <string name="curve_type_wave">Gelombang</string>
     <string name="curve_type_random">Acak</string>
     <string name="curve_param_steps">Langkah: %1$d</string>

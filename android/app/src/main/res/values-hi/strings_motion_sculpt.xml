@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1 Motion Sculpt (MotionSculptPanel.kt / MotionSculptView.swift). -->
+<resources>
+    <string name="sculpt_intro">स्टेज पर खींचें और लेयर आपकी उंगली की गति से चलती है: धीमा तो धीमा, तेज़ तो तेज़, रुका तो रुका।</string>
+    <string name="sculpt_duration">अवधि</string>
+    <string name="sculpt_starts_at">%1$s से शुरू (प्लेहेड)</string>
+    <string name="sculpt_record">मूवमेंट रिकॉर्ड करें</string>
+    <string name="sculpt_drag_now">रिकॉर्ड करने के लिए स्टेज पर खींचें</string>
+    <string name="sculpt_drag_hint">उंगली हिलते ही समय चलने लगता है। उंगली हटाने पर रिकॉर्डिंग ख़त्म होती है।</string>
+    <string name="sculpt_recording">रिकॉर्ड हो रहा है…</string>
+    <string name="sculpt_release_hint">हिस्सा ख़त्म होने से पहले रोकने के लिए उंगली हटाएँ।</string>
+    <string name="sculpt_play">फिर से देखें</string>
+    <string name="sculpt_record_again">फिर से रिकॉर्ड करें</string>
+    <string name="sculpt_points_count">रास्ते पर %1$d बिंदु</string>
+    <string name="sculpt_smoothing">स्मूद करें</string>
+    <string name="sculpt_intensity">तीव्रता</string>
+    <string name="sculpt_detail">बिंदु</string>
+    <string name="sculpt_speed">गति</string>
+    <string name="sculpt_speed_recorded">आपकी उंगली जैसी</string>
+    <string name="sculpt_speed_constant">स्थिर</string>
+    <string name="sculpt_speed_eased">नरम</string>
+    <string name="sculpt_follow">रास्ते के साथ घूमें</string>
+    <string name="sculpt_follow_hint">लेयर रास्ते के साथ धीरे-धीरे घूमती है और आपके रुकने पर रुक जाती है; स्मूद घुमाव को और नरम बनाता है। बंद होने पर वह अपनी मूल दिशा रखती है।</string>
+    <string name="sculpt_part_from">से</string>
+    <string name="sculpt_part_to">तक</string>
+    <string name="sculpt_part_record">यह हिस्सा फिर से रिकॉर्ड करें</string>
+    <string name="sculpt_discard">हटाएँ</string>
+    <string name="sculpt_apply">लागू करें</string>
+    <string name="sculpt_locked">लेयर लॉक है या उसकी कोई पोज़िशन एनिमेट करने के लिए नहीं है।</string>
+    <string name="sculpt_nothing">कोई मूवमेंट रिकॉर्ड नहीं हुआ। स्टेज पर उंगली खींचें।</string>
+    <string name="sculpt_done">मूवमेंट लागू हुआ: %1$d कीफ़्रेम। रास्ते के बिंदु स्टेज पर बदले जा सकते हैं।</string>
+    <string name="sculpt_tab_record">रिकॉर्ड</string>
+    <string name="sculpt_tab_adjust">एडजस्ट</string>
+    <string name="sculpt_tab_part">हिस्सा</string>
+    <string name="sculpt_free">जेस्चर जितनी अवधि</string>
+    <string name="sculpt_free_hint">जब तक आप खींचते हैं, रिकॉर्ड होता है: एनिमेशन उतना ही लंबा होता है जितना जेस्चर।</string>
+    <string name="sculpt_record_first">पहले रिकॉर्ड टैब में एक मूवमेंट रिकॉर्ड करें।</string>
+    <string name="sculpt_part_hint">एक हिस्सा चुनें और फिर से रिकॉर्ड करें: बाकी एनिमेशन वैसा ही रहता है और नया जेस्चर बिना झटके के जुड़ता है।</string>
+    <string name="sculpt_existing">इस लेयर में पहले से एक Motion Sculpt है। उसकी सेटिंग खोलें या नया रिकॉर्ड करें।</string>
+    <string name="sculpt_edit">सेटिंग बदलें</string>
+    <string name="sculpt_new">नया रिकॉर्ड करें</string>
+    <string name="sculpt_new_hint">नया रिकॉर्ड प्लेहेड से शुरू होता है और उस हिस्से की मूवमेंट बदल देता है।</string>
+</resources>

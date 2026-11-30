@@ -534,6 +534,38 @@ AUREA_TEST(Plugins, Shader3dManifestLinksCameraAndNullLayers) {
     AUREA_CHECK(plugins::shader_header(m, 0).find("layerWorld") != std::string::npos);
 }
 
+AUREA_TEST(Plugins, Shader3dSceneDepthOptInCompilesForAllBackends) {
+    const std::string fields = R"JSON("id":"com.x.depth","version":"1.0.0","name":"Depth",
+        "params":[{"id":"p","type":"float"},{"id":"c","type":"float"},{"id":"w","type":"float"}],
+        "sceneDepth":"half","passes":[{"shader":"depth.frag"}]})JSON";
+    plugins::Manifest m;
+    std::string err;
+    AUREA_CHECK(!plugins::parse_manifest("{\"aureaPlugin\":3,\"kind\":\"shader3d\"," + fields, m, err));
+    AUREA_CHECK(!plugins::parse_manifest("{\"aureaPlugin\":3.1,\"kind\":\"shader\"," + fields, m, err));
+    const bool parsed = plugins::parse_manifest("{\"aureaPlugin\":3.1,\"kind\":\"shader3d\"," + fields, m, err);
+    AUREA_CHECK_MSG(parsed, err.c_str());
+    if (!parsed) return;
+    plugins::Manifest again;
+    AUREA_CHECK_MSG(plugins::parse_manifest(plugins::manifest_json(m), again, err), err.c_str());
+    AUREA_CHECK(again.sceneDepth == SceneDepthResolution::Half);
+    AUREA_CHECK_EQ(plugins::shader_param_limit(again), 184u);
+
+    const char* source = R"GLSL(vec4 aurea_main(vec2 uv) {
+        if (!AUREA_DEPTH_VALID || aurea_depth(uv) >= AUREA_DEPTH_SKY) return texture(aurea_source, uv);
+        return vec4(aurea_world_pos(uv) + aurea_normal(uv) + vec3(p + c + w), 1.0);
+    })GLSL";
+    std::vector<u32> spirv;
+    const bool compiled = plugins::compile_pass(again, 0, source, spirv, err);
+    AUREA_CHECK_MSG(compiled, err.c_str());
+    if (!compiled) return;
+    std::string essl, msl;
+    AUREA_CHECK_MSG(xlate::spirv_to_essl(spirv.data(), spirv.size(), essl, err), err.c_str());
+    if (xlate::msl_available()) {
+        u32 group[3]{};
+        AUREA_CHECK_MSG(xlate::spirv_to_msl(spirv.data(), spirv.size(), "fs_main", 0xffffffffu, group, msl, err), err.c_str());
+    }
+}
+
 AUREA_TEST(Plugins, InstallRejectsInvalidPackagesWithMessages) {
     CpuManager cpu;
     const fs::path work = fresh_dir("pacotes");
@@ -940,12 +972,12 @@ struct Scene {
         l->effects.push_back(std::move(e));
         return l->effects.back();
     }
-    Image render(FrameIndex t = FrameIndex{0}) {
+    Image render(FrameIndex t = FrameIndex{0}, bool finalQuality = true) {
         Rig& g = plugin_rig();
         RenderSettings rs;
         rs.previewDenominator = 1;
         rs.dither = false;
-        rs.finalQuality = true;
+        rs.finalQuality = finalQuality;
         FrameSnapshot snap;
         static u64 frame = 0;
         g.renderer.prepare(*comp, project, t, &media, &Scene::lookup, this, rs, ++frame, 0, DecodeMode::Still, 1.0f, snap);
@@ -1077,6 +1109,53 @@ AUREA_TEST(PluginsGpu, Shader3dReadsTheLinkedNullAndTheSceneCamera) {
     AUREA_CHECK(near4(s.render().at(10, 10), Vec4{1, 0.75f, 0.25f, 1}, 2e-3f, "nulo movido"));
     std::error_code ec;
     fs::remove_all(work, ec);
+}
+
+AUREA_TEST(PluginsGpu, Shader3dReadsNearestSceneDepthInPreviewAndExport) {
+    AUREA_REQUIRE_PLUGIN_GPU();
+    const fs::path work = fresh_dir("scene-depth");
+    for (const std::string resolution : {"full", "half"}) {
+        const std::string id = "com.x.depth." + resolution;
+        const fs::path path = work / (resolution + ".aureaplugin");
+        write_zip(path, {
+            {"plugin.json", "{\"aureaPlugin\":3.1,\"id\":\"" + id + "\",\"version\":\"1.0.0\",\"name\":\"Depth\","
+                            "\"kind\":\"shader3d\",\"sceneDepth\":\"" + resolution + "\",\"passes\":[{\"shader\":\"a.frag\"}]}"},
+            {"a.frag", R"GLSL(vec4 aurea_main(vec2 uv) {
+                if (!AUREA_DEPTH_VALID) return vec4(0.125, 0.0, 0.0, 1.0);
+                float d = aurea_depth(uv);
+                if (d >= AUREA_DEPTH_SKY) return vec4(0.0, 0.125, 0.0, 1.0);
+                vec3 world = aurea_world_pos(uv);
+                vec3 normal = aurea_normal(uv);
+                return vec4(d / 200.0, world.y / 64.0, -normal.z, 1.0);
+            })GLSL"},
+        });
+        const auto installed = plugin_rig().install(str(path));
+        AUREA_CHECK_MSG(installed.ok(), detail_of(installed).c_str());
+        if (!installed.ok()) continue;
+        Scene s(64, 64);
+        const LayerId back = s.image(uniform(32, 32, 128));
+        s.comp->layer(back)->threeD = true;
+        s.comp->layer(back)->transform.position = Vec3{32, 17, 22};
+        const LayerId front = s.image(uniform(24, 24, 128));
+        s.comp->layer(front)->threeD = true;
+        s.comp->layer(front)->transform.position = Vec3{32, 17, 0};
+        const LayerId overlay = s.image(uniform(64, 64, 128));
+        s.add_effect(overlay, "plugin." + id);
+
+        const Vec4 surface = s.render().at(32, 18);
+        AUREA_CHECK(near4(surface, Vec4{0.39f, 0.29f, 1, 1}, 0.04f, resolution.c_str()));
+        const auto preview = s.render(FrameIndex{0}, false);
+        AUREA_CHECK(near4(preview.at(32, 18), surface, 0.04f, "preview depth"));
+        AUREA_CHECK(near4(preview.at(32, 50), Vec4{0, 0.125f, 0, 1}, 2e-3f, "sky"));
+
+        s.comp->layer(front)->transform.opacity = 0.5f;
+        const f32 behind = s.render().at(32, 18).x;
+        AUREA_CHECK(behind > surface.x + 0.06f);
+        s.comp->layer(front)->visible = false;
+        AUREA_CHECK_NEAR(s.render().at(32, 18).x, behind, 2e-3f);
+        s.comp->layer(back)->visible = false;
+        AUREA_CHECK(near4(s.render().at(32, 18), Vec4{0.125f, 0, 0, 1}, 2e-3f, "no scene"));
+    }
 }
 
 AUREA_TEST(PluginsGpu, MultiPassIntermediateRunsAtTheDeclaredScale) {

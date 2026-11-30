@@ -2,8 +2,8 @@
 //  Aurea / platform / ios / app / HomeView.swift
 //
 //  A HOME (Omega 0.3.2, área 01; par do `home/HomeScreen.kt`): barra superior
-//  de 57 pt (menu de ajustes, importação e conta), as abas Início (Comunidade) · Perfil ·
-//  [+] · Projetos · Presets no dock de 72 pt e a gaveta de ajustes. Escolhendo
+//  de 57 pt (menu de ajustes, importação e conta), as abas Início · Comunidade ·
+//  [+] · Projetos no dock e a gaveta de ajustes. Escolhendo
 //  projetos, o cabeçalho de seleção cobre a barra superior e a barra de seleção
 //  cobre o dock. Clara no Omega (D6): pinta só com os papéis claros e os da Home.
 //
@@ -228,7 +228,7 @@ enum HomeType {
 // =============================================================================
 enum HomeTabKind: Int, CaseIterable, Identifiable {
     /// Home nova: o Início é Mural + Novidades; a Comunidade tem aba própria.
-    case start, projects, presets, profile, mural, community, models
+    case start = 0, projects = 1, profile = 3, mural = 4, community = 5
     var id: Int { rawValue }
 }
 
@@ -292,7 +292,7 @@ struct HomeView: View {
     }
     private var tab: HomeTabKind { HomeTabKind(rawValue: savedTab) ?? .start }
     private var selecting: Bool { !selection.isEmpty && tab == .projects }
-    private var drawerWidth: CGFloat { min(OmegaHomeDims.drawer, UIScreen.main.bounds.width * 0.85) }
+    private var drawerWidth: CGFloat { min(416, UIScreen.main.bounds.width * 0.92) }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -442,13 +442,6 @@ struct HomeView: View {
                                   onReleaseNotes: { showReleaseNotes = true })
                 case .community: CommunityView(profileMode: false, onSignIn: communitySignIn)
                 case .profile: CommunityView(profileMode: true)
-                case .presets: OmegaPresetsTab(onQuickMenu: { quick = $0 })
-                case .models:
-                    ModelLibraryView(actionKey: "model_shop_create", onUse: { url, name in
-                        if model.newProject(width: 1080, height: 1080, fps: 30, title: name) {
-                            model.importModelFiles(urls: [url], displayName: name)
-                        }
-                    })
                 case .projects:
                     OmegaProjectsTab(library: library, defaults: defaults, searching: $projectsSearching,
                                      selection: $selection, onOpen: openProject,
@@ -506,7 +499,7 @@ struct HomeView: View {
                 .accessibilityAddTraits(.isButton)
         }
         if progress > 0 {
-            HomeSettingsDrawer(model: model, defaults: defaults,
+            HomeSettingsDrawer(model: model, defaults: defaults, onClose: closeDrawer,
                            onImportMedia: { closeDrawer(); importing = true },
                            onImportProject: { closeDrawer(); pickProjectFile() },
                            onSaveBackup: {
@@ -898,8 +891,7 @@ struct OmegaSelectionHeader: View {
     }
 }
 
-/// Omega home · P0-2: o dock de 72 pt (branco, sombra para cima): Início · Perfil ·
-/// [+] · Projetos · Presets. O "+" é o do AUREA (D4), no centro exato.
+/// As ações da Home ocupam espaços iguais, inclusive o atalho de criação.
 struct OmegaHomeDock: View {
     let selected: HomeTabKind
     let onSelect: (HomeTabKind) -> Void
@@ -909,38 +901,45 @@ struct OmegaHomeDock: View {
     var pluginSelected = false
     var onPlugin: () -> Void = {}
     var body: some View {
-        HStack(spacing: 0) {
-            // Home nova: o "A" do Aurea é o Início; a Comunidade tem aba própria e o Perfil
-            // abre pelo avatar da barra de cima.
-            logoTab
-            tab(.community, CupertinoGlyph.Person3, CupertinoGlyph.Person3Fill, "social_community", "home.community")
-            Button(action: onCreate) {
-                CupertinoGlyph.text(CupertinoGlyph.Plus, size: 30, color: AureaColors.onAccent)
-                    .frame(width: 48, height: 48).background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 15))
-                    .contentShape(Rectangle())
-            }.buttonStyle(AureaPressStyle()).padding(.horizontal, 4)
+        GeometryReader { geometry in
+            let width = geometry.size.width / (pluginTab == nil ? 4 : 5)
+            HStack(spacing: 0) {
+                logoTab.frame(width: width)
+                tab(.community, CupertinoGlyph.Person3, CupertinoGlyph.Person3Fill, "social_community", "home.community")
+                    .frame(width: width)
+                Button(action: onCreate) {
+                    CupertinoGlyph.text(CupertinoGlyph.Plus, size: 30, color: AureaColors.onAccent)
+                        .frame(width: 48, height: 48)
+                        .background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 15))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(AureaPressStyle())
                 .accessibilityLabel(AureaText.t("home_new_project"))
                 .accessibilityIdentifier("home.create")
-            tab(.projects, CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, "home_tab_projects", "home.projects")
-            tab(.presets, CupertinoGlyph.WandStars, CupertinoGlyph.WandStars, "home_presets_short", "home.presets")
-            tab(.models, CupertinoGlyph.Cube, CupertinoGlyph.Cube, "model_shop_tab", "home.models")
-            if let plugin = pluginTab {
-                let ink = pluginSelected ? AureaColors.lightText : AureaColors.lightTextMuted
-                Button(action: onPlugin) {
-                    VStack(spacing: 2) {
-                        CupertinoGlyph.text(plugin.1, size: 24, color: ink)
-                        Text(plugin.0).font(.aurea(size: 12, weight: pluginSelected ? .semibold : .medium)).foregroundStyle(ink)
-                            .lineLimit(1).truncationMode(.tail)
+                .frame(width: width)
+                tab(.projects, CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, "home_tab_projects", "home.projects")
+                    .frame(width: width)
+                if let plugin = pluginTab {
+                    let ink = pluginSelected ? AureaColors.lightText : AureaColors.lightTextMuted
+                    Button(action: onPlugin) {
+                        VStack(spacing: 2) {
+                            CupertinoGlyph.text(plugin.1, size: 24, color: ink)
+                            Text(plugin.0).font(.aurea(size: 12, weight: pluginSelected ? .semibold : .medium)).foregroundStyle(ink)
+                                .lineLimit(1).truncationMode(.tail)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                        .background(pluginSelected ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 12))
                     }
-                    .frame(maxWidth: 158, minHeight: 48).frame(maxWidth: .infinity).contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(plugin.0)
+                    .accessibilityAddTraits(pluginSelected ? .isSelected : [])
+                    .accessibilityIdentifier("home.pluginsTab")
+                    .padding(.horizontal, 2).frame(width: width)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(plugin.0)
-                .accessibilityAddTraits(pluginSelected ? .isSelected : [])
-                .accessibilityIdentifier("home.pluginsTab")
-            }
+            }.frame(maxHeight: .infinity)
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
+        .frame(maxWidth: 480)
         .frame(height: OmegaHomeDims.dock)
         .frame(maxWidth: .infinity)
         .background(AureaColors.lightSurface.ignoresSafeArea(edges: .bottom))
@@ -958,10 +957,9 @@ struct OmegaHomeDock: View {
                 Text(AureaText.t("home_tab_start")).font(.aurea(size: 12, weight: on ? .semibold : .medium)).foregroundStyle(ink)
                     .lineLimit(1).truncationMode(.tail)
             }
-            .frame(maxWidth: 158, minHeight: 48).contentShape(Rectangle())
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             .background(on ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 12))
-        }.buttonStyle(.plain).frame(maxWidth: .infinity)
+        }.buttonStyle(.plain).padding(.horizontal, 2)
             .accessibilityLabel(AureaText.t("home_tab_start"))
             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             .accessibilityIdentifier("home.start")
@@ -976,10 +974,9 @@ struct OmegaHomeDock: View {
                 Text(AureaText.t(label)).font(.aurea(size: 12, weight: on ? .semibold : .medium)).foregroundStyle(ink)
                     .lineLimit(1).truncationMode(.tail)
             }
-            .frame(maxWidth: 158, minHeight: 48).contentShape(Rectangle())
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             .background(on ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 12))
-        }.buttonStyle(.plain).frame(maxWidth: .infinity)
+        }.buttonStyle(.plain).padding(.horizontal, 2)
             .accessibilityLabel(AureaText.t(label))
             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             .accessibilityIdentifier(tag)
@@ -2024,9 +2021,220 @@ struct OmegaSegmented<Value: Hashable>: View {
 /// linhas de 44; rótulo 12 negrito; texto a 15 da borda do cartão. Ordem: Criar
 /// · Opções · grupos do AUREA · Sobre · Suporte · Acompanhe o criador · doação,
 /// licenças, política, faixa beta e ferramentas de desenvolvedor.
+private enum SettingsArea: String, CaseIterable {
+    case app, projects, performance, help
+
+    var key: String {
+        switch self {
+        case .app: return "settings_group_general"
+        case .projects: return "home_tab_projects"
+        case .performance: return "settings_group_device"
+        case .help: return "om_drawer_support"
+        }
+    }
+
+    var glyph: Character {
+        switch self {
+        case .app: return CupertinoGlyph.Gear
+        case .projects: return CupertinoGlyph.RectangleStack
+        case .performance: return CupertinoGlyph.Speedometer
+        case .help: return CupertinoGlyph.QuestionCircle
+        }
+    }
+}
+
+private struct SettingsHeaderView: View {
+    let title: String
+    var tag = "settings.header"
+    var back = false
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if !back { HomeBrandLogo().frame(width: 32, height: 32) }
+            Text(title).font(.aurea(size: 23, weight: .bold)).foregroundStyle(AureaColors.lightText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier(tag)
+            Button(action: onClose) {
+                CupertinoGlyph.text(back ? CupertinoGlyph.ChevronBack : CupertinoGlyph.Xmark, size: 16, color: AureaColors.lightText)
+                    .frame(width: 44, height: 44)
+                    .background(AureaColors.lightSurfaceAlt, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(AureaText.t(back ? "common_back" : "common_close"))
+            .accessibilityIdentifier("\(tag).close")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+    }
+}
+
+struct PluginPackDownloadButton: View {
+    let tag: String
+    @State private var exporting = false
+    @State private var document: PluginPackDocument?
+    @State private var note: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: export) {
+                HStack(spacing: 12) {
+                    CupertinoGlyph.text(CupertinoGlyph.ArrowDownToLine, size: 20, color: AureaColors.lightAccentInk)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(AureaText.t("settings_plugin_pack_download")).font(.aurea(size: 15, weight: .semibold))
+                            .foregroundStyle(AureaColors.lightText)
+                        Text(AureaText.t("settings_plugin_pack_detail")).font(.aurea(size: 12))
+                            .foregroundStyle(AureaColors.lightTextMuted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(12)
+                .frame(minHeight: 48)
+                .background(AureaColors.lightSurfaceAlt, in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(tag)
+            if let note {
+                Text(AureaText.t(note)).font(.aurea(size: 13)).foregroundStyle(AureaColors.lightText)
+                    .accessibilityIdentifier("\(tag).status")
+            }
+        }
+        .fileExporter(isPresented: $exporting, document: document, contentType: .zip,
+                      defaultFilename: "Aurea-Plugin-3.1") { result in
+            document = nil
+            switch result {
+            case .success: note = "settings_plugin_pack_saved"
+            case .failure: note = "settings_plugin_pack_failed"
+            }
+        }
+    }
+
+    private func export() {
+        note = nil
+        guard let url = Bundle.main.url(forResource: "Aurea-Plugin-3.1", withExtension: "zip"),
+              let archive = try? Data(contentsOf: url, options: .mappedIfSafe), !archive.isEmpty else {
+            note = "settings_plugin_pack_failed"
+            return
+        }
+        document = PluginPackDocument(data: archive)
+        exporting = true
+    }
+}
+
+private struct PluginPackDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.zip]
+    let data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        data = bytes
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+private struct PluginGuideView: View {
+    let onClose: () -> Void
+    @State private var pages: [Page]?
+    @State private var selected: Int?
+
+    private struct Page {
+        let title: String
+        let text: String
+    }
+
+    var body: some View {
+        let page = selected.flatMap { index in pages.flatMap { $0.indices.contains(index) ? $0[index] : nil } }
+        VStack(spacing: 0) {
+            SettingsHeaderView(title: AureaText.t("settings_plugin_guide"), back: page != nil) {
+                if selected == nil { onClose() } else { selected = nil }
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if page == nil { PluginPackDownloadButton(tag: "settings.pluginGuide.download") }
+                    if let page {
+                        Text(page.title).font(.aurea(size: 22, weight: .bold)).accessibilityAddTraits(.isHeader)
+                        ForEach(Array(Self.blocks(page.text).enumerated()), id: \.offset) { _, block in
+                            if block.code {
+                                ScrollView(.horizontal) {
+                                    Text(block.text).font(.system(size: 13, design: .monospaced)).textSelection(.enabled)
+                                        .padding(12)
+                                }
+                                .background(AureaColors.lightSurfaceAlt, in: RoundedRectangle(cornerRadius: 10))
+                            } else {
+                                let parsed = try? AttributedString(markdown: block.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
+                                Text(parsed ?? AttributedString(block.text)).font(.aurea(size: 15)).textSelection(.enabled)
+                            }
+                        }
+                    } else if let pages {
+                        if pages.isEmpty { Text(AureaText.t("msg_nao_consegui_ler_esse_arquivo")) }
+                        ForEach(pages.indices, id: \.self) { index in
+                            Button { selected = index } label: {
+                                HStack {
+                                    Text(pages[index].title).font(.aurea(size: 15)).frame(maxWidth: .infinity, alignment: .leading)
+                                    CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 14, color: AureaColors.lightTextMuted).mirrorsInRtl()
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
+                                .background(AureaColors.lightSurfaceAlt, in: RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("settings.pluginGuide.chapter.\(index)")
+                        }
+                    } else { ProgressView().frame(maxWidth: .infinity) }
+                }.padding(16)
+            }.id(selected)
+        }
+        .foregroundStyle(AureaColors.lightText)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AureaColors.lightBackground.ignoresSafeArea())
+        .accessibilityIdentifier("settings.pluginGuide")
+        .task {
+            let file = AureaText.language.resolved == .pt ? "Pluginv3.1" : "README.en"
+            guard let url = Bundle.main.url(forResource: file, withExtension: "md"),
+                  let text = try? String(contentsOf: url, encoding: .utf8) else { pages = []; return }
+            pages = Self.chapters(text)
+        }
+    }
+
+    private static func chapters(_ text: String) -> [Page] {
+        var result: [Page] = [], fenced = false, title = "", body: [String] = []
+        for line in text.components(separatedBy: "\n") {
+            if !fenced && (line.hasPrefix("# ") || line.hasPrefix("## ")) {
+                if !title.isEmpty { result.append(Page(title: title, text: body.joined(separator: "\n"))) }
+                title = String(line.drop(while: { $0 == "#" || $0 == " " })).replacingOccurrences(of: "`", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                body.removeAll(keepingCapacity: true)
+            } else { body.append(line) }
+            if line.hasPrefix("```") { fenced.toggle() }
+        }
+        if !title.isEmpty { result.append(Page(title: title, text: body.joined(separator: "\n"))) }
+        return result
+    }
+
+    private static func blocks(_ text: String) -> [(text: String, code: Bool)] {
+        var result: [(text: String, code: Bool)] = [], code = false, lines: [String] = []
+        func append() {
+            let content = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !content.isEmpty { result.append((content, code)) }
+            lines.removeAll(keepingCapacity: true)
+        }
+        for line in text.components(separatedBy: "\n") {
+            if line.hasPrefix("```") { append(); code.toggle() } else { lines.append(line) }
+        }
+        append()
+        return result
+    }
+}
+
 struct HomeSettingsDrawer: View {
     @ObservedObject var model: AureaModel
     @ObservedObject var defaults: HomeDefaults
+    let onClose: () -> Void
     let onImportMedia: () -> Void
     let onImportProject: () -> Void
     let onSaveBackup: () -> Void
@@ -2035,6 +2243,8 @@ struct HomeSettingsDrawer: View {
     let onAbout: () -> Void
     let onSupport: () -> Void
     @Environment(\.openURL) private var openURL
+    @State private var area = SettingsArea.app
+    @State private var guide = false
     @State private var languageMenu = false
     @State private var keyDialog = false
     @State private var groqKey = ""
@@ -2052,138 +2262,39 @@ struct HomeSettingsDrawer: View {
     private var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?" }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 15) {
-                // Dois grupos: o ViewBuilder do iOS 16 aceita até 10 filhos por bloco.
-                Group {
-                Text(AureaText.t("home_title_settings")).font(OmegaHomeType.drawerTitle).foregroundStyle(AureaColors.lightText)
-                    .frame(height: 50).padding(.leading, 5).padding(.top, 5)
-                    .accessibilityAddTraits(.isHeader).accessibilityIdentifier("home.drawer.title")
-                card {
-                    tile(CupertinoGlyph.PhotoOnRectangle, "home_import_media", tag: "home.drawer.importMedia", action: onImportMedia)
-                    divider
-                    tile(CupertinoGlyph.ArrowDownToLine, "project_file_import", tag: "home.drawer.importProject", action: onImportProject)
-                    divider
-                    tile(CupertinoGlyph.SquareArrowUp, "project_backup_save", tag: "home.drawer.saveProjectBackup", action: onSaveBackup)
-                    divider
-                    tile(CupertinoGlyph.ArrowDownToLine, "project_backup_restore", tag: "home.drawer.restoreProjectBackup", action: onRestoreBackup)
-                    divider
-                    tile(CupertinoGlyph.Bolt, "hyper_title", tag: "home.drawer.hyper", action: onHyper)
-                }
-                card {
-                    switchRow("om_drawer_light_preview", note: "om_drawer_light_preview_note",
-                              isOn: Binding(get: { defaults.lightPreview }, set: { defaults.lightPreview = $0 }), tag: "home.drawer.lowPreview")
-                }
-                group("settings_group_defaults") {
-                    segmentedRow("settings_aspect", values: ProjectPresets.aspects.map(\.key),
-                                 selected: Binding(get: { defaults.aspect }, set: { defaults.aspect = $0; defaults.lastFree = false }), label: { $0 })
-                    divider
-                    segmentedRow("settings_resolution", values: ProjectPresets.resolutions, selected: $defaults.resolution,
-                                 label: { $0 == 2160 ? "4K" : "\($0)p" })
-                    divider
-                    segmentedRow("settings_fps", values: ProjectPresets.fpsOptions,
-                                 selected: Binding(get: { defaults.fps }, set: { defaults.fps = $0; defaults.lastFps = nil }), label: { "\($0)" })
-                    note("settings_defaults_note")
-                }
-                group("settings_group_language") {
-                    tapRow("settings_language", subtitle: model.language.label, tag: "home.drawer.language") { languageMenu = true }
-                        .aureaAnchoredMenu(isPresented: $languageMenu, tag: "home.drawer.language.menu") {
-                            AureaLanguage.allCases.map { (language: AureaLanguage) -> MenuEntry in
-                                .item(language.label, checked: language == model.language) { model.language = language }
-                            }
+        VStack(spacing: 0) {
+            SettingsHeaderView(title: AureaText.t("home_title_settings"), tag: "home.drawer.title", onClose: onClose)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                ForEach(SettingsArea.allCases, id: \.self) { item in
+                    let on = item == area
+                    let ink = on ? AureaColors.lightAccentInk : AureaColors.lightText
+                    Button { area = item } label: {
+                        HStack(spacing: 7) {
+                            CupertinoGlyph.text(item.glyph, size: 15, color: ink)
+                            Text(AureaText.t(item.key)).font(.aurea(size: 13, weight: .semibold)).foregroundStyle(ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    note("settings_language_note")
-                }
-                group("settings_group_theme") {
-                    themePicker
-                    note("settings_theme_note")
-                }
-                group("settings_group_captions") {
-                    tapRow("settings_groq_key", subtitle: AureaText.t(hasGroqKey ? "settings_groq_set" : "settings_groq_unset")) {
-                        groqKey = ""; hasGroqKey = !CaptionKeychain.read().isEmpty; keyDialog = true
+                        .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 44)
+                        .background(on ? AureaColors.accentDim : AureaColors.lightSurfaceAlt, in: RoundedRectangle(cornerRadius: 12))
                     }
-                    note("settings_groq_note")
-                }
-                group("settings_group_device") {
-                    tapRow("settings_device_auto", subtitle: deviceSummary) { model.analyseDeviceAgain() }
-                    divider
-                    tapRow("ios_perf_test_button", subtitle: nil) { performanceTest = true }
-                    note("settings_device_auto_note")
-                    divider
-                    // Par do ProxyGroup: o QUE otimizar é do motor; aqui o modo e a limpeza.
-                    segmentedRow("proxy_settings_title", values: ProxyOptimizer.Mode.allCases,
-                                 selected: Binding(get: { proxies.mode }, set: { proxies.select($0) }),
-                                 label: { AureaText.t($0.labelKey) })
-                    divider
-                    tapRow("proxy_clear_title_unknown", subtitle: AureaText.t("proxy_clear_note"),
-                           literalTitle: proxies.cacheBytes >= 0 ? AureaText.t("proxy_clear_title", ProxyOptimizer.megabytes(proxies.cacheBytes)) : nil) {
-                        proxies.clearCache { mb in model.toast = AureaText.t("proxy_cleared", mb) }
-                    }
-                    note("proxy_settings_note")
-                }
-                .onAppear { proxies.refreshCacheSize() }
-                }
-                Group {
-                group("settings_group_general") {
-                    tapRow("settings_clear_cache", subtitle: AureaText.t("settings_clear_cache_note")) { model.clearHomeCaches() }
-                    divider
-                    // 0.5.2: o que ocupa espaço, por tipo, e o que pode sair (StorageView.swift).
-                    tapRow("storage_title", subtitle: AureaText.t("storage_row_note"), tag: "home.drawer.storage.open") { storageDialog = true }
-                    divider
-                    switchRow("settings_effect_previews", note: "settings_effect_previews_note", isOn: $effectPreviewsEnabled, tag: nil)
-                    divider
-                    tapRow("settings_clear_recents", subtitle: AureaText.t("settings_clear_recents_note")) {
-                        FxEffectPrefs().clearRecents()
-                        model.toast = AureaText.t("settings_recents_cleared")
-                    }
-                }
-                card { tapRow("settings_group_about", subtitle: nil, tag: "home.drawer.about", action: onAbout) }
-                card { tapRow("om_drawer_support", subtitle: AureaText.t("report_title"), tag: "home.drawer.support", action: onSupport) }
-                card {
-                    Text(AureaText.t("social_title")).font(.aurea(size: 11, weight: .semibold)).foregroundStyle(AureaColors.lightTextMuted)
-                        .padding(.horizontal, 15).padding(.top, 12).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
-                    ForEach(Array(omegaCreatorProfiles.enumerated()), id: \.offset) { index, profile in
-                        if index > 0 { divider }
-                        Button {
-                            if let url = URL(string: profile.url) { openURL(url) }
-                        } label: {
-                            HStack(spacing: 10) {
-                                CupertinoGlyph.text(profile.glyph, size: 18, color: AureaColors.lightOnInk)
-                                    .frame(width: 38, height: 38).background(AureaColors.lightInk, in: Circle())
-                                Text(profile.label).font(OmegaHomeType.drawerLabel).foregroundStyle(AureaColors.lightText)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 14, color: AureaColors.lightTextMuted).mirrorsInRtl()
-                            }.padding(.horizontal, 15).padding(.vertical, 3).frame(minHeight: 44).contentShape(Rectangle())
-                        }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityIdentifier(profile.tag)
-                    }
-                }
-                DonationCard()
-                card {
-                    tapRow("licenses_oss_title", subtitle: "AureaHyper · FFmpeg · ncnn · MiDaS · U2-Net") { licenses = true }
-                    divider
-                    // A política publicada também fica acessível dentro do app (par do Android).
-                    tapRow("settings_privacy_policy", subtitle: AureaText.t("settings_privacy_policy_note")) {
-                        if let url = URL(string: "https://aurea-ai-discovery.aureaapp.workers.dev/privacidade") { openURL(url) }
-                    }
-                    divider
-                    Text(AureaText.t("ios_version_build", version, build)).font(OmegaHomeType.drawerNote).foregroundStyle(AureaColors.lightTextMuted)
-                        .padding(.horizontal, 15).frame(minHeight: 44, alignment: .leading)
-                        .accessibilityIdentifier("app.version")
-                }
-                betaBanner
-                if developerTools {
-                    card {
-                        Text(AureaText.t("settings_dev_tools") + " · " + AureaText.t("ios_version_build", version, build))
-                            .font(OmegaHomeType.drawerLabel).foregroundStyle(AureaColors.lightText)
-                            .padding(.horizontal, 15).frame(minHeight: 44, alignment: .leading)
-                    }
-                }
-                Text(AureaText.t("settings_made_by")).font(OmegaHomeType.drawerNote).foregroundStyle(AureaColors.lightTextMuted)
-                    .frame(maxWidth: .infinity).padding(.bottom, 24)
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("home.drawer.area.\(item.rawValue)")
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch area {
+                    case .app: appSettings
+                    case .projects: projectSettings
+                    case .performance: performanceSettings
+                    case .help: helpSettings
+                    }
+                }.padding(.horizontal, 12).padding(.vertical, 14)
+            }.id(area)
         }
+        .background(AureaColors.homeDrawer)
         .foregroundStyle(AureaColors.lightText)
         .overlay {
             if keyDialog {
@@ -2205,6 +2316,150 @@ struct HomeSettingsDrawer: View {
         .onAppear { hasGroqKey = !CaptionKeychain.read().isEmpty }
         .sheet(isPresented: $performanceTest) { PerformanceTestPanel() }
         .fullScreenCover(isPresented: $licenses) { LicensesView { licenses = false } }
+        .fullScreenCover(isPresented: $guide) { PluginGuideView { guide = false } }
+    }
+
+    @ViewBuilder private var appSettings: some View {
+        card { tile(CupertinoGlyph.Bolt, "hyper_title", tag: "home.drawer.hyper", action: onHyper) }
+        group("settings_group_language") {
+            tapRow("settings_language", subtitle: model.language.label, tag: "home.drawer.language") { languageMenu = true }
+                .aureaAnchoredMenu(isPresented: $languageMenu, tag: "home.drawer.language.menu") {
+                    AureaLanguage.allCases.map { (language: AureaLanguage) -> MenuEntry in
+                        .item(language.label, checked: language == model.language) { model.language = language }
+                    }
+                }
+            note("settings_language_note")
+        }
+        group("settings_group_screen") {
+            switchRow("settings_show_touches", note: "settings_show_touches_note",
+                      isOn: Binding(get: { defaults.showTouches }, set: { defaults.showTouches = $0 }), tag: "home.drawer.showTouches")
+        }
+        group("settings_group_theme") {
+            themePicker
+            note("settings_theme_note")
+        }
+        group("settings_group_captions") {
+            tapRow("settings_groq_key", subtitle: AureaText.t(hasGroqKey ? "settings_groq_set" : "settings_groq_unset")) {
+                groqKey = ""; hasGroqKey = !CaptionKeychain.read().isEmpty; keyDialog = true
+            }
+            note("settings_groq_note")
+        }
+    }
+
+    @ViewBuilder private var projectSettings: some View {
+        card {
+            tile(CupertinoGlyph.PhotoOnRectangle, "home_import_media", tag: "home.drawer.importMedia", action: onImportMedia)
+            divider
+            tile(CupertinoGlyph.ArrowDownToLine, "project_file_import", tag: "home.drawer.importProject", action: onImportProject)
+            divider
+            tile(CupertinoGlyph.SquareArrowUp, "project_backup_save", tag: "home.drawer.saveProjectBackup", action: onSaveBackup)
+            divider
+            tile(CupertinoGlyph.ArrowDownToLine, "project_backup_restore", tag: "home.drawer.restoreProjectBackup", action: onRestoreBackup)
+        }
+        group("settings_group_defaults") {
+            segmentedRow("settings_aspect", values: ProjectPresets.aspects.map(\.key),
+                         selected: Binding(get: { defaults.aspect }, set: { defaults.aspect = $0; defaults.lastFree = false }), label: { $0 })
+            divider
+            segmentedRow("settings_resolution", values: ProjectPresets.resolutions, selected: $defaults.resolution,
+                         label: { $0 == 2160 ? "4K" : "\($0)p" })
+            divider
+            segmentedRow("settings_fps", values: ProjectPresets.fpsOptions,
+                         selected: Binding(get: { defaults.fps }, set: { defaults.fps = $0; defaults.lastFps = nil }), label: { "\($0)" })
+            note("settings_defaults_note")
+        }
+    }
+
+    @ViewBuilder private var performanceSettings: some View {
+        card {
+            switchRow("om_drawer_light_preview", note: "om_drawer_light_preview_note",
+                      isOn: Binding(get: { defaults.lightPreview }, set: { defaults.lightPreview = $0 }), tag: "home.drawer.lowPreview")
+        }
+        group("settings_group_device") {
+            tapRow("settings_device_auto", subtitle: deviceSummary) { model.analyseDeviceAgain() }
+            divider
+            tapRow("ios_perf_test_button", subtitle: nil) { performanceTest = true }
+            note("settings_device_auto_note")
+            divider
+            // Par do ProxyGroup: o QUE otimizar é do motor; aqui o modo e a limpeza.
+            segmentedRow("proxy_settings_title", values: ProxyOptimizer.Mode.allCases,
+                         selected: Binding(get: { proxies.mode }, set: { proxies.select($0) }),
+                         label: { AureaText.t($0.labelKey) })
+            divider
+            tapRow("proxy_clear_title_unknown", subtitle: AureaText.t("proxy_clear_note"),
+                   literalTitle: proxies.cacheBytes >= 0 ? AureaText.t("proxy_clear_title", ProxyOptimizer.megabytes(proxies.cacheBytes)) : nil) {
+                proxies.clearCache { mb in model.toast = AureaText.t("proxy_cleared", mb) }
+            }
+            note("proxy_settings_note")
+        }
+        .onAppear { proxies.refreshCacheSize() }
+        group("settings_group_general") {
+            tapRow("settings_clear_cache", subtitle: AureaText.t("settings_clear_cache_note")) { model.clearHomeCaches() }
+            divider
+            // 0.5.2: o que ocupa espaço, por tipo, e o que pode sair (StorageView.swift).
+            tapRow("storage_title", subtitle: AureaText.t("storage_row_note"), tag: "home.drawer.storage.open") { storageDialog = true }
+            divider
+            switchRow("settings_effect_previews", note: "settings_effect_previews_note", isOn: $effectPreviewsEnabled, tag: nil)
+            divider
+            tapRow("settings_clear_recents", subtitle: AureaText.t("settings_clear_recents_note")) {
+                FxEffectPrefs().clearRecents()
+                model.toast = AureaText.t("settings_recents_cleared")
+            }
+        }
+    }
+
+    @ViewBuilder private var helpSettings: some View {
+        card {
+            tapRow("social_community", subtitle: nil, literalTitle: "Discord", tag: "home.drawer.discord") {
+                if let url = URL(string: "https://discord.gg/YGjRf7FrUA") { openURL(url) }
+            }
+            divider
+            tapRow("settings_plugin_guide", subtitle: AureaText.t("settings_plugin_guide_note"), tag: "home.drawer.pluginGuide") { guide = true }
+            divider
+            tapRow("report_title", subtitle: nil, tag: "home.drawer.support", action: onSupport)
+            divider
+            tapRow("settings_group_about", subtitle: nil, tag: "home.drawer.about", action: onAbout)
+        }
+        card {
+            Text(AureaText.t("social_title")).font(.aurea(size: 11, weight: .semibold)).foregroundStyle(AureaColors.lightTextMuted)
+                .padding(.horizontal, 15).padding(.top, 12).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+            ForEach(Array(omegaCreatorProfiles.enumerated()), id: \.offset) { index, profile in
+                if index > 0 { divider }
+                Button {
+                    if let url = URL(string: profile.url) { openURL(url) }
+                } label: {
+                    HStack(spacing: 10) {
+                        CupertinoGlyph.text(profile.glyph, size: 18, color: AureaColors.lightOnInk)
+                            .frame(width: 38, height: 38).background(AureaColors.lightInk, in: Circle())
+                        Text(profile.label).font(OmegaHomeType.drawerLabel).foregroundStyle(AureaColors.lightText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 14, color: AureaColors.lightTextMuted).mirrorsInRtl()
+                    }.padding(.horizontal, 15).padding(.vertical, 3).frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityIdentifier(profile.tag)
+            }
+        }
+        DonationCard()
+        card {
+            tapRow("licenses_oss_title", subtitle: "AureaHyper · FFmpeg · ncnn · MiDaS · U2-Net") { licenses = true }
+            divider
+            // A política publicada também fica acessível dentro do app (par do Android).
+            tapRow("settings_privacy_policy", subtitle: AureaText.t("settings_privacy_policy_note")) {
+                if let url = URL(string: "https://aurea-ai-discovery.aureaapp.workers.dev/privacidade") { openURL(url) }
+            }
+            divider
+            Text(AureaText.t("ios_version_build", version, build)).font(OmegaHomeType.drawerNote).foregroundStyle(AureaColors.lightTextMuted)
+                .padding(.horizontal, 15).frame(minHeight: 44, alignment: .leading)
+                .accessibilityIdentifier("app.version")
+        }
+        betaBanner
+        if developerTools {
+            card {
+                Text(AureaText.t("settings_dev_tools") + " · " + AureaText.t("ios_version_build", version, build))
+                    .font(OmegaHomeType.drawerLabel).foregroundStyle(AureaColors.lightText)
+                    .padding(.horizontal, 15).frame(minHeight: 44, alignment: .leading)
+            }
+        }
+        Text(AureaText.t("settings_made_by")).font(OmegaHomeType.drawerNote).foregroundStyle(AureaColors.lightTextMuted)
+            .frame(maxWidth: .infinity).padding(.bottom, 24)
     }
 
     // MARK: peças
@@ -2212,7 +2467,7 @@ struct HomeSettingsDrawer: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0, content: content)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AureaColors.lightSurfaceAlt, in: RoundedRectangle(cornerRadius: 6))
+            .background(AureaColors.lightSurfaceAlt, in: RoundedRectangle(cornerRadius: 14))
     }
     private func group<Content: View>(_ header: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -2368,6 +2623,10 @@ struct HomeSettingsDrawer: View {
     /// "r,g,b" (0–1) ou "t" (transparente).
     @Published var lastBackground = UserDefaults.standard.string(forKey: "newProject.background") {
         didSet { UserDefaults.standard.set(lastBackground, forKey: "newProject.background") }
+    }
+    // --- 1.1.1: Mostrar toques (bolinha onde o dedo encosta). Par de HomeViewModel.showTouches.
+    @Published var showTouches = UserDefaults.standard.bool(forKey: TouchIndicator.key) {
+        didSet { TouchIndicator.shared.setEnabled(showTouches) }
     }
     // --- Omega home · P2-1: "Prévia leve" (o editor abre com a prévia em 1/2).
     @Published var lightPreview = UserDefaults.standard.bool(forKey: "settings.lightPreview") {

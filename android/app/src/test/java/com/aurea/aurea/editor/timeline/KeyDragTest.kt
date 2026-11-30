@@ -5,7 +5,7 @@ import org.junit.Test
 
 /**
  * Arrasto de losango (beta "é difícil mover o keyframe"): alvo de 48 dp, passo
- * por frame com histerese e o cabeçote da origem sem ímã. Espelho Swift:
+ * por frame com histerese e encaixe pelos alvos da composição. Espelho Swift:
  * `KeyDrag` / `TimelineHit.test` no TimelineModel.swift/TimelineView.swift.
  */
 class KeyDragTest {
@@ -51,20 +51,17 @@ class KeyDragTest {
     }
 
     @Test
-    fun `o cabecote no instante de origem nao segura o losango`() {
-        assertEquals(Snap.NONE, KeyDrag.playheadMagnet(30, 30))
-        assertEquals(45, KeyDrag.playheadMagnet(45, 30))
-        // Com o ímã desligado na origem, os primeiros px já andam (antes: preso por 8 dp).
+    fun `a composicao move o losango junto ao cabecote e ainda encaixa nos alvos`() {
         val ppf = 2f
         val tol = (m.snapKey / ppf).toDouble()
         val desired = 30.0 + 3.0 / ppf // 3 px de dedo
-        assertEquals(30, Snap.nearest(IntArray(0), desired, 30, tol))           // o ímã antigo prendia
-        assertEquals(Snap.NONE, Snap.nearest(IntArray(0), desired, KeyDrag.playheadMagnet(30, 30), tol))
+        assertEquals(Snap.NONE, Snap.nearest(IntArray(0), desired, Snap.NONE, tol))
         assertEquals(32, KeyDrag.quantize(desired, 30, ppf, m.keyDragHysteresis))
+        assertEquals(34, Snap.nearest(intArrayOf(12, 34), desired, Snap.NONE, tol))
     }
 
     @Test
-    fun `alvo do losango tem 48 dp e cede as alcas e a tampa`() {
+    fun `losango editavel tem prioridade sobre trim e preserva a tampa antiga`() {
         assertEquals(24f, m.keyHitHalf, 0f)
         assertEquals(48f, m.keyHitHalf * 2, 0f)
         // Losango no meio do clipe (x = 250): 23 px de cada lado ainda pegam.
@@ -72,12 +69,12 @@ class KeyDragTest {
         assertEquals(HitKind.KEYFRAME, hit(227f, 13f, mid))
         assertEquals(HitKind.KEYFRAME, hit(273f, 13f, mid))
         assertEquals(HitKind.BODY, hit(276f, 13f, mid))
-        // Losango na ponta (x = 200): o núcleo (14) ganha da alça; a folga cede a ela.
+        // A alça não estica o clipe enquanto o dedo ainda está no alvo da chave.
         val atStart = intArrayOf(100)
         assertEquals(HitKind.KEYFRAME, hit(212f, 13f, atStart))   // núcleo dentro da alça
-        assertEquals(HitKind.TRIM_START, hit(185f, 13f, atStart)) // folga sobre a alça → alça
+        assertEquals(HitKind.KEYFRAME, hit(185f, 13f, atStart))
         assertEquals(HitKind.KEYFRAME, hit(185f, 13f, atStart, handles = false))
-        assertEquals(HitKind.TRIM_START, hit(178f, 13f, atStart)) // alça agora externa, além do núcleo da chave
+        assertEquals(HitKind.TRIM_START, hit(175f, 13f, atStart))
         // Compacto: a tampa ‹ continua alcançável sob a folga.
         assertEquals(HitKind.CAP_BACK, hit(180f, 10f, atStart, handles = false, compact = true))
         assertEquals(HitKind.KEYFRAME, hit(190f, 10f, atStart, handles = false, compact = true))
@@ -89,13 +86,22 @@ class KeyDragTest {
         assertEquals(HitKind.BODY, hit(270f, 13f, mid, keys = false))
     }
 
+    @Test
+    fun `um marcador de efeito sem foco nao interfere no trim nem no vizinho editavel`() {
+        val pair = intArrayOf(100, 109)
+        assertEquals(HitKind.TRIM_START, hit(185f, 13f, pair, canEditKey = { it == 1 }))
+        assertEquals(HitKind.KEYFRAME, hit(202f, 13f, pair, canEditKey = { it == 1 }))
+        assertEquals(1, out[0])
+    }
+
     private fun hit(
         x: Float, y: Float, instants: IntArray,
         handles: Boolean = true, compact: Boolean = false, keys: Boolean = true,
+        canEditKey: (Int) -> Boolean = { true },
     ): HitKind {
         val x0 = TimeAxis.xOf(100.0, VIEW, PPF, CX)
         val x1 = TimeAxis.xOf(150.0, VIEW, PPF, CX)
-        return RowHit.hit(m, x, y, WIDTH, x0, x1, handles, compact, keys, instants, VIEW, PPF, CX, out)
+        return RowHit.hit(m, x, y, WIDTH, x0, x1, handles, compact, keys, instants, VIEW, PPF, CX, out, canEditKey)
     }
 
     private companion object {

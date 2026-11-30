@@ -8,6 +8,7 @@
 #include "MockBackend.hpp"
 
 #include "aurea/Engine.hpp"
+#include "aurea/effects/TwitchMotion.hpp"
 #include "aurea/render/Renderer.hpp"
 #include "aurea/project/FileIO.hpp"
 #include "aurea/scene3d/Text3D.hpp"
@@ -21,6 +22,7 @@
 #include <filesystem>
 #include <chrono>
 #include <future>
+#include <iterator>
 #include <limits>
 
 using namespace aurea;
@@ -243,6 +245,33 @@ AUREA_TEST(PreviewBuffer, PreparesOffscreenWithoutAdvancingPlayheadAndPauseCance
     AUREA_CHECK_EQ(status.playing, 1u);
     AUREA_CHECK((status.previewBufferStatus & 255u) > 0);
     AUREA_CHECK(mock->offscreenFrames > 0);
+    AUREA_CHECK_EQ(mock->acquires, 1u);
+    e.shutdown();
+}
+
+AUREA_TEST(PreviewBuffer, ShortWorkAreaStartsAsSoonAsItsFramesAreReady) {
+    auto* mock = new aurea::test::MockBackend();
+    Engine e;
+    auto cfg = headless_config(); cfg.backend = mock;
+    AUREA_CHECK(e.initialize(cfg).ok());
+    AUREA_CHECK(e.new_project(64, 64, 30.0, "short work area").ok());
+    auto* comp = e.project()->timeline().composition(e.project()->timeline().root());
+    comp->set_duration(FrameIndex{90});
+    comp->set_work_area(10, 13);
+    int window = 0;
+    AUREA_CHECK(e.attach_surface(&window, 64, 64).ok());
+    Command play; play.type = CommandType::PlaybackPlay;
+    AUREA_CHECK(e.apply_command(play).ok());
+    bridge::EngineStatusPOD status{};
+    for (u32 i = 0; i < 4; ++i) {
+        AUREA_CHECK(e.render_frame().ok());
+        e.fill_status(status);
+        if (!(status.previewBufferStatus & 0x80000000u)) break;
+    }
+    AUREA_CHECK(!(status.previewBufferStatus & 0xC0000000u));
+    AUREA_CHECK_EQ(status.playing, 1u);
+    AUREA_CHECK_EQ((status.previewBufferStatus >> 8) & 255u, 3u);
+    AUREA_CHECK_EQ(mock->offscreenFrames, 3u);
     AUREA_CHECK_EQ(mock->acquires, 1u);
     e.shutdown();
 }
@@ -2644,6 +2673,71 @@ AUREA_TEST(Engine, EffectSpecsCoverTheWholeCatalog) {
     e.shutdown();
 }
 
+AUREA_TEST(Engine, AddingTwitchStartsWithAnActiveSlide) {
+    Engine engine;
+    AUREA_CHECK(engine.initialize(headless_config()).ok());
+    AUREA_CHECK(engine.new_project(1280, 720, 30.0, nullptr).ok());
+    const auto shape = engine.add_shape(0);
+    AUREA_CHECK(shape.ok());
+    if (!shape.ok()) return;
+    const auto id = LayerId::unpack(*shape);
+    const auto type = effect_type_id("aurea.motion.twitch_reference");
+    Command cmd;
+    cmd.type = CommandType::EffectAdd;
+    cmd.effect_add = {id, type, kInvalidIndex};
+    AUREA_CHECK(engine.apply_command(cmd).ok());
+    auto& timeline = engine.project()->timeline();
+    const Layer* layer = timeline.composition(timeline.current())->layer(id);
+    AUREA_CHECK(layer && layer->effects.size() == 1);
+    if (!layer || layer->effects.size() != 1) return;
+    const auto& added = layer->effects[0];
+    const auto* specs = engine.effects().params(type);
+    AUREA_CHECK(added.params[twitch_motion::SlideEnabled].constant.as_bool());
+    AUREA_CHECK(!specs->at(twitch_motion::SlideEnabled).defaultValue.as_bool());
+}
+
+AUREA_TEST(Engine, ResetPositionClearsTheTransitionAndCentersInParentSpace) {
+    for (bool threeD : {false, true}) {
+        Engine e;
+        AUREA_CHECK(e.initialize(headless_config()).ok());
+        AUREA_CHECK(e.new_project(1280, 720, 30.0, nullptr).ok());
+        const auto parentId = e.add_null(threeD);
+        const auto childId = e.add_null(threeD);
+        AUREA_CHECK(parentId.ok() && childId.ok());
+        if (!parentId.ok() || !childId.ok()) continue;
+        auto& timeline = e.project()->timeline();
+        const LayerId childKey = LayerId::unpack(*childId);
+        Composition* comp = timeline.composition(timeline.current());
+        Layer* parent = comp->layer(LayerId::unpack(*parentId));
+        parent->transform.position = Vec3{300, 220, threeD ? 50.f : 0.f};
+        parent->transform.rotation.z = 25.f;
+        parent->transform.scale = Vec3{1.6f, 1.4f, 2.f};
+        Layer* child = comp->layer(childKey);
+        child->parent = LayerId::unpack(*parentId);
+        for (TrackProperty property : {TrackProperty::PositionX, TrackProperty::PositionY, TrackProperty::PositionZ}) {
+            auto& track = child->tracks.get_or_create(property);
+            track.set(FrameIndex{0}, 0.f);
+            track.set(FrameIndex{25}, property != TrackProperty::PositionZ || threeD ? 400.f : 0.f);
+        }
+        child->tracks.get_or_create(TrackProperty::RotationZ).set(FrameIndex{0}, 32.f);
+        AUREA_CHECK(e.reset_layer_position(*childId));
+        AUREA_CHECK(!child->tracks.find(TrackProperty::PositionX));
+        AUREA_CHECK(!child->tracks.find(TrackProperty::PositionY));
+        AUREA_CHECK(!child->tracks.find(TrackProperty::PositionZ));
+        AUREA_CHECK(child->tracks.find(TrackProperty::RotationZ));
+        float position[3]{};
+        AUREA_CHECK(e.query_layer_world_origin(*childId, position));
+        AUREA_CHECK_NEAR(position[0], 640.f, 1e-3f);
+        AUREA_CHECK_NEAR(position[1], 360.f, 1e-3f);
+        AUREA_CHECK_NEAR(position[2], 0.f, 1e-3f);
+        Command undo;
+        undo.type = CommandType::Undo;
+        AUREA_CHECK(e.apply_command(undo).ok());
+        child = timeline.composition(timeline.current())->layer(childKey);
+        AUREA_CHECK(child && child->tracks.find(TrackProperty::PositionX));
+    }
+}
+
 AUREA_TEST(Engine, ParentingAnimatedLayersPreserveTracksAndWorldSamples) {
     for (bool threeD : {false, true}) for (const u32 initialTracks : {1u, 15u, 16u}) {
         Engine e;
@@ -2707,6 +2801,74 @@ AUREA_TEST(Engine, ParentingAnimatedLayersPreserveTracksAndWorldSamples) {
     }
 }
 
+AUREA_TEST(Engine, NullShakeMovesLinked2DAnd3DLayersDuringItsRange) {
+    for (const bool threeD : {false, true}) {
+        Engine engine;
+        AUREA_CHECK(engine.initialize(headless_config()).ok());
+        AUREA_CHECK(engine.new_project(640, 360, 30.0, "Null Shake").ok());
+        const auto created = engine.add_null(threeD);
+        AUREA_CHECK(created.ok());
+        if (!created.ok()) return;
+        const auto nullId = LayerId::unpack(*created);
+        auto& timeline = engine.project()->timeline();
+        auto* comp = timeline.composition(timeline.current());
+        const auto childId = comp->add_layer(LayerKind::Shape, "Linked layer");
+        const auto otherId = comp->add_layer(threeD ? LayerKind::Camera : LayerKind::Text, "Linked sibling");
+        auto* controller = comp->layer(nullId);
+        controller->start = FrameIndex{10};
+        controller->end = FrameIndex{50};
+        controller->offset = FrameIndex{4};
+        controller->visible = false; // Invisible controllers still drive their children.
+        auto* child = comp->layer(childId);
+        auto* other = comp->layer(otherId);
+        child->parent = other->parent = nullId;
+        child->threeD = other->threeD = threeD;
+        child->transform.position = Vec3{70.f, 100.f, threeD ? 60.f : 0.f};
+        other->transform.position = Vec3{-30.f, 30.f, threeD ? -15.f : 0.f};
+        const auto world_at = [&](const Layer& layer, f64 frame) {
+            return (threeD ? world::world_3d_frac(*comp, layer, frame) : world::world_2d_frac(*comp, layer, frame))
+                .transform_point({0.f, 0.f, 0.f});
+        };
+        constexpr f64 sampleFrame = 16.25;
+        const auto childBefore = world_at(*child, sampleFrame);
+        const auto otherBefore = world_at(*other, sampleFrame);
+        Command add{};
+        add.type = CommandType::EffectAdd;
+        add.effect_add.layer = nullId;
+        add.effect_add.index = kInvalidIndex;
+        add.effect_add.effectType = effect_type_id(effect_keys::kGaussianBlur);
+        AUREA_CHECK(!engine.apply_command(add).ok());
+        add.effect_add.effectType = effect_type_id(effect_keys::kShake);
+        AUREA_CHECK(engine.apply_command(add).ok());
+        AUREA_CHECK_EQ(controller->effects.size(), 1u);
+        if (controller->effects.empty()) return;
+
+        const Vec3 delta = world_at(*child, sampleFrame) - childBefore;
+        AUREA_CHECK(delta.length() > 0.1f);
+        AUREA_CHECK((world_at(*other, sampleFrame) - otherBefore - delta).length() < .002f);
+        AUREA_CHECK_NEAR(delta.z, 0.f, .001f);
+        AUREA_CHECK((world_at(*child, 49.5) - world_at(*child, 50.0)).length() > 0.1f);
+        AUREA_CHECK((world_at(*child, sampleFrame) - childBefore - delta).length() < .001f);
+        auto& effect = controller->effects.front();
+        effect.enabled = false;
+        AUREA_CHECK((world_at(*other, sampleFrame) - otherBefore).length() < .001f);
+        effect.enabled = true;
+        const auto* params = engine.effects().params(effect.type);
+        const u32 mix = params->find("mix");
+        std::vector<bridge::EffectParamRow> rows(params->count());
+        char blob[8192]{};
+        AUREA_CHECK_EQ(engine.query_effect_params(nullId.pack(), effect.id, rows.data(), params->count(),
+                                                 blob, sizeof(blob)), params->count());
+        AUREA_CHECK((rows[params->find("motion_blur")].flags & kParamHidden) != 0);
+        AUREA_CHECK((rows[params->find("edges")].flags & kParamHidden) != 0);
+        AUREA_CHECK((rows[mix].flags & kParamHidden) == 0);
+        auto& mixTrack = controller->tracks.get_or_create(TrackProperty::EffectParam, effect.id, param_track_key(mix, 0));
+        mixTrack.set(FrameIndex{4}, 0.f);
+        AUREA_CHECK((world_at(*child, sampleFrame) - childBefore).length() < .001f);
+        engine.shutdown();
+    }
+}
+
 AUREA_TEST(Engine, LegacyEffectControlsExpandOnLoadWithoutLosingKeys) {
     Engine e; AUREA_CHECK(e.initialize(headless_config()).ok());
     AUREA_CHECK(e.new_project(320,180,30,"legacy effects").ok());
@@ -2718,7 +2880,7 @@ AUREA_TEST(Engine, LegacyEffectControlsExpandOnLoadWithoutLosingKeys) {
     // Shake: 15 → 17 com direção e decaimento (acrescentados no fim, neutros).
     // Glitchify: 35 → 60 na 0.4.5 (módulos do plugin original, no fim, neutros).
     const u32 oldCounts[]={8,9,17,9}, newCounts[]={17,13,60,14};
-    for(u32 i=0;i<4;++i) {
+    for(u32 i=0;i<std::size(keys);++i) {
         Command add;add.type=CommandType::EffectAdd;add.effect_add.layer=id;
         add.effect_add.effectType=effect_type_id(keys[i]);add.effect_add.index=kInvalidIndex;
         const auto status=e.apply_command(add); AUREA_CHECK(status.ok()); if (!status.ok()) return;
@@ -2727,7 +2889,7 @@ AUREA_TEST(Engine, LegacyEffectControlsExpandOnLoadWithoutLosingKeys) {
     }
     const char* path="build/prompt03/legacy-controls.aurea";
     AUREA_CHECK(e.save_project(path).ok());AUREA_CHECK(e.load_project(path).ok());
-    for(u32 i=0;i<4;++i) {
+    for(u32 i=0;i<std::size(keys);++i) {
         auto& fx=layer()->effects[i];AUREA_CHECK_EQ(fx.params.size(),newCounts[i]);
         AUREA_CHECK_NEAR(fx.params[0].constant.v[0],7,.0001f);
         const auto* tr=layer()->tracks.find(TrackProperty::EffectParam,fx.id,0);
@@ -2738,7 +2900,68 @@ AUREA_TEST(Engine, LegacyEffectControlsExpandOnLoadWithoutLosingKeys) {
         AUREA_CHECK_NEAR(fx.params.back().constant.v[0],1,.0001f);
     }
     AUREA_CHECK(e.save_project(path).ok());AUREA_CHECK(e.load_project(path).ok());
-    for(u32 i=0;i<4;++i)AUREA_CHECK_NEAR(layer()->effects[i].params.back().constant.v[0],1,.0001f);
+    for(u32 i=0;i<std::size(keys);++i)AUREA_CHECK_NEAR(layer()->effects[i].params.back().constant.v[0],1,.0001f);
+}
+
+AUREA_TEST(Engine, LegacySignalKeepsItsSeedKeysAndSavesIntensity) {
+    Engine engine;
+    AUREA_CHECK(engine.initialize(headless_config()).ok());
+    AUREA_CHECK(engine.new_project(320, 180, 30.0, "Legacy Signal").ok());
+    const auto shape = engine.add_shape(0);
+    AUREA_CHECK(shape.ok());
+    if (!shape.ok()) return;
+    const auto layerId = LayerId::unpack(*shape);
+    const auto type = effect_type_id(effect_keys::kSignalReference);
+    const auto* parameters = engine.effects().params(type);
+    AUREA_CHECK(parameters != nullptr);
+    if (!parameters) return;
+    const u32 seed = parameters->find("seed");
+    const u32 intensity = parameters->find("intensity");
+    AUREA_CHECK_EQ(intensity, 35u);
+    AUREA_CHECK(seed < intensity);
+    if (intensity != 35u || seed >= intensity) return;
+
+    Command add;
+    add.type = CommandType::EffectAdd;
+    add.effect_add = {layerId, type, kInvalidIndex};
+    AUREA_CHECK(engine.apply_command(add).ok());
+    const auto layer = [&]() {
+        auto& timeline = engine.project()->timeline();
+        return timeline.composition(timeline.current())->layer(layerId);
+    };
+    if (layer()->effects.empty()) return;
+    auto& legacy = layer()->effects.front();
+    const u32 id = legacy.id;
+    legacy.params.resize(intensity);
+    legacy.params[seed].constant.v[0] = 7.f;
+    const auto seedKey = param_track_key(seed, 0);
+    layer()->tracks.get_or_create(TrackProperty::EffectParam, id, seedKey).set(FrameIndex{12}, 19.f);
+
+    const char* path = "build/prompt03/legacy-signal-intensity.aurea";
+    AUREA_CHECK(engine.save_project(path).ok());
+    const auto loaded = engine.load_project(path);
+    AUREA_CHECK(loaded.ok());
+    if (!loaded.ok()) return;
+    const auto& resolved = layer()->effects.front();
+    AUREA_CHECK_EQ(resolved.params.size(), 36u);
+    if (resolved.params.size() != 36u) return;
+    AUREA_CHECK_NEAR(resolved.params[intensity].constant.v[0], 100.f, .0001f);
+    AUREA_CHECK_NEAR(resolved.params[seed].constant.v[0], 7.f, .0001f);
+    const auto* track = layer()->tracks.find(TrackProperty::EffectParam, id, seedKey);
+    AUREA_CHECK(track && track->keys.size() == 1 && track->keys[0].time == FrameIndex{12} && track->keys[0].value == 19.f);
+
+    Command change;
+    change.type = CommandType::EffectSetParam;
+    change.effect_param.layer = layerId;
+    change.effect_param.effect = EffectId{id, 0};
+    change.effect_param.paramIndex = intensity;
+    change.effect_param.value = 44.f;
+    AUREA_CHECK(engine.apply_command(change).ok());
+    AUREA_CHECK(engine.save_project(path).ok());
+    const auto reopened = engine.load_project(path);
+    AUREA_CHECK(reopened.ok());
+    if (!reopened.ok()) return;
+    AUREA_CHECK_NEAR(layer()->effects.front().params[intensity].constant.v[0], 44.f, .0001f);
 }
 
 AUREA_TEST(DropShadow, LegacyProjectAndShadowOnlyRoundTripPreserveParameterAddresses) {
@@ -3161,6 +3384,7 @@ AUREA_TEST(Engine, LinkedAxisGroupsCoverTransformLightAndShapeParts) {
 #include "RasterExtrudeCommands.inl"
 #include "ImportInsertion.inl"
 #include "TransformClipboard.inl"
+#include "MotionSculptTests.inl"
 
 AUREA_TEST(EffectCurves, EditingUsesSharedBoundsPreservesChannelsUndoAndSave) {
     Engine e; AUREA_CHECK(e.initialize(headless_config()).ok());

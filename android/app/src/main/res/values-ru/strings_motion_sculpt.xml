@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1 Motion Sculpt (MotionSculptPanel.kt / MotionSculptView.swift). -->
+<resources>
+    <string name="sculpt_intro">Ведите по сцене, и слой движется со скоростью пальца: медленно — медленно, быстро — быстро, стоит — стоит.</string>
+    <string name="sculpt_duration">Длительность</string>
+    <string name="sculpt_starts_at">Начинается в %1$s (позиция курсора)</string>
+    <string name="sculpt_record">Записать движение</string>
+    <string name="sculpt_drag_now">Ведите по сцене, чтобы записать</string>
+    <string name="sculpt_drag_hint">Время пойдёт, когда палец начнёт двигаться. Отпустите палец, чтобы закончить запись.</string>
+    <string name="sculpt_recording">Запись…</string>
+    <string name="sculpt_release_hint">Отпустите палец, чтобы закончить раньше конца отрезка.</string>
+    <string name="sculpt_play">Посмотреть ещё раз</string>
+    <string name="sculpt_record_again">Записать заново</string>
+    <string name="sculpt_points_count">Точек на траектории: %1$d</string>
+    <string name="sculpt_smoothing">Сглаживание</string>
+    <string name="sculpt_intensity">Интенсивность</string>
+    <string name="sculpt_detail">Точки</string>
+    <string name="sculpt_speed">Скорость</string>
+    <string name="sculpt_speed_recorded">Как палец</string>
+    <string name="sculpt_speed_constant">Постоянная</string>
+    <string name="sculpt_speed_eased">Плавная</string>
+    <string name="sculpt_follow">Следовать траектории</string>
+    <string name="sculpt_follow_hint">Слой плавно поворачивается вдоль пути и замирает, когда вы останавливаетесь; «Сглаживание» делает поворот мягче. Если выключено, сохраняется исходное направление.</string>
+    <string name="sculpt_part_from">С</string>
+    <string name="sculpt_part_to">До</string>
+    <string name="sculpt_part_record">Перезаписать этот отрезок</string>
+    <string name="sculpt_discard">Отменить</string>
+    <string name="sculpt_apply">Применить</string>
+    <string name="sculpt_locked">Слой заблокирован или у него нет позиции для анимации.</string>
+    <string name="sculpt_nothing">Движение не записано. Ведите пальцем по сцене.</string>
+    <string name="sculpt_done">Движение применено: ключевых кадров — %1$d. Точки пути можно настроить на сцене.</string>
+    <string name="sculpt_tab_record">Запись</string>
+    <string name="sculpt_tab_adjust">Настройка</string>
+    <string name="sculpt_tab_part">Отрезок</string>
+    <string name="sculpt_free">Длительность по жесту</string>
+    <string name="sculpt_free_hint">Запись идёт, пока вы ведёте пальцем: анимация длится столько же, сколько жест.</string>
+    <string name="sculpt_record_first">Сначала запишите движение на вкладке «Запись».</string>
+    <string name="sculpt_part_hint">Выберите отрезок и запишите его заново: остальная анимация сохранится, а новый жест соединится без скачка.</string>
+    <string name="sculpt_existing">У этого слоя уже есть Motion Sculpt. Откройте его настройки или запишите новый.</string>
+    <string name="sculpt_edit">Изменить настройки</string>
+    <string name="sculpt_new">Записать новый</string>
+    <string name="sculpt_new_hint">Новая запись начинается с указателя и заменяет движение на этом отрезке.</string>
+</resources>

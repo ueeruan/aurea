@@ -1628,6 +1628,14 @@ import UIKit
             let panel = app.otherElements["curve.panel"].firstMatch
             XCTAssertTrue(panel.waitForExistence(timeout: 5))
             XCTAssertLessThanOrEqual(panel.frame.height, 281)
+            let play = app.buttons["transport.play"].firstMatch
+            XCTAssertTrue(play.exists && play.isHittable)
+            XCTAssertFalse(panel.frame.intersects(play.frame), "The curve panel must leave the playback control clear")
+            let playPoint = coordinate(CGPoint(x: play.frame.midX, y: play.frame.midY))
+            playPoint.tap()
+            _ = try awaitSnapshot("Preview can play with the curve panel open") { $0.playing != 0 }
+            playPoint.tap()
+            _ = try awaitSnapshot("Preview can pause with the curve panel open") { $0.playing == 0 }
             for mode in [1, 2, 0] {
                 // Omega painel (P1-11): os modos do gráfico moram no ⋯ do editor de curva.
                 openCurveMenu()

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_area_deep_light">Scene Lighting</string>
+    <string name="fx_desc_area_deep_light">Adjust light direction and color, fill, and the tones of the layer.</string>
+    <string name="fxdl_main">Key light</string>
+    <string name="fxdl_diffusion">Diffusion</string>
+    <string name="fxdl_fill">Fill</string>
+    <string name="fxdl_fill_color">Fill color</string>
+    <string name="fxdl_use_depth">Use estimated depth</string>
+    <string name="fxs_area_fill_light">Fill light</string>
+</resources>

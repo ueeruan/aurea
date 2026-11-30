@@ -24,7 +24,7 @@ internal fun normalizeSearch(s: String): String =
  * máscara e as funções do AUREA). As ferramentas moram no catálogo de efeitos;
  * o painel delas é o de sempre.
  */
-internal fun effectToolPanel(tool: EffectTool): EditorPanel = when (tool) {
+internal fun effectToolPanel(tool: EffectTool): EditorPanel? = when (tool) {
     EffectTool.Captions -> EditorPanel.Captions
     EffectTool.CameraTrack -> EditorPanel.CameraTracking
     EffectTool.Mask -> EditorPanel.Mask
@@ -38,6 +38,7 @@ internal fun effectToolPanel(tool: EffectTool): EditorPanel = when (tool) {
     EffectTool.Layer3D -> EditorPanel.Layer3D
     EffectTool.LayerOptions -> EditorPanel.LayerOptions
     EffectTool.TextLayout -> EditorPanel.TextLayout
+    EffectTool.AreaDeepLight -> null
 }
 
 /**
@@ -57,9 +58,10 @@ internal fun openEffectTool(store: EditorStore, onOpenPanel: (EditorPanel) -> Un
         EffectTool.Puppet -> if (!com.aurea.aurea.editor.preparePuppetTool(store)) return
         EffectTool.RigMocap -> { Element3DRequest.face = Face3D.Rig; Element3DRequest.tab = Tab3D.Rig }
         EffectTool.ShapeOperators -> VectorRequest.tab = VectorRequest.OPERATORS
+        EffectTool.AreaDeepLight -> store.primary?.let { store.openAreaDeepLight(it) }
         else -> Unit
     }
-    onOpenPanel(effectToolPanel(tool))
+    effectToolPanel(tool)?.let(onOpenPanel)
 }
 
 /**

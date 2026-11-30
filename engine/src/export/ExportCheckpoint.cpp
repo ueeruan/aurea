@@ -368,18 +368,30 @@ u64 request_key(u64 projectKey, CompositionId composition, const ExportSettings&
 }
 
 Candidate find_candidate(const std::string& dir, u64 requestKey) noexcept {
+    if (!requestKey) return {};
+    try { return find_candidate(dir, [requestKey] { return requestKey; }); }
+    catch (...) { return {}; }
+}
+
+Candidate find_candidate(const std::string& dir, const std::function<u64()>& requestKeyForProject) noexcept {
     Candidate best;
-    if (dir.empty() || !requestKey) return best;
+    if (dir.empty() || !requestKeyForProject) return best;
     try {
         namespace fs = std::filesystem;
         std::error_code ec;
+        u64 requestKey = 0;
         for (fs::directory_iterator it(fs::u8path(dir), ec), end; !ec && it != end; it.increment(ec)) {
             const std::string path = utf8(it->path());
             const std::string name = utf8(it->path().filename());
             if (name.rfind(kPrefix, 0) != 0 || !ends_with(path, ".ckpt")) continue;
             const std::string log = path.substr(0, path.size() - 5);
             Manifest m;
-            if (!read_manifest(log, m) || m.requestKey != requestKey) continue;
+            if (!read_manifest(log, m)) continue;
+            if (!requestKey) {
+                requestKey = requestKeyForProject();
+                if (!requestKey) return best;
+            }
+            if (m.requestKey != requestKey) continue;
             export_log::ScanResult scanned;
             if (!export_log::scan(log, scanned).ok() || scanned.info.sessionKey != m.sessionKey ||
                 scanned.info.totalFrames != m.totalFrames || scanned.resumeFrame == 0 ||

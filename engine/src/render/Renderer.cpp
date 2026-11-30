@@ -1,4 +1,5 @@
 #include "aurea/render/Renderer.hpp"
+#include "CutTransitionOptical.hpp"
 // Omega aparência: inclinação da camada (P0-6) e preenchimento em degradê (P1-4).
 #include "aurea/core/LayerSkew.hpp"
 #include "aurea/timeline/ShapeFill.hpp"
@@ -8,6 +9,7 @@
 #include "aurea/render/ShutterPlan.hpp"
 #include "aurea/render/MotionBlurBounds.hpp"
 #include "aurea/media/P010Upload.hpp"
+#include "aurea/ai/RotoMatte.hpp"
 #include "aurea/ai/RotoService.hpp"
 #include "aurea/ai/BackgroundRemoval.hpp"
 #include <bit>
@@ -521,6 +523,8 @@ struct CameraPassThrough {
     const Layer* group = nullptr;
     f64 parentTime0 = 0.0, childTime0 = 0.0, rate = 1.0;   ///< tempo de fora = t0 + (tempo de dentro − c0) × rate
     bool groupVolume = false;
+    bool useDefaultCamera = false;
+    const CameraPassThrough* ancestor = nullptr;
 };
 thread_local CameraPassThrough g_cameraPassThrough;
 
@@ -553,10 +557,19 @@ bool has_active_camera(const Composition& comp, FrameIndex time) noexcept {
     return false;
 }
 
+bool has_effective_camera(const Composition& comp, f64 time, const CameraPassThrough* through) noexcept {
+    if (through && through->child == &comp && through->parent) {
+        const f64 outer = through->parentTime0 + (time - through->childTime0) * through->rate;
+        if (has_effective_camera(*through->parent, outer, through->ancestor)) return true;
+        if (through->groupVolume || through->useDefaultCamera) return false;
+    }
+    return has_active_camera_frac(comp, time);
+}
+
 // Projected particles are rasterized back into the source plane. Keep this
 // inverse separate from effects appended later to compFromLayer, so those
 // effects still transform the generated pixels exactly once.
-bool inverse_particle_plane(const Mat4& matrix, Mat4& inverse) noexcept {
+bool inverse_projected_plane(const Mat4& matrix, Mat4& inverse) noexcept {
     const tracking::Homography plane{{matrix.col[0].x, matrix.col[1].x, matrix.col[3].x,
         matrix.col[0].y, matrix.col[1].y, matrix.col[3].y,
         matrix.col[0].w, matrix.col[1].w, matrix.col[3].w}};
@@ -568,6 +581,28 @@ bool inverse_particle_plane(const Mat4& matrix, Mat4& inverse) noexcept {
     inverse.col[2] = Vec4{0, 0, 1, 0};
     inverse.col[3] = Vec4{static_cast<f32>(h[2]), static_cast<f32>(h[5]), 0, static_cast<f32>(h[8])};
     return true;
+}
+
+// Raster effects build once at the nominal pose. Map every sample's viewport
+// into that pose so they retain pixels revealed by any part of the exposure.
+Rect shutter_viewport(const Mat4& nominal, std::span<const Mat4> samples, u32 width, u32 height) noexcept {
+    const f32 w = static_cast<f32>(width), h = static_cast<f32>(height);
+    f32 left = 0, top = 0, right = w, bottom = h;
+    for (const Mat4& sample : samples) {
+        Mat4 inverse;
+        if (!inverse_projected_plane(sample, inverse)) continue;
+        const Mat4 fromSample = nominal * inverse;
+        for (const Vec2 corner : {Vec2{0, 0}, Vec2{w, 0}, Vec2{0, h}, Vec2{w, h}}) {
+            const Vec4 p = fromSample * Vec4{corner.x, corner.y, 0, 1};
+            if (!(p.w > 1e-6f)) continue;
+            const f32 x = p.x / p.w, y = p.y / p.w;
+            if (!std::isfinite(x) || !std::isfinite(y)) continue;
+            left = std::min(left, x); top = std::min(top, y);
+            right = std::max(right, x); bottom = std::max(bottom, y);
+        }
+    }
+    const f32 spanX = right - left, spanY = bottom - top;
+    return std::isfinite(spanX) && std::isfinite(spanY) ? Rect{left, top, spanX, spanY} : Rect{};
 }
 
 /// Inversa de uma matriz afim (3×3 + translação); singular = identidade.
@@ -598,11 +633,17 @@ scene3d::SceneCamera camera_for_frac(const Composition& comp, f64 timeF, u32 w, 
     const CameraPassThrough pt = g_cameraPassThrough;
     if (pt.child != &comp || !pt.parent || !pt.group) return camera_for_frac_own(comp, timeF, w, h);
     const f64 outer = pt.parentTime0 + (timeF - pt.childTime0) * pt.rate;
-    if (!pt.groupVolume && !has_active_camera_frac(*pt.parent, outer))
+    if (!pt.groupVolume && !pt.useDefaultCamera && !has_effective_camera(*pt.parent, outer, pt.ancestor))
         return camera_for_frac_own(comp, timeF, w, h);
-    g_cameraPassThrough = CameraPassThrough{};   // a de fora com as regras dela
-    scene3d::SceneCamera cam = camera_for_frac(*pt.parent, outer, w, h);
+    g_cameraPassThrough = pt.ancestor ? *pt.ancestor : CameraPassThrough{};
+    const u32 parentW = pt.parent->width(), parentH = pt.parent->height();
+    scene3d::SceneCamera cam = camera_for_frac(*pt.parent, outer, parentW, parentH);
     g_cameraPassThrough = pt;
+    // The child raster may have a different aspect. Keep the parent's field
+    // of view in normalized screen coordinates before compositing the child.
+    const f32 aspectCorrection = (static_cast<f32>(w) / std::max(1u, h))
+        / (static_cast<f32>(std::max(1u, parentW)) / std::max(1u, parentH));
+    cam.imageTransform = cam.imageTransform * Mat4::scale(Vec3{aspectCorrection, 1.f, 1.f});
     const Mat4 group = world_3d_frac(*pt.parent, *pt.group, outer);
     cam.view = cam.view * group;
     cam.position = affine_inverse(group).transform_point(cam.position);
@@ -1076,7 +1117,11 @@ Status Renderer::initialize(GPUBackend& backend, const EffectRegistry& effects) 
     // In a 32-bit Android process the GLES driver can spend many seconds in
     // glCompileShader. Keep the first frame viable and compile optional
     // project pipelines on demand.
-    const bool limitedStartup = sizeof(void*) == 4 && backend.capabilities().apiName == "OpenGL ES";
+    const auto& startupCaps = backend.capabilities();
+    // Keep the essential onscreen pipeline checks on older Metal runtimes,
+    // while deferring optional text, mask and video pipelines to first use.
+    const bool legacyMetal = startupCaps.apiName == "Metal" && startupCaps.apiMajor > 0 && startupCaps.apiMajor < 17;
+    const bool limitedStartup = legacyMetal || (sizeof(void*) == 4 && startupCaps.apiName == "OpenGL ES");
     if (startupPrewarm_ && !limitedStartup) {
         prewarmed_ = shaders_.prewarm(keys.data(), static_cast<u32>(keys.size()));
     } else {
@@ -2760,16 +2805,21 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             else ++it;
         }
     }
-    // 0.5.4: quadros guardados de camadas que saíram de cena (heldVideo_).
-    if (prepareDepth_ == 0 && !heldVideo_.empty() && (frameNumber & 31u) == 0) {
+    // A held sample protects a visible clip while its decoder refills. Keep
+    // only a short grace period after it leaves the snapshot: each retired
+    // clip otherwise pins a native decoder buffer on a timeline of fast cuts.
+    constexpr u64 heldClipGraceFrames = 2;
+    if (prepareDepth_ == 0 && !heldVideo_.empty()) {
         for (auto it = heldVideo_.begin(); it != heldVideo_.end();) {
-            if (it->second.lastFrame + 240 < frameNumber || it->second.lastFrame > frameNumber) it = heldVideo_.erase(it);
+            if (it->second.lastFrame > frameNumber || frameNumber - it->second.lastFrame > heldClipGraceFrames)
+                it = heldVideo_.erase(it);
             else ++it;
         }
     }
     out.target = FGTexture{};
     out.cachedComposition = {};
     out.temporalEligible = false;
+    out.cutTransition = {};
     out.temporalModelSpace = false;
     out.temporalComposition = comp.id().pack();
     out.temporalRevision = settings.previewCacheRevision;
@@ -2811,10 +2861,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         p.sceneNearZ = cam3d.nearZ;
     };
     const CameraPassThrough inheritedCamera = g_cameraPassThrough;
-    const bool effectCameraActive = has_active_camera(comp, time)
-        || (inheritedCamera.child == &comp && inheritedCamera.parent
-            && has_active_camera(*inheritedCamera.parent, FrameIndex{static_cast<i64>(std::floor(
-                inheritedCamera.parentTime0 + (time.value - inheritedCamera.childTime0) * inheritedCamera.rate))}));
+    const bool effectCameraActive = has_effective_camera(comp, compositionTime, &inheritedCamera);
     const f64 fps = comp.fps() > 0.0 ? comp.fps() : 30.0;
 
     // A ORDEM DO CORE É A ORDEM DE COMPOSIÇÃO: `order()` do fundo para a
@@ -2869,7 +2916,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
     // Camadas lidas como IMAGEM por um efeito de outra (o mapa do Mapa de
     // deslocamento): entram no quadro mesmo com o olho desligado; aí só
     // servem de entrada (como a matte), não desenham por conta própria.
-    std::vector<u64> inputLayers;
+    std::vector<u64> inputLayers, sourceInputLayers;
     if (effects_) {
         for (u32 i = 0; i < n; ++i) {
             const Layer* l = comp.layer(order.at(i));
@@ -2880,7 +2927,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     const i32 k = fx->input_layer_param_at(slot);
                     if (k < 0 || static_cast<u32>(k) >= inst.params.size()) continue;
                     const u64 ref = inst.params[static_cast<u32>(k)].constant.ref;
-                    if (ref && ref != order.at(i).pack()) inputLayers.push_back(ref);
+                    if (!ref || ref == order.at(i).pack()) continue;
+                    auto& requests = fx->input_layer_uses_source(slot) ? sourceInputLayers : inputLayers;
+                    requests.push_back(ref);
                 }
             }
         }
@@ -2915,6 +2964,19 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
     f32 copyBgOpacity = 1.0f;    // a opacidade da camada (vale no fundo)
     u8  copyBgMode = 1;          // modo do mask/track_matte.frag
     f32 copyBgMix = 0.0f;        // "Misturar com a camada" (0..1)
+    const bool editorialCut = stackLimit == ~0u && stackFrom == 0 && stackOnly.empty()
+        && !stackBare && !prefixLayer.valid();
+    u32 cutAdjustmentIndex = kInvalidIndex;
+    struct AreaVideoDecoder {
+        AssetId asset{};
+        LayerId decoder{};
+        f64 frame = 0;
+        f32 speed = 0;
+        bool reversed = false;
+        bool loop = false;
+    };
+    std::array<AreaVideoDecoder, 8> areaVideoDecoders{};
+    usize areaVideoCount = 0;
     for (u32 i = 0; i < n && i < stackLimit; ++i) {
         const LayerId id = order.at(i);
         const bool temporalHost = id == prefixLayer && out.temporalPrefixLayer;
@@ -2953,7 +3015,10 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         }
         if (nestSalt_ && id.index > 0xFFFFu) { mark_incomplete(__FILE__, __LINE__); continue; }
         const bool isMatte = std::find(mattes.begin(), mattes.end(), id.pack()) != mattes.end();
-        const bool isInput = std::find(inputLayers.begin(), inputLayers.end(), id.pack()) != inputLayers.end();
+        const bool isCompositedInput = std::find(inputLayers.begin(), inputLayers.end(), id.pack()) != inputLayers.end();
+        const bool isSourceInput = (l->kind == LayerKind::Image || l->kind == LayerKind::Video)
+            && std::find(sourceInputLayers.begin(), sourceInputLayers.end(), id.pack()) != sourceInputLayers.end();
+        const bool isInput = isCompositedInput || isSourceInput;
         if (!l->visible && !isMatte && !isInput) continue;
         // Fundo de camada de ajuste de escopo 1/2: fora do escopo, só como
         // matte ou entrada de outra (não desenha).
@@ -2961,7 +3026,8 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             || (!stackOnly.empty() && std::find(stackOnly.begin(), stackOnly.end(), id) == stackOnly.end());
         if (outsideStack && !isMatte && !isInput) continue;
         // Guia: referência de trabalho no editor, nunca no arquivo final.
-        if (l->guide && settings.finalQuality) continue;
+        const bool guideOnly = l->guide && settings.finalQuality;
+        if (guideOnly && !isSourceInput) continue;
         if (anySolo && !l->solo && !isMatte && !isInput) continue;
         if (l->trackHidden && !isMatte && !isInput) continue;   // olho da faixa, na Edição
         // Omega chrome (área 02): "só as escolhidas" da coluna de modos (prévia,
@@ -2971,8 +3037,15 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                          id.pack()) != settings.viewSelectionIds + std::min<u32>(settings.viewSelectionCount, 64u);
         if (settings.viewSelection == 1 && !settings.finalQuality && prepareDepth_ == 0 && settings.viewSelectionCount > 0
             && !omegaChosen && !isMatte && !isInput && l->kind != LayerKind::Camera && l->kind != LayerKind::Light) continue;
-        const bool inputOnly = isInput && (!l->visible || (anySolo && !l->solo) || outsideStack);
+        const bool inputOnly = isInput && (!l->visible || l->trackHidden || (anySolo && !l->solo) || outsideStack || guideOnly);
+        const bool mediaOnly = isSourceInput && inputOnly && !isMatte && !isCompositedInput;
         if (clipHidden && !isMatte && !isInput) continue;   // recortada sem base: nada aparece
+        if (editorialCut && !isMatte && !inputOnly && (l->transitionIn >= cut_transition::kFirstPreset
+                                                     || l->transitionOut >= cut_transition::kFirstPreset)) {
+            const auto sample = cut_transition::sample_for_clip(comp, *l, compositionTime, anySolo,
+                                                                 !settings.finalQuality);
+            if (sample.preset) out.cutTransition = sample;
+        }
         // POSTERIZAR TEMPO (Fase 7.3 §26): o tempo da camada é travado numa
         // taxa menor ANTES de tudo. Trava o TEMPO DA TIMELINE, não o "tempo
         // local": quem decide o quadro do vídeo é `source_frame(timelineTime)`,
@@ -3098,6 +3171,8 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         // a fonte cresce em volta, o texto não anda.
         // (Vetor: a caixa do conteúdo, que pode começar em coordenada negativa.)
         Vec2 srcShift{0.0f, 0.0f};
+        text::CaptionMotionState captionMotion;
+        f32 captionEm = 0.0f;
         rl.id = rid;
         rl.blend = l->blendMode;
         rl.preserveAlpha = l->preserveTransparency;
@@ -3105,7 +3180,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         // Rascunho = densidade menor, amostra por vizinho e sem os efeitos
         // pesados; Arame = só o contorno da caixa (ver `wireframe` adiante).
         // A amostragem bicúbica vale em Melhor, prévia e export.
-        const u8 layerQuality = settings.finalQuality ? u8{0} : std::min<u8>(l->quality, u8{2});
+        const u8 layerQuality = (settings.finalQuality || mediaOnly) ? u8{0} : std::min<u8>(l->quality, u8{2});
         const bool draftQuality = layerQuality == 1;
         rl.sampleFilter = draftQuality ? u8{1} : (layerQuality == 0 && l->sampling == 1 ? u8{2} : u8{0});
         rl.opacity = temporalHost ? 1.f : layer_opacity(*l, local, fps);
@@ -3115,7 +3190,10 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             rl.opacity *= grid::evaluate(comp,*l,static_cast<f64>(time.value)).opacity;
         }
         rl.opacity *= copyBgOwnOnly;   // Copiar fundo sem efeito depois: só a mistura com a camada
-        if (rl.opacity <= 0.0f) continue;   // invisível: nenhum passe, nenhum decode
+        if (rl.opacity <= 0.0f) {
+            if (!isSourceInput) continue;
+            rl.matteOnly = true;
+        }
 
         if (l->kind == LayerKind::Light && effects_) {
             const auto type = effect_type_id(effect_keys::kSceneFlare);
@@ -3155,7 +3233,17 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             // efeitos depois do Copiar fundo; sem máscara e sem track matte
             // próprios (já estão na janela) e com a opacidade final da camada.
             rl.source.kind = LayerSource::Kind::Adjustment;
-            rl.adjustScope = copyBgBackdrop ? u8{0} : l->adjustmentScope;
+            rl.adjustScope = copyBgBackdrop || l->cutPreset ? u8{0} : l->adjustmentScope;
+            if (l->cutPreset && stackOnly.empty() && !rl.matteOnly) {
+                rl.cutTransition = cut_transition::sample_for_adjustment(
+                    comp, *l, i, compositionTime, anySolo, !settings.finalQuality);
+                if (rl.cutTransition.preset) {
+                    const LayerId activeClip = render_id(rl.cutTransition.incoming ? l->cutIncoming : l->cutOutgoing);
+                    if (std::none_of(out.layers.begin(), out.layers.end(), [activeClip](const RenderLayer& below) {
+                            return below.id == activeClip && !below.matteOnly;
+                        })) rl.cutTransition = {};
+                }
+            }
             if (copyBgBackdrop) {
                 rl.matteMode = MatteMode::None;
                 rl.matteId = 0;
@@ -3342,7 +3430,17 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             }
             const bool timeLive = std::any_of(rl.adjustTime.begin(), rl.adjustTime.end(),
                 [](const RenderLayer::AdjustTime& t) { return t.active(); });
-            if (adjustPlan.empty() && !adjustPlan.hasFold && !timeLive) {   // nenhum efeito vivo: não muda nada
+            if (rl.cutTransition.preset && cutAdjustmentIndex != kInvalidIndex) {
+                // Independent tracks can have cuts at the same time. Keep the
+                // closest one, with the higher adjustment winning a tie.
+                auto& previous = out.layers[cutAdjustmentIndex].cutTransition;
+                const auto position = [](const cut_transition::Sample& sample) {
+                    return std::abs(sample.framesFromCut) / sample.sideFrames;
+                };
+                if (position(previous) < position(rl.cutTransition)) rl.cutTransition = {};
+                else previous = {};
+            }
+            if (adjustPlan.empty() && !adjustPlan.hasFold && !timeLive && !rl.cutTransition.preset) {
                 adjustPlan.clear();
                 rl.adjustTime.clear();
                 if (rl.maskCount > 0) out.maskData.resize(rl.maskFirst);
@@ -3361,6 +3459,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             // O ajuste de tudo abaixo vira um desenho: um escopo 1 acima dele
             // não tem camada para ajustar (a montagem faz o mesmo).
             if (rl.adjustScope == 0) lastDrawOrder = ~0u;
+            if (rl.cutTransition.preset) cutAdjustmentIndex = static_cast<u32>(out.layers.size());
             out.layers.push_back(std::move(rl));
             ++used;
             continue;
@@ -3688,12 +3787,13 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         inst.sharedPose = std::move(pose);
                     }
                     const Mat4 layerWorld = world_3d_frac(comp, *l, compositionTime);
-                    const u32 count = repeat_layout::model_count(*l, *repeat, localF);
+                    const auto values = repeat_layout::evaluate_model(*l, *repeat, localF);
+                    const u32 count = repeat_layout::count(values.data());
                     scene.instances.reserve(scene.instances.size() + count);
                     for (u32 index = 0; index < count; ++index) {
                         scene3d::SceneInstance& copy = scene.instances.emplace_back(inst);
                         copy.replicaIndex = index + 1;
-                        place_replica(copy, l->model, layerWorld, repeat_layout::sample_model(*l, *repeat, localF, index));
+                        place_replica(copy, l->model, layerWorld, repeat_layout::sample(values.data(), repeat, index));
                     }
                 };
                 if (groupOpen && !out.scenes.empty() && !sceneFx && !clipInvolved) {
@@ -3749,9 +3849,19 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     captionText = l->text;
                     captionTracks = l->tracks;
                     text::resolve_caption_block(l->captionOptions, *segment, std::min(comp.width(), comp.height()),
-                                                captionText, captionTracks);
+                                                captionText, captionTracks, fps);
+                    const auto motion = segment->look ? segment->look->motion : l->captionOptions.motion;
+                    if (motion != text::CaptionMotion::None) {
+                        captionMotion = text::evaluate_caption_motion(motion, segment->start, segment->end, localF, fps);
+                        captionEm = captionText.size;
+                    }
                     textData = &captionText; textTracks = &captionTracks;
+                } else if (l->captionOptions.motion != text::CaptionMotion::None) {
+                    captionMotion = text::evaluate_caption_motion(l->captionOptions.motion, l->offset.value,
+                        l->offset.value + l->end.value - l->start.value, localF, fps);
+                    captionEm = l->text.size;
                 }
+                if (captionMotion.opacity <= 0.0f) continue;
                 // AE animation (v68): o key do texto-fonte congelado no instante
                 // (conteúdo, trechos e estilo). Prévia e export passam por aqui.
                 TextData sourceText;
@@ -4423,24 +4533,29 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 RenderSettings childSettings = settings;
                 childSettings.sceneEditor.enabled = false;
                 const CameraPassThrough savedThrough = g_cameraPassThrough;
+                const bool childHasCamera = has_active_camera(*child, FrameIndex{cf});
                 bool groupVolume = false;
-                if (l->threeD && !l->force2D && !has_active_camera(*child, FrameIndex{cf})) {
+                if (l->threeD && !l->force2D && !childHasCamera) {
                     child->layers().for_each([&](LayerId, const Layer& layer) {
                         groupVolume |= layer.visible && layer.kind == LayerKind::Model3D;
                     });
                 }
-                cameraThrough = (groupVolume || (l->nested.cameraPassThrough && has_active_camera(comp, time)))
-                             && child->width() == comp.width() && child->height() == comp.height()
-                             && !(settings.sceneEditor.enabled && !settings.finalQuality);
+                const bool preserve3D = l->nested.cameraPassThrough;
+                const bool matchingCanvas = child->width() == comp.width() && child->height() == comp.height();
+                cameraThrough = (preserve3D && (!childHasCamera || has_effective_camera(comp, compositionTime, &savedThrough))) || (groupVolume && matchingCanvas
+                    && !(settings.sceneEditor.enabled && !settings.finalQuality));
                 if (cameraThrough) {
                     CameraPassThrough pt;
                     pt.child = child;
                     pt.parent = &comp;
                     pt.group = l;
-                    pt.parentTime0 = static_cast<f64>(time.value);
-                    pt.childTime0 = static_cast<f64>(cf);
-                    pt.rate = childFps > 0.0 ? fps / childFps / std::max(1e-3, std::fabs(static_cast<f64>(l->speed_at(time)))) : 1.0;
+                    pt.parentTime0 = compositionTime;
+                    pt.childTime0 = childTimeF;
+                    const f64 localStep = l->source_frame_f(layerTimeF + 0.125) - l->source_frame_f(layerTimeF - 0.125);
+                    pt.rate = std::abs(localStep) >= 1e-3 ? 0.25 * fps / childFps / localStep : 0.0;
                     pt.groupVolume = groupVolume;
+                    pt.useDefaultCamera = preserve3D && !childHasCamera;
+                    pt.ancestor = &savedThrough;
                     g_cameraPassThrough = pt;
                 }
                 const CachedCompositionFrame cached = !cameraThrough && l->nested.overrides.empty() &&
@@ -4468,6 +4583,75 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 out.videoSourceWaits.insert(out.videoSourceWaits.end(),
                     snapChild->videoSourceWaits.begin(), snapChild->videoSourceWaits.end());
                 out.culledLayers += snapChild->culledLayers;
+                if (preserve3D && snapChild->scenes.empty()) cameraThrough = false;
+                // Keep a single 3D stack in the same depth pass as adjacent
+                // parent geometry. A pre-comp with raster dependencies still
+                // uses the inherited camera in its isolated render.
+                if (preserve3D && cameraThrough && !clipInvolved && !isInput && !rl.matteOnly && rl.matteMode == MatteMode::None
+                    && rl.blend == BlendMode::Normal && rl.opacity == 1.f && l->masks.empty()
+                    && !rl.preserveAlpha && !l->transitionIn && !l->transitionOut
+                    && l->effects.empty() && !l->motionBlur && !comp.motion_blur().enabled && !snapChild->cutTransition.preset
+                    && snapChild->effectFailure.ok() && snapChild->scenes.size() == 1
+                    && !snapChild->layers.empty() && snapChild->layers.front().source.kind == LayerSource::Kind::Scene3D) {
+                    auto& innerScene = snapChild->scenes.front();
+                    const bool wholeStack = snapChild->layers.size() == 1 + innerScene.planeLayers.size();
+                    const bool plainPlans = std::all_of(snapChild->plans.begin(), snapChild->plans.end(),
+                        [](const EffectPlan& plan) { return plan.empty() && !plan.hasFold; });
+                    const auto& childEnvironment = child->environment();
+                    const auto& childPost = child->post_process();
+                    bool requiresIsolation = childEnvironment.hdri.valid() || childEnvironment.studioPreset != 0
+                        || childEnvironment.intensity != 1.f || childPost.fog || childPost.colorGrade
+                        || childPost.vignette || childPost.dof || childPost.toneMapper != 0 || childPost.exposure != 1.f;
+                    child->layers().for_each([&](LayerId, const Layer& entry) {
+                        if (entry.visible && entry.contains_time(FrameIndex{cf})) {
+                            requiresIsolation |= entry.kind == LayerKind::Light || entry.transitionIn || entry.transitionOut;
+                        }
+                    });
+                    const bool plainPlanes = std::all_of(innerScene.planeLayers.begin(), innerScene.planeLayers.end(),
+                        [&](u32 index) {
+                            const auto& plane = snapChild->layers[index];
+                            return (plane.source.kind == LayerSource::Kind::Solid || plane.source.kind == LayerSource::Kind::Image)
+                                && !plane.maskCount && !plane.matteOnly && !plane.windowOnly && plane.blurMatrices.empty();
+                        });
+                    if (wholeStack && plainPlans && plainPlanes && innerScene.particleLayers.empty()
+                        && (!innerScene.instances.empty() || !innerScene.planeLayers.empty())
+                        && innerScene.blurFrames.empty() && !innerScene.velocity.enabled && !requiresIsolation
+                        && innerScene.ambientLight == Vec3{} && innerScene.floor.mode == 0
+                        && !innerScene.environment.showBackground && !scene3d::scene_uses_layer_textures(innerScene)) {
+                        const Mat4 groupWorld = world_3d_frac(comp, *l, compositionTime);
+                        const bool shared = groupOpen && !out.scenes.empty();
+                        auto& scene = shared ? out.scenes.back() : out.scenes.emplace_back();
+                        const u32 sceneIndex = static_cast<u32>(out.scenes.size() - 1);
+                        for (auto& instance : innerScene.instances) {
+                            instance.world = groupWorld * instance.world;
+                            scene.instances.push_back(std::move(instance));
+                        }
+                        if (!shared) {
+                            rl.source.kind = LayerSource::Kind::Scene3D;
+                            rl.source.sceneGroup = sceneIndex;
+                            rl.source.width = out.compWidth;
+                            rl.source.height = out.compHeight;
+                            rl.compFromLayer = Mat4::identity();
+                            rl.texelScale = previewFactor;
+                            if (out.plans.size() <= used) out.plans.emplace_back();
+                            out.plans[used++].clear();
+                            out.layers.push_back(std::move(rl));
+                        }
+                        for (u32 index : innerScene.planeLayers) {
+                            auto plane = std::move(snapChild->layers[index]);
+                            plane.worldFromLayer = groupWorld * plane.worldFromLayer;
+                            plane.compFromLayer = compFromClip * viewProj3d * plane.worldFromLayer;
+                            plane.planeGroup = static_cast<i32>(sceneIndex);
+                            scene.planeLayers.push_back(used);
+                            if (out.plans.size() <= used) out.plans.emplace_back();
+                            out.plans[used++].clear();
+                            out.layers.push_back(std::move(plane));
+                        }
+                        groupOpen = true;
+                        if (!shared) lastDrawOrder = i;
+                        continue;
+                    }
+                }
                 rl.source.kind = LayerSource::Kind::Nested;
                 rl.source.width = child->width();
                 rl.source.height = child->height();
@@ -4490,7 +4674,10 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         }
 
         // Transform da layer, com a cadeia de pais (cada pai no próprio tempo).
-        Mat4 m = cameraThrough ? Mat4::identity() : world_2d_frac(comp, *l, compositionTime);
+        Mat4 m = cameraThrough ? Mat4::scale(Vec3{
+            static_cast<f32>(out.compWidth) / std::max(1u, rl.source.width),
+            static_cast<f32>(out.compHeight) / std::max(1u, rl.source.height), 1.f})
+            : world_2d_frac(comp, *l, compositionTime);
         // Particular: a rotação (X/Y/Z, orientação), a posição Z e os pais vão
         // para o espaço 3D das partículas; a folha fica parada na composição.
         // 0.3.1: Aurora e Constelação (com "Seguir a câmera 3D") são efeitos 3D
@@ -4522,21 +4709,33 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         }
         const Mat4 shiftM = Mat4::translation(Vec3{-srcShift.x, -srcShift.y, 0});
         const bool shifted = srcShift.x != 0.0f || srcShift.y != 0.0f;
-        if (shifted) m = m * shiftM;
+        const bool animatedCaptionPose = captionMotion.offsetEm != Vec2{} || captionMotion.scale != Vec2{1, 1};
+        Mat4 sourcePose = shiftM;
+        if (animatedCaptionPose) {
+            const Vec3 center{rl.source.width * 0.5f, rl.source.height * 0.5f, 0};
+            const Vec2 offset = captionMotion.offsetEm * captionEm;
+            sourcePose = sourcePose * Mat4::translation(center + Vec3{offset.x, offset.y, 0})
+                       * Mat4::scale(Vec3{captionMotion.scale.x, captionMotion.scale.y, 1}) * Mat4::translation(-center);
+        }
+        const bool hasSourcePose = shifted || animatedCaptionPose;
+        if (hasSourcePose) m = m * sourcePose;
+        rl.opacity *= captionMotion.opacity;
         Mat4 particleLayerFromComp = Mat4::identity();
         const bool cameraEmitter = !particularSheet && (effectCameraActive || inScene3d)
             && std::any_of(l->effects.begin(), l->effects.end(), [](const EffectInstance& effect) {
                 return effect.enabled && effect.type == effect_type_id(effect_keys::kParticular);
-            }) && inverse_particle_plane(m, particleLayerFromComp);
+            }) && inverse_projected_plane(m, particleLayerFromComp);
         // Aurora/Constelação na folha chapada: px da composição -> px da camada (2D).
-        if (envSheet && !cameraEmitter && !inverse_particle_plane(m, particleLayerFromComp))
+        if (envSheet && !cameraEmitter && !inverse_projected_plane(m, particleLayerFromComp))
             particleLayerFromComp = Mat4::identity();
         // Transições de entrada/saída: ajuste procedural perto das bordas.
-        if (!temporalHost && (l->transitionIn != 0 || l->transitionOut != 0)) {
+        const bool legacyIn = l->transitionIn > 0 && l->transitionIn <= 5;
+        const bool legacyOut = l->transitionOut > 0 && l->transitionOut <= 5;
+        if (!temporalHost && (legacyIn || legacyOut)) {
             const f32 cw = static_cast<f32>(comp.width()), chh = static_cast<f32>(comp.height());
             const Vec4 c4 = m * Vec4{static_cast<f32>(rl.source.width) * 0.5f, static_cast<f32>(rl.source.height) * 0.5f, 0, 1};
             const Vec3 center{c4.w != 0.0f ? c4.x / c4.w : c4.x, c4.w != 0.0f ? c4.y / c4.w : c4.y, 0};
-            auto apply = [&](u8 type, f32 u, f32 dirSign) {
+            auto apply = [&](u16 type, f32 u, f32 dirSign) {
                 // u: 0 = fora de cena, 1 = no lugar; curva suave (ease in-out).
                 const f32 e = u * u * (3.0f - 2.0f * u);
                 switch (type) {
@@ -4560,15 +4759,18 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     default: break;
                 }
             };
-            if (l->transitionIn != 0 && l->transitionInFrames > 0) {
+            if (legacyIn && l->transitionInFrames > 0) {
                 const f32 u = static_cast<f32>(time.value - l->start.value) / static_cast<f32>(l->transitionInFrames);
                 if (u < 1.0f) apply(l->transitionIn, std::clamp(u, 0.0f, 1.0f), 1.0f);
             }
-            if (l->transitionOut != 0 && l->transitionOutFrames > 0) {
+            if (legacyOut && l->transitionOutFrames > 0) {
                 const f32 u = static_cast<f32>(l->end.value - 1 - time.value) / static_cast<f32>(l->transitionOutFrames);
                 if (u < 1.0f) apply(l->transitionOut, std::clamp(u, 0.0f, 1.0f), -1.0f);
             }
-            if (rl.opacity <= 0.0f) continue;
+            if (rl.opacity <= 0.0f) {
+                if (!isSourceInput) continue;
+                rl.matteOnly = true;
+            }
         }
         rl.compFromLayer = m;
         // Densidade na tela: no 2D, a escala da matriz; no 3D, a PROJEÇÃO dos
@@ -4597,7 +4799,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 onScreen = 1.0f;
             }
         }
-        rl.texelScale = texel_scale_for(std::min(onScreen, 4.0f) * previewFactor);
+        rl.texelScale = texel_scale_for((mediaOnly ? 1.0f : std::min(onScreen, 4.0f)) * previewFactor);
         // AE layers: ARAME (Wireframe) na prévia. A camada vira só o contorno
         // da caixa dela (a forma SDF retângulo, sem preenchimento): nada de
         // decode, efeito, máscara, desfoque ou eco. Modelo/cena 3D e camada
@@ -4646,7 +4848,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         }
         // Máscaras: o caminho no instante, achatado a 0,2 texel da densidade de
         // trabalho (px da camada → px da fonte: a margem do texto).
-        if (!l->masks.empty() && !wireframe) {
+        if (!l->masks.empty() && !wireframe && !mediaOnly) {
             rl.maskFirst = static_cast<u32>(out.maskData.size());
             rl.maskCount = mask::build_block(*l, localF, srcShift,
                                              0.2f / std::max(rl.texelScale, 1e-3f), out.maskData, rl.maskStart, rl.maskKey);
@@ -4661,7 +4863,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         // density follows projected motion; quality never shifts this clock.
         ShutterPlan layerShutter = l->motionBlur && !cameraThrough
             ? shutter_window(comp.motion_blur(), l->transform.motionBlurAmount) : ShutterPlan{};
-        rl.blurSourceTransform = shifted ? shiftM : Mat4::identity();
+        rl.blurSourceTransform = sourcePose;
         const bool spatialShutter = l->motionBlur && comp.motion_blur().enabled && wants_3d(comp, *l, time);
         auto shutterMatrix = [&](f64 offset) {
             const f64 ts = compositionTime + offset;
@@ -4669,7 +4871,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 ? (settings.sceneEditor.enabled && !settings.finalQuality ? scene_editor_projection(out.compWidth, out.compHeight, settings.sceneEditor)
                     : comp_view_projection_frac(comp, ts, out.compWidth, out.compHeight)) * world_3d_frac(comp, *l, ts)
                 : world_2d_frac(comp, *l, ts);
-            return shifted ? matrix * shiftM : matrix;
+            return hasSourcePose ? matrix * sourcePose : matrix;
         };
         if (l->motionBlur && comp.motion_blur().enabled && !cameraThrough && !wireframe) {
             const MotionBlurSettings& mb = comp.motion_blur();
@@ -4731,7 +4933,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             } else {
                 rl.temporal.push_back({m, echoStart, Vec3{0, 0, 0}, t0});
             }
-            if (shifted && rgbDelay > 0.0f) for (auto& t : rl.temporal) t.m = t.m * shiftM;
+            if (hasSourcePose && rgbDelay > 0.0f) for (auto& t : rl.temporal) t.m = t.m * sourcePose;
             if (echoCount > 0) {
                 const u32 n = std::min<u32>(echoCount, 16u);
                 const f64 d = std::clamp(static_cast<f64>(echoDelay), 0.25, 120.0);
@@ -4739,7 +4941,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 for (u32 i = 1; i <= n; ++i) {
                     w *= std::clamp(echoDecay, 0.0f, 1.0f);
                     if (w < 0.01f) break;
-                    rl.temporal.push_back({world_2d_frac(comp, *l, t0 - static_cast<f64>(i) * d) * shiftM, w, Vec3{0, 0, 0},
+                    rl.temporal.push_back({world_2d_frac(comp, *l, t0 - static_cast<f64>(i) * d) * sourcePose, w, Vec3{0, 0, 0},
                                            t0 - static_cast<f64>(i) * d});
                 }
             }
@@ -5120,7 +5322,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 }
             }
             // Copiar fundo: a janela só com os efeitos antes dele.
-            if (wireframe) out.plans[used].clear();
+            if (!inScene3d && rl.temporal.empty() && !rl.blurMatrices.empty())
+                placement.exposureViewport = shutter_viewport(m, rl.blurMatrices, out.compWidth, out.compHeight);
+            if (wireframe || mediaOnly) out.plans[used].clear();
             else EffectGraph::plan_f(*l, *effects_, localF, rl.texelScale, placement, this, out.plans[used], fps, &comp,
                                    0u, copyBgAt, draftQuality);
             // Integrate the actual parameter curves; interpolating matrices
@@ -5136,11 +5340,11 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     Mat4 fold = Mat4::identity();
                     if (effect && params) {
                         for (u32 p = 0; p < params->count(); ++p)
-                            values[p] = evaluate_param_f(l->tracks, instance, p, params->at(p), local.value + offset);
+                            values[p] = evaluate_param_f(l->tracks, instance, p, params->at(p), localF + offset);
                         EffectEval eval;
                         eval.effect = effect; eval.instance = &instance; eval.layer = l;
                         eval.values = values.data(); eval.count = static_cast<u32>(values.size());
-                        eval.fractionalTime = local.value + offset; eval.framesPerSecond = fps;
+                        eval.fractionalTime = localF + offset; eval.framesPerSecond = fps;
                         eval.localTime = FrameIndex{static_cast<i64>(std::floor(eval.fractionalTime))};
                         eval.placement = &placement; eval.texelScale = rl.texelScale;
                         effect->resolve_resources(eval); // e.g. integrated oscillator phase at this sample
@@ -5159,6 +5363,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     for (u32 si = 0; si < layerShutter.count; ++si) rl.blurMatrices[si] = matrixAt(layerShutter.offset(si));
                     rl.blurIncludesFold = true;
                 } else rl.blurMatrices.clear();
+                const EffectPlan& plan = out.plans[used];
+                out.plans[used].placement.exposureViewport = rl.blurMatrices.empty() ? Rect{} : shutter_viewport(
+                    m * (plan.hasFold ? plan.foldMatrix : Mat4::identity()), rl.blurMatrices, out.compWidth, out.compHeight);
             }
         }
         if (!inScene3d) {
@@ -5179,7 +5386,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         // uma matte ausente (nada no normal, tudo no invertido).
         // (A janela do Copiar fundo nunca sai: fora da tela ela ainda recorta —
         // a invertida vale para o quadro todo.)
-        if (!prefixLayer.valid() && !inScene3d && rl.blurMatrices.empty() && rl.temporal.empty() && !rgbOn && copyBgAt == kInvalidIndex
+        if (!isSourceInput && !prefixLayer.valid() && !inScene3d && rl.blurMatrices.empty() && rl.temporal.empty() && !rgbOn && copyBgAt == kInvalidIndex
             && rl.source.width > 0 && rl.source.height > 0) {
             const EffectPlan& plan = out.plans[used];
             bool colorOnly = true;
@@ -5211,6 +5418,12 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             const VideoFlowFx flowFx = video_flow_fx(*l,layerTimeF,
                 static_cast<f64>(comp.motion_blur().shutterAngle)/360.0);
             LayerId decoderId=rid;
+            const bool areaView = !l->effects.empty() &&
+                l->effects.back().type == effect_type_id(effect_keys::kAreaDeepLight) &&
+                (l->effects.size() == 1 || (l->effects.size() == 2 &&
+                    l->effects[0].type == effect_type_id(effect_keys::kRotobrush) &&
+                    l->effects[0].params.size() > ai::kRotoAreaSplitParam &&
+                    l->effects[0].params[ai::kRotoAreaSplitParam].constant.v[0] > .5f));
             if (effectSourceDepth_>0 && asset) {
                 std::vector<u64> path;
                 for (usize part=0;part<renderInstancePath_.size();) {
@@ -5243,6 +5456,26 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 }
                 decoderId=LayerId{0x40000000u|((ns->second&0x3FFFu)<<16)|(id.index&0xFFFFu),id.generation};
                 rl.source.videoCacheKey=decoderId.pack();
+            } else if (asset && !temporalHost && !flowFx.retime && flowFx.frameBlend == 0 &&
+                       flowFx.vectorAmount == 0.f && !l->timeRemapEnabled && !l->speed_track() &&
+                       l->rgbDelay == 0.f && l->echoCount == 0 && areaView) {
+                // Light, material passes and split foreground/background can
+                // share the decoded source. Require an exact timing match and
+                // fall back to separate streams after an independent edit.
+                // The table is local to this composition invocation, and
+                // decoder IDs already carry its salted nested identity.
+                const f64 at = l->source_frame_f(flowFx.srcTimeline);
+                if (std::isfinite(at)) {
+                    const auto end = areaVideoDecoders.begin() + areaVideoCount;
+                    const auto shared = std::find_if(areaVideoDecoders.begin(), end, [&](const AreaVideoDecoder& other) {
+                        return other.asset == l->source && other.frame == at && other.speed == l->speed &&
+                               other.reversed == l->reversed && other.loop == l->loopMedia;
+                    });
+                    if (shared != end) decoderId = shared->decoder;
+                    else if (areaVideoCount < areaVideoDecoders.size())
+                        areaVideoDecoders[areaVideoCount++] = {l->source, rid, at, l->speed, l->reversed, l->loopMedia};
+                    rl.source.videoCacheKey = decoderId.pack();
+                }
             }
             VideoSource* src = media->source_for(decoderId, l->source, *asset, frameNumber, settings.finalQuality);
             const u32 missingBefore = out.missingVideoFrames;
@@ -5474,6 +5707,12 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 // janela de 1x esvaziava antes do decoder alcançar o alvo.
                 req.speed = speed * (remapSlope >= 0.0f ? std::max(0.05f, remapSlope)
                     : std::max(0.0f, l->speed) * static_cast<f32>(flowFx.rate));
+                // Decode an adjacent reverse pair in one backward window,
+                // instead of seeking to A and then forward again to B.
+                if (decodeMode == DecodeMode::Playback && req.direction < 0 && nextUs > mediaUs
+                    && nextUs - mediaUs <= src->frame_duration_us() * 3 / 2
+                    && src->has_backward_window())
+                    req.targetUs = nextUs;
                 // O pedido do quadro principal: quem pede um quadro EXTRA (vizinho
                 // do Aprimorar, assinatura de duplicado) só pede se ninguém trocou.
                 const i64 mainTargetUs = req.targetUs;
@@ -5535,8 +5774,12 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                                 rl.source.blendMode = 0;
                             }
                         }
+                    } else if (exact && settings.previewPlaying && !settings.finalQuality) {
+                        // A is current. Present it while B arrives, but do not
+                        // store this temporary image as a completed pre-render.
+                        mark_incomplete(__FILE__, __LINE__);
                     } else {
-                        exact = false;   // falta um dos dois: o export espera; o preview mostra o que tem
+                        exact = false;
                     }
                 }
                 rl.source.frameExact = exact;
@@ -5767,7 +6010,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             if (settings.finalQuality && (out.missingVideoFrames != missingBefore
                     || out.staleVideoFrames != staleBefore)) {
                 const auto sourceStats = src ? src->stats() : VideoSource::Stats{};
-                const auto startup = src ? MediaManager::SourceStartup::Ready : media->source_startup(rid, l->source);
+                const auto startup = src ? MediaManager::SourceStartup::Ready : media->source_startup(decoderId, l->source);
                 out.videoSourceWaits.push_back({decoderId, l->source,
                     sourceStats.framesDelivered + sourceStats.framesDiscarded,
                     startup == MediaManager::SourceStartup::Opening,
@@ -5936,7 +6179,8 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 out.plans[used].placement.scenePlane = true;
                 // O mundo da camada (o mesmo de `m`, sem a projeção): as luzes
                 // da composição iluminam o plano pela normal dele.
-                rl.worldFromLayer = shifted ? world_3d(comp, *l, time) * shiftM : world_3d(comp, *l, time);
+                rl.worldFromLayer = world_3d_frac(comp, *l, compositionTime);
+                if (shifted) rl.worldFromLayer = rl.worldFromLayer * shiftM;
                 rl.acceptsLights = l->acceptsLights;
                 out.scenes.back().planeLayers.push_back(used);
             }
@@ -6086,29 +6330,46 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             }
         }
     }
-    // PRÉ-ROLAGEM DO CORTE: tocando, a camada de vídeo que entra logo adiante
-    // (o pedaço seguinte de um split, o próximo clipe) já abre o decoder e
-    // decodifica o 1º quadro dela ANTES do corte. Sem isto o decoder só abria
-    // no quadro do corte (abrir + seek + decode) e o preview mostrava a
-    // composição sem a camada: o preto que piscava ao passar por um split. O
-    // export não passa aqui: ele espera o quadro exato de cada camada.
-    if (media && !settings.finalQuality && playDirection > 0 && decodeMode == DecodeMode::Playback
-        && stackLimit == ~0u) {   // o fundo de um ajuste noutro instante não pré-rola
-        const i64 ahead = static_cast<i64>(std::ceil(fps * 1.5 * std::max(1.0f, speed)));
-        for (u32 i = 0; i < n; ++i) {
-            const LayerId id = order.at(i);
+    // Warm the nearest cuts in playback order. Opening every clip in this
+    // window can consume all decoder sessions before the first cut arrives.
+    if (media && !settings.finalQuality && playDirection != 0 && decodeMode == DecodeMode::Playback
+        && stackLimit == ~0u) {
+        const u64 ahead = static_cast<u64>(std::ceil(fps * 1.5 * std::max(1.0f, speed)));
+        struct Cut {
+            u64 distance = std::numeric_limits<u64>::max();
+            FrameIndex entry{};
+            LayerId id{};
+            const Layer* layer = nullptr;
+            const Asset* asset = nullptr;
+        };
+        std::array<Cut, 2> cuts{};
+        for (u32 i = n; i > 0; --i) {
+            const LayerId id = order.at(i - 1);
             const Layer* l = comp.layer(id);
-            if (!l || l->kind != LayerKind::Video || !l->visible) continue;
-            if (l->start.value <= time.value || l->start.value > time.value + ahead) continue;
+            if (!l || l->kind != LayerKind::Video || !l->visible || (anySolo && !l->solo) || l->end <= l->start) continue;
+            const FrameIndex entry = playDirection > 0 ? l->start : FrameIndex{l->end.value - 1};
+            if (playDirection > 0 ? entry <= time : entry >= time) continue;
+            const u64 entryFrame = static_cast<u64>(entry.value);
+            const u64 currentFrame = static_cast<u64>(time.value);
+            const u64 distance = playDirection > 0 ? entryFrame - currentFrame : currentFrame - entryFrame;
+            if (distance > ahead || distance >= cuts.back().distance) continue;
             const Asset* asset = project.asset(l->source);
             if (!asset) continue;
-            VideoSource* src = media->source_for(render_id(id), l->source, *asset, frameNumber, false);
-            if (!src) continue;   // abrindo: o callback da fonte acorda o render, que volta aqui
-            // A mesma época do playback: no corte, o caminho normal não
-            // invalida o decoder que já está posicionado.
+            usize slot = cuts.size() - 1;
+            while (slot > 0 && distance < cuts[slot - 1].distance) {
+                cuts[slot] = cuts[slot - 1];
+                --slot;
+            }
+            cuts[slot] = {distance, entry, id, l, asset};
+        }
+        for (const Cut& cut : cuts) {
+            if (!cut.layer) break;
+            VideoSource* src = media->source_for(render_id(cut.id), cut.layer->source, *cut.asset, frameNumber,
+                                                false, MediaManager::SourceUse::CutPreroll);
+            if (!src) continue;
             src->set_epoch(settings.mediaGeneration);
             const VideoStreamInfo info = src->info();
-            i64 us = static_cast<i64>(std::llround(l->source_frame(l->start) * 1e6 / fps));
+            i64 us = static_cast<i64>(std::llround(cut.layer->source_frame(cut.entry) * 1e6 / fps));
             if (info.fps > 0.0 && !info.preciseFrameTiming) {
                 const f64 idx = std::floor(static_cast<f64>(us) * info.fps / 1e6 + 1e-3);
                 us = static_cast<i64>(std::llround(idx * 1e6 / info.fps));
@@ -6241,7 +6502,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         //     grupo dele, com outras amostras;
         //   • chão com a câmera andando: o chão não entra no passe de
         //     velocidade (com a câmera parada ele é fundo parado, certo);
-        //   • rastro maior que 2× o bloco da reconstrução (objeto ou céu).
+        //   • rastro maior que 2× o bloco da reconstrução.
         const u32 targetW = std::max(1u, static_cast<u32>(std::lround(out.compWidth * previewFactor)));
         const u32 targetH = std::max(1u, static_cast<u32>(std::lround(out.compHeight * previewFactor)));
         const f64 vectorLimit = scene3d::velocity_max_length(targetW, targetH) * .95;
@@ -6267,19 +6528,6 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 cameraMoves |= a.x != b.x || a.y != b.y || a.z != b.z || a.w != b.w;
             }
             if (cameraMoves && f.floor.mode != 0) return false;
-            if (cameraMoves && f.environment.showBackground) {
-                // Céu: o mesmo rastro em px que o passe vai gravar, nos cantos e no centro.
-                const Mat4 center = cameraAt(mid).clip;
-                Mat4 hb, he;
-                if (!scene3d::velocity_sky_reprojection(center, cameraBegin, hb)
-                    || !scene3d::velocity_sky_reprojection(center, cameraEnd, he)) return false;
-                for (const Vec2 p : {Vec2{-1, -1}, Vec2{1, -1}, Vec2{-1, 1}, Vec2{1, 1}, Vec2{0, 0}}) {
-                    const Vec4 qb = hb * Vec4{p.x, p.y, 1, 0}, qe = he * Vec4{p.x, p.y, 1, 0};
-                    if (!(qb.z > 1e-6f) || !(qe.z > 1e-6f)) return false;
-                    const f64 dx = (qe.x / qe.z - qb.x / qb.z) * .5 * targetW, dy = (qe.y / qe.z - qb.y / qb.z) * .5 * targetH;
-                    if (!(std::sqrt(dx * dx + dy * dy) <= vectorLimit)) return false;
-                }
-            }
             f.blurFrames.clear();
             f.velocity.enabled = true;
             const auto middle = cameraAt(mid);
@@ -6318,13 +6566,58 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             // 0.3.2: o caminho rápido (vetores) vale para este grupo? Começa no
             // pedido da composição; cada caso que a velocidade não representa
             // devolve o grupo à acumulação (a qualidade só sobe).
-            bool vectorFits = mb.vectorBlur;
+            // A panning camera reveals rays outside the reference viewport.
+            // The isolated panorama must sample those rays from its cubemap.
+            bool vectorFits = mb.vectorBlur && !f.environment.showBackground;
             f64 travel = 0;
+            // The panorama lives in its own bottom group, even with no models.
+            // Track camera rays on that group so rotations enter the shutter.
+            if (f.environment.showBackground && shutter.duration > 0.0) {
+                const f32 width = static_cast<f32>(out.compWidth);
+                const f32 height = static_cast<f32>(out.compHeight);
+                const Mat4 clipFromComp = clip_from_comp(width, height);
+                const Mat4 skyCenter = cameraAt(shutter.begin + shutter.duration * .5).clip;
+                const auto skyAt = [&](f64 offset) {
+                    const Mat4 view = cameraAt(offset).clip;
+                    bool sameRays = true;
+                    for (u32 c = 0; c < 3; ++c) {
+                        const auto& a = skyCenter.col[c];
+                        const auto& b = view.col[c];
+                        sameRays &= a.x == b.x && a.y == b.y && a.w == b.w;
+                    }
+                    if (sameRays) return Mat4::identity();
+                    Mat4 rayTransform;
+                    if (!scene3d::velocity_sky_reprojection(skyCenter, view, rayTransform)) {
+                        Mat4 invalid;
+                        invalid.col[3].w = 0;
+                        return invalid;
+                    }
+                    // Express the ray homography in composition pixels and
+                    // move its divisor from z into the homogeneous w.
+                    Mat4 clipTransform;
+                    for (u32 c = 0; c < 3; ++c) {
+                        const auto& ray = rayTransform.col[c];
+                        clipTransform.col[c == 2 ? 3 : c] = Vec4{ray.x, ray.y, 0, ray.z};
+                    }
+                    return compFromClip * clipTransform * clipFromComp;
+                };
+                travel = shutter_projected_path(shutter, width, height, skyAt, previewFactor);
+            }
             u32 minimum = 1;
             u64 bytesPerSample = sizeof(scene3d::SceneFrame) + f.instances.size() * sizeof(scene3d::SceneInstance)
                 + f.lights.size() * sizeof(scene3d::SceneLight);
             u64 poseBytesPerSample = bytesPerSample;
             std::vector<bool> deforming(f.instances.size(), false);
+            // Replicas use the same layer transform and parameters at each probe.
+            // Keep only the current layer's probes so memory stays bounded.
+            struct RepeatProbe {
+                f64 offset;
+                Mat4 world;
+                repeat_layout::ModelValues values;
+            };
+            std::array<RepeatProbe, 24> repeatProbes;
+            const Layer* repeatProbeLayer = nullptr;
+            usize repeatProbeCount = 0;
             for (usize i = 0; i < f.instances.size(); ++i) {
                 const auto& in = f.instances[i];
                 const Layer* layer = sourceLayer(in.layerKey);
@@ -6383,6 +6676,11 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 const ShutterPlan own = shutter_window(mb, layer->transform.motionBlurAmount);
                 const auto& bounds = in.asset->bounds;
                 if (!bounds.valid()) { changing = true; continue; }
+                const auto* repeat = in.replicaIndex ? repeat_layout::active(*layer, repeat_layout::kModelKey) : nullptr;
+                if (repeat && layer != repeatProbeLayer) {
+                    repeatProbeLayer = layer;
+                    repeatProbeCount = 0;
+                }
                 // The front and back of the bounds share the same transform
                 // at each probe. Evaluate it once, including any parent rig.
                 std::array<std::pair<f64, Mat4>, 24> pathTransforms;
@@ -6393,15 +6691,21 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     const Mat4 matrix = [&] {
                         const Mat4 camera = cameraAt(offset).pixels;
                         const f64 instant = time.value + offset;
-                        const Mat4 world = world_3d_frac(comp, *layer, instant);
-                        if (in.replicaIndex) {
-                            if (const auto* repeat = repeat_layout::active(*layer, repeat_layout::kModelKey)) {
-                                const f64 local = instant - layer->start.value + layer->offset.value;
-                                return camera * replica_matrix(world, layer->model,
-                                    repeat_layout::sample_model(*layer, *repeat, local, in.replicaIndex - 1));
+                        if (repeat) {
+                            for (usize i = 0; i < repeatProbeCount; ++i) {
+                                const auto& probe = repeatProbes[i];
+                                if (probe.offset == offset) return camera * replica_matrix(probe.world, layer->model,
+                                    repeat_layout::sample(probe.values.data(), repeat, in.replicaIndex - 1));
                             }
+                            const f64 local = instant - layer->start.value + layer->offset.value;
+                            const Mat4 world = world_3d_frac(comp, *layer, instant);
+                            const auto values = repeat_layout::evaluate_model(*layer, *repeat, local);
+                            if (repeatProbeCount < repeatProbes.size())
+                                repeatProbes[repeatProbeCount++] = {offset, world, values};
+                            return camera * replica_matrix(world, layer->model,
+                                repeat_layout::sample(values.data(), repeat, in.replicaIndex - 1));
                         }
-                        return camera * world * layer_from_model(layer->model);
+                        return camera * world_3d_frac(comp, *layer, instant) * layer_from_model(layer->model);
                     }();
                     if (transformCount < pathTransforms.size()) pathTransforms[transformCount++] = {offset, matrix};
                     return matrix;
@@ -6416,16 +6720,8 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     // pontas do obturador. Trajeto bem mais longo que a reta
                     // (giro rápido, ida e volta) não cabe nela.
                     if (mb.vectorBlur && own.duration > 0.0 && path >= .01) {
-                        const Mat4 b = matrixAt(own.begin), e = matrixAt(own.begin + own.duration);
-                        f64 chord = 0.0;
-                        for (const Vec4 point : {Vec4{0, 0, 0, 1}, Vec4{bw, 0, 0, 1}, Vec4{0, bh, 0, 1},
-                                                 Vec4{bw, bh, 0, 1}, Vec4{bw * .5f, bh * .5f, 0, 1}}) {
-                            const Vec4 qb = b * point, qe = e * point;
-                            if (!(qb.w > 1e-5f) || !(qe.w > 1e-5f)) { chord = -1.0; break; }
-                            const f64 dx = static_cast<f64>(qe.x) / qe.w - static_cast<f64>(qb.x) / qb.w;
-                            const f64 dy = static_cast<f64>(qe.y) / qe.w - static_cast<f64>(qb.y) / qb.w;
-                            chord = std::max(chord, std::sqrt(dx * dx + dy * dy) * std::max(.001f, previewFactor));
-                        }
+                        const f64 chord = shutter_projected_chord(bw, bh, matrixAt(own.begin),
+                            matrixAt(own.begin + own.duration), previewFactor);
                         if (chord < 0.0 || !std::isfinite(path) || path > chord * 1.15 + 1.0) vectorFits = false;
                     }
                 }
@@ -6533,6 +6829,11 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 sf.lights = f.lights; sf.ambientLight = f.ambientLight; sf.environment = f.environment; sf.post = f.post;
                 sf.shadow = f.shadow; sf.floor = f.floor;
                 sf.instances.reserve(f.instances.size());
+                const Layer* repeatLayer = nullptr;
+                const EffectInstance* repeat = nullptr;
+                repeat_layout::ModelValues repeatValues;
+                Mat4 repeatWorld;
+                u32 repeatToon = 0;
                 for (usize i = 0; i < f.instances.size(); ++i) {
                     const auto& base = f.instances[i];
                     scene3d::SceneInstance in;
@@ -6553,17 +6854,28 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     const f32 amount = layer && in.motionBlur ? motion_blur_amount(layer->transform.motionBlurAmount) : 0.f;
                     const f64 offset = sf.subFrame * amount;
                     if (layer && in.asset && amount > 0) {
+                        const f64 instant = time.value + offset;
+                        const f64 local = instant - layer->start.value + layer->offset.value;
+                        if (in.replicaIndex && layer != repeatLayer) {
+                            repeatLayer = layer;
+                            repeat = repeat_layout::active(*layer, repeat_layout::kModelKey);
+                            if (repeat) {
+                                repeatValues = repeat_layout::evaluate_model(*layer, *repeat, local);
+                                repeatWorld = world_3d_frac(comp, *layer, instant);
+                                repeatToon = repeat_layout::toon_bands(*layer, local);
+                            }
+                        }
+                        const bool isReplica = in.replicaIndex && repeat;
                         if (deforming[i]) {
                             in.sharedPose.reset();
-                            place_model(comp, *layer, *in.asset, time.value + offset, in, &poseWorkspace_);
-                        } else in.world = world_3d_frac(comp, *layer, time.value + offset) * layer_from_model(layer->model);
-                        const f64 local = time.value + offset - layer->start.value + layer->offset.value;
-                        in.celBands = repeat_layout::toon_bands(*layer, local);
-                        if (in.replicaIndex) {
-                            if (const auto* repeat = repeat_layout::active(*layer, repeat_layout::kModelKey))
-                                place_replica(in, layer->model, world_3d_frac(comp, *layer, time.value + offset),
-                                    repeat_layout::sample_model(*layer, *repeat, local, in.replicaIndex - 1));
+                            place_model(comp, *layer, *in.asset, instant, in, &poseWorkspace_);
+                        } else if (!isReplica) {
+                            in.world = world_3d_frac(comp, *layer, instant) * layer_from_model(layer->model);
                         }
+                        in.celBands = isReplica ? repeatToon : repeat_layout::toon_bands(*layer, local);
+                        if (isReplica)
+                            place_replica(in, layer->model, repeatWorld,
+                                repeat_layout::sample(repeatValues.data(), repeat, in.replicaIndex - 1));
                     }
                     // A layer with blur off (or amount zero) retains its center
                     // camera too. Other blurred objects in the group cannot smear it.
@@ -6586,7 +6898,11 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         // Sem espaço para um lote: uma amostra por envio (mais lento, completo).
         if (!batch.samplesPerBatch) batch.samplesPerBatch = 1;
     }
-    if (!settings.finalQuality && settings.previewPlaying && settings.previewCacheRevision
+    // A materialized adjustment already performs the cut at its position in
+    // the stack. An imported legacy edge may coexist but must not warp again.
+    if (cutAdjustmentIndex != kInvalidIndex) out.cutTransition = {};
+    if (!settings.finalQuality && settings.previewPlaying && settings.previewCacheRevision && !out.cutTransition.preset
+        && cutAdjustmentIndex == kInvalidIndex
         && prepareDepth_ == 0 && out.scenes.size() == 1 && out.nested.empty()) {
         const auto& scene = out.scenes.front();
         bool eligible = !scene.instances.empty() && scene.blurFrames.empty() && !scene.velocity.enabled
@@ -6814,6 +7130,19 @@ void Renderer::fill_object_environment(const Layer& l, scene3d::SceneInstance& i
     inst.environment = std::move(e);
     inst.ownEnvironment = true;
 }
+namespace {
+[[nodiscard]] std::pair<bool, bool> plugin_depth_requests(const FrameSnapshot& snap) noexcept {
+    bool full = false, half = false;
+    if (!snap.scenes.empty()) for (const auto& plan : snap.plans) for (const auto& eval : plan.evals) {
+        if (!eval.effect) continue;
+        const auto resolution = eval.effect->scene_depth_resolution();
+        full |= resolution == SceneDepthResolution::Full;
+        half |= resolution == SceneDepthResolution::Half;
+    }
+    return {full, half};
+}
+}
+
 #include "RendererSceneExposure.inl"
 #include "RendererSceneTargets.inl"
 #include "RendererGraphSegments.inl"
@@ -7542,7 +7871,8 @@ void Renderer::trim_flow_cache(u64 keepLayer, u64 incomingBytes) noexcept {
 }
 
 bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEffects, LayerImage& out,
-                            std::vector<FrameRef>& framesUsed, u64 frameNumber, u32 glyphSet) noexcept {
+                            std::vector<FrameRef>& framesUsed, u64 frameNumber, u32 glyphSet,
+                            FGTexture* pluginDepth) noexcept {
     if (layer.source.kind == LayerSource::Kind::Nested) {
         if (!currentSnap_ || layer.source.nestedIndex >= currentSnap_->nested.size()) return false;
         if (!compose_nested_target(*currentSnap_, layer.source.nestedIndex, frameNumber)) return false;
@@ -7609,6 +7939,11 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
         // O grupo 3D renderiza no tamanho do alvo da composição (resolução de
         // preview incluída) e cobre a composição inteira.
         if (!currentScenes_ || layer.source.sceneGroup >= currentScenes_->size()) return false;
+        if (!pluginDepth && layer.source.sceneGroup < pluginSceneImages_.size()
+            && pluginSceneImages_[layer.source.sceneGroup].valid()) {
+            out = pluginSceneImages_[layer.source.sceneGroup];
+            return true;
+        }
         const scene3d::SceneFrame& group = (*currentScenes_)[layer.source.sceneGroup];
         for (const auto& staged : stagedSceneTargets_) {
             if (staged.owner != currentSnap_ || staged.scene != layer.source.sceneGroup || !staged.texture.valid()) continue;
@@ -7616,6 +7951,8 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
             out.texture = graph_.import_texture("3d-captura-concluida", staged.texture, desc);
             out.region = Rect{0, 0, static_cast<f32>(layer.source.width), static_cast<f32>(layer.source.height)};
             out.width = desc.width; out.height = desc.height;
+            if (pluginDepth && staged.depth.valid())
+                *pluginDepth = graph_.import_texture("3d-captura-depth", staged.depth, backend_->texture_desc(staged.depth));
             return true;
         }
         if (layer.source.sceneGroup < boundedSceneTextures_.size()
@@ -7624,6 +7961,14 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
             out.texture = graph_.import_texture("3d-exposicao-concluida", texture, backend_->texture_desc(texture));
             out.region = Rect{0, 0, static_cast<f32>(layer.source.width), static_cast<f32>(layer.source.height)};
             out.width = compTargetW_; out.height = compTargetH_;
+            if (pluginDepth) {
+                // The exposure batches hold integrated colour. Recover the
+                // depth of the same scene at the exact centre frame.
+                configure_scene_quality(group);
+                FGTexture centerColor;
+                if (!scene3d_.build(graph_, arena_, group, compTargetW_, compTargetH_, frameNumber,
+                                    centerColor, nullptr, nullptr, 0, pluginDepth)) *pluginDepth = {};
+            }
             return true;
         }
         FGTexture tex{};
@@ -7652,7 +7997,7 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
         if (group.blurFrames.empty()) {
             const u32 np = scene_particle_draws(group, group, parts);
             const auto& caps = backend_->capabilities();
-            bool temporal = !heavyQ_.exportFrame && compositionDepth_ == 0 && currentSnap_
+            bool temporal = !pluginDepth && !heavyQ_.exportFrame && compositionDepth_ == 0 && currentSnap_
                 && currentSnap_->temporalEligible && compTargetW_ < currentSnap_->compWidth
                 && (scene3d_.pass_samples() == 1 || caps.depthResolveSampleZero)
                 && temporalPreview_.admit(*backend_, shaders_, compTargetW_, compTargetH_,
@@ -7679,7 +8024,7 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
             }
             FGTexture depth;
             if (!scene3d_.build(graph_, arena_, group, compTargetW_, compTargetH_, frameNumber, tex,
-                    planes, parts, np, temporal ? &depth : nullptr, nullptr, jitter)) return false;
+                    planes, parts, np, pluginDepth ? pluginDepth : temporal ? &depth : nullptr, nullptr, jitter)) return false;
             if (temporal && depth.valid()) tex = temporalPreview_.build(graph_, shaders_, tex, depth, history);
         } else {
             // Desfoque: K cenas no obturador, média aditiva (peso 1/K, cor
@@ -7711,6 +8056,14 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
             const Mat4 clipComp = clip_from_comp(static_cast<f32>(currentSnap_ ? currentSnap_->compWidth : layer.source.width),
                                                  static_cast<f32>(currentSnap_ ? currentSnap_->compHeight : layer.source.height));
             scene3d::SceneRenderer::ExposureShadow exposureShadow;
+            if (pluginDepth) {
+                // Motion blur has no single depth. Capture geometry at the exact
+                // center frame, while colour keeps its original shutter samples.
+                FGTexture centerColor;
+                const u32 np = scene_particle_draws(group, group, parts);
+                if (!scene3d_.build(graph_, arena_, group, compTargetW_, compTargetH_, frameNumber,
+                        centerColor, planes, parts, np, pluginDepth)) *pluginDepth = {};
+            }
             for (u32 s = 0; s < k; ++s) {
                 FGTexture sample, sampleHdr;
                 const std::vector<scene3d::ScenePlane>* samplePlanes = planes;
@@ -9082,12 +9435,125 @@ bool Renderer::checkout_effect_sample(FrameSnapshot &parent, u32 index, u64 fram
 
 void Renderer::compose_layers(FrameSnapshot& snap, FGTexture comp, const TextureDesc& compDesc, u64 frameNumber,
                               std::vector<CompositeDraw>& draws, u32 depth) noexcept {
+    const auto& cut = snap.cutTransition;
+    if (!cut.preset || std::abs(cut.framesFromCut) >= cut.sideFrames) {
+        compose_layers_content(snap, comp, compDesc, frameNumber, draws, depth);
+        return;
+    }
+
+    EffectBuildContext ctx(graph_, shaders_, arena_, *this, kWorkFormat,
+                           std::min<u32>(backend_->capabilities().maxTexture2D, 8192));
+    TextureDesc sourceDesc = compDesc;
+    sourceDesc.transferSrc = false;
+    sourceDesc.sampled = true;
+    const FGTexture source = graph_.create_texture("cut-transition-source", sourceDesc);
+    compose_layers_content(snap, source, sourceDesc, frameNumber, draws, depth);
+    const LayerImage plate{source, Rect{0.0f, 0.0f, static_cast<f32>(snap.compWidth), static_cast<f32>(snap.compHeight)},
+                           compDesc.width, compDesc.height};
+    if (!build_cut_transition(ctx, cut, plate, comp)) {
+        mark_incomplete(__FILE__, __LINE__);
+        const Vec4 identity{1, 1, 0, 0};
+        (void)ctx.fullscreen_pass("cut-transition-fallback", PassStage::Composite, comp, ShaderId::common_copy_frag,
+                                  {PassTexture{source}}, &identity, sizeof(identity));
+    }
+}
+
+bool Renderer::build_cut_transition(EffectBuildContext& ctx, const cut_transition::Sample& cut,
+                                    const LayerImage& plate, FGTexture target) noexcept {
+    const auto& preset = *cut.preset;
+    if (const auto* profile = cut_transition::optical_profile(preset.id); profile && effects_) {
+        return cut_transition::build_optical_cut(ctx, *effects_, *profile, cut.incoming,
+                                                 std::abs(cut.framesFromCut) / cut.sideFrames,
+                                                 cut.sideFrames, plate, target);
+    }
+    const auto strength_at = [&](f32 offset) {
+        const f32 progress = std::clamp(1.0f - offset / cut.sideFrames, 0.0f, 1.0f);
+        if (preset.motionCurve.back() == 0.0f) return std::pow(progress, preset.curve);
+        const f32 sample = progress * static_cast<f32>(preset.motionCurve.size() - 1);
+        const usize index = static_cast<usize>(sample);
+        const usize next = std::min(index + 1, preset.motionCurve.size() - 1);
+        const f32 mix = sample - static_cast<f32>(index);
+        return preset.motionCurve[index] * (1.0f - mix) + preset.motionCurve[next] * mix;
+    };
+    // Sample only the camera transform. Re-rendering the complete image at
+    // every shutter tap would repeat decoders, simulation, and layered effects.
+    cut_transition::CutUniforms params{};
+    const f32 distance = std::abs(cut.framesFromCut);
+    const f32 direction = cut.incoming ? -1.0f : 1.0f;
+    const f32 strength = strength_at(distance);
+    const bool wideShutter = preset.shutter > 1.0f;
+    const u32 taps = preset.shutter <= 0.0f ? 1u : wideShutter && strength > 0.56f ? 13u : 5u;
+    for (u32 tap = 0; tap < taps; ++tap) {
+        const f32 shutterPhase = taps == 1 ? 0.0f : static_cast<f32>(tap) / static_cast<f32>(taps - 1);
+        // At the cut, take the exposure along this clip's path. A centered
+        // shutter would clamp half the taps to one transform and leave a sharp ghost.
+        const f32 shutterOffset = wideShutter ? shutterPhase * preset.shutter * std::max(strength, 0.0f)
+                                              : (shutterPhase - 0.5f) * preset.shutter;
+        const f32 weight = strength_at(distance + shutterOffset);
+        const f32 jitter = preset.style == cut_transition::Style::Shake ? std::sin(distance * 1.83f + shutterOffset) : 1.0f;
+        const f32 zoom = std::clamp(1.0f + (preset.zoom - 1.0f) * weight, 0.15f, 8.0f);
+        params.motion[tap] = {preset.shiftX * weight * direction * jitter,
+                              preset.shiftY * weight * direction * jitter,
+                              preset.radians * weight * direction * jitter, 1.0f / zoom};
+    }
+    params.geometry = {plate.region.w / std::max(1.0f, plate.region.h),
+                       0.5f / std::max(1u, plate.width), 0.5f / std::max(1u, plate.height), static_cast<f32>(taps)};
+    params.glitch = {static_cast<f32>(preset.style), strength * preset.distortion,
+                     strength * preset.chromatic, preset.divisions};
+    params.controls = {preset.perspective * strength * direction, static_cast<f32>(preset.id),
+                       std::floor(cut.framesFromCut), strength};
+
+    return ctx.fullscreen_pass("cut-transition", PassStage::Composite, target, ShaderId::effects_cut_transition_frag,
+                               {PassTexture{plate.texture}}, &params, sizeof(params)) != kInvalidIndex;
+}
+
+FGTexture Renderer::merge_plugin_depth(FGTexture first, FGTexture second, bool half, FGTexture target) noexcept {
+    auto desc = graph_.desc(first);
+    if (half) {
+        desc.width = (desc.width + 1) / 2;
+        desc.height = (desc.height + 1) / 2;
+    }
+    auto key = PipelineKey::fullscreen(ShaderId::scene3d_plugin_depth_frag, SurfaceFormat::RGBA16F);
+    key.hasDepth = true;
+    key.depthOnly = true;
+    key.depthTest = true;
+    key.depthWrite = true;
+    key.depthCompare = CompareOp::Always;
+    const auto pipeline = shaders_.pipeline(key);
+    if (!pipeline.ok()) return {};
+    if (!target.valid()) target = graph_.create_texture("plugin-scene-depth", desc);
+    const auto nearest = shaders_.sampler(CommonSampler::NearestClamp);
+    if (!second.valid()) second = first;
+    const u32 pass = graph_.add_raster_pass_depth("plugin-scene-depth", PassStage::Scene3D,
+        {}, LoadOp::DontCare, Vec4{}, target, LoadOp::Clear, true, 0.0f,
+        [first, second, half, pipeline = *pipeline, nearest](PassContext& pc) {
+            pc.cmds.bind_pipeline(pipeline);
+            pc.cmds.bind_texture(0, pc.texture(first), nearest);
+            pc.cmds.bind_texture(1, pc.texture(second), nearest);
+            const Vec4 options{half ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+            pc.cmds.push_constants(&options, sizeof(options));
+            pc.cmds.draw(3);
+        });
+    if (pass == kInvalidIndex) return {};
+    graph_.read(pass, first);
+    if (second != first) graph_.read(pass, second);
+    return target;
+}
+
+void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const TextureDesc& compDesc, u64 frameNumber,
+                                      std::vector<CompositeDraw>& draws, u32 depth) noexcept {
     struct DepthScope {
         u32& depth;
         u32 previous;
         ~DepthScope() { depth = previous; }
     } restoreDepth{compositionDepth_, compositionDepth_};
     compositionDepth_ = depth;
+    struct SceneImageScope {
+        std::span<const LayerImage>& images;
+        std::span<const LayerImage> previous;
+        ~SceneImageScope() { images = previous; }
+    } restoreImages{pluginSceneImages_, pluginSceneImages_};
+    pluginSceneImages_ = {};
     const Vec2 rasterPerCompPixel{static_cast<f32>(compDesc.width) / std::max(1u, snap.compWidth),
                                   static_cast<f32>(compDesc.height) / std::max(1u, snap.compHeight)};
     EffectBuildContext ctx(graph_, shaders_, arena_, *this, kWorkFormat,
@@ -9705,12 +10171,14 @@ void Renderer::compose_layers(FrameSnapshot& snap, FGTexture comp, const Texture
     // dentro a outra ainda não existe e o efeito devolve a imagem intacta.
     std::vector<EffectBuildContext::LayerInput> layerInputs;
     {
-        std::vector<u64> wanted;
+        std::vector<u64> wanted, wantedSources;
         for (u32 i = 0; i < snap.plans.size() && i < snap.layers.size(); ++i) {
             for (const EffectEval& ev : snap.plans[i].evals) {
                 for (u32 slot = 0; ev.effect && slot < ev.effect->input_layer_count(); ++slot) {
                     const i32 k = ev.effect->input_layer_param_at(slot);
-                    if (k >= 0 && static_cast<u32>(k) < ev.count && ev.values[k].ref) wanted.push_back(ev.values[k].ref);
+                    if (k < 0 || static_cast<u32>(k) >= ev.count || !ev.values[k].ref) continue;
+                    auto& requests = ev.effect->input_layer_uses_source(slot) ? wantedSources : wanted;
+                    requests.push_back(ev.values[k].ref);
                 }
             }
         }
@@ -9733,18 +10201,28 @@ void Renderer::compose_layers(FrameSnapshot& snap, FGTexture comp, const Texture
             if (t.sourceLayer) wanted.push_back(t.sourceLayer);
         });
         std::vector<u64> sceneInputs;
-        for (u32 i = 0; i < snap.layers.size() && !wanted.empty(); ++i) {
+        const auto contains_input = [](std::span<const u64> refs, LayerId id) {
+            for (const u64 ref : refs) {
+                const LayerId target = LayerId::unpack(ref);
+                if (target == id || ((id.index & 0x40000000u) && target.generation == id.generation
+                    && (target.index & 0xFFFFu) == (id.index & 0xFFFFu))) return true;
+            }
+            return false;
+        };
+        for (u32 i = 0; i < snap.layers.size() && (!wanted.empty() || !wantedSources.empty()); ++i) {
             const RenderLayer& layer = snap.layers[i];
+            if ((layer.source.kind == LayerSource::Kind::Image || layer.source.kind == LayerSource::Kind::Video)
+                && contains_input(wantedSources, layer.id)) {
+                LayerImage source;
+                if (build_source(layer, i, false, source, framesInFlight_, frameNumber) && source.valid())
+                    layerInputs.push_back({layer.id.pack(), source, true});
+                else
+                    mark_incomplete(__FILE__, __LINE__);
+            }
             if (layer.planeGroup >= 0 || layer.particle.inScene || layer.source.kind == LayerSource::Kind::Adjustment) continue;
             EffectBuildContext::LayerInput probe;
             probe.layer = layer.id.pack();
-            bool want = false;
-            for (u64 w : wanted) {
-                const LayerId a = LayerId::unpack(w), b = layer.id;
-                want |= w == probe.layer || ((b.index & 0x40000000u) && a.generation == b.generation
-                                             && (a.index & 0xFFFFu) == (b.index & 0xFFFFu));
-            }
-            if (!want) continue;
+            if (!contains_input(wanted, layer.id)) continue;
             CompositeDraw d;
             if (!make_draw(i, d)) continue;
             const FGTexture t = draw_to_comp(d, compDesc, compW, compH, "camada-de-entrada");
@@ -9757,6 +10235,7 @@ void Renderer::compose_layers(FrameSnapshot& snap, FGTexture comp, const Texture
             if (!t.sourceLayer) return;
             const LayerId a = LayerId::unpack(t.sourceLayer);
             for (const EffectBuildContext::LayerInput& in : layerInputs) {
+                if (in.sourceOnly) continue;
                 // Uma cena 3D nunca vira textura de outra (o grupo leria a si mesmo).
                 if (std::find(sceneInputs.begin(), sceneInputs.end(), in.layer) != sceneInputs.end()) continue;
                 const LayerId b = LayerId::unpack(in.layer);
@@ -9769,6 +10248,52 @@ void Renderer::compose_layers(FrameSnapshot& snap, FGTexture comp, const Texture
         });
     }
     ctx.set_layer_inputs(layerInputs);
+    // Stage after resolving plane and material inputs. A depth-dependent
+    // shader in either input path would create a scene dependency cycle.
+    const auto [fullPluginDepth, halfPluginDepth] = plugin_depth_requests(snap);
+    if (fullPluginDepth || halfPluginDepth) {
+        auto* prepared = arena_.alloc_array<LayerImage>(snap.scenes.size());
+        if (prepared) {
+            std::fill_n(prepared, snap.scenes.size(), LayerImage{});
+            FGTexture combined{};
+            Mat4 clipFromWorld;
+            EffectSceneDepth binding;
+            bool usable = true;
+            for (u32 i = 0; i < snap.layers.size(); ++i) {
+                const auto& layer = snap.layers[i];
+                const u32 group = layer.source.sceneGroup;
+                if (layer.source.kind != LayerSource::Kind::Scene3D || group >= snap.scenes.size() ||
+                    prepared[group].valid()) continue;
+                const auto& scene = snap.scenes[group];
+                if (scene.instances.empty() && groupPlanes_[group].empty()) continue;
+                FGTexture surface{};
+                if (!build_source(layer, i, true, prepared[group], framesInFlight_, frameNumber,
+                                  kInvalidIndex, &surface) || !surface.valid()) {
+                    usable = false;
+                    break;
+                }
+                const auto& camera = scene.camera;
+                const Mat4 clip = camera.imageTransform * scene3d::camera_projection(camera,
+                    static_cast<f32>(compDesc.width) / compDesc.height) * camera.view;
+                if (!combined.valid()) {
+                    clipFromWorld = clip;
+                    binding.camera = camera.position;
+                    usable = rig::inverse(clip, binding.worldFromClip);
+                    combined = surface;
+                } else {
+                    usable = std::equal(clip.col, clip.col + 4, clipFromWorld.col);
+                    if (usable) combined = merge_plugin_depth(combined, surface, false);
+                }
+                if (!usable || !combined.valid()) break;
+            }
+            pluginSceneImages_ = {prepared, snap.scenes.size()};
+            if (usable && combined.valid()) {
+                if (halfPluginDepth) binding.half = merge_plugin_depth(combined, {}, true);
+                if (fullPluginDepth) binding.full = combined;
+                ctx.set_scene_depth(binding);
+            }
+        }
+    }
     // Track matte: as mattes primeiro, cada uma sozinha num alvo do tamanho
     // da composição (transform, opacidade, máscaras e efeitos dela). Elas não
     // entram na composição por conta própria.
@@ -10071,10 +10596,11 @@ void Renderer::composite_draws(FrameSnapshot& snap, FGTexture comp, const Textur
     // composição: a pilha monta sobre transparente e o fundo entra por baixo
     // num último passe (fundo + resultado "sobre" ele).
     const bool bgUnder = !isolated && readsBackdrop && pNormal.ok() && firstDraw == 0 && snap.background.w > 0.0f
-        && std::any_of(draws.begin() + firstDraw, draws.end(), [](const CompositeDraw& d) {
+        && std::any_of(draws.begin() + firstDraw, draws.end(), [&snap](const CompositeDraw& d) {
                // + Estêncil/Silhueta luma. Preservar transparência também: a cor de
                // fundo da composição não é "imagem abaixo" (o AE não pinta sobre ela).
-               return d.adjustPlan == kInvalidIndex && (blend_is_stencil(d.blend) || d.preserveAlpha);
+               if (d.adjustPlan == kInvalidIndex) return blend_is_stencil(d.blend) || d.preserveAlpha;
+               return d.adjustPlan < snap.layers.size() && snap.layers[d.adjustPlan].cutTransition.preset;
            });
     // Grupo de recorte: isolado sobre transparente (o fundo entra com a cena).
     const Vec4 stackClear = bgUnder || isolated ? Vec4{0.0f, 0.0f, 0.0f, 0.0f} : snap.background;
@@ -10190,6 +10716,11 @@ void Renderer::composite_draws(FrameSnapshot& snap, FGTexture comp, const Textur
                     for (u32 k = 0; k < in.neighbors.count; ++k)
                         if (in.neighbors.texture[k].valid()) in.neighbors.texture[k] = toLocal(in.neighbors.texture[k]);
                 } else mark_incomplete(__FILE__, __LINE__);
+            }
+            if (planReady && adjustLayer && adjustLayer->cutTransition.preset) {
+                const FGTexture transitioned = ctx.texture("cut-adjustment-result", in.width, in.height);
+                if (build_cut_transition(ctx, adjustLayer->cutTransition, in, transitioned)) in.texture = transitioned;
+                else mark_incomplete(__FILE__, __LINE__);
             }
             LayerImage fin = in;
             const EffectPlan& plan = snap.plans[d.adjustPlan];
@@ -10507,10 +11038,11 @@ Status Renderer::render(FrameSnapshot& snap, const RenderSettings& settings,
         std::span<StagedSceneTarget> targets{};
         ~CompletedSceneTargets() {
             renderer.stagedSceneTargets_ = {};
-            for (const auto& target : targets) if (target.texture.valid()) {
-                if (target.pendingFrame) renderer.pool_.retire(target.texture, target.pendingFrame);
-                else renderer.pool_.release(target.texture);
-            }
+            for (const auto& target : targets) for (const auto texture : {target.texture, target.depth})
+                if (texture.valid()) {
+                    if (target.pendingFrame) renderer.pool_.retire(texture, target.pendingFrame);
+                    else renderer.pool_.release(texture);
+                }
         }
     } staged{*this};
     if (settings.stageUnblurredScenes && settings.finalQuality && offscreen && offscreen->texture.valid()) {
@@ -11785,6 +12317,16 @@ bool Renderer::signatures_match(const FrameSignature& a, const FrameSignature& b
 }
 
 void Renderer::collect_resources(u64 frameNumber) noexcept {
+    // Upload textures are per clip and can hold several full-resolution
+    // planes. Promptly retire sets that no longer participate across cuts.
+    // The backend defers their physical destruction past the submission.
+    constexpr u64 inactivePlaneGraceFrames = 2;
+    for (auto it = planar_.begin(); it != planar_.end();) {
+        const u64 last = it->second.lastFrame;
+        if (frameNumber <= last || frameNumber - last <= inactivePlaneGraceFrames) { ++it; continue; }
+        for (TextureHandle& t : it->second.plane) if (t.valid()) backend_->destroy_texture(t);
+        it = planar_.erase(it);
+    }
     // Recursos persistentes de layers que sumiram. Checado a cada 2 s — não
     // há pressa, e varrer mapas a cada frame é custo sem ganho.
     // Omega exportação (bug 12): era `frameNumber % 120 != 0`. O contador é o do
@@ -11813,14 +12355,6 @@ void Renderer::collect_resources(u64 frameNumber) noexcept {
     // Aurea Particular: pontos/malhas de fontes e buffers de camadas que sumiram.
     particleStatics_.collect(frameNumber);
     particleExtraBufs_.collect(*backend_, frameNumber);
-    for (auto it = planar_.begin(); it != planar_.end();) {
-        if (frameNumber > it->second.lastFrame + 240) {
-            for (TextureHandle& t : it->second.plane) if (t.valid()) backend_->destroy_texture(t);
-            it = planar_.erase(it);
-        } else {
-            ++it;
-        }
-    }
     for (auto it = flowCache_.begin(); it != flowCache_.end();) {
         if (frameNumber > it->second.lastFrame + 240) {
             for (TextureHandle& t : it->second.tex) {

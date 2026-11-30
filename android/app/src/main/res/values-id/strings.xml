@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Bahasa Indonesia. -->
 <resources>
+    <string name="settings_plugin_guide">Panduan plugin 3.1</string>
+    <string name="settings_plugin_guide_note">Manifes, shader, dan contoh</string>
 
     <string name="common_ok">Mengerti</string>
     <string name="common_cancel">Batal</string>
@@ -3021,8 +3023,8 @@ untuk mengedit kurvanya.</string>
     <string name="la_affected_all">Semua di bawah</string>
     <string name="la_affected_below">Hanya layer bawah</string>
     <string name="la_affected_hint">Grup tepat di bawah dihitung satu layer: penyesuaian hanya untuknya.</string>
-    <string name="la_group_camera">Kamera menjangkau grup</string>
-    <string name="la_group_camera_hint">Kamera luar melihat layer 3D di dalam grup</string>
+    <string name="la_group_camera">Pertahankan 3D</string>
+    <string name="la_group_camera_hint">Menggunakan kamera komposisi ini untuk lapisan 3D dalam grup.</string>
     <string name="la_accepts_lights">Menerima cahaya</string>
     <string name="la_accepts_lights_hint">Cahaya adegan menerangi layer ini di ruang 3D</string>
     <string name="la_add_to_group">Masukkan ke grup</string>
@@ -3571,6 +3573,13 @@ untuk mengedit kurvanya.</string>
     <string name="roto_view_label">Lihat</string>
     <string name="roto_view_final">Akhir</string>
     <string name="roto_view_overlay">Lapisan</string>
+    <string name="roto_refine_local">Perhalus tepi</string>
+    <string name="roto_view_xray">Sinar-X</string>
+    <string name="roto_view_boundary">Batas alfa</string>
+    <string name="roto_freeze">Bekukan mask</string>
+    <string name="roto_freeze_failed">Untuk membekukan mask, simpan proyek dan kosongkan penyimpanan.</string>
+    <string name="roto_temporal_tracking">Pelacakan dengan memori</string>
+    <string name="roto_matte_motion_blur">Blur gerakan mask</string>
     <string name="roto_view_mask">Masker</string>
     <string name="roto_propagate_count">Propagasi klip (%1$d bingkai)</string>
     <string name="fxl_roto_contrast">Kontras</string>
@@ -5829,4 +5838,23 @@ untuk mengedit kurvanya.</string>
     <string name="editor_parent_link_failed">Lapisan tidak dapat ditautkan ke induk yang dipilih.</string>
     <string name="mask_use_layer">Gunakan lapisan sebagai mask</string>
     <string name="mask_hexagon">Segi enam</string>
+    <string name="fxl_rim_intensity">Intensitas cahaya tepi</string>
+    <string name="fxl_rim_direction">Arah cahaya tepi</string>
+    <string name="fxl_rim_elevation">Elevasi cahaya tepi</string>
+    <string name="fxl_rim_softness">Kelembutan cahaya tepi</string>
+    <string name="fxl_side_light_intensity">Intensitas cahaya samping</string>
+    <string name="fxl_side_light_direction">Arah cahaya samping</string>
+    <string name="fxl_side_light_elevation">Elevasi cahaya samping</string>
+    <string name="fxl_side_light_softness">Kelembutan cahaya samping</string>
+    <string name="fxl_side_light_color">Warna cahaya samping</string>
+    <string name="fxl_rim_color_2">Warna cahaya tepi</string>
+    <string name="t3d_helix_add">Spiral tabung</string>
+    <string name="t3d_helix_layout">Heliks</string>
+    <string name="t3d_helix_radius">Jari-jari heliks</string>
+    <string name="t3d_helix_turns">Putaran</string>
+    <string name="t3d_helix_pitch">Tinggi per putaran</string>
+    <string name="t3d_helix_phase">Sudut awal</string>
+    <string name="t3d_tube_style">Garis tepi tabung</string>
+    <string name="t3d_tube_radius">Jari-jari tabung</string>
+    <string name="t3d_helix_hint">Jari-jari dan tinggi per putaran diukur relatif terhadap tinggi huruf. Nilai negatif membalik arah kenaikan.</string>
 </resources>

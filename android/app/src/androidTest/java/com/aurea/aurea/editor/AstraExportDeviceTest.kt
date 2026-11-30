@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.os.SystemClock
 import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
@@ -244,6 +245,58 @@ class AstraExportDeviceTest {
         export("portable-imported-video", 60, 320, 180, true, safeMode = 2)
     }
 
+    @Test fun fiveThousandClipsReopenSeekAndExportRealMedia() {
+        val inputName = InstrumentationRegistry.getArguments().getString("aureaClipScaleProject")
+        org.junit.Assume.assumeTrue(inputName != null)
+        val input = File(context.getExternalFilesDir(null), checkNotNull(inputName))
+        val clipCount = 5000
+        val clipFrames = 3
+        val width = 128
+        val height = 72
+        val rows = ByteBuffer.allocateDirect(clipCount * PodLayout.LAYER_ROW_BYTES)
+        val names = ByteBuffer.allocateDirect(256 * 1024)
+        assertTrue(input.isFile)
+        assertEquals(0, engine.loadProject(input.absolutePath))
+        assertEquals(clipCount, engine.queryLayers(rows, clipCount, names))
+        val copy = File(folder, "dense-clips-reopened.aurea")
+        assertEquals(0, engine.saveProject(copy.absolutePath))
+        assertEquals(0, engine.loadProject(copy.absolutePath))
+        assertEquals(clipCount, engine.queryLayers(rows, clipCount, names))
+
+        fun checkColor(clip: Int, red: Int, blue: Int) {
+            val dominant = if (clip % 2 == 0) red else blue
+            val other = if (clip % 2 == 0) blue else red
+            assertTrue("Clip $clip showed the wrong source or an empty frame ($red, $blue)",
+                dominant > 120 && dominant - other > 80)
+        }
+        val rgba = ByteBuffer.allocateDirect(width * height * 4)
+        val center = (height / 2 * width + width / 2) * 4
+        for (clip in listOf(0, 1, 2499, 4910, 4999, 2, 4998, 4997)) {
+            engine.beginCommandBatch()
+            assertTrue(CommandBatch(engine).seek((clip * clipFrames * 1e9 / 30.0).roundToLong()))
+            assertEquals(1, engine.submitCommands())
+            assertEquals(rgba.capacity(), engine.captureFrame(width, rgba, IntArray(2)))
+            checkColor(clip, rgba.get(center).toInt() and 255, rgba.get(center + 2).toInt() and 255)
+        }
+        val first = clipCount - 6
+        assertTrue(engine.setWorkArea((first * clipFrames).toLong(), (clipCount * clipFrames).toLong()))
+        engine.setExportWorkAreaOnly(true)
+        val name = "dense-5000-clip-tail"
+        export(name, 6 * clipFrames, width, height, audio = false)
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(File(folder, "$name.mp4").absolutePath)
+            for (clip in first until clipCount) {
+                val pts = ((clip - first) * clipFrames * 1e6 / 30.0).roundToLong()
+                val picture = checkNotNull(retriever.getFrameAtTime(pts, MediaMetadataRetriever.OPTION_CLOSEST))
+                try {
+                    val pixel = picture.getPixel(width / 2, height / 2)
+                    checkColor(clip, (pixel shr 16) and 255, pixel and 255)
+                } finally { picture.recycle() }
+            }
+        } finally { retriever.release() }
+    }
+
     @Test fun importsColorLooksAndRendersEachPreset() {
         val input = File(context.filesDir, "color-studio-input")
         org.junit.Assume.assumeTrue(input.isDirectory)
@@ -457,6 +510,58 @@ class AstraExportDeviceTest {
         assertTrue("An unpinned edge should move", changedEdge(free) > 20)
         assertEquals("Negative amount must preserve the locked edge", 0, changedEdge(locked))
         assertFalse("Locking the edge must still distort the interior", original.contentEquals(locked))
+    }
+
+    @Test fun fastZoomWithMotionTileAndLongShutterFillsPreviewAndExport() {
+        val width = 320
+        val height = 180
+        val frames = 15
+        scene(frames, width, height)
+        val pixels = ByteBuffer.allocateDirect(width * height * 4)
+        repeat(width * height) { i ->
+            val gray = if (i % width < width / 2) 175.toByte() else 235.toByte()
+            pixels.put(gray).put(gray).put(gray).put(255.toByte())
+        }
+        pixels.rewind()
+        val layer = engine.importImage(pixels, width, height, "Motion blur zoom", "")
+        assertTrue(layer > 0)
+        engine.beginCommandBatch()
+        val commands = CommandBatch(engine)
+        assertTrue(commands.setLayerTimeRange(layer, 0, frames))
+        assertTrue(commands.addEffect(layer, effectTypeId("aurea.stylize.motion_tile")))
+        for (axis in listOf(TrackProperty.SCALE_X, TrackProperty.SCALE_Y)) {
+            assertTrue(commands.insertKeyframe(layer, axis, -1, 0, 0, 4f))
+            assertTrue(commands.insertKeyframe(layer, axis, -1, 0, 1, .35f))
+        }
+        assertEquals(6, engine.submitCommands())
+        assertEquals(0, engine.saveProject(File(folder, "motion-tile-shutter.aurea").absolutePath))
+        assertTrue(engine.setMotionBlur(layer, true))
+        assertTrue(engine.setLayerMotionBlurLength(layer, 2.57f))
+        assertTrue(engine.setMotionBlurSettings(MotionBlurSettings(true, 202.1f, 50f, 29, 202, 16)))
+
+        val corners = listOf(4 to 4, width - 5 to 4, 4 to height - 5, width - 5 to height - 5)
+        pixels.clear()
+        val size = IntArray(2)
+        assertEquals(pixels.capacity(), engine.capturePreviewFrame(width, pixels, size))
+        assertArrayEquals(intArrayOf(width, height), size)
+        for ((x, y) in corners) {
+            assertTrue("Motion blur clipped the preview at ${x}, ${y}",
+                (pixels.get((y * width + x) * 4).toInt() and 255) > 150)
+        }
+
+        val name = "motion-tile-shutter"
+        export(name, frames, width, height, false)
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(File(folder, "$name.mp4").absolutePath)
+            val first = checkNotNull(retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST))
+            try {
+                for ((x, y) in corners) {
+                    val red = (first.getPixel(x, y) ushr 16) and 255
+                    assertTrue("Motion blur clipped the exported frame at ${x}, ${y}", red > 150)
+                }
+            } finally { first.recycle() }
+        } finally { retriever.release() }
     }
 
     @Test fun faceRigDoesNotPaintDarkBandsFromTransparentSkinSamples() {
@@ -1016,6 +1121,57 @@ class AstraExportDeviceTest {
         assertTrue(engine.importAudio(tone(120).absolutePath, "Owned two minute stereo") > 0)
         export("headless-long-120s", 3600, 320, 180, true)
     }
+    @Test fun rotoMemoryAndLocalRefineFreezeACompleteClip() {
+        val video = File(folder, "roto-memory-input.mp4")
+        org.junit.Assume.assumeTrue("Supply the short cutout fixture in files/astra-export", video.isFile)
+        val frames = 17
+        val width = 180
+        val height = 400
+        scene(frames, width, height)
+        val layer = engine.importVideo(video.absolutePath, "Roto memory fixture")
+        assertTrue(layer > 0)
+        val type = effectTypeId("aurea.key.rotobrush")
+        engine.beginCommandBatch()
+        val commands = CommandBatch(engine)
+        assertTrue(commands.setLayerTimeRange(layer, 0, frames))
+        assertTrue(commands.addEffect(layer, type))
+        assertEquals(2, engine.submitCommands())
+        val project = File(folder, "roto-memory-${SystemClock.elapsedRealtime()}.aurea")
+        assertEquals(0, engine.saveProject(project.absolutePath))
+        val rows = ByteBuffer.allocateDirect(4 * LayerEffect.ROW_BYTES).order(ByteOrder.nativeOrder())
+        val names = ByteBuffer.allocateDirect(1024)
+        val count = engine.queryLayerEffects(layer, rows, 4, names)
+        val effect = List(count) { LayerEffect.read(rows, it, names) }.single { it.typeId == type }.effectId
+        engine.beginCommandBatch()
+        val options = CommandBatch(engine)
+        assertTrue(options.setEffectParam(layer, effect, 14, 1f))
+        assertEquals(1, engine.submitCommands())
+        assertTrue(engine.rotoAddClick(layer, effect, false, 150f, 129f))
+        assertTrue(engine.rotoAddStroke(layer, effect, false, 7f, floatArrayOf(109f, 121f, 108f, 136f), refine = true))
+        assertTrue(engine.rotoSetView(layer, effect, 4))
+        assertTrue(engine.rotoSetView(layer, effect, 5))
+        assertTrue(engine.rotoSetView(layer, effect, 3))
+        assertEquals(0, engine.saveProject(project.absolutePath))
+        var sourceFrames = 0
+        awaitCondition {
+            sourceFrames = engine.rotoStatus(layer, effect)[8].toInt()
+            sourceFrames > 8
+        }
+        assertTrue(engine.rotoPropagate(layer, effect, freeze = true))
+        awaitCondition(120_000) {
+            val status = engine.rotoStatus(layer, effect)
+            assertEquals("Roto freeze failed: ${status.toList()}", 0L, status[3])
+            status[0] == sourceFrames.toLong() && status[2] == 0L
+        }
+        assertEquals(sourceFrames, File(project.absolutePath + ".rotocache").listFiles()?.count { it.extension == "alpha" })
+        assertEquals(0, engine.loadProject(project.absolutePath))
+        val output = ByteBuffer.allocateDirect(width * height * 4)
+        assertTrue(engine.capturePreviewFrame(height, output, IntArray(2)) > 0)
+        val outputFrames = engine.exportDuration(trimToContent = false).toInt()
+        assertTrue(outputFrames >= frames)
+        export("roto-frozen-matte", outputFrames, width, height, false, requireAnimation = false)
+    }
+
     @Test fun nestedAudioFollowsParentSpeedAndTimeRemapWithoutPreview() {
         val composition = scene(60)
         val shape = animatedShape(60, 320, 180)

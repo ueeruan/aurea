@@ -674,6 +674,12 @@ bool parse_manifest(std::string_view text, Manifest& m, std::string& error) {
     m.kind = kind->string == "audio" ? Kind::Audio : kind->string == "stack" ? Kind::Stack : kind->string == "panel" ? Kind::Panel : Kind::Shader;
     if (m.kind == Kind::Audio && m.format < kFormatVersionV3) return r.fail("plugin.json: audio requires aureaPlugin 3");
     m.scene3d = kind->string == "shader3d";
+    if (const Value* depth = root.get("sceneDepth")) {
+        if (!m.v31 || !m.scene3d || !depth->is_string() ||
+            (depth->string != "full" && depth->string != "half"))
+            return r.fail("plugin.json: \"sceneDepth\" aceita \"full\" ou \"half\" em shader3d do formato 3.1");
+        m.sceneDepth = depth->string == "half" ? SceneDepthResolution::Half : SceneDepthResolution::Full;
+    }
     if (const Value* storage = root.get("parameterStorage")) {
         if (!m.v31 || m.kind != Kind::Shader || !storage->is_string()
             || (storage->string != "uniform" && storage->string != "texture"))
@@ -683,8 +689,7 @@ bool parse_manifest(std::string_view text, Manifest& m, std::string& error) {
 
     if (const Value* params = root.get("params")) {
         if (!params->is_array()) return r.fail("plugin.json: \"params\" deve ser uma lista");
-        const u32 paramLimit = m.kind != Kind::Shader ? kMaxParams : m.textureParameters ? kMaxTextureParamSlots
-            : m.scene3d ? kMaxShader3dParams : kMaxShaderParams;
+        const u32 paramLimit = m.kind != Kind::Shader ? kMaxParams : shader_param_limit(m);
         if (params->array.size() > paramLimit)
             return r.fail("plugin.json: " + std::to_string(params->array.size()) + " parametros (limite "
                           + std::to_string(paramLimit) + ")");
@@ -733,7 +738,7 @@ bool parse_manifest(std::string_view text, Manifest& m, std::string& error) {
         u32 used = 0;
         for (const ParamDecl& p : m.params) used += param_slot_size(p);
         used += m.audio ? 1u : 0u;
-        const u32 limit = m.textureParameters ? kMaxTextureParamSlots : m.scene3d ? kMaxShader3dParams : kMaxShaderParams;
+        const u32 limit = shader_param_limit(m);
         if (used > limit)
             return r.fail("plugin.json: os parametros ocupam " + std::to_string(used) + " posicoes (limite " + std::to_string(limit)
                           + "; curva ocupa " + std::to_string(kCurveSlots) + " e degrade " + std::to_string(kGradientSlots) + ")");
@@ -743,6 +748,7 @@ bool parse_manifest(std::string_view text, Manifest& m, std::string& error) {
         if (pass.inputs.size() + m.textures.size() + extra_samplers(m) > kMaxPassInputs)
             return r.fail("plugin.json: entradas + texturas + camadas + historico + audio"
                           + std::string(m.textureParameters ? " + textura de parametros" : "")
+                          + std::string(m.sceneDepth != SceneDepthResolution::None ? " + profundidade de cena" : "")
                           + " passam de " + std::to_string(kMaxPassInputs));
     }
     if (m.kind == Kind::Stack && !read_stack(root, m, r)) return false;
@@ -824,6 +830,8 @@ std::string manifest_json(const Manifest& m) {
     if (m.v31) w.key("aureaPlugin").value(3.1);
     else w.key("aureaPlugin").value(m.format);
     if (m.textureParameters) w.key("parameterStorage").value("texture");
+    if (m.sceneDepth != SceneDepthResolution::None)
+        w.key("sceneDepth").value(m.sceneDepth == SceneDepthResolution::Half ? "half" : "full");
     w.key("id").value(m.id);
     w.key("version").value(m.version);
     if (!m.author.empty()) w.key("author").value(m.author);

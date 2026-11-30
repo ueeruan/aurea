@@ -67,10 +67,12 @@ Rect visible_layer_rect(const LayerPlacement& pl) noexcept {
 
     const f32 cw = static_cast<f32>(pl.compWidth);
     const f32 ch = static_cast<f32>(pl.compHeight);
-    const f32 corners[4][2] = {{0, 0}, {cw, 0}, {0, ch}, {cw, ch}};
+    const Rect viewport = pl.exposureViewport.w > 0.f && pl.exposureViewport.h > 0.f
+        ? pl.exposureViewport : Rect{0, 0, cw, ch};
     f32 minX = 1e30f, minY = 1e30f, maxX = -1e30f, maxY = -1e30f;
-    for (const auto& q : corners) {
-        const f32 qx = q[0] - tx, qy = q[1] - ty;
+    for (const Vec2 q : {Vec2{viewport.x, viewport.y}, Vec2{viewport.x + viewport.w, viewport.y},
+                         Vec2{viewport.x, viewport.y + viewport.h}, Vec2{viewport.x + viewport.w, viewport.y + viewport.h}}) {
+        const f32 qx = q.x - tx, qy = q.y - ty;
         const f32 lx = ( d * qx - c * qy) * inv;
         const f32 ly = (-b * qx + a * qy) * inv;
         minX = std::min(minX, lx); maxX = std::max(maxX, lx);
@@ -89,11 +91,11 @@ FGTexture EffectBuildContext::texture(const char* name, u32 width, u32 height) n
     return graph_.create_texture(name, d);
 }
 
-const LayerImage* EffectBuildContext::layer_input(u64 layer) const noexcept {
+const LayerImage* EffectBuildContext::layer_input(u64 layer, bool sourceOnly) const noexcept {
     if (!layer) return nullptr;
     const LayerId want = LayerId::unpack(layer);
     for (const LayerInput& in : layerInputs_) {
-        if (!in.image.valid()) continue;
+        if (in.sourceOnly != sourceOnly || !in.image.valid()) continue;
         if (in.layer == layer) return &in.image;
         // Pré-composição: o renderer troca a parte alta do índice pelo sal
         // (0x40000000 | sal << 16 | índice & 0xFFFF); a geração fica.

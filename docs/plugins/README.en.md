@@ -46,6 +46,9 @@ Ready-made examples in [`examples/`](examples/):
 | `animated-text/` → `animated-text.aureaplugin` | panel + script (0.3.4) | **Animated text generator**: panel, Home tab, layer-bar button; creates layers and keyframes |
 | `weather-text/` → `weather-text.aureaplugin` | panel + script (0.3.4) | **Weather on screen**: `fetch` from a declared public API (Open-Meteo) and creates a text |
 | `v3-showcase/` → `v3-showcase.aureaplugin` | shader + script (format 3) | curve, gradient, another layer, history, sound, `frameScript`, tabs and sections, Add menu item |
+| `depth-haze/` → `depth-haze.aureaplugin` | shader3d (format 3.1) | haze on an adjustment layer using half-resolution scene depth |
+
+The Plugin Guide ZIP includes the source files and ready-to-install example packages.
 
 ---
 
@@ -463,10 +466,40 @@ Other common recipes:
 
 - The test frame at install time runs with the default camera and no linked
   layer. Handle the `aurea_layer_valid(...) == false` case.
-- The 3D block takes up to 2096 of the 4096 parameter bytes per pass; all 64
-  parameters are still available.
-- There is no access to 3D models, meshes or the scene depth: the plugin sees
-  the camera and the linked layers, not the geometry.
+
+#### Scene depth (3.1)
+
+Set `"aureaPlugin": 3.1`, `"kind": "shader3d"`, and `"sceneDepth": "full"`
+(rendered frame resolution) or `"sceneDepth": "half"` in `plugin.json`. Half
+resolution keeps the closest surface in each 2 × 2 block. These helpers take the
+same UV as `aurea_main`, including for offset layers and reduced-resolution passes.
+
+| GLSL | Result |
+|---|---|
+| `AUREA_DEPTH_VALID` | A depth texture is available for this frame. |
+| `aurea_depth(uv)` | Linear distance in world units from the camera to the nearest surface. Returns `AUREA_DEPTH_SKY` (`1e20`) for sky, out-of-frame samples, or unavailable depth. |
+| `aurea_world_pos(uv)` | Surface world position reconstructed from 32-bit depth. Returns zero when there is no surface. |
+| `aurea_normal(uv)` | Camera-facing geometric normal estimated from neighboring depth samples. Returns zero when those samples are unavailable. |
+
+For a composition-wide effect, add the plugin to an adjustment layer above the
+3D scene. Depth covers 3D models, shapes and text where their materials write
+depth. Alpha-blended surfaces that skip depth writes are excluded. With motion
+blur, depth follows the center frame. Each composition has its own depth map.
+Effects on a 3D plane and on its material inputs run before the scene finishes,
+so `AUREA_DEPTH_VALID` is false there, at install time, and when no compatible
+depth is available. Read-only depth uses one sampler and five uniform slots
+(up to 184 parameter slots with uniform storage).
+
+```glsl
+vec4 aurea_main(vec2 uv) {
+    vec4 base = texture(aurea_source, uv);
+    if (!AUREA_DEPTH_VALID) return base;
+    float distance = aurea_depth(uv);
+    if (distance >= AUREA_DEPTH_SKY) return base;
+    float haze = smoothstep(100.0, 800.0, distance);
+    return mix(base, vec4(vec3(0.18, 0.26, 0.36) * base.a, base.a), haze);
+}
+```
 
 ## 5. Stack plugins and expressions
 
@@ -595,16 +628,17 @@ end depends on a computed value.
 ## 9. Testing and packaging
 
 1. Create a folder with `plugin.json` and the `.frag` files (start from an example).
-2. Check and package with the script (Python 3.8+, no dependencies):
+2. Check and package with the script (Python 3.8+, no dependencies). Run the
+   commands from the extracted ZIP folder or from `docs/plugins` in the repository:
 
    ```
-   python docs/plugins/tools/pack_plugin.py my-folder          # → my-folder.aureaplugin
-   python docs/plugins/tools/pack_plugin.py my-folder -o x.aureaplugin
-   python docs/plugins/tools/pack_plugin.py --check my-folder  # check only
+   python tools/pack_plugin.py my-folder          # → my-folder.aureaplugin
+   python tools/pack_plugin.py my-folder -o x.aureaplugin
+   python tools/pack_plugin.py --check my-folder  # check only
    ```
 
    The script applies the app's rules (format, id, version, parameters, passes,
-   inputs, stack, sizes, `shader3d`, `layer` and `accept`). GLSL compilation and the test frame happen only in the
+   inputs, stack, sizes, `shader3d`, `layer`, `accept`, and the DSP graph structure). GLSL compilation and the test frame happen only in the
    app.
 3. To compile on a computer first, prepend the section 4 header to your file and
    run the Vulkan SDK `glslangValidator -V` (the same compiler, glslang).
@@ -1075,7 +1109,7 @@ that use it don't change.
 | `animated-text/` → `animated-text.aureaplugin` | **Animated text generator**: editor panel and Home tab; text, choice, slider, ruler, toggle, color; creates text layers with keyframes (opacity, position, scale, rotation, `ease`) in one undo step; a layer-bar button that animates the selected layers; `storage`; texts in all 7 languages |
 | `weather-text/` → `weather-text.aureaplugin` | **Weather on screen**: `fetch` from the public Open-Meteo API (`permissions.network: ["open-meteo.com"]`, using the `geocoding-api` and `api` subdomains), a result list filled by the script, `NetworkError` handled, creates a text layer with the temperature |
 
-Pack with `python docs/plugins/tools/pack_plugin.py <folder>` (it checks format 2:
+Pack with `python tools/pack_plugin.py <folder>` as in section 9 (it checks format 2:
 ids, icons, placements, permissions and that every function the interface calls
 exists in the script).
 

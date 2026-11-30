@@ -91,7 +91,7 @@ const char* kind_name(LayerKind k) noexcept {
 
 constexpr const char* kInterpNames[] = {
     "hold", "linear", "bezier", "ease_in", "ease_out", "ease_in_out", "custom", "bounce", "elastic", "steps",
-    "overshoot", "repeat", "ping_pong", "wave", "random",
+    "overshoot", "repeat", "ping_pong", "wave", "random", "cyclic",
 };
 static_assert(sizeof(kInterpNames) / sizeof(kInterpNames[0]) == static_cast<usize>(kLastInterpolation) + 1,
               "um nome por Interpolation");

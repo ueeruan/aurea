@@ -114,7 +114,7 @@ constexpr Tool kTools[] = {
     {"add_keyframes",
      "Add (or overwrite) several keyframes on one property in one undo step. Each key: seconds (composition time), "
      "value (number or array) and optional easing for the segment that starts at that key: interpolation "
-     "(hold, linear, bezier, ease_in, ease_out, ease_in_out, bounce, elastic, overshoot, steps, repeat, ping_pong, wave, random), "
+     "(hold, linear, bezier, ease_in, ease_out, ease_in_out, bounce, elastic, overshoot, steps, repeat, ping_pong, wave, random, cyclic), "
      "bezier [x1,y1,x2,y2] (x 0..1) and power 1..3 (stronger ease).",
      R"({"type":"object","properties":{"layer":{"type":["string","integer"]},"property":{"type":"string"},"keys":{"type":"array","minItems":1,"maxItems":500,"items":{"type":"object","properties":{"seconds":{"type":"number","minimum":0},"value":{"type":["number","array"],"items":{"type":"number"}},"interpolation":{"type":"string"},"bezier":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},"power":{"type":"integer","minimum":1,"maximum":3}},"required":["seconds","value"]}}},"required":["layer","property","keys"],"additionalProperties":false})"},
     {"delete_keyframes",

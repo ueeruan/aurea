@@ -15,7 +15,8 @@
 
 namespace aurea::ai {
 
-DepthMapService::DepthMapService(bool foreground) : foregroundMode_(foreground) {}
+DepthMapService::DepthMapService(bool foreground, bool foregroundGpu)
+    : foregroundMode_(foreground), foregroundGpu_(foregroundGpu) {}
 
 DepthMapService::~DepthMapService() {
     clear();
@@ -40,6 +41,14 @@ DepthMapPtr DepthMapService::cached(u64 key) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = index_.find(key);
     return it == index_.end() ? nullptr : it->second->second;
+}
+
+void DepthMapService::store_image(u64 key, const DepthMapPtr& prepared) noexcept try {
+    const u32 side = foregroundMode_ ? ForegroundEstimator::kSize : DepthEstimator::kSize;
+    if (prepared && prepared->disparity.size() == static_cast<usize>(side) * side)
+        insert(key, prepared);
+} catch (const std::bad_alloc&) {
+    // An evicted map can always be recovered by the usual preview request.
 }
 
 DepthMapPtr DepthMapService::latest_video(u64 sourceKey, u64& key, i64& targetUs, i64& frameUs) {
@@ -111,10 +120,11 @@ bool DepthMapService::ensure_model_locked() {
         }
         modelFailed_ = false;
     }
-    const Status s = foregroundMode_ ? foreground_.load() : estimator_.load(DepthEstimator::Backend::Auto);
+    const Status s = foregroundMode_ ? foreground_.load(foregroundGpu_) : estimator_.load(DepthEstimator::Backend::Auto);
     std::lock_guard<std::mutex> lock(mutex_);
     stats_.modelLoaded = s.ok();
-    stats_.backend = foregroundMode_ ? DepthEstimator::Backend::Cpu : estimator_.backend();
+    stats_.backend = foregroundMode_ ? (foreground_.uses_gpu() ? DepthEstimator::Backend::Vulkan : DepthEstimator::Backend::Cpu)
+                                    : estimator_.backend();
     if (!s.ok()) {
         // Não tenta de novo a cada quadro: só depois de `clear` (outro projeto).
         modelFailed_ = true;
@@ -151,7 +161,8 @@ DepthMapPtr DepthMapService::run_pixels_locked(u64 key, const u8* pixels, u32 wi
         std::lock_guard<std::mutex> lock(mutex_);
         ++stats_.inferences;
         stats_.lastInferenceMs = map->inferenceMs;
-        stats_.backend = foregroundMode_ ? DepthEstimator::Backend::Cpu : estimator_.backend();
+        stats_.backend = foregroundMode_ ? (foreground_.uses_gpu() ? DepthEstimator::Backend::Vulkan : DepthEstimator::Backend::Cpu)
+                                    : estimator_.backend();
     }
     lastJobFailed_.store(false, std::memory_order_relaxed);
     DepthMapPtr done = std::move(map);

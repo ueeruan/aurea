@@ -112,6 +112,7 @@ internal class EditorUi {
     // (B10) O `showGrid` morto saiu: as guias da prévia são do motor
     // (ViewModes.grid/safe/rulers → EditorStore.setPreviewGuides).
     var effectsBrowser by mutableStateOf(false)
+    var editingCutTransition by mutableStateOf<Long?>(null)
     var exporting by mutableStateOf(false)
     /** 0.4.6: o chat do assistente de IA aberto. */
     var assistant by mutableStateOf(false)
@@ -158,9 +159,19 @@ internal fun openPanel(store: EditorStore, ui: EditorUi, panel: EditorPanel) {
     if (panel == EditorPanel.Curve) PanelRouting.curveHost?.let { host -> if (ui.panel == EditorPanel.Curve) ui.panel = null; host(); return }
     // Os outros painéis também (Aurea PC: Efeitos no cartão da direita). Nulo no celular e no tablet.
     if (PanelRouting.panelHost?.invoke(panel) == true) { ui.adding = false; return }
-    if (panel == EditorPanel.Curve && ui.panel != EditorPanel.Curve) ui.curveReturnPanel = ui.panel
+    if (panel == EditorPanel.Curve && ui.panel != EditorPanel.Curve) {
+        ui.curveReturnPanel = ui.panel
+        store.rememberEffectCurveReturn(ui.panel == EditorPanel.Effects)
+    } else if (ui.panel == EditorPanel.Curve && panel != EditorPanel.Curve) {
+        store.finishEffectCurveReturn(panel == EditorPanel.Effects)
+    }
     ui.adding = false
     ui.panel = panel
+}
+
+private fun closeCurvePanel(store: EditorStore, ui: EditorUi) {
+    store.finishEffectCurveReturn(ui.curveReturnPanel == EditorPanel.Effects)
+    ui.panel = ui.curveReturnPanel
 }
 
 internal fun openAdd(store: EditorStore, ui: EditorUi, tab: AddTab = AddTab.Shape) {
@@ -206,7 +217,7 @@ internal fun shellBack(store: EditorStore, ui: EditorUi) {
         store.sceneEditor -> store.exitSceneEditor()
         ui.adding -> ui.adding = false
         ui.fullscreen -> ui.fullscreen = false
-        ui.panel == EditorPanel.Curve -> ui.panel = ui.curveReturnPanel
+        ui.panel == EditorPanel.Curve -> closeCurvePanel(store, ui)
         ui.panel != null -> ui.panel = null
         store.editingSelection.isNotEmpty() -> store.clearSelection()
         store.precompDepth > 0 -> store.closePrecomp()
@@ -343,6 +354,7 @@ fun EditorScreen(store: EditorStore) {
     // guardada no aparelho como na 0.3.2.
     val previewPrefs = androidx.compose.ui.platform.LocalContext.current.let { context -> remember { context.getSharedPreferences(PREVIEW_PREFS, android.content.Context.MODE_PRIVATE) } }
     val previewPreference = remember { mutableFloatStateOf(previewPrefs.getFloat(PREVIEW_HEIGHT_KEY, 0f)) }
+    val editingWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT && store.precompDepth == 0
     Box(Modifier.fillMaxSize().background(AureaColors.EditorCanvas)) {
         Column(Modifier.fillMaxSize()) {
             // As barras do sistema são tratadas UMA vez, aqui: a de status no
@@ -357,7 +369,6 @@ fun EditorScreen(store: EditorStore) {
             ) {
                 val w = maxWidth.value
                 val h = maxHeight.value
-                val editingWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT
                 val mobileWorkspace = !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
                 val floatingText = store.textEditLayer != null && !ui.fullscreen && !store.sceneEditor && mobileWorkspace &&
                     w >= 600f && LocalConfiguration.current.smallestScreenWidthDp >= 600
@@ -365,9 +376,10 @@ fun EditorScreen(store: EditorStore) {
                     mobileWorkspace && w >= 600f && h >= 430f
                 val wide = !ui.fullscreen && (ui.panel != EditorPanel.Curve || floatingCurve) && EditorLayout.isWide(w, h)
                 val layoutContent = if (floatingCurve) SheetContent.Dock else content
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 // Um palco por pai (ver o comentário acima): mudou o layout, o palco é
                 // recriado no lugar novo em vez de movido (o nó movido deixava o vazio).
-                val stage = remember(store, ui, store.sceneEditor, store.uiMode, wide) {
+                val stage = remember(store, ui, store.sceneEditor, editingWorkspace, wide) {
                     movableContentOf { modifier: Modifier -> PreviewStage(store, ui, modifier) }
                 }
                 val sheetWidth = EditorLayout.wideSheetWidth(w)
@@ -377,7 +389,7 @@ fun EditorScreen(store: EditorStore) {
                 val m = EditorLayout.solve(h, if (layoutContent == SheetContent.Batch) SheetContent.None else layoutContent, ui.fullscreen, w, aspect,
                     preferred = previewPreference.floatValue,  // 0.3.3 recursos: a divisa
                     dockRows = if (layoutContent == SheetContent.Dock) dockTileRowCount(store) else 2,
-                    fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale)
+                    fontScale = fontScale)
                 if (store.sceneEditor) {
                     // Aurea PC: a Cena 3D do PC (SceneWorkspaceHost); nulo no celular = a de sempre.
                     val platformScene = SceneWorkspaceHost.workspace
@@ -400,15 +412,21 @@ fun EditorScreen(store: EditorStore) {
 
                 if (floatingCurve && store.textEditLayer == null) {
                     val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-                    val textLayoutBeside = ui.curveReturnPanel == EditorPanel.TextLayout && (if (editingWorkspace) w > h else wide)
-                    val inspectorWidth = if (!textLayoutBeside) 0f else if (editingWorkspace) w * .5f else sheetWidth
-                    val width = minOf(w * .62f, 440f, w - inspectorWidth - 32f)
+                    val twoColumns = if (editingWorkspace) EditorLayout.editIsWide(w, h) else wide
+                    val textLayoutBeside = ui.curveReturnPanel == EditorPanel.TextLayout && twoColumns
+                    val inspectorWidth = when {
+                        !twoColumns -> 0f
+                        editingWorkspace -> w * .5f
+                        else -> sheetWidth
+                    }
+                    val card = EditorLayout.floatingCurve(w, h, m.zone, twoColumns, editingWorkspace, inspectorWidth, fontScale)
+                    val margin = EditorLayout.FLOATING_CURVE_MARGIN
                     Box(Modifier.align(if (textLayoutBeside) Alignment.BottomEnd else Alignment.BottomStart)
-                        .padding(start = 16.dp, end = (inspectorWidth + 16f).dp, bottom = 16.dp)
-                        .width(width.dp).height((width * .64f).dp).clip(shape)
+                        .padding(start = margin.dp, end = ((if (textLayoutBeside) inspectorWidth else 0f) + margin).dp, bottom = card.bottom.dp)
+                        .width(card.width.dp).height(card.height.dp).clip(shape)
                         .background(AureaColors.EditorPanel).testTag("curve.floating")
                         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
-                        PanelContent(store, EditorPanel.Curve, onClose = { ui.panel = ui.curveReturnPanel },
+                        PanelContent(store, EditorPanel.Curve, onClose = { closeCurvePanel(store, ui) },
                             onOpenPanel = { openPanel(store, ui, it) }, onOpenEffectsBrowser = { ui.effectsBrowser = true })
                     }
                 }
@@ -417,12 +435,12 @@ fun EditorScreen(store: EditorStore) {
                 // Omega adicionar (área 08, P0-1): o adicionar é embutido acima da barra
                 // (NarrowEditor/WideEditor). Só a interface de Edição, que não tem a
                 // barra, segue com a janela.
-                if (ui.adding && !store.sceneEditor && store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT) AddLayerOverlay(store, ui)
+                if (ui.adding && !store.sceneEditor && editingWorkspace) AddLayerOverlay(store, ui)
                 // Adicionar aberto: tocar no palco fecha (o palco não recebe o toque).
                 // 0.4.1 (mockup "interface 03"): o mesmo véu escurece (preto a 45 %) barra, palco e
                 // transporte, também com a grade do "+" aberta.
                 if (((ui.adding && content == SheetContent.Adding) || AddBarState.more) && !wide && !ui.fullscreen && !store.sceneEditor &&
-                    store.uiMode != com.aurea.aurea.state.UI_MODE_EDIT) {
+                    !editingWorkspace) {
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -466,14 +484,39 @@ fun EditorScreen(store: EditorStore) {
     // Omega painel: (área 04, P1-12) o cartão "ainda não há presets" do painel da camada.
     LayerPresetsEmptyDialog(store, ui)
     if (ui.effectsBrowser) EffectsBrowserSheet(store, onOpenPanel = { openPanel(store, ui, it) }) { ui.effectsBrowser = false }
+    ui.editingCutTransition?.let { layer ->
+        val info = remember(store.layers, layer) { store.cutTransitionLayerInfo(layer) }
+        if (info != null) {
+            TransitionLibraryDialog(store, info.outgoing to info.incoming,
+                onDismiss = { ui.editingCutTransition = null }, onApply = { ui.editingCutTransition = null })
+        } else {
+            LaunchedEffect(layer) { ui.editingCutTransition = null }
+        }
+    }
     store.expressionTarget?.let { com.aurea.aurea.editor.panels.ExpressionSheet(store, it) }
     // 1.0.8: Edição automática (dock do clipe de vídeo, ou o vídeo que a Home acabou de importar).
     if (store.autoEdit.target != null) com.aurea.aurea.autoedit.AutoEditSheet(store)
+    if (store.areaDeepLight.target != null) {
+        AreaDeepLightSheet(store.areaDeepLight, onMaps = { layer ->
+            val applied = store.applyAreaDeepLightMaps(layer)
+            if (applied) openPanel(store, ui, EditorPanel.Effects)
+            applied
+        }) { group, foreground, contentFrame, mode ->
+            if (store.openAreaDeepLightResult(group, foreground, contentFrame, mode)) {
+                openPanel(store, ui, EditorPanel.Effects)
+            }
+        }
+    }
     val firstVideo = store.layers.firstOrNull { it.kind == 1 }?.id
     androidx.compose.runtime.LaunchedEffect(store.projectGeneration, firstVideo) { store.autoEdit.onLayers(store.projectGeneration, firstVideo) }
     // 0.5.4: texto 3D pedido sem o acesso (Text3DGate em EditorStore.addText3D): o paywall (assinatura do
     // Texto 3D ou AureaHyper; 16/11/2026).
     if (store.hyperLockedPrompt) com.aurea.aurea.hyper.PaywallDialog(com.aurea.aurea.hyper.PaidItem.text3d(), null) { store.hyperLockedPrompt = false }
+    // 1.1.1: Area Deep Light sem o AureaHyper (EditorStore.openAreaDeepLight).
+    if (store.hyperEffectPrompt != 0) {
+        com.aurea.aurea.hyper.PaywallDialog(com.aurea.aurea.hyper.PaidItem.effect(store.hyperEffectPrompt),
+            androidx.compose.ui.res.stringResource(R.string.deep_light_title)) { store.hyperEffectPrompt = 0 }
+    }
     // 1.0.2: Neural (IA) do Flow Retime sem o AureaHyper (EditorStore.setEffectParam).
     if (store.hyperOptionPrompt) {
         val item = if (store.hyperOptionSubscriptionOnly) com.aurea.aurea.hyper.PaidItem.subscriptionTools
@@ -746,10 +789,9 @@ private const val PREVIEW_HEIGHT_KEY = "preview_height_dp"
 @Composable
 internal fun TimelineHost(store: EditorStore, ui: EditorUi, modifier: Modifier, compactDock: Boolean = false,
     obscuredBottom: Float = 0f, floatingCurve: Boolean = false) {
-    // Modo "Selecionar keyframes": o painel fecha para a timeline voltar alta,
-    // com as trilhas abertas e a barra de ações inteira.
+    // A seleção amplia a timeline. A ficha de efeito ativa continua acessível.
     val selectingKeys = store.keySelectMode
-    LaunchedEffect(selectingKeys) { if (selectingKeys) ui.panel = null }
+    LaunchedEffect(selectingKeys) { if (selectingKeys && !store.hasOpenTimelineEffectEditor) ui.panel = null }
     // Modo "Selecionar várias camadas": o painel fecha e a timeline fica inteira.
     val pickingLayers = store.layerSelectMode
     LaunchedEffect(pickingLayers) { if (pickingLayers) ui.panel = null }
@@ -816,6 +858,7 @@ internal fun TimelineHost(store: EditorStore, ui: EditorUi, modifier: Modifier, 
  * Com outro painel aberto só navega (A.01).
  */
 private fun onKeyframeTapped(store: EditorStore, ui: EditorUi, layer: Long, key: KeyframeRow) {
+    if (!store.canEditTimelineKeyframe(layer, key.property, key.effectIndex)) return
     if (store.primary != layer || store.editingSelection.size != 1) store.select(layer)
     val current = ui.panel
     // 0.3.1: keyframe de parâmetro de efeito abre o editor de curva (valor e

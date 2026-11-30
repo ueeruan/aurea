@@ -38,8 +38,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -394,7 +397,15 @@ internal fun EnvSection(
             Spacer(Modifier.width(10.dp))
             Text(title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, color = AureaColors.Text)))
-            if (on != null && onSwitch != null) AureaToggle(checked = on, onCheckedChange = onSwitch)
+            if (on != null && onSwitch != null) AureaToggle(
+                checked = on,
+                onCheckedChange = onSwitch,
+                modifier = Modifier.semantics {
+                    contentDescription = title
+                    role = Role.Switch
+                    toggleableState = ToggleableState(on)
+                },
+            )
         }
         if (open && on != false) Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
             if (hint != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {

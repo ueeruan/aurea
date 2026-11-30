@@ -51,7 +51,7 @@
 // compostos e as durações (EnginePsd.cpp, Engine::import_gif).
 #define STBI_ONLY_GIF
 #define STBI_FAILURE_USERMSG
-#include "stb_image.h"
+#include "../../third_party/stb/stb_image.h"
 
 #include "meshoptimizer.h"
 #include "ufbx.h"

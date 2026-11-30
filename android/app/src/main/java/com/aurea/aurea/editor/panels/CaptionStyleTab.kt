@@ -56,7 +56,7 @@ internal fun CaptionStyleTab(cap: CaptionsState, store: EditorStore, onSaved: ()
                 val motion = if (s.style == 5) 2 else if (s.highlight) 1 else 0
                 CapChips(listOf(stringResource(R.string.caption_star_cut), stringResource(R.string.pn_caption_style_highlight),
                     stringResource(R.string.edt_tp_pop)), motion, enabled = { target.lookEnabled }) { index ->
-                    target.update { it.copy(style = listOf(0, 2, 5)[index], highlight = index != 0) }
+                    target.update { it.copy(style = listOf(0, 2, 5)[index], motion = 0, highlight = index != 0) }
                 }
                 CapAction(stringResource(R.string.caption_star_impact), enabled = target.lookEnabled) { target.applyTemplate("comic") }
             }

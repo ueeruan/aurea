@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_area_deep_light">إضاءة المشهد</string>
+    <string name="fx_desc_area_deep_light">اضبط اتجاه الضوء ولونه وإضاءة الملء ودرجات ألوان الطبقة.</string>
+    <string name="fxdl_main">الضوء الرئيسي</string>
+    <string name="fxdl_diffusion">انتشار الضوء</string>
+    <string name="fxdl_fill">الملء</string>
+    <string name="fxdl_fill_color">لون ضوء الملء</string>
+    <string name="fxdl_use_depth">استخدم العمق المقدّر</string>
+    <string name="fxs_area_fill_light">ضوء الملء</string>
+</resources>

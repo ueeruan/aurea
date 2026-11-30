@@ -59,6 +59,7 @@ internal fun PluginManagerPane(
         // 0.3.4 plugins: lê o pacote primeiro; a folha de consentimento instala.
         if (uri != null) PluginRuntime.beginInstall(uri)
     }
+    val guideDownload = rememberPluginGuideDownload()
     LaunchedEffect(Unit) { store.refreshPluginsOffMain() }
     var removing by remember { mutableStateOf<PluginTexts.Plugin?>(null) }
     var help by remember { mutableStateOf(false) }
@@ -81,6 +82,7 @@ internal fun PluginManagerPane(
                 }
                 Text(".aureaplugin · .fs · .zip", style = AureaType.of(12f, color = AureaColors.Muted))
                 store.busyMessage?.let { Text(it, style = AureaType.of(12f, color = AureaColors.Muted)) }
+                PluginGuideDownloadButton(guideDownload, "plugins.downloadKit")
             }
         }
         item("plugins:safe-mode") {

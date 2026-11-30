@@ -222,6 +222,7 @@ struct TopBarView: View {
         case .layer3DFunctions: return AureaText.t("fn_tool_layer3d")
         case .textLayout: return AureaText.t("fn_text_layout")
         case .animation: return AureaText.t("panel_animacao")
+        case .motionSculpt: return AureaText.t("sculpt_title")
         }
     }
 
@@ -268,6 +269,10 @@ struct TopBarView: View {
                     var entries: [MenuEntry] = [
                         .item(AureaText.t(AureaMcpFlags.legacyChat ? "ai_open" : "mcp_title"), glyph: CupertinoGlyph.Sparkles,
                               tag: "editor.topbar.assistant") { model.pause(); model.assistantOpen = true },
+                        .item(AureaText.t("deep_light_title"),
+                              glyph: model.areaDeepLightLocked ? CupertinoGlyph.LockFill : CupertinoGlyph.Sparkles,
+                              sublabel: model.areaDeepLightLocked ? AureaText.t("deep_light_paid") : nil,
+                              tag: "editor.topbar.deepLight") { model.openAreaDeepLight(0) },
                     ]
                     let pluginEntries = plugins.editorMenuEntries()
                     if !pluginEntries.isEmpty {
@@ -439,6 +444,15 @@ struct TopBarView: View {
                              enabled: !row.locked && !intrinsic, keepOpen: true, tag: "layer.menu.3d") {
                 _ = model.engine.setLayer3D(!threeD, forLayer: row.id); refresh()
             })
+            if row.kind == 12 {
+                let preserve3D = model.engine.groupCameraPassThrough(row.id) == 1
+                out.append(.item(AureaText.t("la_group_camera"), glyph: CupertinoGlyph.Cube,
+                                 sublabel: AureaText.t("la_group_camera_hint"), checked: preserve3D,
+                                 enabled: !row.locked, keepOpen: true, tag: "layer.menu.group.preserve3d") {
+                    _ = model.engine.setGroupCameraPassThrough(!preserve3D, forLayer: row.id)
+                    refresh()
+                })
+            }
             out.append(.item(AureaText.t("editor_desfoque_movimento"), glyph: CupertinoGlyph.MotionBlur,
                              enabled: !row.locked, tag: "layer.menu.motionBlur") {
                 model.transformTab = 5

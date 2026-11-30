@@ -284,6 +284,20 @@ public:
     }
 };
 
+// AureaEnchance: a small convolutional network (a student of Real-ESRGAN
+// general-x4v3, tools/detail_reconstruction/distill_train.py) run as compute
+// passes: prepare -> one pass per 3x3 layer -> picture (2x or 1x). Feature maps
+// are rgba16f, 4 channels per tile of one packed texture. Tall frames go in
+// horizontal strips with a margin of one row per layer, so the intermediate
+// memory stays bounded; the frame graph reuses the strip textures.
+struct EnchanceLayer {
+    u32 gin, gout, first;   ///< input/output channel groups, first weight row (vec4)
+    bool prelu;
+};
+#include "AureaEnchanceNet.inl"
+
+constexpr u64 kEnchanceStripBytes = 48ull << 20;   // two feature textures per strip
+
 class AureaEnchance final : public Effect {
 public:
     const EffectInfo& info() const noexcept override {
@@ -297,51 +311,130 @@ public:
     f32 input_margin(const EffectEval&) const noexcept override { return 2.0f; }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_adaptive_detail_frag, work));
-        out.push_back(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_comp));
+        for (ShaderId id : {ShaderId::effects_aurea_enchance_prep_comp, ShaderId::effects_aurea_enchance_conv_comp,
+                            ShaderId::effects_aurea_enchance_out_comp})
+            out.push_back(PipelineKey::compute_shader(id));
     }
     void resolve_resources(EffectEval& e) const noexcept override {
         if (!e.resources) return;
-        static const Vec4 weights[] = {
-#include "AureaEnchanceWeights.inl"
-        };
-        static_assert(sizeof(weights) == 24 * 12 * sizeof(Vec4));
-        e.aux = e.resources->data_texture(0x41454e4348410001ull, weights, 24, 12);
+        static_assert(sizeof(kEnchanceWeights) == 256 * kEnchanceWeightRows * sizeof(Vec4));
+        e.aux = e.resources->data_texture(0x41454e4348410003ull, kEnchanceWeights, 256, kEnchanceWeightRows);
     }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
         if (!input.valid() || e.count == 0) return Errc::InvalidArgument;
         const f32 amount = std::clamp(finite_or(e.f(0), 100.0f) * 0.01f, 0.0f, 1.0f);
         out = input;
         if (amount == 0.0f) return OkStatus;
-        if (!ctx.shaders().supports_rgba16f_storage() || !e.aux.valid() ||
-            projected_scale(ctx, e, input) < 1.125f || detail_texture_limit(ctx, input) < 2.0f)
+        const auto prep = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_prep_comp));
+        const auto conv = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_conv_comp));
+        const auto pict = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_out_comp));
+        if (!ctx.shaders().supports_rgba16f_storage() || !e.aux.valid() || !prep.ok() || !conv.ok() || !pict.ok())
             return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
 
-        const auto pipeline = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_comp));
-        if (!pipeline.ok()) return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
+        // 2x only when the layer is shown larger than its pixels; otherwise the
+        // same-size restoration (a quarter of the output memory).
+        const bool enlarge = projected_scale(ctx, e, input) >= 1.125f && detail_texture_limit(ctx, input) >= 2.0f;
+        const u32 scale = enlarge ? 2u : 1u;
+        const EnchanceLayer* layers = enlarge ? kEnchance2x : kEnchance1x;
+        const u32 count = enlarge ? static_cast<u32>(std::size(kEnchance2x)) : static_cast<u32>(std::size(kEnchance1x));
+        const u32 W = input.width, H = input.height;
+        u32 groups = 1;
+        for (u32 i = 0; i < count; ++i) groups = std::max(groups, layers[i].gout);
+        const u32 maxTex = std::max(1u, ctx.max_texture_size());
+        if (W > maxTex) return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
+        const u32 columns = std::clamp(maxTex / W, 1u, groups);
+        const u32 rows = (groups + columns - 1) / columns;
+        // Strip height: the memory budget and the texture limit. A margin of one
+        // row per layer on each side keeps every kept row exact.
+        const u32 margin = count + 1;
+        const u64 rowBytes = static_cast<u64>(W) * columns * rows * 8 * 2;
+        u32 stripRows = static_cast<u32>(std::min<u64>(std::max<u64>(kEnchanceStripBytes / std::max<u64>(rowBytes, 1), 64), H));
+        stripRows = std::min(stripRows, maxTex / rows);
+        if (stripRows < H && stripRows <= 2 * margin + 8)
+            return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
+        const u32 keep = stripRows < H ? stripRows - 2 * margin : H;
 
         TextureDesc desc;
-        desc.width = input.width * 2;
-        desc.height = input.height * 2;
+        desc.width = W * scale;
+        desc.height = H * scale;
         desc.format = SurfaceFormat::RGBA16F;
         desc.sampled = true;
         desc.storage = true;
         const FGTexture result = ctx.graph().create_texture("aurea-enchance", desc);
-        const auto sourceSampler = ctx.shaders().sampler(CommonSampler::LinearBorder);
-        const auto filterSampler = ctx.shaders().sampler(CommonSampler::NearestClamp);
-        const u32 groupsX = (input.width + 7) / 8, groupsY = (input.height + 7) / 8;
-        const u32 pass = ctx.graph().add_compute_pass("aurea-enchance", PassStage::Effects,
-            [pipe = *pipeline, source = input.texture, table = e.aux, result, sourceSampler, filterSampler,
-             groupsX, groupsY, amount](PassContext& pc) {
-                const Vec4 params{amount, 0, 0, 0};
-                pc.cmds.bind_pipeline(pipe);
-                pc.cmds.bind_texture(0, pc.texture(source), sourceSampler);
-                pc.cmds.bind_texture(1, table, filterSampler);
-                pc.cmds.bind_storage_image(0, pc.texture(result));
-                pc.cmds.set_uniforms(&params, sizeof(params));
-                pc.cmds.dispatch(groupsX, groupsY, 1);
-            });
-        ctx.graph().read(pass, input.texture);
-        ctx.graph().write_storage(pass, result);
+        const auto border = ctx.shaders().sampler(CommonSampler::LinearBorder);
+        const auto nearest = ctx.shaders().sampler(CommonSampler::NearestClamp);
+        const TextureHandle table = e.aux;
+
+        for (u32 y0 = 0; y0 < H; y0 += keep) {
+            const u32 top = y0 > margin ? y0 - margin : 0;
+            const u32 bottom = std::min(H, y0 + keep + margin);
+            const u32 sh = bottom - top;
+            const u32 gx = (W + 7) / 8, gy = (sh + 7) / 8;
+            TextureDesc fd;
+            fd.width = W;
+            fd.height = sh;
+            fd.format = SurfaceFormat::RGBA16F;
+            fd.sampled = true;
+            fd.storage = true;
+            const FGTexture prepared = ctx.graph().create_texture("aurea-enchance-prep", fd);
+            {
+                struct { i32 region[4]; } u{{static_cast<i32>(top), static_cast<i32>(sh), 0, 0}};
+                const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-prep", PassStage::Effects,
+                    [pipe = *prep, source = input.texture, prepared, border, u, gx, gy](PassContext& pc) {
+                        pc.cmds.bind_pipeline(pipe);
+                        pc.cmds.bind_texture(0, pc.texture(source), border);
+                        pc.cmds.bind_storage_image(0, pc.texture(prepared));
+                        pc.cmds.set_uniforms(&u, sizeof(u));
+                        pc.cmds.dispatch(gx, gy, 1);
+                    });
+                ctx.graph().read(pass, input.texture);
+                ctx.graph().write_storage(pass, prepared);
+            }
+            TextureDesc md = fd;
+            md.width = W * columns;
+            md.height = sh * rows;
+            FGTexture current = prepared;
+            u32 currentColumns = 1;
+            for (u32 li = 0; li < count; ++li) {
+                const EnchanceLayer& L = layers[li];
+                const FGTexture next = ctx.graph().create_texture("aurea-enchance-camada", md);
+                struct { i32 dims[4]; i32 grid[4]; } u{
+                    {static_cast<i32>(W), static_cast<i32>(sh), static_cast<i32>(L.gin), static_cast<i32>(L.gout)},
+                    {static_cast<i32>(currentColumns), static_cast<i32>(columns), static_cast<i32>(L.first), L.prelu ? 1 : 0}};
+                const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-camada", PassStage::Effects,
+                    [pipe = *conv, current, next, table, nearest, u, gx, gy, groupsZ = L.gout](PassContext& pc) {
+                        pc.cmds.bind_pipeline(pipe);
+                        pc.cmds.bind_texture(0, pc.texture(current), nearest);
+                        pc.cmds.bind_texture(1, table, nearest);
+                        pc.cmds.bind_storage_image(0, pc.texture(next));
+                        pc.cmds.set_uniforms(&u, sizeof(u));
+                        pc.cmds.dispatch(gx, gy, groupsZ);
+                    });
+                ctx.graph().read(pass, current);
+                ctx.graph().write_storage(pass, next);
+                current = next;
+                currentColumns = columns;
+            }
+            struct { i32 dims[4]; i32 region[4]; Vec4 settings; } u{
+                {static_cast<i32>(W), static_cast<i32>(sh), static_cast<i32>(columns), static_cast<i32>(scale)},
+                {static_cast<i32>(top), static_cast<i32>(y0 - top), static_cast<i32>(std::min(H, y0 + keep) - top),
+                 static_cast<i32>(H)},
+                Vec4{amount, 0, 0, 0}};
+            const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-imagem", PassStage::Effects,
+                [pipe = *pict, current, prepared, source = input.texture, result, nearest, border, u, gx, gy](PassContext& pc) {
+                    pc.cmds.bind_pipeline(pipe);
+                    pc.cmds.bind_texture(0, pc.texture(current), nearest);
+                    pc.cmds.bind_texture(1, pc.texture(prepared), nearest);
+                    pc.cmds.bind_texture(2, pc.texture(source), border);
+                    pc.cmds.bind_storage_image(0, pc.texture(result));
+                    pc.cmds.set_uniforms(&u, sizeof(u));
+                    pc.cmds.dispatch(gx, gy, 1);
+                });
+            ctx.graph().read(pass, current);
+            ctx.graph().read(pass, prepared);
+            ctx.graph().read(pass, input.texture);
+            ctx.graph().write_storage(pass, result);
+        }
         out.texture = result;
         out.width = desc.width;
         out.height = desc.height;

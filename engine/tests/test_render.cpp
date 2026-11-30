@@ -141,7 +141,7 @@ AUREA_TEST(PreviewRefill, SeekHoldsAreBoundedAndRecoverOnDecodeAndProjectChange)
     PreviewRefill refill;
     AUREA_CHECK(!refill.hold(true, false, 100)); // initial frame, no previous picture
     AUREA_CHECK(refill.hold(true, true, 1000));
-    AUREA_CHECK(refill.hold(true, true, 200001000)); // rapid seeks do not restart timeout
+    AUREA_CHECK(refill.hold(true, true, 200001000)); // retrying the same target retains its deadline
     AUREA_CHECK(!refill.hold(true, true, 250001000));
     AUREA_CHECK(!refill.hold(true, true, 900001000)); // failed source cannot freeze forever
     AUREA_CHECK(!refill.hold(false, true, 900002000)); // decoded picture releases hold
@@ -153,6 +153,12 @@ AUREA_TEST(PreviewRefill, SeekHoldsAreBoundedAndRecoverOnDecodeAndProjectChange)
     AUREA_CHECK(refill.hold(true, true, 2000000000, transition));
     AUREA_CHECK(refill.hold(true, true, 2000000000 + transition - 1, transition));
     AUREA_CHECK(!refill.hold(true, true, 2000000000 + transition, transition));
+    const u64 firstSeek = 2000000000 + transition;
+    AUREA_CHECK(refill.hold(true, true, firstSeek, transition, 1));
+    AUREA_CHECK(refill.hold(true, true, firstSeek + transition - 1, transition, 1));
+    const u64 secondSeek = firstSeek + transition;
+    AUREA_CHECK(refill.hold(true, true, secondSeek, transition, 2));
+    AUREA_CHECK(!refill.hold(true, true, secondSeek + transition, transition, 2));
 }
 
 AUREA_TEST(CameraShake, ContinuousSeededMotionWorksInBothTimeDirections) {
@@ -1967,6 +1973,99 @@ AUREA_TEST(PrecompInstances, NamespaceTracksTheEntireInstancePathAndStaysStableA
     }
 }
 
+AUREA_TEST(PrecompInstances, Preserve3DUsesTheParentDepthPassAcrossDifferentCanvases) {
+    RenderFixture f;
+    auto built = scene3d::build_shape3d(scene3d::default_shape3d(scene3d::Shape3DKind::Cube));
+    AUREA_CHECK(built.ok());
+    if (!built.ok()) return;
+    built.asset->shapeParts = false;
+    std::shared_ptr<const scene3d::SceneAsset> model(std::move(built.asset));
+    f.renderer.set_model_lookup([](void* context, AssetId) {
+        return *static_cast<std::shared_ptr<const scene3d::SceneAsset>*>(context);
+    }, &model);
+    Asset asset; asset.kind = AssetKind::Model3D;
+    const auto assetId = f.project.add_asset(std::move(asset));
+    auto& timeline = f.project.timeline();
+    const auto childId = timeline.create_composition("portrait", 720, 1080, 30);
+    f.comp = timeline.composition(timeline.root());
+    auto* child = timeline.composition(childId);
+    const auto addCube = [&](Composition& comp, Vec3 position) {
+        const auto id = comp.add_layer(LayerKind::Model3D, "cube");
+        auto* layer = comp.layer(id);
+        layer->model.scene = assetId;
+        layer->model.unitScale = 100.f;
+        layer->threeD = true;
+        layer->transform.position = position;
+    };
+    addCube(*f.comp, {600, 540, -120});
+    addCube(*child, {360, 540, 0});
+    const auto insidePlane = child->add_layer(LayerKind::Shape, "plain 3D shape");
+    auto* shape = child->layer(insidePlane);
+    shape->shape.bounds = {0, 0, 80, 80};
+    shape->threeD = true;
+    shape->transform.position = {360, 540, 20};
+    const auto group = f.comp->add_layer(LayerKind::Composition, "portrait group");
+    auto* layer = f.comp->layer(group);
+    layer->nested.composition = childId;
+    layer->transform.anchor = {360, 540, 0};
+    layer->transform.position = {600, 540, 50};
+    FrameSnapshot flat;
+    f.prepare(flat, FrameIndex{5});
+    AUREA_CHECK_EQ(flat.nested.size(), 1u);
+
+    layer->nested.cameraPassThrough = true;
+    FrameSnapshot preserve;
+    f.prepare(preserve, FrameIndex{5});
+    AUREA_CHECK(preserve.nested.empty());
+    AUREA_CHECK_EQ(preserve.scenes.size(), 1u);
+    if (preserve.scenes.size() != 1) return;
+    const auto& instances = preserve.scenes.front().instances;
+    AUREA_CHECK_EQ(instances.size(), 2u);
+    if (instances.size() != 2) return;
+    AUREA_CHECK_NEAR(instances[1].world.col[3].x, instances[0].world.col[3].x, .001f);
+    AUREA_CHECK_NEAR(instances[1].world.col[3].z - instances[0].world.col[3].z, 170.f, .001f);
+    const auto& planes = preserve.scenes.front().planeLayers;
+    AUREA_CHECK_EQ(planes.size(), 1u);
+    if (!planes.empty()) {
+        const auto& plane = preserve.layers[planes.front()];
+        AUREA_CHECK_EQ(plane.planeGroup, 0);
+        AUREA_CHECK_NEAR(plane.worldFromLayer.col[3].z, 70.f, .001f);
+    }
+    RenderSettings exportSettings;
+    exportSettings.finalQuality = true;
+    FrameSnapshot exported;
+    f.renderer.prepare(*f.comp, f.project, FrameIndex{5}, nullptr, nullptr, nullptr,
+        exportSettings, 2, 0, DecodeMode::Still, 1.0f, exported);
+    AUREA_CHECK(exported.nested.empty());
+    AUREA_CHECK_EQ(exported.scenes.size(), 1u);
+    if (exported.scenes.size() == 1) AUREA_CHECK_EQ(exported.scenes.front().instances.size(), 2u);
+}
+
+AUREA_TEST(PrecompInstances, Preserve3DLeavesAnOrdinary2DGroupTransformIntact) {
+    RenderFixture f;
+    const auto childId = f.project.timeline().create_composition("inside", 720, 1080, 30);
+    f.comp = f.project.timeline().composition(f.project.timeline().root());
+    auto* child = f.project.timeline().composition(childId);
+    child->add_layer(LayerKind::Shape, "shape");
+    const auto group = f.comp->add_layer(LayerKind::Composition, "inside");
+    auto* layer = f.comp->layer(group);
+    layer->nested.composition = childId;
+    layer->transform.position = {230, 480, 0};
+    FrameSnapshot flat;
+    f.prepare(flat);
+    layer->nested.cameraPassThrough = true;
+    FrameSnapshot preserve;
+    f.prepare(preserve);
+    AUREA_CHECK_EQ(flat.nested.size(), 1u);
+    AUREA_CHECK_EQ(preserve.nested.size(), 1u);
+    AUREA_CHECK_EQ(flat.layers.size(), preserve.layers.size());
+    if (!flat.layers.empty() && !preserve.layers.empty()) {
+        const auto& a = flat.layers.front().compFromLayer;
+        const auto& b = preserve.layers.front().compFromLayer;
+        for (u32 column = 0; column < 4; ++column) AUREA_CHECK(a.col[column] == b.col[column]);
+    }
+}
+
 AUREA_TEST(SceneCuts, EndedOuterCameraReleasesThePrecompositionCamera) {
     RenderFixture f;
     const auto childId = f.project.timeline().create_composition("inside", 1920, 1080, 30);
@@ -3012,6 +3111,70 @@ AUREA_TEST(Compositor, TransformEffectAtTheEndAddsNoPass) {
 // backbuffer. É a sequência que, errada, deixa o vídeo preto na tela e
 // invisível em todo teste que lê a composição de volta.
 // -----------------------------------------------------------------------------
+AUREA_TEST(VideoPreview, PlaybackPresentsTheCurrentFrameWhileInterpolationWaitsForItsNeighbor) {
+    RenderFixture f;
+    test::SyntheticConfig config;
+    config.width = 64; config.height = 36;
+    test::SyntheticFactory factory(config);
+    MediaManager media;
+    media.set_factory(&factory);
+    Asset asset;
+    asset.kind = AssetKind::Video;
+    asset.sourcePath = "synthetic-retime";
+    asset.duration = FrameIndex{config.frameCount};
+    asset.video.width = config.width;
+    asset.video.height = config.height;
+    asset.video.fps = config.fps;
+    const AssetId aid = f.project.add_asset(std::move(asset));
+    const LayerId id = f.comp->add_layer(LayerKind::Video, "retime");
+    Layer& layer = *f.comp->layer(id);
+    layer.source = aid;
+    layer.end = FrameIndex{30};
+    auto flow = make_effect(f.effects, effect_keys::kFlowRetime, 0);
+    AUREA_CHECK(flow.params.size() >= 2);
+    if (flow.params.size() < 2) return;
+    flow.params[0].constant = ParamValue::scalar(50.0f);
+    flow.params[1].constant = ParamValue::scalar(1.0f);
+    layer.effects.push_back(std::move(flow));
+    VideoSource* source = nullptr;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!(source = media.source_for(id, aid, *f.project.asset(aid), 1)) &&
+           std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    AUREA_CHECK(source != nullptr);
+    if (!source) return;
+    source->stop(); // The test controls exactly when each sample reaches the cache.
+    test::SyntheticDecoder decoder(config);
+    const auto insert = [&] {
+        FrameRef frame;
+        i64 pts = 0;
+        bool eos = false;
+        AUREA_CHECK(decoder.next_frame(0, frame, pts, eos).ok() && frame);
+        if (frame) (void)source->cache().insert(std::move(frame));
+    };
+    insert();
+    RenderSettings settings;
+    FrameSnapshot snap;
+    const auto prepare = [&] {
+        f.renderer.prepare(*f.comp, f.project, FrameIndex{1}, &media, nullptr, nullptr, settings,
+                           1, 1, DecodeMode::Playback, 1.0f, snap);
+    };
+    settings.previewPlaying = true;
+    prepare();
+    AUREA_CHECK_EQ(snap.layers.size(), usize{1});
+    if (snap.layers.empty()) return;
+    AUREA_CHECK(snap.layers[0].source.frameExact && !snap.layers[0].source.frameB);
+    AUREA_CHECK_EQ(snap.staleVideoFrames, 0u);
+    AUREA_CHECK(f.renderer.take_incomplete());
+    settings.previewPlaying = false;
+    prepare();
+    AUREA_CHECK_EQ(snap.staleVideoFrames, 1u);
+    insert();
+    prepare();
+    AUREA_CHECK(snap.layers[0].source.frameExact && snap.layers[0].source.frameB);
+    AUREA_CHECK_EQ(snap.staleVideoFrames, 0u);
+}
+
 AUREA_TEST(Compositor, OutputPassReadsTheCompositionWithPhoneSettings) {
     RenderFixture f;
     f.backend.surfaceWidth = 2400;                             // backbuffer físico em paisagem

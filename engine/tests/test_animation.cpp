@@ -550,7 +550,7 @@ AUREA_TEST(Easing, MirrorIsExactForParametricCurves) {
 // volta, Onda, Aleatório). Todas partem de 0 e pousam EXATAMENTE em 1.
 AUREA_TEST(Easing, CycleCurvesStartAtZeroLandOnOneAndRespectTheirParameters) {
     const Interpolation kinds[] = {Interpolation::Steps, Interpolation::Repeat, Interpolation::PingPong,
-                                   Interpolation::Wave, Interpolation::Random};
+                                   Interpolation::Wave, Interpolation::Random, Interpolation::Cyclic};
     for (Interpolation k : kinds) {
         for (f32 a : {0.0f, 0.3f, 1.0f}) {
             AUREA_CHECK(apply_easing(k, 0.0f, a, 0.5f, 0.2f, kEaseParamMarker) == 0.0f);
@@ -571,6 +571,11 @@ AUREA_TEST(Easing, CycleCurvesStartAtZeroLandOnOneAndRespectTheirParameters) {
     AUREA_CHECK_NEAR(apply_easing(Interpolation::PingPong, 2.0f / 3.0f, 1.0f / 8.0f, 0.0f, 0.0f, kEaseParamMarker), 0.0f, 1e-4f);
     // Onda sem amplitude = linear.
     AUREA_CHECK_NEAR(apply_easing(Interpolation::Wave, 0.37f, 0.5f, 0.0f, 0.0f, kEaseParamMarker), 0.37f, 1e-6f);
+    const auto cyclic = [](f32 t) { return apply_easing(Interpolation::Cyclic, t, 1.f / 8.f, 0, 0, kEaseParamMarker); };
+    AUREA_CHECK_NEAR(cyclic(1.f / 3.f), 1.f, 1e-6f);
+    AUREA_CHECK_NEAR(cyclic(2.f / 3.f), 0.f, 1e-6f);
+    AUREA_CHECK_NEAR(cyclic(1.f / 3.f - 0.001f), cyclic(1.f / 3.f + 0.001f), 1e-6f);
+    AUREA_CHECK(cyclic(0.001f) < 0.0001f);
     // Aleatório: determinístico, dentro de [0,1], e a semente muda o desenho.
     const f32 r1 = apply_easing(Interpolation::Random, 0.4f, 0.2f, 0.0f, 0.1f, kEaseParamMarker);
     AUREA_CHECK(r1 == apply_easing(Interpolation::Random, 0.4f, 0.2f, 0.0f, 0.1f, kEaseParamMarker));
@@ -583,6 +588,61 @@ AUREA_TEST(Easing, CycleCurvesStartAtZeroLandOnOneAndRespectTheirParameters) {
     // O espelho por parâmetro continua só nas curvas de mola/repique.
     Keyframe k; k.interp = Interpolation::Repeat; k.by2 = kEaseParamMarker;
     AUREA_CHECK(!mirror_parametric_ease(k));
+}
+
+AUREA_TEST(Easing, RepeatKeepsLegacyLinearCyclesAndExactBoundaries) {
+    const auto repeat = [](f32 t, f32 count, f32 in, f32 out, f32 marker = kEaseParamMarker) {
+        return apply_easing(Interpolation::Repeat, t, count, in, out, marker);
+    };
+    for (int count = 1; count <= 16; ++count) {
+        for (int i = 1; i < 64; ++i) {
+            const f32 progress = i / 64.0f;
+            const f32 p = progress * static_cast<f32>(count);
+            AUREA_CHECK_EQ(repeat(progress, (count - 1) / 15.0f, 0.0f, 0.0f), p - std::floor(p));
+            const f32 legacy = progress * 3.0f;
+            AUREA_CHECK_EQ(repeat(progress, 1.0f, 0.7f, 0.9f, 1.0f), legacy - std::floor(legacy));
+        }
+    }
+    constexpr f32 fourCycles = 3.0f / 15.0f;
+    for (f32 progress : {0.0f, 0.25f, 0.5f, 0.75f})
+        AUREA_CHECK_EQ(repeat(progress, fourCycles, 1.0f, 1.0f), 0.0f);
+    AUREA_CHECK_EQ(repeat(1.0f, fourCycles, 1.0f, 1.0f), 1.0f);
+    AUREA_CHECK(repeat(0.249f, fourCycles, 1.0f, 1.0f) > 0.99f);
+    AUREA_CHECK(repeat(0.251f, fourCycles, 1.0f, 1.0f) < 0.01f);
+}
+
+AUREA_TEST(Easing, RepeatSmoothsEachCycleWithIndependentMonotoneEndpoints) {
+    const auto repeat = [](f32 phase, f32 in, f32 out) {
+        return apply_easing(Interpolation::Repeat, phase, 0.0f, in, out, kEaseParamMarker);
+    };
+    AUREA_CHECK_EQ(repeat(0.25f, 1.0f, 0.0f), 0.109375f);
+    AUREA_CHECK_EQ(repeat(0.25f, 0.0f, 1.0f), 0.296875f);
+    AUREA_CHECK_EQ(repeat(0.25f, 1.0f, 1.0f), 0.15625f);
+    AUREA_CHECK_EQ(repeat(0.25f, 2.0f, -1.0f), 0.109375f);
+    for (f32 in : {0.0f, 0.3f, 1.0f}) {
+        for (f32 out : {0.0f, 0.7f, 1.0f}) {
+            constexpr f32 delta = 1.0f / 1024.0f;
+            AUREA_CHECK_NEAR(repeat(delta, in, out) / delta, 1.0f - in, 0.004f);
+            AUREA_CHECK_NEAR((1.0f - repeat(1.0f - delta, in, out)) / delta, 1.0f - out, 0.004f);
+            f32 previous = 0.0f;
+            for (int i = 1; i <= 64; ++i) {
+                const f32 current = repeat(i / 64.0f, in, out);
+                AUREA_CHECK(current >= previous && current <= 1.0f);
+                previous = current;
+            }
+        }
+    }
+}
+
+AUREA_TEST(Track, RepeatUsesTheSameEaseAfterEveryReset) {
+    Track track;
+    track.set(FrameIndex{10}, 20.0f);
+    track.set(FrameIndex{42}, 60.0f);
+    track.set_interpolation(FrameIndex{10}, Interpolation::Repeat, 1.0f / 15.0f, 1.0f, 0.0f, kEaseParamMarker);
+    AUREA_CHECK_EQ(track.sample(FrameIndex{14}), 24.375f);
+    AUREA_CHECK_EQ(track.sample(FrameIndex{26}), 20.0f);
+    AUREA_CHECK_EQ(track.sample(FrameIndex{30}), 24.375f);
+    AUREA_CHECK_EQ(track.sample(FrameIndex{42}), 60.0f);
 }
 
 // 0.4.6: texto dinâmico — contador e timecode a cada quadro.

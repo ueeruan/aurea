@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="beta_migration_title">Migración de Aurea Beta</string>
+    <string name="beta_migration_notice">Tienes un único plazo de 10 minutos para editar y guardar los proyectos de este dispositivo. Empieza al pulsar el botón y continúa si cierras la app.</string>
+    <string name="beta_migration_start">Iniciar 10 minutos</string>
+    <string name="beta_migration_expired">El plazo de edición ha terminado. Aún puedes guardar una copia de todos los proyectos de este dispositivo.</string>
+    <string name="beta_migration_time_left">Tiempo para editar · %1$s</string>
+    <string name="beta_migration_open_store">Abrir tienda oficial</string>
+    <string name="beta_migration_restore_hint">Guarda una copia de seguridad y abre Ajustes → Proyectos → Restaurar copia de proyectos en Aurea oficial.</string>
+    <string name="beta_migration_start_failed">No se pudo iniciar el plazo. Inténtalo de nuevo o guarda una copia de seguridad de los proyectos.</string>
+</resources>

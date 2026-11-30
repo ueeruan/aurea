@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,6 +49,7 @@ import com.aurea.aurea.R
 import com.aurea.aurea.captions.CaptionLook
 import com.aurea.aurea.captions.CaptionLookTarget
 import com.aurea.aurea.captions.CaptionPreview
+import com.aurea.aurea.captions.CaptionTemplateItem
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
@@ -61,7 +63,15 @@ internal val CaptionTemplateNames = mapOf(
     "gold" to R.string.cap046_tpl_gold, "bubble" to R.string.cap046_tpl_bubble, "mint" to R.string.cap046_tpl_mint,
     "comic" to R.string.cap046_tpl_comic, "tag" to R.string.cap046_tpl_tag, "minimal" to R.string.cap046_tpl_minimal,
     "news" to R.string.cap053_tpl_news, "cinema" to R.string.cap053_tpl_cinema,
+    "signal" to R.string.cap_auto_tpl_signal, "paper" to R.string.cap_auto_tpl_paper,
+    "midnight" to R.string.cap_auto_tpl_midnight, "impact" to R.string.cap_auto_tpl_impact,
+    "rose_karaoke" to R.string.cap_auto_tpl_rose_karaoke, "editorial" to R.string.cap_auto_tpl_editorial,
 )
+
+@Composable
+internal fun captionTemplateName(template: CaptionTemplateItem): String =
+    CaptionTemplateNames[template.id]?.let { stringResource(it) }
+        ?: template.name.ifBlank { stringResource(R.string.panel_estilo) }
 
 /** Paleta rápida (sRGB) e o nome de cada cor para o leitor de tela. */
 private val Swatches = listOf(
@@ -80,18 +90,45 @@ private fun same(a: FloatArray, hex: Int) = (0..2).all { kotlin.math.abs(a[it] -
  * preenchimento, contorno, fundo, sombra/brilho, cor do destaque no "a").
  */
 @Composable
-internal fun CaptionSample(p: CaptionPreview, text: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
+internal fun CaptionSample(
+    p: CaptionPreview, text: String, fontSize: TextUnit, modifier: Modifier = Modifier,
+    activeWord: Int? = null, cumulative: Boolean = false, visibleCharacters: Int? = null,
+    wordScale: Float = 1f,
+) {
     val shown = if (p.uppercase) text.uppercase() else text
     val fill = p.fill.color()
     val accent = if (p.highlight) p.highlightColor.color() else fill
     // Destaque na última palavra (ou na última letra, se for uma palavra só).
     val split = shown.lastIndexOf(' ').let { if (it > 0) it + 1 else (shown.length - 1).coerceAtLeast(0) }
-    val annotated = buildAnnotatedString {
-        append(shown.substring(0, split))
-        withStyle(SpanStyle(color = accent)) { append(shown.substring(split)) }
+    fun annotated(stroking: Boolean) = buildAnnotatedString {
+        if (activeWord == null) {
+            append(shown.substring(0, split))
+            withStyle(SpanStyle(color = if (stroking) p.stroke.color() else accent)) { append(shown.substring(split)) }
+        } else {
+            var offset = 0
+            shown.split(' ').forEachIndexed { index, word ->
+                if (index > 0) { append(' '); ++offset }
+                val count = (visibleCharacters?.minus(offset) ?: word.length).coerceIn(0, word.length)
+                val wordColor = when {
+                    stroking -> p.stroke.color()
+                    index == activeWord || cumulative && index <= activeWord -> accent
+                    else -> fill
+                }
+                val size = if (index == activeWord) (fontSize.value * wordScale).sp else fontSize
+                withStyle(SpanStyle(color = wordColor, fontSize = size)) { append(word.substring(0, count)) }
+                withStyle(SpanStyle(color = Color.Transparent, fontSize = size, shadow = Shadow.None)) { append(word.substring(count)) }
+                offset += word.length
+            }
+        }
+    }
+    val family = when (p.fontFamily) {
+        "serif" -> FontFamily.Serif
+        "monospace" -> FontFamily.Monospace
+        else -> null
     }
     val base = TextStyle(
-        fontSize = fontSize, fontWeight = FontWeight(p.weight.coerceIn(100, 1000)),
+        fontSize = fontSize, lineHeight = (fontSize.value * 1.1f).sp, fontWeight = FontWeight(p.weight.coerceIn(100, 1000)),
+        fontFamily = family,
         fontStyle = if (p.italic) FontStyle.Italic else FontStyle.Normal, textAlign = TextAlign.Center,
     )
     val px = fontSize.value
@@ -107,9 +144,9 @@ internal fun CaptionSample(p: CaptionPreview, text: String, fontSize: TextUnit, 
         contentAlignment = Alignment.Center,
     ) {
         if (p.strokeFrac > 0.001f) {
-            Text(shown, style = base.copy(color = p.stroke.color(), drawStyle = Stroke(width = px * p.strokeFrac * 2f)), maxLines = 1)
+            Text(annotated(stroking = true), style = base.copy(color = p.stroke.color(), drawStyle = Stroke(width = px * p.strokeFrac * 2f)), maxLines = 1)
         }
-        Text(annotated, style = base.copy(color = fill, shadow = shadow), maxLines = 1)
+        Text(annotated(stroking = false), style = base.copy(color = fill, shadow = shadow), maxLines = 1)
     }
 }
 
@@ -124,7 +161,7 @@ internal fun CaptionTemplateRow(cap: CaptionLookTarget) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         cap.templates.forEach { t ->
-            val name = stringResource(CaptionTemplateNames[t.id] ?: R.string.panel_estilo)
+            val name = captionTemplateName(t)
             val on = cap.templateId == t.id
             Column(
                 Modifier.width(92.dp).clip(RoundedCornerShape(10.dp))

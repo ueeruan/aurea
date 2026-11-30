@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="beta_migration_title">Move from Aurea Beta</string>
+    <string name="beta_migration_notice">You have a one-time, 10-minute window to edit and save projects on this device. The timer starts when you tap the button and keeps running if you close the app.</string>
+    <string name="beta_migration_start">Start 10 minutes</string>
+    <string name="beta_migration_expired">The editing window has ended. You can still back up all projects on this device.</string>
+    <string name="beta_migration_time_left">Editing time left · %1$s</string>
+    <string name="beta_migration_open_store">Open official store</string>
+    <string name="beta_migration_restore_hint">Save a backup, then open Settings → Projects → Restore project backup in the official Aurea app.</string>
+    <string name="beta_migration_start_failed">The timer could not start. Try again or back up your projects.</string>
+</resources>

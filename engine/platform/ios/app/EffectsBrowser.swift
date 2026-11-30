@@ -210,7 +210,7 @@ enum FxEffectTool: CaseIterable {
     // Par do EffectTool do Android (mesmas chaves, mesma ordem).
     case animation, tracking, preciseCut, puppet, rigMocap, shapeOperators, layer3D, layerOptions
     /// F4: espaçamento, caixa, texto no caminho e texto dinâmico (só texto).
-    case textLayout
+    case textLayout, areaDeepLight
     /// Chave falsa e estável: o `typeId` é o FNV dela, como o de um efeito.
     var key: String {
         switch self {
@@ -226,6 +226,7 @@ enum FxEffectTool: CaseIterable {
         case .layer3D: return "aurea.tool.layer_3d"
         case .layerOptions: return "aurea.tool.layer_options"
         case .textLayout: return "aurea.tool.text_layout"
+        case .areaDeepLight: return "aurea.tool.area_deep_light"
         }
     }
     /// A categoria que manda a entrada para o grupo certo.
@@ -253,6 +254,7 @@ enum FxEffectTool: CaseIterable {
         case .layer3D: return "3d camada 3d layer 3d profundidade depth osso bone objeto 3d object luzes lights camera grupo 3д त्रिविम ثلاثي"
         case .layerOptions: return "camada layer ajuste adjustment guia guide transparencia transparency shy timida linha magnetica magnetic qualidade quality слой परत طبقة lapisan"
         case .textLayout: return "layout texto text espacamento spacing entrelinha leading letras tracking caixa box paragrafo caminho path dinamico dynamic contador counter макет लेआउट تخطيط tata letak"
+        case .areaDeepLight: return "area deep light luz iluminação relight depth profundidade fundo background subject separar cena scene"
         }
     }
     /// A chave do rótulo (o mesmo `R.string` do Android).
@@ -270,6 +272,7 @@ enum FxEffectTool: CaseIterable {
         case .layer3D: return "fn_tool_layer3d"
         case .layerOptions: return "fn_tool_layer_options"
         case .textLayout: return "fn_text_layout"
+        case .areaDeepLight: return "deep_light_title"
         }
     }
     var label: String { AureaText.t(labelKey) }
@@ -287,6 +290,7 @@ enum FxEffectTool: CaseIterable {
         case .layer3D: return CupertinoGlyph.Cube
         case .layerOptions: return CupertinoGlyph.SliderHorizontal3
         case .textLayout: return CupertinoGlyph.DocText
+        case .areaDeepLight: return CupertinoGlyph.Sparkles
         }
     }
     /// O painel de sempre de cada ferramenta.
@@ -304,6 +308,7 @@ enum FxEffectTool: CaseIterable {
         case .layer3D: return .layer3DFunctions
         case .layerOptions: return .layerOptions
         case .textLayout: return .textLayout
+        case .areaDeepLight: return .effects
         }
     }
 }
@@ -326,6 +331,7 @@ func fxPickableTools(layerKind: UInt32, vector: Bool = false, importedModel: Boo
         case .shapeOperators: return layerKind == 5 && vector
         case .animation, .layer3D: return layerKind != 3 && layerKind != 0
         case .textLayout: return layerKind == 4
+        case .areaDeepLight: return layerKind == 1 || layerKind == 2 || layerKind == 12
         }
     }
 }
@@ -364,6 +370,7 @@ func fxPickerEntryEnglishName(_ entry: EffectCatalogItem) -> String {
 @MainActor
 func fxOpenEffectTool(_ tool: FxEffectTool, in model: AureaModel) {
     switch tool {
+    case .areaDeepLight: model.openAreaDeepLight(model.primarySelection ?? 0); return
     case .mask: model.addMaskTool()
     case .cameraTrack, .tracking:
         guard let layer = model.selectedLayer, layer.kind == 1, !layer.locked else { return }
@@ -1184,6 +1191,11 @@ struct EffectAddSheet: View {
         let tool = fxEffectToolOf(entry.typeId)
         let variant = tool == nil ? preset : -1
         prefs.addRecent(FxEffectRef(entry.typeId, preset: variant))
+        if tool == .areaDeepLight {
+            model.openAreaDeepLight(model.primarySelection ?? 0, afterCatalog: true)
+            close()
+            return
+        }
         close()
         if let tool { request.onTool?(tool); return }
         if let pickVariant = request.onPickVariant { pickVariant(entry, variant) }
@@ -2387,6 +2399,7 @@ struct PluginManagerView: View {
                         .frame(maxWidth: .infinity, minHeight: 46).background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 12))
                 }.buttonStyle(.plain).disabled(model.importingMedia).accessibilityIdentifier("plugins.install")
                 Text(verbatim: ".aureaplugin · .fs · .zip").font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                PluginPackDownloadButton(tag: "plugins.downloadKit")
                 if model.importingMedia { Text(model.operationMessage).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted) }
                 PluginSafeModeView()
                 shortcuts(width: max(0, width - 32))

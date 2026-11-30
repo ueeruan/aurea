@@ -374,7 +374,7 @@ struct HyperLockedSheet: View {
     var body: some View {
         let r = flow.recipe
         let enchance = r.upscaleMode == .enchance
-        let factors = enchance ? [1, 2] : HyperRecipe.upscaleFactors
+        let factors = enchance ? [1, 0, 2] : HyperRecipe.upscaleFactors
         VStack(alignment: .leading, spacing: 0) {
             section(enchance ? "hyper_preset_enchance" : "hyper_adjust_upscale")
             chips(factors.map { factor in
@@ -394,7 +394,7 @@ struct HyperLockedSheet: View {
                           selected: r.upscaleMode.rawValue, id: "hyper.ajuste.modo") { i in
                         var n = r
                         n.upscaleMode = HyperUpscaleMode(rawValue: i) ?? .general
-                        if n.upscaleMode == .enchance { n.upscale = 2 }
+                        if n.upscaleMode == .enchance && n.upscale != 0 { n.upscale = 2 }
                         flow.edit(n)
                     }
                 }

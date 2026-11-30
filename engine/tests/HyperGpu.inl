@@ -188,29 +188,82 @@ AUREA_TEST(HyperGpu, AureaDetailUsesOutputResolutionAndHonorsZeroStrength) {
 AUREA_TEST(HyperGpu, AureaEnchanceAppliesLearnedFilterAndPreservesMatte) {
     AUREA_REQUIRE_GPU();
     constexpr u32 W = 63, H = 35;
-    ImagePixels px = uniform_image(W, H, 64, 105, 150);
-    for (u32 y = 0; y < H; ++y) for (u32 x = 0; x < W; ++x) {
-        u8* p = &px.rgba[(static_cast<usize>(y) * W + x) * 4];
-        if (x < 7) p[3] = 0;
-        else if ((3 * x + 2 * y) % 17 < 6) { p[0] = 190; p[1] = 158; p[2] = 100; }
-    }
-    const auto render = [&](const char* key) {
+    const auto image = [&](bool cutout) {
+        ImagePixels px = uniform_image(W, H, 64, 105, 150);
+        for (u32 y = 0; y < H; ++y) for (u32 x = 0; x < W; ++x) {
+            u8* p = &px.rgba[(static_cast<usize>(y) * W + x) * 4];
+            if ((3 * x + 2 * y) % 17 < 6) { p[0] = 190; p[1] = 158; p[2] = 100; }
+            if (cutout && x < 7) p[3] = 0;
+        }
+        return px;
+    };
+    const ImagePixels cut = image(true), full = image(false);
+    const auto render = [&](const ImagePixels& px, const char* key) {
         Scene s(W * 2, H * 2);
         s.comp->set_background_choice(Color{0, 0, 0, 0});
         const auto id = s.image(px, W, H, 2.0f);
         if (key) s.add_effect(id, key);
         return s.render(FrameIndex{0}, 1, true);
     };
-    const auto baseline = render(nullptr);
-    const auto detail = render(hyper::effect_keys::kHyperUpscale);
-    const auto enchance = render(hyper::effect_keys::kHyperEnchance);
-    f64 changed = 0.0;
-    for (u32 x = 0; x < W * 2; ++x) {
-        AUREA_CHECK_NEAR(enchance.v(x, H).w, baseline.v(x, H).w, 0.002f);
-        if (x < 18) AUREA_CHECK_NEAR(enchance.v(x, H).x, baseline.v(x, H).x, 0.002f);
-        if (x > 24) changed += std::abs(hy::code(enchance, x, H) - hy::code(detail, x, H));
+    const auto baseline = render(cut, nullptr);
+    const auto detail = render(cut, hyper::effect_keys::kHyperUpscale);
+    const auto enchance = render(cut, hyper::effect_keys::kHyperEnchance);
+    const auto opaque = render(full, hyper::effect_keys::kHyperEnchance);
+    f64 changed = 0.0, rim = 0.0;
+    for (u32 y = 4; y < H * 2 - 4; ++y)
+        for (u32 x = 0; x < W * 2; ++x) {
+            AUREA_CHECK_NEAR(enchance.v(x, y).w, baseline.v(x, y).w, 0.002f);
+            if (x < 13) AUREA_CHECK_NEAR(enchance.v(x, y).x, baseline.v(x, y).x, 0.002f);
+            // Next to the cutout the network must see the object, not black:
+            // the result matches the same layer without the cutout.
+            if (x >= 18 && x < 34) rim = std::max(rim, std::abs(hy::code(enchance, x, y) - hy::code(opaque, x, y)));
+            if (y == H && x > 24) changed += std::abs(hy::code(enchance, x, y) - hy::code(detail, x, y));
+        }
+    std::printf("[borda do recorte: diferenca maxima %.1f] ", rim);
+    AUREA_CHECK_MSG(rim <= 12.0, "the transparent area does not darken the rim of the object");
+    AUREA_CHECK_MSG(changed > 35.0, "the network ran instead of the Aurea Detail fallback");
+}
+
+AUREA_TEST(HyperGpu, AureaEnchanceSameSizeSharpensSoftEdgesAndKeepsTheMatte) {
+    AUREA_REQUIRE_GPU();
+    // A soft vertical edge (70 -> 180 over 5 px), a transparent strip on the left.
+    constexpr u32 W = 64, H = 36;
+    ImagePixels px = uniform_image(W, H, 70, 70, 70);
+    for (u32 y = 0; y < H; ++y)
+        for (u32 x = 0; x < W; ++x) {
+            u8* p = &px.rgba[(static_cast<usize>(y) * W + x) * 4];
+            const u8 v = x < 30 ? 70 : x >= 35 ? 180 : static_cast<u8>(70 + (x - 29) * 110 / 6);
+            p[0] = p[1] = p[2] = v;
+            if (x < 5) p[3] = 0;
+        }
+    const auto render = [&](bool effect) {
+        Scene s(W, H);
+        s.comp->set_background_choice(Color{0, 0, 0, 0});
+        const auto id = s.image(px, W * 0.5f, H * 0.5f, 1.0f);
+        if (effect) s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+        return s.render(FrameIndex{0}, 1, true);
+    };
+    const FloatImage before = render(false), after = render(true);
+    AUREA_CHECK_EQ(after.width, W);
+    f64 slopeBefore = 0, slopeAfter = 0, lo = 1e9, hi = -1e9;
+    for (u32 x = 0; x < W; ++x) {
+        AUREA_CHECK_NEAR(after.v(x, H / 2).w, before.v(x, H / 2).w, 0.002f);
+        if (x < 5) AUREA_CHECK_NEAR(after.v(x, H / 2).x, before.v(x, H / 2).x, 0.002f);
+        if (x < 8 || x + 3 >= W) continue;
+        const f64 c = hy::code(after, x, H / 2);
+        lo = std::min(lo, c);
+        hi = std::max(hi, c);
+        if (x + 1 < W - 3) {
+            slopeBefore = std::max(slopeBefore, hy::code(before, x + 1, H / 2) - hy::code(before, x, H / 2));
+            slopeAfter = std::max(slopeAfter, hy::code(after, x + 1, H / 2) - hy::code(after, x, H / 2));
+        }
     }
-    AUREA_CHECK_MSG(changed > 35.0, "the learned filter ran instead of the Aurea Detail fallback");
+    std::printf("[degrau antes %.1f, depois %.1f; faixa %.1f..%.1f] ", slopeBefore, slopeAfter, lo, hi);
+    AUREA_CHECK_MSG(slopeAfter >= slopeBefore + 3.0, "the same-size restoration makes the soft edge crisper");
+    // The network may overshoot a little (as Real-ESRGAN does), never a ring.
+    AUREA_CHECK_MSG(lo >= 70.0 - 16.0 && hi <= 180.0 + 16.0, "no strong ring around the edge");
+    AUREA_CHECK_NEAR(hy::code(after, 16, H / 2), 70.0, 4.0);
+    AUREA_CHECK_NEAR(hy::code(after, 52, H / 2), 180.0, 4.0);
 }
 
 AUREA_TEST(HyperGpu, AnimeUpscaleKeepsLinesDarkAndThin) {

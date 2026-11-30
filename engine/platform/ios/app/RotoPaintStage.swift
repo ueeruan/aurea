@@ -9,6 +9,7 @@ func rotoFailedKey(_ reason: Int64) -> String {
     switch reason {
     case 2, 4: return "om_roto_failed_model"
     case 3: return "om_roto_failed_decode"
+    case 5: return "roto_freeze_failed"
     default: return "roto_failed"
     }
 }
@@ -64,6 +65,7 @@ private struct CutoutStatus: Equatable {
 
     @Published var target: CutoutTarget?
     @Published var background = false
+    @Published var refine = false
     @Published var view: UInt32 = 2
     @Published var radius: CGFloat = 24
     @Published var live: [CGPoint] = []
@@ -89,7 +91,7 @@ private struct CutoutStatus: Equatable {
                                                composition: CGSize(width: CGFloat(model.compositionWidth), height: CGFloat(model.compositionHeight)),
                                                zoom: viewZoom.zoom, pan: viewZoom.pan)
                 Canvas { context, _ in
-                    let color = (roto.background ? AureaColors.danger : AureaColors.success).opacity(0.82)
+                    let color = (roto.refine ? Color.cyan : roto.background ? AureaColors.danger : AureaColors.success).opacity(0.82)
                     let points = roto.live.map { CGPoint(x: placed.origin.x + $0.x * placed.scale, y: placed.origin.y + $0.y * placed.scale) }
                     let radius = roto.radius * placed.scale
                     if points.count > 1 {
@@ -132,7 +134,7 @@ private struct CutoutStatus: Equatable {
         points.append(endpoint)
         let reach = points.map { hypot($0.x - first.x, $0.y - first.y) }.max() ?? 0
         let changed: Bool
-        if reach * scale <= 10 {
+        if !roto.refine, reach * scale <= 10 {
             changed = model.engine.rotoAddClick(x: Float(first.x), y: Float(first.y), background: roto.background, effect: target.effect, forLayer: target.layer)
         } else {
             var xy: [NSNumber] = []
@@ -141,7 +143,7 @@ private struct CutoutStatus: Equatable {
                 xy.append(NSNumber(value: Float(point.x)))
                 xy.append(NSNumber(value: Float(point.y)))
             }
-            changed = model.engine.rotoAddStroke(xy, background: roto.background, radius: Float(roto.radius), effect: target.effect, forLayer: target.layer)
+            changed = model.engine.rotoAddStroke(xy, background: roto.background, radius: Float(roto.radius), refine: roto.refine, effect: target.effect, forLayer: target.layer)
         }
         if changed { model.refreshModel(force: true) }
     }
@@ -294,6 +296,7 @@ private struct CutoutStatus: Equatable {
                     roto.target = target
                     roto.view = 2
                     roto.background = false
+                    roto.refine = false
                     model.refreshModel(force: true)
                 }
             }
@@ -305,7 +308,7 @@ private struct CutoutStatus: Equatable {
                     if status.hasStrokes { model.engine.rotoCancel() } else { model.engine.bgRemoveCancel() }
                 } else {
                     if model.status.playing != 0 { model.pause() }
-                    let ok = status.hasStrokes ? model.engine.rotoPropagate(effect: target.effect, layer: target.layer)
+                    let ok = status.hasStrokes ? model.engine.rotoPropagate(effect: target.effect, layer: target.layer, freeze: false)
                                               : model.engine.bgRemoveAnalyze(effect: target.effect, layer: target.layer)
                     if !ok { model.toast = AureaText.t("bg_remove_failed") }
                     else {
@@ -319,12 +322,22 @@ private struct CutoutStatus: Equatable {
                 if let next = monitor.read(target, model) { monitor.statuses[target] = next }
             }
         }
+        if video, status.hasStrokes, !status.running {
+            chip("roto_freeze", "fx.roto.freeze") {
+                model.pause()
+                if !model.engine.rotoPropagate(effect: target.effect, layer: target.layer, freeze: true) {
+                    model.toast = AureaText.t("roto_freeze_failed")
+                }
+                if let next = monitor.read(target, model) { monitor.statuses[target] = next }
+            }
+        }
         if mine { chip("roto_done", "fx.roto.done", true) { roto.end(model) } }
     }
 
     @ViewBuilder private func brushes(_ target: CutoutTarget, status: CutoutStatus) -> some View {
-        chip("cutout_brush_add", "fx.roto.object", !roto.background, tint: AureaColors.success) { roto.background = false }
-        chip("cutout_brush_subtract", "fx.roto.background", roto.background, tint: AureaColors.danger) { roto.background = true }
+        chip("cutout_brush_add", "fx.roto.object", !roto.background && !roto.refine, tint: AureaColors.success) { roto.background = false; roto.refine = false }
+        chip("cutout_brush_subtract", "fx.roto.background", roto.background && !roto.refine, tint: AureaColors.danger) { roto.background = true; roto.refine = false }
+        chip("roto_refine_local", "fx.roto.refine", roto.refine) { roto.background = false; roto.refine = true }
         if status.strokesHere > 0 {
             chip("roto_undo", "fx.roto.undo") {
                 if model.engine.rotoUndoStroke(effect: target.effect, layer: target.layer) { model.refreshModel(force: true) }
@@ -335,7 +348,9 @@ private struct CutoutStatus: Equatable {
     @ViewBuilder private func views(_ target: CutoutTarget) -> some View {
         ForEach([(UInt32(2), "roto_view_overlay", "fx.roto.view.overlay"),
                  (UInt32(0), "roto_view_final", "fx.roto.view.final"),
-                 (UInt32(1), "roto_view_mask", "fx.roto.view.mask")], id: \.2) { mode, key, id in
+                 (UInt32(1), "roto_view_mask", "fx.roto.view.mask"),
+                 (UInt32(4), "roto_view_xray", "fx.roto.view.xray"),
+                 (UInt32(5), "roto_view_boundary", "fx.roto.view.boundary")], id: \.2) { mode, key, id in
             chip(key, id, roto.view == mode) {
                 if model.engine.rotoSetView(mode, effect: target.effect, layer: target.layer) {
                     roto.view = mode

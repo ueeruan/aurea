@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="beta_migration_title">نقل المشاريع من Aurea Beta</string>
+    <string name="beta_migration_notice">لديك فرصة واحدة مدتها 10 دقائق لتعديل مشاريع هذا الجهاز وحفظها. يبدأ الوقت عند الضغط على الزر ويستمر بعد إغلاق التطبيق.</string>
+    <string name="beta_migration_start">بدء مدة 10 دقائق</string>
+    <string name="beta_migration_expired">انتهت مهلة التعديل. ما زال بإمكانك حفظ نسخة احتياطية لجميع مشاريع هذا الجهاز.</string>
+    <string name="beta_migration_time_left">الوقت المتبقي للتعديل · %1$s</string>
+    <string name="beta_migration_open_store">فتح المتجر الرسمي</string>
+    <string name="beta_migration_restore_hint">احفظ نسخة احتياطية، ثم افتح الإعدادات ← المشاريع ← استعادة النسخة الاحتياطية في تطبيق Aurea الرسمي.</string>
+    <string name="beta_migration_start_failed">تعذّر بدء المؤقت. حاول مجددًا أو احفظ نسخة احتياطية لمشاريعك.</string>
+</resources>

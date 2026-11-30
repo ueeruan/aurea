@@ -12,6 +12,7 @@
     <string name="curve_type_steps">خطوات</string>
     <string name="curve_type_repeat">تكرار</string>
     <string name="curve_type_pingpong">ذهاب وإياب</string>
+    <string name="curve_type_cyclic">دورية</string>
     <string name="curve_type_wave">موجة</string>
     <string name="curve_type_random">عشوائي</string>
     <string name="curve_param_steps">الخطوات: %1$d</string>

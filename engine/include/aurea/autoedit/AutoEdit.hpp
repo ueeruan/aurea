@@ -357,13 +357,20 @@ struct ColorGrade { f32 exposure = 0.0f, contrast = 8.0f, saturation = 106.0f; }
 // ---------------------------------------------------------------------------
 struct CaptionBlock {
     Range time;          ///< segundos da cópia
-    u32 shot = 0;        ///< trecho (clipe) da cópia: a posição fica estável nele
+    u32 shot = 0;        ///< trecho (clipe) da cópia
+    f32 width = 0.0f;
+    f32 height = 0.0f;
 };
-/// Centro vertical (fração da altura) de cada legenda: o padrão `defaultY`, e
-/// abaixo/acima do rosto que a caixa tocaria; estável dentro do mesmo trecho;
-/// no 9:16 fica na área segura do Reels (0,14..0,70). `boxHeight` = altura da
-/// legenda (fração da altura do quadro).
-[[nodiscard]] std::vector<f32> caption_positions(const std::vector<CaptionBlock>& blocks, const std::vector<Face>& faces,
-                                                 f32 defaultY, f32 boxHeight, bool vertical916);
+
+struct CaptionPlacement {
+    f32 x = 0.5f, y = 0.7f;  ///< centro normalizado na composição
+    f32 scale = 1.0f;
+    bool visible = true;
+};
+/// Busca espaço para a caixa inteira, com preferência pelo lugar usado no
+/// mesmo trecho. Sem espaço legível e livre de rostos, mantém o bloco editável
+/// mas invisível. Rostos em coordenadas da composição e ordenados por tempo.
+[[nodiscard]] std::vector<CaptionPlacement> plan_caption_placement(
+    const std::vector<CaptionBlock>& blocks, const std::vector<Face>& faces, f32 defaultY, bool vertical916);
 
 } // namespace aurea::autoedit

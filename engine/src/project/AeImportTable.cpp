@@ -494,6 +494,17 @@ constexpr PRule kRadialBlurReference[] = {
     P(6, "Random Seed", "seed"),
 };
 
+constexpr PRule kRotoBrush[] = {
+    P(0, "Feather", "feather"),
+    P(0, "Contrast", "contrast"),
+    P(0, "Shift Edge", "expand"),
+    P(0, "Shift Edges", "expand"),
+    P(0, "Reduce Chatter", "chatter"),
+    P(0, "Decontaminate Edge Colors", "decontaminate", PConv::Same, 100.0),
+    P(0, "Decontamination Amount", "decontaminate"),
+    P(0, "Base Refine Edge Radius", "edge_radius"),
+};
+
 // Detail-preserving Upscale (batch A2): the Fit buttons have no value.
 constexpr PRule kUpscaleReference[] = {
     I(3, "Fit to Comp Width"),
@@ -1576,6 +1587,8 @@ const ERule kRules[] = {
     RULE("ADBE Box Blur2", "Fast Box Blur", effect_keys::kBoxBlur, kBoxBlur),
     RULE("ADBE Motion Blur", "Directional Blur", effect_keys::kDirectionalBlur, kDirectionalBlur),
     RULE("ADBE Radial Blur", "Radial Blur", "aurea.blur.radial_blur_reference", kRadialBlurReference),
+    NAMED_RULE("ADBE Roto Brush & Refine Edge", "Roto Brush & Refine Edge", effect_keys::kRotobrush,
+               kRotoBrush, "Pinte o quadro-base no Aurea. Os traços e o cache do After Effects precisam ser refeitos.", nullptr, 0),
     RULE("ADBE Upscale", "Detail-preserving Upscale", "aurea.distort.upscale_reference", kUpscaleReference),
     RULE("Videocopilot Twitch", "Twitch", "aurea.motion.twitch_reference", kTwitchReference),
     RULE("CC Radial Fast Blur", "CC Radial Fast Blur", effect_keys::kZoomBlur, kRadialFastBlur),
@@ -1884,6 +1897,8 @@ constexpr RuleAlias kAliases[] = {
     {"BCC Directional Blur", "BCC3Directional Blur"}, {"BCC Directional Blur OBS", "BCC3Directional Blur"},
     {"BCC Directional Blur OBSOLETE", "BCC3Directional Blur"},
     {"BCC Linear Luma Key", "BCC3Linear Luma Key"}, {"BCC Linear Luma Key OBSOLETE", "BCC3Linear Luma Key"},
+    {"ADBE Rotobrush", "ADBE Roto Brush & Refine Edge"},
+    {"Roto Brush", "ADBE Roto Brush & Refine Edge"},
     {"Twitch", "Videocopilot Twitch"}, {"Video Copilot Twitch", "Videocopilot Twitch"},
     {"HueSatBright", "S_HueSatBright"}, {"Sapphire HueSatBright", "S_HueSatBright"},
 };

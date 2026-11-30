@@ -30,6 +30,28 @@ struct CaptionWord {
     f64 end = 0.0;
 };
 
+enum class CaptionMotion : u8 {
+    None, Pop, Rise, Drift, Flick, Focus, Elastic, Reveal, Stamp, Karaoke, Sweep, Type, Drop,
+};
+inline constexpr CaptionMotion kLastCaptionMotion = CaptionMotion::Drop;
+
+struct CaptionMotionSpec {
+    const char* entry;
+    const char* exit;
+    const char* words;
+    u32 enterMs;
+    u32 exitMs;
+};
+[[nodiscard]] const CaptionMotionSpec& caption_motion_spec(CaptionMotion motion) noexcept;
+
+struct CaptionMotionState {
+    Vec2 scale{1.0f, 1.0f};
+    Vec2 offsetEm{};
+    f32 opacity = 1.0f;
+};
+[[nodiscard]] CaptionMotionState evaluate_caption_motion(CaptionMotion motion, i64 start, i64 end,
+                                                         f64 frame, f64 fps) noexcept;
+
 struct CaptionOptions {
     u32  mode = 0;            ///< 0 agrupadas, 1 uma camada por palavra
     u32  maxWords = 4;        ///< por legenda (agrupadas)
@@ -72,6 +94,7 @@ struct CaptionOptions {
     /// kCaptionLookShadow: cor e desfoque (fração do tamanho) da sombra.
     Vec4 shadowColor{0.0f, 0.0f, 0.0f, 0.6f};
     f32  shadowBlur = 0.12f;
+    CaptionMotion motion = CaptionMotion::None;
 };
 
 inline constexpr u32 kCaptionLookFont = 1u << 0;
@@ -177,20 +200,23 @@ void update_caption_look(const CaptionOptions& before, const CaptionOptions& aft
 /// painel Texto mudou) e por cima as partes em que o bloco difere da faixa.
 /// Os animadores do usuário ficam (as trilhas deles apontam pelo índice).
 void apply_caption_block_look(const CaptionOptions& track, const CaptionOptions& block, u32 compShortSide, TextData& t);
+/// Applies the same generated typography used for measurement and rendered text.
+void apply_caption_motion_layout(CaptionMotion motion, TextData& t);
 
 /// Resolve the editable text and word-timing keyframes on top of the track's base text and animation.
 void resolve_caption_block(const CaptionOptions& track, const CaptionSegment& segment, u32 shortSide,
-                           TextData& t, TrackSet& tracks);
+                           TextData& t, TrackSet& tracks, f64 fps = 30.0);
 
-/// Modelos prontos da legenda (escolhidos antes de gerar). `id` é estável:
-/// a interface traduz o nome por ele. As opções só trazem estilo e aparência;
-/// agrupamento, posição e tamanho continuam os do usuário.
+/// Modelos prontos da legenda. O `id` estável identifica o nome na interface.
+/// A Edição Automática também usa as opções de agrupamento, tamanho e posição.
 struct CaptionTemplate {
     const char* id;
     CaptionOptions options;
+    const char* name = nullptr;
+    const char* layout = nullptr;
 };
 [[nodiscard]] const std::vector<CaptionTemplate>& caption_templates();
-/// Leva estilo e aparência do modelo para `opt` (o resto fica).
+/// Leva aparência e movimento do modelo para `opt`.
 void apply_caption_template(const CaptionTemplate& tpl, CaptionOptions& opt);
 
 // ---- 0.5.3: edição no jeito do Premiere (regras puras, quadros locais da faixa) ----

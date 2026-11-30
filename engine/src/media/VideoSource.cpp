@@ -269,6 +269,7 @@ void VideoSource::thread_main() noexcept {
                                                                        : ThreadPriority::Decode);
     const i64 half = frameUs_ / 2;
     const i64 durationUs = backend_->info().durationUs;
+    i64 decoderOutputEndUs = 0;
     u64 prefetchAttemptGen = 0, appliedEpoch = 0;
 
     for (;;) {
@@ -411,7 +412,12 @@ void VideoSource::thread_main() noexcept {
                 deliverStart = std::max<i64>(0, need - backFrames_ * frameUs_);
         }
         if (durationUs > 0 && need > durationUs - half) need = std::max<i64>(0, durationUs - frameUs_);
-        if (eos_ && need > decoderPosUs_) continue;   // pedido além do fim: o último frame já está no cache
+        if (eos_ && need > decoderPosUs_) {
+            // The last picture can span many timestamps. If it was evicted,
+            // seek again for a request inside its presentation interval.
+            const i64 endUs = decoderOutputEndUs > decoderPosUs_ ? decoderOutputEndUs : durationUs;
+            if (!backend_->info().preciseFrameTiming || need >= endUs) continue;
+        }
 
         // SCRUB com seek: o 1º quadro que sai (o keyframe) já vai para o cache
         // e para a tela enquanto o decoder anda até o alvo exato. Com GOP
@@ -428,6 +434,7 @@ void VideoSource::thread_main() noexcept {
             }
             decoderValid_ = true;
             decoderPosUs_ = -1;   // desconhecido até o primeiro frame sair
+            decoderOutputEndUs = 0;
             decoderSeekUs_ = need;
             eos_ = false;
             std::lock_guard<std::mutex> s(statsMutex_);
@@ -525,7 +532,10 @@ void VideoSource::thread_main() noexcept {
                 stats_.endOfStream = eos;
             }
             const i64 deliveredEnd = frame && frame->durationUs > 0 ? frame->ptsUs + frame->durationUs : pts;
-            if (frame) deliver(std::move(frame), epoch);
+            if (frame) {
+                decoderOutputEndUs = deliveredEnd;
+                deliver(std::move(frame), epoch);
+            }
             // The first decoded frame reveals actual byte cost. Re-evaluate
             // before decoding ahead so a one-frame budget never throws away
             // future frames only to seek backwards for them on the next tick.

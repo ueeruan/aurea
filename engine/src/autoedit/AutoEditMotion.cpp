@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace aurea::autoedit {
 
@@ -410,56 +411,107 @@ std::vector<SfxEvent> plan_sfx(const SfxInputs& in) {
 // -----------------------------------------------------------------------------
 // Legenda fora dos rostos
 // -----------------------------------------------------------------------------
-std::vector<f32> caption_positions(const std::vector<CaptionBlock>& blocks, const std::vector<Face>& faces,
-                                   f32 defaultY, f32 boxH, bool vertical) {
-    const f32 lo = vertical ? 0.14f : 0.10f, hi = vertical ? 0.70f : 0.90f;
-    const f32 half = boxH * 0.5f, margin = 0.02f;
-    auto clampY = [&](f32 y) { return std::clamp(y, lo + half, hi - half); };
-    const f32 base = clampY(defaultY);
-    struct Span { f32 top, bottom; };
-    auto spans_for = [&](f64 a, f64 b) {
-        std::vector<Span> s;
-        for (const auto& f : faces) {
-            if (f.time < a - 0.5 || f.time > b + 0.5 || f.w <= 0 || f.h <= 0) continue;
-            if (f.x + f.w < 0.08f || f.x > 0.92f) continue;
-            s.push_back({f.y - margin, f.y + f.h + margin});
+std::vector<CaptionPlacement> plan_caption_placement(const std::vector<CaptionBlock>& blocks,
+                                                       const std::vector<Face>& faces, f32 defaultY,
+                                                       bool vertical) {
+    const f32 minX = 0.08f, maxX = 0.92f;
+    const f32 minY = vertical ? 0.14f : 0.10f;
+    const f32 maxY = vertical ? 0.70f : 0.90f;
+    // Reserve a little extra space so contact with a padded edge stays
+    // outside the face margin after floating-point rounding.
+    constexpr f32 kFaceMargin = 0.025f + 1e-6f;
+    struct Rect { f32 left, top, right, bottom; };
+
+    std::vector<CaptionPlacement> result;
+    result.reserve(blocks.size());
+    for (const auto& block : blocks) {
+        const bool reuse = !result.empty() && result.back().visible &&
+            blocks[result.size() - 1].shot == block.shot;
+        const f32 targetX = reuse ? result.back().x : 0.5f;
+        const f32 targetY = reuse ? result.back().y : std::isfinite(defaultY) ? defaultY : 0.78f;
+        const f32 width = std::isfinite(block.width) ? std::max(block.width, 0.001f) : 1.0f;
+        const f32 height = std::isfinite(block.height) ? std::max(block.height, 0.001f) : 1.0f;
+        const f32 fit = std::min({1.0f, (maxX - minX) / width, (maxY - minY) / height});
+
+        std::vector<Rect> blocked;
+        const auto first = std::lower_bound(faces.begin(), faces.end(), block.time.start - 0.55,
+            [](const Face& face, f64 time) { return face.time < time; });
+        for (auto it = first; it != faces.end() && it->time <= block.time.end + 0.55; ++it) {
+            if (it->w <= 0 || it->h <= 0 || it->x + it->w < minX || it->x > maxX ||
+                it->y + it->h < minY || it->y > maxY) continue;
+            blocked.push_back({it->x - kFaceMargin, it->y - kFaceMargin,
+                               it->x + it->w + kFaceMargin, it->y + it->h + kFaceMargin});
         }
-        return s;
-    };
-    auto overlap = [&](f32 y, const std::vector<Span>& s) {
-        f32 o = 0.0f;
-        for (const auto& z : s) o += std::max(0.0f, std::min(y + half, z.bottom) - std::max(y - half, z.top));
-        return o;
-    };
-    auto place = [&](const std::vector<Span>& s) {
-        if (overlap(base, s) <= 0.0f) return base;
-        f32 below = -1.0f, above = 2.0f;
-        for (const auto& z : s) { below = std::max(below, z.bottom); above = std::min(above, z.top); }
-        std::vector<f32> cands;
-        if (below + half <= hi - half + 1e-6f) cands.push_back(below + half);
-        if (above - half >= lo + half - 1e-6f) cands.push_back(above - half);
-        cands.push_back(hi - half);
-        cands.push_back(lo + half);
-        f32 best = base, bestO = overlap(base, s), bestD = 0.0f;
-        for (f32 c : cands) {
-            const f32 y = clampY(c), o = overlap(y, s), d = std::fabs(y - base);
-            if (o < bestO - 1e-6f || (std::fabs(o - bestO) <= 1e-6f && d < bestD)) { best = y; bestO = o; bestD = d; }
+        std::sort(blocked.begin(), blocked.end(), [](const Rect& a, const Rect& b) { return a.left < b.left; });
+
+        CaptionPlacement found{0.5f, std::clamp(targetY, minY, maxY), 1.0f, false};
+        for (const f32 scale : {fit, fit * 0.85f, fit * 0.70f, fit * 0.55f}) {
+            // Avoid captions that would be too small to read. They remain
+            // present and editable on the caption track.
+            if (scale < 0.45f) break;
+            const f32 hw = width * scale * 0.5f, hh = height * scale * 0.5f;
+            const f32 left = minX + hw, right = std::max(left, maxX - hw);
+            const f32 top = minY + hh, bottom = std::max(top, maxY - hh);
+            const f32 x0 = std::clamp(targetX, left, right), y0 = std::clamp(targetY, top, bottom);
+            const auto vertical_overlap = [&](f32 y, const Rect& face) {
+                return y > face.top - hh && y < face.bottom + hh;
+            };
+            const bool preferredBlocked = std::any_of(blocked.begin(), blocked.end(), [&](const Rect& face) {
+                return vertical_overlap(y0, face) && x0 > face.left - hw && x0 < face.right + hw;
+            });
+            if (!preferredBlocked) {
+                found = {x0, y0, scale, true};
+                break;
+            }
+            // A nearest free center lies at the preferred coordinate, a
+            // safe-area border, or a padded face edge on each axis. At each
+            // height, merge covered horizontal intervals in their existing
+            // sorted order and check only the closest free horizontal edge.
+            std::vector<f32> ys{y0, top, bottom};
+            ys.reserve(3 + 2 * blocked.size());
+            for (const Rect& face : blocked) {
+                ys.push_back(std::clamp(face.top - hh, top, bottom));
+                ys.push_back(std::clamp(face.bottom + hh, top, bottom));
+            }
+            std::sort(ys.begin(), ys.end());
+            ys.erase(std::unique(ys.begin(), ys.end()), ys.end());
+            constexpr f32 infinity = std::numeric_limits<f32>::infinity();
+            f32 best = infinity;
+            for (f32 y : ys) {
+                const f32 dy = y - y0;
+                const f32 yCost = dy * dy;
+                if (yCost >= best) continue;
+                f32 coveredLeft = -infinity, coveredRight = -infinity;
+                for (const Rect& face : blocked) {
+                    if (!vertical_overlap(y, face)) continue;
+                    const f32 start = face.left - hw;
+                    const f32 end = face.right + hw;
+                    if (start >= x0 && start >= coveredRight) break;
+                    if (start < coveredRight) {
+                        coveredRight = std::max(coveredRight, end);
+                    } else {
+                        coveredLeft = start;
+                        coveredRight = end;
+                    }
+                }
+                const auto consider = [&](f32 x) {
+                    const f32 dx = x - x0;
+                    const f32 cost = 1.15f * dx * dx + yCost;
+                    if (cost < best && x >= left && x <= right) {
+                        best = cost;
+                        found = {x, y, scale, true};
+                    }
+                };
+                if (coveredLeft < x0 && x0 < coveredRight) {
+                    consider(coveredLeft);
+                    consider(coveredRight);
+                } else consider(x0);
+            }
+            if (found.visible) break;
         }
-        return best;
-    };
-    std::vector<f32> out(blocks.size(), base);
-    // Estável no trecho: uma posição para todas as legendas do mesmo trecho.
-    for (usize i = 0; i < blocks.size();) {
-        usize j = i;
-        f64 a = blocks[i].time.start, b = blocks[i].time.end;
-        while (j < blocks.size() && blocks[j].shot == blocks[i].shot) { b = std::max(b, blocks[j].time.end); ++j; }
-        const f32 y = place(spans_for(a, b));
-        bool clear = true;
-        for (usize k = i; k < j && clear; ++k) clear = overlap(y, spans_for(blocks[k].time.start, blocks[k].time.end)) <= 0.0f;
-        for (usize k = i; k < j; ++k) out[k] = clear ? y : place(spans_for(blocks[k].time.start, blocks[k].time.end));
-        i = j;
+        result.push_back(found);
     }
-    return out;
+    return result;
 }
 
 } // namespace aurea::autoedit

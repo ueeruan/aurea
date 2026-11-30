@@ -32,6 +32,7 @@ namespace aurea { namespace vk = gles; }
 #endif
 
 #include "aurea/Engine.hpp"
+#include "aurea/effects/AreaDeepLight.hpp"
 #include "aurea/effects/EffectGraph.hpp"
 #include "aurea/effects/ExtrudeReference.hpp"
 #include "aurea/effects/GlitchifyReference.hpp"
@@ -69,6 +70,7 @@ namespace aurea { namespace vk = gles; }
 #include <sstream>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 
 using namespace aurea;
 using namespace aurea::test;
@@ -1568,6 +1570,55 @@ AUREA_TEST(MemoryPressureGpu, IncrementalCompositionPreservesEveryBlendedMotionB
         for (usize i = 0; i < incremental.size(); ++i)
             difference = std::max(difference, std::fabs(incremental[i] - reference[i]));
         AUREA_CHECK(difference <= .001f);
+    }
+}
+
+AUREA_TEST(MotionBlurGpu, MotionTileCoversEverySampleOfAFastZoom) {
+    AUREA_REQUIRE_GPU();
+    for (bool viaEffect : {false, true}) {
+        Scene s(160, 90);
+        s.comp->set_transparent_background(true);
+        s.comp->set_duration(FrameIndex{15});
+        const auto id = s.image(uniform_image(160, 90, 220, 220, 220), 80, 45);
+        auto* layer = s.comp->layer(id);
+        auto& tile = s.add_effect(id, effect_keys::kMotionTile);
+        tile.params[motion_tile::kMirror].constant = ParamValue::boolean(true);
+        if (viaEffect) {
+            const auto& transform = s.add_effect(id, effect_keys::kTransform);
+            const auto* parameters = gpu().effects.params(transform.type);
+            const auto scale = parameters->find("scale");
+            for (u32 axis : {0u, 1u}) {
+                auto& track = layer->tracks.get_or_create(TrackProperty::EffectParam,
+                    transform.id, param_track_key(scale, axis));
+                track.set(FrameIndex{0}, 400.f);
+                track.set(FrameIndex{1}, 35.f);
+            }
+        } else {
+            for (const auto prop : {TrackProperty::ScaleX, TrackProperty::ScaleY}) {
+                auto& track = layer->tracks.get_or_create(prop);
+                track.set(FrameIndex{0}, 4.f);
+                track.set(FrameIndex{1}, .35f);
+            }
+        }
+        auto& blur = s.comp->motion_blur();
+        blur.enabled = true;
+        blur.shutterAngle = 202.1f;
+        blur.shutterPhase = 50.f;
+        blur.samples = 29;
+        blur.adaptiveLimit = 202;
+        layer->transform.motionBlurAmount = 2.57f;
+        for (bool finalQuality : {false, true}) {
+            layer->motionBlur = false;
+            const auto sharp = s.render(FrameIndex{0}, 1, finalQuality);
+            layer->motionBlur = true;
+            const auto exposure = s.render(FrameIndex{0}, 1, finalQuality);
+            for (const auto point : {Vec2{2, 2}, Vec2{157, 2}, Vec2{2, 87}, Vec2{157, 87}, Vec2{80, 45}}) {
+                const auto x = static_cast<u32>(point.x), y = static_cast<u32>(point.y);
+                AUREA_CHECK(sharp.v(x, y).w > .99f);
+                AUREA_CHECK_NEAR(exposure.v(x, y).w, sharp.v(x, y).w, .02f);
+                AUREA_CHECK_NEAR(exposure.v(x, y).x, sharp.v(x, y).x, .02f);
+            }
+        }
     }
 }
 
@@ -12996,6 +13047,415 @@ AUREA_TEST(Gpu, DepthMapEffectPaintsTheNearSideBright) {
     // A rede solta os buffers Vulkan AGORA: o ncnn destrói o dispositivo dele
     // num atexit, antes do Gpu estático deste arquivo.
     gpu().renderer.release_project_resources();
+}
+
+AUREA_TEST(Gpu, SceneLightDirectionPreservesAlpha) {
+    AUREA_REQUIRE_GPU();
+    Scene scene(64, 64);
+    scene.comp->set_transparent_background(true);
+    const LayerId id = scene.image(uniform_image(64, 64, 140, 140, 140, 128), 32, 32);
+    const FloatImage original = scene.render();
+    EffectInstance& effect = scene.add_effect(id, effect_keys::kAreaDeepLight);
+    effect.params[1].constant = ParamValue::scalar(100.f);
+    effect.params[2].constant = ParamValue::scalar(-90.f);
+    effect.params[6].constant = ParamValue::scalar(0.f);
+    effect.params[11].constant = ParamValue::boolean(false);
+    const FloatImage left = scene.render();
+    effect.params[2].constant = ParamValue::scalar(90.f);
+    const FloatImage right = scene.render(FrameIndex{0}, 1, true);
+    const f32 originalAlpha = original.v(8, 32).w;
+    std::printf("    key left %.4f / %.4f; key right %.4f / %.4f; source alpha %.4f\n",
+                left.v(8, 32).x, left.v(55, 32).x, right.v(8, 32).x, right.v(55, 32).x, originalAlpha);
+    AUREA_CHECK(left.v(8, 32).x > left.v(55, 32).x + .04f);
+    AUREA_CHECK(right.v(55, 32).x > right.v(8, 32).x + .04f);
+    AUREA_CHECK_NEAR(originalAlpha, 128.f / 255.0f, .002f);
+    AUREA_CHECK_NEAR(left.v(8, 32).w, originalAlpha, .002f);
+    AUREA_CHECK_NEAR(right.v(8, 32).w, originalAlpha, .002f);
+    effect.params[0].constant = ParamValue::scalar(0.f);
+    AUREA_CHECK(depth_max_diff(scene.render(), original) < 1e-3f);
+
+    // A point light localizes even on a flat source when depth is unavailable.
+    effect.params[area_light_param::kOutput].constant = ParamValue::scalar(static_cast<f32>(AreaLightOutput::Relight));
+    effect.params[area_light_param::kLightType].constant = ParamValue::scalar(1.f);
+    effect.params[area_light_param::kLightDistance].constant = ParamValue::scalar(.75f);
+    effect.params[0].constant = ParamValue::scalar(100.f);
+    effect.params[2].constant = ParamValue::scalar(-90.f);
+    effect.params[3].constant = ParamValue::scalar(50.f);
+    effect.params[4].constant = ParamValue::scalar(25.f);
+    const FloatImage pointLeft = scene.render();
+    effect.params[2].constant = ParamValue::scalar(90.f);
+    const FloatImage pointRight = scene.render(FrameIndex{0}, 1, true);
+    AUREA_CHECK(pointLeft.v(8, 32).x > pointLeft.v(55, 32).x + .1f);
+    AUREA_CHECK(pointRight.v(55, 32).x > pointRight.v(8, 32).x + .1f);
+    AUREA_CHECK_NEAR(pointLeft.v(8, 32).w, originalAlpha, .002f);
+    AUREA_CHECK_NEAR(pointRight.v(55, 32).w, originalAlpha, .002f);
+
+    // The exported PNG's encoded gray equals the original coverage.
+    effect.params[area_light_param::kOutput].constant = ParamValue::scalar(static_cast<f32>(AreaLightOutput::Alpha));
+    const FloatImage matte = scene.render();
+    AUREA_CHECK_NEAR(matte.v(8, 32).w, 1.f, .002f);
+    AUREA_CHECK_NEAR(matte.v(8, 32).x, Color::srgb_to_linear(originalAlpha), .002f);
+
+    // A data pass does not tint the source or discard its coverage.
+    effect.params[area_light_param::kOutput].constant = ParamValue::scalar(static_cast<f32>(AreaLightOutput::Roughness));
+    const FloatImage roughness = scene.render();
+    AUREA_CHECK_NEAR(roughness.v(8, 32).w, originalAlpha, .002f);
+    AUREA_CHECK_NEAR(roughness.v(8, 32).x, Color::srgb_to_linear(.55f) * originalAlpha, .002f);
+}
+
+AUREA_TEST(Gpu, SceneLightDepthDiscontinuitiesPreservePlateEdges) {
+    AUREA_REQUIRE_GPU();
+    constexpr u32 size = ai::DepthEstimator::kSize;
+    constexpr u32 mid = size / 2;
+    constexpr u32 nearStart = 96;
+    constexpr u32 nearEnd = 160;
+    constexpr f32 nearDepth = .85f;
+    constexpr f32 farDepth = .15f;
+    constexpr f32 sourceAlpha = 128.f / 255.f;
+
+    const auto renderDepth = [&](const auto& sampleDepth) {
+        Scene scene(size, size);
+        scene.comp->set_transparent_background(true);
+        const LayerId id = scene.image(uniform_image(size, size, 140, 140, 140, 128), mid, mid);
+        const AssetId assetId = scene.comp->layer(id)->source;
+        const Asset* asset = scene.project.asset(assetId);
+        auto map = std::make_shared<ai::DepthMap>();
+        map->disparity.resize(static_cast<usize>(size) * size);
+        for (u32 y = 0; y < size; ++y) {
+            for (u32 x = 0; x < size; ++x) {
+                map->disparity[static_cast<usize>(y) * size + x] = sampleDepth(x);
+            }
+        }
+        const u64 sourceKey = Renderer::depth_source_key(assetId.pack(), *asset);
+        gpu().renderer.depth_analysis_service()->store_image(
+            Renderer::foreground_image_key(sourceKey, size, size), map);
+
+        EffectInstance& light = scene.add_effect(id, effect_keys::kAreaDeepLight);
+        light.params[1].constant = ParamValue::scalar(100.f);
+        light.params[2].constant = ParamValue::scalar(-90.f);
+        light.params[3].constant = ParamValue::scalar(40.f);
+        light.params[4].constant = ParamValue::scalar(50.f);
+        light.params[6].constant = ParamValue::scalar(15.f);
+        light.params[area_light_param::kOutput].constant = ParamValue::scalar(static_cast<f32>(AreaLightOutput::Relight));
+        light.params[area_light_param::kLightType].constant = ParamValue::scalar(1.f);
+        light.params[area_light_param::kLightDistance].constant = ParamValue::scalar(.85f);
+        light.params[area_light_param::kSpecular].constant = ParamValue::scalar(0.f);
+        light.params[area_light_param::kDelight].constant = ParamValue::scalar(0.f);
+        return scene.render(FrameIndex{0}, 1, true);
+    };
+
+    const FloatImage nearPlate = renderDepth([&](u32) { return nearDepth; });
+    const FloatImage farPlate = renderDepth([&](u32) { return farDepth; });
+    const FloatImage steps = renderDepth([&](u32 x) {
+        return x >= nearStart && x < nearEnd ? nearDepth : farDepth;
+    });
+    // Match depth as well as image position to isolate the artificial rim
+    // from the valid difference in falloff between the two planes.
+    f32 worstRim = 0.f;
+    for (u32 edge : {nearStart, nearEnd}) {
+        for (u32 x = edge - 10; x < edge + 10; ++x) {
+            const FloatImage& flat = x >= nearStart && x < nearEnd ? nearPlate : farPlate;
+            const Vec4 pixel = steps.v(x, mid);
+            worstRim = std::max(worstRim, std::fabs(pixel.x - flat.v(x, mid).x));
+            AUREA_CHECK_NEAR(pixel.w, sourceAlpha, .002f);
+        }
+    }
+    const FloatImage flatMid = renderDepth([](u32) { return .5f; });
+    const FloatImage smooth = renderDepth([&](u32 x) {
+        return std::clamp(.5f + .009f * (static_cast<f32>(x) - mid), 0.f, 1.f);
+    });
+    const f32 slopeResponse = smooth.v(mid, mid).x - flatMid.v(mid, mid).x;
+    std::printf("    depth edge residual %.4f; interior slope response %.4f\n", worstRim, slopeResponse);
+    AUREA_CHECK(worstRim < .035f);
+    AUREA_CHECK(slopeResponse > .012f);
+    AUREA_CHECK_NEAR(smooth.v(mid, mid).w, sourceAlpha, .002f);
+    gpu().renderer.release_project_resources();
+}
+
+AUREA_TEST(Gpu, SceneLightCinematicLightsAreIndependent) {
+    AUREA_REQUIRE_GPU();
+    Scene scene(64, 64);
+    scene.comp->set_transparent_background(true);
+    ImagePixels pixels = uniform_image(64, 64, 146, 146, 146);
+    for (u32 y = 0; y < 64; ++y) {
+        for (u32 x = 0; x < 64; ++x) {
+            if (x < 16 || x >= 48) pixels.rgba[(y * 64 + x) * 4 + 3] = 0;
+        }
+    }
+    const LayerId id = scene.image(std::move(pixels), 32, 32);
+    EffectInstance& effect = scene.add_effect(id, effect_keys::kAreaDeepLight);
+    effect.params[area_light_param::kOutput].constant = ParamValue::scalar(static_cast<f32>(AreaLightOutput::Relight));
+    effect.params[1].constant = ParamValue::scalar(0.f);  // principal
+    effect.params[6].constant = ParamValue::scalar(40.f); // preenchimento
+    effect.params[9].constant = ParamValue::scalar(0.f);  // contraste
+    effect.params[11].constant = ParamValue::boolean(false);
+    effect.params[area_light_param::kDelight].constant = ParamValue::scalar(0.f);
+    const FloatImage baseline = scene.render(FrameIndex{0}, 1, true);
+
+    effect.params[area_light_param::kRimIntensity].constant = ParamValue::scalar(120.f);
+    effect.params[area_light_param::kRimAzimuth].constant = ParamValue::scalar(90.f);
+    effect.params[area_light_param::kRimColor].constant = ParamValue::color(1.f, 0.f, 0.f, 1.f);
+    const FloatImage rim = scene.render(FrameIndex{0}, 1, true);
+    AUREA_CHECK(rim.v(47, 32).x > baseline.v(47, 32).x + .10f);
+    AUREA_CHECK(near4(rim.v(32, 32), baseline.v(32, 32), .002f));
+    AUREA_CHECK_NEAR(rim.v(47, 32).w, baseline.v(47, 32).w, .002f);
+    AUREA_CHECK_NEAR(rim.v(48, 32).w, 0.f, .002f);
+
+    effect.params[area_light_param::kRimIntensity].constant = ParamValue::scalar(0.f);
+    effect.params[area_light_param::kSideIntensity].constant = ParamValue::scalar(120.f);
+    effect.params[area_light_param::kSideElevation].constant = ParamValue::scalar(45.f);
+    effect.params[area_light_param::kSideColor].constant = ParamValue::color(0.f, 0.f, 1.f, 1.f);
+    const FloatImage side = scene.render(FrameIndex{0}, 1, true);
+    AUREA_CHECK(side.v(32, 32).z > baseline.v(32, 32).z + .10f);
+    AUREA_CHECK_NEAR(side.v(32, 32).x, baseline.v(32, 32).x, .002f);
+    AUREA_CHECK_NEAR(side.v(47, 32).w, baseline.v(47, 32).w, .002f);
+
+    effect.params[area_light_param::kSideIntensity].constant = ParamValue::scalar(0.f);
+    AUREA_CHECK(depth_max_diff(scene.render(FrameIndex{0}, 1, true), baseline) < .002f);
+}
+
+AUREA_TEST(Gpu, SceneLightGeneratedPassesUseLocalMaterialEvidence) {
+    AUREA_REQUIRE_GPU();
+    constexpr u32 size = 128;
+    Scene scene(size, size);
+    scene.comp->set_transparent_background(true);
+    ImagePixels plate = uniform_image(size, size, 190, 123, 65);
+    for (u32 y = 0; y < size; ++y) {
+        for (u32 x = 0; x < size; ++x) {
+            std::array<u8, 3> rgb{190, 123, 65};
+            if (x >= 16 && x < 20) rgb = {9, 8, 8};           // ink
+            if (x >= 25 && x < 34) rgb = {133, 85, 43};        // same paint, in shadow
+            if (x >= 48) rgb = {28, 58, 115};                 // another material
+            if (x >= 80) rgb = {170, 170, 170};
+            if (x >= 87 && x < 90 && y >= 31 && y < 34) rgb = {245, 245, 245};
+            if (x >= 101) rgb = {245, 245, 245};              // flat white paint
+            std::copy(rgb.begin(), rgb.end(), plate.rgba.begin() + (y * size + x) * 4);
+        }
+    }
+    const LayerId id = scene.image(std::move(plate), size * .5f, size * .5f);
+    const FloatImage original = scene.render(FrameIndex{0}, 1, true);
+    EffectInstance& light = scene.add_effect(id, effect_keys::kAreaDeepLight);
+    light.params[11].constant = ParamValue::boolean(false);
+    light.params[area_light_param::kDelight].constant = ParamValue::scalar(100.f);
+    const auto output = [&](AreaLightOutput mode) {
+        light.params[area_light_param::kOutput].constant = ParamValue::scalar(static_cast<f32>(mode));
+        return scene.render(FrameIndex{0}, 1, true);
+    };
+    const FloatImage legacy = output(AreaLightOutput::BaseColor);
+    const f32 legacyGain = .92f / (.54f + .46f * .86f);
+    AUREA_CHECK_NEAR(legacy.v(29, 52).x, original.v(29, 52).x * legacyGain, .002f);
+    light.params[area_light_param::kIntrinsic].constant = ParamValue::boolean(true);
+    const FloatImage albedo = output(AreaLightOutput::BaseColor);
+    const Vec4 shadow = albedo.v(29, 52);
+    const Vec4 originalShadow = original.v(29, 52);
+    AUREA_CHECK(shadow.x > originalShadow.x + .08f);
+    AUREA_CHECK_NEAR(shadow.y / shadow.x, originalShadow.y / originalShadow.x, .008f);
+    AUREA_CHECK(near4(albedo.v(18, 52), original.v(18, 52), .002f));
+    AUREA_CHECK(near4(albedo.v(51, 52), original.v(51, 52), .006f));
+
+    const FloatImage specular = output(AreaLightOutput::Specular);
+    const FloatImage roughness = output(AreaLightOutput::Roughness);
+    const Vec4 glint = specular.v(88, 32);
+    const Vec4 flat = specular.v(114, 32);
+    AUREA_CHECK_NEAR(flat.x, Color::srgb_to_linear(.5f), .002f);
+    AUREA_CHECK_NEAR(roughness.v(114, 32).x, Color::srgb_to_linear(.55f), .002f);
+    AUREA_CHECK(glint.x > flat.x + .06f);
+    AUREA_CHECK(roughness.v(88, 32).x < roughness.v(114, 32).x - .05f);
+}
+
+AUREA_TEST(Gpu, SceneLightUsesIndependentVfxMaps) {
+    AUREA_REQUIRE_GPU();
+    Scene scene(64, 64);
+    scene.comp->set_transparent_background(true);
+    ImagePixels baked = uniform_image(64, 64, 9, 32, 164);
+    for (usize i = 0; i < baked.rgba.size() / 2; i += 4) {
+        baked.rgba[i] = baked.rgba[i + 1] = baked.rgba[i + 2] = 0;
+    }
+    const LayerId plate = scene.image(std::move(baked), 32, 32);
+    const FloatImage original = scene.render();
+
+    const auto map = [&](u32 size, const auto& pixel) {
+        ImagePixels data = uniform_image(size, size, 0, 0, 0);
+        for (u32 y = 0; y < size; ++y) {
+            for (u32 x = 0; x < size; ++x) {
+                const auto rgb = pixel(x, y);
+                std::copy(rgb.begin(), rgb.end(), data.rgba.begin() + (y * size + x) * 4);
+            }
+        }
+        const LayerId id = scene.image(std::move(data), -128, -128);
+        scene.comp->layer(id)->visible = false;
+        return id;
+    };
+    const auto gray = [](u8 value) { return std::array<u8, 3>{value, value, value}; };
+    const LayerId base = map(64, [](u32, u32) { return std::array<u8, 3>{202, 104, 54}; });
+    // The two halves face opposite directions in the source +Y-up convention.
+    const LayerId normals = map(64, [](u32, u32 y) { return std::array<u8, 3>{128, y < 32 ? u8{229} : u8{26}, 204}; });
+    const LayerId flatNormals = map(64, [](u32, u32) { return std::array<u8, 3>{128, 128, 255}; });
+    const LayerId roughness = map(64, [&](u32 x, u32) { return gray(x < 32 ? 64 : 220); });
+    const LayerId specular = map(64, [&](u32, u32 y) { return gray(y < 32 ? 0 : 255); });
+    const LayerId depth = map(64, [&](u32 x, u32) { return gray(x < 32 ? 230 : 25); });
+    // Same coverage in the frame despite a different source resolution.
+    const LayerId alpha = map(32, [&](u32 x, u32) { return gray(x < 8 ? 0 : (x < 16 ? 128 : 255)); });
+    scene.comp->layer(alpha)->transform.opacity = 0.f;
+    const LayerId metallic = map(64, [&](u32 x, u32) { return gray(x < 32 ? 0 : 255); });
+
+    EffectInstance& light = scene.add_effect(plate, effect_keys::kAreaDeepLight);
+    const auto scalar = [&](u32 index, f32 value) { light.params[index].constant = ParamValue::scalar(value); };
+    const auto bind = [&](u32 index, LayerId id) {
+        ParamValue value = ParamValue::scalar(id.valid() ? static_cast<f32>(id.index) : -1.f);
+        value.ref = id.valid() ? id.pack() : 0;
+        light.params[index].constant = value;
+    };
+    scalar(area_light_param::kOutput, static_cast<f32>(AreaLightOutput::VfxMaps));
+    bind(area_light_param::kVfxBaseColor, base);
+    AUREA_CHECK(depth_max_diff(scene.render(), original) < .002f);
+
+    bind(area_light_param::kVfxNormals, normals);
+    bind(area_light_param::kVfxAlpha, alpha);
+    scalar(1, 85.f);  // key intensity
+    scalar(2, 0.f);   // azimuth: top of the frame
+    scalar(3, 25.f);  // elevation
+    scalar(4, 0.f);   // softness
+    light.params[5].constant = ParamValue::color(1.f, 1.f, 1.f, 1.f);
+    scalar(6, 0.f);   // fill
+    scalar(9, 0.f);   // contrast
+    const FloatImage fromAbove = scene.render();
+    const Vec4 lit = fromAbove.v(48, 16);
+    AUREA_CHECK(lit.x > .30f && lit.z < .10f);
+    AUREA_CHECK(lit.x > fromAbove.v(48, 48).x + .25f);
+    AUREA_CHECK(near4(fromAbove.v(8, 16), Vec4{}, .002f));
+    AUREA_CHECK(near4(fromAbove.v(24, 16), lit * (128.f / 255.f), .003f));
+    AUREA_CHECK_NEAR(lit.w, 1.f, .002f);
+    AUREA_CHECK(depth_max_diff(scene.render(FrameIndex{0}, 1, true), fromAbove) < .002f);
+
+    scalar(2, 180.f);
+    const FloatImage fromBelow = scene.render();
+    AUREA_CHECK(fromBelow.v(48, 48).x > fromBelow.v(48, 16).x + .25f);
+    scalar(0, 0.f);   // mix
+    AUREA_CHECK(depth_max_diff(scene.render(), original) < .002f);
+    scalar(0, 100.f);
+
+    bind(area_light_param::kVfxAlpha, {});
+    bind(area_light_param::kVfxNormals, flatNormals);
+    bind(area_light_param::kVfxRoughness, roughness);
+    bind(area_light_param::kVfxSpecular, specular);
+    scalar(3, 90.f);
+    const FloatImage highlights = scene.render();
+    AUREA_CHECK(highlights.v(16, 48).x > highlights.v(16, 16).x + .16f);
+    AUREA_CHECK(highlights.v(16, 48).x > highlights.v(48, 48).x + .16f);
+
+    bind(area_light_param::kVfxMetallic, metallic);
+    scalar(1, 0.f);
+    scalar(6, 45.f);
+    const FloatImage fill = scene.render();
+    AUREA_CHECK(fill.v(16, 16).x > fill.v(47, 16).x + .10f);
+
+    bind(area_light_param::kVfxMetallic, {});
+    bind(area_light_param::kVfxDepth, depth);
+    scalar(1, 35.f);
+    scalar(6, 0.f);
+    scalar(area_light_param::kLightType, 1.f);
+    scalar(area_light_param::kLightDistance, .75f);
+    const FloatImage depthLit = scene.render();
+    light.params[area_light_param::kVfxInvertDepth].constant = ParamValue::boolean(true);
+    const FloatImage inverseDepthLit = scene.render(FrameIndex{0}, 1, true);
+    AUREA_CHECK(depthLit.v(16, 16).x > depthLit.v(47, 16).x + .08f);
+    AUREA_CHECK(inverseDepthLit.v(47, 16).x > inverseDepthLit.v(16, 16).x + .08f);
+}
+
+AUREA_TEST(Gpu, SceneLightVfxVideoMatteFollowsItsLayerTime) {
+    AUREA_REQUIRE_GPU();
+    Scene scene(64, 64);
+    scene.comp->set_transparent_background(true);
+    const LayerId plate = scene.image(uniform_image(64, 64, 90, 38, 17), 32, 32);
+    const LayerId base = scene.image(uniform_image(64, 64, 213, 121, 60), 32, 32);
+    const LayerId normals = scene.image(uniform_image(64, 64, 128, 128, 255), 32, 32);
+    scene.comp->layer(base)->visible = false;
+    scene.comp->layer(normals)->visible = false;
+
+    SyntheticConfig cfg;
+    cfg.width = cfg.height = 64;
+    cfg.pattern = SyntheticPattern::FrameGray;
+    const LayerId matte = scene.video(cfg, 32, 32);
+    scene.comp->layer(matte)->start = FrameIndex{10};
+    // An NV12 input whose displayed gray level changes each source frame.
+    const f32 earlyGray = srgb_encode(scene.render(FrameIndex{14}, 1, true).v(32, 32).x);
+    const f32 lateGray = srgb_encode(scene.render(FrameIndex{32}, 1, true).v(32, 32).x);
+    AUREA_CHECK(lateGray > earlyGray + .30f);
+
+    scene.comp->layer(matte)->visible = false;
+    EffectInstance& light = scene.add_effect(plate, effect_keys::kAreaDeepLight);
+    light.params[area_light_param::kOutput].constant = ParamValue::scalar(static_cast<f32>(AreaLightOutput::VfxMaps));
+    for (const auto& [index, id] : {std::make_pair(area_light_param::kVfxBaseColor, base),
+                                   std::make_pair(area_light_param::kVfxNormals, normals),
+                                   std::make_pair(area_light_param::kVfxAlpha, matte)}) {
+        light.params[index].constant = ParamValue::scalar(static_cast<f32>(id.index));
+        light.params[index].constant.ref = id.pack();
+    }
+    const f32 earlyCoverage = scene.render(FrameIndex{14}, 1, true).v(32, 32).w;
+    const f32 lateCoverage = scene.render(FrameIndex{32}, 1, true).v(32, 32).w;
+    AUREA_CHECK_NEAR(earlyCoverage, earlyGray, .006f);
+    AUREA_CHECK_NEAR(lateCoverage, lateGray, .006f);
+    AUREA_CHECK_NEAR(scene.render(FrameIndex{4}, 1, true).v(32, 32).w, 1.f, .002f);
+}
+
+AUREA_TEST(Gpu, SceneLightVfxDepthControlsFocusAndFog) {
+    AUREA_REQUIRE_GPU();
+    Scene scene(96, 64);
+    ImagePixels pattern = uniform_image(96, 64, 20, 20, 20);
+    ImagePixels depth = uniform_image(96, 64, 0, 0, 0);
+    for (u32 y = 0; y < 64; ++y) {
+        for (u32 x = 0; x < 96; ++x) {
+            const usize i = (y * 96 + x) * 4;
+            if (x % 2) pattern.rgba[i] = pattern.rgba[i + 1] = pattern.rgba[i + 2] = 157;
+            if (x < 48) depth.rgba[i] = depth.rgba[i + 1] = depth.rgba[i + 2] = 255;
+        }
+    }
+    const LayerId plate = scene.image(std::move(pattern), 48, 32);
+    const LayerId map = scene.image(std::move(depth), 48, 32);
+    scene.comp->layer(map)->visible = false;
+    const auto inferences = [] {
+        const auto* service = gpu().renderer.depth_service();
+        return service ? service->stats().inferences : 0u;
+    };
+    const u64 initialInferences = inferences();
+    const auto bindDepth = [&](EffectInstance& effect) {
+        const ParameterRegistry& params = *gpu().effects.params(effect.type);
+        const u32 sourceIndex = params.find("depth_source");
+        const u32 invertIndex = params.find("depth_invert");
+        if (sourceIndex >= effect.params.size() || invertIndex >= effect.params.size()) return kInvalidIndex;
+        ParamValue source = ParamValue::scalar(static_cast<f32>(map.index));
+        source.ref = map.pack();
+        effect.params[sourceIndex].constant = source;
+        return invertIndex;
+    };
+
+    EffectInstance& lens = scene.add_effect(plate, "aurea.ai.depth_field_reference");
+    const u32 invertLens = bindDepth(lens);
+    AUREA_CHECK(invertLens != kInvalidIndex);
+    if (invertLens == kInvalidIndex) return;
+    lens.params[1].constant = ParamValue::scalar(16.f);  // blur radius
+    lens.params[2].constant = ParamValue::scalar(100.f); // focal thickness
+    const auto contrast = [](const FloatImage& frame, u32 x) {
+        return std::fabs(frame.v(x, 32).x - frame.v(x + 1, 32).x);
+    };
+    const FloatImage nearFocus = scene.render(FrameIndex{0}, 1, true);
+    lens.params[invertLens].constant = ParamValue::boolean(true);
+    const FloatImage farFocus = scene.render(FrameIndex{0}, 1, true);
+    AUREA_CHECK(contrast(nearFocus, 24) > .24f && contrast(nearFocus, 72) < .04f);
+    AUREA_CHECK(contrast(farFocus, 72) > .24f && contrast(farFocus, 24) < .04f);
+
+    lens.enabled = false;
+    EffectInstance& fogEffect = scene.add_effect(plate, "aurea.ai.fog_3d");
+    const u32 invertFog = bindDepth(fogEffect);
+    AUREA_CHECK(invertFog != kInvalidIndex);
+    if (invertFog == kInvalidIndex) return;
+    const FloatImage fogBehind = scene.render(FrameIndex{0}, 1, true);
+    fogEffect.params[invertFog].constant = ParamValue::boolean(true);
+    const FloatImage fogAhead = scene.render(FrameIndex{0}, 1, true);
+    AUREA_CHECK(fogBehind.v(72, 32).x > fogBehind.v(24, 32).x + .40f);
+    AUREA_CHECK(fogAhead.v(24, 32).x > fogAhead.v(72, 32).x + .40f);
+    AUREA_CHECK_EQ(inferences(), initialInferences);
 }
 
 // A prévia do catálogo usa a foto das prévias: o cartão mostra o mapa (cinza,

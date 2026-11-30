@@ -8,8 +8,11 @@
 //  interface decide: guardar a escolha no projeto e preparar a trilha.
 // =============================================================================
 #include "aurea/Engine.hpp"
+#include "aurea/timeline/CutTransition.hpp"
+#include "render/CutTransitionOptical.hpp"
 
 #include <algorithm>
+#include <limits>
 
 namespace aurea {
 
@@ -138,6 +141,34 @@ i32 line_top_without(const Composition& comp, u32 track, LayerId anchor, LayerId
     return top;
 }
 
+LayerId find_cut_adjustment(const Composition& comp, LayerId incoming) noexcept {
+    if (!incoming.valid()) return {};
+    for (u32 i = comp.order().size(); i > 0; --i) {
+        const LayerId id = comp.order().at(i - 1);
+        const Layer* layer = comp.layer(id);
+        if (layer && layer->cutPreset && layer->cutIncoming == incoming) return id;
+    }
+    return {};
+}
+
+u32 cut_adjustment_track(Composition& comp, LayerId owner, u32 belowTrack) {
+    const Layer* layer = comp.layer(owner);
+    bool above = false;
+    for (const EditTrack& track : comp.edit_tracks()) {
+        if (track.audio) break;
+        if (above && !track.locked) {
+            bool free = true;
+            comp.layers().for_each([&](LayerId id, const Layer& other) {
+                if (id != owner && other.trackId == track.id && other.start < layer->end && other.end > layer->start)
+                    free = false;
+            });
+            if (free) return track.id;
+        }
+        above |= track.id == belowTrack;
+    }
+    return comp.add_edit_track(false);
+}
+
 } // namespace
 
 bool Engine::place_on_magnetic_line_locked(Composition& comp, LayerId id, i64 length) noexcept {
@@ -183,33 +214,130 @@ void Engine::place_on_audio_line_locked(Composition& comp, LayerId id) noexcept 
     (void)comp.arrange_edit_tracks();
 }
 
-bool Engine::set_cut_transition(u64 outgoing, u64 incoming, u32 type, u32 frames) noexcept {
-    if (type > 5 || outgoing == incoming) return false;
+bool Engine::set_cut_transition(u64 outgoing, u64 incoming, u32 type, u32 frames, const char* layerName) noexcept {
+    if ((type > 5 && !cut_transition::find(type)) || outgoing == incoming) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
-    Layer* a = comp ? comp->layer(LayerId::unpack(outgoing)) : nullptr;
-    Layer* b = comp ? comp->layer(LayerId::unpack(incoming)) : nullptr;
+    const LayerId aId = LayerId::unpack(outgoing), bId = LayerId::unpack(incoming);
+    Layer* a = comp ? comp->layer(aId) : nullptr;
+    Layer* b = comp ? comp->layer(bId) : nullptr;
     if (!a || !b || a->locked || b->locked) return false;
+    const bool catalog = type >= cut_transition::kFirstPreset;
+    if (catalog && !cut_transition::adjacent_visuals(*a, *b)) return false;
+    LayerId adjustmentId = find_cut_adjustment(*comp, bId);
+    Layer* adjustment = comp->layer(adjustmentId);
+    if (adjustment && adjustment->locked) return false;
+    if (catalog && !adjustment && comp->layers().count() >= kMaxLayerCount) return false;
+
+    const auto length_limit = [catalog](const Layer& l) {
+        const i64 available = l.end.value - l.start.value;
+        const i64 span = catalog ? available : available / 2;
+        return static_cast<u32>(std::clamp<i64>(span, 1, std::numeric_limits<u32>::max()));
+    };
+    const auto [outFrames, inFrames] = cut_transition::optical_cut_lengths(type, std::max(1u, frames));
+    const u32 fa = std::clamp<u32>(outFrames, 1u, length_limit(*a));
+    const u32 fb = std::clamp<u32>(inFrames, 1u, length_limit(*b));
     history_.before_mutation(*comp, project_->timeline().current(), "transicao no corte");
     bump_model_revision_locked();
-    a = comp->layer(LayerId::unpack(outgoing));
-    b = comp->layer(LayerId::unpack(incoming));
-    if (!a || !b) return false;
-    const auto half = [](const Layer& l) { return static_cast<u32>(std::max<i64>(1, (l.end.value - l.start.value) / 2)); };
-    const u32 fa = std::clamp<u32>(frames, 1u, half(*a));
-    const u32 fb = std::clamp<u32>(frames, 1u, half(*b));
-    a->transitionOut = static_cast<u8>(type); a->transitionOutFrames = type ? fa : 0;
-    b->transitionIn = static_cast<u8>(type); b->transitionInFrames = type ? fb : 0;
+
+    if (catalog) {
+        const i64 cut = b->start.value;
+        i32 highest = std::max(comp->z_index_of(aId), comp->z_index_of(bId));
+        // A layer clipped to its neighbor is part of the image at this cut.
+        // Keep its existing clipping chain together below the new adjustment.
+        while (static_cast<u32>(highest + 1) < comp->order().size()) {
+            const Layer* above = comp->layer(comp->order().at(static_cast<u32>(highest + 1)));
+            if (!above || !above->clipToBelow) break;
+            ++highest;
+        }
+        const u32 belowTrack = comp->layer(comp->order().at(static_cast<u32>(highest)))->trackId;
+        if (!adjustment) {
+            Layer layer;
+            layer.kind = LayerKind::Adjustment;
+            layer.adjustment = true;
+            layer.name = layerName && *layerName ? layerName : "Transicao";
+            layer.trackId = comp->new_track_id();
+            adjustmentId = comp->add_layer(std::move(layer));
+            adjustment = comp->layer(adjustmentId);
+            if (!adjustment) return false;
+            (void)comp->reorder_layer(adjustmentId, static_cast<u32>(highest + 1));
+        } else {
+            if (layerName && *layerName && adjustment->cutPreset != type) adjustment->name = layerName;
+            // Reattaching to a different cut must keep both source clips below the adjustment.
+            if (comp->z_index_of(adjustmentId) <= highest)
+                (void)comp->reorder_layer(adjustmentId, static_cast<u32>(highest));
+        }
+        adjustment->cutOutgoing = aId;
+        adjustment->cutIncoming = bId;
+        adjustment->cutPreset = static_cast<u16>(type);
+        adjustment->cutFrames = std::max(1u, frames);
+        adjustment->cutOutFrames = fa;
+        adjustment->cutInFrames = fb;
+        adjustment->start = FrameIndex{cut - fa};
+        adjustment->end = FrameIndex{cut + fb};
+        if (project_->editor_settings().uiMode == 1) {
+            adjustment->trackId = cut_adjustment_track(*comp, adjustmentId, belowTrack);
+            (void)comp->arrange_edit_tracks();
+        }
+    } else if (adjustment) {
+        const bool hasEdits = !adjustment->effects.empty() || !adjustment->masks.empty() ||
+            adjustment->tracks.size() != 0 || adjustment->maskOnComposition ||
+            adjustment->blendMode != BlendMode::Normal || adjustment->transform.opacity != 1.0f ||
+            adjustment->adjustmentScope != 0 || adjustment->preserveTransparency;
+        if (!hasEdits) {
+            (void)comp->remove_layer(adjustmentId);
+        } else {
+            adjustment->cutPreset = 0;
+            adjustment->cutOutgoing = {};
+            adjustment->cutIncoming = {};
+            adjustment->cutFrames = adjustment->cutOutFrames = adjustment->cutInFrames = 0;
+        }
+    }
+    // Clear the original per-clip transition edges when the adjustment takes ownership.
+    a = comp->layer(aId);
+    b = comp->layer(bId);
+    const u16 clipType = catalog ? 0 : static_cast<u16>(type);
+    a->transitionOut = clipType;
+    a->transitionOutFrames = clipType ? fa : 0;
+    b->transitionIn = clipType;
+    b->transitionInFrames = clipType ? fb : 0;
+    comp->touch();
     project_->mark_dirty();
     request_render();
+    return true;
+}
+
+u64 Engine::cut_transition_layer(u64 incoming) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const LayerId id = comp ? find_cut_adjustment(*comp, LayerId::unpack(incoming)) : LayerId{};
+    return id.valid() ? id.pack() : 0u;
+}
+
+bool Engine::cut_transition_layer_info(u64 layer, u64& outgoing, u64& incoming, u32& preset, u32& frames) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* transition = comp ? comp->layer(LayerId::unpack(layer)) : nullptr;
+    if (!transition || !transition->cutPreset) return false;
+    outgoing = transition->cutOutgoing.valid() ? transition->cutOutgoing.pack() : 0u;
+    incoming = transition->cutIncoming.valid() ? transition->cutIncoming.pack() : 0u;
+    preset = transition->cutPreset;
+    frames = transition->cutFrames;
     return true;
 }
 
 u32 Engine::cut_transition(u64 incoming) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     const Composition* comp = project_ ? current_composition() : nullptr;
-    const Layer* b = comp ? comp->layer(LayerId::unpack(incoming)) : nullptr;
-    return b ? b->transitionIn : 0u;
+    if (!comp) return 0;
+    const LayerId incomingId = LayerId::unpack(incoming);
+    const Layer* clip = comp->layer(incomingId);
+    if (!clip) return 0;
+    const Layer* adjustment = comp->layer(find_cut_adjustment(*comp, incomingId));
+    const Layer* outgoing = adjustment ? comp->layer(adjustment->cutOutgoing) : nullptr;
+    if (outgoing && cut_transition::adjacent_visuals(*outgoing, *clip)) return adjustment->cutPreset;
+    return clip->transitionIn;
 }
 
 bool Engine::move_clip_to_overlay(u64 layerId, i64 atFrame) noexcept {

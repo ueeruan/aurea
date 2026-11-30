@@ -120,6 +120,7 @@ namespace effect_keys {
     inline constexpr const char* kCurves             = "aurea.color.curves";
     /// O corretor de cor completo (0.3.0, ColorGradeEffect.cpp).
     inline constexpr const char* kColorGrade         = "aurea.color.grade";
+    inline constexpr const char* kAreaDeepLight      = "aurea.color.area_deep_light";
     inline constexpr const char* kColorStudio        = "aurea.color.studio_grade";
     inline constexpr const char* kLookStudio         = "aurea.color.studio_look";
     inline constexpr u32 kColorGradeLutParam = 70;
@@ -354,6 +355,12 @@ namespace effect_keys {
     /// dele agem nas camadas abaixo, só dentro dela (CopyBackgroundEffect.cpp,
     /// a divisão da pilha em Renderer::prepare).
     inline constexpr const char* kCopyBackground       = "aurea.utility.copy_background";
+}
+
+[[nodiscard]] inline constexpr bool supports_null_effect(EffectTypeId type) noexcept {
+    return type == effect_type_id(effect_keys::kShake) ||
+           type == effect_type_id(effect_keys::kMotionTile) ||
+           type == effect_type_id(effect_keys::kParentingHelper);
 }
 
 /// Teto do atraso do Detectar movimento (quadros). O renderer decodifica a

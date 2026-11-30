@@ -800,6 +800,37 @@ class TimelineGesturesTest {
         trimPastEnd(openTransform = true)
     }
 
+    @Test fun draggingTheEndpointKeyframeDoesNotResizeTheClipAndOptionsCanClose() {
+        launch(shape = true)
+        val id = store.layers.single().id
+        compose.runOnIdle {
+            assertTrue(store.trimEnd(id, 90))
+            store.select(id)
+            store.showAllKeyframes = true
+            store.snapping = false
+        }
+        for (frame in listOf(30, 90)) {
+            compose.runOnIdle { store.seek(frame) }
+            compose.waitUntil(5000) { store.playhead == frame }
+            compose.runOnIdle { store.toggleTransformKeyframe(intArrayOf(0)) }
+            compose.waitUntil(5000) { store.keyframes[id].orEmpty().any { it.property == 0 && it.time == frame } }
+        }
+        val keyY = metrics.rowsTop + metrics.barTop + metrics.diamondCyCompact
+        timeline().performTouchInput {
+            // This point is in both the keyframe's wider touch target and the end handle.
+            val start = Offset(width / 2f + 18 * density, keyY)
+            down(start)
+            moveTo(start - Offset(26 * density, 0f))
+            moveTo(start - Offset(82 * density, 0f))
+            up()
+        }
+        compose.waitUntil(5000) { store.keyframes[id].orEmpty().any { it.property == 0 && it.time in 31..89 } }
+        compose.runOnIdle { assertEquals(90, store.layers.single().endFrame) }
+        compose.onNodeWithTag("layer.panel.close").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("layer.panel.close").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(id, store.primary) }
+    }
+
     private fun trimPastEnd(openTransform: Boolean) {
         launch()
         val id = store.layers.single().id

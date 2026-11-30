@@ -601,7 +601,8 @@ struct TimelineView: View {
             // 0.3.6: a doca/painel abre depois da escolha: a camada sobe para cima dele.
             .onChange(of: obscuredBottom) { _ in revealSelection(size: size) }
             .onChange(of: model.curveSelectedTime) { time in
-                if !model.timelineKeyDragActive, let time, let id = model.primarySelection, let row = segmentRow(id) {
+                if !model.timelineKeyDragActive, let time, let id = model.primarySelection, let row = segmentRow(id),
+                   model.canEditTimelineKeyframe(id, property: model.curveProperty, effectId: model.curveEffect) {
                     selectedKey = (id, Keyframes.toTimeline(time, row.start, row.offset),
                         TimelineTrack(property: Int(model.curveProperty), effect: model.curveEffect, param: model.curveParam))
                     // Fora do modo de escolha, a seleção da barra acompanha o keyframe do gráfico.
@@ -1637,7 +1638,11 @@ struct TimelineView: View {
         // Trilha: só a coluna do ▸/▾ (28) é cabeçalho; fileira: a pílula (70), com o olho em x < 28.
         let lane: Bool = row.track != nil
         return TimelineHit.test(m, point: CGPoint(x: px, y: y), width: width, x0: x0, x1: x1, handles: handlesOn(row), compact: compact && isRowSelected(row), instants: touchable, view: viewFrame, ppf: ppf,
-                                header: lane ? m.laneHeader : m.headerColumn, eyeRight: lane ? 0 : m.eyeHitRight)
+                                header: lane ? m.laneHeader : m.headerColumn, eyeRight: lane ? 0 : m.eyeHitRight,
+                                canEditKey: { index in row.keysAt[index].contains { canEditKey(row, $0) } })
+    }
+    private func canEditKey(_ row: TimelineRow, _ key: KeyframeItem) -> Bool {
+        model.canEditTimelineKeyframe(row.id, property: key.property, effectId: key.effectIndex)
     }
     /// O que o dedo pegou: o TRECHO (na pílula de uma fileira compartilhada, a
     /// fileira); `index` do resultado é a fileira inteira sob o dedo.
@@ -1710,7 +1715,8 @@ struct TimelineView: View {
             if result.kind == .none { continue }
             let x0 = x(Double(segment.start), width: width), x1 = x(Double(segment.end), width: width)
             let score: Int
-            if handlesOn(segment) && (result.kind == .trimStart || result.kind == .trimEnd || result.kind == .key) { score = 4 }
+            if result.kind == .key { score = 5 }
+            else if handlesOn(segment) && (result.kind == .trimStart || result.kind == .trimEnd) { score = 4 }
             else if result.kind == .back && model.selection.contains(segment.id) { score = 4 }
             else if point.x >= x0 && point.x <= x1 { score = model.selection.contains(segment.id) ? 3 : 2 }
             else { score = 1 }
@@ -1848,20 +1854,22 @@ struct TimelineView: View {
     /// curva; no modo "Selecionar" soma/tira sem buscar (o mesmo de antes).
     private func keyTap(_ row: TimelineRow, index: Int) {
         guard row.keysAt.indices.contains(index) else { return }
+        let group = row.keysAt[index].filter { canEditKey(row, $0) }
+        guard let first = group.first else { return }
         pause()
         // Correção #5 (0.4.4): no resumo (e na trilha de grupo) o 1º losango do instante
         // podia ser de uma trilha sem trecho (1 marca): prefere a marca que abre um
         // trecho, para a curva abrir (par do TimelineController.kt).
-        let key = row.keysAt[index].first { k in
+        let key = group.first { k in
             let probe = model.engine.keyframeNavigation(row.id, property: k.property, effect: k.effectIndex,
                 param: k.paramIndex, compositionFrame: Int64(row.instants[index]))
             return ((probe?["flags"]?.uint32Value ?? 0) & 8) != 0
-        } ?? row.keysAt[index][0]
+        } ?? first
         let track = TimelineTrack(property: Int(key.property), effect: key.effectIndex, param: key.paramIndex)
         if model.timelineKeySelectMode {
             // Modo "Selecionar": soma/tira (trilha: 1 keyframe; resumo: o instante
             // inteiro), sem buscar (a vista É o cabeçote) e sem abrir a curva.
-            model.toggleTimelineKeys(row.id, row.keysAt[index])
+            model.toggleTimelineKeys(row.id, group)
             if model.timelineKeySelection?.contains(key) == true {
                 selectedKey = (row.id, row.instants[index], track)
             } else if let current = selectedKey, !primaryInKeySelection(current) {
@@ -1877,7 +1885,7 @@ struct TimelineView: View {
         model.tapTimelineKey(row.id, key)
         if row.track?.group == true {
             // Trilha de grupo: todos os eixos daquele instante ficam escolhidos.
-            model.timelineKeySelection = TimelineKeySelection(layer: row.id, keys: Set(row.keysAt[index].map { TimelineKeyRef($0) }))
+            model.timelineKeySelection = TimelineKeySelection(layer: row.id, keys: Set(group.map { TimelineKeyRef($0) }))
         }
         let navigation = model.engine.keyframeNavigation(row.id, property: key.property, effect: key.effectIndex,
             param: key.paramIndex, compositionFrame: Int64(row.instants[index]))
@@ -1915,6 +1923,8 @@ struct TimelineView: View {
         let at = Double(timelineFrame(frame(px, width: width)))
         guard row.instants.count >= 2 else { return false }
         for i in 0..<(row.instants.count - 1) where at >= Double(row.instants[i]) && at < Double(row.instants[i + 1]) {
+            guard row.keysAt[i].contains(where: { canEditKey(row, $0) }),
+                  row.keysAt[i + 1].contains(where: { canEditKey(row, $0) }) else { return false }
             keyTap(row, index: i)
             return true
         }
@@ -1924,10 +1934,7 @@ struct TimelineView: View {
     private func trackTap(_ row: TimelineRow, _ track: TimelineTrack) {
         model.select(layerId: row.id, additive: false)
         switch track.property {
-        case 30: model.openPanel(.effects)
-        case 31, 44:
-            model.openPanel(.effects)
-            model.loadParams(layerId: row.id, effectId: track.effect)
+        case 30, 31, 44: model.openPanel(.effects)
         case 32: model.openPanel(.audio)
         case 33: model.openPanel(.textAnimation)
         case 34: model.openPanel(.vector)
@@ -1955,6 +1962,7 @@ struct TimelineView: View {
         model.timelineKeySelectMode && model.timelineKeySelection != nil && !compact
             && (touched.kind == .none || (touched.kind == .body && row?.track != nil))
     }
+    // A agulha só entra como alvo na timeline de Edição.
     private func targets(excluding: Set<Int64>, own: TimelineRow?, edges: Bool, keys: Bool) -> [Int32] {
         var result = [Int32(0)] + markers.map(\.frame)
         if !compact {
@@ -1998,13 +2006,14 @@ struct TimelineView: View {
         // Losango ESCOLHIDO (lote de 2+ ou modo de escolha): a seleção inteira anda junta.
         if next.mode == .key, let row, row.instants.indices.contains(touched.key),
            let original = model.timelineKeySelection,
-           original.count >= 2 || model.timelineKeySelectMode, original.containsAny(on: row.id, row.keysAt[touched.key]) {
+           original.count >= 2 || model.timelineKeySelectMode,
+           original.containsAny(on: row.id, row.keysAt[touched.key].filter { canEditKey(row, $0) }) {
             var peers: [Int64: [KeyframeItem]] = [:]
             for layer in original.layerIds {
                 peers[layer] = (model.keyframes[layer] ?? []).filter { original.on(layer).contains(TimelineKeyRef($0)) }
                     .flatMap { model.graphKeyGroup(layer, $0) }
             }
-            let keys = original.plusAll(peers)
+            let keys = model.editableTimelineKeys(original.plusAll(peers))
             model.timelineKeySelection = keys
             next.mode = .keys
             next.keyIndex = touched.key
@@ -2019,8 +2028,10 @@ struct TimelineView: View {
         if next.mode == .key, let row, row.instants.indices.contains(touched.key) {
             next.keyIndex = touched.key; next.keyFrame = row.instants[touched.key]
             var refs = Set<TimelineKeyRef>()
-            next.movingKeys = row.keysAt[touched.key].flatMap { model.graphKeyGroup(row.id, $0) }.filter { key in
-                refs.insert(TimelineKeyRef(property: key.property, effect: key.effectIndex, param: key.paramIndex, time: key.time)).inserted
+            next.movingKeys = row.keysAt[touched.key].filter { canEditKey(row, $0) }
+                .flatMap { model.graphKeyGroup(row.id, $0) }.filter { key in
+                    canEditKey(row, key) &&
+                    refs.insert(TimelineKeyRef(property: key.property, effect: key.effectIndex, param: key.paramIndex, time: key.time)).inserted
             }
             let instants = row.instants.enumerated().filter { i, _ in row.keysAt[i].contains { candidate in
                 next.movingKeys.contains { $0.property == candidate.property && $0.effectIndex == candidate.effectIndex && $0.paramIndex == candidate.paramIndex }
@@ -2162,8 +2173,8 @@ struct TimelineView: View {
                 mode = touched.kind == .trimStart ? .trimStart : .trimEnd
             }
             else if model.timelineLayerSelectMode && touched.kind == .header && row?.track == nil && !compact && !horizontal { mode = .sweep }
-            // Trilha de propriedade aberta (só do AUREA): o losango anda direto, como antes.
-            else if row?.track != nil && touched.kind == .key && TimelinePress.timeEdit(dx, dy) { mode = .key }
+            // No foco da camada e nas trilhas, o losango anda sem toque longo.
+            else if (compact || row?.track != nil) && touched.kind == .key && TimelinePress.timeEdit(dx, dy) { mode = .key }
             else if boxStarts(row, touched) { mode = .box }
             else { mode = horizontal ? .scrub : (compact ? .blocked : .scroll) }
             begin(mode, start: start, width: size.width)
@@ -2347,7 +2358,7 @@ struct TimelineView: View {
             // livre de sempre.
             if row.magnetic, g.selection.count == 1 {
                 let desired = Double(row.start) + delta
-                let snapped = model.snapping ? Snap.nearest(g.snapTargets, desired, extra: timelineFrame(viewFrame), tol: Double(m.snapClip / ppf)) : Snap.none
+                let snapped = model.snapping ? Snap.nearest(g.snapTargets, desired, extra: Snap.none, tol: Double(m.snapClip / ppf)) : Snap.none
                 let target = Int64(GestureLimit.clampFrame(max(0, snapped == Snap.none ? timelineFrame(desired) : snapped), limit: g.limit))
                 if target != g.sentFrame {
                     openUndo(&g)
@@ -2357,7 +2368,7 @@ struct TimelineView: View {
                 return
             }
             let desired = timelineFrame(Double(row.start) + delta)
-            let snapped = model.snapping ? Snap.span(g.snapTargets, start: desired, length: row.end - row.start, extra: timelineFrame(viewFrame), tol: Double(m.snapClip / ppf)) : (start: desired, guide: Snap.none)
+            let snapped = model.snapping ? Snap.span(g.snapTargets, start: desired, length: row.end - row.start, extra: Snap.none, tol: Double(m.snapClip / ppf)) : (start: desired, guide: Snap.none)
             let change = Int32(clamping: max(-Int64(earliest), min(Int64(GestureLimit.maxShift(maxEnd: latest, limit: g.limit)), Int64(snapped.start) - Int64(row.start))))
             guide = Int64(row.start) + Int64(change) == Int64(snapped.start) ? snapped.guide : Snap.none
             if change != g.sentDelta {
@@ -2376,7 +2387,7 @@ struct TimelineView: View {
             guard let row = g.row else { return }
             let origin = g.mode == .trimStart ? row.start : row.end
             let desired = Double(origin) + delta
-            let snapped = model.snapping ? Snap.nearest(g.snapTargets, desired, extra: timelineFrame(viewFrame), tol: Double(m.snapClip / ppf)) : Snap.none
+            let snapped = model.snapping ? Snap.nearest(g.snapTargets, desired, extra: Snap.none, tol: Double(m.snapClip / ppf)) : Snap.none
             let magneticStart = g.mode == .trimStart && (model.editMode || row.magnetic)
             let proposed = snapped == Snap.none ? timelineFrame(desired) : snapped
             let target = GestureLimit.clampFrame(magneticStart ? proposed : max(0, proposed), limit: g.limit)
@@ -2408,9 +2419,7 @@ struct TimelineView: View {
             guard let row = g.row, row.instants.indices.contains(g.keyIndex) else { return }
             let origin = row.instants[g.keyIndex]
             let desired = Double(origin) + delta
-            // O cabeçote no instante de origem (o toque no losango o levou até lá) não segura o arrasto.
-            let magnet = KeyDrag.playheadMagnet(timelineFrame(viewFrame), origin: origin)
-            let snapped = model.snapping ? Snap.nearest(g.snapTargets, desired, extra: magnet, tol: Double(m.snapKey / ppf)) : Snap.none
+            let snapped = model.snapping ? Snap.nearest(g.snapTargets, desired, extra: Snap.none, tol: Double(m.snapKey / ppf)) : Snap.none
             let quantized = KeyDrag.quantize(desired, current: g.keyFrame, pxPerFrame: ppf, hysteresisPx: m.keyDragHysteresis)
             let target = min(g.keyLimits.hi, max(g.keyLimits.lo, snapped == Snap.none ? quantized : snapped))
             if target != g.keyFrame {
@@ -2441,8 +2450,7 @@ struct TimelineView: View {
             // Cada passo manda ao motor só o INCREMENTO desde o último aceito;
             // colisão recusada deixa a seleção onde estava.
             let desired: Double = Double(g.grabFrame) + delta
-            let magnet: Int32 = KeyDrag.playheadMagnet(timelineFrame(viewFrame), origin: g.grabFrame)
-            let snapped: Int32 = model.snapping ? Snap.nearest(g.snapTargets, desired, extra: magnet, tol: Double(m.snapKey / ppf)) : Snap.none
+            let snapped: Int32 = model.snapping ? Snap.nearest(g.snapTargets, desired, extra: Snap.none, tol: Double(m.snapKey / ppf)) : Snap.none
             let target: Int32 = snapped == Snap.none ? KeyDrag.quantize(desired, current: g.keyFrame, pxPerFrame: ppf, hysteresisPx: m.keyDragHysteresis) : snapped
             let raw: Int64 = Int64(target) - Int64(g.grabFrame)
             let want: Int32 = Int32(clamping: min(Int64(g.keyLimits.hi), max(Int64(g.keyLimits.lo), raw)))
@@ -2481,7 +2489,7 @@ struct TimelineView: View {
             let picked = TimelineBoxSelect.pick(rows: list, tops: tops, keyCy: { $0.track != nil ? timelineLaneHeight / 2 : diamondCy },
                 frameLo: f0, frameHi: f1, yLo: y0, yHi: y1,
                 keysVisible: { KeyframeVisibility.visible(showAll: showAll, isPropertyLane: $0.track != nil, selected: selection.contains($0.id)) })
-            let next = base.plusAll(picked)
+            let next = model.editableTimelineKeys(base.plusAll(picked))
             if model.timelineKeySelectMode && next != model.timelineKeySelection { model.timelineKeySelection = next }
         case .workArea:
             let area = model.workArea
@@ -2774,27 +2782,35 @@ private struct TimelineHit {
     /// `header`: largura da pílula (fileira) ou da coluna do ▸/▾ (trilha); `eyeRight`:
     /// o olho ocupa x < eyeRight (0 = sem olho).
     static func test(_ m: TimelineMetrics, point: CGPoint, width: CGFloat, x0: CGFloat, x1: CGFloat, handles: Bool, compact: Bool, instants: [Int32], view: Double, ppf: CGFloat,
-                     header: CGFloat, eyeRight: CGFloat) -> TimelineHit {
+                     header: CGFloat, eyeRight: CGFloat, canEditKey: (Int) -> Bool) -> TimelineHit {
         let x = point.x, y = point.y
         guard y >= -m.barTop && y < m.row - m.barTop else { return TimelineHit(kind: .none) }
         // Pílula: x < 28 é o olho (mostra/esconde); o resto é o cabeçalho (tocar
         // abre/fecha as trilhas, segurar trava/reordena).
         if x < header { return TimelineHit(kind: x < eyeRight ? .eye : .header) }
-        // Dois anéis (par do TimelineHit.kt): o NÚCLEO de 28 ganha de tudo; a
-        // FOLGA até 48 pt ganha do corpo e do vazio, mas cede às alças, à tampa
-        // e às setas — beta "difícil mover o keyframe".
-        var key = -1, keyWide = -1
+        // O losango editável conserva a folga junto às alças. O núcleo ainda
+        // tem prioridade sobre a tampa e as setas do modo antigo, como no Android.
+        var key = -1
+        var keyDistance = m.keyHitHalf
         let keyCy = compact ? m.diamondCyCompact : m.diamondCyNormal
         if abs(y - keyCy) <= m.keyTouchHalf && !instants.isEmpty {
-            let i = Keyframes.nearestIndex(instants, TimeAxis.frameAt(x: x, view: view, pxPerFrame: ppf, centerX: width / 2))
-            let px = TimeAxis.xOf(frame: Double(instants[i]), view: view, pxPerFrame: ppf, centerX: width / 2)
-            let dx = abs(px - x)
-            if dx <= m.keyTouchHalf { key = i } else if dx <= m.keyHitHalf { keyWide = i }
+            let left = TimeAxis.frameAt(x: x - m.keyHitHalf, view: view, pxPerFrame: ppf, centerX: width / 2)
+            let right = TimeAxis.frameAt(x: x + m.keyHitHalf, view: view, pxPerFrame: ppf, centerX: width / 2)
+            let first = Keyframes.nearestIndex(instants, left)
+            let last = Keyframes.nearestIndex(instants, right)
+            for i in first...last {
+                let px = TimeAxis.xOf(frame: Double(instants[i]), view: view, pxPerFrame: ppf, centerX: width / 2)
+                let dx = abs(px - x)
+                if dx <= keyDistance && (key < 0 || dx < keyDistance) && canEditKey(i) {
+                    key = i
+                    keyDistance = dx
+                }
+            }
         }
         let over = y < m.bodyHitBottom, mid = (x0 + x1) / 2
         let start = handles && over && x0 >= header && x >= x0 - m.trimInsetStart - m.trimTouchOut && x < min(x0 - m.trimInsetStart + m.trimWidth, mid)
         let end = handles && over && x1 <= width && x > max(x1 - ClipGeometry.trimPaintEndInset(clipWidth: x1 - x0, requested: m.trimWidth), mid) && x <= x1 - m.trimInsetEnd + m.trimWidth + m.trimTouchOut
-        if key >= 0 { return TimelineHit(kind: .key, key: key) }
+        if key >= 0 && (keyDistance <= m.keyTouchHalf || start || end) { return TimelineHit(kind: .key, key: key) }
         if start { return TimelineHit(kind: .trimStart) }
         if end { return TimelineHit(kind: .trimEnd) }
         if !EditorTimelineRefresh.enabled && compact && over && x >= capLeft(m, x0) && x < x0 { return TimelineHit(kind: .back) }
@@ -2808,7 +2824,7 @@ private struct TimelineHit {
                 if x >= prev - m.arrowTouchPad && x < next { return TimelineHit(kind: .previous) }
             }
         }
-        if keyWide >= 0 { return TimelineHit(kind: .key, key: keyWide) }
+        if key >= 0 { return TimelineHit(kind: .key, key: key) }
         if over && x >= x0 && x <= x1 { return TimelineHit(kind: .body) }
         return TimelineHit(kind: .none)
     }

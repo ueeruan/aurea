@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1: Mostrar toques (Configurações › Geral). -->
+<resources>
+    <string name="settings_group_screen">Tela</string>
+    <string name="settings_show_touches">Mostrar toques</string>
+    <string name="settings_show_touches_note">Uma bolinha aparece onde o dedo toca a tela. Bom para gravar a tela e fazer tutoriais.</string>
+</resources>

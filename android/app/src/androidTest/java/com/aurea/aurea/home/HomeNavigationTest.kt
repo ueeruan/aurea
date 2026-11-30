@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -15,17 +16,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.platform.app.InstrumentationRegistry
+import com.aurea.aurea.effects.PLUGIN_HOME_TAB
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.theme.AureaTheme
+import com.aurea.aurea.ui.theme.CupertinoGlyph
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
 /**
- * Omega 0.3.2 (área 01): o dock Início · Perfil · [+] · Projetos · Presets, a
- * primeira abertura em Início (D5) e a última aba lembrada, a conta pelo
- * avatar, a gaveta de ajustes e a folha "Novo projeto".
+ * Navegação da Home, incluindo a conta, os ajustes e a folha "Novo projeto".
  */
 class HomeNavigationTest {
     @get:Rule val compose = createComposeRule()
@@ -64,33 +65,49 @@ class HomeNavigationTest {
         compose.onNodeWithTag("newProject.sheet").assertIsDisplayed()
     }
 
-    @Test fun narrowDockKeepsCreateCenteredAndTargetsSeparateWithLargeText() {
+    @Test fun narrowDockDistributesVisibleActionsEvenlyWithLargeText() {
         val picked = mutableListOf<Int>()
         var created = 0
+        val showPlugin = mutableStateOf(false)
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
                 AureaTheme {
                     Box(Modifier.width(320.dp).testTag("dockBounds")) {
-                        HomeDock(HomeViewModel.PROJECTS_TAB, { picked += it }, { created++ })
+                        HomeDock(HomeViewModel.PROJECTS_TAB, { picked += it }, { created++ },
+                            pluginTab = if (showPlugin.value) "Plugins" to CupertinoGlyph.RectangleStack else null)
                     }
                 }
             }
         }
-        val tags = listOf("home.start", "home.community", "home.create", "home.projects", "home.presets")
-        val bounds = tags.map {
-            compose.onNodeWithTag(it).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-            compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot
+        val tags = listOf("home.start", "home.community", "home.create", "home.projects")
+        compose.onNodeWithTag("home.presets").assertDoesNotExist()
+        compose.onNodeWithTag("home.models").assertDoesNotExist()
+        compose.onNodeWithTag("home.pluginsTab").assertDoesNotExist()
+        fun verifySlots(visible: List<String>) {
+            val bounds = visible.map {
+                compose.onNodeWithTag(it).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+                    .fetchSemanticsNode().boundsInRoot
+            }
+            val parent = compose.onNodeWithTag("dockBounds").fetchSemanticsNode().boundsInRoot
+            val first = bounds.first().center.x
+            val last = bounds.last().center.x
+            val spacing = (last - first) / (bounds.size - 1)
+            assertEquals(parent.center.x, (first + last) * 0.5f, 1.5f)
+            bounds.forEachIndexed { index, rect -> assertEquals(first + index * spacing, rect.center.x, 1.5f) }
+            bounds.zipWithNext().forEach { (a, b) -> assertTrue(a.right <= b.left + 1f) }
         }
-        val parent = compose.onNodeWithTag("dockBounds").fetchSemanticsNode().boundsInRoot
-        assertEquals(parent.center.x, bounds[2].center.x, 1f)
-        bounds.zipWithNext().forEach { (a, b) -> assertTrue(a.right <= b.left + 1f) }
+        verifySlots(tags)
         compose.onNodeWithTag("home.projects").assertIsSelected()
         tags.forEach { compose.onNodeWithTag(it).performClick() }
         compose.runOnIdle {
-            assertEquals(listOf(HomeViewModel.HOME_TAB, HomeViewModel.COMMUNITY_TAB, HomeViewModel.PROJECTS_TAB, HomeViewModel.PRESETS_TAB), picked)
+            assertEquals(listOf(HomeViewModel.HOME_TAB, HomeViewModel.COMMUNITY_TAB, HomeViewModel.PROJECTS_TAB), picked)
             assertEquals(1, created)
+            showPlugin.value = true
         }
+        verifySlots(tags + "home.pluginsTab")
+        compose.onNodeWithTag("home.pluginsTab").performClick()
+        compose.runOnIdle { assertEquals(PLUGIN_HOME_TAB, picked.last()) }
     }
 
     @Test fun homeStartsInStartRemembersTheLastTabAndCreateOpensTheSheet() {
@@ -123,7 +140,7 @@ class HomeNavigationTest {
         compose.waitUntil(3_000) { compose.onAllNodesWithTag("newProject.sheet").fetchSemanticsNodes().isEmpty() }
     }
 
-    @Test fun menuOpensTheSettingsDrawerWithTheCreateCard() {
+    @Test fun settingsOrganizeProjectActionsAndOpenTheBundledPluginGuide() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         freshHome()
         compose.setContent {
@@ -133,9 +150,19 @@ class HomeNavigationTest {
         compose.onNodeWithTag("home.drawer.title").assertIsNotDisplayed()
         compose.onNodeWithTag("home.menu").performClick()
         compose.waitUntil(3_000) { runCatching { compose.onNodeWithTag("home.drawer.title").assertIsDisplayed() }.isSuccess }
+        compose.onNodeWithTag("home.drawer.hyper").assertIsDisplayed()
+        compose.onNodeWithTag("home.drawer.area.projects").performClick()
         compose.onNodeWithTag("home.drawer.importMedia").assertIsDisplayed()
         compose.onNodeWithTag("home.drawer.importProject").assertIsDisplayed()
-        compose.onNodeWithTag("home.drawer.hyper").assertIsDisplayed()
+        compose.onNodeWithTag("home.drawer.area.help").performClick()
+        compose.onNodeWithTag("home.drawer.discord").assertIsDisplayed()
+        compose.onNodeWithTag("home.drawer.pluginGuide").performClick()
+        val firstChapter = "settings.pluginGuide.chapter.0"
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(firstChapter).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(firstChapter).performClick()
+        compose.onNodeWithTag(firstChapter).assertDoesNotExist()
+        compose.onNodeWithTag("settings.header.close").performClick()
+        compose.onNodeWithTag(firstChapter).assertIsDisplayed()
     }
 
     @Test fun oldReadMarkerShowsInstalledReleaseNotesAndDismissalStoresCurrentEdition() {

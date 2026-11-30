@@ -137,8 +137,11 @@ internal enum class LayerSlot(val tag: String) {
     Edit("edit"),
     Presets("presets"),
     Effects("effects"),
+    CutTransition("cutTransition"),
     /** Bug #9b: Máscara (o painel de máscaras) nas camadas visuais cujo Editar não é o recorte. */
     Mask("mask"),
+    /** 1.1.1: Motion Sculpt — arrastar a camada grava a animação de posição. */
+    MotionSculpt("motionSculpt"),
 }
 
 /** O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência). */
@@ -172,6 +175,7 @@ internal data class PanelLayer(
     val drawing: Boolean = false,
     val text3D: Boolean = false,
     val effectCount: Int = 0,
+    val cutTransition: Boolean = false,
 )
 
 /**
@@ -198,10 +202,11 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
     // vídeo já chegam nela pelo Editar (MediaShape); forma, texto, grupo e partículas
     // ganham o botão na fileira 2 (era a ficha Máscara da doca até a 0.3.2).
     val k = LayerSlot.Mask
-    val std = listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.Effects)
+    val std = listOf(LayerSlot.MoveTransform, LayerSlot.MotionSculpt, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.Effects)
     if (l.adjustment || type == LayerType.Adjustment) {
-        // Camada de ajuste: só a mistura e os efeitos que ela aplica embaixo.
-        return LayerPanelSpec(listOf(null, null, m), listOf(null, null, null, LayerSlot.Effects), null, false, false, SpeedRoute.Constant)
+        val transition = LayerSlot.CutTransition.takeIf { l.cutTransition }
+        return LayerPanelSpec(listOf(null, null, m), listOf(null, null, transition, LayerSlot.Effects),
+            null, false, false, SpeedRoute.Constant)
     }
     return when (type) {
         LayerType.Shape -> LayerPanelSpec(
@@ -230,9 +235,9 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
             listOf(LayerSlot.MoveTransform, LayerSlot.Edit, null, if (l.effectCount > 0) LayerSlot.Effects else null),
             LayerEdit.Light, true, false, SpeedRoute.Constant,
         )
-        // Nulo: a vaga de edição sai da cadeia (colapso "b"): Mover | Presets.
         LayerType.Null -> LayerPanelSpec(
-            listOf(null, null, null), listOf(LayerSlot.MoveTransform, LayerSlot.Presets), null, true, false, SpeedRoute.Constant,
+            listOf(null, null, null), listOf(LayerSlot.MoveTransform, LayerSlot.MotionSculpt, LayerSlot.Presets, LayerSlot.Effects),
+            null, true, false, SpeedRoute.Constant,
         )
         LayerType.Adjustment -> LayerPanelSpec(listOf(null, null, m), listOf(null, null, null, LayerSlot.Effects), null, false, false, SpeedRoute.Constant)
     }
@@ -273,6 +278,7 @@ private fun panelLayerOf(store: EditorStore, layerId: Long): PanelLayer? {
             drawing = d != null && store.isDrawingLayer,
             text3D = store.text3d != null,
             effectCount = it.effectCount,
+            cutTransition = it.cutAdjustment,
         )
     }
 }
@@ -336,6 +342,11 @@ internal fun LayerPanel(store: EditorStore, ui: EditorUi, layerId: Long) {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height((15f * k).dp))
             LayerTimeRow(store, l, spec, bits, height = (38f * k).dp,
+                onClose = {
+                    ui.panel = null
+                    if (store.groupInnerSelection != null) store.clearSelection()
+                    else store.select(layerId, openOptions = false)
+                },
                 onSpeed = {
                     when (spec.speed) {
                         SpeedRoute.Group -> if (popout == LayerPopout.Speed) closePopout() else openPopout(LayerPopout.Speed)
@@ -401,11 +412,20 @@ private fun LayerTimeRow(
     spec: LayerPanelSpec,
     bits: Int,
     height: Dp,
+    onClose: () -> Unit,
     onSpeed: () -> Unit,
     onAudio: () -> Unit,
 ) {
     val locked = bits and LayerPanelBits.LOCKED != 0
     Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
+        val closeLabel = stringResource(R.string.common_close)
+        PanelPress(
+            Modifier.width(44.dp).fillMaxHeight().testTag("layer.panel.close")
+                .semantics { contentDescription = closeLabel },
+            onClick = onClose,
+        ) {
+            CupertinoIcon(CupertinoGlyph.Xmark, 16.dp, AureaColors.Text)
+        }
         // Col. 1 · Velocidade (todos os tipos; no grupo, com a seta ▾ do painel embutido).
         val speedLabel = stringResource(R.string.editor_velocidade)
         val opens = stringResource(R.string.om_lp_opens_panel)
@@ -613,7 +633,9 @@ private fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.Edit -> edit?.glyph ?: CupertinoGlyph.Pencil
     LayerSlot.Presets -> CupertinoGlyph.WandStars
     LayerSlot.Effects -> CupertinoGlyph.Sparkles
+    LayerSlot.CutTransition -> CupertinoGlyph.ArrowLeftRightSquare
     LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
+    LayerSlot.MotionSculpt -> CupertinoGlyph.Scribble
 }
 
 @StringRes
@@ -625,7 +647,9 @@ private fun slotLabel(slot: LayerSlot, edit: LayerEdit?): Int = when (slot) {
     LayerSlot.Edit -> edit?.label ?: R.string.sh_dock_edit_shape
     LayerSlot.Presets -> R.string.sh_dock_presets
     LayerSlot.Effects -> R.string.sh_dock_effects
+    LayerSlot.CutTransition -> R.string.cut_library_edit_transition
     LayerSlot.Mask -> R.string.sh_dock_mask
+    LayerSlot.MotionSculpt -> R.string.sculpt_title
 }
 
 /**
@@ -669,8 +693,10 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         }
         LayerSlot.Presets -> openLayerPresets(store, ui, l)
         LayerSlot.Effects -> openPanel(store, ui, EditorPanel.Effects)
+        LayerSlot.CutTransition -> ui.editingCutTransition = l.id
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         LayerSlot.Mask -> openPanel(store, ui, EditorPanel.Mask)
+        LayerSlot.MotionSculpt -> openPanel(store, ui, EditorPanel.MotionSculpt)
     }
 }
 

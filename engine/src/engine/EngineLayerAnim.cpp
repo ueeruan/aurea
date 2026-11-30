@@ -723,11 +723,12 @@ bool Engine::set_group_camera_pass_through(u64 layerId, bool on) noexcept {
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
-    if (!l || l->kind != LayerKind::Composition) return false;
+    if (!l || l->locked || l->kind != LayerKind::Composition) return false;
     if (l->nested.cameraPassThrough == on) return true;
-    history_.before_mutation(*comp, project_->timeline().current(), "câmera no grupo");
+    history_.before_mutation(*comp, project_->timeline().current(), "preservar 3D");
     bump_model_revision_locked();
     l->nested.cameraPassThrough = on;
+    comp->touch();
     project_->mark_dirty();
     request_render();
     return true;

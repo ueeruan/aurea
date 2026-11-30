@@ -189,6 +189,8 @@ struct LayerItem: Identifiable, Equatable {
     var shy: Bool = false
     /// Preservar transparência (o T do AE, bit 17): pinta só onde a pilha abaixo tem alfa.
     var preserveTransparency: Bool = false
+    /// Camada de ajuste que possui uma transição entre dois clipes (bit 22).
+    var cutAdjustment: Bool = false
 
     var duration: Int32 { max(0, endFrame - startFrame) }
 
@@ -221,7 +223,8 @@ struct LayerItem: Identifiable, Equatable {
                   clipToBelow: flags & (1 << 14) != 0,
                   clipCandidate: flags & (1 << 15) != 0,
                   shy: flags & (1 << 16) != 0,
-                  preserveTransparency: flags & (1 << 17) != 0)
+                  preserveTransparency: flags & (1 << 17) != 0,
+                  cutAdjustment: flags & (1 << 22) != 0)
     }
 }
 
@@ -359,6 +362,7 @@ struct EffectCatalogItem: Identifiable, Equatable {
     var id: UInt32 { typeId }
 
     func supportsLayer(_ kind: UInt32, textModel: Bool?, shapeModel: Bool?) -> Bool {
+        if kind == 6 && flags & 8 == 0 { return false }
         let layerMask = flags >> 8
         if layerMask == 0 { return true }
         guard kind > 0, kind < 32, layerMask & (1 << kind) != 0 else { return false }
@@ -386,7 +390,7 @@ struct ExportOptions: Equatable {
     /// Omega adicionar (área 08, P1-9): porcentagem 20..100 (o controle da página);
     /// 0, 1, 2 = as fichas antigas (Baixa, Normal, Alta). O motor converte em fator.
     var quality: UInt32 = 60
-    var audioBitrateKbps: UInt32 = 192
+    var audioBitrateKbps: UInt32 = 256
     var aiUpscale: UInt32 = 0
     var trimToContent = true
     var fps: Double = 0   // 0 = o da composição
@@ -619,6 +623,7 @@ final class AureaModel: ObservableObject {
     /// Busca da aba de efeitos aberta em tela cheia. Apresentada pela RAIZ do
     /// editor (EditorView): de dentro do painel o fullScreenCover não abria.
     @Published var effectSearch: EffectSearchRequest?
+    @Published var transitionEditorTarget: LayerRef?
     @Published var showProjectSettings = false
     /// Funções F10: a aba aberta dos Ajustes do projeto ("format" · "render" · "editing" ·
     /// "import"). O Desfoque de movimento da camada abre direto em "render".
@@ -1023,6 +1028,8 @@ final class AureaModel: ObservableObject {
     /// 1.0.2: opção paga (Flow Retime › Neural (IA)) pedida sem o AureaHyper: o paywall do AureaHyper.
     /// Par de EditorStore.hyperOptionPrompt.
     @Published var hyperOptionPrompt = false
+    /// 1.1.1: o efeito pago pedido sem o acesso (Area Deep Light). Par de EditorStore.hyperEffectPrompt.
+    @Published var hyperEffectPrompt: PaidItem?
     var hyperOptionSubscriptionOnly = false
 
     func requireHyperSubscription() -> Bool {
@@ -1084,6 +1091,7 @@ final class AureaModel: ObservableObject {
 
     // --- Modelo em memória (o que a timeline e os painéis desenham) ---------
     @Published private(set) var layers: [LayerItem] = []
+    private(set) var editLaneGeneration: UInt64 = 0
     @Published private(set) var captionTracks: [NativeCaptionTrack] = []
     /// 0.5.3: os blocos escolhidos na aba Legendas (a aba Estilo aplica neles e a timeline os marca).
     @Published var captionSelection: Set<Int64> = []
@@ -1105,6 +1113,9 @@ final class AureaModel: ObservableObject {
     @Published var eyedropper: EyedropperRequest?
     /// Trajetória da posição no palco (P1-3), ligada pelo painel Mover.
     @Published var showMotionPath = false
+    /// 1.1.1 Motion Sculpt: a sessão aberta (MotionSculptModel.swift) e o contador que redesenha o palco.
+    @Published var sculpt: SculptState? = nil
+    @Published var sculptRevision = 0
     /// Releitura do preenchimento (chamada por refreshSelectedLayer).
     func refreshShapeFill(_ layerId: Int64?) {
         let next: [Float]
@@ -1145,6 +1156,8 @@ final class AureaModel: ObservableObject {
     // --- Edição automática (1.0.8; AutoEditView.swift, regras no motor: Engine::auto_edit) ---
     /// Camada de vídeo com a folha da edição automática aberta (nil = fechada).
     @Published var autoEditTarget: Int64?
+    @Published var areaDeepLightTarget: LayerRef?
+    var areaDeepLightAfterCatalog: LayerRef?
     /// Opções, transcrição e progresso da edição automática (o par do AutoEditState do Android).
     let autoEdit = AutoEditState()
     @Published private(set) var preRenderRange = PreRenderRangeState()
@@ -1242,7 +1255,12 @@ final class AureaModel: ObservableObject {
     }
 
     func openCurve(property: UInt32, effect: UInt32 = UInt32.max, param: UInt32 = 0, time: Int32? = nil) {
-        if panel != .curve { curveReturnPanel = panel }
+        if panel != .curve {
+            curveReturnPanel = panel
+            effectCurveEditor = panel == .effects && (property == 30 || property == 31)
+                && canEditTimelineKeyframe(primarySelection ?? 0, property: property, effectId: effect)
+                ? timelineEffectEditor : nil
+        }
         curveProperty = property; curveEffect = effect; curveParam = param; curveSelectedTime = time
         openPanel(property == 44 ? .effects : .curve)
     }
@@ -1310,7 +1328,9 @@ final class AureaModel: ObservableObject {
         // F4: Layout do texto (espaçamento, caixa, caminho, dinâmico).
         textLayout,
         // F3: Animação (camada · texto · prontas · explodir).
-        animation }
+        animation,
+        // 1.1.1: Motion Sculpt (par de EditorPanel.MotionSculpt).
+        motionSculpt }
     @Published var curveProperty: UInt32 = 0
     @Published var timelineFocus: [TimelineTrack]? = nil
     /// Keyframes escolhidos na timeline (várias trilhas de UMA camada; ações em
@@ -2534,15 +2554,18 @@ final class AureaModel: ObservableObject {
         if hideShy != nextHideShy { hideShy = nextHideShy }
         let nextUiMode = engine.projectUiMode
         if uiMode != nextUiMode { uiMode = nextUiMode }
+        let depth = engine.precompDepth
         let nextAnchor = engine.mainTrackAnchor
         if mainTrackAnchor != nextAnchor { mainTrackAnchor = nextAnchor }
-        let nextEditTimeline = uiMode != AureaUiMode.composition ? EditTimelineData.parse(engine.editTimeline()) : nil
-        if editTimeline != nextEditTimeline { editTimeline = nextEditTimeline }
+        let nextEditTimeline = uiMode == AureaUiMode.edit && depth == 0 ? EditTimelineData.parse(engine.editTimeline()) : nil
+        if editTimeline != nextEditTimeline {
+            editLaneGeneration &+= 1
+            editTimeline = nextEditTimeline
+        }
         // Bug #6 (par do EditorStore.refreshModel): a composição mudou por fora do
         // abrir/fechar (desfazer com o grupo aberto, "Tirar do grupo"). Os ids de
         // camada da outra composição não valem aqui: miniaturas, trilhas abertas
         // e keyframes escolhidos recomeçam (a seleção vem do motor logo abaixo).
-        let depth = engine.precompDepth
         if depth != lastPrecompDepth {
             lastPrecompDepth = depth
             resetGroupThumbnails()
@@ -2562,7 +2585,10 @@ final class AureaModel: ObservableObject {
         // modelo (a timeline inteira, o preview por cima): só publica o que
         // mudou de verdade. Era o grosso da timeline lenta no iOS.
         let nextLayers = rows.map { LayerItem.from(row: $0) }
-        if nextLayers != layers { layers = nextLayers }
+        if nextLayers != layers {
+            editLaneGeneration &+= 1
+            layers = nextLayers
+        }
         refreshGroupRows()
         resolvePendingSplit()
         if let data = engine.captionTracks().data(using: .utf8), let tracks = try? JSONDecoder().decode([NativeCaptionTrack].self, from: data), tracks != captionTracks { captionTracks = tracks }
@@ -2717,15 +2743,51 @@ final class AureaModel: ObservableObject {
     }
 
     @Published var selectedEffectId: UInt32?
+    private struct TimelineEffectEditor: Equatable {
+        let layer: Int64
+        let effect: UInt32
+        let remap: Bool
+        let owner: UUID
+    }
+    @Published private var timelineEffectEditor: TimelineEffectEditor?
+    private var effectCurveEditor: TimelineEffectEditor?
+
+    func showTimelineEffectEditor(_ layer: Int64, effect: UInt32, remap: Bool, owner: UUID) {
+        let next = TimelineEffectEditor(layer: layer, effect: effect, remap: remap, owner: owner)
+        if timelineEffectEditor != next { timelineEffectEditor = next }
+    }
+
+    func hideTimelineEffectEditor(_ layer: Int64, effect: UInt32, owner: UUID) {
+        guard timelineEffectEditor?.owner == owner,
+              timelineEffectEditor?.layer == layer, timelineEffectEditor?.effect == effect else { return }
+        timelineEffectEditor = nil
+    }
+
+    func clearEffectParameterFocus(owner: UUID) {
+        if timelineEffectEditor == nil || timelineEffectEditor?.owner == owner { selectedEffectId = nil }
+    }
+
+    func canEditTimelineKeyframe(_ layer: Int64, property: UInt32, effectId: UInt32) -> Bool {
+        guard property == 30 || property == 31 || property == 44 else { return true }
+        guard editingSelection.count == 1, primarySelection == layer,
+              let editor = timelineEffectEditor, editor.layer == layer else { return false }
+        return property == 30 ? editor.remap : editor.effect == effectId
+    }
+
     struct EffectFocusRequest {
         let layer: Int64
         let type: UInt32
         let previous: Set<UInt32>
+        var curveEffect: UInt32? = nil
+        var curveParam: UInt32? = nil
     }
     var pendingEffectFocus: EffectFocusRequest?
     var requestedEffectFocusId: UInt32? {
         guard let request = pendingEffectFocus, request.layer == primarySelection else { return nil }
-        return effects.last { $0.typeId == request.type && !request.previous.contains($0.effectId) }?.effectId
+        return effects.last { effect in
+            effect.typeId == request.type && (request.curveEffect.map { effect.effectId == $0 }
+                ?? !request.previous.contains(effect.effectId))
+        }?.effectId
     }
     func addEffectAndFocus(_ type: UInt32, layer: Int64) {
         // 0.3.2: efeito Hyper só com o acesso (a folha de efeitos já abre a tela bloqueada).
@@ -2850,6 +2912,59 @@ final class AureaModel: ObservableObject {
         pendingEffectFocus = EffectFocusRequest(layer: layer, type: fxEffectTypeId(bgRemoveEffectKey), previous: [])
         refreshModel(force: true)
         openPanel(.effects)
+    }
+
+    /// 1.1.1: o Area Deep Light é pago (AureaHyper). Par de EditorStore.areaDeepLightLocked.
+    var areaDeepLightLocked: Bool { HyperEffectGate.locked(typeId: fxEffectTypeId("aurea.color.area_deep_light")) }
+
+    func openAreaDeepLight(_ source: Int64, afterCatalog: Bool = false) {
+        // Pago: toda entrada (barra do topo, modo de edição, catálogo) passa por aqui.
+        if areaDeepLightLocked {
+            hyperEffectPrompt = PaidItem.effect(fxEffectTypeId("aurea.color.area_deep_light"), name: AureaText.t("deep_light_title"))
+            return
+        }
+        let layer = source == 0 ? nil : selectedLayer?.id == source ? selectedLayer : layers.first { $0.id == source }
+        guard source == 0 || (layer != nil && layer?.locked == false) else { return }
+        if status.playing != 0 { pause() }
+        let direct = groupInnerSelection == nil && (layer?.kind == 1 || layer?.kind == 2)
+        let target = LayerRef(id: direct ? source : 0)
+        if afterCatalog { areaDeepLightAfterCatalog = target }
+        else { areaDeepLightTarget = target }
+    }
+
+    func presentAreaDeepLightAfterCatalog() {
+        guard let target = areaDeepLightAfterCatalog else { return }
+        areaDeepLightAfterCatalog = nil
+        areaDeepLightTarget = target
+    }
+
+    @discardableResult
+    func applyAreaDeepLightMaps(_ layer: Int64) -> Bool {
+        guard started, layers.contains(where: { $0.id == layer && ($0.kind == 1 || $0.kind == 2) && !$0.locked }) else { return false }
+        let type = fxEffectTypeId("aurea.color.area_deep_light")
+        let before = omegaEffectIds(ofType: type, layer: layer)
+        let existing = before.last { id in
+            engine.effectParams(forLayer: layer, effectId: id).contains { row in
+                (row["index"] as? NSNumber)?.intValue == 12 &&
+                    (row["value"] as? [NSNumber])?.first?.floatValue == areaDeepLightMapsOutput
+            }
+        }
+        let effect: UInt32
+        if let existing {
+            effect = existing
+        } else {
+            beginGesture(AureaText.t("deep_light_maps_action"))
+            defer { endGesture() }
+            engine.run { $0.addEffect(type, toLayer: layer, at: UInt32.max) }
+            let known = Set(before)
+            guard let added = omegaEffectIds(ofType: type, layer: layer).last(where: { !known.contains($0) }) else { return false }
+            engine.run { $0.setEffect(added, forLayer: layer, paramIndex: 12, value: areaDeepLightMapsOutput) }
+            effect = added
+        }
+        select(layerId: layer)
+        pendingEffectFocus = EffectFocusRequest(layer: layer, type: type, previous: Set(before).subtracting([effect]))
+        openPanel(.effects)
+        return true
     }
 
     var primarySelection: Int64? { groupInnerSelection?.layer ?? selection.first }
@@ -3298,6 +3413,9 @@ final class AureaModel: ObservableObject {
 
     /// Profundidade de grupo vista na última releitura (bug #6: troca de composição).
     private var lastPrecompDepth: UInt32 = 0
+    // O dock de Edição usa a trilha principal; dentro de um grupo é preciso a
+    // timeline de Composição, com acesso às camadas e à navegação dos grupos.
+    var usesEditingWorkspace: Bool { uiMode == AureaUiMode.edit && lastPrecompDepth == 0 }
 
     /// Renomeia o projeto ABERTO (arquivo + capa), mantendo o editor nele.
     func renameCurrentProject(to newName: String) {
@@ -3325,7 +3443,12 @@ final class AureaModel: ObservableObject {
         // Tocar de novo na MESMA camada (no palco, na timeline) não fecha o
         // efeito aberto: o cartão continuava na tela mas parava de reler os
         // valores, e mexer nele parecia não fazer nada (Text Transform no iOS).
-        if previousPrimary != layerId || selection.count != 1 { selectedEffectId = nil }
+        if previousPrimary != layerId || selection.count != 1 {
+            selectedEffectId = nil
+            timelineEffectEditor = nil
+            effectCurveEditor = nil
+            if pendingEffectFocus?.layer == previousPrimary { pendingEffectFocus = nil }
+        }
         timelineOnlySelection = openOptions ? [] : selection
         if selection.count != 1 { panel = .none }
         refreshSelectedLayer()
@@ -3340,6 +3463,9 @@ final class AureaModel: ObservableObject {
         selection = []
         panel = .none
         selectedEffectId = nil
+        timelineEffectEditor = nil
+        effectCurveEditor = nil
+        pendingEffectFocus = nil
         refreshSelectedLayer()
     }
 
@@ -3350,6 +3476,15 @@ final class AureaModel: ObservableObject {
     }
 
     func openPanel(_ target: PanelKind) {
+        if panel == .curve && target != .curve {
+            if target == .effects, let editor = effectCurveEditor, editor.layer == primarySelection,
+               let effect = effects.first(where: { $0.effectId == editor.effect }) {
+                pendingEffectFocus = EffectFocusRequest(layer: editor.layer, type: effect.typeId,
+                    previous: [], curveEffect: editor.effect,
+                    curveParam: curveProperty == 31 && curveEffect == editor.effect ? curveParam : nil)
+            }
+            effectCurveEditor = nil
+        }
         timelineOnlySelection = []
         if status.playing != 0 { engine.run { $0.pause() }; status.playing = 0 }
         showAddLayer = false
@@ -3663,6 +3798,9 @@ final class AureaModel: ObservableObject {
         projectGeneration = UUID()
         maskToolLayers = []
         engine.clearSelection()
+        transitionEditorTarget = nil
+        areaDeepLightTarget = nil
+        areaDeepLightAfterCatalog = nil
         screen = .home
         fullscreen = false
         panel = .none
@@ -4362,13 +4500,11 @@ final class AureaModel: ObservableObject {
                     }
                 }
                 if let modelURL = candidates.first {
-                    // Plano do motor ANTES do import (só cabeçalhos e contagens):
-                    // o que cabe neste aparelho. Pesado = pergunta; pesado demais = recusa.
+                    // A estimativa sugere uma qualidade. O importador confirma
+                    // o que cabe com os recursos reais desse aparelho.
                     let plan = ModelPlanInfo(importer.inspectModel(modelURL.path))
                     let modelName = displayName ?? modelURL.deletingPathExtension().lastPathComponent
-                    if plan.tooHeavy {
-                        failure = AureaText.t("model3d_too_heavy")
-                    } else if plan.heavy {
+                    if plan.heavy && !plan.tooHeavy {
                         let request = ModelOptimizeRequest(path: modelURL.path, name: modelName, folder: folder, plan: plan)
                         DispatchQueue.main.async { [weak self] in
                             guard let self else { return }
@@ -4418,7 +4554,7 @@ final class AureaModel: ObservableObject {
         func keptTriangles(_ q: Int) -> Int64 { at(16 + max(0, min(2, q))) }
         func textureCap(_ q: Int) -> Int { Int(at(19 + max(0, min(2, q)))) }
         /// Da mais fiel à mais leve; o Original só quando cabe.
-        var offered: [Int] { (fits(0) ? [0] : []) + [1, 2] }
+        var offered: [Int] { [0, 1, 2] }
     }
 
     struct ModelOptimizeRequest: Identifiable {
@@ -6048,6 +6184,8 @@ final class AureaModel: ObservableObject {
     }
     private var sceneDragSnapshot: SceneDragSnapshot?
     private var transformGestureDepth = 0
+    /// Um gesto (arrasto de régua, palco) está com o passo de desfazer aberto.
+    var gestureOpen: Bool { transformGestureDepth > 0 }
 
     /// Incremental composition-pixel deltas, projected by the shared gesture
     /// basis captured once. Queued commands must not become the next base.
@@ -6291,7 +6429,8 @@ final class AureaModel: ObservableObject {
     /// do Hyper (`hyperLockedPrompt`). `gate: false` só nas cenas de teste de UI.
     /// Par de EditorStore.addText3D.
     @discardableResult
-    func addText3D(content: String, depth: Float, openEditor: Bool = true, gate: Bool = true) -> Int64 {
+    func addText3D(content: String, depth: Float, openEditor: Bool = true, gate: Bool = true,
+                   helical: Bool = false) -> Int64 {
         if gate && Text3DGate.locked() {
             showAddLayer = false
             toast = AureaText.t("text3d_locked")
@@ -6299,7 +6438,8 @@ final class AureaModel: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.hyperLockedPrompt = true }
             return -1
         }
-        let id = engine.addText3D(content, depth: depth, alignment: 1, r: 1, g: 1, b: 1)
+        let id = engine.addText3D(helical ? "AUREA AUREA AUREA" : content, depth: depth, alignment: 1,
+                                  r: 1, g: 1, b: 1, helical: helical)
         if id >= 0 { selection = [id]; engine.selectLayers([NSNumber(value: id)]) }
         showAddLayer = false
         syncAfterEdit()
@@ -7747,15 +7887,41 @@ final class AureaModel: ObservableObject {
         if announce { toast = AureaText.t(mode == AureaUiMode.edit ? "ui_mode_switched_edit" : "ui_mode_switched_composition") }
     }
 
-    /// Transição num corte da trilha (meio segundo de cada lado; regra do motor, um passo de desfazer).
+    /// Transição num corte da trilha (duração por lado; um passo de desfazer).
     @discardableResult
-    func setCutTransition(_ outgoing: Int64, _ incoming: Int64, type: UInt32) -> Bool {
+    func setCutTransition(_ outgoing: Int64, _ incoming: Int64, type: UInt32, secondsPerSide: Double = 0.5) -> Bool {
         if status.playing != 0 { pause() }
-        let frames = UInt32(max(1, (compositionFps * 0.5).rounded()))
+        let frames = cutTransitionFrames(secondsPerSide)
         var ok = false
         engine.run { ok = $0.setCutTransition(from: outgoing, to: incoming, type: type, frames: frames) }
         if ok { refreshModel(force: true) }
         return ok
+    }
+
+    func cutTransitionFrames(_ secondsPerSide: Double) -> UInt32 {
+        let frames = (compositionFps * secondsPerSide).rounded()
+        guard frames.isFinite else { return 1 }
+        return UInt32(min(Double(UInt32.max), max(1, frames)))
+    }
+
+    func transitionLayerInfo(_ layer: Int64) -> TransitionLayerInfo? {
+        guard layer != 0 else { return nil }
+        let info = engine.cutTransitionLayerInfo(layer)
+        guard info.count == 4 else { return nil }
+        return TransitionLayerInfo(cut: EditCut(outgoing: info[0].int64Value, incoming: info[1].int64Value),
+                                   preset: info[2].uint32Value, frames: info[3].uint32Value)
+    }
+
+    func setCatalogCutTransition(_ cut: EditCut, preset: UInt32, secondsPerSide: Double, name: String) -> Bool {
+        if status.playing != 0 { pause() }
+        let frames = cutTransitionFrames(secondsPerSide)
+        var layer: Int64 = 0
+        engine.run { layer = $0.setCatalogCutTransition(from: cut.outgoing, to: cut.incoming, type: preset,
+                                                       frames: frames, name: name) }
+        guard layer != 0 else { return false }
+        refreshModel(force: true)
+        select(layerId: layer)
+        return true
     }
 
     /// "Para camada" (Edição): o corte vai para uma linha própria acima da trilha principal.
@@ -7933,7 +8099,7 @@ final class AureaModel: ObservableObject {
         let ids = targets.map { NSNumber(value: $0.id) }
         // Na Composição, só linhas magnéticas participam do ripple automático
         // e apenas enquanto o ímã geral está ligado. Edição tem a fita principal.
-        let closesGap = ripple ?? (engine.timelineEditMode && (uiMode == AureaUiMode.edit || targets.contains { $0.magnetic }))
+        let closesGap = ripple ?? (engine.timelineEditMode && (usesEditingWorkspace || targets.contains { $0.magnetic }))
         if closesGap { engine.rippleDeleteLayers(ids) }
         else { engine.deleteLayers(ids) }
         clearSelection()
@@ -8393,11 +8559,13 @@ final class AureaModel: ObservableObject {
         return ok
     }
 
-    func openGroup(_ layerId: Int64) {
-        guard engine.openPrecomp(layerId) else { return }
+    @discardableResult
+    func openGroup(_ layerId: Int64) -> Bool {
+        guard engine.openPrecomp(layerId) else { return false }
         selection = []
         resetGroupThumbnails()
         refreshModel(force: true)
+        return true
     }
 
     /// 0.3.0: os ids de camada se repetem entre grupos (cada composição tem a
@@ -8634,6 +8802,16 @@ extension UIImage {
 // Ações da seleção de keyframes da timeline (as mesmas do EditorStore.kt)
 // =============================================================================
 extension AureaModel {
+    func editableTimelineKeys(_ selection: TimelineKeySelection) -> TimelineKeySelection {
+        var next = selection
+        next.keys = selection.keys.filter { canEditTimelineKeyframe(selection.layer, property: $0.property, effectId: $0.effect) }
+        for (layer, refs) in selection.others {
+            let keys = refs.filter { canEditTimelineKeyframe(layer, property: $0.property, effectId: $0.effect) }
+            next.others[layer] = keys.isEmpty ? nil : keys
+        }
+        return next
+    }
+
     func clearTimelineKeySelection() {
         if timelineKeySelection != nil { timelineKeySelection = nil }
         if timelineKeySelectMode { timelineKeySelectMode = false }
@@ -8641,12 +8819,12 @@ extension AureaModel {
 
     /// Toque simples num losango: só ele fica escolhido.
     func tapTimelineKey(_ layer: Int64, _ key: KeyframeItem) {
+        guard canEditTimelineKeyframe(layer, property: key.property, effectId: key.effectIndex) else { return }
         timelineKeySelection = TimelineKeySelection.single(layer, key)
         timelineKeySelectMode = false
     }
 
-    /// Liga/desliga o modo "Selecionar". Ligar fecha o painel (a timeline volta
-    /// alta, com as trilhas abertas) e deixa a camada escolhida só na timeline.
+    /// A seleção amplia a timeline ou mantém aberta a ficha de efeito em uso.
     func changeTimelineKeySelectMode(_ on: Bool) {
         if !on { timelineKeySelectMode = false; return }
         timelineLayerSelectMode = false
@@ -8654,8 +8832,9 @@ extension AureaModel {
         if let current = timelineKeySelection { base = current }
         else if let id = primarySelection { base = TimelineKeySelection(layer: id) }
         else { return }
-        select(layerId: base.layer, additive: false, openOptions: false)
-        panel = .none
+        let keepEffectOpen = timelineEffectEditor?.layer == base.layer && primarySelection == base.layer
+        select(layerId: base.layer, additive: false, openOptions: keepEffectOpen)
+        if !keepEffectOpen { panel = .none }
         timelineKeySelection = base
         timelineKeySelectMode = true
     }
@@ -8679,7 +8858,8 @@ extension AureaModel {
     /// instante inteiro no resumo). No modo "Selecionar", losangos de OUTRA
     /// camada somam à seleção (várias camadas, como no app antigo) sem trocar a
     /// escolhida; fora dele, outra camada começa outra seleção.
-    func toggleTimelineKeys(_ layer: Int64, _ group: [KeyframeItem]) {
+    func toggleTimelineKeys(_ layer: Int64, _ keys: [KeyframeItem]) {
+        let group = keys.filter { canEditTimelineKeyframe(layer, property: $0.property, effectId: $0.effectIndex) }
         if group.isEmpty { return }
         let mode = timelineKeySelectMode
         if mode, let current = timelineKeySelection, current.layer != layer {
@@ -8701,14 +8881,16 @@ extension AureaModel {
         // As outras camadas já escolhidas continuam na seleção.
         var next = TimelineKeySelection.all(layer, keys, focus: timelineFocus)
         if let current = timelineKeySelection, current.layer == layer { next.others = current.others }
-        timelineKeySelection = next
+        timelineKeySelection = editableTimelineKeys(next)
     }
 
     /// Move a seleção inteira (atômico no motor: recusa colisão com keyframe
     /// não escolhido). Só atualiza as referências se o motor aceitou.
     @discardableResult
     func shiftTimelineKeys(_ delta: Int32) -> Bool {
-        guard let sel = timelineKeySelection, !sel.isEmpty, delta != 0 else { return false }
+        guard let selection = timelineKeySelection, delta != 0 else { return false }
+        let sel = editableTimelineKeys(selection)
+        guard !sel.isEmpty else { return false }
         // Várias camadas: cada uma é atômica no motor; se uma recusa (colisão),
         // as que já andaram voltam — tudo ou nada, no mesmo passo de desfazer.
         let back = sel.shifted(delta)
@@ -8765,7 +8947,9 @@ extension AureaModel {
 
     /// Duplicar = copiar + colar 1 frame depois do último escolhido; as cópias viram a seleção.
     func duplicateTimelineKeys() {
-        guard let sel = timelineKeySelection, let delta = sel.duplicateDelta(),
+        guard let selection = timelineKeySelection else { return }
+        let sel = editableTimelineKeys(selection)
+        guard let delta = sel.duplicateDelta(),
               let row = layers.first(where: { $0.id == sel.layer }) else { return }
         let target: Int64 = Int64(sel.maxTime) + 1 + Int64(row.startFrame) - Int64(row.offsetFrames)
         if target < Int64(Int32.min) || target > Int64(Int32.max) { return }
@@ -8779,7 +8963,9 @@ extension AureaModel {
 
     /// Excluir a seleção inteira (um passo de desfazer); a barra fecha.
     func deleteTimelineKeys() {
-        guard let sel = timelineKeySelection, !sel.isEmpty else { return }
+        guard let selection = timelineKeySelection else { return }
+        let sel = editableTimelineKeys(selection)
+        guard !sel.isEmpty else { return }
         let many: Bool = sel.crossLayer
         if many { engine.run { $0.beginUndoGroup() } }
         var removed: UInt32 = 0
@@ -9762,7 +9948,9 @@ final class ExportBackgroundRun {
 
     func begin(title: String) {
 #if compiler(>=6.2) && canImport(BackgroundTasks)
-        guard #available(iOS 26.0, *) else { return }
+        // The iPad app runs as a normal desktop process on Apple silicon.
+        // It doesn't need the iOS/iPadOS continued-processing scheduler.
+        guard !ProcessInfo.processInfo.isiOSAppOnMac, #available(iOS 26.0, *) else { return }
         guard running == nil, let bundle = Bundle.main.bundleIdentifier else { return }
         let identifier = bundle + ".export.video"
         let permitted = (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]) ?? []

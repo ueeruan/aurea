@@ -23,6 +23,7 @@
 #include "aurea/core/Time.hpp"
 #include "aurea/core/Version.hpp"
 #include "aurea/export/OfflineFrameQueue.hpp"
+#include "aurea/export/ExportRate.hpp"
 #include "aurea/export/OfflineFrameRenderer.hpp"
 #include "aurea/export/UpscaleColor.hpp"
 #include "aurea/hyper/HyperStage.hpp"
@@ -809,7 +810,10 @@ void Engine::hyper_overlay_progress(ExportProgress& p) const noexcept {
         p.finished = false;
         p.result = Errc::Ok;
         if (!(p.fps > 0.0f)) p.fps = h.lastFps;
-        p.etaSeconds = p.fps > 0.0f ? static_cast<u32>(static_cast<f64>(total - std::min(total, h.unitsDone)) / p.fps) : 0;
+        // A previous pass's FPS is useful telemetry, but cannot certify an
+        // ETA while the current pass has no recent frame deliveries.
+        if (p.etaSeconds)
+            p.etaSeconds = export_eta_seconds(total - std::min(total, h.unitsDone), p.fps);
         p.flags = (p.flags & ~kExportPhaseMask) | (h.lastFlags & ~kExportPhaseMask)
                 | (static_cast<u32>(ExportPhase::Rendering) << kExportPhaseShift);
         std::snprintf(p.message, sizeof(p.message), "%s", h.steps.message);

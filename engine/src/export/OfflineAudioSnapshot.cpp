@@ -197,7 +197,7 @@ struct OfflineAudioSnapshot::Impl final : audio::BlockSource {
                 // Child buses preserve headroom. Only the final root output is
                 // limited, as with the original flattened playback mix.
                 audio::mix(*child.snapshot, index * audio::kBlockFrames, audio::kBlockFrames,
-                           *this, rendered->pcm.data(), &childStats, &child.state, false);
+                           *this, rendered->pcm.data(), &childStats, &child.state, false, audio::MixQuality::Offline);
                 beat();
                 if (cancelled() && status.ok()) status = Errc::Cancelled;
                 if (childStats.dspError != Errc::Ok && status.ok()) status = childStats.dspError;
@@ -261,7 +261,7 @@ Status OfflineAudioSnapshot::mix(i64 start, u32 frames, audio::BlockSource& sour
     ++impl.epoch;
     audio::MixStats result;
     if (impl.cancelled()) impl.status = Errc::Cancelled;
-    else audio::mix(*impl.root->snapshot, start, frames, impl, stereo, &result, state);
+    else audio::mix(*impl.root->snapshot, start, frames, impl, stereo, &result, state, true, audio::MixQuality::Offline);
     impl.beat();
     if (result.dspError != Errc::Ok && impl.status.ok()) impl.status = result.dspError;
     if (result.missingBlocks && impl.status.ok()) impl.status = Errc::DecodeFailed;

@@ -1330,8 +1330,7 @@ enum KeyframeVisibility {
 /// Contas puras do arrasto de losango (par do `KeyDrag.kt`). Beta "é difícil
 /// mover o keyframe": o frame só troca depois de meio frame + uma histerese
 /// pequena (sem tremer na fronteira; some de longe, quando um px vale vários
-/// frames), e o cabeçote parado no instante de ORIGEM não é ímã — tocar no
-/// losango leva o cabeçote até ele, e o ímã o segurava nos primeiros 8 pt.
+/// frames).
 enum KeyDrag {
     static func quantize(_ desired: Double, current: Int32, pxPerFrame: CGFloat, hysteresisPx: CGFloat) -> Int32 {
         guard desired.isFinite else { return current }
@@ -1339,7 +1338,6 @@ enum KeyDrag {
         if abs(desired - Double(current)) <= 0.5 + extra { return current }
         return Int32(max(-2147483648.0, min(2147483647.0, (desired + 0.5).rounded(.down))))
     }
-    static func playheadMagnet(_ playhead: Int32, origin: Int32) -> Int32 { playhead == origin ? Snap.none : playhead }
 }
 
 enum TimelinePress {

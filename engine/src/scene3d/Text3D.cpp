@@ -22,6 +22,7 @@
 #include "aurea/scene3d/Image3D.hpp"
 #include <filesystem>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -129,7 +130,20 @@ std::string encode_text3d(const Text3DSpec& s) {
                       byte(s.toonSideColor.y), byte(s.toonSideColor.z));
         toon = buf;
     }
-    return out + anim + "glyphs=" + (s.separateGlyphs ? "1" : "0") + ";finish=" + std::to_string(std::min(s.surfaceFinish, 4u)) + toon + ";t=" + s.content;
+    std::string path;
+    if (s.helix || s.helixRadius != 2.25f || s.helixTurns != 1.5f ||
+        s.helixPitch != 1.1f || s.helixPhase != 0.0f) {
+        char buf[112];
+        std::snprintf(buf, sizeof(buf), ";helix=%u/%.4f/%.4f/%.4f/%.4f", s.helix ? 1u : 0u,
+            double(s.helixRadius), double(s.helixTurns), double(s.helixPitch), double(s.helixPhase));
+        path += buf;
+    }
+    if (s.tubular || s.tubeRadius != .045f) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), ";tube=%u/%.5f", s.tubular ? 1u : 0u, double(s.tubeRadius));
+        path += buf;
+    }
+    return out + anim + "glyphs=" + (s.separateGlyphs ? "1" : "0") + ";finish=" + std::to_string(std::min(s.surfaceFinish, 4u)) + toon + path + ";t=" + s.content;
 }
 
 bool decode_text3d(const std::string& src, Text3DSpec& out) {
@@ -178,6 +192,23 @@ bool decode_text3d(const std::string& src, Text3DSpec& out) {
                 if (n >= 4) s.outlineColor = rgb(outline);
                 if (n >= 5) s.outlineWidth = width;
                 if (n >= 6) s.toonSideColor = rgb(side);
+            }
+        } else if (kv.rfind("helix=", 0) == 0) {
+            unsigned enabled = 0;
+            float radius, turns, pitch, phase;
+            if (std::sscanf(kv.c_str() + 6, "%u/%f/%f/%f/%f", &enabled, &radius, &turns, &pitch, &phase) == 5) {
+                s.helix = enabled != 0;
+                s.helixRadius = radius;
+                s.helixTurns = turns;
+                s.helixPitch = pitch;
+                s.helixPhase = phase;
+            }
+        } else if (kv.rfind("tube=", 0) == 0) {
+            unsigned enabled = 0;
+            float radius;
+            if (std::sscanf(kv.c_str() + 5, "%u/%f", &enabled, &radius) == 2) {
+                s.tubular = enabled != 0;
+                s.tubeRadius = radius;
             }
         } else if (kv == "glyphs=1") s.separateGlyphs = true;
         else if (kv.rfind("finish=", 0) == 0) s.surfaceFinish = std::min(4u, static_cast<u32>(std::strtoul(kv.c_str() + 7, nullptr, 10)));
@@ -266,6 +297,11 @@ void sanitize_text3d(Text3DSpec& s) noexcept {
     s.outlineWidth = range(s.outlineWidth, 0.0f, kText3DOutlineMaxWidth, 8.0f);
     s.outlineColor = Vec4{unit(s.outlineColor.x, 0.1f), unit(s.outlineColor.y, 0.1f), unit(s.outlineColor.z, 0.18f), 1.0f};
     s.toonSideColor = Vec4{unit(s.toonSideColor.x, 0.6f), unit(s.toonSideColor.y, 0.2f), unit(s.toonSideColor.z, 0.3f), 1.0f};
+    s.helixRadius = range(s.helixRadius, .25f, 24.f, 2.25f);
+    s.helixTurns = range(s.helixTurns, .25f, 8.f, 1.5f);
+    s.helixPitch = range(s.helixPitch, -12.f, 12.f, 1.1f);
+    s.helixPhase = range(s.helixPhase, -360.f, 360.f, 0.f);
+    s.tubeRadius = range(s.tubeRadius, .008f, .25f, .045f);
 }
 
 Vec4 text3d_cartoon_side_color(Vec4 front) noexcept {
@@ -1171,6 +1207,59 @@ std::shared_ptr<const TextMesh> build_text_mesh(const text::Font& font, const Te
         cs[i].reserve(raw[i].size());
         for (Vec2 p : raw[i]) cs[i].push_back(Vec2{p.x / 100.0f, -p.y / 100.0f});
     }
+    if (spec.tubular) {
+        auto mesh = std::make_shared<TextMesh>();
+        auto& tube = mesh->walls;
+        constexpr u32 kTubeSides = 8;
+        constexpr u32 kRow = kTubeSides + 1;
+        static const std::array<Vec2, kRow> section = [] {
+            std::array<Vec2, kRow> circle{};
+            for (u32 i = 0; i < kTubeSides; ++i) {
+                const f32 angle = 2.f * kPi * static_cast<f32>(i) / static_cast<f32>(kTubeSides);
+                circle[i] = {std::cos(angle), std::sin(angle)};
+            }
+            circle.back() = circle.front();
+            return circle;
+        }();
+        // Sweep the resolved glyph contours, including counters, without cap
+        // triangles. Weld the geometry visually at both UV seams.
+        for (const auto& contour : cs) {
+            const u32 count = static_cast<u32>(contour.size());
+            if (count < 3) continue;
+            f32 perimeter = 0.f;
+            for (u32 i = 0; i < count; ++i) perimeter += (contour[(i + 1) % count] - contour[i]).length();
+            if (perimeter <= 1e-5f) continue;
+            const u32 base = static_cast<u32>(tube.positions.size());
+            f32 along = 0.f;
+            for (u32 step = 0; step <= count; ++step) {
+                const u32 i = step % count;
+                const Vec2 point = contour[i];
+                const Vec2 incoming = (point - contour[(i + count - 1) % count]).normalized();
+                const Vec2 outgoing = (contour[(i + 1) % count] - point).normalized();
+                const Vec2 sum = incoming + outgoing;
+                const Vec2 tangent = sum.length() > 1e-5f ? sum.normalized() : outgoing;
+                const Vec2 outward{tangent.y, -tangent.x};
+                const f32 miter = 1.f / std::max(.66f, tangent.dot(outgoing));
+                for (u32 side = 0; side < kRow; ++side) {
+                    const Vec2 arc = section[side];
+                    const f32 radial = spec.tubeRadius * arc.x * miter;
+                    tube.push({point.x + outward.x * radial, point.y + outward.y * radial, spec.tubeRadius * arc.y},
+                        {outward.x * arc.x, outward.y * arc.x, arc.y},
+                        {along / perimeter, static_cast<f32>(side) / static_cast<f32>(kTubeSides)});
+                    tube.tangents.emplace_back(tangent.x, tangent.y, 0.f, 1.f);
+                }
+                if (step == count) break;
+                for (u32 side = 0; side < kTubeSides; ++side) {
+                    const u32 a = base + step * kRow + side;
+                    tube.indices.insert(tube.indices.end(), {a, a + kRow, a + kRow + 1, a, a + kRow + 1, a + 1});
+                }
+                along += (contour[(i + 1) % count] - point).length();
+            }
+        }
+        if (!tube.empty()) return mesh;
+        detail = "contorno do texto sem percurso";
+        return nullptr;
+    }
     ContourMeshParams params;
     params.depth = spec.depth; params.bevel = spec.bevel; params.bevelSegments = spec.bevelSegments;
     params.bevelWidth = spec.bevelWidth; params.bevelDepth = spec.bevelDepth; params.bevelRoundness = spec.bevelRoundness;
@@ -1221,7 +1310,17 @@ std::string geom_key(const text::Font& font, const Text3DSpec& s) {
     // Cartoon: regiões separadas + a primitiva do contorno (só ele muda a chave;
     // a do estilo Padrão continua a mesma de antes).
     const char* glyphs = s.separateGlyphs ? "|glyphs|" : "|static|";
-    return std::string(buf) + (s.style == kText3DStyleCartoon ? "|toon" : "") + glyphs + s.content;
+    std::string key = std::string(buf) + (s.style == kText3DStyleCartoon ? "|toon" : "") + glyphs;
+    if (s.helix) {
+        std::snprintf(buf, sizeof(buf), "helix|%.5f|%.5f|%.5f|%.5f|",
+            double(s.helixRadius), double(s.helixTurns), double(s.helixPitch), double(s.helixPhase));
+        key += buf;
+    }
+    if (s.tubular) {
+        std::snprintf(buf, sizeof(buf), "tube|%.5f|", double(s.tubeRadius));
+        key += buf;
+    }
+    return key + s.content;
 }
 
 void append_chunk(Primitive& p, const Chunk& c) {
@@ -1233,9 +1332,74 @@ void append_chunk(Primitive& p, const Chunk& c) {
     for (u32 i : c.indices) p.indices.push_back(base + i);
 }
 
+void place_helix_glyphs(GeomAsset& result, const Text3DSpec& spec, const std::vector<f32>& positions) {
+    const auto [first, last] = std::minmax_element(positions.begin(), positions.end());
+    const f32 span = *last - *first;
+    const f32 rise = spec.helixPitch * spec.helixTurns;
+    const f32 heading = spec.helixPhase * kDeg2Rad;
+    const f32 tilt = std::atan2(spec.helixPitch, 2.f * kPi * spec.helixRadius);
+    result.bounds = {};
+    for (usize i = 0; i < result.glyphMeshes.size(); ++i) {
+        Mesh& mesh = result.glyphMeshes[i];
+        const f32 progress = span > 1e-5f ? (positions[i] - *first) / span - .5f : 0.f;
+        const f32 angle = heading + progress * 2.f * kPi * spec.helixTurns;
+        const Vec3 center = mesh.bounds.center();
+        const Vec3 location{std::sin(angle) * spec.helixRadius, std::cos(angle) * spec.helixRadius, progress * rise};
+        const Mat4 rotation = Mat4::from_quat(Quat::from_euler_zyx(0.f, -tilt, -angle));
+        mesh.bounds = {};
+        for (Primitive& primitive : mesh.primitives) {
+            primitive.bounds = {};
+            const bool outline = spec.style == kText3DStyleCartoon &&
+                primitive.material == static_cast<i32>(kText3DOutlineMaterial);
+            for (usize v = 0; v < primitive.positions.size(); ++v) {
+                Vec3& p = primitive.positions[v];
+                p = location + rotation.transform_point(p - center);
+                primitive.bounds.add(p);
+                if (v < primitive.normals.size()) {
+                    Vec3& n = primitive.normals[v];
+                    if (outline && v < primitive.uv1.size() && primitive.uv1[v].y > .5f)
+                        n = location + rotation.transform_point(n - center);
+                    else
+                        n = rotation.transform_point(n);
+                }
+                if (v < primitive.tangents.size()) {
+                    Vec4& tangent = primitive.tangents[v];
+                    const Vec3 direction = rotation.transform_point(tangent.xyz());
+                    tangent = {direction.x, direction.y, direction.z, tangent.w};
+                }
+            }
+            mesh.bounds.add(primitive.bounds);
+        }
+        result.bounds.add(mesh.bounds);
+    }
+    // Keeping the glyphs individually animated is opt-in. Static helical
+    // text uses one draw per used material, just like flat Text3D.
+    if (!spec.separateGlyphs) {
+        for (const Mesh& mesh : result.glyphMeshes) {
+            for (const Primitive& source : mesh.primitives) {
+                auto target = std::find_if(result.primitives.begin(), result.primitives.end(),
+                    [&](const Primitive& candidate) { return candidate.material == source.material; });
+                if (target == result.primitives.end()) {
+                    result.primitives.push_back(source);
+                    continue;
+                }
+                const u32 base = target->vertex_count();
+                target->positions.insert(target->positions.end(), source.positions.begin(), source.positions.end());
+                target->normals.insert(target->normals.end(), source.normals.begin(), source.normals.end());
+                target->uv0.insert(target->uv0.end(), source.uv0.begin(), source.uv0.end());
+                target->uv1.insert(target->uv1.end(), source.uv1.begin(), source.uv1.end());
+                target->tangents.insert(target->tangents.end(), source.tangents.begin(), source.tangents.end());
+                for (u32 index : source.indices) target->indices.push_back(base + index);
+                target->bounds.add(source.bounds);
+            }
+        }
+        result.glyphMeshes.clear();
+    }
+}
+
 /// Malha + otimização: o que o cache guarda. Devolve nulo com `detail` cheio.
 std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3DSpec& spec, std::string& detail, i32 glyphIndex = -1) {
-    if (spec.separateGlyphs && glyphIndex < 0) {
+    if ((spec.separateGlyphs || spec.helix) && glyphIndex < 0) {
         TextData text; text.content = spec.content; text.size = 100.f; text.alignment = spec.alignment;
         std::vector<text::ShapedGlyph> glyphs;
         text::shaped_glyphs(font, text, glyphs);
@@ -1259,6 +1423,9 @@ std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3D
         // troca de linha.
         bool gap = true;
         u32 word = 0, lastLine = 0;
+        std::vector<f32> helixPositions;
+        if (spec.helix) helixPositions.reserve(glyphs.size());
+        f32 lineBase = 0.f, lineEnd = 0.f;
         for (u32 i = 0; i < glyphs.size(); ++i) {
             std::string glyphError;
             auto geometry = build_geom(font, spec, glyphError, static_cast<i32>(i));
@@ -1269,6 +1436,16 @@ std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3D
             }
             const u32 line = glyphs[i].line;
             if (!result->glyphMeshes.empty() && (gap || line != lastLine)) ++word;
+            if (spec.helix) {
+                if (line != lastLine) {
+                    lineBase += lineEnd + .6f * static_cast<f32>(line - lastLine);
+                    lineEnd = 0.f;
+                }
+                const f32 x = glyphs[i].x * .01f;
+                const f32 width = geometry->bounds.extent().x;
+                helixPositions.push_back(lineBase + x + width * .5f);
+                lineEnd = std::max(lineEnd, x + width);
+            }
             gap = false; lastLine = line;
             result->glyphUnits.insert(result->glyphUnits.end(), {static_cast<u32>(result->glyphMeshes.size()), word, line});
             const u32 cluster = glyphs[i].cluster;
@@ -1281,6 +1458,7 @@ std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3D
             result->glyphMeshes.push_back(std::move(mesh));
         }
         if (result->glyphMeshes.empty()) { detail = "text has no visible glyphs"; return nullptr; }
+        if (spec.helix) place_helix_glyphs(*result, spec, helixPositions);
         result->assetBounds = result->bounds;
         return result;
     }
@@ -1303,7 +1481,9 @@ std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3D
         return p;
     };
     Mesh mesh0;
-    if (regions) {
+    if (spec.tubular) {
+        mesh0.primitives.push_back(chunk_primitive(mesh->walls, 0));
+    } else if (regions) {
         if (!mesh->caps.empty()) mesh0.primitives.push_back(chunk_primitive(mesh->caps, 0));
         if (!mesh->walls.empty()) mesh0.primitives.push_back(chunk_primitive(mesh->walls, 1));
         if (!mesh->bevels.empty()) mesh0.primitives.push_back(chunk_primitive(mesh->bevels, 2));

@@ -34,7 +34,7 @@ u64 fbits(f32 f) noexcept { return std::bit_cast<u32>(f); }
 
 u64 stroke_hash(u64 h, const RotoStroke& s) noexcept {
     h = fnv(h, static_cast<u64>(s.frame));
-    h = fnv(h, s.background ? 2 : 1);
+    h = fnv(h, s.refine ? 3 : s.background ? 2 : 1);
     h = fnv(h, fbits(s.radius));
     for (const Vec2& p : s.points) h = fnv(h, (fbits(p.x) << 32) | fbits(p.y));
     return s.click ? fnv(h, 0xC11C) : h;
@@ -168,7 +168,8 @@ bool roto_decode(const CurveData& curve, RotoStrokes& out) {
         s.frame = static_cast<i64>(std::llround(heads[i].x));
         s.background = heads[i].y < 0;
         s.radius = std::clamp(std::fabs(heads[i].y), 1e-4f, 1.0f);
-        s.click = counts[i].y > 0.5f;
+        s.refine = counts[i].y >= 1.5f;
+        s.click = !s.refine && counts[i].y > 0.5f;
         s.points.reserve(count);
         for (usize k = 0; k < count; ++k, ++at) {
             const auto& p = pts[at];
@@ -184,7 +185,7 @@ void roto_encode(const RotoStrokes& strokes, CurveData& curve) {
     for (const RotoStroke& s : strokes) {
         if (s.points.empty()) continue;
         curve.channel[0].push_back({static_cast<f32>(s.frame), s.background ? -s.radius : s.radius});
-        curve.channel[1].push_back({static_cast<f32>(s.points.size()), s.click ? 1.0f : 0.0f});
+        curve.channel[1].push_back({static_cast<f32>(s.points.size()), s.refine ? 2.0f : (s.click ? 1.0f : 0.0f)});
         for (const Vec2& p : s.points) curve.channel[2].push_back({p.x, p.y});
     }
     curve.channel[3].push_back({kMagic, 1.0f});
@@ -198,7 +199,7 @@ bool roto_instance_strokes(const EffectInstance& instance, RotoStrokes& out) {
     return roto_decode(instance.curves[ref], out) && !out.empty();
 }
 
-RotoRefineSettings roto_instance_refine(const EffectInstance& instance) noexcept {
+RotoRefineSettings roto_instance_refine(const EffectInstance& instance, const RotoStrokes& strokes) noexcept {
     RotoRefineSettings s;
     auto value = [&](u32 index, f32 fallback) {
         if (index >= instance.params.size()) return fallback;
@@ -209,6 +210,8 @@ RotoRefineSettings roto_instance_refine(const EffectInstance& instance) noexcept
     s.radius = std::max(0.0f, value(automatic ? kBgRotoEdgeRadiusParam : kRotoEdgeRadiusParam, 0.0f));
     s.chatter = automatic ? 0.5f : std::clamp(value(kRotoChatterParam, 0.0f) * 0.01f, 0.0f, 1.0f);
     s.decontaminate = value(automatic ? kBgRotoDecontaminateParam : kRotoDecontaminateParam, 0.0f) > 0.0f;
+    s.motionBlur = automatic ? 0.0f : std::clamp(value(kRotoMotionBlurParam, 0.0f) * 0.01f, 0.0f, 1.0f);
+    s.local = std::any_of(strokes.begin(), strokes.end(), [](const auto& stroke) { return stroke.refine; });
     return s;
 }
 
@@ -220,10 +223,19 @@ std::vector<i64> roto_bases(const RotoStrokes& strokes) {
     return b;
 }
 
+i64 roto_base_frame(const RotoStrokes& strokes) noexcept {
+    i64 base = std::numeric_limits<i64>::max();
+    i64 first = base;
+    for (const auto& stroke : strokes) {
+        first = std::min(first, stroke.frame);
+        if (!stroke.refine) base = std::min(base, stroke.frame);
+    }
+    return base == std::numeric_limits<i64>::max() ? first : base;
+}
+
 u64 roto_dependency(const RotoStrokes& strokes, i64 frame) {
     if (strokes.empty()) return 0;
-    i64 first = strokes.front().frame;
-    for (const RotoStroke& s : strokes) first = std::min(first, s.frame);
+    const i64 first = roto_base_frame(strokes);
     u64 h = 0xCBF29CE484222325ull;
     if (frame >= first) {
         // Para a frente: toda base até este quadro decide (na ordem do traço).
@@ -231,17 +243,18 @@ u64 roto_dependency(const RotoStrokes& strokes, i64 frame) {
     } else {
         // Antes da primeira base: só ela, levada para trás.
         h = fnv(h, 0xBAC);
-        for (const RotoStroke& s : strokes) if (s.frame == first) h = stroke_hash(h, s);
+        for (const RotoStroke& s : strokes)
+            if (s.frame == first || (s.refine && s.frame >= frame && s.frame < first)) h = stroke_hash(h, s);
     }
     return h ? h : 1;
 }
 
 void roto_rasterize(const RotoStrokes& strokes, i64 frame, u32 size, f32 layerW, f32 layerH,
-                    std::vector<u8>& labels) {
+                    std::vector<u8>& labels, bool refineOnly) {
     labels.assign(static_cast<usize>(size) * size, 0);
     const f32 w = std::max(1.0f, layerW), h = std::max(1.0f, layerH), m = std::min(w, h);
     for (const RotoStroke& s : strokes) {
-        if (s.frame != frame || s.points.empty()) continue;
+        if (s.frame != frame || s.points.empty() || s.refine != refineOnly) continue;
         const f32 rx = std::max(0.75f, s.radius * m / w * size), ry = std::max(0.75f, s.radius * m / h * size);
         const u8 v = s.background ? 2 : 1;
         auto stamp = [&](f32 cx, f32 cy) {

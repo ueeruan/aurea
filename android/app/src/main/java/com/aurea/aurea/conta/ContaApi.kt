@@ -51,8 +51,11 @@ object ContaApi {
     fun usuarios(): Resposta = chamar("GET", "/api/stats/users", null, null)
 
     /** A configuração remota assinada (discovery/appconfig.js): `{payload, signature}`. */
-    fun appConfig(platform: String, versionCode: Long): Resposta =
-        chamar("GET", "/api/app-config?platform=$platform&version=$versionCode", null, null)
+    fun appConfig(platform: String, versionCode: Long, migration: String? = null): Resposta {
+        val endpoint = "/api/app-config?platform=$platform&version=$versionCode"
+        val query = migration?.let { "&migration=${java.net.URLEncoder.encode(it, "UTF-8")}" }.orEmpty()
+        return chamar("GET", endpoint + query, null, null)
+    }
 
     /** O que esta conta comprou (discovery/entitlements.js): `{products: [...], checkedAt}`. */
     fun entitlements(token: String): Resposta = chamar("GET", "/api/entitlements?platform=google", null, token)   // `purchasable` da Play

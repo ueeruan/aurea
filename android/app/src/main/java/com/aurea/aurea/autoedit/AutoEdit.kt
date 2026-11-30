@@ -82,6 +82,7 @@ data class AutoEditOptions(
     val voice: Boolean = true,
     val color: Boolean = true,
     val captions: Boolean = true,
+    val captionPreset: String = "signal",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("intensity", intensity).put("recording", recording).put("language", language)
@@ -107,9 +108,8 @@ class AutoEditState(
     private val app: Application,
     private val engine: AureaEngine,
     private val scope: CoroutineScope,
-    private val captionOptions: () -> String,
     private val whisperQuality: () -> WhisperQuality,
-    private val onDone: (Long) -> Unit,
+    private val onDone: (Long, String) -> Unit,
 ) {
     /** Camada de vídeo com a folha aberta (nulo = fechada). */
     var target by mutableStateOf<Long?>(null)
@@ -168,14 +168,13 @@ class AutoEditState(
         running = true; error = null; report = null; percent = 0
         step = if (injectedWords == null) -1 else 0
         val opts = options
-        val captionJson = captionOptions()
         // Luz (light leak) é paga: só entra com o acesso (o mesmo portão do navegador de efeitos).
         val lightLeak = !HyperEffectGate.locked(effectTypeId("aurea.light.light_leak"))
         job = scope.launch {
             try {
                 val words = injectedWords ?: withContext(Dispatchers.IO) { transcribe(layer, opts.language) }
                 step = 0
-                val request = withContext(Dispatchers.IO) { buildRequest(opts, words, captionJson, lightLeak) }
+                val request = withContext(Dispatchers.IO) { buildRequest(opts, words, lightLeak) }
                 val ticker = launch {
                     while (isActive) {
                         delay(250)
@@ -187,7 +186,11 @@ class AutoEditState(
                 val result = runCatching { JSONObject(raw) }.getOrNull()
                 if (result != null && result.optBoolean("ok")) {
                     report = result
-                    onDone(result.optLong("layer"))
+                    running = false
+                    step = null
+                    target = null
+                    onDone(result.optLong("layer"), AppText.get(app, R.string.autoedit_done,
+                        seconds(result.optDouble("sourceSeconds")), seconds(result.optDouble("editSeconds"))))
                 } else {
                     error = message(result?.optString("error").orEmpty(), result?.optString("message").orEmpty())
                 }
@@ -226,7 +229,7 @@ class AutoEditState(
         } finally { ticker.cancel() }
     }
 
-    private fun buildRequest(opts: AutoEditOptions, words: List<Word>, captionJson: String, lightLeak: Boolean): String {
+    private fun buildRequest(opts: AutoEditOptions, words: List<Word>, lightLeak: Boolean): String {
         val list = JSONArray()
         words.forEach { list.put(JSONObject().put("text", it.text).put("start", it.start).put("end", it.end)) }
         // A biblioteca de sons do usuário (pastas = categorias); o motor escolhe
@@ -242,7 +245,8 @@ class AutoEditState(
             .put("options", opts.toJson())
             .put("words", list)
             .put("library", library)
-            .put("captionOptions", captionJson)
+            .put("captionPreset", opts.captionPreset)
+            .put("openInEditMode", true)
             .put("lightLeak", lightLeak)
             .toString()
     }
@@ -270,6 +274,10 @@ internal fun AutoEditSheet(store: EditorStore) {
             )
             val o = state.options
             val enabled = !state.running
+            StepToggle(R.string.autoedit_captions, "captions", o.captions, enabled) { state.options = o.copy(captions = it) }
+            if (o.captions) {
+                AutoEditCaptionPicker(store.captions.templates, o.captionPreset, enabled) { state.options = o.copy(captionPreset = it) }
+            }
             MenuSection(stringResource(R.string.autoedit_intensity))
             Segmented(
                 listOf(R.string.autoedit_light, R.string.autoedit_medium, R.string.autoedit_strong), o.intensity, "autoedit.intensity", enabled,
@@ -289,7 +297,6 @@ internal fun AutoEditSheet(store: EditorStore) {
             StepToggle(R.string.autoedit_music, "music", o.music, enabled) { state.options = o.copy(music = it) }
             StepToggle(R.string.autoedit_voice, "voice", o.voice, enabled) { state.options = o.copy(voice = it) }
             StepToggle(R.string.autoedit_color, "color", o.color, enabled) { state.options = o.copy(color = it) }
-            StepToggle(R.string.autoedit_captions, "captions", o.captions, enabled) { state.options = o.copy(captions = it) }
             Spacer(Modifier.height(10.dp))
             state.step?.let { step ->
                 val label = if (step < 0) stringResource(R.string.autoedit_step_transcribe) else stringResource(AutoEditSteps[step.coerceIn(0, 10)])
@@ -304,19 +311,12 @@ internal fun AutoEditSheet(store: EditorStore) {
                 Text(it, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).testTag("autoedit.error"),
                     style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Warning)))
             }
-            state.report?.let { r ->
-                Text(
-                    stringResource(R.string.autoedit_done, seconds(r.optDouble("sourceSeconds")), seconds(r.optDouble("editSeconds"))),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).testTag("autoedit.result"),
-                    style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Text)),
-                )
-            }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (state.running) {
                     ActionButton(R.string.autoedit_cancel, "autoedit.cancel", primary = false, Modifier.weight(1f)) { state.cancel() }
                 } else {
                     ActionButton(R.string.autoedit_close, "autoedit.close", primary = false, Modifier.weight(1f)) { state.close() }
-                    ActionButton(if (state.report != null) R.string.autoedit_again else R.string.autoedit_start, "autoedit.start", primary = true, Modifier.weight(1f)) {
+                    ActionButton(R.string.autoedit_start, "autoedit.start", primary = true, Modifier.weight(1f)) {
                         state.start()
                     }
                 }

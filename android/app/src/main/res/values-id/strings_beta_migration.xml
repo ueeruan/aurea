@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="beta_migration_title">Migrasi Aurea Beta</string>
+    <string name="beta_migration_notice">Anda punya satu kesempatan 10 menit untuk mengedit dan menyimpan proyek di perangkat ini. Waktu dimulai saat tombol ditekan dan terus berjalan jika aplikasi ditutup.</string>
+    <string name="beta_migration_start">Mulai 10 menit</string>
+    <string name="beta_migration_expired">Waktu pengeditan sudah habis. Anda masih bisa mencadangkan semua proyek di perangkat ini.</string>
+    <string name="beta_migration_time_left">Sisa waktu mengedit · %1$s</string>
+    <string name="beta_migration_open_store">Buka toko resmi</string>
+    <string name="beta_migration_restore_hint">Simpan cadangan, lalu buka Pengaturan → Proyek → Pulihkan cadangan proyek di aplikasi Aurea resmi.</string>
+    <string name="beta_migration_start_failed">Waktu tidak dapat dimulai. Coba lagi atau cadangkan proyek Anda.</string>
+</resources>

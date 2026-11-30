@@ -125,6 +125,18 @@ private fun layerSecondaryEntries(store: EditorStore, ui: EditorUi, row: LayerRo
             keepOpen = true,
             tag = "layer.menu.3d",
         ) { store.changeLayer3D(!threeD) }
+        if (row.kind == LayerType.Group.kind) {
+            val preserve3D = store.groupCameraPassThrough == 1
+            out += MenuEntry.Item(
+                stringResource(R.string.la_group_camera),
+                glyph = CupertinoGlyph.Cube,
+                sublabel = stringResource(R.string.la_group_camera_hint),
+                checked = preserve3D,
+                enabled = !row.locked,
+                keepOpen = true,
+                tag = "layer.menu.group.preserve3d",
+            ) { store.changeGroupCameraPassThrough(!preserve3D) }
+        }
         out += MenuEntry.Item(
             stringResource(R.string.editor_desfoque_movimento),
             glyph = CupertinoGlyph.MotionBlur,

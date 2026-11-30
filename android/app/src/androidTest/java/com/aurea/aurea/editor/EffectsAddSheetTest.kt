@@ -100,6 +100,7 @@ class EffectsAddSheetTest {
 
         compose.onNodeWithTag("effects.plugins").performTouchInput { click(Offset(right - 3f, centerY)) }
         compose.onNodeWithTag("plugins.install").assertIsDisplayed()
+        compose.onNodeWithTag("plugins.downloadKit").assertIsDisplayed().assertHasClickAction()
         compose.onNodeWithTag("effects.tab.catalog").performTouchInput { click(Offset(left + 3f, centerY)) }
 
         val colors = "effects.category.color_light"

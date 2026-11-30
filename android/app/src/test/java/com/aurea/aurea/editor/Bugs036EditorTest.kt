@@ -9,6 +9,26 @@ import org.junit.Test
 
 /** 0.3.6 (editor): Edição, transporte, tamanho do texto e o ícone de corte. */
 class Bugs036EditorTest {
+
+    @Test fun editViewportBoundsThousandsOfClipsAndLanes() {
+        val starts = IntArray(10_000) { it * 5 }
+        val ends = IntArray(starts.size) { starts[it] + 5 }
+        val window = EditClipWindow(starts, ends)
+        assertEquals(4500 until 4504, window.candidates(22_504f, 22_519f))
+        assertEquals(9999 until 10_000, window.candidates(49_997f, 50_003f))
+        assertEquals(10_000 until 10_000, window.candidates(50_001f, 50_010f))
+
+        val lanes = EditLaneLayout.compute(3000, rulerH = 20f, laneH = 40f, gap = 6f)
+        assertEquals(2000 until 2002, lanes.visible(92_025f, 92_100f))
+    }
+
+    @Test fun editViewportKeepsAnEarlierOverlappingClip() {
+        val starts = intArrayOf(0, 1, 4, 8, 12)
+        val ends = intArrayOf(10, 2, 6, 11, 20)
+        val candidates = EditClipWindow(starts, ends).candidates(9f, 10f)
+        val visible = candidates.filter { ends[it] >= 9 && starts[it] <= 10 }
+        assertEquals(listOf(0, 3), visible)
+    }
     @Test fun centeredNavigationStopsAtTheSequenceEdgesAndHandlesInvalidOffsets() {
         assertEquals(0f, EditLaneLayout.clampCentered(-450f, 300), 0f)
         assertEquals(150.5f, EditLaneLayout.clampCentered(150.5f, 300), 0f)

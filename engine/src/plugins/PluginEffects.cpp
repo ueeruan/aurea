@@ -84,13 +84,24 @@ static_assert(kUniformSceneBytes == 3 * 64 + 3 * 16 + kMaxLayerParams * (64 + 16
 static_assert(kUniformHeaderBytes + kMaxShader3dParams * sizeof(Vec4) + kUniformSceneBytes <= binding::kMaxUniformBytes);
 
 /// O bloco como o shader o declara: cabeçalho, `slots` parâmetros e a cena (3D).
-u32 pack_uniforms(const PluginUniforms3D& u, u32 slots, bool scene3d, u8* out) noexcept {
+u32 pack_uniforms(const PluginUniforms3D& u, u32 slots, const Manifest& manifest, u8* out,
+                  const EffectSceneDepth& depth, bool depthValid) noexcept {
     // O manifesto recusa acima disto; aqui é a última linha antes de escrever fora do bloco.
-    const usize params = static_cast<usize>(std::min(slots, scene3d ? kMaxShader3dParams : kMaxShaderParams)) * sizeof(Vec4);
+    const usize params = static_cast<usize>(std::min(slots, shader_param_limit(manifest))) * sizeof(Vec4);
     std::memcpy(out, &u.base, kUniformHeaderBytes + params);
-    if (!scene3d) return static_cast<u32>(kUniformHeaderBytes + params);
-    std::memcpy(out + kUniformHeaderBytes + params, &u.view, kUniformSceneBytes);
-    return static_cast<u32>(kUniformHeaderBytes + params + kUniformSceneBytes);
+    usize size = kUniformHeaderBytes + params;
+    if (!manifest.scene3d) return static_cast<u32>(size);
+    std::memcpy(out + size, &u.view, kUniformSceneBytes);
+    size += kUniformSceneBytes;
+    if (manifest.sceneDepth != SceneDepthResolution::None) {
+        const Vec4 camera{depth.camera.x, depth.camera.y, depth.camera.z, depthValid ? 1.f : 0.f};
+        static_assert(sizeof(Mat4) + sizeof(Vec4) == kSceneDepthUniformSlots * sizeof(Vec4));
+        std::memcpy(out + size, &depth.worldFromClip, sizeof(Mat4));
+        size += sizeof(Mat4);
+        std::memcpy(out + size, &camera, sizeof(camera));
+        size += sizeof(camera);
+    }
+    return static_cast<u32>(size);
 }
 
 CommonSampler texture_sampler(const TextureDecl& t) noexcept {
@@ -325,6 +336,7 @@ public:
     }
     f32 input_margin(const EffectEval&) const noexcept override { return manifest_.margin; }
     bool wants_history() const noexcept override { return manifest_.history; }
+    SceneDepthResolution scene_depth_resolution() const noexcept override { return manifest_.sceneDepth; }
     u32 input_layer_count() const noexcept override { return static_cast<u32>(imageParams_.size()); }
     i32 input_layer_param_at(u32 slot) const noexcept override { return slot < imageParams_.size() ? static_cast<i32>(imageParams_[slot]) : -1; }
 
@@ -520,6 +532,8 @@ public:
             }
         }
 
+        const auto& sceneDepth = ctx.scene_depth();
+        const FGTexture depth = manifest_.sceneDepth == SceneDepthResolution::Half ? sceneDepth.half : sceneDepth.full;
         FGTexture targets[kMaxPasses]{};
         u32 lastW = w, lastH = h;
         FGTexture result{};
@@ -565,7 +579,9 @@ public:
                 t[n++] = other && other->valid() ? PassTexture{other->texture, {}, CommonSampler::LinearClamp} : PassTexture{src, {}, CommonSampler::LinearClamp};
             }
             if (textureParams) t[n++] = PassTexture{{}, parameterTexture, CommonSampler::NearestClamp};
-            const u32 bytes = pack_uniforms(u3, textureParams ? 0 : slots, manifest_.scene3d, packed);
+            if (manifest_.sceneDepth != SceneDepthResolution::None)
+                t[n++] = PassTexture{depth.valid() ? depth : src, {}, CommonSampler::NearestClamp};
+            const u32 bytes = pack_uniforms(u3, textureParams ? 0 : slots, manifest_, packed, sceneDepth, depth.valid());
             const u32 added = ctx.fullscreen_pass(pass_name(p), PassStage::Effects, dst, shaders_[p], t, n, packed, bytes);
             if (added == kInvalidIndex) return Errc::PipelineCompileFailed;
             targets[p] = dst;

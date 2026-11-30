@@ -869,6 +869,10 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             8: FxParamHuman(label: "fx_perder_sincronia"),
             9: FxParamHuman(label: "fx_separacao_cor", suffix: "px", decimals: 0),
         ])),
+    ("aurea.glitch.signal_reference", FxEffectHuman(
+        keywords: "signal sinal glitch vhs interferencia transmissao", principal: [35, 1, 4, 5, 7])),
+    ("aurea.motion.twitch_reference", FxEffectHuman(
+        keywords: "twitch shake tremor tranco glitch", principal: [0, 1, 6, 40, 5])),
     ("aurea.glitch.cross", FxEffectHuman(
         name: "fx_name_cross_glitch",
         keywords: "cross glitch cruz transicao varredura rasgo",
@@ -1173,7 +1177,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
         principal: [2, 1, 0])),
     ("aurea.hyper.enchance", FxEffectHuman(
         name: "hyper_preset_enchance",
-        keywords: "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo",
+        keywords: "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen",
         principal: [0],
         params: [0: FxParamHuman(label: "fxl_amount", suffix: "%", decimals: 0)])),
     ("aurea.enhance.video", FxEffectHuman(
@@ -1485,6 +1489,24 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             2: FxParamHuman(label: "fx_opacidade", decimals: 0),
         ])),
     // --- IA ---
+    ("aurea.color.area_deep_light", FxEffectHuman(
+        name: "fx_name_area_deep_light",
+        keywords: "area deep light iluminação relight key fill cor color profundidade depth",
+        principal: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 11],
+        params: [
+            0: FxParamHuman(label: "fx_mistura"),
+            1: FxParamHuman(label: "fxdl_main"),
+            2: FxParamHuman(label: "fx_direcao"),
+            3: FxParamHuman(label: "fxl_light_height"),
+            4: FxParamHuman(label: "fxdl_diffusion"),
+            5: FxParamHuman(label: "fxl_light_color"),
+            6: FxParamHuman(label: "fxdl_fill"),
+            7: FxParamHuman(label: "fxdl_fill_color"),
+            8: FxParamHuman(label: "fxl_exposure"),
+            9: FxParamHuman(label: "fx_contraste"),
+            10: FxParamHuman(label: "fx_saturacao"),
+            11: FxParamHuman(label: "fxdl_use_depth"),
+        ])),
     ("aurea.ai.depth_map", FxEffectHuman(
         name: "fx_name_depth_map",
         keywords: "profundidade depth mapa ia ai midas distancia perto longe z matte fundo",
@@ -2604,6 +2626,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.generate.particular", "afx_desc_particular", FxAllTargets, "particulas particles particular emissor emitter neve snow chuva rain fogo fire faiscas sparks fogos fireworks poeira dust bokeh")
     // --- IA: a rede lê a FONTE da camada (foto ou vídeo) ---
     put("aurea.ai.depth_map", "fx_desc_ai_depth_map", [.imagem, .video], "profundidade depth mapa ia ai midas distancia perto longe z matte fundo")
+    put("aurea.color.area_deep_light", "fx_desc_area_deep_light", [.imagem, .video], "area deep light iluminação relight cor profundidade")
     put("aurea.distort.puppet", "fx_desc_puppet", FxAllTargets, "fantoche puppet pino pin marionete rig autorig 2d autoanimacao png personagem deformar")
     put("aurea.rig.face", "fx_desc_face_rig", [.imagem, .video], "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---

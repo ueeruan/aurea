@@ -12,14 +12,17 @@ layout(set=0,binding=AUREA_PARAMS,std140) uniform Params {
 // p1: mostrar máscara, tem máscara, modo de vista (0 final, 1 máscara, 2 sobreposição), contraste
 // p2: região da entrada; p3: tamanho da camada, suavizar (texels da máscara), descontaminar
 // color: x = recorte refinado (0 grade 320², 1 alfa em R, 2 cor do objeto em RGB + alfa em A),
-//        y = desfoque do refinado em px da camada
+//        y = desfoque do refinado em px da camada; z = partes do Area Deep Light
 float maskAt(vec2 uv){return texture(u_tex1,clamp(uv,vec2(0),vec2(1))).r;}
 float refinedAt(vec2 uv){vec4 t=texture(u_tex1,clamp(uv,vec2(0),vec2(1)));return p.color.x>1.5?t.a:t.r;}
 void main(){
     vec4 base=texture(u_tex0,v_uv*p.uvMap.xy+p.uvMap.zw);
     // Sem recorte ainda: no modo de edicao (sobreposicao) a imagem sai
     // escurecida - "processando" - em vez de parecer um recorte que cobre tudo.
-    if(p.p1.y<.5){o_color=p.p1.z>1.5?base*.55:base;return;}
+    if(p.p1.y<.5){
+        o_color=p.color.z>.5&&p.color.z<1.5?vec4(0.):p.p1.z>1.5?base*.55:base;
+        return;
+    }
     vec2 point=p.p2.xy+v_uv*p.p2.zw;
     vec2 uv=point/max(p.p3.xy,vec2(1));
     vec2 ts=vec2(1.0)/vec2(textureSize(u_tex1,0));
@@ -51,6 +54,13 @@ void main(){
         a=smoothstep(p.p0.x-w,p.p0.x+w,raw);
     }
     if(p.p0.z>.5)a=1.-a;
+    // Complement for premultiplied source-over: foreground a * source,
+    // background ((1-a) / (1-source.a*a)) * source. This avoids a dark
+    // fringe in semi-transparent source pixels and across the feather.
+    if(p.color.z>1.5){
+        float remain=1.-a;
+        a=remain>1e-5?clamp(remain/(1.-clamp(base.a,0.,1.)*a),0.,1.):0.;
+    }
     if(any(lessThan(uv,vec2(0)))||any(greaterThan(uv,vec2(1))))a=0.;
     vec4 src=base;
     if(p.p3.w>0.&&a>0.&&a<1.){
@@ -74,7 +84,12 @@ void main(){
     }
     vec4 cut=src*a;
     if(p.p1.x>.5||(p.p1.z>.5&&p.p1.z<1.5))cut=vec4(vec3(a)*base.a,base.a);
-    if(p.p1.z>1.5){
+    if(p.p1.z>4.5){
+        float edge=clamp(4.*fwidth(a),0.,1.);
+        cut=vec4(mix(base.rgb*.65,vec3(.12,.85,1.)*base.a,edge),base.a);
+    }else if(p.p1.z>3.5){
+        cut=vec4(mix(base.rgb*.48,vec3(.1,.8,1.)*base.a,.65*a),base.a);
+    }else if(p.p1.z>1.5){
         // Sobreposição (modo de edição): objeto como está; o fundo fica tingido
         // de vermelho e TRANSLUCIDO (45%), para as camadas de baixo (um texto
         // atrás) aparecerem enquanto se pinta - antes o fundo era opaco.

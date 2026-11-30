@@ -99,7 +99,7 @@
     <string name="hyper_preset_sharper">Aurea Detail</string>
     <string name="hyper_preset_sharper_body">يعزّز التفاصيل ويحسّن الحواف في تمريرة واحدة على وحدة الرسومات.</string>
     <string name="hyper_preset_enchance">AureaEnchance</string>
-    <string name="hyper_preset_enchance_body">يعيد بناء التفاصيل بتكبير 2× باستخدام مرشحات مدرَّبة على وحدة الرسومات.</string>
+    <string name="hyper_preset_enchance_body">يجعل الفيديو أوضح وأنظف، بتكبير 2× أو بالحجم نفسه، باستخدام مرشحات مدرَّبة على وحدة الرسومات.</string>
     <string name="hyper_preset_slowmo">حركة بطيئة</string>
     <string name="hyper_preset_slowmo_body">يبطئ الفيديو بإنشاء إطارات جديدة، دون تقطّع.</string>
     <string name="hyper_preset_stabilize">تثبيت</string>

@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -687,6 +688,9 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
         drawLine(Color.White, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), stroke)
         drawLine(Color.White, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), stroke)
     }
+
+    // 1.1.1 Motion Sculpt: rastro do dedo e contorno da camada gravando; caminho e pontos na revisão.
+    store.sculpt?.let { drawSculpt(store, m, it) }
 
     // Painel de Máscara aberto: os caminhos da camada (a editada com pontos e alças).
     val masking = maskMode(store, ui)
@@ -1390,6 +1394,12 @@ private suspend fun PointerInputScope.stageGestures(
         // de forma RELATIVA (a alça, acima, continua absoluta); tocar sai do modo.
         if (m.valid && effectParamDragActive(store)) {
             effectParamRelativeGesture(store, m, down, slop)
+            return@awaitEachGesture
+        }
+        // 1.1.1 Motion Sculpt: pronto ou gravando, o dedo no palco é a gravação.
+        val sculptPhase = store.sculpt?.phase
+        if (m.valid && (sculptPhase == EditorStore.SculptPhase.Ready || sculptPhase == EditorStore.SculptPhase.Recording)) {
+            sculptGesture(store, m, down, slop)
             return@awaitEachGesture
         }
         // Lote K (AE): Motion Sketch — arrastar a camada escolhida grava a posição
@@ -2442,6 +2452,76 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.mas
 @Composable
 private fun CameraTrackFollower(store: EditorStore) {
     androidx.compose.runtime.LaunchedEffect(store.playhead, store.cameraTrack, store.primary) { store.refreshCameraFeatures(true) }
+}
+
+/**
+ * 1.1.1 Motion Sculpt: o primeiro movimento além do [slop] começa a gravação
+ * (o tempo corre de verdade); cada movimento é uma amostra; soltar — ou o
+ * trecho acabar — fecha. O dedo pode pousar em qualquer lugar do palco: vale
+ * o deslocamento, não o ponto.
+ */
+private suspend fun AwaitPointerEventScope.sculptGesture(store: EditorStore, m: StageMapper, down: PointerInputChange, slop: Float) {
+    down.consume()
+    var started = false
+    try {
+        while (true) {
+            val e = awaitPointerEvent()
+            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+            ch.consume()
+            if (!ch.pressed) break
+            if (!started) {
+                if (hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) < slop) continue
+                started = store.sculptBegin(m.cx(down.position.x), m.cy(down.position.y))
+                if (!started) break
+            }
+            store.sculptMove(m.cx(ch.position.x), m.cy(ch.position.y))
+            if (store.sculpt?.phase != EditorStore.SculptPhase.Recording) break
+        }
+    } finally {
+        if (started) store.sculptFinish()
+    }
+}
+
+/** O desenho do Motion Sculpt sobre o palco. */
+private fun DrawScope.drawSculpt(store: EditorStore, m: StageMapper, s: EditorStore.SculptState) {
+    val accent = AureaColors.Accent
+    val shadow = Color.Black.copy(alpha = .5f)
+    val width = 3.dp.toPx()
+    fun polyline(points: FloatArray, color: Color, w: Float) {
+        if (points.size < 4) return
+        val p = Path()
+        p.moveTo(m.sx(points[0]), m.sy(points[1]))
+        var i = 2
+        while (i + 1 < points.size) { p.lineTo(m.sx(points[i]), m.sy(points[i + 1])); i += 2 }
+        drawPath(p, shadow, style = Stroke(w + 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(p, color, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+    when (s.phase) {
+        EditorStore.SculptPhase.Ready, EditorStore.SculptPhase.Recording -> {
+            // O contorno da camada acompanha o dedo (a camada em si anda quando os keys entram).
+            val d = store.queryDetail(s.layer)
+            if (d != null && toScreenCorners(d, m, m.scratch)) {
+                val dx = m.sx(s.dragX) - m.sx(0f)
+                val dy = m.sy(s.dragY) - m.sy(0f)
+                for (i in 0 until 4) { m.scratch[i * 2] += dx; m.scratch[i * 2 + 1] += dy }
+                outline(m, m.scratch, m.outlineUnder, m.outlineOver, accent)
+            }
+            polyline(s.trail, accent.copy(alpha = .9f), width)
+        }
+        EditorStore.SculptPhase.Review -> {
+            polyline(s.path, accent.copy(alpha = .75f), 2.dp.toPx())
+            val r = 5.dp.toPx()
+            var i = 0
+            while (i + 1 < s.keys.size) {
+                val c = Offset(m.sx(s.keys[i]), m.sy(s.keys[i + 1]))
+                drawCircle(shadow, r + 1.5f, c)
+                drawCircle(Color.White, r, c)
+                drawCircle(accent, r - 2f, c)
+                i += 2
+            }
+        }
+        EditorStore.SculptPhase.Setup, EditorStore.SculptPhase.Choose -> Unit
+    }
 }
 
 /**

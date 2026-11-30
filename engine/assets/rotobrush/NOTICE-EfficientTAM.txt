@@ -10,9 +10,16 @@ Modified for AUREA: the image encoder and the mask decoder of the published
 checkpoint efficienttam_ti_512x512.pt were rewritten for export (attention as
 plain matrix products, shape-only tables as constants) and converted to ncnn
 with pnnx, weights in fp16. The recipe is in tools/efficienttam/.
-Training weights were not changed. Runtime inference is float32 on CPU.
-The memory encoder and memory attention are not shipped: this model selects the
-object on the clicked frame, and the Rotobrush propagation follows it.
+Training weights were not changed. The optional temporal mode also uses the
+published memory encoder and memory attention, converted by the same recipe.
+The memory tables contain float32 spatial, temporal and rotary encodings.
+Inference uses the Android Vulkan device when admitted and CPU otherwise.
+
+efficienttam-ti-memory-encoder.bin SHA256 72d5b091159261ef09306f11c18a0912ab3f4bdb40c11b5a78cc4a7dbbe63eaa
+efficienttam-ti-memory-encoder.param SHA256 9eeff8e34c850dd6773735861cfddfb27942dcec65a5b8ee4ec7c4430b2e9c06
+efficienttam-ti-memory-attention.bin SHA256 042fde658135e2c030dc27a03479fac1ee8896d6b7bf23650232227df2aa8225
+efficienttam-ti-memory-attention.param SHA256 2663e7ef0a959d5310496e39f2cdefd16499b3a1b92618b9553b8b592b39b542
+efficienttam-ti-memory-tables.bin SHA256 65894d4dd68de1667f7ada889cd2acd617fc2698ffa65901b1200e8c674c42a7
 
 efficienttam-ti-prompt.bin holds, as little-endian float32, the prompt encoder
 Gaussian matrix (2x128, scaled by 2 pi), its label table (5x256), the "no mask"

@@ -99,6 +99,50 @@ vec3 aurea_world_to_comp(vec3 p) {
 vec3 aurea_world_to_view(vec3 p) { return (aurea.view * vec4(p, 1.0)).xyz; }
 )GLSL";
 
+constexpr const char* kHelpersSceneDepth = R"GLSL(
+bool aurea_depth_valid() { return aurea.aurea_depthCamera.w > 0.5; }
+bool aurea_sample_surface(vec2 uv, out vec3 world) {
+    world = vec3(0.0);
+    if (!AUREA_DEPTH_VALID || any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0))))
+        return false;
+    ivec2 size = textureSize(aurea_scene_depth_map, 0);
+    ivec2 pixel = clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
+    float depth = texelFetch(aurea_scene_depth_map, pixel, 0).r;
+    if (!(depth > 0.0)) return false;
+    vec2 ndc = (vec2(pixel) + 0.5) * (2.0 / vec2(size)) - 1.0;
+    vec4 p = aurea.aurea_depthWorldFromClip * vec4(ndc, depth, 1.0);
+    if (!(abs(p.w) > 1e-12)) return false;
+    world = p.xyz / p.w;
+    return true;
+}
+vec3 aurea_world_pos(vec2 uv) {
+    vec3 world;
+    aurea_sample_surface(aurea_comp_px(uv) * aurea.comp.zw, world);
+    return world;
+}
+float aurea_depth(vec2 uv) {
+    vec3 world;
+    return aurea_sample_surface(aurea_comp_px(uv) * aurea.comp.zw, world)
+        ? length(world - aurea.aurea_depthCamera.xyz) : AUREA_DEPTH_SKY;
+}
+vec3 aurea_normal(vec2 uv) {
+    if (!AUREA_DEPTH_VALID) return vec3(0.0);
+    vec2 position = aurea_comp_px(uv) * aurea.comp.zw;
+    vec2 step = 1.0 / vec2(textureSize(aurea_scene_depth_map, 0));
+    vec3 c, x, y;
+    if (!aurea_sample_surface(position, c) ||
+        !aurea_sample_surface(position + vec2(step.x, 0.0), x) ||
+        !aurea_sample_surface(position + vec2(0.0, step.y), y)) return vec3(0.0);
+    vec3 eye = aurea.aurea_depthCamera.xyz - c;
+    float limit = 0.05 * max(length(eye), 1.0);
+    if (length(x - c) > limit || length(y - c) > limit) return vec3(0.0);
+    vec3 n = cross(x - c, y - c);
+    float area = dot(n, n);
+    if (!(area > 1e-12)) return vec3(0.0);
+    return n * inversesqrt(area) * (dot(n, eye) < 0.0 ? -1.0 : 1.0);
+}
+)GLSL";
+
 // Formato 3: só entram no cabeçalho de quem usa (o dos outros não muda, e o cache de SPIR-V segue valendo).
 constexpr const char* kHelpersCurve = R"GLSL(
 float aurea_curve_at(int first, float t) {
@@ -166,11 +210,14 @@ std::string shader_header(const Manifest& m, u32 pass) {
         if (d.kind == ParamKind::LayerImage)
             h += "layout(set = 0, binding = " + std::to_string(nextBinding++) + ") uniform sampler2D " + d.id + ";\n";
     if (m.textureParameters) {
-        h += "layout(set = 0, binding = " + std::to_string(nextBinding) + ") uniform sampler2D aurea_param_data;\n";
+        h += "layout(set = 0, binding = " + std::to_string(nextBinding++) + ") uniform sampler2D aurea_param_data;\n";
         const std::string width = std::to_string(kTextureParamWidth);
         h += "vec4 aurea_param_at(int i) { return texelFetch(aurea_param_data, ivec2(i % " + width
              + ", i / " + width + "), 0); }\n";
     }
+    const bool sceneDepth = m.sceneDepth != SceneDepthResolution::None;
+    if (sceneDepth)
+        h += "layout(set = 0, binding = " + std::to_string(nextBinding) + ") uniform sampler2D aurea_scene_depth_map;\n";
     h += "#define getFile(name) (name)\n";
     h += "#define AUREA_TEXTURE_COUNT " + std::to_string(m.textures.size()) + "\n";
     h += "layout(set = 0, binding = 12, std140) uniform AureaPluginBlock {\n"
@@ -191,17 +238,22 @@ std::string shader_header(const Manifest& m, u32 pass) {
              "    vec4 layerPos[" + std::to_string(kMaxLayerParams) + "];   // xyz ancora no mundo, w = 1 ligada\n"
              "    vec4 layerInfo[" + std::to_string(kMaxLayerParams) + "];  // x tipo (6 nulo, 8 camera, 9 luz), y fovY, z 3D\n";
     }
+    if (sceneDepth) h += "    mat4 aurea_depthWorldFromClip;\n    vec4 aurea_depthCamera;\n";
     h += "} aurea;\n";
+    // Parameter names belong to the author's shader. Keep opted-in shaders'
+    // defines out of engine helpers and preserve the cached headers of old plugins.
+    std::string userDefines;
+    std::string& defines = sceneDepth ? userDefines : h;
     u32 layerSlot = 0;
     u32 slot = 0;
     for (u32 i = 0; i < m.params.size(); ++i) {
         // "layer": o nome vira a POSIÇÃO da camada ligada (aurea_layer_*(nome)).
         const ParamDecl& d = m.params[i];
-        if (d.kind == ParamKind::Layer) h += "#define " + d.id + " " + std::to_string(layerSlot++) + "\n";
-        else if (d.kind == ParamKind::Curve) h += "#define " + d.id + "(t) aurea_curve_at(" + std::to_string(slot) + ", t)\n";
-        else if (d.kind == ParamKind::Gradient) h += "#define " + d.id + "(t) aurea_gradient_at(" + std::to_string(slot) + ", t)\n";
-        else if (d.kind == ParamKind::LayerImage) h += "#define " + d.id + "_connected (" + param_ref(m, slot) + ".x > 0.5)\n";
-        else h += "#define " + d.id + " " + param_macro(d, param_ref(m, slot)) + "\n";
+        if (d.kind == ParamKind::Layer) defines += "#define " + d.id + " " + std::to_string(layerSlot++) + "\n";
+        else if (d.kind == ParamKind::Curve) defines += "#define " + d.id + "(t) aurea_curve_at(" + std::to_string(slot) + ", t)\n";
+        else if (d.kind == ParamKind::Gradient) defines += "#define " + d.id + "(t) aurea_gradient_at(" + std::to_string(slot) + ", t)\n";
+        else if (d.kind == ParamKind::LayerImage) defines += "#define " + d.id + "_connected (" + param_ref(m, slot) + ".x > 0.5)\n";
+        else defines += "#define " + d.id + " " + param_macro(d, param_ref(m, slot)) + "\n";
         slot += param_slot_size(d);
     }
     if (m.audio) {
@@ -217,18 +269,26 @@ std::string shader_header(const Manifest& m, u32 pass) {
     if (m.scene3d) h += "#define AUREA_SCENE3D 1\n";
     h += kHelpers;
     if (m.scene3d) h += kHelpers3D;
+    if (sceneDepth) {
+        h += "#define AUREA_DEPTH_VALID (aurea_depth_valid())\n#define AUREA_DEPTH_SKY 1e20\n";
+        h += kHelpersSceneDepth;
+    }
     const auto uses = [&](ParamKind k) { return std::any_of(m.params.begin(), m.params.end(), [&](const ParamDecl& d) { return d.kind == k; }); };
     if (uses(ParamKind::Curve) || uses(ParamKind::Gradient)) {
         if (!m.textureParameters) h += "#define aurea_param_at(i) (aurea.params[i])\n";
         if (uses(ParamKind::Curve)) h += kHelpersCurve;
         if (uses(ParamKind::Gradient)) h += kHelpersGradient;
     }
+    h += userDefines;
     return h;
 }
 
 std::string shader_footer(const Manifest& m, u32 pass) {
     const bool last = pass + 1 == m.passes.size();
-    std::string f = "\nvoid main() {\n    vec4 c = aurea_main(v_uv);\n";
+    std::string f = "\n";
+    if (m.sceneDepth != SceneDepthResolution::None)
+        for (const ParamDecl& param : m.params) f += "#undef " + param.id + "\n";
+    f += "void main() {\n    vec4 c = aurea_main(v_uv);\n";
     // Um NaN/inf do autor não contamina a composição inteira.
     f += "    if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0);\n";
     if (last && m.colorSpace == ColorSpace::Srgb) {

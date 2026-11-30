@@ -60,6 +60,7 @@ inline constexpr u32 kMaxParams = 1024;          ///< "stack" e "audio" (é o te
 inline constexpr u32 kMaxShaderParams = 252;
 /// "shader3d": o mesmo bloco com os 1008 bytes da cena.
 inline constexpr u32 kMaxShader3dParams = 189;
+inline constexpr u32 kSceneDepthUniformSlots = 5;   ///< inverse projection (mat4) and camera origin/availability (vec4)
 /// Formato 3.1, parameterStorage: texture. Cada texel carrega um vec4.
 inline constexpr u32 kTextureParamWidth = 256;
 inline constexpr u32 kMaxTextureParamSlots = 1024;
@@ -188,6 +189,7 @@ struct Manifest {
     /// 0.3.1, "kind": "shader3d": o shader recebe a câmera da cena e o mundo das
     /// camadas ligadas pelos parâmetros "layer" (docs/plugins/README.md §5).
     bool scene3d = false;
+    SceneDepthResolution sceneDepth = SceneDepthResolution::None;
     std::vector<ParamDecl> params;
     std::vector<PresetDecl> presets;
     std::vector<PassDecl> passes;

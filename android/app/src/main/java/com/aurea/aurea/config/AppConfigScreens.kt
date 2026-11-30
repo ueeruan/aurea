@@ -59,16 +59,50 @@ import com.aurea.aurea.ui.theme.tocavel
 /** Cobre o app inteiro: Home e editor não aparecem por trás. Os projetos ficam no aparelho. */
 @Composable
 fun ForcedUpdateScreen(config: AppConfig, store: EditorStore) {
-    val context = LocalContext.current
-    val url = config.updateUrl.takeIf { it.startsWith("https://") } ?: AppConfigKeys.PLAY_LISTING
-    val language = LocalConfiguration.current.locales[0].language
-    val action = stringResource(R.string.app_update_button)
+    UpdateGateScreen(config, store, rememberProjectBackupAction(store))
+}
+
+@Composable
+internal fun rememberProjectBackupAction(store: EditorStore): () -> Unit {
     val backupTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) store.exportProjectBackup(uri)
     }
+    return { backupTarget.launch("Aurea.${ProjectFile.BACKUP_EXTENSION}") }
+}
+
+@Composable
+internal fun UpdateGateScreen(
+    config: AppConfig?,
+    store: EditorStore,
+    onBackup: () -> Unit,
+    migration: BetaMigrationPhase? = null,
+    onStartMigration: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val migrating = migration != null
+    val url = if (migrating) AppConfigKeys.PLAY_LISTING else
+        config?.updateUrl?.takeIf { it.startsWith("https://") } ?: AppConfigKeys.PLAY_LISTING
+    val language = LocalConfiguration.current.locales[0].language
+    val starting = migration == BetaMigrationPhase.Ready && onStartMigration != null
+    val action = stringResource(when {
+        starting -> R.string.beta_migration_start
+        migrating -> R.string.beta_migration_open_store
+        else -> R.string.app_update_button
+    })
+    val title = stringResource(if (migrating) R.string.beta_migration_title else R.string.app_update_title)
+    val body = stringResource(when (migration) {
+        BetaMigrationPhase.Ready -> R.string.beta_migration_notice
+        BetaMigrationPhase.Expired -> R.string.beta_migration_expired
+        else -> R.string.app_update_body
+    })
+    val openStore = {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        Unit
+    }
     Column(
         Modifier.fillMaxSize().background(AureaColors.Background).safeDrawingPadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).testTag("atualizacao.obrigatoria"),
+            .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
+            .testTag(if (migrating) "betaMigration.screen" else "atualizacao.obrigatoria"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -76,34 +110,44 @@ fun ForcedUpdateScreen(config: AppConfig, store: EditorStore) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(AureaColors.Accent.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center) { CupertinoIcon(CupertinoGlyph.ArrowDownCircleFill, 32.dp, AureaColors.Accent) }
         Spacer(Modifier.height(20.dp))
-        Text(stringResource(R.string.app_update_title), style = AureaType.TitleLarge, textAlign = TextAlign.Center,
+        Text(title, style = AureaType.TitleLarge, textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.app_update_body), style = AureaType.of(15f), textAlign = TextAlign.Center)
-        config.messageFor(language)?.let {
+        Text(body, style = AureaType.of(15f), textAlign = TextAlign.Center)
+        config?.messageFor(language)?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, style = AureaType.of(14f, color = AureaColors.Muted), textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(10.dp))
-        Text(stringResource(R.string.app_update_projects_safe), style = AureaType.of(13f, color = AureaColors.Muted),
+        Text(stringResource(if (migrating) R.string.beta_migration_restore_hint else R.string.app_update_projects_safe),
+            style = AureaType.of(13f, color = AureaColors.Muted),
             textAlign = TextAlign.Center)
         Spacer(Modifier.height(28.dp))
         Box(
             Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(AureaColors.Accent)
-                .testTag("atualizacao.abrir").semantics { role = Role.Button; contentDescription = action }
+                .testTag(when {
+                    starting -> "betaMigration.start"
+                    migrating -> "betaMigration.store"
+                    else -> "atualizacao.abrir"
+                })
+                .semantics { role = Role.Button; contentDescription = action }
                 .tocavel(haptic = true) {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
+                    if (starting) onStartMigration?.invoke() else openStore()
                 },
             contentAlignment = Alignment.Center,
         ) { Text(action, style = AureaType.of(16f, FontWeight.W600, color = AureaColors.OnAccent)) }
         Spacer(Modifier.height(8.dp))
         TextButton(
-            onClick = { backupTarget.launch("Aurea.${ProjectFile.BACKUP_EXTENSION}") },
+            onClick = onBackup,
             enabled = store.engineReady && store.busyMessage == null,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("atualizacao.backup"),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                .testTag(if (migrating) "betaMigration.backup" else "atualizacao.backup"),
         ) { Text(stringResource(R.string.project_backup_save), style = AureaType.of(15f, FontWeight.SemiBold)) }
+        if (starting) {
+            TextButton(onClick = openStore, modifier = Modifier.fillMaxWidth().testTag("betaMigration.store")) {
+                Text(stringResource(R.string.beta_migration_open_store), style = AureaType.of(15f))
+            }
+        }
         store.busyMessage?.let { status ->
             ActivityIndicator()
             Spacer(Modifier.height(8.dp))
@@ -122,6 +166,25 @@ fun ForcedUpdateScreen(config: AppConfig, store: EditorStore) {
             onConfirm = {},
             onDismiss = store::dismissError,
         )
+    }
+}
+
+@Composable
+internal fun BetaMigrationBanner(status: BetaMigrationStatus, store: EditorStore, onBackup: () -> Unit) {
+    val seconds = (status.remainingMillis + 999L) / 1000L
+    val remaining = String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60L, seconds % 60L)
+    Row(
+        Modifier.fillMaxWidth().background(AureaColors.SurfaceHigh)
+            .padding(start = 16.dp, end = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.beta_migration_time_left, remaining), style = AureaType.of(14f, FontWeight.SemiBold),
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp).testTag("betaMigration.timer"))
+        TextButton(onClick = onBackup, enabled = store.engineReady && store.busyMessage == null,
+            modifier = Modifier.testTag("betaMigration.backup")) {
+            Text(stringResource(R.string.project_backup_save), style = AureaType.of(14f))
+        }
     }
 }
 

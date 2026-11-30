@@ -859,7 +859,7 @@ private suspend fun AwaitPointerEventScope.trackGesture(
             var nf = desired.roundToInt()
             view.guide = Snap.NONE
             if (store.snapping) {
-                val sn = Snap.nearest(targets, desired, store.playhead, tol)
+                val sn = Snap.nearest(targets, desired, Snap.NONE, tol)
                 if (sn != Snap.NONE) {
                     nf = sn
                     view.guide = sn
@@ -935,7 +935,7 @@ private suspend fun AwaitPointerEventScope.trackGesture(
             var nf = desired.roundToInt()
             view.guide = Snap.NONE
             if (store.snapping) {
-                val sn = Snap.nearest(targets, desired, store.playhead, tol)
+                val sn = Snap.nearest(targets, desired, Snap.NONE, tol)
                 if (sn != Snap.NONE) {
                     nf = sn
                     view.guide = sn
@@ -963,7 +963,7 @@ private suspend fun AwaitPointerEventScope.trackGesture(
         var newStart = desired
         view.guide = Snap.NONE
         if (store.snapping) {
-            Snap.span(targets, desired, r.end - r.start, store.playhead, tol, out)
+            Snap.span(targets, desired, r.end - r.start, Snap.NONE, tol, out)
             newStart = out[0]
             view.guide = out[1]
         }

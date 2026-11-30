@@ -252,6 +252,8 @@ AUREA_TEST(FFmpegExport, PortableCompositionSourceDecodesExactFramesAndSeeks) {
     while (count <= frames && good(source->next_frame(0, frame, pts, eos)) && !eos) {
         AUREA_CHECK(frame && frame->owns_cpu_backing()); if (!frame) return;
         AUREA_CHECK(std::llabs(pts - std::llround(count * 1'000'000. / 30.)) <= 2);
+        const i64 nextPts = std::llround((count + 1) * 1'000'000. / 30.);
+        AUREA_CHECK_EQ(pts + frame->durationUs, nextPts);
         AUREA_CHECK_EQ(frame->rotation, 0u);
         AUREA_CHECK(frame->color.matrix == YCbCrMatrix::BT709 && !frame->color.fullRange);
         if (count == 1) retained = frame;
@@ -266,8 +268,61 @@ AUREA_TEST(FFmpegExport, PortableCompositionSourceDecodesExactFramesAndSeeks) {
     }
     AUREA_CHECK(frame && !eos);
     AUREA_CHECK(std::llabs(pts - 2'033'333) <= 2);
+    // At 30 fps these two rounded presentation times differ by 33,334 us.
+    // A 33,333 us nominal duration would skip the correct picture here.
+    constexpr i64 between = 66'666;
+    if (!good(source->seek_to_keyframe(between))) return;
+    for (u32 i = 0; i < frames; ++i) {
+        if (!good(source->next_frame(between, frame, pts, eos)) || eos || frame) break;
+    }
+    AUREA_CHECK(frame && !eos && frame->covers(between));
+    AUREA_CHECK_EQ(pts, 33'333);
     AUREA_CHECK(!open_portable_video_source("content://video/provider"));
 }
+
+AUREA_TEST(FFmpegExport, GalleryDescriptorRangeDecodesAndSeeksWithoutOpeningItsPath) {
+    constexpr u32 frames = 36;
+    const auto movie = output("gallery-descriptor-original");
+    auto sink = make_ffmpeg_export_sink(nullptr);
+    if (!sink || !exportNumbered(*sink, movie, frames, 30, false, ExportCodec::H264, true)) return;
+    const auto wrapped = output("gallery-descriptor-range");
+    const auto length = static_cast<i64>(std::filesystem::file_size(movie));
+    constexpr i64 offset = 128;
+    {
+        std::ifstream source(movie, std::ios::binary);
+        std::ofstream target(wrapped, std::ios::binary);
+        target << std::string(offset, 'x') << source.rdbuf() << "outside media range";
+        AUREA_CHECK(target.good());
+    }
+
+    auto source = open_portable_video_stream(std::fopen(wrapped.c_str(), "rb"), offset, length);
+    AUREA_CHECK(source != nullptr);
+    if (!source) return;
+    AUREA_CHECK_EQ(source->info().codedWidth, kWidth);
+    AUREA_CHECK_EQ(source->info().codedHeight, kHeight);
+    FrameRef frame;
+    i64 pts = -1;
+    bool eos = false;
+    u32 count = 0;
+    while (count <= frames && good(source->next_frame(0, frame, pts, eos)) && !eos) {
+        AUREA_CHECK(frame && frame->owns_cpu_backing());
+        AUREA_CHECK_EQ(pts, std::llround(count * 1'000'000. / 30.));
+        ++count;
+    }
+    AUREA_CHECK(eos);
+    AUREA_CHECK_EQ(count, frames);
+    constexpr i64 requested = 233'333;
+    if (!good(source->seek_to_keyframe(requested))) return;
+    for (u32 i = 0; i < frames; ++i) {
+        if (!good(source->next_frame(requested, frame, pts, eos)) || eos || frame) break;
+    }
+    AUREA_CHECK(frame && !eos && frame->covers(requested));
+    AUREA_CHECK_EQ(pts, requested);
+    if (frame) AUREA_CHECK(frame->planes[0][24 * frame->strides[0] + 6] > 180);
+
+    AUREA_CHECK(!open_portable_video_stream(std::fopen(wrapped.c_str(), "rb"), offset, 24));
+}
+
 AUREA_TEST(FFmpegExport, NativeSoftwareHevcPreservesAllPicturesAndAudio) {
     auto sink = make_ffmpeg_export_sink(nullptr); AUREA_CHECK(sink != nullptr); if (!sink) return;
     if (!avcodec_find_encoder_by_name("libkvazaar") && !avcodec_find_encoder_by_name("libx265")) {

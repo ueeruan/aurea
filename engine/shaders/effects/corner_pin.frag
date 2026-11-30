@@ -6,7 +6,28 @@ layout(set=0,binding=AUREA_TEX0) uniform sampler2D u_tex0;
 layout(set=0,binding=AUREA_PARAMS,std140) uniform Params {
     vec4 uvMap; vec4 texel; vec4 p0; vec4 p1; vec4 p2; vec4 p3; vec4 color;
 } p;
+vec4 cameraFlight() {
+    vec3 point = vec3(v_uv, 1.0);
+    float w = dot(p.p2.xyz, point);
+    if (abs(w) < 0.00001) return texture(u_tex0, v_uv);
+    vec2 uv = vec2(dot(p.p0.xyz, point), dot(p.p1.xyz, point)) / w;
+    int taps = clamp(int(p.texel.z), 1, 25);
+    vec4 color = vec4(0.0);
+    for (int i = 0; i < taps; ++i) {
+        float phase = taps == 1 ? 0.0 : 2.0 * float(i) / float(taps - 1) - 1.0;
+        vec2 q = (uv + p.texel.xy * phase - p.p3.xy) / p.p3.zw;
+        vec2 cell = floor(q + 0.5);
+        vec2 local = q - cell;
+        if (p.color.x > 0.5) local *= 1.0 - 2.0 * mod(abs(cell), 2.0);
+        color += texture(u_tex0, 0.5 + local * p.color.yz);
+    }
+    return color / float(taps);
+}
 void main() {
+    if (p.p0.w > 1.5) {
+        o_color = cameraFlight();
+        return;
+    }
     vec3 point=vec3(p.uvMap.xy+v_uv*p.uvMap.zw,1.0);
     float z=dot(p.p2.xyz,point);
     if(p.p2.w<0.5 || abs(z)<0.000001){o_color=vec4(0);return;}

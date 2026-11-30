@@ -127,16 +127,11 @@ const EffectInstance* active(const Layer& layer, const char* key) noexcept {
     return nullptr;
 }
 
-u32 model_count(const Layer& layer, const EffectInstance& effect, f64 time) noexcept {
-    const auto value = evaluate_param_f(layer.tracks, effect, Count, model_parameters().at(Count), time);
-    return count(&value);
-}
-
-Copy sample_model(const Layer& layer, const EffectInstance& effect, f64 time, u32 index) noexcept {
-    std::array<ParamValue, ParameterCount> values;
+ModelValues evaluate_model(const Layer& layer, const EffectInstance& effect, f64 time) noexcept {
+    ModelValues values;
     const auto& p = model_parameters();
     for (u32 i = 0; i < ParameterCount; ++i) values[i] = evaluate_param_f(layer.tracks, effect, i, p.at(i), time);
-    return sample(values.data(), &effect, index);
+    return values;
 }
 
 u32 toon_bands(const Layer& layer, f64 time) noexcept {

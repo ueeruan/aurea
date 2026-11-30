@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cap_auto_tpl_signal">Sinyal</string>
+    <string name="cap_auto_tpl_paper">Kertas</string>
+    <string name="cap_auto_tpl_midnight">Tengah malam</string>
+    <string name="cap_auto_tpl_impact">Hentakan</string>
+    <string name="cap_auto_tpl_rose_karaoke">Karaoke rosé</string>
+    <string name="cap_auto_tpl_editorial">Editorial</string>
+    <string name="cap_auto_sample">jadi fokus</string>
+    <string name="cap_auto_preview_words">ini mengubah segalanya dalam editan kamu</string>
+    <string name="cap_auto_one_word">1 kata</string>
+    <string name="cap_auto_two_words">2 kata</string>
+    <string name="cap_auto_many_words">3+ kata</string>
+    <string name="cap_auto_play">Putar pratinjau</string>
+    <string name="cap_auto_stop">Hentikan pratinjau</string>
+</resources>

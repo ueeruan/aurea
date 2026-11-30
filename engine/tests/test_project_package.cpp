@@ -13,6 +13,7 @@
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/export/ImageEncode.hpp"
+#include "aurea/media/ImageResample.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -201,6 +202,70 @@ AUREA_TEST(ReplaceMedia, KeepsLayerStateClampsShortClipAndUndoes) {
     AUREA_CHECK(img.ok());
     AUREA_CHECK(r.L()->kind == LayerKind::Image && r.L()->end.value == 200);
     AUREA_CHECK(!r.e.replace_layer_image(0xDEAD, px.data(), 8, 4, "x", "x").ok());
+}
+
+AUREA_TEST(ReplaceMedia, UsesAvailableImageQuotaAndPreservesUndoOnFailure) {
+    Engine e;
+    EngineConfig config;
+    config.workerCount = 1;
+    config.disableAutosave = true;
+    config.memoryBudgetBytes = 4ull << 20;
+    AUREA_CHECK(e.initialize(config).ok());
+    AUREA_CHECK(e.new_project(800, 800, 30.0, "Memory replacement").ok());
+    std::vector<u8> original(128 * 128 * 4, 255);
+    const auto id = e.import_image(original.data(), 128, 128, "Original", "original.png");
+    AUREA_CHECK(id.ok());
+    if (!id.ok()) return;
+    auto layer = [&]() -> Layer* {
+        return e.project()->timeline().composition(e.project()->timeline().root())->layer(LayerId::unpack(*id));
+    };
+    const AssetId oldSource = layer()->source;
+    layer()->transform.position = {312, 108, 0};
+    ImagePixels replacement;
+    replacement.width = replacement.height = 800;
+    replacement.orientation = 6;
+    replacement.rgba.assign(800 * 800 * 4, 120);
+    const auto applied = e.replace_layer_image_pixels(*id, std::move(replacement), "Replacement", "replacement.png");
+    AUREA_CHECK(applied.ok());
+    if (!applied.ok()) return;
+    const auto newSource = layer()->source;
+    const auto* asset = e.project()->asset(newSource);
+    AUREA_CHECK(newSource != oldSource && asset && asset->video.width >= 512 && asset->video.width < 800);
+    AUREA_CHECK_NEAR(layer()->transform.position.x, 312.f, 0.001f);
+
+    e.project()->mark_clean();
+    const auto depth = e.history().depth();
+    const auto assets = e.project()->asset_count();
+    const std::vector<u8> tooLarge(800 * 800 * 4, 90);
+    AUREA_CHECK_EQ(e.replace_layer_image(*id, tooLarge.data(), 800, 800, "Too large", "other.png").code(),
+                   Errc::BudgetExceeded);
+    AUREA_CHECK_EQ(e.history().depth(), depth);
+    AUREA_CHECK_EQ(e.project()->asset_count(), assets);
+    AUREA_CHECK(!e.project()->dirty() && layer()->source == newSource);
+    Command undo;
+    undo.type = CommandType::Undo;
+    AUREA_CHECK(e.apply_command(undo).ok());
+    AUREA_CHECK(layer()->source == oldSource);
+}
+
+AUREA_TEST(ReplaceMedia, PaddedRowsAndRotationMatchTheOriginalPixels) {
+    constexpr u32 width = 6, height = 4;
+    constexpr usize stride = width * 4 + 8;
+    std::vector<u8> tight(width * height * 4), padded(stride * height, 13);
+    for (u32 y = 0; y < height; ++y) for (u32 x = 0; x < width; ++x) {
+        const u8 color[]{u8(19 * x), u8(51 * y), u8(7 * x + y), 255};
+        std::copy_n(color, 4, tight.data() + (y * width + x) * 4);
+        std::copy_n(color, 4, padded.data() + y * stride + x * 4);
+    }
+    for (u8 orientation = 1; orientation <= 8; ++orientation) {
+        const auto shown = image::oriented_size(width, height, orientation);
+        const image::Size target{shown.width / 2, shown.height / 2};
+        std::vector<u8> turned(tight.size()), expected(target.width * target.height * 4), actual;
+        AUREA_CHECK(image::orient(tight.data(), width, height, orientation, turned.data()));
+        AUREA_CHECK(image::resample_area(turned.data(), shown.width, shown.height, expected.data(), target.width, target.height));
+        AUREA_CHECK(image::make_display_pixels(padded.data(), width, height, orientation, target, actual, stride));
+        AUREA_CHECK(actual == expected);
+    }
 }
 
 AUREA_TEST(ImproveVideoSource, MatchesWindowAndPreservesEditsOrRejectsCandidate) {

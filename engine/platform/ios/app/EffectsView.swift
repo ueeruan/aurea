@@ -39,6 +39,7 @@ struct EffectsView: View {
     /// O efeito com os controles abertos (nil = a lista).
     @State private var openId: UInt32?
     @State private var loadedLayer: Int64?
+    @State private var timelineEditorOwner = UUID()
     @State private var selected: EffectParamSelection?
     /// "Avançado" aberto, por efeito (estado local; nasce recolhido).
     @State private var advancedOpen: Set<UInt32> = []
@@ -228,6 +229,7 @@ struct EffectsView: View {
         .onChange(of: puppet.selected) { _ in updateTimelineFocus() }
         .onChange(of: puppet.revision) { _ in updateTimelineFocus() }
         .onChange(of: model.effects.map(\.effectId)) { ids in effectsChanged(ids) }
+        .onChange(of: model.requestedEffectFocusId) { _ in _ = openRequestedEffect() }
         .task(id: pendingPick) {
             // Render lento não é recusa: depois de 3 s relê o modelo e libera
             // um novo toque (sem isso, dois toques rápidos adicionariam dois).
@@ -275,8 +277,8 @@ struct EffectsView: View {
         }
         .onDisappear {
             model.timelineFocus = nil
-            pointStage.deactivate()
-            closePuppetCard()
+            closeNow()
+            loadedLayer = nil
             importTask?.cancel(); importTask = nil
             finishReorder()
             model.endGesture()
@@ -287,32 +289,37 @@ struct EffectsView: View {
     // Entrar, abrir e fechar
     // =========================================================================
 
-    /// ENTRAR = lista fechada (salvo pelo losango de um parâmetro de efeito na
-    /// timeline ou por um pedido explícito de outro painel). Camada vazia NÃO abre
-    /// o navegador sozinha: só mostra "+ Adicionar efeito".
+    /// A seleção abre a lista. A ficha exige um pedido explícito de navegação.
     private func enterLayer() {
         guard loadedLayer != model.primarySelection else { return }
         closeNow()
         loadedLayer = model.primarySelection
         advancedOpen = []; expressionLooks = [:]; pendingPick = nil
-        if let requested = model.requestedEffectFocusId {
-            open(requested, animated: false); model.pendingEffectFocus = nil; return
-        }
+        if openRequestedEffect() { return }
         if !tabbed {
             if let first = shown.first { open(first.effectId, animated: false) }
             return
         }
-        guard (model.curveProperty == 31 || model.curveProperty == 44), model.curveSelectedTime != nil,
-              model.effects.contains(where: { $0.effectId == model.curveEffect }) else { return }
-        // Entrar pelo losango de um parâmetro é editar: abre aquele efeito naquela linha.
-        if model.curveProperty == 44 { selected = nil; open(model.curveEffect, animated: false); return }
-        let entry = EffectParamSelection(effect: model.curveEffect, param: model.curveParam / 4, component: Int(model.curveParam % 4))
-        selected = entry; open(entry.effect, animated: false)
-        let entryLayout = layout(entry.effect)
-        if entryLayout.advanced.contains(where: { $0.index == entry.param }) { advancedOpen.insert(entry.effect) }
-        // Parâmetro numa seção recolhida: a seção abre (EffectsPanel.kt faz igual).
-        let closed = fxClosedSection(entryLayout, param: entry.param)
-        if closed > 0 { setSectionOpen(entry.effect, ordinal: closed, open: true) }
+    }
+
+    @discardableResult
+    private func openRequestedEffect() -> Bool {
+        guard let id = model.requestedEffectFocusId, shown.contains(where: { $0.effectId == id }) else { return false }
+        let packed = model.pendingEffectFocus?.curveParam
+        model.pendingEffectFocus = nil
+        pendingPick = nil
+        if let packed {
+            selected = EffectParamSelection(effect: id, param: packed / 4, component: Int(packed % 4))
+        }
+        if openId != id { open(id, animated: false) }
+        if let packed {
+            let param = packed / 4
+            let entryLayout = layout(id)
+            if entryLayout.advanced.contains(where: { $0.index == param }) { advancedOpen.insert(id) }
+            let closed = fxClosedSection(entryLayout, param: param)
+            if closed > 0 { setSectionOpen(id, ordinal: closed, open: true) }
+        }
+        return true
     }
 
     /// A pilha mudou: um pedido EXPLÍCITO de outro painel (Texto "+ animador",
@@ -326,11 +333,8 @@ struct EffectsView: View {
             }
             return
         }
-        if let requested = model.requestedEffectFocusId, ids.contains(requested) {
-            pendingPick = nil
-            model.pendingEffectFocus = nil
-            if openId != requested { open(requested, animated: false) }
-        } else if let current = openId ?? overlayId, !ids.contains(current) {
+        if openRequestedEffect() { return }
+        if let current = openId ?? overlayId, !ids.contains(current) {
             closeNow()
         }
     }
@@ -366,6 +370,7 @@ struct EffectsView: View {
         model.loadParams(layerId: layer, effectId: id)
         chooseFirstParam(id)
         refreshExpressions()
+        updateTimelineFocus()
         if animated && tabbed {
             overlayFrom = (rowFrames[id]?.minY ?? gap) - gap
             overlayProgress = 0
@@ -382,6 +387,7 @@ struct EffectsView: View {
         pointStage.deactivate()
         closePuppetCard()
         effectMenuOpen = false
+        if let layer = loadedLayer { model.hideTimelineEffectEditor(layer, effect: id, owner: timelineEditorOwner) }
         openId = nil
         selected = nil
         overlayToken += 1
@@ -391,7 +397,7 @@ struct EffectsView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(FxParamMath.OPEN_MS) / 1000) {
             guard overlayToken == token else { return }
             overlayId = nil
-            if openId == nil { model.selectedEffectId = nil }
+            if openId == nil { model.clearEffectParameterFocus(owner: timelineEditorOwner) }
         }
     }
 
@@ -400,12 +406,15 @@ struct EffectsView: View {
         pointStage.deactivate()
         closePuppetCard()
         effectMenuOpen = false
+        if let layer = loadedLayer, let id = openId ?? overlayId {
+            model.hideTimelineEffectEditor(layer, effect: id, owner: timelineEditorOwner)
+        }
         openId = nil
         selected = nil
         overlayToken += 1
         overlayId = nil
         overlayProgress = 0
-        model.selectedEffectId = nil
+        model.clearEffectParameterFocus(owner: timelineEditorOwner)
     }
 
     private func openPuppetCard() {
@@ -478,8 +487,43 @@ struct EffectsView: View {
     }
     /// O corpo dos controles (soltas, "Avançado" e seções) — regra de `fxEffectLayout`.
     private func layout(_ id: UInt32) -> FxLayout {
-        let visible = model.effectParams.filter { $0.flags & 16 == 0 }
         let typeId = typeOf(id)
+        let visible = model.effectParams.filter { $0.flags & 16 == 0 }
+        if typeId == fxEffectTypeId("aurea.color.area_deep_light"), let mode = visible.first(where: { $0.index == 12 }) {
+            let output = mode.value.first?.rounded() ?? 0
+            let point = visible.first(where: { $0.index == 16 })?.value.first == 1
+            func hasMap(_ index: UInt32) -> Bool { (visible.first(where: { $0.index == index })?.scalar ?? -1) >= 0 }
+            let relevant = visible.filter { param in
+                // O seletor de saída fica separado, sempre acima do restante.
+                guard param.index != mode.index else { return false }
+                switch output {
+                case 1: return (param.index <= 18 && (param.index != 17 || point)) || (param.index >= 28 && param.index <= 37)
+                case 2, 3, 4: return false
+                case 5: return param.index == 11 || param.index == 18
+                case 6: return param.index == 13
+                case 7: return param.index == 14
+                case 8: return param.index == 15
+                case areaDeepLightMapsOutput:
+                    switch param.index {
+                    case 11, 18: return false
+                    case 13: return !hasMap(21)
+                    case 14: return !hasMap(22)
+                    case 15: return !hasMap(25)
+                    case 17: return point
+                    case 26: return hasMap(23)
+                    default: return true
+                    }
+                default: return param.index < 12
+                }
+            }
+            var result = fxEffectLayout(typeId, relevant)
+            result.main.insert(mode, at: 0)
+            if let maps = result.sections.firstIndex(where: { $0.key == "vfx_maps" }), maps > 0 {
+                let section = result.sections.remove(at: maps)
+                result.sections.insert(section, at: 0)
+            }
+            return result
+        }
         return fxEffectLayout(typeId, visible, quickControls: fxColorStudioPrincipal(typeId))
     }
     /// Abre/recolhe uma seção (apresentação: sem desfazer) e relê o efeito.
@@ -1040,6 +1084,9 @@ struct EffectsView: View {
                     if !effect.known {
                         FxBodyNotice(text: AureaText.t("panel_este_efeito_saiu_catalogo_ele_nao"))
                     } else {
+                        if effect.typeId == fxEffectTypeId("aurea.color.area_deep_light"), currentParam(12)?.scalar == areaDeepLightMapsOutput {
+                            FxBodyNotice(text: AureaText.t("deep_light_maps_hint"))
+                        }
                         if effect.typeId == fxColorStudioLookType {
                             Button(AureaText.t("fx_studio_look_import_ffx")) {
                                 OmegaChromeRequests.shared.aeImport = .aeImport
@@ -1622,6 +1669,15 @@ struct EffectsView: View {
     /// motor recebe o ÍNDICE da camada (−1 = nenhuma).
     private func layerRefRow(_ param: EffectParamItem, effect: UInt32) -> some View {
         let d = display(param, effectId: effect)
+        let type = typeOf(effect)
+        let mediaOnly = type == fxEffectTypeId("aurea.color.area_deep_light") ||
+            type == fxEffectTypeId("aurea.ai.depth_field_reference") || type == fxEffectTypeId("aurea.ai.fog_3d")
+        let noMap = AureaText.t(mediaOnly ? "fxo_none_2" : "afx_layer_none")
+        let currentName = layerRefName(param, fallback: noMap)
+        let options = model.layers.filter { layer in
+            layer.id != model.primarySelection && (!mediaOnly || layer.kind == 1 || layer.kind == 2) &&
+                fxAcceptsLayer(param.flags, kind: layer.kind)
+        }
         return HStack(spacing: 0) {
             FxParamLabel(label: d.label, height: FxParamMath.ROW_SMALL - 2 * FxParamMath.LABEL_MARGIN,
                          onTap: { selected = EffectParamSelection(effect: effect, param: param.index, component: 0) },
@@ -1629,24 +1685,27 @@ struct EffectsView: View {
                 .padding(FxParamMath.LABEL_MARGIN)
             Spacer(minLength: 0)
             Menu {
-                Button(AureaText.t("afx_layer_none")) { writeLayerRef(param.index, effect: effect, layerIndex: -1) }
-                ForEach(model.layers.filter { $0.id != model.primarySelection && fxAcceptsLayer(param.flags, kind: $0.kind) }) { layer in
+                Button(noMap) { writeLayerRef(param.index, effect: effect, layerIndex: -1) }
+                ForEach(options) { layer in
                     Button(layer.name.isEmpty ? "#\(fxLayerIndex(layer.id))" : layer.name) {
                         writeLayerRef(param.index, effect: effect, layerIndex: fxLayerIndex(layer.id))
                     }
                 }
             } label: {
-                Text(layerRefName(param)).font(.aurea(size: 13)).foregroundStyle(AureaColors.accent).lineLimit(1)
+                Text(currentName).font(.aurea(size: 13)).foregroundStyle(AureaColors.accent).lineLimit(1)
                     .padding(.horizontal, 8).frame(minHeight: FxParamMath.ROW_SMALL)
             }
             .disabled(locked)
+            .accessibilityLabel(d.label)
+            .accessibilityValue(currentName)
+            .accessibilityIdentifier("effects.layer_ref.\(effect).\(param.index)")
         }
         .frame(height: FxParamMath.ROW_SMALL)
     }
-    private func layerRefName(_ param: EffectParamItem) -> String {
+    private func layerRefName(_ param: EffectParamItem, fallback: String) -> String {
         let chosen = Int(param.scalar.rounded())
         guard chosen >= 0, let layer = model.layers.first(where: { fxLayerIndex($0.id) == chosen }), !layer.name.isEmpty else {
-            return AureaText.t("afx_layer_none")
+            return fallback
         }
         return layer.name
     }
@@ -1889,6 +1948,10 @@ struct EffectsView: View {
         model.endGesture(); model.commitPendingCommands(); model.refreshModel(force: true)
     }
     private func updateTimelineFocus() {
+        if let layer = loadedLayer, layer == model.primarySelection, let effect = openId {
+            if locked { model.hideTimelineEffectEditor(layer, effect: effect, owner: timelineEditorOwner) }
+            else { model.showTimelineEffectEditor(layer, effect: effect, remap: remapEditing, owner: timelineEditorOwner) }
+        }
         if remapEffect != nil {
             model.timelineFocus = [TimelineTrack(property: 30)]
         } else if meshSelected, let effect = openId {

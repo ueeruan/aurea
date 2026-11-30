@@ -176,6 +176,7 @@ public:
     /// a quiescent source. A repeated request keeps its completed generation;
     /// a new target, epoch or unrelated cache invalidation still wakes decode.
     [[nodiscard]] usize reclaim_idle_prefetch() noexcept;
+    [[nodiscard]] bool has_backward_window() const noexcept { return backFrames_ > 0; }
 
 private:
     void thread_main() noexcept;

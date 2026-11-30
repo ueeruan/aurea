@@ -271,7 +271,6 @@ internal class TimelineController(
     private val DOUBLE_TAP_MS get() = android.view.ViewConfiguration.getDoubleTapTimeout().toLong()
     private fun frameAt(x: Float) = TimeAxis.frameAt(x, view(), pxPerFrame(), centerX())
     private fun xOf(frame: Int) = TimeAxis.xOf(frame.toDouble(), view(), pxPerFrame(), centerX())
-    private fun playheadFrame() = view().toFrame()
 
     private var scrubOpen = false
 
@@ -385,8 +384,12 @@ internal class TimelineController(
                 KeyframeVisibility.editable(isSelected(s.id), store.keySelectMode, s.track != null),
             instants = s.instants,
             view = view(), pxPerFrame = pxPerFrame(), centerX = centerX(), out = hitOut,
+            canEditKey = { index -> s.keysAt[index].any { canEditKey(s, it) } },
         )
     }
+
+    private fun canEditKey(row: RowModel, key: KeyframeRow): Boolean =
+        store.canEditTimelineKeyframe(row.id, key.property, key.effectIndex)
 
     /** Alças de aparar: só no trecho que é a ÚNICA escolha (Omega: só no foco, P1-7). */
     private fun handlesOn(s: RowModel) = if (s.inner) {
@@ -492,7 +495,8 @@ internal class TimelineController(
             val x0 = xOf(s.start)
             val x1 = xOf(s.end)
             val score = when {
-                handlesOn(s) && (kind == HitKind.TRIM_START || kind == HitKind.TRIM_END || kind == HitKind.KEYFRAME) -> 4
+                kind == HitKind.KEYFRAME -> 5
+                handlesOn(s) && (kind == HitKind.TRIM_START || kind == HitKind.TRIM_END) -> 4
                 kind == HitKind.CAP_BACK && isSelected(s.id) -> 4
                 p.x >= x0 && p.x <= x1 -> if (isSelected(s.id)) 3 else 2
                 else -> 1
@@ -942,23 +946,24 @@ internal class TimelineController(
      */
     private fun keyframeTap(r: RowModel, index: Int) {
         if (index !in r.instants.indices) return
+        val group = r.keysAt[index].filter { canEditKey(r, it) }
+        if (group.isEmpty()) return
         tick()
         pauseIfPlaying()
         if (store.keySelectMode) {
-            store.toggleTimelineKeys(r.id, r.keysAt[index])
+            store.toggleTimelineKeys(r.id, group)
             return
         }
         if (!(selectionSize() == 1 && isSelected(r.id))) store.select(r.id)
         // Correção #5 (0.4.4): no resumo (e na trilha de grupo) o 1º losango do instante
         // podia ser de uma trilha SEM trecho (1 marca só): a curva abria e fechava na
         // hora ("precisa de 2 keyframes"). Prefere a marca que abre um trecho, como o iOS.
-        val group = r.keysAt[index]
         val key = group.firstOrNull { k ->
             store.keyframeNavigation(r.id, com.aurea.aurea.engine.TrackKey(k.property, k.effectIndex, k.paramIndex), r.instants[index])?.hasSegment == true
         } ?: group.first()
         store.seek(r.instants[index])
         // Trilha de grupo: todos os eixos daquele instante ficam escolhidos.
-        store.tapTimelineKey(r.id, key, if (r.track?.group == true) r.keysAt[index] else listOf(key))
+        store.tapTimelineKey(r.id, key, if (r.track?.group == true) group else listOf(key))
         onKeyframeTap(r.id, key)
     }
 
@@ -1011,6 +1016,7 @@ internal class TimelineController(
         val at = frameAt(x)
         for (i in 0 until r.instants.size - 1) {
             if (at >= r.instants[i] && at < r.instants[i + 1]) {
+                if (r.keysAt[i].none { canEditKey(r, it) } || r.keysAt[i + 1].none { canEditKey(r, it) }) return false
                 keyframeTap(r, i)
                 return true
             }
@@ -1271,8 +1277,9 @@ internal class TimelineController(
                 trimDrag(r, hit.kind == HitKind.TRIM_START, down)
             r != null && store.layerSelectMode && hit.kind == HitKind.HEADER && r.track == null && !state.compact && !horizontal ->
                 sweepSelect(down.id, slopAt, r)
-            // Trilha de propriedade aberta (só do AUREA): o losango anda direto, como antes.
-            r != null && r.track != null && hit.kind == HitKind.KEYFRAME && Press.timeEdit(d.x, d.y) -> keyframeDrag(r, hit.keyIndex, down)
+            // No foco da camada e nas trilhas, o losango anda sem toque longo.
+            r != null && (state.compact || r.track != null) && hit.kind == HitKind.KEYFRAME &&
+                Press.timeEdit(d.x, d.y) -> keyframeDrag(r, hit.keyIndex, down)
             boxStarts(hit) -> boxSelect(down)
             horizontal -> scrub(down.id, slopAt, tracker)
             !state.compact -> scroll(down.id, slopAt, tracker)
@@ -1739,7 +1746,7 @@ internal class TimelineController(
         }
         dragLoop(down.id, down.position, horizontal = true) { p ->
             val desired = (frameAt(p.x) + grab).toFrame()
-            if (store.snapping) Snap.span(targets, desired, length, playheadFrame(), (metrics.snapClip / pxPerFrame()).toDouble(), out)
+            if (store.snapping) Snap.span(targets, desired, length, Snap.NONE, (metrics.snapClip / pxPerFrame()).toDouble(), out)
             else { out[0] = desired; out[1] = Snap.NONE }
             val target = out[0].coerceIn(floorStart, r.start + maxDelta)
             val delta = target - r.start
@@ -1877,7 +1884,7 @@ internal class TimelineController(
         var sent = Int.MIN_VALUE
         dragLoop(down.id, down.position, horizontal = true) { p ->
             val desired = (frameAt(p.x) + grab).toFrame()
-            val snapped = if (store.snapping) Snap.nearest(targets, desired.toDouble(), playheadFrame(), (metrics.snapClip / pxPerFrame()).toDouble()) else Snap.NONE
+            val snapped = if (store.snapping) Snap.nearest(targets, desired.toDouble(), Snap.NONE, (metrics.snapClip / pxPerFrame()).toDouble()) else Snap.NONE
             val target = GestureLimit.clampFrame(max(0, if (snapped != Snap.NONE) snapped else desired), captureGestureLimit())
             if (target != sent) {
                 openUndo("reordenar")
@@ -1911,7 +1918,7 @@ internal class TimelineController(
         dragLoop(down.id, down.position, horizontal = true) { p ->
             if (omega) rowById(id)?.let { omegaTrimInfo(it, originalDuration) }
             val desired = frameAt(p.x) + grab
-            val snapped = if (store.snapping) Snap.nearest(targets, desired, playheadFrame(), (metrics.snapClip / pxPerFrame()).toDouble()) else Snap.NONE
+            val snapped = if (store.snapping) Snap.nearest(targets, desired, Snap.NONE, (metrics.snapClip / pxPerFrame()).toDouble()) else Snap.NONE
             val proposed = if (snapped != Snap.NONE) snapped else desired.toFrame()
             val target = GestureLimit.clampFrame(if (magnetic) proposed else max(0, proposed), captureGestureLimit())
             val cur = rowById(id) ?: return@dragLoop
@@ -1974,6 +1981,8 @@ internal class TimelineController(
     /** Move the visible diamond's keys atomically, including linked scale axes. */
     private suspend fun AwaitPointerEventScope.keyframeDrag(r: RowModel, index: Int, down: PointerInputChange) {
         if (index !in r.instants.indices) return consumeUntilUp()
+        val group = r.keysForDrag(index).filter { canEditKey(r, it) }
+        if (group.isEmpty()) return consumeUntilUp()
         if (r.locked) {
             light()
             store.showToast(AppText.get(store.getApplication<Application>(), R.string.edt_layer_locked_move_key))
@@ -1982,14 +1991,16 @@ internal class TimelineController(
         // Losango ESCOLHIDO (lote de 2+ ou modo de escolha): a seleção inteira anda junta.
         val sel = store.keySelection
         // Vale em qualquer camada da seleção (ela pode abranger várias).
-        if (sel != null && (sel.size >= 2 || store.keySelectMode) && sel.containsAnyOn(r.id, r.keysAt[index])) {
+        if (sel != null && (sel.size >= 2 || store.keySelectMode) && sel.containsAnyOn(r.id, group)) {
             return selectionDrag(r, index, down)
         }
         light()
         pauseIfPlaying()
         if (!(selectionSize() == 1 && isSelected(r.id))) store.select(r.id, openOptions = false)
-        val keys = r.keysForDrag(index).flatMap { store.graphKeyGroup(r.id, it) }
+        val keys = group.flatMap { store.graphKeyGroup(r.id, it) }
+            .filter { canEditKey(r, it) }
             .distinctBy { Triple(it.property, it.effectIndex, it.paramIndex) }
+        if (keys.isEmpty()) return consumeUntilUp()
         val instants = r.dragInstants(keys)
         val limits = IntArray(2)
         Keyframes.dragLimits(instants, instants.indexOf(r.instants[index]), r.start, r.end, limits)
@@ -2004,9 +2015,7 @@ internal class TimelineController(
         if (omega) omegaKeyInfo(r, current, origin)
         dragLoop(down.id, down.position, horizontal = true) { p ->
             val desired = frameAt(p.x) + grab
-            // O cabeçote no instante de origem (o toque no losango o levou até lá) não segura o arrasto.
-            val magnet = KeyDrag.playheadMagnet(playheadFrame(), origin)
-            val snapped = if (store.snapping) Snap.nearest(targets, desired, magnet, (metrics.snapKey / pxPerFrame()).toDouble()) else Snap.NONE
+            val snapped = if (store.snapping) Snap.nearest(targets, desired, Snap.NONE, (metrics.snapKey / pxPerFrame()).toDouble()) else Snap.NONE
             val t = (if (snapped != Snap.NONE) snapped else KeyDrag.quantize(desired, current, pxPerFrame(), metrics.keyDragHysteresis))
                 .coerceIn(limits[0], limits[1])
             if (t != current) {
@@ -2052,8 +2061,7 @@ internal class TimelineController(
         state.dragKeyFrame = grabbed
         dragLoop(down.id, down.position, horizontal = true) { p ->
             val desired = frameAt(p.x) + grab
-            val magnet = KeyDrag.playheadMagnet(playheadFrame(), grabbed)
-            val snapped = if (store.snapping) Snap.nearest(targets, desired, magnet, (metrics.snapKey / pxPerFrame()).toDouble()) else Snap.NONE
+            val snapped = if (store.snapping) Snap.nearest(targets, desired, Snap.NONE, (metrics.snapKey / pxPerFrame()).toDouble()) else Snap.NONE
             val t = if (snapped != Snap.NONE) snapped else KeyDrag.quantize(desired, grabbed + applied, pxPerFrame(), metrics.keyDragHysteresis)
             val want = (t - grabbed).coerceIn(lo, hi)
             if (want != applied) {
@@ -2402,6 +2410,7 @@ internal class TimelineController(
     // =========================================================================
     // Ímã: alvos reunidos uma vez por gesto
     // =========================================================================
+    // A agulha só entra como alvo na timeline de Edição.
     private fun snapTargets(excluded: LongArray, own: RowModel?, ownEdges: Boolean, ownKeys: Boolean): IntArray {
         val sorted = excluded.copyOf().also { it.sort() }
         var buf = IntArray(64)

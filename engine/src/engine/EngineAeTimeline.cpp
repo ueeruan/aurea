@@ -349,7 +349,7 @@ bool Engine::export_work_area_only() const noexcept {
 // Alinhar / distribuir no espaço (B6)
 // =============================================================================
 u32 Engine::align_layers(const u64* layerIds, u32 count, u32 mode) noexcept {
-    if (!layerIds || count == 0 || count > 4096 || mode > 7) return 0;
+    if (!layerIds || count == 0 || count > kMaxLayerCount || mode > 7) return 0;
     f32 cw = 0.0f, ch = 0.0f;
     std::vector<u64> ids;
     {

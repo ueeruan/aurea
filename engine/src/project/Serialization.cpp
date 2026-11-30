@@ -4,6 +4,7 @@
 #include "aurea/vector/Vector.hpp"
 #include "aurea/vector/VectorTree.hpp"
 #include "aurea/timeline/PrecompControls.hpp"
+#include "aurea/timeline/CutTransition.hpp"
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Time.hpp"
 #include "aurea/media/SourceWindow.hpp"
@@ -21,6 +22,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <unordered_map>
 #include <vector>
 
 namespace aurea {
@@ -182,10 +184,30 @@ private:
 
 /// Versão da seção Timeline que está sendo LIDA (ver o histórico em read_layer).
 thread_local u32 g_readingTimelineVersion = kTimelineSectionVersion;
+// Same record layout as v79. Older readers refuse v80 instead of silently opening
+// a composition above their 4096-layer limit as an empty composition.
+constexpr u32 kLegacyLayerCount = 4096;
+constexpr u32 kExtendedLayerTimelineVersion = 80;
+constexpr u32 kCutPresetTimelineVersion = 81;
+constexpr u32 kCutAdjustmentTimelineVersion = 82;
 /// Teto de leitura de trilhas, efeitos e máscaras por camada. NÃO é o limite do
 /// editor (kMaxTrackCount...): nem todo caminho que grava respeita aquele, e uma
 /// camada muito animada que passava dele tornava o projeto inteiro ilegível.
 constexpr u32 kReadCountLimit = 1u << 20;
+
+// Caption look bits 8–15 carry a motion profile. Old readers mask the look
+// word to kCaptionLookAll, so they still load the same static appearance.
+constexpr u32 kCaptionMotionShift = 8;
+static_assert(text::kCaptionLookAll < (1u << kCaptionMotionShift));
+u32 caption_look_word(const text::CaptionOptions& options) noexcept {
+    return (options.look & text::kCaptionLookAll) | (static_cast<u32>(options.motion) << kCaptionMotionShift);
+}
+void read_caption_look_word(text::CaptionOptions& options, u32 word) noexcept {
+    options.look = word & text::kCaptionLookAll;
+    const u32 motion = (word >> kCaptionMotionShift) & 0xffu;
+    options.motion = motion <= static_cast<u32>(text::kLastCaptionMotion)
+        ? static_cast<text::CaptionMotion>(motion) : text::CaptionMotion::None;
+}
 
 void write_track(ByteWriter& w, const Track& t) {
     w.u16v(static_cast<u16>(t.property));
@@ -612,7 +634,7 @@ std::shared_ptr<const tracking::CameraTrackData> read_camera_lens(ByteReader& r,
     return d;
 }
 
-void write_layer(ByteWriter& w, const Layer& l) {
+void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustments) {
     w.u8v(static_cast<u8>(l.kind));
     w.str(l.name);
 
@@ -756,8 +778,13 @@ void write_layer(ByteWriter& w, const Layer& l) {
     w.f32v(l.particles.emitterOffset.x);
     w.f32v(l.particles.emitterOffset.y);
     // v8
-    w.u8v(l.transitionIn);
-    w.u8v(l.transitionOut);
+    if (cutPresets) {
+        w.u16v(l.transitionIn);
+        w.u16v(l.transitionOut);
+    } else {
+        w.u8v(static_cast<u8>(l.transitionIn));
+        w.u8v(static_cast<u8>(l.transitionOut));
+    }
     w.u32v(l.transitionInFrames);
     w.u32v(l.transitionOutFrames);
     // v9
@@ -1079,7 +1106,7 @@ void write_layer(ByteWriter& w, const Layer& l) {
     w.u32v(co.mode); w.u32v(co.maxWords); w.u32v(co.maxChars); w.u32v(co.maxLines);
     w.boolv(co.uppercase); w.boolv(co.breakOnPause);
     w.f32v(co.pauseSec); w.f32v(co.posY); w.f32v(co.sizeFrac);
-    w.u32v(co.look); w.str(co.fontFamily); w.u32v(co.fontWeight); w.boolv(co.fontItalic); w.str(co.fontPath);
+    w.u32v(caption_look_word(co)); w.str(co.fontFamily); w.u32v(co.fontWeight); w.boolv(co.fontItalic); w.str(co.fontPath);
     w.vec4(co.fill); w.vec4(co.stroke); w.f32v(co.strokeFrac);
     w.boolv(co.box); w.vec4(co.boxColor); w.boolv(co.shadow);
     // v55 (0.4.6): estilo próprio de cada bloco (só a aparência), na ordem dos blocos.
@@ -1089,7 +1116,7 @@ void write_layer(ByteWriter& w, const Layer& l) {
         if (!segment.look) continue;
         const text::CaptionOptions& b = *segment.look;
         w.u32v(b.style); w.boolv(b.highlight); w.boolv(b.uppercase); w.vec4(b.highlightColor);
-        w.u32v(b.look); w.str(b.fontFamily); w.u32v(b.fontWeight); w.boolv(b.fontItalic); w.str(b.fontPath);
+        w.u32v(caption_look_word(b)); w.str(b.fontFamily); w.u32v(b.fontWeight); w.boolv(b.fontItalic); w.str(b.fontPath);
         w.vec4(b.fill); w.vec4(b.stroke); w.f32v(b.strokeFrac);
         w.boolv(b.box); w.vec4(b.boxColor); w.boolv(b.shadow);
     }
@@ -1151,6 +1178,16 @@ void write_layer(ByteWriter& w, const Layer& l) {
     w.boolv(l.force2D);
     w.boolv(l.maskOnComposition.has_value());
     if (l.maskOnComposition) for (Vec4 column : l.maskOnComposition->col) w.vec4(column);
+    if (cutAdjustments) {
+        w.u16v(l.cutPreset);
+        if (l.cutPreset) {
+            w.u64v(l.cutOutgoing.pack());
+            w.u64v(l.cutIncoming.pack());
+            w.u32v(l.cutFrames);
+            w.u32v(l.cutOutFrames);
+            w.u32v(l.cutInFrames);
+        }
+    }
 }
 
 /// Versão da seção Timeline. v2: layer de modelo 3D guarda escala de unidade
@@ -1392,8 +1429,8 @@ void read_layer(ByteReader& r, Layer& l) {
         l.particles.emitterOffset.y = r.f32v();
     }
     if (g_readingTimelineVersion >= 8) {
-        l.transitionIn = r.u8v();
-        l.transitionOut = r.u8v();
+        l.transitionIn = g_readingTimelineVersion >= kCutPresetTimelineVersion ? r.u16v() : r.u8v();
+        l.transitionOut = g_readingTimelineVersion >= kCutPresetTimelineVersion ? r.u16v() : r.u8v();
         l.transitionInFrames = r.u32v();
         l.transitionOutFrames = r.u32v();
     }
@@ -1887,7 +1924,7 @@ void read_layer(ByteReader& r, Layer& l) {
         co.pauseSec = unit(r.f32v(), 0.05f, 5.0f, 0.6f);
         co.posY = unit(r.f32v(), 0.1f, 0.9f, 0.78f);
         co.sizeFrac = unit(r.f32v(), 0.02f, 0.25f, 0.065f);
-        co.look = r.u32v() & text::kCaptionLookAll;
+        read_caption_look_word(co, r.u32v());
         co.fontFamily = r.str();
         co.fontWeight = static_cast<u16>(std::clamp(r.u32v(), 100u, 1000u));
         co.fontItalic = r.boolv();
@@ -1906,7 +1943,7 @@ void read_layer(ByteReader& r, Layer& l) {
             if (!r.boolv()) continue;
             text::CaptionOptions b;
             b.style = r.u32v(); b.highlight = r.boolv(); b.uppercase = r.boolv(); b.highlightColor = color(r.vec4());
-            b.look = r.u32v() & text::kCaptionLookAll;
+            read_caption_look_word(b, r.u32v());
             b.fontFamily = r.str();
             b.fontWeight = static_cast<u16>(std::clamp(r.u32v(), 100u, 1000u));
             b.fontItalic = r.boolv();
@@ -2005,6 +2042,18 @@ void read_layer(ByteReader& r, Layer& l) {
             Mat4 pinned;
             for (Vec4& column : pinned.col) column = r.vec4();
             l.maskOnComposition = pinned;
+        }
+    }
+    if (g_readingTimelineVersion >= kCutAdjustmentTimelineVersion) {
+        const u16 preset = r.u16v();
+        if (preset) {
+            l.cutOutgoing = LayerId::unpack(r.u64v());
+            l.cutIncoming = LayerId::unpack(r.u64v());
+            l.cutFrames = r.u32v();
+            l.cutOutFrames = r.u32v();
+            l.cutInFrames = r.u32v();
+            if (l.kind == LayerKind::Adjustment && l.adjustment && cut_transition::find(preset))
+                l.cutPreset = preset;
         }
     }
     // Um bloco de legenda fora da regra (ordem, palavra vazia, id repetido) perdia o
@@ -2253,7 +2302,7 @@ std::vector<u8> build_project_section(const Project& p) {
     return std::vector<u8>(w.bytes().begin(), w.bytes().end());
 }
 
-std::vector<u8> build_timeline_section(const Project& p) {
+std::vector<u8> build_timeline_section(const Project& p, bool cutPresets, bool cutAdjustments) {
     ByteWriter w;
     const Timeline& t = p.timeline();
 
@@ -2264,7 +2313,7 @@ std::vector<u8> build_timeline_section(const Project& p) {
     w.boolv(t.loop());
 
     w.u32v(t.composition_count());
-    t.for_each_composition([&w](CompositionId id, const Composition& c) {
+    t.for_each_composition([&w, cutPresets, cutAdjustments](CompositionId id, const Composition& c) {
         w.u64v(id.pack());
         w.str(c.name());
         w.u32v(c.width());
@@ -2282,7 +2331,7 @@ std::vector<u8> build_timeline_section(const Project& p) {
         for (u32 i = 0; i < c.order().size(); ++i) {
             const LayerId lid = c.order().at(i);
             w.u64v(lid.pack());
-            write_layer(w, *c.layer(lid));
+            write_layer(w, *c.layer(lid), cutPresets, cutAdjustments);
         }
 
         const ShadowSettings& sh = c.shadows();
@@ -2612,7 +2661,7 @@ void apply_project_section(const u8* data, usize size, Project& p) {
     {
         const u32 n = r.u32v();
         ed.selectedLayers.clear();
-        if (n <= 4096u) {
+        if (n <= kMaxLayerCount) {
             for (u32 i = 0; i < n && r.good(); ++i) ed.selectedLayers.push_back(r.u64v());
         }
     }
@@ -2672,13 +2721,17 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
         c->set_active_camera(LayerId::unpack(r.u64v()));
 
         const u32 layerCount = r.u32v();
-        if (layerCount > kMaxLayerCount) { r.skip_to_end(); break; }
+        if (layerCount > kMaxLayerCount) {
+            r.fail();
+            return false;
+        }
 
         // Ids do arquivo → ids desta sessão. Os slots nascem na ordem VERTICAL,
         // não na de criação: sem remapear, pai e câmera ativa apontariam para
         // outra camada (ou nenhuma) ao reabrir.
-        std::vector<std::pair<u64, LayerId>> idMap;
+        std::unordered_map<u64, LayerId> idMap;
         idMap.reserve(layerCount);
+        c->layers().reserve(layerCount);
         const u64 activeCamPack = c->active_camera().pack();
         for (u32 li = 0; li < layerCount && r.good(); ++li) {
             const u64 layerPack = r.u64v();
@@ -2690,20 +2743,13 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
                 break;
             }
             migrate_legacy_time_remap(layer, fps);
-            // O nome vindo do arquivo é preservado (add_layer só usa o padrão
-            // quando o nome está vazio).
-            const LayerId lid = c->add_layer(layer.kind, layer.name);
-            if (Layer* dst = c->layer(lid)) {
-                const std::string keepName = dst->name;
-                *dst = std::move(layer);
-                dst->name = keepName;
-            }
-            idMap.emplace_back(layerPack, lid);
+            const LayerId lid = c->add_layer(std::move(layer));
+            idMap.emplace(layerPack, lid);
         }
         auto remap = [&idMap](LayerId old) {
             if (!old.valid()) return LayerId{};
-            for (const auto& [pack, now] : idMap) if (pack == old.pack()) return now;
-            return LayerId{};
+            const auto found = idMap.find(old.pack());
+            return found == idMap.end() ? LayerId{} : found->second;
         };
         // TODA referência a camada passa pelo mapa. Antes só pai e câmera
         // passavam: track matte, legenda (camada de origem) e texto no caminho
@@ -2713,10 +2759,11 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
             const LayerId now = old ? remap(LayerId::unpack(old)) : LayerId{};
             return now.valid() ? now.pack() : u64{0};   // 0 = nenhuma (contrato desses campos)
         };
-        for (const auto& [pack, now] : idMap) {
-            (void)pack;
+        for (const LayerId now : c->order().raw()) {
             if (Layer* dst = c->layer(now)) {
                 dst->parent = remap(dst->parent);
+                dst->cutOutgoing = remap(dst->cutOutgoing);
+                dst->cutIncoming = remap(dst->cutIncoming);
                 dst->matteSource = remap(dst->matteSource);
                 dst->cameraTrackSource = remap(dst->cameraTrackSource);
                 dst->text.captionSource = remapPack(dst->text.captionSource);
@@ -3413,6 +3460,71 @@ void apply_vector_tree_section(const u8* data, usize size, Project& p) {
     }
 }
 
+/// Seção MotionSculpt (v1, 1.1.1): as gravações aplicadas de cada camada
+/// (Layer::sculptTakes) para o painel reabrir e ajustar. Seção à parte: a
+/// Timeline não muda de versão, projeto sem Motion Sculpt fica byte a byte
+/// igual, e um leitor antigo pula (os keys continuam; só não dá para reabrir).
+/// Camada = (composição na ordem da timeline, posição na ordem de desenho).
+///   u32 camadas · por camada: u32 comp · u32 camada · u32 gravações ·
+///   por gravação: u32 opções · f64… · u32 amostras (f64) · f64…
+bool project_has_motion_sculpt(const Project& p) {
+    bool any = false;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) { any = any || (l.sculptTakes && !l.sculptTakes->empty()); });
+    return any;
+}
+
+std::vector<u8> build_motion_sculpt_section(const Project& p) {
+    ByteWriter w;
+    u32 rows = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) { rows += l.sculptTakes && !l.sculptTakes->empty(); });
+    w.u32v(rows);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        if (!l.sculptTakes || l.sculptTakes->empty()) return;
+        w.u32v(ci); w.u32v(li); w.u32v(static_cast<u32>(l.sculptTakes->size()));
+        for (const MotionSculptTake& t : *l.sculptTakes) {
+            w.u32v(MotionSculptTake::kOptions);
+            for (const f64 v : t.options) w.f64v(v);
+            w.u32v(static_cast<u32>(t.samples.size()));
+            for (const f64 v : t.samples) w.f64v(v);
+        }
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_motion_sculpt_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > 1000000u || rows > r.remaining() / 12) return;
+    for (u32 row = 0; row < rows && r.good(); ++row) {
+        const u32 ci = r.u32v(), li = r.u32v(), count = r.u32v();
+        if (!r.good() || count > 4096u) return;
+        auto takes = std::make_shared<std::vector<MotionSculptTake>>();
+        bool valid = true;
+        for (u32 k = 0; k < count && r.good(); ++k) {
+            MotionSculptTake t;
+            const u32 options = r.u32v();
+            if (!r.good() || options > 64u || options > r.remaining() / 8) return;
+            for (u32 i = 0; i < options; ++i) {
+                const f64 v = r.f64v();
+                if (i < MotionSculptTake::kOptions) t.options[i] = v;
+                valid = valid && std::isfinite(v);
+            }
+            const u32 n = r.u32v();
+            // 60 s de gesto a 240 Hz cabem com folga.
+            if (!r.good() || n > (3u << 20) || n > r.remaining() / 8) return;
+            t.samples.resize(n);
+            for (u32 i = 0; i < n; ++i) { t.samples[i] = r.f64v(); valid = valid && std::isfinite(t.samples[i]); }
+            valid = valid && n % 3 == 0 && n >= 6;
+            takes->push_back(std::move(t));
+        }
+        if (!r.good()) return;
+        if (!valid || takes->empty() || ci >= comps.size() || li >= comps[ci]->order().size()) continue;
+        if (Layer* l = comps[ci]->layer(comps[ci]->order().at(li))) l->sculptTakes = std::move(takes);
+    }
+}
+
 bool project_has_expression_extras(const Project& p) {
     bool any = false;
     for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
@@ -3797,7 +3909,21 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
 
     std::vector<PendingSection> sections;
     sections.push_back(PendingSection{SectionKind::Project, 1, build_project_section(project)});
-    sections.push_back(PendingSection{SectionKind::Timeline, kTimelineSectionVersion, build_timeline_section(project)});
+    bool extendedTimeline = project.editor_settings().selectedLayers.size() > kLegacyLayerCount;
+    bool cutPresets = false;
+    bool cutAdjustments = false;
+    project.timeline().for_each_composition([&](CompositionId, const Composition& comp) {
+        extendedTimeline |= comp.order().size() > kLegacyLayerCount;
+        if (!cutPresets || !cutAdjustments) comp.layers().for_each([&](LayerId, const Layer& layer) {
+            cutPresets |= layer.transitionIn > 5 || layer.transitionOut > 5;
+            cutAdjustments |= layer.cutPreset != 0;
+        });
+    });
+    u32 timelineVersion = extendedTimeline ? kExtendedLayerTimelineVersion : kTimelineSectionVersion;
+    if (cutPresets) timelineVersion = kCutPresetTimelineVersion;
+    if (cutAdjustments) timelineVersion = kCutAdjustmentTimelineVersion;
+    sections.push_back(PendingSection{SectionKind::Timeline, timelineVersion,
+        build_timeline_section(project, cutPresets || cutAdjustments, cutAdjustments)});
     sections.push_back(PendingSection{SectionKind::Assets, 1, build_assets_section(project)});
     // Só quando algum modelo foi otimizado: projeto sem 3D fica byte a byte igual.
     if (project_has_optimized_models(project))
@@ -3817,6 +3943,9 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
     // Lote X: só quando alguma camada vetorial usa a árvore de formas.
     if (project_has_vector_tree(project))
         sections.push_back(PendingSection{SectionKind::VectorTree, 1, build_vector_tree_section(project)});
+    // 1.1.1: só quando alguma camada guarda um Motion Sculpt.
+    if (project_has_motion_sculpt(project))
+        sections.push_back(PendingSection{SectionKind::MotionSculpt, 1, build_motion_sculpt_section(project)});
     if (auto controls = build_precomp_controls_section(project); !controls.empty())
         sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
@@ -4019,7 +4148,7 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
         // Versões lidas nativamente (sem migração): 1 de toda seção; 1 a
         // kTimelineSectionVersion da Timeline.
         const bool native = sh.version == 1 || (sh.kind == SectionKind::Timeline && sh.version >= 1
-                                                && sh.version <= kTimelineSectionVersion);
+                                                && sh.version <= kCutAdjustmentTimelineVersion);
         if (!native) {
             bool handled = false;
             for (u32 m = 0; m < g_migrationCount; ++m) {
@@ -4038,7 +4167,7 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
             if (!handled) {
                 const bool known = sh.kind == SectionKind::Project || sh.kind == SectionKind::Timeline
                                 || sh.kind == SectionKind::Assets;
-                const u32 current = sh.kind == SectionKind::Timeline ? kTimelineSectionVersion : 1u;
+                const u32 current = sh.kind == SectionKind::Timeline ? kCutAdjustmentTimelineVersion : 1u;
                 if (known && sh.version > current && !options.metadataOnly) {
                     // Seção que ESTA versão sabe ler, gravada numa versão mais
                     // nova do formato: abrir sem ela e o usuário salvar por cima
@@ -4108,6 +4237,9 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
                 break;
             case SectionKind::VectorTree:
                 apply_vector_tree_section(effective, effectiveSize, out);
+                break;
+            case SectionKind::MotionSculpt:
+                apply_motion_sculpt_section(effective, effectiveSize, out);
                 break;
             case SectionKind::PrecompControls:
                 if (sh.version == 1) apply_precomp_controls_section(effective, effectiveSize, out);

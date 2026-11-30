@@ -35,6 +35,9 @@ public:
         // 320² (como antes). Instância salva sem o slot vale 0 (kParamLegacyZero):
         // o projeto antigo abre igual. Não animável: o refinado vai para o cache.
         [[maybe_unused]] const u32 radius=p.add_float("edge_radius","Raio da borda",6,0,100,kParamPixels|kParamLegacyZero,"px");
+        p.add_float("matte_motion_blur", "Desfoque por movimento da máscara", 0, 0, 100, kParamPercent, "%");
+        p.add_bool("temporal_tracking", "Rastreamento com memória", false);
+        p.add_float("area_split", "Camada de recorte", 0, 0, 2, kParamHidden | kParamLegacyZero);
         p.typed_range(0,250);
     }
     bool is_identity(const EffectEval& e) const noexcept override {return e.f(4)<=0;}
@@ -45,6 +48,7 @@ public:
         req.smoothing=e.count>8?std::clamp(e.f(ai::kRotoChatterParam)*.01f,0.f,1.f):0.f;
         req.rotoEdgeRadius=e.count>ai::kRotoEdgeRadiusParam?std::max(0.f,e.f(ai::kRotoEdgeRadiusParam)):0.f;
         req.rotoDecontaminate=e.count>9&&e.f(ai::kRotoDecontaminateParam)>0.f;
+        req.rotoMotionBlur=e.count>ai::kRotoMotionBlurParam?std::clamp(e.f(ai::kRotoMotionBlurParam)*.01f,0.f,1.f):0.f;
         const auto r=e.resources->depth_map(req);e.aux=r.texture;
         // x: 0 grade, 1 alfa refinado, 2 refinado com a cor do objeto; w: falhou.
         e.auxInfo={static_cast<f32>(r.rotoRefined),static_cast<f32>(e.resources->cutout_view(e.layer,e.instance)),0.f,r.failed?1.f:0.f};
@@ -70,6 +74,8 @@ public:
             const f32 blur=(refine?e.f(7)*.04f*std::max(lw,lh)/320.f:0.f)+std::clamp(e.f(1)*.01f,0.f,1.f)*radius;
             u.color={kind,std::isfinite(blur)?std::max(0.f,blur):0.f,0.f,0.f};
         }
+        if (e.count > ai::kRotoAreaSplitParam)
+            u.color.z = e.f(ai::kRotoAreaSplitParam);
         out=input;out.texture=ctx.texture("Rotobrush",input.width,input.height);
         const PassTexture mask=e.aux.valid()?PassTexture{{},e.aux,CommonSampler::LinearClamp}:PassTexture{input.texture,{},CommonSampler::LinearClamp};
         if(ctx.fullscreen_pass("Rotobrush",PassStage::Effects,out.texture,ShaderId::effects_rotobrush_frag,

@@ -525,6 +525,11 @@ internal fun DrawScope.drawShapePreset(preset: Int, fill: Color = ShellColors.Do
 @Composable
 private fun ElementGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
     var projects by rememberSaveable { mutableStateOf(false) }
+    var transitions by rememberSaveable { mutableStateOf(false) }
+    if (transitions) TransitionLibraryDialog(store, onDismiss = { transitions = false }, onApply = {
+        transitions = false
+        close()
+    })
     if (projects) {
         ProjectStrip(store, onBack = { projects = false }, close = close)
         return
@@ -545,6 +550,10 @@ private fun ElementGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
             },
             ObjectCell(stringResource(R.string.om_add_element_project), "add.element.project", glyph = CupertinoGlyph.SquareStack3dUp) {
                 projects = true
+            },
+            ObjectCell(stringResource(R.string.ae_transitions), "add.element.transitions", glyph = CupertinoGlyph.ArrowLeftRightSquare) {
+                if (store.playing) store.pause()
+                transitions = true
             },
             // Extras do AUREA.
             ObjectCell(stringResource(R.string.particular_title), "add.element.particles", glyph = CupertinoGlyph.Sparkles, tint = ShellColors.Text3D) {
@@ -797,6 +806,11 @@ private fun Model3DGrid(store: EditorStore, close: () -> Unit) {
             },
             ObjectCell(stringResource(R.string.sh_add_text_3d), "add.model3d.text", glyph = ShellGlyph.TextformatAlt, tint = ShellColors.Text3D,
                 locked = com.aurea.aurea.effects.Text3DGate.locked()) { store.addText3D(); close() },
+            ObjectCell(stringResource(R.string.t3d_helix_add), "add.model3d.helicalText", glyph = ShellGlyph.TextformatAlt,
+                tint = ShellColors.Text3D, locked = com.aurea.aurea.effects.Text3DGate.locked()) {
+                store.addText3D(helical = true)
+                close()
+            },
             ObjectCell(stringResource(R.string.image3d_add), "add.model3d.image", glyph = CupertinoGlyph.Photo, tint = ShellColors.Text3D) {
                 imagePicker.launch(arrayOf("image/png", "image/webp", "image/*"))
             },

@@ -129,7 +129,7 @@ struct Panel3DView: View {
     private var tabs: [Panel3DTab] {
         let all = allTabs
         guard let face = model.face3D.tabs(importedModel: isImported) else { return all }
-        let shown = all.filter { face.contains($0) }
+        let shown = all.filter { face.contains($0) || (isText && model.face3D == .material && $0 == .shape) }
         return shown.isEmpty ? all : shown
     }
     private var allTabs: [Panel3DTab] {
@@ -459,21 +459,24 @@ struct Panel3DView: View {
                 }
             }
             }
-            envSection("ui3d_extrusion", id: "text3d.extrusion") {
-            // 100 % = a altura da letra (a malha é gerada de novo a cada passo).
-            textRow("pn_depth", key: "depth", max: 3, reset: 0.25, gesture: "profundidade do texto 3D")
-            note("ui3d_depth_hint")
-            }
-            // O chanfro é GEOMETRIA: frente/fundo recuados e o anel do chanfro.
-            envSection("pn_t3d_bevel", id: "text3d.bevel", on: number("bevel") > 0.5, onSwitch: { set3D("bevel", value: $0 ? 1 : 0) }) {
-                textRow("pn_t3d_bevel_width", key: "bevelWidth", max: 0.2, reset: 0.02, gesture: "chanfro", step: 0.05, decimals: 1)
-                textRow("pn_t3d_bevel_depth", key: "bevelDepth", max: 0.2, reset: 0.02, gesture: "chanfro", step: 0.05, decimals: 1)
-                textRow("pn_t3d_bevel_roundness", key: "bevelRoundness", max: 1, reset: 1, gesture: "arredondamento")
-                row("pn_t3d_bevel_segments", height: 48) {
-                    HStack(spacing: 6) {
-                        ForEach([1, 2, 3, 5, 8], id: \.self) { count in
-                            T3DChip(label: "\(count)", on: Int(number("bevelSegments")) == count) {
-                                set3D("bevelSegments", value: Float(count))
+            textPathSections
+            if number("tubular") <= 0.5 {
+                envSection("ui3d_extrusion", id: "text3d.extrusion") {
+                    // 100 % = a altura da letra (a malha é gerada de novo a cada passo).
+                    textRow("pn_depth", key: "depth", max: 3, reset: 0.25, gesture: "profundidade do texto 3D")
+                    note("ui3d_depth_hint")
+                }
+                // O chanfro é GEOMETRIA: frente/fundo recuados e o anel do chanfro.
+                envSection("pn_t3d_bevel", id: "text3d.bevel", on: number("bevel") > 0.5, onSwitch: { set3D("bevel", value: $0 ? 1 : 0) }) {
+                    textRow("pn_t3d_bevel_width", key: "bevelWidth", max: 0.2, reset: 0.02, gesture: "chanfro", step: 0.05, decimals: 1)
+                    textRow("pn_t3d_bevel_depth", key: "bevelDepth", max: 0.2, reset: 0.02, gesture: "chanfro", step: 0.05, decimals: 1)
+                    textRow("pn_t3d_bevel_roundness", key: "bevelRoundness", max: 1, reset: 1, gesture: "arredondamento")
+                    row("pn_t3d_bevel_segments", height: 48) {
+                        HStack(spacing: 6) {
+                            ForEach([1, 2, 3, 5, 8], id: \.self) { count in
+                                T3DChip(label: "\(count)", on: Int(number("bevelSegments")) == count) {
+                                    set3D("bevelSegments", value: Float(count))
+                                }
                             }
                         }
                     }
@@ -490,6 +493,27 @@ struct Panel3DView: View {
             }
             .padding(10)
             Explode3DCard(layerId: layerId, beforeAction: finishEditing).padding(.horizontal, 10)
+        }
+    }
+
+    private var textPathSections: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            envSection("t3d_helix_layout", hint: "t3d_helix_hint", id: "text3d.helix",
+                       on: number("helix") > 0.5, onSwitch: { set3D("helix", value: $0 ? 1 : 0) }) {
+                textRow("t3d_helix_radius", key: "helixRadius", max: 24, reset: 2.25, gesture: "raio da hélice",
+                        step: 5, min: 0.25)
+                textRow("t3d_helix_turns", key: "helixTurns", max: 8, reset: 1.5, gesture: "voltas da hélice",
+                        step: 0.1, decimals: 2, min: 0.25, factor: 1, unit: "")
+                textRow("t3d_helix_pitch", key: "helixPitch", max: 12, reset: 1.1, gesture: "altura por volta",
+                        step: 5, min: -12)
+                textRow("t3d_helix_phase", key: "helixPhase", max: 360, reset: 0, gesture: "ângulo inicial",
+                        step: 3, min: -360, factor: 1, unit: "°")
+            }
+            envSection("t3d_tube_style", id: "text3d.tube", on: number("tubular") > 0.5,
+                       onSwitch: { set3D("tubular", value: $0 ? 1 : 0) }) {
+                textRow("t3d_tube_radius", key: "tubeRadius", max: 0.25, reset: 0.045, gesture: "raio do tubo",
+                        step: 0.2, decimals: 1, min: 0.008)
+            }
         }
     }
 
@@ -589,14 +613,15 @@ struct Panel3DView: View {
         }, onDone: finishEditing)
     }
 
-    /// Linha de valor do texto 3D em % (1 = 100 %): arrasto em passos leves (a
+    /// Linha de valor do texto 3D (por padrão 1 = 100 %): arrasto em passos leves (a
     /// malha acompanha), um passo de desfazer por gesto; teclado e ↺ gravam.
     private func textRow(_ label: String, key: String, max: Float, reset: Float, gesture: String,
-                         step: Float = 0.5, decimals: Int = 0, localized: Bool = false) -> some View {
-        return T3DRow(label: localized ? label : AureaText.t(label), value: number(key) * 100, step: step, range: 0...(max * 100),
-               unit: "%", decimals: decimals, reset: reset * 100, selected: selectedScalar == key, onSelect: { selectedScalar = key },
-               onStart: { beginContinuous(gesture) }, onValue: { lazyNumber(key, $0 / 100) }, onEnd: finishEditing,
-               onCommit: { value in beginContinuous(gesture); lazyNumber(key, value / 100); finishEditing() })
+                         step: Float = 0.5, decimals: Int = 0, localized: Bool = false, min: Float = 0,
+                         factor: Float = 100, unit: String = "%") -> some View {
+        return T3DRow(label: localized ? label : AureaText.t(label), value: number(key) * factor, step: step, range: (min * factor)...(max * factor),
+               unit: unit, decimals: decimals, reset: reset * factor, selected: selectedScalar == key, onSelect: { selectedScalar = key },
+               onStart: { beginContinuous(gesture) }, onValue: { lazyNumber(key, $0 / factor) }, onEnd: finishEditing,
+               onCommit: { value in beginContinuous(gesture); lazyNumber(key, value / factor); finishEditing() })
     }
 
     // --- Luz e cena -----------------------------------------------------------
@@ -887,7 +912,8 @@ struct Panel3DView: View {
                 Text(AureaText.t(title)).font(.aurea(size: 14)).foregroundStyle(AureaColors.text).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let on, let onSwitch {
-                    Toggle("", isOn: Binding(get: { on }, set: { onSwitch($0) })).labelsHidden().tint(AureaColors.accent)
+                    Toggle(AureaText.t(title), isOn: Binding(get: { on }, set: { onSwitch($0) }))
+                        .labelsHidden().tint(AureaColors.accent).accessibilityIdentifier("\(id).switch")
                 }
             }
             .padding(.horizontal, 10).frame(height: 43)

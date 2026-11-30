@@ -98,6 +98,15 @@ struct Text3DSpec {
     Vec4 outlineColor{0.106f, 0.098f, 0.176f, 1.0f}; ///< sRGB
     f32  outlineWidth = 8.0f;             ///< px da composição; 0 = sem contorno
 
+    // Layout helicoidal em torno de Z, independente do perfil de cada letra.
+    bool helix = false;
+    f32 helixRadius = 2.25f;              ///< alturas de letra
+    f32 helixTurns = 1.5f;
+    f32 helixPitch = 1.1f;                ///< avanço em Z por volta, em alturas de letra
+    f32 helixPhase = 0.0f;                ///< graus, no meio do texto
+    bool tubular = false;                ///< contornos como tubos redondos, sem preencher a letra
+    f32 tubeRadius = .045f;               ///< raio da seção circular, em alturas de letra
+
     [[nodiscard]] Text3DMaterial front_material() const noexcept {
         Text3DMaterial m;
         m.color = color;

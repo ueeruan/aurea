@@ -129,4 +129,18 @@ f64 shutter_projected_path(const ShutterPlan& window, f32 width, f32 height, Mat
     return *std::max_element(distance.begin(), distance.end());
 }
 
+[[nodiscard]] inline f64 shutter_projected_chord(f32 width, f32 height, const Mat4& begin, const Mat4& end,
+                                                f32 pixelScale) noexcept {
+    f64 chord = 0.0;
+    for (const Vec4 point : {Vec4{0, 0, 0, 1}, Vec4{width, 0, 0, 1}, Vec4{0, height, 0, 1},
+                             Vec4{width, height, 0, 1}, Vec4{width * .5f, height * .5f, 0, 1}}) {
+        const Vec4 b = begin * point, e = end * point;
+        if (!(b.w > 1e-5f) || !(e.w > 1e-5f)) return -1.0;
+        const f64 dx = static_cast<f64>(e.x) / e.w - static_cast<f64>(b.x) / b.w;
+        const f64 dy = static_cast<f64>(e.y) / e.w - static_cast<f64>(b.y) / b.w;
+        chord = std::max(chord, std::sqrt(dx * dx + dy * dy) * std::max(.001f, pixelScale));
+    }
+    return chord;
+}
+
 } // namespace aurea

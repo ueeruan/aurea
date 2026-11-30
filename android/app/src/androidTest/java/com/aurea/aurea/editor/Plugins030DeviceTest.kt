@@ -193,6 +193,92 @@ class Plugins030DeviceTest {
         assertTrue("Slot 1023, HDR intermediate 3.0 → linear red 0.75 → $after", after in 210..237)
     }
 
+    @Test fun sceneDepthPluginDistinguishesACubeFromSkyInPreviewAndExport() {
+        verifySceneDepthOnDevice(plane = false)
+    }
+
+    @Test fun sceneDepthPluginIncludesAFlatImageMade3DWithoutAnyModels() {
+        verifySceneDepthOnDevice(plane = true)
+    }
+
+    private fun verifySceneDepthOnDevice(plane: Boolean) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName.endsWith(".uitest"))
+        lateinit var store: EditorStore
+        var ready = false
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            ready = true
+            AureaTheme { EditorScreen(store) }
+        }
+        compose.waitUntil(30000) { ready && store.engineReady }
+        val fixture = if (plane) "plane" else "cube"
+        val pluginId = "aurea.tests.scene-depth-$fixture"
+        val archive = File(context.cacheDir, "scene-depth-$fixture.aureaplugin")
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            val files = mapOf(
+                "plugin.json" to """{"aureaPlugin":3.1,"id":"$pluginId","name":"Scene depths","version":"1.0.0",
+                    "kind":"shader3d","sceneDepth":"half","passes":[{"shader":"depth.frag"}]}""",
+                "depth.frag" to """vec4 aurea_main(vec2 uv) {
+                    if (!AUREA_DEPTH_VALID) return vec4(1.0, 0.0, 0.0, 1.0);
+                    if (aurea_depth(uv) >= AUREA_DEPTH_SKY) return vec4(0.0, 0.0, 1.0, 1.0);
+                    return vec4(0.0, 1.0, 0.0, 1.0);
+                }""",
+            )
+            files.forEach { (name, contents) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(contents.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
+        val title = "Plugin V3.1 · Scene depths ($fixture)"
+        compose.runOnIdle { store.newProject(160, 90, 30f, title) }
+        compose.waitUntil(15000) { store.project.title == title && !store.projectOperationBusy && store.busyMessage == null }
+        compose.runOnIdle { if (store.plugins.any { it.id == pluginId }) store.removePlugin(pluginId) }
+        compose.runOnIdle { store.installPlugin(Uri.fromFile(archive)) }
+        compose.waitUntil(45000) { (store.plugins.any { it.id == pluginId } || store.errorMessage != null) && store.busyMessage == null }
+        val plugin = store.plugins.firstOrNull { it.id == pluginId }
+        assertNotNull("The scene depth shader should install: ${store.errorMessage}", plugin)
+        checkNotNull(plugin)
+        assertTrue("The scene depth shader should run", plugin.ok)
+        compose.runOnIdle {
+            if (plane) {
+                val pixels = java.nio.ByteBuffer.allocateDirect(56 * 32 * 4)
+                repeat(56 * 32) { pixels.putInt(0x7F7F7FFF) }
+                pixels.rewind()
+                val layer = store.engineForStress.importImage(pixels, 56, 32, "Plane", "test://scene-depth-plane")
+                assertTrue(layer >= 0)
+                store.select(layer)
+                store.changeLayer3D(true)
+                store.setTransform2(com.aurea.aurea.engine.TrackProperty.SCALE_X, .35f,
+                    com.aurea.aurea.engine.TrackProperty.SCALE_Y, .35f)
+            } else {
+                assertTrue(store.addShape3D(0) >= 0)
+            }
+        }
+        val rgba = java.nio.ByteBuffer.allocateDirect(160 * 90 * 4)
+        repeat(160 * 90) { rgba.putInt(255) }
+        rgba.rewind()
+        val overlay = store.engineForStress.importImage(rgba, 160, 90, "Overlay", "test://scene-depth")
+        assertTrue(overlay >= 0)
+        compose.runOnIdle { store.select(overlay); store.addEffect(plugin.effectTypeId) }
+        compose.waitUntil(15000) { store.effects.any { it.typeId == plugin.effectTypeId } }
+
+        for (preview in listOf(true, false)) {
+            val rendered = checkNotNull(store.captureBitmap(160, preview))
+            try {
+                val center = rendered.getPixel(rendered.width / 2, rendered.height / 2)
+                val corner = rendered.getPixel(2, 2)
+                val samples = "fixture=$fixture preview=$preview center=${Integer.toHexString(center)} corner=${Integer.toHexString(corner)}"
+                android.util.Log.i("AureaSceneDepthDevice", samples)
+                assertTrue("A 3D surface should be visible to the shader, $samples", Color.green(center) > 200)
+                assertTrue("Outside the 3D surface should be sky, $samples", Color.blue(corner) > 200)
+            } finally {
+                rendered.recycle()
+            }
+        }
+    }
+
     @Test fun audioGraphInstallsPersistsAndExportsThroughTheNativeMixer() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

@@ -475,6 +475,29 @@ std::string Engine::color_lut_name(u64 layerId, u32 effectId) const noexcept {
 
 namespace {
 
+using ResidentImages = std::unordered_map<u64, std::shared_ptr<const ImagePixels>>;
+
+struct ReplacementAsset {
+    Project& project;
+    ResidentImages& images;
+    bool dirty = project.autosave().dirty;
+    u32 commands = project.autosave().commandsSinceRecovery;
+    u64 generation = project.autosave().editGeneration;
+    AssetId id{};
+    bool committed = false;
+
+    ~ReplacementAsset() noexcept {
+        if (committed) return;
+        if (id.valid()) {
+            images.erase(id.pack());
+            project.remove_asset(id);
+        }
+        project.autosave().dirty = dirty;
+        project.autosave().commandsSinceRecovery = commands;
+        project.autosave().editGeneration = generation;
+    }
+};
+
 void scale_track(TrackSet& tracks, TrackProperty p, f32 k) {
     Track* t = tracks.find(p);
     if (!t) return;
@@ -676,21 +699,26 @@ Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request,
     CompositionId compositionId;
     u64 session = 0;
     u32 revision = 0;
-    if (verifyUpgrade) {
+    {
         std::lock_guard<std::mutex> lock(modelMutex_);
         InlineEditScope inlineScope(*this, layerId);
         const Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* layer = comp ? comp->layer(id) : nullptr;
-        if (!layer || layer->kind != LayerKind::Video || layer->locked) return Status{Errc::InvalidState};
-        const Asset* source = project_->asset(layer->source);
-        if (!source || source->sourcePath.empty()) return Status{Errc::MediaSourceMissing};
-        if (is_image_sequence(source->sourcePath)) return Status{Errc::UnsupportedFormat};
-        original.kind = AssetKind::Video;
-        original.sourcePath = resolve_asset_path(source->sourcePath);
-        original.video.width = source->video.width;
-        original.video.height = source->video.height;
-        original.windowStartUs = source->windowStartUs;
-        original.audio = source->audio;
+        if (!layer || (layer->kind != LayerKind::Video && layer->kind != LayerKind::Image))
+            return Status{Errc::NotFound, "camada de video ou imagem nao encontrada"};
+        if (layer->locked) return Status{Errc::InvalidState};
+        if (verifyUpgrade) {
+            if (layer->kind != LayerKind::Video) return Status{Errc::InvalidState};
+            const Asset* source = project_->asset(layer->source);
+            if (!source || source->sourcePath.empty()) return Status{Errc::MediaSourceMissing};
+            if (is_image_sequence(source->sourcePath)) return Status{Errc::UnsupportedFormat};
+            original.kind = AssetKind::Video;
+            original.sourcePath = resolve_asset_path(source->sourcePath);
+            original.video.width = source->video.width;
+            original.video.height = source->video.height;
+            original.windowStartUs = source->windowStartUs;
+            original.audio = source->audio;
+        }
         originalId = layer->source;
         compositionId = comp->id();
         session = projectSession_;
@@ -746,28 +774,30 @@ Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request,
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
     Layer* l = comp->layer(id);
-    if (verifyUpgrade && (!l || l->source != originalId || l->kind != LayerKind::Video || l->locked ||
-        comp->id() != compositionId || projectSession_ != session ||
-        modelRevision_.load(std::memory_order_relaxed) != revision)) return Status{Errc::Cancelled};
-    if (!l || (l->kind != LayerKind::Video && l->kind != LayerKind::Image))
-        return Status{Errc::NotFound, "camada de video ou imagem nao encontrada"};
-    history_.before_mutation(*comp, project_->timeline().current(), verifyUpgrade ? "melhorar fonte" : "substituir midia");
-    bump_model_revision_locked();
+    if (!l || l->locked || (l->kind != LayerKind::Video && l->kind != LayerKind::Image) ||
+        l->source != originalId || comp->id() != compositionId || projectSession_ != session ||
+        (verifyUpgrade && (l->kind != LayerKind::Video || modelRevision_.load(std::memory_order_relaxed) != revision)))
+        return Status{Errc::Cancelled};
     f32 oldW = 0.0f, oldH = 0.0f;
     const bool hadSize = current_media_size(*project_, images_, *l, oldW, oldH);
-    const AssetId assetId = project_->add_asset(std::move(asset));
-    l = comp->layer(id);   // add_asset não mexe nas camadas; relido por garantia
-    if (!l) return Status{Errc::InvalidState, "camada sumiu"};
+    ReplacementAsset replacement{*project_, images_};
+    replacement.id = project_->add_asset(std::move(asset));
+    if (!replacement.id.valid()) return Status{Errc::OutOfMemory};
+    history_.before_mutation(*comp, project_->timeline().current(), verifyUpgrade ? "melhorar fonte" : "substituir midia");
     l->kind = LayerKind::Video;
-    l->source = assetId;
+    l->source = replacement.id;
     if (hadSize) remap_layer_space(*l, oldW, oldH, static_cast<f32>(dispW), static_cast<f32>(dispH), verifyUpgrade);
     if (!verifyUpgrade) {
         const i64 sourceFrames = static_cast<i64>(std::ceil(static_cast<f64>(v.durationUs) * comp->fps() / 1e6 - 1e-6));
         clamp_to_source(*l, sourceFrames);
     }
     l->cacheKey = 0;
+    replacement.committed = true;
+    bump_model_revision_locked();
     // Vídeo pesado: o proxy começa já, em segundo plano.
-    if (const Asset* added = project_->asset(assetId)) (void)media_.proxies().request(*added);
+    try {
+        if (const Asset* added = project_->asset(replacement.id)) (void)media_.proxies().request(*added);
+    } catch (const std::bad_alloc&) { AUREA_LOG_WARN("proxy adiado: sem memoria para iniciar"); }
 
     project_->mark_dirty();
     request_render();
@@ -778,9 +808,23 @@ Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request,
 }
 
 Result<u64> Engine::replace_layer_image(u64 layerId, const u8* rgba, u32 width, u32 height,
-                                        const char* name, const char* sourcePath, u8 orientation) noexcept {
+                                        const char* name, const char* sourcePath, u8 orientation, usize rowBytes) noexcept {
+    return replace_layer_image_impl(layerId, rgba, width, height, name, sourcePath, orientation, rowBytes, nullptr);
+}
+
+Result<u64> Engine::replace_layer_image_pixels(u64 layerId, ImagePixels&& pixels, const char* name,
+                                               const char* sourcePath) noexcept {
+    if (pixels.rgba.size() != static_cast<u64>(pixels.width) * pixels.height * 4)
+        return Status{Errc::InvalidArgument, "imagem incompleta"};
+    return replace_layer_image_impl(layerId, pixels.rgba.data(), pixels.width, pixels.height,
+                                    name, sourcePath, pixels.orientation, 0, &pixels);
+}
+
+Result<u64> Engine::replace_layer_image_impl(u64 layerId, const u8* rgba, u32 width, u32 height, const char* name,
+                                             const char* sourcePath, u8 orientation, usize rowBytes, ImagePixels* owned) noexcept try {
     if (!rgba || width == 0 || height == 0) return Status{Errc::InvalidArgument, "imagem vazia"};
     if (width > 65536 || height > 65536) return Status{Errc::BudgetExceeded, "imagem grande demais"};
+    if (rowBytes && rowBytes < static_cast<usize>(width) * 4) return Status{Errc::InvalidArgument, "linha de imagem incompleta"};
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId, true);
@@ -792,42 +836,53 @@ Result<u64> Engine::replace_layer_image(u64 layerId, const u8* rgba, u32 width, 
     if (!l || (l->kind != LayerKind::Video && l->kind != LayerKind::Image)) {
         return Status{Errc::NotFound, "camada de video ou imagem nao encontrada"};
     }
-    // Mesma regra do import_image: gira pelo EXIF e reduz em vez de recusar.
+    if (l->locked) return Status{Errc::InvalidState};
+    const auto shown = image::oriented_size(width, height, orientation);
+    const u64 room = source_asset_room_locked();
+    auto target = image::target_size(shown, comp->width(), comp->height(), room, sizeof(ImagePixels));
+    // A swap may use the remaining resident budget when reserving half of it
+    // would reject an otherwise safe replacement. Ordinary imports still reserve it.
+    if (!target.width)
+        target = image::target_size(shown, comp->width(), comp->height(), room, sizeof(ImagePixels), false);
+    if (!target.width) return Status{Errc::BudgetExceeded, "memoria de imagens e modelos do projeto esgotada"};
     ImagePixels px;
-    try {
-        const Errc fit = image::prepare_pixels(rgba, width, height, orientation, comp->width(), comp->height(),
-                                               source_asset_room_locked(), sizeof(ImagePixels), px.width, px.height, px.rgba);
-        if (fit == Errc::BudgetExceeded) return Status{Errc::BudgetExceeded, "memoria de imagens e modelos do projeto esgotada"};
-        if (fit != Errc::Ok) return Status{fit, "imagem vazia"};
-    } catch (const std::bad_alloc&) { return Status{Errc::OutOfMemory}; }
-    width = px.width;
-    height = px.height;
-    history_.before_mutation(*comp, project_->timeline().current(), "substituir midia");
-    bump_model_revision_locked();
+    px.width = target.width;
+    px.height = target.height;
+    if (owned && orientation <= 1 && target.width == width && target.height == height &&
+        owned->rgba.capacity() + sizeof(ImagePixels) <= room) {
+        px.rgba = std::move(owned->rgba);
+    } else if (!image::make_display_pixels(rgba, width, height, orientation, target, px.rgba, rowBytes)) {
+        return Status{Errc::InvalidArgument, "imagem vazia"};
+    }
+    if (px.rgba.capacity() + sizeof(ImagePixels) > room) return Status{Errc::BudgetExceeded};
 
     f32 oldW = 0.0f, oldH = 0.0f;
     const bool hadSize = current_media_size(*project_, images_, *l, oldW, oldH);
     Asset asset;
     asset.kind = AssetKind::Image;
     asset.name = name && *name ? name : "Imagem";
-    asset.sourcePath = sourcePath ? sourcePath : "";
+    asset.sourcePath = sourcePath ? store_asset_path(sourcePath) : "";
     asset.originalFilename = asset.name;
-    asset.video.width = width;
-    asset.video.height = height;
+    asset.video.width = target.width;
+    asset.video.height = target.height;
     asset.profile.profile = image::kDisplayOriented;   // reabrir gira/reduz igual
-    const AssetId assetId = project_->add_asset(std::move(asset));
-
-    images_[assetId.pack()] = std::make_shared<const ImagePixels>(std::move(px));
-
-    l = comp->layer(id);
-    if (!l) return Status{Errc::InvalidState, "camada sumiu"};
+    auto resident = std::make_shared<const ImagePixels>(std::move(px));
+    ReplacementAsset replacement{*project_, images_};
+    replacement.id = project_->add_asset(std::move(asset));
+    if (!replacement.id.valid()) return Status{Errc::OutOfMemory};
+    images_.emplace(replacement.id.pack(), std::move(resident));
+    history_.before_mutation(*comp, project_->timeline().current(), "substituir midia");
     l->kind = LayerKind::Image;
-    l->source = assetId;
-    if (hadSize) remap_layer_space(*l, oldW, oldH, static_cast<f32>(width), static_cast<f32>(height));
+    l->source = replacement.id;
+    if (hadSize) remap_layer_space(*l, oldW, oldH, static_cast<f32>(target.width), static_cast<f32>(target.height));
     l->cacheKey = 0;
+    replacement.committed = true;
+    bump_model_revision_locked();
     project_->mark_dirty();
     request_render();
     return id.pack();
+} catch (const std::bad_alloc&) {
+    return Status{Errc::OutOfMemory};
 }
 
 std::string Engine::layer_source_path(u64 layerId) noexcept {

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English. Só o que traduz; o que faltar cai no catálogo padrão (pt-BR). -->
 <resources>
+    <string name="settings_plugin_guide">Plugin 3.1 guide</string>
+    <string name="settings_plugin_guide_note">Manifests, shaders and examples</string>
     <string name="text_options">Text options</string>
     <string name="text_content_3d_required">Enter at least one character for 3D text.</string>
     <string name="text_content_save_failed">Could not update the text.</string>
@@ -3067,8 +3069,8 @@ to edit the curve.</string>
     <string name="la_affected_all">All layers below</string>
     <string name="la_affected_below">Only the layer below</string>
     <string name="la_affected_hint">A group right below counts as one layer: the adjustment applies only to it.</string>
-    <string name="la_group_camera">Camera reaches the group</string>
-    <string name="la_group_camera_hint">The outer camera sees the 3D layers inside the group</string>
+    <string name="la_group_camera">Preserve 3D</string>
+    <string name="la_group_camera_hint">Uses this composition’s camera for the group’s 3D layers.</string>
     <string name="la_accepts_lights">Accepts lights</string>
     <string name="la_accepts_lights_hint">Scene lights illuminate this layer in 3D space</string>
     <string name="la_add_to_group">Add to Group</string>
@@ -3622,6 +3624,13 @@ to edit the curve.</string>
     <string name="roto_view_label">View</string>
     <string name="roto_view_final">Final</string>
     <string name="roto_view_overlay">Overlay</string>
+    <string name="roto_refine_local">Refine Edge</string>
+    <string name="roto_view_xray">X-Ray</string>
+    <string name="roto_view_boundary">Alpha Boundary</string>
+    <string name="roto_freeze">Freeze Matte</string>
+    <string name="roto_freeze_failed">To freeze the matte, save the project and free up storage.</string>
+    <string name="roto_temporal_tracking">Memory Tracking</string>
+    <string name="roto_matte_motion_blur">Matte Motion Blur</string>
     <string name="roto_view_mask">Mask</string>
     <string name="roto_propagate_count">Propagate clip (%1$d frames)</string>
     <string name="fxl_roto_contrast">Contrast</string>
@@ -5921,4 +5930,23 @@ to edit the curve.</string>
     <string name="editor_parent_link_failed">Could not link the layers to the selected parent.</string>
     <string name="mask_use_layer">Use layer as mask</string>
     <string name="mask_hexagon">Hexagon</string>
+    <string name="fxl_rim_intensity">Rim intensity</string>
+    <string name="fxl_rim_direction">Rim direction</string>
+    <string name="fxl_rim_elevation">Rim elevation</string>
+    <string name="fxl_rim_softness">Rim softness</string>
+    <string name="fxl_side_light_intensity">Side light intensity</string>
+    <string name="fxl_side_light_direction">Side light direction</string>
+    <string name="fxl_side_light_elevation">Side light elevation</string>
+    <string name="fxl_side_light_softness">Side light softness</string>
+    <string name="fxl_side_light_color">Side light color</string>
+    <string name="fxl_rim_color_2">Rim color</string>
+    <string name="t3d_helix_add">Tubular spiral</string>
+    <string name="t3d_helix_layout">Helix</string>
+    <string name="t3d_helix_radius">Helix radius</string>
+    <string name="t3d_helix_turns">Turns</string>
+    <string name="t3d_helix_pitch">Rise per turn</string>
+    <string name="t3d_helix_phase">Start angle</string>
+    <string name="t3d_tube_style">Tubular outline</string>
+    <string name="t3d_tube_radius">Tube radius</string>
+    <string name="t3d_helix_hint">Radius and rise use the letter height. A negative rise reverses the direction.</string>
 </resources>

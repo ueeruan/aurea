@@ -36,6 +36,43 @@ Project make_project() {
 
 } // namespace
 
+AUREA_TEST(Serialization, CatalogCutPreservesFullIdsAndLegacyTransitions) {
+    auto original = make_project();
+    auto& timeline = original.timeline();
+    auto* root = timeline.composition(timeline.root());
+    const auto a = root->add_layer(LayerKind::Image, "A");
+    const auto b = root->add_layer(LayerKind::Image, "B");
+    root->layer(a)->transitionIn = 5;
+    root->layer(a)->transitionInFrames = 7;
+    root->layer(a)->transitionOut = 512;
+    root->layer(a)->transitionOutFrames = 9;
+    root->layer(b)->transitionIn = 512;
+    root->layer(b)->transitionInFrames = 12;
+    root->layer(b)->transitionOut = 2;
+    root->layer(b)->transitionOutFrames = 10;
+    std::vector<u8> bytes;
+    AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+    Project restored;
+    AUREA_CHECK(ProjectSerializer::load_bytes(restored, bytes.data(), bytes.size(), LoadOptions{}, nullptr).ok());
+    const auto* composition = restored.timeline().composition(restored.timeline().root());
+    AUREA_CHECK(composition && composition->order().size() == 2);
+    if (!composition || composition->order().size() != 2) return;
+    composition->layers().for_each([&](LayerId, const Layer& layer) {
+        if (layer.name == "A") {
+            AUREA_CHECK_EQ(layer.transitionIn, 5);
+            AUREA_CHECK_EQ(layer.transitionOut, 512);
+            AUREA_CHECK_EQ(layer.transitionInFrames, 7u);
+            AUREA_CHECK_EQ(layer.transitionOutFrames, 9u);
+        } else {
+            AUREA_CHECK_EQ(layer.name, std::string("B"));
+            AUREA_CHECK_EQ(layer.transitionIn, 512);
+            AUREA_CHECK_EQ(layer.transitionOut, 2);
+            AUREA_CHECK_EQ(layer.transitionInFrames, 12u);
+            AUREA_CHECK_EQ(layer.transitionOutFrames, 10u);
+        }
+    });
+}
+
 AUREA_TEST(Serialization, PrecompControlsKeepInstanceAndTargetIdentity) {
     auto original = make_project();
     auto& timeline = original.timeline();
@@ -946,6 +983,120 @@ AUREA_TEST(Serialization, RejectsTruncatedFile) {
     }
 
     std::remove(path.c_str());
+}
+
+AUREA_TEST(Serialization, FiveThousandVideoClipsKeepTheirTracksOrderAndSources) {
+    constexpr u32 clipCount = 5000;
+    auto original = make_project();
+    Composition* comp = original.timeline().composition(original.timeline().root());
+    comp->set_duration(FrameIndex{clipCount * 3});
+    AssetId media[2];
+    for (u32 i = 0; i < 2; ++i) {
+        Asset asset;
+        asset.kind = AssetKind::Video;
+        asset.sourcePath = i == 0 ? "one.mp4" : "two.mp4";
+        media[i] = original.add_asset(std::move(asset));
+    }
+    for (u32 i = 0; i < clipCount; ++i) {
+        const LayerId id = comp->add_layer(LayerKind::Video, "Clip " + std::to_string(i));
+        AUREA_CHECK(id.valid());
+        if (!id.valid()) return;
+        Layer& clip = *comp->layer(id);
+        clip.trackId = 17;
+        clip.start = FrameIndex{i * 3};
+        clip.end = FrameIndex{i * 3 + 3};
+        clip.offset = FrameIndex{i % 90};
+        clip.source = media[i % 2];
+        original.editor_settings().selectedLayers.push_back(id.pack());
+    }
+    const LayerId parent = comp->order().at(clipCount - 1);
+    const LayerId child = comp->order().at(1);
+    comp->layer(child)->parent = parent;
+    AUREA_CHECK(comp->reorder_layer(parent, 0));
+    comp->restore_edit_track(17, 0);
+    (void)comp->arrange_edit_tracks();
+
+    std::vector<u8> bytes;
+    AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+    Project reopened;
+    LoadReport report;
+    AUREA_CHECK(ProjectSerializer::load_bytes(reopened, bytes.data(), bytes.size(), LoadOptions{}, &report).ok());
+    AUREA_CHECK(report.timelineVersion > kTimelineSectionVersion && !report.partial);
+    AUREA_CHECK_EQ(reopened.editor_settings().selectedLayers.size(), static_cast<usize>(clipCount));
+    Composition* decoded = reopened.timeline().composition(reopened.timeline().root());
+    AUREA_CHECK(decoded != nullptr);
+    if (!decoded) return;
+    AUREA_CHECK_EQ(decoded->order().size(), clipCount);
+    if (decoded->order().size() != clipCount) return;
+    AUREA_CHECK(!decoded->arrange_edit_tracks());
+    for (u32 i = 0; i < clipCount; ++i) {
+        const Layer& expected = *comp->layer(comp->order().at(i));
+        const Layer& actual = *decoded->layer(decoded->order().at(i));
+        AUREA_CHECK_EQ(actual.name, expected.name);
+        AUREA_CHECK_EQ(actual.trackId, expected.trackId);
+        AUREA_CHECK_EQ(actual.start.value, expected.start.value);
+        AUREA_CHECK_EQ(actual.end.value, expected.end.value);
+        AUREA_CHECK_EQ(actual.offset.value, expected.offset.value);
+        AUREA_CHECK_EQ(actual.drawIndex, i);
+        const Asset* actualMedia = reopened.asset(actual.source);
+        AUREA_CHECK(actualMedia && actualMedia->sourcePath == original.asset(expected.source)->sourcePath);
+    }
+    AUREA_CHECK(decoded->layer(decoded->order().at(2))->parent == decoded->order().at(0));
+    decoded->apply_edit_track_state(false);
+    const LayerId added = decoded->add_layer(LayerKind::Video, "Additional clip");
+    AUREA_CHECK(added.valid());
+    if (added.valid()) AUREA_CHECK(decoded->layer(added)->trackId > 17);
+}
+
+AUREA_TEST(Serialization, InvalidTimelineLayerCountCannotOpenAsAnEmptyComposition) {
+    auto original = make_project();
+    Composition* comp = original.timeline().composition(original.timeline().root());
+    (void)comp->add_layer(LayerKind::Video, "Clip");
+    std::vector<u8> bytes;
+    SaveOptions options;
+    options.compress = false;
+    AUREA_CHECK(ProjectSerializer::encode(original, options, bytes).ok());
+    const auto read = [&](usize at, usize count) {
+        u64 value = 0;
+        for (usize i = 0; i < count; ++i) value |= static_cast<u64>(bytes.at(at + i)) << (8 * i);
+        return value;
+    };
+    const auto write = [&](usize at, u32 value) {
+        for (usize i = 0; i < 4; ++i) bytes.at(at + i) = static_cast<u8>(value >> (8 * i));
+    };
+    const auto index = static_cast<usize>(read(12, 8));
+    bool changed = false;
+    for (u32 i = 0; i < read(8, 4); ++i) {
+        const usize header = index + 40 * i;
+        if (read(header, 2) != static_cast<u16>(SectionKind::Timeline)) continue;
+        AUREA_CHECK_EQ(read(header + 2, 4), kTimelineSectionVersion);
+        AUREA_CHECK_EQ(read(header + 34, 4), 0u);
+        const auto offset = static_cast<usize>(read(header + 6, 8));
+        const auto size = static_cast<usize>(read(header + 14, 8));
+        // Timeline header, then the first composition up to its active camera.
+        const usize layerCountAt = offset + 33 + 65 + comp->name().size();
+        AUREA_CHECK_EQ(read(layerCountAt, 4), 1u);
+        if (read(layerCountAt, 4) != 1) return;
+        write(layerCountAt, kMaxLayerCount + 1);
+        u32 checksum = ~0u;
+        for (usize b = offset; b < offset + size; ++b) {
+            checksum ^= bytes[b];
+            for (u32 bit = 0; bit < 8; ++bit) checksum = (checksum >> 1) ^ (0xedb88320u & (0u - (checksum & 1u)));
+        }
+        write(header + 30, ~checksum);
+        changed = true;
+        break;
+    }
+    AUREA_CHECK(changed);
+    if (!changed) return;
+    for (bool tolerate : {false, true}) {
+        Project reopened;
+        LoadReport report;
+        LoadOptions load;
+        load.tolerateCorruptSections = tolerate;
+        AUREA_CHECK_EQ(ProjectSerializer::load_bytes(reopened, bytes.data(), bytes.size(), load, &report).code(), Errc::CorruptData);
+        AUREA_CHECK(report.partial);
+    }
 }
 
 AUREA_TEST(Serialization, CorruptedSectionIsDetectedByChecksum) {

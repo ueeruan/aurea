@@ -61,7 +61,7 @@ data class HyperRecipe(
     fun summary(): String = buildList {
         if (denoise > 0f || deblock || deinterlace > 0) add("Clean")
         if (stabilize) add("Stable")
-        if (upscale == 0) add("Aurea Detail")
+        if (upscale == 0) add(if (upscaleMode == HyperUpscaleMode.Enchance) "AureaEnchance" else "Aurea Detail")
         if (upscale > 1) add(if (upscaleMode == HyperUpscaleMode.Enchance) "AureaEnchance 2×" else "Aurea Detail ${upscale}×")
         if (face) add("Face")
         if (targetFps > 0.0) add("${targetFps.roundToInt()} fps")
@@ -83,7 +83,7 @@ data class HyperRecipe(
 enum class HyperPreset(val id: String, val variants: List<Int> = emptyList()) {
     Restore("restore"),
     Sharper("sharper", listOf(0, 2, 4)),
-    Enchance("enchance"),
+    Enchance("enchance", listOf(2, 0)),
     Fps60("fps60"),
     SlowMotion("slowmo", listOf(2, 4, 8)),
     Anime("anime"),
@@ -93,7 +93,8 @@ enum class HyperPreset(val id: String, val variants: List<Int> = emptyList()) {
         // Clean + Upscale 2× + Face (o rosto é o risco; a tela avisa).
         Restore -> HyperRecipe(upscale = 2, denoise = 0.5f, deblock = true, deinterlace = 1, face = true, faceStrength = 0.5f)
         Sharper -> HyperRecipe(upscale = if (variant in listOf(2, 4)) variant else 0)
-        Enchance -> HyperRecipe(upscale = 2, upscaleMode = HyperUpscaleMode.Enchance)
+        // 2× or 0 = the same size (the learned restoration, a quarter of the work).
+        Enchance -> HyperRecipe(upscale = if (variant == 0) 0 else 2, upscaleMode = HyperUpscaleMode.Enchance)
         Fps60 -> HyperRecipe(targetFps = 60.0)
         SlowMotion -> HyperRecipe(slowMotion = variant.takeIf { it in HyperRecipe.SlowMotionFactors && it > 1 } ?: 2)
         Anime -> HyperRecipe(upscale = 2, upscaleMode = HyperUpscaleMode.Anime)

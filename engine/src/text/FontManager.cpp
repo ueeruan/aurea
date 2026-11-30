@@ -480,14 +480,23 @@ std::shared_ptr<const Font> FontManager::font_for(const TextData& t) {
         if (auto f = load(real)) return f;
     }
     if (!t.fontFamily.empty()) {
+        int generic = -1;
+        if (t.fontFamily == "serif") generic = kFontSerif;
+        else if (t.fontFamily == "monospace") generic = kFontMono;
+        else if (t.fontFamily == "sans-serif") generic = kFontSans;
         std::string best;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             scan_locked();
             int bestScore = 1 << 30;
             for (const FontEntry& e : entries_) {
-                if (e.family != t.fontFamily) continue;
-                const int score = std::abs(static_cast<int>(e.weight) - static_cast<int>(t.fontWeight)) + (e.italic != t.fontItalic ? 1000 : 0);
+                const bool exact = e.family == t.fontFamily;
+                if (!exact && (e.imported || e.category != generic)) continue;
+                // Para famílias genéricas, preserve letras latinas na face
+                // base. Outras escritas podem usar o fallback do layout.
+                const int familyScore = exact ? 0 : ((e.scripts & kScriptLatin) ? 2000 : 4000);
+                const int score = familyScore + std::abs(static_cast<int>(e.weight) - static_cast<int>(t.fontWeight))
+                    + (e.italic != t.fontItalic ? 1000 : 0);
                 if (score < bestScore) { bestScore = score; best = e.path; }
             }
         }

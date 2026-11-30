@@ -31,7 +31,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,10 +66,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.horizontalScrollAxisRange
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Constraints
@@ -199,6 +206,12 @@ internal class EditLaneLayout(val tops: FloatArray, val heights: FloatArray, val
         return -1
     }
 
+    fun visible(from: Float, to: Float): IntRange {
+        val first = firstEditIndex(tops.size) { tops[it] + heights[it] > from }
+        val last = firstEditIndex(tops.size) { tops[it] >= to }
+        return first until last
+    }
+
     companion object {
         fun compute(count: Int, rulerH: Float, laneH: Float, gap: Float): EditLaneLayout {
             val tops = FloatArray(count) { rulerH + it * (laneH + gap) }
@@ -230,7 +243,37 @@ internal fun snapFrame(frame: Int, targets: IntArray, reach: Float): Int {
     return best
 }
 
+private inline fun firstEditIndex(count: Int, matches: (Int) -> Boolean): Int {
+    var lo = 0
+    var hi = count
+    while (lo < hi) {
+        val mid = lo + (hi - lo) / 2
+        if (matches(mid)) hi = mid else lo = mid + 1
+    }
+    return lo
+}
+
+/** Bounds candidates without assuming that clips on a track cannot overlap. */
+internal class EditClipWindow(private val starts: IntArray, ends: IntArray) {
+    private val prefixEnds = ends.copyOf().apply {
+        for (i in 1 until size) this[i] = max(this[i], this[i - 1])
+    }
+
+    fun candidates(from: Float, to: Float): IntRange {
+        val first = firstEditIndex(starts.size) { prefixEnds[it].toFloat() >= from }
+        val last = firstEditIndex(starts.size) { starts[it].toFloat() > to }
+        return first until last
+    }
+}
+
 private class LaneClip(val row: LayerRow, val virtual: Boolean)
+
+private class EditLaneClips(private val clips: List<LaneClip>) : List<LaneClip> by clips {
+    val window = EditClipWindow(
+        IntArray(clips.size) { clips[it].row.startFrame },
+        IntArray(clips.size) { clips[it].row.endFrame },
+    )
+}
 
 private const val DRAG_TRIM_IN = 1
 private const val DRAG_TRIM_OUT = 2
@@ -396,10 +439,12 @@ private fun EditLanes(
     val layout = remember(data.lanes.size, rowsTop, laneH, gap) { EditLaneLayout.compute(data.lanes.size, rowsTop, laneH, gap) }
     val laneClips = remember(store.layers, data) {
         val byTrack = store.layers.groupBy { it.trackId }
+        val linkedByTrack = store.layers.mapNotNull { row -> data.linkedAudio[row.id]?.let { it to row } }
+            .groupBy({ it.first }, { it.second })
         data.lanes.map { lane ->
             val real = byTrack[lane.id].orEmpty().map { LaneClip(it, false) }
-            val linked = if (lane.audio) store.layers.filter { data.linkedAudio[it.id] == lane.id }.map { LaneClip(it, true) } else emptyList()
-            (real + linked).sortedBy { it.row.startFrame }
+            val linked = if (lane.audio) linkedByTrack[lane.id].orEmpty().map { LaneClip(it, true) } else emptyList()
+            EditLaneClips((real + linked).sortedBy { it.row.startFrame })
         }
     }
     val waves = remember { EditWaveCache() }
@@ -450,6 +495,29 @@ private fun EditLanes(
         clampScrollY()
     }
 
+    Box(Modifier.fillMaxSize().semantics {
+        horizontalScrollAxisRange = ScrollAxisRange(
+            value = { view.scrollFrames * view.pxPerFrame },
+            maxValue = { currentDuration.coerceAtLeast(0) * view.pxPerFrame },
+        )
+        verticalScrollAxisRange = ScrollAxisRange(
+            value = { view.scrollY },
+            maxValue = { EditLaneLayout.maxScroll(currentLayout.bottom, currentHeight) },
+        )
+        scrollBy { x, y ->
+            val oldFrame = view.scrollFrames
+            val oldY = view.scrollY
+            view.scrollFrames += x / view.pxPerFrame
+            view.scrollY += y
+            clampScrollX()
+            clampScrollY()
+            if (oldFrame != view.scrollFrames) {
+                store.pause()
+                store.seek(view.scrollFrames.roundToInt())
+            }
+            oldFrame != view.scrollFrames || oldY != view.scrollY
+        }
+    }) {
     Canvas(
         Modifier.fillMaxSize().pointerInput(store, width, headW) {
             val slop = viewConfiguration.touchSlop
@@ -463,7 +531,9 @@ private fun EditLanes(
                 val edgeFrames = edge / view.pxPerFrame
                 var near: Triple<Int, LaneClip, Int>? = null
                 var nearestEdge = Float.POSITIVE_INFINITY
-                for (clip in currentLanes[lane]) {
+                val clips = currentLanes[lane]
+                for (i in clips.window.candidates(frame - edgeFrames, frame + edgeFrames)) {
+                    val clip = clips[i]
                     val s = clip.row.startFrame.toFloat()
                     val e = clip.row.endFrame.toFloat()
                     if (frame < s - edgeFrames || frame > e + edgeFrames) continue
@@ -570,8 +640,7 @@ private fun EditLanes(
                 if (currentTool == EditTool.Razor) {
                     if (hit != null && !hit.second.virtual) {
                         var frame = frameAt(p.x).roundToInt()
-                        // Cair em cima do cabeçote é quase sempre o que se queria.
-                        if (abs(frame - store.playhead) * view.pxPerFrame < edge) frame = store.playhead
+                        if (currentSnap && abs(frame - store.playhead) * view.pxPerFrame < edge) frame = store.playhead
                         store.editTrackClip(TrackOp.RAZOR, hit.second.row.id, frame.toLong(), 0)
                     }
                     return
@@ -697,20 +766,42 @@ private fun EditLanes(
         drawLanes(store, data, layout, laneClips, view, waves, headW, rulerH, fps, density.density)
     }
 
-    data.lanes.forEachIndexed { index, lane ->
-        Box(Modifier.fillMaxWidth().height(with(density) { layout.heights[index].toDp() })
-            .offset { IntOffset(0, (layout.tops[index] - view.scrollY).roundToInt()) }
-            .testTag("edit.lane.${lane.id}").semantics { contentDescription = lane.label })
+    val visibleLanes by remember(layout, rulerH, height, view) {
+        derivedStateOf { layout.visible(view.scrollY + rulerH, view.scrollY + height) }
     }
-    laneClips.forEachIndexed { i, lane ->
-        lane.forEach { clip ->
-            if (!clip.virtual) ClipTarget(store, clip.row, view, layout.tops[i], layout.heights[i], headW, rulerH, width)
+    val visibleClips by remember(laneClips, layout, rulerH, height, view, headW, width) {
+        derivedStateOf {
+            val scale = view.pxPerFrame
+            val center = view.scrollFrames
+            val from = center - headW / scale
+            val to = center + (width - headW) / scale
+            visibleLanes.map { i ->
+                val clips = laneClips[i]
+                clips.window.candidates(from, to).mapNotNull { index ->
+                    val clip = clips[index]
+                    val left = max(0f, headW + (clip.row.startFrame - center) * scale)
+                    val right = min(width, headW + (clip.row.endFrame - center) * scale)
+                    clip.row.takeIf { !clip.virtual && right - left >= 0.5f }
+                }
+            }
+        }
+    }
+    for ((offset, index) in visibleLanes.withIndex()) {
+        val lane = data.lanes[index]
+        key(lane.id) {
+            Box(Modifier.fillMaxWidth().height(with(density) { layout.heights[index].toDp() })
+                .offset { IntOffset(0, (layout.tops[index] - view.scrollY).roundToInt()) }
+                .testTag("edit.lane.${lane.id}").semantics { contentDescription = lane.label })
+            for (clip in visibleClips[offset]) key(clip.id) {
+                ClipTarget(store, clip, view, layout.tops[index], layout.heights[index], headW, rulerH, width)
+            }
         }
     }
     val main = data.lanes.indexOfFirst { it.id == data.mainTrackId }.coerceAtLeast(0)
-    val mainClips = laneClips.getOrNull(main).orEmpty().filter { !it.virtual }
-    val audioClips = remember(store.layers, store.curveRevision, data.mainTrackId) {
-        mainClips.mapNotNull { clip -> store.queryDetail(clip.row.id)?.takeIf { it.hasAudio }?.let { clip.row.id to it.audioMuted } }
+    val audioClips = remember(laneClips, main, store.curveRevision) {
+        laneClips.getOrNull(main).orEmpty().mapNotNull { clip ->
+            if (clip.virtual) null else store.queryDetail(clip.row.id)?.takeIf { it.hasAudio }?.let { clip.row.id to it.audioMuted }
+        }
     }
     val muted = audioClips.isNotEmpty() && audioClips.all { it.second }
     val startLabel = stringResource(R.string.panel_inicio)
@@ -765,6 +856,7 @@ private fun EditLanes(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -818,7 +910,12 @@ private fun ClipTarget(store: EditorStore, clip: LayerRow, view: EditView, top: 
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
             .testTag("edit.clip.${clip.id}")
-            .semantics { contentDescription = description; this.selected = selected; role = Role.Button },
+            .semantics {
+                contentDescription = description
+                this.selected = selected
+                role = Role.Button
+                onClick { store.select(clip.id); true }
+            },
     )
 }
 
@@ -844,7 +941,7 @@ private fun DrawScope.drawLanes(
     store: EditorStore,
     data: EditTimelineData,
     layout: EditLaneLayout,
-    lanes: List<List<LaneClip>>,
+    lanes: List<EditLaneClips>,
     view: EditView,
     waves: EditWaveCache,
     headW: Float,
@@ -860,23 +957,28 @@ private fun DrawScope.drawLanes(
     val generation = store.thumbnailGeneration
     val selection = store.selection
     fun xOf(frame: Float) = headW + (frame - scroll) * pxPerFrame
+    val clipWindowStart = scroll - headW / pxPerFrame
+    val clipWindowEnd = scroll + (width - headW) / pxPerFrame
 
     clipRect(left = 0f, top = rulerH, right = width, bottom = size.height) {
-        data.lanes.forEachIndexed { i, _ ->
-            val top = layout.tops[i] - scrollY
-            drawRect(EditPalette.Lane, Offset(0f, top), Size(width, layout.heights[i]))
-        }
-        lanes.forEachIndexed { i, clips ->
+        for (i in layout.visible(scrollY + rulerH, scrollY + size.height)) {
+            val clips = lanes[i]
             val top = layout.tops[i] - scrollY
             val laneH = layout.heights[i]
-            if (top + laneH < rulerH || top > size.height) return@forEachIndexed
-            clips.forEach { clip ->
+            drawRect(EditPalette.Lane, Offset(0f, top), Size(width, laneH))
+            val candidates = clips.window.candidates(clipWindowStart, clipWindowEnd)
+            // Trimming and rolling can bring an originally offscreen clip into view.
+            for (index in if (drag == null) candidates else clips.indices) {
+                val clip = clips[index]
                 // Enquanto arrasta, o clipe levado se desenha no fim, por cima.
-                if (drag != null && drag.clip.id == clip.row.id && !clip.virtual && drag.kind == DRAG_MOVE) return@forEach
+                if (drag != null && drag.clip.id == clip.row.id && !clip.virtual && drag.kind == DRAG_MOVE) continue
                 drawClip(store, clip, top, laneH, drag, data.lanes[i], selection, xOf(0f), pxPerFrame, waves, generation, 0f, width, dp)
             }
             // A marca de cada corte encostado.
-            if (!data.lanes[i].audio) clips.zipWithNext().forEach { (a, b) ->
+            if (!data.lanes[i].audio) for (index in candidates) {
+                if (index + 1 >= clips.size) break
+                val a = clips[index]
+                val b = clips[index + 1]
                 if (a.row.endFrame == b.row.startFrame) {
                     val cx = xOf(a.row.endFrame.toFloat())
                     if (cx > 0f && cx < width) {

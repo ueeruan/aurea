@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Confere uma pasta de plugin do AUREA e empacota em .aureaplugin.
 
-Formatos 1 (efeitos), 2 (painéis, script e permissões) e 3 (curva, degradê, camada,
-histórico, áudio, script por quadro, interface em árvore e os lugares novos).
+Formatos 1 (efeitos), 2 (painéis, script e permissões), 3 (curvas, áudio DSP,
+scripts por quadro e interface em árvore) e 3.1 (profundidade de cena).
 
 Uso:
     python pack_plugin.py <pasta-do-plugin> [-o saida.aureaplugin]
@@ -24,7 +24,7 @@ import zipfile
 from pathlib import Path
 
 # 0.4.6 ("plugin sem limites"): os mesmos tetos de engine/include/aurea/plugins/Plugin.hpp.
-MAX_PARAMS = 256         # "stack" e "panel"
+MAX_PARAMS = 1024         # "stack" e "audio"
 MAX_SHADER_PARAMS = 252  # "shader": o bloco de uniformes de 4 KB
 MAX_SHADER3D_PARAMS = 189
 MAX_PASSES = 32
@@ -89,16 +89,20 @@ def check_text(value, field, required=True):
     raise Invalid(f'"{field}" deve ser texto ou um objeto idioma -> texto')
 
 
-def check_param(p, index):
+def check_param(p, index, audio=False):
     if not isinstance(p, dict):
         raise Invalid(f"parametro {index + 1} deve ser um objeto")
     pid = p.get("id")
-    if not isinstance(pid, str) or not valid_ident(pid):
+    if not isinstance(pid, str) or not (IDENT_RE.fullmatch(pid) if audio else valid_ident(pid)):
+        if audio:
+            raise Invalid(f'parametro DSP {index + 1}: id invalido "{pid}" (letras, digitos e _, ate 32)')
         raise Invalid(f'parametro {index + 1}: id invalido "{pid}" (letras, digitos e _, ate 32, '
                       "sem palavra reservada do GLSL nem prefixo aurea/gl_)")
     kind = p.get("type")
     if kind not in PARAM_TYPES:
         raise Invalid(f'parametro "{pid}": tipo desconhecido "{kind}" (use {", ".join(sorted(PARAM_TYPES))})')
+    if audio and kind not in ("float", "int", "bool", "enum", "angle"):
+        raise Invalid(f'parametro DSP "{pid}": use float, int, bool, enum ou angle')
     check_text(p.get("label"), "label", required=False)
     if kind in ("curve", "gradient", "layerImage"):
         return pid
@@ -292,6 +296,100 @@ def check_v2(m, folder, fmt):
     return files
 
 
+AUDIO_CONTROLS = {
+    "input": (), "gain": ("gain",), "mix": (),
+    "delay": ("timeMs", "feedback", "dampingHz"), "allpass": ("timeMs", "feedback"),
+    "lowpass": ("frequency",), "highpass": ("frequency",), "eq": ("frequency", "q", "gainDb"),
+    "compressor": ("thresholdDb", "ratio", "attackMs", "releaseMs", "kneeDb", "makeupDb"),
+    "limiter": ("thresholdDb", "ratio", "attackMs", "releaseMs", "kneeDb", "makeupDb"),
+    "convolution": ("mix",),
+}
+AUDIO_NODE_FIELDS = {"mix": {"gains"}, "delay": {"maxDelayMs"}, "allpass": {"maxDelayMs"},
+                     "convolution": {"impulse"}}
+
+
+def check_audio(graph, folder, parameter_ids):
+    """Confere a estrutura DSP. Decodificação, memória e custo são testados no app."""
+    if not isinstance(graph, dict):
+        raise Invalid('"audio" deve conter um grafo DSP')
+
+    def numeric(value):
+        return type(value) in (int, float) and -1e6 <= value <= 1e6
+
+    def control(value):
+        return numeric(value) or (isinstance(value, dict) and isinstance(value.get("param"), str)
+                                  and value["param"] in parameter_ids
+                                  and all(k == "param" or (k in ("scale", "offset") and numeric(v))
+                                          for k, v in value.items()))
+
+    impulses = graph.get("impulses", [])
+    if not isinstance(impulses, list) or len(impulses) > 1:
+        raise Invalid('"audio.impulses" admite no maximo uma resposta ao impulso')
+    files = {}
+    for item in impulses:
+        name = item.get("id") if isinstance(item, dict) else None
+        file = item.get("file") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not name or not safe_file(file) or "\\" in file or len(file.encode("utf-8")) > 240:
+            raise Invalid('resposta ao impulso: use id e caminho relativo ao pacote')
+        path = folder / file
+        try:
+            path.resolve().relative_to(folder.resolve())
+        except ValueError:
+            raise Invalid(f'resposta ao impulso fora do pacote: {file}')
+        if not path.is_file() or not 44 <= path.stat().st_size <= 16 * 1024 * 1024:
+            raise Invalid(f'resposta ao impulso ausente ou com tamanho invalido: {file}')
+        files[name] = file
+
+    nodes = graph.get("nodes")
+    output = graph.get("output")
+    if not isinstance(nodes, list) or not 1 <= len(nodes) <= 64 or not isinstance(output, str):
+        raise Invalid('"audio" precisa de 1 a 64 nos e um id de "output"')
+    dependencies = {}
+    has_convolution = False
+    for node in nodes:
+        name = node.get("id") if isinstance(node, dict) else None
+        kind = node.get("type") if isinstance(node, dict) else None
+        if not isinstance(name, str) or not 1 <= len(name.encode("utf-8")) <= 64 or name in dependencies:
+            raise Invalid('"audio.nodes": id ausente, repetido ou maior que 64 bytes')
+        if not isinstance(kind, str) or kind not in AUDIO_CONTROLS:
+            raise Invalid(f'no DSP "{name}": tipo desconhecido')
+        controls = AUDIO_CONTROLS[kind]
+        known = {"id", "type", "input", "inputs", *controls} | AUDIO_NODE_FIELDS.get(kind, set())
+        if node.keys() - known or any(key in node and not control(node[key]) for key in controls):
+            raise Invalid(f'no DSP "{name}": campo ou controle invalido')
+        refs = [node["input"]] if "input" in node else node.get("inputs", [])
+        if ("input" in node and "inputs" in node) or not isinstance(refs, list) \
+                or not all(isinstance(ref, str) for ref in refs):
+            raise Invalid(f'no DSP "{name}": use "input" ou a lista "inputs"')
+        low, high = {"input": (0, 0), "mix": (1, 8)}.get(kind, (1, 1))
+        if not low <= len(refs) <= high:
+            raise Invalid(f'no DSP "{name}": quantidade de entradas invalida')
+        if "gains" in node:
+            gains = node["gains"]
+            if not isinstance(gains, list) or len(gains) != len(refs) or not all(control(gain) for gain in gains):
+                raise Invalid(f'no DSP "{name}": "gains" deve corresponder a "inputs"')
+        if kind in ("delay", "allpass"):
+            limit = node.get("maxDelayMs")
+            if not numeric(limit) or not 1 <= limit <= 8000 or int(limit) != limit:
+                raise Invalid(f'no DSP "{name}": "maxDelayMs" deve ser inteiro de 1 a 8000')
+        if kind == "convolution":
+            impulse = node.get("impulse")
+            if has_convolution or not isinstance(impulse, str) or impulse not in files:
+                raise Invalid(f'no DSP "{name}": o grafo admite uma convolucao com impulso declarado')
+            has_convolution = True
+        dependencies[name] = refs
+
+    if output not in dependencies or any(ref not in dependencies for refs in dependencies.values() for ref in refs):
+        raise Invalid('"audio": "output" e entradas devem apontar para nos declarados')
+    resolved = set()
+    while len(resolved) < len(dependencies):
+        ready = {node for node, refs in dependencies.items() if node not in resolved and resolved.issuperset(refs)}
+        if not ready:
+            raise Invalid('"audio": ciclos devem usar a realimentacao de delay ou allpass')
+        resolved.update(ready)
+    return list(files.values())
+
+
 def check(folder):
     folder = Path(folder)
     manifest_path = folder / "plugin.json"
@@ -307,8 +405,8 @@ def check(folder):
     if not isinstance(m, dict):
         raise Invalid("plugin.json invalido: a raiz deve ser um objeto")
     fmt = m.get("aureaPlugin")
-    if fmt not in (1, 2, 3):
-        raise Invalid('falta "aureaPlugin": 1, 2 ou 3 (versao do formato)')
+    if fmt not in (1, 2, 3, 3.1):
+        raise Invalid('falta "aureaPlugin": 1, 2, 3 ou 3.1 (versao do formato)')
     if not isinstance(m.get("id"), str) or not ID_RE.match(m["id"]) or m["id"][0] == "." or m["id"][-1] == "." \
             or ".." in m["id"]:
         raise Invalid(f'"id" invalido "{m.get("id")}": use 3 a 64 caracteres a-z, 0-9, ".", "_" ou "-"')
@@ -317,15 +415,27 @@ def check(folder):
     check_text(m.get("name"), "name")
     check_text(m.get("description"), "description", required=False)
     kind = m.get("kind")
-    if kind not in ("shader", "shader3d", "stack", "panel"):
-        raise Invalid('"kind" deve ser "shader", "shader3d", "stack" ou "panel"')
+    if kind not in ("shader", "shader3d", "stack", "panel", "audio"):
+        raise Invalid('"kind" deve ser "shader", "shader3d", "stack", "panel" ou "audio"')
     if kind == "panel" and fmt < 2:
         raise Invalid('"kind": "panel" pede "aureaPlugin": 2')
+    if kind == "audio" and fmt < 3:
+        raise Invalid('"kind": "audio" pede "aureaPlugin": 3')
     params = m.get("params", [])
     if not isinstance(params, list):
         raise Invalid('"params" deve ser uma lista')
-    plugin_kind = m.get("kind")
-    param_limit = MAX_SHADER3D_PARAMS if plugin_kind == "shader3d" else MAX_SHADER_PARAMS if plugin_kind == "shader" else MAX_PARAMS
+    if "sceneDepth" in m and (fmt != 3.1 or kind != "shader3d" or m["sceneDepth"] not in ("full", "half")):
+        raise Invalid('"sceneDepth" aceita "full" ou "half" em shader3d do formato 3.1')
+    if "parameterStorage" in m and (fmt != 3.1 or kind not in ("shader", "shader3d")
+                                    or m["parameterStorage"] not in ("uniform", "texture")):
+        raise Invalid('"parameterStorage" aceita "uniform" ou "texture" em shaders do formato 3.1')
+    texture_params = m.get("parameterStorage") == "texture"
+    scene_depth = "sceneDepth" in m
+    param_limit = MAX_PARAMS
+    if kind == "shader3d" and not texture_params:
+        param_limit = MAX_SHADER3D_PARAMS - (5 if scene_depth else 0)
+    elif kind == "shader" and not texture_params:
+        param_limit = MAX_SHADER_PARAMS
     uses = m.get("uses", [])
     if not isinstance(uses, list) or any(u not in ("history", "audio") for u in uses):
         raise Invalid('"uses" aceita history e audio')
@@ -335,7 +445,7 @@ def check(folder):
         raise Invalid(f"os parametros ocupam {occupied} posicoes (limite {param_limit})")
     if len(params) > MAX_PARAMS:
         raise Invalid(f"{len(params)} parametros (limite {MAX_PARAMS})")
-    ids = [check_param(p, i) for i, p in enumerate(params)]
+    ids = [check_param(p, i, audio=(kind == "audio")) for i, p in enumerate(params)]
     v3_params = [p for p in params if isinstance(p, dict) and p.get("type") in ("curve", "gradient", "layerImage")]
     if v3_params and (fmt < 3 or kind not in ("shader", "shader3d")):
         raise Invalid('parametros curve, gradient e layerImage pedem "aureaPlugin": 3 e um plugin "shader"')
@@ -361,6 +471,8 @@ def check(folder):
         files.append(frame)
     if kind == "panel":
         pass
+    elif kind == "audio":
+        files += check_audio(m.get("audio"), folder, set(ids))
     elif kind in ("shader", "shader3d"):
         passes = m.get("passes")
         if not isinstance(passes, list) or not passes:
@@ -418,7 +530,8 @@ def check(folder):
             if not isinstance(scale, (int, float)) or not 0.125 <= scale <= 1:
                 raise Invalid(f'{where}: "scale" deve estar entre 0.125 e 1')
             inputs = p.get("inputs", {})
-            extra = len(uses) + sum(1 for p in params if isinstance(p, dict) and p.get("type") == "layerImage")
+            extra = len(uses) + texture_params + scene_depth
+            extra += sum(1 for p in params if isinstance(p, dict) and p.get("type") == "layerImage")
             if not isinstance(inputs, dict) or len(inputs) + len(textures) + extra > MAX_INPUTS:
                 raise Invalid(f'{where}: entradas + texturas passam de {MAX_INPUTS}')
             for name, src in inputs.items():

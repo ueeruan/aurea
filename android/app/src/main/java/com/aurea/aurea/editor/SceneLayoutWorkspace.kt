@@ -107,8 +107,14 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
         Surface { Box(Modifier.fillMaxWidth().fillMaxHeight(.8f)) { AddLayerPanel(store, ui) } }
     }
     if (materials) SceneSheet(onDismiss = { materials = false }) {
-        PanelContent(store = store, panel = materialPanel, onClose = { materials = false }, onOpenPanel = { materialPanel = it }, onOpenEffectsBrowser = { ui.effectsBrowser = true }, modifier = Modifier.fillMaxWidth().fillMaxHeight(.8f),
-            alwaysHeader = true, focusedEffectType = addonEffect)
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.8f)) {
+            PanelContent(store = store, panel = materialPanel, onClose = { materials = false },
+                onOpenPanel = { materialPanel = it }, onOpenEffectsBrowser = { ui.effectsBrowser = true },
+                modifier = Modifier.fillMaxWidth().weight(1f), alwaysHeader = true, focusedEffectType = addonEffect)
+            if (materialPanel == EditorPanel.Curve) {
+                PlayButton(store, Modifier.width(48.dp).align(Alignment.CenterHorizontally), tag = "curve.scene.play")
+            }
+        }
     }
     if (lights) SceneSheet(onDismiss = { lights = false }) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.8f)) {

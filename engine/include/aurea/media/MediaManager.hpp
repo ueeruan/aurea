@@ -97,9 +97,11 @@ public:
     };
     [[nodiscard]] OriginalSourceLease retain_original_sources() noexcept;
 
+    enum class SourceUse : u8 { Required, CutPreroll };
     /// Fonte da layer. Abre fora da thread de render; nula enquanto abre.
     [[nodiscard]] VideoSource* source_for(LayerId layer, AssetId assetId, const Asset& asset,
-                                          u64 frameNumber, bool finalQuality = false);
+                                          u64 frameNumber, bool finalQuality = false,
+                                          SourceUse use = SourceUse::Required);
 
     /// Retira fontes ociosas; a fila de encerramento fecha codecs fora do render.
     /// Em 32 bits o prazo da prévia encolhe (address_space::source_idle_frames).
@@ -154,6 +156,9 @@ public:
 
     /// Retira a fonte de uma layer sem esperar pelo decoder na thread da UI.
     void close_layer(LayerId layer);
+    /// Switch this export decoder instance to a compatible route. An opening
+    /// platform decoder can retire in the background while the new one opens.
+    [[nodiscard]] bool use_compatible_export_decoder(LayerId layer);
     /// Fecha e espera todas as fontes, inclusive as já retiradas, antes de
     /// substituir/destruir o projeto, a fábrica ou o contexto dos callbacks.
     void close_all();
@@ -219,6 +224,7 @@ private:
         std::unique_ptr<VideoSource> source;
         std::unique_ptr<Opening> opening;
         u64 lastUsedFrame = 0;
+        bool cutPreroll = false;
         bool failed = false;
         u64 failedFrame = 0;   ///< quando o open falhou (nova tentativa depois de um intervalo)
         u32 failures = 0;      ///< tentativas de open que falharam nesta camada
@@ -232,6 +238,7 @@ private:
     MemoryManager* memory_ = nullptr;
     mutable std::mutex mutex_;
     std::vector<Entry> entries_;
+    std::vector<LayerId> compatibleExportLayers_;  // guarded by mutex_
     void (*readyFn_)(void*) = nullptr;
     void* readyCtx_ = nullptr;
     std::atomic<MediaPriority> openPriority_{MediaPriority::Preview};

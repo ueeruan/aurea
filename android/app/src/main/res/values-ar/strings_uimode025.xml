@@ -70,4 +70,15 @@
     <string name="edit_transition_spin">دوران</string>
     <string name="edit_transition_between">انتقال بين %1$s و%2$s</string>
     <string name="edit_transition_applied">تم تطبيق الانتقال: %1$s</string>
+    <string name="cut_library_pan">تحريك</string>
+    <string name="cut_library_duration">المدة</string>
+    <string name="cut_library_target">ضع مؤشر التشغيل عند نقطة القطع أو حدد مقطعين متجاورين.</string>
+    <string name="cut_library_unavailable">تعذر تحميل مكتبة الانتقالات.</string>
+    <string name="cut_library_no_results">لم يتم العثور على انتقالات.</string>
+    <string name="cut_library_apply_failed">تعذر تطبيق الانتقال على نقطة القطع هذه.</string>
+    <string name="cut_library_distortion_zoom">تكبير مشوّه</string>
+    <string name="cut_library_sample_preview">معاينة تجريبية</string>
+    <string name="cut_library_replay">إعادة تشغيل المعاينة</string>
+    <string name="cut_library_edit_transition">تعديل الانتقال</string>
+    <string name="cut_library_apply">تطبيق عند نقطة القطع</string>
 </resources>

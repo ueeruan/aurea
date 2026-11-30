@@ -15,6 +15,8 @@
   projeto salvo.
 -->
 <resources>
+    <string name="settings_plugin_guide">Guia de plugins 3.1</string>
+    <string name="settings_plugin_guide_note">Manifestos, shaders e exemplos</string>
     <string name="text_options">Opções de texto</string>
     <string name="text_content_3d_required">Digite ao menos um caractere para o texto 3D.</string>
     <string name="text_content_save_failed">Não foi possível atualizar o texto.</string>
@@ -3099,8 +3101,8 @@
     <string name="la_affected_all">Todas abaixo</string>
     <string name="la_affected_below">Só a de baixo</string>
     <string name="la_affected_hint">Um grupo logo abaixo conta como uma camada: o ajuste vale só para ele.</string>
-    <string name="la_group_camera">Câmera alcança o grupo</string>
-    <string name="la_group_camera_hint">A câmera de fora vê as camadas 3D de dentro do grupo</string>
+    <string name="la_group_camera">Preservar 3D</string>
+    <string name="la_group_camera_hint">Usa a câmera desta composição para as camadas 3D do grupo.</string>
     <string name="la_accepts_lights">Aceita luzes</string>
     <string name="la_accepts_lights_hint">As luzes da cena iluminam esta camada no espaço 3D</string>
     <string name="la_add_to_group">Pôr no grupo</string>
@@ -3654,6 +3656,13 @@
     <string name="roto_view_label">Ver</string>
     <string name="roto_view_final">Final</string>
     <string name="roto_view_overlay">Sobreposição</string>
+    <string name="roto_refine_local">Refinar borda</string>
+    <string name="roto_view_xray">Raio X</string>
+    <string name="roto_view_boundary">Contorno alfa</string>
+    <string name="roto_freeze">Congelar máscara</string>
+    <string name="roto_freeze_failed">Para congelar a máscara, salve o projeto e libere espaço no aparelho.</string>
+    <string name="roto_temporal_tracking">Rastreamento com memória</string>
+    <string name="roto_matte_motion_blur">Desfoque de movimento da máscara</string>
     <string name="roto_view_mask">Máscara</string>
     <string name="roto_propagate_count">Propagar clipe (%1$d quadros)</string>
     <string name="fxl_roto_contrast">Contraste</string>
@@ -5953,4 +5962,23 @@
     <string name="editor_parent_link_failed">Não foi possível vincular as camadas ao pai escolhido.</string>
     <string name="mask_use_layer">Usar camada como máscara</string>
     <string name="mask_hexagon">Hexágono</string>
+    <string name="fxl_rim_intensity">Intensidade do recorte</string>
+    <string name="fxl_rim_direction">Direção do recorte</string>
+    <string name="fxl_rim_elevation">Altura do recorte</string>
+    <string name="fxl_rim_softness">Difusão do recorte</string>
+    <string name="fxl_side_light_intensity">Intensidade da luz lateral</string>
+    <string name="fxl_side_light_direction">Direção da luz lateral</string>
+    <string name="fxl_side_light_elevation">Altura da luz lateral</string>
+    <string name="fxl_side_light_softness">Difusão da luz lateral</string>
+    <string name="fxl_side_light_color">Cor da luz lateral</string>
+    <string name="fxl_rim_color_2">Cor da luz de recorte</string>
+    <string name="t3d_helix_add">Espiral tubular</string>
+    <string name="t3d_helix_layout">Hélice</string>
+    <string name="t3d_helix_radius">Raio da hélice</string>
+    <string name="t3d_helix_turns">Voltas</string>
+    <string name="t3d_helix_pitch">Altura por volta</string>
+    <string name="t3d_helix_phase">Ângulo inicial</string>
+    <string name="t3d_tube_style">Contorno tubular</string>
+    <string name="t3d_tube_radius">Raio do tubo</string>
+    <string name="t3d_helix_hint">Raio e altura por volta usam a altura da letra. Um valor negativo inverte o sentido da subida.</string>
 </resources>

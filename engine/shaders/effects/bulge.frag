@@ -41,6 +41,22 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
 } p;
 
 void main() {
+    if (p.p2.w > 0.5) {
+        const vec2 d = v_uv - p.p0.xy;
+        const vec2 relative = d / max(p.p0.zw, vec2(1e-4));
+        const float r2 = dot(relative, relative);
+        const float taper = clamp(p.p1.y * 1.214, 1e-4, 0.85);
+        const float edgeWeight = 1.0 - smoothstep(1.0 - taper, 1.0, sqrt(r2));
+        // Curve fitted to isolated low, high, and tapered elliptical chart samples.
+        float envelope = max(1.0 - r2 * (0.651 + 0.349 * r2), 0.0) * edgeWeight;
+        if (p.p1.z > 0.5) {
+            const vec2 edge = min(v_uv, 1.0 - v_uv);
+            envelope *= smoothstep(0.0, 0.14, min(edge.x, edge.y));
+        }
+        const vec2 uv = p.p0.xy + d * max(1.0 - 0.3588 * p.p1.x * envelope, 0.0);
+        o_color = texture(u_tex0, uv * p.uvMap.xy + p.uvMap.zw);
+        return;
+    }
     const vec2 inUv = v_uv * p.uvMap.xy + p.uvMap.zw;
     const vec2 c = p.p0.xy;
     // A razão de aspecto entra para o raio ser um CÍRCULO no quadro, não uma

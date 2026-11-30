@@ -140,7 +140,17 @@ set(AI_ROTO_CLICK_ENCODER_PARAM "${ai_click_dir}/efficienttam-ti-encoder.param")
 set(AI_ROTO_CLICK_DECODER_BIN "${ai_click_dir}/efficienttam-ti-decoder.bin")
 set(AI_ROTO_CLICK_DECODER_PARAM "${ai_click_dir}/efficienttam-ti-decoder.param")
 set(AI_ROTO_CLICK_PROMPT "${ai_click_dir}/efficienttam-ti-prompt.bin")
+set(AI_ROTO_MEM_ENC_BIN "${ai_click_dir}/efficienttam-ti-memory-encoder.bin")
+set(AI_ROTO_MEM_ENC_PARAM "${ai_click_dir}/efficienttam-ti-memory-encoder.param")
+set(AI_ROTO_MEM_ATTN_BIN "${ai_click_dir}/efficienttam-ti-memory-attention.bin")
+set(AI_ROTO_MEM_ATTN_PARAM "${ai_click_dir}/efficienttam-ti-memory-attention.param")
+set(AI_ROTO_MEM_TABLES "${ai_click_dir}/efficienttam-ti-memory-tables.bin")
 foreach(entry
+        "AI_ROTO_MEM_ENC_BIN=72d5b091159261ef09306f11c18a0912ab3f4bdb40c11b5a78cc4a7dbbe63eaa"
+        "AI_ROTO_MEM_ENC_PARAM=9eeff8e34c850dd6773735861cfddfb27942dcec65a5b8ee4ec7c4430b2e9c06"
+        "AI_ROTO_MEM_ATTN_BIN=042fde658135e2c030dc27a03479fac1ee8896d6b7bf23650232227df2aa8225"
+        "AI_ROTO_MEM_ATTN_PARAM=2663e7ef0a959d5310496e39f2cdefd16499b3a1b92618b9553b8b592b39b542"
+        "AI_ROTO_MEM_TABLES=65894d4dd68de1667f7ada889cd2acd617fc2698ffa65901b1200e8c674c42a7"
         "AI_ROTO_CLICK_ENCODER_BIN=07e704bcd45f7eb8e5a33936b7c3a1211b1fdaaa245f1b17d1e4f8c73af69519"
         "AI_ROTO_CLICK_ENCODER_PARAM=c179523c8ff40809f72dd5405cd812abedd3571da4e094f14e9253de855fd612"
         "AI_ROTO_CLICK_DECODER_BIN=79b399c8410d27570ea73088cf9aebabc3f8432e01f109b9e1d2ec621f05eeec"
@@ -160,7 +170,7 @@ else()
     set(ai_click_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/AiRotoClickModel.cpp")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/AiRotoClickModel.incbin.cpp.in" "${ai_click_cpp}" @ONLY)
     set_source_files_properties("${ai_click_cpp}" PROPERTIES OBJECT_DEPENDS
-        "${AI_ROTO_CLICK_ENCODER_BIN};${AI_ROTO_CLICK_ENCODER_PARAM};${AI_ROTO_CLICK_DECODER_BIN};${AI_ROTO_CLICK_DECODER_PARAM};${AI_ROTO_CLICK_PROMPT}")
+        "${AI_ROTO_CLICK_ENCODER_BIN};${AI_ROTO_CLICK_ENCODER_PARAM};${AI_ROTO_CLICK_DECODER_BIN};${AI_ROTO_CLICK_DECODER_PARAM};${AI_ROTO_CLICK_PROMPT};${AI_ROTO_MEM_ENC_BIN};${AI_ROTO_MEM_ENC_PARAM};${AI_ROTO_MEM_ATTN_BIN};${AI_ROTO_MEM_ATTN_PARAM};${AI_ROTO_MEM_TABLES}")
 endif()
 target_sources(aurea_core PRIVATE src/ai/DepthEstimator.cpp src/ai/ForegroundEstimator.cpp src/ai/RotoClick.cpp
                src/ai/IllustratedPose.cpp

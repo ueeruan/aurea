@@ -40,6 +40,7 @@ namespace aurea::ai { class RotoService; struct RotoStroke; class BgRemoveServic
 #include "aurea/scene3d/SceneRenderer.hpp"
 #include "aurea/scene3d/Animation.hpp"
 #include "aurea/timeline/Composition.hpp"
+#include "aurea/timeline/CutTransition.hpp"
 
 #include <atomic>
 #include <array>
@@ -440,6 +441,7 @@ struct RenderLayer {
     /// abaixo (um grupo conta como uma camada), 2 = só as de `adjustTargets`.
     u8   adjustScope = 0;
     std::vector<u64> adjustTargets;   ///< escopo 2: ids (com sal) das camadas escolhidas
+    cut_transition::Sample cutTransition{};  ///< optical cut over the accumulated backdrop
     /// Camada de ajuste com efeito de TEMPO (Eco, RGB no tempo, Posterizar,
     /// Low FPS, Remapear tempo, Flow Retime/Motion Blur, Detectar movimento,
     /// Datamosh...): a entrada dela é a composição abaixo, e o passado dessa
@@ -486,6 +488,7 @@ struct FrameSnapshot {
     std::vector<std::unique_ptr<Layer>> precompControlLayers;
     u64 temporalSourceLayer = 0;
     bool temporalEligible = false, temporalModelSpace = false;
+    cut_transition::Sample cutTransition{};
     u64 temporalComposition = 0, temporalRevision = 0, temporalContentKey = 0;
     CachedCompositionFrame cachedComposition{};
     struct VideoSourceWait {
@@ -1015,6 +1018,13 @@ public:
     /// O serviço dos mapas (testes e HUD); nulo até o primeiro pedido.
     [[nodiscard]] ai::DepthMapService* depth_service() noexcept { return depth_.get(); }
     [[nodiscard]] ai::DepthMapService* foreground_service() noexcept { return foreground_.get(); }
+    /// Acquire under the render mutex. The caller can then await a cached result off the render thread.
+    [[nodiscard]] std::shared_ptr<ai::DepthMapService> depth_analysis_service();
+    [[nodiscard]] std::shared_ptr<ai::DepthMapService> foreground_analysis_service();
+    [[nodiscard]] static u64 depth_source_key(u64 assetId, const Asset& asset) noexcept;
+    [[nodiscard]] static u64 foreground_source_key(u64 assetId, const Asset& asset) noexcept;
+    [[nodiscard]] static u64 foreground_image_key(u64 sourceKey, u32 width, u32 height) noexcept;
+    [[nodiscard]] static u64 foreground_video_key(u64 sourceKey, i64 index) noexcept;
     /// Roto Brush (traços + propagação, RendererRoto.cpp); nulo até o primeiro pedido.
     [[nodiscard]] ai::RotoService* roto_service() noexcept { return roto_.get(); }
     /// Recorte do Rotobrush JÁ calculado da camada (CPU, RotoService::kSize²,
@@ -1042,7 +1052,7 @@ public:
     static void bg_project_keys(const Project& project, std::vector<u64>& out);
     /// "Propagar clipe": todos os quadros da fonte da camada no worker do Roto.
     bool roto_propagate(const Project& project, const Composition& comp, const Layer& layer,
-                        const EffectInstance& instance, MediaManager* media, bool refresh = false) noexcept;
+                        const EffectInstance& instance, MediaManager* media, bool refresh = false, bool freeze = false) noexcept;
     /// Estado do Roto DESTA trilha (camada + instância), para a UI:
     /// out[0] quadros propagados, [1] total da propagação, [2] propagando (0/1),
     /// [3] falhou (0 = não; senão o motivo, DepthMapService::Failure: 1 geral,
@@ -1197,10 +1207,17 @@ private:
     /// pré-composições entram antes, cada uma no seu alvo (recursivo).
     void compose_layers(FrameSnapshot& snap, FGTexture comp, const TextureDesc& compDesc, u64 frameNumber,
                         std::vector<CompositeDraw>& draws, u32 depth) noexcept;
+    [[nodiscard]] bool build_cut_transition(EffectBuildContext& ctx, const cut_transition::Sample& cut,
+                                            const LayerImage& plate, FGTexture target) noexcept;
+    void compose_layers_content(FrameSnapshot& snap, FGTexture comp, const TextureDesc& compDesc, u64 frameNumber,
+                                std::vector<CompositeDraw>& draws, u32 depth) noexcept;
     [[nodiscard]] bool compose_nested_target(const FrameSnapshot& parent, u32 index, u64 frameNumber) noexcept;
     [[nodiscard]] bool build_source(const RenderLayer& layer, u32 layerIndex, bool hasEffects,
                                     LayerImage& out, std::vector<FrameRef>& framesUsed,
-                                    u64 frameNumber, u32 glyphSet = kInvalidIndex) noexcept;
+                                    u64 frameNumber, u32 glyphSet = kInvalidIndex,
+                                    FGTexture* pluginDepth = nullptr) noexcept;
+    [[nodiscard]] FGTexture merge_plugin_depth(FGTexture first, FGTexture second, bool half,
+                                                FGTexture target = {}) noexcept;
     [[nodiscard]] bool build_video_source(const RenderLayer& layer, u32 layerIndex, u32 w, u32 h,
                                           FGTexture target, u64 frameNumber, DecodedFrame* frame) noexcept;
     [[nodiscard]] bool build_video_source(const RenderLayer& layer, u32 layerIndex, u32 w, u32 h,
@@ -1216,6 +1233,7 @@ private:
         const FrameSnapshot* owner = nullptr;
         u32 scene = 0;
         TextureHandle texture{};
+        TextureHandle depth{};
         u64 pendingFrame = 0;
     };
     [[nodiscard]] Status render_staged_scene_targets(const FrameSnapshot&, const RenderSettings&,
@@ -1343,8 +1361,8 @@ private:
     /// LayerId de render empacotado). Quando o decoder dela some ou ainda não
     /// entregou nada (recusado, reabrindo, trocando para o proxy), a camada
     /// continua com ele em vez de virar transparência. Quase sempre é o mesmo
-    /// FrameRef que o cache da fonte já segura (sem memória extra); sai depois
-    /// de 240 preparos sem uso, no trim e ao trocar de projeto.
+    /// FrameRef que o cache da fonte já segura; sai logo após a camada
+    /// deixar de participar no preparo, no trim e ao trocar de projeto.
     struct HeldVideoFrame {
         FrameRef frame;
         VideoStreamInfo info{};
@@ -1528,8 +1546,8 @@ private:
         f32 texLo = 0.0f, texHi = 1.0f;   ///< os mesmos, no espaço da textura de `frameKey`
         u64 lastFrame = 0;
     };
-    std::unique_ptr<ai::DepthMapService> depth_;
-    std::unique_ptr<ai::DepthMapService> foreground_;
+    std::shared_ptr<ai::DepthMapService> depth_;
+    std::shared_ptr<ai::DepthMapService> foreground_;
     std::shared_ptr<ai::RotoService> roto_;   ///< shared_ptr: tipo incompleto aqui
     u64 cutoutViewTrack_ = 0;
     u32 cutoutViewOverride_ = 0;
@@ -1633,6 +1651,7 @@ private:
     const std::vector<scene3d::SceneFrame>* currentScenes_ = nullptr;
     std::span<const TextureHandle> boundedSceneTextures_{};
     std::span<const StagedSceneTarget> stagedSceneTargets_{};
+    std::span<const LayerImage> pluginSceneImages_{};
     const FrameSnapshot* currentSnap_ = nullptr;   ///< dono das pré-composições da composição em curso
     u32 compositionDepth_ = 0;
     u32 prepareDepth_ = 0;                          ///< aninhamento do prepare (guarda de recursão)

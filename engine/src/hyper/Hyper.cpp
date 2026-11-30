@@ -83,6 +83,12 @@ constexpr PaidEffect kPaidEffects[] = {
     {effect_type_id("aurea.distort.refraction"), nullptr},
     {effect_type_id("aurea.distort.refraction_rgb"), nullptr},
     {effect_type_id("aurea.distort.projective_pin"), nullptr},
+    // 1.1.1 (owner, 29/11): AREA DEEP LIGHT — relighting images and videos with
+    // seven editable passes (depth, normals, base color, mask...). Only in the
+    // AureaHyper. The tool entry of the effect browser ("aurea.tool.*", the FNV
+    // of its key like any effect) is gated with it, so the catalog shows the lock.
+    {effect_type_id(aurea::effect_keys::kAreaDeepLight), nullptr},
+    {effect_type_id("aurea.tool.area_deep_light"), nullptr},
     // Fast Blur, Turbulent Displace and Drop Shadow: free by the owner (16/11).
     // Radial Blur, Radial Shadow, Posterize Time and Time Displacement
     // (AE reference batches A/A2) are NOT here: their legacy versions were
@@ -177,7 +183,8 @@ Recipe sanitize(const Recipe& in) noexcept {
     Recipe r = in;
     r.upscale = in.upscale >= 3 ? 4u : in.upscale;
     if (static_cast<u8>(r.upscaleMode) > static_cast<u8>(UpscaleMode::Enchance)) r.upscaleMode = UpscaleMode::General;
-    if (r.upscaleMode == UpscaleMode::Enchance && r.upscale != 1) r.upscale = 2;
+    // AureaEnchance: 2x, or 0 = the same-size restoration.
+    if (r.upscaleMode == UpscaleMode::Enchance && r.upscale != 1 && r.upscale != 0) r.upscale = 2;
     r.denoise = unit(in.denoise, 0.0f);
     r.deinterlace = std::min<u8>(in.deinterlace, 2);
     r.faceStrength = unit(in.faceStrength, 0.5f);

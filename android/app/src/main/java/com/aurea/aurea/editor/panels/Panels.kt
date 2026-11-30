@@ -75,6 +75,7 @@ enum class EditorPanel {
     VectorFill,    // Vetor redesenhado: Cor e preenchimento do vetor (VectorPanel, face Fill)
     VectorPaths,   // Vetor redesenhado: Caminhos e operadores (Forma · Caminho · Operadores · Grupo)
     CameraTracking,
+    MotionSculpt,  // 1.1.1: gravar o movimento com o dedo (no fim: o ordinal fica salvo)
 }
 
 /**
@@ -218,6 +219,7 @@ fun PanelContent(
                     EditorPanel.Layer3D -> Layer3DPanel(env)
                     EditorPanel.TextLayout -> TextPanel(env, layout = true)
                     EditorPanel.Animation -> AnimationPanel(env)
+                    EditorPanel.MotionSculpt -> MotionSculptPanel(env)
                 }
             }
         }
@@ -299,9 +301,12 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
     EditorPanel.CameraTracking -> stringResource(R.string.cam_tracker_title)
     EditorPanel.Element3D -> when (Element3DRequest.face) {
         // 13/11/2026: o modelo importado abre o painel do modelo (Material · Textura · Animação · Sombra).
-        Face3D.Material, Face3D.Object -> if (store.detail?.kind == com.aurea.aurea.ui.theme.LayerType.Model3D.kind &&
-            store.shape3d == null && store.text3d == null && store.image3d == null) stringResource(R.string.m3d_title)
-            else stringResource(if (Element3DRequest.face == Face3D.Material) R.string.ui3d_tab_material else R.string.fn_3d_object)
+        Face3D.Material, Face3D.Object -> when {
+            store.text3d != null -> stringResource(R.string.text_options)
+            store.detail?.kind == com.aurea.aurea.ui.theme.LayerType.Model3D.kind &&
+                store.shape3d == null && store.image3d == null -> stringResource(R.string.m3d_title)
+            else -> stringResource(if (Element3DRequest.face == Face3D.Material) R.string.ui3d_tab_material else R.string.fn_3d_object)
+        }
         // F6: o título diz o assunto aberto.
         Face3D.Rig -> stringResource(R.string.rig3d_tab)
         Face3D.Scene -> stringResource(R.string.fn_3d_scene)
@@ -326,4 +331,5 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
     EditorPanel.Layer3D -> stringResource(R.string.fn_tool_layer3d)
     EditorPanel.TextLayout -> stringResource(R.string.fn_text_layout)
     EditorPanel.Animation -> stringResource(R.string.panel_animacao)
+    EditorPanel.MotionSculpt -> stringResource(R.string.sculpt_title)
 }

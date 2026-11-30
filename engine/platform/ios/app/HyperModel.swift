@@ -87,7 +87,7 @@ struct HyperRecipe: Equatable {
         var parts: [String] = []
         if denoise > 0 || deblock || deinterlace > 0 { parts.append("Clean") }
         if stabilize { parts.append("Stable") }
-        if upscale == 0 { parts.append("Aurea Detail") }
+        if upscale == 0 { parts.append(upscaleMode == .enchance ? "AureaEnchance" : "Aurea Detail") }
         if upscale > 1 { parts.append(upscaleMode == .enchance ? "AureaEnchance 2×" : "Aurea Detail \(upscale)×") }
         if face { parts.append("Face") }
         if targetFps > 0 { parts.append("\(Int(targetFps.rounded())) fps") }
@@ -103,6 +103,7 @@ enum HyperPreset: String, CaseIterable, Identifiable {
     var variants: [Int] {
         switch self {
         case .sharper: return [0, 2, 4]
+        case .enchance: return [2, 0]
         case .slowmo: return [2, 4, 8]
         default: return []
         }
@@ -138,7 +139,8 @@ enum HyperPreset: String, CaseIterable, Identifiable {
             // Clean + Upscale 2× + Face (o rosto é o risco; a tela avisa).
             r.upscale = 2; r.denoise = 0.5; r.deblock = true; r.deinterlace = 1; r.face = true; r.faceStrength = 0.5
         case .sharper: r.upscale = [2, 4].contains(v) ? v : 0
-        case .enchance: r.upscale = 2; r.upscaleMode = .enchance
+        // 2× or 0 = the same size (the learned restoration, a quarter of the work).
+        case .enchance: r.upscale = v == 0 ? 0 : 2; r.upscaleMode = .enchance
         case .fps60: r.targetFps = 60
         case .slowmo: r.slowMotion = [2, 4, 8].contains(v) ? v : 2
         case .anime: r.upscale = 2; r.upscaleMode = .anime

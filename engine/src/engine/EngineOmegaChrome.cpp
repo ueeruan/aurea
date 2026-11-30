@@ -228,7 +228,7 @@ u32 Engine::paste_style_parts(const u64* ids, u32 count, u32 parts) noexcept {
     drain_commands_locked();
     InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     Composition* comp = project_ ? current_composition() : nullptr;
-    if (!comp || !ids || count == 0 || count > 4096 || !clipboard_.hasStyle || parts == 0) return 0;
+    if (!comp || !ids || count == 0 || count > kMaxLayerCount || !clipboard_.hasStyle || parts == 0) return 0;
     std::vector<LayerId> targets;
     for (u32 i = 0; i < count; ++i) {
         const LayerId id = LayerId::unpack(ids[i]);

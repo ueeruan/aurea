@@ -48,7 +48,9 @@ struct RotoRefineSettings {
     f32 radius = 0.0f;        ///< px do quadro do refino, de cada lado da borda; 0 = sem refino
     f32 chatter = 0.0f;       ///< 0..1: peso do quadro anterior levado pelo fluxo (só na faixa)
     bool decontaminate = false;
-    [[nodiscard]] bool on() const noexcept { return radius >= 0.5f; }
+    bool local = false;           ///< Permite refinar só as regiões pintadas.
+    f32 motionBlur = 0.0f;        ///< Fração do deslocamento percorrido durante a exposição.
+    [[nodiscard]] bool on() const noexcept { return radius >= 0.5f || local || motionBlur > 0.0f; }
     /// Muda quando muda o resultado (chave do cache).
     [[nodiscard]] u64 hash() const noexcept;
 };
@@ -85,7 +87,7 @@ extern u32 g_rotoRefineThreads;
 
 /// Refina o recorte `coarse` (n×n, 0..1, o quadro inteiro) no quadro `frame`.
 void roto_refine(const f32* coarse, u32 n, const RotoImage& frame, const RotoRefineSettings& settings,
-                 const RotoTemporal* temporal, RotoRefined& out);
+                 const RotoTemporal* temporal, RotoRefined& out, const u8* local = nullptr);
 
 /// Compacto (PackBits do alfa + as cores só dos pixels de borda).
 void roto_refined_pack(const RotoRefined& refined, std::vector<u8>& out);

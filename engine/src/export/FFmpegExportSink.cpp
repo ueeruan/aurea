@@ -1199,17 +1199,24 @@ void FFmpegSink::build_rungs() noexcept {
             if (!video_.portableFrames && video_.directSurface && !video_.avoidSurface && codec.surface && sdr &&
                 !avenc::debug_flag("debug.aurea.enc.skip", "surface-direct"))
                 add(Rung::SurfaceDirect, codec.name, codec.hardware, AV_PIX_FMT_NONE, d);
-            if (!video_.portableFrames && codec.surface && sdr && !video_.avoidSurface && !avenc::debug_flag("debug.aurea.enc.skip", "surface"))
+            const bool surface = codec.surface && sdr && !video_.avoidSurface
+                && !avenc::debug_flag("debug.aurea.enc.skip", "surface");
+            if (!video_.portableFrames && surface)
                 add(Rung::Surface, codec.name, codec.hardware, AV_PIX_FMT_NONE, d);
             if (!avenc::debug_flag("debug.aurea.enc.skip", "buffer"))
                 add(Rung::Buffer, codec.name, codec.hardware, AV_PIX_FMT_NONE, d);
+            // This path consumes the same NV12 frames as the buffer path.
+            // Retain the portable renderer and try the codec's surface input
+            // when its byte-buffer input is incompatible with this request.
+            if (video_.portableFrames && surface)
+                add(Rung::Surface, codec.name, codec.hardware, AV_PIX_FMT_NONE, d);
         }
         bool hardwareExists = deviceCodecCount_ > 0;
         // O caminho de sempre (FFmpeg + MediaCodec por buffer): TODOS os
         // encoders de hardware que aceitam a configuração (0.1.8 BETA 3:
         // sem alias, isFormatSupported com NV12 e depois I420). Nada que
         // funcionava antes deixa de ser tentado.
-        if (!video_.portableFrames && !avenc::debug_flag("debug.aurea.enc.skip", "legacy")) {
+        if (!avenc::debug_flag("debug.aurea.enc.skip", "legacy")) {
             std::array<AndroidCodecCandidate, maxAndroidCandidates> legacy{};
             const usize count = android_codecs(codec_id(video_.codec), video_, true, legacy);
             for (usize i = 0; i < count; ++i) add(Rung::Legacy, legacy[i].name, true, legacy[i].pixel);
@@ -1238,12 +1245,10 @@ void FFmpegSink::build_rungs() noexcept {
                 add(video_.portableFrames ? Rung::Buffer : Rung::SurfaceDirect, "VideoToolbox", true, AV_PIX_FMT_NONE, 0);
             }
         }
-        if (!video_.portableFrames) {
-            const char* vt = hevc ? "hevc_videotoolbox" : "h264_videotoolbox";
-            add(Rung::VideoToolbox, vt, true);
-            add(Rung::VideoToolboxPlanar, vt, true);
-            hevcSoftwareSkipped_ = hevc;
-        }
+        const char* vt = hevc ? "hevc_videotoolbox" : "h264_videotoolbox";
+        add(Rung::VideoToolbox, vt, true);
+        add(Rung::VideoToolboxPlanar, vt, true);
+        hevcSoftwareSkipped_ = hevc && !video_.portableFrames;
 #endif
     }
     const char* candidates[4]{};

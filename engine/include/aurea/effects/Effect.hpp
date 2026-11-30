@@ -165,6 +165,9 @@ struct LayerPlacement {
     Mat4 layerWorld = Mat4::identity();
     f32 sceneFovY = 0.0f;    ///< radianos
     f32 sceneNearZ = 1.0f;
+    /// Crop bounds in nominal composition pixels, expanded to cover the 2D
+    /// shutter samples. A zero rectangle uses the regular composition bounds.
+    Rect exposureViewport{};
 };
 
 /// O mundo de uma camada referenciada por um parâmetro (câmera, nulo, luz),
@@ -295,10 +298,13 @@ struct DepthMapRequest {
     /// `smoothing` leva o "Reduzir trepidação".
     f32 rotoEdgeRadius = 0.0f;
     bool rotoDecontaminate = false;
+    f32 rotoMotionBlur = 0.0f;
     /// "Remover fundo" (ai::BgRemoveService): o recorte por quadro do cache
     /// em vez do mapa cru. `bgModel` = ai::kBgModel* pedido pelo efeito.
     bool backgroundRemove = false;
     u32 bgModel = 0;
+    /// Luz de cena pode renderizar com luz espacial antes de ter um mapa.
+    bool allowSpatialFallback = false;
 };
 
 /// A disparidade 256×256 da FONTE da camada (R: normalizada pelos percentis
@@ -515,6 +521,13 @@ struct PassTexture {
 };
 
 /// O que o efeito recebe para montar os passes.
+struct EffectSceneDepth {
+    FGTexture full{};
+    FGTexture half{};
+    Mat4 worldFromClip = Mat4::identity();
+    Vec3 camera{};
+};
+
 class EffectBuildContext {
 public:
     EffectBuildContext(FrameGraph& graph, ShaderLibrary& shaders, Arena& frameArena,
@@ -537,6 +550,8 @@ public:
     [[nodiscard]] u32 max_texture_size() const noexcept { return maxTexture_; }
     [[nodiscard]] Vec2 raster_per_comp_pixel() const noexcept { return rasterPerCompPixel_; }
     [[nodiscard]] f32 max_sampler_anisotropy() const noexcept { return shaders_.max_sampler_anisotropy(); }
+    [[nodiscard]] const EffectSceneDepth& scene_depth() const noexcept { return sceneDepth_; }
+    void set_scene_depth(const EffectSceneDepth& depth) noexcept { sceneDepth_ = depth; }
 
     /// Textura de trabalho (formato de trabalho, alvo de render + amostrável).
     [[nodiscard]] FGTexture texture(const char* name, u32 width, u32 height) noexcept;
@@ -600,13 +615,15 @@ public:
     struct LayerInput {
         u64 layer = 0;          ///< LayerId empacotado (com o sal da pré-composição)
         LayerImage image{};
+        bool sourceOnly = false;
     };
     void set_layer_inputs(std::span<const LayerInput> inputs) noexcept { layerInputs_ = inputs; }
     /// A camada `layer` (LayerId empacotado, como no parâmetro de referência)
     /// desenhada neste quadro; nula se ela não aparece agora (fora do tempo,
     /// apagada, sem GPU). Dentro de uma pré-composição os ids do renderer
     /// levam o sal dela: a comparação usa índice baixo + geração.
-    [[nodiscard]] const LayerImage* layer_input(u64 layer) const noexcept;
+    /// A source-only map uses the media box and ignores placement, effects and opacity.
+    [[nodiscard]] const LayerImage* layer_input(u64 layer, bool sourceOnly = false) const noexcept;
 
 private:
     FrameGraph&      graph_;
@@ -621,6 +638,7 @@ private:
     LayerImage       history_{};
     std::span<const NeighborImage> neighbors_{};
     std::span<const LayerInput> layerInputs_{};
+    EffectSceneDepth sceneDepth_{};
 };
 
 // -----------------------------------------------------------------------------
@@ -664,6 +682,7 @@ public:
     /// Sampling may move source pixels outside the visible viewport back into
     /// view. Earlier effects must preserve their full output for this reader.
     [[nodiscard]] virtual bool needs_full_input() const noexcept { return false; }
+    [[nodiscard]] virtual SceneDepthResolution scene_depth_resolution() const noexcept { return SceneDepthResolution::None; }
     [[nodiscard]] virtual std::shared_ptr<const plugins::AudioProgram> audio_program() const noexcept { return {}; }
 
     /// VALORES DE DEMONSTRAÇÃO — os que a PRÉVIA do catálogo usa (Fase 7.3
@@ -727,6 +746,7 @@ public:
     /// Multi-input effects retain the legacy single-map contract by default.
     [[nodiscard]] virtual u32 input_layer_count() const noexcept { return input_layer_param() >= 0 ? 1u : 0u; }
     [[nodiscard]] virtual i32 input_layer_param_at(u32 slot) const noexcept { return slot == 0 ? input_layer_param() : -1; }
+    [[nodiscard]] virtual bool input_layer_uses_source(u32) const noexcept { return false; }
 
     /// Margem (px da layer) que o efeito lê em volta de cada pixel. É o que o
     /// EffectGraph soma para recortar a região visível de um efeito anterior

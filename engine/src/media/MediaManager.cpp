@@ -149,19 +149,32 @@ void MediaManager::release_original_sources() noexcept {
 }
 
 VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asset& asset,
-                                      u64 frameNumber, bool finalQuality) {
+                                      u64 frameNumber, bool finalQuality, SourceUse use) {
     std::lock_guard<std::mutex> lock(mutex_);
+    const u32 narrowCap = address_space::max_video_sources(pointerBits_);
+    const u32 sourceCap = narrowCap && sourceCap_ ? std::min(narrowCap, sourceCap_) : (narrowCap ? narrowCap : sourceCap_);
+    const bool preroll = use == SourceUse::CutPreroll;
+    if (preroll) {
+        if (finalQuality || originalSourceLeases_ || suspended_ || !factory_) return nullptr;
+        const bool alreadyOpen = std::any_of(entries_.begin(), entries_.end(), [&](const Entry& entry) {
+            return entry.layer == layer && entry.asset == assetId && !entry.failed;
+        });
+        if (!alreadyOpen) {
+            const u32 cap = sourceCap ? sourceCap : 4u;
+            // Keep room for a newly visible layer when possible. Optional
+            // lookahead must never make the visible layers compete for a codec.
+            const u32 limit = cap > 2 ? cap - 1 : cap;
+            const auto live = static_cast<usize>(std::count_if(entries_.begin(), entries_.end(),
+                [](const Entry& entry) { return !entry.failed; }));
+            if (live >= limit) return nullptr;
+        }
+    }
     // Pausing generation alone is insufficient: request() still returns ready
     // proxies. Source selection and lease transitions must be serialized.
     auto proxy = finalQuality || originalSourceLeases_ ? std::shared_ptr<const PreviewProxy>{} : proxies_.request(asset);
-    Asset decodeAsset = asset;
-    if (proxy) {
-        decodeAsset.sourcePath = proxy->path;
-        decodeAsset.video.width = proxy->width; decodeAsset.video.height = proxy->height;
-        decodeAsset.profile.bitDepth = 8;
-    }
+    const std::string& sourcePath = proxy ? proxy->path : asset.sourcePath;
     for (usize i = 0; i < entries_.size();) {
-        if (entries_[i].layer == layer && (entries_[i].asset != assetId || entries_[i].path != decodeAsset.sourcePath)) {
+        if (entries_[i].layer == layer && (entries_[i].asset != assetId || entries_[i].path != sourcePath)) {
             retire_locked(std::move(entries_[i]));
             entries_[i] = std::move(entries_.back()); entries_.pop_back();
         } else ++i;
@@ -169,12 +182,18 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
     // Sequência de imagens (ImageSequence.hpp): decoder de CPU, sem sessão de
     // codec do aparelho. Não conta no teto de decoders nem espera um codec
     // antigo fechar.
-    const bool softwareOnly = is_image_sequence(decodeAsset.sourcePath);
+    const bool softwareOnly = is_image_sequence(sourcePath);
+    const bool useCompatible = finalQuality && portableExportSources_.load(std::memory_order_relaxed)
+        && std::find(compatibleExportLayers_.begin(), compatibleExportLayers_.end(), layer) != compatibleExportLayers_.end();
+    const MediaPriority openPriority = useCompatible
+        ? MediaPriority::ExportSoftwareDecode : openPriority_.load(std::memory_order_relaxed);
+    const bool cpuDecode = softwareOnly || openPriority == MediaPriority::ExportSoftwareDecode;
     u32 priorFailures = 0;
     for (usize i = 0; i < entries_.size(); ++i) {
         Entry& e = entries_[i];
         if (e.layer == layer && e.asset == assetId) {
             e.lastUsedFrame = frameNumber;
+            e.cutPreroll &= preroll;
             // Open que falhou não é para sempre: o motivo comum é o aparelho
             // sem instância livre de decoder (outros clipes ainda fechando).
             // Nova tentativa depois de um intervalo, poucas vezes — um arquivo
@@ -188,7 +207,7 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
                     || (persistentRetry_ && (monotonic_ns() >= e.retryAtNs
                         || capacityGen_.load(std::memory_order_acquire) != e.freeGen)));
             if (retryDue) {
-                if (!softwareOnly) {
+                if (!cpuDecode) {
                     // Mesma regra do open novo (abaixo): nada de codec novo
                     // enquanto outro fecha. A entrada fica — e a contagem com ela.
                     std::lock_guard<std::mutex> closing(retireMutex_);
@@ -276,17 +295,18 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
     // Ponteiro devolvido neste quadro tem lastUsedFrame == frameNumber: nunca
     // é a vítima. Capturas exatas em curso seguram tudo. 64 bits: sem teto.
     // 0.5.3: o teto de 64 bits (set_source_cap) entra na mesma regra; vale o menor.
-    const u32 narrowCap = address_space::max_video_sources(pointerBits_);
-    const u32 sourceCap = narrowCap && sourceCap_ ? std::min(narrowCap, sourceCap_) : (narrowCap ? narrowCap : sourceCap_);
-    if (const u32 cap = sourceCap; cap && originalSourceLeases_ == 0 && !softwareOnly) {
+    if (const u32 cap = sourceCap; cap && originalSourceLeases_ == 0 && !softwareOnly && !preroll) {
         u32 live = 0;
         usize victim = entries_.size();
         for (usize i = 0; i < entries_.size(); ++i) {
             const Entry& c = entries_[i];
             if (c.failed || is_image_sequence(c.path)) continue;
             ++live;
-            if (frameNumber <= c.lastUsedFrame + address_space::kSourceEvictIdleFrames) continue;
-            if (victim == entries_.size() || c.lastUsedFrame < entries_[victim].lastUsedFrame) victim = i;
+            if (frameNumber <= c.lastUsedFrame) continue;
+            if (!c.cutPreroll && frameNumber - c.lastUsedFrame <= address_space::kSourceEvictIdleFrames) continue;
+            if (victim == entries_.size() || (c.cutPreroll && !entries_[victim].cutPreroll)
+                || (c.cutPreroll == entries_[victim].cutPreroll && c.lastUsedFrame < entries_[victim].lastUsedFrame))
+                victim = i;
         }
         if (live >= cap && victim != entries_.size()) {
             retire_locked(std::move(entries_[victim]));
@@ -299,7 +319,6 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
     // escada) não pega sessão do codec da plataforma — não precisa esperar o
     // decoder de hardware antigo terminar de fechar. Antes, um fechamento
     // preso no driver deixava a camada sem fonte até o quadro estourar 120 s.
-    const bool cpuDecode = softwareOnly || openPriority_.load(std::memory_order_relaxed) == MediaPriority::ExportSoftwareDecode;
     if (!cpuDecode) {
         std::lock_guard<std::mutex> closing(retireMutex_);
         // Do not accumulate replacement codecs while an old platform session
@@ -311,27 +330,32 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
     e.layer = layer;
     e.asset = assetId;
     e.failures = priorFailures;
-    e.path = decodeAsset.sourcePath;
+    e.path = sourcePath;
     e.lastUsedFrame = frameNumber;
+    e.cutPreroll = preroll;
     e.freeGen = capacityGen_.load(std::memory_order_acquire);
     e.opening = std::make_unique<Opening>();
     auto* pending = e.opening.get();
     auto* factory = factory_;
     auto ready = readyFn_;
     auto* context = readyCtx_;
-    const MediaPriority openPriority = openPriority_.load(std::memory_order_relaxed);
-    const bool portable = portableExportSources_ && cpuDecode && !proxy && decodeAsset.kind == AssetKind::Video;
-    pending->worker = std::thread([pending, factory, asset, decodeAsset, proxy, ready, context, openPriority, portable] {
-        if (portable) {
-            pending->decoder = window_video_decoder(open_portable_video_source(decodeAsset.sourcePath.c_str()),
-                source_window_us(decodeAsset.sourcePath));
+    const bool portable = portableExportSources_ && cpuDecode && !proxy && asset.kind == AssetKind::Video;
+    // Capture the model asset only for a new opener. Reusing an existing
+    // source must not copy its full VFR timestamp table every render.
+    pending->worker = std::thread([pending, factory, asset, proxy, ready, context, openPriority, portable] {
+        if (proxy) {
+            Asset decodeAsset = asset;
+            decodeAsset.sourcePath = proxy->path;
+            decodeAsset.video.width = proxy->width;
+            decodeAsset.video.height = proxy->height;
+            decodeAsset.profile.bitDepth = 8;
+            pending->decoder = proxy_decoder(factory->open_video(decodeAsset, openPriority), proxy);
+        } else if (portable) {
+            pending->decoder = window_video_decoder(open_portable_video_source(asset.sourcePath.c_str()),
+                source_window_us(asset.sourcePath));
             if (pending->decoder) AUREA_LOG_INFO("export: source decoder %s", pending->decoder->info().decoderName);
         }
-        if (!pending->decoder) pending->decoder = factory->open_video(decodeAsset, openPriority);
-        if (proxy) {
-            pending->decoder = proxy_decoder(std::move(pending->decoder), proxy);
-            if (!pending->decoder) pending->decoder = factory->open_video(asset, openPriority);
-        }
+        if (!pending->decoder) pending->decoder = factory->open_video(asset, openPriority);
         pending->ready.store(true, std::memory_order_release);
         if (ready) ready(context);
     });
@@ -397,7 +421,9 @@ void MediaManager::collect(u64 frameNumber, u32 idleFrames) {
         // 32 bits: o prazo da prévia (180) cai para 60; o do export (2) fica.
         idleFrames = address_space::source_idle_frames(idleFrames, pointerBits_);
         for (usize i = 0; i < entries_.size();) {
-            if (frameNumber > entries_[i].lastUsedFrame + idleFrames) {
+            const Entry& entry = entries_[i];
+            const u32 grace = entry.cutPreroll ? std::min(idleFrames, 2u) : idleFrames;
+            if (frameNumber > entry.lastUsedFrame && frameNumber - entry.lastUsedFrame > grace) {
                 retire_locked(std::move(entries_[i]));
                 entries_[i] = std::move(entries_.back());
                 entries_.pop_back();
@@ -452,6 +478,23 @@ void MediaManager::close_layer(LayerId layer) {
             ++i;
         }
     }
+}
+
+bool MediaManager::use_compatible_export_decoder(LayerId layer) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!portableExportSources_.load(std::memory_order_relaxed) || !layer.valid()
+        || std::find(compatibleExportLayers_.begin(), compatibleExportLayers_.end(), layer) != compatibleExportLayers_.end())
+        return false;
+    const auto it = std::find_if(entries_.begin(), entries_.end(),
+        [layer](const Entry& entry) { return entry.layer == layer; });
+    if (it != entries_.end() && is_image_sequence(it->path)) return false;
+    compatibleExportLayers_.push_back(layer);
+    if (it != entries_.end()) {
+        retire_locked(std::move(*it));
+        if (it + 1 != entries_.end()) *it = std::move(entries_.back());
+        entries_.pop_back();
+    }
+    return true;
 }
 
 bool MediaManager::opening_in_flight() noexcept {

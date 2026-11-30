@@ -31,7 +31,7 @@ class LayerPanelSpecTest {
     private val b = LayerSlot.BorderShadow
     private val m = LayerSlot.BlendOpacity
     private val k = LayerSlot.Mask
-    private val std = listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.Effects)
+    private val std = listOf(LayerSlot.MoveTransform, LayerSlot.MotionSculpt, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.Effects)
 
     @Test fun shapesKeepTheFullGridAndTheirEditSlot() {
         val shape = spec(LayerType.Shape)
@@ -75,10 +75,9 @@ class LayerPanelSpecTest {
         assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, null), camera.row3)
         assertEquals(LayerEdit.Camera, camera.edit)
 
-        // Nulo: a vaga de edição sai da cadeia (Mover | Presets).
         val nul = spec(LayerType.Null)
         assertTrue(nul.tallRow3)
-        assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Presets), nul.row3)
+        assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.MotionSculpt, LayerSlot.Presets, LayerSlot.Effects), nul.row3)
         assertNull(nul.edit)
 
         val light = spec(LayerType.Light)
@@ -104,7 +103,8 @@ class LayerPanelSpecTest {
             // Bug #9b: 3 vagas, + Máscara no fim onde o Editar não é o recorte.
             assertEquals("row 2 of $type", if (LayerSlot.Mask in s.row2) 4 else 3, s.row2.size)
             if (LayerSlot.Mask in s.row2) assertEquals("mask last in $type", LayerSlot.Mask, s.row2.last())
-            assertTrue("row 3 of $type", s.row3.size in 1..4)
+            // 1.1.1: + Motion Sculpt na fileira das ferramentas (5 vagas no máximo).
+            assertTrue("row 3 of $type", s.row3.size in 1..5)
             // Fileira 2 vazia ⇔ botões altos (colapso "a").
             assertEquals("tall of $type", s.row2.all { it == null }, s.tallRow3)
             // A vaga Editar só existe quando o tipo diz o que ela é.
@@ -149,7 +149,8 @@ class LayerPanelSpecTest {
 
     @Test fun idsAreTheSameOnBothPlatforms() {
         assertEquals(
-            listOf("colorFill", "borderShadow", "blendOpacity", "moveTransform", "edit", "presets", "effects", "mask"),
+            listOf("colorFill", "borderShadow", "blendOpacity", "moveTransform", "edit", "presets", "effects", "cutTransition", "mask",
+                "motionSculpt"),
             LayerSlot.entries.map { it.tag },
         )
         // Os bits são os de Engine::query_layer_panel (EngineOmegaLayer.cpp).

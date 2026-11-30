@@ -7,6 +7,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
 
 /**
  * A config remota assinada (AppConfig.kt). Os vetores foram assinados pelo
@@ -79,6 +83,54 @@ class AppConfigTest {
         val cached = parse(updatePayload, updateSig, now = issued + 30 * 86400, allowExpired = true)
         assertTrue(AppConfigPolicy.updateRequired(cached, 2198))
         assertEquals("https://example.com/aurea.apk", update.updateUrl)
+    }
+
+    @Test fun migrationPolicyComesFromTheVerifiedPayload() {
+        assertNull(parse(freePayload, freeSig)!!.betaMigration)
+        val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        fun signed(migration: String): AppConfig? {
+            val payload = freePayload.replace("\"message\":null", "\"message\":null,\"betaMigration\":$migration")
+            val signature = Signature.getInstance("SHA256withECDSAinP1363Format").run {
+                initSign(pair.private)
+                update(payload.toByteArray(Charsets.UTF_8))
+                Base64.getEncoder().encodeToString(sign())
+            }
+            assertNull(AppConfigVerifier.parse(payload.replace("\"betaMigration\"", "\"tamperedMigration\""), signature,
+                pair.public, "android", issued))
+            return AppConfigVerifier.parse(payload, signature, pair.public, "android", issued)
+        }
+        assertEquals(BetaMigrationConfig.ID, signed("""{"id":"beta-1.0.0","graceSeconds":600}""")!!.betaMigration?.id)
+        assertNull(signed("""{"id":"beta-1.0.0","graceSeconds":10}""")!!.betaMigration)
+        assertNull(signed("""{"id":"other","graceSeconds":600}""")!!.betaMigration)
+        assertNull(signed("""{"id":"beta-1.0.0","graceSeconds":"600"}""")!!.betaMigration)
+    }
+
+    @Test fun migrationOnlyAppliesToTheOptedInDirectPackage() {
+        assertTrue(BetaMigrationPolicy.isBridge("com.aurea.aurea", playStore = false, optedIn = true))
+        assertFalse(BetaMigrationPolicy.isBridge("com.aurea.aurea", playStore = false, optedIn = false))
+        assertFalse(BetaMigrationPolicy.isBridge("com.aurea.aurea", playStore = true, optedIn = true))
+        assertFalse(BetaMigrationPolicy.isBridge("com.aurea.editor", playStore = true, optedIn = true))
+        assertFalse(BetaMigrationPolicy.isBridge("com.aurea.aurea.alpha", playStore = false, optedIn = true))
+    }
+
+    @Test fun migrationWindowSurvivesRelaunchAndUsesTheMonotonicClockUntilReboot() {
+        val policy = checkNotNull(BetaMigrationConfig.validated(BetaMigrationConfig.ID, 600))
+        val start = BetaMigrationClock(wallMillis = 1_000_000, elapsedMillis = 700_000, bootCount = 3)
+        assertNull(BetaMigrationPolicy.status(null, null, start, expired = false))
+        assertEquals(BetaMigrationPhase.Ready, BetaMigrationPolicy.status(policy, null, start, expired = false)?.phase)
+        assertEquals(BetaMigrationStatus(BetaMigrationPhase.Active, 600_000),
+            BetaMigrationPolicy.status(policy, start, start, expired = false))
+        val resumed = start.copy(wallMillis = start.wallMillis - 250_000, elapsedMillis = start.elapsedMillis + 374_000)
+        assertEquals(BetaMigrationStatus(BetaMigrationPhase.Active, 226_000),
+            BetaMigrationPolicy.status(policy, start, resumed, expired = false))
+        val reboot = start.copy(wallMillis = start.wallMillis + 599_000, elapsedMillis = 2_000, bootCount = 4)
+        assertEquals(BetaMigrationStatus(BetaMigrationPhase.Active, 1_000),
+            BetaMigrationPolicy.status(policy, start, reboot, expired = false))
+        assertEquals(BetaMigrationPhase.Expired,
+            BetaMigrationPolicy.status(policy, start, reboot.copy(wallMillis = start.wallMillis + 600_000), expired = false)?.phase)
+        assertEquals(BetaMigrationPhase.Expired,
+            BetaMigrationPolicy.status(policy, start, start, expired = true)?.phase)
+        assertNull(BetaMigrationPolicy.status(null, start, start, expired = true))
     }
 
     @Test fun hyperPolicyFreeEntitledOff() {

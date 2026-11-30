@@ -570,6 +570,13 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)setCutTransitionFrom:(long long)outgoing to:(long long)incoming type:(uint32_t)type frames:(uint32_t)frames
     NS_SWIFT_NAME(setCutTransition(from:to:type:frames:));
 - (uint32_t)cutTransitionInto:(long long)incoming NS_SWIFT_NAME(cutTransition(into:));
+/// Aplica um preset do catálogo e devolve a camada de ajuste (0 em caso de falha).
+- (long long)setCatalogCutTransitionFrom:(long long)outgoing to:(long long)incoming type:(uint32_t)type
+                                  frames:(uint32_t)frames name:(NSString*)name
+    NS_SWIFT_NAME(setCatalogCutTransition(from:to:type:frames:name:));
+- (long long)cutTransitionLayerInto:(long long)incoming NS_SWIFT_NAME(cutTransitionLayer(into:));
+/// [saída, entrada, preset, duração solicitada em quadros].
+- (NSArray<NSNumber*>*)cutTransitionLayerInfo:(long long)layer NS_SWIFT_NAME(cutTransitionLayerInfo(_:));
 /// LINHA MAGNÉTICA da camada: cortes dela andam como faixa de montagem.
 - (BOOL)setLayer:(long long)layerId magneticTrack:(BOOL)on;
 - (BOOL)layerMagneticTrack:(long long)layerId;
@@ -724,11 +731,11 @@ NS_SWIFT_NAME(AureaEngine)
 /// @"parade", @"vectorscope" (NSData de uint16). nil = sem quadro.
 - (nullable NSDictionary<NSString *, id> *)colorScopes:(uint32_t)maxDim NS_SWIFT_NAME(colorScopes(_:));
 /// Roto Brush do Rotobrush IA: pontos em px da composição (x,y intercalados).
-- (BOOL)rotoAddStroke:(NSArray<NSNumber *> *)xy background:(BOOL)background radius:(float)radius effect:(uint32_t)effectId forLayer:(long long)layerId NS_SWIFT_NAME(rotoAddStroke(_:background:radius:effect:forLayer:));
+- (BOOL)rotoAddStroke:(NSArray<NSNumber *> *)xy background:(BOOL)background radius:(float)radius refine:(BOOL)refine effect:(uint32_t)effectId forLayer:(long long)layerId NS_SWIFT_NAME(rotoAddStroke(_:background:radius:refine:effect:forLayer:));
 /// Um toque: a seleção por clique (px da composição).
 - (BOOL)rotoAddClickAtX:(float)x y:(float)y background:(BOOL)background effect:(uint32_t)effectId forLayer:(long long)layerId NS_SWIFT_NAME(rotoAddClick(x:y:background:effect:forLayer:));
 - (BOOL)rotoUndoStrokeForEffect:(uint32_t)effectId layer:(long long)layerId NS_SWIFT_NAME(rotoUndoStroke(effect:layer:));
-- (BOOL)rotoPropagateEffect:(uint32_t)effectId layer:(long long)layerId NS_SWIFT_NAME(rotoPropagate(effect:layer:));
+- (BOOL)rotoPropagateEffect:(uint32_t)effectId layer:(long long)layerId freeze:(BOOL)freeze NS_SWIFT_NAME(rotoPropagate(effect:layer:freeze:));
 - (void)rotoCancel NS_SWIFT_NAME(rotoCancel());
 - (BOOL)rotoSetView:(uint32_t)mode effect:(uint32_t)effectId layer:(long long)layerId NS_SWIFT_NAME(rotoSetView(_:effect:layer:));
 /// [feitos, total, rodando, falhou, traços no quadro, traços no total]
@@ -961,6 +968,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (int)arrangeLayerTimes:(NSArray<NSNumber*>*)layerIds mode:(uint32_t)mode playhead:(int64_t)playhead;
 - (long long)addText3D:(NSString*)content depth:(float)depth alignment:(uint32_t)alignment
                      r:(float)r g:(float)g b:(float)b;
+- (long long)addText3D:(NSString*)content depth:(float)depth alignment:(uint32_t)alignment
+                     r:(float)r g:(float)g b:(float)b helical:(BOOL)helical
+    NS_SWIFT_NAME(addText3D(_:depth:alignment:r:g:b:helical:));
 - (long long)addParticles:(uint32_t)preset;
 /// 0.4.1: Elementos › Aurora (Engine::add_aurora).
 - (long long)addAurora;
@@ -1115,6 +1125,14 @@ NS_SWIFT_NAME(AureaEngine)
 // 0.4.6: caminho de movimento curvo (Engine::set_position_tangents / query_position_path).
 - (BOOL)setPositionTangents:(long long)layerId time:(long long)time values:(NSArray<NSNumber*>*)values NS_SWIFT_NAME(setPositionTangents(_:time:values:));
 - (NSArray<NSNumber*>*)positionPath:(long long)layerId NS_SWIFT_NAME(positionPath(_:));
+/// 1.1.1 Motion Sculpt (Engine::motion_sculpt): samples = (segundos, x, y no espaço do pai) em trincas;
+/// options = 12 valores (quadro inicial, quadros, suavizar, intensidade, velocidade, detalhe, seguir caminho,
+/// aplicar, emendar no que vem depois, duração pelo gesto, manter os trechos regravados, segundos).
+/// Devolve [m, k, m × (x, y), k × (quadro, x, y)]; vazio = nada.
+- (NSArray<NSNumber*>*)motionSculpt:(long long)layerId samples:(NSArray<NSNumber*>*)samples options:(NSArray<NSNumber*>*)options NS_SWIFT_NAME(motionSculpt(_:samples:options:));
+/// A gravação do Motion Sculpt guardada na camada (Engine::motion_sculpt_take):
+/// [partes, 12 opções (quadro inicial da composição), amostras…]; vazio = nenhuma.
+- (NSArray<NSNumber*>*)motionSculptTake:(long long)layerId NS_SWIFT_NAME(motionSculptTake(_:));
 // 0.4.6: repetir o vídeo além do fim da fonte (bit 9 do timeFlags).
 - (BOOL)setLayerMediaLoop:(long long)layerId on:(BOOL)on NS_SWIFT_NAME(setLayerMediaLoop(_:on:));
 // 0.4.6: texto dinâmico (Engine::set_text_dynamic) — {ligado, de, até, casas, separador, curva}.
@@ -1277,6 +1295,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSString*)autoEdit:(long long)layer request:(NSString*)request;
 /// Etapa × 100 + porcentagem (1000 = pronto); `cancel` pede para parar.
 - (int)autoEditProgress:(BOOL)cancel;
+/// Área Deep Light analisa uma mídia ou o quadro da composição (layer = 0).
+- (NSString*)areaDeepLight:(long long)layer request:(NSString*)request;
+- (int)areaDeepLightProgress:(BOOL)cancel;
 - (NSString*)captionTracks;
 - (NSString*)saveCaptionBundle:(long long)layer name:(NSString*)name;
 - (BOOL)applyCaptionBundle:(long long)layer data:(NSString*)data;
@@ -1526,6 +1547,7 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSArray<NSNumber*>*)modelAnimation:(long long)layerId;
 /// v76: posição do modelo — 0 assentar no chão, 1 centralizar, 2 ajustar à tela (um passo de desfazer).
 - (BOOL)placeModelLayer:(long long)layerId mode:(uint32_t)mode;
+- (BOOL)resetLayerPosition:(long long)layerId;
 /// v76: emissão do material no cabeçote {R, G, B lineares, força}; `UInt32.max` = o modelo inteiro.
 - (NSArray<NSNumber*>*)materialEmission:(long long)layerId material:(uint32_t)material;
 /// Visual do modelo inteiro: 0 Original, 1 Plástico, 2 Fosco, 3 Metal, 4 Cromo, 5 Ouro, 6 Vidro, 7 Neon (v76).

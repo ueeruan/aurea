@@ -312,7 +312,7 @@ u32 Engine::query_group_layers(u64 groupLayerId, bridge::LayerRow* out, u32 capa
 Status Engine::set_group_layer_ranges(u64 groupLayerId, const u64* layerIds, const i64* starts,
                                       const i64* ends, u32 count) noexcept {
     constexpr i64 limit = i64{1} << 31;
-    if (!layerIds || !starts || !ends || count == 0 || count > 4096)
+    if (!layerIds || !starts || !ends || count == 0 || count > kMaxLayerCount)
         return Status{Errc::InvalidArgument, "faixas invalidas"};
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();

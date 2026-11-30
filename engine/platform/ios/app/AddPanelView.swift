@@ -403,6 +403,7 @@ private struct ElementGridView: View {
     @EnvironmentObject private var shell: ShellPresentation
     let close: () -> Void
     @State private var projects = false
+    @State private var transitions = false
 
     var body: some View {
         if projects {
@@ -416,6 +417,10 @@ private struct ElementGridView: View {
                     model.addEmptyGroup(AureaText.t("om_add_empty_group")); close()
                 },
                 ObjectCell(label: AureaText.t("om_add_element_project"), tag: "add.element.project", glyph: CupertinoGlyph.SquareStack3dUp) { projects = true },
+                ObjectCell(label: AureaText.t("ae_transitions"), tag: "add.element.transitions", glyph: CupertinoGlyph.ArrowLeftRightSquare) {
+                    if model.status.playing != 0 { model.pause() }
+                    transitions = true
+                },
                 // Extras do AUREA.
                 ObjectCell(label: AureaText.t("particular_title"), tag: "add.element.particles", glyph: CupertinoGlyph.Sparkles, tint: ShellColors.text3D) {
                     close(); model.addParticles(20)   // 20 = Particular (preset Padrão)
@@ -436,6 +441,12 @@ private struct ElementGridView: View {
                     shell.addCategory = 7
                 },
             ], close: close))
+            .fullScreenCover(isPresented: $transitions) {
+                CutTransitionLibraryView(onDismiss: { transitions = false }, onApply: {
+                    transitions = false
+                    close()
+                }).environmentObject(model)
+            }
         }
     }
 }
@@ -540,6 +551,7 @@ private struct Model3DGridView: View {
     @EnvironmentObject private var shell: ShellPresentation
     let close: () -> Void
     @State private var shapes = false
+    @State private var library = false
     @State private var choosingImage3D = false
     @State private var pickingImage3D = false
 
@@ -553,6 +565,8 @@ private struct Model3DGridView: View {
             }, footer: AureaText.t("shape3d_hint"))
         } else {
             ObjectGridView(cells: [
+                ObjectCell(label: AureaText.t("model_library_3d"), tag: "add.model3d.library", glyph: CupertinoGlyph.Cube,
+                           tint: AureaColors.accent) { library = true },
                 ObjectCell(label: AureaText.t("shape3d_title"), tag: "add.model3d.shapes", icon: AnyView(Shape3DGlyph(kind: 0))) { shapes = true },
                 ObjectCell(label: AureaText.t("sh_add_model_3d"), tag: "add.model3d.file", glyph: CupertinoGlyph.Cube, tint: AureaColors.accent) {
                     omegaRequestPicker(model, shell, .model)
@@ -560,6 +574,11 @@ private struct Model3DGridView: View {
                 ObjectCell(label: AureaText.t("sh_add_text_3d"), tag: "add.model3d.text", glyph: ShellGlyph.TextformatAlt, tint: ShellColors.text3D,
                            locked: Text3DGate.locked()) {
                     _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25); close()
+                },
+                ObjectCell(label: AureaText.t("t3d_helix_add"), tag: "add.model3d.helicalText",
+                           glyph: ShellGlyph.TextformatAlt, tint: ShellColors.text3D, locked: Text3DGate.locked()) {
+                    _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25, helical: true)
+                    close()
                 },
                 // 0.4.1: Reflective Floor — o chão polido que espelha tudo o que é 3D, num toque. Par do Android.
                 // PNG para 3D: o alfa da imagem vira a silhueta do objeto. Par do Android.
@@ -576,6 +595,13 @@ private struct Model3DGridView: View {
                 ObjectCell(label: AureaText.t("shape3d_cloud"), tag: "add.model3d.cloud",
                            icon: AnyView(Shape3DGlyph(kind: Shape3DState.cloud))) { model.addShape3D(kind: Shape3DState.cloud); close() },
             ], footer: AureaText.t("sh_add_model_3d_hint"), warning: AureaText.t("model3d_risk_warning"))
+            .fullScreenCover(isPresented: $library) {
+                ModelLibraryView(actionKey: "model_shop_insert", onUse: { url, name in
+                    library = false
+                    model.importModelFiles(urls: [url], displayName: name)
+                    close()
+                }, onClose: { library = false })
+            }
             // O seletor de Fotos não abre o app Arquivos, onde costuma estar o PNG sem fundo.
             .confirmationDialog(AureaText.t("image3d_add"), isPresented: $choosingImage3D, titleVisibility: .visible) {
                 Button(AureaText.t("image3d_from_photos")) { pickingImage3D = true }

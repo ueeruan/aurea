@@ -39,6 +39,7 @@ vec4 originalSample(ivec2 pixel) {
 
 void main() {
     int stage = int(p.raster.w + 0.5);
+    float intensity = clamp(setting(35) * 0.01, 0.0, 1.0);
     if (stage == 6 || stage == 7) {
         vec2 axis = stage == 6 ? vec2(1.0 / p.raster.x, 0.0) : vec2(0.0, 1.0 / p.raster.y);
         float sigma = max(setting(34) * 0.4, 0.01);
@@ -51,6 +52,7 @@ void main() {
             weightSum += weight;
         }
         o_color = sum / max(weightSum, 1e-6);
+        if (stage == 7 && intensity < 1.0) o_color = mix(texture(u_original, v_uv), o_color, intensity);
         return;
     }
     if (stage == 0) {
@@ -70,7 +72,9 @@ void main() {
         return;
     }
     ivec2 pixel = ivec2(gl_FragCoord.xy);
-    vec4 center = signalSample(pixel);
+    // The final target uses the input's texture density, which may differ
+    // from the logical-resolution raster (a scaled Copy Background window).
+    vec4 center = stage == 4 ? texture(u_source, v_uv) : signalSample(pixel);
     if (stage == 2) {
         vec2 iq = (pixel.x & 1) == 0 ? evenChroma(pixel.x, pixel.y)
             : floor((evenChroma(pixel.x - 1, pixel.y) + evenChroma(pixel.x + 1, pixel.y)) * 0.5);
@@ -99,6 +103,7 @@ void main() {
         return;
     }
     vec3 rgb = clamp(trunc(signalToRgb(center.rgb) / 256.0), 0.0, 255.0) / 255.0;
-    float alpha = texture(u_original, v_uv).a;
-    o_color = vec4(rgb * alpha, alpha);
+    vec4 original = texture(u_original, v_uv);
+    o_color = vec4(rgb * original.a, original.a);
+    if (setting(34) <= 0.001 && intensity < 1.0) o_color = mix(original, o_color, intensity);
 }

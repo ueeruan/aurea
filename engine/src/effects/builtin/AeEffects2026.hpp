@@ -41,6 +41,28 @@ inline f32 en(const EffectEval& e, u32 i, u32 count) noexcept {
 }
 inline f32 flag(bool b) noexcept { return b ? 1.0f : 0.0f; }
 
+inline u64 depth_layer_ref(const EffectEval& e, u32 param) noexcept {
+    return param < e.count ? e.value(param).ref : 0;
+}
+
+inline PassTexture bind_depth_texture(EffectBuildContext& ctx, const EffectEval& e, AeUniforms& u,
+                                      u64 linked, bool invert) noexcept {
+    if (linked) {
+        const auto* map = ctx.layer_input(linked, true);
+        if (!map) return {};
+        u.p[8] = Vec4{invert ? 3.0f : 2.0f, 0, 0, 1};
+        return {map->texture, {}, CommonSampler::LinearClamp};
+    }
+    if (!e.aux.valid()) return {};
+    u.p[8] = Vec4{1.0f, 0.0f, e.auxInfo.x, e.auxInfo.y};
+    if (e.auxMapX.w > 0.0f && e.auxMapY.w > 0.0f) {
+        u.p[8].y = 1.0f;
+        u.p[9] = Vec4{e.auxMapX.x, e.auxMapX.y, e.auxMapY.x, e.auxMapY.y};
+        u.p[10] = Vec4{e.auxMapX.w, e.auxMapY.w, e.auxMapX.z, e.auxMapY.z};
+    }
+    return {{}, e.aux, CommonSampler::LinearClamp};
+}
+
 /// Tamanho natural da camada (px); sem posicionamento, a região da entrada.
 inline Vec2 natural_size(const EffectEval& e, const LayerImage& input) noexcept {
     if (e.placement && e.placement->layerWidth && e.placement->layerHeight) {

@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.1.0 (2236)\n• Auto Caption Star kini di bilah bawah, dengan gaya, preset, dan konversi subtitle menjadi lapisan yang dapat diedit.\n• Aurea Enhance mengurangi noise dan artefak kompresi. Studio Tampilan mengimpor preset warna After Effects yang kompatibel dalam format .ffx.\n• Camera Tracker dan Motion Tracker memiliki panel sendiri. Antarmuka Rotobrush diperbarui.\n• Tujuh model 3D yang dapat diedit, Jarak 3D yang dapat dianimasikan, dan Hujan Uang 3D.\n• Twitch dan Teks 3D gratis. Efek baru PsykoBlobs dan PsykoStripes.\n• Feed komunitas dengan foto, video, balasan, notifikasi, dan proyek yang dapat diunduh.\n• Zoom di Komposisi mempertahankan frame saat ini. Saat magnet mati, menghapus klip tidak menggeser klip lainnya.\n• Nama lapisan teks mengikuti isinya. Optimalisasi timeline dan perbaikan pencahayaan awan 3D.</string>
+    <string name="motion_release_body">Aurea 1.1.1 (2237)\n• AAC 256 kbps dan audio ekspor yang lebih akurat saat kecepatan diubah.\n• Pratinjau Time Remap lebih stabil saat interpolasi.\n• Pemulihan memori ekspor dan penyesuaian kompatibilitas Mac dan iOS 16.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

@@ -266,6 +266,8 @@ AUREA_TEST(AeImport, TableMatchesRegistry) {
     AUREA_CHECK(ae::table_size() >= 90);
     AUREA_CHECK(std::strcmp(ae::aurea_effect_for("ADBE Gaussian Blur 2"), "aurea.blur.gaussian") == 0);
     AUREA_CHECK(ae::aurea_effect_for("ADBE Calculations") == nullptr);
+    const char* roto = ae::aurea_effect_for("ADBE Rotobrush");
+    AUREA_CHECK(roto && std::strcmp(roto, effect_keys::kRotobrush) == 0);
 }
 
 // =============================================================================

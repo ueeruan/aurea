@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <optional>
 #include <set>
 
@@ -126,7 +127,58 @@ void center_caption_layer(Layer& layer) {
     }
 }
 
-std::vector<Layer> caption_layers(const Layer& track, u32 shortSide) {
+bool bake_caption_motion(Layer& layer, const text::CaptionSegment& block, text::CaptionMotion motion, f64 fps) {
+    if (motion == text::CaptionMotion::None || block.end - block.start < 4) return true;
+    if (layer.transform.rotation != Vec3{} || layer.transform.skewX != 0.0f || layer.transform.skewY != 0.0f ||
+        !layer.positionTangents.empty() || !layer.layerAnimators.empty() ||
+        layer.tracks.find(TrackProperty::RotationX) || layer.tracks.find(TrackProperty::RotationY) ||
+        layer.tracks.find(TrackProperty::RotationZ) || layer.tracks.find(TrackProperty::SkewX) ||
+        layer.tracks.find(TrackProperty::SkewY)) return false;
+    constexpr TrackProperty properties[]{TrackProperty::PositionX, TrackProperty::PositionY, TrackProperty::ScaleX,
+                                         TrackProperty::ScaleY, TrackProperty::Opacity};
+    const Transform& authored = layer.transform;
+    f32 base[]{authored.position.x, authored.position.y, authored.scale.x, authored.scale.y, authored.opacity};
+    for (usize i = 0; i < std::size(properties); ++i) {
+        const auto* track = layer.tracks.find(properties[i]);
+        if (!track) continue;
+        if (track->has_expression()) return false;
+        const auto next = std::upper_bound(track->keys.begin(), track->keys.end(), block.start,
+            [](i64 frame, const Keyframe& key) { return frame < key.time.value; });
+        if (next != track->keys.end() && next->time.value < block.end) return false;
+        if (next != track->keys.end() && next != track->keys.begin() && std::prev(next)->interp != Interpolation::Hold) return false;
+        base[i] = track->value_or(FrameIndex{block.start}, base[i]);
+    }
+    const auto& spec = text::caption_motion_spec(motion);
+    const i64 span = block.end - block.start;
+    const i64 entry = std::min(span - 1, static_cast<i64>(std::ceil(fps * spec.enterMs * .001)));
+    const i64 exit = std::min(span - 1, static_cast<i64>(std::ceil(fps * spec.exitMs * .001)));
+    std::vector<i64> sampleFrames;
+    for (i64 i = 0; i <= entry; ++i) sampleFrames.push_back(block.start + i);
+    for (i64 i = exit; i >= 0; --i) if (block.end - 1 - i > sampleFrames.back()) sampleFrames.push_back(block.end - 1 - i);
+    std::vector<text::CaptionMotionState> samples;
+    samples.reserve(sampleFrames.size());
+    for (i64 frame : sampleFrames) samples.push_back(text::evaluate_caption_motion(motion, block.start, block.end, frame, fps));
+    for (usize i = 0; i < std::size(properties); ++i) {
+        const auto value = [&](const text::CaptionMotionState& sample) {
+            switch (i) {
+                case 0: return base[i] + sample.offsetEm.x * layer.text.size * base[2];
+                case 1: return base[i] + sample.offsetEm.y * layer.text.size * base[3];
+                case 2: return base[i] * sample.scale.x;
+                case 3: return base[i] * sample.scale.y;
+                default: return base[i] * sample.opacity;
+            }
+        };
+        if (std::none_of(samples.begin(), samples.end(), [&](const auto& sample) { return value(sample) != base[i]; })) continue;
+        Track& keys = layer.tracks.get_or_create(properties[i]);
+        for (usize j = 0; j < samples.size(); ++j) {
+            const u32 index = keys.set(FrameIndex{sampleFrames[j]}, value(samples[j]), Interpolation::Linear);
+            keys.keys[index].interp = Interpolation::Linear;
+        }
+    }
+    return true;
+}
+
+std::vector<Layer> caption_layers(const Layer& track, u32 shortSide, f64 fps) {
     Layer base = track;
     base.captions = {};
     base.captionOptions = {};
@@ -145,7 +197,9 @@ std::vector<Layer> caption_layers(const Layer& track, u32 shortSide) {
         layer.offset = track.local_time(start);
         layer.start = start;
         layer.end = end;
-        text::resolve_caption_block(track.captionOptions, block, shortSide, layer.text, layer.tracks);
+        text::resolve_caption_block(track.captionOptions, block, shortSide, layer.text, layer.tracks, fps);
+        const auto motion = block.look ? block.look->motion : track.captionOptions.motion;
+        if (!bake_caption_motion(layer, block, motion, fps)) layer.captionOptions.motion = motion;
         constexpr usize nameLimit = 72;
         usize length = std::min(block.text.size(), nameLimit);
         while (length < block.text.size() && (static_cast<u8>(block.text[length]) & 0xC0) == 0x80) --length;
@@ -299,7 +353,7 @@ bool Engine::edit_caption_track(u64 layerId, const std::string& command) noexcep
         };
         const usize count = static_cast<usize>(std::count_if(layer->captions.begin(), layer->captions.end(), visible));
         if (!count || count > kMaxLayerCount - comp->layers().count() + 1) return false;
-        auto layers = caption_layers(*layer, std::min(comp->width(), comp->height()));
+        auto layers = caption_layers(*layer, std::min(comp->width(), comp->height()), comp->fps());
 
         u32 lastTrack = 0;
         for (const LayerId current : comp->order().raw())

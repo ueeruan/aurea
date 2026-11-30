@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_guide_download_zip">Download plugin kit (.zip)</string>
+    <string name="plugin_guide_download_detail">Extract the ZIP to access the guides and install the .aureaplugin examples.</string>
+    <string name="plugin_guide_download_saving">Saving the ZIP package…</string>
+    <string name="plugin_guide_download_saved">ZIP package saved.</string>
+    <string name="plugin_guide_download_failed">Couldn’t save the ZIP package.</string>
+</resources>

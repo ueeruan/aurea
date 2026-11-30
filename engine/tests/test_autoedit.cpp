@@ -398,13 +398,37 @@ AUREA_TEST(AutoEdit, ColorTestAndCaptionsAvoidFaces) {
     AUREA_CHECK(!aed::already_graded({}));
     // Rosto embaixo (0,55..0,80) num 9:16: a legenda sobe para fora dele e fica na área segura.
     std::vector<aed::Face> faces = {{1.0, 0.3f, 0.55f, 0.4f, 0.25f}, {3.0, 0.3f, 0.55f, 0.4f, 0.25f}};
-    const auto ys = aed::caption_positions({{{0.5, 1.5}, 0}, {{1.6, 2.8}, 0}, {{6.0, 7.0}, 1}}, faces, 0.78f, 0.08f, true);
-    AUREA_CHECK_EQ(ys.size(), 3u);
-    if (ys.size() == 3) {
-        AUREA_CHECK(ys[0] + 0.04f <= 0.53f + 1e-5f && ys[0] - 0.04f >= 0.14f - 1e-5f);
-        AUREA_CHECK(ys[0] == ys[1]);              // estável no mesmo trecho
-        AUREA_CHECK(near(ys[2], 0.70 - 0.04, 1e-5));   // sem rosto: o padrão preso na área segura
+    const auto placements = aed::plan_caption_placement(
+        {{{0.5, 1.5}, 0, 0.6f, 0.08f}, {{1.6, 2.8}, 0, 0.6f, 0.08f}, {{6.0, 7.0}, 1, 0.6f, 0.08f},
+         {{10.0, 11.0}, 2, 1.0f, 0.08f}}, faces, 0.78f, true);
+    AUREA_CHECK_EQ(placements.size(), 4u);
+    if (placements.size() == 4) {
+        const f32 y = placements[0].y;
+        AUREA_CHECK(placements[0].visible && y + 0.04f <= 0.525f + 1e-5f && y - 0.04f >= 0.14f - 1e-5f);
+        AUREA_CHECK(y == placements[1].y); // no mesmo trecho, preserva enquanto não esbarra no rosto
+        AUREA_CHECK(near(placements[2].y, 0.70 - 0.04, 1e-5));
+        AUREA_CHECK(placements[3].visible && near(placements[3].scale, 0.84, 1e-5)); // caixa larga também fica dentro
     }
+    // Com um rosto embaixo e espaço na lateral, a posição foge do rosto ao
+    // invés de usar texto por cima da testa.
+    const auto sidestep = aed::plan_caption_placement({{{0.0, 1.0}, 0, 0.2f, 0.12f}},
+        {{0.4, 0.42f, 0.24f, 0.44f, 0.6f}}, 0.64f, true);
+    AUREA_CHECK(sidestep[0].visible && sidestep[0].x + 0.1f <= 0.395f + 1e-5f);
+    const auto noRoom = aed::plan_caption_placement({{{0.0, 1.0}, 0, 0.3f, 0.12f}},
+        {{0.4, 0.0f, 0.0f, 1.0f, 1.0f}}, 0.64f, true);
+    AUREA_CHECK(!noRoom[0].visible);
+}
+
+AUREA_TEST(AutoEdit, CaptionPlacementAmongManyFaceDetections) {
+    std::vector<aed::Face> faces;
+    for (u32 sample = 0; sample < 96; ++sample) {
+        for (u32 person = 0; person < 8; ++person) {
+            faces.push_back({sample * 0.01, person * 0.12f, 0.36f + sample * 0.001f, 0.22f, 0.46f});
+        }
+    }
+    const auto placements = aed::plan_caption_placement({{{0.0, 1.0}, 0, 0.20f, 0.12f}}, faces, 0.64f, true);
+    AUREA_CHECK(placements[0].visible && placements[0].scale == 1.0f);
+    AUREA_CHECK(near(placements[0].x, 0.5, 1e-5) && near(placements[0].y, 0.275, 2e-5));
 }
 
 // --- Edição inteira num clipe falado sintético -----------------------------------
@@ -517,7 +541,8 @@ std::vector<aed::Word> talk_transcript() {
 
 std::string request_json(const std::vector<aed::Word>& words, const std::string& music) {
     json::Writer w;
-    w.begin_object().key("options").begin_object().key("intensity").value(1).key("recording").value(0)
+    w.begin_object().key("captionPreset").value("classic").key("openInEditMode").value(true);
+    w.key("options").begin_object().key("intensity").value(1).key("recording").value(0)
      .key("language").value("pt").end_object();
     w.key("words").begin_array();
     for (const auto& x : words) w.begin_object().key("text").value(x.text).key("start").value(x.start).key("end").value(x.end).end_object();
@@ -582,6 +607,8 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
         out.report = engine.auto_edit(*id, request_json(words, music));
         AUREA_CHECK(json::parse(out.report, out.value));
         AUREA_CHECK(flag(field(out.value, "ok"), false));
+        const auto* preset = field(out.value, "captionPreset");
+        AUREA_CHECK(preset && preset->is_string() && preset->string == "classic");
         std::printf("    %s\n", out.report.c_str());
         comp = engine.project()->timeline().composition(engine.project()->timeline().current());
         // A camada nova mostra a composição nova; a original continua igual (só desligada e muda).
@@ -599,6 +626,7 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
         const Composition* child = engine.project()->timeline().composition(group->nested.composition);
         AUREA_CHECK(child != nullptr);
         if (!child) return;
+        AUREA_CHECK(child->edit_mode());
         out.after = child->duration().value;
         AUREA_CHECK(out.after < out.before);
         AUREA_CHECK_EQ(group->end.value - group->start.value, out.after);
@@ -611,6 +639,7 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
                 const Track* sx = l->tracks.find(TrackProperty::ScaleX);
                 if (sx && sx->keys.size() >= 2) ++zoomed;
                 AUREA_CHECK(l->muted);
+                AUREA_CHECK(l->magneticTrack && l->trackId != 0);
             }
             if (l->kind == LayerKind::Audio && l->name.rfind("Som: ", 0) == 0) ++sfx;
             if (l->kind == LayerKind::Audio && l->name == "Trilha teste") {
@@ -624,7 +653,12 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
                 AUREA_CHECK(!l->effects.empty());   // passa-alta 70 Hz
             }
             if (l->kind == LayerKind::Shape && l->name == "Flash") ++flashes;
-            if (l->kind == LayerKind::Text && !l->captions.empty()) captions += static_cast<u32>(l->captions.size());
+            if (l->kind == LayerKind::Text && !l->captions.empty()) {
+                captions += static_cast<u32>(l->captions.size());
+                AUREA_CHECK_EQ(l->captionOptions.style, 0u);
+                AUREA_CHECK(text::valid_caption_track(l->captions) && !l->text.animators.empty());
+                AUREA_CHECK(l->transform.position.y <= child->height() * 0.70f);
+            }
         }
         std::printf("    %u pedacos (%u com zoom), %u vozes, %u sons, %u musica, %u flashes, %u legendas; %lld -> %lld quadros\n",
                     videos, zoomed, voices, sfx, musicLayers, flashes, captions,

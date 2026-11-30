@@ -451,7 +451,7 @@ private fun AdjustPanel(flow: HyperFlow) {
     val muted = AureaType.of(12f, color = AureaColors.Muted)
     Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(AureaColors.Surface).padding(14.dp)) {
         val enchance = r.upscaleMode == HyperUpscaleMode.Enchance
-        val factors = if (enchance) listOf(1, 2) else HyperRecipe.UpscaleFactors
+        val factors = if (enchance) listOf(1, 0, 2) else HyperRecipe.UpscaleFactors
         Section(if (enchance) R.string.hyper_preset_enchance else R.string.hyper_adjust_upscale)
         ChipRow(factors.map { when (it) {
             0 -> stringResource(R.string.hyper_detail_same_size)
@@ -464,7 +464,7 @@ private fun AdjustPanel(flow: HyperFlow) {
             ChipRow(listOf(stringResource(R.string.hyper_mode_general), stringResource(R.string.hyper_mode_anime),
                 stringResource(R.string.hyper_preset_enchance)), r.upscaleMode.ordinal, "hyper.ajuste.modo", scrollable = true) {
                 val mode = HyperUpscaleMode.entries[it]
-                flow.edit(r.copy(upscaleMode = mode, upscale = if (mode == HyperUpscaleMode.Enchance) 2 else r.upscale))
+                flow.edit(r.copy(upscaleMode = mode, upscale = if (mode == HyperUpscaleMode.Enchance && r.upscale != 0) 2 else r.upscale))
             }
         }
         Section(R.string.hyper_adjust_clean)

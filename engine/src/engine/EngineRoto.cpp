@@ -67,7 +67,7 @@ i64 roto_source_frame(const Project& project, const Composition& comp, const Lay
 
 } // namespace
 
-bool Engine::roto_add_stroke(u64 layerId, u32 effectId, bool background, f32 radius, const f32* xy, u32 count, bool click) noexcept try {
+bool Engine::roto_add_stroke(u64 layerId, u32 effectId, bool background, f32 radius, const f32* xy, u32 count, bool click, bool refine) noexcept try {
     if (!xy || count == 0 || !(radius > 0.0f) || !std::isfinite(radius)) return false;
     std::lock_guard<std::mutex> rl(renderMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
@@ -109,6 +109,7 @@ bool Engine::roto_add_stroke(u64 layerId, u32 effectId, bool background, f32 rad
     ai::RotoStroke stroke;
     stroke.background = background;
     stroke.click = click;
+    stroke.refine = refine;
     stroke.frame = roto_source_frame(*project_, *comp, *l, t);
     // Pontos com um passo mínimo de ½ raio: o rasterizador preenche entre os
     // pontos, e com ¼ o teto do canal (4000 pontos) acabava em ~20 traços.
@@ -145,7 +146,8 @@ bool Engine::roto_add_stroke(u64 layerId, u32 effectId, bool background, f32 rad
     for (const auto& s : strokes) total += s.points.size();
     if (total > ai::kRotoMaxPoints || strokes.size() >= 4000) return false;   // teto do formato
     history_.before_mutation(*comp, project_->timeline().current(),
-                             click ? (background ? "clique de fundo" : "clique de objeto") : background ? "traço de fundo" : "traço de objeto");
+                             refine ? "refinar borda" : click ? (background ? "clique de fundo" : "clique de objeto")
+                                    : background ? "traço de fundo" : "traço de objeto");
     bump_model_revision_locked();
     strokes.push_back(std::move(stroke));
     ai::roto_encode(strokes, *curve);
@@ -212,7 +214,7 @@ bool Engine::roto_stroke_info(u64 layerId, u32 effectId, u32* out3) noexcept {
     return true;
 }
 
-bool Engine::roto_propagate(u64 layerId, u32 effectId) noexcept {
+bool Engine::roto_propagate(u64 layerId, u32 effectId, bool freeze) noexcept {
     // Ordem dos locks do render (render → modelo): o serviço é do renderer.
     std::lock_guard<std::mutex> rl(renderMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
@@ -221,7 +223,7 @@ bool Engine::roto_propagate(u64 layerId, u32 effectId) noexcept {
     Layer* l = nullptr;
     const EffectInstance* e = roto_instance(comp, layerId, effectId, l);
     if (!e) return false;
-    const bool ok = renderer_.roto_propagate(*project_, *comp, *l, *e, &media_);
+    const bool ok = renderer_.roto_propagate(*project_, *comp, *l, *e, &media_, false, freeze);
     request_render();
     return ok;
 }
@@ -268,7 +270,7 @@ bool Engine::roto_set_view(u64 layerId, u32 effectId, u32 mode) noexcept {
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = nullptr;
     EffectInstance* e = roto_instance(comp, layerId, effectId, l);
-    if (mode > 3 || (!e && mode < 3)) return false;
+    if (mode > 5 || (!e && mode != 3)) return false;
     renderer_.set_cutout_view(comp, l, e, e ? project_->asset(l->source) : nullptr, mode);
     request_render();
     return true;

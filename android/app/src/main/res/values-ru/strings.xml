@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Русский. -->
 <resources>
+    <string name="settings_plugin_guide">Руководство по плагинам 3.1</string>
+    <string name="settings_plugin_guide_note">Манифесты, шейдеры и примеры</string>
 
     <string name="common_ok">Понятно</string>
     <string name="common_cancel">Отмена</string>
@@ -3027,8 +3029,8 @@
     <string name="la_affected_all">Все ниже</string>
     <string name="la_affected_below">Только нижний</string>
     <string name="la_affected_hint">Группа прямо под ним считается одним слоем: коррекция действует только на неё.</string>
-    <string name="la_group_camera">Камера видит группу</string>
-    <string name="la_group_camera_hint">Внешняя камера видит 3D-слои внутри группы</string>
+    <string name="la_group_camera">Сохранить 3D</string>
+    <string name="la_group_camera_hint">Слои группы используют камеру этой композиции.</string>
     <string name="la_accepts_lights">Принимает свет</string>
     <string name="la_accepts_lights_hint">Источники света сцены освещают этот слой в 3D-пространстве</string>
     <string name="la_add_to_group">Добавить в группу</string>
@@ -3589,6 +3591,13 @@
     <string name="roto_view_label">Вид</string>
     <string name="roto_view_final">Итог</string>
     <string name="roto_view_overlay">Наложение</string>
+    <string name="roto_refine_local">Уточнить край</string>
+    <string name="roto_view_xray">Рентген</string>
+    <string name="roto_view_boundary">Граница альфа</string>
+    <string name="roto_freeze">Заморозить маску</string>
+    <string name="roto_freeze_failed">Чтобы заморозить маску, сохраните проект и освободите место.</string>
+    <string name="roto_temporal_tracking">Отслеживание с памятью</string>
+    <string name="roto_matte_motion_blur">Размытие движения маски</string>
     <string name="roto_view_mask">Маска</string>
     <string name="roto_propagate_count">Распространить на клип (%1$d кадров)</string>
     <string name="fxl_roto_contrast">Контраст</string>
@@ -5847,4 +5856,23 @@
     <string name="editor_parent_link_failed">Не удалось привязать слои к выбранному родительскому слою.</string>
     <string name="mask_use_layer">Использовать слой как маску</string>
     <string name="mask_hexagon">Шестиугольник</string>
+    <string name="fxl_rim_intensity">Интенсивность контрового света</string>
+    <string name="fxl_rim_direction">Направление контрового света</string>
+    <string name="fxl_rim_elevation">Высота контрового света</string>
+    <string name="fxl_rim_softness">Мягкость контрового света</string>
+    <string name="fxl_side_light_intensity">Интенсивность бокового света</string>
+    <string name="fxl_side_light_direction">Направление бокового света</string>
+    <string name="fxl_side_light_elevation">Высота бокового света</string>
+    <string name="fxl_side_light_softness">Мягкость бокового света</string>
+    <string name="fxl_side_light_color">Цвет бокового света</string>
+    <string name="fxl_rim_color_2">Цвет контрового света</string>
+    <string name="t3d_helix_add">Трубчатая спираль</string>
+    <string name="t3d_helix_layout">Спираль</string>
+    <string name="t3d_helix_radius">Радиус спирали</string>
+    <string name="t3d_helix_turns">Витки</string>
+    <string name="t3d_helix_pitch">Подъём за виток</string>
+    <string name="t3d_helix_phase">Начальный угол</string>
+    <string name="t3d_tube_style">Трубчатый контур</string>
+    <string name="t3d_tube_radius">Радиус трубки</string>
+    <string name="t3d_helix_hint">Радиус и подъём за виток измеряются в высотах буквы. Отрицательный подъём меняет направление.</string>
 </resources>

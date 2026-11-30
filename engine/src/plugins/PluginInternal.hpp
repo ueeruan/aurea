@@ -115,8 +115,15 @@ using PluginImages = std::vector<std::shared_ptr<const PluginImage>>;
 /// Samplers que o formato 3 acrescenta depois das entradas e das texturas do pacote.
 [[nodiscard]] inline u32 extra_samplers(const Manifest& m) noexcept {
     u32 n = (m.history ? 1u : 0u) + (m.audio ? 1u : 0u) + (m.textureParameters ? 1u : 0u);
+    if (m.sceneDepth != SceneDepthResolution::None) ++n;
     for (const ParamDecl& p : m.params) n += p.kind == ParamKind::LayerImage;
     return n;
+}
+
+[[nodiscard]] inline u32 shader_param_limit(const Manifest& m) noexcept {
+    if (m.textureParameters) return kMaxTextureParamSlots;
+    if (!m.scene3d) return kMaxShaderParams;
+    return kMaxShader3dParams - (m.sceneDepth == SceneDepthResolution::None ? 0u : kSceneDepthUniformSlots);
 }
 
 /// O efeito de um plugin "shader": um `ShaderId` dinâmico por passe.

@@ -719,7 +719,7 @@ struct PresetsPanel: View {
     /// 0.3.4 presets: o título "Presets" mora na barra da seção (TopBarView); o
     /// cabeçalho próprio só fica onde ela não existe (Edição e Cena), como o
     /// `alwaysHeader` do Android.
-    private var ownHeader: Bool { model.sceneEditor || model.uiMode == AureaUiMode.edit }
+    private var ownHeader: Bool { model.sceneEditor || model.usesEditingWorkspace }
 
     var body: some View {
         VStack(spacing: 0) {

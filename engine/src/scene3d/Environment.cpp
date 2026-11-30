@@ -594,8 +594,10 @@ u16 float_to_half(f32 v) noexcept {
         return static_cast<u16>(sign | ((mant + 0x1000u) >> 13));
     }
     if (exp >= 31) return static_cast<u16>(sign | 0x7BFFu);   // satura no maior finito (sem Inf no ambiente)
-    const u32 h = sign | (static_cast<u32>(exp) << 10) | ((mant + 0x1000u) >> 13);
-    return static_cast<u16>(h > (sign | 0x7BFFu) ? (sign | 0x7BFFu) : h);
+    // Rounding the mantissa can carry one into the exponent. OR would
+    // lose that carry for odd exponents and create dark texels in depth maps.
+    const u32 magnitude = (static_cast<u32>(exp) << 10) + ((mant + 0x1000u) >> 13);
+    return static_cast<u16>(sign | std::min(magnitude, 0x7BFFu));
 }
 
 f32 half_to_float(u16 h) noexcept {

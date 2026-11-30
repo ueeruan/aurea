@@ -106,6 +106,72 @@ AUREA_TEST(Text3D, FontAndLetterAnimationSurviveRecipeRoundTrip) {
     AUREA_CHECK(text3d_font(read) != nullptr);
 }
 
+AUREA_TEST(Text3D, HelixAndTubeAreEditableAndPersistInTheRecipe) {
+    const auto font = text::default_font();
+    AUREA_CHECK(font != nullptr);
+    if (!font) return;
+
+    Text3DSpec flat;
+    flat.content = "AURÉA\nLuz";
+    Text3DSpec helix = flat;
+    helix.helix = true;
+    helix.helixRadius = 2.6f;
+    helix.helixTurns = 1.5f;
+    helix.helixPitch = 1.2f;
+    helix.helixPhase = 23.f;
+    helix.tubular = true;
+    helix.tubeRadius = .058f;
+    Text3DSpec reopened;
+    AUREA_CHECK(decode_text3d(encode_text3d(helix), reopened));
+    AUREA_CHECK_EQ(reopened.content, flat.content);
+    AUREA_CHECK(reopened.helix && reopened.tubular);
+    AUREA_CHECK_NEAR(reopened.helixRadius, 2.6f, 1e-5);
+    AUREA_CHECK_NEAR(reopened.helixTurns, 1.5f, 1e-5);
+    AUREA_CHECK_NEAR(reopened.helixPitch, 1.2f, 1e-5);
+    AUREA_CHECK_NEAR(reopened.helixPhase, 23.f, 1e-5);
+    AUREA_CHECK_NEAR(reopened.tubeRadius, .058f, 1e-5);
+    AUREA_CHECK(text3d_geometry_key(*font, flat) != text3d_geometry_key(*font, helix));
+
+    auto merged = build_text3d(*font, helix);
+    auto saved = build_text3d(*font, reopened);
+    AUREA_CHECK(merged.ok() && saved.ok());
+    if (!merged.ok() || !saved.ok()) return;
+    AUREA_CHECK_EQ(merged.asset->nodes.size(), usize{1});
+    AUREA_CHECK_EQ(merged.asset->meshes[0].primitives.size(), usize{1});
+    AUREA_CHECK(merged.asset->bounds.extent().z > 1.6f);
+    AUREA_CHECK(merged.asset->bounds.extent().y > 4.0f);
+    AUREA_CHECK_NEAR(saved.asset->bounds.extent().z, merged.asset->bounds.extent().z, 1e-5);
+
+    helix.separateGlyphs = true;
+    auto split = build_text3d(*font, helix);
+    AUREA_CHECK(split.ok());
+    if (!split.ok()) return;
+    AUREA_CHECK(split.asset->textGlyphLayout);
+    AUREA_CHECK_EQ(split.asset->nodes.size(), usize{8});
+    const Vec3 start = split.asset->meshes.front().bounds.center();
+    const Vec3 end = split.asset->meshes.back().bounds.center();
+    AUREA_CHECK_NEAR(end.z - start.z, 1.8f, .15f);
+    AUREA_CHECK_NEAR(split.asset->bounds.extent().y, merged.asset->bounds.extent().y, 1e-5);
+
+    reopened.helix = false;
+    auto tubularOnly = build_text3d(*font, reopened);
+    AUREA_CHECK(tubularOnly.ok());
+    if (!tubularOnly.ok()) return;
+    AUREA_CHECK_NEAR(tubularOnly.asset->bounds.extent().z, .116f, 1e-5);
+    const auto& tube = tubularOnly.asset->meshes[0].primitives[0];
+    usize sideNormals = 0;
+    for (const auto& normal : tube.normals)
+        if (std::abs(normal.z) < .1f) ++sideNormals;
+    AUREA_CHECK(sideNormals > 0);
+    AUREA_CHECK(sideNormals < tube.positions.size() / 2);
+
+    Text3DSpec old;
+    const auto untouched = encode_text3d(flat);
+    AUREA_CHECK(decode_text3d(untouched, old));
+    AUREA_CHECK(!old.helix && !old.tubular);
+    AUREA_CHECK_EQ(encode_text3d(old), untouched);
+}
+
 AUREA_TEST(Text3D, LegacyLetterModesStayStaticWithoutGeneratedClips) {
     const auto font = text::default_font();
     AUREA_CHECK(font != nullptr);

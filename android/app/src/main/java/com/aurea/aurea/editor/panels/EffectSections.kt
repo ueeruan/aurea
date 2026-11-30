@@ -109,10 +109,18 @@ internal fun effectLayout(typeId: Int, visible: List<ParamSlot>): FxLayout {
         val (main, rest) = splitPrincipal(typeId, visible)
         return FxLayout(main, rest, emptyList())
     }
-    val quickControls = colorStudioPrincipal(typeId)
+    val quickControls = if (typeId == areaDeepLightEffectType) {
+        listOf(12, 0)
+    } else {
+        colorStudioPrincipal(typeId)
+    }
     val remaining = if (quickControls.isEmpty()) visible else visible.filterNot { it.index in quickControls }
     val loose = remaining.filter { it.section <= 0 }.sortedBy { it.index }
-    val sections = remaining.filter { it.section > 0 }.groupBy { it.section }.toSortedMap().mapNotNull { (ordinal, members) ->
+    val groups = remaining.filter { it.section > 0 }.groupBy { it.section }.toSortedMap()
+    val ordered = if (typeId == areaDeepLightEffectType) {
+        groups.entries.sortedBy { it.value.first().sectionId != "vfx_maps" }
+    } else groups.entries.toList()
+    val sections = ordered.mapNotNull { (ordinal, members) ->
         val head = members.first()
         val toggle = members.firstOrNull { it.index == head.sectionToggle && it.type == ParamType.BOOL }
         val rows = members.filter { it.index != head.sectionToggle }.sortedBy { it.index }

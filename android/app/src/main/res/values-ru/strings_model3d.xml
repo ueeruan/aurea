@@ -6,7 +6,7 @@
     <string name="model3d_quality_original">Оригинал</string>
     <string name="model3d_quality_balanced">Баланс</string>
     <string name="model3d_quality_light">Лёгкая</string>
-    <string name="model3d_quality_original_hint">Без уменьшения</string>
+    <string name="model3d_quality_original_hint">Оригинал с адаптивным предпросмотром</string>
     <string name="model3d_quality_balanced_hint">До %1$s треугольников, текстуры до %2$d px</string>
     <string name="model3d_quality_light_hint">До %1$s треугольников, текстуры до %2$d px · плавнее</string>
     <string name="model3d_recommended">рекомендуется</string>

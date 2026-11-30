@@ -7,6 +7,7 @@
 
 #include "aurea/core/Log.hpp"
 #include "aurea/export/CodecOutputPacket.hpp"
+#include "aurea/export/PortableVideoSource.hpp"
 #include "aurea/platform/AndroidVideoPath.hpp"
 #include "aurea/core/Time.hpp"
 #include "aurea/media/DecodedPlaneBounds.hpp"
@@ -1471,6 +1472,22 @@ std::unique_ptr<VideoDecoderBackend> MediaCodecFactory::open_video(const Asset& 
     if (!open_source(asset.sourcePath.c_str(), opener_, openerCtx_, fd)) {
         AUREA_LOG_ERROR("midia do asset '%s' inacessivel", asset.name.c_str());
         return nullptr;
+    }
+    if (priority == MediaPriority::ExportSoftwareDecode &&
+        (asset.sourcePath.starts_with("content:") || asset.sourcePath.starts_with("fd:"))) {
+        // The gallery grants access to this descriptor. Keep it alive and feed
+        // FFmpeg directly, even if reopening the file by its path is forbidden.
+        const int copy = ::fcntl(fd.fd, F_DUPFD_CLOEXEC, 0);
+        if (copy >= 0) {
+            if (auto* stream = ::fdopen(copy, "rb")) {
+                if (auto compatible = open_portable_video_stream(stream, fd.offset, fd.length)) {
+                    AUREA_LOG_INFO("export: source decoder %s (gallery descriptor)", compatible->info().decoderName);
+                    return compatible;
+                }
+            } else {
+                ::close(copy);
+            }
+        }
     }
     // Caminho de partida (AndroidVideoPath.hpp): GL do driver em todo aparelho
     // cujo backend importa AHardwareBuffer RGBA; modo seguro = software.

@@ -437,10 +437,11 @@ inline constexpr f32 kOvershootDefaultAmount = 1.70158f / kOvershootMaxStrength;
 inline constexpr f32 kElasticDefaultCycles = 3.0f / 8.0f;
 inline constexpr f32 kElasticDefaultDamping = 0.25f;
 
-/// 0.4.6: Degraus (A = quantidade, 2..32), Repetir (A = vezes, 1..16), Vai e
-/// volta (A = meias-voltas 2·round(8A)+1), Onda (A = ciclos 1..16, B =
-/// amplitude 0..0,5) e Aleatório (A = degraus 2..32, B = suavização, x2 =
-/// semente). Todas começam em 0 e TERMINAM em 1: o keyframe seguinte é exato.
+/// Degraus (A = quantidade, 2..32), Repetir (A = vezes, 1..16, B = suavização
+/// na entrada, x2 = suavização na saída), Vai e volta (A = meias-voltas
+/// 2·round(8A)+1), Onda (A = ciclos 1..16, B = amplitude 0..0,5) e Aleatório
+/// (A = degraus 2..32, B = suavização, x2 = semente). Todas começam em 0 e
+/// TERMINAM em 1: o keyframe seguinte é exato.
 inline constexpr f32 kStepsDefaultCount = 2.0f / 30.0f;      ///< 4 degraus (o de sempre)
 inline constexpr f32 kRepeatDefaultCount = 2.0f / 15.0f;     ///< 3 vezes
 inline constexpr f32 kPingPongDefaultCount = 1.0f / 8.0f;    ///< 3 meias-voltas
@@ -448,12 +449,13 @@ inline constexpr f32 kWaveDefaultCycles = 2.0f / 15.0f;      ///< 3 ciclos
 inline constexpr f32 kWaveDefaultAmplitude = 0.3f;           ///< 0,15 do trecho
 inline constexpr f32 kRandomDefaultCount = 6.0f / 30.0f;     ///< 8 degraus
 inline constexpr f32 kRandomDefaultSmooth = 0.0f;
+inline constexpr f32 kCyclicDefaultCount = 3.0f / 8.0f;
 
 /// Curvas que guardam parâmetros nos quatro floats (com o marcador em by2).
 [[nodiscard]] constexpr bool ease_has_params(Interpolation kind) noexcept {
     return kind == Interpolation::Bounce || kind == Interpolation::Elastic || kind == Interpolation::Overshoot
         || kind == Interpolation::Steps || kind == Interpolation::Repeat || kind == Interpolation::PingPong
-        || kind == Interpolation::Wave || kind == Interpolation::Random;
+        || kind == Interpolation::Wave || kind == Interpolation::Random || kind == Interpolation::Cyclic;
 }
 /// Só estas têm espelho exato pelos parâmetros (x2 = sentido).
 [[nodiscard]] constexpr bool ease_has_mirror_param(Interpolation kind) noexcept {
@@ -476,9 +478,16 @@ inline constexpr f32 kRandomDefaultSmooth = 0.0f;
             return std::floor(t * n) / n;
         }
         case Interpolation::Repeat: {
-            const f32 n = static_cast<f32>(1 + std::clamp(static_cast<int>(std::round(a * 15.0f)), 0, 15));
+            const f32 n = 1.0f + std::round(saturate(a) * 15.0f);
             const f32 p = t * n;
-            return p - std::floor(p);
+            const f32 u = p - std::floor(p);
+            const f32 easeIn = saturate(b);
+            const f32 easeOut = saturate(c);
+            if (easeIn == 0.0f && easeOut == 0.0f) return u;
+            // Hermite de 0 a 1, com as velocidades de ponta 1-easeIn e 1-easeOut.
+            // As duas estão em [0,1], o que mantém cada ciclo monotônico.
+            const f32 remaining = 1.0f - u;
+            return u + u * remaining * (easeOut * u - easeIn * remaining);
         }
         case Interpolation::PingPong: {
             const int h = 2 * std::clamp(static_cast<int>(std::round(a * 8.0f)), 0, 8) + 1;
@@ -490,6 +499,11 @@ inline constexpr f32 kRandomDefaultSmooth = 0.0f;
         case Interpolation::Wave: {
             const f32 n = static_cast<f32>(1 + std::clamp(static_cast<int>(std::round(a * 15.0f)), 0, 15));
             return t + 0.5f * clampf(b, 0.0f, 1.0f) * std::sin(2.0f * kPi * n * t);
+        }
+        case Interpolation::Cyclic: {
+            const int cycles = std::clamp(static_cast<int>(std::round(a * 8.0f)), 0, 8);
+            // An odd half-turn count reaches the next key with zero velocity.
+            return 0.5f - 0.5f * std::cos(kPi * static_cast<f32>(2 * cycles + 1) * t);
         }
         case Interpolation::Random: {
             const int n = 2 + std::clamp(static_cast<int>(std::round(a * 30.0f)), 0, 30);
@@ -592,7 +606,8 @@ inline constexpr f32 kRandomDefaultSmooth = 0.0f;
             if (by2 == kEaseParamMarker) return ease_cycle_curve(kind, t, bx1, by1, bx2);
             return std::floor(clampf(t, 0.f, 1.f)*4.f)*0.25f;
         case Interpolation::Repeat:
-            return ease_cycle_curve(kind, t, by2 == kEaseParamMarker ? bx1 : kRepeatDefaultCount, 0.0f, 0.0f);
+            return by2 == kEaseParamMarker ? ease_cycle_curve(kind, t, bx1, by1, bx2)
+                                           : ease_cycle_curve(kind, t, kRepeatDefaultCount, 0.0f, 0.0f);
         case Interpolation::PingPong:
             return ease_cycle_curve(kind, t, by2 == kEaseParamMarker ? bx1 : kPingPongDefaultCount, 0.0f, 0.0f);
         case Interpolation::Wave:
@@ -601,6 +616,8 @@ inline constexpr f32 kRandomDefaultSmooth = 0.0f;
         case Interpolation::Random:
             return by2 == kEaseParamMarker ? ease_cycle_curve(kind, t, bx1, by1, bx2)
                                            : ease_cycle_curve(kind, t, kRandomDefaultCount, kRandomDefaultSmooth, 0.0f);
+        case Interpolation::Cyclic:
+            return ease_cycle_curve(kind, t, by2 == kEaseParamMarker ? bx1 : kCyclicDefaultCount, 0.0f, 0.0f);
         case Interpolation::Overshoot:
             // Sem marcador (curva escolhida por um caminho que não grava os
             // parâmetros): o overshoot padrão, no sentido normal.

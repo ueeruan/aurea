@@ -60,6 +60,7 @@ data class CaptionSettings(
     val boxRadius: Float = 0.25f,
     val shadowColor: FloatArray = floatArrayOf(0f, 0f, 0f, 0.6f),
     val shadowBlur: Float = 0.12f,
+    val motion: Int = 0,
 ) {
     fun has(bit: Int) = look and bit != 0
     fun with(bit: Int, on: Boolean) = copy(look = if (on) look or bit else look and bit.inv())
@@ -77,6 +78,7 @@ data class CaptionSettings(
         put("minDurationSec", minDurationSec.toDouble()); put("gapFrames", gapFrames); put("breakOnSentence", breakOnSentence)
         put("align", align); put("lineSpacing", lineSpacing.toDouble()); put("boxPadding", boxPadding.toDouble())
         put("boxRadius", boxRadius.toDouble()); put("shadowColor", rgba(shadowColor)); put("shadowBlur", shadowBlur.toDouble())
+        put("motion", motion)
     }.toString()
 
     companion object {
@@ -110,6 +112,7 @@ data class CaptionSettings(
                 boxPadding = o.optDouble("boxPadding", base.boxPadding.toDouble()).toFloat(),
                 boxRadius = o.optDouble("boxRadius", base.boxRadius.toDouble()).toFloat(),
                 shadowColor = o.color("shadowColor", base.shadowColor), shadowBlur = o.optDouble("shadowBlur", base.shadowBlur.toDouble()).toFloat(),
+                motion = o.optInt("motion", base.motion),
             )
         }
     }
@@ -130,7 +133,7 @@ object CaptionLook {
 data class CaptionPreview(
     val weight: Int, val italic: Boolean, val fill: FloatArray, val stroke: FloatArray, val strokeFrac: Float,
     val box: Boolean, val boxColor: FloatArray, val shadow: Boolean, val shadowColor: FloatArray, val glow: Boolean,
-    val highlight: Boolean, val highlightColor: FloatArray, val uppercase: Boolean,
+    val highlight: Boolean, val highlightColor: FloatArray, val uppercase: Boolean, val fontFamily: String = "",
 ) {
     companion object {
         fun parse(o: JSONObject?): CaptionPreview? {
@@ -138,13 +141,40 @@ data class CaptionPreview(
             fun c(k: String) = o.optJSONArray(k)?.let { a -> FloatArray(4) { a.optDouble(it, 1.0).toFloat() } } ?: floatArrayOf(1f, 1f, 1f, 1f)
             return CaptionPreview(o.optInt("weight", 700), o.optBoolean("italic"), c("fill"), c("stroke"), o.optDouble("strokeFrac").toFloat(),
                 o.optBoolean("box"), c("boxColor"), o.optBoolean("shadow"), c("shadowColor"), o.optBoolean("glow"),
-                o.optBoolean("highlight"), c("highlightColor"), o.optBoolean("uppercase"))
+                o.optBoolean("highlight"), c("highlightColor"), o.optBoolean("uppercase"), o.optString("fontFamily"))
         }
     }
 }
 
 /** Um modelo pronto do motor (text::caption_templates). */
-data class CaptionTemplateItem(val id: String, val preview: CaptionPreview)
+data class CaptionTemplateItem(
+    val id: String,
+    val preview: CaptionPreview,
+    val name: String = "",
+    val motion: CaptionTemplateMotion? = null,
+)
+
+data class CaptionTemplateMotion(
+    val entry: String, val words: String,
+    val enterMs: Int, val exitMs: Int, val groupSize: Int, val layout: String,
+    val enterPoses: FloatArray, val exitPoses: FloatArray,
+) {
+    companion object {
+        fun parse(o: JSONObject?) = o?.let {
+            CaptionTemplateMotion(it.optString("entry"), it.optString("words"),
+                it.optInt("enterMs").coerceIn(0, 1000), it.optInt("exitMs").coerceIn(0, 1000),
+                it.optInt("groupSize", 3).coerceIn(1, 6), it.optString("layout", "inline"),
+                it.poseSamples("enterPoses"), it.poseSamples("exitPoses"))
+        }
+
+        private fun JSONObject.poseSamples(key: String): FloatArray {
+            val samples = optJSONArray(key) ?: return FloatArray(0)
+            if (samples.length() != 45) return FloatArray(0)
+            return FloatArray(samples.length()) { samples.optDouble(it).toFloat() }
+                .takeIf { it.all(Float::isFinite) } ?: FloatArray(0)
+        }
+    }
+}
 
 /**
  * O que os controles de modelo e aparência mexem: a faixa inteira
@@ -339,7 +369,9 @@ class CaptionsState(
             val a = JSONArray(engine.captionTemplates())
             (0 until a.length()).mapNotNull { i ->
                 val o = a.getJSONObject(i)
-                CaptionPreview.parse(o.optJSONObject("preview"))?.let { CaptionTemplateItem(o.getString("id"), it) }
+                CaptionPreview.parse(o.optJSONObject("preview"))?.let {
+                    CaptionTemplateItem(o.getString("id"), it, o.optString("name"), CaptionTemplateMotion.parse(o.optJSONObject("motion")))
+                }
             }
         }.getOrDefault(emptyList())
     }

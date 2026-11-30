@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curve_repeat_easing_button">Плавность · %1$d×</string>
+    <string name="curve_repeat_easing_title">Плавность цикла</string>
+    <string name="curve_repeat_ease_in">Начало</string>
+    <string name="curve_repeat_ease_out">Конец</string>
+</resources>

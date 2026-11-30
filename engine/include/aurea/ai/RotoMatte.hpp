@@ -41,6 +41,7 @@ struct RotoStroke {
     /// Um toque: o ponto vai para a rede de seleção (RotoClick). Versões que não
     /// conhecem a marca leem um traço pequeno.
     bool click = false;
+    bool refine = false;         ///< Marca a faixa de detalhe, sem selecionar objeto ou fundo.
 };
 using RotoStrokes = std::vector<RotoStroke>;
 
@@ -56,6 +57,11 @@ inline constexpr u32 kBgRotoEdgeRadiusParam = 9;
 inline constexpr u32 kRotoChatterParam = 8;         ///< "Reduzir trepidação" (%)
 inline constexpr u32 kRotoDecontaminateParam = 9;   ///< "Descontaminar cores da borda" (%)
 inline constexpr u32 kRotoEdgeRadiusParam = 12;     ///< "Raio da borda" (px da fonte; 0 = grade, como antes)
+inline constexpr u32 kRotoMotionBlurParam = 13;
+inline constexpr u32 kRotoTemporalModelParam = 14;
+inline constexpr u32 kRotoAreaSplitParam = 15;
+inline constexpr u32 kRotoAreaSplitSubject = 1;
+inline constexpr u32 kRotoAreaSplitBackground = 2;
 inline constexpr u32 kRotoMaxPoints = 4000;     ///< teto do canal de curva (4096 na leitura)
 inline constexpr u32 kRotoMaxStrokePoints = 256;
 
@@ -67,10 +73,11 @@ void roto_encode(const RotoStrokes& strokes, CurveData& curve);
 [[nodiscard]] bool roto_instance_strokes(const EffectInstance& instance, RotoStrokes& out);
 /// O Refinar borda da instância pelos valores constantes (raio em px da
 /// FONTE; slot ausente = 0, o projeto antigo fica na grade).
-[[nodiscard]] RotoRefineSettings roto_instance_refine(const EffectInstance& instance) noexcept;
+[[nodiscard]] RotoRefineSettings roto_instance_refine(const EffectInstance& instance, const RotoStrokes& strokes = {}) noexcept;
 
 /// Quadros-base (com traço), em ordem.
 [[nodiscard]] std::vector<i64> roto_bases(const RotoStrokes& strokes);
+[[nodiscard]] i64 roto_base_frame(const RotoStrokes& strokes) noexcept;
 /// A dependência do recorte do quadro `frame`: muda quando muda qualquer
 /// traço que o decide (as bases ≤ frame, ou a primeira base para trás).
 /// 0 = sem traços.
@@ -78,7 +85,7 @@ void roto_encode(const RotoStrokes& strokes, CurveData& curve);
 
 /// Rótulos na grade size²: 0 nada, 1 objeto, 2 fundo (o último traço manda).
 void roto_rasterize(const RotoStrokes& strokes, i64 frame, u32 size, f32 layerW, f32 layerH,
-                    std::vector<u8>& labels);
+                    std::vector<u8>& labels, bool refineOnly = false);
 
 /// Segmentação de um quadro. `prob`/`rgb` da rede (size², size²×3); `labels`
 /// opcional (traços deste quadro); `prior` opcional (recorte levado do quadro

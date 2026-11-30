@@ -109,14 +109,14 @@ AUREA_TEST(SignalReferenceGpu, ContractUsesObservedControlsWithoutChangingLegacy
     const auto* params = registry.params(effect_type_id(effect_keys::kSignalReference));
     AUREA_CHECK(params != nullptr);
     if (!params) return;
-    AUREA_CHECK_EQ(params->count(), 35u);
+    AUREA_CHECK_EQ(params->count(), 36u);
     AUREA_CHECK_EQ(registry.params(effect_type_id(effect_keys::kSignal))->count(), 10u);
     AUREA_CHECK_EQ(registry.params(effect_type_id(effect_keys::kAnalogSignal))->count(), 16u);
     const struct { u32 index; const char* id; f32 value; } controls[] = {
         {0, "seed", 1}, {1, "signal_strength", 40}, {2, "amplification", 1},
         {3, "cutoff", 88}, {6, "hue_noise", 15}, {7, "chroma_loss", .24f},
         {13, "frequency", .62f}, {21, "tape_fade", 5}, {22, "tape_gamma", 3},
-        {34, "scanline_blur", 1.5f},
+        {34, "scanline_blur", 1.5f}, {35, "intensity", 100.0f},
     };
     for (const auto& control : controls) {
         AUREA_CHECK(std::strcmp(params->at(control.index).id, control.id) == 0);

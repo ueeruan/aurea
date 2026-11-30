@@ -1220,8 +1220,8 @@ struct TransformView: View {
         if !wasOpen { endGesture() }
     }
     private func resetPosition() {
-        let cx = Float(model.compositionWidth) / 2, cy = Float(model.compositionHeight) / 2
-        write(threeD ? [0: cx, 1: cy, 2: 0] : [0: cx, 1: cy])
+        model.mutate { _ = $0.resetLayerPosition(id) }
+        model.refreshModel(force: true)
     }
     private func resetPivot() {
         write(threeD ? [9: sourceSize[0] / 2, 10: sourceSize[1] / 2, 11: 0] : [9: sourceSize[0] / 2, 10: sourceSize[1] / 2])

@@ -581,7 +581,10 @@ public:
     [[nodiscard]] Result<u64> replace_layer_video(u64 layerId, const VideoImport& request,
                                                    bool verifyUpgrade = false) noexcept;
     [[nodiscard]] Result<u64> replace_layer_image(u64 layerId, const u8* rgba, u32 width, u32 height,
-                                                  const char* name, const char* sourcePath, u8 orientation = 1) noexcept;
+                                                  const char* name, const char* sourcePath, u8 orientation = 1,
+                                                  usize rowBytes = 0) noexcept;
+    [[nodiscard]] Result<u64> replace_layer_image_pixels(u64 layerId, ImagePixels&& rgba,
+                                                         const char* name, const char* sourcePath) noexcept;
     /// Arquivo de origem da camada de vídeo, áudio ou imagem (caminho legível
     /// neste aparelho ou URI). Vazio = sem arquivo. É o "Informações da mídia".
     [[nodiscard]] std::string layer_source_path(u64 layerId) noexcept;
@@ -1307,13 +1310,13 @@ public:
     /// Um traço no quadro atual: `xy` em px da COMPOSIÇÃO (x,y intercalados),
     /// raio em px da composição. O motor leva à camada e guarda no efeito
     /// (um passo de desfazer). `background` = traço de fundo (vermelho).
-    bool roto_add_stroke(u64 layerId, u32 effectId, bool background, f32 radius, const f32* xy, u32 count, bool click = false) noexcept;
+    bool roto_add_stroke(u64 layerId, u32 effectId, bool background, f32 radius, const f32* xy, u32 count, bool click = false, bool refine = false) noexcept;
     /// Desfaz o último traço do quadro atual (sem traço aqui: o último de todos).
     bool roto_undo_stroke(u64 layerId, u32 effectId) noexcept;
     /// out3: [0] traços no quadro atual, [1] traços no total, [2] quadros-base.
     bool roto_stroke_info(u64 layerId, u32 effectId, u32* out3) noexcept;
     /// "Propagar clipe": recortes de todos os quadros do clipe no worker.
-    bool roto_propagate(u64 layerId, u32 effectId) noexcept;
+    bool roto_propagate(u64 layerId, u32 effectId, bool freeze = false) noexcept;
     /// out4: feitos, total, rodando (0/1), falhou (0/1). Falso = nada propagado.
     bool roto_progress(i64* out4) noexcept;
     /// Estado do Roto desta camada+efeito (Renderer::roto_status): out8 =
@@ -1478,6 +1481,9 @@ public:
     /// Devolve o relatório em JSON ({"ok":true,"layer":…} ou {"ok":false,
     /// "error":…}). Demora (decodifica o áudio): chamar fora da thread da UI.
     [[nodiscard]] std::string auto_edit(u64 sourceLayer, const std::string& requestJson) noexcept;
+    /// Split a media layer, or the visible scene at the playhead when sourceLayer is zero.
+    [[nodiscard]] std::string area_deep_light(u64 sourceLayer, const std::string& requestJson) noexcept;
+    [[nodiscard]] int area_deep_light_progress(bool cancel) noexcept;
     /// Etapa × 100 + porcentagem (0 preparar, 1 áudio, 2 cortes, 3 rostos,
     /// 4 zoom, 5 sons, 6 música, 7 voz, 8 cor, 9 montar, 10 fim); 1000 = pronto.
     std::atomic<int> autoEditProgress{0};
@@ -2018,6 +2024,8 @@ public:
     /// a caixa ocupar 80 % do quadro, e centraliza). Posição com keyframe anda
     /// inteira (todos os keyframes juntos). Um passo de desfazer.
     bool place_model_layer(u64 layerId, u32 mode) noexcept;
+    /// Clears position animation and places the layer's anchor at the composition center.
+    bool reset_layer_position(u64 layerId) noexcept;
 
     /// PAINEL 3D › MATERIAL do modelo importado (EngineModelPanel.cpp): um
     /// visual para o modelo INTEIRO sobre o caminho de ajuste de material
@@ -2630,7 +2638,11 @@ public:
     /// dissolver, 2 deslizar p/ cima, 3 deslizar da esquerda, 4 zoom, 5 girar) e
     /// a mesma duração em quadros (cada lado limitado à metade do trecho). Um
     /// passo de desfazer. O tipo do corte é o da entrada de `incoming`.
-    bool set_cut_transition(u64 outgoing, u64 incoming, u32 type, u32 frames) noexcept;
+    bool set_cut_transition(u64 outgoing, u64 incoming, u32 type, u32 frames,
+                            const char* layerName = nullptr) noexcept;
+    u64 cut_transition_layer(u64 incoming) noexcept;
+    bool cut_transition_layer_info(u64 layer, u64& outgoing, u64& incoming,
+                                   u32& preset, u32& frames) noexcept;
     [[nodiscard]] u32 cut_transition(u64 incoming) noexcept;
 
     /// LINHA MAGNÉTICA da camada (um passo de desfazer). Ligada, os cortes
@@ -2938,6 +2950,35 @@ public:
     /// em px (0 = um key por quadro; acima disso o Suavizador tira keys).
     /// Troca os keys de posição do trecho. Um passo; devolve quantos quadros.
     u32 set_position_keys(u64 layerId, const f64* samples, u32 count, f64 captureSpeed, f32 smoothing) noexcept;
+    /// 1.1.1 MOTION SCULPT: the finger drawn over the stage while the interval
+    /// plays becomes a few POSITION keys with curved-path handles
+    /// (animation/MotionSculpt.hpp). `samples` = (seconds since the recording
+    /// began, x, y in the layer's PARENT space), 3 f64 each. `options`
+    /// (kMotionSculptOptions f64) = {first composition frame, frames,
+    /// smoothing 0..1, intensity 0..1, speed (0 as recorded, 1 constant,
+    /// 2 eased), detail 0..1, follow the path (auto-orient), apply (0 = only
+    /// preview), meet the animation after the interval (partial re-record),
+    /// duration by the gesture (kept for the panel), keep the re-recorded parts
+    /// (a whole take re-applied from a saved recording: the parts recorded over
+    /// it are re-applied after it, with their own settings), duration in
+    /// seconds (kept for the panel)}. The path starts at the layer's position
+    /// on the first frame. An applied take is kept on the layer
+    /// (Layer::sculptTakes, saved with the project): a whole take replaces the
+    /// list, a part is appended.
+    /// `out` = [path samples m, keys k, m × (x, y), k × (frame from the first,
+    /// x, y)] in the parent space. With apply, the keys replace the position
+    /// keys of the interval (one undo step, or the caller's open group).
+    /// Returns the floats written (or, without `out`, the keys written).
+    static constexpr u32 kMotionSculptOptions = 12;
+    u32 motion_sculpt(u64 layerId, const f64* samples, u32 count, const f64* options, u32 optionCount, f32* out,
+                      u32 capacity) noexcept;
+    /// The layer's saved Motion Sculpt recording (the whole take): fills
+    /// `options` (kMotionSculptOptions, first frame in COMPOSITION frames) and
+    /// up to `capacity` f64 of samples. Returns the sample f64 count (3 per
+    /// sample; 0 = none, or the layer lost its position keys). `parts` = how
+    /// many re-recorded parts sit over it.
+    u32 motion_sculpt_take(u64 layerId, f64* options, u32 optionCount, f64* samples, u32 capacity,
+                           u32* parts = nullptr) noexcept;
 
     /// Área de trabalho [in, out) em quadros da composição. in < 0 ou
     /// out <= in apaga (volta a composição inteira). Um passo de desfazer.
@@ -3403,6 +3444,8 @@ private:
     std::recursive_mutex sourceImportMutex_;
     Status ensure_text3d_layout(Layer& layer) noexcept; // modelMutex_ held; caller owns undo.
     Status set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec) noexcept;
+    Result<u64> replace_layer_image_impl(u64 layerId, const u8* rgba, u32 width, u32 height, const char* name,
+                                         const char* sourcePath, u8 orientation, usize rowBytes, ImagePixels* owned) noexcept;
     void fit_sequence_locked(Composition& comp) noexcept;
     void refresh_plugin_refs_locked();
     Status set_image3d_impl(u64 layerId, const scene3d::Image3DSpec& spec) noexcept;
@@ -4050,6 +4093,9 @@ private:
     // --- Sincronização --------------------------------------------------------
     /// Protege projeto, timeline, playback, seleção e imagens.
     mutable std::mutex modelMutex_;
+    std::mutex areaDeepLightMutex_;
+    std::atomic<int> areaDeepLightProgress_{-1};
+    std::atomic<bool> areaDeepLightCancelled_{false};
     std::mutex statusCacheMutex_;   ///< só o instante de copiar statusCache_
     EngineStatus statusCache_{};    ///< a parte do modelo, do último quadro preparado
     std::atomic<bool> detailGpuTimers_{true};

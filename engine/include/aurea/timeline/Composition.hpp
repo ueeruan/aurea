@@ -245,6 +245,8 @@ public:
     [[nodiscard]] const LayerTable& layers() const noexcept { return layers_; }
 
     [[nodiscard]] LayerId add_layer(LayerKind kind, std::string name);
+    /// Append a layer with its own timing and track assignment, as saved in a project.
+    [[nodiscard]] LayerId add_layer(Layer&& layer);
     [[nodiscard]] LayerId duplicate_layer(LayerId source, FrameIndex atTime);
     bool remove_layer(LayerId id) noexcept;
 

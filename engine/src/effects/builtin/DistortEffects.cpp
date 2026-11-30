@@ -12,6 +12,7 @@
 // =============================================================================
 #include "BuiltinEffects.hpp"
 #include "aurea/effects/ShakeMotion.hpp"
+#include "aurea/timeline/Layer.hpp"
 
 #include <algorithm>
 #include <array>
@@ -106,9 +107,25 @@ public:
         return std::exp(-std::min(decay, static_cast<f64>(kShakeMaxDecay)) * std::max(0.0, earliest)) < 1e-6;
     }
     f32 input_margin(const EffectEval&) const noexcept override { return 0; }
-    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32,
-                 LayerImage& out) const override {
-        shake::Settings s;
+    struct Motion {
+        shake::Settings settings;
+        f32 directionCos = 1.f;
+        f32 directionSin = 0.f;
+        f64 decay = 0.0;
+
+        [[nodiscard]] shake::Pose at(f64 seconds) const noexcept {
+            auto current = settings;
+            current.amount *= static_cast<f32>(std::exp(-decay * std::max(0.0, seconds)));
+            auto pose = shake::sample(current, seconds);
+            const f32 x = pose.x * directionCos - pose.y * directionSin;
+            pose.y = pose.x * directionSin + pose.y * directionCos;
+            pose.x = x;
+            return pose;
+        }
+    };
+    static Motion motion(const EffectEval& e) noexcept {
+        Motion motion;
+        auto& s = motion.settings;
         s.amplitudeX = finite_or(e.f(kAmplitudeX), 0); s.amplitudeY = finite_or(e.f(kAmplitudeY), 0);
         s.frequency = std::clamp(finite_or(e.f(kFrequency), 8), 0.f, kShakeMaxFrequency);
         s.seed = e.e(kSeed); s.separate = e.b(kSeparate);
@@ -127,6 +144,18 @@ public:
         s.twitchFrequency = scalar(kTwitchFreq, 0, 0, 60);
         s.drift = scalar(kDrift, 15, 0, 100) / 100.f;
         s.centerBias = scalar(kCenterBias, 0, 0, 100) / 100.f;
+        const f32 direction = finite_or(e.f(kDirection), 0) * kDeg2Rad;
+        motion.directionCos = std::cos(direction);
+        motion.directionSin = std::sin(direction);
+        motion.decay = std::clamp(static_cast<f64>(finite_or(e.f(kDecay), 0)), 0.0, static_cast<f64>(kShakeMaxDecay));
+        return motion;
+    }
+    static f32 mix(const EffectEval& e) noexcept {
+        return std::clamp(finite_or(e.f(kMix), 100) / 100.f, 0.f, 1.f);
+    }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32,
+                 LayerImage& out) const override {
+        const Motion trajectory = motion(e);
         const f64 fps = e.framesPerSecond > 0 ? e.framesPerSecond : 30.0;
         const f64 seconds = e.time_frames() / fps;
         const f32 blur = std::clamp(finite_or(e.f(kBlur), 0) / 100.f, 0.f, kShakeMaxShutter);
@@ -135,26 +164,19 @@ public:
         const Rect in = input.region;
         const f32 cx = e.placement ? e.placement->layerWidth * .5f : in.x + in.w*.5f;
         const f32 cy = e.placement ? e.placement->layerHeight * .5f : in.y + in.h*.5f;
-        const f32 dir = finite_or(e.f(kDirection), 0) * kDeg2Rad;
-        const f32 dirC = std::cos(dir), dirS = std::sin(dir);
-        const f64 decay = std::clamp(static_cast<f64>(finite_or(e.f(kDecay), 0)), 0.0,
-                                     static_cast<f64>(kShakeMaxDecay));
         for (u32 i = 0; i < count; ++i) {
             const f64 dt = count == 1 ? 0 : ((i + .5) / count - .5) * blur / fps;
             // O decaimento entra na intensidade: x, y, giro e zoom caem juntos.
-            shake::Settings si = s;
-            si.amount *= static_cast<f32>(std::exp(-decay * std::max(0.0, seconds + dt)));
-            const auto pose = shake::sample(si, seconds + dt);
-            const f32 px = pose.x * dirC - pose.y * dirS, py = pose.x * dirS + pose.y * dirC;
+            const auto pose = trajectory.at(seconds + dt);
             const f32 angle = pose.rotation * kDeg2Rad;
             const f32 a = std::cos(angle)/pose.scale, c = std::sin(angle)/pose.scale;
             const f32 b = -c, d = a;
-            const f32 tx = cx-a*(cx+px)-c*(cy+py);
-            const f32 ty = cy-b*(cx+px)-d*(cy+py);
+            const f32 tx = cx-a*(cx+pose.x)-c*(cy+pose.y);
+            const f32 ty = cy-b*(cx+pose.x)-d*(cy+pose.y);
             u.rows[i*2] = {a, c*in.h/in.w, (a*in.x+c*in.y+tx-in.x)/in.w, 0};
             u.rows[i*2+1] = {b*in.w/in.h, d, (b*in.x+d*in.y+ty-in.y)/in.h, 0};
         }
-        u.options = {static_cast<f32>(count), std::clamp(finite_or(e.f(kMix), 100)/100.f, 0.f, 1.f), static_cast<f32>(e.e(kEdges)), 0};
+        u.options = {static_cast<f32>(count), mix(e), static_cast<f32>(e.e(kEdges)), 0};
         u.bounds = {.5f/input.width, .5f/input.height, 0, 0};
         out = input;
         out.texture = ctx.texture("shake", input.width, input.height);
@@ -927,3 +949,39 @@ void register_distort_effects(EffectRegistry& r) {
 }
 
 } // namespace aurea::builtin
+
+namespace aurea::shake {
+
+Pose null_motion(const Layer& layer, f64 localFrame, f64 fps) noexcept {
+    Pose result;
+    const f64 elapsed = localFrame - static_cast<f64>(layer.offset.value);
+    if (layer.kind != LayerKind::Null || layer.effects.empty() ||
+        !(elapsed >= 0.0 && elapsed < static_cast<f64>(layer.duration().value))) return result;
+
+    using builtin::Shake;
+    for (const auto& effect : layer.effects) {
+        if (!effect.enabled || effect.type != effect_type_id(effect_keys::kShake)) continue;
+        static const ParameterRegistry params = [] {
+            ParameterRegistry p;
+            Shake{}.declare_parameters(p);
+            return p;
+        }();
+        std::array<ParamValue, Shake::kCenterBias + 1> values{};
+        for (u32 index = 0; index < values.size(); ++index)
+            values[index] = evaluate_param_f(layer.tracks, effect, index, params.at(index), localFrame);
+        EffectEval eval;
+        eval.instance = &effect;
+        eval.values = values.data();
+        eval.count = static_cast<u32>(values.size());
+        const f64 seconds = localFrame / (std::isfinite(fps) && fps > 0.0 ? fps : 30.0);
+        const f32 weight = Shake::mix(eval);
+        const Pose pose = Shake::motion(eval).at(seconds);
+        result.x += pose.x * weight;
+        result.y += pose.y * weight;
+        result.rotation += pose.rotation * weight;
+        result.scale = std::clamp(result.scale * std::lerp(1.f, pose.scale, weight), 1.f / 1024.f, 1024.f);
+    }
+    return result;
+}
+
+} // namespace aurea::shake

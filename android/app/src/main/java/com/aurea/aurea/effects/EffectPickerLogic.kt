@@ -118,6 +118,7 @@ enum class EffectTool(val key: String, val category: String) {
     ShapeOperators("aurea.tool.shape_operators", "Ferramentas"),
     Layer3D("aurea.tool.layer_3d", "Ferramentas"),
     LayerOptions("aurea.tool.layer_options", "Ferramentas"),
+    AreaDeepLight("aurea.tool.area_deep_light", "Ferramentas"),
     /** F4: espaçamento, caixa, texto no caminho e texto dinâmico (só texto). */
     TextLayout("aurea.tool.text_layout", "Ferramentas"),
     ;
@@ -141,6 +142,7 @@ fun pickableTools(layerKind: Int, vector: Boolean = false, importedModel: Boolea
             EffectTool.Captions -> false
             EffectTool.Mask, EffectTool.LayerOptions -> true
             EffectTool.CameraTrack, EffectTool.Tracking -> layerKind == 1
+            EffectTool.AreaDeepLight -> layerKind == 1 || layerKind == 2 || layerKind == 12
             EffectTool.PreciseCut -> layerKind == 1 || layerKind == 3
             EffectTool.Puppet -> layerKind == 2
             EffectTool.RigMocap -> layerKind == 10 && importedModel

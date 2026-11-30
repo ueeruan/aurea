@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cap_auto_tpl_signal">إشارة</string>
+    <string name="cap_auto_tpl_paper">ورق</string>
+    <string name="cap_auto_tpl_midnight">منتصف الليل</string>
+    <string name="cap_auto_tpl_impact">تأثير</string>
+    <string name="cap_auto_tpl_rose_karaoke">كاريوكي وردي</string>
+    <string name="cap_auto_tpl_editorial">تحريري</string>
+    <string name="cap_auto_sample">في بؤرة</string>
+    <string name="cap_auto_preview_words">هذا يغير كل شيء في المونتاج</string>
+    <string name="cap_auto_one_word">كلمة واحدة</string>
+    <string name="cap_auto_two_words">كلمتان</string>
+    <string name="cap_auto_many_words">٣ كلمات فأكثر</string>
+    <string name="cap_auto_play">تشغيل المعاينة</string>
+    <string name="cap_auto_stop">إيقاف المعاينة</string>
+</resources>

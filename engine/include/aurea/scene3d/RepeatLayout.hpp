@@ -2,6 +2,8 @@
 
 #include "aurea/effects/Parameter.hpp"
 
+#include <array>
+
 namespace aurea { struct Layer; }
 
 namespace aurea::repeat_layout {
@@ -18,6 +20,8 @@ enum Param : u32 {
     ColorStart, ColorEnd, ColorMix, UseData, ScaleData, ParameterCount,
 };
 
+using ModelValues = std::array<ParamValue, ParameterCount>;
+
 struct Copy {
     Vec3 position{};
     Vec3 rotation{};
@@ -30,9 +34,8 @@ void declare_parameters(ParameterRegistry&, bool spatial);
 [[nodiscard]] const ParameterRegistry& model_parameters();
 [[nodiscard]] u32 count(const ParamValue*) noexcept;
 [[nodiscard]] Copy sample(const ParamValue*, const EffectInstance*, u32 index) noexcept;
-[[nodiscard]] u32 model_count(const Layer&, const EffectInstance&, f64 time) noexcept;
 [[nodiscard]] const EffectInstance* active(const Layer&, const char* key) noexcept;
-[[nodiscard]] Copy sample_model(const Layer&, const EffectInstance&, f64 time, u32 index) noexcept;
+[[nodiscard]] ModelValues evaluate_model(const Layer&, const EffectInstance&, f64 time) noexcept;
 [[nodiscard]] u32 toon_bands(const Layer&, f64 time) noexcept;
 
 } // namespace aurea::repeat_layout

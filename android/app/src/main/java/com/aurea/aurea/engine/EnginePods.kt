@@ -69,6 +69,7 @@ internal object PodLayout {
     const val FLAG_SELECTED = 1 shl 4
     const val FLAG_THREE_D = 1 shl 5
     const val FLAG_FORCE_2D = 1 shl 21
+    const val FLAG_CUT_ADJUSTMENT = 1 shl 22
     const val FLAG_ADJUSTMENT = 1 shl 6
     const val FLAG_GUIDE = 1 shl 7
     const val FLAG_CAPTIONS = 1 shl 12
@@ -234,6 +235,7 @@ class LayerRow internal constructor(
     val selected: Boolean get() = (flags and PodLayout.FLAG_SELECTED) != 0
     val isThreeD: Boolean get() = (flags and PodLayout.FLAG_THREE_D) != 0
     val adjustment: Boolean get() = (flags and PodLayout.FLAG_ADJUSTMENT) != 0
+    val cutAdjustment: Boolean get() = (flags and PodLayout.FLAG_CUT_ADJUSTMENT) != 0
     val guide: Boolean get() = (flags and PodLayout.FLAG_GUIDE) != 0
     val magnetic: Boolean get() = (flags and PodLayout.FLAG_MAGNETIC) != 0
     /** Recortada pela camada abaixo (máscara de recorte). */
@@ -644,6 +646,7 @@ data class EffectCatalogEntry(
     val isNew get() = flags and 1 != 0
 
     internal fun supportsLayer(kind: Int, textModel: Boolean?, shapeModel: Boolean?): Boolean {
+        if (kind == 6 && flags and 8 == 0) return false
         val layerMask = flags ushr 8
         if (layerMask == 0) return true
         if (kind !in 1..31 || layerMask and (1 shl kind) == 0) return false
@@ -1081,6 +1084,8 @@ object TrackProperty {
     /** Animador de camada (effect = animador, param = LayerAnimParam). */
     const val LAYER_ANIM_PARAM = 40
 }
+
+data class CutTransitionLayerInfo(val outgoing: Long, val incoming: Long, val preset: Int, val frames: Int)
 
 /**
  * Transform avaliado no playhead (animação aplicada), o que está animado e o

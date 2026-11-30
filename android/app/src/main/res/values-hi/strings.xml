@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- हिन्दी (देवनागरी). -->
 <resources>
+    <string name="settings_plugin_guide">प्लगइन 3.1 गाइड</string>
+    <string name="settings_plugin_guide_note">मैनिफ़ेस्ट, शेडर और उदाहरण</string>
 
     <string name="common_ok">समझ गया</string>
     <string name="common_cancel">रद्द करें</string>
@@ -3023,8 +3025,8 @@
     <string name="la_affected_all">नीचे की सभी</string>
     <string name="la_affected_below">सिर्फ़ नीचे वाली</string>
     <string name="la_affected_hint">ठीक नीचे का ग्रुप एक लेयर गिना जाता है: एडजस्टमेंट सिर्फ़ उस पर लगता है।</string>
-    <string name="la_group_camera">कैमरा ग्रुप तक पहुँचे</string>
-    <string name="la_group_camera_hint">बाहर का कैमरा ग्रुप के अंदर की 3D लेयर देखता है</string>
+    <string name="la_group_camera">3D बनाए रखें</string>
+    <string name="la_group_camera_hint">ग्रुप की 3D लेयर के लिए इस कंपोज़िशन का कैमरा इस्तेमाल करें।</string>
     <string name="la_accepts_lights">लाइट स्वीकार करे</string>
     <string name="la_accepts_lights_hint">सीन की लाइटें 3D स्पेस में इस लेयर को रोशन करती हैं</string>
     <string name="la_add_to_group">ग्रुप में डालें</string>
@@ -3577,6 +3579,13 @@
     <string name="roto_view_label">देखें</string>
     <string name="roto_view_final">अंतिम</string>
     <string name="roto_view_overlay">ओवरले</string>
+    <string name="roto_refine_local">किनारा सुधारें</string>
+    <string name="roto_view_xray">एक्स-रे</string>
+    <string name="roto_view_boundary">अल्फ़ा सीमा</string>
+    <string name="roto_freeze">मास्क फ़्रीज़ करें</string>
+    <string name="roto_freeze_failed">मास्क फ़्रीज़ करने के लिए प्रोजेक्ट सहेजें और जगह खाली करें।</string>
+    <string name="roto_temporal_tracking">मेमोरी ट्रैकिंग</string>
+    <string name="roto_matte_motion_blur">मास्क मोशन ब्लर</string>
     <string name="roto_view_mask">मास्क</string>
     <string name="roto_propagate_count">क्लिप में प्रसार (%1$d फ़्रेम)</string>
     <string name="fxl_roto_contrast">कंट्रास्ट</string>
@@ -5835,4 +5844,23 @@
     <string name="editor_parent_link_failed">लेयरों को चुनी गई पैरेंट लेयर से लिंक नहीं किया जा सका।</string>
     <string name="mask_use_layer">लेयर को मास्क की तरह इस्तेमाल करें</string>
     <string name="mask_hexagon">षट्भुज</string>
+    <string name="fxl_rim_intensity">किनारे की रोशनी की तीव्रता</string>
+    <string name="fxl_rim_direction">किनारे की रोशनी की दिशा</string>
+    <string name="fxl_rim_elevation">किनारे की रोशनी की ऊँचाई</string>
+    <string name="fxl_rim_softness">किनारे की रोशनी की नरमी</string>
+    <string name="fxl_side_light_intensity">बगल की रोशनी की तीव्रता</string>
+    <string name="fxl_side_light_direction">बगल की रोशनी की दिशा</string>
+    <string name="fxl_side_light_elevation">बगल की रोशनी की ऊँचाई</string>
+    <string name="fxl_side_light_softness">बगल की रोशनी की नरमी</string>
+    <string name="fxl_side_light_color">बगल की रोशनी का रंग</string>
+    <string name="fxl_rim_color_2">किनारे की रोशनी का रंग</string>
+    <string name="t3d_helix_add">ट्यूबलर सर्पिल</string>
+    <string name="t3d_helix_layout">हेलिक्स</string>
+    <string name="t3d_helix_radius">हेलिक्स की त्रिज्या</string>
+    <string name="t3d_helix_turns">चक्कर</string>
+    <string name="t3d_helix_pitch">प्रति चक्कर ऊँचाई</string>
+    <string name="t3d_helix_phase">शुरुआती कोण</string>
+    <string name="t3d_tube_style">ट्यूबलर आउटलाइन</string>
+    <string name="t3d_tube_radius">ट्यूब की त्रिज्या</string>
+    <string name="t3d_helix_hint">त्रिज्या और प्रति चक्कर ऊँचाई अक्षर की ऊँचाई के अनुपात में हैं। ऋणात्मक ऊँचाई दिशा उलट देती है।</string>
 </resources>

@@ -2,6 +2,7 @@
 
 #if defined(AUREA_HAS_FFMPEG) && AUREA_HAS_FFMPEG
 #include "aurea/core/Time.hpp"
+#include "aurea/media/MediaDuration.hpp"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -11,10 +12,12 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <new>
 
 namespace aurea {
@@ -27,6 +30,16 @@ bool planar8(AVPixelFormat format) noexcept {
 
 bool supported_pixels(AVPixelFormat format) noexcept {
     return planar8(format) || format == AV_PIX_FMT_NV12 || format == AV_PIX_FMT_YUV420P10LE || format == AV_PIX_FMT_P010LE;
+}
+
+bool seek_stream(std::FILE* stream, i64 position) noexcept {
+#if defined(_WIN32)
+    return ::_fseeki64(stream, position, SEEK_SET) == 0;
+#elif defined(__ANDROID__)
+    return ::fseeko64(stream, position, SEEK_SET) == 0;
+#else
+    return ::fseeko(stream, position, SEEK_SET) == 0;
+#endif
 }
 
 VideoColorInfo color_info(const AVFrame& frame) noexcept {
@@ -93,14 +106,39 @@ class PortableVideo final : public VideoDecoderBackend {
 public:
     ~PortableVideo() override {
         av_packet_free(&packet_);
+        av_frame_free(&lookahead_);
         av_frame_free(&frame_);
         avcodec_free_context(&codec_);
         avformat_close_input(&file_);
+        if (io_) av_freep(&io_->buffer);
+        avio_context_free(&io_);
+        if (input_) std::fclose(input_);
+    }
+
+    bool open_stream(std::FILE* input, i64 offset, i64 length) noexcept {
+        input_ = input;
+        if (!input_ || offset < 0 || length <= 0 || offset > std::numeric_limits<i64>::max() - length ||
+            !seek_stream(input_, offset)) return false;
+        inputOffset_ = offset;
+        inputLength_ = length;
+        constexpr int bufferSize = 32 * 1024;
+        auto* buffer = static_cast<u8*>(av_malloc(bufferSize));
+        if (!buffer) return false;
+        io_ = avio_alloc_context(buffer, bufferSize, 0, this, &PortableVideo::read_stream, nullptr, &PortableVideo::seek_input);
+        if (!io_) {
+            av_free(buffer);
+            return false;
+        }
+        return open(nullptr);
     }
 
     bool open(const char* path) noexcept {
         file_ = avformat_alloc_context();
         if (!file_) return false;
+        if (io_) {
+            file_->pb = io_;
+            file_->flags |= AVFMT_FLAG_CUSTOM_IO;
+        }
         file_->interrupt_callback = {&PortableVideo::interrupt, this};
         AVDictionary* options = nullptr;
         av_dict_set(&options, "protocol_whitelist", "file", 0);
@@ -125,7 +163,8 @@ public:
         if (avcodec_open2(codec_, decoder, nullptr) < 0) return false;
         packet_ = av_packet_alloc();
         frame_ = av_frame_alloc();
-        if (!packet_ || !frame_) return false;
+        lookahead_ = av_frame_alloc();
+        if (!packet_ || !frame_ || !lookahead_) return false;
 
         info_.codedWidth = static_cast<u32>(params.width);
         info_.codedHeight = static_cast<u32>(params.height);
@@ -141,8 +180,14 @@ public:
         }
         const double fps = av_q2d(av_guess_frame_rate(file_, stream_, nullptr));
         if (std::isfinite(fps) && fps > 0.) info_.fps = fps;
-        if (stream_->duration != AV_NOPTS_VALUE) info_.durationUs = av_rescale_q(stream_->duration, stream_->time_base, micros);
-        else if (file_->duration != AV_NOPTS_VALUE) info_.durationUs = file_->duration;
+        // The engine addresses media in the container's presentation clock.
+        // A track with an edit-list offset ends at start + duration.
+        if (stream_->duration > 0) {
+            const i64 start = stream_->start_time == AV_NOPTS_VALUE ? 0 : stream_->start_time;
+            info_.durationUs = std::max<i64>(0, av_rescale_q(av_sat_add64(start, stream_->duration), stream_->time_base, micros));
+        } else if (file_->duration > 0) {
+            info_.durationUs = file_->duration;
+        }
         info_.preciseFrameTiming = true;
         std::snprintf(info_.codec, sizeof(info_.codec), "%s",
             params.codec_id == AV_CODEC_ID_HEVC ? "video/hevc" : params.codec_id == AV_CODEC_ID_H264 ? "video/avc" : "video/mp4v-es");
@@ -156,13 +201,17 @@ public:
     Status seek_to_keyframe(i64 targetUs) noexcept override {
         set_deadline();
         const i64 start = stream_->start_time == AV_NOPTS_VALUE ? 0 : stream_->start_time;
-        const i64 ts = std::max(start, av_rescale_q(std::max<i64>(0, targetUs), micros, stream_->time_base));
+        const i64 ts = std::max(start, av_rescale_q_rnd(std::max<i64>(0, targetUs), micros, stream_->time_base,
+                                                      AV_ROUND_DOWN));
         if (av_seek_frame(file_, index_, ts, AVSEEK_FLAG_BACKWARD) < 0)
             return {Errc::DecodeFailed, "FFmpeg: nao foi possivel buscar o quadro-chave da fonte"};
         avcodec_flush_buffers(codec_);
         av_packet_unref(packet_);
         av_frame_unref(frame_);
-        draining_ = haveFrame_ = false;
+        av_frame_unref(lookahead_);
+        draining_ = haveFrame_ = haveLookahead_ = reachedEnd_ = false;
+        pendingError_ = OkStatus;
+        lastPts_ = 0;
         return OkStatus;
     }
 
@@ -171,21 +220,33 @@ public:
         out.reset();
         eos = false;
         if (!haveFrame_) {
-            const Status read = decode(eos);
+            if (!pendingError_.ok()) return pendingError_;
+            if (reachedEnd_) { pts = lastPts_; eos = true; return OkStatus; }
+            const Status read = decode(frame_, eos);
             if (!read.ok() || eos) { pts = lastPts_; return read; }
             haveFrame_ = true;
         }
-        const i64 timestamp = frame_->best_effort_timestamp;
-        if (timestamp == AV_NOPTS_VALUE) return {Errc::DecodeFailed, "FFmpeg: quadro sem timestamp de apresentacao"};
-        pts = av_rescale_q(timestamp, stream_->time_base, micros);
-        const i64 duration = frame_->duration > 0 ? av_rescale_q(frame_->duration, stream_->time_base, micros) : 0;
+        pts = presentation_us(*frame_);
+        if (pts == AV_NOPTS_VALUE) return {Errc::DecodeFailed, "FFmpeg: quadro sem timestamp de apresentacao"};
+        // The nominal duration can differ from the gap to the next picture on
+        // VFR sources, or by a microsecond after rounding CFR timestamps.
+        // Match the native readers with one buffered picture, leaving exact
+        // rendering a contiguous interval without copying skipped pixels.
+        if (!haveLookahead_ && !reachedEnd_ && pendingError_.ok()) read_lookahead(pts);
+        const i64 nextPts = haveLookahead_ ? presentation_us(*lookahead_)
+            : reachedEnd_ && stream_->duration > 0 ? info_.durationUs : AV_NOPTS_VALUE;
+        const i64 fallback = frame_->duration > 0 ? av_rescale_q(frame_->duration, stream_->time_base, micros)
+            : static_cast<i64>(std::llround(1e6 / std::max(1.0, info_.fps)));
+        const i64 duration = media::presentation_duration_us(pts, nextPts, fallback);
         if (pts >= deliverFromUs || (duration > 0 && av_sat_add64(pts, duration) > deliverFromUs)) {
             const Status published = publish_frame(pts, duration, out);
             if (!published.ok()) return published;
         }
-        haveFrame_ = false;
         lastPts_ = pts;
         av_frame_unref(frame_);
+        std::swap(frame_, lookahead_);
+        haveFrame_ = haveLookahead_;
+        haveLookahead_ = false;
         return OkStatus;
     }
 
@@ -194,11 +255,60 @@ private:
         return monotonic_ns() >= static_cast<PortableVideo*>(context)->deadline_;
     }
 
+    static int read_stream(void* context, u8* buffer, int size) noexcept {
+        auto& self = *static_cast<PortableVideo*>(context);
+        if (interrupt(context)) return AVERROR_EXIT;
+        const i64 count = std::min<i64>(size, self.inputLength_ - self.inputPosition_);
+        if (count <= 0) return AVERROR_EOF;
+        const auto bytes = std::fread(buffer, 1, static_cast<std::size_t>(count), self.input_);
+        self.inputPosition_ += static_cast<i64>(bytes);
+        if (bytes) return static_cast<int>(bytes);
+        return std::ferror(self.input_) ? AVERROR(EIO) : AVERROR_EOF;
+    }
+
+    static i64 seek_input(void* context, i64 offset, int whence) noexcept {
+        auto& self = *static_cast<PortableVideo*>(context);
+        if (interrupt(context)) return AVERROR_EXIT;
+        whence &= ~AVSEEK_FORCE;
+        if (whence == AVSEEK_SIZE) return self.inputLength_;
+        i64 base;
+        switch (whence) {
+            case SEEK_SET: base = 0; break;
+            case SEEK_CUR: base = self.inputPosition_; break;
+            case SEEK_END: base = self.inputLength_; break;
+            default: return AVERROR(EINVAL);
+        }
+        if (offset < -base || offset > self.inputLength_ - base) return AVERROR(EINVAL);
+        const i64 position = base + offset;
+        if (!seek_stream(self.input_, self.inputOffset_ + position)) return AVERROR(EIO);
+        return self.inputPosition_ = position;
+    }
+
     void set_deadline() noexcept { deadline_ = monotonic_ns() + 10'000'000'000ull; }
 
-    Status decode(bool& eos) noexcept {
+    i64 presentation_us(const AVFrame& picture) const noexcept {
+        return av_rescale_q_rnd(picture.best_effort_timestamp, stream_->time_base, micros,
+            static_cast<AVRounding>(AV_ROUND_NEAR_INF | AV_ROUND_PASS_MINMAX));
+    }
+
+    void read_lookahead(i64 afterPts) noexcept {
+        for (u32 skipped = 0; skipped < 64; ++skipped) {
+            pendingError_ = decode(lookahead_, reachedEnd_);
+            if (!pendingError_.ok() || reachedEnd_) return;
+            if (presentation_us(*lookahead_) > afterPts) {
+                haveLookahead_ = true;
+                return;
+            }
+            // Some recordings repeat a timestamp or contain an out-of-order
+            // picture. Ignore duplicates while looking for the next interval.
+            av_frame_unref(lookahead_);
+        }
+        pendingError_ = {Errc::DecodeFailed, "FFmpeg: PTS de video fora de ordem"};
+    }
+
+    Status decode(AVFrame* picture, bool& eos) noexcept {
         while (!interrupt(this)) {
-            const int received = avcodec_receive_frame(codec_, frame_);
+            const int received = avcodec_receive_frame(codec_, picture);
             if (received >= 0) return OkStatus;
             if (received == AVERROR_EOF) { eos = true; return OkStatus; }
             if (received != AVERROR(EAGAIN) || draining_) break;
@@ -248,15 +358,20 @@ private:
     }
 
     AVFormatContext* file_ = nullptr;
+    AVIOContext* io_ = nullptr;
+    std::FILE* input_ = nullptr;
+    i64 inputOffset_ = 0, inputLength_ = 0, inputPosition_ = 0;
     AVStream* stream_ = nullptr;
     AVCodecContext* codec_ = nullptr;
     AVPacket* packet_ = nullptr;
     AVFrame* frame_ = nullptr;
+    AVFrame* lookahead_ = nullptr;
     VideoStreamInfo info_{};
     int index_ = -1;
     u64 deadline_ = 0;
     i64 lastPts_ = 0;
-    bool draining_ = false, haveFrame_ = false;
+    Status pendingError_ = OkStatus;
+    bool draining_ = false, haveFrame_ = false, haveLookahead_ = false, reachedEnd_ = false;
 };
 } // namespace
 
@@ -266,9 +381,22 @@ std::unique_ptr<VideoDecoderBackend> open_portable_video_source(const char* path
     if (!source || !source->open(path)) return nullptr;
     return source;
 }
+
+std::unique_ptr<VideoDecoderBackend> open_portable_video_stream(std::FILE* stream, i64 offset, i64 length) noexcept {
+    auto source = std::unique_ptr<PortableVideo>(new (std::nothrow) PortableVideo());
+    if (!source) {
+        if (stream) std::fclose(stream);
+        return nullptr;
+    }
+    return source->open_stream(stream, offset, length) ? std::move(source) : nullptr;
+}
 } // namespace aurea
 #else
 namespace aurea {
 std::unique_ptr<VideoDecoderBackend> open_portable_video_source(const char*) noexcept { return nullptr; }
+std::unique_ptr<VideoDecoderBackend> open_portable_video_stream(std::FILE* stream, i64, i64) noexcept {
+    if (stream) std::fclose(stream);
+    return nullptr;
+}
 } // namespace aurea
 #endif

@@ -30,9 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,20 +104,18 @@ internal val CreatorProfiles = listOf(
     Triple("Instagram @ofruanzitwo", "https://www.instagram.com/ofruanzitwo/", "home.drawer.follow.instagram"),
 )
 
-/**
- * Omega home · P0-3: a GAVETA DE AJUSTES (280 dp, à esquerda) no lugar da
- * antiga aba Ajustes. Título "Ajustes" (17 negrito, 50 dp) e cartões de raio 6:
- *  1. Criar (D4): Importar mídia · Importar arquivo do projeto · AureaHyper;
- *  2. Opções da referência que o AUREA tem (Prévia leve, P2-1);
- *  3. os grupos do AUREA (padrões, idioma, tema, legendas, desempenho, geral);
- *  4. Sobre · Suporte · Acompanhe o criador;
- *  5. doação, licenças, política, faixa beta e ferramentas de desenvolvedor.
- * Abre pelo ☰ e pelo arrasto da borda; fecha no véu, no arrasto e no Voltar.
- */
+private enum class SettingsArea(val label: Int, val glyph: Char) {
+    App(R.string.settings_group_general, CupertinoGlyph.Gear),
+    Projects(R.string.home_tab_projects, CupertinoGlyph.RectangleStack),
+    Performance(R.string.settings_group_device, CupertinoGlyph.Speedometer),
+    Help(R.string.om_drawer_support, CupertinoGlyph.QuestionCircle),
+}
+
 @Composable
 internal fun SettingsDrawer(
     store: EditorStore,
     vm: HomeViewModel,
+    onClose: () -> Unit,
     onImportMedia: () -> Unit,
     onImportProject: () -> Unit,
     onSaveBackup: () -> Unit,
@@ -129,11 +129,14 @@ internal fun SettingsDrawer(
     var languageMenu by remember { mutableStateOf(false) }
     var stressSheet by remember { mutableStateOf(false) }
     var storageDialog by remember { mutableStateOf(false) }
+    var guide by rememberSaveable { mutableStateOf(false) }
+    var area by rememberSaveable { mutableStateOf(SettingsArea.App) }
     val context = LocalContext.current
     val version = remember { readVersion(context) }
     var taps by remember { mutableIntStateOf(0) }
     if (keyDialog) GroqKeyDialog(store, onDismiss = { keyDialog = false })
     if (storageDialog) StorageDialog(store, onDismiss = { storageDialog = false })
+    if (guide) PluginGuideDialog(onDismiss = { guide = false })
     if (stressSheet) {
         StressSheet(store, version.name to version.build, onDismiss = { stressSheet = false })
     }
@@ -143,218 +146,266 @@ internal fun SettingsDrawer(
         Unit
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp),
-    ) {
-        item(key = "titulo") {
-            // "Ajustes": 17 negrito numa faixa de 50 dp, 5 dp abaixo do topo, a 11 dp da borda.
-            Box(Modifier.padding(start = 5.dp, top = 5.dp).height(50.dp), contentAlignment = Alignment.CenterStart) {
-                Text(
-                    stringResource(R.string.home_title_settings),
-                    style = OmegaHomeType.DrawerTitle,
-                    modifier = Modifier.testTag("home.drawer.title").semantics { heading() },
-                )
+    Column(Modifier.fillMaxSize()) {
+        SettingsHeader(stringResource(R.string.home_title_settings), onClose, tag = "home.drawer.title")
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsArea.entries.chunked(2).forEach { entries ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    entries.forEach { entry ->
+                        val on = entry == area
+                        Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .background(if (on) AureaColors.AccentDim else AureaColors.LightSurfaceAlt)
+                            .testTag("home.drawer.area.${entry.name.lowercase()}").semantics { selected = on }
+                            .clickable(role = Role.Tab) { area = entry }.heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val ink = if (on) AureaColors.LightAccentInk else AureaColors.LightText
+                            CupertinoIcon(entry.glyph, 15.dp, ink)
+                            Text(stringResource(entry.label), style = AureaType.of(13f, weight = FontWeight.SemiBold, color = ink))
+                        }
+                    }
+                }
             }
         }
-        item(key = "criar") {
-            Group {
-                TileRow(leading = { DrawerGlyph(CupertinoGlyph.PhotoOnRectangle) }, title = stringResource(R.string.home_import_media),
-                    onClick = onImportMedia, tag = "home.drawer.importMedia")
-                GroupDivider()
-                TileRow(leading = { DrawerGlyph(CupertinoGlyph.ArrowDownToLine) }, title = stringResource(R.string.project_file_import),
-                    onClick = onImportProject, tag = "home.drawer.importProject")
-                GroupDivider()
-                TileRow(leading = { DrawerGlyph(CupertinoGlyph.SquareArrowUp) }, title = stringResource(R.string.project_backup_save),
-                    onClick = onSaveBackup, tag = "home.drawer.saveProjectBackup")
-                GroupDivider()
-                TileRow(leading = { DrawerGlyph(CupertinoGlyph.ArrowDownToLine) }, title = stringResource(R.string.project_backup_restore),
-                    onClick = onRestoreBackup, tag = "home.drawer.restoreProjectBackup")
-                GroupDivider()
-                TileRow(leading = { DrawerGlyph(CupertinoGlyph.Bolt) }, title = stringResource(R.string.hyper_title),
-                    onClick = onHyper, tag = "home.drawer.hyper")
-            }
-        }
-        item(key = "opcoes") {
-            Group {
-                SwitchRow(
-                    stringResource(R.string.om_drawer_light_preview),
-                    stringResource(R.string.om_drawer_light_preview_note),
-                    vm.lightPreview,
-                    vm::changeLightPreview,
-                    tag = "home.drawer.lowPreview",
-                )
-            }
-        }
-        item(key = "padroes") {
-            GroupHeader(stringResource(R.string.settings_group_defaults))
-            Group {
-                SegmentedRow(stringResource(R.string.settings_aspect), ProjectPresets.aspects.map { it.key }, vm.defaultAspectKey, { it }, vm::changeDefaultAspect)
-                GroupDivider()
-                SegmentedRow(stringResource(R.string.settings_resolution), ProjectPresets.resolutions, vm.defaultResolution, ::shortResolution, vm::changeDefaultResolution)
-                GroupDivider()
-                SegmentedRow(stringResource(R.string.settings_fps), ProjectPresets.fpsOptions, vm.defaultFps, { "$it" }, vm::changeDefaultFps)
-                GroupNote(stringResource(R.string.settings_defaults_note))
-            }
-        }
-        item(key = "idioma") {
-            GroupHeader(stringResource(R.string.settings_group_language))
-            Group {
-                val current = AppLanguage.current(context)
-                Box {
-                    TapRow(
-                        stringResource(R.string.settings_language),
-                        if (current == AppLanguage.SYSTEM) stringResource(R.string.settings_language_system) else current.display,
-                        tag = "home.drawer.language",
-                    ) { languageMenu = true }
-                    // A lista de idiomas no menu ancorado da fundação. Cada nome
-                    // aparece no PRÓPRIO idioma; só "Padrão do sistema" é traduzido.
-                    AnchoredMenu(
-                        expanded = languageMenu,
-                        onDismiss = { languageMenu = false },
-                        tag = "home.drawer.language.menu",
-                        entries = AppLanguage.entries.map { lang ->
-                            MenuEntry.Item(
-                                if (lang == AppLanguage.SYSTEM) stringResource(R.string.settings_language_system) else lang.display,
-                                checked = lang == current,
-                            ) {
-                                if (lang != AppLanguage.current(context)) {
-                                    AppLanguage.select(context, lang)
-                                    // O idioma entra no `attachBaseContext`: recriar aplica a escolha.
-                                    (context as? android.app.Activity ?: context.findActivity())?.recreate()
+        key(area) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (area) {
+                    SettingsArea.Projects -> {
+                        item(key = "criar") {
+                            Group {
+                                TileRow(leading = { DrawerGlyph(CupertinoGlyph.PhotoOnRectangle) }, title = stringResource(R.string.home_import_media),
+                                    onClick = onImportMedia, tag = "home.drawer.importMedia")
+                                GroupDivider()
+                                TileRow(leading = { DrawerGlyph(CupertinoGlyph.ArrowDownToLine) }, title = stringResource(R.string.project_file_import),
+                                    onClick = onImportProject, tag = "home.drawer.importProject")
+                                GroupDivider()
+                                TileRow(leading = { DrawerGlyph(CupertinoGlyph.SquareArrowUp) }, title = stringResource(R.string.project_backup_save),
+                                    onClick = onSaveBackup, tag = "home.drawer.saveProjectBackup")
+                                GroupDivider()
+                                TileRow(leading = { DrawerGlyph(CupertinoGlyph.ArrowDownToLine) }, title = stringResource(R.string.project_backup_restore),
+                                    onClick = onRestoreBackup, tag = "home.drawer.restoreProjectBackup")
+                            }
+                        }
+                        item(key = "padroes") {
+                            GroupHeader(stringResource(R.string.settings_group_defaults))
+                            Group {
+                                SegmentedRow(stringResource(R.string.settings_aspect), ProjectPresets.aspects.map { it.key }, vm.defaultAspectKey, { it }, vm::changeDefaultAspect)
+                                GroupDivider()
+                                SegmentedRow(stringResource(R.string.settings_resolution), ProjectPresets.resolutions, vm.defaultResolution, ::shortResolution, vm::changeDefaultResolution)
+                                GroupDivider()
+                                SegmentedRow(stringResource(R.string.settings_fps), ProjectPresets.fpsOptions, vm.defaultFps, { "$it" }, vm::changeDefaultFps)
+                                GroupNote(stringResource(R.string.settings_defaults_note))
+                            }
+                        }
+                    }
+                    SettingsArea.App -> {
+                        item(key = "hyper") {
+                            Group {
+                                TileRow(leading = { DrawerGlyph(CupertinoGlyph.Bolt) }, title = stringResource(R.string.hyper_title),
+                                    onClick = onHyper, tag = "home.drawer.hyper")
+                            }
+                        }
+                        item(key = "idioma") {
+                            GroupHeader(stringResource(R.string.settings_group_language))
+                            Group {
+                                val current = AppLanguage.current(context)
+                                Box {
+                                    TapRow(
+                                        stringResource(R.string.settings_language),
+                                        if (current == AppLanguage.SYSTEM) stringResource(R.string.settings_language_system) else current.display,
+                                        tag = "home.drawer.language",
+                                    ) { languageMenu = true }
+                                    // A lista de idiomas no menu ancorado da fundação. Cada nome
+                                    // aparece no PRÓPRIO idioma; só "Padrão do sistema" é traduzido.
+                                    AnchoredMenu(
+                                        expanded = languageMenu,
+                                        onDismiss = { languageMenu = false },
+                                        tag = "home.drawer.language.menu",
+                                        entries = AppLanguage.entries.map { lang ->
+                                            MenuEntry.Item(
+                                                if (lang == AppLanguage.SYSTEM) stringResource(R.string.settings_language_system) else lang.display,
+                                                checked = lang == current,
+                                            ) {
+                                                if (lang != AppLanguage.current(context)) {
+                                                    AppLanguage.select(context, lang)
+                                                    // O idioma entra no `attachBaseContext`: recriar aplica a escolha.
+                                                    (context as? android.app.Activity ?: context.findActivity())?.recreate()
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                                GroupNote(stringResource(R.string.settings_language_note))
+                            }
+                        }
+                        item(key = "toques") {
+                            GroupHeader(stringResource(R.string.settings_group_screen))
+                            Group {
+                                SwitchRow(stringResource(R.string.settings_show_touches), stringResource(R.string.settings_show_touches_note),
+                                    vm.showTouches, vm::changeShowTouches, tag = "home.drawer.showTouches")
+                            }
+                        }
+                        item(key = "tema") {
+                            GroupHeader(stringResource(R.string.settings_group_theme))
+                            Group {
+                                ThemePicker(AureaColors.palette.id, vm::changeTheme)
+                                GroupNote(stringResource(R.string.settings_theme_note))
+                            }
+                        }
+                        item(key = "legendas") {
+                            GroupHeader(stringResource(R.string.settings_group_captions))
+                            Group {
+                                TapRow(
+                                    stringResource(R.string.settings_groq_key),
+                                    stringResource(if (store.captions.hasGroqKey) R.string.settings_groq_set else R.string.settings_groq_unset),
+                                ) { keyDialog = true }
+                                GroupNote(stringResource(R.string.settings_groq_note))
+                            }
+                        }
+                    }
+                    SettingsArea.Performance -> {
+                        item(key = "opcoes") {
+                            Group {
+                                SwitchRow(stringResource(R.string.om_drawer_light_preview), stringResource(R.string.om_drawer_light_preview_note),
+                                    vm.lightPreview, vm::changeLightPreview, tag = "home.drawer.lowPreview")
+                            }
+                        }
+                        item(key = "desempenho") {
+                            GroupHeader(stringResource(R.string.settings_group_device))
+                            Group {
+                                DeviceRow(store)
+                                GroupNote(stringResource(R.string.settings_device_auto_note))
+                                GroupDivider()
+                                ProxyGroup(store)
+                            }
+                        }
+                        item(key = "geral") {
+                            GroupHeader(stringResource(R.string.settings_group_general))
+                            Group {
+                                TapRow(stringResource(R.string.settings_clear_cache), stringResource(R.string.settings_clear_cache_note)) {
+                                    store.clearCache()
+                                    store.effectPreviews?.clear()
+                                }
+                                GroupDivider()
+                                // 0.5.2: o que ocupa espaço, por tipo, e o que pode sair (StorageDialog).
+                                TapRow(stringResource(R.string.storage_title), stringResource(R.string.storage_row_note), tag = "home.drawer.storage.open") {
+                                    storageDialog = true
+                                }
+                                GroupDivider()
+                                // Prévias de efeitos: desligado, os cartões de efeito mostram só a
+                                // cartela com o ícone da categoria e o motor não renderiza prévia.
+                                SwitchRow(
+                                    stringResource(R.string.settings_effect_previews),
+                                    stringResource(R.string.settings_effect_previews_note),
+                                    store.effectPrefs.previewsEnabled,
+                                    store.effectPrefs::updatePreviewsEnabled,
+                                )
+                                GroupDivider()
+                                TapRow(stringResource(R.string.settings_clear_recents), stringResource(R.string.settings_clear_recents_note)) {
+                                    store.effectPrefs.clearRecents()
+                                    store.showToast(context.getString(R.string.settings_recents_cleared))
+                                }
+                                GroupDivider()
+                                // O teste de estresse fica aqui, sem esconderijo: quem está com o
+                                // app travando precisa achar isso sozinho e mandar o relatório.
+                                TapRow(stringResource(R.string.settings_stress), stringResource(R.string.settings_stress_note)) {
+                                    stressSheet = true
                                 }
                             }
-                        },
-                    )
-                }
-                GroupNote(stringResource(R.string.settings_language_note))
-            }
-        }
-        item(key = "tema") {
-            GroupHeader(stringResource(R.string.settings_group_theme))
-            Group {
-                ThemePicker(AureaColors.palette.id, vm::changeTheme)
-                GroupNote(stringResource(R.string.settings_theme_note))
-            }
-        }
-        item(key = "legendas") {
-            GroupHeader(stringResource(R.string.settings_group_captions))
-            Group {
-                TapRow(
-                    stringResource(R.string.settings_groq_key),
-                    stringResource(if (store.captions.hasGroqKey) R.string.settings_groq_set else R.string.settings_groq_unset),
-                ) { keyDialog = true }
-                GroupNote(stringResource(R.string.settings_groq_note))
-            }
-        }
-        item(key = "desempenho") {
-            GroupHeader(stringResource(R.string.settings_group_device))
-            Group {
-                DeviceRow(store)
-                GroupNote(stringResource(R.string.settings_device_auto_note))
-                GroupDivider()
-                ProxyGroup(store)
-            }
-        }
-        item(key = "geral") {
-            GroupHeader(stringResource(R.string.settings_group_general))
-            Group {
-                TapRow(stringResource(R.string.settings_clear_cache), stringResource(R.string.settings_clear_cache_note)) {
-                    store.clearCache()
-                    store.effectPreviews?.clear()
-                }
-                GroupDivider()
-                // 0.5.2: o que ocupa espaço, por tipo, e o que pode sair (StorageDialog).
-                TapRow(stringResource(R.string.storage_title), stringResource(R.string.storage_row_note), tag = "home.drawer.storage.open") {
-                    storageDialog = true
-                }
-                GroupDivider()
-                // Prévias de efeitos: desligado, os cartões de efeito mostram só a
-                // cartela com o ícone da categoria e o motor não renderiza prévia.
-                SwitchRow(
-                    stringResource(R.string.settings_effect_previews),
-                    stringResource(R.string.settings_effect_previews_note),
-                    store.effectPrefs.previewsEnabled,
-                    store.effectPrefs::updatePreviewsEnabled,
-                )
-                GroupDivider()
-                TapRow(stringResource(R.string.settings_clear_recents), stringResource(R.string.settings_clear_recents_note)) {
-                    store.effectPrefs.clearRecents()
-                    store.showToast(context.getString(R.string.settings_recents_cleared))
-                }
-                GroupDivider()
-                // O teste de estresse fica aqui, sem esconderijo: quem está com o
-                // app travando precisa achar isso sozinho e mandar o relatório.
-                TapRow(stringResource(R.string.settings_stress), stringResource(R.string.settings_stress_note)) {
-                    stressSheet = true
-                }
-            }
-        }
-        item(key = "sobre") {
-            Group { TapRow(stringResource(R.string.settings_group_about), null, tag = "home.drawer.about", onClick = onAbout) }
-        }
-        item(key = "suporte") {
-            Group {
-                TapRow(stringResource(R.string.om_drawer_support), stringResource(R.string.report_title), tag = "home.drawer.support", onClick = onSupport)
-            }
-        }
-        item(key = "siga") {
-            Group {
-                Text(
-                    stringResource(R.string.social_title),
-                    style = OmegaHomeType.DrawerNote.copy(fontWeight = FontWeight.W600),
-                    modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
-                )
-                CreatorProfiles.forEachIndexed { i, (label, url, tag) ->
-                    if (i > 0) GroupDivider()
-                    TileRow(
-                        leading = {
-                            Box(Modifier.size(38.dp).clip(CircleShape).background(AureaColors.LightInk), contentAlignment = Alignment.Center) {
-                                CupertinoIcon(if (i == 0) CupertinoGlyph.MusicNote else CupertinoGlyph.Camera, 18.dp, AureaColors.LightOnInk)
+                        }
+                    }
+                    SettingsArea.Help -> {
+                        item(key = "suporte") {
+                            Group {
+                                TapRow("Discord", null, tag = "home.drawer.discord") { openUrl("https://discord.gg/YGjRf7FrUA") }
+                                GroupDivider()
+                                TapRow(stringResource(R.string.settings_plugin_guide), stringResource(R.string.settings_plugin_guide_note),
+                                    tag = "home.drawer.pluginGuide") { guide = true }
+                                GroupDivider()
+                                TapRow(stringResource(R.string.report_title), null, tag = "home.drawer.support", onClick = onSupport)
+                                GroupDivider()
+                                TapRow(stringResource(R.string.settings_group_about), null, tag = "home.drawer.about", onClick = onAbout)
                             }
-                        },
-                        title = label,
-                        trailing = { CupertinoIcon(CupertinoGlyph.ChevronRight, 14.dp, AureaColors.LightTextMuted, Modifier.mirrorInRtl()) },
-                        onClick = { openUrl(url) },
-                        tag = tag,
-                    )
+                        }
+                        item(key = "siga") {
+                            Group {
+                                Text(
+                                    stringResource(R.string.social_title),
+                                    style = OmegaHomeType.DrawerNote.copy(fontWeight = FontWeight.W600),
+                                    modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+                                )
+                                CreatorProfiles.forEachIndexed { i, (label, url, tag) ->
+                                    if (i > 0) GroupDivider()
+                                    TileRow(
+                                        leading = {
+                                            Box(Modifier.size(38.dp).clip(CircleShape).background(AureaColors.LightInk), contentAlignment = Alignment.Center) {
+                                                CupertinoIcon(if (i == 0) CupertinoGlyph.MusicNote else CupertinoGlyph.Camera, 18.dp, AureaColors.LightOnInk)
+                                            }
+                                        },
+                                        title = label,
+                                        trailing = { CupertinoIcon(CupertinoGlyph.ChevronRight, 14.dp, AureaColors.LightTextMuted, Modifier.mirrorInRtl()) },
+                                        onClick = { openUrl(url) },
+                                        tag = tag,
+                                    )
+                                }
+                            }
+                        }
+                        item(key = "doacoes") { DonationCard() }
+                        item(key = "mais") {
+                            Group {
+                                TapRow(stringResource(R.string.licenses_oss_title), "AureaHyper · FFmpeg · ncnn · MiDaS · U2-Net", onClick = onLicenses)
+                                GroupDivider()
+                                // Google Play: a política publicada também fica acessível dentro do app.
+                                TapRow(stringResource(R.string.settings_privacy_policy), stringResource(R.string.settings_privacy_policy_note)) {
+                                    openUrl(PRIVACY_POLICY_URL)
+                                }
+                            }
+                        }
+                        item(key = "beta") {
+                            BetaBanner(version, onTap = {
+                                taps++
+                                if (taps >= 7) {
+                                    taps = 0
+                                    val on = vm.toggleDevTools()
+                                    store.showToast(context.getString(if (on) R.string.settings_dev_on else R.string.settings_dev_off))
+                                }
+                            })
+                            if (vm.devTools) {
+                                Spacer(Modifier.height(15.dp))
+                                Group {
+                                    TileRow(
+                                        leading = { DrawerGlyph(CupertinoGlyph.Wrench) },
+                                        title = stringResource(R.string.settings_dev_tools),
+                                        subtitle = stringResource(R.string.app_settings_version_build, version.name, version.build),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(15.dp))
+                            Text(stringResource(R.string.settings_made_by), style = OmegaHomeType.DrawerNote, textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
         }
-        item(key = "doacoes") { DonationCard() }
-        item(key = "mais") {
-            Group {
-                TapRow(stringResource(R.string.licenses_oss_title), "AureaHyper · FFmpeg · ncnn · MiDaS · U2-Net", onClick = onLicenses)
-                GroupDivider()
-                // Google Play: a política publicada também fica acessível dentro do app.
-                TapRow(stringResource(R.string.settings_privacy_policy), stringResource(R.string.settings_privacy_policy_note)) {
-                    openUrl(PRIVACY_POLICY_URL)
-                }
-            }
-        }
-        item(key = "beta") {
-            BetaBanner(version, onTap = {
-                taps++
-                if (taps >= 7) {
-                    taps = 0
-                    val on = vm.toggleDevTools()
-                    store.showToast(context.getString(if (on) R.string.settings_dev_on else R.string.settings_dev_off))
-                }
-            })
-            if (vm.devTools) {
-                Spacer(Modifier.height(15.dp))
-                Group {
-                    TileRow(
-                        leading = { DrawerGlyph(CupertinoGlyph.Wrench) },
-                        title = stringResource(R.string.settings_dev_tools),
-                        subtitle = stringResource(R.string.app_settings_version_build, version.name, version.build),
-                    )
-                }
-            }
-            Spacer(Modifier.height(15.dp))
-            Text(stringResource(R.string.settings_made_by), style = OmegaHomeType.DrawerNote, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+internal fun SettingsHeader(title: String, onClose: () -> Unit, tag: String = "settings.header", back: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!back) AureaLogo(32.dp)
+        Text(title, style = AureaType.of(23f, weight = FontWeight.Bold, color = AureaColors.LightText),
+            modifier = Modifier.weight(1f).testTag(tag).semantics { heading() })
+        val description = stringResource(if (back) R.string.common_back else R.string.common_close)
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(AureaColors.LightSurfaceAlt)
+            .testTag("$tag.close").semantics { contentDescription = description }.clickable(role = Role.Button, onClick = onClose),
+            contentAlignment = Alignment.Center) {
+            CupertinoIcon(if (back) CupertinoGlyph.ChevronLeft else CupertinoGlyph.Xmark, 16.dp, AureaColors.LightText)
         }
     }
 }

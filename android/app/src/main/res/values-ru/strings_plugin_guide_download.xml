@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_guide_download_zip">Скачать набор плагинов (.zip)</string>
+    <string name="plugin_guide_download_detail">Распакуйте ZIP, чтобы открыть руководства и установить примеры .aureaplugin.</string>
+    <string name="plugin_guide_download_saving">Сохраняется ZIP-архив…</string>
+    <string name="plugin_guide_download_saved">ZIP-архив сохранён.</string>
+    <string name="plugin_guide_download_failed">Не удалось сохранить ZIP-архив.</string>
+</resources>

@@ -92,23 +92,8 @@ bool caption_layer(const EffectEval& eval, Layer& result) {
     result = *eval.layer;
     const auto* segment = text::active_caption(result.captions, static_cast<i64>(std::floor(eval.time_frames())));
     if (!segment) return false;
-    const auto options = text::caption_block_options(result.captionOptions, *segment);
-    if (segment->look && eval.placement)
-        text::apply_caption_block_look(result.captionOptions, options,
-            std::min(eval.placement->compWidth, eval.placement->compHeight), result.text);
-    result.text.content = options.uppercase ? text::upper_text(segment->text) : segment->text;
-    std::vector<i64> starts;
-    for (const auto& word : segment->words) starts.push_back(word.start);
-    TextData timedText;
-    TrackSet timedTracks;
-    text::apply_caption_animation(options, timedText, timedTracks, starts, segment->end);
-    const u32 base = static_cast<u32>(result.text.animators.size());
-    result.text.animators.insert(result.text.animators.end(), timedText.animators.begin(), timedText.animators.end());
-    for (u32 index = 0; index < timedTracks.size(); ++index) {
-        Track track = timedTracks.at(index);
-        track.effectIndex += base;
-        result.tracks.add(std::move(track));
-    }
+    const u32 shortSide = eval.placement ? std::min(eval.placement->compWidth, eval.placement->compHeight) : 1080u;
+    text::resolve_caption_block(result.captionOptions, *segment, shortSide, result.text, result.tracks, eval.framesPerSecond);
     result.captions.clear();
     result.text.sourceKeys.clear();
     result.text.sourceExpressionEnabled = false;

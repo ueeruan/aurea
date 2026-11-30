@@ -114,6 +114,7 @@ inline constexpr u32 kLayerRowQualityShift = 18;
 inline constexpr u32 kLayerRowQualityMask  = 0x3u << kLayerRowQualityShift;
 inline constexpr u32 kLayerRowFlagBicubic  = 1u << 20;
 inline constexpr u32 kLayerRowFlagForce2D = 1u << 21;
+inline constexpr u32 kLayerRowFlagCutAdjustment = 1u << 22;
 /// Etiqueta de cor (0 = nenhuma) nos bits 8..11.
 inline constexpr u32 kLayerRowLabelShift   = 8;
 inline constexpr u32 kLayerRowLabelMask    = 0xFu << kLayerRowLabelShift;
@@ -489,6 +490,7 @@ struct EffectCatalogRow {
 static_assert(sizeof(EffectCatalogRow) == 32, "EffectCatalogRow e contrato de ABI");
 inline constexpr u32 kEffectCatalogTextModel = 1u << 1;
 inline constexpr u32 kEffectCatalogShapeModel = 1u << 2;
+inline constexpr u32 kEffectCatalogNull = 1u << 3;
 inline constexpr u32 kEffectCatalogLayerShift = 8; // LayerKind mask above the flags; 0 means unrestricted.
 
 /// Um efeito aplicado numa layer, na ordem de aplicação.

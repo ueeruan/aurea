@@ -340,17 +340,13 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     val store = env.store
     val context = androidx.compose.ui.platform.LocalContext.current
     val layerId = store.primary
+    val timelineEditorOwner = remember { Any() }
     val tabbed = focusedType == null
     val effects = store.effects.filter { if (tabbed) fxShownInEffectList(it) else it.typeId == focusedType }
     // `detail` muda a cada quadro da reprodução; o painel só quer o TIPO.
     val kind by remember(store) { derivedStateOf { store.detail?.kind ?: 0 } }
     val locked by remember(store) { derivedStateOf { store.detail?.locked == true } }
 
-    // Veio de um losango de efeito da timeline (ou volta da curva dele)? Abre ali.
-    val entry = remember(layerId) {
-        store.selectedKeyframe?.takeIf { it.first == layerId && (it.second.property == TrackProperty.EFFECT_PARAM || it.second.property == TrackProperty.MESH_WARP) }?.second
-            ?.takeIf { k -> effects.any { it.effectId == k.effectIndex } }
-    }
     // As ferramentas-efeito que a camada usa (linhas no topo da lista).
     val maskCount by remember(store) { derivedStateOf { store.masks?.takeIf { it.layer == store.primary }?.masks?.size ?: 0 } }
     val hasMatte by remember(store) { derivedStateOf { store.trackMatte?.let { (it.getOrNull(0) ?: 0L) != 0L && (it.getOrNull(1) ?: 0L) != 0L } == true } }
@@ -384,23 +380,14 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     var saveDialog by remember { mutableStateOf<Int?>(null) }        // -1 = Criar efeito (todos); id = só este efeito
     var paramMenu by remember { mutableStateOf<ParamMenuTarget?>(null) }
 
-    // ENTRAR = lista fechada (salvo pelo losango da timeline; ou o efeito em foco).
+    // O inspetor geral começa pela lista. Somente ações explícitas abrem a ficha.
     var openId by remember(layerId, focusedType) {
-        mutableStateOf(entry?.effectIndex ?: if (!tabbed) effects.firstOrNull()?.effectId else null)
+        mutableStateOf(if (!tabbed) effects.firstOrNull()?.effectId else null)
     }
     var known by remember(layerId) { mutableStateOf(effects.map { it.effectId }.toSet()) }
-    var selected by remember(layerId) {
-        mutableStateOf(entry?.takeIf { it.property == TrackProperty.EFFECT_PARAM }?.let { ParamKey(it.effectIndex, it.paramIndex / 4, it.paramIndex % 4) })
-    }
-    var selectedMesh by remember(layerId) { mutableStateOf(entry?.takeIf { it.property == TrackProperty.MESH_WARP }?.effectIndex) }
-    var advancedOpen by remember(layerId) {
-        mutableStateOf(
-            entry?.let { k ->
-                val visible = store.effectParams[k.effectIndex].orEmpty().map { ParamSlot.of(it) }.filter { !it.hidden }
-                if (effectLayout(store.typeOf(k.effectIndex), visible).advanced.any { it.index == k.paramIndex / 4 }) setOf(k.effectIndex) else emptySet()
-            } ?: emptySet(),
-        )
-    }
+    var selected by remember(layerId) { mutableStateOf<ParamKey?>(null) }
+    var selectedMesh by remember(layerId) { mutableStateOf<Int?>(null) }
+    var advancedOpen by remember(layerId) { mutableStateOf(emptySet<Int>()) }
     // Guia longo no 1º parâmetro de ponto do efeito que abriu sozinho.
     var longGuideFor by remember(layerId) { mutableStateOf<Int?>(null) }
 
@@ -428,6 +415,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     fun closeEffect(animated: Boolean) {
         val id = openId ?: return
         if (!tabbed) return
+        if (layerId != null) store.hideTimelineEffectEditor(layerId, id, timelineEditorOwner)
         EffectPointStage.hide()
         if (!animated) {
             openId = null
@@ -453,7 +441,10 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
         val previous = known.size
         known = ids
         val request = store.pendingEffectFocus?.takeIf { it.layer == layerId }
-        val requested = effects.indexOfLast { request != null && it.typeId == request.type && it.effectId !in request.previous }
+        val requested = effects.indexOfLast {
+            request != null && it.typeId == request.type &&
+                (request.curveEffect?.let { id -> it.effectId == id } ?: (it.effectId !in request.previous))
+        }
         if (requested >= 0) store.consumeEffectFocus()
         if (!tabbed) {
             if (openId == null || openId !in ids) openId = effects.firstOrNull()?.effectId
@@ -467,6 +458,15 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             else -> null
         }
         if (target != null) {
+            request?.curveParam?.let { packed ->
+                val param = packed / 4
+                selected = ParamKey(target, param, packed % 4)
+                val visible = store.effectParams[target].orEmpty().map { ParamSlot.of(it) }.filter { !it.hidden }
+                val layout = effectLayout(store.typeOf(target), visible)
+                if (layout.advanced.any { it.index == param }) advancedOpen = advancedOpen + target
+                val closed = closedSectionOf(layout, param)
+                if (closed > 0) store.setEffectSectionOpen(target, closed, true)
+            }
             if (target in added && previous == 0) longGuideFor = target
             androidx.compose.runtime.withFrameNanos { }
             if (openId != target) openEffect(target)
@@ -502,13 +502,6 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             }
         }
     }
-    // Entrou pelo losango de um parâmetro que mora numa seção recolhida: a seção abre.
-    LaunchedEffect(entry) {
-        val k = entry?.takeIf { it.property == TrackProperty.EFFECT_PARAM } ?: return@LaunchedEffect
-        val visible = store.effectParams[k.effectIndex].orEmpty().map { ParamSlot.of(it) }.filter { !it.hidden }
-        val closed = closedSectionOf(effectLayout(store.typeOf(k.effectIndex), visible), k.paramIndex / 4)
-        if (closed > 0) store.setEffectSectionOpen(k.effectIndex, closed, true)
-    }
     // Parâmetro ativo no preview: some quando o efeito fecha ou a linha escolhida muda de efeito.
     LaunchedEffect(openId, selected?.effectId) {
         val s = EffectPointStage
@@ -538,6 +531,15 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     val remapOpen = effects.any { it.effectId == openId && it.typeId == effectTypeId("aurea.time.remap") }
     val remapEditing = remapOpen && !locked && store.detail?.timeRemap == true &&
         effects.any { it.effectId == openId && it.enabled }
+    val editableEffect = openId?.takeIf { !closing && !locked && effects.any { effect -> effect.effectId == it } }
+    DisposableEffect(store, layerId, editableEffect, remapEditing) {
+        if (layerId != null && editableEffect != null) {
+            store.showTimelineEffectEditor(layerId, editableEffect, remapEditing, timelineEditorOwner)
+        }
+        onDispose {
+            if (layerId != null && editableEffect != null) store.hideTimelineEffectEditor(layerId, editableEffect, timelineEditorOwner)
+        }
+    }
     val focus = if (remapOpen) listOf(TrackKey(TrackProperty.TIME_REMAP))
     else if (meshSelected) listOf(TrackKey(TrackProperty.MESH_WARP, openId!!, 0))
     else if (puppetOpen && (puppet.editing || selected == null)) puppetPanelTimelineFocus(puppet.effect, puppet.selected, activePins)
@@ -1602,7 +1604,34 @@ private fun FxSettingsOverlay(
         }
         // Corpo.
         val slots by remember(store, id) { derivedStateOf { store.effectParams[id]?.map { ParamSlot.of(it) } ?: emptyList() } }
-        val visible = slots.filter { !it.hidden }
+        val output = if (effect.typeId == areaDeepLightEffectType) {
+            store.paramOf(id, 12)?.value?.firstOrNull()?.roundToInt() ?: 0
+        } else null
+        val mapped = output == com.aurea.aurea.editor.AREA_DEEP_LIGHT_MAP_OUTPUT
+        val visible = if (output != null) {
+            val pointLight = store.paramOf(id, 16)?.value?.firstOrNull() == 1f
+            fun hasMap(index: Int) = (store.paramOf(id, index)?.value?.firstOrNull() ?: -1f) >= 0f
+            slots.filter { slot ->
+                !slot.hidden && when (output) {
+                    1 -> (slot.index <= 18 && (slot.index != 17 || pointLight)) || slot.index in 28..37
+                    2, 3, 4 -> slot.index == 12
+                    5 -> slot.index == 11 || slot.index == 12 || slot.index == 18
+                    6, 7, 8 -> slot.index == 12 || slot.index == output + 7
+                    com.aurea.aurea.editor.AREA_DEEP_LIGHT_MAP_OUTPUT -> when (slot.index) {
+                        11, 18 -> false
+                        13 -> !hasMap(21)
+                        14 -> !hasMap(22)
+                        15 -> !hasMap(25)
+                        17 -> pointLight
+                        26 -> hasMap(23)
+                        else -> true
+                    }
+                    else -> slot.index <= 12
+                }
+            }
+        } else {
+            slots.filter { !it.hidden }
+        }
         val bodyItems = if (effect.known) remember(visible, effect.typeId, advancedOpen, store.plugins) {
             // Bugs 0.3.4 (bug 3): um parâmetro listado em dois lugares do layout não
             // pode repetir a chave da LazyColumn (o app fechava).
@@ -1621,6 +1650,9 @@ private fun FxSettingsOverlay(
             state = bodyState,
             contentPadding = PaddingValues(bottom = 6.dp),
         ) {
+            if (mapped) {
+                item(key = "deepLight.mapsHint") { FxBodyNotice(stringResource(R.string.deep_light_maps_hint)) }
+            }
             if (effect.typeId == colorStudioLookType) {
                 item(key = "looks.importFfx") {
                     androidx.compose.material3.TextButton(

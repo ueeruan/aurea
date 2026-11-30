@@ -54,7 +54,12 @@ float nearness() {
         point = vec2(dot(u.p[9].xy, point) + u.p[10].z, dot(u.p[9].zw, point) + u.p[10].w);
         size = max(u.p[10].xy, vec2(1.0));
     }
-    const float raw = texture(u_depth, clamp(point / size, vec2(0.0), vec2(1.0))).r;
+    const vec4 sampleDepth = texture(u_depth, clamp(point / size, vec2(0.0), vec2(1.0)));
+    if (u.p[8].x > 1.5) {
+        const float encoded = ae_decode(sampleDepth).r;
+        return u.p[8].x > 2.5 ? 1.0 - encoded : encoded;
+    }
+    const float raw = sampleDepth.r;
     return clamp((raw - u.p[8].z) / max(u.p[8].w - u.p[8].z, 1e-5), 0.0, 1.0);
 }
 

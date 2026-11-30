@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="beta_migration_title">Перенос из Aurea Beta</string>
+    <string name="beta_migration_notice">У вас есть 10 минут на редактирование и сохранение проектов на этом устройстве. Отсчёт начнётся после нажатия кнопки и продолжится после закрытия приложения.</string>
+    <string name="beta_migration_start">Начать отсчёт 10 минут</string>
+    <string name="beta_migration_expired">Время редактирования истекло. Вы всё ещё можете сохранить резервную копию всех проектов на устройстве.</string>
+    <string name="beta_migration_time_left">Время на редактирование · %1$s</string>
+    <string name="beta_migration_open_store">Открыть официальный магазин</string>
+    <string name="beta_migration_restore_hint">Сохраните резервную копию и откройте Настройки → Проекты → Восстановить резервную копию в официальном приложении Aurea.</string>
+    <string name="beta_migration_start_failed">Не удалось запустить отсчёт. Повторите попытку или сохраните резервную копию проектов.</string>
+</resources>

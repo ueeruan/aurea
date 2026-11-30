@@ -33,6 +33,7 @@
 namespace aurea::rig { struct MocapPreview; }   // rig/Mocap.hpp (prévia do Motion Capture)
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -903,6 +904,15 @@ inline constexpr u32 kMarkerBeat = 1;
 inline constexpr i64 kMaxMarkerDuration = i64{1} << 30;
 inline constexpr usize kMaxMarkerText = 4096;
 
+/// 1.1.1 Motion Sculpt: uma gravação aplicada. `options` são as do
+/// Engine::motion_sculpt, com o quadro inicial LOCAL da camada em options[0]
+/// (a camada pode andar na timeline depois).
+struct MotionSculptTake {
+    static constexpr u32 kOptions = 12;
+    std::vector<f64> samples;            ///< t (s), x, y (espaço do pai)
+    std::array<f64, kOptions> options{};
+};
+
 struct Layer {
     LayerKind kind = LayerKind::Unknown;
     std::string name;
@@ -951,8 +961,13 @@ struct Layer {
     /// Transições de entrada/saída (avaliadas no render, não viram keyframes):
     /// 0 nenhuma, 1 dissolver, 2 deslizar para cima, 3 deslizar da esquerda,
     /// 4 zoom, 5 girar. Duração em quadros.
-    u8    transitionIn = 0, transitionOut = 0;
+    u16   transitionIn = 0, transitionOut = 0; // 16+ identifies a cut catalog preset
     u32   transitionInFrames = 0, transitionOutFrames = 0;
+    /// Catalog transition owned by an adjustment layer at a cut.
+    LayerId cutOutgoing{}, cutIncoming{};
+    u16   cutPreset = 0;
+    u32   cutFrames = 0;   ///< requested duration for the longer side, before clamping
+    u32   cutOutFrames = 0, cutInFrames = 0;
     /// Eco (rastro do movimento, operador "somar"): cópias em t − i·atraso com
     /// peso queda^i. RGB no tempo: vermelho em t, verde em t − d, azul em t − 2d.
     u32   echoCount = 0;
@@ -1069,6 +1084,11 @@ struct Layer {
     /// de movimento, somado à rotação); 2 para a câmera (camada 3D de frente
     /// para a câmera ativa). Aplicado na matriz da camada (timeline/LayerWorld).
     u8        autoOrient = 0;
+    /// 1.1.1 MOTION SCULPT: as gravações aplicadas (o gesto e os ajustes) para
+    /// reabrir e ajustar depois. [0] = a gravação inteira; depois, na ordem, os
+    /// trechos regravados por cima. Compartilhado e imutável: o desfazer copia
+    /// a camada inteira e o gesto (até 60 s de amostras) não precisa ir junto.
+    std::shared_ptr<const std::vector<MotionSculptTake>> sculptTakes;
 
     // --- Conteúdo ------------------------------------------------------------
     AssetId source{};              ///< vídeo, imagem, áudio ou modelo

@@ -129,6 +129,8 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
     // GPU tivesse estourado o prazo (docs/diagnostico/export-engine-2.0.md, 1.4).
     u64 idleSinceProgress = 0;
     bool reclaimed = false, trimmed = false, staged = false, reopened = false;
+    struct DecoderWait { LayerId layer; u64 work; u64 lastProgress; };
+    std::vector<DecoderWait> decoderWaits;
     // 0.5.2 (E1): o ponto que deixou ESTE quadro incompleto (exato), e se há
     // algo a caminho que ainda pode resolvê-lo.
     const char* waitFile = nullptr;
@@ -317,12 +319,31 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
             lastProgress = now; lastWork = work; lastGeneration = resources;
             idleSinceProgress = 0;
         }
-        // Decoder parado sem entregar o quadro: reabre a fonte de quem espera
-        // (uma vez por quadro). Um codec do aparelho preso depois de um seek
-        // volta a andar com outro codec; reabrir também refaz o seek.
-        const bool exceededSourceWait = now - lastProgress >= (approximateFrames_ ? deadlines_.reopenAfterNs : deadlines_.reopenNs)
-            || (requireCompleteFrames_ && !softwareDecode_ && now - start >= deadlines_.reopenNs);
-        if (!exact && !reopened && exceededSourceWait) {
+        if (!exact && requireCompleteFrames_ && !softwareDecode_) {
+            // Each instance has its own wait clock. A healthy long-GOP reader
+            // can keep working while another is waiting inside the codec HAL.
+            for (const auto& source : snapshot_.videoSourceWaits) {
+                if (!source.missing && !source.stale) continue;
+                auto found = std::find_if(decoderWaits.begin(), decoderWaits.end(),
+                    [&](const DecoderWait& wait) { return wait.layer == source.layer; });
+                if (found == decoderWaits.end()) {
+                    decoderWaits.push_back({source.layer, source.decodeWork, now});
+                    found = decoderWaits.end() - 1;
+                }
+                if (found->work != source.decodeWork) {
+                    found->work = source.decodeWork;
+                    found->lastProgress = now;
+                }
+                if ((source.failed || now - found->lastProgress >= deadlines_.reopenNs)
+                    && media_.use_compatible_export_decoder(source.layer)) {
+                    lastProgress = found->lastProgress = now;
+                    idleSinceProgress = 0;
+                    AUREA_LOG_WARN("export: quadro %lld aguardando fonte %llu; decoder compativel para esta camada",
+                        static_cast<long long>(time.value), static_cast<unsigned long long>(source.layer.pack()));
+                }
+            }
+        } else if (!exact && !reopened
+            && now - lastProgress >= (approximateFrames_ ? deadlines_.reopenAfterNs : deadlines_.reopenNs)) {
             u32 closed = 0;
             bool neverDelivered = false;
             for (const FrameSnapshot::VideoSourceWait& w : snapshot_.videoSourceWaits) {
@@ -337,7 +358,7 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
             // o quadro falhava, a escada recomeçava do zero e todo degrau parava
             // no mesmo ponto. Daqui em diante esta sessão abre a mídia no
             // decoder compatível, e a fonte reaberta já sai por ele.
-            if (closed && (neverDelivered || requireCompleteFrames_) && !softwareDecode_) {
+            if (closed && neverDelivered && !softwareDecode_) {
                 set_software_decode(true);
                 AUREA_LOG_WARN("export: quadro %lld sem amostra exata da fonte; decodificacao compativel daqui em diante",
                                static_cast<long long>(time.value));

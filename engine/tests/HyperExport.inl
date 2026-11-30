@@ -337,6 +337,26 @@ AUREA_TEST(HyperJob, AureaEnchanceRendersTheSamePixelsInPreviewAndExport) {
     AUREA_CHECK_MSG(error / (w * h) < 1.5, "preview matches the encoded luma at the same timestamp");
 }
 
+AUREA_TEST(HyperJob, AureaEnchanceSameSizeKeepsTheSourceSizeAndChangesThePixels) {
+    hyper::Recipe recipe;
+    recipe.upscale = 0;
+    recipe.upscaleMode = hyper::UpscaleMode::Enchance;
+    AUREA_CHECK_EQ(hyper::sanitize(recipe).upscale, 0u);   // 0 = same size survives the sanitizer
+    recipe.upscale = 4;
+    AUREA_CHECK_EQ(hyper::sanitize(recipe).upscale, 2u);
+    recipe.upscale = 0;
+    Rig r(hyperjob::config(6, false), 30, 6, 1);
+    AUREA_CHECK(r.ok);
+    if (!r.ok) return;
+    recipe.path = hyper::Path::Turbo;
+    u32 w = 0, h = 0;
+    std::vector<u8> before, after;
+    AUREA_CHECK(r.e.hyper_preview_frame(recipe, "sintetico", 0.0, recipe.path, before, after, w, h).ok());
+    AUREA_CHECK_EQ(w, 160u);
+    AUREA_CHECK_EQ(h, 96u);
+    AUREA_CHECK(before.size() == after.size() && before != after);
+}
+
 AUREA_TEST(HyperMeter, ReturnsAProfileAndCachesIt) {
     const std::string dir = hyperjob::out_path("meter-cache");
     std::error_code ec;

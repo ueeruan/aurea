@@ -1,4 +1,34 @@
 {
+ "Intensidade do recorte": {
+  "en": "Rim intensity", "es": "Intensidad del contorno", "ru": "Интенсивность контрового света", "hi": "किनारे की रोशनी की तीव्रता", "id": "Intensitas cahaya tepi", "ar": "شدة إضاءة الحواف"
+ },
+ "Direção do recorte": {
+  "en": "Rim direction", "es": "Dirección de la luz de contorno", "ru": "Направление контрового света", "hi": "किनारे की रोशनी की दिशा", "id": "Arah cahaya tepi", "ar": "اتجاه إضاءة الحواف"
+ },
+ "Altura do recorte": {
+  "en": "Rim elevation", "es": "Elevación de la luz de contorno", "ru": "Высота контрового света", "hi": "किनारे की रोशनी की ऊँचाई", "id": "Elevasi cahaya tepi", "ar": "ارتفاع إضاءة الحواف"
+ },
+ "Difusão do recorte": {
+  "en": "Rim softness", "es": "Suavidad de la luz de contorno", "ru": "Мягкость контрового света", "hi": "किनारे की रोशनी की नरमी", "id": "Kelembutan cahaya tepi", "ar": "نعومة إضاءة الحواف"
+ },
+ "Cor da luz de recorte": {
+  "en": "Rim color", "es": "Color de la luz de contorno", "ru": "Цвет контрового света", "hi": "किनारे की रोशनी का रंग", "id": "Warna cahaya tepi", "ar": "لون إضاءة الحواف"
+ },
+ "Intensidade da luz lateral": {
+  "en": "Side light intensity", "es": "Intensidad de la luz lateral", "ru": "Интенсивность бокового света", "hi": "बगल की रोशनी की तीव्रता", "id": "Intensitas cahaya samping", "ar": "شدة الإضاءة الجانبية"
+ },
+ "Direção da luz lateral": {
+  "en": "Side light direction", "es": "Dirección de la luz lateral", "ru": "Направление бокового света", "hi": "बगल की रोशनी की दिशा", "id": "Arah cahaya samping", "ar": "اتجاه الإضاءة الجانبية"
+ },
+ "Altura da luz lateral": {
+  "en": "Side light elevation", "es": "Elevación de la luz lateral", "ru": "Высота бокового света", "hi": "बगल की रोशनी की ऊँचाई", "id": "Elevasi cahaya samping", "ar": "ارتفاع الإضاءة الجانبية"
+ },
+ "Difusão da luz lateral": {
+  "en": "Side light softness", "es": "Suavidad de la luz lateral", "ru": "Мягкость бокового света", "hi": "बगल की रोशनी की नरमी", "id": "Kelembutan cahaya samping", "ar": "نعومة الإضاءة الجانبية"
+ },
+ "Cor da luz lateral": {
+  "en": "Side light color", "es": "Color de la luz lateral", "ru": "Цвет бокового света", "hi": "बगल की रोशनी का रंग", "id": "Warna cahaya samping", "ar": "لون الإضاءة الجانبية"
+ },
  "Janela": {
   "en": "Window", "es": "Ventana", "ru": "Окно", "hi": "विंडो", "id": "Jendela", "ar": "نافذة"
  },

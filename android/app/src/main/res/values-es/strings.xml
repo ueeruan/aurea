@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Español. -->
 <resources>
+    <string name="settings_plugin_guide">Guía de plugins 3.1</string>
+    <string name="settings_plugin_guide_note">Manifiestos, shaders y ejemplos</string>
 
     <string name="common_ok">Entendido</string>
     <string name="common_cancel">Cancelar</string>
@@ -3023,8 +3025,8 @@ para editar la curva.</string>
     <string name="la_affected_all">Todas abajo</string>
     <string name="la_affected_below">Solo la de abajo</string>
     <string name="la_affected_hint">Un grupo justo debajo cuenta como una capa: el ajuste vale solo para él.</string>
-    <string name="la_group_camera">La cámara alcanza el grupo</string>
-    <string name="la_group_camera_hint">La cámara de fuera ve las capas 3D dentro del grupo</string>
+    <string name="la_group_camera">Conservar 3D</string>
+    <string name="la_group_camera_hint">Usa la cámara de esta composición para las capas 3D del grupo.</string>
     <string name="la_accepts_lights">Acepta luces</string>
     <string name="la_accepts_lights_hint">Las luces de la escena iluminan esta capa en el espacio 3D</string>
     <string name="la_add_to_group">Añadir al grupo</string>
@@ -3581,6 +3583,13 @@ para editar la curva.</string>
     <string name="roto_view_label">Ver</string>
     <string name="roto_view_final">Final</string>
     <string name="roto_view_overlay">Superposición</string>
+    <string name="roto_refine_local">Refinar borde</string>
+    <string name="roto_view_xray">Rayos X</string>
+    <string name="roto_view_boundary">Contorno alfa</string>
+    <string name="roto_freeze">Congelar máscara</string>
+    <string name="roto_freeze_failed">Para congelar la máscara, guarda el proyecto y libera espacio.</string>
+    <string name="roto_temporal_tracking">Seguimiento con memoria</string>
+    <string name="roto_matte_motion_blur">Desenfoque de movimiento de máscara</string>
     <string name="roto_view_mask">Máscara</string>
     <string name="roto_propagate_count">Propagar clip (%1$d fotogramas)</string>
     <string name="fxl_roto_contrast">Contraste</string>
@@ -5878,4 +5887,23 @@ para editar la curva.</string>
     <string name="editor_parent_link_failed">No se pudieron vincular las capas a la capa padre elegida.</string>
     <string name="mask_use_layer">Usar capa como máscara</string>
     <string name="mask_hexagon">Hexágono</string>
+    <string name="fxl_rim_intensity">Intensidad del contorno</string>
+    <string name="fxl_rim_direction">Dirección de la luz de contorno</string>
+    <string name="fxl_rim_elevation">Elevación de la luz de contorno</string>
+    <string name="fxl_rim_softness">Suavidad de la luz de contorno</string>
+    <string name="fxl_side_light_intensity">Intensidad de la luz lateral</string>
+    <string name="fxl_side_light_direction">Dirección de la luz lateral</string>
+    <string name="fxl_side_light_elevation">Elevación de la luz lateral</string>
+    <string name="fxl_side_light_softness">Suavidad de la luz lateral</string>
+    <string name="fxl_side_light_color">Color de la luz lateral</string>
+    <string name="fxl_rim_color_2">Color de la luz de contorno</string>
+    <string name="t3d_helix_add">Espiral tubular</string>
+    <string name="t3d_helix_layout">Hélice</string>
+    <string name="t3d_helix_radius">Radio de la hélice</string>
+    <string name="t3d_helix_turns">Vueltas</string>
+    <string name="t3d_helix_pitch">Altura por vuelta</string>
+    <string name="t3d_helix_phase">Ángulo inicial</string>
+    <string name="t3d_tube_style">Contorno tubular</string>
+    <string name="t3d_tube_radius">Radio del tubo</string>
+    <string name="t3d_helix_hint">El radio y la altura por vuelta se miden en alturas de letra. Una altura negativa invierte la dirección.</string>
 </resources>

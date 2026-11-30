@@ -59,7 +59,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -962,18 +961,6 @@ private fun ExportButton(enabled: Boolean, checkingSources: Boolean, onClick: ()
 @Composable
 private fun Progress(st: com.aurea.aurea.state.ExportUiState, format: ExportFormat, onCancel: () -> Unit) {
     val publishing = st.phase == ExportPhase.Publishing
-    // Tempo restante da referência: só depois de 5 s e só quando a estimativa
-    // muda menos de 40 s da anterior (estabilizou). Constantes de interface.
-    var startedMs by remember { mutableLongStateOf(0L) }
-    var lastEta by remember { mutableIntStateOf(-1) }
-    var shownEta by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(st.preparing) { if (!st.preparing && startedMs == 0L) startedMs = System.currentTimeMillis() }
-    LaunchedEffect(st.etaSeconds) {
-        val eta = st.etaSeconds
-        if (eta <= 0 || startedMs == 0L || System.currentTimeMillis() - startedMs < 5_000) return@LaunchedEffect
-        if (lastEta >= 0 && abs(eta - lastEta) < 40) shownEta = eta
-        lastEta = eta
-    }
     val title = stringResource(when {
         st.preparing -> R.string.msg_preparando
         publishing -> R.string.editor_salvando_galeria
@@ -1010,7 +997,7 @@ private fun Progress(st: com.aurea.aurea.state.ExportUiState, format: ExportForm
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("$percent%", Modifier.weight(1f).testTag("export.progress.percent"),
                             style = AureaType.of(34f, FontWeight.Bold, color = AureaColors.ExportText).copy(fontFeatureSettings = "tnum"))
-                        val eta = shownEta
+                        val eta = st.etaSeconds
                         if (!publishing && eta > 0) {
                             Text(
                                 if (eta < 60) stringResource(R.string.om_exp_eta_less)

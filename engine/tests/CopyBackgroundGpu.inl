@@ -102,6 +102,45 @@ AUREA_TEST(CopyBackgroundGpu, NothingAfterItLeavesTheFrameAsWithoutTheLayer) {
     AUREA_CHECK(copybg::max_diff(f.s.render(), plain, 0, 0, 96, 96) < 0.004f);
 }
 
+AUREA_TEST(CopyBackgroundGpu, SignalUsesTheScaledShapeAndMixesAtTheOutput) {
+    AUREA_REQUIRE_GPU();
+    Scene scene(96, 96);
+    ImagePixels pixels = uniform_image(96, 96, 0, 0, 0);
+    // A gradual ramp keeps the half-intensity check independent of the
+    // round-trip resampling through the shape's nonuniform scale.
+    for (u32 y = 0; y < 96; ++y) for (u32 x = 0; x < 96; ++x) {
+        const usize at = (static_cast<usize>(y) * 96 + x) * 4;
+        pixels.rgba[at] = static_cast<u8>(38 + x);
+        pixels.rgba[at + 1] = static_cast<u8>(46 + y * 2);
+        pixels.rgba[at + 2] = static_cast<u8>(219 - x);
+    }
+    (void)scene.image(std::move(pixels), 48, 48);
+    const FloatImage plain = scene.render();
+    const LayerId shape = scene.solid(40, 40, Vec4{1, 0, 0, 1}, 48, 48);
+    scene.comp->layer(shape)->transform.scale = Vec3{1.5f, 1.25f, 1.0f};
+    (void)scene.add_effect(shape, effect_keys::kCopyBackground);
+    auto& signal = scene.add_effect(shape, effect_keys::kSignalReference);
+    for (f32 blur : {0.0f, 1.5f}) {
+        signal.params[34].constant = ParamValue::scalar(blur);
+        signal.params[35].constant = ParamValue::scalar(100.0f);
+        const FloatImage full = scene.render();
+        AUREA_CHECK(copybg::max_diff(full, plain, 24, 28, 72, 68) > 0.05f);
+        AUREA_CHECK(copybg::max_diff_outside(full, plain, 15, 20, 81, 76) < 0.004f);
+
+        signal.params[35].constant = ParamValue::scalar(50.0f);
+        const FloatImage half = scene.render();
+        for (u32 y = 28; y < 68; ++y) for (u32 x = 24; x < 72; ++x) {
+            const f32* original = copybg::px_at(plain, x, y);
+            const f32* damaged = copybg::px_at(full, x, y);
+            const f32* mixed = copybg::px_at(half, x, y);
+            for (u32 c = 0; c < 3; ++c) AUREA_CHECK_NEAR(mixed[c], (original[c] + damaged[c]) * 0.5f, 0.012f);
+        }
+
+        signal.params[35].constant = ParamValue::scalar(0.0f);
+        AUREA_CHECK(copybg::max_diff(scene.render(), plain, 0, 0, 96, 96) < 0.004f);
+    }
+}
+
 AUREA_TEST(CopyBackgroundGpu, InvertedWindowAdjustsEverythingButTheShape) {
     AUREA_REQUIRE_GPU();
     copybg::Fixture f;

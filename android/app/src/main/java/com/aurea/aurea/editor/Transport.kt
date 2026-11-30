@@ -218,7 +218,7 @@ internal object TransportLayout {
  * segurar e arrastar de lado pré-renderiza para aquele lado.
  */
 @Composable
-private fun PlayButton(store: EditorStore, modifier: Modifier = Modifier) {
+internal fun PlayButton(store: EditorStore, modifier: Modifier = Modifier, tag: String = "transport.play") {
     val playing = store.playing || store.preview.buffering
     val loop = store.looping
     val haptic = LocalHapticFeedback.current
@@ -241,7 +241,7 @@ private fun PlayButton(store: EditorStore, modifier: Modifier = Modifier) {
         else -> ""
     }
     Box(
-        modifier.height(ShellDims.Transport).testTag("transport.play")
+        modifier.height(ShellDims.Transport).testTag(tag)
             .alpha(if (pressed) 0.65f else 1f)
             .semantics {
                 role = Role.Button

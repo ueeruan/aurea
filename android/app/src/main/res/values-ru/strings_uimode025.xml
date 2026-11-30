@@ -70,4 +70,15 @@
     <string name="edit_transition_spin">Вращение</string>
     <string name="edit_transition_between">Переход между %1$s и %2$s</string>
     <string name="edit_transition_applied">Переход применён: %1$s</string>
+    <string name="cut_library_pan">Панорама</string>
+    <string name="cut_library_duration">Длительность</string>
+    <string name="cut_library_target">Установите курсор на стык или выберите два соседних клипа.</string>
+    <string name="cut_library_unavailable">Не удалось загрузить библиотеку переходов.</string>
+    <string name="cut_library_no_results">Переходы не найдены.</string>
+    <string name="cut_library_apply_failed">Не удалось применить переход к этому стыку.</string>
+    <string name="cut_library_distortion_zoom">Зум с искажением</string>
+    <string name="cut_library_sample_preview">Пример перехода</string>
+    <string name="cut_library_replay">Повторить просмотр</string>
+    <string name="cut_library_edit_transition">Изменить переход</string>
+    <string name="cut_library_apply">Применить к стыку</string>
 </resources>

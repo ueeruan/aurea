@@ -4,6 +4,7 @@
 #include "aurea/project/Project.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/render/Renderer.hpp"
+#include "aurea/scene3d/RepeatLayout.hpp"
 #include "aurea/text/FontManager.hpp"
 #include "aurea/text/TextAnimator.hpp"
 #include <cmath>
@@ -181,6 +182,40 @@ AUREA_TEST(MotionBlur, GroupsKeepTheBlurOfTheLayersMovedIntoThem) {
 }
 
 #include "BoundedSceneExposureTests.inl"
+
+AUREA_TEST(MotionBlur, ModelReplicasUseTheParametersOfEachShutterSample) {
+    MorphExposureFixture f(4);
+    const auto id = f.comp->order().at(0);
+    Layer* layer = f.comp->layer(id);
+    layer->model.animationClip = -1;
+    f.add_effect(id, repeat_layout::kModelKey);
+    auto& repeat = layer->effects.back();
+    constexpr u32 copies = 8;
+    repeat.params[repeat_layout::Count].constant = ParamValue::scalar(copies);
+    repeat.params[repeat_layout::Spacing].constant = ParamValue::vec3(0, 0, 0);
+    auto& spacing = layer->tracks.get_or_create(TrackProperty::EffectParam, repeat.id,
+        param_track_key(repeat_layout::Spacing, 0));
+    spacing.set(FrameIndex{0}, 20);
+    spacing.set(FrameIndex{30}, 80);
+
+    FrameSnapshot snapshot;
+    f.prepare(snapshot, true);
+    AUREA_CHECK(!f.renderer.take_incomplete());
+    AUREA_CHECK_EQ(snapshot.scenes.size(), 1u);
+    if (snapshot.scenes.empty()) return;
+    const auto& frames = snapshot.scenes.front().blurFrames;
+    AUREA_CHECK(frames.size() >= 16);
+    if (frames.empty()) return;
+    for (const auto& frame : frames) {
+        AUREA_CHECK_EQ(frame.instances.size(), copies);
+        const f32 step = spacing.value_or_f(15.0 + frame.subFrame, 0);
+        for (u32 i = 0; i < frame.instances.size(); ++i) {
+            const auto& instance = frame.instances[i];
+            AUREA_CHECK_EQ(instance.replicaIndex, i + 1);
+            AUREA_CHECK_NEAR(instance.world.col[3].x, 160.f + (i - (copies - 1) * .5f) * step, .001f);
+        }
+    }
+}
 
 AUREA_TEST(MotionBlur, MorphOnlyAnimationEvaluatesEveryExposureTime) {
     MorphExposureFixture f(4);

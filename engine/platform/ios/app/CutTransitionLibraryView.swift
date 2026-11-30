@@ -376,7 +376,7 @@ struct CutTransitionLibraryView: View {
         HStack(spacing: 8) {
             CupertinoGlyph.text(CupertinoGlyph.Search, size: 16, color: AureaColors.muted).accessibilityHidden(true)
             TextField(AureaText.t("common_search"), text: $query,
-                      prompt: Text(AureaText.t("common_search")).foregroundStyle(AureaColors.muted))
+                      prompt: Text(AureaText.t("common_search")).foregroundColor(AureaColors.muted))
                 .font(.aurea(size: 14)).foregroundStyle(AureaColors.text)
                 .textInputAutocapitalization(.never).submitLabel(.search)
                 .focused($searchFocused)

@@ -75,6 +75,7 @@ set(AUREA_CORE_SOURCES
     src/animation/Track.cpp
     src/animation/KeyframeOptimize.cpp
     src/animation/KeyframeAssist.cpp      # lote K: inverter, escala exponencial, suavizador
+    src/animation/MotionSculpt.cpp        # 1.1.1: gesto -> trajetoria -> keyframes
     src/timeline/Composition.cpp
     src/timeline/LayerAnimator.cpp
     src/timeline/Timeline.cpp
@@ -350,6 +351,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineAeTimeline.cpp     # timeline do AE: marcas de camada, área de trabalho, escalar/easy ease, alinhar
     src/engine/EngineAeKeys.cpp         # lote K: assistentes de keyframe do AE, bézier automática/contínua, vagante, Motion Sketch
     src/engine/EngineAeAnimation.cpp    # AE animation: texto-fonte, auto-orientar, câmera de dois nós
+    src/engine/EngineMotionSculpt.cpp   # 1.1.1: Motion Sculpt (gesto vira keys de posicao)
     src/engine/EngineAeLayers.cpp       # AE layers: qualidade, clipe do modelo 3D, guias da prévia
     src/engine/EngineModelPanel.cpp     # painel do modelo 3D: visuais do material, Evolução/Repetir/Velocidade do clipe
     src/engine/EngineAeAssist.cpp       # lote X: Convert Audio to Keyframes

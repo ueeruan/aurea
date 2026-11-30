@@ -5970,6 +5970,44 @@ AUREA_JNI jint AUREA_FN(nativeSetPositionKeys)(JNIEnv* env, jclass, jlong handle
                                                          captureSpeed, smoothing));
 }
 
+/// 1.1.1 Motion Sculpt: `samples` = (segundos desde o começo, x, y no espaço do pai) em trincas;
+/// `options` = Engine::kMotionSculptOptions valores; `out` (pode ser nulo) recebe o caminho e os keys.
+AUREA_JNI jint AUREA_FN(nativeMotionSculpt)(JNIEnv* env, jclass, jlong handle, jlong layer, jdoubleArray samples,
+                                            jdoubleArray options, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !samples || !options) return 0;
+    const jsize len = env->GetArrayLength(samples);
+    const jsize olen = env->GetArrayLength(options);
+    if (len < 6 || len % 3 != 0 || len > (1 << 20) * 3 || olen < static_cast<jsize>(Engine::kMotionSculptOptions)) return 0;
+    std::vector<f64> v(static_cast<usize>(len)), o(static_cast<usize>(olen));
+    env->GetDoubleArrayRegion(samples, 0, len, v.data());
+    env->GetDoubleArrayRegion(options, 0, olen, o.data());
+    const jsize cap = out ? env->GetArrayLength(out) : 0;
+    std::vector<f32> buffer(static_cast<usize>(cap));
+    const u32 n = c->engine.motion_sculpt(static_cast<u64>(layer), v.data(), static_cast<u32>(len / 3), o.data(),
+                                          static_cast<u32>(olen), cap > 0 ? buffer.data() : nullptr, static_cast<u32>(cap));
+    if (cap > 0 && n > 0 && n <= static_cast<u32>(cap)) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(n), buffer.data());
+    return static_cast<jint>(n);
+}
+
+/// [partes, kMotionSculptOptions opções, amostras…] da gravação guardada na camada; null = nenhuma.
+AUREA_JNI jdoubleArray AUREA_FN(nativeMotionSculptTake)(JNIEnv* env, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return nullptr;
+    constexpr u32 kO = Engine::kMotionSculptOptions;
+    f64 o[kO]{};
+    const u32 n = c->engine.motion_sculpt_take(static_cast<u64>(layer), o, kO, nullptr, 0);
+    if (n < 6) return nullptr;
+    std::vector<f64> v(1 + kO + n);
+    u32 parts = 0;
+    const u32 got = c->engine.motion_sculpt_take(static_cast<u64>(layer), v.data() + 1, kO, v.data() + 1 + kO, n, &parts);
+    if (got != n) return nullptr;
+    v[0] = static_cast<f64>(parts);
+    jdoubleArray out = env->NewDoubleArray(static_cast<jsize>(v.size()));
+    if (out) env->SetDoubleArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
+    return out;
+}
+
 AUREA_JNI jlong AUREA_FN(nativeDetectBeats)(JNIEnv* env, jclass, jlong handle, jlong layerId, jdoubleArray bpmOut) {
     NativeContext* c = ctx_of(handle);
     if (!c) return -static_cast<jlong>(Errc::InvalidState);

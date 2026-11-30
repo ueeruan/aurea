@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1 Motion Sculpt (MotionSculptPanel.kt / MotionSculptView.swift). -->
+<resources>
+    <string name="sculpt_intro">Arrastra en el escenario y la capa se mueve a la velocidad de tu dedo: lento queda lento, rápido queda rápido, quieto queda quieto.</string>
+    <string name="sculpt_duration">Duración</string>
+    <string name="sculpt_starts_at">Empieza en %1$s (el cabezal)</string>
+    <string name="sculpt_record">Grabar movimiento</string>
+    <string name="sculpt_drag_now">Arrastra en el escenario para grabar</string>
+    <string name="sculpt_drag_hint">El tiempo empieza a correr cuando mueves el dedo. Al soltar termina la grabación.</string>
+    <string name="sculpt_recording">Grabando…</string>
+    <string name="sculpt_release_hint">Suelta para terminar antes del final del tramo.</string>
+    <string name="sculpt_play">Ver de nuevo</string>
+    <string name="sculpt_record_again">Regrabar todo</string>
+    <string name="sculpt_points_count">%1$d puntos en la trayectoria</string>
+    <string name="sculpt_smoothing">Suavizar</string>
+    <string name="sculpt_intensity">Intensidad</string>
+    <string name="sculpt_detail">Puntos</string>
+    <string name="sculpt_speed">Velocidad</string>
+    <string name="sculpt_speed_recorded">La de tu dedo</string>
+    <string name="sculpt_speed_constant">Constante</string>
+    <string name="sculpt_speed_eased">Suave</string>
+    <string name="sculpt_follow">Seguir la trayectoria</string>
+    <string name="sculpt_follow_hint">La capa gira suave junto con el camino y se queda quieta cuando paras; Suavizar hace el giro más suave. Desactivado, mantiene la dirección original.</string>
+    <string name="sculpt_part_from">Desde</string>
+    <string name="sculpt_part_to">Hasta</string>
+    <string name="sculpt_part_record">Regrabar este tramo</string>
+    <string name="sculpt_discard">Descartar</string>
+    <string name="sculpt_apply">Aplicar</string>
+    <string name="sculpt_locked">La capa está bloqueada o no tiene posición para animar.</string>
+    <string name="sculpt_nothing">No se grabó ningún movimiento. Arrastra el dedo en el escenario.</string>
+    <string name="sculpt_done">Movimiento aplicado: %1$d fotogramas clave. Los puntos del camino se pueden ajustar en el escenario.</string>
+    <string name="sculpt_tab_record">Grabar</string>
+    <string name="sculpt_tab_adjust">Ajustar</string>
+    <string name="sculpt_tab_part">Tramo</string>
+    <string name="sculpt_free">Duración según el gesto</string>
+    <string name="sculpt_free_hint">Graba mientras arrastras: la animación dura lo mismo que el gesto.</string>
+    <string name="sculpt_record_first">Primero graba un movimiento, en la pestaña Grabar.</string>
+    <string name="sculpt_part_hint">Elige un tramo y grábalo de nuevo: el resto de la animación se queda y el nuevo gesto empalma sin saltos.</string>
+    <string name="sculpt_existing">Esta capa ya tiene un Motion Sculpt. Abre sus ajustes o graba uno nuevo.</string>
+    <string name="sculpt_edit">Editar ajustes</string>
+    <string name="sculpt_new">Grabar nuevo</string>
+    <string name="sculpt_new_hint">Grabar nuevo empieza en el cabezal y cambia el movimiento de ese tramo.</string>
+</resources>

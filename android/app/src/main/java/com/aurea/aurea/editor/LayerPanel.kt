@@ -140,6 +140,8 @@ internal enum class LayerSlot(val tag: String) {
     CutTransition("cutTransition"),
     /** Bug #9b: Máscara (o painel de máscaras) nas camadas visuais cujo Editar não é o recorte. */
     Mask("mask"),
+    /** 1.1.1: Motion Sculpt — arrastar a camada grava a animação de posição. */
+    MotionSculpt("motionSculpt"),
 }
 
 /** O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência). */
@@ -200,7 +202,7 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
     // vídeo já chegam nela pelo Editar (MediaShape); forma, texto, grupo e partículas
     // ganham o botão na fileira 2 (era a ficha Máscara da doca até a 0.3.2).
     val k = LayerSlot.Mask
-    val std = listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.Effects)
+    val std = listOf(LayerSlot.MoveTransform, LayerSlot.MotionSculpt, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.Effects)
     if (l.adjustment || type == LayerType.Adjustment) {
         val transition = LayerSlot.CutTransition.takeIf { l.cutTransition }
         return LayerPanelSpec(listOf(null, null, m), listOf(null, null, transition, LayerSlot.Effects),
@@ -234,7 +236,7 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
             LayerEdit.Light, true, false, SpeedRoute.Constant,
         )
         LayerType.Null -> LayerPanelSpec(
-            listOf(null, null, null), listOf(LayerSlot.MoveTransform, LayerSlot.Presets, LayerSlot.Effects),
+            listOf(null, null, null), listOf(LayerSlot.MoveTransform, LayerSlot.MotionSculpt, LayerSlot.Presets, LayerSlot.Effects),
             null, true, false, SpeedRoute.Constant,
         )
         LayerType.Adjustment -> LayerPanelSpec(listOf(null, null, m), listOf(null, null, null, LayerSlot.Effects), null, false, false, SpeedRoute.Constant)
@@ -633,6 +635,7 @@ private fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.Effects -> CupertinoGlyph.Sparkles
     LayerSlot.CutTransition -> CupertinoGlyph.ArrowLeftRightSquare
     LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
+    LayerSlot.MotionSculpt -> CupertinoGlyph.Scribble
 }
 
 @StringRes
@@ -646,6 +649,7 @@ private fun slotLabel(slot: LayerSlot, edit: LayerEdit?): Int = when (slot) {
     LayerSlot.Effects -> R.string.sh_dock_effects
     LayerSlot.CutTransition -> R.string.cut_library_edit_transition
     LayerSlot.Mask -> R.string.sh_dock_mask
+    LayerSlot.MotionSculpt -> R.string.sculpt_title
 }
 
 /**
@@ -692,6 +696,7 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         LayerSlot.CutTransition -> ui.editingCutTransition = l.id
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         LayerSlot.Mask -> openPanel(store, ui, EditorPanel.Mask)
+        LayerSlot.MotionSculpt -> openPanel(store, ui, EditorPanel.MotionSculpt)
     }
 }
 

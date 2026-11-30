@@ -512,6 +512,11 @@ fun EditorScreen(store: EditorStore) {
     // 0.5.4: texto 3D pedido sem o acesso (Text3DGate em EditorStore.addText3D): o paywall (assinatura do
     // Texto 3D ou AureaHyper; 16/11/2026).
     if (store.hyperLockedPrompt) com.aurea.aurea.hyper.PaywallDialog(com.aurea.aurea.hyper.PaidItem.text3d(), null) { store.hyperLockedPrompt = false }
+    // 1.1.1: Area Deep Light sem o AureaHyper (EditorStore.openAreaDeepLight).
+    if (store.hyperEffectPrompt != 0) {
+        com.aurea.aurea.hyper.PaywallDialog(com.aurea.aurea.hyper.PaidItem.effect(store.hyperEffectPrompt),
+            androidx.compose.ui.res.stringResource(R.string.deep_light_title)) { store.hyperEffectPrompt = 0 }
+    }
     // 1.0.2: Neural (IA) do Flow Retime sem o AureaHyper (EditorStore.setEffectParam).
     if (store.hyperOptionPrompt) {
         val item = if (store.hyperOptionSubscriptionOnly) com.aurea.aurea.hyper.PaidItem.subscriptionTools

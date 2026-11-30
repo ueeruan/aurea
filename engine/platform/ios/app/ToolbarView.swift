@@ -222,6 +222,7 @@ struct TopBarView: View {
         case .layer3DFunctions: return AureaText.t("fn_tool_layer3d")
         case .textLayout: return AureaText.t("fn_text_layout")
         case .animation: return AureaText.t("panel_animacao")
+        case .motionSculpt: return AureaText.t("sculpt_title")
         }
     }
 
@@ -268,7 +269,9 @@ struct TopBarView: View {
                     var entries: [MenuEntry] = [
                         .item(AureaText.t(AureaMcpFlags.legacyChat ? "ai_open" : "mcp_title"), glyph: CupertinoGlyph.Sparkles,
                               tag: "editor.topbar.assistant") { model.pause(); model.assistantOpen = true },
-                        .item(AureaText.t("deep_light_title"), glyph: CupertinoGlyph.Sparkles,
+                        .item(AureaText.t("deep_light_title"),
+                              glyph: model.areaDeepLightLocked ? CupertinoGlyph.LockFill : CupertinoGlyph.Sparkles,
+                              sublabel: model.areaDeepLightLocked ? AureaText.t("deep_light_paid") : nil,
                               tag: "editor.topbar.deepLight") { model.openAreaDeepLight(0) },
                     ]
                     let pluginEntries = plugins.editorMenuEntries()

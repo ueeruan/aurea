@@ -241,6 +241,13 @@ internal fun SettingsDrawer(
                                 GroupNote(stringResource(R.string.settings_language_note))
                             }
                         }
+                        item(key = "toques") {
+                            GroupHeader(stringResource(R.string.settings_group_screen))
+                            Group {
+                                SwitchRow(stringResource(R.string.settings_show_touches), stringResource(R.string.settings_show_touches_note),
+                                    vm.showTouches, vm::changeShowTouches, tag = "home.drawer.showTouches")
+                            }
+                        }
                         item(key = "tema") {
                             GroupHeader(stringResource(R.string.settings_group_theme))
                             Group {

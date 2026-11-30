@@ -52,6 +52,8 @@ struct AureaApp: App {
                 // AUREA: barra de status e controles do sistema no modo escuro.
                 .preferredColorScheme(.dark)
                 .onAppear {
+                    // 1.1.1: Mostrar toques (Ajustes › Geral), nas janelas do app.
+                    TouchIndicator.shared.start()
                     // 1.0.6: os relatórios pendentes saem ANTES de ligar o motor — um crash
                     // que se repete em toda abertura não pode impedir o envio do anterior.
                     // Relatórios de crash só saem com conta: o cadastro avisa do envio antes.

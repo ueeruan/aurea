@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1 Motion Sculpt (MotionSculptPanel.kt / MotionSculptView.swift). -->
+<resources>
+    <string name="sculpt_intro">اسحب على المسرح فتتحرك الطبقة بسرعة إصبعك: البطيء يبقى بطيئًا والسريع سريعًا والثابت ثابتًا.</string>
+    <string name="sculpt_duration">المدة</string>
+    <string name="sculpt_starts_at">تبدأ عند %1$s (مؤشر التشغيل)</string>
+    <string name="sculpt_record">تسجيل الحركة</string>
+    <string name="sculpt_drag_now">اسحب على المسرح للتسجيل</string>
+    <string name="sculpt_drag_hint">يبدأ الوقت عندما يتحرك إصبعك. رفع الإصبع ينهي التسجيل.</string>
+    <string name="sculpt_recording">جارٍ التسجيل…</string>
+    <string name="sculpt_release_hint">ارفع إصبعك للإنهاء قبل نهاية المقطع.</string>
+    <string name="sculpt_play">شاهد مرة أخرى</string>
+    <string name="sculpt_record_again">إعادة التسجيل بالكامل</string>
+    <string name="sculpt_points_count">%1$d نقطة على المسار</string>
+    <string name="sculpt_smoothing">تنعيم</string>
+    <string name="sculpt_intensity">الشدة</string>
+    <string name="sculpt_detail">النقاط</string>
+    <string name="sculpt_speed">السرعة</string>
+    <string name="sculpt_speed_recorded">مثل إصبعك</string>
+    <string name="sculpt_speed_constant">ثابتة</string>
+    <string name="sculpt_speed_eased">سلسة</string>
+    <string name="sculpt_follow">اتباع المسار</string>
+    <string name="sculpt_follow_hint">تدور الطبقة بنعومة مع المسار وتثبت عندما تتوقف؛ التنعيم يجعل الدوران ألين. عند الإيقاف تحتفظ باتجاهها الأصلي.</string>
+    <string name="sculpt_part_from">من</string>
+    <string name="sculpt_part_to">إلى</string>
+    <string name="sculpt_part_record">إعادة تسجيل هذا الجزء</string>
+    <string name="sculpt_discard">تجاهل</string>
+    <string name="sculpt_apply">تطبيق</string>
+    <string name="sculpt_locked">الطبقة مقفلة أو لا تملك موضعًا لتحريكه.</string>
+    <string name="sculpt_nothing">لم تُسجَّل أي حركة. اسحب إصبعك على المسرح.</string>
+    <string name="sculpt_done">تم تطبيق الحركة: %1$d إطار مفتاحي. يمكن ضبط نقاط المسار على المسرح.</string>
+    <string name="sculpt_tab_record">تسجيل</string>
+    <string name="sculpt_tab_adjust">ضبط</string>
+    <string name="sculpt_tab_part">جزء</string>
+    <string name="sculpt_free">المدة حسب الإيماءة</string>
+    <string name="sculpt_free_hint">يسجّل طوال السحب: تستمر الحركة بطول الإيماءة نفسها.</string>
+    <string name="sculpt_record_first">سجّل حركة أولًا في علامة تبويب التسجيل.</string>
+    <string name="sculpt_part_hint">اختر جزءًا وسجّله من جديد: يبقى باقي الحركة كما هو وتتصل الإيماءة الجديدة دون قفزة.</string>
+    <string name="sculpt_existing">هذه الطبقة لديها Motion Sculpt بالفعل. افتح إعداداته أو سجّل واحدًا جديدًا.</string>
+    <string name="sculpt_edit">تعديل الإعدادات</string>
+    <string name="sculpt_new">تسجيل جديد</string>
+    <string name="sculpt_new_hint">يبدأ التسجيل الجديد من مؤشر التشغيل ويستبدل الحركة في ذلك الجزء.</string>
+</resources>

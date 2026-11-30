@@ -3460,6 +3460,71 @@ void apply_vector_tree_section(const u8* data, usize size, Project& p) {
     }
 }
 
+/// Seção MotionSculpt (v1, 1.1.1): as gravações aplicadas de cada camada
+/// (Layer::sculptTakes) para o painel reabrir e ajustar. Seção à parte: a
+/// Timeline não muda de versão, projeto sem Motion Sculpt fica byte a byte
+/// igual, e um leitor antigo pula (os keys continuam; só não dá para reabrir).
+/// Camada = (composição na ordem da timeline, posição na ordem de desenho).
+///   u32 camadas · por camada: u32 comp · u32 camada · u32 gravações ·
+///   por gravação: u32 opções · f64… · u32 amostras (f64) · f64…
+bool project_has_motion_sculpt(const Project& p) {
+    bool any = false;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) { any = any || (l.sculptTakes && !l.sculptTakes->empty()); });
+    return any;
+}
+
+std::vector<u8> build_motion_sculpt_section(const Project& p) {
+    ByteWriter w;
+    u32 rows = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) { rows += l.sculptTakes && !l.sculptTakes->empty(); });
+    w.u32v(rows);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        if (!l.sculptTakes || l.sculptTakes->empty()) return;
+        w.u32v(ci); w.u32v(li); w.u32v(static_cast<u32>(l.sculptTakes->size()));
+        for (const MotionSculptTake& t : *l.sculptTakes) {
+            w.u32v(MotionSculptTake::kOptions);
+            for (const f64 v : t.options) w.f64v(v);
+            w.u32v(static_cast<u32>(t.samples.size()));
+            for (const f64 v : t.samples) w.f64v(v);
+        }
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_motion_sculpt_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > 1000000u || rows > r.remaining() / 12) return;
+    for (u32 row = 0; row < rows && r.good(); ++row) {
+        const u32 ci = r.u32v(), li = r.u32v(), count = r.u32v();
+        if (!r.good() || count > 4096u) return;
+        auto takes = std::make_shared<std::vector<MotionSculptTake>>();
+        bool valid = true;
+        for (u32 k = 0; k < count && r.good(); ++k) {
+            MotionSculptTake t;
+            const u32 options = r.u32v();
+            if (!r.good() || options > 64u || options > r.remaining() / 8) return;
+            for (u32 i = 0; i < options; ++i) {
+                const f64 v = r.f64v();
+                if (i < MotionSculptTake::kOptions) t.options[i] = v;
+                valid = valid && std::isfinite(v);
+            }
+            const u32 n = r.u32v();
+            // 60 s de gesto a 240 Hz cabem com folga.
+            if (!r.good() || n > (3u << 20) || n > r.remaining() / 8) return;
+            t.samples.resize(n);
+            for (u32 i = 0; i < n; ++i) { t.samples[i] = r.f64v(); valid = valid && std::isfinite(t.samples[i]); }
+            valid = valid && n % 3 == 0 && n >= 6;
+            takes->push_back(std::move(t));
+        }
+        if (!r.good()) return;
+        if (!valid || takes->empty() || ci >= comps.size() || li >= comps[ci]->order().size()) continue;
+        if (Layer* l = comps[ci]->layer(comps[ci]->order().at(li))) l->sculptTakes = std::move(takes);
+    }
+}
+
 bool project_has_expression_extras(const Project& p) {
     bool any = false;
     for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
@@ -3878,6 +3943,9 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
     // Lote X: só quando alguma camada vetorial usa a árvore de formas.
     if (project_has_vector_tree(project))
         sections.push_back(PendingSection{SectionKind::VectorTree, 1, build_vector_tree_section(project)});
+    // 1.1.1: só quando alguma camada guarda um Motion Sculpt.
+    if (project_has_motion_sculpt(project))
+        sections.push_back(PendingSection{SectionKind::MotionSculpt, 1, build_motion_sculpt_section(project)});
     if (auto controls = build_precomp_controls_section(project); !controls.empty())
         sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
@@ -4169,6 +4237,9 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
                 break;
             case SectionKind::VectorTree:
                 apply_vector_tree_section(effective, effectiveSize, out);
+                break;
+            case SectionKind::MotionSculpt:
+                apply_motion_sculpt_section(effective, effectiveSize, out);
                 break;
             case SectionKind::PrecompControls:
                 if (sh.version == 1) apply_precomp_controls_section(effective, effectiveSize, out);

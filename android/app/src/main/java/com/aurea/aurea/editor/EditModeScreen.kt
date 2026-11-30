@@ -61,6 +61,8 @@ import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.state.UI_MODE_COMPOSITION
 import com.aurea.aurea.ui.i18n.KeepLtr
 import com.aurea.aurea.ui.theme.AureaColors
+import com.aurea.aurea.ui.theme.CupertinoGlyph
+import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.AureaShape
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.tocavel
@@ -335,6 +337,9 @@ private fun EditTopBar(store: EditorStore, ui: EditorUi) {
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.deep_light_title)) },
+                    trailingIcon = if (store.areaDeepLightLocked) {
+                        { CupertinoIcon(CupertinoGlyph.LockFill, 14.dp, AureaColors.Accent) }
+                    } else null,
                     onClick = { menu = false; store.openAreaDeepLight() },
                     enabled = store.layers.isNotEmpty(),
                     modifier = Modifier.testTag("edit.deepLight"),

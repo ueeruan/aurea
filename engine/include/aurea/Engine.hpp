@@ -2950,6 +2950,35 @@ public:
     /// em px (0 = um key por quadro; acima disso o Suavizador tira keys).
     /// Troca os keys de posição do trecho. Um passo; devolve quantos quadros.
     u32 set_position_keys(u64 layerId, const f64* samples, u32 count, f64 captureSpeed, f32 smoothing) noexcept;
+    /// 1.1.1 MOTION SCULPT: the finger drawn over the stage while the interval
+    /// plays becomes a few POSITION keys with curved-path handles
+    /// (animation/MotionSculpt.hpp). `samples` = (seconds since the recording
+    /// began, x, y in the layer's PARENT space), 3 f64 each. `options`
+    /// (kMotionSculptOptions f64) = {first composition frame, frames,
+    /// smoothing 0..1, intensity 0..1, speed (0 as recorded, 1 constant,
+    /// 2 eased), detail 0..1, follow the path (auto-orient), apply (0 = only
+    /// preview), meet the animation after the interval (partial re-record),
+    /// duration by the gesture (kept for the panel), keep the re-recorded parts
+    /// (a whole take re-applied from a saved recording: the parts recorded over
+    /// it are re-applied after it, with their own settings), duration in
+    /// seconds (kept for the panel)}. The path starts at the layer's position
+    /// on the first frame. An applied take is kept on the layer
+    /// (Layer::sculptTakes, saved with the project): a whole take replaces the
+    /// list, a part is appended.
+    /// `out` = [path samples m, keys k, m × (x, y), k × (frame from the first,
+    /// x, y)] in the parent space. With apply, the keys replace the position
+    /// keys of the interval (one undo step, or the caller's open group).
+    /// Returns the floats written (or, without `out`, the keys written).
+    static constexpr u32 kMotionSculptOptions = 12;
+    u32 motion_sculpt(u64 layerId, const f64* samples, u32 count, const f64* options, u32 optionCount, f32* out,
+                      u32 capacity) noexcept;
+    /// The layer's saved Motion Sculpt recording (the whole take): fills
+    /// `options` (kMotionSculptOptions, first frame in COMPOSITION frames) and
+    /// up to `capacity` f64 of samples. Returns the sample f64 count (3 per
+    /// sample; 0 = none, or the layer lost its position keys). `parts` = how
+    /// many re-recorded parts sit over it.
+    u32 motion_sculpt_take(u64 layerId, f64* options, u32 optionCount, f64* samples, u32 capacity,
+                           u32* parts = nullptr) noexcept;
 
     /// Área de trabalho [in, out) em quadros da composição. in < 0 ou
     /// out <= in apaga (volta a composição inteira). Um passo de desfazer.

@@ -652,11 +652,41 @@ struct PreviewMetalView: UIViewRepresentable {
             return SIMD2((affine[3] * x - affine[2] * y) / det, (-affine[1] * x + affine[0] * y) / det)
         }
 
+        // 1.1.1 Motion Sculpt (par do sculptGesture do Stage.kt): o primeiro movimento
+        // além de 8 pt começa a gravação; soltar — ou o trecho acabar — fecha.
+        private var sculptFinger: ObjectIdentifier?
+        private var sculptDown = CGPoint.zero
+        private var sculptStarted = false
+        private func sculptEvent(_ points: [StageTouchPoint], cancelled: Bool, view: UIView) -> Bool {
+            let phase = model.sculpt?.phase
+            guard phase == .ready || phase == .recording || sculptFinger != nil else { return false }
+            if sculptFinger == nil {
+                guard let first = points.first(where: \.pressed) else { return true }
+                sculptFinger = first.id; sculptDown = first.position; sculptStarted = false
+                return true
+            }
+            guard !cancelled, let finger = points.first(where: { $0.id == sculptFinger }), finger.pressed else {
+                if sculptStarted { model.sculptFinish() }
+                sculptFinger = nil; sculptStarted = false
+                return true
+            }
+            if !sculptStarted {
+                if hypot(finger.position.x - sculptDown.x, finger.position.y - sculptDown.y) < 8 { return true }
+                sculptStarted = model.sculptBegin(compositionPoint(sculptDown, view: view))
+                if !sculptStarted { sculptFinger = nil; return true }
+            }
+            model.sculptMove(compositionPoint(finger.position, view: view))
+            if model.sculpt?.phase != .recording { sculptFinger = nil; sculptStarted = false }
+            return true
+        }
+
         // Stage.kt's pointer arbiter: handles > selected body > top layer > empty.
         func stageEvent(_ points: [StageTouchPoint], cancelled: Bool, view: UIView) {
             // Omega aparência (P1-1/P1-4): conta-gotas ligado ou pontas do degradê abertas
             // pegam a sequência inteira de toques antes do resto do palco.
             if omegaAppearanceEvent(points, cancelled: cancelled, view: view) { return }
+            // 1.1.1 Motion Sculpt: pronto ou gravando, o dedo no palco é a gravação.
+            if sculptEvent(points, cancelled: cancelled, view: view) { return }
             if cancelled || !interactive {
                 finishStageEdit(); stageFinger = nil; stageMode = .idle; return
             }
@@ -1590,6 +1620,8 @@ enum LayerResizeGeometry {
             // Omega aparência: guias do ímã do trackpad (Mover) e trajetória da posição
             // (OmegaTransformStage, TrackballOverlay.swift).
             OmegaTransformStage.draw(&context, model: model, width: Float(cw), height: Float(ch), screen: screen)
+            // 1.1.1 Motion Sculpt: rastro e contorno gravando; caminho e pontos na revisão.
+            MotionSculptStage.draw(&context, model: model, screen: screen)
             guard ShapeStageGeometry.enabled(model) else { return }
             var data: [Float] = []; guard StageGeom.corners(model.detail, &data) else { return }
             let params = ShapeStageGeometry.paramHandles(model)

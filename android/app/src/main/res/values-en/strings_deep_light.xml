@@ -67,4 +67,5 @@
     <string name="deep_light_cinematic_stage">Scene Background</string>
     <string name="deep_light_cinematic_particles">Suspended Particles</string>
     <string name="deep_light_cinematic_grade">Color Finish</string>
+    <string name="deep_light_paid">Included in AureaHyper</string>
 </resources>

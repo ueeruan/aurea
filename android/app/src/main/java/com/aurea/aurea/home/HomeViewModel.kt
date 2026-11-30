@@ -100,6 +100,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // --- 1.1.1: Mostrar toques (bolinha onde o dedo encosta, para gravar a tela).
+    internal var showTouches by mutableStateOf(prefs.getBoolean(KEY_SHOW_TOUCHES, false))
+        private set
+
+    internal fun changeShowTouches(on: Boolean) {
+        showTouches = on
+        com.aurea.aurea.ui.TouchIndicator.enabled = on
+        prefs.edit { putBoolean(KEY_SHOW_TOUCHES, on) }
+    }
+
     // --- Omega home · P2-1: "Prévia leve" (o editor abre com a prévia em 1/2).
     internal var lightPreview by mutableStateOf(prefs.getBoolean(KEY_LIGHT_PREVIEW, false))
         private set
@@ -349,6 +359,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_NP_FPS = "newProject.fps"
         private const val KEY_NP_BG = "newProject.background"
         internal const val KEY_LIGHT_PREVIEW = "settings.lightPreview"
+        internal const val KEY_SHOW_TOUCHES = "settings.showTouches"
+
+        /** "Mostrar toques" ligado (lido pela Activity ao abrir). */
+        fun showTouchesEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SHOW_TOUCHES, false)
 
         /** "Prévia leve" ligada (lida pelo editor ao abrir um projeto). */
         fun lightPreviewEnabled(context: Context): Boolean =

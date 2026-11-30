@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1: Mostrar toques (Configurações › Geral). -->
+<resources>
+    <string name="settings_group_screen">Layar</string>
+    <string name="settings_show_touches">Tampilkan sentuhan</string>
+    <string name="settings_show_touches_note">Titik muncul di tempat jari menyentuh layar. Cocok untuk merekam layar dan membuat tutorial.</string>
+</resources>

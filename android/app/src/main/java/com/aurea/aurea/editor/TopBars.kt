@@ -458,8 +458,10 @@ internal fun ProjectTopBar(store: EditorStore, ui: EditorUi) {
     val pluginEntries = com.aurea.aurea.effects.pluginEditorMenuEntries(store)
     val secondaryEntries = listOf(
         MenuEntry.Item(assistantLabel, glyph = CupertinoGlyph.Sparkles, tag = "editor.topbar.assistant") { ui.assistant = true },
-        MenuEntry.Item(stringResource(R.string.deep_light_title), glyph = CupertinoGlyph.Lightbulb,
-            sublabel = stringResource(R.string.deep_light_source_scene), enabled = store.layers.isNotEmpty(),
+        MenuEntry.Item(stringResource(R.string.deep_light_title),
+            glyph = if (store.areaDeepLightLocked) CupertinoGlyph.LockFill else CupertinoGlyph.Lightbulb,
+            sublabel = stringResource(if (store.areaDeepLightLocked) R.string.deep_light_paid else R.string.deep_light_source_scene),
+            enabled = store.layers.isNotEmpty(),
             tag = "editor.topbar.deepLight") { store.openAreaDeepLight() },
     ) + if (pluginEntries.isEmpty()) emptyList() else listOf(
         MenuEntry.Item(stringResource(R.string.pv2_menu), glyph = CupertinoGlyph.Wrench,

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1 Motion Sculpt (MotionSculptPanel.kt / MotionSculptView.swift). -->
+<resources>
+    <string name="sculpt_title" translatable="false">Motion Sculpt</string>
+    <string name="sculpt_intro">Arraste no palco e a camada anda na velocidade do seu dedo: devagar fica devagar, rápido fica rápido, parado fica parado.</string>
+    <string name="sculpt_duration">Duração</string>
+    <string name="sculpt_starts_at">Começa em %1$s (o cabeçote)</string>
+    <string name="sculpt_record">Gravar movimento</string>
+    <string name="sculpt_drag_now">Arraste no palco para gravar</string>
+    <string name="sculpt_drag_hint">O tempo começa a correr quando o dedo se mexe. Soltar termina a gravação.</string>
+    <string name="sculpt_recording">Gravando…</string>
+    <string name="sculpt_release_hint">Solte para terminar antes do fim do trecho.</string>
+    <string name="sculpt_play">Ver de novo</string>
+    <string name="sculpt_record_again">Regravar tudo</string>
+    <string name="sculpt_points_count">%1$d pontos na trajetória</string>
+    <string name="sculpt_smoothing">Suavizar</string>
+    <string name="sculpt_intensity">Intensidade</string>
+    <string name="sculpt_detail">Pontos</string>
+    <string name="sculpt_speed">Velocidade</string>
+    <string name="sculpt_speed_recorded">Do seu dedo</string>
+    <string name="sculpt_speed_constant">Constante</string>
+    <string name="sculpt_speed_eased">Suave</string>
+    <string name="sculpt_follow">Seguir a trajetória</string>
+    <string name="sculpt_follow_hint">A camada gira suave junto com o caminho e fica parada quando você para; o Suavizar deixa o giro mais macio. Desligado, ela mantém a direção original.</string>
+    <string name="sculpt_part_from">De</string>
+    <string name="sculpt_part_to">Até</string>
+    <string name="sculpt_part_record">Regravar este trecho</string>
+    <string name="sculpt_discard">Descartar</string>
+    <string name="sculpt_apply">Aplicar</string>
+    <string name="sculpt_locked">A camada está travada ou não tem posição para animar.</string>
+    <string name="sculpt_nothing">Nenhum movimento gravado. Arraste o dedo no palco.</string>
+    <string name="sculpt_done">Movimento aplicado: %1$d keyframes. Os pontos do caminho podem ser ajustados no palco.</string>
+    <string name="sculpt_tab_record">Gravar</string>
+    <string name="sculpt_tab_adjust">Ajustar</string>
+    <string name="sculpt_tab_part">Trecho</string>
+    <string name="sculpt_free">Duração pelo gesto</string>
+    <string name="sculpt_free_hint">Grava enquanto você arrasta: a animação dura o mesmo tempo do gesto.</string>
+    <string name="sculpt_record_first">Grave um movimento primeiro, na aba Gravar.</string>
+    <string name="sculpt_part_hint">Escolha um pedaço e grave de novo: o resto da animação fica e o novo gesto emenda sem salto.</string>
+    <string name="sculpt_existing">Esta camada já tem um Motion Sculpt. Abra os ajustes dele ou grave um novo.</string>
+    <string name="sculpt_edit">Editar ajustes</string>
+    <string name="sculpt_new">Gravar novo</string>
+    <string name="sculpt_new_hint">Gravar novo começa no cabeçote e troca o movimento desse trecho.</string>
+</resources>

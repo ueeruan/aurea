@@ -1,6 +1,7 @@
 package com.aurea.aurea
 
 import android.content.Context
+import androidx.compose.foundation.layout.fillMaxSize
 import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
@@ -45,6 +46,12 @@ import com.aurea.aurea.ui.i18n.KeepAppLanguage
  * fechar esta Activity solta o editor como antes (onDestroy → releaseEditorIfIdle).
  */
 class MainActivity : ComponentActivity() {
+    /** 1.1.1: todo toque passa pelo Mostrar toques antes do app (nada é consumido). */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        com.aurea.aurea.ui.TouchIndicator.onTouch(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
 
     private val store: EditorStore by lazy { (application as AureaApplication).editorStore() }
 
@@ -144,8 +151,10 @@ class MainActivity : ComponentActivity() {
         // debug rodando em emulador; release e aparelho de verdade não mudam.
         val recoveryBuild = com.aurea.aurea.config.AppConfigStore.betaMigrationBuild
         val debugReview = BuildConfig.DEBUG && (intent.getStringExtra("aureaDemo") != null || runningOnEmulator())
-        if (recoveryBuild || debugReview) setContent { KeepAppLanguage { AureaApp(store) } }
-        else setContent { KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, conta) } } } }
+        // 1.1.1: Mostrar toques (Configurações › Geral) — as bolinhas por cima de tudo.
+        opcional("toques") { com.aurea.aurea.ui.TouchIndicator.enabled = com.aurea.aurea.home.HomeViewModel.showTouchesEnabled(this) }
+        if (recoveryBuild || debugReview) setContent { WithTouches { KeepAppLanguage { AureaApp(store) } } }
+        else setContent { WithTouches { KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, conta) } } } } }
 
         if (savedInstanceState == null) {
             // Número de cadastrados + revalidação da sessão (com rede; offline, segue dentro).
@@ -644,4 +653,13 @@ private fun runningOnEmulator(): Boolean {
     return b.contains("generic", ignoreCase = true) || b.contains("emulator", ignoreCase = true) ||
         b.contains("ranchu", ignoreCase = true) || b.contains("goldfish", ignoreCase = true) ||
         b.contains("sdk_gphone", ignoreCase = true) || b.contains("google_sdk", ignoreCase = true)
+}
+
+/** O app com a camada do Mostrar toques por cima (ela não pega toque). */
+@androidx.compose.runtime.Composable
+private fun WithTouches(content: @androidx.compose.runtime.Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+        content()
+        com.aurea.aurea.ui.TouchIndicatorOverlay()
+    }
 }

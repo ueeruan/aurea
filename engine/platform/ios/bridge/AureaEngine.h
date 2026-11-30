@@ -1125,6 +1125,14 @@ NS_SWIFT_NAME(AureaEngine)
 // 0.4.6: caminho de movimento curvo (Engine::set_position_tangents / query_position_path).
 - (BOOL)setPositionTangents:(long long)layerId time:(long long)time values:(NSArray<NSNumber*>*)values NS_SWIFT_NAME(setPositionTangents(_:time:values:));
 - (NSArray<NSNumber*>*)positionPath:(long long)layerId NS_SWIFT_NAME(positionPath(_:));
+/// 1.1.1 Motion Sculpt (Engine::motion_sculpt): samples = (segundos, x, y no espaço do pai) em trincas;
+/// options = 12 valores (quadro inicial, quadros, suavizar, intensidade, velocidade, detalhe, seguir caminho,
+/// aplicar, emendar no que vem depois, duração pelo gesto, manter os trechos regravados, segundos).
+/// Devolve [m, k, m × (x, y), k × (quadro, x, y)]; vazio = nada.
+- (NSArray<NSNumber*>*)motionSculpt:(long long)layerId samples:(NSArray<NSNumber*>*)samples options:(NSArray<NSNumber*>*)options NS_SWIFT_NAME(motionSculpt(_:samples:options:));
+/// A gravação do Motion Sculpt guardada na camada (Engine::motion_sculpt_take):
+/// [partes, 12 opções (quadro inicial da composição), amostras…]; vazio = nenhuma.
+- (NSArray<NSNumber*>*)motionSculptTake:(long long)layerId NS_SWIFT_NAME(motionSculptTake(_:));
 // 0.4.6: repetir o vídeo além do fim da fonte (bit 9 do timeFlags).
 - (BOOL)setLayerMediaLoop:(long long)layerId on:(BOOL)on NS_SWIFT_NAME(setLayerMediaLoop(_:on:));
 // 0.4.6: texto dinâmico (Engine::set_text_dynamic) — {ligado, de, até, casas, separador, curva}.

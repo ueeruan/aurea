@@ -33,6 +33,7 @@
 namespace aurea::rig { struct MocapPreview; }   // rig/Mocap.hpp (prévia do Motion Capture)
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -903,6 +904,15 @@ inline constexpr u32 kMarkerBeat = 1;
 inline constexpr i64 kMaxMarkerDuration = i64{1} << 30;
 inline constexpr usize kMaxMarkerText = 4096;
 
+/// 1.1.1 Motion Sculpt: uma gravação aplicada. `options` são as do
+/// Engine::motion_sculpt, com o quadro inicial LOCAL da camada em options[0]
+/// (a camada pode andar na timeline depois).
+struct MotionSculptTake {
+    static constexpr u32 kOptions = 12;
+    std::vector<f64> samples;            ///< t (s), x, y (espaço do pai)
+    std::array<f64, kOptions> options{};
+};
+
 struct Layer {
     LayerKind kind = LayerKind::Unknown;
     std::string name;
@@ -1074,6 +1084,11 @@ struct Layer {
     /// de movimento, somado à rotação); 2 para a câmera (camada 3D de frente
     /// para a câmera ativa). Aplicado na matriz da camada (timeline/LayerWorld).
     u8        autoOrient = 0;
+    /// 1.1.1 MOTION SCULPT: as gravações aplicadas (o gesto e os ajustes) para
+    /// reabrir e ajustar depois. [0] = a gravação inteira; depois, na ordem, os
+    /// trechos regravados por cima. Compartilhado e imutável: o desfazer copia
+    /// a camada inteira e o gesto (até 60 s de amostras) não precisa ir junto.
+    std::shared_ptr<const std::vector<MotionSculptTake>> sculptTakes;
 
     // --- Conteúdo ------------------------------------------------------------
     AssetId source{};              ///< vídeo, imagem, áudio ou modelo

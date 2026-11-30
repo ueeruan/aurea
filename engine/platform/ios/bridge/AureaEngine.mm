@@ -5977,6 +5977,36 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     for (NSUInteger i = 0; i < 6; ++i) v[i] = values[i].floatValue;
     return e->set_position_tangents(layerId, time, v);
 }
+- (NSArray<NSNumber*>*)motionSculpt:(long long)layerId samples:(NSArray<NSNumber*>*)samples options:(NSArray<NSNumber*>*)options {
+    auto* e = self.engine;
+    if (!e || samples.count < 6 || samples.count % 3 != 0 || options.count < aurea::Engine::kMotionSculptOptions) return @[];
+    std::vector<double> s(samples.count), o(options.count);
+    for (NSUInteger i = 0; i < samples.count; ++i) s[i] = samples[i].doubleValue;
+    for (NSUInteger i = 0; i < options.count; ++i) o[i] = options[i].doubleValue;
+    std::vector<float> buf(2 + 2 * 1200 + 3 * 128);
+    const uint32_t n = e->motion_sculpt(layerId, s.data(), static_cast<uint32_t>(samples.count / 3), o.data(),
+                                        static_cast<uint32_t>(o.size()), buf.data(), static_cast<uint32_t>(buf.size()));
+    if (n <= 2 || n > buf.size()) return @[];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:n];
+    for (uint32_t i = 0; i < n; ++i) [out addObject:@(buf[i])];
+    return out;
+}
+- (NSArray<NSNumber*>*)motionSculptTake:(long long)layerId {
+    auto* e = self.engine;
+    if (!e) return @[];
+    constexpr uint32_t kO = aurea::Engine::kMotionSculptOptions;
+    double o[kO]{};
+    const uint32_t n = e->motion_sculpt_take(layerId, o, kO, nullptr, 0);
+    if (n < 6) return @[];
+    std::vector<double> s(n);
+    uint32_t parts = 0;
+    if (e->motion_sculpt_take(layerId, o, kO, s.data(), n, &parts) != n) return @[];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:1 + kO + n];
+    [out addObject:@(parts)];
+    for (uint32_t i = 0; i < kO; ++i) [out addObject:@(o[i])];
+    for (uint32_t i = 0; i < n; ++i) [out addObject:@(s[i])];
+    return out;
+}
 - (NSArray<NSNumber*>*)positionPath:(long long)layerId {
     auto* e = self.engine;
     if (!e) return @[];

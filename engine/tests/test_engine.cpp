@@ -3384,6 +3384,7 @@ AUREA_TEST(Engine, LinkedAxisGroupsCoverTransformLightAndShapeParts) {
 #include "RasterExtrudeCommands.inl"
 #include "ImportInsertion.inl"
 #include "TransformClipboard.inl"
+#include "MotionSculptTests.inl"
 
 AUREA_TEST(EffectCurves, EditingUsesSharedBoundsPreservesChannelsUndoAndSave) {
     Engine e; AUREA_CHECK(e.initialize(headless_config()).ok());

@@ -75,6 +75,7 @@ enum class EditorPanel {
     VectorFill,    // Vetor redesenhado: Cor e preenchimento do vetor (VectorPanel, face Fill)
     VectorPaths,   // Vetor redesenhado: Caminhos e operadores (Forma · Caminho · Operadores · Grupo)
     CameraTracking,
+    MotionSculpt,  // 1.1.1: gravar o movimento com o dedo (no fim: o ordinal fica salvo)
 }
 
 /**
@@ -218,6 +219,7 @@ fun PanelContent(
                     EditorPanel.Layer3D -> Layer3DPanel(env)
                     EditorPanel.TextLayout -> TextPanel(env, layout = true)
                     EditorPanel.Animation -> AnimationPanel(env)
+                    EditorPanel.MotionSculpt -> MotionSculptPanel(env)
                 }
             }
         }
@@ -329,4 +331,5 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
     EditorPanel.Layer3D -> stringResource(R.string.fn_tool_layer3d)
     EditorPanel.TextLayout -> stringResource(R.string.fn_text_layout)
     EditorPanel.Animation -> stringResource(R.string.panel_animacao)
+    EditorPanel.MotionSculpt -> stringResource(R.string.sculpt_title)
 }

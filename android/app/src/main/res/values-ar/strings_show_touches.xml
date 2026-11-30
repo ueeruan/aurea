@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1: Mostrar toques (Configurações › Geral). -->
+<resources>
+    <string name="settings_group_screen">الشاشة</string>
+    <string name="settings_show_touches">إظهار اللمسات</string>
+    <string name="settings_show_touches_note">تظهر نقطة حيث يلمس إصبعك الشاشة. مفيد لتسجيل الشاشة وصنع الشروحات.</string>
+</resources>

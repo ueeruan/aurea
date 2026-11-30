@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1: Mostrar toques (Configurações › Geral). -->
+<resources>
+    <string name="settings_group_screen">स्क्रीन</string>
+    <string name="settings_show_touches">टच दिखाएँ</string>
+    <string name="settings_show_touches_note">जहाँ उंगली स्क्रीन को छूती है वहाँ एक बिंदु दिखता है। स्क्रीन रिकॉर्डिंग और ट्यूटोरियल के लिए बढ़िया।</string>
+</resources>

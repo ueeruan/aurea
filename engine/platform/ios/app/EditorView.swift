@@ -1203,6 +1203,8 @@ struct ContextSheet: View {
                 TextPanelView(layout: true)
             case .animation:
                 AnimationPanelView()
+            case .motionSculpt:
+                MotionSculptView()
             }
             }
             .modifier(PanelEntrance(panel: panel, onAppear: false))
@@ -3992,6 +3994,10 @@ private struct EditorPresentations102: ViewModifier {
             // 0.5.4: Texto 3D pedido sem o acesso (Text3DGate em AureaModel.addText3D).
             .background(Color.clear.sheet(isPresented: $model.hyperLockedPrompt) {
                 PaywallSheet(item: PaidItem.text3D()) { model.hyperLockedPrompt = false }
+            })
+            // 1.1.1: Area Deep Light sem o AureaHyper (AureaModel.openAreaDeepLight).
+            .background(Color.clear.sheet(item: $model.hyperEffectPrompt) { item in
+                PaywallSheet(item: item) { model.hyperEffectPrompt = nil }
             })
             // Neural (IA) do Flow Retime sem o AureaHyper (EffectsView.choiceRow).
             .background(Color.clear.sheet(isPresented: $model.hyperOptionPrompt) {

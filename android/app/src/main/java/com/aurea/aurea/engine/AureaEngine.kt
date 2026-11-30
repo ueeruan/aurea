@@ -1981,6 +1981,16 @@ class AureaEngine private constructor() {
     /** Motion Sketch: trincas (quadro da composição, x, y) viram keys de posição. Quadros gravados. */
     fun setPositionKeys(layer: Long, samples: DoubleArray, captureSpeed: Double, smoothing: Float): Int =
         nativeSetPositionKeys(nativeHandle, layer, samples, captureSpeed, smoothing)
+    /**
+     * 1.1.1 Motion Sculpt: o gesto vira poucos keys de posição com curva (Engine::motion_sculpt).
+     * [samples] = (segundos, x, y no espaço do pai); [options] = MOTION_SCULPT_OPTIONS valores
+     * (quadro inicial, quadros, suavizar, intensidade, velocidade, detalhe, seguir caminho,
+     * aplicar, emendar no que vem depois, reservado); [out] = [m, k, m × (x, y), k × (quadro, x, y)].
+     */
+    fun motionSculpt(layer: Long, samples: DoubleArray, options: DoubleArray, out: FloatArray?): Int =
+        nativeMotionSculpt(nativeHandle, layer, samples, options, out)
+    /** A gravação do Motion Sculpt guardada na camada: [partes, 12 opções, amostras…]; null = nenhuma. */
+    fun motionSculptTake(layer: Long): DoubleArray? = nativeMotionSculptTake(nativeHandle, layer)
     /** Síncrono (decodifica o som): fora da thread de UI. Nº de batidas ou −Errc. */
     fun detectBeats(layer: Long, bpm: DoubleArray): Long = nativeWork.run(-5L) { nativeDetectBeats(nativeHandle, layer, bpm) }
     /** Lote X (AE, Convert Audio to Keyframes): nulo com três controles deslizantes (esquerdo, direito, ambos) e um key por quadro. `layer` 0 = o som da composição. Id do nulo ou −Errc. Decodifica o áudio: fora da UI. */
@@ -2856,6 +2866,8 @@ class AureaEngine private constructor() {
     private external fun nativeKeyAssistant(handle: Long, layer: Long, references: LongArray?, op: Int, amount: Float): Int
     private external fun nativeQueryKeyframeFlags(handle: Long, layer: Long, references: LongArray): Int
     private external fun nativeSetPositionKeys(handle: Long, layer: Long, samples: DoubleArray, captureSpeed: Double, smoothing: Float): Int
+    private external fun nativeMotionSculpt(handle: Long, layer: Long, samples: DoubleArray, options: DoubleArray, out: FloatArray?): Int
+    private external fun nativeMotionSculptTake(handle: Long, layer: Long): DoubleArray?
     private external fun nativeDetectBeats(handle: Long, layer: Long, bpm: DoubleArray): Long
     private external fun nativeAudioToKeyframes(handle: Long, layer: Long, name: String?): Long
     private external fun nativeTextToVector(handle: Long, layer: Long, asMasks: Boolean): Long

@@ -2330,6 +2330,10 @@ struct HomeSettingsDrawer: View {
                 }
             note("settings_language_note")
         }
+        group("settings_group_screen") {
+            switchRow("settings_show_touches", note: "settings_show_touches_note",
+                      isOn: Binding(get: { defaults.showTouches }, set: { defaults.showTouches = $0 }), tag: "home.drawer.showTouches")
+        }
         group("settings_group_theme") {
             themePicker
             note("settings_theme_note")
@@ -2619,6 +2623,10 @@ struct HomeSettingsDrawer: View {
     /// "r,g,b" (0–1) ou "t" (transparente).
     @Published var lastBackground = UserDefaults.standard.string(forKey: "newProject.background") {
         didSet { UserDefaults.standard.set(lastBackground, forKey: "newProject.background") }
+    }
+    // --- 1.1.1: Mostrar toques (bolinha onde o dedo encosta). Par de HomeViewModel.showTouches.
+    @Published var showTouches = UserDefaults.standard.bool(forKey: TouchIndicator.key) {
+        didSet { TouchIndicator.shared.setEnabled(showTouches) }
     }
     // --- Omega home · P2-1: "Prévia leve" (o editor abre com a prévia em 1/2).
     @Published var lightPreview = UserDefaults.standard.bool(forKey: "settings.lightPreview") {

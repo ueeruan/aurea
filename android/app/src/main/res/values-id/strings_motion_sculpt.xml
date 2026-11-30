@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.1 Motion Sculpt (MotionSculptPanel.kt / MotionSculptView.swift). -->
+<resources>
+    <string name="sculpt_intro">Seret di panggung dan layer bergerak secepat jarimu: pelan tetap pelan, cepat tetap cepat, diam tetap diam.</string>
+    <string name="sculpt_duration">Durasi</string>
+    <string name="sculpt_starts_at">Mulai di %1$s (playhead)</string>
+    <string name="sculpt_record">Rekam gerakan</string>
+    <string name="sculpt_drag_now">Seret di panggung untuk merekam</string>
+    <string name="sculpt_drag_hint">Waktu mulai berjalan saat jari bergerak. Angkat jari untuk mengakhiri rekaman.</string>
+    <string name="sculpt_recording">Merekam…</string>
+    <string name="sculpt_release_hint">Angkat jari untuk selesai sebelum akhir bagian.</string>
+    <string name="sculpt_play">Putar lagi</string>
+    <string name="sculpt_record_again">Rekam ulang semua</string>
+    <string name="sculpt_points_count">%1$d titik di lintasan</string>
+    <string name="sculpt_smoothing">Haluskan</string>
+    <string name="sculpt_intensity">Intensitas</string>
+    <string name="sculpt_detail">Titik</string>
+    <string name="sculpt_speed">Kecepatan</string>
+    <string name="sculpt_speed_recorded">Sesuai jarimu</string>
+    <string name="sculpt_speed_constant">Konstan</string>
+    <string name="sculpt_speed_eased">Halus</string>
+    <string name="sculpt_follow">Ikuti lintasan</string>
+    <string name="sculpt_follow_hint">Layer berputar halus mengikuti jalur dan diam saat Anda berhenti; Haluskan membuat putarannya lebih lembut. Jika mati, layer mempertahankan arah aslinya.</string>
+    <string name="sculpt_part_from">Dari</string>
+    <string name="sculpt_part_to">Sampai</string>
+    <string name="sculpt_part_record">Rekam ulang bagian ini</string>
+    <string name="sculpt_discard">Buang</string>
+    <string name="sculpt_apply">Terapkan</string>
+    <string name="sculpt_locked">Layer terkunci atau tidak punya posisi untuk dianimasikan.</string>
+    <string name="sculpt_nothing">Tidak ada gerakan yang terekam. Seret jari di panggung.</string>
+    <string name="sculpt_done">Gerakan diterapkan: %1$d keyframe. Titik jalur bisa diatur di panggung.</string>
+    <string name="sculpt_tab_record">Rekam</string>
+    <string name="sculpt_tab_adjust">Atur</string>
+    <string name="sculpt_tab_part">Bagian</string>
+    <string name="sculpt_free">Durasi sesuai gerakan</string>
+    <string name="sculpt_free_hint">Merekam selama kamu menyeret: animasinya berlangsung selama gerakan itu.</string>
+    <string name="sculpt_record_first">Rekam gerakan dulu di tab Rekam.</string>
+    <string name="sculpt_part_hint">Pilih satu bagian dan rekam ulang: sisa animasi tetap ada dan gerakan baru menyambung tanpa lompatan.</string>
+    <string name="sculpt_existing">Lapisan ini sudah punya Motion Sculpt. Buka pengaturannya atau rekam yang baru.</string>
+    <string name="sculpt_edit">Ubah pengaturan</string>
+    <string name="sculpt_new">Rekam baru</string>
+    <string name="sculpt_new_hint">Rekam baru dimulai dari playhead dan mengganti gerakan di bagian itu.</string>
+</resources>

@@ -1028,6 +1028,8 @@ final class AureaModel: ObservableObject {
     /// 1.0.2: opção paga (Flow Retime › Neural (IA)) pedida sem o AureaHyper: o paywall do AureaHyper.
     /// Par de EditorStore.hyperOptionPrompt.
     @Published var hyperOptionPrompt = false
+    /// 1.1.1: o efeito pago pedido sem o acesso (Area Deep Light). Par de EditorStore.hyperEffectPrompt.
+    @Published var hyperEffectPrompt: PaidItem?
     var hyperOptionSubscriptionOnly = false
 
     func requireHyperSubscription() -> Bool {
@@ -1111,6 +1113,9 @@ final class AureaModel: ObservableObject {
     @Published var eyedropper: EyedropperRequest?
     /// Trajetória da posição no palco (P1-3), ligada pelo painel Mover.
     @Published var showMotionPath = false
+    /// 1.1.1 Motion Sculpt: a sessão aberta (MotionSculptModel.swift) e o contador que redesenha o palco.
+    @Published var sculpt: SculptState? = nil
+    @Published var sculptRevision = 0
     /// Releitura do preenchimento (chamada por refreshSelectedLayer).
     func refreshShapeFill(_ layerId: Int64?) {
         let next: [Float]
@@ -1323,7 +1328,9 @@ final class AureaModel: ObservableObject {
         // F4: Layout do texto (espaçamento, caixa, caminho, dinâmico).
         textLayout,
         // F3: Animação (camada · texto · prontas · explodir).
-        animation }
+        animation,
+        // 1.1.1: Motion Sculpt (par de EditorPanel.MotionSculpt).
+        motionSculpt }
     @Published var curveProperty: UInt32 = 0
     @Published var timelineFocus: [TimelineTrack]? = nil
     /// Keyframes escolhidos na timeline (várias trilhas de UMA camada; ações em
@@ -2907,7 +2914,15 @@ final class AureaModel: ObservableObject {
         openPanel(.effects)
     }
 
+    /// 1.1.1: o Area Deep Light é pago (AureaHyper). Par de EditorStore.areaDeepLightLocked.
+    var areaDeepLightLocked: Bool { HyperEffectGate.locked(typeId: fxEffectTypeId("aurea.color.area_deep_light")) }
+
     func openAreaDeepLight(_ source: Int64, afterCatalog: Bool = false) {
+        // Pago: toda entrada (barra do topo, modo de edição, catálogo) passa por aqui.
+        if areaDeepLightLocked {
+            hyperEffectPrompt = PaidItem.effect(fxEffectTypeId("aurea.color.area_deep_light"), name: AureaText.t("deep_light_title"))
+            return
+        }
         let layer = source == 0 ? nil : selectedLayer?.id == source ? selectedLayer : layers.first { $0.id == source }
         guard source == 0 || (layer != nil && layer?.locked == false) else { return }
         if status.playing != 0 { pause() }
@@ -6169,6 +6184,8 @@ final class AureaModel: ObservableObject {
     }
     private var sceneDragSnapshot: SceneDragSnapshot?
     private var transformGestureDepth = 0
+    /// Um gesto (arrasto de régua, palco) está com o passo de desfazer aberto.
+    var gestureOpen: Bool { transformGestureDepth > 0 }
 
     /// Incremental composition-pixel deltas, projected by the shared gesture
     /// basis captured once. Queued commands must not become the next base.

@@ -41,6 +41,8 @@ enum LayerSlot: String, CaseIterable {
     case colorFill, borderShadow, blendOpacity, moveTransform, edit, presets, effects, cutTransition
     /// Bug #9b: Máscara (o painel de máscaras) nas camadas visuais cujo Editar não é o recorte.
     case mask
+    /// 1.1.1: Motion Sculpt — arrastar a camada grava a animação de posição.
+    case motionSculpt
 }
 
 /// O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência).
@@ -104,7 +106,7 @@ struct LayerPanelSpec: Equatable {
     let speed: SpeedRoute
 
     static func of(_ l: PanelLayerInfo) -> LayerPanelSpec {
-        let std: [LayerSlot?] = [.moveTransform, .edit, .presets, .effects]
+        let std: [LayerSlot?] = [.moveTransform, .motionSculpt, .edit, .presets, .effects]
         let none: [LayerSlot?] = [nil, nil, nil]
         if l.adjustment || l.kind == 7 {
             return LayerPanelSpec(row2: [nil, nil, .blendOpacity], row3: [nil, nil, l.cutAdjustment ? .cutTransition : nil, .effects],
@@ -137,7 +139,7 @@ struct LayerPanelSpec: Equatable {
         case 9:
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .edit, nil, l.effectCount > 0 ? .effects : nil], edit: .light, tallRow3: true, speedArrow: false, speed: .constant)
         case 6:
-            return LayerPanelSpec(row2: none, row3: [.moveTransform, .presets, .effects], edit: nil, tallRow3: true, speedArrow: false, speed: .constant)
+            return LayerPanelSpec(row2: none, row3: [.moveTransform, .motionSculpt, .presets, .effects], edit: nil, tallRow3: true, speedArrow: false, speed: .constant)
         default:
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .presets], edit: nil, tallRow3: true, speedArrow: false, speed: .constant)
         }
@@ -403,6 +405,7 @@ struct LayerPanelView: View {
         case .effects: return CupertinoGlyph.Sparkles
         case .cutTransition: return CupertinoGlyph.ArrowLeftRightSquare
         case .mask: return ShellGlyph.SquareSplit2x2
+        case .motionSculpt: return CupertinoGlyph.Scribble
         }
     }
 
@@ -417,6 +420,7 @@ struct LayerPanelView: View {
         case .effects: return "sh_dock_effects"
         case .cutTransition: return "cut_library_edit_transition"
         case .mask: return "sh_dock_mask"
+        case .motionSculpt: return "sculpt_title"
         }
     }
 
@@ -458,6 +462,7 @@ struct LayerPanelView: View {
         case .cutTransition: model.transitionEditorTarget = LayerRef(id: l.id)
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         case .mask: model.openPanel(.mask)
+        case .motionSculpt: model.openPanel(.motionSculpt)
         }
     }
 

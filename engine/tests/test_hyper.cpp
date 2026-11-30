@@ -53,6 +53,9 @@ AUREA_TEST(Hyper, ReferenceEffectsShareAccessClassification) {
         AUREA_CHECK_MSG(!effect_requires_access(effect_type_id(key)), key);
     }
     AUREA_CHECK(!effect_requires_access(0));
+    // 1.1.1: Area Deep Light is paid as an effect and as the browser tool.
+    AUREA_CHECK(effect_requires_access(effect_type_id("aurea.tool.area_deep_light")));
+    AUREA_CHECK(effect_product_id(effect_type_id("aurea.tool.area_deep_light")) == nullptr);
 }
 
 AUREA_TEST(Hyper, ReviewedEffectAvailability) {
@@ -70,7 +73,8 @@ AUREA_TEST(Hyper, ReviewedEffectAvailability) {
              aurea::effect_keys::kEchoTrail, aurea::effect_keys::kRandomEdits, aurea::effect_keys::kPixelSort,
              aurea::effect_keys::kDatamosh, "aurea.stylize.jpeg_compression_damage",
              "aurea.stylize.analog_tape_damage", "aurea.stylize.emboss",
-             "aurea.distort.refraction", "aurea.distort.refraction_rgb", "aurea.distort.projective_pin"}) {
+             "aurea.distort.refraction", "aurea.distort.refraction_rgb", "aurea.distort.projective_pin",
+             aurea::effect_keys::kAreaDeepLight}) {
         const u32 id = effect_type_id(key);
         AUREA_CHECK_MSG(registry.find(id), key);
         AUREA_CHECK_MSG(effect_requires_access(id), key);

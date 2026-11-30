@@ -60,6 +60,7 @@ enum class SectionKind : u16 {
     VectorTree  = 15,   ///< lote X: árvore de formas do AE (ordem livre, itens a mais, grupos de dentro, inclinação) de cada camada vetorial
     SourceWindow = 16,  ///< 1.0.2: mídia importada só no trecho cortado (início da janela e origem de cada asset)
     PrecompControls = 17,
+    MotionSculpt = 18,  ///< 1.1.1: o gesto e os ajustes do Motion Sculpt de cada camada (reabrir e ajustar)
     _Count,
 };
 

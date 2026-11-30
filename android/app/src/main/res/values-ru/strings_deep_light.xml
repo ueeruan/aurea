@@ -67,4 +67,5 @@
     <string name="deep_light_cinematic_stage">Фон сцены</string>
     <string name="deep_light_cinematic_particles">Взвешенные частицы</string>
     <string name="deep_light_cinematic_grade">Цветовая доводка</string>
+    <string name="deep_light_paid">Входит в AureaHyper</string>
 </resources>

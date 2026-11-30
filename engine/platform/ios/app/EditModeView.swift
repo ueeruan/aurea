@@ -185,8 +185,11 @@ struct EditModeView: View {
                     .accessibilityIdentifier("edit.tools.more")
                 Button(AureaText.t("fxl_view")) { ViewModeState.shared.columnOpen = true; previewOptions = true }
                     .accessibilityIdentifier("edit.previewControls")
-                Button(AureaText.t("deep_light_title")) { model.openAreaDeepLight(0) }
-                    .accessibilityIdentifier("edit.deepLight")
+                Button { model.openAreaDeepLight(0) } label: {
+                    if model.areaDeepLightLocked { Label(AureaText.t("deep_light_title"), systemImage: "lock.fill") }
+                    else { Text(AureaText.t("deep_light_title")) }
+                }
+                .accessibilityIdentifier("edit.deepLight")
                 Button(AureaText.t(model.autoKeyTransforms ? "i18n_autokey_on" : "i18n_autokey_off")) { model.autoKeyTransforms.toggle() }
                     .accessibilityIdentifier("edit.autokey")
                 Button(AureaText.t("ui_mode_switch_to_composition")) { model.setUiMode(AureaUiMode.composition) }

@@ -10005,6 +10005,9 @@ enum AureaText {
         "mcp_bg_task_subtitle_ios": "Seu agente de IA está editando no Aurea",
         "mcp_bg_notif_denied_ios": "Permita as notificações do Aurea: é por elas que o agente avisa que quer trabalhar e pede aprovações.",
         "mcp_bg_push_ready_ios": "O agente pode chamar você por notificação",
+        "curve_repeat_easing": "Suavização do ciclo",
+        "settings_plugin_pack_download": "Baixar kit de plugins (.zip)",
+        "settings_plugin_pack_detail": "Extraia o ZIP para acessar os guias e instalar os exemplos .aureaplugin.",
     ]
     private static let en: [String: String] = [
         "add_element_aurora": "Aurora",
@@ -19852,6 +19855,9 @@ enum AureaText {
         "mcp_bg_task_subtitle_ios": "Your AI agent is editing in Aurea",
         "mcp_bg_notif_denied_ios": "Allow Aurea notifications: that is how the agent tells you it wants to work and asks for approvals.",
         "mcp_bg_push_ready_ios": "The agent can reach you by notification",
+        "curve_repeat_easing": "Cycle easing",
+        "settings_plugin_pack_download": "Download plugin kit (.zip)",
+        "settings_plugin_pack_detail": "Unzip the kit to read the guides and install the .aureaplugin examples.",
     ]
     private static let es: [String: String] = [
         "add_element_aurora": "Aurora",
@@ -29699,6 +29705,9 @@ enum AureaText {
         "mcp_bg_task_subtitle_ios": "Tu agente de IA está editando en Aurea",
         "mcp_bg_notif_denied_ios": "Permite las notificaciones de Aurea: por ellas el agente avisa que quiere trabajar y pide aprobaciones.",
         "mcp_bg_push_ready_ios": "El agente puede avisarte por notificación",
+        "curve_repeat_easing": "Suavizado del ciclo",
+        "settings_plugin_pack_download": "Descargar kit de plugins (.zip)",
+        "settings_plugin_pack_detail": "Extrae el ZIP para leer las guías e instalar los ejemplos .aureaplugin.",
     ]
     private static let ru: [String: String] = [
         "add_element_aurora": "Аврора",
@@ -39546,6 +39555,9 @@ enum AureaText {
         "mcp_bg_task_subtitle_ios": "Ваш ИИ-агент редактирует в Aurea",
         "mcp_bg_notif_denied_ios": "Разрешите уведомления Aurea: через них агент сообщает, что хочет поработать, и просит одобрения.",
         "mcp_bg_push_ready_ios": "Агент может позвать вас уведомлением",
+        "curve_repeat_easing": "Сглаживание цикла",
+        "settings_plugin_pack_download": "Скачать набор плагинов (.zip)",
+        "settings_plugin_pack_detail": "Распакуйте ZIP, чтобы открыть руководства и установить примеры .aureaplugin.",
     ]
     private static let hi: [String: String] = [
         "add_element_aurora": "ऑरोरा",
@@ -49393,6 +49405,9 @@ enum AureaText {
         "mcp_bg_task_subtitle_ios": "आपका AI एजेंट Aurea में एडिट कर रहा है",
         "mcp_bg_notif_denied_ios": "Aurea की सूचनाओं की अनुमति दें: इन्हीं से एजेंट बताता है कि वह काम करना चाहता है और मंज़ूरी मांगता है।",
         "mcp_bg_push_ready_ios": "एजेंट सूचना से आपको बुला सकता है",
+        "curve_repeat_easing": "चक्र की गति",
+        "settings_plugin_pack_download": "प्लगइन किट डाउनलोड करें (.zip)",
+        "settings_plugin_pack_detail": "गाइड पढ़ने और .aureaplugin उदाहरण इंस्टॉल करने के लिए ZIP निकालें।",
     ]
     private static let ar: [String: String] = [
         "add_element_aurora": "الشفق القطبي",
@@ -59240,6 +59255,9 @@ enum AureaText {
         "mcp_bg_task_subtitle_ios": "وكيل الذكاء الاصطناعي يعدّل في Aurea",
         "mcp_bg_notif_denied_ios": "اسمح بإشعارات Aurea: من خلالها يخبرك الوكيل أنه يريد العمل ويطلب الموافقات.",
         "mcp_bg_push_ready_ios": "يمكن للوكيل تنبيهك بإشعار",
+        "curve_repeat_easing": "تنعيم الدورة",
+        "settings_plugin_pack_download": "تنزيل حزمة الإضافات (.zip)",
+        "settings_plugin_pack_detail": "فُك ضغط الحزمة لقراءة الأدلة وتثبيت أمثلة .aureaplugin.",
     ]
     private static let id: [String: String] = [
         "add_element_aurora": "Aurora",
@@ -69087,6 +69105,9 @@ enum AureaText {
         "mcp_bg_task_subtitle_ios": "Agen AI Anda sedang mengedit di Aurea",
         "mcp_bg_notif_denied_ios": "Izinkan notifikasi Aurea: lewat notifikasi agen memberi tahu bahwa ia ingin bekerja dan meminta persetujuan.",
         "mcp_bg_push_ready_ios": "Agen dapat memanggil Anda lewat notifikasi",
+        "curve_repeat_easing": "Penghalusan siklus",
+        "settings_plugin_pack_download": "Unduh kit plugin (.zip)",
+        "settings_plugin_pack_detail": "Ekstrak ZIP untuk membaca panduan dan memasang contoh .aureaplugin.",
     ]
     private static let plurals: [String: [String: [String: String]]] = [
         "pt-BR": [

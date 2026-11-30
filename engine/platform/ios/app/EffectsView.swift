@@ -495,26 +495,7 @@ struct EffectsView: View {
             func hasMap(_ index: UInt32) -> Bool { (visible.first(where: { $0.index == index })?.scalar ?? -1) >= 0 }
             let relevant = visible.filter { param in
                 // O seletor de saída fica separado, sempre acima do restante.
-                guard param.index != mode.index else { return false }
-                switch output {
-                case 1: return (param.index <= 18 && (param.index != 17 || point)) || (param.index >= 28 && param.index <= 37)
-                case 2, 3, 4: return false
-                case 5: return param.index == 11 || param.index == 18
-                case 6: return param.index == 13
-                case 7: return param.index == 14
-                case 8: return param.index == 15
-                case areaDeepLightMapsOutput:
-                    switch param.index {
-                    case 11, 18: return false
-                    case 13: return !hasMap(21)
-                    case 14: return !hasMap(22)
-                    case 15: return !hasMap(25)
-                    case 17: return point
-                    case 26: return hasMap(23)
-                    default: return true
-                    }
-                default: return param.index < 12
-                }
+                param.index != mode.index && AreaDeepLightControls.shows(param.index, output: output, point: point, hasMap: hasMap)
             }
             var result = fxEffectLayout(typeId, relevant)
             result.main.insert(mode, at: 0)

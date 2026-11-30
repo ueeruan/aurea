@@ -344,3 +344,30 @@ private struct AreaDeepLightSheet: View {
         }
     }
 }
+
+/// Que controles do efeito Area Deep Light aparecem em cada saída (o seletor de
+/// saída é o parâmetro 12). Fora de EffectsView.swift de propósito: lá os tipos de
+/// parâmetro só podem ser despachados pelas constantes fxParam (check_effect_contract).
+enum AreaDeepLightControls {
+    static func shows(_ index: UInt32, output: Float, point: Bool, hasMap: (UInt32) -> Bool) -> Bool {
+        switch Int(output) {
+        case 1: return (index <= 18 && (index != 17 || point)) || (index >= 28 && index <= 37)
+        case 2, 3, 4: return false
+        case 5: return index == 11 || index == 18
+        case 6: return index == 13
+        case 7: return index == 14
+        case 8: return index == 15
+        case Int(areaDeepLightMapsOutput):
+            switch index {
+            case 11, 18: return false
+            case 13: return !hasMap(21)
+            case 14: return !hasMap(22)
+            case 15: return !hasMap(25)
+            case 17: return point
+            case 26: return hasMap(23)
+            default: return true
+            }
+        default: return index < 12
+        }
+    }
+}

@@ -24,6 +24,13 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.1.2 (2238)\n• Memilih layer penyesuaian akan membuka daftar efeknya.\n• Memperbaiki penerapan dan penempelan efek pada layer penyesuaian.\n• Plugin yang kompatibel dapat memakai compute shader untuk simulasi GPU.</string>
+    <string name="motion_release_body">Aurea 1.1.2 (2238)
+• Efek baru AureaMosh dan PixelGalatic, dengan jejak yang mengikuti gerakan dalam adegan.
+• Lingkungan Studio foto dengan pencahayaan HDR dan sepuluh hasil akhir logam untuk model, bentuk, dan teks 3D.
+• Layer penyesuaian membuka daftar efek saat diketuk, dengan perbaikan saat menerapkan dan menempelkan efek.
+• Penggunaan memori lebih rendah saat mengekspor video dan proyek 3D.
+• Perbaikan pada pipet Chroma Key dan laci pengaturan saat kembali ke layar beranda.
+• Perbaikan tepi Motion Tile pada gambar transparan.
+• Plugin yang kompatibel dapat memakai compute shader untuk simulasi GPU.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

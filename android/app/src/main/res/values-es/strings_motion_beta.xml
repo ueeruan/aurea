@@ -24,6 +24,13 @@
     <string name="motion_export_waiting_decode">Esperando al decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular medio</string>
     <string name="motion_view_layer">Ver capa</string>
-    <string name="motion_release_body">Aurea 1.1.2 (2238)\n• Al seleccionar una capa de ajuste, se abre su lista de efectos.\n• Se corrigió la aplicación y el pegado de efectos en capas de ajuste.\n• Los plugins compatibles pueden usar shaders de cómputo para simulaciones en la GPU.</string>
+    <string name="motion_release_body">Aurea 1.1.2 (2238)
+• Nuevos efectos AureaMosh y PixelGalatic, con rastros que siguen el movimiento de la escena.
+• Entorno Estudio fotográfico con iluminación HDR y diez acabados metálicos para modelos, formas y textos 3D.
+• Las capas de ajuste abren la lista de efectos al tocarlas, con correcciones al aplicar y pegar efectos.
+• Menor uso de memoria al exportar videos y proyectos 3D.
+• Correcciones en el cuentagotas del Chroma Key y en el panel de ajustes al volver a la pantalla de inicio.
+• Corrección en los bordes de Motion Tile con imágenes transparentes.
+• Los plugins compatibles pueden usar shaders de cómputo para simulaciones en la GPU.</string>
     <string name="motion_export_checking_media">Verificando archivos…</string>
 </resources>

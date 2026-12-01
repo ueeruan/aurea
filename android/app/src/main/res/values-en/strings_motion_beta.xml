@@ -24,6 +24,13 @@
     <string name="motion_export_waiting_decode">Waiting for the video decoder…</string>
     <string name="motion_link_media">Relink media</string>
     <string name="motion_view_layer">View layer</string>
-    <string name="motion_release_body">Aurea 1.1.2 (2238)\n• Selecting an adjustment layer opens its effects list.\n• Fixed applying and pasting effects on adjustment layers.\n• Compatible plugins can use compute shaders for GPU simulations.</string>
+    <string name="motion_release_body">Aurea 1.1.2 (2238)
+• New AureaMosh and PixelGalatic effects, with trails that follow the motion in the scene.
+• Photo studio environment with HDR lighting and ten metallic finishes for 3D models, shapes and text.
+• Adjustment layers open the effects list when tapped, with fixes for applying and pasting effects.
+• Lower memory use when exporting videos and 3D projects.
+• Fixes for the Chroma Key eyedropper and for the settings drawer when returning to the home screen.
+• Fixed Motion Tile edges on transparent images.
+• Compatible plugins can use compute shaders for GPU simulations.</string>
     <string name="motion_export_checking_media">Checking media…</string>
 </resources>

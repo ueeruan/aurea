@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_desc_aurea_mosh">Deforma los fotogramas cercanos en la dirección del movimiento, con estelas y separación de color.</string>
+    <string name="fx_desc_pixel_galatic">Crea ecos de movimiento en bloques, con deriva, ruido y máscara de movimiento.</string>
+    <string name="fxp_aurea_mosh_fine">Estela fina</string>
+    <string name="fxp_aurea_mosh_heavy">Arrastre intenso</string>
+    <string name="fxp_aurea_mosh_staccato">Glitch entrecortado</string>
+    <string name="fxp_aurea_mosh_slow">Estela lenta</string>
+    <string name="fxp_pixel_galatic_soft">Estela suave</string>
+    <string name="fxp_pixel_galatic_blocks">Memoria en bloques</string>
+    <string name="fxp_pixel_galatic_streaks">Franjas verticales</string>
+    <string name="fxp_pixel_galatic_grain">Eco granulado</string>
+    <string name="fxl_mosh_frames">Rango de fotogramas</string>
+    <string name="fxl_mosh_min_velocity">Velocidad mínima</string>
+    <string name="fxl_mosh_max_velocity">Velocidad máxima</string>
+    <string name="fxl_mosh_motion_angle">Ángulo de la estela</string>
+    <string name="fxl_mosh_motion_size">Tamaño del movimiento</string>
+    <string name="fxl_mosh_trails">Longitud de la estela</string>
+    <string name="fxl_mosh_chromatic">Separación cromática</string>
+    <string name="fxl_mosh_chromatic_angle">Ángulo cromático</string>
+    <string name="fxl_mosh_visible_area">Limitar al área visible</string>
+    <string name="fxl_mosh_velocity_threshold">Sensibilidad al movimiento</string>
+    <string name="fxl_mosh_displace_threshold">Umbral de distorsión</string>
+    <string name="fxs_mosh_color">Color y transparencia</string>
+    <string name="fxl_galatic_trail_frames">Duración de la estela</string>
+    <string name="fxl_galatic_fade">Desvanecimiento de la estela</string>
+    <string name="fxl_galatic_buffer">Resolución de la estela</string>
+    <string name="fxl_galatic_height">Altura de bloque</string>
+    <string name="fxl_galatic_drift_x">Deriva horizontal</string>
+    <string name="fxl_galatic_drift_y">Deriva vertical</string>
+    <string name="fxl_galatic_chromatic">Separación de colores</string>
+    <string name="fxl_galatic_noise_amount">Intensidad del ruido</string>
+    <string name="fxl_galatic_noise_length">Duración del ruido inicial</string>
+    <string name="fxl_galatic_pre_noise">Añadir ruido a la estela</string>
+    <string name="fxl_galatic_motion_noise">Ruido solo donde hay movimiento</string>
+    <string name="fxl_galatic_static_areas">Conservar zonas estáticas</string>
+    <string name="fxl_galatic_preview_mask">Ver máscara de movimiento</string>
+    <string name="fxs_galatic_trail">Estela</string>
+    <string name="fxs_galatic_mask">Máscara de movimiento</string>
+    <string name="fxt_galatic_noise_length">El ruido se emite al inicio de la capa. Si se añade a la estela, puede persistir en fotogramas posteriores.</string>
+    <string name="fxp_aurea_mosh_balanced">Equilibrado</string>
+    <string name="fxl_mosh_distortion">Distorsión</string>
+</resources>

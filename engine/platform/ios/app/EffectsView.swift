@@ -2056,10 +2056,20 @@ struct EffectsView: View {
     private func showAdd() {
         guard tabbed else { model.openPanel(.effects); return }
         guard model.primarySelection != nil, model.effectSearch == nil else { return }
+        let selection = model.editingSelection
+        let project = model.projectGeneration
+        let composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
+        let group = model.groupInnerSelection
         model.effectSearch = EffectSearchRequest(
             prefs: prefs, sorted: fxPickerEntries(model, layerHasAudio: hasAudio), onPick: pick,
             onFavorite: { entry in _ = prefs.toggleFavorite(entry.typeId) }, browse: true,
-            onTool: { tool in fxOpenEffectTool(tool, in: model) })
+            onTool: { tool in fxOpenEffectTool(tool, in: model) },
+            targetsAreCurrent: { [weak model] in
+                guard let model else { return false }
+                return model.editingSelection == selection && model.projectGeneration == project &&
+                    (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition &&
+                    model.groupInnerSelection == group
+            })
     }
     /// Adiciona ao fim da pilha das camadas selecionadas.
     private func pick(_ entry: EffectCatalogItem) {

@@ -31,7 +31,10 @@ public:
                   const RenderSettings& settings, u64& submittedFrame,
                   std::mutex* pollingMutex = nullptr,
                   const std::atomic<bool>* additionalCancel = nullptr,
-                  class ExportDiagnostics* diagnostics = nullptr) noexcept;
+                  class ExportDiagnostics* diagnostics = nullptr,
+                  bool earlierFrameInFlight = false) noexcept;
+    /// Under pressure, lower the batch width while retaining every shutter sample.
+    void serialize_scene_exposure() noexcept { serialSceneExposure_ = true; }
     /// O último render() saiu com algum quadro de vídeo aproximado (o mais
     /// próximo do MESMO trecho, depois de reabrir a fonte): o motor marca
     /// kExportFrameFallback e as telas avisam. Lê e zera.

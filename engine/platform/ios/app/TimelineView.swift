@@ -497,7 +497,7 @@ struct TimelineView: View {
             .accessibilityChildren {
                 if EditorTimelineRefresh.enabled { omegaAccessibility }
                 else { ForEach(model.layers) { layer in
-                    Button(layer.name) { model.select(layerId: layer.id, additive: false) }
+                    Button(layer.name) { model.selectTimelineLayer(layer.id) }
                         .accessibilityValue(AureaText.t(layer.visible ? "common_on" : "common_off"))
                         .accessibilityAddTraits(model.selection.contains(layer.id) ? .isSelected : [])
                         .accessibilityAction(named: Text(AureaText.t(layer.visible ? "editor_ocultar_camada" : "editor_mostrar_camada"))) {
@@ -1837,17 +1837,29 @@ struct TimelineView: View {
             let timelineOnly: Bool = !model.selection.isEmpty && model.selection == model.timelineOnlySelection
             switch timelineLayerTap(picking: model.timelineLayerSelectMode, compact: compact, selected: model.selection.count,
                                     tappedSelected: model.selection.contains(row.id), timelineOnly: timelineOnly) {
-            case .leaveCompact: selectedKey = nil; model.editorBackFromTimeline()
+            case .leaveCompact:
+                selectedKey = nil
+                if !handleSelectedAdjustmentTap(row) { model.editorBackFromTimeline() }
             case .toggle:
                 selectedKey = nil
                 if model.timelineLayerSelectMode { model.toggleTimelineLayerPick(row.id) }
                 else { model.select(layerId: row.id, additive: true) }
                 UISelectionFeedbackGenerator().selectionChanged()
-            case .replace: pause(); selectedKey = nil; model.select(layerId: row.id, additive: false)
+            case .replace: pause(); selectedKey = nil; model.selectTimelineLayer(row.id)
             // Tocar de novo na escolhida a solta (a doca fecha: volta a barra de adicionar).
-            case .deselect: selectedKey = nil; model.clearSelection()
+            case .deselect:
+                selectedKey = nil
+                if !handleSelectedAdjustmentTap(row) { model.clearSelection() }
             }
         }
+    }
+
+    private func handleSelectedAdjustmentTap(_ row: TimelineRow) -> Bool {
+        guard model.panel == .none || model.panel == .effects,
+              !model.showAddLayer, row.track == nil, isRowSelected(row),
+              model.selectedLayer?.opensAdjustmentEffects == true else { return false }
+        if model.panel == .none { model.openSelectedAdjustmentEffects() }
+        return true
     }
 
     /// Losango tocado: escolhe a camada, leva o cabeçote ao instante e abre a
@@ -3009,12 +3021,17 @@ extension TimelineView {
         if lastInnerTap == key && now - lastInnerTapAt <= 0.3 {
             lastInnerTap = nil
             model.openGroup(row.group)
-            model.select(layerId: row.id, additive: false)
+            model.selectTimelineLayer(row.id)
             return
         }
         lastInnerTap = key
         lastInnerTapAt = now
-        if isRowSelected(row) { model.clearGroupInnerSelection() } else { model.selectGroupInner(group: row.group, layer: row.id) }
+        if isRowSelected(row) {
+            if !handleSelectedAdjustmentTap(row) { model.clearGroupInnerSelection() }
+        } else {
+            model.selectGroupInner(group: row.group, layer: row.id)
+            if row.track == nil { model.openSelectedAdjustmentEffects() }
+        }
     }
 
     /// 0.5.3: mover/aparar uma camada de dentro recusado (tempo do grupo alterado ou travada).
@@ -3113,6 +3130,8 @@ extension TimelineView {
             // Referência: no foco o toque curto sai dele (exceto logo depois do olho).
             if ProcessInfo.processInfo.systemUptime - eyeToggledAt < 0.2 { return }
             selectedKey = nil
+            if let row, [.header, .body, .trimStart, .trimEnd].contains(touched.kind),
+               handleSelectedAdjustmentTap(row) { return }
             model.editorBackFromTimeline()
             return
         }
@@ -3131,7 +3150,7 @@ extension TimelineView {
             UISelectionFeedbackGenerator().selectionChanged()
             // Com seleção múltipla: põe ou tira; sem ela: escolhe a camada, que entra em foco.
             if omegaMulti { model.toggleTimelineLayerPick(row.id) }
-            else { pause(); selectedKey = nil; model.select(layerId: row.id, additive: false) }
+            else { pause(); selectedKey = nil; model.selectTimelineLayer(row.id) }
         case .body, .trimStart, .trimEnd:
             guard let row else { return }
             if model.timelineKeySelectMode && model.timelineKeySelection?.layer == row.id { return }
@@ -3148,8 +3167,10 @@ extension TimelineView {
                 if model.timelineLayerSelectMode { model.toggleTimelineLayerPick(row.id) }
                 else { model.select(layerId: row.id, additive: true) }
                 UISelectionFeedbackGenerator().selectionChanged()
-            case .replace: pause(); selectedKey = nil; model.select(layerId: row.id, additive: false)
-            case .deselect: selectedKey = nil; model.clearSelection()
+            case .replace: pause(); selectedKey = nil; model.selectTimelineLayer(row.id)
+            case .deselect:
+                selectedKey = nil
+                if !handleSelectedAdjustmentTap(row) { model.clearSelection() }
             }
         case .none:
             selectedKey = nil
@@ -3418,7 +3439,7 @@ extension TimelineView {
         let layers = model.layers
         let count = layers.count
         ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
-            Button(layer.name) { model.select(layerId: layer.id, additive: false) }
+            Button(layer.name) { model.selectTimelineLayer(layer.id) }
                 .accessibilityValue(AureaText.t(layer.visible ? "om_tl_visible" : "om_tl_hidden"))
                 .accessibilityAddTraits(model.selection.contains(layer.id) ? .isSelected : [])
                 .accessibilityAction(named: Text(AureaText.t(layer.visible ? "editor_ocultar_camada" : "editor_mostrar_camada"))) {

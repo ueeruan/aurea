@@ -6,6 +6,7 @@
 #include "aurea/scene3d/MorphDeformation.hpp"
 #include "aurea/scene3d/GroundPlacement.hpp"
 #include "aurea/scene3d/MaterialOverrideKey.hpp"
+#include "aurea/scene3d/MetalFinishes.hpp"
 
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Time.hpp"
@@ -82,6 +83,7 @@ struct alignas(16) SceneBlock {
     Vec4 localShadowPos[2]; ///< xyz = posição, w = tan(meio ângulo) do spot
     Vec4 localShadowDir[2]; ///< xyz = frente do spot, w = viés
     Vec4 localAtlas;        ///< x = colunas, y = linhas, z = 1/lado do tile, w = ligado
+    Vec4 metalFinish;       ///< anisotropia, direção (rad), intensidade, padrão + 1 (0 = desligado)
 };
 static_assert(sizeof(SceneBlock) <= binding::kMaxUniformBytes, "bloco da cena 3D maior que o limite de uniform");
 
@@ -1691,7 +1693,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         if (auto found = materialCopies.find(cacheKey)) return *found;
         bool hasOverride = false;
         auto values = MaterialOverrideValues::from(source->factors);
-        for (const auto& over : inst.pose().materials) if (index >= 0 && over.materialIndex == static_cast<u32>(index) && over.mask) {
+        for (const auto& over : inst.pose().materials) if (index >= 0 && over.materialIndex == static_cast<u32>(index) && (over.mask || over.finishProfile)) {
+            values.finishProfile = has_metal_finish(over.finishProfile) ? over.finishProfile : 0;
             if (over.mask & 1) values.factors[0] = over.baseColor.x;
             if (over.mask & 2) values.factors[1] = over.baseColor.y;
             if (over.mask & 4) values.factors[2] = over.baseColor.z;
@@ -1727,6 +1730,11 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             } else {
                 auto& mat = copy_material(source);
                 values.apply(mat.factors);
+                mat.finishProfile = values.finishProfile;
+                if (mat.finishProfile) {
+                    mat.factors.clearcoat = 0.0f;
+                    mat.factors.transmission = 0.0f;
+                }
                 source = &mat;
                 if (cacheable) identicalMaterialCopies.emplace(key, source);
             }
@@ -1771,6 +1779,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         if (auto found = texturedCopies.find(cacheKey)) return *found;
         auto& mat = copy_material(source);
         mat.tex[0] = swap.texture;
+        mat.explicitBaseTexture = true;
         if (mat.factors.alphaMode == AlphaMode::Opaque) mat.factors.alphaMode = AlphaMode::Mask;
         mat.graphBase = FGTexture{};   // a troca por parte vence a textura do material
         mat.samp[0] = swapSampler_;
@@ -1798,6 +1807,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         if (auto found = texturedCopies.find(cacheKey)) return *found;
         auto& mat = copy_material(source);
         mat.tex[0] = layer ? TextureHandle{} : t.texture;
+        mat.explicitBaseTexture = true;
         mat.graphBase = layer ? t.layerImage : FGTexture{};
         if (mat.factors.alphaMode == AlphaMode::Opaque) mat.factors.alphaMode = AlphaMode::Mask;
         mat.samp[0] = swapSampler_;
@@ -1852,6 +1862,12 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         b->baseColor = m.baseColor;
         b->emissive = Vec4{m.emissive * m.emissiveStrength, 0.0f};
         b->mr = Vec4{m.metallic, m.roughness, m.normalScale, m.occlusionStrength};
+        if (gm->finishProfile) {
+            const MetalFinish finish = metal_finish(gm->finishProfile);
+            b->metalFinish = Vec4{finish.anisotropy, finish.direction, finish.amount,
+                                  1.0f + static_cast<f32>(finish.pattern)};
+            b->texMask1[1] = (gm->explicitBaseTexture || m.authoredBaseColorTexture) ? 1 : 0;
+        }
         // MASK com MSAA vira o modo 3 (recorte por cobertura, ver pbr.frag).
         const f32 alphaMode = m.alphaMode == AlphaMode::Mask && passA2C_ ? 3.0f
                             : static_cast<f32>(static_cast<u8>(m.alphaMode));
@@ -1910,9 +1926,17 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
 
     // Juntas de todas as instâncias num SSBO só; cada desenho com skin recebe
     // o deslocamento da sua skin no push constant (normalCol[0].w).
-    std::vector<u32> instJointBase(frame.instances.size(), 0);
+    std::vector<u32> newJointBase;
     BufferHandle joints{};
-    {
+    bool cachedJoints = exposureShadow && exposureShadow->joints.valid() && std::equal(
+        frame.instances.begin(), frame.instances.end(), exposureShadow->jointSource->instances.begin(),
+        exposureShadow->jointSource->instances.end(), [](const SceneInstance& a, const SceneInstance& b) {
+            return &a.pose() == &b.pose() || (a.pose().jointMatrices.empty() && b.pose().jointMatrices.empty());
+        });
+    if (cachedJoints) {
+        joints = exposureShadow->joints;
+    } else {
+        newJointBase.resize(frame.instances.size());
         usize total = 0;
         std::unordered_map<const SceneInstance*, u32> jointOffsets;
         std::vector<std::pair<const SceneInstance*, u32>> jointUploads;
@@ -1920,7 +1944,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             const auto& pose = frame.instances[i].pose();
             if (pose.jointMatrices.empty()) continue;
             auto [entry, fresh] = jointOffsets.try_emplace(&pose, static_cast<u32>(total));
-            instJointBase[i] = entry->second;
+            newJointBase[i] = entry->second;
             if (fresh) {
                 jointUploads.emplace_back(&pose, entry->second);
                 total += pose.jointMatrices.size();
@@ -1937,24 +1961,34 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 }
                 gpu_->unmap_buffer(buf);
                 joints = buf;
+                ++stats_.jointUploads;
+                if (exposureShadow) {
+                    exposureShadow->jointSource = &frame;
+                    exposureShadow->joints = joints;
+                    exposureShadow->jointBase = std::move(newJointBase);
+                    cachedJoints = true;
+                }
             } else mark_incomplete(__FILE__, __LINE__);
         }
     }
+    const auto& instJointBase = cachedJoints ? exposureShadow->jointBase : newJointBase;
 
     // --- Morph (blend shapes): deformação na CPU, um bloco por primitiva -------
     // (instância, nó, primitiva) → deslocamento no buffer do quadro. Só entra
     // quem tem alvo E peso ≠ 0; o resto desenha direto da malha na GPU.
-    struct MorphJob {
-        usize inst, node, prim;
-        const Primitive* src;
-        const std::vector<f32>* weights;
-        usize posOffset, shadeOffset;
-        Aabb bounds;
-        usize owner = 0;
-    };
-    std::vector<MorphJob> morphJobs;
+    std::vector<MorphJob> newMorphJobs;
     BufferHandle morphBuf{};
-    {
+    // Buffer contents depend on source geometry and weight values only. A
+    // moving camera, material or world transform leaves them unchanged.
+    bool cachedMorph = exposureShadow && exposureShadow->morph.valid() && std::equal(
+        frame.instances.begin(), frame.instances.end(), exposureShadow->morphSource->instances.begin(),
+        exposureShadow->morphSource->instances.end(), [](const SceneInstance& a, const SceneInstance& b) {
+            return a.asset == b.asset && a.assetKey == b.assetKey
+                && (&a.pose() == &b.pose() || a.pose().morphWeights == b.pose().morphWeights);
+        });
+    if (cachedMorph) {
+        morphBuf = exposureShadow->morph;
+    } else {
         usize bytes = 0;
         // Animated copies own separate weight vectors even when their pose is
         // identical. Share by exact values, within this build only: material,
@@ -1991,19 +2025,19 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     const Primitive& p = mesh.primitives[k];
                     if (p.morphTargets.empty()) continue;
                     MorphJob j{ii, n, k, &p, w, bytes, 0};
-                    auto [entry, fresh] = morphUploads.try_emplace(std::make_pair(&p, w), morphJobs.size());
+                    auto [entry, fresh] = morphUploads.try_emplace(std::make_pair(&p, w), newMorphJobs.size());
                     j.owner = entry->second;
                     if (!fresh) {
-                        const auto& original = morphJobs[j.owner];
+                        const auto& original = newMorphJobs[j.owner];
                         j.posOffset = original.posOffset; j.shadeOffset = original.shadeOffset;
-                        morphJobs.push_back(j);
+                        newMorphJobs.push_back(j);
                         continue;
                     }
                     bytes += p.positions.size() * sizeof(Vec3);
                     j.shadeOffset = bytes;
                     bytes += p.positions.size() * sizeof(ShadingVertex);
                     bytes = (bytes + 255) & ~usize(255);
-                    morphJobs.push_back(j);
+                    newMorphJobs.push_back(j);
                 }
             }
         }
@@ -2013,9 +2047,9 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             if (buf.valid() && gpu_->map_buffer(buf, ptr).ok() && ptr) {
                 u8* base = static_cast<u8*>(ptr);
                 std::vector<ActiveMorphTarget> activeTargets;
-                for (usize jobIndex = 0; jobIndex < morphJobs.size(); ++jobIndex) {
-                    MorphJob& j = morphJobs[jobIndex];
-                    if (j.owner != jobIndex) { j.bounds = morphJobs[j.owner].bounds; continue; }
+                for (usize jobIndex = 0; jobIndex < newMorphJobs.size(); ++jobIndex) {
+                    MorphJob& j = newMorphJobs[jobIndex];
+                    if (j.owner != jobIndex) { j.bounds = newMorphJobs[j.owner].bounds; continue; }
                     const Primitive& p = *j.src;
                     auto* pos = reinterpret_cast<Vec3*>(base + j.posOffset);
                     auto* sh = reinterpret_cast<ShadingVertex*>(base + j.shadeOffset);
@@ -2044,12 +2078,19 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 gpu_->unmap_buffer(buf);
                 morphBuf = buf;
                 stats_.morphUploadBytes += bytes;
+                if (exposureShadow) {
+                    exposureShadow->morphSource = &frame;
+                    exposureShadow->morph = morphBuf;
+                    exposureShadow->morphJobs = std::move(newMorphJobs);
+                    cachedMorph = true;
+                }
             } else {
                 mark_incomplete(__FILE__, __LINE__);
-                morphJobs.clear();
+                newMorphJobs.clear();
             }
         }
     }
+    const auto& morphJobs = cachedMorph ? exposureShadow->morphJobs : newMorphJobs;
     auto morph_for = [&](usize ii, usize n, usize k) -> const MorphJob* {
         // Jobs are appended in (instance, node, primitive) order. Binary search
         // avoids a full job scan for each color and shadow draw, without a map.
@@ -2609,8 +2650,13 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 c.draw_indexed(d.prim->indexCount, std::max(1u, d.instanceCount), d.prim->firstIndex, d.morph ? 0 : d.prim->vertexOffset, 0);
             }
         });
-        if (exposureShadow && pass != kInvalidIndex && !incomplete())
-            *exposureShadow = ExposureShadow{&frame, shadowTex, header.shadowMatrix, header.shadowParams, header.shadowParams2};
+        if (exposureShadow && pass != kInvalidIndex && !incomplete()) {
+            exposureShadow->source = &frame;
+            exposureShadow->texture = shadowTex;
+            exposureShadow->matrix = header.shadowMatrix;
+            exposureShadow->params = header.shadowParams;
+            exposureShadow->params2 = header.shadowParams2;
+        }
     }
 
     // ===== OCLUSÃO AMBIENTE DE TELA (GTAO, 0.4.6) ================================

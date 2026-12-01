@@ -138,6 +138,7 @@ inline constexpr u32 kExportFailureShift = 24;
     switch (code) {
         case Errc::Ok:
         case Errc::Cancelled: return ExportFailure::None;
+        case Errc::OutOfRange: return ExportFailure::Other;
         case Errc::StorageFull: return ExportFailure::Storage;
         case Errc::OutOfMemory:
         case Errc::BudgetExceeded:

@@ -308,10 +308,21 @@ AUREA_TEST(MotionBlur, StaticNonzeroMorphAndZeroCenterAnimatedMorphKeepTheirUplo
         AUREA_CHECK_EQ(f.renderer.take_reductions(), 0u);
         AUREA_CHECK_EQ(snapshot.scenes.size(), 1u); if (snapshot.scenes.empty()) return;
         AUREA_CHECK_EQ(snapshot.scenes[0].blurFrames.size(), 16u);
+        AUREA_CHECK_EQ(snapshot.sceneExposureBatches.size(), 1u);
+        if (!snapshot.sceneExposureBatches.empty())
+            AUREA_CHECK_EQ(snapshot.sceneExposureBatches[0].sharedGeometryBytes > 0, !animated);
         if (animated) {
             AUREA_CHECK_EQ(snapshot.scenes[0].instances.size(), 1u); if (snapshot.scenes[0].instances.empty()) return;
             const auto& weights = snapshot.scenes[0].instances[0].pose().morphWeights[0];
             AUREA_CHECK_EQ(weights.size(), 1u); AUREA_CHECK_NEAR(weights[0], 0.f, .00001f);
+        } else {
+            // A non-staged group (for example, inside a composition) keeps
+            // one immutable upload, rather than exceeding 32 MiB with copies.
+            f.prepare(snapshot, true, false);
+            AUREA_CHECK(!f.renderer.take_incomplete());
+            AUREA_CHECK(!f.renderer.take_memory_short());
+            AUREA_CHECK_EQ(snapshot.scenes.size(), 1u); if (snapshot.scenes.empty()) return;
+            AUREA_CHECK_EQ(snapshot.scenes[0].blurFrames.size(), 16u);
         }
     }
 }

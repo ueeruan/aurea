@@ -95,7 +95,8 @@ enum class ExportRetryKind : u32 {
 /// motivo, falha no início), se a TELA cancelou por falta de progresso, e se a
 /// duração passou do teto (aí nenhum degrau ajuda).
 [[nodiscard]] constexpr ExportRetryKind export_retry_kind(i32 code, u32 failure, bool stalled, bool tooLong) noexcept {
-    if (tooLong) return ExportRetryKind::None;
+    // A deterministic size or range limit persists when the codec changes.
+    if (tooLong || code == static_cast<i32>(Errc::OutOfRange)) return ExportRetryKind::None;
     if (stalled) return ExportRetryKind::Stall;
     // Dispositivo perdido no render: o motor recria a GPU e o backend passa a
     // enviar o export um passe por vez neste aparelho (limite do driver). O

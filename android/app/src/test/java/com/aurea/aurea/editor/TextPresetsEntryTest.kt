@@ -25,7 +25,10 @@ class TextPresetsEntryTest {
             val spec = layerPanelSpec(l)
             assertTrue("presets on ${l.kind}", LayerSlot.Presets in spec.row3)
             assertEquals(LayerEdit.Text, spec.edit)
-            assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.Effects), spec.row3)
+            assertEquals(
+                listOf(LayerSlot.MoveTransform, LayerSlot.MotionSculpt, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.Effects),
+                spec.row3,
+            )
         }
     }
 }

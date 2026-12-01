@@ -2193,6 +2193,85 @@ AUREA_TEST(Export, ProducerReclaimsMemoryAndRetriesTheSameFrameAtRequestedSize) 
     AUREA_CHECK(r.cap.finished && !r.cap.aborted);
 }
 
+AUREA_TEST(Export, MemoryFailureDrainsEarlierReadbackBeforeRetryingTheFrame) {
+    SyntheticConfig cfg; cfg.width = 64; cfg.height = 36;
+    auto* backend = new MockBackend(); backend->mapBuffers = true;
+    Rig r(cfg, 30, 3, 3, nullptr, backend);
+    AUREA_CHECK(r.ok); if (!r.ok) return;
+    r.comp()->layer(r.video_layer())->visible = false;
+    AUREA_CHECK(r.e.add_shape(1).ok());
+    const auto text = r.e.add_text("Text");
+    AUREA_CHECK(text.ok()); if (!text.ok()) return;
+    r.comp()->layer(LayerId::unpack(*text))->start = FrameIndex{1};
+    bool denied = false;
+    backend->beforeCreateBuffer = [&](const BufferDesc& desc) {
+        if (!denied && desc.debugName && std::strcmp(desc.debugName, "glifos") == 0) {
+            denied = true;
+            return Status{Errc::OutOfDeviceMemory};
+        }
+        return OkStatus;
+    };
+    const Outcome o = run_export(r, 36, 30, false, 8);
+    AUREA_CHECK(o.finished && o.p.result == Errc::Ok);
+    AUREA_CHECK(denied && r.cap.finished && !r.cap.aborted);
+    AUREA_CHECK_EQ(o.p.pipelineDepth, 1u);
+    AUREA_CHECK_EQ(r.cap.hashes.size(), usize{3});
+}
+
+AUREA_TEST(Export, GpuCompletionOomReplaysPendingFramesInOrderOnce) {
+    for (bool repeatFailure : {false, true}) {
+        SyntheticConfig cfg; cfg.width = 64; cfg.height = 36;
+        auto* backend = new MockBackend(); backend->mapBuffers = true;
+        Rig r(cfg, 30, 3, 3, nullptr, backend);
+        AUREA_CHECK(r.ok); if (!r.ok) return;
+        r.comp()->layer(r.video_layer())->visible = false;
+        AUREA_CHECK(r.e.add_shape(1).ok());
+        const u32 initialSubmissions = backend->framesSubmitted;
+        u32 failures = 0;
+        bool checkedOtherSubmission = false;
+        backend->beforeWaitFrame = [&](u64, u64 timeout) {
+            if (!timeout) return OkStatus;
+            if (!failures && backend->framesSubmitted == initialSubmissions + 2) {
+                ++failures;
+                backend->completedExportWorkFailure = Status{Errc::OutOfDeviceMemory, "second queued command also failed"};
+                return Status{Errc::OutOfDeviceMemory, "submitted frame failed in Metal"};
+            }
+            if (failures == 1 && repeatFailure && checkedOtherSubmission &&
+                backend->framesSubmitted > initialSubmissions + 2) {
+                ++failures;
+                return Status{Errc::OutOfDeviceMemory, "replayed frame still does not fit"};
+            }
+            return OkStatus;
+        };
+        backend->beforeExportWorkPoll = [&] {
+            if (!backend->completedExportWorkFailure.ok()) {
+                checkedOtherSubmission = true;
+                backend->completedExportWorkFailure = OkStatus;
+            }
+            return OkStatus;
+        };
+        const Outcome o = run_export(r, 36, 30, false, 8);
+        AUREA_CHECK(o.finished && checkedOtherSubmission);
+        if (repeatFailure) {
+            AUREA_CHECK_EQ(failures, 2u);
+            AUREA_CHECK_EQ(o.p.result, Errc::OutOfDeviceMemory);
+            AUREA_CHECK(r.cap.aborted && !r.cap.finished);
+            AUREA_CHECK(r.cap.pts.empty());
+        } else {
+            AUREA_CHECK_EQ(failures, 1u);
+            AUREA_CHECK_EQ(o.p.result, Errc::Ok);
+            AUREA_CHECK_EQ(o.p.pipelineDepth, 1u);
+            AUREA_CHECK(r.cap.finished && !r.cap.aborted);
+            AUREA_CHECK_EQ(r.cap.video.width, 64u);
+            AUREA_CHECK_EQ(r.cap.video.height, 36u);
+            AUREA_CHECK(r.cap.pts == (std::vector<i64>{0, 33333, 66667}));
+            AUREA_CHECK_EQ(backend->framesSubmitted, initialSubmissions + 5);
+        }
+        backend->beforeWaitFrame = {};
+        backend->beforeExportWorkPoll = {};
+    }
+}
+
 AUREA_TEST(Export, PersistentMissingGpuTextBufferFailsInsteadOfSavingIncompleteVideo) {
     SyntheticConfig cfg; cfg.width = 64; cfg.height = 36;
     auto* backend = new MockBackend(); backend->mapBuffers = true;

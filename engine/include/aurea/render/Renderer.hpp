@@ -53,6 +53,7 @@ namespace aurea::ai { class RotoService; struct RotoStroke; class BgRemoveServic
 #include <vector>
 
 namespace aurea {
+namespace plugins { class SimulationCache; }
 
 class Project;
 class NeuralRetime;
@@ -504,6 +505,7 @@ struct FrameSnapshot {
         u32 scene = 0;
         u32 samplesPerBatch = 0;
         u64 renderBytesPerSample = 0;
+        u64 sharedGeometryBytes = 0;
     };
     VideoStreamInfo playbackStream{};
     VideoSource::Stats playbackDecode{};
@@ -883,7 +885,8 @@ public:
     /// (finalQuality) ignora.
     void set_rig_setup_layer(u64 layerId) noexcept { rigSetupLayer_.store(layerId, std::memory_order_relaxed); }
     [[nodiscard]] Status render_effect_preview(const EffectRegistry& effects, EffectTypeId type,
-                                               u32 width, u32 height, std::vector<u8>& outRgba, bool comparison = false) noexcept;
+                                               u32 width, u32 height, std::vector<u8>& outRgba,
+                                               bool comparison = false, bool pluginAdmission = false) noexcept;
     /// O efeito com os valores de um PRESET sobre uma imagem da CPU (RGBA8 sRGB
     /// de alfa reto, `width`×`height`): as miniaturas dos looks (Filtros).
     [[nodiscard]] Status render_effect_preset_preview(const EffectRegistry& effects, EffectTypeId type, u32 width,
@@ -949,6 +952,8 @@ public:
     [[nodiscard]] bool environment_pending() const noexcept { return scene3d_.environment_pending(); }
     /// Uploads (modelo, textura, imagem) ainda na fila: progresso de GPU para o export.
     [[nodiscard]] usize pending_uploads() const noexcept { return uploads_.size(); }
+    [[nodiscard]] bool simulation_pending() const noexcept { return simulationPending_; }
+    [[nodiscard]] u64 simulation_progress() const noexcept;
     [[nodiscard]] scene3d::SceneRenderer& scene_renderer() noexcept { return scene3d_; }
     [[nodiscard]] u64 scene_resident_bytes() const noexcept { return scene3d_.resident_bytes(); }
     [[nodiscard]] u64 static_pose_cache_bytes() const noexcept { return staticPoseBytes_; }
@@ -1129,7 +1134,7 @@ private:
     /// fundo da composição).
     void composite_draws(FrameSnapshot& snap, FGTexture comp, const TextureDesc& compDesc,
                          const std::vector<CompositeDraw>& draws, EffectBuildContext& ctx,
-                         u32 firstDraw = 0, bool isolated = false) noexcept;
+                         u32 firstDraw = 0, bool isolated = false, FGTexture* streamedBackdrop = nullptr) noexcept;
     /// Camada de ajuste: a entrada dos efeitos (o fundo de agora, `in`) passa
     /// pelos efeitos de TEMPO (`RenderLayer::AdjustTime`): instante trocado,
     /// mistura/optical flow, RGB no tempo, eco, passado (`in.history`).
@@ -1570,12 +1575,16 @@ private:
     /// Um quadro de prévia de efeito. O padrão é a prévia estática de sempre.
     struct PreviewFrameSpec {
         bool comparison = false;
+        bool pluginAdmission = false;
         bool allowTemporal = false;  ///< sequência: temporal/global entram
         bool sourceOnly = false;     ///< devolve só a cena (captura da cartela/foto)
         bool forcePlate = false;     ///< ignora a foto: a cartela do shader
         const u8* source = nullptr;  ///< cena da CPU (RGBA8 sRGB, width×height); nula = foto/cartela
         const u8* history = nullptr; ///< a cena num instante passado (efeito com histórico)
         const u8* result = nullptr;  ///< resultado temporal pronto (o efeito não roda)
+        const u8* neighbors[kMaxTemporalNeighbors]{};
+        i32 neighborOffsets[kMaxTemporalNeighbors]{};
+        u32 neighborCount = 0;
         i64 localTime = 0;
         f32 clipProgress = 0.0f;
         f32 sweep = std::numeric_limits<f32>::quiet_NaN();   ///< 0..1 da varredura; NaN = sem
@@ -1614,6 +1623,9 @@ private:
     [[nodiscard]] TextureHandle cache_data_texture(u64 key, const Vec4* texels, u32 width, u32 height, bool uploadNow) noexcept;
     std::unordered_map<u64, u64> textKeys_;   ///< chave sintética da camada de texto → chave dos pixels
     bool incomplete_ = false;   ///< o último quadro deixou camada de fora (recurso pendente)
+    std::unique_ptr<plugins::SimulationCache> simulations_;
+    bool simulationPending_ = false;
+    [[nodiscard]] Status prepare_simulations(FrameSnapshot& snapshot, const RenderSettings& settings) noexcept;
     Status* effectFailureSink_ = nullptr;
     bool preparingEffects_ = false;
     const char* incompleteFile_ = nullptr;

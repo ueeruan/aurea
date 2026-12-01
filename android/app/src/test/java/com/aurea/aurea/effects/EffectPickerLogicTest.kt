@@ -67,9 +67,10 @@ class EffectPickerLogicTest {
         for (kind in listOf(1, 2, 4, 5, 12)) {
             assertEquals(choices, pickableEffects(choices, layerHasAudio = false, layerKind = kind))
         }
-        for (kind in listOf(0, 3, 6, 7, 8, 9, 10, 11)) {
+        for (kind in listOf(0, 3, 7, 8, 9, 10, 11)) {
             assertEquals(listOf(glow), pickableEffects(choices, layerHasAudio = true, layerKind = kind))
         }
+        assertTrue(pickableEffects(choices, layerHasAudio = false, layerKind = 6).isEmpty())
     }
 
     @Test

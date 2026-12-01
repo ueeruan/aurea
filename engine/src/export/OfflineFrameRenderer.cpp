@@ -101,7 +101,8 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
     FrameIndex time, const OffscreenTarget& target,
     const ImagePixels* (*images)(void*, AssetId), void* imageContext,
     const RenderSettings& requested, u64& submittedFrame, std::mutex* pollingMutex,
-    const std::atomic<bool>* additionalCancel, ExportDiagnostics* diagnostics) noexcept {
+    const std::atomic<bool>* additionalCancel, ExportDiagnostics* diagnostics,
+    bool earlierFrameInFlight) noexcept {
     measurements_ = {};
     ScopedElapsedTime measured{measurements_.elapsedNs};
     submittedFrame = 0;
@@ -135,7 +136,9 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
     // algo a caminho que ainda pode resolvê-lo.
     const char* waitFile = nullptr;
     u32 waitLine = 0;
-    const auto in_flight = [&]() noexcept { return renderer_.pending_uploads() != 0 || renderer_.environment_pending(); };
+    const auto in_flight = [&]() noexcept {
+        return renderer_.pending_uploads() != 0 || renderer_.environment_pending() || renderer_.simulation_pending();
+    };
     for (;;) {
         if (cancelled()) return Errc::Cancelled;
         // Opt-in PreRender ownership: GPU recording stays serialized, but
@@ -207,6 +210,12 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
             const bool memoryFailure = rendered.code() == Errc::OutOfDeviceMemory
                 || rendered.code() == Errc::OutOfMemory || rendered.code() == Errc::BudgetExceeded;
             if (memoryFailure) {
+                // The producer owns the other frame's readback and GPU leases.
+                // Let it retire that frame before reclaiming the pool or reducing scene quality.
+                if (earlierFrameInFlight) {
+                    snapshot_.release_video_frames();
+                    return rendered;
+                }
                 // 1.0.7.1: tudo já foi liberado e repartido e o quadro ainda não
                 // coube: antes de falhar, a cena 3D usa sombra 2048 e MSAA 2×
                 // (o resto do quadro e as amostras de motion blur não mudam).
@@ -274,7 +283,7 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
             // NÃO vai para o arquivo: espera e tenta de novo, como o exato.
             // Antes o aviso era jogado fora e o MP4 saía sem essas partes.
             const bool incomplete = approximate && renderer_.take_incomplete();
-            const bool resolvable = incomplete && (renderer_.pending_uploads() != 0 || renderer_.environment_pending());
+            const bool resolvable = incomplete && in_flight();
             if (approximate && !resolvable) {
                 if (incomplete) AUREA_LOG_WARN("export: quadro %lld aproximado ainda incompleto (%s:%u)",
                                                static_cast<long long>(time.value), renderer_.incomplete_file() ? renderer_.incomplete_file() : "?", renderer_.incomplete_line());
@@ -312,9 +321,12 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
         const u64 now = monotonic_ns(), work = media_.decode_work();
         idleSinceProgress += now - waitBegin;
         const u64 resources = generation_.load(std::memory_order_acquire)
+            + renderer_.simulation_progress()
             + (static_cast<u64>(renderer_.shaders().compiles_since_mark()) << 32)
             + (static_cast<u64>(renderer_.pending_uploads()) << 48)
             + (renderer_.environment_pending() ? 1ull << 63 : 0ull);
+        if (diagnostics && (work != lastWork || (renderer_.simulation_pending() && resources != lastGeneration)))
+            diagnostics->advance_frame_work();
         if (work != lastWork || resources != lastGeneration) {
             lastProgress = now; lastWork = work; lastGeneration = resources;
             idleSinceProgress = 0;

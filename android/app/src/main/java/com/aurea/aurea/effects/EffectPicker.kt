@@ -53,6 +53,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +66,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,6 +125,7 @@ private class DetailRequest(val entries: List<EffectCatalogEntry>, val index: In
 @Stable
 private class BrowserNav {
     var plugins by mutableStateOf(false)
+    var compatibleOnly by mutableStateOf(false)
     var groupId by mutableStateOf<String?>(null)
     var searching by mutableStateOf(false)
     var searchChips by mutableStateOf<List<String>>(emptyList())
@@ -169,10 +172,18 @@ internal fun EffectAddSheet(
     inline: Boolean = false,
 ) {
     val nav = remember { BrowserNav() }
+    val openedSelection = remember(store) { store.editingSelection.toSet() }
+    val openedProject = remember(store) { store.projectGeneration }
+    val openedComposition = remember(store) { store.composition?.id }
+    val openedGroup = remember(store) { store.groupInnerSelection }
     val content: @Composable () -> Unit = {
         // The stretch left over at either end of a fling can consume the next tap.
         CompositionLocalProvider(LocalOverscrollFactory provides null) {
-            EffectBrowserBody(store, layerHasAudio, nav, onPick, onTool, onPickVariant, onDismiss)
+            EffectBrowserBody(store, layerHasAudio, nav, onPick, onTool, onPickVariant, onDismiss) {
+                inline || (store.editingSelection == openedSelection &&
+                    store.projectGeneration == openedProject && store.composition?.id == openedComposition &&
+                    store.groupInnerSelection == openedGroup)
+            }
         }
     }
     if (inline) {
@@ -232,6 +243,9 @@ val LocalEffectSheetMaxSize = androidx.compose.runtime.staticCompositionLocalOf<
  */
 val LocalEffectTapOpensDetail = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/** Null layer compatibility shared by rows and the overlaid effect details. */
+internal val LocalNullEffectScope = staticCompositionLocalOf<Set<Int>?> { null }
+
 @Composable
 private fun EffectBrowserBody(
     store: EditorStore,
@@ -241,11 +255,13 @@ private fun EffectBrowserBody(
     onTool: (EffectTool) -> Unit,
     onPickVariant: ((EffectCatalogEntry, Int) -> Unit)?,
     onDismiss: () -> Unit,
+    targetsAreCurrent: () -> Boolean,
 ) {
     val prefs = store.effectPrefs
     val catalog = store.catalog
-    // `detail` muda a cada quadro da reprodução: a folha só quer o TIPO da camada.
-    val kind by remember(store) { derivedStateOf { store.detail?.kind ?: 0 } }
+    val kind by remember(store) {
+        derivedStateOf { store.effectLayerKind }
+    }
     val text3dLayer = store.text3d != null
     val shape3dLayer = store.shape3d != null
     val toolNames = EffectTool.entries.associateWith { stringResource(toolLabelRes(it)) }
@@ -266,8 +282,20 @@ private fun EffectBrowserBody(
         val all = distinctEffects(effects + tools.map { toolCatalogEntry(it, toolNames.getValue(it)) })
         arrangeCatalog(all, effectCategories(all))
     }
-    val (pluginCatalog, browserEntries) = remember(sorted, store.plugins) {
+    val (pluginCatalog, applicableEntries) = remember(sorted, store.plugins) {
         sorted.partition { PluginTexts.isPlugin(it.typeId) || effectGroupOf(it) == EffectGroup.Plugins }
+    }
+    val nullLayer = kind == com.aurea.aurea.ui.theme.LayerType.Null.kind
+    val nullScope = remember(nullLayer, sorted) {
+        if (nullLayer) sorted.mapTo(HashSet()) { it.typeId } else null
+    }
+    val browserEntries = remember(catalog, applicableEntries, nullLayer, nav.compatibleOnly) {
+        if (!nullLayer || nav.compatibleOnly) applicableEntries else {
+            val entries = distinctEffects(applicableEntries + visibleCatalogEffects(catalog).filter {
+                !PluginTexts.isPlugin(it.typeId) && effectGroupOf(it) != EffectGroup.Plugins
+            })
+            arrangeCatalog(entries, effectCategories(entries))
+        }
     }
     val safeMode = PluginRuntime.safeMode
     val pluginEntries = remember(pluginCatalog, store.plugins, safeMode) {
@@ -287,13 +315,20 @@ private fun EffectBrowserBody(
         }
     }
     val presetCount: (Int) -> Int = remember(store) { { t: Int -> if (effectToolOf(t) != null) 0 else store.effectPresets(t).size } }
-    val recents = remember(prefs.recentRefs, browserEntries) { recentItems(prefs.recentRefs, browserEntries, presetCount) }
-    val favorites = remember(prefs.favoriteRefs, browserEntries) { favoriteItems(prefs.favoriteRefs, browserEntries, presetCount) }
+    val recents = remember(prefs.recentRefs, applicableEntries) { recentItems(prefs.recentRefs, applicableEntries, presetCount) }
+    val favorites = remember(prefs.favoriteRefs, applicableEntries) { favoriteItems(prefs.favoriteRefs, applicableEntries, presetCount) }
     val applied = store.effects.map { it.typeId }
-    val recommended = remember(browserEntries, kind, applied, layerHasAudio) { recommendedEffects(browserEntries, kind, applied, 6, layerHasAudio) }
+    val recommended = remember(applicableEntries, kind, applied, layerHasAudio) {
+        recommendedEffects(applicableEntries, kind, applied, 6, layerHasAudio)
+    }
     // 0.3.2: efeito pago sem o acesso abre o paywall das assinaturas (HyperEffectGate).
     var hyperLocked by remember { mutableStateOf<EffectCatalogEntry?>(null) }
-    val add: (EffectCatalogEntry, Int) -> Unit = { e, preset ->
+    val add: (EffectCatalogEntry, Int) -> Unit = add@ { e, preset ->
+        if (!targetsAreCurrent()) {
+            onDismiss()
+            return@add
+        }
+        if (nullScope != null && e.typeId !in nullScope) return@add
         if (HyperEffectGate.locked(e.typeId)) {
             hyperLocked = e
         } else {
@@ -313,65 +348,85 @@ private fun EffectBrowserBody(
     val groupState = key(nav.groupId) { rememberLazyListState() }
     val previewsOn = prefs.previewsEnabled
 
-    Box(Modifier.fillMaxSize().background(AureaColors.FxListSurface)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            val openId = nav.groupId?.takeIf { id -> groups.any { it.first.id == id } }
-            val open = groups.firstOrNull { it.first.id == openId }
-            val scrolled = if (open == null) homeState.canScrollBackward else groupState.canScrollBackward
-            BrowserTopBar(
-                title = open?.let { stringResource(effectGroupLabelRes(it.first)) } ?: stringResource(R.string.fx_browser_title),
-                inGroup = open != null,
-                divider = scrolled,
-                onBack = { nav.groupId = null },
-                onClose = onDismiss,
-                onSearch = { nav.openSearch(emptyList()) },
-            )
-            if (open == null) BrowserTabs(nav.plugins) { nav.plugins = it }
-            if (nav.plugins) {
-                val pluginRecents = remember(prefs.recentRefs, pluginEntries) { recentItems(prefs.recentRefs, pluginEntries, presetCount) }
-                val pluginFavorites = remember(prefs.favoriteRefs, pluginEntries) { favoriteItems(prefs.favoriteRefs, pluginEntries, presetCount) }
-                val perPage = favoritesPerPage(LocalConfiguration.current.screenWidthDp.toFloat())
-                val pages = remember(pluginRecents, pluginFavorites, perPage) { quickPages(pluginRecents, pluginFavorites, perPage) }
-                PluginManagerPane(
-                    store, Modifier.weight(1f), pluginEntries,
-                    onOpenEffect = { entry -> add(entry, -1) },
-                    shortcuts = if (pages.isEmpty()) null else ({
-                        QuickBand(store, pages, perPage, pluginFavorites.isEmpty(), previewsOn, add, openDetail)
-                    }),
+    CompositionLocalProvider(LocalNullEffectScope provides nullScope) {
+        Box(Modifier.fillMaxSize().background(AureaColors.FxListSurface)) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                val openId = nav.groupId?.takeIf { id -> groups.any { it.first.id == id } }
+                val open = groups.firstOrNull { it.first.id == openId }
+                val scrolled = if (open == null) homeState.canScrollBackward else groupState.canScrollBackward
+                BrowserTopBar(
+                    title = open?.let { stringResource(effectGroupLabelRes(it.first)) } ?: stringResource(R.string.fx_browser_title),
+                    inGroup = open != null,
+                    divider = scrolled,
+                    onBack = { nav.groupId = null },
+                    onClose = onDismiss,
+                    onSearch = { nav.openSearch(emptyList()) },
                 )
-            } else Box(Modifier.fillMaxWidth().weight(1f)) {
-                if (open == null) {
-                    BrowserHome(
-                        store, homeState, recommended, recents, favorites, groups, previewsOn,
-                        onAdd = add, onDetail = openDetail, onGroup = { nav.groupId = it.id },
+                if (open == null) BrowserTabs(nav.plugins) { nav.plugins = it }
+                if (open == null && nullLayer && !nav.plugins) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("effects.scope.null"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.fx_browser_null_scope),
+                            Modifier.weight(1f),
+                            style = AureaType.of(12f, color = AureaColors.FxTextSecondary),
+                        )
+                        TextButton(onClick = { nav.compatibleOnly = !nav.compatibleOnly },
+                            modifier = Modifier.testTag("effects.scope.toggle")) {
+                            Text(stringResource(if (nav.compatibleOnly) R.string.fx_browser_all_effects
+                                else R.string.fx_browser_compatible_effects),
+                                style = AureaType.of(13f, FontWeight.SemiBold, color = AureaColors.Accent))
+                        }
+                    }
+                }
+                if (nav.plugins) {
+                    val pluginRecents = remember(prefs.recentRefs, pluginEntries) { recentItems(prefs.recentRefs, pluginEntries, presetCount) }
+                    val pluginFavorites = remember(prefs.favoriteRefs, pluginEntries) { favoriteItems(prefs.favoriteRefs, pluginEntries, presetCount) }
+                    val perPage = favoritesPerPage(LocalConfiguration.current.screenWidthDp.toFloat())
+                    val pages = remember(pluginRecents, pluginFavorites, perPage) { quickPages(pluginRecents, pluginFavorites, perPage) }
+                    PluginManagerPane(
+                        store, Modifier.weight(1f), pluginEntries,
+                        onOpenEffect = { entry -> add(entry, -1) },
+                        shortcuts = if (pages.isEmpty()) null else ({
+                            QuickBand(store, pages, perPage, pluginFavorites.isEmpty(), previewsOn, add, openDetail)
+                        }),
                     )
-                } else {
-                    key(open.first) {
-                        EffectResults(store, groupState, open.second, previewsOn, add, openDetail)
+                } else Box(Modifier.fillMaxWidth().weight(1f)) {
+                    if (open == null) {
+                        BrowserHome(
+                            store, homeState, recommended, recents, favorites, groups, previewsOn,
+                            onAdd = add, onDetail = openDetail, onGroup = { nav.groupId = it.id },
+                        )
+                    } else {
+                        key(open.first) {
+                            EffectResults(store, groupState, open.second, previewsOn, add, openDetail)
+                        }
                     }
                 }
             }
-        }
-        if (nav.searching) {
-            key(nav.searchEpoch) {
-                SearchPane(
-                    store, if (nav.plugins) pluginEntries else browserEntries, nav.searchChips, onChips = { nav.searchChips = it }, previewsOn = previewsOn,
-                    onAdd = add, onDetail = openDetail, onClose = { nav.searching = false },
-                )
+            if (nav.searching) {
+                key(nav.searchEpoch) {
+                    SearchPane(
+                        store, if (nav.plugins) pluginEntries else browserEntries, nav.searchChips, onChips = { nav.searchChips = it }, previewsOn = previewsOn,
+                        onAdd = add, onDetail = openDetail, onClose = { nav.searching = false },
+                    )
+                }
             }
-        }
-        nav.detail?.let { request ->
-            key(request) {
-                EffectDetailOverlay(
-                    store = store,
-                    entries = request.entries,
-                    startIndex = request.index,
-                    closeSignal = nav.detailClose,
-                    onClosed = { if (nav.detail === request) nav.detail = null },
-                    variants = true,
-                    onAdd = add,
-                    onTag = { tag -> nav.detail = null; nav.openSearch(listOf(tag)) },
-                )
+            nav.detail?.let { request ->
+                key(request) {
+                    EffectDetailOverlay(
+                        store = store,
+                        entries = request.entries,
+                        startIndex = request.index,
+                        closeSignal = nav.detailClose,
+                        onClosed = { if (nav.detail === request) nav.detail = null },
+                        variants = true,
+                        onAdd = add,
+                        onTag = { tag -> nav.detail = null; nav.openSearch(listOf(tag)) },
+                    )
+                }
             }
         }
     }
@@ -956,6 +1011,7 @@ private fun CatalogEffectRow(
 ) {
     val name = pickerEntryName(entry)
     val details = stringResource(R.string.om_fx_menu_details)
+    val canApply = LocalNullEffectScope.current?.contains(entry.typeId) != false
     val tag = effectCardId(entry.typeId)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
@@ -965,7 +1021,7 @@ private fun CatalogEffectRow(
         Row(
             Modifier.weight(1f).heightIn(min = 64.dp).testTag(tagPrefix + tag)
                 .semantics { contentDescription = name }
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(enabled = canApply, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -976,15 +1032,18 @@ private fun CatalogEffectRow(
             Column(Modifier.weight(1f)) {
                 Text(name, style = AureaType.of(14f, FontWeight.SemiBold, color = AureaColors.Text),
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(effectDescription(entry.typeId, entry.category),
+                Text(if (canApply) effectDescription(entry.typeId, entry.category)
+                    else stringResource(R.string.fx_browser_null_unavailable),
                     style = AureaType.of(11f, color = AureaColors.FxTextSecondary), maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
             }
-            EffectBadge(entry)
-            if (effectToolOf(entry.typeId) != null) {
-                CupertinoIcon(CupertinoGlyph.ChevronRight, 16.dp, AureaColors.Accent)
-            } else if (!HyperEffectGate.locked(entry.typeId)) {
-                CupertinoIcon(CupertinoGlyph.Plus, 16.dp, AureaColors.Accent)
+            if (canApply) {
+                EffectBadge(entry)
+                if (effectToolOf(entry.typeId) != null) {
+                    CupertinoIcon(CupertinoGlyph.ChevronRight, 16.dp, AureaColors.Accent)
+                } else if (!HyperEffectGate.locked(entry.typeId)) {
+                    CupertinoIcon(CupertinoGlyph.Plus, 16.dp, AureaColors.Accent)
+                }
             }
         }
         if (onDetails != null) {

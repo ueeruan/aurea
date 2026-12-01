@@ -106,11 +106,15 @@ Status Renderer::render_bounded_scene_exposures(const FrameSnapshot& snap, const
                 timings.sceneExposureWaitMs += static_cast<f32>((monotonic_ns() - waitStarted) * 1e-6);
                 if (!waited.ok()) return abandon(waited);
                 held.pendingFrame = 0;
+                if (settings.offscreenFenceCompleted)
+                    settings.offscreenFenceCompleted(settings.offscreenFenceContext, frame.frameNumber);
                 return OkStatus;
             };
-            if (!held.display.valid()) held.display = pool_.acquire(desc);
-            if (!held.display.valid())
-                return finish(Status{Errc::OutOfDeviceMemory, "acumulador de exposicao 3D"});
+            if (!held.display.valid()) {
+                const auto target = pool_.acquire_checked(desc);
+                if (!target.ok()) return finish(target.status());
+                held.display = *target;
+            }
             const FGTexture display = graph_.import_texture("3d-exposicao-display", held.display, desc);
             FGTexture radiance;
             if (held.hdr.valid()) radiance = graph_.import_texture("3d-exposicao-linear", held.hdr, desc);
@@ -140,9 +144,9 @@ Status Renderer::render_bounded_scene_exposures(const FrameSnapshot& snap, const
                     return finish(Status{Errc::OutOfMemory, "passe de exposicao 3D"});
                 if (hdr.valid()) {
                     if (!radiance.valid()) {
-                        held.hdr = pool_.acquire(desc);
-                        if (!held.hdr.valid())
-                            return finish(Status{Errc::OutOfDeviceMemory, "acumulador HDR de exposicao 3D"});
+                        const auto target = pool_.acquire_checked(desc);
+                        if (!target.ok()) return finish(target.status());
+                        held.hdr = *target;
                         radiance = graph_.import_texture("3d-exposicao-linear", held.hdr, desc);
                     }
                     if (!integrate(radiance, hdr, hdrUsed ? LoadOp::Load : LoadOp::Clear, true))
@@ -170,10 +174,10 @@ Status Renderer::render_bounded_scene_exposures(const FrameSnapshot& snap, const
                 }
                 output = scene3d_.finish_exposure(graph_, group, width, height, display, encoded);
                 if (!output.valid()) return finish(Status{Errc::InvalidState, "pos-processo de exposicao 3D"});
-                const TextureHandle result = pool_.acquire(desc);
-                if (!result.valid()) return finish(Status{Errc::OutOfDeviceMemory, "resultado de exposicao 3D"});
-                textures[batch.scene] = result;
-                const FGTexture saved = graph_.import_texture("3d-exposicao-concluida", result, desc);
+                const auto result = pool_.acquire_checked(desc);
+                if (!result.ok()) return finish(result.status());
+                textures[batch.scene] = *result;
+                const FGTexture saved = graph_.import_texture("3d-exposicao-concluida", *result, desc);
                 // Post targets need not have TransferSrc usage. Preserve them
                 // through the same linear quad path used by the compositor.
                 const u32 copy = graph_.add_raster_pass("3d-exposicao-preservar", PassStage::Composite,

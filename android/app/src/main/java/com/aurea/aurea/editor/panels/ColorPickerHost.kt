@@ -71,27 +71,29 @@ internal fun rememberStageEyedropper(
             cancelMine()
         } else {
             var open = false
+            var lastColor: FloatArray? = null
             val close = {
+                lastColor = null
                 if (open) {
                     open = false
                     end()
                 }
             }
-            val withAlphaOf = { rgba: FloatArray -> floatArrayOf(rgba[0], rgba[1], rgba[2], alpha()) }
+            val publish = { rgba: FloatArray ->
+                val picked = floatArrayOf(rgba[0], rgba[1], rgba[2], alpha())
+                if (lastColor?.contentEquals(picked) != true) {
+                    if (!open) {
+                        open = true
+                        begin()
+                    }
+                    lastColor = picked
+                    emit(picked)
+                }
+            }
             val request = EditorStore.EyedropperRequest(
-                onSample = { rgba ->
-                    if (!open) {
-                        open = true
-                        begin()
-                    }
-                    emit(withAlphaOf(rgba))
-                },
+                onSample = publish,
                 onCommit = { rgba ->
-                    if (!open) {
-                        open = true
-                        begin()
-                    }
-                    emit(withAlphaOf(rgba))
+                    publish(rgba)
                     close()
                 },
                 onCancel = { close() },

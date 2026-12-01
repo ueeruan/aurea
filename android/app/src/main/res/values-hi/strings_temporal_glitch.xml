@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_desc_aurea_mosh">आस-पास के फ़्रेम को गति की दिशा में मोड़कर ट्रेल और रंग विभाजन बनाता है।</string>
+    <string name="fx_desc_pixel_galatic">ड्रिफ़्ट, नॉइज़ और मोशन मास्क से गति की ब्लॉक वाली प्रतिध्वनियाँ बनाता है।</string>
+    <string name="fxp_aurea_mosh_fine">बारीक ट्रेल</string>
+    <string name="fxp_aurea_mosh_heavy">तेज़ स्मियर</string>
+    <string name="fxp_aurea_mosh_staccato">खंडित ग्लिच</string>
+    <string name="fxp_aurea_mosh_slow">धीमा ट्रेल</string>
+    <string name="fxp_pixel_galatic_soft">मुलायम ट्रेल</string>
+    <string name="fxp_pixel_galatic_blocks">ब्लॉक मेमोरी</string>
+    <string name="fxp_pixel_galatic_streaks">लंबवत धारियाँ</string>
+    <string name="fxp_pixel_galatic_grain">दानेदार प्रतिध्वनि</string>
+    <string name="fxl_mosh_frames">फ़्रेम की सीमा</string>
+    <string name="fxl_mosh_min_velocity">न्यूनतम वेग</string>
+    <string name="fxl_mosh_max_velocity">अधिकतम वेग</string>
+    <string name="fxl_mosh_motion_angle">ट्रेल का कोण</string>
+    <string name="fxl_mosh_motion_size">गति का आकार</string>
+    <string name="fxl_mosh_trails">ट्रेल की लंबाई</string>
+    <string name="fxl_mosh_chromatic">रंग विभाजन</string>
+    <string name="fxl_mosh_chromatic_angle">रंग विभाजन का कोण</string>
+    <string name="fxl_mosh_visible_area">दिखाई देने वाले हिस्से तक सीमित करें</string>
+    <string name="fxl_mosh_velocity_threshold">गति की संवेदनशीलता</string>
+    <string name="fxl_mosh_displace_threshold">विकृति की सीमा</string>
+    <string name="fxs_mosh_color">रंग और पारदर्शिता</string>
+    <string name="fxl_galatic_trail_frames">ट्रेल की अवधि</string>
+    <string name="fxl_galatic_fade">ट्रेल का फेड</string>
+    <string name="fxl_galatic_buffer">ट्रेल का रिज़ॉल्यूशन</string>
+    <string name="fxl_galatic_height">ब्लॉक की ऊँचाई</string>
+    <string name="fxl_galatic_drift_x">क्षैतिज ड्रिफ़्ट</string>
+    <string name="fxl_galatic_drift_y">लंबवत ड्रिफ़्ट</string>
+    <string name="fxl_galatic_chromatic">रंग अलगाव</string>
+    <string name="fxl_galatic_noise_amount">नॉइज़ की तीव्रता</string>
+    <string name="fxl_galatic_noise_length">शुरुआती नॉइज़ की अवधि</string>
+    <string name="fxl_galatic_pre_noise">ट्रेल में नॉइज़ जोड़ें</string>
+    <string name="fxl_galatic_motion_noise">केवल गति पर नॉइज़</string>
+    <string name="fxl_galatic_static_areas">स्थिर हिस्से बनाए रखें</string>
+    <string name="fxl_galatic_preview_mask">मोशन मास्क दिखाएँ</string>
+    <string name="fxs_galatic_trail">ट्रेल</string>
+    <string name="fxs_galatic_mask">मोशन मास्क</string>
+    <string name="fxt_galatic_noise_length">नॉइज़ लेयर की शुरुआत में आता है। ट्रेल में जोड़ने पर यह बाद के फ़्रेमों में भी बना रह सकता है।</string>
+    <string name="fxp_aurea_mosh_balanced">संतुलित</string>
+    <string name="fxl_mosh_distortion">विकृति</string>
+</resources>

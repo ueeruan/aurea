@@ -26,15 +26,21 @@ void TransientTexturePool::begin_frame(GPUBackend& backend, u64 frameNumber) noe
 }
 
 TextureHandle TransientTexturePool::acquire(const TextureDesc& desc) noexcept {
+    const auto result = acquire_checked(desc);
+    return result.ok() ? *result : TextureHandle{};
+}
+
+Result<TextureHandle> TransientTexturePool::acquire_checked(const TextureDesc& desc) noexcept {
     for (Entry& e : entries_) {
         if (e.inUse || !e.desc.compatible(desc)) continue;
-        if (!tracked_admission(desc, 0, stats_.bytes, true, "reuse")) return TextureHandle{};
+        if (!tracked_admission(desc, 0, stats_.bytes, true, "reuse"))
+            return Status{Errc::OutOfDeviceMemory, "textura transitoria fora do orcamento rastreado"};
         e.inUse = true;
         e.lastUsedFrame = frame_;
         ++stats_.inUse;
         return e.texture;
     }
-    if (!backend_) return TextureHandle{};
+    if (!backend_) return Status{Errc::InvalidState, "pool de texturas sem GPU"};
 
     trim_for(desc.estimated_bytes());
     const u64 limit = allocationLimit_.load(std::memory_order_relaxed);
@@ -44,24 +50,28 @@ TextureHandle TransientTexturePool::acquire(const TextureDesc& desc) noexcept {
                        desc.width, desc.height, desc.debugName ? desc.debugName : "?",
                        static_cast<unsigned long long>(stats_.bytes), static_cast<unsigned long long>(incoming),
                        static_cast<unsigned long long>(limit), stats_.inUse);
-        return TextureHandle{};
+        return Status{Errc::OutOfDeviceMemory, "textura transitoria fora do limite de memoria do quadro"};
     }
 
-    if (!tracked_admission(desc, incoming, stats_.bytes)) return TextureHandle{};
+    if (!tracked_admission(desc, incoming, stats_.bytes))
+        return Status{Errc::OutOfDeviceMemory, "textura transitoria fora do orcamento rastreado"};
 
     auto created = backend_->create_texture(desc);
     if (!created.ok()) {
-        AUREA_LOG_ERROR("pool: falha ao criar textura %ux%u (%s)", desc.width, desc.height,
-                        desc.debugName ? desc.debugName : "?");
-        return TextureHandle{};
+        const Status failure = created.status();
+        const auto reason = failure.detail().empty() ? failure.message() : failure.detail();
+        AUREA_LOG_ERROR("pool: falha ao criar textura %ux%u (%s): %d %.*s", desc.width, desc.height,
+                        desc.debugName ? desc.debugName : "?", failure.raw(), static_cast<int>(reason.size()), reason.data());
+        return failure;
     }
+    if (!created->valid()) return Status{Errc::InvalidState, "GPU devolveu uma textura invalida"};
     // Driver allocation requirements and Vulkan block granularity can exceed
     // the logical texture estimate. Recheck actual residency before publishing
     // the handle. It has never been recorded, but retirement still follows the
     // backend's fence-safe contract; no early credit is granted for that memory.
     if (!tracked_admission(desc, 0, stats_.bytes + incoming, false, "post-create")) {
         backend_->retire_texture(*created, 0);
-        return TextureHandle{};
+        return Status{Errc::OutOfDeviceMemory, "alocacao da textura transitoria excedeu o orcamento rastreado"};
     }
     Entry e;
     e.desc = desc;
@@ -914,12 +924,10 @@ Status FrameGraph::assign_physical(TransientTexturePool& pool, u32 first, u32 en
                 ++stats_.aliasedTextures;
                 slots_[chosen].free = false;
             } else {
-                const TextureHandle t = pool.acquire(r.desc);
-                if (!t.valid()) {
-                    return Status{Errc::OutOfDeviceMemory, "textura transitoria indisponivel"};
-                }
+                const auto acquired = pool.acquire_checked(r.desc);
+                if (!acquired.ok()) return acquired.status();
                 Slot slot;
-                slot.texture = t;
+                slot.texture = *acquired;
                 slot.desc = r.desc;
                 slots_.push_back(slot);
                 chosen = static_cast<u32>(slots_.size() - 1);

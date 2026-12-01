@@ -176,6 +176,9 @@ struct Panel3DView: View {
                         if isImage { imageMaterialTab }
                         else if isText { textMaterialTab }
                         else if isShape {
+                            if let shape = model.shape3DInfo(layerId), shape.kind != Shape3DState.cloud {
+                                metalMaterialGallery
+                            }
                             envSection("panel_material", id: "panel3d.material") {
                                 Shape3DPanelSection(layerId: layerId, page: .material)
                                 // 0.3.6: a parte escolhida pode vir de uma camada da timeline
@@ -305,7 +308,20 @@ struct Panel3DView: View {
             }
             }
             // 0.5.4 Cartoon: cel chapado + contorno — os controles PBR não valem nele.
-            if isCartoon { textCartoonSection } else { textPbrSections }
+            if isCartoon { textCartoonSection } else {
+                metalMaterialGallery
+                textPbrSections
+            }
+        }
+    }
+
+    private var metalMaterialGallery: some View {
+        envSection("m3d_metal_finishes", hint: "m3d_metal_hint", id: "panel3d.metalFinishes", startsClosed: true) {
+            ModelLookGallery(layerId: layerId, look: model.engine.modelMaterialPreset(layerId),
+                             presets: [0] + Array(8..<18)) { preset in
+                finishEditing()
+                if model.engine.applyModelMaterialPreset(layerId, preset: UInt32(preset)) { refresh() }
+            }
         }
     }
 
@@ -633,7 +649,8 @@ struct Panel3DView: View {
     }
 
     /// Estúdios da fonte de luz, na ordem dos ids do motor (StudioEnvironment.hpp: 0 neutro … 4 cromado).
-    private let studioLightKeys = ["scene031_light_neutral", "scene_dark", "scene_product", "scene_sky", "scene_chrome"]
+    private let studioLightKeys = ["scene031_light_neutral", "scene_dark", "scene_product", "scene_sky", "scene_chrome",
+                                   "scene_photographic_studio"]
     /// Operadores de tone map do 3D, na ordem do motor (0 PBR Neutral … 5 ACES).
     private let toneMapKeys = ["scene031_tonemap_neutral", "scene031_tonemap_agx", "scene031_tonemap_agx_punchy",
                                "scene031_tonemap_agx_golden", "scene031_tonemap_uchimura", "scene031_tonemap_aces"]
@@ -1778,22 +1795,85 @@ final class Model3DKeyTarget: ObservableObject {
 }
 
 @MainActor
+private struct ModelLookGallery: View {
+    let layerId: Int64
+    let look: Int32
+    let presets: [Int]
+    var compact = false
+    let apply: (Int) -> Void
+    @EnvironmentObject private var model: AureaModel
+    @ObservedObject private var thumbs = MaterialThumbStore.shared
+
+    private static let looks: [(String, [Float])] = [
+        ("m3d_look_original", [0.73, 0.74, 0.78, 1]), ("m3d_look_plastic", [0.89, 0.89, 0.9, 1]),
+        ("m3d_look_matte", [0.61, 0.61, 0.62, 1]), ("m3d_look_metal", [0.56, 0.58, 0.62, 1]),
+        ("m3d_look_chrome", [0.95, 0.96, 0.98, 1]), ("m3d_look_gold", [1, 0.77, 0.34, 1]),
+        ("m3d_look_glass", [0.78, 0.92, 1, 0.6]), ("m3d_look_neon", [0.08, 0.85, 1, 1]),
+        ("m3d_metal_aluminum", [0.88, 0.90, 0.91, 1]),
+        ("m3d_metal_brushed_aluminum", [0.72, 0.75, 0.78, 1]),
+        ("m3d_metal_polished_chrome", [0.74, 0.77, 0.80, 1]),
+        ("m3d_metal_stainless", [0.57, 0.61, 0.65, 1]),
+        ("m3d_metal_copper", [0.88, 0.64, 0.52, 1]),
+        ("m3d_metal_hammered_copper", [0.73, 0.46, 0.33, 1]),
+        ("m3d_metal_brass", [0.85, 0.71, 0.44, 1]),
+        ("m3d_metal_brushed_gold", [0.91, 0.73, 0.40, 1]),
+        ("m3d_metal_titanium", [0.67, 0.72, 0.76, 1]),
+        ("m3d_metal_dark_steel", [0.41, 0.44, 0.48, 1]),
+    ]
+
+    var body: some View {
+        AureaFlowLayout(hGap: 8, vGap: 10) {
+            ForEach(presets, id: \.self) { preset in
+                let (key, swatch) = Self.looks[preset]
+                let label = AureaText.t(key)
+                let selected = look == Int32(preset)
+                Button {
+                    if !selected { apply(preset) }
+                } label: {
+                    VStack(spacing: 5) {
+                        MaterialBallView(image: lookThumb(preset), fallback: AureaColorSpace.color(swatch), size: 56)
+                            .padding(4)
+                            .overlay(Circle().stroke(selected ? AureaColors.accent : AureaColors.border, lineWidth: selected ? 2.5 : 1))
+                            .frame(width: 64, height: 64)
+                        Text(label).font(.aurea(size: 12.5, weight: selected ? .bold : .medium))
+                            .foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
+                            .multilineTextAlignment(.center).lineLimit(compact ? 1 : 2, reservesSpace: true)
+                    }
+                    .frame(width: compact ? 70 : 92)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(AureaPressStyle())
+                .disabled(model.selectedLayer?.locked == true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
+                .accessibilityIdentifier("panel3d.look.\(preset)")
+            }
+        }
+    }
+
+    private func lookThumb(_ preset: Int) -> UIImage? {
+        let key = "l:\(layerId):\(preset)"
+        let engine = model.engine, target = layerId
+        thumbs.request(key, revision: 0) {
+            engine.modelMaterialPresetPreview(target, preset: UInt32(preset), size: materialThumbSide)
+        }
+        return thumbs.image(key)
+    }
+}
+
+@MainActor
 struct Model3DMaterialView: View {
     let layerId: Int64
     /// A linha de textura de UM material (`Panel3DView.materialTextureRow`).
     let textureRow: (UInt32) -> AnyView
     @EnvironmentObject private var model: AureaModel
-    @ObservedObject private var thumbs = MaterialThumbStore.shared
     @State private var materials: [[Float]] = []
     /// v76: o BRILHO (emissão) do alvo no cabeçote — {R, G, B lineares, força}.
     @State private var glow: [Float] = []
     @State private var look: Int32 = -1
     /// −1 = o modelo inteiro; senão o material do arquivo.
     @State private var target = -1
-    private static let lookKeys = ["m3d_look_original", "m3d_look_plastic", "m3d_look_matte", "m3d_look_metal",
-                                   "m3d_look_chrome", "m3d_look_gold", "m3d_look_glass", "m3d_look_neon"]
-    private static let swatches: [[Float]] = [[0.73, 0.74, 0.78, 1], [0.89, 0.89, 0.9, 1], [0.61, 0.61, 0.62, 1], [0.56, 0.58, 0.62, 1],
-                                              [0.95, 0.96, 0.98, 1], [1, 0.77, 0.34, 1], [0.78, 0.92, 1, 0.6], [0.08, 0.85, 1, 1]]
     private var engineTarget: UInt32 { target < 0 ? UInt32.max : UInt32(target) }
 
     var body: some View {
@@ -1822,9 +1902,12 @@ struct Model3DMaterialView: View {
             } else {
                 title("m3d_look")
                 note(look < 0 ? "m3d_look_custom" : "m3d_look_hint")
-                AureaFlowLayout(hGap: 8, vGap: 10) {
-                    ForEach(0..<Self.lookKeys.count, id: \.self) { i in lookBall(i) }
-                }.padding(.vertical, 10)
+                ModelLookGallery(layerId: layerId, look: look, presets: Array(0..<8), compact: true) { applyLook($0) }
+                    .padding(.vertical, 10)
+                title("m3d_metal_finishes").accessibilityIdentifier("panel3d.metalFinishes")
+                note("m3d_metal_hint")
+                ModelLookGallery(layerId: layerId, look: look, presets: Array(8..<18)) { applyLook($0) }
+                    .padding(.vertical, 10)
                 title("m3d_adjust")
                 if materials.count > 1 {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -1904,6 +1987,10 @@ struct Model3DMaterialView: View {
         .accessibilityIdentifier(id)
     }
     private func refresh() { model.refreshModel(force: true); load() }
+    private func applyLook(_ preset: Int) {
+        model.commitPendingCommands()
+        if model.engine.applyModelMaterialPreset(layerId, preset: UInt32(preset)) { refresh() }
+    }
     private func title(_ key: String) -> some View {
         Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted)
             .padding(.top, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
@@ -1911,34 +1998,6 @@ struct Model3DMaterialView: View {
     private func note(_ key: String) -> some View {
         Text(AureaText.t(key)).font(.aurea(size: 12)).lineSpacing(2).foregroundStyle(AureaColors.muted)
             .fixedSize(horizontal: false, vertical: true)
-    }
-    private func lookThumb(_ i: Int) -> UIImage? {
-        let key = "l:\(layerId):\(i)"
-        let engine = model.engine, target = layerId
-        thumbs.request(key, revision: 0) { engine.modelMaterialPresetPreview(target, preset: UInt32(i), size: materialThumbSide) }
-        return thumbs.image(key)
-    }
-    /// Uma bola grande (64 pt) com o nome embaixo; a escolhida tem o anel de destaque.
-    private func lookBall(_ i: Int) -> some View {
-        let on = look == Int32(i)
-        return Button {
-            guard !on, model.selectedLayer?.locked != true else { return }
-            if model.engine.applyModelMaterialPreset(layerId, preset: UInt32(i)) { refresh() }
-        } label: {
-            VStack(spacing: 5) {
-                MaterialBallView(image: lookThumb(i), fallback: AureaColorSpace.color(Self.swatches[i]), size: 56)
-                    .padding(4)
-                    .overlay(Circle().stroke(on ? AureaColors.accent : AureaColors.border, lineWidth: on ? 2.5 : 1))
-                    .frame(width: 64, height: 64)
-                Text(AureaText.t(Self.lookKeys[i])).font(.aurea(size: 12.5, weight: on ? .bold : .medium))
-                    .foregroundStyle(on ? AureaColors.accent : AureaColors.text).lineLimit(1)
-            }.frame(width: 70).contentShape(Rectangle())
-        }
-        .buttonStyle(AureaPressStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AureaText.t(Self.lookKeys[i]))
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
-        .accessibilityIdentifier("panel3d.look.\(i)")
     }
     private func lookOf(_ mask: UInt32) -> KeyframeLook {
         let targets: Set<UInt32> = target < 0 ? Set(materials.map { UInt32($0[0]) }) : [UInt32(target)]

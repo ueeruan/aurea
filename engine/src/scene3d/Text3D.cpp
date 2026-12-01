@@ -798,14 +798,20 @@ struct TextMesh {
     Chunk backs;   ///< só com GroupInput::splitBack; senão o fundo fica em `caps`
 };
 
-/// Perfil do chanfro: 0 = reto (chanfro de 45°), 1 = filete circular.
-/// `away` = fração da largura já recuada; `rise` = fração da profundidade já subida.
-void bevel_profile(f32 t, f32 roundness, f32& away, f32& rise) {
+struct BevelRing {
+    f32 away, rise;
+    f32 slopeAway, slopeRise;
+};
+
+/// The convex curved profile joins the side at t=0 and the front at t=1.
+/// The analytic slope keeps rounded reflections continuous at both joins.
+BevelRing bevel_profile(f32 t, f32 roundness) {
     constexpr f32 kHalfPi = 1.5707963267948966f;
     const f32 r = std::clamp(roundness, 0.0f, 1.0f);
-    const f32 cirA = std::sin(t * kHalfPi), cirR = 1.0f - std::cos(t * kHalfPi);
-    away = t + (cirA - t) * r;
-    rise = t + (cirR - t) * r;
+    const f32 s = std::sin(t * kHalfPi);
+    const f32 c = std::max(0.0f, std::cos(t * kHalfPi));
+    return {lerpf(t, 1.0f - c, r), lerpf(t, s, r),
+            lerpf(1.0f, kHalfPi * s, r), lerpf(1.0f, kHalfPi * c, r)};
 }
 
 /// Tangentes a partir das UV (acumulação de Lengyel), ortonormalizadas contra a
@@ -871,6 +877,8 @@ Vec3 edge_end_normal(const std::vector<Vec3>& edgeNormal, usize edge, usize othe
 /// Normal de um anel do chanfro. Da superfície P(t, s) = C(s) + esq(s)·a(t) + Z·z(t):
 ///   N ∝ ( fora·z'(t) , a'(t) )
 Vec3 bevel_normal(Vec3 outward, f32 slopeAway, f32 slopeRise) {
+    if (slopeRise == 0.0f) return Vec3{0.0f, 0.0f, 1.0f};
+    if (slopeAway == 0.0f) return outward;
     const Vec3 n{outward.x * slopeRise, outward.y * slopeRise, slopeAway};
     return n.length() > 1e-6f ? n.normalized() : outward;
 }
@@ -893,27 +901,13 @@ bool emit_group(TextMesh& out, const GroupInput& in, usize outer, f32 zf, f32 zb
     std::vector<usize> group{outer};
     for (u32 h : (*in.holesOf)[outer]) group.push_back(h);
 
-    // `slope[k]` = (a'(t), z'(t)) do anel k — média dos trechos que ele toca. Nas
-    // pontas é um trecho só, e é isso que dá a aresta viva entre a silhueta e a
-    // parede e entre o chanfro e a tampa.
+    // Each contour shares the same profile. Retain its endpoints exactly.
     const u32 nk = bev ? segs + 1 : 1;
-    std::vector<f32> slopeAway(nk, 1.0f), slopeRise(nk, 1.0f);
+    std::vector<BevelRing> profile;
     if (bev) {
-        const f32 dt = 1.0f / static_cast<f32>(segs);
-        for (u32 k = 0; k < nk; ++k) {
-            f32 sa = 0.0f, sr = 0.0f;
-            u32 cnt = 0;
-            for (i32 j = static_cast<i32>(k) - 1; j <= static_cast<i32>(k); ++j) {
-                if (j < 0 || j >= static_cast<i32>(segs)) continue;
-                f32 a0 = 0, r0 = 0, a1 = 0, r1 = 0;
-                bevel_profile(static_cast<f32>(j) * dt, roundness, a0, r0);
-                bevel_profile(static_cast<f32>(j + 1) * dt, roundness, a1, r1);
-                sa += (a1 - a0) / dt;
-                sr += (r1 - r0) / dt;
-                ++cnt;
-            }
-            if (cnt) { slopeAway[k] = sa / static_cast<f32>(cnt); slopeRise[k] = sr / static_cast<f32>(cnt); }
-        }
+        profile.reserve(nk);
+        for (u32 k = 0; k < nk; ++k)
+            profile.push_back(bevel_profile(static_cast<f32>(k) / static_cast<f32>(segs), roundness));
     }
 
     // Anéis do recuo: `rings[gi][k]`. k = 0 é a silhueta, k = segs é a tampa.
@@ -923,9 +917,7 @@ bool emit_group(TextMesh& out, const GroupInput& in, usize outer, f32 zf, f32 zb
         rings[gi].resize(nk);
         for (u32 k = 0; k < nk; ++k) {
             if (!bev || k == 0) { rings[gi][k] = c; continue; }
-            f32 away = 0, rise = 0;
-            bevel_profile(static_cast<f32>(k) / static_cast<f32>(segs), roundness, away, rise);
-            if (!offset_contour(c, width * away, rings[gi][k])) return false;
+            if (!offset_contour(c, width * profile[k].away, rings[gi][k])) return false;
         }
     }
 
@@ -993,22 +985,16 @@ bool emit_group(TextMesh& out, const GroupInput& in, usize outer, f32 zf, f32 zb
         }
         if (!bev) continue;
 
-        // Chanfro: frente (de ±z0 até ±zf) e fundo espelhado. As duas pontas do
-        // anel compartilham os vértices com a tampa? Não — a tampa vive noutro
-        // chunk justamente porque a normal dela é (0,0,±1) e a do chanfro é
-        // inclinada: a aresta entre as duas é viva, como na peça real.
-        // Cada quadrilátero emite os seus quatro vértices, como a parede: as
-        // normais de uma aresta são as DELA, e o otimizador junta os vértices
-        // repetidos no fim.
+        // Chanfro: frente de z0 a zf e fundo espelhado. Os anéis mantêm UV
+        // e materiais próprios, com normais unidas ao chegar ao filete redondo.
         for (u32 k = 0; k + 1 < nk; ++k) {
-            const f32 A0 = width * slopeAway[k], B0 = bd * slopeRise[k];
-            const f32 A1 = width * slopeAway[k + 1], B1 = bd * slopeRise[k + 1];
-            f32 away0 = 0, rise0 = 0, away1 = 0, rise1 = 0;
+            const BevelRing& ring0 = profile[k];
+            const BevelRing& ring1 = profile[k + 1];
+            const f32 A0 = width * ring0.slopeAway, B0 = bd * ring0.slopeRise;
+            const f32 A1 = width * ring1.slopeAway, B1 = bd * ring1.slopeRise;
             const f32 t0 = static_cast<f32>(k) / static_cast<f32>(segs);
             const f32 t1 = static_cast<f32>(k + 1) / static_cast<f32>(segs);
-            bevel_profile(t0, roundness, away0, rise0);
-            bevel_profile(t1, roundness, away1, rise1);
-            const f32 zk0 = z0 + bd * rise0, zk1 = z0 + bd * rise1;
+            const f32 zk0 = z0 + bd * ring0.rise, zk1 = z0 + bd * ring1.rise;
             for (usize i = 0; i < m; ++i) {
                 const usize j = (i + 1) % m;
                 if (en[i].length_sq() == 0.0f || en[j].length_sq() == 0.0f) continue;
@@ -1554,8 +1540,9 @@ Material make_material(const char* name, const Text3DMaterial& m) {
     out.baseColor = Vec4{srgb_to_linear(m.color.x), srgb_to_linear(m.color.y), srgb_to_linear(m.color.z), 1.0f};
     out.metallic = std::clamp(m.metallic, 0.0f, 1.0f);
     out.roughness = std::clamp(m.roughness, 0.0f, 1.0f);
+    // The panel exposes a scalar strength. PBR applies that separately from
+    // the glTF specular tint, which stays neutral for generated materials.
     out.specular = std::clamp(m.specular, 0.0f, 1.0f);
-    out.specularColor = Vec3{out.specular, out.specular, out.specular};
     out.occlusionStrength = std::clamp(m.occlusion, 0.0f, 1.0f);
     out.emissive = Vec3{srgb_to_linear(m.emissive.x), srgb_to_linear(m.emissive.y), srgb_to_linear(m.emissive.z)};
     out.emissiveStrength = std::max(0.0f, m.emissiveStrength);
@@ -1972,6 +1959,7 @@ ImportResult build_text3d(const text::Font& font, const Text3DSpec& spec,
                 if (material.toon == 2) continue;   // o contorno do Cartoon é tinta lisa
                 material.baseColorTex.image = index;
                 material.baseColorTex.scale = {1, 1};
+                material.authoredBaseColorTexture = true;
             }
         } else {
             // Missing companion media must not make the whole text invisible.
@@ -2540,6 +2528,7 @@ ImportResult assemble_image3d(std::shared_ptr<const std::vector<u8>> pixels, u32
     asset->images.push_back(std::move(image));
     asset->materials[0].baseColorTex.image = 0;
     asset->materials[0].baseColorTex.scale = {1, 1};
+    asset->materials[0].authoredBaseColorTexture = true;
     asset->bounds = geom->assetBounds;
     Mesh mesh0;
     mesh0.name = asset->sourceName; mesh0.bounds = geom->bounds; mesh0.primitives = geom->primitives;

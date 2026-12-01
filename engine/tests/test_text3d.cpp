@@ -366,6 +366,7 @@ AUREA_TEST(Text3D, BevelRoundnessAndSegmentsShapeTheProfile) {
     spec.bevel = true;
     spec.bevelWidth = 0.04f;
     spec.bevelDepth = 0.05f;
+    spec.regionMaterials = true;
 
     f64 areaReto = 0, areaRedondo = 0;
     for (u32 modo = 0; modo < 2; ++modo) {
@@ -374,13 +375,35 @@ AUREA_TEST(Text3D, BevelRoundnessAndSegmentsShapeTheProfile) {
         scene3d::ImportResult r = scene3d::build_text3d(*font, spec);
         AUREA_CHECK(r.ok());
         if (!r.ok()) return;
-        const MalhaInfo m = medir_tudo(*r.asset);
-        AUREA_CHECK(m.invertidas == 0);
-        if (modo == 0) areaReto = m.areaChanfro; else areaRedondo = m.areaChanfro;
+        f64 area = 0;
+        u32 frontJoins = 0, sideJoins = 0;
+        const f32 capZ = spec.depth * 0.5f;
+        const f32 wallZ = capZ - spec.bevelDepth;
+        for (const auto& mesh : r.asset->meshes) for (const auto& bevel : mesh.primitives) {
+            if (bevel.material != 2) continue;
+            const MalhaInfo m = medir(bevel);
+            AUREA_CHECK(m.invertidas == 0);
+            area += m.areaFrente + m.areaFundo + m.areaLateral + m.areaChanfro;
+            if (modo == 0) continue;
+            for (usize i = 0; i < bevel.positions.size(); ++i) {
+                const f32 z = bevel.positions[i].z;
+                const f32 nz = bevel.normals[i].z;
+                if (std::fabs(std::fabs(z) - capZ) < 1e-6f) {
+                    AUREA_CHECK_NEAR(nz, std::copysign(1.0f, z), 1e-4f);
+                    ++frontJoins;
+                } else if (std::fabs(std::fabs(z) - wallZ) < 1e-6f) {
+                    AUREA_CHECK_NEAR(nz, 0.0f, 1e-4f);
+                    ++sideJoins;
+                }
+            }
+        }
+        if (modo == 0) areaReto = area;
+        else {
+            areaRedondo = area;
+            AUREA_CHECK(frontJoins > 0 && sideJoins > 0);
+        }
     }
-    // Um segmento só: reto (chanfro de 45°) tem MENOS área que o filete
-    // circular, que sai bojudo. Se o perfil fosse decorativo, empatariam.
-    std::printf("\n    chanfro 1 segmento: reto %.4f, redondo %.4f\n", areaReto, areaRedondo);
+    std::printf("\n    area do chanfro: reto %.4f, redondo %.4f\n", areaReto, areaRedondo);
     AUREA_CHECK(areaRedondo > areaReto * 1.02);
 }
 
@@ -598,7 +621,9 @@ AUREA_TEST(Text3D, RegionMaterialsSplitFrontSideAndBevel) {
     spec.bevelSegments = 2;
     spec.regionMaterials = true;
     spec.color = Vec4{1.0f, 1.0f, 1.0f, 1.0f};        // frente branca
+    spec.specular = 0.5f;
     spec.side.color = Vec4{0.0f, 0.0f, 0.0f, 1.0f};   // lateral preta
+    spec.side.specular = 0.25f;
     spec.side.roughness = 0.8f;
     spec.bevelMat.color = Vec4{1.0f, 1.0f, 1.0f, 1.0f};
     spec.bevelMat.metallic = 1.0f;                     // chanfro cromado
@@ -616,6 +641,10 @@ AUREA_TEST(Text3D, RegionMaterialsSplitFrontSideAndBevel) {
     AUREA_CHECK(r.asset->materials[0].metallic == 0.0f && r.asset->materials[0].baseColor.x > 0.99f);
     AUREA_CHECK(r.asset->materials[1].baseColor.x < 0.01f && r.asset->materials[1].roughness > 0.7f);
     AUREA_CHECK(r.asset->materials[2].metallic > 0.99f && r.asset->materials[2].roughness < 0.1f);
+    AUREA_CHECK_EQ(r.asset->materials[0].specular, 0.5f);
+    AUREA_CHECK_EQ(r.asset->materials[1].specular, 0.25f);
+    for (const Material& m : r.asset->materials)
+        AUREA_CHECK((m.specularColor - Vec3{1.0f, 1.0f, 1.0f}).length_sq() == 0.0f);
     std::printf("\n    material por regiao: %zu primitivas, materiais %.2f/%.2f/%.2f (metal)\n",
                 mesh.primitives.size(), static_cast<double>(r.asset->materials[0].metallic),
                 static_cast<double>(r.asset->materials[1].metallic), static_cast<double>(r.asset->materials[2].metallic));

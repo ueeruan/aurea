@@ -1740,7 +1740,11 @@ extension PreviewMetalView.Coordinator {
                 return true
             }
             guard let finger = pressed.first(where: { $0.id == s.finger }) else {
-                EyedropperStage.shared.end(model)
+                let endPoint = points.first(where: { $0.id == s.finger }).map {
+                    let point = compositionPoint($0.position, view: view)
+                    return CGPoint(x: CGFloat(point.x), y: CGFloat(point.y))
+                }
+                EyedropperStage.shared.end(model, at: endPoint)
                 s.mode = pressed.isEmpty ? .idle : .drain
                 return true
             }

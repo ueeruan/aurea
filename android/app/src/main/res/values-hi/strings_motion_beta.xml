@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">वीडियो डिकोडर का इंतज़ार…</string>
     <string name="motion_link_media">मीडिया फिर जोड़ें</string>
     <string name="motion_view_layer">लेयर देखें</string>
-    <string name="motion_release_body">Aurea 1.1.1 (2237)\n• 256 kbps AAC और बदली हुई गति पर बेहतर एक्सपोर्ट ऑडियो।\n• इंटरपोलेशन के साथ अधिक स्थिर Time Remap प्रीव्यू।\n• एक्सपोर्ट में मेमोरी रिकवरी और Mac व iOS 16 के लिए संगतता सुधार।</string>
+    <string name="motion_release_body">Aurea 1.1.2 (2238)\n• एडजस्टमेंट लेयर चुनने पर उसकी इफ़ेक्ट सूची खुलती है।\n• एडजस्टमेंट लेयर पर इफ़ेक्ट लगाने और पेस्ट करने की समस्या ठीक की गई।\n• संगत प्लगइन GPU सिमुलेशन के लिए कंप्यूट शेडर इस्तेमाल कर सकते हैं।</string>
     <string name="motion_export_checking_media">मीडिया की जाँच हो रही है…</string>
 </resources>

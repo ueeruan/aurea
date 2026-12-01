@@ -14,6 +14,7 @@
 //   · Não há conjunto de descritores: o índice do recurso é o slot do motor.
 // =============================================================================
 #include "MetalInternal.hpp"
+#include "MetalFrameCompletion.hpp"
 #include "ShaderTranslate.hpp"
 
 #include "aurea/core/Log.hpp"
@@ -110,6 +111,8 @@ Result<TextureHandle> Backend::create_texture(const TextureDesc& desc) noexcept 
         if (samples > 1 && (desc.cube || desc.mipLevels > 1 || desc.layers > 1 || desc.depth > 1)) {
             return Status{Errc::InvalidArgument, "textura MSAA precisa ser 2D de um nivel"};
         }
+        if (samples > 1 && ![d.device supportsTextureSampleCount:samples])
+            return Status{Errc::UnsupportedFeature, "numero de amostras MSAA indisponivel"};
         td.sampleCount = samples;
         // Textura do motor é sempre privada: a CPU sobe por staging e lê por
         // blit. É o mesmo caminho do Vulkan (DEVICE_LOCAL + transfer).
@@ -141,9 +144,14 @@ Result<TextureHandle> Backend::create_texture(const TextureDesc& desc) noexcept 
 
         t.texture = [d.device newTextureWithDescriptor:td];
         if (!t.texture) {
-            // Formato que esta GPU não cria (BC numa GPU Apple, por exemplo: o
-            // transcodificador do KTX2 precisa escolher ASTC no iOS).
-            AUREA_LOG_ERROR("metal: formato de textura indisponivel nesta GPU (%d)", static_cast<int>(t.format));
+            AUREA_LOG_ERROR("metal: falha ao criar textura %ux%u (%s), formato=%d amostras=%u", desc.width, desc.height,
+                            desc.debugName ? desc.debugName : "?", static_cast<int>(t.format), samples);
+            // Metal returns nil without NSError. For the validated flat
+            // render attachments used by composition, recover as memory
+            // pressure. Specialized resources can fail for format support.
+            if ((desc.renderTarget || desc.is_depth()) && !desc.cube && desc.layers <= 1 && desc.depth <= 1
+                && desc.mipLevels <= 1 && !is_compressed_format(t.format))
+                return Status{Errc::OutOfDeviceMemory, "sem memoria para anexo de render Metal"};
             return Status{Errc::UnsupportedFormat, "formato de textura indisponivel"};
         }
         set_object_label(t.texture, desc.debugName);
@@ -188,9 +196,9 @@ void Backend::retire_texture(TextureHandle h, u64 lastUsedFrame) noexcept {
     if (exactFrame) for (u32 i = 0; i < d.framesInFlight; ++i) {
         FrameContext& frame = d.frames[i];
         if (frame.frameNumber != lastUsedFrame) continue;
-        if (&frame == d.current) releaseOn = &frame;
-        else if (frame.submitted && !wait_command_buffer(frame.cmd, frame.completion, 0, "aposentar textura").ok())
-            releaseOn = &frame;
+        // Terminal failure invalidates the output, but has already released
+        // ownership of the texture. Never requeue a callback on that frame.
+        if (frame_owns_pending_resources(frame, d.current)) releaseOn = &frame;
         break;
     }
     Texture t;
@@ -698,6 +706,13 @@ Result<PipelineHandle> Backend::create_pipeline(const PipelineDesc& desc) noexce
                 return Status{Errc::PipelineCompileFailed, desc.debugName};
             }
             // O tamanho do grupo vem do shader (o Metal não o tem no pipeline).
+            if (cs->threadgroup[0] > d.caps.maxComputeWorkGroupSize[0] ||
+                cs->threadgroup[1] > d.caps.maxComputeWorkGroupSize[1] ||
+                cs->threadgroup[2] > d.caps.maxComputeWorkGroupSize[2])
+                return Status{Errc::OutOfRange, "compute threadgroup exceeds Metal pipeline limits"};
+            const u64 threads = static_cast<u64>(cs->threadgroup[0]) * cs->threadgroup[1] * cs->threadgroup[2];
+            if (!threads || threads > p.compute.maxTotalThreadsPerThreadgroup)
+                return Status{Errc::OutOfRange, "compute threadgroup exceeds Metal pipeline limits"};
             p.threadgroup[0] = cs->threadgroup[0];
             p.threadgroup[1] = cs->threadgroup[1];
             p.threadgroup[2] = cs->threadgroup[2];

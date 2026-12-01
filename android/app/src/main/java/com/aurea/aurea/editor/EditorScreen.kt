@@ -169,6 +169,15 @@ internal fun openPanel(store: EditorStore, ui: EditorUi, panel: EditorPanel) {
     ui.panel = panel
 }
 
+internal fun openAdjustmentEffects(store: EditorStore, ui: EditorUi, layerId: Long): Boolean {
+    if (store.keySelectMode || store.layerSelectMode || store.editingSelection.size > 1) return false
+    val layer = store.editingLayers.firstOrNull { it.id == layerId } ?: return false
+    if (layer.cutAdjustment || (!layer.adjustment && layer.kind != com.aurea.aurea.ui.theme.LayerType.Adjustment.kind)) return false
+    if (store.primary != layerId || layerId in store.timelineOnlySelection) store.select(layerId)
+    if (ui.panel != EditorPanel.Effects) openPanel(store, ui, EditorPanel.Effects)
+    return true
+}
+
 private fun closeCurvePanel(store: EditorStore, ui: EditorUi) {
     store.finishEffectCurveReturn(ui.curveReturnPanel == EditorPanel.Effects)
     ui.panel = ui.curveReturnPanel
@@ -820,6 +829,7 @@ internal fun TimelineHost(store: EditorStore, ui: EditorUi, modifier: Modifier, 
         modifier = modifier.clipToBounds(),
         // 0.3.6: a camada escolhida fica à vista ACIMA do painel que cobre a timeline.
         obscuredBottom = obscuredBottom.dp,
+        onLayerTap = { openAdjustmentEffects(store, ui, it) },
         onKeyframeTap = { layer, key -> onKeyframeTapped(store, ui, layer, key) },
         onTrackTap = { layer, property, effect, param ->
             if (store.primary != layer) store.select(layer)

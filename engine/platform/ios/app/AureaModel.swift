@@ -193,6 +193,9 @@ struct LayerItem: Identifiable, Equatable {
     var cutAdjustment: Bool = false
 
     var duration: Int32 { max(0, endFrame - startFrame) }
+    // A layer backed by a null can still process the composition when marked as an adjustment.
+    var effectCatalogKind: UInt32 { adjustment ? UInt32(TimelineLayerType.adjustment.kind) : kind }
+    var opensAdjustmentEffects: Bool { effectCatalogKind == UInt32(TimelineLayerType.adjustment.kind) && !cutAdjustment }
 
     /// Uma linha de `-layers` / `-groupLayers:` do motor (bridge::LayerRow).
     static func from(row: [String: Any]) -> LayerItem {
@@ -2984,6 +2987,8 @@ final class AureaModel: ObservableObject {
         return layers.first { $0.id == id }
     }
 
+    var selectedEffectCatalogKind: UInt32 { selectedLayer?.effectCatalogKind ?? 0 }
+
     // =========================================================================
     // Comandos — a UI inteira passa por aqui
     // =========================================================================
@@ -3454,6 +3459,15 @@ final class AureaModel: ObservableObject {
         refreshSelectedLayer()
     }
 
+    func selectTimelineLayer(_ layerId: Int64) {
+        select(layerId: layerId)
+        openSelectedAdjustmentEffects()
+    }
+
+    func openSelectedAdjustmentEffects() {
+        if selectedLayer?.opensAdjustmentEffects == true { openPanel(.effects) }
+    }
+
     func clearSelection() {
         if groupInnerSelection != nil { groupInnerSelection = nil }
         timelineOnlySelection = []
@@ -3905,20 +3919,23 @@ final class AureaModel: ObservableObject {
     /// Conta-gotas (0.4.5, par do `captureEyedropperBitmap` do Android): o quadro da prévia
     /// com o efeito `skipEffect` da camada `skipLayer` desligado SÓ nesta captura (o verde
     /// antes do Chroma Key). Sem efeito pedido (0 / −1) = a prévia comum. Sem desfazer.
-    func captureEyedropperFrame(_ maxDimension: UInt32, skipLayer: Int64, skipEffect: Int32) async -> (data: Data, width: UInt32, height: UInt32)? {
+    func captureEyedropperFrame(_ maxDimension: UInt32, skipLayer: Int64, skipEffect: Int32) async -> PreviewShot? {
         guard started, !Task.isCancelled else { return nil }
         let native = engine, project = projectContentGeneration, sourceURL = projectURL
-        let frame: (data: Data, width: UInt32, height: UInt32)? = await withCheckedContinuation { continuation in
+        let shot: PreviewShot? = await withCheckedContinuation { continuation in
             mediaQueue.async {
                 var width: UInt32 = 0, height: UInt32 = 0
                 let data = native.captureEyedropperFrame(maxDimension, skipLayer: skipLayer, skipEffect: skipEffect,
                                                          outWidth: &width, outHeight: &height)
-                guard let data, width > 0, height > 0 else { continuation.resume(returning: nil); return }
-                continuation.resume(returning: (data, width, height))
+                guard let data, let image = UIImage.fromRGBA(data, width: Int(width), height: Int(height)) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: PreviewShot(image: image, rgba: data, width: Int(width), height: Int(height)))
             }
         }
         guard started, !Task.isCancelled, projectContentGeneration == project, projectURL == sourceURL else { return nil }
-        return frame
+        return shot
     }
 
     /// 0.5.3 (P0-10 / R-31): o nome de arquivo seguro em Documents — barra,
@@ -5083,7 +5100,7 @@ final class AureaModel: ObservableObject {
         engine.run { $0.endUndoGroup() }
         guard id >= 0 else { toast = AureaText.t("msg_nao_foi_possivel_criar_a_camada_2", -id); return }
         showAddLayer = false
-        syncAfterEdit(); select(layerId: id, additive: false)
+        syncAfterEdit(); selectTimelineLayer(id)
         toast = AureaText.t("msg_camada_de_ajuste_adicione_efeitos_nela")
     }
 
@@ -6743,12 +6760,14 @@ final class AureaModel: ObservableObject {
                         "\(Self.exportDiagnosticStage(self.engine.exportDiagnostics())) motor=\"\(message)\"",
                         context: self.exportReportContext())
                     self.exportMessage = code == 0 ? AureaText.t("ios_export_could_not_start")
+                        : code == 2 ? AureaText.t("export_project_limit")
                         : code == 6 && self.plannedExportSeconds(options) > Self.exportMaxSeconds
                         ? AureaText.t("exp_too_long_3h")
                         : Self.exportAfterLadder(AureaEngineText.sentence(message, code: code), attempt: usedSafeMode,
                                                  progress: finalProgress)
                 } else {
-                    self.exportMessage = finalImageCode == 6 && self.plannedExportSeconds(options) > Self.exportMaxSeconds
+                    self.exportMessage = finalImageCode == 2 ? AureaText.t("export_project_limit")
+                        : finalImageCode == 6 && self.plannedExportSeconds(options) > Self.exportMaxSeconds
                         ? AureaText.t("exp_too_long_3h")
                         : finalImageCode == 6 && options.kind != .frame
                         ? AureaText.t("exp2_too_long") : AureaEngineText.sentence(nil, code: Int(finalImageCode))
@@ -7176,6 +7195,11 @@ final class AureaModel: ObservableObject {
         let timer = Timer(timeInterval: 0.35, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.started, self.exporting, !self.exportPreparing else { return }
+                func reportFailure(_ summary: String) {
+                    let stage = Self.exportDiagnosticStage(self.engine.exportDiagnostics())
+                    ProblemReport.noteExport("iOS \(UIDevice.current.systemVersion): \(summary) \(stage)",
+                        context: self.exportReportContext())
+                }
                 self.exportProgress = self.engine.exportProgress()
                 // 1.0.8: a cada ~2 s, quadro e memória na etapa do relatório de fechamento.
                 self.exportBreadcrumbTick += 1
@@ -7211,6 +7235,8 @@ final class AureaModel: ObservableObject {
                         // 0.5.3 (diagnóstico local): o degrau que travou sem concluir.
                         if !self.exportCancelled {
                             self.exportReportLog.attempt(level: self.exportSafeMode, code: 25, failure: 0, stalled: true)
+                            let total = (self.exportProgress["framesTotal"] as? NSNumber)?.intValue ?? 0
+                            reportFailure("vigia sem conclusao quadro=\(done)/\(total) seguranca=\(self.exportSafeMode) formato=\(self.exportedKind)")
                         }
                         if self.exportedKind == .video, !self.exportCancelled,
                            let url = self.pendingExportURL, let options = self.pendingExportOptions, options.hyperJob == nil {
@@ -7218,7 +7244,6 @@ final class AureaModel: ObservableObject {
                                                               tooLong: false, options: options)
                             if next != 0 {
                                 self.exportStalled = false
-                                try? FileManager.default.removeItem(at: url)
                                 self.prepareExport(url, options: options, safeMode: next & 0xFF)
                                 return
                             }
@@ -7242,17 +7267,19 @@ final class AureaModel: ObservableObject {
                     // Pausado pela ida ao segundo plano (a suspensão parou o
                     // motor): não é falha — o export continua ao voltar.
                     if result == 25, self.exportPausedForBackground { self.resumePausedExport(); return }
+                    let cancelledByWatchdog = result == 25 && self.exportWatch.cancelled && !self.exportCancelled
+                    self.exportStalled = cancelledByWatchdog
                     // 0.5.3 (diagnóstico local): o degrau que falhou no meio, com
                     // código e motivo, antes de a escada decidir o próximo.
                     if result != 0, !self.exportCancelled {
                         self.exportReportLog.attempt(level: self.exportSafeMode, code: Int32(result),
                             failure: (self.exportProgress[AureaExportFailure] as? NSNumber)?.uint32Value ?? 0,
-                            stalled: self.exportWatch.cancelled)
+                            stalled: cancelledByWatchdog)
                     }
                     // O motor guardou um checkpoint desta tentativa (o encoder
                     // caiu no meio): a MESMA tentativa continua de lá, sem descer
                     // a escada. O motor limita as repetições e exige progresso.
-                    if result != 0, self.exportedKind == .video, !self.exportCancelled, !self.exportWatch.cancelled,
+                    if result != 0, self.exportedKind == .video, !self.exportCancelled, !cancelledByWatchdog,
                        progressFlags & Self.exportFlagResumable != 0,
                        let url = self.pendingExportURL, let options = self.pendingExportOptions {
                         NSLog("AureaExport: export stopped with a checkpoint (code %ld); continuing attempt %u", result, self.exportSafeMode)
@@ -7268,7 +7295,7 @@ final class AureaModel: ObservableObject {
                        let url = self.pendingExportURL, let options = self.pendingExportOptions, options.hyperJob == nil {
                         let failure = (self.exportProgress[AureaExportFailure] as? NSNumber)?.uint32Value ?? 0
                         let next = Self.nextExportAttempt(self.exportSafeMode, code: Int32(result), failure: failure,
-                                                          stalled: self.exportWatch.cancelled, tooLong: false, options: options)
+                                                          stalled: cancelledByWatchdog, tooLong: false, options: options)
                         if next != 0 {
                             self.exportStalled = false
                             try? FileManager.default.removeItem(at: url)
@@ -7308,10 +7335,9 @@ final class AureaModel: ObservableObject {
                             // 0.5.2: a mesma linha do Android (Exporter: "falhou"), que vai junto
                             // do próximo "Relatar um problema"; antes nada no iOS a gravava.
                             if result != 25 || self.exportStalled {
-                                ProblemReport.noteExport("iOS \(UIDevice.current.systemVersion): falhou: motivo=\(failure) codigo=\(result) " +
+                                reportFailure("falhou: motivo=\(failure) codigo=\(result) " +
                                     "quadro=\(done)/\(total) seguranca=\(self.exportSafeMode) travou=\(self.exportStalled) " +
-                                    "formato=\(self.exportedKind) \(Self.exportDiagnosticStage(self.engine.exportDiagnostics())) motor=\"\(message)\"",
-                                    context: self.exportReportContext())
+                                    "formato=\(self.exportedKind) motor=\"\(message)\"")
                             }
                             // O motivo (código estável do motor) vira texto do
                             // catálogo; a frase crua do motor (português) não

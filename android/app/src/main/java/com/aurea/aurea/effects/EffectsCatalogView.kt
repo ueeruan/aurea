@@ -197,6 +197,21 @@ internal fun effectPresetName(typeId: Int, presetId: String, engineName: String)
 
 @StringRes
 private fun effectPresetLabelRes(typeId: Int, id: String): Int? {
+    if (typeId == effectTypeId("aurea.glitch.aurea_mosh")) return when (id) {
+        "aurea_mosh_balanced" -> R.string.fxp_aurea_mosh_balanced
+        "aurea_mosh_fine" -> R.string.fxp_aurea_mosh_fine
+        "aurea_mosh_heavy" -> R.string.fxp_aurea_mosh_heavy
+        "aurea_mosh_staccato" -> R.string.fxp_aurea_mosh_staccato
+        "aurea_mosh_slow" -> R.string.fxp_aurea_mosh_slow
+        else -> null
+    }
+    if (typeId == effectTypeId("aurea.stylize.pixel_galatic")) return when (id) {
+        "pixel_galatic_soft" -> R.string.fxp_pixel_galatic_soft
+        "pixel_galatic_blocks" -> R.string.fxp_pixel_galatic_blocks
+        "pixel_galatic_streaks" -> R.string.fxp_pixel_galatic_streaks
+        "pixel_galatic_grain" -> R.string.fxp_pixel_galatic_grain
+        else -> null
+    }
     if (colorParamSpecType(typeId) == effectTypeId("aurea.color.grade")) return when (id) {
         "cinema" -> R.string.look_cinema
         "warm" -> R.string.look_warm
@@ -444,6 +459,7 @@ private fun DetailPage(
     val description = effectDescription(entry.typeId, entry.category)
     val tags = remember(entry.typeId) { effectTags(entry) }
     val tool = effectToolOf(entry.typeId)
+    val canApply = LocalNullEffectScope.current?.contains(entry.typeId) != false
     // A prévia ANIMADA (extra do AUREA): só a página à vista gera; desligada por
     // "Prévias de efeitos" ou por "Remover animações" do sistema.
     val reduceMotion = rememberReduceMotion()
@@ -507,7 +523,12 @@ private fun DetailPage(
                 }
             }
             Column(Modifier.fillMaxWidth().padding(top = side * 0.75f)) {
-                if (variants) VariantList(store, entry, onAdd) else ParamList(store, entry)
+                if (!canApply) {
+                    Text(stringResource(R.string.fx_browser_null_unavailable),
+                        style = AureaType.of(12f, color = AureaColors.FxTextSecondary),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                }
+                if (variants && canApply) VariantList(store, entry, onAdd) else ParamList(store, entry)
             }
         }
         // Extras do AUREA: o seletor de cena da prévia animada e onde o efeito funciona.

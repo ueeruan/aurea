@@ -29,6 +29,8 @@ struct MaterialBall {
     Vec4 baseColor{1.0f, 1.0f, 1.0f, 1.0f};   ///< linear; o alfa vale em Blend/Mask
     f32  metallic = 0.0f;
     f32  roughness = 0.5f;
+    u32  finishProfile = 0;
+    bool authoredBaseColorTexture = false;
     f32  specular = 1.0f;                     ///< KHR_materials_specular (dielétrico)
     Vec3 emissive{0.0f, 0.0f, 0.0f};          ///< linear, já multiplicada pela força
     AlphaMode alphaMode = AlphaMode::Opaque;

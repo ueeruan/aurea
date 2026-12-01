@@ -64,4 +64,16 @@
     <string name="m3d_obj_light_hint">Menerangi dan memantulkan hanya objek ini dengan studio atau gambar HDR sendiri. Bagian lain adegan tetap sama.</string>
     <string name="m3d_obj_light_scene">Dari adegan</string>
     <string name="m3d_obj_light_intensity">Cahaya &amp; pantulan</string>
+    <string name="m3d_metal_finishes">Finis logam</string>
+    <string name="m3d_metal_hint">Pilih finis untuk seluruh objek. Pencahayaan dan lingkungan membentuk pantulannya.</string>
+    <string name="m3d_metal_aluminum">Aluminium poles</string>
+    <string name="m3d_metal_brushed_aluminum">Aluminium sikat</string>
+    <string name="m3d_metal_polished_chrome">Krom poles</string>
+    <string name="m3d_metal_stainless">Baja tahan karat sikat</string>
+    <string name="m3d_metal_copper">Tembaga poles</string>
+    <string name="m3d_metal_hammered_copper">Tembaga tempa</string>
+    <string name="m3d_metal_brass">Kuningan satin</string>
+    <string name="m3d_metal_brushed_gold">Emas sikat</string>
+    <string name="m3d_metal_titanium">Titanium</string>
+    <string name="m3d_metal_dark_steel">Baja gelap</string>
 </resources>

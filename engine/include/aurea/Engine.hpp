@@ -2027,17 +2027,17 @@ public:
     /// Clears position animation and places the layer's anchor at the composition center.
     bool reset_layer_position(u64 layerId) noexcept;
 
-    /// PAINEL 3D › MATERIAL do modelo importado (EngineModelPanel.cpp): um
+    /// PAINEL 3D › MATERIAL do objeto 3D (EngineModelPanel.cpp): um
     /// visual para o modelo INTEIRO sobre o caminho de ajuste de material
     /// (MaterialOverride: cor, opacidade, metal, rugosidade). 0 Original (os
     /// materiais do arquivo: tira os ajustes), 1 Plástico, 2 Fosco, 3 Metal,
-    /// 4 Cromo, 5 Ouro, 6 Vidro, 7 Neon (v76: corpo escuro e emissão ciano).
+    /// 4 Cromo, 5 Ouro, 6 Vidro, 7 Neon. 8..17: metais físicos da biblioteca.
     /// Valor com keyframe vira o keyframe no cabeçote (a regra dos
     /// deslizantes); as texturas trocadas ficam. Um passo de desfazer.
-    static constexpr u32 kModelMaterialPresets = 8;
+    static constexpr u32 kModelMaterialPresets = 18;
     bool apply_model_material_preset(u64 layerId, u32 preset) noexcept;
     /// O visual que o modelo mostra agora (todos os materiais batem com ele),
-    /// ou −1 (ajustado à mão / não é modelo importado).
+    /// ou −1 (ajustado à mão / não é objeto 3D).
     [[nodiscard]] i32 model_material_preset(u64 layerId) noexcept;
     /// A bola do visual `preset` NESTE modelo (o 1º material, com a textura
     /// dele). Como material_preview: pode ser chamada fora da thread principal.
@@ -3067,7 +3067,7 @@ public:
     /// modelo 3D centrada. Devolve a layer.
     [[nodiscard]] Result<u64> add_text3d(const scene3d::Text3DSpec& spec) noexcept;
     /// Troca texto/profundidade/cor/alinhamento (a malha é gerada de novo; desfazível).
-    Status set_text3d(u64 layerId, const scene3d::Text3DSpec& spec) noexcept;
+    Status set_text3d(u64 layerId, const scene3d::Text3DSpec& spec, bool resetMetalFinish = false) noexcept;
     Status set_text3d_texture(u64 layerId, const std::string& path) noexcept;
     /// Receita do texto 3D da camada (falso = não é texto 3D).
     bool query_text3d(u64 layerId, scene3d::Text3DSpec& out) noexcept;
@@ -3443,7 +3443,7 @@ private:
     /// Acquire BEFORE modelMutex_; slow imports must not overlap their peaks.
     std::recursive_mutex sourceImportMutex_;
     Status ensure_text3d_layout(Layer& layer) noexcept; // modelMutex_ held; caller owns undo.
-    Status set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec) noexcept;
+    Status set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, bool resetMetalFinish) noexcept;
     Result<u64> replace_layer_image_impl(u64 layerId, const u8* rgba, u32 width, u32 height, const char* name,
                                          const char* sourcePath, u8 orientation, usize rowBytes, ImagePixels* owned) noexcept;
     void fit_sequence_locked(Composition& comp) noexcept;
@@ -4407,10 +4407,12 @@ private:
     [[nodiscard]] Status prepare_export_resources(ExportContext& ctx) noexcept;
     /// `sourceGraceNs`: quanto esperar as fontes da sessão saírem (1 = só consulta).
     void release_offline_export(ExportContext& ctx, bool retainReadbacks = false, u64 sourceGraceNs = 1) noexcept;
-    [[nodiscard]] Status render_export_frame(FrameIndex t, const OffscreenTarget& target, u64& gpuFrame) noexcept;
+    [[nodiscard]] Status render_export_frame(FrameIndex t, const OffscreenTarget& target, u64& gpuFrame,
+                                             bool earlierFrameInFlight = false) noexcept;
     [[nodiscard]] Status wait_export_gpu(u64 gpuFrame) noexcept; // renderMutex_ held by caller
-    [[nodiscard]] Status wait_export_gpu_work(ExportContext& ctx) noexcept; // renderMutex_ held by caller
-    [[nodiscard]] Status trim_export_resources(ExportContext& ctx, u8 stage, u32 frame) noexcept;
+    [[nodiscard]] Status wait_export_gpu_work(ExportContext& ctx, bool replayPendingFrames = false) noexcept; // renderMutex_ held
+    [[nodiscard]] Status trim_export_resources(ExportContext& ctx, u8 stage, u32 frame,
+                                               bool replayPendingFrames = false) noexcept;
     /// O contexto vem explícito: um worker abandonado (ExportWatchdog.hpp) que
     /// volte depois nunca pode tocar no export SEGUINTE por `exportCtx_`.
     [[nodiscard]] Status write_export_audio(ExportContext& ctx, i64 untilSample) noexcept;

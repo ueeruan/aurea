@@ -133,8 +133,8 @@ android {
         // duas — trocar de piso é consequência da arquitetura nova.
         minSdk = 26
         targetSdk = 36
-        versionCode = 2237
-        versionName = "1.1.1"
+        versionCode = 2238
+        versionName = "1.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -392,7 +392,7 @@ val stageOssLicenses = tasks.register<Sync>("stageOssLicenses") {
 android.sourceSets.getByName("main").assets.srcDir(ossLicenseAssets.get().asFile)
 val pluginGuideAssets = layout.buildDirectory.dir("generated/assets/plugin-guide")
 val pluginGuideSource = rootProject.file("../docs/plugins")
-val pluginGuideArchive = layout.buildDirectory.file("generated/plugin-guide/Aurea-Plugin-3.1.zip")
+val pluginGuideArchive = layout.buildDirectory.file("generated/plugin-guide/Aurea-Plugin-3.2.zip")
 val buildPluginGuideArchive = tasks.register<Exec>("buildPluginGuideArchive") {
     inputs.files(fileTree(pluginGuideSource) {
         include("*.md", "tools/*.py", "examples/**")

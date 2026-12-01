@@ -290,6 +290,8 @@ public:
     void draw_indexed(u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset,
                       u32 firstInstance) noexcept override;
     void dispatch(u32 x, u32 y, u32 z) noexcept override;
+    void storage_barrier() noexcept override;
+    [[nodiscard]] Status copy_buffer(BufferHandle src, BufferHandle dst, u64 bytes) noexcept override;
     void copy_texture(TextureHandle src, TextureHandle dst) noexcept override;
     void copy_texture_to_buffer(TextureHandle src, BufferHandle dst) noexcept override;
     void begin_timer(const char* label) noexcept override;

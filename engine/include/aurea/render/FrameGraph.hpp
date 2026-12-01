@@ -116,6 +116,7 @@ public:
 
     void begin_frame(GPUBackend& backend, u64 frameNumber) noexcept;
     [[nodiscard]] TextureHandle acquire(const TextureDesc& desc) noexcept;
+    [[nodiscard]] Result<TextureHandle> acquire_checked(const TextureDesc& desc) noexcept;
     void release(TextureHandle texture) noexcept;
     /// Quarantine an aborted submission's persistent target. The handle never
     /// returns to the free pool; native destruction waits for GPU completion.

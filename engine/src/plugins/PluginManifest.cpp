@@ -575,6 +575,111 @@ bool read_passes(const Value& root, Manifest& m, Reader& r) {
     return true;
 }
 
+bool read_compute_uint(const Value& field, u32 minimum, u32 maximum, u32& out) {
+    if (!field.is_number() || !std::isfinite(field.number) || field.number < minimum ||
+        field.number > maximum || std::floor(field.number) != field.number) return false;
+    out = static_cast<u32>(field.number);
+    return true;
+}
+
+bool read_compute_mask(const Value* names, const ComputeDecl& compute, u32& mask) {
+    if (!names) {
+        mask = (1u << compute.buffers.size()) - 1u;
+        return true;
+    }
+    if (!names->is_array() || names->array.size() > compute.buffers.size()) return false;
+    for (const Value& name : names->array) {
+        if (!name.is_string()) return false;
+        const auto match = std::find_if(compute.buffers.begin(), compute.buffers.end(),
+            [&](const ComputeBufferDecl& buffer) { return buffer.name == name.string; });
+        if (match == compute.buffers.end()) return false;
+        const u32 bit = 1u << static_cast<u32>(match - compute.buffers.begin());
+        if (mask & bit) return false;
+        mask |= bit;
+    }
+    return true;
+}
+
+bool read_compute(const Value& root, Manifest& m, Reader& r) {
+    const Value* node = root.get("compute");
+    const Value* buffers = root.get("buffers");
+    if (!node || !node->is_object()) return r.fail("plugin.json: \"compute\" deve ser um objeto");
+    if (!buffers || !buffers->is_array() || buffers->array.empty() || buffers->array.size() > kMaxComputeBuffers)
+        return r.fail("plugin.json: \"buffers\" precisa de 1 a " + std::to_string(kMaxComputeBuffers) + " buffers");
+    if (compute_param_slots(m) > kMaxComputeUniformParams)
+        return r.fail("plugin.json: compute aceita ate " + std::to_string(kMaxComputeUniformParams) + " parametros numericos");
+    ComputeDecl& compute = m.compute;
+    constexpr u32 kMaxElements = kMaxComputeStorageBytes / kComputeElementBytes;
+    for (const Value& entry : buffers->array) {
+        if (!entry.is_object()) return r.fail("plugin.json: cada buffer deve ser um objeto");
+        const Value* name = entry.get("name"), *type = entry.get("type"), *count = entry.get("count");
+        if (!name || !name->is_string() || !valid_shader_identifier(name->string))
+            return r.fail("plugin.json: \"buffers.name\" deve ser um identificador valido");
+        for (const ComputeBufferDecl& other : compute.buffers)
+            if (other.name == name->string) return r.fail("plugin.json: buffer repetido \"" + name->string + "\"");
+        if (!type || !type->is_string() || (type->string != "vec4" && type->string != "uvec4"))
+            return r.fail("plugin.json: \"buffers.type\" deve ser \"vec4\" ou \"uvec4\"");
+        ComputeBufferDecl buffer;
+        buffer.name = name->string;
+        buffer.type = type->string == "vec4" ? ComputeBufferType::Vec4 : ComputeBufferType::Uvec4;
+        if (!count || !read_compute_uint(*count, 1, kMaxElements - compute.storageElements, buffer.count))
+            return r.fail("plugin.json: \"buffers.count\" invalido ou buffers ultrapassam 4 MiB");
+        buffer.offset = compute.storageElements;
+        compute.storageElements += buffer.count;
+        compute.dispatchElements = std::max(compute.dispatchElements, buffer.count);
+        compute.buffers.push_back(std::move(buffer));
+    }
+    if (const Value* dt = node->get("fixedTimestep")) {
+        if (!dt->is_number() || !std::isfinite(dt->number) || dt->number < 1.0 / 240.0 ||
+            dt->number > static_cast<f64>(1.0f / 12.0f))
+            return r.fail("plugin.json: \"compute.fixedTimestep\" deve estar entre 1/240 e 1/12 segundo");
+        compute.fixedTimestep = static_cast<f32>(dt->number);
+    }
+    if (const Value* steps = node->get("stepsPerFrame");
+        steps && !read_compute_uint(*steps, 1, kMaxComputeStepsPerFrame, compute.stepsPerFrame))
+        return r.fail("plugin.json: \"compute.stepsPerFrame\" deve ser um inteiro de 1 a " + std::to_string(kMaxComputeStepsPerFrame));
+    if (const Value* interval = node->get("checkpointInterval");
+        interval && !read_compute_uint(*interval, 1, kMaxComputeCheckpointInterval, compute.checkpointInterval))
+        return r.fail("plugin.json: \"compute.checkpointInterval\" deve ser um inteiro de 1 a " + std::to_string(kMaxComputeCheckpointInterval));
+    if (const Value* reset = node->get("resetOnParameterChange")) {
+        if (reset->type != Value::Type::Bool)
+            return r.fail("plugin.json: \"compute.resetOnParameterChange\" deve ser true ou false");
+        compute.resetOnParameterChange = reset->boolean;
+    }
+    const Value* passes = node->get("passes");
+    if (!passes || !passes->is_array() || passes->array.empty() || passes->array.size() > kMaxComputePasses)
+        return r.fail("plugin.json: \"compute.passes\" precisa de 1 a " + std::to_string(kMaxComputePasses) + " passes");
+    u64 invocations = 0;
+    for (const Value& entry : passes->array) {
+        const std::string where = "plugin.json: compute.passes[" + std::to_string(compute.passes.size()) + "]";
+        if (!entry.is_object()) return r.fail(where + " deve ser um objeto");
+        const Value* shader = entry.get("shader");
+        if (!shader || !shader->is_string() || !shader->string.ends_with(".comp") || shader->string.size() < 6 ||
+            shader->string.front() == '/' || shader->string.find("..") != std::string::npos ||
+            shader->string.find_first_of("\\:") != std::string::npos || shader->string.find('\0') != std::string::npos)
+            return r.fail(where + ": \"shader\" deve indicar um arquivo .comp dentro do pacote");
+        ComputePassDecl pass;
+        pass.shader = shader->string;
+        if (const Value* group = entry.get("workgroupSize");
+            group && (!read_compute_uint(*group, 32, 128, pass.workgroupSize) || (pass.workgroupSize & (pass.workgroupSize - 1u))))
+            return r.fail(where + ": \"workgroupSize\" aceita 32, 64 ou 128");
+        pass.elements = compute.dispatchElements;
+        if (const Value* elements = entry.get("elements");
+            elements && !read_compute_uint(*elements, 1, compute.dispatchElements, pass.elements))
+            return r.fail(where + ": \"elements\" deve caber no maior buffer");
+        if (!read_compute_mask(entry.get("reads"), compute, pass.readerMask))
+            return r.fail(where + ": \"reads\" deve listar buffers declarados, sem repetir");
+        if (!read_compute_mask(entry.get("writes"), compute, pass.writerMask) || !pass.writerMask)
+            return r.fail(where + ": \"writes\" deve listar pelo menos um buffer declarado, sem repetir");
+        invocations += ((compute.dispatchElements + pass.workgroupSize - 1u) / pass.workgroupSize) * pass.workgroupSize;
+        compute.passes.push_back(std::move(pass));
+    }
+    constexpr u64 kMaxComputeFrameInvocations = 2u << 20;
+    if (invocations * compute.stepsPerFrame > kMaxComputeFrameInvocations)
+        return r.fail("plugin.json: compute ultrapassa o limite de 2097152 invocacoes por quadro");
+    return true;
+}
+
 bool read_stack(const Value& root, Manifest& m, Reader& r) {
     const Value* stack = root.get("stack");
     if (!stack || !stack->is_array() || stack->array.empty())
@@ -637,13 +742,14 @@ bool parse_manifest(std::string_view text, Manifest& m, std::string& error) {
     if (!root.is_object()) return r.fail("plugin.json invalido: a raiz deve ser um objeto");
 
     const Value* format = root.get("aureaPlugin");
-    if (!format || !format->is_number()) return r.fail("plugin.json: falta \"aureaPlugin\": 1, 2, 3 ou 3.1 (versao do formato)");
+    if (!format || !format->is_number()) return r.fail("plugin.json: falta \"aureaPlugin\": 1, 2, 3, 3.1 ou 3.2 (versao do formato)");
     const f64 fmt = format->number;
     // 0.3.4 plugins: o formato 2 traz interface, script e permissões.
-    if (fmt != kFormatVersion && fmt != kFormatVersionV2 && fmt != kFormatVersionV3 && fmt != 3.1)
-        return r.fail("plugin.json: \"aureaPlugin\" nao suportado (formatos 1, 2, 3 e 3.1)");
+    if (fmt != kFormatVersion && fmt != kFormatVersionV2 && fmt != kFormatVersionV3 && fmt != 3.1 && fmt != kFormatVersionV32)
+        return r.fail("plugin.json: \"aureaPlugin\" nao suportado (versoes 1, 2 e 3, incluindo 3.1 e 3.2)");
     m.format = static_cast<u32>(fmt);
-    m.v31 = fmt == 3.1;
+    m.v31 = fmt >= 3.1;
+    m.v32 = fmt == kFormatVersionV32;
 
     const Value* id = root.get("id");
     if (!id || !id->is_string()) return r.fail("plugin.json: falta \"id\"");
@@ -667,8 +773,10 @@ bool parse_manifest(std::string_view text, Manifest& m, std::string& error) {
     }
     const Value* kind = root.get("kind");
     if (!kind || !kind->is_string()
-        || (kind->string != "shader" && kind->string != "shader3d" && kind->string != "stack" && kind->string != "panel" && kind->string != "audio"))
-        return r.fail("plugin.json: \"kind\" deve ser \"shader\", \"shader3d\", \"stack\" ou \"panel\"");
+        || (kind->string != "shader" && kind->string != "shader3d" && kind->string != "stack" && kind->string != "panel" && kind->string != "audio" && kind->string != "compute"))
+        return r.fail("plugin.json: \"kind\" deve ser \"shader\", \"shader3d\", \"stack\", \"panel\", \"audio\" ou \"compute\"");
+    if (kind->string == "compute" && !m.v32)
+        return r.fail("plugin.json: \"kind\": \"compute\" exige o formato 3.2");
     if (kind->string == "panel" && m.format < kFormatVersionV2)
         return r.fail("plugin.json: \"kind\": \"panel\" pede \"aureaPlugin\": 2");
     m.kind = kind->string == "audio" ? Kind::Audio : kind->string == "stack" ? Kind::Stack : kind->string == "panel" ? Kind::Panel : Kind::Shader;
@@ -744,6 +852,11 @@ bool parse_manifest(std::string_view text, Manifest& m, std::string& error) {
                           + "; curva ocupa " + std::to_string(kCurveSlots) + " e degrade " + std::to_string(kGradientSlots) + ")");
     }
     if (m.kind == Kind::Shader && !read_passes(root, m, r)) return false;
+    if (kind->string == "compute" || root.get("compute") || root.get("buffers")) {
+        if (!m.v32 || m.kind != Kind::Shader)
+            return r.fail("plugin.json: compute exige um shader do formato 3.2");
+        if (!read_compute(root, m, r)) return false;
+    }
     for (const PassDecl& pass : m.passes) {
         if (pass.inputs.size() + m.textures.size() + extra_samplers(m) > kMaxPassInputs)
             return r.fail("plugin.json: entradas + texturas + camadas + historico + audio"
@@ -771,6 +884,34 @@ void write_text(json::Writer& w, const LocalizedText& t) {
     w.begin_object();
     for (const auto& [lang, text] : t) w.key(lang).value(text);
     w.end_object();
+}
+
+void write_compute(json::Writer& w, const ComputeDecl& compute) {
+    w.key("buffers").begin_array();
+    for (const ComputeBufferDecl& buffer : compute.buffers) {
+        w.begin_object().key("name").value(buffer.name);
+        w.key("type").value(buffer.type == ComputeBufferType::Vec4 ? "vec4" : "uvec4");
+        w.key("count").value(buffer.count).end_object();
+    }
+    w.end_array().key("compute").begin_object();
+    if (compute.fixedTimestep > 0.0f) w.key("fixedTimestep").value(compute.fixedTimestep);
+    w.key("stepsPerFrame").value(compute.stepsPerFrame);
+    w.key("checkpointInterval").value(compute.checkpointInterval);
+    w.key("resetOnParameterChange").value(compute.resetOnParameterChange);
+    w.key("passes").begin_array();
+    for (const ComputePassDecl& pass : compute.passes) {
+        w.begin_object().key("shader").value(pass.shader);
+        w.key("elements").value(pass.elements);
+        w.key("workgroupSize").value(pass.workgroupSize);
+        for (const auto& [key, mask] : {std::pair{"reads", pass.readerMask}, std::pair{"writes", pass.writerMask}}) {
+            w.key(key).begin_array();
+            for (usize i = 0; i < compute.buffers.size(); ++i)
+                if (mask & (1u << i)) w.value(compute.buffers[i].name);
+            w.end_array();
+        }
+        w.end_object();
+    }
+    w.end_array().end_object();
 }
 
 void write_param(json::Writer& w, const ParamDecl& p, const Manifest& m) {
@@ -827,7 +968,8 @@ void write_param(json::Writer& w, const ParamDecl& p, const Manifest& m) {
 std::string manifest_json(const Manifest& m) {
     json::Writer w;
     w.begin_object();
-    if (m.v31) w.key("aureaPlugin").value(3.1);
+    if (m.v32) w.key("aureaPlugin").value(kFormatVersionV32);
+    else if (m.v31) w.key("aureaPlugin").value(3.1);
     else w.key("aureaPlugin").value(m.format);
     if (m.textureParameters) w.key("parameterStorage").value("texture");
     if (m.sceneDepth != SceneDepthResolution::None)
@@ -839,7 +981,7 @@ std::string manifest_json(const Manifest& m) {
     write_text(w, m.name);
     if (!m.description.empty()) { w.key("description"); write_text(w, m.description); }
     if (!m.category.empty()) w.key("category").value(m.category);
-    w.key("kind").value(m.scene3d ? "shader3d" : kind_name(m.kind));
+    w.key("kind").value(m.scene3d ? "shader3d" : m.compute.enabled() ? "compute" : kind_name(m.kind));
     w.key("params").begin_array();
     for (const ParamDecl& p : m.params) write_param(w, p, m);
     w.end_array();
@@ -866,6 +1008,7 @@ std::string manifest_json(const Manifest& m) {
         w.end_array();
     }
     if (m.kind == Kind::Shader) {
+        if (m.compute.enabled()) write_compute(w, m.compute);
         if (m.history || m.audio) {
             w.key("uses").begin_array();
             if (m.history) w.value("history");

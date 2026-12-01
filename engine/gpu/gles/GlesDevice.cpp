@@ -61,7 +61,18 @@ Status Backend::initialize(const BackendConfig& settings) noexcept {
     d.caps.minUniformBufferOffsetAlignment = std::max(16u, integer(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT));
     d.caps.maxComputeWorkGroupInvocations = integer(GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS);
     d.caps.maxComputeSharedMemoryBytes = integer(GL_MAX_COMPUTE_SHARED_MEMORY_SIZE);
-    for (u32 i = 0; i < 3; ++i) { GLint value = 0; glGetIntegeri_v(GL_MAX_COMPUTE_WORK_GROUP_SIZE, i, &value); d.caps.maxComputeWorkGroupSize[i] = value; }
+    for (u32 i = 0; i < 3; ++i) {
+        GLint size = 0, count = 0;
+        glGetIntegeri_v(GL_MAX_COMPUTE_WORK_GROUP_SIZE, i, &size);
+        glGetIntegeri_v(GL_MAX_COMPUTE_WORK_GROUP_COUNT, i, &count);
+        d.caps.maxComputeWorkGroupSize[i] = static_cast<u32>(std::max(0, size));
+        d.caps.maxComputeWorkGroupCount[i] = static_cast<u32>(std::max(0, count));
+    }
+    GLint64 storageRange = 0;
+    glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &storageRange);
+    d.caps.maxStorageBufferRange = static_cast<u64>(std::max<GLint64>(0, storageRange));
+    d.caps.maxComputeStorageBuffers = integer(GL_MAX_COMPUTE_SHADER_STORAGE_BLOCKS);
+    d.caps.maxFragmentStorageBuffers = integer(GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS);
     d.caps.maxPerStageSampledImages = integer(GL_MAX_TEXTURE_IMAGE_UNITS);
     d.caps.maxPerStageStorageImages = integer(GL_MAX_COMPUTE_IMAGE_UNIFORMS);
     d.caps.maxColorAttachments = integer(GL_MAX_COLOR_ATTACHMENTS);

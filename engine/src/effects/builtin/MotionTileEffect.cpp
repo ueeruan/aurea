@@ -683,6 +683,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     // Rig 2D de rosto (Distorcer): parâmetros de rosto sem IA. No fim.
     builtin::register_face_rig_effect(registry);
     builtin::register_face_rig_part_effect(registry);
+    builtin::register_aurea_mosh_effect(registry);
+    builtin::register_pixel_galatic_effect(registry);
 }
 
 } // namespace aurea

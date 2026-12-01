@@ -665,6 +665,25 @@ AUREA_TEST(FrameGraph, PoolDestroysTexturesLeftIdle) {
     AUREA_CHECK_EQ(pool.stats().alive, static_cast<u32>(0));
 }
 
+AUREA_TEST(FrameGraph, TextureAllocationPreservesBackendError) {
+    for (const auto expected : {Errc::UnsupportedFormat, Errc::DeviceLost, Errc::OutOfDeviceMemory}) {
+        MockBackend backend;
+        backend.beforeCreateTexture = [expected](const TextureDesc&) -> Status {
+            return {expected, "injected GPU texture allocation failure"};
+        };
+        TransientTexturePool pool;
+        pool.begin_frame(backend, 1);
+        FrameGraph graph;
+        const auto output = graph.create_texture("output", rt());
+        graph.add_raster_pass("output", PassStage::Composite, output, LoadOp::Clear, {}, [](PassContext&) {});
+        graph.set_output(output, ResourceState::ShaderRead);
+        const Status failed = graph.compile(pool);
+        AUREA_CHECK_EQ(failed.code(), expected);
+        AUREA_CHECK(failed.detail() == "injected GPU texture allocation failure");
+        AUREA_CHECK_EQ(pool.stats().inUse, 0u);
+    }
+}
+
 AUREA_TEST(FrameGraph, PoolBudgetRetiresOldResolutionsWithoutBreakingCurrentPasses) {
     MockBackend backend;
     TransientTexturePool pool;
@@ -3030,6 +3049,36 @@ AUREA_TEST(MotionBlur, SmallMovingLayersUseSmallAccumulatorsWithoutDroppingSampl
         std::printf("    crop 1080p/den%u: %llu -> %llu transient bytes, 64 samples\n",den,
             static_cast<unsigned long long>(fullBytes),static_cast<unsigned long long>(croppedBytes));
     }
+}
+
+AUREA_TEST(MotionBlur, TransformOnlyBlurBatchesEveryShutterSample) {
+    RenderFixture f;
+    auto* layer = f.comp->layer(f.solid("moving layer", Vec4{.3f,.6f,.9f,.5f}));
+    layer->motionBlur = true;
+    auto& x = layer->tracks.get_or_create(TrackProperty::PositionX);
+    x.set(FrameIndex{0}, 100); x.set(FrameIndex{60}, 1700);
+    auto& blur = f.comp->motion_blur();
+    blur.enabled = true;
+    blur.samples = blur.adaptiveLimit = 64;
+    FrameSnapshot snapshot;
+    RenderSettings settings;
+    settings.finalQuality = true;
+    f.renderer.prepare(*f.comp, f.project, FrameIndex{30}, nullptr, nullptr, nullptr,
+                       settings, 1, 0, DecodeMode::Still, 1, snapshot);
+    AUREA_CHECK_EQ(snapshot.layers[0].blurMatrices.size(), 64u);
+    auto draws = [&] {
+        FrameStats stats; RenderTimings timings;
+        f.backend.events.clear();
+        AUREA_CHECK(f.renderer.render(snapshot, settings, nullptr, stats, timings).ok());
+        AUREA_CHECK(!f.renderer.take_incomplete());
+        return std::count_if(f.backend.events.begin(), f.backend.events.end(), [](const auto& event) {
+            return event.kind == MockBackend::Event::Draw;
+        });
+    };
+    const auto batched = draws();
+    f.renderer.shaders().set_test_failing_shader(ShaderId::composite_layer_motion_vert);
+    const auto reference = draws();
+    AUREA_CHECK_EQ(reference - batched, 62);
 }
 
 AUREA_TEST(MotionBlur, MissingIntegrationPipelineCannotCompleteASharpExportFrame) {

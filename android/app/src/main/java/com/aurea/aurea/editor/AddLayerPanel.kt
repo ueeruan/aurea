@@ -564,7 +564,8 @@ private fun ElementGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
                 close(); store.addAurora()
             },
             ObjectCell(stringResource(R.string.editor_camada_ajuste), "add.element.adjust", glyph = CupertinoGlyph.WandStars) {
-                close(); store.addAdjustmentLayer()
+                close()
+                store.addAdjustmentLayer()?.let { openAdjustmentEffects(store, ui, it) }
             },
             ObjectCell(stringResource(R.string.scene_flare3d), "add.element.flare", glyph = CupertinoGlyph.Sparkles, tint = ShellColors.Text3D) {
                 store.addLight(EditorStore.LIGHT_FLARE); close()

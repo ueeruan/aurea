@@ -17,7 +17,7 @@ Este documento é a referência completa para quem cria plugins: o formato do
 pacote, cada campo do `plugin.json`, cada símbolo que o shader recebe, os limites,
 como testar e empacotar, e o que fazer quando a instalação recusa.
 
-- [1. Os dois tipos de plugin](#1-os-dois-tipos-de-plugin)
+- [1. Tipos de plugin](#1-tipos-de-plugin)
 - [2. O pacote `.aureaplugin`](#2-o-pacote-aureaplugin)
 - [3. Referência do `plugin.json`](#3-referência-do-pluginjson)
 - [4. A interface do shader](#4-a-interface-do-shader)
@@ -32,6 +32,7 @@ como testar e empacotar, e o que fazer quando a instalação recusa.
 - [13. Licenças](#13-licenças)
 - [14. Painéis, scripts e APIs (formato 2, 0.3.4)](#14-painéis-scripts-e-apis-formato-2-034)
 - [15. Formato 3 (Plugin V3)](#15-formato-3-plugin-v3)
+- [16. Simulação na GPU (formato 3.2)](#16-simulação-na-gpu-formato-32)
 
 Exemplos prontos em [`examples/`](examples/):
 
@@ -46,12 +47,13 @@ Exemplos prontos em [`examples/`](examples/):
 | `weather-text/` → `weather-text.aureaplugin` | panel + script (0.3.4) | **Clima na tela**: `fetch` numa API pública declarada (Open-Meteo) e cria um texto |
 | `v3-showcase/` → `v3-showcase.aureaplugin` | shader + script (formato 3) | curva, degradê, outra camada, histórico, som, `frameScript`, abas e seções, item no Adicionar |
 | `depth-haze/` → `depth-haze.aureaplugin` | shader3d (formato 3.1) | neblina em uma camada de ajuste, com profundidade da cena em meia resolução |
+| `compute-sparks/` → `compute-sparks.aureaplugin` | compute (formato 3.2) | 32 faíscas com posições e velocidades mantidas na GPU |
 
 O ZIP do Guia de Plugins contém as fontes e pacotes prontos dos exemplos.
 
 ---
 
-## 1. Os dois tipos de plugin
+## 1. Tipos de plugin
 
 **`"kind": "shader"`** — você escreve o efeito em **GLSL 4.50**: uma função
 `vec4 aurea_main(vec2 uv)` que devolve a cor de cada pixel. O plugin pode ter de
@@ -71,6 +73,9 @@ próprios.
 a câmera da composição e até 8 camadas ligadas (nulo 3D, câmera, luz). Serve
 para efeitos que vivem no espaço 3D e acompanham a câmera. Veja
 [Plugins 3D](#plugins-3d-kind-shader3d-031) na seção 4.
+
+**`"kind": "compute"`** (formato 3.2) — atualiza dados em buffers da GPU e
+desenha a simulação em passes de fragmento. Veja [a seção 16](#16-simulação-na-gpu-formato-32).
 
 ## 2. O pacote `.aureaplugin`
 
@@ -125,14 +130,14 @@ Texto em UTF-8. Exemplo completo (o do `rgb-wave`):
 
 | Campo | Tipo | Obrigatório | Descrição |
 | --- | --- | --- | --- |
-| `aureaPlugin` | número | sim | Versão do formato. Valores aceitos: **`1`**, **`2`**, **`3`** e **`3.1`**. |
+| `aureaPlugin` | número | sim | Versões aceitas **`1`**, **`2`**, **`3`**, **`3.1`** e **`3.2`**. |
 | `id` | texto | sim | Identidade única, em domínio reverso: 3 a 64 caracteres `a-z 0-9 . _ -`, sem começar/terminar em `.` e sem `..`. Ex.: `com.estudio.brilho`. A chave do efeito no projeto é `plugin.<id>` — **nunca mude o id** de um plugin publicado. |
 | `version` | texto | sim | `x.y.z` (cada parte 0..99999). Reinstalar o mesmo `id` com versão **igual ou mais nova** substitui; mais velha é recusada. |
 | `author` | texto | não | Autor (até 128). |
 | `name` | texto ou idiomas | sim | Nome no catálogo (até 64). |
 | `description` | texto ou idiomas | não | Descrição (até 512). |
 | `category` | texto | não | Subcategoria mostrada dentro de **Plugins** (até 32). |
-| `kind` | `"shader"`, `"shader3d"` ou `"stack"` | sim | O tipo (seção 1). `shader3d` (0.3.1) é um `shader` que também recebe a câmera da cena e as camadas ligadas (seção 4, "Plugins 3D"). |
+| `kind` | texto | sim | `shader`, `shader3d`, `stack`, `panel`, `audio` ou `compute`. |
 | `params` | lista | não | Declarações de parâmetros. O limite depende do tipo de efeito e do armazenamento. |
 | `parameterStorage` | `"uniform"` ou `"texture"` | não | Em `shader` e `shader3d` do formato 3.1. O padrão é `"uniform"`. |
 | `presets` | lista | não | Até 64 presets declarados no manifesto de um efeito 3.1. |
@@ -355,9 +360,10 @@ O motor junta três trechos e compila como GLSL 4.50 com a semântica do Vulkan:
 ### Tempo e animação
 
 `aurea.time.x` anda com o playback e é o mesmo no preview, no scrubbing e no
-export (sem relógio de parede). Animações devem depender só do tempo e dos
-parâmetros — nada de estado entre quadros. Os parâmetros recebem keyframes e
-expressões no painel como os de qualquer efeito.
+export (sem relógio de parede). Os passes de fragmento animam com o tempo e os
+parâmetros, e podem ler a imagem anterior quando declaram `history`.
+Para manter dados próprios entre quadros, use [simulação na GPU](#16-simulação-na-gpu-formato-32).
+Os parâmetros recebem keyframes e expressões no painel como os de qualquer efeito.
 
 ### Vários passes
 
@@ -718,7 +724,7 @@ Mensagens exatas da instalação (`<...>` = valor do seu pacote):
 | `pacote maior que 512 MB` | Tire arquivos que o plugin não usa. |
 | `plugin.json ausente no pacote` / `plugin.json ausente ou ilegivel no pacote` | O `plugin.json` tem de estar na raiz do ZIP (ou numa única subpasta). |
 | `plugin.json invalido: <detalhe>` | JSON malformado (vírgula sobrando, aspas). |
-| `plugin.json: falta "aureaPlugin": 1, 2, 3 ou 3.1 (versao do formato)` / `plugin.json: "aureaPlugin" nao suportado (formatos 1, 2, 3 e 3.1)` | Declare a versão numérica exigida pelos recursos do plugin. |
+| Versão de formato ausente ou incompatível | Declare o número em `aureaPlugin` e use uma versão do app compatível com o formato. |
 | `plugin.json: "id" invalido "<id>": use 3 a 64 caracteres a-z, 0-9, '.', '_' ou '-' (ex.: com.estudio.brilho)` | Só minúsculas; sem espaço. |
 | `plugin.json: "version" deve ser "x.y.z" (ex.: "1.0.0")` | — |
 | `plugin.json: "kind" deve ser "shader", "shader3d" ou "stack"` | — |
@@ -1353,3 +1359,87 @@ usa `query_effect_gradient` e `set_effect_gradient`.
   instala. Exige chave e serviço da loja.
 - **Tempo de GPU por quadro:** não é medido em celular. Há o teste de renderização
   na instalação e o orçamento do `frameScript`.
+
+## 16. Simulação na GPU (formato 3.2)
+
+Um passe de computação atualiza o estado da simulação. O passe de fragmento lê
+esse resultado para desenhar o quadro. Cada instância do efeito tem seus próprios
+buffers, preenchidos com zero antes do primeiro passo.
+
+### Manifesto
+
+Use `"aureaPlugin": 3.2` e `"kind": "compute"`. Declare o tipo e a quantidade
+de elementos de cada buffer e descreva a ordem de execução em `compute.passes`.
+A lista `passes` do topo continua sendo a lista dos shaders de desenho.
+Os campos `buffers` e `compute` também funcionam com `kind: "shader"`
+ou `kind: "shader3d"` de formato 3.2.
+
+```json
+{
+  "aureaPlugin": 3.2,
+  "id": "com.aurea.examples.computesparks",
+  "version": "1.0.0",
+  "name": "Faíscas simuladas",
+  "kind": "compute",
+  "params": [{ "id": "speed", "type": "float", "default": 1, "min": 0.2, "max": 2 }],
+  "buffers": [{ "name": "sparks", "type": "vec4", "count": 32 }],
+  "compute": {
+    "passes": [
+      { "shader": "advance.comp", "workgroupSize": 32, "elements": 32,
+        "reads": ["sparks"], "writes": ["sparks"] }
+    ],
+    "stepsPerFrame": 2,
+    "checkpointInterval": 30,
+    "resetOnParameterChange": false
+  },
+  "passes": [{ "shader": "draw.frag" }]
+}
+```
+
+- Cada buffer tem um nome GLSL e elementos `vec4` ou `uvec4` de 16 bytes.
+  Declare até 8 buffers com 4 MiB no total por estado. A simulação mantém dois
+  estados de trabalho na GPU para escrever um enquanto lê o outro.
+- Cada simulação tem de 1 a 4 passes. `workgroupSize` aceita 32, 64 ou 128
+  índices por grupo e usa 64 por padrão. `elements` define quantos índices
+  executam o código do autor e usa o tamanho do maior buffer por padrão.
+- `reads` e `writes` listam os buffers acessados. Ao omitir uma lista, o passe
+  tem acesso a todos os buffers para aquela operação. `writes` exige ao menos um.
+- `stepsPerFrame` aceita de 1 a 4 subpassos. O padrão é 1. `fixedTimestep` aceita
+  uma duração de 1/240 a 1/12 segundo. Sem esse campo, o motor divide a duração
+  do quadro pelos subpassos. Os despachos somados devem caber em 2.097.152
+  invocações por quadro, incluindo índices usados para preservar elementos.
+- `checkpointInterval` configura o intervalo de quadros entre cópias do estado.
+  Aceita de 1 a 600 quadros, com padrão de 30.
+  Ao mover o cabeçote, o motor retoma do checkpoint válido mais próximo anterior ao
+  destino ou do início da camada.
+- Editar valores ou trilhas torna os checkpoints anteriores inválidos. Com
+  `resetOnParameterChange: true` (padrão), uma mudança no valor avaliado entre
+  dois passos também reinicializa o estado. Isso inclui keyframes interpolados.
+  Use `false` para a simulação evoluir continuamente com parâmetros animados
+  como a velocidade das faíscas.
+
+### Shader
+
+No arquivo `.comp`, implemente `void aurea_compute(uint index)`. Use
+`aurea_load_sparks(index)` para ler o elemento e
+`aurea_store_sparks(index, value)` para gravá-lo. Cada invocação grava no próprio
+índice. Os nomes dos parâmetros numéricos do manifesto ficam disponíveis no shader.
+Use `aurea_count_sparks` para consultar a quantidade de elementos declarada.
+Cada passe lê o estado de entrada e entrega seu resultado ao passe seguinte.
+
+`AUREA_SIM_TIME` fornece o tempo da simulação em segundos.
+`AUREA_SIM_DT` fornece a duração do passo.
+`AUREA_SIM_STEP` identifica o passo e `AUREA_SIM_RESET` marca a inicialização.
+Use esses valores para que o resultado acompanhe a timeline na prévia e no export.
+
+No fragmento, `#if AUREA_COMPUTE_VALID` protege a leitura dos buffers.
+No ramo alternativo, devolva a imagem de entrada ou desenhe uma versão simplificada.
+O motor valida recursos, buffers e despachos. Cada shader de um efeito de
+simulação tem até 128 KiB de fonte. Use apenas os recursos declarados e escreva
+os passes sem laços. Diretivas condicionais como `#if` estão disponíveis
+no fragmento. A imagem e a profundidade da cena ficam disponíveis no desenho,
+conforme o tipo de efeito.
+
+O exemplo [Faíscas simuladas](examples/compute-sparks/) no ZIP inclui o manifesto,
+os dois shaders e o pacote instalável. Empacote cópias com
+`python tools/pack_plugin.py examples/compute-sparks`.

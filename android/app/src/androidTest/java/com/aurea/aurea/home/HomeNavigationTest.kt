@@ -7,13 +7,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aurea.aurea.effects.PLUGIN_HOME_TAB
@@ -165,6 +170,41 @@ class HomeNavigationTest {
         compose.onNodeWithTag(firstChapter).assertIsDisplayed()
     }
 
+    @Test fun returningToHomeClosesSettingsDrawerAndKeepsTheCurrentTab() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        freshHome()
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+        compose.setContent {
+            val store: EditorStore = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                AureaTheme { HomeScreen(store) }
+            }
+        }
+        compose.onNodeWithTag("home.projects").performClick()
+        compose.onNodeWithTag("home.drawer").assertDoesNotExist()
+        compose.onNodeWithTag("home.menu").performClick()
+        compose.onNodeWithTag("home.drawer").assertIsDisplayed()
+
+        compose.runOnIdle {
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        compose.onNodeWithTag("home.drawer").assertDoesNotExist()
+        compose.onNodeWithTag("home.projects").assertIsSelected()
+        compose.onNodeWithTag("home.topBar").performTouchInput {
+            swipe(Offset(width * .25f, center.y), Offset(width * .85f, center.y))
+        }
+        compose.onNodeWithTag("home.drawer.title").assertIsDisplayed()
+        compose.onNodeWithTag("home.drawer").performTouchInput {
+            swipe(Offset(width * .85f, height * .15f), Offset(width * .15f, height * .15f))
+        }
+        compose.onNodeWithTag("home.drawer").assertDoesNotExist()
+    }
+
     @Test fun oldReadMarkerShowsInstalledReleaseNotesAndDismissalStoresCurrentEdition() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -172,7 +212,7 @@ class HomeNavigationTest {
         val preferences = context.getSharedPreferences("aurea.releaseNotes", android.content.Context.MODE_PRIVATE)
         preferences.edit().putString("read", "0.0.5:2123-1").commit()
         compose.setContent { AureaTheme { ReleaseNotesEntry() } }
-        val version = "Aurea Beta ${com.aurea.aurea.BuildConfig.VERSION_NAME.removeSuffix("-uitest")} (${com.aurea.aurea.BuildConfig.VERSION_CODE})"
+        val version = "Aurea ${com.aurea.aurea.BuildConfig.VERSION_NAME.removeSuffix("-uitest")} (${com.aurea.aurea.BuildConfig.VERSION_CODE})"
         compose.onNodeWithText(version, substring = true).assertIsDisplayed()
         val screenshot = instrumentation.uiAutomation.takeScreenshot()
         try {

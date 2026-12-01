@@ -287,6 +287,24 @@ Status Engine::set_shape3d(u64 layerId, const scene3d::Shape3DSpec& in) noexcept
     if (scene3d::scene_asset_memory_bytes(*scene) > source_asset_room_locked()) return Errc::BudgetExceeded;
     history_.before_mutation(*comp, project_->timeline().current(), "editar forma 3D");
     bump_model_revision_locked();
+    const FrameIndex local = l->local_time(editing_frame_locked());
+    for (MaterialOverride& over : l->model.materials) {
+        const u32 i = over.materialIndex;
+        if (over.finishProfile == 0 || i >= prev.parts.size() || i >= spec.parts.size() || i >= scene->materials.size()) continue;
+        const Vec4 a = prev.parts[i].color, b = spec.parts[i].color;
+        const scene3d::Material& updated = scene->materials[i];
+        const bool changed[6] = {a.x != b.x, a.y != b.y, a.z != b.z, a.w != b.w,
+                                 prev.metallic != spec.metallic, prev.roughness != spec.roughness};
+        const f32 value[6] = {updated.baseColor.x, updated.baseColor.y, updated.baseColor.z, updated.baseColor.w,
+                              updated.metallic, updated.roughness};
+        for (u32 p = 0; p < 6; ++p) {
+            if (!changed[p]) continue;
+            over.mask &= ~(1u << p);
+            if (Track* track = l->tracks.find(TrackProperty::MaterialParam, i, p);
+                track && !track->has_expression() && !track->keys.empty())
+                (void)track->set(local, value[p]);
+        }
+    }
     const AssetId assetId = add_shape_asset(*project_, *scene, old->name, scene3d::encode_shape3d(spec));
     models_[assetId.pack()] = scene;
     l->model.scene = assetId;
@@ -717,6 +735,7 @@ bool Engine::material_preview(u64 layerId, u32 material, u32 size, std::vector<u
         u32 mask = 0;
         for (const MaterialOverride& over : layer->model.materials) {
             if (over.materialIndex != material) continue;
+            ball.finishProfile = over.finishProfile;
             const f32 overrides[6]{over.baseColor.x, over.baseColor.y, over.baseColor.z, over.baseColor.w, over.metallic, over.roughness};
             for (u32 p = 0; p < 6; ++p) if (over.mask & (1u << p)) fields[p] = overrides[p];
             mask |= over.mask;
@@ -729,6 +748,7 @@ bool Engine::material_preview(u64 layerId, u32 material, u32 size, std::vector<u
                     ball.image = ownImage->rgba.data();
                     ball.imageWidth = ownImage->width;
                     ball.imageHeight = ownImage->height;
+                    ball.authoredBaseColorTexture = true;
                     for (u32 p = 0; p < 3; ++p) if (!(over.mask & (1u << p))) fields[p] = 1.0f;
                 }
             }
@@ -775,7 +795,7 @@ bool Engine::apply_text3d_preset(u64 layerId, u32 preset) noexcept {
     scene3d::Text3DSpec spec;
     if (!query_text3d(layerId, spec) || !scene3d::apply_text3d_material_preset(spec, preset)) return false;
     light_metal_preset(layerId, preset);
-    return set_text3d(layerId, spec).ok();
+    return set_text3d(layerId, spec, true).ok();
 }
 
 // -----------------------------------------------------------------------------

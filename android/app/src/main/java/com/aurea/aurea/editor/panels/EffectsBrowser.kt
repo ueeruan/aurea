@@ -70,7 +70,7 @@ internal fun openEffectTool(store: EditorStore, onOpenPanel: (EditorPanel) -> Un
  * (forma, texto e imagem 3D não têm esqueleto).
  */
 internal fun toolsForSelection(store: EditorStore): List<EffectTool> {
-    val kind = store.detail?.kind ?: 0
+    val kind = store.effectLayerKind
     val imported = kind == 10 && store.shape3d == null && store.text3d == null && store.image3d == null
     return com.aurea.aurea.effects.pickableTools(kind, vector = store.isVectorLayer, importedModel = imported)
 }

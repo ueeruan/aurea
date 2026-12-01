@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_desc_aurea_mosh">يشوّه الإطارات المجاورة باتجاه الحركة لإنشاء آثار وفصل الألوان.</string>
+    <string name="fx_desc_pixel_galatic">ينشئ أصداء للحركة على شكل كتل مع انزياح وضوضاء وقناع حركة.</string>
+    <string name="fxp_aurea_mosh_fine">أثر دقيق</string>
+    <string name="fxp_aurea_mosh_heavy">تمويه كثيف</string>
+    <string name="fxp_aurea_mosh_staccato">تشويش متقطّع</string>
+    <string name="fxp_aurea_mosh_slow">أثر بطيء</string>
+    <string name="fxp_pixel_galatic_soft">أثر ناعم</string>
+    <string name="fxp_pixel_galatic_blocks">ذاكرة الكتل</string>
+    <string name="fxp_pixel_galatic_streaks">خطوط عمودية</string>
+    <string name="fxp_pixel_galatic_grain">صدى محبّب</string>
+    <string name="fxl_mosh_frames">نطاق الإطارات</string>
+    <string name="fxl_mosh_min_velocity">السرعة الدنيا</string>
+    <string name="fxl_mosh_max_velocity">السرعة القصوى</string>
+    <string name="fxl_mosh_motion_angle">زاوية الأثر</string>
+    <string name="fxl_mosh_motion_size">حجم الحركة</string>
+    <string name="fxl_mosh_trails">طول الأثر</string>
+    <string name="fxl_mosh_chromatic">الفصل اللوني</string>
+    <string name="fxl_mosh_chromatic_angle">زاوية الفصل اللوني</string>
+    <string name="fxl_mosh_visible_area">الحصر في المنطقة المرئية</string>
+    <string name="fxl_mosh_velocity_threshold">حساسية الحركة</string>
+    <string name="fxl_mosh_displace_threshold">عتبة التشويه</string>
+    <string name="fxs_mosh_color">اللون والشفافية</string>
+    <string name="fxl_galatic_trail_frames">مدة الأثر</string>
+    <string name="fxl_galatic_fade">تلاشي الأثر</string>
+    <string name="fxl_galatic_buffer">دقة الأثر</string>
+    <string name="fxl_galatic_height">ارتفاع الكتل</string>
+    <string name="fxl_galatic_drift_x">انزياح أفقي</string>
+    <string name="fxl_galatic_drift_y">انزياح عمودي</string>
+    <string name="fxl_galatic_chromatic">فصل الألوان</string>
+    <string name="fxl_galatic_noise_amount">شدة الضوضاء</string>
+    <string name="fxl_galatic_noise_length">مدة الضوضاء الأولية</string>
+    <string name="fxl_galatic_pre_noise">إضافة الضوضاء إلى الأثر</string>
+    <string name="fxl_galatic_motion_noise">الضوضاء عند الحركة فقط</string>
+    <string name="fxl_galatic_static_areas">الحفاظ على المناطق الثابتة</string>
+    <string name="fxl_galatic_preview_mask">عرض قناع الحركة</string>
+    <string name="fxs_galatic_trail">الأثر</string>
+    <string name="fxs_galatic_mask">قناع الحركة</string>
+    <string name="fxt_galatic_noise_length">تظهر الضوضاء في بداية الطبقة. وعند إضافتها إلى الأثر، قد تبقى في الإطارات اللاحقة.</string>
+    <string name="fxp_aurea_mosh_balanced">متوازن</string>
+    <string name="fxl_mosh_distortion">التشويه</string>
+</resources>

@@ -18,7 +18,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdio>
+#include <unordered_map>
 
 namespace aurea::plugins {
 
@@ -173,9 +175,115 @@ std::string param_macro(const ParamDecl& p, const std::string& ref) {
     }
 }
 
+constexpr usize kMaxSimulationSourceBytes = 128u << 10;
+
+bool check_simulation_source(std::string_view source, bool kernel, std::string& error) {
+    if (source.size() > kMaxSimulationSourceBytes) {
+        error = "shader compute maior que 128 KiB";
+        return false;
+    }
+    const auto letter = [](char c) { return std::isalpha(static_cast<unsigned char>(c)) || c == '_'; };
+    const auto identifier = [&](char c) { return letter(c) || std::isdigit(static_cast<unsigned char>(c)); };
+    for (usize i = 0; i < source.size();) {
+        if (source.substr(i, 2) == "//") {
+            const usize next = source.find('\n', i + 2);
+            i = next == std::string_view::npos ? source.size() : next + 1;
+            continue;
+        }
+        if (source.substr(i, 2) == "/*") {
+            const usize next = source.find("*/", i + 2);
+            i = next == std::string_view::npos ? source.size() : next + 2;
+            continue;
+        }
+        const char c = source[i];
+        if (c == '#' && !kernel) {
+            const usize mark = i++;
+            while (i < source.size() && (source[i] == ' ' || source[i] == '\t')) ++i;
+            const usize first = i;
+            while (i < source.size() && identifier(source[i])) ++i;
+            const std::string_view directive = source.substr(first, i - first);
+            if (directive == "if" || directive == "ifdef" || directive == "ifndef" ||
+                directive == "elif" || directive == "else" || directive == "endif") continue;
+            i = mark;
+        }
+        if (c == '#' || c == '\\' || c == '\0') {
+            error = "shader compute: diretiva ou caractere nao permitido";
+            return false;
+        }
+        if (!letter(c)) { ++i; continue; }
+        const usize first = i++;
+        while (i < source.size() && identifier(source[i])) ++i;
+        const std::string_view word = source.substr(first, i - first);
+        static constexpr std::string_view kRestricted[] = {
+            "layout", "uniform", "buffer", "shared", "restrict", "coherent", "volatile", "writeonly",
+            "readonly", "barrier", "memoryBarrier", "groupMemoryBarrier", "imageLoad", "imageStore",
+            "for", "while", "do",
+        };
+        if (word.starts_with("aurea_private_") || word.starts_with("AureaPrivate") ||
+            word.starts_with("spirv_") || word.starts_with("atomic") || word.starts_with("imageAtomic") ||
+            word.starts_with("memoryBarrier") || std::find(std::begin(kRestricted), std::end(kRestricted), word) != std::end(kRestricted)) {
+            error = "shader compute: \"" + std::string(word) + "\" nao permitido (use os buffers declarados e operacoes sem lacos)";
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string compute_buffers_glsl(const Manifest& m, const ComputePassDecl* pass, bool available) {
+    std::string h;
+    h += available ? "#define AUREA_COMPUTE_VALID 1\n" : "#define AUREA_COMPUTE_VALID 0\n";
+    const std::string storage = std::to_string(m.compute.storageElements);
+    if (available) {
+        h += "layout(set = 0, binding = " + std::to_string(binding::kStorageBuffer) +
+             ", std430) readonly buffer AureaPrivatePrevious { uvec4 aurea_private_previous[" + storage + "]; };\n";
+        if (pass) {
+            h += "layout(set = 0, binding = " + std::to_string(binding::kStorageBuffer1) +
+                 ", std430) writeonly buffer AureaPrivateNext { uvec4 aurea_private_next[" + storage + "]; };\n";
+        }
+    }
+    for (u32 i = 0; i < m.compute.buffers.size(); ++i) {
+        const ComputeBufferDecl& b = m.compute.buffers[i];
+        const bool floating = b.type == ComputeBufferType::Vec4;
+        const std::string type = floating ? "vec4" : "uvec4";
+        const std::string zero = floating ? "vec4(0.0)" : "uvec4(0u)";
+        const std::string count = std::to_string(b.count) + "u";
+        const std::string offset = std::to_string(b.offset) + "u";
+        h += "const uint aurea_count_" + b.name + " = " + count + ";\n";
+        if (!pass || (pass->readerMask & (1u << i))) {
+            h += type + " aurea_load_" + b.name + "(uint index) { ";
+            if (available) {
+                const std::string read = "aurea_private_previous[" + offset + " + index]";
+                h += "if (index < " + count + ") return " + (floating ? "uintBitsToFloat(" + read + ")" : read) + "; ";
+            }
+            h += "return " + zero + "; }\n";
+        }
+        if (pass && (pass->writerMask & (1u << i))) {
+            h += "void aurea_store_" + b.name + "(uint index, " + type + " value) {\n"
+                 "    if (index == gl_GlobalInvocationID.x && index < " + count + ") ";
+            h += "aurea_private_next[" + offset + " + index] = ";
+            h += floating ? "floatBitsToUint(value);\n}\n" : "value;\n}\n";
+        }
+    }
+    return h;
+}
+
+// Keep the old fragment header byte-for-byte. The simulation format gets a
+// straight-line version of the engine's bounded noise helper.
+std::string simulation_fragment_helpers() {
+    const std::string_view helpers(kHelpers);
+    const usize first = helpers.find("    for (int k");
+    const usize after = helpers.find("    return norm", first);
+    std::string h(helpers.substr(0, first));
+    for (u32 octave = 0; octave < 8; ++octave)
+        h += "    if (octaves > " + std::to_string(octave) +
+             ") { sum += amp * aurea_noise(p); norm += amp; p = p * 2.03 + vec2(17.1, 9.7); amp *= 0.5; }\n";
+    h += helpers.substr(after);
+    return h;
+}
+
 } // namespace
 
-std::string shader_header(const Manifest& m, u32 pass) {
+std::string shader_header(const Manifest& m, u32 pass, bool computeAvailable) {
     const PassDecl& p = m.passes[pass];
     std::string h;
     h.reserve(4096);
@@ -240,10 +348,11 @@ std::string shader_header(const Manifest& m, u32 pass) {
     }
     if (sceneDepth) h += "    mat4 aurea_depthWorldFromClip;\n    vec4 aurea_depthCamera;\n";
     h += "} aurea;\n";
+    if (m.compute.enabled()) h += compute_buffers_glsl(m, nullptr, computeAvailable);
     // Parameter names belong to the author's shader. Keep opted-in shaders'
     // defines out of engine helpers and preserve the cached headers of old plugins.
     std::string userDefines;
-    std::string& defines = sceneDepth ? userDefines : h;
+    std::string& defines = sceneDepth || m.compute.enabled() ? userDefines : h;
     u32 layerSlot = 0;
     u32 slot = 0;
     for (u32 i = 0; i < m.params.size(); ++i) {
@@ -267,7 +376,8 @@ std::string shader_header(const Manifest& m, u32 pass) {
         }
     }
     if (m.scene3d) h += "#define AUREA_SCENE3D 1\n";
-    h += kHelpers;
+    if (m.compute.enabled()) h += simulation_fragment_helpers();
+    else h += kHelpers;
     if (m.scene3d) h += kHelpers3D;
     if (sceneDepth) {
         h += "#define AUREA_DEPTH_VALID (aurea_depth_valid())\n#define AUREA_DEPTH_SKY 1e20\n";
@@ -286,7 +396,7 @@ std::string shader_header(const Manifest& m, u32 pass) {
 std::string shader_footer(const Manifest& m, u32 pass) {
     const bool last = pass + 1 == m.passes.size();
     std::string f = "\n";
-    if (m.sceneDepth != SceneDepthResolution::None)
+    if (m.sceneDepth != SceneDepthResolution::None || m.compute.enabled())
         for (const ParamDecl& param : m.params) f += "#undef " + param.id + "\n";
     f += "void main() {\n    vec4 c = aurea_main(v_uv);\n";
     // Um NaN/inf do autor não contamina a composição inteira.
@@ -301,8 +411,9 @@ std::string shader_footer(const Manifest& m, u32 pass) {
 }
 
 bool compile_pass(const Manifest& m, u32 pass, std::string_view userSource, std::vector<u32>& spirv,
-                  std::string& error) {
-    const std::string header = shader_header(m, pass);
+                  std::string& error, bool computeAvailable) {
+    if (m.compute.enabled() && !check_simulation_source(userSource, false, error)) return false;
+    const std::string header = shader_header(m, pass, computeAvailable);
     const std::string footer = shader_footer(m, pass);
     // O arquivo do autor termina sem quebra de linha: o main não pode colar nele.
     std::string user(userSource);
@@ -312,7 +423,124 @@ bool compile_pass(const Manifest& m, u32 pass, std::string_view userSource, std:
         {m.passes[pass].shader, user},
         {"aurea_main", footer},
     };
-    return runtime_shaders::compile_glsl(ShaderStage::Fragment, parts, spirv, error);
+    return runtime_shaders::compile_glsl(ShaderStage::Fragment, parts, spirv, error) &&
+           (!m.compute.enabled() || validate_compute_spirv(spirv, error));
+}
+
+std::string compute_shader_header(const Manifest& m, u32 passIndex) {
+    const ComputePassDecl& pass = m.compute.passes[passIndex];
+    std::string h = "#version 450\n#define AUREA_PLUGIN 1\n";
+    h += "layout(local_size_x = " + std::to_string(pass.workgroupSize) + ", local_size_y = 1, local_size_z = 1) in;\n";
+    h += "layout(set = 0, binding = " + std::to_string(binding::kUniform) +
+         ", std140) uniform AureaSimulation {\n    vec4 clock;\n    vec4 params[" +
+         std::to_string(compute_param_slots(m)) + "];\n} aurea_sim;\n";
+    h += "#define AUREA_SIM_TIME (aurea_sim.clock.x)\n"
+         "#define AUREA_SIM_DT (aurea_sim.clock.y)\n"
+         "#define AUREA_SIM_STEP uint(aurea_sim.clock.z)\n"
+         "#define AUREA_SIM_RESET (aurea_sim.clock.w > 0.5)\n";
+    h += compute_buffers_glsl(m, &pass, true);
+    h += "const uint aurea_private_lanes = " + std::to_string(pass.elements) + "u;\n";
+    h += "void aurea_compute(uint index);\n";
+    u32 slot = 0;
+    for (const ParamDecl& p : m.params) {
+        if (!compute_param(p)) continue;
+        h += "#define " + p.id + " " + param_macro(p, "aurea_sim.params[" + std::to_string(slot++) + "]") + "\n";
+    }
+    return h;
+}
+
+std::string compute_shader_footer(const Manifest& m) {
+    std::string f = "\n";
+    for (const ParamDecl& p : m.params)
+        if (compute_param(p)) f += "#undef " + p.id + "\n";
+    f += "void main() {\n    uint index = gl_GlobalInvocationID.x;\n";
+    for (const ComputeBufferDecl& b : m.compute.buffers) {
+        const std::string offset = std::to_string(b.offset) + "u";
+        f += "    if (index < " + std::to_string(b.count) + "u) aurea_private_next[" + offset +
+             " + index] = aurea_private_previous[" + offset + " + index];\n";
+    }
+    f += "    if (index < aurea_private_lanes) aurea_compute(index);\n}\n";
+    return f;
+}
+
+bool compile_compute_pass(const Manifest& m, u32 pass, std::string_view userSource, std::vector<u32>& spirv,
+                          std::string& error) {
+    if (!check_simulation_source(userSource, true, error)) return false;
+    const std::string header = compute_shader_header(m, pass);
+    const std::string footer = compute_shader_footer(m);
+    const runtime_shaders::SourcePart parts[] = {
+        {"aurea_compute_header", header},
+        {m.compute.passes[pass].shader, userSource},
+        {"aurea_compute_main", footer},
+    };
+    u32 invocationCost = 0;
+    if (!runtime_shaders::compile_glsl(ShaderStage::Compute, parts, spirv, error) ||
+        !validate_compute_spirv(spirv, error, &invocationCost)) return false;
+    // Give each pass an equal share of the frame budget. Round dispatch up
+    // just like the runtime, since the padding lanes execute the engine wrapper.
+    const u32 group = m.compute.passes[pass].workgroupSize;
+    const u64 invocations = static_cast<u64>((m.compute.dispatchElements + group - 1) / group) * group;
+    constexpr u64 kFrameInstructionBudget = 128ull << 20;
+    if (invocations * invocationCost * m.compute.stepsPerFrame * m.compute.passes.size() > kFrameInstructionBudget) {
+        error = "shader compute: o passe ultrapassa sua cota de trabalho por quadro";
+        return false;
+    }
+    return true;
+}
+
+bool validate_compute_spirv(std::span<const u32> spirv, std::string& error, u32* invocationCost) {
+    // SPIR-V 1.0 instruction numbers. Reject loops and recursively count call
+    // sites so straight-line source cannot hide exponential GPU work.
+    constexpr u32 kFunction = 54, kFunctionEnd = 56, kFunctionCall = 57;
+    constexpr u32 kEntryPoint = 15, kLoopMerge = 246;
+    constexpr u32 kMaxInvokedInstructions = 2048;
+    struct FunctionCost {
+        std::vector<u32> calls;
+        u32 instructions = 0;
+        u32 total = 0;
+    };
+    const auto fail = [&](const char* message) {
+        error = message;
+        return false;
+    };
+    if (spirv.size() < 5 || spirv.size() > 32768 || spirv[0] != 0x07230203u)
+        return fail("shader compute: SPIR-V invalido ou acima de 128 KiB");
+    std::unordered_map<u32, FunctionCost> functions;
+    FunctionCost* current = nullptr;
+    u32 entryId = 0;
+    for (usize i = 5; i < spirv.size();) {
+        const u32 count = spirv[i] >> 16;
+        const u32 op = spirv[i] & 0xffffu;
+        if (count == 0 || count > spirv.size() - i) return fail("shader compute: instrucao SPIR-V invalida");
+        if (op == kLoopMerge) return fail("shader compute: lacos nao sao permitidos na simulacao");
+        if (op == kEntryPoint && count >= 3) entryId = spirv[i + 2];
+        if (op == kFunction && count >= 3) current = &functions[spirv[i + 2]];
+        else if (op == kFunctionEnd) current = nullptr;
+        else if (current) {
+            ++current->instructions;
+            if (op == kFunctionCall && count >= 4) current->calls.push_back(spirv[i + 3]);
+        }
+        i += count;
+    }
+    const auto cost = [&](auto&& get, u32 id, u32 depth) -> u32 {
+        constexpr u32 exceeded = kMaxInvokedInstructions + 1;
+        const auto f = functions.find(id);
+        if (f == functions.end() || depth > 32) return exceeded;
+        FunctionCost& item = f->second;
+        if (item.total != 0) return item.total;
+        item.total = exceeded; // re-entry would be recursion
+        u32 total = item.instructions;
+        for (const u32 call : item.calls) {
+            total += get(get, call, depth + 1);
+            if (total > kMaxInvokedInstructions) return exceeded;
+        }
+        return item.total = total;
+    };
+    const u32 total = cost(cost, entryId, 0);
+    if (!entryId || total > kMaxInvokedInstructions)
+        return fail("shader compute: caminho de execucao ultrapassa 2048 instrucoes por invocacao");
+    if (invocationCost) *invocationCost = total;
+    return true;
 }
 
 } // namespace aurea::plugins

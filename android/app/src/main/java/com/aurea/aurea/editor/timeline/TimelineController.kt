@@ -65,6 +65,7 @@ internal class TimelineController(
     var onTimeMenu: () -> Unit = { store.openMarkerEditor(store.playhead) }
     var onKeyframeTap: (Long, KeyframeRow) -> Unit = { _, _ -> }
     var onTrackTap: (Long, Int, Int, Int) -> Unit = { _, _, _, _ -> }
+    var onLayerTap: (Long) -> Boolean = { false }
     /**
      * Camadas com as trilhas abertas: VÁRIAS de uma vez, cada uma com o seu ▸/▾
      * na calha. Omega (área 03, D-1): moram no store — o ⋮ da camada abre e fecha.
@@ -880,7 +881,8 @@ internal class TimelineController(
                 // Escolhendo keyframes, o corpo da camada da seleção não abre
                 // painel nem doca (fecharia as trilhas abertas no meio da escolha).
                 if (store.keySelectMode && store.keySelection?.layer == r.id) return
-                if (r.track != null) onTrackTap(r.id, r.track.property, r.track.effect, r.track.param) else selectTap(r)
+                if (r.track != null) onTrackTap(r.id, r.track.property, r.track.effect, r.track.param)
+                else if (!openTappedLayer(r)) selectTap(r)
             }
             // Só a Omega acerta o tempo atual (omegaTap).
             HitKind.CURRENT_TIME -> {}
@@ -919,6 +921,12 @@ internal class TimelineController(
         openUndo("travar")
         for (s in segs) if (s.locked != locked) store.setLayerLocked(s.id, locked)
         closeUndo()
+    }
+
+    private fun openTappedLayer(r: RowModel): Boolean {
+        if (r.track != null || store.keySelectMode || multiActive() || !onLayerTap(r.id)) return false
+        tick()
+        return true
     }
 
     private fun selectTap(r: RowModel) {
@@ -1166,6 +1174,8 @@ internal class TimelineController(
             lastBodyTap = r.id
             lastBodyTapAt = now
         }
+        if (r != null && (hit.kind == HitKind.HEADER || hit.kind == HitKind.BODY ||
+                hit.kind == HitKind.TRIM_START || hit.kind == HitKind.TRIM_END) && openTappedLayer(r)) return
         if (compact) {
             // Referência: no foco o toque curto sai dele (exceto logo depois do olho).
             if (System.currentTimeMillis() - eyeToggledAt < EYE_GRACE_MS) return

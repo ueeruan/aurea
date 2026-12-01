@@ -56,7 +56,13 @@ bool safe_relative(std::string_view name) {
 /// Um plugin pronto para registrar: lido, conferido e compilado (CPU).
 struct Prepared {
     Manifest manifest;
-    std::vector<std::vector<u32>> spirv;
+    struct Shader {
+        ShaderStage stage = ShaderStage::Fragment;
+        std::vector<u32> spirv;
+        std::string file;
+        bool usesCompute = false;
+    };
+    std::vector<Shader> spirv;
     std::vector<CompiledStackStep> stack;
     PluginImages images;   ///< 0.4.6: as "textures" decodificadas, na ordem do manifesto
     std::string frameSource;   ///< formato 3: o texto do frameScript
@@ -121,34 +127,60 @@ bool prepare(const fs::path& root, const EffectRegistry& registry, Prepared& out
             fail = {Errc::NotSupported, "unsupported", "este build do app nao compila shaders de plugin"};
             return false;
         }
-        for (u32 p = 0; p < m.passes.size(); ++p) {
-            const std::string& file = m.passes[p].shader;
+        auto read_shader = [&](const std::string& file, std::string& source) {
             if (!safe_relative(file)) {
-                fail = {Errc::InvalidArgument, "manifest", "passe " + std::to_string(p + 1) + ": caminho de shader invalido \"" + file + "\""};
+                fail = {Errc::InvalidArgument, "manifest", "caminho de shader invalido: " + file};
                 return false;
             }
             const fs::path path = root / path_of(file);
             std::error_code ec;
             if (!fs::is_regular_file(path, ec)) {
-                fail = {Errc::NotFound, "shader_source", "passe " + std::to_string(p + 1) + ": arquivo de shader ausente: " + file};
+                fail = {Errc::NotFound, "shader_source", "arquivo de shader ausente: " + file};
                 return false;
             }
             const auto size = fs::file_size(path, ec);
             if (ec || size > kMaxShaderBytes) {
-                fail = {Errc::BudgetExceeded, "shader_source", "passe " + std::to_string(p + 1) + ": " + file + " maior que 1 MB"};
+                fail = {Errc::BudgetExceeded, "shader_source", file + " maior que 1 MB"};
                 return false;
             }
-            std::string source;
             if (!read_text_file(path, kMaxShaderBytes, source)) {
-                fail = {Errc::IoError, "shader_source", "passe " + std::to_string(p + 1) + ": nao foi possivel ler " + file};
+                fail = {Errc::IoError, "shader_source", "nao foi possivel ler " + file};
                 return false;
             }
-            std::vector<u32> spirv;
-            if (!compile_pass_cached(root, m, p, source, spirv, error)) {
-                fail = {Errc::ShaderCompileFailed, "shader_compile", error};
+            return true;
+        };
+        for (u32 p = 0; p < m.passes.size(); ++p) {
+            const auto& file = m.passes[p].shader;
+            std::string source;
+            if (!read_shader(file, source)) return false;
+            Prepared::Shader normal{ShaderStage::Fragment, {}, file, m.compute.enabled()};
+            const bool compiled = m.compute.enabled()
+                ? compile_pass(m, p, source, normal.spirv, error, true)
+                : compile_pass_cached(root, m, p, source, normal.spirv, error);
+            if (!compiled) {
+                fail = {Errc::ShaderCompileFailed, "shader_compile", file + ": " + error};
                 return false;
             }
-            out.spirv.push_back(std::move(spirv));
+            out.spirv.push_back(std::move(normal));
+            if (m.compute.enabled()) {
+                Prepared::Shader fallback{ShaderStage::Fragment, {}, file, false};
+                if (!compile_pass(m, p, source, fallback.spirv, error, false)) {
+                    fail = {Errc::ShaderCompileFailed, "shader_fallback", file + ": " + error};
+                    return false;
+                }
+                out.spirv.push_back(std::move(fallback));
+            }
+        }
+        for (u32 p = 0; p < m.compute.passes.size(); ++p) {
+            const auto& file = m.compute.passes[p].shader;
+            std::string source;
+            if (!read_shader(file, source)) return false;
+            Prepared::Shader shader{ShaderStage::Compute, {}, file, true};
+            if (!compile_compute_pass(m, p, source, shader.spirv, error)) {
+                fail = {Errc::ShaderCompileFailed, "shader_compute", file + ": " + error};
+                return false;
+            }
+            out.spirv.push_back(std::move(shader));
         }
         // 0.4.6: "textures" (o getFile do GLSL): cada imagem do pacote existe,
         // cabe e decodifica — na instalação e a cada abertura (fica na RAM).
@@ -267,8 +299,9 @@ std::unique_ptr<Effect> make_effect(const Prepared& p, const std::vector<ShaderI
 std::vector<ShaderId> register_shaders(const Prepared& p) {
     std::vector<ShaderId> ids;
     for (usize k = 0; k < p.spirv.size(); ++k) {
+        const auto& shader = p.spirv[k];
         const ShaderId id = runtime_shaders::register_shader(
-            ShaderStage::Fragment, p.spirv[k], "plugin " + p.manifest.id + " passe " + std::to_string(k + 1));
+            shader.stage, shader.spirv, "plugin " + p.manifest.id + ": " + shader.file);
         if (id == ShaderId::Count) {
             for (const ShaderId done : ids) runtime_shaders::unregister_shader(done);
             return {};
@@ -604,14 +637,16 @@ Result<std::string> PluginManager::install(const std::string& path, const Instal
 
     // O backend ativo compila cada passe (tradução para ESSL/MSL + driver).
     if (hooks.compileOnBackend) {
-        for (usize k = 0; k < prepared.spirv.size(); ++k) {
+        const bool compute = !hooks.supportsCompute || hooks.supportsCompute(m.compute);
+        for (const auto& pass : prepared.spirv) {
+            if (pass.usesCompute && !compute) continue;
             runtime_shaders::Source s;
-            s.stage = ShaderStage::Fragment;
-            s.spirv = prepared.spirv[k];
-            s.name = "plugin " + m.id + " passe " + std::to_string(k + 1);
+            s.stage = pass.stage;
+            s.spirv = pass.spirv;
+            s.name = "plugin " + m.id + ": " + pass.file;
             const std::string error = hooks.compileOnBackend(s);
             if (!error.empty())
-                return reject(Errc::ShaderCompileFailed, m.passes[k].shader + ": a GPU recusou o shader: " + error);
+                return reject(Errc::ShaderCompileFailed, pass.file + ": a GPU recusou o shader: " + error);
         }
     }
 

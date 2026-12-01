@@ -168,8 +168,9 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
             }
             TextureDesc desc; desc.width = w; desc.height = h; desc.format = kWorkFormat;
             desc.sampled = desc.renderTarget = desc.transferSrc = true;
-            saved.texture = pool_.acquire(desc);
-            if (!saved.texture.valid()) return finish(Status{Errc::OutOfDeviceMemory, "resultado 3D da captura"});
+            const auto colorTarget = pool_.acquire_checked(desc);
+            if (!colorTarget.ok()) return finish(colorTarget.status());
+            saved.texture = *colorTarget;
             const FGTexture target = graph_.import_texture("3d-captura-concluida", saved.texture, desc);
             EffectBuildContext ctx(graph_, shaders_, arena_, *this, kWorkFormat,
                 std::min<u32>(backend_->capabilities().maxTexture2D, 8192));

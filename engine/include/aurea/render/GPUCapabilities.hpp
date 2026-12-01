@@ -115,6 +115,12 @@ struct GPUCapabilities {
     bool validationEnabled = false;
     std::vector<std::string> extensions;
 
+    /// Optional plugin compute. Zero means this backend cannot expose the resource.
+    u64 maxStorageBufferRange = 0;
+    u32 maxComputeStorageBuffers = 0;
+    u32 maxFragmentStorageBuffers = 0;
+    u32 maxComputeWorkGroupCount[3]{};
+
     /// Pode fazer zero-copy de vídeo? As três peças precisam existir juntas.
     [[nodiscard]] bool zero_copy_video() const noexcept {
         return samplerYcbcrConversion && externalMemoryHardwareBuffer;

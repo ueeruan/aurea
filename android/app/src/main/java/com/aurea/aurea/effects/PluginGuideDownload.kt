@@ -39,7 +39,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val KIT_NAME = "Aurea-Plugin-3.1.zip"
+private const val KIT_NAME = "Aurea-Plugin-3.2.zip"
 
 internal enum class PluginGuideDownloadPhase(val message: Int?) {
     Idle(null),

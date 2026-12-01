@@ -565,6 +565,8 @@ struct MaterialOverride {
     /// kMaterialEmissionMax). Sem esses bits vale a do arquivo, como antes.
     Vec3 emissive{0.0f, 0.0f, 0.0f};
     f32 emissiveStrength = 1.0f;
+    /// Persistent ID of the procedural surface finish. Zero leaves the asset's finish unchanged.
+    u32 finishProfile = 0;
     [[nodiscard]] bool has_texture() const noexcept { return textureImage != 0 || textureLayer != 0; }
 };
 

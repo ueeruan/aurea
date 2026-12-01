@@ -100,6 +100,7 @@ fun Timeline(
     speedHandles: Boolean = false,
     /** 0.3.6: a base da timeline coberta pelo painel por cima (doca, painel, adicionar). */
     obscuredBottom: androidx.compose.ui.unit.Dp = 0.dp,
+    onLayerTap: (Long) -> Boolean = { false },
 ) {
     val density = LocalDensity.current
     val referenceTrial = com.aurea.aurea.editor.EditorTimelineRefresh.enabled
@@ -141,6 +142,7 @@ fun Timeline(
         controller.onTimeMenu = { timeMenu = true }
         controller.onKeyframeTap = onKeyframeTap
         controller.onTrackTap = onTrackTap
+        controller.onLayerTap = onLayerTap
         controller.haptics = haptics
         controller.announce = { view.announceForAccessibility(it) }
         state.compact = shownCompact
@@ -203,7 +205,7 @@ fun Timeline(
         }
         // Omega (P0-3, P2-4): cabeçalhos, régua e tempo atual para o leitor de tela.
         if (referenceTrial) {
-            OmegaLayerSemantics(store)
+            OmegaLayerSemantics(store, onLayerTap)
             OmegaRulerSemantics(store, Modifier.fillMaxWidth().height((metrics.rowsTop / density.density).dp))
             if (shownCompact) OmegaTrimSemantics(store, speedHandles)
             // A âncora do menu do tempo atual: a zona de 100 × 38 dp da aba (sem toque próprio).
@@ -509,7 +511,7 @@ private fun OmegaMarkerHint(store: EditorStore) {
  * tem o seu elemento (`.eye`).
  */
 @Composable
-private fun OmegaLayerSemantics(store: EditorStore) {
+private fun OmegaLayerSemantics(store: EditorStore, onLayerTap: (Long) -> Boolean) {
     val show = stringResource(R.string.editor_mostrar_camada)
     val hide = stringResource(R.string.editor_ocultar_camada)
     val toggleSelection = stringResource(R.string.om_tl_toggle_selection)
@@ -530,7 +532,7 @@ private fun OmegaLayerSemantics(store: EditorStore) {
                 stateDescription = if (visible) visibleText else hiddenText
                 selected = id in selection
                 onClick {
-                    store.select(id)
+                    if (!onLayerTap(id)) store.select(id)
                     true
                 }
                 customActions = buildList {

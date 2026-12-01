@@ -808,7 +808,6 @@ ImportResult build_shape3d(const Shape3DSpec& in, const Shape3DPathResolver& res
             mat.doubleSided = true; // A camera can enter the volume.
         }
         mat.specular = 0.5f;
-        mat.specularColor = Vec3{0.5f, 0.5f, 0.5f};
         if (!part.image.empty()) {
             Image img;
             const std::string path = resolve ? resolve(part.image) : part.image;
@@ -816,6 +815,7 @@ ImportResult build_shape3d(const Shape3DSpec& in, const Shape3DPathResolver& res
             if (load_shape3d_image(path, maxTextureSize, img, held < memoryBudget / 2 ? memoryBudget / 2 - held : 0)) {
                 img.name = mat.name;
                 mat.baseColorTex.image = static_cast<i32>(asset->images.size());
+                mat.authoredBaseColorTexture = true;
                 asset->images.push_back(std::move(img));
             } else {
                 const usize slash = part.image.find_last_of("/\\:");

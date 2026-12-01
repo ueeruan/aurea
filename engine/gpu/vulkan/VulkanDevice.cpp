@@ -787,7 +787,11 @@ void Backend::fill_capabilities() noexcept {
     caps_.maxComputeWorkGroupInvocations = l.maxComputeWorkGroupInvocations;
     for (int i = 0; i < 3; ++i) caps_.maxComputeWorkGroupSize[i] = l.maxComputeWorkGroupSize[i];
     caps_.maxComputeSharedMemoryBytes = l.maxComputeSharedMemorySize;
-    for (int i = 0; i < 3; ++i) maxDispatch_[i] = std::max<u32>(1, l.maxComputeWorkGroupCount[i]);
+    for (int i = 0; i < 3; ++i) caps_.maxComputeWorkGroupCount[i] = l.maxComputeWorkGroupCount[i];
+    caps_.maxStorageBufferRange = l.maxStorageBufferRange;
+    const u32 storageBuffers = std::min(l.maxPerStageDescriptorStorageBuffers, l.maxDescriptorSetStorageBuffers);
+    caps_.maxComputeStorageBuffers = storageBuffers;
+    caps_.maxFragmentStorageBuffers = storageBuffers;
     caps_.maxPushConstantBytes = l.maxPushConstantsSize;
     caps_.maxUniformBufferRange = l.maxUniformBufferRange;
     caps_.maxBoundDescriptorSets = l.maxBoundDescriptorSets;

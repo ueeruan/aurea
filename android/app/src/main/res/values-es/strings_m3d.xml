@@ -64,4 +64,16 @@
     <string name="m3d_obj_light_hint">Ilumina y refleja solo este objeto con un estudio o una imagen HDR propia. El resto de la escena no cambia.</string>
     <string name="m3d_obj_light_scene">De la escena</string>
     <string name="m3d_obj_light_intensity">Luz y reflejo</string>
+    <string name="m3d_metal_finishes">Acabados metálicos</string>
+    <string name="m3d_metal_hint">Elige un acabado para todo el objeto. Las luces y el entorno definen los reflejos.</string>
+    <string name="m3d_metal_aluminum">Aluminio pulido</string>
+    <string name="m3d_metal_brushed_aluminum">Aluminio cepillado</string>
+    <string name="m3d_metal_polished_chrome">Cromo pulido</string>
+    <string name="m3d_metal_stainless">Acero inoxidable cepillado</string>
+    <string name="m3d_metal_copper">Cobre pulido</string>
+    <string name="m3d_metal_hammered_copper">Cobre martillado</string>
+    <string name="m3d_metal_brass">Latón satinado</string>
+    <string name="m3d_metal_brushed_gold">Oro cepillado</string>
+    <string name="m3d_metal_titanium">Titanio</string>
+    <string name="m3d_metal_dark_steel">Acero oscurecido</string>
 </resources>

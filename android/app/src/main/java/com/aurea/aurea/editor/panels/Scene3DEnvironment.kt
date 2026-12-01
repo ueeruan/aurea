@@ -76,9 +76,10 @@ import com.aurea.aurea.ui.theme.tocavel
 // `MaterialTextureRow`).
 // =============================================================================
 
-/** Estúdios da fonte de luz, na ordem dos ids do motor (StudioEnvironment.hpp: 0 neutro … 4 cromado). */
+/** Estúdios da fonte de luz, na ordem dos ids do motor (StudioEnvironment.hpp). */
 private val EnvStudios = listOf(
     R.string.scene031_light_neutral, R.string.scene_dark, R.string.scene_product, R.string.scene_sky, R.string.scene_chrome,
+    R.string.scene_photographic_studio,
 )
 
 /** Operadores de tone map do 3D, na ordem do motor (0 PBR Neutral … 5 ACES). */

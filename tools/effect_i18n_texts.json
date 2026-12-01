@@ -6429,5 +6429,11 @@
  "Boca": {"en": "Mouth", "es": "Boca", "ru": "Рот", "hi": "मुँह", "id": "Mulut", "ar": "الفم"},
  "Franja": {"en": "Bangs", "es": "Flequillo", "ru": "Чёлка", "hi": "माथे के बाल", "id": "Poni", "ar": "الغرة"},
  "Mechas": {"en": "Side locks", "es": "Mechones", "ru": "Пряди", "hi": "लटें", "id": "Helai samping", "ar": "الخصلات"},
- "Óculos": {"en": "Glasses", "es": "Gafas", "ru": "Очки", "hi": "चश्मा", "id": "Kacamata", "ar": "النظارة"}
+ "Óculos": {"en": "Glasses", "es": "Gafas", "ru": "Очки", "hi": "चश्मा", "id": "Kacamata", "ar": "النظارة"},
+ "Movimento": {"en": "Motion", "es": "Movimiento", "ru": "Движение", "hi": "गति", "id": "Gerakan", "ar": "الحركة"},
+ "Cor e transparência": {"en": "Color and transparency", "es": "Color y transparencia", "ru": "Цвет и прозрачность", "hi": "रंग और पारदर्शिता", "id": "Warna dan transparansi", "ar": "اللون والشفافية"},
+ "Rastro": {"en": "Trail", "es": "Estela", "ru": "Шлейф", "hi": "ट्रेल", "id": "Jejak", "ar": "الأثر"},
+ "Ruído": {"en": "Noise", "es": "Ruido", "ru": "Шум", "hi": "नॉइज़", "id": "Derau", "ar": "الضوضاء"},
+ "Máscara de movimento": {"en": "Motion mask", "es": "Máscara de movimiento", "ru": "Маска движения", "hi": "मोशन मास्क", "id": "Mask gerakan", "ar": "قناع الحركة"},
+ "O ruído é emitido no começo da camada. Quando injetado no rastro, permanece na memória visual.": {"en": "Noise starts at the beginning of the layer. When added to the trail, it can persist in later frames.", "es": "El ruido se emite al inicio de la capa. Si se añade a la estela, puede persistir en fotogramas posteriores.", "ru": "Шум появляется в начале слоя. Если добавить его в шлейф, он может сохраняться в следующих кадрах.", "hi": "नॉइज़ लेयर की शुरुआत में आता है। ट्रेल में जोड़ने पर यह बाद के फ़्रेमों में भी बना रह सकता है।", "id": "Derau muncul di awal layer. Jika diterapkan ke jejak, derau dapat bertahan di frame berikutnya.", "ar": "تظهر الضوضاء في بداية الطبقة. وعند إضافتها إلى الأثر، قد تبقى في الإطارات اللاحقة."}
 }

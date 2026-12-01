@@ -137,6 +137,27 @@ int main() {
         REQUIRE(observe_export_frames(unordered, 2, static_cast<TestFrame*>(nullptr), originalFrameError, observe).code() == Errc::Timeout);
         REQUIRE(unordered[0].submitted && unordered[1].submitted && originalFrameError.ok());
         REQUIRE(observe_export_frames(unordered, 2, &unordered[0], originalFrameError, observe).code() == Errc::Timeout);
+
+        // Resource ownership and the result of a submitted command are
+        // independent. Failed work can release textures immediately, but a
+        // newer successful wait must not turn an older export failure into OK.
+        TestFrame inFlight[2];
+        inFlight[0].frameNumber = 41;
+        inFlight[0].cmd = buffer(MTLCommandBufferStatusError);
+        inFlight[1].frameNumber = 42;
+        inFlight[1].cmd = buffer(MTLCommandBufferStatusScheduled);
+        const TestFrame* noCurrent = nullptr;
+        REQUIRE(!frame_owns_pending_resources(inFlight[0], noCurrent));
+        REQUIRE(frame_owns_pending_resources(inFlight[1], noCurrent));
+        REQUIRE(frame_owns_pending_resources(inFlight[0], static_cast<const TestFrame*>(&inFlight[0])));
+        ((TestCommandBufferState*)inFlight[1].cmd).status = MTLCommandBufferStatusCompleted;
+        REQUIRE(finish_frame_wait(inFlight[1], inFlight, 2, static_cast<TestFrame*>(nullptr),
+            OkStatus, release).ok());
+        REQUIRE(!inFlight[1].submitted && inFlight[1].releases == 1);
+        REQUIRE(inFlight[0].submitted && inFlight[0].releases == 0);
+        REQUIRE(finish_frame_wait(inFlight[0], inFlight, 2, static_cast<TestFrame*>(nullptr),
+            Status{Errc::OutOfDeviceMemory}, release).code() == Errc::OutOfDeviceMemory);
+        REQUIRE(!inFlight[0].submitted && inFlight[0].releases == 1);
     }
     std::printf("Metal frame completion: %d checks passed; no GPU fault injected\n", checks);
     return 0;

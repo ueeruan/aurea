@@ -95,6 +95,17 @@ AUREA_TEST(ExportRecovery, PlatformAutomaticDimensionsAndRateSurviveRestart) {
     AUREA_CHECK_EQ(restored.settings.fps, 0.0);
 }
 
+AUREA_TEST(ExportRecovery, OversizedSnapshotReportsDeterministicProjectLimit) {
+    recovery::Package package;
+    std::unique_ptr<Project> frozen;
+    std::vector<u8> bytes(recovery::kMaxProjectBytes + 1);
+    const auto result = recovery::capture_snapshot(std::move(bytes), CompositionId{}, ExportSettings{}, {},
+        frozen, package, false);
+    AUREA_CHECK_EQ(result.code(), Errc::OutOfRange);
+    AUREA_CHECK(!result.detail().empty());
+    AUREA_CHECK(!frozen && package.projectBytes.empty());
+}
+
 AUREA_TEST(ExportRecovery, WholeSourceHashRejectsSameSizeChangeAndMissingSource) {
     Files files; const auto source = files.add("source.bin"), path = files.add("source.arec");
     AUREA_CHECK(put(source, "original source bytes"));

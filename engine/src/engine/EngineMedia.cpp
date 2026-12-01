@@ -347,8 +347,7 @@ Status Engine::clear_material_texture(u64 layerId, u32 material) noexcept {
     if (it == layer->model.materials.end() || !it->has_texture()) return OkStatus;   // nada a desfazer
     history_.before_mutation(*comp, project_->timeline().current(), "textura do material");
     it->textureImage = it->textureLayer = 0;
-    // Sem fator ajustado nem textura, o ajuste some (o material volta a ser o do arquivo).
-    if (it->mask == 0) layer->model.materials.erase(it);
+    if (it->mask == 0 && it->finishProfile == 0) layer->model.materials.erase(it);
     bump_model_revision_locked();
     project_->mark_dirty();
     request_render();

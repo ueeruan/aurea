@@ -916,13 +916,16 @@ AUREA_TEST(Scene3D, StudioEnvironmentsHaveFiniteEnergy) {
     AUREA_CHECK(studio_preset_from_name("estudio_produto") == 2u);
     AUREA_CHECK(studio_preset_from_name("ceu_sol") == 3u);
     AUREA_CHECK(studio_preset_from_name("estudio_cromado") == 4u);
+    AUREA_CHECK(studio_preset_from_name("estudio_fotografico") == 5u);
     AUREA_CHECK(studio_preset_from_name("nada") == 0u);
     AUREA_CHECK(studio_preset_of_key(studio_environment_key(2)) == 2u);
     AUREA_CHECK(studio_preset_of_key(0x0000000100000001ull) == 0u);
     AUREA_CHECK(!generate_studio_hdri(0) && !generate_studio_hdri(9));
     for (u32 preset = 1; preset < kStudioPresetCount; ++preset) {
+        const bool photographic = preset == static_cast<u32>(StudioPreset::PhotographicStudio);
         const auto px = generate_studio_hdri(preset, 512);
-        AUREA_CHECK(px && px->width == 512 && px->height == 256);
+        const u32 expectedWidth = photographic ? 1024u : 512u;
+        AUREA_CHECK(px && px->width == expectedWidth && px->height == expectedWidth / 2);
         if (!px) continue;
         bool finite = true;
         f64 sum = 0.0, wsum = 0.0, upper = 0.0, upperW = 0.0;
@@ -968,6 +971,9 @@ AUREA_TEST(Scene3D, StudioEnvironmentsHaveFiniteEnergy) {
             AUREA_CHECK(upper / upperW > 0.4);
             AUREA_CHECK(lower / lowerW < 0.06);
             AUREA_CHECK(peak > 10.0f && peak < 65000.0f);
+        } else if (photographic) {
+            AUREA_CHECK(median > 0.05f && peak > 20.0f * median);
+            AUREA_CHECK(peak > 10.0f && peak < 1000.0f);
         } else {
             // Céu: hemisfério de cima azul-claro; o sol, HDR de verdade.
             AUREA_CHECK(upper / upperW > 0.3);

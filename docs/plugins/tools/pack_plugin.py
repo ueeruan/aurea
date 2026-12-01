@@ -2,7 +2,8 @@
 """Confere uma pasta de plugin do AUREA e empacota em .aureaplugin.
 
 Formatos 1 (efeitos), 2 (painéis, script e permissões), 3 (curvas, áudio DSP,
-scripts por quadro e interface em árvore) e 3.1 (profundidade de cena).
+scripts por quadro e interface em árvore), 3.1 (profundidade de cena) e 3.2
+(simulação na GPU).
 
 Uso:
     python pack_plugin.py <pasta-do-plugin> [-o saida.aureaplugin]
@@ -37,6 +38,12 @@ MAX_SHADER_BYTES = 1024 * 1024
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
 MAX_PACKAGE_BYTES = 512 * 1024 * 1024
 MAX_MARGIN = 4096
+SHADER_KINDS = ("shader", "shader3d", "compute")
+MAX_COMPUTE_BUFFERS = 8
+MAX_COMPUTE_PASSES = 4
+MAX_COMPUTE_ELEMENTS = (4 * 1024 * 1024) // 16
+MAX_COMPUTE_INVOCATIONS = 2 * 1024 * 1024
+MAX_SIMULATION_SHADER_BYTES = 128 * 1024
 PARAM_TYPES = {"float", "int", "bool", "enum", "color", "point", "angle", "layer", "curve", "gradient", "layerImage"}
 CURVE_SLOTS = 16
 GRADIENT_SLOTS = 32
@@ -390,6 +397,78 @@ def check_audio(graph, folder, parameter_ids):
     return list(files.values())
 
 
+def check_compute(manifest, folder):
+    """Confere os recursos declarados. O app compila e testa os shaders."""
+    buffers = manifest.get("buffers")
+    compute = manifest.get("compute")
+    if not isinstance(buffers, list) or not 1 <= len(buffers) <= MAX_COMPUTE_BUFFERS:
+        raise Invalid(f'"buffers" deve listar de 1 a {MAX_COMPUTE_BUFFERS} buffers')
+    if not isinstance(compute, dict):
+        raise Invalid('"compute" deve ser um objeto')
+    numeric = sum(p["type"] not in ("layer", "layerImage", "curve", "gradient") for p in manifest.get("params", []))
+    if numeric > 255:
+        raise Invalid('compute aceita ate 255 parametros numericos')
+
+    def integer(value, minimum, maximum, field):
+        if type(value) not in (int, float) or not minimum <= value <= maximum or int(value) != value:
+            raise Invalid(f'{field} deve ser um inteiro de {minimum} a {maximum}')
+        return int(value)
+
+    counts = {}
+    storage = 0
+    for entry in buffers:
+        name = entry.get("name") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not valid_ident(name) or name in counts:
+            raise Invalid('"buffers.name" deve ser um identificador valido e unico')
+        if entry.get("type") not in ("vec4", "uvec4"):
+            raise Invalid(f'buffer "{name}": "type" deve ser "vec4" ou "uvec4"')
+        count = integer(entry.get("count"), 1, MAX_COMPUTE_ELEMENTS, f'buffer "{name}".count')
+        storage += count
+        if storage > MAX_COMPUTE_ELEMENTS:
+            raise Invalid('"buffers" ultrapassa 4 MiB')
+        counts[name] = count
+
+    seconds = compute.get("fixedTimestep")
+    if "fixedTimestep" in compute and (type(seconds) not in (int, float) or not 1 / 240 <= seconds <= 1 / 12):
+        raise Invalid('"compute.fixedTimestep" deve estar entre 1/240 e 1/12 segundo')
+    steps = integer(compute.get("stepsPerFrame", 1), 1, 4, "compute.stepsPerFrame")
+    integer(compute.get("checkpointInterval", 30), 1, 600, "compute.checkpointInterval")
+    if type(compute.get("resetOnParameterChange", True)) is not bool:
+        raise Invalid('"compute.resetOnParameterChange" deve ser true ou false')
+
+    passes = compute.get("passes")
+    if not isinstance(passes, list) or not 1 <= len(passes) <= MAX_COMPUTE_PASSES:
+        raise Invalid(f'"compute.passes" deve listar de 1 a {MAX_COMPUTE_PASSES} passes')
+    files = []
+    invocations = 0
+    dispatch_elements = max(counts.values())
+    for index, entry in enumerate(passes):
+        where = f"compute.passes[{index}]"
+        shader = entry.get("shader") if isinstance(entry, dict) else None
+        if not safe_file(shader) or not shader.endswith(".comp") or len(shader) < 6 or ".." in shader or "\\" in shader or "\0" in shader:
+            raise Invalid(f'{where}: "shader" deve indicar um arquivo .comp do pacote')
+        path = folder / shader
+        if not path.is_file() or path.stat().st_size > MAX_SIMULATION_SHADER_BYTES:
+            raise Invalid(f"{where}: {shader} ausente ou maior que 128 KiB")
+        if "aurea_compute" not in path.read_text(encoding="utf-8", errors="replace"):
+            raise Invalid(f"{where}: {shader} deve definir void aurea_compute(uint index)")
+        group = integer(entry.get("workgroupSize", 64), 32, 128, f"{where}.workgroupSize")
+        if group not in (32, 64, 128):
+            raise Invalid(f'{where}: "workgroupSize" aceita 32, 64 ou 128')
+        integer(entry.get("elements", dispatch_elements), 1, dispatch_elements, f"{where}.elements")
+        for name in ("reads", "writes"):
+            refs = entry.get(name, list(counts))
+            if (not isinstance(refs, list) or (name == "writes" and not refs)
+                    or not all(isinstance(ref, str) and ref in counts for ref in refs)
+                    or len(set(refs)) != len(refs)):
+                raise Invalid(f'{where}: "{name}" deve listar buffers declarados sem repetir')
+        invocations += ((dispatch_elements + group - 1) // group) * group
+        files.append(shader)
+    if invocations * steps > MAX_COMPUTE_INVOCATIONS:
+        raise Invalid(f"compute ultrapassa {MAX_COMPUTE_INVOCATIONS} invocacoes por quadro")
+    return files
+
+
 def check(folder):
     folder = Path(folder)
     manifest_path = folder / "plugin.json"
@@ -405,8 +484,8 @@ def check(folder):
     if not isinstance(m, dict):
         raise Invalid("plugin.json invalido: a raiz deve ser um objeto")
     fmt = m.get("aureaPlugin")
-    if fmt not in (1, 2, 3, 3.1):
-        raise Invalid('falta "aureaPlugin": 1, 2, 3 ou 3.1 (versao do formato)')
+    if fmt not in (1, 2, 3, 3.1, 3.2):
+        raise Invalid('falta "aureaPlugin": 1, 2, 3, 3.1 ou 3.2 (versao do formato)')
     if not isinstance(m.get("id"), str) or not ID_RE.match(m["id"]) or m["id"][0] == "." or m["id"][-1] == "." \
             or ".." in m["id"]:
         raise Invalid(f'"id" invalido "{m.get("id")}": use 3 a 64 caracteres a-z, 0-9, ".", "_" ou "-"')
@@ -415,8 +494,11 @@ def check(folder):
     check_text(m.get("name"), "name")
     check_text(m.get("description"), "description", required=False)
     kind = m.get("kind")
-    if kind not in ("shader", "shader3d", "stack", "panel", "audio"):
-        raise Invalid('"kind" deve ser "shader", "shader3d", "stack", "panel" ou "audio"')
+    if kind not in SHADER_KINDS + ("stack", "panel", "audio"):
+        raise Invalid('"kind" deve ser "shader", "shader3d", "stack", "panel", "audio" ou "compute"')
+    compute = kind == "compute" or "compute" in m or "buffers" in m
+    if compute and (fmt != 3.2 or kind not in SHADER_KINDS):
+        raise Invalid('compute exige um shader do formato 3.2')
     if kind == "panel" and fmt < 2:
         raise Invalid('"kind": "panel" pede "aureaPlugin": 2')
     if kind == "audio" and fmt < 3:
@@ -424,9 +506,9 @@ def check(folder):
     params = m.get("params", [])
     if not isinstance(params, list):
         raise Invalid('"params" deve ser uma lista')
-    if "sceneDepth" in m and (fmt != 3.1 or kind != "shader3d" or m["sceneDepth"] not in ("full", "half")):
+    if "sceneDepth" in m and (fmt < 3.1 or kind != "shader3d" or m["sceneDepth"] not in ("full", "half")):
         raise Invalid('"sceneDepth" aceita "full" ou "half" em shader3d do formato 3.1')
-    if "parameterStorage" in m and (fmt != 3.1 or kind not in ("shader", "shader3d")
+    if "parameterStorage" in m and (fmt < 3.1 or kind not in SHADER_KINDS
                                     or m["parameterStorage"] not in ("uniform", "texture")):
         raise Invalid('"parameterStorage" aceita "uniform" ou "texture" em shaders do formato 3.1')
     texture_params = m.get("parameterStorage") == "texture"
@@ -434,22 +516,22 @@ def check(folder):
     param_limit = MAX_PARAMS
     if kind == "shader3d" and not texture_params:
         param_limit = MAX_SHADER3D_PARAMS - (5 if scene_depth else 0)
-    elif kind == "shader" and not texture_params:
+    elif kind in SHADER_KINDS and not texture_params:
         param_limit = MAX_SHADER_PARAMS
     uses = m.get("uses", [])
     if not isinstance(uses, list) or any(u not in ("history", "audio") for u in uses):
         raise Invalid('"uses" aceita history e audio')
     occupied = sum(CURVE_SLOTS if isinstance(p, dict) and p.get("type") == "curve" else GRADIENT_SLOTS
                    if isinstance(p, dict) and p.get("type") == "gradient" else 1 for p in params) + ("audio" in uses)
-    if kind in ("shader", "shader3d") and occupied > param_limit:
+    if kind in SHADER_KINDS and occupied > param_limit:
         raise Invalid(f"os parametros ocupam {occupied} posicoes (limite {param_limit})")
     if len(params) > MAX_PARAMS:
         raise Invalid(f"{len(params)} parametros (limite {MAX_PARAMS})")
     ids = [check_param(p, i, audio=(kind == "audio")) for i, p in enumerate(params)]
     v3_params = [p for p in params if isinstance(p, dict) and p.get("type") in ("curve", "gradient", "layerImage")]
-    if v3_params and (fmt < 3 or kind not in ("shader", "shader3d")):
+    if v3_params and (fmt < 3 or kind not in SHADER_KINDS):
         raise Invalid('parametros curve, gradient e layerImage pedem "aureaPlugin": 3 e um plugin "shader"')
-    if ("uses" in m or "frameScript" in m) and (fmt < 3 or kind not in ("shader", "shader3d")):
+    if ("uses" in m or "frameScript" in m) and (fmt < 3 or kind not in SHADER_KINDS):
         raise Invalid('"uses" e "frameScript" pedem "aureaPlugin": 3 e um plugin "shader"')
     layers = sum(1 for p in params if isinstance(p, dict) and p.get("type") == "layer")
     if layers and kind != "shader3d":
@@ -473,7 +555,7 @@ def check(folder):
         pass
     elif kind == "audio":
         files += check_audio(m.get("audio"), folder, set(ids))
-    elif kind in ("shader", "shader3d"):
+    elif kind in SHADER_KINDS:
         passes = m.get("passes")
         if not isinstance(passes, list) or not passes:
             raise Invalid(f'plugin "shader" precisa de "passes" (1 a {MAX_PASSES})')
@@ -514,6 +596,8 @@ def check(folder):
                 raise Invalid(f"{where}: arquivo de shader ausente: {shader}")
             if path.stat().st_size > MAX_SHADER_BYTES:
                 raise Invalid(f"{where}: {shader} maior que 1 MB")
+            if compute and path.stat().st_size > MAX_SIMULATION_SHADER_BYTES:
+                raise Invalid(f"{where}: {shader} maior que 128 KiB")
             if "aurea_main" not in path.read_text(encoding="utf-8", errors="replace"):
                 raise Invalid(f"{where}: {shader} nao define vec4 aurea_main(vec2 uv)")
             files.append(shader)
@@ -546,6 +630,8 @@ def check(folder):
             raise Invalid(f'"margin" deve estar entre 0 e {MAX_MARGIN} (px da camada)')
         if m.get("colorSpace", "linear") not in ("linear", "srgb"):
             raise Invalid('"colorSpace" deve ser "linear" ou "srgb"')
+        if compute:
+            files += check_compute(m, folder)
     else:
         stack = m.get("stack")
         if not isinstance(stack, list) or not stack or len(stack) > MAX_STACK:

@@ -4,6 +4,10 @@
     <string name="fxui_group_repeat">दोहराएँ</string>
     <string name="fxui_group_visibility">अपारदर्शिता और दृश्यता</string>
     <string name="fx_browser_title">इफ़ेक्ट ब्राउज़र</string>
+    <string name="fx_browser_null_scope">नल लेयर चुनी गई</string>
+    <string name="fx_browser_all_effects">सभी दिखाएँ</string>
+    <string name="fx_browser_compatible_effects">केवल संगत</string>
+    <string name="fx_browser_null_unavailable">इस लेयर पर उपलब्ध नहीं</string>
     <string name="fx_browser_featured">चुने हुए</string>
     <string name="fx_browser_quick">हाल के और पसंदीदा</string>
     <string name="fx_browser_recent_empty">आप जो इफ़ेक्ट इस्तेमाल करेंगे, वे यहाँ दिखेंगे।</string>

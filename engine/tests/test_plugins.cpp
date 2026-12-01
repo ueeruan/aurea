@@ -566,6 +566,103 @@ AUREA_TEST(Plugins, Shader3dSceneDepthOptInCompilesForAllBackends) {
     }
 }
 
+AUREA_TEST(Plugins, ComputeManifestDeclaresBoundedStorageAndRoundTrips) {
+    constexpr std::string_view source = R"JSON({
+        "aureaPlugin":3.2, "kind":"compute", "id":"com.x.compute", "version":"1.0.0", "name":"Simulation",
+        "buffers":[{"name":"state","type":"vec4","count":64},{"name":"age","type":"uvec4","count":31}],
+        "compute":{"fixedTimestep":0.016666667,"stepsPerFrame":2,"checkpointInterval":12,
+                   "resetOnParameterChange":false,"passes":[
+                       {"shader":"sim/update.comp","reads":["state"],"writes":["state","age"],"workgroupSize":32},
+                       {"shader":"sim/age.comp","reads":["age"],"writes":["age"],"elements":31}]},
+        "passes":[{"shader":"draw.frag"}]})JSON";
+    plugins::Manifest m, restored;
+    std::string error;
+    const bool parsed = plugins::parse_manifest(source, m, error);
+    AUREA_CHECK_MSG(parsed, error.c_str());
+    if (!parsed) return;
+    AUREA_CHECK(m.compute.enabled() && m.v32 && m.kind == plugins::Kind::Shader);
+    AUREA_CHECK_MSG(plugins::parse_manifest(plugins::manifest_json(m), restored, error), error.c_str());
+    AUREA_CHECK_EQ(restored.compute.storageElements, 95u);
+    AUREA_CHECK_EQ(restored.compute.dispatchElements, 64u);
+    AUREA_CHECK_EQ(restored.compute.buffers[1].offset, 64u);
+    AUREA_CHECK(restored.compute.buffers[1].type == plugins::ComputeBufferType::Uvec4);
+    AUREA_CHECK_EQ(restored.compute.passes[0].readerMask, 1u);
+    AUREA_CHECK_EQ(restored.compute.passes[1].writerMask, 2u);
+    AUREA_CHECK_EQ(restored.compute.passes[1].elements, 31u);
+    AUREA_CHECK_EQ(restored.compute.checkpointInterval, 12u);
+    AUREA_CHECK_EQ(restored.compute.stepsPerFrame, 2u);
+    AUREA_CHECK(!restored.compute.resetOnParameterChange);
+
+    for (const auto& [from, to] : {std::pair{"3.2", "3.1"}, {"\"count\":64", "\"count\":300000"},
+                                  {"\"workgroupSize\":32", "\"workgroupSize\":63"},
+                                  {"\"elements\":31", "\"elements\":65"}, {"\"sim/update.comp\"", "\"../update.comp\""},
+                                  {"\"reads\":[\"state\"]", "\"reads\":[\"missing\"]"}, {"\"writes\":[\"age\"]", "\"writes\":[]"}}) {
+        std::string invalid(source);
+        const usize offset = invalid.find(from);
+        AUREA_CHECK(offset != std::string::npos);
+        invalid.replace(offset, std::strlen(from), to);
+        AUREA_CHECK(!plugins::parse_manifest(invalid, restored, error));
+    }
+}
+
+AUREA_TEST(Plugins, ComputeAndFallbackShadersTranslateAndRejectUncheckedGpuWork) {
+    constexpr std::string_view manifest = R"JSON({
+        "aureaPlugin":3.2,"kind":"shader","id":"com.x.compute","version":"1.0.0","name":"Simulation",
+        "params":[{"id":"motion","type":"float"}],
+        "buffers":[{"name":"state","type":"vec4","count":64}],
+        "compute":{"passes":[{"shader":"sim.comp"}]},
+        "passes":[{"shader":"draw.frag"}]})JSON";
+    constexpr std::string_view kernel = R"GLSL(
+        void aurea_compute(uint index) {
+            vec4 state = AUREA_SIM_RESET ? vec4(float(index)) : aurea_load_state(index);
+            aurea_store_state(index, state + vec4(motion * AUREA_SIM_DT));
+        }
+    )GLSL";
+    constexpr std::string_view shade = R"GLSL(
+        vec4 aurea_main(vec2 uv) {
+            #if AUREA_COMPUTE_VALID
+                return vec4(aurea_load_state(uint(uv.x * float(aurea_count_state))).rgb, 1.0);
+            #else
+                return texture(aurea_source, uv);
+            #endif
+        }
+    )GLSL";
+    plugins::Manifest m;
+    std::string error, essl, msl;
+    const bool parsed = plugins::parse_manifest(manifest, m, error);
+    AUREA_CHECK_MSG(parsed, error.c_str());
+    if (!parsed || !runtime_shaders::compiler_available()) return;
+    AUREA_CHECK(plugins::shader_header(m, 0, false).find("AureaPrivatePrevious") == std::string::npos);
+    std::vector<u32> spirv;
+    const bool compiled = plugins::compile_compute_pass(m, 0, kernel, spirv, error);
+    AUREA_CHECK_MSG(compiled, error.c_str());
+    if (!compiled) return;
+    AUREA_CHECK(xlate::spirv_stage(spirv.data(), spirv.size()) == xlate::Stage::Compute);
+    AUREA_CHECK_MSG(xlate::spirv_to_essl(spirv.data(), spirv.size(), essl, error), error.c_str());
+    if (xlate::msl_available()) {
+        u32 group[3]{};
+        AUREA_CHECK_MSG(xlate::spirv_to_msl(spirv.data(), spirv.size(), "cs_main", 0xffffffffu, group, msl, error), error.c_str());
+        AUREA_CHECK_EQ(group[0], 64u);
+    }
+    for (const bool supportsCompute : {false, true}) {
+        const bool ok = plugins::compile_pass(m, 0, shade, spirv, error, supportsCompute);
+        AUREA_CHECK_MSG(ok, error.c_str());
+        if (!ok) continue;
+        AUREA_CHECK_MSG(xlate::spirv_to_essl(spirv.data(), spirv.size(), essl, error), error.c_str());
+        if (xlate::msl_available()) {
+            u32 group[3]{};
+            AUREA_CHECK_MSG(xlate::spirv_to_msl(spirv.data(), spirv.size(), "fs_main", 0xffffffffu, group, msl, error), error.c_str());
+        }
+    }
+    AUREA_CHECK(!plugins::compile_compute_pass(m, 0, "void aurea_compute(uint i) { while (true) {} }", spirv, error));
+    AUREA_CHECK(!plugins::compile_compute_pass(m, 0,
+        "void aurea_compute(uint i) { aurea_private_next[i] = uvec4(0u); }", spirv, error));
+    AUREA_CHECK(!plugins::compile_compute_pass(m, 0,
+        "layout(set=0,binding=16) buffer Raw { uvec4 data[]; }; void aurea_compute(uint i) {}", spirv, error));
+    AUREA_CHECK(!plugins::compile_pass(m, 0,
+        "#define LOOP for\nvec4 aurea_main(vec2 uv) { return vec4(uv,0,1); }", spirv, error));
+}
+
 AUREA_TEST(Plugins, InstallRejectsInvalidPackagesWithMessages) {
     CpuManager cpu;
     const fs::path work = fresh_dir("pacotes");
@@ -1424,6 +1521,100 @@ AUREA_TEST(PluginsGpu, PackageTexturesReachTheShaderThroughGetFile) {
     AUREA_CHECK(near4(out.at(50, 16), Vec4{0, 1, 0.2158f, 1}, 4e-3f, "metade direita: texel verde (nearest)"));
     std::error_code ec;
     fs::remove_all(work, ec);
+}
+
+AUREA_TEST(PluginsGpu, ComputeSparksReplayGridMatchesAfterSeekingAndReopening) {
+    AUREA_REQUIRE_PLUGIN_GPU();
+    const fs::path work = fresh_dir("compute-sparks");
+    const fs::path source = fs::path(examples()) / "compute-sparks";
+    const fs::path package = work / "compute-sparks.aureaplugin";
+    const fs::path project = work / "simulation.aurea";
+    const std::string plugins = str(work / "installed");
+    write_zip(package, {{"plugin.json", read_file(source / "plugin.json")},
+                        {"advance.comp", read_file(source / "advance.comp")},
+                        {"draw.frag", read_file(source / "draw.frag")}});
+    const auto start = [&](Engine& engine) {
+        EngineConfig config;
+        config.backend = new vk::Backend();
+        config.backendConfig.enableValidation = false;
+        config.disableAutosave = true;
+        config.workerCount = 2;
+        config.pluginDirectory = plugins;
+        return engine.initialize(config);
+    };
+    const auto at = [](Engine& engine, i64 index, bool preview = false) {
+        Command c;
+        c.type = CommandType::PlaybackSeek;
+        c.seek.time = tick_at(FrameIndex{index}, 30.0);
+        AUREA_CHECK(engine.apply_command(c).ok());
+        std::vector<u8> pixels;
+        u32 width = 0, height = 0;
+        const Status captured = preview
+            ? engine.capture_preview_frame_rgba(128, pixels, width, height)
+            : engine.capture_frame_rgba(128, pixels, width, height);
+        AUREA_CHECK_MSG(captured.ok(), std::string(captured.detail()).c_str());
+        if (captured.ok()) {
+            AUREA_CHECK_EQ(width, 128u);
+            AUREA_CHECK_EQ(height, 64u);
+            AUREA_CHECK_EQ(pixels.size(), static_cast<usize>(128 * 64 * 4));
+        }
+        return pixels;
+    };
+    std::vector<u8> expected;
+    {
+        Engine engine;
+        const Status ready = start(engine);
+        AUREA_CHECK_MSG(ready.ok(), std::string(ready.detail()).c_str());
+        if (!ready.ok()) return;
+        const auto installed = engine.install_plugin(str(package).c_str());
+        AUREA_CHECK_MSG(installed.ok(), detail_of(installed).c_str());
+        if (!installed.ok()) return;
+        AUREA_CHECK(engine.new_project(128, 64, 30.0, "compute replay").ok());
+        const auto id = engine.add_shape(0);
+        AUREA_CHECK(id.ok());
+        if (!id.ok()) return;
+        Composition* comp = engine.project()->timeline().composition(engine.project()->timeline().root());
+        comp->set_duration(FrameIndex{120});
+        Layer* layer = comp->layer(LayerId::unpack(*id));
+        layer->shape.bounds = Rect{0, 0, 128, 64};
+        layer->shape.fillColor = Vec4{0, 0, 0, 1};
+        layer->transform.anchor = Vec3{64, 32, 0};
+        layer->transform.position = Vec3{64, 32, 0};
+        layer->end = FrameIndex{120};
+        EffectInstance fx;
+        fx.id = layer->alloc_effect_id();
+        fx.type = effect_type_id("plugin.com.aurea.examples.computesparks");
+        const ParameterRegistry* params = engine.effects().params(fx.type);
+        AUREA_CHECK(params != nullptr);
+        if (!params) return;
+        initialize_instance(fx, *params);
+        layer->effects.push_back(std::move(fx));
+        const auto first = at(engine, 0);
+        // Cross the sample's 30-frame checkpoint, skip ahead and then move
+        // before the checkpoint to force replay from an earlier state.
+        expected = at(engine, 47);
+        AUREA_CHECK(!first.empty() && !expected.empty() && expected != first);
+        AUREA_CHECK(at(engine, 62) != expected);
+        AUREA_CHECK(at(engine, 9) != expected);
+        AUREA_CHECK_MSG(at(engine, 47) == expected, "mesmo quadro depois de voltar na timeline");
+        AUREA_CHECK_MSG(at(engine, 47, true) == expected, "a previa usa o mesmo estado da captura final");
+        AUREA_CHECK_MSG(at(engine, 0) == first, "a simulacao reinicia no comeco da camada");
+        AUREA_CHECK(engine.save_project(str(project).c_str()).ok());
+        engine.shutdown();
+    }
+    {
+        Engine engine;
+        const Status ready = start(engine);
+        AUREA_CHECK_MSG(ready.ok(), std::string(ready.detail()).c_str());
+        if (!ready.ok()) return;
+        const Status loaded = engine.load_project(str(project).c_str());
+        AUREA_CHECK_MSG(loaded.ok(), std::string(loaded.detail()).c_str());
+        if (loaded.ok())
+            AUREA_CHECK_MSG(at(engine, 47) == expected, "o motor novo reconstroi o quadro sem checkpoints antigos");
+        engine.shutdown();
+    }
+    std::error_code error;
+    fs::remove_all(work, error);
 }
 
 #endif // AUREA_TEST_VULKAN

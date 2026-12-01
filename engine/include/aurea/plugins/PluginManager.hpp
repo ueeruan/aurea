@@ -36,6 +36,7 @@ namespace aurea::plugins {
 /// O que a instalação pede ao motor (a GPU é dele). Ganchos nulos = sem GPU:
 /// o plugin instala só com a compilação do glslang (projeto sem preview).
 struct InstallHooks {
+    std::function<bool(const ComputeDecl&)> supportsCompute;
     /// Compila o SPIR-V no backend ativo (GPUBackend::create_runtime_shader) e
     /// solta o módulo. Devolve vazio quando o backend aceitou; senão a mensagem.
     std::function<std::string(const runtime_shaders::Source& shader)> compileOnBackend;

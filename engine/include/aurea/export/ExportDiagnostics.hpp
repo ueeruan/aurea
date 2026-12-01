@@ -72,6 +72,16 @@ public:
         if (counter == Counter::Submitted) first(firstInput_);
         if (counter == Counter::VideoPackets) first(firstPacket_);
     }
+    // Work that completes before the current frame reaches the encoder.
+    // Polling a fence or source does not advance the UI watchdog.
+    void advance_frame_work() noexcept { frameWork_.fetch_add(1, std::memory_order_relaxed); }
+    // Producer only. The same fence can be observed by more than one stage.
+    void complete_render_fence(u64 frame) noexcept {
+        if (frame <= completedRenderFence_) return;
+        completedRenderFence_ = frame;
+        advance_frame_work();
+    }
+    [[nodiscard]] u64 frame_work() const noexcept { return frameWork_.load(std::memory_order_relaxed); }
     void result(i32 code) noexcept {
         std::lock_guard lock(mutex_); if (!state_.ended) { state_.result = code; state_.hasResult = true; }
     }
@@ -189,7 +199,8 @@ private:
     mutable std::mutex mutex_;
     State state_{};
     std::array<std::atomic<u64>, static_cast<usize>(Counter::Count)> counters_{};
-    std::atomic<u64> firstInput_{0}, firstPacket_{0};
+    std::atomic<u64> firstInput_{0}, firstPacket_{0}, frameWork_{0};
+    u64 completedRenderFence_ = 0;
     static unsigned long long ms(u64 now, u64 since) noexcept {
         return since && now >= since ? static_cast<unsigned long long>((now - since) / 1'000'000) : 0;
     }

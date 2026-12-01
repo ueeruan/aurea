@@ -552,6 +552,11 @@ void CommandListImpl::draw_indexed(u32 indexCount, u32 instanceCount, u32 firstI
 void CommandListImpl::dispatch(u32 x, u32 y, u32 z) noexcept {
     if (!impl_ || !pipeline_ || !pipeline_->isCompute) return;
     if (!x || !y || !z) return;   // 1.0.6: grade vazia não vai ao driver
+    const auto& count = impl_->caps.maxComputeWorkGroupCount;
+    if (x > count[0] || y > count[1] || z > count[2]) {
+        AUREA_LOG_ERROR("Metal compute grid %ux%ux%u exceeds the engine limit", x, y, z);
+        return;
+    }
     if (!compute_encoder()) return;
     if (pipelineDirty_ || pushDirty_) apply_pipeline_state();
     apply_bindings();
@@ -563,9 +568,31 @@ void CommandListImpl::dispatch(u32 x, u32 y, u32 z) noexcept {
             threadsPerThreadgroup:MTLSizeMake(tx, ty, tz)];
 }
 
+void CommandListImpl::storage_barrier() noexcept {
+    if (compute_) [compute_ memoryBarrierWithScope:MTLBarrierScopeBuffers | MTLBarrierScopeTextures];
+}
+
 // =============================================================================
 // Cópias
 // =============================================================================
+Status CommandListImpl::copy_buffer(BufferHandle src, BufferHandle dst, u64 bytes) noexcept {
+    if (!impl_ || enc_ == Enc::Render) return Errc::InvalidState;
+    const Buffer* from = impl_->buffers.get(src.id);
+    const Buffer* to = impl_->buffers.get(dst.id);
+    if (!from || !to || src.id == dst.id || !bytes || bytes % 4 ||
+        bytes > from->desc.bytes || bytes > to->desc.bytes ||
+        !has_flag(from->desc.usage, BufferUsage::TransferSrc) ||
+        !has_flag(to->desc.usage, BufferUsage::TransferDst)) return Errc::InvalidArgument;
+
+    id<MTLBlitCommandEncoder> blit = blit_encoder();
+    if (!blit) return Errc::InvalidState;
+    [blit copyFromBuffer:from->buffer sourceOffset:0 toBuffer:to->buffer destinationOffset:0 size:bytes];
+#if TARGET_OS_OSX
+    if (to->managed) [blit synchronizeResource:to->buffer];
+#endif
+    return OkStatus;
+}
+
 void CommandListImpl::copy_texture(TextureHandle src, TextureHandle dst) noexcept {
     if (!impl_ || enc_ == Enc::Render) return;
     const Texture* s = impl_->textures.get(src.id);
@@ -779,7 +806,7 @@ Status Impl::begin_frame_impl(FrameBegin& out, bool withSurface) noexcept {
     for (u32 i = 0; i < framesInFlight; ++i) {
         FrameContext& done = frames[i];
         if (done.submitted && (!done.deferred.empty() || done.unpresentedDrawable || done.leasedDrawable)
-                && wait_command_buffer(done.cmd, done.completion, 0, "coletar frame concluido").ok())
+                && command_buffer_terminal(done.cmd))
             run_deferred(done);
     }
 

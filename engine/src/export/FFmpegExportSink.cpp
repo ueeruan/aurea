@@ -2495,7 +2495,7 @@ Status FFmpegSink::append_audio(const i16* pcm, int samples) noexcept {
             // The FIFO contains less than one AAC frame before each append.
             // Conversion outputs at most one frame, so its allocation never grows.
             if (av_audio_fifo_size(audioFifo_) + result > audioFrameSamples_ * 2)
-                return error(Errc::BudgetExceeded, "fila de audio FFmpeg excedeu limite");
+                return error(Errc::EncodeFailed, "fila de audio FFmpeg excedeu limite");
             if (av_audio_fifo_write(audioFifo_, reinterpret_cast<void**>(resampleFrame_->extended_data), result) != result)
                 return error(Errc::OutOfMemory, "enfileirar PCM FFmpeg");
             audioConvertedSamples_ += result;
@@ -2589,7 +2589,7 @@ Status FFmpegSink::flush_resampler() noexcept {
         if (result < 0) return error(Errc::EncodeFailed, "EOS libswresample", result);
         if (!result) break;
         if (av_audio_fifo_size(audioFifo_) + result > audioFrameSamples_ * 2)
-            return error(Errc::BudgetExceeded, "EOS libswresample excedeu fila limitada");
+            return error(Errc::EncodeFailed, "EOS libswresample excedeu fila limitada");
         if (av_audio_fifo_write(audioFifo_, reinterpret_cast<void**>(resampleFrame_->extended_data), result) != result)
             return error(Errc::OutOfMemory, "fila EOS libswresample");
         audioConvertedSamples_ += result;

@@ -97,6 +97,14 @@ private val MatrixLabels = listOf(
 
 private val Table: Map<Int, EffectHuman> = buildMap {
     fun put(key: String, e: EffectHuman) = put(effectTypeId(key), e)
+    put("aurea.glitch.aurea_mosh", EffectHuman(
+        keywords = "motion mosh datamosh video feedback fluxo movimento rastro distorcao rgb",
+        principal = listOf(6, 0, 1, 7, 8),
+    ))
+    put("aurea.stylize.pixel_galatic", EffectHuman(
+        keywords = "pixel galactic glitch feedback mosaic pixel blocos mosaico deriva rastro rgb",
+        principal = listOf(0, 1, 2, 4, 17),
+    ))
     val psykoParams = listOf(
         R.string.fx_intensidade, R.string.fx_frequencia, R.string.psyko_color_cycles,
         R.string.fxl_phase, R.string.fxl_phase_speed, R.string.psyko_source_detail,

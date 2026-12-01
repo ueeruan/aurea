@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Ожидание декодера видео…</string>
     <string name="motion_link_media">Привязать файл</string>
     <string name="motion_view_layer">Показать слой</string>
-    <string name="motion_release_body">Aurea 1.1.1 (2237)\n• AAC 256 кбит/с и более точный звук при экспорте с изменённой скоростью.\n• Более стабильный предпросмотр Time Remap с интерполяцией.\n• Освобождение памяти при экспорте и улучшения совместимости с Mac и iOS 16.</string>
+    <string name="motion_release_body">Aurea 1.1.2 (2238)\n• При выборе корректирующего слоя открывается список его эффектов.\n• Исправлено применение и вставка эффектов на корректирующие слои.\n• Совместимые плагины могут использовать вычислительные шейдеры для симуляций на GPU.</string>
     <string name="motion_export_checking_media">Проверка медиафайлов…</string>
 </resources>

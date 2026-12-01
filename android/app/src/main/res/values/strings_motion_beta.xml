@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Aguardando o decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular mídia</string>
     <string name="motion_view_layer">Ver camada</string>
-    <string name="motion_release_body">Aurea 1.1.1 (2237)\n• Áudio AAC a 256 kbps e mais fidelidade em velocidade alterada na exportação.\n• Prévia do Time Remap mais estável durante a interpolação.\n• Recuperação de memória na exportação e ajustes de compatibilidade com Mac e iOS 16.</string>
+    <string name="motion_release_body">Aurea 1.1.2 (2238)\n• As camadas de ajuste abrem a lista de efeitos ao serem selecionadas.\n• Correção ao aplicar e colar efeitos em camadas de ajuste.\n• Plugins compatíveis podem usar compute shaders para simulações na GPU.</string>
     <string name="motion_export_checking_media">Verificando mídias…</string>
 </resources>

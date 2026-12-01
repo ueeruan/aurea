@@ -116,6 +116,42 @@ void Backend::Impl::bind_storage_buffer_at(u32 slot, BufferHandle h) noexcept {
     if (slot >= binding::kStorageBufferSlots) { fail(Errc::OutOfRange, "GLES storage buffer slot"); return; }
     auto* b = find(buffers, h.id); glBindBufferBase(GL_SHADER_STORAGE_BUFFER, slot, b ? b->id : dummyBuffer);
 }
+void Backend::Impl::dispatch(u32 x, u32 y, u32 z) noexcept {
+    if (!current || !pipeline || !pipeline->desc.isCompute || !x || !y || !z) return;
+    const auto& max = caps.maxComputeWorkGroupCount;
+    if (x > max[0] || y > max[1] || z > max[2]) {
+        fail(Errc::OutOfRange, "GLES compute workgroup count");
+        return;
+    }
+    glDispatchCompute(x, y, z);
+    (void)check("dispatch");
+}
+void Backend::Impl::storage_barrier() noexcept {
+    if (!current) return;
+    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT |
+                    GL_TEXTURE_FETCH_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+    (void)check("storage barrier");
+}
+Status Backend::Impl::copy_buffer(BufferHandle src, BufferHandle dst, u64 bytes) noexcept {
+    if (!current) return Errc::InvalidState;
+    const auto* from = find(buffers, src.id);
+    auto* to = find(buffers, dst.id);
+    if (!from || !to || src.id == dst.id || !bytes || bytes % 4 ||
+        bytes > from->desc.bytes || bytes > to->desc.bytes ||
+        !has_flag(from->desc.usage, BufferUsage::TransferSrc) ||
+        !has_flag(to->desc.usage, BufferUsage::TransferDst)) return Errc::InvalidArgument;
+
+    storage_barrier();
+    glBindBuffer(GL_COPY_READ_BUFFER, from->id);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, to->id);
+    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, static_cast<GLsizeiptr>(bytes));
+    const Status status = check("copy_buffer");
+    if (status.ok() && to->desc.access == MemoryAccess::Readback) {
+        to->pendingRead = true;
+        to->rgbaReadback = false;
+    }
+    return status;
+}
 void Backend::Impl::uniforms(u32 bindingIndex, const void* data, u32 bytes) {
     if (!current || !data || !bytes || bytes > binding::kMaxUniformBytes) { fail(Errc::InvalidArgument, "GLES uniform range"); return; }
     constexpr u32 pageBytes = 256 * 1024;

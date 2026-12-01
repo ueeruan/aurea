@@ -71,6 +71,54 @@ class EffectsAddSheetTest {
         it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
     }
 
+    @Test fun nullLayerShowsAllEffectsWithoutApplyingIncompatibleOnes() {
+        var show by mutableStateOf(false)
+        var picked: Int? = null
+        val invert = effectTypeId("aurea.color.invert")
+        val motionTile = effectTypeId("aurea.stylize.motion_tile")
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            AureaTheme {
+                if (show) EffectAddSheet(
+                    store = store, layerHasAudio = false, onPick = { picked = it.typeId; show = false },
+                    onTool = {}, onDismiss = { show = false },
+                )
+            }
+        }
+        compose.waitUntil(30000) { ::store.isInitialized && store.engineReady && store.catalog.any { it.typeId == invert } }
+        compose.runOnIdle { store.newProject(640, 360, 30f, "Null effect catalog") }
+        compose.waitUntil(15000) { store.project.title == "Null effect catalog" && !store.projectOperationBusy }
+        compose.runOnIdle { store.addNull(threeD = false) }
+        compose.waitUntil(10000) { store.editingLayers.any { it.id == store.primary && it.kind == 6 } }
+        compose.runOnIdle { show = true }
+
+        compose.onNodeWithTag("effects.scope.null").assertIsDisplayed()
+        val home = compose.onNodeWithTag("effects.home")
+        val colors = "effects.category.color_light"
+        home.performScrollToNode(hasTestTag(colors))
+        compose.onNodeWithTag(colors).performClick()
+        val invertCard = effectCardId(invert)
+        val invertTag = "effects.card.$invertCard"
+        compose.onNodeWithTag("effects.grid").performScrollToNode(hasTestTag(invertTag))
+        compose.onNodeWithTag(invertTag).assertIsNotEnabled().performTouchInput { click(center) }
+        compose.onNodeWithTag("effects.options.$invertCard").performClick()
+        compose.onNodeWithTag("effects.detail").assertIsDisplayed()
+        compose.onNodeWithTag("effects.detail.variant.$invertCard").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(null, picked) }
+        compose.onNodeWithTag("effects.detail.close").performClick()
+        compose.onNodeWithTag("effects.back").performClick()
+
+        compose.onNodeWithTag("effects.scope.toggle").performClick()
+        compose.onNodeWithTag(colors).assertDoesNotExist()
+        val repeat = "effects.category.repeat"
+        home.performScrollToNode(hasTestTag(repeat))
+        compose.onNodeWithTag(repeat).performClick()
+        val tileTag = "effects.card.${effectCardId(motionTile)}"
+        compose.onNodeWithTag("effects.grid").performScrollToNode(hasTestTag(tileTag))
+        compose.onNodeWithTag(tileTag).assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(motionTile, picked) }
+    }
+
     @Test fun browserAcceptsPointerTapsOnPluginsAndEffectsAfterScrolling() {
         var show by mutableStateOf(false)
         var picked: Int? = null

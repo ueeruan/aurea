@@ -1123,7 +1123,7 @@ private struct EditTimelineBody: View {
                             .accessibilityElement()
                             .accessibilityLabel(model.selection.contains(clip.row.id) ? AureaText.t("edit_clip_selected", clip.row.name) : clip.row.name)
                             .accessibilityAddTraits(model.selection.contains(clip.row.id) ? [.isButton, .isSelected] : .isButton)
-                            .accessibilityAction { model.select(layerId: clip.row.id) }
+                            .accessibilityAction { model.selectTimelineLayer(clip.row.id) }
                             .accessibilityIdentifier("edit.clip.\(clip.row.id)")
                     }
                 }
@@ -1389,7 +1389,7 @@ private struct EditTimelineBody: View {
         guard let hit else { model.clearSelection(); return }
         let row = hit.clip.row
         // Um corte encostado de clipes não escolhidos abre as transições dele.
-        if !hit.clip.virtual && !model.selection.contains(row.id) && !lanes[hit.lane].audio {
+        if !row.opensAdjustmentEffects && !hit.clip.virtual && !model.selection.contains(row.id) && !lanes[hit.lane].audio {
             let frame = frameAt(p.x)
             let reach = edge * 0.75
             if abs(frame - CGFloat(row.startFrame)) * pxPerFrame < reach,
@@ -1401,7 +1401,7 @@ private struct EditTimelineBody: View {
                 onTransition(row.id, right.row.id); return
             }
         }
-        model.select(layerId: row.id)
+        model.selectTimelineLayer(row.id)
     }
 
 

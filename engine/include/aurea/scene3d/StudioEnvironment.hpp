@@ -21,6 +21,7 @@
 //                        (o claro/escuro que atravessa cada letra), faixas de
 //                        softbox, um ponto quente e recortes quente/frio que
 //                        acendem os chanfros.
+//    5 estudio_fotografico — panorama HDR de um estúdio real com janelas e softboxes.
 // =============================================================================
 #pragma once
 
@@ -30,8 +31,10 @@
 
 namespace aurea::scene3d {
 
-enum class StudioPreset : u32 { None = 0, DarkStudio = 1, ProductStudio = 2, SkySun = 3, ChromeStudio = 4 };
-inline constexpr u32 kStudioPresetCount = 5;   ///< inclui o 0 (nenhum)
+enum class StudioPreset : u32 {
+    None = 0, DarkStudio = 1, ProductStudio = 2, SkySun = 3, ChromeStudio = 4, PhotographicStudio = 5,
+};
+inline constexpr u32 kStudioPresetCount = static_cast<u32>(StudioPreset::PhotographicStudio) + 1;
 
 /// Chave do ambiente na GPU (SceneEnvironment::hdriKey) de um preset. Fora do
 /// espaço de AssetId::pack (geração 0x53545544 = "STUD"): não colide com HDRI
@@ -53,6 +56,7 @@ inline constexpr u64 kStudioKeyBase = 0x5354554400000000ull;
 /// qualquer aparelho). Nulo para preset inválido. 2048 de largura: o IBL
 /// limita o cubo à fonte (max(128, pow2ceil(W/4))) — 2048 dá especular 512²
 /// e fundo 512² (25 MB de float; um HDRI de 4K daria 1024² e 100 MB).
+/// O estúdio fotográfico conserva a resolução do panorama embutido (1024×512).
 [[nodiscard]] std::shared_ptr<HdriPixels> generate_studio_hdri(u32 preset, u32 width = 2048) noexcept;
 /// O mesmo panorama, gerado uma vez por preset e compartilhado (thread-safe).
 [[nodiscard]] std::shared_ptr<const HdriPixels> studio_hdri(u32 preset) noexcept;

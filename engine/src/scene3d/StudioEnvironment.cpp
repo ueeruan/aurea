@@ -18,10 +18,14 @@
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <span>
 #include <thread>
 #include <vector>
 
 namespace aurea::scene3d {
+
+std::span<const u8> photographic_studio_data() noexcept;
+
 namespace {
 
 constexpr f32 kPi = 3.14159265358979f;
@@ -210,6 +214,7 @@ const char* studio_preset_name(u32 preset) noexcept {
         case 2: return "estudio_produto";
         case 3: return "ceu_sol";
         case 4: return "estudio_cromado";
+        case 5: return "estudio_fotografico";
         default: return nullptr;
     }
 }
@@ -228,6 +233,10 @@ u32 studio_preset_from_name(const char* name) noexcept {
 
 std::shared_ptr<HdriPixels> generate_studio_hdri(u32 preset, u32 width) noexcept {
     if (preset == 0 || preset >= kStudioPresetCount) return nullptr;
+    if (preset == static_cast<u32>(StudioPreset::PhotographicStudio)) {
+        const auto data = photographic_studio_data();
+        return decode_hdri(data.data(), data.size());
+    }
     width = std::clamp(width, 64u, 4096u) & ~1u;
     const u32 height = width / 2;
     auto px = std::make_shared<HdriPixels>();

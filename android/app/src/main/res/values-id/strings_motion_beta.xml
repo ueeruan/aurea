@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.1.1 (2237)\n• AAC 256 kbps dan audio ekspor yang lebih akurat saat kecepatan diubah.\n• Pratinjau Time Remap lebih stabil saat interpolasi.\n• Pemulihan memori ekspor dan penyesuaian kompatibilitas Mac dan iOS 16.</string>
+    <string name="motion_release_body">Aurea 1.1.2 (2238)\n• Memilih layer penyesuaian akan membuka daftar efeknya.\n• Memperbaiki penerapan dan penempelan efek pada layer penyesuaian.\n• Plugin yang kompatibel dapat memakai compute shader untuk simulasi GPU.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

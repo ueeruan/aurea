@@ -20,6 +20,10 @@ AUREA_TEST(MaterialOverrides, ExactKeyKeepsOriginFlagsAndEveryFloatBit) {
     AUREA_CHECK(material_override_key(&first, next, changed)); AUREA_CHECK(!(reference == changed));
     next = values; next.unlit = !values.unlit;
     AUREA_CHECK(material_override_key(&first, next, changed)); AUREA_CHECK(!(reference == changed));
+    next = values; next.finishProfile = 1;
+    AUREA_CHECK(material_override_key(&first, next, changed)); AUREA_CHECK(!(reference == changed));
+    next.finishProfile = 2;
+    AUREA_CHECK(material_override_key(&first, next, same)); AUREA_CHECK(!(same == changed));
     next = values; next.factors[0] = 0;
     AUREA_CHECK(material_override_key(&first, next, reference)); next.factors[0] = -0.f;
     AUREA_CHECK(material_override_key(&first, next, changed)); AUREA_CHECK(!(reference == changed));

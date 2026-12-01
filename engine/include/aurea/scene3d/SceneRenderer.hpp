@@ -60,6 +60,8 @@ struct GpuMaterial {
     /// imagem do GRAFO deste quadro (a camada desenhada antes da cena), no
     /// lugar de `tex[0]`. Só nas cópias por instância; o asset não tem.
     FGTexture graphBase{};
+    u32 finishProfile = 0;
+    bool explicitBaseTexture = false;
 };
 
 /// Os buffers e texturas de UM asset na GPU.
@@ -477,6 +479,7 @@ struct SceneStats {
     u32 morphUploads = 0;       ///< unique deformed primitive streams built this frame
     u64 morphVertices = 0;      ///< vertices actually deformed, shared copies counted once
     u64 morphUploadBytes = 0;   ///< aligned deformed vertex buffers, all scene/blur builds
+    u32 jointUploads = 0;       ///< joint-palette buffers written during the GPU submission
     u32 velocityGroups = 0;     ///< groups blurred by the vector (velocity buffer) path
     u32 velocityDraws = 0;      ///< draws of the velocity pass
 };
@@ -497,6 +500,15 @@ inline constexpr f32 kOrthoFarZ = 1.0e6f;
 [[nodiscard]] SceneCamera default_camera(u32 compWidth, u32 compHeight) noexcept;
 
 class SceneRenderer {
+    struct MorphJob {
+        usize inst, node, prim;
+        const Primitive* src;
+        const std::vector<f32>* weights;
+        usize posOffset, shadeOffset;
+        Aabb bounds;
+        usize owner = 0;
+    };
+
 public:
     /// Buffers de upload por build (juntas, morph, instâncias). Cada build pega
     /// um livre, e ele só volta à fila quando a GPU conclui o quadro que o leu
@@ -552,6 +564,16 @@ public:
         FGTexture texture;
         Mat4 matrix;
         Vec4 params, params2;
+    private:
+        friend class SceneRenderer;
+        // The cache is owned by one exposure graph/submission. The upload
+        // pool keeps its handles live through that submission's GPU fence.
+        const SceneFrame* jointSource = nullptr;
+        BufferHandle joints;
+        std::vector<u32> jointBase;
+        const SceneFrame* morphSource = nullptr;
+        BufferHandle morph;
+        std::vector<MorphJob> morphJobs;
     };
     [[nodiscard]] bool build(FrameGraph& graph, Arena& arena, const SceneFrame& frame, u32 width, u32 height,
                              u64 frameNumber, FGTexture& outColor, const std::vector<ScenePlane>* planes = nullptr,

@@ -93,6 +93,8 @@ AUREA_TEST(ExportAttempts, WhatCanHelpIsDecidedByCodeReasonAndStall) {
     AUREA_CHECK(export_retry_kind(code(Errc::Cancelled), 0, false, false) == ExportRetryKind::None);
     AUREA_CHECK(export_retry_kind(code(Errc::StorageFull), 0, false, false) == ExportRetryKind::None);
     AUREA_CHECK(export_retry_kind(code(Errc::MediaSourceMissing), 0, false, false) == ExportRetryKind::None);
+    AUREA_CHECK(export_retry_kind(code(Errc::OutOfRange), 0, false, false) == ExportRetryKind::None);
+    AUREA_CHECK(export_failure_reason(ExportStage::Open, Errc::OutOfRange) == ExportFailure::Other);
     AUREA_CHECK(export_retry_kind(code(Errc::NotSupported), 0, false, true) == ExportRetryKind::None);
     AUREA_CHECK(export_retry_kind(code(Errc::IoError), why(ExportFailure::Storage), false, false) == ExportRetryKind::None);
     AUREA_CHECK(export_retry_kind(code(Errc::MediaSourceMissing), why(ExportFailure::Media), false, false) == ExportRetryKind::None);

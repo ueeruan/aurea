@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(8482).apply {
+        HashMap<Long, IntArray>(8546).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -1603,7 +1603,6 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.signal_reference", 32, /* chroma_vertical_blend */ intArrayOf(R.string.fxl_chroma_vertical_blend))
         m.put("aurea.glitch.signal_reference", 33, /* sharpen_enabled */ intArrayOf(R.string.fxl_sharpen_on_off))
         m.put("aurea.glitch.signal_reference", 34, /* scanline_blur */ intArrayOf(R.string.fxl_scanlines_blur))
-        m.put("aurea.glitch.signal_reference", 35, /* intensity */ intArrayOf(R.string.fx_intensidade))
         m.put("aurea.light.deep_glow_2", 0, /* radius */ intArrayOf(R.string.fxl_radius))
         m.put("aurea.light.deep_glow_2", 1, /* exposure */ intArrayOf(R.string.fxl_exposure))
         m.put("aurea.light.deep_glow_2", 2, /* threshold */ intArrayOf(R.string.fxl_threshold))
@@ -4395,6 +4394,38 @@ internal object EffectI18nTable {
         m.put("aurea.color.area_deep_light", 35, /* side_elevation */ intArrayOf(R.string.fxl_side_light_elevation))
         m.put("aurea.color.area_deep_light", 36, /* side_softness */ intArrayOf(R.string.fxl_side_light_softness))
         m.put("aurea.color.area_deep_light", 37, /* side_color */ intArrayOf(R.string.fxl_side_light_color))
+        m.put("aurea.glitch.aurea_mosh", 0, /* frames */ intArrayOf(R.string.fxl_mosh_frames))
+        m.put("aurea.glitch.aurea_mosh", 1, /* frame_offset */ intArrayOf(R.string.fxl_frame_offset))
+        m.put("aurea.glitch.aurea_mosh", 2, /* min_velocity */ intArrayOf(R.string.fxl_mosh_min_velocity))
+        m.put("aurea.glitch.aurea_mosh", 3, /* max_velocity */ intArrayOf(R.string.fxl_mosh_max_velocity))
+        m.put("aurea.glitch.aurea_mosh", 4, /* motion_angle */ intArrayOf(R.string.fxl_mosh_motion_angle))
+        m.put("aurea.glitch.aurea_mosh", 5, /* motion_size */ intArrayOf(R.string.fxl_mosh_motion_size))
+        m.put("aurea.glitch.aurea_mosh", 6, /* amount */ intArrayOf(R.string.fxl_amount))
+        m.put("aurea.glitch.aurea_mosh", 7, /* trails */ intArrayOf(R.string.fxl_mosh_trails))
+        m.put("aurea.glitch.aurea_mosh", 8, /* displacement */ intArrayOf(R.string.fxl_mosh_distortion))
+        m.put("aurea.glitch.aurea_mosh", 9, /* chromatic */ intArrayOf(R.string.fxl_mosh_chromatic))
+        m.put("aurea.glitch.aurea_mosh", 10, /* chromatic_offset */ intArrayOf(R.string.fxl_mosh_chromatic_angle))
+        m.put("aurea.glitch.aurea_mosh", 11, /* premultiply */ intArrayOf(R.string.fxl_mosh_visible_area))
+        m.put("aurea.glitch.aurea_mosh", 12, /* velocity_threshold */ intArrayOf(R.string.fxl_mosh_velocity_threshold))
+        m.put("aurea.glitch.aurea_mosh", 13, /* displace_threshold */ intArrayOf(R.string.fxl_mosh_displace_threshold))
+        m.put("aurea.stylize.pixel_galatic", 0, /* trail_frames */ intArrayOf(R.string.fxl_galatic_trail_frames))
+        m.put("aurea.stylize.pixel_galatic", 1, /* trail_fade */ intArrayOf(R.string.fxl_galatic_fade))
+        m.put("aurea.stylize.pixel_galatic", 2, /* buffer_size */ intArrayOf(R.string.fxl_galatic_buffer))
+        m.put("aurea.stylize.pixel_galatic", 3, /* block_size_uniform */ intArrayOf(R.string.fxo_square_blocks))
+        m.put("aurea.stylize.pixel_galatic", 4, /* block_size_x */ intArrayOf(R.string.fxl_block_width))
+        m.put("aurea.stylize.pixel_galatic", 5, /* block_size_y */ intArrayOf(R.string.fxl_galatic_height))
+        m.put("aurea.stylize.pixel_galatic", 6, /* block_drift_x */ intArrayOf(R.string.fxl_galatic_drift_x))
+        m.put("aurea.stylize.pixel_galatic", 7, /* block_drift_y */ intArrayOf(R.string.fxl_galatic_drift_y))
+        m.put("aurea.stylize.pixel_galatic", 8, /* chromatic_offset */ intArrayOf(R.string.fxl_galatic_chromatic))
+        m.put("aurea.stylize.pixel_galatic", 9, /* noise_intensity */ intArrayOf(R.string.fxl_galatic_noise_amount))
+        m.put("aurea.stylize.pixel_galatic", 10, /* noise_length */ intArrayOf(R.string.fxl_galatic_noise_length))
+        m.put("aurea.stylize.pixel_galatic", 11, /* pre_trail_noise */ intArrayOf(R.string.fxl_galatic_pre_noise))
+        m.put("aurea.stylize.pixel_galatic", 12, /* motion_only_noise */ intArrayOf(R.string.fxl_galatic_motion_noise))
+        m.put("aurea.stylize.pixel_galatic", 13, /* blend_with_source */ intArrayOf(R.string.fxl_galatic_static_areas))
+        m.put("aurea.stylize.pixel_galatic", 14, /* motion_threshold */ intArrayOf(R.string.fxl_motion_threshold))
+        m.put("aurea.stylize.pixel_galatic", 15, /* motion_feather */ intArrayOf(R.string.fxl_mask_softness))
+        m.put("aurea.stylize.pixel_galatic", 16, /* mask_preview */ intArrayOf(R.string.fxl_galatic_preview_mask))
+        m.put("aurea.stylize.pixel_galatic", 17, /* mix */ intArrayOf(R.string.fxl_mix))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */
@@ -4437,6 +4468,7 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.time.time_displacement_reference"), 0), R.string.fxt_white_ahead_black_behind_50_gray_now) // map_layer
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.upscale_reference"), 1), R.string.fxt_not_reproduced_yet_kept_for_imported_pro) // reduce_noise
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.upscale_reference"), 2), R.string.fxt_in_after_effects_2027_this_value_does_no) // detail
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.stylize.pixel_galatic"), 10), R.string.fxt_galatic_noise_length) // noise_length
         }
     }
 
@@ -4561,6 +4593,11 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 5), R.string.deep_light_tab_passes) // vfx_maps
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 6), R.string.deep_light_material) // pbr_material
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 7), R.string.deep_light_light_geometry) // light_geometry
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.glitch.aurea_mosh"), 1), R.string.core2_fx_motion_mode) // motion
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.glitch.aurea_mosh"), 2), R.string.fxs_mosh_color) // color
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.stylize.pixel_galatic"), 1), R.string.fxs_galatic_trail) // pixel_galatic_trails
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.stylize.pixel_galatic"), 2), R.string.fx_ruido) // pixel_galatic_noise
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.stylize.pixel_galatic"), 3), R.string.fxs_galatic_mask) // pixel_galatic_mask
         }
     }
 

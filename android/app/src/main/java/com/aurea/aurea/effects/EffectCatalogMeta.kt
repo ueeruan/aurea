@@ -253,6 +253,11 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.crt_emulator", EffectMeta(R.string.fx_desc_stylize_crt_emulator, AllTargets, "crt tv tubo retro varredura fosforo"))
     put("aurea.glitch.dissolve_shake", EffectMeta(R.string.fx_desc_glitch_dissolve_shake, AllTargets, "tremor dissolver fragmentos quebrar"))
     put("aurea.glitch.datamosh", EffectMeta(R.string.fx_desc_glitch_datamosh, AllTargets, "datamosh compressao blocos arrastar derreter codec"))
+    val temporalGlitchTargets = listOf(EffectTarget.Video, EffectTarget.PreComposicao, EffectTarget.Ajuste)
+    put("aurea.glitch.aurea_mosh", EffectMeta(R.string.fx_desc_aurea_mosh, temporalGlitchTargets,
+        "motion mosh datamosh video feedback fluxo movimento rastro distorcao rgb"))
+    put("aurea.stylize.pixel_galatic", EffectMeta(R.string.fx_desc_pixel_galatic, temporalGlitchTargets,
+        "pixel galactic glitch feedback mosaic pixel blocos mosaico deriva rastro rgb"))
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", EffectMeta(R.string.fx045g_desc_hyper_glitch, AllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao"))
     put("aurea.glitch.block_glitch", EffectMeta(R.string.fx045g_desc_block_glitch, AllTargets, "block glitch blocos davinci resolve canais trocados"))
@@ -953,7 +958,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map"),
         "glitch" to listOf(
             "aurea.stylize.pixel_sort", "aurea.stylize.jpeg_damage", "aurea.color.rgb_split", "aurea.stylize.pixel_encoder",
-            "aurea.glitch.video_glitch", "aurea.glitch.datamosh", "aurea.time.random_edits", "aurea.color.shift_channels",
+            "aurea.glitch.aurea_mosh", "aurea.stylize.pixel_galatic", "aurea.glitch.video_glitch",
+            "aurea.glitch.datamosh", "aurea.time.random_edits", "aurea.color.shift_channels",
         ),
         "time" to listOf("aurea.time.echo", "aurea.time.wide_time", "aurea.enhance.video", "aurea.time.time_displacement_reference"),
         "audio" to listOf(

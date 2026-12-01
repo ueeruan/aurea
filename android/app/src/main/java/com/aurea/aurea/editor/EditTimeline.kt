@@ -307,6 +307,7 @@ internal fun EditTimeline(
     onTransition: (Long, Long) -> Unit = { _, _ -> },
     onAddAudio: (() -> Unit)? = null,
     onAddText: (() -> Unit)? = null,
+    onLayerTap: (Long) -> Boolean = { false },
 ) {
     val density = LocalDensity.current
     val fps = store.project.fps.takeIf { it > 0f } ?: 30f
@@ -329,7 +330,8 @@ internal fun EditTimeline(
 
     BoxWithConstraints(modifier.background(EditPalette.Lane).clipToBounds().testTag("edit.timeline").semantics { contentDescription = timelineLabel }) {
         if (data != null) EditLanes(store, data, view, tool, snap, compact, fps,
-            constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), onTransition, onAddMedia, onAddAudio, onAddText)
+            constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), onTransition, onAddMedia, onAddAudio, onAddText,
+            onLayerTap)
         val moreLabel = stringResource(R.string.edit_more)
         Box(Modifier.align(Alignment.TopEnd).size(44.dp).background(EditPalette.Lane)
             .testTag("edit.tools.more").semantics { contentDescription = moreLabel; role = Role.Button }
@@ -426,6 +428,7 @@ private fun EditLanes(
     onAddMedia: () -> Unit,
     onAddAudio: (() -> Unit)?,
     onAddText: (() -> Unit)?,
+    onLayerTap: (Long) -> Boolean,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -456,6 +459,7 @@ private fun EditLanes(
     val currentHeight by rememberUpdatedState(height)
     val currentDuration by rememberUpdatedState(store.project.durationFrames)
     val currentTransition by rememberUpdatedState(onTransition)
+    val currentLayerTap by rememberUpdatedState(onLayerTap)
 
     fun xOf(frame: Float) = headW + (frame - view.scrollFrames) * view.pxPerFrame
     fun frameAt(x: Float) = view.scrollFrames + (x - headW) / view.pxPerFrame
@@ -653,7 +657,7 @@ private fun EditLanes(
                     if (atCut(clip.row.startFrame)) neighbourLeft(lane, clip.row)?.let { currentTransition(it.id, clip.row.id); return }
                     if (atCut(clip.row.endFrame)) currentLanes[lane].firstOrNull { !it.virtual && it.row.startFrame == clip.row.endFrame }?.let { currentTransition(clip.row.id, it.row.id); return }
                 }
-                store.select(clip.row.id)
+                if (!currentLayerTap(clip.row.id)) store.select(clip.row.id)
             }
 
             awaitEachGesture {
@@ -793,7 +797,7 @@ private fun EditLanes(
                 .offset { IntOffset(0, (layout.tops[index] - view.scrollY).roundToInt()) }
                 .testTag("edit.lane.${lane.id}").semantics { contentDescription = lane.label })
             for (clip in visibleClips[offset]) key(clip.id) {
-                ClipTarget(store, clip, view, layout.tops[index], layout.heights[index], headW, rulerH, width)
+                ClipTarget(store, clip, view, layout.tops[index], layout.heights[index], headW, rulerH, width, onLayerTap)
             }
         }
     }
@@ -895,7 +899,7 @@ private fun TrackHead(store: EditorStore, lane: EditTrackInfo, onTarget: () -> U
 }
 
 @Composable
-private fun ClipTarget(store: EditorStore, clip: LayerRow, view: EditView, top: Float, heightPx: Float, headW: Float, rulerH: Float, viewportWidth: Float) {
+private fun ClipTarget(store: EditorStore, clip: LayerRow, view: EditView, top: Float, heightPx: Float, headW: Float, rulerH: Float, viewportWidth: Float, onLayerTap: (Long) -> Boolean) {
     val selected = clip.id in store.selection
     val description = if (selected) stringResource(R.string.edit_clip_selected, clip.name) else clip.name
     Box(
@@ -914,7 +918,10 @@ private fun ClipTarget(store: EditorStore, clip: LayerRow, view: EditView, top: 
                 contentDescription = description
                 this.selected = selected
                 role = Role.Button
-                onClick { store.select(clip.id); true }
+                onClick {
+                    if (!onLayerTap(clip.id)) store.select(clip.id)
+                    true
+                }
             },
     )
 }

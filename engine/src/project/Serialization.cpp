@@ -190,6 +190,7 @@ constexpr u32 kLegacyLayerCount = 4096;
 constexpr u32 kExtendedLayerTimelineVersion = 80;
 constexpr u32 kCutPresetTimelineVersion = 81;
 constexpr u32 kCutAdjustmentTimelineVersion = 82;
+constexpr u32 kMaterialFinishTimelineVersion = 83;
 /// Teto de leitura de trilhas, efeitos e máscaras por camada. NÃO é o limite do
 /// editor (kMaxTrackCount...): nem todo caminho que grava respeita aquele, e uma
 /// camada muito animada que passava dele tornava o projeto inteiro ilegível.
@@ -634,7 +635,7 @@ std::shared_ptr<const tracking::CameraTrackData> read_camera_lens(ByteReader& r,
     return d;
 }
 
-void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustments) {
+void write_layer(ByteWriter& w, const Layer& l, u32 timelineVersion) {
     w.u8v(static_cast<u8>(l.kind));
     w.str(l.name);
 
@@ -778,7 +779,7 @@ void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustm
     w.f32v(l.particles.emitterOffset.x);
     w.f32v(l.particles.emitterOffset.y);
     // v8
-    if (cutPresets) {
+    if (timelineVersion >= kCutPresetTimelineVersion) {
         w.u16v(l.transitionIn);
         w.u16v(l.transitionOut);
     } else {
@@ -980,6 +981,7 @@ void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustm
         w.vec4(material.baseColor);
         w.f32v(material.metallic);
         w.f32v(material.roughness);
+        if (timelineVersion >= kMaterialFinishTimelineVersion) w.u32v(material.finishProfile);
     }
     // v25: one caption track with timed words; old text layers remain readable.
     w.u32v(l.captionOptions.style); w.boolv(l.captionOptions.highlight); w.vec4(l.captionOptions.highlightColor);
@@ -1178,7 +1180,7 @@ void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustm
     w.boolv(l.force2D);
     w.boolv(l.maskOnComposition.has_value());
     if (l.maskOnComposition) for (Vec4 column : l.maskOnComposition->col) w.vec4(column);
-    if (cutAdjustments) {
+    if (timelineVersion >= kCutAdjustmentTimelineVersion) {
         w.u16v(l.cutPreset);
         if (l.cutPreset) {
             w.u64v(l.cutOutgoing.pack());
@@ -1653,6 +1655,7 @@ void read_layer(ByteReader& r, Layer& l) {
             material.baseColor = r.vec4();
             material.metallic = r.f32v();
             material.roughness = r.f32v();
+            if (g_readingTimelineVersion >= kMaterialFinishTimelineVersion) material.finishProfile = r.u32v();
             material.mask &= 63u;
             material.baseColor = Vec4{factor(material.baseColor.x), factor(material.baseColor.y),
                                       factor(material.baseColor.z), factor(material.baseColor.w)};
@@ -1660,8 +1663,10 @@ void read_layer(ByteReader& r, Layer& l) {
             material.roughness = factor(material.roughness);
             // Índice inválido ou repetido: o material fica sem efeito. Não sai da lista
             // porque a v52 lê as texturas na mesma ordem.
-            if (material.materialIndex >= 4096 || std::find(indices.begin(), indices.end(), material.materialIndex) != indices.end())
+            if (material.materialIndex >= 4096 || std::find(indices.begin(), indices.end(), material.materialIndex) != indices.end()) {
                 material.mask = 0;
+                material.finishProfile = 0;
+            }
             indices.push_back(material.materialIndex);
         }
     }
@@ -2302,7 +2307,7 @@ std::vector<u8> build_project_section(const Project& p) {
     return std::vector<u8>(w.bytes().begin(), w.bytes().end());
 }
 
-std::vector<u8> build_timeline_section(const Project& p, bool cutPresets, bool cutAdjustments) {
+std::vector<u8> build_timeline_section(const Project& p, u32 timelineVersion) {
     ByteWriter w;
     const Timeline& t = p.timeline();
 
@@ -2313,7 +2318,7 @@ std::vector<u8> build_timeline_section(const Project& p, bool cutPresets, bool c
     w.boolv(t.loop());
 
     w.u32v(t.composition_count());
-    t.for_each_composition([&w, cutPresets, cutAdjustments](CompositionId id, const Composition& c) {
+    t.for_each_composition([&w, timelineVersion](CompositionId id, const Composition& c) {
         w.u64v(id.pack());
         w.str(c.name());
         w.u32v(c.width());
@@ -2331,7 +2336,7 @@ std::vector<u8> build_timeline_section(const Project& p, bool cutPresets, bool c
         for (u32 i = 0; i < c.order().size(); ++i) {
             const LayerId lid = c.order().at(i);
             w.u64v(lid.pack());
-            write_layer(w, *c.layer(lid), cutPresets, cutAdjustments);
+            write_layer(w, *c.layer(lid), timelineVersion);
         }
 
         const ShadowSettings& sh = c.shadows();
@@ -3909,21 +3914,24 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
 
     std::vector<PendingSection> sections;
     sections.push_back(PendingSection{SectionKind::Project, 1, build_project_section(project)});
-    bool extendedTimeline = project.editor_settings().selectedLayers.size() > kLegacyLayerCount;
-    bool cutPresets = false;
-    bool cutAdjustments = false;
+    u32 timelineVersion = project.editor_settings().selectedLayers.size() > kLegacyLayerCount
+        ? kExtendedLayerTimelineVersion : kTimelineSectionVersion;
     project.timeline().for_each_composition([&](CompositionId, const Composition& comp) {
-        extendedTimeline |= comp.order().size() > kLegacyLayerCount;
-        if (!cutPresets || !cutAdjustments) comp.layers().for_each([&](LayerId, const Layer& layer) {
-            cutPresets |= layer.transitionIn > 5 || layer.transitionOut > 5;
-            cutAdjustments |= layer.cutPreset != 0;
+        if (timelineVersion >= kMaterialFinishTimelineVersion) return;
+        if (comp.order().size() > kLegacyLayerCount)
+            timelineVersion = std::max(timelineVersion, kExtendedLayerTimelineVersion);
+        comp.layers().for_each([&](LayerId, const Layer& layer) {
+            if (timelineVersion >= kMaterialFinishTimelineVersion) return;
+            if (layer.transitionIn > 5 || layer.transitionOut > 5)
+                timelineVersion = std::max(timelineVersion, kCutPresetTimelineVersion);
+            if (layer.cutPreset) timelineVersion = kCutAdjustmentTimelineVersion;
+            if (std::any_of(layer.model.materials.begin(), layer.model.materials.end(),
+                            [](const MaterialOverride& material) { return material.finishProfile != 0; }))
+                timelineVersion = kMaterialFinishTimelineVersion;
         });
     });
-    u32 timelineVersion = extendedTimeline ? kExtendedLayerTimelineVersion : kTimelineSectionVersion;
-    if (cutPresets) timelineVersion = kCutPresetTimelineVersion;
-    if (cutAdjustments) timelineVersion = kCutAdjustmentTimelineVersion;
     sections.push_back(PendingSection{SectionKind::Timeline, timelineVersion,
-        build_timeline_section(project, cutPresets || cutAdjustments, cutAdjustments)});
+        build_timeline_section(project, timelineVersion)});
     sections.push_back(PendingSection{SectionKind::Assets, 1, build_assets_section(project)});
     // Só quando algum modelo foi otimizado: projeto sem 3D fica byte a byte igual.
     if (project_has_optimized_models(project))
@@ -4145,10 +4153,10 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
         const u8* effective = data;
         usize effectiveSize = dataSize;
 
-        // Versões lidas nativamente (sem migração): 1 de toda seção; 1 a
-        // kTimelineSectionVersion da Timeline.
+        // Versões lidas nativamente (sem migração): 1 de toda seção e todas
+        // as versões da Timeline até a extensão mais recente.
         const bool native = sh.version == 1 || (sh.kind == SectionKind::Timeline && sh.version >= 1
-                                                && sh.version <= kCutAdjustmentTimelineVersion);
+                                                && sh.version <= kMaterialFinishTimelineVersion);
         if (!native) {
             bool handled = false;
             for (u32 m = 0; m < g_migrationCount; ++m) {
@@ -4167,7 +4175,7 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
             if (!handled) {
                 const bool known = sh.kind == SectionKind::Project || sh.kind == SectionKind::Timeline
                                 || sh.kind == SectionKind::Assets;
-                const u32 current = sh.kind == SectionKind::Timeline ? kCutAdjustmentTimelineVersion : 1u;
+                const u32 current = sh.kind == SectionKind::Timeline ? kMaterialFinishTimelineVersion : 1u;
                 if (known && sh.version > current && !options.metadataOnly) {
                     // Seção que ESTA versão sabe ler, gravada numa versão mais
                     // nova do formato: abrir sem ela e o usuário salvar por cima

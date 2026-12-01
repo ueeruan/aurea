@@ -64,4 +64,16 @@
     <string name="m3d_obj_light_hint">केवल इस ऑब्जेक्ट को स्टूडियो या अपनी HDR छवि से रोशन और प्रतिबिंबित करता है। बाकी सीन नहीं बदलता।</string>
     <string name="m3d_obj_light_scene">सीन से</string>
     <string name="m3d_obj_light_intensity">रोशनी और प्रतिबिंब</string>
+    <string name="m3d_metal_finishes">धातु फ़िनिश</string>
+    <string name="m3d_metal_hint">पूरे ऑब्जेक्ट के लिए फ़िनिश चुनें। लाइट और परिवेश उसके प्रतिबिंब तय करते हैं।</string>
+    <string name="m3d_metal_aluminum">पॉलिश किया हुआ एल्युमिनियम</string>
+    <string name="m3d_metal_brushed_aluminum">ब्रश किया हुआ एल्युमिनियम</string>
+    <string name="m3d_metal_polished_chrome">पॉलिश किया हुआ क्रोम</string>
+    <string name="m3d_metal_stainless">ब्रश किया हुआ स्टेनलेस स्टील</string>
+    <string name="m3d_metal_copper">पॉलिश किया हुआ तांबा</string>
+    <string name="m3d_metal_hammered_copper">हथौड़े की बनावट वाला तांबा</string>
+    <string name="m3d_metal_brass">सैटिन पीतल</string>
+    <string name="m3d_metal_brushed_gold">ब्रश किया हुआ सोना</string>
+    <string name="m3d_metal_titanium">टाइटेनियम</string>
+    <string name="m3d_metal_dark_steel">काला किया हुआ स्टील</string>
 </resources>

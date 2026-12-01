@@ -12,9 +12,13 @@
 #include "aurea/project/Project.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/scene3d/Animation.hpp"
+#include "aurea/scene3d/MetalFinishes.hpp"
+#include "aurea/scene3d/Shape3D.hpp"
+#include "aurea/scene3d/Text3D.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/Layer.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -349,6 +353,58 @@ AUREA_TEST(ModelPanel, MaterialLooksCoverTheWholeModelAndOriginalRestores) {
     AUREA_CHECK(!r.e.model_material_preset_preview(id, Engine::kModelMaterialPresets, 32, ball));
     AUREA_CHECK(!r.e.apply_model_material_preset(id, Engine::kModelMaterialPresets));
     std::remove(mi.path.c_str());
+}
+
+AUREA_TEST(ModelPanel, MetalLibraryAppliesToNativeShapesAndTextAndRestoresTheirMaterials) {
+    PanelRig r;
+    const auto shape = r.e.add_shape3d(static_cast<u32>(scene3d::Shape3DKind::Sphere));
+    scene3d::Text3DSpec textSpec;
+    textSpec.content = "Aurea";
+    const auto text = r.e.add_text3d(textSpec);
+    AUREA_CHECK(shape.ok() && text.ok());
+    if (!shape.ok() || !text.ok()) return;
+
+    constexpr u32 first = scene3d::kFirstMetalModelPreset;
+    constexpr u32 hammeredCopper = first + 5;
+    AUREA_CHECK(r.e.set_model_unlit_colors(*shape, true));
+    std::vector<std::vector<u8>> previews;
+    for (u32 preset = first; preset < Engine::kModelMaterialPresets; ++preset) {
+        AUREA_CHECK(r.e.apply_model_material_preset(*shape, preset));
+        AUREA_CHECK_EQ(r.e.model_material_preset(*shape), static_cast<i32>(preset));
+        AUREA_CHECK(!r.L(*shape)->model.unlitColors);
+        std::vector<u8> picker, active;
+        AUREA_CHECK(r.e.model_material_preset_preview(*shape, preset, 64, picker));
+        AUREA_CHECK(r.e.material_preview(*shape, 0, 64, active));
+        AUREA_CHECK(picker == active);
+        AUREA_CHECK(std::find(previews.begin(), previews.end(), picker) == previews.end());
+        previews.push_back(std::move(picker));
+    }
+
+    AUREA_CHECK(r.e.apply_model_material_preset(*shape, hammeredCopper));
+    const f32 green[4]{0.0f, 1.0f, 0.0f, 1.0f};
+    AUREA_CHECK(r.e.set_shape3d_part_style(*shape, 0, green, nullptr).ok());
+    const auto material = r.materials(*shape);
+    AUREA_CHECK(material.size() >= 8u);
+    if (material.size() < 8u) return;
+    AUREA_CHECK_NEAR(material[2], 0.0f, 1e-5f);
+    AUREA_CHECK_NEAR(material[3], 1.0f, 1e-5f);
+    AUREA_CHECK_NEAR(material[6], 1.0f, 1e-5f);
+    AUREA_CHECK_EQ(r.e.model_material_preset(*shape), -1);
+    AUREA_CHECK(r.e.apply_model_material_preset(*shape, 0));
+    AUREA_CHECK(r.L(*shape)->model.materials.empty());
+    AUREA_CHECK(r.undo());
+    AUREA_CHECK_EQ(r.L(*shape)->model.materials.front().finishProfile, hammeredCopper - first + 1u);
+
+    AUREA_CHECK(r.e.apply_model_material_preset(*text, hammeredCopper));
+    AUREA_CHECK_EQ(r.e.model_material_preset(*text), static_cast<i32>(hammeredCopper));
+    textSpec.content = "Aurea 3D";
+    AUREA_CHECK(r.e.set_text3d(*text, textSpec).ok());
+    AUREA_CHECK_EQ(r.e.model_material_preset(*text), static_cast<i32>(hammeredCopper));
+    AUREA_CHECK(r.e.apply_text3d_preset(*text, 3));   // glossy red legacy preset
+    AUREA_CHECK_EQ(r.e.model_material_preset(*text), 0);
+    AUREA_CHECK(r.L(*text)->model.materials.empty());
+    AUREA_CHECK(r.undo());
+    AUREA_CHECK_EQ(r.e.model_material_preset(*text), static_cast<i32>(hammeredCopper));
 }
 
 AUREA_TEST(ModelPanel, MaterialKeysForTheWholeModelInOneStep) {

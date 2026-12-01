@@ -23,6 +23,7 @@
 #include "effects/builtin/BuiltinEffects.hpp"
 
 #include "aurea/core/Log.hpp"
+#include "aurea/plugins/PluginSimulation.hpp"
 #include "aurea/plugins/Script.hpp"
 
 #include <algorithm>
@@ -311,6 +312,14 @@ class PluginShaderEffect final : public Effect {
 public:
     PluginShaderEffect(const Manifest& m, std::vector<ShaderId> shaders, PluginImages images, const std::string& frameSource)
         : manifest_(m), presets_(manifest_), shaders_(std::move(shaders)), images_(std::move(images)) {
+        if (m.compute.enabled() && shaders_.size() == m.passes.size() * 2 + m.compute.passes.size()) {
+            auto simulation = std::make_shared<SimulationProgram>();
+            simulation->declaration = m.compute;
+            auto begin = shaders_.begin() + static_cast<std::ptrdiff_t>(m.passes.size() * 2);
+            simulation->shaders.assign(begin, shaders_.end());
+            shaders_.erase(begin, shaders_.end());
+            simulation_ = std::move(simulation);
+        }
         if (!frameSource.empty()) frameScript_ = std::make_unique<FrameScript>(frameSource, m.id);
         u32 nextSlot = 0;
         paramSlots_.reserve(manifest_.params.size());
@@ -332,7 +341,9 @@ public:
     }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_plugin_prepare_frag, work));
-        for (const ShaderId id : shaders_) out.push_back(PipelineKey::fullscreen(id, work));
+        if (simulation_) {
+            for (usize i = 1; i < shaders_.size(); i += 2) out.push_back(PipelineKey::fullscreen(shaders_[i], work));
+        } else for (const ShaderId id : shaders_) out.push_back(PipelineKey::fullscreen(id, work));
     }
     f32 input_margin(const EffectEval&) const noexcept override { return manifest_.margin; }
     bool wants_history() const noexcept override { return manifest_.history; }
@@ -344,6 +355,7 @@ public:
     /// levado até a montagem em `pathSamples` (kLayerWorldStride por camada).
     void resolve_resources(EffectEval& e) const noexcept override {
         if (!e.resources) return;
+        if (simulation_ && !e.simulation) plan_simulation(e);
         // 0.4.6: as imagens do pacote, na GPU uma vez (cache do renderer por conteúdo).
         for (usize i = 0; i < images_.size() && i < kEffectAuxImages; ++i) {
             const PluginImage* img = images_[i].get();
@@ -429,7 +441,7 @@ public:
 
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32 margin,
                  LayerImage& out) const override {
-        if (!input.valid() || shaders_.size() != manifest_.passes.size()) return Errc::InvalidArgument;
+        if (!input.valid() || shaders_.size() != manifest_.passes.size() * (simulation_ ? 2 : 1)) return Errc::InvalidArgument;
         const bool srgb = manifest_.colorSpace == ColorSpace::Srgb;
         // Região de trabalho: a entrada, ou ela espalhada pela margem do plugin
         // (recortada ao que o quadro mostra, mais o que os seguintes leem).
@@ -582,7 +594,9 @@ public:
             if (manifest_.sceneDepth != SceneDepthResolution::None)
                 t[n++] = PassTexture{depth.valid() ? depth : src, {}, CommonSampler::NearestClamp};
             const u32 bytes = pack_uniforms(u3, textureParams ? 0 : slots, manifest_, packed, sceneDepth, depth.valid());
-            const u32 added = ctx.fullscreen_pass(pass_name(p), PassStage::Effects, dst, shaders_[p], t, n, packed, bytes);
+            const u32 shader = simulation_ ? 2 * p + (e.simulationState.valid() ? 0 : 1) : p;
+            const u32 added = ctx.fullscreen_pass(pass_name(p), PassStage::Effects, dst, shaders_[shader], t, n,
+                                                 packed, bytes, LoadOp::DontCare, e.simulationState);
             if (added == kInvalidIndex) return Errc::PipelineCompileFailed;
             targets[p] = dst;
             result = dst;
@@ -599,6 +613,43 @@ public:
     }
 
 private:
+    void plan_simulation(EffectEval& e) const noexcept override {
+        if (!simulation_) return;
+        auto request = std::make_shared<SimulationRequest>();
+        request->program = simulation_;
+        request->framesPerSecond = e.framesPerSecond > 0 ? e.framesPerSecond : 30.0;
+        const f64 visible = e.layer && std::isfinite(e.compositionTime)
+            ? std::max(0.0, e.compositionTime - static_cast<f64>(e.layer->start.value))
+            : std::max(0.0, e.time_frames());
+        if (e.layer)
+            request->localStart = e.parameterLayer == e.layer
+                ? static_cast<f64>(e.layer->offset.value) : e.time_frames() - visible;
+        request->step = static_cast<i64>(std::floor(visible * manifest_.compute.stepsPerFrame + 1e-8));
+        for (u32 p = 0; p < manifest_.params.size() && p < e.count; ++p) {
+            const auto& decl = manifest_.params[p];
+            if (!compute_param(decl)) continue;
+            SimulationParameter param;
+            param.kind = decl.kind;
+            param.srgb = manifest_.colorSpace == ColorSpace::Srgb;
+            const ParamValue value = e.parameterLayer && e.instance && p < e.instance->params.size()
+                ? e.instance->params[p].constant : e.values[p];
+            param.value = Vec4{value.v[0], value.v[1], value.v[2], value.v[3]};
+            if (e.parameterLayer && e.instance) {
+                for (u32 c = 0; c < 4; ++c) {
+                    const Track* track = e.parameterLayer->tracks.find(TrackProperty::EffectParam, e.instance->id, param_track_key(p, c));
+                    if (!track || track->keys.empty()) continue;
+                    param.tracks[c] = *track;
+                    // The sandbox receives authored numeric tracks. Expressions
+                    // can read other layers or time-dependent engine services.
+                    param.tracks[c]->expression.reset();
+                }
+            }
+            request->parameters.push_back(std::move(param));
+        }
+        request->key = simulation_key(*request);
+        e.simulation = std::move(request);
+    }
+
     /// A câmera da cena e as camadas ligadas no bloco 3D (sem câmera preenchida,
     /// a padrão da composição: no centro, a 0,5·h/tan(fov/2), olhando para +z).
     void fill_scene(const EffectEval& e, PluginUniforms3D& u, Vec4* values) const noexcept {
@@ -650,6 +701,7 @@ private:
     Manifest manifest_;
     PluginPresets presets_;
     std::vector<ShaderId> shaders_;
+    std::shared_ptr<const SimulationProgram> simulation_;
     PluginImages images_;
     std::unique_ptr<FrameScript> frameScript_;
     std::vector<u32> imageParams_;

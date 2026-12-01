@@ -1,6 +1,7 @@
 #include "aurea/effects/Palette.hpp"
 #include "aurea/DefaultNames.hpp"
 #include "aurea/Engine.hpp"
+#include "aurea/plugins/PluginSimulation.hpp"
 #include "aurea/scene3d/Image3D.hpp"
 #include "aurea/rig/Ik.hpp"
 #include "aurea/media/ImageResample.hpp"
@@ -91,6 +92,11 @@
 namespace aurea {
 
 namespace {
+
+// Adjustment layers may retain their original kind in saved projects.
+LayerKind effect_target_kind(const Layer& layer) noexcept {
+    return layer.adjustment ? LayerKind::Adjustment : layer.kind;
+}
 
 // Uma trilha sem chaves ainda pode guardar um valor estático antigo. Os
 // setters de transform precisam atualizá-lo junto do valor da camada; senão
@@ -9383,7 +9389,9 @@ void Engine::restore_clipboard_media_locked(const ClipboardMedia& bundle, std::v
     std::function<void(Layer&, u32)> restore = [&](Layer& layer, u32 depth) {
         layer.source = remapAsset(layer.source.pack());
         layer.model.scene = remapAsset(layer.model.scene.pack());
-        layer.environmentAsset = remapAsset(layer.environmentAsset).pack();
+        // Studio IDs are shared engine presets, independent of the project asset table.
+        if (!scene3d::studio_preset_of_key(layer.environmentAsset))
+            layer.environmentAsset = remapAsset(layer.environmentAsset).pack();
         layer.particles.textureAsset = remapAsset(layer.particles.textureAsset).pack();
         for (MaterialOverride& material : layer.model.materials)
             if (material.textureImage) material.textureImage = remapAsset(material.textureImage).pack();
@@ -9758,7 +9766,8 @@ u32 Engine::paste_effects(const u64* ids, u32 count) noexcept {
     for (u32 i = 0; i < count; ++i) {
         Layer* d = comp->layer(LayerId::unpack(ids[i]));
         if (!d || d->locked) continue;
-        if (d->kind == LayerKind::Null && std::none_of(copiedEffects.begin(), copiedEffects.end(),
+        const bool nullTarget = effect_target_kind(*d) == LayerKind::Null;
+        if (nullTarget && std::none_of(copiedEffects.begin(), copiedEffects.end(),
             [](const EffectInstance& effect) { return supports_null_effect(effect.type); })) continue;
         if (done == 0) {
             history_.before_mutation(*comp, project_->timeline().current(), "colar efeitos");
@@ -9771,7 +9780,7 @@ u32 Engine::paste_effects(const u64* ids, u32 count) noexcept {
         u32 next = d->nextEffectId;
         for (const EffectInstance& e : d->effects) if (e.id != kInvalidIndex) next = std::max(next, e.id + 1);
         for (const EffectInstance& e : copiedEffects) {
-            if (d->kind == LayerKind::Null && !supports_null_effect(e.type)) continue;
+            if (nullTarget && !supports_null_effect(e.type)) continue;
             if (e.type == effect_type_id(text::kTextPrismEffect) && d->kind != LayerKind::Text) continue;
             if ((text::is_animator_effect(e.type) || e.type == effect_type_id(text::kTransformEffect)) && !supports_text_animation(*d)) continue;
             if ((e.type == effect_type_id(effect_keys::kText3DLayout) ||
@@ -10445,7 +10454,7 @@ bool Engine::apply_preset(u64 layerId, const std::string& json, i64 durationFram
         if (error) *error = "camada bloqueada";
         return false;
     }
-    if (l->kind == LayerKind::Null && std::any_of(p.effects.begin(), p.effects.end(),
+    if (effect_target_kind(*l) == LayerKind::Null && std::any_of(p.effects.begin(), p.effects.end(),
         [](const EffectInstance& effect) { return !supports_null_effect(effect.type); })) {
         if (error) *error = "este preset contém efeitos que não se aplicam a um nulo";
         return false;
@@ -13584,39 +13593,45 @@ scene3d::Text3DMaterial text3d_region_material(const scene3d::Text3DSpec& s, u32
 /// ganha o valor novo no instante atual (como qualquer propriedade animada).
 /// Expressão ligada continua mandando (é escolha explícita do usuário).
 void follow_text3d_material_edit(Layer& layer, const scene3d::Text3DSpec& prev, const scene3d::Text3DSpec& next,
-                                 const scene3d::SceneAsset& scene, FrameIndex local) noexcept {
+                                 const scene3d::SceneAsset& scene, FrameIndex local, bool resetMetalFinish) noexcept {
     for (u32 i = 0; i < static_cast<u32>(scene.materials.size()); ++i) {
         const scene3d::Text3DMaterial a = text3d_region_material(prev, i), b = text3d_region_material(next, i);
+        auto& overrides = layer.model.materials;
+        const auto over = std::find_if(overrides.begin(), overrides.end(), [i](const MaterialOverride& value) {
+            return value.materialIndex == i;
+        });
+        const bool reset = resetMetalFinish && over != overrides.end() && over->finishProfile != 0;
+        if (reset) {
+            over->mask = 0;
+            over->finishProfile = 0;
+        }
         // A cor do painel é uma propriedade só: mudar o tom troca os três canais.
         const bool color = a.color.x != b.color.x || a.color.y != b.color.y || a.color.z != b.color.z;
         const bool changed[6] = {color, color, color, false, a.metallic != b.metallic, a.roughness != b.roughness};
         const scene3d::Material& m = scene.materials[i];
         const f32 value[6] = {m.baseColor.x, m.baseColor.y, m.baseColor.z, m.baseColor.w, m.metallic, m.roughness};
         for (u32 p = 0; p < 6; ++p) {
-            if (!changed[p]) continue;
-            for (auto it = layer.model.materials.begin(); it != layer.model.materials.end(); ++it) {
-                if (it->materialIndex != i) continue;
-                it->mask &= ~(1u << p);
-                if (it->mask == 0 && !it->has_texture()) layer.model.materials.erase(it);
-                break;
-            }
+            if (!changed[p] && (!reset || p == 3)) continue;
+            if (over != overrides.end()) over->mask &= ~(1u << p);
             if (Track* track = layer.tracks.find(TrackProperty::MaterialParam, i, p);
                 track && !track->has_expression() && !track->keys.empty())
                 track->set(local, value[p]);
         }
+        if (over != overrides.end() && over->mask == 0 && over->finishProfile == 0 && !over->has_texture())
+            overrides.erase(over);
     }
 }
 } // namespace
 
-Status Engine::set_text3d(u64 layerId, const scene3d::Text3DSpec& spec) noexcept {
-    const Status s = set_text3d_impl(layerId, spec);
+Status Engine::set_text3d(u64 layerId, const scene3d::Text3DSpec& spec, bool resetMetalFinish) noexcept {
+    const Status s = set_text3d_impl(layerId, spec, resetMetalFinish);
     lastText3dStatus_.store(static_cast<i32>(s.code()), std::memory_order_relaxed);
     if (!s.ok()) AUREA_LOG_WARN("texto 3D: edicao recusada (%d %.*s)", static_cast<int>(s.code()),
                                 static_cast<int>(s.detail().size()), s.detail().empty() ? "" : s.detail().data());
     return s;
 }
 
-Status Engine::set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec) noexcept {
+Status Engine::set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, bool resetMetalFinish) noexcept {
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     scene3d::Text3DSpec edited = spec;
     // A ponte manda o que a UI tem (NaN de um campo vazio, segmentos 0, valor
@@ -13684,7 +13699,21 @@ Status Engine::set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec) noe
     const bool dropReplaced = meshBytes > text3d_room_locked();
     history_.before_mutation(*comp, project_->timeline().current(), "editar texto 3D");
     bump_model_revision_locked();
-    follow_text3d_material_edit(*l, prev, edited, *scene, l->local_time(editing_frame_locked()));
+    follow_text3d_material_edit(*l, prev, edited, *scene, l->local_time(editing_frame_locked()),
+                                resetMetalFinish || edited.style == scene3d::kText3DStyleCartoon);
+    if (resetMetalFinish) {
+        // A text preset may also remove material regions. Drop their old
+        // finishes now so they cannot return when regions are enabled again.
+        auto& overrides = l->model.materials;
+        for (MaterialOverride& over : overrides) {
+            if (over.materialIndex < scene->materials.size() || over.finishProfile == 0) continue;
+            over.mask = 0;
+            over.finishProfile = 0;
+        }
+        overrides.erase(std::remove_if(overrides.begin(), overrides.end(), [](const MaterialOverride& over) {
+            return over.mask == 0 && over.finishProfile == 0 && !over.has_texture();
+        }), overrides.end());
+    }
     // Asset novo (o antigo fica para o desfazer religar a malha anterior).
     const AssetId assetId = add_model_asset(*project_, *scene, "Texto 3D", scene3d::encode_text3d(edited));
     models_[assetId.pack()] = scene;
@@ -14962,7 +14991,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         || (!refineNow_ && (finerStill
             || adapt().state().heavyLevel > adapt().still_heavy_level(caps_.thermal()))));
     refineDueNs_ = refinePending_ ? monotonic_ns() + 250'000'000ull : 0;
-    if (preRenderReadPending) {
+    if (preRenderReadPending || renderer_.simulation_pending()) {
         forceRender_.store(true, std::memory_order_release);
         nextFrameDueNs_ = monotonic_ns() + 16'000'000ull;
     }
@@ -15595,10 +15624,10 @@ bool Engine::plugin_test_render(const EffectRegistry& registry, EffectTypeId typ
                 && poll_export_gpu_locked().ok()) {
                 std::vector<u8> out;
                 // 1º quadro: cria os pipelines (o custo do driver não entra na medida).
-                Status s = renderer_.render_effect_preview(registry, typeId, side, side, out);
+                Status s = renderer_.render_effect_preview(registry, typeId, side, side, out, false, true);
                 if (s.ok()) {
                     const u64 t0 = monotonic_ns();
-                    s = renderer_.render_effect_preview(registry, typeId, side, side, out);
+                    s = renderer_.render_effect_preview(registry, typeId, side, side, out, false, true);
                     ms = static_cast<f32>(static_cast<f64>(monotonic_ns() - t0) * 1e-6);
                 }
                 if (!s.ok()) {
@@ -15625,6 +15654,10 @@ Result<std::string> Engine::install_plugin(const char* path) noexcept {
     if (!path || !*path) return Status{Errc::InvalidArgument, "caminho do plugin vazio"};
     if (!plugins_ || state_ == EngineState::Uninitialized) return Status{Errc::InvalidState, "motor nao inicializado"};
     plugins::InstallHooks hooks;
+    hooks.supportsCompute = [this](const plugins::ComputeDecl& compute) {
+        std::lock_guard<std::mutex> rl(renderMutex_);
+        return gpu_ && plugins::simulation_supported(gpu_->capabilities(), compute);
+    };
     hooks.compileOnBackend = [this](const runtime_shaders::Source& shader) -> std::string {
         std::lock_guard<std::mutex> rl(renderMutex_);
         if (!gpu_) return {};
@@ -16995,6 +17028,12 @@ bool Engine::fill_layer_detail_locked(u64 layerId, bridge::LayerDetailPOD& out) 
                               ? bridge::kAudioFlagHasAudio : 0u)
                        | ((vt && vt->animated()) ? bridge::kAudioFlagVolumeAnimated : 0u);
     }
+    if (effect_target_kind(*l) == LayerKind::Adjustment &&
+        (l->kind == LayerKind::Null || l->kind == LayerKind::Adjustment)) {
+        out.sourceWidth = comp->width();
+        out.sourceHeight = comp->height();
+        return true;
+    }
     if (l->kind == LayerKind::Null) {
         out.sourceWidth = 100;
         out.sourceHeight = 100;
@@ -17493,7 +17532,7 @@ u32 Engine::query_effect_params(u64 layerId, u32 effectId, bridge::EffectParamRo
     if (!params) return 0;
 
     const FrameIndex local = l->local_time(editing_frame_locked());
-    const bool nullShake = l->kind == LayerKind::Null && inst->type == effect_type_id(effect_keys::kShake);
+    const bool nullShake = effect_target_kind(*l) == LayerKind::Null && inst->type == effect_type_id(effect_keys::kShake);
     // Brilho / Brilho profundo salvos antes do brilho em oitavas (slot
     // "algorithm" = 0, projetos até a 0.0.4): o desenho de antes continua
     // valendo, então o card mostra OS CONTROLES DELE (núcleo, halo, estouro...)
@@ -19032,7 +19071,7 @@ Status Engine::wait_export_gpu(u64 gpuFrame) noexcept {
     }
 }
 
-Status Engine::wait_export_gpu_work(ExportContext& ctx) noexcept {
+Status Engine::wait_export_gpu_work(ExportContext& ctx, bool replayPendingFrames) noexcept {
     ctx.diagnostic_stage(ExportDiagnostics::Lane::Producer, ExportDiagnostics::Stage::Readback);
     if (!gpu_) return Status{Errc::InvalidState, "sem GPU"};
     const u64 begin = monotonic_ns();
@@ -19043,7 +19082,12 @@ Status Engine::wait_export_gpu_work(ExportContext& ctx) noexcept {
             || (ctx.preRenderMode && preRenderCancel_.load(std::memory_order_acquire))) return Errc::Cancelled;
         Status completedFailure;
         const Status ready = gpu_->poll_export_work(&completedFailure);
-        if (ready.ok()) return completedFailure;
+        if (ready.ok()) {
+            // These commands are terminal. Their pixels will be rendered again
+            // before any of their readback buffers can reach the encoder.
+            if (replayPendingFrames && completedFailure.code() == Errc::OutOfDeviceMemory) return OkStatus;
+            return completedFailure;
+        }
         if (ready.code() != Errc::Timeout) return ready;
         if (monotonic_ns() - begin >= timeout)
             return Status{Errc::Timeout, "GPU sem resposta ao liberar memoria da exportacao"};
@@ -19051,14 +19095,17 @@ Status Engine::wait_export_gpu_work(ExportContext& ctx) noexcept {
     }
 }
 
-Status Engine::trim_export_resources(ExportContext& ctx, u8 stage, u32 frame) noexcept {
+Status Engine::trim_export_resources(ExportContext& ctx, u8 stage, u32 frame, bool replayPendingFrames) noexcept {
     std::lock_guard<std::mutex> renderLock(renderMutex_);
-    if (const Status ready = wait_export_gpu_work(ctx); !ready.ok()) return ready;
+    if (const Status ready = wait_export_gpu_work(ctx, replayPendingFrames); !ready.ok()) return ready;
     const u64 before = gpu_->memory_stats().usedBytes;
     cancel_preview_graph_locked();
     u32 textures = stage >= static_cast<u8>(TrimStage::OldRenderCache)
         ? renderer_.trim_memory(stage, frameCounter_) : renderer_.release_preview_cache();
-    if (ctx.offline) textures += ctx.offline->compositor().trim_memory(stage, ~0ull);
+    if (ctx.offline) {
+        if (stage >= static_cast<u8>(TrimStage::Temporaries)) ctx.offline->serialize_scene_exposure();
+        textures += ctx.offline->compositor().trim_memory(stage, ~0ull);
+    }
     if (const Status ready = wait_export_gpu_work(ctx); !ready.ok()) return ready;
     const u64 after = gpu_->memory_stats().usedBytes;
     const u64 freed = before > after ? before - after : 0;
@@ -19332,7 +19379,8 @@ void Engine::release_offline_export(ExportContext& ctx, bool retainReadbacks, u6
     }
 }
 
-Status Engine::render_export_frame(FrameIndex time, const OffscreenTarget& target, u64& gpuFrame) noexcept {
+Status Engine::render_export_frame(FrameIndex time, const OffscreenTarget& target, u64& gpuFrame,
+                                   bool earlierFrameInFlight) noexcept {
     ExportContext& c = *exportCtx_;
     c.diagnostic_stage(ExportDiagnostics::Lane::Producer, ExportDiagnostics::Stage::Render);
     std::unique_lock<std::mutex> renderLock(renderMutex_, std::defer_lock);
@@ -19344,6 +19392,12 @@ Status Engine::render_export_frame(FrameIndex time, const OffscreenTarget& targe
     settings.gpuTimers = config_.enableTelemetry && detailGpuTimers_.load(std::memory_order_relaxed);
     settings.cancelFlag = &c.cancelRequested;
     settings.heartbeatNs = &c.producerBeatNs;
+    if (c.diagnostics) {
+        settings.offscreenFenceContext = c.diagnostics.get();
+        settings.offscreenFenceCompleted = [](void* context, u64 frame) {
+            static_cast<ExportDiagnostics*>(context)->complete_render_fence(frame);
+        };
+    }
     // 0.5.2 (E1b): nos degraus da escada que tiram pixels (shortSideCap), as
     // texturas das camadas e dos efeitos também ficam na densidade da SAÍDA.
     // Antes o export renderizava toda camada na densidade da composição/fonte
@@ -19364,7 +19418,7 @@ Status Engine::render_export_frame(FrameIndex time, const OffscreenTarget& targe
             if (const auto it = ctx.frozenImages.find(id.pack()); it != ctx.frozenImages.end()) return it->second.get();
             return nullptr;
         }, &c, settings, gpuFrame, c.preRenderMode ? &renderMutex_ : nullptr,
-        c.preRenderMode ? &preRenderCancel_ : nullptr, c.diagnostics.get());
+        c.preRenderMode ? &preRenderCancel_ : nullptr, c.diagnostics.get(), earlierFrameInFlight);
     // 1.0.7.1: quadro que estourou o prazo da GPU: a próxima tentativa (o
     // mesmo degrau, export_next_attempt) já sai um passe por envio.
     if (result.code() == Errc::Timeout && !c.preRenderMode && gpu_ && gpu_->export_pass_budget() != 1)
@@ -19617,6 +19671,15 @@ void Engine::export_thread_main() noexcept {
     target.encodeDither = ctx.dither;
     // The legacy scale flag now requests detail at the selected output size.
     target.enhanceDetail = ctx.settings.aiUpscale != 0;
+    const auto target_for_slot = [&](const ExportContext::Slot& slot) {
+        OffscreenTarget configured = target;
+        configured.yReadback = slot.y;
+        configured.uvReadback = slot.uv;
+        configured.rgb = slot.rgb;
+        // Once the first direct packet is confirmed, skip the unused NV12.
+        configured.rgbOnly = slot.rgb.valid() && ctx.directConfirmed.load(std::memory_order_acquire);
+        return configured;
+    };
 
     // 1.0.7.1 ("nem um cubo 3D exporta no celular"): projeto com 3D vai um
     // passe por envio DESDE O 1º QUADRO. Antes a fatia só ligava depois de um
@@ -19660,7 +19723,8 @@ void Engine::export_thread_main() noexcept {
     auto cancelled = [&] { return ctx.cancelRequested.load(std::memory_order_acquire); };
     // Espera a GPU terminar o quadro mais antigo em voo e o passa ao encoder.
     const auto beatProducer = [&ctx]() noexcept { ctx.producerBeatNs.store(monotonic_ns(), std::memory_order_release); };
-    auto deliver_oldest = [&]() -> Status {
+    const auto publish_oldest = [&](bool& gpuCompletionOom) -> Status {
+        gpuCompletionOom = false;
         beatProducer();
         const u32 si = inflight.front();
         ExportContext::Slot& slot = ctx.slots[si];
@@ -19672,6 +19736,7 @@ void Engine::export_thread_main() noexcept {
             // on a mobile/software GPU. Poll in cancellable slices; keep a
             // finite deadline for a hung driver without dropping this frame.
             if (const Status s = wait_export_gpu(slot.gpuFrame); !s.ok()) {
+                gpuCompletionOom = s.code() == Errc::OutOfDeviceMemory;
                 // 1.0.7.1: o quadro passou do prazo da GPU; a tentativa seguinte
                 // (o mesmo degrau) vai um passe por envio.
                 if (s.code() == Errc::Timeout && gpu_->export_pass_budget() != 1) gpu_->set_export_pass_split(true, 1);
@@ -19717,6 +19782,37 @@ void Engine::export_thread_main() noexcept {
     // Checkpoint: os quadros antes de `startFrame` já estão no registro em GOPs
     // íntegros; o render (determinístico por tentativa) segue do seguinte.
     bool serialAfterMemoryPressure = false;
+    bool recoveredCompletionOom = false;
+    const auto deliver_oldest = [&]() -> Status {
+        bool gpuCompletionOom = false;
+        const Status submitted = publish_oldest(gpuCompletionOom);
+        if (!gpuCompletionOom || recoveredCompletionOom || !ctx.offline || ctx.preRenderMode) return submitted;
+
+        // Metal can report memory pressure only after submission. After every
+        // fence is terminal, replay all unpublished slots on the serial path:
+        // a later command may have failed too and shared render history.
+        recoveredCompletionOom = serialAfterMemoryPressure = true;
+        previousAdmission = 1;
+        {
+            std::lock_guard<std::mutex> progressLock(ctx.mutex);
+            ctx.progress.pipelineDepth = 1;
+        }
+        const u32 firstFailedFrame = ctx.slots[inflight.front()].frame;
+        AUREA_LOG_WARN("export: falha de memoria na conclusao da GPU no quadro %u; refazendo quadros pendentes", firstFailedFrame);
+        if (const Status ready = trim_export_resources(ctx, static_cast<u8>(TrimStage::Temporaries),
+                firstFailedFrame, true); !ready.ok()) return ready;
+        while (!inflight.empty()) {
+            auto& slot = ctx.slots[inflight.front()];
+            const auto frame = ctx.scheduler.frame(slot.frame);
+            if (!frame.ok()) return frame.status();
+            slot.submitNs = monotonic_ns();
+            const Status rendered = render_export_frame(frame->compositionFrame, target_for_slot(slot), slot.gpuFrame);
+            if (!rendered.ok()) return rendered;
+            slot.renderCpuNs = monotonic_ns() - slot.submitNs;
+            if (const Status published = publish_oldest(gpuCompletionOom); !published.ok()) return published;
+        }
+        return OkStatus;
+    };
     for (u32 i = ctx.startFrame; i < ctx.frames && result.ok(); ++i) {
         beatProducer();
         if (config_.testHoldExportProducer && i >= config_.testHoldExportProducerFrame)
@@ -19744,16 +19840,12 @@ void Engine::export_thread_main() noexcept {
                                                     hot, now);
         if (serialAfterMemoryPressure) allowed = 1;
         if (allowed > 1 && ctx.queue && config_.enableTrackedGpuAdmission) {
-            // Reclaim completed uploads before admitting another expensive
-            // scene. This changes concurrency, never shadows/blur or pixels.
             const auto residency = gpu_->memory_stats();
-            const u64 budget = export_budget_bytes();   // 0.5.3 (P0-7)
-            // 18/11/2026: só ACIMA do orçamento (antes 3/4): o orçamento já é a
-            // fatia segura do aparelho, e a fila cheia é o que deixa a GPU e o
-            // encoder trabalhando juntos.
-            if (std::max(residency.usedBytes, residency.reservedBytes) > budget) {
-                if (allowed != 1 && previousAdmission != 1)
-                    AUREA_LOG_INFO("export: residencia da GPU %llu/%llu MB (usado/reservado) acima de %llu MB",
+            const u64 budget = export_budget_bytes();
+            if (!export_residency_can_overlap_frames(budget, std::max(residency.usedBytes, residency.reservedBytes),
+                                                     ctx.width, ctx.height)) {
+                if (previousAdmission != 1)
+                    AUREA_LOG_INFO("export: residencia da GPU %llu/%llu MB (usado/reservado), orcamento %llu MB; fila serial",
                                    static_cast<unsigned long long>(residency.usedBytes >> 20),
                                    static_cast<unsigned long long>(residency.reservedBytes >> 20),
                                    static_cast<unsigned long long>(budget >> 20));
@@ -19788,6 +19880,7 @@ void Engine::export_thread_main() noexcept {
         }
         while (inflight.size() > lag && result.ok()) result = deliver_oldest();
         if (!result.ok()) break;
+        if (serialAfterMemoryPressure) allowed = 1;
 
         // Um slot livre; todos em uso = o encoder ainda não devolveu (é o que
         // limita a memória e segura o ritmo). Esperar o encoder tem watchdog:
@@ -19809,12 +19902,7 @@ void Engine::export_thread_main() noexcept {
         if (!result.ok()) break;
         ExportContext::Slot& slot = ctx.slots[si];
         slot.frame = i;
-        target.yReadback = slot.y;
-        target.uvReadback = slot.uv;
-        target.rgb = slot.rgb;
-        // Depois do 1o pacote conferido o sink não usa mais o NV12 (sem
-        // período de teste, sem troca de degrau): só o R'G'B' é renderizado.
-        target.rgbOnly = slot.rgb.valid() && ctx.directConfirmed.load(std::memory_order_acquire);
+        const OffscreenTarget slotTarget = target_for_slot(slot);
         // Tempo de SAÍDA → quadro da composição (fps diferentes se encontram
         // pelo instante, não pelo índice).
         const auto plan = ctx.scheduler.frame(i);
@@ -19822,7 +19910,7 @@ void Engine::export_thread_main() noexcept {
         const u64 renderStarted = monotonic_ns();
         if (i == ctx.startFrame) ctx.first_frame_stage("primeiro quadro: decodificando fontes e preparando shaders");
         const f64 previousFailureTime = ctx.failedAt;
-        result = render_export_frame(plan->compositionFrame, target, slot.gpuFrame);
+        result = render_export_frame(plan->compositionFrame, slotTarget, slot.gpuFrame, !inflight.empty());
         if (!serialAfterMemoryPressure && ctx.offline && !ctx.preRenderMode &&
             export_failure_reason(ExportStage::Render, result.code()) == ExportFailure::GpuMemory) {
             // Finish earlier frames before retrying this slot. The local
@@ -19831,8 +19919,8 @@ void Engine::export_thread_main() noexcept {
             AUREA_LOG_WARN("export: repetindo quadro %u apos liberar caches e serializar a fila", i);
             result = OkStatus;
             while (!inflight.empty() && result.ok()) result = deliver_oldest();
-            if (result.ok()) result = trim_export_resources(ctx, static_cast<u8>(TrimStage::Temporaries), i);
-            if (result.ok()) result = render_export_frame(plan->compositionFrame, target, slot.gpuFrame);
+            if (result.ok()) result = trim_export_resources(ctx, static_cast<u8>(TrimStage::Temporaries), i, true);
+            if (result.ok()) result = render_export_frame(plan->compositionFrame, slotTarget, slot.gpuFrame);
             if (result.ok()) ctx.failedAt = previousFailureTime;
         }
         if (ctx.queue && (i == ctx.startFrame || i + 1 == ctx.frames || (i + 1) % 300 == 0 || !result.ok()))
@@ -20384,7 +20472,15 @@ void Engine::export_encoder_main() noexcept {
     struct PremixLink {
         ExportContext& c;
         ExportContext::AudioPremix& p;
-        ~PremixLink() { c.premix = nullptr; p.shutdown(); }
+        ~PremixLink() {
+            if (!c.premix) return;
+            c.premix = nullptr;
+            // A decoder can still be reading ahead after the video queue has
+            // ended. Keep this join under the native worker watchdog.
+            c.enter(ExportWorkerPhase::AudioMix);
+            p.shutdown();
+            c.leave();
+        }
     } premixLink{ctx, premix};
     if (ctx.audioSnap && ctx.offlineAudio && ctx.audioCache && (ctx.packetLogPath.empty() || ctx.startFrame == 0)) {
         const i64 totalSamples = audio::frame_to_sample(static_cast<i64>(ctx.frames), ctx.fps);
@@ -20675,20 +20771,18 @@ Engine::ExportProgress Engine::export_progress() const noexcept {
         if (const u64 n = exportCtx_->validatedFrames.load(std::memory_order_relaxed))
             std::snprintf(p.message, sizeof(p.message), "validando %llu/%u", static_cast<unsigned long long>(n), p.framesTotal);
     }
-    // 0.5.3 (P0-3): finalizando / montando / validando sem contador novo (o AAC do
-    // áudio inteiro, o trailer do MP4, a abertura da validação): a mensagem leva
-    // o segundo da última batida do worker. Ela muda enquanto o trabalho anda
-    // (toda escrita/leitura do sink bate) e para quando ele trava — o vigia das
-    // telas (180 s sem mudança) não cancela mais um vídeo pronto nos 100%. A
-    // mensagem é diagnóstico; a tela só a mostra crua numa falha.
+    // Both UIs watch the published frame count and status. Expose real work
+    // within a frame as well, so a long decode or multi-submission render
+    // cannot be mistaken for a stall while its passes are still completing.
     if (p.running) {
         const u32 phase = (p.flags & kExportPhaseMask) >> kExportPhaseShift;
-        if (phase == static_cast<u32>(ExportPhase::Finalizing) || phase == static_cast<u32>(ExportPhase::Validating)) {
-            const u64 beat = exportCtx_->encoderBeatNs.load(std::memory_order_acquire);
-            const usize used = std::strlen(p.message);
-            if (beat && used + 24 < sizeof(p.message))
-                std::snprintf(p.message + used, sizeof(p.message) - used, " ~%llu", static_cast<unsigned long long>(beat / 1'000'000'000ull));
-        }
+        const bool finishing = phase == static_cast<u32>(ExportPhase::Finalizing)
+            || phase == static_cast<u32>(ExportPhase::Validating);
+        const u64 work = finishing ? exportCtx_->encoderBeatNs.load(std::memory_order_acquire) / 1'000'000'000ull
+            : exportCtx_->diagnostics ? exportCtx_->diagnostics->frame_work() : 0;
+        const usize used = std::strlen(p.message);
+        if (work && used + 24 < sizeof(p.message))
+            std::snprintf(p.message + used, sizeof(p.message) - used, " ~%llu", static_cast<unsigned long long>(work));
     }
     return p;
     }();
@@ -21945,11 +22039,11 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
     if (cmd.type == CommandType::EffectAdd) {
         const Effect* effect = effectRegistry_.find(cmd.effect_add.effectType);
         const Layer* layer = need_layer(cmd.effect_add.layer);
-        if (layer && layer->kind == LayerKind::Null) {
-            if (layer->locked) return Status{Errc::InvalidState, "camada bloqueada"};
-            if (!supports_null_effect(cmd.effect_add.effectType))
-                return Status{Errc::NotSupported, "efeito incompatível com camada nula"};
-        }
+        const LayerKind target = layer ? effect_target_kind(*layer) : LayerKind::Unknown;
+        if (layer && layer->locked && (target == LayerKind::Null || target == LayerKind::Adjustment))
+            return Status{Errc::InvalidState, "camada bloqueada"};
+        if (target == LayerKind::Null && !supports_null_effect(cmd.effect_add.effectType))
+            return Status{Errc::NotSupported, "efeito incompatível com camada nula"};
         if (effect && effect->audio_program() && layer && layer->kind == LayerKind::Composition)
             return Status{Errc::NotSupported, "audio plugins attach to source audio layers"};
     }
@@ -22867,7 +22961,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             if (!l) return Errc::NotFound;
             const EffectTypeId type = cmd.effect_add.effectType;
             const u32 allowedKinds = effect_catalog_layer_flags(type) >> bridge::kEffectCatalogLayerShift;
-            if (allowedKinds && !(allowedKinds & effect_layer_bit(l->kind))) return Errc::InvalidArgument;
+            if (allowedKinds && !(allowedKinds & effect_layer_bit(effect_target_kind(*l)))) return Errc::InvalidArgument;
             if (is_tracker_effect(type) && std::any_of(l->effects.begin(), l->effects.end(),
                 [type](const EffectInstance& effect) { return effect.type == type; })) return OkStatus;
             if (l->effects.size() >= kMaxEffectCount) return Errc::OutOfRange;

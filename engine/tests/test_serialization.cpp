@@ -1879,6 +1879,46 @@ AUREA_TEST(Serialization, ObjectMaterialOverridesAndAnimationSurviveIndependentl
     std::remove(path.c_str());
 }
 
+AUREA_TEST(Serialization, MaterialFinishProfilesRoundTripAndLegacyDefaultsToZero) {
+    Project original = make_project();
+    auto* comp = original.timeline().composition(original.timeline().root());
+    Layer* object = comp->layer(comp->add_layer(LayerKind::Model3D, "Styled object"));
+    MaterialOverride finishOnly;
+    finishOnly.materialIndex = 0;
+    MaterialOverride finishAndFactors;
+    finishAndFactors.materialIndex = 2;
+    finishAndFactors.mask = 1u << 5;
+    finishAndFactors.roughness = 0.42f;
+    object->model.materials = {finishOnly, finishAndFactors};
+
+    constexpr u32 unknownProfile = 0x01020304u;
+    for (const bool useProfiles : {false, true}) {
+        object->model.materials[0].finishProfile = useProfiles ? 4u : 0u;
+        object->model.materials[1].finishProfile = useProfiles ? unknownProfile : 0u;
+        std::vector<u8> bytes;
+        AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+        Project restored;
+        LoadReport report;
+        AUREA_CHECK(ProjectSerializer::load_bytes(restored, bytes.data(), bytes.size(), LoadOptions{}, &report).ok());
+        AUREA_CHECK(report.clean());
+        if (useProfiles) AUREA_CHECK(report.timelineVersion > kTimelineSectionVersion);
+        else AUREA_CHECK_EQ(report.timelineVersion, kTimelineSectionVersion);
+        const auto* restoredComp = restored.timeline().composition(restored.timeline().root());
+        AUREA_CHECK(restoredComp && restoredComp->order().size() == 1);
+        if (!restoredComp || restoredComp->order().size() != 1) return;
+        const Layer* restoredObject = restoredComp->layer(restoredComp->order().at(0));
+        AUREA_CHECK(restoredObject && restoredObject->model.materials.size() == 2);
+        if (!restoredObject || restoredObject->model.materials.size() != 2) return;
+        const auto& materials = restoredObject->model.materials;
+        AUREA_CHECK_EQ(materials[0].finishProfile, object->model.materials[0].finishProfile);
+        AUREA_CHECK_EQ(materials[1].finishProfile, object->model.materials[1].finishProfile);
+        AUREA_CHECK_EQ(materials[0].mask, 0u);
+        AUREA_CHECK_EQ(materials[1].materialIndex, 2u);
+        AUREA_CHECK_EQ(materials[1].mask, finishAndFactors.mask);
+        AUREA_CHECK_NEAR(materials[1].roughness, finishAndFactors.roughness, 1e-7);
+    }
+}
+
 AUREA_TEST(Serialization, InvalidMaterialOverridesAreRepairedOnLoad) {
     const std::string path=temp_path("invalid_materials");
     for (u32 invalid=0; invalid<5; ++invalid) {

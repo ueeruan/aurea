@@ -444,6 +444,7 @@ private fun Text3DMaterialTab(env: PanelEnv, info: Text3DInfo) {
         Text3DCartoonSection(env, info)
         return
     }
+    MetalMaterialSection(env)
     EnvSection(stringResource(R.string.panel_material), null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.env3d_texture), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))

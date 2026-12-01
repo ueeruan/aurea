@@ -1536,7 +1536,6 @@ enum EffectI18nTable {
     aurea.glitch.signal_reference|32|chroma_vertical_blend|fxl_chroma_vertical_blend|
     aurea.glitch.signal_reference|33|sharpen_enabled|fxl_sharpen_on_off|
     aurea.glitch.signal_reference|34|scanline_blur|fxl_scanlines_blur|
-    aurea.glitch.signal_reference|35|intensity|fx_intensidade|
     aurea.light.deep_glow_2|0|radius|fxl_radius|
     aurea.light.deep_glow_2|1|exposure|fxl_exposure|
     aurea.light.deep_glow_2|2|threshold|fxl_threshold|
@@ -4259,6 +4258,38 @@ enum EffectI18nTable {
     aurea.color.area_deep_light|35|side_elevation|fxl_side_light_elevation|
     aurea.color.area_deep_light|36|side_softness|fxl_side_light_softness|
     aurea.color.area_deep_light|37|side_color|fxl_side_light_color|
+    aurea.glitch.aurea_mosh|0|frames|fxl_mosh_frames|
+    aurea.glitch.aurea_mosh|1|frame_offset|fxl_frame_offset|
+    aurea.glitch.aurea_mosh|2|min_velocity|fxl_mosh_min_velocity|
+    aurea.glitch.aurea_mosh|3|max_velocity|fxl_mosh_max_velocity|
+    aurea.glitch.aurea_mosh|4|motion_angle|fxl_mosh_motion_angle|
+    aurea.glitch.aurea_mosh|5|motion_size|fxl_mosh_motion_size|
+    aurea.glitch.aurea_mosh|6|amount|fxl_amount|
+    aurea.glitch.aurea_mosh|7|trails|fxl_mosh_trails|
+    aurea.glitch.aurea_mosh|8|displacement|fxl_mosh_distortion|
+    aurea.glitch.aurea_mosh|9|chromatic|fxl_mosh_chromatic|
+    aurea.glitch.aurea_mosh|10|chromatic_offset|fxl_mosh_chromatic_angle|
+    aurea.glitch.aurea_mosh|11|premultiply|fxl_mosh_visible_area|
+    aurea.glitch.aurea_mosh|12|velocity_threshold|fxl_mosh_velocity_threshold|
+    aurea.glitch.aurea_mosh|13|displace_threshold|fxl_mosh_displace_threshold|
+    aurea.stylize.pixel_galatic|0|trail_frames|fxl_galatic_trail_frames|
+    aurea.stylize.pixel_galatic|1|trail_fade|fxl_galatic_fade|
+    aurea.stylize.pixel_galatic|2|buffer_size|fxl_galatic_buffer|
+    aurea.stylize.pixel_galatic|3|block_size_uniform|fxo_square_blocks|
+    aurea.stylize.pixel_galatic|4|block_size_x|fxl_block_width|
+    aurea.stylize.pixel_galatic|5|block_size_y|fxl_galatic_height|
+    aurea.stylize.pixel_galatic|6|block_drift_x|fxl_galatic_drift_x|
+    aurea.stylize.pixel_galatic|7|block_drift_y|fxl_galatic_drift_y|
+    aurea.stylize.pixel_galatic|8|chromatic_offset|fxl_galatic_chromatic|
+    aurea.stylize.pixel_galatic|9|noise_intensity|fxl_galatic_noise_amount|
+    aurea.stylize.pixel_galatic|10|noise_length|fxl_galatic_noise_length|
+    aurea.stylize.pixel_galatic|11|pre_trail_noise|fxl_galatic_pre_noise|
+    aurea.stylize.pixel_galatic|12|motion_only_noise|fxl_galatic_motion_noise|
+    aurea.stylize.pixel_galatic|13|blend_with_source|fxl_galatic_static_areas|
+    aurea.stylize.pixel_galatic|14|motion_threshold|fxl_motion_threshold|
+    aurea.stylize.pixel_galatic|15|motion_feather|fxl_mask_softness|
+    aurea.stylize.pixel_galatic|16|mask_preview|fxl_galatic_preview_mask|
+    aurea.stylize.pixel_galatic|17|mix|fxl_mix|
     """
 
     /// "typeId#índice" → dica do parâmetro.
@@ -4310,6 +4341,7 @@ enum EffectI18nTable {
     aurea.time.time_displacement_reference|0|map_layer|fxt_white_ahead_black_behind_50_gray_now
     aurea.distort.upscale_reference|1|reduce_noise|fxt_not_reproduced_yet_kept_for_imported_pro
     aurea.distort.upscale_reference|2|detail|fxt_in_after_effects_2027_this_value_does_no
+    aurea.stylize.pixel_galatic|10|noise_length|fxt_galatic_noise_length
     """
 
     /// "typeId#índice" → título da seção (índice = ordinal).
@@ -4442,6 +4474,11 @@ enum EffectI18nTable {
     aurea.color.area_deep_light|5|vfx_maps|deep_light_tab_passes
     aurea.color.area_deep_light|6|pbr_material|deep_light_material
     aurea.color.area_deep_light|7|light_geometry|deep_light_light_geometry
+    aurea.glitch.aurea_mosh|1|motion|core2_fx_motion_mode
+    aurea.glitch.aurea_mosh|2|color|fxs_mosh_color
+    aurea.stylize.pixel_galatic|1|pixel_galatic_trails|fxs_galatic_trail
+    aurea.stylize.pixel_galatic|2|pixel_galatic_noise|fx_ruido
+    aurea.stylize.pixel_galatic|3|pixel_galatic_mask|fxs_galatic_mask
     """
 
 }

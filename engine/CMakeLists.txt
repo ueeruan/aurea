@@ -158,6 +158,8 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/MotionDetectEffect.cpp
     src/effects/builtin/RetroDisplaceEffects.cpp
     src/effects/builtin/DatamoshEffect.cpp
+    src/effects/builtin/AureaMoshEffect.cpp
+    src/effects/builtin/PixelGalaticEffect.cpp
     src/effects/builtin/KeyingEffects.cpp
     src/effects/builtin/ExpressionControls.cpp
     src/effects/builtin/EchoEffect.cpp
@@ -257,6 +259,7 @@ set(AUREA_CORE_SOURCES
     src/plugins/PluginShader.cpp
     src/plugins/PluginEffects.cpp
     src/plugins/PluginManager.cpp
+    src/plugins/PluginSimulation.cpp
     # 0.3.4 plugins: interface, scripts (AureaScript) e APIs
     src/plugins/PluginUiManifest.cpp
     src/plugins/PluginRuntime.cpp
@@ -442,6 +445,14 @@ target_compile_options(aurea_thirdparty PRIVATE
 set_target_properties(aurea_thirdparty PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(aurea_core STATIC ${AUREA_CORE_SOURCES})
+set(photographic_studio_hdr "${CMAKE_CURRENT_SOURCE_DIR}/assets/environments/pav_studio_03_1k.hdr")
+set(photographic_studio_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/PhotographicStudio.cpp")
+add_custom_command(OUTPUT "${photographic_studio_cpp}"
+    COMMAND "${CMAKE_COMMAND}" "-DINPUT=${photographic_studio_hdr}" "-DOUTPUT=${photographic_studio_cpp}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedStudioHdr.cmake"
+    DEPENDS "${photographic_studio_hdr}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedStudioHdr.cmake"
+    VERBATIM)
+target_sources(aurea_core PRIVATE "${photographic_studio_cpp}")
 include(cmake/AureaProjectArchives.cmake)
 target_link_libraries(aurea_core PRIVATE archive_static)
 set_source_files_properties(src/project/AeProjectSource.cpp PROPERTIES

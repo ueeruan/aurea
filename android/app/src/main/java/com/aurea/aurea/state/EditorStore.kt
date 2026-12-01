@@ -775,6 +775,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     val primary: Long? get() = groupInnerSelection?.second ?: selection.firstOrNull()
     val editingSelection: Set<Long> get() = groupInnerSelection?.second?.let { setOf(it) } ?: selection
     val editingLayers: List<LayerRow> get() = groupInnerSelection?.let { groupInnerRows[it.first]?.map { child -> child.row } } ?: layers
+    val effectLayerKind: Int
+        get() = editingLayers.firstOrNull { it.id == primary }?.let { layer ->
+            if (layer.adjustment) com.aurea.aurea.ui.theme.LayerType.Adjustment.kind else layer.kind
+        } ?: 0
 
 
     /**
@@ -4784,17 +4788,18 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     // --- Papel e organização da camada (ajuste, guia, etiqueta, solo, busca) ------------
 
     /** Camada de ajuste nova (no topo): um nulo marcado como ajuste — os efeitos que entrarem nela valem para tudo abaixo. */
-    fun addAdjustmentLayer() {
+    fun addAdjustmentLayer(): Long? {
         val id = engine.addNull(false)
         if (id < 0) {
             errorMessage = appText(R.string.msg_nao_foi_possivel_criar_a_camada_2, -id)
-            return
+            return null
         }
         engine.setLayerAdjustment(id, true)
         renameLayer(id, appText(R.string.target_adjust))
         refreshNow()
         select(id)
         showToast(appText(R.string.msg_camada_de_ajuste_adicione_efeitos_nela))
+        return id
     }
 
     /** Camada de ajuste: os efeitos dela passam a valer para tudo o que está abaixo. */
@@ -7134,9 +7139,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         objectEnvironmentAsset = if (id != null && objectEnvironment != null) engine.objectEnvironmentAsset(id) else 0L
     }
 
-    /** v76 (Luz e sombra): um estúdio pronto só para este objeto (1 escuro … 4 cromado; motor StudioEnvironment.hpp). */
+    /** Usa um dos estúdios do motor como ambiente só para este objeto. */
     fun setObjectStudio(preset: Int) {
-        if (preset !in 1..4) return
+        if (preset !in 1..5) return
         setObjectEnvironment(1, hdri = OBJECT_STUDIO_KEY or preset.toLong())
     }
 

@@ -110,6 +110,7 @@ internal fun EditModeEditor(store: EditorStore, ui: EditorUi, stage: @Composable
         }
     }
     val actions = rememberEditActions(store, ui) { level = it }
+    val onLayerTap: (Long) -> Boolean = { openAdjustmentEffects(store, ui, it) }
     // Voltar do sistema num submenu do Dock (Áudio, Texto) volta ao nível de cima;
     // painel, seleção e o resto seguem a ordem da casca (`shellBack`).
     androidx.activity.compose.BackHandler(enabled = level != EditDockLevel.Root && ui.panel == null && store.editingSelection.isEmpty()) {
@@ -149,7 +150,7 @@ internal fun EditModeEditor(store: EditorStore, ui: EditorUi, stage: @Composable
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().background(EditColors.Canvas)) {
                         KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().weight(1f), compact = panel != null && !floatingCurve,
-                            onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText) }
+                            onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText, onLayerTap = onLayerTap) }
                         if (panel != null) {
                             Box(Modifier.fillMaxWidth().height((total * .58f).coerceAtMost(320.dp)).testTag("edit.inspector")) { inspector() }
                         } else EditDock(level, actions.itemsFor(level, selected)) {
@@ -173,12 +174,12 @@ internal fun EditModeEditor(store: EditorStore, ui: EditorUi, stage: @Composable
             if (!ui.fullscreen) {
                 if (panel != null) {
                     val panelH = (total * .36f).coerceIn(160.dp, 330.dp)
-                    KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().height(96.dp), compact = true, onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText) }
+                    KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().height(96.dp), compact = true, onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText, onLayerTap = onLayerTap) }
                     Box(Modifier.fillMaxWidth().height(panelH).background(AureaColors.EditorPanel)) {
                         inspector()
                     }
                 } else {
-                    KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().height(EditorLayout.editTimelineHeight(total.value).dp), compact = false, onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText) }
+                    KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().height(EditorLayout.editTimelineHeight(total.value).dp), compact = false, onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText, onLayerTap = onLayerTap) }
                     EditDock(level, actions.itemsFor(level, selected)) {
                         if (level in ClipLevels) store.clearSelection()
                         level = EditDockLevel.Root

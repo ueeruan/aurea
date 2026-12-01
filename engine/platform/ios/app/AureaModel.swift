@@ -7195,7 +7195,7 @@ final class AureaModel: ObservableObject {
         let timer = Timer(timeInterval: 0.35, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.started, self.exporting, !self.exportPreparing else { return }
-                func reportFailure(_ summary: String) {
+                @MainActor func reportFailure(_ summary: String) {
                     let stage = Self.exportDiagnosticStage(self.engine.exportDiagnostics())
                     ProblemReport.noteExport("iOS \(UIDevice.current.systemVersion): \(summary) \(stage)",
                         context: self.exportReportContext())

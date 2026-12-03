@@ -623,7 +623,7 @@ private struct ShapePbrMaskPainter: View {
             try bytes.write(to: url, options: .atomic)
             useMask(url)
         } catch {
-            error = true
+            self.error = true
         }
     }
 }

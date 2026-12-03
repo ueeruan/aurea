@@ -24,13 +24,13 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.1.2 (2238)
-• Efek baru AureaMosh dan PixelGalatic, dengan jejak yang mengikuti gerakan dalam adegan.
-• Lingkungan Studio foto dengan pencahayaan HDR dan sepuluh hasil akhir logam untuk model, bentuk, dan teks 3D.
-• Layer penyesuaian membuka daftar efek saat diketuk, dengan perbaikan saat menerapkan dan menempelkan efek.
-• Penggunaan memori lebih rendah saat mengekspor video dan proyek 3D.
-• Perbaikan pada pipet Chroma Key dan laci pengaturan saat kembali ke layar beranda.
-• Perbaikan tepi Motion Tile pada gambar transparan.
-• Plugin yang kompatibel dapat memakai compute shader untuk simulasi GPU.</string>
+    <string name="motion_release_body">Aurea 1.1.3 (2239)
+• Kategori saya: kumpulkan efek dan plugin favorit dalam kategori sendiri dan atur ulang pintasannya.
+• Tekstur PBR pada bentuk 3D: warna dasar, normal, kekasaran, metalik, oklusi, dan tinggi, dengan campuran dua tekstur memakai masker lukis atau noise.
+• Kamera 3D bisa dikunci ke objek atau null 3D di komposisi.
+• Aurea kini tersedia dalam bahasa Mandarin Sederhana dan Hindi.
+• Ekspor lebih stabil dengan percobaan ulang otomatis saat encoder gagal.
+• Laporan teknis ekspor terakhir di Pengaturan, siap dikirim ke dukungan.
+• Timeline lebih ringan pada proyek dengan banyak layer.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

@@ -174,23 +174,6 @@ Status Renderer::render_bounded_scene_exposures(const FrameSnapshot& snap, const
                 }
                 output = scene3d_.finish_exposure(graph_, group, width, height, display, encoded);
                 if (!output.valid()) return finish(Status{Errc::InvalidState, "pos-processo de exposicao 3D"});
-                const auto result = pool_.acquire_checked(desc);
-                if (!result.ok()) return finish(result.status());
-                textures[batch.scene] = *result;
-                const FGTexture saved = graph_.import_texture("3d-exposicao-concluida", *result, desc);
-                // Post targets need not have TransferSrc usage. Preserve them
-                // through the same linear quad path used by the compositor.
-                const u32 copy = graph_.add_raster_pass("3d-exposicao-preservar", PassStage::Composite,
-                    saved, LoadOp::Clear, Vec4{}, [output, pipeline = *additive, sampler, compW, compH](PassContext& pc) {
-                        pc.cmds.bind_pipeline(pipeline);
-                        pc.cmds.bind_texture(0, pc.texture(output), SamplerHandle{sampler});
-                        LayerPush push; push.clipFromLayer = clip_from_comp(compW, compH);
-                        push.region = Vec4{0, 0, compW, compH}; push.uvRect = Vec4{0, 0, 1, 1};
-                        push.params = Vec4{1, 0, 0, 0};
-                        pc.cmds.push_constants(&push, sizeof(push)); pc.cmds.draw(6);
-                    });
-                if (copy == kInvalidIndex) return finish(Status{Errc::OutOfMemory, "preservar exposicao 3D"});
-                graph_.read(copy, output); output = saved; ++integrationDraws;
             }
             graph_.set_output(output, ResourceState::ShaderRead);
             Status status = graph_.compile(pool_);
@@ -199,6 +182,11 @@ Status Renderer::render_bounded_scene_exposures(const FrameSnapshot& snap, const
             if (status.ok()) {
                 graph_.execute(*frame.commands, settings.gpuTimers);
                 executed = true;
+                if (stop == count && output != display) {
+                    textures[batch.scene] = graph_.take_output(output);
+                    if (!textures[batch.scene].valid())
+                        status = Status{Errc::InvalidState, "exposicao 3D sem textura resolvida"};
+                }
                 stats.passesExecuted += graph_.stats().passesExecuted;
                 stats.passesCulled += graph_.stats().passesCulled;
             }
@@ -215,6 +203,12 @@ Status Renderer::render_bounded_scene_exposures(const FrameSnapshot& snap, const
             heavyStats_.lastShadowMapSize = std::max(heavyStats_.lastShadowMapSize, st.shadowMapSize);
             if (scene3d_.incomplete() && status.ok()) status = Status{Errc::InvalidState, "exposicao 3D incompleta"};
             if (auto done = finish(status); !done.ok()) return done;
+            // With no post output the accumulator itself is the result. Its
+            // submitted frame has completed, so the compositor can own it.
+            if (stop == count && output == display) {
+                textures[batch.scene] = held.display;
+                held.display = {};
+            }
         }
     }
     return OkStatus;

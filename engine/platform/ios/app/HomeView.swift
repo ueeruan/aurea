@@ -2385,7 +2385,7 @@ struct HomeSettingsDrawer: View {
         group("settings_group_device") {
             tapRow("settings_device_auto", subtitle: deviceSummary) { model.analyseDeviceAgain() }
             divider
-            tapRow("ios_perf_test_button", subtitle: nil) { performanceTest = true }
+            tapRow("stress_titulo", subtitle: nil) { performanceTest = true }
             note("settings_device_auto_note")
             divider
             // Par do ProxyGroup: o QUE otimizar é do motor; aqui o modo e a limpeza.

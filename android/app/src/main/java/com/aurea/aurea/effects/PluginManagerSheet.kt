@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aurea.aurea.R
-import com.aurea.aurea.engine.EffectCatalogEntry
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.ds.AureaAlert
 import com.aurea.aurea.ui.theme.AureaColors
@@ -51,9 +50,6 @@ import com.aurea.aurea.ui.theme.tocavel
 internal fun PluginManagerPane(
     store: EditorStore,
     modifier: Modifier,
-    effects: List<EffectCatalogEntry>,
-    onOpenEffect: (EffectCatalogEntry) -> Unit,
-    shortcuts: (@Composable () -> Unit)?,
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         // 0.3.4 plugins: lê o pacote primeiro; a folha de consentimento instala.
@@ -64,7 +60,6 @@ internal fun PluginManagerPane(
     var removing by remember { mutableStateOf<PluginTexts.Plugin?>(null) }
     var help by remember { mutableStateOf(false) }
     val tag = LocalConfiguration.current.locales[0].toLanguageTag()
-    val byType = remember(effects) { effects.associateBy { it.typeId } }
     LazyColumn(
         modifier.fillMaxWidth().testTag("plugins.sheet"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -95,7 +90,6 @@ internal fun PluginManagerPane(
                 PermissionRow(stringResource(R.string.plugv3_safe_mode), PluginRuntime.safeMode, "plugins.safeMode") { PluginRuntime.changeSafeMode(it) }
             }
         }
-        if (shortcuts != null) item("plugins:shortcuts") { shortcuts() }
         if (store.plugins.isEmpty()) {
             item("plugins:empty") {
                 Text(stringResource(R.string.plug_empty), modifier = Modifier.padding(vertical = 8.dp),
@@ -103,8 +97,7 @@ internal fun PluginManagerPane(
             }
         }
         items(store.plugins, key = { pluginItemKey(it.id) }) { p ->
-            val effect = byType[p.effectTypeId]
-            PluginRow(p, tag, effect?.let { { onOpenEffect(it) } }) { removing = p }
+            PluginRow(p, tag) { removing = p }
         }
         item("plugins:help") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +123,7 @@ internal fun PluginManagerPane(
 }
 
 @Composable
-private fun PluginRow(p: PluginTexts.Plugin, tag: String, onOpenEffect: (() -> Unit)?, onRemove: () -> Unit) {
+private fun PluginRow(p: PluginTexts.Plugin, tag: String, onRemove: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AureaColors.Chip).padding(12.dp).testTag("plugins.row.${p.id}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -153,17 +146,12 @@ private fun PluginRow(p: PluginTexts.Plugin, tag: String, onOpenEffect: (() -> U
             if (!p.ok && !PluginRuntime.safeMode) Text(stringResource(R.string.plug_error, p.error), style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Warning)))
             else if (p.ok && p.testRenderMs > 0) Text(stringResource(if (p.kind == "audio") R.string.plug_audio_ms else R.string.plug_render_ms, String.format(java.util.Locale.ROOT, "%.1f", p.testRenderMs)),
                 style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, color = AureaColors.Muted)))
-            // 0.3.4 plugins: ligar/desligar, permissões, painéis e console.
-            if (p.ok && (p.hasScript || p.panels.isNotEmpty() || p.actions.isNotEmpty())) PluginV2Controls(p, tag)
-            if (onOpenEffect != null) {
-                Box(
-                    Modifier.heightIn(min = 44.dp).testTag("plugins.effect.${p.id}")
-                        .tocavel(shrink = 1f, onClick = onOpenEffect),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(stringResource(R.string.fxo_add), style = AureaType.of(14f, FontWeight.SemiBold, color = AureaColors.Accent))
+            if (p.ok || !p.enabled) {
+                PermissionRow(stringResource(R.string.pv2_enabled), p.enabled, "plugins.enabled.${p.id}") {
+                    PluginRuntime.setEnabled(p.id, it)
                 }
             }
+            if (p.ok && (p.hasScript || p.panels.isNotEmpty() || p.actions.isNotEmpty())) PluginV2Controls(p, tag)
         }
         Text(stringResource(R.string.plug_remove), modifier = Modifier.padding(start = 10.dp).testTag("plugins.remove.${p.id}").tocavel(onClick = onRemove),
             style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Danger)))
@@ -182,7 +170,6 @@ private fun replacedPanelName(key: String): Int = when (key) {
 @Composable
 private fun PluginV2Controls(p: PluginTexts.Plugin, tag: String) {
     Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        PermissionRow(stringResource(R.string.pv2_enabled), p.enabled, "plugins.enabled.${p.id}") { PluginRuntime.setEnabled(p.id, it) }
         if (p.requested != 0) {
             Text(stringResource(R.string.pv2_permissions), modifier = Modifier.padding(top = 4.dp),
                 style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.W600, color = AureaColors.Muted)))

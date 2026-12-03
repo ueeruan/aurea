@@ -16,8 +16,8 @@
     <string name="fx045d_cell_edges">Bordes de la celda</string>
     <string name="fx045d_wrap_in_cell">Repetir dentro de la celda</string>
     <string name="fx045d_continuous">Imagen continua</string>
-    <string name="fx045d_tip_rand_shift">0%: todas las celdas se mueven la misma distancia. 100%: cada una se mueve una distancia aleatoria.</string>
-    <string name="fx045d_tip_rand_rotate">0%: todas las celdas giran igual. 100%: cada una gira un valor aleatorio.</string>
+    <string name="fx045d_tip_rand_shift" formatted="false">0%: todas las celdas se mueven la misma distancia. 100%: cada una se mueve una distancia aleatoria.</string>
+    <string name="fx045d_tip_rand_rotate" formatted="false">0%: todas las celdas giran igual. 100%: cada una gira un valor aleatorio.</string>
     <string name="fx045d_outset">Separar los lados</string>
     <string name="fx045d_smoothing">Redondear</string>
     <string name="fx045d_hidden">Oculto</string>

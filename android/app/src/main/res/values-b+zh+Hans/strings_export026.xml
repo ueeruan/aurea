@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_retry_compatible">调整此设备的导出: 以兼容模式开始(可能需要更长的时间)。</string>
+    <string name="export_retry_lower">调整此设备的导出: 从 %1$dp 开始。</string>
+    <string name="export_done_reduced">在 %1$dp 导出用于此设备的工作。</string>
+</resources>

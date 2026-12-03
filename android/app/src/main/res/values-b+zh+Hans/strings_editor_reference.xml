@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_group_mask">编组并创建蒙版</string>
+    <string name="editor_group_exclude">编组并挖空</string>
+    <string name="editor_group_mask_hint">将所选最上方的画面图层用作蒙版，裁剪组内的其他图层。</string>
+    <string name="editor_group_exclude_hint">从组内的其他图层中挖去所选最上方的画面图层所覆盖的区域。</string>
+    <string name="editor_group_mask_failed">无法创建蒙版组（错误 %1$d）。</string>
+    <string name="eng_group_mask_external">取消分组将把该组的蒙版应用到其他层</string>
+</resources>

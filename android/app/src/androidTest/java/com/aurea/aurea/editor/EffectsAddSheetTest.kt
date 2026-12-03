@@ -34,6 +34,7 @@ import com.aurea.aurea.ui.ds.FxRuler
 import com.aurea.aurea.ui.ds.FxRulerFling
 import com.aurea.aurea.ui.ds.FxRulerState
 import com.aurea.aurea.ui.theme.AureaTheme
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -69,6 +70,82 @@ class EffectsAddSheetTest {
 
     private fun tagPrefix(prefix: String) = SemanticsMatcher("testTag começa com $prefix") {
         it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+    }
+
+    @Test fun customEffectsCategoryKeepsItsOrderAfterReopening() {
+        check(context.packageName == "com.aurea.aurea.uitest")
+        var show by mutableStateOf(false)
+        val preview = InstrumentationRegistry.getArguments().getString("aureaCategoryPreview")
+        val name = preview ?: "Catalog test ${System.nanoTime()}"
+        val invert = effectTypeId("aurea.color.invert")
+        val blur = effectTypeId("aurea.blur.gaussian")
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            AureaTheme {
+                if (show) EffectAddSheet(
+                    store = store, layerHasAudio = false, onPick = {}, onTool = {}, onDismiss = { show = false },
+                )
+            }
+        }
+        compose.waitUntil(30000) {
+            ::store.isInitialized && store.engineReady && store.catalog.any { it.typeId == invert } &&
+                store.catalog.any { it.typeId == blur }
+        }
+        compose.runOnIdle { store.newProject(640, 360, 30f, "Categories acceptance") }
+        compose.waitUntil(15000) { store.project.title == "Categories acceptance" && !store.projectOperationBusy }
+        compose.runOnIdle { show = true }
+
+        fun category(): JSONObject? {
+            val categories = JSONObject(store.effectCategories("""{"op":"list"}""")).getJSONArray("categories")
+            return (0 until categories.length()).map(categories::getJSONObject).firstOrNull { it.getString("name") == name }
+        }
+        fun order(): List<Int> {
+            val items = category()?.getJSONArray("items") ?: return emptyList()
+            return (0 until items.length()).map { items.getLong(it).toInt() }
+        }
+        val home = compose.onNodeWithTag("effects.home")
+        home.performScrollToNode(hasTestTag("effects.category.create"))
+        compose.onNodeWithTag("effects.category.create").performClick()
+        compose.onNodeWithTag("effects.category.name").performTextInput(name)
+        compose.onNodeWithTag("effects.category.create.confirm").performClick()
+        compose.waitUntil(10000) { category() != null }
+        val categoryTag = "effects.category.custom.${checkNotNull(category()).getString("id")}"
+        compose.waitUntil(10000) { exists("effects.category.add") || exists(categoryTag) }
+        if (!exists("effects.category.add")) {
+            home.performScrollToNode(hasTestTag(categoryTag))
+            compose.onNodeWithTag(categoryTag).performClick()
+        }
+        compose.onNodeWithTag("effects.category.add").performClick()
+        val search = compose.onNodeWithTag("effects.category.pick.search")
+        search.performTextInput("invert")
+        compose.onNodeWithTag("effects.category.pick.${invert.toUInt()}").performClick()
+        search.performTextReplacement("gauss")
+        compose.onNodeWithTag("effects.category.pick.${blur.toUInt()}").performClick()
+        compose.onNodeWithTag("effects.category.pick.confirm").performClick()
+        compose.waitUntil(10000) { order().toSet() == setOf(invert, blur) }
+        val before = order()
+        compose.onNodeWithTag("effects.category.reorder").performClick()
+        compose.onNodeWithTag("effects.category.move.up.${before.last().toUInt()}").performClick()
+        compose.onNodeWithTag("effects.category.reorder.done").performClick()
+        compose.waitUntil(10000) { order() == before.reversed() }
+
+        compose.runOnIdle { show = false }
+        compose.waitForIdle()
+        compose.runOnIdle { show = true }
+        compose.waitUntil(10000) { exists(categoryTag) }
+        home.performScrollToNode(hasTestTag(categoryTag))
+        if (preview != null) capture("catalog-categories")
+        compose.onNodeWithTag(categoryTag).performClick()
+        val first = compose.onNodeWithTag("effects.category.custom.effect.${before.last().toUInt()}").fetchSemanticsNode()
+        val second = compose.onNodeWithTag("effects.category.custom.effect.${before.first().toUInt()}").fetchSemanticsNode()
+        assertTrue(first.boundsInRoot.top < second.boundsInRoot.top)
+        if (preview != null) capture("catalog-custom-category")
+
+        compose.onNodeWithTag("effects.options.${invert.toUInt()}").performClick()
+        compose.onNodeWithTag("effects.category.remove.${invert.toUInt()}").performClick()
+        compose.waitUntil(10000) { order() == listOf(blur) }
+        compose.waitUntil(10000) { !exists("effects.category.custom.effect.${invert.toUInt()}") }
+        assertTrue(store.catalog.any { it.typeId == invert })
     }
 
     @Test fun nullLayerShowsAllEffectsWithoutApplyingIncompatibleOnes() {

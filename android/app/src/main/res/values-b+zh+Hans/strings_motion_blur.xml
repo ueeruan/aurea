@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mb_shutter_angle">快门角度</string>
+    <string name="mb_shutter_phase">快门相位</string>
+    <string name="mb_phase_hint">调整曝光相对帧的位置。居中时，曝光时间的一半在当前帧之前。</string>
+    <string name="mb_center_exposure">曝光居中</string>
+    <string name="mb_samples_per_frame">每帧采样数</string>
+    <string name="mb_adaptive_limit">适应性限制</string>
+    <string name="mb_quality_hint">预览可能使用较少的样本来保持响应。导出使用所选质量。更高的价值需要更长的时间。</string>
+    <string name="mb_advanced">高级</string>
+    <string name="mb_comp_settings_hint">此设置适用于合成中所有已启用运动模糊的图层。</string>
+    <string name="mb_vector_3d">快速 3D 运动模糊（运动矢量）</string>
+    <string name="mb_vector_3d_hint">开启后，3D 场景只渲染一次，再沿运动矢量进行模糊。关闭后使用高质量多重采样。变形、透明或快速旋转的物体仍使用多重采样。</string>
+</resources>

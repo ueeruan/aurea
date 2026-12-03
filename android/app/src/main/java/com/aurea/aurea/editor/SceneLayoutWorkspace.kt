@@ -132,6 +132,8 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
     val openMaterial = { addonEffect = null; materialPanel = EditorPanel.Element3D; materials = true }
     val openLights = { lights = true }
     val isModel = selected?.kind == LayerType.Model3D.kind
+    val isCamera = selected?.kind == LayerType.Camera.kind
+    val canSculptCamera = isCamera && selected?.locked == false && store.groupInnerSelection == null
     val openAddon: (Int) -> Unit = { type ->
         if (store.effects.none { it.typeId == type }) store.addEffectAndFocus(type)
         addonEffect = type
@@ -145,7 +147,14 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
     // O painel 3D e os menus abrem o Esqueleto: ele vira a área de baixo.
     LaunchedEffect(store.skeletonPanel) { if (store.skeletonPanel) area = AREA_SKELETON }
     LaunchedEffect(isModel) { if (!isModel && area == AREA_SKELETON) area = 0 }
+    LaunchedEffect(canSculptCamera) { if (!canSculptCamera && area == AREA_CAMERA_SCULPT) area = 0 }
     val chooseArea = { i: Int -> area = i; store.openSkeletonPanel(i == AREA_SKELETON) }
+    val openCameraSculpt = {
+        hierarchy = false
+        fullscreen = false
+        transform = false
+        chooseArea(AREA_CAMERA_SCULPT)
+    }
     val menus = studioMenus(store, selected, openMaterial, openLights) { chooseArea(AREA_SKELETON) }
     LaunchedEffect(store.primary) { if (store.primary == null) transform = false }
     val needKeys = stringResource(R.string.s3d_curve_need_keys)
@@ -183,6 +192,11 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
                 store.deleteKeyframesTogether(id, laneKeys(store, lane).filter { it.time + shift == store.playhead })
             }
         },
+    ) + listOfNotNull(
+        if (isCamera) {
+            MenuEntry.Item(stringResource(R.string.camera_sculpt_title), glyph = CupertinoGlyph.Scribble,
+                enabled = canSculptCamera, tag = "scene.more.cameraSculpt", onClick = openCameraSculpt)
+        } else null,
     ) + menus.more
     androidx.activity.compose.BackHandler(enabled = hierarchy || transform || area != 0 || expanded || addMenu || fullscreen) {
         when {
@@ -218,7 +232,7 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
             }
             if (!fullscreen) {
                 SceneMobileTransport(store, expanded, { expanded = !expanded })
-                val panelOpen = area == 1 || area == AREA_SKELETON
+                val panelOpen = area == 1 || area == AREA_SKELETON || area == AREA_CAMERA_SCULPT
                 val panelHeight = (available * .32f).coerceIn(96.dp, 230.dp)
                 val lowerHeight = if (panelOpen) panelHeight else (80f + 24f * (fontScale - 1f)).dp
                 val desiredTimeline = if (expanded) (available * .40f).coerceIn(96.dp, 280.dp)
@@ -235,7 +249,20 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
                         }
                     }, expanded)
                 }
-                if (area == 1 || area == AREA_SKELETON) {
+                if (area == AREA_CAMERA_SCULPT) {
+                    PanelContent(
+                        store, EditorPanel.MotionSculpt, onClose = { chooseArea(0) },
+                        onOpenPanel = {
+                            chooseArea(0)
+                            addonEffect = null
+                            materialPanel = it
+                            materials = true
+                        },
+                        onOpenEffectsBrowser = { ui.effectsBrowser = true },
+                        modifier = Modifier.fillMaxWidth().height(panelHeight),
+                        alwaysHeader = true,
+                    )
+                } else if (panelOpen) {
                     Column(Modifier.fillMaxWidth().height(panelHeight).background(AureaColors.EditorPanel)) {
                         ScenePanelBack { chooseArea(0) }
                         if (area == AREA_SKELETON) {
@@ -257,7 +284,8 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
                     }, onParts = {
                         com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Parts
                         openMaterial()
-                    }, onBack = { transform = false; store.clearSelection() })
+                    }, onCameraSculpt = openCameraSculpt,
+                    onBack = { transform = false; store.clearSelection() })
             }
         }
     }
@@ -328,7 +356,8 @@ private fun ScenePanelBack(onBack: () -> Unit) {
 private fun SceneMobileDock(store: EditorStore, ui: EditorUi, entries: List<MenuEntry>, onModels: () -> Unit,
                             onMaterial: () -> Unit, onLights: () -> Unit, onAddon: (Int) -> Unit,
                             onDrawPlane: () -> Unit, onImportAddon: () -> Unit, onTransform: (Int) -> Unit,
-                            onAnimation: () -> Unit, onPivot: () -> Unit, onParts: () -> Unit, onBack: () -> Unit) {
+                            onAnimation: () -> Unit, onPivot: () -> Unit, onParts: () -> Unit,
+                            onCameraSculpt: () -> Unit, onBack: () -> Unit) {
     val selected = store.layers.firstOrNull { it.id == store.primary }
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
     Row(Modifier.fillMaxWidth().height((80f + 24f * (fontScale - 1f)).dp).background(AureaColors.EditorBar)
@@ -345,6 +374,9 @@ private fun SceneMobileDock(store: EditorStore, ui: EditorUi, entries: List<Menu
                 SceneDockAction(CupertinoGlyph.Textformat, stringResource(R.string.sh_add_text_3d), "scene.add.text",
                     locked = com.aurea.aurea.effects.Text3DGate.locked()) { store.addText3D() }
             } else {
+                if (selected.kind == LayerType.Camera.kind && !selected.locked && store.groupInnerSelection == null)
+                    SceneDockAction(CupertinoGlyph.Scribble, stringResource(R.string.camera_sculpt_title),
+                        "scene.camera.sculpt", onClick = onCameraSculpt)
                 SceneDockAction(CupertinoGlyph.Move, stringResource(R.string.gizmo_tool_move), "scene.tool.move",
                     store.gizmoTool == com.aurea.aurea.state.GIZMO_MOVE) { onTransform(com.aurea.aurea.state.GIZMO_MOVE) }
                 SceneDockAction(CupertinoGlyph.ArrowCounterclockwise, stringResource(R.string.gizmo_tool_rotate), "scene.tool.rotate",
@@ -476,6 +508,7 @@ private tailrec fun android.content.Context.sceneActivity(): android.app.Activit
 }
 
 private const val AREA_SKELETON = 3
+private const val AREA_CAMERA_SCULPT = 4
 
 /** O que os menus da cena oferecem: modo, vista, seleção e o menu do objeto ou da pose. */
 private class StudioMenus(val mode: List<MenuEntry>, val view: List<MenuEntry>, val select: List<MenuEntry>, val more: List<MenuEntry>)

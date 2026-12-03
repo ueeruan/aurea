@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fxui_group_repeat">重复</string>
+    <string name="fxui_group_visibility">不透明和能见度</string>
+    <string name="fx_browser_title">效果浏览器</string>
+    <string name="fx_browser_null_scope">选择了无层</string>
+    <string name="fx_browser_all_effects">全部显示</string>
+    <string name="fx_browser_compatible_effects">仅兼容</string>
+    <string name="fx_browser_null_unavailable">此层无可用</string>
+    <string name="fx_browser_featured">特写</string>
+    <string name="fx_browser_quick">最近和最喜欢的</string>
+    <string name="fx_browser_recent_empty">你在这里使用效果显示。</string>
+    <string name="fx_browser_favorites_empty">保持效果保存到最喜爱的。</string>
+    <string name="fx_browser_page_recent">显示最近的</string>
+    <string name="fx_browser_page_favorites">显示最喜欢的</string>
+    <string name="fx_browser_categories">类别</string>
+    <string name="fx_browser_prev_group">上一个类别: %1$s</string>
+    <string name="fx_browser_next_group">下一个类别:%1$s</string>
+    <string name="fx_browser_heavy">严重影响</string>
+    <string name="fx_browser_open_group">打开类别 %1$s</string>
+</resources>

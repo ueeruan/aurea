@@ -55,6 +55,18 @@ class AppConfigTest {
         assertNull(AppConfigVerifier.parse(freePayload, freeSig, null, "android", issued))
     }
 
+    @Test fun noticesUseTheirLanguageOrAnEnglishTranslation() {
+        val config = parse(offPayload, offSig)!!.copy(message = mapOf(
+            "pt-BR" to "Pausado", "hi-IN" to "रुका हुआ", "id-ID" to "Dijeda", "en" to "Paused",
+        ))
+        assertEquals("रुका हुआ", config.messageFor("hi"))
+        assertEquals("Dijeda", config.messageFor("in"))
+        assertEquals("Paused", config.messageFor("en-US"))
+        val portugueseOnly = config.copy(message = mapOf("pt-BR" to "Pausado"))
+        assertEquals("Pausado", portugueseOnly.messageFor("pt-BR"))
+        for (language in listOf("en", "hi", "id")) assertNull(portugueseOnly.messageFor(language))
+    }
+
     @Test fun wrongPlatformExpiredOrFutureIsRejected() {
         assertNull(parse(iosPayload, iosSig))
         assertNotNull(parse(iosPayload, iosSig, platform = "ios"))

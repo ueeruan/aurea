@@ -24,13 +24,13 @@
     <string name="motion_export_waiting_decode">Esperando al decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular medio</string>
     <string name="motion_view_layer">Ver capa</string>
-    <string name="motion_release_body">Aurea 1.1.2 (2238)
-• Nuevos efectos AureaMosh y PixelGalatic, con rastros que siguen el movimiento de la escena.
-• Entorno Estudio fotográfico con iluminación HDR y diez acabados metálicos para modelos, formas y textos 3D.
-• Las capas de ajuste abren la lista de efectos al tocarlas, con correcciones al aplicar y pegar efectos.
-• Menor uso de memoria al exportar videos y proyectos 3D.
-• Correcciones en el cuentagotas del Chroma Key y en el panel de ajustes al volver a la pantalla de inicio.
-• Corrección en los bordes de Motion Tile con imágenes transparentes.
-• Los plugins compatibles pueden usar shaders de cómputo para simulaciones en la GPU.</string>
+    <string name="motion_release_body">Aurea 1.1.3 (2239)
+• Mis categorías: agrupa tus efectos y plugins favoritos en categorías propias y reordena los accesos.
+• Texturas PBR en formas 3D: color base, normal, rugosidad, metálico, oclusión y altura, mezclando dos texturas con una máscara pintada o ruido.
+• La cámara 3D puede fijarse en un objeto o nulo 3D de la composición.
+• Aurea ahora en chino simplificado e hindi.
+• Exportación más estable, con reintento automático cuando falla el codificador.
+• Informe técnico de la última exportación en Ajustes, listo para enviar al soporte.
+• Línea de tiempo más ligera en proyectos con muchas capas.</string>
     <string name="motion_export_checking_media">Verificando archivos…</string>
 </resources>

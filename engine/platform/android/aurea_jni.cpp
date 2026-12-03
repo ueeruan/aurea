@@ -58,6 +58,7 @@ extern "C" {
 #include "aurea/export/ExportAttempts.hpp"
 #include "aurea/export/ExportWatchdog.hpp"
 #include "aurea/export/ExportCheckpoint.hpp"
+#include "aurea/project/EffectCategories.hpp"
 #include "aurea/hyper/Hyper.hpp"
 #include "aurea/hyper/HyperNeural.hpp"
 #include "aurea/rig/Mocap.hpp"
@@ -2804,6 +2805,49 @@ AUREA_JNI jboolean AUREA_FN(nativeSetShape3dPartStyle)(JNIEnv* env, jclass, jlon
     if (image) { const char* v = env->GetStringUTFChars(image, nullptr); if (v) { path = v; env->ReleaseStringUTFChars(image, v); } }
     return c->engine.set_shape3d_part_style(static_cast<u64>(layer), part, hasColor ? color : nullptr, image ? path.c_str() : nullptr).ok()
         ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeQueryShapePbr)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    auto* c = ctx_of(handle);
+    aurea::scene3d::Shape3DSpec spec;
+    constexpr auto count = aurea::scene3d::ShapePbrSpec::optionCount;
+    if (!c || !out || env->GetArrayLength(out) != count ||
+        !c->engine.query_shape3d(static_cast<u64>(layer), spec)) return -1;
+    const auto options = spec.pbr.options();
+    env->SetFloatArrayRegion(out, 0, count, options.data());
+    jint mask = 0;
+    for (usize i = 0; i < spec.pbr.maps.size(); ++i) if (!spec.pbr.maps[i].empty()) mask |= 1 << i;
+    return mask;
+}
+
+AUREA_JNI jint AUREA_FN(nativeSetShapePbr)(JNIEnv* env, jclass, jlong handle, jlong layer,
+                                        jobjectArray paths, jfloatArray out) {
+    auto* c = ctx_of(handle);
+    constexpr auto count = aurea::scene3d::ShapePbrSpec::optionCount;
+    constexpr auto mapCount = aurea::scene3d::kShapePbrMapCount;
+    constexpr jint invalid = static_cast<jint>(aurea::Errc::InvalidArgument);
+    if (!c || !paths || !out || env->GetArrayLength(paths) != mapCount || env->GetArrayLength(out) != count) return invalid;
+    std::array<std::string, mapCount> storage;
+    std::array<const char*, mapCount> maps{};
+    for (jsize i = 0; i < mapCount; ++i) {
+        const auto path = static_cast<jstring>(env->GetObjectArrayElement(paths, i));
+        if (!path) {
+            if (env->ExceptionCheck()) return invalid;
+            continue;
+        }
+        const char* raw = env->GetStringUTFChars(path, nullptr);
+        if (raw) {
+            storage[i] = raw;
+            maps[i] = storage[i].c_str();
+            env->ReleaseStringUTFChars(path, raw);
+        }
+        env->DeleteLocalRef(path);
+        if (!raw) return invalid;
+    }
+    std::array<f32, count> options{};
+    env->GetFloatArrayRegion(out, 0, count, options.data());
+    if (env->ExceptionCheck()) return invalid;
+    return static_cast<jint>(c->engine.set_shape3d_pbr(static_cast<u64>(layer), maps.data(), mapCount, options.data(), count).code());
 }
 
 AUREA_JNI jint AUREA_FN(nativeQueryShape3dParts)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
@@ -5972,6 +6016,7 @@ AUREA_JNI jint AUREA_FN(nativeSetPositionKeys)(JNIEnv* env, jclass, jlong handle
 
 /// 1.1.1 Motion Sculpt: `samples` = (segundos desde o começo, x, y no espaço do pai) em trincas;
 /// `options` = Engine::kMotionSculptOptions valores; `out` (pode ser nulo) recebe o caminho e os keys.
+/// Em câmera, x/y são pixels da composição e options[6] controla a profundidade.
 AUREA_JNI jint AUREA_FN(nativeMotionSculpt)(JNIEnv* env, jclass, jlong handle, jlong layer, jdoubleArray samples,
                                             jdoubleArray options, jfloatArray out) {
     NativeContext* c = ctx_of(handle);
@@ -6258,6 +6303,17 @@ AUREA_JNI jlong AUREA_FN(nativeAddCamera)(JNIEnv*, jclass, jlong handle) {
     if (!c) return -static_cast<jlong>(Errc::InvalidState);
     const Result<u64> r = c->engine.add_camera();
     return r.ok() ? static_cast<jlong>(*r) : -static_cast<jlong>(r.status().code());
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeSetCameraTarget)(JNIEnv*, jclass, jlong handle, jlong cameraLayer, jlong targetLayer) {
+    auto* c = ctx_of(handle);
+    return c && c->engine.set_camera_target(static_cast<u64>(cameraLayer), static_cast<u64>(targetLayer))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jlong AUREA_FN(nativeCameraTarget)(JNIEnv*, jclass, jlong handle, jlong cameraLayer) {
+    auto* c = ctx_of(handle);
+    return c ? static_cast<jlong>(c->engine.camera_target(static_cast<u64>(cameraLayer))) : 0;
 }
 
 // --- Lente da câmera 3D (ver Engine::query_camera_lens) ----------------------
@@ -7804,6 +7860,18 @@ AUREA_JNI jfloatArray AUREA_FN(nativeSceneSettings)(JNIEnv* env, jclass, jlong h
                      wet[0], wet[1]};
     auto out = env->NewFloatArray(20); if (out) env->SetFloatArrayRegion(out, 0, 20, values); return out;
 }
+AUREA_JNI jfloatArray AUREA_FN(nativeScene3dVfxSettings)(JNIEnv* env, jclass, jlong handle) {
+    auto* c = ctx_of(handle);
+    float values[4]{};
+    if (!c || !c->engine.query_scene3d_vfx(values)) return nullptr;
+    auto out = env->NewFloatArray(4);
+    if (out) env->SetFloatArrayRegion(out, 0, 4, values);
+    return out;
+}
+AUREA_JNI jboolean AUREA_FN(nativeSetScene3dVfxSetting)(JNIEnv*, jclass, jlong handle, jint parameter, jfloat value) {
+    auto* c = ctx_of(handle);
+    return c && parameter >= 0 && c->engine.set_scene3d_vfx_setting(static_cast<u32>(parameter), value);
+}
 AUREA_JNI jboolean AUREA_FN(nativeSetSceneSetting)(JNIEnv*, jclass, jlong handle, jint parameter, jfloat value) {
     auto* c = ctx_of(handle); if (!c || !std::isfinite(value)) return false;
     auto& e = c->engine;
@@ -8190,6 +8258,12 @@ AUREA_JNI jboolean AUREA_FN(nativeInstallPluginHost)(JNIEnv* env, jclass, jlong 
 AUREA_JNI jstring AUREA_FN(nativeInspectPlugin)(JNIEnv* env, jclass, jlong handle, jstring path) {
     NativeContext* c = ctx_of(handle);
     return utf8_jstring(env, c ? c->engine.inspect_plugin(plugin_utf8(env, path).c_str()) : std::string("{\"ok\":false,\"error\":\"motor\"}"));
+}
+
+AUREA_JNI jstring AUREA_FN(nativeEffectCategories)(JNIEnv* env, jclass, jlong handle, jstring request) {
+    const NativeContext* c = ctx_of(handle);
+    if (!c) return env->NewStringUTF("{\"ok\":false,\"error\":\"storage\",\"categories\":[]}");
+    return utf8_jstring(env, effect_categories::handle(c->engine.documents_directory(), plugin_utf8(env, request)));
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeSetPluginEnabled)(JNIEnv* env, jclass, jlong handle, jstring id, jboolean on) {

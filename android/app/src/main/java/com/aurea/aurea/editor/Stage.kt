@@ -504,6 +504,11 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
     drawRect(Color.White.copy(alpha = .16f), topLeft = Offset(m.sx(0f), m.sy(0f)),
         size = androidx.compose.ui.geometry.Size(m.sx(project.width.toFloat()) - m.sx(0f), m.sy(project.height.toFloat()) - m.sy(0f)),
         style = Stroke(1.dp.toPx()))
+    val cameraSculpt = store.sculpt?.takeIf { it.camera }
+    if (cameraSculpt != null && cameraSculpt.phase in CAMERA_SCULPT_DRAW_PHASES) {
+        drawSculpt(store, m, cameraSculpt)
+        return
+    }
     // 0.4.1: o "olho" do palco escondeu contorno e alças (ver o quadro limpo).
     if (ViewModes.hideOverlay) return
     // 0.4.6: nas vistas do AE (Frente..Personalizada) o chão e os eixos guiam, como na cena 3D.
@@ -1338,6 +1343,12 @@ private suspend fun PointerInputScope.stageGestures(
         val down = awaitFirstDown(requireUnconsumed = false)
         val downX = down.position.x
         val downY = down.position.y
+        // Armado, o traço recebe o dedo antes das ferramentas de navegação e manipulação.
+        val sculptPhase = store.sculpt?.phase
+        if (m.valid && (sculptPhase == EditorStore.SculptPhase.Ready || sculptPhase == EditorStore.SculptPhase.Recording)) {
+            sculptGesture(store, m, down, slop)
+            return@awaitEachGesture
+        }
         // Aurea PC (Cena 3D no jeito do Blender): botão do meio, Alt+arrasto e o clique do modo
         // modal são da área de trabalho do PC. Nulo no celular e no tablet: nada muda.
         if (store.sceneEditor && m.valid) {
@@ -1394,12 +1405,6 @@ private suspend fun PointerInputScope.stageGestures(
         // de forma RELATIVA (a alça, acima, continua absoluta); tocar sai do modo.
         if (m.valid && effectParamDragActive(store)) {
             effectParamRelativeGesture(store, m, down, slop)
-            return@awaitEachGesture
-        }
-        // 1.1.1 Motion Sculpt: pronto ou gravando, o dedo no palco é a gravação.
-        val sculptPhase = store.sculpt?.phase
-        if (m.valid && (sculptPhase == EditorStore.SculptPhase.Ready || sculptPhase == EditorStore.SculptPhase.Recording)) {
-            sculptGesture(store, m, down, slop)
             return@awaitEachGesture
         }
         // Lote K (AE): Motion Sketch — arrastar a camada escolhida grava a posição
@@ -2482,6 +2487,10 @@ private suspend fun AwaitPointerEventScope.sculptGesture(store: EditorStore, m: 
     }
 }
 
+private val CAMERA_SCULPT_DRAW_PHASES = setOf(
+    EditorStore.SculptPhase.Ready, EditorStore.SculptPhase.Recording, EditorStore.SculptPhase.Review,
+)
+
 /** O desenho do Motion Sculpt sobre o palco. */
 private fun DrawScope.drawSculpt(store: EditorStore, m: StageMapper, s: EditorStore.SculptState) {
     val accent = AureaColors.Accent
@@ -2499,7 +2508,7 @@ private fun DrawScope.drawSculpt(store: EditorStore, m: StageMapper, s: EditorSt
     when (s.phase) {
         EditorStore.SculptPhase.Ready, EditorStore.SculptPhase.Recording -> {
             // O contorno da camada acompanha o dedo (a camada em si anda quando os keys entram).
-            val d = store.queryDetail(s.layer)
+            val d = if (s.camera) null else store.queryDetail(s.layer)
             if (d != null && toScreenCorners(d, m, m.scratch)) {
                 val dx = m.sx(s.dragX) - m.sx(0f)
                 val dy = m.sy(s.dragY) - m.sy(0f)

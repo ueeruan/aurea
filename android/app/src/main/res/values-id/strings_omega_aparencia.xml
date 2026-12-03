@@ -14,7 +14,7 @@
 
     <!-- Mover e transformar (P0-2) -->
     <string name="om_ap_tf_move">Pindah</string>
-    <string name="om_ap_tf_pivot">Pivot</string>
+    <string name="om_ap_tf_pivot">Titik poros</string>
     <string name="om_ap_tf_rotate">Putar</string>
     <string name="om_ap_tf_scale">Skala</string>
     <string name="om_ap_tf_skew">Miringkan</string>

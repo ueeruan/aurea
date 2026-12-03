@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model3d_heavy_title">重型号</string>
+    <string name="model3d_heavy_body">这个模型有%1$s三角形。因为它会冻结你的设备优化在打开前会减少几何和纹理。</string>
+    <string name="model3d_quality_original">原始</string>
+    <string name="model3d_quality_balanced">余额</string>
+    <string name="model3d_quality_light">灯光</string>
+    <string name="model3d_quality_original_hint">具有适应性预览的原始源</string>
+    <string name="model3d_quality_balanced_hint">至 %1$s 三角形,至 %2$d px 的纹理</string>
+    <string name="model3d_quality_light_hint">至 %1$s 三角形,至 %2$d px 的纹理</string>
+    <string name="model3d_recommended">建议</string>
+    <string name="model3d_optimize_import">优化和导入</string>
+    <string name="model3d_import">导入</string>
+    <string name="model3d_too_heavy">这个模型太重了无法让设备内存甚至是优化使用多边形较少或纹理较小的版本。</string>
+    <string name="model3d_too_heavy_after">模型超过了设备内存, 被拒绝了, 所以应用程序不会关闭。重新导入并选择 Light, 或者使用简单版本。</string>
+    <string name="model3d_stage_simplifying">简化</string>
+    <string name="model3d_optimized_toast">优化模型: %1$s %2$s三角形</string>
+    <string name="model3d_thousand">K</string>
+    <string name="model3d_million">M</string>
+</resources>

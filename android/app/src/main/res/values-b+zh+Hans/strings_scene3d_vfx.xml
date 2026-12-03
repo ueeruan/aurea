@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene3d_vfx">3D VFX 型号</string>
+    <string name="scene3d_vfx_contact_strength">联系人阴影</string>
+    <string name="scene3d_vfx_contact_hint">当方向光投下阴影时,加强表面之间的接触。</string>
+    <string name="scene3d_vfx_fog_height">高度雾</string>
+    <string name="scene3d_vfx_fog_thickness">下降高度</string>
+    <string name="scene3d_vfx_fog_base">基本高度</string>
+    <string name="scene3d_vfx_fog_base_hint">组合的中心使用 0 m。</string>
+    <string name="scene3d_vfx_particles">粒子</string>
+    <string name="scene3d_vfx_snow">精细的雪</string>
+    <string name="scene3d_vfx_surface_spray">表面喷雾</string>
+    <string name="scene3d_vfx_spray_hint">将喷雾发射器放在接触点或锁定对象上。</string>
+</resources>

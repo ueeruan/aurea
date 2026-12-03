@@ -61,6 +61,7 @@ enum class SectionKind : u16 {
     SourceWindow = 16,  ///< 1.0.2: mídia importada só no trecho cortado (início da janela e origem de cada asset)
     PrecompControls = 17,
     MotionSculpt = 18,  ///< 1.1.1: o gesto e os ajustes do Motion Sculpt de cada camada (reabrir e ajustar)
+    CameraTargets = 19, ///< Vínculos da câmera a objetos da mesma composição.
     _Count,
 };
 

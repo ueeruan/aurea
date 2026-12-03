@@ -16,8 +16,8 @@
     <string name="fx045d_cell_edges">Bordas da célula</string>
     <string name="fx045d_wrap_in_cell">Repetir dentro da célula</string>
     <string name="fx045d_continuous">Imagem contínua</string>
-    <string name="fx045d_tip_rand_shift">0%: todas as células andam a mesma distância. 100%: cada uma anda uma distância sorteada.</string>
-    <string name="fx045d_tip_rand_rotate">0%: todas as células giram igual. 100%: cada uma gira um valor sorteado.</string>
+    <string name="fx045d_tip_rand_shift" formatted="false">0%: todas as células andam a mesma distância. 100%: cada uma anda uma distância sorteada.</string>
+    <string name="fx045d_tip_rand_rotate" formatted="false">0%: todas as células giram igual. 100%: cada uma gira um valor sorteado.</string>
     <string name="fx045d_outset">Afastar os lados</string>
     <string name="fx045d_smoothing">Arredondar</string>
     <string name="fx045d_hidden">Oculto</string>

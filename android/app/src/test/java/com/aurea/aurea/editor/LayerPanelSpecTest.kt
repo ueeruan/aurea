@@ -72,7 +72,7 @@ class LayerPanelSpecTest {
 
         val camera = spec(LayerType.Camera)
         assertTrue(camera.tallRow3)
-        assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, null), camera.row3)
+        assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.CameraSculpt), camera.row3)
         assertEquals(LayerEdit.Camera, camera.edit)
 
         val nul = spec(LayerType.Null)
@@ -150,7 +150,7 @@ class LayerPanelSpecTest {
     @Test fun idsAreTheSameOnBothPlatforms() {
         assertEquals(
             listOf("colorFill", "borderShadow", "blendOpacity", "moveTransform", "edit", "presets", "effects", "cutTransition", "mask",
-                "motionSculpt"),
+                "motionSculpt", "cameraSculpt"),
             LayerSlot.entries.map { it.tag },
         )
         // Os bits são os de Engine::query_layer_panel (EngineOmegaLayer.cpp).

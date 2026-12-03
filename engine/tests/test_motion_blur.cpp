@@ -382,6 +382,50 @@ AUREA_TEST(MotionBlur, NoGlyphSetIsAllocatedWhenTheRemainingAllowanceIsTooSmall)
     AUREA_CHECK_EQ(snapshot.nested[0]->scenes[0].blurFrames.size(), 16u);
 }
 
+AUREA_TEST(MotionBlur, DenseTimelineKeepsTopmostActiveCameraAtEachShutterSample) {
+    MorphExposureFixture f(4);
+    const auto older = f.comp->add_layer(LayerKind::Camera, "first camera");
+    const auto newer = f.comp->add_layer(LayerKind::Camera, "second camera");
+    f.comp->layer(older)->transform.position = Vec3{120, 90, -700};
+    f.comp->layer(older)->end = FrameIndex{30};
+    f.comp->layer(newer)->transform.position = Vec3{200, 90, -700};
+    f.comp->layer(newer)->start = FrameIndex{15};
+    f.comp->layer(newer)->end = FrameIndex{30};
+    for (u32 i = 0; i < 4096; ++i) {
+        const auto id = f.comp->add_layer(LayerKind::Null, "inactive layer");
+        AUREA_CHECK(id.valid());
+        if (!id.valid()) return;
+        f.comp->layer(id)->visible = false;
+    }
+    f.comp->set_duration(FrameIndex{30});
+    auto& blur = f.comp->motion_blur();
+    blur.shutterAngle = 720;
+    blur.shutterPhase = -360;
+    FrameSnapshot snapshot;
+    f.prepare(snapshot, true);
+    AUREA_CHECK(!f.renderer.take_incomplete());
+    AUREA_CHECK_EQ(snapshot.scenes.size(), 1u);
+    if (snapshot.scenes.empty()) return;
+    const auto& samples = snapshot.scenes[0].blurFrames;
+    AUREA_CHECK(samples.size() >= 16);
+    u32 first = 0, second = 0;
+    for (const auto& sample : samples) {
+        const bool firstCamera = sample.subFrame < -0.5;
+        ++(firstCamera ? first : second);
+        AUREA_CHECK_NEAR(sample.camera.position.x, firstCamera ? 120 : 200, 0.001);
+    }
+    AUREA_CHECK(first > 0 && second > 0);
+
+    f.comp->layer(newer)->visible = false;
+    f.prepare(snapshot, true);
+    AUREA_CHECK(!f.renderer.take_incomplete());
+    AUREA_CHECK_EQ(snapshot.scenes.size(), 1u);
+    if (snapshot.scenes.empty()) return;
+    AUREA_CHECK(snapshot.scenes[0].blurFrames.size() >= 16);
+    for (const auto& sample : snapshot.scenes[0].blurFrames)
+        AUREA_CHECK_NEAR(sample.camera.position.x, 120, 0.001);
+}
+
 AUREA_TEST(MotionBlur, NonFiniteAmountKeepsTheCenterCameraDuringAnotherModelsExposure) {
     MorphExposureFixture f(4);
     const auto moving = f.comp->order().at(0);

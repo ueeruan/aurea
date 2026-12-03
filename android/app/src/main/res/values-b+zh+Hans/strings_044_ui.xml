@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_text_preset_smooth_bounce">平滑弹跳</string>
+    <string name="tx044_explode">爆炸文本</string>
+    <string name="tx044_explode_hint">每一块都变成自己的文字层在同一地方</string>
+    <string name="tx044_explode_chars">字符</string>
+    <string name="tx044_explode_words">单词</string>
+    <string name="tx044_explode_lines">线条</string>
+    <string name="tx044_explode_done">创建 %1$d 层</string>
+    <string name="tx044_explode_fail">这段文字不能爆炸</string>
+</resources>

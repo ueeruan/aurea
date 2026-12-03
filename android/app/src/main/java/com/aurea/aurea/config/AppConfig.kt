@@ -70,10 +70,17 @@ data class AppConfig(
     val signature: String,
     val betaMigration: BetaMigrationConfig? = null,
 ) {
-    /** O aviso no idioma do app: o idioma, depois inglês, depois português. */
+    /** Avisos localizados usam inglês quando a tradução ainda não foi enviada. */
     fun messageFor(language: String): String? {
-        val tag = when (language) { "pt" -> "pt-BR"; "in" -> "id"; else -> language }
-        return message[tag] ?: message["en"] ?: message["pt-BR"]
+        val tag = language.replace('_', '-')
+        val keys = when (tag.substringBefore('-').lowercase()) {
+            "pt" -> listOf("pt-BR", "pt", "en")
+            "hi" -> listOf(tag, "hi", "hi-IN", "en")
+            "id", "in" -> listOf(tag, "id", "id-ID", "in", "en")
+            "zh" -> listOf("zh-Hans", "zh-CN", "en")
+            else -> listOf(tag, tag.substringBefore('-'), "en")
+        }
+        return keys.firstNotNullOfOrNull { message[it]?.takeIf(String::isNotBlank) }
     }
 }
 

@@ -1143,12 +1143,58 @@ private extension View {
     }
 }
 
+private struct FxCustomCategory: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let items: [UInt32]
+}
+
+private struct FxCategoryCommand: Encodable {
+    let op: String
+    var id: String? = nil
+    var name: String? = nil
+    var items: [UInt32]? = nil
+}
+
+private struct FxCategoryResponse: Decodable {
+    let ok: Bool
+    let categories: [FxCustomCategory]?
+    let id: String?
+    let error: String?
+
+    var errorKey: String {
+        switch error {
+        case "duplicate_name": return "fx_category_duplicate_name"
+        case "invalid_name": return "fx_category_invalid_name"
+        case "limit": return "fx_category_limit"
+        default: return "fx_category_error"
+        }
+    }
+}
+
+private enum FxCategorySheet: Identifiable {
+    case create
+    case add(FxCustomCategory)
+
+    var id: String {
+        switch self {
+        case .create: return "create"
+        case .add(let category): return "add." + category.id
+        }
+    }
+}
+
 struct EffectAddSheet: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject var prefs: FxEffectPrefs
     let request: EffectSearchRequest
     let close: () -> Void
     @State private var groupId: String?
+    @State private var customGroupId: String?
+    @State private var customCategories: [FxCustomCategory] = []
+    @State private var categorySheet: FxCategorySheet?
+    @State private var categoryBusy = false
+    @State private var categoryError: String?
     @State private var searching: Bool
     @State private var searchChips: [String] = []
     @State private var searchEpoch = 0
@@ -1161,6 +1207,7 @@ struct EffectAddSheet: View {
     /// 0.3.2: efeito pago sem o acesso abre o paywall das assinaturas (HyperEffectGate; 16/11/2026).
     @State private var hyperLocked: PaidItem?
     @ObservedObject private var entitlements = HyperEntitlements.shared
+    @ObservedObject private var runtime = PluginRuntime.shared
 
     init(request: EffectSearchRequest, close: @escaping () -> Void) {
         _prefs = ObservedObject(wrappedValue: request.prefs)
@@ -1170,9 +1217,7 @@ struct EffectAddSheet: View {
     }
 
     var body: some View {
-        let runtime = PluginRuntime.shared
         let pluginTypes = Set(model.plugins.map(\.effectTypeId))
-        let availablePluginTypes = Set(model.plugins.filter { $0.ok && runtime.plugin($0.id)?.enabled != false }.map(\.effectTypeId))
         let nullLayer = model.selectedEffectCatalogKind == UInt32(TimelineLayerType.null.kind)
         let applicable = fxDistinctEffects(request.sorted).filter { !pluginTypes.contains($0.typeId) && fxEffectGroupOf($0) != .plugins }
         let browseOnly = nullLayer && !compatibleOnly ? fxVisibleCatalogEffects(model.effectCatalog).filter {
@@ -1180,16 +1225,15 @@ struct EffectAddSheet: View {
         } : []
         let entries = fxDistinctEffects(applicable + browseOnly)
         let catalog = browseOnly.isEmpty ? applicable : fxArrangeCatalog(entries, fxEffectCategories(entries))
-        let layerHasAudio = ((model.detail["audioFlags"] as? NSNumber)?.uint32Value ?? 0) & 4 != 0
-        let pluginCatalog = model.effectCatalog.filter { availablePluginTypes.contains($0.typeId) }
-        let plugins = runtime.safeMode ? [] : fxDistinctEffects(fxPickableEffects(pluginCatalog, layerHasAudio: layerHasAudio,
-                                                                                  layerKind: model.selectedEffectCatalogKind))
+        let enabledPlugins = enabledPluginEffects
+        let plugins = compatiblePlugins(enabledPlugins)
+        let pickable = applicable + plugins
         ZStack {
             browser(catalog: catalog, applicable: applicable, plugins: plugins, nullLayer: nullLayer)
                 .allowsHitTesting(!searching && detail == nil)
                 .accessibilityHidden(searching || detail != nil)
             if searching {
-                FxSearchPane(sorted: request.browse ? (showingPlugins ? plugins : catalog) : catalog + plugins,
+                FxSearchPane(sorted: fxDistinctEffects(catalog + plugins),
                              chips: $searchChips, onAdd: add, onDetail: openDetail,
                              onClose: { if request.browse { searching = false } else { close() } })
                     .id(searchEpoch)
@@ -1203,8 +1247,61 @@ struct EffectAddSheet: View {
                     .id(current.id)
             }
         }
-        .environment(\.fxNullEffectScope, nullLayer ? Set((applicable + plugins).map(\.typeId)) : nil)
+        .environment(\.fxNullEffectScope, Set(pickable.map(\.typeId)))
+        .onAppear {
+            if request.browse { runCategory(FxCategoryCommand(op: "list")) }
+        }
         .sheet(item: $hyperLocked) { item in PaywallSheet(item: item) { hyperLocked = nil } }
+        .sheet(item: $categorySheet, onDismiss: { categoryError = nil }) { sheet in
+            let native = fxVisibleCatalogEffects(model.effectCatalog).filter {
+                !pluginTypes.contains($0.typeId) && fxEffectGroupOf($0) != .plugins && fxEffectToolOf($0.typeId) == nil
+            }
+            FxCategoryEditorSheet(sheet: sheet, entries: fxDistinctEffects(native + enabledPlugins),
+                                  busy: categoryBusy, error: categoryError,
+                                  onCancel: { categorySheet = nil }, onSave: { command in
+                runCategory(command) { reply in
+                    if let id = reply.id { customGroupId = id }
+                    categorySheet = nil
+                }
+            })
+            .interactiveDismissDisabled(categoryBusy)
+        }
+    }
+
+    private var enabledPluginEffects: [EffectCatalogItem] {
+        guard !runtime.safeMode else { return [] }
+        let disabledIDs = Set(runtime.plugins.filter { !$0.enabled }.map(\.id))
+        let ids = Set(model.plugins.filter { $0.ok && !disabledIDs.contains($0.id) }.map(\.effectTypeId))
+        return fxDistinctEffects(fxVisibleCatalogEffects(model.effectCatalog).filter { ids.contains($0.typeId) })
+    }
+
+    private func compatiblePlugins(_ entries: [EffectCatalogItem]) -> [EffectCatalogItem] {
+        let layerHasAudio = ((model.detail["audioFlags"] as? NSNumber)?.uint32Value ?? 0) & 4 != 0
+        return fxPickableEffects(entries, layerHasAudio: layerHasAudio, layerKind: model.selectedEffectCatalogKind)
+    }
+
+    private func runCategory(_ command: FxCategoryCommand, onSaved: @escaping (FxCategoryResponse) -> Void = { _ in }) {
+        guard !categoryBusy else { return }
+        guard let data = try? JSONEncoder().encode(command), let json = String(data: data, encoding: .utf8) else {
+            categoryError = "fx_category_error"
+            return
+        }
+        categoryError = nil
+        categoryBusy = true
+        let engine = model.engine
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = engine.effectCategories(json)
+            let reply = try? JSONDecoder().decode(FxCategoryResponse.self, from: Data(result.utf8))
+            DispatchQueue.main.async {
+                categoryBusy = false
+                if let categories = reply?.categories { customCategories = categories }
+                guard let reply, reply.ok else {
+                    categoryError = reply?.errorKey ?? "fx_category_error"
+                    return
+                }
+                onSaved(reply)
+            }
+        }
     }
 
     private func openDetail(_ entries: [EffectCatalogItem], _ index: Int) {
@@ -1221,8 +1318,10 @@ struct EffectAddSheet: View {
     /// e adiciona — com a variação — ou abre a ferramenta.
     private func add(_ entry: EffectCatalogItem, _ preset: Int) {
         guard request.targetsAreCurrent() else { close(); return }
-        if model.selectedEffectCatalogKind == UInt32(TimelineLayerType.null.kind) &&
-            !request.sorted.contains(where: { $0.typeId == entry.typeId }) { return }
+        if fxEffectGroupOf(entry) == .plugins || model.plugins.contains(where: { $0.effectTypeId == entry.typeId }) {
+            guard compatiblePlugins(enabledPluginEffects).contains(where: { $0.typeId == entry.typeId }) else { return }
+        } else if model.selectedEffectCatalogKind == UInt32(TimelineLayerType.null.kind) &&
+                    !request.sorted.contains(where: { $0.typeId == entry.typeId }) { return }
         if HyperEffectGate.locked(typeId: entry.typeId) { hyperLocked = .effect(entry.typeId, name: fxPickerEntryName(entry)); return }
         let tool = fxEffectToolOf(entry.typeId)
         let variant = tool == nil ? preset : -1
@@ -1241,13 +1340,17 @@ struct EffectAddSheet: View {
 
     private func browser(catalog: [EffectCatalogItem], applicable: [EffectCatalogItem],
                          plugins: [EffectCatalogItem], nullLayer: Bool) -> some View {
-        let groups = fxSortedGroups(catalog)
+        var groups = fxSortedGroups(catalog)
+        let pluginIndex = groups.firstIndex { $0.group == .aureaTools }.map { $0 + 1 } ?? 0
+        groups.insert((group: .plugins, entries: fxSortedByName(plugins, fxPickerEntryName)), at: pluginIndex)
         let group = groups.first { $0.group.id == groupId }
+        let customGroup = customCategories.first { $0.id == customGroupId }
+        let inGroup = group != nil || customGroup != nil
         return VStack(spacing: 0) {
-            topBar(title: group?.group.label ?? AureaText.t("fx_browser_title"), inGroup: group != nil,
-                   divider: group == nil ? homeScrolled : gridScrolled)
-            if group == nil { tabs }
-            if group == nil && nullLayer && !showingPlugins {
+            topBar(title: customGroup?.name ?? group?.group.label ?? AureaText.t("fx_browser_title"), inGroup: inGroup,
+                   divider: inGroup ? gridScrolled : homeScrolled)
+            if !inGroup { tabs }
+            if !inGroup && nullLayer && !showingPlugins {
                 HStack(spacing: 8) {
                     Text(AureaText.t("fx_browser_null_scope"))
                         .font(.aurea(size: 12)).foregroundStyle(AureaColors.fxTextSecondary)
@@ -1266,13 +1369,24 @@ struct EffectAddSheet: View {
             }
             Group {
                 if showingPlugins {
-                    PluginManagerView(prefs: prefs, effects: plugins, onOpenEffect: openDetail, onAdd: add)
+                    PluginManagerView()
+                } else if let customGroup {
+                    let entries = fxDistinctEffects(catalog + fxVisibleCatalogEffects(model.effectCatalog))
+                    FxCustomCategoryPane(category: customGroup, entries: entries, store: model.effectPreviews,
+                                         busy: categoryBusy, error: categoryError, onAdd: add, onDetail: openDetail,
+                                         onOpenPicker: { categoryError = nil; categorySheet = .add(customGroup) },
+                                         onRemove: { runCategory(FxCategoryCommand(op: "remove", id: customGroup.id, items: [$0])) },
+                                         onReorder: { items, done in
+                        runCategory(FxCategoryCommand(op: "reorder", id: customGroup.id, items: items)) { _ in done() }
+                    }, onClearError: { categoryError = nil })
+                    .id(customGroup.id)
                 } else if let group {
                     FxGroupGrid(entries: group.entries, store: model.effectPreviews, onAdd: add, onDetail: openDetail,
-                                onScrolled: { if gridScrolled != $0 { gridScrolled = $0 } })
+                                onScrolled: { if gridScrolled != $0 { gridScrolled = $0 } },
+                                emptyMessage: group.group == .plugins ? "fx_category_no_results" : nil)
                         .id(group.group.id)
                 } else {
-                    home(sorted: applicable, groups: groups)
+                    home(sorted: applicable + plugins, groups: groups)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1315,9 +1429,12 @@ struct EffectAddSheet: View {
         let recents = fxRecentItems(prefs.recentRefs, sorted, presetCount: presetCount)
         let favorites = fxFavoriteItems(prefs.favoriteRefs, sorted, presetCount: presetCount)
         let recommended = fxRecommendedEffects(sorted, layerKind: model.selectedEffectCatalogKind, applied: model.effects.map(\.typeId))
-        return FxBrowserHome(recommended: recommended, recents: recents, favorites: favorites, groups: groups, prefs: prefs,
+        return FxBrowserHome(recommended: recommended, recents: recents, favorites: favorites, groups: groups,
+                             categories: customCategories, busy: categoryBusy, error: categoryError, prefs: prefs,
                              store: model.effectPreviews, onAdd: add, onDetail: openDetail,
-                             onGroup: { groupId = $0.id },
+                             onGroup: { gridScrolled = false; groupId = $0.id },
+                             onCategory: { categoryError = nil; gridScrolled = false; customGroupId = $0 },
+                             onCreateCategory: { categoryError = nil; categorySheet = .create },
                              onScrolled: { if homeScrolled != $0 { homeScrolled = $0 } })
     }
 
@@ -1325,7 +1442,13 @@ struct EffectAddSheet: View {
     private func topBar(title: String, inGroup: Bool, divider: Bool) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Button { if inGroup { groupId = nil } else { close() } } label: {
+                Button {
+                    if inGroup {
+                        groupId = nil
+                        customGroupId = nil
+                        categoryError = nil
+                    } else { close() }
+                } label: {
                     CupertinoGlyph.text(inGroup ? CupertinoGlyph.ChevronBack : CupertinoGlyph.Xmark, size: 22)
                         .mirrorsInRtl(inGroup)
                         .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
@@ -1335,12 +1458,14 @@ struct EffectAddSheet: View {
                 Text(title).font(.aurea(size: 19, weight: .semibold)).lineLimit(1).truncationMode(.tail)
                     .padding(.horizontal, AureaDims.s1).frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
-                Button { openSearch([]) } label: {
-                    CupertinoGlyph.text(CupertinoGlyph.Search, size: 22, color: AureaColors.accent)
-                        .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
-                }.buttonStyle(AureaPressStyle(shrink: 1))
-                    .accessibilityLabel(AureaText.t("fxui_search_effects"))
-                    .accessibilityIdentifier("effects.search")
+                if !showingPlugins {
+                    Button { openSearch([]) } label: {
+                        CupertinoGlyph.text(CupertinoGlyph.Search, size: 22, color: AureaColors.accent)
+                            .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
+                    }.buttonStyle(AureaPressStyle(shrink: 1))
+                        .accessibilityLabel(AureaText.t("fxui_search_effects"))
+                        .accessibilityIdentifier("effects.search")
+                }
             }.frame(height: 52)
             AureaColors.fxLowSurface.opacity(divider ? 1 : 0).frame(height: 0.5)
         }
@@ -1356,11 +1481,16 @@ private struct FxBrowserHome: View {
     let recents: [FxQuickItem]
     let favorites: [FxQuickItem]
     let groups: [(group: FxEffectGroup, entries: [EffectCatalogItem])]
+    let categories: [FxCustomCategory]
+    let busy: Bool
+    let error: String?
     @ObservedObject var prefs: FxEffectPrefs
     let store: EffectPreviewStore
     let onAdd: (EffectCatalogItem, Int) -> Void
     let onDetail: ([EffectCatalogItem], Int) -> Void
     let onGroup: (FxEffectGroup) -> Void
+    let onCategory: (String) -> Void
+    let onCreateCategory: () -> Void
     let onScrolled: (Bool) -> Void
     @State private var scrolling = false
 
@@ -1375,24 +1505,24 @@ private struct FxBrowserHome: View {
                         FxQuickBand(pages: pages, perPage: perPage, hint: favorites.isEmpty, prefs: prefs,
                                     store: store, onAdd: onAdd, onDetail: onDetail)
                     }
+                    HStack(spacing: 8) {
+                        Text(AureaText.t("fx_category_title")).font(.aurea(size: 15, weight: .semibold))
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                        fxCategoryButton("fx_category_create", glyph: CupertinoGlyph.Plus,
+                                         identifier: "effects.category.create", action: onCreateCategory)
+                            .disabled(busy)
+                    }
+                    .padding(.horizontal, 16).padding(.top, 6)
+                    if let error { FxCategoryErrorText(key: error).padding(.horizontal, 16) }
+                    ForEach(categories) { category in
+                        categoryRow(category.name, glyph: CupertinoGlyph.Folder, count: category.items.count,
+                                    identifier: "effects.category.custom." + category.id) { onCategory(category.id) }
+                    }
                     heading("fx_browser_categories")
                     ForEach(groups, id: \.group.id) { item in
-                        Button { onGroup(item.group) } label: {
-                            HStack(spacing: 10) {
-                                CupertinoGlyph.text(item.group.glyph, size: 18, color: AureaColors.accent)
-                                    .accessibilityHidden(true)
-                                Text(item.group.label).font(.aurea(size: 14, weight: .medium))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                Text(item.entries.count.formatted()).font(.aurea(size: 12))
-                                    .foregroundStyle(AureaColors.fxTextSecondary)
-                                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 13, color: AureaColors.fxTextSecondary)
-                                    .mirrorsInRtl(true).accessibilityHidden(true)
-                            }
-                            .padding(.horizontal, 12).frame(minHeight: 48).contentShape(Rectangle())
-                            .background(AureaColors.surface, in: RoundedRectangle(cornerRadius: 10))
-                        }
-                        .buttonStyle(.plain).padding(.horizontal, 16)
-                        .accessibilityIdentifier("effects.category." + item.group.id)
+                        categoryRow(item.group.label, glyph: item.group.glyph, count: item.entries.count,
+                                    identifier: "effects.category." + item.group.id) { onGroup(item.group) }
                     }
                     if !recommended.isEmpty {
                         heading("fx_browser_featured")
@@ -1415,6 +1545,286 @@ private struct FxBrowserHome: View {
         Text(AureaText.t(label)).font(.aurea(size: 15, weight: .semibold))
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    private func categoryRow(_ title: String, glyph: Character, count: Int, identifier: String,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                CupertinoGlyph.text(glyph, size: 18, color: AureaColors.accent).accessibilityHidden(true)
+                Text(title).font(.aurea(size: 14, weight: .medium)).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(count.formatted()).font(.aurea(size: 12)).foregroundStyle(AureaColors.fxTextSecondary)
+                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 13, color: AureaColors.fxTextSecondary)
+                    .mirrorsInRtl(true).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12).frame(minHeight: 48).contentShape(Rectangle())
+            .background(AureaColors.surface, in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain).padding(.horizontal, 16)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private func fxCategoryButton(_ key: String, glyph: Character? = nil, identifier: String,
+                              action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        HStack(spacing: 5) {
+            if let glyph { CupertinoGlyph.text(glyph, size: 14, color: AureaColors.accent).accessibilityHidden(true) }
+            Text(AureaText.t(key)).font(.aurea(size: 13, weight: .semibold))
+        }
+        .foregroundStyle(AureaColors.accent)
+        .frame(minWidth: AureaDims.minTap, minHeight: AureaDims.minTap)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).accessibilityIdentifier(identifier)
+}
+
+private struct FxCategoryErrorText: View {
+    let key: String
+
+    var body: some View {
+        Text(AureaText.t(key)).font(.aurea(size: 13)).foregroundStyle(AureaColors.danger)
+            .accessibilityIdentifier("effects.category.error")
+    }
+}
+
+private struct FxCustomCategoryPane: View {
+    @Environment(\.fxNullEffectScope) private var applicableIDs
+    let category: FxCustomCategory
+    let entries: [EffectCatalogItem]
+    let store: EffectPreviewStore
+    let busy: Bool
+    let error: String?
+    let onAdd: (EffectCatalogItem, Int) -> Void
+    let onDetail: ([EffectCatalogItem], Int) -> Void
+    let onOpenPicker: () -> Void
+    let onRemove: (UInt32) -> Void
+    let onReorder: ([UInt32], @escaping () -> Void) -> Void
+    let onClearError: () -> Void
+    @State private var draft: [UInt32]?
+    @State private var scrolling = false
+
+    var body: some View {
+        let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.typeId, $0) })
+        let previewable = category.items.compactMap { entriesByID[$0] }.filter { applicableIDs?.contains($0.typeId) != false }
+        let previewIndices = Dictionary(uniqueKeysWithValues: previewable.enumerated().map { ($0.element.typeId, $0.offset) })
+        VStack(alignment: .leading, spacing: 0) {
+            toolbar.padding(.horizontal, 16)
+            if let error { FxCategoryErrorText(key: error).padding(.horizontal, 16).padding(.bottom, 6) }
+            ScrollView {
+                LazyVStack(spacing: 6) {
+                    if let draft {
+                        ForEach(Array(draft.enumerated()), id: \.element) { index, id in
+                            orderRow(entriesByID[id].map(fxPickerEntryName) ?? AureaText.t("fx_category_missing"),
+                                     id: id, index: index, count: draft.count)
+                        }
+                    } else if category.items.isEmpty {
+                        Text(AureaText.t("fx_category_empty")).font(.aurea(size: 14)).foregroundStyle(AureaColors.fxTextSecondary)
+                            .frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.vertical, 28)
+                    } else {
+                        ForEach(category.items, id: \.self) { id in
+                            if let entry = entriesByID[id] {
+                                FxCatalogEffectRow(entry: entry, store: store, tag: "effects.category.card.", onDetails: {
+                                    if let index = previewIndices[id] { onDetail(previewable, index) }
+                                }, onRemoveShortcut: { onRemove(id) }) { onAdd(entry, -1) }
+                            } else {
+                                unavailableRow(id)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+                .disabled(busy)
+            }
+            .observeFxScrolling($scrolling)
+            .environment(\.fxThumbnailWork, !scrolling)
+        }
+        .accessibilityIdentifier("effects.category.contents")
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 12) {
+            if let draft {
+                fxCategoryButton("common_cancel", identifier: "effects.category.order.cancel") {
+                    onClearError()
+                    self.draft = nil
+                }
+                Spacer(minLength: 0)
+                fxCategoryButton("editor_concluir", identifier: "effects.category.order.save") {
+                    if draft == category.items {
+                        onClearError()
+                        self.draft = nil
+                    }
+                    else { onReorder(draft) { self.draft = nil } }
+                }
+            } else {
+                fxCategoryButton("fx_category_add", glyph: CupertinoGlyph.Plus,
+                                 identifier: "effects.category.add", action: onOpenPicker)
+                Spacer(minLength: 0)
+                if category.items.count > 1 {
+                    fxCategoryButton("fx_category_order", glyph: CupertinoGlyph.ArrowUpArrowDown,
+                                     identifier: "effects.category.order") {
+                        onClearError()
+                        draft = category.items
+                    }
+                }
+            }
+            if busy { ProgressView().tint(AureaColors.accent) }
+        }
+        .disabled(busy)
+    }
+
+    private func unavailableRow(_ id: UInt32) -> some View {
+        HStack(spacing: 12) {
+            Text(AureaText.t("fx_category_missing")).font(.aurea(size: 14)).foregroundStyle(AureaColors.fxTextSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(role: .destructive) { onRemove(id) } label: {
+                CupertinoGlyph.text(CupertinoGlyph.Trash, size: 16, color: AureaColors.danger)
+                    .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel(AureaText.t("fx_category_remove"))
+            .accessibilityIdentifier("effects.category.remove.\(id)")
+        }
+        .padding(.leading, 12).frame(minHeight: 64)
+        .background(AureaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 16)
+    }
+
+    private func orderRow(_ name: String, id: UInt32, index: Int, count: Int) -> some View {
+        HStack(spacing: 0) {
+            Text(name).font(.aurea(size: 14, weight: .semibold)).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12)
+            moveButton(up: true, name: name, id: id).disabled(index == 0)
+            moveButton(up: false, name: name, id: id).disabled(index + 1 == count)
+        }
+        .frame(minHeight: 54)
+        .background(AureaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 16)
+    }
+
+    private func moveButton(up: Bool, name: String, id: UInt32) -> some View {
+        Button {
+            guard var items = draft, let position = items.firstIndex(of: id) else { return }
+            let destination = up ? position - 1 : position + 1
+            guard items.indices.contains(destination) else { return }
+            items.swapAt(position, destination)
+            draft = items
+        } label: {
+            CupertinoGlyph.text(up ? CupertinoGlyph.ChevronUp : CupertinoGlyph.ChevronDown,
+                                size: 17, color: AureaColors.accent)
+                .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AureaText.t(up ? "fx_category_up" : "fx_category_down") + ", " + name)
+        .accessibilityIdentifier("effects.category.order.\(up ? "up" : "down").\(id)")
+    }
+}
+
+private struct FxCategoryEditorSheet: View {
+    let sheet: FxCategorySheet
+    let entries: [EffectCatalogItem]
+    let busy: Bool
+    let error: String?
+    let onCancel: () -> Void
+    let onSave: (FxCategoryCommand) -> Void
+    @State private var name = ""
+    @State private var query = ""
+    @State private var selected: [UInt32] = []
+
+    var body: some View {
+        let isCreate = sheet.id == "create"
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                fxCategoryButton("common_cancel", identifier: "effects.category.sheet.cancel", action: onCancel)
+                Spacer(minLength: 0)
+                Text(AureaText.t(isCreate ? "fx_category_create" : "fx_category_add"))
+                    .font(.aurea(size: 16, weight: .semibold)).multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if busy { ProgressView().tint(AureaColors.accent) }
+                else {
+                    fxCategoryButton("common_save", identifier: "effects.category.sheet.save", action: save)
+                        .disabled(isCreate ? name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : selected.isEmpty)
+                }
+            }
+            .disabled(busy)
+            if let error { FxCategoryErrorText(key: error) }
+            switch sheet {
+            case .create:
+                field("fx_category_name", text: $name, identifier: "effects.category.name")
+                    .onSubmit { if !busy { save() } }
+                Spacer(minLength: 0)
+            case .add(let category):
+                field("fxui_search_effects", text: $query, identifier: "effects.category.search")
+                picker(category)
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 8)
+        .background(AureaColors.fxListSurface.ignoresSafeArea())
+        .foregroundStyle(AureaColors.text)
+        .presentationDetents(isCreate ? [.medium] : [.large])
+        .accessibilityIdentifier("effects.category.sheet")
+    }
+
+    private func field(_ key: String, text: Binding<String>, identifier: String) -> some View {
+        TextField(AureaText.t(key), text: text)
+            .font(.aurea(size: 15)).padding(.horizontal, 12).frame(minHeight: 48)
+            .background(AureaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityIdentifier(identifier).disabled(busy)
+    }
+
+    private func picker(_ category: FxCustomCategory) -> some View {
+        let present = Set(category.items)
+        let search = fxNormalizeSearch(query).split(whereSeparator: \.isWhitespace)
+        let visible = fxSortedByName(entries.filter { !present.contains($0.typeId) }, fxPickerEntryName).filter { entry in
+            let name = fxNormalizeSearch(fxPickerEntryName(entry))
+            return search.allSatisfy { name.contains($0) }
+        }
+        let selectedIDs = Set(selected)
+        return ScrollView {
+            LazyVStack(spacing: 6) {
+                if visible.isEmpty {
+                    Text(AureaText.t("fx_category_no_results")).font(.aurea(size: 14)).foregroundStyle(AureaColors.fxTextSecondary)
+                        .padding(.vertical, 24)
+                }
+                ForEach(visible) { entry in
+                    let checked = selectedIDs.contains(entry.typeId)
+                    Button {
+                        if let index = selected.firstIndex(of: entry.typeId) { selected.remove(at: index) }
+                        else { selected.append(entry.typeId) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(fxPickerEntryName(entry)).font(.aurea(size: 14, weight: .medium))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            CupertinoGlyph.text(checked ? CupertinoGlyph.CheckmarkCircleFill : CupertinoGlyph.Circle,
+                                                size: 20, color: checked ? AureaColors.accent : AureaColors.fxTextSecondary)
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 12).frame(minHeight: 48).contentShape(Rectangle())
+                        .background(AureaColors.surface, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain).accessibilityAddTraits(checked ? .isSelected : [])
+                    .accessibilityIdentifier("effects.category.pick.\(entry.typeId)")
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .disabled(busy)
+    }
+
+    private func save() {
+        switch sheet {
+        case .create:
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            onSave(FxCategoryCommand(op: "create", name: trimmed))
+        case .add(let category):
+            let available = Set(entries.map(\.typeId))
+            let items = selected.filter { available.contains($0) }
+            guard !items.isEmpty else { selected = []; return }
+            onSave(FxCategoryCommand(op: "add", id: category.id, items: items))
+        }
     }
 }
 
@@ -1567,12 +1977,17 @@ private struct FxGroupGrid: View {
     let onAdd: (EffectCatalogItem, Int) -> Void
     let onDetail: ([EffectCatalogItem], Int) -> Void
     let onScrolled: (Bool) -> Void
+    var emptyMessage: String? = nil
     @State private var scrolling = false
 
     var body: some View {
         ScrollView {
             FxScrollProbe(space: "fx.grid")
             LazyVStack(spacing: 6) {
+                if entries.isEmpty, let emptyMessage {
+                    Text(AureaText.t(emptyMessage)).font(.aurea(size: 14)).foregroundStyle(AureaColors.fxTextSecondary)
+                        .frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.vertical, 28)
+                }
                 ForEach(Array(entries.enumerated()), id: \.element.typeId) { index, entry in
                     FxCatalogEffectRow(entry: entry, store: store, tag: "effects.card.",
                                        onDetails: { onDetail(entries, index) }) { onAdd(entry, -1) }
@@ -1886,6 +2301,7 @@ private struct FxCatalogEffectRow: View {
     let store: EffectPreviewStore
     let tag: String
     let onDetails: () -> Void
+    var onRemoveShortcut: (() -> Void)? = nil
     let action: () -> Void
 
     var body: some View {
@@ -1895,7 +2311,7 @@ private struct FxCatalogEffectRow: View {
         HStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: 10) {
-                    FxAfterThumb(entry: entry, store: store)
+                    FxAfterThumb(entry: entry, store: store, generate: canApply)
                         .frame(width: 40, height: 40)
                         .background(AureaColors.fxPanel)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -1923,17 +2339,31 @@ private struct FxCatalogEffectRow: View {
             .accessibilityLabel(name)
             .accessibilityHint(canApply ? "" : AureaText.t("fx_browser_null_unavailable"))
             .accessibilityIdentifier(tag + id)
-            Button(action: onDetails) {
-                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 16, color: AureaColors.fxTextSecondary)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            if let onRemoveShortcut {
+                Menu {
+                    if canApply { Button(AureaText.t("om_fx_menu_details"), action: onDetails) }
+                    Button(AureaText.t("fx_category_remove"), role: .destructive, action: onRemoveShortcut)
+                        .accessibilityIdentifier("effects.category.remove." + id)
+                } label: {
+                    optionsIcon
+                }
+                .accessibilityLabel(AureaText.t("fx_category_title") + ", " + name)
+                .accessibilityIdentifier("effects.category.options." + id)
+            } else {
+                Button(action: onDetails) { optionsIcon }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AureaText.t("om_fx_menu_details"))
+                    .accessibilityIdentifier("effects.options." + id)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(AureaText.t("om_fx_menu_details"))
-            .accessibilityIdentifier("effects.options." + id)
         }
         .foregroundStyle(AureaColors.text)
         .background(AureaColors.surface, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 16)
+    }
+
+    private var optionsIcon: some View {
+        CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 16, color: AureaColors.fxTextSecondary)
+            .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
     }
 }
 
@@ -2420,29 +2850,17 @@ struct EffectAboutSheet: View {
 //  um shader ISF (.fs), ver o que está instalado (autor, versão, se funciona neste
 //  aparelho) e remover. O guia de criação completo mora em docs/plugins.
 // =============================================================================
-struct PluginManagerView: View {
+private struct PluginManagerView: View {
     @EnvironmentObject private var model: AureaModel
-    @ObservedObject var prefs: FxEffectPrefs
     @ObservedObject private var runtime = PluginRuntime.shared
-    let effects: [EffectCatalogItem]
-    let onOpenEffect: ([EffectCatalogItem], Int) -> Void
-    let onAdd: (EffectCatalogItem, Int) -> Void
     @State private var removing: FxPluginInfo?
     @State private var help = false
     private var tag: String { FxPluginTexts.appTag }
 
-    init(prefs: FxEffectPrefs, effects: [EffectCatalogItem],
-         onOpenEffect: @escaping ([EffectCatalogItem], Int) -> Void, onAdd: @escaping (EffectCatalogItem, Int) -> Void) {
-        _prefs = ObservedObject(wrappedValue: prefs)
-        self.effects = effects
-        self.onOpenEffect = onOpenEffect
-        self.onAdd = onAdd
-    }
+    init() {}
 
     var body: some View {
-        GeometryReader { geometry in
-            pluginList(width: geometry.size.width)
-        }
+        pluginList
         .accessibilityIdentifier("plugins.sheet")
         .background(AureaColors.fxListSurface)
         .overlay { PluginOverlays() }
@@ -2456,7 +2874,7 @@ struct PluginManagerView: View {
         }
     }
 
-    private func pluginList(width: CGFloat) -> some View {
+    private var pluginList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 Button {
@@ -2472,7 +2890,6 @@ struct PluginManagerView: View {
                 PluginPackDownloadButton(tag: "plugins.downloadKit")
                 if model.importingMedia { Text(model.operationMessage).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted) }
                 PluginSafeModeView()
-                shortcuts(width: max(0, width - 32))
                 if model.plugins.isEmpty {
                     Text(AureaText.t("plug_empty")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted).padding(.vertical, 8)
                 }
@@ -2484,19 +2901,6 @@ struct PluginManagerView: View {
             }
             .foregroundStyle(AureaColors.text)
             .padding(.horizontal, 16).padding(.vertical, 8)
-        }
-    }
-
-    @ViewBuilder
-    private func shortcuts(width: CGFloat) -> some View {
-        let presets: (UInt32) -> Int = { model.engine.effectPresets($0).count / 2 }
-        let recents = fxRecentItems(prefs.recentRefs, effects, presetCount: presets)
-        let favorites = fxFavoriteItems(prefs.favoriteRefs, effects, presetCount: presets)
-        let perPage = fxFavoritesPerPage(width)
-        let pages = fxQuickPages(recents, favorites, perPage: perPage)
-        if !pages.isEmpty {
-            FxQuickBand(pages: pages, perPage: perPage, hint: favorites.isEmpty && !recents.isEmpty, prefs: prefs,
-                        store: model.effectPreviews, onAdd: onAdd, onDetail: onOpenEffect)
         }
     }
 
@@ -2515,16 +2919,10 @@ struct PluginManagerView: View {
                     Text(AureaText.t(p.kind == "audio" ? "plug_audio_ms" : "plug_render_ms", String(format: "%.1f", p.testRenderMs))).font(.aurea(size: 11)).foregroundStyle(AureaColors.muted)
                 }
                 PluginV2Controls(pluginId: p.id)   // 0.3.4 plugins: ligar, permissões, painéis, console
-                if let index = effects.firstIndex(where: { $0.typeId == p.effectTypeId }) {
-                    Button { onAdd(effects[index], -1) } label: {
-                        Text(AureaText.t("fxo_add")).font(.aurea(size: 14, weight: .semibold))
-                            .foregroundStyle(AureaColors.accent).frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityIdentifier("plugins.effect.\(p.id)")
-                }
             }.frame(maxWidth: .infinity, alignment: .leading)
             Button { removing = p } label: {
                 Text(AureaText.t("plug_remove")).font(.aurea(size: 13)).foregroundStyle(AureaColors.danger)
+                    .frame(minWidth: AureaDims.minTap, minHeight: AureaDims.minTap).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("plugins.remove.\(p.id)")
         }
         .padding(12).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))

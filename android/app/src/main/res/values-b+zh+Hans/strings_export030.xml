@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_encoder">编码器</string>
+    <string name="export_encoder_auto">自动</string>
+    <string name="export_encoder_compatible">兼容</string>
+    <string name="export_encoder_software">软件</string>
+    <string name="export_encoder_auto_note">电话的视频编码器。如果失败,应用程序将自动切换为更兼容的软件。</string>
+    <string name="export_encoder_compatible_note">基本H.264 在电话的编码器。当自动给出编码器错误时使用它。</string>
+    <string name="export_encoder_software_note">处理器上的H.264 没有电话编码器慢点,但电话编码器故障时会起作用</string>
+    <string name="export_after_system_close">应用程序在上次导出中间关闭。这一次视频以较轻的方式导出。</string>
+    <string name="export_resumed_from">继续从停止的地方导出(%1$d%%)。</string>
+</resources>

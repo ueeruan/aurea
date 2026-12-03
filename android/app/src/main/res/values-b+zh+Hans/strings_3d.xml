@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui3d_tabs">3D 选项组</string>
+    <string name="ui3d_tab_material">材质</string>
+    <string name="ui3d_tab_shape">形状</string>
+    <string name="ui3d_tab_light">光线场景(S)</string>
+    <string name="ui3d_tab_anim">动画</string>
+    <string name="ui3d_ready_materials">现成材料</string>
+    <string name="ui3d_finish">表面</string>
+    <string name="ui3d_finish_smooth">平滑</string>
+    <string name="ui3d_finish_brushed">伤心</string>
+    <string name="ui3d_finish_scratched">擦拭</string>
+    <string name="ui3d_finish_hammered">锤子</string>
+    <string name="ui3d_finish_weathered">气象金属</string>
+    <string name="ui3d_text">文字</string>
+    <string name="ui3d_extrusion">振动</string>
+    <string name="ui3d_depth_hint">100% = 字母高度。要动画深度, 关键帧缩放 Z(变换)。</string>
+    <string name="ui3d_deform_letters">变形字母(旋转、 圆柱、 转动)</string>
+    <string name="ui3d_shadows">阴影</string>
+    <string name="ui3d_bloom_strength">闪光力</string>
+    <string name="ui3d_show_interior">显示内部</string>
+    <string name="ui3d_show_interior_hint">还用相同的纹理绘制内面:将相机移入对象(或放大)以查看内面。</string>
+</resources>

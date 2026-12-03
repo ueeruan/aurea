@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="project_fps_custom">自定义...</string>
+    <string name="project_fps_custom_title">每秒帧(1至240)</string>
+    <string name="export_fps_high_note">超过60个fps, 不是每个设备或社交网络都以全速播放视频。</string>
+    <string name="project_bg_color_desc">背景颜色: %1$s</string>
+</resources>

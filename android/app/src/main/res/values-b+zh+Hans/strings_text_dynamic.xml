@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="text_dynamic">动态文字</string>
+    <string name="text_token_counter">计数器</string>
+    <string name="text_token_timecode">时间代码</string>
+    <string name="text_token_time">时间</string>
+    <string name="text_token_frame">帧</string>
+    <string name="text_token_insert">插入 %1$s</string>
+    <string name="text_counter_from">发件人</string>
+    <string name="text_counter_to">给</string>
+    <string name="text_counter_decimals">小数位数</string>
+    <string name="text_counter_grouping">千位分隔符</string>
+</resources>

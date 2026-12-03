@@ -168,6 +168,28 @@ bool outside_frustum(const Mat4& clipFromLocal, const Aabb& b, f32 nearZ) noexce
     return true;
 }
 
+// Local shadow faces use ordinary homogeneous depth, including the far
+// plane. Reject only if the entire rigid primitive is outside one plane.
+bool outside_shadow_face(const Mat4& clipFromLocal, const Aabb& b) noexcept {
+    if (!b.valid()) return false;
+    const Vec4 c = clipFromLocal * Vec4{b.center(), 1.0f};
+    const Vec3 h = b.extent() * 0.5f;
+    const Vec4& x = clipFromLocal.col[0];
+    const Vec4& y = clipFromLocal.col[1];
+    const Vec4& z = clipFromLocal.col[2];
+    auto radius = [h](f32 nx, f32 ny, f32 nz) {
+        return std::fabs(nx) * h.x + std::fabs(ny) * h.y + std::fabs(nz) * h.z;
+    };
+    // Keep a numerical margin around edges shared by two cube faces.
+    const f32 slack = 1e-5f * std::max(1.0f, std::fabs(c.w) + radius(x.w, y.w, z.w));
+    auto outside = [&](f32 center, f32 nx, f32 ny, f32 nz) {
+        return center + radius(nx, ny, nz) < -slack;
+    };
+    return outside(c.z, x.z, y.z, z.z) || outside(c.w - c.z, x.w - x.z, y.w - y.z, z.w - z.z)
+        || outside(c.w + c.x, x.w + x.x, y.w + y.x, z.w + z.x) || outside(c.w - c.x, x.w - x.x, y.w - y.x, z.w - z.x)
+        || outside(c.w + c.y, x.w + x.y, y.w + y.y, z.w + z.y) || outside(c.w - c.y, x.w - x.y, y.w - y.y, z.w - z.y);
+}
+
 } // namespace
 
 // =============================================================================
@@ -1496,7 +1518,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     }
     // 0.5.1: sombra de contato: o sol que projeta sombra, ou o primeiro direcional.
     i32 contactSun = -1;
-    for (u32 i = 0; i < lights; ++i) {
+    for (u32 i = 0; aoOn && frame.post.contactShadowStrength > 0.0f && i < lights; ++i) {
         if (frame.lights[i].kind != LightKindGpu::Directional) continue;
         if (contactSun < 0 || (frame.lights[i].castShadows && !frame.lights[static_cast<u32>(contactSun)].castShadows)) contactSun = static_cast<i32>(i);
     }
@@ -1557,7 +1579,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     };
     // Nível de detalhe pelo tamanho na tela: diâmetro projetado da caixa.
     const f32 pxPerUnit = static_cast<f32>(height) * 0.5f / std::tan(frame.camera.fovY * 0.5f);
-    auto pick_lod = [&](const GpuPrimitive& p, const Mat4& world, const Mat4& viewFromLocal, u64 stateKey, u32& first, u32& count) {
+    auto pick_lod = [&](const GpuPrimitive& p, const Aabb& sizeBounds, const Mat4& world, const Mat4& viewFromLocal,
+                        u64 stateKey, u32& first, u32& count) {
         first = p.firstIndex;
         count = p.indexCount;
         if (p.lodLevels <= 1 || !p.bounds.valid()) return;
@@ -1566,7 +1589,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         const f32 sx = Vec3{world.col[0].x, world.col[0].y, world.col[0].z}.length();
         const f32 sy = Vec3{world.col[1].x, world.col[1].y, world.col[1].z}.length();
         const f32 sz = Vec3{world.col[2].x, world.col[2].y, world.col[2].z}.length();
-        const f32 diameter = p.bounds.extent().length() * std::max(sx, std::max(sy, sz));
+        const f32 diameter = sizeBounds.extent().length() * std::max(sx, std::max(sy, sz));
         // Viés do preview (HeavyQuality::lodBias < 1 troca antes para a malha
         // simplificada); o export usa 1.
         const f32 px = diameter / depth * pxPerUnit * lodBias_;
@@ -2336,6 +2359,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         const GpuModel* gm = instanceModels[instIndex];
         if (!gm) continue;
         const std::vector<Node>& nodes = inst.asset->nodes;
+        const EnvSlot* instanceEnv = nullptr;
         SceneLookup<const SceneBlock*, const SceneBlock*> sampleBlocks;
         for (u32 n : gm->drawableNodes) {
             const i32 mi = nodes[n].mesh;
@@ -2412,7 +2436,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     lastColorKey = key;
                     lastColorPipeline = *pipe;
                 }
-                const EnvSlot* env = env_of(inst);
+                if (!instanceEnv) instanceEnv = env_of(inst);
+                const EnvSlot* env = instanceEnv;
                 const SceneBlock* blk = block_for(mat, env);
                 if (!blk) { mark_incomplete(__FILE__, __LINE__); continue; }
                 if (inst.cameraOverride) {
@@ -2461,7 +2486,12 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     const u64 lodKey = (inst.layerKey * 0x9E3779B97F4A7C15ull) ^ (static_cast<u64>(n) << 20) ^ static_cast<u64>(primIndex)
                                        ^ (static_cast<u64>(inst.replicaIndex) * 0x85EBCA77C2B2AE63ull)
                                      ^ (static_cast<u64>(instIndex) << 44);
-                    pick_lod(p, world, viewFromLocal, lodKey, d.firstIndex, d.indexCount);
+                    // An editable quadrant or cap is only a fraction of the
+                    // round silhouette. Use the full shape's size so close-up
+                    // parts keep their smooth reflection and matching detail.
+                    const Aabb& sizeBounds = inst.asset->shapeParts && inst.asset->bounds.valid()
+                        ? inst.asset->bounds : p.bounds;
+                    pick_lod(p, sizeBounds, world, viewFromLocal, lodKey, d.firstIndex, d.indexCount);
                 }
                 d.viewDepth = viewFromLocal.transform_point(p.bounds.center()).z;
                 d.materialIndex = materialIndex;
@@ -2667,26 +2697,16 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     // ===== SOMBRA DAS LUZES LOCAIS (0.4.6) =======================================
     // Um passe no atlas: para cada face (tile), os opacos com clip ← local da
     // face (Z comum, perspectiva de 90° no cubo / do cone no spot). Mesma
-    // convenção de faces do pbr.frag (local_face). Sem luz local: atlas 1×1.
-    FGTexture localAtlas{};
-    {
-        TextureDesc ad;
-        ad.width = localTiles ? localCols * localTile : 1u;
-        ad.height = localTiles ? localRows * localTile : 1u;
-        ad.format = SurfaceFormat::Depth32F;
-        ad.sampled = true;
-        ad.renderTarget = true;
-        localAtlas = graph.create_texture("3d-sombra-local", ad);
-    }
-    {
+    // convenção de faces do pbr.frag (local_face). Quando desligado, o slot
+    // de profundidade só precisa de um binding válido, sem um segundo mapa.
+    FGTexture localAtlas = shadowTex;
+    if (localTiles) {
         struct FaceDraw { const GpuModel* model; const GpuPrimitive* prim; const GpuMaterial* cutout;
                           MeshPush push; PipelineHandle pipeline;
                           bool skinned, morph; usize morphPos, morphShade; u32 firstIndex, indexCount, tile; };
         std::vector<FaceDraw> faceDraws;
-        auto staticPipe = localTiles ? shaders_->pipeline(shadow_key(false)) : Result<PipelineHandle>{Status{Errc::NotFound}};
-        auto skinPipe = localTiles ? shaders_->pipeline(shadow_key(true)) : Result<PipelineHandle>{Status{Errc::NotFound}};
-        if (localTiles && (!staticPipe.ok() || !skinPipe.ok())) mark_incomplete(__FILE__, __LINE__);
-        else if (localTiles) {
+        PipelineHandle facePipelines[2][2]{};
+        if (!depthPrepass.empty()) {
             static const Vec3 kF[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
             static const Vec3 kR[6] = {{0, 0, -1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {-1, 0, 0}};
             static const Vec3 kU[6] = {{0, 1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}};
@@ -2715,18 +2735,21 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     face.col[3] = Vec4{r0.w, r1.w, r2.w, r3.w};
                     for (const Draw& d : depthPrepass) {
                         if (d.instanceCount > 1) continue;
+                        const Mat4 clipFromLocal = face * d.push.model;
+                        // Bind-pose bounds are not conservative for deformation.
+                        if (!d.skinned && !d.morph && outside_shadow_face(clipFromLocal, d.prim->bounds)) continue;
                         FaceDraw fd{};
                         fd.model = d.model; fd.prim = d.prim;
-                        fd.push.model = face * d.push.model;
+                        fd.push.model = clipFromLocal;
                         fd.push.normalCol[0] = Vec4{d.skinned ? d.push.normalCol[0].w : 0.0f, 0, 0, 0};
                         fd.cutout = cutout_material(d.material);
-                        if (fd.cutout) {
-                            const auto pipe = shaders_->pipeline(shadow_key(d.skinned, true));
-                            if (!pipe.ok()) { mark_incomplete(__FILE__, __LINE__); continue; }
-                            fd.pipeline = *pipe;
-                        } else {
-                            fd.pipeline = d.skinned ? *skinPipe : *staticPipe;
+                        auto& pipe = facePipelines[d.skinned][fd.cutout != nullptr];
+                        if (!pipe.valid()) {
+                            const auto found = shaders_->pipeline(shadow_key(d.skinned, fd.cutout != nullptr));
+                            if (!found.ok()) { mark_incomplete(__FILE__, __LINE__); continue; }
+                            pipe = *found;
                         }
+                        fd.pipeline = pipe;
                         fd.skinned = d.skinned; fd.morph = d.morph; fd.morphPos = d.morphPos;
                         fd.morphShade = d.morphShade;
                         fd.firstIndex = d.firstIndex; fd.indexCount = d.indexCount;
@@ -2738,7 +2761,16 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         }
         const u32 n = static_cast<u32>(faceDraws.size());
         FaceDraw* list = n ? arena.alloc_array<FaceDraw>(n) : nullptr;
-        if (n && list) std::copy(faceDraws.begin(), faceDraws.end(), list);
+        if (n && !list) return false;
+        if (n) std::copy(faceDraws.begin(), faceDraws.end(), list);
+        stats_.shadowDrawCalls += n;
+        TextureDesc ad;
+        ad.width = n ? localCols * localTile : 1u;
+        ad.height = n ? localRows * localTile : 1u;
+        ad.format = SurfaceFormat::Depth32F;
+        ad.sampled = true;
+        ad.renderTarget = true;
+        localAtlas = graph.create_texture("3d-sombra-local", ad);
         struct LCap { FaceDraw* draws; u32 count; BufferHandle joints, morph; u32 tilePx, cols; } lcap{list, list ? n : 0u, joints, morphBuf, localTile, localCols};
         const SamplerHandle cutoutSampler = shaders_->sampler(CommonSampler::LinearClamp);
         graph.add_raster_pass_depth("3d-sombra-local", PassStage::Scene3D, FGTexture{}, LoadOp::DontCare, Vec4{}, localAtlas,
@@ -2881,7 +2913,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 ap.texel = Vec4{1.0f / static_cast<f32>(aw), 1.0f / static_cast<f32>(ah), static_cast<f32>(aw), static_cast<f32>(ah)};
                 // Raio e força vêm da composição (padrão 7% da altura, expoente 1,6).
                 ap.cfg = Vec4{frame.post.aoRadius, 1.6f * frame.post.aoStrength, static_cast<f32>(aoDirections_), static_cast<f32>(aoSteps_)};
-                ap.extra = Vec4{0.5f, 0.0f, 0.0f, 0.0f};
+                ap.extra = Vec4{0.5f, 0.0f, frame.post.contactShadowStrength, 0.0f};
                 ap.proj = proj;
                 if (contactSun >= 0) {
                     const Vec4 d = header.lightPos[static_cast<u32>(contactSun)];
@@ -3159,6 +3191,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         const GpuModel* boundModel = nullptr;
         const GpuMaterial* boundMat = nullptr;
         const EnvSlot* boundEnv = nullptr;
+        const SceneBlock* boundBlock = nullptr;
+        BufferHandle boundStorage{};
         if (skyPipe.valid()) {
             c.bind_pipeline(skyPipe); c.set_uniforms(&sky, sizeof(sky));
             c.bind_texture(0, skyTexture, cap.cubeSampler);
@@ -3216,23 +3250,33 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     c.draw(shattered ? p.shatter.vertex_count() : 6u);
                 }
             }
-            bound = PipelineHandle{};
-            boundMat = nullptr;
-            boundModel = nullptr;
-            boundEnv = nullptr; // Periodic planes used slots that also carry PBR environment/shadows.
         };
         for (u32 i = 0; i < cap.count; ++i) {
             if (i == cap.opaqueCount) {
-                if (groundDraw.valid()) { draw_ground(c, pc, groundDraw); bound = PipelineHandle{}; boundMat = nullptr; boundEnv = nullptr; }   // chão
+                if (groundDraw.valid()) draw_ground(c, pc, groundDraw);
                 drawPlanes();
+                if (groundDraw.valid() || cap.planeCount) {
+                    // Ground and planes may replace any of these bindings.
+                    bound = {};
+                    boundModel = nullptr;
+                }
             }
             const Draw& d = cap.draws[i];
             if (!(d.pipeline == bound)) {
                 c.bind_pipeline(d.pipeline);
                 bound = d.pipeline;
                 boundMat = nullptr;
+                boundEnv = nullptr;
+                boundBlock = nullptr;
+                boundStorage = {};
+                // These texture slots belong to the pass, independently
+                // of the textures and HDRI chosen by each material.
+                c.bind_texture(8, pc.texture(cap.shadow), SamplerHandle{cap.compareSampler});
+                c.bind_texture(9, pc.texture(cap.localShadow), SamplerHandle{cap.compareSampler});
+                c.bind_texture(10, cap.ao.valid() ? pc.texture(cap.ao) : cap.white, SamplerHandle{cap.clampSampler});
+                c.bind_texture(11, pc.texture(cap.shadow), SamplerHandle{cap.nearestSampler});
             }
-            if (d.material != boundMat || d.env != boundEnv) {
+            if (d.material != boundMat) {
                 const TextureHandle fallback[5] = {cap.white, cap.white, cap.flatNormal, cap.white, cap.white};
                 for (u32 k = 0; k < 5; ++k) {
                     const bool has = d.material->tex[k].valid();
@@ -3243,21 +3287,24 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 if (d.material->graphBase.valid())
                     c.bind_texture(0, pc.texture(d.material->graphBase),
                                    d.material->samp[0].valid() ? d.material->samp[0] : SamplerHandle{cap.linearSampler});
-                // O ambiente é o DESTE objeto (v22): sem ambiente próprio é o do
-                // grupo, como sempre foi.
-                const EnvSlot* e = d.env ? d.env : &cap.sceneEnv;
+                boundMat = d.material;
+            }
+            const EnvSlot* e = d.env ? d.env : &cap.sceneEnv;
+            if (e != boundEnv) {
                 c.bind_texture(5, e->irradiance, cap.cubeSampler);
                 c.bind_texture(6, e->prefiltered, cap.cubeSampler);
                 c.bind_texture(7, e->brdf, SamplerHandle{cap.clampSampler});
-                // 8 = comparação do hardware (PCF); 11 = o mesmo mapa cru (busca do PCSS).
-                c.bind_texture(8, pc.texture(cap.shadow), SamplerHandle{cap.compareSampler});
-                c.bind_texture(11, pc.texture(cap.shadow), SamplerHandle{cap.nearestSampler});
-                c.bind_texture(10, cap.ao.valid() ? pc.texture(cap.ao) : cap.white, SamplerHandle{cap.clampSampler});
-                c.bind_texture(9, pc.texture(cap.localShadow), SamplerHandle{cap.compareSampler});
-                boundMat = d.material;
-                boundEnv = d.env;
+                boundEnv = e;
             }
-            if (d.skinned) c.bind_storage_buffer(cap.joints);
+            const BufferHandle storage = d.skinned ? cap.joints : d.instanceCount > 1 ? cap.inst : BufferHandle{};
+            if (storage.valid() && storage != boundStorage) {
+                c.bind_storage_buffer(storage);
+                boundStorage = storage;
+            }
+            if (d.block != boundBlock) {
+                c.set_uniforms(d.block, sizeof(SceneBlock));
+                boundBlock = d.block;
+            }
             if (d.morph) {
                 // Vértices deformados deste quadro: só os desta primitiva, a
                 // partir do 0 (a skin continua vindo da malha, deslocada).
@@ -3267,9 +3314,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     c.bind_vertex_buffer(2, d.model->skin, static_cast<u64>(d.prim->vertexOffset) * sizeof(SkinVertex));
                 }
                 c.bind_index_buffer(d.model->indices, 0, d.model->indexType);
-                if (d.instanceCount > 1) c.bind_storage_buffer(cap.inst);
                 boundModel = nullptr;   // o próximo desenho normal re-liga a malha
-                c.set_uniforms(d.block, sizeof(SceneBlock));
                 c.push_constants(&d.push, sizeof(MeshPush));
                 c.draw_indexed(d.indexCount, std::max(1u, d.instanceCount), d.firstIndex, 0, 0);
                 continue;
@@ -3281,8 +3326,6 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 c.bind_index_buffer(d.model->indices, 0, d.model->indexType);
                 boundModel = d.model;
             }
-            if (d.instanceCount > 1) c.bind_storage_buffer(cap.inst);
-            c.set_uniforms(d.block, sizeof(SceneBlock));
             c.push_constants(&d.push, sizeof(MeshPush));
             c.draw_indexed(d.indexCount, std::max(1u, d.instanceCount), d.firstIndex, d.prim->vertexOffset, 0);
         }
@@ -3317,7 +3360,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     if (outDepth) *outDepth = depth1x;
     if (shadowTex.valid()) graph.read(pbrPass, shadowTex);
     if (aoTex.valid()) graph.read(pbrPass, aoTex);
-    graph.read(pbrPass, localAtlas);
+    if (localAtlas != shadowTex) graph.read(pbrPass, localAtlas);
     // 0.3.6: as camadas que cobrem materiais (desenhadas antes, neste grafo).
     {
         std::vector<FGTexture> layerReads;
@@ -3491,7 +3534,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             i32 sunIndex = shadowLight;
             for (u32 i = 0; sunIndex < 0 && i < frame.lights.size() && i < 4; ++i)
                 if (frame.lights[i].kind == LightKindGpu::Directional) sunIndex = static_cast<i32>(i);
-            struct VolParams { Mat4 worldFromClip; Mat4 shadowMatrix; Vec4 camera, sun, sunColor, fog, cfg; } vp{};
+            struct VolParams { Mat4 worldFromClip; Mat4 shadowMatrix; Vec4 camera, sun, sunColor, fog, cfg, height; } vp{};
             vp.worldFromClip = worldFromClip;
             vp.shadowMatrix = shadowMatrix;
             vp.camera = Vec4{frame.camera.position, std::max(2000.0f, farthest * 2.5f)};
@@ -3504,6 +3547,10 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             vp.fog = Vec4{frame.post.fogColor * std::max(frame.environment.intensity, 0.0f), frame.post.fogDensity};
             vp.cfg = Vec4{0.6f, shadowBiasDepth + 1e-4f, 1.0f / static_cast<f32>(mapSize),
                          exportQuality ? 40.0f : static_cast<f32>(volumetricSteps_)};
+            if (frame.post.fogHeight > 0.0f) {
+                vp.height = Vec4{frame.post.fogBaseY, 1.0f / frame.post.fogHeight,
+                                 frame.camera.orthographic ? 1.0f : 0.0f, 0.0f};
+            }
             TextureDesc vd;
             vd.width = vw;
             vd.height = vh;

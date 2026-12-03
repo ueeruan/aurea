@@ -375,9 +375,12 @@ struct ScenePost {
     Vec3 fogColor{0.5f, 0.5f, 0.55f};   ///< linear: a luz ambiente que a neblina espalha
     f32  fogDensity = 0.001f;           ///< por px do mundo (1/distância de 63% de absorção)
     f32  fogRays = 1.0f;                ///< força dos raios do sol (0 = só neblina)
+    f32  fogBaseY = 0.0f;               ///< coordenada Y do mundo para a base, em px
+    f32  fogHeight = 0.0f;              ///< escala da queda exponencial, em px; 0 = neblina uniforme
     bool ao = true;                     ///< 0.5.1: oclusão ambiente (PostProcessSettings)
     f32  aoStrength = 1.0f;             ///< 0..3
     f32  aoRadius = 0.07f;              ///< fração da altura da tela
+    f32  contactShadowStrength = 1.0f;  ///< 0 desliga a marcha curta, 1 = padrão
 };
 
 /// Chão do grupo 3D (FloorSettings da composição; ver Ground.cpp). Plano

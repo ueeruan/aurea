@@ -332,3 +332,137 @@ AUREA_TEST(MotionSculptEngine, FollowWritesSoftRotationKeysNotAutoOrient) {
     AUREA_CHECK(rz == nullptr || rz->keys.empty());
     engine.shutdown();
 }
+
+AUREA_TEST(CameraSculpt, EtchesAnEditableOrbitWithTheCapturedTiming) {
+    Engine engine;
+    AUREA_CHECK(engine.initialize(headless_config()).ok());
+    AUREA_CHECK(engine.new_project(1000, 1000, 30, "3D Sculpting").ok());
+    const auto id = engine.add_camera();
+    AUREA_CHECK(id.ok()); if (!id.ok()) return;
+    auto* comp = engine.project()->timeline().composition(engine.project()->timeline().current());
+    const auto cameraId = LayerId::unpack(*id);
+    Layer* camera = comp->layer(cameraId);
+    camera->transform.position = Vec3{500, 500, -800};
+    camera->transform.rotation = Vec3{};
+    camera->camera.twoNode = false;
+    camera->camera.focusDistance = 800;
+    const auto s = msc::gesture(1.0, 120.0, [](f64 t) {
+        return Vec2{static_cast<f32>(230 + 440 * t * t), static_cast<f32>(325 + 200 * t * t)};
+    });
+    std::vector<f64> samples;
+    for (const auto& p : s) samples.insert(samples.end(), {p.t, p.x, p.y});
+    f64 o[Engine::kMotionSculptOptions] = {0, 30, 0, 1, 0, 0.7, 0.5, 0};
+    std::vector<f32> overlay(1024);
+    AUREA_CHECK(engine.motion_sculpt(*id, samples.data(), static_cast<u32>(s.size()), o, Engine::kMotionSculptOptions,
+                                    overlay.data(), static_cast<u32>(overlay.size())) > 2);
+    AUREA_CHECK(camera->tracks.find(TrackProperty::PositionX) == nullptr);
+    AUREA_CHECK_NEAR(overlay[2], 230.0f, 0.001f);
+    AUREA_CHECK_NEAR(overlay[3], 325.0f, 0.001f);
+    o[7] = 1;
+    AUREA_CHECK(engine.motion_sculpt(*id, samples.data(), static_cast<u32>(s.size()), o, Engine::kMotionSculptOptions,
+                                    nullptr, 0) > 2);
+    const Track* z = camera->tracks.find(TrackProperty::PositionZ);
+    AUREA_CHECK(z && z->keys.size() < 31);
+    auto pose = [&](f64 t) { return world::world_3d_frac(*comp, *camera, t); };
+    auto xyz = [](Vec4 v) { return Vec3{v.x, v.y, v.z}; };
+    const Vec3 start = xyz(pose(0).col[3]), mid = xyz(pose(15).col[3]), end = xyz(pose(30).col[3]);
+    AUREA_CHECK_NEAR(start.z, -800.0f, 0.001f);
+    AUREA_CHECK(end.x > start.x + 400.0f && end.y > start.y + 100.0f && end.z > start.z + 150.0f);
+    AUREA_CHECK((end - mid).length() > (mid - start).length() * 2.0f);
+    for (f64 frame : {0.0, 4.5, 15.0, 29.5, 30.0}) {
+        const Mat4 m = pose(frame);
+        const Vec3 delta = Vec3{500, 500, 0} - xyz(m.col[3]);
+        AUREA_CHECK_NEAR(delta.length(), 800.0f, 2.0f);
+        AUREA_CHECK(xyz(m.col[2]).normalized().dot(delta.normalized()) > 0.999f);
+    }
+    o[4] = 1; // Constant speed measures travel on the 3D orbit.
+    AUREA_CHECK(engine.motion_sculpt(*id, samples.data(), static_cast<u32>(s.size()), o, Engine::kMotionSculptOptions,
+                                    nullptr, 0) > 2);
+    const f32 early = (xyz(pose(5).col[3]) - xyz(pose(0).col[3])).length();
+    const f32 late = (xyz(pose(30).col[3]) - xyz(pose(25).col[3])).length();
+    AUREA_CHECK_NEAR(early, late, 3.0f);
+    Command undo; undo.type = CommandType::Undo;
+    AUREA_CHECK(engine.apply_command(undo).ok());
+    AUREA_CHECK(engine.apply_command(undo).ok());
+    camera = comp->layer(cameraId);
+    AUREA_CHECK(camera && camera->tracks.find(TrackProperty::PositionZ) == nullptr);
+    engine.shutdown();
+}
+
+AUREA_TEST(CameraSculpt, ObjectLockAimsAtAnAnimatedTargetAndSurvivesReload) {
+    Engine engine;
+    AUREA_CHECK(engine.initialize(headless_config()).ok());
+    AUREA_CHECK(engine.new_project(1000, 1000, 30, "Camera lock").ok());
+    const auto camera = engine.add_camera();
+    const auto target = engine.add_shape(0);
+    const auto child = engine.add_shape(0);
+    AUREA_CHECK(camera.ok() && target.ok() && child.ok());
+    if (!camera.ok() || !target.ok() || !child.ok()) return;
+    auto* comp = engine.project()->timeline().composition(engine.project()->timeline().current());
+    const LayerId cameraId = LayerId::unpack(*camera), targetId = LayerId::unpack(*target), childId = LayerId::unpack(*child);
+    Layer* eye = comp->layer(cameraId);
+    Layer* object = comp->layer(targetId);
+    eye->transform.position = Vec3{500, 500, -800};
+    object->threeD = true;
+    object->transform.anchor = Vec3{60, 45, 10};
+    object->transform.position = Vec3{500, 610, 80};
+    auto& x = object->tracks.get_or_create(TrackProperty::PositionX);
+    (void)x.set(FrameIndex{0}, 500, Interpolation::Linear);
+    (void)x.set(FrameIndex{30}, 850, Interpolation::Linear);
+    comp->layer(childId)->threeD = true;
+    comp->layer(childId)->parent = cameraId;
+    AUREA_CHECK(!engine.set_camera_target(*camera, *camera));
+    AUREA_CHECK(!engine.set_camera_target(*camera, *child));
+    AUREA_CHECK(engine.set_camera_target(*camera, *target));
+    AUREA_CHECK_EQ(engine.camera_target(*camera), *target);
+    const auto s = msc::gesture(1.0, 120.0, [](f64 t) {
+        return Vec2{static_cast<f32>(200 + 300 * t), static_cast<f32>(100 + 120 * t)};
+    });
+    std::vector<f64> samples;
+    for (const auto& p : s) samples.insert(samples.end(), {p.t, p.x, p.y});
+    f64 o[Engine::kMotionSculptOptions] = {0, 30, 0, 1, 0, 0.7, 0.5, 1};
+    AUREA_CHECK(engine.motion_sculpt(*camera, samples.data(), static_cast<u32>(s.size()), o,
+                                    Engine::kMotionSculptOptions, nullptr, 0) > 2);
+    auto aimed = [&]() {
+        for (f64 frame : {0.0, 7.5, 30.0}) {
+            const Mat4 m = world::world_3d_frac(*comp, *eye, frame);
+            const Vec3 origin{m.col[3].x, m.col[3].y, m.col[3].z};
+            const Vec3 look = Vec3{m.col[2].x, m.col[2].y, m.col[2].z}.normalized();
+            const Vec3 expected = (world::layer_anchor_world_3d(*comp, *object, frame) - origin).normalized();
+            if (look.dot(expected) < 0.99999f) return false;
+        }
+        return true;
+    };
+    AUREA_CHECK(aimed());
+    const auto file = std::filesystem::temp_directory_path() /
+        ("aurea_camera_sculpt_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".aurea");
+    AUREA_CHECK(engine.save_project(file.string().c_str()).ok());
+    AUREA_CHECK(engine.load_project(file.string().c_str()).ok());
+    comp = engine.project()->timeline().composition(engine.project()->timeline().current());
+    eye = comp->layer(cameraId);
+    object = comp->layer(targetId);
+    AUREA_CHECK(eye && object);
+    if (eye && object) {
+        AUREA_CHECK_EQ(engine.camera_target(*camera), *target);
+        AUREA_CHECK(aimed());
+        f64 saved[Engine::kMotionSculptOptions]{};
+        AUREA_CHECK_EQ(engine.motion_sculpt_take(*camera, saved, Engine::kMotionSculptOptions, nullptr, 0),
+                       static_cast<u32>(samples.size()));
+        AUREA_CHECK_NEAR(saved[6], 0.5, 0.001);
+        AUREA_CHECK(engine.set_camera_target(*camera, 0));
+        AUREA_CHECK_EQ(engine.camera_target(*camera), 0u);
+        AUREA_CHECK(!aimed());
+        Command undo; undo.type = CommandType::Undo;
+        AUREA_CHECK(engine.apply_command(undo).ok());
+        AUREA_CHECK_EQ(engine.camera_target(*camera), *target);
+        comp->retime(60);
+        AUREA_CHECK_EQ(engine.motion_sculpt_take(*camera, saved, Engine::kMotionSculptOptions, nullptr, 0),
+                       static_cast<u32>(samples.size()));
+        AUREA_CHECK_NEAR(saved[1], 60.0, 0.001);
+        AUREA_CHECK(comp->remove_layer(targetId));
+        AUREA_CHECK_EQ(engine.camera_target(*camera), 0u);
+    }
+    engine.shutdown();
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+}

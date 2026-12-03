@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_sculpt_title">3D-скульптинг</string>
+    <string name="camera_sculpt_depth">Размах орбиты</string>
+    <string name="camera_sculpt_hint">Рисуйте в окне просмотра, чтобы перемещать камеру вокруг цели. Скорость жеста задаёт скорость камеры.</string>
+    <string name="camera_sculpt_depth_hint">Настройте дальность перемещения камеры вокруг цели.</string>
+    <string name="camera_target_title">Зафиксировать камеру на объекте</string>
+    <string name="camera_target_clear">Убрать цель</string>
+    <string name="camera_target_none">Нет цели</string>
+    <string name="camera_target_empty">В этой композиции нет доступных 3D-объектов или нулевых слоёв.</string>
+    <string name="camera_target_error">Не удалось зафиксировать камеру на этом объекте.</string>
+    <string name="camera_target_hint">Камера продолжает смотреть на объект, когда он движется.</string>
+</resources>

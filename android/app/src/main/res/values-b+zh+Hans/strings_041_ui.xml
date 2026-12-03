@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_vm_overlay">隐藏大纲和控件</string>
+    <string name="add_element_aurora">奥罗拉</string>
+    <string name="conta_membros">8K+成员</string>
+    <string name="conta_ou">或备注</string>
+    <string name="conta_google">继续使用 Google</string>
+    <string name="scene_floor_reflective">反射楼层</string>
+    <string name="scene_floor_reflective_on">后加以下反射层:该层以下的一切反射层都反射在地板上。调整在效果。</string>
+    <string name="cap041_cloud_progress">在云中捕捉... %1$d%%</string>
+    <string name="cap041_cloud_source">低语大(响起)</string>
+    <string name="cap041_cloud_fallback">现在无法到达云层: 使用在设备模型。</string>
+    <string name="cap041_more_options">更多选项</string>
+    <string name="cap041_offline_model">在线设备模型(脱机)</string>
+</resources>

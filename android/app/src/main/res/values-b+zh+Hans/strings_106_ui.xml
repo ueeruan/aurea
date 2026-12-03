@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_no_app_for_action">此设备上没有任何应用程序可以打开此选项。</string>
+</resources>

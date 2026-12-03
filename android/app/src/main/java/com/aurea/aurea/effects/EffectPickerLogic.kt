@@ -326,13 +326,13 @@ sealed class BrowserHomeRow(val key: String) {
 
 /**
  * Os itens da tela inicial: recomendados e rápidos (se houver), o título das
- * categorias e as linhas de 2 ladrilhos. Plugins têm uma aba própria.
+ * categorias e as linhas de 2 ladrilhos, incluindo o grupo dos plugins.
  */
 fun browserHomeRows(hasRecommended: Boolean, hasQuick: Boolean, groups: List<EffectGroup>): List<BrowserHomeRow> = buildList {
     if (hasRecommended) add(BrowserHomeRow.Recommended)
     if (hasQuick) add(BrowserHomeRow.Quick)
     add(BrowserHomeRow.CategoriesHeader)
-    groups.filter { it != EffectGroup.Plugins }.distinct().chunked(2).forEach { add(BrowserHomeRow.Categories(it)) }
+    groups.distinct().chunked(2).forEach { add(BrowserHomeRow.Categories(it)) }
 }
 
 /** O efeito cuja prévia (escurecida) vira o fundo do ladrilho do grupo. */

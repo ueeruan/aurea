@@ -16,8 +16,8 @@
     <string name="fx045d_cell_edges">Tepi sel</string>
     <string name="fx045d_wrap_in_cell">Ulang di dalam sel</string>
     <string name="fx045d_continuous">Gambar bersambung</string>
-    <string name="fx045d_tip_rand_shift">0%: semua sel bergeser sejauh yang sama. 100%: tiap sel bergeser sejauh acak.</string>
-    <string name="fx045d_tip_rand_rotate">0%: semua sel berputar sama. 100%: tiap sel berputar sebesar nilai acak.</string>
+    <string name="fx045d_tip_rand_shift" formatted="false">0%: semua sel bergeser sejauh yang sama. 100%: tiap sel bergeser sejauh acak.</string>
+    <string name="fx045d_tip_rand_rotate" formatted="false">0%: semua sel berputar sama. 100%: tiap sel berputar sebesar nilai acak.</string>
     <string name="fx045d_outset">Renggangkan sisi</string>
     <string name="fx045d_smoothing">Pembulatan</string>
     <string name="fx045d_hidden">Tersembunyi</string>

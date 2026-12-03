@@ -87,6 +87,7 @@ set(AUREA_CORE_SOURCES
     src/project/Serialization.cpp
     src/project/FileIO.cpp
     src/project/Presets.cpp
+    src/project/EffectCategories.cpp
     src/project/AlightMotion.cpp
     src/project/AeImportFfx.cpp
     src/project/AeProject.cpp
@@ -389,6 +390,7 @@ set(AUREA_CORE_SOURCES
     src/scene3d/RigPose.cpp
     src/scene3d/RigSkeleton.cpp
     src/scene3d/MaterialPreview.cpp
+    src/scene3d/PbrTextureSet.cpp
     src/engine/Engine.cpp
     src/engine/EngineRealCamera.cpp
     src/tracking/RealCameraCapture.cpp
@@ -522,6 +524,7 @@ target_compile_options(aurea_core PRIVATE ${AUREA_WARNINGS})
 # Status. Their allocating dependencies need unwind cleanup too, so a failed
 # staging allocation releases local vectors and project snapshots on mobile.
 set(AUREA_IMPORT_BOUNDARIES
+    src/scene3d/PbrTextureSet.cpp
     # 0.5.3: buffers de foto sem lançar (core/SafeAlloc.hpp).
     src/core/SafeAlloc.cpp
     src/audio/Beats.cpp

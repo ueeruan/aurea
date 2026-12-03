@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curve_type_ease">缓动</string>
+    <string name="curve_type_overshoot">过冲</string>
+    <string name="curve_types_label">曲线类型</string>
+    <string name="curve_param_amount">数额</string>
+    <string name="curve_param_oscillations">振动</string>
+    <string name="curve_param_damping">阻尼</string>
+    <string name="curve_param_oscillations_value">振荡：%1$d 次</string>
+    <string name="curve_type_steps">阶梯</string>
+    <string name="curve_type_repeat">重复</string>
+    <string name="curve_type_pingpong">往返</string>
+    <string name="curve_type_cyclic">循环</string>
+    <string name="curve_type_wave">波形</string>
+    <string name="curve_type_random">随机</string>
+    <string name="curve_param_steps">步骤:%1$d</string>
+    <string name="curve_param_repeats">重复次数：%1$d</string>
+    <string name="curve_param_turns">半转弯: %1$d</string>
+    <string name="curve_param_cycles">周期:%1$d</string>
+    <string name="curve_param_amplitude">振幅</string>
+    <string name="curve_param_smooth">平滑</string>
+    <string name="curve_param_seed">滚动</string>
+</resources>

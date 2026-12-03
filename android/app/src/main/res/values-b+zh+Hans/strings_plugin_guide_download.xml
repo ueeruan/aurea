@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_guide_download_zip">下载插件包 (.zip)</string>
+    <string name="plugin_guide_download_detail">提取 ZIP 访问指南并安装 .aureaplugin 示例。</string>
+    <string name="plugin_guide_download_saving">保存 ZIP 软件包...</string>
+    <string name="plugin_guide_download_saved">ZIP 软件包已保存。</string>
+    <string name="plugin_guide_download_failed">无法保存 ZIP 软件包。</string>
+</resources>

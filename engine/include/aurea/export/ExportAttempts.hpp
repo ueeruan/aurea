@@ -37,12 +37,22 @@ struct ExportAttemptPlan {
     bool align16 = false;
     /// 0.4.6: a mídia de origem no decoder compatível (ExportSettings::softwareDecode).
     bool softwareDecode = false;
+
+    [[nodiscard]] constexpr bool avoid_surface() const noexcept { return safeMode != 0; }
+    [[nodiscard]] constexpr bool prefer_software_encoder() const noexcept { return safeMode >= 2; }
 };
+
+// Keep 0..2 readable for earlier checkpoints. A source retry can have a
+// software decoder and a hardware encoder. If that encoder then fails, use
+// the existing software route with a later ID so attempt history stays ordered.
+inline constexpr u32 kExportCompatibleDecodeAttempt = 3;
+inline constexpr u32 kExportSoftwareAfterDecodeAttempt = 4;
 
 [[nodiscard]] constexpr ExportAttemptPlan export_attempt_plan(u32 attempt) noexcept {
     switch (attempt) {
         case 0: return {0, false, 0, 0.0, false, 0, 0, false, false};
         case 1: return {1, false, 0, 0.0, false, 0, 0, false, false};
+        case kExportCompatibleDecodeAttempt: return {1, false, 0, 0.0, false, 0, 0, false, true};
         default: return {2, false, 0, 0.0, false, 0, 0, false, true};
     }
 }
@@ -85,9 +95,10 @@ enum class ExportRetryKind : u32 {
     None = 0,    ///< nada ajuda: cancelado, sem espaço, mídia ausente, projeto inválido, duração acima do teto
     Busy = 1,    ///< o motor ainda está soltando algo: esperar e refazer igual
     Encoder = 2, ///< o encoder recusou/quebrou: o próximo degrau
-    Memory = 3,  ///< memória/GPU/tamanho: um degrau com MENOS pixels
-    Stall = 4,   ///< parou de andar (encoder, decoder ou a tela desistiu): software e menor
-    GpuTime = 5, ///< a GPU estourou o prazo num quadro (0.2.7): menos amostras de motion blur, depois menos pixels
+    Memory = 3,  ///< pressão de memória: use a entrada por buffer e o decoder compatível
+    Stall = 4,   ///< encoder retido ou sem origem confirmada: desvia do encoder de hardware
+    GpuTime = 5, ///< a GPU estourou o prazo num quadro: repete com os limites do motor
+    Decode = 6,  ///< mídia recusada ou travada: troca a decodificação, preserva o encoder
 };
 
 /// O tipo da falha a partir do que as telas recebem: o código (start ou
@@ -96,44 +107,41 @@ enum class ExportRetryKind : u32 {
 /// duração passou do teto (aí nenhum degrau ajuda).
 [[nodiscard]] constexpr ExportRetryKind export_retry_kind(i32 code, u32 failure, bool stalled, bool tooLong) noexcept {
     // A deterministic size or range limit persists when the codec changes.
-    if (tooLong || code == static_cast<i32>(Errc::OutOfRange)) return ExportRetryKind::None;
-    if (stalled) return ExportRetryKind::Stall;
+    if (tooLong || code == static_cast<i32>(Errc::OutOfRange) ||
+        (!stalled && code == static_cast<i32>(Errc::Cancelled))) return ExportRetryKind::None;
+    if (code == static_cast<i32>(Errc::MediaSourceMissing)) return ExportRetryKind::None;
+    const auto origin = static_cast<ExportFailure>(failure);
     // Dispositivo perdido no render: o motor recria a GPU e o backend passa a
     // enviar o export um passe por vez neste aparelho (limite do driver). O
     // que ajuda é refazer o MESMO degrau, não trocar encoder nem decoder.
     if (code == static_cast<i32>(Errc::DeviceLost)) return ExportRetryKind::Busy;
     // Quadro que passou do prazo da GPU (motion blur 3D: dezenas de cenas
     // inteiras por quadro): o que ajuda é menos amostras, não outro encoder.
-    if (static_cast<ExportFailure>(failure) == ExportFailure::Render && code == static_cast<i32>(Errc::Timeout))
+    if (origin == ExportFailure::Render && (stalled || code == static_cast<i32>(Errc::Timeout)))
         return ExportRetryKind::GpuTime;
     // 0.3.2: o encoder pediu para refazer igual (Busy): a Surface do hardware
     // parou e o processo já pula esse caminho — o mesmo degrau, pelo buffer.
-    if (code == static_cast<i32>(Errc::Busy) && (static_cast<ExportFailure>(failure) == ExportFailure::Encoder ||
-                                                 static_cast<ExportFailure>(failure) == ExportFailure::EncoderStalled))
+    if (!stalled && code == static_cast<i32>(Errc::Busy) &&
+        (origin == ExportFailure::Encoder || origin == ExportFailure::EncoderStalled))
         return ExportRetryKind::Busy;
-    switch (static_cast<ExportFailure>(failure)) {
-        // 0.4.5: "codec/formato que o aparelho não exporta" (o sink recusou ao
-        // abrir: NotSupported/UnsupportedCodec/UnsupportedFormat) segue a
-        // escada inteira, na ordem pedida: HEVC → H.264, aparelho → software e
-        // SÓ DEPOIS menos pixels. Como Memory, um HEVC 1080p sem encoder HEVC
-        // pulava direto para 720p, sem tentar o H.264 no mesmo tamanho.
-        case ExportFailure::Encoder:
+    switch (origin) {
+        // Codec and format errors follow the encoder ladder at the original settings.
+        case ExportFailure::Encoder: return stalled ? ExportRetryKind::Stall : ExportRetryKind::Encoder;
         case ExportFailure::Unsupported: return ExportRetryKind::Encoder;
         case ExportFailure::EncoderStalled: return ExportRetryKind::Stall;
         case ExportFailure::Render:
         case ExportFailure::GpuMemory: return ExportRetryKind::Memory;
-        case ExportFailure::Media: return code == static_cast<i32>(Errc::MediaSourceMissing) ? ExportRetryKind::None
-                                                                                            : ExportRetryKind::Stall;
+        case ExportFailure::Media: return ExportRetryKind::Decode;
         case ExportFailure::File:
         case ExportFailure::Storage:
         case ExportFailure::RenderHung: return ExportRetryKind::None;
         default: break;
     }
+    if (stalled) return ExportRetryKind::Stall;
     switch (static_cast<Errc>(code)) {
         case Errc::Ok:
         case Errc::Cancelled:
         case Errc::StorageFull:
-        case Errc::MediaSourceMissing:
         case Errc::NotFound:
         case Errc::ProjectCorrupted:
         case Errc::InvalidArgument:
@@ -151,7 +159,7 @@ enum class ExportRetryKind : u32 {
         case Errc::ShaderCompileFailed:
         case Errc::NotSupported:
         case Errc::UnsupportedFeature: return ExportRetryKind::Memory;
-        case Errc::DecodeFailed:
+        case Errc::DecodeFailed: return ExportRetryKind::Decode;
         case Errc::CodecHung: return ExportRetryKind::Stall;
         default: return ExportRetryKind::Encoder;   // EncoderUnavailable, EncodeFailed, codec/formato e o resto
     }
@@ -213,7 +221,7 @@ struct ExportAttemptEffect {
 /// O próximo degrau depois de uma falha no degrau `attempt`. 0 = nada mais
 /// ajuda (a tela mostra o motivo). `attempt | kExportAttemptWait` = esperar e
 /// refazer o mesmo (Busy). Degraus que não mudariam nada são pulados.
-[[nodiscard]] constexpr u32 export_next_attempt(u32 attempt, ExportRetryKind kind, const ExportRequestShape& r) noexcept {
+[[nodiscard]] constexpr u32 export_next_attempt(u32 attempt, ExportRetryKind kind, const ExportRequestShape&) noexcept {
     if (kind == ExportRetryKind::None) return 0;
     if (kind == ExportRetryKind::Busy) return attempt | kExportAttemptWait;
     // GPU cost and sample counts are handled by bounded rendering. A retry
@@ -223,17 +231,12 @@ struct ExportAttemptEffect {
     // isso no máximo kExportAttemptBusyRetries vezes), em vez de desistir.
     if (kind == ExportRetryKind::GpuTime) return attempt | kExportAttemptWait;
     if (attempt >= kExportAttemptMax) return 0;
-    const ExportAttemptEffect now = export_attempt_effect(attempt, r);
-    for (u32 next = attempt + 1; next <= kExportAttemptMax; ++next) {
-        const ExportAttemptEffect candidate = export_attempt_effect(next, r);
-        bool repeated = false;
-        for (u32 previous = 0; previous <= attempt && !repeated; ++previous)
-            repeated = candidate.same_as(export_attempt_effect(previous, r));
-        if (repeated) continue;
-        if (kind == ExportRetryKind::Encoder) return next;
-        if ((kind == ExportRetryKind::Stall || kind == ExportRetryKind::Memory)
-            && candidate.softwareDecode && !now.softwareDecode) return next;
-    }
+    const ExportAttemptPlan now = export_attempt_plan(attempt);
+    if (kind == ExportRetryKind::Decode || kind == ExportRetryKind::Memory)
+        return now.softwareDecode ? 0u : kExportCompatibleDecodeAttempt;
+    if (kind == ExportRetryKind::Encoder && attempt == 0) return 1;
+    if ((kind == ExportRetryKind::Encoder || kind == ExportRetryKind::Stall) && !now.prefer_software_encoder())
+        return attempt == kExportCompatibleDecodeAttempt ? kExportSoftwareAfterDecodeAttempt : 2u;
     return 0;
 }
 
@@ -355,8 +358,7 @@ struct ExportAttemptHistory {
         return next;
     if (kind == ExportRetryKind::Encoder || kind == ExportRetryKind::Stall) {
         const auto software = [](u32 a) noexcept {
-            const ExportAttemptPlan p = export_attempt_plan(a);
-            return p.safeMode >= 2 && p.softwareDecode;
+            return export_attempt_plan(a).prefer_software_encoder();
         };
         bool tried = false;
         for (u32 i = 0; i < h.count; ++i) tried |= software(h.items[i].attempt);

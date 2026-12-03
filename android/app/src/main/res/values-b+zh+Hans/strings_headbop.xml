@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_headbop">头部</string>
+    <string name="fx_desc_headbop">照片上的人或视频将头部和身体拍下来</string>
+    <string name="headbop_note">分析这个人绘制可见的关节。尸体用伸直的手臂和栽种的脚跟着打。</string>
+    <string name="headbop_analyze">分析</string>
+    <string name="headbop_reanalyze">重新分析</string>
+    <string name="headbop_analyzing">分析一个人和拍子...</string>
+    <string name="headbop_cancel">取消</string>
+    <string name="headbop_people_found">发现%1$d人</string>
+    <string name="headbop_no_person">没有一个人: 整个框 bobs</string>
+    <string name="headbop_not_analyzed">尚未分析</string>
+    <string name="headbop_failed">无法分析</string>
+    <string name="headbop_bpm_value">%1$d BPM</string>
+    <string name="headbop_tap">挂载</string>
+    <string name="headbop_bake">转换为关键帧</string>
+    <string name="headbop_free_for_now">暂时免费</string>
+    <string name="effect_future_paid_notice">你正在使用一个效果将获得报酬。尽情享受吧!</string>
+</resources>

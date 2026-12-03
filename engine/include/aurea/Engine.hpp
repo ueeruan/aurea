@@ -2316,6 +2316,10 @@ public:
     bool query_scene3d_ao(f32* out3) noexcept;
     /// {ligada (0/1), densidade, raios, r, g, b}.
     bool query_scene3d_fog(f32* out6) noexcept;
+    /// VFX 3D: 0 sombra de contato, 1 modo neblina baixa, 2 altura de queda
+    /// da neblina (m), 3 altura da base acima do centro da composição (m).
+    bool set_scene3d_vfx_setting(u32 parameter, f32 value) noexcept;
+    bool query_scene3d_vfx(f32* out4) noexcept;
 
     /// Ambiente POR OBJETO (v22): um modelo 3D escolhe entre o ambiente do
     /// projeto (0) e o dele (1), com HDRI, intensidade, giro e exposição
@@ -2968,6 +2972,8 @@ public:
     /// `out` = [path samples m, keys k, m × (x, y), k × (frame from the first,
     /// x, y)] in the parent space. With apply, the keys replace the position
     /// keys of the interval (one undo step, or the caller's open group).
+    /// For cameras the gesture and overlay use composition coordinates, and
+    /// options[6] controls the orbit amplitude rather than path orientation.
     /// Returns the floats written (or, without `out`, the keys written).
     static constexpr u32 kMotionSculptOptions = 12;
     u32 motion_sculpt(u64 layerId, const f64* samples, u32 count, const f64* options, u32 optionCount, f32* out,
@@ -2979,6 +2985,8 @@ public:
     /// many re-recorded parts sit over it.
     u32 motion_sculpt_take(u64 layerId, f64* options, u32 optionCount, f64* samples, u32 capacity,
                            u32* parts = nullptr) noexcept;
+    bool set_camera_target(u64 cameraLayer, u64 targetLayer) noexcept;
+    u64 camera_target(u64 cameraLayer) noexcept;
 
     /// Área de trabalho [in, out) em quadros da composição. in < 0 ou
     /// out <= in apaga (volta a composição inteira). Um passo de desfazer.
@@ -3096,7 +3104,10 @@ public:
     /// `imagePath`: a imagem num arquivo que o motor lê. Um passo de desfazer.
     [[nodiscard]] Result<u64> layer_to_image3d(u64 layerId, const std::string& imagePath, const std::string& name) noexcept;
     /// Troca a receita (cor/imagem por parte). A malha é gerada de novo; desfazível.
-    Status set_shape3d(u64 layerId, const scene3d::Shape3DSpec& spec) noexcept;
+    Status set_shape3d(u64 layerId, const scene3d::Shape3DSpec& spec, bool requirePbrMaps = false) noexcept;
+    /// Map patches: nullptr keeps an existing slot, empty string clears it.
+    Status set_shape3d_pbr(u64 layerId, const char* const* maps, u32 mapCount,
+                          const f32* options, u32 optionCount) noexcept;
     /// Receita da forma 3D da camada (falso = não é forma 3D).
     bool query_shape3d(u64 layerId, scene3d::Shape3DSpec& out) noexcept;
     /// Cor (`rgba` sRGB; nulo = mantém) e/ou imagem (`image` = arquivo; "" tira;

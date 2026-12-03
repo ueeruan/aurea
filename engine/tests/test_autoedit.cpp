@@ -77,6 +77,37 @@ AUREA_TEST(AutoEdit, PauseCutsFollowIntensityTable) {
     AUREA_CHECK(aed::pause_rule(aed::Intensity::Light).after == 0.16 && aed::pause_rule(aed::Intensity::Strong).before == 0.05);
 }
 
+AUREA_TEST(AutoEdit, MultilingualAudioCutsPreserveSpeechAndPunctuation) {
+    using aed::Language;
+    AUREA_CHECK(aed::language_of("pt-BR") == Language::Pt);
+    AUREA_CHECK(aed::language_of("en-US") == Language::En);
+    AUREA_CHECK(aed::language_of("es") == Language::Es);
+    for (const char* lang : {"hi", "id", "zh", "auto"})
+        AUREA_CHECK(aed::language_of(lang) == Language::Other);
+
+    const std::vector<aed::Word> words = {
+        {"Pagi", 0.4, 0.7}, {"pagi", 0.75, 1.1}, {"kita", 1.8, 2.1}, {"kerja.", 2.2, 2.6},
+    };
+    aed::Options options;
+    options.language = aed::language_of("id");
+    const auto plan = aed::plan_cuts(words, 3.0, options);
+    const bool silence = std::any_of(plan.cuts.begin(), plan.cuts.end(), [](const aed::Cut& cut) {
+        return cut.reason == aed::CutReason::Silence && cut.range.start > 1.1 && cut.range.end < 1.8;
+    });
+    AUREA_CHECK(silence);
+    AUREA_CHECK(std::all_of(plan.wordMarks.begin(), plan.wordMarks.end(), [](aed::CutReason reason) {
+        return reason == aed::CutReason::None;
+    }));
+
+    const auto sentences = aed::split_sentences({
+        {"नमस्ते।", 0.1, 0.4}, {"你好。", 0.5, 0.8}, {"再见！", 0.9, 1.2},
+    });
+    AUREA_CHECK_EQ(sentences.size(), 3u);
+    AUREA_CHECK(std::all_of(sentences.begin(), sentences.end(), [](const aed::Sentence& sentence) {
+        return sentence.complete && sentence.count == 1;
+    }));
+}
+
 // --- §3.4 Tomadas repetidas ---------------------------------------------------
 AUREA_TEST(AutoEdit, RetakeKeepsTheLastTake) {
     std::vector<aed::Word> w;
@@ -539,9 +570,11 @@ std::vector<aed::Word> talk_transcript() {
     return w;
 }
 
-std::string request_json(const std::vector<aed::Word>& words, const std::string& music) {
+std::string request_json(const std::vector<aed::Word>& words, const std::string& music, bool localized) {
     json::Writer w;
     w.begin_object().key("captionPreset").value("classic").key("openInEditMode").value(true);
+    if (localized) w.key("labels").begin_object().key("edit").value("自动剪辑")
+        .key("voice").value("人声").key("sound").value("音效").end_object();
     w.key("options").begin_object().key("intensity").value(1).key("recording").value(0)
      .key("language").value("pt").end_object();
     w.key("words").begin_array();
@@ -588,7 +621,7 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
     vc.width = 180; vc.height = 320; vc.fps = 30.0;
     vc.frameCount = static_cast<u32>(seconds * 30.0);
 
-    auto run = [&](EditRun& out, bool undoAfter) {
+    auto run = [&](EditRun& out, bool undoAfter, bool localized) {
         TalkFactory factory(vc, speech);
         Engine engine;
         EngineConfig cfg;
@@ -604,7 +637,7 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
         Composition* comp = engine.project()->timeline().composition(engine.project()->timeline().current());
         const Layer before = *comp->layer(LayerId::unpack(*id));
         out.before = before.end.value - before.start.value;
-        out.report = engine.auto_edit(*id, request_json(words, music));
+        out.report = engine.auto_edit(*id, request_json(words, music, localized));
         AUREA_CHECK(json::parse(out.report, out.value));
         AUREA_CHECK(flag(field(out.value, "ok"), false));
         const auto* preset = field(out.value, "captionPreset");
@@ -615,7 +648,8 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
         const Layer* group = nullptr;
         for (u32 i = 0; i < comp->order().size(); ++i) {
             const Layer* l = comp->layer(comp->order().at(i));
-            if (l && l->kind == LayerKind::Composition && l->name.find("edi\xC3\xA7\xC3\xA3o autom\xC3\xA1tica") != std::string::npos) group = l;
+            const char* editLabel = localized ? "自动剪辑" : "edi\xC3\xA7\xC3\xA3o autom\xC3\xA1tica";
+            if (l && l->kind == LayerKind::Composition && l->name.find(editLabel) != std::string::npos) group = l;
         }
         AUREA_CHECK(group != nullptr);
         const Layer* orig = comp->layer(LayerId::unpack(*id));
@@ -641,14 +675,14 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
                 AUREA_CHECK(l->muted);
                 AUREA_CHECK(l->magneticTrack && l->trackId != 0);
             }
-            if (l->kind == LayerKind::Audio && l->name.rfind("Som: ", 0) == 0) ++sfx;
+            if (l->kind == LayerKind::Audio && l->name.rfind(localized ? "音效: " : "Som: ", 0) == 0) ++sfx;
             if (l->kind == LayerKind::Audio && l->name == "Trilha teste") {
                 ++musicLayers;
                 AUREA_CHECK(near(20.0 * std::log10(l->gain), -15.0, 0.01));
                 const Track* vt = l->tracks.find(TrackProperty::AudioVolume);
                 AUREA_CHECK(vt && vt->keys.size() >= 4);   // ducking
             }
-            if (l->kind == LayerKind::Audio && l->name.find("(voz") != std::string::npos) {
+            if (l->kind == LayerKind::Audio && l->name.find(localized ? "(人声" : "(voz") != std::string::npos) {
                 ++voices;
                 AUREA_CHECK(!l->effects.empty());   // passa-alta 70 Hz
             }
@@ -684,8 +718,8 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
         }
     };
     EditRun first, second;
-    run(first, true);
-    run(second, false);
+    run(first, true, false);
+    run(second, false, true);
     // Mesmo vídeo → mesma edição.
     AUREA_CHECK_EQ(first.after, second.after);
     AUREA_CHECK(num(field(first.value, "cuts"), -1) == num(field(second.value, "cuts"), -2));

@@ -5,7 +5,7 @@
     <string name="om_txm_align_left_cd">Rata kiri — ketuk untuk ke tengah</string>
     <string name="om_txm_align_center_cd">Rata tengah — ketuk untuk rata kanan</string>
     <string name="om_txm_align_right_cd">Rata kanan — ketuk untuk rata kiri</string>
-    <string name="om_txm_font_cd">Font: %1$s</string>
+    <string name="om_txm_font_cd">Fon: %1$s</string>
     <string name="om_txm_size_cd">Ukuran: %1$d</string>
     <string name="om_txm_color_cd">Warna teks</string>
     <string name="om_txm_done">Selesai</string>
@@ -15,11 +15,11 @@
     <string name="om_fb_title_all">Semua font</string>
     <string name="om_fb_title_filtered">Font (difilter)</string>
     <string name="om_fb_title_of">Font · %1$s</string>
-    <string name="om_fb_cat_sans">Sans serif</string>
+    <string name="om_fb_cat_sans">Tanpa serif</string>
     <string name="om_fb_cat_serif">Serif</string>
-    <string name="om_fb_cat_display">Display</string>
+    <string name="om_fb_cat_display">Dekoratif</string>
     <string name="om_fb_cat_handwriting">Tulisan tangan</string>
-    <string name="om_fb_cat_mono">Monospace</string>
+    <string name="om_fb_cat_mono">Monospasi</string>
     <string name="om_fb_cat_favorite">Favorit</string>
     <string name="om_fb_cat_imported">Diimpor</string>
     <string name="om_fb_sort">Urutkan</string>
@@ -83,7 +83,7 @@
     <string name="om_shp_from_edge">Ubah dari tepi</string>
     <string name="om_anim_duplicate">Duplikat animator</string>
     <string name="om_anim_list_cd">Animator teks</string>
-    <string name="om_anim_item_cd">Animator %1$d: %2$s</string>
+    <string name="om_anim_item_cd">Penganimasi %1$d: %2$s</string>
     <string name="om_anim_collapse_cd">Ciutkan animator</string>
     <string name="om_pts_3d_plane">Layer 3D · titik bergerak di bidangnya</string>
     <string name="om_pts_3d_edge">Layer menyamping terhadap kamera. Putar tampilan untuk memindahkan titik.</string>

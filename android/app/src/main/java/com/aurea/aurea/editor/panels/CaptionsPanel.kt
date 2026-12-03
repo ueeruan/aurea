@@ -7,8 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,11 +14,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,11 +52,13 @@ import com.aurea.aurea.captions.CaptionsState
 import com.aurea.aurea.captions.SpeechLanguages
 import com.aurea.aurea.captions.WhisperQuality
 import com.aurea.aurea.ui.ds.AureaToggle
+import com.aurea.aurea.ui.i18n.AppText
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.tocavel
+import java.util.Locale
 
 @Composable
 internal fun CaptionsPanel(env: PanelEnv) {
@@ -179,7 +183,6 @@ internal fun CaptionJobStatus(cap: CaptionsState) {
 private fun CaptionCreateTab(cap: CaptionsState) {
     val s = cap.settings
     val idle = cap.busy == null
-    var languages by remember { mutableStateOf(false) }
     var translateEnglish by remember { mutableStateOf(false) }
     val srt = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { cap.importSrt(it) } }
     fun set(f: (CaptionSettings) -> CaptionSettings) = cap.update(custom = false, f = f)
@@ -188,13 +191,7 @@ private fun CaptionCreateTab(cap: CaptionsState) {
         item(key = "transcrever") {
             Column {
                 CapSection(stringResource(R.string.cap053_transcribe_title))
-                val auto = stringResource(R.string.cap025_lang_auto)
-                val langName = cap.speechLanguage?.let(SpeechLanguages::endonym) ?: auto
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.panel_idioma_fala), Modifier.weight(1f), style = AureaType.BodySmall)
-                    CapChip("$langName  ▾", on = languages, enabled = idle, description = stringResource(R.string.panel_idioma_fala)) { languages = !languages }
-                }
-                if (languages) LanguageChips(cap) { languages = false }
+                CaptionSpeechLanguagePicker(cap.speechLanguage, idle, onPick = cap::chooseLanguage)
                 CapToggle(stringResource(R.string.beta_translate_english), translateEnglish) { translateEnglish = it }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CapAction(
@@ -244,22 +241,73 @@ private fun CaptionCreateTab(cap: CaptionsState) {
     }
 }
 
-/**
- * Idioma da fala (os sete do app mais os comuns; nome no próprio idioma).
- */
 @Composable
-private fun LanguageChips(cap: CaptionsState, onPicked: () -> Unit) {
+internal fun CaptionSpeechLanguagePicker(
+    language: String?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    label: String = stringResource(R.string.panel_idioma_fala),
+    onPick: (String?) -> Unit,
+) {
     val context = LocalContext.current
-    val idle = cap.busy == null
-    val codes = listOf<String?>(null) + SpeechLanguages.codes
+    val locale = AppText.resources(context).configuration.locales[0] ?: Locale.getDefault()
+    val focusManager = LocalFocusManager.current
     val auto = stringResource(R.string.cap025_lang_auto)
-    val spoken = remember(context) { SpeechLanguages.codes.associateWith { SpeechLanguages.spoken(context, it) } }
-    CapWrapChips(
-        options = codes.map { it?.let(SpeechLanguages::endonym) ?: auto },
-        selected = codes.indexOf(cap.speechLanguage),
-        descriptions = codes.map { code -> code?.let { spoken[it] } ?: auto },
-        enabled = { idle },
-    ) { cap.chooseLanguage(codes[it]); onPicked() }
+    val name = language?.let(SpeechLanguages::endonym) ?: auto
+    var expanded by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = AureaType.BodySmall)
+            val current = language?.let { SpeechLanguages.spoken(locale, it) } ?: auto
+            CapChip("$name  ▾", on = expanded, enabled = enabled, description = "$label. $current") {
+                if (expanded) focusManager.clearFocus()
+                query = ""
+                expanded = !expanded
+            }
+        }
+        if (expanded && enabled) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.common_search)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val spoken = remember(locale) { SpeechLanguages.codes.associateWith { SpeechLanguages.spoken(locale, it) } }
+            val codes = remember(query, spoken, auto) {
+                val search = SpeechLanguages.searchKey(query)
+                (listOf<String?>(null) + SpeechLanguages.codes).filter { code ->
+                    search.isEmpty() || (code ?: "auto") == search ||
+                        SpeechLanguages.searchKey(code?.let { spoken[it] } ?: auto).contains(search)
+                }
+            }
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 232.dp),
+                contentPadding = PaddingValues(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(codes, key = { it ?: "auto" }) { code ->
+                    val selected = language == code
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) AureaColors.AccentDim else AureaColors.Chip)
+                        .tocavel(role = Role.RadioButton) {
+                            onPick(code)
+                            expanded = false
+                            focusManager.clearFocus()
+                        }
+                        .semantics {
+                            this.selected = selected
+                            contentDescription = code?.let { spoken[it] } ?: auto
+                        }
+                        .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(code?.let(SpeechLanguages::endonym) ?: auto, style = AureaType.BodySmall,
+                            color = if (selected) AureaColors.Accent else AureaColors.Text)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** O modelo do aparelho (usado sem internet ou sem conta): qualidade e download. */
@@ -329,24 +377,6 @@ internal fun CapChips(
 }
 
 /** Como [CapChips], mas quebra em linhas: a lista de idiomas inteira à vista. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun CapWrapChips(
-    options: List<String>,
-    selected: Int,
-    descriptions: List<String>? = null,
-    enabled: (Int) -> Boolean = { true },
-    onPick: (Int) -> Unit,
-) {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        options.forEachIndexed { i, o -> CapChip(o, i == selected, enabled(i), descriptions?.getOrNull(i)) { onPick(i) } }
-    }
-}
-
 /** Escolha única: o leitor de tela ouve o nome, "selecionado" e se está desligada. */
 @Composable
 internal fun CapChip(label: String, on: Boolean, enabled: Boolean = true, description: String? = null, onClick: () -> Unit) {

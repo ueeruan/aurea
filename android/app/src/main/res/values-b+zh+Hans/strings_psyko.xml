@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="psyko_color_cycles">颜色循环</string>
+    <string name="psyko_source_detail">图像细节</string>
+    <string name="psyko_blobs_desc">重新颜色显示带有有机浮质和颜色且随时间变化的图像。</string>
+    <string name="psyko_stripes_desc">以方向条和颜色重新显示图像, 并随时间变化。</string>
+</resources>

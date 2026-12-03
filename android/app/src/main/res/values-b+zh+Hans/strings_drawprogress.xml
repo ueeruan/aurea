@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_drawing_progress">绘图进度</string>
+    <string name="drawing_progress_desc">绘制您通过中风绘制的绘图:在矢量上,每个外观都沿着自己的路径,一个接一个地或全部地沿自己的路径生长,随着外观的关闭,填充内容就会出现。对于图像来说,它揭示在光纸前的一幅漆黑的墨水中。</string>
+    <string name="fxl_draw_order">顺序</string>
+    <string name="fxo_simultaneous">同步</string>
+    <string name="fxl_tip_softness">提示软性</string>
+    <string name="drawprog_reverse">反向</string>
+    <string name="drawprog_animate">动画中风</string>
+</resources>

@@ -55,7 +55,7 @@
     <string name="fxl_roll_z">Guling (Z)</string>
     <string name="fxl_field_of_view_fov">Bidang pandang (FOV)</string>
     <string name="fxl_input_projection">Proyeksi masuk</string>
-    <string name="fxo_equirectangular">Equirectangular</string>
+    <string name="fxo_equirectangular">Ekuirektangular</string>
     <string name="fxo_cube_map_3x2">Kubus 3x2</string>
     <string name="fxo_fisheye_180">Mata ikan 180°</string>
     <string name="fxl_output_projection">Proyeksi keluar</string>
@@ -103,7 +103,7 @@
     <string name="fxl_environment_layer">Layer lingkungan</string>
     <string name="fxl_mapping">Pemetaan</string>
     <string name="fxo_spherical">Bola</string>
-    <string name="fxo_probe">Probe</string>
+    <string name="fxo_probe">Probe pencahayaan</string>
     <string name="fxo_vertical_cross">Silang vertikal</string>
     <string name="fxl_filter_environment">Saring lingkungan</string>
     <string name="aefx_name_distortion">Distorsi</string>
@@ -114,7 +114,7 @@
     <string name="fxo_saturation_2">Saturasi 2</string>
     <string name="fxo_tube">Tabung</string>
     <string name="fxo_fuzz">Fuzz</string>
-    <string name="fxl_drive">Drive</string>
+    <string name="fxl_drive">Penguatan masukan</string>
     <string name="fxl_volume">Volume</string>
     <string name="fxl_resolution_bits">Resolusi (bit)</string>
     <string name="fxl_downsample_x">Turunkan sampel (x)</string>

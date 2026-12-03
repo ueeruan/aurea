@@ -8,7 +8,7 @@
 #  que da para conferir sem o Xcode:
 #
 #   1. a ESTRUTURA fecha (chaves balanceadas, todo `isa` conhecido);
-#   2. todo PBXBuildFile aponta para um PBXFileReference que EXISTE;
+#   2. todo PBXBuildFile aponta para um arquivo, grupo de variantes ou produto SPM;
 #   3. todo fileRef de arquivo (sourceTree "<group>") resolve para um arquivo
 #      QUE EXISTE NO DISCO, no caminho esperado;
 #   4. todo UUID referenciado foi DEFINIDO em algum lugar;
@@ -108,7 +108,8 @@ def main():
                  "PBXNativeTarget", "PBXProject", "PBXResourcesBuildPhase",
                  "PBXShellScriptBuildPhase", "PBXSourcesBuildPhase", "XCBuildConfiguration",
                  "XCConfigurationList", "PBXContainerItemProxy", "PBXTargetDependency",
-                 "XCRemoteSwiftPackageReference", "XCSwiftPackageProductDependency"}
+                 "XCRemoteSwiftPackageReference", "XCSwiftPackageProductDependency",
+                 "PBXVariantGroup"}
     for isa in set(re.findall(r"isa = (\w+);", text)):
         if isa not in known_isa:
             fail("isa desconhecido: " + isa)
@@ -131,18 +132,33 @@ def main():
         file_refs[uid] = (path.group(1).strip().strip('"') if path else None,
                           tree.group(1).strip().strip('"') if tree else None)
 
-    # O grupo de cada UUID: onde o caminho do fileRef resolve.
-    group_of = {}
-    for _uid, (_comment, body) in objects.items():
-        if "isa = PBXGroup" not in body:
+    group_parent = {}
+    group_paths = {}
+    variants = {}
+    for uid, (_comment, body) in objects.items():
+        is_variant = "isa = PBXVariantGroup;" in body
+        if not is_variant and "isa = PBXGroup;" not in body:
             continue
-        group_path = re.search(r"\n\t\t\tpath = ([^;]+);", body)
-        folder = group_path.group(1).strip().strip('"') if group_path else ""
+        group_path = re.search(r"\bpath = ([^;]+);", body)
+        group_paths[uid] = group_path.group(1).strip().strip('"') if group_path else ""
         children = re.search(r"children = \((.*?)\);", body, flags=re.S)
-        if not children:
-            continue
-        for child in re.findall(r"([0-9A-F]{24})", children.group(1)):
-            group_of[child] = folder
+        child_refs = re.findall(r"\b([0-9A-F]{24})\b", children.group(1)) if children else []
+        if is_variant:
+            variants[uid] = child_refs
+        for child in child_refs:
+            group_parent[child] = uid
+
+    def group_folder(uid):
+        folders = []
+        visited = set()
+        while uid in group_parent:
+            uid = group_parent[uid]
+            if uid in visited:
+                fail("ciclo entre grupos no pbxproj: " + uid)
+                return None
+            visited.add(uid)
+            folders.append(group_paths[uid])
+        return os.path.join(IOS, *reversed(folders))
 
     checked = 0
     sdk_provided = 0
@@ -156,22 +172,30 @@ def main():
                 continue
             fail("PBXBuildFile sem fileRef: " + comment)
             continue
-        if ref.group(1) not in file_refs:
-            fail("PBXBuildFile %s aponta para fileRef inexistente %s" % (comment, ref.group(1)))
+        ref_id = ref.group(1)
+        resolved_refs = variants.get(ref_id, [ref_id])
+        if not resolved_refs:
+            fail("PBXVariantGroup sem arquivos localizados: " + comment)
             continue
-        path, tree = file_refs[ref.group(1)]
-        if tree == "SDKROOT":
-            sdk_provided += 1
-            continue
-        if path is None:
-            fail("fileRef sem path: " + comment)
-            continue
-        folder = group_of.get(ref.group(1), "")
-        candidate = os.path.join(IOS, folder, path) if folder else os.path.join(IOS, path)
-        checked += 1
-        if not os.path.exists(candidate):
-            fail("arquivo referenciado nao existe no disco: %s (%s)"
-                 % (path, os.path.relpath(candidate, IOS)))
+        for child in resolved_refs:
+            if child not in file_refs:
+                fail("PBXBuildFile %s aponta para fileRef inexistente %s" % (comment, child))
+                continue
+            path, tree = file_refs[child]
+            if tree == "SDKROOT":
+                sdk_provided += 1
+                continue
+            if path is None:
+                fail("fileRef sem path: " + comment)
+                continue
+            folder = group_folder(child)
+            if folder is None:
+                continue
+            candidate = os.path.join(folder, path)
+            checked += 1
+            if not os.path.exists(candidate):
+                fail("arquivo referenciado nao existe no disco: %s (%s)"
+                     % (path, os.path.relpath(candidate, IOS)))
 
     # --- 5. o alvo esta em targets --------------------------------------------
     target_match = re.search(r"([0-9A-F]{24}) /\* Aurea \*/\s*=\s*\{\s*isa = PBXNativeTarget", text)

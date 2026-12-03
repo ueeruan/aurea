@@ -2764,7 +2764,10 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
             LayerSlot.Edit -> edit?.label ?: R.string.sh_dock_edit_shape
             LayerSlot.Presets -> R.string.sh_dock_presets
             LayerSlot.Effects -> R.string.sh_dock_effects
+            LayerSlot.CutTransition -> R.string.cut_library_edit_transition
             LayerSlot.Mask -> R.string.sh_dock_mask
+            LayerSlot.MotionSculpt -> R.string.sculpt_title
+            LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
         }
         val glyph = when (slot) {
             LayerSlot.ColorFill -> CupertinoGlyph.Paintbrush
@@ -2774,7 +2777,9 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
             LayerSlot.Edit -> edit?.glyph ?: CupertinoGlyph.Pencil
             LayerSlot.Presets -> CupertinoGlyph.WandStars
             LayerSlot.Effects -> CupertinoGlyph.Sparkles
+            LayerSlot.CutTransition -> CupertinoGlyph.ArrowLeftRightSquare
             LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
+            LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
         }
         if (slot == LayerSlot.Edit && edit == null) return@forEach
         out += MenuEntry.Item(stringResource(label), glyph = glyph) {
@@ -2809,7 +2814,9 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
                     if (kinds.any { lib.entries(it).isNotEmpty() }) pcOpenPanel(store, ui, com.aurea.aurea.editor.panels.EditorPanel.Presets) else LayerPresetsEmpty.showing = true
                 }
                 LayerSlot.Effects -> open(com.aurea.aurea.editor.panels.EditorPanel.Effects)
+                LayerSlot.CutTransition -> ui.editingCutTransition = id
                 LayerSlot.Mask -> open(com.aurea.aurea.editor.panels.EditorPanel.Mask)
+                LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> open(com.aurea.aurea.editor.panels.EditorPanel.MotionSculpt)
             }
         }
     }

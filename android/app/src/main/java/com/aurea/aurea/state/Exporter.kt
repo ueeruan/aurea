@@ -484,7 +484,11 @@ class Exporter internal constructor(
         val nativeCrash = died && withContext(Dispatchers.IO) { ExitDiagnostics.lastExportDeathWasNativeCrash(app) }
         // O checkpoint é procurado SEMPRE no Automático, não só quando a morte foi
         // vista: o motor só o devolve se for deste projeto com estas opções.
-        val found = if (auto) withContext(Dispatchers.IO) { resumeCandidate(options, mbps) } else null
+        val requestedRateMode = withContext(Dispatchers.IO) { rateModeFor(options.hevc) }
+        val foundExport = if (auto) withContext(Dispatchers.IO) {
+            resumeCandidate(options, mbps, requestedRateMode)
+        } else null
+        val found = foundExport?.first
         val crashedRung = if (nativeCrash) (found?.safeMode ?: 0).coerceIn(0, AureaEngine.EXPORT_ATTEMPT_MAX) else -1
         val afterCrash = if (crashedRung >= 0) AureaEngine.nativeExportNextAttempt(crashedRung, ENCODE_FAILED, ExportProgress.FAILURE_ENCODER,
             false, false, options.shortSide, options.fps, options.hevc, options.aiUpscale > 0) else 0
@@ -527,8 +531,9 @@ class Exporter internal constructor(
                 // inclusive a que continua um checkpoint. Motor sem o símbolo = cheio.
                 runCatching { engine.setExportMemoryStep(memoryStep) }
                     .onFailure { android.util.Log.w("AureaExport", "Export memory step unavailable: ${it.javaClass.simpleName}") }
+                val rateMode = if (level == checkpoint?.safeMode) foundExport?.second ?: requestedRateMode else requestedRateMode
                 engine.startExport(file.absolutePath, options.shortSide, options.fps, if (options.hevc) 1 else 0, mbps, options.aiUpscale,
-                    options.trimToContent, options.quality.coerceIn(0, QUALITY_MAX), rateModeFor(options.hevc && level == 0), level)
+                    options.trimToContent, options.quality.coerceIn(0, QUALITY_MAX), rateMode, level)
             }
             if (suggested == 0) {
                 // 0.5.3: terminou com o arquivo pronto — o próximo volta ao orçamento cheio.
@@ -598,19 +603,19 @@ class Exporter internal constructor(
 
     /**
      * O checkpoint que o motor guardou para este pedido (o processo morreu no
-     * meio do export anterior). A taxa (CBR/VBR) faz parte do pedido e depende
-     * do degrau (VBR no HEVC só no degrau 0, [rateModeFor]): a consulta vale
-     * para os dois e aceita só o que bate com o degrau que gravou.
+     * meio do export anterior). Retentativas usam o controle de taxa do codec
+     * pedido. Checkpoints HEVC antigos podem ter usado a preferência do AVC.
      */
-    private fun resumeCandidate(options: ExportOptions, mbps: Int): ExportResumeCandidate? = runCatching {
+    private fun resumeCandidate(options: ExportOptions, mbps: Int, rateMode: Int): Pair<ExportResumeCandidate, Int>? = runCatching {
         val codec = if (options.hevc) 1 else 0
         val quality = options.quality.coerceIn(0, QUALITY_MAX)
         fun probe(rateMode: Int) = engine.exportResumeCandidate(options.shortSide, options.fps, codec, mbps, options.aiUpscale,
             options.trimToContent, quality, rateMode)
-        val first = probe(rateModeFor(options.hevc))
-        if (first != null && (first.safeMode == 0 || !options.hevc)) return@runCatching first
+        probe(rateMode)?.let { return@runCatching it to rateMode }
         if (!options.hevc) return@runCatching null
-        probe(rateModeFor(false))?.takeIf { it.safeMode > 0 }
+        val legacyRateMode = rateModeFor(false)
+        if (legacyRateMode == rateMode) return@runCatching null
+        probe(legacyRateMode)?.takeIf { it.safeMode > 0 }?.let { it to legacyRateMode }
     }.getOrNull()
 
     /** O teto de fps do degrau, quando fica abaixo do pedido (0 = não limita). */

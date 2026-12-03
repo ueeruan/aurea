@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="text_animator_pro_name">文本动画器 Pro</string>
+    <string name="text_animator_pro_add">添加文本动画器 Pro</string>
+    <string name="text_animator_pro_import">将 After Effects 预设 (.ffx) 导入 Pro</string>
+</resources>

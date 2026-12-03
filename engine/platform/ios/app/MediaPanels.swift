@@ -875,34 +875,50 @@ enum WhisperQuality: Int, CaseIterable, Identifiable {
     static func save(_ quality: WhisperQuality) { UserDefaults.standard.set(quality.rawValue, forKey: key) }
 }
 
-/// Idiomas da fala (0.2.5): os sete do app mais os comuns que o Whisper
-/// reconhece bem. Código do Whisper; nome no próprio idioma. Mesma lista no Android.
+/// Idiomas dos modelos Whisper multilíngues Tiny, Base e Small, com os mesmos identificadores do Android.
 enum CaptionLanguages {
-    static let codes = ["pt", "en", "es", "ru", "hi", "ar", "id", "fr", "de", "it", "ja", "ko", "zh", "tr"]
+    static let codes = [
+        "pt", "en", "es", "ru", "hi", "ar", "id", "fr", "de", "it", "ja", "ko", "zh", "tr",
+        "af", "am", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "cs", "cy", "da", "el", "et", "eu",
+        "fa", "fi", "fo", "gl", "gu", "ha", "haw", "he", "hr", "ht", "hu", "hy", "is", "jw", "ka", "kk", "km", "kn",
+        "la", "lb", "ln", "lo", "lt", "lv", "mg", "mi", "mk", "ml", "mn", "mr", "ms", "mt", "my", "ne", "nl", "nn",
+        "no", "oc", "pa", "pl", "ps", "ro", "sa", "sd", "si", "sk", "sl", "sn", "so", "sq", "sr", "su", "sv", "sw",
+        "ta", "te", "tg", "th", "tk", "tl", "tt", "uk", "ur", "uz", "vi", "yi", "yo",
+    ]
     private static let names = ["pt": "Português", "en": "English", "es": "Español", "ru": "Русский", "hi": "हिन्दी",
                                 "ar": "العربية", "id": "Bahasa Indonesia", "fr": "Français", "de": "Deutsch", "it": "Italiano",
                                 "ja": "日本語", "ko": "한국어", "zh": "中文", "tr": "Türkçe"]
-    static func endonym(_ code: String) -> String { names[code] ?? code }
+    private static let localeAliases = ["fil": "tl", "in": "id", "iw": "he", "ji": "yi", "jv": "jw", "nb": "no"]
+    private static func localeCode(_ code: String) -> String { code == "jw" ? "jv" : code }
+
+    static func canonicalCode(_ tag: String) -> String? {
+        guard let language = tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first?.lowercased() else { return nil }
+        let code = localeAliases[language] ?? language
+        return codes.contains(code) ? code : nil
+    }
+
+    static func endonym(_ code: String) -> String {
+        if let name = names[code] { return name }
+        let language = localeCode(code)
+        let locale = Locale(identifier: language)
+        guard let name = locale.localizedString(forLanguageCode: language) else { return code }
+        return String(name.prefix(1)).uppercased(with: locale) + String(name.dropFirst())
+    }
     /// Para o VoiceOver: o nome no idioma do app junto do nativo ("Japonês (日本語)").
     static func spoken(_ code: String) -> String {
         let app = AureaText.language.resolved.rawValue
-        guard let local = Locale(identifier: app).localizedString(forLanguageCode: code), local != endonym(code) else { return endonym(code) }
+        guard let local = Locale(identifier: app).localizedString(forLanguageCode: localeCode(code)), local != endonym(code) else { return endonym(code) }
         return "\(local.prefix(1).uppercased())\(local.dropFirst()) (\(endonym(code)))"
     }
     private static let key = "aurea.captions.speechLanguage"
     /// Idioma escolhido no app ou, seguindo o sistema, o do aparelho — quando o Whisper o tem; "" = automático.
     static func preferred() -> String {
-        let chosen = AureaText.language == .system ? nil : String(AureaText.language.rawValue.prefix(2))
-        let device = Locale.preferredLanguages.first.map { tag in String(tag.prefix { $0 != "-" && $0 != "_" }) }
-        for raw in [chosen, device].compactMap({ $0 }) {
-            let code = raw == "in" ? "id" : raw
-            if codes.contains(code) { return code }
-        }
-        return ""
+        let chosen = AureaText.language == .system ? nil : canonicalCode(AureaText.language.rawValue)
+        return chosen ?? Locale.preferredLanguages.first.flatMap(canonicalCode) ?? ""
     }
     static func initial() -> String {
-        if let saved = UserDefaults.standard.string(forKey: key), saved.isEmpty || codes.contains(saved) { return saved }
-        return preferred()
+        guard let saved = UserDefaults.standard.string(forKey: key) else { return preferred() }
+        return canonicalCode(saved) ?? ""
     }
     static func save(_ code: String) { UserDefaults.standard.set(code, forKey: key) }
 }
@@ -1078,7 +1094,6 @@ struct CaptionsPanel: View {
     @State private var fontsOpen = false
     /// 0.4.1: "Mais opções" e a lista de idiomas começam fechadas.
     @State private var moreOptions = false
-    @State private var languagesOpen = false
     private var captionTrack: NativeCaptionTrack? { model.captionTracks.first { $0.layer == model.primarySelection || $0.source == model.primarySelection } }
     private var id: Int64 { captionTrack?.source ?? model.primarySelection ?? 0 }
     private var path: String { model.engine.layerMediaPath(id) }
@@ -1411,30 +1426,8 @@ struct CaptionsPanel: View {
     }
     /// 0.4.1: idioma da fala num chip só; tocar abre a lista.
     private var languageControls: some View {
-        let codes = [""] + CaptionLanguages.codes
-        let auto = AureaText.t("cap025_lang_auto")
-        let names: [String] = codes.map { $0.isEmpty ? auto : CaptionLanguages.endonym($0) }
-        let spoken: [String] = codes.map { $0.isEmpty ? auto : CaptionLanguages.spoken($0) }
-        let current = codes.firstIndex(of: language) ?? 0
-        let idle = busy == nil
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(AureaText.t("panel_idioma_fala")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                Button { languagesOpen.toggle() } label: {
-                    Text(names[current] + "  ▾").font(.aurea(size: 12))
-                        .foregroundStyle(languagesOpen ? AureaColors.accent : idle ? AureaColors.text : AureaColors.muted)
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(languagesOpen ? AureaColors.accentDim : AureaColors.chip.opacity(idle ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 8))
-                }.buttonStyle(AureaPressStyle()).disabled(!idle)
-                .accessibilityLabel(AureaText.t("panel_idioma_fala"))
-                .accessibilityValue(spoken[current])
-                .accessibilityAddTraits(languagesOpen ? .isSelected : [])
-            }.frame(minHeight: 44).padding(.top, 6)
-            if languagesOpen {
-                CaptionChips(options: names, selected: current, descriptions: spoken,
-                             enabled: { _ in idle }, wrap: true) { language = codes[$0]; languagesOpen = false }
-            }
-        }
+        CaptionSpeechLanguagePicker(language: language, enabled: busy == nil) { language = $0 }
+            .padding(.top, 6)
     }
     /// O modelo do aparelho (usado sem internet ou sem conta): qualidade e download.
     /// Qualidade que não cabe na memória livre aparece desligada, com o motivo para o VoiceOver.
@@ -2132,6 +2125,77 @@ struct CaptionCustomizeView: View {
                 }
             }
         }.frame(minHeight: 48)
+    }
+}
+
+struct CaptionSpeechLanguagePicker: View {
+    let language: String
+    let enabled: Bool
+    var label = AureaText.t("panel_idioma_fala")
+    let onPick: (String) -> Void
+    @State private var expanded = false
+    @State private var query = ""
+
+    private var auto: String { AureaText.t("cap025_lang_auto") }
+    private func name(_ code: String) -> String { code.isEmpty ? auto : CaptionLanguages.endonym(code) }
+    private func spoken(_ code: String) -> String { code.isEmpty ? auto : CaptionLanguages.spoken(code) }
+
+    private var matches: [String] {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let codes = [""] + CaptionLanguages.codes
+        guard !search.isEmpty else { return codes }
+        return codes.filter { code in
+            search.caseInsensitiveCompare(code.isEmpty ? "auto" : code) == .orderedSame ||
+                name(code).localizedStandardContains(search) || spoken(code).localizedStandardContains(search)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(label).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                Button { query = ""; expanded.toggle() } label: {
+                    Text(name(language) + "  ▾").font(.aurea(size: 12))
+                        .foregroundStyle(expanded ? AureaColors.accent : enabled ? AureaColors.text : AureaColors.muted)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(expanded ? AureaColors.accentDim : AureaColors.chip.opacity(enabled ? 1 : 0.4),
+                                    in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(AureaPressStyle()).disabled(!enabled)
+                .accessibilityLabel(label).accessibilityValue(spoken(language))
+                .accessibilityAddTraits(expanded ? .isSelected : [])
+            }.frame(minHeight: 44)
+            if expanded && enabled {
+                TextField(AureaText.t("common_search"), text: $query)
+                    .font(.aurea(size: 13)).foregroundStyle(AureaColors.text).tint(AureaColors.accent)
+                    .padding(.horizontal, 10).frame(minHeight: 44)
+                    .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                let choices = matches
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(choices, id: \.self) { code in
+                            let selected = language == code
+                            Button {
+                                onPick(code)
+                                expanded = false
+                            } label: {
+                                HStack {
+                                    Text(name(code)).font(.aurea(size: 13))
+                                    Spacer()
+                                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                                }
+                                .foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
+                                .padding(.horizontal, 10).frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(AureaPressStyle())
+                            .accessibilityLabel(spoken(code))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }.frame(height: min(CGFloat(choices.count) * 44, 232))
+            }
+        }
     }
 }
 

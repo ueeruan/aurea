@@ -224,7 +224,7 @@ struct EditorView: View {
             workspace.ignoresSafeArea(model.textModeActive ? .keyboard : [], edges: .bottom)
             if tabletTextEntry { FloatingTextEntry() }
         }
-        .fullScreenCover(isPresented: $model.showExport) { ExportView() }
+        .fullScreenCover(isPresented: $model.showExport) { ExportView(model: model) }
         // 1.0.2: Pre Render & Pre Export, o player do pré-export e o paywall da Neural (IA)
         // num modificador próprio (EditorPresentations102): na mesma cadeia o body passava
         // do limite de checagem de tipos do compilador Swift.
@@ -1148,7 +1148,7 @@ struct ContextSheet: View {
             case .layer3D:
                 PluginPanelOr("material") { Panel3DView() }
             case .exportPanel:
-                ExportView()
+                ExportView(model: model)
             case .appearance:
                 PluginPanelOr("blend") { AppearancePanel() }
             case .speed:
@@ -1933,7 +1933,7 @@ private struct AddLayerSheet: View {
                     case 5:
                         if shapes3D {
                             card("shape3d_back", glyph: CupertinoGlyph.ChevronLeft) { shapes3D = false }
-                            ForEach(0..<Shape3DState.cloud, id: \.self) { kind in
+                            ForEach(Shape3DState.surfaceKinds, id: \.self) { kind in
                                 cardBody(Shape3DState.names[kind], action: { model.addShape3D(kind: kind); close() }) {
                                     Shape3DGlyph(kind: kind).frame(width: 30, height: 30)
                                 }.accessibilityIdentifier("shape3d.add.\(kind)")
@@ -2314,13 +2314,17 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
     @State private var fullscreen = false
     private static let skeletonArea = 3
     private var isModel: Bool { model.selectedLayer?.kind == 10 }
+    private var isCamera: Bool { model.selectedLayer?.kind == UInt32(TimelineLayerType.camera.kind) }
+    private var sculptOpen: Bool { model.panel == .motionSculpt && isCamera }
     private var wide: Bool { width > height && width >= 600 }
     private var bottomHeight: CGFloat {
-        let wanted = expanded || area != 0 ? min(300, height * 0.42) : min(140, max(90, height * 0.20))
-        return min(wanted, max(44, height - 44 - 40 - dockHeight - 96))
+        let wanted = sculptOpen || expanded || area != 0 ? min(300, height * 0.42) : min(140, max(90, height * 0.20))
+        return min(wanted, max(44, height - 44 - (sculptOpen ? 0 : 40 + dockHeight) - 96))
     }
     private var dockHeight: CGFloat { max(80, dockText * 2 + 48) }
-    private var viewportsHeight: CGFloat { max(0, height - 44 - (fullscreen ? 0 : bottomHeight + dockHeight + 40)) }
+    private var viewportsHeight: CGFloat {
+        max(0, height - 44 - (fullscreen ? 0 : bottomHeight + (sculptOpen ? 0 : dockHeight + 40)))
+    }
     private func chooseArea(_ i: Int) {
         area = i
         expanded = i != 0
@@ -2330,7 +2334,14 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         VStack(spacing: 0) {
             header
             viewports.frame(height: viewportsHeight)
-            if !fullscreen {
+            if sculptOpen {
+                MotionSculptView {
+                    model.openPanel(.transform)
+                    transformPanel = true
+                }
+                .frame(height: bottomHeight)
+                .accessibilityIdentifier("scene.camera.sculpt.panel")
+            } else if !fullscreen {
                 mobileTransport
                 Scene3DStudioBottom(area: area, wide: wide, isModel: isModel, onArea: chooseArea, onAdd: { addOpen.toggle() },
                                     openMaterial: openMaterial, openLights: { lights = true }, openCurve: { curve = true },
@@ -2359,10 +2370,18 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         .sheet(isPresented: $curve, onDismiss: { if model.panel == .curve { model.openPanel(.none) } }) {
             NativeCurvePanel(showsPlayback: true).environmentObject(model).presentationDetents([.large])
         }
-        .onChange(of: model.panel) { panel in if panel == .none { materials = false; curve = false } }
+        .onChange(of: model.panel) { panel in
+            if panel == .none { materials = false; curve = false; transformPanel = false }
+        }
         .onChange(of: model.skeletonPanel) { on in if on { area = Self.skeletonArea; expanded = true } }
         .onChange(of: isModel) { now in if !now && area == Self.skeletonArea { area = 0 } }
-        .onChange(of: model.primarySelection) { _ in transformOpen = false }
+        .onChange(of: model.primarySelection) { _ in
+            transformOpen = false
+            if model.panel == .motionSculpt, !isCamera {
+                model.sculptDone()
+                model.openPanel(.none)
+            }
+        }
     }
     private func openMaterial() { addonEffect = nil; model.panel = .layer3D; materials = true }
     private func openAddon(_ type: UInt32) {
@@ -2379,7 +2398,10 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
     /// Voltar, o título, tela cheia e fechar.
     private var header: some View {
         HStack(spacing: 0) {
-            headerIcon(CupertinoGlyph.House, AureaText.t("editor_voltar_editor")) { model.exitSceneEditor() }
+            headerIcon(CupertinoGlyph.House, AureaText.t("editor_voltar_editor")) {
+                if sculptOpen { model.sculptDone(); model.openPanel(.none) }
+                model.exitSceneEditor()
+            }
                 .accessibilityIdentifier("scene.home")
             Spacer()
             Button { hierarchyOpen.toggle() } label: {
@@ -2387,8 +2409,10 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
             }.buttonStyle(.plain).accessibilityLabel(AureaText.t("s3d_area_outliner"))
                 .accessibilityValue(AureaText.t(hierarchyOpen ? "common_on" : "common_off"))
                 .accessibilityIdentifier("scene.hierarchy")
+                .disabled(sculptOpen)
             headerIcon(CupertinoGlyph.SquareArrowUp, AureaText.t("edit_export")) { model.pause(); model.openExport() }
                 .accessibilityIdentifier("scene.export")
+                .disabled(sculptOpen)
         }.padding(.horizontal, 8).frame(height: 44).foregroundStyle(AureaColors.text)
     }
     private func headerIcon(_ glyph: Character, _ label: String, _ action: @escaping () -> Void) -> some View {
@@ -2405,6 +2429,7 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
                     CupertinoGlyph.text(CupertinoGlyph.Cube, size: 20).frame(width: 44, height: 44)
                         .background(AureaColors.editorCanvas.opacity(0.8), in: RoundedRectangle(cornerRadius: 6))
                 }.padding(8).accessibilityLabel(AureaText.t("s3d_viewport_edit")).accessibilityIdentifier("scene.viewport")
+                    .disabled(sculptOpen)
                 if hierarchyOpen {
                     Scene3DStudioBottom(area: 2, wide: wide, isModel: isModel, onArea: chooseArea, onAdd: { addOpen = true },
                                         openMaterial: openMaterial, openLights: { lights = true }, openCurve: { curve = true },
@@ -2479,6 +2504,18 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
                         } label: { dockLabel(CupertinoGlyph.Photo, "sh_add_tab_media") }
                             .accessibilityIdentifier("scene.add.media")
                     } else {
+                        if isCamera {
+                            dockAction(CupertinoGlyph.Scribble, "camera_sculpt_title", "scene.camera.sculpt") {
+                                hierarchyOpen = false; transformOpen = false; addOpen = false
+                                fullscreen = false
+                                if !model.sceneCameraView { model.toggleSceneCameraView() }
+                                model.openPanel(.motionSculpt)
+                            }
+                            .disabled(model.selectedLayer?.locked == true || model.groupInnerSelection != nil)
+                            CameraObjectTargetPicker(identifier: "scene.camera.target") { _ in
+                                dockLabel(CupertinoGlyph.CameraViewfinder, "camera_target_title")
+                            }
+                        }
                         dockAction(CupertinoGlyph.Move, "gizmo_tool_move", "scene.tool.move") {
                             if model.rigPoseActive { model.choosePoseTool(AureaModel.poseToolMove) } else { model.chooseSceneTool(0) }; transformOpen = true
                         }

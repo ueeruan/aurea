@@ -65,6 +65,7 @@ import com.aurea.aurea.engine.PreRenderRange
 import com.aurea.aurea.engine.TrackKey
 import com.aurea.aurea.engine.TrackProperty
 import com.aurea.aurea.engine.directBuffer
+import com.aurea.aurea.ui.theme.LayerType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -258,6 +259,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     @Volatile private var quarantinedPaths: Set<String> = emptySet()
 
     private val engine = AureaEngine.create(app)
+
+    fun effectCategories(request: String): String = engine.effectCategories(request)
 
     /**
      * Legendas automáticas (transcrição + camadas); ver `CaptionsState`.
@@ -3377,7 +3380,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     internal val mocapEngine: AureaEngine get() = engine
     internal fun afterMocap() = refreshNow()
     internal fun afterPluginScript() = refreshNow()
-    internal fun afterPluginInstall() {
+    internal fun afterPluginCatalogChange() {
         refreshPlugins()
         catalog = readCatalog()
         specCache.clear()
@@ -4026,6 +4029,36 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun shapePbrOptions(layer: Long, options: FloatArray): Int = engine.queryShapePbr(layer, options)
+
+    fun applyShapePbr(layer: Long, edits: Map<Int, Uri?>, options: FloatArray, done: (Int) -> Unit) {
+        if (!acceptsImport() || primary != layer) { done(32); return }
+        busyMessage = appText(R.string.pbr_applying)
+        launchImport {
+            val code = try {
+                withContext(Dispatchers.IO) {
+                    val paths = arrayOfNulls<String>(13)
+                    for ((slot, uri) in edits) {
+                        paths[slot] = if (uri == null) "" else
+                            saveShapeImage(uri, lossless = true)?.absolutePath ?: return@withContext 14
+                    }
+                    engine.setShapePbr(layer, paths, options)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: OutOfMemoryError) {
+                Log.w(TAG, "PBR import exceeded available memory", error)
+                8
+            } catch (error: Exception) {
+                Log.w(TAG, "PBR import failed", error)
+                10
+            }
+            busyMessage = null
+            refreshNow()
+            done(code)
+        }
+    }
+
     // --- Efeitos de parte 3D (beta 12/10/2026; Object3DEffects.cpp) -------------
     /** Nome de cada parte da camada 3D escolhida (vazio = o arquivo não deu nome). */
     fun modelPartNames(includeJoints: Boolean = false): List<String> = primary?.let { engine.modelPartNames(it, includeJoints).toList() } ?: emptyList()
@@ -4120,7 +4153,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshNow()
     }
 
-    private fun saveShapeImage(uri: Uri): File? = try {
+    private fun saveShapeImage(uri: Uri, lossless: Boolean = false): File? = try {
         val app = getApplication<Application>()
         var bmp = AureaEngine.decodeBitmapRgba(app, uri, 2048) ?: throw IllegalStateException("imagem ilegivel")
         var temporary: File? = null
@@ -4132,16 +4165,16 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 if (scaled !== bmp) bmp.recycle()
                 bmp = scaled
             }
-            val alpha = bmp.hasAlpha()
+            val png = lossless || bmp.hasAlpha()
             val dir = File(File(app.filesDir, "projetos"), "formas3d").apply { mkdirs() }
             val temp = File.createTempFile("imagem-", ".tmp", dir).also { temporary = it }
             val digest = java.security.MessageDigest.getInstance("SHA-1")
             java.security.DigestOutputStream(FileOutputStream(temp), digest).use { out ->
-                if (!bmp.compress(if (alpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, out))
+                if (!bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, out))
                     throw java.io.IOException("image encoding failed")
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            val dst = File(dir, "$hash.${if (alpha) "png" else "jpg"}")
+            val dst = File(dir, "$hash.${if (png) "png" else "jpg"}")
             if (!dst.exists() && !temp.renameTo(dst)) throw java.io.IOException("image write failed")
             dst
         } finally { bmp.recycle(); temporary?.delete() }
@@ -4985,6 +5018,18 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** {dois nós (0/1), x, y, z} da câmera escolhida no cabeçote; nulo = não é câmera. */
     fun cameraPoi(): FloatArray? = primary?.let { engine.cameraPoi(it) }
+
+    fun cameraTarget(camera: Long): Long? = engine.cameraTarget(camera).takeIf { it != 0L }
+
+    fun setCameraTarget(camera: Long, target: Long?): Boolean {
+        if (!engine.setCameraTarget(camera, target ?: 0L)) {
+            showToast(appText(R.string.camera_target_error))
+            return false
+        }
+        aeAnimRevision++
+        refreshNow()
+        return true
+    }
 
     fun setCameraTwoNode(on: Boolean) {
         val id = primary ?: return
@@ -6964,7 +7009,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             R.string.layer_freehand, R.string.scene_floor, R.string.sh_dock_mask, R.string.tx_tab_animator,
             R.string.panel_caminho, R.string.panel_traco, R.string.panel_contorno, R.string.marker_frame,
             R.string.editor_grupo, R.string.panel_retangulo, R.string.panel_elipse, R.string.editor_poligono,
-            R.string.editor_estrela,
+            R.string.editor_estrela, R.string.sh_add_null, R.string.sh_add_null_3d, R.string.panel_camera_3d,
+            R.string.target_precomp, R.string.scene_light_directional, R.string.scene_light_point,
+            R.string.scene_light_spot, R.string.scene_light_ambient, R.string.scene_flare3d,
         ).map { appText(it) }.toTypedArray())
     }
 
@@ -7061,6 +7108,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun sceneSettings(): FloatArray = engine.sceneSettings()
     fun setSceneSetting(parameter: Int, value: Float) {
         if (engine.setSceneSetting(parameter, value)) refreshNow()
+    }
+
+    fun scene3dVfxSettings(): FloatArray = engine.scene3dVfxSettings()
+    fun setScene3dVfxSetting(parameter: Int, value: Float) {
+        if (engine.setScene3dVfxSetting(parameter, value)) refreshNow()
     }
 
     /**
@@ -10311,7 +10363,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Choose = a camada já tem um Motion Sculpt guardado: editar o mesmo ou gravar um novo. */
     enum class SculptPhase { Choose, Setup, Ready, Recording, Review }
 
-    class SculptState(val layer: Long, startFrame: Int) {
+    class SculptState(val layer: Long, startFrame: Int, val camera: Boolean) {
         var phase by mutableStateOf(SculptPhase.Setup)
         var startFrame by mutableIntStateOf(startFrame)
         var seconds by mutableFloatStateOf(1.5f)
@@ -10325,6 +10377,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         var speed by mutableIntStateOf(0)
         var detail by mutableFloatStateOf(0.5f)
         var follow by mutableStateOf(false)
+        var orbitRange by mutableFloatStateOf(0.5f)
         /** 0..1 do tempo gravado. */
         var progress by mutableFloatStateOf(0f)
         /** Rastro do dedo (composição, x/y) enquanto grava. */
@@ -10372,12 +10425,19 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Abre o Motion Sculpt na camada (o trecho começa no cabeçote). Falso = camada travada ou sem posição. */
     fun sculptOpen(layer: Long): Boolean {
         val d = queryDetail(layer) ?: return false
+        val camera = d.kind == LayerType.Camera.kind
+        // Na timeline expandida, o cabeçote e o desenho pertencem à composição externa.
+        if (camera && groupInnerSelection != null) return false
         if (d.locked || d.position.size < 2) {
             showToast(appText(R.string.sculpt_locked))
             return false
         }
         if (playing) pause()
-        val s = SculptState(layer, playhead)
+        val s = SculptState(layer, playhead, camera = camera)
+        if (s.camera) {
+            if (viewMode != 0) selectViewMode(0)
+            if (sceneEditor && !sceneCameraView) toggleSceneCameraView()
+        }
         s.fps = project.fps.takeIf { it > 0f } ?: 30f
         s.partTo = s.seconds
         // Já tem um Motion Sculpt: o painel pergunta se edita o mesmo ou grava um novo.
@@ -10404,7 +10464,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         s.intensity = take[o + 3].toFloat().coerceIn(0f, 1f)
         s.speed = kotlin.math.round(take[o + 4]).toInt().coerceIn(0, 2)
         s.detail = take[o + 5].toFloat().coerceIn(0f, 1f)
-        s.follow = take[o + 6] >= 0.5
+        if (s.camera) s.orbitRange = take[o + 6].toFloat().coerceIn(0f, 1f)
+        else s.follow = take[o + 6] >= 0.5
         s.free = take[o + 9] >= 0.5
         s.seconds = take[o + 11].toFloat().takeIf { it >= 0.2f } ?: (s.recFrames / s.fps).coerceIn(0.2f, MAX_SCULPT_SECONDS)
         s.samples = take.copyOfRange(1 + SCULPT_OPTIONS, take.size)
@@ -10484,11 +10545,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun sculptMove(compX: Float, compY: Float) {
         val s = sculpt ?: return
         if (s.phase != SculptPhase.Recording) return
-        val d = queryDetail(s.layer) ?: return
         val t = (System.nanoTime() - s.t0) / 1e9
-        val parent = FloatArray(2)
-        d.compToParent(compX, compY, parent)
-        s.lastX = parent[0].toDouble(); s.lastY = parent[1].toDouble()
+        if (s.camera) {
+            s.lastX = compX.toDouble()
+            s.lastY = compY.toDouble()
+        } else {
+            val d = queryDetail(s.layer) ?: return
+            val parent = FloatArray(2)
+            d.compToParent(compX, compY, parent)
+            s.lastX = parent[0].toDouble()
+            s.lastY = parent[1].toDouble()
+        }
         s.buffer.add(t); s.buffer.add(s.lastX); s.buffer.add(s.lastY)
         s.trailBuffer.add(compX); s.trailBuffer.add(compY)
         s.trail = s.trailBuffer.toFloatArray()
@@ -10538,8 +10605,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Monta a gravação no motor ([apply] = grava os keys; sem ele só o desenho da revisão). */
     private fun sculptRun(s: SculptState, apply: Boolean): Boolean {
+        val direction = if (s.camera) s.orbitRange.toDouble() else if (s.follow) 1.0 else 0.0
         val options = doubleArrayOf(s.recStart.toDouble(), s.recFrames.toDouble(), s.smoothing.toDouble(),
-            s.intensity.toDouble(), s.speed.toDouble(), s.detail.toDouble(), if (s.follow) 1.0 else 0.0,
+            s.intensity.toDouble(), s.speed.toDouble(), s.detail.toDouble(), direction,
             if (apply) 1.0 else 0.0, if (s.recBlend) 1.0 else 0.0, if (s.free) 1.0 else 0.0,
             if (s.keepParts && !s.recBlend) 1.0 else 0.0, s.seconds.toDouble())
         val out = FloatArray(2 + 2 * 1200 + 3 * 128)
@@ -10550,7 +10618,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             refreshNow()
         }
         // O caminho do trecho gravado e os keys, na composição, para o desenho da revisão.
-        val d = queryDetail(s.layer)
+        val d = if (s.camera) null else queryDetail(s.layer)
         val m = out[0].toInt()
         val k = out[1].toInt()
         val p = FloatArray(2)
@@ -10593,7 +10661,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (playing) pause()
         sculpt = null
         if (s.applied > 0 || s.saved) {
-            showMotionPath = true
+            if (!s.camera) showMotionPath = true
             showToast(appText(R.string.sculpt_done, s.keys.size / 2))
         }
     }

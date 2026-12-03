@@ -1032,6 +1032,60 @@ class AstraExportDeviceTest {
         }
     }
 
+    @Test fun pbrPlaneAppliesTwoMapsAndRendersAfterReload() {
+        val width = 320
+        val height = 180
+        scene(12, width, height)
+        fun sampleDominantColors(): Pair<Int, Int> {
+            val buffer = ByteBuffer.allocateDirect(width * height * 4)
+            assertEquals(buffer.capacity(), engine.captureFrame(width, buffer, IntArray(2)))
+            var red = 0
+            var blue = 0
+            for (i in 0 until width * height) {
+                val r = buffer.get(i * 4).toInt() and 255
+                val b = buffer.get(i * 4 + 2).toInt() and 255
+                if (r - b > 30) red++
+                if (b - r > 30) blue++
+            }
+            return red to blue
+        }
+        fun writeMap(name: String, color: (Int) -> Int): String {
+            val pixels = IntArray(32 * 32) { color(it % 32) }
+            val bitmap = Bitmap.createBitmap(pixels, 32, 32, Bitmap.Config.ARGB_8888)
+            return try {
+                File(folder, "pbr-$name.png").apply {
+                    outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                }.absolutePath
+            } finally { bitmap.recycle() }
+        }
+        val plane = engine.addShape3d(Shape3DCatalog.PLANE, "PBR plane")
+        assertTrue(plane > 0)
+        engine.beginCommandBatch()
+        val commands = CommandBatch(engine)
+        assertTrue(commands.setRotation(plane, 90f, 0f, 0f))
+        assertTrue(commands.setPosition(plane, width * .5f, height * .5f, 0f))
+        assertTrue(commands.setScale(plane, .65f, .65f, .65f))
+        assertEquals(3, engine.submitCommands())
+        val paths = arrayOfNulls<String>(13).apply {
+            this[0] = writeMap("base") { 0xffdd4216.toInt() }
+            this[1] = writeMap("normal") { 0xff809bf4.toInt() }
+            this[6] = writeMap("overlay") { 0xff1951df.toInt() }
+            this[12] = writeMap("mask") { if (it < 16) 0xff000000.toInt() else 0xffffffff.toInt() }
+        }
+        val options = floatArrayOf(1024f, 1f, 1f, 1f, .5f, .1f, 6f, 0f)
+        assertEquals(0, engine.setShapePbr(plane, paths, options))
+        val colors = sampleDominantColors()
+        assertTrue("Expected red and blue pixels, got $colors", colors.first > 100 && colors.second > 100)
+        val project = File(folder, "pbr-material.aurea")
+        assertEquals(0, engine.saveProject(project.absolutePath))
+        assertEquals(0, engine.loadProject(project.absolutePath))
+        val restored = FloatArray(options.size)
+        assertEquals((1 shl 0) or (1 shl 1) or (1 shl 6) or (1 shl 12), engine.queryShapePbr(plane, restored))
+        assertArrayEquals(options, restored, .0001f)
+        assertEquals(colors, sampleDominantColors())
+        export("pbr-texture-plane", 12, width, height, audio = false, requireAnimation = false)
+    }
+
     @Test fun volumetricCloudRespondsToDensityAndLightingAndExports() {
         val width = 320
         val height = 180

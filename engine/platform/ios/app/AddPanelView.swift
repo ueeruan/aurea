@@ -558,7 +558,7 @@ private struct Model3DGridView: View {
     var body: some View {
         if shapes {
             ObjectGridView(cells: [ObjectCell(label: AureaText.t("shape3d_back"), tag: "add.model3d.back", glyph: CupertinoGlyph.ChevronLeft) { shapes = false }]
-                           + (0..<Shape3DState.cloud).map { kind in
+                           + Shape3DState.surfaceKinds.map { kind in
                 ObjectCell(label: AureaText.t(Shape3DState.names[kind]), tag: "shape3d.add.\(kind)", icon: AnyView(Shape3DGlyph(kind: kind))) {
                     model.addShape3D(kind: kind); close()
                 }

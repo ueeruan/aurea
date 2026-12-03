@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="expfail_encoder">设备的视频编码器无法处理此视频，请尝试其他分辨率</string>
+    <string name="expfail_encoder_stalled">视频编码器未响应。请关闭其他应用后重试</string>
+    <string name="expfail_render">设备的 GPU 无法渲染视频，请尝试较低的分辨率</string>
+    <string name="expfail_memory">可用内存不足，无法完成导出。请关闭其他应用后重试</string>
+    <string name="export_project_limit">项目超出导出限制。请尝试将项目拆分为多个较小的项目。</string>
+    <string name="expfail_media">无法读取项目中的媒体文件。请确认视频仍在设备上，或替换文件后重试</string>
+    <string name="expfail_file">无法保存视频文件</string>
+    <string name="expfail_unsupported">此设备无法以所选分辨率或格式导出</string>
+    <string name="expfail_stuck">导出数分钟无进展，已停止</string>
+    <string name="app_export_safe_mode">设备的视频编码器停止响应。正在以 H.264 兼容模式重新导出，可能需要更长时间。</string>
+    <string name="app_export_paused">已暂停导出。返回 Aurea 后会自动继续。</string>
+    <string name="app_export_resumed">正在从中断处继续导出。</string>
+    <string name="app_export_resume_title">导出在 %1$d%% 时中断</string>
+    <string name="app_export_resume_continue">继续导出</string>
+    <string name="app_export_resume_discard">放弃</string>
+    <string name="expfail_codec_hung">设备的视频编码器停止响应，请尝试 H.264 或较低分辨率</string>
+    <string name="app_export_codec_hung_retry">设备的视频编码器停止响应。将以兼容模式重试。</string>
+    <string name="app_export_retry_compatible">正在以兼容模式重试…</string>
+    <string name="app_export_hevc_to_h264">设备不支持以此尺寸进行 HEVC 编码，将使用 H.264 导出。</string>
+    <string name="expfail_after_ladder">支持代码：E%1$d-%2$d-%3$d。</string>
+</resources>

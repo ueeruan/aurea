@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sea_name_ocean">海洋问题</string>
+    <string name="sea_name_underwater">水下活动</string>
+    <string name="sea_name_caustics">B. 因果关系</string>
+    <string name="sea_name_shore_wave">海岸波</string>
+    <string name="fxl_sea_wave_height">波高</string>
+    <string name="fxl_sea_wavelength">波长</string>
+    <string name="fxl_sea_wind_direction">风向</string>
+    <string name="fxl_sea_choppiness">节奏</string>
+    <string name="fxl_sea_shallow_color">浅水色</string>
+    <string name="fxl_sea_deep_color">深水颜色</string>
+    <string name="fxl_sea_sky">天空</string>
+    <string name="fxl_sea_sky_color">天空颜色</string>
+    <string name="fxl_sea_sky_layer">天空层</string>
+    <string name="fxl_sea_foam">泡沫</string>
+    <string name="fxl_sea_sun_glitter">太阳闪亮</string>
+    <string name="fxl_sea_sun_direction">太阳方向</string>
+    <string name="fxl_sea_sun_height">太阳高度</string>
+    <string name="fxl_sea_camera_angle">相机角度</string>
+    <string name="fxl_sea_haze">雾</string>
+    <string name="fxl_sea_stylize">立体化</string>
+    <string name="fxl_sea_clip_layer">切换到层</string>
+    <string name="fxl_sea_wave_size">波长</string>
+    <string name="fxl_sea_caustics">B. 因果关系</string>
+    <string name="fxl_sea_caustics_scale">积分比例</string>
+    <string name="fxl_sea_depth">深度</string>
+    <string name="fxl_sea_light_rays">光线</string>
+    <string name="fxl_sea_particles">粒子</string>
+    <string name="fxl_sea_particle_size">粒子大小</string>
+    <string name="fxl_sea_sharpness">锐度</string>
+    <string name="fxl_sea_refraction">折射</string>
+    <string name="fxl_sea_edge_wave">边缘宽度</string>
+    <string name="fxl_sea_edge_size">边缘波的大小</string>
+    <string name="fxl_sea_foam_width">泡沫宽度</string>
+    <string name="fxl_sea_foam_color">泡沫颜色</string>
+    <string name="fxl_sea_water_width">水宽度</string>
+    <string name="fxl_sea_water_distortion">水变形</string>
+    <string name="fxo_sea_sky_color">颜色</string>
+    <string name="fxo_sea_layer_image">图层图像</string>
+    <string name="fxo_sea_other_layer">其它层</string>
+    <string name="fxo_sea_caustics_only">仅限因果</string>
+    <string name="fxl_sea_tip_sky">图层图像:天空及其反射来自这个图层。其它层: 选择天空层(显示在地平线上)。</string>
+    <string name="fxl_sea_tip_ripple_speed">每秒波,向外移动。 0 = 相位控制它。</string>
+</resources>

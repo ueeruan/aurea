@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stress_last_export_report">पिछला प्रोजेक्ट एक्सपोर्ट</string>
+    <string name="stress_last_export_hint">रिपोर्ट में कोडेक, रिज़ॉल्यूशन और एक्सपोर्ट का नतीजा जैसी तकनीकी जानकारी होती है।</string>
+</resources>

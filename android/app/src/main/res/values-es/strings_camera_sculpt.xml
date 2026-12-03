@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_sculpt_title">Escultura 3D</string>
+    <string name="camera_sculpt_depth">Alcance orbital</string>
+    <string name="camera_sculpt_hint">Dibuja en la vista previa para mover la cámara alrededor del objetivo. La velocidad del gesto determina la velocidad de la cámara.</string>
+    <string name="camera_sculpt_depth_hint">Ajusta cuánto recorre la cámara alrededor del objetivo.</string>
+    <string name="camera_target_title">Fijar la cámara en un objeto</string>
+    <string name="camera_target_clear">Quitar objetivo</string>
+    <string name="camera_target_none">Sin objetivo</string>
+    <string name="camera_target_empty">No hay objetos o nulos 3D disponibles en esta composición.</string>
+    <string name="camera_target_error">No se pudo fijar la cámara en este objeto.</string>
+    <string name="camera_target_hint">La cámara sigue apuntando al objeto mientras este se mueve.</string>
+</resources>

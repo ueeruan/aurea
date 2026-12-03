@@ -60,11 +60,21 @@ enum Panel3DTab: Int, CaseIterable {
     }
 }
 
+private enum SceneVfxSetting: UInt32 {
+    case contactStrength = 0
+    case heightFog = 1
+    case fogFalloffHeight = 2
+    case fogBaseHeight = 3
+
+    var index: Int { Int(rawValue) }
+}
+
 struct Panel3DView: View {
     @EnvironmentObject private var model: AureaModel
     /// A linha escolhida no Material/Animação do modelo importado (o ◆ do trilho marca nela).
     @ObservedObject private var keyTarget = Model3DKeyTarget.shared
     @State private var sceneSettings: [Float] = []
+    @State private var sceneVfxSettings: [Float] = []
     @State private var text3D: [String: Any] = [:]
     /// Receita da Imagem 3D (scene3d::image3d_to_fields); vazia = não é Imagem 3D.
     @State private var image3D: [Float] = []
@@ -648,6 +658,21 @@ struct Panel3DView: View {
         model.refreshModel(force: true)
     }
 
+    private func setSceneVfx(_ parameter: SceneVfxSetting, _ value: Float) {
+        _ = model.engine.setSceneVfxSetting(parameter.rawValue, value: value)
+        sceneVfxSettings = model.engine.sceneVfxSettings().map(\.floatValue)
+        model.refreshModel(force: true)
+    }
+
+    private func addVfxParticles(_ preset: UInt32) {
+        finishEditing()
+        let previous = model.primarySelection
+        model.addParticles(preset)
+        if let selected = model.primarySelection, selected != previous {
+            model.panel = .particles
+        }
+    }
+
     /// Estúdios da fonte de luz, na ordem dos ids do motor (StudioEnvironment.hpp: 0 neutro … 4 cromado).
     private let studioLightKeys = ["scene031_light_neutral", "scene_dark", "scene_product", "scene_sky", "scene_chrome",
                                    "scene_photographic_studio"]
@@ -756,7 +781,12 @@ struct Panel3DView: View {
                         }
                     }
                 }
-                // 0.5.1: oclusão ambiente (par do Render3DTab do Android).
+                Text(AureaText.t("scene3d_vfx"))
+                    .font(.aurea(size: 13, weight: .semibold))
+                    .foregroundStyle(AureaColors.muted)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("env3d.vfx")
                 if sceneSettings.count >= 18 {
                     envSection("scene051_ao", hint: "scene051_ao_hint", id: "env3d.ao") {
                         envToggle("scene051_ao", on: sceneSettings[15] > 0.5, id: "env3d.ao.switch") { value in finishEditing(); setScene(13, value ? 1 : 0) }
@@ -767,11 +797,28 @@ struct Panel3DView: View {
                             sceneRow("scene051_ao_radius", value: sceneSettings[17] * 100, range: 2...20, unit: "%", reset: 7, gesture: "oclusao 3D", step: 0.5, decimals: 1) { value in
                                 setScene(15, value / 100)
                             }
+                            if sceneVfxSettings.count > SceneVfxSetting.contactStrength.index {
+                                sceneRow("scene3d_vfx_contact_strength",
+                                         value: sceneVfxSettings[SceneVfxSetting.contactStrength.index] * 100,
+                                         range: 0...200, unit: "%", reset: 100,
+                                         gesture: AureaText.t("scene3d_vfx_contact_strength")) { value in
+                                    setSceneVfx(.contactStrength, value / 100)
+                                }
+                                .accessibilityIdentifier("env3d.vfx.contact")
+                                note("scene3d_vfx_contact_hint").padding(.bottom, 4)
+                            }
                         }
                     }
                 }
                 // 0.4.6: névoa volumétrica com raios de luz (par do SceneFogSection do Android).
                 SceneFogControls().padding(.bottom, 6)
+                envSection("scene3d_vfx_particles", hint: "scene3d_vfx_spray_hint", id: "env3d.vfx.particles") {
+                    actionCard("scene3d_vfx_snow") { addVfxParticles(100) }
+                        .accessibilityIdentifier("env3d.vfx.snow")
+                    actionCard("scene3d_vfx_surface_spray") { addVfxParticles(101) }
+                        .padding(.top, 6)
+                        .accessibilityIdentifier("env3d.vfx.spray")
+                }
                 envSection("scene_bloom", id: "env3d.bloom") {
                     envToggle("scene_bloom", on: sceneSettings[5] > 0.5, id: "env3d.bloom.switch") { value in finishEditing(); setScene(5, value ? 1 : 0) }
                     if sceneSettings[5] > 0.5 {
@@ -1353,6 +1400,7 @@ struct Panel3DView: View {
     private func refresh() { model.refreshModel(force: true); load() }
     private func load() {
         sceneSettings = model.engine.sceneSettings().map(\.floatValue)
+        sceneVfxSettings = model.engine.sceneVfxSettings().map(\.floatValue)
         if pending == nil {
             text3D = model.engine.text3D(forLayer: layerId) ?? [:]
             image3D = (model.engine.image3D(forLayer: layerId) ?? []).map(\.floatValue)
@@ -1715,33 +1763,81 @@ struct MaterialBallView: View {
 struct SceneFogControls: View {
     @EnvironmentObject private var model: AureaModel
     @State private var settings: [Float] = []
-    private func load() { settings = model.engine.sceneSettings().map(\.floatValue) }
+    @State private var vfxSettings: [Float] = []
+    private func load() {
+        settings = model.engine.sceneSettings().map(\.floatValue)
+        vfxSettings = model.engine.sceneVfxSettings().map(\.floatValue)
+    }
     private func set(_ index: UInt32, _ value: Float) {
         _ = model.engine.setSceneSetting(index, value: value)
         load(); model.refreshModel(force: true)
     }
+    private func setVfx(_ parameter: SceneVfxSetting, _ value: Float) {
+        _ = model.engine.setSceneVfxSetting(parameter.rawValue, value: value)
+        load()
+        model.refreshModel(force: true)
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if settings.count >= 15 {
+                let fogEnabled = settings[9] > 0.5
                 Text(AureaText.t("scene046_fog")).font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.muted)
                     .accessibilityAddTraits(.isHeader)
                 Text(AureaText.t("scene046_fog_hint")).font(.aurea(size: 11)).foregroundStyle(AureaColors.subtle)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Text(AureaText.t("scene046_fog")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                    AureaToggle(checked: settings[9] > 0.5) { on in set(9, on ? 1 : 0) }
+                        .accessibilityHidden(true)
+                    AureaToggle(checked: fogEnabled) { on in set(9, on ? 1 : 0) }
+                        .accessibilityLabel(AureaText.t("scene046_fog"))
+                        .accessibilityValue(AureaText.t(fogEnabled ? "common_on" : "common_off"))
                 }.frame(height: 44).accessibilityIdentifier("env3d.fog.switch")
-                if settings[9] > 0.5 {
+                if fogEnabled {
                     // Densidade em "por 10 mil px": 6 = névoa leve, 30 = cerração.
                     NativePanelRuler(label: AureaText.t("scene046_fog_density"), value: settings[10] * 10000, step: 0.5, range: 0...200,
                                      decimals: 1, keypad: true) { set(10, $0 / 10000) }
                     NativePanelRuler(label: AureaText.t("scene046_fog_rays"), value: settings[11] * 100, step: 5, range: 0...800,
                                      unit: "%", keypad: true) { set(11, $0 / 100) }
+                    if vfxSettings.count > SceneVfxSetting.fogBaseHeight.index {
+                        heightControls
+                    }
                 }
             }
         }
         .accessibilityIdentifier("env3d.fog")
         .onAppear { load() }.onChange(of: model.status.modelRevision) { _ in load() }
+    }
+
+    private var heightControls: some View {
+        let enabled = vfxSettings[SceneVfxSetting.heightFog.index] > 0.5
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(AureaText.t("scene3d_vfx_fog_height"))
+                    .font(.aurea(size: 13))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityHidden(true)
+                AureaToggle(checked: enabled) { on in
+                    setVfx(.heightFog, on ? 1 : 0)
+                }
+                .accessibilityLabel(AureaText.t("scene3d_vfx_fog_height"))
+                .accessibilityValue(AureaText.t(enabled ? "common_on" : "common_off"))
+            }
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("env3d.vfx.fog.height")
+            if enabled {
+                NativePanelRuler(label: AureaText.t("scene3d_vfx_fog_thickness"),
+                                 value: vfxSettings[SceneVfxSetting.fogFalloffHeight.index], step: 0.1, range: 0.1...50,
+                                 unit: "m", decimals: 1, reset: 3, keypad: true,
+                                 identifier: "env3d.vfx.fog.falloff") { setVfx(.fogFalloffHeight, $0) }
+                NativePanelRuler(label: AureaText.t("scene3d_vfx_fog_base"),
+                                 value: vfxSettings[SceneVfxSetting.fogBaseHeight.index], step: 0.1, range: -50...50,
+                                 unit: "m", decimals: 1, reset: 0, keypad: true,
+                                 identifier: "env3d.vfx.fog.base") { setVfx(.fogBaseHeight, $0) }
+                Text(AureaText.t("scene3d_vfx_fog_base_hint"))
+                    .font(.aurea(size: 11)).foregroundStyle(AureaColors.subtle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

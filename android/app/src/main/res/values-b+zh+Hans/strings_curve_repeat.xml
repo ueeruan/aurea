@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="curve_repeat_easing_button">缓动 · %1$d×</string>
+    <string name="curve_repeat_easing_title">循环缓动</string>
+    <string name="curve_repeat_ease_in">缓入</string>
+    <string name="curve_repeat_ease_out">缓出</string>
+</resources>

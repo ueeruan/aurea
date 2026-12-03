@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cam_shot_type">射击类型</string>
+    <string name="cam_shot_fixed">固定视图角度</string>
+    <string name="cam_shot_zoom">变量缩放</string>
+    <string name="cam_shot_known">指定视图角度</string>
+    <string name="cam_method">解决方法</string>
+    <string name="cam_method_typical">典型</string>
+    <string name="cam_method_flat">大部分是平坦的场景</string>
+    <string name="cam_lens_estimate">估计透镜扭曲</string>
+    <string name="cam_lens_hint">对于宽视镜和电话镜头来说,分析需要更长的时间。</string>
+    <string name="cam_average_error">平均错误: %1$s px</string>
+    <string name="cam_zoom_range">缩放从%1$d°到%2$d°</string>
+    <string name="cam_lens_values">镜片 k1 %1$s, k2 %2$s</string>
+    <string name="cam_lens_remove">从视频中删除扭曲</string>
+    <string name="cam_lens_remove_desc">在视频中添加“ 伦斯扭曲 ” : 直线保持直线, 以便 CG 匹配。</string>
+    <string name="cam_lens_apply">在上面重新扭曲</string>
+    <string name="cam_lens_apply_desc">上层的调整与相同的镜头: 视频和CG 回到相机的外观。</string>
+    <string name="cam_lens_layer">镜头扭曲</string>
+    <string name="cam_lens_failed">无法添加镜头扭曲。</string>
+    <string name="cam_lens_added_video">镜头扭曲从视频中移除。</string>
+    <string name="cam_lens_added_cg">调整层,上加镜头。</string>
+</resources>

@@ -27,11 +27,15 @@ used = {'filled.ChevronLeft', 'rounded.ChevronLeft', 'rounded.OpenWith', 'rounde
 for file in (ROOT / 'android/app/src/main/java').rglob('*.kt'):
     used.update(re.findall(r'import androidx\.compose\.material\.icons\.([\w.]+)', file.read_text(encoding='utf-8')))
 
+# AureaLineIcon.forMaterial renders these directly before using the asset catalog.
+native_line_icons = {'filled.ChevronLeft', 'rounded.ChevronLeft', 'automirrored.rounded.FormatAlignLeft',
+                     'automirrored.rounded.FormatAlignRight', 'rounded.Stairs'}
+
 commands = {'moveTo': 'M', 'lineTo': 'L', 'horizontalLineTo': 'H', 'verticalLineTo': 'V',
             'curveTo': 'C', 'reflectiveCurveTo': 'S', 'quadTo': 'Q', 'reflectiveQuadTo': 'T', 'arcTo': 'A'}
 assets = ROOT / 'engine/platform/ios/app/Assets.xcassets'
 manifest = {}
-for key in sorted(k for k in used if "." in k):
+for key in sorted(k for k in used - native_line_icons if "." in k):
     if key not in sources:
         raise ValueError(f'Missing official source: {key}')
     source = sources[key]

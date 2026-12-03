@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx045d_name_tile_shift">平铺移动</string>
+    <string name="fx045d_name_hex_tile_rotate">六边形平面旋转</string>
+    <string name="fx045d_name_hex_tile_shift">六边形滚动</string>
+    <string name="fx045d_name_hollow_box">空箱</string>
+    <string name="fx045d_name_time_displacement">时间迁移</string>
+    <string name="fx045d_desc_tile_shift">将层分割成瓷砖,并自行改变每个层的内容。</string>
+    <string name="fx045d_desc_hex_tile_rotate">将该层分割成六边形的蜂窝,并自行旋转每个细胞。</string>
+    <string name="fx045d_desc_hex_tile_shift">将层分割成六边形的蜂窝,并改变每个单元格的内容。</string>
+    <string name="fx045d_desc_hollow_box">将层变成一个空心的3D盒子, 开阔的侧面,切开和照明。</string>
+    <string name="fx045d_desc_time_displacement">每个像素都来自另一个时刻, 由地图的亮度决定:光在前面,黑暗在后面。</string>
+    <string name="fx045d_alt_rows">备选行</string>
+    <string name="fx045d_alt_cols">备选列</string>
+    <string name="fx045d_cell_edges">单元格边缘</string>
+    <string name="fx045d_wrap_in_cell">在单元格中环绕</string>
+    <string name="fx045d_continuous">连续图像</string>
+    <string name="fx045d_tip_rand_shift" formatted="false">0%:每个单元格移动相同的距离。100%:每个单元格移动随机距离。</string>
+    <string name="fx045d_tip_rand_rotate" formatted="false">0% : 每个单元格旋转相同。 100% : 每个单元格旋转一个随机数量。</string>
+    <string name="fx045d_outset">过期</string>
+    <string name="fx045d_smoothing">滑动</string>
+    <string name="fx045d_hidden">隐藏</string>
+    <string name="fx045d_circle_cutout">圆形剪切</string>
+    <string name="fx045d_circle_crop">圆形作物</string>
+    <string name="fx045d_square_cutout">平方切线</string>
+    <string name="fx045d_square_crop">平方作物</string>
+    <string name="fx045d_cutout_size">剪切大小</string>
+    <string name="fx045d_lighting">照明</string>
+    <string name="fx045d_precision">精度</string>
+    <string name="fx045d_tip_cutout">适用于切除或裁剪的侧面。</string>
+    <string name="fx045d_tip_precision">更多步骤:更清洁的边缘和较慢的预览。</string>
+    <string name="fx045d_layer_itself">层本身</string>
+    <string name="fx045d_grad_h">水平梯度</string>
+    <string name="fx045d_grad_v">垂直渐变</string>
+    <string name="fx045d_grad_r">辐射梯度</string>
+    <string name="fx045d_max_time">最大移动时间</string>
+    <string name="fx045d_time_resolution">时间分辨率</string>
+    <string name="fx045d_invert_map">反向映射</string>
+    <string name="fx045d_smooth_levels">水平之间的平滑</string>
+    <string name="fx045d_tip_time_map">白色 = 前面 , 黑色 = 后面 , 中间灰色 (50%) = 现在。</string>
+    <string name="fx045d_both_axes">反射两个轴</string>
+    <string name="fx045d_replace_side">替换侧面</string>
+    <string name="fx045d_overlay_copy">重叠副本</string>
+    <string name="fx045d_copy_opacity">复制不透明</string>
+    <string name="fx045d_copy_behind">复制到图层后面</string>
+    <string name="fx045d_copy">复制</string>
+    <string name="fx045d_tip_mirror_mode">重叠副本: 整层保留, 并添加镜像副本。</string>
+</resources>

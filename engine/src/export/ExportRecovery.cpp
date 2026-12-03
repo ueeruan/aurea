@@ -362,7 +362,7 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
                 if (status.ok()) status = trackPath(text.texturePath);
                 asset.sourcePath = scene3d::encode_text3d(text);
             } else if (scene3d::decode_shape3d(asset.sourcePath, shape)) {
-                for (auto& part : shape.parts) { status = trackPath(part.image); if (!status.ok()) break; }
+                scene3d::visit_shape3d_images(shape, [&](std::string& path) { if (status.ok()) status = trackPath(path); });
                 asset.sourcePath = scene3d::encode_shape3d(shape);
             } else if (scene3d::decode_image3d(asset.sourcePath, image3d)) {
                 status = trackPath(image3d.imagePath);

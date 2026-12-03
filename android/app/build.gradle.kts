@@ -133,8 +133,8 @@ android {
         // duas — trocar de piso é consequência da arquitetura nova.
         minSdk = 26
         targetSdk = 36
-        versionCode = 2238
-        versionName = "1.1.2"
+        versionCode = 2239
+        versionName = "1.1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -220,10 +220,8 @@ android {
 
     buildTypes {
         release {
-            // R8 (Fase 8I §180–187): o dex cru era 44 MB (material-icons-extended
-            // inteiro, Compose sem encolher). O motor é C++, mas o que o R8 tira
-            // é a UI e as bibliotecas que ninguém chama. O que o C++ chama por
-            // JNI está preso em proguard-rules.pro.
+            // R8 encolhe a UI e as dependências Java/Kotlin. Os pontos de entrada
+            // JNI do motor ficam protegidos em proguard-rules.pro.
             isMinifyEnabled = true
             // Recursos sem referência saem. Tudo que o app usa é referenciado
             // por R.* ou por XML (splash, ícone) — nenhum getIdentifier.
@@ -305,11 +303,8 @@ android {
         noCompress += listOf("aurea")
         // Visible transition cards read individual frame atlases from the APK.
         noCompress += "jpgpack"
-        // pt-BR (padrão), inglês, espanhol, russo, indonésio ("in" é o código
-        // antigo que o Android ainda usa para o indonésio) e árabe (RTL; o que
-        // não espelha está em `ui/i18n/Ltr.kt`). O hindi fica no repositório,
-        // fora do APK, até a fase dele.
-        localeFilters += listOf("en", "pt", "es", "ru", "id", "in", "ar")
+        // "in" é o código legado do indonésio que o Android ainda usa.
+        localeFilters += listOf("en", "pt", "es", "ru", "hi", "id", "in", "ar", "b+zh+Hans")
     }
 
     lint {
@@ -430,7 +425,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
 
     implementation(libs.kotlinx.coroutines.android)
     // 0.4.1: login com Google (Firebase Auth + Credential Manager).

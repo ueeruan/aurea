@@ -142,6 +142,7 @@ internal enum class LayerSlot(val tag: String) {
     Mask("mask"),
     /** 1.1.1: Motion Sculpt — arrastar a camada grava a animação de posição. */
     MotionSculpt("motionSculpt"),
+    CameraSculpt("cameraSculpt"),
 }
 
 /** O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência). */
@@ -227,7 +228,7 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
         // Áudio: os efeitos de áudio na largura toda e altos (colapso "c").
         LayerType.Audio -> LayerPanelSpec(listOf(null, null, null), listOf(LayerSlot.Effects), null, true, false, SpeedRoute.Panel)
         LayerType.Camera -> LayerPanelSpec(
-            listOf(null, null, null), listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, null),
+            listOf(null, null, null), listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, LayerSlot.CameraSculpt),
             LayerEdit.Camera, true, false, SpeedRoute.Constant,
         )
         LayerType.Light -> LayerPanelSpec(
@@ -584,7 +585,8 @@ private fun GridRow(
             if (slot == null) {
                 Spacer(Modifier.weight(1f))
             } else {
-                GridButton(slot, spec.edit, tall, Modifier.weight(1f).fillMaxHeight()) {
+                val enabled = slot != LayerSlot.CameraSculpt || (!l.locked && store.groupInnerSelection == null)
+                GridButton(slot, spec.edit, tall, Modifier.weight(1f).fillMaxHeight(), enabled) {
                     onSlot(store, ui, l, slot, spec.edit)
                 }
             }
@@ -593,11 +595,12 @@ private fun GridRow(
 }
 
 @Composable
-private fun GridButton(slot: LayerSlot, edit: LayerEdit?, tall: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun GridButton(slot: LayerSlot, edit: LayerEdit?, tall: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     val glyph = slotGlyph(slot, edit)
     val label = stringResource(slotLabel(slot, edit))
     PanelPress(
         modifier.padding(horizontal = 2.dp).testTag("layer.panel.${slot.tag}").semantics { contentDescription = label },
+        enabled = enabled,
         radius = 6.dp,
         haptic = true,
         onClick = onClick,
@@ -635,7 +638,7 @@ private fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.Effects -> CupertinoGlyph.Sparkles
     LayerSlot.CutTransition -> CupertinoGlyph.ArrowLeftRightSquare
     LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
-    LayerSlot.MotionSculpt -> CupertinoGlyph.Scribble
+    LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
 }
 
 @StringRes
@@ -650,6 +653,7 @@ private fun slotLabel(slot: LayerSlot, edit: LayerEdit?): Int = when (slot) {
     LayerSlot.CutTransition -> R.string.cut_library_edit_transition
     LayerSlot.Mask -> R.string.sh_dock_mask
     LayerSlot.MotionSculpt -> R.string.sculpt_title
+    LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
 }
 
 /**
@@ -696,7 +700,7 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         LayerSlot.CutTransition -> ui.editingCutTransition = l.id
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         LayerSlot.Mask -> openPanel(store, ui, EditorPanel.Mask)
-        LayerSlot.MotionSculpt -> openPanel(store, ui, EditorPanel.MotionSculpt)
+        LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> openPanel(store, ui, EditorPanel.MotionSculpt)
     }
 }
 

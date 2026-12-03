@@ -161,6 +161,35 @@ AUREA_TEST(PreviewRefill, SeekHoldsAreBoundedAndRecoverOnDecodeAndProjectChange)
     AUREA_CHECK(!refill.hold(true, true, secondSeek + transition, transition, 2));
 }
 
+AUREA_TEST(PreviewVideoContinuity, CacheRefillNeverReplaysPrerollWithinOrdinaryPlayback) {
+    using namespace aurea;
+    const PreviewVideoStep previous{7, 2, 9, 150'000, 1};
+    const PreviewVideoStep next{7, 2, 9, 200'000, 1};
+    AUREA_CHECK(preview_video_hold_preferred(previous, next, 140'000, 40'000));
+    AUREA_CHECK(!preview_video_hold_preferred(previous, next, 140'000, 140'000));
+    AUREA_CHECK(!preview_video_hold_preferred(previous, next, 140'000, 167'000));
+
+    const PreviewVideoStep reversePrevious{7, 2, 9, 200'000, -1};
+    const PreviewVideoStep reverseNext{7, 2, 9, 150'000, -1};
+    AUREA_CHECK(preview_video_hold_preferred(reversePrevious, reverseNext, 210'000, 300'000));
+    AUREA_CHECK(!preview_video_hold_preferred(reversePrevious, reverseNext, 210'000, 180'000));
+}
+
+AUREA_TEST(PreviewVideoContinuity, ResetsOnSeekLoopReversalOrCompositionChange) {
+    using namespace aurea;
+    const PreviewVideoStep previous{7, 2, 9, 150'000, 1};
+    for (const PreviewVideoStep next : {
+            PreviewVideoStep{7, 2, 9, 55'000, 1}, // loop from a later time without a new epoch
+            PreviewVideoStep{7, 3, 9, 200'000, 1}, // new decoder seek epoch
+            PreviewVideoStep{7, 2, 10, 200'000, 1}, // new playback session
+            PreviewVideoStep{8, 2, 9, 200'000, 1}, // another composition
+            PreviewVideoStep{7, 2, 9, 200'000, -1}, // direction changed
+            PreviewVideoStep{7, 2, 9, 200'000, 0}, // intentional remap/hold
+        }) {
+        AUREA_CHECK(!next.follows(previous));
+    }
+}
+
 AUREA_TEST(CameraShake, ContinuousSeededMotionWorksInBothTimeDirections) {
     shake::Settings s; s.rotation = 20; s.zoom = 10;
     for (u32 style = 0; style < 3; ++style) {
@@ -334,6 +363,28 @@ AUREA_TEST(FrameGraph, OrderFollowsDependenciesNotDeclaration) {
     AUREA_CHECK_EQ(f.graph.order().size(), static_cast<usize>(2));
     AUREA_CHECK_EQ(f.graph.order()[0], a);
     AUREA_CHECK_EQ(f.graph.order()[1], b);
+}
+
+AUREA_TEST(FrameGraph, ForwardReaderRunsBeforeItsVersionIsOverwritten) {
+    GraphFixture f;
+    const auto shared = f.graph.create_texture("shared", rt());
+    const auto delayed = f.graph.create_texture("delayed", rt());
+    const auto out = f.graph.create_texture("out", rt());
+    auto raster = [&](const char* name, FGTexture target) {
+        return f.graph.add_raster_pass(name, PassStage::Composite, target, LoadOp::Clear, {}, [](PassContext&) {});
+    };
+    const u32 reader = raster("read first version", out);
+    f.graph.read(reader, shared);
+    f.graph.read(reader, delayed);
+    const u32 first = raster("first version", shared);
+    const u32 overwrite = raster("overwrite", shared);
+    const u32 gate = raster("delayed input", delayed);
+    f.graph.set_output(shared, ResourceState::ShaderRead);
+    f.graph.set_output(out, ResourceState::ShaderRead);
+
+    AUREA_CHECK(f.run().ok());
+    const std::array<u32, 4> expected{first, gate, reader, overwrite};
+    AUREA_CHECK(std::equal(f.graph.order().begin(), f.graph.order().end(), expected.begin(), expected.end()));
 }
 
 AUREA_TEST(FrameGraph, PassWithoutReaderIsCulled) {
@@ -510,6 +561,49 @@ AUREA_TEST(FrameGraph, OverlappingLifetimesNeverShareMemory) {
     AUREA_CHECK_EQ(g.graph.stats().physicalTextures, static_cast<u32>(3));
     AUREA_CHECK(g.graph.physical_slot(a) != g.graph.physical_slot(c));
     g.graph.release(g.pool);
+}
+
+AUREA_TEST(FrameGraph, RetainedOutputRemainsHeldAcrossGraphs) {
+    GraphFixture f;
+    TextureDesc desc = rt(64, 32);
+    FrameBegin first;
+    AUREA_CHECK(f.backend.begin_frame(first).ok());
+    f.pool.begin_frame(f.backend, first.frameNumber);
+    const FGTexture color = f.graph.create_texture("stage output", desc);
+    (void)f.graph.add_raster_pass("stage", PassStage::Scene3D, color, LoadOp::Clear, {}, [](PassContext&) {});
+    f.graph.set_output(color, ResourceState::ShaderRead);
+    AUREA_CHECK(f.graph.compile(f.pool).ok());
+    AUREA_CHECK(!f.graph.take_output(color).valid());
+    f.graph.execute(*first.commands, false);
+    const TextureHandle original = f.graph.physical(color);
+    const TextureHandle held = f.graph.take_output(color);
+    AUREA_CHECK(held.valid() && held == original);
+    AUREA_CHECK(!f.graph.take_output(color).valid());
+    f.graph.release(f.pool);
+    f.pool.end_frame();
+    AUREA_CHECK(f.backend.end_frame().ok());
+    AUREA_CHECK(f.backend.wait_frame(first.frameNumber, 1'000'000).ok());
+    AUREA_CHECK_EQ(f.pool.trim_unreferenced(first.frameNumber), 0u);
+
+    f.graph.reset();
+    FrameBegin second;
+    AUREA_CHECK(f.backend.begin_frame(second).ok());
+    f.pool.begin_frame(f.backend, second.frameNumber);
+    const FGTexture input = f.graph.import_texture("staged input", held, desc);
+    const FGTexture output = f.graph.create_texture("compositor output", desc);
+    const u32 compose = f.graph.add_raster_pass("compose", PassStage::Composite, output, LoadOp::Clear, {}, [](PassContext&) {});
+    f.graph.read(compose, input);
+    f.graph.set_output(output, ResourceState::ShaderRead);
+    AUREA_CHECK(f.graph.compile(f.pool).ok());
+    AUREA_CHECK(f.graph.physical(input) == held);
+    AUREA_CHECK(f.graph.physical(output) != held);
+    f.graph.execute(*second.commands, false);
+    f.graph.release(f.pool);
+    AUREA_CHECK_EQ(f.pool.stats().inUse, 1u);
+    f.pool.release(held);
+    f.pool.end_frame();
+    AUREA_CHECK(f.backend.end_frame().ok());
+    AUREA_CHECK_EQ(f.pool.stats().inUse, 0u);
 }
 
 AUREA_TEST(FrameGraph, DifferentShapesNeverAlias) {
@@ -2801,6 +2895,71 @@ AUREA_TEST(Renderer, TemporalRgbVideoResolvesAllThreeDistantFrames) {
                 AUREA_CHECK_NEAR(source.channel[c].frame->ptsUs, (60 - c * 15) * 1e6 / 30, 1);
         }
     }
+}
+
+AUREA_TEST(PreviewVideoContinuity, RendererKeepsItsLastFrameAcrossDecoderCacheRefill) {
+    RenderFixture f;
+    test::SyntheticConfig config;
+    test::SyntheticFactory factory(config);
+    MediaManager media;
+    media.set_factory(&factory);
+    Asset video;
+    video.kind = AssetKind::Video;
+    video.video.width = config.width;
+    video.video.height = config.height;
+    video.video.fps = config.fps;
+    const AssetId asset = f.project.add_asset(std::move(video));
+    const LayerId id = f.comp->add_layer(LayerKind::Video, "continuity");
+    f.comp->layer(id)->source = asset;
+    f.comp->layer(id)->transform.position = Vec3{960, 540, 0};
+
+    VideoSource* source = nullptr;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (!source && std::chrono::steady_clock::now() < deadline) {
+        source = media.source_for(id, asset, *f.project.asset(asset), 1);
+        if (!source) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    AUREA_CHECK(source != nullptr);
+    if (!source) return;
+    // Drive the actual chooser with deterministic cache contents. The worker
+    // must not fill the deliberately missing frames during this regression.
+    source->stop();
+    const auto fill = [&](i64 pts) {
+        source->cache().clear();
+        auto* frame = new test::RgbaVideoFrame(false);
+        frame->ptsUs = pts;
+        frame->durationUs = 33'333;
+        AUREA_CHECK(source->cache().insert(FrameRef::adopt(frame)));
+    };
+    RenderSettings settings;
+    settings.previewPlaying = true;
+    settings.mediaGeneration = 1;
+    settings.previewPlaybackGeneration = 5;
+    u64 sequence = 1;
+    FrameSnapshot snap;
+    const auto check = [&](i64 at, i64 wantedPts, bool exact) {
+        f.renderer.prepare(*f.comp, f.project, FrameIndex{at}, &media, nullptr, nullptr,
+                           settings, sequence++, 1, DecodeMode::Playback, 1.f, snap);
+        AUREA_CHECK_EQ(snap.layers.size(), usize{1});
+        if (snap.layers.empty()) return;
+        const auto& current = snap.layers.front().source;
+        AUREA_CHECK(static_cast<bool>(current.frame));
+        if (current.frame) AUREA_CHECK_EQ(current.frame->ptsUs, wantedPts);
+        AUREA_CHECK_EQ(current.frameExact, exact);
+        snap.release_video_frames();
+    };
+    fill(2'000'000);
+    check(60, 2'000'000, true);
+    fill(1'900'000);
+    check(62, 2'000'000, false); // timeline skips a frame while the decoder refills
+    fill(2'266'667);
+    check(63, 2'000'000, false); // the only cache entry is ahead of the playhead
+    fill(2'133'333);
+    check(64, 2'133'333, true);
+    ++settings.mediaGeneration;
+    ++settings.previewPlaybackGeneration;
+    fill(1'933'333);
+    check(59, 1'933'333, false); // a seek makes the older approximation valid again
 }
 
 AUREA_TEST(Renderer, RemapPlaybackChangesDirectionWithoutShowingForwardPreroll) {

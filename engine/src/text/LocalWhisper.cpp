@@ -193,7 +193,9 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
     try {
         if (!std::isfinite(start) || !std::isfinite(end) || start < 0 || (end > 0 && end <= start))
             return Status{Errc::InvalidArgument, "intervalo invalido"};
-        if (!language.empty() && whisper_lang_id(language.c_str()) < 0)
+        const bool autoLanguage = language.empty() || language == "auto";
+        const int languageId = autoLanguage ? -1 : whisper_lang_id(language.c_str());
+        if (!autoLanguage && languageId < 0)
             return Status{Errc::InvalidArgument, "idioma invalido"};
         auto decoder = factory.open_audio(source.c_str());
         if (!decoder) return Status{Errc::DecodeFailed, "midia sem audio compativel"};
@@ -218,8 +220,9 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
         if (!loaded) loaded = whisper_init_from_file_with_params(model.c_str(), cp);
         std::unique_ptr<whisper_context, decltype(&whisper_free)> ctx(loaded, whisper_free);
         if (!ctx) return Status{Errc::CorruptData, "modelo Whisper indisponivel"};
-        if (translateEnglish && !whisper_is_multilingual(ctx.get()))
-            return Status{Errc::UnsupportedFormat, "traducao requer modelo Whisper multilingue"};
+        const bool multilingual = whisper_is_multilingual(ctx.get()) != 0;
+        if (!multilingual && (translateEnglish || (!autoLanguage && languageId != whisper_lang_id("en"))))
+            return Status{Errc::UnsupportedFormat, "idioma requer modelo Whisper multilingue"};
         const double duration = info.durationUs / 1000000.0;
         const double stop = end > 0 ? std::min(end, duration) : duration;
         if (stop * info.sampleRate >= static_cast<double>(std::numeric_limits<i64>::max() / 4))
@@ -229,7 +232,6 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
         const i64 first = static_cast<i64>(std::llround(start * kRate)), last = static_cast<i64>(std::llround(stop * kRate));
         const int threads = whisper_thread_count(std::thread::hardware_concurrency());
         const whisper_token eot = whisper_token_eot(ctx.get());
-        const bool autoLanguage = language.empty() || language == "auto";
         std::string locked;     // idioma detectado na primeira janela com fala: as outras não oscilam
         std::string prompt;     // fim da janela anterior: o contexto que no_context=true não leva
         std::vector<CaptionWord> result;
@@ -286,7 +288,7 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
             p.greedy.best_of = 3;   // o fallback de temperatura sorteia 3 candidatos, não 1
             p.n_threads = threads; p.translate = translateEnglish; p.no_context = true;
             const std::string& speech = locked.empty() ? language : locked;
-            p.language = speech.empty() ? "auto" : speech.c_str();
+            p.language = !multilingual ? "en" : (speech.empty() ? "auto" : speech.c_str());
             p.initial_prompt = prompt.empty() ? nullptr : prompt.c_str();
             p.print_progress = p.print_realtime = p.print_timestamps = p.print_special = false;
             p.token_timestamps = true; p.max_len = 0; p.split_on_word = false;
@@ -380,7 +382,7 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
             if (result.size() > 100000) return Status{Errc::BudgetExceeded, "transcricao muito longa"};
             f64 packedSeconds = 0;
             for (const auto& piece : map.pieces) packedSeconds += piece.packed1 - piece.packed0;
-            if (autoLanguage && locked.empty() && packedSeconds >= 4.0 && !words.empty()) {
+            if (multilingual && autoLanguage && locked.empty() && packedSeconds >= 4.0 && !words.empty()) {
                 const int id = whisper_full_lang_id(ctx.get());
                 if (const char* code = id >= 0 ? whisper_lang_str(id) : nullptr) locked = code;
             }

@@ -334,7 +334,7 @@ class EffectPickerLogicTest {
                 assertTrue(keys.all { it.substringBefore(':') in setOf("section", "header", "category", "action") })
                 // Todo grupo aparece numa linha, uma vez.
                 val shown = rows.filterIsInstance<BrowserHomeRow.Categories>().flatMap { it.groups }
-                assertEquals(groups.map { it.first }.filter { it != EffectGroup.Plugins }, shown)
+                assertEquals(groups.map { it.first }, shown)
             }
             // A grade de cada categoria (com a linha "vazio") e a busca: chaves únicas.
             groups.forEach { (_, entries) ->

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pbr_title">Текстуры PBR</string>
+    <string name="pbr_plane">Плоскость 3D</string>
+    <string name="pbr_surface">Поверхность</string>
+    <string name="pbr_base">Основа</string>
+    <string name="pbr_overlay">Наложение</string>
+    <string name="pbr_blend">Смешивание</string>
+    <string name="pbr_base_color">Базовый цвет</string>
+    <string name="pbr_normal">Нормали</string>
+    <string name="pbr_roughness">Шероховатость</string>
+    <string name="pbr_metallic">Металличность</string>
+    <string name="pbr_ao">Фоновое затенение</string>
+    <string name="pbr_height">Высота</string>
+    <string name="pbr_curvature">Кривизна</string>
+    <string name="pbr_paint">Рисовать маску</string>
+    <string name="pbr_paint_help">Закрасьте белым участки, где должна быть видна вторая текстура.</string>
+    <string name="pbr_erase">Стереть</string>
+    <string name="pbr_use_mask">Использовать маску</string>
+    <string name="pbr_uniform">Равномерно</string>
+    <string name="pbr_mask">Маска</string>
+    <string name="pbr_noise">Шум</string>
+    <string name="pbr_mode">Режим смешивания</string>
+    <string name="pbr_strength">Интенсивность</string>
+    <string name="pbr_threshold">Порог</string>
+    <string name="pbr_softness">Плавность</string>
+    <string name="pbr_noise_scale">Масштаб шума</string>
+    <string name="pbr_repeat">Повтор текстуры</string>
+    <string name="pbr_resolution">Макс. разрешение карт</string>
+    <string name="pbr_normal_flip">Инвертировать Y карты нормалей</string>
+    <string name="pbr_replace">Заменить</string>
+    <string name="pbr_choose">Выбрать</string>
+    <string name="pbr_remove">Удалить</string>
+    <string name="pbr_apply">Применить материал</string>
+    <string name="pbr_applying">Подготовка материала…</string>
+    <string name="pbr_map_error">Не удалось прочитать одну из карт. Проверьте выбранные изображения и маску.</string>
+    <string name="pbr_memory_error">Недостаточно памяти для подготовки карт. Попробуйте 1K.</string>
+    <string name="pbr_apply_error">Не удалось применить материал.</string>
+</resources>

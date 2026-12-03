@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pn_t3d_preset_cartoon">卡通画</string>
+    <string name="t3d_cartoon_side_auto">自动侧面颜色</string>
+    <string name="t3d_cartoon_side">侧面颜色</string>
+    <string name="t3d_cartoon_highlight">突出显示</string>
+    <string name="t3d_cartoon_outline_color">大纲颜色</string>
+    <string name="t3d_cartoon_outline_width">大纲宽度</string>
+    <string name="t3d_cartoon_hint">带厚轮廓的平板卡通颜色。大纲宽度为组成像素, 所以在任何导出分辨率上看起来都是一样的。</string>
+</resources>

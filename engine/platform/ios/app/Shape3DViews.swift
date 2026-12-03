@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import UniformTypeIdentifiers
 
 // =============================================================================
 // FORMAS 3D — port de state/Shape3DInfo.kt, editor/ShapePartStage.kt,
@@ -20,11 +21,13 @@ import PhotosUI
     /// Floats por parte do `shape3DParts` (Engine::kShapePartFloats).
     static let partFloats = 14
     static let cloud = 19
+    static let plane = 20
     static let names = ["shape3d_cube", "shape3d_sphere", "shape3d_cylinder", "shape3d_cone", "shape3d_pyramid",
                         "shape3d_torus", "shape3d_star", "shape3d_heart", "shape3d_capsule", "shape3d_diamond",
                         "shape3d_triangle_prism", "shape3d_pentagon_prism", "shape3d_hexagon_prism",
                         "shape3d_octagon_prism", "shape3d_decagon_prism", "shape3d_tetrahedron",
-                        "shape3d_icosahedron", "shape3d_washer", "shape3d_arrow", "shape3d_cloud"]
+                        "shape3d_icosahedron", "shape3d_washer", "shape3d_arrow", "shape3d_cloud", "pbr_plane"]
+    static var surfaceKinds: [Int] { names.indices.filter { $0 != cloud } }
 
     @Published var layer: Int64 = 0
     /// Parte escolhida (−1 = a forma inteira).
@@ -66,6 +69,7 @@ import PhotosUI
         case 16: return pick(["shape3d_part_upper", "shape3d_part_lower"])
         case 17: return pick(["shape3d_part_front", "shape3d_part_back", "shape3d_part_outer", "shape3d_part_inner"])
         case Self.cloud: return AureaText.t("shape3d_part_volume")
+        case Self.plane: return AureaText.t("pbr_surface")
         default: return AureaText.t("shape3d_part_n", n)
         }
     }
@@ -220,6 +224,8 @@ struct Shape3DGlyph: View {
                 cloud.closeSubpath()
                 context.fill(cloud, with: face)
                 context.stroke(cloud, with: line, lineWidth: width)
+            case Shape3DState.plane:
+                poly([p(0.12, 0.65), p(0.34, 0.34), p(0.88, 0.34), p(0.66, 0.65)], fill: true)
             default:
                 poly([p(0.5, 0.1), p(0.22, 0.46), p(0.5, 0.56)], fill: true)
                 poly([p(0.5, 0.1), p(0.78, 0.46), p(0.5, 0.9), p(0.22, 0.46)])
@@ -347,6 +353,281 @@ struct Shape3DGlyph: View {
 /// Qual aba do painel 3D mostra a forma: Material (cor e imagem) ou Forma (partes).
 enum Shape3DPanelPage { case material, shape }
 
+@MainActor
+private struct ShapePbrSheet: View {
+    @EnvironmentObject private var model: AureaModel
+    @Environment(\.dismiss) private var dismiss
+    let layer: Int64
+    let installed: Int
+    @State private var options: [Float]
+    @State private var tab = 0
+    @State private var files: [Int: URL] = [:]
+    @State private var removed: Set<Int> = []
+    @State private var picking = false
+    @State private var slot = 0
+    @State private var painting = false
+    @State private var paintedURL: URL?
+    @State private var applying = false
+    @State private var error: String?
+    private let maps = ["pbr_base_color", "pbr_normal", "pbr_roughness", "pbr_metallic", "pbr_ao", "pbr_height"]
+    private let modes = ["pbr_uniform", "pbr_mask", "pbr_noise", "pbr_height", "pbr_curvature"]
+
+    init(layer: Int64, state: [NSNumber]) {
+        self.layer = layer
+        installed = state.first?.intValue ?? 0
+        _options = State(initialValue: state.count == 9 ? state.dropFirst().map(\.floatValue)
+                         : [1024, 0, 1, 1, 0.5, 0.15, 6, 0])
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker(AureaText.t("pbr_title"), selection: $tab) {
+                    Text(AureaText.t("pbr_base")).tag(0)
+                    Text(AureaText.t("pbr_overlay")).tag(1)
+                    Text(AureaText.t("pbr_blend")).tag(2)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if tab < 2 {
+                            ForEach(maps.indices, id: \.self) { index in
+                                mapRow(maps[index], tab * maps.count + index)
+                            }
+                        } else {
+                            blendControls
+                        }
+                    }.padding(16)
+                }
+                if let error {
+                    Text(AureaText.t(error)).font(.footnote).foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
+                }
+                if applying { ProgressView().padding(.top, 8) }
+                Button {
+                    error = nil
+                    applying = true
+                    model.applyShapePbr(layer, files: files, removed: removed, options: options) { code in
+                        applying = false
+                        switch code {
+                        case 0: dismiss()
+                        case 8, 9, 20: error = "pbr_memory_error"
+                        case 14: error = "pbr_map_error"
+                        default: error = "pbr_apply_error"
+                        }
+                    }
+                } label: {
+                    Text(AureaText.t(applying ? "pbr_applying" : "pbr_apply"))
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("shape3d.pbr.apply")
+                .padding(16)
+            }
+            .disabled(applying)
+            .background(AureaColors.background.ignoresSafeArea())
+            .tint(AureaColors.accent)
+            .navigationTitle(AureaText.t("pbr_title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AureaText.t("common_close")) { dismiss() }.disabled(applying)
+                }
+            }
+        }
+        .interactiveDismissDisabled(applying)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.image]) { result in
+            if case let .success(url) = result {
+                files[slot] = url
+                removed.remove(slot)
+            }
+        }
+        .sheet(isPresented: $painting) {
+            ShapePbrMaskPainter { url in
+                if let paintedURL { try? FileManager.default.removeItem(at: paintedURL) }
+                paintedURL = url
+                files[12] = url
+                removed.remove(12)
+                painting = false
+            }
+        }
+        .onDisappear {
+            if let paintedURL { try? FileManager.default.removeItem(at: paintedURL) }
+        }
+    }
+
+    private var blendControls: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker(AureaText.t("pbr_mode"), selection: $options[1]) {
+                ForEach(modes.indices, id: \.self) { index in Text(AureaText.t(modes[index])).tag(Float(index)) }
+            }
+            if options[1] == 1 {
+                mapRow("pbr_mask", 12)
+                Button(AureaText.t("pbr_paint")) { painting = true }
+            }
+            slider("pbr_strength", 2, 0...1, percent: true)
+            if options[1] > 0 {
+                slider("pbr_threshold", 4, 0...1, percent: true)
+                slider("pbr_softness", 5, 0...1, percent: true)
+            }
+            if options[1] == 2 { slider("pbr_noise_scale", 6, 1...48, step: 1) }
+            Divider()
+            slider("pbr_repeat", 3, 0.25...64, step: 0.25)
+            Picker(AureaText.t("pbr_resolution"), selection: $options[0]) {
+                Text("1K").tag(Float(1024))
+                Text("2K").tag(Float(2048))
+            }
+            Toggle(AureaText.t("pbr_normal_flip"), isOn: Binding(
+                get: { options[7] > 0 }, set: { options[7] = $0 ? 1 : 0 }
+            ))
+        }
+    }
+
+    private func mapRow(_ key: String, _ index: Int) -> some View {
+        let present = !removed.contains(index) && (files[index] != nil || installed & (1 << index) != 0)
+        return HStack(spacing: 10) {
+            Text(AureaText.t(key)).frame(maxWidth: .infinity, alignment: .leading)
+            Button(AureaText.t(present ? "pbr_replace" : "pbr_choose")) { slot = index; picking = true }
+                .accessibilityLabel(AureaText.t(present ? "pbr_replace" : "pbr_choose") + " · " + AureaText.t(key))
+            if present {
+                Button(role: .destructive) { files.removeValue(forKey: index); removed.insert(index) } label: {
+                    Image(systemName: "minus.circle")
+                }.accessibilityLabel(AureaText.t("pbr_remove") + " · " + AureaText.t(key))
+            }
+        }.frame(minHeight: 44)
+    }
+
+    private func slider(_ key: String, _ index: Int, _ range: ClosedRange<Float>, step: Float = 0.01,
+                        percent: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(AureaText.t(key))
+                Spacer()
+                Text(percent ? "\(Int((options[index] * 100).rounded()))%"
+                     : options[index].formatted(.number.precision(.fractionLength(0...2))))
+                    .monospacedDigit()
+            }
+            Slider(value: $options[index], in: range, step: step) { Text(AureaText.t(key)) }
+        }
+    }
+}
+
+@MainActor
+private struct ShapePbrMaskPainter: View {
+    private struct Stroke {
+        var points: [CGPoint]
+        let erase: Bool
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var strokes: [Stroke] = []
+    @State private var erase = false
+    @State private var drawing = false
+    @State private var error = false
+    @State private var pointCount = 0
+    let useMask: (URL) -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(AureaText.t("pbr_paint_help")).foregroundStyle(AureaColors.muted)
+                    GeometryReader { geometry in
+                        Canvas { context, size in
+                            for stroke in strokes {
+                                let color: Color = stroke.erase ? .black : .white
+                                let width = size.width * 0.07
+                                let points = stroke.points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
+                                guard let first = points.first else { continue }
+                                if points.count == 1 {
+                                    let dot = CGRect(x: first.x - width / 2, y: first.y - width / 2, width: width, height: width)
+                                    context.fill(Path(ellipseIn: dot), with: .color(color))
+                                } else {
+                                    context.stroke(Path { $0.addLines(points) }, with: .color(color),
+                                                   style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                                }
+                            }
+                        }
+                        .background(Color.black)
+                        .clipped()
+                        .accessibilityIdentifier("shape3d.pbr.maskCanvas")
+                        .accessibilityLabel(AureaText.t("pbr_paint"))
+                        .gesture(DragGesture(minimumDistance: 0)
+                            .onChanged { gesture in
+                                guard pointCount < 8192, geometry.size.width > 0, geometry.size.height > 0 else { return }
+                                let point = CGPoint(x: gesture.location.x / geometry.size.width,
+                                                    y: gesture.location.y / geometry.size.height)
+                                if drawing {
+                                    strokes[strokes.count - 1].points.append(point)
+                                } else {
+                                    strokes.append(Stroke(points: [point], erase: erase))
+                                    drawing = true
+                                }
+                                pointCount += 1
+                            }
+                            .onEnded { _ in drawing = false })
+                    }.aspectRatio(1, contentMode: .fit)
+                    Toggle(AureaText.t("pbr_erase"), isOn: $erase)
+                    if error { Text(AureaText.t("pbr_apply_error")).foregroundStyle(.red) }
+                }.padding(16)
+            }
+            .background(AureaColors.background)
+            .tint(AureaColors.accent)
+            .navigationTitle(AureaText.t("pbr_paint"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AureaText.t("common_close")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AureaText.t("pbr_use_mask"), action: save).disabled(strokes.isEmpty)
+                }
+            }
+        }
+    }
+
+    private func save() {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: 512, height: 512)
+        let bytes = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            let cg = context.cgContext
+            cg.setFillColor(UIColor.black.cgColor)
+            cg.fill(CGRect(origin: .zero, size: size))
+            cg.setLineWidth(36)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            for stroke in strokes {
+                guard let first = stroke.points.first else { continue }
+                let color = (stroke.erase ? UIColor.black : UIColor.white).cgColor
+                let origin = CGPoint(x: first.x * size.width, y: first.y * size.height)
+                if stroke.points.count == 1 {
+                    cg.setFillColor(color)
+                    cg.fillEllipse(in: CGRect(x: origin.x - 18, y: origin.y - 18, width: 36, height: 36))
+                } else {
+                    cg.beginPath()
+                    cg.move(to: origin)
+                    for point in stroke.points.dropFirst() {
+                        cg.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+                    }
+                    cg.setStrokeColor(color)
+                    cg.strokePath()
+                }
+            }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("pbr-mask-\(UUID()).png")
+        do {
+            try bytes.write(to: url, options: .atomic)
+            useMask(url)
+        } catch {
+            error = true
+        }
+    }
+}
+
 /// Seção "Partes" do painel 3D (Shape3DSection.kt): as fichas das partes nas
 /// duas abas — Material com a cor; Partes com o reset (a parte anda no palco)
 /// e, sem parte, o "Dividir" do cubo. A imagem e a animação com números viraram
@@ -358,6 +639,7 @@ struct Shape3DPanelSection: View {
     let layerId: Int64
     var page: Shape3DPanelPage = .material
     @State private var picking = false
+    @State private var showPbr = false
     @State private var pendingColor: DispatchWorkItem?
     @State private var gestureOpen = false
     @State private var splitAxis = 0
@@ -404,6 +686,17 @@ struct Shape3DPanelSection: View {
                     if cloud {
                         cloudMaterialControls()
                     } else {
+                    Button {
+                        showPbr = true
+                    } label: {
+                        Label(AureaText.t("pbr_title"), systemImage: "square.3.layers.3d")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minHeight: 44)
+                    }.buttonStyle(AureaPressStyle()).accessibilityIdentifier("shape3d.pbr")
+                    .sheet(isPresented: $showPbr) {
+                        ShapePbrSheet(layer: layerId, state: model.engine.shapePbr(layerId))
+                            .environmentObject(model)
+                    }
                     // Imagem no material da parte (ou de todas, "Tudo"): a textura
                     // de cor base da forma. Tinha saído na reorganização da aba 3D
                     // (relato 1.2.0: "material no longer shows add image"); o efeito

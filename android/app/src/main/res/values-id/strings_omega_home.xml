@@ -23,7 +23,7 @@
     <string name="om_new_bg_blue">Biru</string>
     <string name="om_new_over_limit">(melebihi batas)</string>
     <string name="om_about_version">Versi</string>
-    <string name="om_about_build">Build</string>
+    <string name="om_about_build">Nomor build</string>
     <string name="om_about_device">Perangkat</string>
     <string name="om_about_chipset">Prosesor</string>
     <string name="om_about_system">Sistem</string>

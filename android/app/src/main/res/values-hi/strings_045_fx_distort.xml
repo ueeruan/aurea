@@ -16,8 +16,8 @@
     <string name="fx045d_cell_edges">सेल किनारे</string>
     <string name="fx045d_wrap_in_cell">सेल के अंदर दोहराएँ</string>
     <string name="fx045d_continuous">निरंतर छवि</string>
-    <string name="fx045d_tip_rand_shift">0%: सभी सेल बराबर दूरी खिसकते हैं। 100%: हर सेल यादृच्छिक दूरी खिसकता है।</string>
-    <string name="fx045d_tip_rand_rotate">0%: सभी सेल बराबर घूमते हैं। 100%: हर सेल यादृच्छिक मात्रा में घूमता है।</string>
+    <string name="fx045d_tip_rand_shift" formatted="false">0%: सभी सेल बराबर दूरी खिसकते हैं। 100%: हर सेल यादृच्छिक दूरी खिसकता है।</string>
+    <string name="fx045d_tip_rand_rotate" formatted="false">0%: सभी सेल बराबर घूमते हैं। 100%: हर सेल यादृच्छिक मात्रा में घूमता है।</string>
     <string name="fx045d_outset">किनारे अलग करें</string>
     <string name="fx045d_smoothing">गोलाई</string>
     <string name="fx045d_hidden">छिपा हुआ</string>

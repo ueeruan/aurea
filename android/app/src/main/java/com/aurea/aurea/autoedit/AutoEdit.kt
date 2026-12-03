@@ -1,6 +1,7 @@
 package com.aurea.aurea.autoedit
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,12 +38,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aurea.aurea.R
+import com.aurea.aurea.captions.SpeechLanguages
 import com.aurea.aurea.captions.WhisperModels
 import com.aurea.aurea.captions.WhisperQuality
 import com.aurea.aurea.captions.Word
 import com.aurea.aurea.editor.MenuSection
 import com.aurea.aurea.editor.ShellMenuSheet
 import com.aurea.aurea.editor.SoundLibrary
+import com.aurea.aurea.editor.panels.CaptionSpeechLanguagePicker
 import com.aurea.aurea.effects.HyperEffectGate
 import com.aurea.aurea.engine.AureaEngine
 import com.aurea.aurea.state.EditorStore
@@ -74,7 +77,7 @@ import java.util.Locale
 data class AutoEditOptions(
     val intensity: Int = 1,       // 0 leve, 1 média, 2 forte
     val recording: Int = 0,       // 0 com retomadas, 1 contínua (entrevista)
-    val language: String = "pt",
+    val language: String? = null,
     val cuts: Boolean = true,
     val zoom: Boolean = true,
     val sounds: Boolean = true,
@@ -85,7 +88,7 @@ data class AutoEditOptions(
     val captionPreset: String = "signal",
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("intensity", intensity).put("recording", recording).put("language", language)
+        .put("intensity", intensity).put("recording", recording).put("language", language ?: "auto")
         .put("cuts", cuts).put("zoom", zoom).put("sounds", sounds).put("music", music)
         .put("voice", voice).put("color", color).put("captions", captions)
 }
@@ -111,6 +114,7 @@ class AutoEditState(
     private val whisperQuality: () -> WhisperQuality,
     private val onDone: (Long, String) -> Unit,
 ) {
+    private val preferences = app.getSharedPreferences("aurea.autoedit", Context.MODE_PRIVATE)
     /** Camada de vídeo com a folha aberta (nulo = fechada). */
     var target by mutableStateOf<Long?>(null)
         private set
@@ -131,7 +135,16 @@ class AutoEditState(
     /** Home › Edição automática: abre a folha no 1º vídeo do projeto desta geração. */
     private var armedGeneration = -1L
 
-    private fun defaultLanguage(): String = when (Locale.getDefault().language) { "en" -> "en"; "es" -> "es"; else -> "pt" }
+    private fun defaultLanguage(): String? {
+        if (!preferences.contains("speechLanguage")) return SpeechLanguages.preferred(app)
+        return SpeechLanguages.canonicalCode(preferences.getString("speechLanguage", ""))
+    }
+
+    fun selectLanguage(code: String?) {
+        val language = SpeechLanguages.canonicalCode(code)
+        options = options.copy(language = language)
+        preferences.edit().putString("speechLanguage", language.orEmpty()).apply()
+    }
 
     fun open(layer: Long) {
         if (running) return
@@ -172,7 +185,7 @@ class AutoEditState(
         val lightLeak = !HyperEffectGate.locked(effectTypeId("aurea.light.light_leak"))
         job = scope.launch {
             try {
-                val words = injectedWords ?: withContext(Dispatchers.IO) { transcribe(layer, opts.language) }
+                val words = injectedWords ?: withContext(Dispatchers.IO) { transcribe(layer, opts.language.orEmpty()) }
                 step = 0
                 val request = withContext(Dispatchers.IO) { buildRequest(opts, words, lightLeak) }
                 val ticker = launch {
@@ -246,6 +259,11 @@ class AutoEditState(
             .put("words", list)
             .put("library", library)
             .put("captionPreset", opts.captionPreset)
+            .put("labels", JSONObject()
+                .put("edit", AppText.get(app, R.string.autoedit_title))
+                .put("voice", AppText.get(app, R.string.voice_layer_prefix))
+                .put("music", AppText.get(app, R.string.autoedit_music))
+                .put("sound", AppText.get(app, R.string.panel_som)))
             .put("openInEditMode", true)
             .put("lightLeak", lightLeak)
             .toString()
@@ -286,10 +304,13 @@ internal fun AutoEditSheet(store: EditorStore) {
             Segmented(listOf(R.string.autoedit_retakes, R.string.autoedit_continuous), o.recording, "autoedit.recording", enabled) {
                 state.options = o.copy(recording = it)
             }
-            MenuSection(stringResource(R.string.autoedit_language))
-            val languages = listOf("pt", "en", "es")
-            Segmented(listOf(R.string.autoedit_lang_pt, R.string.autoedit_lang_en, R.string.autoedit_lang_es),
-                languages.indexOf(o.language).coerceAtLeast(0), "autoedit.language", enabled) { state.options = o.copy(language = languages[it]) }
+            CaptionSpeechLanguagePicker(
+                language = o.language,
+                enabled = enabled,
+                modifier = Modifier.padding(horizontal = 20.dp).testTag("autoedit.language"),
+                label = stringResource(R.string.autoedit_language),
+                onPick = state::selectLanguage,
+            )
             MenuSection(stringResource(R.string.autoedit_steps))
             StepToggle(R.string.autoedit_cuts, "cuts", o.cuts, enabled) { state.options = o.copy(cuts = it) }
             StepToggle(R.string.autoedit_zoom, "zoom", o.zoom, enabled) { state.options = o.copy(zoom = it) }

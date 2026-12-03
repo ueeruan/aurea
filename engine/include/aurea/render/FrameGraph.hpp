@@ -261,6 +261,11 @@ public:
     /// medição de GPU com o nome dele.
     void execute(CommandList& cmds, bool timers) noexcept;
 
+    /// After recording a whole graph, transfer one of its pooled outputs to
+    /// the caller. The caller keeps the texture alive through GPU completion
+    /// and is responsible for releasing or retiring it through the same pool.
+    [[nodiscard]] TextureHandle take_output(FGTexture texture) noexcept;
+
     /// Devolve as físicas ao pool. Chamado depois de `execute`.
     void release(TransientTexturePool& pool) noexcept;
 
@@ -412,7 +417,6 @@ private:
     std::vector<u32> passBucket_;  ///< contagem por passe (ordenação estável sem alocar)
     std::vector<u32> resBegin_;    ///< CSR: acessos de cada recurso, na ordem dos passes
     std::vector<u32> resAccess_;
-    std::vector<u32> producer_;    ///< por acesso de leitura: o passe que produziu a versão lida
     std::vector<u32> writers_;     ///< escritores (passes distintos) do recurso em curso
     std::vector<u32> bornBegin_;   ///< CSR: recursos que nascem / morrem em cada posição
     std::vector<u32> born_;
@@ -428,6 +432,7 @@ private:
     bool segmentPlan_ = false;
     u32 segmentFirst_ = 0, segmentEnd_ = 0;
     bool  compiled_ = false;
+    bool  recorded_ = false;
 };
 
 } // namespace aurea

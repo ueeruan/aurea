@@ -275,6 +275,7 @@ struct TimelineView: View {
     /// Retângulo da seleção de losangos (cantos no CONTEÚDO: frame e y com a rolagem).
     @State private var boxRect: (f0: Double, y0: CGFloat, f1: Double, y1: CGFloat)?
     @State private var rowCache = TimelineRowCache()
+    @State private var rowLayoutCache = TimelineRowLayoutCache()
     @State private var thumbCache = TimelineThumbStrip()
     @State private var waveCache = TimelineWaveStrip(capacity: 2048)
     /// Auto-rolagem nas bordas virou scrub do motor (par do Android `holdView`):
@@ -388,10 +389,11 @@ struct TimelineView: View {
     /// sem trilhas de propriedade abertas e fora do modo de escolher keyframes —
     /// senão a timeline volta inteira e dá para mexer (par do Timeline.kt).
     private var compact: Bool {
-        !floatingCurve && !showAllLayers && timelineCompact(panel: model.sheetContent == .panel || model.sheetContent == .curve,
-                        dock: compactDock && model.sheetContent == .dock,
-                        tracksOpen: tracksOpen,
-                        selectingKeys: model.timelineKeySelectMode || model.timelineLayerSelectMode)
+        guard !floatingCurve, !showAllLayers else { return false }
+        let panel = model.sheetContent == .panel || model.sheetContent == .curve
+        let dock = compactDock && model.sheetContent == .dock
+        return timelineCompact(panel: panel, dock: dock, tracksOpen: dock && tracksOpen,
+                               selectingKeys: model.timelineKeySelectMode || model.timelineLayerSelectMode)
     }
     /// Compacta só por causa da doca (a calha abre as trilhas em vez de sair).
     private var compactByDock: Bool { compact && compactDock && model.sheetContent == .dock }
@@ -408,15 +410,35 @@ struct TimelineView: View {
     private var focusTracks: [TimelineTrack]? {
         model.panel == .curve ? [TimelineTrack(property: Int(model.curveProperty), effect: model.curveEffect, param: model.curveParam)] : model.timelineFocus
     }
-    private var rows: [TimelineRow] {
+    private var rowLayout: TimelineRowLayout {
+        let compact = self.compact
+        let focus = focusTracks
+        let expanded = compact ? [] : expandedLayers
+        let layerHeight = m.row
+        let key = TimelineRowLayoutCache.Key(
+            model: ObjectIdentifier(model), rowsRevision: model.timelineRowsRevision,
+            effectRevision: expanded.isEmpty ? 0 : model.status.modelRevision,
+            compact: compact, hideShy: model.hideShy, primary: compact || focus != nil ? model.primarySelection : nil,
+            focusedTracks: focus, expanded: expanded, openGroups: expanded.isEmpty ? [] : openGroups,
+            rowHeight: layerHeight, laneHeight: timelineLaneHeight)
+        return rowLayoutCache.get(key) {
+            TimelineRowLayout(rows: buildRows(compact: compact, focus: focus, expanded: expanded)) { row in
+                rowHeight(row, standardHeight: layerHeight)
+            }
+        }
+    }
+
+    private var rows: [TimelineRow] { rowLayout.rows }
+
+    private func buildRows(compact: Bool, focus: [TimelineTrack]?, expanded: Set<Int64>) -> [TimelineRow] {
         let cached = rowCache.build(model.layers, model.keyframes)
-        let all = rowCache.focused(cached, id: model.primarySelection, tracks: focusTracks, layers: model.layers, keys: model.keyframes)
+        let all = rowCache.focused(cached, id: model.primarySelection, tracks: focus, layers: model.layers, keys: model.keyframes)
         // Uma fileira por LINHA. No compacto, a linha inteira da escolhida: depois
         // de um split os dois pedaços continuam à vista (só o trecho escolhido
         // fazia a metade nova sumir, e o corte parecia não ter funcionado).
         // Omega (P0-1): uma camada por linha, sem mudar o motor (o `trackId` fica).
         let lines = EditorTimelineRefresh.enabled ? timelineLayerRows(all, perLayer: true)
-            : rowCache.shared(all, focus: model.primarySelection, tracks: focusTracks)
+            : rowCache.shared(all, focus: model.primarySelection, tracks: focus)
         // AE "Ocultar camadas tímidas": depois do cache das linhas (a chave não muda a geração dele).
         let shared = timelineWithoutShy(lines, hide: model.hideShy)
         if compact {
@@ -425,7 +447,7 @@ struct TimelineView: View {
             if EditorTimelineRefresh.enabled { return shared.filter { $0.track == nil && $0.id == primary } }
             return shared.filter { $0.segment(primary) != nil }
         }
-        let expanded = rowCache.expanded(shared, ids: expandedLayers, groups: openGroups, revision: model.status.modelRevision, keys: model.keyframes, effects: { id in
+        let withLanes = expandedTimelineRows(shared, expanded: expanded, openGroups: openGroups, keys: model.keyframes, effects: { id in
             model.engine.effects(forLayer: id).map { row in
                 EffectItem(effectId: (row["effectId"] as? NSNumber)?.uint32Value ?? 0,
                     typeId: (row["typeId"] as? NSNumber)?.uint32Value ?? 0,
@@ -437,8 +459,8 @@ struct TimelineView: View {
         })
         // 0.5.3: grupos abertos NA timeline (o conteúdo recuado embaixo de cada um).
         let inner = model.groupInnerRows
-        guard !inner.isEmpty else { return expanded }
-        return timelineWithInlineGroups(expanded, inner: inner.mapValues { $0.map(innerGroupTimelineRow) })
+        guard !inner.isEmpty else { return withLanes }
+        return timelineWithInlineGroups(withLanes, inner: inner.mapValues { $0.map(innerGroupTimelineRow) })
     }
     /// 0.5.3: a linha está escolhida — a de dentro de um grupo pela seleção interna (os ids se repetem).
     private func isRowSelected(_ row: TimelineRow) -> Bool {
@@ -456,7 +478,7 @@ struct TimelineView: View {
     }
     private func maxScroll(_ height: CGFloat) -> CGFloat {
         // 0.3.6: a parte coberta pelo painel por cima não conta como vista.
-        compact ? 0 : max(0, rowTop(rows.count) + m.bottomPad - (height - m.rowsTop - max(0, obscuredBottom)))
+        compact ? 0 : max(0, (rowLayout.tops.last ?? 0) + m.bottomPad - (height - m.rowsTop - max(0, obscuredBottom)))
     }
 
     /// 0.3.6: o zoom inicial do projeto (ajustar à duração) só com a timeline JÁ
@@ -571,14 +593,14 @@ struct TimelineView: View {
                 haptics.prepare()
                 refreshMarkers()
                 refreshMedia(size: size)
-                noteLayers(model.layers.map(\.id))
+                noteLayers(model.timelineLayerIDs)
                 if compact { focusedLayer = model.primarySelection }
                 // 0.3.3 recursos: sem a dica "toque no relógio" (o marcador antigo voltou).
             }
             .onChange(of: guide) { snap in if snap != Snap.none { haptics.snap() } }
             .onChange(of: pps) { value in TimelineViewMemory.state[memoryKey] = (value, rememberedScroll) }
             .onChange(of: scrollY) { _ in TimelineViewMemory.state[memoryKey] = (pps, rememberedScroll) }
-            .onChange(of: model.layers.map(\.id)) { ids in noteLayers(ids) }
+            .onChange(of: model.timelineLayerIDs) { ids in noteLayers(ids) }
             .onChange(of: model.status.thumbnailGeneration) { _ in mediaNeedsRefresh = true }
             .onChange(of: model.memoryCacheEpoch) { _ in
                 thumbCache = TimelineThumbStrip()
@@ -904,34 +926,31 @@ struct TimelineView: View {
     private func drawRows(_ context: inout GraphicsContext, size: CGSize, now: TimeInterval) {
         var c = context
         c.clip(to: Path(CGRect(x: 0, y: m.rowsTop, width: size.width, height: max(0, size.height - m.rowsTop))))
-        let visibleRows = rows
-        // Topo de cada linha somado UMA vez: `rowTop(i)` refaz `rows` (que
-        // compara todas as camadas e keyframes) — no laço, isso era quadrático.
-        var tops: [CGFloat] = []
-        tops.reserveCapacity(visibleRows.count + 1)
-        var acc: CGFloat = 0
-        for row in visibleRows { tops.append(acc); acc += rowHeight(row) }
-        tops.append(acc)
-        let preview = reorderSource >= 0 && !compact ? Reorder.preview(tops: tops, ids: timelineGroupKeys(visibleRows), source: reorderSource, target: reorderTarget, dragTop: reorderTop - m.rowsTop + scrollY) : nil
-        var paintIndices = Array(visibleRows.indices)
-        if let preview, preview.sourceStart >= 0 {
-            paintIndices.removeSubrange(preview.sourceStart..<preview.sourceEnd)
-            paintIndices.append(contentsOf: preview.sourceStart..<preview.sourceEnd)
+        let layout = rowLayout
+        let visibleRows = layout.rows
+        let tops = layout.tops
+        let rowsTop = m.rowsTop
+        let scroll: CGFloat = compact ? 0 : scrollY
+        let preview = reorderSource >= 0 && !compact ? Reorder.preview(tops: tops, ids: timelineGroupKeys(visibleRows), source: reorderSource, target: reorderTarget, dragTop: reorderTop - rowsTop + scroll) : nil
+        let lifted = preview.flatMap { $0.sourceStart >= 0 ? $0.sourceStart..<$0.sourceEnd : nil }
+        let paintIndices = layout.paintOrder(from: scroll, to: scroll + size.height - rowsTop, lifted: lifted)
+        if let preview, lifted != nil {
             let y = m.rowsTop + preview.gapTop - scrollY
             c.fill(Path(CGRect(x: 0, y: y, width: size.width, height: m.reorderLine)), with: .color(AureaColors.accent))
         }
         for index in paintIndices {
             let row = visibleRows[index]
-            let top = m.rowsTop + tops[index] - (compact ? 0 : scrollY) + (preview?.offsets[index] ?? 0)
-            if top + rowHeight(row) < m.rowsTop || top > size.height { continue }
-            if let preview, index >= preview.sourceStart && index < preview.sourceEnd {
-                let rect = Path(CGRect(x: 0, y: top, width: size.width, height: rowHeight(row)))
+            let top = rowsTop + tops[index] - scroll + (preview?.offsets[index] ?? 0)
+            let height = tops[index + 1] - tops[index]
+            if top + height < rowsTop || top > size.height { continue }
+            if lifted?.contains(index) == true {
+                let rect = Path(CGRect(x: 0, y: top, width: size.width, height: height))
                 c.fill(rect, with: .color(AureaTimeline.background))
                 c.fill(rect, with: .color(AureaColors.accent.opacity(0.14)))
             }
             if liftDrop.kind == .join && liftDrop.row == index {
                 // A linha que recebe o trecho no ar acende inteira.
-                c.fill(Path(CGRect(x: m.headerColumn, y: top, width: size.width - m.headerColumn, height: rowHeight(row))),
+                c.fill(Path(CGRect(x: m.headerColumn, y: top, width: size.width - m.headerColumn, height: height)),
                        with: .color(AureaColors.accent.opacity(0.18)))
             }
             // Fileira recém-criada: surge com fade (TimelineRowFade, 600 ms).
@@ -964,8 +983,8 @@ struct TimelineView: View {
         // A PÍLULA de cada fileira, opaca, por cima das barras (elas passam por baixo).
         for index in paintIndices {
             let row = visibleRows[index]
-            let rowTop = m.rowsTop + tops[index] - (compact ? 0 : scrollY) + (preview?.offsets[index] ?? 0)
-            guard rowTop + rowHeight(row) >= m.rowsTop && rowTop <= size.height else { continue }
+            let rowTop = rowsTop + tops[index] - scroll + (preview?.offsets[index] ?? 0)
+            guard rowTop + tops[index + 1] - tops[index] >= rowsTop && rowTop <= size.height else { continue }
             faded(&c, alpha: rowAlpha(row, now: now)) { pc in
                 guard let track = row.track else {
                     drawPill(&pc, row: row, rowTop: rowTop, width: size.width)
@@ -1491,8 +1510,10 @@ struct TimelineView: View {
     private func refreshMedia(size: CGSize) {
         guard size.width > 0 && size.height > 0 else { return }
         thumbCache.beginFrame(6)
-        let first = max(0, rowIndex(scrollY))
-        let visible = rows.dropFirst(first).prefix(Int(size.height / 28) + 2)
+        let layout = rowLayout
+        let scroll: CGFloat = compact ? 0 : scrollY
+        let viewport = layout.visibleRows(from: scroll, to: scroll + size.height - m.rowsTop)
+        let visible = layout.rows[viewport.lowerBound..<min(layout.rows.count, viewport.upperBound + 2)]
         var next: [Int64: [MediaTile]] = [:], nextWaves: [Int64: TimelineWaveStrip.Entry] = [:]
         // Quadradinho da pílula: o 1º quadro do trecho (o mesmo balde e altura da
         // tira da barra, então divide o cache com ela).
@@ -1592,24 +1613,19 @@ struct TimelineView: View {
     /// LINHA MAGNÉTICA é a faixa de montagem do vídeo: ela cresce para a forma
     /// de onda do som caber legível, que é o que se olha ao cortar. Os vizinhos
     /// acompanham, porque as posições saem de `rowTop`, não de um múltiplo fixo.
-    private func rowHeight(_ row: TimelineRow) -> CGFloat {
+    private func rowHeight(_ row: TimelineRow, standardHeight: CGFloat? = nil) -> CGFloat {
         // Fileira compartilhada: a altura do trecho mais alto dela.
-        if let shared = row.shared { return shared.reduce(0) { max($0, rowHeight($1)) } }
+        let height = standardHeight ?? m.row
+        if let shared = row.shared { return shared.reduce(0) { max($0, rowHeight($1, standardHeight: height)) } }
         if row.track != nil { return timelineLaneHeight }
-        if row.magnetic, row.type == .video { return m.row * 1.9 }
-        return m.row
+        if row.magnetic, row.type == .video { return height * 1.9 }
+        return height
     }
-    private func rowTop(_ index: Int) -> CGFloat { rowTop(index, in: rows) }
-    private func rowTop(_ index: Int, in list: [TimelineRow]) -> CGFloat { list.prefix(max(0, index)).reduce(0) { $0 + rowHeight($1) } }
-    private func rowIndex(_ y: CGFloat) -> Int {
-        guard y >= 0 else { return -1 }
-        var bottom: CGFloat = 0
-        for (index, row) in rows.enumerated() {
-            bottom += rowHeight(row)
-            if y < bottom { return index }
-        }
-        return rows.count
+    private func rowTop(_ index: Int) -> CGFloat {
+        let tops = rowLayout.tops
+        return tops[min(max(0, index), tops.count - 1)]
     }
+    private func rowIndex(_ y: CGFloat) -> Int { rowLayout.rowIndex(at: y) }
 
     /// O trecho `id`, esteja ele sozinho na fileira ou dividindo a linha.
     private func segmentRow(_ id: Int64) -> TimelineRow? {
@@ -1686,14 +1702,17 @@ struct TimelineView: View {
         // (tocar não marca, segurar não abre menu); marca-se pelo botão do
         // transporte, pela âncora do palco ou pelo menu (como na 0.3.2).
         if point.y < m.rowsTop { return (nil, TimelineHit(kind: .ruler)) }
-        let index = rowIndex(point.y - m.rowsTop + (compact ? 0 : scrollY))
-        let current = rows
+        let layout = rowLayout
+        let compact = self.compact
+        let contentY = point.y - m.rowsTop + (compact ? 0 : scrollY)
+        let index = layout.rowIndex(at: contentY)
+        let current = layout.rows
         guard current.indices.contains(index) else { return (nil, TimelineHit(kind: .none)) }
         let row = current[index]
-        let y = point.y - m.rowsTop - rowTop(index) + (compact ? 0 : scrollY)
+        let y = contentY - layout.tops[index]
         // y medido do topo da BARRA (a barra começa `barTop` abaixo do topo da fileira).
         let localY = row.track == nil ? y - m.barTop : m.diamondCyNormal
-        if row.track != nil && !compact { return laneHit(current, index: index, x: point.x, contentY: point.y - m.rowsTop + scrollY, width: width) }
+        if row.track != nil && !compact { return laneHit(layout, index: index, x: point.x, contentY: contentY, width: width) }
         guard let shared = row.shared else {
             var result = hitSegment(row, x: point.x, y: localY, width: width)
             if row.track != nil && result.kind != .key { result = TimelineHit(kind: .body) }
@@ -1731,13 +1750,9 @@ struct TimelineView: View {
     /// Toque numa TRILHA baixa (par do `laneHit` do Android): o losango da trilha
     /// sob o dedo; senão o da vizinha mais perto (alvo ≥ 32 pt). Na calha, a
     /// trilha de GRUPO devolve `.header` (abre/fecha os eixos); o resto é `.body`.
-    private func laneHit(_ list: [TimelineRow], index: Int, x px: CGFloat, contentY: CGFloat, width: CGFloat) -> (TimelineRow?, TimelineHit) {
-        var tops: [CGFloat] = []
-        tops.reserveCapacity(list.count + 1)
-        var acc: CGFloat = 0
-        for row in list { tops.append(acc); acc += rowHeight(row) }
-        tops.append(acc)
-        let order = TimelineLaneTouch.order(isLane: { list.indices.contains($0) && list[$0].track != nil }, tops: tops, index: index, y: contentY, reach: m.laneTouchReach)
+    private func laneHit(_ layout: TimelineRowLayout, index: Int, x px: CGFloat, contentY: CGFloat, width: CGFloat) -> (TimelineRow?, TimelineHit) {
+        let list = layout.rows
+        let order = TimelineLaneTouch.order(isLane: { list.indices.contains($0) && list[$0].track != nil }, tops: layout.tops, index: index, y: contentY, reach: m.laneTouchReach)
         for j in order where list.indices.contains(j) {
             let lane = list[j]
             var result = hitSegment(lane, x: px, y: m.diamondCyNormal, width: width)
@@ -2322,16 +2337,11 @@ struct TimelineView: View {
         case .lift:
             liftTop = point.y - liftGrabOffset
             guard let row = g.row else { return }
-            let list = rows
-            var tops: [CGFloat] = []
-            tops.reserveCapacity(list.count + 1)
-            var acc: CGFloat = 0
-            for r in list { tops.append(acc); acc += rowHeight(r) }
-            tops.append(acc)
+            let layout = rowLayout
             // Fora da timeline: soltar ali cancela.
             let outside = point.x < 0 || point.x > size.width || point.y < 0 || point.y > size.height
             let next = outside ? TimelineRowDrop.Target.none
-                : TimelineRowDrop.target(rows: list, tops: tops, y: point.y - m.rowsTop + scrollY, moving: row, source: liftSource)
+                : TimelineRowDrop.target(rows: layout.rows, tops: layout.tops, y: point.y - m.rowsTop + scrollY, moving: row, source: liftSource)
             if next != liftDrop {
                 if next.kind != .none { haptics.tick() }
                 liftDrop = next
@@ -2490,15 +2500,10 @@ struct TimelineView: View {
             let y0 = g.start.y - m.rowsTop + g.scroll
             let f1 = frame(point.x, width: size.width), y1 = point.y - m.rowsTop + scrollY
             boxRect = (f0, y0, f1, y1)
-            let list = rows
-            var tops: [CGFloat] = []
-            tops.reserveCapacity(list.count + 1)
-            var acc: CGFloat = 0
-            for row in list { tops.append(acc); acc += rowHeight(row) }
-            tops.append(acc)
+            let layout = rowLayout
             let diamondCy = m.barTop + m.diamondCyNormal
             let showAll = model.showAllKeyframes, selection = model.selection
-            let picked = TimelineBoxSelect.pick(rows: list, tops: tops, keyCy: { $0.track != nil ? timelineLaneHeight / 2 : diamondCy },
+            let picked = TimelineBoxSelect.pick(rows: layout.rows, tops: layout.tops, keyCy: { $0.track != nil ? timelineLaneHeight / 2 : diamondCy },
                 frameLo: f0, frameHi: f1, yLo: y0, yHi: y1,
                 keysVisible: { KeyframeVisibility.visible(showAll: showAll, isPropertyLane: $0.track != nil, selected: selection.contains($0.id)) })
             let next = model.editableTimelineKeys(base.plusAll(picked))
@@ -3588,48 +3593,35 @@ extension TimelineView {
         line.fill(Path(CGRect(x: px - m.playhead / 2, y: resume, width: m.playhead, height: max(0, size.height - resume))), with: .color(tint))
     }
 
-    /// A câmera principal: a 1ª câmera visível de cima para baixo (P2-2; o AUREA não expõe outra).
-    private func omegaMainCamera(_ list: [TimelineRow]) -> Int64? {
-        list.first { $0.track == nil && $0.type == .camera && $0.visible }?.id
-    }
-
     private func omegaRows(_ context: inout GraphicsContext, size: CGSize, now: TimeInterval) {
-        let visibleRows = rows
+        let layout = rowLayout
+        let visibleRows = layout.rows
         guard !visibleRows.isEmpty else { return }
-        var tops: [CGFloat] = []
-        tops.reserveCapacity(visibleRows.count + 1)
-        var acc: CGFloat = 0
-        for row in visibleRows { tops.append(acc); acc += rowHeight(row) }
-        tops.append(acc)
+        let tops = layout.tops
+        let rowsTop = m.rowsTop
         let scroll: CGFloat = compact ? 0 : scrollY
         let preview: Reorder.Preview? = reorderSource >= 0 && !compact
-            ? Reorder.preview(tops: tops, ids: timelineGroupKeys(visibleRows, byLine: false), source: reorderSource, target: reorderTarget, dragTop: reorderTop - m.rowsTop + scroll)
+            ? Reorder.preview(tops: tops, ids: timelineGroupKeys(visibleRows, byLine: false), source: reorderSource, target: reorderTarget, dragTop: reorderTop - rowsTop + scroll)
             : nil
-        var order = Array(visibleRows.indices)
-        var lifted = Set<Int>()
-        if let preview, preview.sourceStart >= 0 {
-            order.removeSubrange(preview.sourceStart..<preview.sourceEnd)
-            order.append(contentsOf: preview.sourceStart..<preview.sourceEnd)
-            lifted = Set(preview.sourceStart..<preview.sourceEnd)
-        }
+        let lifted = preview.flatMap { $0.sourceStart >= 0 ? $0.sourceStart..<$0.sourceEnd : nil }
+        let order = layout.paintOrder(from: scroll, to: scroll + size.height - rowsTop, lifted: lifted)
         let multi = omegaMulti
         let hideEyes = multi && !model.selection.isEmpty && !compact
-        let camera: Int64? = compact ? nil : omegaMainCamera(visibleRows)
-        func topOf(_ i: Int) -> CGFloat { m.rowsTop + tops[i] - scroll + (preview?.offsets[i] ?? 0) }
+        func topOf(_ i: Int) -> CGFloat { rowsTop + tops[i] - scroll + (preview?.offsets[i] ?? 0) }
+        func heightOf(_ i: Int) -> CGFloat { tops[i + 1] - tops[i] }
         // 1) Fundo da linha da câmera principal (vermelho 10 %).
-        if let camera {
-            for i in order where visibleRows[i].track == nil && visibleRows[i].id == camera {
-                let top = topOf(i), h = rowHeight(visibleRows[i])
-                if top + h < m.rowsTop || top > size.height { continue }
+        if !compact, let camera = layout.mainCamera {
+            let top = topOf(camera), h = heightOf(camera)
+            if top + h >= rowsTop && top <= size.height {
                 context.fill(Path(CGRect(x: 0, y: top, width: size.width, height: h)), with: .color(AureaTimeline.mainCameraRow))
             }
         }
         // 2) Os clipes; a linha arrastada (reordenar) por último, sobre o fundo dela.
         for i in order {
             let row = visibleRows[i]
-            let top = topOf(i), h = rowHeight(row)
-            if top + h < m.rowsTop || top > size.height { continue }
-            if lifted.contains(i) { context.fill(Path(CGRect(x: 0, y: top, width: size.width, height: h)), with: .color(AureaTimeline.omegaDragRow)) }
+            let top = topOf(i), h = heightOf(i)
+            if top + h < rowsTop || top > size.height { continue }
+            if lifted?.contains(i) == true { context.fill(Path(CGRect(x: 0, y: top, width: size.width, height: h)), with: .color(AureaTimeline.omegaDragRow)) }
             faded(&context, alpha: rowAlpha(row, now: now)) { rc in
                 if row.track != nil { omegaLane(&rc, row: row, rowTop: top, width: size.width) }
                 else { for segment in row.segments { omegaClip(&rc, row: segment, rowTop: top, width: size.width) } }
@@ -3638,8 +3630,8 @@ extension TimelineView {
         // 3) Cabeçalhos e alças ≡ por cima: as barras passam por baixo deles.
         for i in order {
             let row = visibleRows[i]
-            let top = topOf(i), h = rowHeight(row)
-            if top + h < m.rowsTop || top > size.height { continue }
+            let top = topOf(i), h = heightOf(i)
+            if top + h < rowsTop || top > size.height { continue }
             faded(&context, alpha: rowAlpha(row, now: now)) { pc in
                 if let track = row.track {
                     // Trilha de GRUPO: ▸/▾ (tocar abre/fecha os eixos); eixo de grupo aberto sem glifo.

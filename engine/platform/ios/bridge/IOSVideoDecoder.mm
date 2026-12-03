@@ -1369,19 +1369,25 @@ NSDictionary<NSString*, id>* AureaVerifyVideoDecoder(NSString* path, NSUInteger 
                 ++checks; ++metalPixelChecks; ++metalExternalScopeChecks;
                 gpu.destroy_buffer(*lateReadback);
                 externalScope.close();
-                u64 cleanupFrame = 0;
+                gpu.wait_idle();
+                // Serialized export waits on each frame before it can reuse the
+                // slot. Eviction still needs to run after that wait retires it.
                 for (u32 cleanup = 0; cleanup <= gpu.frames_in_flight(); ++cleanup) {
                     FrameBegin evict;
                     if (!gpu.begin_offscreen_frame(evict).ok()) return failure(@"Metal import cleanup frame did not begin");
-                    if (!gpu.end_frame().ok()) return failure(@"Metal import cleanup frame did not submit");
-                    cleanupFrame = evict.frameNumber;
+                    if (!gpu.end_frame().ok() || !gpu.wait_frame(evict.frameNumber, 5'000'000'000ull).ok())
+                        return failure(@"Metal import cleanup frame did not complete");
                 }
-                if (!gpu.wait_frame(cleanupFrame, 5'000'000'000ull).ok()
-                    || gpu.texture_desc(imported->texture).width != 0)
-                    return failure(@"Metal stale import eviction did not resume after the scope");
+                if (gpu.texture_desc(imported->texture).width != 0)
+                    return failure(@"Metal serialized export kept a stale imported IOSurface after the scope");
                 ++checks; ++metalExternalScopeChecks;
                 auto reimported = gpu.import_external_image(image);
                 if (!reimported.ok()) return failure(@"Metal could not reimport after scope cleanup");
+                if (!gpu.read_texture(reimported->texture, importedPixels.data(), retained->width * 4).ok()
+                    || hashPixels(importedPixels.data(), retained->width, retained->height, retained->width * 4, true)
+                        != expected.front().hash)
+                    return failure(@"Metal stale import eviction changed the pixels of a revisited frame");
+                ++checks; ++metalPixelChecks;
                 ExternalScope explicitReleaseScope(gpu);
                 gpu.release_external_image(reimported->texture);
                 if (gpu.texture_desc(reimported->texture).width != 0)

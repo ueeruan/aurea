@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shape3d_split_title">分成几个部分</string>
+    <string name="shape3d_split_axis">剪切轴</string>
+    <string name="shape3d_split_axis_desc">沿 %1$s 轴切开</string>
+    <string name="shape3d_split_count">编目</string>
+    <string name="shape3d_split_count_desc">%1$d 部件</string>
+    <string name="shape3d_split_less">较少部件</string>
+    <string name="shape3d_split_more">更多部件</string>
+    <string name="shape3d_split_apply">分割</string>
+    <string name="shape3d_split_hint">将立方体切成等分。图像从一个切片持续到下一个切片; 每一部分变成一个可移动、 旋转或删除的层, 组保持立方体的动作。</string>
+    <string name="shape3d_split_done">立方体分裂成%1$d部件。仅按下一个部分编辑。</string>
+    <string name="shape3d_split_failed">无法分割形状。</string>
+</resources>

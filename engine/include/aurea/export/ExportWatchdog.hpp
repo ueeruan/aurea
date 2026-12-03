@@ -123,6 +123,16 @@ inline constexpr u64 kExportLivenessIntervalNs = 1'000'000'000ull;
     return work != notedWork && nowNs >= lastNoteNs + kExportLivenessIntervalNs;
 }
 
+// React to sustained slow GPU fences, or immediately to a fence approaching
+// the driver's watchdog. A single moderately slow fence during warm-up does
+// not justify submitting every subsequent pass separately.
+[[nodiscard]] inline bool export_gpu_fence_requires_split(u64 waitNs, u32& consecutiveSlowFences) noexcept {
+    constexpr u64 slow = 400'000'000ull;
+    constexpr u64 urgent = 1'200'000'000ull;
+    consecutiveSlowFences = waitNs > slow ? std::min(consecutiveSlowFences + 1, 2u) : 0u;
+    return waitNs >= urgent || consecutiveSlowFences >= 2;
+}
+
 // -----------------------------------------------------------------------------
 // 3) Worker do encoder travado
 // -----------------------------------------------------------------------------

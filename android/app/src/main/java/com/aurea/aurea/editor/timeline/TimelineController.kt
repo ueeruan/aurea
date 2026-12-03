@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.unit.Density
 import com.aurea.aurea.engine.KeyframeRow
 import com.aurea.aurea.state.EditorStore
+import com.aurea.aurea.ui.theme.LayerType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -154,25 +155,39 @@ internal class TimelineController(
     // =========================================================================
     // Linhas visíveis (no compacto, só a camada escolhida — A.01 `singleLayerId`)
     // =========================================================================
+    private val compactRow = derivedStateOf { findCompactRow(rows.value) }
+
     fun rowCount(list: List<RowModel>): Int =
-        if (!state.compact) list.size else if (compactRow(list) != null) 1 else 0
+        if (!state.compact) list.size else if (compactRow.value != null) 1 else 0
 
     fun rowAt(list: List<RowModel>, i: Int): RowModel? =
-        if (!state.compact) list.getOrNull(i) else compactRow(list)
+        if (!state.compact) list.getOrNull(i) else compactRow.value
 
     fun rowHeight(row: RowModel): Float = timelineRowHeight(row, metrics.row, metrics.density)
     private var geometryRows: List<RowModel>? = null
     private var geometryMetrics: TimelineMetrics? = null
     private var rowOffsets = FloatArray(1)
+    private var mainCameraRowIndex = -1
     private fun offsets(): FloatArray {
         val current = rows.value
         if (geometryRows !== current || geometryMetrics !== metrics) {
             geometryRows = current
             geometryMetrics = metrics
             rowOffsets = FloatArray(current.size + 1)
-            for (i in current.indices) rowOffsets[i + 1] = rowOffsets[i] + rowHeight(current[i])
+            mainCameraRowIndex = -1
+            for (i in current.indices) {
+                val row = current[i]
+                rowOffsets[i + 1] = rowOffsets[i] + rowHeight(row)
+                if (mainCameraRowIndex < 0 && row.track == null && !row.inner && row.type == LayerType.Camera && row.visible) {
+                    mainCameraRowIndex = i
+                }
+            }
         }
         return rowOffsets
+    }
+    fun mainCameraRow(): Int {
+        offsets()
+        return mainCameraRowIndex
     }
     fun rowTop(index: Int): Float = if (state.compact) 0f else offsets().let { it[index.coerceIn(0, it.lastIndex)] }
     fun rowIndexAt(y: Float): Int = if (state.compact) {
@@ -188,7 +203,7 @@ internal class TimelineController(
      * dois pedaços continuam à vista (só o trecho escolhido fazia a metade
      * nova sumir, e o corte parecia não ter funcionado).
      */
-    private fun compactRow(list: List<RowModel>): RowModel? {
+    private fun findCompactRow(list: List<RowModel>): RowModel? {
         val p = primaryId.value
         // Omega (P0-1/P1-7): o foco mostra SÓ a linha da camada escolhida.
         if (omega) {

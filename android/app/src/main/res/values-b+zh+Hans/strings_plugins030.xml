@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fxui_group_plugins">插件</string>
+    <string name="plug_title">效果插件</string>
+    <string name="plug_manage">插件: 安装和管理</string>
+    <string name="plug_install">安装插件</string>
+    <string name="plug_installing">安装插件(在此设备上进行编译和测试)...</string>
+    <string name="plug_installed">插件已安装 : %1$s它属于影响插件类别。</string>
+    <string name="plug_failed">未安装插件: %1$s</string>
+    <string name="plug_remove">移除</string>
+    <string name="plug_remove_title">移除 %1$s 吗 ?</string>
+    <string name="plug_remove_body">使用此效果的工程保留其值, 如果您重新安装插件则再次工作。</string>
+    <string name="plug_empty">还没有安装插件。</string>
+    <string name="plug_by">%1$s 版本 %2$s</string>
+    <string name="plug_kind_shader">GPU 着色器</string>
+    <string name="plug_kind_stack">效果组合</string>
+    <string name="plug_kind_shader3d">3D 着色器(相机和空格)</string>
+    <string name="plug_error">这个设备不工作: %1$s</string>
+    <string name="plug_hint">插件是其他编辑器(.aureaplugin号文件或ISF遮光剂(.fs))的效应。一旦安装, 它们就属于效果浏览器的插件类别。</string>
+    <string name="plug_safety">插件只运行在 GPU, 无法访问您的文件。Aurea在安装之前对设备进行编译和测试。</string>
+    <string name="plug_help_title">如何制作插件</string>
+    <string name="plug_help_body">1. 创建一个文件夹，放入 plugin.json（包含 id、name、parameters）和一个 .frag 着色器。着色器应定义 vec4 aurea_main(vec2 uv)。\n2. 参数名在着色器中可直接使用。aurea_source 代表图层图像，aurea.time 代表时间。\n3. 要直接组合 Aurea 效果，使用 stack 类型。\n4. 用 pack_plugin.py 打包并在此安装。也可直接导入 ISF 着色器（.fs）。\n附带示例的完整指南位于 Aurea 的 docs/plugins 目录。</string>
+    <string name="plug_render_ms">测试帧: %1$s毫秒</string>
+</resources>

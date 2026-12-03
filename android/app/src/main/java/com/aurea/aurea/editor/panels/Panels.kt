@@ -32,6 +32,7 @@ import com.aurea.aurea.ui.ds.ColorPickerSheet
 import com.aurea.aurea.ui.ds.KeypadRequest
 import com.aurea.aurea.ui.ds.NumericKeypadSheet
 import com.aurea.aurea.ui.theme.AureaColors
+import com.aurea.aurea.ui.theme.LayerType
 
 /**
  * CONTRATO entre a casca do editor e os painéis.
@@ -331,5 +332,7 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
     EditorPanel.Layer3D -> stringResource(R.string.fn_tool_layer3d)
     EditorPanel.TextLayout -> stringResource(R.string.fn_text_layout)
     EditorPanel.Animation -> stringResource(R.string.panel_animacao)
-    EditorPanel.MotionSculpt -> stringResource(R.string.sculpt_title)
+    EditorPanel.MotionSculpt -> stringResource(
+        if (store.detail?.kind == LayerType.Camera.kind) R.string.camera_sculpt_title else R.string.sculpt_title,
+    )
 }

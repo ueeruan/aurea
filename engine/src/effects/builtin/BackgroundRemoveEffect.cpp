@@ -74,7 +74,6 @@ public:
         e.aux = r.texture;
         // x: 0 grade, 1 alfa refinado, 2 refinado com a cor do objeto; w: falhou.
         e.auxInfo = {static_cast<f32>(r.rotoRefined), static_cast<f32>(e.resources->cutout_view(e.layer, e.instance)), 0.f, r.failed ? 1.f : 0.f};
-        e.foregroundSourceTimeUs = r.sourceTimeUs;
     }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
         // Export sem recorte: falha (nunca exporta o fundo que a pessoa removeu).

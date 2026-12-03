@@ -2358,6 +2358,7 @@ func fxEffectCategoryLabel(_ category: String) -> String {
     case "utilitario": return AureaText.t("cat_utility")
     case "controles de expressao": return AureaText.t("cat_expr")
     case "pattern": return AureaText.t("cat_pattern")
+    case "repetir", "repeat": return AureaText.t("fxui_group_repeat")
     case "audio": return AureaText.t("cat_audio")
     // Ferramentas que viraram efeito: categoria em pt fixa (como no Android).
     case "texto": return AureaText.t("panel_texto")

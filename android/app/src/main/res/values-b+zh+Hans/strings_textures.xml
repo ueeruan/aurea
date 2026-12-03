@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tex_section">纹理</string>
+    <string name="tex_preset_gold">黄金</string>
+    <string name="tex_preset_silver">银/ 银</string>
+    <string name="tex_preset_brushed">碎金属</string>
+    <string name="tex_preset_wood">木头</string>
+    <string name="tex_preset_marble">大理石</string>
+    <string name="tex_preset_stone">石头</string>
+    <string name="tex_preset_concrete">水泥</string>
+    <string name="tex_preset_glitter">闪光</string>
+    <string name="tex_preset_holo">全传</string>
+    <string name="tex_preset_neon">月亮</string>
+    <string name="tex_preset_fire">开火</string>
+    <string name="tex_preset_water">水费</string>
+    <string name="tex_preset_galaxy">银河</string>
+    <string name="tex_preset_paper">纸张</string>
+    <string name="tex_preset_denim">德尼姆语</string>
+    <string name="tex_preset_leather">皮革(皮革)</string>
+    <string name="tex_preset_rust">鲁斯特</string>
+    <string name="tex_preset_ice">冰块</string>
+    <string name="tex_preset_desc">%1$s 纹理</string>
+    <string name="tex_mapping">绘图</string>
+    <string name="tex_map_block">整块</string>
+    <string name="tex_map_letter">每封信件数</string>
+    <string name="tex_stroke_too">也划过</string>
+    <string name="tex_scale">缩放</string>
+    <string name="tex_rotation">旋转</string>
+    <string name="tex_offset_x">偏移 X</string>
+    <string name="tex_offset_y">偏移 Y</string>
+    <string name="tex_contrast">对比度</string>
+    <string name="tex_brightness">亮度</string>
+    <string name="tex_tint">纹身颜色</string>
+    <string name="tex_speed">动画(速度)</string>
+    <string name="tex_relief">救济</string>
+    <string name="tex_light_angle">轻角度</string>
+    <string name="tex_variation">变动</string>
+</resources>

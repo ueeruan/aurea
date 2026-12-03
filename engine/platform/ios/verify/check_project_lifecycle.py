@@ -22,6 +22,18 @@ def method(signature):
 
 for signature in ["func newProject(width:", "func open(_ project:", "func closeProject()"]:
     assert "guard canChangeProject()" in method(signature), signature
+initialization = method("init() {\n        AureaPaths.ensureDirectories()")
+assert "refreshProjectList()" not in initialization, "Home startup must not duplicate the library's background disk scan"
+home = (HERE.parent / "app/HomeView.swift").read_text(encoding="utf-8")
+library = (HERE.parent / "app/ProjectCards.swift").read_text(encoding="utf-8")
+picker = (HERE.parent / "app/AddPanelView.swift").read_text(encoding="utf-8")
+assert re.search(r"\.task \{[^}]*library\.refresh\(\)", home)
+assert re.search(r"func refresh\(\) \{\s*queue\.async \{\s*let list = scanHomeProjects\(\)", library)
+assert ".onAppear { model.refreshProjectList() }" in picker
+creation_name = method("func newProject(width:")
+assert creation_name.index("if trimmed.isEmpty && !hasScannedProjectList { refreshProjectList() }") < creation_name.index("projects.count + 1")
+assert "hasScannedProjectList = true" in method("func refreshProjectList()")
+print("PASS: Home scans projects off-main; the picker and default project naming load on demand")
 assert "!projectOperations.isEmpty" in method("private func canChangeProject()")
 creation = method("func createFromMedia(url:")
 assert creation.index("mediaCreationRequest == request") < creation.index("guard newProject(width:")

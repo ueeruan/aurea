@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_sculpt_title">Sculpting 3D</string>
+    <string name="camera_sculpt_depth">Jangkauan orbit</string>
+    <string name="camera_sculpt_hint">Gambar di pratinjau untuk menggerakkan kamera mengelilingi target. Kecepatan gestur menentukan kecepatan kamera.</string>
+    <string name="camera_sculpt_depth_hint">Sesuaikan jarak gerak kamera saat mengelilingi target.</string>
+    <string name="camera_target_title">Kunci kamera ke objek</string>
+    <string name="camera_target_clear">Hapus target</string>
+    <string name="camera_target_none">Tanpa target</string>
+    <string name="camera_target_empty">Tidak ada objek atau layer null 3D dalam komposisi ini.</string>
+    <string name="camera_target_error">Kamera tidak dapat dikunci ke objek ini.</string>
+    <string name="camera_target_hint">Kamera tetap mengarah ke objek saat objek bergerak.</string>
+</resources>

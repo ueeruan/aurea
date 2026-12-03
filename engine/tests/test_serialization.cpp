@@ -1919,6 +1919,35 @@ AUREA_TEST(Serialization, MaterialFinishProfilesRoundTripAndLegacyDefaultsToZero
     }
 }
 
+AUREA_TEST(Serialization, SceneVfxSettingsRoundTripPerComposition) {
+    Project original = make_project();
+    auto& timeline = original.timeline();
+    auto* comp = timeline.composition(timeline.root());
+    comp->add_layer(LayerKind::Model3D, "Object");
+    for (const bool useVfx : {false, true}) {
+        auto& settings = comp->post_process();
+        settings.contactShadowStrength = useVfx ? 1.48f : 1.0f;
+        settings.fogHeightEnabled = useVfx;
+        settings.fogHeightMeters = useVfx ? 1.7f : 3.0f;
+        settings.fogBaseHeightMeters = useVfx ? -2.4f : 0.0f;
+        std::vector<u8> bytes;
+        AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+        Project restored;
+        LoadReport report;
+        AUREA_CHECK(ProjectSerializer::load_bytes(restored, bytes.data(), bytes.size(), LoadOptions{}, &report).ok());
+        AUREA_CHECK(report.clean());
+        AUREA_CHECK_EQ(report.timelineVersion > kTimelineSectionVersion, useVfx);
+        const auto* saved = restored.timeline().composition(restored.timeline().root());
+        AUREA_CHECK(saved && saved->order().size() == 1);
+        if (!saved) return;
+        const auto& actual = saved->post_process();
+        AUREA_CHECK_EQ(actual.contactShadowStrength, settings.contactShadowStrength);
+        AUREA_CHECK_EQ(actual.fogHeightEnabled, settings.fogHeightEnabled);
+        AUREA_CHECK_EQ(actual.fogHeightMeters, settings.fogHeightMeters);
+        AUREA_CHECK_EQ(actual.fogBaseHeightMeters, settings.fogBaseHeightMeters);
+    }
+}
+
 AUREA_TEST(Serialization, InvalidMaterialOverridesAreRepairedOnLoad) {
     const std::string path=temp_path("invalid_materials");
     for (u32 invalid=0; invalid<5; ++invalid) {

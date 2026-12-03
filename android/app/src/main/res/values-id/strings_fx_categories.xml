@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_category_title">Kategori saya</string>
+    <string name="fx_category_create">Kategori baru</string>
+    <string name="fx_category_name">Nama kategori</string>
+    <string name="fx_category_add">Tambahkan pintasan</string>
+    <string name="fx_category_empty">Tambahkan efek atau plugin agar bisa diakses dari sini.</string>
+    <string name="fx_category_order">Ubah urutan</string>
+    <string name="fx_category_remove">Hapus pintasan</string>
+    <string name="fx_category_up">Geser ke atas</string>
+    <string name="fx_category_down">Geser ke bawah</string>
+    <string name="fx_category_missing">Efek tidak tersedia</string>
+    <string name="fx_category_error">Kategori tidak dapat diperbarui.</string>
+    <string name="fx_category_duplicate_name">Kategori dengan nama ini sudah ada.</string>
+    <string name="fx_category_invalid_name">Masukkan nama kategori yang valid.</string>
+    <string name="fx_category_limit">Batas kategori atau pintasan telah tercapai.</string>
+    <string name="fx_category_no_results">Efek atau plugin tidak ditemukan.</string>
+</resources>

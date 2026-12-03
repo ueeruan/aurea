@@ -842,6 +842,10 @@ class AureaEngine private constructor() {
 
     fun sceneSettings(): FloatArray = nativeSceneSettings(nativeHandle)
     fun setSceneSetting(parameter: Int, value: Float): Boolean = nativeSetSceneSetting(nativeHandle, parameter, value)
+    fun scene3dVfxSettings(): FloatArray = nativeScene3dVfxSettings(nativeHandle) ?: floatArrayOf()
+    fun setScene3dVfxSetting(parameter: Int, value: Float): Boolean = nativeSetScene3dVfxSetting(nativeHandle, parameter, value)
+    private external fun nativeScene3dVfxSettings(handle: Long): FloatArray?
+    private external fun nativeSetScene3dVfxSetting(handle: Long, parameter: Int, value: Float): Boolean
     private external fun nativeSceneSettings(handle: Long): FloatArray
     private external fun nativeSetSceneSetting(handle: Long, parameter: Int, value: Float): Boolean
 
@@ -1108,6 +1112,9 @@ class AureaEngine private constructor() {
     /** Cor ([rgba] nula = mantém) e imagem ([image] nula = mantém, "" = tira) da parte (−1 = todas). */
     fun setShape3dPartStyle(layer: Long, part: Int, rgba: FloatArray?, image: String?): Boolean =
         nativeWork.run(false) { nativeSetShape3dPartStyle(nativeHandle, layer, part, rgba, image) }
+    fun queryShapePbr(layer: Long, options: FloatArray): Int = nativeQueryShapePbr(nativeHandle, layer, options)
+    fun setShapePbr(layer: Long, paths: Array<String?>, options: FloatArray): Int =
+        nativeWork.run(32) { nativeSetShapePbr(nativeHandle, layer, paths, options) }
     /** Partes no cabeçote (Engine::kShapePartFloats cada). Devolve os floats precisos. */
     fun queryShape3dParts(layer: Long, out: FloatArray): Int = nativeQueryShape3dParts(nativeHandle, layer, out)
     fun setShape3dPart(layer: Long, part: Int, values: FloatArray, mask: Int, continuing: Boolean): Boolean =
@@ -1259,6 +1266,8 @@ class AureaEngine private constructor() {
         nativeSetCameraPoi(nativeHandle, layer, x, y, z, undo)
     /** {dois nós (0/1), x, y, z} no cabeçote; nulo = não é câmera. */
     fun cameraPoi(layer: Long): FloatArray? = nativeCameraPoi(nativeHandle, layer)
+    fun cameraTarget(layer: Long): Long = nativeCameraTarget(nativeHandle, layer)
+    fun setCameraTarget(layer: Long, target: Long): Boolean = nativeSetCameraTarget(nativeHandle, layer, target)
     fun setLayerSolo(layer: Long, on: Boolean): Boolean = nativeSetLayerSolo(nativeHandle, layer, on)
     /** Camadas cujo nome/texto contém [query] (sem maiúscula nem acento), da frente para o fundo. */
     fun searchLayers(query: String): LongArray = nativeSearchLayers(nativeHandle, query)
@@ -2297,6 +2306,10 @@ class AureaEngine private constructor() {
     fun cancelModelImport() = nativeWork.run(Unit) { nativeCancelModelImport(nativeHandle) }
     fun exportProgress(out: ByteBuffer): Boolean = nativeWork.run(false) { nativeExportProgress(nativeHandle, out) }
     fun exportDiagnostics(): String = nativeWork.run("{}") { nativeExportDiagnostics(nativeHandle) ?: "{}" }
+    fun effectCategories(request: String): String {
+        val unavailable = "{\"ok\":false,\"error\":\"storage\",\"categories\":[]}"
+        return nativeWork.run(unavailable) { nativeEffectCategories(nativeHandle, request) ?: unavailable }
+    }
     /** Copies absolute [start, end) pairs; returns the number of ranges, at most 30. */
     fun localAiStatus(): Int = nativeWork.run(0) { nativeLocalAiStatus(nativeHandle) }
     fun previewBufferRanges(out: LongArray): Int = nativeWork.run(0) { nativePreviewBufferRanges(nativeHandle, out) }
@@ -2480,6 +2493,8 @@ class AureaEngine private constructor() {
     private external fun nativeSetCameraTwoNode(handle: Long, layer: Long, on: Boolean): Boolean
     private external fun nativeSetCameraPoi(handle: Long, layer: Long, x: Float, y: Float, z: Float, undo: Boolean): Boolean
     private external fun nativeCameraPoi(handle: Long, layer: Long): FloatArray?
+    private external fun nativeCameraTarget(handle: Long, cameraLayer: Long): Long
+    private external fun nativeSetCameraTarget(handle: Long, cameraLayer: Long, targetLayer: Long): Boolean
     private external fun nativeSetLayerSolo(handle: Long, layer: Long, on: Boolean): Boolean
     private external fun nativeSearchLayers(handle: Long, query: String): LongArray
     private external fun nativeSetThermal(handle: Long, status: Int)
@@ -2726,6 +2741,8 @@ class AureaEngine private constructor() {
     private external fun nativeLayerToImage3d(handle: Long, layer: Long, path: String, name: String): Long
     private external fun nativeQueryShape3d(handle: Long, layer: Long, out: FloatArray): Int
     private external fun nativeSetShape3dPartStyle(handle: Long, layer: Long, part: Int, rgba: FloatArray?, image: String?): Boolean
+    private external fun nativeQueryShapePbr(handle: Long, layer: Long, options: FloatArray): Int
+    private external fun nativeSetShapePbr(handle: Long, layer: Long, paths: Array<String?>, options: FloatArray): Int
     private external fun nativeQueryShape3dParts(handle: Long, layer: Long, out: FloatArray): Int
     private external fun nativeSetShape3dPart(handle: Long, layer: Long, part: Int, values: FloatArray, mask: Int, continuing: Boolean): Boolean
     private external fun nativeToggleShape3dPartKey(handle: Long, layer: Long, part: Int): Int
@@ -2922,6 +2939,7 @@ class AureaEngine private constructor() {
     private external fun nativeCancelModelImport(handle: Long)
     private external fun nativeExportProgress(handle: Long, out: ByteBuffer): Boolean
     private external fun nativeExportDiagnostics(handle: Long): String?
+    private external fun nativeEffectCategories(handle: Long, request: String): String?
     private external fun nativeLocalAiStatus(handle: Long): Int
     private external fun nativePreviewBufferRanges(handle: Long, out: LongArray): Int
 

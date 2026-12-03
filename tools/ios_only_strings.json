@@ -90,5 +90,18 @@
   "curve_repeat_easing": "\"Penghalusan siklus\"",
   "settings_plugin_pack_download": "\"Unduh kit plugin (.zip)\"",
   "settings_plugin_pack_detail": "\"Ekstrak ZIP untuk membaca panduan dan memasang contoh .aureaplugin.\""
+ },
+ "zh": {
+  "ios_export_background_title": "\"正在导出视频\"",
+  "mcp_bg_body_ios": "\"离开 Aurea 后，智能体还能继续运行片刻。关闭应用或应用被挂起后，请求会排队等待。收到通知时，轻点通知即可让 Aurea 执行智能体的请求。\"",
+  "mcp_bg_limits_ios": "\"iOS 不允许应用无限期在后台运行。渲染帧、导入和导出操作只能在 Aurea 打开时进行。\"",
+  "mcp_bg_session_ios": "\"关闭应用后让智能体继续工作\"",
+  "mcp_bg_session_running_ios": "\"应用关闭后，智能体仍在工作\"",
+  "mcp_bg_task_subtitle_ios": "\"你的 AI 智能体正在 Aurea 中编辑\"",
+  "mcp_bg_notif_denied_ios": "\"请允许 Aurea 发送通知，以便接收智能体的任务提醒和审批请求。\"",
+  "mcp_bg_push_ready_ios": "\"智能体可以通过通知联系你\"",
+  "curve_repeat_easing": "\"循环缓动\"",
+  "settings_plugin_pack_download": "\"下载插件工具包 (.zip)\"",
+  "settings_plugin_pack_detail": "\"解压工具包即可阅读指南并安装 .aureaplugin 示例插件。\""
  }
 }

@@ -48,6 +48,7 @@
 #include "aurea/export/ExportAttempts.hpp"
 #include "aurea/export/ExportWatchdog.hpp"
 #include "aurea/export/FFmpegExportSink.hpp"
+#include "aurea/project/EffectCategories.hpp"
 #include "aurea/media/MediaCut.hpp"
 #include "aurea/vector/Vector.hpp"
 #include "aurea/ui/BuiltinPropertySchema.hpp"
@@ -55,16 +56,337 @@
 #include "aurea/hyper/Hyper.hpp"
 #include "aurea/hyper/HyperNeural.hpp"
 #include "aurea/assistant/Assistant.hpp"
+#if defined(AUREA_GPU_METAL)
+#include "MetalBackend.hpp"
+#endif
 #include <atomic>
+#include <chrono>
 #include <mutex>
+#include <thread>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
 #include <mach/mach.h>
 #include <os/proc.h>
+
+// The Settings test never uses the live editor engine or its caches. No UI,
+// AVAudioEngine, projects, media library, or installed plugins are opened here.
+NSDictionary<NSString*, id>* AureaRunDiagnosticProbe(NSString* probe, BOOL intense, NSString* scratch,
+    BOOL (^isCancelled)(void), void (^checkpoint)(NSString*, NSDictionary<NSString*, id>*)) {
+    using namespace aurea;
+    NSMutableDictionary<NSString*, id>* metrics = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString*, id>* report = [@{@"backend": @"metal", @"metrics": metrics} mutableCopy];
+    const auto finish = [&](Status status, NSString* origin) -> NSDictionary<NSString*, id>* {
+        report[@"raw_status"] = @(status.raw());
+        report[@"origin"] = origin;
+        report[@"status"] = status.ok() ? @"passed" : status.code() == Errc::Cancelled ? @"cancelled" : @"failed";
+        metrics[@"process_headroom_after_bytes"] = @(aurea::ios::process_memory_headroom());
+        return report;
+    };
+    const auto stage = [&](NSString* name) { checkpoint(name, @{}); };
+    const auto stopRequested = [&] {
+        if (NSProcessInfo.processInfo.thermalState == NSProcessInfoThermalStateCritical) {
+            report[@"stop_reason"] = @"thermal_critical";
+            return true;
+        }
+        return isCancelled();
+    };
+#if !defined(AUREA_GPU_METAL)
+    return finish(Errc::NotSupported, @"metal_unavailable");
+#else
+    if (stopRequested()) return finish(Errc::Cancelled, @"admission");
+    const bool scene3D = [probe isEqualToString:@"render_3d"];
+    const bool motionBlur = [probe isEqualToString:@"render_motion_blur"];
+    const bool exportVideo = [probe isEqualToString:@"export_video"];
+    const bool memoryPressure = [probe isEqualToString:@"memory_pressure"];
+    if (!scene3D && !motionBlur && !exportVideo && !memoryPressure && ![probe isEqualToString:@"render_2d"])
+        return finish(Errc::InvalidArgument, @"probe_id");
+
+    const u64 headroom = aurea::ios::process_memory_headroom();
+    metrics[@"process_headroom_before_bytes"] = @(headroom);
+    constexpr u64 mib = 1024ull << 10;
+    if (headroom < 120 * mib) return finish(Errc::BudgetExceeded, @"process_headroom");
+    const bool high = intense && headroom >= 720 * mib;
+    const u32 width = high ? 1920 : headroom >= 340 * mib ? 1280 : 640;
+    const u32 height = width * 9 / 16;
+    const u32 samples = high ? 12 : 6;
+    const u32 frames = motionBlur ? (high ? 8 : 5) : (high ? 24 : 12);
+    const u32 layers = scene3D || motionBlur ? (high ? 9 : 5) : (high ? 48 : 20);
+    metrics[@"width"] = @(width);
+    metrics[@"height"] = @(height);
+    metrics[@"fps"] = @30;
+    metrics[@"layers"] = @(layers);
+    metrics[@"reduced_for_headroom"] = @(intense && !high);
+    if (motionBlur) metrics[@"requested_temporal_samples"] = @(samples);
+
+    checkpoint(@"engine_init", metrics);
+    if (stopRequested()) return finish(Errc::Cancelled, @"engine_init");
+    auto media = exportVideo ? aurea::ios::make_video_factory(nullptr) : nullptr;
+    Engine engine;
+    EngineConfig config;
+    config.backend = aurea::mtl::create_backend(nullptr);
+    if (!config.backend) return finish(Errc::NotSupported, @"metal_device");
+    config.backendConfig.enableValidation = false;
+    config.backendConfig.enableGpuTimers = !exportVideo;
+    config.disableAutosave = true;
+    config.workerCount = 2;
+    config.enableTelemetry = true;
+    config.cacheDirectory = scratch.UTF8String;
+    config.documentsDirectory = scratch.UTF8String;
+    config.mediaFactory = media.get();
+    config.exportSinkFactory = &make_ffmpeg_export_sink;
+    config.usePortableCompositionExport = true;
+    config.enableTrackedGpuAdmission = true;
+    config.strictExportVerification = true;
+    config.exportWorkerHangMs = 15'000;
+    config.exportProducerHangMs = 30'000;
+    aurea::ios::fill_platform_info(config.platformInfo);
+    config.hasPlatformInfo = true;
+    if (const Status initialized = engine.initialize(config); !initialized.ok())
+        return finish(initialized, @"engine_init");
+    GPUBackend* gpu = engine.gpu();
+    if (!gpu) return finish(Errc::NotSupported, @"metal_backend");
+    bridge::PerfPOD perf{};
+    engine.fill_perf(perf);
+    report[@"device_summary"] = [NSString stringWithUTF8String:perf.gpuName] ?: @"Metal";
+    metrics[@"gpu_timestamps_supported"] = @(gpu->capabilities().timestampQueries);
+
+    stage(@"synthetic_scene");
+    if (stopRequested()) return finish(Errc::Cancelled, @"synthetic_scene");
+    if (const Status created = engine.new_project(width, height, 30.0, "Diagnostic"); !created.ok())
+        return finish(created, @"new_project");
+    auto& timeline = engine.project()->timeline();
+    auto* comp = timeline.composition(timeline.current());
+    if (!comp) return finish(Errc::InvalidState, @"composition");
+    comp->set_duration(FrameIndex{frames});
+    if (scene3D || motionBlur) {
+        const auto camera = engine.add_camera();
+        if (!camera.ok()) return finish(camera.status(), @"add_camera");
+    }
+    for (u32 i = 0; i < layers; ++i) {
+        if (stopRequested()) return finish(Errc::Cancelled, @"synthetic_scene");
+        const auto id = scene3D || motionBlur ? engine.add_shape3d(i % 3) : engine.add_shape(i % 4);
+        if (!id.ok()) return finish(id.status(), @"add_shape");
+        Layer* layer = comp->layer(LayerId::unpack(*id));
+        if (!layer) return finish(Errc::InvalidState, @"shape_lookup");
+        const f32 x = static_cast<f32>(width) * (.20f + .15f * (i % 5));
+        const f32 y = static_cast<f32>(height) * (.26f + .17f * ((i / 5) % 3));
+        layer->transform.position.x = x;
+        layer->transform.position.y = y;
+        layer->end = FrameIndex{frames};
+        auto& track = layer->tracks.get_or_create(TrackProperty::PositionX);
+        (void)track.set(FrameIndex{0}, x - (motionBlur ? width * .16f : 15.0f));
+        (void)track.set(FrameIndex{frames - 1}, x + (motionBlur ? width * .16f : 15.0f));
+        if (motionBlur && !engine.set_motion_blur(*id, true)) return finish(Errc::InvalidState, @"enable_layer_motion_blur");
+    }
+    if (motionBlur && !engine.set_motion_blur_settings(true, 270.0f, -135.0f, samples, samples))
+        return finish(Errc::InvalidState, @"enable_motion_blur");
+
+    if (exportVideo) {
+        using Clock = std::chrono::steady_clock;
+        NSMutableArray* attempts = [NSMutableArray array];
+        metrics[@"attempts"] = attempts;
+        const auto exportClip = [&](NSString* name, NSString* origin) -> Status {
+            stage(origin);
+            if (stopRequested()) return Errc::Cancelled;
+            ExportSettings settings;
+            settings.width = width;
+            settings.height = height;
+            settings.fps = 30;
+            settings.trimToContent = true;
+            const auto began = Clock::now();
+            const auto deadline = began + std::chrono::seconds(40);
+            std::atomic<bool> done{false};
+            std::atomic<bool> watchdogTriggered{false};
+            // The encoder can wait while start_export opens it. Forward a
+            // UI cancellation during startup, not only during progress polling.
+            std::thread watchdog([&] {
+                @autoreleasepool {
+                    while (!done.load(std::memory_order_acquire)) {
+                        const bool timedOut = Clock::now() >= deadline;
+                        if (timedOut) watchdogTriggered.store(true, std::memory_order_release);
+                        if (timedOut || isCancelled()) (void)engine.cancel_export();
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                }
+            });
+            Status status = engine.start_export(settings, [scratch stringByAppendingPathComponent:name].UTF8String);
+            if (status.ok()) {
+                while (!engine.export_progress().finished) {
+                    const bool timedOut = Clock::now() >= deadline;
+                    if (stopRequested() || timedOut) {
+                        (void)engine.cancel_export();
+                        status = timedOut ? Errc::Timeout : Errc::Cancelled;
+                        break;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                }
+                if (status.ok()) status = engine.export_progress().result;
+            }
+            done.store(true, std::memory_order_release);
+            watchdog.join();
+            if (watchdogTriggered.load(std::memory_order_acquire) && !status.ok()) status = Errc::Timeout;
+            const auto progress = engine.export_progress();
+            if (status.ok() && (progress.framesDone != frames || progress.framesTotal != frames))
+                status = Status{Errc::EncodeFailed, "diagnostic_frame_count"};
+            NSMutableDictionary* attempt = [@{
+                @"stage": origin, @"raw_status": @(status.raw()), @"frames": @(progress.framesDone),
+                @"expected_frames": @(progress.framesTotal), @"failure_code": @(progress.failure), @"flags": @(progress.flags),
+                @"pipeline_depth": @(progress.pipelineDepth), @"decode_wait_ms": @(progress.decodeWaitMs),
+                @"render_ms": @(progress.renderMs), @"readback_ms": @(progress.readbackMs), @"encode_ms": @(progress.encodeMs),
+                @"elapsed_ms": @(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count())
+            } mutableCopy];
+            // export_diagnostics is the path-free, structured session evidence.
+            const std::string evidence = engine.export_diagnostics();
+            if (!evidence.empty()) {
+                NSData* data = [NSData dataWithBytes:evidence.data() length:evidence.size()];
+                id diagnostics = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                if (diagnostics) attempt[@"diagnostics"] = diagnostics;
+            }
+            [attempts addObject:attempt];
+            return status;
+        };
+        if (const Status source = exportClip(@"source.mp4", @"encode_synthetic_source"); !source.ok())
+            return finish(source, @"encode_synthetic_source");
+        stage(@"import_synthetic_source");
+        if (stopRequested()) return finish(Errc::Cancelled, @"import_synthetic_source");
+        if (const Status reset = engine.new_project(width, height, 30.0, "Diagnostic video"); !reset.ok())
+            return finish(reset, @"new_video_project");
+        VideoImport request;
+        request.sourcePath = [scratch stringByAppendingPathComponent:@"source.mp4"].UTF8String;
+        request.displayName = "Diagnostic video";
+        const auto imported = engine.import_video(request);
+        if (!imported.ok()) return finish(imported.status(), @"import_synthetic_source");
+        auto& videoTimeline = engine.project()->timeline();
+        auto* videoComp = videoTimeline.composition(videoTimeline.current());
+        if (!videoComp) return finish(Errc::InvalidState, @"video_composition");
+        videoComp->set_duration(FrameIndex{frames});
+        return finish(exportClip(@"roundtrip.mp4", @"export_video_roundtrip"), @"export_video_roundtrip");
+    }
+
+    TextureDesc targetDesc;
+    targetDesc.width = width;
+    targetDesc.height = height;
+    targetDesc.format = SurfaceFormat::RGBA8;
+    targetDesc.renderTarget = true;
+    targetDesc.transferSrc = true;
+    targetDesc.debugName = "device-diagnostic-target";
+    stage(@"target_alloc");
+    if (stopRequested()) return finish(Errc::Cancelled, @"target_alloc");
+    const auto target = gpu->create_texture(targetDesc);
+    if (!target.ok()) return finish(target.status(), @"target_alloc");
+    struct Resources {
+        GPUBackend& gpu;
+        TextureHandle target;
+        std::array<BufferHandle, 12> pressure{};
+        void releasePressure() {
+            for (auto& buffer : pressure) if (buffer.valid()) {
+                gpu.destroy_buffer(buffer);
+                buffer = {};
+            }
+        }
+        ~Resources() {
+            releasePressure();
+            gpu.destroy_texture(target);
+        }
+    } resources{*gpu, *target};
+    if (memoryPressure) {
+        stage(@"bounded_memory_load");
+        const u64 liveHeadroom = aurea::ios::process_memory_headroom();
+        const u64 wanted = std::min<u64>(liveHeadroom / 10, (high ? 96ull : 32ull) * mib);
+        u64 committed = 0;
+        for (auto& buffer : resources.pressure) {
+            if (wanted - committed < 8 * mib) break;
+            if (stopRequested()) return finish(Errc::Cancelled, @"bounded_memory_load");
+            if (aurea::ios::process_memory_headroom() < 96 * mib) break;
+            BufferDesc desc;
+            desc.bytes = 8 * mib;
+            desc.usage = BufferUsage::TransferSrc;
+            desc.access = MemoryAccess::Upload;
+            desc.debugName = "device-diagnostic-load";
+            const auto allocated = gpu->create_buffer(desc);
+            if (!allocated.ok()) return finish(allocated.status(), @"pressure_alloc");
+            buffer = *allocated;
+            void* data = nullptr;
+            const Status mapped = gpu->map_buffer(buffer, data);
+            if (!mapped.ok() || !data) return finish(mapped.ok() ? Status{Errc::InvalidState} : mapped, @"pressure_map");
+            std::memset(data, 0xa5, desc.bytes);
+            gpu->unmap_buffer(buffer);
+            committed += desc.bytes;
+            metrics[@"pressure_committed_bytes"] = @(committed);
+        }
+        if (!committed) return finish(Errc::BudgetExceeded, @"pressure_headroom");
+    }
+
+    stage(@"offscreen_render");
+    engine.set_offscreen_timers(true);
+    NSMutableArray* measurements = [NSMutableArray array];
+    metrics[@"frames"] = measurements;
+    u64 peakGpu = 0;
+    for (u32 frame = 0; frame < frames; ++frame) {
+        if (stopRequested()) return finish(Errc::Cancelled, @"offscreen_render");
+        Command seek;
+        seek.type = CommandType::PlaybackSeek;
+        seek.seek.time = tick_at(FrameIndex{frame}, 30.0);
+        if (const Status moved = engine.apply_command(seek); !moved.ok()) return finish(moved, @"seek");
+        if (const Status rendered = engine.render_offscreen(*target, width, height); !rendered.ok())
+            return finish(rendered, @"offscreen_render");
+        const auto m = engine.last_offscreen_measure();
+        peakGpu = std::max(peakGpu, m.gpuUsedBytes);
+        NSMutableDictionary* row = [@{
+            @"frame": @(frame), @"prepare_ms": @(m.prepareMs), @"record_ms": @(m.recordMs),
+            @"submit_ms": @(m.submitMs), @"gpu_wait_ms": @(m.gpuWaitMs), @"gpu_measured": @(m.gpuMeasured),
+            @"media_wait_ms": @(m.mediaWaitMs), @"media_attempts": @(m.mediaAttempts),
+            @"passes_executed": @(m.passesExecuted), @"passes_culled": @(m.passesCulled),
+            @"layers": @(m.layersRendered), @"draw_calls": @(m.drawCalls), @"draws_3d": @(m.draws3D),
+            @"triangles_3d": @(m.triangles3D), @"gpu_bytes": @(m.gpuUsedBytes), @"transient_bytes": @(m.transientBytes)
+        } mutableCopy];
+        if (m.gpuMeasured) {
+            row[@"gpu_ms"] = @(m.gpuMs);
+            std::array<GpuTiming, 32> passes{};
+            const u32 passCount = engine.last_offscreen_gpu_passes(passes.data(), passes.size());
+            NSMutableArray* timings = [NSMutableArray arrayWithCapacity:passCount];
+            for (u32 i = 0; i < passCount; ++i) {
+                NSString* label = passes[i].label ? [NSString stringWithUTF8String:passes[i].label] : nil;
+                [timings addObject:@{@"name": label ?: @"", @"gpu_ms": @(passes[i].ms)}];
+            }
+            row[@"gpu_passes"] = timings;
+        }
+        [measurements addObject:row];
+        if (!m.passesExecuted || ((scene3D || motionBlur) && !m.draws3D))
+            return finish(Errc::InvalidState, @"empty_render");
+        if (frame % 4 == 0) checkpoint(@"frame_completed", row);
+    }
+    metrics[@"peak_gpu_bytes"] = @(peakGpu);
+    if (memoryPressure) {
+        stage(@"render_after_memory_release");
+        if (stopRequested()) return finish(Errc::Cancelled, @"render_after_memory_release");
+        resources.releasePressure();
+        metrics[@"gpu_bytes_after_release"] = @(gpu->memory_stats().usedBytes);
+        engine.set_offscreen_timers(false);
+        if (const Status recovery = engine.render_offscreen(*target, width, height); !recovery.ok())
+            return finish(recovery, @"render_after_memory_release");
+    }
+    stage(@"verify_render_pixels");
+    if (stopRequested()) return finish(Errc::Cancelled, @"verify_render_pixels");
+    std::vector<u8> pixels;
+    if (!try_resize_bytes(pixels, static_cast<usize>(width) * height * 4))
+        return finish(Errc::OutOfMemory, @"verify_render_pixels");
+    if (const Status readback = gpu->read_texture(*target, pixels.data(), width * 4); !readback.ok())
+        return finish(readback, @"verify_render_pixels");
+    u32 visible = 0;
+    for (usize offset = 0; offset < pixels.size(); offset += 4)
+        visible += pixels[offset] > 8 || pixels[offset + 1] > 8 || pixels[offset + 2] > 8;
+    metrics[@"nonblack_pixels"] = @(visible);
+    if (!visible) return finish(Errc::InvalidState, @"black_render");
+    return finish(OkStatus, @"offscreen_render");
+#endif
+}
 
 using aurea::Command;
 using aurea::CommandType;
@@ -2729,6 +3051,16 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     default: return false;
     }
 }
+- (NSArray<NSNumber*>*)sceneVfxSettings {
+    auto* e = self.engine;
+    float values[4]{};
+    if (!e || !e->query_scene3d_vfx(values)) return @[];
+    return @[@(values[0]), @(values[1]), @(values[2]), @(values[3])];
+}
+- (BOOL)setSceneVfxSetting:(uint32_t)parameter value:(float)value {
+    auto* e = self.engine;
+    return e && e->set_scene3d_vfx_setting(parameter, value) ? YES : NO;
+}
 - (BOOL)setEnvironmentBackground:(BOOL)visible {
     auto* e = self.engine;
     return e && e->set_environment_background(visible) ? YES : NO;
@@ -3133,6 +3465,11 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     auto* e = self.engine;
     return e ? to_ns(e->export_diagnostics()) : @"{}";
 }
+- (NSString*)effectCategories:(NSString*)request {
+    auto* e = self.engine;
+    if (!e) return @"{\"ok\":false,\"error\":\"storage\",\"categories\":[]}";
+    return to_ns(aurea::effect_categories::handle(e->documents_directory(), to_std(request)));
+}
 - (int64_t)audioPositionNs {
     auto* e = self.engine; return e ? e->audio().position_ns() : 0;
 }
@@ -3222,6 +3559,16 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
     const auto result = e->add_camera();
     return result.ok() ? static_cast<long long>(*result) : -static_cast<long long>(result.status().code());
+}
+
+- (BOOL)setCameraTarget:(long long)cameraLayer target:(long long)targetLayer {
+    auto* e = self.engine;
+    return e && e->set_camera_target(static_cast<u64>(cameraLayer), static_cast<u64>(targetLayer));
+}
+
+- (long long)cameraTarget:(long long)cameraLayer {
+    auto* e = self.engine;
+    return e ? static_cast<long long>(e->camera_target(static_cast<u64>(cameraLayer))) : 0;
 }
 
 - (long long)addNull:(BOOL)threeD {
@@ -5601,6 +5948,34 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
         v.push_back(p.image.empty() ? 0.0f : 1.0f);
     }
     return floats_to_array(v.data(), v.size());
+}
+- (NSArray<NSNumber*>*)shapePbr:(long long)layerId {
+    auto* e = self.engine;
+    aurea::scene3d::Shape3DSpec spec;
+    if (!e || !e->query_shape3d(layerId, spec)) return @[];
+    uint32_t mask = 0;
+    for (usize i = 0; i < spec.pbr.maps.size(); ++i) if (!spec.pbr.maps[i].empty()) mask |= 1u << i;
+    NSMutableArray<NSNumber*>* result = [NSMutableArray arrayWithObject:@(mask)];
+    for (const auto value : spec.pbr.options()) [result addObject:@(value)];
+    return result;
+}
+- (int32_t)setShapePbr:(long long)layerId updates:(NSDictionary<NSNumber*, NSString*>*)updates
+              options:(NSArray<NSNumber*>*)values {
+    auto* e = self.engine;
+    constexpr auto mapCount = aurea::scene3d::kShapePbrMapCount;
+    constexpr auto optionCount = aurea::scene3d::ShapePbrSpec::optionCount;
+    if (!e || values.count != optionCount) return static_cast<int32_t>(aurea::Errc::InvalidArgument);
+    std::array<std::string, mapCount> storage;
+    std::array<const char*, mapCount> maps{};
+    for (NSNumber* slot in updates) {
+        const auto index = slot.unsignedIntValue;
+        if (index >= mapCount) return static_cast<int32_t>(aurea::Errc::InvalidArgument);
+        storage[index] = to_std(updates[slot]);
+        maps[index] = storage[index].c_str();
+    }
+    std::array<float, optionCount> options{};
+    for (usize i = 0; i < options.size(); ++i) options[i] = values[i].floatValue;
+    return static_cast<int32_t>(e->set_shape3d_pbr(layerId, maps.data(), mapCount, options.data(), optionCount).code());
 }
 - (BOOL)setShape3DPartStyle:(long long)layerId part:(int32_t)part color:(NSArray<NSNumber*>*)color image:(NSString*)image {
     auto* e = self.engine;

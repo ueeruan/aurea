@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_category_title">فئاتي</string>
+    <string name="fx_category_create">فئة جديدة</string>
+    <string name="fx_category_name">اسم الفئة</string>
+    <string name="fx_category_add">إضافة اختصارات</string>
+    <string name="fx_category_empty">أضف تأثيرات أو إضافات للوصول إليها من هنا.</string>
+    <string name="fx_category_order">إعادة الترتيب</string>
+    <string name="fx_category_remove">إزالة الاختصار</string>
+    <string name="fx_category_up">نقل لأعلى</string>
+    <string name="fx_category_down">نقل لأسفل</string>
+    <string name="fx_category_missing">التأثير غير متاح</string>
+    <string name="fx_category_error">تعذّر تحديث الفئة.</string>
+    <string name="fx_category_duplicate_name">توجد فئة بهذا الاسم بالفعل.</string>
+    <string name="fx_category_invalid_name">أدخل اسمًا صالحًا للفئة.</string>
+    <string name="fx_category_limit">تم بلوغ الحد الأقصى للفئات أو الاختصارات.</string>
+    <string name="fx_category_no_results">لم يتم العثور على تأثيرات أو إضافات.</string>
+</resources>

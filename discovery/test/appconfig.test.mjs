@@ -186,6 +186,17 @@ test("app-config admin: forca atualizacao, troca o modo do Hyper e o aviso; o GE
   assert.equal(JSON.parse((await config(env)).corpo.payload).hyper.mode, "free");
 });
 
+test("app-config assina avisos em chinês simplificado e aceita o alias zh-CN", async () => {
+  for (const locale of ["zh-Hans", "zh-CN"]) {
+    const env = ambiente();
+    const message = { [locale]: "更新 Aurea", en: "Update Aurea" };
+    assert.equal((await admin(env, { platform: "android", message })).status, 200);
+    const response = await config(env);
+    assert.ok(await confere(response.corpo));
+    assert.deepEqual(JSON.parse(response.corpo.payload).message, message);
+  }
+});
+
 test("app-config admin: entradas invalidas -> 400 sem gravar", async () => {
   const env = ambiente();
   const casos = [

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trk_motion_title">运动跟踪</string>
+    <string name="trk_video_required">选择一个视频层。</string>
+    <string name="trk_back_to_result">返回结果</string>
+</resources>

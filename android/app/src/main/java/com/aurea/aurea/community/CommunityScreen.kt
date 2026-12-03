@@ -16,11 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.lifecycle.Lifecycle
@@ -39,6 +34,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -625,19 +621,21 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
             TextButton(enabled = !busy, onClick = onLike, contentPadding = PaddingValues(horizontal = 9.dp),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("social.like.${post.id}")
                     .semantics { contentDescription = likeLabel }) {
-                Icon(if (post.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = null, modifier = Modifier.size(23.dp),
-                    tint = if (post.liked) AureaColors.LightAccentInk else AureaColors.LightText)
+                CupertinoIcon(if (post.liked) CupertinoGlyph.HeartFill else CupertinoGlyph.Heart, 23.dp,
+                    if (post.liked) AureaColors.LightAccentInk else AureaColors.LightText, Modifier.clearAndSetSemantics {})
                 if (post.likes > 0) Text("${post.likes}", Modifier.padding(start = 5.dp), color = AureaColors.LightText)
             }
             val commentLabel = "${post.comments} " + stringResource(R.string.social_comments)
             TextButton(enabled = !busy, onClick = onComments, contentPadding = PaddingValues(horizontal = 9.dp),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("social.comments.${post.id}")
                     .semantics { contentDescription = commentLabel }) {
-                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(21.dp), tint = AureaColors.LightText)
+                CupertinoIcon(CupertinoGlyph.BubbleLeft, 21.dp, AureaColors.LightText, Modifier.clearAndSetSemantics {})
                 if (post.comments > 0) Text("${post.comments}", Modifier.padding(start = 5.dp), color = AureaColors.LightText)
             }
-            IconButton(onClick = onShare, modifier = Modifier.testTag("social.share.${post.id}")) {
-                Icon(Icons.Outlined.Share, stringResource(R.string.editor_compartilhar), tint = AureaColors.LightText, modifier = Modifier.size(22.dp))
+            val shareLabel = stringResource(R.string.editor_compartilhar)
+            IconButton(onClick = onShare, modifier = Modifier.testTag("social.share.${post.id}")
+                .semantics { contentDescription = shareLabel }) {
+                CupertinoIcon(CupertinoGlyph.SquareArrowUp, 22.dp, AureaColors.LightText, Modifier.clearAndSetSemantics {})
             }
         }
         if (post.media != null && post.body.isNotBlank()) Text(post.body, style = LBody, maxLines = 3,

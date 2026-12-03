@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pbr_title">PBR टेक्सचर</string>
+    <string name="pbr_plane">3D प्लेन</string>
+    <string name="pbr_surface">सतह</string>
+    <string name="pbr_base">बेस</string>
+    <string name="pbr_overlay">ओवरले</string>
+    <string name="pbr_blend">ब्लेंड</string>
+    <string name="pbr_base_color">बेस रंग</string>
+    <string name="pbr_normal">नॉर्मल मैप</string>
+    <string name="pbr_roughness">खुरदरापन</string>
+    <string name="pbr_metallic">मेटैलिक</string>
+    <string name="pbr_ao">एंबिएंट ऑक्लूज़न</string>
+    <string name="pbr_height">ऊँचाई</string>
+    <string name="pbr_curvature">वक्रता</string>
+    <string name="pbr_paint">मास्क पेंट करें</string>
+    <string name="pbr_paint_help">जहाँ दूसरा टेक्सचर दिखाना है, वहाँ सफ़ेद रंग से पेंट करें।</string>
+    <string name="pbr_erase">मिटाएँ</string>
+    <string name="pbr_use_mask">मास्क इस्तेमाल करें</string>
+    <string name="pbr_uniform">एकसमान</string>
+    <string name="pbr_mask">मास्क</string>
+    <string name="pbr_noise">नॉइज़</string>
+    <string name="pbr_mode">ब्लेंड मोड</string>
+    <string name="pbr_strength">तीव्रता</string>
+    <string name="pbr_threshold">थ्रेशोल्ड</string>
+    <string name="pbr_softness">नरमी</string>
+    <string name="pbr_noise_scale">नॉइज़ स्केल</string>
+    <string name="pbr_repeat">टेक्सचर दोहराव</string>
+    <string name="pbr_resolution">मैप का अधिकतम रिज़ॉल्यूशन</string>
+    <string name="pbr_normal_flip">नॉर्मल मैप का Y अक्ष पलटें</string>
+    <string name="pbr_replace">बदलें</string>
+    <string name="pbr_choose">चुनें</string>
+    <string name="pbr_remove">हटाएँ</string>
+    <string name="pbr_apply">मटीरियल लागू करें</string>
+    <string name="pbr_applying">मटीरियल तैयार हो रहा है…</string>
+    <string name="pbr_map_error">एक मैप पढ़ा नहीं जा सका। चुनी गई इमेज और मास्क जाँचें।</string>
+    <string name="pbr_memory_error">मैप तैयार करने के लिए पर्याप्त मेमोरी नहीं है। 1K आज़माएँ।</string>
+    <string name="pbr_apply_error">मटीरियल लागू नहीं हो सका।</string>
+</resources>

@@ -83,7 +83,7 @@
     <string name="trk_tool_point">Titik</string>
     <string name="trk_tool_two_points">Dua Titik</string>
     <string name="trk_tool_planar">Planar</string>
-    <string name="trk_tool_corner_pin">Corner Pin</string>
+    <string name="trk_tool_corner_pin">Pin sudut</string>
     <string name="trk_tool_stabilizer">Stabilisator</string>
     <string name="trk_backward">Mundur</string>
     <string name="trk_direction_backward">Arah: mundur</string>
@@ -166,7 +166,7 @@
     <string name="tl_shape">Bentuk · %1$d</string>
     <string name="tl_particles">Partikel · %1$d</string>
     <string name="tl_speed">Kecepatan</string>
-    <string name="tl_animator">Animator %1$d · %2$d</string>
+    <string name="tl_animator">Penganimasi %1$d · %2$d</string>
     <string name="tl_material">Material %1$d · %2$s</string>
     <string name="tl_alpha">Alfa</string>
     <string name="tl_metallic">Metalik</string>
@@ -209,11 +209,11 @@
     <string name="cam_stage_solve">Menghitung kamera 3D</string>
     <string name="prerender_group">Prarender grup</string>
     <string name="edit_workspace_media">Media</string>
-    <string name="edit_workspace_edit">Edit</string>
+    <string name="edit_workspace_edit">Pengeditan</string>
     <string name="edit_workspace_color">Warna</string>
     <string name="edit_workspace_audio">Audio</string>
     <string name="edit_workspace_text">Teks</string>
-    <string name="grade_node_number">Node %1$d</string>
+    <string name="grade_node_number">Simpul %1$d</string>
     <string name="grade_add_node">Tambah node</string>
     <string name="grade_node_enabled">Koreksi aktif</string>
     <string name="grade_node_previous">Pindahkan node ke awal</string>

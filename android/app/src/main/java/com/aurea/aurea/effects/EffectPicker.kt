@@ -108,6 +108,7 @@ import com.aurea.aurea.editor.panels.englishEffectName
 import com.aurea.aurea.editor.panels.normalizeSearch
 import com.aurea.aurea.engine.EffectCatalogEntry
 import com.aurea.aurea.state.EditorStore
+import com.aurea.aurea.ui.i18n.AppLanguage
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaDims
 import com.aurea.aurea.ui.theme.AureaType
@@ -127,6 +128,7 @@ private class BrowserNav {
     var plugins by mutableStateOf(false)
     var compatibleOnly by mutableStateOf(false)
     var groupId by mutableStateOf<String?>(null)
+    var customGroupId by mutableStateOf<String?>(null)
     var searching by mutableStateOf(false)
     var searchChips by mutableStateOf<List<String>>(emptyList())
     var searchEpoch by mutableIntStateOf(0)
@@ -145,6 +147,7 @@ private class BrowserNav {
             detail != null -> detailClose++
             searching -> searching = false
             groupId != null -> groupId = null
+            customGroupId != null -> customGroupId = null
             else -> onDismiss()
         }
     }
@@ -283,40 +286,42 @@ private fun EffectBrowserBody(
         arrangeCatalog(all, effectCategories(all))
     }
     val (pluginCatalog, applicableEntries) = remember(sorted, store.plugins) {
-        sorted.partition { PluginTexts.isPlugin(it.typeId) || effectGroupOf(it) == EffectGroup.Plugins }
+        sorted.partition(::isPluginEntry)
     }
     val nullLayer = kind == com.aurea.aurea.ui.theme.LayerType.Null.kind
     val nullScope = remember(nullLayer, sorted) {
         if (nullLayer) sorted.mapTo(HashSet()) { it.typeId } else null
     }
-    val browserEntries = remember(catalog, applicableEntries, nullLayer, nav.compatibleOnly) {
+    val builtInEntries = remember(catalog, applicableEntries, nullLayer, nav.compatibleOnly) {
         if (!nullLayer || nav.compatibleOnly) applicableEntries else {
-            val entries = distinctEffects(applicableEntries + visibleCatalogEffects(catalog).filter {
-                !PluginTexts.isPlugin(it.typeId) && effectGroupOf(it) != EffectGroup.Plugins
-            })
+            val entries = distinctEffects(applicableEntries + visibleCatalogEffects(catalog).filterNot(::isPluginEntry))
             arrangeCatalog(entries, effectCategories(entries))
         }
     }
     val safeMode = PluginRuntime.safeMode
-    val pluginEntries = remember(pluginCatalog, store.plugins, safeMode) {
-        val available = store.plugins.filter { it.enabled && it.ok }.map { it.effectTypeId }.toSet()
-        if (safeMode) emptyList() else pluginCatalog.filter { it.typeId in available }
+    val availablePluginIds = remember(store.plugins, safeMode) {
+        if (safeMode) emptySet() else store.plugins.filter { it.enabled && it.ok }.mapTo(HashSet()) { it.effectTypeId }
     }
+    val pluginEntries = remember(pluginCatalog, availablePluginIds) { pluginCatalog.filter { it.typeId in availablePluginIds } }
+    val browserEntries = remember(builtInEntries, pluginEntries) { builtInEntries + pluginEntries }
+    val compatibleEntries = remember(applicableEntries, pluginEntries) { applicableEntries + pluginEntries }
     val locale = LocalConfiguration.current.locales[0]
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val english = remember(context, configuration) { englishResources(context) }
     // Dentro da categoria, ordem ALFABÉTICA pelo nome mostrado (como a referência).
-    val groups = remember(browserEntries, locale, toolNames, english) {
-        groupEntries(browserEntries).map { (group, entries) ->
+    val groups = remember(builtInEntries, pluginEntries, locale, toolNames, english) {
+        val builtInGroups = groupEntries(builtInEntries)
+        val (toolGroups, otherGroups) = builtInGroups.partition { it.first == EffectGroup.AureaTools }
+        (toolGroups + (EffectGroup.Plugins to pluginEntries) + otherGroups).map { (group, entries) ->
             group to sortedByName(entries, locale) { entry ->
                 effectToolOf(entry.typeId)?.let(toolNames::get) ?: englishEffectName(entry.typeId, entry.name, english)
             }
         }
     }
     val presetCount: (Int) -> Int = remember(store) { { t: Int -> if (effectToolOf(t) != null) 0 else store.effectPresets(t).size } }
-    val recents = remember(prefs.recentRefs, applicableEntries) { recentItems(prefs.recentRefs, applicableEntries, presetCount) }
-    val favorites = remember(prefs.favoriteRefs, applicableEntries) { favoriteItems(prefs.favoriteRefs, applicableEntries, presetCount) }
+    val recents = remember(prefs.recentRefs, compatibleEntries) { recentItems(prefs.recentRefs, compatibleEntries, presetCount) }
+    val favorites = remember(prefs.favoriteRefs, compatibleEntries) { favoriteItems(prefs.favoriteRefs, compatibleEntries, presetCount) }
     val applied = store.effects.map { it.typeId }
     val recommended = remember(applicableEntries, kind, applied, layerHasAudio) {
         recommendedEffects(applicableEntries, kind, applied, 6, layerHasAudio)
@@ -329,6 +334,7 @@ private fun EffectBrowserBody(
             return@add
         }
         if (nullScope != null && e.typeId !in nullScope) return@add
+        if (isPluginEntry(e) && pluginEntries.none { it.typeId == e.typeId }) return@add
         if (HyperEffectGate.locked(e.typeId)) {
             hyperLocked = e
         } else {
@@ -344,8 +350,16 @@ private fun EffectBrowserBody(
         }
     }
     val openDetail: (List<EffectCatalogEntry>, Int) -> Unit = { list, i -> nav.detail = DetailRequest(list, i) }
+    val categories = rememberEffectCategories(store)
+    var creatingCategory by remember { mutableStateOf(false) }
+    val knownEntries = remember(catalog) { visibleCatalogEffects(catalog).associateBy { it.typeId } }
+    val shortcutCandidates = remember(knownEntries, availablePluginIds) {
+        knownEntries.values.filter { entry ->
+            effectToolOf(entry.typeId) == null && (!isPluginEntry(entry) || entry.typeId in availablePluginIds)
+        }
+    }
     val homeState = rememberLazyListState()
-    val groupState = key(nav.groupId) { rememberLazyListState() }
+    val groupState = key(nav.groupId, nav.customGroupId) { rememberLazyListState() }
     val previewsOn = prefs.previewsEnabled
 
     CompositionLocalProvider(LocalNullEffectScope provides nullScope) {
@@ -353,17 +367,20 @@ private fun EffectBrowserBody(
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val openId = nav.groupId?.takeIf { id -> groups.any { it.first.id == id } }
                 val open = groups.firstOrNull { it.first.id == openId }
-                val scrolled = if (open == null) homeState.canScrollBackward else groupState.canScrollBackward
+                val custom = categories.items.firstOrNull { it.id == nav.customGroupId }
+                val inGroup = open != null || custom != null
+                val scrolled = if (inGroup) groupState.canScrollBackward else homeState.canScrollBackward
                 BrowserTopBar(
-                    title = open?.let { stringResource(effectGroupLabelRes(it.first)) } ?: stringResource(R.string.fx_browser_title),
-                    inGroup = open != null,
+                    title = custom?.name ?: open?.let { stringResource(effectGroupLabelRes(it.first)) }
+                        ?: stringResource(R.string.fx_browser_title),
+                    inGroup = inGroup,
                     divider = scrolled,
-                    onBack = { nav.groupId = null },
+                    onBack = { nav.groupId = null; nav.customGroupId = null; categories.clearError() },
                     onClose = onDismiss,
-                    onSearch = { nav.openSearch(emptyList()) },
+                    onSearch = if (nav.plugins) null else ({ nav.openSearch(emptyList()) }),
                 )
-                if (open == null) BrowserTabs(nav.plugins) { nav.plugins = it }
-                if (open == null && nullLayer && !nav.plugins) {
+                if (!inGroup) BrowserTabs(nav.plugins) { nav.plugins = it }
+                if (!inGroup && nullLayer && !nav.plugins) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("effects.scope.null"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -382,22 +399,20 @@ private fun EffectBrowserBody(
                     }
                 }
                 if (nav.plugins) {
-                    val pluginRecents = remember(prefs.recentRefs, pluginEntries) { recentItems(prefs.recentRefs, pluginEntries, presetCount) }
-                    val pluginFavorites = remember(prefs.favoriteRefs, pluginEntries) { favoriteItems(prefs.favoriteRefs, pluginEntries, presetCount) }
-                    val perPage = favoritesPerPage(LocalConfiguration.current.screenWidthDp.toFloat())
-                    val pages = remember(pluginRecents, pluginFavorites, perPage) { quickPages(pluginRecents, pluginFavorites, perPage) }
-                    PluginManagerPane(
-                        store, Modifier.weight(1f), pluginEntries,
-                        onOpenEffect = { entry -> add(entry, -1) },
-                        shortcuts = if (pages.isEmpty()) null else ({
-                            QuickBand(store, pages, perPage, pluginFavorites.isEmpty(), previewsOn, add, openDetail)
-                        }),
-                    )
+                    PluginManagerPane(store, Modifier.weight(1f))
                 } else Box(Modifier.fillMaxWidth().weight(1f)) {
-                    if (open == null) {
+                    if (custom != null) {
+                        key(custom.id) {
+                            CustomCategoryPage(store, categories, custom, groupState, shortcutCandidates, compatibleEntries, knownEntries,
+                                previewsOn, add, openDetail)
+                        }
+                    } else if (open == null) {
                         BrowserHome(
                             store, homeState, recommended, recents, favorites, groups, previewsOn,
                             onAdd = add, onDetail = openDetail, onGroup = { nav.groupId = it.id },
+                            categories = categories,
+                            onCreateCategory = { categories.clearError(); creatingCategory = true },
+                            onCustomGroup = { categories.clearError(); nav.customGroupId = it.id },
                         )
                     } else {
                         key(open.first) {
@@ -409,7 +424,7 @@ private fun EffectBrowserBody(
             if (nav.searching) {
                 key(nav.searchEpoch) {
                     SearchPane(
-                        store, if (nav.plugins) pluginEntries else browserEntries, nav.searchChips, onChips = { nav.searchChips = it }, previewsOn = previewsOn,
+                        store, browserEntries, nav.searchChips, onChips = { nav.searchChips = it }, previewsOn = previewsOn,
                         onAdd = add, onDetail = openDetail, onClose = { nav.searching = false },
                     )
                 }
@@ -430,10 +445,19 @@ private fun EffectBrowserBody(
             }
         }
     }
+    if (creatingCategory) {
+        CreateEffectCategoryDialog(categories, onDismiss = { creatingCategory = false }) { id ->
+            creatingCategory = false
+            nav.customGroupId = id
+        }
+    }
     hyperLocked?.let { locked ->
         com.aurea.aurea.hyper.PaywallDialog(com.aurea.aurea.hyper.PaidItem.effect(locked.typeId), pickerEntryName(locked)) { hyperLocked = null }
     }
 }
+
+private fun isPluginEntry(entry: EffectCatalogEntry): Boolean =
+    PluginTexts.isPlugin(entry.typeId) || effectGroupOf(entry) == EffectGroup.Plugins
 
 @Composable
 private fun BrowserTabs(plugins: Boolean, onSelect: (Boolean) -> Unit) {
@@ -464,12 +488,12 @@ private fun BrowserTabs(plugins: Boolean, onSelect: (Boolean) -> Unit) {
 }
 
 /**
- * O cabeçalho de 44: ✕ (ou ‹ dentro de uma categoria) · título 17 · 🔍 (some
- * na categoria). Fio de 0,5 embaixo só com o conteúdo rolado. Ids
+ * O cabeçalho com fechar, voltar da categoria e busca no catálogo.
+ * Fio de 0,5 embaixo só com o conteúdo rolado. Ids
  * `effects.close`, `effects.back` e `effects.search` (iguais no iOS).
  */
 @Composable
-private fun BrowserTopBar(title: String, inGroup: Boolean, divider: Boolean, onBack: () -> Unit, onClose: () -> Unit, onSearch: () -> Unit) {
+private fun BrowserTopBar(title: String, inGroup: Boolean, divider: Boolean, onBack: () -> Unit, onClose: () -> Unit, onSearch: (() -> Unit)?) {
     val closeLabel = stringResource(R.string.common_close)
     val backLabel = stringResource(R.string.fxui_back_categories)
     val searchLabel = stringResource(R.string.fxui_search_effects)
@@ -492,13 +516,15 @@ private fun BrowserTopBar(title: String, inGroup: Boolean, divider: Boolean, onB
                 style = AureaType.of(19f, FontWeight.SemiBold, color = AureaColors.Text),
                 modifier = Modifier.weight(1f).padding(horizontal = AureaDims.S1).semantics { heading() },
             )
-            Box(
-                Modifier.size(AureaDims.MinTap).testTag("effects.search")
-                    .semantics { contentDescription = searchLabel; role = Role.Button }
-                    .tocavel(shrink = 1f, role = null, onClick = onSearch),
-                contentAlignment = Alignment.Center,
-            ) {
-                CupertinoIcon(CupertinoGlyph.Search, 22.dp, AureaColors.Accent)
+            if (onSearch != null) {
+                Box(
+                    Modifier.size(AureaDims.MinTap).testTag("effects.search")
+                        .semantics { contentDescription = searchLabel; role = Role.Button }
+                        .tocavel(shrink = 1f, role = null, onClick = onSearch),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CupertinoIcon(CupertinoGlyph.Search, 22.dp, AureaColors.Accent)
+                }
             }
         }
         if (divider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(AureaColors.FxLowSurface))
@@ -522,6 +548,9 @@ private fun BrowserHome(
     onAdd: (EffectCatalogEntry, Int) -> Unit,
     onDetail: (List<EffectCatalogEntry>, Int) -> Unit,
     onGroup: (EffectGroup) -> Unit,
+    categories: EffectCategoriesState,
+    onCreateCategory: () -> Unit,
+    onCustomGroup: (CustomEffectCategory) -> Unit,
 ) {
     val perPage = favoritesPerPage(LocalConfiguration.current.screenWidthDp.toFloat())
     val pages = remember(recents, favorites, perPage) { quickPages(recents, favorites, perPage) }
@@ -535,23 +564,25 @@ private fun BrowserHome(
             if (pages.isNotEmpty()) item(key = "shortcuts") {
                 QuickBand(store, pages, perPage, hint, previewsOn, onAdd, onDetail)
             }
-            item(key = "category-heading") { CatalogHeading(stringResource(R.string.fx_browser_categories)) }
-            items(groups, key = { it.first.id }) { (group, entries) ->
-                val label = stringResource(effectGroupLabelRes(group))
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
-                        .clip(RoundedCornerShape(10.dp)).background(AureaColors.Surface)
-                        .testTag("effects.category." + group.id)
-                        .clickable(role = Role.Button) { onGroup(group) }
-                        .heightIn(min = 48.dp).padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CupertinoIcon(effectGroupGlyph(group), 18.dp, AureaColors.Accent)
-                    Text(label, Modifier.weight(1f), style = AureaType.of(14f, FontWeight.Medium, color = AureaColors.Text))
-                    Text(entries.size.toString(), style = AureaType.of(12f, color = AureaColors.FxTextSecondary))
-                    CupertinoIcon(CupertinoGlyph.ChevronRight, 13.dp, AureaColors.FxTextSecondary)
+            item(key = "custom-category-heading") {
+                Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.fx_category_title),
+                        Modifier.weight(1f).padding(start = 16.dp).semantics { heading() },
+                        style = AureaType.of(15f, FontWeight.SemiBold, color = AureaColors.Text))
+                    CategoryAction(R.string.fx_category_create, "effects.category.create", !categories.busy, onCreateCategory)
                 }
+            }
+            if (categories.error != null) item(key = "custom-category-error") {
+                CategoryError(categories.error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            items(categories.items, key = { "custom-category:" + it.id }) { category ->
+                EffectCategoryRow(category.name, category.items.size, CupertinoGlyph.Folder,
+                    "effects.category.custom.${category.id}") { onCustomGroup(category) }
+            }
+            item(key = "category-heading") { CatalogHeading(stringResource(R.string.fx_browser_categories)) }
+            items(groups, key = { groupRowKey(listOf(it.first)) }) { (group, entries) ->
+                EffectCategoryRow(stringResource(effectGroupLabelRes(group)), entries.size, effectGroupGlyph(group),
+                    "effects.category.${group.id}") { onGroup(group) }
             }
             if (recommended.isNotEmpty()) item(key = "recommended-heading") {
                 CatalogHeading(stringResource(R.string.fx_browser_featured))
@@ -561,6 +592,24 @@ private fun BrowserHome(
                     onDetails = { onDetail(recommended, index) }) { onAdd(entry, -1) }
             }
         }
+    }
+}
+
+@Composable
+private fun EffectCategoryRow(label: String, count: Int, icon: Char, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(10.dp)).background(AureaColors.Surface)
+            .testTag(tag).clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CupertinoIcon(icon, 18.dp, AureaColors.Accent)
+        Text(label, Modifier.weight(1f), style = AureaType.of(14f, FontWeight.Medium, color = AureaColors.Text),
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(count.toString(), style = AureaType.of(12f, color = AureaColors.FxTextSecondary))
+        CupertinoIcon(CupertinoGlyph.ChevronRight, 13.dp, AureaColors.FxTextSecondary)
     }
 }
 
@@ -1001,12 +1050,13 @@ private fun FieldChip(tag: String, label: String, onRemove: () -> Unit) {
 
 /** Linha de resultado: miniatura 80, nome 17, nome em inglês 14 (se diferente) e a descrição 11 até a base. */
 @Composable
-private fun CatalogEffectRow(
+internal fun CatalogEffectRow(
     entry: EffectCatalogEntry,
     previews: EffectPreviewStore?,
     previewsOn: Boolean,
     tagPrefix: String,
     onDetails: (() -> Unit)? = null,
+    onRemoveShortcut: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val name = pickerEntryName(entry)
@@ -1046,7 +1096,9 @@ private fun CatalogEffectRow(
                 }
             }
         }
-        if (onDetails != null) {
+        if (onRemoveShortcut != null) {
+            CustomShortcutMenu(entry.typeId, name, onDetails, onRemoveShortcut)
+        } else if (onDetails != null) {
             Box(
                 Modifier.size(44.dp).testTag("effects.options." + tag)
                     .semantics { contentDescription = details }
@@ -1059,12 +1111,9 @@ private fun CatalogEffectRow(
     }
 }
 
-// --- O índice da busca, nos 7 idiomas ------------------------------------------
+// --- O índice multilíngue da busca ---------------------------------------------
 
-/** Os idiomas do app (os 7 catálogos). No APK que não traz um deles, cai no padrão. */
-private val AppLanguageTags = listOf("pt-BR", "en", "es", "ru", "hi", "ar", "id")
-
-private fun languageResources(context: Context): List<Resources> = AppLanguageTags.map { tag ->
+private fun languageResources(context: Context): List<Resources> = AppLanguage.entries.mapNotNull(AppLanguage::tag).map { tag ->
     val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }
     context.createConfigurationContext(config).resources
 }
@@ -1089,11 +1138,12 @@ private fun categoryLabelRes(category: String): Int? = when (normalizeSearch(cat
     "utilitario" -> R.string.cat_utility
     "controles de expressao" -> R.string.cat_expr
     "pattern" -> R.string.cat_pattern
+    "repetir", "repeat" -> R.string.fxui_group_repeat
     else -> null
 }
 
 /**
- * O que a busca sabe do catálogo: [docs] (o texto em 7 idiomas, para filtrar e
+ * O que a busca sabe do catálogo: [docs] (o texto nos idiomas do app, para filtrar e
  * para a ordem do AUREA), [fields] (o que a pontuação da referência olha), as
  * etiquetas de cada efeito ([tags]), o nome em inglês ([english]) e o nome
  * mostrado ([names]).

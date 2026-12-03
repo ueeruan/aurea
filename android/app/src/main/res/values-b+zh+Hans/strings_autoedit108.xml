@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autoedit_title">自动剪辑</string>
+    <string name="autoedit_subtitle">在新合成中剪切片段，并添加缩放、音效、音乐、人声处理、调色和字幕。原片段不会受影响。</string>
+    <string name="autoedit_home_hint">选择视频，让 Aurea 为你剪辑。</string>
+    <string name="autoedit_intensity">剪辑强度</string>
+    <string name="autoedit_light">轻度</string>
+    <string name="autoedit_medium">中等</string>
+    <string name="autoedit_strong">强烈</string>
+    <string name="autoedit_recording">录制类型</string>
+    <string name="autoedit_retakes">包含重录片段</string>
+    <string name="autoedit_continuous">连续录制（采访）</string>
+    <string name="autoedit_language">语音语言</string>
+    <string name="autoedit_lang_pt">葡萄牙语</string>
+    <string name="autoedit_lang_en">英语</string>
+    <string name="autoedit_lang_es">西班牙语</string>
+    <string name="autoedit_steps">处理步骤</string>
+    <string name="autoedit_cuts">剪切</string>
+    <string name="autoedit_zoom">缩放和闪光</string>
+    <string name="autoedit_sounds">音效</string>
+    <string name="autoedit_music">音乐</string>
+    <string name="autoedit_voice">人声处理</string>
+    <string name="autoedit_color">调色</string>
+    <string name="autoedit_captions">字幕</string>
+    <string name="autoedit_start">开始剪辑</string>
+    <string name="autoedit_again">重新剪辑</string>
+    <string name="autoedit_cancel">取消</string>
+    <string name="autoedit_close">关闭</string>
+    <string name="autoedit_step_transcribe">正在转写语音</string>
+    <string name="autoedit_step_prepare">正在准备</string>
+    <string name="autoedit_step_audio">正在分析音频</string>
+    <string name="autoedit_step_cuts">正在规划剪切点</string>
+    <string name="autoedit_step_faces">正在检测人脸</string>
+    <string name="autoedit_step_zoom">正在规划缩放</string>
+    <string name="autoedit_step_sounds">正在选择音效</string>
+    <string name="autoedit_step_music">正在选择音乐</string>
+    <string name="autoedit_step_voice">正在处理人声</string>
+    <string name="autoedit_step_color">正在分析色彩</string>
+    <string name="autoedit_step_build">正在生成剪辑</string>
+    <string name="autoedit_done">已完成：%1$s → %2$s</string>
+    <string name="autoedit_failed">无法完成剪辑：%1$s</string>
+    <string name="autoedit_cancelled">已取消自动剪辑</string>
+    <string name="autoedit_need_video">请选择一个视频片段</string>
+    <string name="autoedit_error_speed">片段已变速，请恢复正常速度后重试。</string>
+    <string name="autoedit_error_short">片段太短</string>
+</resources>

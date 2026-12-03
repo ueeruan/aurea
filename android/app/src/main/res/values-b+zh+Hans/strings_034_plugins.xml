@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pv2_consent_title">安装 %1$s 吗 ?</string>
+    <string name="pv2_consent_body">此插件要求 :</string>
+    <string name="pv2_consent_none">它不要求互联网、剪贴板或文件。</string>
+    <string name="pv2_perm_network">因特网,仅:%1$s</string>
+    <string name="pv2_perm_clipboard">剪贴板(读和抄文本)</string>
+    <string name="pv2_perm_files">您选择的文件</string>
+    <string name="pv2_consent_script">它在AUREA内运行一个脚本,无法自由进入设备。您可以稍后在插件中更改权限。</string>
+    <string name="pv2_consent_update">替换已安装的版本 %1$s。</string>
+    <string name="pv2_install">安装</string>
+    <string name="pv2_enabled">开启</string>
+    <string name="pv2_permissions">权限</string>
+    <string name="pv2_open_panel">打开 %1$s</string>
+    <string name="pv2_console">控制台</string>
+    <string name="pv2_console_title">%1$s 控制台</string>
+    <string name="pv2_console_empty">控制台里什么都没有</string>
+    <string name="pv2_console_clear">清除</string>
+    <string name="pv2_reload">重新装入脚本</string>
+    <string name="pv2_cancel_run">停止</string>
+    <string name="pv2_running">运行中...</string>
+    <string name="pv2_error_title">插件发生错误</string>
+    <string name="pv2_see_console">见控制台</string>
+    <string name="pv2_menu">插件</string>
+    <string name="pv2_menu_empty">没有使用面板插件。在效果 &gt; 插件中安装一个。</string>
+    <string name="pv2_disabled">关闭</string>
+    <string name="pv2_kind_panel">面板和脚本</string>
+    <string name="pv2_has_script">带有脚本</string>
+    <string name="pv2_reading">正在读取插件...</string>
+    <string name="pv2_inspect_failed">无法读取插件: %1$s</string>
+    <string name="pv2_close">关闭</string>
+    <string name="pv2_no_layer">先挑一层</string>
+</resources>

@@ -512,6 +512,7 @@ struct CameraData {
     /// trilhas CameraPoiX/Y/Z) e a rotação X/Y/Z vale por cima da mira.
     bool twoNode = false;
     Vec3 poi{0.0f, 0.0f, 0.0f};
+    LayerId lookTarget{};
 };
 
 /// LENTE: sensor full frame 36 × 24 mm. A projeção do Aurea é por FOV

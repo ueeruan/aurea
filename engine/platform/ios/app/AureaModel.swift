@@ -665,6 +665,7 @@ final class AureaModel: ObservableObject {
     @Published var projectName: String = ""
     @Published private(set) var dirty = false
     @Published private(set) var projects: [ProjectFile] = []
+    private var hasScannedProjectList = false
     @Published var searchQuery = ""
     @Published var sort: ProjectSort = .recent
     @Published private(set) var openingProject = false
@@ -1093,12 +1094,22 @@ final class AureaModel: ObservableObject {
     var clipboardEffectType: UInt32 { engine.clipboardEffectType }
 
     // --- Modelo em memória (o que a timeline e os painéis desenham) ---------
-    @Published private(set) var layers: [LayerItem] = []
+    /// Só muda quando algum dado usado nas fileiras da timeline muda.
+    private(set) var timelineRowsRevision: UInt64 = 0
+    private(set) var timelineLayerIDs: [Int64] = []
+    @Published private(set) var layers: [LayerItem] = [] {
+        didSet {
+            timelineRowsRevision &+= 1
+            timelineLayerIDs = layers.map(\.id)
+        }
+    }
     private(set) var editLaneGeneration: UInt64 = 0
     @Published private(set) var captionTracks: [NativeCaptionTrack] = []
     /// 0.5.3: os blocos escolhidos na aba Legendas (a aba Estilo aplica neles e a timeline os marca).
     @Published var captionSelection: Set<Int64> = []
-    @Published private(set) var keyframes: [Int64: [KeyframeItem]] = [:]
+    @Published private(set) var keyframes: [Int64: [KeyframeItem]] = [:] {
+        didSet { timelineRowsRevision &+= 1 }
+    }
     @Published private(set) var selection: Set<Int64> = []
     @Published private(set) var composition: [String: Any] = [:]
     @Published private(set) var effectCatalog: [EffectCatalogItem] = []
@@ -1401,7 +1412,8 @@ final class AureaModel: ObservableObject {
         engine = AureaEngine(cacheDirectory: AureaPaths.caches.path,
                              documentsDirectory: AureaPaths.documents.path)
         device = MTLCreateSystemDefaultDevice()
-        refreshProjectList()
+        // HomeLibrary already loads the Home list off the main thread. The editor's
+        // project picker refreshes its own list when opened.
         syncDefaultNames()
     }
 
@@ -1411,7 +1423,9 @@ final class AureaModel: ObservableObject {
                                 "panel_rastreio", "layer_tracked_camera", "sh_add_tab_draw", "layer_freehand", "scene_floor",
                                 "sh_dock_mask", "tx_tab_animator", "panel_caminho", "panel_traco", "panel_contorno",
                                 "marker_frame", "editor_grupo", "panel_retangulo", "panel_elipse", "editor_poligono",
-                                "editor_estrela"].map { AureaText.t($0) })
+                                "editor_estrela", "sh_add_null", "sh_add_null_3d", "panel_camera_3d", "target_precomp",
+                                "scene_light_directional", "scene_light_point", "scene_light_spot", "scene_light_ambient",
+                                "scene_flare3d"].map { AureaText.t($0) })
     }
 
     /// Sobe o motor. Chamado quando a janela aparece (e de novo ao voltar do
@@ -3685,6 +3699,7 @@ final class AureaModel: ObservableObject {
         if !searchQuery.isEmpty {
             found = found.filter { $0.name.localizedCaseInsensitiveContains(searchQuery) }
         }
+        hasScannedProjectList = true
         projects = found
     }
 
@@ -3714,6 +3729,7 @@ final class AureaModel: ObservableObject {
             return false
         }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty && !hasScannedProjectList { refreshProjectList() }
         let name = trimmed.isEmpty ? AureaText.t("project_new", projects.count + 1) : trimmed
         let created: Bool
         if let bg = background, bg.count >= 3 {
@@ -4322,8 +4338,6 @@ final class AureaModel: ObservableObject {
         guard !importingMedia else { return }
         // Modelo 3D: o fluxo com orçamento de memória ("Otimizar modelo").
         if kind == .model { importModelFiles(urls: [url]); return }
-        let performanceStart = ProcessInfo.processInfo.systemUptime
-        IPhonePerformanceTest.shared.event("import_start", values: ["kind": String(describing: kind)])
         operationMessage = AureaText.t("ios_importing_media")
         importingMedia = true
         if status.playing != 0 { engine.run { $0.pause() }; status.playing = 0 }
@@ -4357,7 +4371,6 @@ final class AureaModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.importingMedia = false
-                IPhonePerformanceTest.shared.event("import_end", values: ["kind": String(describing: kind), "milliseconds": (ProcessInfo.processInfo.systemUptime - performanceStart) * 1000, "success": importFailure.isEmpty])
                 if !importFailure.isEmpty { self.toast = importFailure; return }
                 if kind == .hdri { self.toast = AureaText.t("eng_environment_imported") }
                 else { self.engine.selectLayers([NSNumber(value: importedId)]); self.selection = [importedId] }
@@ -5547,7 +5560,7 @@ final class AureaModel: ObservableObject {
         importingMedia = message != nil
         if let message { operationMessage = message }
     }
-    func afterPluginInstall() {
+    func reloadPluginCatalog() {
         refreshPlugins()
         effectCatalog = []
         refreshModel(force: true)
@@ -6291,6 +6304,15 @@ final class AureaModel: ObservableObject {
     }
 
     // --- Lente da câmera 3D ---------------------------------------------------
+    func setCameraObjectTarget(_ camera: Int64, target: Int64) {
+        guard engine.cameraTarget(camera) != target else { return }
+        guard engine.setCameraTarget(camera, target: target) else {
+            toast = AureaText.t("camera_target_error")
+            return
+        }
+        syncAfterEdit()
+    }
+
     /// Índices de LayerSetCameraParam (ver Command.hpp): 0 mm, 1 DOF, 2 foco, 3 f/, 4 desfoque ×.
     static let cameraLensFocal: UInt32 = 0
     static let cameraLensDof: UInt32 = 1
@@ -8493,7 +8515,9 @@ final class AureaModel: ObservableObject {
     /// Grupos (ids da composição aberta) com o conteúdo à vista na timeline.
     @Published private(set) var timelineInlineGroups: Set<Int64> = []
     /// As linhas de dentro de cada grupo aberto, relidas a cada revisão do modelo.
-    @Published private(set) var groupInnerRows: [Int64: [GroupInnerRow]] = [:]
+    @Published private(set) var groupInnerRows: [Int64: [GroupInnerRow]] = [:] {
+        didSet { timelineRowsRevision &+= 1 }
+    }
     private var inlineCreatedAfter: (group: Int64, before: Set<Int64>)?
     /// A camada de dentro escolhida na timeline. nil = nenhuma.
     @Published private(set) var groupInnerSelection: GroupInnerKey? {
@@ -9803,6 +9827,45 @@ extension AureaModel {
     }
 
     /// `material`: 0.3.6 textura do MATERIAL do objeto 3D (Engine::set_material_texture_image).
+    func applyShapePbr(_ id: Int64, files: [Int: URL], removed: Set<Int>, options: [Float],
+                       finished: @escaping (Int32) -> Void) {
+        guard !importingMedia, primarySelection == id else { finished(32); return }
+        importingMedia = true
+        operationMessage = AureaText.t("pbr_applying")
+        let operation = beginProjectOperation()
+        let project = projectGeneration
+        let engine = self.engine
+        mediaQueue.async { [weak self] in
+            var updates = Dictionary(uniqueKeysWithValues: removed.map { (NSNumber(value: $0), "") })
+            var created: [String] = []
+            var result: Int32 = 0
+            for (slot, url) in files {
+                let scoped = url.startAccessingSecurityScopedResource()
+                let path = saveShape3DImage(url, lossless: true)?.path
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                guard let path else { result = 14; break }
+                created.append(path)
+                updates[NSNumber(value: slot)] = path
+            }
+            if result == 0 {
+                result = engine.setShapePbr(id, updates: updates, options: options.map { NSNumber(value: $0) })
+            }
+            if result != 0 {
+                for path in created { try? FileManager.default.removeItem(atPath: path) }
+            }
+            let code = result
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.endProjectOperation(operation)
+                self.importingMedia = false
+                guard self.projectGeneration == project else { return }
+                Shape3DState.shared.revision += 1
+                self.refreshModel(force: true)
+                finished(code)
+            }
+        }
+    }
+
     func setShapePartImage(_ id: Int64, part: Int, url: URL, textTexture: Bool = false, effect: UInt32? = nil,
                            material: UInt32? = nil) {
         guard !importingMedia else { toast = AureaText.t("ios_importing_media"); return }
@@ -9836,16 +9899,17 @@ extension AureaModel {
 }
 
 /// A imagem do aparelho reduzida a 2048 px em `formas3d/`: o projeto guarda o caminho.
-fileprivate func saveShape3DImage(_ url: URL) -> (path: String, opaque: Bool)? {
+fileprivate func saveShape3DImage(_ url: URL, lossless: Bool = false) -> (path: String, opaque: Bool)? {
     autoreleasepool {
         // ImageIO decodes directly at the requested size; Data + UIImage
         // decoded the full camera image before creating its 2048px copy.
         guard let image = decodeHomeThumbnail(path: url.path, maxPx: 2048) else { return nil }
         let info = image.cgImage?.alphaInfo ?? CGImageAlphaInfo.none
         let alpha = info != CGImageAlphaInfo.none && info != .noneSkipFirst && info != .noneSkipLast
-        let bytes = alpha ? image.pngData() : image.jpegData(compressionQuality: 0.92)
+        let png = lossless || alpha
+        let bytes = png ? image.pngData() : image.jpegData(compressionQuality: 0.92)
         let dir = AureaPaths.documents.appendingPathComponent("formas3d", isDirectory: true)
-        let file = dir.appendingPathComponent(UUID().uuidString + (alpha ? ".png" : ".jpg"))
+        let file = dir.appendingPathComponent(UUID().uuidString + (png ? ".png" : ".jpg"))
         guard let bytes, (try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
               (try? bytes.write(to: file)) != nil else { return nil }
         return (file.path, !alpha)

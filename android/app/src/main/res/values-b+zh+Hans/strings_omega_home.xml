@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_home_account">账户</string>
+    <string name="om_home_action_export">导出</string>
+    <string name="om_home_empty_body">Tap %1$s 创建您的第一个工程。</string>
+    <string name="om_home_my_projects">我的项目</string>
+    <string name="om_home_sort_current">排序: %1$s</string>
+    <string name="om_home_my_presets">我的预设</string>
+    <string name="om_home_presets_empty">你还没有保存任何预设。在编辑器中,从层的预设面板中保存一个。</string>
+    <string name="om_home_preset_builtin">建于AUREA</string>
+    <string name="om_home_preset_menu">预设菜单</string>
+    <string name="om_home_preset_delete_q">删除预设的“%1$s”?</string>
+    <string name="om_home_preset_name_taken">此名称的预设已经存在。</string>
+    <string name="om_drawer_support">支助</string>
+    <string name="om_drawer_light_preview">更轻松的预览</string>
+    <string name="om_drawer_light_preview_note">编辑器在 1/2 打开预览: 更顺畅的编辑; 导出保持完整质量。</string>
+    <string name="om_new_frame_size">帧大小</string>
+    <string name="om_new_keep_ratio">保持侧面比</string>
+    <string name="om_new_clear_name">清除名称</string>
+    <string name="om_new_bg_light_grey">浅灰色</string>
+    <string name="om_new_bg_green">绿色</string>
+    <string name="om_new_bg_blue">蓝色</string>
+    <string name="om_new_over_limit">(超过限额)</string>
+    <string name="om_about_version">版本</string>
+    <string name="om_about_build">构建</string>
+    <string name="om_about_device">设备</string>
+    <string name="om_about_chipset">处理器</string>
+    <string name="om_about_system">系统</string>
+    <string name="om_about_memory">内存</string>
+    <string name="om_about_storage">存储</string>
+    <string name="om_about_storage_value">%1$s 不含%2$s</string>
+    <string name="om_about_export_max">最大导出</string>
+    <string name="om_about_languages">语文</string>
+    <string name="om_about_copied">信息已复制</string>
+    <string name="om_about_copy_hint">将表格放入复制(报告问题时手脚)。</string>
+    <string name="om_about_cores">%1$d 核心</string>
+</resources>

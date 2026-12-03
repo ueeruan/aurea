@@ -16,8 +16,8 @@
     <string name="fx045d_cell_edges">Края ячейки</string>
     <string name="fx045d_wrap_in_cell">Повтор внутри ячейки</string>
     <string name="fx045d_continuous">Сплошное изображение</string>
-    <string name="fx045d_tip_rand_shift">0%: все ячейки сдвигаются на одно расстояние. 100%: каждая — на случайное.</string>
-    <string name="fx045d_tip_rand_rotate">0%: все ячейки поворачиваются одинаково. 100%: каждая — на случайный угол.</string>
+    <string name="fx045d_tip_rand_shift" formatted="false">0%: все ячейки сдвигаются на одно расстояние. 100%: каждая — на случайное.</string>
+    <string name="fx045d_tip_rand_rotate" formatted="false">0%: все ячейки поворачиваются одинаково. 100%: каждая — на случайный угол.</string>
     <string name="fx045d_outset">Раздвинуть стороны</string>
     <string name="fx045d_smoothing">Скругление</string>
     <string name="fx045d_hidden">Скрыто</string>

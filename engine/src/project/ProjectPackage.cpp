@@ -542,7 +542,7 @@ void collect_media(const Project& p, std::vector<MediaRef>& out) {
             }
             scene3d::Shape3DSpec shape;
             if (scene3d::decode_shape3d(a.sourcePath, shape)) {
-                for (const auto& part : shape.parts) add(AssetKind::Image, part.image, {});
+                scene3d::visit_shape3d_images(shape, [&](const std::string& path) { add(AssetKind::Image, path, {}); });
                 return;
             }
             scene3d::Image3DSpec image3d;
@@ -733,7 +733,7 @@ Status relink_media(const std::string& aureaPath,
                 }
             } else if (scene3d::decode_shape3d(a.sourcePath, shape)) {
                 bool partsChanged = false;
-                for (auto& part : shape.parts) partsChanged = relink(part.image) || partsChanged;
+                scene3d::visit_shape3d_images(shape, [&](std::string& path) { partsChanged = relink(path) || partsChanged; });
                 if (partsChanged) { a.sourcePath = scene3d::encode_shape3d(shape); changed = true; }
             } else {
                 scene3d::Image3DSpec image3d;

@@ -24,6 +24,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// Runs one local, synthetic Settings benchmark on a private worker/engine.
+FOUNDATION_EXPORT NSDictionary<NSString*, id>* AureaRunDiagnosticProbe(
+    NSString* probe, BOOL intense, NSString* scratch, BOOL (^isCancelled)(void),
+    void (^checkpoint)(NSString*, NSDictionary<NSString*, id>*));
+
 #if DEBUG
 /// Native media regression used only by the opt-in simulator export probe.
 FOUNDATION_EXPORT NSDictionary<NSString*, id>* AureaVerifyVideoDecoder(NSString* path, NSUInteger expectedFrames);
@@ -399,6 +404,8 @@ NS_SWIFT_NAME(AureaEngine)
 /// Export em andamento (chaves AureaExport*).
 - (NSDictionary<NSString*, id>*)exportProgress;
 - (NSString*)exportDiagnostics;
+/// App-local organizer for effect and plugin shortcuts.
+- (NSString*)effectCategories:(NSString*)request NS_SWIFT_NAME(effectCategories(_:));
 
 // --- Projeto ----------------------------------------------------------------
 - (BOOL)newProjectWidth:(uint32_t)width height:(uint32_t)height fps:(double)fps title:(nullable NSString*)title;
@@ -799,6 +806,8 @@ NS_SWIFT_NAME(AureaEngine)
 /// Ambiente do PROJETO (HDRI + intensidade + giro, em graus).
 - (NSArray<NSNumber*>*)sceneSettings;
 - (BOOL)setSceneSetting:(uint32_t)parameter value:(float)value;
+- (NSArray<NSNumber*>*)sceneVfxSettings;
+- (BOOL)setSceneVfxSetting:(uint32_t)parameter value:(float)value;
 - (BOOL)setEnvironmentBackground:(BOOL)visible;
 - (BOOL)setEnvironmentBackgroundRangeStart:(long long)start end:(long long)end;
 - (BOOL)setEnvironmentIntensity:(float)intensity rotation:(float)rotation;
@@ -951,6 +960,10 @@ NS_SWIFT_NAME(AureaEngine)
 /// LayerSetCameraParam: 0 mm, 1 DOF (0/1), 2 distância de foco, 3 f/, 4 desfoque ×.
 - (void)setCameraParam:(long long)layer param:(uint32_t)param value:(float)value NS_SWIFT_NAME(setCameraParam(_:param:value:));
 - (long long)addCamera;
+/// Aponta a câmera para uma camada 3D da composição. Alvo 0 retira o vínculo.
+- (BOOL)setCameraTarget:(long long)cameraLayer target:(long long)targetLayer NS_SWIFT_NAME(setCameraTarget(_:target:));
+/// Id do alvo atual. 0 se a câmera não tiver um alvo válido.
+- (long long)cameraTarget:(long long)cameraLayer NS_SWIFT_NAME(cameraTarget(_:));
 - (long long)addNull:(BOOL)threeD;
 /// "Vincular a novo nulo": cria um nulo no centro (mundo) das camadas e faz
 /// dele o pai de todas — nada sai do lugar na tela; nulo 3D se alguma camada
@@ -1109,6 +1122,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (long long)layerToImage3D:(long long)layerId path:(NSString*)path name:(NSString*)name NS_SWIFT_NAME(layerToImage3D(_:path:name:));
 - (NSArray<NSNumber*>*)shape3D:(long long)layerId NS_SWIFT_NAME(shape3D(_:));
 - (BOOL)setShape3DPartStyle:(long long)layerId part:(int32_t)part color:(nullable NSArray<NSNumber*>*)color image:(nullable NSString*)image NS_SWIFT_NAME(setShape3DPartStyle(_:part:color:image:));
+- (NSArray<NSNumber*>*)shapePbr:(long long)layerId NS_SWIFT_NAME(shapePbr(_:));
+- (int32_t)setShapePbr:(long long)layerId updates:(NSDictionary<NSNumber*, NSString*>*)updates
+              options:(NSArray<NSNumber*>*)options NS_SWIFT_NAME(setShapePbr(_:updates:options:));
 - (NSArray<NSNumber*>*)shape3DParts:(long long)layerId NS_SWIFT_NAME(shape3DParts(_:));
 - (BOOL)setShape3DPart:(long long)layerId part:(int32_t)part values:(NSArray<NSNumber*>*)values mask:(uint32_t)mask continuing:(BOOL)continuing NS_SWIFT_NAME(setShape3DPart(_:part:values:mask:continuing:));
 - (int32_t)toggleShape3DPartKey:(long long)layerId part:(int32_t)part NS_SWIFT_NAME(toggleShape3DPartKey(_:part:));
@@ -1129,6 +1145,7 @@ NS_SWIFT_NAME(AureaEngine)
 /// options = 12 valores (quadro inicial, quadros, suavizar, intensidade, velocidade, detalhe, seguir caminho,
 /// aplicar, emendar no que vem depois, duração pelo gesto, manter os trechos regravados, segundos).
 /// Devolve [m, k, m × (x, y), k × (quadro, x, y)]; vazio = nada.
+/// Em câmera, x/y são pixels da composição e options[6] controla a profundidade.
 - (NSArray<NSNumber*>*)motionSculpt:(long long)layerId samples:(NSArray<NSNumber*>*)samples options:(NSArray<NSNumber*>*)options NS_SWIFT_NAME(motionSculpt(_:samples:options:));
 /// A gravação do Motion Sculpt guardada na camada (Engine::motion_sculpt_take):
 /// [partes, 12 opções (quadro inicial da composição), amostras…]; vazio = nenhuma.

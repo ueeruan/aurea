@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx030k_name">复制背景</string>
+    <string name="fx030k_desc">将图层转换成窗口, 以图层为顶层: 效果在作用后仅放置在图层中。使用形状来调整视频的部分; 在视频之前的效果(blur, 蒙版) 来构造边缘。</string>
+    <string name="fx030k_window">窗口</string>
+    <string name="fx030k_layer_mix">与层相交</string>
+    <string name="fxo_layer_alpha">图层阿尔法</string>
+    <string name="fxo_inverted_alpha">反向阿尔法</string>
+    <string name="fxo_layer_luma">图层乳液</string>
+    <string name="fxo_inverted_luma">反转乳液</string>
+    <string name="fxt_effects_after_this_one_act_on_the_layers">之后的动作对下层的影响, 仅在下层形状中发生。在它之前的效果(blur, mask) 形状窗口。</string>
+</resources>

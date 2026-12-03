@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fxl_ae_menu">菜单</string>
+    <string name="fxl_ae_layer">图层</string>
+    <string name="fxl_ae_point_3d">三维点</string>
+    <string name="fx_name_dropdown_control">下拉菜单控制</string>
+    <string name="fx_name_layer_control">图层控制</string>
+    <string name="fx_name_point3d_control">3D 点控制</string>
+    <string name="fx_desc_control_dropdown">选项列表; 另外一个参数表达式读取选定项的编号(1, 2, 3...)。</string>
+    <string name="fx_desc_control_layer">选择另一个参数表达式所用的层(位置、空间、名称)。</string>
+    <string name="fx_desc_control_point3d">X/Y/Z点将连接到另一个参数的表达式。</string>
+    <string name="expr_snip_ae_color">自行车颜色</string>
+    <string name="expr_snip_ae_path">跟随路径</string>
+    <string name="expr_snip_ae_dropdown">按菜单切换</string>
+    <string name="expr_snip_ae_create_path">脉动路径</string>
+    <string name="expr_mask_path_title">路径表达式</string>
+    <string name="expr_mask_path_unit">点</string>
+    <string name="expr_snip_ae_function">自动函数</string>
+</resources>

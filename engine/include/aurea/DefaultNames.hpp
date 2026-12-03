@@ -12,7 +12,8 @@ namespace aurea {
 enum class DefaultName : unsigned {
     Text, Text3D, Particles, Particles3D, Captions, Tracking, TrackedCamera, Drawing, Freehand,
     ReflectiveFloor, Mask, Animator, Path, Stroke, Outline, Frame, Group, Rectangle, Ellipse,
-    Polygon, Star, Count
+    Polygon, Star, Null, Null3D, Camera3D, Precomposition, DirectionalLight, PointLight, SpotLight,
+    AmbientLight, Flare3D, Count
 };
 
 namespace detail {
@@ -21,7 +22,9 @@ inline std::array<std::string, static_cast<std::size_t>(DefaultName::Count)>& de
     static std::array<std::string, static_cast<std::size_t>(DefaultName::Count)> names{
         "Texto", "Texto 3D", "Partículas", "Partículas 3D", "Legendas", "Rastreio", "Câmera rastreada",
         "Desenho", "Desenho à mão livre", "Reflective Floor", "Mascara", "Animador", "Caminho", "Traço",
-        "Contorno", "Quadro", "Grupo", "Retângulo", "Elipse", "Polígono", "Estrela"};
+        "Contorno", "Quadro", "Grupo", "Retângulo", "Elipse", "Polígono", "Estrela",
+        "Nulo", "Nulo 3D", "Câmera 3D", "Pré-composição", "Luz direcional", "Luz pontual",
+        "Luz spot", "Luz ambiente", "Flare 3D"};
     return names;
 }
 }  // namespace detail

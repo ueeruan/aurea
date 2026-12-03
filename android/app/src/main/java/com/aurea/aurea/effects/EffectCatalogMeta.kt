@@ -626,6 +626,7 @@ fun effectCategoryLabel(category: String): String = when (normalizeSearch(catego
     "utilitario" -> stringResource(R.string.cat_utility)
     "controles de expressao" -> stringResource(R.string.cat_expr)
     "pattern" -> stringResource(R.string.cat_pattern)
+    "repetir", "repeat" -> stringResource(R.string.fxui_group_repeat)
     "audio" -> stringResource(R.string.cat_audio)
     "plugins" -> stringResource(R.string.fxui_group_plugins)
     // Ferramentas que viraram efeito (EffectTool): categoria em pt fixa.

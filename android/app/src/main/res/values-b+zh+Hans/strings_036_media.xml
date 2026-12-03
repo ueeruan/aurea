@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export036_timeout_title">导出离开前景</string>
+    <string name="export036_timeout_text">Android 限制导出在背景中持续多久。打开 Aurea 以便完成; 如果系统关闭了应用程序, 下一个导出将持续到它停止的地方。</string>
+    <string name="export036_timeout_notice">Android 限制背景时间: 保持 Aurea 开放, 直到导出完成。</string>
+</resources>

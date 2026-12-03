@@ -13,15 +13,12 @@ import SwiftUI
 struct AutoEditOptions: Equatable {
     var intensity = 1      // 0 leve, 1 média, 2 forte
     var recording = 0      // 0 com retomadas, 1 contínua (entrevista)
-    var language = AutoEditOptions.defaultLanguage
+    var language = CaptionLanguages.preferred()
     var cuts = true, zoom = true, sounds = true, music = true, voice = true, color = true, captions = true
     var captionPreset = "signal"
 
-    static var defaultLanguage: String {
-        switch String((Locale.preferredLanguages.first ?? "pt").prefix(2)) { case "en": return "en"; case "es": return "es"; default: return "pt" }
-    }
     var dictionary: [String: Any] {
-        ["intensity": intensity, "recording": recording, "language": language, "cuts": cuts, "zoom": zoom,
+        ["intensity": intensity, "recording": recording, "language": language.isEmpty ? "auto" : language, "cuts": cuts, "zoom": zoom,
          "sounds": sounds, "music": music, "voice": voice, "color": color, "captions": captions]
     }
 }
@@ -40,7 +37,8 @@ func autoEditEffectTypeId(_ key: String) -> UInt32 {
 
 @MainActor
 final class AutoEditState: ObservableObject {
-    @Published var options = AutoEditOptions()
+    private static let languageKey = "aurea.autoedit.speechLanguage"
+    @Published var options = AutoEditOptions(language: AutoEditState.initialLanguage())
     @Published private(set) var running = false
     /// −1 transcrevendo, 0..10 etapas do motor, nil parado.
     @Published private(set) var step: Int?
@@ -51,6 +49,16 @@ final class AutoEditState: ObservableObject {
     private var task: Task<Void, Never>?
     /// Home › Edição automática: abre a folha no 1º vídeo do projeto criado agora.
     private var armedAt: Date?
+
+    private static func initialLanguage() -> String {
+        guard let saved = UserDefaults.standard.string(forKey: languageKey) else { return CaptionLanguages.preferred() }
+        return CaptionLanguages.canonicalCode(saved) ?? ""
+    }
+
+    func selectLanguage(_ code: String) {
+        options.language = CaptionLanguages.canonicalCode(code) ?? ""
+        UserDefaults.standard.set(options.language, forKey: Self.languageKey)
+    }
 
     func open(_ layer: Int64, model: AureaModel) {
         guard !running else { return }
@@ -173,6 +181,8 @@ final class AutoEditState: ObservableObject {
             "words": words.map { w -> [String: Any] in ["text": w.word, "start": w.start, "end": w.end] },
             "library": library,
             "captionPreset": options.captionPreset,
+            "labels": ["edit": AureaText.t("autoedit_title"), "voice": AureaText.t("voice_layer_prefix"),
+                       "music": AureaText.t("autoedit_music"), "sound": AureaText.t("panel_som")],
             "openInEditMode": true,
             "lightLeak": lightLeak,
         ]
@@ -230,12 +240,10 @@ struct AutoEditSheet: View {
                 segmented(["autoedit_retakes", "autoedit_continuous"], selected: state.options.recording, tag: "autoedit.recording") {
                     state.options.recording = $0
                 }
-                section("autoedit_language")
-                let languages = ["pt", "en", "es"]
-                segmented(["autoedit_lang_pt", "autoedit_lang_en", "autoedit_lang_es"],
-                          selected: languages.firstIndex(of: state.options.language) ?? 0, tag: "autoedit.language") {
-                    state.options.language = languages[$0]
-                }
+                CaptionSpeechLanguagePicker(language: state.options.language, enabled: !state.running,
+                                            label: AureaText.t("autoedit_language"), onPick: state.selectLanguage)
+                    .padding(.horizontal, 20)
+                    .accessibilityIdentifier("autoedit.language")
                 section("autoedit_steps")
                 toggle("autoedit_cuts", "cuts", \.cuts)
                 toggle("autoedit_zoom", "zoom", \.zoom)

@@ -16,8 +16,8 @@
     <string name="fx045d_cell_edges">حواف الخلية</string>
     <string name="fx045d_wrap_in_cell">التفاف داخل الخلية</string>
     <string name="fx045d_continuous">صورة متصلة</string>
-    <string name="fx045d_tip_rand_shift">0%: تتحرك كل الخلايا المسافة نفسها. 100%: تتحرك كل خلية مسافة عشوائية.</string>
-    <string name="fx045d_tip_rand_rotate">0%: تدور كل الخلايا بالقدر نفسه. 100%: تدور كل خلية بمقدار عشوائي.</string>
+    <string name="fx045d_tip_rand_shift" formatted="false">0%: تتحرك كل الخلايا المسافة نفسها. 100%: تتحرك كل خلية مسافة عشوائية.</string>
+    <string name="fx045d_tip_rand_rotate" formatted="false">0%: تدور كل الخلايا بالقدر نفسه. 100%: تدور كل خلية بمقدار عشوائي.</string>
     <string name="fx045d_outset">إبعاد الجوانب</string>
     <string name="fx045d_smoothing">تنعيم الحواف</string>
     <string name="fx045d_hidden">مخفي</string>

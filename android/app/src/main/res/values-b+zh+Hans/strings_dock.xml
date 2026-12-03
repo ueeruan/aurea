@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dock2_tracking_tools">跟踪工具</string>
+    <string name="dock2_tracking_tools_detail">点、 平面、 角针和稳定器</string>
+    <string name="dock2_media_only">速度和声音仅供视频和音频使用</string>
+</resources>

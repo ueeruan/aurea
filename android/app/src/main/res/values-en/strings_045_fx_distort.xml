@@ -16,8 +16,8 @@
     <string name="fx045d_cell_edges">Cell edges</string>
     <string name="fx045d_wrap_in_cell">Wrap inside the cell</string>
     <string name="fx045d_continuous">Continuous image</string>
-    <string name="fx045d_tip_rand_shift">0%: every cell moves the same distance. 100%: each one moves a random distance.</string>
-    <string name="fx045d_tip_rand_rotate">0%: every cell rotates the same. 100%: each one rotates a random amount.</string>
+    <string name="fx045d_tip_rand_shift" formatted="false">0%: every cell moves the same distance. 100%: each one moves a random distance.</string>
+    <string name="fx045d_tip_rand_rotate" formatted="false">0%: every cell rotates the same. 100%: each one rotates a random amount.</string>
     <string name="fx045d_outset">Outset</string>
     <string name="fx045d_smoothing">Smoothing</string>
     <string name="fx045d_hidden">Hidden</string>

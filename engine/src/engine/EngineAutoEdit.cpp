@@ -197,8 +197,8 @@ std::vector<Vec2> measure_caption_boxes(const std::vector<text::CaptionGroup>& g
     return boxes;
 }
 
-void add_caption_emphasis(Layer& track) {
-    const auto keyword = [](const text::CaptionSegment& segment) {
+void add_caption_emphasis(Layer& track, aed::Language language) {
+    const auto keyword = [language](const text::CaptionSegment& segment) {
         constexpr std::string_view connectors[] = {
             "a", "as", "o", "os", "um", "uma", "de", "da", "do", "das", "dos", "e", "ou", "que",
             "me", "te", "se", "eu", "em", "na", "no", "nas", "nos", "com", "por", "para",
@@ -210,8 +210,11 @@ void add_caption_emphasis(Layer& track) {
         if (segment.words.size() < 2) return best;
         for (u32 i = 0; i < segment.words.size(); ++i) {
             const auto& word = segment.words[i].text;
-            const std::string folded = aed::fold_token(word);
-            if (folded.empty() || std::find(std::begin(connectors), std::end(connectors), folded) != std::end(connectors)) continue;
+            if (word.empty() || text::caption_closing_punctuation(word)) continue;
+            if (language != aed::Language::Other) {
+                const std::string folded = aed::fold_token(word);
+                if (folded.empty() || std::find(std::begin(connectors), std::end(connectors), folded) != std::end(connectors)) continue;
+            }
             const i32 s = aed::highlight_score(word, i + 1 == segment.words.size());
             if (s > score) { score = s; best = static_cast<i32>(i); }
         }
@@ -276,6 +279,15 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
     }
     const bool lightLeakAccess = flag(field(req, "lightLeak"), false);
     const bool openInEditMode = flag(field(req, "openInEditMode"), false);
+    const auto* labels = field(req, "labels");
+    auto localized = [&](const char* key, const char* fallback) {
+        const auto name = labels ? str(field(*labels, key)) : std::string{};
+        return name.empty() || name.size() > 128 ? std::string(fallback) : name;
+    };
+    const std::string editLabel = localized("edit", "edi\xC3\xA7\xC3\xA3o autom\xC3\xA1tica");
+    const std::string voiceLabel = localized("voice", "voz");
+    const std::string musicLabel = localized("music", "Musica");
+    const std::string soundLabel = localized("sound", "Som");
     std::vector<aed::Word> words;
     if (const auto* list = field(req, "words"); list && list->is_array()) {
         for (const auto& w : list->array) {
@@ -721,7 +733,7 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
         const CompositionId parentId = tl.current();
         history_.before_mutation(*comp, parentId, "edicao automatica");
         bump_model_revision_locked();
-        label = baseName + " \xE2\x80\x94 edi\xC3\xA7\xC3\xA3o autom\xC3\xA1tica";
+        label = baseName + " \xE2\x80\x94 " + editLabel;
         const CompositionId cid = tl.create_composition(label, comp->width(), comp->height(), comp->fps());
         Composition* child = cid.valid() ? tl.composition(cid) : nullptr;
         comp = tl.composition(parentId);
@@ -817,7 +829,7 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
         if (asset.has_audio() && !src.muted) {
             for (usize i = 0; i < pieces.size(); ++i) {
                 const bool head = i > 0, tail = i + 1 < pieces.size();
-                const LayerId id = child->add_layer(LayerKind::Audio, src.name + " (voz " + std::to_string(i + 1) + ")");
+                const LayerId id = child->add_layer(LayerKind::Audio, src.name + " (" + voiceLabel + " " + std::to_string(i + 1) + ")");
                 Layer* a = child->layer(id);
                 if (!a) return error_json("memory", "camada nao criada");
                 a->source = src.source;
@@ -996,7 +1008,7 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
                     key_placement(TrackProperty::ScaleX, [](const auto& p) { return p.scale; });
                     key_placement(TrackProperty::ScaleY, [](const auto& p) { return p.scale; });
                     key_placement(TrackProperty::Opacity, [](const auto& p) { return p.visible ? 1.0f : 0.0f; });
-                    if (capOpt.highlight) add_caption_emphasis(*track);
+                    if (capOpt.highlight) add_caption_emphasis(*track, opt.language);
                     track->text.content = track->captions.front().text;
                     recenter_text(*track);
                     captionCount = static_cast<u32>(track->captions.size());
@@ -1007,9 +1019,10 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
         }
         // Música: entrada medida, −15 dB, fades 1 s/3 s, sem laço, ducking.
         if (!musicPath.empty()) {
-            const AssetId mid = asset_for(musicPath, musicName.empty() ? std::string("Musica") : musicName);
+            const auto& name = musicName.empty() ? musicLabel : musicName;
+            const AssetId mid = asset_for(musicPath, name);
             if (mid.valid()) {
-                const LayerId id = child->add_layer(LayerKind::Audio, musicName.empty() ? std::string("Musica") : musicName);
+                const LayerId id = child->add_layer(LayerKind::Audio, name);
                 if (Layer* m = child->layer(id)) {
                     m->source = mid;
                     m->start = FrameIndex{0};
@@ -1038,9 +1051,9 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
             const auto& files = roleFiles[static_cast<u32>(e.role)];
             if (files.empty()) continue;
             const RoleFile& f = files[e.variant % files.size()];
-            const AssetId sid = asset_for(f.path, std::string("Som ") + aed::sfx_role_name(e.role));
+            const AssetId sid = asset_for(f.path, soundLabel + " " + aed::sfx_role_name(e.role));
             if (!sid.valid()) continue;
-            const LayerId id = child->add_layer(LayerKind::Audio, std::string("Som: ") + aed::sfx_role_name(e.role));
+            const LayerId id = child->add_layer(LayerKind::Audio, soundLabel + ": " + aed::sfx_role_name(e.role));
             Layer* s = child->layer(id);
             if (!s) continue;
             s->source = sid;

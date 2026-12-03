@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="t3d036_err_memory">这个项目已经失去图像和模型的记忆,所以无法重建 3D 文本。删除您不使用的媒体, 或者保存并重新打开工程。</string>
+    <string name="t3d036_err_font">此 3D 文本的字体没有在此设备上, 也没有其他字体。选择其它字体。</string>
+    <string name="t3d036_err_geometry">3D 文本无法在此更改后构建: 文本没有可见的字母, 或太多字母, 无法逐个动画(最多 256 个)。</string>
+    <string name="t3d036_err_generic">无法对 3D 文本应用更改。</string>
+</resources>

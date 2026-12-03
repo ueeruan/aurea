@@ -255,7 +255,7 @@ Result<u64> Engine::layer_to_image3d(u64 layerId, const std::string& imagePath, 
     return made;
 }
 
-Status Engine::set_shape3d(u64 layerId, const scene3d::Shape3DSpec& in) noexcept {
+Status Engine::set_shape3d(u64 layerId, const scene3d::Shape3DSpec& in, bool requirePbrMaps) noexcept {
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     u64 session = 0, room = 0; CompositionId composition; AssetId previous;
     {
@@ -271,8 +271,13 @@ Status Engine::set_shape3d(u64 layerId, const scene3d::Shape3DSpec& in) noexcept
     scene3d::normalize_shape3d(spec);
     // Malha e imagens FORA do lock (decodificar uma foto grande leva tempo).
     scene3d::ImportResult r = scene3d::build_shape3d(spec, [this](const std::string& s) { return resolve_asset_path(s); },
-                                                     model_texture_cap(), room);
-    if (!r.ok()) return Status{Errc::InvalidArgument, "forma 3D sem geometria"};
+                                                     model_texture_cap(), room, requirePbrMaps);
+    if (!r.ok()) {
+        if (r.error == scene3d::ImportError::TextureDecodeFailed) return Errc::DecodeFailed;
+        if (r.error == scene3d::ImportError::TooHeavy || r.error == scene3d::ImportError::OutOfMemory)
+            return Errc::BudgetExceeded;
+        return Status{Errc::InvalidArgument, "forma 3D sem geometria"};
+    }
     std::shared_ptr<const scene3d::SceneAsset> scene(std::move(r.asset));
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!project_ || session != projectSession_ || composition != project_->timeline().current()) return Errc::Cancelled;
@@ -322,6 +327,30 @@ bool Engine::query_shape3d(u64 layerId, scene3d::Shape3DSpec& out) noexcept {
     const Layer* l = shape_layer(comp, layerId);
     const Asset* a = l ? project_->asset(l->model.scene) : nullptr;
     return a && scene3d::decode_shape3d(a->sourcePath, out);
+}
+
+Status Engine::set_shape3d_pbr(u64 layerId, const char* const* maps, u32 mapCount,
+                               const f32* values, u32 optionCount) noexcept {
+    if (!maps || mapCount != scene3d::kShapePbrMapCount || !values ||
+        optionCount != scene3d::ShapePbrSpec::optionCount) return Errc::InvalidArgument;
+    for (u32 i = 0; i < optionCount; ++i) if (!std::isfinite(values[i])) return Errc::InvalidArgument;
+    std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
+    scene3d::Shape3DSpec spec;
+    if (!query_shape3d(layerId, spec) || spec.kind == scene3d::Shape3DKind::Cloud) return Errc::InvalidArgument;
+    auto& pbr = spec.pbr;
+    for (u32 i = 0; i < mapCount; ++i) {
+        if (!maps[i]) continue;
+        pbr.maps[i] = *maps[i] ? store_asset_path(maps[i]) : std::string{};
+    }
+    pbr.resolution = values[0] >= 2048.f ? 2048 : 1024;
+    pbr.mode = static_cast<u32>(std::clamp(values[1], 0.f, 4.f));
+    pbr.strength = values[2];
+    pbr.repeat = values[3];
+    pbr.threshold = values[4];
+    pbr.softness = values[5];
+    pbr.noiseScale = values[6];
+    pbr.invertNormalY = values[7] > .5f;
+    return set_shape3d(layerId, spec, true);
 }
 
 Status Engine::set_shape3d_part_style(u64 layerId, i32 part, const f32* rgba, const char* image) noexcept {

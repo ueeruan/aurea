@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx046_name_swirl">滚动</string>
+    <string name="fx046_name_polar">极地坐标</string>
+    <string name="fx046_name_tunnel">隧道</string>
+    <string name="fx046_name_magnify">放大</string>
+    <string name="fx046_name_long_shadow">长阴影</string>
+    <string name="fx046_name_roughen">粗边</string>
+    <string name="fx046_name_contour">轮廓线</string>
+    <string name="fx046_name_inner_glow">内光</string>
+    <string name="fx046_name_lightning">闪电</string>
+    <string name="fx046_name_voronoi">单元格 (沃罗尼)</string>
+</resources>

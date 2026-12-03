@@ -1,4 +1,4 @@
-"""Acrescenta (ou corrige) strings nos SETE catálogos de uma vez.
+"""Acrescenta (ou corrige) strings nos catálogos de idioma de uma vez.
 
 Entrada: um JSON `{chave: {"pt": ..., "en": ..., "es": ..., "ru": ..., "hi": ...,
 "id": ..., "ar": ...}}` com texto CRU (sem escape de XML/aapt2). Idioma ausente
@@ -18,7 +18,7 @@ import sys
 
 RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android", "app", "src", "main", "res")
 FOLDERS = {"pt": "values", "en": "values-en", "es": "values-es", "ru": "values-ru",
-           "hi": "values-hi", "id": "values-id", "ar": "values-ar"}
+           "hi": "values-hi", "id": "values-id", "ar": "values-ar", "zh": "values-b+zh+Hans"}
 
 
 def escape(text: str) -> str:

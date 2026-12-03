@@ -4,9 +4,8 @@
 //  "Remover fundo" (aurea.key.background_remove): o recorte do quadro da fonte
 //  que a camada mostra agora, do cache por quadro (ai::BgRemoveService).
 //
-//   - Preview: o que estiver no cache; o resto vai para o worker e o quadro
-//     fica "incompleto" (volta quando o recorte ficar pronto). Enquanto isso,
-//     um vizinho já pronto segura (melhor atrasado que piscando o original).
+//   - Preview: o cache fornece o recorte do quadro atual. Se faltar, o worker
+//     calcula e a prévia mostra o vídeo no tempo da timeline enquanto espera.
 //   - Export/captura: espera o recorte EXATO deste quadro.
 //   - Textura: a R16F 320² do Rotobrush ou, com a borda fina, o refinado na
 //     resolução do quadro (R8/RGBA8): o shader do Rotobrush não muda.
@@ -210,8 +209,7 @@ DepthMapResult Renderer::bg_map(const DepthMapRequest& request) noexcept try {
     ai::BgRemoveService::MattePtr matte;
     ai::BgRemoveService::RefinedPtr refined;
     u64 matteKey = 0;
-    i64 frame = 0, sourceTimeUs = -1;
-    f64 srcFps = 30.0;
+    i64 frame = 0;
     if (l.kind == LayerKind::Image) {
         const ImagePixels* px = planImageLookup_ ? planImageLookup_(planImageCtx_, l.source) : nullptr;
         if (!px || !px->width || !px->height || px->rgba.size() < static_cast<usize>(px->width) * px->height * 4)
@@ -267,13 +265,12 @@ DepthMapResult Renderer::bg_map(const DepthMapRequest& request) noexcept try {
     } else {
         if (!asset->has_video() || !planMedia_ || !planMedia_->factory()) return none;
         const f64 fps = planComp_ && planComp_->fps() > 0.0 ? planComp_->fps() : 30.0;
-        srcFps = asset->video.fps > 0.0 ? asset->video.fps : fps;
+        const f64 srcFps = asset->video.fps > 0.0 ? asset->video.fps : fps;
         const f64 srcFrame = l.source_frame(l.timeline_time(request.localTime));
         if (!std::isfinite(srcFrame)) return none;
         f64 idx = std::floor(srcFrame / fps * srcFps + 1e-3);
         if (asset->video.frameCount.value > 0) idx = std::min(idx, static_cast<f64>(asset->video.frameCount.value - 1));
         frame = static_cast<i64>(std::max(idx, 0.0));
-        sourceTimeUs = static_cast<i64>(std::llround(static_cast<f64>(frame) * 1e6 / srcFps));
         matteKey = bg_key_of(*asset, true, model);
         ai::BgRemoveService::Source src;
         src.fg = foreground_.get();
@@ -301,21 +298,6 @@ DepthMapResult Renderer::bg_map(const DepthMapRequest& request) noexcept try {
                 bg_->request(src, frame);
                 if (planFinal_) { localAiPending_ |= 2u; return none; }
                 mark_incomplete(__FILE__, __LINE__);
-                if (!matte) {
-                    // Segura um vizinho já pronto (tocando, o vídeo acompanha
-                    // o instante dele; parado, fica no quadro atual).
-                    for (i64 d = 1; d <= 6; ++d) {
-                        for (const i64 f : {frame - d, frame + d}) {
-                            if (f < 0) continue;
-                            auto it = depthTex_.find(bmix(bmix(matteKey, static_cast<u64>(f)), 0xB6u));
-                            if (it == depthTex_.end()) continue;
-                            it->second.lastFrame = frameNumber_;
-                            const i64 pinUs = planPlayback_ ? static_cast<i64>(std::llround(static_cast<f64>(f) * 1e6 / srcFps)) : -1;
-                            return DepthMapResult{it->second.texture, 0.0f, 1.0f, false, pinUs};
-                        }
-                    }
-                    return DepthMapResult{};
-                }
                 // Com o recorte pronto e a borda fina a caminho, a grade segura.
             }
         }
@@ -362,7 +344,7 @@ DepthMapResult Renderer::bg_map(const DepthMapRequest& request) noexcept try {
             rotoRefinedTex_[key] = LutTexture{*created, frameNumber_};
             tex = *created;
         }
-        DepthMapResult result{tex, 0.0f, 1.0f, false, sourceTimeUs};
+        DepthMapResult result{tex};
         result.rotoRefined = rgba ? 2 : 1;
         return result;
     }
@@ -396,7 +378,7 @@ DepthMapResult Renderer::bg_map(const DepthMapRequest& request) noexcept try {
         depthTex_[texKey] = LutTexture{*created, frameNumber_};
         tex = *created;
     }
-    return DepthMapResult{tex, 0.0f, 1.0f, false, sourceTimeUs};
+    return DepthMapResult{tex};
 } catch (...) {
     mark_incomplete(__FILE__, __LINE__);
     return DepthMapResult{};

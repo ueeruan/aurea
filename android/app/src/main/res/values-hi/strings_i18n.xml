@@ -139,7 +139,7 @@
     <string name="cam_free">फ़्री कैमरा</string>
     <string name="cam_tripod">ट्राइपॉड</string>
     <string name="cam_fov_auto">FOV: ऑटो</string>
-    <string name="cam_fov_value">FOV: %1$d°</string>
+    <string name="cam_fov_value">दृश्य कोण: %1$d°</string>
     <string name="cam_resolve">फिर से हल करें</string>
     <string name="cam_resolve_desc">इन कैमरा सीमाओं के साथ अवलोकनों का दोबारा उपयोग करें</string>
     <string name="cam_delete_resolve">चुने गए पॉइंट हटाएँ + फिर से हल करें</string>

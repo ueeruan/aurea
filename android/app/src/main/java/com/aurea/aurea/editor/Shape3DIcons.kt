@@ -148,6 +148,7 @@ internal fun DrawScope.drawShape3DIcon(kind: Int) {
             drawPath(cloud, face)
             drawPath(cloud, line, style = stroke)
         }
+        20 -> poly(listOf(p(.12f, .65f), p(.34f, .34f), p(.88f, .34f), p(.66f, .65f)), fill = face)
         else -> { // diamante
             poly(listOf(p(.5f, .1f), p(.22f, .46f), p(.5f, .56f)), fill = face)
             poly(listOf(p(.5f, .1f), p(.78f, .46f), p(.5f, .9f), p(.22f, .46f)))

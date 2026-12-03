@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pbr_title">PBR textures</string>
+    <string name="pbr_plane">3D plane</string>
+    <string name="pbr_surface">Surface</string>
+    <string name="pbr_base">Base</string>
+    <string name="pbr_overlay">Overlay</string>
+    <string name="pbr_blend">Blend</string>
+    <string name="pbr_base_color">Base color</string>
+    <string name="pbr_normal">Normal</string>
+    <string name="pbr_roughness">Roughness</string>
+    <string name="pbr_metallic">Metallic</string>
+    <string name="pbr_ao">Ambient occlusion</string>
+    <string name="pbr_height">Height</string>
+    <string name="pbr_curvature">Curvature</string>
+    <string name="pbr_paint">Paint mask</string>
+    <string name="pbr_paint_help">Paint white where the second texture should show through.</string>
+    <string name="pbr_erase">Erase</string>
+    <string name="pbr_use_mask">Use mask</string>
+    <string name="pbr_uniform">Uniform</string>
+    <string name="pbr_mask">Mask</string>
+    <string name="pbr_noise">Noise</string>
+    <string name="pbr_mode">Blend mode</string>
+    <string name="pbr_strength">Strength</string>
+    <string name="pbr_threshold">Threshold</string>
+    <string name="pbr_softness">Softness</string>
+    <string name="pbr_noise_scale">Noise scale</string>
+    <string name="pbr_repeat">Texture tiling</string>
+    <string name="pbr_resolution">Maximum map resolution</string>
+    <string name="pbr_normal_flip">Flip normal map Y</string>
+    <string name="pbr_replace">Replace</string>
+    <string name="pbr_choose">Choose</string>
+    <string name="pbr_remove">Remove</string>
+    <string name="pbr_apply">Apply material</string>
+    <string name="pbr_applying">Preparing material…</string>
+    <string name="pbr_map_error">A map could not be read. Check the selected images and mask.</string>
+    <string name="pbr_memory_error">Not enough memory to prepare the maps. Try 1K.</string>
+    <string name="pbr_apply_error">The material could not be applied.</string>
+</resources>

@@ -1,21 +1,30 @@
 import SwiftUI
 
 @MainActor final class LiveNotices: ObservableObject {
-    struct Notice: Identifiable {
+    struct Notice: Identifiable, Equatable {
         var id: String; var text: String; var level: String; var link: URL?; var expires: Date?; var popup: Bool
     }
     @Published private(set) var visible: [Notice] = []
     @Published var popup: Notice?
-    private var cached: [Notice] = []
+    private var cached: [[String: Any]] = []
     private var dismissed = Set(UserDefaults.standard.stringArray(forKey: "notices.dismissed") ?? [])
     private var seen = Set(UserDefaults.standard.stringArray(forKey: "notices.seen") ?? [])
     private var lastFetch = Date.distantPast
+    private var languageTag = AureaText.language.resolved.rawValue
     init() {
-        if let data = UserDefaults.standard.data(forKey: "notices.cache"), let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { cached = Self.parse(list) }
+        if let data = UserDefaults.standard.data(forKey: "notices.cache"), let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { cached = list }
+        expire()
+    }
+    func useLanguage(_ tag: String) {
+        guard languageTag != tag else { return }
+        languageTag = tag
         expire()
     }
     private func expire() {
-        visible = cached.filter { !dismissed.contains($0.id) && ($0.expires == nil || $0.expires! > Date()) }
+        let now = Date()
+        visible = Self.parse(cached, languageTag: languageTag).filter {
+            !dismissed.contains($0.id) && ($0.expires.map { $0 > now } ?? true)
+        }
         popup = visible.first { $0.popup && !seen.contains($0.id) }
     }
     func dismiss(_ id: String) { dismissed.insert(id); UserDefaults.standard.set(Array(dismissed.suffix(100)), forKey: "notices.dismissed"); expire() }
@@ -31,26 +40,60 @@ import SwiftUI
             for try await byte in stream { guard bytes.count < 65_536 else { return }; bytes.append(byte) }
             guard let root = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { return }
             let list = root["avisos"] as? [[String: Any]] ?? (root["aviso"] as? [String: Any]).map { [$0] } ?? []
-            cached = Self.parse(list)
-            // Cache vazio nao substitui o anterior: sem dado, fica o que ja havia.
+            cached = list
             if let data = AureaJSONData(list, false) { UserDefaults.standard.set(data, forKey: "notices.cache") }
             expire()
         } catch { /* O cache continua visível quando não há conexão. */ }
     }
-    private static func parse(_ list: [[String: Any]]) -> [Notice] {
+    private static func parse(_ list: [[String: Any]], languageTag: String) -> [Notice] {
         let iso = ISO8601DateFormatter()
         return list.prefix(3).compactMap { row in
             let id = (row["id"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let text = (row["texto"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !id.isEmpty, !text.isEmpty else { return nil }
+            let level = row["nivel"] as? String ?? "info"
+            let popup = row["popup"] as? Bool ?? false
+            guard !id.isEmpty, let text = localizedText(row, languageTag: languageTag, preserveOriginal: popup || level == "problema") else { return nil }
             let expiry = (row["ate"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             var date = iso.date(from: expiry)
             if date == nil { iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; date = iso.date(from: expiry); iso.formatOptions = [.withInternetDateTime] }
             guard expiry.isEmpty || expiry == "null" || date != nil else { return nil }
             let raw = URL(string: row["link"] as? String ?? "")
             let link = raw?.host != nil && ["http", "https"].contains(raw?.scheme ?? "") ? raw : nil
-            return Notice(id: id, text: text, level: row["nivel"] as? String ?? "info", link: link, expires: date, popup: row["popup"] as? Bool ?? false)
+            return Notice(id: id, text: text, level: level, link: link, expires: date, popup: popup)
         }
+    }
+
+    private static func localizedText(_ row: [String: Any], languageTag: String, preserveOriginal: Bool) -> String? {
+        func nonBlank(_ value: Any?) -> String? {
+            guard let value = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+            return value
+        }
+        let original = nonBlank(row["texto"])
+        var translations: [String: String] = [:]
+        if let original { translations[normalizedTag(nonBlank(row["idioma"]) ?? "pt-BR")] = original }
+        if let entries = row["traducoes"] as? [String: Any] {
+            for key in entries.keys.sorted() {
+                if let value = nonBlank(entries[key]) { translations[normalizedTag(key)] = value }
+            }
+        }
+        func textFor(_ tag: String) -> String? {
+            let normalized = normalizedTag(tag)
+            let primary = String(normalized.prefix { $0 != "-" })
+            if primary == "zh" && AureaLanguage.isSimplifiedChinese(normalized) {
+                if let text = translations[normalized] ?? translations["zh-hans"] ?? translations["zh-cn"] ?? translations["zh"] { return text }
+                let simplified = translations.keys.sorted().first(where: AureaLanguage.isSimplifiedChinese)
+                return simplified.flatMap { translations[$0] }
+            }
+            if let text = translations[normalized] ?? translations[primary] { return text }
+            let regional = translations.keys.sorted().first { $0.hasPrefix("\(primary)-") }
+            return regional.flatMap { translations[$0] }
+        }
+        return textFor(languageTag) ?? textFor("en") ?? (preserveOriginal ? original : nil)
+    }
+
+    private static func normalizedTag(_ tag: String) -> String {
+        let normalized = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "_", with: "-").lowercased()
+        return normalized == "in" || normalized.hasPrefix("in-") ? "id\(normalized.dropFirst(2))" : normalized
     }
 }
 
@@ -61,6 +104,7 @@ struct LiveNoticeBanners: View {
     /// No Início os avisos estão no feed; em cima ficariam repetidos.
     var banners = true
     var body: some View {
+        let languageTag = model.language.resolved.rawValue
         VStack(spacing: 0) {
             ForEach(banners ? notices.visible : []) { notice in
                 VStack(alignment: .leading, spacing: 0) {
@@ -77,8 +121,12 @@ struct LiveNoticeBanners: View {
                     .background(Color(hex: notice.level == "problema" ? 0x8C1D18 : notice.level == "atencao" ? 0x633B48 : 0x4A4458), ignoresSafeAreaEdges: [])
             }
         }
-            .task { while !Task.isCancelled { await notices.refresh(); try? await Task.sleep(nanoseconds: 60_000_000_000) } }
-            .onChange(of: notices.popup?.id) { _ in
+            .onChange(of: languageTag) { notices.useLanguage($0) }
+            .task {
+                notices.useLanguage(languageTag)
+                while !Task.isCancelled { await notices.refresh(); try? await Task.sleep(nanoseconds: 60_000_000_000) }
+            }
+            .onChange(of: notices.popup) { _ in
                 guard let notice = notices.popup else { return }
                 model.liveNoticePopup = LiveNoticePopupRequest(notice: notice) {
                     notices.closePopup(); model.liveNoticePopup = nil

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene3d_vfx">VFX 3D</string>
+    <string name="scene3d_vfx_contact_strength">Sombras de contato</string>
+    <string name="scene3d_vfx_contact_hint">Reforça o contato entre superfícies quando uma luz direcional projeta sombras.</string>
+    <string name="scene3d_vfx_fog_height">Névoa por altura</string>
+    <string name="scene3d_vfx_fog_thickness">Altura de dissipação</string>
+    <string name="scene3d_vfx_fog_base">Altura da base</string>
+    <string name="scene3d_vfx_fog_base_hint">Use 0 m para o centro da composição.</string>
+    <string name="scene3d_vfx_particles">Partículas</string>
+    <string name="scene3d_vfx_snow">Neve fina</string>
+    <string name="scene3d_vfx_surface_spray">Spray de superfície</string>
+    <string name="scene3d_vfx_spray_hint">Posicione o emissor de spray no ponto de contato ou vincule-o ao objeto.</string>
+</resources>

@@ -1371,6 +1371,7 @@ private:
     struct HeldVideoFrame {
         FrameRef frame;
         VideoStreamInfo info{};
+        PreviewVideoStep step{};
         i64 frameUs = 0;
         u64 asset = 0;
         u64 lastFrame = 0;

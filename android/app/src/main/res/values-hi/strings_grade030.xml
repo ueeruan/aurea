@@ -128,4 +128,10 @@
     <string name="grade_hsl_magenta_hue">मैजेंटा: ह्यू</string>
     <string name="grade_hsl_magenta_sat">मैजेंटा: संतृप्ति</string>
     <string name="grade_hsl_magenta_lum">मैजेंटा: ल्यूमिनेंस</string>
+    <string name="fx_studio_grade_name">कलर स्टूडियो</string>
+    <string name="fx_studio_grade_desc">एक्सपोज़र और व्हाइट बैलेंस ठीक करें। कलर व्हील, कर्व और चुनिंदा एडजस्टमेंट से रंग संवारें।</string>
+    <string name="fx_studio_look_name">लुक स्टूडियो</string>
+    <string name="fx_studio_look_desc">लुक चुनें, उसकी तीव्रता बदलें या इमेज को अंतिम रूप देने के लिए .cube LUT इंपोर्ट करें।</string>
+    <string name="fx_studio_look_preset">लुक प्रीसेट</string>
+    <string name="fx_studio_look_import_ffx">After Effects से कलर करेक्शन (.ffx) इंपोर्ट करें</string>
 </resources>

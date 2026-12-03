@@ -9,6 +9,7 @@
 // =============================================================================
 #include "aurea/scene3d/Shape3D.hpp"
 #include "aurea/scene3d/ModelBudget.hpp"
+#include "aurea/scene3d/PbrTextureSet.hpp"
 #include "aurea/scene3d/Text3D.hpp"   // triangulate_polygon
 
 #include "aurea/animation/Curve.hpp"
@@ -80,6 +81,7 @@ constexpr KindInfo kKinds[kShape3DKindCount] = {
     {"washer", 4, {"front", "back", "outer", "inner"}},
     {"arrow", 3, {"front", "back", "side"}},
     {"cloud", 1, {"volume"}},
+    {"plane", 1, {"surface"}},
 };
 
 /// Paleta das partes (sRGB): dá para ver cada parte logo ao adicionar.
@@ -119,6 +121,8 @@ struct PartMesh {
 };
 
 constexpr u32 kRound = 32;   ///< segmentos em volta das formas redondas
+constexpr u32 kSmoothRound = 64;
+constexpr u32 kSmoothCapRings = 16;
 
 /// Face plana convexa (leque a partir do 1º ponto) com UV dada por ponto.
 void flat_poly(PartMesh& m, const std::vector<Vec3>& pts, const std::vector<Vec2>& uvs, Vec3 normal) {
@@ -153,20 +157,20 @@ void disc(PartMesh& m, f32 y, f32 r, bool up) {
 /// Faixa de revolução em volta de Y: perfil (raio, y, normal no plano rz) por
 /// anel, v de 0 (1º anel) a 1 (último). u enrola 0..1 (costura duplicada).
 struct Ring { f32 r, y, nr, ny, v; };
-void revolve(PartMesh& m, const std::vector<Ring>& rings) {
+void revolve(PartMesh& m, const std::vector<Ring>& rings, u32 segments = kRound) {
     const u32 base = static_cast<u32>(m.p.size());
-    const u32 cols = kRound + 1;
+    const u32 cols = segments + 1;
     for (const Ring& ring : rings) {
-        for (u32 i = 0; i <= kRound; ++i) {
-            const f32 a = static_cast<f32>(i % kRound) / kRound * 2 * kPi;
+        for (u32 i = 0; i <= segments; ++i) {
+            const f32 a = static_cast<f32>(i % segments) / segments * 2 * kPi;
             const f32 c = std::cos(a), s = std::sin(a);
             // No polo (raio 0) o u é o do meio do gomo: sem triângulo degenerado.
-            const f32 u = ring.r < 1e-6f ? (static_cast<f32>(i) + 0.5f) / kRound : static_cast<f32>(i) / kRound;
+            const f32 u = ring.r < 1e-6f ? (static_cast<f32>(i) + 0.5f) / segments : static_cast<f32>(i) / segments;
             m.vert(Vec3{ring.r * c, ring.y, ring.r * s}, Vec3{ring.nr * c, ring.ny, ring.nr * s}, Vec2{std::min(u, 1.0f), ring.v});
         }
     }
     for (u32 j = 0; j + 1 < rings.size(); ++j) {
-        for (u32 i = 0; i < kRound; ++i) {
+        for (u32 i = 0; i < segments; ++i) {
             const u32 a = base + j * cols + i, b = a + 1, c = a + cols, d = c + 1;
             if (rings[j].r < 1e-6f) m.tri(a, c, d);
             else if (rings[j + 1].r < 1e-6f) m.tri(a, c, b);
@@ -351,8 +355,8 @@ void build_washer(std::vector<PartMesh>& parts) {
 
 void build_sphere(std::vector<PartMesh>& parts) {
     // Equirretangular na esfera INTEIRA: a metade de cima usa v 0..0,5.
-    revolve(parts[0], sphere_rings(0.5f, 0.0f, 0.0f, kPi * 0.5f, 8, 0.0f, 0.5f));
-    revolve(parts[1], sphere_rings(0.5f, 0.0f, kPi * 0.5f, kPi, 8, 0.5f, 1.0f));
+    revolve(parts[0], sphere_rings(0.5f, 0.0f, 0.0f, kPi * 0.5f, kSmoothCapRings, 0.0f, 0.5f), kSmoothRound);
+    revolve(parts[1], sphere_rings(0.5f, 0.0f, kPi * 0.5f, kPi, kSmoothCapRings, 0.5f, 1.0f), kSmoothRound);
 }
 
 void build_cylinder(std::vector<PartMesh>& parts) {
@@ -383,7 +387,7 @@ void build_pyramid(std::vector<PartMesh>& parts) {
 void build_torus(std::vector<PartMesh>& parts) {
     // Em pé, de frente para a câmera (o anel no plano XY): o furo aparece.
     const f32 R = 0.35f, r = 0.15f;
-    constexpr u32 seg = kRound / 4, tube = 24;
+    constexpr u32 seg = kSmoothRound / 4, tube = 32;
     for (u32 q = 0; q < 4; ++q) {
         PartMesh& m = parts[q];
         for (u32 i = 0; i <= seg; ++i) {
@@ -442,9 +446,9 @@ void build_heart(std::vector<PartMesh>& parts) {
 
 void build_capsule(std::vector<PartMesh>& parts) {
     const f32 r = 0.3f, half = 0.2f;
-    revolve(parts[0], sphere_rings(r, half, 0.0f, kPi * 0.5f, 8, 0.0f, 1.0f));
-    revolve(parts[1], {Ring{r, half, 1, 0, 0}, Ring{r, -half, 1, 0, 1}});
-    revolve(parts[2], sphere_rings(r, -half, kPi * 0.5f, kPi, 8, 0.0f, 1.0f));
+    revolve(parts[0], sphere_rings(r, half, 0.0f, kPi * 0.5f, kSmoothCapRings, 0.0f, 1.0f), kSmoothRound);
+    revolve(parts[1], {Ring{r, half, 1, 0, 0}, Ring{r, -half, 1, 0, 1}}, kSmoothRound);
+    revolve(parts[2], sphere_rings(r, -half, kPi * 0.5f, kPi, kSmoothCapRings, 0.0f, 1.0f), kSmoothRound);
 }
 
 void build_diamond(std::vector<PartMesh>& parts) {
@@ -525,6 +529,7 @@ Shape3DSpec default_shape3d(Shape3DKind kind) {
     s.parts.resize(n);
     for (u32 i = 0; i < n; ++i) s.parts[i].color = rgb(kPalette[i % kShape3DMaxParts]);
     if (s.kind == Shape3DKind::Heart) { s.parts[0].color = rgb(0xE8455A); s.parts[1].color = rgb(0xF06277); }
+    if (s.kind == Shape3DKind::Plane) s.parts[0].color = rgb(0xFFFFFF);
     if (s.kind == Shape3DKind::Cloud) {
         s.parts[0].color = rgb(0xFFFFFF);
         s.metallic = 0.57f;  // Density and detail use the existing animated material channels.
@@ -538,6 +543,17 @@ void normalize_shape3d(Shape3DSpec& spec) {
     spec.parts.resize(shape3d_part_count(spec.kind));
     spec.metallic = std::isfinite(spec.metallic) ? std::clamp(spec.metallic, 0.0f, 1.0f) : 0.0f;
     spec.roughness = std::isfinite(spec.roughness) ? std::clamp(spec.roughness, 0.0f, 1.0f) : 0.45f;
+    auto finite = [](f32 value, f32 lo, f32 hi, f32 fallback) {
+        return std::isfinite(value) ? std::clamp(value, lo, hi) : fallback;
+    };
+    auto& pbr = spec.pbr;
+    pbr.resolution = pbr.resolution >= 2048 ? 2048 : 1024;
+    if (pbr.mode > 4) pbr.mode = 0;
+    pbr.strength = finite(pbr.strength, 0.f, 1.f, 1.f);
+    pbr.repeat = finite(pbr.repeat, .25f, 64.f, 1.f);
+    pbr.threshold = finite(pbr.threshold, 0.f, 1.f, .5f);
+    pbr.softness = finite(pbr.softness, 0.f, 1.f, .15f);
+    pbr.noiseScale = finite(pbr.noiseScale, 1.f, 48.f, 6.f);
     for (Shape3DPart& p : spec.parts) {
         for (f32* c : {&p.color.x, &p.color.y, &p.color.z, &p.color.w})
             *c = std::isfinite(*c) ? std::clamp(*c, 0.0f, 1.0f) : 1.0f;
@@ -591,18 +607,28 @@ std::string encode_shape3d(const Shape3DSpec& in) {
                   static_cast<double>(s.roughness));
     std::string out = std::string(kShape3DScheme) + head;
     constexpr char hex[] = "0123456789abcdef";
+    auto write_path = [&](char prefix, u32 slot, const std::string& path) {
+        if (path.empty()) return;
+        out += prefix;
+        out += std::to_string(slot) + "=";
+        for (unsigned char ch : path) { out += hex[ch >> 4]; out += hex[ch & 15]; }
+        out += ';';
+    };
     for (u32 i = 0; i < s.parts.size(); ++i) {
         const Shape3DPart& p = s.parts[i];
         char c[48];
         std::snprintf(c, sizeof(c), "c%u=%02x%02x%02x%02x;", i, byte(p.color.x), byte(p.color.y), byte(p.color.z), byte(p.color.w));
         out += c;
-        if (!p.image.empty()) {
-            // O caminho vai em hex (como a fonte do texto 3D): ';' e '=' no
-            // nome do arquivo não quebram a receita.
-            out += "i" + std::to_string(i) + "=";
-            for (unsigned char ch : p.image) { out += hex[ch >> 4]; out += hex[ch & 15]; }
-            out += ';';
-        }
+        write_path('i', i, p.image);
+    }
+    if (s.pbr.active()) {
+        const auto& p = s.pbr;
+        char options[128];
+        std::snprintf(options, sizeof(options), "p=%u/%u/%.5f/%.5f/%.5f/%.5f/%.5f/%u;", p.resolution, p.mode,
+                      static_cast<double>(p.strength), static_cast<double>(p.repeat), static_cast<double>(p.threshold),
+                      static_cast<double>(p.softness), static_cast<double>(p.noiseScale), p.invertNormalY ? 1u : 0u);
+        out += options;
+        for (u32 slot = 0; slot < p.maps.size(); ++slot) write_path('p', slot, p.maps[slot]);
     }
     if (s.kind == Shape3DKind::Cube && !shape3d_full_box(s)) {
         // Fatia do cubo. Chave nova no FIM: versões antigas ignoram chave
@@ -623,6 +649,22 @@ bool decode_shape3d(const std::string& src, Shape3DSpec& out) {
     bool haveKind = false, haveBox = false;
     std::vector<std::pair<u32, Vec4>> colors;
     std::vector<std::pair<u32, std::string>> images;
+    auto read_path = [](const std::string& value) -> std::string {
+        if (value.size() % 2 != 0) return {};
+        auto digit = [](char ch) -> int {
+            if (ch >= '0' && ch <= '9') return ch - '0';
+            if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+            return -1;
+        };
+        std::string path;
+        path.reserve(value.size() / 2);
+        for (usize k = 0; k < value.size(); k += 2) {
+            const int a = digit(value[k]), b = digit(value[k + 1]);
+            if (a < 0 || b < 0 || (a == 0 && b == 0)) return {};
+            path += static_cast<char>((a << 4) | b);
+        }
+        return path;
+    };
     usize i = scheme.size();
     while (i < src.size()) {
         usize j = src.find(';', i);
@@ -647,7 +689,24 @@ bool decode_shape3d(const std::string& src, Shape3DSpec& out) {
         } else if (key == "m") {
             float metal = 0.0f, rough = 0.45f;
             if (std::sscanf(value.c_str(), "%f/%f", &metal, &rough) == 2) { s.metallic = metal; s.roughness = rough; }
-        } else if (key.size() >= 2 && (key[0] == 'c' || key[0] == 'i') && std::isdigit(static_cast<unsigned char>(key[1]))) {
+        } else if (key == "p") {
+            ShapePbrSpec options;
+            unsigned invert = 0;
+            if (std::sscanf(value.c_str(), "%u/%u/%f/%f/%f/%f/%f/%u", &options.resolution, &options.mode,
+                            &options.strength, &options.repeat, &options.threshold, &options.softness,
+                            &options.noiseScale, &invert) == 8) {
+                options.invertNormalY = invert != 0;
+                options.maps = std::move(s.pbr.maps);
+                s.pbr = std::move(options);
+            }
+        } else if (key.size() >= 2 && (key[0] == 'c' || key[0] == 'i' || key[0] == 'p') &&
+                   std::isdigit(static_cast<unsigned char>(key[1]))) {
+            if (key[0] == 'p') {
+                char* end = nullptr;
+                const auto slot = std::strtoul(key.c_str() + 1, &end, 10);
+                if (*end == '\0' && slot < s.pbr.maps.size()) s.pbr.maps[slot] = read_path(value);
+                continue;
+            }
             const u32 part = static_cast<u32>(std::strtoul(key.c_str() + 1, nullptr, 10));
             if (part >= kShape3DMaxParts) continue;
             if (key[0] == 'c' && value.size() == 8) {
@@ -655,23 +714,14 @@ bool decode_shape3d(const std::string& src, Shape3DSpec& out) {
                 colors.emplace_back(part, Vec4{static_cast<f32>((c >> 24) & 0xFF) / 255.0f, static_cast<f32>((c >> 16) & 0xFF) / 255.0f,
                                                static_cast<f32>((c >> 8) & 0xFF) / 255.0f, static_cast<f32>(c & 0xFF) / 255.0f});
             } else if (key[0] == 'i') {
-                auto digit = [](char ch) -> int {
-                    if (ch >= '0' && ch <= '9') return ch - '0';
-                    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
-                    return -1;
-                };
-                std::string path;
-                for (usize k = 0; k + 1 < value.size(); k += 2) {
-                    const int a = digit(value[k]), b = digit(value[k + 1]);
-                    if (a < 0 || b < 0 || (a == 0 && b == 0)) { path.clear(); break; }
-                    path += static_cast<char>((a << 4) | b);
-                }
+                auto path = read_path(value);
                 if (!path.empty()) images.emplace_back(part, std::move(path));
             }
         }
     }
     if (!haveKind) return false;
     Shape3DSpec d = default_shape3d(s.kind);
+    d.pbr = std::move(s.pbr);
     d.metallic = s.metallic;
     d.roughness = s.roughness;
     for (auto& [part, c] : colors) if (part < d.parts.size()) d.parts[part].color = c;
@@ -752,7 +802,105 @@ bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 me
 // Malha
 // =============================================================================
 
-ImportResult build_shape3d(const Shape3DSpec& in, const Shape3DPathResolver& resolve, u32 maxTextureSize, u64 memoryBudget) {
+namespace {
+
+struct ShapePbrTextures {
+    TextureRef baseColor, normal, orm;
+};
+
+void missing_texture(SceneAsset& asset, const std::string& path) {
+    const usize slash = path.find_last_of("/\\:");
+    const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+    if (std::find(asset.missingTextures.begin(), asset.missingTextures.end(), name) == asset.missingTextures.end())
+        asset.missingTextures.push_back(name);
+}
+
+ImportError prepare_shape_pbr(const Shape3DSpec& spec, const Shape3DPathResolver& resolve,
+                              u32 maxSize, u64 memoryBudget, SceneAsset& asset,
+                              ShapePbrTextures& out, bool strict) {
+    const ShapePbrSpec& p = spec.pbr;
+    if (!p.active() || spec.kind == Shape3DKind::Cloud) return ImportError::None;
+    const auto mapCount = std::count_if(p.maps.begin(), p.maps.end(), [](const auto& path) { return !path.empty(); });
+    const u64 budget = memoryBudget / 2;
+    // RGBA8 per input and up to three baked GPU textures. Leave decode
+    // scratch space and the remainder of the asset budget for the scene.
+    const auto safeSide = static_cast<u32>(std::sqrt(static_cast<double>(budget / (4 * (mapCount + 3)))));
+    const u32 side = std::min({maxSize, p.resolution, safeSide});
+    if (side == 0) return strict ? ImportError::TooHeavy : ImportError::None;
+    std::array<Image, kShapePbrMapCount> maps;
+    std::array<bool, kShapePbrMapCount> loaded{};
+    u64 held = 0;
+    for (u32 i = 0; i < p.maps.size(); ++i) {
+        if (p.maps[i].empty()) continue;
+        if (load_shape3d_image(resolve ? resolve(p.maps[i]) : p.maps[i], side, maps[i], memoryBudget - held)) {
+            held += maps[i].pixels().capacity();
+            loaded[i] = true;
+        } else {
+            missing_texture(asset, p.maps[i]);
+            if (strict) return ImportError::TextureDecodeFailed;
+        }
+    }
+    auto bind_set = [&](u32 base) {
+        PbrTextureSetView view;
+        const std::array<PbrTextureMapView*, kShapePbrMapsPerSet> slots{
+            &view.baseColor, &view.normal, &view.roughness, &view.metallic, &view.occlusion, &view.height
+        };
+        for (u32 i = 0; i < slots.size(); ++i)
+            if (loaded[base + i]) slots[i]->image = &maps[base + i];
+        view.roughnessFactor = view.roughness.image ? 1.f : spec.roughness;
+        view.metallicFallback = spec.metallic;
+        view.invertNormalY = p.invertNormalY;
+        return view;
+    };
+    const auto base = bind_set(0);
+    const auto overlay = bind_set(kShapePbrMapsPerSet);
+    const bool haveBase = std::any_of(loaded.begin(), loaded.begin() + kShapePbrMapsPerSet, [](bool v) { return v; });
+    const bool haveOverlay = std::any_of(loaded.begin() + kShapePbrMapsPerSet, loaded.begin() + kShapePbrMaskSlot,
+                                        [](bool v) { return v; });
+    if (!haveBase && !haveOverlay) return ImportError::None;
+    PbrTextureBlendSettings blend;
+    blend.mode = static_cast<PbrTextureMaskMode>(p.mode);
+    blend.strength = p.strength;
+    blend.threshold = p.threshold;
+    blend.softness = p.softness;
+    blend.noiseScale = p.noiseScale;
+    blend.mask.image = loaded[kShapePbrMaskSlot] ? &maps[kShapePbrMaskSlot] : nullptr;
+    blend.mask.channel = PbrTextureChannel::Luminance;
+    const bool missingMask = blend.mode == PbrTextureMaskMode::Image && !blend.mask.image;
+    const bool missingHeight = (blend.mode == PbrTextureMaskMode::Height || blend.mode == PbrTextureMaskMode::Curvature) &&
+                               !base.height.image && !overlay.height.image;
+    if (missingMask || missingHeight) {
+        if (strict && haveOverlay && blend.strength > 0.f) return ImportError::TextureDecodeFailed;
+        blend.strength = 0.f;
+    }
+    PbrBakedTextureSet baked;
+    const Status status = bake_pbr_texture_set(base, haveOverlay ? &overlay : nullptr, blend,
+                                               {side, held < budget ? budget - held : 0, nullptr}, baked);
+    if (!status.ok()) {
+        if (!strict) return ImportError::None;
+        return status.code() == Errc::InvalidArgument || status.code() == Errc::CorruptData
+            ? ImportError::TextureDecodeFailed : ImportError::TooHeavy;
+    }
+    auto store = [&](Image& image, const char* name) {
+        TextureRef ref;
+        if (image.pixels().empty()) return ref;
+        image.name = name;
+        ref.image = static_cast<i32>(asset.images.size());
+        ref.scale = {p.repeat, p.repeat};
+        asset.images.push_back(std::move(image));
+        return ref;
+    };
+    if (base.baseColor.image || (blend.strength > 0.f && overlay.baseColor.image))
+        out.baseColor = store(baked.baseColor, "PBR Base Color");
+    out.normal = store(baked.normal, "PBR Normal");
+    out.orm = store(baked.orm, "PBR Occlusion Roughness Metallic");
+    return ImportError::None;
+}
+
+} // namespace
+
+ImportResult build_shape3d(const Shape3DSpec& in, const Shape3DPathResolver& resolve, u32 maxTextureSize,
+                           u64 memoryBudget, bool requirePbrMaps) {
     Shape3DSpec spec = in;
     normalize_shape3d(spec);
     const u32 count = shape3d_part_count(spec.kind);
@@ -784,12 +932,18 @@ ImportResult build_shape3d(const Shape3DSpec& in, const Shape3DPathResolver& res
         case Shape3DKind::Cloud:
             build_cube(parts, {-.5f, -.5f, -.5f}, {.5f, .5f, .5f});
             break;
+        case Shape3DKind::Plane:
+            flat_rect(parts[0], {}, {.5f, 0.f, 0.f}, {0.f, 0.f, -.5f});
+            break;
         case Shape3DKind::Count: break; // normalize_shape3d already rejected this value.
     }
     auto asset = std::make_unique<SceneAsset>();
     asset->sourceName = shape3d_kind_key(spec.kind);
     asset->shapeParts = true;
     asset->volumetricCloud = spec.kind == Shape3DKind::Cloud;
+    ShapePbrTextures pbr;
+    const auto pbrError = prepare_shape_pbr(spec, resolve, maxTextureSize, memoryBudget, *asset, pbr, requirePbrMaps);
+    if (pbrError != ImportError::None) return {pbrError, {}, nullptr};
     // Unidades da animação por parte (as mesmas do texto 3D): parte i é a
     // "letra" i e a "palavra" i; tudo numa "linha" só.
     asset->textWords = count;
@@ -803,12 +957,23 @@ ImportResult build_shape3d(const Shape3DSpec& in, const Shape3DPathResolver& res
         mat.baseColor = Vec4{srgb_to_linear(part.color.x), srgb_to_linear(part.color.y), srgb_to_linear(part.color.z), 1.0f};
         mat.metallic = spec.metallic;
         mat.roughness = spec.roughness;
+        mat.doubleSided = spec.kind == Shape3DKind::Plane;
+        if (pbr.orm.valid()) {
+            mat.occlusionTex = mat.metallicRoughnessTex = pbr.orm;
+            mat.roughness = mat.metallic = 1.f;
+        }
+        mat.normalTex = pbr.normal;
         if (asset->volumetricCloud) {
             mat.alphaMode = AlphaMode::Blend;
             mat.doubleSided = true; // A camera can enter the volume.
         }
         mat.specular = 0.5f;
-        if (!part.image.empty()) {
+        if (pbr.baseColor.valid()) {
+            mat.baseColorTex = pbr.baseColor;
+            mat.authoredBaseColorTexture = true;
+            mat.baseColor = {1.f, 1.f, 1.f, 1.f};
+            if (asset->images[pbr.baseColor.image].hasAlpha) mat.alphaMode = AlphaMode::Mask;
+        } else if (!part.image.empty()) {
             Image img;
             const std::string path = resolve ? resolve(part.image) : part.image;
             const u64 held = scene_asset_memory_bytes(*asset);
@@ -818,10 +983,7 @@ ImportResult build_shape3d(const Shape3DSpec& in, const Shape3DPathResolver& res
                 mat.authoredBaseColorTexture = true;
                 asset->images.push_back(std::move(img));
             } else {
-                const usize slash = part.image.find_last_of("/\\:");
-                const std::string name = slash == std::string::npos ? part.image : part.image.substr(slash + 1);
-                if (std::find(asset->missingTextures.begin(), asset->missingTextures.end(), name) == asset->missingTextures.end())
-                    asset->missingTextures.push_back(name);
+                missing_texture(*asset, part.image);
             }
         }
         asset->materials.push_back(std::move(mat));
@@ -847,7 +1009,10 @@ ImportResult build_shape3d(const Shape3DSpec& in, const Shape3DPathResolver& res
     }
     ImportOptions o;
     o.memoryBudget = memoryBudget;
-    o.generateLods = false;   // as formas já são leves; LOD mudaria a silhueta das partes
+    // Close-ups keep the smooth silhouette. At a distance the renderer can
+    // choose a cheaper index buffer with all shared part borders fixed.
+    o.generateLods = spec.kind == Shape3DKind::Sphere || spec.kind == Shape3DKind::Torus
+        || spec.kind == Shape3DKind::Capsule;
     ImportResult fin = finalize_scene_asset(std::move(asset), o);
     if (fin.ok()) fin.asset->stats.images = static_cast<u32>(fin.asset->images.size());
     return fin;

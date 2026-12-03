@@ -169,6 +169,9 @@ internal fun Element3DPanel(env: PanelEnv) {
                         text != null -> Text3DMaterialTab(env, text)
                         shape != null -> EnvSection(stringResource(R.string.panel_material), null) {
                             Shape3DSection(env, shape, Shape3DPage.Material)
+                            if (shape.kind != com.aurea.aurea.state.Shape3DCatalog.CLOUD) {
+                                store.primary?.let { ShapePbrEntry(store, it) }
+                            }
                             // 0.3.6: a parte escolhida pode vir de uma camada da timeline
                             // (a imagem do arquivo continua na linha "Imagem" acima).
                             val part = store.shapePartOf(store.primary)

@@ -13,13 +13,13 @@
     <string name="env3d_texture">Tekstur</string>
     <string name="env3d_texture_original">Dari model</string>
     <string name="env3d_texture_image">Gambar</string>
-    <string name="env3d_texture_from_file">File</string>
-    <string name="env3d_texture_from_timeline">Timeline</string>
+    <string name="env3d_texture_from_file">Berkas</string>
+    <string name="env3d_texture_from_timeline">Linimasa</string>
     <string name="env3d_texture_remove">Hapus</string>
     <string name="env3d_texture_layer_title">Tekstur dari timeline</string>
     <string name="env3d_texture_layer_hint">Layer dirender ke material di setiap frame. Sembunyikan layer (mata) agar hanya tampil di objek.</string>
     <string name="env3d_texture_no_layers">Tidak ada layer di komposisi ini yang bisa menjadi tekstur. Gunakan video, gambar, teks, bentuk, atau komposisi (2D).</string>
-    <string name="env3d_texture_layer_value">Layer: %1$s</string>
+    <string name="env3d_texture_layer_value">Lapisan: %1$s</string>
     <string name="env3d_texture_error">Tekstur ini tidak bisa digunakan.</string>
     <string name="env3d_texture_desc">Tekstur material %1$d</string>
     <string name="env3d_layer_unnamed">Layer tanpa nama</string>

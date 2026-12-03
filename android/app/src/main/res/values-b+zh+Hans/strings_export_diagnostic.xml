@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stress_last_export_report">上次项目导出</string>
+    <string name="stress_last_export_hint">报告包含编解码器、分辨率和导出结果等技术信息。</string>
+</resources>

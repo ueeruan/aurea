@@ -12,6 +12,7 @@ import SwiftUI
     enum Phase { case choose, setup, ready, recording, review }
     let layer: Int64
     let fps: Double
+    let camera: Bool
     @Published var phase: Phase = .setup
     @Published var startFrame: Int64
     @Published var seconds: Double = 1.5
@@ -25,6 +26,7 @@ import SwiftUI
     @Published var speed: Int = 0
     @Published var detail: Double = 0.5
     @Published var follow = false
+    @Published var orbitTravel: Double = 0.5
     @Published var progress: Double = 0
     /// Rastro do dedo (composição) enquanto grava.
     @Published var trail: [SIMD2<Float>] = []
@@ -59,10 +61,11 @@ import SwiftUI
     /// Engine::kMotionSculptOptions.
     static let optionCount = 12
 
-    init(layer: Int64, startFrame: Int64, fps: Double) {
+    init(layer: Int64, startFrame: Int64, fps: Double, camera: Bool) {
         self.layer = layer
         self.startFrame = startFrame
         self.fps = fps > 0 ? fps : 30
+        self.camera = camera
     }
     func frames(for s: Double) -> Int64 { max(1, Int64((s * fps).rounded())) }
     var endFrame: Int64 { startFrame + frames(for: seconds) }
@@ -79,7 +82,8 @@ extension AureaModel {
             return false
         }
         if status.playing != 0 { pause() }
-        let s = SculptState(layer: layer, startFrame: status.playhead, fps: compositionFps)
+        let camera = (d["kind"] as? NSNumber)?.uint32Value == UInt32(TimelineLayerType.camera.kind)
+        let s = SculptState(layer: layer, startFrame: status.playhead, fps: compositionFps, camera: camera)
         s.partTo = s.seconds
         // Já tem um Motion Sculpt: o painel pergunta se edita o mesmo ou grava um novo.
         let take = engine.motionSculptTake(layer).map(\.doubleValue)
@@ -103,7 +107,11 @@ extension AureaModel {
         s.intensity = min(1, max(0, take[o + 3]))
         s.speed = min(2, max(0, Int(take[o + 4].rounded())))
         s.detail = min(1, max(0, take[o + 5]))
-        s.follow = take[o + 6] >= 0.5
+        if s.camera {
+            s.orbitTravel = min(1, max(0, take[o + 6]))
+        } else {
+            s.follow = take[o + 6] >= 0.5
+        }
         s.free = take[o + 9] >= 0.5
         s.seconds = take[o + 11] >= 0.2 ? take[o + 11] : min(SculptState.maxSeconds, max(0.2, Double(s.recFrames) / s.fps))
         s.samples = Array(take[(1 + SculptState.optionCount)...])
@@ -180,10 +188,16 @@ extension AureaModel {
 
     /// Uma amostra do dedo; acaba sozinho quando o trecho termina.
     func sculptMove(_ comp: SIMD2<Float>) {
-        guard let s = sculpt, s.phase == .recording, let d = queryDetail(s.layer) else { return }
+        guard let s = sculpt, s.phase == .recording else { return }
         let t = CACurrentMediaTime() - s.t0
-        let parent = Self.sculptToParent(StageGeom.floats(d["parentAffine"]), comp)
-        s.last = SIMD2(Double(parent.x), Double(parent.y))
+        let point: SIMD2<Float>
+        if s.camera {
+            point = comp
+        } else {
+            guard let d = queryDetail(s.layer) else { return }
+            point = Self.sculptToParent(StageGeom.floats(d["parentAffine"]), comp)
+        }
+        s.last = SIMD2(Double(point.x), Double(point.y))
         s.buffer.append(t); s.buffer.append(s.last.x); s.buffer.append(s.last.y)
         s.trail.append(comp)
         s.drag = comp - s.origin
@@ -221,17 +235,19 @@ extension AureaModel {
     func sculptAdjustSoon() {
         guard let s = sculpt else { return }
         s.adjustTask?.cancel()
-        s.adjustTask = Task { @MainActor [weak self] in
+        s.adjustTask = Task { @MainActor [weak self, weak s] in
             try? await Task.sleep(nanoseconds: 250_000_000)
             while let self, self.gestureOpen, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
-            guard !Task.isCancelled else { return }
-            self?.sculptAdjust()
+            guard let self, let s, self.sculpt === s, !Task.isCancelled else { return }
+            self.sculptAdjust()
         }
     }
 
     /// Um ajuste da revisão (suavizar, intensidade, velocidade, pontos, seguir): aplica de novo a última gravação.
     func sculptAdjust() {
         guard let s = sculpt, s.phase == .review, s.samples.count >= 6 else { return }
+        s.adjustTask?.cancel()
+        s.adjustTask = nil
         _ = sculptApply(s, replaceLast: true)
         sculptRevision &+= 1
     }
@@ -246,8 +262,10 @@ extension AureaModel {
 
     /// Monta a gravação no motor (`apply` = grava os keys; sem ele só o desenho da revisão).
     private func sculptRun(_ s: SculptState, apply: Bool) -> Bool {
+        // Câmeras recebem o gesto na composição. A mesma opção que segue o dedo em 2D ajusta a amplitude da órbita em 3D.
+        let followOrTravel = s.camera ? s.orbitTravel : (s.follow ? 1.0 : 0.0)
         let options: [Double] = [Double(s.recStart), Double(s.recFrames), s.smoothing, s.intensity, Double(s.speed),
-                                 s.detail, s.follow ? 1 : 0, apply ? 1 : 0, s.recBlend ? 1 : 0, s.free ? 1 : 0,
+                                 s.detail, followOrTravel, apply ? 1 : 0, s.recBlend ? 1 : 0, s.free ? 1 : 0,
                                  s.keepParts && !s.recBlend ? 1 : 0, s.seconds]
         let out = engine.motionSculpt(s.layer, samples: s.samples.map { NSNumber(value: $0) },
                                       options: options.map { NSNumber(value: $0) }).map(\.floatValue)
@@ -258,7 +276,7 @@ extension AureaModel {
             refreshSelectedLayer()
         }
         // O caminho do trecho gravado e os keys, na composição, para o desenho da revisão.
-        let affine = StageGeom.floats(queryDetail(s.layer)?["parentAffine"])
+        let affine: [Float] = s.camera ? [] : StageGeom.floats(queryDetail(s.layer)?["parentAffine"])
         let m = Int(out[0]), k = Int(out[1])
         guard out.count >= 2 + m * 2 + k * 3 else { return true }
         func comp(_ x: Float, _ y: Float) -> SIMD2<Float> {
@@ -286,9 +304,11 @@ extension AureaModel {
     }
 
     /// Pronto: os keys ficam e a face Mover abre com o caminho editável.
-    func sculptDone() {
+    func sculptDone(applyPendingAdjustment: Bool = false) {
         guard let s = sculpt else { return }
         if status.playing != 0 { pause() }
+        if applyPendingAdjustment, s.adjustTask != nil, !gestureOpen { sculptAdjust() }
+        s.adjustTask?.cancel()
         sculpt = nil
         sculptRevision &+= 1
         if s.applied > 0 || s.saved {
@@ -301,6 +321,7 @@ extension AureaModel {
     func sculptCancel() {
         guard let s = sculpt else { return }
         if status.playing != 0 { pause() }
+        s.adjustTask?.cancel()
         sculpt = nil
         sculptRevision &+= 1
         for _ in 0..<s.applied { undo() }

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_desc_aurea_mosh">沿着运动的边框进行扭动, 产生痕迹和颜色分离。</string>
+    <string name="fx_desc_pixel_galatic">制造阻断运动回声以漂移,噪音和运动蒙版。</string>
+    <string name="fxp_aurea_mosh_fine">精细的足迹</string>
+    <string name="fxp_aurea_mosh_heavy">严重涂鸦</string>
+    <string name="fxp_aurea_mosh_staccato">学士学位的破碎</string>
+    <string name="fxp_aurea_mosh_slow">缓慢的路径</string>
+    <string name="fxp_pixel_galatic_soft">柔软的踪迹</string>
+    <string name="fxp_pixel_galatic_blocks">块内存</string>
+    <string name="fxp_pixel_galatic_streaks">垂直线条</string>
+    <string name="fxp_pixel_galatic_grain">谷物回声</string>
+    <string name="fxl_mosh_frames">帧范围</string>
+    <string name="fxl_mosh_min_velocity">最小速度</string>
+    <string name="fxl_mosh_max_velocity">最大速度</string>
+    <string name="fxl_mosh_motion_angle">轨迹角度</string>
+    <string name="fxl_mosh_motion_size">运动大小</string>
+    <string name="fxl_mosh_trails">轨迹长度</string>
+    <string name="fxl_mosh_chromatic">色分</string>
+    <string name="fxl_mosh_chromatic_angle">色调角度</string>
+    <string name="fxl_mosh_visible_area">限制为可见区域</string>
+    <string name="fxl_mosh_velocity_threshold">运动敏感性</string>
+    <string name="fxl_mosh_displace_threshold">扭曲阈值</string>
+    <string name="fxs_mosh_color">颜色和透明度</string>
+    <string name="fxl_galatic_trail_frames">轨迹持续时间</string>
+    <string name="fxl_galatic_fade">轨迹淡化</string>
+    <string name="fxl_galatic_buffer">路径解析</string>
+    <string name="fxl_galatic_height">块高</string>
+    <string name="fxl_galatic_drift_x">水平漂移</string>
+    <string name="fxl_galatic_drift_y">垂直漂移</string>
+    <string name="fxl_galatic_chromatic">颜色分隔</string>
+    <string name="fxl_galatic_noise_amount">噪音强度</string>
+    <string name="fxl_galatic_noise_length">最初噪音持续时间</string>
+    <string name="fxl_galatic_pre_noise">将噪音注入足迹</string>
+    <string name="fxl_galatic_motion_noise">只对运动发出噪音</string>
+    <string name="fxl_galatic_static_areas">保留静态区域</string>
+    <string name="fxl_galatic_preview_mask">显示运动遮罩</string>
+    <string name="fxs_galatic_trail">轨迹</string>
+    <string name="fxs_galatic_mask">运动遮罩</string>
+    <string name="fxt_galatic_noise_length">噪音从层层开始。加入足迹后,它会持续到后期。</string>
+    <string name="fxp_aurea_mosh_balanced">余额</string>
+    <string name="fxl_mosh_distortion">扭曲</string>
+</resources>

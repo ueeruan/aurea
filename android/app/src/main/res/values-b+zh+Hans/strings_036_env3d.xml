@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="env3d_tab_render">渲染</string>
+    <string name="env3d_section_sky">天空和背景情况</string>
+    <string name="env3d_sky_hint">摄影棚或360度的图像周围的场景。它照亮和反射每一个3D对象在项目。</string>
+    <string name="env3d_hdr_image">HDR 图像</string>
+    <string name="env3d_section_light">环境光线</string>
+    <string name="env3d_section_floor">地板和阴影</string>
+    <string name="env3d_floor_hint">没有地板,有可见的地板, 或只有物体的阴影在其后面的东西。</string>
+    <string name="env3d_render_hint">这些应用到整个三维场景:锐利、最终颜色和光亮。</string>
+    <string name="env3d_section_object">对象</string>
+    <string name="env3d_texture">纹理</string>
+    <string name="env3d_texture_original">从模型</string>
+    <string name="env3d_texture_image">图片</string>
+    <string name="env3d_texture_from_file">文件</string>
+    <string name="env3d_texture_from_timeline">时间轴</string>
+    <string name="env3d_texture_remove">移除</string>
+    <string name="env3d_texture_layer_title">时间轴的纹理</string>
+    <string name="env3d_texture_layer_hint">材料上的每一层都是一层的隐藏层(眼睛) , 所以它只在对象上显示。</string>
+    <string name="env3d_texture_no_layers">这种结构中的任何一层都不能成为质地。使用视频、图像、文字、形状或组成(2D)。</string>
+    <string name="env3d_texture_layer_value">图层: %1$s</string>
+    <string name="env3d_texture_error">不能用这个纹理</string>
+    <string name="env3d_texture_desc">材料 %1$d质地</string>
+    <string name="env3d_layer_unnamed">未命名层</string>
+</resources>

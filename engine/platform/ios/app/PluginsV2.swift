@@ -268,7 +268,7 @@ final class PluginRuntime: ObservableObject {
             engine.setPluginsSafeMode(on)
             DispatchQueue.main.async { [weak self] in
                 if on { self?.editorPanel = nil; self?.homePanel = nil }
-                model.refreshPlugins()
+                model.reloadPluginCatalog()
             }
         }
     }
@@ -458,7 +458,7 @@ final class PluginRuntime: ObservableObject {
             try? FileManager.default.removeItem(atPath: pending.path)
             DispatchQueue.main.async {
                 model.pluginBusy(nil)
-                model.afterPluginInstall()
+                model.reloadPluginCatalog()
                 if raw.hasPrefix("ok:") {
                     let id = String(raw.dropFirst(3))
                     let shown = self.plugin(id).map { pv2Pick($0.names, self.locale) } ?? id
@@ -1537,7 +1537,7 @@ struct PluginV2Controls: View {
     let pluginId: String
 
     var body: some View {
-        if let p = runtime.plugin(pluginId), p.ok, p.hasScript || !p.panels.isEmpty || !p.actions.isEmpty {
+        if let p = runtime.plugin(pluginId), p.ok {
             VStack(alignment: .leading, spacing: 2) {
                 PluginPermissionRow(text: AureaText.t("pv2_enabled"), on: p.enabled, tag: "plugins.enabled.\(p.id)") { runtime.setEnabled(p.id, $0) }
                 if p.requested != 0 {

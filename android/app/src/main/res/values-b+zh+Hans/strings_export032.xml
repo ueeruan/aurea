@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_note_blur_reduced">在一些框中(该设备的内存或GPU限制),运动模糊了使用较少的样本。</string>
+    <string name="export_note_resolution_capped">以该设备所支持的最大大小导出。</string>
+    <string name="export_note_environment_fallback">3D 环境 HDR 图像不适合内存:使用了中性环境。</string>
+    <string name="export_note_model_fallback">预览质量导出一个 3D 模型。</string>
+    <string name="export_service_channel">视频导出</string>
+    <string name="export_service_title">导出视频</string>
+    <string name="export_service_preparing">准备...</string>
+    <string name="export_service_progress">%1$d%% - 您可以使用其他应用程序</string>
+</resources>

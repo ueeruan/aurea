@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="panel_mask_mode">模式</string>
+    <string name="panel_mask_edge">边缘</string>
+    <string name="panel_mask_follow">跟随对象</string>
+</resources>

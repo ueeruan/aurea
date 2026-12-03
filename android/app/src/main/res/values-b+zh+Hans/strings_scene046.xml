@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene046_fog">雾和光线</string>
+    <string name="scene046_fog_hint">空中有雾,太阳通过光束的缝隙照亮</string>
+    <string name="scene046_fog_density">密度</string>
+    <string name="scene046_fog_rays">太阳光线</string>
+</resources>

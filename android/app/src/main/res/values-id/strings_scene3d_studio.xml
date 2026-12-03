@@ -2,9 +2,9 @@
 <resources>
     <string name="s3d_mode_object">Mode Objek</string>
     <string name="s3d_mode_pose">Mode Pose</string>
-    <string name="s3d_area_timeline">Timeline</string>
+    <string name="s3d_area_timeline">Linimasa</string>
     <string name="s3d_area_properties">Properti</string>
-    <string name="s3d_area_outliner">Outliner</string>
+    <string name="s3d_area_outliner">Hierarki adegan</string>
     <string name="s3d_position">Posisi</string>
     <string name="s3d_rotation">Rotasi</string>
     <string name="s3d_scale">Skala</string>

@@ -489,6 +489,53 @@ AUREA_TEST(Optimization, MorphCullingUsesDeformedBoundsAndRetainsOffscreenShadow
     }
 }
 
+AUREA_TEST(Optimization, PointShadowSubmitsOnlyIntersectingFacesAndKeepsCastersOnSeams) {
+    using namespace scene3d;
+    CpuRig rig;
+    AUREA_CHECK(rig.ok);
+    auto& renderer = rig.renderer.scene_renderer();
+    renderer.set_environment_quality({16, 0, 1}, {16, 0, 1});
+    renderer.set_quality(256, 0, 1, false);
+    renderer.set_post_quality(1, false, 2, 0);
+    auto asset = std::make_shared<SceneAsset>();
+    asset->nodes.resize(1);
+    asset->nodes[0].mesh = 0;
+    asset->roots = {0};
+    asset->meshes.resize(1);
+    Primitive triangle;
+    triangle.positions = {{-8, -8, 0}, {8, -8, 0}, {0, 8, 0}};
+    triangle.indices = {0, 1, 2};
+    for (const Vec3& p : triangle.positions) triangle.bounds.add(p);
+    asset->bounds = triangle.bounds;
+    asset->meshes[0].primitives.push_back(std::move(triangle));
+
+    SceneFrame frame;
+    frame.camera = default_camera(1280, 720);
+    SceneLight point;
+    point.kind = LightKindGpu::Point;
+    point.position = Vec3{640, 360, -100};
+    point.range = 240;
+    point.castShadows = true;
+    frame.lights.push_back(point);
+    for (const Vec3 position : {Vec3{640, 360, 0}, Vec3{740, 360, 0}, Vec3{640, 360, 250}}) {
+        SceneInstance inst;
+        inst.asset = asset;
+        inst.assetKey = 1;
+        inst.world = Mat4::translation(position);
+        frame.instances.push_back(std::move(inst));
+    }
+
+    FrameGraph graph;
+    Arena arena;
+    FGTexture output;
+    AUREA_CHECK(renderer.build(graph, arena, frame, 1280, 720, 1, output));
+    const auto& stats = renderer.stats();
+    AUREA_CHECK_EQ(stats.visiblePrimitives, 3u);
+    // +Z, +Z/+X seam, and beyond the range of every face.
+    AUREA_CHECK_EQ(stats.shadowDrawCalls, 3u);
+    std::printf(" [point atlas: %u/%u face submissions] ", stats.shadowDrawCalls, stats.visiblePrimitives * 6u);
+}
+
 AUREA_TEST(Optimization, SparseTopologyRetainsMorphsAndSelectedSceneMembership) {
     MockBackend gpu;
     scene3d::SceneAsset asset;

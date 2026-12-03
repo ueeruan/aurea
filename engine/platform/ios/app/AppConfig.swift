@@ -40,14 +40,20 @@ struct AppConfig: Equatable {
     var payload: String
     var signature: String
 
-    /// O aviso no idioma do app: o idioma, depois inglês, depois português.
+    /// Avisos localizados usam inglês quando a tradução ainda não foi enviada.
     func message(for language: AureaLanguage) -> String? {
-        let tag: String
-        switch language.resolved {
-        case .pt, .system: tag = "pt-BR"
-        default: tag = language.resolved.rawValue
+        let resolved = language.resolved
+        let keys: [String]
+        switch resolved {
+        case .pt: keys = ["pt-BR", "pt", "en"]
+        case .hi: keys = ["hi", "hi-IN", "en"]
+        case .id: keys = ["id", "id-ID", "in", "en"]
+        case .zh: keys = ["zh-Hans", "zh-CN", "en"]
+        default: keys = [resolved.rawValue, "en"]
         }
-        return message[tag] ?? message["en"] ?? message["pt-BR"]
+        return keys.lazy.compactMap { message[$0] }.first {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 }
 

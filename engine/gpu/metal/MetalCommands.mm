@@ -821,10 +821,12 @@ Status Impl::begin_frame_impl(FrameBegin& out, bool withSurface) noexcept {
         const Status retired = finish_frame_wait(f, frames, framesInFlight, current, status,
             [this](FrameContext& done) { run_deferred(done); });
         if (retired.code() == Errc::DeviceLost) deviceLost = true;
-        reclaim_stale_imports();
         if (!retired.ok()) return retired;
         collect_timings(f);
     }
+    // Offline export can await and retire each slot before the next frame.
+    // Age out decoder IOSurfaces even when there is no submitted slot to wait on.
+    reclaim_stale_imports();
     f.frameNumber = ++frameNumber;
     f.offscreen = !withSurface;
     f.passesInCommandBuffer = 0;

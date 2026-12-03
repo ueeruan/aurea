@@ -134,10 +134,7 @@ Vec3 adjacent_texel(const FCube& c, u32 face, i32 x, i32 y) noexcept {
     return c.at(neighbor, static_cast<u32>(col), static_cast<u32>(row));
 }
 
-Vec3 sample_level(const FCube& c, Vec3 d) noexcept {
-    u32 f = 0;
-    f32 u = 0, v = 0;
-    dir_to_face(d, f, u, v);
+Vec3 sample_level(const FCube& c, u32 f, f32 u, f32 v) noexcept {
     const f32 x = u * c.size - 0.5f, y = v * c.size - 0.5f;
     const i32 x0 = static_cast<i32>(std::floor(x)), y0 = static_cast<i32>(std::floor(y));
     const f32 fx = x - x0, fy = y - y0;
@@ -164,13 +161,20 @@ Vec3 sample_level(const FCube& c, Vec3 d) noexcept {
     return a * (1 - fy) + b * fy;
 }
 
-Vec3 sample_chain(const FChain& ch, Vec3 d, f32 lod) noexcept {
-    lod = std::clamp(lod, 0.0f, static_cast<f32>(ch.size() - 1));
-    const u32 l0 = static_cast<u32>(lod);
-    const u32 l1 = std::min<u32>(l0 + 1, static_cast<u32>(ch.size() - 1));
-    const f32 t = lod - static_cast<f32>(l0);
-    const Vec3 a = sample_level(ch[l0], d);
-    return t > 0.0f ? a * (1 - t) + sample_level(ch[l1], d) * t : a;
+Vec3 sample_level(const FCube& c, Vec3 d) noexcept {
+    u32 face;
+    f32 u, v;
+    dir_to_face(d, face, u, v);
+    return sample_level(c, face, u, v);
+}
+
+Vec3 sample_chain(const FChain& ch, Vec3 d, u32 lowerMip, f32 blend) noexcept {
+    u32 face;
+    f32 u, v;
+    // Face and UV are identical on both mip levels.
+    dir_to_face(d, face, u, v);
+    const Vec3 a = sample_level(ch[lowerMip], face, u, v);
+    return blend > 0.0f ? a * (1 - blend) + sample_level(ch[lowerMip + 1], face, u, v) * blend : a;
 }
 
 /// Ângulo sólido (relativo) do texel (x, y) de uma face `size`²: o texel do
@@ -275,16 +279,20 @@ const std::vector<u16>& brdf_lut(u32& n) noexcept {
     static const u32 kN = 64;
     static const std::vector<u16> lut = [] {
         std::vector<u16> out(static_cast<usize>(kN) * kN * 4);
-        const u32 samples = 512;
+        constexpr u32 samples = 512;
+        std::array<Vec3, samples> halfVectors;
         for (u32 y = 0; y < kN; ++y) {
             const f32 rough = (y + 0.5f) / kN;
             const f32 a = rough * rough;
+            // All angles of view in a row use the same GGX half-vectors.
+            for (u32 i = 0; i < samples; ++i) {
+                halfVectors[i] = importance_ggx_tangent(static_cast<f32>(i) / samples, radical_inverse(i), a);
+            }
             for (u32 x = 0; x < kN; ++x) {
                 const f32 NdotV = (x + 0.5f) / kN;
                 const Vec3 V{std::sqrt(1.0f - NdotV * NdotV), 0.0f, NdotV};
                 f32 A = 0.0f, B = 0.0f;
-                for (u32 i = 0; i < samples; ++i) {
-                    const Vec3 H = importance_ggx_tangent(static_cast<f32>(i) / samples, radical_inverse(i), a);
+                for (const Vec3 H : halfVectors) {
                     const Vec3 L = H * (2.0f * V.dot(H)) - V;
                     const f32 NdotL = std::max(L.z, 0.0f);
                     const f32 NdotH = std::max(H.z, 0.0f);
@@ -378,7 +386,7 @@ void build_lighting(EnvironmentMaps& m, const FChain& src, u32 threads) {
         m.prefiltered.levels.resize(mips);
         to_half_cube(src[0], m.prefiltered.levels[0]);   // espelho: a fonte filtrada por área
         const f32 texelSolidAngle = 4.0f * kPi / (6.0f * static_cast<f32>(base) * static_cast<f32>(base));
-        struct Tap { Vec3 L; f32 w; f32 lod; };
+        struct Tap { Vec3 L; f32 w; u32 lowerMip; f32 blend; };
         std::vector<Tap> taps;
         for (u32 level = 1; level < mips; ++level) {
             const u32 size = base >> level;
@@ -404,8 +412,10 @@ void build_lighting(EnvironmentMaps& m, const FChain& src, u32 threads) {
                 const f32 D = a2 / (kPi * dd * dd);
                 const f32 pdf = D * 0.25f;
                 const f32 sa = 1.0f / (static_cast<f32>(samples) * pdf + 1e-6f);
-                const f32 lod = 0.5f * std::log2(std::max(sa / texelSolidAngle, 1.0f)) + sourceMipBias;
-                taps.push_back(Tap{L, L.z, lod});
+                const f32 lod = std::clamp(0.5f * std::log2(std::max(sa / texelSolidAngle, 1.0f)) + sourceMipBias,
+                                           0.0f, static_cast<f32>(src.size() - 1));
+                const u32 lowerMip = static_cast<u32>(lod);
+                taps.push_back(Tap{L, L.z, lowerMip, lod - static_cast<f32>(lowerMip)});
                 wsum += L.z;
             }
             const f32 inv = wsum > 0.0f ? 1.0f / wsum : 0.0f;
@@ -421,7 +431,7 @@ void build_lighting(EnvironmentMaps& m, const FChain& src, u32 threads) {
                     Vec3 acc{0, 0, 0};
                     for (const Tap& s : taps) {
                         const Vec3 L = t * s.L.x + b * s.L.y + N * s.L.z;
-                        acc = acc + sample_chain(src, L, s.lod) * s.w;
+                        acc = acc + sample_chain(src, L, s.lowerMip, s.blend) * s.w;
                     }
                     out.at(f, x, y) = acc * inv;
                 }

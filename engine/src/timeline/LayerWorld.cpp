@@ -99,6 +99,7 @@ Mat4 aim_z(Vec3 forward) noexcept {
 /// O Auto-Orientar "para a câmera" lê a câmera, que pode depender de pais com
 /// a mesma opção: dentro dessa leitura a opção não vale (sem recursão).
 thread_local u32 tCameraProbe = 0;
+thread_local bool tCameraTargetProbe = false;
 
 } // namespace
 
@@ -404,6 +405,37 @@ WorldMatrixCacheScope::~WorldMatrixCacheScope() {
     static_cast<WorldCache*>(owned_)->worlds.clear();
 }
 
+bool valid_camera_target(const Composition& comp, const Layer& target, FrameIndex time) noexcept {
+    switch (target.kind) {
+        case LayerKind::Model3D: break;
+        case LayerKind::Shape: case LayerKind::Text: case LayerKind::Composition:
+        case LayerKind::Image: case LayerKind::Video: case LayerKind::Null:
+            if (!target.threeD && !wants_3d(comp, target, time)) return false;
+            break;
+        default: return false;
+    }
+    const u32 limit = comp.layers().count();
+    const Layer* node = &target;
+    for (u32 n = 0; node && n < limit; ++n) {
+        if (node->kind == LayerKind::Camera) return false;
+        node = node->parent.valid() ? comp.layer(node->parent) : nullptr;
+    }
+    return node == nullptr;
+}
+
+Vec3 layer_anchor_world_3d(const Composition& comp, const Layer& l, f64 time) noexcept {
+    const f64 local = time - static_cast<f64>(l.start.value) + static_cast<f64>(l.offset.value);
+    auto sample = [&](TrackProperty property, f32 fallback) {
+        const Track* track = l.tracks.find(property);
+        return track ? sample_frac(*track, local, fallback) : fallback;
+    };
+    const Vec4 anchor{sample(TrackProperty::AnchorX, l.transform.anchor.x),
+                      sample(TrackProperty::AnchorY, l.transform.anchor.y),
+                      sample(TrackProperty::AnchorZ, l.transform.anchor.z), 1.0f};
+    const Vec4 p = world_3d_frac(comp, l, time) * anchor;
+    return Vec3{p.x, p.y, p.z};
+}
+
 Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool threeD, f64 parentTime) noexcept {
     auto parentOf = [&](const Layer* p) -> const Layer* { return p->parent.valid() ? comp.layer(p->parent) : nullptr; };
     // `parentWorld`: o mundo do pai já montado (o Auto-Orientar "para a câmera"
@@ -429,6 +461,29 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
             if (effect.enabled && effect.type == effect_type_id(effect_keys::kParentingHelper)) return true;
         return false;
     };
+    auto aimCamera = [&](const Layer& node, Mat4 matrix) {
+        if (!threeD || tCameraProbe || tCameraTargetProbe || node.kind != LayerKind::Camera
+            || !node.camera.lookTarget.valid()) return matrix;
+        const Layer* target = comp.layer(node.camera.lookTarget);
+        const f64 at = &node == &l ? time : parentTime;
+        if (!target || !valid_camera_target(comp, *target, FrameIndex{static_cast<i64>(std::floor(at))})) return matrix;
+        tCameraTargetProbe = true;
+        const Vec3 p = layer_anchor_world_3d(comp, *target, at);
+        tCameraTargetProbe = false;
+        const Vec3 eye{matrix.col[3].x, matrix.col[3].y, matrix.col[3].z};
+        const Vec3 direction = p - eye;
+        if (!std::isfinite(direction.length_sq()) || direction.length_sq() < kEpsilon) return matrix;
+        const f64 local = at - static_cast<f64>(node.start.value) + static_cast<f64>(node.offset.value);
+        const Track* rollTrack = node.tracks.find(TrackProperty::RotationZ);
+        const f32 roll = rollTrack ? sample_frac(*rollTrack, local, node.transform.rotation.z) : node.transform.rotation.z;
+        const Mat4 aimed = aim_z(direction) *
+            Mat4::from_quat(Quat::from_axis_angle(Vec3{0, 0, 1}, roll * kDeg2Rad));
+        for (int axis = 0; axis < 3; ++axis) {
+            const Vec4& col = matrix.col[axis];
+            matrix.col[axis] = aimed.col[axis] * Vec3{col.x, col.y, col.z}.length();
+        }
+        return matrix;
+    };
     // Projects normally reject cycles on edit/load; retain a finite fallback
     // (the chain stops at the first repeated layer). Without a cycle the chain
     // has at most as many layers as the composition.
@@ -436,7 +491,7 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
         chain.clear();
         for (const Layer* p = &l; p && !chain.contains(p); p = parentOf(p)) chain.push(p);
     };
-    WorldCache* cache = tWorldCache;
+    WorldCache* cache = tCameraProbe == 0 && !tCameraTargetProbe ? tWorldCache : nullptr;
     const u32 limit = std::max(comp.layers().count(), comp.order().size()) + 1;
     LayerChain chain;
     const Mat4* top = nullptr;   // mundo já pronto do primeiro pai fora de `chain`
@@ -458,10 +513,10 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
     if (!helper) {
         Mat4 world = top ? *top : Mat4::identity();
         for (u32 i = chain.n; i-- > 1;) {   // os pais, da raiz para baixo
-            world = world * ownMatrix(*chain[i], world);
+            world = aimCamera(*chain[i], world * ownMatrix(*chain[i], world));
             if (cache) cache->worlds.emplace(WorldCacheKey{&comp, chain[i], parentTime, threeD}, world);
         }
-        return world * ownMatrix(l, world);
+        return aimCamera(l, world * ownMatrix(l, world));
     }
     if (top) collectAll(chain);   // a conta do Helper precisa da cadeia inteira
     Mat4 world;
@@ -485,6 +540,7 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
         world.col[3].x += wanted.x - actual.x;
         world.col[3].y += wanted.y - actual.y;
         world.col[3].z += wanted.z - actual.z;
+        world = aimCamera(node, world);
         if (!threeD) continuousZ += anchor(TrackProperty::RotationZ, node.transform.rotation.z) * kDeg2Rad;
     }
     return world;

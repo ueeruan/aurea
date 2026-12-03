@@ -55,7 +55,7 @@
     <string name="m3d_tex_scroll">Gulir seiring waktu</string>
     <string name="m3d_tex_scroll_x">Gulir X</string>
     <string name="m3d_tex_scroll_y">Gulir Y</string>
-    <string name="m3d_tex_scroll_hint" formatted="false">Dalam % gambar per detik: tekstur bergerak sendiri (ban berjalan, air, layar).</string>
+    <string name="m3d_tex_scroll_hint" formatted="false">Dalam % dari ukuran gambar per detik: tekstur bergerak otomatis (ban berjalan, air, atau layar).</string>
     <string name="m3d_anim_start">Mulai di</string>
     <string name="m3d_anim_reverse">Mundur</string>
     <string name="m3d_anim_pingpong">Bolak-balik</string>

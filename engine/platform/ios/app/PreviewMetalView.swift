@@ -659,7 +659,9 @@ struct PreviewMetalView: UIViewRepresentable {
         private var sculptStarted = false
         private func sculptEvent(_ points: [StageTouchPoint], cancelled: Bool, view: UIView) -> Bool {
             let phase = model.sculpt?.phase
-            guard phase == .ready || phase == .recording || sculptFinger != nil else { return false }
+            guard phase == .ready || phase == .recording || sculptFinger != nil else {
+                return model.sculpt?.camera == true && phase == .review
+            }
             if sculptFinger == nil {
                 guard let first = points.first(where: \.pressed) else { return true }
                 sculptFinger = first.id; sculptDown = first.position; sculptStarted = false

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pbr_title">Texturas PBR</string>
+    <string name="pbr_plane">Plano 3D</string>
+    <string name="pbr_surface">Superfície</string>
+    <string name="pbr_base">Base</string>
+    <string name="pbr_overlay">Sobreposição</string>
+    <string name="pbr_blend">Mistura</string>
+    <string name="pbr_base_color">Cor base</string>
+    <string name="pbr_normal">Normal</string>
+    <string name="pbr_roughness">Rugosidade</string>
+    <string name="pbr_metallic">Metálico</string>
+    <string name="pbr_ao">Oclusão ambiente</string>
+    <string name="pbr_height">Altura</string>
+    <string name="pbr_curvature">Curvatura</string>
+    <string name="pbr_paint">Pintar máscara</string>
+    <string name="pbr_paint_help">Pinte de branco onde a segunda textura deve aparecer.</string>
+    <string name="pbr_erase">Apagar</string>
+    <string name="pbr_use_mask">Usar máscara</string>
+    <string name="pbr_uniform">Uniforme</string>
+    <string name="pbr_mask">Máscara</string>
+    <string name="pbr_noise">Ruído</string>
+    <string name="pbr_mode">Modo de mistura</string>
+    <string name="pbr_strength">Intensidade</string>
+    <string name="pbr_threshold">Limite</string>
+    <string name="pbr_softness">Suavidade</string>
+    <string name="pbr_noise_scale">Escala do ruído</string>
+    <string name="pbr_repeat">Repetição da textura</string>
+    <string name="pbr_resolution">Resolução máxima dos mapas</string>
+    <string name="pbr_normal_flip">Inverter Y do mapa normal</string>
+    <string name="pbr_replace">Trocar</string>
+    <string name="pbr_choose">Escolher</string>
+    <string name="pbr_remove">Remover</string>
+    <string name="pbr_apply">Aplicar material</string>
+    <string name="pbr_applying">Preparando material…</string>
+    <string name="pbr_map_error">Não foi possível ler um dos mapas. Confira as imagens e a máscara selecionadas.</string>
+    <string name="pbr_memory_error">Memória insuficiente para preparar os mapas. Tente 1K.</string>
+    <string name="pbr_apply_error">Não foi possível aplicar o material.</string>
+</resources>

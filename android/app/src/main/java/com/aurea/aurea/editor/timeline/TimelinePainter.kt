@@ -1461,12 +1461,6 @@ internal class TimelinePainter(
         drawRect(color, Offset(playheadX - half, resume), Size(m.playhead, max(0f, h - resume)))
     }
 
-    /** A câmera principal: a 1ª câmera visível de cima para baixo (P2-2; o AUREA não expõe outra). */
-    private fun omegaMainCamera(rows: List<RowModel>): Long {
-        for (r in rows) if (r.track == null && r.type == LayerType.Camera && r.visible) return r.id
-        return TimelineController.NO_ID
-    }
-
     private fun DrawScope.omegaRows(
         c: TimelineController, rows: List<RowModel>, n: Int, w: Float, h: Float,
         view: Double, ppf: Float, cx: Float, fps: Float, compact: Boolean,
@@ -1486,17 +1480,16 @@ internal class TimelinePainter(
         val generation = store.thumbnailGeneration
         val multi = omegaMultiSelection(store.layerSelectMode, c.selectionSize())
         val hideEyes = multi && c.selectionSize() > 0
-        val camera = if (compact) TimelineController.NO_ID else omegaMainCamera(rows)
         fun topOf(i: Int): Float = m.rowsTop + c.rowTop(i) - scroll + (preview?.offsets?.get(i) ?: 0f)
 
         // 1) Fundo da linha da câmera principal (vermelho 10 %).
-        if (camera != TimelineController.NO_ID) for (i in indices) {
-            val r = c.rowAt(rows, i) ?: continue
-            if (r.track != null || r.inner || r.id != camera) continue
-            val top = topOf(i)
-            val rh = c.rowHeight(r)
-            if (top + rh < m.rowsTop || top > h) continue
-            drawRect(AureaTimeline.MainCameraRow, Offset(0f, top), Size(w, rh))
+        val camera = if (compact) -1 else c.mainCameraRow()
+        if (camera in indices) {
+            val top = topOf(camera)
+            val rh = c.rowHeight(rows[camera])
+            if (top + rh >= m.rowsTop && top <= h) {
+                drawRect(AureaTimeline.MainCameraRow, Offset(0f, top), Size(w, rh))
+            }
         }
         // 2) Os clipes; a linha arrastada (reordenar) por último, sobre o fundo dela.
         for (pass in passes) for (i in indices) {

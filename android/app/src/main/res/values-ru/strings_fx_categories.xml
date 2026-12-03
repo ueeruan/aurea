@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_category_title">Мои категории</string>
+    <string name="fx_category_create">Новая категория</string>
+    <string name="fx_category_name">Название категории</string>
+    <string name="fx_category_add">Добавить ярлыки</string>
+    <string name="fx_category_empty">Добавьте эффекты или плагины для быстрого доступа.</string>
+    <string name="fx_category_order">Изменить порядок</string>
+    <string name="fx_category_remove">Удалить ярлык</string>
+    <string name="fx_category_up">Переместить вверх</string>
+    <string name="fx_category_down">Переместить вниз</string>
+    <string name="fx_category_missing">Эффект недоступен</string>
+    <string name="fx_category_error">Не удалось обновить категорию.</string>
+    <string name="fx_category_duplicate_name">Категория с таким названием уже существует.</string>
+    <string name="fx_category_invalid_name">Введите допустимое название категории.</string>
+    <string name="fx_category_limit">Достигнут лимит категорий или ярлыков.</string>
+    <string name="fx_category_no_results">Эффекты и плагины не найдены.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_group_screen">屏幕</string>
+    <string name="settings_show_touches">显示触摸位置</string>
+    <string name="settings_show_touches_note">触摸屏幕时会显示圆点，适合录屏或制作教程。</string>
+</resources>

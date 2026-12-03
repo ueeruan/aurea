@@ -781,7 +781,7 @@ private fun Model3DGrid(store: EditorStore, close: () -> Unit) {
     if (shapes) {
         ObjectGrid(
             listOf(ObjectCell(stringResource(R.string.shape3d_back), "add.model3d.back", glyph = CupertinoGlyph.ChevronLeft) { shapes = false }) +
-                (0 until com.aurea.aurea.state.Shape3DCatalog.CLOUD).map { k ->
+                com.aurea.aurea.state.Shape3DCatalog.names.indices.filter { it != com.aurea.aurea.state.Shape3DCatalog.CLOUD }.map { k ->
                     ObjectCell(stringResource(com.aurea.aurea.state.Shape3DCatalog.names[k]), "shape3d.add.$k", draw = { drawShape3DIcon(k) }) {
                         store.addShape3D(k)
                         close()

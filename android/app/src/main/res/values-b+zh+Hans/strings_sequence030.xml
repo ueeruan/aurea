@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="seq_title">图像序列</string>
+    <string name="seq_dock">序列</string>
+    <string name="seq_hint">编号框(pend_ 0001.png...) 在 PNG、 EXR、 TGA、 JPG 或 BMP 中, 类似 Blender 提供的。保持透明。</string>
+    <string name="seq_pick_folder">选择文件夹</string>
+    <string name="seq_pick_files">选择帧或 .zip</string>
+    <string name="seq_reading">正在读取序列...</string>
+    <string name="seq_copying">复制框... %1$d 的 %2$d</string>
+    <string name="seq_importing">正在导入序列...</string>
+    <string name="seq_imported">导入序列: %1$d 帧</string>
+    <string name="seq_none_found">这里没有带编号的帧。请使用文件名带编号的 PNG、EXR、TGA、JPG 或 BMP 图片，例如 render_0001.png。</string>
+    <string name="seq_no_space">空间不够: 序列需要 %1$s 免费。</string>
+    <string name="seq_failed">无法导入序列: %1$s</string>
+    <string name="seq_frames">%1$d帧(%2$d至%3$d)</string>
+    <string name="seq_missing">%1$d 失踪——前一个帧显示为: %2$s</string>
+    <string name="seq_format">%1$d × %2$d  ·  %3$s  ·  %4$d - 比特・・・ %5$s</string>
+    <string name="seq_alpha_yes">透明</string>
+    <string name="seq_alpha_no">没有透明度</string>
+    <string name="seq_candidates">文件夹有 %1$d 序列; 这是最大的序列。</string>
+    <string name="seq_rate">每秒帧</string>
+    <string name="seq_suggested">建议</string>
+    <string name="seq_alpha_mode">透明度</string>
+    <string name="seq_auto">自动</string>
+    <string name="seq_alpha_straight">直线</string>
+    <string name="seq_alpha_premultiplied">杂交</string>
+    <string name="seq_alpha_ignore">忽略</string>
+    <string name="seq_color_mode">颜色</string>
+    <string name="seq_color_srgb">SRGB 组合键</string>
+    <string name="seq_color_linear">线性</string>
+    <string name="seq_auto_note">自动: PNG 和 TGA 具有直透明性; EXR 以线性预变颜色; 没有字母通道表示不透明。</string>
+    <string name="seq_import">导入</string>
+</resources>

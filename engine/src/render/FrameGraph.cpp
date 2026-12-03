@@ -238,6 +238,7 @@ void FrameGraph::reset() noexcept {
     finalBarriers_.clear();
     stats_ = Stats{};
     compiled_ = false;
+    recorded_ = false;
     segmentPlan_ = false;
     segmentFirst_ = segmentEnd_ = 0;
 }
@@ -376,6 +377,7 @@ namespace {
 Status FrameGraph::prepare_plan(bool memoryAware) noexcept {
     if (!slots_.empty()) return Status{Errc::InvalidState, "physical graph assignments still held"};
     compiled_ = false;
+    recorded_ = false;
     segmentPlan_ = false;
     segmentFirst_ = segmentEnd_ = 0;
     stats_ = Stats{};
@@ -513,9 +515,8 @@ bool FrameGraph::sort_passes() noexcept {
     // que não é a primeira depende do escritor anterior (escrita sobre
     // escrita) e de quem leu a versão anterior (leitura antes de escrita).
     //
-    // Por recurso (CSR na ordem dos passes), não por varredura global: cada
-    // acesso é visitado um número constante de vezes (mais a busca binária no
-    // punhado de escritores do recurso).
+    // Os acessos e seus escritores já estão na ordem dos passes. Um cursor
+    // avança pelos escritores enquanto cada leitura resolve suas dependências.
     edges_.clear();
     const u32 accessCount = static_cast<u32>(sortedAccess_.size());
     const u32 resourceCount = static_cast<u32>(resources_.size());
@@ -525,7 +526,6 @@ bool FrameGraph::sort_passes() noexcept {
     resAccess_.resize(accessCount);
     fill_.assign(resBegin_.begin(), resBegin_.end() - 1);
     for (u32 i = 0; i < accessCount; ++i) resAccess_[fill_[sortedAccess_[i].resource]++] = i;
-    producer_.assign(accessCount, kInvalidIndex);
     for (u32 r = 0; r < resourceCount; ++r) {
         const u32 b = resBegin_[r], e = resBegin_[r + 1];
         writers_.clear();
@@ -534,16 +534,15 @@ bool FrameGraph::sort_passes() noexcept {
             if (is_write(static_cast<u8>(a.access)) && (writers_.empty() || writers_.back() != a.pass)) writers_.push_back(a.pass);
         }
         if (writers_.empty()) continue;
-        // Leitura: o último escritor ANTES dela; sem nenhum, o primeiro depois
-        // (nunca o próprio passe).
+        // Uma leitura precisa rodar após o produtor da versão e antes de
+        // qualquer passe que a sobrescreva.
+        usize nextWriter = 0;
         for (u32 k = b; k < e; ++k) {
             const AccessRecord& a = sortedAccess_[resAccess_[k]];
             if (is_write(static_cast<u8>(a.access))) continue;
-            auto it = std::lower_bound(writers_.begin(), writers_.end(), a.pass);
-            u32 prod = kInvalidIndex;
-            if (it != writers_.begin()) {
-                prod = *(it - 1);
-            } else {
+            while (nextWriter < writers_.size() && writers_[nextWriter] < a.pass) ++nextWriter;
+            usize producer = nextWriter ? nextWriter - 1 : 0;
+            if (!nextWriter && writers_.front() == a.pass) {
                 // A first attachment Load of an imported texture reads the
                 // preserved external version. A later writer is not its
                 // producer: that would create Load0 -> Write1 -> Load0.
@@ -552,24 +551,21 @@ bool FrameGraph::sort_passes() noexcept {
                     && ((pass.colorTarget.index == r && pass.load == LoadOp::Load)
                         || (pass.colorTarget1.index == r && pass.load == LoadOp::Load)
                         || (pass.depthTarget.index == r && pass.depthLoad == LoadOp::Load));
-                if (resources_[r].imported && attachmentLoad && it != writers_.end() && *it == a.pass) continue;
-                if (it != writers_.end() && *it == a.pass) ++it;
-                if (it != writers_.end()) prod = *it;
+                if (resources_[r].imported && attachmentLoad) continue;
+                ++producer;
             }
-            producer_[resAccess_[k]] = prod;
-            if (prod != kInvalidIndex) { edges_.push_back(prod); edges_.push_back(a.pass); }
+            if (producer == writers_.size()) continue;
+            edges_.push_back(writers_[producer]);
+            edges_.push_back(a.pass);
+            if (producer + 1 < writers_.size() && writers_[producer + 1] != a.pass) {
+                edges_.push_back(a.pass);
+                edges_.push_back(writers_[producer + 1]);
+            }
         }
-        // Escrita que não é a primeira: depois do escritor anterior e de
-        // quem leu a versão dele.
+        // Escritas sucessivas também mantêm a ordem quando não há leitores.
         for (usize w = 1; w < writers_.size(); ++w) {
-            const u32 prev = writers_[w - 1], pass = writers_[w];
-            edges_.push_back(prev);
-            edges_.push_back(pass);
-            for (u32 k = b; k < e; ++k) {
-                const AccessRecord& a = sortedAccess_[resAccess_[k]];
-                if (a.pass == pass || is_write(static_cast<u8>(a.access))) continue;
-                if (producer_[resAccess_[k]] == prev) { edges_.push_back(a.pass); edges_.push_back(pass); }
-            }
+            edges_.push_back(writers_[w - 1]);
+            edges_.push_back(writers_[w]);
         }
     }
 
@@ -1021,6 +1017,7 @@ void FrameGraph::plan_barriers(u32 first, u32 end) noexcept {
 // Execução
 // =============================================================================
 void FrameGraph::execute(CommandList& cmds, bool timers) noexcept {
+    recorded_ = false;
     if (!compiled_) return;
     PassContext ctx{cmds, *this};
 
@@ -1070,6 +1067,18 @@ void FrameGraph::execute(CommandList& cmds, bool timers) noexcept {
     for (const PlannedBarrier& pb : finalBarriers_) {
         cmds.barrier(resources_[pb.resource].physical, pb.state, false);
     }
+    recorded_ = true;
+}
+
+TextureHandle FrameGraph::take_output(FGTexture texture) noexcept {
+    if (!compiled_ || !recorded_ || segmentPlan_ || !texture.valid() || texture.index >= resources_.size()) return {};
+    Resource& output = resources_[texture.index];
+    if (!output.isOutput || output.imported || output.desc.transient || output.slot >= slots_.size()) return {};
+    Slot& slot = slots_[output.slot];
+    const TextureHandle retained = slot.texture;
+    slot.texture = {};
+    output.physical = {};
+    return retained;
 }
 
 void FrameGraph::release(TransientTexturePool& pool) noexcept {
@@ -1079,6 +1088,7 @@ void FrameGraph::release(TransientTexturePool& pool) noexcept {
         if (!r.imported) r.physical = TextureHandle{};
     }
     compiled_ = false;
+    recorded_ = false;
     segmentPlan_ = false;
     segmentFirst_ = segmentEnd_ = 0;
 }

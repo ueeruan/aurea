@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="edit_tool_select">选择</string>
+    <string name="edit_tool_ripple">旋律</string>
+    <string name="edit_tool_roll">滚</string>
+    <string name="edit_tool_razor">剃刀</string>
+    <string name="edit_tool_slip">滑动</string>
+    <string name="edit_tool_slide">幻灯片</string>
+    <string name="edit_snap">缩放</string>
+    <string name="edit_mark_in">输入</string>
+    <string name="edit_mark_out">出来</string>
+    <string name="edit_lift">抬起来</string>
+    <string name="edit_extract">解压缩</string>
+    <string name="edit_razor_all">全部切开</string>
+    <string name="edit_add_video_track">+ 视频</string>
+    <string name="edit_add_audio_track">+ 音频</string>
+    <string name="edit_remove_empty_tracks">清除音轨</string>
+    <string name="edit_track_lock">锁定音轨</string>
+    <string name="edit_track_visible">隐藏音轨</string>
+    <string name="edit_track_mute">静音音轨</string>
+    <string name="edit_track_solo">单曲</string>
+    <string name="edit_track_target">目标轨道 %1$s</string>
+    <string name="edit_track_blocked">编辑不适宜在这里。</string>
+    <string name="edit_mark_needed">设定进点和出点为第一。</string>
+    <string name="edit_place_end">最终</string>
+    <string name="edit_place_insert">插入</string>
+    <string name="edit_place_overwrite">覆盖</string>
+    <string name="edit_section_marks">标记</string>
+    <string name="edit_section_tracks">音轨</string>
+    <string name="edit_section_placement">添加介质时</string>
+</resources>

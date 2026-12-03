@@ -25,7 +25,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     mat4 invProj;   // vista <- clip (a projeção do passe, com a transformação da imagem)
     vec4 texel;     // xy = 1/tamanho, zw = tamanho (meia resolução)
     vec4 cfg;       // x = raio na tela (fração da altura), y = força, z = direções, w = passos por lado
-    vec4 extra;     // x = queda (0..1 do raio onde começa a sumir), y = viés do cosseno
+    vec4 extra;     // x = início da queda do raio, z = força da sombra de contato
     mat4 proj;      // clip <- vista
     vec4 sun;       // xyz = direção ao sol na vista, w = passos da sombra de contato (0 = sem sol)
 } p;
@@ -134,7 +134,10 @@ void main() {
             float sd = textureLod(t_depth, suv, 0.0).r;
             if (sd <= 0.0) continue;
             float diff = X.z - view_pos(suv, sd).z;
-            if (diff > 0.0 && diff < thickness) { contact = mix(0.1, 1.0, t * t); break; }
+            if (diff > 0.0 && diff < thickness) {
+                contact = pow(mix(0.1, 1.0, t * t), p.extra.z);
+                break;
+            }
         }
     }
     o_ao = vec4(ao, contact, 0.0, 1.0);

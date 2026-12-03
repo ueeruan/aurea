@@ -25,6 +25,7 @@
 
 #include "aurea/scene3d/Importer.hpp"
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -36,7 +37,7 @@ namespace aurea::scene3d {
 enum class Shape3DKind : u32 {
     Cube = 0, Sphere, Cylinder, Cone, Pyramid, Torus, Star, Heart, Capsule, Diamond,
     TrianglePrism, PentagonPrism, HexagonPrism, OctagonPrism, DecagonPrism,
-    Tetrahedron, Icosahedron, Washer, Arrow, Cloud, Count,
+    Tetrahedron, Icosahedron, Washer, Arrow, Cloud, Plane, Count,
 };
 inline constexpr u32 kShape3DKindCount = static_cast<u32>(Shape3DKind::Count);
 /// Teto de partes numa forma (o diamante tem 8). A receita recusa mais.
@@ -54,6 +55,34 @@ struct Shape3DPart {
     std::string image;
 };
 
+inline constexpr u32 kShapePbrMapsPerSet = 6;
+inline constexpr u32 kShapePbrMaskSlot = 2 * kShapePbrMapsPerSet;
+inline constexpr u32 kShapePbrMapCount = kShapePbrMaskSlot + 1;
+
+struct ShapePbrSpec {
+    // Base color, normal, roughness, metallic, ambient occlusion and height
+    // for the base and overlay, followed by a shared blend mask.
+    std::array<std::string, kShapePbrMapCount> maps;
+    u32 resolution = 1024;
+    u32 mode = 0;
+    f32 strength = 1.f;
+    f32 repeat = 1.f;
+    f32 threshold = .5f;
+    f32 softness = .15f;
+    f32 noiseScale = 6.f;
+    bool invertNormalY = false;
+    static constexpr u32 optionCount = 8;
+    [[nodiscard]] std::array<f32, optionCount> options() const noexcept {
+        return {static_cast<f32>(resolution), static_cast<f32>(mode), strength, repeat, threshold,
+                softness, noiseScale, invertNormalY ? 1.f : 0.f};
+    }
+
+    [[nodiscard]] bool active() const noexcept {
+        for (const auto& path : maps) if (!path.empty()) return true;
+        return false;
+    }
+};
+
 struct Shape3DSpec {
     Shape3DKind kind = Shape3DKind::Cube;
     f32 metallic = 0.0f;
@@ -67,7 +96,14 @@ struct Shape3DSpec {
     /// (projetos antigos não têm a chave "b" e abrem iguais).
     Vec3 boxMin{-0.5f, -0.5f, -0.5f};
     Vec3 boxMax{0.5f, 0.5f, 0.5f};
+    ShapePbrSpec pbr;
 };
+
+template <class Spec, class Visit>
+void visit_shape3d_images(Spec& spec, Visit&& visit) {
+    for (auto& part : spec.parts) visit(part.image);
+    for (auto& path : spec.pbr.maps) visit(path);
+}
 
 /// Menor espessura de uma fatia (unidades do cubo): abaixo disso a receita
 /// recusa o corte (faces degeneradas).
@@ -111,7 +147,8 @@ using Shape3DPathResolver = std::function<std::string(const std::string&)>;
 /// Imagens ilegíveis não impedem a forma: a parte fica só com a cor e o nome
 /// do arquivo entra em `missingTextures`.
 [[nodiscard]] ImportResult build_shape3d(const Shape3DSpec& spec, const Shape3DPathResolver& resolve = {},
-                                         u32 maxTextureSize = 2048, u64 memoryBudget = 256ull << 20);
+                                         u32 maxTextureSize = 2048, u64 memoryBudget = 256ull << 20,
+                                         bool requirePbrMaps = false);
 
 /// Lê PNG/JPEG/BMP/TGA do disco para RGBA8 (reduzida até `maxSize`).
 [[nodiscard]] bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 memoryBudget = 64ull << 20);

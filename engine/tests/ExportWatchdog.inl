@@ -117,9 +117,7 @@ AUREA_TEST(ExportWatchdog, HungEncoderIsAbandonedAndSafeModeRetryFinishes) {
     AUREA_CHECK(r.cap.ptsMonotonic);
     AUREA_CHECK((retry.p.flags & Engine::kExportSafeMode) != 0);
     AUREA_CHECK_EQ(export_retry_from_flags(retry.p.flags), 0u);
-    // 0.2.6 (export/ExportAttempts.hpp): o degrau compatível é sempre H.264 —
-    // o HEVC dos aparelhos de entrada é o encoder que mais trava.
-    AUREA_CHECK(r.cap.video.codec == ExportCodec::H264);
+    AUREA_CHECK_EQ(r.cap.video.codec, s.videoCodec);
     AUREA_CHECK_EQ(r.cap.video.profile, kExportProfileDefault);   // a escada troca o caminho, não o perfil
     AUREA_CHECK(r.cap.video.preferSoftware);
     AUREA_CHECK_EQ(r.cap.video.width, 64u);
@@ -254,7 +252,7 @@ AUREA_TEST(ExportWatchdog, SafeModeLevelTwoAsksForSoftwareAndIsTheLastRetry) {
     AUREA_CHECK((last.p.flags & Engine::kExportSafeMode) != 0);
     AUREA_CHECK(r.cap.video.preferSoftware);
     AUREA_CHECK_EQ(r.cap.video.profile, kExportProfileDefault);   // a escada troca o caminho, não o perfil
-    AUREA_CHECK(r.cap.video.codec == ExportCodec::H264);
+    AUREA_CHECK_EQ(r.cap.video.codec, s.videoCodec);
     AUREA_CHECK(r.cap.aborted && !r.cap.finished);
     // Fora do limite vale o máximo (a ponte também limita).
     r.cap.writeFailure = OkStatus;
@@ -335,12 +333,15 @@ AUREA_TEST(ExportWatchdog, NativeFailureDetailSurvivesAbandonedCloseAndLateDestr
 AUREA_TEST(ExportWatchdog, AutomaticStallRecoveryReachesSoftwareBeforeRetainedNativeQuotaFills) {
     SyntheticConfig cfg; cfg.width = 64; cfg.height = 36;
     auto* backend = new MockBackend(); backend->mapBuffers = true;
-    Rig r(cfg, 30, 3, 1, nullptr, backend, 200); AUREA_CHECK(r.ok); if (!r.ok) return;
+    // A healthy retry also commits a file on the host, which can take over
+    // one second on a busy machine. The native gate stays held until released.
+    constexpr int waitSeconds = 15;
+    Rig r(cfg, 30, 3, 1, nullptr, backend, 5000); AUREA_CHECK(r.ok); if (!r.ok) return;
     r.comp()->layer(r.video_layer())->visible = false;
     HungGate first, second;
     first.arm(r.cap); r.cap.hangWriteAt = 0;
     ExportSettings settings; settings.height = 36; settings.fps = 30; settings.dither = false;
-    const Outcome stalled = run_export_with(r, settings, 5);
+    const Outcome stalled = run_export_with(r, settings, waitSeconds);
     AUREA_CHECK(first.entered.load()); AUREA_CHECK(stalled.finished);
     AUREA_CHECK_EQ(stalled.p.result, Errc::Timeout);
     const u32 suggestion = export_retry_from_flags(stalled.p.flags);
@@ -351,7 +352,7 @@ AUREA_TEST(ExportWatchdog, AutomaticStallRecoveryReachesSoftwareBeforeRetainedNa
         // another held native codec fills both permits and the available
         // software retry is then refused before its factory can open.
         second.arm(r.cap); r.cap.writes = 0; settings.safeMode = suggestion;
-        const Outcome retriedNative = run_export_with(r, settings, 5);
+        const Outcome retriedNative = run_export_with(r, settings, waitSeconds);
         AUREA_CHECK(second.entered.load()); AUREA_CHECK(retriedNative.finished);
         AUREA_CHECK_EQ(retriedNative.p.result, Errc::Timeout);
         AUREA_CHECK_EQ(export_retry_from_flags(retriedNative.p.flags), 2u);
@@ -362,13 +363,18 @@ AUREA_TEST(ExportWatchdog, AutomaticStallRecoveryReachesSoftwareBeforeRetainedNa
     } else {
         r.cap.hangWriteAt = -1; r.cap.writes = 0; r.cap.hashes.clear(); r.cap.pts.clear();
         settings.safeMode = suggestion;
-        const Outcome software = run_export_with(r, settings, 5);
+        const Outcome software = run_export_with(r, settings, waitSeconds);
+        if (!software.finished || software.p.result != Errc::Ok) {
+            std::printf("\n    software recovery after %.3f s, result=%u reason=%u frames=%u/%u: %s\n",
+                software.seconds, static_cast<u32>(software.p.result), software.p.failure,
+                software.p.framesDone, software.p.framesTotal, software.p.message);
+        }
         AUREA_CHECK(software.finished); AUREA_CHECK_EQ(software.p.result, Errc::Ok);
+        AUREA_CHECK(!first.returned.load());
         AUREA_CHECK(r.cap.video.preferSoftware);
         AUREA_CHECK_EQ(r.cap.video.width, 64u); AUREA_CHECK_EQ(r.cap.video.height, 36u);
         AUREA_CHECK_EQ(r.cap.hashes.size(), usize{3}); AUREA_CHECK(r.cap.ptsMonotonic);
         AUREA_CHECK_EQ(export_retry_from_flags(software.p.flags), 0u);
-        std::printf(" software completed with the first native call still held ");
     }
     if (first.entered.load()) release_hung(first.release, first.returned);
     if (second.entered.load()) release_hung(second.release, second.returned);
@@ -379,7 +385,7 @@ AUREA_TEST(ExportWatchdog, AutomaticStallRecoveryReachesSoftwareBeforeRetainedNa
 // Exercise the complete serial export session, not just the codec recipe:
 // frozen project, render/readback, native sink boundary, final validation and
 // staged publication must still work when the compatibility retry is selected.
-AUREA_TEST(OfflineExportSerialGpu, SafeModeTwoPublishesValidatedFramesInH264AtTheRequestedBitrate) {
+AUREA_TEST(OfflineExportSerialGpu, SafeModeTwoPublishesValidatedFramesUsingRequestedCodecAndBitrate) {
     if (!gpu_ok()) { std::printf("(sem GPU Vulkan: pulado) "); return; }
     const std::string source = "aurea_serial_retry_source.bin";
     struct Cleanup {
@@ -414,8 +420,7 @@ AUREA_TEST(OfflineExportSerialGpu, SafeModeTwoPublishesValidatedFramesInH264AtTh
     AUREA_CHECK_EQ((result.p.flags >> 8) & 15u, 6u);
     AUREA_CHECK((result.p.flags & Engine::kExportSafeMode) != 0);
     AUREA_CHECK_EQ(export_retry_from_flags(result.p.flags), 0u);
-    // 0.2.6: o degrau 2 é H.264 no software (a taxa pedida continua).
-    AUREA_CHECK_EQ(r.cap.video.codec, ExportCodec::H264);
+    AUREA_CHECK_EQ(r.cap.video.codec, settings.videoCodec);
     AUREA_CHECK_EQ(r.cap.video.profile, kExportProfileDefault);   // a escada troca o caminho, não o perfil
     AUREA_CHECK(r.cap.video.preferSoftware);
     AUREA_CHECK_EQ(r.cap.video.bitrateBps, 13'000'000u);

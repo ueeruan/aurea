@@ -14,6 +14,7 @@
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/Engine.hpp"
 
+#include "aurea/DefaultNames.hpp"
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Time.hpp"
 #include "aurea/project/AeProject.hpp"
@@ -514,7 +515,8 @@ ae::ImportReport Engine::import_ae_data_impl(const std::string& raw, const std::
                     break;
                 }
                 case ae::NewLayer::Null: {
-                    id = comp_->add_layer(LayerKind::Null, s.name.empty() ? unique_name(*comp_, "Nulo") : s.name);
+                    const auto name = s.threeD ? DefaultName::Null3D : DefaultName::Null;
+                    id = comp_->add_layer(LayerKind::Null, s.name.empty() ? unique_name(*comp_, default_name(name)) : s.name);
                     Layer* l = comp_->layer(id);
                     if (!l) return LayerId{};
                     l->threeD = s.threeD;
@@ -523,7 +525,7 @@ ae::ImportReport Engine::import_ae_data_impl(const std::string& raw, const std::
                     break;
                 }
                 case ae::NewLayer::Camera: {
-                    id = comp_->add_layer(LayerKind::Camera, s.name.empty() ? unique_name(*comp_, "Camera 3D") : s.name);
+                    id = comp_->add_layer(LayerKind::Camera, s.name.empty() ? unique_name(*comp_, default_name(DefaultName::Camera3D)) : s.name);
                     Layer* l = comp_->layer(id);
                     if (!l) return LayerId{};
                     const auto fallback = scene3d::default_camera(comp_->width(), comp_->height());
@@ -541,7 +543,9 @@ ae::ImportReport Engine::import_ae_data_impl(const std::string& raw, const std::
                 }
                 case ae::NewLayer::Light: {
                     const u32 lk = std::min<u32>(s.lightKind, 2);
-                    id = comp_->add_layer(LayerKind::Light, s.name.empty() ? unique_name(*comp_, lk == 0 ? "Luz direcional" : lk == 1 ? "Luz pontual" : "Spot") : s.name);
+                    const auto name = lk == 0 ? DefaultName::DirectionalLight
+                                    : lk == 1 ? DefaultName::PointLight : DefaultName::SpotLight;
+                    id = comp_->add_layer(LayerKind::Light, s.name.empty() ? unique_name(*comp_, default_name(name)) : s.name);
                     Layer* l = comp_->layer(id);
                     if (!l) return LayerId{};
                     l->threeD = true;

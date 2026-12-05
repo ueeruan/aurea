@@ -24,13 +24,13 @@
     <string name="motion_export_waiting_decode">Esperando al decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular medio</string>
     <string name="motion_view_layer">Ver capa</string>
-    <string name="motion_release_body">Aurea 1.1.3 (2239)
-• Mis categorías: agrupa tus efectos y plugins favoritos en categorías propias y reordena los accesos.
-• Texturas PBR en formas 3D: color base, normal, rugosidad, metálico, oclusión y altura, mezclando dos texturas con una máscara pintada o ruido.
-• La cámara 3D puede fijarse en un objeto o nulo 3D de la composición.
-• Aurea ahora en chino simplificado e hindi.
-• Exportación más estable, con reintento automático cuando falla el codificador.
-• Informe técnico de la última exportación en Ajustes, listo para enviar al soporte.
-• Línea de tiempo más ligera en proyectos con muchas capas.</string>
+    <string name="motion_release_body">Aurea 1.1.4 (2240)
+• Vista previa y edición más rápidas.
+• Exportar 3D con Motion Blur ya no se traba, incluso con cientos de modelos pesados.
+• Nuevo estilo de Edición automática con subtítulos animados en Montserrat.
+• Curva libre: convierte cualquier curva de easing en puntos y arrástralos a donde quieras.
+• Repetir con retorno suave: sin saltos entre un ciclo y el siguiente.
+• Texto más nítido, y el espaciado entre letras animado se mantiene centrado.
+• Reglas con imán en 0, vuelve el espaciado de la cuadrícula y las capas nuevas se nombran en tu idioma.</string>
     <string name="motion_export_checking_media">Verificando archivos…</string>
 </resources>

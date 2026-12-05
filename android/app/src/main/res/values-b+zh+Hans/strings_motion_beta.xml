@@ -24,13 +24,13 @@
     <string name="motion_export_waiting_decode">正在等待视频解码器...</string>
     <string name="motion_link_media">重新链接媒体</string>
     <string name="motion_view_layer">查看图层</string>
-    <string name="motion_release_body">Aurea 1.1.3 (2239)
-• 我的分类：把常用的效果和插件放进自己的分类，并调整快捷方式的顺序。
-• 3D 形状的 PBR 纹理：基础色、法线、粗糙度、金属度、环境光遮蔽和高度，可用手绘遮罩或噪点混合两种纹理。
-• 3D 摄像机可以锁定到合成中的 3D 对象或空对象。
-• Aurea 现已支持简体中文和印地语。
-• 导出更稳定，编码器出错时会自动重试。
-• 可在设置中查看上次导出的技术报告，方便发送给客服。
-• 图层较多的项目中，时间轴更流畅。</string>
+    <string name="motion_release_body">Aurea 1.1.4 (2240)
+• 预览和编辑更快。
+• 带运动模糊的 3D 导出不再卡住，即使有数百个高面数模型。
+• 全新自动剪辑风格，配有 Montserrat 动画字幕。
+• 自由曲线：把任何缓动曲线变成点，随意拖动。
+• 重复支持平滑回归：循环之间不再跳变。
+• 文字更清晰，带动画的字间距保持居中。
+• 标尺在 0 处吸附，网格间距回归，新图层以你的语言命名。</string>
     <string name="motion_export_checking_media">正在检查媒体...</string>
 </resources>

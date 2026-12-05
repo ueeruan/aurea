@@ -445,7 +445,7 @@ private struct Style1Preview: View {
     private let loop = 3.0
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion || !animate)) { context in
+        SwiftUI.TimelineView(.animation(paused: reduceMotion || !animate)) { context in
             let t = reduceMotion || !animate ? loop : context.date.timeIntervalSince(started).truncatingRemainder(dividingBy: loop)
             // No tempo da fala da referência: em cima, destaque 0,45 s depois, embaixo 0,7 s.
             let a = StyleWordPose(t - 0.25, hero: false), b = StyleWordPose(t - 0.70, hero: true), c = StyleWordPose(t - 0.95, hero: false)

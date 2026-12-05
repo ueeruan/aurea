@@ -23,6 +23,7 @@ layout(location = 2) in vec4 v_tangent;
 layout(location = 3) in vec2 v_uv0;
 layout(location = 4) in vec2 v_uv1;
 layout(location = 5) in vec4 v_color;
+layout(location = 6) in vec3 v_finishPosition;
 
 // MRT do passe 3D (ver common/hdr.glsl): 0 = 2D de exibição — aqui só o
 // alfa, que tapa planos/partículas atrás; 1 = a cena, linear HDR sem teto.
@@ -118,25 +119,98 @@ vec2 uv_for(int slot) {
 
 bool has_tex(int slot) { return (slot < 4 ? u.texMask0[slot] : u.texMask1.x) != 0; }
 
-float D_GGX(float NdotH, float a) {
-    float a2 = a * a;
-    float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
+float D_GGX(float NdotH, float a2) {
+    float cosine2 = NdotH * NdotH;
+    float d = (1.0 - cosine2) + cosine2 * a2;
     return a2 / (PI * d * d);
 }
 
-float V_SmithGGXCorrelated(float NdotV, float NdotL, float a) {
-    float a2 = a * a;
-    float gv = NdotL * sqrt(NdotV * NdotV * (1.0 - a2) + a2);
-    float gl = NdotV * sqrt(NdotL * NdotL * (1.0 - a2) + a2);
-    return 0.5 / max(gv + gl, 1e-5);
+float smith_projection(float cosAngle, float a2) {
+    return sqrt(mix(a2, 1.0, cosAngle * cosAngle));
 }
 
-vec3 F_Schlick(vec3 f0, float VdotH) {
-    return f0 + (1.0 - f0) * pow(1.0 - VdotH, 5.0);
+// Elliptical GGX with Smith masking on the same two roughness axes.
+float specular_anisotropic(vec3 H, vec3 L, vec3 T, vec3 B, float NdotH, float NdotL,
+                          float NdotV, vec2 alpha, vec2 invAlpha, float view) {
+    vec3 h = vec3(vec2(dot(T, H), dot(B, H)) * invAlpha, NdotH);
+    float d = max(dot(h, h), 1e-8);
+    float distribution = (invAlpha.x * invAlpha.y) / (PI * d * d);
+    float light = length(vec3(alpha * vec2(dot(T, L), dot(B, L)), NdotL));
+    return distribution * 0.5 / max(NdotL * view + NdotV * light, 1e-5);
 }
 
-vec3 F_Schlick90(vec3 f0, float f90, float VdotH) {
-    return f0 + (vec3(f90) - f0) * pow(1.0 - VdotH, 5.0);
+// Use the mesh's UVs when present. Project a pair of rest-space axes on
+// unwrapped meshes so that the grains stay attached during motion and skinning.
+void finish_frame(vec3 N, vec3 meshTangent, out vec3 T, out vec3 B, out vec2 uv, out mat2 uvGradient) {
+    vec3 dx = dFdx(v_world), dy = dFdy(v_world);
+    vec3 px = dFdx(v_finishPosition), py = dFdy(v_finishPosition);
+    vec2 ux = dFdx(v_uv0), uy = dFdy(v_uv0);
+    float det = ux.x * uy.y - ux.y * uy.x;
+    uv = v_uv0;
+    bool hasUV = abs(det) > max(1e-14, 0.001 * length(ux) * length(uy));
+    if (!hasUV) {
+        vec3 axis = abs(cross(px, py));
+        if (axis.x > max(axis.y, axis.z)) {
+            uv = v_finishPosition.yz;
+            ux = px.yz;
+            uy = py.yz;
+        } else if (axis.y > axis.z) {
+            uv = v_finishPosition.xz;
+            ux = px.xz;
+            uy = py.xz;
+        } else {
+            uv = v_finishPosition.xy;
+            ux = px.xy;
+            uy = py.xy;
+        }
+        det = ux.x * uy.y - ux.y * uy.x;
+    }
+    uvGradient = mat2(ux, uy);
+    float uvSign = det < 0.0 ? -1.0 : 1.0;
+    vec3 along = (dx * uy.y - dy * ux.y) * uvSign;
+    vec3 across = (dy * ux.x - dx * uy.x) * uvSign;
+    if (hasUV && has_tex(2) && u.uvSet0.z == 0 && dot(meshTangent, meshTangent) > 1e-12) {
+        // Keep authored/smoothed tangents for glTF normal-mapped UV0 surfaces.
+        along = meshTangent * (dot(meshTangent, along) < 0.0 ? -1.0 : 1.0);
+    }
+    T = along - dot(along, N) * N;
+    if (dot(T, T) < 1e-18) {
+        vec3 axis = abs(N.x) < 0.85 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        T = axis - dot(axis, N) * N;
+    }
+    T = normalize(T);
+    B = cross(N, T);
+    B *= dot(B, across) < 0.0 ? -1.0 : 1.0;
+}
+
+float finish_hash(vec2 p) {
+    vec3 h = fract(p.xyx * vec3(0.1031, 0.11369, 0.13787));
+    h += dot(h, h.yzx + 19.19);
+    return fract((h.x + h.y) * h.z);
+}
+
+// Value and signed slopes from one interpolated noise sample. Fade to the
+// average when a cell approaches a pixel to avoid shimmering during playback.
+vec3 finish_noise(vec2 p, mat2 gradient, vec2 frequency) {
+    vec2 footprint = max(abs(gradient[0]), abs(gradient[1])) * frequency;
+    float fade = 1.0 - smoothstep(0.3, 0.9, max(footprint.x, footprint.y));
+    if (fade <= 0.0) return vec3(0.0);
+    vec2 cell = floor(p);
+    vec2 f = fract(p);
+    vec2 blend = f * f * (3.0 - 2.0 * f);
+    vec2 slope = 6.0 * f * (1.0 - f);
+    float ab = finish_hash(cell);
+    float c = finish_hash(cell + vec2(0.0, 1.0)) - ab;
+    float b = finish_hash(cell + vec2(1.0, 0.0)) - ab;
+    float d = finish_hash(cell + vec2(1.0, 1.0)) - ab - b - c;
+    return vec3(ab + dot(blend, vec2(b, c)) + d * blend.x * blend.y - 0.5,
+                slope * (vec2(b, c) + d * blend.yx)) * fade;
+}
+
+float fresnel_weight(float cosAngle) {
+    float x = 1.0 - cosAngle;
+    float x2 = x * x;
+    return x2 * x2 * x;
 }
 
 // Visibilidade de Kelemen para o verniz (camada fina e lisa, barata).
@@ -147,16 +221,20 @@ float V_Kelemen(float LdotH) {
 // AA especular geométrico (Tokuyoshi & Kaplanyan): onde a normal muda rápido
 // dentro do pixel, a rugosidade sobe o bastante para o brilho não virar
 // cintilação/serrilhado (quinas, curvas finas, malha densa ao longe).
-float specular_aa(vec3 n, float a) {
+float normal_filter_kernel(vec3 n) {
     vec3 du = dFdx(n), dv = dFdy(n);
-    float variance = 0.25 * (dot(du, du) + dot(dv, dv));
-    float kernel = min(2.0 * variance, 0.18);
-    return sqrt(clamp(a * a + kernel, 0.0, 1.0));
+    return min(0.5 * (dot(du, du) + dot(dv, dv)), 0.18);
+}
+
+float filtered_alpha_squared(float roughness, float kernel) {
+    float alpha = roughness * roughness;
+    return clamp(alpha * alpha + kernel, 0.000004100625, 1.0); // (0.045 ^ 4)
 }
 
 // Oclusão especular (Lagarde): o AO da textura escurece o reflexo só onde a
 // cavidade o bloquearia, sem apagar o brilho de superfícies abertas.
 float specular_occlusion(float NdotV, float ao, float roughness) {
+    if (ao >= 1.0) return 1.0;
     return clamp(pow(NdotV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
 }
 
@@ -195,7 +273,20 @@ vec3 env_dir(vec3 worldDir) { return rotate_env(vec3(worldDir.x, -worldDir.y, -w
 // Os mips são gerados com a inversa (Environment.cpp, specular_lod).
 float env_lod(float roughness) { float r = clamp(roughness, 0.0, 1.0); return max(u.envParams.z - 1.0, 0.0) * r * (1.7 - 0.7 * r); }
 vec3 sample_prefilter(vec3 worldDir, float roughness) {
-    return textureLod(t_prefilter, env_dir(worldDir), env_lod(roughness)).rgb;
+    vec3 dir = env_dir(worldDir);
+    vec3 dx = dFdx(dir), dy = dFdy(dir);
+    // Diferencial de P / major(P), calculado na face central. A projeção mantém
+    // a nitidez do material nos ângulos onde a antiga estimativa superabria o mip.
+    vec3 axis = abs(dir);
+    int faceAxis = axis.x >= max(axis.y, axis.z) ? 0 : axis.y >= axis.z ? 1 : 2;
+    float invDominant = 1.0 / dir[faceAxis];
+    vec3 projected = dir * invDominant;
+    dx -= projected * dx[faceAxis];
+    dy -= projected * dy[faceAxis];
+    float texels = 0.5 * float(textureSize(t_prefilter, 0).x) * invDominant;
+    float footprint2 = max(dot(dx, dx), dot(dy, dy)) * texels * texels;
+    float lod = max(env_lod(roughness), 0.5 * log2(max(footprint2, 1.0)));
+    return textureLod(t_prefilter, dir, lod).rgb;
 }
 
 // Tone mapping "PBR Neutral" (Khronos): leva a cena (linear, sem teto) para o
@@ -220,8 +311,15 @@ vec3 pbr_neutral(vec3 color) {
 void main() {
     // --- Cor base e alfa -------------------------------------------------------
     vec4 base = u.baseColor * v_color;
-    if (has_tex(0)) base *= texture(t_base, uv_for(0));
+    int finish = int(u.metalFinish.w + 0.5) - 1;
     int mode = int(u.alpha.y + 0.5);
+    bool useBaseRGB = finish < 0 || (u.texMask1.y & 1) != 0;
+    if (finish >= 0) base.rgb = u.baseColor.rgb;
+    if (has_tex(0) && (useBaseRGB || mode != 0)) {
+        vec4 texel = texture(t_base, uv_for(0));
+        if (useBaseRGB) base.rgb *= texel.rgb;
+        base.a *= texel.a;
+    }
     // Modo 3 = MASK com MSAA: recorte por COBERTURA (alpha-to-coverage +
     // alpha-to-one no pipeline). O alfa vira uma rampa de ~1 pixel em volta do
     // corte (derivada de tela) e as amostras do pixel fazem o degradê — folha,
@@ -319,7 +417,8 @@ void main() {
     }
     // Normal geométrica: o verniz é liso por cima do relevo (pintura de carro).
     vec3 Ng = N;
-    if (has_tex(2) && dot(T, T) > 1e-12) {
+    bool normalTexture = has_tex(2);
+    if (normalTexture && dot(T, T) > 1e-12) {
         T = normalize(T - N * dot(N, T));
         // Face de trás: N, T E B invertem juntos (antes o verde do mapa invertia).
         vec3 B = cross(N, T) * (v_tangent.w < 0.0 ? -1.0 : 1.0) * (back ? -1.0 : 1.0);
@@ -327,49 +426,99 @@ void main() {
         tn.xy *= u.mr.z;
         N = normalize(mat3(T, B, N) * tn);
     }
-    vec3 V = normalize(u.cameraPos.xyz - v_world);
-    float NdotV = clamp(dot(N, V), 1e-4, 1.0);
-
     // --- Metal / rugosidade --------------------------------------------------
     float metallic = u.mr.x;
     float roughness = u.mr.y;
-    if (has_tex(1)) {
+    if (has_tex(1) && (finish < 0 || (u.texMask1.y & 2) != 0)) {
         vec4 mrs = texture(t_mr, uv_for(1));
         roughness *= mrs.g;
         metallic *= mrs.b;
     }
-    roughness = clamp(roughness, 0.045, 1.0);   // abaixo disso o GGX some em fp16
+    vec3 finishT = vec3(0.0), finishB = vec3(0.0);
+    float anisotropy = clamp(u.metalFinish.x, 0.0, 1.0);
+    float amount = clamp(u.metalFinish.z, 0.0, 1.0);
+    if (finish < 0) anisotropy = 0.0;
+    bool finishPerturbed = finish > 0 && amount > 0.0;
+    if (anisotropy > 0.0 || finishPerturbed) {
+        vec2 uv;
+        mat2 gradient;
+        finish_frame(N, T, finishT, finishB, uv, gradient);
+        float c = cos(u.metalFinish.y), s = sin(u.metalFinish.y);
+        mat2 rotation = mat2(c, -s, s, c);
+        uv = rotation * uv;
+        gradient = rotation * gradient;
+        vec3 tangent = c * finishT + s * finishB;
+        finishB = -s * finishT + c * finishB;
+        finishT = tangent;
+        vec2 slope = vec2(0.0);
+        if (finishPerturbed && finish == 1) {
+            vec2 frequency = vec2(7.0, 150.0);
+            vec3 grain = finish_noise(uv * frequency, gradient, frequency);
+            roughness += amount * grain.x * 0.16;
+            slope = grain.yz * vec2(0.008, 0.12);
+        } else if (finishPerturbed && finish == 2) {
+            vec2 frequency = vec2(18.0, 20.0);
+            vec3 dents = finish_noise(uv * frequency, gradient, frequency);
+            vec2 detailFrequency = vec2(61.0, 65.0);
+            vec3 grain = finish_noise(uv * detailFrequency + vec2(19.2, 7.8), gradient, detailFrequency);
+            roughness += amount * (dents.x * 0.18 + grain.x * 0.08);
+            slope = dents.yz * (0.28 + dents.x * 0.16) + grain.yz * 0.055;
+        } else if (finishPerturbed && finish == 3) {
+            vec2 frequency = vec2(12.0, 15.0);
+            vec3 patches = finish_noise(uv * frequency, gradient, frequency);
+            vec2 detailFrequency = vec2(52.0, 61.0);
+            vec3 pits = finish_noise(uv * detailFrequency + vec2(5.1, 14.3), gradient, detailFrequency);
+            float oxide = amount * smoothstep(-0.14, 0.34, patches.x + pits.x * 0.35);
+            roughness += oxide * 0.33;
+            metallic *= 1.0 - oxide * 0.62;
+            base.rgb *= 1.0 - oxide * 0.66;
+            slope = pits.yz * (0.05 + oxide * 0.10);
+        }
+        if (finishPerturbed) N = normalize(N + amount * (slope.x * finishT + slope.y * finishB));
+        if (anisotropy > 0.0) {
+            float orientation = dot(cross(finishT, finishB), N) < 0.0 ? -1.0 : 1.0;
+            finishT = normalize(finishT - dot(finishT, N) * N);
+            finishB = cross(N, finishT) * orientation;
+        }
+    }
+    vec3 V = normalize(u.cameraPos.xyz - v_world);
+    float NdotV = clamp(dot(N, V), 1e-4, 1.0);
+    roughness = clamp(roughness, 0.0, 1.0);
     metallic = clamp(metallic, 0.0, 1.0);
-    // AA especular: a rugosidade efetiva cobre a variação da normal no pixel.
-    float a = specular_aa(N, roughness * roughness);
-    roughness = sqrt(a);
+    // A luz direta filtra a distribuição GGX pela variação da normal.
+    // O ambiente usa a rugosidade do material, pois sample_prefilter cobre
+    // a variação do reflexo no pixel ao escolher o mip do cubemap.
+    int count = int(u.lightCount.x + 0.5);
+    bool hasLights = count > 0;
+    float normalKernel = hasLights ? normal_filter_kernel(N) : 0.0;
+    float a2 = filtered_alpha_squared(roughness, normalKernel);
+    bool brushed = anisotropy > 0.0;
+    float anisotropicAspect = brushed ? sqrt(1.0 - 0.85 * anisotropy) : 1.0;
     vec3 diffuseColor = base.rgb * (1.0 - metallic);
     // F0 do dielétrico pelo IOR (1,5 → 0,04 como antes) e KHR_materials_specular.
     float iorF0 = (u.clearcoat.z - 1.0) / (u.clearcoat.z + 1.0);
     float specStrength = u.clearcoat.w;
     vec3 dielectricF0 = min(vec3(iorF0 * iorF0) * u.specularColor.rgb, vec3(1.0)) * specStrength;
-    vec3 f0 = mix(dielectricF0, base.rgb, metallic);
+    vec3 f0 = clamp(mix(dielectricF0, base.rgb, metallic), 0.0, 1.0);
     float f90 = mix(specStrength, 1.0, metallic);
     // Verniz (KHR_materials_clearcoat).
     float cc = u.clearcoat.x;
-    float ccRough = clamp(u.clearcoat.y, 0.045, 1.0);
-    float ccA = specular_aa(Ng, ccRough * ccRough);
-    ccRough = sqrt(ccA);
-    float NcdotV = clamp(dot(Ng, V), 1e-4, 1.0);
-    float ccFv = cc > 0.0 ? cc * (0.04 + 0.96 * pow(1.0 - NcdotV, 5.0)) : 0.0;
+    bool coated = cc > 0.0;
+    float ccRough = clamp(u.clearcoat.y, 0.0, 1.0);
+    float NcdotV = coated ? clamp(dot(Ng, V), 1e-4, 1.0) : 0.0;
+    float ccFv = coated ? cc * (0.04 + 0.96 * fresnel_weight(NcdotV)) : 0.0;
     // Transmissão fina (vidro): o que passa pela superfície não é difuso.
     float transmission = u.specularColor.w;
     diffuseColor *= 1.0 - transmission;
     // Compensação de energia multi-espalhamento (Fdez-Agüera): metal rugoso
     // deixa de escurecer por perder a luz que quica entre as microfacetas.
-    vec2 dfg = texture(t_brdf, vec2(NdotV, roughness)).rg;
-    float Ess = max(dfg.x + dfg.y, 1e-3);
-    vec3 energyComp = 1.0 + f0 * (1.0 / Ess - 1.0);
+    bool environmentEnabled = u.envParams.x > 0.0;
+    bool ibl = environmentEnabled && u.envParams.y > 0.5;
+    vec2 dfg = hasLights || ibl ? texture(t_brdf, vec2(NdotV, roughness)).rg : vec2(0.0);
 
     // --- Luzes pontuais ----------------------------------------------------------
     // Difuso e especular separados: na transparência só o difuso é coberto.
     vec3 colorD = vec3(0.0), colorS = vec3(0.0);
-    int count = int(u.lightCount.x + 0.5);
     // 0.4.6 FOLHAGEM: recorte por transparência + dupla face (folha, mato,
     // grama de cartão) deixa a luz ATRAVESSAR — o verso acende verde contra o
     // sol, como no "Translucent BSDF" do Blender. Mais forte olhando para a luz.
@@ -378,67 +527,96 @@ void main() {
     vec2 ssao = vec2(1.0);
     if (u.aoParams.x > 0.5) ssao = textureLod(t_ssao, gl_FragCoord.xy * u.aoParams.zw, 0.0).rg;
     int contactLight = int(u.aoParams.y + 0.5) - 1;
-    for (int i = 0; i < MAX_LIGHTS; ++i) {
-        if (i >= count) break;
-        int type = int(u.lightPos[i].w + 0.5);
-        vec3 L;
-        float atten = 1.0;
-        if (type == 0) {
-            L = normalize(u.lightPos[i].xyz);
+    if (hasLights) {
+        float directEss = clamp(dfg.x + dfg.y, 1e-3, 1.0);
+        vec3 energyComp = 1.0 + f0 * (1.0 / directEss - 1.0);
+        vec3 lambert = diffuseColor / PI;
+        float smithView;
+        vec2 anisoAlpha = vec2(1.0), inverseAnisoAlpha = vec2(1.0);
+        if (brushed) {
+            anisoAlpha = clamp(sqrt(a2) * vec2(1.0 / anisotropicAspect, anisotropicAspect), 0.001, 1.0);
+            inverseAnisoAlpha = 1.0 / anisoAlpha;
+            smithView = length(vec3(anisoAlpha * vec2(dot(finishT, V), dot(finishB, V)), NdotV));
         } else {
-            vec3 d = u.lightPos[i].xyz - v_world;
-            float dist2 = max(dot(d, d), 1e-4);
-            L = d * inversesqrt(dist2);
-            float range = u.lightColor[i].w;
-            // Queda do KHR_lights_punctual: 1/d² com janela suave no alcance.
-            atten = 1.0 / dist2;
-            if (range > 0.0) {
-                float r = sqrt(dist2) / range;
-                float w = clamp(1.0 - r * r * r * r, 0.0, 1.0);
-                atten *= w * w;
+            smithView = smith_projection(NdotV, a2);
+        }
+        float ccA2 = 0.0;
+        if (coated) {
+            float coatKernel = normalTexture || finishPerturbed ? normal_filter_kernel(Ng) : normalKernel;
+            ccA2 = filtered_alpha_squared(ccRough, coatKernel);
+        }
+        float screenLight = mix(1.0, ssao.r, 0.25);
+        for (int i = 0; i < MAX_LIGHTS; ++i) {
+            if (i >= count) break;
+            int type = int(u.lightPos[i].w + 0.5);
+            vec3 L;
+            float atten = 1.0;
+            if (type == 0) {
+                // SceneRenderer uploads unit directions for directional and spot lights.
+                L = u.lightPos[i].xyz;
+            } else {
+                vec3 d = u.lightPos[i].xyz - v_world;
+                float dist2 = max(dot(d, d), 1e-4);
+                L = d * inversesqrt(dist2);
+                float range = u.lightColor[i].w;
+                // Queda do KHR_lights_punctual: 1/d² com janela suave no alcance.
+                atten = 1.0 / dist2;
+                if (range > 0.0) {
+                    float r2 = dist2 / (range * range);
+                    float w = clamp(1.0 - r2 * r2, 0.0, 1.0);
+                    atten *= w * w;
+                }
+                if (type == 2) {
+                    float cd = dot(-L, u.lightSpot[i].xyz);
+                    float outer = u.lightSpot[i].w, inner = u.lightSpot2[i].x;
+                    float t = clamp((cd - outer) / max(inner - outer, 1e-4), 0.0, 1.0);
+                    atten *= t * t;
+                }
             }
-            if (type == 2) {
-                float cd = dot(-L, normalize(u.lightSpot[i].xyz));
-                float outer = u.lightSpot[i].w, inner = u.lightSpot2[i].x;
-                float t = clamp((cd - outer) / max(inner - outer, 1e-4), 0.0, 1.0);
-                atten *= t * t;
+            if (atten <= 0.0) continue;
+            float signedNdotL = dot(N, L);
+            float NdotL = clamp(signedNdotL, 0.0, 1.0);
+            float NcdotL = coated ? clamp(dot(Ng, L), 0.0, 1.0) : 0.0;
+            float thru = 0.0;
+            if (foliage) {
+                float backLight = clamp(-signedNdotL, 0.0, 1.0);
+                float glow = clamp(dot(-V, L), 0.0, 1.0);
+                float glow2 = glow * glow;
+                thru = backLight * (0.35 + 0.65 * glow2 * glow2 * glow2);
+            }
+            if (max(max(NdotL, NcdotL), thru) <= 0.0) continue;
+            float sh = i == int(u.shadowParams.w + 0.5) ? shadow_factor(v_world, Ng, L) : 1.0;
+            int localSlot = int(u.lightSpot2[i].z + 0.5) - 1;
+            if (localSlot >= 0) sh = min(sh, local_shadow(localSlot, v_world, Ng));
+            sh = mix(1.0, sh, u.lightSpot2[i].y);
+            if (i == contactLight) sh = min(sh, ssao.g);
+            // Um quarto da oclusão também na luz direta: sem isso, em cena escura
+            // (quase só luz direta) os cantos não escurecem.
+            vec3 incident = u.lightColor[i].rgb * (atten * sh);
+            if (thru > 0.0) colorD += lambert * incident * thru;
+            if (max(NdotL, NcdotL) <= 0.0) continue;
+            vec3 H = L + V;
+            H *= inversesqrt(max(dot(H, H), 1e-8));
+            float VdotH = clamp(dot(V, H), 0.0, 1.0);
+            float schlick = fresnel_weight(VdotH);
+            float Fc = coated ? cc * (0.04 + 0.96 * schlick) : 0.0;
+            if (NdotL > 0.0) {
+                float NdotH = clamp(dot(N, H), 0.0, 1.0);
+                vec3 F = mix(f0, vec3(f90), schlick);
+                float specular = brushed
+                    ? specular_anisotropic(H, L, finishT, finishB, NdotH, NdotL, NdotV, anisoAlpha, inverseAnisoAlpha, smithView)
+                    : D_GGX(NdotH, a2) * 0.5 / max(NdotL * smithView + NdotV * smith_projection(NdotL, a2), 1e-5);
+                vec3 baseLight = incident * (screenLight * (1.0 - Fc) * NdotL);
+                colorD += (1.0 - F) * lambert * baseLight;
+                colorS += F * specular * energyComp * baseLight;
+            }
+            if (NcdotL > 0.0) {
+                // A película usa seu próprio cosseno. Um normal map voltado para o
+                // outro lado não deve apagar o reflexo da superfície do verniz.
+                float NcdotH = clamp(dot(Ng, H), 0.0, 1.0);
+                colorS += incident * (screenLight * NcdotL * D_GGX(NcdotH, ccA2) * V_Kelemen(VdotH) * Fc);
             }
         }
-        float NdotL = clamp(dot(N, L), 0.0, 1.0);
-        float thru = 0.0;
-        if (foliage) {
-            float back = clamp(-dot(N, L), 0.0, 1.0);
-            float glow = pow(clamp(dot(-V, L), 0.0, 1.0), 6.0);
-            thru = back * (0.35 + 0.65 * glow);
-        }
-        if ((NdotL <= 0.0 && thru <= 0.0) || atten <= 0.0) continue;
-        vec3 H = normalize(L + V);
-        float NdotH = clamp(dot(N, H), 0.0, 1.0);
-        float VdotH = clamp(dot(V, H), 0.0, 1.0);
-        vec3 F = F_Schlick90(f0, f90, VdotH);
-        vec3 spec = F * (D_GGX(NdotH, a) * V_SmithGGXCorrelated(NdotV, NdotL, a)) * energyComp;
-        vec3 diff = (1.0 - F) * diffuseColor / PI;
-        float base_ = 1.0;
-        vec3 ccLobe = vec3(0.0);
-        if (cc > 0.0) {
-            // Verniz por cima: brilho próprio e atenuação da base pelo seu Fresnel.
-            float NcdotL = clamp(dot(Ng, L), 0.0, 1.0);
-            float NcdotH = clamp(dot(Ng, H), 0.0, 1.0);
-            float Fc = cc * (0.04 + 0.96 * pow(1.0 - VdotH, 5.0));
-            base_ = 1.0 - Fc;
-            ccLobe = vec3(D_GGX(NcdotH, ccA) * V_Kelemen(VdotH) * Fc * NcdotL / max(NdotL, 1e-4));
-        }
-        float sh = i == int(u.shadowParams.w + 0.5) ? shadow_factor(v_world, Ng, L) : 1.0;
-        int localSlot = int(u.lightSpot2[i].z + 0.5) - 1;
-        if (localSlot >= 0) sh = min(sh, local_shadow(localSlot, v_world, Ng));
-        sh = mix(1.0, sh, u.lightSpot2[i].y);
-        if (i == contactLight) sh = min(sh, ssao.g);
-        // Um quarto da oclusão também na luz direta: sem isso, em cena escura
-        // (quase só luz direta) os cantos não escurecem.
-        vec3 radiance = u.lightColor[i].rgb * (NdotL * atten * sh * mix(1.0, ssao.r, 0.25));
-        colorD += diff * base_ * radiance;
-        if (thru > 0.0) colorD += diffuseColor / PI * u.lightColor[i].rgb * (thru * atten * sh);
-        colorS += (spec * base_ + ccLobe) * radiance;
     }
 
     // --- Ambiente --------------------------------------------------------------
@@ -446,39 +624,50 @@ void main() {
     if (has_tex(3)) ao = mix(1.0, texture(t_occlusion, uv_for(3)).r, u.mr.w);
     // 0.4.6: oclusão de tela (GTAO) — cantos, contatos e frestas escurecem a
     // luz ambiente por inteiro (na luz direta só um quarto, acima).
-    ao *= ssao.r;
-    vec3 R = reflect(-V, N);
-    float specAO = specular_occlusion(NdotV, ao, roughness);
-    vec3 diffAmb, specAmb, ccAmb = vec3(0.0);
-    if (u.envParams.y > 0.5) {
-        vec3 irradiance = texture(t_irradiance, env_dir(N)).rgb;
-        vec3 prefiltered = sample_prefilter(R, roughness);
-        // Split-sum com Fresnel dependente da rugosidade + multi-espalhamento.
-        vec3 Fr = max(vec3(1.0 - roughness), f0) - f0;
-        vec3 kS = f0 + Fr * pow(1.0 - NdotV, 5.0);
-        vec3 FssEss = kS * dfg.x + dfg.y * f90;
-        float Ems = 1.0 - Ess;
-        vec3 Favg = f0 + (1.0 - f0) / 21.0;
-        vec3 Fms = FssEss * Favg / (1.0 - Ems * Favg);
-        specAmb = prefiltered * FssEss * specAO + Fms * Ems * irradiance * ao;
-        diffAmb = irradiance * diffuseColor * (1.0 - FssEss - Fms * Ems) * ao;
-        if (cc > 0.0) {
+    ao = clamp(ao * ssao.r, 0.0, 1.0);
+    if (environmentEnabled) {
+        vec3 reflectionNormal = N;
+        float reflectionRoughness = roughness;
+        if (brushed) {
+            // Plane of the wider GGX lobe. Bending the lookup direction keeps
+            // directional reflections in a single filtered environment sample.
+            vec3 projectedView = V - finishT * dot(finishT, V);
+            float len2 = dot(projectedView, projectedView);
+            if (len2 > 1e-8) {
+                vec3 bent = projectedView * inversesqrt(len2);
+                reflectionNormal = normalize(mix(N, bent, anisotropy * roughness));
+            }
+            reflectionRoughness *= sqrt(anisotropicAspect);
+        }
+        vec3 R = reflect(-V, reflectionNormal);
+        // Um mapa de normal pode apontar o reflexo para dentro da própria malha.
+        float horizon = clamp(1.0 + dot(R, Ng), 0.0, 1.0);
+        float specAO = specular_occlusion(NdotV, ao, roughness) * horizon * horizon;
+        vec3 irradiance = ibl ? texture(t_irradiance, env_dir(N)).rgb : analytic_env(N, 1.0);
+        vec3 radiance = ibl ? sample_prefilter(R, reflectionRoughness) : analytic_env(R, reflectionRoughness);
+        vec2 brdf = max(ibl ? dfg : env_brdf_approx(NdotV, roughness), vec2(0.0));
+        // A LUT já integra o termo angular de Schlick. A reflectância do
+        // material entra pelos extremos F0 e F90, também no múltiplo espalhamento.
+        vec3 singleScatter = clamp(f0 * brdf.x + f90 * brdf.y, 0.0, 1.0);
+        float missingEnergy = clamp(1.0 - brdf.x - brdf.y, 0.0, 1.0);
+        vec3 avgFresnel = mix(f0, vec3(f90), 1.0 / 21.0);
+        vec3 bounce = missingEnergy * avgFresnel;
+        vec3 multiScatter = singleScatter * bounce / max(1.0 - bounce, vec3(1e-3));
+        multiScatter = min(multiScatter, 1.0 - singleScatter);
+        vec3 specAmb = radiance * singleScatter * specAO + irradiance * multiScatter * ao;
+        vec3 diffAmb = irradiance * diffuseColor * (1.0 - singleScatter - multiScatter) * ao;
+        vec3 ccAmb = vec3(0.0);
+        if (coated) {
             vec3 Rc = reflect(-V, Ng);
-            vec2 dfgc = texture(t_brdf, vec2(NcdotV, ccRough)).rg;
-            ccAmb = sample_prefilter(Rc, ccRough) * (cc * (0.04 * dfgc.x + dfgc.y)) * specAO;
+            vec2 brdfc = ibl ? texture(t_brdf, vec2(NcdotV, ccRough)).rg : env_brdf_approx(NcdotV, ccRough);
+            vec3 coatRadiance = ibl ? sample_prefilter(Rc, ccRough) : analytic_env(Rc, ccRough);
+            float coatOcclusion = specular_occlusion(NcdotV, ao, ccRough);
+            ccAmb = coatRadiance * (cc * max(0.04 * brdfc.x + brdfc.y, 0.0) * coatOcclusion);
         }
-    } else {
-        vec2 brdf = env_brdf_approx(NdotV, roughness);
-        specAmb = analytic_env(R, roughness) * (f0 * brdf.x + brdf.y * f90) * specAO;
-        diffAmb = analytic_env(N, 1.0) * diffuseColor * ao;
-        if (cc > 0.0) {
-            vec2 brdfc = env_brdf_approx(NcdotV, ccRough);
-            ccAmb = analytic_env(reflect(-V, Ng), ccRough) * (cc * (0.04 * brdfc.x + brdfc.y)) * specAO;
-        }
+        // O verniz reflete por cima e tira da base o que ele mesmo reflete.
+        colorD += diffAmb * (1.0 - ccFv) * u.envParams.x;
+        colorS += (specAmb * (1.0 - ccFv) + ccAmb) * u.envParams.x;
     }
-    // O verniz reflete por cima e tira da base o que ele mesmo reflete.
-    colorD += diffAmb * (1.0 - ccFv) * u.envParams.x;
-    colorS += (specAmb * (1.0 - ccFv) + ccAmb) * u.envParams.x;
     // 0.5.2: luz ambiente das camadas (a "Ambiente" do AE): ilumina o difuso por
     // igual, de todo lado, sem sombra e sem brilho especular; a oclusão escurece.
     // Sem luz ambiente é zero e nada muda.

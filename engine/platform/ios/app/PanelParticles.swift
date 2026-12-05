@@ -69,6 +69,14 @@ struct ParticlesPanel: View {
                     .onChange(of: model.status.modelRevision) { _ in load() }
                     .onChange(of: id) { _ in selected = nil; load() }
             } else {
+                if !values.isEmpty && tabbed {
+                    PanelIconTabs(tabs: [
+                        PanelIconTab(glyph: CupertinoGlyph.WandStars, label: AureaText.t("panel_presets"), id: "particles.tab.presets"),
+                        PanelIconTab(glyph: CupertinoGlyph.Sparkles, label: AureaText.t("particular_group_emitter"), id: "particles.tab.emitter"),
+                        PanelIconTab(glyph: CupertinoGlyph.ArrowDown, label: AureaText.t("particular_group_physics"), id: "particles.tab.physics"),
+                        PanelIconTab(glyph: CupertinoGlyph.Circle, label: AureaText.t("particular_group_particle"), id: "particles.tab.particle"),
+                    ], selected: shownTab, group: AureaText.t("panel_particulas")) { tab = $0; selected = nil }
+                }
                 panelBody
             }
         }
@@ -100,15 +108,6 @@ struct ParticlesPanel: View {
                     .padding(.init(top: 12, leading: 18, bottom: 24, trailing: 18))
                 }
                 .id(shownTab)
-                if tabbed {
-                    AureaColors.contentStrongLine.frame(width: 0.7)
-                    PanelIconTabs(tabs: [
-                        PanelIconTab(glyph: CupertinoGlyph.WandStars, label: AureaText.t("panel_presets"), id: "particles.tab.presets"),
-                        PanelIconTab(glyph: CupertinoGlyph.Sparkles, label: AureaText.t("particular_group_emitter"), id: "particles.tab.emitter"),
-                        PanelIconTab(glyph: CupertinoGlyph.ArrowDown, label: AureaText.t("particular_group_physics"), id: "particles.tab.physics"),
-                        PanelIconTab(glyph: CupertinoGlyph.Circle, label: AureaText.t("particular_group_particle"), id: "particles.tab.particle"),
-                    ], selected: shownTab, group: AureaText.t("panel_particulas")) { tab = $0; selected = nil }
-                }
             }
         }
         .onAppear(perform: load)

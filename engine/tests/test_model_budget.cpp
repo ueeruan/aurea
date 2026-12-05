@@ -542,6 +542,59 @@ AUREA_TEST(ModelBudget, EngineStoresTheQualityAndReopensOptimized) {
     std::remove(project.c_str());
 }
 
+AUREA_TEST(ModelBudget, ReopenRetriesWhenAnOriginalModelExceedsTheResidentBudget) {
+    const std::string path = write_heavy_gltf(tmp_dir() + "reopen-resident/", 400, 64, 64);
+    const std::string project = tmp_dir() + "reopen-resident.aurea";
+    EngineConfig config;
+    config.workerCount = 2;
+    config.memoryBudgetBytes = 256 * kMB;
+    config.disableAutosave = true;
+    const auto memory = phone(4, 1536);
+    AssetId asset;
+    u64 originalBytes = 0;
+    constexpr u32 triangles = 320'000;
+    {
+        Engine e;
+        AUREA_CHECK(e.initialize(config).ok());
+        AUREA_CHECK(e.new_project(320, 180, 30.0, "reopen model").ok());
+        ModelImport req;
+        req.path = path;
+        req.memory = memory;
+        const auto imported = e.import_model(req);
+        AUREA_CHECK(imported.ok());
+        if (!imported.ok()) return;
+        e.project()->for_each_asset([&](AssetId id, const Asset& stored) {
+            if (stored.kind == AssetKind::Model3D) asset = id;
+        });
+        const auto original = e.model_asset(asset.pack());
+        AUREA_CHECK(original != nullptr);
+        if (!original) return;
+        AUREA_CHECK_EQ(original->stats.triangles, triangles);
+        originalBytes = scene_asset_memory_bytes(*original);
+        AUREA_CHECK(e.save_project(project.c_str()).ok());
+    }
+    // The source still fits the device's import estimate, but the project's
+    // resident budget is smaller than the measured size of the original.
+    config.memoryBudgetBytes = 3 * (originalBytes - 1);
+    Engine reopened;
+    AUREA_CHECK(reopened.initialize(config).ok());
+    reopened.report_memory_headroom(memory.availableBytes, 0, false);
+    AUREA_CHECK(reopened.inspect_model(path, {}).fits[0]);
+    AUREA_CHECK(reopened.load_project(project.c_str()).ok());
+    AUREA_CHECK_EQ(reopened.last_load_missing_assets(), 0u);
+    const auto recovered = reopened.model_asset(asset.pack());
+    const auto* authored = reopened.project()->asset(asset);
+    AUREA_CHECK(recovered != nullptr && authored != nullptr);
+    if (recovered && authored) {
+        AUREA_CHECK(recovered->stats.triangles < triangles);
+        AUREA_CHECK(scene_asset_memory_bytes(*recovered) < originalBytes);
+        AUREA_CHECK_EQ(static_cast<u32>(authored->model.importQuality), static_cast<u32>(ModelQuality::Original));
+        AUREA_CHECK_EQ(authored->model.triangleCount, triangles);
+    }
+    reopened.shutdown();
+    std::remove(project.c_str());
+}
+
 AUREA_TEST(ModelBudget, Scene3DSectionRoundTripsAndOldProjectsStayOriginal) {
     auto created = Project::create_new(320, 180, 30.0, "q");
     AUREA_CHECK(created.ok());

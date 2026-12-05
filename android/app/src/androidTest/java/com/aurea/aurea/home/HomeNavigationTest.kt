@@ -7,17 +7,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aurea.aurea.effects.PLUGIN_HOME_TAB
 import com.aurea.aurea.state.EditorStore
+import com.aurea.aurea.ui.theme.AureaColors
+import com.aurea.aurea.ui.theme.AureaPalette
 import com.aurea.aurea.ui.theme.AureaTheme
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import org.junit.Assert.*
@@ -165,6 +175,101 @@ class HomeNavigationTest {
         compose.onNodeWithTag(firstChapter).assertIsDisplayed()
     }
 
+    @Test fun oldAureaThemeDisplaysOriginalColorsAndRestoresSelection() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        freshHome()
+        val preferences = context.getSharedPreferences("aurea.home", android.content.Context.MODE_PRIVATE)
+        val previousId = preferences.getString(HomeViewModel.KEY_THEME, null)
+        val previousPalette = compose.runOnUiThread { AureaColors.palette }
+        try {
+            preferences.edit().putString(HomeViewModel.KEY_THEME, AureaPalette.Amoled.id).commit()
+            compose.runOnUiThread { HomeViewModel.loadTheme(context) }
+            compose.setContent {
+                val store: EditorStore = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+                AureaTheme { HomeScreen(store) }
+            }
+            compose.onNodeWithTag("home.menu").performClick()
+            compose.waitUntil(3_000) { runCatching { compose.onNodeWithTag("home.drawer.title").assertIsDisplayed() }.isSuccess }
+            val oldAurea = hasContentDescription("Old Aurea")
+            compose.onNode(hasAnyAncestor(hasTestTag("home.drawer")) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).performScrollToNode(oldAurea)
+            val theme = compose.onNode(oldAurea)
+            theme.assertIsDisplayed().assertIsNotSelected().performClick().assertIsSelected()
+
+            val graphite = 0xFF12151A.toInt()
+            val lime = 0xFFB8FF3D.toInt()
+            val pixels = theme.captureToImage().toPixelMap()
+            var hasGraphite = false
+            var hasLime = false
+            for (y in 0 until pixels.height) {
+                for (x in 0 until pixels.width) {
+                    when (pixels[x, y].toArgb()) {
+                        graphite -> hasGraphite = true
+                        lime -> hasLime = true
+                    }
+                    if (hasGraphite && hasLime) break
+                }
+                if (hasGraphite && hasLime) break
+            }
+            assertTrue("The theme swatch must render both graphite and lime", hasGraphite && hasLime)
+            compose.runOnIdle {
+                assertEquals("old_aurea", preferences.getString(HomeViewModel.KEY_THEME, null))
+                AureaColors.palette = AureaPalette.Amoled
+                HomeViewModel.loadTheme(context)
+                assertEquals(lime, AureaColors.Accent.toArgb())
+                assertEquals(0xFF171C23.toInt(), AureaColors.EditorTopBar.toArgb())
+            }
+            theme.assertIsSelected()
+            val screenshot = instrumentation.uiAutomation.takeScreenshot()
+            try {
+                File(context.filesDir, "ui-old-aurea-theme.png").outputStream().use {
+                    assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            } finally { screenshot.recycle() }
+        } finally {
+            val edit = preferences.edit()
+            if (previousId == null) edit.remove(HomeViewModel.KEY_THEME) else edit.putString(HomeViewModel.KEY_THEME, previousId)
+            edit.commit()
+            compose.runOnUiThread { AureaColors.palette = previousPalette }
+        }
+    }
+
+    @Test fun returningToHomeClosesSettingsDrawerAndKeepsTheCurrentTab() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        freshHome()
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+        compose.setContent {
+            val store: EditorStore = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                AureaTheme { HomeScreen(store) }
+            }
+        }
+        compose.onNodeWithTag("home.projects").performClick()
+        compose.onNodeWithTag("home.drawer").assertDoesNotExist()
+        compose.onNodeWithTag("home.menu").performClick()
+        compose.onNodeWithTag("home.drawer").assertIsDisplayed()
+
+        compose.runOnIdle {
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        compose.onNodeWithTag("home.drawer").assertDoesNotExist()
+        compose.onNodeWithTag("home.projects").assertIsSelected()
+        compose.onNodeWithTag("home.topBar").performTouchInput {
+            swipe(Offset(width * .25f, center.y), Offset(width * .85f, center.y))
+        }
+        compose.onNodeWithTag("home.drawer.title").assertIsDisplayed()
+        compose.onNodeWithTag("home.drawer").performTouchInput {
+            swipe(Offset(width * .85f, height * .15f), Offset(width * .15f, height * .15f))
+        }
+        compose.onNodeWithTag("home.drawer").assertDoesNotExist()
+    }
+
     @Test fun oldReadMarkerShowsInstalledReleaseNotesAndDismissalStoresCurrentEdition() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -172,7 +277,7 @@ class HomeNavigationTest {
         val preferences = context.getSharedPreferences("aurea.releaseNotes", android.content.Context.MODE_PRIVATE)
         preferences.edit().putString("read", "0.0.5:2123-1").commit()
         compose.setContent { AureaTheme { ReleaseNotesEntry() } }
-        val version = "Aurea Beta ${com.aurea.aurea.BuildConfig.VERSION_NAME.removeSuffix("-uitest")} (${com.aurea.aurea.BuildConfig.VERSION_CODE})"
+        val version = "Aurea ${com.aurea.aurea.BuildConfig.VERSION_NAME.removeSuffix("-uitest")} (${com.aurea.aurea.BuildConfig.VERSION_CODE})"
         compose.onNodeWithText(version, substring = true).assertIsDisplayed()
         val screenshot = instrumentation.uiAutomation.takeScreenshot()
         try {

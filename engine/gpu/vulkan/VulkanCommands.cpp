@@ -567,11 +567,12 @@ void CommandListImpl::dispatch(u32 x, u32 y, u32 z) noexcept {
     if (!pipeline_->pipeline || !pipeline_->layout) return;
     // Grade vazia: nada a fazer (e há driver que não gosta de 0).
     if (!x || !y || !z) return;
-    if (x > backend_->maxDispatch_[0] || y > backend_->maxDispatch_[1] || z > backend_->maxDispatch_[2]) {
+    const auto& count = backend_->caps_.maxComputeWorkGroupCount;
+    if (x > count[0] || y > count[1] || z > count[2]) {
         static std::atomic<bool> logged{false};
         if (!logged.exchange(true))
             AUREA_LOG_ERROR("dispatch %ux%ux%u acima do limite do aparelho (%ux%ux%u): passe ignorado", x, y, z,
-                            backend_->maxDispatch_[0], backend_->maxDispatch_[1], backend_->maxDispatch_[2]);
+                            count[0], count[1], count[2]);
         return;
     }
     if (dirty_ && !flush_descriptors()) return;
@@ -594,6 +595,41 @@ void CommandListImpl::dispatch(u32 x, u32 y, u32 z) noexcept {
         if (provenDispatch_.size() >= 64) provenDispatch_.erase(provenDispatch_.begin());
         provenDispatch_.push_back(handle);
     }
+}
+
+void CommandListImpl::storage_barrier() noexcept {
+    if (!cmd_ || inRenderPass_) return;
+    constexpr auto stages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                            VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
+    VkMemoryBarrier memory{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    memory.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+    memory.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT |
+                           VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+    backend_->device_dispatch().vkCmdPipelineBarrier(cmd_, stages, stages, 0,
+                         1, &memory, 0, nullptr, 0, nullptr);
+}
+
+Status CommandListImpl::copy_buffer(BufferHandle src, BufferHandle dst, u64 bytes) noexcept {
+    if (!cmd_ || inRenderPass_) return Errc::InvalidState;
+    const Buffer* from = backend_->buffer(src.id);
+    const Buffer* to = backend_->buffer(dst.id);
+    if (!from || !to || src.id == dst.id || !bytes || bytes % 4 ||
+        bytes > from->desc.bytes || bytes > to->desc.bytes ||
+        !has_flag(from->desc.usage, BufferUsage::TransferSrc) ||
+        !has_flag(to->desc.usage, BufferUsage::TransferDst)) return Errc::InvalidArgument;
+
+    storage_barrier();
+    const VkBufferCopy copy{0, 0, bytes};
+    backend_->device_dispatch().vkCmdCopyBuffer(cmd_, from->buffer, to->buffer, 1, &copy);
+    if (to->desc.access == MemoryAccess::Readback) {
+        VkMemoryBarrier visible{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        visible.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        visible.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+        backend_->device_dispatch().vkCmdPipelineBarrier(cmd_, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &visible, 0, nullptr, 0, nullptr);
+    }
+    storage_barrier();
+    return OkStatus;
 }
 
 void CommandListImpl::copy_texture(TextureHandle src, TextureHandle dst) noexcept {

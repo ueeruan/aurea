@@ -1109,6 +1109,12 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             9: FxParamHuman(label: "fx_semente", decimals: 0),
             10: FxParamHuman(label: "fx_mistura", decimals: 0),
         ])),
+    ("aurea.glitch.aurea_mosh", FxEffectHuman(
+        keywords: "motion mosh datamosh video feedback fluxo movimento rastro distorcao rgb",
+        principal: [6, 0, 1, 7, 8])),
+    ("aurea.stylize.pixel_galatic", FxEffectHuman(
+        keywords: "pixel galactic glitch feedback mosaic pixel blocos mosaico deriva rastro rgb",
+        principal: [0, 1, 2, 4, 17])),
     ("aurea.glitch.datamosh", FxEffectHuman(
         name: "fx_name_datamosh",
         keywords: "datamosh data mosh glitch compressao codec blocos macrobloco arrastar derreter i-frame p-frame pixel bleed",
@@ -2352,6 +2358,7 @@ func fxEffectCategoryLabel(_ category: String) -> String {
     case "utilitario": return AureaText.t("cat_utility")
     case "controles de expressao": return AureaText.t("cat_expr")
     case "pattern": return AureaText.t("cat_pattern")
+    case "repetir", "repeat": return AureaText.t("fxui_group_repeat")
     case "audio": return AureaText.t("cat_audio")
     // Ferramentas que viraram efeito: categoria em pt fixa (como no Android).
     case "texto": return AureaText.t("panel_texto")
@@ -2510,6 +2517,11 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.crt_emulator", "fx_desc_stylize_crt_emulator", FxAllTargets, "crt tv tubo retro varredura fosforo")
     put("aurea.glitch.dissolve_shake", "fx_desc_glitch_dissolve_shake", FxAllTargets, "tremor dissolver fragmentos quebrar")
     put("aurea.glitch.datamosh", "fx_desc_glitch_datamosh", FxAllTargets, "datamosh compressao blocos arrastar derreter codec")
+    let temporalGlitchTargets: [FxTarget] = [.video, .preComposicao, .ajuste]
+    put("aurea.glitch.aurea_mosh", "fx_desc_aurea_mosh", temporalGlitchTargets,
+        "motion mosh datamosh video feedback fluxo movimento rastro distorcao rgb")
+    put("aurea.stylize.pixel_galatic", "fx_desc_pixel_galatic", temporalGlitchTargets,
+        "pixel galactic glitch feedback mosaic pixel blocos mosaico deriva rastro rgb")
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", "fx045g_desc_hyper_glitch", FxAllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao")
     put("aurea.glitch.block_glitch", "fx045g_desc_block_glitch", FxAllTargets, "block glitch blocos davinci resolve canais trocados")

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_crt_emulator">CRT 模拟器</string>
+    <string name="fx_desc_stylize_crt_emulator">电视机上的图像:弯曲屏幕、扫描线、RGB磷蒙版、混杂的颜色、开花、闪烁和滚动棒。</string>
+    <string name="fx_name_dissolve_shake">溶解摇动</string>
+    <string name="fx_desc_glitch_dissolve_shake">层层颤抖,破碎成噪音碎片,飞走和消逝——它本身就具有动画性,没有关键帧。</string>
+    <string name="fx_name_displacement_map">流离失所地图</string>
+    <string name="fx_desc_distort_displacement_map">以另一层(地图)的值移动像素:按轴选择频道和最大偏移。没有一层,它用图象本身。</string>
+    <string name="fx3_curvatura">曲线</string>
+    <string name="fx3_linhas_intensidade">扫描线强度</string>
+    <string name="fx3_linhas_densidade">扫描线密度</string>
+    <string name="fx3_mascara">磷光遮罩</string>
+    <string name="fx3_mascara_intensidade">蒙版强度</string>
+    <string name="fx3_mascara_tamanho">遮罩大小</string>
+    <string name="fx3_convergencia">趋同</string>
+    <string name="fx3_brilho_bloom">闪耀</string>
+    <string name="fx3_raio_brilho">闪光半径</string>
+    <string name="fx3_cintilacao">闪烁器</string>
+    <string name="fx3_faixa_rolando">滚动栏</string>
+    <string name="fx3_velocidade_faixa">条形速度</string>
+    <string name="fx3_brilho_geral">亮度</string>
+    <string name="fx3o_grade_abertura">孔隙烧烤</string>
+    <string name="fx3o_mascara_sombra">阴影蒙版</string>
+    <string name="fx3o_fenda">槽面罩</string>
+    <string name="fx3_dissolucao">溶解</string>
+    <string name="fx3_tamanho_fragmento">碎片大小</string>
+    <string name="fx3_transparencia_fragmentos">零散透明</string>
+    <string name="fx3_velocidade_evolucao">进化速度</string>
+    <string name="fx3_eixos">轴</string>
+    <string name="fx3_camada_mapa">地图层</string>
+    <string name="fx3_canal_horizontal">水平频道</string>
+    <string name="fx3_canal_vertical">垂直通道</string>
+    <string name="fx3o_desligado">关闭</string>
+    <string name="fx3_desloc_h_max">最大水平移位</string>
+    <string name="fx3_desloc_v_max">最大垂直移位</string>
+    <string name="fx3_comportamento_mapa">地图行为</string>
+    <string name="fx3o_centralizar">居中映射</string>
+    <string name="fx3o_esticar">伸展到适配</string>
+    <string name="fx3o_repetir">平铺地图</string>
+    <string name="fx3o_repetir_pixels">重复边缘像素</string>
+    <string name="fx3o_envolver">环绕</string>
+    <string name="fx3_expandir_saida">扩展输出</string>
+</resources>

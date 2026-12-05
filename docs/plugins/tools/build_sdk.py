@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monta o ZIP offline do Guia de Plugins 3.1 a partir da documentação e dos exemplos."""
+"""Monta o ZIP offline do Guia de Plugins a partir da documentação e dos exemplos."""
 
 import argparse
 import io
@@ -13,8 +13,8 @@ from pack_plugin import Invalid, check
 
 
 DOCS = ("Pluginv3.1.md", "README.en.md", "PLUGIN-V3.md", "PLUGIN-V3.en.md", "AUDIO_DSP.md")
-EXAMPLE_EXTENSIONS = {".frag", ".fs", ".js", ".json", ".png", ".wav"}
-TEXT_EXTENSIONS = {".md", ".py", ".frag", ".fs", ".js", ".json"}
+EXAMPLE_EXTENSIONS = {".comp", ".frag", ".fs", ".js", ".json", ".png", ".wav"}
+TEXT_EXTENSIONS = {".md", ".py", ".comp", ".frag", ".fs", ".js", ".json"}
 
 
 def file_bytes(path):

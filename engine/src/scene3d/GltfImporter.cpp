@@ -1082,6 +1082,8 @@ ImportResult finalize_asset(std::unique_ptr<SceneAsset> asset, const ImportOptio
     // triângulos, erro relativo até 2 % do tamanho. Cada nível só entra se
     // de fato encolheu (malha já enxuta não ganha nível inútil).
     if (options.generateLods) {
+        const u32 simplifyOptions = A.shapeParts ? meshopt_SimplifyLockBorder : 0u;
+        const f32 maxError = A.shapeParts ? 0.008f : 0.02f;
         for (Mesh& mesh : A.meshes) {
             for (Primitive& p : mesh.primitives) {
                 p.lods.clear();
@@ -1093,7 +1095,7 @@ ImportResult finalize_asset(std::unique_ptr<SceneAsset> asset, const ImportOptio
                     f32 err = 0.0f;
                     const usize n = meshopt_simplify(out.data(), p.indices.data(), p.indices.size(),
                                                      &p.positions[0].x, p.positions.size(), sizeof(Vec3),
-                                                     target, 0.02f, 0, &err);
+                                                     target, maxError, simplifyOptions, &err);
                     if (n < 3 || n > prev * 8 / 10) break;
                     out.resize(n);
                     prev = n;
@@ -1177,6 +1179,18 @@ ImportResult finalize_asset(std::unique_ptr<SceneAsset> asset, const ImportOptio
 /// Otimização, níveis de detalhe, caixa e estatísticas para uma cena montada
 /// em código (texto 3D): o mesmo acabamento de um arquivo importado.
 ImportResult finalize_scene_asset(std::unique_ptr<SceneAsset> asset, const ImportOptions& options) {
+    for (auto& mesh : asset->meshes) {
+        for (auto& primitive : mesh.primitives) {
+            const i32 index = primitive.material;
+            if (index < 0 || static_cast<usize>(index) >= asset->materials.size() || !primitive.tangents.empty()) continue;
+            const auto& normal = asset->materials[index].normalTex;
+            if (!normal.valid()) continue;
+            const auto& uv = normal.texCoord == 1 ? primitive.uv1 : primitive.uv0;
+            if (uv.size() == primitive.positions.size() && primitive.normals.size() == uv.size()) {
+                generate_tangents(primitive, uv);
+            }
+        }
+    }
     return finalize_asset(std::move(asset), options, nullptr, 0);
 }
 

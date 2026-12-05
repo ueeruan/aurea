@@ -97,7 +97,7 @@ func captionEdit(_ model: AureaModel, layer: Int64, op: String, ids: [Int64], fi
     var value = fields; value["op"] = op; value["ids"] = ids
     guard let data = try? JSONSerialization.data(withJSONObject: value), let command = String(data: data, encoding: .utf8) else { return false }
     guard model.engine.editCaptionTrack(layer, command: command) else { return false }
-    model.refreshModel(force: true)
+    model.captionsChanged()
     return true
 }
 

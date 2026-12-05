@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_privacy_policy">隐私政策</string>
+    <string name="settings_privacy_policy_note">了解 Aurea 收集的数据及如何删除账户</string>
+</resources>

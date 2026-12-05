@@ -109,7 +109,9 @@ internal fun HumanRow(
             onStart, { if (currentOwner()) onValue(it) }, onEnd, onTapValue = {
                 env.openKeypad(KeypadRequest(label, value, unit, min, max, decimals) { if (currentOwner()) onCommit(it.coerceIn(min, max)) })
             }, modifier = Modifier.weight(1f), keyframe = keyframe,
-            onExpression = if (default != null) ({ menu = true }) else null)
+            onExpression = if (default != null) ({ menu = true }) else null,
+            // Ímã: o zero e o padrão da linha (par do `reset` da NativePanelRuler do iOS).
+            snaps = com.aurea.aurea.ui.ds.ParamRowMath.snapPoints(default ?: 0f))
         if (onKeyframe != null) {
             val action = stringResource(if (keyframe == KeyframeLook.KeyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui)
             Box(Modifier.size(44.dp, 52.dp).testTag(keyTag).semantics { contentDescription = "$action · $label" }.tocavel(onClick = onKeyframe), contentAlignment = Alignment.Center) {
@@ -143,9 +145,9 @@ internal fun ResetButton(visible: Boolean, onClick: () -> Unit) {
 
 /** Linha "rótulo · interruptor", 48 dp. */
 @Composable
-internal fun ToggleLine(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleLine(label: String, on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).tocavel(shrink = 1f) { onChange(!on) },
+        modifier.fillMaxWidth().height(48.dp).tocavel(shrink = 1f) { onChange(!on) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.W600)))

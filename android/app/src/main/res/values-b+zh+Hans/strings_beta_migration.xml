@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="beta_migration_title">从 Aurea Beta 移动</string>
+    <string name="beta_migration_notice">您有一个一次性的、 10分钟的窗口, 用于编辑和保存此设备上的工程。关闭应用程序时, 定时器会按下按钮并运行。</string>
+    <string name="beta_migration_start">10分钟开始</string>
+    <string name="beta_migration_expired">编辑窗口已经关闭。您仍然可以支持这个设备上的所有项目。</string>
+    <string name="beta_migration_time_left">编辑剩余时间 = %1$s</string>
+    <string name="beta_migration_open_store">打开官方商店</string>
+    <string name="beta_migration_restore_hint">保存备份, 然后在正式 Aurea 应用程序中打开设置“ 工程 ” 恢复工程备份。</string>
+    <string name="beta_migration_start_failed">计时器无法启动。再试一次,否则会支持你的计划</string>
+</resources>

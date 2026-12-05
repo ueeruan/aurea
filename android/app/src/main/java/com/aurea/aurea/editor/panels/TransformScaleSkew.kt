@@ -49,6 +49,7 @@ import com.aurea.aurea.engine.AureaEngine
 import com.aurea.aurea.engine.TrackProperty
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.ds.KeypadRequest
+import com.aurea.aurea.ui.ds.ParamRowMath
 import com.aurea.aurea.ui.ds.TickRuler
 import com.aurea.aurea.ui.ds.numeroPtBr
 import com.aurea.aurea.ui.ds.valueDrag
@@ -95,6 +96,8 @@ internal fun MarkedRuler(
     zeroLine: Boolean = false,
     enabled: Boolean = true,
     state: String? = null,
+    /** Ímã da régua (zero e o padrão do parâmetro, ver [valueDrag]). */
+    snaps: FloatArray = ParamRowMath.DEFAULT_SNAPS,
 ) {
     Box(
         modifier
@@ -112,9 +115,10 @@ internal fun MarkedRuler(
                 onStart = onStart,
                 onValue = onValue,
                 onEnd = onEnd,
+                snaps = snaps,
             ),
     ) {
-        TickRuler(value = value, unitsPerDp = unitsPerDp, active = active, modifier = Modifier.matchParentSize())
+        TickRuler(value = value, unitsPerDp = unitsPerDp, active = active, modifier = Modifier.matchParentSize(), min = min, max = max)
         if (marks.isNotEmpty() || zeroLine) {
             Canvas(Modifier.matchParentSize()) {
                 val v = value().let { if (it.isFinite()) it else 0f }
@@ -231,6 +235,10 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
     val from = remember(d.id) { FloatArray(3) }
     val unitsPerDp = if (inPx) max(baseW, baseH) * 0.005f else 0.5f
     val tolerance = 6f * unitsPerDp
+    // Ímã (05/12/2026, testadora: "snap ... at the 0 value, right before it goes negative"):
+    // o zero e o tamanho original (escala 100 %) grudam com um toque de vibração.
+    val detentW = remember(inPx, baseW) { ParamRowMath.snapPoints(shownW(1f)) }
+    val detentH = remember(inPx, baseH) { ParamRowMath.snapPoints(shownH(1f)) }
 
     // Trocar o cadeado: as réguas "assentam" (escala Y 1,1 → 1,0 em 120 ms).
     val settle = remember { Animatable(1f) }
@@ -306,6 +314,7 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
                     state = "${numeroPtBr(if (leadH) shownH(sy) else shownW(sx), 1)} $unit",
                     enabled = enabled,
                     marks = if (leadH) marksH else marksW,
+                    snaps = if (leadH) detentH else detentW,
                     onStart = {
                         current().copyInto(from)
                         refreshMarks()
@@ -327,6 +336,7 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
                     state = "${numeroPtBr(shownW(sx), 1)} $unit",
                     enabled = enabled,
                     marks = marksW,
+                    snaps = detentW,
                     onStart = {
                         current().copyInto(from)
                         refreshMarks()
@@ -348,6 +358,7 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
                     state = "${numeroPtBr(shownH(sy), 1)} $unit",
                     enabled = enabled,
                     marks = marksH,
+                    snaps = detentH,
                     onStart = {
                         current().copyInto(from)
                         refreshMarks()

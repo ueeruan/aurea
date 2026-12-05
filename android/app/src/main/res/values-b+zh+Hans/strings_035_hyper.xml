@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hyper035_path_unavailable">这些设置无法使用</string>
+    <string name="hyper035_risk_warning">在较弱的手机上,这条路可能运行非常缓慢或关闭应用程序。自己冒着生命危险使用</string>
+    <string name="hyper035_time_unknown">此设备上未知的时间</string>
+</resources>

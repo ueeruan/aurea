@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cap025_lang_auto">自动检测</string>
+    <string name="cap025_quality">转写质量</string>
+    <string name="cap025_quality_fast">快速</string>
+    <string name="cap025_quality_balanced">均衡</string>
+    <string name="cap025_quality_accurate">高准确度</string>
+    <string name="cap025_quality_fast_hint">轻量模型转写更快，但漏词可能更多。</string>
+    <string name="cap025_quality_balanced_hint">兼顾处理速度和准确度。</string>
+    <string name="cap025_quality_accurate_hint">较大的模型能识别更多词语和人名，但处理时间更长。</string>
+    <string name="cap025_quality_unavailable">设备当前可用内存不足，无法使用此质量。</string>
+    <string name="cap025_quality_ready">模型已下载，可以离线使用。</string>
+    <string name="cap025_quality_needs_download">首次使用需下载 %1$d MB，之后可离线使用。</string>
+    <string name="cap025_quality_fallback">当前可用内存较少，已切换到 %1$s 质量。</string>
+</resources>

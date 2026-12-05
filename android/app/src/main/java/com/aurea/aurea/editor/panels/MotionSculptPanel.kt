@@ -45,6 +45,7 @@ import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
+import com.aurea.aurea.ui.theme.LayerType
 import com.aurea.aurea.ui.theme.tocavel
 
 /**
@@ -59,9 +60,15 @@ internal fun MotionSculptPanel(env: PanelEnv) {
     val store = env.store
     val layer = store.primary
     // Abrir o painel abre a sessão na camada escolhida; trocar de camada recomeça.
-    LaunchedEffect(layer) {
+    val inlineCamera = store.groupInnerSelection != null && store.detail?.kind == LayerType.Camera.kind
+    LaunchedEffect(layer, inlineCamera) {
         val current = store.sculpt
         if (layer == null) { env.onClose(); return@LaunchedEffect }
+        if (inlineCamera) {
+            if (current != null) store.sculptDone()
+            env.onClose()
+            return@LaunchedEffect
+        }
         if (current == null || current.layer != layer) {
             if (current != null) store.sculptDone()
             if (!store.sculptOpen(layer)) env.onClose()
@@ -124,7 +131,15 @@ private const val TAB_PART = "sculpt.trecho"
 
 @Composable
 private fun RecordFace(env: PanelEnv, store: EditorStore, s: EditorStore.SculptState) {
-    KitHint(stringResource(R.string.sculpt_intro))
+    KitHint(stringResource(when {
+        s.spatialCamera -> R.string.camera_sculpt_scene_hint
+        s.camera -> R.string.camera_sculpt_hint
+        else -> R.string.sculpt_intro
+    }))
+    if (s.camera && !s.hasTake) {
+        CameraTargetRow(store, s.layer)
+        CameraOrbitRange(env, s)
+    }
     ToggleLine(stringResource(R.string.sculpt_free), s.free) { store.sculptSetFree(it) }
     if (s.free) KitHint(stringResource(R.string.sculpt_free_hint))
     else HumanRow(env, stringResource(R.string.sculpt_duration), s.seconds, 0.1f, 0.2f, 60f, "s", 1, 1.5f,
@@ -183,7 +198,11 @@ private fun RecordingFace(s: EditorStore.SculptState) {
         )
     }
     Spacer(Modifier.height(8.dp))
-    KitHint(stringResource(if (recording) R.string.sculpt_release_hint else R.string.sculpt_drag_hint))
+    KitHint(stringResource(when {
+        recording -> R.string.sculpt_release_hint
+        s.spatialCamera -> R.string.camera_sculpt_scene_hint
+        else -> R.string.sculpt_drag_hint
+    }))
     if (!recording) {
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -212,8 +231,12 @@ private fun AdjustFace(env: PanelEnv, store: EditorStore, s: EditorStore.SculptS
         onSelect = { if (s.speed != it) { s.speed = it; store.sculptAdjust() } },
         modifier = Modifier.testTag("sculpt.velocidade"),
     )
-    ToggleLine(stringResource(R.string.sculpt_follow), s.follow) { s.follow = it; store.sculptAdjust() }
-    KitHint(stringResource(R.string.sculpt_follow_hint))
+    if (s.camera) {
+        CameraOrbitRange(env, s)
+    } else {
+        ToggleLine(stringResource(R.string.sculpt_follow), s.follow) { s.follow = it; store.sculptAdjust() }
+        KitHint(stringResource(R.string.sculpt_follow_hint))
+    }
     Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         SculptTile(stringResource(R.string.sculpt_play), CupertinoGlyph.PlayFill, tag = "sculpt.ver.ajuste") { store.sculptPlay() }
@@ -251,6 +274,14 @@ private fun SculptPercent(env: PanelEnv, label: String, value: Float, default: F
     HumanRow(env, label, value * 100f, 1f, 0f, 100f, "%", 0, default,
         onStart = {}, onValue = { set(it / 100f) }, onEnd = { env.store.sculptAdjust() },
         onCommit = { set(it / 100f); env.store.sculptAdjust() }, keyTag = tag)
+}
+
+@Composable
+private fun CameraOrbitRange(env: PanelEnv, s: EditorStore.SculptState) {
+    SculptPercent(env, stringResource(R.string.camera_sculpt_depth), s.orbitRange, 50f, "camera.sculpt.orbitRange") {
+        s.orbitRange = it
+    }
+    KitHint(stringResource(R.string.camera_sculpt_depth_hint))
 }
 
 /** O bloco de ação dos painéis do Aurea (ícone + nome, 60 dp; [accent] = a ação principal). */

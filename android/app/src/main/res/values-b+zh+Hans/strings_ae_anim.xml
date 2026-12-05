@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ae_anim_source_text">源文本</string>
+    <string name="ae_anim_source_key_add">关键帧文字在此</string>
+    <string name="ae_anim_source_key_remove">在此删除文本关键帧</string>
+    <string name="ae_anim_source_key_count">%1$d 关键帧</string>
+    <string name="ae_anim_auto_orient">自动东方</string>
+    <string name="ae_anim_auto_orient_off">关闭</string>
+    <string name="ae_anim_auto_orient_path">继续前进</string>
+    <string name="ae_anim_auto_orient_camera">转向相机</string>
+    <string name="ae_anim_two_node">两节相机</string>
+    <string name="ae_anim_two_node_hint">相机瞄准感兴趣的位置; 旋转在顶部</string>
+    <string name="ae_anim_poi">利害关系点</string>
+    <string name="ae_anim_poi_axis">利害关系点 %1$s</string>
+    <string name="ae_anim_poi_key_add">关键帧利益点</string>
+    <string name="ae_anim_poi_key_remove">删除利益点关键帧</string>
+    <string name="ae_anim_char_offset">字符偏移</string>
+    <string name="ae_anim_skew_axis">扭曲轴</string>
+    <string name="ae_anim_char_value">字符值</string>
+    <string name="ae_anim_line_anchor">线锚</string>
+    <string name="ae_anim_tracking_type">跟踪类型</string>
+    <string name="ae_anim_tracking_both">前后</string>
+    <string name="ae_anim_tracking_before">先前</string>
+    <string name="ae_anim_tracking_after">过了</string>
+    <string name="ae_anim_char_range">字符范围</string>
+    <string name="ae_anim_char_range_case">案件和数字</string>
+    <string name="ae_anim_char_range_unicode">完整 Unicode</string>
+    <string name="ae_anim_fill_opacity">填充不透明</string>
+    <string name="ae_anim_stroke_hsb">潮湿、饱和和亮度</string>
+    <string name="ae_anim_stroke_opacity">移动不透明</string>
+    <string name="ae_anim_more_options">更多选项</string>
+    <string name="ae_anim_fill_stroke">填充和中风</string>
+    <string name="ae_anim_fill_stroke_char">每个字符</string>
+    <string name="ae_anim_fill_stroke_fills">顶部填充</string>
+    <string name="ae_anim_fill_stroke_strokes">顶部的划线</string>
+    <string name="expr_snip_bounce">弹跳(内皮)</string>
+    <string name="expr_snip_bounce_drop">爆炸(重力)</string>
+    <string name="ae_anim_char_align">字符对齐</string>
+    <string name="ae_anim_char_align_left">左边或上方</string>
+    <string name="ae_anim_char_align_center">居中</string>
+    <string name="ae_anim_char_align_right">右边或下方</string>
+    <string name="ae_anim_char_align_kerning">调整括号</string>
+    <string name="ae_anim_inter_char_blend">字符间混合</string>
+    <string name="ae_anim_sweep">扫描</string>
+    <string name="ae_anim_sweep_hint">横穿文字的窗口:每个单位会随着重叠而淡出</string>
+</resources>

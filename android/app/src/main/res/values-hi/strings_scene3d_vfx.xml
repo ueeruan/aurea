@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene3d_vfx">3D विज़ुअल इफ़ेक्ट</string>
+    <string name="scene3d_vfx_contact_strength">संपर्क की छाया</string>
+    <string name="scene3d_vfx_contact_hint">जब दिशात्मक रोशनी छाया डालती है, तब सतहों के संपर्क की छाया गहरी होती है।</string>
+    <string name="scene3d_vfx_fog_height">ऊँचाई के अनुसार धुंध</string>
+    <string name="scene3d_vfx_fog_thickness">धुंध कम होने की ऊँचाई</string>
+    <string name="scene3d_vfx_fog_base">आधार की ऊँचाई</string>
+    <string name="scene3d_vfx_fog_base_hint">कंपोज़िशन के केंद्र के लिए 0 m इस्तेमाल करें।</string>
+    <string name="scene3d_vfx_particles">पार्टिकल</string>
+    <string name="scene3d_vfx_snow">बारीक बर्फ़</string>
+    <string name="scene3d_vfx_surface_spray">सतह का स्प्रे</string>
+    <string name="scene3d_vfx_spray_hint">स्प्रे एमिटर को संपर्क बिंदु पर रखें या ऑब्जेक्ट से लिंक करें।</string>
+</resources>

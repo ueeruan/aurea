@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -12,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.aurea.aurea.R
+import com.aurea.aurea.ui.i18n.AppLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -22,6 +24,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.time.Instant
+import java.util.Locale
 
 internal data class LiveNotice(
     val id: String, val text: String, val level: String,
@@ -33,7 +36,9 @@ internal class LiveNotices(context: Context) {
     private val prefs = context.getSharedPreferences("aurea.avisos", Context.MODE_PRIVATE)
     private val dismissed = prefs.getStringSet("dismissed", emptySet()).orEmpty().toMutableSet()
     private val seen = prefs.getStringSet("popupSeen", emptySet()).orEmpty().toMutableSet()
-    private var cached = parse(prefs.getString("cache", "[]") ?: "[]")
+    private var cached = prefs.getString("cache", "[]") ?: "[]"
+    private var languageTag = (AppLanguage.override(context, context.resources.configuration)
+        ?: context.resources.configuration).locales[0].toLanguageTag()
     private var lastFetch = 0L
     var visible by mutableStateOf<List<LiveNotice>>(emptyList())
         private set
@@ -41,9 +46,15 @@ internal class LiveNotices(context: Context) {
 
     init { expire() }
 
+    fun useLanguage(tag: String) {
+        if (languageTag == tag) return
+        languageTag = tag
+        expire()
+    }
+
     fun expire() {
         val now = Instant.now()
-        visible = cached.filter { it.id !in dismissed && (it.expires == null || now.isBefore(it.expires)) }
+        visible = parse(cached, languageTag).filter { it.id !in dismissed && (it.expires == null || now.isBefore(it.expires)) }
     }
 
     fun dismiss(id: String) {
@@ -93,29 +104,65 @@ internal class LiveNotices(context: Context) {
             catch (_: Exception) { null }
             finally { connection?.disconnect() }
         } ?: return
-        cached = parse(json)
+        cached = json
         prefs.edit().putString("cache", json).apply()
         expire()
     }
 
     companion object {
         const val ENDPOINT = "https://mural-do-aurea.aureaapp.workers.dev/aviso"
-        internal fun parse(json: String): List<LiveNotice> = try {
+        internal fun parse(json: String, languageTag: String): List<LiveNotice> = try {
             val array = JSONArray(json)
             (0 until minOf(array.length(), 3)).mapNotNull { index ->
                 val item = array.optJSONObject(index) ?: return@mapNotNull null
                 val id = item.optString("id").trim()
-                val text = item.optString("texto").trim()
-                if (id.isEmpty() || text.isEmpty()) return@mapNotNull null
+                if (id.isEmpty()) return@mapNotNull null
+                val level = item.optString("nivel", "info")
+                val popup = item.optBoolean("popup")
+                val text = localizedText(item, languageTag, preserveOriginal = popup || level == "problema")
+                    ?: return@mapNotNull null
                 val link = item.optString("link").takeIf {
                     runCatching { URI(it).let { uri -> uri.scheme in listOf("https", "http") && !uri.host.isNullOrBlank() } }.getOrDefault(false)
                 }
                 val expiry = item.optString("ate").takeIf { it.isNotBlank() && it != "null" }
                 val expires = expiry?.let { runCatching { Instant.parse(it) }.getOrNull() }
                 if (expiry != null && expires == null) return@mapNotNull null
-                LiveNotice(id, text, item.optString("nivel", "info"), link, expires, item.optBoolean("popup"))
+                LiveNotice(id, text, level, link, expires, popup)
             }
         } catch (_: Exception) { emptyList() }
+
+        private fun localizedText(item: JSONObject, languageTag: String, preserveOriginal: Boolean): String? {
+            val original = (item.opt("texto") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            val translations = sortedMapOf<String, String>()
+            if (original != null) {
+                val source = (item.opt("idioma") as? String)?.takeIf { it.isNotBlank() } ?: "pt-BR"
+                translations[normalizedTag(source)] = original
+            }
+            item.optJSONObject("traducoes")?.let { entries ->
+                entries.keys().asSequence().sorted().forEach { key ->
+                    val value = (entries.opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                    if (value != null) translations[normalizedTag(key)] = value
+                }
+            }
+            fun textFor(tag: String): String? {
+                val normalized = normalizedTag(tag)
+                val primary = normalized.substringBefore('-')
+                if (primary == "zh" && AppLanguage.usesSimplifiedChinese(Locale.forLanguageTag(normalized))) {
+                    return translations[normalized] ?: translations["zh-hans"] ?: translations["zh-cn"]
+                        ?: translations["zh"] ?: translations.entries.firstOrNull {
+                            AppLanguage.usesSimplifiedChinese(Locale.forLanguageTag(it.key))
+                        }?.value
+                }
+                return translations[normalized] ?: translations[primary]
+                    ?: translations.entries.firstOrNull { it.key.startsWith("$primary-") }?.value
+            }
+            return textFor(languageTag) ?: textFor("en") ?: original?.takeIf { preserveOriginal }
+        }
+
+        private fun normalizedTag(tag: String): String {
+            val normalized = tag.trim().replace('_', '-').lowercase(Locale.ROOT)
+            return if (normalized == "in" || normalized.startsWith("in-")) "id${normalized.drop(2)}" else normalized
+        }
     }
 }
 
@@ -125,6 +172,8 @@ private fun Set<String>.takeLastSet(limit: Int) = toList().takeLast(limit).toSet
 internal fun LiveNoticeBanners(service: LiveNotices, banners: Boolean = true) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val uriHandler = LocalUriHandler.current
+    val languageTag = LocalConfiguration.current.locales[0].toLanguageTag()
+    LaunchedEffect(service, languageTag) { service.useLanguage(languageTag) }
     LaunchedEffect(service, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) { service.refreshIfDue(); delay(60_000) }

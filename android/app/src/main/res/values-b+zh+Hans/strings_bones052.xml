@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bone_attach_title">附加在骨头上</string>
+    <string name="bone_attach_hint">该层沿着所选骨头的位置和旋转,在预览和导出中。</string>
+    <string name="bone_attach_menu_hint">跟着手、头或三维模型的骨头</string>
+    <string name="bone_attach_current">已附加到：%1$s</string>
+    <string name="bone_attach_no_rig">没有在这种组合中操作的 3D 模型。</string>
+    <string name="bone_attach_release">骨头释放</string>
+    <string name="bone_attach_done">%1$s的图层</string>
+    <string name="bone_attach_released">骨骼释放的层</string>
+    <string name="bone_attach_failed">无法将层连接到骨骼上</string>
+    <string name="scene052_floor_wet">湿地板</string>
+    <string name="scene052_puddle_size">条纹大小</string>
+</resources>

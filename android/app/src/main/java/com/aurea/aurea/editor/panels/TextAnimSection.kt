@@ -65,6 +65,7 @@ import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.LayerType
 import com.aurea.aurea.ui.theme.tocavel
+import kotlin.math.roundToInt
 
 /** 0.5.0: presets no modelo do Motion (mesma ordem de `build_motion_text_preset`). */
 private val TextPresets = listOf(
@@ -131,11 +132,13 @@ private const val SEL_SHAPE = 5
 private const val SEL_RANDOM = 6
 private const val SEL_SEED = 7
 private const val SEL_LOCK = 8
+private const val TYPE_LEGACY_RANGE = 0
 private const val TYPE_RANGE = 2
 private const val TYPE_EXPRESSION = 3
 /** A janela do Transformar texto do Motion (kTextSelectorSweep), própria do AUREA. */
 private const val TYPE_SWEEP = 4
 private const val TYPE_WIGGLY = 5
+private const val MAX_SELECTOR_SEED = 1_000_000
 private fun selectorField(selector: Int, field: Int) = 16 * (selector + 1) + field
 
 /** Um valor animável do animador. */
@@ -261,7 +264,10 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
     val fields = store.textAnimatorFields(index) ?: return
     val props = fields[FIELD_PROPS].toInt()
     val rig = fields[FIELD_RIG] > 0.5f
-    val sweep = !rig && fields[selectorField(0, SEL_TYPE)].toInt() == TYPE_SWEEP
+    val selectorType = fields[selectorField(0, SEL_TYPE)].toInt()
+    val sweep = !rig && selectorType == TYPE_SWEEP
+    val seedUnderOpacity = !rig && props and PROP_OPACITY != 0 &&
+        (selectorType == TYPE_LEGACY_RANGE || selectorType == TYPE_RANGE || sweep)
     val on = v[0] > 0.5f
     val setField = { field: Int, value: Float -> store.setTextAnimatorField(index, field, value) }
     val toggleProp = { bit: Int -> setField(FIELD_PROPS, (props xor bit).toFloat()) }
@@ -285,7 +291,7 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
             }
         }
         PanelSection(stringResource(if (sweep) R.string.ae_anim_sweep else R.string.fxs_range), CupertinoGlyph.ArrowLeftRight, "$tag.sec.range", startOpen = sweep, stacked = false) {
-            if (sweep) SweepSelector(env, index, fields, 0, "$tag.range")
+            if (sweep) SweepSelector(env, index, fields, 0, "$tag.range", showRandomOrder = !seedUnderOpacity)
             else rangeKeys(0).forEach { KeyRow(env, index, it) }
         }
         PanelSection(stringResource(R.string.fxs_transform), CupertinoGlyph.Move, "$tag.sec.transform", startOpen = false, stacked = false) {
@@ -311,6 +317,7 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
                 KeyRow(env, index, KeyParam(15, R.string.edt_rotation_x, "°", 1f, -3600f, 3600f))
                 KeyRow(env, index, KeyParam(16, R.string.edt_rotation_y, "°", 1f, -3600f, 3600f))
                 KeyRow(env, index, KeyParam(18, R.string.panel_opacidade, "%", 0.5f, 0f, 100f))
+                if (seedUnderOpacity) OpacitySeed(env, fields, setField, "$tag.opacity")
                 val extras = listOf(
                     Triple(PROP_BLUR, R.string.panel_desfoque, KeyParam(20, R.string.panel_desfoque, "px", 0.2f, 0f, 200f)),
                     Triple(PROP_TRACKING, R.string.edt_prop_spacing, KeyParam(19, R.string.edt_prop_spacing, "px", 0.5f, -500f, 500f)),
@@ -413,7 +420,7 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
             KeyRow(env, index, KeyParam(5, if (rig) R.string.fxl_ease_out else R.string.fxl_ease_low, "%", 0.5f, -100f, 100f))
             if (rig) KeyRow(env, index, KeyParam(41, R.string.fxl_overlap, "%", 0.5f, 0f, 1000f))
         }
-        PanelSection(stringResource(R.string.fxl_random_order), CupertinoGlyph.Arrow2Squarepath, "$tag.sec.random", startOpen = false, stacked = false) {
+        if (!seedUnderOpacity) PanelSection(stringResource(R.string.fxl_random_order), CupertinoGlyph.Arrow2Squarepath, "$tag.sec.random", startOpen = false, stacked = false) {
             ToggleLine(stringResource(R.string.fxl_random_order), fields[selectorField(0, SEL_RANDOM)] > 0.5f) { setField(selectorField(0, SEL_RANDOM), if (it) 1f else 0f) }
             Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.fxl_seed), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
@@ -423,6 +430,33 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
             }
         }
         if (!rig) SelectorsSection(env, index, fields, tag)
+    }
+}
+
+@Composable
+private fun OpacitySeed(env: PanelEnv, fields: FloatArray, setField: (Int, Float) -> Unit, tag: String) {
+    val randomField = selectorField(0, SEL_RANDOM)
+    val seedField = selectorField(0, SEL_SEED)
+    val enabled = fields[randomField] > 0.5f
+    ToggleLine(stringResource(R.string.fxl_random_order), enabled, Modifier.testTag("$tag.random")) {
+        setField(randomField, if (it) 1f else 0f)
+    }
+    if (enabled) {
+        val seed = fields[seedField].toInt()
+        val label = stringResource(R.string.fxl_random_seed)
+        Row(Modifier.fillMaxWidth().height(48.dp).testTag("$tag.seed"), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
+            ValueBox(seed.toString(), Modifier.testTag("$tag.seed.value").semantics { contentDescription = label }, onTap = {
+                env.openKeypad(KeypadRequest(label, seed.toFloat(), "", 0f, MAX_SELECTOR_SEED.toFloat(), 0) {
+                    setField(seedField, it.roundToInt().toFloat())
+                })
+            })
+            Spacer(Modifier.width(8.dp))
+            AnimChip(stringResource(R.string.la_reroll), false, Modifier.testTag("$tag.seed.reroll")) {
+                val next = (0 until MAX_SELECTOR_SEED).random()
+                setField(seedField, (if (next < seed) next else next + 1).toFloat())
+            }
+        }
     }
 }
 
@@ -528,7 +562,7 @@ private fun RangeSelectorShape(env: PanelEnv, index: Int, fields: FloatArray, s:
  * Cada unidade ocupa uma janela que entra e sai com a sobreposição; forma quadrada, suave ou triângulo.
  */
 @Composable
-private fun SweepSelector(env: PanelEnv, index: Int, fields: FloatArray, s: Int, tag: String) {
+private fun SweepSelector(env: PanelEnv, index: Int, fields: FloatArray, s: Int, tag: String, showRandomOrder: Boolean = true) {
     val store = env.store
     val block = KEY_BLOCK * s
     val setField = { field: Int, value: Float -> store.setTextAnimatorField(index, field, value) }
@@ -548,15 +582,17 @@ private fun SweepSelector(env: PanelEnv, index: Int, fields: FloatArray, s: Int,
         shape) { setField(selectorField(s, SEL_SHAPE), it.toFloat()) }
     KeyRow(env, index, KeyParam(block + 4, if (shape == 3) R.string.fx_amplitude else R.string.fxl_ease_in, "%", 0.5f, if (shape == 3) 0f else -100f, 100f))
     KeyRow(env, index, KeyParam(block + 5, if (shape == 3) R.string.fx_frequencia else R.string.fxl_ease_out, "%", 0.5f, if (shape == 3) 0f else -100f, 100f))
-    ToggleLine(stringResource(R.string.fxl_random_order), fields[selectorField(s, SEL_RANDOM)] > 0.5f) {
-        setField(selectorField(s, SEL_RANDOM), if (it) 1f else 0f)
-    }
-    if (fields[selectorField(s, SEL_RANDOM)] > 0.5f) {
-        Row(Modifier.fillMaxWidth().height(44.dp).testTag("$tag.seed"), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.fxl_seed), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
-            ValueBox("${fields[selectorField(s, SEL_SEED)].toLong()}", onTap = null)
-            Spacer(Modifier.width(8.dp))
-            AnimChip(stringResource(R.string.la_reroll), false) { setField(selectorField(s, SEL_SEED), (1..999_999).random().toFloat()) }
+    if (showRandomOrder) {
+        ToggleLine(stringResource(R.string.fxl_random_order), fields[selectorField(s, SEL_RANDOM)] > 0.5f) {
+            setField(selectorField(s, SEL_RANDOM), if (it) 1f else 0f)
+        }
+        if (fields[selectorField(s, SEL_RANDOM)] > 0.5f) {
+            Row(Modifier.fillMaxWidth().height(44.dp).testTag("$tag.seed"), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.fxl_seed), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
+                ValueBox("${fields[selectorField(s, SEL_SEED)].toLong()}", onTap = null)
+                Spacer(Modifier.width(8.dp))
+                AnimChip(stringResource(R.string.la_reroll), false) { setField(selectorField(s, SEL_SEED), (1..999_999).random().toFloat()) }
+            }
         }
     }
 }
@@ -657,9 +693,9 @@ internal fun ChipRow(label: String, options: List<String>, selected: Int, on: (I
 }
 
 @Composable
-internal fun AnimChip(label: String, on: Boolean, onClick: () -> Unit) {
+internal fun AnimChip(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) AureaColors.AccentDim else LocalPanelItemSurface.current ?: AureaColors.Chip)
+        modifier.clip(RoundedCornerShape(8.dp)).background(if (on) AureaColors.AccentDim else LocalPanelItemSurface.current ?: AureaColors.Chip)
             .tocavel(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Text(label, style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = if (on) AureaColors.Accent else AureaColors.Text)))

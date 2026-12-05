@@ -115,14 +115,10 @@ struct CameraTrackerPanel: View {
     @State private var status: [String: Any] = [:]
     @State private var sourceLayer: Int64? = nil
     @State private var advanced = false
-    @State private var analyzeOptions = false
     @State private var showReconstruction = false
     @State private var cameraMotion: UInt32 = 0
     @State private var knownFov: Float = 0
     @State private var distanceText = "100"
-    @State private var pointDisplay = false
-    @State private var calibration = false
-    @State private var objectKind: UInt32 = 1
     /// 0.3.0 (TrackingPanel.kt): tipo de tomada (0 fixo, 1 zoom, 2 informado) e estimar a lente.
     @State private var shotType: UInt32 = 0
     @State private var lens = false
@@ -132,7 +128,7 @@ struct CameraTrackerPanel: View {
         VStack(spacing: 0) {
             PanelHeader(title: AureaText.t("cam_tracker_title"), onBack: { model.panel = .none })
             ScrollView {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 12) {
                     if model.selectedLayer?.kind == 1 { cameraSection }
                     else { note(AureaText.t("trk_video_required")) }
                 }.padding(.init(top: 10, leading: 14, bottom: 20, trailing: 14))
@@ -140,9 +136,9 @@ struct CameraTrackerPanel: View {
         }.foregroundStyle(AureaColors.text).background(AureaColors.editorPanel)
             .accessibilityIdentifier("tracker.camera.panel")
             .onAppear { restore(); reload() }
-            .onChange(of: model.primarySelection) { _ in restore(); reload() }
+            .onChange(of: model.primarySelection) { _ in advanced = false; restore(); reload() }
             .onChange(of: model.cameraTrackerProgress) { _ in reload() }
-            .onDisappear { model.cameraFeatures = []; model.cameraTarget = []; model.cameraSelection = nil }
+            .onDisappear { model.cameraFeatures = []; model.cameraTarget = []; model.cameraTargetMode = false }
             .sheet(isPresented: $showReconstruction) {
                 if let sourceLayer {
                     CameraReconstructionView(source: sourceLayer).environmentObject(model)
@@ -151,133 +147,116 @@ struct CameraTrackerPanel: View {
     }
 
     @ViewBuilder private var cameraSection: some View {
-        if state == 2 {
-            // Funções (F9): os passos à vista — "2. Posicionar na cena" e "3. Refazer a análise".
-            HStack(spacing: 8) {
-                ForEach([false, true], id: \.self) { redo in
-                    Button { advanced = redo } label: {
-                        Text(AureaText.t(redo ? "fn_cam_step_redo" : "cam_step_place")).font(.aurea(size: 13, weight: advanced == redo ? .semibold : .regular))
-                            .foregroundStyle(advanced == redo ? AureaColors.accent : AureaColors.muted)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(advanced == redo ? AureaColors.accentDim : AureaColors.background, in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(AureaPressStyle(shrink: 1))
-                    .accessibilityAddTraits(advanced == redo ? .isSelected : [])
-                    .accessibilityIdentifier(redo ? "cam.step.redo" : "cam.step.place")
-                }
-            }
-        } else {
-            Text(AureaText.t("cam_step_analyze")).font(.aurea(size: 17, weight: .bold))
-        }
-        Spacer().frame(height: 6)
-        Spacer().frame(height: 8)
         if state == 1 {
             let progress = number("progress").clamped(to: 0...1)
             Text(AureaText.t(progress < 0.5 ? "cam_stage_features" : "cam_stage_solve"))
                 .font(.aurea(size: 14, weight: .semibold))
-            Text(AureaText.t("ios_analyzing_motion_pct", Int(progress * 100))).font(.aurea(size: 13))
-            Spacer().frame(height: 6)
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    AureaColors.chip
-                    AureaColors.accent.frame(width: geometry.size.width * CGFloat(progress))
-                }.clipShape(RoundedRectangle(cornerRadius: 3))
-            }.frame(height: 6)
-            Spacer().frame(height: 8)
-            action("panel_cancelar", "panel_analise_projeto_nao_muda") { model.engine.cancelCameraTracking(); reload() }
+            ProgressView(value: progress).tint(AureaColors.accent)
+                .accessibilityValue(AureaText.t("ios_analyzing_motion_pct", Int(progress * 100)))
+            Button(AureaText.t("common_cancel")) { model.engine.cancelCameraTracking(); reload() }
+                .frame(minHeight: 44)
         } else if state == 2 {
-            let kind = AureaText.t(flag("rotationOnly") ? "panel_camera_so_gira_lugar_sem_profundidade" : "panel_movimento_camera_encontrado")
-            Text(kind + (flag("cached") ? AureaText.t("panel_analise_guardada") : ""))
-                .font(.aurea(size: 13, weight: .semibold))
-            Spacer().frame(height: 4)
+            action("panel_criar_camera", "cam_create_camera_desc", primary: true) { model.createTrackedObject(0); reload() }
+                .accessibilityIdentifier("cam.create.camera")
             let quality = AureaText.t(number("solved") != number("frames") || number("error") > 2 ? "cam_quality_poor" : number("error") > 1 ? "cam_quality_fair" : number("error") > 0.5 ? "cam_quality_good" : "cam_quality_excellent")
             note(AureaText.t("cam_solve_quality", quality, model.cameraSelectedCount))
-            // 0.3.0: o erro médio em px da fonte (o "Average Error" do AE), a faixa do zoom e a lente.
-            note(solveSummary).accessibilityIdentifier("cam.average_error")
-            Spacer().frame(height: 8)
-            if !advanced {
-            action("panel_criar_camera", "cam_create_camera_desc") { model.createTrackedObject(0); reload() }
-            Button(AureaText.t("trk_reconstruction")) { showReconstruction = true }
-                .frame(minHeight: 44).accessibilityIdentifier("cam.reconstruction")
-            if flag("lensSolved") {
-                Spacer().frame(height: 6)
-                action("cam_lens_remove", "cam_lens_remove_desc") { model.addCameraLensEffect(redistort: false, trackedLayer: sourceLayer) }
-                Spacer().frame(height: 6)
-                action("cam_lens_apply", "cam_lens_apply_desc") { model.addCameraLensEffect(redistort: true, trackedLayer: sourceLayer) }
-            }
-            if !flag("rotationOnly") {
-                note(AureaText.t("cam_tap_hint")).padding(.top, 12)
-            }
-            Toggle(AureaText.t("cam_multi_select"), isOn: $model.cameraMultiSelect).font(.aurea(size: 13)).tint(AureaColors.accent)
-            if !flag("rotationOnly") {
+            if flag("rotationOnly") {
+                note(AureaText.t("panel_camera_so_gira_lugar_sem_profundidade"))
+            } else {
+                note(AureaText.t(model.cameraTargetMode ? "cam_drag_surface" : "cam_tap_hint"))
                 Menu {
                     ForEach(Array(objectTitles.enumerated()), id: \.offset) { index, title in
-                        Button(AureaText.t(title)) { objectKind = UInt32(index + 1) }
+                        Button(AureaText.t(title)) { model.createTrackedObject(UInt32(index + 1)); reload() }
                     }
                 } label: {
-                    HStack { Text(AureaText.t(objectTitles[Int(objectKind) - 1])); Image(systemName: "chevron.down").fontWeight(AureaIconWeight.symbol) }
-                        .font(.aurea(size: 14)).frame(minHeight: 44)
-                }
-                action("cam_place_selected", "cam_place_on_points", enabled: model.cameraSelectedCount > 0) { model.createTrackedObject(objectKind); reload() }
-            }
-            DisclosureGroup(AureaText.t("cam_point_display"), isExpanded: $pointDisplay) {
-                Toggle(AureaText.t("cam_good_points"), isOn: $model.cameraGoodPointsOnly).font(.aurea(size: 13)).tint(AureaColors.accent)
-                Toggle(AureaText.t("cam_drag_surface_toggle"), isOn: $model.cameraTargetMode).font(.aurea(size: 13)).tint(AureaColors.accent)
-                HStack { Text(AureaText.t("fx_tamanho_ponto")).font(.aurea(size: 12)); Slider(value: $model.cameraPointSize, in: 2...8).tint(AureaColors.accent) }
-            }.padding(.vertical, 12)
-            if model.cameraSelectedCount > 0 && !flag("rotationOnly") {
-                DisclosureGroup(AureaText.t("cam_reference_controls"), isExpanded: $calibration) {
-                Button(AureaText.t("cam_set_origin")) { model.calibrateCamera(0) }.padding(.vertical, 12)
-                if model.cameraSelectedCount >= 3 { Button(AureaText.t("cam_set_ground")) { model.calibrateCamera(1) }.padding(.vertical, 12) }
-                if model.cameraSelectedCount == 2 {
-                    TextField(AureaText.t("cam_distance"), text: $distanceText).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                    Button(AureaText.t("cam_set_scale")) { if let value = Float(distanceText.replacingOccurrences(of: ",", with: ".")) { model.calibrateCamera(2, distance: value) } }.padding(.vertical, 12)
-                }
-                ForEach(model.editingLayers.filter { $0.kind == 10 }) { layer in
-                    Button(AureaText.t("cam_place_3d", layer.name)) { model.placeTrackedModel(layer.id) }.padding(.vertical, 12)
-                }
-                }.padding(.vertical, 12)
-            }
-            }
-            // Funções (F9): "3. Refazer a análise" é um passo à vista (escolhido no topo), não um
-            // "Avançado" escondido. Par do TrackingPanel.kt.
-            if advanced {
-                note(AureaText.t("cam_stats_short", Int(number("solved")), Int(number("frames")), String(format: "%.2f", number("error")), Int(number("fovDeg").rounded())))
-                qualityPicker
-                solveOptions
-                action("cam_resolve", "cam_resolve_desc") {
-                    if !model.engine.refineCameraTrack(false, motion: cameraMotion, fov: knownFov, shotType: shotType, lens: lens ? 1 : 0) { model.toast = AureaText.t("app_cam_refine_failed") }
-                    else if let sourceLayer { model.monitorCameraTracker(source: sourceLayer) }
-                    reload()
-                }
-                if model.cameraSelectedCount > 0 {
-                    action("cam_delete_resolve", "cam_delete_resolve_desc") {
-                        // Par do Android: falhou = avisa e mantém a seleção.
-                        if model.engine.refineCameraTrack(true, motion: cameraMotion, fov: knownFov, shotType: shotType, lens: lens ? 1 : 0) {
-                            model.cameraSelectedCount = 0
-                            if let sourceLayer { model.monitorCameraTracker(source: sourceLayer) }
-                        }
-                        else { model.toast = AureaText.t("app_cam_refine_failed") }
-                        reload()
+                    HStack {
+                        Text(AureaText.t("cam_place_selected"))
+                        Spacer()
+                        Image(systemName: "chevron.down").accessibilityHidden(true)
                     }
-                }
-                Spacer().frame(height: 8)
-                action("panel_analisar_novo", "panel_modo_escolhido_acima", run: analyze)
+                    .font(.aurea(size: 14, weight: .semibold))
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
+                    .opacity(model.cameraSelectedCount > 0 ? 1 : 0.55)
+                }.disabled(model.cameraSelectedCount == 0).accessibilityIdentifier("cam.place.selected")
             }
+            options
         } else {
             if state == 3 || state == 4 {
                 note(state == 4 ? AureaText.t("panel_analise_cancelada") : AureaText.t("ios_camera_solve_failed", AureaEngineText.reason(status["message"] as? String)))
-                Spacer().frame(height: 8)
             }
             action("panel_analisar_camera", "panel_acha_movimento_camera_video_roda_segundo", primary: true, run: analyze)
                 .accessibilityIdentifier("tracker.camera.analyze")
-            DisclosureGroup(AureaText.t(analyzeOptions ? "trk_hide_advanced" : "trk_show_advanced"), isExpanded: $analyzeOptions) {
-                qualityPicker
-                solveOptions
-            }.accessibilityIdentifier("cam.analyze.options")
+            options
         }
     }
-    private func number(_ key: String) -> Double { (status[key] as? NSNumber)?.doubleValue ?? 0 }
+    private var options: some View {
+        DisclosureGroup(AureaText.t(advanced ? "trk_hide_advanced" : "trk_show_advanced"), isExpanded: $advanced) {
+            if advanced { cameraOptions }
+        }.font(.aurea(size: 13)).tint(AureaColors.accent).accessibilityIdentifier("cam.analyze.options")
+    }
+    private var cameraOptions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if state == 2 {
+                note(solveSummary).accessibilityIdentifier("cam.average_error")
+                note(AureaText.t("cam_stats_short", Int(number("solved")), Int(number("frames")), String(format: "%.2f", number("error")), Int(number("fovDeg").rounded())))
+                Button(AureaText.t("trk_reconstruction")) { showReconstruction = true }
+                    .frame(minHeight: 44).accessibilityIdentifier("cam.reconstruction")
+                Toggle(AureaText.t("cam_multi_select"), isOn: $model.cameraMultiSelect)
+                Toggle(AureaText.t("cam_good_points"), isOn: $model.cameraGoodPointsOnly)
+                Toggle(AureaText.t("cam_drag_surface_toggle"), isOn: $model.cameraTargetMode)
+                HStack {
+                    Text(AureaText.t("fx_tamanho_ponto"))
+                    Slider(value: $model.cameraPointSize, in: 2...8)
+                        .accessibilityLabel(AureaText.t("fx_tamanho_ponto"))
+                }
+                if flag("lensSolved") {
+                    action("cam_lens_remove", "cam_lens_remove_desc") { model.addCameraLensEffect(redistort: false, trackedLayer: sourceLayer) }
+                    action("cam_lens_apply", "cam_lens_apply_desc") { model.addCameraLensEffect(redistort: true, trackedLayer: sourceLayer) }
+                }
+                if model.cameraSelectedCount > 0 && !flag("rotationOnly") { referenceControls }
+            }
+            qualityPicker
+            solveOptions
+            if state == 2 {
+                action("cam_resolve", "cam_resolve_desc") { resolveSelected(remove: false) }
+                if model.cameraSelectedCount > 0 {
+                    action("cam_delete_resolve", "cam_delete_resolve_desc") { resolveSelected(remove: true) }
+                }
+                action("panel_analisar_novo", "panel_modo_escolhido_acima", run: analyze)
+            }
+        }.padding(.top, 8)
+    }
+    @ViewBuilder private var referenceControls: some View {
+        Text(AureaText.t("cam_reference_controls")).font(.aurea(size: 13, weight: .semibold))
+        Button(AureaText.t("cam_set_origin")) { model.calibrateCamera(0) }.frame(minHeight: 44)
+        if model.cameraSelectedCount >= 3 { Button(AureaText.t("cam_set_ground")) { model.calibrateCamera(1) }.frame(minHeight: 44) }
+        if model.cameraSelectedCount == 2 {
+            TextField(AureaText.t("cam_distance"), text: $distanceText).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+            Button(AureaText.t("cam_set_scale")) {
+                if let distance = Float(distanceText.replacingOccurrences(of: ",", with: ".")) {
+                    model.calibrateCamera(2, distance: distance)
+                }
+            }.frame(minHeight: 44)
+        }
+        ForEach(model.editingLayers.filter { $0.kind == 10 }) { layer in
+            Button(AureaText.t("cam_place_3d", layer.name)) { model.placeTrackedModel(layer.id) }.frame(minHeight: 44)
+        }
+    }
+    private func resolveSelected(remove: Bool) {
+        guard model.engine.refineCameraTrack(remove, motion: cameraMotion, fov: knownFov, shotType: shotType, lens: lens ? 1 : 0) else {
+            model.toast = AureaText.t("app_cam_refine_failed")
+            reload()
+            return
+        }
+        if remove { model.cameraSelectedCount = 0 }
+        if let sourceLayer { model.monitorCameraTracker(source: sourceLayer) }
+        reload()
+    }
+    private func number(_ key: String) -> Double {
+        let value = (status[key] as? NSNumber)?.doubleValue ?? 0
+        return value.isFinite ? value : 0
+    }
     private func flag(_ key: String) -> Bool { (status[key] as? NSNumber)?.boolValue ?? false }
     private func note(_ text: String) -> some View {
         Text(text).font(.aurea(size: 12)).lineSpacing(2).foregroundStyle(AureaColors.muted)
@@ -289,7 +268,7 @@ struct CameraTrackerPanel: View {
     }
     private func restore() {
         guard let id = model.primarySelection else { sourceLayer = nil; return }
-        if model.cameraTrackerSource == id && model.cameraTrackerProgress != nil {
+        if model.cameraTrackerSource == id && (model.engine.cameraTrackingStatus()["state"] as? NSNumber)?.intValue == 1 {
             sourceLayer = id
         } else {
             sourceLayer = model.engine.restoreCameraTrack(forLayer: id) ? id : nil
@@ -370,7 +349,7 @@ struct MotionTrackerPanel: View {
     @EnvironmentObject private var model: AureaModel
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: AureaText.t("trk_motion_title"), onBack: { model.panel = .none })
+            PanelHeader(title: AureaText.t(model.motionPanelTool == 5 ? "trk_tool_stabilizer" : "trk_motion_title"), onBack: { model.panel = .none })
             ScrollView {
                 if model.selectedLayer?.kind == 1 { MotionTrackingSection().padding(14) }
                 else { Text(AureaText.t("trk_video_required")).foregroundStyle(AureaColors.muted).padding(14) }
@@ -413,149 +392,279 @@ private struct MotionTrackingSection: View {
     @State private var smooth: Float = 0.5
     @State private var zoom: Float = 1.15
     @State private var crop: UInt32 = 1
-    @State private var tool = 0
     @State private var advanced = false
+    @State private var resultAdvanced = false
     @State private var setup = false
-    private func n(_ key: String) -> Double { (model.motionStatus[key] as? NSNumber)?.doubleValue ?? 0 }
+
+    private let methods = ["trk_tool_point", "trk_tool_two_points", "trk_object", "trk_surface_quick",
+                           "trk_tool_corner_pin", "trk_tool_stabilizer", "trk_tool_planar"]
+    private var tool: Int { methods.indices.contains(model.motionPanelTool) ? model.motionPanelTool : 0 }
+    private var state: Int { Int(n("state")) }
+    private var resultTool: Int { Int(n("tool")) }
+    private var referenceStabilization: Bool { tool == 5 && resultTool <= 1 }
+    private func n(_ key: String) -> Double {
+        let number = (model.motionStatus[key] as? NSNumber)?.doubleValue ?? 0
+        return number.isFinite ? number : 0
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if let progress = model.landmarkProgress {
                 ProgressView(value: progress)
                 Text(AureaText.t("ios_analyzing_pct", Int(progress * 100)))
                 button(AureaText.t("common_cancel")) { model.cancelLandmarks() }
-            } else if n("state") != 1 && n("state") != 5 && model.pointPick == nil {
-                if n("state") == 2 {
-                    Button(AureaText.t(setup ? "trk_back_to_result" : "panel_analisar_novo")) { setup.toggle() }
+            } else if model.pointPick != nil {
+                pointSelection
+            } else if state == 1 {
+                let progress = n("progress").clamped(to: 0...1)
+                ProgressView(value: progress)
+                    .accessibilityValue(AureaText.t("ios_analyzing_pct", Int(progress * 100)))
+                HStack(spacing: 8) {
+                    button(AureaText.t(n("paused") != 0 ? "trk_resume" : "trk_pause")) {
+                        model.engine.pauseMotionTrack(n("paused") == 0)
+                        model.refreshMotionStatus()
+                    }
+                    button(AureaText.t("common_cancel")) { model.engine.cancelMotionTrack() }
+                }
+            } else if state == 5 {
+                Text(AureaText.t("motion_repair_ready"))
+                button(AureaText.t("common_apply"), primary: true) { model.finishMotionRepair(true) }
+                button(AureaText.t("common_cancel")) { model.finishMotionRepair(false) }
+            } else if state == 2 && !setup {
+                result
+            } else {
+                if let message = model.motionStatus["message"] as? String, !message.isEmpty {
+                    Text(AureaEngineText.sentence(message)).foregroundStyle(AureaColors.muted)
+                }
+                configuration
+                if state == 2 {
+                    Button(AureaText.t("trk_back_to_result")) { setup = false }
                         .frame(minHeight: 44)
                 }
-                if n("state") != 2 || setup {
-                    Text(AureaText.t("fn_tool_tracking_desc")).foregroundStyle(AureaColors.muted)
-                    let tools = ["trk_tool_point", "trk_tool_two_points", "trk_object", "trk_surface_quick", "trk_tool_corner_pin", "trk_tool_stabilizer", "trk_tool_planar"]
-                    Picker(AureaText.t("trk_title"), selection: $tool) {
-                        ForEach(tools.indices, id: \.self) { i in Text(AureaText.t(tools[i])).tag(i) }
-                    }.pickerStyle(.menu).accessibilityIdentifier("tracker.motion.method")
-                    if tool != 5 {
-                        Picker(AureaText.t("trk_backward"), selection: $model.motionBackward) {
-                            Text(AureaText.t("trk_direction_forward")).tag(false)
-                            Text(AureaText.t("trk_direction_backward")).tag(true)
-                        }.pickerStyle(.segmented)
-                    }
-                    let mode = UInt32(tool <= 1 ? tool : tool == 4 ? 3 : tool == 5 ? 4 : 2)
-                    let title = AureaText.t(tools[tool]) + ((2...4).contains(tool) || tool == 6 ? " · " + AureaText.t("hyper_title") : "")
-                    let hint = tool == 2 ? "trk_object_hint" : tool == 3 ? "trk_surface_hint"
-                        : tool == 5 ? "edt_track_global_motion" : "edt_track_pick_points"
-                    Button {
-                        if (2...3).contains(tool) {
-                            model.beginMotionPick(2, rectangle: true, confirm: true, modelOverride: UInt32(tool))
-                        } else {
-                            model.beginMotionPick(mode, confirm: true)
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(title).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.accent)
-                            Text(AureaText.t(hint)).foregroundStyle(AureaColors.muted)
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                            .background(AureaColors.accentDim, in: RoundedRectangle(cornerRadius: 12))
-                    }.buttonStyle(AureaPressStyle()).accessibilityIdentifier("tracker.motion.start")
-                    if tool <= 1 {
-                        Button(AureaText.t("trk_auto_point")) { model.beginMotionPick(mode, auto: true) }
-                            .frame(minHeight: 44).accessibilityIdentifier("tracking.autoPoint")
-                    }
-                    DisclosureGroup(AureaText.t(advanced ? "trk_hide_advanced" : "trk_show_advanced"), isExpanded: $advanced) {
-                        Button(AureaText.t("trk_restore")) { model.restoreMotion() }.frame(minHeight: 44)
-                        if tool == 0 {
-                            button(AureaText.t("editor_estabilizar_pelo_ponto")) { model.beginPointPick(stabilize: true) }
-                        }
-                        HStack {
-                            Button(AureaText.t("trk_face") + " · " + AureaText.t("hyper_title")) { model.trackLandmarks(face: true) }
-                                .frame(minHeight: 44).accessibilityIdentifier("tracking.face")
-                            Button(AureaText.t("trk_body") + " · " + AureaText.t("hyper_title")) { model.trackLandmarks(face: false) }
-                                .frame(minHeight: 44).accessibilityIdentifier("tracking.body")
-                        }
-                        Picker(AureaText.t("trk_motion"), selection: $model.motionModel) {
-                            Text(AureaText.t("trk_auto")).tag(UInt32(0)); Text(AureaText.t("trk_motion_position")).tag(UInt32(1))
-                            Text(AureaText.t("trk_motion_prs")).tag(UInt32(2)); Text(AureaText.t("trk_motion_perspective")).tag(UInt32(3))
-                        }
-                        if tool <= 1 {
-                            Text(AureaText.t("trk_feature_radius", Int(model.motionFeature)))
-                            Slider(value: $model.motionFeature, in: 6...48)
-                                .accessibilityLabel(AureaText.t("trk_feature_radius", Int(model.motionFeature)))
-                            Text(AureaText.t("trk_search_radius", Int(model.motionSearch)))
-                            Slider(value: $model.motionSearch, in: 16...192)
-                                .accessibilityLabel(AureaText.t("trk_search_radius", Int(model.motionSearch)))
-                            Text(AureaText.t("trk_min_confidence", Int((model.motionConfidence * 100).rounded())))
-                            Slider(value: $model.motionConfidence, in: 0.4...0.95)
-                                .accessibilityLabel(AureaText.t("trk_min_confidence", Int((model.motionConfidence * 100).rounded())))
-                            Toggle(AureaText.t("trk_validate_backward"), isOn: $model.motionValidateBack)
-                        }
-                    }.accessibilityIdentifier("tracking.advanced")
+            }
+        }.font(.aurea(size: 13)).tint(AureaColors.accent)
+            .onAppear {
+                model.refreshMotionStatus()
+                setup = tool == 5 && state == 2 && resultTool != 4
+            }
+            .onChange(of: model.primarySelection) { _ in
+                if model.pointPick != nil { model.cancelMotionPick() }
+                setup = false
+                advanced = false
+                resultAdvanced = false
+                model.refreshMotionStatus()
+            }
+            .onChange(of: state) { value in
+                if value == 1 { setup = false; resultAdvanced = false }
+            }
+    }
+
+    private var configuration: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                quickMethod(0, symbol: "scope")
+                quickMethod(3, symbol: "viewfinder")
+                quickMethod(5, symbol: "move.3d")
+            }
+            Menu {
+                ForEach([1, 2, 4, 6], id: \.self) { option in
+                    Button(AureaText.t(methods[option])) { model.motionPanelTool = option }
+                }
+            } label: {
+                HStack {
+                    Text(AureaText.t([0, 3, 5].contains(tool) ? "trk_more_methods" : methods[tool]))
+                    Spacer()
+                    Image(systemName: "chevron.down").accessibilityHidden(true)
+                }.frame(minHeight: 44)
+            }.accessibilityIdentifier("tracker.motion.method")
+            let hint = tool == 2 ? "trk_object_hint" : tool == 3 ? "trk_surface_hint"
+                : tool == 5 ? "edt_track_global_motion" : "edt_track_pick_points"
+            let title = AureaText.t(methods[tool]) + ((2...4).contains(tool) || tool == 6 ? " · " + AureaText.t("hyper_title") : "")
+            Button(action: startTracking) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.accent)
+                    Text(AureaText.t(hint)).foregroundStyle(AureaColors.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    .background(AureaColors.accentDim, in: RoundedRectangle(cornerRadius: 12))
+            }.buttonStyle(AureaPressStyle()).accessibilityIdentifier("tracker.motion.start")
+            if tool == 5 {
+                button(AureaText.t("editor_estabilizar_pelo_ponto")) { model.beginMotionPick(0, confirm: true) }
+                    .accessibilityIdentifier("tracking.stabilize.point")
+            }
+            DisclosureGroup(AureaText.t(advanced ? "trk_hide_advanced" : "trk_show_advanced"), isExpanded: $advanced) {
+                if advanced { analysisOptions.padding(.top, 8) }
+            }.accessibilityIdentifier("tracking.advanced")
+        }
+    }
+
+    private func quickMethod(_ index: Int, symbol: String) -> some View {
+        let selected = tool == index
+        return Button { model.motionPanelTool = index } label: {
+            VStack(spacing: 4) {
+                Image(systemName: symbol).accessibilityHidden(true)
+                Text(AureaText.t(methods[index]))
+                    .font(.aurea(size: 12, weight: selected ? .semibold : .medium))
+                    .multilineTextAlignment(.center)
+            }.padding(6).frame(maxWidth: .infinity, minHeight: 56)
+                .foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
+                .background(selected ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 10))
+        }.buttonStyle(AureaPressStyle())
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("tracking.method.\(index)")
+    }
+
+    private func startTracking() {
+        if (2...3).contains(tool) {
+            model.beginMotionPick(2, rectangle: true, confirm: true, modelOverride: UInt32(tool))
+        } else {
+            let mode = UInt32(tool <= 1 ? tool : tool == 4 ? 3 : tool == 5 ? 4 : 2)
+            model.beginMotionPick(mode, confirm: true)
+        }
+    }
+
+    private var analysisOptions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if tool != 5 {
+                Picker(AureaText.t("trk_backward"), selection: $model.motionBackward) {
+                    Text(AureaText.t("trk_direction_forward")).tag(false)
+                    Text(AureaText.t("trk_direction_backward")).tag(true)
+                }.pickerStyle(.menu)
+                Picker(AureaText.t("trk_motion"), selection: $model.motionModel) {
+                    Text(AureaText.t("trk_auto")).tag(UInt32(0))
+                    Text(AureaText.t("trk_motion_position")).tag(UInt32(1))
+                    Text(AureaText.t("trk_motion_prs")).tag(UInt32(2))
+                    Text(AureaText.t("trk_motion_perspective")).tag(UInt32(3))
                 }
             }
+            if tool <= 1 {
+                Button(AureaText.t("trk_auto_point")) { model.beginMotionPick(UInt32(tool), auto: true) }
+                    .frame(minHeight: 44).accessibilityIdentifier("tracking.autoPoint")
+                Text(AureaText.t("trk_feature_radius", Int(model.motionFeature)))
+                Slider(value: $model.motionFeature, in: 6...48)
+                    .accessibilityLabel(AureaText.t("trk_feature_radius", Int(model.motionFeature)))
+                Text(AureaText.t("trk_search_radius", Int(model.motionSearch)))
+                Slider(value: $model.motionSearch, in: 16...192)
+                    .accessibilityLabel(AureaText.t("trk_search_radius", Int(model.motionSearch)))
+                Text(AureaText.t("trk_min_confidence", Int((model.motionConfidence * 100).rounded())))
+                Slider(value: $model.motionConfidence, in: 0.4...0.95)
+                    .accessibilityLabel(AureaText.t("trk_min_confidence", Int((model.motionConfidence * 100).rounded())))
+                Toggle(AureaText.t("trk_validate_backward"), isOn: $model.motionValidateBack)
+            }
+            Button(AureaText.t("trk_restore")) { model.restoreMotion(); setup = false }.frame(minHeight: 44)
+            Button(AureaText.t("trk_face") + " · " + AureaText.t("hyper_title")) { model.trackLandmarks(face: true) }
+                .frame(minHeight: 44).accessibilityIdentifier("tracking.face")
+            Button(AureaText.t("trk_body") + " · " + AureaText.t("hyper_title")) { model.trackLandmarks(face: false) }
+                .frame(minHeight: 44).accessibilityIdentifier("tracking.body")
+        }
+    }
 
-            if model.pointPick != nil {
-                Text(AureaText.t("ios_motion_points_selected", model.motionPicked))
-                button(AureaText.t("trk_track_selection")) { model.confirmMotionPoints() }
-                    .disabled(!model.motionPointsReady).accessibilityIdentifier("tracking.confirm")
+    private var pointSelection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(AureaText.t("ios_motion_points_selected", model.motionPicked))
+            button(AureaText.t("trk_track_selection"), primary: true) { model.confirmMotionPoints() }
+                .disabled(!model.motionPointsReady).opacity(model.motionPointsReady ? 1 : 0.55)
+                .accessibilityIdentifier("tracking.confirm")
+            HStack(spacing: 8) {
                 button(AureaText.t("trk_remove_last_point")) { model.removeMotionPoint() }.disabled(model.motionPicked == 0)
                 button(AureaText.t("editor_cancelar_selecao")) { model.cancelMotionPick() }
             }
-            if n("state") == 1 {
-                ProgressView(value: n("progress"))
-                Text(AureaText.t("ios_analyzing_pct", Int(n("progress") * 100)))
-                button(AureaText.t(n("paused") != 0 ? "trk_resume" : "trk_pause")) {
-                    model.engine.pauseMotionTrack(n("paused") == 0)
-                    model.refreshMotionStatus()
+        }
+    }
+
+    private var usableTargets: [LayerItem] {
+        model.editingLayers.filter { layer in
+            layer.id != model.primarySelection && !layer.threeD && layer.parentIndex < 0 && !layer.adjustment
+                && [1, 2, 4, 5, 6, 11, 12].contains(layer.kind)
+        }
+    }
+
+    @ViewBuilder private var result: some View {
+        if n("frames") > 0 {
+            if resultTool == 4 {
+                button(AureaText.t("trk_apply_stabilization"), primary: true) {
+                    model.applyMotion(3, lock: lock, smooth: smooth, maxScale: zoom, crop: crop)
                 }
-                button(AureaText.t("common_cancel")) { model.engine.cancelMotionTrack() }
-            }
-            if let message = model.motionStatus["message"] as? String, !message.isEmpty { Text(AureaEngineText.sentence(message)).foregroundStyle(AureaColors.muted) }
-            if n("state") == 5 {
-                Text(AureaText.t("motion_repair_ready"))
-                button(AureaText.t("common_apply")) { model.finishMotionRepair(true) }
-                button(AureaText.t("common_cancel")) { model.finishMotionRepair(false) }
-            }
-            if n("state") == 2 && model.landmarkProgress == nil && !setup && model.pointPick == nil {
-                if let source = model.primarySelection { MotionTrackReview(source: source, revision: n("confidence"), planar: (2...3).contains(n("tool"))) }
-                if n("tool") != 4 { Toggle(AureaText.t("trk_show_trails"), isOn: $model.motionTrailVisible) }
-                Text(AureaText.t("trk_stats", Int(n("validFrames")), Int(n("frames")), Int(n("confidence") * 100), String(format: "%.2f", n("error"))))
-                // Quadros perdidos não escondem mais as ações: ficam sem key (interpolados).
-                if n("lost") > 0 { Text(AureaText.t("track_lost_frames_note", Int(n("lost")))).foregroundStyle(AureaColors.muted) }
-                if n("frames") > 0 {
-                    if n("tool") == 4 {
-                        Toggle(AureaText.t("trk_lock_camera"), isOn: $lock)
-                        Text(AureaText.t("trk_smoothness", String(format: "%.1f", smooth)))
-                        Slider(value: $smooth, in: 0.1...2)
-                        Text(AureaText.t("trk_max_zoom", Int((zoom - 1) * 100)))
-                        Slider(value: $zoom, in: 1...1.5)
-                        Picker(AureaText.t("trk_crop"), selection: $crop) { Text(AureaText.t("trk_crop_none")).tag(UInt32(0)); Text(AureaText.t("trk_crop_static")).tag(UInt32(1)); Text(AureaText.t("trk_crop_dynamic")).tag(UInt32(2)) }
-                        button(AureaText.t("trk_apply_stabilization")) { model.applyMotion(3, lock: lock, smooth: smooth, maxScale: zoom, crop: crop) }
-                    } else {
-                        button(AureaText.t("trk_create_null")) { model.applyMotion(0) }
-                        // Alvo escolhido aqui: a camada que recebe o rastreio não tem
-                        // este painel (é do vídeo), então "a selecionada" era o próprio vídeo.
-                        let targets = model.editingLayers.filter { $0.id != model.primarySelection && !$0.threeD && $0.parentIndex < 0 && !$0.adjustment && [1, 2, 4, 5, 6, 11, 12].contains($0.kind) }
-                        if targets.isEmpty { Text(AureaText.t("track_no_target")).foregroundStyle(AureaColors.muted) }
-                        ForEach(targets) { layer in
-                            Button(AureaText.t("track_apply_to", layer.name)) { model.applyMotion(1, target: layer.id) }.padding(.vertical, 6)
+                Text(AureaText.t("trk_smoothness", String(format: "%.1f", smooth)))
+                Slider(value: $smooth, in: 0.1...2)
+                    .accessibilityLabel(AureaText.t("trk_smoothness", String(format: "%.1f", smooth)))
+            } else {
+                if referenceStabilization {
+                    button(AureaText.t("trk_apply_stabilization"), primary: true) { applyReferenceStabilization() }
+                } else {
+                    button(AureaText.t("trk_create_null"), primary: true) { model.applyMotion(0) }
+                }
+                if !usableTargets.isEmpty {
+                    Menu {
+                        ForEach(usableTargets) { layer in
+                            Button(layer.name) { model.applyMotion(1, target: layer.id) }
                         }
-                        if n("tool") <= 1 { button(AureaText.t("editor_estabilizar_pelo_ponto")) { model.applyMotion(3, lock: true, smooth: 0.5, maxScale: 1, crop: 0) } }
-                        if n("tool") >= 2 {
-                            button(AureaText.t("trk_create_mask")) { model.applyMotion(6) }
-                            Text(AureaText.t("trk_create_mask_hint")).foregroundStyle(AureaColors.muted)
-                            ForEach(targets.filter { $0.kind == 1 || $0.kind == 2 }) { layer in
-                                Button(AureaText.t("track_corner_pin_to", layer.name)) { model.applyMotion(2, target: layer.id) }.padding(.vertical, 6)
-                            }
-                        }
+                    } label: {
+                        Label(AureaText.t("trk_link_layer"), systemImage: "link").frame(minHeight: 44)
                     }
                 }
             }
-        }.font(.aurea(size: 12)).tint(AureaColors.accent)
-            .onAppear { model.refreshMotionStatus() }
-            .onChange(of: model.primarySelection) { _ in setup = false; model.refreshMotionStatus() }
-            .onChange(of: n("state")) { state in if state == 1 { setup = false } }
+        }
+        if n("lost") > 0 {
+            Text(AureaText.t("track_lost_frames_note", Int(n("lost")))).foregroundStyle(AureaColors.muted)
+        }
+        Button(AureaText.t("panel_analisar_novo")) { setup = true }
+            .frame(minHeight: 44)
+        DisclosureGroup(AureaText.t(resultAdvanced ? "trk_hide_advanced" : "trk_show_advanced"), isExpanded: $resultAdvanced) {
+            if resultAdvanced { resultOptions.padding(.top, 8) }
+        }.accessibilityIdentifier("tracking.result.options")
     }
-    private func button(_ title: String, run: @escaping () -> Void) -> some View {
-        Button(action: run) { Text(title).font(.aurea(size: 14, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(12).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12)) }.buttonStyle(AureaPressStyle())
+
+    private var resultOptions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if resultTool == 4 {
+                Toggle(AureaText.t("trk_lock_camera"), isOn: $lock)
+                Text(AureaText.t("trk_max_zoom", Int((zoom - 1) * 100)))
+                Slider(value: $zoom, in: 1...1.5)
+                    .accessibilityLabel(AureaText.t("trk_max_zoom", Int((zoom - 1) * 100)))
+                Picker(AureaText.t("trk_crop"), selection: $crop) {
+                    Text(AureaText.t("trk_crop_none")).tag(UInt32(0))
+                    Text(AureaText.t("trk_crop_static")).tag(UInt32(1))
+                    Text(AureaText.t("trk_crop_dynamic")).tag(UInt32(2))
+                }
+            } else {
+                Toggle(AureaText.t("trk_show_trails"), isOn: $model.motionTrailVisible)
+                if referenceStabilization {
+                    button(AureaText.t("trk_create_null")) { model.applyMotion(0) }
+                } else if resultTool <= 1 {
+                    button(AureaText.t("editor_estabilizar_pelo_ponto")) { applyReferenceStabilization() }
+                }
+                if usableTargets.isEmpty {
+                    Text(AureaText.t("track_no_target")).foregroundStyle(AureaColors.muted)
+                }
+                if resultTool >= 2 {
+                    button(AureaText.t("trk_create_mask")) { model.applyMotion(6) }
+                    Text(AureaText.t("trk_create_mask_hint")).foregroundStyle(AureaColors.muted)
+                    ForEach(usableTargets.filter { $0.kind == 1 || $0.kind == 2 }) { layer in
+                        Button(AureaText.t("track_corner_pin_to", layer.name)) { model.applyMotion(2, target: layer.id) }
+                            .frame(minHeight: 44)
+                    }
+                }
+            }
+            Text(AureaText.t("trk_stats", Int(n("validFrames")), Int(n("frames")), Int(n("confidence") * 100), String(format: "%.2f", n("error"))))
+                .foregroundStyle(AureaColors.muted)
+            if let source = model.primarySelection {
+                MotionTrackReview(source: source, revision: n("confidence"), planar: (2...3).contains(resultTool))
+            }
+        }
+    }
+
+    private func applyReferenceStabilization() {
+        model.applyMotion(3, lock: true, smooth: 0.5, maxScale: 1, crop: 0)
+    }
+
+    private func button(_ title: String, primary: Bool = false, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Text(title).font(.aurea(size: 14, weight: .semibold))
+                .foregroundStyle(primary ? AureaColors.accent : AureaColors.text)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(primary ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(AureaPressStyle())
     }
 }
 
@@ -875,34 +984,50 @@ enum WhisperQuality: Int, CaseIterable, Identifiable {
     static func save(_ quality: WhisperQuality) { UserDefaults.standard.set(quality.rawValue, forKey: key) }
 }
 
-/// Idiomas da fala (0.2.5): os sete do app mais os comuns que o Whisper
-/// reconhece bem. Código do Whisper; nome no próprio idioma. Mesma lista no Android.
+/// Idiomas dos modelos Whisper multilíngues Tiny, Base e Small, com os mesmos identificadores do Android.
 enum CaptionLanguages {
-    static let codes = ["pt", "en", "es", "ru", "hi", "ar", "id", "fr", "de", "it", "ja", "ko", "zh", "tr"]
+    static let codes = [
+        "pt", "en", "es", "ru", "hi", "ar", "id", "fr", "de", "it", "ja", "ko", "zh", "tr",
+        "af", "am", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "cs", "cy", "da", "el", "et", "eu",
+        "fa", "fi", "fo", "gl", "gu", "ha", "haw", "he", "hr", "ht", "hu", "hy", "is", "jw", "ka", "kk", "km", "kn",
+        "la", "lb", "ln", "lo", "lt", "lv", "mg", "mi", "mk", "ml", "mn", "mr", "ms", "mt", "my", "ne", "nl", "nn",
+        "no", "oc", "pa", "pl", "ps", "ro", "sa", "sd", "si", "sk", "sl", "sn", "so", "sq", "sr", "su", "sv", "sw",
+        "ta", "te", "tg", "th", "tk", "tl", "tt", "uk", "ur", "uz", "vi", "yi", "yo",
+    ]
     private static let names = ["pt": "Português", "en": "English", "es": "Español", "ru": "Русский", "hi": "हिन्दी",
                                 "ar": "العربية", "id": "Bahasa Indonesia", "fr": "Français", "de": "Deutsch", "it": "Italiano",
                                 "ja": "日本語", "ko": "한국어", "zh": "中文", "tr": "Türkçe"]
-    static func endonym(_ code: String) -> String { names[code] ?? code }
+    private static let localeAliases = ["fil": "tl", "in": "id", "iw": "he", "ji": "yi", "jv": "jw", "nb": "no"]
+    private static func localeCode(_ code: String) -> String { code == "jw" ? "jv" : code }
+
+    static func canonicalCode(_ tag: String) -> String? {
+        guard let language = tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first?.lowercased() else { return nil }
+        let code = localeAliases[language] ?? language
+        return codes.contains(code) ? code : nil
+    }
+
+    static func endonym(_ code: String) -> String {
+        if let name = names[code] { return name }
+        let language = localeCode(code)
+        let locale = Locale(identifier: language)
+        guard let name = locale.localizedString(forLanguageCode: language) else { return code }
+        return String(name.prefix(1)).uppercased(with: locale) + String(name.dropFirst())
+    }
     /// Para o VoiceOver: o nome no idioma do app junto do nativo ("Japonês (日本語)").
     static func spoken(_ code: String) -> String {
         let app = AureaText.language.resolved.rawValue
-        guard let local = Locale(identifier: app).localizedString(forLanguageCode: code), local != endonym(code) else { return endonym(code) }
+        guard let local = Locale(identifier: app).localizedString(forLanguageCode: localeCode(code)), local != endonym(code) else { return endonym(code) }
         return "\(local.prefix(1).uppercased())\(local.dropFirst()) (\(endonym(code)))"
     }
     private static let key = "aurea.captions.speechLanguage"
     /// Idioma escolhido no app ou, seguindo o sistema, o do aparelho — quando o Whisper o tem; "" = automático.
     static func preferred() -> String {
-        let chosen = AureaText.language == .system ? nil : String(AureaText.language.rawValue.prefix(2))
-        let device = Locale.preferredLanguages.first.map { tag in String(tag.prefix { $0 != "-" && $0 != "_" }) }
-        for raw in [chosen, device].compactMap({ $0 }) {
-            let code = raw == "in" ? "id" : raw
-            if codes.contains(code) { return code }
-        }
-        return ""
+        let chosen = AureaText.language == .system ? nil : canonicalCode(AureaText.language.rawValue)
+        return chosen ?? Locale.preferredLanguages.first.flatMap(canonicalCode) ?? ""
     }
     static func initial() -> String {
-        if let saved = UserDefaults.standard.string(forKey: key), saved.isEmpty || codes.contains(saved) { return saved }
-        return preferred()
+        guard let saved = UserDefaults.standard.string(forKey: key) else { return preferred() }
+        return canonicalCode(saved) ?? ""
     }
     static func save(_ code: String) { UserDefaults.standard.set(code, forKey: key) }
 }
@@ -1078,7 +1203,6 @@ struct CaptionsPanel: View {
     @State private var fontsOpen = false
     /// 0.4.1: "Mais opções" e a lista de idiomas começam fechadas.
     @State private var moreOptions = false
-    @State private var languagesOpen = false
     private var captionTrack: NativeCaptionTrack? { model.captionTracks.first { $0.layer == model.primarySelection || $0.source == model.primarySelection } }
     private var id: Int64 { captionTrack?.source ?? model.primarySelection ?? 0 }
     private var path: String { model.engine.layerMediaPath(id) }
@@ -1411,30 +1535,8 @@ struct CaptionsPanel: View {
     }
     /// 0.4.1: idioma da fala num chip só; tocar abre a lista.
     private var languageControls: some View {
-        let codes = [""] + CaptionLanguages.codes
-        let auto = AureaText.t("cap025_lang_auto")
-        let names: [String] = codes.map { $0.isEmpty ? auto : CaptionLanguages.endonym($0) }
-        let spoken: [String] = codes.map { $0.isEmpty ? auto : CaptionLanguages.spoken($0) }
-        let current = codes.firstIndex(of: language) ?? 0
-        let idle = busy == nil
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(AureaText.t("panel_idioma_fala")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                Button { languagesOpen.toggle() } label: {
-                    Text(names[current] + "  ▾").font(.aurea(size: 12))
-                        .foregroundStyle(languagesOpen ? AureaColors.accent : idle ? AureaColors.text : AureaColors.muted)
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(languagesOpen ? AureaColors.accentDim : AureaColors.chip.opacity(idle ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 8))
-                }.buttonStyle(AureaPressStyle()).disabled(!idle)
-                .accessibilityLabel(AureaText.t("panel_idioma_fala"))
-                .accessibilityValue(spoken[current])
-                .accessibilityAddTraits(languagesOpen ? .isSelected : [])
-            }.frame(minHeight: 44).padding(.top, 6)
-            if languagesOpen {
-                CaptionChips(options: names, selected: current, descriptions: spoken,
-                             enabled: { _ in idle }, wrap: true) { language = codes[$0]; languagesOpen = false }
-            }
-        }
+        CaptionSpeechLanguagePicker(language: language, enabled: busy == nil) { language = $0 }
+            .padding(.top, 6)
     }
     /// O modelo do aparelho (usado sem internet ou sem conta): qualidade e download.
     /// Qualidade que não cabe na memória livre aparece desligada, com o motivo para o VoiceOver.
@@ -2132,6 +2234,77 @@ struct CaptionCustomizeView: View {
                 }
             }
         }.frame(minHeight: 48)
+    }
+}
+
+struct CaptionSpeechLanguagePicker: View {
+    let language: String
+    let enabled: Bool
+    var label = AureaText.t("panel_idioma_fala")
+    let onPick: (String) -> Void
+    @State private var expanded = false
+    @State private var query = ""
+
+    private var auto: String { AureaText.t("cap025_lang_auto") }
+    private func name(_ code: String) -> String { code.isEmpty ? auto : CaptionLanguages.endonym(code) }
+    private func spoken(_ code: String) -> String { code.isEmpty ? auto : CaptionLanguages.spoken(code) }
+
+    private var matches: [String] {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let codes = [""] + CaptionLanguages.codes
+        guard !search.isEmpty else { return codes }
+        return codes.filter { code in
+            search.caseInsensitiveCompare(code.isEmpty ? "auto" : code) == .orderedSame ||
+                name(code).localizedStandardContains(search) || spoken(code).localizedStandardContains(search)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(label).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                Button { query = ""; expanded.toggle() } label: {
+                    Text(name(language) + "  ▾").font(.aurea(size: 12))
+                        .foregroundStyle(expanded ? AureaColors.accent : enabled ? AureaColors.text : AureaColors.muted)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(expanded ? AureaColors.accentDim : AureaColors.chip.opacity(enabled ? 1 : 0.4),
+                                    in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(AureaPressStyle()).disabled(!enabled)
+                .accessibilityLabel(label).accessibilityValue(spoken(language))
+                .accessibilityAddTraits(expanded ? .isSelected : [])
+            }.frame(minHeight: 44)
+            if expanded && enabled {
+                TextField(AureaText.t("common_search"), text: $query)
+                    .font(.aurea(size: 13)).foregroundStyle(AureaColors.text).tint(AureaColors.accent)
+                    .padding(.horizontal, 10).frame(minHeight: 44)
+                    .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                let choices = matches
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(choices, id: \.self) { code in
+                            let selected = language == code
+                            Button {
+                                onPick(code)
+                                expanded = false
+                            } label: {
+                                HStack {
+                                    Text(name(code)).font(.aurea(size: 13))
+                                    Spacer()
+                                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                                }
+                                .foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
+                                .padding(.horizontal, 10).frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(AureaPressStyle())
+                            .accessibilityLabel(spoken(code))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }.frame(height: min(CGFloat(choices.count) * 44, 232))
+            }
+        }
     }
 }
 

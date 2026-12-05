@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_title">录音</string>
+    <string name="voice_layer_prefix">人声</string>
+    <string name="voice_record">录音</string>
+    <string name="voice_stop">停止并保存</string>
+    <string name="voice_cancel_take">取消并丢弃录音</string>
+    <string name="voice_level">麦克风音量</string>
+    <string name="voice_elapsed">录音时间</string>
+    <string name="voice_hint">轻点红色按钮开始说话。录音将从播放头的位置开始。</string>
+    <string name="voice_recording">正在录音…</string>
+    <string name="voice_countdown">3-2-1 倒计时</string>
+    <string name="voice_play_along">录音时播放视频</string>
+    <string name="voice_headphones">使用耳机保持视频声音出录音。</string>
+    <string name="voice_permission_title">允许麦克风</string>
+    <string name="voice_permission_body">为了记录你的叙事,Aurea需要麦克风。音频留在你的设备上, 在工程内。</string>
+    <string name="voice_permission_allow">允许</string>
+    <string name="voice_permission_blocked">麦克风被阻断了打开应用程序设置,允许麦克风。</string>
+    <string name="voice_open_settings">打开设置</string>
+    <string name="voice_saving">正在保存叙事...</string>
+    <string name="voice_saved">时间轴中加了说明</string>
+    <string name="voice_save_failed">无法保存录音</string>
+    <string name="voice_start_failed">无法使用麦克风。关闭正在录制并重试的其他应用程序。</string>
+    <string name="voice_too_short">记录太短:没有添加</string>
+    <string name="voice_interrupted">记录停止(应用程序离开屏幕或有人打电话进来)。至今为止的记录被保存下来了。</string>
+    <string name="voice_discarded">记录丢弃</string>
+    <string name="voice_countdown_value">开始于 %1$d</string>
+</resources>

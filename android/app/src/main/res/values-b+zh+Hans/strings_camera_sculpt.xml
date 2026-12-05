@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_sculpt_title">3D 雕刻</string>
+    <string name="camera_sculpt_depth">轨道范围</string>
+    <string name="camera_sculpt_hint">在预览中绘制,将相机围绕目标移动。你动作的速度决定了摄影机的速度</string>
+    <string name="camera_sculpt_depth_hint">调整摄像头在目标周围的行踪</string>
+    <string name="camera_target_title">将相机锁定到对象上</string>
+    <string name="camera_target_clear">清除目标</string>
+    <string name="camera_target_none">无目标</string>
+    <string name="camera_target_empty">此组成中没有 3D 对象或空标。</string>
+    <string name="camera_target_error">无法将相机锁定到此对象。</string>
+    <string name="camera_target_hint">相机在移动时一直对着物体。</string>
+    <string name="camera_sculpt_scene_hint">在 3D 场景中绘制摄像机环绕目标的路径。使用双指在场景中导航。</string>
+</resources>

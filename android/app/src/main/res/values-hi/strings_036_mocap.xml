@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="mocap_title">Motion Capture (BETA)</string>
+    <string name="mocap_title">मोशन कैप्चर (बीटा)</string>
     <string name="mocap_intro">किसी व्यक्ति के वीडियो को कैरेक्टर एनिमेशन में बदलें। विश्लेषण डिवाइस पर ही होता है, इंटरनेट की ज़रूरत नहीं।</string>
     <string name="mocap_need_rig">इस मॉडल में अभी ह्यूमनॉइड कंकाल नहीं है। AutoRig 3D से एक बनाएँ (T-पोज़ में कैरेक्टर) और यहाँ लौटें।</string>
     <string name="mocap_need_map">Motion Capture इस्तेमाल करने के लिए ऊपर कंकाल ठीक करें में फ़ाइल की हड्डियाँ मिलाएँ।</string>

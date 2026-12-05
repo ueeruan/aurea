@@ -325,6 +325,6 @@ final class EffectPreviewStore {
         }
         // The official JPEG is opaque: premultiplication preserves its RGB.
         guard decoded else { return }
-        _ = engine.setEffectPreviewSource(Data(pixels), width: UInt32(width), height: UInt32(height))
+        sourceAttempted = engine.setEffectPreviewSource(Data(pixels), width: UInt32(width), height: UInt32(height))
     }
 }

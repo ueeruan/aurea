@@ -33,6 +33,7 @@ namespace aurea { namespace vk = gles; }
 #include "aurea/Engine.hpp"
 #include "aurea/core/Time.hpp"
 #include "aurea/export/BitratePolicy.hpp"
+#include "aurea/export/ExportAttempts.hpp"
 #include "aurea/export/ExportWatchdog.hpp"
 #include "aurea/export/ExportRate.hpp"
 #include "aurea/export/ExportRecovery.hpp"
@@ -2078,6 +2079,60 @@ AUREA_TEST(Export, SoftwareEncoderIsFlaggedNotHidden) {
     }
 }
 
+AUREA_TEST(Export, PortableRetryPassesTheRequestedFormatToHardwareAndSoftwareRoutes) {
+    BenchCapture capture;
+    Engine engine;
+    EngineConfig config;
+    auto* backend = new MockBackend();
+    backend->mapBuffers = true;
+    config.backend = backend;
+    config.usePortableCompositionExport = true;
+    config.exportSinkFactory = &make_bench_sink;
+    config.exportSinkContext = &capture;
+    config.disableAutosave = true;
+    const Status initialized = engine.initialize(config);
+    AUREA_CHECK(initialized.ok());
+    if (!initialized.ok()) return;
+    if (!engine.new_project(64, 36, 30.0, "portable-retry").ok()) {
+        AUREA_CHECK(false);
+        return;
+    }
+    auto& timeline = engine.project()->timeline();
+    auto* composition = timeline.composition(timeline.current());
+    AUREA_CHECK(composition != nullptr);
+    if (!composition) return;
+    composition->set_duration(FrameIndex{2});
+
+    ExportSettings request;
+    request.width = 64;
+    request.height = 36;
+    request.fps = 60.0;
+    request.videoCodec = ExportCodec::HEVC;
+    request.videoBitrateMbps = 9;
+    for (u32 attempt : {0u, 1u, kExportCompatibleDecodeAttempt, 2u, kExportSoftwareAfterDecodeAttempt}) {
+        capture = BenchCapture{};
+        request.safeMode = attempt;
+        const Status started = engine.start_export(request, "nao-usado.mp4");
+        AUREA_CHECK(started.ok());
+        if (!started.ok()) return;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        do {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (!engine.export_progress().finished && std::chrono::steady_clock::now() < deadline);
+        const auto progress = engine.export_progress();
+        AUREA_CHECK(progress.finished && progress.result == Errc::Ok);
+        if (!progress.finished) return;
+        AUREA_CHECK(capture.video.portableFrames && !capture.video.directSurface);
+        AUREA_CHECK_EQ(capture.video.avoidSurface, attempt != 0);
+        AUREA_CHECK_EQ(capture.video.preferSoftware, attempt == 2 || attempt == kExportSoftwareAfterDecodeAttempt);
+        AUREA_CHECK_EQ(capture.video.codec, ExportCodec::HEVC);
+        AUREA_CHECK_EQ(capture.video.width, 64u);
+        AUREA_CHECK_EQ(capture.video.height, 36u);
+        AUREA_CHECK_EQ(capture.video.fps, 60.0);
+        AUREA_CHECK_EQ(capture.video.bitrateBps, 9'000'000u);
+    }
+}
+
 AUREA_TEST(Export, EncoderFailurePreservesActionableDetailAndAborts) {
     if (!gpu_ok()) return;
     SyntheticConfig cfg; cfg.width = 64; cfg.height = 36; cfg.frameCount = 3;
@@ -2191,6 +2246,146 @@ AUREA_TEST(Export, ProducerReclaimsMemoryAndRetriesTheSameFrameAtRequestedSize) 
     AUREA_CHECK_EQ(denied, 3u);
     AUREA_CHECK_EQ(r.cap.hashes.size(), usize{1});
     AUREA_CHECK(r.cap.finished && !r.cap.aborted);
+}
+
+AUREA_TEST(Export, MemoryFailureDrainsEarlierReadbackBeforeRetryingTheFrame) {
+    SyntheticConfig cfg; cfg.width = 64; cfg.height = 36;
+    auto* backend = new MockBackend(); backend->mapBuffers = true;
+    Rig r(cfg, 30, 3, 3, nullptr, backend);
+    AUREA_CHECK(r.ok); if (!r.ok) return;
+    r.comp()->layer(r.video_layer())->visible = false;
+    AUREA_CHECK(r.e.add_shape(1).ok());
+    const auto text = r.e.add_text("Text");
+    AUREA_CHECK(text.ok()); if (!text.ok()) return;
+    r.comp()->layer(LayerId::unpack(*text))->start = FrameIndex{1};
+    bool denied = false;
+    backend->beforeCreateBuffer = [&](const BufferDesc& desc) {
+        if (!denied && desc.debugName && std::strcmp(desc.debugName, "glifos") == 0) {
+            denied = true;
+            return Status{Errc::OutOfDeviceMemory};
+        }
+        return OkStatus;
+    };
+    const Outcome o = run_export(r, 36, 30, false, 8);
+    AUREA_CHECK(o.finished && o.p.result == Errc::Ok);
+    AUREA_CHECK(denied && r.cap.finished && !r.cap.aborted);
+    AUREA_CHECK_EQ(o.p.pipelineDepth, 1u);
+    AUREA_CHECK_EQ(r.cap.hashes.size(), usize{3});
+}
+
+AUREA_TEST(Export, GpuCompletionOomReplaysPendingFramesInOrderOnce) {
+    for (bool repeatFailure : {false, true}) {
+        SyntheticConfig cfg; cfg.width = 64; cfg.height = 36;
+        auto* backend = new MockBackend(); backend->mapBuffers = true;
+        Rig r(cfg, 30, 3, 3, nullptr, backend);
+        AUREA_CHECK(r.ok); if (!r.ok) return;
+        r.comp()->layer(r.video_layer())->visible = false;
+        AUREA_CHECK(r.e.add_shape(1).ok());
+        const u32 initialSubmissions = backend->framesSubmitted;
+        u32 failures = 0;
+        bool checkedOtherSubmission = false;
+        backend->beforeWaitFrame = [&](u64, u64 timeout) {
+            if (!timeout) return OkStatus;
+            if (!failures && backend->framesSubmitted == initialSubmissions + 2) {
+                ++failures;
+                backend->completedExportWorkFailure = Status{Errc::OutOfDeviceMemory, "second queued command also failed"};
+                return Status{Errc::OutOfDeviceMemory, "submitted frame failed in Metal"};
+            }
+            if (failures == 1 && repeatFailure && checkedOtherSubmission &&
+                backend->framesSubmitted > initialSubmissions + 2) {
+                ++failures;
+                return Status{Errc::OutOfDeviceMemory, "replayed frame still does not fit"};
+            }
+            return OkStatus;
+        };
+        backend->beforeExportWorkPoll = [&] {
+            if (!backend->completedExportWorkFailure.ok()) {
+                checkedOtherSubmission = true;
+                backend->completedExportWorkFailure = OkStatus;
+            }
+            return OkStatus;
+        };
+        const Outcome o = run_export(r, 36, 30, false, 8);
+        AUREA_CHECK(o.finished && checkedOtherSubmission);
+        if (repeatFailure) {
+            AUREA_CHECK_EQ(failures, 2u);
+            AUREA_CHECK_EQ(o.p.result, Errc::OutOfDeviceMemory);
+            AUREA_CHECK(r.cap.aborted && !r.cap.finished);
+            AUREA_CHECK(r.cap.pts.empty());
+        } else {
+            AUREA_CHECK_EQ(failures, 1u);
+            AUREA_CHECK_EQ(o.p.result, Errc::Ok);
+            AUREA_CHECK_EQ(o.p.pipelineDepth, 1u);
+            AUREA_CHECK(r.cap.finished && !r.cap.aborted);
+            AUREA_CHECK_EQ(r.cap.video.width, 64u);
+            AUREA_CHECK_EQ(r.cap.video.height, 36u);
+            AUREA_CHECK(r.cap.pts == (std::vector<i64>{0, 33333, 66667}));
+            AUREA_CHECK_EQ(backend->framesSubmitted, initialSubmissions + 5);
+        }
+        backend->beforeWaitFrame = {};
+        backend->beforeExportWorkPoll = {};
+    }
+}
+
+AUREA_TEST(Export, SeparateGpuCompletionOomsRecoverWithoutRestartingTheMovie) {
+    SyntheticConfig cfg; cfg.width = 64; cfg.height = 36;
+    auto* backend = new MockBackend(); backend->mapBuffers = true;
+    Rig r(cfg, 30, 5, 3, nullptr, backend);
+    AUREA_CHECK(r.ok); if (!r.ok) return;
+    r.comp()->layer(r.video_layer())->visible = false;
+    AUREA_CHECK(r.e.add_shape(1).ok());
+    const u32 initialSubmissions = backend->framesSubmitted;
+    u32 failures = 0;
+    backend->beforeWaitFrame = [&](u64, u64 timeout) {
+        // Frame 0 fails with a later submission in flight. Once the replay
+        // succeeds and export advances, a different frame also runs out of memory.
+        if (timeout && failures < 2 && backend->framesSubmitted == initialSubmissions + (failures == 0 ? 2 : 6)) {
+            ++failures;
+            return Status{Errc::OutOfDeviceMemory, "transient GPU pressure"};
+        }
+        return OkStatus;
+    };
+    const Outcome o = run_export(r, 36, 30, false, 8);
+    backend->beforeWaitFrame = {};
+    AUREA_CHECK_EQ(failures, 2u);
+    AUREA_CHECK(o.finished && o.p.result == Errc::Ok);
+    AUREA_CHECK(r.cap.finished && !r.cap.aborted);
+    AUREA_CHECK_EQ(o.p.pipelineDepth, 1u);
+    AUREA_CHECK(r.cap.pts == (std::vector<i64>{0, 33333, 66667, 100000, 133333}));
+}
+
+AUREA_TEST(Export, SmallerRequestedRasterBoundsSourceSizedEffectIntermediates) {
+    SyntheticConfig cfg; cfg.width = 1920; cfg.height = 1080;
+    auto* backend = new MockBackend(); backend->mapBuffers = true;
+    Rig r(cfg, 30, 2, 1, nullptr, backend);
+    AUREA_CHECK(r.ok); if (!r.ok) return;
+    r.comp()->layer(r.video_layer())->visible = false;
+    for (u32 i = 0; i < 2; ++i) {
+        const auto id = r.e.add_shape(1);
+        AUREA_CHECK(id.ok()); if (!id.ok()) return;
+        Layer* layer = r.comp()->layer(LayerId::unpack(*id));
+        layer->shape.bounds = Rect{0, 0, 3840, 2160};
+        layer->transform.anchor = Vec3{1920, 1080, 0};
+        layer->transform.position = Vec3{960, 540, 0};
+        layer->transform.scale = Vec3{.525f, .525f, 1.f};
+        AUREA_CHECK(r.add_effect(LayerId::unpack(*id), effect_keys::kShake));
+    }
+    u32 denied = 0;
+    backend->beforeCreateTexture = [&](const TextureDesc& desc) {
+        if (desc.width > 2800 && desc.height > 1500) {
+            ++denied;
+            return Status{Errc::OutOfDeviceMemory, "source-sized intermediate exceeded device limit"};
+        }
+        return OkStatus;
+    };
+    const Outcome o = run_export(r, 480, 30, false, 8);
+    backend->beforeCreateTexture = {};
+    AUREA_CHECK(o.finished && o.p.result == Errc::Ok);
+    AUREA_CHECK_EQ(denied, 0u);
+    AUREA_CHECK(r.cap.finished && !r.cap.aborted);
+    AUREA_CHECK_EQ(r.cap.video.width, 854u);
+    AUREA_CHECK_EQ(r.cap.video.height, 480u);
+    AUREA_CHECK(r.cap.pts == (std::vector<i64>{0, 33333}));
 }
 
 AUREA_TEST(Export, PersistentMissingGpuTextBufferFailsInsteadOfSavingIncompleteVideo) {
@@ -2847,7 +3042,27 @@ AUREA_TEST(ExportPendingGpu, CancelledSubmittedFrameBlocksNewGpuWorkUntilItsFenc
     while (!waiting.load() && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     AUREA_CHECK(waiting.load()); AUREA_CHECK(pendingFrame.load() > 0);
+    std::atomic<bool> effectPreviewsReturned{false};
+    bool sourceAccepted = true;
+    Status stillPreview, animatedPreview;
+    std::thread effectBrowser([&] {
+        const u8 rgba[] = {255, 255, 255, 255};
+        sourceAccepted = r.e.set_effect_preview_source(rgba, 1, 1);
+        std::vector<u8> pixels;
+        u32 width = 0, height = 0, frames = 0;
+        stillPreview = r.e.render_effect_preview(1, 64, 36, pixels, width, height);
+        animatedPreview = r.e.render_effect_preview_sequence(1, 64, 36, 4, 0, pixels, width, height, frames);
+        effectPreviewsReturned.store(true, std::memory_order_release);
+    });
+    const auto previewDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    while (!effectPreviewsReturned.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < previewDeadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    AUREA_CHECK(effectPreviewsReturned.load(std::memory_order_acquire));
     r.e.cancel_export();
+    effectBrowser.join();
+    AUREA_CHECK(!sourceAccepted);
+    AUREA_CHECK_EQ(stillPreview.code(), Errc::Busy);
+    AUREA_CHECK_EQ(animatedPreview.code(), Errc::Busy);
     deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
     while (!r.e.export_progress().finished && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -3119,6 +3334,17 @@ AUREA_TEST(ExportWatchdogRules, DeadlineRenewsOnProgressButNeverPassesTheCeiling
 /// Antes: depois do 1º quadro aproximado a paciência caía para 1 s, mas o teto
 /// de 60 s continuava valendo sempre que OUTRO decoder entregava algo — um
 /// quadro por minuto, o export "parado". Agora o teto cai junto.
+AUREA_TEST(ExportWatchdogRules, ColdGpuFenceDoesNotThrottleTheWholeExport) {
+    u32 consecutive = 0;
+    AUREA_CHECK(!export_gpu_fence_requires_split(510'000'000ull, consecutive));
+    AUREA_CHECK(!export_gpu_fence_requires_split(80'000'000ull, consecutive));
+    AUREA_CHECK_EQ(consecutive, 0u);
+    AUREA_CHECK(!export_gpu_fence_requires_split(470'000'000ull, consecutive));
+    AUREA_CHECK(export_gpu_fence_requires_split(510'000'000ull, consecutive));
+    consecutive = 0;
+    AUREA_CHECK(export_gpu_fence_requires_split(1'200'000'000ull, consecutive));
+}
+
 AUREA_TEST(ExportWatchdogRules, SourcePatienceShrinksWithConsecutiveFallbacks) {
     using namespace aurea;
     const ExportSourceWait exact = export_source_wait(0);

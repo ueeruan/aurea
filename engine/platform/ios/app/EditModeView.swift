@@ -57,12 +57,12 @@ struct EditModeView: View {
             let panelOpen: Bool = model.panel != .none && model.panel != .dock
             let inspecting: Bool = retainedPanel != nil || (!floatingCurve && panelOpen)
             let available = max(0, geometry.size.height - top - Self.playBarHeight)
-            let lowerFloor: CGFloat = inlineText ? 180 : inspecting ? 220 : floatingCurve ? 212 : 170
-            let preferred = geometry.size.height * (inspecting || inlineText ? 0.30 : 0.48)
+            let lowerFloor: CGFloat = inlineText ? 180 : inspecting ? 310 : floatingCurve ? 212 : 170
+            let preferred = geometry.size.height * (inspecting ? 0.28 : inlineText ? 0.30 : 0.48)
             let previewHeight = model.fullscreen ? available : min(available, max(72, min(preferred, available - lowerFloor)))
             let lower = max(0, available - previewHeight)
             let editorHeight = wide ? max(0, geometry.size.height - top) : lower
-            let timelineHeight = inspecting ? min(100, editorHeight * 0.30) : max(0, editorHeight - dockHeight)
+            let timelineHeight = inspecting ? min(104, editorHeight * 0.30) : max(0, editorHeight - dockHeight)
             let workspace = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             VStack(spacing: 0) {
                 if texting { TextStyleBar().frame(height: 52) }
@@ -140,7 +140,7 @@ struct EditModeView: View {
         }
     }
 
-    private var dockHeight: CGFloat { max(80, dockLabelSize * 2 + 48) }
+    private var dockHeight: CGFloat { max(84, dockLabelSize * 2 + 52) }
 
     /// O corte escolhido manda no Dock; sem corte, volta ao nível de cima (ou
     /// fica no submenu que a pessoa abriu, como Áudio ou Texto).
@@ -255,8 +255,8 @@ struct EditModeView: View {
                     level = .root
                 } label: {
                     EditToolIcon(icon: .back, size: 18)
-                        .frame(width: 32, height: 58).contentShape(Rectangle())
-                }.buttonStyle(AureaPressStyle(shrink: 0.92)).padding(.leading, 10)
+                        .frame(width: 44, height: 58).contentShape(Rectangle())
+                }.buttonStyle(AureaPressStyle(shrink: 0.92)).padding(.leading, 4)
                     .accessibilityLabel(AureaText.t("edit_back")).accessibilityIdentifier("edit.dock.back")
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -266,7 +266,7 @@ struct EditModeView: View {
                             VStack(spacing: 6) {
                                 EditToolIcon(icon: item.icon, size: 24)
                                 Text(item.label).font(.aurea(size: dockLabelSize, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
-                            }.frame(minWidth: 64, minHeight: 64).padding(.horizontal, 6).contentShape(Rectangle())
+                            }.frame(minWidth: 68, maxWidth: 148, minHeight: 64).padding(.horizontal, 6).contentShape(Rectangle())
                         }.buttonStyle(AureaPressStyle(shrink: 0.92))
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(item.label).accessibilityAddTraits(.isButton)
@@ -428,7 +428,7 @@ struct EditModeView: View {
                 list.append(item("extract", .extract, "edit_clip_extract_audio") {
                     _ = model.engine.extractAudio(fromLayer: clip.id); model.refreshModel(force: true)
                 })
-                list.append(item("stabilize", .track, "edit_clip_stabilize") { fxOpenEffectTool(.tracking, in: model) })
+                list.append(item("stabilize", .track, "edit_clip_stabilize") { fxOpenEffectTool(.tracking, in: model, stabilize: true) })
                 // 1.0.8: Edição automática do clipe (cortes, zoom, sons, música, voz, cor, legendas).
                 list.append(item("autoEdit", .sequence, "autoedit_title") { model.pause(); model.autoEdit.open(clip.id, model: model) })
             }
@@ -812,9 +812,10 @@ private struct EditLaneClips: RandomAccessCollection {
     private var generation: UInt64?
     private var anchor: Int64?
     private var revealedTrack: UInt32?
-    private var presentation: (data: EditTimelineData, clips: [EditLaneClips])?
+    private var presentation: (data: EditTimelineData, clips: [EditLaneClips], missingAudio: Bool, missingText: Bool)?
 
-    func resolve(_ model: AureaModel, revealedTrack: UInt32?) -> (data: EditTimelineData, clips: [EditLaneClips])? {
+    func resolve(_ model: AureaModel, revealedTrack: UInt32?)
+        -> (data: EditTimelineData, clips: [EditLaneClips], missingAudio: Bool, missingText: Bool)? {
         if owner == ObjectIdentifier(model), generation == model.editLaneGeneration,
            anchor == model.mainTrackAnchor, self.revealedTrack == revealedTrack {
             return presentation
@@ -834,15 +835,19 @@ private struct EditLaneClips: RandomAccessCollection {
         let data = EditTimelineData(tracks: ordered, linkedAudio: raw.linkedAudio, markIn: raw.markIn, markOut: raw.markOut)
         let byTrack = Dictionary(grouping: model.layers, by: \.trackId)
         var linkedByTrack: [UInt32: [LayerItem]] = [:]
+        var missingAudio = raw.linkedAudio.isEmpty
+        var missingText = true
         for row in model.layers {
             if let track = raw.linkedAudio[row.id] { linkedByTrack[track, default: []].append(row) }
+            if row.kind == 3 { missingAudio = false }
+            if row.kind == 4 { missingText = false }
         }
         let clips = data.lanes.map { lane in
             let real = (byTrack[lane.id] ?? []).map { LaneClip(row: $0, virtual: false) }
             let linked = lane.audio ? (linkedByTrack[lane.id] ?? []).map { LaneClip(row: $0, virtual: true) } : []
             return EditLaneClips((real + linked).sorted { $0.row.startFrame < $1.row.startFrame })
         }
-        presentation = (data, clips)
+        presentation = (data, clips, missingAudio, missingText)
         return presentation
     }
 }
@@ -853,21 +858,38 @@ private struct ClipDrag {
     let kind: EditDragKind
     let clip: LayerItem
     let neighbour: LayerItem?
-    let targets: [Int32]
+    let targets: EditSnapTargets?
     var frames: Int32 = 0
     var lane: UInt32
     var snapped: Int32 = -1
 }
 
-/// Encaixe: o alvo mais perto de `frame` dentro de `reach` quadros, ou o próprio `frame`.
-private func snapFrame(_ frame: Int32, _ targets: [Int32], reach: CGFloat) -> Int32 {
-    var best = frame
-    var distance = reach
-    for t in targets {
-        let d = CGFloat(abs(t - frame))
-        if d < distance { distance = d; best = t }
+/// Indexes boundaries once per drag, with the original priority for equidistant targets.
+private struct EditSnapTargets {
+    private let ordered: [Int64]
+
+    init(_ targets: [Int32]) {
+        ordered = targets.enumerated().map { (Int64($0.element) << 32) | Int64($0.offset) }.sorted()
     }
-    return best
+
+    func closest(_ frame: Int32, reach: CGFloat) -> Int32 {
+        let upper = lowerBound(frame)
+        let lower = upper - 1
+        let before = lower >= 0 ? frameAt(lower) : frame
+        let after = upper < ordered.count ? frameAt(upper) : frame
+        let leftDistance = lower >= 0 ? Int64(frame) - Int64(before) : Int64.max
+        let rightDistance = upper < ordered.count ? Int64(after) - Int64(frame) : Int64.max
+        let distance = min(leftDistance, rightDistance)
+        guard distance != Int64.max, CGFloat(distance) < reach else { return frame }
+        if leftDistance < rightDistance { return before }
+        if rightDistance < leftDistance { return after }
+        let leftOrder = UInt32(truncatingIfNeeded: ordered[lowerBound(before)])
+        let rightOrder = UInt32(truncatingIfNeeded: ordered[upper])
+        return leftOrder < rightOrder ? before : after
+    }
+
+    private func frameAt(_ index: Int) -> Int32 { Int32(truncatingIfNeeded: ordered[index] >> 32) }
+    private func lowerBound(_ frame: Int32) -> Int { firstEditIndex(ordered.count) { frameAt($0) >= frame } }
 }
 
 private struct EditTimelineView: View {
@@ -885,6 +907,7 @@ private struct EditTimelineView: View {
         Group {
             if let presentation = laneCache.resolve(model, revealedTrack: revealedTrack) {
                 EditTimelineBody(clock: model.playheadClock, data: presentation.data, clips: presentation.clips, tool: tool, snap: snap, compact: compact,
+                                 missingAudio: presentation.missingAudio, missingText: presentation.missingText,
                                  onAddMedia: onAddMedia, onTransition: onTransition)
             } else { Color.clear }
         }
@@ -985,11 +1008,15 @@ private struct EditTimelineBody: View {
     let tool: EditToolKind
     let snap: Bool
     let compact: Bool
+    let missingAudio: Bool
+    let missingText: Bool
     let onAddMedia: () -> Void
     let onTransition: (Int64, Int64) -> Void
 
     @State private var viewportWidth: CGFloat = 0
     @State private var mainAudio: [Int64: Bool] = [:]
+    /// `audioFlags` lidos por clipe; reaproveitados só dentro de um gesto (ver `refreshMainAudio`).
+    @State private var mainAudioFlags: [Int64: UInt32] = [:]
     @State private var scrubStart: CGFloat = 0
     @State private var pxPerSecond: CGFloat = 72
     @State private var zoomStart: CGFloat?
@@ -1000,18 +1027,21 @@ private struct EditTimelineBody: View {
     @State private var gestureLast: CGPoint = .zero
     @State private var gestureMoved = false
     @State private var scrubbing = false
+    @State private var scrollScrubActive = false
     @State private var longPress: DispatchWorkItem?
     @State private var thumbs = TimelineThumbStrip()
     @State private var waves = EditWaveCache()
 
     private let headW: CGFloat = 0, rulerH: CGFloat = 20, gap: CGFloat = 6, edge: CGFloat = 13, slop: CGFloat = 6
-    private var laneH: CGFloat { compact ? 40 : 50 }
+    private var laneH: CGFloat { compact ? 44 : 54 }
     private var fps: Double { max(model.compositionFps, 1) }
     private var pxPerFrame: CGFloat { pxPerSecond / CGFloat(fps) }
     private var lanes: [EditTrackInfo] { data.lanes }
     private func laneTop(_ index: Int) -> CGFloat { rulerH + CGFloat(index) * (laneH + gap) }
-    private var missingAudio: Bool { !model.layers.contains { $0.kind == 3 } && data.linkedAudio.isEmpty }
-    private var missingText: Bool { !model.layers.contains { $0.kind == 4 } }
+    private func laneAt(_ y: CGFloat) -> Int? {
+        let lane = firstEditIndex(lanes.count) { laneTop($0) > y } - 1
+        return lane >= 0 && y < laneTop(lane) + laneH ? lane : nil
+    }
     private var contentBottom: CGFloat { rulerH + CGFloat(lanes.count) * (laneH + gap) + (missingAudio ? 36 : 0) + (missingText ? 36 : 0) }
     private var inlineAddLanes: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1036,13 +1066,23 @@ private struct EditTimelineBody: View {
             return
         }
         var next: [Int64: Bool] = [:]
+        // 1.1.4 (par do Android): o som de cada clipe (uma consulta ao motor por
+        // clipe) não muda no meio de um arrasto — dentro do gesto vale o já lido.
+        var known = model.gestureOpen ? mainAudioFlags : [:]
         for row in model.layers {
             guard anchor?.id == row.id || (main != 0 && row.trackId == main),
-                  row.kind == 1 || row.kind == 3,
-                  let detail = model.engine.layerDetail(row.id) else { continue }
-            let flags = (detail["audioFlags"] as? NSNumber)?.uint32Value ?? 0
+                  row.kind == 1 || row.kind == 3 else { continue }
+            let flags: UInt32
+            if let cached = known[row.id] {
+                flags = cached
+            } else {
+                guard let detail = model.engine.layerDetail(row.id) else { continue }
+                flags = (detail["audioFlags"] as? NSNumber)?.uint32Value ?? 0
+                known[row.id] = flags
+            }
             if flags & 4 != 0 { next[row.id] = flags & 1 != 0 }
         }
+        if mainAudioFlags != known { mainAudioFlags = known }
         if mainAudio != next { mainAudio = next }
     }
     private var sequencePrefixWidth: CGFloat { mainAudio.isEmpty ? 50 : 86 }
@@ -1123,7 +1163,7 @@ private struct EditTimelineBody: View {
                             .accessibilityElement()
                             .accessibilityLabel(model.selection.contains(clip.row.id) ? AureaText.t("edit_clip_selected", clip.row.name) : clip.row.name)
                             .accessibilityAddTraits(model.selection.contains(clip.row.id) ? [.isButton, .isSelected] : .isButton)
-                            .accessibilityAction { model.select(layerId: clip.row.id) }
+                            .accessibilityAction { model.selectTimelineLayer(clip.row.id) }
                             .accessibilityIdentifier("edit.clip.\(clip.row.id)")
                     }
                 }
@@ -1144,10 +1184,10 @@ private struct EditTimelineBody: View {
                 }
             }
             .onAppear { viewportWidth = size.width; scrollFrames = clampedScroll(CGFloat(clock.frame), width: size.width); refreshMainAudio() }
+            .onDisappear(perform: finishScrollScrub)
             .onChange(of: model.status.modelRevision) { _ in refreshMainAudio() }
             .onChange(of: model.mainTrackAnchor) { _ in refreshMainAudio() }
-            .onChange(of: model.layers) { _ in refreshMainAudio() }
-            .onChange(of: data.tracks) { _ in refreshMainAudio() }
+            .onChange(of: model.editLaneGeneration) { _ in refreshMainAudio() }
             .onChange(of: model.primarySelection) { _ in reveal(clips: clips, height: size.height) }
             .onChange(of: size.height) { h in reveal(clips: clips, height: h) }
             .onChange(of: size.width) { width in viewportWidth = width; scrollFrames = clampedScroll(scrollFrames, width: width) }
@@ -1159,6 +1199,23 @@ private struct EditTimelineBody: View {
     private func follow(frame: Int64, width: CGFloat) {
         guard drag == nil, gestureStart == nil else { return }
         scrollFrames = clampedScroll(CGFloat(frame), width: width)
+    }
+
+    private func scrubToScrollFrame() {
+        let target = Int64(scrollFrames.rounded())
+        guard target != clock.frame else { return }
+        if !scrollScrubActive {
+            model.engine.run { $0.scrubBegin() }
+            scrollScrubActive = true
+        }
+        model.timelineScrub(target)
+    }
+
+    private func finishScrollScrub() {
+        guard scrollScrubActive else { return }
+        scrollScrubActive = false
+        model.engine.run { $0.scrubEnd() }
+        model.optimisticPlayhead(clock.frame)
     }
 
     private func reveal(clips: [EditLaneClips], height: CGFloat) {
@@ -1178,6 +1235,7 @@ private struct EditTimelineBody: View {
                     zoomStart = pxPerSecond
                     longPress?.cancel(); longPress = nil
                     drag = nil
+                    finishScrollScrub()
                     gestureMoved = true
                 }
                 pxPerSecond = min(max((zoomStart ?? pxPerSecond) * scale, 4.5), 1200)
@@ -1198,7 +1256,7 @@ private struct EditTimelineBody: View {
     private func hitClip(_ p: CGPoint, clips: [EditLaneClips]) -> (lane: Int, clip: LaneClip, zone: EditDragKind)? {
         guard p.x >= headW, p.y >= rulerH else { return nil }
         let y = p.y + scrollY
-        guard let lane = lanes.indices.first(where: { y >= laneTop($0) && y < laneTop($0) + laneH }) else { return nil }
+        guard let lane = laneAt(y) else { return nil }
         let frame = frameAt(p.x)
         let edgeFrames = edge / pxPerFrame
         var near: (lane: Int, clip: LaneClip, zone: EditDragKind)?
@@ -1269,12 +1327,14 @@ private struct EditTimelineBody: View {
         }
         if model.status.playing != 0 { model.pause() }
         if !selected { model.select(layerId: row.id) }
-        var targets: [Int32] = []
-        if snap {
-            targets.append(Int32(clock.frame))
-            if data.markIn >= 0 { targets.append(Int32(data.markIn)) }
-            if data.markOut >= 0 { targets.append(Int32(data.markOut)) }
-            for lane in clips { for c in lane where c.row.id != row.id { targets.append(c.row.startFrame); targets.append(c.row.endFrame) } }
+        var targets: EditSnapTargets? = nil
+        if snap && kind != .slip && kind != .audioLane {
+            var edges = [Int32(clamping: clock.frame)]
+            edges.reserveCapacity(3 + clips.reduce(0) { $0 + $1.count } * 2)
+            if data.markIn >= 0 { edges.append(Int32(clamping: data.markIn)) }
+            if data.markOut >= 0 { edges.append(Int32(clamping: data.markOut)) }
+            for lane in clips { for c in lane where c.row.id != row.id { edges.append(c.row.startFrame); edges.append(c.row.endFrame) } }
+            targets = EditSnapTargets(edges)
         }
         return ClipDrag(kind: kind, clip: row, neighbour: neighbour, targets: targets, lane: lanes[hit.lane].id)
     }
@@ -1283,8 +1343,7 @@ private struct EditTimelineBody: View {
         guard let start = gestureStart, start.x >= headW, zoomStart == nil else { return }
         if scrubbing {
             scrollFrames = clampedScroll(scrubStart - value.translation.width / pxPerFrame, width: width)
-            let target = Int64(scrollFrames.rounded())
-            if target != clock.frame { model.seek(toFrame: target) }
+            scrubToScrollFrame()
             return
         }
         if !gestureMoved && hypot(value.translation.width, value.translation.height) > slop {
@@ -1299,7 +1358,7 @@ private struct EditTimelineBody: View {
         } else {
             scrollFrames = clampedScroll(scrollFrames - (value.location.x - gestureLast.x) / pxPerFrame, width: width)
             if model.status.playing != 0 { model.pause() }
-            model.seek(toFrame: Int64(scrollFrames.rounded()))
+            scrubToScrollFrame()
             scrollY = min(max(0, scrollY - (value.location.y - gestureLast.y)), maxScroll(height))
         }
         gestureLast = value.location
@@ -1310,30 +1369,29 @@ private struct EditTimelineBody: View {
         let reach = 9 / pxPerFrame
         var frames = raw
         var snappedAt: Int32 = -1
-        if !current.targets.isEmpty {
-            let start = current.clip.startFrame, end = current.clip.endFrame
-            switch current.kind {
-            case .trimIn:
-                let s = snapFrame(start + raw, current.targets, reach: reach)
-                if s != start + raw { frames = s - start; snappedAt = s }
-            case .trimOut:
-                let s = snapFrame(end + raw, current.targets, reach: reach)
-                if s != end + raw { frames = s - end; snappedAt = s }
-            case .move, .slide:
-                let a = snapFrame(start + raw, current.targets, reach: reach), b = snapFrame(end + raw, current.targets, reach: reach)
-                if a != start + raw { frames = a - start; snappedAt = a } else if b != end + raw { frames = b - end; snappedAt = b }
-            default: break
+        if let targets = current.targets {
+            let edge = current.kind == .trimOut ? current.clip.endFrame : current.clip.startFrame
+            let moved = edge + raw
+            let snapped = targets.closest(moved, reach: reach)
+            if snapped != moved {
+                frames = snapped - edge
+                snappedAt = snapped
+            } else if current.kind == .move || current.kind == .slide {
+                let end = current.clip.endFrame
+                let snappedEnd = targets.closest(end + raw, reach: reach)
+                if snappedEnd != end + raw {
+                    frames = snappedEnd - end
+                    snappedAt = snappedEnd
+                }
             }
         }
         if snappedAt >= 0 && snappedAt != current.snapped { UISelectionFeedbackGenerator().selectionChanged() }
         current.frames = frames
         current.snapped = snappedAt
-        if current.kind == .move || current.kind == .audioLane {
-            let y = location.y + scrollY
-            if location.y >= rulerH, let lane = lanes.first(where: { track in
-                guard let i = lanes.firstIndex(of: track) else { return false }
-                return y >= laneTop(i) && y < laneTop(i) + laneH
-            }), lane.audio == (current.kind == .audioLane || current.clip.kind == 3) {
+        if current.kind == .move || current.kind == .audioLane,
+           location.y >= rulerH, let index = laneAt(location.y + scrollY) {
+            let lane = lanes[index]
+            if lane.audio == (current.kind == .audioLane || current.clip.kind == 3) {
                 current.lane = lane.id
             }
         }
@@ -1341,7 +1399,7 @@ private struct EditTimelineBody: View {
 
     private func touchEnded(_ value: DragGesture.Value, clips: [EditLaneClips]) {
         longPress?.cancel(); longPress = nil
-        defer { gestureStart = nil; drag = nil; scrubbing = false; gestureMoved = false }
+        defer { finishScrollScrub(); gestureStart = nil; drag = nil; scrubbing = false; gestureMoved = false }
         guard let start = gestureStart, start.x >= headW else { return }
         if scrubbing { return }
         if var current = drag {
@@ -1389,7 +1447,7 @@ private struct EditTimelineBody: View {
         guard let hit else { model.clearSelection(); return }
         let row = hit.clip.row
         // Um corte encostado de clipes não escolhidos abre as transições dele.
-        if !hit.clip.virtual && !model.selection.contains(row.id) && !lanes[hit.lane].audio {
+        if !row.opensAdjustmentEffects && !hit.clip.virtual && !model.selection.contains(row.id) && !lanes[hit.lane].audio {
             let frame = frameAt(p.x)
             let reach = edge * 0.75
             if abs(frame - CGFloat(row.startFrame)) * pxPerFrame < reach,
@@ -1401,7 +1459,7 @@ private struct EditTimelineBody: View {
                 onTransition(row.id, right.row.id); return
             }
         }
-        model.select(layerId: row.id)
+        model.selectTimelineLayer(row.id)
     }
 
 

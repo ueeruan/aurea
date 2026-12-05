@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_desc_aurea_mosh">Deforma quadros vizinhos na direção do movimento, com rastros e separação cromática.</string>
+    <string name="fx_desc_pixel_galatic">Cria ecos de movimento em blocos, com deriva, ruído e máscara de movimento.</string>
+    <string name="fxp_aurea_mosh_fine">Rastro fino</string>
+    <string name="fxp_aurea_mosh_heavy">Derretimento intenso</string>
+    <string name="fxp_aurea_mosh_staccato">Glitch marcado</string>
+    <string name="fxp_aurea_mosh_slow">Rastro lento</string>
+    <string name="fxp_pixel_galatic_soft">Rastro suave</string>
+    <string name="fxp_pixel_galatic_blocks">Memória em blocos</string>
+    <string name="fxp_pixel_galatic_streaks">Faixas verticais</string>
+    <string name="fxp_pixel_galatic_grain">Eco granular</string>
+    <string name="fxl_mosh_frames">Alcance em quadros</string>
+    <string name="fxl_mosh_min_velocity">Velocidade mínima</string>
+    <string name="fxl_mosh_max_velocity">Velocidade máxima</string>
+    <string name="fxl_mosh_motion_angle">Ângulo do rastro</string>
+    <string name="fxl_mosh_motion_size">Tamanho do movimento</string>
+    <string name="fxl_mosh_trails">Comprimento do rastro</string>
+    <string name="fxl_mosh_chromatic">Separação cromática</string>
+    <string name="fxl_mosh_chromatic_angle">Ângulo cromático</string>
+    <string name="fxl_mosh_visible_area">Limitar à área visível</string>
+    <string name="fxl_mosh_velocity_threshold">Sensibilidade do movimento</string>
+    <string name="fxl_mosh_displace_threshold">Limiar de distorção</string>
+    <string name="fxs_mosh_color">Cor e transparência</string>
+    <string name="fxl_galatic_trail_frames">Duração do rastro</string>
+    <string name="fxl_galatic_fade">Dissipação</string>
+    <string name="fxl_galatic_buffer">Resolução do rastro</string>
+    <string name="fxl_galatic_height">Altura dos blocos</string>
+    <string name="fxl_galatic_drift_x">Deriva horizontal</string>
+    <string name="fxl_galatic_drift_y">Deriva vertical</string>
+    <string name="fxl_galatic_chromatic">Separação de cores</string>
+    <string name="fxl_galatic_noise_amount">Intensidade do ruído</string>
+    <string name="fxl_galatic_noise_length">Duração do ruído inicial</string>
+    <string name="fxl_galatic_pre_noise">Injetar ruído no rastro</string>
+    <string name="fxl_galatic_motion_noise">Ruído só no movimento</string>
+    <string name="fxl_galatic_static_areas">Preservar áreas paradas</string>
+    <string name="fxl_galatic_preview_mask">Visualizar máscara de movimento</string>
+    <string name="fxs_galatic_trail">Rastro</string>
+    <string name="fxs_galatic_mask">Máscara de movimento</string>
+    <string name="fxt_galatic_noise_length">O ruído é emitido no começo da camada. Quando injetado no rastro, permanece na memória visual.</string>
+    <string name="fxp_aurea_mosh_balanced">Equilibrado</string>
+    <string name="fxl_mosh_distortion">Distorção</string>
+</resources>

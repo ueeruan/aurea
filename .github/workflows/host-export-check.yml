@@ -130,8 +130,39 @@ jobs:
           set -euo pipefail
           timeout 120s ./aurea_tests SafeModeTwoPublishesValidatedFramesUsingRequestedCodecAndBitrate \
             2>&1 | tee ../../host-export-results/serial-safe-retry.log
-          grep -Eq '^1 testes, [0-9]+ verificacoes, 0 falhas$' ../../host-export-results/serial-safe-retry.log
+          grep -Eq '^1 testes, [1-9][0-9]* verificacoes, 0 falhas$' ../../host-export-results/serial-safe-retry.log
           if grep -Eq 'pulado|skipped' ../../host-export-results/serial-safe-retry.log; then exit 1; fi
+      - name: Verify software recovery from a stalled native encoder
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: build/host-export/tests
+        run: |
+          set -euo pipefail
+          timeout 120s ./aurea_tests AutomaticStallRecoveryReachesSoftwareBeforeRetainedNativeQuotaFills \
+            2>&1 | tee ../../host-export-results/native-stall-recovery.log
+          grep -Eq '^1 testes, [1-9][0-9]* verificacoes, 0 falhas$' ../../host-export-results/native-stall-recovery.log
+          if grep -Eq 'pulado|skipped' ../../host-export-results/native-stall-recovery.log; then exit 1; fi
+      - name: Render and decode native MP4s from 2D, 3D and long compositions
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: build/host-export/tests
+        run: |
+          set -euo pipefail
+          timeout 600s ./aurea_tests CompositionFramesAndStereoReachRealNativeMp4 \
+            2>&1 | tee ../../host-export-results/native-compositions.log
+          grep -Eq '^1 testes, [1-9][0-9]* verificacoes, 0 falhas$' ../../host-export-results/native-compositions.log
+          if grep -Eq 'pulado|skipped' ../../host-export-results/native-compositions.log; then exit 1; fi
+      - name: Verify GPU memory recovery and requested export size
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: build/host-export/tests
+        run: |
+          set -euo pipefail
+          FAILED=0
+          for FILTER in SeparateGpuCompletionOomsRecoverWithoutRestartingTheMovie SmallerRequestedRasterBoundsSourceSizedEffectIntermediates; do
+            LOG="../../host-export-results/native-$FILTER.log"
+            if ! timeout 120s ./aurea_tests "$FILTER" 2>&1 | tee "$LOG"; then FAILED=1; fi
+            if ! grep -Eq '^1 testes, [1-9][0-9]* verificacoes, 0 falhas$' "$LOG"; then FAILED=1; fi
+            if grep -Eq 'pulado|skipped' "$LOG"; then FAILED=1; fi
+          done
+          exit "$FAILED"
       - name: Verify all native frames, bounded sessions, audio mapping and camera capture
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: build/host-export/tests

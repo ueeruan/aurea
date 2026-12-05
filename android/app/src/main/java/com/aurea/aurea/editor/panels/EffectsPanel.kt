@@ -344,7 +344,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     val tabbed = focusedType == null
     val effects = store.effects.filter { if (tabbed) fxShownInEffectList(it) else it.typeId == focusedType }
     // `detail` muda a cada quadro da reprodução; o painel só quer o TIPO.
-    val kind by remember(store) { derivedStateOf { store.detail?.kind ?: 0 } }
+    val kind by remember(store) { derivedStateOf { store.effectLayerKind } }
     val locked by remember(store) { derivedStateOf { store.detail?.locked == true } }
 
     // As ferramentas-efeito que a camada usa (linhas no topo da lista).

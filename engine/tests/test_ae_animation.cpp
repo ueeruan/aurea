@@ -14,11 +14,13 @@
 #include "aurea/text/FontManager.hpp"
 #include "aurea/text/Text.hpp"
 #include "aurea/text/TextAnimator.hpp"
+#include "aurea/text/TextLayerOutline.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/Layer.hpp"
 #include "aurea/timeline/LayerWorld.hpp"
 #include "aurea/timeline/Timeline.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -666,4 +668,65 @@ AUREA_TEST(AeAnimation, HelperSnippetsCompileAndEvaluate) {
         AUREA_CHECK_MSG(x.error(b, TrackProperty::Opacity, s).empty(), s);
     }
     std::printf("%zu atalhos novos compilam e avaliam sem erro; ", sizeof(kSnippets) / sizeof(kSnippets[0]));
+}
+
+// Relato da beta (05/12): letter spacing com keyframes e texto centralizado —
+// durante a animação o "Hello" crescia só para a direita e a caixa de seleção
+// ficava no tamanho parado. A âncora vem do espaçamento parado; o render, o
+// contorno e a caixa agora põem o texto do instante em volta do ponto de
+// alinhamento (centro: cresce pelos dois lados; esquerda: a borda fica).
+AUREA_TEST(AeAnimation, KeyframedLetterSpacingGrowsAroundTheAlignmentPoint) {
+    Rig r;
+    AUREA_CHECK(r.ok);
+    if (!r.ok) return;
+    const auto added = r.e.add_text("Hello");
+    if (!added.ok()) { std::printf("(sem fonte no host: pulado) "); return; }
+    const u64 id = *added;
+    r.L(id)->end = FrameIndex{60};
+    auto box = [&](f32& lo, f32& hi) {
+        bridge::LayerDetailPOD d{};
+        if (!r.e.query_layer_detail(id, d) || !(d.geomFlags & bridge::kGeomCornersValid)) return false;
+        lo = hi = d.corners[0];
+        for (int i = 1; i < 4; ++i) { lo = std::min(lo, d.corners[i * 2]); hi = std::max(hi, d.corners[i * 2]); }
+        return true;
+    };
+    r.seek(0);
+    f32 l0 = 0, r0 = 0;
+    AUREA_CHECK(box(l0, r0));
+    Track& tr = r.L(id)->tracks.get_or_create(TP::TextTracking);
+    (void)tr.set(FrameIndex{0}, 0.0f, Interpolation::Linear);
+    (void)tr.set(FrameIndex{30}, 800.0f, Interpolation::Linear);
+    r.seek(0);
+    f32 la = 0, ra = 0;
+    AUREA_CHECK(box(la, ra));
+    AUREA_CHECK_NEAR(la, l0, 1.0f);   // sem espaçamento no key 0: nada mudou
+    AUREA_CHECK_NEAR(ra, r0, 1.0f);
+    r.seek(30);
+    f32 lb = 0, rb = 0;
+    AUREA_CHECK(box(lb, rb));
+    AUREA_CHECK(rb - lb > (r0 - l0) + 50.0f);                  // a caixa acompanha o espaçamento
+    AUREA_CHECK_NEAR((lb + rb) * 0.5f, (l0 + r0) * 0.5f, 1.5f);   // e continua centralizada
+    // Alinhado à esquerda: a borda esquerda fica onde estava.
+    r.L(id)->text.alignment = 0;
+    r.seek(0);
+    f32 lc = 0, rc = 0;
+    AUREA_CHECK(box(lc, rc));
+    r.seek(30);
+    f32 ld = 0, rd = 0;
+    AUREA_CHECK(box(ld, rd));
+    AUREA_CHECK_NEAR(ld, lc, 1.0f);
+    AUREA_CHECK(rd > rc + 50.0f);
+    // O contorno vetorial (Criar formas do texto) usa o mesmo deslocamento.
+    r.L(id)->text.alignment = 1;
+    auto inkCenter = [&](f64 frame) {
+        std::vector<text::OutlinedLayerGlyph> g;
+        if (!text::outline_layer(*r.L(id), frame, frame, 30.0, g)) return -1e9f;
+        f32 lo = 1e30f, hi = -1e30f;
+        for (const auto& glyph : g)
+            for (const auto& c : glyph.contours)
+                for (const auto& v : c.v) { lo = std::min(lo, v.p.x); hi = std::max(hi, v.p.x); }
+        return (lo + hi) * 0.5f;
+    };
+    AUREA_CHECK_NEAR(inkCenter(30.0), inkCenter(0.0), 1.5f);
+    std::printf("caixa %0.1f..%0.1f -> %0.1f..%0.1f (centro mantido); ", l0, r0, lb, rb);
 }

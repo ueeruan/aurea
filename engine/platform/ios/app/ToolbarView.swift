@@ -222,7 +222,7 @@ struct TopBarView: View {
         case .layer3DFunctions: return AureaText.t("fn_tool_layer3d")
         case .textLayout: return AureaText.t("fn_text_layout")
         case .animation: return AureaText.t("panel_animacao")
-        case .motionSculpt: return AureaText.t("sculpt_title")
+        case .motionSculpt: return AureaText.t(model.selectedLayer?.kind == 8 ? "camera_sculpt_title" : "sculpt_title")
         }
     }
 

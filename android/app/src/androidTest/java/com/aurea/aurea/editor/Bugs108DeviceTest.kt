@@ -463,15 +463,13 @@ class Bugs108DeviceTest {
             com.aurea.aurea.captions.Word("lá.", 2.50, 2.80),
         )
         compose.runOnIdle { store.autoEdit.open(original.id) }
-        val presets = compose.onNodeWithTag("autoedit.captionPresets")
-        presets.performScrollTo().performScrollToNode(hasTestTag("autoedit.captionPreset.cascade"))
-        compose.onNodeWithTag("autoedit.captionPreset.cascade").performClick().assertIsSelected()
-        compose.onNodeWithTag("autoedit.captionPreview.play").performScrollTo().performClick()
+        // 1.1.4: os presets de legenda saíram; o único estilo é o Estilo 1.
+        compose.onNodeWithTag("autoedit.style.estilo1").performScrollTo().performClick().assertIsSelected()
         if (InstrumentationRegistry.getArguments().getString("aureaAutoEditCapture") == "true") {
             compose.waitForIdle()
             val screenshot = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
             try {
-                File(context.filesDir, "autoedit-cascade-picker.png").outputStream().use {
+                File(context.filesDir, "autoedit-style-picker.png").outputStream().use {
                     assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
             } finally {
@@ -488,7 +486,7 @@ class Bugs108DeviceTest {
         assertTrue("sem sons: $report", report.getInt("sounds") >= 1)
         assertTrue("sem música: $report", report.optString("music").isNotEmpty())
         assertTrue("sem legendas: $report", report.getInt("captions") >= 1)
-        assertEquals("cascade", report.optString("captionPreset"))
+        assertEquals("estilo1", report.optString("style"))
         compose.waitUntil(10_000) { store.autoEdit.target == null && store.precompDepth == 1 && store.uiMode == UI_MODE_EDIT }
         // A navegação acaba na montagem editável, com suas faixas visíveis.
         val inner = store.layers

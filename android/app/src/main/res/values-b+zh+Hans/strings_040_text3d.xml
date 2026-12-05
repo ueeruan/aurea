@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pn_t3d_preset_puffy">猫咪</string>
+    <string name="pn_t3d_preset_retro80">反射 80 岁</string>
+    <string name="pn_t3d_preset_neon_edge">神经边缘</string>
+    <string name="pn_t3d_preset_block">块</string>
+    <string name="pn_t3d_preset_ice">冰块</string>
+    <string name="pn_t3d_preset_stone">石头</string>
+    <string name="pn_t3d_preset_rose_gold">玫瑰黄金</string>
+</resources>

@@ -265,6 +265,9 @@ private fun OpacityLine(env: PanelEnv) {
             value = { opacity },
             unitsPerDp = 0.35f,
             active = true,
+            // A fita acaba em 0 % e 100 % (sem riscos além do limite).
+            min = 0f,
+            max = 100f,
             modifier = Modifier
                 .weight(1f)
                 .height(48.dp)

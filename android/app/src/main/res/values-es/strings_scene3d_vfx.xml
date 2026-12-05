@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene3d_vfx">VFX 3D</string>
+    <string name="scene3d_vfx_contact_strength">Sombras de contacto</string>
+    <string name="scene3d_vfx_contact_hint">Refuerza el contacto entre superficies cuando una luz direccional proyecta sombras.</string>
+    <string name="scene3d_vfx_fog_height">Niebla por altura</string>
+    <string name="scene3d_vfx_fog_thickness">Altura de disipación</string>
+    <string name="scene3d_vfx_fog_base">Altura de la base</string>
+    <string name="scene3d_vfx_fog_base_hint">Usa 0 m para el centro de la composición.</string>
+    <string name="scene3d_vfx_particles">Partículas</string>
+    <string name="scene3d_vfx_snow">Nieve fina</string>
+    <string name="scene3d_vfx_surface_spray">Rocío de superficie</string>
+    <string name="scene3d_vfx_spray_hint">Coloca el emisor de rocío en el punto de contacto o vincúlalo al objeto.</string>
+</resources>

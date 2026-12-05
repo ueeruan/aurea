@@ -61,6 +61,8 @@ enum class SectionKind : u16 {
     SourceWindow = 16,  ///< 1.0.2: mídia importada só no trecho cortado (início da janela e origem de cada asset)
     PrecompControls = 17,
     MotionSculpt = 18,  ///< 1.1.1: o gesto e os ajustes do Motion Sculpt de cada camada (reabrir e ajustar)
+    CameraTargets = 19, ///< Vínculos da câmera a objetos da mesma composição.
+    FreeEase = 20,      ///< dez/2026: pontos das curvas livres (Interpolation::FreeCurve) de cada trecho
     _Count,
 };
 
@@ -75,9 +77,8 @@ struct SectionHeader {
     u32 flags   = 0;          ///< bit 0 = comprimido (deflate)
 };
 
-/// Versão da seção Timeline — o mesmo número que `LoadReport::timelineVersion`
-/// devolve ao abrir. Público de propósito: um teste que confere a versão de um
-/// projeto recém-gravado compara com ISTO, nunca com um literal que envelhece.
+/// Versão base da seção Timeline. Projetos com extensões novas podem gravar
+/// uma versão maior em `LoadReport::timelineVersion`.
 /// v51 (Omega aparência): papel das decorações dos efeitos e o preenchimento em
 /// degradê da forma (bloco no fim da camada; antes dele: efeitos comuns e cor
 /// sólida — abre igual).
@@ -125,6 +126,7 @@ struct SectionHeader {
 /// alinhamento, entrelinha, margem/raio do fundo, cor/desfoque da sombra, e as
 /// mesmas partes de aparência no estilo próprio de cada bloco.
 /// v78: cor sem iluminação por camada de modelo 3D.
+/// v79: camada forçada em 2D e máscara fixada à composição.
 constexpr u32 kTimelineSectionVersion = 79;
 
 /// Cabeçalho do arquivo.

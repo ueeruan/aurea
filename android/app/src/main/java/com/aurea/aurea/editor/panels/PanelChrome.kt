@@ -5,7 +5,10 @@ import com.aurea.aurea.engine.ExpressionLook
 import com.aurea.aurea.ui.ds.expressionColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +41,7 @@ import com.aurea.aurea.ui.ds.ParamRowColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +74,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import com.aurea.aurea.editor.ShellDims
 import com.aurea.aurea.ui.ds.AnchoredMenu
 import com.aurea.aurea.ui.ds.AureaAlert
@@ -337,8 +340,6 @@ internal object PanelFrameDefaults {
     val Height = 200.dp
     val RailWidth = PanelMetrics.RailWidth
     val Divider = 0.7.dp
-    val TabInset = PanelMetrics.TabInset
-    val TabRadius = PanelMetrics.TabRadius
     const val DISABLED_ALPHA = 0.15f
 }
 
@@ -364,8 +365,6 @@ internal object PanelMetrics {
     val RailIcon = 21.dp
     /** O "=" da expressão na coluna esquerda (sp; antes 26). */
     val RailExpression = 21.sp
-    val TabInset = 5.dp
-    val TabRadius = 7.dp
     /** Colunas de presets e grupos do editor de curva (1.0.8: 48, antes 60; o gráfico ganha o resto). */
     val CurveColumn = 48.dp
     /** Miniatura da curva nas colunas (antes 36). */
@@ -439,7 +438,7 @@ internal object PanelMetrics {
 }
 
 /**
- * Uma aba de ícone da coluna direita. [id] é o que [PanelFrame] devolve em
+ * Uma aba do inspetor. [id] é o que [PanelFrame] devolve em
  * `onTab`. [alt]: a aba irmã — tocar de novo na aba ativa troca para ela (outro
  * id e ícone) e o toque seguinte volta. Ícone: [glyph] (CupertinoGlyph) ou [icon].
  */
@@ -484,10 +483,11 @@ internal class PanelRail(
 )
 
 /**
- * A moldura comum dos painéis de propriedade (200 dp; quem hospeda dá a altura).
+ * A moldura comum dos painéis de propriedade. A área dos parâmetros mantém a largura
+ * sob as abas e o trilho de ações fica ao lado.
  *
  * @param rail a coluna esquerda ([PanelRail]).
- * @param tabs as abas de ícone; com 0 ou 1 a coluna direita não existe.
+ * @param tabs as abas de ícone e texto; a faixa some quando há só uma opção.
  * @param selectedTab o [PanelTab.id] ativo (ou o id da `alt` dele).
  * @param onTab troca de aba (já resolve o segundo toque para a `alt`).
  * @param scrollContent o conteúdo rola por dentro (padrão). Falso para quem tem lista preguiçosa.
@@ -511,31 +511,30 @@ internal fun PanelFrame(
 ) {
     var askDeleteAll by remember { mutableStateOf(false) }
     var curveWarning by remember { mutableStateOf(false) }
-    Row(
+    Column(
         modifier
             .fillMaxSize()
             .background(AureaColors.PanelFrameBackground)
             .testTag("panel.frame"),
     ) {
-        if (leftColumn != null) leftColumn()
-        else FrameLeftRail(rail, onAskDeleteAll = { askDeleteAll = true }, onCurveWarning = { curveWarning = true })
-        FrameDivider()
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .background(AureaColors.PanelFrameContent)
-                .testTag("panel.content")
-                .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-            content = content,
-        )
-        if (trailing != null) {
+        if (tabs.size >= 2) InspectorTabs(tabs, selectedTab, onTab)
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            if (leftColumn != null) leftColumn()
+            else FrameLeftRail(rail, onAskDeleteAll = { askDeleteAll = true }, onCurveWarning = { curveWarning = true })
             FrameDivider()
-            trailing()
-        }
-        if (tabs.size >= 2) {
-            FrameDivider()
-            FrameRightRail(tabs, selectedTab, onTab)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(AureaColors.PanelFrameContent)
+                    .testTag("panel.content")
+                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                content = content,
+            )
+            if (trailing != null) {
+                FrameDivider()
+                trailing()
+            }
         }
     }
     if (askDeleteAll) {
@@ -555,6 +554,36 @@ internal fun PanelFrame(
             onConfirm = {},
             onDismiss = { curveWarning = false },
         )
+    }
+}
+
+@Composable
+internal fun InspectorTabs(tabs: List<PanelTab>, selectedId: String?, onTab: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEachIndexed { index, tab ->
+            val alt = tab.alt
+            val shown = if (alt != null && selectedId == alt.id) alt else tab
+            val selected = selectedId == shown.id
+            val tint = if (selected) AureaColors.Accent else AureaColors.Text
+            Row(
+                Modifier.heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) AureaColors.Accent.copy(alpha = 0.14f) else Color.Transparent)
+                    .testTag(tab.tag ?: "panel.tab.$index")
+                    .selectable(selected = selected, role = Role.Tab) { onTab(if (selectedId == tab.id && alt != null) alt.id else tab.id) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                shown.glyph?.let { CupertinoIcon(it, 18.dp, tint) }
+                shown.icon?.let { Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp)) }
+                Text(shown.label, style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, color = tint)))
+            }
+        }
     }
 }
 
@@ -692,43 +721,6 @@ private fun FrameCellBody(
             .alpha(if (enabled) 1f else PanelFrameDefaults.DISABLED_ALPHA),
         contentAlignment = Alignment.Center,
     ) { content() }
-}
-
-@Composable
-internal fun FrameRightRail(tabs: List<PanelTab>, selectedId: String?, onTab: (String) -> Unit) {
-    RailColumn(tabs.size) { height ->
-        tabs.forEachIndexed { i, tab ->
-            val alt = tab.alt
-            val altOn = alt != null && selectedId == alt.id
-            val on = selectedId == tab.id || altOn
-            val shown = if (altOn && alt != null) alt else tab
-            val tint = if (on) AureaColors.Accent else AureaColors.RailIconInk
-            Box(
-                Modifier
-                    .height(height)
-                    .fillMaxWidth()
-                    .testTag(tab.tag ?: "panel.tab.$i")
-                    .semantics {
-                        contentDescription = shown.label
-                        selected = on
-                    }
-                    .tocavel(shrink = 1f) {
-                        if (alt != null && selectedId == tab.id) onTab(alt.id) else onTab(tab.id)
-                    }
-                    .padding(PanelFrameDefaults.TabInset)
-                    .clip(RoundedCornerShape(PanelFrameDefaults.TabRadius))
-                    .background(if (on) AureaColors.PanelFrameDivider else Color.Transparent),
-                contentAlignment = Alignment.Center,
-            ) {
-                val glyph = shown.glyph
-                val icon = shown.icon
-                when {
-                    glyph != null -> CupertinoIcon(glyph, PanelMetrics.RailIcon, tint)
-                    icon != null -> Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(PanelMetrics.RailIcon))
-                }
-            }
-        }
-    }
 }
 
 /**

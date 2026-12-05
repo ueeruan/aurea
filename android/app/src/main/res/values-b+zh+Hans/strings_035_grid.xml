@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_grid_controlled_by">由</string>
+    <string name="om_grid_controlled_none">无</string>
+    <string name="om_grid_nulls_header">努尔</string>
+    <string name="om_grid_create_control_null">创建控件无效</string>
+    <string name="om_grid_control_null_name">网格控制</string>
+    <string name="om_grid_controlled_hint">移动、旋转或缩放空格将整个网格沿着其锚点移动。</string>
+    <string name="om_grid_linked">网格现在跟随选定的空号。</string>
+    <string name="om_grid_unlinked">电网不再跟随空号。</string>
+    <string name="om_grid_link_cycle">空格已经跟随这个网格: 连接会关闭一个循环。再选一个空的</string>
+    <string name="om_grid_link_failed">无法连接网格到那个空格。</string>
+    <string name="om_grid_link_locked">电网被锁定了解锁来改变控制</string>
+    <string name="om_grid_control_null_created">在网格中心创建的控件空格。移动、旋转或缩放空格。</string>
+</resources>

@@ -103,18 +103,23 @@ internal fun TextPanel(env: PanelEnv, layout: Boolean = false) {
             field = TextFieldValue(td.content, TextRange(field.selection.start.coerceAtMost(td.content.length), field.selection.end.coerceAtMost(td.content.length)))
         }
     }
-    // O desenho dos painéis de propriedade: a coluna fixa à esquerda, o conteúdo no centro e
-    // (só no Layout do texto) as abas em ícones à direita. O losango e a curva valem para a
+    // O losango e a curva valem para a
     // propriedade escolhida (texto-fonte, espaçamento entre letras, margens do caminho).
     var layoutTab by rememberSaveable(store.primary) { mutableStateOf(TextLayoutTab.Spacing) }
-    val fullWidth = !layout
     DisposableEffect(store.primary) { onDispose { store.timelineFocus = null } }
     val focus = store.timelineFocus?.singleOrNull()?.takeIf { it.property in TEXT_RAIL_PROPERTIES }
     val keys = focus?.let { f -> store.primaryKeys().filter { it.property == f.property && it.effectIndex == f.effectIndex && it.paramIndex == f.paramIndex } }.orEmpty()
     val local = store.detail?.localPlayhead
     // O texto-fonte é sempre congelado: não tem curva.
     val curveFrom = if (focus?.property == com.aurea.aurea.engine.TrackProperty.TEXT_SOURCE) null else store.curveStart(keys)
-    Row(Modifier.fillMaxSize().testTag(if (layout) "textLayout.panel" else "text.panel")) {
+    Column(Modifier.fillMaxSize().testTag(if (layout) "textLayout.panel" else "text.panel")) {
+      if (layout) PanelIconTabs(listOf(
+          PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.ArrowLeftRight, stringResource(R.string.edt_prop_spacing), "textLayout.tab.spacing"),
+          PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Square, stringResource(R.string.panel_caixa), "textLayout.tab.box"),
+          PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Scribble, stringResource(R.string.panel_caminho), "textLayout.tab.path"),
+          PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Timer, stringResource(R.string.text_dynamic), "textLayout.tab.dynamic"),
+      ), layoutTab.ordinal, stringResource(R.string.fn_text_layout)) { layoutTab = TextLayoutTab.entries[it]; store.timelineFocus = null }
+      Row(Modifier.fillMaxWidth().weight(1f)) {
         LeftRail(
             onBack = env.onClose,
             keyframeLook = when {
@@ -239,13 +244,7 @@ internal fun TextPanel(env: PanelEnv, layout: Boolean = false) {
                 }
             }
         }
-        if (!fullWidth) Box(Modifier.width(0.7.dp).fillMaxHeight().background(AureaColors.ContentStrongLine))
-        if (!fullWidth) PanelIconTabs(listOf(
-            PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.ArrowLeftRight, stringResource(R.string.edt_prop_spacing), "textLayout.tab.spacing"),
-            PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Square, stringResource(R.string.panel_caixa), "textLayout.tab.box"),
-            PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Scribble, stringResource(R.string.panel_caminho), "textLayout.tab.path"),
-            PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Timer, stringResource(R.string.text_dynamic), "textLayout.tab.dynamic"),
-        ), layoutTab.ordinal, stringResource(R.string.fn_text_layout)) { layoutTab = TextLayoutTab.entries[it]; store.timelineFocus = null }
+      }
     }
 }
 
@@ -449,6 +448,8 @@ internal fun TextRuler(
                     value = value,
                     unitsPerDp = unitsPerDp,
                     active = true,
+                    min = min,
+                    max = max,
                     modifier = Modifier.fillMaxSize().valueDrag(
                         enabled = true,
                         start = value,

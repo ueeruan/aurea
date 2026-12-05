@@ -1,0 +1,15 @@
+void aurea_compute(uint index) {
+    if (AUREA_SIM_RESET) {
+        float id = float(index + 1u);
+        vec2 center = 0.2 + 0.6 * fract(id * vec2(0.618034, 0.732051));
+        vec2 velocity = 0.45 * (2.0 * fract(id * vec2(0.414214, 0.754878)) - 1.0);
+        aurea_store_sparks(index, vec4(center, velocity));
+        return;
+    }
+    vec4 spark = aurea_load_sparks(index);
+    vec2 position = spark.xy + spark.zw * AUREA_SIM_DT * speed;
+    vec2 velocity = spark.zw;
+    if (position.x < 0.11 || position.x > 0.89) velocity.x *= -1.0;
+    if (position.y < 0.11 || position.y > 0.89) velocity.y *= -1.0;
+    aurea_store_sparks(index, vec4(clamp(position, 0.11, 0.89), velocity));
+}

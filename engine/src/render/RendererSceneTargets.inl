@@ -81,9 +81,12 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
     const u64 started = monotonic_ns();
     constexpr u64 hardCap = 120ull * 1000 * 1000 * 1000;
     const u64 limit = std::clamp<u64>(settings.sceneExposureFenceTimeoutNs, 1, hardCap);
+    // 1.1.4 (P0-4): sem prazo do chamador, renova a cada cerca concluída (cada
+    // etapa 3D tem o prazo inteiro, não a soma de todas).
+    u64 progressAt = started;
     const auto deadline = [&] {
         return settings.offscreenFenceDeadline
-            ? settings.offscreenFenceDeadline(settings.offscreenFenceContext) : started + limit;
+            ? settings.offscreenFenceDeadline(settings.offscreenFenceContext) : progressAt + limit;
     };
     auto wait = [&](u64 frame) {
         const u64 waitStarted = monotonic_ns();
@@ -99,6 +102,7 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
             settings.offscreenFenceCompleted(settings.offscreenFenceContext, frame);
             if (monotonic_ns() >= deadline()) status = Errc::Timeout;
         }
+        if (status.ok()) progressAt = monotonic_ns();
         timings.sceneExposureWaitMs += static_cast<f32>((monotonic_ns() - waitStarted) * 1e-6);
         return status;
     };
@@ -166,41 +170,24 @@ Status Renderer::render_staged_scene_targets(const FrameSnapshot& root, const Re
                 mark_incomplete(__FILE__, __LINE__);
                 return finish(OkStatus);
             }
-            TextureDesc desc; desc.width = w; desc.height = h; desc.format = kWorkFormat;
-            desc.sampled = desc.renderTarget = desc.transferSrc = true;
-            saved.texture = pool_.acquire(desc);
-            if (!saved.texture.valid()) return finish(Status{Errc::OutOfDeviceMemory, "resultado 3D da captura"});
-            const FGTexture target = graph_.import_texture("3d-captura-concluida", saved.texture, desc);
-            EffectBuildContext ctx(graph_, shaders_, arena_, *this, kWorkFormat,
-                std::min<u32>(backend_->capabilities().maxTexture2D, 8192));
-            const Vec4 identity{1, 1, 0, 0};
-            if (ctx.fullscreen_pass("3d-captura-preservar", PassStage::Composite, target, ShaderId::common_copy_frag,
-                {PassTexture{output, {}, CommonSampler::NearestClamp}}, &identity, sizeof(identity)) == kInvalidIndex)
-                return finish(Status{Errc::PipelineCompileFailed, "copia 3D da captura"});
-            graph_.set_output(target, ResourceState::ShaderRead);
-            if (surface.valid()) {
-                const TextureDesc depthDesc = graph_.desc(surface);
-                saved.depth = pool_.acquire(depthDesc);
-                if (saved.depth.valid()) {
-                    const FGTexture outputDepth = graph_.import_texture("plugin-scene-depth-staged", saved.depth, depthDesc);
-                    if (merge_plugin_depth(surface, {}, false, outputDepth).valid())
-                        graph_.set_output(outputDepth, ResourceState::ShaderRead);
-                    else {
-                        pool_.release(saved.depth);
-                        saved.depth = {};
-                    }
-                }
-            }
+            // Keep the exact resolved outputs. Pinning them prevents a later
+            // pass from aliasing their storage before it changes hands.
+            graph_.set_output(output, ResourceState::ShaderRead);
+            if (surface.valid()) graph_.set_output(surface, ResourceState::ShaderRead);
             Status status = graph_.compile(pool_);
             if (scene3d_.incomplete()) mark_incomplete(__FILE__, __LINE__);
             if (status.ok() && cancelled()) status = Errc::Cancelled;
             if (status.ok() && !frame.commands) status = Errc::InvalidState;
             if (status.ok()) {
                 graph_.execute(*frame.commands, settings.gpuTimers); executed = true;
+                saved.texture = graph_.take_output(output);
+                saved.depth = graph_.take_output(surface);
+                if (!saved.texture.valid() || (surface.valid() && !saved.depth.valid()))
+                    status = Status{Errc::InvalidState, "resultados 3D sem textura resolvida"};
                 stats.passesExecuted += graph_.stats().passesExecuted;
                 stats.passesCulled += graph_.stats().passesCulled;
                 const auto& st = scene3d_.stats();
-                stats.drawCalls += st.drawCalls + st.shadowDrawCalls + 1;
+                stats.drawCalls += st.drawCalls + st.shadowDrawCalls;
                 heavyStats_.lastSceneDrawCalls += st.drawCalls;
                 heavyStats_.lastSceneShadowDrawCalls += st.shadowDrawCalls;
                 heavyStats_.lastSceneInstancedDraws += st.instancedDraws;

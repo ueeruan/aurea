@@ -19,10 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -363,6 +359,8 @@ private fun SizeRow(env: PanelEnv, w: Float, h: Float) {
             value = { if (dragging) live else cur },
             unitsPerDp = 1f,
             active = true,
+            min = 1f,
+            max = 16384f,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()

@@ -162,7 +162,9 @@ struct Backend::Impl final : CommandList {
     }
     void bind_index_buffer(BufferHandle h, u64 offset, IndexType type) noexcept override { indexBuffer = h.id; indexOffset = offset; indexType = type; }
     void draw_indexed(u32, u32, u32, i32, u32) noexcept override;
-    void dispatch(u32 x, u32 y, u32 z) noexcept override { glDispatchCompute(x, y, z); (void)check("dispatch"); }
+    void dispatch(u32 x, u32 y, u32 z) noexcept override;
+    void storage_barrier() noexcept override;
+    [[nodiscard]] Status copy_buffer(BufferHandle src, BufferHandle dst, u64 bytes) noexcept override;
     void copy_texture(TextureHandle, TextureHandle) noexcept override;
     void copy_texture_to_buffer(TextureHandle, BufferHandle) noexcept override;
     void begin_timer(const char*) noexcept override;

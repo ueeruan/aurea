@@ -71,6 +71,30 @@ inline u32 preview_buffer_status(u32 ready, u32 target, bool buffering, bool lim
         | (buffering ? 0x80000000u : 0u) | (limited ? 0x40000000u : 0u);
 }
 
+struct PreviewVideoStep {
+    u64 composition = 0;
+    u64 mediaEpoch = 0;
+    u64 playbackGeneration = 0;
+    i64 targetUs = -1;
+    i32 direction = 0;
+
+    [[nodiscard]] bool follows(const PreviewVideoStep& previous) const noexcept {
+        if (!direction || direction != previous.direction || targetUs < 0 || previous.targetUs < 0 ||
+            composition != previous.composition || mediaEpoch != previous.mediaEpoch ||
+            playbackGeneration != previous.playbackGeneration) return false;
+        return direction > 0 ? targetUs >= previous.targetUs : targetUs <= previous.targetUs;
+    }
+};
+
+// Called only on a decoder cache miss during ordinary playback. Reusing the
+// frame already shown is preferable to letting a cache refill jump back and
+// replay its preroll, even if both frames belong to the same clip.
+[[nodiscard]] inline bool preview_video_hold_preferred(const PreviewVideoStep& previous, const PreviewVideoStep& current,
+                                                       i64 heldPtsUs, i64 candidatePtsUs) noexcept {
+    if (!current.follows(previous)) return false;
+    return current.direction > 0 ? candidatePtsUs < heldPtsUs : candidatePtsUs > heldPtsUs;
+}
+
 // Idle preparation has its own clock. It never advances playback or extends
 // the cache budget; the look-ahead fills the whole composition cache (up to
 // kPreviewCacheMaxFrames), not just one second.

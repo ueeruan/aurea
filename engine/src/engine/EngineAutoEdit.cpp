@@ -10,6 +10,7 @@
 #include "aurea/audio/AudioEffects.hpp"
 #include "aurea/audio/Beats.hpp"
 #include "aurea/autoedit/AutoEdit.hpp"
+#include "aurea/autoedit/AutoEditStyle.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/project/Presets.hpp"
 #include "aurea/text/Captions.hpp"
@@ -94,46 +95,6 @@ void set_key(Track& t, i64 frame, f32 value, bool ease) {
     if (ease) t.set_interpolation(FrameIndex{frame}, Interpolation::Bezier, aed::kEaseX1, aed::kEaseY1, aed::kEaseX2, aed::kEaseY2, 1);
 }
 
-std::vector<text::CaptionGroup> caption_phrases(const std::vector<text::CaptionWord>& words,
-                                                const std::vector<aed::Range>& clips,
-                                                text::CaptionOptions options,
-                                                std::string_view layout) {
-    options.breakOnSentence = true;
-    options.uppercase = false;  // A aparência é aplicada pelo render, sem perder o texto editável.
-    std::vector<text::CaptionGroup> result;
-    usize first = 0;
-    for (const auto& clip : clips) {
-        usize end = first;
-        while (end < words.size() && words[end].start < clip.end - 1e-6) ++end;
-        if (end == first) continue;
-        const std::vector<text::CaptionWord> part(words.begin() + static_cast<std::ptrdiff_t>(first),
-                                                  words.begin() + static_cast<std::ptrdiff_t>(end));
-        for (auto& group : text::group_captions(part, options)) {
-            group.first += static_cast<u32>(first);
-            group.end = std::min(group.end, clip.end);
-            if (!layout.empty() && options.maxLines > 1) {
-                // Retain the language-aware breaks from the caption grouper.
-                // Make room for the styled final word only on a free line.
-                const auto lastSpace = group.text.rfind(' ');
-                const auto lastBreak = group.text.rfind('\n');
-                const auto lines = 1 + std::count(group.text.begin(), group.text.end(), '\n');
-                if (lastSpace != std::string::npos && lines < options.maxLines &&
-                    (lastBreak == std::string::npos || lastSpace > lastBreak)) {
-                    group.text[lastSpace] = '\n';
-                    if (layout == "cascade" && lines + 1 < options.maxLines &&
-                        lastBreak == std::string::npos && group.count >= 3) {
-                        const auto firstSpace = group.text.find(' ');
-                        if (firstSpace != std::string::npos && firstSpace < lastSpace) group.text[firstSpace] = '\n';
-                    }
-                }
-            }
-            result.push_back(std::move(group));
-        }
-        first = end;
-    }
-    return result;
-}
-
 std::vector<aed::Face> faces_in_composition(const std::vector<aed::Face>& source, const Composition& comp,
                                            const std::vector<LayerId>& videos, u32 sourceW, u32 sourceH) {
     const f32 W = static_cast<f32>(comp.width()), H = static_cast<f32>(comp.height());
@@ -160,86 +121,32 @@ std::vector<aed::Face> faces_in_composition(const std::vector<aed::Face>& source
     return result;
 }
 
-std::vector<Vec2> measure_caption_boxes(const std::vector<text::CaptionGroup>& groups,
-                                        const text::CaptionOptions& options, TextData shape,
-                                        u32 width, u32 height) {
-    const auto font = text::FontManager::instance().font_for(shape);
-    if (!font) return {};
-    const f32 stroke = shape.strokeWidth;
-    f32 pad = stroke + 2.0f;
-    if (shape.background) pad = std::max(pad, shape.backgroundPadding + 2.0f);
-    if (shape.shadow) {
-        const f32 offset = std::max(std::fabs(shape.shadowOffset.x), std::fabs(shape.shadowOffset.y));
-        pad = std::max(pad, offset + shape.shadowBlur + stroke + 2.0f);
-    }
-    // Margem de animação: a palavra em destaque pode crescer, além da
-    // entrada/saída própria de cada estilo da legenda.
-    pad += shape.size * (options.motion != text::CaptionMotion::None ? 1.10f : options.style >= 6 ? 0.85f : 0.35f);
-    f32 motionScale = 1.05f; // Folga para a ênfase semântica da palavra.
-    switch (options.motion) {
-        case text::CaptionMotion::None: motionScale = 1.0f; break;
-        case text::CaptionMotion::Pop:
-        case text::CaptionMotion::Flick:
-        case text::CaptionMotion::Elastic: motionScale = 1.26f; break;
-        case text::CaptionMotion::Stamp: motionScale = 1.29f; break;
-        default: break;
-    }
-    std::vector<Vec2> boxes;
-    boxes.reserve(groups.size());
-    for (const auto& g : groups) {
-        shape.content = options.uppercase ? text::upper_text(g.text) : g.text;
-        shape.spans.clear();
-        text::apply_caption_motion_layout(options.motion, shape);
-        const text::TextExtent e = text::measure(*font, shape);
-        boxes.push_back({(std::ceil(e.width) + 2.0f * pad) * motionScale / width,
-                         (std::ceil(e.height) + 2.0f * pad) * motionScale / height});
-    }
-    return boxes;
+/// Texto de uma palavra do estilo: Montserrat embutida, branca, sem caixa.
+TextData kinetic_text(std::string_view word, f32 size, u16 weight, f32 tracking) {
+    TextData t;
+    t.content = std::string(word);
+    t.fontFamily = aed::style::kFontFamily;
+    t.fontWeight = weight;
+    t.size = size;
+    t.tracking = tracking;
+    t.color = Vec4{1.0f, 1.0f, 1.0f, 1.0f};
+    t.alignment = 0;
+    t.lineHeight = 1.2f;
+    t.autoSize = true;
+    t.boxMode = 0;
+    return t;
 }
 
-void add_caption_emphasis(Layer& track) {
-    const auto keyword = [](const text::CaptionSegment& segment) {
-        constexpr std::string_view connectors[] = {
-            "a", "as", "o", "os", "um", "uma", "de", "da", "do", "das", "dos", "e", "ou", "que",
-            "me", "te", "se", "eu", "em", "na", "no", "nas", "nos", "com", "por", "para",
-            "the", "a", "an", "and", "or", "in", "on", "of", "to", "with", "for", "is", "are",
-            "el", "la", "los", "las", "un", "una", "y", "en", "del", "con", "por", "para",
-        };
-        i32 best = -1;
-        i32 score = 17;
-        if (segment.words.size() < 2) return best;
-        for (u32 i = 0; i < segment.words.size(); ++i) {
-            const auto& word = segment.words[i].text;
-            const std::string folded = aed::fold_token(word);
-            if (folded.empty() || std::find(std::begin(connectors), std::end(connectors), folded) != std::end(connectors)) continue;
-            const i32 s = aed::highlight_score(word, i + 1 == segment.words.size());
-            if (s > score) { score = s; best = static_cast<i32>(i); }
-        }
-        return best;
-    };
-    std::vector<i32> words;
-    words.reserve(track.captions.size());
-    for (const auto& segment : track.captions) words.push_back(keyword(segment));
-    if (std::none_of(words.begin(), words.end(), [](i32 word) { return word >= 0; })) return;
-    TextAnimator accent;
-    accent.name = "Foco da frase";
-    accent.props = kTextPropScale;
-    const f32 emphasis = track.captionOptions.motion == text::CaptionMotion::None ? 108.0f : 104.0f;
-    accent.scale = Vec2{emphasis, emphasis};
-    accent.selector.basedOn = 1;
-    const u32 animator = static_cast<u32>(track.text.animators.size());
-    track.text.animators.push_back(std::move(accent));
-    for (usize i = 0; i < words.size(); ++i) {
-        const auto& segment = track.captions[i];
-        const f32 unit = 100.0f / segment.words.size();
-        const f32 index = static_cast<f32>(std::max(words[i], 0));
-        set_key(track.tracks.get_or_create(TrackProperty::TextAnimParam, animator, text::kSelStart),
-                segment.start, index * unit, false);
-        set_key(track.tracks.get_or_create(TrackProperty::TextAnimParam, animator, text::kSelEnd),
-                segment.start, (index + 1.0f) * unit, false);
-        set_key(track.tracks.get_or_create(TrackProperty::TextAnimParam, animator, text::kSelAmount),
-                segment.start, words[i] >= 0 ? 100.0f : 0.0f, false);
-    }
+/// Caixa da tinta (contornos dos glifos) em px da caixa do texto, sem a margem.
+bool ink_box(const text::Font& font, const TextData& t, Rect& out) {
+    std::vector<std::vector<Vec2>> contours;
+    if (!text::outline(font, t, contours)) return false;
+    f32 l = 1e9f, r = -1e9f, top = 1e9f, bottom = -1e9f;
+    for (const auto& c : contours)
+        for (const Vec2& p : c) { l = std::min(l, p.x); r = std::max(r, p.x); top = std::min(top, p.y); bottom = std::max(bottom, p.y); }
+    if (r <= l || bottom <= top) return false;
+    out = Rect{l, top, r - l, bottom - top};
+    return true;
 }
 
 std::string error_json(const char* code, const std::string& message) {
@@ -276,6 +183,15 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
     }
     const bool lightLeakAccess = flag(field(req, "lightLeak"), false);
     const bool openInEditMode = flag(field(req, "openInEditMode"), false);
+    const auto* labels = field(req, "labels");
+    auto localized = [&](const char* key, const char* fallback) {
+        const auto name = labels ? str(field(*labels, key)) : std::string{};
+        return name.empty() || name.size() > 128 ? std::string(fallback) : name;
+    };
+    const std::string editLabel = localized("edit", "edi\xC3\xA7\xC3\xA3o autom\xC3\xA1tica");
+    const std::string voiceLabel = localized("voice", "voz");
+    const std::string musicLabel = localized("music", "Musica");
+    const std::string soundLabel = localized("sound", "Som");
     std::vector<aed::Word> words;
     if (const auto* list = field(req, "words"); list && list->is_array()) {
         for (const auto& w : list->array) {
@@ -380,35 +296,18 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
 
     // Frases da cópia: o reconhecedor decide a pontuação, e o agrupador
     // considera o ritmo da fala, as linhas e as emendas que ficaram no vídeo.
-    std::string captionPreset = str(field(req, "captionPreset"));
-    const auto& templates = text::caption_templates();
-    const auto selectedTemplate = std::find_if(templates.begin(), templates.end(),
-        [&](const text::CaptionTemplate& item) { return item.id == captionPreset; });
-    text::CaptionOptions capOpt;
-    std::string_view captionLayout;
-    if (selectedTemplate != templates.end()) {
-        capOpt = selectedTemplate->options;
-        if (selectedTemplate->layout) captionLayout = selectedTemplate->layout;
-    } else {
-        captionPreset = "highlight";
-        capOpt.style = 2;
-        capOpt.maxWords = 6;
-        capOpt.uppercase = true;
+    // 1.1.4: os presets de legenda saíram; a legenda é a do ESTILO escolhido
+    // (autoedit/AutoEditStyle.hpp), em batidas de palavras.
+    const std::string styleId(aed::style::resolve_style(str(field(req, "style"))));
+    std::vector<aed::Word> capWords;
+    {
+        std::vector<text::CaptionWord> normalized;
+        for (const auto& w : editWords) normalized.push_back({w.text, w.start, w.end});
+        normalized = text::normalize_caption_words(normalized);
+        for (const auto& w : normalized) capWords.push_back({w.text, w.start, w.end});
+        capWords = aed::style::merge_repeats(capWords);
     }
-    bool removeFillers = false;
-    if (const auto custom = str(field(req, "captionOptions")); !custom.empty()) {
-        auto adjusted = capOpt;
-        bool strip = false;
-        if (presets::parse_caption_options(custom, adjusted, strip)) {
-            capOpt = std::move(adjusted);
-            removeFillers = strip;
-        }
-    }
-    std::vector<text::CaptionWord> capWords;
-    for (const auto& w : editWords) capWords.push_back({w.text, w.start, w.end});
-    capWords = text::normalize_caption_words(capWords);
-    if (removeFillers) capWords = text::remove_filler_words(capWords);
-    const auto groups = caption_phrases(capWords, clips, capOpt, captionLayout);
+    const std::vector<aed::style::Beat> groups = aed::style::plan_beats(capWords, clips, opt.language);
     std::vector<f64> captionStarts;
     captionStarts.reserve(groups.size());
     for (const auto& g : groups) captionStarts.push_back(g.start);
@@ -483,10 +382,12 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
     // --- 6. Zoom, flash, luz e sons ------------------------------------------
     progress(4, 0);
     std::vector<aed::ZoomPiece> zooms;
-    if (opt.zoom) zooms = aed::plan_zoom(clips, captionStarts, editWords, faces, 1);
+    // Estilo 1: zoom sutil e cortes secos (sem flash branco nem luz), como a referência.
+    if (opt.zoom) zooms = aed::plan_zoom(clips, captionStarts, editWords, faces, 0);
     const std::vector<f64> splices = map.splices();
-    const std::vector<f64> flashes = opt.zoom ? aed::plan_flashes(splices, editDur) : std::vector<f64>{};
-    const std::vector<f64> leaks = opt.zoom && lightLeakAccess ? aed::plan_light_leaks(splices, editDur) : std::vector<f64>{};
+    const std::vector<f64> flashes;
+    const std::vector<f64> leaks;
+    (void)lightLeakAccess;
 
     progress(5, 0);
     // Biblioteca de sons: arquivos do usuário por nome da pasta/arquivo e, nos
@@ -694,16 +595,32 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
 
     // --- 10. Montagem (um passo de desfazer) ---------------------------------
     progress(9, 0);
-    std::vector<Vec2> captionBoxes;
+    // Legenda do estilo: cada batida medida com a fonte de verdade (tinta e
+    // altura das maiúsculas), fora da trava do modelo.
+    std::vector<aed::style::Layout> layouts;
+    bool fontReady = true;
     if (opt.captions && !groups.empty()) {
-        TextData shape;
-        TrackSet unused;
-        text::apply_caption_style(capOpt, std::min(compW, compH), shape, unused, {}, 0);
-        if (!shape.fontPath.empty()) shape.fontPath = resolve_asset_path(shape.fontPath);
-        captionBoxes = measure_caption_boxes(groups, capOpt, std::move(shape), compW, compH);
+        const f32 shortSide = static_cast<f32>(std::min(compW, compH));
+        const aed::style::Measure measure = [&](std::string_view word, f32 size, u16 weight, f32 tracking) {
+            aed::style::WordMetrics m;
+            const TextData t = kinetic_text(word, size, weight, tracking);
+            const auto font = text::FontManager::instance().font_for(t);
+            if (!font) { fontReady = false; return m; }
+            const text::TextExtent ext = text::measure(*font, t);
+            const f32 ax = std::ceil(ext.width + 4.0f) * 0.5f, ay = std::ceil(ext.height + 4.0f) * 0.5f;
+            Rect ink;
+            if (ink_box(*font, t, ink)) { m.inkLeft = ink.x + 2.0f - ax; m.inkRight = ink.x + ink.w + 2.0f - ax; m.inkTop = ink.y + 2.0f - ay; }
+            else { m.inkLeft = 2.0f - ax; m.inkRight = ext.width + 2.0f - ax; }
+            TextData cap = t;
+            cap.content = "H";
+            if (ink_box(*font, cap, ink)) { m.capTop = ink.y + 2.0f - ay; m.baseline = ink.y + ink.h + 2.0f - ay; }
+            else { m.capTop = -0.35f * size; m.baseline = 0.35f * size; }
+            return m;
+        };
+        layouts.reserve(groups.size());
+        for (const auto& beat : groups) layouts.push_back(aed::style::layout_beat(beat, capWords, shortSide, static_cast<f32>(compW), measure));
     }
     if (cancelled()) return error_json("cancelled", "cancelado");
-    const bool fontReady = captionBoxes.size() == groups.size();
     u32 zoomCount = 0, sfxCount = 0, captionCount = 0, flashCount = 0, leakCount = 0, captionHidden = 0;
     u64 groupLayer = 0;
     std::string label;
@@ -721,7 +638,7 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
         const CompositionId parentId = tl.current();
         history_.before_mutation(*comp, parentId, "edicao automatica");
         bump_model_revision_locked();
-        label = baseName + " \xE2\x80\x94 edi\xC3\xA7\xC3\xA3o autom\xC3\xA1tica";
+        label = baseName + " \xE2\x80\x94 " + editLabel;
         const CompositionId cid = tl.create_composition(label, comp->width(), comp->height(), comp->fps());
         Composition* child = cid.valid() ? tl.composition(cid) : nullptr;
         comp = tl.composition(parentId);
@@ -817,7 +734,7 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
         if (asset.has_audio() && !src.muted) {
             for (usize i = 0; i < pieces.size(); ++i) {
                 const bool head = i > 0, tail = i + 1 < pieces.size();
-                const LayerId id = child->add_layer(LayerKind::Audio, src.name + " (voz " + std::to_string(i + 1) + ")");
+                const LayerId id = child->add_layer(LayerKind::Audio, src.name + " (" + voiceLabel + " " + std::to_string(i + 1) + ")");
                 Layer* a = child->layer(id);
                 if (!a) return error_json("memory", "camada nao criada");
                 a->source = src.source;
@@ -891,7 +808,8 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
         bool colorApplied = false;
         if (applyColor) {
             if (Layer* l = add_adjustment("Cor", 0, editFrames)) {
-                const aed::ColorGrade g;
+                // Estilo 1: contraste um pouco maior e cor contida (tom de cinema da referência).
+                const aed::ColorGrade g{0.0f, 10.0f, 92.0f};
                 colorApplied = add_effect(*l, effect_keys::kColorGrade,
                                           {{"exposure", g.exposure}, {"contrast", g.contrast}, {"saturation", g.saturation}});
             }
@@ -927,89 +845,114 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
             }
             ++flashCount;
         }
-        // Legendas: a faixa das AutoCaptions, já no tempo da cópia, fora dos rostos.
-        if (opt.captions && fontReady && !groups.empty()) {
-            const LayerId id = child->add_layer(LayerKind::Text, default_name(DefaultName::Captions));
-            Layer* track = child->layer(id);
-            if (track) {
-                const u32 shortSide = std::min(compW, compH);
-                track->start = FrameIndex{0};
-                track->end = FrameIndex{editFrames};
-                track->captionOptions = capOpt;
-                std::string& fontPath = track->captionOptions.fontPath;
-                if (!fontPath.empty() && fontPath.rfind("docs:", 0) != 0) fontPath = store_asset_path(fontPath);
-                text::apply_caption_style(track->captionOptions, shortSide, track->text, track->tracks, {}, 0);
-                const bool vertical = compH * 9 >= compW * 15;
-                std::vector<aed::CaptionBlock> blocks;
-                blocks.reserve(groups.size());
-                usize shot = 0;
-                for (usize g = 0; g < groups.size(); ++g) {
-                    const auto& cg = groups[g];
-                    while (shot + 1 < clips.size() && cg.start + 1e-6 >= clips[shot + 1].start) ++shot;
-                    i64 a = std::max(frame_of(clips[shot].start), frame_of(cg.start));
-                    if (!track->captions.empty()) a = std::max(a, track->captions.back().end);
-                    const i64 shotEnd = std::min(frame_of(clips[shot].end), editFrames);
-                    const i64 next = g + 1 < groups.size() ? frame_of(groups[g + 1].start) : editFrames;
-                    const i64 hold = std::min<i64>(8, std::llround(fps * 0.25));
-                    const i64 b = std::min({std::max(a + 1, frame_of(cg.end) + hold), shotEnd, std::max(a + 1, next)});
-                    if (b <= a) continue;
-                    text::CaptionSegment seg;
-                    seg.id = track->captions.size() + 1;
-                    seg.start = a;
-                    seg.end = b;
-                    seg.text = cg.text;
-                    for (u32 w = 0; w < cg.count; ++w) {
-                        const auto& in = capWords[cg.first + w];
-                        const i64 begin = std::clamp<i64>(frame_of(in.start), a, b - 1);
-                        const i64 finish = std::clamp<i64>(frame_of(in.end), begin + 1, b);
-                        seg.words.push_back({in.text, begin, finish});
+        // Legenda do estilo (1.1.4, Estilo 1): uma camada de texto por palavra,
+        // no tempo da fala, com a batida fora dos rostos. Tudo editável na timeline.
+        if (opt.captions && fontReady && !layouts.empty()) {
+            namespace st = aed::style;
+            const bool vertical = compH * 9 >= compW * 15;
+            struct Span { i64 a = 0, b = 0; u32 shot = 0; };
+            std::vector<Span> spans(groups.size());
+            std::vector<aed::CaptionBlock> blocks;
+            std::vector<usize> blockBeat;
+            usize shot = 0;
+            i64 lastEnd = 0;
+            for (usize g = 0; g < groups.size(); ++g) {
+                const auto& beat = groups[g];
+                while (shot + 1 < clips.size() && beat.start + 1e-6 >= clips[shot + 1].start) ++shot;
+                const i64 a = std::max({frame_of(clips[shot].start), frame_of(beat.start), lastEnd});
+                const i64 b = std::min({frame_of(beat.end), frame_of(clips[shot].end), editFrames});
+                if (b <= a + 1 || layouts[g].words.empty()) continue;
+                spans[g] = {a, b, static_cast<u32>(shot)};
+                lastEnd = b;
+                const auto& L = layouts[g];
+                blocks.push_back({{a / fps, b / fps}, static_cast<u32>(shot), (L.right - L.left) / W, (L.bottom - L.top) / H});
+                blockBeat.push_back(g);
+            }
+            const auto compFaces = faces_in_composition(faces, *child, videoIds, asset.video.width, asset.video.height);
+            // Referência: no centro; com rosto, desce para o peito (até 0,76 da
+            // altura no 9:16) antes de subir para a testa.
+            const auto placements = aed::plan_caption_placement(blocks, compFaces, 0.5f, vertical,
+                                                                st::kPlaceUpCost, vertical ? st::kPlaceMaxY : -1.0f);
+            const EffectTypeId blurType = effectRegistry_.find_key(effect_keys::kGaussianBlur);
+            const ParameterRegistry* blurParams = effectRegistry_.params(blurType);
+            u32 blurParam = kInvalidIndex;
+            if (blurParams) for (u32 p = 0; p < blurParams->count(); ++p) if (std::string(blurParams->at(p).id) == "blurriness") blurParam = p;
+            // Entrada medida na referência: dois keys por propriedade, a curva do
+            // estilo entre eles. Se a camada acaba antes do fim da animação, o
+            // segundo key cai no fim dela com o valor do meio do caminho (a
+            // curva cortada mantém a forma) — a palavra segue subindo até o corte.
+            auto animate = [](Track& t, i64 len, i64 d, const st::Ease& ease, f32 from, f32 to) {
+                f32 progress = 1.0f;
+                st::Ease e = ease;
+                i64 end = d;
+                if (len < d) {
+                    end = std::max<i64>(1, len);
+                    e = st::cut_ease(ease, static_cast<f32>(end) / static_cast<f32>(d), progress);
+                }
+                t.set(FrameIndex{0}, from, Interpolation::Bezier);
+                t.set_interpolation(FrameIndex{0}, Interpolation::Bezier, e.x1, e.y1, e.x2, e.y2, 1);
+                t.set(FrameIndex{end}, from + (to - from) * progress, Interpolation::Linear);
+            };
+            const f32 shortSide = std::min(W, H);
+            const i64 dMove = std::max<i64>(1, std::llround(fps * st::kMoveSeconds));
+            const i64 dFade = std::max<i64>(1, std::llround(fps * st::kFadeSeconds));
+            const i64 dBlur = std::max<i64>(1, std::llround(fps * st::kBlurSeconds));
+            for (usize k = 0; k < blockBeat.size() && k < placements.size(); ++k) {
+                const usize g = blockBeat[k];
+                const auto& L = layouts[g];
+                const Span& sp = spans[g];
+                const auto& place = placements[k];
+                const f32 S = place.scale;
+                // Centro da batida: a caixa da tinta centrada onde a colocação mandou.
+                const f32 gx = W * place.x - 0.5f * (L.left + L.right) * S;
+                const f32 gy = H * place.y - 0.5f * (L.top + L.bottom) * S;
+                const f32 rise = st::kRise * shortSide * S;
+                for (const auto& pw : L.words) {
+                    const aed::Word& word = capWords[pw.word];
+                    const bool hero = pw.role == st::Role::Hero;
+                    const i64 fin = std::clamp<i64>(frame_of(word.start), sp.a, sp.b - 1);
+                    std::string content = word.text;
+                    while (!content.empty() && (content.back() == ',' || content.back() == '.' || content.back() == ';' || content.back() == ':'))
+                        content.pop_back();
+                    if (content.empty()) continue;
+                    const LayerId id = child->add_layer(LayerKind::Text, content);
+                    Layer* l = child->layer(id);
+                    if (!l) continue;
+                    l->start = FrameIndex{fin};
+                    l->end = FrameIndex{sp.b};
+                    l->text = kinetic_text(content, pw.size, pw.weight, pw.tracking);
+                    recenter_text(*l);
+                    const i64 len = sp.b - fin;
+                    const f32 x = gx + pw.x * S, y = gy + pw.y * S;
+                    l->transform.position = Vec3{x, y, 0.0f};
+                    l->transform.scale = Vec3{S, S, 1.0f};
+                    animate(l->tracks.get_or_create(TrackProperty::Opacity), len, dFade, st::kFadeRamp, 0.0f, 1.0f);
+                    animate(l->tracks.get_or_create(TrackProperty::PositionY), len, dMove, st::kRamp, y + rise, y);
+                    if (hero) {
+                        animate(l->tracks.get_or_create(TrackProperty::ScaleX), len, dMove, st::kRamp, S * st::kHeroFrom, S);
+                        animate(l->tracks.get_or_create(TrackProperty::ScaleY), len, dMove, st::kRamp, S * st::kHeroFrom, S);
                     }
-                    blocks.push_back({{a / fps, b / fps}, static_cast<u32>(shot), captionBoxes[g].x, captionBoxes[g].y});
-                    track->captions.push_back(std::move(seg));
+                    // Desfoque de entrada: some junto com a subida.
+                    if (blurParams && blurParam != kInvalidIndex) {
+                        EffectInstance e;
+                        e.id = l->alloc_effect_id();
+                        e.type = blurType;
+                        initialize_instance(e, *blurParams);
+                        l->effects.push_back(std::move(e));
+                        Track& bt = l->tracks.get_or_create(TrackProperty::EffectParam, l->effects.back().id, param_track_key(blurParam, 0));
+                        animate(bt, len, dBlur, st::kRamp, (hero ? st::kBlurHero : st::kBlurSide) * pw.size * S, 0.0f);
+                    }
+                    ++captionCount;
                 }
-                if (track->captions.empty()) {
-                    child->remove_layer(id);
-                } else {
-                    text::apply_caption_gap(track->captions, track->captionOptions.gapFrames);
-                    const auto compFaces = faces_in_composition(faces, *child, videoIds, asset.video.width, asset.video.height);
-                    const auto placements = aed::plan_caption_placement(blocks, compFaces, capOpt.posY, vertical);
-                    const auto startPlacement = placements.front();
-                    track->transform.position = Vec3{W * startPlacement.x, H * startPlacement.y, 0.0f};
-                    track->transform.scale = Vec3{startPlacement.scale, startPlacement.scale, 1.0f};
-                    track->transform.opacity = startPlacement.visible ? 1.0f : 0.0f;
-                    const auto key_placement = [&](TrackProperty property, const auto& value) {
-                        f32 last = value(startPlacement);
-                        if (std::none_of(placements.begin(), placements.end(), [&](const auto& p) {
-                            return std::fabs(value(p) - last) > 1e-4f;
-                        })) return;
-                        Track& keys = track->tracks.get_or_create(property);
-                        set_key(keys, 0, last, false);
-                        for (usize g = 1; g < placements.size(); ++g) {
-                            const f32 nextValue = value(placements[g]);
-                            if (std::fabs(nextValue - last) <= 1e-4f) continue;
-                            set_key(keys, track->captions[g].start, nextValue, false);
-                            last = nextValue;
-                        }
-                    };
-                    key_placement(TrackProperty::PositionX, [&](const auto& p) { return W * p.x; });
-                    key_placement(TrackProperty::PositionY, [&](const auto& p) { return H * p.y; });
-                    key_placement(TrackProperty::ScaleX, [](const auto& p) { return p.scale; });
-                    key_placement(TrackProperty::ScaleY, [](const auto& p) { return p.scale; });
-                    key_placement(TrackProperty::Opacity, [](const auto& p) { return p.visible ? 1.0f : 0.0f; });
-                    if (capOpt.highlight) add_caption_emphasis(*track);
-                    track->text.content = track->captions.front().text;
-                    recenter_text(*track);
-                    captionCount = static_cast<u32>(track->captions.size());
-                    captionHidden = static_cast<u32>(std::count_if(placements.begin(), placements.end(),
-                        [](const auto& p) { return !p.visible; }));
-                }
+                if (!place.visible) ++captionHidden;
             }
         }
         // Música: entrada medida, −15 dB, fades 1 s/3 s, sem laço, ducking.
         if (!musicPath.empty()) {
-            const AssetId mid = asset_for(musicPath, musicName.empty() ? std::string("Musica") : musicName);
+            const auto& name = musicName.empty() ? musicLabel : musicName;
+            const AssetId mid = asset_for(musicPath, name);
             if (mid.valid()) {
-                const LayerId id = child->add_layer(LayerKind::Audio, musicName.empty() ? std::string("Musica") : musicName);
+                const LayerId id = child->add_layer(LayerKind::Audio, name);
                 if (Layer* m = child->layer(id)) {
                     m->source = mid;
                     m->start = FrameIndex{0};
@@ -1038,9 +981,9 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
             const auto& files = roleFiles[static_cast<u32>(e.role)];
             if (files.empty()) continue;
             const RoleFile& f = files[e.variant % files.size()];
-            const AssetId sid = asset_for(f.path, std::string("Som ") + aed::sfx_role_name(e.role));
+            const AssetId sid = asset_for(f.path, soundLabel + " " + aed::sfx_role_name(e.role));
             if (!sid.valid()) continue;
-            const LayerId id = child->add_layer(LayerKind::Audio, std::string("Som: ") + aed::sfx_role_name(e.role));
+            const LayerId id = child->add_layer(LayerKind::Audio, soundLabel + ": " + aed::sfx_role_name(e.role));
             Layer* s = child->layer(id);
             if (!s) continue;
             s->source = sid;
@@ -1110,7 +1053,7 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
     w.key("duckDb").value(duckDb).key("lufs").value(lufs).key("voiceGainDb").value(voiceGain).key("compressorDb").value(compThreshold)
      .key("makeupDb").value(dynamics.makeupDb).key("maxReductionDb").value(dynamics.maxReductionDb);
     w.key("color").value(!opt.color ? "off" : (graded ? "already_graded" : "applied"));
-    w.key("captions").value(captionCount).key("captionPreset").value(captionPreset);
+    w.key("captions").value(captionCount).key("style").value(styleId);
     w.key("captionHiddenForFaces").value(captionHidden);
     w.key("skipped").begin_array();
     w.value("palavra_atras").value("gancho").value("broll").value("jl").value("riser").value("sub");

@@ -263,6 +263,8 @@ private fun LayerAnimRuler(env: PanelEnv, index: Int, p: LayerAnimParam, v: Floa
                     value = value,
                     unitsPerDp = p.step,
                     active = true,
+                    min = p.min,
+                    max = p.max,
                     modifier = Modifier.fillMaxSize().valueDrag(
                         enabled = true,
                         start = value,

@@ -119,9 +119,9 @@ class TimelineTemporalBoundsTest {
     @Test fun referenceGeometryHasSpaceForClockAndThumbnail() {
         val metrics = TimelineMetrics(1f, referenceTrial = true)
         assertEquals(42f, metrics.rowsTop, 0f)
-        assertEquals(28f, metrics.row, 0f)
+        assertEquals(32f, metrics.row, 0f)
         assertEquals(2.5f, metrics.barTop, 0f)
-        assertEquals(23f, metrics.bar, 0f)
+        assertEquals(27f, metrics.bar, 0f)
         // Omega 0.3.2 (área 03): cabeçalho visível de 62 dp e cartão com cantos de 3 dp.
         assertEquals(62f, metrics.headerColumn, 0f)
         assertEquals(3f, metrics.barRadius, 0f)

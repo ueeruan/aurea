@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_shop_title">模型存储</string>
+    <string name="model_shop_tab">型号</string>
+    <string name="model_shop_all">全部</string>
+    <string name="model_shop_low_poly">低聚体</string>
+    <string name="model_shop_realistic">现实</string>
+    <string name="model_shop_create">创建工程</string>
+    <string name="model_shop_insert">插入</string>
+    <string name="model_library_3d">3D 图书馆</string>
+</resources>

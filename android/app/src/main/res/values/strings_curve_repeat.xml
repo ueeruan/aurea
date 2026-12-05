@@ -4,4 +4,7 @@
     <string name="curve_repeat_easing_title">Suavização do ciclo</string>
     <string name="curve_repeat_ease_in">Entrada</string>
     <string name="curve_repeat_ease_out">Saída</string>
+    <string name="curve_repeat_return">Retorno suave</string>
+    <string name="curve_free_category">Livre</string>
+    <string name="curve_free_hint">Toque duas vezes: adicionar/remover ponto</string>
 </resources>

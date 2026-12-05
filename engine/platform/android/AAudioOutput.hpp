@@ -60,9 +60,10 @@ private:
     std::atomic<i64> streamBase_{0};    ///< delivered_ quando o stream atual abriu
     std::atomic<bool> reopening_{false};
     bool closed_ = true;
-    /// Buffer do stream atual (quadros). Atômico: o render lê sem o mutex, e o
-    /// stream pode ser fechado/reaberto pela thread do mixer a qualquer hora.
-    std::atomic<u32> latency_{0};                ///< close() chamado: a thread de reabertura não reabre
+    /// Latência medida na rota atual. Durante o primeiro timestamp, usa o buffer do stream.
+    std::atomic<u32> latency_{0};
+    u32 bufferFrames_ = 0;
+    i32 deviceId_ = 0;
     u32 sampleRate_ = audio::kMixRate;
 };
 

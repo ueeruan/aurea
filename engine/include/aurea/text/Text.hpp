@@ -113,7 +113,41 @@ u32 shaped_glyphs(const Font& font, const TextData& t, std::vector<ShapedGlyph>&
 inline constexpr u32 kGlyphAtlasSize = 2048;
 inline constexpr f32 kGlyphBasePx = 64.0f;
 inline constexpr f32 kGlyphSpread = 16.0f;       ///< px da base, em volta do glifo
-inline constexpr f32 kGlyphDistScale = 8.0f;     ///< valor (0..255) por px da base
+inline constexpr f32 kGlyphDistScale = 8.0f;     ///< valor (0..255) por px da base no SDF linear do stb (diagnóstico/contradições)
+/// Codificação da distância no atlas (R8, 128 = borda, + dentro), em três
+/// trechos lineares simétricos: perto da borda a precisão que o contorno
+/// ampliado pede, no meio a do contorno (stroke) e o resto até kGlyphSpread.
+/// Linear (8 níveis por px da base) a letra grande tinha 2,7 níveis por texel
+/// do atlas no nível 3×: a borda ampliada saía ondulada ("carcomida"), com
+/// degraus do tamanho do texel. O shader (text/glyph.frag) decodifica igual.
+inline constexpr f32 kGlyphEdgeBand = 1.5f;      ///< px da base: trecho fino em volta da borda
+inline constexpr f32 kGlyphEdgeSlope = 24.0f;    ///< níveis por px da base até kGlyphEdgeBand
+inline constexpr f32 kGlyphMidBand = 8.0f;       ///< px da base: fim do trecho do contorno
+inline constexpr f32 kGlyphMidSlope = 9.0f;      ///< níveis por px da base entre as duas faixas
+inline constexpr f32 kGlyphOuterSlope =
+    (127.0f - kGlyphEdgeBand * kGlyphEdgeSlope - (kGlyphMidBand - kGlyphEdgeBand) * kGlyphMidSlope) / (kGlyphSpread - kGlyphMidBand);
+/// Distância (px da base, + dentro) → valor do atlas (0..255, sem arredondar).
+[[nodiscard]] constexpr f32 encode_glyph_distance(f32 d) noexcept {
+    const f32 a = d < 0.0f ? -d : d;
+    const f32 e1 = kGlyphEdgeBand * kGlyphEdgeSlope;
+    const f32 e2 = e1 + (kGlyphMidBand - kGlyphEdgeBand) * kGlyphMidSlope;
+    const f32 v = a <= kGlyphEdgeBand ? a * kGlyphEdgeSlope
+                : a <= kGlyphMidBand ? e1 + (a - kGlyphEdgeBand) * kGlyphMidSlope
+                : e2 + (a - kGlyphMidBand) * kGlyphOuterSlope;
+    const f32 out = 128.0f + (d < 0.0f ? -v : v);
+    return out < 0.0f ? 0.0f : out > 255.0f ? 255.0f : out;
+}
+/// Valor do atlas (0..255, já filtrado) → distância em px da base (+ dentro).
+[[nodiscard]] constexpr f32 decode_glyph_distance(f32 value) noexcept {
+    const f32 v = value - 128.0f;
+    const f32 a = v < 0.0f ? -v : v;
+    const f32 e1 = kGlyphEdgeBand * kGlyphEdgeSlope;
+    const f32 e2 = e1 + (kGlyphMidBand - kGlyphEdgeBand) * kGlyphMidSlope;
+    const f32 d = a <= e1 ? a / kGlyphEdgeSlope
+                : a <= e2 ? kGlyphEdgeBand + (a - e1) / kGlyphMidSlope
+                : kGlyphMidBand + (a - e2) / kGlyphOuterSlope;
+    return v < 0.0f ? -d : d;
+}
 /// Texto grande na tela: o mesmo glifo com 3× os pixels, no mesmo atlas. A 64 px
 /// a letra ampliada 11× sai com o contorno facetado; a distância por em não
 /// muda, então shader e contorno continuam iguais.

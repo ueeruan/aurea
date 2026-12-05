@@ -19,13 +19,15 @@ import os
 import re
 import sys
 import xml.etree.ElementTree as ET
+from i18n_add import FOLDERS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "android", "app", "src", "main", "res")
 REVIEWED = os.path.join(ROOT, "tools", "i18n_reviewed_identical.json")
-LANGS = ["en", "es", "ru", "id", "hi", "ar"]
-LANGS_REQUIRED = ["en", "es", "ru", "id", "ar"]
-FMT = re.compile(r"%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[sdfxXeEgGc%]")
+LANGS_REQUIRED = ["en", "es", "ru", "id", "hi", "ar", "zh"]
+# Catálogos usam especificadores sem o sinal de espaço. "% gray" em texto
+# corrido é uma porcentagem literal, não um argumento de ponto flutuante.
+FMT = re.compile(r"%(\d+\$)?[-#+0,(]*\d*(\.\d+)?[sdfxXeEgGc%]")
 WORD = re.compile(r"[^\W\d_]{3,}")
 
 
@@ -54,8 +56,8 @@ def main():
     update = "--update-reviewed" in sys.argv
     failed = False
     print(f"pt-BR: {len(pt)} chaves")
-    for lang in LANGS:
-        cat = load("values-" + lang)
+    for lang in LANGS_REQUIRED:
+        cat = load(FOLDERS[lang])
         missing = [k for k in pt if k not in cat]
         extra = [k for k in cat if k not in pt]
         fmt = [k for k in pt if k in cat and args(cat[k]) != args(pt[k])]
@@ -72,7 +74,7 @@ def main():
             reviewed[lang] = sorted(same)
             unreviewed = []
         problems = len(missing) + len(extra) + len(fmt) + len(unreviewed)
-        if problems and lang in LANGS_REQUIRED:
+        if problems:
             failed = True
         print(f"{lang}: {len(cat)} chaves | faltam {len(missing)} | a mais {len(extra)} | formato diferente {len(fmt)} | "
               f"iguais ao pt/en {len(same)} (revisados {len(same) - len(unreviewed)}, NÃO revisados {len(unreviewed)})")

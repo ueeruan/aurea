@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B17A00000000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = B17A00000000000000000002 /* InfoPlist.strings */; };
 		DA3D11000000000000000001 /* ModelLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA3D11000000000000000002 /* ModelLibraryView.swift */; };
 		DA3D11000000000000000003 /* ModelLibrary in Resources */ = {isa = PBXBuildFile; fileRef = DA3D11000000000000000004 /* ModelLibrary */; };
 		DA3D11000000000000000005 /* Pluginv3.1.md in Resources */ = {isa = PBXBuildFile; fileRef = DA3D11000000000000000006 /* Pluginv3.1.md */; };
@@ -153,6 +154,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		B17A00000000000000000003 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		DA3D11000000000000000002 /* ModelLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelLibraryView.swift; sourceTree = "<group>"; };
 		DA3D11000000000000000004 /* ModelLibrary */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ModelLibrary; path = ../../../assets/model-library/ModelLibrary; sourceTree = "<group>"; };
 		DA3D11000000000000000006 /* Pluginv3.1.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = Pluginv3.1.md; path = "../../../../docs/plugins/Pluginv3.1.md"; sourceTree = "<group>"; };
@@ -449,6 +451,7 @@
 				AE00000000000000000000C2 /* EffectPreviewStore.swift */,
 				AE00000000000000000000C4 /* previa_efeitos.jpg */,
 				AE0000000000000000000017 /* Info.plist */,
+				B17A00000000000000000002 /* InfoPlist.strings */,
 				AE0000000000000000000091 /* CupertinoIcons.ttf */,
 				AE0000000000000000000131 /* PrivacyInfo.xcprivacy */,
 				AE0000000000000000000081 /* Assets.xcassets */,
@@ -581,6 +584,7 @@
 			knownRegions = (
 				"pt-BR",
 				en,
+				"zh-Hans",
 				Base,
 			);
 			mainGroup = AE0000000000000000000027;
@@ -622,10 +626,22 @@
 				AE00000000000000000000C5 /* previa_efeitos.jpg in Resources */,
 				AE0000000000000000000090 /* CupertinoIcons.ttf in Resources */,
 				AE0000000000000000000130 /* PrivacyInfo.xcprivacy in Resources */,
+				B17A00000000000000000001 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		B17A00000000000000000002 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				B17A00000000000000000003 /* zh-Hans */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		AE0000000000000000000032 /* Build Aurea core (CMake) */ = {
@@ -658,7 +674,7 @@
 			);
 			name = "Stage Plugin Guide SDK";
 			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Aurea-Plugin-3.1.zip",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Aurea-Plugin-3.2.zip",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -865,8 +881,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2237;
-				MARKETING_VERSION = 1.1.1;
+				CURRENT_PROJECT_VERSION = 2239;
+				MARKETING_VERSION = 1.1.3;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -943,8 +959,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2237;
-				MARKETING_VERSION = 1.1.1;
+				CURRENT_PROJECT_VERSION = 2239;
+				MARKETING_VERSION = 1.1.3;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",

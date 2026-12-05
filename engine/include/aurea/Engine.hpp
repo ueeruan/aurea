@@ -2027,17 +2027,17 @@ public:
     /// Clears position animation and places the layer's anchor at the composition center.
     bool reset_layer_position(u64 layerId) noexcept;
 
-    /// PAINEL 3D › MATERIAL do modelo importado (EngineModelPanel.cpp): um
+    /// PAINEL 3D › MATERIAL do objeto 3D (EngineModelPanel.cpp): um
     /// visual para o modelo INTEIRO sobre o caminho de ajuste de material
     /// (MaterialOverride: cor, opacidade, metal, rugosidade). 0 Original (os
     /// materiais do arquivo: tira os ajustes), 1 Plástico, 2 Fosco, 3 Metal,
-    /// 4 Cromo, 5 Ouro, 6 Vidro, 7 Neon (v76: corpo escuro e emissão ciano).
+    /// 4 Cromo, 5 Ouro, 6 Vidro, 7 Neon. 8..17: metais físicos da biblioteca.
     /// Valor com keyframe vira o keyframe no cabeçote (a regra dos
     /// deslizantes); as texturas trocadas ficam. Um passo de desfazer.
-    static constexpr u32 kModelMaterialPresets = 8;
+    static constexpr u32 kModelMaterialPresets = 18;
     bool apply_model_material_preset(u64 layerId, u32 preset) noexcept;
     /// O visual que o modelo mostra agora (todos os materiais batem com ele),
-    /// ou −1 (ajustado à mão / não é modelo importado).
+    /// ou −1 (ajustado à mão / não é objeto 3D).
     [[nodiscard]] i32 model_material_preset(u64 layerId) noexcept;
     /// A bola do visual `preset` NESTE modelo (o 1º material, com a textura
     /// dele). Como material_preview: pode ser chamada fora da thread principal.
@@ -2163,7 +2163,7 @@ public:
     /// Identity of the active/cached analysis in this project/composition.
     // Source LayerId, rather than the media asset ID; zero outside its context.
     [[nodiscard]] u64 motion_track_source() noexcept;
-    /// x,y,confidence for the chosen source points, in composition pixels.
+    /// x,y,confidence in composition pixels. Global stabilization returns one camera reference.
     u32 motion_track_features(i64 frame, f32* out3, u32 capacity) noexcept;
     /// Recent track measurements {point id, x, y, confidence}; confidence
     /// zero is a gap. Coordinates are evaluated in composition space.
@@ -2196,6 +2196,9 @@ public:
     [[nodiscard]] Result<u64> apply_camera_track(i64 selectionFrame = -1, Vec4 selectionRect = {}, u32 object = 1) noexcept;
     /// Stable feature ids (independent of playhead and missing observations).
     u32 select_camera_track_points(const u32* ids, u32 count, u32 operation = 0) noexcept;
+    /// Select visible solved tracks enclosed by an implicitly closed freehand path in composition pixels.
+    u32 select_camera_track_polygon(i64 frame, const f32* pointsXY, u32 vertexCount,
+                                  u32 operation, bool onlyGood) noexcept;
     /// x,y,confidence,trackId,selected,reprojectionError; solved points use the
     /// actual 3D projection, rejected tracks remain at their 2D observations.
     u32 camera_track_features_detail(i64 frame, f32* out6, u32 maxPoints) noexcept;
@@ -2316,6 +2319,10 @@ public:
     bool query_scene3d_ao(f32* out3) noexcept;
     /// {ligada (0/1), densidade, raios, r, g, b}.
     bool query_scene3d_fog(f32* out6) noexcept;
+    /// VFX 3D: 0 sombra de contato, 1 modo neblina baixa, 2 altura de queda
+    /// da neblina (m), 3 altura da base acima do centro da composição (m).
+    bool set_scene3d_vfx_setting(u32 parameter, f32 value) noexcept;
+    bool query_scene3d_vfx(f32* out4) noexcept;
 
     /// Ambiente POR OBJETO (v22): um modelo 3D escolhe entre o ambiente do
     /// projeto (0) e o dele (1), com HDRI, intensidade, giro e exposição
@@ -2961,15 +2968,19 @@ public:
     /// duration by the gesture (kept for the panel), keep the re-recorded parts
     /// (a whole take re-applied from a saved recording: the parts recorded over
     /// it are re-applied after it, with their own settings), duration in
-    /// seconds (kept for the panel)}. The path starts at the layer's position
+    /// seconds (kept for the panel), Scene 3D camera samples are orbit angles}.
+    /// Legacy callers can omit the last option. The path starts at the layer's position
     /// on the first frame. An applied take is kept on the layer
     /// (Layer::sculptTakes, saved with the project): a whole take replaces the
     /// list, a part is appended.
     /// `out` = [path samples m, keys k, m × (x, y), k × (frame from the first,
     /// x, y)] in the parent space. With apply, the keys replace the position
     /// keys of the interval (one undo step, or the caller's open group).
+    /// For cameras the gesture data contains orbit angles with option 12 enabled,
+    /// or legacy composition coordinates. Option 6 controls the orbit amplitude.
     /// Returns the floats written (or, without `out`, the keys written).
-    static constexpr u32 kMotionSculptOptions = 12;
+    static constexpr u32 kMotionSculptLegacyOptions = 12;
+    static constexpr u32 kMotionSculptOptions = MotionSculptTake::kOptions;
     u32 motion_sculpt(u64 layerId, const f64* samples, u32 count, const f64* options, u32 optionCount, f32* out,
                       u32 capacity) noexcept;
     /// The layer's saved Motion Sculpt recording (the whole take): fills
@@ -2979,6 +2990,14 @@ public:
     /// many re-recorded parts sit over it.
     u32 motion_sculpt_take(u64 layerId, f64* options, u32 optionCount, f64* samples, u32 capacity,
                            u32* parts = nullptr) noexcept;
+    /// Convert a point in the Scene 3D view to angles on the camera's orbit.
+    bool camera_sculpt_sample(u64 layerId, i64 first, f32 x, f32 y, f64* out) noexcept;
+    /// Reproject the live orbit or keyed camera path into the current Scene 3D view.
+    /// Packet: count, camera x/y, aim x/y, then count x/y pairs. NaN marks a break.
+    u32 camera_sculpt_overlay(u64 layerId, i64 first, i64 frames, const f64* samples, u32 count,
+                              f32 orbitRange, f32 intensity, bool showKeyedPath, f32* out, u32 capacity) noexcept;
+    bool set_camera_target(u64 cameraLayer, u64 targetLayer) noexcept;
+    u64 camera_target(u64 cameraLayer) noexcept;
 
     /// Área de trabalho [in, out) em quadros da composição. in < 0 ou
     /// out <= in apaga (volta a composição inteira). Um passo de desfazer.
@@ -3067,7 +3086,7 @@ public:
     /// modelo 3D centrada. Devolve a layer.
     [[nodiscard]] Result<u64> add_text3d(const scene3d::Text3DSpec& spec) noexcept;
     /// Troca texto/profundidade/cor/alinhamento (a malha é gerada de novo; desfazível).
-    Status set_text3d(u64 layerId, const scene3d::Text3DSpec& spec) noexcept;
+    Status set_text3d(u64 layerId, const scene3d::Text3DSpec& spec, bool resetMetalFinish = false) noexcept;
     Status set_text3d_texture(u64 layerId, const std::string& path) noexcept;
     /// Receita do texto 3D da camada (falso = não é texto 3D).
     bool query_text3d(u64 layerId, scene3d::Text3DSpec& out) noexcept;
@@ -3096,7 +3115,10 @@ public:
     /// `imagePath`: a imagem num arquivo que o motor lê. Um passo de desfazer.
     [[nodiscard]] Result<u64> layer_to_image3d(u64 layerId, const std::string& imagePath, const std::string& name) noexcept;
     /// Troca a receita (cor/imagem por parte). A malha é gerada de novo; desfazível.
-    Status set_shape3d(u64 layerId, const scene3d::Shape3DSpec& spec) noexcept;
+    Status set_shape3d(u64 layerId, const scene3d::Shape3DSpec& spec, bool requirePbrMaps = false) noexcept;
+    /// Map patches: nullptr keeps an existing slot, empty string clears it.
+    Status set_shape3d_pbr(u64 layerId, const char* const* maps, u32 mapCount,
+                          const f32* options, u32 optionCount) noexcept;
     /// Receita da forma 3D da camada (falso = não é forma 3D).
     bool query_shape3d(u64 layerId, scene3d::Shape3DSpec& out) noexcept;
     /// Cor (`rgba` sRGB; nulo = mantém) e/ou imagem (`image` = arquivo; "" tira;
@@ -3443,7 +3465,7 @@ private:
     /// Acquire BEFORE modelMutex_; slow imports must not overlap their peaks.
     std::recursive_mutex sourceImportMutex_;
     Status ensure_text3d_layout(Layer& layer) noexcept; // modelMutex_ held; caller owns undo.
-    Status set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec) noexcept;
+    Status set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, bool resetMetalFinish) noexcept;
     Result<u64> replace_layer_image_impl(u64 layerId, const u8* rgba, u32 width, u32 height, const char* name,
                                          const char* sourcePath, u8 orientation, usize rowBytes, ImagePixels* owned) noexcept;
     void fit_sequence_locked(Composition& comp) noexcept;
@@ -3477,6 +3499,20 @@ public:
                           i32 startFrame, i32 endFrame, f32* outValues, u32 sampleCount) noexcept;
     bool query_keyframe_easing(u64 layerId, u32 property, u32 effectIndex, u32 paramIndex,
                                i32 frame, f32* out4, u8* outPower = nullptr) noexcept;
+    /// Curva LIVRE do trecho que sai do keyframe em `frame` (animation/FreeEase.hpp):
+    /// `points6` = [x, y, inX, inY, outX, outY] × `count`. O motor higieniza
+    /// (pontas em (0,0)/(1,1), x crescente, alças dentro do trecho), põe o
+    /// keyframe em Interpolation::FreeCurve e, com `linkAxes`, leva a mesma
+    /// curva aos eixos irmãos com keyframe no mesmo instante. Um passo de
+    /// desfazer (junta-se ao gesto aberto, como as outras edições de curva).
+    /// Falso = trilha/keyframe inexistente, camada travada ou trilha sem Track
+    /// (forma, malha, caminho da máscara, texto-fonte).
+    bool set_keyframe_free_ease(u64 layerId, u32 property, u32 effectIndex, u32 paramIndex,
+                                i32 frame, const f32* points6, u32 count, bool linkAxes) noexcept;
+    /// Os pontos da curva livre do trecho (no formato acima); devolve quantos
+    /// pontos escreveu (0 = o trecho não é livre). `capacity` em pontos.
+    u32 query_keyframe_free_ease(u64 layerId, u32 property, u32 effectIndex, u32 paramIndex,
+                                 i32 frame, f32* out6, u32 capacity) noexcept;
     /// Waveform da camada: `count` baldes a partir do frame `startFrame` da
     /// timeline (fracionário), `framesPerBucket` frames cada; valor u8 com
     /// compansão raiz (ver audio::WaveformCache). Devolve os baldes escritos,
@@ -3870,6 +3906,10 @@ private:
     std::mutex         saveMutex_;              ///< uma gravação por vez
     bool               deferTextMigration_ = false;   ///< o importador do AE liga as trilhas antes de migrar
     u64                projectSession_ = 0;     ///< under modelMutex_; changes on replacement
+    /// 1.1.4: o JSON de caption_tracks() da última (sessão, revisão, composição).
+    /// A UI pede a lista a cada releitura do modelo; montar todas as palavras
+    /// sob o modelMutex_ toda vez segurava a thread de render. modelMutex_.
+    struct { u64 session = 0, composition = 0; u32 revision = 0; std::string json; } captionTracksCache_;
     struct ExportRestartGuard {
         u64 session = 0, generation = 0;
         u32 revision = 0;
@@ -4085,9 +4125,18 @@ private:
     /// `pendingPreviewRanges_` (modelMutex) e sai no próximo quadro.
     std::atomic<u32> previewRangeEdits_{0};
     std::vector<std::pair<i64, i64>> pendingPreviewRanges_;
+    /// 1.1.4: só as edições que não mudam pixel nenhum (travar, ímã, renomear).
+    /// As edições POR TRECHO mudam o quadro em que o cabeçote pode estar: o
+    /// quadro ocioso/preparado e a "última prévia completa" usam
+    /// `preview_pixel_revision()`, que anda com elas.
+    std::atomic<u32> previewNeutralEdits_{0};
     [[nodiscard]] u64 preview_cache_revision() const noexcept {
         return static_cast<u64>(modelRevision_.load(std::memory_order_acquire)
                                 - previewRangeEdits_.load(std::memory_order_acquire)) + 1;
+    }
+    [[nodiscard]] u64 preview_pixel_revision() const noexcept {
+        return static_cast<u64>(modelRevision_.load(std::memory_order_acquire)
+                                - previewNeutralEdits_.load(std::memory_order_acquire)) + 1;
     }
 
     // --- Sincronização --------------------------------------------------------
@@ -4407,10 +4456,12 @@ private:
     [[nodiscard]] Status prepare_export_resources(ExportContext& ctx) noexcept;
     /// `sourceGraceNs`: quanto esperar as fontes da sessão saírem (1 = só consulta).
     void release_offline_export(ExportContext& ctx, bool retainReadbacks = false, u64 sourceGraceNs = 1) noexcept;
-    [[nodiscard]] Status render_export_frame(FrameIndex t, const OffscreenTarget& target, u64& gpuFrame) noexcept;
+    [[nodiscard]] Status render_export_frame(FrameIndex t, const OffscreenTarget& target, u64& gpuFrame,
+                                             bool earlierFrameInFlight = false) noexcept;
     [[nodiscard]] Status wait_export_gpu(u64 gpuFrame) noexcept; // renderMutex_ held by caller
-    [[nodiscard]] Status wait_export_gpu_work(ExportContext& ctx) noexcept; // renderMutex_ held by caller
-    [[nodiscard]] Status trim_export_resources(ExportContext& ctx, u8 stage, u32 frame) noexcept;
+    [[nodiscard]] Status wait_export_gpu_work(ExportContext& ctx, bool replayPendingFrames = false) noexcept; // renderMutex_ held
+    [[nodiscard]] Status trim_export_resources(ExportContext& ctx, u8 stage, u32 frame,
+                                               bool replayPendingFrames = false) noexcept;
     /// O contexto vem explícito: um worker abandonado (ExportWatchdog.hpp) que
     /// volte depois nunca pode tocar no export SEGUINTE por `exportCtx_`.
     [[nodiscard]] Status write_export_audio(ExportContext& ctx, i64 untilSample) noexcept;

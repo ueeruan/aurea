@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saber_desc">在两个点之间,在蒙版上或文字轮廓周围,用白热核心和宽光照射的能量中风。灯塔、烟火、电线和火线都预设好了</string>
+    <string name="luma_dissolve_desc">该层会消失或因亮度而出现:暗色先行,或噪音、梯度或另一层,并带有可选的色边。</string>
+    <string name="fxp_saber_default">默认</string>
+    <string name="fxp_saber_lightsaber">灯塔</string>
+    <string name="fxp_saber_neon">月亮</string>
+    <string name="fxp_saber_electric">电</string>
+    <string name="fxp_saber_fire">开火</string>
+    <string name="fxp_saber_plasma">等离子体</string>
+    <string name="fxp_saber_energy">能源</string>
+    <string name="fxp_saber_soft">柔软的光芒</string>
+    <string name="fxp_saber_magic">魔术</string>
+    <string name="app_preset_fx_luma_in">鲁马解析(英寸)</string>
+    <string name="app_preset_fx_luma_out">Luma 解析(退出)</string>
+    <string name="saber_point_start">萨伯开始</string>
+    <string name="saber_point_end">萨博尔端</string>
+    <string name="saber_points_hint">拖动以移动剑桥点</string>
+</resources>

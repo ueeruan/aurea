@@ -12,18 +12,19 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
@@ -36,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aurea.aurea.R
 import com.aurea.aurea.conta.ContaEstado
@@ -80,7 +83,9 @@ fun HomeScreen(store: EditorStore) {
     LaunchedEffect(pluginTabLabel == null) { if (pluginTabLabel == null) pluginTab = false }
     var reportProblem by rememberSaveable { mutableStateOf(false) }
     val dialogs = remember { ProjectDialogState() }
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+    var drawer by remember { mutableStateOf(DrawerState(DrawerValue.Closed)) }
+    // Replace the state so even an in-progress gesture cannot keep its offset on resume.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { drawer = DrawerState(DrawerValue.Closed) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.createFromMedia(store, uri)
     }
@@ -111,43 +116,51 @@ fun HomeScreen(store: EditorStore) {
     }
     val selection = vm.selection
     val selecting = selection.isNotEmpty() && vm.tab == HomeViewModel.PROJECTS_TAB
-    val closeDrawer: () -> Unit = { scope.launch { drawer.close() } }
-    BackHandler(drawer.isOpen) { closeDrawer() }
-    BackHandler(!drawer.isOpen && selecting) { vm.clearSelection() }
+    val drawerState = drawer
+    val drawerVisible = drawerState.isOpen || drawerState.targetValue == DrawerValue.Open
+    val closeDrawer: () -> Unit = { scope.launch { drawerState.close() } }
+    BackHandler(drawerVisible) { closeDrawer() }
+    BackHandler(!drawerVisible && selecting) { vm.clearSelection() }
     // 0.3.3 tema: a Home é escura na paleta AUREA; ícones do sistema claros.
     LightSystemBars(false)
 
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val drawerWidth = minOf(416.dp, LocalConfiguration.current.screenWidthDp.dp * 0.92f)
     ModalNavigationDrawer(
-        drawerState = drawer,
-        scrimColor = AureaColors.HomeCover,
+        modifier = Modifier.clipToBounds(),
+        drawerState = drawerState,
+        scrimColor = if (drawerVisible) AureaColors.HomeCover else Color.Transparent,
         gesturesEnabled = !selecting,
         drawerContent = {
-            val drawerTitle = stringResource(R.string.home_title_settings)
-            ModalDrawerSheet(
-                // O leitor de tela anuncia "Ajustes" ao abrir (P0-3).
-                modifier = Modifier.width(minOf(416.dp, screenWidth * 0.92f)).testTag("home.drawer")
-                    .semantics { paneTitle = drawerTitle },
-                drawerShape = RectangleShape,
-                drawerContainerColor = AureaColors.HomeDrawer,
-                drawerContentColor = AureaColors.LightText,
-            ) {
-                if (drawer.isOpen || drawer.targetValue == DrawerValue.Open) SettingsDrawer(
-                    store = store,
-                    vm = vm,
-                    onClose = closeDrawer,
-                    onImportMedia = {
-                        closeDrawer()
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                    },
-                    onImportProject = { closeDrawer(); projectFilePicker.launch(arrayOf("*/*")) },
-                    onSaveBackup = { closeDrawer(); backupTarget.launch("Aurea.${ProjectFile.BACKUP_EXTENSION}") },
-                    onRestoreBackup = { closeDrawer(); backupSource.launch(arrayOf("*/*")) },
-                    onHyper = { closeDrawer(); store.openHyper() },
-                    onAbout = { closeDrawer(); about = true },
-                    onSupport = { closeDrawer(); reportProblem = true },
-                    onLicenses = { licenses = true },
-                )
+            if (!drawerVisible) {
+                // Keep the closed anchor measured at the same width as the visible sheet.
+                Spacer(Modifier.width(drawerWidth))
+            } else {
+                val drawerTitle = stringResource(R.string.home_title_settings)
+                ModalDrawerSheet(
+                    // O leitor de tela anuncia "Ajustes" ao abrir (P0-3).
+                    modifier = Modifier.width(drawerWidth).testTag("home.drawer")
+                        .semantics { paneTitle = drawerTitle },
+                    drawerShape = RectangleShape,
+                    drawerContainerColor = AureaColors.HomeDrawer,
+                    drawerContentColor = AureaColors.LightText,
+                ) {
+                    SettingsDrawer(
+                        store = store,
+                        vm = vm,
+                        onClose = closeDrawer,
+                        onImportMedia = {
+                            closeDrawer()
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        },
+                        onImportProject = { closeDrawer(); projectFilePicker.launch(arrayOf("*/*")) },
+                        onSaveBackup = { closeDrawer(); backupTarget.launch("Aurea.${ProjectFile.BACKUP_EXTENSION}") },
+                        onRestoreBackup = { closeDrawer(); backupSource.launch(arrayOf("*/*")) },
+                        onHyper = { closeDrawer(); store.openHyper() },
+                        onAbout = { closeDrawer(); about = true },
+                        onSupport = { closeDrawer(); reportProblem = true },
+                        onLicenses = { licenses = true },
+                    )
+                }
             }
         },
     ) {
@@ -176,7 +189,7 @@ fun HomeScreen(store: EditorStore) {
                     )
                 } else {
                     HomeTopBar(
-                        onMenu = { scope.launch { drawer.open() } },
+                        onMenu = { scope.launch { drawerState.open() } },
                         onImportAurea = { projectFilePicker.launch(arrayOf("*/*")) },
                         onImportAe = { aeProjectPicker.launch(arrayOf("*/*")) },
                         signedInEmail = signedIn,

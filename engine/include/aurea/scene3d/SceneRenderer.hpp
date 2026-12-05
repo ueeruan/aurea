@@ -60,6 +60,8 @@ struct GpuMaterial {
     /// imagem do GRAFO deste quadro (a camada desenhada antes da cena), no
     /// lugar de `tex[0]`. Só nas cópias por instância; o asset não tem.
     FGTexture graphBase{};
+    u32 finishProfile = 0;
+    bool explicitBaseTexture = false;
 };
 
 /// Os buffers e texturas de UM asset na GPU.
@@ -373,9 +375,12 @@ struct ScenePost {
     Vec3 fogColor{0.5f, 0.5f, 0.55f};   ///< linear: a luz ambiente que a neblina espalha
     f32  fogDensity = 0.001f;           ///< por px do mundo (1/distância de 63% de absorção)
     f32  fogRays = 1.0f;                ///< força dos raios do sol (0 = só neblina)
+    f32  fogBaseY = 0.0f;               ///< coordenada Y do mundo para a base, em px
+    f32  fogHeight = 0.0f;              ///< escala da queda exponencial, em px; 0 = neblina uniforme
     bool ao = true;                     ///< 0.5.1: oclusão ambiente (PostProcessSettings)
     f32  aoStrength = 1.0f;             ///< 0..3
     f32  aoRadius = 0.07f;              ///< fração da altura da tela
+    f32  contactShadowStrength = 1.0f;  ///< 0 desliga a marcha curta, 1 = padrão
 };
 
 /// Chão do grupo 3D (FloorSettings da composição; ver Ground.cpp). Plano
@@ -477,8 +482,10 @@ struct SceneStats {
     u32 morphUploads = 0;       ///< unique deformed primitive streams built this frame
     u64 morphVertices = 0;      ///< vertices actually deformed, shared copies counted once
     u64 morphUploadBytes = 0;   ///< aligned deformed vertex buffers, all scene/blur builds
+    u32 jointUploads = 0;       ///< joint-palette buffers written during the GPU submission
     u32 velocityGroups = 0;     ///< groups blurred by the vector (velocity buffer) path
     u32 velocityDraws = 0;      ///< draws of the velocity pass
+    u32 pbrPassParts = 0;       ///< 1.1.4: partes do passe PBR dividido por triângulos (0 = inteiro)
 };
 
 /// Matriz clip ← vista, perspectiva com Z REVERSO e far infinito: perto → 1,
@@ -497,6 +504,15 @@ inline constexpr f32 kOrthoFarZ = 1.0e6f;
 [[nodiscard]] SceneCamera default_camera(u32 compWidth, u32 compHeight) noexcept;
 
 class SceneRenderer {
+    struct MorphJob {
+        usize inst, node, prim;
+        const Primitive* src;
+        const std::vector<f32>* weights;
+        usize posOffset, shadeOffset;
+        Aabb bounds;
+        usize owner = 0;
+    };
+
 public:
     /// Buffers de upload por build (juntas, morph, instâncias). Cada build pega
     /// um livre, e ele só volta à fila quando a GPU conclui o quadro que o leu
@@ -520,6 +536,12 @@ public:
 
     /// GPU do asset, criada na primeira vez (upload síncrono nesta fase).
     [[nodiscard]] const GpuModel* model(u64 assetKey, const SceneAsset& asset) noexcept;
+    /// 1.1.4: algum modelo falhou o upload por memória e espera a nova
+    /// tentativa (retryAfterNs): o quadro incompleto ainda se resolve.
+    [[nodiscard]] bool model_retry_pending() const noexcept {
+        for (const auto& [key, e] : models_) if (!e.model && !e.failed && e.retryAfterNs) return true;
+        return false;
+    }
     /// Solta modelos que nenhum frame usou nos últimos `idleFrames`.
     void collect(u64 frameNumber, u64 idleFrames = 240) noexcept;
     void release_all() noexcept;
@@ -552,6 +574,16 @@ public:
         FGTexture texture;
         Mat4 matrix;
         Vec4 params, params2;
+    private:
+        friend class SceneRenderer;
+        // The cache is owned by one exposure graph/submission. The upload
+        // pool keeps its handles live through that submission's GPU fence.
+        const SceneFrame* jointSource = nullptr;
+        BufferHandle joints;
+        std::vector<u32> jointBase;
+        const SceneFrame* morphSource = nullptr;
+        BufferHandle morph;
+        std::vector<MorphJob> morphJobs;
     };
     [[nodiscard]] bool build(FrameGraph& graph, Arena& arena, const SceneFrame& frame, u32 width, u32 height,
                              u64 frameNumber, FGTexture& outColor, const std::vector<ScenePlane>* planes = nullptr,
@@ -566,6 +598,10 @@ public:
     [[nodiscard]] static bool wants_hdr(const SceneFrame& frame) noexcept {
         return !frame.instances.empty() || frame.environment.showBackground;
     }
+    /// Ordinary planes use direct lights. Only models, the visible sky, the
+    /// ground and raster extrusion need the environment maps.
+    [[nodiscard]] static bool uses_environment(const SceneFrame& frame,
+                                               const std::vector<ScenePlane>* planes = nullptr) noexcept;
     /// AA e pós do quadro (HeavyQuality já com o nível da composição):
     /// amostras pedidas (o aparelho corta), FXAA, bloom (resolução inicial
     /// 1/div e níveis).
@@ -624,7 +660,7 @@ public:
     /// Pede o ambiente do quadro: reutiliza seus mapas, ou gera fora da thread
     /// de render. Enquanto espera, usa o céu neutro (nunca o HDRI de outra cena).
     /// Pedir de novo o que já está na GPU não gera nada.
-    void request_environment(const SceneEnvironment& env) noexcept;
+    void request_environment(const SceneEnvironment& env, bool needed) noexcept;
     /// Quantas vezes um ambiente do grupo subiu para a GPU (desde o início).
     [[nodiscard]] u64 environment_uploads() const noexcept { return envUploads_; }
     /// Qualidade do IBL: o preview gera `preview` (fora da thread de render,
@@ -660,6 +696,10 @@ public:
     /// AA do 3D ligado (padrão). Desligar (1 amostra, sem FXAA) serve só ao
     /// A/B de teste e benchmark — a referência "sem AA" das medições.
     void set_antialias(bool on) noexcept { antialias_ = on; }
+    [[nodiscard]] bool antialias() const noexcept { return antialias_; }
+    /// 1.1.4: teto de triângulos por passe PBR sem MSAA (0 = passe único). O
+    /// export de exposição liga para a cena gigante caber em envios separados.
+    void set_pass_triangle_split(u64 triangles) noexcept { passTriangleSplit_ = triangles; }
     /// Teto do lado do mapa de sombra deste quadro (4096; 2048 no preview da
     /// classe de memória LOW). A GPU continua mandando por baixo.
     void set_shadow_map_cap(u32 cap) noexcept { shadowCap_ = std::clamp(cap, 256u, 4096u); }
@@ -705,6 +745,7 @@ private:
     u32  msaaCap_ = 8;
     bool postFxaa_ = false;
     bool antialias_ = true;
+    u64 passTriangleSplit_ = 0;
     u32  bloomDiv_ = 2;
     u32  bloomLevels_ = 6;
     /// Pós do grupo: bloom (cadeia descida/subida), tone map e FXAA. Devolve

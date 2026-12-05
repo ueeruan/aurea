@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_title">我们关心你的隐私</string>
+    <string name="privacy_body">你的项目,视频和照片留在你的设备上。我们不出售数据,也不将视频发送给任何人。 \n\n 只能是应用软件需要的工作离开你的设备:\n 使用您的账户邮件和密码,以便您可以签名;\n 使用崩溃报告(无需视频),这样我们就可以修复错误;\n 使用任何您选择发送到在线 AI 功能和社群的东西。</string>
+    <string name="terms_liability">你冒着风险使用AureaAurea是作为乙型动物提供的,没有保证。在法律允许的范围内,Aurea不负责丢失的项目或文件,也不负责因使用应用软件或因您创建和发布的内容而造成的损害。保存重要项目的副本。</string>
+    <string name="privacy_mascot_desc">像素字符发送心脏</string>
+</resources>

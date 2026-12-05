@@ -43,7 +43,7 @@
     <string name="aefx_name_snow">Salju</string>
     <string name="aefx_name_depth_matte">Matte Kedalaman (AI)</string>
     <string name="aefx_name_fog_3d">Kabut 3D (AI)</string>
-    <string name="aefx_name_bass_treble">Bass &amp; Treble</string>
+    <string name="aefx_name_bass_treble">Bass dan Treble</string>
     <string name="aefx_name_reverb_legacy">Reverb (Kirim Lama)</string>
     <string name="fxl_channels">Saluran</string>
     <string name="fxo_master">Master</string>
@@ -90,7 +90,7 @@
     <string name="fxl_blend_with_original">Campur dengan asli</string>
     <string name="fxl_use_inner_radius">Pakai radius dalam</string>
     <string name="fxl_inner_radius">Radius dalam</string>
-    <string name="fxl_pan">Pan</string>
+    <string name="fxl_pan">Geser stereo</string>
     <string name="fxo_white_noise">Derau putih</string>
     <string name="fxo_black">Hitam</string>
     <string name="fxo_white">Putih</string>
@@ -207,11 +207,11 @@
     <string name="fxl_color_space">Ruang warna</string>
     <string name="fxo_lab">Lab</string>
     <string name="fxo_yuv">YUV</string>
-    <string name="fxl_min_l_y_r">Min (L, Y, R)</string>
+    <string name="fxl_min_l_y_r">Min. (L, Y, R)</string>
     <string name="fxl_max_l_y_r">Maks (L, Y, R)</string>
-    <string name="fxl_min_a_u_g">Min (a, U, G)</string>
+    <string name="fxl_min_a_u_g">Min. (a, U, G)</string>
     <string name="fxl_max_a_u_g">Maks (a, U, G)</string>
-    <string name="fxl_min_b_v_b">Min (b, V, B)</string>
+    <string name="fxl_min_b_v_b">Min. (b, V, B)</string>
     <string name="fxl_max_b_v_b">Maks (b, V, B)</string>
     <string name="fxl_strobe_color">Warna kilatan</string>
     <string name="fxl_strobe_duration">Durasi kilatan</string>
@@ -236,7 +236,7 @@
     <string name="fxl_cycle_noise">Ulangi derau</string>
     <string name="fxl_cycle_in_revolutions_2">Siklus (dalam putaran)</string>
     <string name="fxl_blend_with_layer">Campur dengan layer</string>
-    <string name="fxo_crossfade">Crossfade</string>
+    <string name="fxo_crossfade">Pudar silang</string>
     <string name="fxo_tint_only">Hanya tint</string>
     <string name="fxo_darken_only">Hanya gelapkan</string>
     <string name="fxo_lighten_only">Hanya terangkan</string>
@@ -267,7 +267,7 @@
     <string name="fxo_glass_edge">Tepi kaca</string>
     <string name="fxl_color_influence">Pengaruh warna</string>
     <string name="fxl_resize_layer">Ubah ukuran layer</string>
-    <string name="fxl_choke_3">Choke</string>
+    <string name="fxl_choke_3">Susutkan tepi</string>
     <string name="fxl_stroke_angle">Sudut goresan</string>
     <string name="fxl_brush_size">Ukuran kuas</string>
     <string name="fxl_stroke_length">Panjang goresan</string>
@@ -295,8 +295,8 @@
     <string name="fxo_point">Titik</string>
     <string name="fxo_edges_only">Hanya tepi</string>
     <string name="fxo_overlay_edges">Lapisi tepi</string>
-    <string name="fxl_radius_x">Radius X</string>
-    <string name="fxl_radius_y">Radius Y</string>
+    <string name="fxl_radius_x">Jari-jari X</string>
+    <string name="fxl_radius_y">Jari-jari Y</string>
     <string name="fxl_transfer_mode">Mode transfer</string>
     <string name="fxo_thickness_radius">Ketebalan × radius</string>
     <string name="fxo_thickness_feather_radius">Ketebalan &amp; feather × radius</string>
@@ -346,6 +346,6 @@
     <string name="fxl_fog_opacity">Opasitas kabut</string>
     <string name="fxl_scattering_density">Kepadatan hamburan</string>
     <string name="fxl_foggy_background">Latar berkabut</string>
-    <string name="fxl_bass">Bass</string>
-    <string name="fxl_treble">Treble</string>
+    <string name="fxl_bass">Nada rendah</string>
+    <string name="fxl_treble">Nada tinggi</string>
 </resources>

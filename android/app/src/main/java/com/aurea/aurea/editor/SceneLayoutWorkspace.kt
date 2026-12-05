@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,11 +62,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.runtime.DisposableEffect
 import com.aurea.aurea.R
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aurea.aurea.editor.panels.curveStart
 import com.aurea.aurea.editor.panels.sameTrack
@@ -106,6 +107,11 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
     if (ui.adding) Dialog(onDismissRequest = { ui.adding = false }) {
         Surface { Box(Modifier.fillMaxWidth().fillMaxHeight(.8f)) { AddLayerPanel(store, ui) } }
     }
+    if (addMenu) SceneSheet(onDismiss = { addMenu = false }) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(.7f).testTag("scene.add.panel")) {
+            StudioAddMenu(store, ui) { addMenu = false }
+        }
+    }
     if (materials) SceneSheet(onDismiss = { materials = false }) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.8f)) {
             PanelContent(store = store, panel = materialPanel, onClose = { materials = false },
@@ -132,6 +138,8 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
     val openMaterial = { addonEffect = null; materialPanel = EditorPanel.Element3D; materials = true }
     val openLights = { lights = true }
     val isModel = selected?.kind == LayerType.Model3D.kind
+    val isCamera = selected?.kind == LayerType.Camera.kind
+    val canSculptCamera = isCamera && selected?.locked == false && store.groupInnerSelection == null
     val openAddon: (Int) -> Unit = { type ->
         if (store.effects.none { it.typeId == type }) store.addEffectAndFocus(type)
         addonEffect = type
@@ -145,7 +153,14 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
     // O painel 3D e os menus abrem o Esqueleto: ele vira a área de baixo.
     LaunchedEffect(store.skeletonPanel) { if (store.skeletonPanel) area = AREA_SKELETON }
     LaunchedEffect(isModel) { if (!isModel && area == AREA_SKELETON) area = 0 }
+    LaunchedEffect(canSculptCamera) { if (!canSculptCamera && area == AREA_CAMERA_SCULPT) area = 0 }
     val chooseArea = { i: Int -> area = i; store.openSkeletonPanel(i == AREA_SKELETON) }
+    val openCameraSculpt = {
+        hierarchy = false
+        fullscreen = false
+        transform = false
+        chooseArea(AREA_CAMERA_SCULPT)
+    }
     val menus = studioMenus(store, selected, openMaterial, openLights) { chooseArea(AREA_SKELETON) }
     LaunchedEffect(store.primary) { if (store.primary == null) transform = false }
     val needKeys = stringResource(R.string.s3d_curve_need_keys)
@@ -183,6 +198,11 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
                 store.deleteKeyframesTogether(id, laneKeys(store, lane).filter { it.time + shift == store.playhead })
             }
         },
+    ) + listOfNotNull(
+        if (isCamera) {
+            MenuEntry.Item(stringResource(R.string.camera_sculpt_title), glyph = CupertinoGlyph.Scribble,
+                enabled = canSculptCamera, tag = "scene.more.cameraSculpt", onClick = openCameraSculpt)
+        } else null,
     ) + menus.more
     androidx.activity.compose.BackHandler(enabled = hierarchy || transform || area != 0 || expanded || addMenu || fullscreen) {
         when {
@@ -197,14 +217,25 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
     BoxWithConstraints(Modifier.fillMaxSize().background(AureaColors.Background)) {
         val available = maxHeight
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
+        val headerHeight = (48f + 12f * (fontScale - 1f)).dp
+        val dockHeight = (70f + 18f * (fontScale - 1f)).dp
+        val transportHeight = 44.dp
+        val hierarchyWidth = minOf(300.dp, maxWidth * .65f, (maxWidth - 108.dp).coerceAtLeast(0.dp))
         Column(Modifier.fillMaxSize()) {
+            SceneMobileHeader(
+                store, ui, selected?.name, headerHeight, hierarchy,
+                onHierarchy = { hierarchy = !hierarchy },
+                onAdd = { hierarchy = false; addMenu = true },
+                entries = moreEntries,
+            )
             Box(Modifier.fillMaxWidth().weight(1f).background(AureaColors.EditorCanvas)) {
                 KeepLtr { stage(Modifier.fillMaxSize()) }
-                SceneMobileHeader(store, ui, hierarchy, { hierarchy = !hierarchy }, moreEntries)
-                if (hierarchy) Box(Modifier.align(Alignment.TopEnd).padding(top = 52.dp, end = 8.dp)
-                    .widthIn(max = 280.dp).fillMaxWidth(.72f).heightIn(min = 88.dp)
-                    .fillMaxHeight(if (wide) 1f else .45f)
-                    .background(AureaColors.EditorPanel).testTag("scene.hierarchy.panel")) {
+                SceneViewportControls(store, Modifier.align(Alignment.TopStart).padding(8.dp))
+                val hierarchyShape = RoundedCornerShape(14.dp)
+                if (hierarchy) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    .width(hierarchyWidth).fillMaxHeight(if (wide) 1f else .68f)
+                    .clip(hierarchyShape).background(AureaColors.EditorPanel)
+                    .border(1.dp, AureaColors.EditorBarLine, hierarchyShape).testTag("scene.hierarchy.panel")) {
                     StudioOutliner(store)
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -212,19 +243,17 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
                     if (transform && selected != null && !rigPoseActive(store)) SceneXYZControls(store)
                     if (store.rigFixMode && store.humanoidJoints != null) RigFixBar(store)
                 }
-                if (addMenu) Box(Modifier.padding(top = 52.dp).fillMaxWidth().fillMaxHeight(.85f)) {
-                    StudioAddMenu(store, ui) { addMenu = false }
-                }
             }
             if (!fullscreen) {
                 SceneMobileTransport(store, expanded, { expanded = !expanded })
-                val panelOpen = area == 1 || area == AREA_SKELETON
-                val panelHeight = (available * .32f).coerceIn(96.dp, 230.dp)
-                val lowerHeight = if (panelOpen) panelHeight else (80f + 24f * (fontScale - 1f)).dp
+                val panelOpen = area == 1 || area == AREA_SKELETON || area == AREA_CAMERA_SCULPT
+                val roomBelowPreview = (available - headerHeight - transportHeight - 80.dp).coerceAtLeast(0.dp)
+                val panelHeight = minOf((available * .32f).coerceIn(96.dp, 230.dp), roomBelowPreview)
+                val lowerHeight = if (panelOpen) panelHeight else dockHeight
                 val desiredTimeline = if (expanded) (available * .40f).coerceIn(96.dp, 280.dp)
                     else (available * .24f).coerceIn(64.dp, 130.dp) + ((fontScale - 1f) * 20f).dp
-                val timelineHeight = minOf(desiredTimeline, (available - 120.dp - 40.dp - lowerHeight).coerceAtLeast(50.dp))
-                Box(Modifier.fillMaxWidth().height(timelineHeight)) {
+                val timelineHeight = minOf(desiredTimeline, (roomBelowPreview - lowerHeight).coerceAtLeast(0.dp))
+                if (timelineHeight >= 30.dp) Box(Modifier.fillMaxWidth().height(timelineHeight)) {
                     var picked by remember(store.primary) { mutableStateOf<Pair<SceneLane, Int>?>(null) }
                     SceneAnimation(store, picked, { picked = it }, {
                         val lane = picked?.first ?: store.primary?.let { SceneLane(it, if (rigPoseActive(store)) store.poseBone else -1) }
@@ -235,15 +264,34 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
                         }
                     }, expanded)
                 }
-                if (area == 1 || area == AREA_SKELETON) {
+                if (area == AREA_CAMERA_SCULPT) {
+                    PanelContent(
+                        store, EditorPanel.MotionSculpt, onClose = { chooseArea(0) },
+                        onOpenPanel = {
+                            chooseArea(0)
+                            addonEffect = null
+                            materialPanel = it
+                            materials = true
+                        },
+                        onOpenEffectsBrowser = { ui.effectsBrowser = true },
+                        modifier = Modifier.fillMaxWidth().height(panelHeight),
+                        alwaysHeader = true,
+                    )
+                } else if (panelOpen) {
                     Column(Modifier.fillMaxWidth().height(panelHeight).background(AureaColors.EditorPanel)) {
-                        ScenePanelBack { chooseArea(0) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ScenePanelBack { chooseArea(0) }
+                            Text(
+                                stringResource(if (area == AREA_SKELETON) R.string.skeleton_title else R.string.s3d_area_properties),
+                                color = AureaColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                         if (area == AREA_SKELETON) {
                             SceneToolbar(store, Modifier.fillMaxWidth())
                             com.aurea.aurea.editor.panels.SkeletonPanel(store, Modifier.fillMaxWidth().weight(1f))
                         } else StudioProperties(store, openMaterial, openLights)
                     }
-                } else SceneMobileDock(store, ui, moreEntries, { addMenu = !addMenu }, openMaterial, openLights,
+                } else SceneMobileDock(store, ui, dockHeight, openMaterial, openLights,
                     onAddon = openAddon, onDrawPlane = drawPlane, onImportAddon = {
                         addonPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
                     },
@@ -251,40 +299,89 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
                         if (rigPoseActive(store)) store.choosePoseTool(if (tool == com.aurea.aurea.state.GIZMO_MOVE) com.aurea.aurea.state.POSE_TOOL_MOVE else com.aurea.aurea.state.POSE_TOOL_ROTATE)
                         else store.chooseSceneTool(tool)
                         transform = true
-                    }, onAnimation = { expanded = !expanded }, onPivot = {
+                    }, onAnimation = { expanded = !expanded; transform = false }, onPivot = {
                         com.aurea.aurea.editor.panels.PanelRequests.transformTab = com.aurea.aurea.editor.panels.TransformTab.Pivo
                         materialPanel = EditorPanel.Transform; materials = true
                     }, onParts = {
                         com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Parts
                         openMaterial()
-                    }, onBack = { transform = false; store.clearSelection() })
+                    }, onCameraSculpt = openCameraSculpt,
+                    onBack = { transform = false; store.clearSelection() })
             }
         }
     }
 }
 
 @Composable
-private fun SceneMobileHeader(store: EditorStore, ui: EditorUi, hierarchy: Boolean,
-                              onHierarchy: () -> Unit, entries: List<MenuEntry>) {
-    Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        SceneMobileIcon(CupertinoGlyph.House, stringResource(R.string.editor_voltar_editor), "scene.home", onClick = store::exitSceneEditor)
-        Spacer(Modifier.weight(1f))
-        SceneMobileIcon(CupertinoGlyph.RectangleStack, stringResource(R.string.s3d_area_outliner), "scene.hierarchy", hierarchy, onClick = onHierarchy)
-        SceneMobileMenu(entries, "scene.header.more")
-        SceneMobileIcon(CupertinoGlyph.SquareArrowUp, stringResource(R.string.om_tb_share), "scene.export") {
-            if (store.playing) store.pause()
-            ui.exporting = true
+private fun SceneMobileHeader(
+    store: EditorStore, ui: EditorUi, selectedName: String?, height: Dp,
+    hierarchy: Boolean, onHierarchy: () -> Unit, onAdd: () -> Unit, entries: List<MenuEntry>,
+) {
+    Column(Modifier.fillMaxWidth().height(height).background(AureaColors.EditorBar)) {
+        Row(Modifier.weight(1f).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SceneMobileIcon(CupertinoGlyph.ChevronLeft, stringResource(R.string.editor_voltar_editor), "scene.home", onClick = store::exitSceneEditor)
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(stringResource(R.string.scene_workspace), color = AureaColors.Text, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("scene.header.title"))
+                if (!selectedName.isNullOrBlank()) Text(selectedName, color = AureaColors.Muted, fontSize = 11.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            SceneMobileIcon(CupertinoGlyph.RectangleStack, stringResource(R.string.editor_escalonar_camadas),
+                "scene.hierarchy", hierarchy, onClick = onHierarchy)
+            SceneMobileIcon(CupertinoGlyph.Plus, stringResource(R.string.panel_adicionar), "scene.add", prominent = true, onClick = onAdd)
+            SceneMobileMenu(entries, "scene.header.more")
+            SceneMobileIcon(CupertinoGlyph.SquareArrowUp, stringResource(R.string.om_tb_share), "scene.export") {
+                if (store.playing) store.pause()
+                ui.exporting = true
+            }
         }
+        HorizontalDivider(color = AureaColors.EditorBarLine)
+    }
+}
+
+@Composable
+private fun SceneViewportControls(store: EditorStore, modifier: Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(modifier.clip(shape).background(AureaColors.EditorBar.copy(alpha = .94f))
+        .border(1.dp, AureaColors.EditorBarLine, shape)) {
+        SceneMobileIcon(
+            if (store.sceneCameraView) CupertinoGlyph.Cube else CupertinoGlyph.Videocam,
+            stringResource(if (store.sceneCameraView) R.string.s3d_view_perspective else R.string.s3d_view_camera),
+            "scene.viewport.camera", store.sceneCameraView, enabled = store.sculpt?.spatialCamera != true,
+            onClick = store::toggleSceneCameraView,
+        )
+        SceneMobileIcon(CupertinoGlyph.CameraViewfinder, stringResource(R.string.s3d_view_frame),
+            "scene.viewport.frame", onClick = { sceneFrameAll(store) })
     }
 }
 
 @Composable
 private fun SceneMobileIcon(glyph: Char, label: String, tag: String, selected: Boolean = false,
-                            enabled: Boolean = true, onClick: () -> Unit) {
+                            enabled: Boolean = true, prominent: Boolean = false, destructive: Boolean = false,
+                            onClick: () -> Unit) {
     Box(Modifier.size(44.dp).testTag(tag)
-        .semantics { contentDescription = label; role = androidx.compose.ui.semantics.Role.Button }
+        .semantics {
+            contentDescription = label
+            role = androidx.compose.ui.semantics.Role.Button
+            if (selected) this.selected = true
+        }
         .tocavel(enabled = enabled, haptic = true, onClick = onClick), contentAlignment = Alignment.Center) {
-        CupertinoIcon(glyph, 22.dp, if (!enabled) AureaColors.Disabled else if (selected) AureaColors.Accent else AureaColors.Text)
+        val tint = when {
+            !enabled -> AureaColors.Disabled
+            prominent -> AureaColors.OnAction
+            selected -> AureaColors.Accent
+            destructive -> AureaColors.Danger
+            else -> AureaColors.Text
+        }
+        val fill = when {
+            prominent -> AureaColors.Brand
+            selected -> AureaColors.AccentDim
+            else -> Color.Transparent
+        }
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(fill), contentAlignment = Alignment.Center) {
+            CupertinoIcon(glyph, 20.dp, tint)
+        }
     }
 }
 
@@ -299,10 +396,18 @@ private fun SceneMobileMenu(entries: List<MenuEntry>, tag: String) {
 
 @Composable
 private fun SceneMobileTransport(store: EditorStore, expanded: Boolean, onExpand: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(40.dp).background(AureaColors.EditorBar)) {
+    Box(Modifier.fillMaxWidth().height(44.dp).background(AureaColors.EditorBar)) {
         Row(Modifier.align(Alignment.CenterStart)) {
             SceneMobileIcon(CupertinoGlyph.ArrowUturnLeft, stringResource(R.string.editor_desfazer), "scene.undo", enabled = store.project.canUndo, onClick = store::undo)
             SceneMobileIcon(CupertinoGlyph.ArrowUturnRight, stringResource(R.string.editor_refazer), "scene.redo", enabled = store.project.canRedo, onClick = store::redo)
+            val selection = store.selection
+            if (selection.isNotEmpty()) {
+                SceneMobileIcon(CupertinoGlyph.Trash,
+                    stringResource(if (selection.size == 1) R.string.editor_excluir_camada else R.string.editor_excluir_selecao),
+                    "scene.delete", enabled = store.layers.any { it.id in selection && !it.locked }, destructive = true) {
+                    store.deleteLayers(selection, ripple = false)
+                }
+            }
         }
         Box(Modifier.align(Alignment.Center)) {
             SceneMobileIcon(if (store.playing) CupertinoGlyph.PauseFill else CupertinoGlyph.PlayFill,
@@ -325,18 +430,22 @@ private fun ScenePanelBack(onBack: () -> Unit) {
 }
 
 @Composable
-private fun SceneMobileDock(store: EditorStore, ui: EditorUi, entries: List<MenuEntry>, onModels: () -> Unit,
+private fun SceneMobileDock(store: EditorStore, ui: EditorUi, height: Dp,
                             onMaterial: () -> Unit, onLights: () -> Unit, onAddon: (Int) -> Unit,
                             onDrawPlane: () -> Unit, onImportAddon: () -> Unit, onTransform: (Int) -> Unit,
-                            onAnimation: () -> Unit, onPivot: () -> Unit, onParts: () -> Unit, onBack: () -> Unit) {
+                            onAnimation: () -> Unit, onPivot: () -> Unit, onParts: () -> Unit,
+                            onCameraSculpt: () -> Unit, onBack: () -> Unit) {
     val selected = store.layers.firstOrNull { it.id == store.primary }
-    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
-    Row(Modifier.fillMaxWidth().height((80f + 24f * (fontScale - 1f)).dp).background(AureaColors.EditorBar)
+    Row(Modifier.fillMaxWidth().height(height).background(AureaColors.EditorBar)
+        .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
         .testTag("scene.dock"), verticalAlignment = Alignment.CenterVertically) {
         if (selected != null) ScenePanelBack(onBack)
-        Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState())) {
+        Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (selected == null) {
-                SceneDockAction(CupertinoGlyph.Cube, stringResource(R.string.s3d_mobile_models), "scene.add", onClick = onModels)
+                SceneDockAction(CupertinoGlyph.Cube, stringResource(R.string.s3d_mobile_models), "scene.add.model") {
+                    ui.addTab = AddTab.Model3D; ui.adding = true
+                }
                 SceneDockAction(CupertinoGlyph.Videocam, stringResource(R.string.panel_camera_3d), "scene.add.camera") { store.addCamera() }
                 SceneDockAction(CupertinoGlyph.Lightbulb, stringResource(R.string.pn_t3d_lighting), "scene.add.light", onClick = onLights)
                 SceneDockAction(CupertinoGlyph.PhotoOnRectangle, stringResource(R.string.sh_add_tab_media), "scene.add.media") {
@@ -345,6 +454,9 @@ private fun SceneMobileDock(store: EditorStore, ui: EditorUi, entries: List<Menu
                 SceneDockAction(CupertinoGlyph.Textformat, stringResource(R.string.sh_add_text_3d), "scene.add.text",
                     locked = com.aurea.aurea.effects.Text3DGate.locked()) { store.addText3D() }
             } else {
+                if (selected.kind == LayerType.Camera.kind && !selected.locked && store.groupInnerSelection == null)
+                    SceneDockAction(CupertinoGlyph.Scribble, stringResource(R.string.camera_sculpt_title),
+                        "scene.camera.sculpt", onClick = onCameraSculpt)
                 SceneDockAction(CupertinoGlyph.Move, stringResource(R.string.gizmo_tool_move), "scene.tool.move",
                     store.gizmoTool == com.aurea.aurea.state.GIZMO_MOVE) { onTransform(com.aurea.aurea.state.GIZMO_MOVE) }
                 SceneDockAction(CupertinoGlyph.ArrowCounterclockwise, stringResource(R.string.gizmo_tool_rotate), "scene.tool.rotate",
@@ -378,11 +490,6 @@ private fun SceneMobileDock(store: EditorStore, ui: EditorUi, entries: List<Menu
                 ) + plugins
                 AnchoredMenu(addons, { addons = false }, tools, tone = AureaSurfaceTone.Editor, alignEnd = true, tag = "scene.addons.list")
             }
-            var more by remember { mutableStateOf(false) }
-            Box {
-                SceneDockAction(CupertinoGlyph.Ellipsis, stringResource(R.string.s3d_more), "scene.more") { more = true }
-                AnchoredMenu(more, { more = false }, entries, tone = AureaSurfaceTone.Editor, alignEnd = true, tag = "scene.more.list")
-            }
         }
     }
 }
@@ -390,15 +497,20 @@ private fun SceneMobileDock(store: EditorStore, ui: EditorUi, entries: List<Menu
 @Composable
 private fun SceneDockAction(glyph: Char, label: String, tag: String, selected: Boolean = false, locked: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.widthIn(min = 68.dp).fillMaxHeight().testTag(tag)
-        .semantics(mergeDescendants = true) { contentDescription = label; role = androidx.compose.ui.semantics.Role.Button }
-        .tocavel(haptic = true, onClick = onClick).padding(horizontal = 8.dp),
+        .clip(RoundedCornerShape(12.dp)).background(if (selected) AureaColors.AccentDim else AureaColors.EditorGlyphBox)
+        .semantics(mergeDescendants = true) {
+            contentDescription = label
+            role = androidx.compose.ui.semantics.Role.Button
+            if (selected) this.selected = true
+        }
+        .tocavel(haptic = true, onClick = onClick).padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box {
-            CupertinoIcon(glyph, 24.dp, if (selected) AureaColors.Accent else AureaColors.Text)
+            CupertinoIcon(glyph, 21.dp, if (selected) AureaColors.Accent else AureaColors.Text)
             // 0.5.4: recurso pago sem o acesso (Texto 3D): o cadeado do Hyper.
             if (locked) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-6).dp))
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(label, color = AureaColors.Text, fontSize = 11.sp, maxLines = 1)
     }
 }
@@ -476,6 +588,7 @@ private tailrec fun android.content.Context.sceneActivity(): android.app.Activit
 }
 
 private const val AREA_SKELETON = 3
+private const val AREA_CAMERA_SCULPT = 4
 
 /** O que os menus da cena oferecem: modo, vista, seleção e o menu do objeto ou da pose. */
 private class StudioMenus(val mode: List<MenuEntry>, val view: List<MenuEntry>, val select: List<MenuEntry>, val more: List<MenuEntry>)
@@ -494,7 +607,8 @@ private fun studioMenus(store: EditorStore, selected: com.aurea.aurea.engine.Lay
     )
     val view = buildList<MenuEntry> {
                 add(MenuEntry.Item(stringResource(R.string.s3d_view_frame), glyph = CupertinoGlyph.Fullscreen) { sceneFrameAll(store) })
-                add(MenuEntry.Item(stringResource(R.string.s3d_view_camera), glyph = CupertinoGlyph.Videocam, checked = store.sceneCameraView) { store.toggleSceneCameraView() })
+                add(MenuEntry.Item(stringResource(R.string.s3d_view_camera), glyph = CupertinoGlyph.Videocam,
+                    checked = store.sceneCameraView, enabled = store.sculpt?.spatialCamera != true) { store.toggleSceneCameraView() })
                 add(MenuEntry.Divider)
                 add(viewEntry(stringResource(R.string.om_view_front), 0f, 0f))
                 add(viewEntry(stringResource(R.string.om_view_back), 180f, 0f))
@@ -561,30 +675,20 @@ private fun studioMenus(store: EditorStore, selected: com.aurea.aurea.engine.Lay
     return StudioMenus(mode, view, select, more)
 }
 
-@Composable
-private fun StudioIcon(glyph: Char, description: String, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).semantics { contentDescription = description }
-        .tocavel(haptic = true, onClick = onClick), contentAlignment = Alignment.Center) {
-        CupertinoIcon(glyph, 18.dp, AureaColors.Text)
-    }
-}
-
 // --- Cena 3D: menu Adicionar -------------------------------------------------------
 
 @Composable
 private fun StudioAddMenu(store: EditorStore, ui: EditorUi, onClose: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(16.dp)).background(AureaColors.Surface)
-        .border(1.dp, AureaColors.EditorBarLine, RoundedCornerShape(16.dp))
-        // Opaco ao toque: nada passa para a cena por baixo.
-        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } }
-        .verticalScroll(rememberScrollState()).padding(12.dp),
+    Column(Modifier.fillMaxSize()) {
+        SceneSheetHeader(stringResource(R.string.panel_adicionar).removePrefix("+ "), closeTag = "scene.add.close", onClose = onClose)
+        StudioAddChoices(store, ui, onClose, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun StudioAddChoices(store: EditorStore, ui: EditorUi, onClose: () -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.panel_adicionar).removePrefix("+ "), color = AureaColors.Text, fontSize = 15.sp,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            StudioIcon(CupertinoGlyph.Xmark, stringResource(R.string.common_close), onClose)
-        }
-        StudioSection(stringResource(R.string.s3d_section_import))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AureaColors.Brand)
             .tocavel(haptic = true) { onClose(); ui.addTab = AddTab.Model3D; ui.adding = true }
             .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -595,7 +699,7 @@ private fun StudioAddMenu(store: EditorStore, ui: EditorUi, onClose: () -> Unit)
                 Text(stringResource(R.string.s3d_import_formats), color = AureaColors.OnAction.copy(alpha = .75f), fontSize = 11.sp)
             }
         }
-        StudioSection(stringResource(R.string.s3d_section_mesh))
+        StudioSection(stringResource(R.string.shape3d_title))
         // Shape3DKind (engine/include/aurea/scene3d/Shape3D.hpp): 0 cubo, 1 esfera,
         // 2 cilindro, 3 cone, 4 pirâmide, 5 toro.
         val meshes = listOf(R.string.s3d_cube to 0, R.string.s3d_sphere to 1, R.string.s3d_cylinder to 2,
@@ -603,7 +707,10 @@ private fun StudioAddMenu(store: EditorStore, ui: EditorUi, onClose: () -> Unit)
         meshes.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { (label, kind) ->
-                    StudioTile(CupertinoGlyph.CubeFill, stringResource(label), Modifier.weight(1f)) { onClose(); store.addShape3D(kind) }
+                    StudioTile(CupertinoGlyph.CubeFill, stringResource(label), Modifier.weight(1f), shape = kind) {
+                        onClose()
+                        store.addShape3D(kind)
+                    }
                 }
             }
         }
@@ -612,6 +719,9 @@ private fun StudioAddMenu(store: EditorStore, ui: EditorUi, onClose: () -> Unit)
         val text3dLocked = com.aurea.aurea.effects.Text3DGate.locked()
         val others = listOf<Triple<Char, String, () -> Unit>>(
             Triple(CupertinoGlyph.Textformat, text3dLabel) { store.addText3D() },
+            Triple(CupertinoGlyph.PhotoOnRectangle, stringResource(R.string.sh_add_tab_media)) {
+                ui.addTab = AddTab.Media; ui.adding = true
+            },
             Triple(CupertinoGlyph.Lightbulb, stringResource(R.string.scene_light_point)) { store.addLight(1) },
             Triple(CupertinoGlyph.Lightbulb, stringResource(R.string.scene_light_directional)) { store.addLight(0) },
             Triple(CupertinoGlyph.Lightbulb, stringResource(R.string.scene_light_spot)) { store.addLight(2) },
@@ -637,12 +747,13 @@ private fun StudioAddMenu(store: EditorStore, ui: EditorUi, onClose: () -> Unit)
 private fun StudioSection(t: String) = Text(t.uppercase(), color = AureaColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
-private fun StudioTile(glyph: Char, label: String, modifier: Modifier, locked: Boolean = false, onClick: () -> Unit) {
+private fun StudioTile(glyph: Char, label: String, modifier: Modifier, locked: Boolean = false, shape: Int? = null, onClick: () -> Unit) {
     val desc = stringResource(R.string.s3d_add_named, label)
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(AureaColors.SurfaceHigh).tocavel(haptic = true, onClick = onClick)
         .padding(vertical = 12.dp, horizontal = 4.dp).semantics { contentDescription = desc }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            CupertinoIcon(glyph, 22.dp, AureaColors.Text)
+            if (shape == null) CupertinoIcon(glyph, 22.dp, AureaColors.Text)
+            else Canvas(Modifier.size(26.dp)) { drawShape3DIcon(shape) }
             // 0.5.4: recurso pago sem o acesso (Texto 3D): o cadeado do Hyper.
             if (locked) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-6).dp))
         }
@@ -1007,7 +1118,7 @@ private fun StudioOutliner(store: EditorStore) {
     val bones = store.poseBones?.takeIf { store.rigPoseMode }
     var folded by remember { mutableStateOf(emptySet<Long>()) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
-        Text(stringResource(R.string.s3d_scene), color = AureaColors.Muted, fontSize = 11.sp,
+        Text(stringResource(R.string.editor_escalonar_camadas), color = AureaColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
         objects.forEach { o ->
             val hasBones = bones != null && bones.isNotEmpty() && o.id == store.primary
@@ -1088,11 +1199,12 @@ private fun SceneSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 
 /** Título da folha + Fechar (48 dp). */
 @Composable
-private fun SceneSheetHeader(title: String, onClose: () -> Unit) {
+private fun SceneSheetHeader(title: String, closeTag: String? = null, onClose: () -> Unit) {
     val close = stringResource(R.string.common_close)
     Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = AureaColors.Text, fontSize = 15.sp, fontWeight = FontWeight.W600, maxLines = 1, modifier = Modifier.weight(1f))
-        Box(Modifier.size(48.dp).semantics { contentDescription = close }.tocavel(onClick = onClose), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).then(if (closeTag != null) Modifier.testTag(closeTag) else Modifier)
+            .semantics { contentDescription = close }.tocavel(onClick = onClose), contentAlignment = Alignment.Center) {
             CupertinoIcon(CupertinoGlyph.Xmark, 16.dp, AureaColors.Muted)
         }
     }

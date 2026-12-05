@@ -68,6 +68,7 @@ internal fun Shape3DSection(env: PanelEnv, info: Shape3DInfo, page: Shape3DPage 
     val store = env.store
     val cloud = info.kind == Shape3DCatalog.CLOUD
     val part = store.shapePartOf(store.primary)
+    if (!cloud && page == Shape3DPage.Material) MetalMaterialSection(env)
     val title = stringResource(Shape3DCatalog.names.getOrElse(info.kind) { R.string.shape3d_title })
     ShapeTitle(if (cloud && page == Shape3DPage.Material) title else title + " · " + stringResource(R.string.shape3d_parts))
     if (!cloud || page == Shape3DPage.Shape) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

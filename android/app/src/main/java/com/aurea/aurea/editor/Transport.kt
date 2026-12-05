@@ -396,6 +396,18 @@ internal fun FullscreenTimeBar(store: EditorStore) {
     KeepLtr { FullscreenTimeBarContent(store) }
 }
 
+/**
+ * 1.1.4: o tempo do cabeçote isolado — lido no corpo da barra, recompunha a barra
+ * inteira (e o detector de gesto dela) a cada quadro tocando. A barra desenhada
+ * segue o playhead no próprio Canvas (fase de desenho).
+ */
+@Composable
+private fun FullscreenPlayheadTime(store: EditorStore, style: TextStyle) {
+    val fps = store.project.fps
+    val time by remember(store, fps) { derivedStateOf { ShellTime.tenths(store.playhead, fps) } }
+    Text(time, style = style)
+}
+
 @Composable
 private fun FullscreenTimeBarContent(store: EditorStore) {
     val haptic = LocalHapticFeedback.current
@@ -408,7 +420,7 @@ private fun FullscreenTimeBarContent(store: EditorStore) {
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(ShellTime.tenths(store.playhead, store.project.fps), style = style)
+        FullscreenPlayheadTime(store, style)
         Spacer(Modifier.width(12.dp))
         Canvas(
             Modifier

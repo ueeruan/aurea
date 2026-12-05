@@ -31,8 +31,8 @@ inline constexpr f64 kFrameSec = 0.01;
 
 enum class Intensity : u8 { Light = 0, Medium = 1, Strong = 2 };
 enum class Recording : u8 { Retakes = 0, Continuous = 1 };
-enum class Language : u8 { Pt = 0, En = 1, Es = 2 };
-/// "pt", "pt-BR", "en", "es"… (o resto cai em pt, o padrão da especificação).
+enum class Language : u8 { Pt = 0, En = 1, Es = 2, Other = 3 };
+/// "pt", "pt-BR", "en", "es" usam dicionários; outros idiomas usam cortes por áudio.
 [[nodiscard]] Language language_of(std::string_view code) noexcept;
 
 /// Palavra da transcrição, em segundos da MÍDIA (como text::CaptionWord).
@@ -118,7 +118,7 @@ enum class CutReason : u8 {
 
 struct Sentence {
     u32 first = 0, count = 0;
-    bool complete = false;   ///< termina com ponto final (. ! ? …)
+    bool complete = false;   ///< termina com pontuação de fim de frase
 };
 /// Frases: ponto final ou vão > 0,7 s.
 [[nodiscard]] std::vector<Sentence> split_sentences(const std::vector<Word>& words);
@@ -370,7 +370,10 @@ struct CaptionPlacement {
 /// Busca espaço para a caixa inteira, com preferência pelo lugar usado no
 /// mesmo trecho. Sem espaço legível e livre de rostos, mantém o bloco editável
 /// mas invisível. Rostos em coordenadas da composição e ordenados por tempo.
+/// `upCost` > 1 encarece subir (o Estilo 1 desce para o peito, abaixo do
+/// rosto); `maxY` ≥ 0 troca o limite de baixo da área segura.
 [[nodiscard]] std::vector<CaptionPlacement> plan_caption_placement(
-    const std::vector<CaptionBlock>& blocks, const std::vector<Face>& faces, f32 defaultY, bool vertical916);
+    const std::vector<CaptionBlock>& blocks, const std::vector<Face>& faces, f32 defaultY, bool vertical916,
+    f32 upCost = 1.0f, f32 maxY = -1.0f);
 
 } // namespace aurea::autoedit

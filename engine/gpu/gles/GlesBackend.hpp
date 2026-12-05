@@ -64,7 +64,17 @@ public:
     GpuMemoryStats memory_stats() const noexcept override;
     void save_pipeline_cache() noexcept override;
     PipelineCacheInfo pipeline_cache_info() const noexcept override;
+    /// 1.1.4 (P0-5): a reserva OpenGL ES também divide o quadro do export em
+    /// envios (Renderer::render_segmented_graph, um glFlush + cerca por
+    /// segmento). Antes ficava em 0: o motor pedia "um passe por envio" depois
+    /// de um estouro e nada mudava, e a nova tentativa falhava igual.
+    void set_export_pass_split(bool split, u32 passes = 1) noexcept override {
+        exportPassBudget_ = split ? (passes ? passes : 1u) : 0u;
+    }
+    [[nodiscard]] bool export_pass_split() const noexcept override { return exportPassBudget_ != 0; }
+    [[nodiscard]] u32 export_pass_budget() const noexcept override { return exportPassBudget_; }
 private:
+    u32 exportPassBudget_ = 0;
     struct Impl;
     /// Compila no driver um ESSL pronto (embutido ou traduzido em runtime).
     Result<ShaderHandle> compile_essl(const ShaderDesc&, const char* source, std::string* error) noexcept;

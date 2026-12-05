@@ -290,9 +290,8 @@ bool has_pixel_format(const AVCodec* codec, AVPixelFormat wanted) noexcept {
     return false;
 }
 
-// Never infer hardware acceleration from an OMX/c2 name. API 29's explicit
-// platform classification and size/rate support select the exact codec passed
-// to FFmpeg. Missing JVM/API/support simply takes the software path.
+// Use the Android 10+ acceleration classification and the legacy name
+// classifier on older systems. Select the exact codec passed to FFmpeg.
 #if defined(__ANDROID__)
 struct AndroidCodecCandidate {
     char name[256]{};
@@ -373,7 +372,7 @@ usize android_codecs(AVCodecID id, const VideoStreamConfig& config, bool wantHar
         const jint bitrate = static_cast<jint>(config.bitrateBps ? config.bitrateBps : 12'000'000);
         const jint mode = config.rateMode == 0 ? 2 /* CBR */ : 1 /* VBR */;
         const jsize n = env->GetArrayLength(array);
-        for (int pass = 0; pass < (sizeSupported && wantHardware ? 2 : 1) && !found; ++pass)
+        for (int pass = 0; pass < (sizeSupported && wantHardware ? 2 : 1) && found < output.size(); ++pass)
         for (jsize i = 0; i < n && found < output.size(); ++i) {
             if (env->PushLocalFrame(32) < 0) { env->ExceptionClear(); break; }
             const jobject info = env->GetObjectArrayElement(array, i);
@@ -405,6 +404,13 @@ usize android_codecs(AVCodecID id, const VideoStreamConfig& config, bool wantHar
                                 env->CallBooleanMethod(ec, modeSupported, mode) && !env->ExceptionCheck()) {
                                 const auto codecName = static_cast<jstring>(env->CallObjectMethod(info, name));
                                 const char* textName = codecName ? env->GetStringUTFChars(codecName, nullptr) : nullptr;
+                                if (!textName || std::strlen(textName) >= sizeof(output[found].name) ||
+                                    std::any_of(output.begin(), output.begin() + found, [textName](const auto& known) {
+                                        return std::strcmp(textName, known.name) == 0;
+                                    })) {
+                                    if (textName) env->ReleaseStringUTFChars(codecName, textName);
+                                    break;
+                                }
                                 for (jint color : {21 /* NV12 */, 19 /* I420 */}) {
                                     const jobject format = env->NewObject(formatClass, formatCtor);
                                     auto integer = [&](const char* key, jint value) noexcept {
@@ -424,7 +430,7 @@ usize android_codecs(AVCodecID id, const VideoStreamConfig& config, bool wantHar
                                     if (id == AV_CODEC_ID_H264 && config.profile == 1) integer("profile", 1 /* AVC Baseline */);
                                     const bool accepted = !env->ExceptionCheck() && env->CallBooleanMethod(cap, formatSupported, format);
                                     env->DeleteLocalRef(format);
-                                    if (accepted && !env->ExceptionCheck() && textName && std::strlen(textName) < sizeof(output[found].name)) {
+                                    if (accepted && !env->ExceptionCheck()) {
                                         std::snprintf(output[found].name, sizeof(output[found].name), "%s", textName);
                                         output[found].pixel = color == 21 ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
                                         ++found;
@@ -1234,20 +1240,24 @@ void FFmpegSink::build_rungs() noexcept {
         // Só quando o motor entrega o buffer (VideoStreamConfig::directSurface) e
         // o quadro é SDR; reprovado/falhou = o h264_videotoolbox de sempre, com
         // os quadros guardados do período de teste.
-        {
-            const u8 t = video_.color.transfer;
-            const bool sdr = t == 1 || t == 6 || t == 14 || t == 15;
-            if (video_.portableFrames || (video_.directSurface && !video_.avoidSurface && sdr)) {
-                deviceCodecs_[0] = android_video::CodecInfo{};
-                std::snprintf(deviceCodecs_[0].name, sizeof(deviceCodecs_[0].name), "%s", "VideoToolbox");
-                deviceCodecs_[0].hardware = deviceCodecs_[0].surface = true;
-                deviceCodecCount_ = 1;
-                add(video_.portableFrames ? Rung::Buffer : Rung::SurfaceDirect, "VideoToolbox", true, AV_PIX_FMT_NONE, 0);
-            }
+        const u8 t = video_.color.transfer;
+        const bool sdr = t == 1 || t == 6 || t == 14 || t == 15;
+        auto addNativeVideoToolbox = [&](Rung input) {
+            deviceCodecs_[0] = android_video::CodecInfo{};
+            std::snprintf(deviceCodecs_[0].name, sizeof(deviceCodecs_[0].name), "%s", "VideoToolbox");
+            deviceCodecs_[0].hardware = deviceCodecs_[0].surface = true;
+            deviceCodecCount_ = 1;
+            add(input, "VideoToolbox", true, AV_PIX_FMT_NONE, 0);
+        };
+        if (!video_.avoidSurface) {
+            if (video_.portableFrames) addNativeVideoToolbox(Rung::Buffer);
+            else if (video_.directSurface && sdr) addNativeVideoToolbox(Rung::SurfaceDirect);
         }
         const char* vt = hevc ? "hevc_videotoolbox" : "h264_videotoolbox";
         add(Rung::VideoToolbox, vt, true);
         add(Rung::VideoToolboxPlanar, vt, true);
+        // On a portable retry, try the other VideoToolbox adapter first.
+        if (video_.portableFrames && video_.avoidSurface) addNativeVideoToolbox(Rung::Buffer);
         hevcSoftwareSkipped_ = hevc && !video_.portableFrames;
 #endif
     }
@@ -2495,7 +2505,7 @@ Status FFmpegSink::append_audio(const i16* pcm, int samples) noexcept {
             // The FIFO contains less than one AAC frame before each append.
             // Conversion outputs at most one frame, so its allocation never grows.
             if (av_audio_fifo_size(audioFifo_) + result > audioFrameSamples_ * 2)
-                return error(Errc::BudgetExceeded, "fila de audio FFmpeg excedeu limite");
+                return error(Errc::EncodeFailed, "fila de audio FFmpeg excedeu limite");
             if (av_audio_fifo_write(audioFifo_, reinterpret_cast<void**>(resampleFrame_->extended_data), result) != result)
                 return error(Errc::OutOfMemory, "enfileirar PCM FFmpeg");
             audioConvertedSamples_ += result;
@@ -2589,7 +2599,7 @@ Status FFmpegSink::flush_resampler() noexcept {
         if (result < 0) return error(Errc::EncodeFailed, "EOS libswresample", result);
         if (!result) break;
         if (av_audio_fifo_size(audioFifo_) + result > audioFrameSamples_ * 2)
-            return error(Errc::BudgetExceeded, "EOS libswresample excedeu fila limitada");
+            return error(Errc::EncodeFailed, "EOS libswresample excedeu fila limitada");
         if (av_audio_fifo_write(audioFifo_, reinterpret_cast<void**>(resampleFrame_->extended_data), result) != result)
             return error(Errc::OutOfMemory, "fila EOS libswresample");
         audioConvertedSamples_ += result;

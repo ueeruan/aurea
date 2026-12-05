@@ -76,7 +76,7 @@ object AureaColors {
     val EditorPanelHigh: Color get() = palette.editorPanelHigh
     val Pill: Color get() = palette.pill
     val Action: Color get() = Brand
-    /** Conteúdo sobre [Action] (a cor de marca): branco em todos os temas. */
+    /** Conteúdo sobre [Action] com contraste para a cor de marca do tema. */
     val OnAction: Color get() = palette.onBrand
     val ActionDim: Color get() = palette.actionDim
     val Selection: Color get() = BrandDeep
@@ -566,6 +566,44 @@ data class AureaPalette(
             editorRowPill = Color(0xFF222B3B),
             editorGlyphBox = Color(0xFF2E3B4E),
         )
+        // Grafite e verde-lima de AppColors e AmColors, do primeiro Aurea.
+        val OldAurea = AureaPalette(
+            id = "old_aurea",
+            brandDeep = Color(0xFF3A4A17),
+            brand = Color(0xFFB8FF3D),
+            accent = Color(0xFFB8FF3D),
+            keyframe = Color(0xFFB8FF3D),
+            background = Color(0xFF12151A),
+            surface = Color(0xFF171C23),
+            surfaceHigh = Color(0xFF1E242E),
+            chip = Color(0xFF232A36),
+            chipHigh = Color(0xFF1E242E),
+            border = Color(0xFF2A313C),
+            muted = Color(0xFF8B94A3),
+            subtle = Color(0xFF828D9B),
+            onAccent = Color(0xFF0B0E12),
+            accentDim = Color(0xFF3A4A17),
+            keyframeDim = Color(0xFF3A4A17),
+            stage = Color(0xFF000000),
+            hairline = Color(0x14FFFFFF),
+            editorTopBar = Color(0xFF171C23),
+            editorPanel = Color(0xFF171C23),
+            editorPanelHigh = Color(0xFF1E242E),
+            pill = Color(0xFF1E242E),
+            actionDim = Color(0xFF3A4A17),
+            statusBarVeil = Color(0xFF12151A),
+            systemBarVeil = Color(0xFF12151A),
+            tickWeak = Color(0xFF434C58),
+            tickStrong = Color(0xFF8B94A3),
+            railModeFill = Color(0xFF1E242E),
+            fieldFilled = Color(0xFF1E242E),
+            editorCanvas = Color(0xFF171C23),
+            editorBar = Color(0xFF171C23),
+            editorBarLine = Color(0xFF2A313C),
+            editorRowPill = Color(0xFF232A36),
+            editorGlyphBox = Color(0xFF232A36),
+            onBrand = Color(0xFF0B0E12),
+        )
         // 0.4.1: tema do mockup "interface 03" (Hanszx, iOS True AMOLED) — o padrão.
         val Amoled = AureaPalette(
             id = "amoled",
@@ -759,7 +797,7 @@ data class AureaPalette(
             railModeFill = Color(0xFF271E17),
             fieldFilled = Color(0xFF2E251E),
         )
-        val all = listOf(Amoled, Aurea, Midnight, Graphite, Emerald, Amethyst, Sunset)
+        val all = listOf(Amoled, Aurea, OldAurea, Midnight, Graphite, Emerald, Amethyst, Sunset)
         /** Id desconhecido ou nenhum salvo: o AMOLED (padrão da 0.4.1). */
         fun of(id: String?): AureaPalette = all.firstOrNull { it.id == id } ?: Amoled
     }
@@ -1237,12 +1275,12 @@ object AureaTimeline {
     // --- Medidas (dp) --------------------------------------------------------
     val RulerTicks = 14.dp                 // faixa dos riscos (fortes 12, finos 6)
     val RulerGap = 30.dp                   // relógio + respiro até a primeira barra em 44
-    val Row = 32.dp                        // pílula 28 + 4 de vão (antes 36: camadas grandes demais)
-    val Bar = 26.dp                        // barra do clipe
+    val Row = 36.dp                        // pílula 32 + 4 de vão
+    val Bar = 30.dp                        // barra do clipe
     val BarRadius = 0.dp
     val KeyframeTrack = 11.dp              // faixa de baixo da barra, dos losangos
     val HeaderColumn = 70.dp               // a pílula colada à esquerda (as barras passam por baixo)
-    val RowPillHeight = 28.dp
+    val RowPillHeight = 32.dp
     val RowPillInset = 2.dp                // a pílula começa 2 dp acima da barra
     val GutterIconSize = 16.dp             // o olho da pílula
     val GutterEyeSize = 20.dp

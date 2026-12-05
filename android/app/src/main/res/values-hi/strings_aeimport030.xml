@@ -71,4 +71,7 @@
     <string name="ae_project_go_home">After Effects प्रोजेक्ट इम्पोर्ट करने के लिए होम स्क्रीन पर लौटें।</string>
     <string name="ae_import_busy">मौजूदा प्रोजेक्ट के खुलने या सेव होने तक रुकें, फिर कोशिश करें।</string>
     <string name="ae_kind_composition">कम्पोज़िशन</string>
+    <string name="ae_reason_looks_invalid">Looks इफ़ेक्ट का डेटा अधूरा या अमान्य है।</string>
+    <string name="ae_reason_looks_missing">Looks का डेटा मौजूद नहीं है या उसका वर्शन अभी समर्थित नहीं है।</string>
+    <string name="ae_reason_looks_tool_partial">Looks की इस सेटिंग का कन्वर्ज़न आंशिक है या उपलब्ध नहीं है।</string>
 </resources>

@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -134,33 +136,7 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         // cima dos gestos do palco (ColorStage.kt); sem pedido, não põe nada.
         if (!store.rawPlayback) com.aurea.aurea.editor.panels.ColorStageOverlay(store, mapper)
         if (showCamera && store.cameraFeatures != null && store.pointPick == null) {
-            Spacer(Modifier.fillMaxSize().pointerInput(store) {
-                detectTapGestures(
-                    onTap = { point -> store.selectCameraPoint(mapper.cx(point.x), mapper.cy(point.y), 24.dp.toPx() / mapper.fit) },
-                    onLongPress = { point ->
-                        if (store.cameraSelectedCount == 0) store.selectCameraPoint(mapper.cx(point.x), mapper.cy(point.y), 24.dp.toPx() / mapper.fit)
-                        store.cameraContextMenu = true
-                    },
-                )
-            }.pointerInput(store) {
-                detectDragGestures(onDragStart = { point ->
-                    store.pause()
-                    store.cameraSelectionFrame = store.playhead.toLong()
-                    val x = mapper.cx(point.x); val y = mapper.cy(point.y)
-                    if (store.cameraTargetMode) store.moveCameraTarget(x, y) else store.cameraSelection = floatArrayOf(x, y, x, y)
-                }, onDragEnd = { if (!store.cameraTargetMode) store.finishCameraBox() }, onDragCancel = { store.cameraSelection = null }, onDrag = { change, _ ->
-                    change.consume()
-                    if (store.cameraTargetMode) store.moveCameraTarget(mapper.cx(change.position.x), mapper.cy(change.position.y))
-                    store.cameraSelection?.let { r ->
-                        store.cameraSelection = floatArrayOf(r[0], r[1], mapper.cx(change.position.x), mapper.cy(change.position.y))
-                    }
-                })
-            }.drawBehind {
-                store.cameraSelection?.let { r ->
-                    val x = mapper.sx(min(r[0], r[2])); val y = mapper.sy(min(r[1], r[3]))
-                    drawRect(Color.Green, Offset(x,y), androidx.compose.ui.geometry.Size(kotlin.math.abs(r[2]-r[0])*mapper.fit, kotlin.math.abs(r[3]-r[1])*mapper.fit), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
-                }
-            })
+            CameraTrackerStage(store, mapper)
         }
         if (store.cameraContextMenu) com.aurea.aurea.ui.i18n.LocaleDirection {
             androidx.compose.material3.AlertDialog(
@@ -504,8 +480,14 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
     drawRect(Color.White.copy(alpha = .16f), topLeft = Offset(m.sx(0f), m.sy(0f)),
         size = androidx.compose.ui.geometry.Size(m.sx(project.width.toFloat()) - m.sx(0f), m.sy(project.height.toFloat()) - m.sy(0f)),
         style = Stroke(1.dp.toPx()))
+    val cameraSculpt = store.sculpt?.takeIf { it.camera }
+    val spatialSculpt = cameraSculpt?.takeIf { it.spatialCamera }
+    if (cameraSculpt != null && spatialSculpt == null && cameraSculpt.phase in CAMERA_SCULPT_DRAW_PHASES) {
+        drawSculpt(store, m, cameraSculpt)
+        return
+    }
     // 0.4.1: o "olho" do palco escondeu contorno e alças (ver o quadro limpo).
-    if (ViewModes.hideOverlay) return
+    if (ViewModes.hideOverlay && spatialSculpt == null) return
     // 0.4.6: nas vistas do AE (Frente..Personalizada) o chão e os eixos guiam, como na cena 3D.
     if (!store.sceneEditor && store.viewMode >= 2) {
         store.viewOrbit   // lido aqui: orbitar/aproximar redesenha as guias
@@ -524,6 +506,8 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
         for (i in lines.indices step 5) {
             val kind = lines[i + 4].toInt()
             if (hiddenGuides != 0 && kind in 0..30 && (hiddenGuides ushr kind) and 1 != 0) continue
+            // Durante o Sculpting, a câmera acompanhada está na ponta da trajetória.
+            if (spatialSculpt != null && kind == 1) continue
             val color = when (kind) {
                 1 -> Color(0xFFFFCC55); 2 -> Color.Cyan
                 3 -> Color.White.copy(alpha = .10f)        // chão quadriculado
@@ -532,6 +516,10 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
                 else -> Color.Gray.copy(alpha = .22f)
             }
             drawLine(color, Offset(m.sx(lines[i]), m.sy(lines[i + 1])), Offset(m.sx(lines[i + 2]), m.sy(lines[i + 3])), (if (kind >= 4) 1.5.dp else 1.dp).toPx())
+        }
+        if (spatialSculpt != null) {
+            drawCameraSculpt(store, m, spatialSculpt)
+            return
         }
         // Pose do rig (RigPoseStage.kt): juntas e ossos no lugar do gizmo da camada.
         // AutoRig 3D (0.3.6): Corrigir esqueleto e os controladores IK.
@@ -617,8 +605,7 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
         while (k + 5 < f.size) {
             if (store.cameraGoodPointsOnly && f[k + 2] < 0.4f) { k += 6; continue }
             val x = m.sx(f[k]); val y = m.sy(f[k + 1])
-            val r = store.cameraSelection
-            val selected = f[k + 4] > 0.5f || (r != null && f[k] >= min(r[0],r[2]) && f[k] <= max(r[0],r[2]) && f[k+1] >= min(r[1],r[3]) && f[k+1] <= max(r[1],r[3]))
+            val selected = f[k + 4] > 0.5f
             cross(outlines, x, y, arm + 1)
             cross(if (selected) selectedPoints else if (f[k + 2] > 0.5f) solvedPoints else rejectedPoints, x, y, arm)
             k += 6
@@ -645,8 +632,7 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
             }
         }
         store.pickedMotionPoints().forEach { (x, y) ->
-            drawCircle(Color.Black.copy(alpha = .72f), 7.dp.toPx(), Offset(m.sx(x), m.sy(y)))
-            drawCircle(TrackSolved, 4.dp.toPx(), Offset(m.sx(x), m.sy(y)))
+            drawMotionPin(Offset(m.sx(x), m.sy(y)), TrackSolved)
         }
         store.motionPointSamples()?.let { samples ->
             for (i in samples.indices step 3) {
@@ -654,8 +640,7 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
                 val at = Offset(m.sx(samples[i]), m.sy(samples[i + 1]))
                 val confidence = samples[i + 2]
                 val color = if (confidence <= 0) TrackRejected else TrackSolved.copy(alpha = .45f + .55f * confidence.coerceIn(0f, 1f))
-                drawCircle(Color.Black.copy(alpha = .68f), 7.dp.toPx(), at)
-                drawCircle(color, 4.dp.toPx(), at)
+                drawMotionPin(at, color)
             }
         }
         store.motionSurface()?.let { surface ->
@@ -667,6 +652,9 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
                 }
                 drawPath(path, TrackSolved.copy(alpha = .12f))
                 drawPath(path, TrackSolved, style = Stroke(1.5.dp.toPx()))
+                for (index in 0 until 4) {
+                    drawMotionPin(Offset(m.sx(surface[index * 3]), m.sy(surface[index * 3 + 1])), TrackSolved)
+                }
             }
         }
     }
@@ -713,9 +701,12 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
     // Outras do lote: traço de fundo 2,5 + traço 1,5 em destaque. Ler
     // `layers` aqui faz o desenho acompanhar quando SÓ elas mudam (alinhar).
     if (chrome && selection.size > 1 && store.layers.isNotEmpty()) {
+        // 1.1.4: o detalhe do lote vem do store (lido com o da principal); só a
+        // camada recém-escolhida, antes da próxima releitura, é consultada aqui.
+        val lot = store.selectionDetails
         for (id in selection) {
             if (id == d.id) continue
-            val od = store.queryDetail(id) ?: continue
+            val od = lot[id] ?: store.queryDetail(id) ?: continue
             if (!activeAt(od, playhead) || !toScreenCorners(od, m, m.scratch)) continue
             outline(m, m.scratch, m.batchUnder, m.batchOver, AureaColors.Accent)
         }
@@ -848,6 +839,18 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.piv
 }
 
 private val TrackSolved = Color(0xFFFFD34D)
+
+private fun DrawScope.drawMotionPin(anchor: Offset, color: Color) {
+    if (!anchor.x.isFinite() || !anchor.y.isFinite()) return
+    val head = anchor - Offset(0f, 12.dp.toPx())
+    val dark = Color.Black.copy(alpha = .82f)
+    val pinSize = 5.5.dp.toPx()
+    drawLine(dark, head, anchor, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+    drawLine(color, head, anchor, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+    drawCircle(dark, pinSize + 1.5.dp.toPx(), head)
+    drawCircle(color, pinSize, head)
+    drawCircle(dark, 2.dp.toPx(), head)
+}
 private val TrackRejected = Color(0xFFFF5A5A)
 
 private val GizmoX = Color(0xFFFF5A5A)
@@ -959,10 +962,14 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.giz
     var began = false
     var moved = false
     var upTime = down.uptimeMillis
+    var pinch: PointerEvent? = null
     try {
         while (true) {
             val e = awaitPointerEvent()
-            if (e.changes.count { it.pressed } > 1) break
+            if (e.changes.count { it.pressed } > 1) {
+                if (store.sceneEditor && SceneWorkspaceHost.pointer == null) pinch = e
+                break
+            }
             val c = e.changes.firstOrNull { it.id == down.id } ?: break
             c.consume()
             upTime = c.uptimeMillis
@@ -1031,6 +1038,10 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.giz
         // do not remain part of this interrupted drag.
         if (began) store.endGesture()
     }
+    pinch?.let {
+        scenePinchGesture(store, m, it)
+        return
+    }
     // Toque parado no quadrado do centro = o toque da âncora (marcar o beat).
     if (!moved && axis == 3 && m.markerAnchorValid) {
         if (upTime - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) store.editMarkerAtPlayhead()
@@ -1051,26 +1062,10 @@ private fun activeAt(d: LayerDetail, frame: Int) = frame >= d.startFrame && fram
 /** Último toque no vazio da cena (toque duplo = vista inicial). */
 private object SceneTap { var at = 0L; var x = 0f; var y = 0f }
 
-/**
- * Bugs 0.3.4 (bug 9): quem fica com o gesto na Cena 3D. Sem nada escolhido os
- * gestos são SEMPRE da câmera da cena (1 dedo orbita, pinça aproxima), mesmo
- * com o dedo em cima de um objeto — tocar (sem arrastar) é que escolhe. Com
- * algo escolhido vale o de antes: o objeto sob o dedo anda, a pinça escala e
- * torce o escolhido (a lupa do canto devolve a pinça à câmera). Tocar de novo
- * no objeto JÁ escolhido solta a seleção e a câmera volta. Par do iOS:
- * `sceneEvent` no PreviewMetalView.swift (mesma regra).
- */
 internal object SceneGestureRules {
     const val TAP_SELECT = 1
     const val TAP_DESELECT = 2
     const val TAP_EMPTY = 3
-
-    /** O objeto que 1 dedo arrasta; nulo = o dedo orbita a câmera da cena. */
-    fun dragTarget(hasSelection: Boolean, picked: Long?): Long? = if (hasSelection) picked else null
-
-    /** A pinça edita o escolhido? Falso = aproxima/afasta a câmera da cena. */
-    fun pinchEditsObject(hasSelection: Boolean, editable: Boolean, zoomLock: Boolean): Boolean =
-        hasSelection && editable && !zoomLock
 
     /** Toque parado: escolher o objeto, soltar o já escolhido ou toque no vazio. */
     fun tap(primary: Long?, selectionSize: Int, picked: Long?): Int = when {
@@ -1080,18 +1075,6 @@ internal object SceneGestureRules {
     }
 }
 
-/**
- * Cena 3D "seca": tudo com o dedo na própria tela, sem sliders nem campos
- * (regras em [SceneGestureRules]).
- * - Sem seleção: 1 dedo orbita a vista (mesmo sobre um objeto), a pinça
- *   aproxima. Tocar num objeto escolhe.
- * - Com seleção: 1 dedo NO objeto o move (as setas continuam editando um eixo
- *   só); no vazio orbita. 2 dedos: a pinça escala e torce o escolhido.
- * - Tocar de novo no objeto escolhido solta a seleção. Toque no vazio: solta
- *   a seleção; toque duplo no vazio: vista inicial.
- * Só a vista de navegação muda com a órbita — o export não. Cada arrasto de
- * objeto é UM passo de desfazer.
- */
 /**
  * 0.4.6: navegar na vista do AE escolhida no palco (só a prévia muda). Um dedo
  * orbita a Vista personalizada (nas ortogonais não gira); dois dedos aproximam.
@@ -1124,81 +1107,70 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.vie
     }
 }
 
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.sceneGesture(
+/** O centro da pinça desloca a vista enquanto a abertura aproxima ou afasta. */
+internal suspend fun AwaitPointerEventScope.scenePinchGesture(
     store: EditorStore,
     m: StageMapper,
-    edit: StageEdit,
-    down: androidx.compose.ui.input.pointer.PointerInputChange,
+    initial: PointerEvent,
+) {
+    SceneTap.at = 0L
+    val minimumSpan = 16.dp.toPx()
+    var event = initial
+    var first: PointerId? = null
+    var second: PointerId? = null
+    while (true) {
+        event.changes.forEach { it.consume() }
+        val pressed = event.changes.filter { it.pressed }
+        if (pressed.isEmpty()) return
+        val a = pressed.firstOrNull { it.id == first }
+        val b = pressed.firstOrNull { it.id == second }
+        if (a != null && b != null) {
+            val pan = (a.position - a.previousPosition + b.position - b.previousPosition) / (2f * m.fit)
+            val span = (a.position - b.position).getDistance()
+            val previousSpan = (a.previousPosition - b.previousPosition).getDistance()
+            val zoom = if (span >= minimumSpan && previousSpan >= minimumSpan) previousSpan / span else 1f
+            store.navigateSceneViewport(pan.x, pan.y, zoom)
+        } else {
+            // A entrada ou troca de um dedo estabelece uma nova referência.
+            first = pressed[0].id
+            second = pressed.getOrNull(1)?.id
+        }
+        event = awaitPointerEvent()
+    }
+}
+
+/** Um dedo orbita (ou usa a Mão); tocar continua selecionando. */
+private suspend fun AwaitPointerEventScope.sceneGesture(
+    store: EditorStore,
+    m: StageMapper,
+    down: PointerInputChange,
     slop: Float,
     haptic: HapticFeedback,
+    selectByTap: Boolean = true,
 ) {
     val degPerPx = 0.35f / 1.dp.toPx()
+    var last = down.position
+    var moved = false
+    while (true) {
+        val event = awaitPointerEvent()
+        if (event.changes.count { it.pressed } >= 2) {
+            scenePinchGesture(store, m, event)
+            return
+        }
+        val change = event.changes.firstOrNull { it.id == down.id } ?: return
+        change.consume()
+        if (!change.pressed) break
+        val delta = change.position - last
+        if ((!moved && delta.getDistance() <= slop) || delta == Offset.Zero) continue
+        if (!moved) SceneTap.at = 0L
+        moved = true
+        last = change.position
+        if (store.sceneHand) store.navigateSceneViewport(delta.x / m.fit, delta.y / m.fit, 1f)
+        else store.orbitSceneViewport(-delta.x * degPerPx, delta.y * degPerPx)
+    }
+    if (moved || !selectByTap) return
     val picked = store.scenePick(m.cx(down.position.x), m.cy(down.position.y), 36.dp.toPx() / m.fit)
         ?: store.primary?.takeIf { store.detail?.kind in listOf(LayerType.Null.kind, LayerType.Camera.kind, LayerType.Light.kind) }
-    // Bug 9 (0.3.4): a seleção NO TOQUE decide se o gesto é do objeto ou da câmera.
-    val hasSelection = store.selection.isNotEmpty()
-    // Ferramenta Selecionar: o dedo nunca leva o objeto (só orbita; tocar escolhe).
-    val dragTarget = if (store.sceneSelectOnly) null else SceneGestureRules.dragTarget(hasSelection, picked)
-    var mode = 0            // 0 pendente, 1 órbita, 2 objeto, 3 pinça da vista, 4 pinça do objeto
-    var last = down.position
-    var span0 = 1f
-    var distance0 = store.sceneDistance
-    var moved = false
-    edit.reset()
-    try {
-        while (true) {
-            val e = awaitPointerEvent()
-            val pressed = e.changes.filter { it.pressed }
-            if (pressed.isEmpty()) break
-            e.changes.forEach { it.consume() }
-            if (pressed.size >= 2) {
-                val a = pressed[0].position
-                val b = pressed[1].position
-                val span = hypot(a.x - b.x, a.y - b.y).coerceAtLeast(1f)
-                if (mode != 3 && mode != 4) {
-                    edit.end()
-                    // Bug 9: sem seleção a pinça é da câmera (não escolhe o objeto sob os dedos).
-                    val d = store.detail?.takeIf { store.selection.isNotEmpty() }
-                    if (d != null && SceneGestureRules.pinchEditsObject(hasSelection,
-                            !d.locked && store.previewGestureBasis(d.id) != null, StageView.zoomLock || store.sceneSelectOnly)) {
-                        mode = 4; edit.startPinch(d, a.x, a.y, b.x, b.y)
-                    } else { mode = 3; span0 = span; distance0 = store.sceneDistance }
-                } else if (mode == 4) {
-                    edit.pinch(a.x, a.y, b.x, b.y)
-                } else {
-                    store.updateSceneView(store.sceneYaw, store.scenePitch, distance0 * span0 / span)
-                }
-                moved = true
-                continue
-            }
-            if (mode == 3 || mode == 4) continue      // sobrou um dedo da pinça: nada
-            val c = e.changes.firstOrNull { it.id == down.id } ?: break
-            if (mode == 0 && hypot(c.position.x - down.position.x, c.position.y - down.position.y) > slop) {
-                moved = true
-                if (dragTarget != null) {
-                    if (store.primary != dragTarget || store.selection.size != 1) store.select(dragTarget)
-                    val d = store.detail
-                    if (d == null || d.locked) break
-                    edit.startMove(d, down.position.x, down.position.y)
-                    mode = 2
-                } else {
-                    mode = 1
-                }
-                last = down.position     // a folga inteira entra: nada "pula" depois
-            }
-            val dx = c.position.x - last.x
-            val dy = c.position.y - last.y
-            when (mode) {
-                1 -> if (store.sceneHand) store.panSceneView(dx / m.fit, dy / m.fit)
-                    else store.updateSceneView(store.sceneYaw - dx * degPerPx, store.scenePitch + dy * degPerPx, store.sceneDistance)
-                2 -> edit.step(MODE_MOVE, c.position.x, c.position.y)
-            }
-            if (mode != 0) last = c.position
-        }
-    } finally {
-        edit.end()
-    }
-    if (moved) return
     when (SceneGestureRules.tap(store.primary, store.selection.size, picked)) {
         SceneGestureRules.TAP_SELECT -> {
             store.select(picked ?: return)
@@ -1338,11 +1310,23 @@ private suspend fun PointerInputScope.stageGestures(
         val down = awaitFirstDown(requireUnconsumed = false)
         val downX = down.position.x
         val downY = down.position.y
+        // Armado, o traço recebe o dedo antes das ferramentas de navegação e manipulação.
+        val sculpt = store.sculpt
+        val sculptPhase = sculpt?.phase
+        if (m.valid && (sculptPhase == EditorStore.SculptPhase.Ready || sculptPhase == EditorStore.SculptPhase.Recording)) {
+            sculptGesture(store, m, down, slop)
+            return@awaitEachGesture
+        }
         // Aurea PC (Cena 3D no jeito do Blender): botão do meio, Alt+arrasto e o clique do modo
         // modal são da área de trabalho do PC. Nulo no celular e no tablet: nada muda.
         if (store.sceneEditor && m.valid) {
             val platformPointer = SceneWorkspaceHost.pointer
             if (platformPointer != null && with(platformPointer) { press(store, m, down) }) return@awaitEachGesture
+            if (sculpt?.spatialCamera == true && platformPointer == null) {
+                // O Sculpting preserva a câmera escolhida e esconde as alças da camada.
+                sceneGesture(store, m, down, slop, haptic, selectByTap = false)
+                return@awaitEachGesture
+            }
         }
 
         // Rig 2D: criar/mover juntas (Montar) ou posar (Animar).
@@ -1394,12 +1378,6 @@ private suspend fun PointerInputScope.stageGestures(
         // de forma RELATIVA (a alça, acima, continua absoluta); tocar sai do modo.
         if (m.valid && effectParamDragActive(store)) {
             effectParamRelativeGesture(store, m, down, slop)
-            return@awaitEachGesture
-        }
-        // 1.1.1 Motion Sculpt: pronto ou gravando, o dedo no palco é a gravação.
-        val sculptPhase = store.sculpt?.phase
-        if (m.valid && (sculptPhase == EditorStore.SculptPhase.Ready || sculptPhase == EditorStore.SculptPhase.Recording)) {
-            sculptGesture(store, m, down, slop)
             return@awaitEachGesture
         }
         // Lote K (AE): Motion Sketch — arrastar a camada escolhida grava a posição
@@ -1482,7 +1460,7 @@ private suspend fun PointerInputScope.stageGestures(
             if (m.valid) {
                 // Aurea PC: clique escolhe e arrastar no vazio abre a caixa (nulo = o toque de sempre).
                 val platformPointer = SceneWorkspaceHost.pointer
-                if (platformPointer != null) with(platformPointer) { gesture(store, m, down) } else sceneGesture(store, m, edit, down, slop, haptic)
+                if (platformPointer != null) with(platformPointer) { gesture(store, m, down) } else sceneGesture(store, m, down, slop, haptic)
             }
             return@awaitEachGesture
         }
@@ -2450,6 +2428,92 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.mas
 }
 
 @Composable
+private fun CameraTrackerStage(store: EditorStore, mapper: StageMapper) {
+    val source = store.primary
+    val targetMode = store.cameraTargetMode
+    val points = remember(source, targetMode) { mutableStateListOf<Offset>() }
+    val path = remember { Path() }
+    val hint = stringResource(if (targetMode) R.string.cam_drag_surface_toggle else R.string.cam_tap_hint)
+    Spacer(Modifier.fillMaxSize().testTag("tracker.camera.stage")
+        .semantics { contentDescription = hint }
+        .pointerInput(store, source) {
+            detectTapGestures(
+                onTap = { point ->
+                    if (mapper.valid) store.selectCameraPoint(mapper.cx(point.x), mapper.cy(point.y), 24.dp.toPx() / mapper.fit)
+                },
+                onLongPress = { point ->
+                    if (mapper.valid && store.cameraSelectedCount == 0) {
+                        store.selectCameraPoint(mapper.cx(point.x), mapper.cy(point.y), 24.dp.toPx() / mapper.fit)
+                    }
+                    store.cameraContextMenu = true
+                },
+            )
+        }
+        .pointerInput(store, source, targetMode) {
+            var frame = -1L
+            var lastTargetUpdate = -1L
+            var target = Offset.Unspecified
+            val spacing = 2.dp.toPx()
+            fun compPoint(point: Offset) = Offset(mapper.cx(point.x), mapper.cy(point.y))
+            detectDragGestures(
+                onDragStart = { point ->
+                    points.clear()
+                    frame = -1
+                    if (mapper.valid && source != null) {
+                        store.pause()
+                        frame = store.playhead.toLong()
+                        if (targetMode) {
+                            target = compPoint(point)
+                            lastTargetUpdate = -1
+                            store.moveCameraTarget(target.x, target.y)
+                        } else {
+                            points.add(compPoint(point))
+                        }
+                    }
+                },
+                onDragEnd = {
+                    if (targetMode && frame >= 0 && frame == store.playhead.toLong() && source == store.primary) {
+                        store.moveCameraTarget(target.x, target.y)
+                    } else if (!targetMode && points.size >= 3) {
+                        val xy = FloatArray(points.size * 2) { i -> if (i % 2 == 0) points[i / 2].x else points[i / 2].y }
+                        store.selectCameraPolygon(source, frame, xy)
+                    }
+                    points.clear()
+                },
+                onDragCancel = { points.clear() },
+                onDrag = { change, _ ->
+                    change.consume()
+                    if (!mapper.valid || frame < 0 || frame != store.playhead.toLong() || source != store.primary) return@detectDragGestures
+                    val point = compPoint(change.position)
+                    if (targetMode) {
+                        target = point
+                        if (change.uptimeMillis - lastTargetUpdate >= 40L) {
+                            store.moveCameraTarget(point.x, point.y)
+                            lastTargetUpdate = change.uptimeMillis
+                        }
+                    } else if ((point - points.last()).getDistanceSquared() * mapper.fit * mapper.fit >= spacing * spacing) {
+                        // Keep the full gesture, including very long strokes, within the engine's vertex budget.
+                        if (points.size == 512) for (i in points.lastIndex - 1 downTo 1 step 2) points.removeAt(i)
+                        points.add(point)
+                    }
+                },
+            )
+        }
+        .drawBehind {
+            if (points.size < 2 || !mapper.valid) return@drawBehind
+            path.reset()
+            path.moveTo(mapper.sx(points[0].x), mapper.sy(points[0].y))
+            for (i in 1 until points.size) path.lineTo(mapper.sx(points[i].x), mapper.sy(points[i].y))
+            if (points.size > 2) {
+                path.close()
+                drawPath(path, AureaColors.Accent.copy(alpha = .14f))
+            }
+            drawPath(path, Color.Black.copy(alpha = .65f), style = Stroke(3.5.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(path, AureaColors.Accent, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
+        })
+}
+
+@Composable
 private fun CameraTrackFollower(store: EditorStore) {
     androidx.compose.runtime.LaunchedEffect(store.playhead, store.cameraTrack, store.primary) { store.refreshCameraFeatures(true) }
 }
@@ -2463,22 +2527,90 @@ private fun CameraTrackFollower(store: EditorStore) {
 private suspend fun AwaitPointerEventScope.sculptGesture(store: EditorStore, m: StageMapper, down: PointerInputChange, slop: Float) {
     down.consume()
     var started = false
+    var lastEventTime = down.uptimeMillis
+    val spatialCamera = store.sculpt?.spatialCamera == true
     try {
         while (true) {
             val e = awaitPointerEvent()
+            lastEventTime = e.changes.maxOfOrNull { it.uptimeMillis } ?: lastEventTime
+            if (spatialCamera && e.changes.count { it.pressed } >= 2) {
+                if (started) store.sculptFinish(lastEventTime)
+                started = false
+                scenePinchGesture(store, m, e)
+                return
+            }
             val ch = e.changes.firstOrNull { it.id == down.id } ?: break
             ch.consume()
             if (!ch.pressed) break
             if (!started) {
                 if (hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) < slop) continue
-                started = store.sculptBegin(m.cx(down.position.x), m.cy(down.position.y))
+                started = store.sculptBegin(m.cx(down.position.x), m.cy(down.position.y), down.uptimeMillis)
                 if (!started) break
             }
-            store.sculptMove(m.cx(ch.position.x), m.cy(ch.position.y))
+            store.sculptMove(m.cx(ch.position.x), m.cy(ch.position.y), ch.uptimeMillis)
             if (store.sculpt?.phase != EditorStore.SculptPhase.Recording) break
         }
     } finally {
-        if (started) store.sculptFinish()
+        if (started) store.sculptFinish(lastEventTime)
+    }
+}
+
+private val CAMERA_SCULPT_DRAW_PHASES = setOf(
+    EditorStore.SculptPhase.Ready, EditorStore.SculptPhase.Recording, EditorStore.SculptPhase.Review,
+)
+
+/** Câmera e trajetória re-projetadas pelo motor conforme a vista da Scene 3D se move. */
+private fun DrawScope.drawCameraSculpt(store: EditorStore, m: StageMapper, s: EditorStore.SculptState) {
+    store.sceneViewTick
+    store.playhead
+    s.elapsed
+    val written = store.projectCameraSculpt(s)
+    if (written < 5) return
+    val overlay = s.cameraOverlay
+    fun point(index: Int): Offset? {
+        val x = overlay[index]
+        val y = overlay[index + 1]
+        return if (x.isFinite() && y.isFinite()) Offset(m.sx(x), m.sy(y)) else null
+    }
+    val path = Path()
+    var connected = false
+    var start: Offset? = null
+    for (i in 5 until written - 1 step 2) {
+        val p = point(i)
+        if (p == null) {
+            connected = false
+        } else {
+            if (start == null) start = p
+            if (connected) path.lineTo(p.x, p.y) else path.moveTo(p.x, p.y)
+            connected = true
+        }
+    }
+    val accent = AureaColors.Accent
+    val shadow = Color.Black.copy(alpha = .8f)
+    drawPath(path, shadow, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(path, accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    start?.let { drawCircle(accent, 4.dp.toPx(), it); drawCircle(Color.White, 2.dp.toPx(), it) }
+
+    val ink = Color(0xFFFFCC55)
+    val camera = point(1)
+    val aim = point(3)
+    if (aim != null) {
+        if (camera != null) drawLine(ink.copy(alpha = .62f), camera, aim, strokeWidth = 1.5.dp.toPx())
+        drawCircle(shadow, 6.dp.toPx(), aim)
+        drawCircle(ink, 4.dp.toPx(), aim, style = Stroke(1.5.dp.toPx()))
+    }
+    if (camera != null) {
+        drawCircle(shadow, 11.dp.toPx(), camera)
+        val u = 1.dp.toPx()
+        drawRect(ink, camera - Offset(6 * u, 4 * u), Size(8 * u, 8 * u))
+        val lens = Path().apply {
+            moveTo(camera.x + 3 * u, camera.y - 2 * u)
+            lineTo(camera.x + 7 * u, camera.y - 4 * u)
+            lineTo(camera.x + 7 * u, camera.y + 4 * u)
+            lineTo(camera.x + 3 * u, camera.y + 2 * u)
+            close()
+        }
+        drawPath(lens, ink)
     }
 }
 
@@ -2499,7 +2631,7 @@ private fun DrawScope.drawSculpt(store: EditorStore, m: StageMapper, s: EditorSt
     when (s.phase) {
         EditorStore.SculptPhase.Ready, EditorStore.SculptPhase.Recording -> {
             // O contorno da camada acompanha o dedo (a camada em si anda quando os keys entram).
-            val d = store.queryDetail(s.layer)
+            val d = if (s.camera) null else store.queryDetail(s.layer)
             if (d != null && toScreenCorners(d, m, m.scratch)) {
                 val dx = m.sx(s.dragX) - m.sx(0f)
                 val dy = m.sy(s.dragY) - m.sy(0f)

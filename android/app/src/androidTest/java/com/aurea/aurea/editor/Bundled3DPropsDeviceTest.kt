@@ -3,6 +3,8 @@ package com.aurea.aurea.editor
 import android.app.Application
 import android.util.Log
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -98,9 +100,9 @@ class Bundled3DPropsDeviceTest {
     @Test fun moneyRainUsesThe3DEmitterAndRendersOnDevice() {
         openEditor("3D money rain device")
         val blank = capture(0)
-        compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid.Model3D").performClick()
-        compose.onNodeWithTag("add.model3d.money").performScrollTo().performClick()
+        compose.onNodeWithTag("addBar.Model3D").performScrollTo().performClick()
+        compose.onNodeWithTag("add.objects.grid").performScrollToNode(hasTestTag("add.model3d.money"))
+        compose.onNodeWithTag("add.model3d.money").performClick()
         compose.waitUntil(10000) { store.layers.size == 1 && store.particles != null }
         assertTrue("Money Rain emitter must be 3D", store.layers.single().isThreeD)
         assertEquals("Money Rain must use the money particle shape", 7f, store.particles?.get(21) ?: -1f, 0f)

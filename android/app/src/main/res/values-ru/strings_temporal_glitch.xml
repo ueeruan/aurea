@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_desc_aurea_mosh">Искажает соседние кадры по движению, создавая шлейфы и разделение цветов.</string>
+    <string name="fx_desc_pixel_galatic">Создаёт блочные эхо движения со сдвигом, шумом и маской движения.</string>
+    <string name="fxp_aurea_mosh_fine">Тонкий шлейф</string>
+    <string name="fxp_aurea_mosh_heavy">Сильный смаз</string>
+    <string name="fxp_aurea_mosh_staccato">Прерывистый глитч</string>
+    <string name="fxp_aurea_mosh_slow">Медленный шлейф</string>
+    <string name="fxp_pixel_galatic_soft">Мягкий шлейф</string>
+    <string name="fxp_pixel_galatic_blocks">Память в блоках</string>
+    <string name="fxp_pixel_galatic_streaks">Вертикальные полосы</string>
+    <string name="fxp_pixel_galatic_grain">Зернистое эхо</string>
+    <string name="fxl_mosh_frames">Диапазон кадров</string>
+    <string name="fxl_mosh_min_velocity">Минимальная скорость</string>
+    <string name="fxl_mosh_max_velocity">Максимальная скорость</string>
+    <string name="fxl_mosh_motion_angle">Угол шлейфа</string>
+    <string name="fxl_mosh_motion_size">Масштаб движения</string>
+    <string name="fxl_mosh_trails">Длина шлейфа</string>
+    <string name="fxl_mosh_chromatic">Цветовое расслаивание</string>
+    <string name="fxl_mosh_chromatic_angle">Угол разделения цветов</string>
+    <string name="fxl_mosh_visible_area">Только видимая область</string>
+    <string name="fxl_mosh_velocity_threshold">Чувствительность к движению</string>
+    <string name="fxl_mosh_displace_threshold">Порог искажения</string>
+    <string name="fxs_mosh_color">Цвет и прозрачность</string>
+    <string name="fxl_galatic_trail_frames">Длительность шлейфа</string>
+    <string name="fxl_galatic_fade">Затухание шлейфа</string>
+    <string name="fxl_galatic_buffer">Разрешение шлейфа</string>
+    <string name="fxl_galatic_height">Высота блоков</string>
+    <string name="fxl_galatic_drift_x">Горизонтальный дрейф</string>
+    <string name="fxl_galatic_drift_y">Вертикальный дрейф</string>
+    <string name="fxl_galatic_chromatic">Разделение цветов</string>
+    <string name="fxl_galatic_noise_amount">Интенсивность шума</string>
+    <string name="fxl_galatic_noise_length">Длительность начального шума</string>
+    <string name="fxl_galatic_pre_noise">Добавить шум в шлейф</string>
+    <string name="fxl_galatic_motion_noise">Шум только в движении</string>
+    <string name="fxl_galatic_static_areas">Сохранить неподвижные области</string>
+    <string name="fxl_galatic_preview_mask">Показать маску движения</string>
+    <string name="fxs_galatic_trail">Шлейф</string>
+    <string name="fxs_galatic_mask">Маска движения</string>
+    <string name="fxt_galatic_noise_length">Шум появляется в начале слоя. Если добавить его в шлейф, он может сохраняться в следующих кадрах.</string>
+    <string name="fxp_aurea_mosh_balanced">Сбалансированный</string>
+    <string name="fxl_mosh_distortion">Искажение</string>
+</resources>

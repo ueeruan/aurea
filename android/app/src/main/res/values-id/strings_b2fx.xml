@@ -4,7 +4,7 @@
     <string name="saber_desc">Goresan energi dengan inti putih membara dan cahaya lebar — di antara dua titik, mengikuti mask, atau di garis tepi teks. Preset lightsaber, neon, listrik, dan api.</string>
     <string name="luma_dissolve_desc">Layer menghilang atau muncul berdasarkan kecerahan: bagian gelap lebih dulu, atau lewat noise, gradien, atau layer lain, dengan tepi berwarna opsional.</string>
     <string name="fxp_saber_default">Bawaan</string>
-    <string name="fxp_saber_lightsaber">Lightsaber</string>
+    <string name="fxp_saber_lightsaber">Pedang cahaya</string>
     <string name="fxp_saber_neon">Neon</string>
     <string name="fxp_saber_electric">Listrik</string>
     <string name="fxp_saber_fire">Api</string>

@@ -59,8 +59,11 @@ struct CurveEase: Equatable {
     var repeatCount: Int { interpolation == 11 && marked ? 1 + min(15, max(0, curveRoundHalfUp(x1 * 15))) : 3 }
     var repeatEaseIn: Float { interpolation == 11 && marked ? min(1, max(0, y1)) : 0 }
     var repeatEaseOut: Float { interpolation == 11 && marked ? min(1, max(0, x2)) : 0 }
-    func repeating(_ count: Int, easeIn: Float? = nil, easeOut: Float? = nil) -> CurveEase {
-        CurveEase(interpolation: 11, x1: Float(min(16, max(1, count)) - 1) / 15,
+    /// Retorno suave entre os ciclos (0 = o dente de serra de sempre), guardado na fração de x1
+    /// (`repeat_return_of`, core/Math.hpp; CurvePanel.kt `repeatReturn`).
+    var repeatReturn: Float { interpolation == 11 && marked && repeatCount > 1 ? curveRepeatReturnOf(x1) : 0 }
+    func repeating(_ count: Int, easeIn: Float? = nil, easeOut: Float? = nil, ret: Float? = nil) -> CurveEase {
+        CurveEase(interpolation: 11, x1: curveRepeatPack(count, ret ?? repeatReturn),
                   y1: min(1, max(0, easeIn ?? repeatEaseIn)), x2: min(1, max(0, easeOut ?? repeatEaseOut)),
                   y2: Self.paramMarker)
     }
@@ -210,6 +213,7 @@ struct CurveEase: Equatable {
         case 13: key = "curve_type_wave"
         case 14: key = "curve_type_random"
         case 15: key = "curve_type_cyclic"
+        case 16: key = "curve_free_category"
         default: key = "pn_ease_bezier_custom"
         }
         return AureaText.t(key)
@@ -276,7 +280,11 @@ func curvePropertySegmentStarts(_ keys: [KeyframeItem], _ track: [KeyframeItem])
 }
 
 @MainActor
-private enum CurveClipboard { static var ease: CurveEase? }
+private enum CurveClipboard {
+    static var ease: CurveEase?
+    /// Os pontos quando a curva copiada é LIVRE (o `ease` sozinho é só a aproximação).
+    static var free: [Float]?
+}
 
 func curveSameTrack(_ a: KeyframeItem, _ b: KeyframeItem) -> Bool {
     a.property == b.property && (a.property < 31 ||
@@ -418,6 +426,34 @@ func curveHash01(_ i: UInt32, _ seed: UInt32) -> Float {
     return Float(h >> 8) * (1 / 16777216)
 }
 
+// --- Retorno suave do Repetir (`repeat_return_of`, core/Math.hpp; CurveMath.kt) ---
+// A = (vezes − 1 − 0,4·retorno) / 15: round(A·15) dá as mesmas vezes em qualquer
+// leitor; retorno 0 = o dente de serra de sempre (projetos antigos iguais).
+let curveRepeatReturnPack: Float = 0.4
+/// Fração do ciclo que a volta ocupa com o retorno em 1 (metade).
+let curveRepeatReturnMaxShare: Float = 0.5
+
+/// O retorno suave (0..1) guardado em `a`; resto < 0,002 (ruído) ou > 0,4 (fora da grade) vale 0.
+func curveRepeatReturnOf(_ a: Float) -> Float {
+    let v = min(1, max(0, a)) * 15
+    let gap = Float(curveRoundHalfUp(v)) - v
+    if gap < 0.002 || gap > curveRepeatReturnPack + 0.002 { return 0 }
+    return min(1, max(0, gap / curveRepeatReturnPack))
+}
+
+/// O A do Repetir com `count` vezes (1..16) e retorno 0..1 (`repeat_pack_count`).
+func curveRepeatPack(_ count: Int, _ ret: Float) -> Float {
+    let n = min(16, max(1, count))
+    let r: Float = n > 1 ? min(1, max(0, ret)) : 0
+    return (Float(n - 1) - curveRepeatReturnPack * r) / 15
+}
+
+/// Uma subida do Repetir (`repeat_rise`): Hermite com as velocidades de ponta 1−entrada e 1−saída.
+func curveRepeatRise(_ u: Float, _ easeIn: Float, _ easeOut: Float) -> Float {
+    let remaining = 1 - u
+    return u + u * remaining * (easeOut * u - easeIn * remaining)
+}
+
 /// `ease_cycle_curve` (core/Math.hpp; CurvePanel.kt `cycleCurve`).
 func curveCycle(_ kind: Int, _ t: Float, _ a: Float, _ b: Float, _ c: Float) -> Float {
     if t <= 0 { return 0 }; if t >= 1 { return 1 }
@@ -426,10 +462,25 @@ func curveCycle(_ kind: Int, _ t: Float, _ a: Float, _ b: Float, _ c: Float) -> 
         let n = Float(2 + min(30, max(0, curveRoundHalfUp(a * 30))))
         return floor(t * n) / n
     case 11:
-        let p = t * Float(1 + min(15, max(0, curveRoundHalfUp(a * 15))))
-        let u = p - floor(p)
-        let remaining = 1 - u
-        return u + u * remaining * (min(1, max(0, c)) * u - min(1, max(0, b)) * remaining)
+        let n = Float(1 + min(15, max(0, curveRoundHalfUp(min(1, max(0, a)) * 15))))
+        let easeIn = min(1, max(0, b)), easeOut = min(1, max(0, c))
+        let ret: Float = n > 1 ? curveRepeatReturnOf(a) : 0
+        if ret <= 0 {
+            // O dente de serra de sempre (projetos gravados antes do retorno).
+            let p = t * n
+            return curveRepeatRise(p - floor(p), easeIn, easeOut)
+        }
+        // Retorno suave: cada ciclo = subida (1−ρ) + volta (ρ); o último só sobe.
+        let rho = curveRepeatReturnMaxShare * ret, rise = 1 - rho
+        let p = t * (n - rho), k = floor(p)
+        if k >= n - 1 { return curveRepeatRise(min(1, max(0, (p - (n - 1)) / rise)), easeIn, easeOut) }
+        let f = p - k
+        if f < rise { return curveRepeatRise(f / rise, easeIn, easeOut) }
+        // A volta de 1 a 0: Hermite com as velocidades da subida nas pontas (sem degrau).
+        let s = min(1, max(0, (f - rise) / rho))
+        let m0 = (1 - easeOut) * rho / rise, m1 = (1 - easeIn) * rho / rise
+        let s2 = s * s, s3 = s2 * s
+        return (2 * s3 - 3 * s2 + 1) + (s3 - 2 * s2 + s) * m0 + (s3 - s2) * m1
     case 12:
         let h = 2 * min(8, max(0, curveRoundHalfUp(a * 8))) + 1
         let p = t * Float(h); let k = Int(floor(p)); let f = p - Float(k)
@@ -541,12 +592,13 @@ func curveQuickTypeEase(_ type: CurveQuickType, current: CurveEase) -> CurveEase
 
 /// Os grupos da coluna da direita (ids `curve.category.<rawValue>`; iguais no Android).
 enum CurveCategory: String, CaseIterable {
-    case curves, bounces, steps
+    case curves, bounces, steps, free
     var nameKey: String {
         switch self {
         case .curves: return "om_curve_cat_curves"
         case .bounces: return "om_curve_cat_bounces"
         case .steps: return "om_curve_cat_steps"
+        case .free: return "curve_free_category"
         }
     }
 }
@@ -619,6 +671,12 @@ func curveSlots(_ c: CurveCategory) -> [CurveSlot?] {
                 CurveSlot(nameKey: "curve_type_repeat", ease: CurveEase(interpolation: 11, x1: 0, y1: 0, x2: 0, y2: 0).repeating(3)),
                 CurveSlot(nameKey: "curve_type_pingpong", ease: CurveEase(interpolation: 12, x1: 0, y1: 0, x2: 0, y2: 0).pingPong(3)),
                 CurveSlot(nameKey: "curve_type_random", ease: CurveEase(interpolation: 14, x1: 0, y1: 0, x2: 0, y2: 0).random())]
+    case .free:
+        // Curva LIVRE: cada vaga é o ponto de partida; o motor a converte em pontos editáveis.
+        return [CurveSlot(nameKey: "panel_linear", ease: .linear),
+                CurveSlot(nameKey: "pn_ease_in_out", ease: CurveEase(interpolation: 2, x1: 0.42, y1: 0, x2: 0.58, y2: 1)),
+                CurveSlot(nameKey: "pn_textpreset_elastic", ease: CurveEase(interpolation: 8, x1: 0, y1: 0, x2: 1, y2: 1).elastic()),
+                CurveSlot(nameKey: "pn_textpreset_bounce", ease: curveDefaultBounce)]
     }
 }
 
@@ -627,16 +685,20 @@ func curveCategoryOf(_ e: CurveEase) -> CurveCategory {
     switch e.interpolation {
     case 7, 8, 10, 13, 15: return .bounces
     case 9, 0, 11, 12, 14: return .steps
+    case 16: return .free
     default: return .curves
     }
 }
 
 /// A vaga acesa: só em curvas que não são bézier (como na referência).
-func curveSlotActive(_ current: CurveEase, _ slot: CurveEase) -> Bool { !current.isBezier && slot.interpolation == current.interpolation }
+func curveSlotActive(_ current: CurveEase, _ slot: CurveEase) -> Bool {
+    !current.isBezier && current.interpolation != 16 && slot.interpolation == current.interpolation
+}
 
 /// Tocar no grupo aplica a 1ª vaga dele; o grupo já ativo não muda a curva.
 func curveCategoryEase(_ c: CurveCategory, current: CurveEase) -> CurveEase? {
-    guard curveCategoryOf(current) != c else { return nil }
+    // A Livre não troca por uma vaga: o painel converte a curva atual em pontos.
+    guard curveCategoryOf(current) != c, c != .free else { return nil }
     return curveSlots(c).first.flatMap { $0?.ease }
 }
 
@@ -736,7 +798,8 @@ private struct NativeCurveGraph: View {
             curve.move(to: point(0, 0))
             curve.addCurve(to: point(1, 1), control1: point(handles[0], handles[1]),
                            control2: point(handles[2], handles[3]))
-        } else if ease.interpolation == 11 {
+        } else if ease.interpolation == 11 && ease.repeatReturn <= 0 {
+            // Com o retorno suave a curva é contínua: cai no traço amostrado abaixo.
             let cycles = ease.repeatCount
             let span = 1 / Float(cycles)
             for cycle in 0..<cycles {
@@ -841,6 +904,297 @@ private struct NativeCurveGraph: View {
     }
 }
 
+// =============================================================================
+// Curva LIVRE (`Interpolation::FreeCurve`, animation/FreeEase.hpp; par do
+// CurveMath.kt): pontos [x, y, inX, inY, outX, outY] (alças relativas ao ponto).
+// As pontas ficam em (0,0) e (1,1); as do meio vão a qualquer y em −4..5. A
+// conta e a amostragem são do motor; aqui só as regras do arrasto (as mesmas do
+// `free_ease_sanitize`).
+// =============================================================================
+let curveFreeYMin: Float = -4
+let curveFreeYMax: Float = 5
+let curveFreeMinGap: Float = 0.001
+private let curveFreeHandleY: Float = (curveFreeYMax - curveFreeYMin) * 2
+/// Alvo do dedo no gráfico livre: ponto i, ou alça = curveFreeHandleTag + 2·i + lado (0 chegada, 1 saída).
+private let curveFreeHandleTag = 1000
+/// Raio do toque nos pontos e alças (o `HANDLE_HIT` do Android).
+private let curveFreeHit: CGFloat = 28
+
+/// As alças cabem no trecho vizinho (x) e na faixa (y), como o motor as guarda.
+func freeEaseClampHandles(_ p: [Float]) -> [Float] {
+    let n = p.count / 6
+    guard n >= 2 else { return p }
+    var q = p
+    q[2] = 0; q[3] = 0
+    q[(n - 1) * 6 + 4] = 0; q[(n - 1) * 6 + 5] = 0
+    for i in 0..<(n - 1) {
+        let dx = max(0, q[(i + 1) * 6] - q[i * 6])
+        q[i * 6 + 4] = min(dx, max(0, q[i * 6 + 4]))
+        q[i * 6 + 5] = min(curveFreeHandleY, max(-curveFreeHandleY, q[i * 6 + 5]))
+        q[(i + 1) * 6 + 2] = min(0, max(-dx, q[(i + 1) * 6 + 2]))
+        q[(i + 1) * 6 + 3] = min(curveFreeHandleY, max(-curveFreeHandleY, q[(i + 1) * 6 + 3]))
+    }
+    return q
+}
+
+/// Arrasta o ponto `index` (só os do meio): x entre os vizinhos, y em −4..5; as alças vão junto. nil = não anda.
+func freeEaseMovePoint(_ p: [Float], index: Int, x: Float, y: Float) -> [Float]? {
+    let n = p.count / 6
+    guard index > 0, index < n - 1 else { return nil }
+    let lo = p[(index - 1) * 6] + curveFreeMinGap, hi = p[(index + 1) * 6] - curveFreeMinGap
+    guard hi > lo else { return nil }
+    var q = p
+    q[index * 6] = min(hi, max(lo, x))
+    q[index * 6 + 1] = min(curveFreeYMax, max(curveFreeYMin, y))
+    return freeEaseClampHandles(q)
+}
+
+/// Arrasta a alça `side` (0 chegada, 1 saída) do ponto `index` para (hx, hy) relativo ao ponto.
+/// Num ponto do meio a alça oposta segue alinhada (o comprimento dela): a curva continua lisa.
+func freeEaseMoveHandle(_ p: [Float], index: Int, side: Int, hx: Float, hy: Float, smooth: Bool = true) -> [Float]? {
+    let n = p.count / 6
+    guard index >= 0, index < n, !(side == 0 && index == 0), !(side == 1 && index == n - 1) else { return nil }
+    var q = p
+    let o = index * 6
+    let ix = side == 0 ? o + 2 : o + 4, iy = ix + 1
+    q[ix] = side == 0 ? min(0, hx) : max(0, hx)
+    q[iy] = hy
+    if smooth && index > 0 && index < n - 1 {
+        let jx = side == 0 ? o + 4 : o + 2, jy = jx + 1
+        let len = (q[jx] * q[jx] + q[jy] * q[jy]).squareRoot(), dir = (q[ix] * q[ix] + q[iy] * q[iy]).squareRoot()
+        if len > 1e-5 && dir > 1e-5 { q[jx] = -q[ix] / dir * len; q[jy] = -q[iy] / dir * len }
+    }
+    return freeEaseClampHandles(q)
+}
+
+/// Faixa vertical do gráfico livre: curva amostrada, pontos e alças, com 0..1 e 8 % de folga.
+func freeEaseRange(_ points: [Float], samples: [Float]?) -> (Float, Float) {
+    var lo: Float = 0, hi: Float = 1
+    for v in samples ?? [] where v.isFinite { lo = min(lo, v); hi = max(hi, v) }
+    for i in 0..<(points.count / 6) {
+        let y = points[i * 6 + 1]
+        for v in [y, y + points[i * 6 + 3], y + points[i * 6 + 5]] where v.isFinite { lo = min(lo, v); hi = max(hi, v) }
+    }
+    let pad = (hi - lo) * 0.08
+    return (lo - pad, hi + pad)
+}
+
+/// O GRÁFICO DA CURVA LIVRE (par do `FreeCurveGraph` do CurvePanel.kt): os pontos
+/// e, no ponto escolhido, as duas alças. Arrastar um ponto do meio o move (x entre
+/// os vizinhos, y em −4..5, acima de 1 e abaixo de 0); arrastar uma alça a
+/// gira/estica (a oposta segue alinhada). Toque duplo ou toque longo num ponto do
+/// meio o tira; fora dos pontos, põe um ponto EM CIMA da curva naquele instante.
+/// A curva desenhada é a que o motor amostra; arrastar = um desfazer.
+private struct NativeFreeCurveGraph: View {
+    let points: [Float]
+    let samples: [Float]?
+    let progress: Float?
+    let description: String
+    let sampler: ([Float]) -> [Float]?
+    let onBegin: () -> Void
+    let onChange: ([Float]) -> Void
+    let onEnd: () -> Void
+    let onSet: ([Float]) -> Void
+    let insert: ([Float], Float) -> [Float]?
+    let remove: ([Float], Int) -> [Float]?
+    @State private var selected = -1
+    @State private var drag: FreeDrag?
+    @State private var lastTap: (time: Date, location: CGPoint)?
+    @GestureState private var touching = false
+    private struct FreeDrag {
+        var target: Int
+        var points0: [Float]
+        var low: Float
+        var high: Float
+        var start: Date
+        var startLocation: CGPoint
+        var moved = false
+        var began = false
+        var draft: [Float]?
+        var draftSamples: [Float]?
+    }
+    private var shown: [Float] { drag?.draft ?? points }
+    private var drawn: [Float]? { drag?.draft != nil ? drag?.draftSamples : samples }
+    private var range: (Float, Float) {
+        if let drag { return (drag.low, drag.high) }
+        return freeEaseRange(points, samples: samples)
+    }
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Canvas { context, size in draw(context, size) }
+                Canvas { context, size in
+                    if let progress {
+                        let x = curveInset + CGFloat(progress) * max(1, size.width - 2 * curveInset)
+                        var line = Path(); line.move(to: CGPoint(x: x, y: 0)); line.addLine(to: CGPoint(x: x, y: size.height))
+                        context.stroke(line, with: .color(.white.opacity(0.35)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    }
+                }
+            }.contentShape(Rectangle())
+            .accessibilityElement()
+            .accessibilityLabel(description)
+            .accessibilityIdentifier("curve.freeGraph")
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($touching) { _, active, _ in active = true }
+                .onChanged { value in move(value, size: geometry.size) }
+                .onEnded { value in finish(value, size: geometry.size) })
+        }
+        // Gesto cancelado: fecha depois do onEnded (se ele vier), para o toque duplo valer.
+        .onChange(of: touching) { active in if !active { DispatchQueue.main.async { finish(nil, size: .zero) } } }
+        .onDisappear { finish(nil, size: .zero) }
+        .keepLtr()
+    }
+    private func plot(_ x: Float, _ y: Float, _ size: CGSize, _ lo: Float, _ hi: Float) -> CGPoint {
+        let w = max(1, size.width - 2 * curveInset), h = max(1, size.height - 2 * curveInset)
+        let span = hi - lo > 0.001 ? hi - lo : 0.001
+        return CGPoint(x: curveInset + CGFloat(x) * w, y: curveInset + (1 - CGFloat((y - lo) / span)) * h)
+    }
+    private func draw(_ context: GraphicsContext, _ size: CGSize) {
+        let (lo, hi) = range
+        func point(_ x: Float, _ y: Float) -> CGPoint { plot(x, y, size, lo, hi) }
+        func line(_ a: CGPoint, _ b: CGPoint, _ color: Color, _ width: CGFloat, _ dash: [CGFloat] = []) {
+            var path = Path(); path.move(to: a); path.addLine(to: b)
+            context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: dash.isEmpty ? .round : .butt, dash: dash))
+        }
+        let w = max(1, size.width - 2 * curveInset), h = max(1, size.height - 2 * curveInset)
+        for index in 0...4 {
+            let x = curveInset + w * CGFloat(index) / 4, y = curveInset + h * CGFloat(index) / 4
+            line(CGPoint(x: x, y: curveInset), CGPoint(x: x, y: curveInset + h), AureaColors.curveGridLine, 1, [CGFloat]())
+            line(CGPoint(x: curveInset, y: y), CGPoint(x: curveInset + w, y: y), AureaColors.curveGridLine, 1, [CGFloat]())
+        }
+        for y in [point(0, 1).y, point(0, 0).y] { line(CGPoint(x: curveInset, y: y), CGPoint(x: curveInset + w, y: y), .white.opacity(0.12), 1, [2, 3]) }
+        let p = shown
+        let n = p.count / 6
+        var curve = Path()
+        if let values = drawn, values.count >= 2 {
+            for (index, v) in values.enumerated() {
+                let q = point(Float(index) / Float(values.count - 1), v)
+                if index == 0 { curve.move(to: q) } else { curve.addLine(to: q) }
+            }
+        } else if n >= 2 {
+            // Sem o motor: as bézier dos trechos direto.
+            curve.move(to: point(p[0], p[1]))
+            for i in 0..<(n - 1) {
+                let a = i * 6, b = (i + 1) * 6
+                curve.addCurve(to: point(p[b], p[b + 1]), control1: point(p[a] + p[a + 4], p[a + 1] + p[a + 5]),
+                               control2: point(p[b] + p[b + 2], p[b + 1] + p[b + 3]))
+            }
+        }
+        let start = point(0, 0), end = point(1, 1)
+        context.stroke(curve, with: .linearGradient(Gradient(colors: [curveGreen.opacity(0.7), curveGreen]), startPoint: start, endPoint: end),
+                       style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        func dot(_ c: CGPoint, _ r: CGFloat, _ color: Color) {
+            context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(color))
+        }
+        let s = selected
+        let held = drag?.target ?? -1
+        if s >= 0 && s < n {
+            let o = s * 6
+            let c = point(p[o], p[o + 1])
+            for side in 0...1 {
+                if (side == 0 && s == 0) || (side == 1 && s == n - 1) { continue }
+                let hp = point(p[o] + p[o + 2 + side * 2], p[o + 1] + p[o + 3 + side * 2])
+                line(c, hp, curveGreen.opacity(0.6), 1.5)
+                if held == curveFreeHandleTag + 2 * s + side { dot(hp, 13, AureaColors.fxThumbHalo) }
+                dot(hp, 5, .white); dot(hp, 3, curveGreen)
+            }
+        }
+        for i in 0..<n {
+            let c = point(p[i * 6], p[i * 6 + 1])
+            if i == s && i > 0 && i < n - 1 {
+                if held == i { dot(c, 13, AureaColors.fxThumbHalo) }
+                var shadowed = context
+                shadowed.addFilter(.shadow(color: AureaColors.fxThumbShadow, radius: 2, x: 0, y: 1))
+                shadowed.fill(Path(ellipseIn: CGRect(x: c.x - 7, y: c.y - 7, width: 14, height: 14)), with: .color(.white))
+            } else if i == 0 || i == n - 1 {
+                dot(c, i == s ? 5 : 3, curveGreen)
+            } else {
+                dot(c, 6, .white); dot(c, 4, curveGreen)
+            }
+        }
+    }
+    private func move(_ value: DragGesture.Value, size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let n = points.count / 6
+        guard n >= 2 else { return }
+        if drag == nil {
+            let (lo, hi) = range
+            // O alvo mais perto: os pontos primeiro (empate fica com o ponto), depois as alças do escolhido.
+            var target = -1
+            var best = curveFreeHit
+            for i in 0..<n {
+                let q = plot(points[i * 6], points[i * 6 + 1], size, lo, hi)
+                let d = hypot(q.x - value.startLocation.x, q.y - value.startLocation.y)
+                if d < best { best = d; target = i }
+            }
+            if selected >= 0 && selected < n {
+                for side in 0...1 {
+                    if (side == 0 && selected == 0) || (side == 1 && selected == n - 1) { continue }
+                    let o = selected * 6
+                    let q = plot(points[o] + points[o + 2 + side * 2], points[o + 1] + points[o + 3 + side * 2], size, lo, hi)
+                    let d = hypot(q.x - value.startLocation.x, q.y - value.startLocation.y)
+                    if d < best { best = d; target = curveFreeHandleTag + 2 * selected + side }
+                }
+            }
+            if target >= 0 && target < n { selected = target }
+            drag = FreeDrag(target: target, points0: points, low: lo, high: hi, start: value.time, startLocation: value.startLocation)
+        }
+        guard var current = drag else { return }
+        if !current.moved {
+            guard hypot(value.translation.width, value.translation.height) >= 3 else { return }
+            current.moved = true
+        }
+        guard current.target >= 0 else { drag = current; return }
+        let w = Float(max(1, size.width - 2 * curveInset)), h = Float(max(1, size.height - 2 * curveInset))
+        let span = current.high - current.low > 0.001 ? current.high - current.low : 0.001
+        let dx = Float(value.translation.width) / w, dy = -Float(value.translation.height) / h * span
+        let p0 = current.points0
+        let next: [Float]?
+        if current.target >= curveFreeHandleTag {
+            let i = (current.target - curveFreeHandleTag) / 2, side = (current.target - curveFreeHandleTag) % 2
+            next = freeEaseMoveHandle(p0, index: i, side: side, hx: p0[i * 6 + 2 + side * 2] + dx, hy: p0[i * 6 + 3 + side * 2] + dy)
+        } else {
+            let i = current.target
+            next = freeEaseMovePoint(p0, index: i, x: p0[i * 6] + dx, y: p0[i * 6 + 1] + dy)
+        }
+        guard let next else { drag = current; return }
+        if !current.began { current.began = true; onBegin() }
+        current.draft = next
+        current.draftSamples = sampler(next)
+        drag = current
+        onChange(next)
+    }
+    private func finish(_ value: DragGesture.Value?, size: CGSize) {
+        guard let current = drag else { return }
+        drag = nil
+        if current.began { onEnd() }
+        guard !current.moved, let value else { return }
+        // Toque sem arrasto: duplo (ou longo) põe/tira ponto; simples só escolhe.
+        let n = current.points0.count / 6
+        let long = value.time.timeIntervalSince(current.start) >= 0.5
+        let double = lastTap.map { current.start.timeIntervalSince($0.time) <= 0.35
+            && hypot($0.location.x - current.startLocation.x, $0.location.y - current.startLocation.y) <= curveFreeHit } ?? false
+        if !long && !double {
+            lastTap = (current.start, current.startLocation)
+            if current.target < 0 { selected = -1 }
+            return
+        }
+        lastTap = nil
+        let p0 = current.points0
+        if current.target >= 1 && current.target < n - 1 {
+            if let next = remove(p0, current.target) { selected = -1; onSet(next) }
+        } else if current.target < curveFreeHandleTag {
+            let x = Float((current.startLocation.x - curveInset) / max(1, size.width - 2 * curveInset))
+            if let next = insert(p0, x) {
+                var at = -1
+                for i in 1..<max(1, next.count / 6 - 1) where abs(next[i * 6] - x) < 0.001 { at = i }
+                selected = at
+                onSet(next)
+            }
+        }
+    }
+}
+
 /// Miniatura de uma curva (vagas e grupos): a curva amostrada pelo motor (1.0.8: 28,
 /// traço 1,5; acesa em destaque, senão texto a 75 %).
 private struct CurveTypeThumbnail: View {
@@ -893,6 +1247,8 @@ struct NativeCurvePanel: View {
     @State private var temporalOpen = false
     @State private var repeatEasingOpen = false
     @State private var repeatDraft: CurveEase?
+    /// Curva LIVRE do trecho: os pontos do motor (nil = o trecho não é livre).
+    @State private var freePoints: [Float]?
     private var graphMode: Int { model.curveGraphMode }
     private struct Segment {
         let start: KeyframeItem
@@ -945,7 +1301,24 @@ struct NativeCurvePanel: View {
                     VStack(spacing: 0) {
                         // Os parâmetros (Quique, Elástico, Passar do ponto) numa faixa no TOPO do gráfico.
                         ZStack(alignment: .bottom) {
-                            if graphMode == 0 {
+                            if graphMode == 0, let points = freePoints {
+                                NativeFreeCurveGraph(points: points, samples: samples, progress: progress(segment),
+                                    description: AureaText.t("curve_free_hint"),
+                                    sampler: { freeSamples($0) },
+                                    onBegin: { model.beginGesture("curva livre") },
+                                    onChange: { applyFree($0, to: segment.start); model.refreshModel(force: true) },
+                                    onEnd: { model.endGesture() },
+                                    onSet: { setFree($0, to: segment.start) },
+                                    insert: { pts, x in
+                                        let next = model.engine.freeEaseInsert(pts.map { NSNumber(value: $0) }, x: x).map(\.floatValue)
+                                        return next.count >= 12 ? next : nil
+                                    },
+                                    remove: { pts, index in
+                                        let next = model.engine.freeEaseRemove(pts.map { NSNumber(value: $0) }, index: UInt32(max(0, index))).map(\.floatValue)
+                                        return next.count >= 12 ? next : nil
+                                    })
+                                    .id("\(layer):\(segment.id):free")
+                            } else if graphMode == 0 {
                                 NativeCurveGraph(ease: ease, samples: samples, progress: progress(segment), overshoot: overshoot,
                                     onBegin: { model.beginGesture("curva") },
                                     onChange: { apply($0, to: segment.start); model.refreshModel(force: true) },
@@ -1013,7 +1386,8 @@ struct NativeCurvePanel: View {
         }
         .fullScreenCover(isPresented: $fullscreen) { NativeCurvePanel(expanded: true).environmentObject(model).interactiveDismissDisabled() }
         .onAppear { load(); loadSaved(); loadThumbnails() }
-        .onChange(of: ease) { value in samples = engineSamples(value) }
+        .onChange(of: ease) { value in samples = freePoints.flatMap { freeSamples($0) } ?? engineSamples(value) }
+        .onChange(of: freePoints) { points in samples = points.flatMap { freeSamples($0) } ?? engineSamples(ease) }
         .onChange(of: model.status.modelRevision) { _ in load() }
         .onChange(of: segment?.id) { _ in load() }
         .onChange(of: layer) { _ in load() }
@@ -1100,7 +1474,43 @@ struct NativeCurvePanel: View {
         ease = CurveEase(interpolation: key.interpolation, x1: h.count >= 4 ? h[0] : 0.33,
             y1: h.count >= 4 ? h[1] : 0, x2: h.count >= 4 ? h[2] : 0.67, y2: h.count >= 4 ? h[3] : 1,
             power: h.count >= 5 ? min(3, max(1, Int(h[4]))) : 1)
-        samples = engineSamples(ease)
+        // Curva LIVRE: os pontos do motor, relidos a cada revisão (desfazer, reabrir).
+        if key.interpolation == 16 {
+            let points = model.engine.trackFreeEase(layer, property: key.property, effect: key.effectIndex, param: key.paramIndex, time: key.time).map(\.floatValue)
+            freePoints = points.count >= 12 ? points : nil
+        } else {
+            freePoints = nil
+        }
+        samples = freePoints.flatMap { freeSamples($0) } ?? engineSamples(ease)
+    }
+    /// A curva LIVRE amostrada pelo MOTOR (`free_ease_eval`): o que o gráfico livre desenha.
+    private func freeSamples(_ points: [Float], count: Int = curveSampleCount) -> [Float]? {
+        let values = model.engine.sampleFreeEase(points.map { NSNumber(value: $0) }, count: UInt32(count)).map(\.floatValue)
+        return values.count == count ? values : nil
+    }
+    /// Qualquer curva do motor em pontos livres editáveis (`free_ease_from_curve`): o elástico vira pontos.
+    private func freeFromCurve(_ e: CurveEase) -> [Float]? {
+        let values = model.engine.freeEaseFromCurve(e.interpolation, handles: [e.x1, e.y1, e.x2, e.y2, Float(e.power)].map { NSNumber(value: $0) }).map(\.floatValue)
+        return values.count >= 12 ? values : nil
+    }
+    /// Grava a curva LIVRE no trecho (eixos ligados, como `apply`); junta-se ao gesto aberto.
+    private func applyFree(_ points: [Float], to key: KeyframeItem) {
+        _ = model.engine.setTrackFreeEase(layer, property: key.property, effect: key.effectIndex, param: key.paramIndex,
+                                          time: key.time, points: points.map { NSNumber(value: $0) }, linkAxes: true)
+        freePoints = points
+        if ease.interpolation != 16 { ease = CurveEase(interpolation: 16, x1: 0.33, y1: 0, x2: 0.67, y2: 1) }
+    }
+    private func setFree(_ points: [Float]?, to key: KeyframeItem) {
+        guard let points, points.count >= 12 else { return }
+        model.beginGesture("curva livre"); applyFree(points, to: key); model.endGesture()
+    }
+    /// A curva LIVRE em todos os trechos da propriedade: um desfazer.
+    private func applyFreeToProperty(_ points: [Float]) {
+        let starts = curvePropertySegmentStarts(model.keysForLayer(layer) ?? [], track)
+        guard !starts.isEmpty else { model.toast = AureaText.t("pn_curve_need_two_keys"); return }
+        model.beginGesture("curva livre na propriedade")
+        for key in starts { applyFree(points, to: key) }
+        model.endGesture()
     }
     /// A curva amostrada pelo MOTOR (`sample_keyframe_ease`): a mesma conta que anima o projeto.
     private func engineSamples(_ e: CurveEase, count: Int = curveSampleCount) -> [Float]? {
@@ -1128,6 +1538,8 @@ struct NativeCurvePanel: View {
             interpolation: value.interpolation,
             handles: [value.x1, value.y1, value.x2, value.y2, Float(value.power), 1].map { NSNumber(value: $0) })
         ease = value
+        // Outra curva no lugar da livre: o motor apaga os pontos; o gráfico volta ao normal.
+        if value.interpolation != 16 { freePoints = nil }
     }
     private func set(_ value: CurveEase, to key: KeyframeItem, label: String = "curva") {
         model.beginGesture(label); apply(value, to: key); model.endGesture()
@@ -1207,15 +1619,19 @@ struct NativeCurvePanel: View {
     private func menuEntries(_ segment: Segment) -> [MenuEntry] {
         let value = ease
         let copied = CurveClipboard.ease
+        let copiedFree = CurveClipboard.free
+        let free = freePoints
         var entries: [MenuEntry] = [
             .item(AureaText.t("panel_copiar_curva"), glyph: CupertinoGlyph.DocOnDoc, tag: "curve.copy") {
-                CurveClipboard.ease = value; model.toast = AureaText.t("curve_copied")
+                CurveClipboard.ease = value; CurveClipboard.free = free; model.toast = AureaText.t("curve_copied")
             },
             .item(AureaText.t("panel_colar_curva"), glyph: CupertinoGlyph.DocOnClipboard, enabled: copied != nil, tag: "curve.paste") {
-                if let copied { set(copied, to: segment.start, label: "colar curva") }
+                if let copiedFree { setFree(copiedFree, to: segment.start) }
+                else if let copied { set(copied, to: segment.start, label: "colar curva") }
             },
             .item(AureaText.t("om_curve_paste_all"), enabled: copied != nil, tag: "curve.pasteAll") {
-                if let copied { applyToProperty(copied) }
+                if let copiedFree { applyFreeToProperty(copiedFree) }
+                else if let copied { applyToProperty(copied) }
             },
             .item(AureaText.t(overshoot ? "om_curve_overshoot_off" : "om_curve_overshoot_on"), tag: "curve.overshoot") {
                 overshoot.toggle(); CurveSettings.overshoot = overshoot
@@ -1225,7 +1641,9 @@ struct NativeCurvePanel: View {
             .item(AureaText.t("panel_curva"), checked: graphMode == 0, tag: "curve.mode.0") { model.curveGraphMode = 0 },
             .item(AureaText.t("particular_curve_value"), checked: graphMode == 1, tag: "curve.mode.1") { model.curveGraphMode = 1 },
             .item(AureaText.t("panel_velocidade"), checked: graphMode == 2, tag: "curve.mode.2") { model.curveGraphMode = 2 },
-            .item(AureaText.t("panel_curve_apply_property"), tag: "curve.applyAll") { applyToProperty(value) },
+            .item(AureaText.t("panel_curve_apply_property"), tag: "curve.applyAll") {
+                if let free { applyFreeToProperty(free) } else { applyToProperty(value) }
+            },
             .item(AureaText.t("panel_presets"),
                   submenu: curveStandardPresets.map { item in .item(AureaText.t(item.key)) { set(item.ease, to: segment.start, label: "preset de curva") } },
                   tag: "curve.presets"),
@@ -1235,7 +1653,8 @@ struct NativeCurvePanel: View {
                 .item(item.name, checked: value.same(item.ease)) { set(item.ease, to: segment.start, label: "preset de curva") }
             }, tag: "curve.saved"))
         }
-        entries.append(.item(AureaText.t("panel_salvar_curva_como_preset"), tag: "curve.save") {
+        // O preset de curva guarda 6 números: a curva livre (pontos) não cabe nele.
+        entries.append(.item(AureaText.t("panel_salvar_curva_como_preset"), enabled: value.interpolation != 16, tag: "curve.save") {
             model.namePrompt = NamePromptRequest(title: AureaText.t("panel_salvar_curva_como_preset"), initial: value.name) { savePreset(name: $0, ease: value) }
         })
         if value.hasHandles {
@@ -1261,7 +1680,8 @@ struct NativeCurvePanel: View {
     private func segmentNavigation(_ segment: Segment) -> some View {
         let before = (navigation(local: segment.start.time)?["flags"]?.uint32Value ?? 0) & 2 != 0
         let after = (navigation(local: segment.end.time)?["flags"]?.uint32Value ?? 0) & 4 != 0
-        let label = graphMode == 0 ? (ease.hasHandles ? cubicBezierLabel(ease) : ease.name.uppercased())
+        let label = graphMode == 0 ? (freePoints != nil ? AureaText.t("curve_free_hint")
+            : ease.hasHandles ? cubicBezierLabel(ease) : ease.name.uppercased())
             : AureaText.t(graphMode == 1 ? "particular_curve_value" : "panel_velocidade").uppercased()
         // 1.0.8 visual minimalista: setas finas de 14 a 60 % e rótulo 12 a 60 %, sem caixa.
         return HStack(spacing: 0) {
@@ -1304,7 +1724,8 @@ struct NativeCurvePanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(AureaText.t("curve_repeat_easing")).font(.aurea(size: 18, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
-                NativeCurveGraph(ease: draft, samples: nil, progress: nil, overshoot: false,
+                // Com o retorno suave, a curva do motor (contínua, o S entre os ciclos).
+                NativeCurveGraph(ease: draft, samples: draft.repeatReturn > 0 ? engineSamples(draft) : nil, progress: nil, overshoot: false,
                                  onBegin: {}, onChange: { _ in }, onEnd: {})
                     .frame(height: 100)
                     .background(AureaColors.curveGraphBackground, in: RoundedRectangle(cornerRadius: 10))
@@ -1314,6 +1735,12 @@ struct NativeCurvePanel: View {
                 }
                 repeatSlider("curve_repeat_ease_out", id: "curve.repeat.easeOut", value: draft.repeatEaseOut) {
                     repeatDraft = draft.repeating(draft.repeatCount, easeOut: $0)
+                }
+                // Retorno suave: a volta entre os ciclos vira um S (sem a queda vertical). Com 1 vez não há volta.
+                if draft.repeatCount > 1 {
+                    repeatSlider("curve_repeat_return", id: "curve.repeat.return", value: draft.repeatReturn) {
+                        repeatDraft = draft.repeating(draft.repeatCount, ret: $0)
+                    }
                 }
                 HStack(spacing: 16) {
                     Spacer()
@@ -1328,7 +1755,7 @@ struct NativeCurvePanel: View {
             .padding(.horizontal, 16).padding(.vertical, 8)
         }
         .background(AureaColors.editorPanel.ignoresSafeArea())
-        .presentationDetents([.height(320), .large])
+        .presentationDetents([.height(370), .large])
     }
 
     private func repeatSlider(_ key: String, id: String, value: Float, _ update: @escaping (Float) -> Void) -> some View {
@@ -1352,7 +1779,9 @@ struct NativeCurvePanel: View {
                 if let slot {
                     let active = curveSlotActive(ease, slot.ease)
                     Button {
-                        if !(slot.ease.same(ease) && slot.ease.interpolation == ease.interpolation) { set(slot.ease, to: segment.start, label: "preset de curva") }
+                        // Na Livre a vaga é o ponto de partida: a curva dela vira pontos editáveis.
+                        if category == .free { setFree(freeFromCurve(slot.ease), to: segment.start) }
+                        else if !(slot.ease.same(ease) && slot.ease.interpolation == ease.interpolation) { set(slot.ease, to: segment.start, label: "preset de curva") }
                     } label: {
                         CurveTypeThumbnail(points: thumbnails[thumbnailKey(slot.ease)] ?? [], active: active)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1380,9 +1809,12 @@ struct NativeCurvePanel: View {
             ForEach(CurveCategory.allCases, id: \.self) { c in
                 let active = c == category
                 let off = onlyBezier && c != .curves
-                let first = curveSlots(c).first.flatMap { $0?.ease } ?? .linear
+                // A Livre mostra o suave (o ícone de "curva editável").
+                let first = (c == .free ? curveSlots(c)[1]?.ease : curveSlots(c).first.flatMap { $0?.ease }) ?? .linear
                 Button {
-                    if let next = curveCategoryEase(c, current: ease) { set(next, to: segment.start, label: "tipo de curva") }
+                    // Livre: a curva ATUAL (qualquer preset, o elástico inclusive) vira pontos.
+                    if c == .free { if ease.interpolation != 16 { setFree(freeFromCurve(ease), to: segment.start) } }
+                    else if let next = curveCategoryEase(c, current: ease) { set(next, to: segment.start, label: "tipo de curva") }
                 } label: {
                     CurveTypeThumbnail(points: thumbnails[thumbnailKey(first)] ?? [], active: active)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aet_marker_duration">期限(范围)</string>
+    <string name="aet_marker_comment">注释</string>
+    <string name="aet_marker_comment_hint">标记注释(用 .comment 读取的表达式)</string>
+    <string name="aet_layer_marker_edit">图层标记</string>
+    <string name="aet_layer_marker_hint">标记会随图层移动。在表达式中使用 thisLayer.marker。</string>
+    <string name="aet_layer_marker_here">图层标记在此</string>
+    <string name="aet_stagger">切换器</string>
+    <string name="aet_stagger_step_value">%1$d 帧的步数</string>
+    <string name="aet_stagger_less">每步少一个帧</string>
+    <string name="aet_stagger_more">每步多一个帧</string>
+    <string name="aet_stagger_keys_only">仅关键帧</string>
+    <string name="aet_stagger_apply">切换器</string>
+    <string name="aet_on">开启</string>
+    <string name="aet_off">关闭</string>
+    <string name="aet_export_work_area">仅工作领域</string>
+    <string name="aet_export_work_area_range">%1$s – %2$s</string>
+    <string name="aet_easy_ease">放松点</string>
+    <string name="aet_easy_ease_in">放松点</string>
+    <string name="aet_easy_ease_out">轻松退出</string>
+    <string name="aet_ease_nothing">在选中的关键帧中没有可松动的段</string>
+    <string name="aet_keys_scale">缩放时间</string>
+    <string name="aet_keys_scale_to">时间到 %1$s</string>
+    <string name="aet_keys_scale_refused">不能缩放: 两个关键帧会在同一框上降落</string>
+    <string name="aet_work_area_start_here">工作区从这里开始</string>
+    <string name="aet_work_area_end_here">工作区到此结束</string>
+    <string name="aet_work_area_clear">清除工作领域</string>
+    <string name="aet_trim_to_work_area">工作区的修整构成</string>
+    <string name="aet_trimmed_to_work_area">与工作领域有关的构成</string>
+</resources>

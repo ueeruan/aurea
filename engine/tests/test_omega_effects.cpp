@@ -96,6 +96,41 @@ const char* const kLong2[] = {"Curto", "Comprido demais"};
 
 } // namespace
 
+AUREA_TEST(OmegaEffects, AdjustmentFlagsAllowAddingListingAndPastingVisualEffects) {
+    FxRig r;
+    AUREA_CHECK(r.ok);
+    if (!r.ok) return;
+    const auto layer = r.e.add_null(false);
+    AUREA_CHECK(layer.ok());
+    if (!layer.ok()) return;
+    Command add{};
+    add.type = CommandType::EffectAdd;
+    add.effect_add.layer = LayerId::unpack(*layer);
+    add.effect_add.effectType = effect_type_id("aurea.blur.gaussian");
+    add.effect_add.index = kInvalidIndex;
+    AUREA_CHECK_EQ(r.e.apply_command(add).code(), Errc::NotSupported);
+
+    AUREA_CHECK(r.e.set_layer_adjustment(*layer, true));
+    bridge::LayerDetailPOD detail{};
+    AUREA_CHECK(r.e.query_layer_detail(*layer, detail));
+    AUREA_CHECK_EQ(detail.kind, static_cast<u32>(LayerKind::Null));
+    AUREA_CHECK((detail.flags & bridge::kLayerRowFlagAdjustment) != 0);
+    AUREA_CHECK_EQ(detail.sourceWidth, 320u);
+    AUREA_CHECK_EQ(detail.sourceHeight, 180u);
+    AUREA_CHECK(r.e.apply_command(add).ok());
+    bridge::LayerEffectRow effects[4]{};
+    char names[1024]{};
+    AUREA_CHECK_EQ(r.e.query_layer_effects(*layer, effects, 4, names, sizeof names), 1u);
+    AUREA_CHECK_EQ(effects[0].typeId, add.effect_add.effectType);
+
+    AUREA_CHECK_EQ(r.e.copy_effects(*layer), 1u);
+    AUREA_CHECK_EQ(r.e.paste_effects(&*layer, 1), 1u);
+    AUREA_CHECK_EQ(r.e.query_layer_effects(*layer, effects, 4, names, sizeof names), 2u);
+    AUREA_CHECK(r.e.set_layer_adjustment(*layer, false));
+    AUREA_CHECK_EQ(r.e.apply_command(add).code(), Errc::NotSupported);
+    AUREA_CHECK_EQ(r.e.paste_effects(&*layer, 1), 0u);
+}
+
 // O controle, o passo, a origem e o estilo: declarado vence; senão a regra.
 AUREA_TEST(OmegaEffects, ResolveControlStepOriginAndEnumStyle) {
     ParameterRegistry p;

@@ -117,7 +117,7 @@
     <string name="cam_multi_select">मल्टी-सेलेक्ट</string>
     <string name="cam_good_points">अच्छे पॉइंट</string>
     <string name="cam_drag_surface">ड्रैग: सतह लक्ष्य</string>
-    <string name="cam_drag_box">ड्रैग: चयन बॉक्स</string>
+    <string name="cam_drag_box">खींचें: मुक्तहस्त चयन</string>
     <string name="cam_drag_surface_toggle">सतह लक्ष्य ड्रैग करें</string>
     <string name="cam_create_camera_desc">हल किया गया कैमरा पहले से हो तो उसे दोबारा इस्तेमाल करता है</string>
     <string name="cam_set_origin">ओरिजिन सेट करें</string>
@@ -130,7 +130,7 @@
     <string name="cam_create_camera_text">कैमरा + टेक्स्ट बनाएँ</string>
     <string name="cam_create_camera_solid">कैमरा + सॉलिड बनाएँ</string>
     <string name="cam_place_on_points">चुने गए 3D पॉइंट पर रखें</string>
-    <string name="cam_tap_hint">वीडियो पर किसी पॉइंट पर टैप करें या चयन बॉक्स ड्रैग करें।</string>
+    <string name="cam_tap_hint">पूर्वावलोकन में एक बिंदु पर टैप करें या कई बिंदुओं के चारों ओर रेखा खींचें।</string>
     <string name="cam_hide_advanced">उन्नत छिपाएँ</string>
     <string name="cam_stats">%1$d/%2$d फ़्रेम · %3$d/%4$d इनलायर · RMS %5$s px · FOV %6$s°</string>
     <string name="cam_stats_short">%1$d/%2$d फ़्रेम · RMS %3$s px · FOV %4$d°</string>
@@ -139,7 +139,7 @@
     <string name="cam_free">फ़्री कैमरा</string>
     <string name="cam_tripod">ट्राइपॉड</string>
     <string name="cam_fov_auto">FOV: ऑटो</string>
-    <string name="cam_fov_value">FOV: %1$d°</string>
+    <string name="cam_fov_value">दृश्य कोण: %1$d°</string>
     <string name="cam_resolve">फिर से हल करें</string>
     <string name="cam_resolve_desc">इन कैमरा सीमाओं के साथ अवलोकनों का दोबारा उपयोग करें</string>
     <string name="cam_delete_resolve">चुने गए पॉइंट हटाएँ + फिर से हल करें</string>
@@ -225,4 +225,6 @@
     <string name="grade_window_height">ऊँचाई</string>
     <string name="grade_window_rotation">घुमाव</string>
     <string name="grade_node_actions">नोड क्रियाएँ</string>
+    <string name="trk_more_methods">और तरीके</string>
+    <string name="trk_link_layer">लेयर लिंक करें</string>
 </resources>

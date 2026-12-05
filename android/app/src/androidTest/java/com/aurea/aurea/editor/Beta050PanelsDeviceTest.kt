@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -32,6 +34,8 @@ import com.aurea.aurea.editor.panels.easeOf
 import com.aurea.aurea.engine.KeyframeRow
 import com.aurea.aurea.engine.TrackProperty
 import com.aurea.aurea.state.EditorStore
+import com.aurea.aurea.ui.ds.KeypadRequest
+import com.aurea.aurea.ui.ds.NumericKeypadSheet
 import com.aurea.aurea.ui.theme.AureaTheme
 import java.io.File
 import org.junit.Assert.*
@@ -62,6 +66,54 @@ class Beta050PanelsDeviceTest {
         compose.runOnIdle {
             assertTrue(store.engineForStress.toggleTextAnimKey(id, 0, 0))
             assertTrue(store.engineForStress.setTextAnimParam(id, 0, 0, value))
+        }
+    }
+
+    @Test fun opacityRandomSeedAcceptsANumberAndRerolls() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName.endsWith(".uitest"))
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            var keypad by remember { mutableStateOf<KeypadRequest?>(null) }
+            val env = remember(store) { PanelEnv(store, {}, {}, {}, { keypad = it }, {}, { null }) }
+            AureaTheme {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { TextAnimSection(env) }
+                keypad?.let { NumericKeypadSheet(it) { keypad = null } }
+            }
+        }
+        compose.waitUntil(30000) { ::store.isInitialized && store.engineReady }
+        compose.runOnIdle { store.newProject(640, 360, 30f, "Opacity seed") }
+        compose.waitUntil(10000) { store.project.title == "Opacity seed" && !store.projectOperationBusy }
+        val engine = store.engineForStress
+        val id = engine.addText("Random opacity")
+        assertTrue(id > 0L)
+        compose.runOnIdle { store.select(id, openOptions = false) }
+        compose.waitUntil(5000) { store.primary == id }
+        compose.runOnIdle { store.addTextAnimator(1 shl 3) }
+
+        waitTag("anim.item.0")
+        compose.onNodeWithTag("anim.item.0", useUnmergedTree = true).performScrollTo().performClick()
+        waitTag("anim.0.sec.transform")
+        compose.onNodeWithTag("anim.0.sec.transform", useUnmergedTree = true).performScrollTo().performClick()
+        val randomField = 16 + 6
+        val seedField = 16 + 7
+        val seedTag = "anim.0.opacity.seed"
+        compose.onNodeWithTag(seedTag, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("anim.0.opacity.random", useUnmergedTree = true).performScrollTo().performClick()
+        compose.waitUntil(5000) { engine.textAnimatorFields(id, 0)?.get(randomField) == 1f }
+        waitTag(seedTag)
+
+        compose.onNodeWithTag("$seedTag.value", useUnmergedTree = true).performScrollTo().performClick()
+        waitTag("numeric.keypad.confirm")
+        compose.onNodeWithText("4").performClick()
+        compose.onNodeWithText("2").performClick()
+        compose.onNodeWithTag("numeric.keypad.confirm").performClick()
+        compose.waitUntil(5000) { engine.textAnimatorFields(id, 0)?.get(seedField) == 42f }
+
+        compose.onNodeWithTag("$seedTag.reroll", useUnmergedTree = true).performScrollTo().performClick()
+        compose.waitUntil(5000) {
+            val seed = engine.textAnimatorFields(id, 0)?.get(seedField)
+            seed != null && seed in 0f..1_000_000f && seed != 42f
         }
     }
 

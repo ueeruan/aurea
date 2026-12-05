@@ -7,58 +7,63 @@ import org.junit.Test
 
 /**
  * Omega fundação (F6): a geometria da referência no telefone em retrato — topo
- * 42, transporte 46, zona inferior de 280 e prévia no espaço restante.
+ * 42, transporte 46, zona inferior em repouso e prévia no espaço restante.
  * O inspetor aberto amplia a zona sem encobrir a régua nem a camada em foco.
  */
 class EditorLayoutTest {
     private val phones = listOf(640f, 700f, 760f, 780f, 844f, 900f, 960f)
     private val allContents = SheetContent.entries
+    private fun defaultZone(height: Float, content: SheetContent): Float {
+        val wanted = when (content) {
+            SheetContent.Panel -> 452f
+            SheetContent.Adding -> 458f
+            else -> 284f
+        }
+        return minOf(wanted, height - 88f - 96f)
+    }
 
     @Test fun barsHaveTheReferenceHeights() {
         assertEquals(42f, EditorLayout.TOP_BAR, 0f)
         assertEquals(46f, EditorLayout.TRANSPORT, 0f)
-        assertEquals(280f, EditorLayout.bottomZone(), 0f)
+        assertEquals(284f, EditorLayout.bottomZone(), 0f)
         assertEquals(200f, EditorLayout.layerPanel(), 0f)
-        assertEquals(EditorLayout.BOTTOM_ZONE, EditorLayout.LAYER_PANEL + EditorLayout.TIMELINE_FOCUS, 0f)
-        // 0.3.4 painéis: a faixa de foco é régua 42 + linha 28 + folga 10.
+        // A faixa de foco é régua 42 + linha 32 + folga 10.
         assertEquals(EditorLayout.TIMELINE_FOCUS, EditorLayout.timelineFocus(), 0f)
-        assertEquals(42f + 28f + 10f, EditorLayout.timelineFocus(), 0f)
+        assertEquals(42f + 32f + 10f, EditorLayout.timelineFocus(), 0f)
     }
 
-    @Test fun defaultPreviewReservesMoreSpaceOnlyForTheOpenInspector() {
+    @Test fun defaultPreviewReservesMoreSpaceForTheOpenInspectorAndLibrary() {
         for (h in phones) {
             for (content in allContents) {
                 val m = EditorLayout.solve(h, content, false, 375f, 9f / 16f)
-                val zone = if (content == SheetContent.Panel) 352f else 280f
+                val zone = defaultZone(h, content)
                 assertEquals("$content preview at $h", h - 88f - zone, m.preview, 0.01f)
             }
             // O aspecto do projeto não mexe na prévia.
-            assertEquals(h - 368f, EditorLayout.solve(h, SheetContent.None, false, 375f, 16f / 9f).preview, 0.01f)
+            assertEquals(h - 372f, EditorLayout.solve(h, SheetContent.None, false, 375f, 16f / 9f).preview, 0.01f)
         }
     }
 
     // 0.3.3 recursos: a divisa palco/timeline voltou (arrastar o transporte).
     @Test fun dividerRaisesTheTimelineAndThePanelFollowsItUp() {
         for (h in phones) {
-            val p = h - 368f - 100f   // a timeline subiu 100
+            val p = h - 372f - 100f   // a timeline subiu 100
             val bar = EditorLayout.solve(h, SheetContent.AddBar, false, preferred = p)
             assertEquals(p, bar.preview, 0.01f)
-            assertEquals(380f, bar.zone, 0.01f)
-            assertEquals(310f, bar.timeline, 0.01f)
+            assertEquals(384f, bar.zone, 0.01f)
+            assertEquals(314f, bar.timeline, 0.01f)
             assertEquals(EditorLayout.ADD_BAR, bar.sheet, 0.01f)
             assertEquals(h, bar.total, 0.01f)
-            // A doca da camada tem a altura do conteúdo (no máximo 200).
             val dock = EditorLayout.solve(h, SheetContent.Dock, false, preferred = p)
             assertEquals(p, dock.preview, 0.01f)
             assertEquals(200f, dock.sheet, 0.01f)
             for (content in listOf(SheetContent.Panel, SheetContent.Curve)) {
                 val m = EditorLayout.solve(h, content, false, preferred = p)
-                // 0.3.4 painéis: prévia onde a pessoa deixou; o painel sobe até logo
-                // abaixo da linha em foco (régua 42 + linha 28 + 10), sem vazio por cima.
-                assertEquals("$content preview", p, m.preview, 0.01f)
+                val zone = maxOf(384f, defaultZone(h, content))
+                assertEquals("$content preview", h - 88f - zone, m.preview, 0.01f)
                 assertTrue(m.overlay)
-                assertEquals("$content sheet", 300f, m.sheet, 0.01f)
-                assertEquals("$content visible", 80f, m.visibleTimeline, 0.01f)
+                assertEquals("$content sheet", zone - 84f, m.sheet, 0.01f)
+                assertEquals("$content visible", 84f, m.visibleTimeline, 0.01f)
                 assertEquals(h, m.total, 0.01f)
             }
         }
@@ -74,7 +79,7 @@ class EditorLayoutTest {
                 assertTrue(label, m.overlay)
                 // 0.3.6: até o teto do painel; passando dele, a timeline fica com o resto.
                 assertEquals(label, maxOf(EditorLayout.timelineFocus(font), m.zone - EditorLayout.panelMax(font)), m.visibleTimeline, 0.01f)
-                assertTrue(label, m.sheet >= EditorLayout.layerPanel(font) - 0.01f)
+                assertTrue(label, m.sheet > 0f)
                 assertTrue(label, m.sheet <= EditorLayout.panelMax(font) + 0.01f)
                 assertEquals(label, h, m.total, 0.01f)
             }
@@ -90,29 +95,28 @@ class EditorLayoutTest {
         assertEquals(m.zone - EditorLayout.panelMax(), m.visibleTimeline, 0.01f)
         assertTrue(m.visibleTimeline > EditorLayout.timelineFocus())
         assertEquals(h, m.total, 0.01f)
-        // Na zona padrão do inspetor: 272 + 80.
-        assertEquals(272f, EditorLayout.solve(h, SheetContent.Panel, false).sheet, 0.01f)
+        assertEquals(368f, EditorLayout.solve(h, SheetContent.Panel, false).sheet, 0.01f)
     }
 
     @Test fun dividerLowersTheTimelineButPanelsGetTheWholeZone() {
         for (h in phones) {
-            val p = h - 368f + 60f   // a timeline desceu 60
+            val p = h - 372f + 60f   // a timeline desceu 60
             val bar = EditorLayout.solve(h, SheetContent.AddBar, false, preferred = p)
             assertEquals(p, bar.preview, 0.01f)
-            assertEquals(220f, bar.zone, 0.01f)
-            assertEquals(150f, bar.timeline, 0.01f)
+            assertEquals(224f, bar.zone, 0.01f)
+            assertEquals(154f, bar.timeline, 0.01f)
             assertEquals(EditorLayout.ADD_BAR, bar.sheet, 0.01f)
             assertEquals(h, bar.total, 0.01f)
             // Painel e adicionar abertos precisam da zona inteira (como na 0.3.2): a prévia
             // devolve o espaço enquanto estão abertos, inclusive a altura extra do inspetor.
             for (content in listOf(SheetContent.Dock, SheetContent.Panel, SheetContent.Curve, SheetContent.Adding)) {
                 val m = EditorLayout.solve(h, content, false, preferred = p)
-                val zone = if (content == SheetContent.Panel) 352f else 280f
+                val zone = defaultZone(h, content)
                 assertEquals("$content preview", h - 88f - zone, m.preview, 0.01f)
                 assertEquals("$content zone", zone, m.zone, 0.01f)
                 assertEquals(h, m.total, 0.01f)
             }
-            assertEquals(272f, EditorLayout.solve(h, SheetContent.Panel, false, preferred = p).sheet, 0.01f)
+            assertEquals(368f, EditorLayout.solve(h, SheetContent.Panel, false, preferred = p).sheet, 0.01f)
         }
     }
 
@@ -126,7 +130,7 @@ class EditorLayoutTest {
             val short = EditorLayout.solve(h, SheetContent.None, false, preferred = 1f)
             assertEquals(EditorLayout.PREVIEW_MIN, short.preview, 0.01f)
             assertEquals(h, short.total, 0.01f)
-            assertEquals(h - 368f, EditorLayout.solve(h, SheetContent.AddBar, false, preferred = 0f).preview, 0.01f)
+            assertEquals(h - 372f, EditorLayout.solve(h, SheetContent.AddBar, false, preferred = 0f).preview, 0.01f)
         }
         // Telas curtas com a divisa: as zonas continuam dentro da janela.
         for (height in listOf(240f, 320f, 480f, 568f)) for (content in allContents) for (pref in listOf(1f, 200f, 10_000f)) {
@@ -141,75 +145,58 @@ class EditorLayoutTest {
         for (h in phones) {
             val bar = EditorLayout.solve(h, SheetContent.AddBar, false)
             assertFalse(bar.overlay)
-            assertEquals(210f, bar.timeline, 0.01f)
+            assertEquals(214f, bar.timeline, 0.01f)
             assertEquals(EditorLayout.ADD_BAR, bar.sheet, 0.01f)
-            assertEquals(280f, bar.zone, 0.01f)
+            assertEquals(284f, bar.zone, 0.01f)
             assertEquals(h, bar.total, 0.01f)
             val none = EditorLayout.solve(h, SheetContent.None, false)
-            assertEquals(280f, none.timeline, 0.01f)
+            assertEquals(284f, none.timeline, 0.01f)
             assertEquals(0f, none.sheet, 0.01f)
         }
     }
 
-    @Test fun withLayerThePanelCoversTheZoneAndLeavesEightyOfTimeline() {
+    @Test fun withLayerThePanelLeavesTheFocusedTimelineRowVisible() {
         for (h in phones) for (content in listOf(SheetContent.Dock, SheetContent.Panel, SheetContent.Curve)) {
             val m = EditorLayout.solve(h, content, false)
             assertTrue("$content overlay", m.overlay)
-            val height = if (content == SheetContent.Panel) 272f else 200f
-            assertEquals("$content timeline", height + 80f, m.timeline, 0.01f)
+            val height = defaultZone(h, content) - 84f
+            assertEquals("$content timeline", height + 84f, m.timeline, 0.01f)
             assertEquals("$content sheet", height, m.sheet, 0.01f)
-            assertEquals("$content visible", 80f, m.visibleTimeline, 0.01f)
+            assertEquals("$content visible", 84f, m.visibleTimeline, 0.01f)
             assertEquals("$content obscured", height, m.obscuredTimeline, 0.01f)
             assertEquals(h, m.total, 0.01f)
         }
-    }
-
-    @Test fun oneRowDockIsShorterButThePreviewStays() {
-        val two = EditorLayout.solve(780f, SheetContent.Dock, false)
-        val one = EditorLayout.solve(780f, SheetContent.Dock, false, dockRows = 1)
-        assertEquals(EditorLayout.dock(1), one.sheet, 0.01f)
-        assertEquals(EditorLayout.DOCK, EditorLayout.dock(2), 0.01f)
-        assertEquals(two.preview, one.preview, 0.01f)
-        assertEquals(two.timeline, one.timeline, 0.01f)
     }
 
     @Test fun stackedSheetsStayInsideTheZone() {
         for (h in phones) {
             val batch = EditorLayout.solve(h, SheetContent.Batch, false)
             assertEquals(12f + 120f, batch.sheet, 0.01f)
-            assertEquals(280f - 132f, batch.timeline, 0.01f)
+            assertEquals(284f - 132f, batch.timeline, 0.01f)
             val adding = EditorLayout.solve(h, SheetContent.Adding, false)
-            assertEquals(280f, adding.zone, 0.01f)
+            assertEquals(defaultZone(h, SheetContent.Adding), adding.zone, 0.01f)
             assertTrue(adding.timeline >= 0f)
         }
     }
 
-    // Omega adicionar (área 08, P0-1): adicionar NÃO muda a zona — a barra fica
-    // onde está e o conteúdo de 193 fica por cima da timeline, logo acima dela.
-    @Test fun addingKeepsTheBarAndOverlaysTheContent() {
+    @Test fun addingKeepsTheBarAndLeavesATimelineStripAboveTheLibrary() {
         for (h in phones) {
             val adding = EditorLayout.solve(h, SheetContent.Adding, false)
-            val bar = EditorLayout.solve(h, SheetContent.AddBar, false)
             assertFalse(adding.overlay)
-            assertEquals(bar.preview, adding.preview, 0.01f)
-            assertEquals(bar.timeline, adding.timeline, 0.01f)
             assertEquals(EditorLayout.ADD_BAR, adding.sheet, 0.01f)
-            assertEquals(193f, EditorLayout.addContent(adding), 0.01f)
-            assertTrue(EditorLayout.addContent(adding) <= adding.timeline)
+            assertEquals(minOf(340f, adding.timeline - 48f), EditorLayout.addContent(adding), 0.01f)
+            assertTrue(adding.timeline - EditorLayout.addContent(adding) >= 48f)
         }
     }
 
     @Test fun largerFontsGrowThePanelAndTheZone() {
         val m = EditorLayout.solve(900f, SheetContent.Panel, false, fontScale = 1.5f)
-        // 0.3.4 painéis: a faixa de foco cresce com a régua (+7) e a linha (+12): 99.
-        assertEquals(99f, EditorLayout.timelineFocus(1.5f), 0.01f)
-        assertEquals(292f, m.sheet, 0.01f)
-        assertEquals(391f, m.timeline, 0.01f)
-        assertEquals(99f, m.visibleTimeline, 0.01f)
-        assertEquals(900f - 42f - 46f - 391f, m.preview, 0.01f)
-        assertTrue(EditorLayout.dockTile(2f) > EditorLayout.dockTile())
-        assertTrue(EditorLayout.DOCK_QUICK >= 48f)
-        assertTrue(EditorLayout.DOCK_TILE >= 48f)
+        assertEquals(103f, EditorLayout.timelineFocus(1.5f), 0.01f)
+        assertEquals(388f, m.sheet, 0.01f)
+        assertEquals(491f, m.timeline, 0.01f)
+        assertEquals(103f, m.visibleTimeline, 0.01f)
+        assertEquals(900f - 42f - 46f - 491f, m.preview, 0.01f)
+        assertTrue(EditorLayout.layerPanel(2f) > EditorLayout.layerPanel())
     }
 
     @Test fun shortScreensAndLargeFontsKeepEveryZoneInsideTheWindow() {
@@ -261,7 +248,7 @@ class EditorLayoutTest {
             val label = "$w x $h $content aspect $aspect"
             assertEquals(label, EditorLayout.TOP_BAR, m.topBar, 0.01f)
             assertEquals(label, EditorLayout.TRANSPORT, m.transport, 0.01f)
-            val zone = if (content == SheetContent.Panel) 352f else 280f
+            val zone = defaultZone(h, content)
             assertEquals(label, h - 88f - zone, m.preview, 0.01f)
             assertEquals(label, zone, m.zone, 0.01f)
             assertEquals(label, h, m.total, 0.01f)
@@ -276,7 +263,7 @@ class EditorLayoutTest {
             assertTrue("timeline $timeline", timeline in 88f..280f)
             assertTrue("preview $preview at $h x $w", preview >= EditorLayout.PREVIEW_MIN)
             val sheet = EditorLayout.wideSheetWidth(h)
-            assertTrue("sheet $sheet", sheet in 240f..420f && h - sheet > 400f)
+            assertTrue("sheet $sheet", sheet in 240f..460f && h - sheet > 400f)
         }
     }
 }

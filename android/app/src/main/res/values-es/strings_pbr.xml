@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pbr_title">Texturas PBR</string>
+    <string name="pbr_plane">Plano 3D</string>
+    <string name="pbr_surface">Superficie</string>
+    <string name="pbr_base">Base</string>
+    <string name="pbr_overlay">Superposición</string>
+    <string name="pbr_blend">Mezcla</string>
+    <string name="pbr_base_color">Color base</string>
+    <string name="pbr_normal">Normales</string>
+    <string name="pbr_roughness">Rugosidad</string>
+    <string name="pbr_metallic">Metálico</string>
+    <string name="pbr_ao">Oclusión ambiental</string>
+    <string name="pbr_height">Altura</string>
+    <string name="pbr_curvature">Curvatura</string>
+    <string name="pbr_paint">Pintar máscara</string>
+    <string name="pbr_paint_help">Pinta de blanco donde quieras que aparezca la segunda textura.</string>
+    <string name="pbr_erase">Borrar</string>
+    <string name="pbr_use_mask">Usar máscara</string>
+    <string name="pbr_uniform">Uniforme</string>
+    <string name="pbr_mask">Máscara</string>
+    <string name="pbr_noise">Ruido</string>
+    <string name="pbr_mode">Modo de mezcla</string>
+    <string name="pbr_strength">Intensidad</string>
+    <string name="pbr_threshold">Umbral</string>
+    <string name="pbr_softness">Suavidad</string>
+    <string name="pbr_noise_scale">Escala del ruido</string>
+    <string name="pbr_repeat">Repetición de textura</string>
+    <string name="pbr_resolution">Resolución máxima de los mapas</string>
+    <string name="pbr_normal_flip">Invertir Y del mapa de normales</string>
+    <string name="pbr_replace">Cambiar</string>
+    <string name="pbr_choose">Elegir</string>
+    <string name="pbr_remove">Quitar</string>
+    <string name="pbr_apply">Aplicar material</string>
+    <string name="pbr_applying">Preparando material…</string>
+    <string name="pbr_map_error">No se pudo leer uno de los mapas. Revisa las imágenes y la máscara seleccionadas.</string>
+    <string name="pbr_memory_error">No hay suficiente memoria para preparar los mapas. Prueba con 1K.</string>
+    <string name="pbr_apply_error">No se pudo aplicar el material.</string>
+</resources>

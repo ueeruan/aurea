@@ -96,9 +96,11 @@ Status add_path(Package& package, PathIndex& index, std::string& path, const Pat
     auto absolute = std::filesystem::absolute(std::filesystem::u8path(real), ec).lexically_normal();
     if (ec) return Errc::IoError;
     path = utf8(absolute);
-    if (path.size() > kMaxPathBytes) return Errc::BudgetExceeded;
+    if (path.size() > kMaxPathBytes)
+        return Status{Errc::OutOfRange, "caminho da midia excede o limite do snapshot de exportacao"};
     if (index.files.insert(path).second) {
-        if (package.dependencies.size() >= kMaxDependencies) return Errc::BudgetExceeded;
+        if (package.dependencies.size() >= kMaxDependencies)
+            return Status{Errc::OutOfRange, "numero de fontes excede o limite do snapshot de exportacao"};
         package.dependencies.push_back({path, 0, 0});
     }
     return OkStatus;
@@ -290,7 +292,8 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
     try {
         Package candidate; candidate.settings = settings; candidate.composition = composition;
         SaveOptions save; save.writeThumbnail = false;
-        if (initial.size() > kMaxProjectBytes) return Errc::BudgetExceeded;
+        if (initial.size() > kMaxProjectBytes)
+            return Status{Errc::OutOfRange, "projeto excede o tamanho limite do snapshot de exportacao"};
         std::unique_ptr<Project> copy;
         if (const Status s = clone(initial, copy); !s.ok()) return s;
         initial.clear(); initial.shrink_to_fit();
@@ -359,7 +362,7 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
                 if (status.ok()) status = trackPath(text.texturePath);
                 asset.sourcePath = scene3d::encode_text3d(text);
             } else if (scene3d::decode_shape3d(asset.sourcePath, shape)) {
-                for (auto& part : shape.parts) { status = trackPath(part.image); if (!status.ok()) break; }
+                scene3d::visit_shape3d_images(shape, [&](std::string& path) { if (status.ok()) status = trackPath(path); });
                 asset.sourcePath = scene3d::encode_shape3d(shape);
             } else if (scene3d::decode_image3d(asset.sourcePath, image3d)) {
                 status = trackPath(image3d.imagePath);
@@ -388,7 +391,8 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
         });
         if (!status.ok()) return status;
         if (const Status s = ProjectSerializer::encode(*copy, save, candidate.projectBytes); !s.ok()) return s;
-        if (candidate.projectBytes.size() > kMaxProjectBytes) return Errc::BudgetExceeded;
+        if (candidate.projectBytes.size() > kMaxProjectBytes)
+            return Status{Errc::OutOfRange, "projeto preparado excede o tamanho limite do snapshot de exportacao"};
         frozen = std::move(copy); package = std::move(candidate);
         return OkStatus;
     } catch (const std::bad_alloc&) { return Errc::OutOfMemory; }
@@ -438,11 +442,13 @@ Status write(const std::string& path, const Package& package) noexcept {
         for (const auto& d : package.dependencies) {
             if (d.path.size() > kMaxPathBytes) return Errc::InvalidArgument;
             payload.string(d.path); payload.u64v(d.bytes); payload.u64v(d.contentHash);
-            if (payload.bytes.size() > (4ull << 20)) return Errc::BudgetExceeded;
+            if (payload.bytes.size() > (4ull << 20))
+                return Status{Errc::OutOfRange, "indice de fontes excede o tamanho limite do pacote de recuperacao"};
         }
         payload.u64v(package.projectBytes.size());
         payload.bytes.insert(payload.bytes.end(), package.projectBytes.begin(), package.projectBytes.end());
-        if (payload.bytes.size() + 24 > kMaxPackageBytes) return Errc::BudgetExceeded;
+        if (payload.bytes.size() + 24 > kMaxPackageBytes)
+            return Status{Errc::OutOfRange, "pacote de recuperacao excede o tamanho limite"};
         Writer file; file.bytes.reserve(payload.bytes.size() + 24);
         file.u32v(kMagic); file.u32v(kVersion); file.u64v(payload.bytes.size()); file.u64v(hash_bytes(payload.bytes.data(), payload.bytes.size()));
         file.bytes.insert(file.bytes.end(), payload.bytes.begin(), payload.bytes.end());

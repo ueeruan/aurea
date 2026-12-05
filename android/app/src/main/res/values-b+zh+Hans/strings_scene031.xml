@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene031_light_neutral">中立</string>
+    <string name="scene031_light_hdr">HDR 图像...</string>
+    <string name="scene031_light_hdr_hint">再次点击以更改图像</string>
+    <string name="scene031_floor_off">没有楼层</string>
+    <string name="scene031_floor_visible">可见的地板</string>
+    <string name="scene031_floor_shadow">仅阴影</string>
+    <string name="scene031_tonemap_neutral">PBR 中立</string>
+    <string name="scene031_tonemap_agx">阿格申岛</string>
+    <string name="scene031_tonemap_agx_punchy">AgX 拳击</string>
+    <string name="scene031_tonemap_agx_golden">阿格克斯黄金</string>
+    <string name="scene031_tonemap_uchimura">内村</string>
+    <string name="scene031_tonemap_aces">ACES 国家</string>
+    <string name="scene031_bloom_threshold">闪烁阈值</string>
+</resources>

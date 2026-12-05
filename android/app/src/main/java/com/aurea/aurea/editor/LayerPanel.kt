@@ -85,6 +85,7 @@ import com.aurea.aurea.ui.ds.DialogAction
 import com.aurea.aurea.ui.ds.DialogRole
 import com.aurea.aurea.ui.i18n.AppText
 import com.aurea.aurea.ui.i18n.KeepLtr
+import com.aurea.aurea.ui.platform.PlatformFeatures
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
@@ -142,6 +143,7 @@ internal enum class LayerSlot(val tag: String) {
     Mask("mask"),
     /** 1.1.1: Motion Sculpt — arrastar a camada grava a animação de posição. */
     MotionSculpt("motionSculpt"),
+    CameraSculpt("cameraSculpt"),
 }
 
 /** O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência). */
@@ -227,7 +229,10 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
         // Áudio: os efeitos de áudio na largura toda e altos (colapso "c").
         LayerType.Audio -> LayerPanelSpec(listOf(null, null, null), listOf(LayerSlot.Effects), null, true, false, SpeedRoute.Panel)
         LayerType.Camera -> LayerPanelSpec(
-            listOf(null, null, null), listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, null),
+            listOf(null, null, null), buildList {
+                add(LayerSlot.MoveTransform); add(LayerSlot.Edit); add(LayerSlot.Presets)
+                if (PlatformFeatures.desktopAe) add(LayerSlot.CameraSculpt)
+            },
             LayerEdit.Camera, true, false, SpeedRoute.Constant,
         )
         LayerType.Light -> LayerPanelSpec(
@@ -283,7 +288,7 @@ private fun panelLayerOf(store: EditorStore, layerId: Long): PanelLayer? {
     }
 }
 
-/** Altura do conteúdo do painel: 200 dp em 1× (cresce com a fonte, como a zona). */
+/** Altura do conteúdo do painel em escala padrão. */
 private const val PANEL_BASE = 200f
 
 @Composable
@@ -359,8 +364,6 @@ internal fun LayerPanel(store: EditorStore, ui: EditorUi, layerId: Long) {
             if (spec.tallRow3) {
                 GridRow(store, ui, l, spec, spec.row3, height = (120f * k).dp, tall = true)
             } else {
-                // 0.4.1: só as ferramentas que a camada tem, em fileiras cheias (antes as
-                // vagas vazias deixavam buracos — camada de ajuste, imagem, Aurora).
                 val packed = packedToolRows((spec.row2 + spec.row3).filterNotNull())
                 packed.forEachIndexed { i, row ->
                     if (i > 0) Spacer(Modifier.height((6f * k).dp))
@@ -560,11 +563,10 @@ private inline fun timeEdit(store: EditorStore, @Suppress("UNUSED_PARAMETER") l:
 // Fileiras 2 e 3: a grade de 57 dp
 // =============================================================================
 
-/** 0.4.1: as ferramentas em 1 ou 2 fileiras sem buraco (≤ 4: uma; 5: 2 + 3; 6: 3 + 3; 7: 3 + 4; 8+: 4 + resto). */
+/** Agrupa as ferramentas disponíveis em até duas fileiras, na ordem do painel. */
 internal fun <T> packedToolRows(items: List<T>): List<List<T>> = when {
     items.size <= 4 -> listOf(items)
     items.size == 5 -> listOf(items.take(2), items.drop(2))
-    // Bug #9b: com a Máscara, forma e texto têm 8 — duas fileiras de 4 (não 3 + 5).
     items.size >= 8 -> listOf(items.take(4), items.drop(4))
     else -> listOf(items.take(3), items.drop(3))
 }
@@ -584,7 +586,8 @@ private fun GridRow(
             if (slot == null) {
                 Spacer(Modifier.weight(1f))
             } else {
-                GridButton(slot, spec.edit, tall, Modifier.weight(1f).fillMaxHeight()) {
+                val enabled = slot != LayerSlot.CameraSculpt || (!l.locked && store.groupInnerSelection == null)
+                GridButton(slot, spec.edit, tall, Modifier.weight(1f).fillMaxHeight(), enabled) {
                     onSlot(store, ui, l, slot, spec.edit)
                 }
             }
@@ -593,11 +596,14 @@ private fun GridRow(
 }
 
 @Composable
-private fun GridButton(slot: LayerSlot, edit: LayerEdit?, tall: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun GridButton(
+    slot: LayerSlot, edit: LayerEdit?, tall: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit,
+) {
     val glyph = slotGlyph(slot, edit)
     val label = stringResource(slotLabel(slot, edit))
     PanelPress(
         modifier.padding(horizontal = 2.dp).testTag("layer.panel.${slot.tag}").semantics { contentDescription = label },
+        enabled = enabled,
         radius = 6.dp,
         haptic = true,
         onClick = onClick,
@@ -607,13 +613,8 @@ private fun GridButton(slot: LayerSlot, edit: LayerEdit?, tall: Boolean, modifie
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            if (slot == LayerSlot.MoveTransform) {
-                CupertinoIcon(CupertinoGlyph.Move, 24.dp, AureaColors.Text)
-            } else {
-                CupertinoIcon(glyph, 24.dp, AureaColors.Text)
-            }
+            CupertinoIcon(glyph, 24.dp, AureaColors.Text)
             Spacer(Modifier.height(4.dp))
-            // 7 a 11,5 sp com redução automática (`panelbutton_autotext_*`).
             BasicText(
                 label,
                 maxLines = 2,
@@ -635,7 +636,7 @@ private fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.Effects -> CupertinoGlyph.Sparkles
     LayerSlot.CutTransition -> CupertinoGlyph.ArrowLeftRightSquare
     LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
-    LayerSlot.MotionSculpt -> CupertinoGlyph.Scribble
+    LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
 }
 
 @StringRes
@@ -650,6 +651,7 @@ private fun slotLabel(slot: LayerSlot, edit: LayerEdit?): Int = when (slot) {
     LayerSlot.CutTransition -> R.string.cut_library_edit_transition
     LayerSlot.Mask -> R.string.sh_dock_mask
     LayerSlot.MotionSculpt -> R.string.sculpt_title
+    LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
 }
 
 /**
@@ -696,7 +698,7 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         LayerSlot.CutTransition -> ui.editingCutTransition = l.id
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         LayerSlot.Mask -> openPanel(store, ui, EditorPanel.Mask)
-        LayerSlot.MotionSculpt -> openPanel(store, ui, EditorPanel.MotionSculpt)
+        LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> openPanel(store, ui, EditorPanel.MotionSculpt)
     }
 }
 

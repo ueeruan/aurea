@@ -210,8 +210,10 @@ namespace {
 /// janela e média gaussiana por cima. Continua satisfazendo cada quadro e muda
 /// devagar — aplicada quadro a quadro, a exigência (que vem do próprio tremor)
 /// devolvia o tremor à imagem.
-std::vector<f64> envelope(const std::vector<f64>& v,const std::vector<u8>& ok,int radius,f64 sigma,bool upper) {
+std::vector<f64> envelope(const std::vector<f64>& v,const std::vector<u8>& ok,
+                          const std::vector<f64>& weights,bool upper) {
     const int n=static_cast<int>(v.size());
+    const int radius=static_cast<int>(weights.size())-1;
     std::vector<f64> extreme(v),out(v);
     for(int i=0;i<n;++i) {
         if(!ok[i])continue;
@@ -223,7 +225,7 @@ std::vector<f64> envelope(const std::vector<f64>& v,const std::vector<u8>& ok,in
         f64 sum=0,total=0;
         for(int j=std::max(0,i-radius);j<=std::min(n-1,i+radius);++j) {
             if(!ok[j])continue;
-            const f64 w=std::exp(-static_cast<f64>((j-i)*(j-i))/(2*sigma*sigma));sum+=w*extreme[j];total+=w;
+            const f64 w=weights[std::abs(j-i)];sum+=w*extreme[j];total+=w;
         }
         out[i]=total>0?sum/total:extreme[i];
     }
@@ -235,6 +237,9 @@ std::vector<StabilizedFrame> stabilize_path(const std::vector<MotionFrame>& path
     if(path.empty()||!width||!height||!std::isfinite(fps)||fps<=0)return {};
     const int radius=std::clamp(static_cast<int>(std::ceil(std::clamp(opt.smoothSeconds,0.02f,3.f)*fps)),1,360);
     const f64 sigma=std::max(1.0,radius/2.0),maxScale=std::clamp(opt.maxScale,1.f,1.5f);
+    std::vector<f64> weights(radius+1);
+    for (int distance=0;distance<=radius;++distance)
+        weights[distance]=std::exp(-static_cast<f64>(distance*distance)/(2*sigma*sigma));
     const usize n=path.size();
     std::vector<StabilizedFrame> out(n);
     // 1. Caminho suave (gaussiana sobre os quadros medidos) e o inverso do medido.
@@ -245,7 +250,7 @@ std::vector<StabilizedFrame> stabilize_path(const std::vector<MotionFrame>& path
         smooth[i].m.fill(0);f64 total=0;
         for(int j=std::max(0,static_cast<int>(i)-radius);j<=std::min(static_cast<int>(n)-1,static_cast<int>(i)+radius);++j) {
             if(!path[j].valid)continue;
-            const f64 delta=j-static_cast<f64>(i),weight=std::exp(-delta*delta/(2*sigma*sigma));
+            const f64 weight=weights[std::abs(j-static_cast<int>(i))];
             for(int k=0;k<9;++k)smooth[i].m[k]+=weight*path[j].path.m[k];total+=weight;
         }
         if(total<=0)continue;
@@ -276,8 +281,8 @@ std::vector<StabilizedFrame> stabilize_path(const std::vector<MotionFrame>& path
                 beta[i]=lo;
             }
         }
-        if(opt.lock)alpha=envelope(alpha,ok,radius,sigma,true);
-        beta=envelope(beta,ok,radius,sigma,false);
+        if(opt.lock)alpha=envelope(alpha,ok,weights,true);
+        beta=envelope(beta,ok,weights,false);
     }
     // 3. Correção final e o zoom que esconde as bordas.
     for(usize i=0;i<n;++i) {

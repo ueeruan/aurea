@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.unit.Density
 import com.aurea.aurea.engine.KeyframeRow
 import com.aurea.aurea.state.EditorStore
+import com.aurea.aurea.ui.theme.LayerType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -153,25 +154,39 @@ internal class TimelineController(
     // =========================================================================
     // Linhas visíveis (no compacto, só a camada escolhida — A.01 `singleLayerId`)
     // =========================================================================
+    private val compactRow = derivedStateOf { findCompactRow(rows.value) }
+
     fun rowCount(list: List<RowModel>): Int =
-        if (!state.compact) list.size else if (compactRow(list) != null) 1 else 0
+        if (!state.compact) list.size else if (compactRow.value != null) 1 else 0
 
     fun rowAt(list: List<RowModel>, i: Int): RowModel? =
-        if (!state.compact) list.getOrNull(i) else compactRow(list)
+        if (!state.compact) list.getOrNull(i) else compactRow.value
 
     fun rowHeight(row: RowModel): Float = timelineRowHeight(row, metrics.row, metrics.density)
     private var geometryRows: List<RowModel>? = null
     private var geometryMetrics: TimelineMetrics? = null
     private var rowOffsets = FloatArray(1)
+    private var mainCameraRowIndex = -1
     private fun offsets(): FloatArray {
         val current = rows.value
         if (geometryRows !== current || geometryMetrics !== metrics) {
             geometryRows = current
             geometryMetrics = metrics
             rowOffsets = FloatArray(current.size + 1)
-            for (i in current.indices) rowOffsets[i + 1] = rowOffsets[i] + rowHeight(current[i])
+            mainCameraRowIndex = -1
+            for (i in current.indices) {
+                val row = current[i]
+                rowOffsets[i + 1] = rowOffsets[i] + rowHeight(row)
+                if (mainCameraRowIndex < 0 && row.track == null && !row.inner && row.type == LayerType.Camera && row.visible) {
+                    mainCameraRowIndex = i
+                }
+            }
         }
         return rowOffsets
+    }
+    fun mainCameraRow(): Int {
+        offsets()
+        return mainCameraRowIndex
     }
     fun rowTop(index: Int): Float = if (state.compact) 0f else offsets().let { it[index.coerceIn(0, it.lastIndex)] }
     fun rowIndexAt(y: Float): Int = if (state.compact) {
@@ -187,7 +202,7 @@ internal class TimelineController(
      * dois pedaços continuam à vista (só o trecho escolhido fazia a metade
      * nova sumir, e o corte parecia não ter funcionado).
      */
-    private fun compactRow(list: List<RowModel>): RowModel? {
+    private fun findCompactRow(list: List<RowModel>): RowModel? {
         val p = primaryId.value
         // Omega (P0-1/P1-7): o foco mostra SÓ a linha da camada escolhida.
         if (omega) {
@@ -378,18 +393,22 @@ internal class TimelineController(
         val m = metrics
         val x0 = xOf(s.start)
         val x1 = xOf(s.end)
+        val adjustmentKeys = adjustmentSummary(s) && store.canSelectAdjustmentTimelineKeys(s.id)
         return RowHit.hit(
             m, x, y, state.width.toFloat(), x0, x1, handlesOn(s), state.compact && isRowSelected(s),
             keysEnabled = !s.inner && !multi() && KeyframeVisibility.visible(store.showAllKeyframes, s.track != null, isSelected(s.id)) &&
                 KeyframeVisibility.editable(isSelected(s.id), store.keySelectMode, s.track != null),
             instants = s.instants,
             view = view(), pxPerFrame = pxPerFrame(), centerX = centerX(), out = hitOut,
-            canEditKey = { index -> s.keysAt[index].any { canEditKey(s, it) } },
+            canEditKey = { index -> adjustmentKeys || s.keysAt[index].any { canEditKey(s, it) } },
         )
     }
 
     private fun canEditKey(row: RowModel, key: KeyframeRow): Boolean =
         store.canEditTimelineKeyframe(row.id, key.property, key.effectIndex)
+
+    private fun adjustmentSummary(row: RowModel): Boolean =
+        row.track == null && !row.inner && store.isSelectedTimelineAdjustment(row.id)
 
     /** Alças de aparar: só no trecho que é a ÚNICA escolha (Omega: só no foco, P1-7). */
     private fun handlesOn(s: RowModel) = if (s.inner) {
@@ -879,8 +898,9 @@ internal class TimelineController(
             HitKind.BODY, HitKind.TRIM_START, HitKind.TRIM_END -> if (r != null) {
                 // Escolhendo keyframes, o corpo da camada da seleção não abre
                 // painel nem doca (fecharia as trilhas abertas no meio da escolha).
-                if (store.keySelectMode && store.keySelection?.layer == r.id) return
-                if (r.track != null) onTrackTap(r.id, r.track.property, r.track.effect, r.track.param) else selectTap(r)
+                if ((store.keySelectMode && store.keySelection?.layer == r.id) || adjustmentSummary(r)) return
+                if (r.track != null) onTrackTap(r.id, r.track.property, r.track.effect, r.track.param)
+                else selectTap(r)
             }
             // Só a Omega acerta o tempo atual (omegaTap).
             HitKind.CURRENT_TIME -> {}
@@ -946,7 +966,14 @@ internal class TimelineController(
      */
     private fun keyframeTap(r: RowModel, index: Int) {
         if (index !in r.instants.indices) return
-        val group = r.keysAt[index].filter { canEditKey(r, it) }
+        val diamond = r.keysAt[index]
+        val group = diamond.filter { canEditKey(r, it) }
+        if (group.size < diamond.size && adjustmentSummary(r) && store.canSelectAdjustmentTimelineKeys(r.id)) {
+            tick()
+            pauseIfPlaying()
+            store.tapAdjustmentTimelineKeys(r.id, diamond)
+            return
+        }
         if (group.isEmpty()) return
         tick()
         pauseIfPlaying()
@@ -1166,6 +1193,7 @@ internal class TimelineController(
             lastBodyTap = r.id
             lastBodyTapAt = now
         }
+        if (r != null && hit.kind == HitKind.BODY && adjustmentSummary(r)) return
         if (compact) {
             // Referência: no foco o toque curto sai dele (exceto logo depois do olho).
             if (System.currentTimeMillis() - eyeToggledAt < EYE_GRACE_MS) return
@@ -1269,6 +1297,7 @@ internal class TimelineController(
         when {
             // Timeline do AE: as alças da área de trabalho na régua.
             workHandle != 0 -> workAreaDrag(down, workHandle)
+            boxStarts(hit) -> boxSelect(down)
             // 0.5.3: alça da camada de dentro escolhida (grupo aberto na timeline).
             r != null && r.inner && horizontal && (hit.kind == HitKind.TRIM_START || hit.kind == HitKind.TRIM_END) ->
                 innerTrimDrag(r, hit.kind == HitKind.TRIM_START, down)
@@ -1278,9 +1307,8 @@ internal class TimelineController(
             r != null && store.layerSelectMode && hit.kind == HitKind.HEADER && r.track == null && !state.compact && !horizontal ->
                 sweepSelect(down.id, slopAt, r)
             // No foco da camada e nas trilhas, o losango anda sem toque longo.
-            r != null && (state.compact || r.track != null) && hit.kind == HitKind.KEYFRAME &&
+            r != null && hit.kind == HitKind.KEYFRAME && (state.compact || r.track != null || store.keySelectMode || adjustmentSummary(r)) &&
                 Press.timeEdit(d.x, d.y) -> keyframeDrag(r, hit.keyIndex, down)
-            boxStarts(hit) -> boxSelect(down)
             horizontal -> scrub(down.id, slopAt, tracker)
             !state.compact -> scroll(down.id, slopAt, tracker)
             else -> consumeUntilUp()
@@ -1324,7 +1352,7 @@ internal class TimelineController(
     /** O toque longo da Omega começa uma linha a reordenar? (fundo da linha ou alça ≡, na visão geral). */
     private fun omegaReorders(hit: Hit, p: Offset): Boolean {
         val lane = hit.lane ?: return false
-        if (state.compact || lane.track != null || multiActive()) return false
+        if (state.compact || lane.track != null || multiActive() || store.keySelectMode || hit.kind == HitKind.KEYFRAME) return false
         return hit.kind == HitKind.NONE || p.x >= state.width - metrics.omegaGripZone
     }
 
@@ -1346,6 +1374,7 @@ internal class TimelineController(
         }
         val lane = hit.lane
         if (lane != null && omegaReorders(hit, down.position)) return reorderDrag(lane, hit.rowIndex, down, grabbed = null)
+        if (store.keySelectMode && hit.kind != HitKind.KEYFRAME) return awaitSlop(hit, down, tracker)
         val r = hit.row ?: return awaitSlop(hit, down, tracker)
         // 0.5.3: linha de dentro de um grupo aberto — aparar pelas alças, mover pelo corpo.
         if (r.inner && !compact) {
@@ -1443,6 +1472,7 @@ internal class TimelineController(
     ) {
         val r = hit.row
         val kind = hit.kind
+        if (store.keySelectMode && kind != HitKind.KEYFRAME) return awaitSlop(hit, down, tracker)
         if ((r?.track != null && kind != HitKind.KEYFRAME) || r == null || kind == HitKind.NONE || kind == HitKind.RULER || kind == HitKind.HEADER_EYE) {
             // Sem ação de toque longo aqui: o gesto segue como arrasto (scrub/rolagem).
             return awaitSlop(hit, down, tracker)
@@ -1527,6 +1557,7 @@ internal class TimelineController(
         val edit = Press.timeEdit(d.x, d.y)
         val r = hit.row
         when {
+            boxStarts(hit) -> boxSelect(down)
             // Escolhendo várias camadas: arrastar na vertical pela coluna das
             // pílulas soma cada camada por onde o dedo passa (sem rolar).
             r != null && store.layerSelectMode && hit.kind == HitKind.HEADER && r.track == null && !state.compact && !horizontal ->
@@ -1542,9 +1573,6 @@ internal class TimelineController(
                 if (!isSelected(r.id)) store.select(r.id, additive = multiActive(), openOptions = false)
                 moveDrag(rowById(r.id) ?: r, down)
             }
-            // Modo "Selecionar": arrastar no VAZIO (ou no fundo de uma trilha) desenha
-            // o retângulo e escolhe os losangos dentro; fora do modo, rola/scrub.
-            boxStarts(hit) -> boxSelect(down)
             horizontal -> scrub(down.id, slopAt, tracker)
             !state.compact -> scroll(down.id, slopAt, tracker)
             else -> compactStep(down.id, slopAt)
@@ -1981,8 +2009,7 @@ internal class TimelineController(
     /** Move the visible diamond's keys atomically, including linked scale axes. */
     private suspend fun AwaitPointerEventScope.keyframeDrag(r: RowModel, index: Int, down: PointerInputChange) {
         if (index !in r.instants.indices) return consumeUntilUp()
-        val group = r.keysForDrag(index).filter { canEditKey(r, it) }
-        if (group.isEmpty()) return consumeUntilUp()
+        val diamond = r.keysForDrag(index)
         if (r.locked) {
             light()
             store.showToast(AppText.get(store.getApplication<Application>(), R.string.edt_layer_locked_move_key))
@@ -1990,10 +2017,23 @@ internal class TimelineController(
         }
         // Losango ESCOLHIDO (lote de 2+ ou modo de escolha): a seleção inteira anda junta.
         val sel = store.keySelection
+        val adjustmentBatch = r.id.takeIf { adjustmentSummary(r) && store.canSelectAdjustmentTimelineKeys(it) }
+        if (adjustmentBatch != null && sel != null && sel.on(r.id).size >= 2 && sel.containsAnyOn(r.id, diamond)) {
+            return selectionDrag(r, index, down, adjustmentBatch)
+        }
+        val group = diamond.filter { canEditKey(r, it) }
+        if (adjustmentBatch != null && group.size < diamond.size) {
+            // Resolve the diamond even before it belongs to a batch. Dragging it
+            // must never fall through to the adjustment clip or its trim handles.
+            if (!store.keySelectMode) store.tapAdjustmentTimelineKeys(r.id, diamond)
+            return consumeUntilUp()
+        }
+        if (group.isEmpty()) return consumeUntilUp()
         // Vale em qualquer camada da seleção (ela pode abranger várias).
         if (sel != null && (sel.size >= 2 || store.keySelectMode) && sel.containsAnyOn(r.id, group)) {
             return selectionDrag(r, index, down)
         }
+        if (store.keySelectMode) return consumeUntilUp()
         light()
         pauseIfPlaying()
         if (!(selectionSize() == 1 && isSelected(r.id))) store.select(r.id, openOptions = false)
@@ -2043,8 +2083,8 @@ internal class TimelineController(
      * aceito; colisão com keyframe não escolhido é recusada pelo motor e aí a
      * seleção fica onde estava (o próximo movimento tenta de novo).
      */
-    private suspend fun AwaitPointerEventScope.selectionDrag(r: RowModel, index: Int, down: PointerInputChange) {
-        val sel = store.prepareTimelineKeyDrag() ?: return consumeUntilUp()
+    private suspend fun AwaitPointerEventScope.selectionDrag(r: RowModel, index: Int, down: PointerInputChange, adjustmentBatch: Long? = null) {
+        val sel = store.prepareTimelineKeyDrag(adjustmentBatch) ?: return consumeUntilUp()
         if (sel.isEmpty()) return consumeUntilUp()
         light()
         pauseIfPlaying()
@@ -2066,7 +2106,7 @@ internal class TimelineController(
             val want = (t - grabbed).coerceIn(lo, hi)
             if (want != applied) {
                 openUndo("mover keyframes")
-                if (store.shiftTimelineKeys(want - applied)) {
+                if (store.shiftTimelineKeys(want - applied, adjustmentBatch)) {
                     applied = want
                     state.dragKeyFrame = grabbed + applied
                     frameTick()
@@ -2080,7 +2120,7 @@ internal class TimelineController(
     // --- Seleção por retângulo ---------------------------------------------------------------
     private fun boxStarts(hit: Hit): Boolean =
         store.keySelectMode && store.keySelection != null && !state.compact &&
-            (hit.kind == HitKind.NONE || (hit.kind == HitKind.BODY && hit.row?.track != null))
+            (hit.kind == HitKind.NONE || hit.kind == HitKind.BODY && hit.row?.let { it.track != null || adjustmentSummary(it) } == true)
 
     /**
      * Retângulo de seleção dos losangos (modo "Selecionar", veio do app antigo):
@@ -2092,6 +2132,7 @@ internal class TimelineController(
         val base = store.keySelection ?: return consumeUntilUp()
         pauseIfPlaying()
         val m = metrics
+        val adjustmentLayer = base.layer.takeIf(store::canSelectAdjustmentTimelineKeys)
         val f0 = frameAt(down.position.x)
         val y0 = down.position.y - m.rowsTop + clampedScroll(rowCount(rows.value))
         state.boxFrame0 = f0
@@ -2108,11 +2149,11 @@ internal class TimelineController(
                 state.boxY1 = y1
                 val picked = BoxSelect.pick(
                     list, offsets(),
-                    keyCy = { r -> if (r.track != null) rowHeight(r) / 2f else m.diamondCyNormal },
+                    keyCy = { r -> if (r.track != null) rowHeight(r) / 2f else m.barTop + m.diamondCyNormal },
                     frameLo = f0, frameHi = f1, yLo = y0, yHi = y1,
                     keysVisible = { s -> KeyframeVisibility.visible(store.showAllKeyframes, s.track != null, isSelected(s.id)) },
                 )
-                store.boxSelectTimelineKeys(base.plusAll(picked))
+                store.boxSelectTimelineKeys(base.plusAll(picked), adjustmentLayer)
             }
         } finally {
             state.boxActive = false

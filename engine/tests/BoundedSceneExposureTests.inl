@@ -197,13 +197,16 @@ AUREA_TEST(MotionBlur, UnsupportedBoundedExposureReportsTheExactFrameBudgetFailu
     FrameSnapshot snapshot; f.prepare(snapshot, true, true);
     // Sem lotes (grupo aninhado): a admissão por amostra de sempre — as que
     // cabem, com a redução avisada (0.3.2), nunca o quadro incompleto.
-    AUREA_CHECK(f.renderer.take_incomplete());
-    AUREA_CHECK(f.renderer.take_memory_short());
-    AUREA_CHECK_EQ(f.renderer.take_reductions(), 0u);
+    // 1.1.4 (P0-1): antes o quadro virava BudgetExceeded e o export falhava
+    // em todo degrau (o orçamento de 32 MiB não muda entre tentativas).
+    AUREA_CHECK(!f.renderer.take_incomplete());
+    AUREA_CHECK(!f.renderer.take_memory_short());
+    AUREA_CHECK_EQ(f.renderer.take_reductions() & Renderer::kReducedMotionBlur, Renderer::kReducedMotionBlur);
     AUREA_CHECK(snapshot.sceneExposureBatches.empty());
     AUREA_CHECK_EQ(snapshot.nested.size(), 1u);
     if (!snapshot.nested.empty()) {
         AUREA_CHECK(snapshot.nested[0]->sceneExposureBatches.empty());
+        AUREA_CHECK(snapshot.nested[0]->scenes[0].blurFrames.size() >= 2);
         AUREA_CHECK(snapshot.nested[0]->scenes[0].blurFrames.size() <= 5);
     }
     MorphExposureFixture mixed(100000);
@@ -212,10 +215,53 @@ AUREA_TEST(MotionBlur, UnsupportedBoundedExposureReportsTheExactFrameBudgetFailu
     mixed.comp->layer(id)->shape.bounds = Rect{0, 0, 20, 20};
     mixed.comp->layer(id)->transform.position = Vec3{160, 90, 0};
     mixed.prepare(snapshot, true, true);
-    AUREA_CHECK(mixed.renderer.take_incomplete());
-    AUREA_CHECK(mixed.renderer.take_memory_short());
-    AUREA_CHECK_EQ(mixed.renderer.take_reductions(), 0u);
+    AUREA_CHECK(!mixed.renderer.take_incomplete());
+    AUREA_CHECK(!mixed.renderer.take_memory_short());
+    AUREA_CHECK_EQ(mixed.renderer.take_reductions() & Renderer::kReducedMotionBlur, Renderer::kReducedMotionBlur);
     AUREA_CHECK(snapshot.sceneExposureBatches.empty());
+    AUREA_CHECK(!snapshot.scenes.empty());
+    if (!snapshot.scenes.empty()) {
+        AUREA_CHECK(snapshot.scenes[0].blurFrames.size() >= 2);
+        AUREA_CHECK(snapshot.scenes[0].blurFrames.size() < 16);
+    }
+}
+
+// 1.1.4: teto do grupo 3D no export (celular: 32 amostras, 1 px) e o teto de
+// uma NOVA tentativa depois de estouro de GPU/memória (avisado); a prévia e
+// o 2D não mudam.
+AUREA_TEST(MotionBlur, ExportSceneCapsBoundSamplesAndOnlyRetryCapsAreReported) {
+    {
+        MorphExposureFixture f(64);
+        FrameSnapshot full; f.prepare(full, true, true);
+        AUREA_CHECK(!full.scenes.empty());
+        if (full.scenes.empty()) return;
+        const usize uncapped = full.scenes[0].blurFrames.size();
+        AUREA_CHECK_EQ(uncapped, 16u);
+        (void)f.renderer.take_reductions();
+        // Padrão da plataforma (celular): teto 8 aqui para caber no fixture.
+        f.renderer.set_export_scene_sampling(SceneExposureSampling{8, 1.0});
+        FrameSnapshot capped; f.prepare(capped, true, true);
+        AUREA_CHECK(!f.renderer.take_incomplete());
+        AUREA_CHECK_EQ(capped.scenes.empty() ? 0u : capped.scenes[0].blurFrames.size(), 8u);
+        AUREA_CHECK_EQ(f.renderer.take_reductions(), 0u);
+        // A prévia ignora o teto do export.
+        FrameSnapshot preview; f.prepare(preview, false, true);
+        AUREA_CHECK(preview.sceneExposureBatches.empty());
+    }
+    {
+        MorphExposureFixture f(64);
+        f.renderer.set_export_retry_blur_cap(4);
+        FrameSnapshot retry; f.prepare(retry, true, true);
+        AUREA_CHECK(!f.renderer.take_incomplete());
+        AUREA_CHECK_EQ(retry.scenes.empty() ? 0u : retry.scenes[0].blurFrames.size(), 4u);
+        AUREA_CHECK_EQ(f.renderer.take_reductions() & Renderer::kReducedMotionBlur, Renderer::kReducedMotionBlur);
+    }
+    // O passo maior só reduz amostras quando o rastro é curto.
+    MotionBlurSettings mb; mb.enabled = true; mb.samples = 2; mb.adaptiveLimit = 128;
+    AUREA_CHECK_EQ(shutter_sample_count(mb, true, 1.f, 10.0, false), 21u);
+    AUREA_CHECK_EQ(shutter_sample_count(mb, true, 1.f, 10.0, false, ShutterPlan::kHardLimit, 1.0), 11u);
+    AUREA_CHECK_EQ(shutter_sample_count(mb, true, 1.f, 1000.0, false, kMobileSceneExposureSampling.cap,
+                                        kMobileSceneExposureSampling.spacing), 32u);
 }
 
 // 1.0.7.1 ("nem um cubo 3D com motion blur exporta no celular"): um grupo 3D

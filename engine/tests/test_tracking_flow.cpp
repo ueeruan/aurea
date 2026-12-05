@@ -513,6 +513,13 @@ AUREA_TEST(TrackingFlow, StabilizerLocksAndSmoothsHandheldShot) {
     std::printf("    estabilizador: estado %u, %u/%u validos, perdidos %u, rms %.3f px %s\n", st.state, st.validFrames, st.frames, st.lost,
                 st.errorPx, st.message.c_str());
     AUREA_CHECK_EQ(st.state, 2u);
+    f32 pinStart[3]{}, pinRaw[3]{};
+    AUREA_CHECK_EQ(rig.e.motion_track_features(0, pinStart, 1), 1u);
+    AUREA_CHECK_EQ(rig.e.motion_track_features(30, pinRaw, 1), 1u);
+    AUREA_CHECK_NEAR(pinStart[0], 320, .01);
+    AUREA_CHECK_NEAR(pinStart[1], 180, .01);
+    AUREA_CHECK(pinRaw[2] > 0 && std::hypot(pinRaw[0] - pinStart[0], pinRaw[1] - pinStart[1]) > 1);
+    AUREA_CHECK_EQ(rig.e.motion_track_features(-1, pinStart, 1), 0u);
     std::vector<f64> times;
     for (i64 us : scene.pts()) times.push_back(static_cast<f64>(us) * 1e-6);
     const Residual before = residual(scene, times, [](usize, Vec2 p) { return p; });
@@ -521,6 +528,13 @@ AUREA_TEST(TrackingFlow, StabilizerLocksAndSmoothsHandheldShot) {
         AUREA_CHECK(applied.ok());
         if (!applied.ok()) return;
         const Layer* v = rig.layer(rig.video);
+        f32 pinApplied[3]{};
+        AUREA_CHECK_EQ(rig.e.motion_track_features(30, pinApplied, 1), 1u);
+        Homography pinCorrection;
+        AUREA_CHECK(corner_pin_at(*v, FrameIndex{30}, 640, 360, pinCorrection));
+        const Vec2 pinExpected = pinCorrection.project({pinRaw[0], pinRaw[1]});
+        AUREA_CHECK_NEAR(pinApplied[0], pinExpected.x, .01);
+        AUREA_CHECK_NEAR(pinApplied[1], pinExpected.y, .01);
         const Residual after = residual(scene, times, [&](usize i, Vec2 p) {
             Homography h;
             if (!corner_pin_at(*v, FrameIndex{static_cast<i64>(i)}, 640, 360, h)) return Vec2{NAN, NAN};

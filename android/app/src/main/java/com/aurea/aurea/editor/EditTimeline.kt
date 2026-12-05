@@ -111,8 +111,8 @@ import kotlin.math.floor
 
 private val RulerH = 20.dp
 private val RowsTop = 50.dp
-private val LaneH = 50.dp
-private val CompactLaneH = 40.dp
+private val LaneH = 54.dp
+private val CompactLaneH = 44.dp
 private val LaneGap = 8.dp
 private val EdgeW = 13.dp
 
@@ -140,10 +140,14 @@ private object EditPalette {
 }
 
 /** Faixa como a interface mostra: `label` é V1, A2… */
-internal class EditTrackInfo(val id: Int, val audio: Boolean, val locked: Boolean, val muted: Boolean, val solo: Boolean, val target: Boolean, val label: String)
+internal data class EditTrackInfo(val id: Int, val audio: Boolean, val locked: Boolean, val muted: Boolean, val solo: Boolean, val target: Boolean, val label: String)
 
-/** O que `Engine::query_edit_timeline` devolve, em fileiras prontas para desenhar. */
-internal class EditTimelineData(val tracks: List<EditTrackInfo>, val linkedAudio: Map<Long, Int>, val markIn: Long, val markOut: Long, val mainTrackId: Int = 0) {
+/**
+ * O que `Engine::query_edit_timeline` devolve, em fileiras prontas para desenhar.
+ * 1.1.4: data class (e [EditTrackInfo] também) — a releitura a cada revisão, todo
+ * passo do arrasto, devolve um objeto igual e as faixas não recompõem à toa.
+ */
+internal data class EditTimelineData(val tracks: List<EditTrackInfo>, val linkedAudio: Map<Long, Int>, val markIn: Long, val markOut: Long, val mainTrackId: Int = 0) {
     /** A apresentação mobile traz a principal primeiro; a leitura antiga mantém sua ordem. */
     val lanes: List<EditTrackInfo> = tracks.filter { it.id == mainTrackId } +
         tracks.filter { !it.audio && it.id != mainTrackId }.reversed() + tracks.filter { it.audio }
@@ -202,8 +206,8 @@ internal object TrackOp {
 /** Onde cada faixa fica (px, sem rolagem) e onde o conteúdo termina. A conta é testada na JVM. */
 internal class EditLaneLayout(val tops: FloatArray, val heights: FloatArray, val bottom: Float) {
     fun laneAt(y: Float): Int {
-        for (i in tops.indices) if (y >= tops[i] && y < tops[i] + heights[i]) return i
-        return -1
+        val lane = firstEditIndex(tops.size) { tops[it] > y } - 1
+        return if (lane >= 0 && y < tops[lane] + heights[lane]) lane else -1
     }
 
     fun visible(from: Float, to: Float): IntRange {
@@ -232,15 +236,29 @@ internal class EditLaneLayout(val tops: FloatArray, val heights: FloatArray, val
     }
 }
 
-/** Encaixe: o alvo mais perto de `frame` dentro de `reach` quadros, ou o próprio `frame`. */
-internal fun snapFrame(frame: Int, targets: IntArray, reach: Float): Int {
-    var best = frame
-    var distance = reach
-    for (t in targets) {
-        val d = abs(t - frame).toFloat()
-        if (d < distance) { distance = d; best = t }
+/** Indexes boundaries once per drag, with the original priority for equidistant targets. */
+internal class EditSnapTargets(targets: IntArray) {
+    private val ordered = LongArray(targets.size) { (targets[it].toLong() shl 32) or it.toLong() }.apply { sort() }
+
+    fun closest(frame: Int, reach: Float): Int {
+        val upper = lowerBound(frame)
+        val lower = upper - 1
+        val before = if (lower >= 0) frameAt(lower) else frame
+        val after = if (upper < ordered.size) frameAt(upper) else frame
+        val leftDistance = if (lower >= 0) frame.toLong() - before else Long.MAX_VALUE
+        val rightDistance = if (upper < ordered.size) after.toLong() - frame else Long.MAX_VALUE
+        val distance = min(leftDistance, rightDistance)
+        if (distance == Long.MAX_VALUE || !(distance.toDouble() < reach.toDouble())) return frame
+        return when {
+            leftDistance < rightDistance -> before
+            rightDistance < leftDistance -> after
+            ordered[lowerBound(before)].toInt() < ordered[upper].toInt() -> before
+            else -> after
+        }
     }
-    return best
+
+    private fun frameAt(index: Int): Int = (ordered[index] shr 32).toInt()
+    private fun lowerBound(frame: Int): Int = firstEditIndex(ordered.size) { frameAt(it) >= frame }
 }
 
 private inline fun firstEditIndex(count: Int, matches: (Int) -> Boolean): Int {
@@ -282,7 +300,7 @@ private const val DRAG_SLIP = 4
 private const val DRAG_SLIDE = 5
 private const val DRAG_AUDIO_LANE = 6
 
-private class ClipDrag(val kind: Int, val clip: LayerRow, val neighbour: LayerRow?, val targets: IntArray) {
+private class ClipDrag(val kind: Int, val clip: LayerRow, val neighbour: LayerRow?, val targets: EditSnapTargets?) {
     var frames by mutableIntStateOf(0)
     var lane by mutableIntStateOf(0)
     var snapped by mutableIntStateOf(-1)
@@ -557,13 +575,18 @@ private fun EditLanes(
             fun neighbourLeft(lane: Int, clip: LayerRow): LayerRow? =
                 currentLanes[lane].firstOrNull { !it.virtual && it.row.endFrame == clip.startFrame }?.row
 
-            fun snapTargets(self: LayerRow): IntArray {
-                val out = ArrayList<Int>()
-                out.add(store.playhead)
-                if (currentData.markIn >= 0) out.add(currentData.markIn.toInt())
-                if (currentData.markOut >= 0) out.add(currentData.markOut.toInt())
-                currentLanes.forEach { lane -> lane.forEach { c -> if (c.row.id != self.id) { out.add(c.row.startFrame); out.add(c.row.endFrame) } } }
-                return out.toIntArray()
+            fun snapTargets(self: LayerRow): EditSnapTargets {
+                val edges = IntArray(3 + currentLanes.sumOf { it.size } * 2)
+                var size = 0
+                edges[size++] = store.playhead
+                if (currentData.markIn >= 0) edges[size++] = currentData.markIn.toInt()
+                if (currentData.markOut >= 0) edges[size++] = currentData.markOut.toInt()
+                for (lane in currentLanes) for (clip in lane) {
+                    if (clip.row.id == self.id) continue
+                    edges[size++] = clip.row.startFrame
+                    edges[size++] = clip.row.endFrame
+                }
+                return EditSnapTargets(edges.copyOf(size))
             }
 
             fun beginDrag(hit: Triple<Int, LaneClip, Int>, longPress: Boolean): ClipDrag? {
@@ -583,7 +606,8 @@ private fun EditLanes(
                 if (currentTool == EditTool.Roll && kind == DRAG_TRIM_IN && neighbour == null) return null
                 if (store.playing) store.pause()
                 if (!selected) store.select(clip.row.id)
-                return ClipDrag(kind, clip.row, neighbour, if (currentSnap) snapTargets(clip.row) else IntArray(0)).also {
+                val targets = if (currentSnap && kind != DRAG_SLIP && kind != DRAG_AUDIO_LANE) snapTargets(clip.row) else null
+                return ClipDrag(kind, clip.row, neighbour, targets).also {
                     it.lane = currentData.lanes[lane].id
                 }
             }
@@ -593,14 +617,21 @@ private fun EditLanes(
                 val reach = with(density) { 9.dp.toPx() } / view.pxPerFrame
                 var frames = raw
                 var snappedAt = -1
-                if (drag.targets.isNotEmpty()) when (drag.kind) {
-                    DRAG_TRIM_IN -> { val s = snapFrame(drag.clip.startFrame + raw, drag.targets, reach); if (s != drag.clip.startFrame + raw) { frames = s - drag.clip.startFrame; snappedAt = s } }
-                    DRAG_TRIM_OUT -> { val s = snapFrame(drag.clip.endFrame + raw, drag.targets, reach); if (s != drag.clip.endFrame + raw) { frames = s - drag.clip.endFrame; snappedAt = s } }
-                    DRAG_MOVE, DRAG_SLIDE -> {
-                        val a = snapFrame(drag.clip.startFrame + raw, drag.targets, reach)
-                        val b = snapFrame(drag.clip.endFrame + raw, drag.targets, reach)
-                        if (a != drag.clip.startFrame + raw) { frames = a - drag.clip.startFrame; snappedAt = a }
-                        else if (b != drag.clip.endFrame + raw) { frames = b - drag.clip.endFrame; snappedAt = b }
+                val targets = drag.targets
+                if (targets != null) {
+                    val edge = if (drag.kind == DRAG_TRIM_OUT) drag.clip.endFrame else drag.clip.startFrame
+                    val moved = edge + raw
+                    val snapped = targets.closest(moved, reach)
+                    if (snapped != moved) {
+                        frames = snapped - edge
+                        snappedAt = snapped
+                    } else if (drag.kind == DRAG_MOVE || drag.kind == DRAG_SLIDE) {
+                        val end = drag.clip.endFrame
+                        val snappedEnd = targets.closest(end + raw, reach)
+                        if (snappedEnd != end + raw) {
+                            frames = snappedEnd - end
+                            snappedAt = snappedEnd
+                        }
                     }
                 }
                 if (snappedAt != drag.snapped && snappedAt >= 0) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -798,9 +829,18 @@ private fun EditLanes(
         }
     }
     val main = data.lanes.indexOfFirst { it.id == data.mainTrackId }.coerceAtLeast(0)
+    // 1.1.4: o som de cada clipe da principal (uma consulta ao motor por clipe) não
+    // muda no meio de um arrasto: dentro do gesto vale o que já foi lido; fora, relê.
+    // 0 = sem som, 1 = com som, 2 = mudo.
+    val audioCache = remember { HashMap<Long, Int>() }
     val audioClips = remember(laneClips, main, store.curveRevision) {
+        if (!store.gestureActive) audioCache.clear()
         laneClips.getOrNull(main).orEmpty().mapNotNull { clip ->
-            if (clip.virtual) null else store.queryDetail(clip.row.id)?.takeIf { it.hasAudio }?.let { clip.row.id to it.audioMuted }
+            if (clip.virtual) return@mapNotNull null
+            val audio = audioCache.getOrPut(clip.row.id) {
+                store.queryDetail(clip.row.id)?.let { d -> if (!d.hasAudio) 0 else if (d.audioMuted) 2 else 1 } ?: 0
+            }
+            if (audio == 0) null else clip.row.id to (audio == 2)
         }
     }
     val muted = audioClips.isNotEmpty() && audioClips.all { it.second }
@@ -914,7 +954,10 @@ private fun ClipTarget(store: EditorStore, clip: LayerRow, view: EditView, top: 
                 contentDescription = description
                 this.selected = selected
                 role = Role.Button
-                onClick { store.select(clip.id); true }
+                onClick {
+                    store.select(clip.id)
+                    true
+                }
             },
     )
 }

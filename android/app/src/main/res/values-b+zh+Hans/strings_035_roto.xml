@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_roto_failed_model">剪切模型没有装入:电话的内存率很低。关闭其他应用程序并再次点击整个剪辑。</string>
+    <string name="om_roto_failed_decode">现在无法读取此视频的框。暂停播放和录音整个剪辑再次。</string>
+</resources>

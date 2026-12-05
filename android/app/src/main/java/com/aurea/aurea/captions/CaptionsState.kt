@@ -436,7 +436,7 @@ class CaptionsState(
     private val prefs = app.getSharedPreferences("aurea.captions", android.content.Context.MODE_PRIVATE)
     /** Código do Whisper ("pt", "ja"…); nulo = detectar automaticamente. */
     var speechLanguage by mutableStateOf(
-        if (prefs.contains(KEY_LANGUAGE)) prefs.getString(KEY_LANGUAGE, "").orEmpty().takeIf { it in SpeechLanguages.codes }
+        if (prefs.contains(KEY_LANGUAGE)) SpeechLanguages.canonicalCode(prefs.getString(KEY_LANGUAGE, ""))
         else SpeechLanguages.preferred(app),
     )
         private set
@@ -449,7 +449,7 @@ class CaptionsState(
         private set
 
     fun chooseLanguage(code: String?) {
-        speechLanguage = code?.takeIf { it in SpeechLanguages.codes }
+        speechLanguage = SpeechLanguages.canonicalCode(code)
         prefs.edit().putString(KEY_LANGUAGE, speechLanguage.orEmpty()).apply()
     }
     fun chooseQuality(value: WhisperQuality) {

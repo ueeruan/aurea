@@ -92,6 +92,20 @@ private val ModelLookSwatch = listOf(
     Color(0xFFF2F4F9), Color(0xFFFFC457), Color(0x99C7EBFF), Color(0xFF14D9FF),
 )
 
+private const val FirstMetalLook = 8
+private val MetalLooks = listOf(
+    R.string.m3d_metal_aluminum to Color(0xFFE0E5E9),
+    R.string.m3d_metal_brushed_aluminum to Color(0xFFB7C0C7),
+    R.string.m3d_metal_polished_chrome to Color(0xFFBDC4CB),
+    R.string.m3d_metal_stainless to Color(0xFF919CA5),
+    R.string.m3d_metal_copper to Color(0xFFE1A285),
+    R.string.m3d_metal_hammered_copper to Color(0xFFB97554),
+    R.string.m3d_metal_brass to Color(0xFFDAB56F),
+    R.string.m3d_metal_brushed_gold to Color(0xFFE8BB65),
+    R.string.m3d_metal_titanium to Color(0xFFABB7C2),
+    R.string.m3d_metal_dark_steel to Color(0xFF68717A),
+)
+
 /** Bits dos canais do material (motor: R, G, B, opacidade, metal, rugosidade; v76: brilho R, G, B, força). */
 private const val MASK_COLOR = 7
 private const val MASK_GLOW_COLOR = 0x1C0
@@ -178,9 +192,10 @@ internal fun ModelMaterialTab(env: PanelEnv) {
         ) {
             ModelLookLabels.forEachIndexed { i, res ->
                 LookBall(stringResource(res), rememberModelLookThumb(store, layer, i), ModelLookSwatch[i], on = look == i,
-                    Modifier.testTag("panel3d.look.$i")) { if (!locked && look != i) store.applyModelMaterialPreset(layer, i) }
+                    Modifier.testTag("panel3d.look.$i"), enabled = !locked) { if (look != i) store.applyModelMaterialPreset(layer, i) }
             }
         }
+        MetalMaterialSection(env, showOriginal = false, activeLook = look)
         // Ajustar: o modelo inteiro (padrão) ou um material do arquivo.
         var target by rememberSaveable(layer) { mutableIntStateOf(-1) }
         if (target >= 0 && materials.none { it[0].toInt() == target }) target = -1
@@ -227,11 +242,14 @@ internal fun ModelMaterialTab(env: PanelEnv) {
 
 /** Uma bola grande (64 dp) com o nome embaixo; a escolhida tem o anel de destaque. */
 @Composable
-private fun LookBall(label: String, thumb: ImageBitmap?, fallback: Color, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun LookBall(
+    label: String, thumb: ImageBitmap?, fallback: Color, on: Boolean, modifier: Modifier,
+    wide: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
+) {
     Column(
-        modifier.width(70.dp)
+        modifier.width(if (wide) 92.dp else 70.dp)
             .semantics(mergeDescendants = true) { selected = on; role = Role.Button; contentDescription = label }
-            .tocavel(shrink = 0.96f, onClick = onClick),
+            .tocavel(enabled = enabled, shrink = 0.96f, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -241,9 +259,50 @@ private fun LookBall(label: String, thumb: ImageBitmap?, fallback: Color, on: Bo
             contentAlignment = Alignment.Center,
         ) { MaterialBall(thumb, fallback, 56.dp) }
         Spacer(Modifier.height(5.dp))
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+        Text(label, minLines = if (wide) 2 else 1, maxLines = if (wide) 2 else 1,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             style = AureaType.Base.merge(TextStyle(fontSize = 12.5.sp, fontWeight = if (on) FontWeight.W700 else FontWeight.W500,
                 color = if (on) AureaColors.Accent else AureaColors.Text)))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MetalMaterialSection(env: PanelEnv, showOriginal: Boolean = true, activeLook: Int? = null) {
+    val store = env.store
+    val layer = store.primary ?: return
+    val look = activeLook ?: remember(layer, store.detail, store.curveRevision, store.modelClipRevision) {
+        store.modelMaterialPreset(layer)
+    }
+    val locked = store.detail?.locked == true
+    val gallery: @Composable () -> Unit = {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (showOriginal) {
+                LookBall(stringResource(R.string.m3d_look_original), rememberModelLookThumb(store, layer, 0),
+                    ModelLookSwatch[0], look == 0, Modifier.testTag("panel3d.look.0"), wide = true, enabled = !locked) {
+                    if (look != 0) store.applyModelMaterialPreset(layer, 0)
+                }
+            }
+            MetalLooks.forEachIndexed { offset, (label, swatch) ->
+                val preset = FirstMetalLook + offset
+                LookBall(stringResource(label), rememberModelLookThumb(store, layer, preset), swatch,
+                    look == preset, Modifier.testTag("panel3d.look.$preset"), wide = true, enabled = !locked) {
+                    if (look != preset) store.applyModelMaterialPreset(layer, preset)
+                }
+            }
+        }
+    }
+    if (showOriginal) {
+        EnvSection(stringResource(R.string.m3d_metal_finishes), stringResource(R.string.m3d_metal_hint),
+            modifier = Modifier.testTag("panel3d.metalFinishes"), startOpen = false) { gallery() }
+    } else {
+        Box(Modifier.testTag("panel3d.metalFinishes")) { KitTitle(stringResource(R.string.m3d_metal_finishes)) }
+        KitHint(stringResource(R.string.m3d_metal_hint))
+        gallery()
     }
 }
 

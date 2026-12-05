@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.4: estilos da edição automática (os presets de legenda saíram). -->
+<resources>
+    <string name="autoedit_style">Gaya</string>
+    <string name="autoedit_style_1">Gaya 1</string>
+    <string name="autoedit_style1_top">kirim</string>
+    <string name="autoedit_style1_hero">ratusan</string>
+    <string name="autoedit_style1_bottom">email</string>
+</resources>

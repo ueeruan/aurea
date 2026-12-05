@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx027_name_aurora">奥罗拉</string>
+    <string name="fx027_name_random_edits">随机编辑</string>
+    <string name="fx027_desc_aurora">在星空中闪耀着北方的光芒水中反射着窗帘、颜色、天空和相机是可以调整的。</string>
+    <string name="fx027_desc_random_edits">将层切成短片随机重新组装同样的种子重复同样的编辑。</string>
+    <string name="fx027_amount">数额</string>
+    <string name="fx027_sky_glow">天空发光</string>
+    <string name="fx027_secondary_color">次要颜色</string>
+    <string name="fx027_sky_color">天空颜色</string>
+    <string name="fx027_time_offset">时间偏移</string>
+    <string name="fx027_horizon">地平线</string>
+    <string name="fx027_reflection">反射</string>
+    <string name="fx027_ripple">水波纹</string>
+    <string name="fx027_stars">恒星</string>
+    <string name="fx027_tilt">相机倾斜</string>
+    <string name="fx027_pan">照相机平板</string>
+    <string name="fx027_sky_height">窗帘高度</string>
+    <string name="fx027_environment">环境</string>
+    <string name="fx027_edit_length">编辑长度</string>
+</resources>

@@ -147,15 +147,14 @@ class EditorUiCaptureTest {
         compose.waitUntil(30000) { ::store.isInitialized && store.engineReady }
         compose.runOnIdle { store.newProject(480, 480, 30f, "AUREA · Formas 3D") }
         compose.waitUntil(10000) { store.project.title == "AUREA · Formas 3D" }
-        compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid.Model3D").performClick()
+        compose.onNodeWithTag("addBar.Model3D").performScrollTo().performClick()
         compose.onNodeWithTag("add.model3d.shapes").performClick()
         compose.onNodeWithTag("shape3d.add.13").performScrollTo().assertIsDisplayed().performClick()
         compose.waitUntil(10000) { store.shape3d?.kind == 13 && store.shape3d?.partCount == 3 }
         compose.runOnIdle { store.clearSelection() }
-        compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid.Model3D").performClick()
-        val cloud = compose.onNodeWithTag("add.model3d.cloud").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("addBar.Model3D").performScrollTo().performClick()
+        compose.onNodeWithTag("add.objects.grid").performScrollToNode(hasTestTag("add.model3d.cloud"))
+        val cloud = compose.onNodeWithTag("add.model3d.cloud").assertIsDisplayed()
         compose.onNodeWithTag("add.model3d.null").assertIsDisplayed()
         capture("cloud-3d-menu")
         cloud.performClick()
@@ -172,9 +171,9 @@ class EditorUiCaptureTest {
         val title = "AUREA · Espiral tubular"
         compose.runOnIdle { store.newProject(640, 360, 25f, title) }
         compose.waitUntil(15000) { store.project.title == title && !store.projectOperationBusy }
-        compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid.Model3D").performClick()
-        compose.onNodeWithTag("add.model3d.helicalText").performScrollTo().performClick()
+        compose.onNodeWithTag("addBar.Model3D").performScrollTo().performClick()
+        compose.onNodeWithTag("add.objects.grid").performScrollToNode(hasTestTag("add.model3d.helicalText"))
+        compose.onNodeWithTag("add.model3d.helicalText").performClick()
         compose.waitUntil(20000) { store.text3d?.let { it.helix && it.tubular } == true }
         compose.runOnIdle { store.closeTextEdit() }
         compose.onNodeWithTag("layer.panel.colorFill").performClick()

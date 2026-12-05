@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.4: estilos da edição automática (os presets de legenda saíram). -->
+<resources>
+    <string name="autoedit_style">स्टाइल</string>
+    <string name="autoedit_style_1">स्टाइल 1</string>
+    <string name="autoedit_style1_top">भेजे</string>
+    <string name="autoedit_style1_hero">सैकड़ों</string>
+    <string name="autoedit_style1_bottom">ईमेल</string>
+</resources>

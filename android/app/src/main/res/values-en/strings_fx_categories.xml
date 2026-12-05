@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_category_title">My categories</string>
+    <string name="fx_category_create">New category</string>
+    <string name="fx_category_name">Category name</string>
+    <string name="fx_category_add">Add shortcuts</string>
+    <string name="fx_category_empty">Add effects or plugins to access them here.</string>
+    <string name="fx_category_order">Reorder</string>
+    <string name="fx_category_remove">Remove shortcut</string>
+    <string name="fx_category_up">Move up</string>
+    <string name="fx_category_down">Move down</string>
+    <string name="fx_category_missing">Effect unavailable</string>
+    <string name="fx_category_error">Couldn’t update the category.</string>
+    <string name="fx_category_duplicate_name">A category with this name already exists.</string>
+    <string name="fx_category_invalid_name">Enter a valid category name.</string>
+    <string name="fx_category_limit">The limit for categories or shortcuts has been reached.</string>
+    <string name="fx_category_no_results">No effects or plugins found.</string>
+</resources>

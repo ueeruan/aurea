@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx030e_name">增强</string>
+    <string name="fx030e_desc">恢复Topaz风格的视频:恢复压缩、恢复细节、使用相邻帧清除噪音、去除光环并添加谷物——自动或手工。</string>
+    <string name="fxp_enhance_auto">自动</string>
+    <string name="fxp_enhance_social">电话和社交媒体</string>
+    <string name="fxp_enhance_restore">恢复旧视频</string>
+    <string name="fxp_enhance_anime">清除动画</string>
+    <string name="fxp_enhance_upscaled">升级视频</string>
+    <string name="fxp_enhance_film">带谷物的胶片</string>
+</resources>

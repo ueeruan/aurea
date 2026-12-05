@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="track2_row_moved">图层移到另一行</string>
+    <string name="track2_row_joined">图层加入了音轨</string>
+    <string name="trk_track_selection">音轨选择</string>
+    <string name="trk_remove_last_point">删除最后一点</string>
+    <string name="trk_pause">暂停分析</string>
+    <string name="trk_resume">恢复分析</string>
+    <string name="trk_review">按帧分列的信心</string>
+    <string name="trk_export_csv">导出跟踪 CSV</string>
+    <string name="trk_csv_failed">无法保存跟踪数据。</string>
+    <string name="trk_reconstruction">三维重建</string>
+    <string name="trk_orbit">轨道视图</string>
+    <string name="trk_pan">平面视图</string>
+    <string name="trk_smart_title">Aurea 智能跟踪器</string>
+    <string name="trk_auto_point">检测和跟踪点</string>
+    <string name="trk_object">音轨对象</string>
+    <string name="trk_object_hint">标记两个角以跟踪位置、旋转和比例。</string>
+    <string name="trk_create_mask">创建跟踪蒙版</string>
+    <string name="trk_create_mask_hint">创建可编辑的图像蒙版, 以跟随视频中的区域。</string>
+    <string name="trk_min_confidence">最低置信度 · %1$d%%</string>
+    <string name="trk_validate_backward">前向和后向校验</string>
+    <string name="trk_show_trails">显示运动路径</string>
+    <string name="trk_camera_frame">相机帧</string>
+    <string name="trk_face">音轨脸</string>
+    <string name="trk_body">音轨正文</string>
+    <string name="trk_landmarks_created">创建了 %1$d 动画无效。</string>
+    <string name="trk_landmarks_failed">测量数据太少,无法创建关键帧。</string>
+</resources>

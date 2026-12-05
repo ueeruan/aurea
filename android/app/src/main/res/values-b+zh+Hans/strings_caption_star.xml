@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="caption_star_title">Auto Caption Star</string>
+    <string name="caption_star_setup">设置</string>
+    <string name="caption_star_motion">节奏</string>
+    <string name="caption_star_cut">直接切换</string>
+    <string name="caption_star_impact">强调样式</string>
+    <string name="caption_star_save">另存为预设</string>
+    <string name="caption_star_empty_presets">保存的预设会显示在这里。</string>
+    <string name="caption_star_save_failed">无法保存此预设。</string>
+    <string name="caption_star_reflow_failed">无法重新分组这些字幕。</string>
+    <string name="caption_star_to_layers">转换为图层</string>
+    <string name="caption_star_to_layers_failed">无法转换此轨道。请检查轨道是否锁定、是否链接到其他图层，以及合成是否已达到图层上限。</string>
+</resources>

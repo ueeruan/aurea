@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_time_motion_detect">运动检测</string>
+    <string name="fx_desc_time_motion_detect">仅显示移动的内容:将帧与较早的框进行比较,并点亮差异。</string>
+    <string name="core2_fx_motion_delay">延迟(范围)</string>
+    <string name="core2_fx_offset_darks">偏移暗淡</string>
+    <string name="core2_fx_motion_mode">运动</string>
+    <string name="core2_fxo_motion_all">全部</string>
+    <string name="core2_fxo_motion_brighter">亮点</string>
+    <string name="core2_fxo_motion_darker">更暗一点</string>
+    <string name="core2_fx_cube_file">.cube 文件</string>
+    <string name="core2_fx_flare_ghosts">镜头幽灵</string>
+</resources>

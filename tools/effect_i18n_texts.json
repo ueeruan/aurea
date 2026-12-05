@@ -6429,5 +6429,221 @@
  "Boca": {"en": "Mouth", "es": "Boca", "ru": "Рот", "hi": "मुँह", "id": "Mulut", "ar": "الفم"},
  "Franja": {"en": "Bangs", "es": "Flequillo", "ru": "Чёлка", "hi": "माथे के बाल", "id": "Poni", "ar": "الغرة"},
  "Mechas": {"en": "Side locks", "es": "Mechones", "ru": "Пряди", "hi": "लटें", "id": "Helai samping", "ar": "الخصلات"},
- "Óculos": {"en": "Glasses", "es": "Gafas", "ru": "Очки", "hi": "चश्मा", "id": "Kacamata", "ar": "النظارة"}
+ "Óculos": {"en": "Glasses", "es": "Gafas", "ru": "Очки", "hi": "चश्मा", "id": "Kacamata", "ar": "النظارة"},
+ "Movimento": {"en": "Motion", "es": "Movimiento", "ru": "Движение", "hi": "गति", "id": "Gerakan", "ar": "الحركة"},
+ "Cor e transparência": {"en": "Color and transparency", "es": "Color y transparencia", "ru": "Цвет и прозрачность", "hi": "रंग और पारदर्शिता", "id": "Warna dan transparansi", "ar": "اللون والشفافية"},
+ "Rastro": {"en": "Trail", "es": "Estela", "ru": "Шлейф", "hi": "ट्रेल", "id": "Jejak", "ar": "الأثر"},
+ "Ruído": {"en": "Noise", "es": "Ruido", "ru": "Шум", "hi": "नॉइज़", "id": "Derau", "ar": "الضوضاء"},
+ "Máscara de movimento": {"en": "Motion mask", "es": "Máscara de movimiento", "ru": "Маска движения", "hi": "मोशन मास्क", "id": "Mask gerakan", "ar": "قناع الحركة"},
+ "O ruído é emitido no começo da camada. Quando injetado no rastro, permanece na memória visual.": {"en": "Noise starts at the beginning of the layer. When added to the trail, it can persist in later frames.", "es": "El ruido se emite al inicio de la capa. Si se añade a la estela, puede persistir en fotogramas posteriores.", "ru": "Шум появляется в начале слоя. Если добавить его в шлейф, он может сохраняться в следующих кадрах.", "hi": "नॉइज़ लेयर की शुरुआत में आता है। ट्रेल में जोड़ने पर यह बाद के फ़्रेमों में भी बना रह सकता है।", "id": "Derau muncul di awal layer. Jika diterapkan ke jejak, derau dapat bertahan di frame berikutnya.", "ar": "تظهر الضوضاء في بداية الطبقة. وعند إضافتها إلى الأثر، قد تبقى في الإطارات اللاحقة."},
+ "Frequência horizontal relativa": {
+  "en": "Relative horizontal frequency", "hi": "सापेक्ष क्षैतिज फ़्रीक्वेंसी", "id": "Frekuensi horizontal relatif", "es": "Frecuencia horizontal relativa", "ru": "Относительная частота по горизонтали", "ar": "التردد الأفقي النسبي"
+ },
+ "Frequência vertical relativa": {
+  "en": "Relative vertical frequency", "hi": "सापेक्ष लंबवत फ़्रीक्वेंसी", "id": "Frekuensi vertikal relatif", "es": "Frecuencia vertical relativa", "ru": "Относительная частота по вертикали", "ar": "التردد الرأسي النسبي"
+ },
+ "Frequência de rotação relativa": {
+  "en": "Relative rotation frequency", "hi": "सापेक्ष रोटेशन फ़्रीक्वेंसी", "id": "Frekuensi rotasi relatif", "es": "Frecuencia relativa de rotación", "ru": "Относительная частота вращения", "ar": "تردد الدوران النسبي"
+ },
+ "Frequência de zoom relativa": {
+  "en": "Relative zoom frequency", "hi": "सापेक्ष ज़ूम फ़्रीक्वेंसी", "id": "Frekuensi zoom relatif", "es": "Frecuencia relativa de zoom", "ru": "Относительная частота масштабирования", "ar": "تردد التكبير النسبي"
+ },
+ "Fase vertical": {
+  "en": "Vertical phase", "hi": "लंबवत फ़ेज़", "id": "Fase vertikal", "es": "Fase vertical", "ru": "Фаза по вертикали", "ar": "الطور الرأسي"
+ },
+ "Imobilidade": {
+  "en": "Stillness", "hi": "स्थिरता", "id": "Kestabilan", "es": "Inmovilidad", "ru": "Неподвижность", "ar": "السكون"
+ },
+ "Frequência das rajadas": {
+  "en": "Burst frequency", "hi": "झटकों की फ़्रीक्वेंसी", "id": "Frekuensi sentakan", "es": "Frecuencia de ráfagas", "ru": "Частота рывков", "ar": "تردد الدفعات"
+ },
+ "Retorno ao centro": {
+  "en": "Return to center", "hi": "केंद्र पर वापसी", "id": "Kembali ke tengah", "es": "Retorno al centro", "ru": "Возврат к центру", "ar": "العودة إلى المركز"
+ },
+ "Ciclos de cor": {
+  "en": "Color cycles", "hi": "रंग चक्र", "id": "Siklus warna", "es": "Ciclos de color", "ru": "Циклы цвета", "ar": "دورات اللون"
+ },
+ "Detalhe da imagem": {
+  "en": "Image detail", "hi": "इमेज की बारीकियाँ", "id": "Detail gambar", "es": "Detalle de la imagen", "ru": "Детализация изображения", "ar": "تفاصيل الصورة"
+ },
+ "Intensity": {
+  "en": "Intensity", "hi": "तीव्रता", "id": "Intensitas", "es": "Intensidad", "ru": "Интенсивность", "ar": "الشدة"
+ },
+ "Ganho de saturação": {
+  "en": "Saturation gain", "hi": "सैचुरेशन गेन", "id": "Penguatan saturasi", "es": "Ganancia de saturación", "ru": "Усиление насыщенности", "ar": "كسب التشبع"
+ },
+ "Ganho de brilho": {
+  "en": "Brightness gain", "hi": "ब्राइटनेस गेन", "id": "Penguatan kecerahan", "es": "Ganancia de brillo", "ru": "Усиление яркости", "ar": "كسب السطوع"
+ },
+ "Preservar luminância": {
+  "en": "Preserve luminance", "hi": "ल्यूमिनेंस बनाए रखें", "id": "Pertahankan luminans", "es": "Conservar luminancia", "ru": "Сохранить светимость", "ar": "الحفاظ على النصوع"
+ },
+ "Ganho por cor": {
+  "en": "Per-color gain", "hi": "हर रंग का गेन", "id": "Penguatan per warna", "es": "Ganancia por color", "ru": "Усиление по цветам", "ar": "الكسب لكل لون"
+ },
+ "Luz de preenchimento": {
+  "en": "Fill light", "hi": "फ़िल लाइट", "id": "Cahaya pengisi", "es": "Luz de relleno", "ru": "Заполняющий свет", "ar": "ضوء التعبئة"
+ },
+ "Desfoque por movimento da máscara": {
+  "en": "Mask motion blur", "hi": "मास्क मोशन ब्लर", "id": "Motion blur pada mask", "es": "Desenfoque de movimiento de la máscara", "ru": "Размытие маски в движении", "ar": "تمويه حركة القناع"
+ },
+ "Rastreamento com memória": {
+  "en": "Tracking with memory", "hi": "मेमोरी के साथ ट्रैकिंग", "id": "Pelacakan dengan memori", "es": "Seguimiento con memoria", "ru": "Отслеживание с памятью", "ar": "تتبع بالذاكرة"
+ },
+ "Esfera sombreada": {
+  "en": "Shaded sphere", "hi": "छायांकित गोला", "id": "Bola berbayang", "es": "Esfera sombreada", "ru": "Сфера с затенением", "ar": "كرة مظللة"
+ },
+ "Esfera suave": {
+  "en": "Soft sphere", "hi": "सॉफ़्ट गोला", "id": "Bola lembut", "es": "Esfera suave", "ru": "Мягкая сфера", "ar": "كرة ناعمة"
+ },
+ "Esfera suave escura": {
+  "en": "Dark soft sphere", "hi": "गहरे रंग का सॉफ़्ट गोला", "id": "Bola lembut gelap", "es": "Esfera suave oscura", "ru": "Тёмная мягкая сфера", "ar": "كرة داكنة ناعمة"
+ },
+ "Bolha": {
+  "en": "Bubble", "hi": "बुलबुला", "id": "Gelembung", "es": "Burbuja", "ru": "Пузырь", "ar": "فقاعة"
+ },
+ "Polígono em movimento": {
+  "en": "Moving polygon", "hi": "चलता हुआ बहुभुज", "id": "Poligon bergerak", "es": "Polígono en movimiento", "ru": "Движущийся многоугольник", "ar": "مضلع متحرك"
+ },
+ "Quadrado em movimento": {
+  "en": "Moving square", "hi": "चलता हुआ वर्ग", "id": "Persegi bergerak", "es": "Cuadrado en movimiento", "ru": "Движущийся квадрат", "ar": "مربع متحرك"
+ },
+ "Quadrilátero": {
+  "en": "Quadrilateral", "hi": "चतुर्भुज", "id": "Segi empat", "es": "Cuadrilátero", "ru": "Четырёхугольник", "ar": "شكل رباعي"
+ },
+ "Triângulo texturizado": {
+  "en": "Textured triangle", "hi": "टेक्सचर वाला त्रिभुज", "id": "Segitiga bertekstur", "es": "Triángulo con textura", "ru": "Треугольник с текстурой", "ar": "مثلث ذو نسيج"
+ },
+ "Quadrilátero texturizado": {
+  "en": "Textured quadrilateral", "hi": "टेक्सचर वाला चतुर्भुज", "id": "Segi empat bertekstur", "es": "Cuadrilátero con textura", "ru": "Четырёхугольник с текстурой", "ar": "شكل رباعي ذو نسيج"
+ },
+ "Tetraedro": {
+  "en": "Tetrahedron", "hi": "चतुष्फलक", "id": "Limas segitiga", "es": "Tetraedro", "ru": "Тетраэдр", "ar": "رباعي السطوح"
+ },
+ "Cubo": {
+  "en": "Cube", "hi": "घन", "id": "Kubus", "es": "Cubo", "ru": "Куб", "ar": "مكعب"
+ },
+ "Lente convexa": {
+  "en": "Convex lens", "hi": "उत्तल लेंस", "id": "Lensa cembung", "es": "Lente convexa", "ru": "Выпуклая линза", "ar": "عدسة محدبة"
+ },
+ "Lente côncava": {
+  "en": "Concave lens", "hi": "अवतल लेंस", "id": "Lensa cekung", "es": "Lente cóncava", "ru": "Вогнутая линза", "ar": "عدسة مقعرة"
+ },
+ "Lente suave": {
+  "en": "Soft lens", "hi": "सॉफ़्ट लेंस", "id": "Lensa lembut", "es": "Lente suave", "ru": "Мягкая линза", "ar": "عدسة ناعمة"
+ },
+ "Lente suave escura": {
+  "en": "Dark soft lens", "hi": "गहरे रंग का सॉफ़्ट लेंस", "id": "Lensa lembut gelap", "es": "Lente suave oscura", "ru": "Тёмная мягкая линза", "ar": "عدسة داكنة ناعمة"
+ },
+ "Lente bolha": {
+  "en": "Bubble lens", "hi": "बुलबुला लेंस", "id": "Lensa gelembung", "es": "Lente de burbuja", "ru": "Линза-пузырь", "ar": "عدسة فقاعية"
+ },
+ "Quadrado texturizado": {
+  "en": "Textured square", "hi": "टेक्सचर वाला वर्ग", "id": "Persegi bertekstur", "es": "Cuadrado con textura", "ru": "Квадрат с текстурой", "ar": "مربع ذو نسيج"
+ },
+ "Disco texturizado": {
+  "en": "Textured disk", "es": "Disco con textura", "ru": "Диск с текстурой", "hi": "टेक्सचर वाली डिस्क", "id": "Cakram bertekstur", "ar": "قرص بملمس"
+ },
+ "Disco texturizado suave": {
+  "en": "Soft textured disk", "es": "Disco suave con textura", "ru": "Мягкий диск с текстурой", "hi": "मुलायम टेक्सचर वाली डिस्क", "id": "Cakram lembut bertekstur", "ar": "قرص ناعم بملمس"
+ },
+ "Esfera luminosa": {
+  "en": "Glowing sphere", "es": "Esfera luminosa", "ru": "Светящаяся сфера", "hi": "चमकता गोला", "id": "Bola bercahaya", "ar": "كرة مضيئة"
+ },
+ "Estrela luminosa": {
+  "en": "Glowing star", "es": "Estrella luminosa", "ru": "Светящаяся звезда", "hi": "चमकता तारा", "id": "Bintang bercahaya", "ar": "نجمة مضيئة"
+ },
+ "Rastro luminoso": {
+  "en": "Glowing trail", "es": "Estela luminosa", "ru": "Светящийся след", "hi": "चमकती लकीर", "id": "Jejak bercahaya", "ar": "أثر مضيء"
+ },
+ "Sprite": {
+  "en": "Sprite", "es": "Sprite", "ru": "Спрайт", "hi": "स्प्राइट", "id": "Sprite", "ar": "عنصر رسومي"
+ },
+ "Contínua": {
+  "en": "Continuous", "es": "Continua", "ru": "Непрерывно", "hi": "लगातार", "id": "Berkelanjutan", "ar": "مستمر"
+ },
+ "Forma (grade 3D)": {
+  "en": "Shape (3D grid)", "es": "Forma (cuadrícula 3D)", "ru": "Форма (сетка 3D)", "hi": "आकार (3D ग्रिड)", "id": "Bentuk (kisi 3D)", "ar": "شكل (شبكة ثلاثية الأبعاد)"
+ },
+ "Rajada": {
+  "en": "Burst", "es": "Ráfaga", "ru": "Всплеск", "hi": "बौछार", "id": "Semburan", "ar": "دفعة"
+ },
+ "Trajetória": {
+  "en": "Trajectory", "es": "Trayectoria", "ru": "Траектория", "hi": "प्रक्षेप पथ", "id": "Lintasan", "ar": "مسار"
+ },
+ "Emissão": {
+  "en": "Emission", "es": "Emisión", "ru": "Эмиссия", "hi": "उत्सर्जन", "id": "Emisi", "ar": "انبعاث"
+ },
+ "Vida e aparência": {
+  "en": "Lifetime and appearance", "es": "Vida útil y apariencia", "ru": "Время жизни и внешний вид", "hi": "जीवनकाल और रूप", "id": "Masa aktif dan tampilan", "ar": "العمر والمظهر"
+ },
+ "Física do ar": {
+  "en": "Air physics", "es": "Física del aire", "ru": "Физика воздуха", "hi": "वायु की भौतिकी", "id": "Fisika udara", "ar": "فيزياء الهواء"
+ },
+ "Detalhes da partícula": {
+  "en": "Particle details", "es": "Detalles de la partícula", "ru": "Параметры частицы", "hi": "कण के विवरण", "id": "Detail partikel", "ar": "تفاصيل الجسيم"
+ },
+ "Distribuição": {
+  "en": "Distribution", "es": "Distribución", "ru": "Распределение", "hi": "वितरण", "id": "Distribusi", "ar": "توزيع"
+ },
+ "Distribuição de destino": {
+  "en": "Target distribution", "es": "Distribución de destino", "ru": "Целевое распределение", "hi": "लक्षित वितरण", "id": "Distribusi tujuan", "ar": "التوزيع المستهدف"
+ },
+ "Transição de distribuição": {
+  "en": "Distribution transition", "es": "Transición de distribución", "ru": "Переход между распределениями", "hi": "वितरण का संक्रमण", "id": "Transisi distribusi", "ar": "انتقال التوزيع"
+ },
+ "Escala da última cópia": {
+  "en": "Last copy scale", "es": "Escala de la última copia", "ru": "Масштаб последней копии", "hi": "आखिरी प्रति का स्केल", "id": "Skala salinan terakhir", "ar": "مقياس النسخة الأخيرة"
+ },
+ "Variação de posição": {
+  "en": "Position variation", "es": "Variación de posición", "ru": "Разброс положения", "hi": "स्थिति में बदलाव", "id": "Variasi posisi", "ar": "تباين الموضع"
+ },
+ "Variação de rotação": {
+  "en": "Rotation variation", "es": "Variación de rotación", "ru": "Разброс вращения", "hi": "घुमाव में बदलाव", "id": "Variasi rotasi", "ar": "تباين الدوران"
+ },
+ "Centro de influência": {
+  "en": "Center of influence", "es": "Centro de influencia", "ru": "Центр влияния", "hi": "प्रभाव का केंद्र", "id": "Pusat pengaruh", "ar": "مركز التأثير"
+ },
+ "Escala perto do centro": {
+  "en": "Scale near center", "es": "Escala cerca del centro", "ru": "Масштаб вблизи центра", "hi": "केंद्र के पास का स्केल", "id": "Skala dekat pusat", "ar": "المقياس قرب المركز"
+ },
+ "Revelação": {
+  "en": "Reveal", "es": "Revelado", "ru": "Появление", "hi": "प्रकट करना", "id": "Penampakan", "ar": "إظهار"
+ },
+ "Intervalo entre cópias": {
+  "en": "Interval between copies", "es": "Intervalo entre copias", "ru": "Интервал между копиями", "hi": "प्रतियों के बीच का अंतराल", "id": "Jeda antarsalinan", "ar": "الفاصل بين النسخ"
+ },
+ "Usar curva por cópia": {
+  "en": "Use per-copy curve", "es": "Usar curva por copia", "ru": "Применить кривую к каждой копии", "hi": "हर प्रति के लिए कर्व इस्तेमाल करें", "id": "Gunakan kurva per salinan", "ar": "استخدام منحنى لكل نسخة"
+ },
+ "Dados de escala": {
+  "en": "Scale data", "es": "Datos de escala", "ru": "Данные масштаба", "hi": "स्केल का डेटा", "id": "Data skala", "ar": "بيانات المقياس"
+ },
+ "Proximidade": {
+  "en": "Proximity", "es": "Proximidad", "ru": "Близость", "hi": "निकटता", "id": "Kedekatan", "ar": "القرب"
+ },
+ "Escalonar": {
+  "en": "Stagger", "es": "Escalonar", "ru": "Смещение по шагам", "hi": "क्रमिक अंतर", "id": "Beri jeda bertahap", "ar": "تدرّج الإزاحة"
+ },
+ "Cores das cópias": {
+  "en": "Copy colors", "es": "Colores de las copias", "ru": "Цвета копий", "hi": "प्रतियों के रंग", "id": "Warna salinan", "ar": "ألوان النسخ"
+ },
+ "Dados por cópia": {
+  "en": "Per-copy data", "es": "Datos por copia", "ru": "Данные каждой копии", "hi": "हर प्रति का डेटा", "id": "Data per salinan", "ar": "بيانات كل نسخة"
+ },
+ "Mancha": {
+  "en": "Smudge", "es": "Mancha", "ru": "Мазок", "hi": "धब्बा", "id": "Noda", "ar": "لطخة"
+ },
+ "Apagar camada": {
+  "en": "Erase layer", "es": "Borrar capa", "ru": "Стереть слой", "hi": "लेयर मिटाएँ", "id": "Hapus lapisan", "ar": "محو الطبقة"
+ },
+ "Matiz (tint)": {
+  "en": "Tint", "es": "Tinte", "ru": "Тонирование", "hi": "टिंट", "id": "Rona warna", "ar": "صبغة"
+ },
+ "Vibração": {
+  "en": "Vibrance", "es": "Intensidad de color", "ru": "Красочность", "hi": "वाइब्रेंस", "id": "Intensitas warna", "ar": "حيوية الألوان"
+ },
+ "Realça detalhes no tamanho atual e reconstrói bordas quando a camada é ampliada.": {
+  "en": "Enhances detail at the current size and reconstructs edges when the layer is enlarged.", "es": "Realza los detalles al tamaño actual y reconstruye los bordes al ampliar la capa.", "ru": "Подчёркивает детали при текущем размере и восстанавливает края при увеличении слоя.", "hi": "मौजूदा आकार पर बारीकियाँ उभारता है और लेयर बड़ी करने पर किनारों को दोबारा बनाता है।", "id": "Memperjelas detail pada ukuran saat ini dan merekonstruksi tepi saat lapisan diperbesar.", "ar": "يعزز التفاصيل بالحجم الحالي ويعيد بناء الحواف عند تكبير الطبقة."
+ }
 }

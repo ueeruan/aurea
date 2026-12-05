@@ -50,13 +50,20 @@ void write_v2_json(json::Writer& w, const PluginInfo& p);
 // --- GLSL ------------------------------------------------------------------------
 /// O cabeçalho fixo que o motor põe antes do arquivo do autor, para o passe
 /// `pass` (documentado símbolo a símbolo em docs/plugins/README.md).
-[[nodiscard]] std::string shader_header(const Manifest& m, u32 pass);
+[[nodiscard]] std::string shader_header(const Manifest& m, u32 pass, bool computeAvailable = true);
 /// O `main` que o motor põe depois do arquivo do autor.
 [[nodiscard]] std::string shader_footer(const Manifest& m, u32 pass);
 /// Compila o passe (cabeçalho + arquivo + main) para SPIR-V. O erro sai como
 /// "arquivo:linha: mensagem" do glslang.
 [[nodiscard]] bool compile_pass(const Manifest& m, u32 pass, std::string_view userSource, std::vector<u32>& spirv,
-                                std::string& error);
+                                std::string& error, bool computeAvailable = true);
+/// Compute kernels are assembled by the motor with private, bounded SSBO access.
+[[nodiscard]] bool compile_compute_pass(const Manifest& m, u32 pass, std::string_view userSource, std::vector<u32>& spirv,
+                                        std::string& error);
+[[nodiscard]] std::string compute_shader_header(const Manifest& m, u32 pass);
+[[nodiscard]] std::string compute_shader_footer(const Manifest& m);
+/// Limits uploaded code to statically bounded control flow and instruction counts.
+[[nodiscard]] bool validate_compute_spirv(std::span<const u32> spirv, std::string& error, u32* invocationCost = nullptr);
 
 // --- Efeitos ---------------------------------------------------------------------
 /// Um passo de pilha já compilado: o embutido e, por parâmetro dele, a
@@ -111,6 +118,15 @@ using PluginImages = std::vector<std::shared_ptr<const PluginImage>>;
 [[nodiscard]] inline u32 param_slots(const Manifest& m) noexcept {
     const u32 used = param_slot_at(m, static_cast<u32>(m.params.size())) + (m.audio ? 1u : 0u);
     return used ? used : 1u;
+}
+[[nodiscard]] inline bool compute_param(const ParamDecl& p) noexcept {
+    return p.kind != ParamKind::Layer && p.kind != ParamKind::LayerImage &&
+           p.kind != ParamKind::Curve && p.kind != ParamKind::Gradient;
+}
+[[nodiscard]] inline u32 compute_param_slots(const Manifest& m) noexcept {
+    u32 slots = 0;
+    for (const ParamDecl& p : m.params) if (compute_param(p)) ++slots;
+    return slots ? slots : 1u;
 }
 /// Samplers que o formato 3 acrescenta depois das entradas e das texturas do pacote.
 [[nodiscard]] inline u32 extra_samplers(const Manifest& m) noexcept {

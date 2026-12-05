@@ -52,7 +52,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform SceneBlock {
     ivec4 uvSet0;           // conjunto de UV (0/1) de base, mr, normal, oclusão
     ivec4 uvSet1;           // x = emissiva
     ivec4 texMask0;         // tem textura: base, mr, normal, oclusão
-    ivec4 texMask1;         // x = emissiva
+    ivec4 texMask1;         // x = emissiva; bits em y = texturas manuais para metal (0 = cor, 1 = MR)
 
     // Sombra da luz principal
     mat4 shadowMatrix;      // (uv, profundidade) do mapa ← mundo
@@ -73,6 +73,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform SceneBlock {
     vec4 localShadowPos[2];   // xyz = posição da luz, w = tan(meio ângulo) do spot
     vec4 localShadowDir[2];   // xyz = frente do spot, w = viés de profundidade
     vec4 localAtlas;          // x = colunas, y = linhas, z = 1/lado do tile (px), w = ligado
+    vec4 metalFinish;         // x = anisotropia, y = direção (rad), z = textura, w = 0 original / 1 + padrão
 } u;
 
 const float PI = 3.14159265359;

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_menu_back">返回</string>
+    <string name="om_field_clear">清除文本</string>
+    <string name="om_panel_delete_all_keyframes_q">删除此属性的所有关键帧吗 ?</string>
+    <string name="om_panel_keyframes_needed">需要关键帧</string>
+</resources>

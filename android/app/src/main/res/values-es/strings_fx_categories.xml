@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_category_title">Mis categorías</string>
+    <string name="fx_category_create">Nueva categoría</string>
+    <string name="fx_category_name">Nombre de la categoría</string>
+    <string name="fx_category_add">Añadir accesos directos</string>
+    <string name="fx_category_empty">Añade efectos o plugins para acceder a ellos aquí.</string>
+    <string name="fx_category_order">Reordenar</string>
+    <string name="fx_category_remove">Quitar acceso directo</string>
+    <string name="fx_category_up">Mover arriba</string>
+    <string name="fx_category_down">Mover abajo</string>
+    <string name="fx_category_missing">Efecto no disponible</string>
+    <string name="fx_category_error">No se pudo actualizar la categoría.</string>
+    <string name="fx_category_duplicate_name">Ya existe una categoría con este nombre.</string>
+    <string name="fx_category_invalid_name">Introduce un nombre válido para la categoría.</string>
+    <string name="fx_category_limit">Se ha alcanzado el límite de categorías o accesos directos.</string>
+    <string name="fx_category_no_results">No se encontraron efectos ni plugins.</string>
+</resources>

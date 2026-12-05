@@ -190,6 +190,8 @@ constexpr u32 kLegacyLayerCount = 4096;
 constexpr u32 kExtendedLayerTimelineVersion = 80;
 constexpr u32 kCutPresetTimelineVersion = 81;
 constexpr u32 kCutAdjustmentTimelineVersion = 82;
+constexpr u32 kMaterialFinishTimelineVersion = 83;
+constexpr u32 kSceneVfxTimelineVersion = 84;
 /// Teto de leitura de trilhas, efeitos e máscaras por camada. NÃO é o limite do
 /// editor (kMaxTrackCount...): nem todo caminho que grava respeita aquele, e uma
 /// camada muito animada que passava dele tornava o projeto inteiro ilegível.
@@ -634,7 +636,7 @@ std::shared_ptr<const tracking::CameraTrackData> read_camera_lens(ByteReader& r,
     return d;
 }
 
-void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustments) {
+void write_layer(ByteWriter& w, const Layer& l, u32 timelineVersion) {
     w.u8v(static_cast<u8>(l.kind));
     w.str(l.name);
 
@@ -778,7 +780,7 @@ void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustm
     w.f32v(l.particles.emitterOffset.x);
     w.f32v(l.particles.emitterOffset.y);
     // v8
-    if (cutPresets) {
+    if (timelineVersion >= kCutPresetTimelineVersion) {
         w.u16v(l.transitionIn);
         w.u16v(l.transitionOut);
     } else {
@@ -980,6 +982,7 @@ void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustm
         w.vec4(material.baseColor);
         w.f32v(material.metallic);
         w.f32v(material.roughness);
+        if (timelineVersion >= kMaterialFinishTimelineVersion) w.u32v(material.finishProfile);
     }
     // v25: one caption track with timed words; old text layers remain readable.
     w.u32v(l.captionOptions.style); w.boolv(l.captionOptions.highlight); w.vec4(l.captionOptions.highlightColor);
@@ -1178,7 +1181,7 @@ void write_layer(ByteWriter& w, const Layer& l, bool cutPresets, bool cutAdjustm
     w.boolv(l.force2D);
     w.boolv(l.maskOnComposition.has_value());
     if (l.maskOnComposition) for (Vec4 column : l.maskOnComposition->col) w.vec4(column);
-    if (cutAdjustments) {
+    if (timelineVersion >= kCutAdjustmentTimelineVersion) {
         w.u16v(l.cutPreset);
         if (l.cutPreset) {
             w.u64v(l.cutOutgoing.pack());
@@ -1653,6 +1656,7 @@ void read_layer(ByteReader& r, Layer& l) {
             material.baseColor = r.vec4();
             material.metallic = r.f32v();
             material.roughness = r.f32v();
+            if (g_readingTimelineVersion >= kMaterialFinishTimelineVersion) material.finishProfile = r.u32v();
             material.mask &= 63u;
             material.baseColor = Vec4{factor(material.baseColor.x), factor(material.baseColor.y),
                                       factor(material.baseColor.z), factor(material.baseColor.w)};
@@ -1660,8 +1664,10 @@ void read_layer(ByteReader& r, Layer& l) {
             material.roughness = factor(material.roughness);
             // Índice inválido ou repetido: o material fica sem efeito. Não sai da lista
             // porque a v52 lê as texturas na mesma ordem.
-            if (material.materialIndex >= 4096 || std::find(indices.begin(), indices.end(), material.materialIndex) != indices.end())
+            if (material.materialIndex >= 4096 || std::find(indices.begin(), indices.end(), material.materialIndex) != indices.end()) {
                 material.mask = 0;
+                material.finishProfile = 0;
+            }
             indices.push_back(material.materialIndex);
         }
     }
@@ -2302,7 +2308,7 @@ std::vector<u8> build_project_section(const Project& p) {
     return std::vector<u8>(w.bytes().begin(), w.bytes().end());
 }
 
-std::vector<u8> build_timeline_section(const Project& p, bool cutPresets, bool cutAdjustments) {
+std::vector<u8> build_timeline_section(const Project& p, u32 timelineVersion) {
     ByteWriter w;
     const Timeline& t = p.timeline();
 
@@ -2313,7 +2319,7 @@ std::vector<u8> build_timeline_section(const Project& p, bool cutPresets, bool c
     w.boolv(t.loop());
 
     w.u32v(t.composition_count());
-    t.for_each_composition([&w, cutPresets, cutAdjustments](CompositionId id, const Composition& c) {
+    t.for_each_composition([&w, timelineVersion](CompositionId id, const Composition& c) {
         w.u64v(id.pack());
         w.str(c.name());
         w.u32v(c.width());
@@ -2331,7 +2337,7 @@ std::vector<u8> build_timeline_section(const Project& p, bool cutPresets, bool c
         for (u32 i = 0; i < c.order().size(); ++i) {
             const LayerId lid = c.order().at(i);
             w.u64v(lid.pack());
-            write_layer(w, *c.layer(lid), cutPresets, cutAdjustments);
+            write_layer(w, *c.layer(lid), timelineVersion);
         }
 
         const ShadowSettings& sh = c.shadows();
@@ -2405,6 +2411,12 @@ std::vector<u8> build_timeline_section(const Project& p, bool cutPresets, bool c
         w.boolv(pp.aoEnabled);
         w.f32v(pp.aoStrength);
         w.f32v(pp.aoRadius);
+        if (timelineVersion >= kSceneVfxTimelineVersion) {
+            w.f32v(pp.contactShadowStrength);
+            w.boolv(pp.fogHeightEnabled);
+            w.f32v(pp.fogHeightMeters);
+            w.f32v(pp.fogBaseHeightMeters);
+        }
         // v63: faixas da Edição, entrada e saída, e o áudio ligado de cada camada.
         w.u32v(static_cast<u32>(c.edit_tracks().size()));
         for (const EditTrack& t : c.edit_tracks()) {
@@ -2873,6 +2885,14 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
             const f32 strength = r.f32v(), radius = r.f32v();
             pp.aoStrength = std::isfinite(strength) ? std::clamp(strength, 0.f, 3.f) : 1.f;
             pp.aoRadius = std::isfinite(radius) ? std::clamp(radius, .02f, .2f) : .07f;
+        }
+        if (g_readingTimelineVersion >= kSceneVfxTimelineVersion) {
+            const f32 contact = r.f32v();
+            pp.fogHeightEnabled = r.boolv();
+            const f32 height = r.f32v(), base = r.f32v();
+            pp.contactShadowStrength = std::isfinite(contact) ? std::clamp(contact, 0.f, 2.f) : 1.f;
+            pp.fogHeightMeters = std::isfinite(height) ? std::clamp(height, .1f, 50.f) : 3.f;
+            pp.fogBaseHeightMeters = std::isfinite(base) ? std::clamp(base, -50.f, 50.f) : 0.f;
         }
         if (g_readingTimelineVersion >= 63) {
             const u32 trackCount = r.u32v();
@@ -3525,6 +3545,125 @@ void apply_motion_sculpt_section(const u8* data, usize size, Project& p) {
     }
 }
 
+std::vector<u8> build_camera_targets_section(const Project& p) {
+    struct Row { u32 comp, camera, target; };
+    std::vector<Row> rows;
+    u32 ci = 0;
+    p.timeline().for_each_composition([&](CompositionId, const Composition& comp) {
+        for (u32 i = 0; i < comp.order().size(); ++i) {
+            const Layer* camera = comp.layer(comp.order().at(i));
+            if (!camera || camera->kind != LayerKind::Camera || !camera->camera.lookTarget.valid()) continue;
+            const i32 target = comp.z_index_of(camera->camera.lookTarget);
+            if (target >= 0) rows.push_back({ci, i, static_cast<u32>(target)});
+        }
+        ++ci;
+    });
+    if (rows.empty()) return {};
+    ByteWriter w;
+    w.u32v(static_cast<u32>(rows.size()));
+    for (const auto& row : rows) {
+        w.u32v(row.comp);
+        w.u32v(row.camera);
+        w.u32v(row.target);
+    }
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_camera_targets_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > r.remaining() / 12) return;
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& comp) { comps.push_back(&comp); });
+    for (u32 i = 0; i < rows; ++i) {
+        const u32 ci = r.u32v(), camera = r.u32v(), target = r.u32v();
+        if (ci >= comps.size() || camera == target) continue;
+        Composition& comp = *comps[ci];
+        if (camera >= comp.order().size() || target >= comp.order().size()) continue;
+        Layer* layer = comp.layer(comp.order().at(camera));
+        if (layer && layer->kind == LayerKind::Camera) layer->camera.lookTarget = comp.order().at(target);
+    }
+}
+
+/// Seção FreeEase (v1, dez/2026): os pontos das curvas livres
+/// (Interpolation::FreeCurve, Track::freeEases). Seção à parte: a Timeline não
+/// muda de versão, projeto sem curva livre fica byte a byte igual, e um leitor
+/// antigo pula (lê o trecho como Linear). Só as entradas cujo keyframe é
+/// FreeCurve vão para o arquivo. Camada = (composição na ordem da timeline,
+/// posição na ordem de desenho), como a MotionSculpt; trilha = 0 as trilhas da
+/// camada (propriedade, efeito, parâmetro) ou 1 o Remapear tempo.
+///   u32 linhas · por linha: u32 comp · u32 camada · u8 trilha · u16 propriedade ·
+///   u32 efeito · u32 parâmetro · i64 tempo · u32 pontos · f32×6 por ponto
+template <typename Fn>
+void for_each_free_ease(const Layer& l, Fn&& fn) {
+    auto visit = [&](u8 which, const Track& t) {
+        for (const FreeEaseKey& e : t.freeEases) {
+            if (!e.points || e.points->size() < 2) continue;
+            const u32 at = t.find_exact(e.time);
+            if (at == kInvalidIndex || t.keys[at].interp != Interpolation::FreeCurve) continue;
+            fn(which, t, e);
+        }
+    };
+    for (u32 i = 0; i < l.tracks.size(); ++i) visit(0, l.tracks.at(i));
+    visit(1, l.timeRemap);
+}
+
+std::vector<u8> build_free_ease_section(const Project& p) {
+    u32 rows = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
+        for_each_free_ease(l, [&](u8, const Track&, const FreeEaseKey&) { ++rows; });
+    });
+    if (rows == 0) return {};
+    ByteWriter w;
+    w.u32v(rows);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        for_each_free_ease(l, [&](u8 which, const Track& t, const FreeEaseKey& e) {
+            w.u32v(ci); w.u32v(li); w.u8v(which);
+            w.u16v(static_cast<u16>(t.property));
+            w.u32v(t.effectIndex); w.u32v(t.effectParamIndex);
+            w.i64v(e.time.value);
+            w.u32v(static_cast<u32>(e.points->size()));
+            for (const FreeEasePoint& q : *e.points) {
+                w.f32v(q.x); w.f32v(q.y); w.f32v(q.inX); w.f32v(q.inY); w.f32v(q.outX); w.f32v(q.outY);
+            }
+        });
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_free_ease_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 rows = r.u32v();
+    // Linha mínima: 4+4+1+2+4+4+8+4 = 31 bytes.
+    if (!r.good() || rows > r.remaining() / 31) return;
+    for (u32 row = 0; row < rows && r.good(); ++row) {
+        const u32 ci = r.u32v(), li = r.u32v();
+        const u8 which = r.u8v();
+        const u16 property = r.u16v();
+        const u32 effect = r.u32v(), param = r.u32v();
+        const FrameIndex time{r.i64v()};
+        const u32 n = r.u32v();
+        if (!r.good() || n > kFreeEaseMaxPoints || n > r.remaining() / (4 * kFreeEaseFloats)) return;
+        std::vector<f32> v(static_cast<usize>(n) * kFreeEaseFloats);
+        for (f32& f : v) f = r.f32v();
+        if (!r.good()) return;
+        if (ci >= comps.size() || li >= comps[ci]->order().size() || n < 2
+            || property >= static_cast<u16>(TrackProperty::_Count)) continue;
+        Layer* l = comps[ci]->layer(comps[ci]->order().at(li));
+        if (!l) continue;
+        Track* t = which == 1 ? &l->timeRemap
+                              : l->tracks.find(static_cast<TrackProperty>(property), effect, param);
+        if (!t) continue;
+        const u32 at = t->find_exact(time);
+        if (at == kInvalidIndex || t->keys[at].interp != Interpolation::FreeCurve) continue;
+        std::vector<FreeEasePoint> points;
+        free_ease_from_floats(v.data(), n, points);
+        t->put_free_ease(time, std::move(points));
+    }
+}
+
 bool project_has_expression_extras(const Project& p) {
     bool any = false;
     for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
@@ -3909,21 +4048,29 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
 
     std::vector<PendingSection> sections;
     sections.push_back(PendingSection{SectionKind::Project, 1, build_project_section(project)});
-    bool extendedTimeline = project.editor_settings().selectedLayers.size() > kLegacyLayerCount;
-    bool cutPresets = false;
-    bool cutAdjustments = false;
+    u32 timelineVersion = project.editor_settings().selectedLayers.size() > kLegacyLayerCount
+        ? kExtendedLayerTimelineVersion : kTimelineSectionVersion;
     project.timeline().for_each_composition([&](CompositionId, const Composition& comp) {
-        extendedTimeline |= comp.order().size() > kLegacyLayerCount;
-        if (!cutPresets || !cutAdjustments) comp.layers().for_each([&](LayerId, const Layer& layer) {
-            cutPresets |= layer.transitionIn > 5 || layer.transitionOut > 5;
-            cutAdjustments |= layer.cutPreset != 0;
+        const auto& pp = comp.post_process();
+        if (pp.contactShadowStrength != 1.0f || pp.fogHeightEnabled
+            || pp.fogHeightMeters != 3.0f || pp.fogBaseHeightMeters != 0.0f) {
+            timelineVersion = kSceneVfxTimelineVersion;
+        }
+        if (timelineVersion >= kMaterialFinishTimelineVersion) return;
+        if (comp.order().size() > kLegacyLayerCount)
+            timelineVersion = std::max(timelineVersion, kExtendedLayerTimelineVersion);
+        comp.layers().for_each([&](LayerId, const Layer& layer) {
+            if (timelineVersion >= kMaterialFinishTimelineVersion) return;
+            if (layer.transitionIn > 5 || layer.transitionOut > 5)
+                timelineVersion = std::max(timelineVersion, kCutPresetTimelineVersion);
+            if (layer.cutPreset) timelineVersion = kCutAdjustmentTimelineVersion;
+            if (std::any_of(layer.model.materials.begin(), layer.model.materials.end(),
+                            [](const MaterialOverride& material) { return material.finishProfile != 0; }))
+                timelineVersion = kMaterialFinishTimelineVersion;
         });
     });
-    u32 timelineVersion = extendedTimeline ? kExtendedLayerTimelineVersion : kTimelineSectionVersion;
-    if (cutPresets) timelineVersion = kCutPresetTimelineVersion;
-    if (cutAdjustments) timelineVersion = kCutAdjustmentTimelineVersion;
     sections.push_back(PendingSection{SectionKind::Timeline, timelineVersion,
-        build_timeline_section(project, cutPresets || cutAdjustments, cutAdjustments)});
+        build_timeline_section(project, timelineVersion)});
     sections.push_back(PendingSection{SectionKind::Assets, 1, build_assets_section(project)});
     // Só quando algum modelo foi otimizado: projeto sem 3D fica byte a byte igual.
     if (project_has_optimized_models(project))
@@ -3946,6 +4093,11 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
     // 1.1.1: só quando alguma camada guarda um Motion Sculpt.
     if (project_has_motion_sculpt(project))
         sections.push_back(PendingSection{SectionKind::MotionSculpt, 1, build_motion_sculpt_section(project)});
+    if (auto targets = build_camera_targets_section(project); !targets.empty())
+        sections.push_back(PendingSection{SectionKind::CameraTargets, 1, std::move(targets)});
+    // Dez/2026: só quando algum trecho usa a curva livre.
+    if (auto free = build_free_ease_section(project); !free.empty())
+        sections.push_back(PendingSection{SectionKind::FreeEase, 1, std::move(free)});
     if (auto controls = build_precomp_controls_section(project); !controls.empty())
         sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
@@ -4145,10 +4297,10 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
         const u8* effective = data;
         usize effectiveSize = dataSize;
 
-        // Versões lidas nativamente (sem migração): 1 de toda seção; 1 a
-        // kTimelineSectionVersion da Timeline.
+        // Versões lidas nativamente (sem migração): 1 de toda seção e todas
+        // as versões da Timeline até a extensão mais recente.
         const bool native = sh.version == 1 || (sh.kind == SectionKind::Timeline && sh.version >= 1
-                                                && sh.version <= kCutAdjustmentTimelineVersion);
+                                                && sh.version <= kSceneVfxTimelineVersion);
         if (!native) {
             bool handled = false;
             for (u32 m = 0; m < g_migrationCount; ++m) {
@@ -4167,7 +4319,7 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
             if (!handled) {
                 const bool known = sh.kind == SectionKind::Project || sh.kind == SectionKind::Timeline
                                 || sh.kind == SectionKind::Assets;
-                const u32 current = sh.kind == SectionKind::Timeline ? kCutAdjustmentTimelineVersion : 1u;
+                const u32 current = sh.kind == SectionKind::Timeline ? kSceneVfxTimelineVersion : 1u;
                 if (known && sh.version > current && !options.metadataOnly) {
                     // Seção que ESTA versão sabe ler, gravada numa versão mais
                     // nova do formato: abrir sem ela e o usuário salvar por cima
@@ -4240,6 +4392,14 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
                 break;
             case SectionKind::MotionSculpt:
                 apply_motion_sculpt_section(effective, effectiveSize, out);
+                break;
+            case SectionKind::CameraTargets:
+                if (sh.version == 1) apply_camera_targets_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
+                break;
+            case SectionKind::FreeEase:
+                if (sh.version == 1) apply_free_ease_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
                 break;
             case SectionKind::PrecompControls:
                 if (sh.version == 1) apply_precomp_controls_section(effective, effectiveSize, out);

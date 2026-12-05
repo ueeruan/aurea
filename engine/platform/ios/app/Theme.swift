@@ -115,6 +115,24 @@ struct AureaPalette: Identifiable {
     static let aurea = AureaPalette(id: "aurea", brandDeep: Color(hex: 0xFF123A63), brand: Color(hex: 0xFF245D8C), accent: Color(hex: 0xFF6FAED9), keyframe: Color(hex: 0xFFA9D3EC), background: Color(hex: 0xFF0F141A), surface: Color(hex: 0xFF151C24), surfaceHigh: Color(hex: 0xFF1B2530), chip: Color(hex: 0xFF212D3A), chipHigh: Color(hex: 0xFF323D49), border: Color(hex: 0xFF273442), muted: Color(hex: 0xFFAAB6C3), subtle: Color(hex: 0xFF7C8A99), onAccent: Color(hex: 0xFF0B1117), accentDim: Color(hex: 0xFF1D3A55), keyframeDim: Color(hex: 0xFF22405A), stage: Color(hex: 0xFF0A0E13), hairline: Color(hex: 0xB8273442), editorTopBar: Color(hex: 0xFF0F141A), editorPanel: Color(hex: 0xFF0F141A), editorPanelHigh: Color(hex: 0xFF151C24), pill: Color(hex: 0xFF1B2530), actionDim: Color(hex: 0xFF16304A), statusBarVeil: Color(hex: 0xFF070A0E), systemBarVeil: Color(hex: 0xFF0B0F13), tickWeak: Color(hex: 0xFF43516A), tickStrong: Color(hex: 0xFF7485A3), railModeFill: Color(hex: 0xFF1E222D), fieldFilled: Color(hex: 0xFF272B33),
                                     editorCanvasOverride: Color(hex: 0xFF161C2A), editorBarOverride: Color(hex: 0xFF1B2330), editorBarLineOverride: Color(hex: 0xFF2A3444),
                                     editorRowPillOverride: Color(hex: 0xFF222B3B), editorGlyphBoxOverride: Color(hex: 0xFF2E3B4E))
+    /// Cores da primeira versão do Aurea, com verde-limão sobre grafite.
+    static let oldAurea = AureaPalette(
+        id: "old_aurea",
+        brandDeep: Color(hex: 0xFF3A4A17), brand: Color(hex: 0xFFB8FF3D),
+        accent: Color(hex: 0xFFB8FF3D), keyframe: Color(hex: 0xFFB8FF3D),
+        background: Color(hex: 0xFF12151A), surface: Color(hex: 0xFF171C23), surfaceHigh: Color(hex: 0xFF1E242E),
+        chip: Color(hex: 0xFF232A36), chipHigh: Color(hex: 0xFF1E242E), border: Color(hex: 0xFF2A313C),
+        muted: Color(hex: 0xFF8B94A3), subtle: Color(hex: 0xFF828D9B), onAccent: Color(hex: 0xFF0B0E12),
+        accentDim: Color(hex: 0xFF3A4A17), keyframeDim: Color(hex: 0xFF3A4A17),
+        stage: Color(hex: 0xFF000000), hairline: Color(hex: 0x14FFFFFF),
+        editorTopBar: Color(hex: 0xFF171C23), editorPanel: Color(hex: 0xFF171C23),
+        editorPanelHigh: Color(hex: 0xFF1E242E), pill: Color(hex: 0xFF1E242E), actionDim: Color(hex: 0xFF3A4A17),
+        statusBarVeil: Color(hex: 0xFF12151A), systemBarVeil: Color(hex: 0xFF12151A),
+        tickWeak: Color(hex: 0xFF434C58), tickStrong: Color(hex: 0xFF8B94A3),
+        railModeFill: Color(hex: 0xFF1E242E), fieldFilled: Color(hex: 0xFF1E242E),
+        editorCanvasOverride: Color(hex: 0xFF171C23), editorBarOverride: Color(hex: 0xFF171C23),
+        editorBarLineOverride: Color(hex: 0xFF2A313C), editorRowPillOverride: Color(hex: 0xFF232A36),
+        editorGlyphBoxOverride: Color(hex: 0xFF232A36), onBrandOverride: Color(hex: 0xFF0B0E12))
     // 0.4.1: tema do mockup "interface 03" (Hanszx, iOS True AMOLED) — o padrão. Par do Android.
     static let amoled = AureaPalette(id: "amoled", brandDeep: Color(hex: 0xFF003A80), brand: Color(hex: 0xFF0A84FF), accent: Color(hex: 0xFF0A84FF), keyframe: Color(hex: 0xFF64D2FF), background: Color(hex: 0xFF000000), surface: Color(hex: 0xFF121214), surfaceHigh: Color(hex: 0xFF1C1C1E), chip: Color(hex: 0xFF1C1C1E), chipHigh: Color(hex: 0xFF2C2C2E), border: Color(hex: 0xFF242426), muted: Color(hex: 0xFF8E8E93), subtle: Color(hex: 0xFF636366), onAccent: Color(hex: 0xFFFFFFFF), accentDim: Color(hex: 0xFF06213D), keyframeDim: Color(hex: 0xFF0B2A3A), stage: Color(hex: 0xFF000000), hairline: Color(hex: 0x24FFFFFF), editorTopBar: Color(hex: 0xFF000000), editorPanel: Color(hex: 0xFF0E0E10), editorPanelHigh: Color(hex: 0xFF121214), pill: Color(hex: 0xFF1C1C1E), actionDim: Color(hex: 0xFF0A2A4A), statusBarVeil: Color(hex: 0xFF000000), systemBarVeil: Color(hex: 0xFF000000), tickWeak: Color(hex: 0xFF48484A), tickStrong: Color(hex: 0xFF8E8E93), railModeFill: Color(hex: 0xFF141416), fieldFilled: Color(hex: 0xFF1C1C1E), editorCanvasOverride: Color(hex: 0xFF000000), editorBarOverride: Color(hex: 0xFF000000), editorBarLineOverride: Color(hex: 0x14FFFFFF), editorRowPillOverride: Color(hex: 0xFF121214), editorGlyphBoxOverride: Color(hex: 0xFF1C1C1E), onBrandOverride: Color(hex: 0xFFFFFFFF))
     static let midnight = AureaPalette(id: "midnight", brandDeep: Color(hex: 0xFF15325A), brand: Color(hex: 0xFF2C66A0), accent: Color(hex: 0xFF7DB8E6), keyframe: Color(hex: 0xFFB3D9F0), background: Color(hex: 0xFF000000), surface: Color(hex: 0xFF0B0D10), surfaceHigh: Color(hex: 0xFF14171C), chip: Color(hex: 0xFF1A1E24), chipHigh: Color(hex: 0xFF2A2F37), border: Color(hex: 0xFF1E232A), muted: Color(hex: 0xFFA7B0BA), subtle: Color(hex: 0xFF77818C), onAccent: Color(hex: 0xFF05080B), accentDim: Color(hex: 0xFF15283C), keyframeDim: Color(hex: 0xFF1A3247), stage: Color(hex: 0xFF000000), hairline: Color(hex: 0xB81E232A), editorTopBar: Color(hex: 0xFF000000), editorPanel: Color(hex: 0xFF000000), editorPanelHigh: Color(hex: 0xFF0B0D10), pill: Color(hex: 0xFF14171C), actionDim: Color(hex: 0xFF102438), statusBarVeil: Color(hex: 0xFF000000), systemBarVeil: Color(hex: 0xFF000000), tickWeak: Color(hex: 0xFF3A4250), tickStrong: Color(hex: 0xFF6C788C), railModeFill: Color(hex: 0xFF15181E), fieldFilled: Color(hex: 0xFF1A1D22))
@@ -122,7 +140,7 @@ struct AureaPalette: Identifiable {
     static let emerald = AureaPalette(id: "emerald", brandDeep: Color(hex: 0xFF0F4A3A), brand: Color(hex: 0xFF1C7A5E), accent: Color(hex: 0xFF5BD6A8), keyframe: Color(hex: 0xFFA6ECD2), background: Color(hex: 0xFF0B1411), surface: Color(hex: 0xFF111D19), surfaceHigh: Color(hex: 0xFF172722), chip: Color(hex: 0xFF1D302A), chipHigh: Color(hex: 0xFF2C403A), border: Color(hex: 0xFF223A33), muted: Color(hex: 0xFFA6BDB5), subtle: Color(hex: 0xFF789088), onAccent: Color(hex: 0xFF06110D), accentDim: Color(hex: 0xFF163A30), keyframeDim: Color(hex: 0xFF1D4539), stage: Color(hex: 0xFF080F0C), hairline: Color(hex: 0xB8223A33), editorTopBar: Color(hex: 0xFF0B1411), editorPanel: Color(hex: 0xFF0B1411), editorPanelHigh: Color(hex: 0xFF111D19), pill: Color(hex: 0xFF172722), actionDim: Color(hex: 0xFF123326), statusBarVeil: Color(hex: 0xFF060B09), systemBarVeil: Color(hex: 0xFF09100D), tickWeak: Color(hex: 0xFF3B5249), tickStrong: Color(hex: 0xFF6C8C80), railModeFill: Color(hex: 0xFF18251F), fieldFilled: Color(hex: 0xFF1F2B27))
     static let amethyst = AureaPalette(id: "amethyst", brandDeep: Color(hex: 0xFF3A2470), brand: Color(hex: 0xFF6246B8), accent: Color(hex: 0xFFB9A2FF), keyframe: Color(hex: 0xFFDCCFFF), background: Color(hex: 0xFF110E19), surface: Color(hex: 0xFF181423), surfaceHigh: Color(hex: 0xFF201B2E), chip: Color(hex: 0xFF282238), chipHigh: Color(hex: 0xFF383049), border: Color(hex: 0xFF2F2842), muted: Color(hex: 0xFFB5ADC6), subtle: Color(hex: 0xFF877E99), onAccent: Color(hex: 0xFF0D0A14), accentDim: Color(hex: 0xFF2C2248), keyframeDim: Color(hex: 0xFF362B55), stage: Color(hex: 0xFF0C0A12), hairline: Color(hex: 0xB82F2842), editorTopBar: Color(hex: 0xFF110E19), editorPanel: Color(hex: 0xFF110E19), editorPanelHigh: Color(hex: 0xFF181423), pill: Color(hex: 0xFF201B2E), actionDim: Color(hex: 0xFF261E42), statusBarVeil: Color(hex: 0xFF08070C), systemBarVeil: Color(hex: 0xFF0D0B13), tickWeak: Color(hex: 0xFF4A4260), tickStrong: Color(hex: 0xFF7D7399), railModeFill: Color(hex: 0xFF211C2D), fieldFilled: Color(hex: 0xFF272233))
     static let sunset = AureaPalette(id: "sunset", brandDeep: Color(hex: 0xFF6A3212), brand: Color(hex: 0xFFB45A1E), accent: Color(hex: 0xFFFFB060), keyframe: Color(hex: 0xFFFFD6A8), background: Color(hex: 0xFF15100C), surface: Color(hex: 0xFF1E1712), surfaceHigh: Color(hex: 0xFF281F18), chip: Color(hex: 0xFF30251D), chipHigh: Color(hex: 0xFF40342B), border: Color(hex: 0xFF3A2C22), muted: Color(hex: 0xFFC4B4A6), subtle: Color(hex: 0xFF96867A), onAccent: Color(hex: 0xFF140C06), accentDim: Color(hex: 0xFF45280F), keyframeDim: Color(hex: 0xFF4E3218), stage: Color(hex: 0xFF100C09), hairline: Color(hex: 0xB83A2C22), editorTopBar: Color(hex: 0xFF15100C), editorPanel: Color(hex: 0xFF15100C), editorPanelHigh: Color(hex: 0xFF1E1712), pill: Color(hex: 0xFF281F18), actionDim: Color(hex: 0xFF3E230D), statusBarVeil: Color(hex: 0xFF0B0806), systemBarVeil: Color(hex: 0xFF110D0A), tickWeak: Color(hex: 0xFF5A4838), tickStrong: Color(hex: 0xFF907A66), railModeFill: Color(hex: 0xFF271E17), fieldFilled: Color(hex: 0xFF2E251E))
-    static let all: [AureaPalette] = [amoled, aurea, midnight, graphite, emerald, amethyst, sunset]
+    static let all: [AureaPalette] = [amoled, aurea, oldAurea, midnight, graphite, emerald, amethyst, sunset]
     /// Id desconhecido (inclusive o "omega" salvo pela 0.3.2) cai na AUREA.
     static func of(_ id: String?) -> AureaPalette { all.first { $0.id == id } ?? amoled }
 }
@@ -1318,13 +1336,13 @@ enum AureaTimeline {
     /// Régua 30; `rulerGap` = faixa do relógio (30) + 4 até a 1ª fileira.
     static let rulerTicks: CGFloat = 14
     static let rulerGap: CGFloat = 30
-    static let row: CGFloat = 32
-    static let bar: CGFloat = 26
+    static let row: CGFloat = 36
+    static let bar: CGFloat = 30
     static let barRadius: CGFloat = 0
-    /// Geometry measured from the 5.0.280 reference; original AUREA graphics.
+    /// Composition timeline row and clip geometry.
     static let referenceRowsTop: CGFloat = 42
-    static let referenceRow: CGFloat = 28
-    static let referenceBar: CGFloat = 23
+    static let referenceRow: CGFloat = 32
+    static let referenceBar: CGFloat = 27
     static let referenceBarTop: CGFloat = 2.5
     static let referenceBarRadius: CGFloat = 1.5
     static let referenceTrimWidth: CGFloat = 30
@@ -1422,12 +1440,8 @@ struct EditorMetrics {
     var total: CGFloat { topBar + preview + strip + transport + zone }
 }
 
-/// Omega fundação (F6, geometria da referência; par do `EditorLayout.kt`): no
-/// telefone em retrato o topo tem 42, o transporte 46 e embaixo fica uma ZONA
-/// FIXA de 280 (timeline + barra de adicionar, ou a timeline com o painel da
-/// camada de 200 por cima). A prévia é o resto. O inspetor aberto reserva mais
-/// espaço para os controles. A divisa ajusta a altura via `preferred`.
-/// O largo fica.
+/// Zonas do editor, com o palco e a timeline preservados ao abrir ferramentas.
+/// O telefone em retrato empilha as áreas, e o layout largo usa uma folha lateral.
 enum EditorLayout {
     /// Barra superior da referência (botões de 40 com alvo de 44+).
     static let topBar: CGFloat = 42
@@ -1444,55 +1458,52 @@ enum EditorLayout {
     /// nome 11, itens de 64 e 3 de respiro em cima e embaixo (fora a área segura).
     static let addBar: CGFloat = 70
     // --- Omega adicionar (área 08, P0-1) ----------------------------------------
-    /// O conteúdo do botão aberto na barra de adicionar: a área de conteúdo do popup
-    /// da referência (251 − 58 = 193). Fica POR CIMA da timeline, logo acima da
-    /// barra (que não sai do lugar): a zona continua 210 + 70. Par do `ADD_CONTENT`.
-    static let addContentHeight: CGFloat = 193
-    /// Altura do conteúdo do adicionar nesta geometria (nunca maior que a timeline à vista).
-    static func addContent(_ m: EditorMetrics) -> CGFloat { min(addContentHeight, m.timeline) }
-    // Altura nominal do menu de categorias extras, em fonte padrão.
-    static let addBarGridHeight: CGFloat = 180
-    /// Doca da camada, compacta (EditorLayout.kt `DOCK`): fileira rápida de
-    /// ícones e fichas baixas; a altura é a do conteúdo.
-    static let dockQuick: CGFloat = 48
-    static let dockTile: CGFloat = 60
-    static let dock: CGFloat = 8 + dockQuick + 2 * (8 + dockTile) + 8
-    static func dockTileHeight(fontScale: CGFloat = 1) -> CGFloat { dockTile + 28 * (min(max(fontScale, 1), 2) - 1) }
-    /// A doca com `rows` fileiras de fichas (1 ou 2): a altura é a do conteúdo.
-    static func dockHeight(rows: Int, fontScale: CGFloat = 1) -> CGFloat { 8 + dockQuick + CGFloat(min(max(rows, 1), 2)) * (8 + dockTileHeight(fontScale: fontScale)) + 8 }
+    /// A galeria de adicionar fica acima da barra e deixa a régua visível.
+    static let addContentHeight: CGFloat = 340
+    private static let addTimelineVisible: CGFloat = 48
+    static func addContent(_ m: EditorMetrics) -> CGFloat {
+        min(addContentHeight, m.timeline - min(addTimelineVisible, m.timeline * 0.25))
+    }
+    static func wideAddContent(_ available: CGFloat) -> CGFloat { min(addContentHeight, max(0, available)) }
 
     // --- Omega fundação (F6): zona inferior fixa -------------------------------
     /// A zona inferior fixa do retrato (`edit_timeline_height` da referência).
-    static let bottomZoneHeight: CGFloat = 280
-    /// O painel da camada e os painéis de propriedade (`edit_panel_height`).
+    static let bottomZoneHeight: CGFloat = layerPanelHeight + timelineFocus
+    /// Altura nominal das ferramentas da camada.
     static let layerPanelHeight: CGFloat = 200
+    static let dockQuick: CGFloat = 48
+    static let dockTile: CGFloat = 60
+    static func dockHeight(rows: Int, fontScale: CGFloat = 1) -> CGFloat {
+        let tile = dockTile + 28 * (min(max(fontScale, 1), 2) - 1)
+        return 8 + dockQuick + CGFloat(min(max(rows, 1), 2)) * (8 + tile) + 8
+    }
     /// O que sobra da timeline com o painel aberto: régua 42 + uma linha.
-    static let timelineFocus: CGFloat = 80
-    /// A zona da camada cresce com a fonte do sistema: 200 em 1×, 240 em 2×.
+    static let timelineFocus: CGFloat = focusRuler + focusRow + focusGap
+    /// A zona da camada cresce com a fonte do sistema.
     static func layerPanel(fontScale: CGFloat = 1) -> CGFloat { layerPanelHeight + 40 * (min(max(fontScale, 1), 2) - 1) }
-    /// Espaço adicional para cabeçalho, abas e controles do inspetor aberto.
-    private static let inspectorExtra: CGFloat = 72
-    /// 0.3.6: o teto dos painéis de propriedade (par do `EditorLayout.panelMax` do Android):
-    /// com a divisa no alto (ou a Edição numa tela alta) o painel ocupava a zona inteira;
-    /// passando disso, a timeline fica com o resto. Cresce com a fonte.
-    static let panelMaxHeight: CGFloat = 360
+    /// Altura nominal da seção de propriedades aberta.
+    private static let inspectorHeight: CGFloat = 368
+    /// Com a divisa mais alta, o inspetor usa até este teto.
+    static let panelMaxHeight: CGFloat = 440
     static func panelMax(fontScale: CGFloat = 1) -> CGFloat { panelMaxHeight + 60 * (min(max(fontScale, 1), 2) - 1) }
     // 0.3.4 painéis: o painel de propriedade sobe até logo abaixo da linha em foco.
     /// Régua da timeline (`TimelineMetrics.rowsTop`): 42 em 1×, +14 por 1× de fonte.
     static let focusRuler: CGFloat = 42
-    /// A linha da camada em foco (`TimelineMetrics.row`): 28 em 1×, +24 por 1× de fonte.
-    static let focusRow: CGFloat = 28
+    /// A linha da camada em foco (`TimelineMetrics.row`): 32 em 1×, +24 por 1× de fonte.
+    static let focusRow: CGFloat = 32
     /// Folga entre a linha em foco e o topo do painel.
     static let focusGap: CGFloat = 10
     /// A faixa de timeline à vista com o painel aberto: régua + linha em foco + folga
-    /// (`timelineFocus` = 80 em 1×); cresce com a fonte junto com a régua e a linha.
+    /// Cresce com a fonte junto com a régua e a linha.
     /// Par do `EditorLayout.timelineFocus(fontScale)` do Android.
     static func timelineFocusHeight(fontScale: CGFloat) -> CGFloat {
         let s = min(max(fontScale, 1), 2) - 1
         return focusRuler + 14 * s + focusRow + 24 * s + focusGap
     }
-    /// A zona inferior: o painel + a faixa de foco da timeline (280 em 1×).
-    static func bottomZone(fontScale: CGFloat = 1) -> CGFloat { layerPanel(fontScale: fontScale) + timelineFocusHeight(fontScale: fontScale) }
+    /// A zona inferior de base, antes de abrir as ferramentas ou a galeria.
+    static func bottomZone(fontScale: CGFloat = 1) -> CGFloat {
+        layerPanel(fontScale: fontScale) + timelineFocusHeight(fontScale: fontScale)
+    }
 
     /// Folga do palco em volta do quadro ajustado (layout antigo; fica para quem lê o token).
     static let previewFitMargin: CGFloat = 16
@@ -1511,12 +1522,8 @@ enum EditorLayout {
     /// O palco mais alto possível arrastando a divisa: a zona nunca fica abaixo de `zoneMin`.
     static func maxPreview(_ total: CGFloat) -> CGFloat { max(previewMin, workspace(total) - zoneMin) }
 
-    /// O retrato do telefone (e do tablet em pé): prévia = área − 42 − 46 − zona,
-    /// com 72 pt a mais na zona inferior ao abrir `.panel`. Dentro da zona: `.addBar` = timeline (210)
-    /// + barra (70) embaixo; `.dock`, `.panel`, `.curve` = timeline na zona inteira
-    /// e a folha sobreposta (`overlay`; ficam 80 de timeline); `.none` = só a
-    /// timeline; `.hint`, `.batch`, `.adding` = empilhados embaixo dela. Tela baixa
-    /// demais: a prévia fica no piso e a zona encolhe (a soma é sempre a altura).
+    /// No retrato, a prévia tem um piso, e o inspetor mantém a régua e a linha
+    /// em foco à vista nas alturas normais.
     /// 0.3.3 recursos: `preferred` > 0 é a altura da prévia escolhida arrastando a
     /// divisa (guardada no aparelho), de `previewMin` até `maxPreview`: a zona cresce
     /// (mais timeline) ou encolhe até `zoneMin`. O painel da camada (`.dock`,
@@ -1525,7 +1532,8 @@ enum EditorLayout {
     /// Sem preferência, a prévia ocupa o espaço que sobra da zona automática.
     /// `width` e `aspect` ficam para quem já chamava. Par do `EditorLayout.solve`.
     static func solve(total: CGFloat, content: SheetContent, fullscreen: Bool,
-                      width: CGFloat = 0, aspect: CGFloat = 0, preferred: CGFloat = 0, dockRows: Int = 2, fontScale: CGFloat = 1) -> EditorMetrics {
+                      width: CGFloat = 0, aspect: CGFloat = 0, preferred: CGFloat = 0, dockRows: Int = 2,
+                      fontScale: CGFloat = 1) -> EditorMetrics {
         if fullscreen {
             return EditorMetrics(topBar: 0, preview: max(0, total - transport), strip: 0,
                                  transport: transport, timeline: 0, sheet: 0)
@@ -1534,7 +1542,12 @@ enum EditorLayout {
         let panel = layerPanel(fontScale: fontScale)
         let focus = timelineFocusHeight(fontScale: fontScale)
         let previewFloor = min(previewMin, ws * 0.25)
-        let targetZone = bottomZone(fontScale: fontScale) + (content == .panel ? inspectorExtra : 0)
+        let targetZone: CGFloat
+        switch content {
+        case .adding: targetZone = addBar + addContentHeight + addTimelineVisible
+        case .panel: targetZone = inspectorHeight + (panel - layerPanelHeight) + focus
+        default: targetZone = bottomZone(fontScale: fontScale)
+        }
         let automatic = min(max(previewFloor, ws - targetZone), ws)
         // 0.3.3 recursos: a altura arrastada na divisa (0 = automática).
         let chosen: CGFloat = preferred > 0 && preferred.isFinite
@@ -1561,7 +1574,7 @@ enum EditorLayout {
         case .addBar: return stacked(addBar)
         case .hint: return stacked(sheetHandle + hintBody)
         case .batch: return stacked(sheetHandle + batchBody)
-        // Omega adicionar: a mesma zona da barra (210 + 70); o conteúdo fica por cima da timeline.
+        // A galeria cobre a parte de baixo da timeline, acima da barra.
         case .adding: return stacked(addBar)
         case .dock: return over(min(dockHeight(rows: dockRows, fontScale: fontScale), panel))
         // 0.3.4 painéis: o painel de propriedade ocupa a zona inteira até logo abaixo
@@ -1584,9 +1597,9 @@ enum EditorLayout {
         min(max((totalHeight - topBar - transport - strip) * 0.34, 88), 280)
     }
 
-    /// A largura da folha no layout largo (`wideSheetWidth`): 40 %, presa a 280–380.
+    /// A folha lateral tem espaço extra para nomes de abas e valores.
     static func wideSheetWidth(_ width: CGFloat) -> CGFloat {
-        min(max(width * 0.4, 240), 420)
+        min(max(width * 0.4, 240), 460)
     }
 }
 enum EditorLayoutMetrics {

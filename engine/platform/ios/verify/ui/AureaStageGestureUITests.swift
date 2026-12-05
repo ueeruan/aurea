@@ -1408,6 +1408,92 @@ import UIKit
         _ = try awaitSnapshot("Search add is one undo step") { $0.effectCount == 0 }
     }
 
+    func testAdjustmentLayerKeepsTheDockAndAcceptsAnExplicitEffect() throws {
+        let before = try launch("null-add")
+        app.buttons["Back (clear the selection)"].firstMatch.tap()
+        let elements = app.buttons["addBar.Element"].firstMatch
+        XCTAssertTrue(elements.waitForExistence(timeout: 5)); elements.tap()
+        let adjustment = app.buttons["Adjustment layer"].firstMatch
+        XCTAssertTrue(adjustment.waitForExistence(timeout: 5)); adjustment.tap()
+
+        let created = try awaitSnapshot("Adjustment layer is selected after creation") {
+            $0.layerCount == before.layerCount + 1 && $0.primaryID != before.primaryID && $0.primaryID > 0
+        }
+        let addEffect = app.buttons["aurea.effects.add"].firstMatch
+        XCTAssertTrue(addEffect.waitForExistence(timeout: 5))
+        app.buttons["Back to the layer tools"].firstMatch.tap()
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: addEffect)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed)
+        let layer = app.buttons["timeline.layer.\(created.primaryID)"].firstMatch
+        XCTAssertTrue(layer.waitForExistence(timeout: 5)); layer.tap()
+        _ = try awaitSnapshot("Selecting an adjustment layer returns to its dock") {
+            $0.primaryID == created.primaryID && $0.sheet == "dock"
+        }
+        XCTAssertFalse(addEffect.exists)
+        let effects = app.buttons["layer.panel.effects"].firstMatch
+        XCTAssertTrue(effects.waitForExistence(timeout: 5)); effects.tap()
+        XCTAssertTrue(addEffect.waitForExistence(timeout: 5)); addEffect.tap()
+
+        let search = app.buttons["effects.search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5)); search.tap()
+        let field = app.textFields["effects.search.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5)); field.tap(); field.typeText("directional blur")
+        let type = effectCardId("aurea.blur.directional")
+        let result = app.buttons["effects.result.\(type)"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5)); result.tap()
+        _ = try awaitSnapshot("Visual effect is added to the adjustment layer") {
+            $0.primaryID == created.primaryID && $0.effectCount == 1
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["effects.expand.\(type)"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testAdjustmentLayerMovesSelectedEffectKeysWithoutMovingTheClip() throws {
+        let before = try launch("timeline-adjustment-keys")
+        XCTAssertEqual(before.sheet, "dock")
+        XCTAssertEqual(before.curveKeys.filter { $0.property == 31 }.map(\.time).sorted(), [10, 30])
+        let timeline = app.otherElements["aurea.parity.timeline"].firstMatch
+        XCTAssertTrue(timeline.waitForExistence(timeout: 5))
+        let ppf: CGFloat = 100 / 30
+        func point(_ frame: Int64) throws -> XCUICoordinate {
+            let bounds = timeline.frame
+            let playhead = try snapshot().playhead
+            return coordinate(CGPoint(x: bounds.midX + CGFloat(frame - playhead) * ppf, y: bounds.minY + 58))
+        }
+
+        // A plain tap on the clip body leaves FX closed.
+        try point(63).tap()
+        _ = try awaitSnapshot("Adjustment layer body leaves its dock open") { $0.sheet == "dock" && $0.primaryID == before.primaryID }
+
+        // The two local times come from different closed effects on a clip starting at 15.
+        let singleStart = try point(25), singleEnd = try point(33)
+        singleStart.press(forDuration: 0.05, thenDragTo: singleEnd, withVelocity: .slow, thenHoldForDuration: 0.1)
+        let single = try awaitSnapshot("A single closed-effect diamond is picked without opening a curve") {
+            $0.keySelectionCount == 1 && $0.sheet == "dock"
+        }
+        XCTAssertEqual(single.curveKeys, before.curveKeys)
+        XCTAssertEqual(single.layerStarts, before.layerStarts)
+        let select = app.buttons["timeline.keys.select"].firstMatch
+        XCTAssertTrue(select.waitForExistence(timeout: 5)); select.tap()
+        _ = try awaitSnapshot("Adjustment keyframe select mode") { $0.keySelectMode == true }
+        try point(45).tap()
+        _ = try awaitSnapshot("The second effect key joins the batch") { $0.keySelectionCount == 2 }
+
+        let start = try point(25), end = try point(37)
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        let moved = try awaitSnapshot("The selected effect keys move together") {
+            let times = $0.curveKeys.filter { $0.property == 31 }.map(\.time).sorted()
+            return times.count == 2 && times[0] > 10 && times[1] - times[0] == 20
+        }
+        XCTAssertEqual(moved.layerStarts, before.layerStarts)
+        XCTAssertEqual(moved.layerEnds, before.layerEnds)
+        XCTAssertEqual(moved.effectCount, 2)
+        XCTAssertEqual(moved.keySelectionCount, 2)
+        try undo()
+        _ = try awaitSnapshot("One undo restores the adjustment effect keys") {
+            $0.curveKeys == before.curveKeys && $0.layerStarts == before.layerStarts
+        }
+    }
+
     /// O id do cartão (`effects.card.<id>`): FNV-1a 32 da chave, sem sinal — o
     /// mesmo `typeId` do motor (o teste não liga no app, então refaz a conta).
     private func effectCardId(_ key: String) -> String {
@@ -1464,55 +1550,39 @@ import UIKit
         attach("After undo added shape", stage.value as? String ?? "missing")
     }
 
-    /// A barra e o "+" oferecem conjuntos distintos de categorias.
-    func testAddBarPlusOpensTheGridAndTheXClosesIt() throws {
+    private func scrollToAddCategory(_ name: String) -> XCUIElement {
+        let bar = app.scrollViews["addBar.scroll"].firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        let button = app.buttons["addBar.\(name)"].firstMatch
+        for _ in 0..<5 {
+            if button.isHittable { break }
+            bar.swipeLeft()
+        }
+        XCTAssertTrue(button.isHittable, "Missing add category \(name)")
+        return button
+    }
+
+    func testScrollableAddBarOpensDirectCategories() throws {
         _ = try launch("layer-dock")
         app.buttons["Back (clear the selection)"].firstMatch.tap()
-        for name in ["Shape", "Media", "Audio", "Text", "Element"] {
-            XCTAssertTrue(app.buttons["addBar.\(name)"].firstMatch.waitForExistence(timeout: 5), "pill \(name)")
+        XCTAssertFalse(app.buttons["addBar.more"].firstMatch.exists)
+        for name in ["Shape", "Media", "Audio", "Text", "Element", "Captions", "TextPresets", "Model3D", "Draw", "Vector"] {
+            XCTAssertTrue(scrollToAddCategory(name).isHittable)
         }
-        for name in ["TextPresets", "Model3D", "Draw", "Vector"] {
-            XCTAssertFalse(app.buttons["addBar.\(name)"].firstMatch.exists, "\(name) is only in the grid")
-        }
-        let more = app.buttons["addBar.more"].firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
-        for name in ["TextPresets", "Model3D", "Draw", "Vector"] {
-            XCTAssertTrue(app.buttons["addBar.grid.\(name)"].firstMatch.waitForExistence(timeout: 5), "grid \(name)")
-        }
-        for name in ["Shape", "Media", "Audio", "Text", "Element"] {
-            XCTAssertFalse(app.buttons["addBar.grid.\(name)"].firstMatch.exists, "duplicate \(name)")
-        }
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "Add bar grid"; shot.lifetime = .keepAlways; self.add(shot)
-        let close = app.buttons["addBar.close"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 5) && close.isHittable); close.tap()
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
-                                             object: app.buttons["addBar.grid.Model3D"].firstMatch)
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
-        // 3D pela grade abre a grade de objetos 3D.
-        XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
-        let model3D = app.buttons["addBar.grid.Model3D"].firstMatch
-        XCTAssertTrue(model3D.waitForExistence(timeout: 5)); model3D.tap()
+        app.scrollViews["addBar.scroll"].firstMatch.swipeRight()
+        scrollToAddCategory("Model3D").tap()
         XCTAssertTrue(app.buttons["add.model3d.shapes"].firstMatch.waitForExistence(timeout: 5))
-        let opened = XCTAttachment(screenshot: app.screenshot())
-        opened.name = "Add bar with 3D open"; opened.lifetime = .keepAlways; self.add(opened)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Direct 3D gallery"; shot.lifetime = .keepAlways; self.add(shot)
         app.buttons["add.close"].firstMatch.tap()
-        XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
-        let vector = app.buttons["addBar.grid.Vector"].firstMatch
-        XCTAssertTrue(vector.waitForExistence(timeout: 5)); vector.tap()
+        scrollToAddCategory("Vector").tap()
         XCTAssertTrue(app.buttons["add.vector.rect"].firstMatch.waitForExistence(timeout: 5))
     }
 
-    /// Presets de texto de volta (2026-10-03): a categoria ao lado do Texto
-    /// abre a grade e o toque num cartão cria UM texto já animado.
     func testTextPresetFromTheAddBarAddsOneAnimatedText() throws {
         let before = try launch("layer-dock")
         app.buttons["Back (clear the selection)"].firstMatch.tap()
-        // 0.3.3 barra: os Presets vêm pela grade do "+".
-        let more = app.buttons["addBar.more"].firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
-        let category = app.buttons["addBar.grid.TextPresets"].firstMatch
-        XCTAssertTrue(category.waitForExistence(timeout: 5)); category.tap()
+        scrollToAddCategory("TextPresets").tap()
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add text with")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5)); card.tap()
         _ = try awaitSnapshot("Text preset adds one layer") { $0.layerCount == before.layerCount + 1 }

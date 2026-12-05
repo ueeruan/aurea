@@ -7,15 +7,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 0.5.4 Cartoon do texto 3D: o contrato do FloatArray com a ponte (aurea_jni.cpp
- * kText3DFields = 45, campos 35..44) e a leitura de um array antigo (35 campos).
+ * Texto 3D: a ponte JNI guarda Cartoon em 35..44 e hélice e tubo em 45..51.
+ * As versões anteriores do array mantêm os valores padrão dos campos novos.
  */
 class Text3DCartoonInfoTest {
     private fun base() = Text3DInfo(content = "Pop", depth = 0.32f, alignment = 1, color = floatArrayOf(0.96f, 0.45f, 0.55f, 1f))
 
     @Test fun fieldsMatchTheBridgeContract() {
-        assertEquals(45, Text3DInfo.FIELDS)
-        assertEquals(Text3DInfo.FIELDS, base().toFields().size)
+        val info = base().copy(
+            helix = true, helixRadius = 2f, helixTurns = 3f, helixPitch = 4f, helixPhase = 0.25f,
+            tubular = true, tubeRadius = 0.125f,
+        )
+        val fields = info.toFields()
+        assertEquals(52, Text3DInfo.FIELDS)
+        assertEquals(Text3DInfo.FIELDS, fields.size)
+        assertArrayEquals(floatArrayOf(1f, 2f, 3f, 4f, 0.25f, 1f, 0.125f), fields.copyOfRange(45, 52), 0f)
+        assertTrue(Text3DInfo.of(info.content, fields).sameAs(info))
+        assertTrue(Text3DInfo.of(info.content, fields.copyOf(45)).sameAs(base()))
     }
 
     @Test fun cartoonFieldsRoundTripThroughTheBridgeArray() {

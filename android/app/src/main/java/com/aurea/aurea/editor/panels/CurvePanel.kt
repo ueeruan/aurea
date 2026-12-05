@@ -110,6 +110,8 @@ internal object Interp {
     const val WAVE = 13
     const val RANDOM = 14
     const val CYCLIC = 15
+    /** Curva LIVRE (`Interpolation::FreeCurve`): os pontos moram no motor (animation/FreeEase.hpp). */
+    const val FREE = 16
 }
 
 /** `ease_hash01` (core/Math.hpp): a mesma conta em u32. */
@@ -125,10 +127,8 @@ internal fun cycleCurve(interp: Int, t: Float, a: Float, b: Float, c: Float): Fl
     if (t >= 1f) return 1f
     return when (interp) {
         Interp.STEPS -> { val n = (2 + roundHalfUp(a * 30f).coerceIn(0, 30)).toFloat(); kotlin.math.floor(t * n) / n }
-        Interp.REPEAT -> {
-            val p = t * (1 + roundHalfUp(a.coerceIn(0f, 1f) * 15f).coerceIn(0, 15))
-            repeatCycleEase(p - kotlin.math.floor(p), b.coerceIn(0f, 1f), c.coerceIn(0f, 1f))
-        }
+        // Com o retorno suave (fração de A) a volta entre os ciclos é um S, sem queda vertical.
+        Interp.REPEAT -> repeatCurve(t, a, b, c)
         Interp.PING_PONG -> {
             val h = 2 * roundHalfUp(a * 8f).coerceIn(0, 8) + 1
             val p = t * h; val k = kotlin.math.floor(p).toInt(); val f = p - k
@@ -228,8 +228,10 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
     val repeatCount get() = if (interp == Interp.REPEAT && marked) 1 + roundHalfUp(x1 * 15).coerceIn(0, 15) else REPEAT_DEFAULT
     val repeatEaseIn get() = if (interp == Interp.REPEAT && marked) y1.coerceIn(0f, 1f) else 0f
     val repeatEaseOut get() = if (interp == Interp.REPEAT && marked) x2.coerceIn(0f, 1f) else 0f
-    fun repeat(count: Int = repeatCount, easeIn: Float = repeatEaseIn, easeOut: Float = repeatEaseOut) =
-        Ease(Interp.REPEAT, (count.coerceIn(1, 16) - 1) / 15f, easeIn.coerceIn(0f, 1f), easeOut.coerceIn(0f, 1f), EASE_PARAM_MARKER)
+    /** Retorno suave entre os ciclos (0 = o dente de serra de sempre), guardado na fração de x1. */
+    val repeatReturn get() = if (interp == Interp.REPEAT && marked && repeatCount > 1) repeatReturnOf(x1) else 0f
+    fun repeat(count: Int = repeatCount, easeIn: Float = repeatEaseIn, easeOut: Float = repeatEaseOut, ret: Float = repeatReturn) =
+        Ease(Interp.REPEAT, repeatPackCount(count, ret), easeIn.coerceIn(0f, 1f), easeOut.coerceIn(0f, 1f), EASE_PARAM_MARKER)
     val pingPongTurns get() = if (interp == Interp.PING_PONG && marked) 2 * roundHalfUp(x1 * 8).coerceIn(0, 8) + 1 else PING_PONG_DEFAULT
     fun pingPong(turns: Int) = Ease(Interp.PING_PONG, ((turns.coerceIn(1, 17) - 1) / 2) / 8f, 0f, 0f, EASE_PARAM_MARKER)
     val cyclicCount get() = if (interp == Interp.CYCLIC && marked) roundHalfUp(x1 * 8f).coerceIn(0, 8) else 3
@@ -309,6 +311,8 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
             cycleCurve(interp, t, e.x1, e.y1, e.x2)
         }
         Interp.OVERSHOOT -> if (marked) overshootCurve(t, x1, x2 < .5f) else overshootCurve(t, OVERSHOOT_DEFAULT_AMOUNT, false)
+        // Curva livre sem os pontos (só os campos do keyframe): a bézier aproximada que o motor guarda.
+        Interp.FREE -> cubicBezier(x1.coerceIn(0f, 1f), y1, x2.coerceIn(0f, 1f), y2, t)
         // `keyframe_ease` (Curve.hpp): a força repete a MESMA bézier sobre o resultado.
         else -> {
             var u = cubicBezier(x1, y1, x2, y2, t)
@@ -469,6 +473,7 @@ private fun nameOf(e: Ease): Int {
         Interp.CYCLIC -> R.string.curve_type_cyclic
         Interp.WAVE -> R.string.curve_type_wave
         Interp.RANDOM -> R.string.curve_type_random
+        Interp.FREE -> R.string.curve_free_category
         Interp.EASE_IN -> R.string.pn_ease_in
         Interp.EASE_OUT -> R.string.pn_ease_out
         Interp.EASE_IN_OUT -> R.string.pn_ease_in_out
@@ -479,6 +484,8 @@ private fun nameOf(e: Ease): Int {
 /** Área de transferência da curva (Copiar curva / Colar curva). */
 private object CurveClipboard {
     var ease: Ease? = null
+    /** Os pontos quando a curva copiada é LIVRE (o [ease] sozinho é só a aproximação). */
+    var free: FloatArray? = null
 }
 
 /** Reads the authoritative project curve, including after undo and reopen. */
@@ -513,6 +520,42 @@ internal fun applyEaseToProperty(store: EditorStore, layer: Long, start: Keyfram
     store.setKeyframesEasing(layer, starts, e.interp, e.x1, e.y1, e.x2, e.y2, e.power, linkAxes = true)
     return true
 }
+
+/** Grava a curva LIVRE ([points], 6 floats por ponto) no trecho que sai de [start] (eixos ligados, como [applyEase]). */
+internal fun applyFreeEase(store: EditorStore, layer: Long, start: KeyframeRow, points: FloatArray) {
+    val keys = store.keysForLayer(layer) ?: return
+    keys.filter { it.time == start.time && it.sameTrack(start) }.forEach { k ->
+        store.setKeyframeFreeEase(layer, k, points, linkAxes = true)
+    }
+}
+
+/** A curva LIVRE em todos os trechos da propriedade, num passo de desfazer. */
+internal fun applyFreeEaseToProperty(store: EditorStore, layer: Long, start: KeyframeRow, points: FloatArray): Boolean {
+    val keys = store.keysForLayer(layer) ?: return false
+    val starts = propertySegmentStarts(keys, keys.track(start))
+    if (starts.isEmpty()) return false
+    store.setKeyframesFreeEase(layer, starts, points, linkAxes = true)
+    return true
+}
+
+/** A curva livre amostrada pelo MOTOR (`free_ease_eval`); nulo sem a biblioteca nativa (testes JVM). */
+internal fun freeEaseSamples(points: FloatArray, count: Int = CURVE_SAMPLES): FloatArray? = try {
+    val out = FloatArray(count)
+    if (com.aurea.aurea.engine.AureaEngine.nativeSampleFreeEase(points, out) == count) out else null
+} catch (_: Throwable) { null }
+
+/** Qualquer curva do motor em pontos livres editáveis (`free_ease_from_curve`): o elástico vira pontos. */
+internal fun freeEaseFromEase(e: Ease): FloatArray? = try {
+    com.aurea.aurea.engine.AureaEngine.nativeFreeEaseFromCurve(e.interp, e.x1, e.y1, e.x2, e.y2, e.power)
+} catch (_: Throwable) { null }
+
+private fun insertFreePoint(points: FloatArray, x: Float): FloatArray? = try {
+    com.aurea.aurea.engine.AureaEngine.nativeFreeEaseInsert(points, x)
+} catch (_: Throwable) { null }
+
+private fun removeFreePoint(points: FloatArray, index: Int): FloatArray? = try {
+    com.aurea.aurea.engine.AureaEngine.nativeFreeEaseRemove(points, index)
+} catch (_: Throwable) { null }
 
 /**
  * O EDITOR DE CURVA (Omega painel, área 04, P1-11; `fragment_animation_curve`
@@ -623,8 +666,12 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
     }
     val (layer, start, end) = seg
     val ease = remember(layer, start, store.curveRevision) { easeOf(store, layer, start) }
+    // Curva LIVRE: os pontos do motor, relidos a cada revisão (desfazer, reabrir).
+    val freePoints = remember(layer, start, store.curveRevision, ease.interp) {
+        if (ease.interp == Interp.FREE) store.queryFreeEase(layer, start)?.takeIf { freePointCount(it) >= 2 } else null
+    }
     // A curva que se desenha é a do MOTOR (a mesma conta que anima o projeto).
-    val samples = remember(ease) { engineEaseSamples(ease) }
+    val samples = remember(ease, freePoints) { freePoints?.let { freeEaseSamples(it) } ?: engineEaseSamples(ease) }
     val graphMode = store.curveGraphMode
     val copiedMsg = stringResource(R.string.curve_copied)
     val symmetricMsg = stringResource(R.string.pn_curve_symmetric)
@@ -642,6 +689,13 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         applyEase(store, layer, start, e)
         store.endGesture()
     }
+    fun setFree(label: String, points: FloatArray?) {
+        if (points == null || freePointCount(points) < 2) return
+        store.beginGesture(label)
+        applyFreeEase(store, layer, start, points)
+        store.endGesture()
+    }
+    val freeHint = stringResource(R.string.curve_free_hint)
 
     // Onde o cabeçote está dentro do trecho (0..1), lido NO DESENHO: só repinta.
     val progress: () -> Float? = {
@@ -693,12 +747,23 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
     val menuEntries = buildList<MenuEntry> {
         add(MenuEntry.Item(stringResource(R.string.panel_copiar_curva), glyph = CupertinoGlyph.DocOnDoc, tag = "curve.copy") {
             CurveClipboard.ease = ease
+            CurveClipboard.free = freePoints?.copyOf()
             store.showToast(copiedMsg)
         })
         add(MenuEntry.Item(stringResource(R.string.panel_colar_curva), glyph = CupertinoGlyph.DocOnClipboard,
-            enabled = CurveClipboard.ease != null, tag = "curve.paste") { CurveClipboard.ease?.let { setCurve("colar curva", it) } })
+            enabled = CurveClipboard.ease != null, tag = "curve.paste") {
+            val free = CurveClipboard.free
+            if (free != null) setFree("colar curva", free) else CurveClipboard.ease?.let { setCurve("colar curva", it) }
+        })
         add(MenuEntry.Item(stringResource(R.string.om_curve_paste_all), enabled = CurveClipboard.ease != null, tag = "curve.pasteAll") {
-            CurveClipboard.ease?.let { if (!applyEaseToProperty(store, layer, start, it)) store.showToast(needTwoMsg) }
+            val free = CurveClipboard.free
+            val copied = CurveClipboard.ease
+            val ok = when {
+                free != null -> applyFreeEaseToProperty(store, layer, start, free)
+                copied != null -> applyEaseToProperty(store, layer, start, copied)
+                else -> true
+            }
+            if (!ok) store.showToast(needTwoMsg)
         })
         add(MenuEntry.Item(
             stringResource(if (CurveSettings.overshoot) R.string.om_curve_overshoot_off else R.string.om_curve_overshoot_on),
@@ -710,7 +775,9 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         add(MenuEntry.Item(stringResource(R.string.particular_curve_value), checked = graphMode == 1, tag = "curve.mode.1") { store.curveGraphMode = 1 })
         add(MenuEntry.Item(stringResource(R.string.panel_velocidade), checked = graphMode == 2, tag = "curve.mode.2") { store.curveGraphMode = 2 })
         add(MenuEntry.Item(stringResource(R.string.panel_curve_apply_property), tag = "curve.applyAll") {
-            if (!applyEaseToProperty(store, layer, start, ease)) store.showToast(needTwoMsg)
+            val ok = if (freePoints != null) applyFreeEaseToProperty(store, layer, start, freePoints)
+                else applyEaseToProperty(store, layer, start, ease)
+            if (!ok) store.showToast(needTwoMsg)
         })
         add(MenuEntry.Item(stringResource(R.string.panel_presets), tag = "curve.presets",
             submenu = StandardCurves.map { (name, e) -> MenuEntry.Item(stringResource(name)) { setCurve("preset de curva", e) } }))
@@ -723,7 +790,8 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
                     }
                 }))
         }
-        add(MenuEntry.Item(stringResource(R.string.panel_salvar_curva_como_preset), tag = "curve.save") { savePrompt = true })
+        // O preset de curva guarda 6 números: a curva livre (pontos) não cabe nele.
+        add(MenuEntry.Item(stringResource(R.string.panel_salvar_curva_como_preset), enabled = ease.interp != Interp.FREE, tag = "curve.save") { savePrompt = true })
         if (ease.hasHandles) add(MenuEntry.Item(stringResource(R.string.om_curve_temporal), enabled = end.value != start.value, tag = "curve.temporal") { temporalPrompt = true })
         add(MenuEntry.Item(stringResource(if (expanded) R.string.editor_sair_tela_cheia else R.string.panel_expandir), tag = "curve.fullscreen") {
             if (expanded) collapse() else fullscreen = true
@@ -756,6 +824,7 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
                         label = if (graphMode == 0) {
                             when {
                                 editingRepeat -> stringResource(R.string.curve_repeat_easing_button, ease.repeatCount)
+                                freePoints != null -> freeHint
                                 !ease.hasHandles -> stringResource(nameOf(ease)).uppercase()
                                 else -> cubicBezierLabel(ease)
                             }
@@ -770,6 +839,17 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (graphMode != 0) {
                             TrackGraph(store, layer, track, graphMode == 2)
+                        } else if (freePoints != null) {
+                            FreeCurveGraph(
+                                points = freePoints,
+                                samples = samples,
+                                description = freeHint,
+                                progress = progress,
+                                onBegin = { store.beginGesture("curva livre") },
+                                onChange = { applyFreeEase(store, layer, start, it) },
+                                onEnd = { store.endGesture() },
+                                onSet = { setFree("curva livre", it) },
+                            )
                         } else {
                             CurveGraph(
                                 ease = ease,
@@ -795,10 +875,14 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         if (graphMode == 0) {
             CurveDivider()
             CurvePresetColumn(category, ease, enabled = !onlyBezier || category == CurveCategory.Curves) { slot ->
-                if (!slot.ease.same(ease) || slot.ease.interp != ease.interp) setCurve("preset de curva", slot.ease)
+                // Na Livre a vaga é o ponto de partida: a curva dela vira pontos editáveis.
+                if (category == CurveCategory.Free) setFree("curva livre", freeEaseFromEase(slot.ease))
+                else if (!slot.ease.same(ease) || slot.ease.interp != ease.interp) setCurve("preset de curva", slot.ease)
             }
             CurveGroupColumn(category, onlyBezier) { c ->
-                curveCategoryEase(c, ease)?.let { setCurve("tipo de curva", it) }
+                // Livre: a curva ATUAL (qualquer preset, o elástico inclusive) vira pontos.
+                if (c == CurveCategory.Free) { if (ease.interp != Interp.FREE) setFree("curva livre", freeEaseFromEase(ease)) }
+                else curveCategoryEase(c, ease)?.let { setCurve("tipo de curva", it) }
             }
         }
     }
@@ -1021,8 +1105,11 @@ private fun CurveGroupColumn(category: CurveCategory, onlyBezier: Boolean, onPic
                 CurveCategory.Curves -> R.string.om_curve_cat_curves
                 CurveCategory.Bounces -> R.string.om_curve_cat_bounces
                 CurveCategory.Steps -> R.string.om_curve_cat_steps
+                CurveCategory.Free -> R.string.curve_free_category
             })
-            val first = curveSlots(c).first()?.ease ?: Ease(Interp.LINEAR, 0f, 0f, 1f, 1f)
+            // A Livre mostra o suave com os pontos (o ícone de "curva editável").
+            val first = (if (c == CurveCategory.Free) curveSlots(c).getOrNull(1)?.ease else curveSlots(c).first()?.ease)
+                ?: Ease(Interp.LINEAR, 0f, 0f, 1f, 1f)
             val points = remember(c) { engineEaseSamples(first, 49) ?: FloatArray(49) { first.transform(it / 48f) } }
             Box(
                 Modifier.weight(1f).fillMaxWidth().testTag("curve.category.${c.tag}")
@@ -1037,7 +1124,7 @@ private fun CurveGroupColumn(category: CurveCategory, onlyBezier: Boolean, onPic
                     .curvePick(active),
                 contentAlignment = Alignment.Center,
             ) {
-                CurveThumb(first, points, if (active) CurveGreen else AureaColors.RailIconInk)
+                CurveThumb(first, points, if (active) CurveGreen else AureaColors.RailIconInk, dots = c == CurveCategory.Free)
             }
         }
     }
@@ -1053,14 +1140,22 @@ private fun Modifier.curvePick(active: Boolean): Modifier =
 
 /** A miniatura de uma curva (o motor amostra), na faixa que cabe o *overshoot*. */
 @Composable
-private fun CurveThumb(ease: Ease, points: FloatArray, color: Color) {
+private fun CurveThumb(ease: Ease, points: FloatArray, color: Color, dots: Boolean = false) {
     Canvas(Modifier.size(PanelMetrics.CurveThumb)) {
         val (lo, hi) = easeRange(ease, points)
         val pad = 3.dp.toPx()
         val w = size.width - 2 * pad
         val h = size.height - 2 * pad
         val path = Path()
-        if (ease.interp == Interp.REPEAT) {
+        if (dots) {
+            // Os pontos da curva livre: pontas e meio.
+            for (t in floatArrayOf(0f, .5f, 1f)) {
+                val v = easeSampleAt(points, t)
+                drawCircle(color, 2.dp.toPx(), Offset(pad + t * w, pad + h - (v - lo) / (hi - lo) * h))
+            }
+        }
+        // Com o retorno suave a curva é contínua: a amostra do motor (sem os cortes).
+        if (ease.interp == Interp.REPEAT && ease.repeatReturn <= 0f) {
             path.addRepeatCycles(ease) { x, y -> Offset(pad + x * w, pad + h - (y - lo) / (hi - lo) * h) }
         } else {
             points.forEachIndexed { i, v ->
@@ -1206,7 +1301,7 @@ private fun CurveGraph(
             val y1 = pt(0f, 1f).y
             drawGrid(inset, w, h, y1, y0)
             val curve = Path()
-            if (ease.interp == Interp.REPEAT) {
+            if (ease.interp == Interp.REPEAT && ease.repeatReturn <= 0f) {
                 drawRepeatResets(ease, ::pt)
                 curve.addRepeatCycles(ease, ::pt)
             } else if (ease.isBezier && ease.power == 1) {
@@ -1301,6 +1396,7 @@ internal fun engineEaseSamples(e: Ease, count: Int = CURVE_SAMPLES): FloatArray?
 @Composable
 private fun RepeatEaseSheet(ease: Ease, onApply: (Ease) -> Unit, onDismiss: () -> Unit) {
     var draft by remember(ease) { mutableStateOf(ease.repeat()) }
+    val previewSamples = remember(draft) { if (draft.repeatReturn > 0f) engineEaseSamples(draft) else null }
     AureaModalSheet(onDismiss = onDismiss) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 430.dp).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -1318,9 +1414,19 @@ private fun RepeatEaseSheet(ease: Ease, onApply: (Ease) -> Unit, onDismiss: () -
                     val h = max(1f, size.height - 2 * inset)
                     fun pt(x: Float, y: Float) = Offset(inset + x * w, inset + (1f - y) * h)
                     drawGrid(inset, w, h, inset, inset + h)
-                    drawRepeatResets(draft, ::pt)
-                    val cycles = Path().apply { addRepeatCycles(draft, ::pt) }
-                    drawPath(cycles, CurveGreen, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                    val cycles = Path()
+                    if (draft.repeatReturn <= 0f) {
+                        drawRepeatResets(draft, ::pt)
+                        cycles.addRepeatCycles(draft, ::pt)
+                    } else {
+                        // Retorno suave: a curva do motor, contínua (o S entre os ciclos).
+                        val values = previewSamples ?: FloatArray(CURVE_SAMPLES) { draft.transform(it / (CURVE_SAMPLES - 1f)) }
+                        values.forEachIndexed { i, v ->
+                            val q = pt(i / (values.size - 1f), v)
+                            if (i == 0) cycles.moveTo(q.x, q.y) else cycles.lineTo(q.x, q.y)
+                        }
+                    }
+                    drawPath(cycles, CurveGreen, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 RepeatEaseSlider(
                     stringResource(R.string.curve_repeat_ease_in), draft.repeatEaseIn, "curve.repeat.easeIn",
@@ -1328,6 +1434,10 @@ private fun RepeatEaseSheet(ease: Ease, onApply: (Ease) -> Unit, onDismiss: () -
                 RepeatEaseSlider(
                     stringResource(R.string.curve_repeat_ease_out), draft.repeatEaseOut, "curve.repeat.easeOut",
                 ) { draft = draft.repeat(easeOut = it) }
+                // Retorno suave: a volta entre os ciclos vira um S (sem a queda vertical). Com 1 vez não há volta.
+                if (draft.repeatCount > 1) RepeatEaseSlider(
+                    stringResource(R.string.curve_repeat_return), draft.repeatReturn, "curve.repeat.return",
+                ) { draft = draft.repeat(ret = it) }
                 TextButton(onClick = { onApply(draft) }, modifier = Modifier.align(Alignment.End).testTag("curve.repeat.apply")) {
                     Text(stringResource(R.string.common_apply))
                 }
@@ -1471,4 +1581,214 @@ private fun followGraphPlayhead(store: EditorStore) {
     val navigation = store.keyframeNavigation(layer, target)?.takeIf { it.hasSegment } ?: return
     val start = track.firstOrNull { it.time == navigation.segmentStart } ?: return
     if (start.time != sel.time) store.selectKeyframe(layer, start)
+}
+
+/** Lembra o último toque do gráfico livre (toque duplo). */
+private class FreeTapMemory {
+    var ms = 0L
+    var x = 0f
+    var y = 0f
+}
+
+/** Alvo do dedo no gráfico livre: ponto i (0..n−1) ou alça = FREE_HANDLE + 2·i + lado (0 chegada, 1 saída). */
+private const val FREE_HANDLE = 1000
+
+/**
+ * O GRÁFICO DA CURVA LIVRE: os pontos e, no ponto escolhido, as duas alças.
+ * Arrastar um ponto do meio o move (x entre os vizinhos, y em −4..5, acima de 1
+ * e abaixo de 0); arrastar uma alça a gira/estica (a oposta segue alinhada).
+ * Toque duplo ou toque longo num ponto do meio o tira; fora dos pontos, põe um
+ * ponto EM CIMA da curva naquele instante (o motor divide o trecho sem mudar a
+ * forma). A curva desenhada é a que o motor amostra; arrastar = um desfazer.
+ */
+@Composable
+private fun FreeCurveGraph(
+    points: FloatArray,
+    samples: FloatArray?,
+    description: String,
+    progress: () -> Float?,
+    onBegin: () -> Unit,
+    onChange: (FloatArray) -> Unit,
+    onEnd: () -> Unit,
+    onSet: (FloatArray) -> Unit,
+) {
+    var selected by remember { mutableIntStateOf(-1) }
+    var held by remember { mutableIntStateOf(-1) }
+    var draft by remember { mutableStateOf<FloatArray?>(null) }
+    var activeRange by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    val tap = remember { FreeTapMemory() }
+    val shown = draft ?: points
+    val drawn = remember(shown, samples) { if (shown === points) samples else freeEaseSamples(shown) }
+    val fitted = remember(shown, drawn) { freeEaseRange(shown, drawn) }
+    val yMin = activeRange?.first ?: fitted.first
+    val yMax = activeRange?.second ?: fitted.second
+    val current by rememberUpdatedState(points)
+    val range by rememberUpdatedState(Pair(yMin, yMax))
+    val chosen by rememberUpdatedState(selected)
+    val begin by rememberUpdatedState(onBegin)
+    val change by rememberUpdatedState(onChange)
+    val end by rememberUpdatedState(onEnd)
+    val set by rememberUpdatedState(onSet)
+    val green = CurveGreen
+    Box(
+        Modifier
+            .fillMaxSize()
+            .testTag("curve.freeGraph")
+            .semantics { contentDescription = description }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
+                    val p0 = current
+                    val n = freePointCount(p0)
+                    if (n < 2) return@awaitEachGesture
+                    val (lo, hi) = range
+                    val inset = CURVE_INSET.toPx()
+                    val w = max(1f, size.width - 2 * inset)
+                    val h = max(1f, size.height - 2 * inset)
+                    val span = if (hi - lo > 1e-3f) hi - lo else 1e-3f
+                    fun plot(x: Float, y: Float) = Offset(inset + x * w, inset + (1f - (y - lo) / span) * h)
+                    // O alvo mais perto: os pontos primeiro (empate fica com o ponto),
+                    // depois as alças do ponto escolhido.
+                    var target = -1
+                    var best = HANDLE_HIT.toPx()
+                    for (i in 0 until n) {
+                        val d = (plot(p0[i * 6], p0[i * 6 + 1]) - down.position).getDistance()
+                        if (d < best) { best = d; target = i }
+                    }
+                    val s = chosen
+                    if (s in 0 until n) for (side in 0..1) {
+                        if ((side == 0 && s == 0) || (side == 1 && s == n - 1)) continue
+                        val o = s * 6
+                        val hp = plot(p0[o] + p0[o + 2 + side * 2], p0[o + 1] + p0[o + 3 + side * 2])
+                        val d = (hp - down.position).getDistance()
+                        if (d < best) { best = d; target = FREE_HANDLE + 2 * s + side }
+                    }
+                    down.consume()
+                    held = target
+                    if (target in 0 until n) selected = target
+                    activeRange = Pair(lo, hi)
+                    var began = false
+                    var moved = false
+                    var upAt = down.uptimeMillis
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            upAt = ch.uptimeMillis
+                            if (!ch.pressed) break
+                            ch.consume()
+                            if (!moved) {
+                                if ((ch.position - down.position).getDistance() < viewConfiguration.touchSlop) continue
+                                moved = true
+                            }
+                            if (target < 0) continue
+                            val d = ch.position - down.position
+                            val dx = d.x / w
+                            val dy = -d.y / h * span
+                            val next = if (target >= FREE_HANDLE) {
+                                val i = (target - FREE_HANDLE) / 2
+                                val side = (target - FREE_HANDLE) % 2
+                                freeEaseMoveHandle(p0, i, side, p0[i * 6 + 2 + side * 2] + dx, p0[i * 6 + 3 + side * 2] + dy)
+                            } else {
+                                freeEaseMovePoint(p0, target, p0[target * 6] + dx, p0[target * 6 + 1] + dy)
+                            }
+                            if (next === p0) continue
+                            if (!began) { began = true; begin() }
+                            draft = next
+                            change(next)
+                        }
+                    } finally {
+                        held = -1
+                        activeRange = null
+                        draft = null
+                        if (began) end()
+                    }
+                    if (moved) return@awaitEachGesture
+                    // Toque sem arrasto: duplo (ou longo) põe/tira ponto; simples só escolhe.
+                    val long = upAt - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                    val double = down.uptimeMillis - tap.ms <= viewConfiguration.doubleTapTimeoutMillis &&
+                        (down.position - Offset(tap.x, tap.y)).getDistance() <= HANDLE_HIT.toPx()
+                    if (!long && !double) {
+                        tap.ms = down.uptimeMillis; tap.x = down.position.x; tap.y = down.position.y
+                        if (target < 0) selected = -1
+                        return@awaitEachGesture
+                    }
+                    tap.ms = 0L
+                    if (target in 1 until n - 1) {
+                        removeFreePoint(p0, target)?.let { selected = -1; set(it) }
+                    } else if (target < FREE_HANDLE) {
+                        val x = (down.position.x - inset) / w
+                        insertFreePoint(p0, x)?.let { next ->
+                            var at = -1
+                            for (i in 1 until freePointCount(next) - 1) if (abs(next[i * 6] - x) < 1e-3f) at = i
+                            selected = at
+                            set(next)
+                        }
+                    }
+                }
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val inset = CURVE_INSET.toPx()
+            val w = max(1f, size.width - 2 * inset)
+            val h = max(1f, size.height - 2 * inset)
+            val span = if (yMax - yMin > 1e-3f) yMax - yMin else 1e-3f
+            fun pt(x: Float, y: Float) = Offset(inset + x * w, inset + (1f - (y - yMin) / span) * h)
+            drawGrid(inset, w, h, pt(0f, 1f).y, pt(0f, 0f).y)
+            val n = freePointCount(shown)
+            val curve = Path()
+            val values = drawn
+            if (values != null && values.size >= 2) {
+                values.forEachIndexed { i, v ->
+                    val q = pt(i / (values.size - 1f), v)
+                    if (i == 0) curve.moveTo(q.x, q.y) else curve.lineTo(q.x, q.y)
+                }
+            } else {
+                // Sem o motor (testes JVM): as bézier dos trechos direto.
+                for (i in 0 until n - 1) {
+                    val a = i * 6
+                    val b = (i + 1) * 6
+                    val s0 = pt(shown[a], shown[a + 1])
+                    if (i == 0) curve.moveTo(s0.x, s0.y)
+                    val c1 = pt(shown[a] + shown[a + 4], shown[a + 1] + shown[a + 5])
+                    val c2 = pt(shown[b] + shown[b + 2], shown[b + 1] + shown[b + 3])
+                    val e = pt(shown[b], shown[b + 1])
+                    curve.cubicTo(c1.x, c1.y, c2.x, c2.y, e.x, e.y)
+                }
+            }
+            val p0 = pt(0f, 0f)
+            val p1 = pt(1f, 1f)
+            val ink = Brush.linearGradient(listOf(green.copy(alpha = .7f), green), p0, p1)
+            drawPath(curve, ink, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val s = selected
+            if (s in 0 until n) {
+                val o = s * 6
+                val c = pt(shown[o], shown[o + 1])
+                for (side in 0..1) {
+                    if ((side == 0 && s == 0) || (side == 1 && s == n - 1)) continue
+                    val hp = pt(shown[o] + shown[o + 2 + side * 2], shown[o + 1] + shown[o + 3 + side * 2])
+                    drawLine(green.copy(alpha = .6f), c, hp, 1.5.dp.toPx(), StrokeCap.Round)
+                    if (held == FREE_HANDLE + 2 * s + side) drawCircle(AureaColors.FxThumbHalo, 13.dp.toPx(), hp)
+                    drawCircle(Color.White, 5.dp.toPx(), hp)
+                    drawCircle(green, 3.dp.toPx(), hp)
+                }
+            }
+            for (i in 0 until n) {
+                val c = pt(shown[i * 6], shown[i * 6 + 1])
+                when {
+                    i == s && i > 0 && i < n - 1 -> drawCurveKnob(c, held == i)
+                    i == 0 || i == n - 1 -> drawCircle(green, if (i == s) 5.dp.toPx() else 3.dp.toPx(), c)
+                    else -> { drawCircle(Color.White, 6.dp.toPx(), c); drawCircle(green, 4.dp.toPx(), c) }
+                }
+            }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val f = progress() ?: return@Canvas
+            val inset = CURVE_INSET.toPx()
+            val x = inset + f * max(1f, size.width - 2 * inset)
+            drawLine(Color.White.copy(alpha = 0.35f), Offset(x, 0f), Offset(x, size.height),
+                1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+        }
+    }
 }

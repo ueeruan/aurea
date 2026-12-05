@@ -3,6 +3,7 @@
 #if defined(__ANDROID__)
 
 #include "AndroidCodecName.hpp"
+#include "AndroidEncoderInput.hpp"
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Thread.hpp"
 #include "aurea/core/Time.hpp"
@@ -41,12 +42,6 @@ namespace aurea::android_video {
 namespace {
 
 // MediaCodecInfo.CodecCapabilities / MediaFormat (valores públicos do SDK).
-constexpr i32 kColorSurface = 0x7F000789;
-constexpr i32 kColorFlexible = 0x7F420888;
-constexpr i32 kColorPlanar = 0x13;
-constexpr i32 kColorPackedPlanar = 0x14;
-constexpr i32 kColorSemiPlanar = 0x15;
-constexpr i32 kColorPackedSemiPlanar = 0x27;
 constexpr i32 kBitrateVbr = 1, kBitrateCbr = 2;
 constexpr i32 kAvcBaseline = 1, kAvcConstrainedBaseline = 0x10000;
 constexpr i32 kAvcHigh = 8;   // CodecProfileLevel.AVCProfileHigh
@@ -196,6 +191,8 @@ usize find_encoders(bool hevc, u32 width, u32 height, f64 fps, bool hardware, Co
         const auto isEncoder = env->GetMethodID(infoClass, "isEncoder", "()Z");
         const auto isHardware = modern ? env->GetMethodID(infoClass, "isHardwareAccelerated", "()Z") : nullptr;
         const auto isSoftware = modern ? env->GetMethodID(infoClass, "isSoftwareOnly", "()Z") : nullptr;
+        const auto isAlias = modern ? env->GetMethodID(infoClass, "isAlias", "()Z") : nullptr;
+        if (env->ExceptionCheck()) env->ExceptionClear();
         const auto types = env->GetMethodID(infoClass, "getSupportedTypes", "()[Ljava/lang/String;");
         const auto name = env->GetMethodID(infoClass, "getName", "()Ljava/lang/String;");
         const auto capabilities = env->GetMethodID(infoClass, "getCapabilitiesForType",
@@ -244,9 +241,9 @@ usize find_encoders(bool hevc, u32 width, u32 height, f64 fps, bool hardware, Co
         if (!array || env->ExceptionCheck()) break;
         const char* mime = hevc ? "video/hevc" : "video/avc";
         const jsize count = env->GetArrayLength(array);
-        // Passada 0: tamanho E taxa anunciados; passada 1 (só se nenhum
-        // passou): só o tamanho — a taxa do export não precisa ser sustentada.
-        for (int pass = 0; pass < (sizeSupported ? 2 : 1) && found == 0; ++pass)
+        // Prefer advertised size/rate. Keep further size-compatible encoders
+        // available if a preferred encoder fails during configuration or use.
+        for (int pass = 0; pass < (sizeSupported ? 2 : 1) && found < capacity; ++pass)
         for (jsize i = 0; i < count && found < capacity; ++i) {
             if (env->PushLocalFrame(32) < 0) { env->ExceptionClear(); break; }
             const jobject info = env->GetObjectArrayElement(array, i);
@@ -259,6 +256,7 @@ usize find_encoders(bool hevc, u32 width, u32 height, f64 fps, bool hardware, Co
                 return software;
             };
             const bool classified = info && env->CallBooleanMethod(info, isEncoder) && !env->ExceptionCheck() &&
+                !(isAlias && env->CallBooleanMethod(info, isAlias)) && !env->ExceptionCheck() &&
                 (modern ? (hardware ? env->CallBooleanMethod(info, isHardware) : env->CallBooleanMethod(info, isSoftware))
                         : (hardware ? !softwareByName() : softwareByName())) &&
                 !env->ExceptionCheck();
@@ -276,16 +274,20 @@ usize find_encoders(bool hevc, u32 width, u32 height, f64 fps, bool hardware, Co
                     ? env->CallBooleanMethod(vc, supports, static_cast<jint>(width), static_cast<jint>(height), fps)
                     : env->CallBooleanMethod(vc, sizeSupported, static_cast<jint>(width), static_cast<jint>(height));
                 if (!fits || env->ExceptionCheck()) break;
-                CodecInfo& out = outs[found];
-                out = CodecInfo{};
-                if (pass == 1) AUREA_LOG_INFO("export: encoder de hardware aceita %ux%u, mas anuncia menos que %.2f fps em tempo real; usado mesmo assim (export nao e tempo real)",
-                                              width, height, fps);
                 const auto codecName = static_cast<jstring>(env->CallObjectMethod(info, name));
                 const char* textName = codecName && !env->ExceptionCheck() ? env->GetStringUTFChars(codecName, nullptr) : nullptr;
-                if (!textName || std::strlen(textName) >= sizeof(out.name)) {
+                if (!textName || std::strlen(textName) >= sizeof(outs[found].name) ||
+                    std::any_of(outs, outs + found, [textName](const CodecInfo& known) {
+                        return std::strcmp(textName, known.name) == 0;
+                    })) {
                     if (textName) env->ReleaseStringUTFChars(codecName, textName);
                     break;
                 }
+                CodecInfo& out = outs[found];
+                out = CodecInfo{};
+                if (pass == 1)
+                    AUREA_LOG_INFO("export: candidato %s suporta %ux%u; a taxa de %.2f fps sera conferida no codec",
+                                   textName, width, height, fps);
                 std::snprintf(out.name, sizeof(out.name), "%s", textName);
                 env->ReleaseStringUTFChars(codecName, textName);
                 out.hardware = hardware;
@@ -794,9 +796,14 @@ struct Encoder::Impl {
         feederHung = false;
     }
 
-    Status read_buffer_layout() noexcept {
-        using GetInputFormat = AMediaFormat* (*)(AMediaCodec*);
+    using GetInputFormat = AMediaFormat* (*)(AMediaCodec*);
+    static GetInputFormat input_format_api() noexcept {
         static const auto getInputFormat = reinterpret_cast<GetInputFormat>(dlsym(RTLD_DEFAULT, "AMediaCodec_getInputFormat"));
+        return getInputFormat;
+    }
+
+    Status read_buffer_layout() noexcept {
+        const auto getInputFormat = input_format_api();
         if (!getInputFormat) return fail(Errc::EncoderUnavailable, "sem AMediaCodec_getInputFormat (API < 28)");
         AMediaFormat* input = getInputFormat(codec);
         if (!input) return fail(Errc::EncoderUnavailable, "encoder %s sem formato de entrada", description);
@@ -865,25 +872,10 @@ struct Encoder::Impl {
         return OkStatus;
     }
 
-    Status open(const Request& r, const CodecInfo& info) noexcept {
+    Status open(const Request& r, const CodecInfo& info, i32 inputFormat) noexcept {
         request = r;
         const bool surfaceInput = r.input == Input::Surface;
-        if (!r.width || !r.height || (r.width & 1u) || (r.height & 1u) || !std::isfinite(r.fps) || r.fps <= 0.0)
-            return fail(Errc::InvalidArgument, "pedido invalido ao encoder do aparelho");
-        if (surfaceInput) {
-            if (!info.surface) return fail(Errc::NotSupported, "encoder %s nao anuncia entrada por Surface", info.name);
-            colorFormat = kColorSurface;
-        } else {
-            // O formato vem do que o ENCODER anuncia, na ordem do que é mais
-            // comum e mais testado: NV12, flexível (layout pelo image-data),
-            // I420 e os "packed" equivalentes.
-            for (const i32 wanted : {kColorSemiPlanar, kColorFlexible, kColorPlanar, kColorPackedSemiPlanar, kColorPackedPlanar})
-                if (std::find(info.colorFormats.begin(), info.colorFormats.end(), wanted) != info.colorFormats.end()) {
-                    colorFormat = wanted;
-                    break;
-                }
-            if (!colorFormat) return fail(Errc::UnsupportedFormat, "encoder %s sem formato YUV 4:2:0 de 8 bits", info.name);
-        }
+        colorFormat = inputFormat;
         if (surfaceInput) std::snprintf(description, sizeof(description), "%s:%s", r.direct ? "surface-direct" : "surface", info.name);
         else std::snprintf(description, sizeof(description), "buffer:%s:0x%x", info.name, static_cast<unsigned>(colorFormat));
         codec = AMediaCodec_createCodecByName(info.name);
@@ -1101,7 +1093,7 @@ struct Encoder::Impl {
         return OkStatus;
     }
 
-    void close() noexcept {
+    bool close() noexcept {
         // Primeiro o produtor (EGL) solta a Surface; depois o encoder.
         stop_feeder();
         AMediaCodec* c = codec;
@@ -1110,21 +1102,23 @@ struct Encoder::Impl {
         codec = nullptr;
         window = nullptr;
         started = false;
-        if (!c && !w) return;
+        if (!c && !w) return true;
         // stop/delete de um encoder do fabricante que travou pode não voltar:
         // numa thread própria, com prazo; passado o prazo ela é abandonada (o
         // export continua no próximo degrau em vez de ficar preso aqui).
-        auto done = std::make_shared<std::atomic<bool>>(false);
-        auto release = [c, w, stop, done] {
+        auto release = [c, w, stop] {
             if (c) {
                 if (stop) (void)AMediaCodec_stop(c);
                 (void)AMediaCodec_delete(c);
             }
             if (w) ANativeWindow_release(w);
-            done->store(true, std::memory_order_release);
         };
         try {
-            std::thread worker(release);
+            auto done = std::make_shared<std::atomic<bool>>(false);
+            std::thread worker([release, done] {
+                release();
+                done->store(true, std::memory_order_release);
+            });
             const u64 deadline = monotonic_ns() + 3'000'000'000ull;
             while (!done->load(std::memory_order_acquire) && monotonic_ns() < deadline)
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -1132,10 +1126,12 @@ struct Encoder::Impl {
             else {
                 AUREA_LOG_WARN("encoder %s: stop nao voltou em 3 s; abandonado", description);
                 worker.detach();
+                return false;
             }
         } catch (...) {
             release();
         }
+        return true;
     }
 };
 
@@ -1144,23 +1140,39 @@ Encoder::~Encoder() { close(); }
 
 Status Encoder::open(const Request& request, const CodecInfo& codec) noexcept {
     if (!impl_) return Status{Errc::OutOfMemory, "encoder do aparelho"};
-    impl_->close();
+    if (!impl_->close()) return impl_->fail(Errc::Timeout, "encoder anterior nao liberou o codec");
+    if (!request.width || !request.height || (request.width & 1u) || (request.height & 1u)
+        || !std::isfinite(request.fps) || request.fps <= 0.0)
+        return impl_->fail(Errc::InvalidArgument, "pedido invalido ao encoder do aparelho");
+    if (request.input == Input::Surface && !codec.surface)
+        return impl_->fail(Errc::NotSupported, "encoder %s nao anuncia entrada por Surface", codec.name);
+    if (request.input == Input::Buffer && !Impl::input_format_api())
+        return impl_->fail(Errc::EncoderUnavailable, "sem AMediaCodec_getInputFormat (API < 28)");
     impl_->csd.clear();
     impl_->eosSent = false;
-    impl_->startFailed = false;
-    impl_->hintsUsed = impl_->cbrUsed = impl_->profileUsed = false;
     impl_->lastPtsUs = 0;
-    Status opened = impl_->open(request, codec);
-    if (!opened.ok() && impl_->startFailed && impl_->hintsUsed) {
-        // 0.5.3 (P0-6): configure aceito com operating-rate/priority e start
-        // recusado: a mesma abertura, uma vez, sem as dicas (antes o degrau caía).
-        AUREA_LOG_WARN("export: %s nao iniciou com as dicas offline; abre de novo sem elas", codec.name);
-        impl_->close();
+    const auto open_format = [&](i32 format) noexcept -> InputFormatAttempt {
+        if (!impl_->close()) return {impl_->fail(Errc::Timeout, "encoder anterior nao liberou o codec")};
         impl_->startFailed = false;
-        Request plain = request;
-        plain.offlineHints = false;
-        opened = impl_->open(plain, codec);
-    }
+        impl_->hintsUsed = impl_->cbrUsed = impl_->profileUsed = false;
+        Status opened = impl_->open(request, codec, format);
+        if (!opened.ok() && impl_->startFailed && impl_->hintsUsed) {
+            AUREA_LOG_WARN("export: %s nao iniciou com as dicas offline; abre de novo sem elas", codec.name);
+            if (!impl_->close()) return {impl_->fail(Errc::Timeout, "encoder anterior nao liberou o codec")};
+            impl_->startFailed = false;
+            Request plain = request;
+            plain.offlineHints = false;
+            opened = impl_->open(plain, codec, format);
+        }
+        const bool retry = opened.code() == Errc::UnsupportedFormat
+            || (opened.code() == Errc::EncoderUnavailable && impl_->codec != nullptr);
+        if (retry && request.input == Input::Buffer)
+            AUREA_LOG_WARN("export: %s recusou formato de entrada 0x%x (%s)", codec.name,
+                           static_cast<unsigned>(format), opened.detail().empty() ? "codec indisponivel" : opened.detail().data());
+        return {opened, retry};
+    };
+    const Status opened = request.input == Input::Surface ? open_format(kColorSurface).status
+                                                        : open_buffer_formats(codec.colorFormats, open_format);
     if (opened.ok()) return OkStatus;
     // O motivo vive em impl_->detail; fechar pode reescrevê-lo.
     char saved[sizeof(impl_->detail)];

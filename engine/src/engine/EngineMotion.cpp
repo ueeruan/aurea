@@ -22,11 +22,32 @@ struct Engine::MotionTrackJob {
     std::mutex mutex;
     std::shared_ptr<const MotionTrackData> result;
     std::shared_ptr<const MotionTrackData> repairBase;
+    MotionTrackStatus summary;
     std::string message;
     u64 layer = 0, session = 0;
     CompositionId composition{};
     AssetId source{};
     f32 cropPercent = 0;
+
+    void set_result(std::shared_ptr<const MotionTrackData> data) noexcept {
+        result = std::move(data);
+        summary = {};
+        summary.tool = static_cast<u32>(result->tool);
+        summary.frames = static_cast<u32>(result->path.size());
+        summary.lost = result->lost;
+        summary.reacquired = result->reacquired;
+        summary.memoryBytes = result->memory_bytes();
+        for (const auto& sample : result->path) {
+            if (!sample.valid) continue;
+            ++summary.validFrames;
+            summary.confidence += sample.confidence;
+            summary.errorPx += sample.rms;
+        }
+        if (summary.validFrames) {
+            summary.confidence /= summary.validFrames;
+            summary.errorPx /= summary.validFrames;
+        }
+    }
 };
 namespace {
 bool timing_matches(const Layer& l, const MotionTrackData& d, f64 fps) {
@@ -105,7 +126,7 @@ bool Engine::restore_motion_track(u64 id) noexcept {
     const auto* layer=comp?comp->layer(LayerId::unpack(id)):nullptr;
     if(!layer||!layer->motionTrack||layer->motionTrack->sourceSignature!=source_signature(project_->asset(layer->source))||!timing_matches(*layer,*layer->motionTrack,comp->fps()))return false;
     auto job=std::make_shared<MotionTrackJob>();job->layer=id;job->session=projectSession_;
-    job->composition=project_->timeline().current();job->source=layer->source;job->result=layer->motionTrack;
+    job->composition=project_->timeline().current();job->source=layer->source;job->set_result(layer->motionTrack);
     job->state.store(2);job->progress.store(1);motionTrack_=std::move(job);return true;
 }
 bool Engine::start_motion_track(u64 id,u32 tool,u32 model,bool backward,const f32* xy,u32 count,
@@ -165,6 +186,7 @@ bool Engine::start_motion_track(u64 id,u32 tool,u32 model,bool backward,const f3
         asset=*a;asset.sourcePath=resolve_asset_path(a->sourcePath);
         job->layer=id;job->source=layer->source;job->session=projectSession_;job->composition=project_->timeline().current();
     }
+    job->summary.tool = tool;
     motionTrack_=job;job->state.store(1);job->finished.store(false);
     auto* factory=config_.mediaFactory;
     // Capture a raw job pointer: the Engine owns and joins it before reset. A
@@ -356,7 +378,7 @@ bool Engine::start_motion_track(u64 id,u32 tool,u32 model,bool backward,const f3
                 [](const MotionFrame& cell) { return !cell.valid; }));
             std::lock_guard<std::mutex> guard(j->mutex);
             if (j->cancel.load()) { j->state.store(4); return; }
-            j->result = std::move(merged);
+            j->set_result(std::move(merged));
             j->progress.store(1);
             j->state.store(5);
             return;
@@ -368,7 +390,7 @@ bool Engine::start_motion_track(u64 id,u32 tool,u32 model,bool backward,const f3
             if(!layer||layer->source!=j->source||data->sourceSignature!=source_signature(project_->asset(layer->source))||!timing_matches(*layer,*data,comp->fps()))return fail("Source or timing changed: analyse again");
             layer->motionTrack=data;project_->mark_dirty();
         }
-        std::lock_guard<std::mutex>guard(j->mutex);j->result=data;j->progress.store(1);j->state.store(2);
+        std::lock_guard<std::mutex>guard(j->mutex);j->set_result(data);j->progress.store(1);j->state.store(2);
         // Quadros sem medida não bloqueiam mais: ficam sem key (interpolados).
         // A UI mostra a contagem (status.lost) no idioma do app.
     });
@@ -394,16 +416,22 @@ bool Engine::finish_motion_repair(bool accept) noexcept {
         bump_model_revision_locked();
         request_render();
     } else {
-        job->result = job->repairBase;
+        job->set_result(job->repairBase);
     }
     job->state.store(2);
     return true;
 }
 Engine::MotionTrackStatus Engine::motion_track_status() noexcept {
-    MotionTrackStatus s;auto j=motionTrack_;if(!j)return s;
-    s.state=j->state.load();s.progress=j->progress.load();s.paused=s.state==1&&j->paused.load();std::lock_guard<std::mutex>g(j->mutex);s.message=j->message;s.cropPercent=j->cropPercent;
-    if(auto d=j->result){s.tool=static_cast<u32>(d->tool);s.frames=static_cast<u32>(d->path.size());s.lost=d->lost;s.reacquired=d->reacquired;s.memoryBytes=d->memory_bytes();for(auto& p:d->path)if(p.valid){++s.validFrames;s.confidence+=p.confidence;s.errorPx+=p.rms;}if(s.validFrames){s.confidence/=s.validFrames;s.errorPx/=s.validFrames;}}
-    return s;
+    auto job = motionTrack_;
+    if (!job) return {};
+    std::lock_guard<std::mutex> lock(job->mutex);
+    MotionTrackStatus status = job->summary;
+    status.state = job->state.load();
+    status.progress = job->progress.load();
+    status.paused = status.state == 1 && job->paused.load();
+    status.message = job->message;
+    status.cropPercent = job->cropPercent;
+    return status;
 }
 u64 Engine::motion_track_source() noexcept {
     auto job=motionTrack_;if(!job)return 0;
@@ -433,7 +461,50 @@ u32 Engine::motion_track_features(i64 frame,f32* out,u32 capacity) noexcept {
     if (d->localFrames[k] != local || !std::isfinite(fps) || fps <= 0 ||
         d->sourceUs[k] != static_cast<i64>(std::llround(std::max(0.0, layer->source_frame(FrameIndex{frame})) * 1e6 / fps))) return 0;
     const auto matrix = layer_comp_matrix(*comp, *layer, FrameIndex{frame});
-    const u32 n=std::min(capacity,d->pointCount);for(u32 p=0;p<n;++p){const auto q=projected(matrix,d->points[k][p]);out[p*3]=q.x;out[p*3+1]=q.y;out[p*3+2]=d->path[k].valid?d->path[k].confidence:0;}return n;
+    const MotionFrame& sample = d->path[k];
+    const bool global = d->tool == MotionTool::Stabilizer;
+    Vec2 reference{};
+    if (global) {
+        if (!d->analysisW || !d->analysisH) return 0;
+        const Vec2 center{d->analysisW * .5f, d->analysisH * .5f};
+        const Vec2 measured = sample.path.project(center);
+        reference = {measured.x * d->sourceW / d->analysisW, measured.y * d->sourceH / d->analysisH};
+        if (!Tracks2D::present(reference)) return 0;
+    }
+
+    // When stabilization has already been applied, show where that reference
+    // lands after the animated correction rather than over the old pixels.
+    Homography stabilized;
+    bool hasCorrection = false;
+    if (layer->motionTrackEffect != kInvalidIndex && d->sourceW && d->sourceH && (global || d->pointCount <= 2)) {
+        const auto pin = std::find_if(layer->effects.begin(), layer->effects.end(), [&](const EffectInstance& effect) {
+            return effect.id == layer->motionTrackEffect && effect.enabled && effect.type == effect_type_id(effect_keys::kCornerPin);
+        });
+        if (pin != layer->effects.end() && pin->params.size() >= 8) {
+            const FrameIndex time = layer->local_time(FrameIndex{frame});
+            const auto coordinate = [&](u32 index) {
+                const f32 fallback = pin->params[index].constant.v[0];
+                const auto* track = layer->tracks.find(TrackProperty::EffectParam, pin->id, param_track_key(index, 0));
+                return (track ? track->value_or(time, fallback) : fallback) * .01f;
+            };
+            std::array<Vec2, 4> corners;
+            for (u32 n = 0; n < corners.size(); ++n) corners[n] = {coordinate(n * 2), coordinate(n * 2 + 1)};
+            hasCorrection = quad_map(corners, stabilized);
+        }
+    }
+    const u32 n = std::min(capacity, global ? 1u : d->pointCount);
+    for (u32 p = 0; p < n; ++p) {
+        Vec2 position = global ? reference : d->points[k][p];
+        if (hasCorrection) {
+            const Vec2 q = stabilized.project({position.x / d->sourceW, position.y / d->sourceH});
+            position = {q.x * d->sourceW, q.y * d->sourceH};
+        }
+        const Vec2 q = projected(matrix, position);
+        out[p * 3] = q.x;
+        out[p * 3 + 1] = q.y;
+        out[p * 3 + 2] = sample.valid && Tracks2D::present(q) ? sample.confidence : 0;
+    }
+    return n;
 }
 
 std::vector<f32> Engine::motion_track_review(u64 source, u32 buckets) noexcept {
@@ -735,8 +806,22 @@ Result<u64> Engine::apply_motion_track(u64 target,u32 apply,bool lock,f32 smooth
             initialize_instance(effect,*effectRegistry_.params(effect.type));dst->motionTrackEffect=effect.id;dst->effects.push_back(std::move(effect));found=dst->effects.end()-1;
         }
         const u32 eid=found->id;found->params[8].constant=ParamValue::boolean(apply==3);found->enabled=true;
-        for(u32 p=0;p<8;++p)dst->tracks.get_or_create(TrackProperty::EffectParam,eid,param_track_key(p,0)).clear();
-        for(usize i=0;i<samples.size();++i){if(!keyed[i])continue;auto local=dst->local_time(FrameIndex{src->start.value+d->localFrames[i]});for(u32 p=0;p<4;++p){dst->tracks.find(TrackProperty::EffectParam,eid,param_track_key(p*2,0))->set(local,samples[i][p].x);dst->tracks.find(TrackProperty::EffectParam,eid,param_track_key(p*2+1,0))->set(local,samples[i][p].y);}}
+        // These channels are replaced by linear keys. Write them in timeline
+        // order so long shots never rescan the growing curve on every insert.
+        const auto count = static_cast<usize>(std::count(keyed.begin(), keyed.end(), 1));
+        const bool backwards = d->localFrames.front() > d->localFrames.back();
+        for (u32 axis = 0; axis < 8; ++axis) {
+            Track& track = dst->tracks.get_or_create(TrackProperty::EffectParam, eid, param_track_key(axis, 0));
+            track.clear();
+            track.keys.reserve(count);
+            for (usize j = 0; j < samples.size(); ++j) {
+                const usize i = backwards ? samples.size() - 1 - j : j;
+                if (!keyed[i]) continue;
+                const FrameIndex local = dst->local_time(FrameIndex{src->start.value + d->localFrames[i]});
+                const Vec2 corner = samples[i][axis / 2];
+                track.keys.push_back(Keyframe{local, axis % 2 ? corner.y : corner.x, Interpolation::Linear});
+            }
+        }
         if(apply==3){f32 peak=1;for(auto& f:stabilized)if(f.valid)peak=std::max(peak,f.scale);std::lock_guard<std::mutex>jl(j->mutex);j->cropPercent=(peak-1)*100;}
     }else {
         for(auto p:{TrackProperty::PositionX,TrackProperty::PositionY})(void)dst->tracks.get_or_create(p);

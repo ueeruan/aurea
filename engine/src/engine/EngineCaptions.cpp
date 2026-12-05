@@ -43,6 +43,13 @@ i64 Engine::caption_word_frame(u64 sourceLayer, f64 seconds) noexcept {
 std::string Engine::caption_tracks() noexcept {
     std::lock_guard lock(modelMutex_);
     auto* comp = project_ ? current_composition() : nullptr;
+    // 1.1.4: toda mudança de legenda sobe modelRevision_ (comando, desfazer,
+    // transcrição, reflow); sem mudança, a mesma lista sai sem varrer as palavras.
+    const u32 revision = modelRevision_.load(std::memory_order_acquire);
+    const u64 compositionKey = comp ? project_->timeline().current().pack() : 0;
+    if (comp && captionTracksCache_.session == projectSession_ && captionTracksCache_.revision == revision
+        && captionTracksCache_.composition == compositionKey && !captionTracksCache_.json.empty())
+        return captionTracksCache_.json;
     json::Writer w; w.begin_array();
     if (comp) for (u32 i = 0; i < comp->order().size(); ++i) {
         const auto id = comp->order().at(i); const auto* l = comp->layer(id);
@@ -61,7 +68,9 @@ std::string Engine::caption_tracks() noexcept {
         }
         w.end_array().end_object();
     }
-    return w.end_array().str();
+    std::string out = w.end_array().str();
+    if (comp) captionTracksCache_ = {projectSession_, compositionKey, revision, out};
+    return out;
 }
 
 namespace {

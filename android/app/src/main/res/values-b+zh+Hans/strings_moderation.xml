@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_report">报告</string>
+    <string name="mod_report_title">报告内容</string>
+    <string name="mod_reason_spam">垃圾邮件或骗局</string>
+    <string name="mod_reason_nudity">无效性或性内容</string>
+    <string name="mod_reason_violence">暴力</string>
+    <string name="mod_reason_hate">仇恨言论</string>
+    <string name="mod_reason_harassment">骚扰或欺凌</string>
+    <string name="mod_reason_illegal">非法活动</string>
+    <string name="mod_reason_copyright">版权</string>
+    <string name="mod_reason_other">还有什么</string>
+    <string name="mod_report_details">细节(可选)</string>
+    <string name="mod_report_send">发送报告</string>
+    <string name="mod_report_thanks">报告已发送。我们将审查它。</string>
+    <string name="mod_block">块</string>
+    <string name="mod_unblock">解开屏蔽</string>
+    <string name="mod_block_confirm">Block@ %1$s 吗?你们将不再看到对方的言论和评论。</string>
+    <string name="mod_blocked_note">你挡住了这个档案</string>
+    <string name="mod_report_profile">报告概况</string>
+    <string name="mod_remove">删除(调适)</string>
+    <string name="mod_report_preset">报告预设</string>
+    <string name="mod_more_actions">更多行动</string>
+</resources>

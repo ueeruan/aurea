@@ -484,7 +484,11 @@ class Exporter internal constructor(
         val nativeCrash = died && withContext(Dispatchers.IO) { ExitDiagnostics.lastExportDeathWasNativeCrash(app) }
         // O checkpoint é procurado SEMPRE no Automático, não só quando a morte foi
         // vista: o motor só o devolve se for deste projeto com estas opções.
-        val found = if (auto) withContext(Dispatchers.IO) { resumeCandidate(options, mbps) } else null
+        val requestedRateMode = withContext(Dispatchers.IO) { rateModeFor(options.hevc) }
+        val foundExport = if (auto) withContext(Dispatchers.IO) {
+            resumeCandidate(options, mbps, requestedRateMode)
+        } else null
+        val found = foundExport?.first
         val crashedRung = if (nativeCrash) (found?.safeMode ?: 0).coerceIn(0, AureaEngine.EXPORT_ATTEMPT_MAX) else -1
         val afterCrash = if (crashedRung >= 0) AureaEngine.nativeExportNextAttempt(crashedRung, ENCODE_FAILED, ExportProgress.FAILURE_ENCODER,
             false, false, options.shortSide, options.fps, options.hevc, options.aiUpscale > 0) else 0
@@ -527,8 +531,9 @@ class Exporter internal constructor(
                 // inclusive a que continua um checkpoint. Motor sem o símbolo = cheio.
                 runCatching { engine.setExportMemoryStep(memoryStep) }
                     .onFailure { android.util.Log.w("AureaExport", "Export memory step unavailable: ${it.javaClass.simpleName}") }
+                val rateMode = if (level == checkpoint?.safeMode) foundExport?.second ?: requestedRateMode else requestedRateMode
                 engine.startExport(file.absolutePath, options.shortSide, options.fps, if (options.hevc) 1 else 0, mbps, options.aiUpscale,
-                    options.trimToContent, options.quality.coerceIn(0, QUALITY_MAX), rateModeFor(options.hevc && level == 0), level)
+                    options.trimToContent, options.quality.coerceIn(0, QUALITY_MAX), rateMode, level)
             }
             if (suggested == 0) {
                 // 0.5.3: terminou com o arquivo pronto — o próximo volta ao orçamento cheio.
@@ -598,19 +603,19 @@ class Exporter internal constructor(
 
     /**
      * O checkpoint que o motor guardou para este pedido (o processo morreu no
-     * meio do export anterior). A taxa (CBR/VBR) faz parte do pedido e depende
-     * do degrau (VBR no HEVC só no degrau 0, [rateModeFor]): a consulta vale
-     * para os dois e aceita só o que bate com o degrau que gravou.
+     * meio do export anterior). Retentativas usam o controle de taxa do codec
+     * pedido. Checkpoints HEVC antigos podem ter usado a preferência do AVC.
      */
-    private fun resumeCandidate(options: ExportOptions, mbps: Int): ExportResumeCandidate? = runCatching {
+    private fun resumeCandidate(options: ExportOptions, mbps: Int, rateMode: Int): Pair<ExportResumeCandidate, Int>? = runCatching {
         val codec = if (options.hevc) 1 else 0
         val quality = options.quality.coerceIn(0, QUALITY_MAX)
         fun probe(rateMode: Int) = engine.exportResumeCandidate(options.shortSide, options.fps, codec, mbps, options.aiUpscale,
             options.trimToContent, quality, rateMode)
-        val first = probe(rateModeFor(options.hevc))
-        if (first != null && (first.safeMode == 0 || !options.hevc)) return@runCatching first
+        probe(rateMode)?.let { return@runCatching it to rateMode }
         if (!options.hevc) return@runCatching null
-        probe(rateModeFor(false))?.takeIf { it.safeMode > 0 }
+        val legacyRateMode = rateModeFor(false)
+        if (legacyRateMode == rateMode) return@runCatching null
+        probe(legacyRateMode)?.takeIf { it.safeMode > 0 }?.let { it to legacyRateMode }
     }.getOrNull()
 
     /** O teto de fps do degrau, quando fica abaixo do pedido (0 = não limita). */
@@ -764,13 +769,14 @@ class Exporter internal constructor(
                             android.util.Log.e("AureaExport", "Export engine did not conclude after the stall cancel; releasing the screen")
                             engineMayWrite = true
                             noteAttempt(safeMode, CANCELLED, "stuck")
+                            val stage = withContext(Dispatchers.IO) { diagnosticStage(engine.exportDiagnostics()) }
+                            com.aurea.aurea.diagnostics.ProblemReport.noteExport(app,
+                                "Android ${Build.VERSION.SDK_INT}: vigia sem conclusao quadro=${progress.framesDone}/${progress.framesTotal} " +
+                                    "seguranca=$safeMode formato=${options.format} $stage")
                             if (options.format == ExportFormat.Video && !cancelPending && !hyperJob) {
                                 val retry = AureaEngine.nativeExportNextAttempt(safeMode, CANCELLED, 0, true, false,
                                     options.shortSide, options.fps, options.hevc, options.aiUpscale > 0)
-                                if (retry != 0) {
-                                    withContext(Dispatchers.IO) { file.delete() }
-                                    return retry
-                                }
+                                if (retry != 0) return retry
                             }
                             state = state.copy(phase = ExportPhase.Failed,
                                 message = text(R.string.app_export_failed, text(R.string.expfail_stuck)))
@@ -800,10 +806,11 @@ class Exporter internal constructor(
                     notice = if (options.aiUpscale > 0 && progress.message.startsWith("IA:")) EngineText.aiProgress(app, progress.message) else noticeFor(progress, options),
                 )
                 if (!progress.finished) continue
+                val cancelledByWatchdog = progress.result == CANCELLED && watchdog.cancelled && !cancelPending
                 // 0.5.3 (P1-3): como esta tentativa acabou, para o relato local.
                 noteAttempt(safeMode, progress.result, when {
                     progress.result == 0 -> "done"
-                    watchdog.cancelled -> "stall"
+                    cancelledByWatchdog -> "stall"
                     cancelPending -> "user"
                     progress.resumable -> "resumable"
                     else -> "failed"
@@ -811,7 +818,7 @@ class Exporter internal constructor(
                 // 0.3.2: parou com checkpoint (o encoder caiu no meio): a MESMA
                 // tentativa continua do último GOP íntegro, sem descer a escada.
                 if (options.format == ExportFormat.Video && progress.result != 0 && !cancelPending &&
-                    !watchdog.cancelled && progress.resumable) {
+                    !cancelledByWatchdog && progress.resumable) {
                     android.util.Log.w("AureaExport", "Export stopped (reason ${progress.failure}, ${progress.message}) " +
                         "at frame ${progress.framesDone}/${progress.framesTotal}; the engine kept a checkpoint")
                     withContext(Dispatchers.IO) { file.delete() }
@@ -820,7 +827,7 @@ class Exporter internal constructor(
                 // O encoder travou/recusou e o motor sugere o modo de segurança:
                 // nada de "falhou" na tela — o vídeo é refeito (runExport).
                 val retry = if (options.format == ExportFormat.Video && progress.result != 0 && !cancelPending && !hyperJob)
-                    AureaEngine.nativeExportNextAttempt(safeMode, progress.result, progress.failure, watchdog.cancelled, false,
+                    AureaEngine.nativeExportNextAttempt(safeMode, progress.result, progress.failure, cancelledByWatchdog, false,
                         options.shortSide, options.fps, options.hevc, options.aiUpscale > 0) else 0
                 if (retry != 0) {
                     android.util.Log.w("AureaExport", "Export failed (reason ${progress.failure}, ${progress.message}); " +
@@ -833,7 +840,7 @@ class Exporter internal constructor(
                     0 -> if (hyperJob) { finishHyper(file); keepFile = hyperOutput == file } else keepFile = publish(file, options.format)
                     // Cancelado pela própria tela (sem progresso por minutos), não
                     // pelo usuário: é falha, com o motivo.
-                    CANCELLED -> state = if (watchdog.cancelled && !cancelPending) {
+                    CANCELLED -> state = if (cancelledByWatchdog) {
                         state.copy(phase = ExportPhase.Failed, message = text(R.string.app_export_failed, text(R.string.expfail_stuck)))
                     } else {
                         state.copy(phase = ExportPhase.Cancelled, message = text(R.string.app_export_cancelled))
@@ -852,12 +859,12 @@ class Exporter internal constructor(
                 // arquivo parcial sai agora — não espera o próximo export.
                 // Sucesso: `publish` já apagou depois de copiar para a galeria.
                 if (progress.result != 0) withContext(Dispatchers.IO) { file.delete() }
-                if (progress.result != 0 && (progress.result != CANCELLED || watchdog.cancelled) && !cancelPending) {
+                if (progress.result != 0 && (progress.result != CANCELLED || cancelledByWatchdog) && !cancelPending) {
                     // A causa vai para o log e para o próximo "Relatar um problema".
                     val stage = withContext(Dispatchers.IO) { diagnosticStage(engine.exportDiagnostics()) }
                     val cause = "falhou: motivo=${progress.failure} codigo=${progress.result} " +
                         "quadro=${progress.framesDone}/${progress.framesTotal} seguranca=$safeMode " +
-                        "travou=${watchdog.cancelled} formato=${options.format} $stage motor=\"${progress.message}\""
+                        "travou=$cancelledByWatchdog formato=${options.format} $stage motor=\"${progress.message}\""
                     android.util.Log.e("AureaExport", "Export $cause")
                     com.aurea.aurea.diagnostics.ProblemReport.noteExport(app, "Android ${Build.VERSION.SDK_INT}: $cause")
                 }
@@ -1343,6 +1350,7 @@ class Exporter internal constructor(
     }.getOrDefault(1)
 
     private fun startError(code: Int, options: ExportOptions): String = when (code) {
+        OUT_OF_RANGE -> text(R.string.export_project_limit)
         NOT_SUPPORTED -> text(when {
             plannedSeconds > com.aurea.aurea.editor.EXPORT_MAX_SECONDS -> R.string.exp_too_long_3h
             options.format == ExportFormat.Gif || options.format == ExportFormat.Sequence -> R.string.exp2_too_long
@@ -1350,7 +1358,6 @@ class Exporter internal constructor(
             options.hevc -> R.string.app_export_no_hevc
             else -> R.string.app_export_unsupported_res
         })
-        OUT_OF_MEMORY -> text(R.string.app_export_no_vram)
         INVALID_STATE -> text(R.string.app_export_busy)
         STORAGE_FULL -> text(R.string.msg_sem_espaco_no_aparelho_libere_espaco)
         // Qualquer Errc com texto próprio (mídia ausente=18, decode=14, mídia
@@ -1370,6 +1377,7 @@ class Exporter internal constructor(
 
     private companion object {
         // aurea::Errc (Result.hpp).
+        const val OUT_OF_RANGE = 2
         const val INVALID_STATE = 5
         const val NOT_SUPPORTED = 6
         const val OUT_OF_MEMORY = 8

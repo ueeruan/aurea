@@ -476,18 +476,29 @@ fun FxRuler(
                 tracker.addPosition(down.uptimeMillis, down.position)
                 var start = interrupted ?: current
                 if (!start.isFinite()) start = 0f
-                var walked = 0f
+                // 05/12/2026: o andado mora no ímã ([RulerDetent]) — cruzar o zero ou um
+                // dos [snaps] gruda o valor por alguns dp de dedo (vibra ao prender).
+                val detent = RulerDetent(fxDetentPoints(snapList, min, max))
                 var lastX = down.position.x
                 var pointer = down.id
                 var gain = 1f
-                fun applyRaw(raw: Float) {
+                // Valor por dp andado: 1 risco ([FxParamMath.TICK_SPACING] dp) = 1 passo.
+                fun unitsPerDp() = stepRef / FxParamMath.TICK_SPACING
+                fun applyRaw(raw: Float, caught: Boolean = false) {
                     val (lo, hi) = dragBounds(min, max, start)
-                    val v = FxParamMath.limitRange(FxParamMath.snapToTick(raw, stepRef), lo, hi)
+                    // Preso no ímã: o encaixe exato, mesmo fora da grade dos riscos.
+                    val v = FxParamMath.limitRange(if (!detent.held.isNaN()) raw else FxParamMath.snapToTick(raw, stepRef), lo, hi)
                     val before = state.live ?: start
+                    if (caught) FxRow.tick(view)
                     if (v == state.live) return
-                    if (FxParamMath.crossedSnap(before, v, snapList)) FxRow.tick(view)
+                    if (!caught && FxParamMath.crossedSnap(before, v, snapList)) FxRow.tick(view)
                     state.live = v
                     send(v)
+                }
+                /** Um passo do andado em px (dedo para a esquerda = positivo), pelo ímã. */
+                fun walk(px: Float, g: Float) {
+                    val caught = detent.step(px / density.density, g, start, unitsPerDp(), min, max)
+                    applyRaw(detent.value(start, unitsPerDp(), Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY), caught)
                 }
                 while (true) {
                     val event = awaitPointerEvent()
@@ -524,10 +535,7 @@ fun FxRuler(
                     lastX = main.position.x
                     event.changes.forEach { if (it.positionChange() != Offset.Zero) it.consume() }
                     gain = if (pressed.size >= 2) ParamRowMath.TWO_FINGER_GAIN else 1f
-                    if (d != 0f) {
-                        walked -= d * gain   // dedo para a esquerda aumenta
-                        applyRaw(FxParamMath.rulerValueAfter(start, walked, spacing, stepRef))
-                    }
+                    if (d != 0f) walk(-d, gain)   // dedo para a esquerda aumenta
                 }
                 if (!inGesture) return@awaitEachGesture
                 val velocity = tracker.calculateVelocity().x
@@ -543,9 +551,8 @@ fun FxRuler(
                         anim.animateDecay(decay) {
                             val delta = this.value - last
                             last = this.value
-                            walked += delta
                             val before = state.live
-                            applyRaw(FxParamMath.rulerValueAfter(start, walked, spacing, stepRef))
+                            walk(delta, 1f)
                             // Chegou ao limite da faixa: para (limitRange).
                             if (state.live == before && delta != 0f) {
                                 val (lo, hi) = dragBounds(min, max, start)
@@ -565,10 +572,26 @@ fun FxRuler(
             }
         },
     ) {
-        drawFxRuler(state.live ?: value, stepNow, spacing, if (enabled) needle else AureaColors.FxDisabledText, snaps,
-            if (limits) kotlin.math.min(min, max) else Float.NEGATIVE_INFINITY,
-            if (limits) kotlin.math.max(min, max) else Float.POSITIVE_INFINITY)
+        // 05/12/2026 (testadora: "when it gets to 0, there was a remaining slider still
+        // available on the left"): TODA régua acaba nos limites finitos da faixa, não só o
+        // slider-régua ([limits]); valor digitado além dela estende a fita até ele.
+        val shownNow = state.live ?: value
+        val (drawLo, drawHi) = dragBounds(
+            if (min.isNaN()) Float.NEGATIVE_INFINITY else min,
+            if (max.isNaN()) Float.POSITIVE_INFINITY else max,
+            if (limits) Float.NaN else shownNow,
+        )
+        drawFxRuler(shownNow, stepNow, spacing, if (enabled) needle else AureaColors.FxDisabledText, snaps, drawLo, drawHi)
     }
+}
+
+/** Ímã da [FxRuler]: os encaixes dela (padrão, origem) mais o zero; o [RulerDetent] ignora os do limite. */
+private fun fxDetentPoints(snaps: List<Float>, min: Float, max: Float): FloatArray {
+    val out = ArrayList<Float>(snaps.size + 1)
+    for (p in snaps + ParamRowMath.DEFAULT_SNAPS.toList()) {
+        if (p.isFinite() && p !in out && (min.isNaN() || max.isNaN() || p in kotlin.math.min(min, max)..kotlin.math.max(min, max))) out += p
+    }
+    return out.toFloatArray()
 }
 
 private fun DrawScope.drawFxRuler(

@@ -19,6 +19,8 @@
     <string name="om_vm_pixel">Piksel asli</string>
     <string name="om_vm_grid">Kisi</string>
     <string name="om_vm_grid_spacing">Jarak kisi</string>
+    <string name="preview_grid_spacing_less">Kurangi jarak kisi</string>
+    <string name="preview_grid_spacing_more">Tambah jarak kisi</string>
     <string name="preview_grid_appearance">Tampilan kisi</string>
     <string name="preview_grid_blend">Mode perpaduan kisi</string>
     <string name="preview_grid_color">Warna kisi</string>

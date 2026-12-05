@@ -537,6 +537,48 @@ AUREA_TEST(Gpu, MotionTilePeriodicControlsMatchLinearPremultipliedSource) {
     }
 }
 
+AUREA_TEST(Gpu, MotionTileMinificationIgnoresRgbInTransparentImagePixels) {
+    AUREA_REQUIRE_GPU();
+    for (const bool scene3d : {false, true}) {
+        auto render = [&](bool coloredTransparentPixels, bool finalQuality) {
+            Scene scene(256, 144);
+            scene.comp->set_background(Color{0, 0, 0, 0});
+            scene.comp->set_transparent_background(true);
+            auto source = uniform_image(193, 137, coloredTransparentPixels ? 255 : 0, 0,
+                                        coloredTransparentPixels ? 255 : 0, 0);
+            for (u32 y = 21; y < 111; ++y) {
+                for (u32 x = 37 + y / 3; x < 140 - y / 4; ++x) {
+                    u8* pixel = source.rgba.data() + (static_cast<usize>(y) * source.width + x) * 4;
+                    pixel[0] = 0;
+                    pixel[1] = 255;
+                    pixel[2] = 0;
+                    pixel[3] = 255;
+                }
+            }
+            const LayerId id = scene.image(std::move(source), 128, 72, .21f);
+            Layer* layer = scene.comp->layer(id);
+            layer->threeD = scene3d;
+            layer->transform.rotation.z = 12.f;
+            auto& tile = scene.add_effect(id, effect_keys::kMotionTile);
+            tile.params[motion_tile::kMirror].constant = ParamValue::boolean(true);
+            return scene.render(FrameIndex{0}, 1, finalQuality);
+        };
+
+        for (const bool finalQuality : {false, true}) {
+            const FloatImage clear = render(false, finalQuality);
+            const FloatImage colored = render(true, finalQuality);
+            f32 worst = 0.f;
+            for (usize i = 0; i < colored.px.size(); ++i)
+                worst = std::max(worst, std::fabs(colored.px[i] - clear.px[i]));
+            std::printf("    transparent RGB on %s tile (%s): max difference %.6f\n",
+                        scene3d ? "3D" : "2D", finalQuality ? "export" : "preview", worst);
+            AUREA_CHECK(clear.mean().y > .1f);
+            AUREA_CHECK(clear.mean().w < .8f);
+            AUREA_CHECK(worst < .001f);
+        }
+    }
+}
+
 AUREA_TEST(Gpu, MotionTilePeriodicPrefixColorAndBlurKeepTheirMirroredPeriod) {
     AUREA_REQUIRE_GPU();
     for (f32 angle : {0.f, -75.f, -88.4f}) {

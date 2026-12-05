@@ -297,6 +297,7 @@ private fun KeyActionBar(store: EditorStore, compact: Boolean, modifier: Modifie
     val sel = store.keySelection ?: return
     val mode = store.keySelectMode
     val count = sel.size
+    val editKeys = count > 0 && store.timelineKeySelectionEditable
     val select = stringResource(R.string.panel_selecionar).let { if (mode) "$it · $count" else it }
     val shape = RoundedCornerShape(14.dp)
     if (compact) {
@@ -317,15 +318,15 @@ private fun KeyActionBar(store: EditorStore, compact: Boolean, modifier: Modifie
         KeyAction(stringResource(R.string.common_all), "timeline.keys.all") { store.selectAllTimelineKeys() }
         KeyAction(stringResource(R.string.common_copy), "timeline.keys.copy", enabled = count > 0 && !sel.crossLayer) { store.copyTimelineKeys() }
         KeyAction(stringResource(R.string.common_paste), "timeline.keys.paste", enabled = (store.clipboard and 8) != 0) { store.pasteTimelineKeys() }
-        KeyAction(stringResource(R.string.common_duplicate), "timeline.keys.duplicate", enabled = count > 0 && !sel.crossLayer) { store.duplicateTimelineKeys() }
-        KeyAction(stringResource(R.string.common_delete), "timeline.keys.delete", enabled = count > 0, danger = true) { store.deleteTimelineKeys() }
+        KeyAction(stringResource(R.string.common_duplicate), "timeline.keys.duplicate", enabled = editKeys && !sel.crossLayer) { store.duplicateTimelineKeys() }
+        KeyAction(stringResource(R.string.common_delete), "timeline.keys.delete", enabled = editKeys, danger = true) { store.deleteTimelineKeys() }
         // Timeline do AE: Easy Ease (F9), só entrada, só saída e escalar no tempo.
-        KeyAction(stringResource(R.string.aet_easy_ease), "timeline.keys.easyEase", enabled = count > 0) { store.easeTimelineKeys(0) }
-        KeyAction(stringResource(R.string.aet_easy_ease_in), "timeline.keys.easyEaseIn", enabled = count > 0) { store.easeTimelineKeys(1) }
-        KeyAction(stringResource(R.string.aet_easy_ease_out), "timeline.keys.easyEaseOut", enabled = count > 0) { store.easeTimelineKeys(2) }
-        KeyScaleAction(store, enabled = count > 1)
+        KeyAction(stringResource(R.string.aet_easy_ease), "timeline.keys.easyEase", enabled = editKeys) { store.easeTimelineKeys(0) }
+        KeyAction(stringResource(R.string.aet_easy_ease_in), "timeline.keys.easyEaseIn", enabled = editKeys) { store.easeTimelineKeys(1) }
+        KeyAction(stringResource(R.string.aet_easy_ease_out), "timeline.keys.easyEaseOut", enabled = editKeys) { store.easeTimelineKeys(2) }
+        KeyScaleAction(store, enabled = editKeys && count > 1)
         // Lote K (AE): os assistentes de keyframe num menu só — só no Aurea PC.
-        if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) KeyAssistAction(store, count)
+        if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe && editKeys) KeyAssistAction(store, count)
         KeyAction(stringResource(R.string.editor_concluir), "timeline.keys.done") { store.clearKeySelection() }
     }
 }

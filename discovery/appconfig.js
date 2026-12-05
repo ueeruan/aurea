@@ -32,7 +32,7 @@ import { json, lerJson, dentroDoLimite } from "./contas.js";
 
 export const PLATAFORMAS = Object.freeze(["android", "ios"]);
 export const MODOS_HYPER = Object.freeze(["free", "entitled", "off"]);
-export const IDIOMAS = Object.freeze(["pt-BR", "en", "es", "hi", "id", "ru", "ar"]);
+export const IDIOMAS = Object.freeze(["pt-BR", "en", "es", "hi", "id", "ru", "ar", "zh-Hans", "zh-CN"]);
 export const VALIDADE_PADRAO_DIAS = 7;
 export const LIMITE_ADMIN_CONFIG = { max: 30, janela: 900 };
 const CORPO_ADMIN_MAX = 8 * 1024;

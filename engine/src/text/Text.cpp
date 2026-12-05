@@ -225,6 +225,96 @@ u8* glyph_sdf(const stbtt_fontinfo* info, f32 scale, int glyph, int padding, u8 
     return sdf;
 }
 
+/// Distância assinada (px da grade do SDF, + dentro) no centro de cada texel
+/// `w`×`h` da grade do stb (caixa + `padding`), pela cobertura numa grade `S`×
+/// mais fina (S par): EDT exata dos dois lados + borda pela cobertura
+/// anti-serrilhada, depois a média dos 4 subpixels em volta do centro do
+/// texel. Na grade do próprio SDF a borda pela fração coberta erra até ~0,2
+/// texel nas diagonais e curvas: ampliada, a letra saía com a borda em degraus.
+std::vector<f32> coverage_distance(const stbtt_fontinfo* info, f32 scale, int glyph, int padding, int w, int h, int S) {
+    std::vector<f32> out(static_cast<usize>(w) * h, -static_cast<f32>(padding));
+    int lx0 = 0, ly0 = 0, lx1 = 0, ly1 = 0;
+    stbtt_GetGlyphBitmapBoxSubpixel(info, glyph, scale, scale, 0.0f, 0.0f, &lx0, &ly0, &lx1, &ly1);
+    const f32 hs = scale * static_cast<f32>(S);
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    stbtt_GetGlyphBitmapBoxSubpixel(info, glyph, hs, hs, 0.0f, 0.0f, &x0, &y0, &x1, &y1);
+    const int W = w * S, H = h * S;
+    // Origem da grade fina = origem da grade do SDF (lx0 - padding) × S.
+    const int ox = x0 - (lx0 - padding) * S, oy = y0 - (ly0 - padding) * S;
+    const int gw = x1 - x0, gh = y1 - y0;
+    if (gw <= 0 || gh <= 0 || ox < 0 || oy < 0 || ox + gw > W || oy + gh > H) return out;
+    std::vector<u8> cov(static_cast<usize>(W) * H, 0);
+    stbtt_MakeGlyphBitmapSubpixel(info, cov.data() + static_cast<usize>(oy) * W + ox, gw, gh, W, hs, hs, 0.0f, 0.0f, glyph);
+    constexpr f32 kFar = 1e20f;
+    std::vector<f32> toInside(cov.size()), toOutside(cov.size());
+    for (usize i = 0; i < cov.size(); ++i) {
+        const bool in = cov[i] >= 128;
+        toInside[i] = in ? 0.0f : kFar;
+        toOutside[i] = in ? kFar : 0.0f;
+    }
+    edt_2d(toInside, W, H);
+    edt_2d(toOutside, W, H);
+    std::vector<f32>& fine = toInside;   // reaproveitado: distância fina (px da grade fina)
+    for (usize i = 0; i < cov.size(); ++i) {
+        f32 s = cov[i] >= 128 ? std::sqrt(toOutside[i]) - 0.5f : -(std::sqrt(toInside[i]) - 0.5f);
+        if (cov[i] > 0 && cov[i] < 255) s = static_cast<f32>(cov[i]) / 255.0f - 0.5f;   // borda: fração coberta
+        fine[i] = s;
+    }
+    const int half = S / 2;
+    const f32 inv = 1.0f / static_cast<f32>(S);
+    for (int y = 0; y < h; ++y) {
+        const int fy = y * S + half - 1;
+        for (int x = 0; x < w; ++x) {
+            const int fx = x * S + half - 1;
+            const usize a = static_cast<usize>(fy) * W + fx, b = a + static_cast<usize>(W);
+            out[static_cast<usize>(y) * w + x] = 0.25f * (fine[a] + fine[a + 1] + fine[b] + fine[b + 1]) * inv;
+        }
+    }
+    return out;
+}
+
+/// SDF do glifo para o ATLAS, na codificação de encode_glyph_distance.
+/// `factor` = nível (1 ou kGlyphLargeFactor). O analítico do stb continua o
+/// preferido quando concorda com a cobertura; vem em duas passadas, uma fina
+/// (kGlyphEdgeSlope por px da base, satura perto da borda) e a linear de
+/// sempre para o resto do alcance: o stb entrega 8 bits, e só a linear não
+/// tem precisão na borda. Se contradiz (contornos sobrepostos, fontes CFF),
+/// a distância vem da cobertura supersamplada (coverage_distance).
+u8* glyph_sdf_atlas(const stbtt_fontinfo* info, f32 factor, int glyph, int* w, int* h, int* xoff, int* yoff) {
+    const f32 scale = stbtt_ScaleForPixelHeight(info, kGlyphBasePx * factor);
+    const int padding = static_cast<int>(kGlyphSpread * factor);
+    const f32 coarseScale = kGlyphDistScale / factor;   // valor por px da grade
+    u8* sdf = stbtt_GetGlyphSDF(info, scale, glyph, padding, 128, coarseScale, w, h, xoff, yoff);
+    if (!sdf) return sdf;
+    const int W = *w, H = *h;
+    const usize n = static_cast<usize>(W) * H;
+    bool analytic = W <= 2 || H <= 2;
+    if (!analytic) {
+        const std::vector<u8> cov = glyph_coverage_grid(info, scale, glyph, padding, W, H);
+        analytic = sdf_contradictions(sdf, cov, W, H, 128, coarseScale) == 0;
+    }
+    if (analytic) {
+        int fw = 0, fh = 0, fx = 0, fy = 0;
+        u8* fine = stbtt_GetGlyphSDF(info, scale, glyph, padding, 128, kGlyphEdgeSlope / factor, &fw, &fh, &fx, &fy);
+        const bool useFine = fine && fw == W && fh == H;
+        for (usize i = 0; i < n; ++i) {
+            f32 d = (static_cast<f32>(sdf[i]) - 128.0f) / kGlyphDistScale;   // px da base
+            if (useFine) {
+                const f32 v = static_cast<f32>(fine[i]) - 128.0f;
+                // Fora da saturação da fina (±127 níveis) ela manda: mais precisa.
+                if (v > -120.0f && v < 120.0f) d = v / kGlyphEdgeSlope;
+            }
+            sdf[i] = static_cast<u8>(std::lround(encode_glyph_distance(d)));
+        }
+        if (fine) stbtt_FreeSDF(fine, nullptr);
+        return sdf;
+    }
+    const int S = factor > 1.5f ? 2 : 4;
+    const std::vector<f32> dist = coverage_distance(info, scale, glyph, padding, W, H, S);
+    for (usize i = 0; i < n; ++i) sdf[i] = static_cast<u8>(std::lround(encode_glyph_distance(dist[i] / factor)));
+    return sdf;
+}
+
 } // namespace
 
 bool probe_glyph_sdf(const Font& font, u32 codepoint, bool analyticOnly, GlyphSdfProbe& out) {
@@ -1008,9 +1098,8 @@ bool atlas_glyph(Atlas& A, const Font::Impl& f, int glyph, AtlasEntry& out, bool
     const u64 key = (f.serial << 20) | (static_cast<u64>(glyph) & 0xFFFFull) | (large ? 0x10000ull : 0ull);
     if (auto it = A.entries.find(key); it != A.entries.end()) { out = it->second; return true; }
     const f32 factor = large ? kGlyphLargeFactor : 1.0f;
-    const f32 fs = stbtt_ScaleForPixelHeight(&f.info, kGlyphBasePx * factor);
     int w = 0, h = 0, xo = 0, yo = 0;
-    u8* sdf = glyph_sdf(&f.info, fs, glyph, static_cast<int>(kGlyphSpread * factor), 128, kGlyphDistScale / factor, &w, &h, &xo, &yo);
+    u8* sdf = glyph_sdf_atlas(&f.info, factor, glyph, &w, &h, &xo, &yo);
     AtlasEntry e;
     if (sdf && w > 0 && h > 0) {
         if (A.shelfX + static_cast<u32>(w) + 1 > kGlyphAtlasSize) { A.shelfX = 1; A.shelfY += A.shelfH + 1; A.shelfH = 0; }

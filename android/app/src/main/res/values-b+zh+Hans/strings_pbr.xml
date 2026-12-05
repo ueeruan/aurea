@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pbr_title">PBR 纹理</string>
+    <string name="pbr_plane">3D 平面</string>
+    <string name="pbr_surface">表面</string>
+    <string name="pbr_base">基础</string>
+    <string name="pbr_overlay">叠加</string>
+    <string name="pbr_blend">混合</string>
+    <string name="pbr_base_color">基础色</string>
+    <string name="pbr_normal">法线</string>
+    <string name="pbr_roughness">粗糙度</string>
+    <string name="pbr_metallic">金属度</string>
+    <string name="pbr_ao">环境光遮蔽</string>
+    <string name="pbr_height">高度</string>
+    <string name="pbr_curvature">曲率</string>
+    <string name="pbr_paint">绘制蒙版</string>
+    <string name="pbr_paint_help">将要显示第二层纹理的区域涂成白色。</string>
+    <string name="pbr_erase">擦除</string>
+    <string name="pbr_use_mask">使用蒙版</string>
+    <string name="pbr_uniform">均匀</string>
+    <string name="pbr_mask">蒙版</string>
+    <string name="pbr_noise">噪波</string>
+    <string name="pbr_mode">混合模式</string>
+    <string name="pbr_strength">强度</string>
+    <string name="pbr_threshold">阈值</string>
+    <string name="pbr_softness">柔和度</string>
+    <string name="pbr_noise_scale">噪波缩放</string>
+    <string name="pbr_repeat">纹理平铺</string>
+    <string name="pbr_resolution">贴图最高分辨率</string>
+    <string name="pbr_normal_flip">翻转法线贴图的 Y 轴</string>
+    <string name="pbr_replace">替换</string>
+    <string name="pbr_choose">选择</string>
+    <string name="pbr_remove">移除</string>
+    <string name="pbr_apply">应用材质</string>
+    <string name="pbr_applying">正在准备材质…</string>
+    <string name="pbr_map_error">无法读取其中一张贴图。请检查所选图片和蒙版。</string>
+    <string name="pbr_memory_error">内存不足，无法准备贴图。请尝试 1K。</string>
+    <string name="pbr_apply_error">无法应用材质。</string>
+</resources>

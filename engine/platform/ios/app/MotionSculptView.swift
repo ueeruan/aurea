@@ -10,10 +10,15 @@ import SwiftUI
 @MainActor struct MotionSculptView: View {
     @EnvironmentObject private var model: AureaModel
     @State private var tab = MotionSculptView.tabRecord
+    private let onApply: (() -> Void)?
     static let tabRecord = "sculpt.gravar", tabAdjust = "sculpt.ajustar", tabPart = "sculpt.trecho"
 
+    init(onApply: (() -> Void)? = nil) {
+        self.onApply = onApply
+    }
+
     var body: some View {
-        PanelFrame(rail: PanelRail(onBack: { model.sculptDone(); model.panel = .none }, moreEntries: {
+        PanelFrame(rail: PanelRail(onBack: { model.sculptDone(applyPendingAdjustment: true); model.panel = .none }, moreEntries: {
             [MenuEntry.item(AureaText.t("sculpt_discard"), glyph: CupertinoGlyph.Trash, tag: "sculpt.descartar") {
                 model.sculptCancel(); model.panel = .none
             }]
@@ -25,7 +30,12 @@ import SwiftUI
                    ],
                    selectedTab: tab, onTab: { tab = $0 }) {
             if let s = model.sculpt {
-                MotionSculptBody(state: s, tab: $tab)
+                MotionSculptBody(state: s, tab: $tab, onApply: {
+                    if s.camera { model.transformTab = 0 }
+                    model.sculptDone(applyPendingAdjustment: true)
+                    if let onApply { onApply() }
+                    else { model.openPanel(.transform) }
+                })
                     .padding(.leading, 8).padding(.trailing, 12).padding(.top, 6).padding(.bottom, 10)
             }
         }
@@ -50,6 +60,7 @@ import SwiftUI
     @EnvironmentObject private var model: AureaModel
     @ObservedObject var state: SculptState
     @Binding var tab: String
+    let onApply: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -67,7 +78,7 @@ import SwiftUI
         }
         // Ver de novo: a prévia para no fim do trecho.
         .onChange(of: model.status.playhead) { frame in
-            if model.status.playing != 0, state.phase == .review, frame >= state.endFrame { model.pause() }
+            if model.status.playing != 0, state.phase == .review, frame >= state.previewEndFrame { model.pause() }
         }
         // Gravou: o Ajustar abre sozinho.
         .onChange(of: state.applied) { applied in
@@ -98,7 +109,7 @@ import SwiftUI
 
     private var record: some View {
         VStack(alignment: .leading, spacing: 4) {
-            hint(AureaText.t("sculpt_intro"))
+            hint(AureaText.t(state.camera ? "camera_sculpt_hint" : "sculpt_intro"))
             NativePanelToggle(AureaText.t("sculpt_free"), checked: state.free) { model.sculptSetFree($0) }
                 .accessibilityIdentifier("sculpt.livre")
             if state.free {
@@ -116,7 +127,7 @@ import SwiftUI
                 SculptTile(title: AureaText.t("sculpt_play"), glyph: CupertinoGlyph.PlayFill, enabled: state.hasTake,
                            id: "sculpt.ver") { model.sculptPlay() }
                 SculptTile(title: AureaText.t("sculpt_apply"), glyph: CupertinoGlyph.CheckmarkCircle, enabled: state.hasTake,
-                           id: "sculpt.aplicar") { model.sculptDone(); model.openPanel(.transform) }
+                           id: "sculpt.aplicar", action: onApply)
             }
             .padding(.top, 6)
         }
@@ -137,7 +148,7 @@ import SwiftUI
             } else {
                 ProgressView(value: min(1, max(0, state.progress))).tint(AureaColors.accent)
             }
-            hint(AureaText.t(live ? "sculpt_release_hint" : "sculpt_drag_hint"))
+            hint(AureaText.t(live ? "sculpt_release_hint" : state.camera ? "camera_sculpt_hint" : "sculpt_drag_hint"))
             if !live {
                 HStack(spacing: 6) {
                     SculptTile(title: AureaText.t("common_cancel"), glyph: CupertinoGlyph.ArrowCounterclockwise, id: "sculpt.cancelar") {
@@ -170,14 +181,18 @@ import SwiftUI
                     }
                 }
                 .frame(height: 48)
-                NativePanelToggle(AureaText.t("sculpt_follow"), checked: state.follow) { state.follow = $0; model.sculptAdjust() }
-                    .accessibilityIdentifier("sculpt.seguir")
-                hint(AureaText.t("sculpt_follow_hint"))
+                if state.camera {
+                    percent(AureaText.t("camera_sculpt_depth"), \.orbitTravel, reset: 0.5, id: "sculpt.camera.depth")
+                    hint(AureaText.t("camera_sculpt_depth_hint"))
+                } else {
+                    NativePanelToggle(AureaText.t("sculpt_follow"), checked: state.follow) { state.follow = $0; model.sculptAdjust() }
+                        .accessibilityIdentifier("sculpt.seguir")
+                    hint(AureaText.t("sculpt_follow_hint"))
+                }
                 HStack(spacing: 6) {
                     SculptTile(title: AureaText.t("sculpt_play"), glyph: CupertinoGlyph.PlayFill, id: "sculpt.ver.ajuste") { model.sculptPlay() }
-                    SculptTile(title: AureaText.t("sculpt_apply"), glyph: CupertinoGlyph.CheckmarkCircle, accent: true, id: "sculpt.aplicar.ajuste") {
-                        model.sculptDone(); model.openPanel(.transform)
-                    }
+                    SculptTile(title: AureaText.t("sculpt_apply"), glyph: CupertinoGlyph.CheckmarkCircle,
+                               accent: true, id: "sculpt.aplicar.ajuste", action: onApply)
                 }
                 .padding(.top, 6)
             }
@@ -269,6 +284,11 @@ import SwiftUI
     static func draw(_ context: inout GraphicsContext, model: AureaModel, screen: (Float, Float) -> CGPoint) {
         _ = model.sculptRevision
         guard let s = model.sculpt else { return }
+        if s.camera {
+            _ = model.scenePanTick
+            drawCamera(&context, projected: model.cameraSculptGeometry(s), screen: screen)
+            return
+        }
         let accent = AureaColors.accent
         func polyline(_ points: [SIMD2<Float>], width: CGFloat, opacity: Double) {
             guard points.count >= 2 else { return }
@@ -302,6 +322,41 @@ import SwiftUI
             }
         case .setup, .choose:
             break
+        }
+    }
+
+    private static func drawCamera(_ context: inout GraphicsContext, projected: [Float], screen: (Float, Float) -> CGPoint) {
+        guard projected.count >= 5, projected[0].isFinite, projected[0] >= 0,
+              projected[0] <= Float((projected.count - 5) / 2) else { return }
+        func point(_ i: Int) -> CGPoint? {
+            guard projected[i].isFinite, projected[i + 1].isFinite else { return nil }
+            return screen(projected[i], projected[i + 1])
+        }
+        var route = Path()
+        var connected = false
+        for i in 0..<Int(projected[0]) {
+            guard let next = point(5 + 2 * i) else { connected = false; continue }
+            if connected { route.addLine(to: next) } else { route.move(to: next) }
+            connected = true
+        }
+        context.stroke(route, with: .color(StageInk.outlineUnder), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+        context.stroke(route, with: .color(AureaColors.accent), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+
+        let camera = point(1), aim = point(3)
+        if let camera, let aim {
+            var sight = Path(); sight.move(to: camera); sight.addLine(to: aim)
+            context.stroke(sight, with: .color(.yellow.opacity(0.7)), style: StrokeStyle(lineWidth: 1.25, dash: [4, 4]))
+        }
+        if let aim {
+            let mark = Path(ellipseIn: CGRect(x: aim.x - 4, y: aim.y - 4, width: 8, height: 8))
+            context.fill(mark, with: .color(StageInk.outlineUnder))
+            context.stroke(mark, with: .color(.yellow), lineWidth: 1.5)
+        }
+        if let camera {
+            let badge = Path(ellipseIn: CGRect(x: camera.x - 12, y: camera.y - 12, width: 24, height: 24))
+            context.fill(badge, with: .color(StageInk.floatingDark))
+            context.stroke(badge, with: .color(AureaColors.accent), lineWidth: 1.5)
+            context.draw(Text(Image(systemName: "video.fill")).font(.system(size: 11, weight: .semibold)).foregroundColor(.white), at: camera)
         }
     }
 }

@@ -76,9 +76,10 @@ import com.aurea.aurea.ui.theme.tocavel
 // `MaterialTextureRow`).
 // =============================================================================
 
-/** Estúdios da fonte de luz, na ordem dos ids do motor (StudioEnvironment.hpp: 0 neutro … 4 cromado). */
+/** Estúdios da fonte de luz, na ordem dos ids do motor (StudioEnvironment.hpp). */
 private val EnvStudios = listOf(
     R.string.scene031_light_neutral, R.string.scene_dark, R.string.scene_product, R.string.scene_sky, R.string.scene_chrome,
+    R.string.scene_photographic_studio,
 )
 
 /** Operadores de tone map do 3D, na ordem do motor (0 PBR Neutral … 5 ACES). */
@@ -97,6 +98,21 @@ private fun rememberSceneSettings(store: EditorStore): Pair<FloatArray, (Int, Fl
     val revision = store.sceneSettingsRevision
     var settings by remember(revision) { mutableStateOf(store.sceneSettings()) }
     val change: (Int, Float) -> Unit = { index, value -> store.setSceneSetting(index, value); settings = store.sceneSettings() }
+    return settings to change
+}
+
+private enum class SceneVfxSetting(val parameter: Int) {
+    ContactStrength(0), HeightFog(1), FogFalloffHeight(2), FogBaseHeight(3),
+}
+
+@Composable
+private fun rememberSceneVfxSettings(store: EditorStore): Pair<FloatArray, (SceneVfxSetting, Float) -> Unit> {
+    val revision = store.sceneSettingsRevision
+    var settings by remember(store, revision) { mutableStateOf(store.scene3dVfxSettings()) }
+    val change: (SceneVfxSetting, Float) -> Unit = { setting, value ->
+        store.setScene3dVfxSetting(setting.parameter, value)
+        settings = store.scene3dVfxSettings()
+    }
     return settings to change
 }
 
@@ -190,6 +206,11 @@ internal fun Environment3DTab(env: PanelEnv) {
 internal fun Render3DTab(env: PanelEnv) {
     val (settings, change) = rememberSceneSettings(env.store)
     if (settings.size < 8) return
+    EnvSection(stringResource(R.string.scene3d_vfx), null, Modifier.testTag("env3d.vfx")) {
+        if (settings.size >= 18) SceneOcclusionSection(env, settings, change)
+        SceneFogSection(env)
+        SceneVfxParticlesSection(env)
+    }
     EnvSection(stringResource(R.string.scene_quality), stringResource(R.string.env3d_render_hint), Modifier.testTag("env3d.quality")) {
         EnvChoices {
             EnvQualities.forEachIndexed { i, label ->
@@ -206,17 +227,6 @@ internal fun Render3DTab(env: PanelEnv) {
             }
         }
     }
-    if (settings.size >= 18) EnvSection(stringResource(R.string.scene051_ao), stringResource(R.string.scene051_ao_hint), Modifier.testTag("env3d.ao")) {
-        EnvToggle(stringResource(R.string.scene051_ao), settings[15] > 0.5f, "env3d.ao.switch") { change(13, if (it) 1f else 0f) }
-        if (settings[15] > 0.5f) {
-            EnvValueRow(env, stringResource(R.string.scene051_ao_strength), settings[16] * 100f, 5f, 0f, 300f, "%", 100f, "oclusao 3D") {
-                change(14, it / 100f)
-            }
-            EnvValueRow(env, stringResource(R.string.scene051_ao_radius), settings[17] * 100f, .5f, 2f, 20f, "%", 7f, "oclusao 3D") {
-                change(15, it / 100f)
-            }
-        }
-    }
     EnvSection(stringResource(R.string.scene_bloom), null, Modifier.testTag("env3d.bloom")) {
         EnvToggle(stringResource(R.string.scene_bloom), settings[5] > 0.5f, "env3d.bloom.switch") { change(5, if (it) 1f else 0f) }
         if (settings[5] > 0.5f) {
@@ -228,8 +238,44 @@ internal fun Render3DTab(env: PanelEnv) {
             }
         }
     }
-    SceneFogSection(env)
     Spacer(Modifier.height(16.dp))
+}
+
+@Composable
+private fun SceneOcclusionSection(env: PanelEnv, settings: FloatArray, change: (Int, Float) -> Unit) {
+    EnvSection(stringResource(R.string.scene051_ao), stringResource(R.string.scene051_ao_hint), Modifier.testTag("env3d.ao")) {
+        EnvToggle(stringResource(R.string.scene051_ao), settings[15] > 0.5f, "env3d.ao.switch") { change(13, if (it) 1f else 0f) }
+        if (settings[15] > 0.5f) {
+            EnvValueRow(env, stringResource(R.string.scene051_ao_strength), settings[16] * 100f, 5f, 0f, 300f, "%", 100f, "oclusao 3D") {
+                change(14, it / 100f)
+            }
+            EnvValueRow(env, stringResource(R.string.scene051_ao_radius), settings[17] * 100f, .5f, 2f, 20f, "%", 7f, "oclusao 3D") {
+                change(15, it / 100f)
+            }
+            val (vfx, changeVfx) = rememberSceneVfxSettings(env.store)
+            val contact = SceneVfxSetting.ContactStrength
+            vfx.getOrNull(contact.parameter)?.let { value ->
+                EnvValueRow(env, stringResource(R.string.scene3d_vfx_contact_strength), value * 100f, 1f, 0f, 200f, "%", 100f, "sombras de contato") {
+                    changeVfx(contact, it / 100f)
+                }
+                EnvHint(stringResource(R.string.scene3d_vfx_contact_hint))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SceneVfxParticlesSection(env: PanelEnv) {
+    EnvSection(stringResource(R.string.scene3d_vfx_particles), stringResource(R.string.scene3d_vfx_spray_hint), Modifier.testTag("env3d.vfx.particles")) {
+        EnvChoices {
+            EnvButton(stringResource(R.string.scene3d_vfx_snow), "env3d.vfx.snow") {
+                if (env.store.addParticles(100) >= 0) env.onOpenPanel(EditorPanel.Particles)
+            }
+            EnvButton(stringResource(R.string.scene3d_vfx_surface_spray), "env3d.vfx.spray") {
+                if (env.store.addParticles(101) >= 0) env.onOpenPanel(EditorPanel.Particles)
+            }
+        }
+    }
 }
 
 /**
@@ -249,8 +295,30 @@ internal fun SceneFogSection(env: PanelEnv) {
             EnvValueRow(env, stringResource(R.string.scene046_fog_rays), settings[11] * 100f, 5f, 0f, 800f, "%", 100f, "neblina 3D") {
                 change(11, it / 100f)
             }
+            SceneFogHeightControls(env)
         }
     }
+}
+
+@Composable
+private fun SceneFogHeightControls(env: PanelEnv) {
+    val (settings, change) = rememberSceneVfxSettings(env.store)
+    val base = SceneVfxSetting.FogBaseHeight
+    if (settings.size <= base.parameter) return
+    val heightFog = SceneVfxSetting.HeightFog
+    val enabled = settings[heightFog.parameter] > .5f
+    EnvToggle(stringResource(R.string.scene3d_vfx_fog_height), enabled, "env3d.vfx.fogHeight") {
+        change(heightFog, if (it) 1f else 0f)
+    }
+    if (!enabled) return
+    val falloff = SceneVfxSetting.FogFalloffHeight
+    EnvValueRow(env, stringResource(R.string.scene3d_vfx_fog_thickness), settings[falloff.parameter], .1f, .1f, 50f, "m", 3f, "nevoa por altura", decimals = 1) {
+        change(falloff, it)
+    }
+    EnvValueRow(env, stringResource(R.string.scene3d_vfx_fog_base), settings[base.parameter], .1f, -50f, 50f, "m", 0f, "nevoa por altura", decimals = 1) {
+        change(base, it)
+    }
+    EnvHint(stringResource(R.string.scene3d_vfx_fog_base_hint))
 }
 
 /**
@@ -408,13 +476,18 @@ internal fun EnvSection(
             )
         }
         if (open && on != false) Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
-            if (hint != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                CupertinoIcon(CupertinoGlyph.InfoCircle, 14.dp, AureaColors.Muted)
-                Spacer(Modifier.width(6.dp))
-                Text(hint, style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Note, lineHeight = 16.sp, color = AureaColors.Muted)))
-            }
+            if (hint != null) EnvHint(hint)
             content()
         }
+    }
+}
+
+@Composable
+private fun EnvHint(text: String) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        CupertinoIcon(CupertinoGlyph.InfoCircle, 14.dp, AureaColors.Muted)
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Note, lineHeight = 16.sp, color = AureaColors.Muted)))
     }
 }
 

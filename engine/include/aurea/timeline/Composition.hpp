@@ -109,6 +109,11 @@ struct PostProcessSettings {
     bool aoEnabled = true;
     f32  aoStrength = 1.0f;   ///< 0..3 (1 = padrão)
     f32  aoRadius = 0.07f;    ///< fração da altura da tela, 0,02..0,2
+    // v84: VFX 3D por composição. Os padrões preservam a aparência antiga.
+    f32  contactShadowStrength = 1.0f;
+    bool fogHeightEnabled = false;
+    f32  fogHeightMeters = 3.0f;
+    f32  fogBaseHeightMeters = 0.0f;
 };
 
 /// Motion blur da composição (o global; cada layer multiplica por seu próprio).

@@ -79,7 +79,7 @@ struct TransformView: View {
     /// Propriedades que a aba edita (expressão, curva).
     private var props: [UInt32] {
         switch tab {
-        case 0, 3: return threeD && zPicked ? [2] : [0, 1]
+        case 0, 3: return zPicked ? [2] : [0, 1]
         case 1: return isCamera ? [] : (threeD ? [3, 4, 5] : [3, 4])
         case 2: return [UInt32(6 + rotationAxis)]
         case 4: return threeD ? [9, 10, 11] : [9, 10]
@@ -90,7 +90,7 @@ struct TransformView: View {
     /// O que o ◆ grava (vetores 3D gravam XYZ juntos).
     private var keyProps: [UInt32] {
         switch tab {
-        case 0, 3: return threeD ? [0, 1, 2] : [0, 1]
+        case 0, 3: return (threeD || zPicked) ? [0, 1, 2] : [0, 1]
         case 2: return threeD ? [6, 7, 8] : [8]
         default: return props
         }
@@ -750,7 +750,10 @@ struct TransformView: View {
                                let percent = sized ? (side != 0 ? v / side * 100 : 0) : v
                                scaleWrite(axisY: axisY, amount: percent, original: gestureValues)
                            },
-                           onEnd: { endGesture() })
+                           onEnd: { endGesture() },
+                           // Ímã (05/12/2026, testadora: "snap ... at the 0 value, right before it goes
+                           // negative"): o zero e o tamanho original (escala 100 %) grudam com um toque.
+                           snaps: FxParamRowMath.snapPoints(sized ? side : 100))
         }
         .frame(height: height)
         .accessibilityElement(children: .ignore)

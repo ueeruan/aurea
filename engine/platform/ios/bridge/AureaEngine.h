@@ -24,6 +24,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// Runs one local, synthetic Settings benchmark on a private worker/engine.
+FOUNDATION_EXPORT NSDictionary<NSString*, id>* AureaRunDiagnosticProbe(
+    NSString* probe, BOOL intense, NSString* scratch, BOOL (^isCancelled)(void),
+    void (^checkpoint)(NSString*, NSDictionary<NSString*, id>*));
+
 #if DEBUG
 /// Native media regression used only by the opt-in simulator export probe.
 FOUNDATION_EXPORT NSDictionary<NSString*, id>* AureaVerifyVideoDecoder(NSString* path, NSUInteger expectedFrames);
@@ -399,6 +404,8 @@ NS_SWIFT_NAME(AureaEngine)
 /// Export em andamento (chaves AureaExport*).
 - (NSDictionary<NSString*, id>*)exportProgress;
 - (NSString*)exportDiagnostics;
+/// App-local organizer for effect and plugin shortcuts.
+- (NSString*)effectCategories:(NSString*)request NS_SWIFT_NAME(effectCategories(_:));
 
 // --- Projeto ----------------------------------------------------------------
 - (BOOL)newProjectWidth:(uint32_t)width height:(uint32_t)height fps:(double)fps title:(nullable NSString*)title;
@@ -799,6 +806,8 @@ NS_SWIFT_NAME(AureaEngine)
 /// Ambiente do PROJETO (HDRI + intensidade + giro, em graus).
 - (NSArray<NSNumber*>*)sceneSettings;
 - (BOOL)setSceneSetting:(uint32_t)parameter value:(float)value;
+- (NSArray<NSNumber*>*)sceneVfxSettings;
+- (BOOL)setSceneVfxSetting:(uint32_t)parameter value:(float)value;
 - (BOOL)setEnvironmentBackground:(BOOL)visible;
 - (BOOL)setEnvironmentBackgroundRangeStart:(long long)start end:(long long)end;
 - (BOOL)setEnvironmentIntensity:(float)intensity rotation:(float)rotation;
@@ -951,6 +960,10 @@ NS_SWIFT_NAME(AureaEngine)
 /// LayerSetCameraParam: 0 mm, 1 DOF (0/1), 2 distância de foco, 3 f/, 4 desfoque ×.
 - (void)setCameraParam:(long long)layer param:(uint32_t)param value:(float)value NS_SWIFT_NAME(setCameraParam(_:param:value:));
 - (long long)addCamera;
+/// Aponta a câmera para uma camada 3D da composição. Alvo 0 retira o vínculo.
+- (BOOL)setCameraTarget:(long long)cameraLayer target:(long long)targetLayer NS_SWIFT_NAME(setCameraTarget(_:target:));
+/// Id do alvo atual. 0 se a câmera não tiver um alvo válido.
+- (long long)cameraTarget:(long long)cameraLayer NS_SWIFT_NAME(cameraTarget(_:));
 - (long long)addNull:(BOOL)threeD;
 /// "Vincular a novo nulo": cria um nulo no centro (mundo) das camadas e faz
 /// dele o pai de todas — nada sai do lugar na tela; nulo 3D se alguma camada
@@ -1109,6 +1122,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (long long)layerToImage3D:(long long)layerId path:(NSString*)path name:(NSString*)name NS_SWIFT_NAME(layerToImage3D(_:path:name:));
 - (NSArray<NSNumber*>*)shape3D:(long long)layerId NS_SWIFT_NAME(shape3D(_:));
 - (BOOL)setShape3DPartStyle:(long long)layerId part:(int32_t)part color:(nullable NSArray<NSNumber*>*)color image:(nullable NSString*)image NS_SWIFT_NAME(setShape3DPartStyle(_:part:color:image:));
+- (NSArray<NSNumber*>*)shapePbr:(long long)layerId NS_SWIFT_NAME(shapePbr(_:));
+- (int32_t)setShapePbr:(long long)layerId updates:(NSDictionary<NSNumber*, NSString*>*)updates
+              options:(NSArray<NSNumber*>*)options NS_SWIFT_NAME(setShapePbr(_:updates:options:));
 - (NSArray<NSNumber*>*)shape3DParts:(long long)layerId NS_SWIFT_NAME(shape3DParts(_:));
 - (BOOL)setShape3DPart:(long long)layerId part:(int32_t)part values:(NSArray<NSNumber*>*)values mask:(uint32_t)mask continuing:(BOOL)continuing NS_SWIFT_NAME(setShape3DPart(_:part:values:mask:continuing:));
 - (int32_t)toggleShape3DPartKey:(long long)layerId part:(int32_t)part NS_SWIFT_NAME(toggleShape3DPartKey(_:part:));
@@ -1126,13 +1142,16 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)setPositionTangents:(long long)layerId time:(long long)time values:(NSArray<NSNumber*>*)values NS_SWIFT_NAME(setPositionTangents(_:time:values:));
 - (NSArray<NSNumber*>*)positionPath:(long long)layerId NS_SWIFT_NAME(positionPath(_:));
 /// 1.1.1 Motion Sculpt (Engine::motion_sculpt): samples = (segundos, x, y no espaço do pai) em trincas;
-/// options = 12 valores (quadro inicial, quadros, suavizar, intensidade, velocidade, detalhe, seguir caminho,
-/// aplicar, emendar no que vem depois, duração pelo gesto, manter os trechos regravados, segundos).
+/// options inclui o quadro, duração, ajustes e flags do take; a opção 12 indica amostras orbitais da Cena 3D.
 /// Devolve [m, k, m × (x, y), k × (quadro, x, y)]; vazio = nada.
 - (NSArray<NSNumber*>*)motionSculpt:(long long)layerId samples:(NSArray<NSNumber*>*)samples options:(NSArray<NSNumber*>*)options NS_SWIFT_NAME(motionSculpt(_:samples:options:));
 /// A gravação do Motion Sculpt guardada na camada (Engine::motion_sculpt_take):
-/// [partes, 12 opções (quadro inicial da composição), amostras…]; vazio = nenhuma.
+/// [partes, 13 opções (quadro inicial da composição), amostras…]; vazio = nenhuma.
 - (NSArray<NSNumber*>*)motionSculptTake:(long long)layerId NS_SWIFT_NAME(motionSculptTake(_:));
+/// Interseção da vista 3D com a órbita do alvo, como [azimute, inclinação].
+- (NSArray<NSNumber*>*)cameraSculptSample:(long long)layerId first:(long long)first x:(float)x y:(float)y NS_SWIFT_NAME(cameraSculptSample(_:first:x:y:));
+/// Câmera, alvo e caminho projetados na vista atual. NaN indica ponto oculto.
+- (NSArray<NSNumber*>*)cameraSculptOverlay:(long long)layerId first:(long long)first frames:(long long)frames samples:(NSArray<NSNumber*>*)samples orbitRange:(float)orbitRange intensity:(float)intensity showKeyedPath:(BOOL)showKeyedPath NS_SWIFT_NAME(cameraSculptOverlay(_:first:frames:samples:orbitRange:intensity:showKeyedPath:));
 // 0.4.6: repetir o vídeo além do fim da fonte (bit 9 do timeFlags).
 - (BOOL)setLayerMediaLoop:(long long)layerId on:(BOOL)on NS_SWIFT_NAME(setLayerMediaLoop(_:on:));
 // 0.4.6: texto dinâmico (Engine::set_text_dynamic) — {ligado, de, até, casas, separador, curva}.
@@ -1175,6 +1194,15 @@ NS_SWIFT_NAME(AureaEngine)
 /// O trecho de curva amostrado pelo motor (`sample_keyframe_ease`): `count` valores em t = i/(count−1).
 /// handles = [x1, y1, x2, y2, força]; [] = pedido inválido.
 - (NSArray<NSNumber*>*)sampleEase:(uint32_t)interpolation handles:(NSArray<NSNumber*>*)handles count:(uint32_t)count NS_SWIFT_NAME(sampleEase(_:handles:count:));
+/// Curva LIVRE (animation/FreeEase.hpp): pontos = [x, y, inX, inY, outX, outY] por ponto.
+/// Uma curva do motor (interp + [x1, y1, x2, y2, força]) em pontos editáveis; [] = recusado.
+- (NSArray<NSNumber*>*)freeEaseFromCurve:(uint32_t)interpolation handles:(NSArray<NSNumber*>*)handles NS_SWIFT_NAME(freeEaseFromCurve(_:handles:));
+/// A curva livre amostrada pelo motor (`free_ease_eval`): `count` valores em t = i/(count−1).
+- (NSArray<NSNumber*>*)sampleFreeEase:(NSArray<NSNumber*>*)points count:(uint32_t)count NS_SWIFT_NAME(sampleFreeEase(_:count:));
+/// Põe um ponto em cima da curva no progresso x sem mudar a forma; [] = não coube.
+- (NSArray<NSNumber*>*)freeEaseInsert:(NSArray<NSNumber*>*)points x:(float)x NS_SWIFT_NAME(freeEaseInsert(_:x:));
+/// Tira o ponto `index` (as pontas ficam); [] = não pode.
+- (NSArray<NSNumber*>*)freeEaseRemove:(NSArray<NSNumber*>*)points index:(uint32_t)index NS_SWIFT_NAME(freeEaseRemove(_:index:));
 /// Velocidade e influência <-> alças da bézier: [x1, y1, x2, y2] ou
 /// [velocidade saída, influência saída, velocidade entrada, influência entrada]; [] = recusado.
 - (NSArray<NSNumber*>*)temporalEase:(BOOL)toHandles values:(NSArray<NSNumber*>*)values seconds:(float)seconds delta:(float)delta NS_SWIFT_NAME(temporalEase(_:values:seconds:delta:));
@@ -1227,6 +1255,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)restoreCameraTrackForLayer:(long long)layerId NS_SWIFT_NAME(restoreCameraTrack(forLayer:));
 - (NSArray<NSNumber*>*)cameraTrackDetailsAtFrame:(long long)frame NS_SWIFT_NAME(cameraTrackDetails(atFrame:));
 - (uint32_t)selectCameraTrackPoints:(NSArray<NSNumber*>*)ids operation:(uint32_t)operation NS_SWIFT_NAME(selectCameraTrackPoints(_:operation:));
+- (uint32_t)selectCameraTrackPolygon:(long long)frame points:(NSArray<NSNumber*>*)points
+                          operation:(uint32_t)operation onlyGood:(BOOL)onlyGood
+    NS_SWIFT_NAME(selectCameraTrackPolygon(_:points:operation:onlyGood:));
 - (NSArray<NSNumber*>*)cameraTrackReconstruction:(long long)source frame:(long long)frame;
 - (NSString*)createCameraTrackObject:(uint32_t)kind NS_SWIFT_NAME(createCameraTrackObject(_:));
 - (NSArray<NSNumber*>*)cameraFeaturesAtFrame:(long long)frame NS_SWIFT_NAME(cameraFeatures(atFrame:));
@@ -1321,6 +1352,11 @@ NS_SWIFT_NAME(AureaEngine)
 - (void)removeCaptions:(long long)layerId;
 - (NSArray<NSNumber*>*)trackCurve:(long long)layerId property:(uint32_t)property effect:(uint32_t)effect param:(uint32_t)param from:(int32_t)from to:(int32_t)to;
 - (NSArray<NSNumber*>*)trackEasing:(long long)layerId property:(uint32_t)property effect:(uint32_t)effect param:(uint32_t)param time:(int32_t)time;
+/// Pontos da curva LIVRE do trecho (6 números por ponto); [] = o trecho não é livre.
+- (NSArray<NSNumber*>*)trackFreeEase:(long long)layerId property:(uint32_t)property effect:(uint32_t)effect param:(uint32_t)param time:(int32_t)time;
+/// Grava a curva LIVRE do trecho (interpolação 16). Junta-se ao gesto aberto (um desfazer).
+/// linkAxes = a curva é da propriedade (eixos irmãos com keyframe no mesmo instante).
+- (BOOL)setTrackFreeEase:(long long)layerId property:(uint32_t)property effect:(uint32_t)effect param:(uint32_t)param time:(int32_t)time points:(NSArray<NSNumber*>*)points linkAxes:(BOOL)linkAxes;
 /// action: 0 valor, 1 apagar, 2 mover, 3 interpolação, 4 inserir (cria a track se faltar).
 - (void)editTrackKey:(long long)layerId property:(uint32_t)property effect:(uint32_t)effect param:(uint32_t)param time:(int32_t)time action:(uint32_t)action value:(float)value targetTime:(int32_t)targetTime interpolation:(uint32_t)interpolation handles:(NSArray<NSNumber*>*)handles;
 - (NSDictionary<NSString*, id>*)expression:(long long)layerId property:(uint32_t)property effect:(uint32_t)effect param:(uint32_t)param;

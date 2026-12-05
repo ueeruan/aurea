@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_desc_aurea_mosh">Mendistorsi frame sekitar mengikuti gerakan, dengan jejak dan pemisahan warna.</string>
+    <string name="fx_desc_pixel_galatic">Membuat gema gerakan berbentuk blok dengan pergeseran, derau, dan mask gerakan.</string>
+    <string name="fxp_aurea_mosh_fine">Jejak halus</string>
+    <string name="fxp_aurea_mosh_heavy">Sapuan kuat</string>
+    <string name="fxp_aurea_mosh_staccato">Glitch patah-patah</string>
+    <string name="fxp_aurea_mosh_slow">Jejak lambat</string>
+    <string name="fxp_pixel_galatic_soft">Jejak lembut</string>
+    <string name="fxp_pixel_galatic_blocks">Memori blok</string>
+    <string name="fxp_pixel_galatic_streaks">Garis vertikal</string>
+    <string name="fxp_pixel_galatic_grain">Gema berbutir</string>
+    <string name="fxl_mosh_frames">Rentang frame</string>
+    <string name="fxl_mosh_min_velocity">Kecepatan minimum</string>
+    <string name="fxl_mosh_max_velocity">Kecepatan maksimum</string>
+    <string name="fxl_mosh_motion_angle">Sudut jejak</string>
+    <string name="fxl_mosh_motion_size">Ukuran gerakan</string>
+    <string name="fxl_mosh_trails">Panjang jejak</string>
+    <string name="fxl_mosh_chromatic">Pemisahan kromatik</string>
+    <string name="fxl_mosh_chromatic_angle">Sudut kromatik</string>
+    <string name="fxl_mosh_visible_area">Batasi ke area terlihat</string>
+    <string name="fxl_mosh_velocity_threshold">Sensitivitas gerakan</string>
+    <string name="fxl_mosh_displace_threshold">Ambang distorsi</string>
+    <string name="fxs_mosh_color">Warna dan transparansi</string>
+    <string name="fxl_galatic_trail_frames">Durasi jejak</string>
+    <string name="fxl_galatic_fade">Pemudaran jejak</string>
+    <string name="fxl_galatic_buffer">Resolusi jejak</string>
+    <string name="fxl_galatic_height">Tinggi blok</string>
+    <string name="fxl_galatic_drift_x">Pergeseran horizontal</string>
+    <string name="fxl_galatic_drift_y">Pergeseran vertikal</string>
+    <string name="fxl_galatic_chromatic">Pemisahan warna</string>
+    <string name="fxl_galatic_noise_amount">Intensitas derau</string>
+    <string name="fxl_galatic_noise_length">Durasi derau awal</string>
+    <string name="fxl_galatic_pre_noise">Masukkan derau ke jejak</string>
+    <string name="fxl_galatic_motion_noise">Derau hanya pada gerakan</string>
+    <string name="fxl_galatic_static_areas">Pertahankan area statis</string>
+    <string name="fxl_galatic_preview_mask">Tampilkan mask gerakan</string>
+    <string name="fxs_galatic_trail">Jejak</string>
+    <string name="fxs_galatic_mask">Mask gerakan</string>
+    <string name="fxt_galatic_noise_length">Derau muncul di awal layer. Jika diterapkan ke jejak, derau dapat bertahan di frame berikutnya.</string>
+    <string name="fxp_aurea_mosh_balanced">Seimbang</string>
+    <string name="fxl_mosh_distortion">Distorsi</string>
+</resources>

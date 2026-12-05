@@ -93,7 +93,7 @@ struct SpatialTangent {
     const Vec3 p0 = at(k0.time), p1 = at(k1.time);
     const f32 span = static_cast<f32>(k1.time.value - k0.time.value);
     const f32 lin = span > 0.0f ? static_cast<f32>((t - static_cast<f64>(k0.time.value)) / span) : 0.0f;
-    const f32 s = keyframe_ease(k0, std::clamp(lin, 0.0f, 1.0f));
+    const f32 s = tx->key_ease(i, std::clamp(lin, 0.0f, 1.0f));   // curva livre inclusa
     const Vec3 c0 = p0 + out0, c1 = p1 + in1;
     out = spatial_bezier(p0, c0, c1, p1, spatial_arc_param(p0, c0, c1, p1, s));
     return std::isfinite(out.x) && std::isfinite(out.y) && std::isfinite(out.z);

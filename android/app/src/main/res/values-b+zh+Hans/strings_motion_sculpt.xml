@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sculpt_intro">拖在舞台上,层以手指的速度移动: 缓慢保持慢速, 快速保持快速, 仍然保持静止。</string>
+    <string name="sculpt_duration">时长</string>
+    <string name="sculpt_starts_at">始于 %1$s (玩头)</string>
+    <string name="sculpt_record">记录动向</string>
+    <string name="sculpt_drag_now">在舞台上拖动以记录</string>
+    <string name="sculpt_drag_hint">当你的手指动的时候时间开始流逝抬起它结束了录音。</string>
+    <string name="sculpt_recording">正在录制...</string>
+    <string name="sculpt_release_hint">把手指举起来,在间隔结束前完成</string>
+    <string name="sculpt_play">重来玩</string>
+    <string name="sculpt_record_again">再录一次</string>
+    <string name="sculpt_points_count">路径上的 %1$d 点</string>
+    <string name="sculpt_smoothing">平滑</string>
+    <string name="sculpt_intensity">强度</string>
+    <string name="sculpt_detail">点</string>
+    <string name="sculpt_speed">速度</string>
+    <string name="sculpt_speed_recorded">你的手指手指手指手指手指手指手指手指手指手指手指手指手指手指手指手指</string>
+    <string name="sculpt_speed_constant">常数</string>
+    <string name="sculpt_speed_eased">平滑</string>
+    <string name="sculpt_follow">沿着这条路走</string>
+    <string name="sculpt_follow_hint">平滑使转动更加柔软。关闭,它保持了它的原始方向。</string>
+    <string name="sculpt_part_from">发件人</string>
+    <string name="sculpt_part_to">给</string>
+    <string name="sculpt_part_record">重录此部分</string>
+    <string name="sculpt_discard">丢弃</string>
+    <string name="sculpt_apply">应用</string>
+    <string name="sculpt_locked">层被锁定或没有动画位置。</string>
+    <string name="sculpt_nothing">没有动静记录。把手指拖到舞台上去</string>
+    <string name="sculpt_done">应用的移动: %1$d 关键帧。路径点可以在舞台上调整。</string>
+    <string name="sculpt_tab_record">记录</string>
+    <string name="sculpt_tab_adjust">调整</string>
+    <string name="sculpt_tab_part">编</string>
+    <string name="sculpt_free">手势持续时间</string>
+    <string name="sculpt_free_hint">拖动时记录:动画持续时间与手势一样长。</string>
+    <string name="sculpt_record_first">先记录一个动作, 在记录标签中。</string>
+    <string name="sculpt_part_hint">选择一个部分并再次记录: 其余的动画留下, 新的手势不跳就连在一起。</string>
+    <string name="sculpt_existing">这层已经有一个运动雕刻。打开其设置或记录新设置。</string>
+    <string name="sculpt_edit">编辑设置</string>
+    <string name="sculpt_new">记录新</string>
+    <string name="sculpt_new_hint">在播放头开始新录制, 并取代该运动。</string>
+</resources>

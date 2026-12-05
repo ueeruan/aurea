@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_sculpt_title">3D Sculpting</string>
+    <string name="camera_sculpt_depth">Orbit range</string>
+    <string name="camera_sculpt_hint">Draw in the preview to move the camera around its target. The speed of your gesture sets the camera speed.</string>
+    <string name="camera_sculpt_depth_hint">Adjust how far the camera travels around its target.</string>
+    <string name="camera_target_title">Lock camera onto an object</string>
+    <string name="camera_target_clear">Clear target</string>
+    <string name="camera_target_none">No target</string>
+    <string name="camera_target_empty">No 3D objects or nulls are available in this composition.</string>
+    <string name="camera_target_error">Could not lock the camera onto this object.</string>
+    <string name="camera_target_hint">The camera keeps pointing at the object as it moves.</string>
+    <string name="camera_sculpt_scene_hint">Draw in the 3D Scene to trace the camera’s path around its target. Use two fingers to navigate the scene.</string>
+</resources>

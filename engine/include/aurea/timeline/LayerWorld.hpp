@@ -50,6 +50,8 @@ namespace world {
 [[nodiscard]] Mat4 world_3d_frac(const Composition& comp, const Layer& l, f64 time) noexcept;
 /// Composição/mundo ← camada como o render a põe: 3D quando `wants_3d`.
 [[nodiscard]] Mat4 layer_world_frac(const Composition& comp, const Layer& l, f64 time) noexcept;
+[[nodiscard]] bool valid_camera_target(const Composition& comp, const Layer& target, FrameIndex time) noexcept;
+[[nodiscard]] Vec3 layer_anchor_world_3d(const Composition& comp, const Layer& l, f64 time) noexcept;
 
 /// Cache do mundo dos PAIS durante um quadro (Renderer::prepare, prévia e
 /// export). Aninhável: vale o de fora. Fora dele não há cache.

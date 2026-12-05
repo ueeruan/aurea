@@ -4,4 +4,7 @@
     <string name="curve_repeat_easing_title">Плавность цикла</string>
     <string name="curve_repeat_ease_in">Начало</string>
     <string name="curve_repeat_ease_out">Конец</string>
+    <string name="curve_repeat_return">Плавный возврат</string>
+    <string name="curve_free_category">Свободная</string>
+    <string name="curve_free_hint">Двойное касание: добавить/удалить точку</string>
 </resources>

@@ -3,6 +3,7 @@
 // =============================================================================
 #include "AAudioOutput.hpp"
 
+#include "aurea/audio/PresentationClock.hpp"
 #include "aurea/core/Log.hpp"
 
 #include <aaudio/AAudio.h>
@@ -73,7 +74,9 @@ Status AAudioOutput::open_stream_locked() noexcept {
     if (burst > 0) AAudioStream_setBufferSizeInFrames(s, burst * 4);
     streamBase_.store(delivered_.load());
     stream_ = reinterpret_cast<AAudioStreamStruct*>(s);
-    latency_.store(static_cast<u32>(std::max<int32_t>(0, AAudioStream_getBufferSizeInFrames(s))));
+    bufferFrames_ = static_cast<u32>(std::max<int32_t>(0, AAudioStream_getBufferSizeInFrames(s)));
+    deviceId_ = AAudioStream_getDeviceId(s);
+    latency_.store(bufferFrames_, std::memory_order_relaxed);
     AUREA_LOG_INFO("audio: AAudio %u Hz, burst %d, buffer %d quadros", sampleRate_, burst,
                    AAudioStream_getBufferSizeInFrames(s));
     return OkStatus;
@@ -152,12 +155,25 @@ void AAudioOutput::close() noexcept {
 bool AAudioOutput::presented(u64 nowNs, i64& frames) noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!stream_) return false;
-    int64_t pos = 0, t = 0;
-    if (AAudioStream_getTimestamp(reinterpret_cast<AAudioStream*>(stream_), CLOCK_MONOTONIC, &pos, &t) != AAUDIO_OK) {
-        return false;
+    auto* stream = reinterpret_cast<AAudioStream*>(stream_);
+    const i32 device = AAudioStream_getDeviceId(stream);
+    if (device != deviceId_) {
+        deviceId_ = device;
+        latency_.store(bufferFrames_, std::memory_order_relaxed);
     }
-    const i64 elapsed = static_cast<i64>(nowNs) - static_cast<i64>(t);
-    frames = streamBase_.load() + pos + elapsed * static_cast<i64>(sampleRate_) / 1'000'000'000;
+    int64_t pos = 0, t = 0;
+    if (AAudioStream_getTimestamp(stream, CLOCK_MONOTONIC, &pos, &t) != AAUDIO_OK || pos < 0 || t <= 0)
+        return false;
+    const i64 base = streamBase_.load(std::memory_order_relaxed);
+    const i64 delivered = delivered_.load(std::memory_order_acquire);
+    if (pos > delivered - base || !audio::presented_at(nowNs, static_cast<u64>(t), base + pos, delivered, frames))
+        return false;
+    frames = std::max(frames, base);
+    if (frames > base && delivered - frames <= 3 * audio::kMixRate) {
+        // A2DP/LE can queue much more than the AAudio callback buffer. Keep
+        // the measured device delay across temporary timestamp misses.
+        latency_.store(static_cast<u32>(delivered - frames), std::memory_order_relaxed);
+    }
     return true;
 }
 
@@ -169,7 +185,7 @@ u32 AAudioOutput::latency_frames() const noexcept {
 void AAudioOutput::on_data(f32* out, i32 frames) noexcept {
     if (fn_) fn_(ctx_, out, static_cast<u32>(frames));
     else std::memset(out, 0, static_cast<usize>(frames) * audio::kMixChannels * sizeof(f32));
-    delivered_.fetch_add(frames, std::memory_order_relaxed);
+    delivered_.fetch_add(frames, std::memory_order_release);
 }
 
 void AAudioOutput::on_error() noexcept {

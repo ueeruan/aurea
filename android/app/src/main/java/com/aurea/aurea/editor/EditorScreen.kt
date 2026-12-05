@@ -169,6 +169,15 @@ internal fun openPanel(store: EditorStore, ui: EditorUi, panel: EditorPanel) {
     ui.panel = panel
 }
 
+internal fun openAdjustmentEffects(store: EditorStore, ui: EditorUi, layerId: Long): Boolean {
+    if (store.keySelectMode || store.layerSelectMode || store.editingSelection.size > 1) return false
+    val layer = store.editingLayers.firstOrNull { it.id == layerId } ?: return false
+    if (layer.cutAdjustment || (!layer.adjustment && layer.kind != com.aurea.aurea.ui.theme.LayerType.Adjustment.kind)) return false
+    if (store.primary != layerId || layerId in store.timelineOnlySelection) store.select(layerId)
+    if (ui.panel != EditorPanel.Effects) openPanel(store, ui, EditorPanel.Effects)
+    return true
+}
+
 private fun closeCurvePanel(store: EditorStore, ui: EditorUi) {
     store.finishEffectCurveReturn(ui.curveReturnPanel == EditorPanel.Effects)
     ui.panel = ui.curveReturnPanel
@@ -388,7 +397,6 @@ fun EditorScreen(store: EditorStore) {
                 // zona inteira e a barra inferior flutua por cima dela (sem painel de lote).
                 val m = EditorLayout.solve(h, if (layoutContent == SheetContent.Batch) SheetContent.None else layoutContent, ui.fullscreen, w, aspect,
                     preferred = previewPreference.floatValue,  // 0.3.3 recursos: a divisa
-                    dockRows = if (layoutContent == SheetContent.Dock) dockTileRowCount(store) else 2,
                     fontScale = fontScale)
                 if (store.sceneEditor) {
                     // Aurea PC: a Cena 3D do PC (SceneWorkspaceHost); nulo no celular = a de sempre.
@@ -437,9 +445,7 @@ fun EditorScreen(store: EditorStore) {
                 // barra, segue com a janela.
                 if (ui.adding && !store.sceneEditor && editingWorkspace) AddLayerOverlay(store, ui)
                 // Adicionar aberto: tocar no palco fecha (o palco não recebe o toque).
-                // 0.4.1 (mockup "interface 03"): o mesmo véu escurece (preto a 45 %) barra, palco e
-                // transporte, também com a grade do "+" aberta.
-                if (((ui.adding && content == SheetContent.Adding) || AddBarState.more) && !wide && !ui.fullscreen && !store.sceneEditor &&
+                if (ui.adding && content == SheetContent.Adding && !wide && !ui.fullscreen && !store.sceneEditor &&
                     !editingWorkspace) {
                     Box(
                         Modifier
@@ -447,7 +453,7 @@ fun EditorScreen(store: EditorStore) {
                             .height((m.topBar + m.preview + EditorLayout.TRANSPORT).dp)
                             .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
                             .testTag("editor.dock.veil")
-                            .pointerInput(Unit) { detectTapGestures { ui.adding = false; AddBarState.more = false } },
+                            .pointerInput(Unit) { detectTapGestures { ui.adding = false } },
                     )
                 }
                 // Gravar voz: o painel por cima da timeline, com o palco à vista
@@ -507,7 +513,9 @@ fun EditorScreen(store: EditorStore) {
             }
         }
     }
-    val firstVideo = store.layers.firstOrNull { it.kind == 1 }?.id
+    // 1.1.4: derivado — ler `layers` direto aqui recompunha a tela inteira do editor
+    // a cada passo de um arrasto de clipe; só a troca do primeiro vídeo importa.
+    val firstVideo by remember { derivedStateOf { store.layers.firstOrNull { it.kind == 1 }?.id } }
     androidx.compose.runtime.LaunchedEffect(store.projectGeneration, firstVideo) { store.autoEdit.onLayers(store.projectGeneration, firstVideo) }
     // 0.5.4: texto 3D pedido sem o acesso (Text3DGate em EditorStore.addText3D): o paywall (assinatura do
     // Texto 3D ou AureaHyper; 16/11/2026).
@@ -696,8 +704,6 @@ private fun NarrowEditor(
                             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
                     )
                 }
-                // 0.3.3 barra: a grade do "+" sobe por cima da timeline e da barra.
-                if (content == SheetContent.AddBar || content == SheetContent.Adding) AddBarMore(store, ui, Modifier.fillMaxSize())
             }
         }
     }
@@ -717,8 +723,7 @@ internal fun WideEditor(
         // Omega conteúdo (área 06): os popups da barra de estilo descem por cima do palco.
         Box(Modifier.fillMaxWidth().zIndex(if (store.textEditLayer != null) 2f else 0f)) { TopBarHost(store, ui) }
         Row(Modifier.weight(1f).fillMaxWidth()) {
-            // 0.3.3 barra: a Box deixa a grade do "+" subir por cima da coluna.
-            Box(Modifier.weight(1f).fillMaxHeight()) { Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
                 // Palco e timeline em LTR mesmo em árabe (ver `KeepLtr`).
                 KeepLtr {
                     stage(Modifier.fillMaxWidth().weight(1f).padding(horizontal = ShellDims.PreviewMargin))
@@ -730,8 +735,6 @@ internal fun WideEditor(
                 // Omega adicionar (área 08): também com o adicionar aberto.
                 if (content == SheetContent.AddBar || content == SheetContent.Adding) AddBar(store, ui, Modifier.fillMaxWidth().height(ShellDims.AddBar))
             }
-            // 0.3.3 barra: a grade do "+" por cima do palco e da timeline, encostada embaixo.
-            if (content == SheetContent.AddBar || content == SheetContent.Adding) AddBarMore(store, ui, Modifier.fillMaxSize()) }
             // No largo a folha fica sempre à direita; sem nada escolhido ela
             // mostra a dica do palco.
             if (store.textEditLayer != null && !floatingText) {
@@ -741,8 +744,8 @@ internal fun WideEditor(
             } else if (content == SheetContent.Adding) {
                 // Omega adicionar (área 08, P0-1): o conteúdo do botão aberto na folha
                 // da direita (um painel só: nada de janela por cima).
-                Box(Modifier.width(sheetWidth.dp).fillMaxHeight().background(AureaColors.AddPanel), contentAlignment = Alignment.BottomCenter) {
-                    AddLayerPanel(store, ui, Modifier.fillMaxWidth().height(EditorLayout.ADD_CONTENT.dp))
+                Box(Modifier.width(sheetWidth.dp).fillMaxHeight().background(AureaColors.AddPanel)) {
+                    AddLayerPanel(store, ui, Modifier.fillMaxSize())
                 }
             } else {
                 val retained = ui.curveReturnPanel?.takeIf { content == SheetContent.Dock && ui.panel == EditorPanel.Curve && it == EditorPanel.TextLayout }

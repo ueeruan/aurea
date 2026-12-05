@@ -80,7 +80,10 @@ public:
 
     /// Todas as fontes (sistema + importadas), por família e peso.
     [[nodiscard]] std::vector<FontEntry> list();
-    /// Registra um arquivo de fonte (importado). Nulo se não for fonte.
+    /// Registra um arquivo de fonte. `imported` = fonte do usuário; falso =
+    /// fonte que vem com o app (ex.: a Montserrat do Estilo 1), que continua
+    /// na lista quando as pastas mudam (set_system_dirs/set_imported_dirs).
+    /// Nulo se não for fonte.
     [[nodiscard]] const FontEntry* add_file(const std::string& path, bool imported);
     /// Omega conteúdo (área 06): tira uma fonte IMPORTADA da lista e do cache e
     /// apaga o arquivo. Falso se o caminho não é de uma importada.
@@ -100,6 +103,7 @@ private:
     std::vector<std::string> dirs_;
     std::vector<std::string> importedDirs_;
     std::vector<FontEntry> entries_;
+    std::vector<std::string> appFonts_;   ///< caminhos registrados por add_file(…, false)
     std::unordered_map<std::string, std::shared_ptr<const Font>> cache_;
     std::function<std::string(const std::string&)> resolver_;
 };

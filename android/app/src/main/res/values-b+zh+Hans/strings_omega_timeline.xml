@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_tl_show_tracks">显示关键帧音轨</string>
+    <string name="om_tl_hide_tracks">隐藏关键帧音轨</string>
+    <string name="om_tl_toggle_selection">添加到或从选中区域删除</string>
+    <string name="om_tl_move_up">向上移动</string>
+    <string name="om_tl_move_down">向下移动</string>
+    <string name="om_tl_info_start">开始</string>
+    <string name="om_tl_info_offset">偏移</string>
+    <string name="om_tl_info_in">输入</string>
+    <string name="om_tl_info_end">结束</string>
+    <string name="om_tl_info_out">出来</string>
+    <string name="om_tl_info_duration">时长</string>
+    <string name="om_tl_info_change">变动</string>
+    <string name="om_tl_info_key">关键帧</string>
+    <string name="om_tl_trim_start_a11y">%1$s 的修饰开始</string>
+    <string name="om_tl_trim_end_a11y">%1$s 的修剪尾</string>
+    <string name="om_tl_speed_handle_a11y">按长度更改 %1$s 速度</string>
+    <string name="om_tl_frame_earlier">前面有一个帧</string>
+    <string name="om_tl_frame_later">一个框后</string>
+    <string name="om_tl_marker_hint">拍下这个时刻的时钟拿着它给标记命名</string>
+    <string name="om_tl_prev_marker">上一个标记</string>
+    <string name="om_tl_next_marker">下一个标记</string>
+    <string name="om_tl_time_options">时间选项</string>
+    <string name="om_tl_ruler">时间轴标尺</string>
+    <string name="om_tl_current_time">目前时间</string>
+    <string name="om_tl_hidden">隐藏</string>
+    <string name="om_tl_visible">可见</string>
+    <string name="om_tl_group_contents_shown">显示组内容</string>
+    <string name="om_tl_group_contents_hidden">组内容隐藏</string>
+    <string name="om_tl_group_inline_locked_time">此组的时间被更改(速度、 时间重新映射或反向) : 打开组以编辑此层</string>
+</resources>

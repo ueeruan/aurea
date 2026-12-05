@@ -7,6 +7,10 @@
 #include "NativeExportVerifier.hpp"
 
 #if defined(AUREA_HAS_FFMPEG)
+#if defined(__APPLE__)
+#include "aurea/export/AndroidVideoEncoder.hpp"
+#endif
+
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -237,6 +241,38 @@ AUREA_TEST(FFmpegExport, NativeSoftwareCfrAllPicturesAndStereoAudio) {
     auto sink = make_ffmpeg_export_sink(nullptr); AUREA_CHECK(sink != nullptr); if (!sink) return;
     (void)exportNumbered(*sink, output("cfr-stereo"), 90, 30, true);
 }
+
+#if defined(__APPLE__)
+AUREA_TEST(FFmpegExport, VideoToolboxSubmitsEachPacketBeforeReusingInput) {
+    android_video::Request request;
+    request.input = android_video::Input::Buffer;
+    request.width = kWidth;
+    request.height = kHeight;
+    request.bitrateBps = 2'000'000;
+    android_video::Encoder encoder;
+    const Status opened = encoder.open(request, {});
+    if (opened.code() == Errc::EncoderUnavailable) {
+        std::printf("(VideoToolbox encoder unavailable on this host) ");
+        return;
+    }
+    if (!good(opened)) return;
+    Picture picture;
+    android_video::Packet packet;
+    bool got = false, eos = false;
+    for (u32 frame = 0; frame < 12; ++frame) {
+        picture.numbered(frame);
+        const i64 ptsUs = std::llround(frame * 1e6 / request.fps);
+        if (!good(encoder.send(picture.y.data(), kStride, picture.uv.data(), kStride, ptsUs))) return;
+        if (!good(encoder.receive(packet, got, eos, 0))) return;
+        AUREA_CHECK(got && !eos && !packet.data.empty());
+        AUREA_CHECK_EQ(packet.ptsUs, ptsUs);
+    }
+    AUREA_CHECK(!encoder.codec_config().empty());
+    if (!good(encoder.end_of_stream())) return;
+    if (!good(encoder.receive(packet, got, eos, 0))) return;
+    AUREA_CHECK(!got && eos);
+}
+#endif
 
 AUREA_TEST(FFmpegExport, PortableCompositionSourceDecodesExactFramesAndSeeks) {
     constexpr u32 frames = 78;

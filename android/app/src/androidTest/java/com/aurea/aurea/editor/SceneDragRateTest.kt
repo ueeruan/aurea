@@ -22,9 +22,8 @@ import org.junit.Test
 import kotlin.math.sqrt
 
 /**
- * Pan de dois dedos usa uma base capturada no início, independente de quantos
- * eventos chegam antes do quadro do motor. A entrada incremental do store deve
- * obedecer à mesma regra, inclusive se o gesto retorna à posição inicial.
+ * O deslocamento da vista e o arrasto de objetos pelo store acumulam todos os
+ * eventos, inclusive quando vários chegam no mesmo quadro do motor.
  */
 class SceneDragRateTest {
     @get:Rule val compose = createComposeRule()
@@ -132,21 +131,22 @@ class SceneDragRateTest {
         }
     }
 
-    @Test fun touchEventsFasterThanTheEngineFrameStillMoveTheWholeDistance() {
+    @Test fun fastTouchEventsStillPanTheWholeDistance() {
         val id = openAnimatedNullAt30("Cena ritmo do toque")
+        val initial = compose.runOnIdle { store.querySceneView()!! }
         dragOnePerFrame(8, 15f)
-        val reference = settle(id)
-        undoDrag(id)
+        val reference = compose.runOnIdle { store.querySceneView()!! }
+        compose.runOnIdle { store.resetSceneView() }
         dragBurst(8, 15f)
-        val burst = settle(id)
-        val message = "8 × 15 px — um evento por quadro: ${reference.toList()} |${reference.length()}|; " +
-            "rajada: ${burst.toList()} |${burst.length()}|"
-        Log.i("SceneDragRate", message)
-        assertTrue("A referência não moveu: $message", reference.length() > 1f)
-        assertTrue("Eventos na mesma janela do motor perderam passos: $message", burst.length() >= reference.length() * 0.85f)
+        val burst = compose.runOnIdle {
+            assertTrue(store.keyframes[id].orEmpty().none { it.time == 30 })
+            store.querySceneView()!!
+        }
+        assertFalse("O gesto deve mover o alvo da vista", initial.copyOfRange(4, 7).contentEquals(reference.copyOfRange(4, 7)))
+        assertArrayEquals(reference.copyOfRange(4, 7), burst.copyOfRange(4, 7), 0.01f)
     }
 
-    /** O mesmo, sem toque: oito passos do store na MESMA volta da thread principal. */
+    /** O arrasto de objeto acumula oito passos do store na mesma volta da UI. */
     @Test fun eightStoreStepsInOneUiTurnAddUp() {
         val id = openAnimatedNullAt30("Cena passos na mesma volta")
         compose.runOnIdle { store.beginGesture("mover na cena") }

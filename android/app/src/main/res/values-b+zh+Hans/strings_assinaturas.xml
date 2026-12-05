@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assinatura_badge">付费功能</string>
+    <string name="assinatura_intro_efeito">这一效果是AureaHyper的一部分。订阅 AureaHyper (每周、每月或每年) 以解开所有有偿效果和超常工具。</string>
+    <string name="assinatura_intro_texto3d">3D 文本是AureaHyper的一部分。订阅 AureaHyper (每周、每月或每年) 以解开所有有偿效果和超能力工具。</string>
+    <string name="assinatura_intro_hyper">AureaHyper 解开所有有偿效果和超能力工具。</string>
+    <string name="assinatura_so_efeito">仅为此订阅</string>
+    <string name="assinatura_so_texto3d">只订阅 3D 文本</string>
+    <string name="assinatura_escolha_plano">选择您的 AureaHyper 计划。每一个计划都解锁了一切</string>
+    <string name="assinatura_plano_semanal">每周</string>
+    <string name="assinatura_plano_mensal">每月</string>
+    <string name="assinatura_plano_anual">每年</string>
+    <string name="assinatura_por_semana">%1$s/周</string>
+    <string name="assinatura_melhor_valor">最佳价值</string>
+    <string name="assinatura_economize">保存 %1$d%%</string>
+    <string name="assinatura_por_mes">%1$s/月</string>
+    <string name="assinatura_por_ano">%1$s/年</string>
+    <string name="assinatura_libera_tudo">解锁一切</string>
+    <string name="assinatura_restaurar">恢复采购</string>
+    <string name="assinatura_renovacao">在每个周期结束时(周、月或年)自动续延,直到取消为止。在%1$s中随时取消。</string>
+    <string name="assinatura_entrar">注册您的 Aurea 账户。订户是挂在账户上的</string>
+    <string name="assinatura_em_breve">尚未提供订阅服务。这里不收费。</string>
+    <string name="assinatura_obrigado">订阅活动。你现在可以用它了</string>
+    <string name="assinatura_restaurada">恢复订阅。</string>
+    <string name="assinatura_pendente">付款待定。商店确认后就会解锁</string>
+    <string name="assinatura_outra_conta">此订阅已连接到另一个 Aurea 账户。</string>
+    <string name="assinatura_invalida">商店没有确认此订阅。</string>
+    <string name="assinatura_vencida">此订阅已过期。再次订阅继续。</string>
+    <string name="assinatura_indisponivel">现在没有订阅服务。等会再试</string>
+    <string name="assinatura_nada_restaurar">此商店账户没有活动订阅。</string>
+    <string name="assinatura_processando">正在处理...</string>
+</resources>

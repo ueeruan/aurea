@@ -276,6 +276,9 @@ private struct GridAppearanceButton: View {
 @MainActor private struct GridAppearanceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var look = ViewModeState.shared.gridAppearance
+    /// 1.1.4: o espaçamento voltou para a aparência (a testadora não achava o
+    /// girador da coluna); salvo junto com cor e mesclagem no "Salvar".
+    @State private var spacing = ViewModeState.shared.gridSpacing
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -283,6 +286,7 @@ private struct GridAppearanceButton: View {
                     Picker(AureaText.t("preview_grid_blend"), selection: $look.blend) {
                         ForEach(GridBlend.allCases, id: \.self) { Text($0.title).tag($0) }
                     }.pickerStyle(.segmented).accessibilityIdentifier("stage.grid.blend")
+                    spacingField
                     if look.blend != .highContrast {
                         Text(AureaText.t("preview_grid_color")).font(.aurea(size: 13, weight: .semibold))
                         EmbeddedColorPicker(color: look.color, withAlpha: false, onChange: { look.setColor($0) })
@@ -296,10 +300,51 @@ private struct GridAppearanceButton: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(AureaText.t("common_cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(AureaText.t("common_save")) { ViewModeState.shared.changeGridAppearance(look); dismiss() }
+                    Button(AureaText.t("common_save")) {
+                        ViewModeState.shared.changeGridAppearance(look)
+                        ViewModeState.shared.changeGridSpacing(spacing)
+                        dismiss()
+                    }
                 }
             }
         }.tint(AureaColors.accent).presentationDetents([.medium, .large])
+    }
+
+    /// 1.1.4: − · régua · + e o valor em px da composição (5 a 500). O − e o +
+    /// andam de 1 em 1 (ajuste fino); a régua vai rápido. Par do `GridSpacingField` do Android.
+    private var spacingField: some View {
+        let shown = AureaText.t("common_pixels", spacing)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(AureaText.t("om_vm_grid_spacing")).font(.aurea(size: 13, weight: .semibold))
+                Spacer()
+                Text(shown).font(.aurea(size: 13, weight: .semibold)).monospacedDigit().foregroundColor(AureaColors.accent)
+            }
+            HStack(spacing: 4) {
+                Button { spacing = max(ViewModeState.gridMin, spacing - 1) } label: {
+                    CupertinoGlyph.text(CupertinoGlyph.Minus, size: 16, color: AureaColors.text)
+                        .frame(width: 40, height: 40).contentShape(Rectangle())
+                }
+                .buttonStyle(AureaPressStyle())
+                .disabled(spacing <= ViewModeState.gridMin)
+                .accessibilityLabel(AureaText.t("preview_grid_spacing_less"))
+                .accessibilityIdentifier("stage.grid.spacing.less")
+                Slider(value: Binding(get: { Double(spacing) },
+                                      set: { spacing = min(ViewModeState.gridMax, max(ViewModeState.gridMin, Int($0.rounded()))) }),
+                       in: Double(ViewModeState.gridMin)...Double(ViewModeState.gridMax), step: 1)
+                    .accessibilityLabel(AureaText.t("om_vm_grid_spacing"))
+                    .accessibilityValue(shown)
+                    .accessibilityIdentifier("stage.grid.spacing")
+                Button { spacing = min(ViewModeState.gridMax, spacing + 1) } label: {
+                    CupertinoGlyph.text(CupertinoGlyph.Plus, size: 16, color: AureaColors.text)
+                        .frame(width: 40, height: 40).contentShape(Rectangle())
+                }
+                .buttonStyle(AureaPressStyle())
+                .disabled(spacing >= ViewModeState.gridMax)
+                .accessibilityLabel(AureaText.t("preview_grid_spacing_more"))
+                .accessibilityIdentifier("stage.grid.spacing.more")
+            }
+        }
     }
 }
 
@@ -366,48 +411,20 @@ struct ViewModeColumn: View {
         GeometryReader { geometry in
             // 0.3.3 recursos: + a célula da caixa da seleção (6 células + zoom de 1,8).
             // 1.0.2: + a célula do Pre Render & Pre Export (7 células + zoom de 1,8).
-            let unit = geometry.size.height / 7.8
-            let hasSelection = !model.selection.isEmpty
-            let hasCamera = model.layers.contains { $0.kind == 8 }
-            VStack(spacing: 0) {
-                cell(CupertinoGlyph.Speedometer, "prx_open", state: preRenderStateKey,
-                     on: model.preRenderPanelOpen || model.preRenderProgress.running || model.preExport.running,
-                     tag: "viewmode.prerender") { model.openPreRenderPanel() }
-                    .frame(height: unit)
-                cell(OmegaGlyph.pixelGrid, "om_vm_pixel", state: modes.pixel ? "common_on" : "common_off", on: modes.pixel,
-                     tag: "viewmode.pixel") { modes.pixel.toggle() }
-                    .frame(height: unit)
-                cell(CupertinoGlyph.Grid, "om_vm_grid", state: modes.grid ? "common_on" : "common_off", on: modes.grid, tag: "viewmode.grid") {
-                    // Ligar abre o girador do espaçamento; desligar fecha os dois.
-                    modes.grid.toggle()
-                    modes.spacingOpen = modes.grid
+            // 1.1.4: a vista (câmera) e a Cena 3D vieram das pílulas do palco (a antiga
+            // "Ver pela câmera ativa", sempre desligada, deu lugar à vista): 7 células +
+            // zoom de 1,8. A célula nunca fica menor que 40 pt; aí a coluna ROLA.
+            let units: CGFloat = 8.8
+            let unit = max(geometry.size.height / units, 40)
+            let scrolls = unit * units > geometry.size.height + 0.5
+            Group {
+                if scrolls {
+                    ScrollView(.vertical, showsIndicators: false) { cells(unit: unit) }
+                } else {
+                    cells(unit: unit)
                 }
-                .frame(height: unit)
-                .background(GeometryReader { g in
-                    Color.clear
-                        .onAppear { gridAnchor = g.frame(in: .global) }
-                        .onChange(of: g.frame(in: .global)) { gridAnchor = $0 }
-                })
-                cell(modes.solo == 1 ? OmegaGlyph.soloOn : modes.solo == 2 ? CupertinoGlyph.CircleLefthalfFill : OmegaGlyph.soloOff,
-                     "om_vm_solo", state: modes.solo == 1 ? "om_vm_solo_only" : modes.solo == 2 ? "om_vm_solo_dim" : "om_vm_solo_off",
-                     on: modes.solo != 0, enabled: hasSelection, tag: "viewmode.solo") { modes.cycleSolo() }
-                    .frame(height: unit)
-                // 0.3.3 recursos: esconder/mostrar a caixa da seleção no palco (a 0.3.2 tinha o
-                // botão na barra da camada; ela tampa o que está por baixo). Guardado no aparelho.
-                cell(model.hideSelectionBox ? CupertinoGlyph.EyeSlash : CupertinoGlyph.Square,
-                     model.hideSelectionBox ? "editor_mostrar_caixa_selecao" : "editor_esconder_caixa_selecao",
-                     state: model.hideSelectionBox ? "common_off" : "common_on", on: model.hideSelectionBox,
-                     tag: "stage.selectionBox") { model.hideSelectionBox.toggle() }
-                    .frame(height: unit)
-                // Visão pela câmera ativa (D5): existe na coluna, desligada. A prévia
-                // do AUREA ainda olha sempre pela câmera ativa; desligar essa visão no
-                // motor sem desalinhar as alças do palco fica para a próxima onda.
-                cell(modes.camera ? CupertinoGlyph.VideocamFill : CupertinoGlyph.Videocam, "om_vm_camera",
-                     state: hasCamera ? "om_vm_camera_unavailable" : "common_off", on: false, enabled: false, tag: "viewmode.camera") {}
-                    .frame(height: unit)
-                zoomCell.frame(height: unit * 1.8)
             }
-            .frame(width: width, height: geometry.size.height)
+            .frame(width: width, height: geometry.size.height, alignment: .top)
             // Consome o toque nas folgas: nada passa para o palco embaixo.
             // 0.3.6 (sidebar): o tap vazio ficava no PAI das células e disputava o
             // toque com os botões (par do Android, onde o pai cancelava o clique);
@@ -425,6 +442,75 @@ struct ViewModeColumn: View {
             .accessibilityIdentifier("viewmode.column")
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
+    }
+
+    private func cells(unit: CGFloat) -> some View {
+        let hasSelection = !model.selection.isEmpty
+        return VStack(spacing: 0) {
+            cell(CupertinoGlyph.Speedometer, "prx_open", state: preRenderStateKey,
+                 on: model.preRenderPanelOpen || model.preRenderProgress.running || model.preExport.running,
+                 tag: "viewmode.prerender") { model.openPreRenderPanel() }
+                .frame(height: unit)
+            cell(OmegaGlyph.pixelGrid, "om_vm_pixel", state: modes.pixel ? "common_on" : "common_off", on: modes.pixel,
+                 tag: "viewmode.pixel") { modes.pixel.toggle() }
+                .frame(height: unit)
+            cell(CupertinoGlyph.Grid, "om_vm_grid", state: modes.grid ? "common_on" : "common_off", on: modes.grid, tag: "viewmode.grid") {
+                // Ligar abre o girador do espaçamento; desligar fecha os dois.
+                modes.grid.toggle()
+                modes.spacingOpen = modes.grid
+            }
+            .frame(height: unit)
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { gridAnchor = g.frame(in: .global) }
+                    .onChange(of: g.frame(in: .global)) { gridAnchor = $0 }
+            })
+            cell(modes.solo == 1 ? OmegaGlyph.soloOn : modes.solo == 2 ? CupertinoGlyph.CircleLefthalfFill : OmegaGlyph.soloOff,
+                 "om_vm_solo", state: modes.solo == 1 ? "om_vm_solo_only" : modes.solo == 2 ? "om_vm_solo_dim" : "om_vm_solo_off",
+                 on: modes.solo != 0, enabled: hasSelection, tag: "viewmode.solo") { modes.cycleSolo() }
+                .frame(height: unit)
+            // 0.3.3 recursos: esconder/mostrar a caixa da seleção no palco (a 0.3.2 tinha o
+            // botão na barra da camada; ela tampa o que está por baixo). Guardado no aparelho.
+            cell(model.hideSelectionBox ? CupertinoGlyph.EyeSlash : CupertinoGlyph.Square,
+                 model.hideSelectionBox ? "editor_mostrar_caixa_selecao" : "editor_esconder_caixa_selecao",
+                 state: model.hideSelectionBox ? "common_off" : "common_on", on: model.hideSelectionBox,
+                 tag: "stage.selectionBox") { model.hideSelectionBox.toggle() }
+                .frame(height: unit)
+            // 1.1.4: a vista do palco (câmera ativa, padrão, ortogonais, personalizadas).
+            viewModeCell.frame(height: unit)
+            // 1.1.4: o atalho para a Cena 3D (era a pílula do cubo no palco).
+            cell(CupertinoGlyph.CubeFill, "scene_workspace", state: "", on: false, tag: "viewmode.scene3d") {
+                modes.columnOpen = false
+                model.enterSceneEditor()
+            }
+            .frame(height: unit)
+            zoomCell.frame(height: unit * 1.8)
+        }
+        .frame(width: width)
+    }
+
+    /// 0.4.6: a vista do palco como no After Effects — câmera ativa (a do export),
+    /// câmera padrão, as seis ortogonais e três personalizadas. Só a prévia muda.
+    /// 1.1.4: mora na coluna (saiu das pílulas do palco). Par do `ViewModeMenu` do Android.
+    private var viewModeCell: some View {
+        let mode = model.viewMode
+        func item(_ i: Int) -> some View {
+            Button { model.selectViewMode(i) } label: {
+                if i == mode { Label(AureaModel.viewModeName(i), systemImage: "checkmark") } else { Text(AureaModel.viewModeName(i)) }
+            }.accessibilityIdentifier("stage.view.\(i)")
+        }
+        return Menu {
+            Section(AureaText.t("om_view_title")) { item(0); item(1) }
+            Section { ForEach(2...7, id: \.self) { item($0) } }
+            Section { ForEach(8...10, id: \.self) { item($0) } }
+        } label: {
+            CupertinoGlyph.text(mode != 0 ? CupertinoGlyph.VideocamFill : CupertinoGlyph.Videocam, size: 20,
+                                color: mode != 0 ? AureaColors.accent : AureaColors.text)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+        }
+        .accessibilityLabel(AureaText.t("om_view_title"))
+        .accessibilityValue(AureaModel.viewModeName(mode))
+        .accessibilityIdentifier("viewmode.view")
     }
 
     private func cell(_ glyph: Character, _ key: String, state: String, on: Bool, enabled: Bool = true, tag: String,
@@ -590,13 +676,15 @@ struct CanvasZoomMode: View {
 }
 
 /// 0.4.1 (mockup "interface 03"): as pílulas flutuantes no canto sup-dir do palco —
-/// grade, modos de visão (o "olho") e o zoom "NN%" (tocar volta a 100 %). Vidro
-/// escuro de 32 com fio de 8 %; aceso = destaque. Somem com a coluna de modos aberta
-/// (ela ocupa o mesmo canto). Par do `StageFloatPills` do Android.
+/// o "olho" e o zoom "NN%" (tocar volta a 100 %). Vidro escuro de 32 com fio de 8 %;
+/// aceso = destaque. Somem com a coluna de modos aberta (ela ocupa o mesmo canto).
+/// Par do `StageFloatPills` do Android.
+/// 1.1.4 (pedido da testadora): a grade (e a aparência dela), o atalho da Cena 3D e
+/// a vista (câmera) saíram daqui e moram só na coluna de modos (`ViewModeColumn`):
+/// a grade tinha botão nos dois lugares e o palco ficava cheio de pílulas.
 struct StageFloatPills: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var modes = ViewModeState.shared
-    @State private var gridAppearanceOpen = false
     @ObservedObject private var view = StageViewZoom.shared
 
     var body: some View {
@@ -604,26 +692,11 @@ struct StageFloatPills: View {
             let on = AureaText.t("common_on"), off = AureaText.t("common_off")
             let percent = AureaText.t("common_percent", StageZoomMath.percent(view.zoom))
             VStack(alignment: .trailing, spacing: 6) {
-                HStack(spacing: 6) {
-                    if modes.grid { GridAppearanceButton { gridAppearanceOpen = true } }
-                    pill("stage.pill.grid", label: AureaText.t("om_vm_grid"), state: modes.grid ? on : off, active: modes.grid,
-                         action: { modes.grid.toggle() }) { tint in
-                        CupertinoGlyph.text(CupertinoGlyph.Grid, size: 16, color: tint)
-                    }
-                }
                 // 0.4.1 (mockup "interface 03"): o "olho" esconde o contorno e as alças da seleção (aceso = escondido).
                 pill("stage.pill.overlay", label: AureaText.t("om_vm_overlay"), state: modes.hideOverlay ? on : off, active: modes.hideOverlay,
                      action: { modes.hideOverlay.toggle() }) { tint in
                     CupertinoGlyph.text(modes.hideOverlay ? CupertinoGlyph.EyeSlash : CupertinoGlyph.Eye, size: 16, color: tint)
                 }
-                // 0.4.6: com nada selecionado, o atalho para a Cena 3D (par do StageFloatPills.kt).
-                if model.selection.isEmpty {
-                    pill("stage.pill.scene3d", label: AureaText.t("scene_workspace"), state: nil, active: false,
-                         action: { model.enterSceneEditor() }) { tint in
-                        CupertinoGlyph.text(CupertinoGlyph.CubeFill, size: 16, color: tint)
-                    }
-                }
-                viewModePill
                 pill("stage.pill.zoom", label: percent, state: nil, active: view.zoom != 1, wide: true,
                      action: { view.zoomTo(1, engine: model.engine) }) { tint in
                     Text(percent).font(.aurea(size: 10, weight: .semibold).monospacedDigit())
@@ -631,35 +704,7 @@ struct StageFloatPills: View {
                 }
             }
             .padding(.top, 12).padding(.trailing, 10)
-            .sheet(isPresented: $gridAppearanceOpen) { GridAppearanceSheet().environmentObject(model) }
         }
-    }
-
-    /// 0.4.6: a vista do palco como no After Effects — câmera ativa (a do export),
-    /// câmera padrão, as seis ortogonais e três personalizadas. Só a prévia muda.
-    private var viewModePill: some View {
-        let mode = model.viewMode
-        let tint = mode != 0 ? AureaColors.accent : AureaColors.muted
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        func item(_ i: Int) -> some View {
-            Button { model.selectViewMode(i) } label: {
-                if i == mode { Label(AureaModel.viewModeName(i), systemImage: "checkmark") } else { Text(AureaModel.viewModeName(i)) }
-            }.accessibilityIdentifier("stage.view.\(i)")
-        }
-        return Menu {
-            Section(AureaText.t("om_view_title")) { item(0); item(1) }
-            Section { ForEach(2...7, id: \.self) { item($0) } }
-            Section { ForEach(8...10, id: \.self) { item($0) } }
-        } label: {
-            CupertinoGlyph.text(mode != 0 ? CupertinoGlyph.VideocamFill : CupertinoGlyph.Videocam, size: 16, color: tint)
-                .frame(width: 32, height: 32)
-                .background(Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x16 / 255).opacity(0xD9 / 255), in: shape)
-                .overlay(shape.stroke(mode != 0 ? AureaColors.accent : Color.white.opacity(0.08), lineWidth: 1))
-                .contentShape(shape)
-        }
-        .accessibilityLabel(AureaText.t("om_view_title"))
-        .accessibilityValue(AureaModel.viewModeName(mode))
-        .accessibilityIdentifier("stage.pill.view")
     }
 
     private func pill<Content: View>(_ id: String, label: String, state: String?, active: Bool, wide: Bool = false,

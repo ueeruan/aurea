@@ -78,7 +78,20 @@ internal fun ParticlesPanel(env: PanelEnv) {
     val railLook by remember(store) { derivedStateOf { selected?.let { particleLook(store, it) } ?: KeyframeLook.None } }
     val railTrack by remember(store) { derivedStateOf { selected?.let { store.primaryKeys().particleTrack(it) }.orEmpty() } }
 
-    Row(Modifier.fillMaxSize()) {
+    // Grupos do emissor antigo. Os emissores sem controles continuam só com presets.
+    val tabbed = p[P.EmitterType] >= 10f
+    var tab by androidx.compose.runtime.saveable.rememberSaveable(store.primary) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val shown = if (tabbed) tab.coerceIn(0, 3) else 0
+    Column(Modifier.fillMaxSize()) {
+      if (tabbed) {
+        PanelIconTabs(listOf(
+            PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.WandStars, stringResource(R.string.panel_presets), "particles.tab.presets"),
+            PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Sparkles, stringResource(R.string.particular_group_emitter), "particles.tab.emitter"),
+            PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.ArrowDown, stringResource(R.string.particular_group_physics), "particles.tab.physics"),
+            PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Circle, stringResource(R.string.particular_group_particle), "particles.tab.particle"),
+        ), shown, stringResource(R.string.panel_particulas)) { tab = it; selected = null }
+      }
+      Row(Modifier.fillMaxWidth().weight(1f)) {
         LeftRail(
             onBack = env.onClose,
             keyframeLook = railLook,
@@ -99,25 +112,12 @@ internal fun ParticlesPanel(env: PanelEnv) {
                 null
             },
         )
-        // Funções (F9): um grupo por aba — Presets · Emissor · Física · Partícula (antes, uma
-        // rolagem só com ≈ 14 controles). Sem os controles (camada antiga) só há Presets.
-        val tabbed = p[P.EmitterType] >= 10f
-        var tab by androidx.compose.runtime.saveable.rememberSaveable(store.primary) { androidx.compose.runtime.mutableIntStateOf(0) }
-        val shown = if (tabbed) tab.coerceIn(0, 3) else 0
         Box(Modifier.weight(1f).fillMaxHeight()) {
             CompositionLocalProvider(LocalParticleSelection provides (selected to { selected = it })) {
                 ParticleBody(env, p, shown)
             }
         }
-        if (tabbed) {
-            Box(Modifier.width(0.7.dp).fillMaxHeight().background(AureaColors.ContentStrongLine))
-            PanelIconTabs(listOf(
-                PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.WandStars, stringResource(R.string.panel_presets), "particles.tab.presets"),
-                PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Sparkles, stringResource(R.string.particular_group_emitter), "particles.tab.emitter"),
-                PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.ArrowDown, stringResource(R.string.particular_group_physics), "particles.tab.physics"),
-                PanelIconTab(com.aurea.aurea.ui.theme.CupertinoGlyph.Circle, stringResource(R.string.particular_group_particle), "particles.tab.particle"),
-            ), shown, stringResource(R.string.panel_particulas)) { tab = it; selected = null }
-        }
+      }
     }
 }
 
@@ -328,6 +328,8 @@ private fun Ruler(store: EditorStore, label: String, param: Int, value: Float,
                     value = { (store.particles?.get(param) ?: value).let { if (negate) -it else it } },
                     unitsPerDp = unitsPerDp,
                     active = true,
+                    min = min,
+                    max = max,
                     modifier = Modifier.fillMaxSize().valueDrag(
                         enabled = true,
                         start = { (store.particles?.get(param) ?: value).let { if (negate) -it else it } },

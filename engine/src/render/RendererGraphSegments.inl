@@ -13,9 +13,14 @@ Status Renderer::render_segmented_graph(const RenderSettings& settings, FrameBeg
     const u64 started = monotonic_ns();
     constexpr u64 hardCap = 120ull * 1000 * 1000 * 1000;
     const u64 limit = std::clamp<u64>(settings.sceneExposureFenceTimeoutNs, 1, hardCap);
+    // 1.1.4 (P0-4): sem prazo do chamador, o prazo é SEM PROGRESSO — renova a
+    // cada cerca concluída. Antes `started + limit` valia para o quadro inteiro:
+    // um quadro 3D pesado dividido em dezenas de segmentos (um passe por envio
+    // depois de um estouro) passava do prazo mesmo com cada envio andando.
+    u64 progressAt = started;
     const auto deadline = [&] {
         return settings.offscreenFenceDeadline
-            ? settings.offscreenFenceDeadline(settings.offscreenFenceContext) : started + limit;
+            ? settings.offscreenFenceDeadline(settings.offscreenFenceContext) : progressAt + limit;
     };
     const auto cancelled = [&] { settings.beat(); return settings.cancelFlag && settings.cancelFlag->load(std::memory_order_acquire); };
     u32 batches = 0;
@@ -34,6 +39,7 @@ Status Renderer::render_segmented_graph(const RenderSettings& settings, FrameBeg
             settings.offscreenFenceCompleted(settings.offscreenFenceContext, pending);
             if (monotonic_ns() >= deadline()) status = Errc::Timeout;
         }
+        if (status.ok()) progressAt = monotonic_ns();
         waitedMs += static_cast<f32>((monotonic_ns() - waitStarted) * 1e-6);
         // No unfinished physical slot can be recycled by another render. The
         // ordinary next request must poll this exact submitted fence first.

@@ -1534,9 +1534,9 @@ AUREA_TEST(MemoryPressureGpu, IncrementalCompositionPreservesEveryBlendedMotionB
         layer->tracks.get_or_create(TrackProperty::RotationZ).set(FrameIndex{60}, 60);
         scene.add_effect(id, effect_keys::kGaussianBlur).params[0].constant.v[0] = 2;
     }
-    // Inject an identity adjustment after prepare (empty model adjustments are
-    // normally culled). It forces the original complete-stack compositor while
-    // preserving the pixels, independently of the new normal-batch path.
+    // Inject a directed adjustment with no targets after prepare (empty model
+    // adjustments are normally culled). It forces the original complete-stack
+    // compositor without modifying the draws.
     auto render = [&](u32 den, bool incremental) {
         auto& g = gpu();
         RenderSettings settings; settings.previewDenominator = den;
@@ -1547,6 +1547,7 @@ AUREA_TEST(MemoryPressureGpu, IncrementalCompositionPreservesEveryBlendedMotionB
         if (!incremental) {
             snapshot.layers.emplace_back();
             snapshot.layers.back().source.kind = LayerSource::Kind::Adjustment;
+            snapshot.layers.back().adjustScope = 2;
             snapshot.plans.emplace_back();
         }
         const u32 w = 96 / den, h = 64 / den;
@@ -1560,7 +1561,12 @@ AUREA_TEST(MemoryPressureGpu, IncrementalCompositionPreservesEveryBlendedMotionB
         for (usize i = 0; i < half.size(); ++i) pixels[i] = half_to_float(half[i]);
         return pixels;
     };
-    for (const u32 den : {1u, 2u}) {
+    const auto blended = scene.comp->order().at(5);
+    const auto adjustment = scene.comp->add_layer(LayerKind::Adjustment, "overall color");
+    scene.add_effect(adjustment, effect_keys::kGaussianBlur).params[0].constant.v[0] = 1;
+    for (const bool mixed : {false, true}) for (const u32 den : {1u, 2u}) {
+        scene.comp->layer(blended)->blendMode = mixed ? BlendMode::Screen : BlendMode::Normal;
+        scene.comp->layer(adjustment)->visible = mixed;
         const auto reference = render(den, false);
         const auto unbatched = gpu().renderer.graph_stats().transientBytes;
         const auto incremental = render(den, true);
@@ -1658,6 +1664,11 @@ AUREA_TEST(MotionBlurGpu, CroppedAccumulatorMatchesEveryFullFramePixel) {
         const auto cropped = scene.render(time,den,true);
         AUREA_CHECK(!r.take_incomplete());
         AUREA_CHECK(r.graph_stats().transientBytes < fullBytes);
+        r.shaders().set_test_failing_shader(ShaderId::composite_layer_motion_vert);
+        const auto unbatched = scene.render(time,den,true);
+        r.shaders().set_test_failing_shader(ShaderId::Count);
+        AUREA_CHECK(!r.take_incomplete());
+        AUREA_CHECK(unbatched.px == cropped.px);
         AUREA_CHECK_EQ(full.px.size(),cropped.px.size());
         f32 difference = 0;
         for (usize i = 0; i < full.px.size(); ++i)
@@ -11979,7 +11990,7 @@ AUREA_TEST(Gpu, PreviewEnvironmentIsBuiltOnceNotInALoop) {
     const u64 antes = sr.environment_uploads();
     // Como o preview faz: um pedido por quadro, por 2 s de "reprodução".
     for (int q = 0; q < 400; ++q) {
-        sr.request_environment(estudio);
+        sr.request_environment(estudio, true);
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     const u64 subidas = sr.environment_uploads() - antes;
@@ -15683,3 +15694,23 @@ AUREA_TEST(PsykoColorGpu, OriginalPatternsAnimateAndPreserveTransparency) {
 
 // Rig 2D de rosto: repouso = imagem, olho fechado vira pele, boca abre, pontos no motor.
 #include "FaceRigGpu.inl"
+namespace {
+
+FloatImage render_with_temporal_neighbors(Scene& scene, FrameIndex frame, bool finalQuality = false) {
+    FloatImage image;
+    auto& renderer = gpu().renderer;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(6);
+    do {
+        (void)renderer.take_incomplete();
+        image = scene.render(frame, 1, finalQuality);
+        if (!renderer.take_incomplete()) return image;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    } while (std::chrono::steady_clock::now() < deadline);
+    AUREA_CHECK_MSG(false, "renderer did not collect all requested temporal frames");
+    return image;
+}
+
+} // namespace
+
+#include "AureaMoshGpu.inl"
+#include "PixelGalaticGpu.inl"

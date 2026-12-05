@@ -49,6 +49,7 @@ add_executable(aurea_tests
     test_gpu.cpp
     test_flow_live_action.cpp
     test_scene3d.cpp
+    test_pbr_texture_set.cpp
     test_scene_environment_jobs.cpp
     test_morph_deformation.cpp
     test_ground_placement.cpp
@@ -115,6 +116,7 @@ add_executable(aurea_tests
     test_tracking_flow.cpp
     test_text.cpp
     test_presets.cpp
+    test_effect_categories.cpp
     test_alight_motion.cpp
     test_ae_import.cpp
     test_psd.cpp

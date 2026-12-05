@@ -36,7 +36,7 @@ for refreshed in [true, false] {
     EditorTimelineRefresh.enabled = refreshed
     let m = TimelineMetrics()
     if refreshed {
-        check(near(m.rowsTop, 42) && near(m.row, 28) && near(m.bar, 23), "reference row geometry")
+        check(near(m.rowsTop, 42) && near(m.row, 32) && near(m.bar, 27), "composition row geometry")
         // Omega 0.3.2 (área 03): cabeçalho visível de 62 e cartão com cantos de 3.
         check(near(m.barTop, 2.5) && near(m.headerColumn, 62) && near(m.barRadius, 3), "reference inset and header")
     }
@@ -54,16 +54,18 @@ for refreshed in [true, false] {
         check(near(x1, 226), "short clip end is not inflated to minimum painted width")
         check(near(x0 - m.trimInsetStart + m.trimWidth, x0), "start handle ends at body start")
         check(near(x1 - m.trimInsetEnd, x1), "end handle starts at body end")
-        func hit(_ x: CGFloat, keys: [Int32]) -> TimelineHit.Kind {
+        func hit(_ x: CGFloat, keys: [Int32], editable: Bool = true) -> TimelineHit.Kind {
             TimelineHit.test(m, point: CGPoint(x: x, y: m.bar / 2), width: width,
                 x0: x0, x1: x1, handles: true, compact: compact, instants: keys,
-                view: Double(start), ppf: ppf, header: m.headerColumn, eyeRight: m.eyeHitRight).kind
+                view: Double(start), ppf: ppf, header: m.headerColumn, eyeRight: m.eyeHitRight,
+                canEditKey: { _ in editable }).kind
         }
         let paintedWidth = ClipGeometry.trimPaintWidth(clipWidth: x1 - x0, requested: m.trimWidth)
         let paintedCenter = x1 - ClipGeometry.trimPaintEndInset(clipWidth: x1 - x0, requested: m.trimWidth) + paintedWidth / 2
         check(hit(paintedCenter, keys: []) == .trimEnd, "visible narrow end grip trims instead of moving body")
         check(hit(x0 + (x1 - x0) / 4, keys: []) == .body, "short clip left half still moves body")
         check(hit(paintedCenter, keys: [start, end]) == .key, "boundary key still wins painted narrow end grip")
+        check(hit(paintedCenter, keys: [start, end], editable: false) == .trimEnd, "inactive key does not block the end grip")
         check(hit(x0, keys: [start, end]) == .key, "start diamond wins on the exact clip edge")
         check(hit(x1, keys: [start, end]) == .key, "end diamond wins on the exact clip edge")
         check(hit(x0 - 15, keys: [start, end]) == .trimStart, "external start handle remains editable")
@@ -75,10 +77,10 @@ for refreshed in [true, false] {
         let crampedWidth = crampedX * 2
         let withKey = TimelineHit.test(m, point: CGPoint(x: crampedX, y: m.bar / 2), width: crampedWidth,
             x0: crampedX, x1: crampedX + 10, handles: true, compact: compact, instants: [start, end],
-            view: Double(start), ppf: ppf, header: m.headerColumn, eyeRight: m.eyeHitRight)
+            view: Double(start), ppf: ppf, header: m.headerColumn, eyeRight: m.eyeHitRight, canEditKey: { _ in true })
         let withoutKey = TimelineHit.test(m, point: CGPoint(x: crampedX, y: m.bar / 2), width: crampedWidth,
             x0: crampedX, x1: crampedX + 10, handles: true, compact: compact, instants: [],
-            view: Double(start), ppf: ppf, header: m.headerColumn, eyeRight: m.eyeHitRight)
+            view: Double(start), ppf: ppf, header: m.headerColumn, eyeRight: m.eyeHitRight, canEditKey: { _ in true })
         check(withKey.kind == .key, "cramped first diamond wins over trim")
         check(withoutKey.kind == .body, "cramped body start does not become trim")
         let bodyX = TimeAxis.xOf(frame: Double(Keyframes.toTimeline(12, start, 12)), view: Double(start), pxPerFrame: ppf, centerX: width / 2)
@@ -136,6 +138,12 @@ def main() -> int:
     view = (APP / "TimelineView.swift").read_text(encoding="utf-8")
     theme = (APP / "Theme.swift").read_text(encoding="utf-8")
     animation = (APP / "AnimationTools.swift").read_text(encoding="utf-8")
+    hit_test = block(view, "static func test(_ m: TimelineMetrics, point: CGPoint")
+    key_wins_overlap = re.search(
+        r"if key >= 0 && \(keyDistance <= m\.keyTouchHalf \|\| start \|\| end\)\s*"
+        r"\{\s*return TimelineHit\(kind: \.key, key: key\)\s*\}\s*if start\s*\{",
+        hit_test,
+    )
     checks = {
         "exact temporal end in painter and hit test": "barMinWidth" not in model and "barMinWidth" not in view,
         "selection decoration is clipped to actual span": "outline.clip(to: Path(rect))" in view,
@@ -150,7 +158,7 @@ def main() -> int:
         "navigation supplied by core": "model.engine.keyframeNavigation" in view,
         "dense clusters preserve edge anchors": "let focus = [row.start, row.end," in view,
         "dense focus dedup preserves last occurrence": "!focus.dropFirst(position + 1).contains(frame)" in view,
-        "key edge wins before trim": view.index("if key >= 0 { return TimelineHit") < view.index("if start { return TimelineHit"),
+        "editable key wins overlap with trim": key_wins_overlap is not None,
         "curve graph uses shared segment": "let query = navigation(local: selected)" in animation,
         "curve graph excludes hidden keys": "$0.timelineVisible && $0.property == model.curveProperty" in animation,
     }

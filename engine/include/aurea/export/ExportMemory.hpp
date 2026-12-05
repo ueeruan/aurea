@@ -79,6 +79,15 @@ inline constexpr u64 kExportGpuBudgetSampleIntervalNs = 125'000'000;
     return *headroom / 16 / width >= height;
 }
 
+/// Check the process allowance before recording the next frame. Driver heap
+/// headroom can be larger than the app's safe memory allowance on mobile.
+[[nodiscard]] constexpr bool export_residency_can_overlap_frames(u64 budget, u64 residency,
+                                                                u32 width, u32 height) noexcept {
+    if (!budget) return true;
+    const u64 remaining = budget > residency ? budget - residency : 0;
+    return export_gpu_can_overlap_frames(remaining, width, height);
+}
+
 /// Reserve most of the headroom for scene attachments, uploads and composition.
 /// The compositor still submits every shutter sample, at least one per batch.
 [[nodiscard]] constexpr u64 export_exposure_batch_budget_bytes(u64 planned, std::optional<u64> headroom) noexcept {

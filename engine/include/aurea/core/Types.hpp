@@ -215,11 +215,16 @@ enum class Interpolation : u8 {
     Wave,       ///< onda: o linear com uma senoide de N ciclos por cima
     Random,     ///< degraus aleatórios (fixos por semente), com suavização
     Cyclic,     ///< oscilações suaves entre os valores dos dois keyframes
+    // 1.1.x: curva livre (testador: "deixa os gráficos livres"). Os pontos
+    // moram na Track (`Track::freeEases`, animation/FreeEase.hpp) e vão para a
+    // seção FreeEase do arquivo; bx1..by2 guardam uma bézier aproximada, que é
+    // o que um caminho sem a Track (ou um app antigo, que lê Linear) usa.
+    FreeCurve,  ///< curva multiponto editável à mão (pontos e alças livres)
 };
 
 /// O último tipo de curva conhecido: os limites de leitura/validação usam este
 /// nome, não `Steps`, para um tipo novo não ser recusado como lixo.
-inline constexpr Interpolation kLastInterpolation = Interpolation::Cyclic;
+inline constexpr Interpolation kLastInterpolation = Interpolation::FreeCurve;
 
 /// Modo da máscara na pilha (AE). `None` entra no FIM para os projetos
 /// gravados antes dele continuarem com os mesmos números.

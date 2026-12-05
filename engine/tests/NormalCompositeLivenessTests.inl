@@ -1,5 +1,35 @@
 // Included by test_render.cpp. Exercise the actual effect graph and physical
 // texture aliasing, rather than estimating memory from a compositor batch size.
+AUREA_TEST(Compositor, SmallNormalSourcesShareOneCompositePass) {
+    RenderFixture fixture;
+    constexpr u32 count = 16;
+    for (u32 i = 0; i < count; ++i) {
+        const auto id = fixture.solid("small source", Vec4{.2f, .4f, .8f, .6f},
+                                      120.f + 30.f * i, 180.f);
+        auto* layer = fixture.comp->layer(id);
+        layer->shape.bounds = Rect{0, 0, 24, 24};
+        layer->transform.anchor = Vec3{12, 12, 0};
+    }
+    RenderSettings settings;
+    settings.finalQuality = true;
+    settings.gpuTimers = true;
+    FrameSnapshot snapshot;
+    fixture.renderer.prepare(*fixture.comp, fixture.project, FrameIndex{0}, nullptr, nullptr, nullptr,
+                              settings, 1, 0, DecodeMode::Still, 1, snapshot);
+    FrameStats stats;
+    RenderTimings timings;
+    AUREA_CHECK(fixture.renderer.render(snapshot, settings, nullptr, stats, timings).ok());
+    AUREA_CHECK_EQ(stats.layersRendered, count);
+    u32 compositePasses = 0;
+    const char* label = "";
+    for (const auto& event : fixture.backend.events) {
+        if (event.kind == MockBackend::Event::Timer) label = event.label ? event.label : "";
+        if (event.kind == MockBackend::Event::BeginPass && std::strcmp(label, "composicao") == 0)
+            ++compositePasses;
+    }
+    AUREA_CHECK_EQ(compositePasses, 1u);
+}
+
 AUREA_TEST(MemoryPressure, ExpandedNormalEffectOutputsAreConsumedBeforeTheNextLayer) {
     for (const u32 denominator : {1u, 2u}) {
         RenderFixture fixture;

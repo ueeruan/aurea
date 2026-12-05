@@ -100,7 +100,7 @@ object PluginRuntime {
             engine.setPluginsSafeMode(on)
             main.post {
                 if (on) { editorPanel = null; homePanel = null }
-                current.refreshPlugins()
+                current.afterPluginCatalogChange()
             }
         }
     }
@@ -278,7 +278,7 @@ object PluginRuntime {
             File(path).delete()
             main.post {
                 s.pluginBusy(null)
-                s.afterPluginInstall()
+                s.afterPluginCatalogChange()
                 if (result.ok) {
                     val names = PluginTexts.plugins.firstOrNull { it.id == result.id }?.names ?: emptyMap()
                     s.showToast(context.getString(R.string.plug_installed, PluginTexts.pick(names, locale()) ?: result.id))

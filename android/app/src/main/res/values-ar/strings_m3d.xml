@@ -64,4 +64,16 @@
     <string name="m3d_obj_light_hint">يضيء هذا الكائن وحده ويعكس عليه استوديو أو صورة HDR خاصة به. بقية المشهد لا تتغير.</string>
     <string name="m3d_obj_light_scene">من المشهد</string>
     <string name="m3d_obj_light_intensity">الضوء والانعكاس</string>
+    <string name="m3d_metal_finishes">تشطيبات معدنية</string>
+    <string name="m3d_metal_hint">اختر تشطيبًا للعنصر كله. تحدد الإضاءة والبيئة الانعكاسات.</string>
+    <string name="m3d_metal_aluminum">ألمنيوم مصقول</string>
+    <string name="m3d_metal_brushed_aluminum">ألمنيوم مسحوب</string>
+    <string name="m3d_metal_polished_chrome">كروم مصقول</string>
+    <string name="m3d_metal_stainless">فولاذ مقاوم للصدأ مسحوب</string>
+    <string name="m3d_metal_copper">نحاس مصقول</string>
+    <string name="m3d_metal_hammered_copper">نحاس مطروق</string>
+    <string name="m3d_metal_brass">نحاس أصفر ساتاني</string>
+    <string name="m3d_metal_brushed_gold">ذهب مسحوب</string>
+    <string name="m3d_metal_titanium">تيتانيوم</string>
+    <string name="m3d_metal_dark_steel">فولاذ داكن</string>
 </resources>

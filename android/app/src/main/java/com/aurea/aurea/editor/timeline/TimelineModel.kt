@@ -781,6 +781,7 @@ internal object BoxSelect {
         keysVisible: (RowModel) -> Boolean,
     ): Map<Long, List<KeyframeRow>> {
         val out = LinkedHashMap<Long, ArrayList<KeyframeRow>>()
+        val seen = HashMap<Long, HashSet<KeyRef>>()
         val lo = kotlin.math.ceil(min(frameLo, frameHi) - 1e-9)
         val hi = kotlin.math.floor(max(frameLo, frameHi) + 1e-9)
         val top = min(yLo, yHi)
@@ -796,7 +797,8 @@ internal object BoxSelect {
                     val t = s.instants[k]
                     if (t < lo || t > hi) continue
                     val list = out.getOrPut(s.id) { ArrayList() }
-                    for (key in s.keysAt[k]) if (list.none { KeyRef.of(it) == KeyRef.of(key) }) list.add(key)
+                    val refs = seen.getOrPut(s.id) { HashSet() }
+                    for (key in s.keysAt[k]) if (refs.add(KeyRef.of(key))) list.add(key)
                 }
             }
         }

@@ -1205,6 +1205,10 @@ private struct BorderShadowRuler: View {
     @State private var axis = 0
     @State private var active = false
     @GestureState private var dragging = false
+    /// 05/12/2026: ímã do zero (`RulerDetent`, par do `FxRuler` do Android) e o último x do dedo.
+    @State private var detent = RulerDetent()
+    @State private var lastX: CGFloat = 0
+    @State private var haptic = UIImpactFeedbackGenerator(style: .light)
 
     // Explícito: com estado privado o inicializador sintetizado ficaria privado.
     init(value: Float, step: Float, minimum: Float, maximum: Float, enabled: Bool = true,
@@ -1242,11 +1246,20 @@ private struct BorderShadowRuler: View {
                 if !active {
                     active = true
                     start = value.isFinite ? value : 0
+                    detent = RulerDetent(points: FxParamRowMath.defaultSnaps)
+                    lastX = 0
+                    haptic.prepare()
                     onStart()
                 }
-                let walked = Float(-g.translation.width)
-                let raw = start + walked / Float(BorderShadowMetrics.tickSpacing) * step
-                let v = clampToDrag(snap(raw))
+                // O andado mora no ímã: cruzar o zero gruda o valor por alguns pt de dedo.
+                let units = step / Float(BorderShadowMetrics.tickSpacing)
+                let d = g.translation.width - lastX
+                lastX = g.translation.width
+                if d != 0, detent.step(Float(-d), gain: 1, from: start, unitsPerDp: units, min: minimum, max: maximum) {
+                    haptic.impactOccurred(intensity: 0.6)
+                }
+                let raw = detent.value(from: start, unitsPerDp: units, min: -.infinity, max: .infinity)
+                let v = clampToDrag(detent.held != nil ? raw : snap(raw))
                 if v != live {
                     live = v
                     onValue(v)
@@ -1293,11 +1306,17 @@ private struct BorderShadowRuler: View {
             let reach = Double(center / spacing)
             let first = Int((pos - reach).rounded(.down)) - 1
             let last = Int((pos + reach).rounded(.up)) + 1
+            // 05/12/2026: a fita acaba nos limites da faixa (estendida até o valor mostrado).
+            let (edgeLo, edgeHi) = FxParamRowMath.dragBounds(min: minimum.isNaN ? -.infinity : minimum,
+                                                             max: maximum.isNaN ? .infinity : maximum, from: Float(v))
+            let stepD = step > 0 && step.isFinite ? Double(step) : 1
             if last > first && last - first < 4000 {
                 for k in first...last {
                     let x = center + CGFloat(Double(k) - pos) * spacing
                     let fade = FxParamMath.rulerFade(x: x, width: size.width)
                     guard fade > 0 else { continue }
+                    let at = Double(k) * stepD
+                    if at < Double(edgeLo) - stepD * 1e-3 || at > Double(edgeHi) + stepD * 1e-3 { continue }
                     let major = ((k % 5) + 5) % 5 == 0
                     let h = major ? majorH : minorH
                     var line = Path()
@@ -1305,6 +1324,16 @@ private struct BorderShadowRuler: View {
                     line.addLine(to: CGPoint(x: x, y: cy + h / 2))
                     context.stroke(line, with: .color(AureaColors.text.opacity(Double((major ? 0.6 : 0.35) * fade))), style: round)
                 }
+            }
+            // Os limites da faixa: um risco maior em cada ponta (como o FxRuler).
+            for edge in [edgeLo, edgeHi] where edge.isFinite {
+                let x = center + CGFloat((Double(edge) - v) / stepD) * spacing
+                let fade = FxParamMath.rulerFade(x: x, width: size.width)
+                guard fade > 0 else { continue }
+                var line = Path()
+                line.move(to: CGPoint(x: x, y: cy - majorH / 2))
+                line.addLine(to: CGPoint(x: x, y: cy + majorH / 2))
+                context.stroke(line, with: .color(AureaColors.text.opacity(Double(0.6 * fade))), style: round)
             }
         }
         let tint = enabled ? AureaColors.accent : AureaColors.fxDisabledText

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="refc_extrude_name">散射</string>
+    <string name="refc_extrude_desc">文字、形状和面罩的矢量放大:方向、消失点或3D照相机,带有中风和侧梯度。</string>
+    <string name="refc_depth_field_name">外地深度</string>
+    <string name="refc_depth_field_desc">使用AI深度估计,将层的深度模糊:焦平面、厚度和最大半径。</string>
+    <string name="refc_smear_name">蒙版擦拭</string>
+    <string name="refc_smear_desc">将源码蒙版区域移到新的位置,并在边界蒙版内拉伸周围的图像。</string>
+</resources>

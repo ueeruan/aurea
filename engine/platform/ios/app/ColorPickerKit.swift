@@ -168,55 +168,71 @@ struct PickerHSV: Equatable {
     private var capture: Task<Void, Never>?
     private var generation = 0
     private var commitPending = false
+    private var requestID: UUID?
+    private var lastLiveColor: [Float]?
+    private var nextEffectUpdate: TimeInterval = 0
 
     /// O dedo pousou no palco com o conta-gotas ligado (`point` em px da composição).
     func begin(_ model: AureaModel, composition size: CGSize, at point: CGPoint) {
+        guard let request = model.eyedropper else { return }
+        let id = request.id
+        requestID = id
         composition = CGSize(width: max(1, size.width), height: max(1, size.height))
         crosshair = clamp(point)
         dragging = true
         shot = nil
         color = nil
         commitPending = false
+        lastLiveColor = nil
+        nextEffectUpdate = 0
         generation &+= 1
         let ticket = generation
-        capture?.cancel()
-        let skipLayer = model.eyedropper?.skipLayer ?? 0, skipEffect = model.eyedropper?.skipEffect ?? -1
+        let previousCapture = capture
+        previousCapture?.cancel()
+        let skipLayer = request.skipLayer, skipEffect = request.skipEffect
         capture = Task { @MainActor [weak self, weak model] in
-            guard let model else { return }
-            let frame = await model.captureEyedropperFrame(720, skipLayer: skipLayer, skipEffect: skipEffect)
-            guard let self, !Task.isCancelled, self.generation == ticket, let frame,
-                  let image = UIImage.fromRGBA(frame.data, width: Int(frame.width), height: Int(frame.height)) else { return }
-            self.shot = PreviewShot(image: image, rgba: frame.data, width: Int(frame.width), height: Int(frame.height))
-            guard let request = model.eyedropper, let sample = self.sampleHere() else { return }
-            self.color = sample
+            // Só a captura vigente entra na fila nativa depois que a anterior sai.
+            if let previousCapture { await previousCapture.value }
+            guard let model, !Task.isCancelled, model.eyedropper?.id == id else { return }
+            let shot = await model.captureEyedropperFrame(720, skipLayer: skipLayer, skipEffect: skipEffect)
+            guard let self, !Task.isCancelled, self.generation == ticket,
+                  let request = model.eyedropper, request.id == id else { return }
+            self.capture = nil
+            guard let shot else {
+                if self.commitPending { self.commitPending = false; request.onCancel() }
+                return
+            }
+            self.shot = shot
             if self.commitPending {
                 // O dedo já saiu antes de o quadro chegar: aplica agora.
                 self.commitPending = false
-                request.onCommit(sample)
+                self.updateSample(request, commit: true)
             } else if self.dragging {
-                request.onSample(sample)
+                self.updateSample(request, commit: false)
             }
         }
     }
 
     /// O dedo está em `point` (px da composição).
     func move(to point: CGPoint, model: AureaModel) {
-        guard dragging else { return }
-        crosshair = clamp(point)
-        guard let sample = sampleHere() else { return }
-        color = sample
-        model.eyedropper?.onSample(sample)
+        guard dragging, let request = model.eyedropper, request.id == requestID else { return }
+        let current = clamp(point)
+        if crosshair != current { crosshair = current }
+        updateSample(request, commit: false)
     }
 
     /// O dedo saiu: aplica a cor sob a mira (um passo de desfazer, no seletor).
-    func end(_ model: AureaModel) {
+    func end(_ model: AureaModel, at point: CGPoint?) {
         guard dragging else { return }
         dragging = false
-        if let sample = sampleHere() {
-            color = sample
-            model.eyedropper?.onCommit(sample)
-        } else if model.eyedropper != nil {
+        guard let request = model.eyedropper, request.id == requestID else { return }
+        if let point { crosshair = clamp(point) }
+        if shot != nil {
+            updateSample(request, commit: true)
+        } else if capture != nil {
             commitPending = true
+        } else {
+            request.onCancel()
         }
     }
 
@@ -225,7 +241,22 @@ struct PickerHSV: Equatable {
         capture?.cancel()
         dragging = false
         commitPending = false
-        model.eyedropper?.onCancel()
+        if let request = model.eyedropper, request.id == requestID { request.onCancel() }
+    }
+
+    private func updateSample(_ request: EyedropperRequest, commit: Bool) {
+        guard let sample = sampleHere() else { return }
+        if color != sample { color = sample }
+        if commit {
+            request.onCommit(sample)
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        // A lupa acompanha o toque. Só o render do efeito tem frequência limitada.
+        guard sample != lastLiveColor, !request.skipsEffect || now >= nextEffectUpdate else { return }
+        lastLiveColor = sample
+        nextEffectUpdate = now + 0.066
+        request.onSample(sample)
     }
 
     private func clamp(_ p: CGPoint) -> CGPoint {

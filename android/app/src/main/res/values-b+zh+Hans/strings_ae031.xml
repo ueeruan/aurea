@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ae_import_layer_detail">预设: 此层的效果、 关键帧和文字动画。脚本: 将此图层作为选中图层。</string>
+    <string name="ae_import_new_layer_detail">预设 : 继续到一个新的层(文字, 或构成大小的固态) , 如 After Effects。脚本: 创建和动画层。</string>
+    <string name="ae_partial_title">部分导入</string>
+    <string name="ae_too_big">文件太大, 无法导入(64 MB 最大)。</string>
+</resources>

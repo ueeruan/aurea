@@ -89,6 +89,7 @@ const char* number_digits(const std::string& t, Language lang) {
         return nullptr;
     };
     switch (lang) {
+        case Language::Other: return nullptr;
         case Language::En: return look(en, std::size(en));
         case Language::Es: return look(es, std::size(es));
         default: return look(pt, std::size(pt));
@@ -112,8 +113,10 @@ bool ends_sentence(const std::string& raw) noexcept {
     if (!n) return false;
     const char c = raw[n - 1];
     if (c == '.' || c == '!' || c == '?') return true;
-    return n >= 3 && static_cast<unsigned char>(raw[n - 3]) == 0xE2 && static_cast<unsigned char>(raw[n - 2]) == 0x80
-        && static_cast<unsigned char>(raw[n - 1]) == 0xA6;   // …
+    const auto end = std::string_view(raw).substr(0, n);
+    return end.ends_with("…") || end.ends_with("।") || end.ends_with("॥") ||
+           end.ends_with("。") || end.ends_with("！") || end.ends_with("？") ||
+           end.ends_with("．") || end.ends_with("؟") || end.ends_with("۔");
 }
 bool ends_with_question(const std::string& raw) noexcept {
     return raw.find('?') != std::string::npos;
@@ -148,6 +151,7 @@ bool negation(const std::string& t, Language lang) noexcept {
     static const char* const en[] = {"not","no","nor","never","dont","doesnt","didnt","cant","wont","isnt","arent","nothing"};
     static const char* const es[] = {"no","ni","nunca","jamas","nada","nadie"};
     switch (lang) {
+        case Language::Other: return false;
         case Language::En: return in(t, en);
         case Language::Es: return in(t, es);
         default: return in(t, pt);
@@ -169,6 +173,7 @@ std::string normalize_token(std::string_view w, Language lang) {
 }
 
 bool is_hesitation(std::string_view raw, Language lang) {
+    if (lang == Language::Other) return false;
     const std::string f = fold_token(raw);
     if (f.empty()) return false;
     const std::string r(raw);
@@ -269,6 +274,7 @@ struct Lists {
 };
 
 const Lists& lists(Language lang) {
+    static const Lists empty;
     static const Lists pt{
         {"entendeu","ne","beleza"},
         {"ta","ok","certo","tranquilo","viu"},
@@ -298,6 +304,7 @@ const Lists& lists(Language lang) {
          "ay","uf","eh","no","ok"},
         {"corta","corten","mierda","joder","ostia","perdon"}};
     switch (lang) {
+        case Language::Other: return empty;
         case Language::En: return en;
         case Language::Es: return es;
         default: return pt;
@@ -314,7 +321,7 @@ bool listed(const std::string& t, const std::vector<const char*>& list) noexcept
 std::vector<CutReason> mark_words(const std::vector<Word>& words, const Options& opt) {
     const usize n = words.size();
     std::vector<CutReason> marks(n, CutReason::None);
-    if (!n) return marks;
+    if (!n || opt.language == Language::Other) return marks;
     const Lists& L = lists(opt.language);
     std::vector<std::string> tok(n);
     for (usize i = 0; i < n; ++i) tok[i] = normalize_token(words[i].text, opt.language);
@@ -609,7 +616,7 @@ CutPlan plan_cuts(const std::vector<Word>& words, f64 duration, const Options& o
             const Word& w = words[i];
             const f64 mid = (w.start + w.end) * 0.5;
             if (mid < r.start || mid >= r.end) continue;
-            if (!strong || !weak_word(normalize_token(w.text, opt.language))) return true;
+            if (!strong || opt.language == Language::Other || !weak_word(normalize_token(w.text, opt.language))) return true;
         }
         return false;
     };

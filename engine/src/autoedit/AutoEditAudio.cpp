@@ -15,8 +15,9 @@ Language language_of(std::string_view code) noexcept {
         const char a = static_cast<char>(code[0] | 0x20), b = static_cast<char>(code[1] | 0x20);
         if (a == 'e' && b == 'n') return Language::En;
         if (a == 'e' && b == 's') return Language::Es;
+        if (a == 'p' && b == 't') return Language::Pt;
     }
-    return Language::Pt;
+    return code.empty() ? Language::Pt : Language::Other;
 }
 
 f32 percentile(std::vector<f32> values, f32 p) {

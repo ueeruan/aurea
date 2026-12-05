@@ -1,6 +1,20 @@
 #include "aurea/export/ExportDiagnostics.hpp"
 #include <fstream>
 
+AUREA_TEST(ExportDiagnosticsProbe, PollingAndRepeatedFencesDoNotCountAsRenderWork) {
+    ExportDiagnostics evidence;
+    evidence.event(ExportDiagnostics::Counter::InputAgain);
+    evidence.event(ExportDiagnostics::Counter::OutputAgain);
+    AUREA_CHECK_EQ(evidence.frame_work(), 0ull);
+    evidence.complete_render_fence(5);
+    evidence.complete_render_fence(5);
+    evidence.complete_render_fence(4);
+    AUREA_CHECK_EQ(evidence.frame_work(), 1ull);
+    evidence.advance_frame_work(); // The source decoded new data.
+    evidence.complete_render_fence(6);
+    AUREA_CHECK_EQ(evidence.frame_work(), 3ull);
+}
+
 AUREA_TEST(ExportDiagnosticsProbe, JsonRecordsCountersAndFirstFrameWithoutPaths) {
     auto evidence = std::make_shared<aurea::ExportDiagnostics>();
     aurea::ExportDiagnostics::Format format;

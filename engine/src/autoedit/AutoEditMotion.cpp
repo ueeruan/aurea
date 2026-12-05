@@ -413,10 +413,11 @@ std::vector<SfxEvent> plan_sfx(const SfxInputs& in) {
 // -----------------------------------------------------------------------------
 std::vector<CaptionPlacement> plan_caption_placement(const std::vector<CaptionBlock>& blocks,
                                                        const std::vector<Face>& faces, f32 defaultY,
-                                                       bool vertical) {
+                                                       bool vertical, f32 upCost, f32 maxYOverride) {
     const f32 minX = 0.08f, maxX = 0.92f;
     const f32 minY = vertical ? 0.14f : 0.10f;
-    const f32 maxY = vertical ? 0.70f : 0.90f;
+    const f32 maxY = maxYOverride >= 0.0f ? std::max(minY, maxYOverride) : vertical ? 0.70f : 0.90f;
+    const f32 up = std::isfinite(upCost) ? std::max(1.0f, upCost) : 1.0f;
     // Reserve a little extra space so contact with a padded edge stays
     // outside the face margin after floating-point rounding.
     constexpr f32 kFaceMargin = 0.025f + 1e-6f;
@@ -445,6 +446,9 @@ std::vector<CaptionPlacement> plan_caption_placement(const std::vector<CaptionBl
         std::sort(blocked.begin(), blocked.end(), [](const Rect& a, const Rect& b) { return a.left < b.left; });
 
         CaptionPlacement found{0.5f, std::clamp(targetY, minY, maxY), 1.0f, false};
+        // Com upCost, subir é o último recurso: tenta as escalas menores
+        // embaixo/ao lado e só então usa a melhor posição acima.
+        CaptionPlacement upFallback{0.5f, 0.5f, 1.0f, false};
         for (const f32 scale : {fit, fit * 0.85f, fit * 0.70f, fit * 0.55f}) {
             // Avoid captions that would be too small to read. They remain
             // present and editable on the caption track.
@@ -479,7 +483,7 @@ std::vector<CaptionPlacement> plan_caption_placement(const std::vector<CaptionBl
             f32 best = infinity;
             for (f32 y : ys) {
                 const f32 dy = y - y0;
-                const f32 yCost = dy * dy;
+                const f32 yCost = dy * dy * (dy < 0.0f ? up : 1.0f);
                 if (yCost >= best) continue;
                 f32 coveredLeft = -infinity, coveredRight = -infinity;
                 for (const Rect& face : blocked) {
@@ -507,8 +511,14 @@ std::vector<CaptionPlacement> plan_caption_placement(const std::vector<CaptionBl
                     consider(coveredRight);
                 } else consider(x0);
             }
+            if (found.visible && up > 1.0f && found.y < y0 - 1e-6f) {
+                if (!upFallback.visible) upFallback = found;
+                found.visible = false;
+                continue;
+            }
             if (found.visible) break;
         }
+        if (!found.visible && upFallback.visible) found = upFallback;
         result.push_back(found);
     }
     return result;

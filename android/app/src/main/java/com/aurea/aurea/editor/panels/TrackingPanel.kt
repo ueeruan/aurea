@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -157,64 +157,157 @@ private fun TrackingChoices(options: List<String>, selected: Int, onSelect: (Int
 @Composable
 private fun MotionTrackSection(env: PanelEnv) {
     val store = env.store
-    var lock by remember { mutableStateOf(false) }
-    var smooth by remember { mutableFloatStateOf(.5f) }
-    var zoom by remember { mutableFloatStateOf(1.15f) }
-    var crop by remember { mutableIntStateOf(1) }
-    var tool by remember(store.primary) { mutableIntStateOf(0) }
-    var advanced by remember(store.primary) { mutableStateOf(false) }
-    var setup by remember(store.primary) { mutableStateOf(false) }
-    LaunchedEffect(store.primary) { store.refreshMotionStatus() }
+    val source = store.primary
+    var tool by remember(source) { mutableIntStateOf(0) }
+    var setup by remember(source) { mutableStateOf(false) }
+    var advanced by remember(source) { mutableStateOf(false) }
+    var moreMethods by remember(source) { mutableStateOf(false) }
+    var chooseTarget by remember(source) { mutableIntStateOf(0) }
+    var lock by remember(source) { mutableStateOf(false) }
+    var smooth by remember(source) { mutableFloatStateOf(.5f) }
+    var zoom by remember(source) { mutableFloatStateOf(1.15f) }
+    var crop by remember(source) { mutableIntStateOf(1) }
     val s = store.motionStatus
-    LaunchedEffect(s[0]) { if (s[0].toInt() == 1) setup = false }
+    val state = s[0].toInt()
+    val mode = s[4].toInt()
+    LaunchedEffect(source) { store.refreshMotionStatus() }
+    LaunchedEffect(state) { if (state == 1) setup = false }
     val hyperLabel = stringResource(R.string.hyper_title)
+
     store.landmarkProgress?.let { progress ->
         androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-        Text(stringResource(R.string.edt_track_analyzing, (progress * 100).toInt()))
+        Text(stringResource(R.string.edt_track_analyzing, (progress * 100).roundToInt()))
         androidx.compose.material3.TextButton(onClick = store::cancelLandmarks) { Text(stringResource(R.string.common_cancel)) }
         return
     }
-    if (s[0].toInt() != 1 && s[0].toInt() != 5 && store.pointPick == null) {
-        if (s[0].toInt() == 2) {
-            androidx.compose.material3.TextButton(onClick = { setup = !setup }) {
-                Text(stringResource(if (setup) R.string.trk_back_to_result else R.string.panel_analisar_novo))
+
+    when {
+        store.pointPick != null -> {
+            Text(stringResource(R.string.edt_track_points_selected, store.motionPicked))
+            Action(stringResource(R.string.trk_track_selection), "", enabled = store.motionPointsReady,
+                tag = "tracking.confirm", primary = true, onClick = store::confirmMotionPoints)
+            Row {
+                androidx.compose.material3.TextButton(onClick = store::removeMotionPoint, enabled = store.motionPicked > 0) {
+                    Text(stringResource(R.string.trk_remove_last_point))
+                }
+                androidx.compose.material3.TextButton(onClick = store::cancelMotionPick) { Text(stringResource(R.string.common_cancel)) }
             }
         }
-        if (s[0].toInt() != 2 || setup) {
-            Text(stringResource(R.string.fn_tool_tracking_desc), color = AureaColors.Muted, fontSize = 12.sp)
-            val tools = listOf(
-                R.string.trk_tool_point, R.string.trk_tool_two_points, R.string.trk_object,
-                R.string.trk_surface_quick, R.string.trk_tool_corner_pin, R.string.trk_tool_stabilizer, R.string.trk_tool_planar,
-            )
-            TrackingChoices(tools.map { stringResource(it) }, tool) { tool = it }
-            if (tool != 5) TrackingChoices(
-                listOf(stringResource(R.string.trk_direction_forward), stringResource(R.string.trk_direction_backward)),
-                if (store.motionBackward) 1 else 0, { store.motionBackward = it == 1 },
-            )
-            val mode = when (tool) { 0, 1 -> tool; 2, 3, 6 -> 2; 4 -> 3; else -> 4 }
-            val detail = when (tool) {
+
+        state == 1 -> {
+            androidx.compose.material3.LinearProgressIndicator(progress = { s[1].coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(R.string.edt_track_analyzing, (s[1] * 100).roundToInt()))
+            Row {
+                val paused = s[11] != 0f
+                androidx.compose.material3.TextButton(onClick = { store.pauseMotion(!paused) }) {
+                    Text(stringResource(if (paused) R.string.trk_resume else R.string.trk_pause))
+                }
+                androidx.compose.material3.TextButton(onClick = store::cancelMotion) { Text(stringResource(R.string.common_cancel)) }
+            }
+        }
+
+        state == 5 -> {
+            Text(stringResource(R.string.motion_repair_ready))
+            Row {
+                androidx.compose.material3.TextButton(onClick = { store.finishMotionRepair(true) }) { Text(stringResource(R.string.common_apply)) }
+                androidx.compose.material3.TextButton(onClick = { store.finishMotionRepair(false) }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        }
+
+        state == 2 && !setup -> {
+            if (mode == 4) {
+                Action(stringResource(R.string.trk_apply_stabilization), "",
+                    tag = "tracker.motion.applyStabilization", primary = true) { store.applyMotion(3, lock, smooth, zoom, crop) }
+            } else {
+                Action(stringResource(R.string.trk_create_null), stringResource(R.string.edt_track_null_note), primary = true) { store.applyMotion(0) }
+                androidx.compose.material3.TextButton(onClick = { chooseTarget = 1 }) {
+                    Text(stringResource(R.string.trk_link_layer))
+                }
+                if (mode in 0..1) androidx.compose.material3.TextButton(onClick = {
+                    store.applyMotion(3, lock = true, maxScale = 1f, crop = 0)
+                }) { Text(stringResource(R.string.editor_estabilizar_pelo_ponto)) }
+                if (mode in 2..3) {
+                    androidx.compose.material3.TextButton(onClick = { store.applyMotion(6) }) { Text(stringResource(R.string.trk_create_mask)) }
+                    androidx.compose.material3.TextButton(onClick = { chooseTarget = 2 }) { Text(stringResource(R.string.trk_tool_corner_pin)) }
+                }
+            }
+            if (chooseTarget != 0) MotionTargetDialog(store, chooseTarget) { chooseTarget = 0 }
+            androidx.compose.material3.TextButton(onClick = { setup = true }) { Text(stringResource(R.string.panel_analisar_novo)) }
+            TrackerAdvanced(advanced, "tracking.advanced") { advanced = !advanced }
+            if (advanced) {
+                if (mode == 4) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.trk_lock_camera), modifier = Modifier.weight(1f))
+                        AureaToggle(checked = lock, onCheckedChange = { lock = it })
+                    }
+                    Text(stringResource(R.string.trk_smoothness, "%.1f".format(smooth)))
+                    androidx.compose.material3.Slider(value = smooth, onValueChange = { smooth = it }, valueRange = .1f..2f)
+                    Text(stringResource(R.string.trk_max_zoom, ((zoom - 1) * 100).toInt()))
+                    androidx.compose.material3.Slider(value = zoom, onValueChange = { zoom = it }, valueRange = 1f..1.5f)
+                    androidx.compose.material3.TextButton(onClick = { crop = (crop + 1) % 3 }) {
+                        Text(stringResource(R.string.trk_crop_fmt, stringResource(listOf(R.string.trk_crop_none, R.string.trk_crop_static, R.string.trk_crop_dynamic)[crop])))
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.trk_show_trails), modifier = Modifier.weight(1f))
+                        AureaToggle(checked = store.motionTrailVisible, onCheckedChange = { store.motionTrailVisible = it })
+                    }
+                }
+                MotionReview(env)
+                Text(stringResource(R.string.trk_stats, s[3].toInt(), s[2].toInt(), (s[7] * 100).toInt(), "%.2f".format(s[8])), fontSize = 12.sp)
+            }
+            if (s[5] > 0f) Text(stringResource(R.string.track_lost_frames_note, s[5].toInt()), color = AureaColors.Muted, fontSize = 12.sp)
+        }
+
+        else -> {
+            val tools = listOf(R.string.trk_tool_point, R.string.trk_tool_two_points, R.string.trk_object,
+                R.string.trk_surface_quick, R.string.trk_tool_corner_pin, R.string.trk_tool_stabilizer, R.string.trk_tool_planar)
+            val main = listOf(0, 3, 5)
+            TrackingChoices(main.map { stringResource(tools[it]) }, main.indexOf(tool)) { tool = main[it] }
+            val pickedMode = when (tool) { 0, 1 -> tool; 2, 3, 6 -> 2; 4 -> 3; else -> 4 }
+            val hint = when (tool) {
                 2 -> R.string.trk_object_hint
                 3 -> R.string.trk_surface_hint
                 5 -> R.string.edt_track_global_motion
                 else -> R.string.edt_track_pick_points
             }
             val title = stringResource(tools[tool])
-            Action(if (tool in 2..4 || tool == 6) "$title · $hyperLabel" else title, stringResource(detail),
-                tag = "tracker.motion.start", primary = true) {
+            val action = if (tool in 2..4 || tool == 6) "$title · $hyperLabel" else title
+            Action(action, stringResource(hint), tag = "tracker.motion.start", primary = true) {
                 when (tool) {
                     2, 3 -> store.beginMotionPick(2, rectangle = true, confirm = true, modelOverride = tool)
-                    else -> store.beginMotionPick(mode, confirm = true)
+                    else -> store.beginMotionPick(pickedMode, confirm = true)
                 }
             }
-            if (tool <= 1) androidx.compose.material3.TextButton(onClick = { store.beginMotionPick(mode, auto = true) },
+            if (tool <= 1) androidx.compose.material3.TextButton(onClick = { store.beginMotionPick(pickedMode, auto = true) },
                 modifier = Modifier.testTag("tracking.autoPoint")) { Text(stringResource(R.string.trk_auto_point)) }
-            androidx.compose.material3.TextButton(onClick = { advanced = !advanced }, modifier = Modifier.testTag("tracking.advanced")) {
-                Text(stringResource(if (advanced) R.string.trk_hide_advanced else R.string.trk_show_advanced))
+            if (tool == 5) androidx.compose.material3.TextButton(onClick = { store.beginPointPick(stabilize = true, confirm = true) }) {
+                Text(stringResource(R.string.editor_estabilizar_pelo_ponto))
             }
+            if (state == 2) androidx.compose.material3.TextButton(onClick = { setup = false }) {
+                Text(stringResource(R.string.trk_back_to_result))
+            }
+            Box {
+                androidx.compose.material3.TextButton(onClick = { moreMethods = true }, modifier = Modifier.testTag("tracking.moreMethods")) {
+                    Text(stringResource(R.string.trk_more_methods))
+                    CupertinoIcon(CupertinoGlyph.ChevronDown, 14.dp, AureaColors.Muted)
+                }
+                androidx.compose.material3.DropdownMenu(expanded = moreMethods, onDismissRequest = { moreMethods = false }) {
+                    for (index in listOf(1, 2, 4, 6)) {
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(tools[index])) }, onClick = {
+                            tool = index
+                            moreMethods = false
+                        })
+                    }
+                }
+            }
+            TrackerAdvanced(advanced, "tracking.advanced") { advanced = !advanced }
             if (advanced) {
+                if (tool != 5) TrackingChoices(
+                    listOf(stringResource(R.string.trk_direction_forward), stringResource(R.string.trk_direction_backward)),
+                    if (store.motionBackward) 1 else 0, { store.motionBackward = it == 1 },
+                )
                 androidx.compose.material3.TextButton(onClick = store::restoreMotion) { Text(stringResource(R.string.trk_restore)) }
-                if (tool == 0) Action(stringResource(R.string.editor_estabilizar_pelo_ponto),
-                    stringResource(R.string.editor_move_video_ponto_ficar_parado_tela)) { store.beginPointPick(true) }
                 Row {
                     androidx.compose.material3.TextButton(onClick = { store.trackLandmarks(true) }, modifier = Modifier.testTag("tracking.face")) {
                         Text("${stringResource(R.string.trk_face)} · $hyperLabel")
@@ -234,91 +327,54 @@ private fun MotionTrackSection(env: PanelEnv) {
                     Text(stringResource(R.string.trk_min_confidence, (store.motionConfidence * 100).roundToInt()))
                     androidx.compose.material3.Slider(value = store.motionConfidence, onValueChange = { store.motionConfidence = it }, valueRange = 0.4f..0.95f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(checked = store.motionValidateBack, onCheckedChange = { store.motionValidateBack = it })
-                        Text(stringResource(R.string.trk_validate_backward))
+                        Text(stringResource(R.string.trk_validate_backward), modifier = Modifier.weight(1f))
+                        AureaToggle(checked = store.motionValidateBack, onCheckedChange = { store.motionValidateBack = it })
                     }
                 }
             }
         }
     }
+    if (store.motionMessage.isNotEmpty() && state in 3..4) {
+        Text(store.motionMessage, color = AureaColors.Muted, fontSize = 12.sp)
+    }
+}
 
-    if (store.pointPick != null) {
-        Text(stringResource(R.string.edt_track_points_selected, store.motionPicked))
-        androidx.compose.material3.TextButton(onClick = store::confirmMotionPoints, enabled = store.motionPointsReady,
-            modifier = Modifier.testTag("tracking.confirm")) { Text(stringResource(R.string.trk_track_selection)) }
-        androidx.compose.material3.TextButton(onClick = store::removeMotionPoint, enabled = store.motionPicked > 0) {
-            Text(stringResource(R.string.trk_remove_last_point))
-        }
-        androidx.compose.material3.TextButton(onClick = store::cancelMotionPick) { Text(stringResource(R.string.editor_cancelar_selecao)) }
+@Composable
+private fun MotionTargetDialog(store: com.aurea.aurea.state.EditorStore, action: Int, close: () -> Unit) {
+    val sources = if (action == 2) listOf(LayerType.Video, LayerType.Image)
+        else listOf(LayerType.Video, LayerType.Image, LayerType.Text, LayerType.Shape, LayerType.Null, LayerType.Particles, LayerType.Group)
+    val targetKinds = sources.map(LayerType::kind)
+    val targets = store.editingLayers.filter {
+        it.id != store.primary && !it.isThreeD && !it.hasParent && !it.adjustment && it.kind in targetKinds
     }
-    if (s[0].toInt() == 1) {
-        androidx.compose.material3.LinearProgressIndicator(progress = { s[1].coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-        Text(stringResource(R.string.edt_track_analyzing, (s[1] * 100).toInt()))
-        val paused = s[11] != 0f
-        androidx.compose.material3.TextButton(onClick = { store.pauseMotion(!paused) }) {
-            Text(stringResource(if (paused) R.string.trk_resume else R.string.trk_pause))
-        }
-        androidx.compose.material3.TextButton(onClick = store::cancelMotion) { Text(stringResource(R.string.common_cancel)) }
-    }
-    if (store.motionMessage.isNotEmpty()) Text(store.motionMessage, color = AureaColors.Muted, fontSize = 12.sp)
-    if (s[0].toInt() == 5) {
-        Text(stringResource(R.string.motion_repair_ready))
-        androidx.compose.material3.TextButton(onClick = { store.finishMotionRepair(true) }) {
-            Text(stringResource(R.string.common_apply))
-        }
-        androidx.compose.material3.TextButton(onClick = { store.finishMotionRepair(false) }) {
-            Text(stringResource(R.string.common_cancel))
-        }
-    }
-    if (s[0].toInt() == 2 && !setup && store.pointPick == null) {
-        MotionReview(env)
-        if (s[4].toInt() != 4) Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Checkbox(checked = store.motionTrailVisible, onCheckedChange = { store.motionTrailVisible = it })
-            Text(stringResource(R.string.trk_show_trails))
-        }
-        Text(stringResource(R.string.trk_stats, s[3].toInt(), s[2].toInt(), (s[7] * 100).toInt(), "%.2f".format(s[8])), fontSize = 12.sp)
-        // Quadros perdidos não escondem mais as ações: ficam sem key (interpolados).
-        if (s[5] > 0f) Text(stringResource(R.string.track_lost_frames_note, s[5].toInt()), color = AureaColors.Muted, fontSize = 12.sp)
-        run {
-            if (s[4].toInt() == 4) {
-                androidx.compose.material3.TextButton(onClick = { lock = !lock }) { Text(stringResource(if (lock) R.string.trk_lock_camera else R.string.trk_smooth_motion)) }
-                Text(stringResource(R.string.trk_smoothness, "%.1f".format(smooth)))
-                androidx.compose.material3.Slider(value = smooth, onValueChange = { smooth = it }, valueRange = .1f..2f)
-                Text(stringResource(R.string.trk_max_zoom, ((zoom - 1) * 100).toInt()))
-                androidx.compose.material3.Slider(value = zoom, onValueChange = { zoom = it }, valueRange = 1f..1.5f)
-                androidx.compose.material3.TextButton(onClick = { crop = (crop + 1) % 3 }) { Text(stringResource(R.string.trk_crop_fmt, stringResource(listOf(R.string.trk_crop_none, R.string.trk_crop_static, R.string.trk_crop_dynamic)[crop]))) }
-                Action(stringResource(R.string.trk_apply_stabilization), stringResource(R.string.edt_track_stabilize_note)) { store.applyMotion(3, lock, smooth, zoom, crop) }
+    Dialog(onDismissRequest = close) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(AureaColors.Background).padding(14.dp)) {
+            Text(stringResource(if (action == 2) R.string.trk_tool_corner_pin else R.string.trk_link_layer),
+                style = AureaType.Base.merge(TextStyle(fontWeight = FontWeight.W700)))
+            if (targets.isEmpty()) {
+                Text(stringResource(R.string.track_no_target), color = AureaColors.Muted, modifier = Modifier.padding(vertical = 12.dp))
             } else {
-                Action(stringResource(R.string.trk_create_null), stringResource(R.string.edt_track_null_note)) { store.applyMotion(0) }
-                // Alvo escolhido AQUI: a camada que recebe o rastreio não tem o
-                // painel de Rastreio (é do vídeo), então "a camada selecionada"
-                // era sempre o próprio vídeo e o motor recusava.
-                val source = store.primary
-                val targets = store.editingLayers.filter {
-                    it.id != source && !it.isThreeD && !it.hasParent && !it.adjustment &&
-                        it.kind in listOf(LayerType.Video.kind, LayerType.Image.kind, LayerType.Text.kind, LayerType.Shape.kind,
-                            LayerType.Null.kind, LayerType.Particles.kind, LayerType.Group.kind)
-                }
-                Spacer(Modifier.height(6.dp))
-                if (targets.isEmpty()) Text(stringResource(R.string.track_no_target), color = AureaColors.Muted, fontSize = 12.sp)
-                targets.forEach { layer ->
-                    androidx.compose.material3.TextButton(onClick = { store.applyMotion(1, target = layer.id) }) { Text(stringResource(R.string.track_apply_to, layer.name)) }
-                }
-                if (s[4].toInt() <= 1) {
-                    Spacer(Modifier.height(6.dp))
-                    Action(stringResource(R.string.editor_estabilizar_pelo_ponto), stringResource(R.string.editor_move_video_ponto_ficar_parado_tela)) {
-                        store.applyMotion(3, lock = true, smooth = .5f, maxScale = 1f, crop = 0)
-                    }
-                }
-                if (s[4].toInt() >= 2) {
-                    Action(stringResource(R.string.trk_create_mask), stringResource(R.string.trk_create_mask_hint)) { store.applyMotion(6) }
-                    Spacer(Modifier.height(6.dp))
-                    targets.filter { it.kind == LayerType.Video.kind || it.kind == LayerType.Image.kind }.forEach { layer ->
-                        androidx.compose.material3.TextButton(onClick = { store.applyMotion(2, target = layer.id) }) { Text(stringResource(R.string.track_corner_pin_to, layer.name)) }
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                    items(targets, key = { it.id }) { layer ->
+                        androidx.compose.material3.TextButton(onClick = {
+                            close()
+                            store.applyMotion(action, target = layer.id)
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(layer.name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
+            androidx.compose.material3.TextButton(onClick = close) { Text(stringResource(R.string.common_cancel)) }
         }
+    }
+}
+
+@Composable
+private fun TrackerAdvanced(expanded: Boolean, tag: String, onClick: () -> Unit) {
+    androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.testTag(tag).semantics { selected = expanded }) {
+        Text(stringResource(if (expanded) R.string.trk_hide_advanced else R.string.trk_show_advanced))
+        CupertinoIcon(if (expanded) CupertinoGlyph.ChevronUp else CupertinoGlyph.ChevronDown, 14.dp, AureaColors.Muted)
     }
 }
 
@@ -410,88 +466,52 @@ private fun MotionReview(env: PanelEnv) {
 @Composable
 private fun CameraTrackSection(env: PanelEnv) {
     val store = env.store
-    val st by remember(store) { derivedStateOf { store.selectedCameraTrack } }
-    var mode by remember { mutableIntStateOf(1) }
-    var advanced by remember { mutableStateOf(false) }
-    var analyzeOptions by remember { mutableStateOf(false) }
-    var reconstruction by remember { mutableStateOf(false) }
-    var cameraMotion by remember { mutableIntStateOf(0) }
-    var knownFov by remember { mutableFloatStateOf(0f) }
-    var distanceText by remember { mutableStateOf("100") }
-    var pointDisplay by remember { mutableStateOf(false) }
-    var calibration by remember { mutableStateOf(false) }
-    var objectMenu by remember { mutableStateOf(false) }
-    var objectKind by remember { mutableIntStateOf(1) }
-    // 0.3.0: tipo de tomada (0 ângulo fixo, 1 zoom, 2 informado) e estimar a distorção da lente.
-    var shotType by remember { mutableIntStateOf(0) }
-    var lens by remember { mutableStateOf(false) }
+    val source = store.primary
+    val result = store.selectedCameraTrack
+    var mode by remember(source) { mutableIntStateOf(1) }
+    var advanced by remember(source) { mutableStateOf(false) }
+    var reconstruction by remember(source) { mutableStateOf(false) }
+    var cameraMotion by remember(source) { mutableIntStateOf(0) }
+    var knownFov by remember(source) { mutableFloatStateOf(0f) }
+    var distanceText by remember(source) { mutableStateOf("100") }
+    var pointDisplay by remember(source) { mutableStateOf(false) }
+    var calibration by remember(source) { mutableStateOf(false) }
+    var objectMenu by remember(source) { mutableStateOf(false) }
+    var objectKind by remember(source) { mutableIntStateOf(1) }
+    var shotType by remember(source) { mutableIntStateOf(0) }
+    var lens by remember(source) { mutableStateOf(false) }
+    val lensMode = if (lens) 1 else 0
     val objectTitles = listOf(R.string.cam_create_null_anchor, R.string.cam_create_camera_shape, R.string.cam_create_camera_text, R.string.cam_create_camera_solid)
-    // Funções (F9): depois de resolver, os passos ficam à vista — "2. Posicionar na cena" e
-    // "3. Refazer a análise" (Resolver de novo, Apagar e resolver, Analisar de novo, com as
-    // opções da análise). Antes o passo 3 morava num "Avançado" escondido.
-    if (st?.state == 2) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(false to R.string.cam_step_place, true to R.string.fn_cam_step_redo).forEach { (redo, label) ->
-                androidx.compose.material3.FilterChip(selected = advanced == redo, onClick = { advanced = redo },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(if (redo) "cam.step.redo" else "cam.step.place"),
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = AureaColors.AccentDim, selectedLabelColor = AureaColors.Accent,
-                        containerColor = AureaColors.Background, labelColor = AureaColors.Muted),
-                    label = { Text(stringResource(label)) })
-            }
-        }
-    } else {
-        Text(stringResource(R.string.cam_step_analyze), style = AureaType.Base.merge(TextStyle(fontSize = 17.sp, fontWeight = FontWeight.W700)))
-    }
-    Spacer(Modifier.height(6.dp))
-    Spacer(Modifier.height(8.dp))
-    val s = st
+
     when {
-        s != null && s.state == 1 -> {
-            Text(stringResource(if (s.progress < .5f) R.string.cam_stage_features else R.string.cam_stage_solve),
-                style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.W600)))
-            Text(stringResource(R.string.ios_analyzing_motion_pct, (s.progress * 100).toInt()), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
-            Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(AureaColors.Chip)) {
-                Box(Modifier.fillMaxWidth(s.progress.coerceIn(0f, 1f)).fillMaxHeight().background(AureaColors.Accent))
-            }
-            Spacer(Modifier.height(8.dp))
-            Action(stringResource(R.string.panel_cancelar), stringResource(R.string.panel_analise_projeto_nao_muda)) { store.cancelCameraTrack() }
-        }
-        s != null && s.state == 2 -> {
-            val kind = if (s.rotationOnly) stringResource(R.string.panel_camera_so_gira_lugar_sem_profundidade) else stringResource(R.string.panel_movimento_camera_encontrado)
-            Text(kind + if (s.cached) stringResource(R.string.panel_analise_guardada) else "", style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W600)))
-            Spacer(Modifier.height(4.dp))
-            val quality = stringResource(when { s.solved != s.frames || s.errorPx > 2f -> R.string.cam_quality_poor; s.errorPx > 1f -> R.string.cam_quality_fair; s.errorPx > 0.5f -> R.string.cam_quality_good; else -> R.string.cam_quality_excellent })
-            Text(
-                stringResource(R.string.cam_solve_quality, quality, store.cameraSelectedCount),
-                style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = AureaColors.Muted)),
+        result?.state == 1 -> {
+            Text(stringResource(if (result.progress < .5f) R.string.cam_stage_features else R.string.cam_stage_solve),
+                style = AureaType.Base.merge(TextStyle(fontWeight = FontWeight.W600)))
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { result.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(),
             )
-            // 0.3.0: o erro médio em px da fonte (o "Average Error" do AE), a faixa do zoom e a lente.
-            Text(stringResource(R.string.cam_average_error, "%.2f".format(s.averageErrorPx)) +
-                (if (s.shotType == 1) " · " + stringResource(R.string.cam_zoom_range, s.fovStart.roundToInt(), s.fovEnd.roundToInt()) else "") +
-                (if (s.lensSolved) " · " + stringResource(R.string.cam_lens_values, "%.3f".format(s.k1), if (s.k2Solved) "%.3f".format(s.k2) else "0") else ""),
-                modifier = Modifier.testTag("cam.average_error"),
-                style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
-            Spacer(Modifier.height(8.dp))
-            if (!advanced) {
-            Action(stringResource(R.string.panel_criar_camera), stringResource(R.string.cam_create_camera_desc)) { store.createCameraTrackObject(0) }
-            androidx.compose.material3.TextButton(onClick = { reconstruction = true }, modifier = Modifier.testTag("cam.reconstruction")) {
-                Text(stringResource(R.string.trk_reconstruction))
+            Text(stringResource(R.string.edt_track_analyzing, (result.progress * 100).roundToInt()), color = AureaColors.Muted, fontSize = 12.sp)
+            androidx.compose.material3.TextButton(onClick = store::cancelCameraTrack) { Text(stringResource(R.string.common_cancel)) }
+        }
+
+        result?.state == 2 -> {
+            val kind = if (result.rotationOnly) R.string.panel_camera_so_gira_lugar_sem_profundidade else R.string.panel_movimento_camera_encontrado
+            Text(stringResource(kind), style = AureaType.Base.merge(TextStyle(fontWeight = FontWeight.W600)))
+            if (!result.rotationOnly) {
+                Text(stringResource(if (store.cameraTargetMode) R.string.cam_drag_surface else R.string.cam_tap_hint),
+                    color = AureaColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("cam.select.hint"))
             }
-            if (reconstruction) CameraReconstructionDialog(env) { reconstruction = false }
-            if (s.lensSolved) {
-                Spacer(Modifier.height(6.dp))
-                Action(stringResource(R.string.cam_lens_remove), stringResource(R.string.cam_lens_remove_desc)) { store.addCameraLensEffect(false) }
-                Spacer(Modifier.height(6.dp))
-                Action(stringResource(R.string.cam_lens_apply), stringResource(R.string.cam_lens_apply_desc)) { store.addCameraLensEffect(true) }
-            }
-            if (!s.rotationOnly) Text(stringResource(R.string.cam_tap_hint), modifier = Modifier.padding(top = 12.dp),
-                style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Muted)))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.FilterChip(selected = store.cameraMultiSelect, onClick = { store.cameraMultiSelect = !store.cameraMultiSelect }, label = { Text(stringResource(R.string.cam_multi_select)) })
-            }
-            if (!s.rotationOnly) {
+            Action(stringResource(R.string.panel_criar_camera), stringResource(R.string.cam_create_camera_desc),
+                tag = "tracker.camera.create", primary = true) { store.createCameraTrackObject(0) }
+
+            if (!result.rotationOnly && store.cameraSelectedCount > 0) {
+                val quality = stringResource(when {
+                    result.solved != result.frames || result.errorPx > 2f -> R.string.cam_quality_poor
+                    result.errorPx > 1f -> R.string.cam_quality_fair
+                    result.errorPx > .5f -> R.string.cam_quality_good
+                    else -> R.string.cam_quality_excellent
+                })
+                Text(stringResource(R.string.cam_solve_quality, quality, store.cameraSelectedCount), color = AureaColors.Muted, fontSize = 12.sp)
                 Box {
                     androidx.compose.material3.OutlinedButton(onClick = { objectMenu = true }) {
                         Text(stringResource(objectTitles[objectKind - 1]))
@@ -499,66 +519,93 @@ private fun CameraTrackSection(env: PanelEnv) {
                     }
                     androidx.compose.material3.DropdownMenu(expanded = objectMenu, onDismissRequest = { objectMenu = false }) {
                         objectTitles.forEachIndexed { index, title ->
-                            androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(title)) },
-                                onClick = { objectKind = index + 1; objectMenu = false })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(title)) }, onClick = {
+                                objectKind = index + 1
+                                objectMenu = false
+                            })
                         }
                     }
                 }
-                Action(stringResource(R.string.cam_place_selected), stringResource(R.string.cam_place_on_points), store.cameraSelectedCount > 0) { store.createCameraTrackObject(objectKind) }
+                Action(stringResource(R.string.cam_place_selected), stringResource(R.string.cam_place_on_points)) { store.createCameraTrackObject(objectKind) }
             }
-            androidx.compose.material3.TextButton(onClick = { pointDisplay = !pointDisplay }) { Text(stringResource(R.string.cam_point_display)) }
-            if (pointDisplay) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.FilterChip(selected = store.cameraGoodPointsOnly, onClick = { store.cameraGoodPointsOnly = !store.cameraGoodPointsOnly }, label = { Text(stringResource(R.string.cam_good_points)) })
-                }
-            androidx.compose.material3.TextButton(onClick = { store.cameraTargetMode = !store.cameraTargetMode }) { Text(stringResource(if (store.cameraTargetMode) R.string.cam_drag_surface else R.string.cam_drag_box)) }
-            Text(stringResource(R.string.fx_tamanho_ponto), style = AureaType.Base.merge(TextStyle(fontSize = 12.sp)))
-            androidx.compose.material3.Slider(value = store.cameraPointSize, onValueChange = { store.cameraPointSize = it }, valueRange = 2f..8f)
-            }
-            if (store.cameraSelectedCount > 0 && !s.rotationOnly) {
-                androidx.compose.material3.TextButton(onClick = { calibration = !calibration }) { Text(stringResource(R.string.cam_reference_controls)) }
-                if (calibration) {
-                androidx.compose.material3.TextButton(onClick = { store.calibrateCamera(0) }) { Text(stringResource(R.string.cam_set_origin)) }
-                if (store.cameraSelectedCount >= 3) androidx.compose.material3.TextButton(onClick = { store.calibrateCamera(1) }) { Text(stringResource(R.string.cam_set_ground)) }
-                if (store.cameraSelectedCount == 2) {
-                    androidx.compose.material3.OutlinedTextField(value = distanceText, onValueChange = { distanceText = it }, label = { Text(stringResource(R.string.cam_distance)) }, singleLine = true)
-                    androidx.compose.material3.TextButton(onClick = { distanceText.replace(',', '.').toFloatOrNull()?.let { store.calibrateCamera(2, it) } }) { Text(stringResource(R.string.cam_set_scale)) }
-                }
-                store.editingLayers.filter { it.kind == 10 }.forEach { layer ->
-                    androidx.compose.material3.TextButton(onClick = { store.placeTrackedModel(layer.id) }) { Text(stringResource(R.string.cam_place_3d, layer.name)) }
-                }
-                }
-            }
-            }
+
+            TrackerAdvanced(advanced, "cam.step.redo") { advanced = !advanced }
             if (advanced) {
-                Text(stringResource(R.string.cam_stats, s.solved, s.frames, s.points, s.tracks, "%.2f".format(s.errorPx), "%.1f".format(s.fovDeg)), style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
-                CameraQualityPicker(mode) { mode = it }
-                CameraSolveOptions(shotType, { shotType = it }, cameraMotion, { cameraMotion = it }, knownFov, { knownFov = it }, lens, { lens = it }, current = s.fovDeg)
-                Action(stringResource(R.string.cam_resolve), stringResource(R.string.cam_resolve_desc)) { store.refineCamera(false, cameraMotion, knownFov, shotType, if (lens) 1 else 0) }
-                if (store.cameraSelectedCount > 0) {
-                    Spacer(Modifier.height(6.dp))
-                    Action(stringResource(R.string.cam_delete_resolve), stringResource(R.string.cam_delete_resolve_desc)) { store.refineCamera(true, cameraMotion, knownFov, shotType, if (lens) 1 else 0) }
+                androidx.compose.material3.TextButton(onClick = { reconstruction = true }, modifier = Modifier.testTag("cam.reconstruction")) {
+                    Text(stringResource(R.string.trk_reconstruction))
                 }
-                Spacer(Modifier.height(8.dp))
-                Action(stringResource(R.string.panel_analisar_novo), stringResource(R.string.panel_modo_escolhido_acima)) { store.startCameraTrack(mode, cameraMotion, knownFov, shotType, if (lens) 1 else 0) }
+                if (reconstruction) CameraReconstructionDialog(env) { reconstruction = false }
+                Text(stringResource(R.string.cam_average_error, "%.2f".format(result.averageErrorPx)) +
+                    (if (result.shotType == 1) " · " + stringResource(R.string.cam_zoom_range, result.fovStart.roundToInt(), result.fovEnd.roundToInt()) else "") +
+                    (if (result.lensSolved) " · " + stringResource(R.string.cam_lens_values, "%.3f".format(result.k1), if (result.k2Solved) "%.3f".format(result.k2) else "0") else ""),
+                    modifier = Modifier.testTag("cam.average_error"), color = AureaColors.Muted, fontSize = 12.sp)
+                Text(stringResource(R.string.cam_stats, result.solved, result.frames, result.points, result.tracks, "%.2f".format(result.errorPx), "%.1f".format(result.fovDeg)),
+                    color = AureaColors.Muted, fontSize = 12.sp)
+                if (result.lensSolved) {
+                    Action(stringResource(R.string.cam_lens_remove), stringResource(R.string.cam_lens_remove_desc)) { store.addCameraLensEffect(false) }
+                    Action(stringResource(R.string.cam_lens_apply), stringResource(R.string.cam_lens_apply_desc)) { store.addCameraLensEffect(true) }
+                }
+                androidx.compose.material3.TextButton(onClick = { pointDisplay = !pointDisplay }) { Text(stringResource(R.string.cam_point_display)) }
+                if (pointDisplay) {
+                    androidx.compose.material3.FilterChip(selected = store.cameraGoodPointsOnly,
+                        onClick = { store.cameraGoodPointsOnly = !store.cameraGoodPointsOnly },
+                        label = { Text(stringResource(R.string.cam_good_points)) })
+                    androidx.compose.material3.FilterChip(selected = store.cameraMultiSelect,
+                        onClick = { store.cameraMultiSelect = !store.cameraMultiSelect },
+                        label = { Text(stringResource(R.string.cam_multi_select)) })
+                    androidx.compose.material3.TextButton(onClick = { store.cameraTargetMode = !store.cameraTargetMode }) {
+                        Text(stringResource(if (store.cameraTargetMode) R.string.cam_drag_surface else R.string.cam_drag_box))
+                    }
+                    Text(stringResource(R.string.fx_tamanho_ponto), fontSize = 12.sp)
+                    androidx.compose.material3.Slider(value = store.cameraPointSize, onValueChange = { store.cameraPointSize = it }, valueRange = 2f..8f)
+                }
+                if (store.cameraSelectedCount > 0 && !result.rotationOnly) {
+                    androidx.compose.material3.TextButton(onClick = { calibration = !calibration }) { Text(stringResource(R.string.cam_reference_controls)) }
+                    if (calibration) {
+                        androidx.compose.material3.TextButton(onClick = { store.calibrateCamera(0) }) { Text(stringResource(R.string.cam_set_origin)) }
+                        if (store.cameraSelectedCount >= 3) androidx.compose.material3.TextButton(onClick = { store.calibrateCamera(1) }) {
+                            Text(stringResource(R.string.cam_set_ground))
+                        }
+                        if (store.cameraSelectedCount == 2) {
+                            androidx.compose.material3.OutlinedTextField(value = distanceText, onValueChange = { distanceText = it },
+                                label = { Text(stringResource(R.string.cam_distance)) }, singleLine = true)
+                            androidx.compose.material3.TextButton(onClick = { distanceText.replace(',', '.').toFloatOrNull()?.let { store.calibrateCamera(2, it) } }) {
+                                Text(stringResource(R.string.cam_set_scale))
+                            }
+                        }
+                        store.editingLayers.filter { it.kind == LayerType.Model3D.kind }.forEach { layer ->
+                            androidx.compose.material3.TextButton(onClick = { store.placeTrackedModel(layer.id) }) { Text(stringResource(R.string.cam_place_3d, layer.name)) }
+                        }
+                    }
+                }
+                CameraQualityPicker(mode) { mode = it }
+                CameraSolveOptions(shotType, { shotType = it }, cameraMotion, { cameraMotion = it }, knownFov, { knownFov = it }, lens, { lens = it }, current = result.fovDeg)
+                Action(stringResource(R.string.cam_resolve), stringResource(R.string.cam_resolve_desc)) {
+                    store.refineCamera(false, cameraMotion, knownFov, shotType, lensMode)
+                }
+                if (store.cameraSelectedCount > 0) {
+                    Action(stringResource(R.string.cam_delete_resolve), stringResource(R.string.cam_delete_resolve_desc)) {
+                        store.refineCamera(true, cameraMotion, knownFov, shotType, lensMode)
+                    }
+                }
+                Action(stringResource(R.string.panel_analisar_novo), stringResource(R.string.panel_modo_escolhido_acima)) {
+                    store.startCameraTrack(mode, cameraMotion, knownFov, shotType, lensMode)
+                }
             }
         }
+
         else -> {
-            if (s != null && (s.state == 3 || s.state == 4)) {
-                Text(
-                    if (s.state == 4) stringResource(R.string.panel_analise_cancelada) else stringResource(R.string.edt_track_solve_failed, EngineText.reason(LocalContext.current, s.message)),
-                    style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = AureaColors.Muted)),
-                )
-                Spacer(Modifier.height(8.dp))
+            if (result != null && result.state in 3..4) {
+                Text(if (result.state == 4) stringResource(R.string.panel_analise_cancelada)
+                    else stringResource(R.string.edt_track_solve_failed, EngineText.reason(LocalContext.current, result.message)),
+                    color = AureaColors.Muted, fontSize = 12.sp)
             }
             Action(stringResource(R.string.panel_analisar_camera), stringResource(R.string.panel_acha_movimento_camera_video_roda_segundo),
                 tag = "tracker.camera.analyze", primary = true) {
-                store.startCameraTrack(mode, cameraMotion, knownFov, shotType, if (lens) 1 else 0)
+                store.startCameraTrack(mode, cameraMotion, knownFov, shotType, lensMode)
             }
-            androidx.compose.material3.TextButton(onClick = { analyzeOptions = !analyzeOptions }, modifier = Modifier.testTag("cam.analyze.options")) {
-                Text(stringResource(if (analyzeOptions) R.string.trk_hide_advanced else R.string.trk_show_advanced))
-            }
-            if (analyzeOptions) {
+            TrackerAdvanced(advanced, "cam.analyze.options") { advanced = !advanced }
+            if (advanced) {
                 CameraQualityPicker(mode) { mode = it }
                 CameraSolveOptions(shotType, { shotType = it }, cameraMotion, { cameraMotion = it }, knownFov, { knownFov = it }, lens, { lens = it })
             }
@@ -684,8 +731,10 @@ private fun Action(title: String, detail: String, enabled: Boolean = true, tag: 
     ) {
         Text(title, style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.W600,
             color = if (!enabled) AureaColors.Muted else if (primary) AureaColors.Accent else AureaColors.Text)))
-        Spacer(Modifier.height(2.dp))
-        Text(detail, style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
+        if (detail.isNotEmpty()) {
+            Spacer(Modifier.height(2.dp))
+            Text(detail, style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
+        }
     }
 }
 

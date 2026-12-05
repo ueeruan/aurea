@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pbr_title">Tekstur PBR</string>
+    <string name="pbr_plane">Bidang 3D</string>
+    <string name="pbr_surface">Permukaan</string>
+    <string name="pbr_base">Dasar</string>
+    <string name="pbr_overlay">Hamparan</string>
+    <string name="pbr_blend">Campuran</string>
+    <string name="pbr_base_color">Warna dasar</string>
+    <string name="pbr_normal">Peta normal</string>
+    <string name="pbr_roughness">Kekasaran</string>
+    <string name="pbr_metallic">Metalik</string>
+    <string name="pbr_ao">Oklusi ambien</string>
+    <string name="pbr_height">Ketinggian</string>
+    <string name="pbr_curvature">Kelengkungan</string>
+    <string name="pbr_paint">Lukis masker</string>
+    <string name="pbr_paint_help">Warnai putih bagian yang akan menampilkan tekstur kedua.</string>
+    <string name="pbr_erase">Hapus sapuan</string>
+    <string name="pbr_use_mask">Gunakan masker</string>
+    <string name="pbr_uniform">Seragam</string>
+    <string name="pbr_mask">Masker</string>
+    <string name="pbr_noise">Derau</string>
+    <string name="pbr_mode">Mode campuran</string>
+    <string name="pbr_strength">Intensitas</string>
+    <string name="pbr_threshold">Ambang batas</string>
+    <string name="pbr_softness">Kelembutan</string>
+    <string name="pbr_noise_scale">Skala derau</string>
+    <string name="pbr_repeat">Pengulangan tekstur</string>
+    <string name="pbr_resolution">Resolusi maksimum peta</string>
+    <string name="pbr_normal_flip">Balik sumbu Y peta normal</string>
+    <string name="pbr_replace">Ganti</string>
+    <string name="pbr_choose">Pilih</string>
+    <string name="pbr_remove">Hapus</string>
+    <string name="pbr_apply">Terapkan material</string>
+    <string name="pbr_applying">Menyiapkan material…</string>
+    <string name="pbr_map_error">Salah satu peta tidak dapat dibaca. Periksa gambar dan masker yang dipilih.</string>
+    <string name="pbr_memory_error">Memori tidak cukup untuk menyiapkan peta. Coba 1K.</string>
+    <string name="pbr_apply_error">Material tidak dapat diterapkan.</string>
+</resources>

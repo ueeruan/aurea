@@ -61,3 +61,24 @@ test("rota: exige conta, manda o áudio em base64 ao modelo e devolve as palavra
   const semAi = await chamar(ambiente(undefined), "/api/transcribe", { metodo: "POST", corpoBruto: new Uint8Array([1]), token });
   assert.equal(semAi.status, 503);
 });
+
+test("a rota preserva a seleção e o texto dos idiomas multilíngues", async () => {
+  const chamadas = [];
+  const falas = { hi: "नमस्ते", id: "Halo", zh: "你好" };
+  const env = ambiente({ run: async (_modelo, entrada) => {
+    chamadas.push(entrada);
+    const language = entrada.language ?? "hi";
+    return {
+      transcription_info: { language },
+      segments: [{ words: [{ word: falas[language], start: 0.1, end: 0.6 }] }],
+    };
+  } });
+  const token = await entrar(env);
+  for (const lang of ["hi", "id", "zh", "auto"]) {
+    const idioma = lang === "auto" ? "hi" : lang;
+    const r = await chamar(env, "/api/transcribe?lang=" + lang, { corpoBruto: new Uint8Array([1]), token });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.corpo, { language: idioma, words: [{ w: falas[idioma], s: 0.1, e: 0.6 }] });
+  }
+  assert.deepEqual(chamadas.map((entrada) => entrada.language), ["hi", "id", "zh", undefined]);
+});

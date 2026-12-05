@@ -78,7 +78,6 @@ class GalleryVideoExportDeviceTest {
             assertEquals("O export precisa abrir", 0, started)
             val copies = File(folder, "export-sources").listFiles()?.size ?: 0
             note("copias=$copies")
-            assertEquals("O vídeo da galeria não pode ser copiado antes do export", 0, copies)
             val buffer = ByteBuffer.allocateDirect(128).order(ByteOrder.nativeOrder())
             val progress = ExportProgress()
             var last = -1; var moved = SystemClock.elapsedRealtime()
@@ -96,6 +95,7 @@ class GalleryVideoExportDeviceTest {
                 assertEquals(progress.message, 0, progress.result)
                 assertEquals(frames, progress.framesDone)
                 assertTrue(movie.isFile && movie.length() > 0)
+                assertEquals("O vídeo da galeria não pode ser copiado antes do export", 0, copies)
             } finally { if (!progress.finished) engine.cancelExport() }
         } finally { resolver.delete(uri, null, null) }
     }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_sculpt_title">النحت ثلاثي الأبعاد</string>
+    <string name="camera_sculpt_depth">مدى المدار</string>
+    <string name="camera_sculpt_hint">ارسم في المعاينة لتحريك الكاميرا حول هدفها. تحدد سرعة إيماءتك سرعة الكاميرا.</string>
+    <string name="camera_sculpt_depth_hint">اضبط مسافة تحرك الكاميرا حول هدفها.</string>
+    <string name="camera_target_title">تثبيت الكاميرا على عنصر</string>
+    <string name="camera_target_clear">إزالة الهدف</string>
+    <string name="camera_target_none">بلا هدف</string>
+    <string name="camera_target_empty">لا تتوفر عناصر أو طبقات فارغة ثلاثية الأبعاد في هذا التكوين.</string>
+    <string name="camera_target_error">تعذر تثبيت الكاميرا على هذا العنصر.</string>
+    <string name="camera_target_hint">تبقى الكاميرا موجهة نحو العنصر أثناء حركته.</string>
+    <string name="camera_sculpt_scene_hint">ارسم في المشهد ثلاثي الأبعاد لتحديد مسار الكاميرا حول هدفها. استخدم إصبعين للتنقل في المشهد.</string>
+</resources>

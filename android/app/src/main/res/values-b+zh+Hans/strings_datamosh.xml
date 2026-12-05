@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_datamosh">数据mosh</string>
+    <string name="fx_desc_glitch_datamosh">压缩故障:旧帧一直被胶片拖累,在图像上, 区块自行融化。</string>
+    <string name="fx_datamosh_hold_frames">保持的帧</string>
+    <string name="fx_datamosh_drag">拖动</string>
+    <string name="fx_datamosh_corruption">腐败</string>
+    <string name="fx_datamosh_color_bleed">颜色流血</string>
+</resources>

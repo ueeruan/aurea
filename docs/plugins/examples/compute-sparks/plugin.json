@@ -1,0 +1,28 @@
+{
+  "aureaPlugin": 3.2,
+  "id": "com.aurea.examples.computesparks",
+  "version": "1.0.0",
+  "author": "AUREA",
+  "name": { "pt-BR": "Faíscas simuladas", "en": "Simulated Sparks" },
+  "description": {
+    "pt-BR": "Mostra 32 faíscas com posições e velocidades guardadas na GPU.",
+    "en": "Shows 32 sparks with positions and velocities stored on the GPU."
+  },
+  "category": "Partículas",
+  "kind": "compute",
+  "params": [
+    { "id": "speed", "type": "float", "label": { "pt-BR": "Velocidade", "en": "Speed" },
+      "default": 1, "min": 0.2, "max": 2 }
+  ],
+  "buffers": [{ "name": "sparks", "type": "vec4", "count": 32 }],
+  "compute": {
+    "passes": [
+      { "shader": "advance.comp", "workgroupSize": 32, "elements": 32,
+        "reads": ["sparks"], "writes": ["sparks"] }
+    ],
+    "stepsPerFrame": 2,
+    "checkpointInterval": 30,
+    "resetOnParameterChange": false
+  },
+  "passes": [{ "shader": "draw.frag" }]
+}

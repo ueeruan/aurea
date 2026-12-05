@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="environment_start">背景开始</string>
+    <string name="environment_end">背景结束</string>
+    <string name="environment_full_duration">整体组成</string>
+    <string name="environment_layer_duration">使用图层长度</string>
+</resources>

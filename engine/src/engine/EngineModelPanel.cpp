@@ -21,6 +21,7 @@
 // =============================================================================
 #include "aurea/Engine.hpp"
 #include "aurea/scene3d/MaterialPreview.hpp"
+#include "aurea/scene3d/MetalFinishes.hpp"
 #include "aurea/scene3d/SceneAsset.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/Layer.hpp"
@@ -37,12 +38,13 @@ namespace {
 struct ModelLook {
     u32 mask;
     f32 v[kMaterialParamCount];
+    u32 finishProfile = 0;
 };
 
 constexpr u32 kRgb = 1u | 2u | 4u, kAlpha = 8u, kMetal = 16u, kRough = 32u, kGlow = kMaterialEmissionMask;
 
 /// A ordem é contrato com as duas interfaces (as bolas do painel).
-constexpr ModelLook kLooks[Engine::kModelMaterialPresets] = {
+constexpr ModelLook kLooks[scene3d::kFirstMetalModelPreset] = {
     {0u, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},                                         // 0 Original: os materiais do arquivo
     {kMetal | kRough, {0, 0, 0, 0, 0.0f, 0.35f, 0, 0, 0, 0}},                     // 1 Plástico: a cor do arquivo, brilho suave
     {kMetal | kRough, {0, 0, 0, 0, 0.0f, 1.0f, 0, 0, 0, 0}},                      // 2 Fosco
@@ -55,6 +57,17 @@ constexpr ModelLook kLooks[Engine::kModelMaterialPresets] = {
     // cena, o modelo brilha como um tubo de neon e o reflexo ainda dá forma.
     {kRgb | kMetal | kRough | kGlow, {0.02f, 0.05f, 0.08f, 0, 0.0f, 0.25f, 0.05f, 0.6f, 1.0f, 1.2f}},
 };
+
+static_assert(Engine::kModelMaterialPresets == scene3d::kFirstMetalModelPreset + scene3d::kMetalPresets.size());
+
+/// Presets are append-only so both mobile pickers and saved profiles keep their IDs.
+ModelLook model_look(u32 preset) noexcept {
+    if (preset < scene3d::kFirstMetalModelPreset) return kLooks[preset];
+    const u32 index = preset - scene3d::kFirstMetalModelPreset;
+    const scene3d::MetalPreset& metal = scene3d::kMetalPresets[index];
+    const Vec3 rgb = metal.reflectance;
+    return {kRgb | kMetal | kRough | kGlow, {rgb.x, rgb.y, rgb.z, 0, 1.0f, metal.roughness, 0, 0, 0, 0}, index + 1};
+}
 
 f32 source_field(const scene3d::Material& m, u32 p) noexcept {
     switch (p) {
@@ -99,14 +112,13 @@ f32 material_value(const Layer& l, const scene3d::Material& source, u32 material
 
 /// Grava `v` no canal: com keyframe na trilha, o keyframe no cabeçote (a regra
 /// de set_material_param); senão, o ajuste parado.
-void write_material(Layer& l, const scene3d::Material& source, u32 material, u32 p, f32 v, FrameIndex local) {
-    Track* t = l.tracks.find(TrackProperty::MaterialParam, material, p);
+void write_material(Layer& l, MaterialOverride& o, u32 p, f32 v, FrameIndex local) {
+    Track* t = l.tracks.find(TrackProperty::MaterialParam, o.materialIndex, p);
     if (t && t->has_expression()) return;
     if (t && !t->keys.empty()) {
         if (const u32 at = t->find_exact(local); at != kInvalidIndex) t->keys[at].value = v;
         else (void)t->set(local, v, Interpolation::Linear);
     }
-    MaterialOverride& o = ensure_override(l, material, source);
     o.mask |= 1u << p;
     set_material_override_field(o, p, v);
 }
@@ -354,20 +366,29 @@ bool Engine::apply_model_material_preset(u64 layerId, u32 preset) noexcept {
     history_.before_mutation(*comp, project_->timeline().current(), "visual do modelo 3D");
     // Todo visual parte do arquivo: o anterior não vaza (Cromo → Plástico não
     // fica prateado). As texturas trocadas (MaterialOverride::texture*) ficam.
-    for (MaterialOverride& o : l->model.materials) o.mask = 0;
+    for (MaterialOverride& o : l->model.materials) {
+        o.mask = 0;
+        o.finishProfile = 0;
+    }
     if (preset == 0) {
         // Original: o arquivo de volta, inclusive sem os keyframes de material
         // (um passo de desfazer devolve tudo).
         l->tracks.remove_if([](const Track& t) { return t.property == TrackProperty::MaterialParam; });
     } else {
-        const ModelLook& look = kLooks[preset];
+        const ModelLook look = model_look(preset);
         const FrameIndex local = l->local_time(editing_frame_locked());
-        for (u32 i = 0; i < count; ++i)
+        if (look.finishProfile != 0) l->model.unlitColors = false;
+        for (u32 i = 0; i < count; ++i) {
+            MaterialOverride& over = ensure_override(*l, i, asset.materials[i]);
+            over.finishProfile = look.finishProfile;
             for (u32 p = 0; p < kMaterialParamCount; ++p)
-                if (look.mask & (1u << p)) write_material(*l, asset.materials[i], i, p, look.v[p], local);
+                if (look.mask & (1u << p)) write_material(*l, over, p, look.v[p], local);
+        }
     }
     auto& overs = l->model.materials;
-    overs.erase(std::remove_if(overs.begin(), overs.end(), [](const MaterialOverride& o) { return o.mask == 0 && !o.has_texture(); }),
+    overs.erase(std::remove_if(overs.begin(), overs.end(), [](const MaterialOverride& o) {
+                    return o.mask == 0 && o.finishProfile == 0 && !o.has_texture();
+                }),
                 overs.end());
     bump_model_revision_locked();
     comp->touch();
@@ -386,12 +407,12 @@ i32 Engine::model_material_preset(u64 layerId) noexcept {
     if (found == models_.end() || !found->second || found->second->materials.empty()) return -1;
     const u32 count = std::min<u32>(static_cast<u32>(found->second->materials.size()), 4096u);
     for (u32 preset = 0; preset < kModelMaterialPresets; ++preset) {
-        const ModelLook& look = kLooks[preset];
+        const ModelLook look = model_look(preset);
         bool match = true;
         for (u32 i = 0; i < count && match; ++i) {
             const MaterialOverride* o = find_override(*l, i);
             const u32 mask = o ? o->mask : 0u;
-            if (mask != look.mask) { match = false; break; }
+            if (mask != look.mask || (o ? o->finishProfile : 0u) != look.finishProfile) { match = false; break; }
             for (u32 p = 0; p < kMaterialParamCount && match; ++p)
                 if ((look.mask & (1u << p)) && std::fabs(material_override_field(*o, p) - look.v[p]) > 1e-3f) match = false;
         }
@@ -422,7 +443,8 @@ bool Engine::model_material_preset_preview(u64 layerId, u32 preset, u32 size, st
         asset = found->second;
     }
     scene3d::MaterialBall ball = scene3d::material_ball_of(*asset, asset->materials.front());
-    const ModelLook& look = kLooks[preset];
+    const ModelLook look = model_look(preset);
+    ball.finishProfile = look.finishProfile;
     f32 fields[6]{ball.baseColor.x, ball.baseColor.y, ball.baseColor.z, ball.baseColor.w, ball.metallic, ball.roughness};
     for (u32 p = 0; p < 6; ++p) if (look.mask & (1u << p)) fields[p] = look.v[p];
     ball.baseColor = Vec4{fields[0], fields[1], fields[2], fields[3]};

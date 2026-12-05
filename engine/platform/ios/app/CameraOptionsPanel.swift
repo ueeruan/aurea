@@ -195,6 +195,7 @@ struct CameraOptionsPanel: View {
                     beginGesture(); model.setCameraLens(AureaModel.cameraAffectsBelow, value: enabled ? 1 : 0); endGesture()
                 }
                 .padding(.horizontal, 6)
+                cameraTargetRow
                 twoNodeRows
                 angleRow
                 zoomRow.padding(.top, 8)
@@ -206,6 +207,37 @@ struct CameraOptionsPanel: View {
             }
             .padding(.bottom, 12)
         }
+    }
+
+    private var cameraTargetRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            CameraObjectTargetPicker(identifier: "camera.target.choose") { targetName in
+                HStack(spacing: 8) {
+                    CupertinoGlyph.text(CupertinoGlyph.CameraViewfinder, size: 19, color: AureaColors.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(AureaText.t("camera_target_title"))
+                            .font(.aurea(size: 13, weight: .semibold))
+                            .foregroundStyle(AureaColors.text)
+                        Text(targetName)
+                            .font(.aurea(size: 12))
+                            .foregroundStyle(AureaColors.muted)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    CupertinoGlyph.text(CupertinoGlyph.ChevronDown, size: 12, color: AureaColors.muted)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(minHeight: 44)
+                .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: PanelMetrics.fieldRadius))
+            }
+            Text(AureaText.t("camera_target_hint"))
+                .font(.aurea(size: PanelMetrics.note))
+                .foregroundStyle(AureaColors.subtle)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
     }
 
     /// Perspectiva ⇄ paralela (0.4.6: a ortográfica do motor; par do Android `ProjectionButton`).
@@ -742,6 +774,77 @@ private struct CameraRulerAccessibility: ViewModifier {
                 }
             }
             .accessibilityIdentifier(identifier)
+    }
+}
+
+@MainActor struct CameraObjectTargetPicker<Label: View>: View {
+    @EnvironmentObject private var model: AureaModel
+    @State private var isOpen = false
+    let identifier: String
+    private let label: (String) -> Label
+
+    init(identifier: String, @ViewBuilder label: @escaping (String) -> Label) {
+        self.identifier = identifier
+        self.label = label
+    }
+
+    private var compositionID: UInt64? { (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value }
+    private var available: Bool {
+        guard let layer = model.selectedLayer else { return false }
+        return layer.kind == UInt32(TimelineLayerType.camera.kind) && !layer.locked
+    }
+
+    var body: some View {
+        let camera = model.primarySelection ?? 0
+        let generation = model.projectGeneration
+        let composition = compositionID
+        let group = model.groupInnerSelection?.group
+        let target = model.engine.cameraTarget(camera)
+        let targetName = model.editingLayers.first { $0.id == target }?.name ?? AureaText.t("camera_target_none")
+        Button { isOpen = true } label: { label(targetName) }
+            .buttonStyle(AureaPressStyle(shrink: 1))
+            .disabled(!available)
+            .accessibilityLabel(AureaText.t("camera_target_title"))
+            .accessibilityValue(targetName)
+            .accessibilityIdentifier(identifier)
+            .aureaAnchoredMenu(isPresented: $isOpen, tone: .editor, alignEnd: true, tag: "camera.target.menu") {
+                entries(selected: target) { newTarget in
+                    isOpen = false
+                    guard model.projectGeneration == generation, compositionID == composition,
+                          model.groupInnerSelection?.group == group,
+                          model.primarySelection == camera, available else { return }
+                    model.setCameraObjectTarget(camera, target: newTarget)
+                }
+            }
+            .onChange(of: model.primarySelection) { _ in isOpen = false }
+            .onChange(of: model.groupInnerSelection?.group) { _ in isOpen = false }
+            .onChange(of: model.projectGeneration) { _ in isOpen = false }
+            .onChange(of: compositionID) { _ in isOpen = false }
+    }
+
+    private func entries(selected: Int64, set: @escaping (Int64) -> Void) -> [MenuEntry] {
+        let cameras = model.editingLayers.filter { $0.kind == UInt32(TimelineLayerType.camera.kind) }.map(\.id)
+        let candidates = model.parentCandidatesForAll(cameras).filter { layer in
+            guard !layer.adjustment else { return false }
+            switch TimelineLayerType.of(layer.kind) {
+            case .model3D: return true
+            case .video, .image, .text, .shape, .group, .null: return layer.threeD
+            default: return false
+            }
+        }
+        var entries: [MenuEntry] = []
+        if selected != 0 {
+            entries.append(.item(AureaText.t("camera_target_clear"), glyph: CupertinoGlyph.XmarkCircleFill,
+                                 tag: "camera.target.clear") { set(0) })
+        }
+        if candidates.isEmpty {
+            entries.append(.item(AureaText.t("camera_target_empty"), enabled: false, tag: "camera.target.empty"))
+        }
+        entries.append(contentsOf: candidates.map { layer in
+            .item(layer.name, glyph: TimelineLayerType.of(layer.kind).glyph, selected: layer.id == selected,
+                  checked: layer.id == selected, tag: "camera.target.\(layer.id)") { set(layer.id) }
+        })
+        return entries
     }
 }
 

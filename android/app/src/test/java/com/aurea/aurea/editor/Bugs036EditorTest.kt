@@ -75,10 +75,20 @@ class Bugs036EditorTest {
     }
 
     @Test fun snapGoesToTheNearestTargetInReach() {
-        val targets = intArrayOf(100, 130)
-        assertEquals(100, snapFrame(103, targets, 5f))
-        assertEquals(130, snapFrame(127, targets, 5f))
-        assertEquals(115, snapFrame(115, targets, 5f))
+        val targets = EditSnapTargets(intArrayOf(100, 130))
+        assertEquals(100, targets.closest(103, 5f))
+        assertEquals(130, targets.closest(127, 5f))
+        assertEquals(115, targets.closest(115, 5f))
+        assertEquals(105, targets.closest(105, 5f))
+    }
+
+    @Test fun snapIndexPreservesTheFirstTargetOnATie() {
+        val targets = EditSnapTargets(intArrayOf(130, 100, 100, 130))
+        assertEquals(130, targets.closest(115, 16f))
+        val reverse = EditSnapTargets(intArrayOf(100, 130, 100, 130))
+        assertEquals(100, reverse.closest(115, 16f))
+        assertEquals(115, EditSnapTargets(intArrayOf()).closest(115, 16f))
+        assertEquals(Int.MAX_VALUE, EditSnapTargets(intArrayOf(Int.MIN_VALUE)).closest(Int.MAX_VALUE, 16f))
     }
 
     @Test fun timelinePayloadBecomesLanesFromTopToBottom() {

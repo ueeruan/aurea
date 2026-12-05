@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,6 +19,7 @@ import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.state.UI_MODE_COMPOSITION
 import com.aurea.aurea.ui.theme.AureaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -110,7 +112,17 @@ class SceneWorkspaceUiTest {
         compose.waitUntil(10000) {
             store.sceneEditor && compose.onAllNodesWithTag("scene.hierarchy").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithTag("scene.header.title").assertIsDisplayed()
         compose.onNodeWithTag("scene.transport.play").assertIsDisplayed()
+        compose.onNodeWithTag("scene.viewport.camera").assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { store.sceneCameraView }
+        compose.onNodeWithTag("scene.viewport.frame").assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { !store.sceneCameraView }
+        compose.onNodeWithTag("scene.add").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("scene.add.panel").assertIsDisplayed()
+        compose.onNodeWithTag("scene.add.close").performClick()
+        compose.onNodeWithTag("scene.add.panel").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(2, store.layers.size) }
         compose.onNodeWithTag("scene.hierarchy.panel").assertDoesNotExist()
         compose.onNodeWithTag("scene.hierarchy").performClick()
         compose.onNodeWithTag("scene.hierarchy.panel").assertIsDisplayed()
@@ -146,5 +158,98 @@ class SceneWorkspaceUiTest {
         compose.onNodeWithTag("scene.timeline.expand").performClick()
         compose.onNodeWithTag("scene.tool.move").assertIsDisplayed()
         capture("scene-mobile")
+    }
+
+    @Test fun cameraSculptStaysInSceneAndShowsTheBakedRouteWhileNavigating() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertTrue(context.packageName.endsWith(".uitest"))
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            AureaTheme { EditorScreen(store) }
+        }
+        compose.waitUntil(30000) { ::store.isInitialized && store.engineReady }
+        compose.runOnIdle { store.newProject(320, 240, 30.0, "Scene camera sculpt", null, UI_MODE_COMPOSITION) }
+        compose.waitUntil(15000) { store.project.title == "Scene camera sculpt" && !store.projectOperationBusy }
+        var cube = 0L
+        compose.runOnIdle { cube = store.addShape3D(0) }
+        compose.waitUntil(10000) { cube > 0 && store.primary == cube }
+        compose.runOnIdle { store.addCamera() }
+        compose.waitUntil(10000) { store.layers.size == 2 && store.primary != null && store.primary != cube }
+        val camera = checkNotNull(store.primary)
+        compose.runOnIdle {
+            assertFalse("Camera sculpt belongs to the 3D workspace", store.sculptOpen(camera))
+            store.enterSceneEditor()
+        }
+
+        compose.onNodeWithTag("scene.viewport.camera").performClick()
+        compose.waitUntil(5000) { store.sceneCameraView }
+        compose.onNodeWithTag("scene.camera.sculpt").performClick()
+        compose.waitUntil(5000) { store.sculpt?.spatialCamera == true && !store.sceneCameraView }
+        compose.onNodeWithTag("scene.viewport.camera").assertIsNotEnabled()
+        compose.runOnIdle { store.sculptSetSeconds(1f) }
+        compose.onNodeWithTag("sculpt.gravar").performScrollTo().performClick()
+        compose.waitUntil(5000) { store.sculpt?.phase == EditorStore.SculptPhase.Ready }
+
+        val stage = compose.onNodeWithTag("editor.stage")
+        val before = compose.runOnIdle { checkNotNull(store.querySceneView()) }
+        stage.performTouchInput {
+            val first = Offset(width * .32f, height * .55f)
+            val second = Offset(width * .62f, height * .55f)
+            val pan = Offset(width * .04f, height * .05f)
+            down(0, first)
+            down(1, second)
+            updatePointerTo(0, first + pan)
+            updatePointerTo(1, second + pan)
+            move()
+            up(1)
+            up(0)
+        }
+        compose.runOnIdle {
+            val view = checkNotNull(store.querySceneView())
+            assertFalse(before.copyOfRange(4, 7).contentEquals(view.copyOfRange(4, 7)))
+            assertEquals(EditorStore.SculptPhase.Ready, store.sculpt?.phase)
+            assertFalse(store.sceneCameraView)
+        }
+
+        stage.performTouchInput {
+            swipe(Offset(width * .37f, height * .58f), Offset(width * .72f, height * .39f), 650)
+        }
+        try {
+            compose.waitUntil(10000) {
+                store.sculpt?.phase == EditorStore.SculptPhase.Review && !store.playing && store.keyframes[camera].orEmpty().isNotEmpty()
+            }
+        } catch (error: Throwable) {
+            val state = compose.runOnIdle {
+                val s = store.sculpt
+                "phase=${s?.phase}, elapsed=${s?.elapsed}, samples=${s?.samples?.size}, keys=${store.keyframes[camera].orEmpty().size}"
+            }
+            throw AssertionError("Camera Sculpt did not finish the stroke ($state)", error)
+        }
+        val route = compose.runOnIdle {
+            val sculpt = checkNotNull(store.sculpt)
+            val written = store.projectCameraSculpt(sculpt)
+            assertTrue("Camera and path should both be projected", written >= 9)
+            assertTrue(sculpt.cameraOverlay[1].isFinite() && sculpt.cameraOverlay[2].isFinite())
+            val first = Offset(sculpt.cameraOverlay[5], sculpt.cameraOverlay[6])
+            val last = Offset(sculpt.cameraOverlay[written - 2], sculpt.cameraOverlay[written - 1])
+            assertTrue("The stroke should move the camera along the baked path", (last - first).getDistance() > 3f)
+            sculpt.cameraOverlay.copyOfRange(5, written)
+        }
+        val yaw = store.sceneYaw
+        stage.performTouchInput {
+            swipe(Offset(width * .40f, height * .62f), Offset(width * .64f, height * .64f), 320)
+        }
+        compose.waitUntil(5000) { store.sceneYaw != yaw }
+        compose.runOnIdle {
+            val sculpt = checkNotNull(store.sculpt)
+            val written = store.projectCameraSculpt(sculpt)
+            assertTrue(written >= 9)
+            assertFalse("The same baked path must reproject with the view", route.contentEquals(sculpt.cameraOverlay.copyOfRange(5, written)))
+            assertFalse(store.sceneCameraView)
+        }
+        capture("scene-camera-sculpt")
+
+        compose.onNodeWithTag("scene.delete").assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { store.layers.none { it.id == camera } && store.layers.any { it.id == cube } }
     }
 }

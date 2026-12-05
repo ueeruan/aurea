@@ -193,6 +193,9 @@ struct LayerItem: Identifiable, Equatable {
     var cutAdjustment: Bool = false
 
     var duration: Int32 { max(0, endFrame - startFrame) }
+    // A layer backed by a null can still process the composition when marked as an adjustment.
+    var effectCatalogKind: UInt32 { adjustment ? UInt32(TimelineLayerType.adjustment.kind) : kind }
+    var opensAdjustmentEffects: Bool { effectCatalogKind == UInt32(TimelineLayerType.adjustment.kind) && !cutAdjustment }
 
     /// Uma linha de `-layers` / `-groupLayers:` do motor (bridge::LayerRow).
     static func from(row: [String: Any]) -> LayerItem {
@@ -662,6 +665,7 @@ final class AureaModel: ObservableObject {
     @Published var projectName: String = ""
     @Published private(set) var dirty = false
     @Published private(set) var projects: [ProjectFile] = []
+    private var hasScannedProjectList = false
     @Published var searchQuery = ""
     @Published var sort: ProjectSort = .recent
     @Published private(set) var openingProject = false
@@ -1090,12 +1094,22 @@ final class AureaModel: ObservableObject {
     var clipboardEffectType: UInt32 { engine.clipboardEffectType }
 
     // --- Modelo em memória (o que a timeline e os painéis desenham) ---------
-    @Published private(set) var layers: [LayerItem] = []
+    /// Só muda quando algum dado usado nas fileiras da timeline muda.
+    private(set) var timelineRowsRevision: UInt64 = 0
+    private(set) var timelineLayerIDs: [Int64] = []
+    @Published private(set) var layers: [LayerItem] = [] {
+        didSet {
+            timelineRowsRevision &+= 1
+            timelineLayerIDs = layers.map(\.id)
+        }
+    }
     private(set) var editLaneGeneration: UInt64 = 0
     @Published private(set) var captionTracks: [NativeCaptionTrack] = []
     /// 0.5.3: os blocos escolhidos na aba Legendas (a aba Estilo aplica neles e a timeline os marca).
     @Published var captionSelection: Set<Int64> = []
-    @Published private(set) var keyframes: [Int64: [KeyframeItem]] = [:]
+    @Published private(set) var keyframes: [Int64: [KeyframeItem]] = [:] {
+        didSet { timelineRowsRevision &+= 1 }
+    }
     @Published private(set) var selection: Set<Int64> = []
     @Published private(set) var composition: [String: Any] = [:]
     @Published private(set) var effectCatalog: [EffectCatalogItem] = []
@@ -1398,7 +1412,8 @@ final class AureaModel: ObservableObject {
         engine = AureaEngine(cacheDirectory: AureaPaths.caches.path,
                              documentsDirectory: AureaPaths.documents.path)
         device = MTLCreateSystemDefaultDevice()
-        refreshProjectList()
+        // HomeLibrary already loads the Home list off the main thread. The editor's
+        // project picker refreshes its own list when opened.
         syncDefaultNames()
     }
 
@@ -1408,7 +1423,22 @@ final class AureaModel: ObservableObject {
                                 "panel_rastreio", "layer_tracked_camera", "sh_add_tab_draw", "layer_freehand", "scene_floor",
                                 "sh_dock_mask", "tx_tab_animator", "panel_caminho", "panel_traco", "panel_contorno",
                                 "marker_frame", "editor_grupo", "panel_retangulo", "panel_elipse", "editor_poligono",
-                                "editor_estrela"].map { AureaText.t($0) })
+                                "editor_estrela", "sh_add_null", "sh_add_null_3d", "panel_camera_3d", "target_precomp",
+                                "scene_light_directional", "scene_light_point", "scene_light_spot", "scene_light_ambient",
+                                "scene_flare3d",
+                                // 05/12/2026: camada vetorial e as formas de add_shape, na ordem dos presets
+                                // 0..34 (DefaultNames.hpp) — a forma nova nascia "Quadrado" com o app em inglês.
+                                "layer_vector_drawing", "sh_add_tab_vector",
+                                "sh_shape_circle", "layer_shape_rounded_square", "sh_shape_cross", "sh_shape_ring",
+                                "sh_shape_triangle", "sh_shape_slice", "mask_hexagon", "sh_shape_flower",
+                                "sh_shape_arrow", "mask_hexagon", "sh_shape_square", "editor_estrela",
+                                "sh_shape_capsule", "layer_shape_rounded_rect", "layer_shape_right_triangle",
+                                "sh_shape_octagon", "sh_shape_pentagon", "sh_shape_trapezoid",
+                                "sh_shape_parallelogram", "sh_shape_star4", "sh_shape_star6", "sh_shape_gear",
+                                "sh_shape_double_arrow", "sh_shape_burst", "sh_shape_line", "sh_shape_diamond",
+                                "sh_shape_heart", "sh_shape_seal", "sh_shape_arc", "sh_shape_bubble",
+                                "sh_shape_bolt", "sh_shape_wave", "sh_shape_blob", "sh_shape_moon",
+                                "sh_shape_teardrop"].map { AureaText.t($0) })
     }
 
     /// Sobe o motor. Chamado quando a janela aparece (e de novo ao voltar do
@@ -1640,6 +1670,24 @@ final class AureaModel: ObservableObject {
                             }
                             scaleAxesLinked = true; snapping = false; refreshModel(force: true)
                             openCurve(property: 3, time: 0)
+                        }
+                    case "timeline-adjustment-keys":
+                        addAdjustmentLayer()
+                        if let id = primarySelection {
+                            engine.setLayer(id, startFrame: 15, endFrame: 90, offsetFrames: 0, setOffset: true)
+                            for key in ["aurea.blur.directional", "aurea.blur.box"] {
+                                engine.addEffect(fxEffectTypeId(key), toLayer: id, at: UInt32.max)
+                            }
+                            commitPendingCommands()
+                            refreshModel(force: true)
+                            for (effect, time) in zip(effects, [Int32(10), 30]) {
+                                engine.keyParameter(id, property: 31, effect: effect.effectId, param: 0, time: time, value: 10)
+                            }
+                            commitPendingCommands()
+                            refreshModel(force: true)
+                            panel = .dock
+                            snapping = false
+                            seek(toFrame: 35)
                         }
                     case "timeline-reorder":
                         for _ in 0..<8 { addShape(1) }
@@ -2545,18 +2593,34 @@ final class AureaModel: ObservableObject {
 
     /// Relê o modelo que as telas desenham. Barato o bastante para rodar a cada
     /// mudança de revisão (é UMA travessia por lista, ver Engine::query_*).
+    ///
+    /// 1.1.4 (par do `EditorStore.refreshModel`): dentro de um gesto isto roda a
+    /// cada passo do arrasto, e cada consulta espera o lock do modelo que o render
+    /// segura. No modo leve fica de fora o que um gesto não muda: modo de edição,
+    /// tímidas, modo da interface, profundidade da composição, âncora da faixa
+    /// principal e o JSON das legendas (salvo um comando de legenda no próprio
+    /// gesto, ver `captionsChanged`). Uma releitura completa ainda sai a cada
+    /// `gestureFullRefreshInterval` e no fim do gesto (`endGesture`).
     func refreshModel(force: Bool = false) {
         guard started, !exportPreparing, !exportBackgroundSavePending, !preRenderPreparing, !preExportPreparing else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // A rajada de digitação (`textTypingOpen`) também abre um gesto, mas não é arrasto: lê tudo.
+        let light = transformGestureDepth > 0 && !textTypingOpen && now - lastFullModelRefresh < Self.gestureFullRefreshInterval
+        if !light { lastFullModelRefresh = now }
         refreshPreviewBufferRanges(revision: status.modelRevision)
-        let nextEditMode = engine.timelineEditMode
-        if editMode != nextEditMode { editMode = nextEditMode }
-        let nextHideShy = engine.hideShy()
-        if hideShy != nextHideShy { hideShy = nextHideShy }
-        let nextUiMode = engine.projectUiMode
-        if uiMode != nextUiMode { uiMode = nextUiMode }
-        let depth = engine.precompDepth
-        let nextAnchor = engine.mainTrackAnchor
-        if mainTrackAnchor != nextAnchor { mainTrackAnchor = nextAnchor }
+        if !light {
+            let nextEditMode = engine.timelineEditMode
+            if editMode != nextEditMode { editMode = nextEditMode }
+            let nextHideShy = engine.hideShy()
+            if hideShy != nextHideShy { hideShy = nextHideShy }
+            let nextUiMode = engine.projectUiMode
+            if uiMode != nextUiMode { uiMode = nextUiMode }
+        }
+        let depth = light ? lastPrecompDepth : engine.precompDepth
+        if !light {
+            let nextAnchor = engine.mainTrackAnchor
+            if mainTrackAnchor != nextAnchor { mainTrackAnchor = nextAnchor }
+        }
         let nextEditTimeline = uiMode == AureaUiMode.edit && depth == 0 ? EditTimelineData.parse(engine.editTimeline()) : nil
         if editTimeline != nextEditTimeline {
             editLaneGeneration &+= 1
@@ -2591,7 +2655,7 @@ final class AureaModel: ObservableObject {
         }
         refreshGroupRows()
         resolvePendingSplit()
-        if let data = engine.captionTracks().data(using: .utf8), let tracks = try? JSONDecoder().decode([NativeCaptionTrack].self, from: data), tracks != captionTracks { captionTracks = tracks }
+        if !light || captionsStale { refreshCaptionTracks() }
         let nextSelection = Set(layers.filter(\.selected).map(\.id))
         if nextSelection != selection { selection = nextSelection }
 
@@ -2629,6 +2693,48 @@ final class AureaModel: ObservableObject {
         refreshSelectedLayer()
     }
 
+    /// 1.1.4: quando rodou o último `refreshModel` completo (fora do modo leve do gesto).
+    private var lastFullModelRefresh: TimeInterval = 0
+    private static let gestureFullRefreshInterval: TimeInterval = 1
+    /// Comando de legenda no meio de um gesto (borda do bloco na timeline): relê a faixa.
+    private var captionsStale = true
+    /// O JSON das faixas já lido; igual = nada a decodificar de novo.
+    private var captionTracksRaw: String?
+    private var captionTracksGeneration = 0
+    /// JSON de legendas até este tamanho é decodificado na hora; maior, fora da main.
+    private static let captionDecodeInlineBytes = 16 * 1024
+    private let captionDecodeQueue = DispatchQueue(label: "com.aurea.captions.decode", qos: .userInitiated)
+
+    /// Um comando mudou as legendas: relê a faixa mesmo dentro de um gesto (par do Android).
+    func captionsChanged() {
+        captionsStale = true
+        refreshModel(force: true)
+    }
+
+    /// 1.1.4: o JSON traz todos os blocos e todas as palavras; decodificar a cada
+    /// revisão na main travava o arrasto em projeto legendado. Mesmo texto = nada
+    /// a fazer; texto grande vai para fora da main e só a leitura mais nova vale.
+    private func refreshCaptionTracks() {
+        captionsStale = false
+        let raw = engine.captionTracks()
+        if raw == captionTracksRaw { return }
+        captionTracksRaw = raw
+        captionTracksGeneration &+= 1
+        let generation = captionTracksGeneration
+        guard let data = raw.data(using: .utf8) else { return }
+        if data.count < Self.captionDecodeInlineBytes {
+            if let tracks = try? JSONDecoder().decode([NativeCaptionTrack].self, from: data), tracks != captionTracks { captionTracks = tracks }
+            return
+        }
+        captionDecodeQueue.async { [weak self] in
+            guard let tracks = try? JSONDecoder().decode([NativeCaptionTrack].self, from: data) else { return }
+            DispatchQueue.main.async {
+                guard let self, generation == self.captionTracksGeneration else { return }
+                if tracks != self.captionTracks { self.captionTracks = tracks }
+            }
+        }
+    }
+
     /// O que depende da camada escolhida: efeitos, parâmetros e o inspetor.
     @Published private var inlineKeys: [KeyframeItem] = []
     func keysForLayer(_ layer: Int64) -> [KeyframeItem]? {
@@ -2649,6 +2755,23 @@ final class AureaModel: ObservableObject {
         if fresh != inlineKeys { inlineKeys = fresh }
     }
 
+    /// 1.1.4 (par do Android `selectionDetails`): o detalhe das OUTRAS camadas
+    /// escolhidas, para o contorno do lote no palco. O palco lia uma por uma a cada
+    /// desenho, no lock do modelo que o render segura. Não publica: muda junto com
+    /// o `detail`/`layers`, que já redesenham o palco.
+    private(set) var selectionDetails: [Int64: [String: Any]] = [:]
+    private func refreshSelectionDetails(primary: Int64?) {
+        guard selection.count > 1 else {
+            if !selectionDetails.isEmpty { selectionDetails = [:] }
+            return
+        }
+        var next: [Int64: [String: Any]] = [:]
+        for id in selection where id != primary {
+            if let d = engine.layerDetail(id) { next[id] = d }
+        }
+        selectionDetails = next
+    }
+
     func refreshSelectedLayer(refreshEffectStack: Bool = true) {
         refreshInlineKeys()
         guard !preRenderPreparing, !preExportPreparing else { return }
@@ -2658,6 +2781,7 @@ final class AureaModel: ObservableObject {
             if !shapeFill.isEmpty { shapeFill = [] }
             if !effectParams.isEmpty { effectParams = [] }
             if !detail.isEmpty { detail = [:] }
+            if !selectionDetails.isEmpty { selectionDetails = [:] }
             if !cameraLens.isEmpty { cameraLens = [] }
             return
         }
@@ -2679,6 +2803,7 @@ final class AureaModel: ObservableObject {
         }
         let nextDetail = engine.layerDetail(layerId) ?? [:]
         if !NSDictionary(dictionary: nextDetail).isEqual(to: detail) { detail = nextDetail }
+        refreshSelectionDetails(primary: layerId)
         let nextLens: [Float] = selectedLayer?.kind == 8 ? engine.cameraLens(layerId).map(\.floatValue) : []
         if nextLens != cameraLens { cameraLens = nextLens }
         refreshShapeFill(layerId)   // Omega aparência
@@ -2772,6 +2897,13 @@ final class AureaModel: ObservableObject {
         guard editingSelection.count == 1, primarySelection == layer,
               let editor = timelineEffectEditor, editor.layer == layer else { return false }
         return property == 30 ? editor.remap : editor.effect == effectId
+    }
+
+    func canSelectAdjustmentKeySummary(_ layer: Int64) -> Bool {
+        guard timelineEffectEditor == nil, !timelineLayerSelectMode,
+              editingSelection.count == 1, primarySelection == layer,
+              let selectedLayer else { return false }
+        return selectedLayer.opensAdjustmentEffects && !selectedLayer.locked
     }
 
     struct EffectFocusRequest {
@@ -2983,6 +3115,8 @@ final class AureaModel: ObservableObject {
         }
         return layers.first { $0.id == id }
     }
+
+    var selectedEffectCatalogKind: UInt32 { selectedLayer?.effectCatalogKind ?? 0 }
 
     // =========================================================================
     // Comandos — a UI inteira passa por aqui
@@ -3454,6 +3588,10 @@ final class AureaModel: ObservableObject {
         refreshSelectedLayer()
     }
 
+    func selectTimelineLayer(_ layerId: Int64) {
+        select(layerId: layerId)
+    }
+
     func clearSelection() {
         if groupInnerSelection != nil { groupInnerSelection = nil }
         timelineOnlySelection = []
@@ -3671,6 +3809,7 @@ final class AureaModel: ObservableObject {
         if !searchQuery.isEmpty {
             found = found.filter { $0.name.localizedCaseInsensitiveContains(searchQuery) }
         }
+        hasScannedProjectList = true
         projects = found
     }
 
@@ -3700,6 +3839,7 @@ final class AureaModel: ObservableObject {
             return false
         }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty && !hasScannedProjectList { refreshProjectList() }
         let name = trimmed.isEmpty ? AureaText.t("project_new", projects.count + 1) : trimmed
         let created: Bool
         if let bg = background, bg.count >= 3 {
@@ -3905,20 +4045,23 @@ final class AureaModel: ObservableObject {
     /// Conta-gotas (0.4.5, par do `captureEyedropperBitmap` do Android): o quadro da prévia
     /// com o efeito `skipEffect` da camada `skipLayer` desligado SÓ nesta captura (o verde
     /// antes do Chroma Key). Sem efeito pedido (0 / −1) = a prévia comum. Sem desfazer.
-    func captureEyedropperFrame(_ maxDimension: UInt32, skipLayer: Int64, skipEffect: Int32) async -> (data: Data, width: UInt32, height: UInt32)? {
+    func captureEyedropperFrame(_ maxDimension: UInt32, skipLayer: Int64, skipEffect: Int32) async -> PreviewShot? {
         guard started, !Task.isCancelled else { return nil }
         let native = engine, project = projectContentGeneration, sourceURL = projectURL
-        let frame: (data: Data, width: UInt32, height: UInt32)? = await withCheckedContinuation { continuation in
+        let shot: PreviewShot? = await withCheckedContinuation { continuation in
             mediaQueue.async {
                 var width: UInt32 = 0, height: UInt32 = 0
                 let data = native.captureEyedropperFrame(maxDimension, skipLayer: skipLayer, skipEffect: skipEffect,
                                                          outWidth: &width, outHeight: &height)
-                guard let data, width > 0, height > 0 else { continuation.resume(returning: nil); return }
-                continuation.resume(returning: (data, width, height))
+                guard let data, let image = UIImage.fromRGBA(data, width: Int(width), height: Int(height)) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: PreviewShot(image: image, rgba: data, width: Int(width), height: Int(height)))
             }
         }
         guard started, !Task.isCancelled, projectContentGeneration == project, projectURL == sourceURL else { return nil }
-        return frame
+        return shot
     }
 
     /// 0.5.3 (P0-10 / R-31): o nome de arquivo seguro em Documents — barra,
@@ -4305,8 +4448,6 @@ final class AureaModel: ObservableObject {
         guard !importingMedia else { return }
         // Modelo 3D: o fluxo com orçamento de memória ("Otimizar modelo").
         if kind == .model { importModelFiles(urls: [url]); return }
-        let performanceStart = ProcessInfo.processInfo.systemUptime
-        IPhonePerformanceTest.shared.event("import_start", values: ["kind": String(describing: kind)])
         operationMessage = AureaText.t("ios_importing_media")
         importingMedia = true
         if status.playing != 0 { engine.run { $0.pause() }; status.playing = 0 }
@@ -4340,7 +4481,6 @@ final class AureaModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.importingMedia = false
-                IPhonePerformanceTest.shared.event("import_end", values: ["kind": String(describing: kind), "milliseconds": (ProcessInfo.processInfo.systemUptime - performanceStart) * 1000, "success": importFailure.isEmpty])
                 if !importFailure.isEmpty { self.toast = importFailure; return }
                 if kind == .hdri { self.toast = AureaText.t("eng_environment_imported") }
                 else { self.engine.selectLayers([NSNumber(value: importedId)]); self.selection = [importedId] }
@@ -4766,10 +4906,8 @@ final class AureaModel: ObservableObject {
             }
         }
     }
-    @Published var cameraSelection: CGRect? = nil
-    var cameraSelectionFrame: Int64 = -1
     @Published var cameraMultiSelect = false
-    @Published var cameraTargetMode = true
+    @Published var cameraTargetMode = false
     @Published var cameraTarget: [Float] = []
     @Published var cameraGoodPointsOnly = true
     @Published var cameraPointSize: Double = 3
@@ -4786,7 +4924,7 @@ final class AureaModel: ObservableObject {
             hypot(p[$0] - Float(point.x), p[$0+1] - Float(point.y)) < hypot(p[$1] - Float(point.x), p[$1+1] - Float(point.y))
         }.prefix(3).map { NSNumber(value: p[$0+3]) }
         cameraSelectedCount = engine.selectCameraTrackPoints(nearby, operation: 0)
-        cameraSelection = nil; refreshCameraTrackPoints()
+        refreshCameraTrackPoints()
     }
     func calibrateCamera(_ operation: UInt32, distance: Float = 100) {
         guard engine.calibrateCameraScene(operation, distance: distance) else { toast = AureaText.t("ios_camera_calibrate_invalid"); return }
@@ -4797,7 +4935,7 @@ final class AureaModel: ObservableObject {
         refreshModel(force: true); toast = AureaText.t("ios_camera_model_placed")
     }
     func selectCameraPoint(_ location: CGPoint, radius: CGFloat) {
-        engine.pause()
+        if status.playing != 0 { pause() }
         var best: Int? = nil
         var distance = Float(radius * radius)
         for i in stride(from: 0, to: cameraFeatures.count - cameraFeatures.count % 6, by: 6) {
@@ -4812,18 +4950,13 @@ final class AureaModel: ObservableObject {
         } else if !cameraMultiSelect {
             cameraSelectedCount = engine.selectCameraTrackPoints([], operation: 0)
         }
-        cameraSelection = nil
         refreshCameraTrackPoints()
     }
-    func finishCameraSelectionBox() {
-        guard let box = cameraSelection else { return }
-        var ids: [NSNumber] = []
-        for i in stride(from: 0, to: cameraFeatures.count - cameraFeatures.count % 6, by: 6) {
-            if cameraFeatures[i+2] <= 0 || (cameraGoodPointsOnly && cameraFeatures[i+2] < 0.4) { continue }
-            if box.contains(CGPoint(x: CGFloat(cameraFeatures[i]), y: CGFloat(cameraFeatures[i+1]))) { ids.append(NSNumber(value: cameraFeatures[i+3])) }
-        }
-        cameraSelectedCount = engine.selectCameraTrackPoints(ids, operation: cameraMultiSelect ? 1 : 0)
-        cameraSelection = nil
+    func selectCameraPolygon(_ points: [CGPoint], frame: Int64) {
+        guard points.count >= 3, frame == status.playhead else { return }
+        let xy = points.flatMap { [NSNumber(value: Float($0.x)), NSNumber(value: Float($0.y))] }
+        cameraSelectedCount = engine.selectCameraTrackPolygon(frame, points: xy,
+            operation: cameraMultiSelect ? 1 : 0, onlyGood: cameraGoodPointsOnly)
         refreshCameraTrackPoints()
     }
     func createTrackedObject(_ kind: UInt32) {
@@ -4834,13 +4967,7 @@ final class AureaModel: ObservableObject {
         refreshCameraTrackPoints()
     }
 
-    func applySelectedCameraTracking() -> String {
-        if let rect = cameraSelection {
-            return engine.applyCameraSelection(atFrame: cameraSelectionFrame, x0: Float(rect.minX), y0: Float(rect.minY), x1: Float(rect.maxX), y1: Float(rect.maxY))
-        }
-        return engine.applyCameraTracking()
-    }
-
+    @Published var motionPanelTool = 0
     @Published var motionTool: UInt32 = 0
     @Published var motionModel: UInt32 = 0
     @Published var motionBackward = false
@@ -4848,7 +4975,7 @@ final class AureaModel: ObservableObject {
     @Published var motionSearch: Float = 48
     @Published var motionConfidence: Float = 0.65
     @Published var motionValidateBack = false
-    @Published var motionTrailVisible = true
+    @Published var motionTrailVisible = false
     @Published private(set) var landmarkProgress: Float?
     private var landmarkTask: Task<Void, Never>?
 
@@ -4960,7 +5087,8 @@ final class AureaModel: ObservableObject {
         motionPicked -= 1
     }
     func pickedMotionPoints() -> [CGPoint] {
-        guard pointPick != nil, motionPicked > 0, let layer = motionSource else { return [] }
+        let running = (motionStatus["state"] as? NSNumber)?.intValue == 1
+        guard pointPick != nil || running, motionPicked > 0, let layer = motionSource, layer == primarySelection else { return [] }
         let a = engine.maskData(layer).prefix(6).map { CGFloat($0.doubleValue) }
         guard a.count == 6 else { return [] }
         return stride(from: 0, to: motionSeeds.count, by: 2).map { i in
@@ -5083,7 +5211,8 @@ final class AureaModel: ObservableObject {
         engine.run { $0.endUndoGroup() }
         guard id >= 0 else { toast = AureaText.t("msg_nao_foi_possivel_criar_a_camada_2", -id); return }
         showAddLayer = false
-        syncAfterEdit(); select(layerId: id, additive: false)
+        syncAfterEdit(); selectTimelineLayer(id)
+        openPanel(.effects)
         toast = AureaText.t("msg_camada_de_ajuste_adicione_efeitos_nela")
     }
 
@@ -5530,7 +5659,7 @@ final class AureaModel: ObservableObject {
         importingMedia = message != nil
         if let message { operationMessage = message }
     }
-    func afterPluginInstall() {
+    func reloadPluginCatalog() {
         refreshPlugins()
         effectCatalog = []
         refreshModel(force: true)
@@ -6029,24 +6158,46 @@ final class AureaModel: ObservableObject {
         updateSceneView()
     }
     func exitSceneEditor() {
+        if sculpt?.camera == true {
+            sculptDone(applyPendingAdjustment: true)
+            if panel == .motionSculpt { panel = .none }
+        }
         sceneEditor = false
         sceneCameraView = false
         engine.resetScenePan()
         updateSceneView()
     }
-    func updateSceneView() {
-        // Os mesmos limites do motor: a vista nunca "vira" nem atravessa o centro.
-        sceneYaw = Float(remainder(Double(sceneYaw), 360))
-        scenePitch = min(80, max(-80, scenePitch))
-        sceneDistance = min(10, max(0.25, sceneDistance))
+    private func updateSceneView() {
         engine.setSceneEditor(sceneEditor, yaw: sceneYaw, pitch: scenePitch, distance: sceneDistance)
         refreshSelectedLayer()
     }
 
     func setSceneView(yaw: Float, pitch: Float, distance: Float) {
-        sceneYaw = yaw; scenePitch = pitch; sceneDistance = distance
-        sceneCameraView = false     // orbitar sai da vista da câmera, como no Blender
-        updateSceneView()
+        setSceneOrientation(yaw: Float(remainder(Double(yaw), 360)), pitch: min(80, max(-80, pitch)),
+                            distance: min(10, max(0.25, distance)))
+        refreshSceneViewportOverlays()
+    }
+
+    private func setSceneOrientation(yaw: Float, pitch: Float, distance: Float) {
+        guard sceneCameraView || yaw != sceneYaw || pitch != scenePitch || distance != sceneDistance else { return }
+        if sceneYaw != yaw { sceneYaw = yaw }
+        if scenePitch != pitch { scenePitch = pitch }
+        if sceneDistance != distance { sceneDistance = distance }
+        if sceneCameraView { sceneCameraView = false }
+        engine.setSceneEditor(sceneEditor, yaw: yaw, pitch: pitch, distance: distance)
+    }
+
+    private func refreshSceneViewportOverlays() {
+        // O palco consulta grade e gizmos diretamente no motor. Só a geometria
+        // projetada do rig é guardada no modelo e precisa ser atualizada aqui.
+        guard let id = primarySelection else { return }
+        let posing = rigPoseActive
+        if posing {
+            let bones = engine.modelBones(id).map(\.floatValue)
+            if bones != poseBones { poseBones = bones }
+            refreshPoseGizmo(id)
+        }
+        if posing || rigFixActive { refreshHumanoid(id) }
     }
 
     // MARK: Cena 3D: ferramentas e vista (par do EditorStore.kt)
@@ -6054,7 +6205,7 @@ final class AureaModel: ObservableObject {
     @Published private(set) var sceneSelectOnly = false
     /// Mãozinha: sem gizmo; 1 dedo leva a vista em vez de orbitar.
     @Published private(set) var sceneHand = false
-    /// O chão e os eixos redesenham quando a mãozinha leva a vista.
+    /// O chão e os eixos redesenham quando a vista é deslocada.
     @Published private(set) var scenePanTick = 0
     /// Olhando pela câmera ativa (a do export) em vez da vista de navegação.
     @Published private(set) var sceneCameraView = false
@@ -6077,6 +6228,7 @@ final class AureaModel: ObservableObject {
         poseIk = tool == Self.poseToolIk
     }
     func toggleSceneCameraView() {
+        guard sculpt?.camera != true else { return }
         sceneCameraView.toggle()
         engine.setSceneEditor(sceneEditor && !sceneCameraView, yaw: sceneYaw, pitch: scenePitch, distance: sceneDistance)
         refreshSelectedLayer()
@@ -6102,12 +6254,18 @@ final class AureaModel: ObservableObject {
         scenePanTick &+= 1
         setSceneView(yaw: -30, pitch: 20, distance: 3)
     }
-    /// Mãozinha: leva a vista para os lados, para cima e para baixo (pixels da composição).
-    func panSceneView(dx: Float, dy: Float) {
-        if sceneCameraView { setSceneView(yaw: sceneYaw, pitch: scenePitch, distance: sceneDistance) }
-        engine.panSceneView(dx: dx, dy: dy)
-        scenePanTick &+= 1
-        refreshSelectedLayer()
+    /// Leva a vista com o centro dos dedos (pixels da composição) e ajusta a distância.
+    func navigateSceneViewport(dx: Float, dy: Float, zoomFactor: Float) {
+        guard sceneEditor, dx.isFinite, dy.isFinite, zoomFactor.isFinite, zoomFactor > 0 else { return }
+        let distance = min(10, max(0.25, sceneDistance * zoomFactor))
+        let panned = dx != 0 || dy != 0
+        guard panned || distance != sceneDistance else { return }
+        setSceneOrientation(yaw: sceneYaw, pitch: scenePitch, distance: distance)
+        if panned {
+            engine.panSceneView(dx: dx, dy: dy)
+            scenePanTick &+= 1
+        }
+        refreshSceneViewportOverlays()
     }
 
     // MARK: 0.4.6 — vistas do palco como no After Effects (só a prévia)
@@ -6172,42 +6330,9 @@ final class AureaModel: ObservableObject {
         return id != 0 ? Int64(id) : nil
     }
 
-    private struct SceneDragSnapshot {
-        let layer: Int64
-        let composition: UInt64
-        let project: UUID
-        let frame: Int64
-        let basis: [NSNumber]
-        var dx: Float = 0
-        var dy: Float = 0
-        var previous: [Float]
-    }
-    private var sceneDragSnapshot: SceneDragSnapshot?
     private var transformGestureDepth = 0
     /// Um gesto (arrasto de régua, palco) está com o passo de desfazer aberto.
     var gestureOpen: Bool { transformGestureDepth > 0 }
-
-    /// Incremental composition-pixel deltas, projected by the shared gesture
-    /// basis captured once. Queued commands must not become the next base.
-    func sceneDragObject(dx: Float, dy: Float) {
-        guard let id = primarySelection, dx.isFinite, dy.isFinite else { return }
-        let compositionID = (composition[AureaCompositionId] as? NSNumber)?.uint64Value ?? 0
-        if transformGestureDepth == 0 || sceneDragSnapshot?.layer != id ||
-            sceneDragSnapshot?.composition != compositionID || sceneDragSnapshot?.project != projectGeneration ||
-            sceneDragSnapshot?.frame != status.playhead {
-            let basis = engine.previewGestureBasis(id)
-            guard basis.count == 13 else { sceneDragSnapshot = nil; return }
-            sceneDragSnapshot = SceneDragSnapshot(layer: id, composition: compositionID, project: projectGeneration,
-                frame: status.playhead, basis: basis, previous: basis.prefix(3).map(\.floatValue))
-        }
-        guard var snapshot = sceneDragSnapshot else { return }
-        snapshot.dx += dx; snapshot.dy += dy
-        guard snapshot.dx.isFinite, snapshot.dy.isFinite else { return }
-        let next = engine.previewGestureValue(snapshot.basis, dx: snapshot.dx, dy: snapshot.dy, rotate: false).map(\.floatValue)
-        applyGizmoComponents(id, base: 0, previous: snapshot.previous, next: next)
-        snapshot.previous = next
-        sceneDragSnapshot = snapshot
-    }
 
     /// Posição vinda do gizmo/arrasto 3D: com Auto-Key, trilha animada grava
     /// keyframe no cabeçote (na cena 3D também); trilha parada é deslocada.
@@ -6274,6 +6399,15 @@ final class AureaModel: ObservableObject {
     }
 
     // --- Lente da câmera 3D ---------------------------------------------------
+    func setCameraObjectTarget(_ camera: Int64, target: Int64) {
+        guard engine.cameraTarget(camera) != target else { return }
+        guard engine.setCameraTarget(camera, target: target) else {
+            toast = AureaText.t("camera_target_error")
+            return
+        }
+        syncAfterEdit()
+    }
+
     /// Índices de LayerSetCameraParam (ver Command.hpp): 0 mm, 1 DOF, 2 foco, 3 f/, 4 desfoque ×.
     static let cameraLensFocal: UInt32 = 0
     static let cameraLensDof: UInt32 = 1
@@ -6743,12 +6877,14 @@ final class AureaModel: ObservableObject {
                         "\(Self.exportDiagnosticStage(self.engine.exportDiagnostics())) motor=\"\(message)\"",
                         context: self.exportReportContext())
                     self.exportMessage = code == 0 ? AureaText.t("ios_export_could_not_start")
+                        : code == 2 ? AureaText.t("export_project_limit")
                         : code == 6 && self.plannedExportSeconds(options) > Self.exportMaxSeconds
                         ? AureaText.t("exp_too_long_3h")
                         : Self.exportAfterLadder(AureaEngineText.sentence(message, code: code), attempt: usedSafeMode,
                                                  progress: finalProgress)
                 } else {
-                    self.exportMessage = finalImageCode == 6 && self.plannedExportSeconds(options) > Self.exportMaxSeconds
+                    self.exportMessage = finalImageCode == 2 ? AureaText.t("export_project_limit")
+                        : finalImageCode == 6 && self.plannedExportSeconds(options) > Self.exportMaxSeconds
                         ? AureaText.t("exp_too_long_3h")
                         : finalImageCode == 6 && options.kind != .frame
                         ? AureaText.t("exp2_too_long") : AureaEngineText.sentence(nil, code: Int(finalImageCode))
@@ -7176,6 +7312,11 @@ final class AureaModel: ObservableObject {
         let timer = Timer(timeInterval: 0.35, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.started, self.exporting, !self.exportPreparing else { return }
+                @MainActor func reportFailure(_ summary: String) {
+                    let stage = Self.exportDiagnosticStage(self.engine.exportDiagnostics())
+                    ProblemReport.noteExport("iOS \(UIDevice.current.systemVersion): \(summary) \(stage)",
+                        context: self.exportReportContext())
+                }
                 self.exportProgress = self.engine.exportProgress()
                 // 1.0.8: a cada ~2 s, quadro e memória na etapa do relatório de fechamento.
                 self.exportBreadcrumbTick += 1
@@ -7211,6 +7352,8 @@ final class AureaModel: ObservableObject {
                         // 0.5.3 (diagnóstico local): o degrau que travou sem concluir.
                         if !self.exportCancelled {
                             self.exportReportLog.attempt(level: self.exportSafeMode, code: 25, failure: 0, stalled: true)
+                            let total = (self.exportProgress["framesTotal"] as? NSNumber)?.intValue ?? 0
+                            reportFailure("vigia sem conclusao quadro=\(done)/\(total) seguranca=\(self.exportSafeMode) formato=\(self.exportedKind)")
                         }
                         if self.exportedKind == .video, !self.exportCancelled,
                            let url = self.pendingExportURL, let options = self.pendingExportOptions, options.hyperJob == nil {
@@ -7218,7 +7361,6 @@ final class AureaModel: ObservableObject {
                                                               tooLong: false, options: options)
                             if next != 0 {
                                 self.exportStalled = false
-                                try? FileManager.default.removeItem(at: url)
                                 self.prepareExport(url, options: options, safeMode: next & 0xFF)
                                 return
                             }
@@ -7242,17 +7384,19 @@ final class AureaModel: ObservableObject {
                     // Pausado pela ida ao segundo plano (a suspensão parou o
                     // motor): não é falha — o export continua ao voltar.
                     if result == 25, self.exportPausedForBackground { self.resumePausedExport(); return }
+                    let cancelledByWatchdog = result == 25 && self.exportWatch.cancelled && !self.exportCancelled
+                    self.exportStalled = cancelledByWatchdog
                     // 0.5.3 (diagnóstico local): o degrau que falhou no meio, com
                     // código e motivo, antes de a escada decidir o próximo.
                     if result != 0, !self.exportCancelled {
                         self.exportReportLog.attempt(level: self.exportSafeMode, code: Int32(result),
                             failure: (self.exportProgress[AureaExportFailure] as? NSNumber)?.uint32Value ?? 0,
-                            stalled: self.exportWatch.cancelled)
+                            stalled: cancelledByWatchdog)
                     }
                     // O motor guardou um checkpoint desta tentativa (o encoder
                     // caiu no meio): a MESMA tentativa continua de lá, sem descer
                     // a escada. O motor limita as repetições e exige progresso.
-                    if result != 0, self.exportedKind == .video, !self.exportCancelled, !self.exportWatch.cancelled,
+                    if result != 0, self.exportedKind == .video, !self.exportCancelled, !cancelledByWatchdog,
                        progressFlags & Self.exportFlagResumable != 0,
                        let url = self.pendingExportURL, let options = self.pendingExportOptions {
                         NSLog("AureaExport: export stopped with a checkpoint (code %ld); continuing attempt %u", result, self.exportSafeMode)
@@ -7268,7 +7412,7 @@ final class AureaModel: ObservableObject {
                        let url = self.pendingExportURL, let options = self.pendingExportOptions, options.hyperJob == nil {
                         let failure = (self.exportProgress[AureaExportFailure] as? NSNumber)?.uint32Value ?? 0
                         let next = Self.nextExportAttempt(self.exportSafeMode, code: Int32(result), failure: failure,
-                                                          stalled: self.exportWatch.cancelled, tooLong: false, options: options)
+                                                          stalled: cancelledByWatchdog, tooLong: false, options: options)
                         if next != 0 {
                             self.exportStalled = false
                             try? FileManager.default.removeItem(at: url)
@@ -7308,10 +7452,9 @@ final class AureaModel: ObservableObject {
                             // 0.5.2: a mesma linha do Android (Exporter: "falhou"), que vai junto
                             // do próximo "Relatar um problema"; antes nada no iOS a gravava.
                             if result != 25 || self.exportStalled {
-                                ProblemReport.noteExport("iOS \(UIDevice.current.systemVersion): falhou: motivo=\(failure) codigo=\(result) " +
+                                reportFailure("falhou: motivo=\(failure) codigo=\(result) " +
                                     "quadro=\(done)/\(total) seguranca=\(self.exportSafeMode) travou=\(self.exportStalled) " +
-                                    "formato=\(self.exportedKind) \(Self.exportDiagnosticStage(self.engine.exportDiagnostics())) motor=\"\(message)\"",
-                                    context: self.exportReportContext())
+                                    "formato=\(self.exportedKind) motor=\"\(message)\"")
                             }
                             // O motivo (código estável do motor) vira texto do
                             // catálogo; a frase crua do motor (português) não
@@ -8467,7 +8610,9 @@ final class AureaModel: ObservableObject {
     /// Grupos (ids da composição aberta) com o conteúdo à vista na timeline.
     @Published private(set) var timelineInlineGroups: Set<Int64> = []
     /// As linhas de dentro de cada grupo aberto, relidas a cada revisão do modelo.
-    @Published private(set) var groupInnerRows: [Int64: [GroupInnerRow]] = [:]
+    @Published private(set) var groupInnerRows: [Int64: [GroupInnerRow]] = [:] {
+        didSet { timelineRowsRevision &+= 1 }
+    }
     private var inlineCreatedAfter: (group: Int64, before: Set<Int64>)?
     /// A camada de dentro escolhida na timeline. nil = nenhuma.
     @Published private(set) var groupInnerSelection: GroupInnerKey? {
@@ -8592,14 +8737,12 @@ final class AureaModel: ObservableObject {
     /// começo e feche no fim; tudo que for enviado no meio desfaz junto.
     func beginGesture(_ label: String) {
         if toastAction != nil { toastAction = nil }
-        if transformGestureDepth == 0 { sceneDragSnapshot = nil }
         transformGestureDepth += 1
         engine.run { $0.beginUndoGroup() }
     }
 
     func endGesture() {
         transformGestureDepth = max(0, transformGestureDepth - 1)
-        if transformGestureDepth == 0 { sceneDragSnapshot = nil }
         engine.run { $0.endUndoGroup() }
         refreshModel(force: true)
     }
@@ -8802,14 +8945,35 @@ extension UIImage {
 // Ações da seleção de keyframes da timeline (as mesmas do EditorStore.kt)
 // =============================================================================
 extension AureaModel {
-    func editableTimelineKeys(_ selection: TimelineKeySelection) -> TimelineKeySelection {
+    func canEditTimelineSelection(_ selection: TimelineKeySelection) -> Bool {
+        selection.keys.allSatisfy { canEditTimelineKeyframe(selection.layer, property: $0.property, effectId: $0.effect) } &&
+            selection.others.allSatisfy { layer, refs in
+                refs.allSatisfy { canEditTimelineKeyframe(layer, property: $0.property, effectId: $0.effect) }
+            }
+    }
+
+    func editableTimelineKeys(_ selection: TimelineKeySelection, includingAdjustmentSummary: Bool = false) -> TimelineKeySelection {
         var next = selection
-        next.keys = selection.keys.filter { canEditTimelineKeyframe(selection.layer, property: $0.property, effectId: $0.effect) }
+        if !includingAdjustmentSummary || !canSelectAdjustmentKeySummary(selection.layer) {
+            next.keys = selection.keys.filter { canEditTimelineKeyframe(selection.layer, property: $0.property, effectId: $0.effect) }
+        }
         for (layer, refs) in selection.others {
             let keys = refs.filter { canEditTimelineKeyframe(layer, property: $0.property, effectId: $0.effect) }
             next.others[layer] = keys.isEmpty ? nil : keys
         }
         return next
+    }
+
+    /// Os losangos da camada de ajuste representam todos os keyframes no
+    /// instante. A seleção do resumo não abre um efeito nem suas curvas.
+    func selectAdjustmentSummaryKeys(_ layer: Int64, _ keys: [KeyframeItem]) {
+        guard canSelectAdjustmentKeySummary(layer) else { return }
+        let empty = TimelineKeySelection(layer: layer)
+        if timelineKeySelectMode, let selected = timelineKeySelection, selected.layer == layer {
+            timelineKeySelection = selected.toggledGroup(keys)
+        } else {
+            timelineKeySelection = empty.toggledGroup(keys)
+        }
     }
 
     func clearTimelineKeySelection() {
@@ -8881,15 +9045,16 @@ extension AureaModel {
         // As outras camadas já escolhidas continuam na seleção.
         var next = TimelineKeySelection.all(layer, keys, focus: timelineFocus)
         if let current = timelineKeySelection, current.layer == layer { next.others = current.others }
-        timelineKeySelection = editableTimelineKeys(next)
+        timelineKeySelection = editableTimelineKeys(next, includingAdjustmentSummary: timelineFocus == nil)
     }
 
     /// Move a seleção inteira (atômico no motor: recusa colisão com keyframe
     /// não escolhido). Só atualiza as referências se o motor aceitou.
     @discardableResult
-    func shiftTimelineKeys(_ delta: Int32) -> Bool {
+    func shiftTimelineKeys(_ delta: Int32, movingAdjustmentSummary: Bool = false) -> Bool {
         guard let selection = timelineKeySelection, delta != 0 else { return false }
-        let sel = editableTimelineKeys(selection)
+        if movingAdjustmentSummary && (!canSelectAdjustmentKeySummary(selection.layer) || selection.keys.count < 2) { return false }
+        let sel = editableTimelineKeys(selection, includingAdjustmentSummary: movingAdjustmentSummary)
         guard !sel.isEmpty else { return false }
         // Várias camadas: cada uma é atômica no motor; se uma recusa (colisão),
         // as que já andaram voltam — tudo ou nada, no mesmo passo de desfazer.
@@ -9380,7 +9545,8 @@ extension AureaModel {
     func setRigPose(_ on: Bool) {
         rigPoseMode = on && !poseBones.isEmpty
         if !rigPoseMode { poseBone = -1; skeletonPanel = false }
-        refreshPoseGizmo(primarySelection)
+        if rigPoseActive { refreshSceneViewportOverlays() }
+        else { refreshPoseGizmo(primarySelection) }
     }
     func choosePoseBone(_ node: Int32) {
         poseBone = node
@@ -9648,7 +9814,10 @@ extension AureaModel {
     var rigFixActive: Bool { sceneEditor && rigFixMode && selection.count == 1 && !humanoidJoints.isEmpty }
     /// Liga "Corrigir esqueleto" (sai do modo de pose).
     func setRigFix(_ on: Bool) {
-        if on && !sceneEditor { enterSceneEditor() }
+        if on {
+            if sceneEditor { refreshHumanoid(primarySelection) }
+            else { enterSceneEditor() }
+        }
         rigFixMode = on && !humanoidJoints.isEmpty
         if rigFixMode { setRigPose(false) }
     }
@@ -9777,6 +9946,45 @@ extension AureaModel {
     }
 
     /// `material`: 0.3.6 textura do MATERIAL do objeto 3D (Engine::set_material_texture_image).
+    func applyShapePbr(_ id: Int64, files: [Int: URL], removed: Set<Int>, options: [Float],
+                       finished: @escaping (Int32) -> Void) {
+        guard !importingMedia, primarySelection == id else { finished(32); return }
+        importingMedia = true
+        operationMessage = AureaText.t("pbr_applying")
+        let operation = beginProjectOperation()
+        let project = projectGeneration
+        let engine = self.engine
+        mediaQueue.async { [weak self] in
+            var updates = Dictionary(uniqueKeysWithValues: removed.map { (NSNumber(value: $0), "") })
+            var created: [String] = []
+            var result: Int32 = 0
+            for (slot, url) in files {
+                let scoped = url.startAccessingSecurityScopedResource()
+                let path = saveShape3DImage(url, lossless: true)?.path
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                guard let path else { result = 14; break }
+                created.append(path)
+                updates[NSNumber(value: slot)] = path
+            }
+            if result == 0 {
+                result = engine.setShapePbr(id, updates: updates, options: options.map { NSNumber(value: $0) })
+            }
+            if result != 0 {
+                for path in created { try? FileManager.default.removeItem(atPath: path) }
+            }
+            let code = result
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.endProjectOperation(operation)
+                self.importingMedia = false
+                guard self.projectGeneration == project else { return }
+                Shape3DState.shared.revision += 1
+                self.refreshModel(force: true)
+                finished(code)
+            }
+        }
+    }
+
     func setShapePartImage(_ id: Int64, part: Int, url: URL, textTexture: Bool = false, effect: UInt32? = nil,
                            material: UInt32? = nil) {
         guard !importingMedia else { toast = AureaText.t("ios_importing_media"); return }
@@ -9810,16 +10018,17 @@ extension AureaModel {
 }
 
 /// A imagem do aparelho reduzida a 2048 px em `formas3d/`: o projeto guarda o caminho.
-fileprivate func saveShape3DImage(_ url: URL) -> (path: String, opaque: Bool)? {
+fileprivate func saveShape3DImage(_ url: URL, lossless: Bool = false) -> (path: String, opaque: Bool)? {
     autoreleasepool {
         // ImageIO decodes directly at the requested size; Data + UIImage
         // decoded the full camera image before creating its 2048px copy.
         guard let image = decodeHomeThumbnail(path: url.path, maxPx: 2048) else { return nil }
         let info = image.cgImage?.alphaInfo ?? CGImageAlphaInfo.none
         let alpha = info != CGImageAlphaInfo.none && info != .noneSkipFirst && info != .noneSkipLast
-        let bytes = alpha ? image.pngData() : image.jpegData(compressionQuality: 0.92)
+        let png = lossless || alpha
+        let bytes = png ? image.pngData() : image.jpegData(compressionQuality: 0.92)
         let dir = AureaPaths.documents.appendingPathComponent("formas3d", isDirectory: true)
-        let file = dir.appendingPathComponent(UUID().uuidString + (alpha ? ".png" : ".jpg"))
+        let file = dir.appendingPathComponent(UUID().uuidString + (png ? ".png" : ".jpg"))
         guard let bytes, (try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
               (try? bytes.write(to: file)) != nil else { return nil }
         return (file.path, !alpha)

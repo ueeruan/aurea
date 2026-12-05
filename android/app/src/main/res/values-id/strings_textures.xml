@@ -9,14 +9,14 @@
     <string name="tex_preset_marble">Marmer</string>
     <string name="tex_preset_stone">Batu</string>
     <string name="tex_preset_concrete">Beton</string>
-    <string name="tex_preset_glitter">Glitter</string>
+    <string name="tex_preset_glitter">Serbuk kilau</string>
     <string name="tex_preset_holo">Holografik</string>
     <string name="tex_preset_neon">Neon</string>
     <string name="tex_preset_fire">Api</string>
     <string name="tex_preset_water">Air</string>
     <string name="tex_preset_galaxy">Galaksi</string>
     <string name="tex_preset_paper">Kertas</string>
-    <string name="tex_preset_denim">Denim</string>
+    <string name="tex_preset_denim">Jins</string>
     <string name="tex_preset_leather">Kulit</string>
     <string name="tex_preset_rust">Karat</string>
     <string name="tex_preset_ice">Es</string>
@@ -33,7 +33,7 @@
     <string name="tex_brightness">Kecerahan</string>
     <string name="tex_tint">Warna tint</string>
     <string name="tex_speed">Animasikan (kecepatan)</string>
-    <string name="tex_relief">Relief</string>
+    <string name="tex_relief">Relief tekstur</string>
     <string name="tex_light_angle">Sudut cahaya</string>
     <string name="tex_variation">Variasi</string>
 </resources>

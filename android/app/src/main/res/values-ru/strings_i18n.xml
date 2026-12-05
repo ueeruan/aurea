@@ -117,7 +117,7 @@
     <string name="cam_multi_select">Множественный выбор</string>
     <string name="cam_good_points">Хорошие точки</string>
     <string name="cam_drag_surface">Перетаскивание: цель на поверхности</string>
-    <string name="cam_drag_box">Перетаскивание: рамка выделения</string>
+    <string name="cam_drag_box">Перетаскивание: произвольное выделение</string>
     <string name="cam_drag_surface_toggle">Перетаскивать цель на поверхности</string>
     <string name="cam_create_camera_desc">Использует готовую камеру, если она уже есть</string>
     <string name="cam_set_origin">Задать начало координат</string>
@@ -130,7 +130,7 @@
     <string name="cam_create_camera_text">Создать камеру + текст</string>
     <string name="cam_create_camera_solid">Создать камеру + заливку</string>
     <string name="cam_place_on_points">Размещает на выбранных 3D-точках</string>
-    <string name="cam_tap_hint">Коснитесь точки или выделите рамкой на видео.</string>
+    <string name="cam_tap_hint">Коснитесь точки или обведите несколько точек на предпросмотре.</string>
     <string name="cam_hide_advanced">Скрыть дополнительные</string>
     <string name="cam_stats">%1$d/%2$d кадров · %3$d/%4$d инлайеров · RMS %5$s пикс. · FOV %6$s°</string>
     <string name="cam_stats_short">%1$d/%2$d кадров · RMS %3$s пикс. · FOV %4$d°</string>
@@ -225,4 +225,6 @@
     <string name="grade_window_height">Высота</string>
     <string name="grade_window_rotation">Поворот</string>
     <string name="grade_node_actions">Действия узла</string>
+    <string name="trk_more_methods">Другие методы</string>
+    <string name="trk_link_layer">Привязать слой</string>
 </resources>

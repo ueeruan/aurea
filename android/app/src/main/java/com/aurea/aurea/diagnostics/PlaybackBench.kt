@@ -239,6 +239,11 @@ class PlaybackBench(private val store: EditorStore, private val label: String) {
         delay(600)
         playFor("texto12", 8)
         drag()
+        // 1.1.4: os passes que mais custam na GPU vão para o logcat ("gpu passes:").
+        // O arrasto redesenha todo quadro (sem cache): é onde o custo do texto aparece.
+        engine.setDetailGpuTimers(true)
+        drag()
+        engine.setDetailGpuTimers(false)
         write("# fim")
     }
 }

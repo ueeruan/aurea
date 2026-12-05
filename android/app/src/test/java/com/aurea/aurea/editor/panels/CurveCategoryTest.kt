@@ -25,8 +25,19 @@ class CurveCategoryTest {
         assertEquals(CurveCategory.Steps, curveCategoryOf(Ease(Interp.HOLD, 0f, 0f, 1f, 1f)))
     }
 
+    @Test fun freeGroupOffersStartingCurvesAndOwnsTheFreeInterpolation() {
+        val slots = curveSlots(CurveCategory.Free)
+        assertEquals(4, slots.size)
+        assertEquals(Interp.ELASTIC, slots[2]!!.ease.interp)
+        assertEquals(CurveCategory.Free, curveCategoryOf(Ease(Interp.FREE, .33f, 0f, .67f, 1f)))
+        // Tocar no grupo Livre não aplica uma vaga: o painel converte a curva atual.
+        assertNull(curveCategoryEase(CurveCategory.Free, Ease(Interp.BEZIER, .42f, 0f, .58f, 1f)))
+        assertFalse(curveSlotActive(Ease(Interp.FREE, .33f, 0f, .67f, 1f), slots[0]!!.ease))
+    }
+
     @Test fun everyAvailableSlotBelongsToItsGroup() {
-        for (c in CurveCategory.entries) {
+        // A Livre guarda os pontos de PARTIDA (curvas de outros grupos): teste próprio.
+        for (c in CurveCategory.entries.filter { it != CurveCategory.Free }) {
             val slots = curveSlots(c)
             assertEquals("slots of $c", if (c == CurveCategory.Curves) 4 else 5, slots.size)
             val first = slots.first()

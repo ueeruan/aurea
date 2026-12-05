@@ -321,7 +321,7 @@ enum OmegaTrimmedImport {
 
 // MARK: - A faixa rápida de mídia (P0-3)
 
-/// Grade HORIZONTAL de 2 fileiras com fotos e vídeos juntos, do mais recente.
+/// Faixa horizontal de fotos e vídeos, do mais recente.
 /// Primeira célula partida: "Ver tudo" em cima e o álbum ▾ embaixo (menu de
 /// álbuns). Com acesso parcial, "Gerenciar". No fim, os extras do AUREA: outros
 /// arquivos, sequência de imagens e vídeo com IA. Tocar adiciona e fecha.
@@ -352,13 +352,14 @@ struct MediaStripView: View {
 
     private var strip: some View {
         GeometryReader { geometry in
-            let cell = geometry.size.height / 2
+            let layout = AddStripLayout(height: geometry.size.height)
+            let cell = layout.cell
             let assets = library.assets
             let recents = recentAssets(assets)
             ScrollViewReader { reader in
                 ZStack(alignment: .leading) {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHGrid(rows: [GridItem(.fixed(cell), spacing: 0), GridItem(.fixed(cell), spacing: 0)], spacing: 0) {
+                        LazyHGrid(rows: layout.rows, spacing: 0) {
                             firstCell(cell).id("first")
                             if library.status == .limited {
                                 StripActionCell(cell: cell, label: AureaText.t("gallery_manage"), glyph: CupertinoGlyph.PlusSquareOnSquare, tag: "add.media.manage") { library.manage() }
@@ -464,6 +465,8 @@ struct MediaStripView: View {
                 .overlay(alignment: .bottomLeading) {
                     if recent { CupertinoGlyph.text(CupertinoGlyph.Clock, size: 15, color: AureaColors.onImage).padding(3) }
                 }
+                .frame(width: max(1, cell - 8), height: max(1, cell - 8))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
                 .frame(width: cell, height: cell)
                 .contentShape(Rectangle())
         }

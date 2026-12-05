@@ -13,7 +13,7 @@
     <string name="headbop_not_analyzed">Belum dianalisis</string>
     <string name="headbop_failed">Tidak dapat menganalisis</string>
     <string name="headbop_bpm_value">%1$d BPM</string>
-    <string name="headbop_tap">Tap</string>
+    <string name="headbop_tap">Ketuk</string>
     <string name="headbop_bake">Ubah ke keyframe</string>
     <string name="headbop_free_for_now">Gratis untuk saat ini</string>
     <string name="effect_future_paid_notice">Anda memakai efek yang nantinya akan berbayar. Selamat menikmati!</string>

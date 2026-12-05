@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="psd_failed_too_big">PSD 太大了, 无法保存此设备内存。缩小其大小或合并在Photoshop的层。</string>
+    <string name="psd_failed_format">此 PSD 使用颜色模式 Aurea 无法读取(CMYK, Lab 或 32 位)。另存为 8 或 16 位 RGB。</string>
+    <string name="psd_failed_corrupt">PSD 文件损坏或不完整。</string>
+    <string name="gif_importing">正在导入 GIF...</string>
+    <string name="gif_imported">GIF 导入: 其帧在预设框中, 并循环播放。</string>
+    <string name="gif_failed">无法导入 GIF。</string>
+</resources>

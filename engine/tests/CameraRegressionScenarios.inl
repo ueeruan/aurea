@@ -77,14 +77,16 @@ struct Rig {
         return id;
     }
     Layer* layer(u64 id) { return comp()->layer(LayerId::unpack(id)); }
-    Image8 capture(i64 frame) {
+    Image8 capture(i64 frame, bool preview = false) {
         seek_frame(e, frame);
         Image8 img;
         // Duas capturas: o vídeo sintético decodifica no primeiro pedido.
         for (int i = 0; i < 2; ++i) {
             std::vector<u8> rgba;
             u32 w = 0, h = 0;
-            AUREA_CHECK(e.capture_frame_rgba(kW, rgba, w, h).ok());
+            const Status result = preview ? e.capture_preview_frame_rgba(kW, rgba, w, h)
+                                          : e.capture_frame_rgba(kW, rgba, w, h);
+            AUREA_CHECK(result.ok());
             img.width = w; img.height = h; img.rgba = std::move(rgba);
         }
         return img;
@@ -307,6 +309,57 @@ Diff diff(const Image8& a, const Image8& b) {
 }
 
 } // namespace camreg
+
+AUREA_TEST(CameraRegressionGpu, ImageFollowsAnimatedDepthOfOrdinaryNullWithoutCamera) {
+    AUREA_REQUIRE_GPU();
+    using namespace camreg;
+    Rig r;
+    AUREA_CHECK(r.e.new_project(kW, kH, 30.0, nullptr).ok());
+    const Image8 source = pattern(128, 72);
+    const auto image = r.e.import_image(source.rgba.data(), source.width, source.height, "full-bleed", nullptr);
+    const auto parent = r.e.add_null(false);
+    AUREA_CHECK(image.ok() && parent.ok());
+    if (!image.ok() || !parent.ok()) return;
+
+    const auto& scene = r.e.renderer().scene_renderer();
+    const u64 environmentUploads = scene.environment_uploads();
+    const Image8 unlinked = r.capture(0);
+    AUREA_CHECK(r.e.set_parent_many(&*image, 1, *parent).ok());
+    AUREA_CHECK(diff(unlinked, r.capture(0)).mean < 0.1);
+    key(r, *parent, TrackProperty::PositionZ, 0, 0.f);
+    key(r, *parent, TrackProperty::PositionZ, 15, -static_cast<f32>(kH));
+    key(r, *parent, TrackProperty::PositionZ, 30, 90.f);
+
+    const auto visiblePixels = [](const Image8& frame) {
+        usize count = 0;
+        for (usize i = 0; i < frame.rgba.size(); i += 4) {
+            if (std::max({frame.rgba[i], frame.rgba[i + 1], frame.rgba[i + 2]}) > 127) ++count;
+        }
+        return count;
+    };
+    for (bool preview : {false, true}) {
+        const Image8 neutral = r.capture(0, preview);
+        const Image8 closer = r.capture(15, preview);
+        const Image8 farther = r.capture(30, preview);
+        const usize neutralPixels = visiblePixels(neutral);
+        const usize distantPixels = visiblePixels(farther);
+        const Diff zoom = diff(neutral, closer);
+        std::printf("    %s null depth: %.2f mean crop difference, %zu / %zu visible pixels at positive Z\n",
+                    preview ? "preview" : "final", zoom.mean, distantPixels, neutralPixels);
+        AUREA_CHECK(diff(unlinked, neutral).mean < 1.0);
+        // The image already occupies the entire screen. Closer Z must crop
+        // its visible content while still covering the entire screen.
+        AUREA_CHECK(zoom.mean > 2.0 && visiblePixels(closer) >= neutralPixels * 9 / 10);
+        AUREA_CHECK(distantPixels > neutralPixels / 10 && distantPixels < neutralPixels * 3 / 4);
+        AUREA_CHECK(diff(neutral, r.capture(0, preview)).mean < 0.1);
+        AUREA_CHECK_EQ(scene.environment_uploads(), environmentUploads);
+        AUREA_CHECK(!scene.environment_pending());
+    }
+
+    // Explicitly disabling 3D on the image still keeps it as a flat overlay.
+    AUREA_CHECK(r.e.set_layer_3d(*image, false));
+    AUREA_CHECK(diff(unlinked, r.capture(15)).mean < 0.1);
+}
 
 AUREA_TEST(CameraRegressionGpu, DumpScenarios) {
     AUREA_REQUIRE_GPU();

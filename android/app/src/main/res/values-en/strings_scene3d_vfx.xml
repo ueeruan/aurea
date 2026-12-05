@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene3d_vfx">3D VFX</string>
+    <string name="scene3d_vfx_contact_strength">Contact Shadows</string>
+    <string name="scene3d_vfx_contact_hint">Strengthens contact between surfaces when a directional light casts shadows.</string>
+    <string name="scene3d_vfx_fog_height">Height Fog</string>
+    <string name="scene3d_vfx_fog_thickness">Falloff Height</string>
+    <string name="scene3d_vfx_fog_base">Base Height</string>
+    <string name="scene3d_vfx_fog_base_hint">Use 0 m for the center of the composition.</string>
+    <string name="scene3d_vfx_particles">Particles</string>
+    <string name="scene3d_vfx_snow">Fine Snow</string>
+    <string name="scene3d_vfx_surface_spray">Surface Spray</string>
+    <string name="scene3d_vfx_spray_hint">Place the spray emitter at the contact point or parent it to the object.</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_sculpt_title">3D स्कल्प्टिंग</string>
+    <string name="camera_sculpt_depth">परिक्रमा की सीमा</string>
+    <string name="camera_sculpt_hint">कैमरे को लक्ष्य के चारों ओर ले जाने के लिए प्रीव्यू में रेखा खींचें। आपके इशारे की गति कैमरे की गति तय करती है।</string>
+    <string name="camera_sculpt_depth_hint">तय करें कि कैमरा लक्ष्य के चारों ओर कितनी दूर जाए।</string>
+    <string name="camera_target_title">कैमरे को किसी ऑब्जेक्ट पर लॉक करें</string>
+    <string name="camera_target_clear">लक्ष्य हटाएँ</string>
+    <string name="camera_target_none">कोई लक्ष्य नहीं</string>
+    <string name="camera_target_empty">इस कंपोज़िशन में कोई 3D ऑब्जेक्ट या नल लेयर उपलब्ध नहीं है।</string>
+    <string name="camera_target_error">कैमरे को इस ऑब्जेक्ट पर लॉक नहीं किया जा सका।</string>
+    <string name="camera_target_hint">ऑब्जेक्ट के हिलने पर भी कैमरा उसी की ओर रहता है।</string>
+    <string name="camera_sculpt_scene_hint">लक्ष्य के चारों ओर कैमरे का रास्ता बनाने के लिए 3D दृश्य में रेखा खींचें। दृश्य में घूमने के लिए दो उंगलियाँ इस्तेमाल करें।</string>
+</resources>

@@ -103,6 +103,8 @@ void register_motion_detect_effect(EffectRegistry& r);
 void register_retro_displace_effects(EffectRegistry& r);
 /// Datamosh (DatamoshEffect.cpp). Sempre no fim.
 void register_datamosh_effect(EffectRegistry& r);
+void register_aurea_mosh_effect(EffectRegistry& r);
+void register_pixel_galatic_effect(EffectRegistry& r);
 void register_motion_extras(EffectRegistry& r);
 void register_repeat_extras(EffectRegistry& r);
 void register_keying_extras(EffectRegistry& r);

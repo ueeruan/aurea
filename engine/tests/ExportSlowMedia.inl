@@ -58,13 +58,26 @@ AUREA_TEST(ExportSlowMedia, LongGopSeekOnASlowDecoderFinishesWithExactFrames) {
     AUREA_CHECK(cut_frame_test::set_range(r.e, r.video_layer(), 0, kFrames, kOffset));
     AUREA_CHECK(cut_frame_test::set_duration(r.e, kFrames));
     r.cap.keepFrames = true;
-    const Outcome o = run_export(r, 36, 30, false, 60);
+    ExportSettings settings; settings.height = 36; settings.fps = 30; settings.dither = false;
+    const auto started = std::chrono::steady_clock::now();
+    AUREA_CHECK(r.e.start_export(settings, "nao-usado.mp4").ok());
+    Engine::ExportProgress progress;
+    bool decodedBeforeFirstFrame = false;
+    do {
+        progress = r.e.export_progress();
+        if (progress.running && progress.framesDone == 0 && std::strstr(progress.message, " ~"))
+            decodedBeforeFirstFrame = true;
+        if (!progress.finished) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    } while (!progress.finished && std::chrono::steady_clock::now() - started < std::chrono::seconds(60));
+    const f64 elapsed = std::chrono::duration<f64>(std::chrono::steady_clock::now() - started).count();
+    const Outcome o{elapsed, progress, progress.finished};
     std::printf("GOP longo: %.1f s, resultado %d ", o.seconds, static_cast<int>(o.p.result));
     AUREA_CHECK(o.finished);
     AUREA_CHECK_EQ(o.p.result, Errc::Ok);
     AUREA_CHECK(r.cap.finished && !r.cap.aborted);
     AUREA_CHECK_EQ(r.cap.frames.size(), static_cast<usize>(kFrames));
     AUREA_CHECK_EQ(o.p.flags & Engine::kExportFrameFallback, 0u);
+    AUREA_CHECK(decodedBeforeFirstFrame);
     // A espera passou do prazo antigo de 4 s sem quadro entregue.
     AUREA_CHECK(o.seconds > 4.5);
     if (r.cap.frames.size() == static_cast<usize>(kFrames)) {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image3d_add" formatted="false">PNG至3D 目标</string>
+    <string name="image3d_layer" formatted="false">3D 图像</string>
+    <string name="image3d_creating" formatted="false">正在创建 3D 对象...</string>
+    <string name="image3d_err_empty" formatted="false">这张图是完全透明的。</string>
+    <string name="image3d_no_alpha" formatted="false">此图像没有透明度, 所以对象以帧的形状。使用 PNG , 没有背景。</string>
+    <string name="image3d_front" formatted="false">前方</string>
+    <string name="image3d_back" formatted="false">返回</string>
+    <string name="image3d_silhouette" formatted="false">轮廓</string>
+    <string name="image3d_threshold" formatted="false">阿尔法切换</string>
+    <string name="image3d_threshold_hint" formatted="false">设置边缘位于半透明区域。</string>
+    <string name="image3d_depth_hint" formatted="false">100% = 图像高度。</string>
+    <string name="image3d_from_photos" formatted="false">照片</string>
+    <string name="image3d_from_files" formatted="false">文件</string>
+</resources>

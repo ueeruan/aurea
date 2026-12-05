@@ -1,4 +1,5 @@
 #include "aurea/Engine.hpp"
+#include "aurea/DefaultNames.hpp"
 #include "aurea/timeline/GridLayout.hpp"
 #include <algorithm>
 #include <cmath>
@@ -121,7 +122,7 @@ Result<u64> Engine::create_grid_control_null(u64 gridId,const char* name) noexce
     history_.begin_group("criar nulo de controle");
     history_.before_mutation(*comp,project_->timeline().current(),"criar nulo de controle");
     bump_model_revision_locked();
-    const LayerId nid=comp->add_layer(LayerKind::Null,name&&*name?name:"Nulo 3D");
+    const LayerId nid = comp->add_layer(LayerKind::Null, name && *name ? name : default_name(DefaultName::Null3D));
     Layer* n=comp->layer(nid);
     if(!n){history_.end_group();return Status{Errc::OutOfMemory,"camada nao criada"};}
     g=comp->layer(gid);   // add_layer pode realocar a tabela

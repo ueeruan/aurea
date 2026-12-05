@@ -206,6 +206,103 @@ enum FxParamRowMath {
         let half = width / 2
         return Swift.min(Swift.max(1 - abs(x - half) / half, 0), 1)
     }
+
+    /// Ímã da régua (`RulerDetent`): quantos pt de dedo o valor fica grudado no encaixe.
+    static let detentDp: Float = 12
+
+    /// Encaixes padrão de toda régua: o ZERO (antes de virar negativo).
+    static let defaultSnaps: [Float] = [0]
+
+    /// Encaixes de uma régua: `defaultSnaps` mais o padrão do parâmetro (`extra`,
+    /// ex.: 100 % de escala), só os finitos e sem repetir.
+    static func snapPoints(_ extra: Float...) -> [Float] {
+        var out: [Float] = []
+        for p in defaultSnaps + extra where p.isFinite && !out.contains(p) { out.append(p) }
+        return out
+    }
+}
+
+/// O ÍMÃ DA RÉGUA (05/12/2026, pedido de testadora: "snap ... at the 0 value, right
+/// before it goes negative"). Ao CRUZAR (ou chegar a) um dos `points` o valor gruda
+/// nele enquanto o dedo anda até `FxParamRowMath.detentDp` pt para qualquer lado;
+/// passando disso solta e continua do encaixe, sem salto (o trecho preso é
+/// descontado do andado). Começar o gesto em cima do encaixe não prende. Encaixe no
+/// limite da faixa não conta: ali a faixa já para. Trabalha no ANDADO do gesto
+/// (pt × ganho): `valor = início + andado × porDp`. Espelho do `RulerDetent` do
+/// ParamRowMath.kt.
+struct RulerDetent {
+    var points: [Float] = FxParamRowMath.defaultSnaps
+    /// O encaixe preso agora (nil = solto).
+    private(set) var held: Float? = nil
+    /// Andado efetivo (pt × ganho) desde o início do gesto, já sem os trechos presos.
+    private(set) var walked: Float = 0
+    /// Dedo andado (pt, sem ganho, com sinal) desde que prendeu.
+    private var holdDp: Float = 0
+
+    init(points: [Float] = FxParamRowMath.defaultSnaps) { self.points = points }
+
+    mutating func reset() { held = nil; walked = 0; holdDp = 0 }
+
+    /// Um passo do dedo: `stepDp` pt no sentido do andado e o `gain` do controle
+    /// fino. Devolve `true` no passo em que prendeu (a interface vibra).
+    mutating func step(_ stepDp: Float, gain: Float, from: Float, unitsPerDp: Float, min: Float, max: Float) -> Bool {
+        if !stepDp.isFinite || stepDp == 0 { return false }
+        let g: Float = gain.isFinite && gain > 0 ? gain : 1
+        if held != nil {
+            holdDp += stepDp
+            if abs(holdDp) > FxParamRowMath.detentDp { release(g) }
+            return false
+        }
+        let next = walked + stepDp * g
+        let start = from.isFinite ? from : 0
+        if !unitsPerDp.isFinite || unitsPerDp == 0 { walked = next; return false }
+        let (l, h) = FxParamRowMath.dragBounds(min: min.isNaN ? -Float.infinity : min,
+                                               max: max.isNaN ? Float.infinity : max, from: start)
+        let cur = start + walked * unitsPerDp
+        let nxt = start + next * unitsPerDp
+        var best: Float? = nil
+        var bestDistance = Float.infinity
+        for p in points where p.isFinite && p > l && p < h {
+            let crossed = nxt > cur ? (p > cur && p <= nxt) : (p < cur && p >= nxt)
+            if !crossed { continue }
+            let d = abs(p - cur)
+            if d < bestDistance { best = p; bestDistance = d }
+        }
+        guard let point = best else { walked = next; return false }
+        let at = (point - start) / unitsPerDp
+        held = point
+        holdDp = (next - at) / g
+        walked = at
+        // Dedo rápido atravessa: o que passou da zona segue adiante no mesmo passo.
+        if abs(holdDp) > FxParamRowMath.detentDp { release(g) }
+        return true
+    }
+
+    private mutating func release(_ gain: Float) {
+        let sign: Float = holdDp > 0 ? 1 : -1
+        walked += (abs(holdDp) - FxParamRowMath.detentDp) * sign * gain
+        held = nil
+        holdDp = 0
+    }
+
+    /// O valor do gesto agora: o encaixe preso ou a conta do `scrubValue`.
+    func value(from: Float, unitsPerDp: Float, min: Float, max: Float) -> Float {
+        if let held { return held }
+        return FxParamRowMath.scrubValue(from: from, walked: walked, unitsPerDp: unitsPerDp, min: min, max: max)
+    }
+}
+
+/// A faixa da régua de riscos (`TickRuler`) que o `valueDrag` passa ao conteúdo:
+/// a fita não desenha riscos além dela (05/12/2026).
+private struct TickRulerLimitsKey: EnvironmentKey {
+    static let defaultValue: ClosedRange<Float>? = nil
+}
+
+extension EnvironmentValues {
+    var tickRulerLimits: ClosedRange<Float>? {
+        get { self[TickRulerLimitsKey.self] }
+        set { self[TickRulerLimitsKey.self] = newValue }
+    }
 }
 
 /// Cores da LINHA DE PARÂMETRO (painel, cartão do efeito, rótulo, caixa de valor,
@@ -263,31 +360,52 @@ struct TickRuler: View {
     private let active: Bool
     private let height: CGFloat
     private let verticalPadding: CGFloat
+    private let range: ClosedRange<Float>?
+    /// A faixa que o `valueDrag` aplicado nesta régua informa (quando `range` não vem).
+    @Environment(\.tickRulerLimits) private var dragLimits
 
     /// - Parameters:
     ///   - value: o valor atual, lido a cada desenho (nunca capturado antes).
     ///   - unitsPerDp: quantas unidades o dedo anda por dp de arrasto.
     ///   - active: centro aceso (a régua em edição); a outra do par fica branca.
+    ///   - range: a faixa do valor (05/12/2026, testadora: "when it gets to 0, there was a
+    ///     remaining slider still available on the left"): sem riscos além dela — a fita
+    ///     acaba num risco de ponta no limite e os últimos riscos antes dele esmaecem.
+    ///     Sem `range`, vale a faixa do `valueDrag` aplicado na régua.
     init(value: @escaping () -> Float, unitsPerDp: Float, active: Bool,
-         height: CGFloat = 40, verticalPadding: CGFloat = 8) {
+         height: CGFloat = 40, verticalPadding: CGFloat = 8, range: ClosedRange<Float>? = nil) {
         self.value = value
         self.unitsPerDp = unitsPerDp
         self.active = active
         self.height = height
         self.verticalPadding = verticalPadding
+        self.range = range
     }
 
     var body: some View {
+        let limits = range ?? dragLimits
         Canvas { context, size in
             drawTicks(context, size: size, value: value(), unitsPerDp: unitsPerDp,
-                      active: active, pad: verticalPadding)
+                      active: active, pad: verticalPadding,
+                      lower: limits?.lowerBound ?? -.infinity, upper: limits?.upperBound ?? .infinity)
         }
         .frame(height: height)
     }
 }
 
+/// Esmaecimento dos riscos até o limite da faixa: some nos últimos riscos (par do Android).
+private let tickLimitFade: CGFloat = 3
+
+/// Faixa fechada e válida para `ClosedRange` (NaN = sem limite; lados trocados viram ordem).
+func tickRulerRange(_ lo: Float, _ hi: Float) -> ClosedRange<Float> {
+    let a = lo.isNaN ? -Float.infinity : lo
+    let b = hi.isNaN ? Float.infinity : hi
+    return Swift.min(a, b)...Swift.max(a, b)
+}
+
 private func drawTicks(_ ctx: GraphicsContext, size: CGSize, value: Float,
-                       unitsPerDp: Float, active: Bool, pad: CGFloat) {
+                       unitsPerDp: Float, active: Bool, pad: CGFloat,
+                       lower: Float = -.infinity, upper: Float = .infinity) {
     let top = pad
     let bottom = size.height - pad
     if bottom <= top || size.width <= 0 { return }
@@ -300,19 +418,38 @@ private func drawTicks(_ ctx: GraphicsContext, size: CGSize, value: Float,
     let perDp = unitsPerDp > 0 ? unitsPerDp : 1
     let v = value.isFinite ? value : 0
     let base = CGFloat(-v / perDp) + center
+    // A faixa no papel: fora dela não há riscos. Estendida até o valor mostrado.
+    let (lo, hi) = FxParamRowMath.dragBounds(min: lower.isNaN ? -.infinity : lower,
+                                             max: upper.isNaN ? .infinity : upper, from: v)
+    let loX: CGFloat = lo.isFinite ? center + CGFloat((lo - v) / perDp) : -.infinity
+    let hiX: CGFloat = hi.isFinite ? center + CGFloat((hi - v) / perDp) : .infinity
+    let slack = step * 0.01
     let whole = (base / step).rounded(.down)
     var x = base - whole * step - step
     while x <= size.width {
         // Riscos uniformes de 1 pt que acendem perto do centro e somem nas bordas.
         let b = FxParamRowMath.tickBrightness(x: x, width: size.width)
-        if b > 0 {
+        if b > 0 && x >= loX - slack && x <= hiX + slack {
+            // Perto do limite os riscos apagam (a fita "acaba" ali).
+            let toEdge = Swift.min(x - loX, hiX - x) / step
+            let edge: CGFloat = toEdge.isFinite ? Swift.min(Swift.max(toEdge / tickLimitFade, 0.35), 1) : 1
             var line = Path()
             line.move(to: CGPoint(x: x, y: top + inset))
             line.addLine(to: CGPoint(x: x, y: bottom - inset))
-            ctx.stroke(line, with: .color(ParamRowColors.tick(b * b).opacity(Double(min(1, b * 4)))),
+            ctx.stroke(line, with: .color(ParamRowColors.tick(b * b).opacity(Double(min(1, b * 4) * edge))),
                        lineWidth: 1)
         }
         x += step
+    }
+    // O risco de ponta: a fita termina ali, um pouco mais alto e claro.
+    for ex in [loX, hiX] where ex.isFinite && ex >= 0 && ex <= size.width {
+        let b = FxParamRowMath.tickBrightness(x: ex, width: size.width)
+        if b <= 0 { continue }
+        var cap = Path()
+        cap.move(to: CGPoint(x: ex, y: top + inset * 0.5))
+        cap.addLine(to: CGPoint(x: ex, y: bottom - inset * 0.5))
+        ctx.stroke(cap, with: .color(ParamRowColors.tick(Swift.max(b, 0.6)).opacity(Double(min(1, b * 4)))),
+                   lineWidth: 1.5)
     }
     var centerLine = Path()
     centerLine.move(to: CGPoint(x: center, y: top))
@@ -337,6 +474,12 @@ private func drawTicks(_ ctx: GraphicsContext, size: CGSize, value: Float,
 /// multiplicado pelo ganho da velocidade suavizada — devagar = 1/4, rápido = 1:1.
 /// O "dois dedos = 1/10" do Android fica de fora: o `DragGesture` do SwiftUI é de
 /// um toque só; o arrasto lento já dá a precisão.
+///
+/// ÍMÃ (`RulerDetent`, 05/12/2026): cruzar um dos `snaps` (o zero por padrão; quem
+/// sabe o padrão do parâmetro passa `FxParamRowMath.snapPoints` com ele) gruda o
+/// valor por `FxParamRowMath.detentDp` pt de dedo, com um toque leve; continuar
+/// arrastando solta. `snaps` vazio desliga. A faixa `min...max` também vai para a
+/// `TickRuler` do conteúdo (a fita acaba no limite).
 private struct ValueDragModifier: ViewModifier {
     let enabled: Bool
     let start: () -> Float
@@ -346,6 +489,7 @@ private struct ValueDragModifier: ViewModifier {
     let onStart: () -> Void
     let onValue: (Float) -> Void
     let onEnd: () -> Void
+    var snaps: [Float] = FxParamRowMath.defaultSnaps
 
     // O gesto entrega PONTOS e no iOS o ponto é a unidade densidade-independente
     // (o "dp" do Android): o `dx / density` do Kotlin já vem pronto.
@@ -353,15 +497,17 @@ private struct ValueDragModifier: ViewModifier {
     @State private var from: Float = 0
     @GestureState private var dragging = false
     @State private var direction = 0
-    /// Andado (dp, já com o ganho) desde o início do gesto.
-    @State private var walked: Float = 0
+    /// O andado (dp, já com o ganho) mora no ímã desde o início do gesto.
+    @State private var detent = RulerDetent()
     /// Velocidade suavizada (pt/ms) e a última amostra do dedo.
     @State private var speed: Float = FxParamRowMath.fastSpeed
     @State private var lastX: CGFloat = 0
     @State private var lastTime = Date()
+    @State private var haptic = UIImpactFeedbackGenerator(style: .light)
 
     func body(content: Content) -> some View {
-        content.simultaneousGesture(drag, including: enabled ? .all : .none)
+        content.environment(\.tickRulerLimits, tickRulerRange(min, max))
+            .simultaneousGesture(drag, including: enabled ? .all : .none)
             .onChange(of: dragging) { held in if !held { finish() } }
             .onChange(of: enabled) { on in if !on { finish() } }
             .onDisappear { finish() }
@@ -377,7 +523,8 @@ private struct ValueDragModifier: ViewModifier {
                 if !active {
                     let s = start()
                     from = s.isFinite ? s : 0
-                    walked = 0
+                    detent = RulerDetent(points: snaps)
+                    haptic.prepare()
                     speed = FxParamRowMath.fastSpeed
                     lastX = 0
                     // O primeiro passo (o limiar do gesto) conta como um quadro de 16 ms.
@@ -393,9 +540,12 @@ private struct ValueDragModifier: ViewModifier {
                 lastTime = g.time
                 guard dx != 0 else { return }
                 speed = FxParamRowMath.smoothSpeed(previous: speed, dx: dx, dt: dt)
-                walked -= dx * FxParamRowMath.scrubGain(pointers: 1, speed: speed)
-                let v = FxParamRowMath.scrubValue(from: from, walked: walked, unitsPerDp: unitsPerDp(),
-                                                  min: min, max: max)
+                let units = unitsPerDp()
+                if detent.step(-dx, gain: FxParamRowMath.scrubGain(pointers: 1, speed: speed),
+                               from: from, unitsPerDp: units, min: min, max: max) {
+                    haptic.impactOccurred(intensity: 0.6)
+                }
+                let v = detent.value(from: from, unitsPerDp: units, min: min, max: max)
                 if v.isFinite { onValue(v) }
             }
             .onEnded { _ in
@@ -412,10 +562,11 @@ extension View {
                    max: Float,
                    onStart: @escaping () -> Void,
                    onValue: @escaping (Float) -> Void,
-                   onEnd: @escaping () -> Void) -> some View {
+                   onEnd: @escaping () -> Void,
+                   snaps: [Float] = FxParamRowMath.defaultSnaps) -> some View {
         modifier(ValueDragModifier(enabled: enabled, start: start, unitsPerDp: unitsPerDp,
                                    min: min, max: max, onStart: onStart,
-                                   onValue: onValue, onEnd: onEnd))
+                                   onValue: onValue, onEnd: onEnd, snaps: snaps))
     }
 }
 
@@ -1631,7 +1782,6 @@ enum PanelFrameMetrics {
     static let height: CGFloat = 200
     static let railWidth: CGFloat = PanelMetrics.railWidth
     static let divider: CGFloat = 0.7
-    static let tabInset: CGFloat = PanelMetrics.tabInset
     static let tabRadius: CGFloat = PanelMetrics.tabRadius
     static let disabledAlpha: Double = 0.15
 }
@@ -1640,19 +1790,16 @@ enum PanelFrameMetrics {
 /// campos), ~25 % maiores que as da Omega ("está muito compacto"). Todo painel
 /// (Transformar, Câmera, Cor e preenchimento, Borda e sombra, Mesclagem, Efeitos,
 /// Velocidade/Som, Curva) lê daqui. Par do `PanelMetrics` do `PanelChrome.kt`:
-/// os mesmos valores (pt = dp). Três campos de `fieldWidth` + o fio + `fieldGap`
-/// cabem na coluna central de 360 (360 − 2 × 46 − 2 × 0,7 − 12 = 254); o número
-/// encolhe antes de vazar.
+/// os mesmos valores (pt = dp). As abas ficam acima dos controles.
 enum PanelMetrics {
     // --- Moldura ---
     /// 1.0.8 visual minimalista: colunas mais finas (antes 60); o toque segue em `touch`.
     static let railWidth: CGFloat = 46
-    /// Ícones das colunas (‹, ◆, curva, ⋯ e as abas): antes 26.
+    /// Ícones dos controles da coluna (‹, ◆, curva, ⋯).
     static let railIcon: CGFloat = 21
     /// O "=" da expressão na coluna esquerda (antes 26).
     static let railExpression: CGFloat = 21
-    static let tabInset: CGFloat = 5
-    static let tabRadius: CGFloat = 7
+    static let tabRadius: CGFloat = 10
     /// Colunas de presets e grupos do editor de curva (1.0.8: 48, antes 60; o gráfico ganha o resto).
     static let curveColumn: CGFloat = 48
     /// Miniatura da curva nas colunas (antes 36).
@@ -1724,7 +1871,7 @@ struct PanelFieldRow<Content: View>: View {
     }
 }
 
-/// Uma aba de ícone da coluna direita. `id` é o que `onTab` devolve. `alt`: a
+/// Uma aba do inspetor. `id` é o que `onTab` devolve. `alt`: a
 /// aba irmã — tocar de novo na aba ativa troca para ela e o toque seguinte
 /// volta. Ícone: `glyph` (CupertinoGlyph) ou `icon` (SF Symbol ou "material:Nome").
 struct PanelTab {
@@ -1743,9 +1890,7 @@ struct PanelTab {
     }
 }
 
-/// F11 (13/11/2026): as peças da moldura comum usadas sozinhas, para que TODO painel de função
-/// tenha a mesma coluna esquerda e a mesma coluna de abas (par do `LeftRail`/`PanelIconTabs`
-/// do Android, que agora desenham `FrameLeftRail`/`FrameRightRail`).
+/// Peças compartilhadas com os painéis que têm seus próprios controles de edição.
 extension PanelFrame where Content == EmptyView {
     init(railOnly rail: PanelRail) {
         self.init(rail: rail) { EmptyView() }
@@ -1798,8 +1943,9 @@ struct PanelFrame<Content: View>: View {
     /// F11: 0 = a moldura inteira; 1 = só a coluna esquerda (`LeftRail`); 2 = só as abas (`PanelIconTabs`).
     private var only = 0
     @State private var moreOpen = false
+    @ScaledMetric(relativeTo: .subheadline) private var tabLabelSize: CGFloat = 14
 
-    /// - `tabs`: com 0 ou 1 a coluna direita não existe na moldura completa.
+    /// - `tabs`: com 0 ou 1 a faixa de abas não aparece na moldura completa.
     /// - `selectedTab`: o `PanelTab.id` ativo (ou o id da `alt` dele).
     /// - `scrollContent`: o conteúdo rola por dentro (padrão); falso para listas próprias.
     init(rail: PanelRail, tabs: [PanelTab] = [], selectedTab: String? = nil, onTab: @escaping (String) -> Void = { _ in },
@@ -1812,33 +1958,32 @@ struct PanelFrame<Content: View>: View {
     var body: some View {
         switch only {
         case 1: leftRail.background(AureaColors.panelFrameBackground)
-        case 2: rightRail.background(AureaColors.panelFrameBackground)
+        case 2: tabStrip
         default: fullFrame
         }
     }
 
     private var fullFrame: some View {
-        HStack(spacing: 0) {
-            if let leftColumn { leftColumn } else { leftRail }
-            divider
-            Group {
-                if scrollContent {
-                    ScrollView(.vertical) { content().frame(maxWidth: .infinity, alignment: .topLeading) }
-                } else {
-                    content()
+        VStack(spacing: 0) {
+            if tabs.count >= 2 { tabStrip }
+            HStack(spacing: 0) {
+                if let leftColumn { leftColumn } else { leftRail }
+                divider
+                Group {
+                    if scrollContent {
+                        ScrollView(.vertical) { content().frame(maxWidth: .infinity, alignment: .topLeading) }
+                    } else {
+                        content()
+                    }
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(AureaColors.panelFrameContent)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("panel.content")
-            if let trailing {
-                divider
-                trailing
-            }
-            if tabs.count >= 2 {
-                divider
-                rightRail
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(AureaColors.panelFrameContent)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("panel.content")
+                if let trailing {
+                    divider
+                    trailing
+                }
             }
         }
         .background(AureaColors.panelFrameBackground)
@@ -1943,41 +2088,63 @@ struct PanelFrame<Content: View>: View {
         }
     }
 
-    private var rightRail: some View {
-        railLayout(tabs.count) { height in
-            ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
-                let altOn = tab.alt.map { selectedTab == $0.id } ?? false
-                let on = selectedTab == tab.id || altOn
-                let shown = altOn ? (tab.alt ?? tab) : tab
-                let tint = on ? AureaColors.accent : AureaColors.railIconInk
-                Button {
-                    if let alt = tab.alt, selectedTab == tab.id { onTab(alt.id) } else { onTab(tab.id) }
-                } label: {
-                    tabIcon(shown, tint: tint)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(on ? AureaColors.panelFrameDivider : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: PanelFrameMetrics.tabRadius))
-                        .padding(PanelFrameMetrics.tabInset)
-                        .frame(height: height)
-                        .contentShape(Rectangle())
+    private var tabStrip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
+                        let altOn = tab.alt.map { selectedTab == $0.id } ?? false
+                        let on = selectedTab == tab.id || altOn
+                        let shown = altOn ? (tab.alt ?? tab) : tab
+                        let tint = on ? AureaColors.accent : AureaColors.text
+                        Button {
+                            if let alt = tab.alt, selectedTab == tab.id { onTab(alt.id) } else { onTab(tab.id) }
+                        } label: {
+                            HStack(spacing: 7) {
+                                tabIcon(shown, tint: tint).accessibilityHidden(true)
+                                Text(shown.label)
+                                    .font(.aurea(size: tabLabelSize, weight: on ? .semibold : .medium))
+                                    .foregroundColor(tint)
+                                    .lineLimit(1)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(minHeight: 48)
+                            .background(on ? AureaColors.accent.opacity(0.14) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: PanelFrameMetrics.tabRadius))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(AureaPressStyle(shrink: 1))
+                        .accessibilityLabel(shown.label)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityIdentifier(tab.tag ?? "panel.tab.\(index)")
+                        .id(tab.id)
+                    }
                 }
-                .buttonStyle(AureaPressStyle(shrink: 1))
-                .accessibilityLabel(shown.label)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                .accessibilityIdentifier(tab.tag ?? "panel.tab.\(index)")
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
             }
+            .onAppear { revealSelectedTab(proxy) }
+            .onChange(of: selectedTab) { _ in revealSelectedTab(proxy) }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(AureaColors.panelFrameBackground)
+    }
+
+    private func revealSelectedTab(_ proxy: ScrollViewProxy) {
+        guard let selectedTab, let active = tabs.first(where: { $0.id == selectedTab || $0.alt?.id == selectedTab }) else { return }
+        proxy.scrollTo(active.id, anchor: .center)
     }
 
     @ViewBuilder
     private func tabIcon(_ tab: PanelTab, tint: Color) -> some View {
-        // 1.0.8 visual minimalista: abas de ícone de 21 (antes 26).
         if let glyph = tab.glyph {
-            CupertinoGlyph.text(glyph, size: PanelMetrics.railIcon, color: tint)
+            CupertinoGlyph.text(glyph, size: 18, color: tint)
         } else if let icon = tab.icon, icon.hasPrefix("material:") {
-            MaterialGlyph(String(icon.dropFirst(9)), size: PanelMetrics.railIcon, color: tint)
+            MaterialGlyph(String(icon.dropFirst(9)), size: 18, color: tint)
         } else if let icon = tab.icon {
-            Image(systemName: icon).font(.aurea(size: PanelMetrics.railIcon - 2, weight: AureaIconWeight.symbol)).foregroundStyle(tint)
+            Image(systemName: icon).font(.aurea(size: 18, weight: AureaIconWeight.symbol)).foregroundStyle(tint)
         }
     }
 
@@ -2299,7 +2466,9 @@ struct FxRuler: View {
     @State private var dragging = false
     @State private var live: Float = 0
     @State private var start: Float = 0
-    @State private var walked: CGFloat = 0
+    /// 05/12/2026: o andado (pt × ganho) mora no ímã — cruzar o zero ou um dos
+    /// `snaps` gruda o valor por alguns pt de dedo (vibra ao prender).
+    @State private var detent = RulerDetent()
     @State private var lastX: CGFloat = 0
     /// 0 = esperando o slop, 1 = arrastando, −1 = não é desta régua.
     @State private var phase = 0
@@ -2316,6 +2485,16 @@ struct FxRuler: View {
         let a = Swift.min(min, max), b = Swift.max(min, max)
         return snaps.filter { $0.isFinite && $0 >= a && $0 <= b }
     }
+    /// Ímã: os encaixes (padrão, origem) mais o zero; o `RulerDetent` ignora os do limite.
+    private var detentPoints: [Float] {
+        var out: [Float] = []
+        for p in snapsInRange + FxParamRowMath.defaultSnaps where p.isFinite && !out.contains(p) {
+            if min.isNaN || max.isNaN || (p >= Swift.min(min, max) && p <= Swift.max(min, max)) { out.append(p) }
+        }
+        return out
+    }
+    /// Valor por pt andado: 1 risco (`TICK_SPACING` pt) = 1 passo.
+    private var unitsPerPoint: Float { tickStep / Float(FxParamMath.TICK_SPACING) }
 
     var body: some View {
         Canvas { context, size in draw(context, size: size) }
@@ -2369,26 +2548,28 @@ struct FxRuler: View {
             line.addLine(to: CGPoint(x: x, y: cy + h / 2))
             context.stroke(line, with: .color(color), style: round)
         }
+        // 05/12/2026 (testadora: "when it gets to 0, there was a remaining slider still
+        // available on the left"): TODA régua acaba nos limites finitos da faixa, não só
+        // o slider-régua (`limits`); valor digitado além dela estende a fita até ele.
+        let lower = min.isNaN ? -Float.infinity : min, upper = max.isNaN ? Float.infinity : max
+        let (edgeLo, edgeHi) = limits ? (Swift.min(lower, upper), Swift.max(lower, upper))
+            : FxParamRowMath.dragBounds(min: lower, max: upper, from: Float(v))
         for j in -reach...reach {
             let x = center + (CGFloat(j) - fraction) * spacing
             let fade = FxParamMath.rulerFade(x: x, width: size.width)
             if fade <= 0 { continue }
             let index = whole + Double(j)
-            // Faixa fechada (slider-régua): sem riscos além dos limites.
-            if limits {
-                let at = index * Double(tickStep), slack = Double(tickStep) * 1e-3
-                if at < Double(Swift.min(min, max)) - slack || at > Double(Swift.max(min, max)) + slack { continue }
-            }
+            // Sem riscos além dos limites.
+            let at = index * Double(tickStep), slack = Double(tickStep) * 1e-3
+            if at < Double(edgeLo) - slack || at > Double(edgeHi) + slack { continue }
             let major = index.truncatingRemainder(dividingBy: Double(FxParamMath.MAJOR_EVERY)) == 0
             tick(x, major ? majorH : minorH, AureaColors.text.opacity(Double((major ? 0.6 : 0.35) * fade)))
         }
-        // Os limites da faixa fechada: um risco maior em cada ponta.
-        if limits {
-            for edge in [Swift.min(min, max), Swift.max(min, max)] where edge.isFinite {
-                let x = center + CGFloat((Double(edge) - v) / Double(tickStep)) * spacing
-                let fade = FxParamMath.rulerFade(x: x, width: size.width)
-                if fade > 0 { tick(x, majorH, AureaColors.text.opacity(Double(0.6 * fade))) }
-            }
+        // Os limites da faixa: um risco maior em cada ponta.
+        for edge in [edgeLo, edgeHi] where edge.isFinite {
+            let x = center + CGFloat((Double(edge) - v) / Double(tickStep)) * spacing
+            let fade = FxParamMath.rulerFade(x: x, width: size.width)
+            if fade > 0 { tick(x, majorH, AureaColors.text.opacity(Double(0.6 * fade))) }
         }
         // Riscos de encaixe (padrão e zero): um pouco mais altos e fortes.
         for s in snapsInRange {
@@ -2432,7 +2613,7 @@ struct FxRuler: View {
             FxRulerFling.interrupt()
             phase = 1
             lastX = dx
-            walked = 0
+            detent = RulerDetent(points: detentPoints)
             samples = []
             if !dragging {
                 dragging = true
@@ -2448,10 +2629,13 @@ struct FxRuler: View {
         gain = FxTouchCounter.shared.count >= 2 ? CGFloat(FxParamRowMath.twoFingerGain) : 1
         samples.append(CGPoint(x: g.time.timeIntervalSinceReferenceDate, y: dx))
         if samples.count > 8 { samples.removeFirst(samples.count - 8) }
-        if delta != 0 {
-            walked -= delta * gain   // dedo para a esquerda aumenta
-            apply(FxParamMath.rulerValueAfter(start: start, scrolledPx: Float(walked), spacingPx: Float(spacing), step: tickStep))
-        }
+        if delta != 0 { walk(-delta, gain: gain) }   // dedo para a esquerda aumenta
+    }
+
+    /// Um passo do andado em pt (dedo para a esquerda = positivo), pelo ímã.
+    private func walk(_ points: CGFloat, gain g: CGFloat) {
+        let caught = detent.step(Float(points), gain: Float(g), from: start, unitsPerDp: unitsPerPoint, min: min, max: max)
+        apply(detent.value(from: start, unitsPerDp: unitsPerPoint, min: -.infinity, max: .infinity), caught: caught)
     }
 
     private func ended(_ g: DragGesture.Value) {
@@ -2469,11 +2653,13 @@ struct FxRuler: View {
     }
 
     /// O valor anda de risco em risco, preso na faixa estendida até a partida.
-    private func apply(_ raw: Float) {
+    private func apply(_ raw: Float, caught: Bool = false) {
         let (lo, hi) = FxParamRowMath.dragBounds(min: min, max: max, from: start)
-        let next = FxParamMath.limitRange(FxParamMath.snapToTick(raw, step: tickStep), min: lo, max: hi)
+        // Preso no ímã: o encaixe exato, mesmo fora da grade dos riscos.
+        let next = FxParamMath.limitRange(detent.held != nil ? raw : FxParamMath.snapToTick(raw, step: tickStep), min: lo, max: hi)
+        if caught { haptic.impactOccurred(intensity: 0.6) }
         guard next.isFinite, next != live else { return }
-        if FxParamMath.crossedSnap(from: live, to: next, snaps: snapsInRange) { haptic.impactOccurred(intensity: 0.2) }
+        if !caught && FxParamMath.crossedSnap(from: live, to: next, snaps: snapsInRange) { haptic.impactOccurred(intensity: 0.2) }
         live = next
         onValue(next)
     }
@@ -2501,9 +2687,8 @@ struct FxRuler: View {
                 let decay = pow(rate, dt)
                 let move = CGFloat(velocity * (decay - 1) / log(rate))
                 velocity *= decay
-                walked += move
                 let before = live
-                apply(FxParamMath.rulerValueAfter(start: start, scrolledPx: Float(walked), spacingPx: Float(spacing), step: tickStep))
+                walk(move, gain: 1)
                 // Chegou à ponta da faixa: para (limitRange).
                 if live == before && move != 0 {
                     let (lo, hi) = FxParamRowMath.dragBounds(min: min, max: max, from: start)
@@ -2620,21 +2805,21 @@ struct FxDropdownBox: View {
     }
 }
 
-/// Uma aba da coluna da direita.
+/// Uma aba de um painel com estrutura própria.
 struct PanelIconTab {
     let glyph: Character
     let label: String
     let id: String
 }
 
-/// As abas em ícones, na coluna da direita (60 pt), como nos painéis de propriedade do Alight.
+/// Faixa compartilhada de abas com ícones e rótulos.
 struct PanelIconTabs: View {
     let tabs: [PanelIconTab]
     let selected: Int
     let group: String
     let onSelect: (Int) -> Void
 
-    // F11: é a MESMA coluna de abas da moldura comum, com os ids de cada painel (`panel3d.tab.*`…).
+    // Usa a mesma faixa da moldura comum, com os ids de cada painel (`panel3d.tab.*`…).
     var body: some View {
         PanelFrame(tabsOnly: tabs.map { PanelTab(id: $0.id, label: $0.label, glyph: $0.glyph, tag: $0.id) },
                    selectedTab: tabs.indices.contains(selected) ? tabs[selected].id : nil,

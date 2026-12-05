@@ -55,7 +55,8 @@ u32 Backend::validation_warnings() noexcept { return gValidationWarnings.load(st
 // do processo (a recuperação reinicializa o MESMO backend) e, pelo arquivo no
 // diretório do cache, para as próximas aberturas do app neste aparelho/driver.
 namespace {
-std::atomic<bool> gExportSplitAfterLoss{false};
+/// Passes por envio do export depois de uma perda neste processo (0 = nenhuma).
+std::atomic<u32> gExportSplitAfterLoss{0};
 bool read_whole(const std::string& path, std::vector<u8>& out) noexcept;
 } // namespace
 
@@ -65,7 +66,8 @@ bool Backend::note_device_lost(VkResult r) noexcept {
             AUREA_LOG_ERROR("vulkan: dispositivo perdido");
             // 1.0.7.1: também com a fatia preventiva (8 passes): só o passe a
             // passe já é o mais fino, e aí lembrar não muda nada.
-            if (lastSubmitted_ && lastSubmitted_->offscreen && passesPerCommandBuffer_ != 1) remember_export_loss();
+            if (lastSubmitted_ && lastSubmitted_->offscreen && passesPerCommandBuffer_ != 1)
+                remember_export_loss(passesPerCommandBuffer_);
         }
         deviceLost_ = true;
         return true;
@@ -84,17 +86,22 @@ std::string Backend::export_split_marker_path() const {
     return std::string(config_.cacheDirectory) + "/aurea_vk_export_split.txt";
 }
 
-void Backend::remember_export_loss() noexcept {
-    gExportSplitAfterLoss.store(true, std::memory_order_release);
-    AUREA_LOG_WARN("vulkan: dispositivo perdido num quadro de export inteiro; o export deste aparelho passa a "
-                   "enviar um passe por vez");
+void Backend::remember_export_loss(u32 lostAtPasses) noexcept {
+    const u32 next = export_passes_after_loss(lostAtPasses);
+    // Nunca afrouxa o que este processo já aprendeu (8 depois de 1 não volta).
+    u32 known = gExportSplitAfterLoss.load(std::memory_order_acquire);
+    const u32 kept = known && known < next ? known : next;
+    gExportSplitAfterLoss.store(kept, std::memory_order_release);
+    AUREA_LOG_WARN("vulkan: dispositivo perdido num quadro de export (%u passe(s) por envio); o export deste aparelho "
+                   "passa a enviar %u passe(s) por vez", lostAtPasses, kept);
     if (splitMarkerPath_.empty()) return;
-    const std::string id = export_split_identity();
-    (void)fileio::write_atomic(splitMarkerPath_, id.data(), id.size());
+    // "<identidade do driver><passes>": arquivo antigo (só a identidade) = 8.
+    const std::string body = export_split_identity() + std::to_string(kept);
+    (void)fileio::write_atomic(splitMarkerPath_, body.data(), body.size());
 }
 
 void Backend::forget_export_loss_for_tests() noexcept {
-    gExportSplitAfterLoss.store(false, std::memory_order_release);
+    gExportSplitAfterLoss.store(0, std::memory_order_release);
 }
 
 // =============================================================================
@@ -337,18 +344,27 @@ Status Backend::initialize(const BackendConfig& config) noexcept {
         // A recuperação de dispositivo reinicializa sem diretório de cache:
         // fica o caminho da primeira inicialização.
         if (std::string marker = export_split_marker_path(); !marker.empty()) splitMarkerPath_ = std::move(marker);
-        bool split = gExportSplitAfterLoss.load(std::memory_order_acquire);
+        u32 split = gExportSplitAfterLoss.load(std::memory_order_acquire);
         if (!split && !splitMarkerPath_.empty()) {
             std::vector<u8> file;
             if (read_whole(splitMarkerPath_, file)) {
                 const std::string id = export_split_identity();
-                split = file.size() == id.size() && std::memcmp(file.data(), id.data(), id.size()) == 0;
-                // Outro driver (sistema atualizado) ou outra GPU: mede de novo.
-                if (!split) std::remove(splitMarkerPath_.c_str());
+                const bool same = file.size() >= id.size() && std::memcmp(file.data(), id.data(), id.size()) == 0;
+                if (same) {
+                    // 1.1.4 (P1-13): o número depois da identidade; o arquivo
+                    // antigo (sem número, perda de antes da 1.1.4) vale 8.
+                    u32 passes = 0;
+                    for (usize i = id.size(); i < file.size() && file[i] >= '0' && file[i] <= '9' && passes < 1000; ++i)
+                        passes = passes * 10 + static_cast<u32>(file[i] - '0');
+                    split = passes == 1 ? 1u : 8u;
+                } else {
+                    // Outro driver (sistema atualizado) ou outra GPU: mede de novo.
+                    std::remove(splitMarkerPath_.c_str());
+                }
             }
         }
-        passesPerCommandBuffer_ = split ? 1u : 0u;
-        if (split) AUREA_LOG_INFO("vulkan: export em um passe por envio (dispositivo perdido antes neste aparelho)");
+        passesPerCommandBuffer_ = split;
+        if (split) AUREA_LOG_INFO("vulkan: export em %u passe(s) por envio (dispositivo perdido antes neste aparelho)", split);
     }
     load_crash_guard();
 #if defined(__ANDROID__)
@@ -787,7 +803,11 @@ void Backend::fill_capabilities() noexcept {
     caps_.maxComputeWorkGroupInvocations = l.maxComputeWorkGroupInvocations;
     for (int i = 0; i < 3; ++i) caps_.maxComputeWorkGroupSize[i] = l.maxComputeWorkGroupSize[i];
     caps_.maxComputeSharedMemoryBytes = l.maxComputeSharedMemorySize;
-    for (int i = 0; i < 3; ++i) maxDispatch_[i] = std::max<u32>(1, l.maxComputeWorkGroupCount[i]);
+    for (int i = 0; i < 3; ++i) caps_.maxComputeWorkGroupCount[i] = l.maxComputeWorkGroupCount[i];
+    caps_.maxStorageBufferRange = l.maxStorageBufferRange;
+    const u32 storageBuffers = std::min(l.maxPerStageDescriptorStorageBuffers, l.maxDescriptorSetStorageBuffers);
+    caps_.maxComputeStorageBuffers = storageBuffers;
+    caps_.maxFragmentStorageBuffers = storageBuffers;
     caps_.maxPushConstantBytes = l.maxPushConstantsSize;
     caps_.maxUniformBufferRange = l.maxUniformBufferRange;
     caps_.maxBoundDescriptorSets = l.maxBoundDescriptorSets;

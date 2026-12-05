@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bg_remove_fx_name">删除背景</string>
+    <string name="bg_remove_fx_desc">删除没有绿屏的视频或照片的背景:人或主要对象停留,其余在每一个框中消失。</string>
+    <string name="bg_remove_action">移除背景</string>
+    <string name="bg_remove_action_detail">切除人或物,无绿屏</string>
+    <string name="bg_remove_note">自动切开每个帧,没有绿屏。对剪辑作一次分析:结果通过项目保存,导出使用同样的剪切。</string>
+    <string name="bg_remove_analyze">分析剪辑</string>
+    <string name="bg_remove_analyze_count">分析剪辑 (%1$d 帧)</string>
+    <string name="bg_remove_cancel">取消分析</string>
+    <string name="bg_remove_progress">分析 %1$d 的 %2$d 帧</string>
+    <string name="bg_remove_clip_status">剪贴板: %1$d %2$d 帧已准备就绪</string>
+    <string name="bg_remove_clip_done">与项目一起分析并保存整个剪辑</string>
+    <string name="bg_remove_frame_ready">这个帧: 准备切除</string>
+    <string name="bg_remove_frame_pending">这个帧: 计算切线...</string>
+    <string name="bg_remove_failed">无法删除此层的背景。</string>
+    <string name="bg_remove_failed_model">剪切模型没有装入:电话的内存率很低。关闭其他应用程序并再次点击分析剪辑。</string>
+    <string name="bg_remove_failed_decode">现在无法读取此视频的框。暂停播放并再次播放分析片段。</string>
+    <string name="bg_remove_failed_frames">有些帧没有分析。又是磁带分析片段</string>
+    <string name="bg_remove_person_unavailable">此设备上没有人型; 正在使用自动。</string>
+    <string name="bg_remove_p_expand">冷却/扩展</string>
+    <string name="bg_remove_p_invert">反转(保留背景)</string>
+    <string name="bg_remove_p_edge">精细边缘</string>
+    <string name="bg_remove_p_model">型号</string>
+    <string name="bg_remove_o_auto">自动</string>
+    <string name="bg_remove_o_person">人员</string>
+    <string name="bg_remove_tip_model">自动切除主对象,并运行每个设备。个人在设备上使用系统的人分解;没有它,就使用自动。</string>
+    <string name="bg_remove_tip_edge">重建视频分辨率的边缘(头发、 薄轮廓)。 0 使用简单的边缘。</string>
+    <string name="cutout_analyzing_scene">分析现场</string>
+    <string name="cutout_analyzing_frame">分析此帧</string>
+    <string name="cutout_brush">剪裁刷</string>
+    <string name="cutout_brush_add">包含</string>
+    <string name="cutout_brush_subtract">排除</string>
+    <string name="cutout_brush_help">点击对象来选择它。油漆以包括或排除区域。</string>
+    <string name="cutout_auto_help">自动删除背景或用刷子微调剪切图。</string>
+    <string name="cutout_track">音轨主题</string>
+</resources>

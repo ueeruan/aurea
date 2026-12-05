@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -566,6 +567,7 @@ private fun SecretDialogField(value: String, onValueChange: (String) -> Unit, pl
 @Composable
 private fun themeName(id: String): String = stringResource(when (id) {
     "amoled" -> R.string.theme_amoled
+    "old_aurea" -> R.string.theme_old_aurea
     "midnight" -> R.string.theme_midnight
     "graphite" -> R.string.theme_graphite
     "emerald" -> R.string.theme_emerald
@@ -588,7 +590,7 @@ private fun ThemePicker(current: String, onPick: (String) -> Unit) {
             val on = palette.id == current
             val name = themeName(palette.id)
             Column(
-                Modifier.width(56.dp).semantics { contentDescription = name; selected = on }
+                Modifier.widthIn(min = 56.dp).semantics { contentDescription = name; selected = on }
                     .tocavel(haptic = true) { onPick(palette.id) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

@@ -1,4 +1,5 @@
 #include "aurea/export/OfflineFrameRenderer.hpp"
+#include "aurea/export/ExportAttempts.hpp"
 #include "aurea/export/ExportDiagnostics.hpp"
 #include "aurea/export/ExportMemory.hpp"
 #include "aurea/project/Project.hpp"
@@ -57,6 +58,11 @@ Status OfflineFrameRenderer::initialize(GPUBackend& gpu, const EffectRegistry& e
     // Leave room for decoded media, scene targets and the encoder. Changing
     // the batch size does not change the number or order of shutter samples.
     if (budget) sceneExposureBudgetBytes_ = std::clamp<u64>(budget / 8, 1ull << 20, 32ull << 20);
+    // 1.1.4: as poses das amostras de motion blur (CPU) têm metade do
+    // orçamento, entre 32 e 128 MiB: com 32 MiB fixos uma cena de 1000 modelos
+    // saía com 27 de 32 amostras ("motion blur reduzido"); o Moto g52 (LOW)
+    // exporta com 130 MB de orçamento: 65 MiB cabem as 32 (~40 MiB).
+    renderer_.set_exposure_state_budget(budget ? std::clamp<u64>(budget / 2, 32ull << 20, 128ull << 20) : (32ull << 20));
     renderer_.set_preview_cache_budget(0);
     renderer_.set_flow_cache_budget(16ull << 20);
     // 0.5.3: as faixas do TimeSlice dividem o orçamento do export (metade dele,
@@ -73,6 +79,19 @@ Status OfflineFrameRenderer::initialize(GPUBackend& gpu, const EffectRegistry& e
     // a resource upload. Do not enter Renderer::shutdown's idle wait here.
     if (!status.ok()) return status;
     return OkStatus;
+}
+void OfflineFrameRenderer::apply_retry_reduction(u32 level) noexcept {
+    retryChecked_ = true;
+    level = std::min(level, kExportRetryReductionMax);
+    if (level <= retryReduction_) return;
+    retryReduction_ = level;
+    const ExportRetryReduction r = export_retry_reduction(level);
+    renderer_.set_export_retry_blur_cap(r.sceneBlurCap);
+    if (r.serializeScenes) serialSceneExposure_ = true;
+    if (r.reduceSceneMemory) (void)renderer_.reduce_export_scene_memory();
+    AUREA_LOG_WARN("export: nova tentativa depois de estouro de GPU/memoria (nivel %u): ate %u amostra(s) 3D por grupo,%s%s",
+                   level, r.sceneBlurCap, r.serializeScenes ? " uma amostra 3D por envio" : "",
+                   r.reduceSceneMemory ? ", sombra 2048 e MSAA ate 2x" : "");
 }
 Status OfflineFrameRenderer::wait_gpu(u64 frame, const std::atomic<bool>* cancel, std::mutex* pollingMutex,
                                       const std::atomic<bool>* additionalCancel) noexcept {
@@ -101,13 +120,21 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
     FrameIndex time, const OffscreenTarget& target,
     const ImagePixels* (*images)(void*, AssetId), void* imageContext,
     const RenderSettings& requested, u64& submittedFrame, std::mutex* pollingMutex,
-    const std::atomic<bool>* additionalCancel, ExportDiagnostics* diagnostics) noexcept {
+    const std::atomic<bool>* additionalCancel, ExportDiagnostics* diagnostics,
+    bool earlierFrameInFlight) noexcept {
     measurements_ = {};
     ScopedElapsedTime measured{measurements_.elapsedNs};
     submittedFrame = 0;
     if (!gpu_ || !renderer_.ready()) return Errc::InvalidState;
     const auto* comp = project.timeline().composition(composition);
     if (!comp) return Errc::NotFound;
+    // 1.1.4: a sessão de export (render com batida do coração; o Hyper não
+    // tem) que começa logo depois de a tela pedir outra tentativa do MESMO
+    // pedido por estouro de GPU/memória já sai mais leve.
+    if (!retryChecked_ && requested.heartbeatNs) {
+        retryChecked_ = true;
+        if (const u32 level = ExportAttemptLedger::process().take_retry_reduction()) apply_retry_reduction(level);
+    }
     RenderSettings settings = requested;
     settings.finalQuality = true;
     settings.warmupRevision = project.revision();
@@ -135,7 +162,16 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
     // algo a caminho que ainda pode resolvê-lo.
     const char* waitFile = nullptr;
     u32 waitLine = 0;
-    const auto in_flight = [&]() noexcept { return renderer_.pending_uploads() != 0 || renderer_.environment_pending(); };
+    const auto in_flight = [&]() noexcept {
+        return renderer_.pending_uploads() != 0 || renderer_.environment_pending() || renderer_.simulation_pending()
+            || renderer_.scene_model_retry_pending();
+    };
+    // 1.1.4 (P1-14): quadro EXATO incompleto sem nada mudando (nenhum recurso
+    // chegou, nenhum decoder andou) não é renderizado de novo a cada 10 ms —
+    // num quadro 3D com motion blur cada volta são dezenas de cenas inteiras.
+    // A espera cresce (10 → 320 ms) e volta a 10 ms quando algo muda; upload
+    // ou simulação na fila só andam com render, então seguem em 10 ms.
+    u32 quietRounds = 0;
     for (;;) {
         if (cancelled()) return Errc::Cancelled;
         // Opt-in PreRender ownership: GPU recording stays serialized, but
@@ -207,6 +243,12 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
             const bool memoryFailure = rendered.code() == Errc::OutOfDeviceMemory
                 || rendered.code() == Errc::OutOfMemory || rendered.code() == Errc::BudgetExceeded;
             if (memoryFailure) {
+                // The producer owns the other frame's readback and GPU leases.
+                // Let it retire that frame before reclaiming the pool or reducing scene quality.
+                if (earlierFrameInFlight) {
+                    snapshot_.release_video_frames();
+                    return rendered;
+                }
                 // 1.0.7.1: tudo já foi liberado e repartido e o quadro ainda não
                 // coube: antes de falhar, a cena 3D usa sombra 2048 e MSAA 2×
                 // (o resto do quadro e as amostras de motion blur não mudam).
@@ -274,7 +316,7 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
             // NÃO vai para o arquivo: espera e tenta de novo, como o exato.
             // Antes o aviso era jogado fora e o MP4 saía sem essas partes.
             const bool incomplete = approximate && renderer_.take_incomplete();
-            const bool resolvable = incomplete && (renderer_.pending_uploads() != 0 || renderer_.environment_pending());
+            const bool resolvable = incomplete && in_flight();
             if (approximate && !resolvable) {
                 if (incomplete) AUREA_LOG_WARN("export: quadro %lld aproximado ainda incompleto (%s:%u)",
                                                static_cast<long long>(time.value), renderer_.incomplete_file() ? renderer_.incomplete_file() : "?", renderer_.incomplete_line());
@@ -312,12 +354,20 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
         const u64 now = monotonic_ns(), work = media_.decode_work();
         idleSinceProgress += now - waitBegin;
         const u64 resources = generation_.load(std::memory_order_acquire)
+            + renderer_.simulation_progress()
             + (static_cast<u64>(renderer_.shaders().compiles_since_mark()) << 32)
             + (static_cast<u64>(renderer_.pending_uploads()) << 48)
             + (renderer_.environment_pending() ? 1ull << 63 : 0ull);
+        if (diagnostics && (work != lastWork || (renderer_.simulation_pending() && resources != lastGeneration)))
+            diagnostics->advance_frame_work();
         if (work != lastWork || resources != lastGeneration) {
             lastProgress = now; lastWork = work; lastGeneration = resources;
             idleSinceProgress = 0;
+            quietRounds = 0;
+        } else if (exact && renderer_.pending_uploads() == 0 && !renderer_.simulation_pending()) {
+            quietRounds = std::min(quietRounds + 1, 5u);
+        } else {
+            quietRounds = 0;
         }
         if (!exact && requireCompleteFrames_ && !softwareDecode_) {
             // Each instance has its own wait clock. A healthy long-GOP reader
@@ -404,7 +454,7 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
         const u64 sleepBegin = monotonic_ns();
         {
             ScopedElapsedTime sleeping{exact ? measurements_.resourceWaitNs : measurements_.mediaWaitNs};
-            wake_.wait_for(lock, std::chrono::milliseconds(10), [&] {
+            wake_.wait_for(lock, std::chrono::milliseconds(10u << quietRounds), [&] {
                 return generation_.load(std::memory_order_acquire) != observed || cancelled();
             });
         }

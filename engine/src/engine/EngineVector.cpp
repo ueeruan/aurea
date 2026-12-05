@@ -108,7 +108,7 @@ Result<u64> Engine::add_vector_layer(u32 preset) noexcept {
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
     history_.before_mutation(*comp, project_->timeline().current(), "camada vetorial");
     bump_model_revision_locked();
-    const LayerId lid = comp->add_layer(LayerKind::Shape, preset == 0 ? "Desenho vetorial" : "Vetor");
+    const LayerId lid = comp->add_layer(LayerKind::Shape, default_name(preset == 0 ? DefaultName::VectorDrawing : DefaultName::Vector));
     Layer* l = comp->layer(lid);
     if (!l) return Status{Errc::OutOfMemory, "camada nao criada"};
     const f32 w = static_cast<f32>(comp->width()), h = static_cast<f32>(comp->height());

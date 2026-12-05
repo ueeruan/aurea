@@ -581,7 +581,9 @@ Status Renderer::prepare_effect_preview_sequence(const EffectRegistry& effects, 
     for (u32 i = 0; i < params->count(); ++i) out.values[i] = instance.params[i].constant;
     (void)effect->demo_values(instance, out.values);
     // Efeito de tempo declarativo: o movimento É a prévia; o parâmetro fica parado.
-    out.info.sweepParam = kind != TemporalKind::None ? -1 : effect_preview_sweep_param(*params, instance, out.values);
+    const bool temporalNeighbors = out.info.temporal && effect->wants_neighbors();
+    out.info.sweepParam = kind != TemporalKind::None || temporalNeighbors
+        ? -1 : effect_preview_sweep_param(*params, instance, out.values);
     // A fonte anda para o efeito de tempo e para quem compara com o passado; e,
     // na foto/cartela, também para o efeito que já aparece com os padrões (sem
     // nada a varrer): o laço mostra o efeito sobre imagem em movimento, como
@@ -641,6 +643,7 @@ Status Renderer::render_effect_preview_sequence_frame(const EffectRegistry& effe
     }
     SceneSampler sampler(seq);
     std::vector<u8> source, history, result;
+    std::vector<u8> neighbors[kMaxTemporalNeighbors];
     const f64 t = static_cast<f64>(local);
     scene_at(seq, t, source);
     if (!source.empty()) spec.source = source.data();
@@ -654,6 +657,24 @@ Status Renderer::render_effect_preview_sequence_frame(const EffectRegistry& effe
         initialize_instance(instance, *params);
         scene_at(seq, t - history_delay(*effect, *params, instance, seq.values, local), history);
         if (!history.empty()) spec.history = history.data();
+    } else if (seq.info.temporal && effect->wants_neighbors() && !source.empty()) {
+        EffectInstance instance;
+        initialize_instance(instance, *params);
+        EffectEval eval;
+        eval.effect = effect;
+        eval.instance = &instance;
+        eval.values = seq.values.data();
+        eval.count = static_cast<u32>(seq.values.size());
+        eval.localTime = FrameIndex{local};
+        i32 offsets[kMaxTemporalNeighbors]{};
+        const u32 count = std::min(effect->temporal_neighbors(eval, offsets), kMaxTemporalNeighbors);
+        for (u32 k = 0; k < count; ++k) {
+            if (offsets[k] == 0 || std::abs(offsets[k]) > kMaxTemporalNeighborOffset) continue;
+            scene_at(seq, t + static_cast<f64>(offsets[k]), neighbors[k]);
+            if (neighbors[k].empty()) continue;
+            spec.neighbors[spec.neighborCount] = neighbors[k].data();
+            spec.neighborOffsets[spec.neighborCount++] = offsets[k];
+        }
     } else if (seq.info.temporal) {
         return Status{Errc::NotImplemented, "efeito de tempo sem previa"};
     }

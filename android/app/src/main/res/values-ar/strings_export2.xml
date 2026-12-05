@@ -5,11 +5,12 @@
     <string name="expfail_encoder">لم يقبل مُرمِّز الفيديو في الهاتف الفيديو؛ جرّب دقة أخرى</string>
     <string name="expfail_encoder_stalled">توقف مُرمِّز الفيديو عن الاستجابة؛ أغلق التطبيقات الأخرى وحاول مجددًا</string>
     <string name="expfail_render">تعذّر على معالج الرسومات في الهاتف تصيير الفيديو؛ جرّب دقة أقل</string>
-    <string name="expfail_memory">لا توجد ذاكرة كافية لهذه الدقة؛ جرّب دقة أقل</string>
+    <string name="expfail_memory">لم تتوفر ذاكرة كافية لإكمال التصدير. أغلق التطبيقات الأخرى وحاول مجددًا</string>
+    <string name="export_project_limit">يتجاوز المشروع أحد حدود التصدير. جرّب تقسيمه إلى مشاريع أصغر.</string>
     <string name="expfail_media">تعذّرت قراءة ملف وسائط في المشروع؛ تأكد من أن الفيديو ما زال على الجهاز أو استبدله ثم حاول مجددًا</string>
     <string name="expfail_file">تعذّر حفظ ملف الفيديو</string>
     <string name="expfail_unsupported">لا يستطيع هذا الهاتف التصدير بهذه الدقة أو هذه الصيغة</string>
-    <string name="expfail_stuck">توقف التصدير عن التقدّم لعدة دقائق فأُوقف؛ أغلق التطبيقات الأخرى وحاول مرة أخرى</string>
+    <string name="expfail_stuck">أُوقف التصدير بعد مرور عدة دقائق دون تقدّم</string>
     <string name="app_export_safe_mode">تجمّد مُرمّز الفيديو في الهاتف: تتم إعادة التصدير في الوضع المتوافق (H.264، قد يستغرق وقتًا أطول).</string>
     <string name="app_export_paused">التصدير متوقف مؤقتًا: سيستمر تلقائيًا عند عودتك إلى Aurea.</string>
     <string name="app_export_resumed">متابعة التصدير من حيث توقف.</string>

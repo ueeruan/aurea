@@ -356,6 +356,62 @@ AUREA_TEST(Perf8C, BenchCpuPrepareAndRecord) {
     }
 }
 
+AUREA_TEST(Optimization, DenseTrackMattesReuseTargets) {
+    CpuRig rig;
+    AUREA_CHECK(rig.ok);
+    BenchScene scene(480, 270);
+    const AssetId image = scene.image_asset(64, 64);
+    constexpr u32 matteCount = 24;
+    LayerId sharedMatte{};
+    auto add_image = [&] { return scene.image(image, 240.0f, 135.0f, 1.0f); };
+    auto set_matte = [&](LayerId target, LayerId matte) {
+        auto* layer = scene.comp->layer(target);
+        layer->matteMode = MatteMode::Alpha;
+        layer->matteSource = matte;
+        scene.comp->layer(matte)->visible = false;
+    };
+    for (u32 i = 0; i < matteCount; ++i) {
+        const LayerId first = add_image();
+        const LayerId second = add_image();
+        const LayerId matte = i % 2 == 0 ? first : second;
+        const LayerId target = i % 2 == 0 ? second : first;
+        set_matte(target, matte);
+        if (i == 0) sharedMatte = matte;
+    }
+    set_matte(add_image(), sharedMatte);
+    const LayerId delayedMatte = add_image();
+    scene.comp->layer(delayedMatte)->start = FrameIndex{60};
+    const LayerId missingMatteTarget = add_image();
+    set_matte(missingMatteTarget, delayedMatte);
+
+    FrameSnapshot snapshot;
+    RenderSettings settings;
+    rig.renderer.prepare(*scene.comp, scene.project, FrameIndex{15}, &scene.media, &BenchScene::lookup, &scene,
+                         settings, 1, 1, DecodeMode::Playback, 1.0f, snapshot);
+    u32 linked = 0;
+    bool foundMissing = false;
+    for (const auto& layer : snapshot.layers) {
+        if (layer.matteMode == MatteMode::None) continue;
+        if (layer.id == missingMatteTarget) {
+            AUREA_CHECK_EQ(layer.matteIndex, -1);
+            foundMissing = true;
+            continue;
+        }
+        AUREA_CHECK(layer.matteIndex >= 0 && static_cast<usize>(layer.matteIndex) < snapshot.layers.size());
+        if (layer.matteIndex < 0 || static_cast<usize>(layer.matteIndex) >= snapshot.layers.size()) continue;
+        const auto& source = snapshot.layers[layer.matteIndex];
+        AUREA_CHECK(source.matteOnly);
+        AUREA_CHECK_EQ(source.id.pack(), layer.matteId);
+        ++linked;
+    }
+    AUREA_CHECK_EQ(linked, matteCount + 1);
+    AUREA_CHECK(foundMissing);
+
+    const FrameMeasure recorded = run_frames(rig.renderer, *rig.backend, scene, 4, true, rig.backend);
+    AUREA_CHECK(recorded.passes >= matteCount * 3);
+    AUREA_CHECK(recorded.physical < matteCount);
+}
+
 // Dense imported hierarchies duplicated on the timeline: CPU preparation only,
 // with the same renderer used by both native apps. Never reported as device FPS.
 AUREA_TEST(Optimization, BenchDense3DPreparation) {
@@ -487,6 +543,53 @@ AUREA_TEST(Optimization, MorphCullingUsesDeformedBoundsAndRetainsOffscreenShadow
         AUREA_CHECK_EQ(rig.renderer.scene_stats().shadowDrawCalls, 1u);
         AUREA_CHECK(rig.renderer.scene_stats().shadowMapSize > 0);
     }
+}
+
+AUREA_TEST(Optimization, PointShadowSubmitsOnlyIntersectingFacesAndKeepsCastersOnSeams) {
+    using namespace scene3d;
+    CpuRig rig;
+    AUREA_CHECK(rig.ok);
+    auto& renderer = rig.renderer.scene_renderer();
+    renderer.set_environment_quality({16, 0, 1}, {16, 0, 1});
+    renderer.set_quality(256, 0, 1, false);
+    renderer.set_post_quality(1, false, 2, 0);
+    auto asset = std::make_shared<SceneAsset>();
+    asset->nodes.resize(1);
+    asset->nodes[0].mesh = 0;
+    asset->roots = {0};
+    asset->meshes.resize(1);
+    Primitive triangle;
+    triangle.positions = {{-8, -8, 0}, {8, -8, 0}, {0, 8, 0}};
+    triangle.indices = {0, 1, 2};
+    for (const Vec3& p : triangle.positions) triangle.bounds.add(p);
+    asset->bounds = triangle.bounds;
+    asset->meshes[0].primitives.push_back(std::move(triangle));
+
+    SceneFrame frame;
+    frame.camera = default_camera(1280, 720);
+    SceneLight point;
+    point.kind = LightKindGpu::Point;
+    point.position = Vec3{640, 360, -100};
+    point.range = 240;
+    point.castShadows = true;
+    frame.lights.push_back(point);
+    for (const Vec3 position : {Vec3{640, 360, 0}, Vec3{740, 360, 0}, Vec3{640, 360, 250}}) {
+        SceneInstance inst;
+        inst.asset = asset;
+        inst.assetKey = 1;
+        inst.world = Mat4::translation(position);
+        frame.instances.push_back(std::move(inst));
+    }
+
+    FrameGraph graph;
+    Arena arena;
+    FGTexture output;
+    AUREA_CHECK(renderer.build(graph, arena, frame, 1280, 720, 1, output));
+    const auto& stats = renderer.stats();
+    AUREA_CHECK_EQ(stats.visiblePrimitives, 3u);
+    // +Z, +Z/+X seam, and beyond the range of every face.
+    AUREA_CHECK_EQ(stats.shadowDrawCalls, 3u);
+    std::printf(" [point atlas: %u/%u face submissions] ", stats.shadowDrawCalls, stats.visiblePrimitives * 6u);
 }
 
 AUREA_TEST(Optimization, SparseTopologyRetainsMorphsAndSelectedSceneMembership) {

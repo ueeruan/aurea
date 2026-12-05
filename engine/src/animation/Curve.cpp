@@ -110,7 +110,7 @@ f32 Track::sample_keys_f(f64 t) const noexcept {
     if (a.interp == Interpolation::Hold) return a.value;
     const f64 span = static_cast<f64>(b.time.value) - static_cast<f64>(a.time.value);
     if (span <= 0.0) return b.value;
-    return lerpf(a.value, b.value, keyframe_ease(a,
+    return lerpf(a.value, b.value, key_ease(before,
         static_cast<f32>((t - static_cast<f64>(a.time.value)) / span)));
 }
 
@@ -138,7 +138,7 @@ f32 Track::sample_keys(FrameIndex t) const noexcept {
     const f32 t01 = static_cast<f32>(
         static_cast<f64>(t.value - a.time.value) / static_cast<f64>(span));
 
-    const f32 eased = keyframe_ease(a, t01);
+    const f32 eased = key_ease(before, t01);
     return lerpf(a.value, b.value, eased);
 }
 
@@ -187,8 +187,25 @@ bool Track::remove(FrameIndex t) noexcept {
     const u32 i = find_exact(t);
     if (i == kInvalidIndex) return false;
     keys.erase(keys.begin() + i);
+    erase_free_ease(t);
     lastIndex = 0;
     return true;
+}
+
+void Track::put_free_ease(FrameIndex t, std::vector<FreeEasePoint> points) {
+    free_ease_sanitize(points);
+    auto shared = std::make_shared<const std::vector<FreeEasePoint>>(std::move(points));
+    for (FreeEaseKey& e : freeEases) {
+        if (e.time == t) { e.points = std::move(shared); return; }
+    }
+    const auto at = std::lower_bound(freeEases.begin(), freeEases.end(), t,
+                                     [](const FreeEaseKey& e, FrameIndex f) { return e.time < f; });
+    freeEases.insert(at, FreeEaseKey{t, std::move(shared)});
+}
+
+void Track::erase_free_ease(FrameIndex t) noexcept {
+    freeEases.erase(std::remove_if(freeEases.begin(), freeEases.end(),
+                                   [&](const FreeEaseKey& e) { return e.time == t; }), freeEases.end());
 }
 
 u32 Track::move(FrameIndex from, FrameIndex to) noexcept {
@@ -207,6 +224,10 @@ u32 Track::move(FrameIndex from, FrameIndex to) noexcept {
     // sobrepõe, que é o comportamento esperado.
     const u32 dst = find_exact(to);
     if (dst != kInvalidIndex) keys.erase(keys.begin() + dst);
+    // A curva livre do trecho vai junto com o keyframe (a do destino some com ele).
+    erase_free_ease(to);
+    for (FreeEaseKey& e : freeEases) if (e.time == from) e.time = to;
+    std::sort(freeEases.begin(), freeEases.end(), [](const FreeEaseKey& a, const FreeEaseKey& b) { return a.time < b.time; });
 
     i64 lo = 0;
     i64 hi = static_cast<i64>(keys.size());
@@ -226,6 +247,26 @@ void Track::set_interpolation(FrameIndex t, Interpolation in, f32 bx1, f32 by1,
                               f32 bx2, f32 by2, u8 power) noexcept {
     const u32 i = find_exact(t);
     if (i == kInvalidIndex) return;
+    if (in == Interpolation::FreeCurve) {
+        // Curva livre: sem pontos ainda, a curva que o trecho TEM vira pontos
+        // (o elástico de agora vira picos editáveis). Os pontos mesmo chegam
+        // por `put_free_ease` (Engine::set_keyframe_free_ease).
+        if (!free_ease(t)) {
+            std::vector<FreeEasePoint> points;
+            const Keyframe& k = keys[i];
+            free_ease_from_curve(k.interp, k.bx1, k.by1, k.bx2, k.by2, k.easePower, points);
+            put_free_ease(t, std::move(points));
+        }
+        keys[i].interp = in;
+        keys[i].easePower = 1;
+        keys[i].flags = static_cast<u8>(keys[i].flags & ~kKeyAutoBezier);
+        if (i + 1 < keys.size()) keys[i + 1].flags = static_cast<u8>(keys[i + 1].flags & ~kKeyAutoBezier);
+        if (const std::vector<FreeEasePoint>* p = free_ease(t))
+            free_ease_bezier_hint(*p, keys[i].bx1, keys[i].by1, keys[i].bx2, keys[i].by2);
+        (void)bx1; (void)by1; (void)bx2; (void)by2;
+        return;
+    }
+    erase_free_ease(t);
     keys[i].interp = in;
     if (power != 0) keys[i].easePower = clamp_ease_power(power);
     // Alça escolhida à mão (lote K): os dois lados do trecho deixam de ser

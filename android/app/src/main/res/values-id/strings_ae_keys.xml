@@ -19,7 +19,7 @@
     <string name="aek_smoother_nothing">Penghalus butuh 3 keyframe atau lebih di satu trek</string>
     <string name="aek_bake_nothing">Tidak ada ekspresi aktif untuk diubah</string>
     <string name="aek_flags_nothing">Tidak ada yang diubah pada keyframe terpilih</string>
-    <string name="aek_motion_sketch">Motion Sketch</string>
+    <string name="aek_motion_sketch">Sketsa Gerakan</string>
     <string name="aek_motion_sketch_stop">Hentikan Motion Sketch</string>
     <string name="aek_motion_sketch_hint">Seret layer terpilih di panggung: pratinjau diputar dan jalurnya jadi keyframe posisi</string>
     <string name="aek_motion_sketch_done">%1$d frame posisi direkam</string>

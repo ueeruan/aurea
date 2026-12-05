@@ -9,6 +9,7 @@
 #include "aurea/Engine.hpp"
 #include "aurea/audio/Audio.hpp"
 #include "aurea/audio/PlanarOutput.hpp"
+#include "aurea/audio/PresentationClock.hpp"
 #include "aurea/core/Time.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/project/Project.hpp"
@@ -94,12 +95,14 @@ public:
     void stop() noexcept override { started = false; }
     void close() noexcept override {}
     bool presented(u64, i64& frames) noexcept override {
+        if (!timestampAvailable) return false;
         frames = pulled - latency;
         return true;
     }
     u32 latency_frames() const noexcept override { return static_cast<u32>(latency); }
     i64 pulled = 0;
     i64 latency = 512;
+    bool timestampAvailable = true;
     std::atomic<bool> started{false};
 };
 
@@ -119,6 +122,19 @@ void wait_until(auto&& pred, u32 ms = 3000) {
 }
 
 } // namespace
+
+AUREA_TEST(Audio, PresentationClockProjectsDelayedHardwareAndRejectsStaleAnchors) {
+    i64 audible = -1;
+    const u64 now = 10'000'000'000ull;
+    AUREA_CHECK(audio::presented_at(now, now + 180'000'000, 48'000, 48'512, audible));
+    AUREA_CHECK_EQ(audible, 39'360);
+    AUREA_CHECK(audio::presented_at(now, now - 180'000'000, 39'360, 48'512, audible));
+    AUREA_CHECK_EQ(audible, 48'000);
+    AUREA_CHECK(audio::presented_at(now, now - 180'000'000, 48'000, 48'512, audible));
+    AUREA_CHECK_EQ(audible, 48'512);
+    AUREA_CHECK(!audio::presented_at(now, now - 4'000'000'000ull, 48'000, 48'512, audible));
+    AUREA_CHECK(!audio::presented_at(now, now, 48'513, 48'512, audible));
+}
 
 AUREA_TEST(Audio, TimeToSampleIsExactForIntegerAndNtscRates) {
     AUREA_CHECK_EQ(audio::frame_to_sample(30, 30.0), 48000);
@@ -609,6 +625,70 @@ AUREA_TEST(Audio, SnapshotFollowsTrimMuteSoloAndVolumeKeyframes) {
     e.shutdown();
 }
 
+AUREA_TEST(Audio, SnapshotReusesAudioSourcesAcrossFiveThousandCuts) {
+    Project project;
+    auto& timeline = project.timeline();
+    const auto compId = timeline.create_composition("Audio cuts", 320, 180, 30.0);
+    auto* comp = timeline.composition(compId);
+    AUREA_CHECK(comp != nullptr);
+    if (!comp) return;
+
+    Asset source;
+    source.kind = AssetKind::Audio;
+    source.sourcePath = "first.wav";
+    source.audio.channels = 2;
+    source.audio.sampleRate = audio::kMixRate;
+    source.audio.sampleCount = FrameIndex{audio::kMixRate};
+    const auto first = project.add_asset(source);
+    source.sourcePath = "second.wav";
+    const auto second = project.add_asset(source);
+    AUREA_CHECK(first.valid() && second.valid() && first != second);
+
+    constexpr i64 cuts = 5000;
+    comp->set_duration(FrameIndex{cuts});
+    for (i64 frame = 0; frame < cuts; ++frame) {
+        const auto id = comp->add_layer(LayerKind::Audio, "Cut");
+        auto* layer = comp->layer(id);
+        if (!layer) { AUREA_CHECK(layer != nullptr); return; }
+        layer->source = frame % 2 == 0 ? first : second;
+        layer->start = FrameIndex{frame};
+        layer->end = FrameIndex{frame + 1};
+    }
+    struct ResolveState {
+        std::filesystem::path directory;
+        u32 calls = 0;
+    } state{std::filesystem::path(__FILE__).parent_path()};
+    const auto resolve = [](void* user, const std::string& stored) {
+        auto& context = *static_cast<ResolveState*>(user);
+        ++context.calls;
+        return std::filesystem::weakly_canonical(context.directory / stored).string();
+    };
+    audio::AudioBlockCache cache(nullptr, 4ull << 20, false);
+    const auto start = monotonic_ns();
+    const auto snapshot = audio::build_snapshot(*comp, project, &cache, resolve, &state);
+    const double elapsedMs = static_cast<double>(monotonic_ns() - start) / 1e6;
+    std::printf("    audio snapshot: %zu cuts, %u path resolutions, %.2f ms\n",
+                snapshot->clips.size(), state.calls, elapsedMs);
+    AUREA_CHECK_EQ(snapshot->clips.size(), static_cast<usize>(cuts));
+    AUREA_CHECK_EQ(state.calls, 2u);
+    if (snapshot->clips.size() != static_cast<usize>(cuts)) return;
+    AUREA_CHECK_EQ(snapshot->clips.front().asset, first.pack());
+    AUREA_CHECK_EQ(snapshot->clips.back().asset, second.pack());
+    AUREA_CHECK_EQ(snapshot->clips.back().end, audio::frame_to_sample(cuts, 30.0));
+
+    state.calls = 0;
+    const auto unchanged = audio::build_snapshot(*comp, project, &cache, resolve, &state);
+    AUREA_CHECK_EQ(unchanged->revision, snapshot->revision);
+    AUREA_CHECK_EQ(state.calls, 2u);
+
+    project.asset(first)->sourcePath = "relinked.wav";
+    state.calls = 0;
+    const auto relinked = audio::build_snapshot(*comp, project, &cache, resolve, &state);
+    AUREA_CHECK(relinked->revision != snapshot->revision);
+    AUREA_CHECK_EQ(state.calls, 2u);
+    AUREA_CHECK_EQ(relinked->clips.size(), snapshot->clips.size());
+}
+
 AUREA_TEST(Audio, ImportAudioCreatesAudioLayerSizedToTheSound) {
     SyntheticConfig cfg = audio_cfg(44100, 2);
     cfg.width = 0;   // arquivo só de áudio
@@ -685,6 +765,15 @@ AUREA_TEST(Audio, EngineClockFollowsTheSampleAtTheSpeaker) {
     }
     // 4800 puxados, 512 ainda no buffer da saída: soa a amostra 96000 + 4288.
     AUREA_CHECK_EQ(eng.position_ns(), audio::sample_to_ns(96000 + 4800 - 512));
+
+    // Wireless output can have more queued audio than the entire first burst
+    // of preview. A missing timestamp must use the device's measured delay.
+    out.latency = 9600;
+    AUREA_CHECK_EQ(eng.position_ns(), 2'000'000'000);
+    out.timestampAvailable = false;
+    AUREA_CHECK_EQ(eng.position_ns(), 2'000'000'000);
+    out.timestampAvailable = true;
+    out.latency = 512;
 
     // Visual edits rebuild identical snapshots. Keep the actual PCM contiguous
     // even though the speaker clock is behind the samples already delivered.

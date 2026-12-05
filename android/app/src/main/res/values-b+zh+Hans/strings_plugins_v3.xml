@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugv3_back_to_original">回到原样</string>
+    <string name="plugv3_replaces">使用替代 %1$s</string>
+    <string name="plugv3_panel_transform">变换</string>
+    <string name="plugv3_panel_effects">效果</string>
+    <string name="plugv3_panel_blend">粗糙和不透明</string>
+    <string name="plugv3_panel_presets">预设</string>
+    <string name="plugv3_panel_material">三维材料</string>
+    <string name="plugv3_safe_mode">安全模式(关闭插件)</string>
+    <string name="plugv3_safe_on">安全模式打开: 没有插件运行。</string>
+    <string name="plugv3_safe_auto">应用程序在最后几次意外关闭, 因此插件被关闭。关闭安全模式再次使用它们。</string>
+    <string name="plugv3_close">关闭</string>
+    <string name="plugv3_gradient_position">位置</string>
+    <string name="plugv3_gradient_remove">删除颜色</string>
+    <string name="plugv3_gradient_stop">颜色 %1$s</string>
+</resources>

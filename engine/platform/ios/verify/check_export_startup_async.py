@@ -121,6 +121,13 @@ assert prepare.count("context: self.exportReportContext()") == 1 and poll.count(
 view = (IOS / "app/ExportView.swift").read_text(encoding="utf-8")
 # 1.0.8.1: o título escolhe a chave num ternário (`preparing ? "msg_preparando" : …`).
 assert "model.exportPreparing" in view and '"msg_preparando"' in view
+editor = (IOS / "app/EditorView.swift").read_text(encoding="utf-8")
+# SwiftUI may recreate the exporter in its own host on Apple silicon Mac.
+for name in ("ExportView", "ExportProgressPanel", "ExportResultPage"):
+    assert re.search(rf"struct {name}: View\s*{{(?:\s*//[^\n]*\n)*\s*@ObservedObject var model: AureaModel", view), name
+assert re.search(r"\.fullScreenCover\(isPresented: \$model\.showExport\)\s*{\s*ExportView\(model: model\)", editor)
+assert re.search(r"case \.exportPanel:\s+ExportView\(model: model\)", editor)
+assert "ExportProgressPanel(model: model," in view and "ExportResultPage(model: model," in view
 print("PASS: export starts/retries leave main actor; cancel, lifecycle and fresh progress guards are present")
 
 compiler = shutil.which("swiftc")

@@ -247,7 +247,7 @@ func omegaAudioUnsupported() {
 
 // MARK: - A faixa rápida de áudio (P0-4)
 
-/// Grade HORIZONTAL de 2 fileiras: [Ver tudo], as fichas do AUREA (arquivos,
+/// Faixa horizontal: [Ver tudo], as fichas do AUREA (arquivos,
 /// gravar voz, som de um vídeo, marca no cabeçote), até 3 recentes (relógio) e
 /// o resto da biblioteca. Tocar no cartão liga a pré-escuta; o "+" adiciona e fecha.
 struct AudioStripView: View {
@@ -259,11 +259,12 @@ struct AudioStripView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let cell = geometry.size.height / 2
+            let layout = AddStripLayout(height: geometry.size.height)
+            let cell = layout.cell
             let recents = OmegaAudioLibrary.recents(entries, count: 3)
             let rest = entries.filter { entry in !recents.contains(entry) }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: [GridItem(.fixed(cell), spacing: 0), GridItem(.fixed(cell), spacing: 0)], spacing: 0) {
+                LazyHGrid(rows: layout.rows, spacing: 0) {
                     StripActionCell(cell: cell, label: AureaText.t("om_add_view_all"), glyph: CupertinoGlyph.MusicNote2, tag: "add.audio.viewAll") {
                         preview.stop(); model.omegaAudioBrowser = true
                     }
@@ -309,7 +310,7 @@ struct AudioStripView: View {
     }
 }
 
-/// Cartão de 75: capa ou nota, nome e duração no alto, barra "+" de 26 na base.
+/// Capa com pré-escuta e uma ação de adicionar na base.
 private struct AudioCard: View {
     let entry: OmegaAudioEntry
     let recent: Bool
@@ -321,6 +322,8 @@ private struct AudioCard: View {
 
     var body: some View {
         let playing = preview.playing == entry.url
+        let card = AddStripLayout.cardSize(cell)
+        let addHeight = min(44, card / 2)
         VStack(spacing: 0) {
             Button { preview.toggle(entry.url) { omegaAudioUnsupported() } } label: {
                 ZStack(alignment: .topLeading) {
@@ -338,23 +341,22 @@ private struct AudioCard: View {
                         if recent { CupertinoGlyph.text(CupertinoGlyph.Clock, size: 15, color: AureaColors.onImage) }
                     }.padding(3)
                 }
-                .frame(width: 75, height: 49).clipped().contentShape(Rectangle())
+                .frame(width: card, height: card - addHeight).clipped().contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(AureaText.t(playing ? "om_audio_stop_named" : "om_audio_preview_named", entry.title))
             .accessibilityIdentifier(tag)
             Button(action: onAdd) {
                 CupertinoGlyph.text(CupertinoGlyph.Plus, size: 15, color: AureaColors.onImage)
-                    .frame(width: 75, height: 26).background(AureaColors.addScrimBar).contentShape(Rectangle())
+                    .frame(width: card, height: addHeight).background(AureaColors.addScrimBar).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(AureaText.t("om_audio_add_named", entry.title))
             .accessibilityIdentifier(tag + ".add")
         }
         .background(AureaColors.addTile)
-        .clipShape(RoundedRectangle(cornerRadius: 2))
-        .overlay { if playing { RoundedRectangle(cornerRadius: 2).stroke(AureaColors.accent, lineWidth: 1.5) } }
-        .padding(.horizontal, 2.5)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay { if playing { RoundedRectangle(cornerRadius: 10).strokeBorder(AureaColors.accent, lineWidth: 1.5) } }
         .frame(width: cell, height: cell)
         .onAppear {
             let url = entry.url

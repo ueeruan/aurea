@@ -87,6 +87,7 @@ set(AUREA_CORE_SOURCES
     src/project/Serialization.cpp
     src/project/FileIO.cpp
     src/project/Presets.cpp
+    src/project/EffectCategories.cpp
     src/project/AlightMotion.cpp
     src/project/AeImportFfx.cpp
     src/project/AeProject.cpp
@@ -158,6 +159,8 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/MotionDetectEffect.cpp
     src/effects/builtin/RetroDisplaceEffects.cpp
     src/effects/builtin/DatamoshEffect.cpp
+    src/effects/builtin/AureaMoshEffect.cpp
+    src/effects/builtin/PixelGalaticEffect.cpp
     src/effects/builtin/KeyingEffects.cpp
     src/effects/builtin/ExpressionControls.cpp
     src/effects/builtin/EchoEffect.cpp
@@ -257,6 +260,7 @@ set(AUREA_CORE_SOURCES
     src/plugins/PluginShader.cpp
     src/plugins/PluginEffects.cpp
     src/plugins/PluginManager.cpp
+    src/plugins/PluginSimulation.cpp
     # 0.3.4 plugins: interface, scripts (AureaScript) e APIs
     src/plugins/PluginUiManifest.cpp
     src/plugins/PluginRuntime.cpp
@@ -310,6 +314,7 @@ set(AUREA_CORE_SOURCES
     src/autoedit/AutoEditCuts.cpp
     src/autoedit/AutoEditMotion.cpp
     src/autoedit/AutoEditSounds.cpp
+    src/autoedit/AutoEditStyle.cpp     # 1.1.4 Estilo 1 (legenda cinética)
     src/engine/EngineAutoEdit.cpp
     src/engine/EngineAssistant.cpp
     src/engine/EngineMcpTools.cpp
@@ -386,6 +391,7 @@ set(AUREA_CORE_SOURCES
     src/scene3d/RigPose.cpp
     src/scene3d/RigSkeleton.cpp
     src/scene3d/MaterialPreview.cpp
+    src/scene3d/PbrTextureSet.cpp
     src/engine/Engine.cpp
     src/engine/EngineRealCamera.cpp
     src/tracking/RealCameraCapture.cpp
@@ -442,6 +448,14 @@ target_compile_options(aurea_thirdparty PRIVATE
 set_target_properties(aurea_thirdparty PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(aurea_core STATIC ${AUREA_CORE_SOURCES})
+set(photographic_studio_hdr "${CMAKE_CURRENT_SOURCE_DIR}/assets/environments/pav_studio_03_1k.hdr")
+set(photographic_studio_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/PhotographicStudio.cpp")
+add_custom_command(OUTPUT "${photographic_studio_cpp}"
+    COMMAND "${CMAKE_COMMAND}" "-DINPUT=${photographic_studio_hdr}" "-DOUTPUT=${photographic_studio_cpp}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedStudioHdr.cmake"
+    DEPENDS "${photographic_studio_hdr}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedStudioHdr.cmake"
+    VERBATIM)
+target_sources(aurea_core PRIVATE "${photographic_studio_cpp}")
 include(cmake/AureaProjectArchives.cmake)
 target_link_libraries(aurea_core PRIVATE archive_static)
 set_source_files_properties(src/project/AeProjectSource.cpp PROPERTIES
@@ -511,6 +525,7 @@ target_compile_options(aurea_core PRIVATE ${AUREA_WARNINGS})
 # Status. Their allocating dependencies need unwind cleanup too, so a failed
 # staging allocation releases local vectors and project snapshots on mobile.
 set(AUREA_IMPORT_BOUNDARIES
+    src/scene3d/PbrTextureSet.cpp
     # 0.5.3: buffers de foto sem lançar (core/SafeAlloc.hpp).
     src/core/SafeAlloc.cpp
     src/audio/Beats.cpp

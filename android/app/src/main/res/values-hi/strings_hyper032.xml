@@ -82,13 +82,13 @@
     <string name="hyper_output">आउटपुट: %1$s · %2$s</string>
     <string name="hyper_pass">%2$d में से पास %1$d</string>
     <string name="hyper_path_hint">इस डिवाइस पर पूरे वीडियो का अनुमानित समय।</string>
-    <string name="hyper_path_lite">Lite</string>
+    <string name="hyper_path_lite">हल्का</string>
     <string name="hyper_path_lite_body">हल्के न्यूरल नेटवर्क। अच्छा संतुलन।</string>
-    <string name="hyper_path_max">Max</string>
+    <string name="hyper_path_max">अधिकतम</string>
     <string name="hyper_path_max_body">पूरा नेटवर्क। सबसे अच्छा नतीजा, काफ़ी धीमा।</string>
     <string name="hyper_path_suggested">सुझाया गया</string>
     <string name="hyper_path_title">गुणवत्ता और समय</string>
-    <string name="hyper_path_turbo">Turbo</string>
+    <string name="hyper_path_turbo">टर्बो</string>
     <string name="hyper_path_turbo_body">सबसे तेज़, GPU पर। हर डिवाइस पर चलता है।</string>
     <string name="hyper_preset_anime">एनीमे</string>
     <string name="hyper_preset_anime_body">ऐनिमेशन और ऐनिमे को साफ़ किनारों के साथ बड़ा करता है।</string>

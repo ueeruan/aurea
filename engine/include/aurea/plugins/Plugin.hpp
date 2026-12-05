@@ -45,6 +45,15 @@ inline constexpr u32 kFormatVersionV2 = 2;
 /// Formato 3: curva, degradê, imagem de outra camada, histórico, áudio, script por
 /// quadro, interface em árvore e os lugares novos. O app lê 1, 2 e 3.
 inline constexpr u32 kFormatVersionV3 = 3;
+inline constexpr f64 kFormatVersionV32 = 3.2;
+/// Format 3.2. One simulation owns two packed 16-byte GPU storage arrays.
+inline constexpr u32 kMaxComputeBuffers = 8;
+inline constexpr u32 kMaxComputePasses = 4;
+inline constexpr u32 kComputeElementBytes = 16;
+inline constexpr u32 kMaxComputeStorageBytes = 4u << 20;
+inline constexpr u32 kMaxComputeStepsPerFrame = 4;
+inline constexpr u32 kMaxComputeCheckpointInterval = 600;
+inline constexpr u32 kMaxComputeUniformParams = 255;
 /// Vec4 que cada tipo ocupa no bloco de parâmetros: 64 amostras e 32 cores.
 inline constexpr u32 kCurveSlots = 16;
 inline constexpr u32 kGradientSlots = 32;
@@ -161,6 +170,36 @@ struct PassDecl {
     std::vector<std::pair<std::string, std::string>> inputs;
 };
 
+enum class ComputeBufferType : u8 { Vec4, Uvec4 };
+
+struct ComputeBufferDecl {
+    std::string name;
+    ComputeBufferType type = ComputeBufferType::Vec4;
+    u32 count = 0;
+    u32 offset = 0;          ///< offset in packed 16-byte elements
+};
+
+struct ComputePassDecl {
+    std::string shader;
+    u32 workgroupSize = 64;
+    u32 elements = 0;        ///< invocations allowed to run author code
+    u32 readerMask = 0;
+    u32 writerMask = 0;
+};
+
+struct ComputeDecl {
+    std::vector<ComputeBufferDecl> buffers;
+    std::vector<ComputePassDecl> passes;
+    u32 storageElements = 0;
+    u32 dispatchElements = 0; ///< max buffer length, including lanes that carry data forward
+    f32 fixedTimestep = 0.0f; ///< 0 uses frame duration divided by stepsPerFrame
+    u32 stepsPerFrame = 1;
+    u32 checkpointInterval = 30;
+    bool resetOnParameterChange = true;
+
+    [[nodiscard]] bool enabled() const noexcept { return !passes.empty(); }
+};
+
 /// Um valor de um parâmetro de efeito embutido num plugin "stack": número
 /// fixo ou expressão sobre os parâmetros do plugin, por componente.
 struct StackValue {
@@ -178,6 +217,7 @@ struct Manifest {
     u32 format = kFormatVersion;
     bool v31 = false;
     bool textureParameters = false;
+    bool v32 = false;
     std::string id;
     std::string version;
     std::string author;
@@ -193,6 +233,7 @@ struct Manifest {
     std::vector<ParamDecl> params;
     std::vector<PresetDecl> presets;
     std::vector<PassDecl> passes;
+    ComputeDecl compute;
     std::vector<TextureDecl> textures;   ///< 0.4.6: imagens do pacote (todos os passes)
     bool history = false;                ///< "uses": o quadro anterior (sampler aurea_history)
     bool audio = false;                  ///< "uses": o som da camada (aurea_audio)

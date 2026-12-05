@@ -10,6 +10,60 @@ internal fun repeatCycleEase(progress: Float, easeIn: Float, easeOut: Float): Fl
     return progress + progress * remaining * (easeOut * progress - easeIn * remaining)
 }
 
+// --- Retorno suave do Repetir (`repeat_return_of`, core/Math.hpp) -------------
+// O parâmetro mora na FRAÇÃO de A, abaixo do inteiro das vezes:
+// A = (vezes − 1 − 0,4·retorno) / 15. round(A·15) dá as mesmas vezes em
+// qualquer leitor; retorno 0 = o dente de serra de sempre (projetos antigos).
+internal const val REPEAT_RETURN_PACK = 0.4f
+/** Fração do ciclo que a volta ocupa com o retorno em 1 (metade). */
+internal const val REPEAT_RETURN_MAX_SHARE = 0.5f
+
+/** O retorno suave (0..1) guardado em [a]; resto < 0,002 (ruído) ou > 0,4 (fora da grade) vale 0. */
+internal fun repeatReturnOf(a: Float): Float {
+    val v = a.coerceIn(0f, 1f) * 15f
+    val gap = roundHalfUp(v) - v
+    if (gap < 0.002f || gap > REPEAT_RETURN_PACK + 0.002f) return 0f
+    return (gap / REPEAT_RETURN_PACK).coerceIn(0f, 1f)
+}
+
+/** O A do Repetir com [count] vezes (1..16) e retorno [ret] 0..1 (`repeat_pack_count`). */
+internal fun repeatPackCount(count: Int, ret: Float): Float {
+    val n = count.coerceIn(1, 16)
+    val r = if (n > 1) ret.coerceIn(0f, 1f) else 0f
+    return ((n - 1).toFloat() - REPEAT_RETURN_PACK * r) / 15f
+}
+
+/** O caso Repetir de `ease_cycle_curve` (core/Math.hpp), a mesma conta em f32. */
+internal fun repeatCurve(t: Float, a: Float, b: Float, c: Float): Float {
+    if (t <= 0f) return 0f
+    if (t >= 1f) return 1f
+    val n = 1f + roundHalfUp(a.coerceIn(0f, 1f) * 15f).coerceIn(0, 15)
+    val easeIn = b.coerceIn(0f, 1f)
+    val easeOut = c.coerceIn(0f, 1f)
+    val ret = if (n > 1f) repeatReturnOf(a) else 0f
+    if (ret <= 0f) {
+        val p = t * n
+        val u = p - kotlin.math.floor(p)
+        if (easeIn == 0f && easeOut == 0f) return u
+        return repeatCycleEase(u, easeIn, easeOut)
+    }
+    // Cada ciclo = subida (1−ρ) + volta (ρ); o último só sobe (termina em 1).
+    val rho = REPEAT_RETURN_MAX_SHARE * ret
+    val rise = 1f - rho
+    val p = t * (n - rho)
+    val k = kotlin.math.floor(p)
+    if (k >= n - 1f) return repeatCycleEase(((p - (n - 1f)) / rise).coerceIn(0f, 1f), easeIn, easeOut)
+    val f = p - k
+    if (f < rise) return repeatCycleEase(f / rise, easeIn, easeOut)
+    // A volta de 1 a 0 (Hermite com as velocidades da subida nas pontas): sem degrau.
+    val s = ((f - rise) / rho).coerceIn(0f, 1f)
+    val m0 = (1f - easeOut) * rho / rise
+    val m1 = (1f - easeIn) * rho / rise
+    val s2 = s * s
+    val s3 = s2 * s
+    return (2f * s3 - 3f * s2 + 1f) + (s3 - 2f * s2 + s) * m0 + (s3 - s2) * m1
+}
+
 /** Same safeguarded inverse as the shared core: flat time tangents need
  * parameter convergence, not an absolute x-error early exit. */
 internal fun cubicBezier(x1: Float, y1: Float, x2: Float, y2: Float, x: Float): Float {
@@ -188,7 +242,7 @@ internal fun quickTypeEase(type: CurveQuickType, current: Ease): Ease {
 // =============================================================================
 
 /** Os grupos da coluna da direita (ids `curve.category.<tag>`; iguais no iOS). */
-internal enum class CurveCategory(val tag: String) { Curves("curves"), Bounces("bounces"), Steps("steps") }
+internal enum class CurveCategory(val tag: String) { Curves("curves"), Bounces("bounces"), Steps("steps"), Free("free") }
 
 /** Uma vaga da coluna de presets: o nome (recurso) e o easing que ela aplica. */
 internal class CurveSlot(val name: Int, val ease: Ease)
@@ -221,12 +275,21 @@ internal fun curveSlots(c: CurveCategory): List<CurveSlot?> = when (c) {
         CurveSlot(com.aurea.aurea.R.string.curve_type_pingpong, Ease(Interp.PING_PONG, 0f, 0f, 0f, 0f).pingPong(PING_PONG_DEFAULT)),
         CurveSlot(com.aurea.aurea.R.string.curve_type_random, Ease(Interp.RANDOM, 0f, 0f, 0f, 0f).random()),
     )
+    // Curva LIVRE: cada vaga é o ponto de partida; o motor a converte em
+    // pontos editáveis (`free_ease_from_curve`) e o gráfico passa a ser livre.
+    CurveCategory.Free -> listOf(
+        CurveSlot(com.aurea.aurea.R.string.panel_linear, Ease(Interp.LINEAR, 0f, 0f, 1f, 1f)),
+        CurveSlot(com.aurea.aurea.R.string.pn_ease_in_out, Ease(Interp.BEZIER, 0.42f, 0f, 0.58f, 1f)),
+        CurveSlot(com.aurea.aurea.R.string.pn_textpreset_elastic, Ease(Interp.ELASTIC, 0f, 0f, 1f, 1f).elastic()),
+        CurveSlot(com.aurea.aurea.R.string.pn_textpreset_bounce, DefaultBounce),
+    )
 }
 
 /** O grupo que contém a curva do trecho (o grupo ativo da coluna). */
 internal fun curveCategoryOf(e: Ease): CurveCategory = when (e.interp) {
     Interp.BOUNCE, Interp.ELASTIC, Interp.OVERSHOOT, Interp.WAVE, Interp.CYCLIC -> CurveCategory.Bounces
     Interp.STEPS, Interp.HOLD, Interp.REPEAT, Interp.PING_PONG, Interp.RANDOM -> CurveCategory.Steps
+    Interp.FREE -> CurveCategory.Free
     else -> CurveCategory.Curves
 }
 
@@ -235,14 +298,15 @@ internal fun curveCategoryOf(e: Ease): CurveCategory = when (e.interp) {
  * os saltos e os degraus acendem pelo tipo; a bézier livre não acende nenhuma.
  */
 internal fun curveSlotActive(current: Ease, slot: Ease): Boolean =
-    !current.isBezier && slot.interp == current.interp
+    !current.isBezier && current.interp != Interp.FREE && slot.interp == current.interp
 
 /**
  * Tocar no grupo aplica a 1ª vaga dele; tocar no grupo que já está ativo não
  * muda a curva (os parâmetros ficam).
  */
 internal fun curveCategoryEase(c: CurveCategory, current: Ease): Ease? {
-    if (curveCategoryOf(current) == c) return null
+    // A Livre não troca por uma vaga: o painel converte a curva atual em pontos.
+    if (curveCategoryOf(current) == c || c == CurveCategory.Free) return null
     return curveSlots(c).first()?.ease
 }
 
@@ -264,4 +328,93 @@ internal fun dragHandle(
     val raw = y0 - dy / h * span
     val y = snapUnit(if (overshoot) raw.coerceIn(EASE_Y_MIN, EASE_Y_MAX) else raw.coerceIn(0f, 1f), snapPx / h * span)
     return floatArrayOf(x, y)
+}
+
+// =============================================================================
+// Curva LIVRE (`Interpolation::FreeCurve`, animation/FreeEase.hpp): pontos
+// [x, y, inX, inY, outX, outY] (alças relativas ao ponto). As pontas ficam em
+// (0,0) e (1,1); as do meio vão a qualquer y em −4..5. A conta e a amostragem
+// são do motor; aqui só as regras do arrasto (as mesmas do `free_ease_sanitize`).
+// =============================================================================
+
+internal const val FREE_EASE_FLOATS = 6
+internal const val FREE_EASE_Y_MIN = -4f
+internal const val FREE_EASE_Y_MAX = 5f
+internal const val FREE_EASE_MIN_GAP = 0.001f
+private const val FREE_EASE_HANDLE_Y = (FREE_EASE_Y_MAX - FREE_EASE_Y_MIN) * 2f
+
+internal fun freePointCount(p: FloatArray): Int = p.size / FREE_EASE_FLOATS
+
+/** As alças cabem no trecho vizinho (x) e na faixa (y), como o motor as guarda. */
+internal fun freeEaseClampHandles(p: FloatArray): FloatArray {
+    val n = freePointCount(p)
+    if (n < 2) return p
+    val q = p.copyOf()
+    q[2] = 0f; q[3] = 0f
+    q[(n - 1) * 6 + 4] = 0f; q[(n - 1) * 6 + 5] = 0f
+    for (i in 0 until n - 1) {
+        val dx = max(0f, q[(i + 1) * 6] - q[i * 6])
+        q[i * 6 + 4] = q[i * 6 + 4].coerceIn(0f, dx)
+        q[i * 6 + 5] = q[i * 6 + 5].coerceIn(-FREE_EASE_HANDLE_Y, FREE_EASE_HANDLE_Y)
+        q[(i + 1) * 6 + 2] = q[(i + 1) * 6 + 2].coerceIn(-dx, 0f)
+        q[(i + 1) * 6 + 3] = q[(i + 1) * 6 + 3].coerceIn(-FREE_EASE_HANDLE_Y, FREE_EASE_HANDLE_Y)
+    }
+    return q
+}
+
+/**
+ * Arrasta o ponto [index] para ([x], [y]): só os do meio andam; x fica entre os
+ * vizinhos (com a folga mínima), y em −4..5; as alças vão junto.
+ */
+internal fun freeEaseMovePoint(p: FloatArray, index: Int, x: Float, y: Float): FloatArray {
+    val n = freePointCount(p)
+    if (index <= 0 || index >= n - 1) return p
+    val lo = p[(index - 1) * 6] + FREE_EASE_MIN_GAP
+    val hi = p[(index + 1) * 6] - FREE_EASE_MIN_GAP
+    if (hi <= lo) return p
+    val q = p.copyOf()
+    q[index * 6] = x.coerceIn(lo, hi)
+    q[index * 6 + 1] = y.coerceIn(FREE_EASE_Y_MIN, FREE_EASE_Y_MAX)
+    return freeEaseClampHandles(q)
+}
+
+/**
+ * Arrasta a alça [side] (0 = chegada, 1 = saída) do ponto [index] para o
+ * deslocamento ([hx], [hy]) relativo ao ponto. Num ponto do meio a alça oposta
+ * segue alinhada (mesma direção, o comprimento dela): a curva continua lisa.
+ */
+internal fun freeEaseMoveHandle(p: FloatArray, index: Int, side: Int, hx: Float, hy: Float, smooth: Boolean = true): FloatArray {
+    val n = freePointCount(p)
+    if (index < 0 || index >= n) return p
+    if ((side == 0 && index == 0) || (side == 1 && index == n - 1)) return p
+    val q = p.copyOf()
+    val o = index * 6
+    val ix = if (side == 0) o + 2 else o + 4
+    val iy = ix + 1
+    q[ix] = if (side == 0) min(0f, hx) else max(0f, hx)
+    q[iy] = hy
+    if (smooth && index > 0 && index < n - 1) {
+        val jx = if (side == 0) o + 4 else o + 2
+        val jy = jx + 1
+        val len = kotlin.math.hypot(q[jx], q[jy])
+        val dir = kotlin.math.hypot(q[ix], q[iy])
+        if (len > 1e-5f && dir > 1e-5f) {
+            q[jx] = -q[ix] / dir * len
+            q[jy] = -q[iy] / dir * len
+        }
+    }
+    return freeEaseClampHandles(q)
+}
+
+/** Faixa vertical do gráfico livre: curva amostrada, pontos e alças, com 0..1 e 8 % de folga. */
+internal fun freeEaseRange(points: FloatArray, samples: FloatArray?): Pair<Float, Float> {
+    var lo = 0f
+    var hi = 1f
+    samples?.forEach { if (it.isFinite()) { lo = min(lo, it); hi = max(hi, it) } }
+    for (i in 0 until freePointCount(points)) {
+        val y = points[i * 6 + 1]
+        for (v in floatArrayOf(y, y + points[i * 6 + 3], y + points[i * 6 + 5])) if (v.isFinite()) { lo = min(lo, v); hi = max(hi, v) }
+    }
+    val pad = (hi - lo) * 0.08f
+    return (lo - pad) to (hi + pad)
 }

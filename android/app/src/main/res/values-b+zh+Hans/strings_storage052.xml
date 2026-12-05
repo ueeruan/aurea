@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_title">存储</string>
+    <string name="storage_row_note">看看什么占了空间,什么是免费的,什么是不用的</string>
+    <string name="storage_measuring">测量空间...</string>
+    <string name="storage_total">应用程序总计: %1$s</string>
+    <string name="storage_media_title">项目媒体</string>
+    <string name="storage_media_detail">项目使用的视频、照片和音频,加上导入的模型、LUTs和字体</string>
+    <string name="storage_orphans_title">没有项目的媒体</string>
+    <string name="storage_orphans_detail">导入了不再使用工程的文件</string>
+    <string name="storage_orphans_blocked">无法读取项目; 没有项目的媒体只有在每个项目打开时才计算</string>
+    <string name="storage_exports_title">应用程序中保存的导出</string>
+    <string name="storage_exports_detail">留在应用程序内的导出品副本</string>
+    <string name="storage_prerender_title">前导</string>
+    <string name="storage_prerender_detail">帧已准备就绪, 可供平稳预览重播; 需要时重建</string>
+    <string name="storage_proxies_title">优化媒体</string>
+    <string name="storage_proxies_detail">用于编辑的视频光版; 在需要时重建</string>
+    <string name="storage_caches_title">其他缓存</string>
+    <string name="storage_caches_detail">预览、图形和临时文件; 自动重建</string>
+    <string name="storage_clean">干净</string>
+    <string name="storage_clean_a11y">清洁 %1$s</string>
+    <string name="storage_row_a11y">%1$s, %2$s</string>
+    <string name="storage_confirm_orphans_title">删除没有工程的介质吗 ?</string>
+    <string name="storage_confirm_orphans_message">项目:%1$d 和%2$s。没有工程使用这些文件。无法挽回</string>
+    <string name="storage_confirm_exports_title">删除应用程序中的导出吗 ?</string>
+    <string name="storage_confirm_exports_message">%1$s。有些可能不在您的画廊或照片中:先保存您想要保存的东西,无法撤销。</string>
+    <string name="storage_cleaned">%1$s 释放</string>
+    <string name="storage_nothing">现在没有自由</string>
+    <string name="storage_busy">在清理前等待导出完成</string>
+</resources>

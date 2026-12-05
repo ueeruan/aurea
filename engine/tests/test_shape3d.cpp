@@ -17,6 +17,8 @@
 #include "aurea/scene3d/MaterialPreview.hpp"
 #include "aurea/scene3d/Text3D.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
+#include "aurea/project/ProjectPackage.hpp"
+#include "aurea/project/Serialization.hpp"
 #include "aurea/render/ParticleExtras.hpp"
 #include "aurea/timeline/LayerAnimator.hpp"
 
@@ -89,8 +91,9 @@ AUREA_TEST(Shape3D, ImageDecodeChecksPeakBudgetAndCacheDoesNotRetainClosedSource
 }
 
 AUREA_TEST(Shape3D, EveryShapeBuildsValidClosedOutwardParts) {
-    constexpr u32 expected[kShape3DKindCount] = {6, 2, 3, 2, 5, 4, 6, 2, 3, 8, 3, 3, 3, 3, 3, 4, 2, 4, 3, 1};
-    for (u32 k = 0; k < kShape3DKindCount; ++k) {
+    constexpr u32 expected[] = {6, 2, 3, 2, 5, 4, 6, 2, 3, 8, 3, 3, 3, 3, 3, 4, 2, 4, 3, 1};
+    static_assert(std::size(expected) == static_cast<u32>(Shape3DKind::Plane));
+    for (u32 k = 0; k < std::size(expected); ++k) {
         const auto kind = static_cast<Shape3DKind>(k);
         AUREA_CHECK_EQ(shape3d_part_count(kind), expected[k]);
         Shape3DSpec restored;
@@ -156,6 +159,36 @@ AUREA_TEST(Shape3D, EveryShapeBuildsValidClosedOutwardParts) {
         for (const auto& [edge, balance] : edges) if (balance != 0) ++open;
         if (open) std::printf("\n    forma %s: %u arestas abertas", shape3d_kind_key(kind), open);
         AUREA_CHECK_EQ(open, 0u);
+        // LOD selection may differ between separate parts of the same shape.
+        // Any part with a different index buffer must keep its original boundary.
+        for (const Mesh& mesh : a.meshes) {
+            const Primitive& p = mesh.primitives.front();
+            auto boundary = [&](const std::vector<u32>& indices) {
+                std::map<std::pair<u32, u32>, i32> balance;
+                for (usize i = 0; i + 2 < indices.size(); i += 3) {
+                    for (usize e = 0; e < 3; ++e) {
+                        const u32 x = id_of(p.positions[indices[i + e]]);
+                        const u32 y = id_of(p.positions[indices[i + (e + 1) % 3]]);
+                        if (x < y) ++balance[{x, y}];
+                        else --balance[{y, x}];
+                    }
+                }
+                std::erase_if(balance, [](const auto& entry) { return entry.second == 0; });
+                return balance;
+            };
+            if (kind == Shape3DKind::Torus || ((kind == Shape3DKind::Sphere || kind == Shape3DKind::Capsule)
+                && p.triangle_count() > 1000)) AUREA_CHECK(!p.lods.empty());
+            if (p.lods.empty()) continue;
+            const auto borders = boundary(p.indices);
+            for (const auto& lod : p.lods) {
+                AUREA_CHECK(lod.size() < p.indices.size());
+                if (std::all_of(lod.begin(), lod.end(), [&](u32 index) { return index < p.positions.size(); })) {
+                    AUREA_CHECK(boundary(lod) == borders);
+                } else {
+                    AUREA_CHECK_MSG(false, "LOD index out of range");
+                }
+            }
+        }
         // Virada para fora: o volume assinado é positivo.
         AUREA_CHECK(volume > 0.01);
         for (u32 i = 0; i < expected[k]; ++i) AUREA_CHECK(shape3d_part_key(kind, i) != nullptr);
@@ -184,6 +217,113 @@ AUREA_TEST(Shape3D, RecipeRoundTripsColorsImagesAndRejectsOthers) {
     auto r = build_shape3d(d);
     AUREA_CHECK(r.ok());
     if (r.ok()) AUREA_CHECK_EQ(r.asset->missingTextures.size(), usize{1});
+}
+
+AUREA_TEST(Shape3D, PbrPlaneBakesMapsAndRelinksTheirRecipes) {
+    struct Files {
+        std::vector<std::string> paths;
+        ~Files() { for (const auto& path : paths) std::remove(path.c_str()); }
+    } files;
+    const std::string prefix = temp_file(("aurea-pbr-plane-" + std::to_string(monotonic_ns())).c_str());
+    Shape3DSpec spec = default_shape3d(Shape3DKind::Plane);
+    spec.pbr.mode = 1; // Raster mask.
+    spec.pbr.softness = 1.0f;
+    spec.pbr.strength = 0.5f;
+    spec.pbr.repeat = 3.25f;
+    spec.pbr.invertNormalY = true;
+    std::vector<std::pair<std::string, std::string>> relocated;
+    auto set_map = [&](u32 slot, const char* name, test::Image8 image) {
+        const std::string source = std::string("docs:Materiais/piso;pack=") + name + ".png";
+        const std::string path = prefix + "-" + name + ".png";
+        files.paths.push_back(path);
+        spec.pbr.maps[slot] = source;
+        relocated.emplace_back(source, path);
+        return test::write_png(path, image);
+    };
+    AUREA_CHECK(set_map(0, "albedo", {1, 1, {0, 0, 0, 255}}));
+    AUREA_CHECK(set_map(1, "normal", {1, 1, {128, 218, 218, 255}}));
+    AUREA_CHECK(set_map(2, "rough", {1, 1, {64, 0, 0, 255}}));
+    AUREA_CHECK(set_map(3, "metal", {1, 1, {192, 0, 0, 255}}));
+    AUREA_CHECK(set_map(4, "ao", {1, 1, {128, 0, 0, 255}}));
+    AUREA_CHECK(set_map(kShapePbrMapsPerSet, "overlay", {1, 1, {255, 255, 255, 255}}));
+    AUREA_CHECK(set_map(kShapePbrMaskSlot, "mask", {2, 1, {0, 0, 0, 255, 255, 255, 255, 255}}));
+
+    const std::string recipe = encode_shape3d(spec);
+    Shape3DSpec decoded;
+    AUREA_CHECK(decode_shape3d(recipe, decoded));
+    AUREA_CHECK_EQ(decoded.kind, Shape3DKind::Plane);
+    AUREA_CHECK(decoded.pbr.maps == spec.pbr.maps);
+    AUREA_CHECK(decoded.pbr.options() == spec.pbr.options());
+
+    auto project = Project::create_new(64, 64, 30.0, "PBR");
+    AUREA_CHECK(project.ok());
+    if (!project.ok()) return;
+    Asset model;
+    model.kind = AssetKind::Model3D;
+    model.sourcePath = recipe;
+    const AssetId asset = project->add_asset(std::move(model));
+    auto* composition = project->timeline().composition(project->timeline().root());
+    const auto layer = composition->add_layer(LayerKind::Model3D, "PBR plane");
+    composition->layer(layer)->model.scene = asset;
+    std::vector<package::MediaRef> media;
+    package::collect_media(*project, media);
+    AUREA_CHECK_EQ(media.size(), relocated.size());
+    for (const auto& source : relocated) {
+        AUREA_CHECK(std::any_of(media.begin(), media.end(), [&](const auto& ref) {
+            return ref.kind == AssetKind::Image && ref.stored == source.first;
+        }));
+    }
+
+    const std::string file = prefix + ".aurea";
+    files.paths.insert(files.paths.end(), {file, file + ".tmp", file + ".bak"});
+    SaveOptions options;
+    options.fsyncOnComplete = false;
+    options.keepBackup = false;
+    AUREA_CHECK(ProjectSerializer::save(*project, file, options).ok());
+    u32 relinked = 0;
+    AUREA_CHECK(package::relink_media(file, relocated, &relinked).ok());
+    AUREA_CHECK_EQ(relinked, static_cast<u32>(relocated.size()));
+    Project restored;
+    AUREA_CHECK(ProjectSerializer::load(restored, file, {}).ok());
+    const Asset* restoredAsset = restored.asset(asset);
+    const bool restoredRecipe = restoredAsset && decode_shape3d(restoredAsset->sourcePath, decoded);
+    AUREA_CHECK(restoredRecipe);
+    if (!restoredRecipe) return;
+    AUREA_CHECK_EQ(decoded.pbr.maps[1], relocated[1].second);
+    AUREA_CHECK_EQ(decoded.pbr.maps[kShapePbrMaskSlot], relocated.back().second);
+
+    auto result = build_shape3d(decoded, {}, 64, 128ull << 10, true);
+    AUREA_CHECK(result.ok());
+    if (!result.ok()) return;
+    const SceneAsset& scene = *result.asset;
+    AUREA_CHECK(scene.missingTextures.empty());
+    AUREA_CHECK_EQ(scene.stats.triangles, 2u);
+    AUREA_CHECK_NEAR(scene.bounds.extent().y, 0.0f, 1e-6f);
+    AUREA_CHECK_EQ(scene.materials.size(), usize{1});
+    AUREA_CHECK_EQ(scene.meshes.size(), usize{1});
+    if (scene.materials.empty() || scene.meshes.empty()) return;
+    const Material& material = scene.materials.front();
+    AUREA_CHECK(material.doubleSided);
+    AUREA_CHECK_EQ(material.roughness, 1.0f);
+    AUREA_CHECK_EQ(material.metallic, 1.0f);
+    AUREA_CHECK_EQ(scene.images.size(), usize{3});
+    AUREA_CHECK_EQ(material.occlusionTex.image, material.metallicRoughnessTex.image);
+    for (const auto* texture : {&material.baseColorTex, &material.normalTex, &material.occlusionTex}) {
+        AUREA_CHECK(texture->valid());
+        AUREA_CHECK(texture->scale == (Vec2{3.25f, 3.25f}));
+        if (!texture->valid() || texture->image >= static_cast<i32>(scene.images.size())) return;
+    }
+    AUREA_CHECK(scene.images[material.baseColorTex.image].pixels() == (std::vector<u8>{0, 0, 0, 255, 188, 188, 188, 255}));
+    AUREA_CHECK(scene.images[material.occlusionTex.image].pixels() == (std::vector<u8>{128, 64, 192, 255, 192, 89, 96, 255}));
+    const auto& pixels = scene.images[material.normalTex.image].pixels();
+    AUREA_CHECK_EQ(pixels.size(), usize{8});
+    if (pixels.size() == 8) AUREA_CHECK_NEAR(pixels[1], 37, 1);
+    const Primitive& primitive = scene.meshes.front().primitives.front();
+    AUREA_CHECK_EQ(primitive.tangents.size(), primitive.positions.size());
+    for (const Vec4& t : primitive.tangents) {
+        AUREA_CHECK_NEAR(Vec3(t.x, t.y, t.z).length(), 1.0f, 1e-4f);
+        AUREA_CHECK_NEAR(std::abs(t.w), 1.0f, 1e-4f);
+    }
 }
 
 AUREA_TEST(Shape3D, PartTracksMoveOnlyThatPartAndKeyframesInterpolate) {

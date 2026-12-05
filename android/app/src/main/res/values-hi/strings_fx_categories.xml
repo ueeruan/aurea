@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_category_title">मेरी श्रेणियाँ</string>
+    <string name="fx_category_create">नई श्रेणी</string>
+    <string name="fx_category_name">श्रेणी का नाम</string>
+    <string name="fx_category_add">शॉर्टकट जोड़ें</string>
+    <string name="fx_category_empty">यहाँ से खोलने के लिए इफ़ेक्ट या प्लगइन जोड़ें।</string>
+    <string name="fx_category_order">क्रम बदलें</string>
+    <string name="fx_category_remove">शॉर्टकट हटाएँ</string>
+    <string name="fx_category_up">ऊपर ले जाएँ</string>
+    <string name="fx_category_down">नीचे ले जाएँ</string>
+    <string name="fx_category_missing">इफ़ेक्ट उपलब्ध नहीं है</string>
+    <string name="fx_category_error">श्रेणी अपडेट नहीं हो सकी।</string>
+    <string name="fx_category_duplicate_name">इस नाम की श्रेणी पहले से मौजूद है।</string>
+    <string name="fx_category_invalid_name">श्रेणी का मान्य नाम डालें।</string>
+    <string name="fx_category_limit">श्रेणियों या शॉर्टकट की सीमा पूरी हो गई है।</string>
+    <string name="fx_category_no_results">कोई इफ़ेक्ट या प्लगइन नहीं मिला।</string>
+</resources>

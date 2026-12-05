@@ -44,6 +44,9 @@ AUREA_TEST(ExportAttempts, PlansPreserveEveryRequestedQualitySetting) {
     AUREA_CHECK_EQ(export_attempt_plan(0).safeMode, 0u);
     AUREA_CHECK_EQ(export_attempt_plan(1).safeMode, 1u);
     AUREA_CHECK_EQ(export_attempt_plan(2).safeMode, 2u);
+    AUREA_CHECK(export_attempt_plan(1).avoid_surface());
+    AUREA_CHECK(!export_attempt_plan(1).prefer_software_encoder());
+    AUREA_CHECK(export_attempt_plan(2).prefer_software_encoder());
 }
 
 // 0.3.6 ("erro de codec"): composição de lado ímpar não recusa mais, e todo
@@ -93,6 +96,8 @@ AUREA_TEST(ExportAttempts, WhatCanHelpIsDecidedByCodeReasonAndStall) {
     AUREA_CHECK(export_retry_kind(code(Errc::Cancelled), 0, false, false) == ExportRetryKind::None);
     AUREA_CHECK(export_retry_kind(code(Errc::StorageFull), 0, false, false) == ExportRetryKind::None);
     AUREA_CHECK(export_retry_kind(code(Errc::MediaSourceMissing), 0, false, false) == ExportRetryKind::None);
+    AUREA_CHECK(export_retry_kind(code(Errc::OutOfRange), 0, false, false) == ExportRetryKind::None);
+    AUREA_CHECK(export_failure_reason(ExportStage::Open, Errc::OutOfRange) == ExportFailure::Other);
     AUREA_CHECK(export_retry_kind(code(Errc::NotSupported), 0, false, true) == ExportRetryKind::None);
     AUREA_CHECK(export_retry_kind(code(Errc::IoError), why(ExportFailure::Storage), false, false) == ExportRetryKind::None);
     AUREA_CHECK(export_retry_kind(code(Errc::MediaSourceMissing), why(ExportFailure::Media), false, false) == ExportRetryKind::None);
@@ -111,7 +116,13 @@ AUREA_TEST(ExportAttempts, WhatCanHelpIsDecidedByCodeReasonAndStall) {
     AUREA_CHECK(export_retry_kind(code(Errc::OutOfMemory), why(ExportFailure::GpuMemory), false, false) == ExportRetryKind::Memory);
     // Parou de andar: encoder travado, decoder preso ou a tela desistiu.
     AUREA_CHECK(export_retry_kind(code(Errc::Timeout), why(ExportFailure::EncoderStalled), false, false) == ExportRetryKind::Stall);
-    AUREA_CHECK(export_retry_kind(code(Errc::DecodeFailed), why(ExportFailure::Media), false, false) == ExportRetryKind::Stall);
+    AUREA_CHECK(export_retry_kind(code(Errc::DecodeFailed), why(ExportFailure::Media), false, false) == ExportRetryKind::Decode);
+    AUREA_CHECK(export_retry_kind(code(Errc::Cancelled), why(ExportFailure::Media), true, false) == ExportRetryKind::Decode);
+    AUREA_CHECK(export_retry_kind(code(Errc::Cancelled), why(ExportFailure::Media), false, false) == ExportRetryKind::None);
+    AUREA_CHECK(export_retry_kind(code(Errc::Cancelled), why(ExportFailure::GpuMemory), true, false) == ExportRetryKind::Memory);
+    AUREA_CHECK(export_retry_kind(code(Errc::Cancelled), why(ExportFailure::Render), true, false) == ExportRetryKind::GpuTime);
+    AUREA_CHECK(export_retry_kind(code(Errc::Cancelled), why(ExportFailure::RenderHung), true, false) == ExportRetryKind::None);
+    AUREA_CHECK(export_retry_kind(code(Errc::Cancelled), why(ExportFailure::Storage), true, false) == ExportRetryKind::None);
     AUREA_CHECK(export_retry_kind(code(Errc::Cancelled), 0, true, false) == ExportRetryKind::Stall);
     // Quadro que passou do prazo da GPU (motion blur 3D): menos amostras.
     AUREA_CHECK(export_retry_kind(code(Errc::Timeout), why(ExportFailure::Render), false, false) == ExportRetryKind::GpuTime);
@@ -139,31 +150,37 @@ AUREA_TEST(ExportAttempts, EncoderFailuresClimbEveryRungThenStop) {
 
 AUREA_TEST(ExportAttempts, MemoryFailuresTryCompatibleDecodingWithoutReducingPixels) {
     for (const auto& request : {shape(2160, 120.0), shape(1080, 60.0), shape(480, 30.0, true, true), shape(0, 0.0)}) {
-        AUREA_CHECK_EQ(export_next_attempt(0, ExportRetryKind::Memory, request), 2u);
-        AUREA_CHECK_EQ(export_next_attempt(1, ExportRetryKind::Memory, request), 2u);
+        AUREA_CHECK_EQ(export_next_attempt(0, ExportRetryKind::Memory, request), kExportCompatibleDecodeAttempt);
+        AUREA_CHECK_EQ(export_next_attempt(1, ExportRetryKind::Memory, request), kExportCompatibleDecodeAttempt);
         AUREA_CHECK_EQ(export_next_attempt(2, ExportRetryKind::Memory, request), 0u);
+        AUREA_CHECK_EQ(export_next_attempt(kExportCompatibleDecodeAttempt, ExportRetryKind::Memory, request), 0u);
     }
 }
 
 AUREA_TEST(ExportAttempts, StallsTrySoftwareWithoutChangingTheTimeline) {
     const auto request = shape(2160, 120.0, true, true);
     AUREA_CHECK_EQ(export_next_attempt(0, ExportRetryKind::Stall, request), 2u);
-    for (u32 attempt = 2; attempt <= kExportAttemptMax; ++attempt)
+    AUREA_CHECK_EQ(export_next_attempt(kExportCompatibleDecodeAttempt, ExportRetryKind::Stall, request),
+                   kExportSoftwareAfterDecodeAttempt);
+    for (u32 attempt : {2u, 4u, 5u, 6u})
         AUREA_CHECK_EQ(export_next_attempt(attempt, ExportRetryKind::Stall, request), 0u);
 }
 
-AUREA_TEST(ExportAttempts, SoftwareStepsAlsoDecodeMediaInSoftware) {
-    // 0.4.6 (Galaxy A23: 2 clipes paravam sempre em ~50%): uma mídia que o
-    // decoder do aparelho não entrega falhava igual em todo degrau, porque a
-    // escada só trocava encoder/tamanho. O primeiro degrau de uma falha de
-    // mídia (Stall) já troca o decoder.
+AUREA_TEST(ExportAttempts, SourceDecodeFailureKeepsHardwareEncodingUntilAnEncoderFailure) {
     for (u32 a : {0u, 1u}) AUREA_CHECK(!export_attempt_plan(a).softwareDecode);
     for (u32 a : {2u, 3u, 4u, 5u, 6u}) AUREA_CHECK(export_attempt_plan(a).softwareDecode);
     const ExportRequestShape r = shape(1080, 30.0);
     const u32 next = export_next_attempt(0, export_retry_kind(static_cast<i32>(Errc::DecodeFailed),
         static_cast<u32>(ExportFailure::Media), false, false), r);
-    AUREA_CHECK(export_attempt_plan(next).softwareDecode);
+    AUREA_CHECK_EQ(next, kExportCompatibleDecodeAttempt);
+    const auto sourceRetry = export_attempt_plan(next);
+    AUREA_CHECK(sourceRetry.softwareDecode && sourceRetry.avoid_surface() && !sourceRetry.prefer_software_encoder());
     AUREA_CHECK_EQ(export_attempt_short_side(next, 1080), 1080u);   // sem perder resolução
+    AUREA_CHECK_EQ(export_next_attempt(next, ExportRetryKind::Decode, r), 0u);
+    const u32 encoderRetry = export_next_attempt(next, ExportRetryKind::Encoder, r);
+    AUREA_CHECK_EQ(encoderRetry, kExportSoftwareAfterDecodeAttempt);
+    AUREA_CHECK(export_attempt_plan(encoderRetry).prefer_software_encoder());
+    AUREA_CHECK_EQ(export_next_attempt(encoderRetry, ExportRetryKind::Encoder, r), 0u);
 }
 
 AUREA_TEST(ExportAttempts, GpuTimeoutsNeverReduceAuthoredSamples) {
@@ -321,9 +338,9 @@ AUREA_TEST(ExportAttempts, RepeatedMemoryFailureStopsAfterCompatibleDecoding) {
     const auto request = shape(1080, 30.0);
     ExportAttemptHistory history;
     history.record(ran(0, 19.0 / 30.0, 18));
-    AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Memory, request, history), 2u);
-    history.record(ran(2, 19.0 / 30.0, 18));
-    AUREA_CHECK_EQ(export_next_attempt_with_history(2, ExportRetryKind::Memory, request, history), 0u);
+    AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Memory, request, history), kExportCompatibleDecodeAttempt);
+    history.record(ran(kExportCompatibleDecodeAttempt, 19.0 / 30.0, 18));
+    AUREA_CHECK_EQ(export_next_attempt_with_history(kExportCompatibleDecodeAttempt, ExportRetryKind::Memory, request, history), 0u);
 }
 
 AUREA_TEST(ExportAttempts, SamePointIsMeasuredInTimelineSeconds) {
@@ -343,12 +360,12 @@ AUREA_TEST(ExportAttempts, DeterministicEncoderOrDecoderStopTriesSoftwareOnce) {
     AUREA_CHECK_EQ(export_next_attempt_with_history(1, ExportRetryKind::Encoder, r, h), 2u);
     h.record(ran(2, 5.0, 149));
     AUREA_CHECK_EQ(export_next_attempt_with_history(2, ExportRetryKind::Encoder, r, h), 0u);
-    // Decoder parado: o 1o degrau já é o de software; o mesmo ponto depois dele para.
+    // A source retry changes the decoder once. Repeating it cannot fix the same failure.
     ExportAttemptHistory s;
     s.record(ran(0, 3.0, 89));
-    AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Stall, r, s), 2u);
-    s.record(ran(2, 3.0, 89));
-    AUREA_CHECK_EQ(export_next_attempt_with_history(2, ExportRetryKind::Stall, r, s), 0u);
+    AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Decode, r, s), kExportCompatibleDecodeAttempt);
+    s.record(ran(kExportCompatibleDecodeAttempt, 3.0, 89));
+    AUREA_CHECK_EQ(export_next_attempt_with_history(kExportCompatibleDecodeAttempt, ExportRetryKind::Decode, r, s), 0u);
 }
 
 AUREA_TEST(ExportAttempts, GpuTimeStopsWhileEncoderStartupStillHasCompatibleRoutes) {
@@ -362,6 +379,68 @@ AUREA_TEST(ExportAttempts, GpuTimeStopsWhileEncoderStartupStillHasCompatibleRout
     AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Encoder, request, opening), 1u);
     record.attempt = 1; opening.record(record);
     AUREA_CHECK_EQ(export_next_attempt_with_history(1, ExportRetryKind::Encoder, request, opening), 2u);
+}
+
+// 1.1.4 ("3D com motion blur demora demais e às vezes não renderiza"): a 1ª
+// tentativa tem a qualidade inteira; cada nova tentativa do MESMO pedido depois
+// de estouro de GPU, memória no render ou dispositivo perdido sai um nível mais
+// leve (amostras 3D, lotes, sombra/MSAA). O nível só arma quando a tela vai
+// mesmo tentar de novo, e só a próxima sessão o recebe.
+AUREA_TEST(ExportAttempts, GpuHeavyFailuresArmALighterRetryOfTheSameRequest) {
+    AUREA_CHECK_EQ(export_retry_reduction(0).sceneBlurCap, 0u);
+    AUREA_CHECK(!export_retry_reduction(0).serializeScenes && !export_retry_reduction(0).reduceSceneMemory);
+    AUREA_CHECK_EQ(export_retry_reduction(1).sceneBlurCap, 16u);
+    AUREA_CHECK(export_retry_reduction(1).serializeScenes && !export_retry_reduction(1).reduceSceneMemory);
+    AUREA_CHECK_EQ(export_retry_reduction(2).sceneBlurCap, 8u);
+    AUREA_CHECK(export_retry_reduction(2).reduceSceneMemory);
+    AUREA_CHECK_EQ(export_retry_reduction(9).sceneBlurCap, 4u);
+
+    const auto request = shape(1080, 30.0);
+    ExportAttemptLedger ledger;
+    const u64 t0 = 1'000'000'000ull;
+    // Nenhuma pergunta ainda: nada armado.
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 0u);
+    ledger.record(ran(0, 2.0, 59));
+    AUREA_CHECK_EQ(ledger.next_at(0, ExportRetryKind::GpuTime, request, t0), 0u | kExportAttemptWait);
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0 + 1'500'000'000ull), 1u);
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0 + 1'600'000'000ull), 0u);   // lido e desarmado
+    // O mesmo degrau de novo e outro estouro: nível 2.
+    ledger.record(ran(0, 2.0, 59));
+    AUREA_CHECK_EQ(ledger.next_at(0, ExportRetryKind::GpuTime, request, t0), 0u | kExportAttemptWait);
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 2u);
+    // Falha de encoder depois: a tentativa seguinte mantém o nível já aprendido.
+    ExportAttemptRecord encoder = ran(0, 3.0, 89);
+    encoder.code = code(Errc::EncodeFailed); encoder.failure = why(ExportFailure::Encoder);
+    ledger.record(encoder);
+    AUREA_CHECK_EQ(ledger.next_at(0, ExportRetryKind::Encoder, request, t0), 1u);
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 2u);
+    // Prazo vencido (a tela não refez logo): a sessão seguinte não herda.
+    ledger.record(ran(1, 2.0, 59));
+    AUREA_CHECK_EQ(ledger.next_at(1, ExportRetryKind::GpuTime, request, t0), 1u | kExportAttemptWait);
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0 + kExportRetryReductionWindowNs + 1), 0u);
+    // Outro pedido começa com a qualidade inteira.
+    ledger.record(ran(0, 2.0, 59, 30.0, 99));
+    AUREA_CHECK_EQ(ledger.next_at(0, ExportRetryKind::Encoder, request, t0), 1u);
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 0u);
+
+    // Dispositivo perdido no meio do render (a tela recebe "ocupado") arma;
+    // "ocupado" na partida, sem render, não.
+    ExportAttemptHistory lost;
+    ExportAttemptRecord deviceLost = ran(0, 1.0, 29);
+    deviceLost.code = code(Errc::DeviceLost);
+    lost.record(deviceLost);
+    AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Busy, request, lost), 0u | kExportAttemptWait);
+    AUREA_CHECK_EQ(lost.reductionLevel, 1u);
+    ExportAttemptHistory refused;
+    ExportAttemptRecord busy; busy.request = 7; busy.code = code(Errc::Busy);
+    refused.record(busy);
+    AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Busy, request, refused), 0u | kExportAttemptWait);
+    AUREA_CHECK_EQ(refused.reductionLevel, 0u);
+    // Memória no render: o decoder compatível e um nível mais leve.
+    ExportAttemptHistory memory;
+    memory.record(ran(0, 1.0, 29));
+    AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Memory, request, memory), kExportCompatibleDecodeAttempt);
+    AUREA_CHECK_EQ(memory.reductionLevel, 1u);
 }
 
 AUREA_TEST(ExportAttempts, EquivalentSoftwareRoutesAreNotRenderedAgain) {
@@ -383,7 +462,7 @@ AUREA_TEST(ExportAttempts, HistoryStartsOverForANewRequest) {
     // Outro arquivo de saída = outro pedido: começa do zero.
     h.record(ran(0, 1.0, 29, 30.0, 2));
     AUREA_CHECK_EQ(h.count, 1u);
-    AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Memory, r, h), 2u);
+    AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Memory, r, h), kExportCompatibleDecodeAttempt);
     // O mesmo pedido de novo no degrau 0 (a pessoa tocou Exportar outra vez).
     h.record(ran(3, 1.0, 29, 30.0, 2));
     h.record(ran(0, 1.0, 29, 30.0, 2));

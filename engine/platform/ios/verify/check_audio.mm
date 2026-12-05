@@ -1,7 +1,9 @@
 // Exercise the real Apple planar source-node contract and sample-rate conversion.
 // Runs on the macOS CI host without a sound device or an iPhone.
 #import <AVFoundation/AVFoundation.h>
+#include "../bridge/IOSAudioClock.hpp"
 #include "aurea/audio/PlanarOutput.hpp"
+#include "aurea/audio/PresentationClock.hpp"
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -72,4 +74,30 @@ static bool run(double rate) {
     return true;
 }
 
-int main() { @autoreleasepool { return run(48000) && run(44100) ? 0 : 1; } }
+static bool check_source_clock() {
+    using aurea::i64;
+    using aurea::u64;
+    aurea::ios::AudioSourceClock clock;
+    aurea::ios::AudioSourceClock::Stamp stamp{};
+    if (clock.read(stamp)) return false;
+    const u64 oldRoute = clock.generation();
+    clock.rendered(oldRoute, 1'000'000'000, 480);
+    clock.rendered(oldRoute, 0, 480); // One render without a host timestamp.
+    if (!clock.read(stamp) || stamp.hostTime != 1'000'000'000 || stamp.firstFrame != 0 || stamp.delivered != 960)
+        return false;
+
+    clock.invalidate();
+    clock.rendered(oldRoute, 1'020'000'000, 480); // A callback already in flight on the old route.
+    if (clock.read(stamp)) return false;
+    const u64 currentRoute = clock.generation();
+    clock.rendered(currentRoute, 2'000'000'000, 480);
+    if (!clock.read(stamp) || stamp.firstFrame != 1440 || stamp.delivered != 1920) return false;
+
+    // Output is delayed by 200 ms. Ten milliseconds before hearing the anchor,
+    // the playhead is 480 mixer frames behind it, even after the graph change.
+    i64 heard = 0;
+    return aurea::audio::presented_at(2'190'000'000, stamp.hostTime + 200'000'000,
+                                      stamp.firstFrame, stamp.delivered, heard) && heard == 960;
+}
+
+int main() { @autoreleasepool { return check_source_clock() && run(48000) && run(44100) ? 0 : 1; } }

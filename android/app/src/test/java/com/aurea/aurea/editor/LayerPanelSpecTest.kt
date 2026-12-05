@@ -72,7 +72,7 @@ class LayerPanelSpecTest {
 
         val camera = spec(LayerType.Camera)
         assertTrue(camera.tallRow3)
-        assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets, null), camera.row3)
+        assertEquals(listOf(LayerSlot.MoveTransform, LayerSlot.Edit, LayerSlot.Presets), camera.row3)
         assertEquals(LayerEdit.Camera, camera.edit)
 
         val nul = spec(LayerType.Null)
@@ -128,13 +128,15 @@ class LayerPanelSpecTest {
         assertFalse(LayerSlot.Mask in spec(LayerType.Shape, adjustment = true).row2)
     }
 
-    @Test fun eightToolsPackIntoTwoRowsOfFour() {
-        val shape = spec(LayerType.Shape)
-        val packed = packedToolRows((shape.row2 + shape.row3).filterNotNull())
-        assertEquals(listOf(listOf(c, b, m, k), std), packed)
-        // Os outros tamanhos seguem como na 0.4.1.
-        assertEquals(listOf(3, 3), packedToolRows((1..6).toList()).map { it.size })
+    @Test fun visualToolsKeepTheirCompactRowsAndOrder() {
+        for (type in listOf(LayerType.Shape, LayerType.Text)) {
+            val layer = spec(type)
+            val packed = packedToolRows((layer.row2 + layer.row3).filterNotNull())
+            assertEquals(listOf(listOf(c, b, m, k), std), packed)
+        }
+        assertEquals(listOf(4, 4), packedToolRows((1..8).toList()).map { it.size })
         assertEquals(listOf(3, 4), packedToolRows((1..7).toList()).map { it.size })
+        assertEquals(listOf(3, 3), packedToolRows((1..6).toList()).map { it.size })
         assertEquals(listOf(2, 3), packedToolRows((1..5).toList()).map { it.size })
         assertEquals(listOf(4), packedToolRows((1..4).toList()).map { it.size })
     }
@@ -150,7 +152,7 @@ class LayerPanelSpecTest {
     @Test fun idsAreTheSameOnBothPlatforms() {
         assertEquals(
             listOf("colorFill", "borderShadow", "blendOpacity", "moveTransform", "edit", "presets", "effects", "cutTransition", "mask",
-                "motionSculpt"),
+                "motionSculpt", "cameraSculpt"),
             LayerSlot.entries.map { it.tag },
         )
         // Os bits são os de Engine::query_layer_panel (EngineOmegaLayer.cpp).

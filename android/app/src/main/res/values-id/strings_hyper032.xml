@@ -11,7 +11,7 @@
     <string name="hyper_adjust_clean">Pembersihan</string>
     <string name="hyper_adjust_deblock">Blok kompresi</string>
     <string name="hyper_adjust_deinterlace">Interlace</string>
-    <string name="hyper_adjust_denoise">Noise</string>
+    <string name="hyper_adjust_denoise">Derau</string>
     <string name="hyper_adjust_face">Wajah</string>
     <string name="hyper_adjust_face_on">Pertajam wajah</string>
     <string name="hyper_adjust_motion">Frame</string>
@@ -82,9 +82,9 @@
     <string name="hyper_output">Hasil: %1$s · %2$s</string>
     <string name="hyper_pass">Tahap %1$d dari %2$d</string>
     <string name="hyper_path_hint">Perkiraan waktu untuk seluruh video di perangkat ini.</string>
-    <string name="hyper_path_lite">Lite</string>
+    <string name="hyper_path_lite">Ringan</string>
     <string name="hyper_path_lite_body">Jaringan saraf ringan. Seimbang.</string>
-    <string name="hyper_path_max">Max</string>
+    <string name="hyper_path_max">Maks.</string>
     <string name="hyper_path_max_body">Jaringan lengkap. Hasil terbaik, jauh lebih lambat.</string>
     <string name="hyper_path_suggested">DISARANKAN</string>
     <string name="hyper_path_title">Kualitas dan waktu</string>

@@ -7,6 +7,7 @@ import android.graphics.Region
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -181,11 +182,14 @@ class Aurea104DeviceTest {
         }
         val horizontal = tracked[0] - initial[0]
         assertTrue("Expected motion of 70 source pixels, measured $horizontal", abs(horizontal - 70f) < 16f)
+        compose.onNodeWithTag("tracking.advanced").performScrollTo().performClick()
         compose.onNodeWithTag("tracking.review").assertExists()
         compose.runOnIdle {
             val csv = requireNotNull(store.motionCsv(video))
             assertTrue(csv.startsWith("timeline_frame,source_us,valid,confidence"))
             assertTrue(csv.lineSequence().count() >= 36)
+            assertFalse(store.motionTrailVisible)
+            store.motionTrailVisible = true
             assertTrue(requireNotNull(store.motionTrail()).size >= 4 * 4)
             store.applyMotion(6)
             assertTrue(requireNotNull(store.masks).masks.single().keyCount > 8)
@@ -206,12 +210,13 @@ class Aurea104DeviceTest {
         Log.i("Aurea104Device", "Planar displacement=$horizontal px")
     }
 
-    private fun openTrackingPanel() {
+    private fun openTrackingPanel(tool: EffectTool = EffectTool.Tracking) {
         compose.onNodeWithTag("layer.panel.effects").performClick()
         compose.onNodeWithTag("aurea.effects.add").performScrollTo().performClick()
         compose.onNodeWithTag("effects.search").performClick()
-        compose.onNodeWithTag("effects.search.field").performTextInput(context.getString(R.string.panel_rastreio))
-        val tracking = effectCardId(EffectTool.Tracking.typeId)
+        val label = if (tool == EffectTool.CameraTrack) R.string.fxui_tool_camera_track else R.string.panel_rastreio
+        compose.onNodeWithTag("effects.search.field").performTextInput(context.getString(label))
+        val tracking = effectCardId(tool.typeId)
         compose.onNodeWithTag("effects.search.results").performScrollToNode(hasTestTag("effects.result.$tracking"))
         compose.onNodeWithTag("effects.result.$tracking").performClick()
 
@@ -264,8 +269,7 @@ class Aurea104DeviceTest {
         open("Câmera · Reconstrução")
         compose.runOnIdle { store.importVideo(fixture("camera-slip.mp4")) }
         val source = media(1)
-        openTrackingPanel()
-        compose.onNodeWithText(context.getString(R.string.panel_camera_3d)).performClick()
+        openTrackingPanel(EffectTool.CameraTrack)
         compose.runOnIdle { store.startCameraTrack(1, 1, 55f, 2) }
         compose.waitUntil(95_000) { (store.cameraTrack?.state ?: 0) in 2..4 }
         compose.runOnIdle {
@@ -278,6 +282,21 @@ class Aurea104DeviceTest {
             assertEquals(5, rows.indices.step(6).count { rows[it] == 2f })
             Log.i("Aurea104Device", "Camera solve error=${status.averageErrorPx} px, confidence=${status.confidence}")
         }
+        compose.waitUntil(5_000) { store.cameraFeatures != null }
+        compose.onNodeWithTag("tracker.camera.stage").performTouchInput {
+            val left = width * .13f
+            val top = height * .17f
+            val right = width * .87f
+            val bottom = height * .83f
+            down(Offset(left, top))
+            moveTo(Offset(right, top))
+            moveTo(Offset(right, bottom))
+            moveTo(Offset(left, bottom))
+            moveTo(Offset(left, top))
+            up()
+        }
+        compose.waitUntil(5_000) { store.cameraSelectedCount >= 3 }
+        compose.onNodeWithTag("cam.step.redo").performScrollTo().performClick()
         compose.onNodeWithTag("cam.reconstruction").performScrollTo().performClick()
         compose.onNodeWithTag("cam.reconstruction.canvas").assertIsDisplayed()
     }
@@ -288,6 +307,7 @@ class Aurea104DeviceTest {
         compose.runOnIdle { store.importVideo(fixture("pose-motion.mp4")) }
         val source = media(1)
         openTrackingPanel()
+        compose.onNodeWithTag("tracking.advanced").performScrollTo().performClick()
         compose.onNodeWithTag("tracking.face").performScrollTo().performClick()
         compose.waitUntil(90_000) { store.landmarkProgress == null && store.layers.any { it.name == "Head pose" } }
         compose.runOnIdle {

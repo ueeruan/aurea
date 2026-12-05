@@ -441,9 +441,11 @@ AUREA_TEST(I18n, EveryEffectTextHasEnglish) {
     register_builtin_effects(reg);
     u32 missing = 0, checked = 0;
     auto has_english = [&](const std::string& res) {
-        const std::string tag = "<string name=\"" + res + "\">";
+        const std::string tag = "<string name=\"" + res + "\"";
         const usize at = english.find(tag);
-        return at != std::string::npos && english.compare(at + tag.size(), 9, "</string>") != 0;
+        if (at == std::string::npos) return false;
+        const usize end = english.find('>', at + tag.size());
+        return end != std::string::npos && english.compare(end + 1, 9, "</string>") != 0;
     };
     auto need = [&](const EffectInfo& info, u32 index, const char* id, int option, const char* text) {
         ++checked;

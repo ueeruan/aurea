@@ -117,7 +117,7 @@
     <string name="cam_multi_select">تحديد متعدد</string>
     <string name="cam_good_points">النقاط الجيدة</string>
     <string name="cam_drag_surface">السحب: هدف على السطح</string>
-    <string name="cam_drag_box">السحب: مربع التحديد</string>
+    <string name="cam_drag_box">السحب: تحديد حر</string>
     <string name="cam_drag_surface_toggle">سحب هدف على السطح</string>
     <string name="cam_create_camera_desc">يعيد استخدام الكاميرا المحلولة إن كانت موجودة</string>
     <string name="cam_set_origin">تعيين نقطة الأصل</string>
@@ -130,7 +130,7 @@
     <string name="cam_create_camera_text">إنشاء كاميرا + نص</string>
     <string name="cam_create_camera_solid">إنشاء كاميرا + لون صلب</string>
     <string name="cam_place_on_points">يوضع على النقاط ثلاثية الأبعاد المحددة</string>
-    <string name="cam_tap_hint">اضغط على نقطة أو اسحب مربع تحديد على الفيديو.</string>
+    <string name="cam_tap_hint">اضغط على نقطة أو ارسم حول عدة نقاط في المعاينة.</string>
     <string name="cam_hide_advanced">إخفاء الخيارات المتقدمة</string>
     <string name="cam_stats">⁨%1$d/%2$d⁩ إطار · ⁨%3$d/%4$d⁩ نقطة صالحة · ⁨RMS %5$s px⁩ · ⁨FOV %6$s°⁩</string>
     <string name="cam_stats_short">⁨%1$d/%2$d⁩ إطار · ⁨RMS %3$s px⁩ · ⁨FOV %4$d°⁩</string>
@@ -225,4 +225,6 @@
     <string name="grade_window_height">الارتفاع</string>
     <string name="grade_window_rotation">الدوران</string>
     <string name="grade_node_actions">إجراءات العقدة</string>
+    <string name="trk_more_methods">طرق أخرى</string>
+    <string name="trk_link_layer">ربط طبقة</string>
 </resources>

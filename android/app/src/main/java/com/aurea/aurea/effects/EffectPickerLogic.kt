@@ -77,16 +77,21 @@ private val HiddenCatalogEffects = setOf(
     effectTypeId("aurea.layout.grid_item"), effectTypeId("aurea.light.scene_flare"),
 )
 
+/** Efeitos que o navegador móvel pode mostrar, inclusive em consulta sem aplicação. */
+internal fun visibleCatalogEffects(catalog: List<EffectCatalogEntry>): List<EffectCatalogEntry> =
+    catalog.filter {
+        it.typeId !in HiddenCatalogEffects &&
+            (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe || it.typeId !in AeDesktopOnlyEffects)
+    }
+
 /** O que o catálogo oferece para ESTA camada: sem som, some o que só mexe no som. */
 fun pickableEffects(
     catalog: List<EffectCatalogEntry>, layerHasAudio: Boolean, layerKind: Int = 0,
     textModel: Boolean? = null, shapeModel: Boolean? = null,
 ): List<EffectCatalogEntry> =
-    catalog.filter {
-        it.typeId !in HiddenCatalogEffects &&
-            (layerHasAudio || !isAudioCategory(it.category) || makesSound(it)) &&
+    visibleCatalogEffects(catalog).filter {
+        (layerHasAudio || !isAudioCategory(it.category) || makesSound(it)) &&
             (layerKind != 12 || !PluginTexts.isAudio(it.typeId)) &&
-            (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe || it.typeId !in AeDesktopOnlyEffects) &&
             it.supportsLayer(layerKind, textModel, shapeModel)
     }
 
@@ -321,13 +326,13 @@ sealed class BrowserHomeRow(val key: String) {
 
 /**
  * Os itens da tela inicial: recomendados e rápidos (se houver), o título das
- * categorias e as linhas de 2 ladrilhos. Plugins têm uma aba própria.
+ * categorias e as linhas de 2 ladrilhos, incluindo o grupo dos plugins.
  */
 fun browserHomeRows(hasRecommended: Boolean, hasQuick: Boolean, groups: List<EffectGroup>): List<BrowserHomeRow> = buildList {
     if (hasRecommended) add(BrowserHomeRow.Recommended)
     if (hasQuick) add(BrowserHomeRow.Quick)
     add(BrowserHomeRow.CategoriesHeader)
-    groups.filter { it != EffectGroup.Plugins }.distinct().chunked(2).forEach { add(BrowserHomeRow.Categories(it)) }
+    groups.distinct().chunked(2).forEach { add(BrowserHomeRow.Categories(it)) }
 }
 
 /** O efeito cuja prévia (escurecida) vira o fundo do ladrilho do grupo. */

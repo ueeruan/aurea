@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx030_name_wide_time">宽度</string>
+    <string name="fx030_desc_wide_time">将当前版本前后的框隔开, 如 After Effects 中的 CC 宽时 : 跟踪和编辑式的动作涂片。制作视频、预设和调整层。</string>
+    <string name="fx030_forward_steps">前进步骤</string>
+    <string name="fx030_backward_steps">后退步骤</string>
+    <string name="fx030_native_motion_blur">本地运动模糊</string>
+    <string name="fx030_layer_motion">包含层运动</string>
+    <string name="fx030_follow_camera">跟随 3D 相机</string>
+    <string name="fx030_desc_aurora">北纬3D光线在星空中反射到水中跟随合成相机。窗帘、颜色、天空和质量是可以调整的。</string>
+    <string name="fx030_desc_pixel_sort">以亮度、光度、颜色或饱和度,在您选择的方向(水平、垂直、对角、角度或半径)对每个间隔的像素进行排序。</string>
+</resources>

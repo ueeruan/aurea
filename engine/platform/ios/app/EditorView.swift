@@ -59,7 +59,6 @@ struct EditorView: View {
             let metrics = EditorLayout.solve(total: geometry.size.height, content: layoutContent == .batch ? .none : layoutContent, fullscreen: model.fullscreen,
                                              width: max(0, geometry.size.width - sideMargin * 2), aspect: aspect,
                                              preferred: CGFloat(previewPreference),  // 0.3.3 recursos: a divisa
-                                             dockRows: 2,  // Omega painel: (área 04) a zona da camada tem a altura do painel (200)
                                              fontScale: UIFont.preferredFont(forTextStyle: .body).pointSize / 17)
             Group {
                 if model.sceneEditor {
@@ -83,8 +82,6 @@ struct EditorView: View {
                                 // Omega adicionar (área 08): também com o adicionar aberto.
                                 if model.sheetContent == .addBar || model.sheetContent == .adding { ShellAddBar().frame(height: StageDim.addBar) }
                             }.frame(maxWidth: .infinity)
-                            // 0.3.3 barra: a grade do "+" por cima do palco e da timeline, encostada embaixo.
-                            .overlay(alignment: .bottom) { if model.sheetContent == .addBar || model.sheetContent == .adding { AddBarMoreOverlay() } }
                             // Omega conteúdo (área 06, P0-1): no modo de texto, o painel grande com a faixa de entrada.
                             if model.textModeActive && !floatingText { TextEditPanel().frame(width: sideWidth, height: max(1, geometry.size.height - EditorLayout.topBar)) }
                             else {
@@ -130,11 +127,8 @@ struct EditorView: View {
                                     }
                                     .onEnded { _ in dividerStart = nil })
                                 .simultaneousGesture(TapGesture(count: 2).onEnded { previewPreference = 0 })
-                            // Omega fundação (F6): a zona inferior fixa (280). Sem camada, a
-                            // timeline (210) e a barra de adicionar (70) empilhadas; com camada,
-                            // a timeline ocupa a zona e a folha fica sobre ela
-                            // (sobram 80: régua + uma linha). O inspetor aberto
-                            // reserva uma zona maior e preserva essa faixa.
+                            // A galeria e as ferramentas abertas recebem mais espaço,
+                            // com a faixa de foco da timeline acima do inspetor.
                             ZStack(alignment: .bottom) {
                                 VStack(spacing: 0) {
                                     // 0.3.6: o que o painel por cima (doca/painel) ou o adicionar cobre embaixo.
@@ -163,8 +157,7 @@ struct EditorView: View {
                                         .frame(maxHeight: .infinity, alignment: .top)
                                 }
                                 if model.sheetContent == .adding {
-                                    // Omega adicionar (área 08, P0-1): o conteúdo do botão aberto (193)
-                                    // por cima da timeline, encostado na barra de adicionar, que fica.
+                                    // A galeria cresce acima da barra de adicionar.
                                     AddPanelView().frame(height: EditorLayout.addContent(metrics))
                                         .contentShape(Rectangle()).padding(.bottom, metrics.sheet)
                                 }
@@ -176,14 +169,11 @@ struct EditorView: View {
                                 }
                                 // Omega chrome (área 02, P0-4): a barra inferior flutuante da seleção múltipla.
                                 if model.sheetContent == .batch && !RealCameraState.shared.painting(model) { MultiSelectBottomBar().keepLtr() }
-                                // 0.3.3 barra: a grade do "+" sobe por cima da timeline e da barra.
-                                if model.sheetContent == .addBar || model.sheetContent == .adding { AddBarMoreOverlay() }
                             }
                             .frame(height: metrics.zone)
                         }
                     }
-                    // 0.4.1 (mockup "interface 03"): com a grade do "+" ou uma gaveta aberta, o véu
-                    // (preto a 45 %) cobre também barra, palco e transporte; tocar fecha (par do Android).
+                    // A gaveta aberta escurece o palco; tocar no palco fecha a categoria.
                     .overlay(alignment: .top) {
                         if !model.fullscreen && !model.textModeActive {
                             DockVeil(height: metrics.topBar + metrics.preview + metrics.transport)
@@ -224,7 +214,7 @@ struct EditorView: View {
             workspace.ignoresSafeArea(model.textModeActive ? .keyboard : [], edges: .bottom)
             if tabletTextEntry { FloatingTextEntry() }
         }
-        .fullScreenCover(isPresented: $model.showExport) { ExportView() }
+        .fullScreenCover(isPresented: $model.showExport) { ExportView(model: model) }
         // 1.0.2: Pre Render & Pre Export, o player do pré-export e o paywall da Neural (IA)
         // num modificador próprio (EditorPresentations102): na mesma cadeia o body passava
         // do limite de checagem de tipos do compilador Swift.
@@ -541,8 +531,10 @@ private struct ModelOptimizePrompt: ViewModifier {
                 .overlay { if !model.fullscreen && !model.rawPlayback { OmegaContentStageOverlay() } }
                 .overlay { if !model.fullscreen && !model.rawPlayback { RealCameraStageOverlay() } }
                 .overlay { if !model.fullscreen && !model.rawPlayback { Shape3DPartOverlay() } }
-            if model.panel == .cameraTracking && !model.cameraFeatures.isEmpty && model.pointPick == nil { CameraTrackingOverlay() }
-            if model.panel == .tracking && model.pointPick == nil {
+            if !model.fullscreen && !model.rawPlayback && model.panel == .cameraTracking && !model.cameraFeatures.isEmpty && model.pointPick == nil {
+                CameraTrackingOverlay().id(model.primarySelection)
+            }
+            if !model.fullscreen && !model.rawPlayback && (model.panel == .tracking || model.pointPick != nil) {
                 MotionSurfaceOverlay()
             }
             if let layer = model.selectedLayer, model.selection.count == 1, layer.locked {
@@ -761,7 +753,7 @@ private struct ShellStageBanner: View {
                                        height: CGFloat(model.compositionHeight) * fit)),
                            with: .color(.white.opacity(0.16)), lineWidth: 1)
             // 0.4.1 (mockup "interface 03"): o "olho" do palco escondeu contorno e alças (ver o quadro limpo).
-            if viewModes.hideOverlay { return }
+            if viewModes.hideOverlay && model.sculpt?.camera != true { return }
             // Omega conteúdo (área 06): desenho e Editar pontos tomam o palco (OmegaContent.swift).
             if DrawingStage.active(model) || EditPointsStage.active(model) { return }
             // 0.4.6: nas vistas do AE (Frente..Personalizada) o chão e os eixos guiam, como na cena 3D.
@@ -784,6 +776,7 @@ private struct ShellStageBanner: View {
                         : kind == 4 ? SkeletonRing.colors[0].opacity(0.75) : kind == 5 ? SkeletonRing.colors[2].opacity(0.75) : .gray.opacity(0.22)
                     context.stroke(line, with: .color(color), lineWidth: kind >= 4 ? 1.5 : 1)
                 }
+                if model.sculpt?.camera == true { return }
                 if model.rigFixActive {
                     // AutoRig 3D (0.3.6, RigPoseStage.kt `drawRigFixOverlay`): as 17 juntas canônicas.
                     let j = model.humanoidJoints, f = AureaModel.humanoidJointFloats, drag = model.rigFixDrag
@@ -941,7 +934,9 @@ private struct ShellStageBanner: View {
             }
             let chrome = !model.hideSelectionBox   // caixa escondida: sem contorno (a seleção continua)
             for row in model.layers where chrome && model.selection.count > 1 && model.selection.contains(row.id) && row.id != model.primarySelection && active(row) {
-                if let detail = model.engine.layerDetail(row.id) { outline(&context, corners(detail), under: 2.5, over: 1.5, color: AureaColors.accent) }
+                // 1.1.4: o detalhe do lote vem do modelo (lido com o da principal);
+                // só a camada recém-escolhida, antes da releitura, é consultada aqui.
+                if let detail = model.selectionDetails[row.id] ?? model.engine.layerDetail(row.id) { outline(&context, corners(detail), under: 2.5, over: 1.5, color: AureaColors.accent) }
             }
             guard let selected = model.selectedLayer, active(selected) else { return }
             let points = corners(model.detail)
@@ -969,24 +964,16 @@ private struct ShellStageBanner: View {
             if let anchor = model.previewMarkerAnchor {
                 let p = screen(anchor.x, anchor.y)
                 if gizmo.count != 8 && !model.sceneEditor && model.selection.count == 1 && !selected.locked {
-                    // 2D: alças brancas de esticar (LayerResizeGeometry), por baixo das setas.
+                    // 2D: alças brancas de esticar (LayerResizeGeometry), por baixo da mira.
                     for (i, h) in LayerResizeGeometry.handles(points).enumerated() {
                         let r: CGFloat = shell.grabbedResizeHandle == i ? 7 : i < 4 ? 6 : 5
                         circle(&context, h, r + 1.5, StageInk.outlineUnder); circle(&context, h, r, .white)
                         context.stroke(Path(ellipseIn: CGRect(x: h.x - r, y: h.y - r, width: r * 2, height: r * 2)), with: .color(AureaColors.accent), lineWidth: 1.5)
                     }
                 }
-                if gizmo.count != 8 {
-                    // 2D: setas X/Y (Stage.kt drawAxisHandles), por baixo da mira.
-                    let tips = ShellStageGeometry.axisHandles(p, size: size)
-                    for i in tips.indices {
-                        var line = Path(); line.move(to: p); line.addLine(to: tips[i])
-                        let color = i == 0 ? StageInk.gizmoX : StageInk.gizmoY
-                        context.stroke(line, with: .color(StageInk.outlineUnder), lineWidth: 5); context.stroke(line, with: .color(color), lineWidth: 2.5)
-                        let r: CGFloat = shell.grabbedHandle == i ? 9 : 7.5
-                        circle(&context, tips[i], r + 1.5, StageInk.outlineUnder); circle(&context, tips[i], r, color)
-                    }
-                }
+                // 1.1.4 (pedido da testadora): camada 2D sem as setas X/Y coloridas
+                // (pareciam o gizmo 3D). O gizmo X/Y/Z abaixo só existe com o 3D ligado
+                // (`query_gizmo` do motor) e some/volta na hora ao ligar/desligar.
                 circle(&context, p, 7, StageInk.outlineUnder)
                 circle(&context, p, 5, model.markerFrames.contains(model.status.playhead) ? AureaColors.accent : .white)
                 var cross = Path()
@@ -1117,11 +1104,10 @@ struct ContextSheet: View {
                 // Real Camera ligada: os controles saem da prévia e ficam aqui.
                 RealCameraPanelView()
             } else if model.showAddLayer {
-                // Omega adicionar (área 08, P0-1): no largo, o conteúdo do botão aberto na
-                // folha da direita (um painel só; antes duplicava com a janela).
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    AddPanelView().frame(height: EditorLayout.addContentHeight)
+                GeometryReader { geometry in
+                    AddPanelView()
+                        .frame(height: EditorLayout.wideAddContent(geometry.size.height))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             } else if model.selection.count > 1 && model.panel != .captions {
                 BatchToolsView()
@@ -1148,7 +1134,7 @@ struct ContextSheet: View {
             case .layer3D:
                 PluginPanelOr("material") { Panel3DView() }
             case .exportPanel:
-                ExportView()
+                ExportView(model: model)
             case .appearance:
                 PluginPanelOr("blend") { AppearancePanel() }
             case .speed:
@@ -1418,8 +1404,14 @@ private struct TextPanelView: View {
             PanelHeader(title: AureaText.t(showingFonts ? "panel_fonte" : layout ? "fn_text_layout" : "sh_dock_edit_text")) { dismissEditing(); model.panel = .none }
             if showingFonts { fontPanel }
             else {
-                // O desenho dos painéis de propriedade: a coluna fixa à esquerda, o conteúdo no
-                // centro e as abas em ícones à direita.
+                if layout {
+                    PanelIconTabs(tabs: [
+                        PanelIconTab(glyph: CupertinoGlyph.ArrowLeftRight, label: AureaText.t("edt_prop_spacing"), id: "textLayout.tab.spacing"),
+                        PanelIconTab(glyph: CupertinoGlyph.Square, label: AureaText.t("panel_caixa"), id: "textLayout.tab.box"),
+                        PanelIconTab(glyph: CupertinoGlyph.Scribble, label: AureaText.t("panel_caminho"), id: "textLayout.tab.path"),
+                        PanelIconTab(glyph: CupertinoGlyph.Timer, label: AureaText.t("text_dynamic"), id: "textLayout.tab.dynamic"),
+                    ], selected: tab, group: AureaText.t("fn_text_layout")) { tab = $0; model.timelineFocus = nil }
+                }
                 HStack(spacing: 0) {
                     LeftRail(keyframeLook: railLook, onKeyframe: railTrack == nil ? nil : { toggleRailKey() }, curveAnimated: !railKeys.isEmpty,
                              onCurve: railKeys.count >= 2 && railTrack?.property != 50 ? { openRailCurve() } : nil, onBack: { dismissEditing(); model.panel = .none })
@@ -1468,15 +1460,6 @@ private struct TextPanelView: View {
                             }.padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 24)
                         }
                         .scrollDismissesKeyboard(.interactively)
-                    }
-                    if layout {
-                        AureaColors.contentStrongLine.frame(width: 0.7)
-                        PanelIconTabs(tabs: [
-                            PanelIconTab(glyph: CupertinoGlyph.ArrowLeftRight, label: AureaText.t("edt_prop_spacing"), id: "textLayout.tab.spacing"),
-                            PanelIconTab(glyph: CupertinoGlyph.Square, label: AureaText.t("panel_caixa"), id: "textLayout.tab.box"),
-                            PanelIconTab(glyph: CupertinoGlyph.Scribble, label: AureaText.t("panel_caminho"), id: "textLayout.tab.path"),
-                            PanelIconTab(glyph: CupertinoGlyph.Timer, label: AureaText.t("text_dynamic"), id: "textLayout.tab.dynamic"),
-                        ], selected: tab, group: AureaText.t("fn_text_layout")) { tab = $0; model.timelineFocus = nil }
                     }
                 }
             }
@@ -1933,7 +1916,7 @@ private struct AddLayerSheet: View {
                     case 5:
                         if shapes3D {
                             card("shape3d_back", glyph: CupertinoGlyph.ChevronLeft) { shapes3D = false }
-                            ForEach(0..<Shape3DState.cloud, id: \.self) { kind in
+                            ForEach(Shape3DState.surfaceKinds, id: \.self) { kind in
                                 cardBody(Shape3DState.names[kind], action: { model.addShape3D(kind: kind); close() }) {
                                     Shape3DGlyph(kind: kind).frame(width: 30, height: 30)
                                 }.accessibilityIdentifier("shape3d.add.\(kind)")
@@ -2289,11 +2272,7 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
     }
 }
 
-/// Cena 3D com as cores do AUREA (par do SceneLayoutWorkspace.kt): cabeçalho, duas
-/// viewports (edição e prévia limpa, redimensionáveis) e, embaixo, o painel de animação
-/// com os ossos, a timeline em segundos e o gráfico da curva. Em pé as viewports empilham,
-/// a barra do painel usa duas linhas e o gráfico fica embaixo da timeline. Gestos:
-/// `sceneEvent` e `rigPoseEvent` no PreviewMetalView.swift.
+/// Área de trabalho da Cena 3D com prévia, animação e ações do objeto selecionado.
 @MainActor private struct SceneLayoutWorkspace: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
@@ -2305,22 +2284,41 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
     @State private var curve = false
     @State private var area = 0
     @State private var addOpen = false
+    @State private var addTab = 5
     @State private var hierarchyOpen = false
     @State private var expanded = false
     @State private var transformPanel = false
     @State private var transformOpen = false
     @ScaledMetric(relativeTo: .caption) private var dockText: CGFloat = 11
-    /// A divisão que a pessoa escolheu; sem escolha, segue a tela.
     @State private var fullscreen = false
     private static let skeletonArea = 3
     private var isModel: Bool { model.selectedLayer?.kind == 10 }
+    private var isCamera: Bool { model.selectedLayer?.kind == UInt32(TimelineLayerType.camera.kind) }
+    private var sculptOpen: Bool { model.panel == .motionSculpt && isCamera }
     private var wide: Bool { width > height && width >= 600 }
+    private var headerHeight: CGFloat { max(48, dockText * 2 + 26) }
+    private let transportHeight: CGFloat = 44
     private var bottomHeight: CGFloat {
-        let wanted = expanded || area != 0 ? min(300, height * 0.42) : min(140, max(90, height * 0.20))
-        return min(wanted, max(44, height - 44 - 40 - dockHeight - 96))
+        let wanted = sculptOpen || expanded || area != 0 ? min(300, height * 0.42) : min(140, max(90, height * 0.20))
+        return min(wanted, max(0, height - headerHeight - (sculptOpen ? 0 : transportHeight + dockHeight) - 80))
     }
-    private var dockHeight: CGFloat { max(80, dockText * 2 + 48) }
-    private var viewportsHeight: CGFloat { max(0, height - 44 - (fullscreen ? 0 : bottomHeight + dockHeight + 40)) }
+    private var dockHeight: CGFloat { max(70, dockText * 2 + 48) }
+    private var viewportsHeight: CGFloat {
+        max(0, height - headerHeight - (fullscreen ? 0 : bottomHeight + (sculptOpen ? 0 : dockHeight + transportHeight)))
+    }
+    private var addSheetVisible: Binding<Bool> {
+        Binding(get: { addOpen || model.showAddLayer }, set: { visible in
+            if !visible {
+                addOpen = false
+                model.showAddLayer = false
+            }
+        })
+    }
+    private func browseAddTab(_ tab: Int) {
+        addTab = tab
+        model.showAddLayer = true
+        addOpen = false
+    }
     private func chooseArea(_ i: Int) {
         area = i
         expanded = i != 0
@@ -2330,7 +2328,14 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         VStack(spacing: 0) {
             header
             viewports.frame(height: viewportsHeight)
-            if !fullscreen {
+            if sculptOpen {
+                MotionSculptView {
+                    model.openPanel(.transform)
+                    transformPanel = true
+                }
+                .frame(height: bottomHeight)
+                .accessibilityIdentifier("scene.camera.sculpt.panel")
+            } else if !fullscreen {
                 mobileTransport
                 Scene3DStudioBottom(area: area, wide: wide, isModel: isModel, onArea: chooseArea, onAdd: { addOpen.toggle() },
                                     openMaterial: openMaterial, openLights: { lights = true }, openCurve: { curve = true },
@@ -2343,7 +2348,22 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         .background(AureaColors.background)
         .statusBarHidden(wide)
         .persistentSystemOverlays(wide ? .hidden : .automatic)
-        .sheet(isPresented: $model.showAddLayer) { AddLayerSheet(tab: 5, inSheet: true).environmentObject(model).environmentObject(shell) }
+        .sheet(isPresented: addSheetVisible) {
+            Group {
+                if model.showAddLayer {
+                    AddLayerSheet(tab: addTab, inSheet: true).id(addTab)
+                } else {
+                    Scene3DStudioAddMenu(
+                        onClose: { addOpen = false },
+                        onBrowseModels: { browseAddTab(5) },
+                        onBrowseMedia: { browseAddTab(1) }
+                    )
+                    .accessibilityIdentifier("scene.add.panel")
+                }
+            }
+            .environmentObject(model).environmentObject(shell)
+            .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $lights) {
             SceneLightControls { lights = false }.environmentObject(model).presentationDetents([.medium, .large])
         }
@@ -2359,10 +2379,18 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         .sheet(isPresented: $curve, onDismiss: { if model.panel == .curve { model.openPanel(.none) } }) {
             NativeCurvePanel(showsPlayback: true).environmentObject(model).presentationDetents([.large])
         }
-        .onChange(of: model.panel) { panel in if panel == .none { materials = false; curve = false } }
+        .onChange(of: model.panel) { panel in
+            if panel == .none { materials = false; curve = false; transformPanel = false }
+        }
         .onChange(of: model.skeletonPanel) { on in if on { area = Self.skeletonArea; expanded = true } }
         .onChange(of: isModel) { now in if !now && area == Self.skeletonArea { area = 0 } }
-        .onChange(of: model.primarySelection) { _ in transformOpen = false }
+        .onChange(of: model.primarySelection) { _ in
+            transformOpen = false
+            if model.panel == .motionSculpt, !isCamera {
+                model.sculptDone()
+                model.openPanel(.none)
+            }
+        }
     }
     private func openMaterial() { addonEffect = nil; model.panel = .layer3D; materials = true }
     private func openAddon(_ type: UInt32) {
@@ -2376,42 +2404,93 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         materials = true
     }
 
-    /// Voltar, o título, tela cheia e fechar.
     private var header: some View {
         HStack(spacing: 0) {
-            headerIcon(CupertinoGlyph.House, AureaText.t("editor_voltar_editor")) { model.exitSceneEditor() }
+            headerIcon(CupertinoGlyph.ChevronLeft, AureaText.t("editor_voltar_editor")) {
+                if sculptOpen { model.sculptDone(); model.openPanel(.none) }
+                model.exitSceneEditor()
+            }
                 .accessibilityIdentifier("scene.home")
-            Spacer()
-            Button { hierarchyOpen.toggle() } label: {
-                Image(systemName: "list.bullet").font(.system(size: 22)).frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(AureaText.t("s3d_area_outliner"))
-                .accessibilityValue(AureaText.t(hierarchyOpen ? "common_on" : "common_off"))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(AureaText.t("scene_workspace")).font(.aurea(size: 15, weight: .semibold))
+                    .lineLimit(1).accessibilityIdentifier("scene.header.title")
+                if let name = model.selectedLayer?.name, !name.isEmpty {
+                    Text(name).font(.aurea(size: 11)).foregroundStyle(AureaColors.muted).lineLimit(1)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+            headerIcon(CupertinoGlyph.RectangleStack, AureaText.t("editor_escalonar_camadas"), selected: hierarchyOpen) {
+                hierarchyOpen.toggle()
+            }
                 .accessibilityIdentifier("scene.hierarchy")
+                .disabled(sculptOpen)
+            headerIcon(CupertinoGlyph.Plus, AureaText.t("panel_adicionar"), prominent: true) {
+                hierarchyOpen = false
+                addOpen = true
+            }
+                .accessibilityIdentifier("scene.add").disabled(sculptOpen)
+            Menu {
+                modeMenu
+                Menu(AureaText.t("s3d_menu_view")) { viewMenu }
+                Menu(AureaText.t("s3d_menu_select")) { selectMenu }
+                Divider()
+                moreMenu
+                Divider()
+                Button(AureaText.t("s3d_prev_key")) { _ = model.stepToKeyframe(-1) }
+                Button(AureaText.t("s3d_next_key")) { _ = model.stepToKeyframe(1) }
+                Button(AureaText.t(model.autoKeyTransforms ? "s3d_autokey_on" : "s3d_autokey_off")) { model.autoKeyTransforms.toggle() }
+                Button(AureaText.t("s3d_area_properties")) { chooseArea(1) }.disabled(model.selectedLayer == nil)
+            } label: { headerGlyph(CupertinoGlyph.Ellipsis) }
+                .accessibilityLabel(AureaText.t("s3d_more"))
+                .accessibilityIdentifier("scene.header.more").disabled(sculptOpen)
             headerIcon(CupertinoGlyph.SquareArrowUp, AureaText.t("edit_export")) { model.pause(); model.openExport() }
                 .accessibilityIdentifier("scene.export")
-        }.padding(.horizontal, 8).frame(height: 44).foregroundStyle(AureaColors.text)
+                .disabled(sculptOpen)
+        }.padding(.horizontal, 4).frame(height: headerHeight).foregroundStyle(AureaColors.text)
+            .background(AureaColors.editorBar)
+            .overlay(alignment: .bottom) { AureaColors.editorBarLine.frame(height: 1).allowsHitTesting(false) }
     }
-    private func headerIcon(_ glyph: Character, _ label: String, _ action: @escaping () -> Void) -> some View {
+    private func headerIcon(_ glyph: Character, _ label: String, selected: Bool = false, prominent: Bool = false,
+                            _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            CupertinoGlyph.text(glyph, size: 22).foregroundStyle(AureaColors.text).frame(width: 44, height: 44).contentShape(Rectangle())
+            headerGlyph(glyph, selected: selected, prominent: prominent)
         }.buttonStyle(.plain).accessibilityLabel(label)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    private func headerGlyph(_ glyph: Character, selected: Bool = false, prominent: Bool = false) -> some View {
+        CupertinoGlyph.text(glyph, size: 20)
+            .foregroundStyle(prominent ? AureaColors.onAction : selected ? AureaColors.accent : AureaColors.text)
+            .frame(width: 34, height: 34)
+            .background(prominent ? AureaColors.accent : selected ? AureaColors.accentDim : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 9))
+            .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
     private var viewports: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 PreviewStage(height: geo.size.height)
-                Menu { modeMenu; Divider(); viewMenu } label: {
-                    CupertinoGlyph.text(CupertinoGlyph.Cube, size: 20).frame(width: 44, height: 44)
-                        .background(AureaColors.editorCanvas.opacity(0.8), in: RoundedRectangle(cornerRadius: 6))
-                }.padding(8).accessibilityLabel(AureaText.t("s3d_viewport_edit")).accessibilityIdentifier("scene.viewport")
+                HStack(spacing: 0) {
+                    headerIcon(model.sceneCameraView ? CupertinoGlyph.Cube : CupertinoGlyph.Videocam,
+                               AureaText.t(model.sceneCameraView ? "s3d_view_perspective" : "s3d_view_camera"),
+                               selected: model.sceneCameraView) { model.toggleSceneCameraView() }
+                        .accessibilityIdentifier("scene.viewport.camera").disabled(sculptOpen)
+                    headerIcon(CupertinoGlyph.CameraViewfinder, AureaText.t("s3d_view_frame")) { Scene3DNav.frameAll(model) }
+                        .accessibilityIdentifier("scene.viewport.frame")
+                }
+                .background(AureaColors.editorBar.opacity(0.94), in: RoundedRectangle(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AureaColors.editorBarLine).allowsHitTesting(false) }
+                .padding(8)
                 if hierarchyOpen {
                     Scene3DStudioBottom(area: 2, wide: wide, isModel: isModel, onArea: chooseArea, onAdd: { addOpen = true },
                                         openMaterial: openMaterial, openLights: { lights = true }, openCurve: { curve = true },
                                         more: AnyView(EmptyView()), showToolbar: false, showGraph: false)
-                        .frame(width: min(280, width * 0.45), height: wide ? max(0, geo.size.height - 8) : min(360, geo.size.height * 0.65))
+                        .frame(width: min(300, width * 0.65, max(0, width - 108)),
+                               height: wide ? max(0, geo.size.height - 16) : geo.size.height * 0.68)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(AureaColors.editorBarLine).allowsHitTesting(false) }
+                        .padding(8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(.top, 8).accessibilityIdentifier("scene.hierarchy.panel")
+                        .accessibilityIdentifier("scene.hierarchy.panel")
                 }
                 if transformOpen && model.selectedLayer != nil && !model.rigPoseActive {
                     transformValues.padding(.horizontal, 16).padding(.bottom, 12)
@@ -2419,9 +2498,6 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
                 }
                 if model.rigFixMode && !model.humanoidJoints.isEmpty {
                     rigFixBar.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                }
-                if addOpen {
-                    Scene3DStudioAddMenu(onClose: { addOpen = false }).frame(maxHeight: geo.size.height).padding(8)
                 }
             }.frame(width: geo.size.width, height: geo.size.height).clipped()
         }.environment(\.layoutDirection, .leftToRight)
@@ -2432,23 +2508,32 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
             HStack(spacing: 0) {
                 headerIcon(CupertinoGlyph.ArrowUturnLeft, AureaText.t("editor_desfazer")) { model.undo() }.disabled(model.status.canUndo == 0).accessibilityIdentifier("scene.undo")
                 headerIcon(CupertinoGlyph.ArrowUturnRight, AureaText.t("editor_refazer")) { model.redo() }.disabled(model.status.canRedo == 0).accessibilityIdentifier("scene.redo")
+                if model.selectedLayer != nil {
+                    Button(role: .destructive) { model.deleteSelectedLayers(ripple: false) } label: {
+                        CupertinoGlyph.text(CupertinoGlyph.Trash, size: 20, color: AureaColors.danger)
+                            .frame(width: 44, height: transportHeight).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .disabled(!model.layers.contains { model.selection.contains($0.id) && !$0.locked })
+                        .accessibilityLabel(AureaText.t("editor_excluir_selecao"))
+                        .accessibilityIdentifier("scene.delete")
+                }
                 Spacer()
                 Button { model.toggleSceneKey() } label: {
                     CupertinoGlyph.text(model.sceneKeyHere ? CupertinoGlyph.SuitDiamondFill : CupertinoGlyph.SuitDiamond, size: 21)
-                        .frame(width: 44, height: 40).contentShape(Rectangle())
+                        .frame(width: 44, height: transportHeight).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(model.selectedLayer == nil)
                     .accessibilityLabel(AureaText.t("s3d_insert_key_desc")).accessibilityIdentifier("scene.key")
                 Button { expanded.toggle(); area = 0; model.openSkeletonPanel(false) } label: {
-                    CupertinoGlyph.text(expanded ? CupertinoGlyph.ChevronDown : CupertinoGlyph.ChevronUp, size: 18).frame(width: 44, height: 40)
+                    CupertinoGlyph.text(expanded ? CupertinoGlyph.ChevronDown : CupertinoGlyph.ChevronUp, size: 18).frame(width: 44, height: transportHeight)
                 }.buttonStyle(.plain).accessibilityLabel(AureaText.t(expanded ? "s3d_mobile_collapse" : "panel_expandir"))
                     .accessibilityIdentifier("scene.timeline.expand")
             }
             Button { model.playPause() } label: {
                 CupertinoGlyph.text(model.status.playing != 0 ? CupertinoGlyph.PauseFill : CupertinoGlyph.PlayFill, size: 24)
-                    .frame(width: 44, height: 40).contentShape(Rectangle())
+                    .frame(width: 44, height: transportHeight).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(AureaText.t(model.status.playing != 0 ? "s3d_pause" : "s3d_play"))
                 .accessibilityIdentifier("scene.transport.play")
-        }.frame(height: 40).foregroundStyle(AureaColors.text)
+        }.frame(height: transportHeight).foregroundStyle(AureaColors.text).background(AureaColors.editorBar)
     }
 
     private var mobileDock: some View {
@@ -2467,29 +2552,42 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     if model.selectedLayer == nil {
-                        dockAction(CupertinoGlyph.Cube, "s3d_mobile_models", "scene.add") { addOpen.toggle() }
+                        dockAction(CupertinoGlyph.Cube, "s3d_mobile_models", "scene.add.model") { browseAddTab(5) }
                         dockAction(CupertinoGlyph.Videocam, "panel_camera_3d", "scene.add.camera") { model.addCamera() }
                         dockAction(CupertinoGlyph.Lightbulb, "pn_t3d_lighting", "scene.add.light") { lights = true }
-                        Menu {
-                            // 0.5.4: texto 3D pago; sem o acesso o item leva o cadeado e abre a folha bloqueada.
-                            Button { _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25) } label: {
-                                if Text3DGate.locked() { Label(AureaText.t("sh_add_text_3d"), systemImage: "lock") } else { Text(AureaText.t("sh_add_text_3d")) }
-                            }
-                            Button(AureaText.t("sh_add_tab_media")) { shell.addPicker = .gallery }
-                        } label: { dockLabel(CupertinoGlyph.Photo, "sh_add_tab_media") }
-                            .accessibilityIdentifier("scene.add.media")
+                        dockAction(CupertinoGlyph.PhotoOnRectangle, "sh_add_tab_media", "scene.add.media") { browseAddTab(1) }
+                        Button { _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25) } label: {
+                            dockLabel(CupertinoGlyph.Textformat, "sh_add_text_3d")
+                                .overlay(alignment: .topTrailing) {
+                                    if Text3DGate.locked() { HyperLockBadge().padding(4) }
+                                }
+                        }.buttonStyle(.plain).accessibilityIdentifier("scene.add.text")
                     } else {
-                        dockAction(CupertinoGlyph.Move, "gizmo_tool_move", "scene.tool.move") {
+                        if isCamera {
+                            dockAction(CupertinoGlyph.Scribble, "camera_sculpt_title", "scene.camera.sculpt") {
+                                hierarchyOpen = false; transformOpen = false; addOpen = false
+                                fullscreen = false
+                                model.openPanel(.motionSculpt)
+                            }
+                            .disabled(model.selectedLayer?.locked == true || model.groupInnerSelection != nil)
+                            CameraObjectTargetPicker(identifier: "scene.camera.target") { _ in
+                                dockLabel(CupertinoGlyph.CameraViewfinder, "camera_target_title")
+                            }
+                        }
+                        dockAction(CupertinoGlyph.Move, "gizmo_tool_move", "scene.tool.move", selected: model.gizmoTool == 0) {
                             if model.rigPoseActive { model.choosePoseTool(AureaModel.poseToolMove) } else { model.chooseSceneTool(0) }; transformOpen = true
                         }
-                        dockAction(CupertinoGlyph.ArrowCounterclockwise, "gizmo_tool_rotate", "scene.tool.rotate") {
+                        dockAction(CupertinoGlyph.ArrowCounterclockwise, "gizmo_tool_rotate", "scene.tool.rotate", selected: model.gizmoTool == 1) {
                             if model.rigPoseActive { model.choosePoseTool(AureaModel.poseToolRotate) } else { model.chooseSceneTool(1) }; transformOpen = true
                         }
                         if !model.rigPoseActive {
-                            dockAction(CupertinoGlyph.ArrowDownRightSquare, "gizmo_tool_scale", "scene.tool.scale") { model.chooseSceneTool(2); transformOpen = true }
+                            dockAction(CupertinoGlyph.ArrowDownRightSquare, "gizmo_tool_scale", "scene.tool.scale", selected: model.gizmoTool == 2) { model.chooseSceneTool(2); transformOpen = true }
                         }
                         dockAction(CupertinoGlyph.CircleLefthalfFill, "scene_material", "scene.material", openMaterial)
                             .disabled(!isModel && !(model.selectedLayer?.kind == 4 && model.selectedLayer?.threeD == true))
+                        if model.selectedLayer?.kind == 9 {
+                            dockAction(CupertinoGlyph.Lightbulb, "pn_t3d_lighting", "scene.light") { lights = true }
+                        }
                         dockAction(CupertinoGlyph.SuitDiamond, "s3d_animation", "scene.animation") { chooseArea(0); expanded = true; transformOpen = false }
                         if isModel {
                             dockAction(CupertinoGlyph.SquareOnSquare, "shape3d_parts", "scene.parts") { Panel3DRequest.tab = .parts; model.face3D = .object; openMaterial() }
@@ -2509,30 +2607,22 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
                         ScenePluginMenuItems(onShader: openAddon)
                     } label: { dockLabel(CupertinoGlyph.Sparkles, "scene_addons") }
                         .accessibilityIdentifier("scene.addons")
-                    Menu {
-                        modeMenu; Divider(); viewMenu; Divider(); moreMenu; Divider(); selectMenu
-                        Divider()
-                        Button(AureaText.t("s3d_prev_key")) { _ = model.stepToKeyframe(-1) }
-                        Button(AureaText.t("s3d_next_key")) { _ = model.stepToKeyframe(1) }
-                        Button(AureaText.t(model.autoKeyTransforms ? "s3d_autokey_on" : "s3d_autokey_off")) { model.autoKeyTransforms.toggle() }
-                        Button(AureaText.t("s3d_area_properties")) { chooseArea(1) }
-                        Button(AureaText.t("s3d_fullscreen")) { fullscreen.toggle() }
-                        Button(AureaText.t("panel_adicionar")) { addOpen = true }
-                    } label: { dockLabel(CupertinoGlyph.Ellipsis, "s3d_more") }
-                        .accessibilityIdentifier("scene.more")
-                }.padding(.horizontal, 8)
+                }.padding(.horizontal, 4)
             }
-        }.frame(height: dockHeight).background(AureaColors.editorCanvas).foregroundStyle(AureaColors.text)
+        }.frame(height: dockHeight).background(AureaColors.editorBar).foregroundStyle(AureaColors.text)
+            .accessibilityIdentifier("scene.dock")
     }
-    private func dockLabel(_ glyph: Character, _ key: String) -> some View {
-        VStack(spacing: 6) {
-            CupertinoGlyph.text(glyph, size: 24)
-            Text(AureaText.t(key)).font(.aurea(size: dockText)).lineLimit(2).multilineTextAlignment(.center)
-        }.frame(minWidth: 66, minHeight: 64).padding(.horizontal, 6).contentShape(Rectangle())
+    private func dockLabel(_ glyph: Character, _ key: String, selected: Bool = false) -> some View {
+        VStack(spacing: 4) {
+            CupertinoGlyph.text(glyph, size: 21).foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
+            Text(AureaText.t(key)).font(.aurea(size: dockText)).lineLimit(1).multilineTextAlignment(.center)
+        }.padding(.horizontal, 10).frame(minWidth: 68).frame(height: dockHeight - 12)
+            .background(selected ? AureaColors.accentDim : AureaColors.editorGlyphBox, in: RoundedRectangle(cornerRadius: 12))
     }
-    private func dockAction(_ glyph: Character, _ key: String, _ id: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { dockLabel(glyph, key) }.buttonStyle(.plain)
+    private func dockAction(_ glyph: Character, _ key: String, _ id: String, selected: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { dockLabel(glyph, key, selected: selected) }.buttonStyle(.plain)
             .accessibilityElement(children: .ignore).accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(id)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private var transformValues: some View {
         let tool = model.gizmoTool
@@ -2774,67 +2864,76 @@ private struct Scene3DPill: View {
 @MainActor private struct Scene3DStudioAddMenu: View {
     @EnvironmentObject private var model: AureaModel
     let onClose: () -> Void
+    let onBrowseModels: () -> Void
+    let onBrowseMedia: () -> Void
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(String(AureaText.t("panel_adicionar").drop(while: { $0 == "+" || $0 == " " })))
-                        .font(.aurea(size: 15, weight: .bold)).foregroundStyle(AureaColors.text)
-                    Spacer()
-                    Button(action: onClose) { CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16, color: AureaColors.text).frame(width: 40, height: 40) }
-                        .buttonStyle(.plain).accessibilityLabel(AureaText.t("common_close"))
-                }
-                section("s3d_section_import")
-                Button { onClose(); model.showAddLayer = true } label: {
-                    HStack(spacing: 10) {
-                        CupertinoGlyph.text(CupertinoGlyph.CubeFill, size: 20)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(AureaText.t("s3d_import_model")).font(.aurea(size: 14, weight: .semibold))
-                            Text(AureaText.t("s3d_import_formats")).font(.aurea(size: 11)).opacity(0.75)
-                        }
-                        Spacer()
-                    }.foregroundStyle(Color.black).padding(.horizontal, 14).padding(.vertical, 12)
-                        .background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 12))
-                }.buttonStyle(.plain)
-                section("s3d_section_mesh")
-                // Shape3DKind: 0 cubo, 1 esfera, 2 cilindro, 3 cone, 4 pirâmide, 5 toro.
-                grid([("s3d_cube", 0), ("s3d_sphere", 1), ("s3d_cylinder", 2), ("s3d_cone", 3), ("s3d_pyramid", 4), ("s3d_torus", 5)].map { key, kind in
-                    (CupertinoGlyph.CubeFill, AureaText.t(key), { model.addShape3D(kind: kind) })
-                })
-                section("s3d_section_other")
-                grid(locked: Text3DGate.locked() ? AureaText.t("sh_add_text_3d") : nil, [
-                    (CupertinoGlyph.Textformat, AureaText.t("sh_add_text_3d"), { _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25) }),
-                    (CupertinoGlyph.Lightbulb, AureaText.t("scene_light_point"), { model.addLight(1) }),
-                    (CupertinoGlyph.Lightbulb, AureaText.t("scene_light_directional"), { model.addLight(0) }),
-                    (CupertinoGlyph.Lightbulb, AureaText.t("scene_light_spot"), { model.addLight(2) }),
-                    // AE compositing (bug B9): 3 = luz ambiente; o Flare 3D passou para 4 (Engine::kAddLightFlare).
-                    (CupertinoGlyph.Lightbulb, AureaText.t("scene_light_ambient"), { model.addLight(3) }),
-                    (CupertinoGlyph.Sparkles, AureaText.t("scene_flare3d"), { model.addLight(AureaModel.lightFlare) }),
-                    (CupertinoGlyph.Videocam, AureaText.t("panel_camera_3d"), { model.addCamera() }),
-                    (CupertinoGlyph.SmallcircleCircle, AureaText.t("s3d_empty"), { model.addNull(threeD: true) }),
-                    (CupertinoGlyph.Camera, AureaText.t("real_camera_title"), { model.startRealCamera() }),
-                ])
-            }.padding(12)
+        VStack(spacing: 0) {
+            HStack {
+                Text(String(AureaText.t("panel_adicionar").drop(while: { $0 == "+" || $0 == " " })))
+                    .font(.aurea(size: 16, weight: .semibold)).foregroundStyle(AureaColors.text)
+                Spacer()
+                Button(action: onClose) { CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16, color: AureaColors.text).frame(width: 44, height: 44) }
+                    .buttonStyle(.plain).accessibilityLabel(AureaText.t("common_close"))
+                    .accessibilityIdentifier("scene.add.close")
+            }.padding(.horizontal, 12).frame(height: 48)
+            AureaColors.editorBarLine.frame(height: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Button(action: onBrowseModels) {
+                        HStack(spacing: 10) {
+                            CupertinoGlyph.text(CupertinoGlyph.CubeFill, size: 20)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(AureaText.t("s3d_import_model")).font(.aurea(size: 14, weight: .semibold))
+                                Text(AureaText.t("s3d_import_formats")).font(.aurea(size: 11)).opacity(0.75)
+                            }
+                            Spacer()
+                        }.foregroundStyle(AureaColors.onAction).padding(.horizontal, 14).padding(.vertical, 12)
+                            .background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain)
+                    section("shape3d_title")
+                    let shapes = ["s3d_cube", "s3d_sphere", "s3d_cylinder", "s3d_cone", "s3d_pyramid", "s3d_torus"]
+                    grid(shapeIcons: true, shapes.enumerated().map { kind, key in
+                        (CupertinoGlyph.CubeFill, key, { model.addShape3D(kind: kind) })
+                    })
+                    section("s3d_section_other")
+                    grid(locked: Text3DGate.locked() ? "sh_add_text_3d" : nil, [
+                        (CupertinoGlyph.Textformat, "sh_add_text_3d", { _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25) }),
+                        (CupertinoGlyph.PhotoOnRectangle, "sh_add_tab_media", onBrowseMedia),
+                        (CupertinoGlyph.Lightbulb, "scene_light_point", { model.addLight(1) }),
+                        (CupertinoGlyph.Lightbulb, "scene_light_directional", { model.addLight(0) }),
+                        (CupertinoGlyph.Lightbulb, "scene_light_spot", { model.addLight(2) }),
+                        (CupertinoGlyph.Lightbulb, "scene_light_ambient", { model.addLight(3) }),
+                        (CupertinoGlyph.Sparkles, "scene_flare3d", { model.addLight(AureaModel.lightFlare) }),
+                        (CupertinoGlyph.Videocam, "panel_camera_3d", { model.addCamera() }),
+                        (CupertinoGlyph.SmallcircleCircle, "s3d_empty", { model.addNull(threeD: true) }),
+                        (CupertinoGlyph.Camera, "real_camera_title", { model.startRealCamera() }),
+                    ])
+                }.padding(12)
+            }
         }
-        .background(AureaColors.surface, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AureaColors.border, lineWidth: 1))
-        .padding(8)
+        .background(AureaColors.editorPanel)
     }
     private func section(_ key: String) -> some View {
         Text(AureaText.t(key).uppercased()).font(.aurea(size: 11, weight: .semibold)).foregroundStyle(AureaColors.muted)
     }
     /// `locked`: o rótulo do item pago sem o acesso (0.5.4, Texto 3D), que leva o cadeado.
-    private func grid(locked: String? = nil, _ items: [(Character, String, () -> Void)]) -> some View {
+    private func grid(locked: String? = nil, shapeIcons: Bool = false, _ items: [(Character, String, () -> Void)]) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                Button { onClose(); item.2() } label: {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                let label = AureaText.t(item.1)
+                Button {
+                    if item.1 != "sh_add_tab_media" { onClose() }
+                    item.2()
+                } label: {
                     VStack(spacing: 6) {
-                        CupertinoGlyph.text(item.0, size: 22)
-                            .overlay(alignment: .topTrailing) { if locked == item.1 { HyperLockBadge().offset(x: 14, y: -6) } }
-                        Text(item.1).font(.aurea(size: 12)).lineLimit(1)
+                        Group {
+                            if shapeIcons { Shape3DGlyph(kind: index).frame(width: 26, height: 26) }
+                            else { CupertinoGlyph.text(item.0, size: 22) }
+                        }.overlay(alignment: .topTrailing) { if locked == item.1 { HyperLockBadge().offset(x: 14, y: -6) } }
+                        Text(label).font(.aurea(size: 12)).lineLimit(2).multilineTextAlignment(.center)
                     }.foregroundStyle(AureaColors.text).frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 4)
                         .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
-                }.buttonStyle(.plain).accessibilityLabel(AureaText.t("s3d_add_named", item.1))
+                }.buttonStyle(.plain).accessibilityLabel(AureaText.t("s3d_add_named", label))
             }
         }
     }
@@ -3466,7 +3565,9 @@ private struct Scene3DLane: Hashable {
     private var outliner: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                row(depth: 0, glyph: CupertinoGlyph.CubeFill, name: AureaText.t("s3d_scene"), on: false, keyed: false, delete: nil) {}
+                Text(AureaText.t("editor_escalonar_camadas"))
+                    .font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.text)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
                 ForEach(objects) { o in
                     let keyed = (model.keysForLayer(o.id) ?? []).contains(where: transformKeyed)
                     row(depth: 1, glyph: o.kind == 9 ? CupertinoGlyph.Lightbulb : CupertinoGlyph.CubeFill, name: o.name,
@@ -3583,8 +3684,8 @@ private struct Scene3DLane: Hashable {
 enum ShellAddCategories {
     /// Índice da categoria "Presets de texto" (par do `AddTab.TextPresets` do Android).
     static let textPresets = 8
-    /// Ordem na barra: a do Android, com os presets de texto logo depois do Texto.
-    static let order = [0, 1, 2, 3, textPresets, 4, 5, 6, 7]
+    /// Ordem da barra rolável, igual ao Android.
+    static let order = [0, 1, 2, 3, 4, textPresets, 5, 6, 7]
     /// Omega adicionar (área 08, P0-12): o nome do `AddTab` do Android para o índice (ids iguais).
     static func name(_ index: Int) -> String {
         switch index {
@@ -3604,13 +3705,12 @@ enum ShellAddCategories {
         ("sh_add_tab_audio", CupertinoGlyph.MusicNote2), ("sh_add_tab_text", CupertinoGlyph.Textformat),
         ("sh_add_tab_element", ShellGlyph.CircleGridHex), ("sh_add_tab_3d", CupertinoGlyph.Cube),
         ("sh_add_tab_draw", ShellGlyph.Scribble), ("sh_add_tab_vector", CupertinoGlyph.PencilOutline),
-        // 8: presets de texto (fim da lista para não mudar os índices; na barra fica ao lado do Texto).
+        // 8: presets de texto.
         ("tp_add_tab", CupertinoGlyph.WandStars)
     ]
 }
 
-/// 0.3.3 barra: a barra de adicionar nova (pílula de 5 categorias + o "+" que abre
-/// a grade 4 × 2) mora em AddPanelView.swift (`AddBarView`, par do `AddBar` do Android).
+/// Barra rolável de categorias do editor.
 @MainActor private struct ShellAddBar: View {
     var body: some View { AddBarView() }
 }
@@ -3644,9 +3744,9 @@ private struct ShellAddCategoryDialog: View {
         let state = (model.motionStatus["state"] as? NSNumber)?.intValue
         let tool = (model.motionStatus["tool"] as? NSNumber)?.intValue ?? 0
         let picked = model.pickedMotionPoints()
-        if !picked.isEmpty || state == 2 {
+        if !picked.isEmpty || state == 2 || state == 5 {
             let samples = (state == 2 || state == 5) && model.pointPick == nil ? model.engine.motionTrackFeatures(model.status.playhead).map(\.doubleValue) : []
-            let trail = (state == 2 && model.pointPick == nil && model.motionTrailVisible)
+            let trail = (state == 2 && tool != 4 && model.pointPick == nil && model.motionTrailVisible)
                 ? model.primarySelection.map { model.engine.motionTrackTrail($0, frame: model.status.playhead).map(\.doubleValue) } ?? [] : []
             let surfaceReady = (2...3).contains(tool) && samples.count == 12 &&
                 (0..<4).allSatisfy { samples[$0 * 3].isFinite && samples[$0 * 3 + 1].isFinite && samples[$0 * 3 + 2] > 0 }
@@ -3658,14 +3758,26 @@ private struct ShellAddCategoryDialog: View {
                         func project(_ point: CGPoint) -> CGPoint {
                             CGPoint(x: placed.origin.x + point.x * placed.scale, y: placed.origin.y + point.y * placed.scale)
                         }
-                        func dot(_ point: CGPoint, _ color: Color) {
-                            let at = project(point)
-                            context.fill(Path(ellipseIn: CGRect(x: at.x-7, y: at.y-7, width: 14, height: 14)), with: .color(.black.opacity(0.68)))
-                            context.fill(Path(ellipseIn: CGRect(x: at.x-4, y: at.y-4, width: 8, height: 8)), with: .color(color))
+                        func pin(_ point: CGPoint, _ color: Color) {
+                            let anchor = project(point)
+                            guard anchor.x.isFinite && anchor.y.isFinite else { return }
+                            var tip = Path()
+                            tip.move(to: anchor)
+                            tip.addLine(to: CGPoint(x: anchor.x - 6, y: anchor.y - 10))
+                            tip.addLine(to: CGPoint(x: anchor.x + 6, y: anchor.y - 10))
+                            tip.closeSubpath()
+                            let head = Path(ellipseIn: CGRect(x: anchor.x - 8, y: anchor.y - 23, width: 16, height: 16))
+                            let center = Path(ellipseIn: CGRect(x: anchor.x - 2.5, y: anchor.y - 17.5, width: 5, height: 5))
+                            context.stroke(tip, with: .color(.black.opacity(0.75)), lineWidth: 3)
+                            context.fill(tip, with: .color(color))
+                            context.stroke(head, with: .color(.black.opacity(0.75)), lineWidth: 3)
+                            context.fill(head, with: .color(color))
+                            context.fill(center, with: .color(.white))
                         }
                         var previous = [CGPoint?](repeating: nil, count: 4)
                         var motion = Path()
-                        for i in stride(from: 0, to: trail.count, by: 4) {
+                        for i in stride(from: 0, to: trail.count - trail.count % 4, by: 4) {
+                            guard trail[i].isFinite, trail[i] >= 0, trail[i] < 4 else { continue }
                             let point = Int(trail[i])
                             guard previous.indices.contains(point) else { continue }
                             if trail[i + 3] <= 0 { previous[point] = nil; continue }
@@ -3674,7 +3786,7 @@ private struct ShellAddCategoryDialog: View {
                             previous[point] = at
                         }
                         context.stroke(motion, with: .color(AureaColors.accent.opacity(0.7)), lineWidth: 1.3)
-                        for point in picked { dot(point, AureaColors.accent) }
+                        for point in picked { pin(point, AureaColors.accent) }
                         if surfaceReady {
                             var surface = Path()
                             for i in 0..<4 {
@@ -3684,10 +3796,12 @@ private struct ShellAddCategoryDialog: View {
                             surface.closeSubpath()
                             context.fill(surface, with: .color(AureaColors.accent.opacity(0.12)))
                             context.stroke(surface, with: .color(AureaColors.accent), lineWidth: 1.5)
-                        } else if (0...1).contains(tool) {
-                            for i in stride(from: 0, to: samples.count, by: 3) where samples[i].isFinite && samples[i + 1].isFinite {
+                        } else if (0...1).contains(tool) || tool == 4 {
+                            for i in stride(from: 0, to: samples.count - samples.count % 3, by: 3)
+                                where samples[i].isFinite && samples[i + 1].isFinite && samples[i + 2].isFinite {
                                 let quality = samples[i + 2].clamped(to: 0...1)
-                                dot(CGPoint(x: samples[i], y: samples[i + 1]), quality == 0 ? .red : AureaColors.accent.opacity(0.45 + 0.55 * quality))
+                                if tool == 4 && quality == 0 { continue }
+                                pin(CGPoint(x: samples[i], y: samples[i + 1]), quality == 0 ? .red : AureaColors.accent)
                             }
                         }
                     }
@@ -3699,16 +3813,21 @@ private struct ShellAddCategoryDialog: View {
     }
 }
 
-// Real solved features in composition coordinates; dragging selects a region.
+// The freehand preview is local to the stage. Only the completed contour reaches the engine.
 @MainActor private struct CameraTrackingOverlay: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var viewZoom = StageViewZoom.shared
+    @State private var stroke: [CGPoint] = []
+    @State private var strokeFrame: Int64?
+    @State private var lastSurfaceUpdate = TimeInterval.zero
     var body: some View {
         GeometryReader { geometry in
             let cw = CGFloat(max(1, model.compositionWidth)), ch = CGFloat(max(1, model.compositionHeight))
             let placed = StageZoomMath.fit(size: geometry.size, composition: CGSize(width: cw, height: ch), zoom: viewZoom.zoom, pan: viewZoom.pan)
             let fit = placed.scale
             let ox = placed.origin.x, oy = placed.origin.y
+            let image = CGRect(x: ox, y: oy, width: cw * fit, height: ch * fit)
+            let toComposition: (CGPoint) -> CGPoint = { CGPoint(x: ($0.x - ox) / fit, y: ($0.y - oy) / fit) }
             Canvas { context, _ in
                 let points = model.cameraFeatures
                 let ring = model.cameraTarget
@@ -3729,7 +3848,7 @@ private struct ShellAddCategoryDialog: View {
                     if model.cameraGoodPointsOnly && points[i+2] < 0.4 { continue }
                     let point = CGPoint(x: CGFloat(points[i]), y: CGFloat(points[i + 1]))
                     let x = point.x * fit + ox, y = point.y * fit + oy
-                    let selected = points[i+4] > 0.5 || model.cameraSelection?.contains(point) == true
+                    let selected = points[i+4] > 0.5
                     if selected { cross(&selectedPoints, x, y) }
                     else if points[i + 2] > 0.5 { cross(&solvedPoints, x, y) }
                     else { cross(&rejectedPoints, x, y) }
@@ -3737,26 +3856,45 @@ private struct ShellAddCategoryDialog: View {
                 context.stroke(rejectedPoints, with: .color(.red), lineWidth: 2)
                 context.stroke(solvedPoints, with: .color(.yellow), lineWidth: 2)
                 context.stroke(selectedPoints, with: .color(.green), lineWidth: 2)
-                if let r = model.cameraSelection {
-                    let box = CGRect(x: r.minX * fit + ox, y: r.minY * fit + oy, width: r.width * fit, height: r.height * fit)
-                    context.stroke(Path(box), with: .color(.green), lineWidth: 1)
+                if let first = stroke.first, stroke.count > 1 {
+                    var outline = Path()
+                    outline.move(to: first)
+                    for point in stroke.dropFirst() { outline.addLine(to: point) }
+                    var closed = outline
+                    closed.closeSubpath()
+                    context.fill(closed, with: .color(AureaColors.accent.opacity(0.16)), style: FillStyle(eoFill: true))
+                    context.stroke(outline, with: .color(.black.opacity(0.75)), lineWidth: 4)
+                    context.stroke(outline, with: .color(AureaColors.accent), lineWidth: 2)
                 }
             }.contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                    guard fit > 0 else { return }
-                    model.engine.pause()
-                    if hypot(value.translation.width, value.translation.height) < 8 { return }
-                    let a = CGPoint(x: (value.startLocation.x - ox) / fit, y: (value.startLocation.y - oy) / fit)
-                    let b = CGPoint(x: (value.location.x - ox) / fit, y: (value.location.y - oy) / fit)
-                    if model.cameraTargetMode { model.moveCameraTarget(b); return }
-                    let slack: CGFloat = 0
-                    model.cameraSelection = CGRect(x: min(a.x,b.x)-slack, y: min(a.y,b.y)-slack, width: abs(a.x-b.x)+2*slack, height: abs(a.y-b.y)+2*slack)
-                    model.cameraSelectionFrame = model.status.playhead
+                    guard fit > 0, image.contains(value.startLocation), !model.cameraContextMenu else { return }
+                    if strokeFrame == nil {
+                        if model.status.playing != 0 { model.pause() }
+                        strokeFrame = model.status.playhead
+                    }
+                    if model.cameraTargetMode {
+                        let now = ProcessInfo.processInfo.systemUptime
+                        if hypot(value.translation.width, value.translation.height) >= 8, now - lastSurfaceUpdate >= 0.07 {
+                            lastSurfaceUpdate = now
+                            model.moveCameraTarget(toComposition(value.location))
+                        }
+                    } else {
+                        if stroke.isEmpty { stroke.append(value.startLocation) }
+                        appendPoint(value.location)
+                    }
                 }.onEnded { value in
-                    guard fit > 0 else { return }
-                    if hypot(value.translation.width, value.translation.height) < 8 {
-                        model.selectCameraPoint(CGPoint(x: (value.location.x-ox)/fit, y: (value.location.y-oy)/fit), radius: 24/fit)
-                    } else if !model.cameraTargetMode { model.finishCameraSelectionBox() }
+                    defer { stroke = []; strokeFrame = nil }
+                    guard fit > 0, image.contains(value.startLocation), !model.cameraContextMenu else { return }
+                    if model.cameraTargetMode {
+                        if hypot(value.translation.width, value.translation.height) >= 8 { model.moveCameraTarget(toComposition(value.location)) }
+                        else { model.selectCameraPoint(toComposition(value.location), radius: 24 / fit) }
+                    } else if let frame = strokeFrame, stroke.contains(where: { hypot($0.x - value.startLocation.x, $0.y - value.startLocation.y) >= 8 }) {
+                        appendPoint(value.location)
+                        model.selectCameraPolygon(stroke.map(toComposition), frame: frame)
+                    } else {
+                        model.selectCameraPoint(toComposition(value.location), radius: 24 / fit)
+                    }
                 })
                 .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in if !model.cameraContextMenu { model.cameraContextMenu = true } })
                 .confirmationDialog(AureaText.t("cam_tracker_title"), isPresented: $model.cameraContextMenu) {
@@ -3770,6 +3908,13 @@ private struct ShellAddCategoryDialog: View {
                     Button(AureaText.t("common_close"), role: .cancel) { }
                 }
         }.accessibilityIdentifier("aurea.tracking.points")
+    }
+    private func appendPoint(_ point: CGPoint) {
+        if let last = stroke.last, hypot(point.x - last.x, point.y - last.y) < 3 { return }
+        if stroke.count >= 512 {
+            stroke = stroke.enumerated().compactMap { $0.offset.isMultiple(of: 2) ? $0.element : nil }
+        }
+        stroke.append(point)
     }
 }
 

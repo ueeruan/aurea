@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene3d_vfx">VFX 3D</string>
+    <string name="scene3d_vfx_contact_hint">Pertegas bayangan di pertemuan antarpermukaan saat cahaya searah memproyeksikan bayangan.</string>
+    <string name="scene3d_vfx_contact_strength">Bayangan kontak</string>
+    <string name="scene3d_vfx_fog_base">Ketinggian dasar</string>
+    <string name="scene3d_vfx_fog_base_hint">Gunakan 0 m untuk menempatkan dasar kabut di pusat komposisi.</string>
+    <string name="scene3d_vfx_fog_height">Kabut berdasarkan ketinggian</string>
+    <string name="scene3d_vfx_fog_thickness">Ketinggian pemudaran</string>
+    <string name="scene3d_vfx_particles">Partikel</string>
+    <string name="scene3d_vfx_snow">Salju halus</string>
+    <string name="scene3d_vfx_spray_hint">Tempatkan pemancar percikan di titik kontak atau kaitkan ke objek.</string>
+    <string name="scene3d_vfx_surface_spray">Percikan permukaan</string>
+</resources>

@@ -145,16 +145,12 @@ struct PreviewMetalView: UIViewRepresentable {
         private enum StageMode { case pending, move, pinch, idle, gizmo, shape, resize, scene, pivot, view, viewPan, rigPose, rigFix, rigIk, motionPath, viewNav }
         // Face Pivô aberta: o arrasto move o pivô (PivotDragSession).
         private var pivotSession: PivotDragSession?
-        // Cena 3D: 0 pendente, 1 órbita, 2 objeto, 3 pinça.
-        private var sceneMode = 0
-        private var scenePicked: Int64?
-        /// Bug 9 (0.3.4): havia seleção no toque? Sem ela o gesto é da câmera da cena.
-        private var sceneHadSelection = false
+        private enum SceneTouchMode { case pending, drag, navigation }
+        private var sceneMode: SceneTouchMode = .pending
         private var sceneLast = CGPoint.zero
-        private var sceneSpan: CGFloat = 1
+        private var scenePair: (first: ObjectIdentifier, second: ObjectIdentifier, center: CGPoint, span: CGFloat)?
         /// 0.4.6: a pinça da vista do AE (0 = ainda sem pinça).
         private var viewNavSpan: CGFloat = 0
-        private var sceneDistance0: Float = 3
         private var sceneTapAt: TimeInterval = 0
         private var sceneTapPoint = CGPoint.zero
         private var stageMode: StageMode = .idle
@@ -518,32 +514,18 @@ struct PreviewMetalView: UIViewRepresentable {
         private var rigRing = -1
         private var rigTargets: [Int32] = []
         private var rigOverlap: [Int32] = []
-        /// 0 toque ou arrasto ainda em aberto, 1 anel, 2 osso, 3 órbita da vista, 4 pinça da vista.
+        /// 0 toque ou arrasto ainda em aberto, 1 anel, 2 osso, 3 arrasto da vista.
         private var rigAction = 0
-        private var rigSpan: CGFloat = 0
-        private var rigDistance: Float = 3
-        /// Par do `rigPoseGesture` (RigPoseStage.kt): tocar escolhe; no vazio o dedo orbita e a
-        /// pinça aproxima; do anel gira no eixo; da junta gira, leva a cadeia ou desloca.
+        /// Tocar escolhe; no vazio o dedo orbita; do anel gira no eixo;
+        /// da junta gira, leva a cadeia ou desloca.
         private func rigPoseEvent(_ pressed: [StageTouchPoint], view: UIView) {
             if pressed.isEmpty {
-                if rigBegan { model.endGesture(); model.endPoseGesture() }
+                finishRigPoseEdit()
                 if rigAction == 0 { rigPoseTap() }
                 rigRing = -1; rigAction = 0
                 stageFinger = nil; stageMode = .idle
                 return
             }
-            if pressed.count >= 2 {
-                hadMultipleTouches = true
-                let a = pressed[0].position, b = pressed[1].position
-                let span = max(1, hypot(a.x - b.x, a.y - b.y))
-                if rigAction == 0 || rigAction == 3 {
-                    rigAction = 4; rigSpan = span; rigDistance = model.sceneDistance
-                } else if rigAction == 4 {
-                    model.setSceneView(yaw: model.sceneYaw, pitch: model.scenePitch, distance: rigDistance * Float(rigSpan / span))
-                }
-                return
-            }
-            if rigAction == 4 { return }   // sobrou um dedo da pinça: nada
             guard let finger = pressed.first(where: { $0.id == stageFinger }) ?? pressed.first else { return }
             if rigAction == 0 {
                 if hypot(finger.position.x - stageDown.x, finger.position.y - stageDown.y) < 8 { return }
@@ -568,14 +550,14 @@ struct PreviewMetalView: UIViewRepresentable {
                 if !rigBegan { model.beginGesture("posar osso"); rigBegan = true }
                 if model.poseIk && !model.poseMove { model.dragPoseIk(dx: dx, dy: dy) } else { model.dragPoseBone(dx: dx, dy: dy, twist: 0) }
             default:
-                let dx = finger.position.x - sceneLast.x, dy = finger.position.y - sceneLast.y
-                sceneLast = finger.position
-                if model.sceneHand {
-                    let f = scaleFactor(view)
-                    model.panSceneView(dx: Float(dx) * f, dy: Float(dy) * f)
-                } else {
-                    model.setSceneView(yaw: model.sceneYaw - Float(dx) * 0.35, pitch: model.scenePitch + Float(dy) * 0.35, distance: model.sceneDistance)
-                }
+                dragSceneView(to: finger.position, view: view)
+            }
+        }
+        private func finishRigPoseEdit() {
+            if rigBegan {
+                model.endGesture()
+                model.endPoseGesture()
+                rigBegan = false
             }
         }
         /// Toque: escolhe o mais perto. Só muda de osso sozinho quando o escolhido está sob o
@@ -611,10 +593,9 @@ struct PreviewMetalView: UIViewRepresentable {
         private func autoRigStageEvent(_ pressed: [StageTouchPoint], view: UIView) {
             if pressed.isEmpty {
                 if stageMode == .rigFix {
-                    model.rigFixDrag = nil
-                    if rigMoved && rigFixBone >= 0 { model.moveHumanoidJoint(rigFixBone, x: rigLast.x, y: rigLast.y) }
-                } else if rigBegan { model.endGesture(); model.endPoseGesture() }
-                rigFixBone = -1; rigIkHit = nil
+                    finishRigJointEdit()
+                } else { finishRigPoseEdit() }
+                rigIkHit = nil
                 stageFinger = nil; stageMode = .idle
                 return
             }
@@ -633,6 +614,11 @@ struct PreviewMetalView: UIViewRepresentable {
             if dx == 0 && dy == 0 { return }
             if !rigBegan { model.beginGesture("IK"); rigBegan = true }
             model.dragHumanoidIk(hit.0, pole: hit.1, dx: dx, dy: dy)
+        }
+        private func finishRigJointEdit() {
+            if model.rigFixDrag != nil { model.rigFixDrag = nil }
+            if rigMoved && rigFixBone >= 0 { model.moveHumanoidJoint(rigFixBone, x: rigLast.x, y: rigLast.y) }
+            rigFixBone = -1
         }
         /// Tipo da camada no toque: a regra de profundidade do motor (Z de conteúdo acompanha X).
         private var startKind: Int32 = 0
@@ -656,28 +642,70 @@ struct PreviewMetalView: UIViewRepresentable {
         // além de 8 pt começa a gravação; soltar — ou o trecho acabar — fecha.
         private var sculptFinger: ObjectIdentifier?
         private var sculptDown = CGPoint.zero
+        private var sculptDownTime: TimeInterval = 0
         private var sculptStarted = false
+        private var sculptNavigating = false
         private func sculptEvent(_ points: [StageTouchPoint], cancelled: Bool, view: UIView) -> Bool {
             let phase = model.sculpt?.phase
-            guard phase == .ready || phase == .recording || sculptFinger != nil else { return false }
+            if model.sculpt?.camera == true && model.sceneEditor {
+                let pressed = cancelled ? [] : points.filter(\.pressed)
+                if cancelled {
+                    finishSculptTouch(timestamp: points.lazy.map(\.timestamp).max())
+                    endSculptNavigation()
+                    return true
+                }
+                let drawing = phase == .ready || phase == .recording
+                if sculptNavigating || pressed.count >= 2 || (!drawing && sculptFinger == nil) {
+                    if !sculptNavigating {
+                        finishSculptTouch(timestamp: points.lazy.map(\.timestamp).max())
+                        guard let first = pressed.first else { return true }
+                        sculptNavigating = true
+                        stageFinger = first.id; stageDown = first.position
+                        sceneMode = .pending; scenePair = nil
+                    }
+                    sceneEvent(pressed, view: view, selectsLayers: false)
+                    if pressed.isEmpty { endSculptNavigation() }
+                    return true
+                }
+                // Um take com duração fixa pode terminar antes de o dedo soltar.
+                if !drawing {
+                    if pressed.isEmpty { finishSculptTouch() }
+                    return true
+                }
+            } else if sculptNavigating {
+                endSculptNavigation()
+            }
+            guard phase == .ready || phase == .recording || sculptFinger != nil else {
+                return false
+            }
             if sculptFinger == nil {
                 guard let first = points.first(where: \.pressed) else { return true }
-                sculptFinger = first.id; sculptDown = first.position; sculptStarted = false
+                sculptFinger = first.id; sculptDown = first.position; sculptDownTime = first.timestamp; sculptStarted = false
                 return true
             }
-            guard !cancelled, let finger = points.first(where: { $0.id == sculptFinger }), finger.pressed else {
-                if sculptStarted { model.sculptFinish() }
-                sculptFinger = nil; sculptStarted = false
+            let tracked = points.first { $0.id == sculptFinger }
+            guard !cancelled, let finger = tracked, finger.pressed else {
+                finishSculptTouch(timestamp: tracked?.timestamp)
                 return true
             }
             if !sculptStarted {
                 if hypot(finger.position.x - sculptDown.x, finger.position.y - sculptDown.y) < 8 { return true }
-                sculptStarted = model.sculptBegin(compositionPoint(sculptDown, view: view))
+                sculptStarted = model.sculptBegin(compositionPoint(sculptDown, view: view), timestamp: sculptDownTime)
                 if !sculptStarted { sculptFinger = nil; return true }
             }
-            model.sculptMove(compositionPoint(finger.position, view: view))
-            if model.sculpt?.phase != .recording { sculptFinger = nil; sculptStarted = false }
+            model.sculptMove(compositionPoint(finger.position, view: view), timestamp: finger.timestamp)
+            if model.sculpt?.phase != .recording && model.sculpt?.camera != true { finishSculptTouch() }
             return true
+        }
+
+        private func finishSculptTouch(timestamp: TimeInterval? = nil) {
+            if sculptStarted { model.sculptFinish(timestamp: timestamp) }
+            sculptFinger = nil; sculptStarted = false
+        }
+
+        private func endSculptNavigation() {
+            sculptNavigating = false
+            stageFinger = nil; scenePair = nil; stageMode = .idle
         }
 
         // Stage.kt's pointer arbiter: handles > selected body > top layer > empty.
@@ -688,19 +716,27 @@ struct PreviewMetalView: UIViewRepresentable {
             // 1.1.1 Motion Sculpt: pronto ou gravando, o dedo no palco é a gravação.
             if sculptEvent(points, cancelled: cancelled, view: view) { return }
             if cancelled || !interactive {
-                finishStageEdit(); stageFinger = nil; stageMode = .idle; return
+                if stageMode == .rigPose || stageMode == .rigIk { finishRigPoseEdit() }
+                if stageMode == .rigFix, model.rigFixDrag != nil { model.rigFixDrag = nil }
+                finishStageEdit(); scenePair = nil; stageFinger = nil; stageMode = .idle; return
             }
             let pressed = points.filter(\.pressed)
             if stageFinger == nil {
                 guard let first = pressed.first else { return }
                 stageFinger = first.id; stageDown = first.position; stageDownTime = CACurrentMediaTime(); hadMultipleTouches = false
                 stageMode = .pending; handle = -1; shapeHandle = -1; gizmoAxis = -1; targetLayer = nil
+                sceneMode = .pending; scenePair = nil
                 axisLock = 0; pinchRotationActive = false
                 rotationSnap = nil; scaleSnap = nil; groupMove = []; groupCentre = nil
                 model.refreshSelectedLayer()
                 if model.pivotStageActive && editableSelection(), let pivot = PivotDragSession.pivotPoint(model),
                    let session = PivotDragSession(model: model, pivot: pivot) {
                     pivotSession = session; stageMode = .pivot; return
+                }
+                if model.sceneEditor && pressed.count >= 2 {
+                    stageMode = .scene
+                    sceneEvent(pressed, view: view)
+                    return
                 }
                 // AutoRig 3D (0.3.6, RigPoseStage.kt): junta canônica (Corrigir esqueleto) e alvo/polo do IK antes do osso.
                 if model.rigFixActive {
@@ -721,8 +757,7 @@ struct PreviewMetalView: UIViewRepresentable {
                     rigLast = compositionPoint(first.position, view: view)
                     return
                 }
-                // Pose do rig (RigPoseStage.kt): o gesto inteiro é do esqueleto; no vazio ele
-                // orbita e aproxima a vista.
+                // Pose do rig (RigPoseStage.kt): um dedo captura o esqueleto ou orbita no vazio.
                 if model.rigPoseActive {
                     let p = compositionPoint(first.position, view: view), k = scaleFactor(view)
                     rigRing = model.poseBone >= 0
@@ -736,12 +771,7 @@ struct PreviewMetalView: UIViewRepresentable {
                 if !model.sceneEditor && startShape(at: first.position, view: view) { stageMode = .shape }
                 else if startGizmo(at: first.position, view: view) { stageMode = .gizmo }
                 else if !model.sceneEditor && startResize(at: first.position, view: view) { stageMode = .resize }
-                else if model.sceneEditor {
-                    stageMode = .scene; sceneMode = 0; sceneLast = first.position
-                    sceneHadSelection = !model.selection.isEmpty
-                    scenePicked = model.scenePick(compositionPoint(first.position, view: view), radius: 36 * scaleFactor(view))
-                    if scenePicked == nil, let selected = model.selectedLayer, [6,8].contains(selected.kind) { scenePicked = selected.id }
-                }
+                else if model.sceneEditor { stageMode = .scene }
                 // 0.4.6: vistas do AE (Frente..Personalizada): sem nada escolhido e nada sob o dedo, navega a vista.
                 else if model.viewNavigable && model.selection.isEmpty
                             && model.scenePick(compositionPoint(first.position, view: view), radius: 36 * scaleFactor(view)) == nil {
@@ -769,6 +799,21 @@ struct PreviewMetalView: UIViewRepresentable {
                     }
                 }
                 if pressed.count < 2 { return }
+            }
+            if model.sceneEditor && pressed.count >= 2 {
+                switch stageMode {
+                case .gizmo:
+                    finishStageEdit()
+                    stageMode = .scene
+                case .rigPose, .rigIk:
+                    finishRigPoseEdit()
+                    rigIkHit = nil
+                    stageMode = .scene
+                case .rigFix:
+                    finishRigJointEdit()
+                    stageMode = .scene
+                default: break
+                }
             }
             if stageMode == .pivot {
                 pivotEvent(pressed, view: view)
@@ -913,17 +958,10 @@ struct PreviewMetalView: UIViewRepresentable {
             session.move(to: session.start + delta, model: model)
         }
         private func recordTarget(_ point: CGPoint, view: UIView) {
-            // Setas X/Y do 2D (a camada 3D tem o gizmo, que já pegou o toque).
-            if editableSelection() && !ShapeStageGeometry.enabled(model), let anchor = model.previewMarkerAnchor,
-               let id = model.primarySelection, model.engine.gizmo(id, length: ShellStageGeometry.gizmoLength).isEmpty {
-                let tips = ShellStageGeometry.axisHandles(screenPoint(anchor.x, anchor.y, view: view), size: view.bounds.size)
-                var closest = CGFloat.greatestFiniteMagnitude
-                for i in tips.indices {
-                    let distance = hypot(point.x - tips[i].x, point.y - tips[i].y)
-                    if distance <= AureaDims.axisHandleTarget && distance < closest { handle = i; closest = distance }
-                }
-                if handle >= 0 { return }
-            }
+            // 1.1.4 (pedido da testadora): camada 2D não tem mais as setas X/Y no
+            // palco (eixos coloridos pareciam o gizmo 3D). Como no Android desde a
+            // 0.2.7: o gizmo X/Y/Z só aparece quando a camada é 3D (motor:
+            // `query_gizmo` só responde para camadas no espaço 3D).
             let c = compositionPoint(point, view: view)
             if model.selection.count == 1, let row = model.selectedLayer, active(row), StageGeom.contains(model.detail, c.x, c.y, slack: row.kind == 10 ? scaleFactor(view) * 20 : 0) { targetLayer = row.id }
             // Seleção múltipla: dentro de uma das escolhidas vale ela (o arrasto
@@ -1119,18 +1157,15 @@ struct PreviewMetalView: UIViewRepresentable {
             let local = localPosition(next, affine: moveAffine)
             beginEdit("mover"); model.setTransform2(0, local.x, 1, local.y, layer: id)
         }
-        /// Cena 3D "seca": tudo com o dedo na tela (par do `sceneGesture` e do
-        /// `SceneGestureRules` do Android, bug 9 da 0.3.4).
-        /// Sem seleção: 1 dedo orbita a vista (mesmo sobre um objeto), a pinça
-        /// aproxima; tocar num objeto escolhe. Com seleção: 1 dedo no objeto o
-        /// move, no vazio orbita; a pinça escala/torce o escolhido (a lupa do
-        /// canto devolve a pinça à câmera). Tocar de novo no objeto escolhido
-        /// solta a seleção; toque no vazio solta; toque duplo recentra. Um
-        /// arrasto de objeto = UM passo de desfazer; a órbita é só da prévia.
-        private func sceneEvent(_ pressed: [StageTouchPoint], view: UIView) {
+        /// O toque escolhe; o arrasto e a pinça navegam pela prévia.
+        private func sceneEvent(_ pressed: [StageTouchPoint], view: UIView, selectsLayers: Bool = true) {
             if pressed.isEmpty {
-                guard sceneMode == 0 else { return }
-                if let picked = scenePicked {
+                scenePair = nil
+                guard selectsLayers, sceneMode == .pending else { return }
+                let point = compositionPoint(stageDown, view: view)
+                var picked = model.scenePick(point, radius: 36 * scaleFactor(view))
+                if picked == nil, let selected = model.selectedLayer, [6, 8].contains(selected.kind) { picked = selected.id }
+                if let picked {
                     if model.primarySelection == picked && model.selection.count == 1 {
                         // Bug 9: o 2º toque no escolhido solta a seleção e a câmera volta.
                         model.clearSelection(); snapFeedback.selectionChanged()
@@ -1146,54 +1181,43 @@ struct PreviewMetalView: UIViewRepresentable {
                 return
             }
             if pressed.count >= 2 {
-                let a = pressed[0].position, b = pressed[1].position
-                let span = max(1, hypot(a.x - b.x, a.y - b.y))
-                if sceneMode != 3 && sceneMode != 4 {
-                    finishStageEdit()
-                    // Bug 9: sem seleção a pinça é da câmera (não escolhe o objeto sob os dedos).
-                    if sceneHadSelection, !StageViewZoom.shared.zoomLock, !model.sceneSelectOnly, editableSelection(), let id = model.primarySelection,
-                       !model.engine.previewGestureBasis(id).isEmpty {
-                        sceneMode = 4; startLayerPinch(pressed[0], pressed[1], view: view)
-                    } else { sceneMode = 3; sceneSpan = span; sceneDistance0 = model.sceneDistance }
-                } else if sceneMode == 4 {
-                    stepPinch(a, b)
-                } else {
-                    model.setSceneView(yaw: model.sceneYaw, pitch: model.scenePitch, distance: sceneDistance0 * Float(sceneSpan / span))
-                }
+                if sceneMode != .navigation { sceneMode = .navigation; sceneTapAt = 0 }
+                let a = pressed[0], b = pressed[1]
+                let center = CGPoint(x: (a.position.x + b.position.x) * 0.5, y: (a.position.y + b.position.y) * 0.5)
+                let span = hypot(a.position.x - b.position.x, a.position.y - b.position.y)
+                defer { scenePair = (a.id, b.id, center, span) }
+                // Um dedo substituído inicia uma nova referência sem mover a vista.
+                guard let previous = scenePair, previous.first == a.id, previous.second == b.id else { return }
+                let scale = scaleFactor(view)
+                let zoom = min(previous.span, span) >= 16 ? Float(previous.span / span) : 1
+                model.navigateSceneViewport(dx: Float(center.x - previous.center.x) * scale,
+                                            dy: Float(center.y - previous.center.y) * scale,
+                                            zoomFactor: zoom)
                 return
             }
-            if sceneMode == 3 || sceneMode == 4 { return }   // sobrou um dedo da pinça: nada
+            if sceneMode == .navigation {
+                scenePair = nil
+                return
+            }
             guard let first = pressed.first(where: { $0.id == stageFinger }) else { return }
-            if sceneMode == 0 && hypot(first.position.x - stageDown.x, first.position.y - stageDown.y) > 12 {
-                // Bug 9: sem seleção no toque, arrastar orbita (mesmo sobre um objeto).
-                // Ferramenta Selecionar: o dedo nunca leva o objeto (só orbita; tocar escolhe).
-                if sceneHadSelection, !model.sceneSelectOnly, let picked = scenePicked {
-                    if model.primarySelection != picked || model.selection.count != 1 { model.select(layerId: picked, additive: false) }
-                    guard editableSelection() else { return }
-                    keepTransform(); previewBasis = model.engine.previewGestureBasis(picked)
-                    moveDown = compositionPoint(stageDown, view: view)
-                    beginEdit("rotate 3D"); sceneMode = 2
-                } else {
-                    sceneMode = 1
-                }
-                sceneLast = stageDown   // a folga inteira entra: nada "pula" depois
+            if sceneMode == .pending {
+                guard hypot(first.position.x - stageDown.x, first.position.y - stageDown.y) > 12 else { return }
+                sceneMode = .drag
+                sceneTapAt = 0
+                sceneLast = stageDown
             }
-            let dx = first.position.x - sceneLast.x, dy = first.position.y - sceneLast.y
-            switch sceneMode {
-            case 1:
-                if model.sceneHand {
-                    let f = scaleFactor(view)
-                    model.panSceneView(dx: Float(dx) * f, dy: Float(dy) * f)
-                } else {
-                    model.setSceneView(yaw: model.sceneYaw - Float(dx) * 0.35, pitch: model.scenePitch + Float(dy) * 0.35, distance: model.sceneDistance)
-                }
-            case 2: if let id = scenePicked, id == model.primarySelection {
-                if previewBasis.isEmpty { let f = scaleFactor(view); model.sceneDragObject(dx: Float(dx)*f, dy: Float(dy)*f) }
-                else { stepMove(first.position, view: view, id: id) }
+            dragSceneView(to: first.position, view: view)
+        }
+        private func dragSceneView(to point: CGPoint, view: UIView) {
+            let dx = Float(point.x - sceneLast.x), dy = Float(point.y - sceneLast.y)
+            sceneLast = point
+            guard dx != 0 || dy != 0 else { return }
+            if model.sceneHand {
+                let scale = scaleFactor(view)
+                model.navigateSceneViewport(dx: dx * scale, dy: dy * scale, zoomFactor: 1)
+            } else {
+                model.setSceneView(yaw: model.sceneYaw - dx * 0.35, pitch: model.scenePitch + dy * 0.35, distance: model.sceneDistance)
             }
-            default: break
-            }
-            if sceneMode != 0 { sceneLast = first.position }
         }
         /// 0.4.6 (par do viewModeGesture do Stage.kt): um dedo orbita a Vista
         /// personalizada (as ortogonais não giram); dois dedos aproximam. Só a prévia.
@@ -1364,11 +1388,9 @@ struct PreviewMetalView: UIViewRepresentable {
         private func startResize(at point: CGPoint, view: UIView) -> Bool {
             guard editableSelection(), let anchor = model.previewMarkerAnchor, let id = model.primarySelection,
                   model.engine.gizmo(id, length: ShellStageGeometry.gizmoLength).isEmpty else { return false }
-            // A âncora e as setas de eixo ganham empate.
+            // A âncora ganha empate (as setas X/Y do 2D saíram na 1.1.4).
             let a = screenPoint(anchor.x, anchor.y, view: view)
             if hypot(point.x - a.x, point.y - a.y) <= 20 { return false }
-            for tip in ShellStageGeometry.axisHandles(a, size: view.bounds.size)
-                where hypot(point.x - tip.x, point.y - tip.y) <= AureaDims.axisHandleTarget { return false }
             let points = LayerResizeGeometry.handles(screenCorners(view: view))
             var closest: CGFloat = 22, hit = -1
             for i in points.indices {
@@ -1502,6 +1524,7 @@ struct StageTouchPoint {
     let id: ObjectIdentifier
     let position: CGPoint
     let pressed: Bool
+    var timestamp: TimeInterval = 0
 }
 
 /// One recognizer owns a continuous pointer sequence; UIKit's independent
@@ -1529,7 +1552,10 @@ struct StageTouchPoint {
     }
     private func emit(cancelled: Bool) {
         guard let view else { return }
-        onEvent?(touches.map { StageTouchPoint(id: ObjectIdentifier($0), position: $0.location(in: view), pressed: $0.phase != .ended && $0.phase != .cancelled) }, cancelled)
+        onEvent?(touches.map {
+            StageTouchPoint(id: ObjectIdentifier($0), position: $0.location(in: view),
+                            pressed: $0.phase != .ended && $0.phase != .cancelled, timestamp: $0.timestamp)
+        }, cancelled)
     }
 }
 
@@ -1619,7 +1645,9 @@ enum LayerResizeGeometry {
             }
             // Omega aparência: guias do ímã do trackpad (Mover) e trajetória da posição
             // (OmegaTransformStage, TrackballOverlay.swift).
-            OmegaTransformStage.draw(&context, model: model, width: Float(cw), height: Float(ch), screen: screen)
+            if model.sculpt?.camera != true {
+                OmegaTransformStage.draw(&context, model: model, width: Float(cw), height: Float(ch), screen: screen)
+            }
             // 1.1.1 Motion Sculpt: rastro e contorno gravando; caminho e pontos na revisão.
             MotionSculptStage.draw(&context, model: model, screen: screen)
             guard ShapeStageGeometry.enabled(model) else { return }
@@ -1740,7 +1768,11 @@ extension PreviewMetalView.Coordinator {
                 return true
             }
             guard let finger = pressed.first(where: { $0.id == s.finger }) else {
-                EyedropperStage.shared.end(model)
+                let endPoint = points.first(where: { $0.id == s.finger }).map {
+                    let point = compositionPoint($0.position, view: view)
+                    return CGPoint(x: CGFloat(point.x), y: CGFloat(point.y))
+                }
+                EyedropperStage.shared.end(model, at: endPoint)
                 s.mode = pressed.isEmpty ? .idle : .drain
                 return true
             }

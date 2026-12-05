@@ -181,11 +181,14 @@ internal fun TransformPanel(env: PanelEnv, tab: TransformTab, onTab: (TransformT
     val axis = if (show3D) pickedAxis.coerceIn(0, 2) else 2
     var moveZ by rememberSaveable(store.primary) { mutableStateOf(false) }
     val cameraScale = isCamera && face == TransformTab.Escalar
-    val keyProps = if (cameraScale) intArrayOf(TrackProperty.FOCAL_LENGTH) else transformKeyProperties(face, show3D, axis)
+    // An explicit Z edit can begin at zero, before the layer is classified as 3D.
+    val positionDepth = face == TransformTab.Mover && moveZ
+    val keyProps = if (cameraScale) intArrayOf(TrackProperty.FOCAL_LENGTH)
+        else transformKeyProperties(face, show3D || positionDepth, axis)
     val props = when {
         cameraScale -> intArrayOf()
         face == TransformTab.Girar -> intArrayOf(RotationProps[axis])
-        face == TransformTab.Mover && moveZ -> intArrayOf(TrackProperty.POSITION_Z)
+        positionDepth -> intArrayOf(TrackProperty.POSITION_Z)
         else -> face.props
     }
     val layerAnimator = if (face == TransformTab.Animadores) animatorRailTrack(store.layerAnimators.size,
@@ -194,14 +197,14 @@ internal fun TransformPanel(env: PanelEnv, tab: TransformTab, onTab: (TransformT
         face == TransformTab.Animadores && it.property == TrackProperty.TEXT_ANIM_PARAM && it.effectIndex in store.textAnimators.indices
     }
     val animator = textAnimator ?: layerAnimator
-    DisposableEffect(store, store.projectGeneration, store.composition?.id, store.primary, face, show3D, axis, layerAnimator, cameraScale) {
+    DisposableEffect(store, store.projectGeneration, store.composition?.id, store.primary, face, show3D, positionDepth, axis, layerAnimator, cameraScale) {
         if (textAnimator != null) store.timelineFocus = listOf(textAnimator)
         else if (layerAnimator != null) store.focusLayerAnimator(layerAnimator)
         else store.timelineFocus = keyProps.map { TrackKey(it) }
         onDispose { store.timelineFocus = null }
     }
     val canKey = keyProps.isNotEmpty() || animator != null
-    val look by remember(store, face, axis, show3D, animator, cameraScale) {
+    val look by remember(store, face, axis, show3D, positionDepth, animator, cameraScale) {
         derivedStateOf {
             when {
                 textAnimator != null -> {

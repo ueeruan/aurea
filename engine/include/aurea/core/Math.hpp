@@ -451,6 +451,48 @@ inline constexpr f32 kRandomDefaultCount = 6.0f / 30.0f;     ///< 8 degraus
 inline constexpr f32 kRandomDefaultSmooth = 0.0f;
 inline constexpr f32 kCyclicDefaultCount = 3.0f / 8.0f;
 
+/// Repetir com RETORNO SUAVE (testadora, dez/2026: "make this ease too, so
+/// it's not a drastic repeat transition"). Entre um ciclo e o seguinte a curva
+/// volta de 1 a 0 numa curva em S que continua a velocidade dos dois lados
+/// (Hermite: sem degrau e sem quina), em vez de cair na vertical.
+///
+/// O parâmetro mora na FRAÇÃO de A, abaixo do inteiro das vezes:
+///   A = (vezes − 1 − 0,4·retorno) / 15, retorno em 0..1.
+/// round(A·15) continua dando as mesmas vezes em qualquer leitor (o motor e as
+/// UIs antigas arredondam e ignoram a fração), então um projeto gravado antes
+/// (retorno 0: A exato) avalia byte a byte igual, e um app antigo abrindo um
+/// projeto novo vê o dente de serra de sempre. Com 1 vez não há costura, e A
+/// fica em 0 (a fração cairia abaixo de zero).
+inline constexpr f32 kRepeatReturnPack = 0.4f;
+/// Fração do ciclo que o retorno ocupa quando o retorno vale 1 (metade: a volta
+/// demora o mesmo que a subida).
+inline constexpr f32 kRepeatReturnMaxShare = 0.5f;
+
+/// Retorno suave (0..1) guardado em A. 0 = o dente de serra de sempre. Um
+/// resto menor que 0,002 é ruído de float de (vezes − 1)/15 e vale 0; um resto
+/// maior que 0,4 (A fora da grade, escrito à mão pelo MCP antes do retorno)
+/// também vale 0 — esses projetos continuam no dente de serra.
+[[nodiscard]] inline f32 repeat_return_of(f32 a) noexcept {
+    const f32 v = saturate(a) * 15.0f;
+    const f32 gap = std::round(v) - v;
+    if (gap < 0.002f || gap > kRepeatReturnPack + 0.002f) return 0.0f;
+    return clampf(gap / kRepeatReturnPack, 0.0f, 1.0f);
+}
+
+/// O A do Repetir com `count` vezes (1..16) e retorno 0..1.
+[[nodiscard]] inline f32 repeat_pack_count(u32 count, f32 ret) noexcept {
+    const u32 n = std::clamp<u32>(count, 1u, 16u);
+    const f32 r = n > 1 ? clampf(ret, 0.0f, 1.0f) : 0.0f;
+    return (static_cast<f32>(n - 1) - kRepeatReturnPack * r) / 15.0f;
+}
+
+/// Uma subida do Repetir (0→1): Hermite com as velocidades de ponta
+/// 1−easeIn e 1−easeOut (em [0,1], o que mantém a subida monotônica).
+[[nodiscard]] inline f32 repeat_rise(f32 u, f32 easeIn, f32 easeOut) noexcept {
+    const f32 remaining = 1.0f - u;
+    return u + u * remaining * (easeOut * u - easeIn * remaining);
+}
+
 /// Curvas que guardam parâmetros nos quatro floats (com o marcador em by2).
 [[nodiscard]] constexpr bool ease_has_params(Interpolation kind) noexcept {
     return kind == Interpolation::Bounce || kind == Interpolation::Elastic || kind == Interpolation::Overshoot
@@ -479,15 +521,36 @@ inline constexpr f32 kCyclicDefaultCount = 3.0f / 8.0f;
         }
         case Interpolation::Repeat: {
             const f32 n = 1.0f + std::round(saturate(a) * 15.0f);
-            const f32 p = t * n;
-            const f32 u = p - std::floor(p);
             const f32 easeIn = saturate(b);
             const f32 easeOut = saturate(c);
-            if (easeIn == 0.0f && easeOut == 0.0f) return u;
-            // Hermite de 0 a 1, com as velocidades de ponta 1-easeIn e 1-easeOut.
-            // As duas estão em [0,1], o que mantém cada ciclo monotônico.
-            const f32 remaining = 1.0f - u;
-            return u + u * remaining * (easeOut * u - easeIn * remaining);
+            const f32 ret = n > 1.0f ? repeat_return_of(a) : 0.0f;
+            if (ret <= 0.0f) {
+                // O dente de serra de sempre (projetos gravados antes do retorno).
+                const f32 p = t * n;
+                const f32 u = p - std::floor(p);
+                if (easeIn == 0.0f && easeOut == 0.0f) return u;
+                // Hermite de 0 a 1, com as velocidades de ponta 1-easeIn e 1-easeOut.
+                // As duas estão em [0,1], o que mantém cada ciclo monotônico.
+                return repeat_rise(u, easeIn, easeOut);
+            }
+            // Retorno suave: cada ciclo = subida (1−ρ) + volta (ρ); o último só
+            // sobe (termina em 1, o keyframe seguinte é exato). Todas as subidas
+            // têm a mesma duração: o trecho tem n − ρ ciclos de comprimento.
+            const f32 rho = kRepeatReturnMaxShare * ret;
+            const f32 rise = 1.0f - rho;
+            const f32 p = t * (n - rho);
+            const f32 k = std::floor(p);
+            if (k >= n - 1.0f) return repeat_rise(clampf((p - (n - 1.0f)) / rise, 0.0f, 1.0f), easeIn, easeOut);
+            const f32 f = p - k;
+            if (f < rise) return repeat_rise(f / rise, easeIn, easeOut);
+            // A volta de 1 a 0: Hermite com as velocidades que a subida tem nas
+            // pontas (no tempo da volta), então a costura é contínua na posição e
+            // na velocidade. Subida com ease (velocidade 0) → S puro.
+            const f32 s = clampf((f - rise) / rho, 0.0f, 1.0f);
+            const f32 m0 = (1.0f - easeOut) * rho / rise;
+            const f32 m1 = (1.0f - easeIn) * rho / rise;
+            const f32 s2 = s * s, s3 = s2 * s;
+            return (2.0f * s3 - 3.0f * s2 + 1.0f) + (s3 - 2.0f * s2 + s) * m0 + (s3 - s2) * m1;
         }
         case Interpolation::PingPong: {
             const int h = 2 * std::clamp(static_cast<int>(std::round(a * 8.0f)), 0, 8) + 1;
@@ -626,6 +689,10 @@ inline constexpr f32 kCyclicDefaultCount = 3.0f / 8.0f;
         case Interpolation::Bezier:
         case Interpolation::CustomCurve:
             return cubic_bezier(bx1, by1, bx2, by2, t);
+        case Interpolation::FreeCurve:
+            // Os pontos moram na Track (Track::key_ease). Sem ela, a bézier
+            // aproximada que o keyframe guarda.
+            return cubic_bezier(clampf(bx1, 0.0f, 1.0f), by1, clampf(bx2, 0.0f, 1.0f), by2, t);
     }
     return t;
 }

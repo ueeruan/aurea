@@ -4,5 +4,5 @@
     <string name="scene051_ao">Oklusi ambien</string>
     <string name="scene051_ao_hint">Menggelapkan sudut, celah, dan titik kontak. Mengurangi bebannya saat perangkat terbebani.</string>
     <string name="scene051_ao_strength">Kekuatan</string>
-    <string name="scene051_ao_radius">Radius</string>
+    <string name="scene051_ao_radius">Jari-jari</string>
 </resources>

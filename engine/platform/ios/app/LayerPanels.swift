@@ -448,7 +448,9 @@ struct NativePanelRuler: View {
             Color.clear.frame(width: plainLabelWidth != nil || onTop ? 0 : keypad ? 6 : 8)
             TickRuler(value: { shown }, unitsPerDp: step, active: enabled && (selected || dragging), height: ParamRowDims.labelH).frame(maxWidth: .infinity).frame(minWidth: 30, minHeight: ParamRowDims.labelH)
                 .valueDrag(enabled: enabled, start: { value }, unitsPerDp: { step }, min: range.lowerBound, max: range.upperBound,
-                           onStart: { live = value; dragging = true; onSelect?(); model.beginGesture(label) }, onValue: { live = $0; set($0) }, onEnd: finish)
+                           onStart: { live = value; dragging = true; onSelect?(); model.beginGesture(label) }, onValue: { live = $0; set($0) }, onEnd: finish,
+                           // Ímã: o zero e, quando a linha sabe, o valor padrão (`reset`).
+                           snaps: FxParamRowMath.snapPoints(reset ?? 0))
                 .accessibilityElement()
                 .accessibilityLabel(accessibilityName ?? label)
                 .accessibilityValue(comUnidade(numeroPtBr(shown, casas: decimals), unit))
@@ -2953,7 +2955,9 @@ private struct TextAnimatorEditor: View {
     }
     @ViewBuilder private func editor(_ f: [Float]) -> some View {
         let props = Int(f[0]), rig = f[1] > 0.5, tag = "anim.\(index)", on = values[0] > 0.5
-        let sweep = !rig && Int(f[selectorField(0, 1)]) == 4
+        let primaryType = Int(f[selectorField(0, 1)])
+        let sweep = !rig && primaryType == 4
+        let opacityRandomOrder = !rig && props & (1 << 3) != 0 && (primaryType == 0 || primaryType == 2 || sweep)
         let toggleProp: (Int) -> Void = { setField(0, Float(props ^ $0)) }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
@@ -2977,7 +2981,7 @@ private struct TextAnimatorEditor: View {
                 }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityLabel(AureaText.t("panel_remover")).accessibilityIdentifier("\(tag).delete")
             }
             PanelSection(title: AureaText.t(sweep ? "ae_anim_sweep" : "fxs_range"), glyph: CupertinoGlyph.ArrowLeftRight, tag: "\(tag).sec.range", startOpen: sweep, stacked: false) {
-                if sweep { sweepBody(0, f, tag: tag) }
+                if sweep { sweepBody(0, f, tag: tag, showRandomOrder: !opacityRandomOrder) }
                 else {
                     row(param(0, "panel_inicio", "%", 0.5, -1000...1000))
                     row(param(1, "panel_fim", "%", 0.5, -1000...1000))
@@ -2985,7 +2989,7 @@ private struct TextAnimatorEditor: View {
                 }
             }
             PanelSection(title: AureaText.t("fxs_transform"), glyph: CupertinoGlyph.Move, tag: "\(tag).sec.transform", startOpen: false, stacked: false) {
-                transformRows(f, props: props, rig: rig, toggleProp: toggleProp)
+                transformRows(f, props: props, rig: rig, opacityRandomOrder: opacityRandomOrder, toggleProp: toggleProp)
             }
             if !rig {
                 PanelSection(title: AureaText.t("fxl_anchor_point_grouping"), glyph: CupertinoGlyph.Move, tag: "\(tag).sec.grouping", startOpen: false, stacked: false) {
@@ -3050,24 +3054,28 @@ private struct TextAnimatorEditor: View {
                 row(param(4, rig ? "fxl_ease_in" : "fxl_ease_high", "%", 0.5, -100...100)); row(param(5, rig ? "fxl_ease_out" : "fxl_ease_low", "%", 0.5, -100...100))
                 if rig { row(param(41, "fxl_overlap", "%", 0.5, 0...1000)) }
             } }
-            PanelSection(title: AureaText.t("fxl_random_order"), glyph: CupertinoGlyph.Arrow2Squarepath, tag: "\(tag).sec.random", startOpen: false, stacked: false) {
-                toggle("fxl_random_order", f[selectorField(0, 6)] > 0.5) { setField(selectorField(0, 6), $0 ? 1 : 0) }
-                HStack(spacing: 8) {
-                    Text(AureaText.t("fxl_seed")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(Int(f[selectorField(0, 7)]))").font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                    NativePanelChip(AureaText.t("la_reroll")) { setField(selectorField(0, 7), Float(Int.random(in: 1...999_999))) }
-                }.frame(height: 44)
+            if !opacityRandomOrder {
+                PanelSection(title: AureaText.t("fxl_random_order"), glyph: CupertinoGlyph.Arrow2Squarepath, tag: "\(tag).sec.random", startOpen: false, stacked: false) {
+                    toggle("fxl_random_order", f[selectorField(0, 6)] > 0.5) { setField(selectorField(0, 6), $0 ? 1 : 0) }
+                    HStack(spacing: 8) {
+                        Text(AureaText.t("fxl_seed")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                        Text("\(Int(f[selectorField(0, 7)]))").font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+                        NativePanelChip(AureaText.t("la_reroll")) { setField(selectorField(0, 7), Float(Int.random(in: 1...999_999))) }
+                    }.frame(height: 44)
+                }
             }
             if !rig { selectors(f, tag: tag) }
         }
     }
-    @ViewBuilder private func transformRows(_ f: [Float], props: Int, rig: Bool, toggleProp: @escaping (Int) -> Void) -> some View {
+    @ViewBuilder private func transformRows(_ f: [Float], props: Int, rig: Bool,
+                                            opacityRandomOrder: Bool, toggleProp: @escaping (Int) -> Void) -> some View {
         choice("panel_anima_cada", ["panel_letra", "panel_palavra", "panel_linha", "ui_char_no_spaces"], field: selectorField(0, 2), current: Int(f[selectorField(0, 2)]))
         if rig {
             choice("fxl_anchor", ["fxo_layer", "fxl_component"], field: 2, current: Int(f[2]))
         }
         ForEach(transformParameters(props: props, rig: rig), id: \.key) { parameter in
             row(parameter)
+            if parameter.key == 18 && opacityRandomOrder { opacityRandomRows(f) }
         }
         if rig { row(param(20, "panel_desfoque", "px", 0.2, 0...200)) }
         if !rig {
@@ -3083,6 +3091,39 @@ private struct TextAnimatorEditor: View {
             let extras: [(Int, String)] = [(1 << 5, "panel_desfoque"), (1 << 4, "edt_prop_spacing"), (1 << 6, "edt_prop_skew"), (1 << 7, "panel_contorno"), (1 << 12, "fxl_line_spacing"), (1 << 8, "ae_anim_char_offset"),
                           (1 << 20, "ae_anim_char_value"), (1 << 21, "ae_anim_line_anchor"), (1 << 11, "fxl_anchor")]
             PanelChoiceRow(label: AureaText.t("panel_propriedades"), options: extras.map { AureaText.t($0.1) }, isOn: { props & extras[$0].0 != 0 }) { toggleProp(extras[$0].0) }
+        }
+    }
+
+    @ViewBuilder private func opacityRandomRows(_ f: [Float]) -> some View {
+        let orderField = selectorField(0, 6), seedField = selectorField(0, 7)
+        let randomOrder = f[orderField] > 0.5
+        toggle("fxl_random_order", randomOrder) { setField(orderField, $0 ? 1 : 0) }
+            .accessibilityIdentifier("anim.\(index).opacity.random")
+        if randomOrder {
+            let seed = Int(f[seedField])
+            let title = AureaText.t("fxl_random_seed")
+            HStack(spacing: 8) {
+                Text(title).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                FxValueBox(text: "\(seed)", height: 36, onTap: {
+                    let layer = id, project = model.projectGeneration
+                    let composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
+                    model.numericKeypad = KeypadRequest(title: title, value: Float(seed), unit: "",
+                        min: 0, max: 1_000_000, decimals: 0) {
+                        guard model.projectGeneration == project, model.primarySelection == layer,
+                              (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
+                        setField(seedField, $0.rounded())
+                    }
+                })
+                .accessibilityLabel("\(title), \(seed)")
+                .accessibilityIdentifier("anim.\(index).opacity.seed.value")
+                NativePanelChip(AureaText.t("la_reroll")) {
+                    let candidate = Int.random(in: 0..<1_000_000)
+                    setField(seedField, Float(candidate >= seed ? candidate + 1 : candidate))
+                }.accessibilityIdentifier("anim.\(index).opacity.seed.reroll")
+            }
+            .frame(height: 44)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("anim.\(index).opacity.seed")
         }
     }
     private func transformParameters(props: Int, rig: Bool) -> [TextKeyParam] {
@@ -3207,7 +3248,7 @@ private struct TextAnimatorEditor: View {
 private extension TextAnimatorEditor {
     /// Varredura (kTextSelectorSweep): a janela do Transformar texto do Motion, própria do AUREA.
     /// Par de `SweepSelector` no TextAnimSection.kt.
-    @ViewBuilder func sweepBody(_ s: Int, _ f: [Float], tag: String) -> some View {
+    @ViewBuilder func sweepBody(_ s: Int, _ f: [Float], tag: String, showRandomOrder: Bool = true) -> some View {
         let block = 64 * s
         let shape = min(3, Int(f[selectorField(s, 5)]))
         if shape == 3 {
@@ -3225,13 +3266,15 @@ private extension TextAnimatorEditor {
         choice("fxl_shape", ["fxo_square_2", "fxo_smooth", "fxo_triangle", "app_text_preset_smooth_bounce"], field: selectorField(s, 5), current: shape)
         row(param(block + 4, shape == 3 ? "fx_amplitude" : "fxl_ease_in", "%", 0.5, shape == 3 ? 0...100 : -100...100))
         row(param(block + 5, shape == 3 ? "fx_frequencia" : "fxl_ease_out", "%", 0.5, shape == 3 ? 0...100 : -100...100))
-        toggle("fxl_random_order", f[selectorField(s, 6)] > 0.5) { setField(selectorField(s, 6), $0 ? 1 : 0) }
-        if f[selectorField(s, 6)] > 0.5 {
-            HStack(spacing: 8) {
-                Text(AureaText.t("fxl_seed")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(Int(f[selectorField(s, 7)]))").font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                NativePanelChip(AureaText.t("la_reroll")) { setField(selectorField(s, 7), Float(Int.random(in: 1...999_999))) }
-            }.frame(height: 44).accessibilityIdentifier("\(tag).sel.\(s).seed")
+        if showRandomOrder {
+            toggle("fxl_random_order", f[selectorField(s, 6)] > 0.5) { setField(selectorField(s, 6), $0 ? 1 : 0) }
+            if f[selectorField(s, 6)] > 0.5 {
+                HStack(spacing: 8) {
+                    Text(AureaText.t("fxl_seed")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                    Text("\(Int(f[selectorField(s, 7)]))").font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+                    NativePanelChip(AureaText.t("la_reroll")) { setField(selectorField(s, 7), Float(Int.random(in: 1...999_999))) }
+                }.frame(height: 44).accessibilityIdentifier("\(tag).sel.\(s).seed")
+            }
         }
     }
 }

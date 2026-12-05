@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,10 +54,14 @@ import com.aurea.aurea.R
 import com.aurea.aurea.engine.TrackKey
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.ds.AnchoredMenu
+import com.aurea.aurea.ui.ds.AureaDialog
+import com.aurea.aurea.ui.ds.DialogAction
+import com.aurea.aurea.ui.ds.DialogRole
 import com.aurea.aurea.ui.ds.KeyframeLook
 import com.aurea.aurea.ui.ds.KeypadRequest
 import com.aurea.aurea.ui.ds.MenuEntry
 import com.aurea.aurea.ui.ds.numeroPtBr
+import com.aurea.aurea.ui.platform.PlatformFeatures
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
@@ -153,11 +159,20 @@ internal fun CameraOptionsPanel(env: PanelEnv) {
                 onCurve = onCurve,
                 curveReady = store.curveStart(curveKeys) != null,
                 // F6 (D3): a Cena 3D (ambiente, render) da composição a partir da câmera.
-                moreEntries = listOf(com.aurea.aurea.ui.ds.MenuEntry.Item(stringResource(R.string.fn_3d_scene),
-                    glyph = com.aurea.aurea.ui.theme.CupertinoGlyph.Lightbulb, tag = "camera.more.scene3d") {
-                    Element3DRequest.face = Face3D.Scene
-                    env.onOpenPanel(EditorPanel.Element3D)
-                }),
+                moreEntries = listOfNotNull(
+                    MenuEntry.Item(stringResource(R.string.fn_3d_scene),
+                        glyph = CupertinoGlyph.Lightbulb, tag = "camera.more.scene3d") {
+                        Element3DRequest.face = Face3D.Scene
+                        env.onOpenPanel(EditorPanel.Element3D)
+                    },
+                    if (PlatformFeatures.desktopAe && isCamera && !store.sceneEditor) {
+                        MenuEntry.Item(stringResource(R.string.camera_sculpt_title),
+                            glyph = CupertinoGlyph.Scribble, tag = "camera.more.sculpt",
+                            enabled = store.detail?.locked == false && store.groupInnerSelection == null) {
+                            env.onOpenPanel(EditorPanel.MotionSculpt)
+                        }
+                    } else null,
+                ),
             ),
             tabs = tabs,
             selectedTab = tab,
@@ -229,6 +244,7 @@ private fun ColumnScope.CameraViewTab(env: PanelEnv, lens: FloatArray) {
             store.setCameraLens(EditorStore.CAMERA_AFFECTS_BELOW, if (on) 1f else 0f)
             store.endGesture()
         }
+        store.primary?.let { CameraTargetRow(store, it, enabled) }
         CameraTwoNodeRows(env, enabled)
         // 0.3.4 painéis: 140 (antes 124) para o rótulo em cima do valor maior.
         Row(Modifier.fillMaxWidth().height(140.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -361,6 +377,64 @@ private fun CameraValueBox(text: String, description: String, tag: String, enabl
                     textAlign = TextAlign.Center, fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr,
                 )),
             )
+        }
+    }
+}
+
+@Composable
+internal fun CameraTargetRow(store: EditorStore, camera: Long, enabled: Boolean = true) {
+    var open by remember(camera) { mutableStateOf(false) }
+    val title = stringResource(R.string.camera_target_title)
+    val lockedMessage = stringResource(R.string.editor_camada_bloqueada)
+    val layers = store.editingLayers
+    val target = remember(camera, store.groupInnerSelection, store.sceneSettingsRevision, store.aeAnimRevision) {
+        store.cameraTarget(camera)
+    }
+    val targetName = layers.firstOrNull { it.id == target }?.name
+    val state = targetName ?: stringResource(R.string.camera_target_none)
+    PanelItemRow(
+        CupertinoGlyph.CameraViewfinder, title, "camera.target",
+        detail = state, on = target != null, chevron = enabled,
+    ) {
+        if (enabled) open = true else store.showToast(lockedMessage)
+    }
+    if (!open) return
+
+    val candidates = remember(layers, camera) {
+        val cameras = layers.filter { it.kind == LayerType.Camera.kind }.map { it.id }
+        store.parentCandidatesForAll(cameras).filter { layer ->
+            if (layer.adjustment) return@filter false
+            when (LayerType.of(layer.kind)) {
+                LayerType.Model3D -> true
+                LayerType.Shape, LayerType.Text, LayerType.Group, LayerType.Video, LayerType.Image, LayerType.Null -> layer.isThreeD
+                else -> false
+            }
+        }
+    }
+    val cancel = DialogAction(stringResource(R.string.common_cancel), DialogRole.Negative)
+    val clear = DialogAction(stringResource(R.string.camera_target_clear), DialogRole.Positive, tag = "camera.target.clear") {
+        store.setCameraTarget(camera, null)
+    }
+    AureaDialog(
+        title = title,
+        message = stringResource(if (candidates.isEmpty()) R.string.camera_target_empty else R.string.camera_target_hint),
+        actions = if (target == null) listOf(cancel) else listOf(cancel, clear),
+        onDismiss = { open = false },
+        tag = "camera.target.picker",
+    ) {
+        if (candidates.isNotEmpty()) {
+            LazyColumn(Modifier.heightIn(max = 264.dp)) {
+                items(candidates, key = { it.id }) { layer ->
+                    val type = LayerType.of(layer.kind)
+                    val label = layer.name.takeIf { it.isNotBlank() } ?: stringResource(type.labelRes)
+                    PanelItemRow(
+                        type.glyph, label, "camera.target.layer.${layer.id}",
+                        on = target == layer.id,
+                    ) {
+                        if (target == layer.id || store.setCameraTarget(camera, layer.id)) open = false
+                    }
+                }
+            }
         }
     }
 }

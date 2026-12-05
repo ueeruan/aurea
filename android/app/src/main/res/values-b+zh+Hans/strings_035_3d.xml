@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_scene_hint_035">将一个对象挂上以选择它,再次调试以释放它 □ 未选中 : 1 指轨, 捏缩缩 □ 选中 : 拖动, 捏缩比例 □ 双调近似器</string>
+    <string name="om_convert_outline_035">转换为大纲</string>
+    <string name="om_convert_outline_detail_035">变成一个以相同形状、颜色和中风、可按点编辑的矢量</string>
+    <string name="om_convert_outline_failed_035">无法将此形状转换为大纲</string>
+</resources>

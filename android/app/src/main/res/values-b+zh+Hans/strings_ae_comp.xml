@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ae_blend_stencil_luma">斯滕锡尔脑膜炎</string>
+    <string name="ae_blend_silhouette_luma">轮廓乳房</string>
+    <string name="ae_blend_dissolve">溶解</string>
+    <string name="ae_blend_dancing_dissolve">舞蹈溶解</string>
+    <string name="ae_blend_hard_mix">硬混合</string>
+    <string name="ae_blend_classic_color_burn">经典颜色燃烧</string>
+    <string name="ae_blend_classic_color_dodge">经典颜色躲避</string>
+    <string name="ae_blend_classic_difference">经典差异</string>
+    <string name="ae_blend_alpha_add">阿尔法添加</string>
+    <string name="ae_blend_luminescent_premul">月亮预兆</string>
+    <string name="ae_blend_cat_utility">工具</string>
+    <string name="ae_blend_cat_dissolve">解析模式</string>
+    <string name="ae_mask_lighten">轻点</string>
+    <string name="ae_mask_darken">变暗</string>
+    <string name="ae_mask_falloff_smooth">平滑坠落</string>
+    <string name="ae_mask_falloff_linear">线性坠落</string>
+    <string name="ae_layer_shy">害羞的,你觉得...</string>
+    <string name="ae_layer_shy_hint">留下时间轴, 隐藏害羞的层层</string>
+    <string name="ae_comp_hide_shy">隐藏害羞层</string>
+    <string name="ae_comp_hide_shy_hint">适用于整个构成; 视频没有改变</string>
+    <string name="ae_layer_preserve_transparency">保持透明度</string>
+    <string name="ae_layer_preserve_transparency_hint">仅在下层已有像素的地方绘制</string>
+    <string name="scene_light_ambient">环境光线</string>
+</resources>

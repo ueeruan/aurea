@@ -173,4 +173,56 @@ class CurveParametricEaseTest {
             for (i in 0..50) assertEquals(e.transform(i / 50f), back.transform(i / 50f), 0f)
         }
     }
+
+    /** Retorno suave do Repetir: a mesma codificação e a mesma conta do `ease_cycle_curve` do motor. */
+    @Test fun repeatSmoothReturnKeepsTheCountLandsExactlyAndHasNoDrop() {
+        // A antigo (grade k/15) = retorno 0: o dente de serra de sempre.
+        val legacy = Ease(Interp.REPEAT, 0f, 0f, 0f, 0f).repeat(3)
+        assertEquals(0f, legacy.repeatReturn, 0f)
+        assertEquals(2f / 15f, legacy.x1, 0f)
+        val smooth = legacy.repeat(ret = 1f)
+        assertEquals(3, smooth.repeatCount)
+        assertEquals(1f, smooth.repeatReturn, 1e-3f)
+        // Mudar as vezes ou a suavização mantém o retorno.
+        assertEquals(1f, smooth.repeat(5).repeatReturn, 1e-3f)
+        assertEquals(1f, smooth.repeat(easeIn = .5f).repeatReturn, 1e-3f)
+        // Com 1 vez não há costura: o retorno some.
+        assertEquals(0f, smooth.repeat(1).repeatReturn, 0f)
+        // A fora da grade (escrito à mão antes do retorno) continua dente de serra.
+        assertEquals(0f, repeatReturnOf(.3f), 0f)
+        assertEquals(0f, smooth.transform(0f), 0f)
+        assertEquals(1f, smooth.transform(1f), 0f)
+        val v = samples(smooth, 4097)
+        var worst = 0f
+        for (i in 1 until v.size) worst = maxOf(worst, kotlin.math.abs(v[i] - v[i - 1]))
+        assertTrue("salto $worst", worst < .02f)
+        val saw = samples(legacy, 4097)
+        var drop = 0f
+        for (i in 1 until saw.size) drop = maxOf(drop, saw[i - 1] - saw[i])
+        assertTrue("o dente de serra cai na vertical", drop > .9f)
+    }
+
+    /** Curva livre: o arrasto respeita os vizinhos e a faixa −4..5, e a alça oposta segue alinhada. */
+    @Test fun freeCurveDragRulesMatchTheEngine() {
+        val p = floatArrayOf(
+            0f, 0f, 0f, 0f, .2f, 0f,
+            .5f, .5f, -.1f, -.1f, .1f, .1f,
+            1f, 1f, -.2f, 0f, 0f, 0f,
+        )
+        val moved = freeEaseMovePoint(p, 1, 2f, 9f)
+        assertEquals(1f - FREE_EASE_MIN_GAP, moved[6], 1e-6f)
+        assertEquals(FREE_EASE_Y_MAX, moved[7], 0f)
+        // As pontas não andam.
+        assertTrue(freeEaseMovePoint(p, 0, .3f, .3f) === p)
+        // A alça de saída girada: a de chegada fica do lado oposto, com o comprimento dela.
+        val turned = freeEaseMoveHandle(p, 1, 1, .1f, -.1f)
+        val len = kotlin.math.hypot(p[8], p[9])
+        assertEquals(-.1f / kotlin.math.hypot(.1f, .1f) * len, turned[8], 1e-5f)
+        assertEquals(.1f / kotlin.math.hypot(.1f, .1f) * len, turned[9], 1e-5f)
+        // A alça não passa do ponto vizinho.
+        val far = freeEaseMoveHandle(p, 1, 1, 3f, 0f)
+        assertEquals(.5f, far[10], 1e-6f)
+        val (lo, hi) = freeEaseRange(moved, null)
+        assertTrue(hi > FREE_EASE_Y_MAX && lo < 0f)
+    }
 }

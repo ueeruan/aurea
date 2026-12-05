@@ -143,10 +143,12 @@ bool text::outline_layer(const Layer& l, f64 localFrame, f64 compFrame, f64 fps,
         if (expr::apply_source_expression(l, static_cast<f64>(localFrame), expressionText)) textData = &expressionText;
     }
     TextData evaluatedTracking;
+    bool trackingDriven = false;
     if (const Track* tracking = l.tracks.find(TrackProperty::TextTracking); tracking && tracking->driven()) {
         evaluatedTracking = *textData;
         evaluatedTracking.tracking = std::clamp(tracking->value_or_f(localFrame, textData->tracking), -1000.f, 1000.f);
         textData = &evaluatedTracking;
+        trackingDriven = true;
     }
     TextData dynamicText;
     if (textData->dynamic) {
@@ -175,8 +177,9 @@ bool text::outline_layer(const Layer& l, f64 localFrame, f64 compFrame, f64 fps,
     // os quads saem direto no espaço da camada.
     const f32 margin = T.strokeWidth > 0.0f ? T.strokeWidth + 2.0f : 2.0f;
     Vec2 shift{0.0f, 0.0f};
-    if (sourceKeyed) {
-        // Texto-fonte com key: a âncora é a do texto de base (ver o Renderer).
+    if (sourceKeyed || trackingDriven) {
+        // Texto-fonte com key ou letter spacing animado: a âncora é a do texto
+        // de base (ver o Renderer).
         const TextData& base = l.text;
         const f32 strokeDelta = margin - (base.strokeWidth > 0.0f ? base.strokeWidth + 2.0f : 2.0f);
         shift = Vec2{strokeDelta, strokeDelta};

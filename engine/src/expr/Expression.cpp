@@ -4662,9 +4662,12 @@ Val Ctx::source_rect(const Val& layerVal, const Val* args, u32 argc, u32 pos) {
     switch (l->kind) {
         case LayerKind::Text: {
             TextData shown = l->text;
-            const bool keyed = text::apply_source_text(l->text, static_cast<i64>(std::floor(local)), shown);
-            if (const Track* tr = l->tracks.find(TrackProperty::TextTracking); tr && tr->driven())
+            bool keyed = text::apply_source_text(l->text, static_cast<i64>(std::floor(local)), shown);
+            // Letter spacing animado também desloca o ponto de alinhamento (ver o Renderer).
+            if (const Track* tr = l->tracks.find(TrackProperty::TextTracking); tr && tr->driven()) {
                 shown.tracking = std::clamp(tr->value_or_f(local, shown.tracking), -1000.0f, 1000.0f);
+                keyed = true;
+            }
             const auto font = text::FontManager::instance().font_for(shown);
             if (!font) return fail(pos, "sourceRectAtTime: sem fonte para o texto");
             const text::TextExtent ext = text::measure(*font, shown);

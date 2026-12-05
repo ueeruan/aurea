@@ -8,8 +8,9 @@ struct BoundedCommandsTestAccess {
         return b.lastSubmitted_ ? b.lastSubmitted_->commandBuffers : std::vector<VkCommandBuffer>{};
     }
     static u32 passes(const Backend& b) { return b.passesPerCommandBuffer_; }
-    static void remember_loss(Backend& b) { b.remember_export_loss(); }
+    static void remember_loss(Backend& b, u32 lostAtPasses = 0) { b.remember_export_loss(lostAtPasses); }
     static void forget_loss() { Backend::forget_export_loss_for_tests(); }
+    static std::string identity(const Backend& b) { return b.export_split_identity(); }
 };
 }
 namespace {
@@ -138,9 +139,35 @@ AUREA_TEST(BoundedCommandsGpu, ExportSplitsPassesOnlyAfterADeviceLossOnThisDevic
     }
     vk::BoundedCommandsTestAccess::forget_loss();   // outro processo: só o arquivo ficou
     {
+        // 1.1.4: perda com o quadro inteiro → a fatia preventiva (8), não 1 para sempre.
         vk::Backend b;
         AUREA_CHECK(b.initialize(cfg).ok());
         AUREA_CHECK(b.export_pass_split());
+        AUREA_CHECK_EQ(vk::BoundedCommandsTestAccess::passes(b), 8u);
+        // Caiu de novo já fatiado em 8: um passe por envio daqui em diante.
+        vk::BoundedCommandsTestAccess::remember_loss(b, 8);
+        b.shutdown();
+    }
+    vk::BoundedCommandsTestAccess::forget_loss();
+    {
+        vk::Backend b;
+        AUREA_CHECK(b.initialize(cfg).ok());
+        AUREA_CHECK_EQ(vk::BoundedCommandsTestAccess::passes(b), 1u);
+        b.shutdown();
+    }
+    // Arquivo de antes da 1.1.4 (só a identidade do driver): vale 8.
+    {
+        vk::Backend probe;
+        AUREA_CHECK(probe.initialize(cfg).ok());
+        const std::string id = vk::BoundedCommandsTestAccess::identity(probe);
+        probe.shutdown();
+        if (std::FILE* f = std::fopen(marker.string().c_str(), "wb")) { std::fputs(id.c_str(), f); std::fclose(f); }
+    }
+    vk::BoundedCommandsTestAccess::forget_loss();
+    {
+        vk::Backend b;
+        AUREA_CHECK(b.initialize(cfg).ok());
+        AUREA_CHECK_EQ(vk::BoundedCommandsTestAccess::passes(b), 8u);
         b.shutdown();
     }
     // Driver atualizado / outra GPU: o arquivo não confere e sai.

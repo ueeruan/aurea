@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_retry_fps">最高 %1$d fps。</string>
+    <string name="export_retry_blur_less">动作模糊的样本更少</string>
+    <string name="export_retry_blur_off">毫无动静</string>
+    <string name="export_done_fps">在 %1$d fps 导出用于此设备。</string>
+    <string name="export_done_blur_less">运动模糊到可以操作这个设备。</string>
+    <string name="export_done_blur_off">未经移动导出模糊到此设备的工作。</string>
+</resources>

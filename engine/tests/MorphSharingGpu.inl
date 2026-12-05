@@ -79,4 +79,87 @@ AUREA_TEST(MorphSharingGpu, IdenticalDeformationMatchesIndependentOriginsIncludi
     }
     renderer.set_instancing(true); pool.clear();
 }
+
+AUREA_TEST(MorphSharingGpu, ShutterSamplesReuseOnlyIdenticalGeometry) {
+    AUREA_REQUIRE_GPU();
+    constexpr u32 width = 320, height = 180;
+    Scene3DRig rig(width, height);
+    auto& backend = *rig.e.gpu();
+    auto& renderer = rig.e.renderer().scene_renderer();
+    renderer.set_environment_quality({16, 0, 1}, {16, 0, 1});
+    renderer.set_environment_wait(true);
+    renderer.set_quality(256, 0, 1, false);
+    renderer.set_post_quality(1, false, 2, 0);
+    const auto asset = test_fixtures::morph_sharing::asset(6);
+    auto base = test_fixtures::morph_sharing::frame(asset, 6);
+    for (auto& inst : base.instances) inst.sharedPose = std::make_shared<scene3d::SceneInstance>(inst);
+    renderer.finish_environment(base.environment);
+    TransientTexturePool pool;
+
+    auto render = [&](const std::array<scene3d::SceneFrame, 4>& samples, bool reuse) {
+        std::vector<u16> pixels;
+        renderer.reset_incomplete();
+        FrameGraph graph;
+        Arena arena;
+        FrameBegin submission;
+        const Status begun = backend.begin_offscreen_frame(submission);
+        AUREA_CHECK(begun.ok());
+        if (!begun.ok()) return pixels;
+        scene3d::SceneRenderer::ExposureShadow cache;
+        FGTexture color, hdr;
+        for (const auto& sample : samples) {
+            const bool built = renderer.build(graph, arena, sample, width, height,
+                submission.frameNumber, color, nullptr, nullptr, 0, nullptr, &hdr, {}, reuse ? &cache : nullptr);
+            AUREA_CHECK(built);
+            if (!built) { (void)backend.end_frame(); return pixels; }
+        }
+        const auto output = renderer.finish_exposure(graph, samples.back(), width, height, color, hdr);
+        graph.set_output(output, ResourceState::ShaderRead);
+        pool.begin_frame(backend, submission.frameNumber);
+        const auto status = graph.compile(pool);
+        AUREA_CHECK(status.ok());
+        if (status.ok()) graph.execute(*submission.commands, false);
+        AUREA_CHECK(backend.end_frame().ok());
+        backend.wait_idle();
+        AUREA_CHECK(!renderer.incomplete());
+        if (status.ok()) {
+            pixels.resize(width * height * 4);
+            const auto read = backend.read_texture(graph.physical(output), pixels.data(), width * 8);
+            AUREA_CHECK(read.ok());
+            if (!read.ok()) pixels.clear();
+        }
+        graph.release(pool);
+        pool.end_frame();
+        return pixels;
+    };
+
+    std::vector<u16> staticGeometry;
+    for (bool changes : {false, true}) {
+        std::array<scene3d::SceneFrame, 4> samples{base, base, base, base};
+        for (usize i = 0; i < samples.size(); ++i)
+            samples[i].instances.front().world = Mat4::translation(Vec3{static_cast<f32>(i) * 13.f, 0, 0})
+                                                * base.instances.front().world;
+        if (changes) {
+            auto edited = std::make_shared<scene3d::SceneInstance>(base.instances.front().pose());
+            edited->jointMatrices[0] = Mat4::translation(Vec3{.25f, .25f, 0});
+            edited->morphWeights[0][2] = 1.1f;
+            samples[2].instances.front().sharedPose = edited;
+            samples[3].instances.front().sharedPose = edited;
+        }
+        const auto reference = render(samples, false);
+        const auto original = renderer.stats();
+        const auto reused = render(samples, true);
+        const auto actual = renderer.stats();
+        AUREA_CHECK_EQ(reference.size(), usize{width * height * 4});
+        AUREA_CHECK(reference == reused);
+        AUREA_CHECK_EQ(original.jointUploads, 4u);
+        AUREA_CHECK_EQ(actual.jointUploads, changes ? 2u : 1u);
+        AUREA_CHECK_EQ(original.morphUploads, changes ? 12u : 8u);
+        AUREA_CHECK_EQ(actual.morphUploads, changes ? 6u : 2u);
+        AUREA_CHECK_EQ(actual.morphUploadBytes * (changes ? 2 : 4), original.morphUploadBytes);
+        if (changes) AUREA_CHECK(staticGeometry != reused);
+        else staticGeometry = reused;
+    }
+    pool.clear();
+}
 #endif

@@ -452,7 +452,33 @@ AUREA_TEST(Tracking, EngineTracksVideoAndPointsStayPinned) {
         const auto point=pts[solvedPoint++];auto q=projection*Vec4{point.x,point.y,point.z,1};
         for(u32 k=0;k<countMapped;++k)if(static_cast<u32>(mapped[k*6+3])==t)maxFramingError=std::max(maxFramingError,std::hypot(q.x/q.w-mapped[k*6],q.y/q.w-mapped[k*6+1]));
     }
-    AUREA_CHECK(maxFramingError<.01f);videoLayer->transform=savedTransform;
+    AUREA_CHECK(maxFramingError<.01f);
+    // A freehand path has a concave cutout. Test in composition coordinates
+    // with the video moved, rotated and scaled, just like the preview.
+    const f32 lasso[] = {0, 0, 640, 0, 640, 160, 330, 160, 330, 360, 0, 360};
+    u32 expected = 0, cutOut = 0;
+    for (u32 i = 0; i < countMapped; ++i) {
+        const f32* f = mapped.data() + i * 6;
+        if (f[2] < .4f || f[0] < 0 || f[0] > 640 || f[1] < 0 || f[1] > 360) continue;
+        if (f[0] <= 330 || f[1] <= 160) ++expected;
+        else ++cutOut;
+    }
+    AUREA_CHECK(expected > 1 && cutOut > 0);
+    AUREA_CHECK_EQ(e.select_camera_track_polygon(45, lasso, 6, 0, true), expected);
+    const u32 selectedCount = e.camera_track_features_detail(45, mapped.data(), 1500);
+    for (u32 i = 0; i < selectedCount; ++i) {
+        const f32* f = mapped.data() + i * 6;
+        const bool included = f[2] >= .4f && f[0] >= 0 && f[0] <= 640 && f[1] >= 0 && f[1] <= 360
+            && (f[0] <= 330 || f[1] <= 160);
+        AUREA_CHECK((f[4] != 0) == included);
+    }
+    const f32 line[] = {0, 0, 10, 10, 20, 20};
+    AUREA_CHECK_EQ(e.select_camera_track_polygon(45, line, 3, 0, true), expected);
+    AUREA_CHECK_EQ(e.select_camera_track_polygon(-1, lasso, 6, 0, true), expected);
+    AUREA_CHECK_EQ(e.select_camera_track_polygon(45, lasso, 6, 2, true), 0u);
+    AUREA_CHECK_EQ(e.select_camera_track_polygon(45, lasso, 6, 1, true), expected);
+    AUREA_CHECK_EQ(e.select_camera_track_points(nullptr, 0), 0u);
+    videoLayer->transform=savedTransform;
     auto* editableCamera = e.project()->timeline().composition(e.project()->timeline().current())->layer(LayerId::unpack(*cam));
     editableCamera->tracks.get_or_create(TrackProperty::PositionX).set(FrameIndex{45}, 987.f);
     const u32 beforeSelection = comp->layers().count();

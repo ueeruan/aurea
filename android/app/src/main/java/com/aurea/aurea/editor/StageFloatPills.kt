@@ -16,11 +16,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,9 +53,13 @@ import com.aurea.aurea.ui.theme.tocavel
 
 /**
  * 0.4.1 (mockup "interface 03"): as pílulas flutuantes no canto sup-dir do palco —
- * grade, o "olho" (esconde contorno e alças) e o zoom "NN%" (tocar volta a 100 %). Vidro
+ * o "olho" (esconde contorno e alças) e o zoom "NN%" (tocar volta a 100 %). Vidro
  * escuro de 32 com fio de 8 %; aceso = destaque. Somem com a coluna de modos aberta
  * (ela ocupa o mesmo canto).
+ *
+ * 1.1.4 (pedido da testadora): a grade (e a aparência dela), o atalho da Cena 3D e
+ * a vista (câmera) saíram daqui e moram só na coluna de modos ([ViewModeColumn]):
+ * a grade tinha botão nos dois lugares e o palco ficava cheio de pílulas.
  */
 @Composable
 internal fun StageFloatPills(store: EditorStore, modifier: Modifier) {
@@ -61,23 +67,10 @@ internal fun StageFloatPills(store: EditorStore, modifier: Modifier) {
     val on = stringResource(R.string.common_on)
     val off = stringResource(R.string.common_off)
     Column(modifier.padding(top = 12.dp, end = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (ViewModes.grid) GridAppearanceButton()
-            FloatPill("stage.pill.grid", stringResource(R.string.om_vm_grid), if (ViewModes.grid) on else off, ViewModes.grid, {
-                ViewModes.grid = !ViewModes.grid
-            }) { tint -> CupertinoIcon(CupertinoGlyph.Grid, 16.dp, tint) }
-        }
         // O "olho": esconde o contorno e as alças da seleção (aceso = escondido).
         FloatPill("stage.pill.overlay", stringResource(R.string.om_vm_overlay), if (ViewModes.hideOverlay) on else off, ViewModes.hideOverlay, {
             ViewModes.hideOverlay = !ViewModes.hideOverlay
         }) { tint -> CupertinoIcon(if (ViewModes.hideOverlay) CupertinoGlyph.EyeSlash else CupertinoGlyph.Eye, 16.dp, tint) }
-        // 0.4.6: com nada selecionado, o atalho para a Cena 3D.
-        if (store.selection.isEmpty()) {
-            FloatPill("stage.pill.scene3d", stringResource(R.string.scene_workspace), null, false, { store.enterSceneEditor() }) { tint ->
-                CupertinoIcon(CupertinoGlyph.CubeFill, 16.dp, tint)
-            }
-        }
-        ViewModePill(store)
         val percent = stringResource(R.string.common_percent, StageZoomMath.percent(StageView.zoom))
         FloatPill("stage.pill.zoom", percent, null, StageView.zoom != 1f, { StageView.zoomTo(store, 1f) }, wide = true) { tint ->
             Text(percent, maxLines = 1, style = AureaType.Base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.W600, color = tint)).merge(AureaType.Tabular))
@@ -85,17 +78,32 @@ internal fun StageFloatPills(store: EditorStore, modifier: Modifier) {
     }
 }
 
+/**
+ * A engrenagem ao lado do girador da grade (coluna de modos). 1.1.4: o diálogo
+ * mora FORA do popup do girador ([GridAppearanceDialog] na coluna): fechar o
+ * popup não leva o diálogo junto.
+ */
 @Composable
 internal fun GridAppearanceButton() {
-    var open by remember { mutableStateOf(false) }
-    FloatPill("stage.grid.appearance", stringResource(R.string.preview_grid_appearance), null, false, { open = true }) {
+    FloatPill("stage.grid.appearance", stringResource(R.string.preview_grid_appearance), null, false, {
+        ViewModes.spacingOpen = false
+        ViewModes.appearanceOpen = true
+    }) {
         CupertinoIcon(CupertinoGlyph.Gear, 16.dp, it)
     }
-    if (!open) return
+}
+
+/** "Aparência da grade": mesclagem, espaçamento (1.1.4) e cor; tudo vale no "Salvar". */
+@Composable
+internal fun GridAppearanceDialog() {
+    if (!ViewModes.appearanceOpen) return
     var look by remember { mutableStateOf(ViewModes.gridAppearance) }
+    // 1.1.4: o espaçamento voltou para a aparência (a testadora não achava o girador
+    // da coluna); salvo junto com cor e mesclagem no "Salvar".
+    var spacing by remember { mutableIntStateOf(ViewModes.gridSpacing) }
     var menu by remember { mutableStateOf(false) }
     AlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = { ViewModes.appearanceOpen = false },
         title = { Text(stringResource(R.string.preview_grid_appearance)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -112,6 +120,7 @@ internal fun GridAppearanceButton() {
                         }
                     }
                 }
+                GridSpacingField(spacing) { spacing = it }
                 if (look.blend != GridBlend.HighContrast) {
                     Text(stringResource(R.string.preview_grid_color))
                     val color = remember(look.rgb) { floatArrayOf((look.rgb shr 16 and 255) / 255f, (look.rgb shr 8 and 255) / 255f, (look.rgb and 255) / 255f, 1f) }
@@ -122,8 +131,14 @@ internal fun GridAppearanceButton() {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { ViewModes.changeGridAppearance(look); open = false }) { Text(stringResource(R.string.common_save)) } },
-        dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.common_cancel)) } },
+        confirmButton = {
+            TextButton(onClick = {
+                ViewModes.changeGridAppearance(look)
+                ViewModes.changeGridSpacing(spacing)
+                ViewModes.appearanceOpen = false
+            }) { Text(stringResource(R.string.common_save)) }
+        },
+        dismissButton = { TextButton(onClick = { ViewModes.appearanceOpen = false }) { Text(stringResource(R.string.common_cancel)) } },
         containerColor = AureaColors.EditorTopBar,
         titleContentColor = AureaColors.Text,
         textContentColor = AureaColors.Text,
@@ -145,31 +160,66 @@ internal fun viewModeName(mode: Int): String = when (mode) {
 }
 
 /**
- * 0.4.6: a vista do palco como no After Effects — câmera ativa (a do export),
- * câmera padrão, as seis ortogonais e três personalizadas. Só a prévia muda.
+ * 1.1.4: o espaçamento da grade dentro da "Aparência da grade" — − · régua · +
+ * e o valor em px da composição (5 a 500). O − e o + andam de 1 em 1 (ajuste
+ * fino); a régua vai rápido. Só muda o rascunho: vale no "Salvar".
  */
 @Composable
-private fun ViewModePill(store: EditorStore) {
-    var open by remember { mutableStateOf(false) }
+private fun GridSpacingField(value: Int, onValue: (Int) -> Unit) {
+    val label = stringResource(R.string.om_vm_grid_spacing)
+    val less = stringResource(R.string.preview_grid_spacing_less)
+    val more = stringResource(R.string.preview_grid_spacing_more)
+    val shown = stringResource(R.string.common_pixels, value)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f))
+            Text(shown, style = AureaType.Base.merge(TextStyle(fontWeight = FontWeight.W600, color = AureaColors.Accent)).merge(AureaType.Tabular))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).testTag("stage.grid.spacing.less")
+                    .semantics { contentDescription = less; role = Role.Button }
+                    .tocavel(enabled = value > ViewModes.GRID_MIN, haptic = true) { onValue((value - 1).coerceAtLeast(ViewModes.GRID_MIN)) },
+                contentAlignment = Alignment.Center,
+            ) { CupertinoIcon(CupertinoGlyph.Minus, 16.dp, AureaColors.Text) }
+            Slider(
+                value = value.toFloat(),
+                onValueChange = { onValue(kotlin.math.round(it).toInt().coerceIn(ViewModes.GRID_MIN, ViewModes.GRID_MAX)) },
+                valueRange = ViewModes.GRID_MIN.toFloat()..ViewModes.GRID_MAX.toFloat(),
+                modifier = Modifier.weight(1f).testTag("stage.grid.spacing")
+                    .semantics { contentDescription = label; stateDescription = shown },
+            )
+            Box(
+                Modifier.size(40.dp).testTag("stage.grid.spacing.more")
+                    .semantics { contentDescription = more; role = Role.Button }
+                    .tocavel(enabled = value < ViewModes.GRID_MAX, haptic = true) { onValue((value + 1).coerceAtMost(ViewModes.GRID_MAX)) },
+                contentAlignment = Alignment.Center,
+            ) { CupertinoIcon(CupertinoGlyph.Plus, 16.dp, AureaColors.Text) }
+        }
+    }
+}
+
+/**
+ * 0.4.6: a vista do palco como no After Effects — câmera ativa (a do export),
+ * câmera padrão, as seis ortogonais e três personalizadas. Só a prévia muda.
+ * 1.1.4: o menu abre pela célula da vista na coluna de modos (saiu das pílulas).
+ */
+@Composable
+internal fun ViewModeMenu(store: EditorStore, expanded: Boolean, onDismiss: () -> Unit) {
     val mode = store.viewMode
     val names = (0 until 11).map { viewModeName(it) }
     val entry = { i: Int -> MenuEntry.Item(names[i], selected = i == mode, checked = i == mode, tag = "stage.view.$i") { store.selectViewMode(i) } }
-    Box {
-        FloatPill("stage.pill.view", stringResource(R.string.om_view_title), names[mode], mode != 0, { open = true }) { tint ->
-            CupertinoIcon(if (mode != 0) CupertinoGlyph.VideocamFill else CupertinoGlyph.Videocam, 16.dp, tint)
-        }
-        AnchoredMenu(
-            expanded = open, onDismiss = { open = false }, alignEnd = true, tag = "stage.view.menu",
-            entries = buildList {
-                add(MenuEntry.Header(stringResource(R.string.om_view_title)))
-                add(entry(0)); add(entry(1))
-                add(MenuEntry.Divider)
-                for (i in 2..7) add(entry(i))
-                add(MenuEntry.Divider)
-                for (i in 8..10) add(entry(i))
-            },
-        )
-    }
+    AnchoredMenu(
+        expanded = expanded, onDismiss = onDismiss, alignEnd = true, tag = "stage.view.menu",
+        entries = buildList {
+            add(MenuEntry.Header(stringResource(R.string.om_view_title)))
+            add(entry(0)); add(entry(1))
+            add(MenuEntry.Divider)
+            for (i in 2..7) add(entry(i))
+            add(MenuEntry.Divider)
+            for (i in 8..10) add(entry(i))
+        },
+    )
 }
 
 /** Nome da vista no canto do palco (como o rótulo do visualizador do AE); some na câmera ativa. */

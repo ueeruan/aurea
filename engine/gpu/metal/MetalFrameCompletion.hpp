@@ -22,6 +22,11 @@ inline void commit_presentable_frame(id<MTLCommandBuffer> command, id<MTLDrawabl
     return state == MTLCommandBufferStatusCompleted || state == MTLCommandBufferStatusError;
 }
 
+template<class Frame>
+[[nodiscard]] bool frame_owns_pending_resources(const Frame& frame, const Frame* current) noexcept {
+    return &frame == current || (frame.submitted && !command_buffer_terminal(frame.cmd));
+}
+
 // Export cleanup separates safe completion from the original command error.
 // A terminal Error owns no outstanding GPU work, but remains a failed export;
 // a generic error without actual completion never permits resource retirement.
@@ -63,6 +68,9 @@ template<class Frame, class Retire>
         Frame& frame = frames[i];
         if (&frame == current || !frame.submitted || frame.frameNumber > completedThrough
                 || !command_buffer_terminal(frame.cmd)) continue;
+        // Retire the waited error after reporting it. An older failed frame
+        // still needs its own wait to reject publishing the invalid result.
+        if (&frame != &waited && frame.cmd.status == MTLCommandBufferStatusError) continue;
         retire(frame);
         frame.submitted = false;
     }

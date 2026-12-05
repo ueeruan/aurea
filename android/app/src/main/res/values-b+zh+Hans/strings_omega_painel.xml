@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_lp_border_shadow">描边和阴影</string>
+    <string name="om_lp_move_transform">移动与变换</string>
+    <string name="om_lp_edit_points">编辑点</string>
+    <string name="om_lp_edit_drawing">编辑绘图</string>
+    <string name="om_lp_edit_group">编辑组</string>
+    <string name="om_lp_camera_options">相机选项</string>
+    <string name="om_lp_light_options">浅度选项</string>
+    <string name="om_lp_edit_particles">编辑粒子</string>
+    <string name="om_lp_audio">音量和音频</string>
+    <string name="om_lp_opens_panel">打开面板</string>
+    <string name="om_lp_move_start_to_playhead">移动图层, 从播放头开始</string>
+    <string name="om_lp_move_end_to_playhead">将图层移到播放头端</string>
+    <string name="om_lp_retime_extend_start">向播放头拉展开始(更改速度)</string>
+    <string name="om_lp_retime_shorten_start">缩短播放头的开始(更改速度)</string>
+    <string name="om_lp_retime_shorten_end">缩短播放头的结尾(更改速度)</string>
+    <string name="om_lp_retime_extend_end">将结尾伸展到播放头(更改速度)</string>
+    <string name="om_lp_speed_slower">慢点</string>
+    <string name="om_lp_speed_faster">快点</string>
+    <string name="om_lp_speed_close">关闭速度</string>
+    <string name="om_lp_speed_tab_curve">时间曲线</string>
+    <string name="om_lp_speed_tab_options">选项</string>
+    <string name="om_lp_speed_constant_hint">层的动画随速度和时间变化而变化。</string>
+    <string name="om_lp_speed_keyed">此层具有动画速度或时间曲线。</string>
+    <string name="om_lp_speed_remap_on">时间重映射: 在时间曲线标签中调整它。</string>
+    <string name="om_lp_volume_close">关闭音量</string>
+    <string name="om_lp_volume_tab_fades">形状</string>
+    <string name="om_lp_missing_media_title">未找到介质</string>
+    <string name="om_lp_missing_media">此层文件已不在设备上。磁带替换介质并再次选择文件: 变换、 关键帧、 效果和蒙版保留。</string>
+    <string name="om_presets_empty_title">还没有预设</string>
+    <string name="om_presets_empty_body">保存一层的属性和关键帧作为预设,以便再次使用它们。</string>
+    <string name="om_presets_empty_browse">浏览预设</string>
+    <string name="om_curve_cat_curves">曲线</string>
+    <string name="om_curve_cat_bounces">弹跳和波浪</string>
+    <string name="om_curve_cat_steps">步骤</string>
+    <string name="om_curve_reverse">反转曲线</string>
+    <string name="om_curve_paste_all">将曲线粘贴到所有关键帧</string>
+    <string name="om_curve_overshoot_on">允许超射</string>
+    <string name="om_curve_overshoot_off">禁用超射</string>
+    <string name="om_curve_prev">上一个段</string>
+    <string name="om_curve_next">下一部分</string>
+    <string name="om_curve_no_segment">将播放头移到两个关键帧之间</string>
+    <string name="om_curve_saved">保存曲线</string>
+</resources>

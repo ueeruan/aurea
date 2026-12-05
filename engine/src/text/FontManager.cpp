@@ -292,14 +292,18 @@ void FontManager::set_system_dirs(std::vector<std::string> dirs) {
     std::lock_guard<std::mutex> lock(mutex_);
     dirs_ = std::move(dirs);
     scanned_ = false;
-    entries_.erase(std::remove_if(entries_.begin(), entries_.end(), [](const FontEntry& e) { return !e.imported; }), entries_.end());
+    entries_.erase(std::remove_if(entries_.begin(), entries_.end(), [this](const FontEntry& e) {
+        return !e.imported && std::find(appFonts_.begin(), appFonts_.end(), e.path) == appFonts_.end();
+    }), entries_.end());
 }
 
 void FontManager::set_imported_dirs(std::vector<std::string> dirs) {
     std::lock_guard<std::mutex> lock(mutex_);
     importedDirs_ = std::move(dirs);
     scanned_ = false;
-    entries_.erase(std::remove_if(entries_.begin(), entries_.end(), [](const FontEntry& e) { return !e.imported; }), entries_.end());
+    entries_.erase(std::remove_if(entries_.begin(), entries_.end(), [this](const FontEntry& e) {
+        return !e.imported && std::find(appFonts_.begin(), appFonts_.end(), e.path) == appFonts_.end();
+    }), entries_.end());
 }
 
 void FontManager::set_path_resolver(std::function<std::string(const std::string&)> fn) {
@@ -439,6 +443,10 @@ const FontEntry* FontManager::add_file(const std::string& path, bool imported) {
     if (!Font::load(path)) return nullptr;   // legível de verdade (stb aceita)
     e.imported = imported;
     std::lock_guard<std::mutex> lock(mutex_);
+    // Fonte do app: sobrevive à troca das pastas (que tira as do sistema para
+    // varrer de novo). Antes, set_imported_dirs logo depois do registro na
+    // abertura do motor apagava a Montserrat e o texto caía na Roboto.
+    if (!imported && std::find(appFonts_.begin(), appFonts_.end(), path) == appFonts_.end()) appFonts_.push_back(path);
     for (FontEntry& x : entries_) {
         if (x.path == path) { x = e; return &x; }
     }

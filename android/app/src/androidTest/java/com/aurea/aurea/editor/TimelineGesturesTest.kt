@@ -9,8 +9,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aurea.aurea.R
 import com.aurea.aurea.editor.timeline.KeyRef
+import com.aurea.aurea.editor.timeline.LANE_HEIGHT_DP
 import com.aurea.aurea.editor.panels.Ease
 import com.aurea.aurea.editor.panels.applyEase
+import com.aurea.aurea.editor.panels.effectTypeId
+import com.aurea.aurea.editor.timeline.Zoom
+import com.aurea.aurea.engine.TrackProperty
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.theme.AureaTheme
 import org.junit.Assert.*
@@ -665,6 +669,72 @@ class TimelineGesturesTest {
         compose.waitUntil(5000) { store.keyframes[id] == before }
     }
 
+    @Test fun adjustmentSummaryMovesPickedEffectKeysWithoutOpeningEffects() {
+        launch(shape = true)
+        val type = effectTypeId("aurea.blur.gaussian")
+        val adjustment = compose.runOnIdle {
+            val id = requireNotNull(store.addAdjustmentLayer())
+            store.addEffect(type)
+            store.snapping = false
+            id
+        }
+        compose.waitUntil(5000) {
+            store.detail != null && store.effects.singleOrNull()?.let { store.effectParams[it.effectId]?.isNotEmpty() } == true
+        }
+        val effect = store.effects.single().effectId
+        val radius = store.effectParams.getValue(effect).first { it.index == 0 }
+        fun times() = store.keyframes[adjustment].orEmpty().filter {
+            it.property == TrackProperty.EFFECT_PARAM && it.effectIndex == effect
+        }.map { it.time }.sorted()
+        for (frame in listOf(12, 36, 60)) {
+            compose.runOnIdle { store.seek(frame); store.toggleEffectKeyframe(effect, radius) }
+            compose.waitUntil(5000) { frame in times() }
+        }
+        compose.runOnIdle { store.seek(36) }
+        compose.waitUntil(5000) { store.playhead == 36 }
+        val before = store.layers.first { it.id == adjustment }
+        val y = metrics.rowsTop + metrics.barTop + metrics.diamondCyNormal
+        fun keyX(width: Int, frame: Int) = width / 2f + (frame - 36) * Zoom.DEFAULT_PPS * density / 30f
+
+        // A plain tap between keys leaves the layer tools open.
+        timeline().performTouchInput { click(Offset(keyX(width, 48), y)) }
+        compose.onNodeWithTag("layer.panel.effects").assertIsDisplayed()
+        compose.onNodeWithTag("aurea.effects.add").assertDoesNotExist()
+
+        // A drag on just one closed effect key picks it and keeps both the
+        // key times and the clip boundaries where they were.
+        timeline().performTouchInput {
+            swipe(Offset(keyX(width, 12), y), Offset(keyX(width, 22), y), 360)
+        }
+        compose.waitUntil(5000) { store.keySelection?.keys?.singleOrNull()?.time == 12 }
+        assertEquals(listOf(12, 36, 60), times())
+        compose.onNodeWithTag("aurea.effects.add").assertDoesNotExist()
+
+        // Pick a second diamond with the effect closed, and move the batch.
+        compose.onNodeWithTag("timeline.keys.select").performClick()
+        compose.waitUntil(5000) { store.keySelectMode }
+        timeline().performTouchInput { click(Offset(keyX(width, 36), y)) }
+        compose.waitUntil(5000) { store.keySelection?.size == 2 }
+        assertEquals(setOf(12, 36), store.keySelection?.keys?.map { it.time }?.toSet())
+        timeline().performTouchInput {
+            swipe(Offset(keyX(width, 12), y), Offset(keyX(width, 22), y), 400)
+        }
+        compose.waitUntil(5000) { 12 !in times() }
+        compose.runOnIdle {
+            val after = store.layers.first { it.id == adjustment }
+            assertEquals(before.startFrame, after.startFrame)
+            assertEquals(before.endFrame, after.endFrame)
+            val moved = times()
+            val delta = moved.first() - 12
+            assertTrue("Selected effect keys should move by about ten frames", delta in 8..12)
+            assertEquals(listOf(12 + delta, 36 + delta, 60), moved)
+            assertFalse(store.canEditTimelineKeyframe(adjustment, TrackProperty.EFFECT_PARAM, effect))
+            store.undo()
+        }
+        compose.waitUntil(5000) { times() == listOf(12, 36, 60) }
+        compose.onNodeWithTag("aurea.effects.add").assertDoesNotExist()
+    }
+
     /**
      * Seleção de keyframes entre PROPRIEDADES na timeline: Posição X e Escala X
      * em frames diferentes, trilhas abertas, modo "Selecionar", um keyframe de
@@ -686,14 +756,12 @@ class TimelineGesturesTest {
         compose.waitUntil(5000) { store.playhead == 30 }
         val before = store.keyframes[id].orEmpty()
         assertEquals(4, before.size)
-        // Geometria da timeline (dp, redesenho 2026-09-29): régua 44, camada de 32
-        // (44..76), trilhas de 16 com o losango no meio. Abertas: Transform (76..92),
-        // Position X (92..108), Scale X (108..124).
+        // As trilhas abertas são Transform, Position X e Scale X, nessa ordem.
         val metrics = com.aurea.aurea.editor.timeline.TimelineMetrics(density, context.resources.configuration.fontScale, EditorTimelineRefresh.enabled)
-        val positionY = metrics.rowsTop + metrics.row + 24 * density
-        val scaleY = positionY + 16 * density
-        // A vista É o cabeçote (30): 80 dp/s = 8/3 dp por frame a partir do centro.
-        fun keyX(width: Int, frame: Int) = width / 2f + (frame - 30) * 80f / 30f * density
+        val laneHeight = LANE_HEIGHT_DP * density
+        val positionY = metrics.rowsTop + metrics.row + 1.5f * laneHeight
+        val scaleY = positionY + laneHeight
+        fun keyX(width: Int, frame: Int) = width / 2f + (frame - 30) * Zoom.DEFAULT_PPS / 30f * density
 
         // Abrir as trilhas pelo glifo do tipo na pílula da camada (x 38..58; o olho fica em x < 28).
         // Omega (área 03, D-1): as trilhas abrem pelo ⋮ da camada (o mesmo estado do store).

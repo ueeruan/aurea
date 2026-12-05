@@ -71,4 +71,7 @@
     <string name="ae_project_go_home">Kembali ke layar utama untuk mengimpor proyek After Effects.</string>
     <string name="ae_import_busy">Tunggu proyek saat ini selesai dibuka atau disimpan, lalu coba lagi.</string>
     <string name="ae_kind_composition">Komposisi</string>
+    <string name="ae_reason_looks_invalid">Efek Looks berisi data yang tidak lengkap atau tidak valid.</string>
+    <string name="ae_reason_looks_missing">Data Looks tidak tersedia atau menggunakan versi yang belum didukung.</string>
+    <string name="ae_reason_looks_tool_partial">Pengaturan Looks ini hanya dapat dikonversi sebagian atau tidak dapat dikonversi.</string>
 </resources>

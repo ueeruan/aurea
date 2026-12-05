@@ -20,8 +20,8 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     val rowsTop = if (referenceTrial) dp(42f + 14f * (fontScale.coerceIn(1f, 2f) - 1f)) else dp(AureaTimeline.RulerTicks.value + AureaTimeline.RulerGap.value)
     val barTop = dp(if (referenceTrial) 2.5f else 0f)
     // Reference density, expanded for larger system text; drawing and hits share it.
-    val row = dp(if (referenceTrial) 28f + 24f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Row.value)
-    val bar = dp(if (referenceTrial) 23f + 20f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Bar.value)
+    val row = dp(if (referenceTrial) 32f + 24f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Row.value)
+    val bar = dp(if (referenceTrial) 27f + 20f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Bar.value)
     // Omega (área 03): cartão com cantos de 3 dp (antes 1,5).
     val barRadius = dp(if (referenceTrial) 3f else AureaTimeline.BarRadius.value)
     val track = dp(AureaTimeline.KeyframeTrack.value)

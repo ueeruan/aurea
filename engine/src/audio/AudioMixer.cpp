@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
 
 namespace aurea::audio {
 namespace {
@@ -28,10 +29,10 @@ i64 asset_length(const Asset& a) {
     return frame_to_sample(a.duration.value, a.timebaseFps > 0.0 ? a.timebaseFps : 30.0);
 }
 
-bool has_sound(const Layer& l, const Project& project) {
-    if (l.kind != LayerKind::Video && l.kind != LayerKind::Audio) return false;
+const Asset* audio_source(const Layer& l, const Project& project) {
+    if (l.kind != LayerKind::Video && l.kind != LayerKind::Audio) return nullptr;
     const Asset* a = project.asset(l.source);
-    return a && a->has_audio();
+    return a && a->has_audio() ? a : nullptr;
 }
 
 /// Mistura de hash (fluxo dos efeitos: identidade e conteúdo do clipe).
@@ -208,6 +209,7 @@ struct Flatten {
     const ExportNestedAudioSource* exportNested = nullptr;
     const EffectRegistry* registry = nullptr;
     u64 assetRevision = 0;
+    std::unordered_map<u64, u64> registeredSources{};
 
     /// Acrescenta os sons de `comp`. `shift`: amostra da raiz − amostra de
     /// `comp`. [lo, hi): janela visível na raiz (a pré-comp corta o que passa
@@ -221,12 +223,15 @@ struct Flatten {
         const bool root = depth == 0 && only != 0;
         bool anySolo = false;
         comp.layers().for_each([&](LayerId, const Layer& l) {
-            if (l.solo && (has_sound(l, project) || l.kind == LayerKind::Composition || has_tone(l))) anySolo = true;
+            if (l.solo && (audio_source(l, project) || l.kind == LayerKind::Composition || has_tone(l))) anySolo = true;
         });
         comp.layers().for_each([&](LayerId id, const Layer& l) {
             if (root && id.pack() != only) return;
             if (!root && (l.muted || l.trackMuted || (anySolo && !l.solo))) return;
             const bool tone = has_tone(l);
+            const bool nested = l.kind == LayerKind::Composition && !tone;
+            const Asset* source = tone ? nullptr : audio_source(l, project);
+            if (!tone && !nested && !source) return;
             // Remapeamento por curva ainda não chega ao áudio; quadro
             // congelado não tem som. Um som fora de sincronia é pior que silêncio.
             // (O Tom é gerado: não depende do tempo da fonte.)
@@ -241,7 +246,7 @@ struct Flatten {
             layer_stages(l, fps, shift, own, reverse, registry);
             u64 nestedAsset = 0;
             i64 nestedLength = 0;
-            if (l.kind == LayerKind::Composition && !tone) {
+            if (nested) {
                 if (exportNested) {
                     if (!exportNested->resolve ||
                         !exportNested->resolve(exportNested->user, l, nestedAsset, nestedLength) ||
@@ -263,16 +268,17 @@ struct Flatten {
                     return;
                 }
             }
-            if (!nestedAsset && !has_sound(l, project) && !tone) return;
             AudioClip c;
-            const Asset* a = tone || nestedAsset ? nullptr : project.asset(l.source);
             if (nestedAsset) c.asset = nestedAsset;
-            else if (a && a->has_audio()) {
+            else if (source) {
                 c.asset = l.source.pack();
                 if (cache) {
-                    const u64 version = cache->register_asset_revision(c.asset, AudioAssetRef{
-                        resolve ? resolve(ctx, a->sourcePath) : a->sourcePath, asset_length(*a)});
-                    assetRevision = hmix(hmix(assetRevision, c.asset), version);
+                    // Many edited clips share a source. Resolve and register it once
+                    // per snapshot, then keep each clip's contribution to the revision.
+                    const auto [entry, inserted] = registeredSources.try_emplace(c.asset);
+                    if (inserted) entry->second = cache->register_asset_revision(c.asset, AudioAssetRef{
+                        resolve ? resolve(ctx, source->sourcePath) : source->sourcePath, asset_length(*source)});
+                    assetRevision = hmix(hmix(assetRevision, c.asset), entry->second);
                 }
             }
             c.start = std::max(lo, ls + shift);
@@ -313,7 +319,7 @@ struct Flatten {
                 c.sends.push_back(AudioSend{kind,f(0,0,100)/100,f(1,kind==1?.1f:10.f,kind==1?10.f:500.f)/1000,
                     kind == 1 ? f(2,.01f,5) : .3f, f(kind == 1 ? 3 : 2,0,90)/100});
             }
-            c.sourceLength = nestedAsset ? nestedLength : (a ? asset_length(*a) : 0);
+            c.sourceLength = nestedAsset ? nestedLength : (source ? asset_length(*source) : 0);
             c.gain = gain * l.gain;
             c.pan = std::clamp(l.pan, -1.0f, 1.0f);
             c.envShift = shift;

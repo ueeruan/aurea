@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_sculpt_title">3D Sculpting</string>
+    <string name="camera_sculpt_depth">Alcance orbital</string>
+    <string name="camera_sculpt_hint">Desenhe na prévia para mover a câmera em volta do alvo. A velocidade do seu gesto define a velocidade da câmera.</string>
+    <string name="camera_sculpt_depth_hint">Ajusta o quanto a câmera percorre ao redor do alvo.</string>
+    <string name="camera_target_title">Fixar câmera em um objeto</string>
+    <string name="camera_target_clear">Remover alvo</string>
+    <string name="camera_target_none">Sem alvo</string>
+    <string name="camera_target_empty">Nenhum objeto ou nulo 3D disponível nesta composição.</string>
+    <string name="camera_target_error">Não foi possível fixar a câmera nesse objeto.</string>
+    <string name="camera_target_hint">A câmera aponta para o objeto enquanto ele se move.</string>
+    <string name="camera_sculpt_scene_hint">Desenhe na Scene 3D para traçar o caminho da câmera ao redor do alvo. Use dois dedos para navegar pela cena.</string>
+</resources>

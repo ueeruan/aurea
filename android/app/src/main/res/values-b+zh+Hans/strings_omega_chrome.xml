@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_tb_exit">回到项目</string>
+    <string name="om_tb_share">共享和导出</string>
+    <string name="om_tb_group_settings">分组设置</string>
+    <string name="om_tb_trail_item">转到 %1$s</string>
+    <string name="om_sel_align">屏幕对齐</string>
+    <string name="om_sel_need_three">选择要分布的三层或更多层</string>
+    <string name="om_sel_extend_start">扩展开始到播放头</string>
+    <string name="om_sel_move_start">移动开始播放头</string>
+    <string name="om_sel_extend_end">扩展结束到播放头</string>
+    <string name="om_sel_move_end">将结尾移到播放头</string>
+    <string name="om_sel_distribute_time">及时分配</string>
+    <string name="om_tr_previous">转到上一个事件</string>
+    <string name="om_tr_next">转到下一个事件</string>
+    <string name="om_tr_copy_paste">复制和粘贴</string>
+    <string name="om_tr_view_modes">查看模式</string>
+    <string name="om_vm_pixel">实际像素</string>
+    <string name="om_vm_grid">网格</string>
+    <string name="om_vm_grid_spacing">网格间距</string>
+    <string name="preview_grid_spacing_less">减小网格间距</string>
+    <string name="preview_grid_spacing_more">增大网格间距</string>
+    <string name="preview_grid_appearance">网格外观</string>
+    <string name="preview_grid_blend">网格混合模式</string>
+    <string name="preview_grid_color">网格颜色</string>
+    <string name="preview_grid_contrast">高对比度</string>
+    <string name="om_vm_solo">选中的图层焦点</string>
+    <string name="om_vm_solo_off">正常</string>
+    <string name="om_vm_solo_only">仅选中层</string>
+    <string name="om_vm_solo_dim" formatted="false">50%为选定层</string>
+    <string name="om_vm_camera">通过活动相机查看</string>
+    <string name="om_vm_camera_unavailable">此测试版本尚未可用</string>
+    <string name="om_vm_zoom_in">放大</string>
+    <string name="om_vm_zoom_out">缩小</string>
+    <string name="om_cp_save_preset">保存预设</string>
+    <string name="om_cp_with_style">(包括样式)</string>
+    <string name="om_cp_paste_style_more">粘贴样式</string>
+    <string name="om_cp_link_selected">选中链接...</string>
+    <string name="om_ps_color_fill">粘贴颜色和填充</string>
+    <string name="om_ps_border_shadow">粘贴边框和阴影</string>
+    <string name="om_ps_blend">粘贴混合不透明(O)</string>
+    <string name="om_ps_transform">粘贴移动和变换</string>
+    <string name="om_ps_text">粘贴文本样式</string>
+    <string name="om_ps_volume">粘贴音量</string>
+    <string name="om_ps_effects">粘贴效果</string>
+    <string name="om_ps_speed">粘贴速度</string>
+    <string name="om_ps_paste">粘贴</string>
+    <string name="om_settings_more">更多在 AUREA</string>
+    <string name="om_settings_preview">预览</string>
+    <string name="om_settings_editing">剪辑</string>
+    <string name="om_settings_import">导入</string>
+    <string name="om_settings_preview_quality">预览质量</string>
+    <string name="om_gs_size">组宽度、 高度</string>
+    <string name="om_mi_name">名称</string>
+    <string name="om_mi_dimensions">尺寸(W × H)</string>
+    <string name="om_mi_format">格式问题</string>
+    <plurals name="om_layers_selected">
+        <item quantity="other">选择 %d 层</item>
+    </plurals>
+    <plurals name="om_cp_duplicate">
+        <item quantity="other">重复 %d 层</item>
+    </plurals>
+    <plurals name="om_cp_copy">
+        <item quantity="other">复制 %d 层</item>
+    </plurals>
+    <plurals name="om_cp_paste">
+        <item quantity="other">粘贴 %d 层</item>
+    </plurals>
+</resources>

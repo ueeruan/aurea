@@ -19,6 +19,7 @@
 // =============================================================================
 #include "aurea/scene3d/MaterialPreview.hpp"
 
+#include "aurea/scene3d/MetalFinishes.hpp"
 #include "aurea/scene3d/Text3D.hpp"
 
 #include <algorithm>
@@ -66,19 +67,90 @@ Vec3 irradiance(Vec3 n) noexcept {
 }
 
 /// Ambiente refletido na direção `r` com rugosidade perceptual `rough`.
-Vec3 reflected(Vec3 r, Vec3 n, f32 rough) noexcept {
+Vec3 reflected(Vec3 r, Vec3 n, f32 rough, Vec3 brushAxis, f32 anisotropy) noexcept {
     const f32 a = rough * rough;
     // O degradê é de baixa frequência: borrar = puxar para a irradiância.
     Vec3 c = mix(sky(r), irradiance(n) * 0.85f, saturate(rough * 1.1f));
     for (const Softbox& s : kSoftboxes) {
-        const f32 spread = s.radius + 1.6f * a + 0.015f;
-        const f32 t = std::acos(std::clamp(r.dot(s.dir), -1.0f, 1.0f)) / spread;
+        const f32 angle = std::acos(std::clamp(r.dot(s.dir), -1.0f, 1.0f));
+        f32 width = 1.0f;
+        if (anisotropy > 0.0f) {
+            const f32 along = (s.dir - r).dot(brushAxis);
+            const f32 alongWeight = saturate(along * along / std::max(angle * angle, 1e-4f));
+            width += anisotropy * (1.65f * alongWeight - 0.55f);
+        }
+        const f32 spread = s.radius + 1.6f * a * width + 0.015f;
+        const f32 t = angle / spread;
         // Expoente alto = borda nítida (cromado); perto de 2 = gaussiana (fosco).
         const f32 edge = 2.0f + 8.0f * (1.0f - saturate(rough * 2.0f));
         const f32 energy = (s.radius / spread) * (s.radius / spread);
         c += s.color * (energy * std::exp(-std::pow(t, edge)));
     }
     return c;
+}
+
+f32 smoothstep(f32 lo, f32 hi, f32 x) noexcept {
+    const f32 t = saturate((x - lo) / (hi - lo));
+    return t * t * (3.0f - 2.0f * t);
+}
+
+f32 fract(f32 v) noexcept { return v - std::floor(v); }
+
+f32 finish_hash(Vec2 p) noexcept {
+    const Vec3 h{fract(p.x * 0.1031f), fract(p.y * 0.11369f), fract(p.x * 0.13787f)};
+    const f32 d = h.dot(Vec3{h.y, h.z, h.x} + Vec3{19.19f});
+    return fract((h.x + h.y + 2.0f * d) * (h.z + d));
+}
+
+/// Mirror the shader's value and gradient noise on a projected sphere.
+Vec3 finish_noise(Vec2 uv, Vec2 frequency, Vec2 offset, f32 pixelUV) noexcept {
+    const f32 fade = 1.0f - smoothstep(0.3f, 0.9f, pixelUV * std::max(frequency.x, frequency.y));
+    if (fade <= 0.0f) return {};
+    const Vec2 p{uv.x * frequency.x + offset.x, uv.y * frequency.y + offset.y};
+    const Vec2 cell{std::floor(p.x), std::floor(p.y)}, f = p - cell;
+    const Vec2 blend{f.x * f.x * (3.0f - 2.0f * f.x), f.y * f.y * (3.0f - 2.0f * f.y)};
+    const f32 a = finish_hash(cell);
+    const f32 b = finish_hash(cell + Vec2{1.0f, 0.0f}) - a;
+    const f32 c = finish_hash(cell + Vec2{0.0f, 1.0f}) - a;
+    const f32 d = finish_hash(cell + Vec2{1.0f, 1.0f}) - a - b - c;
+    return Vec3{a + b * blend.x + c * blend.y + d * blend.x * blend.y - 0.5f,
+                6.0f * f.x * (1.0f - f.x) * (b + d * blend.y),
+                6.0f * f.y * (1.0f - f.y) * (c + d * blend.x)} * fade;
+}
+
+void preview_finish(MetalFinish finish, Vec2 uv, f32 pixelUV,
+                    Vec3 tangent, Vec3 bitangent, Vec3& normal, f32& roughness, f32& metallic, Vec3& albedo) noexcept {
+    const f32 amount = finish.amount;
+    Vec2 slope;
+    switch (finish.pattern) {
+        case MetalPattern::Brushed: {
+            const Vec3 grain = finish_noise(uv, {7, 150}, {}, pixelUV);
+            roughness += amount * grain.x * 0.16f;
+            slope = {grain.y * 0.008f, grain.z * 0.12f};
+            break;
+        }
+        case MetalPattern::Hammered: {
+            const Vec3 dents = finish_noise(uv, {18, 20}, {}, pixelUV);
+            const Vec3 grain = finish_noise(uv, {61, 65}, {19.2f, 7.8f}, pixelUV);
+            roughness += amount * (dents.x * 0.18f + grain.x * 0.08f);
+            slope = Vec2{dents.y, dents.z} * (0.28f + dents.x * 0.16f) + Vec2{grain.y, grain.z} * 0.055f;
+            break;
+        }
+        case MetalPattern::Oxidized: {
+            const Vec3 patches = finish_noise(uv, {12, 15}, {}, pixelUV);
+            const Vec3 pits = finish_noise(uv, {52, 61}, {5.1f, 14.3f}, pixelUV);
+            const f32 oxide = amount * smoothstep(-0.14f, 0.34f, patches.x + pits.x * 0.35f);
+            roughness += oxide * 0.33f;
+            metallic *= 1.0f - oxide * 0.62f;
+            albedo = albedo * (1.0f - oxide * 0.66f);
+            slope = Vec2{pits.y, pits.z} * (0.05f + oxide * 0.10f);
+            break;
+        }
+        case MetalPattern::Smooth:
+            break;
+    }
+    normal = (normal + (tangent * slope.x + bitangent * slope.y) * amount).normalized();
+    roughness = std::clamp(roughness, 0.045f, 1.0f);
 }
 
 /// ACES ajustado (Narkowicz): ombro suave, preto e branco estáveis.
@@ -112,7 +184,8 @@ Vec4 sample(const MaterialBall& m, f32 u, f32 v) noexcept {
 }
 
 bool has_image(const MaterialBall& m) noexcept {
-    return m.image && m.imageWidth > 0 && m.imageHeight > 0;
+    return m.image && m.imageWidth > 0 && m.imageHeight > 0 &&
+           (!has_metal_finish(m.finishProfile) || m.authoredBaseColorTexture || m.alphaMode != AlphaMode::Opaque);
 }
 
 // --- Cache por receita ------------------------------------------------------------
@@ -133,6 +206,8 @@ u64 recipe_key(const MaterialBall& m, u32 size) noexcept {
                     m.emissive.x, m.emissive.y, m.emissive.z, m.alphaCutoff, m.unlit ? 1.0f : 0.0f,
                     static_cast<f32>(static_cast<u8>(m.alphaMode))};
     h = fnv(h, f, sizeof(f));
+    h = fnv_of(h, m.finishProfile);
+    h = fnv_of(h, m.authoredBaseColorTexture);
     if (m.toon) {
         const f32 t[7]{m.toonSide.x, m.toonSide.y, m.toonSide.z, m.toonOutline.x, m.toonOutline.y, m.toonOutline.z,
                        m.toonHighlight};
@@ -172,6 +247,10 @@ std::vector<u8> render_material_ball(const MaterialBall& m, u32 size) {
     const f32 rough = std::clamp(m.roughness, 0.045f, 1.0f);
     const f32 specular = saturate(m.specular);
     const bool image = has_image(m);
+    const bool profile = has_metal_finish(m.finishProfile);
+    const MetalFinish finish = metal_finish(m.finishProfile);
+    const Vec2 direction{std::cos(finish.direction), std::sin(finish.direction)};
+    const f32 pixelUV = 0.5f / radius;
     for (u32 py = 0; py < size; ++py) {
         for (u32 px = 0; px < size; ++px) {
             const f32 dx = (static_cast<f32>(px) + 0.5f - half) / radius;
@@ -189,7 +268,7 @@ std::vector<u8> render_material_ball(const MaterialBall& m, u32 size) {
             f32 alpha = saturate(m.baseColor.w);
             if (image) {
                 const Vec4 t = sample(m, 0.5f + 0.5f * x, 0.5f - 0.5f * y);
-                albedo = mul(albedo, Vec3{t.x, t.y, t.z});
+                if (!profile || m.authoredBaseColorTexture) albedo = mul(albedo, Vec3{t.x, t.y, t.z});
                 alpha *= t.w;
             }
             if (m.alphaMode == AlphaMode::Mask) alpha = alpha >= m.alphaCutoff ? 1.0f : 0.0f;
@@ -222,15 +301,27 @@ std::vector<u8> render_material_ball(const MaterialBall& m, u32 size) {
                 // Unlit = cor de exibição (texto, logotipo): sem luz e sem tone map.
                 c = albedo;
             } else {
-                const f32 nv = std::max(n.z, 1e-4f);
-                const Vec3 r = Vec3{2.0f * nv * n.x, 2.0f * nv * n.y, 2.0f * nv * n.z - 1.0f}.normalized();
-                const Vec3 f0 = mix(Vec3{0.04f * specular}, albedo, metallic);
-                const f32 f90 = std::max(1.0f - rough, std::max(f0.x, std::max(f0.y, f0.z)));
+                Vec3 normal = n, brushAxis{};
+                f32 surfaceRoughness = rough, surfaceMetallic = metallic;
+                if (finish.amount > 0.0f || finish.anisotropy > 0.0f) {
+                    const Vec3 tangent = Vec3{n.z, 0.0f, -n.x}.normalized();
+                    const Vec3 bitangent = n.cross(tangent);
+                    brushAxis = tangent * direction.x + bitangent * direction.y;
+                    const Vec3 across = n.cross(brushAxis);
+                    const Vec2 uv{0.5f + 0.5f * x, 0.5f - 0.5f * y};
+                    const Vec2 oriented{direction.x * uv.x + direction.y * uv.y,
+                                        direction.x * uv.y - direction.y * uv.x};
+                    preview_finish(finish, oriented, pixelUV, brushAxis, across, normal, surfaceRoughness, surfaceMetallic, albedo);
+                }
+                const f32 nv = std::max(normal.z, 1e-4f);
+                const Vec3 r = (normal * (2.0f * nv) - Vec3{0.0f, 0.0f, 1.0f}).normalized();
+                const Vec3 f0 = mix(Vec3{0.04f * specular}, albedo, surfaceMetallic);
+                const f32 f90 = std::max(1.0f - surfaceRoughness, std::max(f0.x, std::max(f0.y, f0.z)));
                 const f32 fres = std::pow(1.0f - nv, 5.0f);
                 const Vec3 fr = f0 + (Vec3{f90} - f0) * fres;
-                const f32 specWeight = metallic + (1.0f - metallic) * specular;
-                const Vec3 diffuse = mul(albedo * (1.0f - metallic), irradiance(n)) * (1.0f - fres * specWeight * 0.5f);
-                const Vec3 spec = mul(reflected(r, n, rough), fr) * specWeight;
+                const f32 specWeight = surfaceMetallic + (1.0f - surfaceMetallic) * specular;
+                const Vec3 diffuse = mul(albedo * (1.0f - surfaceMetallic), irradiance(normal)) * (1.0f - fres * specWeight * 0.5f);
+                const Vec3 spec = mul(reflected(r, normal, surfaceRoughness, brushAxis, finish.anisotropy), fr) * specWeight;
                 const Vec3 hdr = diffuse + spec + m.emissive;
                 c = Vec3{aces(hdr.x), aces(hdr.y), aces(hdr.z)};
             }
@@ -276,6 +367,7 @@ MaterialBall material_ball_of(const SceneAsset& asset, const Material& m) noexce
     b.baseColor = m.baseColor;
     b.metallic = m.metallic;
     b.roughness = m.roughness;
+    b.authoredBaseColorTexture = m.authoredBaseColorTexture;
     b.specular = m.specular;
     b.emissive = m.emissive * std::max(0.0f, m.emissiveStrength);
     b.alphaMode = m.alphaMode;

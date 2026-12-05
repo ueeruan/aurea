@@ -183,7 +183,7 @@ u32 EffectBuildContext::fullscreen_pass(const char* name, PassStage stage, FGTex
 
 u32 EffectBuildContext::fullscreen_pass(const char* name, PassStage stage, FGTexture target, ShaderId fragment,
                                         const PassTexture* textures, u32 textureCount,
-                                        const void* uniforms, u32 uniformBytes, LoadOp load) noexcept {
+                                        const void* uniforms, u32 uniformBytes, LoadOp load, BufferHandle storage) noexcept {
     if (textureCount > binding::kTextureSlots || (textureCount && !textures)) {
         resources_.effect_failure(Status{Errc::InvalidArgument, "effect texture bindings are invalid"});
         return kInvalidIndex;
@@ -220,8 +220,9 @@ u32 EffectBuildContext::fullscreen_pass(const char* name, PassStage stage, FGTex
         u32 uniformBytes;
     } cap{*pipe, binds, textureCount, u, uniformBytes};
     const u32 pass = graph_.add_raster_pass(name, stage, target, load, Vec4{0, 0, 0, 0},
-        [cap](PassContext& pc) {
+        [cap, storage](PassContext& pc) {
             pc.cmds.bind_pipeline(cap.pipeline);
+            if (storage.valid()) pc.cmds.bind_storage_buffer(storage);
             for (u32 i = 0; i < cap.count; ++i) {
                 const Bind& b = cap.binds[i];
                 const TextureHandle tex = b.graph.valid() ? pc.texture(b.graph) : TextureHandle{b.raw};
@@ -416,7 +417,7 @@ void EffectGraph::plan_f(const Layer& layer, const EffectRegistry& registry, f64
     const Layer* parent = composition && firstEffect == 0 ? composition->layer(layer.parent) : nullptr;
     u32 parentSources = 0;
     for (u32 depth = 0; parent && parent != &layer && depth < 16; ++depth) {
-        if (parent->kind == LayerKind::Null && parent->contains_time(global))
+        if (parent->kind == LayerKind::Null && !parent->adjustment && parent->contains_time(global))
             for (const auto& effect : parent->effects)
                 if (effect.type == effect_type_id(effect_keys::kMotionTile))
                     sources.push_back({parent, &effect, globalTime - parent->start.value + parent->offset.value,
@@ -515,6 +516,7 @@ void EffectGraph::plan_f(const Layer& layer, const EffectRegistry& registry, f64
         e.framesPerSecond = std::isfinite(framesPerSecond) && framesPerSecond > 0 ? framesPerSecond : 30.0;
         e.texelScale = texelScale;
         e.layer = &layer;
+        e.parameterLayer = source.owner;
         e.clipProgress = static_cast<f32>(std::clamp(
             (globalTime - static_cast<f64>(layer.start.value)) /
             static_cast<f64>(std::max<i64>(1, layer.duration().value - 1)), 0.0, 1.0));
@@ -683,6 +685,7 @@ void EffectGraph::plan_f(const Layer& layer, const EffectRegistry& registry, f64
         e.instance = nullptr;
         e.resources = nullptr;
         e.layer = nullptr;
+        e.parameterLayer = nullptr;
     }
 }
 
@@ -815,7 +818,19 @@ Status EffectGraph::build(const EffectPlan& plan, EffectBuildContext& ctx,
         // Os vizinhos só vão para a imagem do instante; no passado e nos
         // próprios vizinhos o efeito monta só o espacial.
         const bool wantsNeighbors = !past && nbLive > 0 && e.effect->wants_neighbors();
-        if (wantsNeighbors) ctx.set_neighbors(std::span<const EffectBuildContext::NeighborImage>(nb, nbLive));
+        EffectBuildContext::NeighborImage selected[kMaxTemporalNeighbors];
+        if (wantsNeighbors) {
+            i32 offsets[kMaxTemporalNeighbors]{};
+            const u32 wanted = std::min(e.effect->temporal_neighbors(e, offsets), kMaxTemporalNeighbors);
+            u32 count = 0;
+            for (u32 k = 0; k < wanted; ++k) {
+                const auto found = std::find_if(nb, nb + nbLive, [&](const auto& sample) {
+                    return sample.offset == offsets[k];
+                });
+                if (found != nb + nbLive) selected[count++] = *found;
+            }
+            ctx.set_neighbors(std::span<const EffectBuildContext::NeighborImage>(selected, count));
+        }
         LayerImage next;
         const Status s = e.effect->build(ctx, e, img, st.margin, next);
         if (wants) ctx.set_history(LayerImage{});

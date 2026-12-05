@@ -117,6 +117,8 @@ internal fun EditModeEditor(store: EditorStore, ui: EditorUi, stage: @Composable
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(EditColors.Canvas)) {
         val total = maxHeight
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val compactTimelineHeight = 104.dp
         val texting = store.textEditLayer != null && !ui.fullscreen
         val wide = EditorLayout.editIsWide(maxWidth.value, total.value) && !ui.fullscreen && (!texting || floatingText)
         val panel = if (floatingCurve) ui.curveReturnPanel?.takeIf { wide && it == EditorPanel.TextLayout } else ui.panel
@@ -151,7 +153,7 @@ internal fun EditModeEditor(store: EditorStore, ui: EditorUi, stage: @Composable
                         KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().weight(1f), compact = panel != null && !floatingCurve,
                             onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText) }
                         if (panel != null) {
-                            Box(Modifier.fillMaxWidth().height((total * .58f).coerceAtMost(320.dp)).testTag("edit.inspector")) { inspector() }
+                            Box(Modifier.fillMaxWidth().height((total * .64f).coerceAtMost(420.dp)).testTag("edit.inspector")) { inspector() }
                         } else EditDock(level, actions.itemsFor(level, selected)) {
                             if (level in ClipLevels) store.clearSelection()
                             level = EditDockLevel.Root
@@ -172,9 +174,10 @@ internal fun EditModeEditor(store: EditorStore, ui: EditorUi, stage: @Composable
             EditPlayBar(store, ui)
             if (!ui.fullscreen) {
                 if (panel != null) {
-                    val panelH = (total * .36f).coerceIn(160.dp, 330.dp)
-                    KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().height(96.dp), compact = true, onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText) }
-                    Box(Modifier.fillMaxWidth().height(panelH).background(AureaColors.EditorPanel)) {
+                    val reserved = 52.dp + EditorLayout.editTransportHeight(fontScale).dp + compactTimelineHeight + 84.dp
+                    val panelH = (total * .44f).coerceIn(176.dp, 400.dp).coerceAtMost((total - reserved).coerceAtLeast(0.dp))
+                    KeepLtr { EditTimeline(store, Modifier.fillMaxWidth().height(compactTimelineHeight), compact = true, onAddMedia = actions.addMedia, onTransition = { a, b -> cut = a to b }, onAddAudio = actions.addAudio, onAddText = actions.addText) }
+                    Box(Modifier.fillMaxWidth().height(panelH).background(AureaColors.EditorPanel).testTag("edit.inspector")) {
                         inspector()
                     }
                 } else {
@@ -400,13 +403,7 @@ private fun EditPlayBar(store: EditorStore, ui: EditorUi) {
         KeepLtr {
             Box(Modifier.align(Alignment.CenterStart).testTag("edit.clock").clip(RoundedCornerShape(8.dp))
                 .background(AureaColors.EditorRowPill).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                if (fontScale > 1.25f) Column {
-                    Text(editClock(store.playhead, fps), style = AureaType.of(11f, FontWeight.W500, color = AureaColors.Text))
-                    Text("/ ${editClock(store.project.durationFrames, fps)}", style = AureaType.of(9f, color = AureaColors.Muted))
-                } else Text(
-                    "${editClock(store.playhead, fps)} / ${editClock(store.project.durationFrames, fps)}",
-                    style = AureaType.of(11f, FontWeight.W500, color = AureaColors.Text),
-                )
+                EditPlayClock(store, fps, fontScale)
             }
         }
         Box(
@@ -423,6 +420,23 @@ private fun EditPlayBar(store: EditorStore, ui: EditorUi) {
             }
         }
     }
+}
+
+/**
+ * 1.1.4: o relógio "mm:ss" isolado — o playhead lido no corpo da barra recompunha
+ * a barra inteira a cada quadro tocando; o texto só muda uma vez por segundo.
+ */
+@Composable
+private fun EditPlayClock(store: EditorStore, fps: Float, fontScale: Float) {
+    val now by remember(store, fps) { derivedStateOf { editClock(store.playhead, fps) } }
+    val total = editClock(store.project.durationFrames, fps)
+    if (fontScale > 1.25f) Column {
+        Text(now, style = AureaType.of(11f, FontWeight.W500, color = AureaColors.Text))
+        Text("/ $total", style = AureaType.of(9f, color = AureaColors.Muted))
+    } else Text(
+        "$now / $total",
+        style = AureaType.of(11f, FontWeight.W500, color = AureaColors.Text),
+    )
 }
 
 @Composable
@@ -457,7 +471,7 @@ private fun EditDock(level: EditDockLevel, items: List<EditDockItem>, onBack: ()
     ) {
         if (level != EditDockLevel.Root) {
             Box(
-                Modifier.padding(start = 10.dp).width(32.dp).height(58.dp)
+                Modifier.padding(start = 4.dp).width(44.dp).height(58.dp)
                     .testTag("edit.dock.back")
                     .semantics { contentDescription = back; role = Role.Button }
                     .tocavel(shrink = 0.92f, onClick = onBack),
@@ -479,7 +493,7 @@ private fun EditDock(level: EditDockLevel, items: List<EditDockItem>, onBack: ()
 private fun EditDockButton(item: EditDockItem) {
     val label = stringResource(item.label)
     Column(
-        Modifier.widthIn(min = 62.dp).fillMaxHeight().testTag("edit.dock." + item.id)
+        Modifier.widthIn(min = 68.dp, max = 148.dp).fillMaxHeight().testTag("edit.dock." + item.id)
             .semantics(mergeDescendants = true) { contentDescription = label; role = Role.Button }
             .tocavel(shrink = 0.92f, haptic = true, onClick = item.action)
             .padding(horizontal = 6.dp),
@@ -488,7 +502,7 @@ private fun EditDockButton(item: EditDockItem) {
     ) {
         EditToolIcon(item.icon, AureaColors.Text, 24.dp)
         Spacer(Modifier.height(6.dp))
-        Text(label, style = AureaType.of(12f, FontWeight.W500, color = AureaColors.Text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(label, style = AureaType.of(12f, FontWeight.W500, color = AureaColors.Text), maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center)
     }
 }

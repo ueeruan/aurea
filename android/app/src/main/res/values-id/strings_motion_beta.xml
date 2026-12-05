@@ -24,6 +24,13 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.1.1 (2237)\n• AAC 256 kbps dan audio ekspor yang lebih akurat saat kecepatan diubah.\n• Pratinjau Time Remap lebih stabil saat interpolasi.\n• Pemulihan memori ekspor dan penyesuaian kompatibilitas Mac dan iOS 16.</string>
+    <string name="motion_release_body">Aurea 1.1.3 (2239)
+• Kategori saya: kumpulkan efek dan plugin favorit dalam kategori sendiri dan atur ulang pintasannya.
+• Tekstur PBR pada bentuk 3D: warna dasar, normal, kekasaran, metalik, oklusi, dan tinggi, dengan campuran dua tekstur memakai masker lukis atau noise.
+• Kamera 3D bisa dikunci ke objek atau null 3D di komposisi.
+• Aurea kini tersedia dalam bahasa Mandarin Sederhana dan Hindi.
+• Ekspor lebih stabil dengan percobaan ulang otomatis saat encoder gagal.
+• Laporan teknis ekspor terakhir di Pengaturan, siap dikirim ke dukungan.
+• Timeline lebih ringan pada proyek dengan banyak layer.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

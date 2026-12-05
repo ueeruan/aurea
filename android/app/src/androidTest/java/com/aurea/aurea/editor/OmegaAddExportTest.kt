@@ -89,7 +89,7 @@ class OmegaAddExportTest {
                 store.layers.any { it.id == incoming && it.startFrame == 24 }
         }
 
-        compose.onNodeWithTag("addBar.Element").performClick()
+        compose.onNodeWithTag("addBar.Element").performScrollTo().performClick()
         compose.onNodeWithTag("add.element.transitions").performScrollTo().performClick()
         val library = compose.onNodeWithTag("transition.library").assertIsDisplayed()
         val bounds = library.getUnclippedBoundsInRoot()
@@ -265,34 +265,28 @@ class OmegaAddExportTest {
         compose.runOnIdle { store.clearSelection() }
 
         // Tocar no botão aceso fecha; trocar de botão troca o conteúdo.
-        compose.onNodeWithTag("addBar.Element").performClick()
+        compose.onNodeWithTag("addBar.Element").performScrollTo().performClick()
         compose.onNodeWithTag("add.element.camera").assertIsDisplayed()
         compose.onNodeWithTag("add.element.emptyGroup").assertIsDisplayed()
         capture("element")
-        // 0.3.3 barra: o Vetor abre pelo Elemento; a vaga do Elemento continua acesa
-        // (com o nome do Vetor) e tocar nela fecha.
-        compose.onNodeWithTag("add.element.vector").performScrollTo().performClick()
+        compose.onNodeWithTag("add.objects.grid").performScrollToNode(hasTestTag("add.element.vector"))
+        compose.onNodeWithTag("add.element.vector").performClick()
         compose.onNodeWithTag("add.vector.points").assertIsDisplayed()
-        compose.onNodeWithTag("addBar.Element").performClick()
+        compose.onNodeWithTag("addBar.Vector").performScrollTo().assertIsSelected().performClick()
         compose.waitUntil(3000) { compose.onAllNodesWithTag("add.panel").fetchSemanticsNodes().isEmpty() }
 
         // Grupo vazio: uma camada de grupo (kind 7 = composição) no cabeçote.
-        compose.onNodeWithTag("addBar.Element").performClick()
+        compose.onNodeWithTag("addBar.Element").performScrollTo().performClick()
         compose.onNodeWithTag("add.element.emptyGroup").performClick()
         compose.waitUntil(5000) { store.layers.size == 2 }
         compose.runOnIdle { store.clearSelection() }
 
         // Áudio: a faixa com "Ver tudo" e "Gravar voz"; presets: a faixa de modelos.
-        compose.onNodeWithTag("addBar.Audio").performClick()
+        compose.onNodeWithTag("addBar.Audio").performScrollTo().performClick()
         compose.onNodeWithTag("add.audio.viewAll").assertIsDisplayed()
         compose.onNodeWithTag("add.voice").assertIsDisplayed()
         capture("audio")
-        // 0.3.3 barra: os Presets vêm pela grade do "+" (que fecha o conteúdo aberto).
-        compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid").assertIsDisplayed()
-        compose.onAllNodesWithTag("add.panel").fetchSemanticsNodes().let { assertTrue("the grid closes the open content", it.isEmpty()) }
-        compose.onNodeWithTag("addBar.grid.TextPresets").performClick()
-        compose.waitUntil(3000) { compose.onAllNodesWithTag("addBar.grid").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("addBar.TextPresets").performScrollTo().performClick()
         compose.onNodeWithTag("add.presets.viewAll").assertIsDisplayed()
         compose.onNodeWithTag("add.presets.discover").assertIsDisplayed()
         capture("presets")
@@ -300,48 +294,34 @@ class OmegaAddExportTest {
         compose.waitUntil(3000) { compose.onAllNodesWithTag("add.panel").fetchSemanticsNodes().isEmpty() }
 
         // Desenho age na hora: nenhum painel abre.
-        compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid.Draw").performClick()
+        compose.onNodeWithTag("addBar.Draw").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(0, compose.onAllNodesWithTag("add.panel").fetchSemanticsNodes().size)
     }
 
-    /** A barra e o "+" oferecem conjuntos distintos de categorias. */
-    @Test fun addBarPillAndPlusGridOpenEachDestination() {
-        launch("AUREA · 0.3.3 barra")
-        for (tab in listOf("Shape", "Media", "Audio", "Text", "Element")) compose.onNodeWithTag("addBar.$tab").assertIsDisplayed()
-        for (tab in listOf("TextPresets", "Model3D", "Draw", "Vector")) {
-            assertEquals("$tab is only in the grid", 0, compose.onAllNodesWithTag("addBar.$tab").fetchSemanticsNodes().size)
+    @Test fun scrollableAddBarOpensDirectCategories() {
+        launch("AUREA: barra de categorias")
+        compose.onNodeWithTag("addBar.scroll").assertIsDisplayed()
+        compose.onNodeWithTag("addBar.more").assertDoesNotExist()
+        val tabs = listOf("Shape", "Media", "Audio", "Text", "Element", "Captions", "TextPresets", "Model3D", "Draw", "Vector")
+        for (tab in tabs) {
+            compose.onNodeWithTag("addBar.$tab").performScrollTo().assertIsDisplayed()
         }
-        // Categoria escolhida: a pílula acesa mostra o conteúdo dela acima da barra.
-        compose.onNodeWithTag("addBar.Media").performClick()
-        compose.onNodeWithTag("add.panel").assertIsDisplayed()
-        capture("bar-media")
-        // O "+" fecha o conteúdo e abre a grade; o "X" fecha.
-        compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid").assertIsDisplayed()
-        for (tab in listOf("TextPresets", "Model3D", "Draw", "Vector")) {
-            compose.onNodeWithTag("addBar.grid.$tab").assertIsDisplayed()
+        for ((tab, content) in listOf(
+            "Audio" to "add.audio.strip",
+            "Element" to "add.element.camera",
+            "TextPresets" to "add.presets.viewAll",
+            "Model3D" to "add.model3d.shapes",
+            "Vector" to "add.vector.rect",
+        )) {
+            val button = compose.onNodeWithTag("addBar.$tab").performScrollTo()
+            button.performClick().assertIsSelected()
+            compose.onNodeWithTag(content).assertIsDisplayed()
+            if (tab == "Model3D") capture("bar-model3d")
+            button.performClick()
+            compose.onNodeWithTag("add.panel").assertDoesNotExist()
         }
-        for (tab in listOf("Shape", "Media", "Audio", "Text", "Element")) {
-            compose.onNodeWithTag("addBar.grid.$tab").assertDoesNotExist()
-        }
-        compose.onNodeWithTag("addBar.close").assertIsDisplayed()
-        capture("bar-grid")
-        compose.onNodeWithTag("addBar.close").performClick()
-        compose.waitUntil(3000) { compose.onAllNodesWithTag("addBar.grid").fetchSemanticsNodes().isEmpty() }
-        // 3D pela grade: abre a grade de objetos 3D.
-        compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid.Model3D").performClick()
-        compose.onNodeWithTag("add.model3d.shapes").assertIsDisplayed()
-        compose.onNodeWithTag("add.close").performClick()
-        compose.waitUntil(3000) { compose.onAllNodesWithTag("add.panel").fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithTag("addBar.more").performClick()
-        compose.onNodeWithTag("addBar.grid.Vector").performClick()
-        compose.onNodeWithTag("add.vector.rect").assertIsDisplayed()
-        compose.onNodeWithTag("add.close").performClick()
-        compose.waitUntil(3000) { compose.onAllNodesWithTag("add.panel").fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithTag("addBar.Shape").performClick()
+        compose.onNodeWithTag("addBar.Shape").performScrollTo().performClick()
         compose.onNodeWithTag("add.shape.0").performClick()
         compose.waitUntil(5000) { store.layers.size == 1 }
     }

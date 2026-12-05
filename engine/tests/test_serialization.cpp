@@ -9,6 +9,7 @@
 #include "aurea/Engine.hpp"
 #include "aurea/project/Project.hpp"
 #include "aurea/command/CommandQueue.hpp"
+#include "aurea/animation/Curve.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -685,6 +686,46 @@ AUREA_TEST(Serialization, KeyframesSurviveRoundTrip) {
     AUREA_CHECK_EQ(static_cast<u32>(t->keys[1].easePower), 3u);
     AUREA_CHECK_EQ(static_cast<u32>(t->keys[0].easePower), 1u);
     AUREA_CHECK_EQ(t->sample(FrameIndex{45}), opacity.sample(FrameIndex{45}));
+
+    std::remove(path.c_str());
+}
+
+// Curva LIVRE (Interpolation::FreeCurve): os pontos vão na seção FreeEase (20),
+// sem mexer na versão da Timeline; o keyframe guarda a bézier aproximada.
+AUREA_TEST(Serialization, FreeEaseCurveSurvivesRoundTrip) {
+    const std::string path = temp_path("free_ease");
+    std::remove(path.c_str());
+
+    Project original = make_project();
+    Composition* c = original.timeline().composition(original.timeline().root());
+    const LayerId id = c->add_layer(LayerKind::Video, "Livre");
+    Track& opacity = c->layer(id)->tracks.get_or_create(TrackProperty::Opacity);
+    opacity.set(FrameIndex{0}, 0.0f);
+    opacity.set(FrameIndex{40}, 1.0f);
+    opacity.set(FrameIndex{80}, 0.5f);
+    std::vector<FreeEasePoint> points;
+    free_ease_from_curve(Interpolation::Elastic, 3.0f / 8.0f, 0.25f, 1.0f, kEaseParamMarker, 1, points);
+    opacity.put_free_ease(FrameIndex{0}, points);
+    opacity.set_interpolation(FrameIndex{0}, Interpolation::FreeCurve, 0.0f, 0.0f, 0.0f, 0.0f);
+
+    std::string error;
+    AUREA_CHECK(ProjectSerializer::save(original, path, SaveOptions{}, &error).ok());
+    Project loaded;
+    AUREA_CHECK(ProjectSerializer::load(loaded, path, LoadOptions{}, nullptr, &error).ok());
+    const Composition* lc = loaded.timeline().composition(loaded.timeline().root());
+    const Layer* ll = lc->layer(lc->order().at(0));
+    AUREA_CHECK(ll != nullptr);
+    if (!ll) return;
+    const Track* t = ll->tracks.find(TrackProperty::Opacity);
+    AUREA_CHECK(t != nullptr);
+    if (!t) return;
+    AUREA_CHECK_EQ(t->keys[0].interp, Interpolation::FreeCurve);
+    AUREA_CHECK_EQ(t->keys[1].interp, Interpolation::Linear);
+    const std::vector<FreeEasePoint>* back = t->free_ease(FrameIndex{0});
+    AUREA_CHECK(back != nullptr);
+    AUREA_CHECK(t->free_ease(FrameIndex{40}) == nullptr);
+    if (back) AUREA_CHECK_EQ(back->size(), points.size());
+    for (int f = 0; f <= 80; ++f) AUREA_CHECK_EQ(t->sample(FrameIndex{f}), opacity.sample(FrameIndex{f}));
 
     std::remove(path.c_str());
 }
@@ -1877,6 +1918,75 @@ AUREA_TEST(Serialization, ObjectMaterialOverridesAndAnimationSurviveIndependentl
         AUREA_CHECK_NEAR(restored->model.materials[0].metallic,0.8f,1e-7);
     }
     std::remove(path.c_str());
+}
+
+AUREA_TEST(Serialization, MaterialFinishProfilesRoundTripAndLegacyDefaultsToZero) {
+    Project original = make_project();
+    auto* comp = original.timeline().composition(original.timeline().root());
+    Layer* object = comp->layer(comp->add_layer(LayerKind::Model3D, "Styled object"));
+    MaterialOverride finishOnly;
+    finishOnly.materialIndex = 0;
+    MaterialOverride finishAndFactors;
+    finishAndFactors.materialIndex = 2;
+    finishAndFactors.mask = 1u << 5;
+    finishAndFactors.roughness = 0.42f;
+    object->model.materials = {finishOnly, finishAndFactors};
+
+    constexpr u32 unknownProfile = 0x01020304u;
+    for (const bool useProfiles : {false, true}) {
+        object->model.materials[0].finishProfile = useProfiles ? 4u : 0u;
+        object->model.materials[1].finishProfile = useProfiles ? unknownProfile : 0u;
+        std::vector<u8> bytes;
+        AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+        Project restored;
+        LoadReport report;
+        AUREA_CHECK(ProjectSerializer::load_bytes(restored, bytes.data(), bytes.size(), LoadOptions{}, &report).ok());
+        AUREA_CHECK(report.clean());
+        if (useProfiles) AUREA_CHECK(report.timelineVersion > kTimelineSectionVersion);
+        else AUREA_CHECK_EQ(report.timelineVersion, kTimelineSectionVersion);
+        const auto* restoredComp = restored.timeline().composition(restored.timeline().root());
+        AUREA_CHECK(restoredComp && restoredComp->order().size() == 1);
+        if (!restoredComp || restoredComp->order().size() != 1) return;
+        const Layer* restoredObject = restoredComp->layer(restoredComp->order().at(0));
+        AUREA_CHECK(restoredObject && restoredObject->model.materials.size() == 2);
+        if (!restoredObject || restoredObject->model.materials.size() != 2) return;
+        const auto& materials = restoredObject->model.materials;
+        AUREA_CHECK_EQ(materials[0].finishProfile, object->model.materials[0].finishProfile);
+        AUREA_CHECK_EQ(materials[1].finishProfile, object->model.materials[1].finishProfile);
+        AUREA_CHECK_EQ(materials[0].mask, 0u);
+        AUREA_CHECK_EQ(materials[1].materialIndex, 2u);
+        AUREA_CHECK_EQ(materials[1].mask, finishAndFactors.mask);
+        AUREA_CHECK_NEAR(materials[1].roughness, finishAndFactors.roughness, 1e-7);
+    }
+}
+
+AUREA_TEST(Serialization, SceneVfxSettingsRoundTripPerComposition) {
+    Project original = make_project();
+    auto& timeline = original.timeline();
+    auto* comp = timeline.composition(timeline.root());
+    comp->add_layer(LayerKind::Model3D, "Object");
+    for (const bool useVfx : {false, true}) {
+        auto& settings = comp->post_process();
+        settings.contactShadowStrength = useVfx ? 1.48f : 1.0f;
+        settings.fogHeightEnabled = useVfx;
+        settings.fogHeightMeters = useVfx ? 1.7f : 3.0f;
+        settings.fogBaseHeightMeters = useVfx ? -2.4f : 0.0f;
+        std::vector<u8> bytes;
+        AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+        Project restored;
+        LoadReport report;
+        AUREA_CHECK(ProjectSerializer::load_bytes(restored, bytes.data(), bytes.size(), LoadOptions{}, &report).ok());
+        AUREA_CHECK(report.clean());
+        AUREA_CHECK_EQ(report.timelineVersion > kTimelineSectionVersion, useVfx);
+        const auto* saved = restored.timeline().composition(restored.timeline().root());
+        AUREA_CHECK(saved && saved->order().size() == 1);
+        if (!saved) return;
+        const auto& actual = saved->post_process();
+        AUREA_CHECK_EQ(actual.contactShadowStrength, settings.contactShadowStrength);
+        AUREA_CHECK_EQ(actual.fogHeightEnabled, settings.fogHeightEnabled);
+        AUREA_CHECK_EQ(actual.fogHeightMeters, settings.fogHeightMeters);
+        AUREA_CHECK_EQ(actual.fogBaseHeightMeters, settings.fogBaseHeightMeters);
+    }
 }
 
 AUREA_TEST(Serialization, InvalidMaterialOverridesAreRepairedOnLoad) {

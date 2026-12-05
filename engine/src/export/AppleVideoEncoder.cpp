@@ -12,10 +12,9 @@
 //  codifica no hardware. O FFmpeg só multiplexa os pacotes (como no Android).
 //
 //  Posse do buffer: o motor reusa o slot (e o CVPixelBuffer) assim que
-//  write_video volta. Por isso cada send() termina com
-//  VTCompressionSessionCompleteFrames até o PTS do quadro: quando ele volta, o
-//  VideoToolbox já devolveu o buffer e o pacote está na fila. O render dos
-//  quadros seguintes continua em paralelo nos outros slots.
+//  write_video volta. Cada send() só devolve sucesso após o callback de
+//  compressão. Encoders que aceitam atraso zero entregam o pacote sem um flush
+//  por quadro. O render dos próximos quadros continua nos outros slots.
 //
 //  Sem B-quadros (AllowFrameReordering = false): o sink exige um pacote por
 //  quadro, na ordem. Perfil de qualidade (H.264 High / HEVC Main, nível
@@ -80,12 +79,13 @@ bool parameter_sets(CMFormatDescriptionRef format, bool hevc, std::vector<u8>& o
     return true;
 }
 
-void set_number(VTCompressionSessionRef session, CFStringRef key, i64 value, const char* what) {
+bool set_number(VTCompressionSessionRef session, CFStringRef key, i64 value, const char* what) {
     CFNumberRef number = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt64Type, &value);
-    if (!number) return;
+    if (!number) return false;
     const OSStatus status = VTSessionSetProperty(session, key, number);
     CFRelease(number);
     if (status != noErr) AUREA_LOG_WARN("export: VideoToolbox recusou %s (%d)", what, static_cast<int>(status));
+    return status == noErr;
 }
 
 void set_double(VTCompressionSessionRef session, CFStringRef key, f64 value, const char* what) {
@@ -94,6 +94,12 @@ void set_double(VTCompressionSessionRef session, CFStringRef key, f64 value, con
     const OSStatus status = VTSessionSetProperty(session, key, number);
     CFRelease(number);
     if (status != noErr) AUREA_LOG_WARN("export: VideoToolbox recusou %s (%d)", what, static_cast<int>(status));
+}
+
+Errc compression_error(OSStatus status, Errc fallback) {
+    if (status == kVTAllocationFailedErr) return Errc::OutOfMemory;
+    if (status == kVTVideoEncoderNotAvailableNowErr) return Errc::EncoderUnavailable;
+    return fallback;
 }
 
 } // namespace
@@ -106,6 +112,7 @@ struct Encoder::Impl {
     std::vector<u8> config;
     Status failure = OkStatus;
     bool hevc = false, profileUsed = false, cbr = false;
+    bool zeroFrameDelay = false, packetReady = false;
     bool eosSent = false, eosDone = false;
     bool useDirectBuffer = false;
     u32 width = 0, height = 0;
@@ -124,7 +131,8 @@ struct Encoder::Impl {
         std::lock_guard<std::mutex> lock(self->mutex);
         if (status != noErr) {
             if (self->failure.ok()) {
-                self->failure = Status{Errc::EncodeFailed, "VideoToolbox falhou ao codificar o quadro"};
+                self->failure = Status{compression_error(status, Errc::EncodeFailed),
+                                       "VideoToolbox falhou ao codificar o quadro"};
                 AUREA_LOG_WARN("export: VideoToolbox falhou ao codificar (%d)", static_cast<int>(status));
             }
             self->ready.notify_all();
@@ -204,6 +212,7 @@ struct Encoder::Impl {
             packet.ptsUs = CMTIME_IS_VALID(pts) ? CMTimeConvertScale(pts, 1'000'000, kCMTimeRoundingMethod_RoundHalfAwayFromZero).value
                                                 : 0;
             self->packets.push_back(std::move(packet));
+            self->packetReady = true;
         } catch (...) {
             self->failure = {Errc::OutOfMemory, "pacote do VideoToolbox"};
         }
@@ -251,7 +260,8 @@ Status Encoder::open(const Request& r, const CodecInfo& codec) noexcept {
     if (status != noErr || !session) {
         AUREA_LOG_WARN("export: VTCompressionSessionCreate recusou %ux%u %s (%d)", r.width, r.height,
                        r.hevc ? "HEVC" : "H.264", static_cast<int>(status));
-        return Status{Errc::EncoderUnavailable, "VideoToolbox nao criou a sessao de compressao"};
+        return Status{compression_error(status, Errc::EncoderUnavailable),
+                      "VideoToolbox nao criou a sessao de compressao"};
     }
     d.session = session;
     // Trabalho offline: sem tempo real, sem reordenar, um quadro por vez.
@@ -260,7 +270,7 @@ Status Encoder::open(const Request& r, const CodecInfo& codec) noexcept {
         close();
         return Status{Errc::EncoderUnavailable, "VideoToolbox sem desligar a reordenacao de quadros"};
     }
-    set_number(session, kVTCompressionPropertyKey_MaxFrameDelayCount, 0, "MaxFrameDelayCount");
+    d.zeroFrameDelay = set_number(session, kVTCompressionPropertyKey_MaxFrameDelayCount, 0, "MaxFrameDelayCount");
     // Perfil de qualidade (recusado = o padrão do encoder, sem falhar).
     if (r.qualityProfile && !r.baseline) {
         const CFStringRef level = r.hevc ? kVTProfileLevel_HEVC_Main_AutoLevel : kVTProfileLevel_H264_High_AutoLevel;
@@ -304,7 +314,8 @@ Status Encoder::open(const Request& r, const CodecInfo& codec) noexcept {
     if (status != noErr) {
         AUREA_LOG_WARN("export: VideoToolbox nao preparou a sessao (%d)", static_cast<int>(status));
         close();
-        return Status{Errc::EncoderUnavailable, "VideoToolbox nao preparou a sessao de compressao"};
+        return Status{compression_error(status, Errc::EncoderUnavailable),
+                      "VideoToolbox nao preparou a sessao de compressao"};
     }
     std::snprintf(d.description, sizeof(d.description), "videotoolbox-%s:%s%s%s", r.direct ? "direct" : "nv12", r.hevc ? "hevc" : "avc",
                   d.profileUsed ? (r.hevc ? ":main" : ":high") : "", d.cbr ? ":cbr" : "");
@@ -314,12 +325,12 @@ Status Encoder::open(const Request& r, const CodecInfo& codec) noexcept {
 }
 
 Status Encoder::send(const u8* y, u32 yStride, const u8* uv, u32 uvStride, i64 ptsUs, u64 timeoutNs) noexcept {
-    (void)timeoutNs;
     if (!impl_ || !impl_->session) return Status{Errc::InvalidState, "VideoToolbox fechado"};
     Impl& d = *impl_;
     {
         std::lock_guard<std::mutex> lock(d.mutex);
         if (!d.failure.ok()) return d.failure;
+        d.packetReady = false;
     }
     auto* buffer = static_cast<CVPixelBufferRef>(d.direct);
     d.direct = nullptr;
@@ -329,8 +340,13 @@ Status Encoder::send(const u8* y, u32 yStride, const u8* uv, u32 uvStride, i64 p
         if (!y || !uv || yStride < d.width || uvStride < d.width) return Errc::InvalidArgument;
         CVPixelBufferPoolRef pool = VTCompressionSessionGetPixelBufferPool(d.session);
         if (!pool) return {Errc::EncoderUnavailable, "VideoToolbox sem pool NV12"};
-        if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer) != kCVReturnSuccess)
-            return {Errc::OutOfMemory, "pool de quadros NV12 do VideoToolbox"};
+        const CVReturn allocated = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer);
+        if (allocated != kCVReturnSuccess || !buffer) {
+            if (buffer) CVPixelBufferRelease(buffer);
+            AUREA_LOG_WARN("export: pool NV12 do VideoToolbox recusou o buffer (%d)", static_cast<int>(allocated));
+            const Errc code = allocated == kCVReturnAllocationFailed ? Errc::OutOfMemory : Errc::EncoderUnavailable;
+            return {code, "pool de quadros NV12 do VideoToolbox"};
+        }
         if (CVPixelBufferLockBaseAddress(buffer, 0) != kCVReturnSuccess) {
             CVPixelBufferRelease(buffer);
             return {Errc::EncodeFailed, "VideoToolbox nao mapeou o quadro NV12"};
@@ -355,22 +371,45 @@ Status Encoder::send(const u8* y, u32 yStride, const u8* uv, u32 uvStride, i64 p
     const CMTime pts = CMTimeMake(ptsUs, 1'000'000);
     const CMTime duration = CMTimeMake(std::max<i64>(1, std::llround(1e6 / d.fps)), 1'000'000);
     VTEncodeInfoFlags info = 0;
+    const u64 started = monotonic_ns();
     OSStatus status = VTCompressionSessionEncodeFrame(d.session, buffer, pts, duration, nullptr, nullptr, &info);
     if (!d.useDirectBuffer) CVPixelBufferRelease(buffer);
     d.beat();
     if (status != noErr) {
         AUREA_LOG_WARN("export: VTCompressionSessionEncodeFrame falhou (%d)", static_cast<int>(status));
-        return Status{Errc::EncodeFailed, "VideoToolbox recusou o quadro"};
+        return Status{compression_error(status, Errc::EncodeFailed), "VideoToolbox recusou o quadro"};
     }
-    // O motor reusa este CVPixelBuffer no próximo quadro do slot: só volta
-    // quando o VideoToolbox terminou com ele (o pacote já está na fila).
+    std::unique_lock<std::mutex> lock(d.mutex);
+    if ((info & kVTEncodeInfo_FrameDropped) && d.failure.ok())
+        d.failure = {Errc::EncodeFailed, "VideoToolbox descartou o quadro"};
+    if (!d.failure.ok() || d.packetReady) return d.failure;
+    if (d.zeroFrameDelay) {
+        // O callback libera o slot para reutilização. O prazo limita só sua
+        // espera, depois que a chamada do VideoToolbox retorna.
+        const auto completed = [&] { return d.packetReady || !d.failure.ok(); };
+        while (!completed()) {
+            const u64 elapsed = monotonic_ns() - started;
+            if (elapsed >= timeoutNs) {
+                d.failure = {Errc::Timeout, "VideoToolbox nao entregou o pacote dentro do prazo"};
+                break;
+            }
+            d.ready.wait_for(lock, std::chrono::nanoseconds(std::min<u64>(timeoutNs - elapsed, 1'000'000'000)),
+                             completed);
+        }
+        return d.failure;
+    }
+
+    // Um encoder que recusou atraso zero pode reter o quadro até um flush.
+    lock.unlock();
     status = VTCompressionSessionCompleteFrames(d.session, pts);
     d.beat();
-    if (status != noErr) {
+    lock.lock();
+    if (status != noErr && d.failure.ok()) {
         AUREA_LOG_WARN("export: VTCompressionSessionCompleteFrames falhou (%d)", static_cast<int>(status));
-        return Status{Errc::EncodeFailed, "VideoToolbox nao concluiu o quadro"};
+        d.failure = {compression_error(status, Errc::EncodeFailed), "VideoToolbox nao concluiu o quadro"};
+    } else if (!d.packetReady && d.failure.ok()) {
+        d.failure = {Errc::EncodeFailed, "VideoToolbox nao entregou o quadro codificado"};
     }
-    std::lock_guard<std::mutex> lock(d.mutex);
     return d.failure;
 }
 
@@ -382,7 +421,8 @@ Status Encoder::end_of_stream() noexcept {
     std::lock_guard<std::mutex> lock(d.mutex);
     d.eosSent = true;
     d.ready.notify_all();
-    if (status != noErr) return Status{Errc::EncodeFailed, "VideoToolbox nao concluiu o fluxo"};
+    if (status != noErr)
+        return Status{compression_error(status, Errc::EncodeFailed), "VideoToolbox nao concluiu o fluxo"};
     return d.failure;
 }
 
@@ -413,7 +453,7 @@ const std::vector<u8>& Encoder::codec_config() const noexcept {
     return impl_->config;
 }
 
-// Cada send() já devolve o pacote (CompleteFrames): sem teto de quadros sem pacote.
+// Cada send() bem-sucedido já coloca o pacote na fila.
 u32 Encoder::max_in_flight() const noexcept { return 0; }
 const char* Encoder::describe() const noexcept { return impl_ ? impl_->description : "videotoolbox-direct"; }
 bool Encoder::offline_hints() const noexcept { return false; }
@@ -435,6 +475,7 @@ void Encoder::close() noexcept {
     d.config.clear();
     d.failure = OkStatus;
     d.eosSent = d.eosDone = d.profileUsed = false;
+    d.zeroFrameDelay = d.packetReady = false;
     d.direct = nullptr;
     d.description[0] = '\0';
 }

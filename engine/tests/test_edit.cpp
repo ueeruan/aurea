@@ -704,6 +704,8 @@ AUREA_TEST(Clipboard, StyleAndEffectsAndKeyframes) {
 
 AUREA_TEST(Clipboard, SingleEffectPreservesOnlyItsAnimationAndSkipsLockedTargets) {
     EditRig r;
+    // O Glow não vale em camada nula (catálogo da 1.1.1): os três clipes viram forma.
+    for (u64 id : {r.a, r.b, r.c}) r.comp()->layer(LayerId::unpack(id))->kind = LayerKind::Shape;
     for (const char* type : {effect_keys::kGlow,effect_keys::kGaussianBlur}) {
         Command fx;fx.type=CommandType::EffectAdd;fx.effect_add.layer=LayerId::unpack(r.a);
         fx.effect_add.effectType=effect_type_id(type);fx.effect_add.index=kInvalidIndex;
@@ -729,6 +731,7 @@ AUREA_TEST(Clipboard, SingleEffectPreservesOnlyItsAnimationAndSkipsLockedTargets
 
 AUREA_TEST(Clipboard, PastedEffectsKeepKeyTimesRelativeToTheLayerStart) {
     EditRig r;
+    for (u64 id : {r.a, r.b, r.c}) r.comp()->layer(LayerId::unpack(id))->kind = LayerKind::Shape;   // Glow não vale em nulo
     // A aparada (entra na fonte em 12), B em 100, C sem aparo: keys guardadas
     // em tempo local, então o início de cada camada é o `offset` dela.
     r.range(r.a, 30, 90, 12);
@@ -799,6 +802,9 @@ AUREA_TEST(Clipboard, PastedEffectsKeepKeyTimesRelativeToTheLayerStart) {
 
 namespace {
 u32 add_effect_to(EditRig& r, u64 layer, const char* key) {
+    // O Glow não vale em camada nula (catálogo da 1.1.1): os clipes de teste (origem e destinos) viram forma.
+    (void)layer;
+    for (u64 id : {r.a, r.b, r.c}) if (Layer* target = r.comp()->layer(LayerId::unpack(id)); target && target->kind == LayerKind::Null) target->kind = LayerKind::Shape;
     Command fx; fx.type = CommandType::EffectAdd; fx.effect_add.layer = LayerId::unpack(layer);
     fx.effect_add.effectType = effect_type_id(key); fx.effect_add.index = kInvalidIndex;
     AUREA_CHECK(r.e.apply_command(fx).ok());
@@ -1021,6 +1027,7 @@ AUREA_TEST(Clipboard, QueuedUndoGroupWrapsDirectKeySelectionDragAcrossProperties
 
 AUREA_TEST(Clipboard, RepeatedEffectsKeepSeparateKeysAndLockedTargetsStayUntouched) {
     EditRig r;
+    for (u64 id : {r.a, r.b, r.c}) r.comp()->layer(LayerId::unpack(id))->kind = LayerKind::Shape;   // efeito não vale em nulo
     for (u64 id : {r.a, r.b}) {
         for (int index = 0; index < 2; ++index) {
             Command command;

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx3d_name_part_transform">动画 3D 部分</string>
+    <string name="fx3d_name_part_hide">隐藏 3D 部件</string>
+    <string name="fx3d_name_part_texture">交换 3D 纹理</string>
+    <string name="fx3d_name_shatter">3D 散开</string>
+    <string name="fx3d_name_stroke">3D 滚动</string>
+    <string name="fx3d_desc_part_transform">移动、旋转和调整三维对象的一部分大小,带有关键帧。</string>
+    <string name="fx3d_desc_part_hide">隐藏或淡化三维对象的部分(从一个部分到另一个部分)。</string>
+    <string name="fx3d_desc_part_texture">以您的画廊中的图像覆盖三维对象的一部分(或全部)。</string>
+    <string name="fx3d_desc_shatter">将层断成厚块 3D 爆炸。</string>
+    <string name="fx3d_desc_stroke">沿着层层的蒙版或一个现成的形状动画3D波纹</string>
+    <string name="fx3d_env_background">背景</string>
+    <string name="fx3d_env_floor">楼层</string>
+    <string name="fx3d_parts_hint">选择部分并启动效果:它已经被添加到指向它。设置和关键帧在效果中存在。</string>
+    <string name="fx3d_part_n">第 %1$d 部分</string>
+    <string name="fx3d_image_pick">选择图像</string>
+    <string name="fx3d_image_none">无图像</string>
+    <string name="fx3d_effect_added">效果增加——调整效果</string>
+    <string name="fx3d_add_failed">此效果只适用于已解锁的 3D 对象。</string>
+    <string name="fx3d_name_explode">爆炸</string>
+    <string name="fx3d_desc_explode">将三维对象破碎成碎片,从撞击点飞来,旋转、引力和发光边缘;或将其组合为反向。</string>
+    <string name="fxo_by_progress">按进展分列</string>
+    <string name="fxl_impact_point">撞击点</string>
+    <string name="fxl_spread_out">散开</string>
+    <string name="fxl_random_axis">随机轴</string>
+    <string name="fxl_impact_wave">撞击波</string>
+    <string name="fxl_scale_at_end">缩放到结尾</string>
+    <string name="fxl_assemble_reverse">组合(反向)</string>
+    <string name="fxl_dark_interior">暗内部</string>
+    <string name="fxp_explode_glass">碎玻璃</string>
+    <string name="fxp_explode_assemble">组装</string>
+    <string name="fxp_explode_side_impact">侧面影响</string>
+    <string name="fx3d_name_spacing">三维间距</string>
+    <string name="fx3d_desc_spacing">将模型的各个部分分开。动画间隔以组装或分离对象。</string>
+    <string name="fx3d_name_money">3D 钱雨</string>
+</resources>

@@ -603,6 +603,16 @@ public:
     /// timers and labels). Backends may finish a native command buffer here;
     /// all buffers still belong to one frame and complete on its single fence.
     [[nodiscard]] virtual Status finish_pass() noexcept { return OkStatus; }
+
+    /// Make storage writes visible to the following compute, draw or copy.
+    /// Record outside a render pass, including between consecutive dispatches.
+    virtual void storage_barrier() noexcept {}
+
+    /// Copy a positive multiple of four bytes from offset zero. Record outside
+    /// a render pass using distinct buffers created with transfer usage.
+    [[nodiscard]] virtual Status copy_buffer(BufferHandle, BufferHandle, u64) noexcept {
+        return Status{Errc::NotSupported, "buffer copies unavailable"};
+    }
 };
 
 // -----------------------------------------------------------------------------

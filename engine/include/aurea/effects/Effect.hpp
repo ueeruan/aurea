@@ -201,18 +201,19 @@ struct EffectPreset {
     std::span<const EffectPresetValue> values;
 };
 
-/// Vizinhos no tempo (Aprimorar, 0.3.0): até três quadros da FONTE de cada lado.
+/// Número máximo de amostras de tempo simultâneas no grafo de efeitos.
 inline constexpr u32 kMaxTemporalNeighbors = 6;
+inline constexpr i32 kMaxTemporalNeighborOffset = 400;
 
 /// A FONTE da camada noutros quadros (Aprimorar: redução de ruído temporal),
 /// na mesma região e densidade da entrada. Como `LayerImage::history`, só a
 /// imagem que sai da fonte traz isto; o EffectGraph leva cada vizinho pelas
 /// etapas anteriores ao efeito que pede (`Effect::wants_neighbors`) e entrega
 /// pelo contexto (`EffectBuildContext::neighbors`). `offset` em quadros da
-/// fonte (−3..3, nunca 0); textura inválida = o vizinho não chegou.
+/// fonte (nunca 0); textura inválida = o vizinho não chegou.
 struct TemporalNeighbors {
     FGTexture texture[kMaxTemporalNeighbors]{};
-    i8 offset[kMaxTemporalNeighbors]{};
+    i16 offset[kMaxTemporalNeighbors]{};
     u8 count = 0;
 };
 
@@ -459,6 +460,8 @@ struct EffectMotionState {
     Vec3 scale{1,1,1};
 };
 
+namespace plugins { struct SimulationRequest; }
+
 struct EffectEval {
     const Effect*         effect = nullptr;
     const EffectInstance* instance = nullptr;
@@ -479,6 +482,9 @@ struct EffectEval {
     const LayerPlacement* placement = nullptr;
     /// A camada dona do efeito. Como `instance`, só vale no PLANEJAMENTO.
     const Layer*          layer = nullptr;
+    const Layer*          parameterLayer = nullptr; ///< During planning only.
+    std::shared_ptr<const plugins::SimulationRequest> simulation;
+    BufferHandle simulationState{};               ///< Exact GPU state prepared before the frame.
     /// Recurso resolvido no planejamento por `Effect::resolve_resources` (o
     /// espectro do som, por exemplo) e que VIAJA até a montagem — como a LUT
     /// da curva no ColorOp. Textura persistente do renderer, fora do grafo.
@@ -567,7 +573,7 @@ public:
     u32 fullscreen_pass(const char* name, PassStage stage, FGTexture target, ShaderId fragment,
                         const PassTexture* textures, u32 textureCount,
                         const void* uniforms, u32 uniformBytes,
-                        LoadOp load = LoadOp::DontCare) noexcept;
+                        LoadOp load = LoadOp::DontCare, BufferHandle storage = {}) noexcept;
 
     /// Passe de GEOMETRIA gerada no vértice (sem vertex buffer): `vertexCount`
     /// vértices pelo pipeline (vertex, fragment), cor limpa para transparente
@@ -716,6 +722,7 @@ public:
     /// em `eval.aux`/`eval.auxInfo` para a montagem. `eval.resources` pode
     /// ser nulo (teste sem GPU): aí o efeito monta sem o recurso.
     virtual void resolve_resources(EffectEval& eval) const noexcept { (void)eval; }
+    virtual void plan_simulation(EffectEval&) const noexcept {}
 
     /// O efeito compara a camada com ela mesma num instante ANTERIOR (Detectar
     /// movimento): o renderer decodifica a fonte nesse instante e o EffectGraph
@@ -732,7 +739,7 @@ public:
     [[nodiscard]] virtual bool wants_neighbors() const noexcept { return false; }
     /// Quais vizinhos, nos valores atuais (avaliado sob o lock do modelo):
     /// escreve até `kMaxTemporalNeighbors` deslocamentos em quadros da FONTE
-    /// (±1..±3, os mais perto primeiro) e devolve quantos. 0 = só espacial.
+    /// (até ±kMaxTemporalNeighborOffset, por ordem de prioridade) e devolve quantos.
     [[nodiscard]] virtual u32 temporal_neighbors(const EffectEval& eval, i32* offsets) const noexcept {
         (void)eval; (void)offsets;
         return 0;

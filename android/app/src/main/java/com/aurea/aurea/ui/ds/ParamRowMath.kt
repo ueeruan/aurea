@@ -80,6 +80,114 @@ object ParamRowMath {
         val half = width / 2f
         return (1f - abs(x - half) / half).coerceIn(0f, 1f)
     }
+
+    /** Ímã da régua ([RulerDetent]): quantos dp de dedo o valor fica grudado no encaixe. */
+    const val DETENT_DP = 12f
+
+    /** Encaixes padrão de toda régua: o ZERO (antes de virar negativo). */
+    val DEFAULT_SNAPS = floatArrayOf(0f)
+
+    /**
+     * Encaixes de uma régua: [DEFAULT_SNAPS] mais o padrão do parâmetro ([extra],
+     * ex.: 100 % de escala), só os finitos e sem repetir.
+     */
+    fun snapPoints(vararg extra: Float): FloatArray {
+        val out = ArrayList<Float>(extra.size + DEFAULT_SNAPS.size)
+        for (p in DEFAULT_SNAPS) if (p.isFinite() && p !in out) out += p
+        for (p in extra) if (p.isFinite() && p !in out) out += p
+        return out.toFloatArray()
+    }
+}
+
+/**
+ * O ÍMÃ DA RÉGUA (05/12/2026, pedido de testadora: "snap ... at the 0 value, right
+ * before it goes negative"). Ao CRUZAR (ou chegar a) um dos [points] o valor gruda
+ * nele enquanto o dedo anda até [ParamRowMath.DETENT_DP] dp para qualquer lado;
+ * passando disso solta e continua do encaixe, sem salto (o trecho preso é
+ * descontado do andado). Começar o gesto em cima do encaixe não prende — sair
+ * dele é livre. Encaixe no limite da faixa não conta: ali a faixa já para.
+ *
+ * Trabalha no ANDADO do gesto (dp × ganho do controle fino), a mesma conta de
+ * [ParamRowMath.scrubValue]: `valor = início + andado × porDp`. Sem Compose:
+ * espelhado em Swift (`RulerDetent` do DesignSystem.swift).
+ */
+class RulerDetent(var points: FloatArray = ParamRowMath.DEFAULT_SNAPS) {
+    /** O encaixe preso agora (NaN = solto). */
+    var held: Float = Float.NaN
+        private set
+
+    /** Andado efetivo (dp × ganho) desde o início do gesto, já sem os trechos presos. */
+    var walked: Float = 0f
+        private set
+
+    /** Dedo andado (dp, sem ganho, com sinal) desde que prendeu. */
+    private var holdDp = 0f
+
+    fun reset() {
+        held = Float.NaN
+        walked = 0f
+        holdDp = 0f
+    }
+
+    /**
+     * Um passo do dedo: [stepDp] dp no sentido do andado (já com o sinal da
+     * régua) e o [gain] do controle fino. [from], [unitsPerDp], [min] e [max] são
+     * os do gesto. Devolve `true` no passo em que prendeu (a interface vibra).
+     */
+    fun step(stepDp: Float, gain: Float, from: Float, unitsPerDp: Float, min: Float, max: Float): Boolean {
+        if (!stepDp.isFinite() || stepDp == 0f) return false
+        val g = if (gain.isFinite() && gain > 0f) gain else 1f
+        if (!held.isNaN()) {
+            holdDp += stepDp
+            if (abs(holdDp) > ParamRowMath.DETENT_DP) release(g)
+            return false
+        }
+        val next = walked + stepDp * g
+        val start = if (from.isFinite()) from else 0f
+        if (!unitsPerDp.isFinite() || unitsPerDp == 0f) {
+            walked = next
+            return false
+        }
+        val lo = if (min.isNaN()) Float.NEGATIVE_INFINITY else min
+        val hi = if (max.isNaN()) Float.POSITIVE_INFINITY else max
+        val (l, h) = dragBounds(lo, hi, start)
+        val cur = start + walked * unitsPerDp
+        val nxt = start + next * unitsPerDp
+        var best = Float.NaN
+        var bestDistance = Float.POSITIVE_INFINITY
+        for (p in points) {
+            if (!p.isFinite() || p <= l || p >= h) continue
+            val crossed = if (nxt > cur) p > cur && p <= nxt else p < cur && p >= nxt
+            if (!crossed) continue
+            val d = abs(p - cur)
+            if (d < bestDistance) {
+                best = p
+                bestDistance = d
+            }
+        }
+        if (best.isNaN()) {
+            walked = next
+            return false
+        }
+        val at = (best - start) / unitsPerDp
+        held = best
+        holdDp = (next - at) / g
+        walked = at
+        // Dedo rápido atravessa: o que passou da zona segue adiante no mesmo passo.
+        if (abs(holdDp) > ParamRowMath.DETENT_DP) release(g)
+        return true
+    }
+
+    private fun release(gain: Float) {
+        val sign = if (holdDp > 0f) 1f else -1f
+        walked += (abs(holdDp) - ParamRowMath.DETENT_DP) * sign * gain
+        held = Float.NaN
+        holdDp = 0f
+    }
+
+    /** O valor do gesto agora: o encaixe preso ou a conta de [ParamRowMath.scrubValue]. */
+    fun value(from: Float, unitsPerDp: Float, min: Float, max: Float): Float =
+        if (!held.isNaN()) held else ParamRowMath.scrubValue(from, walked, unitsPerDp, min, max)
 }
 
 // =============================================================================

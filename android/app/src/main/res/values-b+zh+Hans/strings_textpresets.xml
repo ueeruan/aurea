@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tp_add_tab">预设</string>
+    <string name="tp_title">文本预设</string>
+    <string name="tp_hint">装入预设以添加已经动画的文字。</string>
+    <string name="tp_add_named">用 %1$s 添加文本</string>
+</resources>

@@ -67,9 +67,10 @@ class EffectPickerLogicTest {
         for (kind in listOf(1, 2, 4, 5, 12)) {
             assertEquals(choices, pickableEffects(choices, layerHasAudio = false, layerKind = kind))
         }
-        for (kind in listOf(0, 3, 6, 7, 8, 9, 10, 11)) {
+        for (kind in listOf(0, 3, 7, 8, 9, 10, 11)) {
             assertEquals(listOf(glow), pickableEffects(choices, layerHasAudio = true, layerKind = kind))
         }
+        assertTrue(pickableEffects(choices, layerHasAudio = false, layerKind = 6).isEmpty())
     }
 
     @Test
@@ -333,7 +334,7 @@ class EffectPickerLogicTest {
                 assertTrue(keys.all { it.substringBefore(':') in setOf("section", "header", "category", "action") })
                 // Todo grupo aparece numa linha, uma vez.
                 val shown = rows.filterIsInstance<BrowserHomeRow.Categories>().flatMap { it.groups }
-                assertEquals(groups.map { it.first }.filter { it != EffectGroup.Plugins }, shown)
+                assertEquals(groups.map { it.first }, shown)
             }
             // A grade de cada categoria (com a linha "vazio") e a busca: chaves únicas.
             groups.forEach { (_, entries) ->

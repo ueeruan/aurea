@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.4: estilos da edição automática (os presets de legenda saíram). -->
+<resources>
+    <string name="autoedit_style">Estilo</string>
+    <string name="autoedit_style_1">Estilo 1</string>
+    <string name="autoedit_style1_top">envié</string>
+    <string name="autoedit_style1_hero">cientos</string>
+    <string name="autoedit_style1_bottom">de correos</string>
+</resources>

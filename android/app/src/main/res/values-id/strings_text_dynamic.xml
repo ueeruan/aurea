@@ -3,7 +3,7 @@
 <resources>
     <string name="text_dynamic">Teks dinamis</string>
     <string name="text_token_counter">Penghitung</string>
-    <string name="text_token_timecode">Timecode</string>
+    <string name="text_token_timecode">Kode waktu</string>
     <string name="text_token_time">Waktu</string>
     <string name="text_token_frame">Frame</string>
     <string name="text_token_insert">Sisipkan %1$s</string>

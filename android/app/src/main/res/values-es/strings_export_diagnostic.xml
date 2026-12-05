@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stress_last_export_report">Última exportación de proyecto</string>
+    <string name="stress_last_export_hint">El informe contiene datos técnicos como el códec, la resolución y el resultado de la exportación.</string>
+</resources>

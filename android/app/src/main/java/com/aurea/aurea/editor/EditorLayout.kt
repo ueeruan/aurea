@@ -69,10 +69,11 @@ internal object EditorLayout {
      * popup da referência (251 − 58 de abas = 193). Fica POR CIMA da timeline,
      * logo acima da barra (que não sai do lugar): a zona continua 210 + 70.
      */
-    const val ADD_CONTENT = 193f
+    const val ADD_CONTENT = 340f
+    private const val ADD_TIMELINE_VISIBLE = 48f
 
-    /** Altura do conteúdo do adicionar nesta geometria (nunca maior que a timeline à vista). */
-    fun addContent(m: EditorMetrics): Float = min(ADD_CONTENT, m.timeline)
+    /** Altura do catálogo, reservando uma faixa tocável da timeline para fechá-lo. */
+    fun addContent(m: EditorMetrics): Float = min(ADD_CONTENT, m.timeline - min(ADD_TIMELINE_VISIBLE, m.timeline * 0.25f))
 
     /** Fileira rápida e fichas compactas; todos os alvos têm ao menos 48 dp. */
     const val DOCK_QUICK = 48f
@@ -80,39 +81,33 @@ internal object EditorLayout {
     /** 8 de topo, rápida, duas fichas com intervalo de 8 e 8 de base. */
     const val DOCK = 8f + DOCK_QUICK + 2f * (8f + DOCK_TILE) + 8f
 
-    // --- Omega fundação (F6): zona inferior fixa -------------------------------
-    /** A zona inferior fixa do retrato (`edit_timeline_height` da referência). */
-    const val BOTTOM_ZONE = 280f
-    /** O painel da camada e os painéis de propriedade (`edit_panel_height`). */
-    const val LAYER_PANEL = 200f
-    /** O que sobra da timeline com o painel aberto: régua 42 + uma linha. */
-    const val TIMELINE_FOCUS = 80f
+    // --- Zona inferior ---------------------------------------------------------
+    private const val LAYER_PANEL = 200f
+    private const val INSPECTOR_PANEL = 368f
 
-    /** A zona da camada cresce com a fonte do sistema: 200 em 1×, 240 em 2×. */
+    /** A zona da camada cresce com a fonte do sistema. */
     fun layerPanel(fontScale: Float = 1f): Float = LAYER_PANEL + 40f * (fontScale.coerceIn(1f, 2f) - 1f)
-
-    /** Espaço adicional para cabeçalho, abas e controles do inspetor aberto. */
-    private const val INSPECTOR_EXTRA = 72f
 
     /**
      * 0.3.6: o teto dos painéis de propriedade. Com a divisa no alto (ou a Edição numa
      * tela alta) o painel ocupava a zona inteira — 600 dp e mais para meia dúzia de
      * linhas. Passando disso, a timeline fica com o resto. Cresce com a fonte.
      */
-    const val PANEL_MAX = 360f
+    const val PANEL_MAX = 440f
     fun panelMax(fontScale: Float = 1f): Float = PANEL_MAX + 60f * (fontScale.coerceIn(1f, 2f) - 1f)
 
     // 0.3.4 painéis: o painel de propriedade sobe até logo abaixo da linha em foco.
     /** Régua da timeline (`TimelineMetrics.rowsTop`): 42 em 1×, +14 por 1× de fonte. */
     const val FOCUS_RULER = 42f
-    /** A linha da camada em foco (`TimelineMetrics.row`): 28 em 1×, +24 por 1× de fonte. */
-    const val FOCUS_ROW = 28f
+    /** A linha da camada em foco (`TimelineMetrics.row`): 32 em 1×, +24 por 1× de fonte. */
+    const val FOCUS_ROW = 32f
     /** Folga entre a linha em foco e o topo do painel. */
     const val FOCUS_GAP = 10f
+    const val TIMELINE_FOCUS = FOCUS_RULER + FOCUS_ROW + FOCUS_GAP
 
     /**
      * A faixa de timeline que fica à vista com o painel aberto: régua + a linha
-     * da camada em foco + a folga ([TIMELINE_FOCUS] = 80 em 1×). Cresce com a
+     * da camada em foco + a folga. Cresce com a
      * fonte junto com a régua e a linha (senão a linha some atrás do painel).
      */
     fun timelineFocus(fontScale: Float = 1f): Float {
@@ -120,7 +115,7 @@ internal object EditorLayout {
         return FOCUS_RULER + 14f * s + FOCUS_ROW + 24f * s + FOCUS_GAP
     }
 
-    /** A zona inferior: o painel + a faixa de foco da timeline (280 em 1×). */
+    /** A zona da timeline em repouso, com espaço adicional para fontes maiores. */
     fun bottomZone(fontScale: Float = 1f): Float = layerPanel(fontScale) + timelineFocus(fontScale)
 
     fun dockTile(fontScale: Float = 1f): Float = DOCK_TILE + 28f * (fontScale.coerceIn(1f, 2f) - 1f)
@@ -141,11 +136,11 @@ internal object EditorLayout {
     fun maxPreview(totalHeight: Float) = max(PREVIEW_MIN, workspace(totalHeight) - ZONE_MIN)
 
     /**
-     * O retrato do telefone (e do tablet em pé): prévia = área − 42 − 46 − zona,
-     * com 72 dp a mais na zona inferior ao abrir [SheetContent.Panel]. Dentro da zona:
-     * - [SheetContent.AddBar]: timeline (210) e a barra de adicionar (70) embaixo;
+     * O retrato do telefone (e do tablet em pé): prévia = área − 42 − 46 − zona.
+     * O inspetor e o catálogo aberto reservam mais espaço na zona inferior.
+     * - [SheetContent.AddBar]: timeline e a barra de adicionar (70) embaixo;
      * - [SheetContent.Dock], [SheetContent.Panel], [SheetContent.Curve]: timeline na
-     *   zona inteira e a folha sobreposta ([EditorMetrics.overlay]); ficam 80 de timeline;
+     *   zona inteira e a folha sobreposta ([EditorMetrics.overlay]);
      * - [SheetContent.None]: só a timeline; Hint, Batch e Adding: empilhados embaixo dela.
      * Tela baixa demais: a prévia fica no piso e a zona encolhe (a soma é sempre a altura).
      *
@@ -178,7 +173,11 @@ internal object EditorLayout {
         val panel = layerPanel(fontScale)
         val focus = timelineFocus(fontScale)
         val previewFloor = min(PREVIEW_MIN, ws * 0.25f)
-        val targetZone = bottomZone(fontScale) + if (content == SheetContent.Panel) INSPECTOR_EXTRA else 0f
+        val targetZone = when (content) {
+            SheetContent.Panel -> INSPECTOR_PANEL + (panel - LAYER_PANEL) + focus
+            SheetContent.Adding -> ADD_BAR + ADD_CONTENT + ADD_TIMELINE_VISIBLE
+            else -> bottomZone(fontScale)
+        }
         val automatic = max(previewFloor, ws - targetZone).coerceAtMost(ws)
         // 0.3.3 recursos: a altura arrastada na divisa (0 = automática).
         val chosen = if (preferred > 0f && preferred.isFinite()) {
@@ -225,7 +224,7 @@ internal object EditorLayout {
 
     fun wideTimeline(totalHeight: Float) = ((totalHeight - TOP_BAR - TRANSPORT - STRIP) * 0.34f).coerceIn(88f, 280f)
 
-    fun wideSheetWidth(width: Float) = (width * 0.4f).coerceIn(240f, 420f)
+    fun wideSheetWidth(width: Float) = (width * 0.4f).coerceIn(240f, 460f)
 
     fun editIsWide(width: Float, height: Float) = width >= 600f && width > height
 
@@ -233,7 +232,7 @@ internal object EditorLayout {
 
     fun editTimelineHeight(height: Float) = (height * 0.30f).coerceIn(134f, 260f)
 
-    fun editDockHeight(fontScale: Float) = 80f + (fontScale.coerceIn(1f, 2f) - 1f) * 30f
+    fun editDockHeight(fontScale: Float) = 84f + (fontScale.coerceIn(1f, 2f) - 1f) * 30f
 
     fun floatingCurve(
         width: Float,

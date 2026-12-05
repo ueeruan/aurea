@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_desc_aurea_mosh">Warps nearby frames along the motion, creating trails and color separation.</string>
+    <string name="fx_desc_pixel_galatic">Creates blocky motion echoes with drift, noise and a motion mask.</string>
+    <string name="fxp_aurea_mosh_fine">Fine trail</string>
+    <string name="fxp_aurea_mosh_heavy">Heavy smear</string>
+    <string name="fxp_aurea_mosh_staccato">Staccato glitch</string>
+    <string name="fxp_aurea_mosh_slow">Slow trail</string>
+    <string name="fxp_pixel_galatic_soft">Soft trail</string>
+    <string name="fxp_pixel_galatic_blocks">Block memory</string>
+    <string name="fxp_pixel_galatic_streaks">Vertical streaks</string>
+    <string name="fxp_pixel_galatic_grain">Grain echo</string>
+    <string name="fxl_mosh_frames">Frame range</string>
+    <string name="fxl_mosh_min_velocity">Minimum velocity</string>
+    <string name="fxl_mosh_max_velocity">Maximum velocity</string>
+    <string name="fxl_mosh_motion_angle">Trail angle</string>
+    <string name="fxl_mosh_motion_size">Motion size</string>
+    <string name="fxl_mosh_trails">Trail length</string>
+    <string name="fxl_mosh_chromatic">Chromatic separation</string>
+    <string name="fxl_mosh_chromatic_angle">Chromatic angle</string>
+    <string name="fxl_mosh_visible_area">Limit to visible area</string>
+    <string name="fxl_mosh_velocity_threshold">Motion sensitivity</string>
+    <string name="fxl_mosh_displace_threshold">Distortion threshold</string>
+    <string name="fxs_mosh_color">Color and transparency</string>
+    <string name="fxl_galatic_trail_frames">Trail duration</string>
+    <string name="fxl_galatic_fade">Trail fade</string>
+    <string name="fxl_galatic_buffer">Trail resolution</string>
+    <string name="fxl_galatic_height">Block height</string>
+    <string name="fxl_galatic_drift_x">Horizontal drift</string>
+    <string name="fxl_galatic_drift_y">Vertical drift</string>
+    <string name="fxl_galatic_chromatic">Color separation</string>
+    <string name="fxl_galatic_noise_amount">Noise intensity</string>
+    <string name="fxl_galatic_noise_length">Initial noise duration</string>
+    <string name="fxl_galatic_pre_noise">Feed noise into trail</string>
+    <string name="fxl_galatic_motion_noise">Noise on motion only</string>
+    <string name="fxl_galatic_static_areas">Keep static areas</string>
+    <string name="fxl_galatic_preview_mask">Show motion mask</string>
+    <string name="fxs_galatic_trail">Trail</string>
+    <string name="fxs_galatic_mask">Motion mask</string>
+    <string name="fxt_galatic_noise_length">Noise starts at the beginning of the layer. When added to the trail, it can persist in later frames.</string>
+    <string name="fxp_aurea_mosh_balanced">Balanced</string>
+    <string name="fxl_mosh_distortion">Distortion</string>
+</resources>

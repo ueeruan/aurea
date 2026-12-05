@@ -833,6 +833,8 @@ private fun CompactRuler(
                     value = value,
                     unitsPerDp = unitsPerDp,
                     active = true,
+                    min = min,
+                    max = max,
                     modifier = Modifier.fillMaxSize().valueDrag(
                         enabled = true,
                         start = value,
@@ -907,6 +909,8 @@ private fun AudioRuler(
                     value = value,
                     unitsPerDp = unitsPerDp,
                     active = true,
+                    min = min,
+                    max = max,
                     modifier = Modifier.fillMaxSize().valueDrag(
                         enabled = true,
                         start = value,

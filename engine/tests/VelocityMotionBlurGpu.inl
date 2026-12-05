@@ -94,12 +94,13 @@ struct Frame {
     u64 hash = 0;
 };
 
-Frame render(Rig& rig, i64 frame, bool vector, bool finalQuality, bool blur = true) {
+Frame render(Rig& rig, i64 frame, bool vector, bool finalQuality, bool blur = true, f32 previewBlurQuality = 1.f) {
     auto& g = gpu();
     auto& mb = rig.scene.comp->motion_blur();
     mb.vectorBlur = vector; mb.enabled = blur;
     const u32 w = rig.scene.comp->width(), h = rig.scene.comp->height();
     RenderSettings settings; settings.finalQuality = finalQuality; settings.dither = false; settings.gpuTimers = true;
+    settings.quality.motionBlurSamples = previewBlurQuality;
     Frame out;
     FrameSnapshot snapshot;
     (void)g.renderer.take_reductions();
@@ -191,9 +192,15 @@ AUREA_TEST(MotionBlurGpu, VectorBlurRigidCubeMatchesAccumulation) {
     const Frame fast = render(rig, 5, true, true);
     const Frame preview = render(rig, 5, true, false);
     const Frame sharpPreview = render(rig, 5, false, false, false);
+    const Frame fullPreview = render(rig, 5, false, false);
+    const Frame adaptivePreview = render(rig, 5, false, false, true, .75f);
     AUREA_CHECK(!reference.velocity); AUREA_CHECK(reference.samples > 8);
     AUREA_CHECK(fast.velocity); AUREA_CHECK_EQ(fast.samples, 0u); AUREA_CHECK_EQ(fast.velocityGroups, 1u);
     AUREA_CHECK(preview.velocity); AUREA_CHECK_EQ(preview.velocityGroups, 1u);
+    AUREA_CHECK(!fullPreview.velocity && fullPreview.samples > 1);
+    AUREA_CHECK(adaptivePreview.velocity && adaptivePreview.samples == 0);
+    AUREA_CHECK_EQ(adaptivePreview.velocityGroups, 1u);
+    AUREA_CHECK_EQ(adaptivePreview.hash, preview.hash);
     AUREA_CHECK_EQ(fast.reductions, 0u);
     u32 region = 0;
     const f64 fastError = region_error(fast.image, reference.image, sharp.image, reference.image, &region);
@@ -315,6 +322,10 @@ AUREA_TEST(MotionBlurGpu, VectorBlurStaticForegroundEdgeStaysSharp) {
     const Frame reference = render(rig, 5, false, true);
     const Frame fast = render(rig, 5, true, true);
     AUREA_CHECK(fast.velocity);
+    const Frame adaptive = render(rig, 5, false, false, true, .75f);
+    // With two models the studio key can cast a moving shadow on another
+    // surface, so the automatic preview retains shutter sampling.
+    AUREA_CHECK(!adaptive.velocity && adaptive.samples >= 8);
     // The foreground silhouette (red dominant in the sharp frame), eroded by one pixel.
     const FloatImage& s = sharp.image;
     auto red = [&](u32 x, u32 y) { const f32* p = s.at(x, y); return p[0] > .15f && p[0] > 2.5f * p[1]; };
@@ -345,9 +356,12 @@ AUREA_TEST(MotionBlurGpu, VectorBlurFallsBackToAccumulationForDeformingAndTransp
                              morph ? "morph cube" : "glass cube");
         if (morph) l->model.animationClip = 0;
         auto& px = l->tracks.get_or_create(TrackProperty::PositionX);
-        px.set(FrameIndex{0}, 90); px.set(FrameIndex{30}, 240);
+        // A straight, long-enough sweep would qualify for adaptive vectors
+        // without the deformation/transparency safeguards.
+        px.set(FrameIndex{0}, 20); px.set(FrameIndex{30}, 380);
         const Frame accumulation = render(rig, 14, false, true);
         const Frame requested = render(rig, 14, true, true);
+        const Frame adaptivePreview = render(rig, 14, false, false, true, .75f);
         std::printf("\n    %s: vector requested -> velocity %u, samples %zu (accumulation %zu), hashes %016llx/%016llx\n",
                     morph ? "morph" : "transparent", requested.velocity, requested.samples, accumulation.samples,
                     static_cast<unsigned long long>(requested.hash), static_cast<unsigned long long>(accumulation.hash));
@@ -357,6 +371,7 @@ AUREA_TEST(MotionBlurGpu, VectorBlurFallsBackToAccumulationForDeformingAndTransp
         AUREA_CHECK_EQ(requested.samples, accumulation.samples);
         // The fallback IS the accumulation: bit-identical pixels.
         AUREA_CHECK_EQ(requested.hash, accumulation.hash);
+        AUREA_CHECK(!adaptivePreview.velocity && adaptivePreview.samples >= 8);
     }
 }
 

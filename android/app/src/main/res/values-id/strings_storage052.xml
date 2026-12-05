@@ -12,7 +12,7 @@
     <string name="storage_orphans_blocked">Satu proyek tidak dapat dibaca; media tanpa proyek hanya dihitung saat semua proyek terbuka</string>
     <string name="storage_exports_title">Ekspor yang disimpan di aplikasi</string>
     <string name="storage_exports_detail">Salinan ekspor yang tertinggal di dalam aplikasi</string>
-    <string name="storage_prerender_title">PreRender</string>
+    <string name="storage_prerender_title">Pra-render</string>
     <string name="storage_prerender_detail">Frame siap agar pratinjau diputar lancar; dibuat ulang saat perlu</string>
     <string name="storage_proxies_title">Media yang dioptimalkan</string>
     <string name="storage_proxies_detail">Versi ringan video untuk mengedit; dibuat ulang saat perlu</string>

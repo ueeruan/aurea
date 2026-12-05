@@ -280,6 +280,18 @@ class AureaEngine private constructor() {
          */
         @JvmStatic external fun nativeSampleEase(interp: Int, x1: Float, y1: Float, x2: Float, y2: Float, power: Int, out: FloatArray): Int
         @JvmStatic external fun nativeTemporalEase(toHandles: Boolean, a: Float, b: Float, c: Float, d: Float, seconds: Float, delta: Float, out: FloatArray): Boolean
+        /**
+         * Curva LIVRE (animation/FreeEase.hpp). Pontos = [x, y, inX, inY, outX,
+         * outY] por ponto. [nativeFreeEaseFromCurve]: uma curva do motor vira
+         * pontos editáveis; [nativeSampleFreeEase]: o motor amostra (o gráfico
+         * desenha isto); [nativeFreeEaseInsert]/[nativeFreeEaseRemove]: pôr um
+         * ponto em cima da curva (sem mudar a forma) / tirar um ponto do meio.
+         * Nulo/0 = pedido inválido.
+         */
+        @JvmStatic external fun nativeFreeEaseFromCurve(interp: Int, x1: Float, y1: Float, x2: Float, y2: Float, power: Int): FloatArray?
+        @JvmStatic external fun nativeSampleFreeEase(points: FloatArray, out: FloatArray): Int
+        @JvmStatic external fun nativeFreeEaseInsert(points: FloatArray, x: Float): FloatArray?
+        @JvmStatic external fun nativeFreeEaseRemove(points: FloatArray, index: Int): FloatArray?
         @JvmStatic external fun nativeSpeedGraphTangent(handles: FloatArray, incoming: Boolean, power: Int,
             base: Float, fraction: Float, velocity: Float, editing: Boolean): FloatArray?
         /** Taxa de vídeo (bps) que o export usaria: a regra do motor (BitratePolicy). `quality` 0/1/2. */
@@ -634,6 +646,14 @@ class AureaEngine private constructor() {
         return if (nativeQueryKeyframeEasing(nativeHandle, layer, property, effect, param, time, handles)) handles else null
     }
 
+    /** Pontos da curva livre do trecho ([x, y, inX, inY, outX, outY]…); nulo = o trecho não é livre. */
+    fun queryKeyframeFreeEase(layer: Long, property: Int, effect: Int, param: Int, time: Int): FloatArray? =
+        nativeQueryKeyframeFreeEase(nativeHandle, layer, property, effect, param, time)
+
+    /** Grava a curva livre do trecho (um passo de desfazer; [linkAxes] = os eixos irmãos também). */
+    fun setKeyframeFreeEase(layer: Long, property: Int, effect: Int, param: Int, time: Int, points: FloatArray, linkAxes: Boolean): Boolean =
+        nativeSetKeyframeFreeEase(nativeHandle, layer, property, effect, param, time, points, linkAxes)
+
     fun queryAllKeyframes(index: ByteBuffer, layerCapacity: Int, rows: ByteBuffer, capacity: Int): Long =
         nativeQueryAllKeyframes(nativeHandle, index, layerCapacity, rows, capacity)
 
@@ -842,6 +862,10 @@ class AureaEngine private constructor() {
 
     fun sceneSettings(): FloatArray = nativeSceneSettings(nativeHandle)
     fun setSceneSetting(parameter: Int, value: Float): Boolean = nativeSetSceneSetting(nativeHandle, parameter, value)
+    fun scene3dVfxSettings(): FloatArray = nativeScene3dVfxSettings(nativeHandle) ?: floatArrayOf()
+    fun setScene3dVfxSetting(parameter: Int, value: Float): Boolean = nativeSetScene3dVfxSetting(nativeHandle, parameter, value)
+    private external fun nativeScene3dVfxSettings(handle: Long): FloatArray?
+    private external fun nativeSetScene3dVfxSetting(handle: Long, parameter: Int, value: Float): Boolean
     private external fun nativeSceneSettings(handle: Long): FloatArray
     private external fun nativeSetSceneSetting(handle: Long, parameter: Int, value: Float): Boolean
 
@@ -1108,6 +1132,9 @@ class AureaEngine private constructor() {
     /** Cor ([rgba] nula = mantém) e imagem ([image] nula = mantém, "" = tira) da parte (−1 = todas). */
     fun setShape3dPartStyle(layer: Long, part: Int, rgba: FloatArray?, image: String?): Boolean =
         nativeWork.run(false) { nativeSetShape3dPartStyle(nativeHandle, layer, part, rgba, image) }
+    fun queryShapePbr(layer: Long, options: FloatArray): Int = nativeQueryShapePbr(nativeHandle, layer, options)
+    fun setShapePbr(layer: Long, paths: Array<String?>, options: FloatArray): Int =
+        nativeWork.run(32) { nativeSetShapePbr(nativeHandle, layer, paths, options) }
     /** Partes no cabeçote (Engine::kShapePartFloats cada). Devolve os floats precisos. */
     fun queryShape3dParts(layer: Long, out: FloatArray): Int = nativeQueryShape3dParts(nativeHandle, layer, out)
     fun setShape3dPart(layer: Long, part: Int, values: FloatArray, mask: Int, continuing: Boolean): Boolean =
@@ -1259,6 +1286,8 @@ class AureaEngine private constructor() {
         nativeSetCameraPoi(nativeHandle, layer, x, y, z, undo)
     /** {dois nós (0/1), x, y, z} no cabeçote; nulo = não é câmera. */
     fun cameraPoi(layer: Long): FloatArray? = nativeCameraPoi(nativeHandle, layer)
+    fun cameraTarget(layer: Long): Long = nativeCameraTarget(nativeHandle, layer)
+    fun setCameraTarget(layer: Long, target: Long): Boolean = nativeSetCameraTarget(nativeHandle, layer, target)
     fun setLayerSolo(layer: Long, on: Boolean): Boolean = nativeSetLayerSolo(nativeHandle, layer, on)
     /** Camadas cujo nome/texto contém [query] (sem maiúscula nem acento), da frente para o fundo. */
     fun searchLayers(query: String): LongArray = nativeSearchLayers(nativeHandle, query)
@@ -1692,6 +1721,8 @@ class AureaEngine private constructor() {
     fun restoreCameraTrack(layer: Long): Boolean = nativeRestoreCameraTrack(nativeHandle, layer)
     fun cameraTrackDetails(frame: Long, out: FloatArray): Int = nativeCameraTrackDetails(nativeHandle, frame, out)
     fun selectCameraTrackPoints(ids: IntArray, operation: Int = 0): Int = nativeSelectCameraTrackPoints(nativeHandle, ids, operation)
+    fun selectCameraTrackPolygon(frame: Long, xy: FloatArray, operation: Int, goodPointsOnly: Boolean): Int =
+        nativeSelectCameraTrackPolygon(nativeHandle, frame, xy, operation, goodPointsOnly)
     fun createCameraTrackObject(kind: Int): Long = nativeCreateCameraTrackObject(nativeHandle, kind)
     fun editTimeRemapKey(layer: Long, index: Int, frame: Long, value: Float, interp: Int): Int =
         nativeEditTimeRemapKey(nativeHandle, layer, index, frame, value, interp)
@@ -1983,13 +2014,22 @@ class AureaEngine private constructor() {
         nativeSetPositionKeys(nativeHandle, layer, samples, captureSpeed, smoothing)
     /**
      * 1.1.1 Motion Sculpt: o gesto vira poucos keys de posição com curva (Engine::motion_sculpt).
-     * [samples] = (segundos, x, y no espaço do pai); [options] = MOTION_SCULPT_OPTIONS valores
-     * (quadro inicial, quadros, suavizar, intensidade, velocidade, detalhe, seguir caminho,
-     * aplicar, emendar no que vem depois, reservado); [out] = [m, k, m × (x, y), k × (quadro, x, y)].
+     * [samples] = (segundos, x, y no espaço do pai), ou ângulos no Sculpting da Cena 3D.
+     * [out] = [m, k, m × (x, y), k × (quadro, x, y)].
      */
     fun motionSculpt(layer: Long, samples: DoubleArray, options: DoubleArray, out: FloatArray?): Int =
         nativeMotionSculpt(nativeHandle, layer, samples, options, out)
-    /** A gravação do Motion Sculpt guardada na camada: [partes, 12 opções, amostras…]; null = nenhuma. */
+    /** Converte o toque da cena em ângulos para a órbita da câmera. */
+    fun cameraSculptSample(layer: Long, first: Int, x: Float, y: Float, out: DoubleArray): Boolean =
+        nativeCameraSculptSample(nativeHandle, layer, first, x, y, out)
+
+    /** Projeta trajetória, câmera e alvo na vista da Scene 3D (pixels da composição). */
+    fun cameraSculptOverlay(layer: Long, first: Int, frames: Int, samples: DoubleArray?, sampleCount: Int,
+                            orbitRange: Float, intensity: Float, showKeyedPath: Boolean, out: FloatArray): Int =
+        nativeCameraSculptOverlay(nativeHandle, layer, first, frames, samples, sampleCount, orbitRange,
+            intensity, showKeyedPath, out)
+
+    /** A gravação guardada na camada: [partes, 13 opções, amostras…]; null = nenhuma. */
     fun motionSculptTake(layer: Long): DoubleArray? = nativeMotionSculptTake(nativeHandle, layer)
     /** Síncrono (decodifica o som): fora da thread de UI. Nº de batidas ou −Errc. */
     fun detectBeats(layer: Long, bpm: DoubleArray): Long = nativeWork.run(-5L) { nativeDetectBeats(nativeHandle, layer, bpm) }
@@ -2297,6 +2337,10 @@ class AureaEngine private constructor() {
     fun cancelModelImport() = nativeWork.run(Unit) { nativeCancelModelImport(nativeHandle) }
     fun exportProgress(out: ByteBuffer): Boolean = nativeWork.run(false) { nativeExportProgress(nativeHandle, out) }
     fun exportDiagnostics(): String = nativeWork.run("{}") { nativeExportDiagnostics(nativeHandle) ?: "{}" }
+    fun effectCategories(request: String): String {
+        val unavailable = "{\"ok\":false,\"error\":\"storage\",\"categories\":[]}"
+        return nativeWork.run(unavailable) { nativeEffectCategories(nativeHandle, request) ?: unavailable }
+    }
     /** Copies absolute [start, end) pairs; returns the number of ranges, at most 30. */
     fun localAiStatus(): Int = nativeWork.run(0) { nativeLocalAiStatus(nativeHandle) }
     fun previewBufferRanges(out: LongArray): Int = nativeWork.run(0) { nativePreviewBufferRanges(nativeHandle, out) }
@@ -2341,6 +2385,8 @@ class AureaEngine private constructor() {
     ): Int
     private external fun nativeQueryTrackCurve(handle: Long, layer: Long, property: Int, effect: Int, param: Int, from: Int, to: Int, out: FloatArray): Int
     private external fun nativeQueryKeyframeEasing(handle: Long, layer: Long, property: Int, effect: Int, param: Int, time: Int, out: FloatArray): Boolean
+    private external fun nativeQueryKeyframeFreeEase(handle: Long, layer: Long, property: Int, effect: Int, param: Int, time: Int): FloatArray?
+    private external fun nativeSetKeyframeFreeEase(handle: Long, layer: Long, property: Int, effect: Int, param: Int, time: Int, points: FloatArray, linkAxes: Boolean): Boolean
     private external fun nativeQueryKeyframes(handle: Long, layer: Long, rows: ByteBuffer, capacity: Int): Int
     private external fun nativeQueryAllKeyframes(handle: Long, index: ByteBuffer, layerCapacity: Int, rows: ByteBuffer, capacity: Int): Long
     private external fun nativeQueryCurve(
@@ -2480,6 +2526,8 @@ class AureaEngine private constructor() {
     private external fun nativeSetCameraTwoNode(handle: Long, layer: Long, on: Boolean): Boolean
     private external fun nativeSetCameraPoi(handle: Long, layer: Long, x: Float, y: Float, z: Float, undo: Boolean): Boolean
     private external fun nativeCameraPoi(handle: Long, layer: Long): FloatArray?
+    private external fun nativeCameraTarget(handle: Long, cameraLayer: Long): Long
+    private external fun nativeSetCameraTarget(handle: Long, cameraLayer: Long, targetLayer: Long): Boolean
     private external fun nativeSetLayerSolo(handle: Long, layer: Long, on: Boolean): Boolean
     private external fun nativeSearchLayers(handle: Long, query: String): LongArray
     private external fun nativeSetThermal(handle: Long, status: Int)
@@ -2630,6 +2678,7 @@ class AureaEngine private constructor() {
     private external fun nativeRestoreCameraTrack(handle: Long, layer: Long): Boolean
     private external fun nativeCameraTrackDetails(handle: Long, frame: Long, out: FloatArray): Int
     private external fun nativeSelectCameraTrackPoints(handle: Long, ids: IntArray, operation: Int): Int
+    private external fun nativeSelectCameraTrackPolygon(handle: Long, frame: Long, xy: FloatArray, operation: Int, goodPointsOnly: Boolean): Int
     private external fun nativeCreateCameraTrackObject(handle: Long, kind: Int): Long
     private external fun nativeQueryTimeRemap(handle: Long, layer: Long, out: FloatArray): Int
     private external fun nativeQueryTimeRemapCurrentSource(handle: Long, layer: Long): Double
@@ -2726,6 +2775,8 @@ class AureaEngine private constructor() {
     private external fun nativeLayerToImage3d(handle: Long, layer: Long, path: String, name: String): Long
     private external fun nativeQueryShape3d(handle: Long, layer: Long, out: FloatArray): Int
     private external fun nativeSetShape3dPartStyle(handle: Long, layer: Long, part: Int, rgba: FloatArray?, image: String?): Boolean
+    private external fun nativeQueryShapePbr(handle: Long, layer: Long, options: FloatArray): Int
+    private external fun nativeSetShapePbr(handle: Long, layer: Long, paths: Array<String?>, options: FloatArray): Int
     private external fun nativeQueryShape3dParts(handle: Long, layer: Long, out: FloatArray): Int
     private external fun nativeSetShape3dPart(handle: Long, layer: Long, part: Int, values: FloatArray, mask: Int, continuing: Boolean): Boolean
     private external fun nativeToggleShape3dPartKey(handle: Long, layer: Long, part: Int): Int
@@ -2867,6 +2918,10 @@ class AureaEngine private constructor() {
     private external fun nativeQueryKeyframeFlags(handle: Long, layer: Long, references: LongArray): Int
     private external fun nativeSetPositionKeys(handle: Long, layer: Long, samples: DoubleArray, captureSpeed: Double, smoothing: Float): Int
     private external fun nativeMotionSculpt(handle: Long, layer: Long, samples: DoubleArray, options: DoubleArray, out: FloatArray?): Int
+    private external fun nativeCameraSculptSample(handle: Long, layer: Long, first: Int, x: Float, y: Float, out: DoubleArray): Boolean
+    private external fun nativeCameraSculptOverlay(handle: Long, layer: Long, first: Int, frames: Int, samples: DoubleArray?,
+                                                   sampleCount: Int, orbitRange: Float, intensity: Float,
+                                                   showKeyedPath: Boolean, out: FloatArray): Int
     private external fun nativeMotionSculptTake(handle: Long, layer: Long): DoubleArray?
     private external fun nativeDetectBeats(handle: Long, layer: Long, bpm: DoubleArray): Long
     private external fun nativeAudioToKeyframes(handle: Long, layer: Long, name: String?): Long
@@ -2922,6 +2977,7 @@ class AureaEngine private constructor() {
     private external fun nativeCancelModelImport(handle: Long)
     private external fun nativeExportProgress(handle: Long, out: ByteBuffer): Boolean
     private external fun nativeExportDiagnostics(handle: Long): String?
+    private external fun nativeEffectCategories(handle: Long, request: String): String?
     private external fun nativeLocalAiStatus(handle: Long): Int
     private external fun nativePreviewBufferRanges(handle: Long, out: LongArray): Int
 

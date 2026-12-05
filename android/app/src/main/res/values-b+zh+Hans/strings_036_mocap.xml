@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mocap_title">动议捕捉(BETA)</string>
+    <string name="mocap_intro">将一个人的视频转换为字符动画。分析运行在设备上, 不需要互联网。</string>
+    <string name="mocap_need_rig">这个模型还没有人形骨骼创建 AutoRig 3D (T点中的字符) 并返回这里。</string>
+    <string name="mocap_need_map">匹配Fix骨骼上的文件骨骼, 使用运动抓取。</string>
+    <string name="mocap_autorig">自动 Rig 3D</string>
+    <string name="mocap_import">导入视频</string>
+    <string name="mocap_import_hint">从画廊。一个人,全身可见,仍然摄像头。</string>
+    <string name="mocap_record">记录动向</string>
+    <string name="mocap_record_hint">打开设备相机。</string>
+    <string name="mocap_reduced">降低模式(更快、 更少细节)</string>
+    <string name="mocap_analyze">分析运动</string>
+    <string name="mocap_analyzing">正在分析运动… %1$d%%</string>
+    <string name="mocap_cancel">取消</string>
+    <string name="mocap_summary">%1$d帧 / %2$.1f s</string>
+    <string name="mocap_preview">预览动画</string>
+    <string name="mocap_intensity">强度</string>
+    <string name="mocap_smoothing">滑动</string>
+    <string name="mocap_speed">速度</string>
+    <string name="mocap_yaw">对齐</string>
+    <string name="mocap_floor">楼层高度</string>
+    <string name="mocap_foot_lock">脚锁在地上</string>
+    <string name="mocap_apply">应用到时间轴</string>
+    <string name="mocap_apply_hint">成为可以编辑的骨头关键帧从播放头。立刻撤销全部撤销</string>
+    <string name="mocap_applied">创建了 %1$d 骨骼关键帧</string>
+    <string name="mocap_new_video">另一段视频</string>
+    <string name="mocap_low_conf">低可信度:%1$s。这些部件被隐藏或不清楚,因此估计其移动情况。</string>
+    <string name="mocap_limb_torso">躯体</string>
+    <string name="mocap_limb_head">头</string>
+    <string name="mocap_limb_left_arm">左臂</string>
+    <string name="mocap_limb_right_arm">右臂</string>
+    <string name="mocap_limb_left_leg">左脚</string>
+    <string name="mocap_limb_right_leg">右脚</string>
+    <string name="mocap_err_no_person">录像里没找到任何人</string>
+    <string name="mocap_err_video">无法读取此视频。</string>
+    <string name="mocap_err_apply">无法写入关键帧。层锁住了吗?</string>
+    <string name="mocap_camera_denied">无法进入摄像头</string>
+    <string name="mocap_limits">接近:普通视频没有真正的深度。手指和脸都没有被抓住</string>
+</resources>

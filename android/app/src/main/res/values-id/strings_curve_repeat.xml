@@ -4,4 +4,7 @@
     <string name="curve_repeat_easing_title">Pelandaian siklus</string>
     <string name="curve_repeat_ease_in">Awal</string>
     <string name="curve_repeat_ease_out">Akhir</string>
+    <string name="curve_repeat_return">Kembali halus</string>
+    <string name="curve_free_category">Bebas</string>
+    <string name="curve_free_hint">Ketuk dua kali: tambah/hapus titik</string>
 </resources>

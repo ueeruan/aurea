@@ -308,10 +308,21 @@ AUREA_TEST(MotionBlur, StaticNonzeroMorphAndZeroCenterAnimatedMorphKeepTheirUplo
         AUREA_CHECK_EQ(f.renderer.take_reductions(), 0u);
         AUREA_CHECK_EQ(snapshot.scenes.size(), 1u); if (snapshot.scenes.empty()) return;
         AUREA_CHECK_EQ(snapshot.scenes[0].blurFrames.size(), 16u);
+        AUREA_CHECK_EQ(snapshot.sceneExposureBatches.size(), 1u);
+        if (!snapshot.sceneExposureBatches.empty())
+            AUREA_CHECK_EQ(snapshot.sceneExposureBatches[0].sharedGeometryBytes > 0, !animated);
         if (animated) {
             AUREA_CHECK_EQ(snapshot.scenes[0].instances.size(), 1u); if (snapshot.scenes[0].instances.empty()) return;
             const auto& weights = snapshot.scenes[0].instances[0].pose().morphWeights[0];
             AUREA_CHECK_EQ(weights.size(), 1u); AUREA_CHECK_NEAR(weights[0], 0.f, .00001f);
+        } else {
+            // A non-staged group (for example, inside a composition) keeps
+            // one immutable upload, rather than exceeding 32 MiB with copies.
+            f.prepare(snapshot, true, false);
+            AUREA_CHECK(!f.renderer.take_incomplete());
+            AUREA_CHECK(!f.renderer.take_memory_short());
+            AUREA_CHECK_EQ(snapshot.scenes.size(), 1u); if (snapshot.scenes.empty()) return;
+            AUREA_CHECK_EQ(snapshot.scenes[0].blurFrames.size(), 16u);
         }
     }
 }
@@ -322,9 +333,11 @@ AUREA_TEST(MotionBlur, NestedExposuresShareOneBudgetAndResetForTheNextFrame) {
     MorphExposureFixture f(32000);
     f.wrap_in_parent(2);
     FrameSnapshot snapshot; f.prepare(snapshot, true);
-    AUREA_CHECK(f.renderer.take_incomplete());
-    AUREA_CHECK(f.renderer.take_memory_short());
-    AUREA_CHECK_EQ(f.renderer.take_reductions(), 0u);   // o segundo filho ficou sem orçamento: avisado
+    // 1.1.4 (P0-1): o segundo filho ficou sem orçamento — sai sem desfoque e
+    // avisado, em vez de o quadro (e o export inteiro, em todo degrau) falhar.
+    AUREA_CHECK(!f.renderer.take_incomplete());
+    AUREA_CHECK(!f.renderer.take_memory_short());
+    AUREA_CHECK_EQ(f.renderer.take_reductions() & Renderer::kReducedMotionBlur, Renderer::kReducedMotionBlur);
     AUREA_CHECK_EQ(snapshot.nested.size(), 2u); if (snapshot.nested.size() != 2) return;
     AUREA_CHECK_EQ(snapshot.nested[0]->scenes.size(), 1u);
     AUREA_CHECK_EQ(snapshot.nested[1]->scenes.size(), 1u);
@@ -369,6 +382,50 @@ AUREA_TEST(MotionBlur, NoGlyphSetIsAllocatedWhenTheRemainingAllowanceIsTooSmall)
     AUREA_CHECK(snapshot.glyphs.empty());
     AUREA_CHECK_EQ(snapshot.nested.size(), 1u); if (snapshot.nested.empty()) return;
     AUREA_CHECK_EQ(snapshot.nested[0]->scenes[0].blurFrames.size(), 16u);
+}
+
+AUREA_TEST(MotionBlur, DenseTimelineKeepsTopmostActiveCameraAtEachShutterSample) {
+    MorphExposureFixture f(4);
+    const auto older = f.comp->add_layer(LayerKind::Camera, "first camera");
+    const auto newer = f.comp->add_layer(LayerKind::Camera, "second camera");
+    f.comp->layer(older)->transform.position = Vec3{120, 90, -700};
+    f.comp->layer(older)->end = FrameIndex{30};
+    f.comp->layer(newer)->transform.position = Vec3{200, 90, -700};
+    f.comp->layer(newer)->start = FrameIndex{15};
+    f.comp->layer(newer)->end = FrameIndex{30};
+    for (u32 i = 0; i < 4096; ++i) {
+        const auto id = f.comp->add_layer(LayerKind::Null, "inactive layer");
+        AUREA_CHECK(id.valid());
+        if (!id.valid()) return;
+        f.comp->layer(id)->visible = false;
+    }
+    f.comp->set_duration(FrameIndex{30});
+    auto& blur = f.comp->motion_blur();
+    blur.shutterAngle = 720;
+    blur.shutterPhase = -360;
+    FrameSnapshot snapshot;
+    f.prepare(snapshot, true);
+    AUREA_CHECK(!f.renderer.take_incomplete());
+    AUREA_CHECK_EQ(snapshot.scenes.size(), 1u);
+    if (snapshot.scenes.empty()) return;
+    const auto& samples = snapshot.scenes[0].blurFrames;
+    AUREA_CHECK(samples.size() >= 16);
+    u32 first = 0, second = 0;
+    for (const auto& sample : samples) {
+        const bool firstCamera = sample.subFrame < -0.5;
+        ++(firstCamera ? first : second);
+        AUREA_CHECK_NEAR(sample.camera.position.x, firstCamera ? 120 : 200, 0.001);
+    }
+    AUREA_CHECK(first > 0 && second > 0);
+
+    f.comp->layer(newer)->visible = false;
+    f.prepare(snapshot, true);
+    AUREA_CHECK(!f.renderer.take_incomplete());
+    AUREA_CHECK_EQ(snapshot.scenes.size(), 1u);
+    if (snapshot.scenes.empty()) return;
+    AUREA_CHECK(snapshot.scenes[0].blurFrames.size() >= 16);
+    for (const auto& sample : snapshot.scenes[0].blurFrames)
+        AUREA_CHECK_NEAR(sample.camera.position.x, 120, 0.001);
 }
 
 AUREA_TEST(MotionBlur, NonFiniteAmountKeepsTheCenterCameraDuringAnotherModelsExposure) {

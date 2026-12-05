@@ -31,15 +31,15 @@ class TimelineHitTest {
     fun `a geometria do redesenho`() {
         // Régua compacta: 14 de riscos + 30 de relógio e respiro.
         assertEquals(44f, m.rowsTop, 0f)
-        // Fileira 32 (pílula 28 + vão 4) / barra 24: as camadas eram grandes demais.
-        assertEquals(32f, m.row, 0f)
-        assertEquals(26f, m.bar, 0f)
+        // Fileira 36, pílula 32 e barra 30.
+        assertEquals(36f, m.row, 0f)
+        assertEquals(30f, m.bar, 0f)
         assertEquals(m.bar / 2, m.diamondCyNormal, 0f)
         assertEquals(m.bar / 2, m.diamondCyCompact, 0f)
-        assertEquals(15f, m.trackTop, 0f)
+        assertEquals(19f, m.trackTop, 0f)
         // Pílula de 78 colada à esquerda: olho em x 16, quadradinho de 22 de x 32 a 54.
         assertEquals(70f, m.headerColumn, 0f)
-        assertEquals(28f, m.pillHeight, 0f)
+        assertEquals(32f, m.pillHeight, 0f)
         assertEquals(2f, m.pillInset, 0f)
         assertEquals(17f, m.gutterIconCx, 0f)
         assertEquals(16f, m.gutterEyeCx, 0f)
@@ -59,13 +59,13 @@ class TimelineHitTest {
         assertEquals(HitKind.HEADER, hit(50f, 28f))
         assertEquals(HitKind.NONE, hit(90f, 10f))            // fora da pílula e fora do clipe
         assertEquals(HitKind.NONE, hit(250f, -1f))
-        assertEquals(HitKind.NONE, hit(250f, 32f))
+        assertEquals(HitKind.NONE, hit(250f, m.row))
     }
 
     @Test
     fun `corpo e vazio`() {
         assertEquals(HitKind.BODY, hit(250f, 10f))
-        assertEquals(HitKind.NONE, hit(250f, 30f))          // o vão abaixo da barra é do vazio
+        assertEquals(HitKind.NONE, hit(250f, m.bodyHitBottom))
         assertEquals(HitKind.NONE, hit(350f, 10f))
     }
 
@@ -97,7 +97,7 @@ class TimelineHitTest {
     fun `losango centralizado ganha do corpo e nao invade a proxima linha`() {
         val mid = intArrayOf(125)                            // x = 250
         assertEquals(HitKind.KEYFRAME, hit(260f, 20f, instants = mid))
-        assertEquals(HitKind.NONE, hit(250f, 30f, instants = mid))       // abaixo da barra, ainda na linha
+        assertEquals(HitKind.NONE, hit(250f, m.bodyHitBottom, instants = mid))
         assertEquals(HitKind.KEYFRAME, hit(250f, 8f, instants = mid))
         assertEquals(HitKind.KEYFRAME, hit(270f, 20f, instants = mid))   // folga até 48 dp (KeyDragTest)
         assertEquals(HitKind.BODY, hit(276f, 20f, instants = mid))

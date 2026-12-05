@@ -1,0 +1,11 @@
+{
+  "source": "Montserrat 8.000 (The Montserrat Project Authors, github.com/JulietaUla/Montserrat), estaticas SemiBold e Bold",
+  "license": "OFL-1.1",
+  "licenseFile": "LICENSE-Montserrat.txt",
+  "sha256": {
+    "Montserrat-Bold.ttf": "98b1486810c2eccfaa17d4610a83c12794c0798ef5e9eb41aea038794292a187",
+    "Montserrat-SemiBold.ttf": "e23dc6d21070d45a1840c2b8217fc17ddd8a502a4db652748ec2f40d3603dc2d"
+  },
+  "postScriptName": ["Montserrat-Bold", "Montserrat-SemiBold"],
+  "use": "Fonte do Estilo 1 da edicao automatica (camadas de texto do motor); nao registrada em UIAppFonts"
+}

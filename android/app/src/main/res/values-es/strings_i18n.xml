@@ -117,7 +117,7 @@
     <string name="cam_multi_select">Selección múltiple</string>
     <string name="cam_good_points">Puntos buenos</string>
     <string name="cam_drag_surface">Arrastrar: destino en superficie</string>
-    <string name="cam_drag_box">Arrastrar: cuadro de selección</string>
+    <string name="cam_drag_box">Arrastrar: selección a mano alzada</string>
     <string name="cam_drag_surface_toggle">Arrastrar destino en superficie</string>
     <string name="cam_create_camera_desc">Reutiliza la cámara resuelta si ya existe</string>
     <string name="cam_set_origin">Definir origen</string>
@@ -130,7 +130,7 @@
     <string name="cam_create_camera_text">Crear cámara + texto</string>
     <string name="cam_create_camera_solid">Crear cámara + sólido</string>
     <string name="cam_place_on_points">Se coloca en los puntos 3D seleccionados</string>
-    <string name="cam_tap_hint">Toca un punto o arrastra un cuadro de selección en el vídeo.</string>
+    <string name="cam_tap_hint">Toca un punto o dibuja alrededor de varios en la vista previa.</string>
     <string name="cam_hide_advanced">Ocultar avanzado</string>
     <string name="cam_stats">%1$d/%2$d fotogramas · %3$d/%4$d inliers · RMS %5$s px · FOV %6$s°</string>
     <string name="cam_stats_short">%1$d/%2$d fotogramas · RMS %3$s px · FOV %4$d°</string>
@@ -225,4 +225,6 @@
     <string name="grade_window_height">Alto</string>
     <string name="grade_window_rotation">Rotación</string>
     <string name="grade_node_actions">Acciones del nodo</string>
+    <string name="trk_more_methods">Más métodos</string>
+    <string name="trk_link_layer">Vincular capa</string>
 </resources>

@@ -251,6 +251,7 @@ DepthMapResult Renderer::roto_map(const DepthMapRequest& request, const std::vec
             // Com o recorte da grade pronto e o refinado a caminho, a grade
             // segura o quadro (a borda fina chega no próximo desenho).
             if (!matte) {
+                if (request.backgroundRemove) return none;
                 // Preview: segura a textura de um quadro vizinho já pronto (melhor
                 // atrasado que piscando o original). TOCANDO, o vídeo acompanha o
                 // instante dele (recorte e imagem casam); PARADO/scrub, o vídeo

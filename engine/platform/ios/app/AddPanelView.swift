@@ -7,8 +7,7 @@
 //  AudioBrowserView.swift), Elemento em grade (com Grupo vazio e
 //  Elemento/Projeto), Presets como faixa de modelos, Vetor e 3D em grade de
 //  objetos. Par de editor/AddLayerPanel.kt (Android): ids iguais.
-//  0.3.3 barra: a barra de adicionar nova (AddBarView, a grade do "+" em
-//  AddBarMoreOverlay) também mora aqui, no fim do arquivo.
+//  A barra rolável do editor também mora aqui, no fim do arquivo.
 // =============================================================================
 import SwiftUI
 import UIKit
@@ -62,9 +61,7 @@ enum OmegaAddPrefs {
 
 // MARK: - O painel embutido (P0-1)
 
-/// O conteúdo do botão aberto (`shell.addCategory`), sem cabeçalho: o ✕ de 32 pt
-/// fica no canto (alvo de 48). Trocar de botão troca o conteúdo; tocar no
-/// botão aceso, no palco ou adicionar algo fecha.
+/// A galeria da categoria aberta, com título e botão de fechar fora da rolagem.
 struct AddPanelView: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
@@ -73,21 +70,21 @@ struct AddPanelView: View {
         let category = shell.addCategory
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                AddBarIcon(category: category, size: 18, color: AureaColors.accent).accessibilityHidden(true)
+                AddBarIcon(category: category, size: 21, color: AureaColors.accent).accessibilityHidden(true)
                 Text(AureaText.t(ShellAddCategories.all[category].0))
-                    .font(.aurea(size: 14, weight: .semibold))
+                    .font(.aurea(size: 17, weight: .semibold))
                     .foregroundStyle(AureaColors.text)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: close) {
                     CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16, color: AureaColors.muted)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                        .frame(width: 52, height: 52).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AureaText.t("editor_fechar_adicionar"))
                 .accessibilityIdentifier("add.close")
             }
-            .padding(.leading, 12).background(AureaColors.editorBar)
+            .padding(.leading, 16).background(AureaColors.editorBar)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityElement(children: .contain)
@@ -133,7 +130,7 @@ struct AddPanelView: View {
 // MARK: - Grade de objetos (Elemento, Vetor, 3D)
 
 struct ObjectCell: Identifiable {
-    let id = UUID()
+    var id: String { tag }
     let label: String
     let tag: String
     var glyph: Character? = nil
@@ -144,8 +141,6 @@ struct ObjectCell: Identifiable {
     let action: () -> Void
 }
 
-/// Grade centrada da referência (Objeto): margem de 10, células de 64 × 71 na
-/// primeira fileira e 64 × 64 nas outras; com mais do que cabe, rola na vertical.
 struct ObjectGridView: View {
     let cells: [ObjectCell]
     var footer: String? = nil
@@ -153,15 +148,10 @@ struct ObjectGridView: View {
 
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(stride(from: 0, to: cells.count, by: 2)), id: \.self) { start in
-                    HStack(spacing: 6) {
-                        ForEach(cells[start..<min(cells.count, start + 2)]) { cell in
-                            ObjectCellView(cell: cell).frame(maxWidth: .infinity)
-                        }
-                        if start + 1 >= cells.count { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 8)], spacing: 8) {
+                    ForEach(cells) { cell in ObjectCellView(cell: cell) }
                 }
                 if let footer {
                     Text(footer).font(.aurea(size: 11)).foregroundStyle(AureaColors.muted)
@@ -173,7 +163,7 @@ struct ObjectGridView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(12)
         }
     }
 }
@@ -182,17 +172,17 @@ private struct ObjectCellView: View {
     let cell: ObjectCell
     var body: some View {
         Button(action: cell.action) {
-            HStack(spacing: 8) {
-                if let icon = cell.icon { icon.frame(width: 18, height: 18) }
-                else if let glyph = cell.glyph { CupertinoGlyph.text(glyph, size: 17, color: cell.tint ?? AureaColors.accent).frame(width: 18, height: 18) }
-                Text(cell.label).font(.aurea(size: 11, weight: .medium)).foregroundStyle(AureaColors.text)
+            HStack(spacing: 10) {
+                if let icon = cell.icon { icon.frame(width: 22, height: 22) }
+                else if let glyph = cell.glyph { CupertinoGlyph.text(glyph, size: 22, color: cell.tint ?? AureaColors.accent).frame(width: 22, height: 22) }
+                Text(cell.label).font(.aurea(size: 13, weight: .medium)).foregroundStyle(AureaColors.text)
                     .lineLimit(2).truncationMode(.tail)
                 Spacer(minLength: 0)
                 if cell.locked { HyperLockBadge() }
             }
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(AureaColors.surfaceHigh, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .background(AureaColors.surfaceHigh, in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle())
@@ -217,9 +207,6 @@ private let omegaShapes: [(Int, String)] = [
     (33, "sh_shape_moon"), (34, "sh_shape_teardrop"),
 ]
 
-/// Páginas de 3 fileiras × `max(4, (largura − 18)/48)` colunas, células de 48
-/// com a miniatura de 40 em branco a 70 %, pontos de página embaixo. Sem rótulo
-/// visível (fica na acessibilidade). Tocar põe a forma e fecha.
 private struct ShapesPagerView: View {
     @EnvironmentObject private var model: AureaModel
     let close: () -> Void
@@ -227,9 +214,9 @@ private struct ShapesPagerView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let usable = max(0, geometry.size.width - 18)
-            let cols = max(4, Int(usable / 48))
-            let rows = max(1, min(3, Int((geometry.size.height - 20) / 48)))
+            let usable = max(1, geometry.size.width - 20)
+            let cols = max(1, Int(usable / 64))
+            let rows = max(1, Int((geometry.size.height - 20) / 62))
             let perPage = cols * rows
             let pages = max(1, (omegaShapes.count + perPage - 1) / perPage)
             let cellWidth = usable / CGFloat(cols)
@@ -244,12 +231,12 @@ private struct ShapesPagerView: View {
                                         let at = row * cols + col
                                         ZStack {
                                             if at < slice.count { shapeCell(slice[at].0, AureaText.t(slice[at].1)) }
-                                        }.frame(width: cellWidth, height: 48)
+                                        }.padding(3).frame(width: cellWidth, height: 62)
                                     }
                                 }
                             }
                         }
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 10)
                         .tag(index)
                     }
                 }
@@ -264,10 +251,16 @@ private struct ShapesPagerView: View {
 
     private func shapeCell(_ preset: Int, _ label: String) -> some View {
         Button { model.addShape(UInt32(preset)); close() } label: {
-            AureaColors.text.opacity(0.7)
-                .mask(ShellShapeGlyph(preset: preset).padding(2.5))
-                .frame(width: 40, height: 40)
-                .frame(width: 48, height: 48)
+            VStack(spacing: 3) {
+                AureaColors.text.opacity(0.85)
+                    .mask(ShellShapeGlyph(preset: preset).padding(2))
+                    .frame(width: 28, height: 28)
+                Text(label).font(.aurea(size: 10, weight: .medium))
+                    .foregroundStyle(AureaColors.text).lineLimit(1)
+            }
+                .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(AureaColors.surfaceHigh, in: RoundedRectangle(cornerRadius: 10))
                 .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle())
@@ -294,7 +287,22 @@ struct PageDots: View {
 
 // MARK: - Células das faixas (Ver tudo, Voltar, ações)
 
-/// Célula de ação das faixas: 75 pt, ícone + texto de 12 (e o selo NOVO opcional).
+/// As faixas ganham fileiras quando o painel cresce, sem esticar os cartões.
+struct AddStripLayout {
+    let cell: CGFloat
+    let rows: [GridItem]
+
+    init(height: CGFloat) {
+        let count = max(1, Int(height / 96))
+        let side = height / CGFloat(count)
+        cell = side
+        rows = Array(repeating: GridItem(.fixed(side), spacing: 0), count: count)
+    }
+
+    static func cardSize(_ cell: CGFloat) -> CGFloat { min(104, max(1, cell - 8)) }
+}
+
+/// Célula de ação das faixas.
 struct StripActionCell: View {
     let cell: CGFloat
     let label: String
@@ -304,6 +312,7 @@ struct StripActionCell: View {
     var badge: String? = nil
     let action: () -> Void
     var body: some View {
+        let card = AddStripLayout.cardSize(cell)
         Button(action: action) {
             VStack(spacing: 4) {
                 CupertinoGlyph.text(glyph, size: 22, color: tint ?? AureaColors.text)
@@ -311,8 +320,8 @@ struct StripActionCell: View {
                     .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
             }
             .padding(4)
-            .frame(width: 75, height: 75)
-            .background(AureaColors.addTile, in: RoundedRectangle(cornerRadius: 2.5))
+            .frame(width: card, height: card)
+            .background(AureaColors.addTile, in: RoundedRectangle(cornerRadius: 10))
             .overlay(alignment: .topTrailing) {
                 if let badge {
                     Text(badge).font(.aurea(size: 7, weight: .bold)).foregroundStyle(AureaColors.addOnNewBadge)
@@ -451,9 +460,7 @@ private struct ElementGridView: View {
     }
 }
 
-/// Faixa de 2 fileiras: [Ver tudo] [Voltar] e os outros projetos do mais
-/// recente (cartão de 75 com miniatura sobre xadrez e faixa de título). Tocar
-/// insere o projeto como camada de grupo.
+/// Atalhos e projetos recentes. Tocar num projeto o insere como camada de grupo.
 private struct ProjectStripView: View {
     @EnvironmentObject private var model: AureaModel
     let close: () -> Void
@@ -466,13 +473,14 @@ private struct ProjectStripView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let cell = geometry.size.height / 2
+            let layout = AddStripLayout(height: geometry.size.height)
+            let cell = layout.cell
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: [GridItem(.fixed(cell), spacing: 0), GridItem(.fixed(cell), spacing: 0)], spacing: 0) {
+                LazyHGrid(rows: layout.rows, spacing: 0) {
                     StripActionCell(cell: cell, label: AureaText.t("om_add_view_all"), glyph: CupertinoGlyph.SquareGrid2x2, tag: "add.element.list.viewAll") { showAll = true }
                     StripActionCell(cell: cell, label: AureaText.t("om_add_back"), glyph: CupertinoGlyph.ChevronLeft, tag: "add.element.list.back", action: back)
                     ForEach(list) { file in
-                        ProjectCard(file: file, size: 75).frame(width: cell, height: cell)
+                        ProjectCard(file: file, size: AddStripLayout.cardSize(cell)).frame(width: cell, height: cell)
                             .onTapGesture { insert(file) }
                             .accessibilityAddTraits(.isButton)
                             .accessibilityIdentifier("add.element.list.item.\(file.url.deletingPathExtension().lastPathComponent)")
@@ -558,7 +566,7 @@ private struct Model3DGridView: View {
     var body: some View {
         if shapes {
             ObjectGridView(cells: [ObjectCell(label: AureaText.t("shape3d_back"), tag: "add.model3d.back", glyph: CupertinoGlyph.ChevronLeft) { shapes = false }]
-                           + (0..<Shape3DState.cloud).map { kind in
+                           + Shape3DState.surfaceKinds.map { kind in
                 ObjectCell(label: AureaText.t(Shape3DState.names[kind]), tag: "shape3d.add.\(kind)", icon: AnyView(Shape3DGlyph(kind: kind))) {
                     model.addShape3D(kind: kind); close()
                 }
@@ -641,10 +649,7 @@ private struct VectorGridView: View {
 
 // MARK: - Presets como faixa de modelos (P0-6)
 
-/// Faixa de 2 fileiras: [Ver tudo] (o seletor completo de hoje, em tela cheia),
-/// [Descobrir mais] (os presets da comunidade, com o selo NOVO até o primeiro
-/// toque) e os presets de texto, os recentes primeiro. Tocar cria o texto já com
-/// o preset e fecha.
+/// Atalhos para o navegador e a comunidade, seguidos dos presets com prévia.
 private struct TextPresetStripView: View {
     @EnvironmentObject private var model: AureaModel
     let close: () -> Void
@@ -654,9 +659,10 @@ private struct TextPresetStripView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let cell = geometry.size.height / 2
+            let layout = AddStripLayout(height: geometry.size.height)
+            let cell = layout.cell
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: [GridItem(.fixed(cell), spacing: 0), GridItem(.fixed(cell), spacing: 0)], spacing: 0) {
+                LazyHGrid(rows: layout.rows, spacing: 0) {
                     StripActionCell(cell: cell, label: AureaText.t("om_add_view_all"), glyph: CupertinoGlyph.SquareGrid2x2, tag: "add.presets.viewAll") {
                         model.omegaPresetsBrowser = true
                     }
@@ -672,7 +678,8 @@ private struct TextPresetStripView: View {
                                 PresetMotionThumb(preset: entry.textPreset).padding(.bottom, 16)
                                 TitleStrip(title: entry.name)
                             }
-                            .frame(width: 75, height: 75).clipShape(RoundedRectangle(cornerRadius: 2.5))
+                            .frame(width: AddStripLayout.cardSize(cell), height: AddStripLayout.cardSize(cell))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
                             .frame(width: cell, height: cell).contentShape(Rectangle())
                         }
                         .buttonStyle(AureaPressStyle())
@@ -775,94 +782,9 @@ struct PresetsBrowserView: View {
     }
 }
 
-// MARK: - 0.3.3 barra: a nova barra de adicionar (desenho do dono)
+// MARK: - Barra rolável de adicionar
 
-/// As categorias da barra (índices das `ShellAddCategories`). Par de
-/// `ADD_BAR_PILL`/`ADD_BAR_GRID`/`addBarSlot` do Android (AddLayerPanel.kt).
-enum AddBarCatalog {
-    /// As 5 da pílula: Forma, Mídia, Áudio, Texto, Elemento. Ids `addBar.<AddTab>`.
-    static let pill = [0, 1, 2, 3, 4]
-    /// Categorias extras do "+", na ordem de leitura.
-    static let grid = [ShellAddCategories.textPresets, 5, 6, 7]
-    /// A vaga da pílula que acende para o conteúdo aberto (Presets no Texto; 3D e
-    /// Vetor no Elemento), mostrando o ícone e o nome do que está aberto.
-    static func slot(_ index: Int) -> Int {
-        switch index {
-        case ShellAddCategories.textPresets: return 3
-        case 5, 7: return 4
-        case 6: return 0
-        default: return index
-        }
-    }
-    /// Altura nominal do bloco da grade (par de `ADD_BAR_GRID_HEIGHT`).
-    static let gridHeight: CGFloat = EditorLayout.addBarGridHeight
-}
-
-/// Estado só da barra (não é do projeto): a grade do "+" aberta.
-@MainActor final class AddBarState: ObservableObject {
-    static let shared = AddBarState()
-    @Published var more = false
-
-    /// Mola suave de ~200 ms; nada com "reduzir movimento".
-    static func animation(_ reduce: Bool) -> Animation? { reduce ? nil : .spring(response: 0.24, dampingFraction: 0.86) }
-
-    /// O "+" abre a grade (pausa e fecha o conteúdo aberto); o "X" fecha.
-    static func toggle(_ model: AureaModel, reduce: Bool) {
-        let open = !shared.more
-        if open {
-            model.openAddLayer()   // pausa e fecha o painel aberto
-            model.showAddLayer = false
-        }
-        withAnimation(animation(reduce)) { shared.more = open }
-    }
-
-    static func close(reduce: Bool) {
-        guard shared.more else { return }
-        withAnimation(animation(reduce)) { shared.more = false }
-    }
-
-    /// Abre um destino pela pílula ou pela grade (a grade fecha antes). Texto cria
-    /// o texto na hora e Desenho entra no desenho livre, como antes.
-    static func open(_ index: Int, model: AureaModel, shell: ShellPresentation, reduce: Bool) {
-        close(reduce: reduce)
-        if index == 3 {
-            model.openAddLayer()
-            model.showAddLayer = false
-            _ = model.addText()
-            return
-        }
-        if index == 6 {
-            model.openAddLayer()
-            model.showAddLayer = false
-            model.addVector(0, freehand: true)
-            return
-        }
-        if model.showAddLayer && shell.addCategory == index {
-            model.showAddLayer = false
-            return
-        }
-        shell.addCategory = index
-        model.openAddLayer()
-    }
-}
-
-/// Cores da barra: só papéis da paleta AUREA.
-/// 0.4.1 (mockup "interface 03"): pílula de 50 com cantos de 26, "+" redondo de 50,
-/// fio de 1 a 12 %, cartão da grade com cantos de 28 e ladrilhos de 14.
-private enum AddBarColors {
-    /// O bloco flutuante: o tom mais fundo do tema.
-    static var block: Color { AureaColors.background }
-    /// A pílula, os botões redondos e o cartão da grade (vidro escuro do mockup).
-    static var pill: Color { AureaColors.surface }
-    /// O fio fino em volta da pílula, dos botões e do cartão (branco a 12 %).
-    static var raised: Color { Color.white.opacity(0.12) }
-    /// Os ladrilhos da grade (branco a 5 %, desenhado sobre `pill`).
-    static var tile: Color { Color.white.opacity(0.05) }
-    /// A pílula interna acesa: o brilho do destaque (22 %, sobre a pílula).
-    static var active: Color { AureaColors.accent.opacity(0.22) }
-}
-
-/// Ícones da barra e da grade: os do AUREA (fonte CupertinoIcons) e, onde a fonte
+/// Ícones da barra: os do AUREA (fonte CupertinoIcons) e, onde a fonte
 /// não tem o desenho, três desenhados (Forma: quadrado com nós; Elemento: flor;
 /// Desenho: imagem com lápis), com a geometria do Android (caixa de 24, traço 2 + bold).
 struct AddBarIcon: View {
@@ -944,260 +866,101 @@ private enum AddBarDrawing {
     }
 }
 
-/// O "+" redondo (e o "X", que é o mesmo "+" girado 45°). Alvo de 50.
-@MainActor private struct AddBarRoundButton: View {
-    let label: String
-    let id: String
-    var rotation: Double = 0
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            CupertinoGlyph.text(CupertinoGlyph.Plus, size: 20, color: AureaColors.text)
-                .rotationEffect(.degrees(rotation))
-                .frame(width: 50, height: 50)
-                .background(AddBarColors.pill, in: Circle())
-                .overlay(Circle().stroke(AddBarColors.raised, lineWidth: 1))
-                .contentShape(Circle())
-        }
-        .buttonStyle(AureaPressStyle())
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
-    }
-}
-
-/// A barra de adicionar (par do `AddBar` do Android): um bloco flutuante com a
-/// pílula das 5 categorias e o "+" redondo à direita. Sem nada aberto, cada
-/// categoria tem ícone e nome; com uma aberta, a pílula mostra só os ícones e a
-/// aberta vira a pílula interna acesa (ícone e nome lado a lado), que desliza e
-/// cresce até ela. Tocar na acesa fecha. O "+" abre a grade (`AddBarMoreOverlay`).
+/// Faixa de categorias com os mesmos atalhos e identificadores do Android.
 @MainActor struct AddBarView: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var glow
-
-    private enum Look { case stacked, iconOnly, inline }
 
     var body: some View {
-        let open: Int? = model.showAddLayer ? shell.addCategory : nil
-        let slot: Int? = open.map { AddBarCatalog.slot($0) }.flatMap { AddBarCatalog.pill.contains($0) ? $0 : nil }
-        HStack(spacing: 8) {
-            pill(open: open, slot: slot)
-            AddBarRoundButton(label: AureaText.t("bar33_more"), id: "addBar.more") {
-                AddBarState.toggle(model, reduce: reduceMotion)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(ShellAddCategories.order, id: \.self) { index in
+                    item(index)
+                    if index == 4 { captions }
+                }
             }
+            .padding(.horizontal, 4)
+            .frame(maxHeight: .infinity)
         }
+        .accessibilityIdentifier("addBar.scroll")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AureaColors.surface, in: Capsule())
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)).allowsHitTesting(false))
         .padding(6)
-        .frame(maxHeight: .infinity)
-        .background(AddBarColors.block, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background(AureaColors.background, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AureaColors.editorBar.ignoresSafeArea(edges: .bottom))
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.84), value: slot)
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.84), value: open)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("editor.addBar")
-        // A barra saiu (camada escolhida, outra interface): a grade do "+" fecha junto.
-        .onDisappear { AddBarState.shared.more = false }
     }
 
-    private func pill(open: Int?, slot: Int?) -> some View {
-        GeometryReader { geometry in
-            let weights: [CGFloat] = AddBarCatalog.pill.map { slot == $0 ? 2 : 1 }
-            let total = weights.reduce(1, +)
-            HStack(spacing: 0) {
-                ForEach(Array(AddBarCatalog.pill.enumerated()), id: \.element) { k, index in
-                    let on = slot == index
-                    let look: Look = slot == nil ? .stacked : (on ? .inline : .iconOnly)
-                    item(index, shown: on ? (open ?? index) : index, look: look, on: on)
-                        .frame(width: geometry.size.width * weights[k] / total, height: geometry.size.height)
-                }
-                Button {
-                    AddBarState.close(reduce: reduceMotion)
-                    model.openPanel(.captions)
-                } label: {
-                    VStack(spacing: 2) {
-                        CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: 19, color: AureaColors.accent)
-                        Text(AureaText.t("panel_legendas")).font(.aurea(size: 10, weight: .medium))
-                            .foregroundStyle(AureaColors.accent).lineLimit(1).minimumScaleFactor(0.75)
-                    }
-                    .frame(width: geometry.size.width / total, height: geometry.size.height)
-                    .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityIdentifier("addBar.Captions")
-            }
-        }
-        .background(AddBarColors.pill, in: Capsule())
-        .overlay(Capsule().stroke(AddBarColors.raised, lineWidth: 1))
-        .clipShape(Capsule())
-    }
-
-    private func item(_ index: Int, shown: Int, look: Look, on: Bool) -> some View {
-        let name = AureaText.t(ShellAddCategories.all[shown].0)
-        return Button {
-            if on { model.showAddLayer = false } else { AddBarState.open(index, model: model, shell: shell, reduce: reduceMotion) }
-        } label: {
-            ZStack {
-                if on {
-                    Capsule().fill(AddBarColors.active)
-                        .matchedGeometryEffect(id: "addBar.glow", in: glow)
-                        .padding(4)
-                        .transition(.opacity)
-                }
-                switch look {
-                case .stacked:
-                    VStack(spacing: 2) {
-                        AddBarIcon(category: shown, size: 19, color: AureaColors.muted)
-                        Text(name).font(.aurea(size: 10, weight: .medium)).foregroundStyle(AureaColors.muted)
-                            .lineLimit(1).minimumScaleFactor(0.75)
-                    }
-                    .transition(.opacity)
-                case .iconOnly:
-                    AddBarIcon(category: shown, size: 19, color: AureaColors.muted).transition(.opacity)
-                case .inline:
-                    HStack(spacing: 6) {
-                        AddBarIcon(category: shown, size: 19)
-                        Text(name).font(.aurea(size: 13, weight: .medium)).foregroundStyle(AureaColors.text)
-                            .lineLimit(1).minimumScaleFactor(0.75)
-                    }
-                    .padding(.horizontal, 10)
-                    .transition(.opacity)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("addBar.\(ShellAddCategories.name(index))")
-    }
-}
-
-/// O menu de categorias extras sobe por cima da timeline e fecha ao tocar fora.
-@MainActor struct AddBarMoreOverlay: View {
-    @EnvironmentObject private var model: AureaModel
-    @EnvironmentObject private var shell: ShellPresentation
-    @ObservedObject private var state = AddBarState.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.layoutDirection) private var layoutDirection
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            if state.more {
-                // 0.4.1 (mockup "interface 03"): o véu escurece (preto a 45 %).
-                Color.black.opacity(0.45).contentShape(Rectangle())
-                    .onTapGesture { AddBarState.close(reduce: reduceMotion) }
-                    .accessibilityHidden(true)
-                AddBarGridBlock(close: { AddBarState.close(reduce: reduceMotion) }) { index in
-                    AddBarState.open(index, model: model, shell: shell, reduce: reduceMotion)
-                }
-                .transition(gridTransition)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-    }
-
-    private var gridTransition: AnyTransition {
-        if reduceMotion { return .identity }
-        let anchor: UnitPoint = layoutDirection == .rightToLeft ? .bottomLeading : .bottomTrailing
-        return AnyTransition.scale(scale: 0.86, anchor: anchor).combined(with: .opacity)
-    }
-}
-
-@MainActor private struct AddBarGridBlock: View {
-    let close: () -> Void
-    let open: (Int) -> Void
-
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            card
-            ScrollView { card }
-        }
-        .frame(maxWidth: 470)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("addBar.grid")
-        .accessibilityAction(.escape, close)
-    }
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(AureaText.t("editor_adicionar_camada"))
-                    .font(.aurea(size: 16, weight: .bold))
-                    .foregroundStyle(AureaColors.text)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.leading, 6)
-                Spacer(minLength: 0)
-                Button(action: close) {
-                    EditToolIcon(icon: .close, size: 18)
-                        .frame(width: 32, height: 32)
-                        .background(AddBarColors.tile, in: RoundedRectangle(cornerRadius: 12))
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(AureaPressStyle())
-                .accessibilityLabel(AureaText.t("bar33_close"))
-                .accessibilityIdentifier("addBar.close")
-            }
-            HStack(spacing: 6) {
-                tile(AddBarCatalog.grid[0], icon: .presets)
-                tile(AddBarCatalog.grid[1], icon: .cube)
-            }
-            HStack(spacing: 6) {
-                tile(AddBarCatalog.grid[2], icon: .draw)
-                tile(AddBarCatalog.grid[3], icon: .vector)
-            }
-        }
-        .padding(10)
-        .background(AddBarColors.pill, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AddBarColors.raised).allowsHitTesting(false))
-        .contentShape(RoundedRectangle(cornerRadius: 16))
-        .onTapGesture { }
-    }
-
-    private func tile(_ index: Int, icon: EditIcon) -> some View {
+    private func item(_ index: Int) -> some View {
         let name = AureaText.t(ShellAddCategories.all[index].0)
-        return Button { open(index) } label: {
-            HStack(spacing: 8) {
-                EditToolIcon(icon: icon, color: AureaColors.accent, size: 19)
-                    .accessibilityHidden(true)
-                Text(name).font(.aurea(size: 13, weight: .semibold))
-                    .foregroundStyle(AureaColors.text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 12, color: AureaColors.muted)
-                    .mirrorsInRtl().accessibilityHidden(true)
+        let active = model.showAddLayer && shell.addCategory == index
+        let color = active ? AureaColors.accent : AureaColors.text
+        return button(name, id: "addBar.\(ShellAddCategories.name(index))", active: active, color: color,
+                      action: { open(index) }) {
+            AddBarIcon(category: index, size: 23, color: color)
+        }
+    }
+
+    private var captions: some View {
+        button(AureaText.t("panel_legendas"), id: "addBar.Captions", active: false, color: AureaColors.accent,
+               action: { model.openPanel(.captions) }) {
+            CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: 23, color: AureaColors.accent)
+        }
+    }
+
+    private func button<Icon: View>(_ label: String, id: String, active: Bool, color: Color,
+                                    action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                icon().accessibilityHidden(true)
+                Text(label).font(.aurea(size: 10, weight: .medium))
+                    .foregroundStyle(color).lineLimit(1)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .background(AddBarColors.tile, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 9)
+            .frame(minWidth: StageDim.addBarItemMin, maxHeight: .infinity)
+            .background(active ? AureaColors.accent.opacity(0.22) : Color.clear, in: Capsule())
             .contentShape(Rectangle())
         }
-        .buttonStyle(AureaPressStyle())
-        .accessibilityLabel(name)
-        .accessibilityIdentifier("addBar.grid.\(ShellAddCategories.name(index))")
+        .padding(.vertical, 2)
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+
+    private func open(_ index: Int) {
+        if index == 3 || index == 6 {
+            model.openAddLayer()
+            model.showAddLayer = false
+            if index == 3 { _ = model.addText() }
+            else { model.addVector(0, freehand: true) }
+            return
+        }
+        if model.showAddLayer && shell.addCategory == index {
+            model.showAddLayer = false
+            return
+        }
+        shell.addCategory = index
+        model.openAddLayer()
     }
 }
 
-/// 0.4.1 (mockup "interface 03"): o véu de cima (barra, palco e transporte) com a grade do
-/// "+" ou uma gaveta aberta. Par do `editor.dock.veil` do Android.
+/// Tocar no palco enquanto uma categoria está aberta fecha a gaveta.
 @MainActor struct DockVeil: View {
     @EnvironmentObject private var model: AureaModel
-    @ObservedObject private var state = AddBarState.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let height: CGFloat
 
     var body: some View {
-        if state.more || model.sheetContent == .adding {
+        if model.sheetContent == .adding {
             Color.black.opacity(0.45).contentShape(Rectangle())
                 .frame(height: height)
-                .onTapGesture {
-                    AddBarState.close(reduce: reduceMotion)
-                    model.showAddLayer = false
-                }
+                .onTapGesture { model.showAddLayer = false }
                 .accessibilityHidden(true)
                 .accessibilityIdentifier("editor.dock.veil")
         }

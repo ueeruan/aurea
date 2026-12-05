@@ -9,10 +9,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -307,6 +310,8 @@ internal object ViewModes {
     var solo by mutableIntStateOf(0)
     var camera by mutableStateOf(false)
     var spacingOpen by mutableStateOf(false)
+    /** 1.1.4: o diálogo "Aparência da grade" (aberto pela engrenagem do girador). */
+    var appearanceOpen by mutableStateOf(false)
 
     private var prefs: SharedPreferences? = null
 
@@ -344,6 +349,7 @@ internal object ViewModes {
         solo = 0
         camera = false
         spacingOpen = false
+        appearanceOpen = false
     }
 }
 
@@ -370,6 +376,8 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
     LaunchedEffect(ViewModes.solo, ViewModes.pixel, selection) {
         store.setPreviewView(if (selection.isEmpty()) 0 else ViewModes.solo, ViewModes.pixel)
     }
+    // 1.1.4: fora do popup do girador (fechar o popup não fecha o diálogo).
+    GridAppearanceDialog()
     val open = ViewModes.columnOpen
     val progress by animateFloatAsState(
         targetValue = if (open) 1f else 0f,
@@ -378,7 +386,6 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
     )
     if (!open && progress <= 0.001f) return
     val hasSelection = selection.isNotEmpty()
-    val hasCamera = store.layers.any { it.kind == LayerType.Camera.kind }
     val onLabel = stringResource(R.string.common_on)
     val offLabel = stringResource(R.string.common_off)
     // 0.3.6 (sidebar): o "segura o toque" era um pointerInput na PRÓPRIA coluna,
@@ -413,8 +420,14 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
                 }
             },
     )
+    // 1.1.4: a coluna ROLA. A vista (câmera) e a Cena 3D vieram das pílulas do palco;
+    // cada célula divide a altura, mas nunca fica menor que 40 dp (aí a coluna rola).
+    val desktopAe = com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
+    val cellCount = if (desktopAe) 9 else 7
+    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
+    val unit = maxOf(maxHeight / (cellCount + 1.8f), 40.dp)
     Column(
-        Modifier.fillMaxWidth().fillMaxHeight(),
+        Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // 1.0.2: Pre Render & Pre Export (o painel do trecho e da qualidade).
@@ -431,7 +444,7 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
             state = preRenderState,
             on = store.preRenderPanelOpen || store.preRenderProgress.running || store.preExport.running,
             tag = "viewmode.prerender",
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.height(unit),
         ) {
             if (store.playing) store.pause()
             store.openPreRenderPanel()
@@ -442,9 +455,9 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
             state = if (ViewModes.pixel) onLabel else offLabel,
             on = ViewModes.pixel,
             tag = "viewmode.pixel",
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.height(unit),
         ) { ViewModes.pixel = !ViewModes.pixel }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.height(unit).fillMaxWidth()) {
             ViewModeCell(
                 glyph = CupertinoGlyph.Grid,
                 description = stringResource(R.string.om_vm_grid),
@@ -480,7 +493,7 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
             state = if (ViewModes.safe) onLabel else offLabel,
             on = ViewModes.safe,
             tag = "viewmode.safe",
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.height(unit),
         ) { ViewModes.safe = !ViewModes.safe }
         ViewModeCell(
             glyph = CupertinoGlyph.SliderHorizontal3,
@@ -488,7 +501,7 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
             state = if (ViewModes.rulers) onLabel else offLabel,
             on = ViewModes.rulers,
             tag = "viewmode.rulers",
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.height(unit),
         ) { ViewModes.rulers = !ViewModes.rulers }
         }
         val soloState = when (ViewModes.solo) {
@@ -507,7 +520,7 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
             on = ViewModes.solo != 0,
             enabled = hasSelection,
             tag = "viewmode.solo",
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.height(unit),
         ) { ViewModes.cycleSolo() }
         // 0.3.3 recursos: esconder/mostrar a caixa da seleção no palco (a 0.3.2 tinha
         // o botão na barra da camada; ela tampa o que está por baixo). Guardado no aparelho.
@@ -519,26 +532,43 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
             state = if (StagePrefs.hideSelectionBox) offLabel else onLabel,
             on = StagePrefs.hideSelectionBox,
             tag = "stage.selectionBox",
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.height(unit),
         ) { StagePrefs.toggleSelectionBox() }
-        // Visão pela câmera ativa (D5): existe na coluna, desligada. A prévia do
-        // AUREA ainda olha sempre pela câmera ativa; desligar essa visão no motor
-        // sem desalinhar as alças do palco fica para a próxima onda.
+        // 1.1.4: a vista do palco (câmera ativa, padrão, ortogonais, personalizadas)
+        // veio da pílula do palco e ocupa o lugar da antiga "Ver pela câmera ativa",
+        // que ficava sempre desligada (era a mesma ideia, sem funcionar).
+        var viewMenu by remember { mutableStateOf(false) }
+        val viewMode = store.viewMode
+        Box(Modifier.height(unit).fillMaxWidth()) {
+            ViewModeCell(
+                glyph = if (viewMode != 0) CupertinoGlyph.VideocamFill else CupertinoGlyph.Videocam,
+                description = stringResource(R.string.om_view_title),
+                state = viewModeName(viewMode),
+                on = viewMode != 0,
+                tag = "viewmode.view",
+                modifier = Modifier.fillMaxHeight(),
+            ) { viewMenu = true }
+            ViewModeMenu(store, viewMenu) { viewMenu = false }
+        }
+        // 1.1.4: o atalho para a Cena 3D (era a pílula do cubo no palco).
         ViewModeCell(
-            glyph = if (ViewModes.camera) CupertinoGlyph.VideocamFill else CupertinoGlyph.Videocam,
-            description = stringResource(R.string.om_vm_camera),
-            state = if (hasCamera) stringResource(R.string.om_vm_camera_unavailable) else offLabel,
+            glyph = CupertinoGlyph.CubeFill,
+            description = stringResource(R.string.scene_workspace),
+            state = "",
             on = false,
-            enabled = false,
-            tag = "viewmode.camera",
-            modifier = Modifier.weight(1f),
-        ) {}
-        ZoomStepsCell(store)
+            tag = "viewmode.scene3d",
+            modifier = Modifier.height(unit),
+        ) {
+            ViewModes.columnOpen = false
+            store.enterSceneEditor()
+        }
+        ZoomStepsCell(store, Modifier.height(unit * 1.8f))
+    }
     }
     }
 }
 
-/** Uma célula da coluna (peso 1): o ícone em destaque quando ligada; apagada a 25 %. */
+/** Uma célula da coluna (uma altura `unit`): o ícone em destaque quando ligada; apagada a 25 %. */
 @Composable
 private fun ViewModeCell(
     glyph: Char,
@@ -546,7 +576,7 @@ private fun ViewModeCell(
     state: String,
     on: Boolean,
     tag: String,
-    /** O peso na coluna (`Modifier.weight(1f)`) ou a altura do Box da grade. */
+    /** A altura na coluna (`Modifier.height(unit)`) ou a do Box da grade/vista. */
     modifier: Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
@@ -569,17 +599,16 @@ private fun ViewModeCell(
     }
 }
 
-/** A célula do zoom (peso 1,8): + · "NN%" · −, em degraus; tocar no número volta a 100 %. */
+/** A célula do zoom (1,8 × a célula): + · "NN%" · −, em degraus; tocar no número volta a 100 %. */
 @Composable
-private fun ColumnScope.ZoomStepsCell(store: EditorStore) {
+private fun ZoomStepsCell(store: EditorStore, modifier: Modifier) {
     val zoom = StageView.zoom
     val pct = StageZoomMath.percent(zoom)
     val fit = stringResource(R.string.stage_zoom_fit, pct)
     val zoomIn = stringResource(R.string.om_vm_zoom_in)
     val zoomOut = stringResource(R.string.om_vm_zoom_out)
     Column(
-        Modifier
-            .weight(1.8f)
+        modifier
             .fillMaxWidth()
             .padding(5.dp)
             .clip(RoundedCornerShape(3.dp))

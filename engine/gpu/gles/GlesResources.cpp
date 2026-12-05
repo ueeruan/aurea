@@ -234,7 +234,13 @@ Result<ShaderHandle> Backend::compile_essl(const ShaderDesc& desc, const char* s
             desc.debugName ? desc.debugName : "?", static_cast<u32>(desc.stage), std::strlen(source));
         std::fflush(stderr);
     }
-    glShaderSource(shader.id, 1, &source, nullptr); glCompileShader(shader.id);
+    // The embedded translation carries a fingerprint for lookup. Keep the
+    // driver's first line as #version for strict GLES implementations.
+    const char* shaderCode = source;
+    constexpr char fingerprintHeader[] = "// AUREA_SPIRV_FNV64 ";
+    if (std::strncmp(source, fingerprintHeader, sizeof(fingerprintHeader) - 1) == 0)
+        if (const char* end = std::strchr(source, '\n')) shaderCode = end + 1;
+    glShaderSource(shader.id, 1, &shaderCode, nullptr); glCompileShader(shader.id);
     GLint ok = 0; glGetShaderiv(shader.id, GL_COMPILE_STATUS, &ok);
     if (trace) {
         AUREA_LOG_INFO("GLES_COMPILE_END name=%s compiled=%d", desc.debugName ? desc.debugName : "?", ok);

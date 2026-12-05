@@ -21,7 +21,7 @@ import org.junit.Test
 
 /**
  * Semântica do After Effects na cena 3D: uma track ANIMADA (stopwatch ligado)
- * recebe keyframe no cabeçote quando o objeto é arrastado com o dedo — a cena
+ * recebe keyframe no cabeçote quando o objeto é arrastado pelo gizmo — a cena
  * "seca" não pode virar "deslocar a animação inteira". Antes `sceneEditor`
  * forçava `layoutTransform` (sem key) e a pose do quadro 0 mudava junto;
  * agora a regra é `transformWrite` (state/TransformWrite.kt).
@@ -53,11 +53,15 @@ class SceneKeyframeTest {
         compose.waitUntil(5000) { store.playhead == frame && store.detail?.localPlayhead == frame }
     }
 
-    /** Origem do gizmo (a âncora do nulo) em px da tela do palco. */
-    private fun TouchInjectionScope.origin(): Offset {
-        val g = store.gizmo!!
+    private fun TouchInjectionScope.gizmoPoint(point: Int): Offset {
+        val raw = store.gizmo!!.copyOf()
         val mapper = StageMapper().apply { update(width.toFloat(), height.toFloat(), 0f, 320, 240, false) }
-        return Offset(mapper.sx(g[0]), mapper.sy(g[1]))
+        for (i in 0..3) {
+            raw[2 * i] = mapper.sx(raw[2 * i])
+            raw[2 * i + 1] = mapper.sy(raw[2 * i + 1])
+        }
+        val tips = GizmoGeometry.tips(raw, 1.dp.toPx())
+        return Offset(tips[2 * point], tips[2 * point + 1])
     }
 
     @Test fun draggingAnAnimatedNullInTheSceneKeysThePlayheadAndKeepsTheFirstPose() {
@@ -76,22 +80,14 @@ class SceneKeyframeTest {
         compose.waitForIdle()
         val before = store.detail!!.position
         compose.onNodeWithTag("scene.stage").performTouchInput {
-            val o = origin()
-            // One finger rotates; two fingers with constant span translate the object.
-            down(0, o - Offset(0f, 40f)); down(1, o + Offset(0f, 40f))
-            repeat(4) { index ->
-                val center = o + Offset((index + 1) * 30f, 0f)
-                updatePointerTo(0, center - Offset(0f, 40f))
-                updatePointerTo(1, center + Offset(0f, 40f)); move(60)
-            }
-            up(0); up(1)
+            val tip = gizmoPoint(1)
+            val axis = tip - gizmoPoint(0)
+            swipe(tip, tip + axis / axis.getDistance() * 36.dp.toPx(), 300)
         }
         compose.waitUntil(5000) { store.detail!!.position != before }
-        // This horizontal camera-space drag changes X/Z. Auto-Key writes changed
-        // axes at frame 30; onlyIfChanged must not add a redundant Y key.
         try {
             compose.waitUntil(5000) {
-                store.keyframes[id].orEmpty().filter { it.time == 30 }.map { it.property }.toSet() == setOf(0, 2)
+                store.keyframes[id].orEmpty().filter { it.time == 30 }.map { it.property }.toSet() == setOf(0)
             }
         } catch (error: Throwable) {
             throw AssertionError("Arrastar o nulo animado na cena não marcou keyframe no quadro 30: ${store.keyframes[id]}", error)
@@ -100,9 +96,8 @@ class SceneKeyframeTest {
         compose.runOnIdle {
             val keys = store.keyframes[id]!!
             assertNotEquals("O arrasto deve mover X", before[0], store.detail!!.position[0], 0.01f)
-            assertNotEquals("O arrasto deve mover Z", before[2], store.detail!!.position[2], 0.01f)
-            assertEquals("O arrasto horizontal deve preservar Y", before[1], store.detail!!.position[1], 0.001f)
-            assertTrue("Y sem alteração não deve receber chave redundante", keys.none { it.property == 1 && it.time == 30 })
+            assertEquals("O gizmo de X deve preservar Y", before[1], store.detail!!.position[1], 0.001f)
+            assertEquals("O gizmo de X deve preservar Z", before[2], store.detail!!.position[2], 0.001f)
             for (property in 0..2) {
                 assertEquals("A pose inicial não pode mudar no eixo $property", first.getValue(property),
                     keys.single { it.property == property && it.time == 0 }.value, 0.001f)
@@ -111,5 +106,83 @@ class SceneKeyframeTest {
         // Um arrasto = um passo de desfazer.
         compose.runOnIdle { store.undo() }
         compose.waitUntil(5000) { store.keyframes[id].orEmpty().none { it.time == 30 } }
+    }
+
+    @Test fun navigatingWithASelectedLayerChangesOnlyTheViewport() {
+        openNull("Navegação na cena")
+        val id = store.primary!!
+        compose.runOnIdle { store.toggleTransformKeyframe(intArrayOf(0, 1, 2)) }
+        compose.waitUntil(5000) { store.keyframes[id].orEmpty().count { it.time == 0 } == 3 }
+        seek(30)
+        compose.runOnIdle { store.enterSceneEditor() }
+        compose.waitForIdle()
+        val detail = compose.runOnIdle { store.detail!! }
+        val before = compose.runOnIdle { store.querySceneView()!! }
+        val stage = compose.onNodeWithTag("scene.stage")
+
+        // Começando na alça de X, o segundo dedo assume a navegação.
+        stage.performTouchInput {
+            val first = gizmoPoint(1)
+            val second = first - Offset(90.dp.toPx(), 0f)
+            val pan = Offset(-24.dp.toPx(), -32.dp.toPx())
+            down(0, first)
+            down(1, second)
+            updatePointerTo(0, first + pan)
+            updatePointerTo(1, second + pan)
+            move()
+            up(1)
+            // Com um dedo restante, não começa uma nova órbita ou um arrasto da alça.
+            updatePointerTo(0, first + pan + Offset(0f, -36.dp.toPx()))
+            move()
+            up(0)
+        }
+        val panned = compose.runOnIdle { store.querySceneView()!! }
+        assertArrayEquals(before.copyOfRange(0, 3), panned.copyOfRange(0, 3), 0.001f)
+        assertFalse(before.copyOfRange(4, 7).contentEquals(panned.copyOfRange(4, 7)))
+
+        stage.performTouchInput {
+            val a = Offset(width * .35f, height * .5f)
+            val b = Offset(width * .65f, height * .5f)
+            val pan = Offset(width * .03f, height * .1f)
+            val spread = Offset(width * .1f, 0f)
+            down(0, a)
+            down(1, b)
+            updatePointerTo(0, a + pan - spread)
+            updatePointerTo(1, b + pan + spread)
+            move()
+            up(0)
+            up(1)
+        }
+        val closer = compose.runOnIdle { store.querySceneView()!! }
+        assertTrue("Afastar os dedos deve aproximar a vista", closer[2] < panned[2])
+        assertFalse(panned.copyOfRange(4, 7).contentEquals(closer.copyOfRange(4, 7)))
+
+        stage.performTouchInput {
+            val a = Offset(width * .25f, height * .5f)
+            val b = Offset(width * .75f, height * .5f)
+            val closing = Offset(width * .1f, 0f)
+            down(0, a)
+            down(1, b)
+            updatePointerTo(0, a + closing)
+            updatePointerTo(1, b - closing)
+            move()
+            up(0)
+            up(1)
+        }
+        val farther = compose.runOnIdle { store.querySceneView()!! }
+        assertTrue("Juntar os dedos deve afastar a vista", farther[2] > closer[2])
+
+        stage.performTouchInput {
+            val origin = gizmoPoint(0)
+            swipe(origin, origin + Offset(width * .12f, 0f), 300)
+        }
+        compose.runOnIdle {
+            assertNotEquals("Um dedo deve orbitar sobre o objeto selecionado", farther[0], store.sceneYaw, 0.01f)
+            assertEquals(id, store.primary)
+            assertEquals(detail.position, store.detail!!.position)
+            assertEquals(detail.scale, store.detail!!.scale)
+            assertEquals(detail.rotation, store.detail!!.rotation)
+            assertTrue(store.keyframes[id].orEmpty().none { it.time == 30 })
+        }
     }
 }

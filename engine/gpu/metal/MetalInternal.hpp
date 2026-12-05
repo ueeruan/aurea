@@ -138,6 +138,7 @@ struct Texture {
     bool              external = false;
     bool              externalRgb = true;   ///< a amostra já sai em RGB
     u64               colorKey = 0;
+    u64               accountedBytes = 0;   ///< memória alocada pelo backend, sem imports do decoder
     CVMetalTextureRef cvTexture = nullptr;  ///< mantém a IOSurface mapeada enquanto a textura vive
     CVPixelBufferRef  pixelBuffer = nullptr;///< retido: o buffer não pode voltar ao decoder em uso
     u64               lastUsedFrame = 0;
@@ -290,6 +291,8 @@ public:
     void draw_indexed(u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset,
                       u32 firstInstance) noexcept override;
     void dispatch(u32 x, u32 y, u32 z) noexcept override;
+    void storage_barrier() noexcept override;
+    [[nodiscard]] Status copy_buffer(BufferHandle src, BufferHandle dst, u64 bytes) noexcept override;
     void copy_texture(TextureHandle src, TextureHandle dst) noexcept override;
     void copy_texture_to_buffer(TextureHandle src, BufferHandle dst) noexcept override;
     void begin_timer(const char* label) noexcept override;

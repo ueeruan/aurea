@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -144,6 +145,7 @@ internal suspend fun AwaitPointerEventScope.trackballGesture(
     var prevY = gy
     var began = false
     var moved = false
+    var pinch: PointerEvent? = null
     TrackballDrag.part = part
     val label = when (part) {
         0, 1, 2 -> "girar no eixo ${"XYZ"[part]}"
@@ -153,7 +155,10 @@ internal suspend fun AwaitPointerEventScope.trackballGesture(
     try {
         while (true) {
             val e = awaitPointerEvent()
-            if (e.changes.count { it.pressed } > 1) break
+            if (e.changes.count { it.pressed } > 1) {
+                if (store.sceneEditor && SceneWorkspaceHost.pointer == null) pinch = e
+                break
+            }
             val ch = e.changes.firstOrNull { it.id == down.id } ?: break
             ch.consume()
             if (!ch.pressed) break
@@ -180,5 +185,6 @@ internal suspend fun AwaitPointerEventScope.trackballGesture(
         if (began) store.endGesture()
         TrackballDrag.part = -1
     }
+    pinch?.let { scenePinchGesture(store, m, it) }
     return true
 }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_name_area_deep_light">场景照明</string>
+    <string name="fx_desc_area_deep_light">调整光线方向和颜色, 填充, 和图层的音调。</string>
+    <string name="fxdl_main">关键灯</string>
+    <string name="fxdl_diffusion">扩散</string>
+    <string name="fxdl_fill">填充</string>
+    <string name="fxdl_fill_color">填充颜色</string>
+    <string name="fxdl_use_depth">使用估计深度</string>
+    <string name="fxs_area_fill_light">填充光线</string>
+</resources>

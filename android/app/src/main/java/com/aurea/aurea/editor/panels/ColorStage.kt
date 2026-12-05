@@ -1,6 +1,7 @@
 package com.aurea.aurea.editor.panels
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -12,12 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +51,10 @@ import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
@@ -67,7 +69,7 @@ import kotlin.math.roundToInt
 //  P1-1 · CONTA-GOTAS AO VIVO (`store.eyedropper`): tocar/arrastar põe a MIRA
 //         sob o dedo (0.4.5; antes era relativa), com a lupa acima dele; a cor
 //         vem do quadro da prévia capturado no começo do arrasto (cor de efeito:
-//         com o efeito desligado só na captura). `onSample` a cada passo,
+//         com o efeito desligado só na captura). `onSample` em cores distintas,
 //         `onCommit` ao soltar.
 //  P1-4 · PONTAS DO DEGRADÊ (painel no Degradê): duas alças nas pontas
 //         (relativas à caixa da camada → composição pelos cantos do motor); o
@@ -77,9 +79,10 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ColorStageOverlay(store: EditorStore, mapper: StageMapper) {
     if (store.sceneEditor) return
+    val captureMutex = remember { Mutex() }
     val request = store.eyedropper
     if (request != null) {
-        EyedropperStage(store, mapper, request)
+        EyedropperStage(store, mapper, request, captureMutex)
         return
     }
     if (ColorFillStage.gradientHandles && store.shapeFill != null && store.selection.size == 1) {
@@ -98,26 +101,18 @@ internal object EyedropperAim {
 }
 
 @Composable
-private fun EyedropperStage(store: EditorStore, m: StageMapper, request: EditorStore.EyedropperRequest) {
+private fun EyedropperStage(
+    store: EditorStore,
+    m: StageMapper,
+    request: EditorStore.EyedropperRequest,
+    captureMutex: Mutex,
+) {
     val scope = rememberCoroutineScope()
-    var frame by remember { mutableStateOf<Bitmap?>(null) }
+    var frame by remember(request) { mutableStateOf<Bitmap?>(null) }
     val image = remember(frame) { frame?.asImageBitmap() }
-    var aim by remember { mutableStateOf<Offset?>(null) }
-    var finger by remember { mutableStateOf<Offset?>(null) }
-    var picked by remember { mutableStateOf(Color.Transparent) }
-    val frameNow by rememberUpdatedState(frame)
-
-    // O quadro da prévia (captura síncrona na GPU: fora da linha principal). 0.4.5: a cor de um
-    // EFEITO é amostrada com ele desligado só na captura (o verde antes do Chroma Key).
-    fun capture() {
-        scope.launch {
-            val bmp = withContext(Dispatchers.Default) {
-                runCatching { store.captureEyedropperBitmap(720, request.skipLayer, request.skipEffect) }.getOrNull()
-            }
-            if (bmp != null) frame = bmp
-        }
-    }
-    LaunchedEffect(request) { capture() }
+    var aim by remember(request) { mutableStateOf<Offset?>(null) }
+    var finger by remember(request) { mutableStateOf<Offset?>(null) }
+    var picked by remember(request) { mutableStateOf(Color.Transparent) }
 
     val skipping = request.skipLayer != 0L && request.skipEffect >= 0
     val hint = stringResource(R.string.om_ap_cp_eyedropper_hint)
@@ -138,57 +133,95 @@ private fun EyedropperStage(store: EditorStore, m: StageMapper, request: EditorS
                 }
             }
             .pointerInput(request) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    if (!m.valid || m.fit <= 0f) return@awaitEachGesture
-                    if (store.playing) store.pause()
-                    capture()
-                    fun sampleAt(p: Offset): FloatArray? {
-                        val f = frameNow ?: return null
-                        if (f.width <= 0 || f.height <= 0 || m.compW <= 0f || m.compH <= 0f) return null
-                        val px = (p.x / m.compW * f.width).toInt().coerceIn(0, f.width - 1)
-                        val py = (p.y / m.compH * f.height).toInt().coerceIn(0, f.height - 1)
-                        val argb = runCatching { f.getPixel(px, py) }.getOrNull() ?: return null
-                        val c = Color(argb)
-                        picked = c.copy(alpha = 1f)
-                        return floatArrayOf(c.red, c.green, c.blue, 1f)
-                    }
-                    // 0.4.5: a mira começa SOB O DEDO (o pixel tocado) e o acompanha; a
-                    // lupa acima do dedo mostra a amostra que ele cobre.
-                    var cur = Offset(m.cx(down.position.x).coerceIn(0f, m.compW), m.cy(down.position.y).coerceIn(0f, m.compH))
-                    var last = down.position
-                    var sample: FloatArray? = null
-                    aim = cur
-                    finger = down.position
-                    sampleAt(cur)?.let { s ->
-                        sample = s
-                        request.onSample(s)
-                    }
-                    try {
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            ev.changes.forEach { it.consume() }
-                            if (!c.pressed) break
-                            val dx = c.position.x - last.x
-                            val dy = c.position.y - last.y
-                            last = c.position
-                            finger = c.position
-                            if (dx == 0f && dy == 0f) continue
-                            cur = Offset((cur.x + dx / m.fit).coerceIn(0f, m.compW), (cur.y + dy / m.fit).coerceIn(0f, m.compH))
-                            aim = cur
-                            sampleAt(cur)?.let { s ->
-                                sample = s
-                                request.onSample(s)
+                var capture: Job? = null
+                try {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        if (!m.valid || m.fit <= 0f) return@awaitEachGesture
+                        if (store.playing) store.pause()
+                        capture?.cancel()
+                        frame = null
+                        picked = Color.Transparent
+                        var current = Offset(m.cx(down.position.x).coerceIn(0f, m.compW), m.cy(down.position.y).coerceIn(0f, m.compH))
+                        var last = down.position
+                        var released = false
+                        var lastLiveRgb: Int? = null
+                        var nextEffectUpdate = 0L
+                        aim = current
+                        finger = last
+
+                        fun sample(bitmap: Bitmap, commit: Boolean) {
+                            if (store.eyedropper !== request) return
+                            val px = (current.x / m.compW * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+                            val py = (current.y / m.compH * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+                            val rgb = bitmap.getPixel(px, py) or (0xFF shl 24)
+                            val color = Color(rgb)
+                            picked = color
+                            val now = SystemClock.uptimeMillis()
+                            // A lupa acompanha o toque. Só o render do efeito tem frequência limitada.
+                            if (!commit && (rgb == lastLiveRgb || (skipping && now < nextEffectUpdate))) return
+                            val rgba = floatArrayOf(color.red, color.green, color.blue, 1f)
+                            if (commit) {
+                                request.onCommit(rgba)
+                            } else {
+                                lastLiveRgb = rgb
+                                nextEffectUpdate = now + 66
+                                request.onSample(rgba)
                             }
                         }
-                    } finally {
-                        EyedropperAim.x = cur.x
-                        EyedropperAim.y = cur.y
-                        finger = null
-                        sample?.let { request.onCommit(it) }
+
+                        // Uma captura por gesto, off-main. Até um toque curto usa o quadro novo.
+                        val gestureCapture = scope.launch {
+                            val bitmap = captureMutex.withLock {
+                                // Cancelar o gesto remove a espera antes de entrar no JNI.
+                                withContext(Dispatchers.Default) {
+                                    runCatching {
+                                        store.captureEyedropperBitmap(720, request.skipLayer, request.skipEffect)
+                                    }.getOrNull()
+                                }
+                            }
+                            if (store.eyedropper !== request) return@launch
+                            if (bitmap == null) {
+                                if (released) request.onCancel()
+                                return@launch
+                            }
+                            frame = bitmap
+                            sample(bitmap, commit = released)
+                        }
+                        capture = gestureCapture
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                event.changes.forEach { it.consume() }
+                                val delta = (change.position - last) / m.fit
+                                last = change.position
+                                current = Offset((current.x + delta.x).coerceIn(0f, m.compW), (current.y + delta.y).coerceIn(0f, m.compH))
+                                aim = current
+                                if (!change.pressed) {
+                                    released = true
+                                    break
+                                }
+                                finger = last
+                                frame?.let { sample(it, commit = false) }
+                            }
+                        } finally {
+                            EyedropperAim.x = current.x
+                            EyedropperAim.y = current.y
+                            finger = null
+                            if (released) {
+                                val bitmap = frame
+                                if (bitmap != null) sample(bitmap, commit = true)
+                                else if (gestureCapture.isCompleted && store.eyedropper === request) request.onCancel()
+                            } else {
+                                gestureCapture.cancel()
+                                if (store.eyedropper === request) request.onCancel()
+                            }
+                        }
                     }
+                } finally {
+                    capture?.cancel()
                 }
             }
             .drawBehind {

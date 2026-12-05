@@ -135,7 +135,7 @@ struct LayerPanelSpec: Equatable {
         case 3:
             return LayerPanelSpec(row2: none, row3: [.effects], edit: nil, tallRow3: true, speedArrow: false, speed: .panel)
         case 8:
-            return LayerPanelSpec(row2: none, row3: [.moveTransform, .edit, .presets, nil], edit: .camera, tallRow3: true, speedArrow: false, speed: .constant)
+            return LayerPanelSpec(row2: none, row3: [.moveTransform, .edit, .presets], edit: .camera, tallRow3: true, speedArrow: false, speed: .constant)
         case 9:
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .edit, nil, l.effectCount > 0 ? .effects : nil], edit: .light, tallRow3: true, speedArrow: false, speed: .constant)
         case 6:

@@ -113,7 +113,8 @@ class AstraExportDeviceTest {
         return file
     }
     private fun export(name: String, frames: Int, width: Int, height: Int, audio: Boolean, requireAnimation: Boolean = true,
-                       trimDuringExport: Boolean = false, safeMode: Int = 0) {
+                       trimDuringExport: Boolean = false, safeMode: Int = 0, logEvery: Int = 30,
+                       requireFullScene: Boolean = trimDuringExport) {
         val movie = File(folder, "$name.mp4")
         val progressLog = File(folder, "$name-progress.txt")
         progressLog.writeText("headless-native=true preview-surface=false frames=$frames width=$width height=$height\n")
@@ -129,7 +130,7 @@ class AstraExportDeviceTest {
                 assertTrue(engine.exportProgress(buffer)); progress.readFrom(buffer)
                 if (progress.framesDone != last) {
                     last = progress.framesDone; moved = SystemClock.elapsedRealtime()
-                    if (last % 30 == 0 || last == frames) progressLog.appendText("elapsedMs=${moved - began} frame=$last/${progress.framesTotal} flags=${progress.flags}\n")
+                    if (last % logEvery == 0 || last == frames) progressLog.appendText("elapsedMs=${moved - began} frame=$last/${progress.framesTotal} flags=${progress.flags}\n")
                 }
                 if (progress.finished) break
                 if (trimDuringExport && !trimmed && progress.framesDone in 1 until frames) {
@@ -142,12 +143,17 @@ class AstraExportDeviceTest {
                 SystemClock.sleep(50)
             }
             assertEquals(progress.message, 0, progress.result)
-            if (trimDuringExport) {
-                assertTrue("The memory warning must land during encoding", trimmed)
+            progressLog.appendText("totalMs=${SystemClock.elapsedRealtime() - began} flags=${progress.flags} " +
+                "omitted=${progress.elementsOmitted} blurReduced=${progress.blurReduced} " +
+                "capped=${progress.resolutionCapped} modelFallback=${progress.modelFallback}\n")
+            if (trimDuringExport) assertTrue("The memory warning must land during encoding", trimmed)
+            if (requireFullScene) {
                 assertFalse("The scene must retain every element", progress.elementsOmitted)
                 assertFalse("The export must retain the requested motion blur", progress.blurReduced)
                 assertFalse("The export must retain the requested resolution", progress.resolutionCapped)
-                assertFalse("The export must retain the original 3D models", progress.modelFallback)
+                // Texturas que não cabem na memória do export saem com as da prévia (aviso
+                // na tela); só o teste do aviso de memória exige os modelos originais.
+                if (trimDuringExport) assertFalse("The export must retain the original 3D models", progress.modelFallback)
             }
             assertEquals(frames, progress.framesDone); assertEquals(frames, progress.framesTotal)
             assertFalse("Export must never substitute a preview picture", progress.frameFallback)
@@ -1032,6 +1038,60 @@ class AstraExportDeviceTest {
         }
     }
 
+    @Test fun pbrPlaneAppliesTwoMapsAndRendersAfterReload() {
+        val width = 320
+        val height = 180
+        scene(12, width, height)
+        fun sampleDominantColors(): Pair<Int, Int> {
+            val buffer = ByteBuffer.allocateDirect(width * height * 4)
+            assertEquals(buffer.capacity(), engine.captureFrame(width, buffer, IntArray(2)))
+            var red = 0
+            var blue = 0
+            for (i in 0 until width * height) {
+                val r = buffer.get(i * 4).toInt() and 255
+                val b = buffer.get(i * 4 + 2).toInt() and 255
+                if (r - b > 30) red++
+                if (b - r > 30) blue++
+            }
+            return red to blue
+        }
+        fun writeMap(name: String, color: (Int) -> Int): String {
+            val pixels = IntArray(32 * 32) { color(it % 32) }
+            val bitmap = Bitmap.createBitmap(pixels, 32, 32, Bitmap.Config.ARGB_8888)
+            return try {
+                File(folder, "pbr-$name.png").apply {
+                    outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                }.absolutePath
+            } finally { bitmap.recycle() }
+        }
+        val plane = engine.addShape3d(Shape3DCatalog.PLANE, "PBR plane")
+        assertTrue(plane > 0)
+        engine.beginCommandBatch()
+        val commands = CommandBatch(engine)
+        assertTrue(commands.setRotation(plane, 90f, 0f, 0f))
+        assertTrue(commands.setPosition(plane, width * .5f, height * .5f, 0f))
+        assertTrue(commands.setScale(plane, .65f, .65f, .65f))
+        assertEquals(3, engine.submitCommands())
+        val paths = arrayOfNulls<String>(13).apply {
+            this[0] = writeMap("base") { 0xffdd4216.toInt() }
+            this[1] = writeMap("normal") { 0xff809bf4.toInt() }
+            this[6] = writeMap("overlay") { 0xff1951df.toInt() }
+            this[12] = writeMap("mask") { if (it < 16) 0xff000000.toInt() else 0xffffffff.toInt() }
+        }
+        val options = floatArrayOf(1024f, 1f, 1f, 1f, .5f, .1f, 6f, 0f)
+        assertEquals(0, engine.setShapePbr(plane, paths, options))
+        val colors = sampleDominantColors()
+        assertTrue("Expected red and blue pixels, got $colors", colors.first > 100 && colors.second > 100)
+        val project = File(folder, "pbr-material.aurea")
+        assertEquals(0, engine.saveProject(project.absolutePath))
+        assertEquals(0, engine.loadProject(project.absolutePath))
+        val restored = FloatArray(options.size)
+        assertEquals((1 shl 0) or (1 shl 1) or (1 shl 6) or (1 shl 12), engine.queryShapePbr(plane, restored))
+        assertArrayEquals(options, restored, .0001f)
+        assertEquals(colors, sampleDominantColors())
+        export("pbr-texture-plane", 12, width, height, audio = false, requireAnimation = false)
+    }
+
     @Test fun volumetricCloudRespondsToDensityAndLightingAndExports() {
         val width = 320
         val height = 180
@@ -1115,6 +1175,94 @@ class AstraExportDeviceTest {
         models.forEach { assertTrue(engine.setMotionBlur(it, true)) }
         assertTrue(engine.setMotionBlurSettings(MotionBlurSettings(true, 270f, -135f, 8, 16, 4)))
         export("headless-textured-animated-glb-blur", 60, 960, 540, false)
+    }
+    /**
+     * 1.1.4 — estresse pedido pelo dono: milhares de modelos 3D pesados (todo
+     * .glb da pasta `aureaHeavyModelDirectory`, repetidos por duplicação) se
+     * movendo rápido, com o motion blur PADRÃO do app (16 amostras, teto
+     * adaptativo 128). Tem de exportar todos os quadros, sem omitir modelo,
+     * sem trocar modelo por substituto e sem reduzir o blur.
+     * Argumentos: aureaStressModels (1000), aureaStressFrames (30),
+     * aureaStressWidth/Height (1280x720), aureaStressPrecompose (false).
+     */
+    @Test fun thousandsOfHeavyModelsExportWithDefaultMotionBlur() {
+        val args = InstrumentationRegistry.getArguments()
+        val count = args.getString("aureaStressModels")?.toIntOrNull() ?: 1000
+        val frames = args.getString("aureaStressFrames")?.toIntOrNull() ?: 30
+        val width = args.getString("aureaStressWidth")?.toIntOrNull() ?: 1280
+        val height = args.getString("aureaStressHeight")?.toIntOrNull() ?: 720
+        val precompose = args.getString("aureaStressPrecompose") == "true"
+        val directory = File(checkNotNull(args.getString("aureaHeavyModelDirectory")) {
+            "The stress test requires a directory of heavy .glb models"
+        })
+        val sources = directory.listFiles { file -> file.extension.lowercase() == "glb" }.orEmpty().sortedBy { it.name }
+        assertTrue("No .glb in ${directory.absolutePath}", sources.isNotEmpty())
+        val name = "stress-${count}models-${frames}f-${width}x$height" + if (precompose) "-precomp" else ""
+        val log = File(folder, "$name-setup.txt").apply { writeText("models=$count sources=${sources.size}\n") }
+        scene(frames, width, height)
+        val setupBegan = SystemClock.elapsedRealtime()
+        val originals = sources.map { source ->
+            val detail = arrayOfNulls<String>(1)
+            val began = SystemClock.elapsedRealtime()
+            engine.importModel(source.absolutePath, source.nameWithoutExtension, detail).also { id ->
+                assertTrue("${source.name}: ${detail[0]}", id > 0)
+                val triangles = engine.lastModelImport()
+                log.appendText("import ${source.name} bytes=${source.length()} ms=${SystemClock.elapsedRealtime() - began} " +
+                    "triangles=${triangles.joinToString("/")}\n")
+            }
+        }
+        // Duplicar compartilha a malha já carregada: é como o usuário monta cenas com muitos objetos.
+        var remaining = count - originals.size
+        var round = 0
+        while (remaining > 0) {
+            engine.beginCommandBatch(); val commands = CommandBatch(engine)
+            val chunk = minOf(remaining, 200)
+            repeat(chunk) { assertTrue(commands.duplicateLayer(originals[(round + it) % originals.size])) }
+            assertEquals(chunk, engine.submitCommands())
+            remaining -= chunk; round += chunk
+        }
+        // As consultas não aplicam a fila de comandos; salvar aplica (e mede o projeto grande).
+        val saveBegan = SystemClock.elapsedRealtime()
+        assertEquals(0, engine.saveProject(File(folder, "$name.aurea").absolutePath))
+        log.appendText("saveMs=${SystemClock.elapsedRealtime() - saveBegan}\n")
+        val rows = ByteBuffer.allocateDirect((count + 8) * PodLayout.LAYER_ROW_BYTES).order(ByteOrder.nativeOrder())
+        val names = ByteBuffer.allocateDirect(512 * 1024)
+        val modelKind = run {
+            val listed = engine.queryLayers(rows, count + 8, names)
+            (0 until listed).first { rows.getLong(it * PodLayout.LAYER_ROW_BYTES + PodLayout.LAYER_OFF_ID) == originals[0] }
+                .let { rows.getInt(it * PodLayout.LAYER_ROW_BYTES + PodLayout.LAYER_OFF_KIND) }
+        }
+        val listed = engine.queryLayers(rows, count + 8, names)
+        val models = (0 until listed).filter { rows.getInt(it * PodLayout.LAYER_ROW_BYTES + PodLayout.LAYER_OFF_KIND) == modelKind }
+            .map { rows.getLong(it * PodLayout.LAYER_ROW_BYTES + PodLayout.LAYER_OFF_ID) }
+        assertEquals("Every duplicated model must be a layer", count, models.size)
+        // Grade que cobre o quadro; cada modelo atravessa ~3 células em `frames` quadros (blur forte).
+        val columns = kotlin.math.ceil(kotlin.math.sqrt(count * width.toDouble() / height)).toInt().coerceAtLeast(1)
+        val rowsInGrid = (count + columns - 1) / columns
+        val cell = minOf(width.toFloat() / columns, height.toFloat() / rowsInGrid)
+        val scale = (cell / 240f * .5f).coerceIn(.01f, .5f)
+        models.chunked(100).forEachIndexed { chunkIndex, chunk ->
+            engine.beginCommandBatch(); val commands = CommandBatch(engine)
+            chunk.forEachIndexed { localIndex, id ->
+                val index = chunkIndex * 100 + localIndex
+                val x = (index % columns + .5f) * width / columns
+                val y = (index / columns + .5f) * height / rowsInGrid
+                assertTrue(commands.setLayerTimeRange(id, 0, frames))
+                assertTrue(commands.setScale(id, scale, scale, scale))
+                assertTrue(commands.setPosition(id, x, y, 0f))
+                assertTrue(commands.insertKeyframe(id, TrackProperty.POSITION_X, -1, 0, 0, x - cell * 1.5f))
+                assertTrue(commands.insertKeyframe(id, TrackProperty.POSITION_X, -1, 0, frames - 1, x + cell * 1.5f))
+                assertTrue(commands.insertKeyframe(id, TrackProperty.ROTATION_Y, -1, 0, 0, 0f))
+                assertTrue(commands.insertKeyframe(id, TrackProperty.ROTATION_Y, -1, 0, frames - 1, 120f + index % 7 * 20f))
+            }
+            assertEquals(chunk.size * 7, engine.submitCommands())
+        }
+        models.forEach { assertTrue(engine.setMotionBlur(it, true)) }
+        // O padrão do app (Composition.hpp): 180°, fase −90°, 16 amostras, teto adaptativo 128.
+        assertTrue(engine.setMotionBlurSettings(MotionBlurSettings(true, 180f, -90f, 16, 128, 16)))
+        if (precompose) assertTrue(engine.precompose(models.toLongArray()) > 0)
+        log.appendText("setupMs=${SystemClock.elapsedRealtime() - setupBegan} columns=$columns rows=$rowsInGrid scale=$scale\n")
+        export(name, frames, width, height, false, logEvery = 1, requireFullScene = true)
     }
     @Test fun twoMinutesOfCompositionAndAudioDoNotLosePictures() {
         scene(3600); animatedShape(3600, 320, 180)

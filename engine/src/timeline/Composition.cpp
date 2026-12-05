@@ -250,6 +250,7 @@ bool Composition::remove_layer(LayerId id) noexcept {
         if (child.parent == id) child.parent = LayerId{};
         if (child.cutOutgoing == id) child.cutOutgoing = {};
         if (child.cutIncoming == id) child.cutIncoming = {};
+        if (child.camera.lookTarget == id) child.camera.lookTarget = {};
         (void)childId;
     });
 
@@ -350,6 +351,15 @@ void Composition::retime(f64 fps, const EffectRegistry* effects, bool coverEnds)
         // O remap guarda frames locais nos VALORES também.
         retime_track(l.timeRemap, k, true);
         for (u32 i = 0; i < l.tracks.size(); ++i) retime_track(l.tracks.at(i), k, false);
+        // Export retimes the baked animation without editing the saved gesture.
+        if (!coverEnds && l.kind == LayerKind::Camera && l.sculptTakes && !l.sculptTakes->empty()) {
+            auto takes = std::make_shared<std::vector<MotionSculptTake>>(*l.sculptTakes);
+            for (MotionSculptTake& take : *takes) {
+                take.options[0] = std::round(take.options[0] * k);
+                take.options[1] = std::clamp(std::round(take.options[1] * k), 1.0, 36000.0);
+            }
+            l.sculptTakes = std::move(takes);
+        }
         for (auto& track : l.timeRemapLegacyTracks) retime_track(track, k, false);
         // Shape/mask/mesh keys store their local frames outside TrackSet.
         // Keep the same seconds when copying between projects with different FPS.

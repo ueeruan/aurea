@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="eng_ungroup_effects">组合有效果</string>
+    <string name="eng_ungroup_masks">这个组有蒙版</string>
+    <string name="eng_ungroup_blend">组合有一个混合模式</string>
+    <string name="eng_ungroup_opacity">集团有其自身的不透明性</string>
+    <string name="eng_ungroup_3d">组位于 3D 中</string>
+    <string name="eng_ungroup_transition">该组有一个过渡或回声</string>
+    <string name="eng_ungroup_background">团体有其自身的背景</string>
+    <string name="eng_ungroup_camera_light">该组有自己的相机或光线</string>
+    <string name="eng_ungroup_animation">该组有一个在或退出动画</string>
+</resources>

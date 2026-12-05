@@ -36,7 +36,27 @@ layout(location = 0) in vec2 v_uv;
 layout(location = 1) flat in int v_index;
 layout(location = 0) out vec4 o_color;
 
-const float kDistScale = 8.0;   // valor 0..255 por px da base (Text.hpp)
+// Codificação da distância no atlas (Text.hpp, encode_glyph_distance): três
+// trechos lineares simétricos em volta de 128 (borda). Mudou junto com o
+// gerador; o valor filtrado é decodificado ANTES de qualquer conta.
+const float kEdgeBand = 1.5;    // px da base (kGlyphEdgeBand)
+const float kEdgeSlope = 24.0;  // níveis por px da base (kGlyphEdgeSlope)
+const float kMidBand = 8.0;     // kGlyphMidBand
+const float kMidSlope = 9.0;    // kGlyphMidSlope
+const float kSpread = 16.0;     // kGlyphSpread
+
+/// Valor do atlas (0..1 filtrado) → distância assinada em px da BASE (+ dentro).
+float sdfDecode(float texel) {
+    const float e1 = kEdgeBand * kEdgeSlope;
+    const float e2 = e1 + (kMidBand - kEdgeBand) * kMidSlope;
+    const float outerSlope = (127.0 - e2) / (kSpread - kMidBand);
+    const float v = texel * 255.0 - 128.0;
+    const float a = abs(v);
+    const float d = a <= e1 ? a / kEdgeSlope
+                  : a <= e2 ? kEdgeBand + (a - e1) / kMidSlope
+                  : kMidBand + (a - e2) / outerSlope;
+    return v < 0.0 ? -d : d;
+}
 
 // Cobertura do contorno. Com preenchimento opaco ele passa inteiro por baixo;
 // com preenchimento translúcido (knockout = 1 - alfa) o miolo não pode vazar,
@@ -51,7 +71,7 @@ float strokeCoverage(float inner, float outer, float knockout) {
 vec2 coverageAt(Glyph gl, vec2 uv, float aa, float fillAlpha, float strokeRadius) {
     if (any(lessThan(uv, gl.uv.xy)) || any(greaterThan(uv, gl.uv.zw))) return vec2(0.0);
     vec2 inset = 0.5 / vec2(textureSize(u_atlas, 0));
-    float sd = (texture(u_atlas, clamp(uv, gl.uv.xy + inset, gl.uv.zw - inset)).r * 255.0 - 128.0) / kDistScale * gl.misc.z;
+    float sd = sdfDecode(texture(u_atlas, clamp(uv, gl.uv.xy + inset, gl.uv.zw - inset)).r) * gl.misc.z;
     float inner = smoothstep(-aa, aa, sd);
     float fillA = inner * fillAlpha;
     float strokeA = gl.misc.w > 0.0 ? strokeCoverage(inner, smoothstep(-aa, aa, sd + gl.misc.w), gl.misc.x) * gl.stroke.a : 0.0;
@@ -63,7 +83,7 @@ vec2 coverageAt(Glyph gl, vec2 uv, float aa, float fillAlpha, float strokeRadius
 /// Distância assinada (px da camada) no ponto `uv` do atlas, presa à célula.
 float sdfAt(Glyph gl, vec2 uv) {
     const vec2 inset = 0.5 / vec2(textureSize(u_atlas, 0));
-    return (texture(u_atlas, clamp(uv, gl.uv.xy + inset, gl.uv.zw - inset)).r * 255.0 - 128.0) / kDistScale * gl.misc.z;
+    return sdfDecode(texture(u_atlas, clamp(uv, gl.uv.xy + inset, gl.uv.zw - inset)).r) * gl.misc.z;
 }
 
 /// Normal do bisel: a altura sobe da borda (distância `sd`) até `bw` px para
@@ -311,7 +331,7 @@ void main() {
     // Blur coverage rather than widening the distance threshold: widening
     // left a visible rectangle wherever the finite atlas SDF saturated.
     // Distância assinada em px da layer (positiva dentro do glifo).
-    const float sd = (texture(u_atlas, atlasUV).r * 255.0 - 128.0) / kDistScale * gl.misc.z;
+    const float sd = sdfDecode(texture(u_atlas, atlasUV).r) * gl.misc.z;
     vec3 fillRGB = gl.fill.rgb;
     vec3 strokeRGB = gl.stroke.rgb;
     float texA = 1.0;
@@ -349,21 +369,31 @@ void main() {
         return;
     }
     const float blur = gl.extra.x;
-    // Derivatives of a sampled distance use a fixed 2x2 GPU quad. Moving a
-    // glyph by an odd whole pixel changes that quad and its coverage, even
-    // when the layer's opposite motion cancels the move. Measure the local
-    // distance gradient around this pixel instead; UV derivatives retain the
-    // projected footprint without depending on the quad's parity.
-    const vec2 dx = dFdx(v_uv) * 0.5;
-    const vec2 dy = dFdy(v_uv) * 0.5;
-    const float distanceScale = 255.0 / kDistScale * gl.misc.z;
-    const vec2 inset = 0.5 / vec2(textureSize(u_atlas, 0));
-    const vec2 lo = gl.uv.xy + inset, hi = gl.uv.zw - inset;
-    const float gx = abs(texture(u_atlas, clamp(gl.uv.xy + (v_uv + dx) * uvExtent, lo, hi)).r
-                       - texture(u_atlas, clamp(gl.uv.xy + (v_uv - dx) * uvExtent, lo, hi)).r) * distanceScale;
-    const float gy = abs(texture(u_atlas, clamp(gl.uv.xy + (v_uv + dy) * uvExtent, lo, hi)).r
-                       - texture(u_atlas, clamp(gl.uv.xy + (v_uv - dy) * uvExtent, lo, hi)).r) * distanceScale;
-    const float w = max((gx + gy) * 0.5, 1e-4) + blur;
+    // Largura da transição = quanto a distância muda num pixel do alvo.
+    // Derivatives of a sampled distance use a fixed 2x2 GPU quad (moving a
+    // glyph by an odd whole pixel changed its coverage), so they stay out.
+    // A diferença do atlas em meio pixel da tela também saiu: com a letra
+    // ampliada ela caía dentro de um texel e media 0 a 2 níveis de 8 bits,
+    // e a borda alternava entre dura e borrada de texel em texel (borda
+    // "carcomida"). Agora: a pegada do pixel em px da camada (derivadas de
+    // v_uv, constantes no quad afim, sem paridade) projetada na direção da
+    // distância, medida no atlas com 1 texel para cada lado (dezenas de
+    // níveis, estável). Sem direção (miolo, quina): a pegada isotrópica.
+    const vec2 rectSize = gl.rect.zw - gl.rect.xy;
+    const vec2 jx = dFdx(v_uv) * rectSize;   // px da camada por pixel do alvo
+    const vec2 jy = dFdy(v_uv) * rectSize;
+    const vec2 texel = 1.0 / vec2(textureSize(u_atlas, 0));
+    const vec2 lo = gl.uv.xy + 0.5 * texel, hi = gl.uv.zw - 0.5 * texel;
+    const vec2 grad = vec2(
+        sdfDecode(texture(u_atlas, clamp(atlasUV + vec2(texel.x, 0.0), lo, hi)).r)
+            - sdfDecode(texture(u_atlas, clamp(atlasUV - vec2(texel.x, 0.0), lo, hi)).r),
+        sdfDecode(texture(u_atlas, clamp(atlasUV + vec2(0.0, texel.y), lo, hi)).r)
+            - sdfDecode(texture(u_atlas, clamp(atlasUV - vec2(0.0, texel.y), lo, hi)).r));
+    const float gradLen = length(grad);
+    const float isotropic = sqrt(0.5 * (dot(jx, jx) + dot(jy, jy)));
+    const vec2 n = gradLen > 1e-3 ? grad / gradLen : vec2(0.0);
+    const float footprint = gradLen > 1e-3 ? length(vec2(dot(n, jx), dot(n, jy))) : isotropic;
+    const float w = max(0.5 * footprint, 1e-4) + blur;
     const float inner = smoothstep(-w, w, sd);
     const float fillA = inner * fillAlpha;
     float strokeA = 0.0;

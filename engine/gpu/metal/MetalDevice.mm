@@ -192,6 +192,11 @@ void Impl::fill_capabilities() noexcept {
     caps.maxComputeWorkGroupSize[1] = static_cast<u32>(tg.height);
     caps.maxComputeWorkGroupSize[2] = static_cast<u32>(tg.depth);
     caps.maxComputeSharedMemoryBytes = static_cast<u32>(dev.maxThreadgroupMemoryLength);
+    caps.maxStorageBufferRange = dev.maxBufferLength;
+    caps.maxComputeStorageBuffers = binding::kStorageBufferSlots;
+    caps.maxFragmentStorageBuffers = binding::kStorageBufferSlots;
+    // Metal has no per-axis grid query. Use the portable engine ceiling.
+    for (u32& count : caps.maxComputeWorkGroupCount) count = 65535;
     // 16384 é o teto garantido de textura 2D em toda GPU Metal (o Metal não
     // publica o limite por API).
     caps.maxTexture2D = 16384;
@@ -482,8 +487,14 @@ void Impl::wait_immediate_gpu() noexcept {
 
 FrameContext* Impl::deferral_target() noexcept {
     if (current) return current;
-    if (lastSubmitted && lastSubmitted->submitted) return lastSubmitted;
-    return nullptr;
+    if (lastSubmitted && frame_owns_pending_resources(*lastSubmitted, current)) return lastSubmitted;
+    FrameContext* newest = nullptr;
+    for (u32 i = 0; i < framesInFlight; ++i) {
+        FrameContext& frame = frames[i];
+        if (frame_owns_pending_resources(frame, current)
+            && (!newest || frame.frameNumber > newest->frameNumber)) newest = &frame;
+    }
+    return newest;
 }
 
 void Backend::defer_until_gpu_done(void (*fn)(void*), void* ctx) noexcept {

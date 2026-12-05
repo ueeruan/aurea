@@ -64,4 +64,16 @@
     <string name="m3d_obj_light_hint">Lights and reflects only this object with a studio or its own HDR image. The rest of the scene stays the same.</string>
     <string name="m3d_obj_light_scene">From the scene</string>
     <string name="m3d_obj_light_intensity">Light &amp; reflection</string>
+    <string name="m3d_metal_finishes">Metal finishes</string>
+    <string name="m3d_metal_hint">Choose a finish for the whole object. Lights and the environment shape its reflections.</string>
+    <string name="m3d_metal_aluminum">Polished aluminum</string>
+    <string name="m3d_metal_brushed_aluminum">Brushed aluminum</string>
+    <string name="m3d_metal_polished_chrome">Polished chrome</string>
+    <string name="m3d_metal_stainless">Brushed stainless steel</string>
+    <string name="m3d_metal_copper">Polished copper</string>
+    <string name="m3d_metal_hammered_copper">Hammered copper</string>
+    <string name="m3d_metal_brass">Satin brass</string>
+    <string name="m3d_metal_brushed_gold">Brushed gold</string>
+    <string name="m3d_metal_titanium">Titanium</string>
+    <string name="m3d_metal_dark_steel">Darkened steel</string>
 </resources>

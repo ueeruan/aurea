@@ -346,7 +346,9 @@ private fun PluginControl(
                     contentAlignment = Alignment.Center,
                 ) {
                     com.aurea.aurea.ui.ds.TickRuler(value = { (shown / perDp).toFloat() }, unitsPerDp = 1f, active = live != null,
-                        modifier = Modifier.fillMaxSize())
+                        modifier = Modifier.fillMaxSize(),
+                        // A fita acaba nos limites do plugin (na mesma escala do valor desenhado).
+                        min = (minOf(c.min, c.max) / perDp).toFloat(), max = (maxOf(c.min, c.max) / perDp).toFloat())
                     Box(Modifier.width(2.dp).fillMaxSize().background(AureaColors.Accent))
                 }
             }

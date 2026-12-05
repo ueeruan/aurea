@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cap_auto_tpl_signal">信号</string>
+    <string name="cap_auto_tpl_paper">纸张</string>
+    <string name="cap_auto_tpl_midnight">午夜时间</string>
+    <string name="cap_auto_tpl_impact">影响</string>
+    <string name="cap_auto_tpl_rose_karaoke">罗莎卡拉OK</string>
+    <string name="cap_auto_tpl_editorial">编辑</string>
+    <string name="cap_auto_sample">焦点</string>
+    <string name="cap_auto_preview_words">这将改变关于您编辑的一切</string>
+    <string name="cap_auto_one_word">一个字</string>
+    <string name="cap_auto_two_words">2个字</string>
+    <string name="cap_auto_many_words">3+ 字词</string>
+    <string name="cap_auto_play">播放预览</string>
+    <string name="cap_auto_stop">停止预览</string>
+</resources>

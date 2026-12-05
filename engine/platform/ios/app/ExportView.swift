@@ -46,7 +46,8 @@ private enum ExportItem: String, CaseIterable {
 }
 
 struct ExportView: View {
-    @EnvironmentObject private var model: AureaModel
+    // Keep the model across the SwiftUI hosting boundary when the iPad app runs on Mac.
+    @ObservedObject var model: AureaModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutDirection) private var direction
     @State private var preview: UIImage?
@@ -73,9 +74,9 @@ struct ExportView: View {
     var body: some View {
         ZStack {
             if model.exportedURL != nil && !model.exporting {
-                ExportResultPage(preview: preview, sequenceFrames: sequenceFrames) { close() }
+                ExportResultPage(model: model, preview: preview, sequenceFrames: sequenceFrames) { close() }
             } else if model.exporting {
-                ExportProgressPanel(cancelled: $cancelled)
+                ExportProgressPanel(model: model, cancelled: $cancelled)
             } else {
                 page
             }
@@ -857,7 +858,7 @@ enum ExportFormatText {
 /// (retomada, finalizando, validando, modo seguro, software, térmico),
 /// "Cancelar" em destaque e o rodapé "não saia do app".
 private struct ExportProgressPanel: View {
-    @EnvironmentObject private var model: AureaModel
+    @ObservedObject var model: AureaModel
     @Binding var cancelled: Bool
 
     var body: some View {
@@ -972,7 +973,7 @@ private struct ExportProgressPanel: View {
 /// novo. "Salvar em…" (Arquivos) é o link separado abaixo dos botões; a
 /// sequência .zip não vai para Fotos, e o botão dela é "Salvar em Arquivos".
 private struct ExportResultPage: View {
-    @EnvironmentObject private var model: AureaModel
+    @ObservedObject var model: AureaModel
     let preview: UIImage?
     let sequenceFrames: Int
     let onClose: () -> Void

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <mutex>
 
@@ -37,12 +38,22 @@ struct ExportAttemptPlan {
     bool align16 = false;
     /// 0.4.6: a mídia de origem no decoder compatível (ExportSettings::softwareDecode).
     bool softwareDecode = false;
+
+    [[nodiscard]] constexpr bool avoid_surface() const noexcept { return safeMode != 0; }
+    [[nodiscard]] constexpr bool prefer_software_encoder() const noexcept { return safeMode >= 2; }
 };
+
+// Keep 0..2 readable for earlier checkpoints. A source retry can have a
+// software decoder and a hardware encoder. If that encoder then fails, use
+// the existing software route with a later ID so attempt history stays ordered.
+inline constexpr u32 kExportCompatibleDecodeAttempt = 3;
+inline constexpr u32 kExportSoftwareAfterDecodeAttempt = 4;
 
 [[nodiscard]] constexpr ExportAttemptPlan export_attempt_plan(u32 attempt) noexcept {
     switch (attempt) {
         case 0: return {0, false, 0, 0.0, false, 0, 0, false, false};
         case 1: return {1, false, 0, 0.0, false, 0, 0, false, false};
+        case kExportCompatibleDecodeAttempt: return {1, false, 0, 0.0, false, 0, 0, false, true};
         default: return {2, false, 0, 0.0, false, 0, 0, false, true};
     }
 }
@@ -85,9 +96,10 @@ enum class ExportRetryKind : u32 {
     None = 0,    ///< nada ajuda: cancelado, sem espaço, mídia ausente, projeto inválido, duração acima do teto
     Busy = 1,    ///< o motor ainda está soltando algo: esperar e refazer igual
     Encoder = 2, ///< o encoder recusou/quebrou: o próximo degrau
-    Memory = 3,  ///< memória/GPU/tamanho: um degrau com MENOS pixels
-    Stall = 4,   ///< parou de andar (encoder, decoder ou a tela desistiu): software e menor
-    GpuTime = 5, ///< a GPU estourou o prazo num quadro (0.2.7): menos amostras de motion blur, depois menos pixels
+    Memory = 3,  ///< pressão de memória: use a entrada por buffer e o decoder compatível
+    Stall = 4,   ///< encoder retido ou sem origem confirmada: desvia do encoder de hardware
+    GpuTime = 5, ///< a GPU estourou o prazo num quadro: repete com os limites do motor
+    Decode = 6,  ///< mídia recusada ou travada: troca a decodificação, preserva o encoder
 };
 
 /// O tipo da falha a partir do que as telas recebem: o código (start ou
@@ -95,44 +107,42 @@ enum class ExportRetryKind : u32 {
 /// motivo, falha no início), se a TELA cancelou por falta de progresso, e se a
 /// duração passou do teto (aí nenhum degrau ajuda).
 [[nodiscard]] constexpr ExportRetryKind export_retry_kind(i32 code, u32 failure, bool stalled, bool tooLong) noexcept {
-    if (tooLong) return ExportRetryKind::None;
-    if (stalled) return ExportRetryKind::Stall;
+    // A deterministic size or range limit persists when the codec changes.
+    if (tooLong || code == static_cast<i32>(Errc::OutOfRange) ||
+        (!stalled && code == static_cast<i32>(Errc::Cancelled))) return ExportRetryKind::None;
+    if (code == static_cast<i32>(Errc::MediaSourceMissing)) return ExportRetryKind::None;
+    const auto origin = static_cast<ExportFailure>(failure);
     // Dispositivo perdido no render: o motor recria a GPU e o backend passa a
     // enviar o export um passe por vez neste aparelho (limite do driver). O
     // que ajuda é refazer o MESMO degrau, não trocar encoder nem decoder.
     if (code == static_cast<i32>(Errc::DeviceLost)) return ExportRetryKind::Busy;
     // Quadro que passou do prazo da GPU (motion blur 3D: dezenas de cenas
     // inteiras por quadro): o que ajuda é menos amostras, não outro encoder.
-    if (static_cast<ExportFailure>(failure) == ExportFailure::Render && code == static_cast<i32>(Errc::Timeout))
+    if (origin == ExportFailure::Render && (stalled || code == static_cast<i32>(Errc::Timeout)))
         return ExportRetryKind::GpuTime;
     // 0.3.2: o encoder pediu para refazer igual (Busy): a Surface do hardware
     // parou e o processo já pula esse caminho — o mesmo degrau, pelo buffer.
-    if (code == static_cast<i32>(Errc::Busy) && (static_cast<ExportFailure>(failure) == ExportFailure::Encoder ||
-                                                 static_cast<ExportFailure>(failure) == ExportFailure::EncoderStalled))
+    if (!stalled && code == static_cast<i32>(Errc::Busy) &&
+        (origin == ExportFailure::Encoder || origin == ExportFailure::EncoderStalled))
         return ExportRetryKind::Busy;
-    switch (static_cast<ExportFailure>(failure)) {
-        // 0.4.5: "codec/formato que o aparelho não exporta" (o sink recusou ao
-        // abrir: NotSupported/UnsupportedCodec/UnsupportedFormat) segue a
-        // escada inteira, na ordem pedida: HEVC → H.264, aparelho → software e
-        // SÓ DEPOIS menos pixels. Como Memory, um HEVC 1080p sem encoder HEVC
-        // pulava direto para 720p, sem tentar o H.264 no mesmo tamanho.
-        case ExportFailure::Encoder:
+    switch (origin) {
+        // Codec and format errors follow the encoder ladder at the original settings.
+        case ExportFailure::Encoder: return stalled ? ExportRetryKind::Stall : ExportRetryKind::Encoder;
         case ExportFailure::Unsupported: return ExportRetryKind::Encoder;
         case ExportFailure::EncoderStalled: return ExportRetryKind::Stall;
         case ExportFailure::Render:
         case ExportFailure::GpuMemory: return ExportRetryKind::Memory;
-        case ExportFailure::Media: return code == static_cast<i32>(Errc::MediaSourceMissing) ? ExportRetryKind::None
-                                                                                            : ExportRetryKind::Stall;
+        case ExportFailure::Media: return ExportRetryKind::Decode;
         case ExportFailure::File:
         case ExportFailure::Storage:
         case ExportFailure::RenderHung: return ExportRetryKind::None;
         default: break;
     }
+    if (stalled) return ExportRetryKind::Stall;
     switch (static_cast<Errc>(code)) {
         case Errc::Ok:
         case Errc::Cancelled:
         case Errc::StorageFull:
-        case Errc::MediaSourceMissing:
         case Errc::NotFound:
         case Errc::ProjectCorrupted:
         case Errc::InvalidArgument:
@@ -150,7 +160,7 @@ enum class ExportRetryKind : u32 {
         case Errc::ShaderCompileFailed:
         case Errc::NotSupported:
         case Errc::UnsupportedFeature: return ExportRetryKind::Memory;
-        case Errc::DecodeFailed:
+        case Errc::DecodeFailed: return ExportRetryKind::Decode;
         case Errc::CodecHung: return ExportRetryKind::Stall;
         default: return ExportRetryKind::Encoder;   // EncoderUnavailable, EncodeFailed, codec/formato e o resto
     }
@@ -212,7 +222,7 @@ struct ExportAttemptEffect {
 /// O próximo degrau depois de uma falha no degrau `attempt`. 0 = nada mais
 /// ajuda (a tela mostra o motivo). `attempt | kExportAttemptWait` = esperar e
 /// refazer o mesmo (Busy). Degraus que não mudariam nada são pulados.
-[[nodiscard]] constexpr u32 export_next_attempt(u32 attempt, ExportRetryKind kind, const ExportRequestShape& r) noexcept {
+[[nodiscard]] constexpr u32 export_next_attempt(u32 attempt, ExportRetryKind kind, const ExportRequestShape&) noexcept {
     if (kind == ExportRetryKind::None) return 0;
     if (kind == ExportRetryKind::Busy) return attempt | kExportAttemptWait;
     // GPU cost and sample counts are handled by bounded rendering. A retry
@@ -222,17 +232,12 @@ struct ExportAttemptEffect {
     // isso no máximo kExportAttemptBusyRetries vezes), em vez de desistir.
     if (kind == ExportRetryKind::GpuTime) return attempt | kExportAttemptWait;
     if (attempt >= kExportAttemptMax) return 0;
-    const ExportAttemptEffect now = export_attempt_effect(attempt, r);
-    for (u32 next = attempt + 1; next <= kExportAttemptMax; ++next) {
-        const ExportAttemptEffect candidate = export_attempt_effect(next, r);
-        bool repeated = false;
-        for (u32 previous = 0; previous <= attempt && !repeated; ++previous)
-            repeated = candidate.same_as(export_attempt_effect(previous, r));
-        if (repeated) continue;
-        if (kind == ExportRetryKind::Encoder) return next;
-        if ((kind == ExportRetryKind::Stall || kind == ExportRetryKind::Memory)
-            && candidate.softwareDecode && !now.softwareDecode) return next;
-    }
+    const ExportAttemptPlan now = export_attempt_plan(attempt);
+    if (kind == ExportRetryKind::Decode || kind == ExportRetryKind::Memory)
+        return now.softwareDecode ? 0u : kExportCompatibleDecodeAttempt;
+    if (kind == ExportRetryKind::Encoder && attempt == 0) return 1;
+    if ((kind == ExportRetryKind::Encoder || kind == ExportRetryKind::Stall) && !now.prefer_software_encoder())
+        return attempt == kExportCompatibleDecodeAttempt ? kExportSoftwareAfterDecodeAttempt : 2u;
     return 0;
 }
 
@@ -289,12 +294,57 @@ struct ExportAttemptRecord {
 /// Por que a escada parou antes do fim (diagnóstico e testes).
 enum class ExportLadderStop : u32 { None = 0, Deterministic = 1, RenderedCap = 2 };
 
+// =============================================================================
+//  1.1.4 ("exportar 3D com motion blur demora demais e às vezes não renderiza",
+//  Moto g52): a 1.1.1 zerou o teto de amostras e o degrau de custo 3D de todos
+//  os degraus. Um quadro que estourou o prazo da GPU (GpuTime), perdeu o
+//  dispositivo ou ficou sem memória no render era refeito IGUAL e falhava no
+//  mesmo quadro. Agora a primeira tentativa continua com a qualidade inteira;
+//  só a NOVA tentativa do MESMO pedido depois de uma dessas falhas sai mais
+//  leve, um nível por falha, e as telas avisam (kExportBlurReduced):
+//    1  amostras 3D uma por envio (mesma imagem) e até 16 amostras por grupo 3D
+//    2  + sombra 2048 e MSAA ≤ 2× (Renderer::reduce_export_scene_memory), 8 amostras
+//    3  4 amostras
+//  O 2D não muda (amostra 2D é barata). A escada (degraus, encoder, tamanho,
+//  taxa) é a mesma; o nível viaja pelo ExportAttemptLedger (as pontes já
+//  perguntam a ele) até o renderizador da próxima sessão de export.
+// =============================================================================
+inline constexpr u32 kExportRetryReductionMax = 3;
+/// O nível armado vale para a sessão de export que começar até este prazo
+/// depois da pergunta da tela (as telas refazem em ~1,5 s).
+inline constexpr u64 kExportRetryReductionWindowNs = 120'000'000'000ull;
+
+struct ExportRetryReduction {
+    u32 sceneBlurCap = 0;        ///< teto de amostras por grupo 3D (0 = o do projeto)
+    bool serializeScenes = false;   ///< amostras 3D uma por envio (OfflineFrameRenderer::serialize_scene_exposure)
+    bool reduceSceneMemory = false; ///< sombra 2048 e MSAA ≤ 2× (Renderer::reduce_export_scene_memory)
+};
+
+[[nodiscard]] constexpr ExportRetryReduction export_retry_reduction(u32 level) noexcept {
+    switch (level) {
+        case 0: return {};
+        case 1: return {16, true, false};
+        case 2: return {8, true, true};
+        default: return {4, true, true};
+    }
+}
+
+/// A falha pede uma tentativa mais leve? Prazo da GPU, memória no render e
+/// dispositivo perdido no meio do render (as telas recebem "ocupado").
+[[nodiscard]] constexpr bool export_failure_reduces_gpu_work(ExportRetryKind kind, const ExportAttemptRecord& r) noexcept {
+    if (!r.started) return false;
+    return kind == ExportRetryKind::GpuTime || kind == ExportRetryKind::Memory
+        || (kind == ExportRetryKind::Busy && r.code == static_cast<i32>(Errc::DeviceLost));
+}
+
 /// As tentativas do pedido atual, na ordem.
 struct ExportAttemptHistory {
     std::array<ExportAttemptRecord, kExportAttemptHistoryMax> items{};
     u32 count = 0;
     ExportLadderStop lastStop = ExportLadderStop::None;
-    void reset() noexcept { count = 0; lastStop = ExportLadderStop::None; }
+    /// 1.1.4: nível de alívio de GPU deste pedido (export_retry_reduction).
+    u32 reductionLevel = 0;
+    void reset() noexcept { count = 0; lastStop = ExportLadderStop::None; reductionLevel = 0; }
     /// Outro pedido (outro arquivo) ou um degrau abaixo do último começa um
     /// histórico novo: a escada só sobe. O MESMO degrau do mesmo pedido
     /// (continuação do checkpoint, "ocupado") substitui o último registro.
@@ -337,6 +387,10 @@ struct ExportAttemptHistory {
         }
     }
     const u32 next = export_next_attempt(attempt, kind, r);
+    // 1.1.4: a próxima tentativa deste pedido sai mais leve na GPU.
+    if (next != 0 && h.count && h.items[h.count - 1].attempt == attempt
+        && export_failure_reduces_gpu_work(kind, h.items[h.count - 1]))
+        h.reductionLevel = std::min(h.reductionLevel + 1, kExportRetryReductionMax);
     if (next == 0 || (next & kExportAttemptWait)) return next;
     // Sem registro desta tentativa (o app morreu no export anterior e a tela
     // pergunta o degrau inicial): a escada de sempre.
@@ -354,8 +408,7 @@ struct ExportAttemptHistory {
         return next;
     if (kind == ExportRetryKind::Encoder || kind == ExportRetryKind::Stall) {
         const auto software = [](u32 a) noexcept {
-            const ExportAttemptPlan p = export_attempt_plan(a);
-            return p.safeMode >= 2 && p.softwareDecode;
+            return export_attempt_plan(a).prefer_software_encoder();
         };
         bool tried = false;
         for (u32 i = 0; i < h.count; ++i) tried |= software(h.items[i].attempt);
@@ -373,11 +426,30 @@ public:
     [[nodiscard]] static ExportAttemptLedger& process() noexcept { static ExportAttemptLedger ledger; return ledger; }
     void record(const ExportAttemptRecord& r) noexcept { std::lock_guard lock(mutex_); history_.record(r); }
     [[nodiscard]] u32 next(u32 attempt, ExportRetryKind kind, const ExportRequestShape& r) noexcept {
+        return next_at(attempt, kind, r, steady_ns());
+    }
+    [[nodiscard]] u32 next_at(u32 attempt, ExportRetryKind kind, const ExportRequestShape& r, u64 nowNs) noexcept {
         std::lock_guard lock(mutex_);
-        return export_next_attempt_with_history(attempt, kind, r, history_);
+        const u32 n = export_next_attempt_with_history(attempt, kind, r, history_);
+        // 1.1.4: a tentativa que a tela vai começar agora herda o nível do
+        // pedido (export_retry_reduction); nenhuma tentativa = nada armado.
+        armedLevel_ = n != 0 ? history_.reductionLevel : 0;
+        armedAtNs_ = nowNs;
+        return n;
+    }
+    /// 1.1.4: o nível de alívio de GPU da sessão de export que está começando
+    /// (0 = qualidade inteira). Lê e desarma: só a próxima sessão o recebe, e
+    /// só dentro de kExportRetryReductionWindowNs depois da pergunta da tela.
+    [[nodiscard]] u32 take_retry_reduction() noexcept { return take_retry_reduction_at(steady_ns()); }
+    [[nodiscard]] u32 take_retry_reduction_at(u64 nowNs) noexcept {
+        std::lock_guard lock(mutex_);
+        const u32 level = armedLevel_ && nowNs >= armedAtNs_ && nowNs - armedAtNs_ <= kExportRetryReductionWindowNs
+            ? armedLevel_ : 0u;
+        armedLevel_ = 0;
+        return level;
     }
     [[nodiscard]] ExportAttemptHistory snapshot() const noexcept { std::lock_guard lock(mutex_); return history_; }
-    void reset() noexcept { std::lock_guard lock(mutex_); history_.reset(); }
+    void reset() noexcept { std::lock_guard lock(mutex_); history_.reset(); armedLevel_ = 0; }
     /// FNV-1a do caminho de saída (a identidade do pedido no histórico).
     [[nodiscard]] static u64 request_key(const char* outputPath) noexcept {
         u64 h = 1469598103934665603ull;
@@ -385,8 +457,14 @@ public:
         return h;
     }
 private:
+    [[nodiscard]] static u64 steady_ns() noexcept {
+        return static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    }
     mutable std::mutex mutex_;
     ExportAttemptHistory history_{};
+    u32 armedLevel_ = 0;
+    u64 armedAtNs_ = 0;
 };
 
 } // namespace aurea

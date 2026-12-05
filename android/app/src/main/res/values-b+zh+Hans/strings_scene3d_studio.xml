@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="s3d_mode_object">对象模式</string>
+    <string name="s3d_mode_pose">浮标模式</string>
+    <string name="s3d_area_timeline">时间轴</string>
+    <string name="s3d_area_properties">属性</string>
+    <string name="s3d_area_outliner">大纲</string>
+    <string name="s3d_position">地点</string>
+    <string name="s3d_rotation">旋转</string>
+    <string name="s3d_scale">缩放</string>
+    <string name="s3d_insert_key">插入</string>
+    <string name="s3d_insert_key_desc">在当前帧插入关键帧</string>
+    <string name="s3d_delete_key">删除关键帧</string>
+    <string name="s3d_summary">内容提要</string>
+    <string name="s3d_nothing_selected">未选择任何内容—— 在场景或大纲中点击对象</string>
+    <string name="s3d_key_here">%1$d 边框的键</string>
+    <string name="s3d_no_key">无密钥</string>
+    <string name="s3d_import_model">导入 3D 模型</string>
+    <string name="s3d_import_formats">GLB · glTF · FBX · OBJ</string>
+    <string name="s3d_section_import">导入</string>
+    <string name="s3d_section_mesh">网格</string>
+    <string name="s3d_section_other">其他费用</string>
+    <string name="s3d_cube">立方体</string>
+    <string name="s3d_sphere">球体</string>
+    <string name="s3d_cylinder">圆柱</string>
+    <string name="s3d_cone">锥体</string>
+    <string name="s3d_pyramid">金字塔</string>
+    <string name="s3d_torus">横幅</string>
+    <string name="s3d_empty">空的</string>
+    <string name="s3d_delete_named">删除 %1$s</string>
+    <string name="s3d_add_named">添加 %1$s</string>
+    <string name="s3d_scene">场景</string>
+    <string name="s3d_prev_key">上一个关键帧</string>
+    <string name="s3d_next_key">下一个关键帧</string>
+    <string name="s3d_start">开始</string>
+    <string name="s3d_end">结束</string>
+    <string name="s3d_play">播放</string>
+    <string name="s3d_pause">暂停</string>
+    <string name="s3d_autokey_on">自动键入</string>
+    <string name="s3d_autokey_off">自动关闭密钥</string>
+    <string name="s3d_no_rig">这个东西没有骨架</string>
+</resources>

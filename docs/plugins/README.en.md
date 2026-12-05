@@ -2,7 +2,7 @@
 
 V3 plugins can also process audio with `kind: "audio"`. See the [audio DSP guide](AUDIO_DSP.md) for the graph format, examples and limits.
 
-> Versão em português (a principal): [README.md](README.md)
+> Versão em português (a principal): [Pluginv3.1.md](Pluginv3.1.md)
 
 > **0.3.4:** besides effects, a plugin can bring **panels and tabs** to the
 > interface, **scripts** with an After Effects style API and **access to internet
@@ -18,7 +18,7 @@ This is the complete reference for plugin authors: the package format, every
 `plugin.json` field, every symbol the shader receives, the limits, how to test
 and package, and what to do when installation refuses a plugin.
 
-- [1. The two plugin kinds](#1-the-two-plugin-kinds)
+- [1. Plugin kinds](#1-plugin-kinds)
 - [2. The `.aureaplugin` package](#2-the-aureaplugin-package)
 - [3. `plugin.json` reference](#3-pluginjson-reference)
 - [4. The shader interface](#4-the-shader-interface)
@@ -33,6 +33,7 @@ and package, and what to do when installation refuses a plugin.
 - [13. Licences](#13-licences)
 - [14. Panels, scripts and APIs (format 2, 0.3.4)](#14-panels-scripts-and-apis-format-2-034)
 - [15. Format 3 (Plugin V3)](#15-format-3-plugin-v3)
+- [16. GPU simulation (format 3.2)](#16-gpu-simulation-format-32)
 
 Ready-made examples in [`examples/`](examples/):
 
@@ -47,12 +48,13 @@ Ready-made examples in [`examples/`](examples/):
 | `weather-text/` → `weather-text.aureaplugin` | panel + script (0.3.4) | **Weather on screen**: `fetch` from a declared public API (Open-Meteo) and creates a text |
 | `v3-showcase/` → `v3-showcase.aureaplugin` | shader + script (format 3) | curve, gradient, another layer, history, sound, `frameScript`, tabs and sections, Add menu item |
 | `depth-haze/` → `depth-haze.aureaplugin` | shader3d (format 3.1) | haze on an adjustment layer using half-resolution scene depth |
+| `compute-sparks/` → `compute-sparks.aureaplugin` | compute (format 3.2) | 32 sparks with positions and velocities kept on the GPU |
 
 The Plugin Guide ZIP includes the source files and ready-to-install example packages.
 
 ---
 
-## 1. The two plugin kinds
+## 1. Plugin kinds
 
 **`"kind": "shader"`** — you write the effect in **GLSL 4.50**: a function
 `vec4 aurea_main(vec2 uv)` returning each pixel's colour. A plugin has 1 to 8
@@ -71,6 +73,9 @@ It is how you ship a "look" with its own controls.
 the composition camera and up to 8 linked layers (3D null, camera, light). Use it
 for effects that live in 3D space and follow the camera. See
 [3D plugins](#3d-plugins-kind-shader3d-031) in section 4.
+
+**`"kind": "compute"`** (format 3.2) updates data in GPU buffers and draws the
+simulation in fragment passes. See [section 16](#16-gpu-simulation-format-32).
 
 ## 2. The `.aureaplugin` package
 
@@ -126,14 +131,14 @@ UTF-8 text. Full example (from `rgb-wave`):
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `aureaPlugin` | number | yes | Format version. This app reads **`1`** and **`2`**. |
+| `aureaPlugin` | number | yes | Supported format versions are **`1`**, **`2`**, **`3`**, **`3.1`** and **`3.2`**. |
 | `id` | text | yes | Unique reverse-domain identity: 3–64 chars `a-z 0-9 . _ -`, not starting/ending with `.`, no `..`. E.g. `com.studio.glow`. The project stores the effect under `plugin.<id>` — **never change the id** of a published plugin. |
 | `version` | text | yes | `x.y.z` (each part 0..99999). Re-installing the same `id` with an **equal or newer** version replaces it; older is refused. |
 | `author` | text | no | Author (up to 128). |
 | `name` | text or locales | yes | Catalogue name (up to 64). |
 | `description` | text or locales | no | Description (up to 512). |
 | `category` | text | no | Sub-category shown inside **Plugins** (up to 32). |
-| `kind` | `"shader"`, `"shader3d"` or `"stack"` | yes | Section 1. `shader3d` (0.3.1) is a `shader` that also receives the scene camera and the linked layers (section 4, "3D plugins"). |
+| `kind` | text | yes | `shader`, `shader3d`, `stack`, `panel`, `audio` or `compute`. |
 | `params` | list | no | Up to **64** parameters (below). |
 | `passes` | list | shader | 1 to **32** passes (below). |
 | `textures` | object | no | 0.4.6: up to **8** package images read in the shader with `getFile(name)` (below). |
@@ -306,9 +311,10 @@ semantics:
 ### Time and animation
 
 `aurea.time.x` follows playback and is identical in preview, scrubbing and
-export (no wall clock). Animation must depend only on time and parameters — no
-state between frames. Parameters take keyframes and expressions in the panel
-like any effect's.
+export (no wall clock). Fragment passes animate using time and parameters and
+can read the previous image when they declare `history`.
+To keep custom data between frames, use [GPU simulation](#16-gpu-simulation-format-32).
+Parameters take keyframes and expressions in the panel like any effect's.
 
 ### Multiple passes
 
@@ -1297,3 +1303,85 @@ panel uses `query_effect_gradient` and `set_effect_gradient`.
   needs a key and a store service.
 - **GPU time per frame:** not measured on phones. There is the install-time render
   test and the `frameScript` budget.
+
+## 16. GPU simulation (format 3.2)
+
+A compute pass updates the simulation state. The fragment pass reads that
+result to draw the frame. Each effect instance owns its buffers, which start
+filled with zero before the first step.
+
+### Manifest
+
+Use `"aureaPlugin": 3.2` and `"kind": "compute"`. Declare the type and element
+count of each buffer and describe the execution order in `compute.passes`.
+The top-level `passes` array still lists the drawing shaders.
+Format 3.2 also accepts `buffers` and `compute` in `shader` and `shader3d` plugins.
+
+```json
+{
+  "aureaPlugin": 3.2,
+  "id": "com.aurea.examples.computesparks",
+  "version": "1.0.0",
+  "name": "Simulated Sparks",
+  "kind": "compute",
+  "params": [{ "id": "speed", "type": "float", "default": 1, "min": 0.2, "max": 2 }],
+  "buffers": [{ "name": "sparks", "type": "vec4", "count": 32 }],
+  "compute": {
+    "passes": [
+      { "shader": "advance.comp", "workgroupSize": 32, "elements": 32,
+        "reads": ["sparks"], "writes": ["sparks"] }
+    ],
+    "stepsPerFrame": 2,
+    "checkpointInterval": 30,
+    "resetOnParameterChange": false
+  },
+  "passes": [{ "shader": "draw.frag" }]
+}
+```
+
+- Each buffer has a GLSL name and 16-byte `vec4` or `uvec4` elements. Declare up
+  to 8 buffers with a total of 4 MiB per state. The simulation keeps two GPU
+  states so it can write to one while reading the other.
+- Each simulation has 1 to 4 compute passes. `workgroupSize` accepts 32, 64 or
+  128 indices per group and defaults to 64. `elements` sets how many indices
+  run the author code and defaults to the largest buffer's element count.
+- `reads` and `writes` list the buffers a pass can access. An omitted list
+  grants access to all buffers for that operation. `writes` requires at least one.
+- `stepsPerFrame` accepts 1 to 4 substeps and defaults to 1. `fixedTimestep`
+  accepts a duration from 1/240 to 1/12 second. When omitted, the engine divides
+  the frame duration by the substep count. Dispatches must fit within 2,097,152
+  invocations per frame, including work used to carry elements forward.
+- `checkpointInterval` sets the frame interval between saved states. On a seek,
+  the engine resumes from the closest valid checkpoint before the destination or
+  from the layer start. It accepts 1 to 600 frames and defaults to 30.
+- Editing values or tracks invalidates the old checkpoints. With
+  `resetOnParameterChange: true` (the default), a change in the evaluated value
+  between two steps also resets the state. This includes interpolated keyframes.
+  Use `false` for a simulation to evolve continuously with animated parameters
+  such as spark speed.
+
+### Shader
+
+In the `.comp` file, implement `void aurea_compute(uint index)`. Use
+`aurea_load_sparks(index)` to read an element and
+`aurea_store_sparks(index, value)` to write it. Each invocation writes to its
+own index. Numeric manifest parameters are available to the shader by name.
+Use `aurea_count_sparks` for the declared element count. Each pass reads its
+input state and hands its result to the next pass.
+
+`AUREA_SIM_TIME` gives the simulation time in seconds.
+`AUREA_SIM_DT` gives the step duration.
+`AUREA_SIM_STEP` identifies the step and `AUREA_SIM_RESET` marks initialization.
+Use these values to follow the timeline in preview and export.
+
+In the fragment shader, use `#if AUREA_COMPUTE_VALID` to guard buffer reads.
+In the alternate branch, return the input image or draw a simplified version.
+The engine validates device capabilities, buffer sizes and dispatch budgets.
+Each simulation shader has up to 128 KiB of source. Use the declared resources
+and write each pass without loops. Conditional directives such as `#if` are
+available in fragment shaders. Source images and scene depth are available
+to drawing passes where the effect kind provides them.
+
+The [Simulated Sparks example](examples/compute-sparks/) in the ZIP includes the
+manifest, both shaders and the installable package. To pack a copy, run
+`python tools/pack_plugin.py examples/compute-sparks`.

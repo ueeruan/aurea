@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.os.LocaleList
 import androidx.core.content.edit
 import java.util.Locale
 
@@ -50,19 +51,25 @@ enum class AppLanguage(val tag: String?, val display: String) {
     EN("en", "English"),
     ES("es", "Español"),
     RU("ru", "Русский"),
+    HI("hi", "हिन्दी"),
     ID("id", "Bahasa Indonesia"),
+    ZH_HANS("zh-Hans", "简体中文"),
     // Árabe: o app inteiro em RTL, menos timeline, réguas, curvas, palco e
     // transporte (ver `KeepLtr`). Números em algarismos ocidentais.
     AR("ar", "العربية");
-    // hi: catálogo parcial guardado em res/values-hi, fora do APK por enquanto
-    // (androidResources.localeFilters). Volta numa fase própria.
 
     companion object {
         private const val PREFS = "aurea.settings"
         private const val KEY = "idioma"
         private const val CHOSEN = "language_chosen"
         /** Idiomas do sistema que o APK traz completos (o resto vira inglês). */
-        private val SYSTEM_FOLLOWED = setOf("pt", "en", "es", "ru", "id", "in", "ar")
+        private val SYSTEM_FOLLOWED = setOf("pt", "en", "es", "ru", "hi", "id", "in", "ar")
+
+        internal fun usesSimplifiedChinese(locale: Locale): Boolean = locale.language == "zh" && when (locale.script) {
+            "Hans" -> true
+            "" -> locale.country !in setOf("TW", "HK", "MO")
+            else -> false
+        }
 
         fun needsChoice(context: Context): Boolean = !prefs(context).getBoolean(CHOSEN, false)
 
@@ -90,8 +97,6 @@ enum class AppLanguage(val tag: String?, val display: String) {
          * do Android. O `LocaleManager` do Android 13 faria o mesmo e ainda
          * apareceria nas configurações do sistema — mas só a partir do 13, e o
          * Aurea roda no 8. Uma implementação só, que funciona em todas.
-         *
-         * Com [SYSTEM] devolve o contexto como veio: aí quem manda é o sistema.
          */
         fun wrap(base: Context): Context {
             val config = override(base, base.resources.configuration) ?: return base
@@ -111,21 +116,22 @@ enum class AppLanguage(val tag: String?, val display: String) {
          * [KeepAppLanguage].
          */
         fun override(context: Context, base: Configuration): Configuration? {
-            // Sistema: os idiomas do APK (pt, en, es, ru, id, ar — "in" é o
-            // código antigo do indonésio no Java) seguem o sistema; QUALQUER
-            // outro cai no inglês — e em LTR. Sem isso, um aparelho em hindi
-            // abriria com os textos em português (o padrão). Um aparelho em
-            // árabe segue o sistema: textos em árabe e layout em RTL.
+            // "in" é o código legado de indonésio no Java. Os idiomas do APK
+            // seguem o sistema e usam inglês como reserva, exceto o português.
             val tag = current(context).tag ?: run {
                 val sys = base.locales[0]
-                // Árabe do sistema também passa por aqui: os algarismos.
-                if (sys.language == "ar") return@run sys.toLanguageTag()
-                if (sys.language in SYSTEM_FOLLOWED) return null
+                if (sys.language == "pt" || sys.language == "en") return null
+                if (usesSimplifiedChinese(sys)) return@run ZH_HANS.tag!!
+                if (sys.language in SYSTEM_FOLLOWED) return@run sys.toLanguageTag()
                 "en"
             }
             val locale = westernDigits(Locale.forLanguageTag(tag))
             return Configuration(base).apply {
-                setLocale(locale)
+                if (locale.language == "pt" || locale.language == "en") {
+                    setLocale(locale)
+                } else {
+                    setLocales(LocaleList(locale, Locale.ENGLISH))
+                }
                 // O idioma escolhido no app manda sobre o do sistema, inclusive
                 // quando ele é o mesmo. `setLayoutDirection` sai do locale: com
                 // árabe o RTL entra aqui, e o resto do app já sabe o que NÃO

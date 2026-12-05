@@ -31,13 +31,12 @@ struct TimelineMetrics {
     // --- Régua e linhas (redesenho 2026-09-29) -----------------------------------
     private var textScale: CGFloat { min(max(fontScale, 1), 2) - 1 }
     private var reference: Bool { EditorTimelineRefresh.enabled }
-    /// Reference APK: rows 28, bars 23 and top/bottom margin 2.5.
     /// Large text grows rows without overlapping neighboring interactions.
     var rulerTicks: CGFloat { dp(AureaTimeline.rulerTicks) }
     var rowsTop: CGFloat { dp(reference ? AureaTimeline.referenceRowsTop + 14 * textScale : AureaTimeline.rulerTicks + AureaTimeline.rulerGap) }
     var row: CGFloat { dp(reference ? AureaTimeline.referenceRow + 24 * textScale : AureaTimeline.row) }
     var pillTop: CGFloat { dp(reference ? 1 : 4) }
-    var pillHeight: CGFloat { reference ? row - dp(2) : dp(28) }
+    var pillHeight: CGFloat { reference ? row - dp(2) : dp(32) }
     var pillRadius: CGFloat { pillHeight / 2 }
     var barTop: CGFloat { reference ? dp(AureaTimeline.referenceBarTop) : pillTop + dp(2) }
     var bar: CGFloat { dp(reference ? AureaTimeline.referenceBar + 20 * textScale : AureaTimeline.bar) }
@@ -593,6 +592,77 @@ enum TimelineRowOrder {
     }
 }
 
+/// Uma geometria por revisão das fileiras e suas alturas na tela.
+struct TimelineRowLayout {
+    let rows: [TimelineRow]
+    let tops: [CGFloat]
+    let mainCamera: Int?
+
+    init(rows: [TimelineRow], height: (TimelineRow) -> CGFloat) {
+        self.rows = rows
+        var offsets = [CGFloat](repeating: 0, count: rows.count + 1)
+        var camera: Int?
+        for (index, row) in rows.enumerated() {
+            offsets[index + 1] = offsets[index] + height(row)
+            if camera == nil, row.track == nil, !row.inner, row.type == .camera, row.visible { camera = index }
+        }
+        tops = offsets
+        mainCamera = camera
+    }
+
+    func rowIndex(at y: CGFloat) -> Int {
+        guard y >= 0 else { return -1 }
+        var low = 0, high = rows.count
+        while low < high {
+            let middle = (low + high) / 2
+            if tops[middle + 1] <= y { low = middle + 1 }
+            else { high = middle }
+        }
+        return low
+    }
+
+    func visibleRows(from start: CGFloat, to end: CGFloat) -> Range<Int> {
+        let first = max(0, rowIndex(at: start))
+        let last = min(rows.count, rowIndex(at: end) + 1)
+        return first..<max(first, last)
+    }
+
+    func paintOrder(from start: CGFloat, to end: CGFloat, lifted: Range<Int>?) -> [Int] {
+        guard let lifted else { return Array(visibleRows(from: start, to: end)) }
+        var order = Array(rows.indices)
+        order.removeSubrange(lifted)
+        order.append(contentsOf: lifted)
+        return order
+    }
+}
+
+@MainActor final class TimelineRowLayoutCache {
+    struct Key: Equatable {
+        let model: ObjectIdentifier
+        let rowsRevision: UInt64
+        let effectRevision: UInt32
+        let compact: Bool
+        let hideShy: Bool
+        let primary: Int64?
+        let focusedTracks: [TimelineTrack]?
+        let expanded: Set<Int64>
+        let openGroups: Set<TimelineLaneGroupKey>
+        let rowHeight: CGFloat
+        let laneHeight: CGFloat
+    }
+
+    private var key: Key?
+    private var layout: TimelineRowLayout?
+
+    func get(_ key: Key, build: () -> TimelineRowLayout) -> TimelineRowLayout {
+        if self.key == key, let layout { return layout }
+        let next = build()
+        self.key = key
+        layout = next
+        return next
+    }
+}
+
 /**
  * Linhas feitas de novo SÓ onde a camada mudou. Cada revisão do modelo relê as
  * camadas do motor; aqui a linha velha volta quando tempo, estado, nome e a
@@ -633,23 +703,7 @@ enum TimelineRowOrder {
         if sharedGeneration == generation && sharedFocusID == focusID && sharedTracks == tracks { return sharedResult }
         sharedGeneration = generation; sharedFocusID = focusID; sharedTracks = tracks
         sharedResult = timelineSharedRows(rows)
-        // As trilhas abertas entram por baixo destas fileiras: refaz também.
-        expandedRevision = .max
         return sharedResult
-    }
-
-    private var expandedRevision: UInt32 = .max
-    private var expandedIDs: Set<Int64> = []
-    private var expandedGroups: Set<TimelineLaneGroupKey> = []
-    private var expandedResult: [TimelineRow] = []
-
-    /// Trilhas abertas de VÁRIAS camadas (cada uma com o seu ▸/▾) e os grupos de eixos abertos.
-    func expanded(_ base: [TimelineRow], ids: Set<Int64>, groups: Set<TimelineLaneGroupKey>, revision: UInt32, keys: [Int64: [KeyframeItem]], effects: (Int64) -> [EffectItem]) -> [TimelineRow] {
-        guard !ids.isEmpty else { return base }
-        if expandedIDs == ids && expandedGroups == groups && expandedRevision == revision { return expandedResult }
-        expandedIDs = ids; expandedGroups = groups; expandedRevision = revision
-        expandedResult = expandedTimelineRows(base, expanded: ids, openGroups: groups, keys: keys, effects: effects)
-        return expandedResult
     }
 
     private var byId: [Int64: Cached] = [:]
@@ -663,7 +717,7 @@ enum TimelineRowOrder {
 
     func focused(_ base: [TimelineRow], id: Int64?, tracks: [TimelineTrack]?, layers: [LayerItem], keys: [Int64: [KeyframeItem]]) -> [TimelineRow] {
         guard let id, let tracks else {
-            if focusedID != nil { focusedID = nil; expandedRevision = .max }
+            focusedID = nil
             return base
         }
         if focusedGeneration == generation && focusedID == id && focusedTracks == tracks { return focusedResult }
@@ -679,8 +733,6 @@ enum TimelineRowOrder {
             strong.dimInstants = KeyEmphasis.dimmed(row.instants, strong: strong.instants)
             return strong
         }
-        // Expanded rows also contain the base row, so a focus change invalidates them.
-        expandedRevision = .max
         return focusedResult
     }
 
@@ -1072,8 +1124,10 @@ enum TimelineLaneTouch {
 enum TimelineBoxSelect {
     static func pick(rows: [TimelineRow], tops: [CGFloat], keyCy: (TimelineRow) -> CGFloat,
                      frameLo: Double, frameHi: Double, yLo: CGFloat, yHi: CGFloat,
-                     keysVisible: (TimelineRow) -> Bool) -> [Int64: [KeyframeItem]] {
+                     keysVisible: (TimelineRow) -> Bool,
+                     keySelectable: (TimelineRow, KeyframeItem) -> Bool = { _, _ in true }) -> [Int64: [KeyframeItem]] {
         var out: [Int64: [KeyframeItem]] = [:]
+        var seen: [Int64: Set<TimelineKeyRef>] = [:]
         let lo = (min(frameLo, frameHi) - 1e-9).rounded(.up)
         let hi = (max(frameLo, frameHi) + 1e-9).rounded(.down)
         let top = min(yLo, yHi), bottom = max(yLo, yHi)
@@ -1082,9 +1136,11 @@ enum TimelineBoxSelect {
             if cy < top || cy > bottom { continue }
             for segment in row.segments where keysVisible(segment) {
                 for (k, t) in segment.instants.enumerated() where Double(t) >= lo && Double(t) <= hi {
-                    var list = out[segment.id] ?? []
-                    for key in segment.keysAt[k] where !list.contains(where: { TimelineKeyRef($0) == TimelineKeyRef(key) }) { list.append(key) }
-                    out[segment.id] = list
+                    for key in segment.keysAt[k] where keySelectable(segment, key) {
+                        if seen[segment.id, default: []].insert(TimelineKeyRef(key)).inserted {
+                            out[segment.id, default: []].append(key)
+                        }
+                    }
                 }
             }
         }

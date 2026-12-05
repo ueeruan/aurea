@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pbr_title">خامات PBR</string>
+    <string name="pbr_plane">مستوى ثلاثي الأبعاد</string>
+    <string name="pbr_surface">السطح</string>
+    <string name="pbr_base">الأساس</string>
+    <string name="pbr_overlay">طبقة علوية</string>
+    <string name="pbr_blend">مزج</string>
+    <string name="pbr_base_color">اللون الأساسي</string>
+    <string name="pbr_normal">خريطة الناظم</string>
+    <string name="pbr_roughness">الخشونة</string>
+    <string name="pbr_metallic">المعدنية</string>
+    <string name="pbr_ao">الانسداد المحيطي</string>
+    <string name="pbr_height">الارتفاع</string>
+    <string name="pbr_curvature">الانحناء</string>
+    <string name="pbr_paint">رسم القناع</string>
+    <string name="pbr_paint_help">ارسم بالأبيض حيث تريد إظهار الخامة الثانية.</string>
+    <string name="pbr_erase">مسح</string>
+    <string name="pbr_use_mask">استخدام القناع</string>
+    <string name="pbr_uniform">موحّد</string>
+    <string name="pbr_mask">قناع</string>
+    <string name="pbr_noise">ضوضاء</string>
+    <string name="pbr_mode">وضع المزج</string>
+    <string name="pbr_strength">الشدة</string>
+    <string name="pbr_threshold">العتبة</string>
+    <string name="pbr_softness">النعومة</string>
+    <string name="pbr_noise_scale">مقياس الضوضاء</string>
+    <string name="pbr_repeat">تكرار النسيج</string>
+    <string name="pbr_resolution">أقصى دقة للخرائط</string>
+    <string name="pbr_normal_flip">عكس المحور Y لخريطة الناظم</string>
+    <string name="pbr_replace">استبدال</string>
+    <string name="pbr_choose">اختيار</string>
+    <string name="pbr_remove">إزالة</string>
+    <string name="pbr_apply">تطبيق الخامة</string>
+    <string name="pbr_applying">جارٍ تجهيز الخامة…</string>
+    <string name="pbr_map_error">تعذّرت قراءة إحدى الخرائط. تحقّق من الصور والقناع المحدّدين.</string>
+    <string name="pbr_memory_error">الذاكرة غير كافية لتجهيز الخرائط. جرّب 1K.</string>
+    <string name="pbr_apply_error">تعذّر تطبيق الخامة.</string>
+</resources>

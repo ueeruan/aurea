@@ -512,6 +512,7 @@ struct CameraData {
     /// trilhas CameraPoiX/Y/Z) e a rotação X/Y/Z vale por cima da mira.
     bool twoNode = false;
     Vec3 poi{0.0f, 0.0f, 0.0f};
+    LayerId lookTarget{};
 };
 
 /// LENTE: sensor full frame 36 × 24 mm. A projeção do Aurea é por FOV
@@ -565,6 +566,8 @@ struct MaterialOverride {
     /// kMaterialEmissionMax). Sem esses bits vale a do arquivo, como antes.
     Vec3 emissive{0.0f, 0.0f, 0.0f};
     f32 emissiveStrength = 1.0f;
+    /// Persistent ID of the procedural surface finish. Zero leaves the asset's finish unchanged.
+    u32 finishProfile = 0;
     [[nodiscard]] bool has_texture() const noexcept { return textureImage != 0 || textureLayer != 0; }
 };
 
@@ -908,8 +911,8 @@ inline constexpr usize kMaxMarkerText = 4096;
 /// Engine::motion_sculpt, com o quadro inicial LOCAL da camada em options[0]
 /// (a camada pode andar na timeline depois).
 struct MotionSculptTake {
-    static constexpr u32 kOptions = 12;
-    std::vector<f64> samples;            ///< t (s), x, y (espaço do pai)
+    static constexpr u32 kOptions = 13;
+    std::vector<f64> samples;            ///< t (s), parent-space x/y or Scene 3D orbit angles
     std::array<f64, kOptions> options{};
 };
 

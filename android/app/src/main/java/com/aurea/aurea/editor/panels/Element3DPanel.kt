@@ -43,10 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -133,9 +131,12 @@ internal fun Element3DPanel(env: PanelEnv) {
     // Editar do modelo importado abre na Animação; Cor e preenchimento, no Material.
     val opening = if (imported && face == Face3D.Object) Tab3D.Parts.takeIf { it in tabs } else null
     val tab = only?.takeIf { it in tabs } ?: tabs.firstOrNull { it.ordinal == chosen } ?: opening ?: tabs.first()
-    // O desenho dos painéis de propriedade: a coluna fixa à esquerda, o conteúdo em
-    // seções no centro e as abas em ícones à direita.
-    Row(Modifier.fillMaxSize().testTag("panel3d")) {
+    Column(Modifier.fillMaxSize().testTag("panel3d")) {
+      if (tabs.size > 1 && only == null) {
+          PanelIconTabs(tabs.map { PanelIconTab(it.glyph, stringResource(it.label), "panel3d.tab.${it.name.lowercase()}") }, tabs.indexOf(tab),
+              stringResource(R.string.ui3d_tabs)) { chosen = tabs[it].ordinal }
+      }
+      Row(Modifier.fillMaxWidth().weight(1f)) {
       if (only == null) {
       // Modelo importado: o ◆ da coluna marca a linha escolhida no Material/Textura/Animação (sem ◆ por linha).
       val keyed = imported && (tab == Tab3D.Material || tab == Tab3D.Texture || tab == Tab3D.Parts || tab == Tab3D.Anim)
@@ -169,6 +170,9 @@ internal fun Element3DPanel(env: PanelEnv) {
                         text != null -> Text3DMaterialTab(env, text)
                         shape != null -> EnvSection(stringResource(R.string.panel_material), null) {
                             Shape3DSection(env, shape, Shape3DPage.Material)
+                            if (shape.kind != com.aurea.aurea.state.Shape3DCatalog.CLOUD) {
+                                store.primary?.let { ShapePbrEntry(store, it) }
+                            }
                             // 0.3.6: a parte escolhida pode vir de uma camada da timeline
                             // (a imagem do arquivo continua na linha "Imagem" acima).
                             val part = store.shapePartOf(store.primary)
@@ -201,10 +205,6 @@ internal fun Element3DPanel(env: PanelEnv) {
             }
         }
         }
-      if (tabs.size > 1 && only == null) {
-          Box(Modifier.width(0.7.dp).fillMaxHeight().background(AureaColors.ContentStrongLine))
-          PanelIconTabs(tabs.map { PanelIconTab(it.glyph, stringResource(it.label), "panel3d.tab.${it.name.lowercase()}") }, tabs.indexOf(tab),
-              stringResource(R.string.ui3d_tabs)) { chosen = tabs[it].ordinal }
       }
     }
 }
@@ -260,17 +260,13 @@ private fun Text3DLockedNotice(onOpen: () -> Unit) {
  */
 internal val LocalElement3DOnly = androidx.compose.runtime.compositionLocalOf<Tab3D?> { null }
 
-/** Uma aba da coluna da direita. */
+/** Uma aba da faixa do inspetor. */
 internal class PanelIconTab(val glyph: Char, val label: String, val tag: String)
 
-/**
- * As abas em ícones, na coluna da direita. F11: é a MESMA coluna da moldura comum
- * (`FrameRightRail`), com os ids de teste de cada painel (`panel3d.tab.*`, `particles.tab.*`…).
- */
 @Composable
 internal fun PanelIconTabs(tabs: List<PanelIconTab>, selected: Int, group: String, onSelect: (Int) -> Unit) {
-    Box(Modifier.fillMaxHeight().semantics { contentDescription = group }) {
-        FrameRightRail(
+    Box(Modifier.fillMaxWidth().semantics { contentDescription = group }) {
+        InspectorTabs(
             tabs.map { PanelTab(it.tag, it.label, glyph = it.glyph, tag = it.tag) },
             tabs.getOrNull(selected)?.tag,
         ) { id -> tabs.indexOfFirst { it.tag == id }.takeIf { it >= 0 }?.let(onSelect) }
@@ -444,6 +440,7 @@ private fun Text3DMaterialTab(env: PanelEnv, info: Text3DInfo) {
         Text3DCartoonSection(env, info)
         return
     }
+    MetalMaterialSection(env)
     EnvSection(stringResource(R.string.panel_material), null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.env3d_texture), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))

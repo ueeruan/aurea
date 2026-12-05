@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.unit.dp
 import com.aurea.aurea.state.EditorStore
@@ -20,7 +21,7 @@ internal const val BONE_FLOATS = 10
  * ninguém conseguia acertar a junta). Com o modo de pose ligado:
  *  - tocar numa junta ou no meio de um osso escolhe o mais perto; tocar de novo
  *    em juntas sobrepostas passa para a de baixo; tocar no vazio solta;
- *  - arrastar no vazio SEMPRE orbita e a pinça aproxima, com ou sem osso escolhido;
+ *  - arrastar no vazio orbita e dois dedos deslocam e aproximam a vista;
  *  - arrastar a partir de um anel gira naquele eixo; a partir da junta, gira como
  *    trackball (ou leva a cadeia, com IK; ou desloca, com Mover);
  *  - na ferramenta Selecionar o dedo nunca mexe no osso.
@@ -274,7 +275,14 @@ internal suspend fun AwaitPointerEventScope.rigPoseGesture(store: EditorStore, m
         e.changes.forEach { it.consume() }
         val pressed = e.changes.filter { it.pressed }
         if (pressed.isEmpty()) break
-        if (pressed.size >= 2) { pinch = true; break }
+        if (pressed.size >= 2) {
+            if (SceneWorkspaceHost.pointer == null) {
+                scenePinchGesture(store, m, e)
+                return
+            }
+            pinch = true
+            break
+        }
         val c = pressed.firstOrNull { it.id == down.id } ?: pressed[0]
         if (hypot(c.position.x - x, c.position.y - y) >= slop) { dragged = true; break }
     }
@@ -317,6 +325,10 @@ private suspend fun AwaitPointerEventScope.poseViewGesture(store: EditorStore, m
         val pressed = e.changes.filter { it.pressed }
         if (pressed.isEmpty()) break
         if (pressed.size >= 2) {
+            if (SceneWorkspaceHost.pointer == null) {
+                scenePinchGesture(store, m, e)
+                return
+            }
             pinching = true
             val span = hypot(pressed[0].position.x - pressed[1].position.x, pressed[0].position.y - pressed[1].position.y).coerceAtLeast(1f)
             if (span0 == 0f) { span0 = span; distance0 = store.sceneDistance }
@@ -325,8 +337,14 @@ private suspend fun AwaitPointerEventScope.poseViewGesture(store: EditorStore, m
         }
         if (pinching) continue      // sobrou um dedo da pinça: nada
         val c = pressed.firstOrNull { it.id == down.id } ?: pressed[0]
-        if (store.sceneHand) store.panSceneView((c.position.x - last.x) / m.fit, (c.position.y - last.y) / m.fit)
-        else store.updateSceneView(store.sceneYaw - (c.position.x - last.x) * degPerPx, store.scenePitch + (c.position.y - last.y) * degPerPx, store.sceneDistance)
+        val delta = c.position - last
+        if (SceneWorkspaceHost.pointer == null) {
+            if (store.sceneHand) store.navigateSceneViewport(delta.x / m.fit, delta.y / m.fit, 1f)
+            else store.orbitSceneViewport(-delta.x * degPerPx, delta.y * degPerPx)
+        } else {
+            if (store.sceneHand) store.panSceneView(delta.x / m.fit, delta.y / m.fit)
+            else store.updateSceneView(store.sceneYaw - delta.x * degPerPx, store.scenePitch + delta.y * degPerPx, store.sceneDistance)
+        }
         last = c.position
     }
 }
@@ -335,9 +353,14 @@ private suspend fun AwaitPointerEventScope.poseViewGesture(store: EditorStore, m
 private suspend fun AwaitPointerEventScope.poseBoneGesture(store: EditorStore, m: StageMapper, down: PointerInputChange) {
     var began = false
     var last = down.position
+    var pinch: PointerEvent? = null
     try {
         while (true) {
             val e = awaitPointerEvent()
+            if (SceneWorkspaceHost.pointer == null && e.changes.count { it.pressed } > 1) {
+                pinch = e
+                break
+            }
             e.changes.forEach { it.consume() }
             val c = e.changes.firstOrNull { it.id == down.id } ?: break
             if (!c.pressed) break
@@ -351,6 +374,7 @@ private suspend fun AwaitPointerEventScope.poseBoneGesture(store: EditorStore, m
     } finally {
         if (began) { store.endGesture(); store.endPoseGesture() }
     }
+    pinch?.let { scenePinchGesture(store, m, it) }
 }
 
 /** Arrasto num anel: gira o osso no eixo dele (0..2) ou em volta do olhar (3). Um desfazer. */
@@ -359,9 +383,14 @@ private suspend fun AwaitPointerEventScope.poseRingGesture(store: EditorStore, m
     var moved = false
     var began = false
     var last = down.position
+    var pinch: PointerEvent? = null
     try {
         while (true) {
             val e = awaitPointerEvent()
+            if (SceneWorkspaceHost.pointer == null && e.changes.count { it.pressed } > 1) {
+                pinch = e
+                break
+            }
             e.changes.forEach { it.consume() }
             val c = e.changes.firstOrNull { it.id == down.id } ?: break
             if (!c.pressed) break
@@ -375,6 +404,7 @@ private suspend fun AwaitPointerEventScope.poseRingGesture(store: EditorStore, m
     } finally {
         if (began) { store.endGesture(); store.endPoseGesture() }
     }
+    pinch?.let { scenePinchGesture(store, m, it) }
 }
 
 // =============================================================================
@@ -439,9 +469,14 @@ internal suspend fun AwaitPointerEventScope.rigFixGesture(store: EditorStore, m:
     if (bone < 0) return
     var moved = false
     var last = down.position
+    var pinch: PointerEvent? = null
     try {
         while (true) {
             val e = awaitPointerEvent()
+            if (SceneWorkspaceHost.pointer == null && e.changes.count { it.pressed } > 1) {
+                pinch = e
+                break
+            }
             e.changes.forEach { it.consume() }
             val c = e.changes.firstOrNull { it.id == down.id } ?: break
             if (!c.pressed) break
@@ -454,6 +489,7 @@ internal suspend fun AwaitPointerEventScope.rigFixGesture(store: EditorStore, m:
         fixDrag.value = null
     }
     if (moved) store.moveHumanoidJoint(bone, m.cx(last.x), m.cy(last.y))
+    pinch?.let { scenePinchGesture(store, m, it) }
 }
 
 /** Alvo (quadrado) e polo (losango) dos membros com IK ligado. */
@@ -501,9 +537,14 @@ internal suspend fun AwaitPointerEventScope.rigIkGesture(store: EditorStore, m: 
     var moved = false
     var began = false
     var last = down.position
+    var pinch: PointerEvent? = null
     try {
         while (true) {
             val e = awaitPointerEvent()
+            if (SceneWorkspaceHost.pointer == null && e.changes.count { it.pressed } > 1) {
+                pinch = e
+                break
+            }
             e.changes.forEach { it.consume() }
             val c = e.changes.firstOrNull { it.id == down.id } ?: break
             if (!c.pressed) break
@@ -520,4 +561,5 @@ internal suspend fun AwaitPointerEventScope.rigIkGesture(store: EditorStore, m: 
     } finally {
         if (began) { store.endGesture(); store.endPoseGesture() }
     }
+    pinch?.let { scenePinchGesture(store, m, it) }
 }

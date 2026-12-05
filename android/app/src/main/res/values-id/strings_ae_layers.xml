@@ -6,7 +6,7 @@
     <string name="ae_quality_draft">Draf</string>
     <string name="ae_quality_wireframe">Rangka kawat</string>
     <string name="ae_quality_hint">Draf dan Rangka kawat hanya untuk pratinjau; ekspor selalu Terbaik</string>
-    <string name="ae_layer_sampling">Sampling</string>
+    <string name="ae_layer_sampling">Pengambilan sampel</string>
     <string name="ae_sampling_bilinear">Bilinear</string>
     <string name="ae_sampling_bicubic">Bikubik</string>
     <string name="ae_sampling_hint">Bikubik menjaga gambar yang diperbesar tetap tajam (di Terbaik)</string>

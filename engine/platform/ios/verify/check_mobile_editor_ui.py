@@ -30,11 +30,16 @@ def main() -> int:
     scene_timeline = block(editor, "private struct Scene3DStudioBottom: View")
     more = block(source, "private var moreSheet: some View")
     timeline = block(source, "private struct EditTimelineView: View")
+    lane_cache = block(source, "private final class EditTimelineLaneCache")
+    timeline_body = block(source, "private struct EditTimelineBody: View")
     checks = {
         "mobile categories are contextual in the bottom dock": '"edit.workspace.' not in source
         and '.accessibilityIdentifier("edit.dock")' in source,
-        "the default timeline keeps main, populated and explicitly revealed tracks": "let used = Set(model.layers.map(\\.trackId))" in timeline
-        and "used.contains($0.id) || $0.id == main || $0.id == revealedTrack" in timeline,
+        "the default timeline keeps main, populated and explicitly revealed tracks": "let used = Set(model.layers.map(\\.trackId)).union(raw.linkedAudio.values)" in lane_cache
+        and "used.contains($0.id) || $0.id == main || $0.id == revealedTrack" in lane_cache,
+        "continuous touch seeks use the lightweight scrub lifecycle": all(
+            token in timeline_body for token in ("scrubBegin()", "model.timelineScrub(target)", "scrubEnd()", ".onDisappear(perform: finishScrollScrub)")
+        ),
         "advanced tools remain reachable through More": ".sheet(isPresented: $showMore)" in timeline
         and 'id: "edit.tool.\\(kind.rawValue)"' in more,
         "track controls remain reachable through More": '"edit.track.\\(track.label).target"' in more,
@@ -92,9 +97,10 @@ def main() -> int:
     print(f"check_mobile_editor_ui {len(checks)} source contracts passed")
     compiler = shutil.which("swiftc")
     if not compiler:
-        print("Swift compiler unavailable. Clamp execution and native iOS validation remain pending.")
+        print("Swift compiler unavailable. Math execution and native iOS validation remain pending.")
         return 0
     clamp = block(source, "private func clampedScroll(").replace("private func", "func", 1)
+    snap_index = block(source, "private func firstEditIndex(") + "\n" + block(source, "private struct EditSnapTargets").replace("private struct", "struct", 1)
     scene_properties = [
         block(scene_timeline, header).replace("private ", "", 1)
         for header in [
@@ -136,6 +142,14 @@ for duration in [Int64(-1), 0, 1, 300] {
     precondition(subject.clampedScroll(10, width: 320) == 0)
 }
 print("Production centered clamp regressions passed")
+SNAP_INDEX
+precondition(EditSnapTargets([100, 130]).closest(103, reach: 5) == 100)
+precondition(EditSnapTargets([100, 130]).closest(105, reach: 5) == 105)
+precondition(EditSnapTargets([130, 100, 100, 130]).closest(115, reach: 16) == 130)
+precondition(EditSnapTargets([100, 130, 100, 130]).closest(115, reach: 16) == 100)
+precondition(EditSnapTargets([]).closest(115, reach: 16) == 115)
+precondition(EditSnapTargets([Int32.min]).closest(Int32.max, reach: 16) == Int32.max)
+print("Production magnetic targets preserve reach and tie priority")
 final class SceneModel {
     struct Status { var playhead: Int64 = 150 }
     var status = Status()
@@ -185,7 +199,7 @@ for commit in [true, false] {
     precondition(subject.model.pendingFrame == 0)
 }
 print("Production compact scene scale, centered head, inverse mapping and pan regressions passed")
-""".replace("CLAMP", clamp)
+""".replace("CLAMP", clamp).replace("SNAP_INDEX", snap_index)
     harness = harness.replace("SCENE_BODY", "\n".join(scene_properties + scene_constants + scene_methods))
     with tempfile.TemporaryDirectory(prefix="aurea-mobile-editor-") as temporary:
         script = Path(temporary) / "main.swift"

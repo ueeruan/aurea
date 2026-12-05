@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="social_activity">通知</string>
+    <string name="social_activity_unread">通知，%1$d 条未读</string>
+    <string name="social_activity_empty">还没有通知。</string>
+    <string name="social_activity_mark_read">标记为已读</string>
+    <string name="social_activity_reply">%1$s 回复了你的评论。</string>
+    <string name="social_activity_announcement">%1$s 发布了一条公告。</string>
+    <string name="social_activity_comment">%1$s 评论了你的帖子。</string>
+    <string name="social_attach_media">添加照片或视频</string>
+    <string name="social_media_limits">照片最大 8 MB，MP4 或 MOV 视频最大 90 MB。</string>
+    <string name="social_media_error">无法打开此媒体。</string>
+    <string name="social_open_post">打开帖子</string>
+    <string name="social_play_video">播放视频</string>
+    <string name="social_post_title">帖子</string>
+    <string name="social_reply">回复</string>
+    <string name="social_reply_to">正在回复 %1$s</string>
+    <string name="social_my_profile">我的主页</string>
+    <string name="social_feed_options">动态设置</string>
+    <string name="social_media_saved_gallery">媒体已保存到相册。</string>
+    <string name="social_media_saved_file">文件已保存。</string>
+    <string name="social_media_save_failed">无法保存此媒体。</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_category_title">我的分类</string>
+    <string name="fx_category_create">新建分类</string>
+    <string name="fx_category_name">分类名称</string>
+    <string name="fx_category_add">添加快捷方式</string>
+    <string name="fx_category_empty">将效果或插件添加到这里，方便快速访问。</string>
+    <string name="fx_category_order">调整顺序</string>
+    <string name="fx_category_remove">移除快捷方式</string>
+    <string name="fx_category_up">上移</string>
+    <string name="fx_category_down">下移</string>
+    <string name="fx_category_missing">效果不可用</string>
+    <string name="fx_category_error">无法更新分类。</string>
+    <string name="fx_category_duplicate_name">已存在同名分类。</string>
+    <string name="fx_category_invalid_name">请输入有效的分类名称。</string>
+    <string name="fx_category_limit">分类或快捷方式已达到数量上限。</string>
+    <string name="fx_category_no_results">未找到效果或插件。</string>
+</resources>

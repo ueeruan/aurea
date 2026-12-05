@@ -2,4 +2,28 @@
 <resources>
     <string name="track2_row_moved">लेयर दूसरी पंक्ति में ले जाई गई</string>
     <string name="track2_row_joined">लेयर ट्रैक में जुड़ गई</string>
+    <string name="trk_track_selection">चुना गया क्षेत्र ट्रैक करें</string>
+    <string name="trk_remove_last_point">पिछला पॉइंट हटाएँ</string>
+    <string name="trk_pause">विश्लेषण रोकें</string>
+    <string name="trk_resume">विश्लेषण जारी रखें</string>
+    <string name="trk_review">हर फ़्रेम की विश्वसनीयता</string>
+    <string name="trk_export_csv">CSV में डेटा एक्सपोर्ट करें</string>
+    <string name="trk_csv_failed">ट्रैकिंग डेटा सेव नहीं हो सका।</string>
+    <string name="trk_reconstruction">3D रिकंस्ट्रक्शन</string>
+    <string name="trk_orbit">व्यू घुमाएँ</string>
+    <string name="trk_pan">व्यू खिसकाएँ</string>
+    <string name="trk_smart_title">Aurea स्मार्ट ट्रैकर</string>
+    <string name="trk_auto_point">पॉइंट ढूँढकर ट्रैक करें</string>
+    <string name="trk_object">ऑब्जेक्ट ट्रैक करें</string>
+    <string name="trk_object_hint">स्थिति, रोटेशन और स्केल ट्रैक करने के लिए दो कोने चुनें।</string>
+    <string name="trk_create_mask">ट्रैक किया गया मास्क बनाएँ</string>
+    <string name="trk_create_mask_hint">एक एडिट करने योग्य मास्क बनाता है जो वीडियो में चुने गए क्षेत्र के साथ चलता है।</string>
+    <string name="trk_min_confidence">न्यूनतम भरोसा • %1$d%%</string>
+    <string name="trk_validate_backward">आगे और पीछे जाँचें</string>
+    <string name="trk_show_trails">ट्रैकिंग पाथ दिखाएँ</string>
+    <string name="trk_camera_frame">कैमरा फ़्रेम</string>
+    <string name="trk_face">चेहरा ट्रैक करें</string>
+    <string name="trk_body">शरीर ट्रैक करें</string>
+    <string name="trk_landmarks_created">%1$d ऐनिमेटेड नल बने।</string>
+    <string name="trk_landmarks_failed">कीफ़्रेम बनाने के लिए पर्याप्त माप नहीं मिले।</string>
 </resources>

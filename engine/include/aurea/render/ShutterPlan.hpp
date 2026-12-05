@@ -34,6 +34,42 @@ struct ShutterPlan {
     return fit < 1 ? 1u : fit > 8 ? 8u : static_cast<u32>(fit);
 }
 
+/// 1.1.4 ("exportar 3D com motion blur demora demais e às vezes não sai", Moto
+/// g52): no export do CELULAR cada amostra de um grupo 3D é a cena inteira
+/// (sombra, MSAA, AO, DOF). Com 0,5 px entre amostras quase todo objeto 3D em
+/// movimento ia ao teto (128 cenas por quadro). Grupos 3D no Android/iOS usam
+/// no máximo 32 amostras e 1 px entre elas; o 2D e o PC seguem como antes.
+struct SceneExposureSampling {
+    u32 cap = ShutterPlan::kHardLimit;   ///< amostras por grupo 3D no export
+    f64 spacing = .5;                    ///< pixels entre amostras no export
+};
+inline constexpr SceneExposureSampling kMobileSceneExposureSampling{32, 1.0};
+inline constexpr SceneExposureSampling kDesktopSceneExposureSampling{ShutterPlan::kHardLimit, .5};
+/// Um lote de amostras 3D do export que leva mais que isto (gravação + GPU):
+/// os próximos lotes levam metade das amostras (o vigia do driver mede o envio).
+inline constexpr u64 kSlowSceneExposureBatchNs = 400'000'000ull;
+/// A partir de quantas amostras de exposição 3D a soma com deslocamento de
+/// subpixel substitui o MSAA de cada amostra (RendererSceneExposure.inl).
+inline constexpr u32 kSceneExposureJitterAaSamples = 8;
+/// Cena 3D a partir de quantos triângulos troca o MSAA pela soma com jitter
+/// (Adreno 610: 480 mil com MSAA 4x já levavam 1,4 s por amostra).
+inline constexpr u64 kSceneExposureJitterAaTriangles = 250'000ull;
+/// Deslocamento de subpixel da amostra `sample` (Halton base 2 e 3, em
+/// [-0,5; 0,5) pixel). Os dois caminhos de exposição 3D (em lotes e completo)
+/// usam o mesmo, para a mesma imagem.
+[[nodiscard]] inline f32 scene_exposure_jitter(u32 sample, u32 base) noexcept {
+    f32 f = 1.0f, r = 0.0f;
+    for (u32 i = sample + 1; i > 0; i /= base) { f /= static_cast<f32>(base); r += f * static_cast<f32>(i % base); }
+    return r - 0.5f;
+}
+/// Teto de triângulos por passe PBR numa amostra de exposição (1.1.4). O
+/// Adreno 610 desenha uns 3 M de triângulos por segundo no passe PBR; 750 mil
+/// cabem com folga no vigia de ~2 s por envio.
+inline constexpr u64 kSceneExposurePassTriangles = 750'000ull;
+/// Amostra medida acima disto (parede, gravação + GPU) vai em partes: um
+/// passe do grafo por envio, cada um com a sua cerca.
+inline constexpr u64 kSceneExposureSegmentSampleNs = 1'000'000'000ull;
+
 inline f32 motion_blur_amount(f32 amount) noexcept {
     return std::isfinite(amount) ? std::clamp(amount, 0.f, 4.f) : 0.f;
 }
@@ -48,8 +84,11 @@ inline ShutterPlan shutter_window(const MotionBlurSettings& settings, f32 amount
     return plan;
 }
 
+/// `finalSpacing`: pixels entre amostras no export (0,5 = o de sempre; grupos
+/// 3D no celular usam kMobileSceneExposureSampling).
 inline u32 shutter_sample_count(const MotionBlurSettings& settings, bool finalQuality, f32 quality,
-                                f64 pathPixels, bool changing = false, u32 resourceLimit = ShutterPlan::kHardLimit) noexcept {
+                                f64 pathPixels, bool changing = false, u32 resourceLimit = ShutterPlan::kHardLimit,
+                                f64 finalSpacing = .5) noexcept {
     if ((!changing && pathPixels < .01) || resourceLimit < 2) return 1;
     quality = finalQuality ? 1.f : std::clamp(std::isfinite(quality) ? quality : .25f, .1f, 1.f);
     u32 limit = std::min(resourceLimit, std::clamp(settings.adaptiveLimit, 2u, ShutterPlan::kHardLimit));
@@ -62,7 +101,8 @@ inline u32 shutter_sample_count(const MotionBlurSettings& settings, bool finalQu
     const u32 minimum = std::min(limit, std::max(2u, static_cast<u32>(std::ceil(base * quality))));
     // Preview changes the spacing in output pixels, not the exposure interval.
     // Final integration stays deterministic regardless of playback/thermal state.
-    const f64 spacing = finalQuality ? .5 : .75 / quality;
+    const f64 spacing = finalQuality ? (std::isfinite(finalSpacing) && finalSpacing > 0.0 ? finalSpacing : .5)
+                                     : .75 / quality;
     // Trajeto que não se mede (canto atrás da câmera: shutter_projected_path
     // devolve kUnmeasuredPath): as amostras da pessoa, não o teto. Pedir o teto
     // (até 128 cenas 3D inteiras num quadro) no instante em que um objeto

@@ -7,21 +7,20 @@
 //  O par do Android é autoedit/AutoEdit.kt, com os mesmos identificadores de
 //  teste ("autoedit.*", "edit.dock.autoEdit", "newProject.autoEdit").
 // =============================================================================
+import CoreText
 import SwiftUI
+import UIKit
 
 /// As opções da folha = o bloco "options" do pedido ao motor.
 struct AutoEditOptions: Equatable {
     var intensity = 1      // 0 leve, 1 média, 2 forte
     var recording = 0      // 0 com retomadas, 1 contínua (entrevista)
-    var language = AutoEditOptions.defaultLanguage
+    var language = CaptionLanguages.preferred()
     var cuts = true, zoom = true, sounds = true, music = true, voice = true, color = true, captions = true
-    var captionPreset = "signal"
+    var style = "estilo1"   // 1.1.4: AutoEditStylePicker (os presets de legenda saíram)
 
-    static var defaultLanguage: String {
-        switch String((Locale.preferredLanguages.first ?? "pt").prefix(2)) { case "en": return "en"; case "es": return "es"; default: return "pt" }
-    }
     var dictionary: [String: Any] {
-        ["intensity": intensity, "recording": recording, "language": language, "cuts": cuts, "zoom": zoom,
+        ["intensity": intensity, "recording": recording, "language": language.isEmpty ? "auto" : language, "cuts": cuts, "zoom": zoom,
          "sounds": sounds, "music": music, "voice": voice, "color": color, "captions": captions]
     }
 }
@@ -40,7 +39,8 @@ func autoEditEffectTypeId(_ key: String) -> UInt32 {
 
 @MainActor
 final class AutoEditState: ObservableObject {
-    @Published var options = AutoEditOptions()
+    private static let languageKey = "aurea.autoedit.speechLanguage"
+    @Published var options = AutoEditOptions(language: AutoEditState.initialLanguage())
     @Published private(set) var running = false
     /// −1 transcrevendo, 0..10 etapas do motor, nil parado.
     @Published private(set) var step: Int?
@@ -51,6 +51,16 @@ final class AutoEditState: ObservableObject {
     private var task: Task<Void, Never>?
     /// Home › Edição automática: abre a folha no 1º vídeo do projeto criado agora.
     private var armedAt: Date?
+
+    private static func initialLanguage() -> String {
+        guard let saved = UserDefaults.standard.string(forKey: languageKey) else { return CaptionLanguages.preferred() }
+        return CaptionLanguages.canonicalCode(saved) ?? ""
+    }
+
+    func selectLanguage(_ code: String) {
+        options.language = CaptionLanguages.canonicalCode(code) ?? ""
+        UserDefaults.standard.set(options.language, forKey: Self.languageKey)
+    }
 
     func open(_ layer: Int64, model: AureaModel) {
         guard !running else { return }
@@ -172,7 +182,9 @@ final class AutoEditState: ObservableObject {
             "options": options.dictionary,
             "words": words.map { w -> [String: Any] in ["text": w.word, "start": w.start, "end": w.end] },
             "library": library,
-            "captionPreset": options.captionPreset,
+            "style": options.style,
+            "labels": ["edit": AureaText.t("autoedit_title"), "voice": AureaText.t("voice_layer_prefix"),
+                       "music": AureaText.t("autoedit_music"), "sound": AureaText.t("panel_som")],
             "openInEditMode": true,
             "lightLeak": lightLeak,
         ]
@@ -217,11 +229,8 @@ struct AutoEditSheet: View {
                 Text(AureaText.t("autoedit_subtitle"))
                     .font(.system(size: 12)).foregroundColor(AureaColors.muted)
                     .padding(.horizontal, 20).padding(.vertical, 4)
+                AutoEditStylePicker(selectedId: state.options.style, enabled: !state.running) { state.options.style = $0 }
                 toggle("autoedit_captions", "captions", \.captions)
-                if state.options.captions {
-                    AutoEditCaptionPicker(templates: CaptionTemplates.list(model.engine), selectedId: state.options.captionPreset,
-                                          enabled: !state.running) { state.options.captionPreset = $0 }
-                }
                 section("autoedit_intensity")
                 segmented(["autoedit_light", "autoedit_medium", "autoedit_strong"], selected: state.options.intensity, tag: "autoedit.intensity") {
                     state.options.intensity = $0
@@ -230,12 +239,10 @@ struct AutoEditSheet: View {
                 segmented(["autoedit_retakes", "autoedit_continuous"], selected: state.options.recording, tag: "autoedit.recording") {
                     state.options.recording = $0
                 }
-                section("autoedit_language")
-                let languages = ["pt", "en", "es"]
-                segmented(["autoedit_lang_pt", "autoedit_lang_en", "autoedit_lang_es"],
-                          selected: languages.firstIndex(of: state.options.language) ?? 0, tag: "autoedit.language") {
-                    state.options.language = languages[$0]
-                }
+                CaptionSpeechLanguagePicker(language: state.options.language, enabled: !state.running,
+                                            label: AureaText.t("autoedit_language"), onPick: state.selectLanguage)
+                    .padding(.horizontal, 20)
+                    .accessibilityIdentifier("autoedit.language")
                 section("autoedit_steps")
                 toggle("autoedit_cuts", "cuts", \.cuts)
                 toggle("autoedit_zoom", "zoom", \.zoom)
@@ -342,230 +349,125 @@ struct AutoEditSheet: View {
     }
 }
 
+// -----------------------------------------------------------------------------
+// 1.1.4: estilos da edição automática. Os presets de legenda da 1.0.8 saíram;
+// a lista recomeça com o Estilo 1 (regras em engine/src/autoedit/AutoEditStyle.cpp).
+// Par do Android: autoedit/AutoEditStylePicker.kt.
+// -----------------------------------------------------------------------------
+
+/// Ids do motor (aurea::autoedit::style::style_ids), na ordem da tela.
+struct AutoEditStyleItem: Identifiable { let id: String; let key: String }
+let autoEditStyles = [AutoEditStyleItem(id: "estilo1", key: "autoedit_style_1")]
+
+/// Montserrat embutida (Fonts/, OFL) registrada só para a miniatura do estilo.
+private enum StyleFonts {
+    static let ready: Bool = {
+        for name in ["Montserrat-SemiBold", "Montserrat-Bold"] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts") else { continue }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+        return true
+    }()
+    static func font(_ name: String, _ size: CGFloat) -> Font {
+        _ = ready
+        return UIFont(name: name, size: size) != nil ? .custom(name, size: size) : .system(size: size, weight: .bold)
+    }
+}
+
+/// Curvas do Estilo 1 (as mesmas do motor, aurea::autoedit::style): subida,
+/// escala e desfoque em easeOutQuint (1,2 s; o desfoque em 0,8 s), opacidade em
+/// easeOutQuart (0,36 s).
+private func styleEase(_ t: Double, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> Double {
+    let t = max(0, min(1, t))
+    func b(_ a: Double, _ c: Double, _ u: Double) -> Double { let v = 1 - u; return 3 * v * v * u * a + 3 * v * u * u * c + u * u * u }
+    var lo = 0.0, hi = 1.0, u = t
+    for _ in 0..<30 { u = (lo + hi) / 2; if b(x1, x2, u) < t { lo = u } else { hi = u } }
+    return b(y1, y2, u)
+}
+
+/// Estado de uma palavra `e` segundos depois de entrar.
+private struct StyleWordPose {
+    let opacity: Double, rise: Double, blur: Double, scale: Double
+    init(_ e: Double, hero: Bool) {
+        guard e > 0 else { opacity = 0; rise = 1; blur = 1; scale = hero ? 1.08 : 1; return }
+        let move = styleEase(e / 1.2, 0.22, 1, 0.36, 1)
+        opacity = styleEase(e / 0.36, 0.25, 1, 0.5, 1)
+        rise = 1 - move
+        blur = 1 - styleEase(e / 0.8, 0.22, 1, 0.36, 1)
+        scale = hero ? 1.08 - 0.08 * move : 1
+    }
+}
+
 @MainActor
-private struct AutoEditCaptionPicker: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var group = 0
-    @State private var started: Date?
-    let templates: [CaptionTemplateItem]
+struct AutoEditStylePicker: View {
     let selectedId: String
     let enabled: Bool
     let onSelect: (String) -> Void
-    private let duration = 2.6
-    private let previewSize: CGFloat = 22
-    private let sampleBackground = LinearGradient(
-        colors: [Color(red: 0.16, green: 0.20, blue: 0.29), Color(red: 0.09, green: 0.11, blue: 0.16)],
-        startPoint: .top, endPoint: .bottom)
 
     var body: some View {
-        let styles = templates.filter { $0.motion != nil }
-        let current = styles.first { $0.id == selectedId } ?? styles.first
-        let words = AureaText.t("cap_auto_preview_words").split(separator: " ").map(String.init)
-        if let current {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(AureaText.t("cap046_templates")).font(.aurea(size: 12, weight: .semibold))
-                    .foregroundStyle(AureaColors.muted).padding(.leading, 20).padding(.top, 14).padding(.bottom, 4)
-                    .accessibilityAddTraits(.isHeader)
-                previewStage(current, words: words)
-                filters
-                catalog(styles, words: words)
-            }
-            .onAppear { if enabled && !reduceMotion { started = Date() } }
-            .onChange(of: enabled) { if !$0 { started = nil } }
-            .task(id: started) {
-                guard let start = started else { return }
-                try? await Task.sleep(nanoseconds: 2_600_000_000)
-                if !Task.isCancelled && started == start { started = nil }
-            }
-        }
-    }
-
-    private var filters: some View {
-        let keys = ["common_all", "cap_auto_one_word", "cap_auto_two_words", "cap_auto_many_words"]
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(keys.indices, id: \.self) { index in
-                    let active = index == group
-                    Button { group = index } label: {
-                        Text(AureaText.t(keys[index])).font(.aurea(size: 12)).lineLimit(1)
-                            .foregroundStyle(active ? AureaColors.onAccent : AureaColors.text)
-                            .padding(.horizontal, 10).frame(height: 36)
-                            .background(active ? AureaColors.accent : AureaColors.chip, in: RoundedRectangle(cornerRadius: 9))
-                            .frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(AureaPressStyle()).disabled(!enabled)
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                    .accessibilityIdentifier("autoedit.captionPreset.group.\(index)")
-                }
-            }.padding(.horizontal, 16).padding(.vertical, 2)
-        }
-        .accessibilityIdentifier("autoedit.captionPreset.filters")
-    }
-
-    private func catalog(_ styles: [CaptionTemplateItem], words: [String]) -> some View {
-        let visible = styles.filter { group == 0 || min(3, $0.motion?.groupSize ?? 3) == group }
-        return ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 8) {
-                ForEach(visible) { template in
-                    let selected = selectedId == template.id
-                    let shape = RoundedRectangle(cornerRadius: 12)
-                    Button {
-                        onSelect(template.id)
-                        if !reduceMotion { started = Date() }
-                    } label: {
-                        VStack(spacing: 0) {
-                            captionText(template, line: sample(template, words), size: 13)
-                                .frame(maxWidth: .infinity).frame(height: 56)
-                                .background(sampleBackground)
-                                .accessibilityHidden(true)
-                            Text(template.label).font(.aurea(size: 12, weight: .semibold)).lineLimit(1)
-                                .foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
-                                .padding(.horizontal, 6).padding(.vertical, 7)
-                        }
-                        .frame(width: 106)
-                        .background(AureaColors.surfaceHigh, in: shape).clipShape(shape)
-                        .overlay { shape.strokeBorder(selected ? AureaColors.accent : AureaColors.hairline).allowsHitTesting(false) }
-                    }
-                    .buttonStyle(AureaPressStyle()).disabled(!enabled)
-                    .accessibilityLabel(template.label)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityIdentifier("autoedit.captionPreset.\(template.id)")
-                }
-            }.padding(.horizontal, 16).padding(.vertical, 4)
-        }
-        .id(group)
-        .accessibilityIdentifier("autoedit.captionPresets")
-    }
-
-    private func previewStage(_ template: CaptionTemplateItem, words: [String]) -> some View {
-        let playing = started != nil && enabled && !reduceMotion
-        let canPlay = enabled && !reduceMotion
-        let shape = RoundedRectangle(cornerRadius: 14)
-        return VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(template.label).font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.text)
-                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                Button {
-                    started = playing ? nil : Date()
-                } label: {
-                    Image(systemName: playing ? "stop.fill" : "play.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(canPlay ? AureaColors.accent : AureaColors.muted)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(AureaPressStyle()).disabled(!canPlay)
-                .accessibilityLabel(AureaText.t(playing ? "cap_auto_stop" : "cap_auto_play"))
-                .accessibilityIdentifier("autoedit.captionPreview.play")
-            }.padding(.leading, 12).padding(.trailing, 2)
-            Group {
-                if playing, let started, let motion = template.motion {
-                    SwiftUI.TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
-                        let progress = (timeline.date.timeIntervalSince(started) / duration).clamped(to: 0...1)
-                        playback(template, motion: motion, words: words, progress: progress)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .overlay(alignment: .bottom) {
-                                GeometryReader { geometry in
-                                    AureaColors.accent.frame(width: geometry.size.width * CGFloat(progress))
-                                }.frame(height: 2)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(AureaText.t("autoedit_style"))
+                .font(.system(size: 12, weight: .semibold)).foregroundColor(AureaColors.muted)
+                .padding(.leading, 20).padding(.top, 14).padding(.bottom, 4)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(autoEditStyles) { style in
+                        let active = style.id == selectedId
+                        let name = AureaText.t(style.key)
+                        Button { onSelect(style.id) } label: {
+                            VStack(spacing: 6) {
+                                Style1Preview(active: active, animate: enabled)
+                                Text(name).font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(active ? AureaColors.text : AureaColors.muted)
                             }
+                        }
+                        .buttonStyle(AureaPressStyle(shrink: 0.97))
+                        .disabled(!enabled)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(name)
+                        .accessibilityAddTraits(active ? [.isButton, .isSelected] : [.isButton])
+                        .accessibilityIdentifier("autoedit.style.\(style.id)")
                     }
-                } else {
-                    captionText(template, line: sample(template, words), size: previewSize)
                 }
+                .padding(.horizontal, 16).padding(.vertical, 6)
             }
-            .frame(maxWidth: .infinity).frame(height: template.motion?.layout == "cascade" ? 86 : 70).background(sampleBackground)
-            .accessibilityHidden(true)
-        }
-        .background(AureaColors.surfaceHigh, in: shape).clipShape(shape)
-        .overlay { shape.strokeBorder(AureaColors.hairline).allowsHitTesting(false) }
-        .padding(.horizontal, 16).padding(.vertical, 4)
-        .accessibilityIdentifier("autoedit.captionPreview")
-    }
-
-    private func sample(_ template: CaptionTemplateItem, _ words: [String]) -> String {
-        words.prefix(template.motion?.groupSize ?? 3).joined(separator: " ")
-    }
-
-    private func playback(_ template: CaptionTemplateItem, motion: CaptionTemplateMotion, words: [String], progress: Double) -> some View {
-        let phraseCount = max(1, (words.count + motion.groupSize - 1) / motion.groupSize)
-        let time = progress * Double(phraseCount)
-        let index = min(Int(time), phraseCount - 1)
-        let partDuration = duration * 1000 / Double(phraseCount)
-        let elapsed = ((time - Double(index)) * partDuration).clamped(to: 0...partDuration)
-        let spokenWords = Array(words.dropFirst(index * motion.groupSize).prefix(motion.groupSize))
-        let wordTime = elapsed / partDuration * Double(spokenWords.count)
-        let active = min(Int(wordTime), max(0, spokenWords.count - 1))
-        let fullLine = spokenWords.joined(separator: " ")
-        let enterDuration = min(partDuration * 0.4, Double(motion.enterMs))
-        let exitDuration = min(partDuration * 0.25, Double(motion.exitMs))
-        let entry = (elapsed / max(1, enterDuration)).clamped(to: 0...1)
-        let exit = (1 - (partDuration - elapsed) / max(1, exitDuration)).clamped(to: 0...1)
-        let pose: CaptionPreviewPose
-        if enterDuration > 0 && entry < 1 {
-            pose = CaptionPreviewPose(samples: motion.enterPoses, progress: entry)
-        } else if exitDuration > 0 && exit > 0 {
-            pose = CaptionPreviewPose(samples: motion.exitPoses, progress: exit)
-        } else {
-            pose = CaptionPreviewPose()
-        }
-        let visibleCharacters: Int?
-        if motion.entry == "type" {
-            visibleCharacters = max(1, Int(ceil(Double(fullLine.count) * entry)))
-        } else if motion.words == "progressive" {
-            visibleCharacters = spokenWords.prefix(active + 1).joined(separator: " ").count
-        } else {
-            visibleCharacters = nil
-        }
-        let blur = motion.entry == "focus" ? previewSize * CGFloat(max(0.15 * (1 - entry), 0.12 * exit)) : 0
-        let wordAge = elapsed - Double(active) * partDuration / Double(max(1, spokenWords.count))
-        let wordScale = motion.words == "pulse" ? CGFloat(1 + 0.10 * (1 - wordAge / 100).clamped(to: 0...1)) : 1
-        return captionText(template, line: fullLine, size: previewSize, activeWord: motion.words == "none" ? -1 : active,
-                           cumulative: motion.words == "karaoke", visibleCharacters: visibleCharacters, wordScale: wordScale)
-            .padding(.horizontal, 24).scaleEffect(x: CGFloat(pose.scaleX), y: CGFloat(pose.scaleY)).opacity(pose.alpha)
-            .offset(x: CGFloat(pose.xEm) * previewSize, y: CGFloat(pose.yEm) * previewSize).blur(radius: blur)
-    }
-
-    @ViewBuilder private func captionText(_ template: CaptionTemplateItem, line: String, size: CGFloat, activeWord: Int? = nil,
-                                         cumulative: Bool = false, visibleCharacters: Int? = nil, wordScale: CGFloat = 1) -> some View {
-        if let layout = template.motion?.layout, layout == "stack" || layout == "cascade",
-           let split = line.lastIndex(of: " ") {
-            let rows = layout == "cascade" ? line.split(separator: " ", maxSplits: 2).map(String.init) :
-                [String(line[..<split]), String(line[line.index(after: split)...])]
-            let emphasis = activeWord ?? line.filter { $0 == " " }.count
-            VStack(spacing: 0) {
-                ForEach(rows.indices, id: \.self) { index in
-                    let prefix = rows.prefix(index)
-                    let words = prefix.reduce(0) { $0 + $1.filter { $0 == " " }.count + 1 }
-                    let characters = prefix.reduce(0) { $0 + $1.count + 1 }
-                    let indent: CGFloat = layout == "cascade" ? (CGFloat(index) - CGFloat(rows.count - 1) / 2) * 8 : 0
-                    CaptionSampleView(preview: template.preview, text: rows[index], size: index == rows.count - 1 ? size : size * 0.65,
-                                      activeWord: emphasis - words, cumulative: cumulative,
-                                      visibleCharacters: visibleCharacters.map { $0 - characters }, wordScale: wordScale).offset(x: indent)
-                }
-            }
-        } else {
-            CaptionSampleView(preview: template.preview, text: line, size: size, activeWord: activeWord,
-                              cumulative: cumulative, visibleCharacters: visibleCharacters, wordScale: wordScale)
+            .accessibilityIdentifier("autoedit.styles")
         }
     }
 }
 
-private struct CaptionPreviewPose {
-    var scaleX = 1.0, scaleY = 1.0, xEm = 0.0, yEm = 0.0, alpha = 1.0
-    init() {}
+/// Miniatura viva do Estilo 1: em cima, destaque e embaixo entram no tempo, em laço.
+private struct Style1Preview: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let active: Bool
+    let animate: Bool
+    @State private var started = Date()
+    private let loop = 3.0
 
-    /// Interpola a curva de entrada ou saída que o motor publicou no catálogo.
-    init(samples: [Double], progress: Double) {
-        guard !samples.isEmpty else { return }
-        let last = samples.count / 5 - 1
-        let position = progress * Double(last)
-        let index = Int(position)
-        let next = min(index + 1, last)
-        let mix = position - Double(index)
-        func blend(_ channel: Int) -> Double {
-            let a = samples[index * 5 + channel]
-            return a + (samples[next * 5 + channel] - a) * mix
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion || !animate)) { context in
+            let t = reduceMotion || !animate ? loop : context.date.timeIntervalSince(started).truncatingRemainder(dividingBy: loop)
+            // No tempo da fala da referência: em cima, destaque 0,45 s depois, embaixo 0,7 s.
+            let a = StyleWordPose(t - 0.25, hero: false), b = StyleWordPose(t - 0.70, hero: true), c = StyleWordPose(t - 0.95, hero: false)
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.22, green: 0.26, blue: 0.31), Color(red: 0.08, green: 0.09, blue: 0.11)],
+                               startPoint: .top, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(AureaText.t("autoedit_style1_top")).font(StyleFonts.font("Montserrat-SemiBold", 8))
+                        .blur(radius: a.blur * 1.2).opacity(a.opacity).offset(y: a.rise * 6)
+                    Text(AureaText.t("autoedit_style1_hero")).font(StyleFonts.font("Montserrat-Bold", 15)).lineLimit(1)
+                        .blur(radius: b.blur * 3).opacity(b.opacity).scaleEffect(b.scale).offset(y: b.rise * 6)
+                    HStack { Spacer(minLength: 0); Text(AureaText.t("autoedit_style1_bottom")).font(StyleFonts.font("Montserrat-SemiBold", 8)) }
+                        .blur(radius: c.blur * 1.2).opacity(c.opacity).offset(y: c.rise * 6)
+                }
+                .foregroundColor(.white)
+                .fixedSize()
+                .padding(.horizontal, 8)
+            }
         }
-        scaleX = blend(0); scaleY = blend(1); xEm = blend(2); yEm = blend(3); alpha = blend(4)
+        .frame(width: 96, height: 140)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(active ? AureaColors.accent : Color.clear, lineWidth: 2))
+        .accessibilityHidden(true)
     }
 }

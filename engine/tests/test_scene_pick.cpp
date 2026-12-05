@@ -346,6 +346,36 @@ AUREA_TEST(SceneViewBlender, FocusPutsTheSelectionAtTheOrbitCenter) {
     AUREA_CHECK(v[4] == 0.0f && v[5] == 0.0f && v[6] == 0.0f);
 }
 
+AUREA_TEST(SceneViewBlender, PanAfterZoomFollowsScreenAxesWithoutMovingTheLayer) {
+    PickRig r; AUREA_CHECK(r.ok); if (!r.ok) return;
+    const LayerId id = r.square(Vec3{200.0f, 300.0f, 900.0f});
+    seek(r.e, 0);
+    f32 compositionBefore[8]{};
+    AUREA_CHECK(r.e.query_gizmo(id.pack(), 100.0f, compositionBefore));
+
+    r.e.set_scene_editor(true, -30, 20, 3);
+    const u64 selection[] = {id.pack()};
+    for (bool orthographic : {false, true}) {
+        r.e.set_scene_view_options(orthographic, 80.0f);
+        AUREA_CHECK(r.e.focus_scene_view(selection, 1));
+        r.e.set_scene_editor(true, -30, 20, 1.8f);
+
+        f32 before[8]{}, after[8]{};
+        AUREA_CHECK(r.e.query_gizmo(id.pack(), 100.0f, before));
+        r.e.pan_scene_view(48.0f, -36.0f);
+        AUREA_CHECK(r.e.query_gizmo(id.pack(), 100.0f, after));
+        AUREA_CHECK(std::fabs(after[0] - before[0] - 48.0f) < 0.2f);
+        AUREA_CHECK(std::fabs(after[1] - before[1] + 36.0f) < 0.2f);
+    }
+
+    r.e.set_scene_editor(false, 0, 0, 3);
+    f32 compositionAfter[8]{};
+    AUREA_CHECK(r.e.query_gizmo(id.pack(), 100.0f, compositionAfter));
+    for (int i = 0; i < 8; ++i) {
+        AUREA_CHECK(std::fabs(compositionBefore[i] - compositionAfter[i]) < 1e-3f);
+    }
+}
+
 // --- Aurea PC, Cena 3D fase 1: caixas, pivôs, cursor 3D e alinhar a câmera ----------------
 
 AUREA_TEST(SceneViewBlender, LayerAndSceneBoundsFrameTheView) {

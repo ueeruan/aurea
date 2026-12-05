@@ -53,6 +53,7 @@ namespace aurea::ai { class RotoService; struct RotoStroke; class BgRemoveServic
 #include <vector>
 
 namespace aurea {
+namespace plugins { class SimulationCache; }
 
 class Project;
 class NeuralRetime;
@@ -504,6 +505,7 @@ struct FrameSnapshot {
         u32 scene = 0;
         u32 samplesPerBatch = 0;
         u64 renderBytesPerSample = 0;
+        u64 sharedGeometryBytes = 0;
     };
     VideoStreamInfo playbackStream{};
     VideoSource::Stats playbackDecode{};
@@ -846,6 +848,22 @@ public:
         return true;
     }
     [[nodiscard]] bool export_scene_memory_reduced() const noexcept { return exportSceneMemoryReduced_; }
+    /// 1.1.4: amostras e passo do motion blur dos grupos 3D na qualidade final
+    /// (ShutterPlan.hpp, kMobileSceneExposureSampling). Sem chamada, o padrão
+    /// da plataforma: Android/iOS 32 amostras e 1 px; PC como antes.
+    void set_export_scene_sampling(SceneExposureSampling sampling) noexcept {
+        exportSceneSampling_ = sampling; exportSceneSamplingSet_ = true;
+    }
+    [[nodiscard]] SceneExposureSampling export_scene_sampling() const noexcept;
+    /// 1.1.4: teto de amostras por grupo 3D de uma NOVA tentativa de export
+    /// depois de estouro de GPU/memória (ExportAttempts.hpp,
+    /// export_retry_reduction); 0 = nenhum. Quando corta, avisa
+    /// (kReducedMotionBlur).
+    void set_export_retry_blur_cap(u32 cap) noexcept { exportRetryBlurCap_ = cap; }
+    [[nodiscard]] u32 export_retry_blur_cap() const noexcept { return exportRetryBlurCap_; }
+    /// 1.1.4: teto de amostras 3D por envio aprendido no export (um lote que
+    /// passou de kSlowSceneExposureBatchNs reduz os próximos à metade); 0 = sem.
+    [[nodiscard]] u32 scene_exposure_batch_cap() const noexcept { return sceneExposureBatchCap_; }
     /// Edição local: descarta só os quadros guardados em [start, end).
     void invalidate_preview_frames(i64 start, i64 end) noexcept;
     void clear_preview_cache() noexcept;
@@ -883,7 +901,8 @@ public:
     /// (finalQuality) ignora.
     void set_rig_setup_layer(u64 layerId) noexcept { rigSetupLayer_.store(layerId, std::memory_order_relaxed); }
     [[nodiscard]] Status render_effect_preview(const EffectRegistry& effects, EffectTypeId type,
-                                               u32 width, u32 height, std::vector<u8>& outRgba, bool comparison = false) noexcept;
+                                               u32 width, u32 height, std::vector<u8>& outRgba,
+                                               bool comparison = false, bool pluginAdmission = false) noexcept;
     /// O efeito com os valores de um PRESET sobre uma imagem da CPU (RGBA8 sRGB
     /// de alfa reto, `width`×`height`): as miniaturas dos looks (Filtros).
     [[nodiscard]] Status render_effect_preset_preview(const EffectRegistry& effects, EffectTypeId type, u32 width,
@@ -949,6 +968,11 @@ public:
     [[nodiscard]] bool environment_pending() const noexcept { return scene3d_.environment_pending(); }
     /// Uploads (modelo, textura, imagem) ainda na fila: progresso de GPU para o export.
     [[nodiscard]] usize pending_uploads() const noexcept { return uploads_.size(); }
+    /// 1.1.4: modelo 3D esperando a nova tentativa de upload depois de falta
+    /// de memória (SceneRenderer::model): ainda chega, o quadro só espera.
+    [[nodiscard]] bool scene_model_retry_pending() const noexcept { return scene3d_.model_retry_pending(); }
+    [[nodiscard]] bool simulation_pending() const noexcept { return simulationPending_; }
+    [[nodiscard]] u64 simulation_progress() const noexcept;
     [[nodiscard]] scene3d::SceneRenderer& scene_renderer() noexcept { return scene3d_; }
     [[nodiscard]] u64 scene_resident_bytes() const noexcept { return scene3d_.resident_bytes(); }
     [[nodiscard]] u64 static_pose_cache_bytes() const noexcept { return staticPoseBytes_; }
@@ -968,6 +992,12 @@ public:
     void set_slice_cache_budget(u64 bytes) noexcept { sliceCacheBudget_ = bytes > (16ull << 20) ? bytes : (16ull << 20); }
     [[nodiscard]] u64 slice_cache_budget() const noexcept { return sliceCacheBudget_; }
     void set_transient_cache_budget(u64 bytes) noexcept { pool_.set_budget(bytes); }
+    /// 1.1.4: memória de CPU do quadro para as amostras de motion blur (texto,
+    /// 3D, pré-composições). A prévia fica em 32 MiB; o export sobe conforme o
+    /// orçamento do aparelho (1000 modelos 3D × 32 amostras pedem ~38 MiB).
+    void set_exposure_state_budget(u64 bytes) noexcept {
+        exposureStateBudget_ = std::max<u64>(bytes, 32ull << 20);
+    }
     void set_transient_allocation_limit(u64 bytes) noexcept { pool_.set_allocation_limit(bytes); }
     void set_tracked_resource_budget(u64 bytes, TransientTexturePool::KnownResourceUse knownUse = nullptr, void* context = nullptr) noexcept {
         pool_.set_tracked_resource_budget(bytes, knownUse, context);
@@ -1129,7 +1159,7 @@ private:
     /// fundo da composição).
     void composite_draws(FrameSnapshot& snap, FGTexture comp, const TextureDesc& compDesc,
                          const std::vector<CompositeDraw>& draws, EffectBuildContext& ctx,
-                         u32 firstDraw = 0, bool isolated = false) noexcept;
+                         u32 firstDraw = 0, bool isolated = false, FGTexture* streamedBackdrop = nullptr) noexcept;
     /// Camada de ajuste: a entrada dos efeitos (o fundo de agora, `in`) passa
     /// pelos efeitos de TEMPO (`RenderLayer::AdjustTime`): instante trocado,
     /// mistura/optical flow, RGB no tempo, eco, passado (`in.history`).
@@ -1366,6 +1396,7 @@ private:
     struct HeldVideoFrame {
         FrameRef frame;
         VideoStreamInfo info{};
+        PreviewVideoStep step{};
         i64 frameUs = 0;
         u64 asset = 0;
         u64 lastFrame = 0;
@@ -1570,12 +1601,16 @@ private:
     /// Um quadro de prévia de efeito. O padrão é a prévia estática de sempre.
     struct PreviewFrameSpec {
         bool comparison = false;
+        bool pluginAdmission = false;
         bool allowTemporal = false;  ///< sequência: temporal/global entram
         bool sourceOnly = false;     ///< devolve só a cena (captura da cartela/foto)
         bool forcePlate = false;     ///< ignora a foto: a cartela do shader
         const u8* source = nullptr;  ///< cena da CPU (RGBA8 sRGB, width×height); nula = foto/cartela
         const u8* history = nullptr; ///< a cena num instante passado (efeito com histórico)
         const u8* result = nullptr;  ///< resultado temporal pronto (o efeito não roda)
+        const u8* neighbors[kMaxTemporalNeighbors]{};
+        i32 neighborOffsets[kMaxTemporalNeighbors]{};
+        u32 neighborCount = 0;
         i64 localTime = 0;
         f32 clipProgress = 0.0f;
         f32 sweep = std::numeric_limits<f32>::quiet_NaN();   ///< 0..1 da varredura; NaN = sem
@@ -1614,6 +1649,9 @@ private:
     [[nodiscard]] TextureHandle cache_data_texture(u64 key, const Vec4* texels, u32 width, u32 height, bool uploadNow) noexcept;
     std::unordered_map<u64, u64> textKeys_;   ///< chave sintética da camada de texto → chave dos pixels
     bool incomplete_ = false;   ///< o último quadro deixou camada de fora (recurso pendente)
+    std::unique_ptr<plugins::SimulationCache> simulations_;
+    bool simulationPending_ = false;
+    [[nodiscard]] Status prepare_simulations(FrameSnapshot& snapshot, const RenderSettings& settings) noexcept;
     Status* effectFailureSink_ = nullptr;
     bool preparingEffects_ = false;
     const char* incompleteFile_ = nullptr;
@@ -1632,6 +1670,16 @@ private:
     u64 previewCacheBudget_ = 0, previewCacheKey_ = 0, previewCacheUse_ = 0;
     bool lowMemoryDevice_ = false;   ///< set_low_memory_device
     bool exportSceneMemoryReduced_ = false;   ///< reduce_export_scene_memory
+    SceneExposureSampling exportSceneSampling_{};   ///< set_export_scene_sampling
+    bool exportSceneSamplingSet_ = false;
+    u32 exportRetryBlurCap_ = 0;                    ///< set_export_retry_blur_cap
+    u32 sceneExposureBatchCap_ = 0;                 ///< scene_exposure_batch_cap
+    u64 sceneExposureSampleNs_ = 0;                 ///< 1.1.4: custo medido de uma amostra 3D (0 = ainda não)
+    // 1.1.4: quadro do backend em cada uma das últimas chamadas de
+    // collect_resources (uma por quadro de saída): a idade dos modelos 3D conta
+    // quadros de SAÍDA, não envios (lotes de motion blur avançam o backend).
+    std::array<u64, 256> collectFrames_{};
+    u64 collectCalls_ = 0;
     TemporalReconstruction temporalPreview_;
     u64 temporalBudget_ = 32ull << 20;
     u64 previewCacheRevision_ = 0, previewCacheComposition_ = 0;
@@ -1655,6 +1703,7 @@ private:
     const FrameSnapshot* currentSnap_ = nullptr;   ///< dono das pré-composições da composição em curso
     u32 compositionDepth_ = 0;
     u32 prepareDepth_ = 0;                          ///< aninhamento do prepare (guarda de recursão)
+    u64 exposureStateBudget_ = 32ull << 20;
     u64 exposureBytesRemaining_ = 0;                ///< one frame budget shared by text, 3D and nested prepares
     u32 nestSalt_ = 0;                              ///< ≠ 0 dentro de uma pré-composição (ids únicos)
     // Exact instance paths, not a truncated hash: duplicated compositions can

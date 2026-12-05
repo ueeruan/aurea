@@ -30,7 +30,7 @@
     <string name="ae_shapeop_temporal_phase">Fase waktu</string>
     <string name="ae_shapeop_spatial_phase">Fase ruang</string>
     <string name="ae_shapeop_seed">Benih acak</string>
-    <string name="ae_shapeop_radius">Radius</string>
+    <string name="ae_shapeop_radius">Jari-jari</string>
     <string name="ae_shapeop_angle">Sudut</string>
     <string name="ae_shapeop_center_x">Pusat X</string>
     <string name="ae_shapeop_center_y">Pusat Y</string>

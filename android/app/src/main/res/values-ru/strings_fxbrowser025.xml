@@ -4,6 +4,10 @@
     <string name="fxui_group_repeat">Повтор</string>
     <string name="fxui_group_visibility">Непрозрачность и видимость</string>
     <string name="fx_browser_title">Обзор эффектов</string>
+    <string name="fx_browser_null_scope">Выбран нуль-объект</string>
+    <string name="fx_browser_all_effects">Показать все</string>
+    <string name="fx_browser_compatible_effects">Только совместимые</string>
+    <string name="fx_browser_null_unavailable">Недоступно для этого слоя</string>
     <string name="fx_browser_featured">Рекомендуемые</string>
     <string name="fx_browser_quick">Недавние и избранное</string>
     <string name="fx_browser_recent_empty">Здесь появятся эффекты, которые вы используете.</string>

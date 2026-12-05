@@ -439,6 +439,55 @@ AUREA_TEST(PreviewBuffer, LockAndRenameKeepTheCachedPreviewUnlessAnExpressionCan
     e.shutdown();
 }
 
+AUREA_TEST(PreviewBuffer, EditingOneLayerDropsOnlyItsOwnFramesFromTheCachedPreview) {
+    // 1.1.4 ("tá lento demais"): mudar a opacidade da camada A (quadros 0–10)
+    // descartava a prévia guardada inteira, inclusive o quadro 25, onde só a B
+    // aparece. Agora só o trecho de A sai; o quadro que A tocava é redesenhado.
+    auto* mock = new aurea::test::MockBackend();
+    Engine e; auto cfg = headless_config(); cfg.backend = mock;
+    AUREA_CHECK(e.initialize(cfg).ok());
+    AUREA_CHECK(e.new_project(64, 64, 30., "trecho").ok());
+    int window = 0;
+    AUREA_CHECK(e.attach_surface(&window, 64, 64).ok());
+    const auto a = e.add_shape(0), b = e.add_shape(0);
+    AUREA_CHECK(a.ok() && b.ok());
+    const LayerId ida = LayerId::unpack(*a), idb = LayerId::unpack(*b);
+    auto range = [&](LayerId id, i64 from, i64 to) {
+        Command c; c.type = CommandType::LayerSetTimeRange;
+        c.layer_range.layer = id; c.layer_range.start = FrameIndex{from}; c.layer_range.end = FrameIndex{to};
+        AUREA_CHECK(e.apply_command(c).ok());
+    };
+    range(ida, 0, 10); range(idb, 20, 30);
+    auto renderAt = [&](i64 frame) {
+        Command seek; seek.type = CommandType::PlaybackSeek; seek.seek.time = tick_at(FrameIndex{frame}, 30.0);
+        AUREA_CHECK(e.apply_command(seek).ok());
+        AUREA_CHECK(e.render_frame().ok());
+    };
+    renderAt(5); renderAt(25);
+    i64 ranges[60]{};
+    AUREA_CHECK_EQ(e.copy_preview_buffer_ranges(ranges, 30), 2u);
+
+    Command opacity; opacity.type = CommandType::LayerSetOpacity;
+    opacity.opacity.layer = ida; opacity.opacity.opacity = 0.4f;
+    AUREA_CHECK(e.apply_command(opacity).ok());
+    renderAt(15);
+    const u32 count = e.copy_preview_buffer_ranges(ranges, 30);
+    bool has25 = false, has5 = false, has15 = false;
+    for (u32 i = 0; i < count; ++i) {
+        has5 |= ranges[i * 2] <= 5 && 5 < ranges[i * 2 + 1];
+        has15 |= ranges[i * 2] <= 15 && 15 < ranges[i * 2 + 1];
+        has25 |= ranges[i * 2] <= 25 && 25 < ranges[i * 2 + 1];
+    }
+    AUREA_CHECK(has25);    // o quadro só da B continua guardado
+    AUREA_CHECK(!has5);    // o quadro da A saiu (opacidade nova)
+    AUREA_CHECK(has15);
+
+    // Criar camada nova ainda descarta tudo (nada a delimitar).
+    AUREA_CHECK(e.add_shape(0).ok());
+    AUREA_CHECK_EQ(e.copy_preview_buffer_ranges(ranges, 30), 0u);
+    e.shutdown();
+}
+
 AUREA_TEST(Thermal, HotThermalPolicyFloorsTheAutomaticPreviewAtHalf) {
     // 0.5.3: o piso de resolução da política térmica (QUENTE = 1/2) chega ao AUTO.
     // Antes `set_quality_floor` não tinha quem chamasse e o QUENTE não mudava a escala.
@@ -975,9 +1024,12 @@ AUREA_TEST(Engine, LegacyAndroidModelSurvivesRepeatedProjectReopen) {
         AUREA_CHECK(imported.ok());
         auto* comp = e.project()->timeline().composition(e.project()->timeline().current());
         const auto asset = comp->layer(LayerId::unpack(*imported))->model.scene;
-        e.project()->asset(asset)->sourcePath = "/data/user/0/com.aurea.aurea/files/modelos/model" + ext;
         const auto path = HdriPathFixture::utf8(docs / "model.aurea");
-        for (int i = 0; i < 3; ++i) {
+        for (const char* root : {
+                 "/data/user/0/com.aurea.aurea/files/",
+                 "/data/user/0/com.aurea.editor/files/",
+                 "/data/data/com.aurea.editor/files/"}) {
+            e.project()->asset(asset)->sourcePath = std::string(root) + "modelos/model" + ext;
             AUREA_CHECK(e.save_project(path.c_str()).ok());
             AUREA_CHECK(e.load_project(path.c_str()).ok());
             AUREA_CHECK_EQ(e.last_load_missing_assets(), 0u);
@@ -993,11 +1045,15 @@ AUREA_TEST(Engine, LegacyAndroidModelSurvivesRepeatedProjectReopen) {
         AUREA_CHECK(added.ok());
         comp = e.project()->timeline().composition(e.project()->timeline().current());
         const auto newAsset = comp->layer(LayerId::unpack(*added))->model.scene;
-        AUREA_CHECK_EQ(e.project()->asset(newAsset)->sourcePath, std::string("docs:modelos/new") + ext);
+        const std::string portablePath = std::string("docs:modelos/new") + ext;
+        AUREA_CHECK_EQ(e.project()->asset(newAsset)->sourcePath, portablePath);
+        e.project()->asset(newAsset)->sourcePath = "/data/user/0/com.aurea.editor/files/projetos/modelos/new" + ext;
         AUREA_CHECK(e.save_project(path.c_str()).ok());
         AUREA_CHECK(e.load_project(path.c_str()).ok());
         AUREA_CHECK_EQ(e.last_load_missing_assets(), 0u);
         AUREA_CHECK(e.model_asset(newAsset.pack()) != nullptr);
+        e.project()->asset(newAsset)->sourcePath = portablePath;
+        AUREA_CHECK(e.save_project(path.c_str()).ok());
         e.shutdown();
         // iOS can relocate Documents after reinstall/restore. The same serialized
         // project must reopen with its companion models and no original sandbox.

@@ -117,7 +117,7 @@
     <string name="cam_multi_select">Multi-select</string>
     <string name="cam_good_points">Good points</string>
     <string name="cam_drag_surface">Drag: Surface target</string>
-    <string name="cam_drag_box">Drag: Selection box</string>
+    <string name="cam_drag_box">Drag: Freehand selection</string>
     <string name="cam_drag_surface_toggle">Drag surface target</string>
     <string name="cam_create_camera_desc">Reuse the solved camera when it already exists</string>
     <string name="cam_set_origin">Set Origin</string>
@@ -130,7 +130,7 @@
     <string name="cam_create_camera_text">Create Camera + Text</string>
     <string name="cam_create_camera_solid">Create Camera + Solid</string>
     <string name="cam_place_on_points">Place on the selected 3D points</string>
-    <string name="cam_tap_hint">Tap a point or drag a selection box on the video.</string>
+    <string name="cam_tap_hint">Tap a point or draw around several in the preview.</string>
     <string name="cam_hide_advanced">Hide advanced</string>
     <string name="cam_stats">%1$d/%2$d frames · %3$d/%4$d inliers · RMS %5$s px · FOV %6$s°</string>
     <string name="cam_stats_short">%1$d/%2$d frames · RMS %3$s px · FOV %4$d°</string>
@@ -225,4 +225,6 @@
     <string name="grade_window_height">Height</string>
     <string name="grade_window_rotation">Rotation</string>
     <string name="grade_node_actions">Node actions</string>
+    <string name="trk_more_methods">More methods</string>
+    <string name="trk_link_layer">Link layer</string>
 </resources>

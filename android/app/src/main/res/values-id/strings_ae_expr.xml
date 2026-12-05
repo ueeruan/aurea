@@ -2,7 +2,7 @@
 <!-- AE expressions (lote E, 2026-11-12): controles Menu suspenso / Camada / Ponto 3D e os atalhos de expressão do Aurea PC. -->
 <resources>
     <string name="fxl_ae_menu">Menu</string>
-    <string name="fxl_ae_layer">Layer</string>
+    <string name="fxl_ae_layer">Lapisan</string>
     <string name="fxl_ae_point_3d">Titik 3D</string>
     <string name="fx_name_dropdown_control">Kontrol Menu Dropdown</string>
     <string name="fx_name_layer_control">Kontrol Layer</string>

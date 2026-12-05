@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -174,6 +176,10 @@ object ParamRowDims {
  * ([ParamRowMath.tickBrightness]) e a linha do meio é a do destaque.
  *
  * @param active centro aceso (a régua em edição); a outra do par fica branca.
+ * @param min @param max a faixa do valor (05/12/2026, testadora: "when it gets to 0,
+ *   there was a remaining slider still available on the left"): sem riscos além
+ *   dela — a fita acaba num risco de ponta no limite e os últimos riscos antes
+ *   dele esmaecem. A faixa se estende até o valor mostrado (digitado além dela).
  */
 @Composable
 fun TickRuler(
@@ -182,11 +188,17 @@ fun TickRuler(
     active: Boolean,
     modifier: Modifier = Modifier,
     verticalPadding: Dp = 8.dp,
+    min: Float = Float.NEGATIVE_INFINITY,
+    max: Float = Float.POSITIVE_INFINITY,
 ) {
-    Canvas(modifier) { drawTicks(value(), unitsPerDp, active, verticalPadding.toPx()) }
+    Canvas(modifier) { drawTicks(value(), unitsPerDp, active, verticalPadding.toPx(), min, max) }
 }
 
-private fun DrawScope.drawTicks(value: Float, unitsPerDp: Float, active: Boolean, pad: Float) {
+/** Esmaecimento dos riscos até o limite da faixa: some nos últimos [TICK_LIMIT_FADE] riscos. */
+private const val TICK_LIMIT_FADE = 3f
+
+private fun DrawScope.drawTicks(value: Float, unitsPerDp: Float, active: Boolean, pad: Float,
+                                rangeMin: Float, rangeMax: Float) {
     val top = pad
     val bottom = size.height - pad
     if (bottom <= top || size.width <= 0f) return
@@ -197,20 +209,45 @@ private fun DrawScope.drawTicks(value: Float, unitsPerDp: Float, active: Boolean
     val center = size.width / 2f
     // Onde o valor ZERO cai no papel, em px a partir da borda esquerda.
     val perPx = if (unitsPerDp > 0f) unitsPerDp / density else 1f
-    val base = (if (value.isFinite()) -value / perPx else 0f) + center
+    val v = if (value.isFinite()) value else 0f
+    val base = -v / perPx + center
+    // A faixa no papel (px): fora dela não há riscos. Estendida até o valor mostrado.
+    val (lo, hi) = dragBounds(
+        if (rangeMin.isNaN()) Float.NEGATIVE_INFINITY else rangeMin,
+        if (rangeMax.isNaN()) Float.POSITIVE_INFINITY else rangeMax,
+        v,
+    )
+    val loX = if (lo.isFinite()) center + (lo - v) / perPx else Float.NEGATIVE_INFINITY
+    val hiX = if (hi.isFinite()) center + (hi - v) / perPx else Float.POSITIVE_INFINITY
+    val slack = step * 0.01f
     val whole = floor(base / step)
     var x = base - whole * step - step
     while (x <= size.width) {
         val b = ParamRowMath.tickBrightness(x, size.width)
-        if (b > 0f) {
+        if (b > 0f && x >= loX - slack && x <= hiX + slack) {
+            // Perto do limite os riscos apagam (a fita "acaba" ali).
+            val toEdge = kotlin.math.min(x - loX, hiX - x) / step
+            val edge = if (toEdge.isFinite()) (toEdge / TICK_LIMIT_FADE).coerceIn(0.35f, 1f) else 1f
             drawLine(
-                color = lerp(ParamRowColors.TickEdge, ParamRowColors.TickCenter, b * b).copy(alpha = min(1f, b * 4f)),
+                color = lerp(ParamRowColors.TickEdge, ParamRowColors.TickCenter, b * b).copy(alpha = min(1f, b * 4f) * edge),
                 start = Offset(x, top + inset),
                 end = Offset(x, bottom - inset),
                 strokeWidth = w,
             )
         }
         x += step
+    }
+    // O risco de ponta: a fita termina ali, um pouco mais alto e claro.
+    for (ex in floatArrayOf(loX, hiX)) {
+        if (!ex.isFinite() || ex < 0f || ex > size.width) continue
+        val b = ParamRowMath.tickBrightness(ex, size.width)
+        if (b <= 0f) continue
+        drawLine(
+            color = lerp(ParamRowColors.TickEdge, ParamRowColors.TickCenter, kotlin.math.max(b, 0.6f)).copy(alpha = min(1f, b * 4f)),
+            start = Offset(ex, top + inset * 0.5f),
+            end = Offset(ex, bottom - inset * 0.5f),
+            strokeWidth = w * 1.5f,
+        )
     }
     drawLine(
         color = if (active) AureaColors.Accent else AureaColors.Playhead,
@@ -235,6 +272,11 @@ private fun DrawScope.drawTicks(value: Float, unitsPerDp: Float, active: Boolean
  *
  * CONTROLE FINO ([ParamRowMath.scrubGain]): com dois dedos na régua o passo cai
  * a 1/10; arrastando devagar, a 1/4 (e volta a 1:1 com a velocidade).
+ *
+ * ÍMÃ ([RulerDetent], 05/12/2026): cruzar um dos [snaps] (o zero por padrão; quem
+ * sabe o padrão do parâmetro passa [ParamRowMath.snapPoints] com ele) gruda o
+ * valor por [ParamRowMath.DETENT_DP] dp de dedo, com um toque leve de vibração;
+ * continuar arrastando solta. `snaps` vazio desliga.
  */
 fun Modifier.valueDrag(
     enabled: Boolean,
@@ -245,12 +287,15 @@ fun Modifier.valueDrag(
     onStart: () -> Unit,
     onValue: (Float) -> Unit,
     onEnd: () -> Unit,
+    snaps: FloatArray = ParamRowMath.DEFAULT_SNAPS,
 ): Modifier = if (!enabled) this else composed {
     val readStart by rememberUpdatedState(start)
     val readUnits by rememberUpdatedState(unitsPerDp)
     val begin by rememberUpdatedState(onStart)
     val send by rememberUpdatedState(onValue)
     val finish by rememberUpdatedState(onEnd)
+    val readSnaps by rememberUpdatedState(snaps)
+    val haptic = LocalHapticFeedback.current
     this.pointerInput(min, max) {
         val lo = if (min.isNaN()) Float.NEGATIVE_INFINITY else min
         val hi = if (max.isNaN()) Float.POSITIVE_INFINITY else max
@@ -264,7 +309,8 @@ fun Modifier.valueDrag(
             } ?: return@awaitEachGesture
             val s = readStart()
             val from = if (s.isFinite()) s else 0f
-            var walked = 0f
+            // O andado mora no ímã (RulerDetent): sem encaixe por perto é o andado de sempre.
+            val detent = RulerDetent(readSnaps)
             var pointer = first.id
             var last = first.uptimeMillis
             // Controle fino (ParamRowMath): dois dedos = 1/10; devagar = 1/4.
@@ -276,8 +322,11 @@ fun Modifier.valueDrag(
             fun step(dxPx: Float, dtMs: Float, pointers: Int) {
                 val dxDp = dxPx / density
                 speed = ParamRowMath.smoothSpeed(speed, dxDp, dtMs)
-                walked -= dxDp * ParamRowMath.scrubGain(pointers, speed)
-                val v = ParamRowMath.scrubValue(from, walked, readUnits(), lo, hi)
+                val units = readUnits()
+                if (detent.step(-dxDp, ParamRowMath.scrubGain(pointers, speed), from, units, lo, hi)) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                val v = detent.value(from, units, lo, hi)
                 if (v.isFinite()) send(v)
             }
             begin()
@@ -582,6 +631,8 @@ fun PropertyRow(
     enabled: Boolean = true,
     expression: ExpressionLook = ExpressionLook.None,
     onExpression: (() -> Unit)? = null,
+    /** Ímã da régua: o zero e, quando a linha sabe, o padrão ([ParamRowMath.snapPoints]). */
+    snaps: FloatArray = ParamRowMath.DEFAULT_SNAPS,
 ) {
     var dragging by remember { mutableStateOf(false) }
     var live by remember { mutableFloatStateOf(value) }
@@ -614,6 +665,8 @@ fun PropertyRow(
             unitsPerDp = unitsPerDp,
             active = selected || dragging,
             verticalPadding = 2.dp,
+            min = min,
+            max = max,
             modifier = Modifier
                 .weight(1f)
                 .height(ParamRowDims.LabelH)
@@ -637,6 +690,7 @@ fun PropertyRow(
                         dragging = false
                         end()
                     },
+                    snaps = snaps,
                 ),
         )
         Spacer(Modifier.width(ParamRowDims.Gap))
@@ -705,7 +759,7 @@ fun VectorPropertyRow(
         }
         @Composable fun ruler(rulerModifier: Modifier) {
             TickRuler(value = { if (dragging) live else current[axis] },
-                unitsPerDp = step, active = selected || dragging, verticalPadding = 4.dp,
+                unitsPerDp = step, active = selected || dragging, verticalPadding = 4.dp, min = min, max = max,
                 modifier = rulerModifier.testTag("$tag.ruler")
                     .semantics {
                         contentDescription = "$label · ${axisLabels[shownAxis]}"

@@ -163,10 +163,16 @@ class Plugins030DeviceTest {
         compose.waitUntil(45000) { store.plugins.any { it.id == pluginId } && store.busyMessage == null }
         val plugin = store.plugins.single { it.id == pluginId }
         assertTrue(plugin.ok)
-        val pluginAction = "plugins.effect.$pluginId"
-        compose.onNodeWithTag("plugins.sheet").performScrollToNode(hasTestTag(pluginAction))
-        compose.onNodeWithTag(pluginAction).assertIsDisplayed()
+        val installed = "plugins.row.$pluginId"
+        compose.onNodeWithTag("plugins.sheet").performScrollToNode(hasTestTag(installed))
+        compose.onNodeWithTag(installed).assertIsDisplayed()
+        compose.onNodeWithTag("plugins.effect.$pluginId").assertDoesNotExist()
         captureBrowser("audit-effects-plugins")
+        compose.onNodeWithTag("effects.tab.catalog").performClick()
+        compose.onNodeWithTag("effects.home").performScrollToNode(hasTestTag("effects.category.plugins"))
+        compose.onNodeWithTag("effects.category.plugins").performClick()
+        val pluginAction = "effects.card.${effectCardId(plugin.effectTypeId)}"
+        compose.onNodeWithTag("effects.grid").performScrollToNode(hasTestTag(pluginAction))
         compose.onNodeWithTag(pluginAction).performClick()
 
         compose.waitUntil(15000) {

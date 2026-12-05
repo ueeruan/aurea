@@ -1039,13 +1039,16 @@ AUREA_TEST(TextContent, MotionPresetsReplaceTheAnimationInOneUndo) {
     const auto layer_of = [&]() -> Layer* { auto& t = e.project()->timeline(); return t.composition(t.current())->layer(LayerId::unpack(*id)); };
     for (u32 preset = 0; preset < Engine::kMotionTextPresetCount; ++preset) {
         AUREA_CHECK(e.apply_motion_text_preset(*id, preset));
-        AUREA_CHECK_EQ(layer_of()->text.animators.size(), usize{1});
+        // O Salto suave (10) soma um animador ao que já existe; os outros substituem.
+        AUREA_CHECK_EQ(layer_of()->text.animators.size(), usize{preset == 10 ? 2u : 1u});
         AUREA_CHECK(layer_of()->effects.empty());
         AUREA_CHECK(layer_of()->tracks.size() >= 1u);
     }
     AUREA_CHECK(!e.apply_motion_text_preset(*id, Engine::kMotionTextPresetCount));
     // Um desfazer volta exatamente ao preset anterior (Letras para fora → Crescer por palavra).
-    Command undo; undo.type = CommandType::Undo; AUREA_CHECK(e.apply_command(undo).ok());
+    Command undo; undo.type = CommandType::Undo;
+    AUREA_CHECK(e.apply_command(undo).ok());   // tira o Salto suave
+    AUREA_CHECK(e.apply_command(undo).ok());
     AUREA_CHECK_EQ(layer_of()->text.animators.size(), usize{1});
     AUREA_CHECK_EQ(static_cast<u32>(layer_of()->text.animators[0].rig), 1u);
     AUREA_CHECK(layer_of()->tracks.find(TrackProperty::TextAnimParam, 0, kScaleX) != nullptr);
@@ -1297,6 +1300,58 @@ AUREA_TEST(Text, LargeTextKeepsGeometryAndFollowsTheOutlineBetter) {
         AUREA_CHECK_NEAR(a.x0, b.x0, a.k);
         AUREA_CHECK_NEAR(a.x1, b.x1, a.k);
     }
+}
+
+// Relato da beta (05/12, "as bordas do texto parecem carcomidas"): o atlas
+// guardava a distância linear (8 níveis por px da base, 2,7 por texel no nível
+// 3×) e a letra ampliada ondulava em degraus do tamanho do texel. A
+// codificação em trechos dá ≥ 3× mais níveis perto da borda, continua
+// simétrica em 128 e ainda cobre o alcance inteiro do contorno.
+AUREA_TEST(Text, GlyphAtlasDistanceEncodingIsFineAtTheEdgeAndCoversTheSpread) {
+    AUREA_CHECK_NEAR(text::encode_glyph_distance(0.0f), 128.0f, 1e-6f);
+    AUREA_CHECK_NEAR(text::encode_glyph_distance(text::kGlyphSpread), 255.0f, 1e-3f);
+    AUREA_CHECK_NEAR(text::encode_glyph_distance(-text::kGlyphSpread), 1.0f, 1e-3f);
+    AUREA_CHECK(text::kGlyphOuterSlope > 3.0f);
+    f32 worst = 0.0f, prev = -1.0f;
+    bool monotonic = true;
+    for (int i = -1600; i <= 1600; ++i) {
+        const f32 d = static_cast<f32>(i) * 0.01f;
+        const f32 v = text::encode_glyph_distance(d);
+        monotonic = monotonic && v > prev;
+        prev = v;
+        worst = std::max(worst, std::fabs(text::decode_glyph_distance(v) - d));
+    }
+    AUREA_CHECK(monotonic);
+    AUREA_CHECK(worst < 1e-3f);
+    // Um nível de 8 bits perto da borda vale ≤ 1/3 do que valia (1/8 px da base).
+    const f32 step = text::decode_glyph_distance(129.0f) - text::decode_glyph_distance(128.0f);
+    AUREA_CHECK(step <= (1.0f / text::kGlyphDistScale) / 3.0f + 1e-6f);
+    // O atlas de verdade (nível 3×): a célula do "O" grande decodifica em
+    // miolo, vazio e uma faixa de borda.
+    auto font = font_at(repo_font("Roboto-Regular.ttf").c_str());
+    AUREA_CHECK(font != nullptr);
+    if (!font) return;
+    TextData t;
+    t.content = "O";
+    t.size = 400.0f;
+    text::TextLayout L;
+    AUREA_CHECK(text::layout_quads(*font, t, 4.0f, L, t.size));
+    AUREA_CHECK(!L.quads.empty());
+    if (L.quads.empty()) return;
+    std::vector<u8> atlas;
+    (void)text::copy_glyph_atlas(atlas);
+    const text::GlyphQuad& q = L.quads.front();
+    const u32 size = text::kGlyphAtlasSize;
+    const u32 x0 = static_cast<u32>(q.u0 * size + 0.5f), x1 = static_cast<u32>(q.u1 * size + 0.5f);
+    const u32 y0 = static_cast<u32>(q.v0 * size + 0.5f), y1 = static_cast<u32>(q.v1 * size + 0.5f);
+    u32 inside = 0, outside = 0, edge = 0;
+    for (u32 y = y0; y < y1; ++y)
+        for (u32 x = x0; x < x1; ++x) {
+            const f32 d = text::decode_glyph_distance(static_cast<f32>(atlas[static_cast<usize>(y) * size + x]));
+            if (d > 0.5f) ++inside; else if (d < -0.5f) ++outside; else ++edge;
+        }
+    std::printf("(atlas do O: %u dentro, %u fora, %u na borda) ", inside, outside, edge);
+    AUREA_CHECK(inside > 0 && outside > 0 && edge > 0);
 }
 
 AUREA_TEST(Text, JapaneseFallsBackPerGlyphInsteadOfTofu) {

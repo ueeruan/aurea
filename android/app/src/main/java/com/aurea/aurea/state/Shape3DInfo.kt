@@ -32,6 +32,7 @@ data class Shape3DInfo(val kind: Int, val colors: List<FloatArray>, val images: 
 /** Ordem do `Shape3DKind` do motor, inclusive a nuvem do menu 3D. */
 object Shape3DCatalog {
     const val CLOUD = 19
+    const val PLANE = 20
     /** Floats por parte do `query_shape3d_parts` (Engine::kShapePartFloats). */
     const val PART_FLOATS = 14
 
@@ -43,6 +44,7 @@ object Shape3DCatalog {
         R.string.shape3d_triangle_prism, R.string.shape3d_pentagon_prism, R.string.shape3d_hexagon_prism,
         R.string.shape3d_octagon_prism, R.string.shape3d_decagon_prism, R.string.shape3d_tetrahedron,
         R.string.shape3d_icosahedron, R.string.shape3d_washer, R.string.shape3d_arrow, R.string.shape3d_cloud,
+        R.string.pbr_plane,
     )
 
     /** Nome curto de cada parte (a mesma ordem das partes do motor). */
@@ -63,6 +65,7 @@ object Shape3DCatalog {
         17 -> intArrayOf(R.string.shape3d_part_front, R.string.shape3d_part_back, R.string.shape3d_part_outer, R.string.shape3d_part_inner)
             .getOrElse(part) { R.string.shape3d_part_n }
         CLOUD -> R.string.shape3d_part_volume
+        PLANE -> R.string.pbr_surface
         else -> R.string.shape3d_part_n   // toro (quartos) e diamante (facetas): "Parte N"
     }
 

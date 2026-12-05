@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msg_hdri_formats">使用 .hdr 或 .exr 人类发展报告I, 使用全景 JPG/PNG 或包含一个的 .zip。</string>
+    <string name="msg_hdri_err_unreadable">无法打开此文件。再下载一次或复制到设备上再试一次。</string>
+    <string name="msg_hdri_err_format">这种格式不能用作环境。使用 .hdr、.exr、全景 JPG/PNG或包含一个 .zip。</string>
+    <string name="msg_hdri_err_corrupt">这份《人类发展报告》看来不完整或受损。再下载一次再试一次</string>
+    <string name="msg_hdri_err_too_large">这份《人类发展报告》对于这个设备来说太大了。使用 4K 版本或较小版本 (.hdr 轻于 .exr)。</string>
+</resources>

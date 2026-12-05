@@ -697,3 +697,176 @@ AUREA_TEST(SpatialPath, TangentsBendThePathAndKeepTheKeyframesExact) {
     AUREA_CHECK_NEAR(q.y, r.y, 0.5f);
     AUREA_CHECK_NEAR(q.x + r.x, 200.0f, 1.0f);
 }
+
+// =============================================================================
+// Retorno suave do Repetir (fração de A, core/Math.hpp) e curva LIVRE
+// (Interpolation::FreeCurve, animation/FreeEase.hpp).
+// =============================================================================
+
+AUREA_TEST(Easing, RepeatReturnIsPackedBelowTheCountAndOldValuesStayIdentical) {
+    for (u32 count = 1; count <= 16; ++count) {
+        // O A gravado antes do retorno (grade k/15) = retorno 0: dente de serra igual.
+        const f32 a = static_cast<f32>(count - 1) / 15.0f;
+        AUREA_CHECK_EQ(repeat_return_of(a), 0.0f);
+        AUREA_CHECK_EQ(repeat_pack_count(count, 0.0f), a);
+        for (f32 r : {0.25f, 0.5f, 1.0f}) {
+            const f32 packed = repeat_pack_count(count, r);
+            // As vezes continuam as mesmas para qualquer leitor (round(A·15)).
+            AUREA_CHECK_EQ(static_cast<u32>(1.0f + std::round(saturate(packed) * 15.0f)), count);
+            AUREA_CHECK_NEAR(repeat_return_of(packed), count > 1 ? r : 0.0f, 1e-3f);
+        }
+    }
+    // A fora da grade (escrito à mão antes do retorno) continua no dente de serra.
+    AUREA_CHECK_EQ(repeat_return_of(0.3f), 0.0f);
+    for (int i = 1; i < 64; ++i) {
+        const f32 t = i / 64.0f, p = t * 6.0f;
+        AUREA_CHECK_EQ(apply_easing(Interpolation::Repeat, t, 0.3f, 0.0f, 0.0f, kEaseParamMarker), p - std::floor(p));
+    }
+}
+
+AUREA_TEST(Easing, RepeatSmoothReturnHasNoVerticalDropAndKeepsExactEnds) {
+    for (f32 r : {0.2f, 0.5f, 1.0f}) {
+        for (f32 in : {0.0f, 0.6f, 1.0f}) {
+            for (f32 out : {0.0f, 0.6f, 1.0f}) {
+                const f32 a = repeat_pack_count(3, r);
+                const auto f = [&](f32 t) { return apply_easing(Interpolation::Repeat, t, a, in, out, kEaseParamMarker); };
+                AUREA_CHECK_EQ(f(0.0f), 0.0f);
+                AUREA_CHECK_EQ(f(1.0f), 1.0f);
+                // O dente de serra salta 1,0 na costura; o retorno suave nunca salta.
+                f32 worst = 0.0f, lo = 0.0f, hi = 1.0f;
+                for (int i = 1; i <= 4096; ++i) {
+                    const f32 y0 = f((i - 1) / 4096.0f), y1 = f(i / 4096.0f);
+                    worst = std::max(worst, std::fabs(y1 - y0));
+                    lo = std::min(lo, y1); hi = std::max(hi, y1);
+                }
+                AUREA_CHECK(worst < 0.02f);
+                // O S passa pouco de 0..1 (continua a velocidade da subida).
+                AUREA_CHECK(lo > -0.25f && hi < 1.25f);
+            }
+        }
+    }
+    // Costura C1: a inclinação de cada lado do fim da 1ª subida é a mesma.
+    const f32 a = repeat_pack_count(3, 1.0f);
+    const auto f = [&](f32 t) { return apply_easing(Interpolation::Repeat, t, a, 0.0f, 0.0f, kEaseParamMarker); };
+    const f32 rho = kRepeatReturnMaxShare, seam = (1.0f - rho) / (3.0f - rho), d = 1e-4f;
+    const f32 left = (f(seam) - f(seam - d)) / d, right = (f(seam + d) - f(seam)) / d;
+    AUREA_CHECK_NEAR(left, right, 0.1f);
+    AUREA_CHECK_NEAR(left, (3.0f - rho) / (1.0f - rho), 0.1f);
+}
+
+AUREA_TEST(FreeEase, LinearIsIdentityAndEndpointsAreExact) {
+    std::vector<FreeEasePoint> p;
+    free_ease_linear(p);
+    for (int i = 0; i <= 32; ++i) AUREA_CHECK_NEAR(free_ease_eval(p, i / 32.0f), i / 32.0f, 1e-5f);
+    AUREA_CHECK_EQ(free_ease_eval(p, 0.0f), 0.0f);
+    AUREA_CHECK_EQ(free_ease_eval(p, 1.0f), 1.0f);
+    AUREA_CHECK_EQ(free_ease_eval(p, -1.0f), 0.0f);
+    AUREA_CHECK_EQ(free_ease_eval(p, 2.0f), 1.0f);
+}
+
+AUREA_TEST(FreeEase, InsertKeepsTheShapeAndRemoveRefusesEndpoints) {
+    std::vector<FreeEasePoint> p;
+    free_ease_from_curve(Interpolation::Bezier, 0.42f, 0.0f, 0.58f, 1.0f, 1, p);
+    AUREA_CHECK_EQ(p.size(), static_cast<usize>(2));
+    std::vector<f32> before;
+    for (int i = 0; i <= 64; ++i) before.push_back(free_ease_eval(p, i / 64.0f));
+    // A bézier de um trecho é a mesma conta do keyframe bézier.
+    for (int i = 0; i <= 64; ++i) AUREA_CHECK_NEAR(before[static_cast<usize>(i)], cubic_bezier(0.42f, 0.0f, 0.58f, 1.0f, i / 64.0f), 1e-4f);
+    AUREA_CHECK(free_ease_insert(p, 0.3f));
+    AUREA_CHECK(free_ease_insert(p, 0.7f));
+    AUREA_CHECK_EQ(p.size(), static_cast<usize>(4));
+    for (int i = 0; i <= 64; ++i) AUREA_CHECK_NEAR(free_ease_eval(p, i / 64.0f), before[static_cast<usize>(i)], 1e-4f);
+    AUREA_CHECK(!free_ease_insert(p, 0.0f));
+    AUREA_CHECK(!free_ease_insert(p, 0.3f));   // em cima de um ponto
+    AUREA_CHECK(!free_ease_remove(p, 0));
+    AUREA_CHECK(!free_ease_remove(p, 3));
+    AUREA_CHECK(free_ease_remove(p, 1));
+    AUREA_CHECK_EQ(p.size(), static_cast<usize>(3));
+}
+
+AUREA_TEST(FreeEase, SanitizePinsEndsOrdersPointsAndClampsHandles) {
+    const f32 nan = std::numeric_limits<f32>::quiet_NaN();
+    std::vector<FreeEasePoint> p = {
+        {0.3f, 0.2f, -0.1f, 0.0f, 0.1f, 0.0f},
+        {1.2f, 7.0f, -0.2f, 0.0f, 0.0f, 0.0f},
+        {-0.1f, 3.0f, 0.0f, 0.0f, 0.2f, 0.0f},
+        {0.6f, nan, 0.0f, 0.0f, 0.0f, 0.0f},
+        {0.8f, 9.0f, -0.9f, 0.0f, 0.9f, 0.0f},
+    };
+    free_ease_sanitize(p);
+    AUREA_CHECK_EQ(p.size(), static_cast<usize>(4));
+    if (p.size() != 4) return;
+    AUREA_CHECK_EQ(p[0].x, 0.0f); AUREA_CHECK_EQ(p[0].y, 0.0f);
+    AUREA_CHECK_EQ(p[3].x, 1.0f); AUREA_CHECK_EQ(p[3].y, 1.0f);
+    for (usize i = 1; i < p.size(); ++i) AUREA_CHECK(p[i].x > p[i - 1].x);
+    // Acima de 1 e abaixo de 0 vale, até a faixa (−4..5).
+    AUREA_CHECK_EQ(p[2].y, kFreeEaseYMax);
+    // A alça não passa do ponto vizinho (x(s) monotônico em cada trecho).
+    AUREA_CHECK(p[2].outX <= 0.2f + 1e-6f);
+    AUREA_CHECK(p[2].inX >= -0.5f - 1e-6f);
+    AUREA_CHECK_EQ(p[0].inX, 0.0f);
+    AUREA_CHECK_EQ(p[3].outX, 0.0f);
+}
+
+AUREA_TEST(FreeEase, PresetsBecomeEditablePointsThatFollowTheCurve) {
+    struct Case { Interpolation interp; f32 x1, y1, x2, y2; };
+    const Case cases[] = {
+        {Interpolation::Elastic, 3.0f / 8.0f, 0.25f, 1.0f, kEaseParamMarker},
+        {Interpolation::Bounce, 0.375f, 0.5f, 1.0f, kEaseParamMarker},
+        {Interpolation::Overshoot, 0.34f, 0.0f, 1.0f, kEaseParamMarker},
+        {Interpolation::EaseInOut, 0.0f, 0.0f, 1.0f, 1.0f},
+    };
+    for (const Case& c : cases) {
+        std::vector<FreeEasePoint> p;
+        free_ease_from_curve(c.interp, c.x1, c.y1, c.x2, c.y2, 1, p);
+        AUREA_CHECK(p.size() >= 2 && p.size() <= kFreeEaseConvertMaxPoints);
+        f32 lo = 0.0f, hi = 1.0f, worst = 0.0f;
+        for (int i = 0; i <= 512; ++i) {
+            const f32 t = i / 512.0f;
+            const f32 v = apply_easing(c.interp, t, c.x1, c.y1, c.x2, c.y2);
+            lo = std::min(lo, v); hi = std::max(hi, v);
+            worst = std::max(worst, std::fabs(free_ease_eval(p, t) - v));
+        }
+        // O ajuste para em 1 % da altura nas amostras; entre elas, folga.
+        AUREA_CHECK(worst <= 0.03f * (hi - lo));
+    }
+    // O elástico vira picos acima de 1: os pontos guardam o overshoot.
+    std::vector<FreeEasePoint> elastic;
+    free_ease_from_curve(Interpolation::Elastic, 3.0f / 8.0f, 0.25f, 1.0f, kEaseParamMarker, 1, elastic);
+    bool above = false;
+    for (const FreeEasePoint& q : elastic) above |= q.y > 1.0f;
+    AUREA_CHECK(above);
+}
+
+AUREA_TEST(FreeEase, TrackEvaluatesThePointsAndFollowsMoveAndRemove) {
+    Track track;
+    track.set(FrameIndex{0}, 0.0f);
+    track.set(FrameIndex{100}, 10.0f);
+    // Um ponto no meio acima do fim (1,6): o valor passa de 10 e volta.
+    std::vector<FreeEasePoint> p;
+    free_ease_linear(p);
+    AUREA_CHECK(free_ease_insert(p, 0.5f));
+    if (p.size() != 3) return;
+    p[1].y = 1.6f;
+    free_ease_sanitize(p);
+    track.put_free_ease(FrameIndex{0}, p);
+    track.set_interpolation(FrameIndex{0}, Interpolation::FreeCurve, 0.0f, 0.0f, 0.0f, 0.0f);
+    AUREA_CHECK_EQ(track.keys[0].interp, Interpolation::FreeCurve);
+    AUREA_CHECK_NEAR(track.sample(FrameIndex{50}), 16.0f, 1e-3f);
+    AUREA_CHECK_EQ(track.sample(FrameIndex{100}), 10.0f);
+    // Mover a marca leva os pontos junto.
+    AUREA_CHECK(track.move(FrameIndex{0}, FrameIndex{20}) != kInvalidIndex);
+    AUREA_CHECK(track.free_ease(FrameIndex{0}) == nullptr);
+    AUREA_CHECK(track.free_ease(FrameIndex{20}) != nullptr);
+    AUREA_CHECK_NEAR(track.sample(FrameIndex{60}), 16.0f, 1e-3f);
+    // Outra interpolação apaga os pontos.
+    track.set_interpolation(FrameIndex{20}, Interpolation::Linear, 0.0f, 0.0f, 1.0f, 1.0f);
+    AUREA_CHECK(track.free_ease(FrameIndex{20}) == nullptr);
+    AUREA_CHECK_NEAR(track.sample(FrameIndex{60}), 5.0f, 1e-4f);
+    // Livre sem pontos: a curva que o trecho TEM vira pontos (a reta continua reta).
+    track.set_interpolation(FrameIndex{20}, Interpolation::FreeCurve, 0.0f, 0.0f, 0.0f, 0.0f);
+    AUREA_CHECK(track.free_ease(FrameIndex{20}) != nullptr);
+    AUREA_CHECK_NEAR(track.sample(FrameIndex{60}), 5.0f, 1e-3f);
+    AUREA_CHECK(track.remove(FrameIndex{20}));
+    AUREA_CHECK(track.freeEases.empty());
+}

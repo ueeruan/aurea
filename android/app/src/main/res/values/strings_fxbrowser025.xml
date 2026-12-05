@@ -4,6 +4,10 @@
     <string name="fxui_group_repeat">Repetir</string>
     <string name="fxui_group_visibility">Opacidade e visibilidade</string>
     <string name="fx_browser_title">Navegador de efeitos</string>
+    <string name="fx_browser_null_scope">Camada nula selecionada</string>
+    <string name="fx_browser_all_effects">Mostrar todos</string>
+    <string name="fx_browser_compatible_effects">Só compatíveis</string>
+    <string name="fx_browser_null_unavailable">Indisponível nesta camada</string>
     <string name="fx_browser_featured">Destaques</string>
     <string name="fx_browser_quick">Recentes e favoritos</string>
     <string name="fx_browser_recent_empty">Os efeitos que você usar aparecem aqui.</string>

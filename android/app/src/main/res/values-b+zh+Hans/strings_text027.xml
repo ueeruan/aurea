@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="text027_path_hint">创建矢量层或在此层上画一个蒙版作为路径。</string>
+    <string name="text027_path_mask">蒙版 %1$d</string>
+    <string name="text027_path_last_margin">最后边距</string>
+    <string name="text027_path_force_align">部队对齐</string>
+    <string name="text027_path_alignment_note">段落对齐之后的边距:左对齐文本从第一个边距开始,右对齐文本从最后一个边距结束,中间的文字位于它们之间。</string>
+</resources>

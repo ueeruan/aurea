@@ -199,6 +199,47 @@ AUREA_TEST(TextAnimatorUniversal, NewFormatSurvivesProjectRoundTrip) {
     AUREA_CHECK_EQ(static_cast<u32>(a.anchorGrouping), 3u);
 }
 
+AUREA_TEST(TextAnimatorUniversal, OpacitySeedChangesRevealOrderAndSurvivesReopen) {
+    Rig r;
+    if (!r.id) return;
+    constexpr u32 randomOrderField = 16 + 6;
+    constexpr u32 seedField = 16 + 7;
+    const auto opacities = [&](f64 frame) {
+        const Layer* layer = r.layer();
+        std::vector<GlyphAnim> glyphs;
+        evaluate_text_animators(layer->text, layer->tracks, frame, 30, kUnits, 4, 1, 1, glyphs);
+        std::vector<f32> values;
+        for (const auto& glyph : glyphs) values.push_back(glyph.opacity);
+        return values;
+    };
+    AUREA_CHECK_EQ(r.e.add_text_animator(r.id, kTextPropOpacity), 0);
+    AUREA_CHECK(r.e.set_text_anim_param(r.id, 0, kSelStart, 50));
+    const std::vector<f32> original{1, 1, 0, 0};
+    const std::vector<f32> reversed{0, 0, 1, 1};
+    AUREA_CHECK(r.e.set_text_animator_field(r.id, 0, seedField, 2));
+    AUREA_CHECK(opacities(0) == original);
+    AUREA_CHECK(r.e.set_text_animator_field(r.id, 0, randomOrderField, 1));
+    AUREA_CHECK(opacities(0) == reversed);
+    AUREA_CHECK(r.e.set_text_animator_field(r.id, 0, seedField, 1));
+    AUREA_CHECK(opacities(0) == original);
+    AUREA_CHECK(r.e.set_text_animator_field(r.id, 0, seedField, 2));
+    const std::vector<f32> revealed{1, 1, 1, 1};
+    AUREA_CHECK(opacities(30) == revealed);
+    AUREA_CHECK(opacities(0) == reversed);
+
+    std::filesystem::create_directories("build/reference/text-universal");
+    const char* path = "build/reference/text-universal/opacity-seed.aurea";
+    AUREA_CHECK(r.e.save_project(path).ok());
+    if (const auto status = r.e.load_project(path); !status.ok()) {
+        AUREA_CHECK(status.ok());
+        return;
+    }
+    f32 fields[kTextAnimatorFieldCount]{};
+    AUREA_CHECK_EQ(r.e.query_text_animator_fields(r.id, 0, fields, kTextAnimatorFieldCount), kTextAnimatorFieldCount);
+    AUREA_CHECK_EQ(fields[seedField], 2.f);
+    AUREA_CHECK(opacities(0) == reversed);
+}
+
 // v70 · o restante do animador do After Effects: HSB e opacidade do traço.
 AUREA_TEST(TextAnimatorUniversal, StrokeHueSaturationBrightnessAndOpacity) {
     TextData t;

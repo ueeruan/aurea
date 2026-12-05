@@ -97,7 +97,13 @@ data class KeySelection(
     fun validatedAll(current: (Long) -> List<KeyframeRow>?): KeySelection? {
         for (id in layers()) {
             val rows = current(id) ?: return null
-            for (ref in on(id)) if (rows.none { ref.matches(it) }) return null
+            val refs = on(id)
+            if (refs.size == 1) {
+                if (rows.none(refs.first()::matches)) return null
+            } else {
+                val currentRefs = rows.mapTo(HashSet(rows.size)) { KeyRef.of(it) }
+                if (!currentRefs.containsAll(refs)) return null
+            }
         }
         return this
     }

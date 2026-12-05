@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(8482).apply {
+        HashMap<Long, IntArray>(9068).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -44,6 +44,8 @@ internal object EffectI18nTable {
             part33(this)
             part34(this)
             part35(this)
+            part36(this)
+            part37(this)
         }
     }
 
@@ -266,7 +268,7 @@ internal object EffectI18nTable {
         m.put("aurea.blur.prism_defocus", 1, /* height */ intArrayOf(R.string.fxl_relative_height))
         m.put("aurea.blur.prism_defocus", 2, /* shape */ intArrayOf(R.string.fxl_aperture_shape, R.string.fxo_circle, R.string.fxo_triangle, R.string.fxo_square, R.string.fxo_pentagon, R.string.fxo_hexagon, R.string.fxo_octagon))
         m.put("aurea.blur.prism_defocus", 3, /* rotation */ intArrayOf(R.string.fxl_aperture_rotation))
-        m.put("aurea.blur.prism_defocus", 4, /* separation */ intArrayOf(R.string.fxl_chromatic_separation))
+        m.put("aurea.blur.prism_defocus", 4, /* separation */ intArrayOf(R.string.fxl_mosh_chromatic))
         m.put("aurea.blur.prism_defocus", 5, /* ring_thickness */ intArrayOf(R.string.fxl_ring_thickness))
         m.put("aurea.blur.prism_defocus", 6, /* chromatic_warp */ intArrayOf(R.string.fxl_chromatic_distortion))
         m.put("aurea.blur.prism_defocus", 7, /* gamma */ intArrayOf(R.string.fxl_gamma_2))
@@ -350,6 +352,15 @@ internal object EffectI18nTable {
         m.put("aurea.distort.shake", 14, /* wave */ intArrayOf(R.string.fxl_wave))
         m.put("aurea.distort.shake", 15, /* direction */ intArrayOf(R.string.fx_direcao))
         m.put("aurea.distort.shake", 16, /* decay */ intArrayOf(R.string.fx_decaimento))
+        m.put("aurea.distort.shake", 17, /* frequency_x */ intArrayOf(R.string.fxl_relative_horizontal_frequency))
+        m.put("aurea.distort.shake", 18, /* frequency_y */ intArrayOf(R.string.fxl_relative_vertical_frequency))
+        m.put("aurea.distort.shake", 19, /* frequency_rotation */ intArrayOf(R.string.fxl_relative_rotation_frequency))
+        m.put("aurea.distort.shake", 20, /* frequency_zoom */ intArrayOf(R.string.fxl_relative_zoom_frequency))
+        m.put("aurea.distort.shake", 21, /* phase_y */ intArrayOf(R.string.fxl_vertical_phase))
+        m.put("aurea.distort.shake", 22, /* stillness */ intArrayOf(R.string.fxl_stillness))
+        m.put("aurea.distort.shake", 23, /* twitch_frequency */ intArrayOf(R.string.fxl_burst_frequency))
+        m.put("aurea.distort.shake", 24, /* drift */ intArrayOf(R.string.fx_deriva))
+        m.put("aurea.distort.shake", 25, /* center_bias */ intArrayOf(R.string.fxl_return_to_center))
         m.put("aurea.distort.turbulence", 0, /* amount */ intArrayOf(R.string.fx_intensidade))
         m.put("aurea.distort.turbulence", 1, /* size */ intArrayOf(R.string.fx_tamanho_ruido))
         m.put("aurea.distort.turbulence", 2, /* complexity */ intArrayOf(R.string.fx_complexidade))
@@ -397,7 +408,7 @@ internal object EffectI18nTable {
         m.put("aurea.distort.sine_waves", 10, /* matte */ intArrayOf(R.string.fxl_matte_layer))
         m.put("aurea.distort.sine_waves", 11, /* matte_channel */ intArrayOf(R.string.fxl_matte_channel, R.string.fxo_luminance, R.string.fxo_alpha_2))
         m.put("aurea.distort.sine_waves", 12, /* invert_matte */ intArrayOf(R.string.fxl_invert_matte))
-        m.put("aurea.distort.turbulent_displace_reference", 0, /* displacement */ intArrayOf(R.string.fxl_offset, R.string.fxo_turbulent, R.string.fxo_bulge, R.string.fxl_twist, R.string.fxo_turbulent_smoother_2, R.string.fxo_bulge_smoother_2, R.string.fxo_twist_smoother_2, R.string.fxo_vertical, R.string.fxo_horizontal, R.string.fxo_cross_2))
+        m.put("aurea.distort.turbulent_displace_reference", 0, /* displacement */ intArrayOf(R.string.fxl_displacement_type, R.string.fxo_turbulent, R.string.fxo_bulge, R.string.fxl_twist, R.string.fxo_turbulent_smoother_2, R.string.fxo_bulge_smoother_2, R.string.fxo_twist_smoother_2, R.string.fxo_vertical, R.string.fxo_horizontal, R.string.fxo_cross_2))
         m.put("aurea.distort.turbulent_displace_reference", 1, /* amount */ intArrayOf(R.string.fxl_value))
         m.put("aurea.distort.turbulent_displace_reference", 2, /* size */ intArrayOf(R.string.fx_tamanho))
         m.put("aurea.distort.turbulent_displace_reference", 3, /* offset */ intArrayOf(R.string.fxl_offset_turbulence))
@@ -405,6 +416,9 @@ internal object EffectI18nTable {
         m.put("aurea.distort.turbulent_displace_reference", 5, /* evolution */ intArrayOf(R.string.fx_evolucao))
         m.put("aurea.distort.turbulent_displace_reference", 6, /* cycle_evolution */ intArrayOf(R.string.fxl_cycle_evolution_2))
         m.put("aurea.distort.turbulent_displace_reference", 7, /* cycle */ intArrayOf(R.string.fxl_cycle_in_revolutions_3))
+    }
+
+    private fun part3(m: HashMap<Long, IntArray>) {
         m.put("aurea.distort.turbulent_displace_reference", 8, /* seed */ intArrayOf(R.string.fxl_random_seed_2))
         m.put("aurea.distort.turbulent_displace_reference", 9, /* pinning */ intArrayOf(R.string.fxl_pinning, R.string.fxo_none, R.string.fxo_all, R.string.fxo_horizontal_edges, R.string.fxo_vertical_edges, R.string.fxl_left, R.string.fxl_right, R.string.fxl_top, R.string.fxl_bottom, R.string.fxo_all_locked, R.string.fxo_pin_horizontal, R.string.fxo_pin_vertical, R.string.fxo_pin_left, R.string.fxo_pin_right, R.string.fxo_pin_top, R.string.fxo_pin_bottom))
         m.put("aurea.distort.turbulent_displace_reference", 10, /* resize */ intArrayOf(R.string.fxl_resize_layer))
@@ -414,9 +428,6 @@ internal object EffectI18nTable {
         m.put("aurea.distort.warp", 2, /* radius */ intArrayOf(R.string.fx_raio))
         m.put("aurea.distort.warp", 3, /* center */ intArrayOf(R.string.fx_centro))
         m.put("aurea.distort.warp", 4, /* edges */ intArrayOf(R.string.fx_bordas, R.string.fxo_repeat, R.string.fxo_clip, R.string.fxo_stretch))
-    }
-
-    private fun part3(m: HashMap<Long, IntArray>) {
         m.put("aurea.distort.warp", 5, /* mix */ intArrayOf(R.string.fx_mistura))
         m.put("aurea.distort.warp", 6, /* sphere_light */ intArrayOf(R.string.fx_luz_esfera))
         m.put("aurea.distort.ripple_dissolve", 0, /* progress */ intArrayOf(R.string.fx_progresso))
@@ -528,6 +539,9 @@ internal object EffectI18nTable {
         m.put("aurea.audio.reverb", 2, /* decay */ intArrayOf(R.string.afx_p_decay))
         m.put("aurea.audio.flanger", 0, /* wet */ intArrayOf(R.string.fxl_effect_level))
         m.put("aurea.audio.flanger", 1, /* delay */ intArrayOf(R.string.fxl_time))
+    }
+
+    private fun part4(m: HashMap<Long, IntArray>) {
         m.put("aurea.audio.flanger", 2, /* rate */ intArrayOf(R.string.fxl_speed))
         m.put("aurea.audio.flanger", 3, /* decay */ intArrayOf(R.string.afx_p_feedback))
         m.put("aurea.audio.echo", 0, /* wet */ intArrayOf(R.string.fxl_effect_level))
@@ -537,9 +551,6 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.omino_diffusion", 1, /* error_weight */ intArrayOf(R.string.fx_diffusion_weight))
         m.put("aurea.stylize.omino_diffusion", 2, /* angle */ intArrayOf(R.string.fx_angulo))
         m.put("aurea.stylize.omino_diffusion", 3, /* strength */ intArrayOf(R.string.fx_diffusion_reach))
-    }
-
-    private fun part4(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.omino_diffusion", 4, /* steps */ intArrayOf(R.string.fx_amostras))
         m.put("aurea.stylize.omino_diffusion", 5, /* stripe_width */ intArrayOf(R.string.fx_diffusion_stripes))
         m.put("aurea.stylize.omino_diffusion", 6, /* palette */ intArrayOf(R.string.fx_diffusion_palette, R.string.fxo_black_and_white, R.string.fxo_rgb_2, R.string.fxo_rgb_3, R.string.fxo_rgb_4, R.string.fxo_4_colors))
@@ -581,6 +592,25 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.sinusoidal_scanlines_mono", 4, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
         m.put("aurea.stylize.sinusoidal_scanlines_mono", 5, /* offset */ intArrayOf(R.string.fxl_tonal_offset))
         m.put("aurea.stylize.sinusoidal_scanlines_mono", 6, /* gamma */ intArrayOf(R.string.fxl_gamma_2))
+        m.put("aurea.stylize.psyko_blobs", 0, /* amount */ intArrayOf(R.string.fxl_amount))
+        m.put("aurea.stylize.psyko_blobs", 1, /* frequency */ intArrayOf(R.string.fxl_frequency))
+        m.put("aurea.stylize.psyko_blobs", 2, /* color_cycles */ intArrayOf(R.string.fxl_color_cycles))
+        m.put("aurea.stylize.psyko_blobs", 3, /* phase */ intArrayOf(R.string.fxl_phase))
+        m.put("aurea.stylize.psyko_blobs", 4, /* phase_speed */ intArrayOf(R.string.fxl_phase_speed))
+        m.put("aurea.stylize.psyko_blobs", 5, /* source_detail */ intArrayOf(R.string.fxl_image_detail))
+        m.put("aurea.stylize.psyko_blobs", 6, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.stylize.psyko_blobs", 7, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.stylize.psyko_blobs", 8, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.stylize.psyko_blobs", 9, /* pattern_detail */ intArrayOf(R.string.fxl_pattern_detail))
+        m.put("aurea.stylize.psyko_stripes", 0, /* amount */ intArrayOf(R.string.fxl_amount))
+        m.put("aurea.stylize.psyko_stripes", 1, /* frequency */ intArrayOf(R.string.fxl_frequency))
+        m.put("aurea.stylize.psyko_stripes", 2, /* color_cycles */ intArrayOf(R.string.fxl_color_cycles))
+        m.put("aurea.stylize.psyko_stripes", 3, /* phase */ intArrayOf(R.string.fxl_phase))
+        m.put("aurea.stylize.psyko_stripes", 4, /* phase_speed */ intArrayOf(R.string.fxl_phase_speed))
+        m.put("aurea.stylize.psyko_stripes", 5, /* source_detail */ intArrayOf(R.string.fxl_image_detail))
+        m.put("aurea.stylize.psyko_stripes", 6, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.stylize.psyko_stripes", 7, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.stylize.psyko_stripes", 8, /* angle */ intArrayOf(R.string.fxl_pattern_rotation))
         m.put("aurea.stylize.grain", 0, /* intensity */ intArrayOf(R.string.fx_intensidade))
         m.put("aurea.stylize.grain", 1, /* grain_size */ intArrayOf(R.string.fx_tamanho_grao))
         m.put("aurea.stylize.grain", 2, /* color_grain */ intArrayOf(R.string.fx_grao_cor))
@@ -632,6 +662,9 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.halftone", 7, /* paper */ intArrayOf(R.string.fx_fundo_claro))
         m.put("aurea.stylize.halftone", 8, /* dot_gain */ intArrayOf(R.string.fx_ganho_ponto))
         m.put("aurea.stylize.halftone", 9, /* tint */ intArrayOf(R.string.fxl_paper_color))
+    }
+
+    private fun part5(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.halftone", 10, /* center_x */ intArrayOf(R.string.fx_centro_x))
         m.put("aurea.stylize.halftone", 11, /* center_y */ intArrayOf(R.string.fx_centro_y))
         m.put("aurea.stylize.halftone", 12, /* max_radius */ intArrayOf(R.string.fx_raio_maximo))
@@ -660,9 +693,6 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.radial_screen_color", 9, /* blue_shift */ intArrayOf(R.string.fxl_blue_offset))
         m.put("aurea.stylize.radial_screen_color", 10, /* saturation */ intArrayOf(R.string.fx_saturacao))
         m.put("aurea.stylize.minimax", 0, /* radius */ intArrayOf(R.string.fx_raio))
-    }
-
-    private fun part5(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.minimax", 1, /* mode */ intArrayOf(R.string.fx_operacao, R.string.fxo_dilate, R.string.fxo_erode, R.string.fxo_open, R.string.fxo_close))
         m.put("aurea.stylize.minimax", 2, /* shape */ intArrayOf(R.string.fx_forma, R.string.fxo_cross, R.string.fxo_square, R.string.fxo_diamond))
         m.put("aurea.stylize.minimax", 3, /* amount */ intArrayOf(R.string.fx_intensidade))
@@ -755,6 +785,9 @@ internal object EffectI18nTable {
         m.put("aurea.light.shadow_halo", 5, /* width_y */ intArrayOf(R.string.fxl_width_y))
         m.put("aurea.light.shadow_halo", 6, /* width_red */ intArrayOf(R.string.fxl_red_width))
         m.put("aurea.light.shadow_halo", 7, /* width_green */ intArrayOf(R.string.fxl_green_width))
+    }
+
+    private fun part6(m: HashMap<Long, IntArray>) {
         m.put("aurea.light.shadow_halo", 8, /* width_blue */ intArrayOf(R.string.fxl_blue_width))
         m.put("aurea.light.shadow_halo", 9, /* saturation */ intArrayOf(R.string.fx_saturacao))
         m.put("aurea.light.shadow_halo", 11, /* glow_only */ intArrayOf(R.string.fxl_halo_only))
@@ -783,9 +816,6 @@ internal object EffectI18nTable {
         m.put("aurea.light.spectral_aura", 5, /* alpha_gain */ intArrayOf(R.string.fxl_alpha_amount))
         m.put("aurea.light.spectral_aura", 6, /* glow_only */ intArrayOf(R.string.fxl_halo_only))
         m.put("aurea.light.spectral_aura", 7, /* add */ intArrayOf(R.string.fxl_add_mode_2))
-    }
-
-    private fun part6(m: HashMap<Long, IntArray>) {
         m.put("aurea.light.spectral_aura", 8, /* threshold_color */ intArrayOf(R.string.fxl_extra_threshold_color))
         m.put("aurea.light.spectral_aura", 9, /* expand */ intArrayOf(R.string.fxl_expand_edges))
         m.put("aurea.light.spectral_aura", 10, /* frequency */ intArrayOf(R.string.fxl_frequency))
@@ -878,6 +908,9 @@ internal object EffectI18nTable {
         m.put("aurea.light.rays", 3, /* decay */ intArrayOf(R.string.fx_decaimento))
         m.put("aurea.light.rays", 4, /* center */ intArrayOf(R.string.fx_ponto_luz))
         m.put("aurea.light.rays", 5, /* samples */ intArrayOf(R.string.fx_amostras))
+    }
+
+    private fun part7(m: HashMap<Long, IntArray>) {
         m.put("aurea.light.rays", 6, /* knee */ intArrayOf(R.string.fxl_threshold_softness))
         m.put("aurea.light.rays", 7, /* keep_source_color */ intArrayOf(R.string.fx_guardar_cor_fonte))
         m.put("aurea.light.rays", 8, /* color_shift */ intArrayOf(R.string.fx_girar_cor))
@@ -906,9 +939,6 @@ internal object EffectI18nTable {
         m.put("aurea.blur.rack_defocus", 1, /* highlight_boost */ intArrayOf(R.string.fx_ganho_luzes))
         m.put("aurea.blur.rack_defocus", 2, /* iris_sides */ intArrayOf(R.string.fx_lados_iris))
         m.put("aurea.blur.rack_defocus", 3, /* iris_rotation */ intArrayOf(R.string.fx_rotacao_iris))
-    }
-
-    private fun part7(m: HashMap<Long, IntArray>) {
         m.put("aurea.blur.rack_defocus", 4, /* quality */ intArrayOf(R.string.fxl_quality))
         m.put("aurea.blur.rack_defocus", 5, /* iris_sharpness */ intArrayOf(R.string.fxl_softness))
         m.put("aurea.blur.rack_defocus", 6, /* only_blur */ intArrayOf(R.string.fxl_blur_only))
@@ -1001,6 +1031,9 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.vhs", 3, /* dropouts */ intArrayOf(R.string.fx_perdas_fita))
         m.put("aurea.glitch.vhs", 4, /* head_lines */ intArrayOf(R.string.fx_varredura_cabecote))
         m.put("aurea.glitch.vhs", 5, /* noise */ intArrayOf(R.string.fx_ruido))
+    }
+
+    private fun part8(m: HashMap<Long, IntArray>) {
         m.put("aurea.glitch.vhs", 6, /* degrade */ intArrayOf(R.string.fx_degradacao_cor))
         m.put("aurea.glitch.vhs", 7, /* bleed */ intArrayOf(R.string.fx_sangramento))
         m.put("aurea.glitch.vhs", 8, /* seed */ intArrayOf(R.string.fxl_seed))
@@ -1029,9 +1062,6 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.signal", 9, /* split */ intArrayOf(R.string.fx_separacao_cor))
         m.put("aurea.glitch.cross", 0, /* progress */ intArrayOf(R.string.fx_progresso))
         m.put("aurea.glitch.cross", 1, /* thickness */ intArrayOf(R.string.fx_largura_faixa))
-    }
-
-    private fun part8(m: HashMap<Long, IntArray>) {
         m.put("aurea.glitch.cross", 2, /* displace */ intArrayOf(R.string.fx_deslocamento))
         m.put("aurea.glitch.cross", 3, /* background */ intArrayOf(R.string.fx_ruido_fundo))
         m.put("aurea.glitch.cross", 4, /* split */ intArrayOf(R.string.fx_separacao_rgb))
@@ -1124,6 +1154,9 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.block_glitch", 1, /* block_width */ intArrayOf(R.string.fxl_block_width_2))
         m.put("aurea.glitch.block_glitch", 2, /* block_height */ intArrayOf(R.string.fxl_block_height))
         m.put("aurea.glitch.block_glitch", 3, /* size_variation */ intArrayOf(R.string.fx045g_size_variation))
+    }
+
+    private fun part9(m: HashMap<Long, IntArray>) {
         m.put("aurea.glitch.block_glitch", 4, /* displacement */ intArrayOf(R.string.fxl_offset))
         m.put("aurea.glitch.block_glitch", 5, /* frequency */ intArrayOf(R.string.fxl_frequency))
         m.put("aurea.glitch.block_glitch", 6, /* channel_swap */ intArrayOf(R.string.fx045g_channel_swap))
@@ -1152,9 +1185,6 @@ internal object EffectI18nTable {
         m.put("aurea.time.remap", 0, /* time */ intArrayOf(R.string.fx_tempo))
         m.put("aurea.time.remap", 1, /* interpolation */ intArrayOf(R.string.fx_interpolacao_do_tempo, R.string.fxo_linear, R.string.fxo_smooth, R.string.fxo_hold, R.string.fxo_ease_in, R.string.fxo_ease_out))
         m.put("aurea.time.slice", 0, /* direction */ intArrayOf(R.string.fxl_slice_direction))
-    }
-
-    private fun part9(m: HashMap<Long, IntArray>) {
         m.put("aurea.time.slice", 1, /* slices */ intArrayOf(R.string.fxl_slice_number))
         m.put("aurea.time.slice", 2, /* frame_offset */ intArrayOf(R.string.fxl_frame_offset))
         m.put("aurea.time.slice", 3, /* interpolate */ intArrayOf(R.string.fxl_interpolate_frames))
@@ -1247,6 +1277,9 @@ internal object EffectI18nTable {
         m.put("aurea.color.rgb_split", 7, /* repeat_edges */ intArrayOf(R.string.fxl_repeat_edges))
         m.put("aurea.color.chromatic_aberration", 0, /* amount */ intArrayOf(R.string.fxl_amount))
         m.put("aurea.color.chromatic_aberration", 1, /* center_x */ intArrayOf(R.string.fxl_center_x))
+    }
+
+    private fun part10(m: HashMap<Long, IntArray>) {
         m.put("aurea.color.chromatic_aberration", 2, /* center_y */ intArrayOf(R.string.fxl_center_y))
         m.put("aurea.color.chromatic_aberration", 3, /* mix */ intArrayOf(R.string.fxl_mix))
         m.put("aurea.color.chromatic_aberration", 4, /* repeat_edges */ intArrayOf(R.string.fxl_repeat_edges))
@@ -1275,9 +1308,6 @@ internal object EffectI18nTable {
         m.put("aurea.pattern.radial_rays", 5, /* center_y */ intArrayOf(R.string.fxl_center_y))
         m.put("aurea.pattern.radial_rays", 6, /* color */ intArrayOf(R.string.fxl_color))
         m.put("aurea.pattern.radial_rays", 7, /* opacity */ intArrayOf(R.string.fxl_opacity))
-    }
-
-    private fun part10(m: HashMap<Long, IntArray>) {
         m.put("aurea.pattern.radial_rays", 8, /* stretch */ intArrayOf(R.string.fxl_stretch_y))
         m.put("aurea.pattern.radial_rays", 9, /* feather */ intArrayOf(R.string.fxl_feather))
         m.put("aurea.pattern.radial_rays", 10, /* blend */ intArrayOf(R.string.fxl_blend, R.string.fxo_normal, R.string.fxo_multiply, R.string.fxo_screen))
@@ -1370,6 +1400,9 @@ internal object EffectI18nTable {
         m.put("aurea.text.prism", 41, /* path_mode */ intArrayOf(R.string.fxl_path_offset_mode, R.string.fxo_cascade, R.string.fxo_stack))
         m.put("aurea.text.prism", 42, /* path_delay */ intArrayOf(R.string.fxl_path_delay))
         m.put("aurea.text.prism", 43, /* path_x */ intArrayOf(R.string.fxl_path_position_x))
+    }
+
+    private fun part11(m: HashMap<Long, IntArray>) {
         m.put("aurea.text.prism", 44, /* path_y */ intArrayOf(R.string.fxl_path_position_y))
         m.put("aurea.text.prism", 45, /* path_rotation */ intArrayOf(R.string.fxl_path_rotation))
         m.put("aurea.text.prism", 46, /* path_scale_x */ intArrayOf(R.string.fxl_path_scale_x))
@@ -1398,9 +1431,6 @@ internal object EffectI18nTable {
         m.put("aurea.text.randomizer", 6, /* preserve_space */ intArrayOf(R.string.fxl_preserve_spaces))
         m.put("aurea.text.spacing", 0, /* letter */ intArrayOf(R.string.fxl_letter_spacing_3))
         m.put("aurea.text.spacing", 1, /* line */ intArrayOf(R.string.fxl_line_spacing_2))
-    }
-
-    private fun part11(m: HashMap<Long, IntArray>) {
         m.put("aurea.text.animator", 0, /* start */ intArrayOf(R.string.fxl_start))
         m.put("aurea.text.animator", 1, /* end */ intArrayOf(R.string.fxl_end))
         m.put("aurea.text.animator", 2, /* offset */ intArrayOf(R.string.fxl_selector_offset))
@@ -1493,6 +1523,9 @@ internal object EffectI18nTable {
         m.put("aurea.pattern.hexagonal", 1, /* anchor */ intArrayOf(R.string.fx_ancora))
         m.put("aurea.pattern.hexagonal", 2, /* rotation */ intArrayOf(R.string.fx_rotacao))
         m.put("aurea.pattern.hexagonal", 3, /* border */ intArrayOf(R.string.fx_espessura))
+    }
+
+    private fun part12(m: HashMap<Long, IntArray>) {
         m.put("aurea.pattern.hexagonal", 4, /* feather */ intArrayOf(R.string.fx_suavidade_borda))
         m.put("aurea.pattern.hexagonal", 5, /* invert */ intArrayOf(R.string.fx_inverter))
         m.put("aurea.pattern.hexagonal", 6, /* opacity */ intArrayOf(R.string.fx_opacidade))
@@ -1521,9 +1554,6 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.jpeg_codec", 3, /* seed */ intArrayOf(R.string.fxl_seed))
         m.put("aurea.glitch.jpeg_codec", 4, /* speed */ intArrayOf(R.string.fxl_changes_per_second))
         m.put("aurea.glitch.jpeg_codec", 5, /* mix */ intArrayOf(R.string.fxl_mix))
-    }
-
-    private fun part12(m: HashMap<Long, IntArray>) {
         m.put("aurea.glitch.jpeg_codec", 6, /* table_override */ intArrayOf(R.string.fxl_edit_quantization_table))
         m.put("aurea.glitch.jpeg_codec", 7, /* table_position */ intArrayOf(R.string.fxl_table_position))
         m.put("aurea.glitch.jpeg_codec", 8, /* table_value */ intArrayOf(R.string.fxl_table_value))
@@ -1603,7 +1633,7 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.signal_reference", 32, /* chroma_vertical_blend */ intArrayOf(R.string.fxl_chroma_vertical_blend))
         m.put("aurea.glitch.signal_reference", 33, /* sharpen_enabled */ intArrayOf(R.string.fxl_sharpen_on_off))
         m.put("aurea.glitch.signal_reference", 34, /* scanline_blur */ intArrayOf(R.string.fxl_scanlines_blur))
-        m.put("aurea.glitch.signal_reference", 35, /* intensity */ intArrayOf(R.string.fx_intensidade))
+        m.put("aurea.glitch.signal_reference", 35, /* intensity */ intArrayOf(R.string.fxl_intensity))
         m.put("aurea.light.deep_glow_2", 0, /* radius */ intArrayOf(R.string.fxl_radius))
         m.put("aurea.light.deep_glow_2", 1, /* exposure */ intArrayOf(R.string.fxl_exposure))
         m.put("aurea.light.deep_glow_2", 2, /* threshold */ intArrayOf(R.string.fxl_threshold))
@@ -1616,6 +1646,9 @@ internal object EffectI18nTable {
         m.put("aurea.light.deep_glow_2", 9, /* tint */ intArrayOf(R.string.fxl_tint_amount))
         m.put("aurea.light.deep_glow_2", 10, /* blend */ intArrayOf(R.string.fxl_blend, R.string.fxo_add, R.string.fxo_screen))
         m.put("aurea.light.deep_glow_2", 11, /* tonemap */ intArrayOf(R.string.fxl_tone_mapping, R.string.fxo_none_hdr, R.string.fxo_reinhard, R.string.fxo_aces, R.string.fxo_filmic, R.string.fxo_exponential, R.string.fxo_clamp))
+    }
+
+    private fun part13(m: HashMap<Long, IntArray>) {
         m.put("aurea.light.deep_glow_2", 12, /* quality */ intArrayOf(R.string.fxs_quality, R.string.fxo_draft, R.string.fxo_balanced, R.string.fxo_high))
         m.put("aurea.light.deep_glow_2", 13, /* view */ intArrayOf(R.string.fxl_view, R.string.fxo_composite, R.string.fxo_glow_only, R.string.fxo_glow_input))
         m.put("aurea.light.deep_glow_2", 14, /* saturation_bias */ intArrayOf(R.string.fxl_saturation_bias))
@@ -1645,9 +1678,6 @@ internal object EffectI18nTable {
         m.put("aurea.generate.tracery", 5, /* overlay_color */ intArrayOf(R.string.fxl_overlay_color))
         m.put("aurea.generate.tracery", 6, /* marker_size */ intArrayOf(R.string.fxl_marker_size))
         m.put("aurea.generate.tracery", 7, /* connections */ intArrayOf(R.string.fxl_connections, R.string.fxo_none_2, R.string.fxo_sequential, R.string.fxo_star, R.string.fxo_full_mesh_16_regions, R.string.fxo_minimum_spanning_tree, R.string.fxo_distance_network_24_regions))
-    }
-
-    private fun part13(m: HashMap<Long, IntArray>) {
         m.put("aurea.generate.tracery", 8, /* fill */ intArrayOf(R.string.fxl_box_fill))
         m.put("aurea.generate.tracery", 9, /* corners */ intArrayOf(R.string.fxl_corner_length))
         m.put("aurea.generate.tracery", 10, /* marker */ intArrayOf(R.string.fxl_marker, R.string.fxo_dot, R.string.fxo_plus, R.string.fxo_cross, R.string.fxo_none_2))
@@ -1739,6 +1769,9 @@ internal object EffectI18nTable {
         m.put("aurea.transform.crop", 3, /* bottom */ intArrayOf(R.string.fx_base))
         m.put("aurea.transform.crop", 4, /* feather */ intArrayOf(R.string.fx_suavidade_borda))
         m.put("aurea.stylize.vignette", 0, /* amount */ intArrayOf(R.string.fx_intensidade))
+    }
+
+    private fun part14(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.vignette", 1, /* size */ intArrayOf(R.string.fx_tamanho))
         m.put("aurea.stylize.vignette", 2, /* softness */ intArrayOf(R.string.fx_suavidade))
         m.put("aurea.stylize.vignette", 3, /* roundness */ intArrayOf(R.string.fx_arredondamento))
@@ -1768,9 +1801,6 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.find_edges", 3, /* mix */ intArrayOf(R.string.fx_mistura))
         m.put("aurea.stylize.find_edges_reference", 0, /* invert */ intArrayOf(R.string.fx_inverter))
         m.put("aurea.stylize.find_edges_reference", 1, /* blend_original */ intArrayOf(R.string.fxl_blend_with_original_2))
-    }
-
-    private fun part14(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.chromatic_edges", 0, /* edge_smooth */ intArrayOf(R.string.fxl_softness))
         m.put("aurea.stylize.chromatic_edges", 1, /* subpixel_smooth */ intArrayOf(R.string.fxl_subpixel_smoothing))
         m.put("aurea.stylize.chromatic_edges", 2, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
@@ -1786,6 +1816,11 @@ internal object EffectI18nTable {
         m.put("aurea.color.hue_saturation", 4, /* colorize_hue */ intArrayOf(R.string.fx_matiz_colorir))
         m.put("aurea.color.hue_saturation", 5, /* colorize_saturation */ intArrayOf(R.string.fx_saturacao_colorir))
         m.put("aurea.color.hue_saturation", 6, /* mix */ intArrayOf(R.string.fx_mistura))
+        m.put("aurea.color.hue_saturation", 7, /* chroma_scale */ intArrayOf(R.string.fxl_saturation_gain))
+        m.put("aurea.color.hue_saturation", 8, /* brightness_gain */ intArrayOf(R.string.fxl_brightness_gain))
+        m.put("aurea.color.hue_saturation", 9, /* preserve_luma */ intArrayOf(R.string.fxl_preserve_luminance))
+        m.put("aurea.color.hue_saturation", 10, /* channel_scale */ intArrayOf(R.string.fxl_per_color_gain))
+        m.put("aurea.color.hue_saturation", 11, /* dark_offset */ intArrayOf(R.string.fxl_darks_offset))
         m.put("aurea.stylize.drop_shadow", 0, /* shadow_color */ intArrayOf(R.string.fx_cor_sombra))
         m.put("aurea.stylize.drop_shadow", 1, /* opacity */ intArrayOf(R.string.fx_opacidade))
         m.put("aurea.stylize.drop_shadow", 2, /* direction */ intArrayOf(R.string.fx_direcao))
@@ -1857,6 +1892,9 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.stroke_outline", 0, /* width */ intArrayOf(R.string.fx_largura))
         m.put("aurea.stylize.stroke_outline", 1, /* color */ intArrayOf(R.string.fx_cor))
         m.put("aurea.stylize.stroke_outline", 2, /* softness */ intArrayOf(R.string.fx_suavidade))
+    }
+
+    private fun part15(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.stroke_outline", 3, /* position */ intArrayOf(R.string.fx_posicao, R.string.fxo_outside, R.string.fxl_center, R.string.fxo_inside))
         m.put("aurea.stylize.stroke_outline", 4, /* opacity */ intArrayOf(R.string.fx_opacidade))
         m.put("aurea.stylize.stroke_outline", 5, /* depth */ intArrayOf(R.string.fxo_depth))
@@ -1891,9 +1929,6 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.analog_tape_damage", 9, /* tape_noise */ intArrayOf(R.string.fxl_tape_noise))
         m.put("aurea.stylize.analog_tape_damage", 10, /* fine_noise */ intArrayOf(R.string.fxl_fine_noise))
         m.put("aurea.stylize.analog_tape_damage", 11, /* horizontal_jitter */ intArrayOf(R.string.fxl_horizontal_shift))
-    }
-
-    private fun part15(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.analog_tape_damage", 12, /* vertical_jitter */ intArrayOf(R.string.fxl_vertical_shift))
         m.put("aurea.stylize.analog_tape_damage", 13, /* scanlines */ intArrayOf(R.string.fxl_sweep_intensity))
         m.put("aurea.stylize.analog_tape_damage", 14, /* line_frequency */ intArrayOf(R.string.fxl_scan_frequency))
@@ -1902,6 +1937,43 @@ internal object EffectI18nTable {
         m.put("aurea.ai.depth_map", 0, /* mix */ intArrayOf(R.string.fx_mistura))
         m.put("aurea.ai.depth_map", 1, /* invert */ intArrayOf(R.string.fx_inverter))
         m.put("aurea.ai.depth_map", 2, /* smoothing */ intArrayOf(R.string.fx_suavizacao))
+        m.put("aurea.color.area_deep_light", 0, /* mix */ intArrayOf(R.string.fx_mistura))
+        m.put("aurea.color.area_deep_light", 1, /* intensity */ intArrayOf(R.string.fxdl_main))
+        m.put("aurea.color.area_deep_light", 2, /* azimuth */ intArrayOf(R.string.fx_direcao))
+        m.put("aurea.color.area_deep_light", 3, /* elevation */ intArrayOf(R.string.fxl_light_height))
+        m.put("aurea.color.area_deep_light", 4, /* softness */ intArrayOf(R.string.fxdl_diffusion))
+        m.put("aurea.color.area_deep_light", 5, /* key_color */ intArrayOf(R.string.fxl_light_color))
+        m.put("aurea.color.area_deep_light", 6, /* fill */ intArrayOf(R.string.fxdl_fill))
+        m.put("aurea.color.area_deep_light", 7, /* fill_color */ intArrayOf(R.string.fxdl_fill_color))
+        m.put("aurea.color.area_deep_light", 8, /* exposure */ intArrayOf(R.string.fxl_exposure))
+        m.put("aurea.color.area_deep_light", 9, /* contrast */ intArrayOf(R.string.fx_contraste))
+        m.put("aurea.color.area_deep_light", 10, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.color.area_deep_light", 11, /* use_depth */ intArrayOf(R.string.fxdl_use_depth))
+        m.put("aurea.color.area_deep_light", 12, /* output */ intArrayOf(R.string.deep_light_output, R.string.deep_light_legacy, R.string.deep_light_tab_relight, R.string.fxo_alpha_2, R.string.fxo_depth, R.string.deep_light_pass_normal, R.string.deep_light_pass_base_color, R.string.fx_rugosidade, R.string.fxl_specular, R.string.deep_light_pass_metallic, R.string.deep_light_output_maps))
+        m.put("aurea.color.area_deep_light", 13, /* roughness */ intArrayOf(R.string.deep_light_pass_roughness))
+        m.put("aurea.color.area_deep_light", 14, /* specular */ intArrayOf(R.string.deep_light_pass_specular))
+        m.put("aurea.color.area_deep_light", 15, /* metallic */ intArrayOf(R.string.deep_light_pass_metallic))
+        m.put("aurea.color.area_deep_light", 16, /* light_type */ intArrayOf(R.string.deep_light_light_type, R.string.fxo_directional, R.string.fxo_point))
+        m.put("aurea.color.area_deep_light", 17, /* light_distance */ intArrayOf(R.string.deep_light_light_distance))
+        m.put("aurea.color.area_deep_light", 18, /* delight */ intArrayOf(R.string.deep_light_delight))
+        m.put("aurea.color.area_deep_light", 19, /* vfx_base_color */ intArrayOf(R.string.deep_light_base_color_map))
+        m.put("aurea.color.area_deep_light", 20, /* vfx_normals */ intArrayOf(R.string.deep_light_normal_map))
+        m.put("aurea.color.area_deep_light", 21, /* vfx_roughness */ intArrayOf(R.string.deep_light_roughness_map))
+        m.put("aurea.color.area_deep_light", 22, /* vfx_specular */ intArrayOf(R.string.deep_light_specular_map))
+        m.put("aurea.color.area_deep_light", 23, /* vfx_depth */ intArrayOf(R.string.deep_light_depth_map))
+        m.put("aurea.color.area_deep_light", 24, /* vfx_alpha */ intArrayOf(R.string.deep_light_alpha_map))
+        m.put("aurea.color.area_deep_light", 25, /* vfx_metallic */ intArrayOf(R.string.deep_light_metallic_map))
+        m.put("aurea.color.area_deep_light", 26, /* vfx_invert_depth */ intArrayOf(R.string.deep_light_invert_depth))
+        m.put("aurea.color.area_deep_light", 28, /* rim_intensity */ intArrayOf(R.string.fxl_rim_intensity))
+        m.put("aurea.color.area_deep_light", 29, /* rim_azimuth */ intArrayOf(R.string.fxl_rim_direction))
+        m.put("aurea.color.area_deep_light", 30, /* rim_elevation */ intArrayOf(R.string.fxl_rim_elevation))
+        m.put("aurea.color.area_deep_light", 31, /* rim_softness */ intArrayOf(R.string.fxl_rim_softness))
+        m.put("aurea.color.area_deep_light", 32, /* rim_color */ intArrayOf(R.string.fxl_rim_color_2))
+        m.put("aurea.color.area_deep_light", 33, /* side_intensity */ intArrayOf(R.string.fxl_side_light_intensity))
+        m.put("aurea.color.area_deep_light", 34, /* side_azimuth */ intArrayOf(R.string.fxl_side_light_direction))
+        m.put("aurea.color.area_deep_light", 35, /* side_elevation */ intArrayOf(R.string.fxl_side_light_elevation))
+        m.put("aurea.color.area_deep_light", 36, /* side_softness */ intArrayOf(R.string.fxl_side_light_softness))
+        m.put("aurea.color.area_deep_light", 37, /* side_color */ intArrayOf(R.string.fxl_side_light_color))
         m.put("aurea.key.rotobrush", 0, /* threshold */ intArrayOf(R.string.fxl_threshold))
         m.put("aurea.key.rotobrush", 1, /* feather */ intArrayOf(R.string.fx_suavidade_borda))
         m.put("aurea.key.rotobrush", 2, /* expand */ intArrayOf(R.string.fxl_mask_adjustment))
@@ -1914,6 +1986,8 @@ internal object EffectI18nTable {
         m.put("aurea.key.rotobrush", 9, /* decontaminate */ intArrayOf(R.string.fxl_roto_decontaminate))
         m.put("aurea.key.rotobrush", 10, /* view */ intArrayOf(R.string.fxl_view, R.string.fxo_roto_final, R.string.fxo_matte, R.string.fxl_overlap))
         m.put("aurea.key.rotobrush", 12, /* edge_radius */ intArrayOf(R.string.fxl_edge_radius))
+        m.put("aurea.key.rotobrush", 13, /* matte_motion_blur */ intArrayOf(R.string.fxl_mask_motion_blur))
+        m.put("aurea.key.rotobrush", 14, /* temporal_tracking */ intArrayOf(R.string.fxl_tracking_with_memory))
         m.put("aurea.distort.lens_distortion_match", 0, /* k1 */ intArrayOf(R.string.fxl_radial_distortion_k1))
         m.put("aurea.distort.lens_distortion_match", 1, /* k2 */ intArrayOf(R.string.fxl_radial_distortion_k2))
         m.put("aurea.distort.lens_distortion_match", 2, /* center_x */ intArrayOf(R.string.fxl_center_x))
@@ -1941,6 +2015,9 @@ internal object EffectI18nTable {
         m.put("aurea.layout.grid_builder", 18, /* range */ intArrayOf(R.string.fxl_proximity_radius))
         m.put("aurea.layout.grid_builder", 19, /* strength */ intArrayOf(R.string.fxl_proximity_strength))
         m.put("aurea.layout.grid_builder", 20, /* proximity_scale */ intArrayOf(R.string.fxl_nearby_scale))
+    }
+
+    private fun part16(m: HashMap<Long, IntArray>) {
         m.put("aurea.layout.grid_builder", 21, /* proximity_rotation */ intArrayOf(R.string.fxl_nearby_rotation))
         m.put("aurea.layout.grid_builder", 22, /* attract */ intArrayOf(R.string.fxl_attract_repel))
         m.put("aurea.layout.grid_builder", 23, /* proximity_opacity */ intArrayOf(R.string.fxl_nearby_opacity))
@@ -2014,9 +2091,6 @@ internal object EffectI18nTable {
         m.put("aurea.generate.audio_waveform", 10, /* inside_color */ intArrayOf(R.string.afx_p_inside_color))
         m.put("aurea.generate.audio_waveform", 11, /* outside_color */ intArrayOf(R.string.afx_p_outside_color))
         m.put("aurea.generate.audio_waveform", 12, /* channel */ intArrayOf(R.string.afx_p_waveform_options, R.string.fxo_mono, R.string.fxo_left, R.string.fxo_right))
-    }
-
-    private fun part16(m: HashMap<Long, IntArray>) {
         m.put("aurea.generate.audio_waveform", 13, /* display */ intArrayOf(R.string.afx_p_display_options, R.string.fxo_digital, R.string.fxo_analog_lines, R.string.fxo_analog_dots))
         m.put("aurea.generate.audio_waveform", 14, /* composite */ intArrayOf(R.string.fx_compor_original))
         m.put("aurea.generate.spectrum_analyzer", 0, /* audio_layer */ intArrayOf(R.string.afx_p_audio_layer))
@@ -2064,6 +2138,9 @@ internal object EffectI18nTable {
         m.put("aurea.generate.particular", 2, /* position_x */ intArrayOf(R.string.fx_posicao_x))
         m.put("aurea.generate.particular", 3, /* position_y */ intArrayOf(R.string.fx_posicao_y))
         m.put("aurea.generate.particular", 4, /* position_z */ intArrayOf(R.string.fxl_position_z))
+    }
+
+    private fun part17(m: HashMap<Long, IntArray>) {
         m.put("aurea.generate.particular", 5, /* emitter_size_x */ intArrayOf(R.string.fxl_emitter_size_x))
         m.put("aurea.generate.particular", 6, /* emitter_size_y */ intArrayOf(R.string.fxl_emitter_size_y))
         m.put("aurea.generate.particular", 7, /* emitter_size_z */ intArrayOf(R.string.fxl_emitter_size_z))
@@ -2107,10 +2184,21 @@ internal object EffectI18nTable {
         m.put("aurea.generate.particular", 45, /* plexus_surface */ intArrayOf(R.string.fxl_network_surface))
         m.put("aurea.generate.particular", 46, /* plexus_surface_opacity */ intArrayOf(R.string.fxl_surface_opacity))
         m.put("aurea.generate.particular", 47, /* plexus_surface_points */ intArrayOf(R.string.fxl_surface_points))
-        m.put("aurea.generate.particular", 48, /* shape */ intArrayOf(R.string.fxl_particle_shape, R.string.fxo_disc, R.string.fxo_star, R.string.fxo_heart, R.string.fxo_leaf, R.string.fxo_petal, R.string.fxo_butterfly, R.string.fxo_confetti, R.string.fxo_tracery_brightness, R.string.fxo_snowflake))
+        m.put("aurea.generate.particular", 48, /* shape */ intArrayOf(R.string.particular_shape, R.string.fxo_sphere, R.string.fxo_star, R.string.fxo_heart, R.string.fxo_leaf, R.string.fxo_petal, R.string.fxo_butterfly, R.string.fxo_confetti, R.string.fxo_tracery_brightness, R.string.fxo_snowflake, R.string.fxo_line, R.string.fxo_shaded_sphere, R.string.fxo_soft_sphere, R.string.fxo_dark_soft_sphere, R.string.fxo_bubble, R.string.fxo_moving_polygon, R.string.fxo_moving_square, R.string.fxo_triangle, R.string.fxo_quadrilateral, R.string.fxo_textured_triangle, R.string.fxo_textured_quadrilateral, R.string.fxo_tetrahedron, R.string.fxo_cube, R.string.fxo_convex_lens, R.string.fxo_concave_lens, R.string.fxo_soft_lens, R.string.fxo_dark_soft_lens, R.string.fxo_bubble_lens, R.string.fxo_textured_square, R.string.fxo_textured_disk, R.string.fxo_soft_textured_disk, R.string.fxo_glowing_sphere, R.string.fxo_glowing_star, R.string.fxo_cloud, R.string.fxo_glowing_trail, R.string.fxo_sprite))
         m.put("aurea.generate.particular", 49, /* spin */ intArrayOf(R.string.fxo_spin))
         m.put("aurea.generate.particular", 50, /* flutter */ intArrayOf(R.string.fxl_wing_flap_and_sway))
         m.put("aurea.generate.particular", 51, /* twinkle */ intArrayOf(R.string.fxl_twinkle))
+        m.put("aurea.generate.particular", 52, /* behavior */ intArrayOf(R.string.particle_emission, R.string.fxo_continuous, R.string.fxo_shape_3d_grid, R.string.fxo_burst, R.string.fxo_trajectory))
+        m.put("aurea.generate.particular", 53, /* path_layer */ intArrayOf(R.string.particle_path_layer))
+        m.put("aurea.generate.particular", 54, /* sprite_layer */ intArrayOf(R.string.particle_sprite_layer))
+        m.put("aurea.generate.particular", 55, /* form_x */ intArrayOf(R.string.particle_form_x))
+        m.put("aurea.generate.particular", 56, /* form_y */ intArrayOf(R.string.particle_form_y))
+        m.put("aurea.generate.particular", 57, /* form_z */ intArrayOf(R.string.particle_form_z))
+        m.put("aurea.generate.particular", 58, /* form_disperse */ intArrayOf(R.string.particle_disperse))
+        m.put("aurea.generate.particular", 59, /* size_over_life */ intArrayOf(R.string.particle_size_curve))
+        m.put("aurea.generate.particular", 60, /* opacity_over_life */ intArrayOf(R.string.particle_opacity_curve))
+        m.put("aurea.generate.particular", 61, /* use_life_gradient */ intArrayOf(R.string.particle_use_life_gradient))
+        m.put("aurea.generate.particular", 62, /* life_gradient */ intArrayOf(R.string.particle_life_gradient))
         m.put("aurea.shape3d.layout", 0, /* rotation_x */ intArrayOf(R.string.fxl_part_rotation_x))
         m.put("aurea.shape3d.layout", 1, /* rotation_y */ intArrayOf(R.string.fxl_part_rotation_y))
         m.put("aurea.shape3d.layout", 2, /* rotation_z */ intArrayOf(R.string.fxl_part_rotation_z))
@@ -2137,9 +2225,6 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.crt_emulator", 3, /* mask_type */ intArrayOf(R.string.fx3_mascara, R.string.fxo_none, R.string.fx3o_grade_abertura, R.string.fx3o_mascara_sombra, R.string.fx3o_fenda))
         m.put("aurea.stylize.crt_emulator", 4, /* mask_intensity */ intArrayOf(R.string.fx3_mascara_intensidade))
         m.put("aurea.stylize.crt_emulator", 5, /* mask_size */ intArrayOf(R.string.fx3_mascara_tamanho))
-    }
-
-    private fun part17(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.crt_emulator", 6, /* vignette */ intArrayOf(R.string.fx_vinheta))
         m.put("aurea.stylize.crt_emulator", 7, /* convergence */ intArrayOf(R.string.fx3_convergencia))
         m.put("aurea.stylize.crt_emulator", 8, /* bloom */ intArrayOf(R.string.fx3_brilho_bloom))
@@ -2176,6 +2261,9 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.datamosh", 2, /* hold_frames */ intArrayOf(R.string.fx_datamosh_hold_frames))
         m.put("aurea.glitch.datamosh", 3, /* drag */ intArrayOf(R.string.fx_datamosh_drag))
         m.put("aurea.glitch.datamosh", 4, /* corruption */ intArrayOf(R.string.fx_datamosh_corruption))
+    }
+
+    private fun part18(m: HashMap<Long, IntArray>) {
         m.put("aurea.glitch.datamosh", 5, /* color_bleed */ intArrayOf(R.string.fx_datamosh_color_bleed))
         m.put("aurea.glitch.datamosh", 6, /* seed */ intArrayOf(R.string.fx_semente))
         m.put("aurea.motion.blink", 0, /* frequency */ intArrayOf(R.string.fxl_frequency))
@@ -2260,9 +2348,6 @@ internal object EffectI18nTable {
         m.put("aurea.repeat.path", 2, /* angle */ intArrayOf(R.string.fxl_rotation_per_copy))
         m.put("aurea.repeat.path", 3, /* scale */ intArrayOf(R.string.fxl_scale_per_copy))
         m.put("aurea.repeat.path", 4, /* end_opacity */ intArrayOf(R.string.fxl_end_opacity))
-    }
-
-    private fun part18(m: HashMap<Long, IntArray>) {
         m.put("aurea.repeat.path", 9, /* orient */ intArrayOf(R.string.fxl_orient_copies))
         m.put("aurea.repeat.path", 10, /* phase */ intArrayOf(R.string.fxl_path_offset))
         m.put("aurea.repeat.scatter", 0, /* count */ intArrayOf(R.string.fxl_count))
@@ -2271,6 +2356,54 @@ internal object EffectI18nTable {
         m.put("aurea.repeat.scatter", 3, /* scale */ intArrayOf(R.string.fxl_scale_per_copy))
         m.put("aurea.repeat.scatter", 4, /* end_opacity */ intArrayOf(R.string.fxl_end_opacity))
         m.put("aurea.repeat.scatter", 8, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.repeat.arrange", 0, /* count */ intArrayOf(R.string.fxl_count))
+        m.put("aurea.repeat.arrange", 1, /* layout */ intArrayOf(R.string.fxl_distribution, R.string.fxo_line, R.string.fx_grade, R.string.fxo_ring, R.string.fx_dispersao))
+        m.put("aurea.repeat.arrange", 2, /* spacing */ intArrayOf(R.string.fxl_spacing))
+        m.put("aurea.repeat.arrange", 3, /* columns */ intArrayOf(R.string.fxl_columns))
+        m.put("aurea.repeat.arrange", 4, /* radius */ intArrayOf(R.string.fxl_radius))
+        m.put("aurea.repeat.arrange", 5, /* end_layout */ intArrayOf(R.string.fxl_target_distribution, R.string.fxo_line, R.string.fx_grade, R.string.fxo_ring, R.string.fx_dispersao))
+        m.put("aurea.repeat.arrange", 6, /* morph */ intArrayOf(R.string.fxl_distribution_transition))
+        m.put("aurea.repeat.arrange", 7, /* rotation */ intArrayOf(R.string.fxl_rotation_per_copy))
+        m.put("aurea.repeat.arrange", 8, /* end_scale */ intArrayOf(R.string.fxl_last_copy_scale))
+        m.put("aurea.repeat.arrange", 9, /* scatter */ intArrayOf(R.string.fxl_position_variation))
+        m.put("aurea.repeat.arrange", 10, /* random_rotation */ intArrayOf(R.string.fxl_rotation_variation_2))
+        m.put("aurea.repeat.arrange", 11, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.repeat.arrange", 12, /* focus */ intArrayOf(R.string.fxl_center_of_influence))
+        m.put("aurea.repeat.arrange", 13, /* focus_radius */ intArrayOf(R.string.fx_diffusion_reach))
+        m.put("aurea.repeat.arrange", 14, /* focus_scale */ intArrayOf(R.string.fxl_scale_near_center))
+        m.put("aurea.repeat.arrange", 15, /* progress */ intArrayOf(R.string.fxl_reveal))
+        m.put("aurea.repeat.arrange", 16, /* stagger */ intArrayOf(R.string.fxl_interval_between_copies))
+        m.put("aurea.repeat.arrange", 17, /* color_start */ intArrayOf(R.string.fxl_start_color))
+        m.put("aurea.repeat.arrange", 18, /* color_end */ intArrayOf(R.string.fxl_end_color_2))
+        m.put("aurea.repeat.arrange", 19, /* color_mix */ intArrayOf(R.string.fxl_color_amount))
+        m.put("aurea.repeat.arrange", 20, /* use_data */ intArrayOf(R.string.fxl_use_per_copy_curve))
+        m.put("aurea.repeat.arrange", 21, /* scale_data */ intArrayOf(R.string.fxl_scale_data))
+        m.put("aurea.3d.replicator", 0, /* count */ intArrayOf(R.string.fxl_count))
+        m.put("aurea.3d.replicator", 1, /* layout */ intArrayOf(R.string.fxl_distribution, R.string.fxo_line, R.string.fx_grade, R.string.fxo_ring, R.string.fx_dispersao))
+        m.put("aurea.3d.replicator", 2, /* spacing */ intArrayOf(R.string.fxl_spacing))
+        m.put("aurea.3d.replicator", 3, /* columns */ intArrayOf(R.string.fxl_columns))
+        m.put("aurea.3d.replicator", 4, /* radius */ intArrayOf(R.string.fxl_radius))
+        m.put("aurea.3d.replicator", 5, /* end_layout */ intArrayOf(R.string.fxl_target_distribution, R.string.fxo_line, R.string.fx_grade, R.string.fxo_ring, R.string.fx_dispersao))
+    }
+
+    private fun part19(m: HashMap<Long, IntArray>) {
+        m.put("aurea.3d.replicator", 6, /* morph */ intArrayOf(R.string.fxl_distribution_transition))
+        m.put("aurea.3d.replicator", 7, /* rotation */ intArrayOf(R.string.fxl_rotation_per_copy))
+        m.put("aurea.3d.replicator", 8, /* end_scale */ intArrayOf(R.string.fxl_last_copy_scale))
+        m.put("aurea.3d.replicator", 9, /* scatter */ intArrayOf(R.string.fxl_position_variation))
+        m.put("aurea.3d.replicator", 10, /* random_rotation */ intArrayOf(R.string.fxl_rotation_variation_2))
+        m.put("aurea.3d.replicator", 11, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.3d.replicator", 12, /* focus */ intArrayOf(R.string.fxl_center_of_influence))
+        m.put("aurea.3d.replicator", 13, /* focus_radius */ intArrayOf(R.string.fx_diffusion_reach))
+        m.put("aurea.3d.replicator", 14, /* focus_scale */ intArrayOf(R.string.fxl_scale_near_center))
+        m.put("aurea.3d.replicator", 15, /* progress */ intArrayOf(R.string.fxl_reveal))
+        m.put("aurea.3d.replicator", 16, /* stagger */ intArrayOf(R.string.fxl_interval_between_copies))
+        m.put("aurea.3d.replicator", 17, /* color_start */ intArrayOf(R.string.fxl_start_color))
+        m.put("aurea.3d.replicator", 18, /* color_end */ intArrayOf(R.string.fxl_end_color_2))
+        m.put("aurea.3d.replicator", 19, /* color_mix */ intArrayOf(R.string.fxl_color_amount))
+        m.put("aurea.3d.replicator", 20, /* use_data */ intArrayOf(R.string.fxl_use_per_copy_curve))
+        m.put("aurea.3d.replicator", 21, /* scale_data */ intArrayOf(R.string.fxl_scale_data))
+        m.put("aurea.3d.toon", 0, /* bands */ intArrayOf(R.string.toon_bands))
         m.put("aurea.key.chroma_basic", 0, /* color */ intArrayOf(R.string.fxl_key_color))
         m.put("aurea.key.chroma_basic", 1, /* threshold */ intArrayOf(R.string.fxl_tolerance))
         m.put("aurea.key.chroma_basic", 2, /* feather */ intArrayOf(R.string.fxl_softness))
@@ -2374,6 +2507,9 @@ internal object EffectI18nTable {
         m.put("aurea.distort.puppet", 2, /* rigidity */ intArrayOf(R.string.fxl_rigidity))
         m.put("aurea.move.path", 0, /* path_layer */ intArrayOf(R.string.fxl_path_layer_2))
         m.put("aurea.move.path", 1, /* progress */ intArrayOf(R.string.fx_progresso))
+    }
+
+    private fun part20(m: HashMap<Long, IntArray>) {
         m.put("aurea.move.path", 2, /* duration */ intArrayOf(R.string.fxl_duration))
         m.put("aurea.move.path", 3, /* automatic */ intArrayOf(R.string.fxl_automatic_movement))
         m.put("aurea.move.path", 4, /* orient */ intArrayOf(R.string.fxl_orient_along_path))
@@ -2383,9 +2519,6 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_flux", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
         m.put("aurea.transition.wipe_flux", 3, /* frequency */ intArrayOf(R.string.fxl_frequency))
         m.put("aurea.transition.wipe_flux", 4, /* frequency_rel_x */ intArrayOf(R.string.fxl_relative_x_frequency))
-    }
-
-    private fun part19(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_flux", 5, /* seed */ intArrayOf(R.string.fxl_seed))
         m.put("aurea.transition.wipe_flux", 6, /* octaves */ intArrayOf(R.string.fx_oitavas))
         m.put("aurea.transition.wipe_flux", 7, /* shift */ intArrayOf(R.string.fxl_offset))
@@ -2497,6 +2630,9 @@ internal object EffectI18nTable {
         m.put("aurea.distort.refraction_rgb", 17, /* crop_bottom */ intArrayOf(R.string.fxl_crop_bottom))
         m.put("aurea.distort.refraction_rgb", 18, /* warp_red */ intArrayOf(R.string.fxl_red_refraction))
         m.put("aurea.distort.refraction_rgb", 19, /* warp_green */ intArrayOf(R.string.fxl_green_refraction))
+    }
+
+    private fun part21(m: HashMap<Long, IntArray>) {
         m.put("aurea.distort.refraction_rgb", 20, /* warp_blue */ intArrayOf(R.string.fxl_blue_refraction))
         m.put("aurea.stylize.pixel_encoder", 0, /* scale */ intArrayOf(R.string.fxl_cell_size_xy))
         m.put("aurea.stylize.pixel_encoder", 1, /* lock_scale */ intArrayOf(R.string.fxl_link_xy_size))
@@ -2506,9 +2642,6 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.pixel_encoder", 5, /* foreground */ intArrayOf(R.string.fxl_pixel_color))
         m.put("aurea.stylize.pixel_encoder", 6, /* background */ intArrayOf(R.string.fxl_background_color))
         m.put("aurea.stylize.pixel_encoder", 7, /* original_colors */ intArrayOf(R.string.fxl_original_colors))
-    }
-
-    private fun part20(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.pixel_encoder", 8, /* transparent_background */ intArrayOf(R.string.fxl_transparent_background))
         m.put("aurea.stylize.pixel_encoder", 9, /* chaos */ intArrayOf(R.string.fxl_chaos_strength))
         m.put("aurea.stylize.pixel_encoder", 10, /* seed */ intArrayOf(R.string.fxl_seed))
@@ -2620,6 +2753,9 @@ internal object EffectI18nTable {
         m.put("aurea.light.outline_rays", 10, /* outer_bias */ intArrayOf(R.string.fxl_tip_brightness))
         m.put("aurea.light.outline_rays", 11, /* shimmer */ intArrayOf(R.string.fxl_flicker))
         m.put("aurea.light.outline_rays", 12, /* shimmer_frequency */ intArrayOf(R.string.fxl_flicker_frequency))
+    }
+
+    private fun part22(m: HashMap<Long, IntArray>) {
         m.put("aurea.light.outline_rays", 13, /* view */ intArrayOf(R.string.fxl_show, R.string.fxo_result, R.string.fxo_outlines, R.string.fxl_rays))
         m.put("aurea.light.outline_rays", 14, /* length_red */ intArrayOf(R.string.fxl_red_length))
         m.put("aurea.light.outline_rays", 15, /* length_green */ intArrayOf(R.string.fxl_green_length))
@@ -2629,9 +2765,6 @@ internal object EffectI18nTable {
         m.put("aurea.light.prismatic_glints", 2, /* tint */ intArrayOf(R.string.fxl_light_color))
         m.put("aurea.light.prismatic_glints", 3, /* source_opacity */ intArrayOf(R.string.fxl_source_opacity))
         m.put("aurea.light.prismatic_glints", 4, /* background_gain */ intArrayOf(R.string.fxl_background_brightness))
-    }
-
-    private fun part21(m: HashMap<Long, IntArray>) {
         m.put("aurea.light.prismatic_glints", 5, /* affect_alpha */ intArrayOf(R.string.fxl_alpha_spread))
         m.put("aurea.light.prismatic_glints", 6, /* under_source */ intArrayOf(R.string.fxl_light_under_source))
         m.put("aurea.light.prismatic_glints", 7, /* threshold */ intArrayOf(R.string.fx_limiar))
@@ -2743,6 +2876,9 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.video_glitch", 16, /* block_offset */ intArrayOf(R.string.fxl_offset_blocks))
         m.put("aurea.glitch.video_glitch", 17, /* block_seed */ intArrayOf(R.string.fxl_seed_blocks))
         m.put("aurea.glitch.video_glitch", 18, /* shift_enable */ intArrayOf(R.string.fxl_enable_shift))
+    }
+
+    private fun part23(m: HashMap<Long, IntArray>) {
         m.put("aurea.glitch.video_glitch", 19, /* shift_intensity */ intArrayOf(R.string.fxl_strength_shift))
         m.put("aurea.glitch.video_glitch", 20, /* shift_interval */ intArrayOf(R.string.fxl_interval_shift))
         m.put("aurea.glitch.video_glitch", 21, /* shift_minimum */ intArrayOf(R.string.fxl_minimum_shift))
@@ -2752,9 +2888,6 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.video_glitch", 25, /* shift_seed */ intArrayOf(R.string.fxl_seed_shift))
         m.put("aurea.glitch.video_glitch", 26, /* shake_enable */ intArrayOf(R.string.fxl_enable_shake))
         m.put("aurea.glitch.video_glitch", 27, /* shake_intensity */ intArrayOf(R.string.fxl_strength_shake))
-    }
-
-    private fun part22(m: HashMap<Long, IntArray>) {
         m.put("aurea.glitch.video_glitch", 28, /* shake_interval */ intArrayOf(R.string.fxl_interval_shake))
         m.put("aurea.glitch.video_glitch", 29, /* shake_minimum */ intArrayOf(R.string.fxl_minimum_shake))
         m.put("aurea.glitch.video_glitch", 30, /* shake_peak */ intArrayOf(R.string.fxl_peak_shake))
@@ -2837,6 +2970,7 @@ internal object EffectI18nTable {
         m.put("aurea.3d.part_texture", 6, /* rotation */ intArrayOf(R.string.fxl_rotate))
         m.put("aurea.3d.part_texture", 7, /* scroll_x */ intArrayOf(R.string.fxl_scroll_x))
         m.put("aurea.3d.part_texture", 8, /* scroll_y */ intArrayOf(R.string.fxl_scroll_y))
+        m.put("aurea.3d.spacing", 0, /* spacing */ intArrayOf(R.string.fxl_spacing))
         m.put("aurea.3d.shatter", 0, /* progress */ intArrayOf(R.string.fxl_explosion))
         m.put("aurea.3d.shatter", 1, /* shape */ intArrayOf(R.string.fxl_pieces, R.string.fxo_squares, R.string.fxl_triangles, R.string.fxo_glass))
         m.put("aurea.3d.shatter", 2, /* pieces */ intArrayOf(R.string.fxl_number_of_pieces))
@@ -2865,6 +2999,9 @@ internal object EffectI18nTable {
         m.put("aurea.3d.stroke", 10, /* rotation_y */ intArrayOf(R.string.fxl_rotation_y))
         m.put("aurea.3d.stroke", 11, /* rotation_z */ intArrayOf(R.string.fxl_rotation_z))
         m.put("aurea.3d.stroke", 12, /* size */ intArrayOf(R.string.fx_tamanho))
+    }
+
+    private fun part24(m: HashMap<Long, IntArray>) {
         m.put("aurea.3d.stroke", 13, /* center */ intArrayOf(R.string.fxl_center))
         m.put("aurea.3d.stroke", 14, /* perspective */ intArrayOf(R.string.fxl_perspective))
         m.put("aurea.3d.stroke", 15, /* copies */ intArrayOf(R.string.fxl_repeats))
@@ -2875,9 +3012,6 @@ internal object EffectI18nTable {
         m.put("aurea.3d.stroke", 20, /* composite */ intArrayOf(R.string.fxl_show, R.string.fxo_over_the_layer, R.string.fxo_stroke_only, R.string.fxo_behind_the_layer))
         m.put("aurea.3d.stroke", 21, /* opacity */ intArrayOf(R.string.fxl_opacity))
         m.put("aurea.3d.explode", 0, /* progress */ intArrayOf(R.string.fx_progresso))
-    }
-
-    private fun part23(m: HashMap<Long, IntArray>) {
         m.put("aurea.3d.explode", 1, /* timing */ intArrayOf(R.string.fxl_time, R.string.fxo_by_progress, R.string.fxo_auto))
         m.put("aurea.3d.explode", 2, /* start */ intArrayOf(R.string.fxl_start_at))
         m.put("aurea.3d.explode", 3, /* duration */ intArrayOf(R.string.fxl_duration))
@@ -2988,6 +3122,9 @@ internal object EffectI18nTable {
         m.put("aurea.distort.slant", 0, /* slant */ intArrayOf(R.string.fxl_skew))
         m.put("aurea.distort.slant", 1, /* height */ intArrayOf(R.string.fx_altura))
         m.put("aurea.distort.slant", 2, /* floor */ intArrayOf(R.string.fxl_floor))
+    }
+
+    private fun part25(m: HashMap<Long, IntArray>) {
         m.put("aurea.distort.slant", 3, /* set_color */ intArrayOf(R.string.fxl_set_color))
         m.put("aurea.distort.slant", 4, /* color */ intArrayOf(R.string.fxl_color))
         m.put("aurea.stylize.tiler", 0, /* scale */ intArrayOf(R.string.fxl_scale))
@@ -2998,9 +3135,6 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.hex_tile", 2, /* radius */ intArrayOf(R.string.fxl_radius))
         m.put("aurea.stylize.hex_tile", 3, /* rotation */ intArrayOf(R.string.fx_rotacao))
         m.put("aurea.stylize.hex_tile", 4, /* mirror_edges */ intArrayOf(R.string.fx_mt_espelhar_bordas))
-    }
-
-    private fun part24(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.hex_tile", 5, /* blend */ intArrayOf(R.string.fx_mistura_original))
         m.put("aurea.blur.vector_blur", 0, /* type */ intArrayOf(R.string.fx_tipo, R.string.fxo_natural, R.string.fxo_constant_length, R.string.fxo_perpendicular))
         m.put("aurea.blur.vector_blur", 1, /* amount */ intArrayOf(R.string.fxl_amount))
@@ -3111,6 +3245,9 @@ internal object EffectI18nTable {
         m.put("aurea.transition.block_load", 1, /* scanlines */ intArrayOf(R.string.fxl_scanlines))
         m.put("aurea.transition.block_load", 2, /* end_cleared */ intArrayOf(R.string.fxl_end_cleared))
         m.put("aurea.transition.block_load", 3, /* bilinear */ intArrayOf(R.string.fxl_bilinear))
+    }
+
+    private fun part26(m: HashMap<Long, IntArray>) {
         m.put("aurea.light.saber", 0, /* glow_enabled */ intArrayOf(R.string.fxl_enable_glow))
         m.put("aurea.light.saber", 1, /* glow_color */ intArrayOf(R.string.fxl_scan_color))
         m.put("aurea.light.saber", 2, /* glow_intensity */ intArrayOf(R.string.fxl_glow_intensity))
@@ -3121,9 +3258,6 @@ internal object EffectI18nTable {
         m.put("aurea.light.saber", 7, /* core_start */ intArrayOf(R.string.fxl_core_start))
         m.put("aurea.light.saber", 8, /* core_end */ intArrayOf(R.string.fxl_core_end))
         m.put("aurea.light.saber", 9, /* core_layer */ intArrayOf(R.string.fxl_core_layer))
-    }
-
-    private fun part25(m: HashMap<Long, IntArray>) {
         m.put("aurea.light.saber", 10, /* use_alpha */ intArrayOf(R.string.fxl_use_layer_alpha))
         m.put("aurea.light.saber", 11, /* start_offset */ intArrayOf(R.string.fxl_start_offset))
         m.put("aurea.light.saber", 12, /* end_offset */ intArrayOf(R.string.fxl_end_offset))
@@ -3161,6 +3295,14 @@ internal object EffectI18nTable {
         m.put("aurea.transition.luma_dissolve", 11, /* center */ intArrayOf(R.string.fxl_gradient_center))
         m.put("aurea.transition.luma_dissolve", 12, /* pattern_rotation */ intArrayOf(R.string.fxl_pattern_rotation))
         m.put("aurea.transition.luma_dissolve", 13, /* pattern_detail */ intArrayOf(R.string.fxl_pattern_detail))
+        m.put("aurea.transition.ink_bloom", 0, /* progress */ intArrayOf(R.string.ink_expansion))
+        m.put("aurea.transition.ink_bloom", 1, /* mode */ intArrayOf(R.string.fxl_mode, R.string.fxo_smudge, R.string.fxo_reveal_layer, R.string.fxo_erase_layer))
+        m.put("aurea.transition.ink_bloom", 2, /* center */ intArrayOf(R.string.fxl_center))
+        m.put("aurea.transition.ink_bloom", 3, /* drops */ intArrayOf(R.string.ink_drops))
+        m.put("aurea.transition.ink_bloom", 4, /* fibers */ intArrayOf(R.string.ink_fibers))
+        m.put("aurea.transition.ink_bloom", 5, /* softness */ intArrayOf(R.string.fxl_softness))
+        m.put("aurea.transition.ink_bloom", 6, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.transition.ink_bloom", 7, /* ink */ intArrayOf(R.string.ink_color))
         m.put("aurea.draw.drawing_progress", 0, /* progress */ intArrayOf(R.string.fx_progresso))
         m.put("aurea.draw.drawing_progress", 1, /* order */ intArrayOf(R.string.fxl_draw_order, R.string.fxo_sequential, R.string.fxo_simultaneous))
         m.put("aurea.draw.drawing_progress", 2, /* reverse */ intArrayOf(R.string.drawprog_reverse))
@@ -3168,18 +3310,18 @@ internal object EffectI18nTable {
         m.put("aurea.draw.drawing_progress", 4, /* angle */ intArrayOf(R.string.fx_angulo))
         m.put("aurea.draw.drawing_progress", 5, /* start */ intArrayOf(R.string.fxl_start))
         m.put("aurea.generate.aurora", 0, /* warp */ intArrayOf(R.string.fxs_distortion))
-        m.put("aurea.generate.aurora", 1, /* amount */ intArrayOf(R.string.fx027_amount))
-        m.put("aurea.generate.aurora", 2, /* scale */ intArrayOf(R.string.fxl_scale))
-        m.put("aurea.generate.aurora", 3, /* length */ intArrayOf(R.string.fxl_length))
-        m.put("aurea.generate.aurora", 4, /* exposure */ intArrayOf(R.string.fxl_exposure))
+        m.put("aurea.generate.aurora", 1, /* amount */ intArrayOf(R.string.grade_temperature))
+        m.put("aurea.generate.aurora", 2, /* scale */ intArrayOf(R.string.grade_tint))
+        m.put("aurea.generate.aurora", 3, /* length */ intArrayOf(R.string.grade_exposure))
+        m.put("aurea.generate.aurora", 4, /* exposure */ intArrayOf(R.string.grade_contrast))
         m.put("aurea.generate.aurora", 5, /* detail */ intArrayOf(R.string.fxl_detail))
         m.put("aurea.generate.aurora", 6, /* curvature */ intArrayOf(R.string.fx3_curvatura))
         m.put("aurea.generate.aurora", 7, /* sky_glow */ intArrayOf(R.string.fx027_sky_glow))
         m.put("aurea.generate.aurora", 8, /* color */ intArrayOf(R.string.fxl_color))
         m.put("aurea.generate.aurora", 9, /* secondary_color */ intArrayOf(R.string.fx027_secondary_color))
         m.put("aurea.generate.aurora", 10, /* sky_color */ intArrayOf(R.string.fx027_sky_color))
-        m.put("aurea.generate.aurora", 11, /* time_offset */ intArrayOf(R.string.fx027_time_offset))
-        m.put("aurea.generate.aurora", 12, /* speed */ intArrayOf(R.string.fxl_speed))
+        m.put("aurea.generate.aurora", 11, /* time_offset */ intArrayOf(R.string.grade_saturation))
+        m.put("aurea.generate.aurora", 12, /* speed */ intArrayOf(R.string.grade_vibrance))
         m.put("aurea.generate.aurora", 13, /* horizon */ intArrayOf(R.string.fx027_horizon))
         m.put("aurea.generate.aurora", 14, /* reflection */ intArrayOf(R.string.fx027_reflection))
         m.put("aurea.generate.aurora", 15, /* ripple */ intArrayOf(R.string.fx027_ripple))
@@ -3195,7 +3337,7 @@ internal object EffectI18nTable {
         m.put("aurea.generate.reflective_floor", 1, /* reflection */ intArrayOf(R.string.fxl_reflection))
         m.put("aurea.generate.reflective_floor", 2, /* falloff */ intArrayOf(R.string.fxl_reflection_distance))
         m.put("aurea.generate.reflective_floor", 3, /* blur */ intArrayOf(R.string.fxl_blur))
-        m.put("aurea.generate.reflective_floor", 4, /* distortion */ intArrayOf(R.string.fxs_distortion))
+        m.put("aurea.generate.reflective_floor", 4, /* distortion */ intArrayOf(R.string.fxl_mosh_distortion))
         m.put("aurea.generate.reflective_floor", 5, /* floor */ intArrayOf(R.string.fxl_floor, R.string.fxo_smooth_2, R.string.fxl_tiling, R.string.fxo_worn_tiles))
         m.put("aurea.generate.reflective_floor", 6, /* color */ intArrayOf(R.string.fxl_floor_color))
         m.put("aurea.generate.reflective_floor", 7, /* tile */ intArrayOf(R.string.fxl_tile_size))
@@ -3210,22 +3352,25 @@ internal object EffectI18nTable {
         m.put("aurea.time.random_edits", 0, /* edit_length */ intArrayOf(R.string.fx027_edit_length))
         m.put("aurea.time.random_edits", 1, /* seed */ intArrayOf(R.string.fxl_seed))
         m.put("aurea.color.grade", 0, /* log_profile */ intArrayOf(R.string.fxl_camera_profile, R.string.fxo_none_rec_709, R.string.fxo_s_log3_sony, R.string.fxo_logc3_arri, R.string.fxo_v_log_panasonic, R.string.fxo_apple_log, R.string.fxo_cineon))
-        m.put("aurea.color.grade", 1, /* temperature */ intArrayOf(R.string.grade_temperature))
-        m.put("aurea.color.grade", 2, /* tint */ intArrayOf(R.string.grade_tint))
-        m.put("aurea.color.grade", 3, /* exposure */ intArrayOf(R.string.grade_exposure))
-        m.put("aurea.color.grade", 4, /* contrast */ intArrayOf(R.string.grade_contrast))
+        m.put("aurea.color.grade", 1, /* temperature */ intArrayOf(R.string.fxl_temperature))
+        m.put("aurea.color.grade", 2, /* tint */ intArrayOf(R.string.fxl_tint_2))
+        m.put("aurea.color.grade", 3, /* exposure */ intArrayOf(R.string.fxl_exposure))
+        m.put("aurea.color.grade", 4, /* contrast */ intArrayOf(R.string.fxl_roto_contrast))
         m.put("aurea.color.grade", 5, /* pivot */ intArrayOf(R.string.fxl_contrast_pivot))
         m.put("aurea.color.grade", 6, /* highlights */ intArrayOf(R.string.fxl_highlights))
         m.put("aurea.color.grade", 7, /* shadows */ intArrayOf(R.string.fx_sombras))
         m.put("aurea.color.grade", 8, /* whites */ intArrayOf(R.string.fxl_whites))
         m.put("aurea.color.grade", 9, /* blacks */ intArrayOf(R.string.fxl_blacks))
         m.put("aurea.color.grade", 10, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
-        m.put("aurea.color.grade", 11, /* saturation */ intArrayOf(R.string.grade_saturation))
-        m.put("aurea.color.grade", 12, /* vibrance */ intArrayOf(R.string.grade_vibrance))
+        m.put("aurea.color.grade", 11, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.color.grade", 12, /* vibrance */ intArrayOf(R.string.fxl_vibrance))
         m.put("aurea.color.grade", 13, /* lift */ intArrayOf(R.string.fxl_lift_shadows))
         m.put("aurea.color.grade", 14, /* lift_luma */ intArrayOf(R.string.fxl_lift_luminance))
         m.put("aurea.color.grade", 15, /* gamma */ intArrayOf(R.string.fxl_gamma_midtones))
         m.put("aurea.color.grade", 16, /* gamma_luma */ intArrayOf(R.string.fxl_gamma_luminance))
+    }
+
+    private fun part27(m: HashMap<Long, IntArray>) {
         m.put("aurea.color.grade", 17, /* gain */ intArrayOf(R.string.fxl_gain_highlights))
         m.put("aurea.color.grade", 18, /* gain_luma */ intArrayOf(R.string.fxl_gain_luminance))
         m.put("aurea.color.grade", 19, /* offset */ intArrayOf(R.string.fxl_offset_global))
@@ -3244,9 +3389,6 @@ internal object EffectI18nTable {
         m.put("aurea.color.grade", 32, /* green_hue */ intArrayOf(R.string.fxl_green_hue))
         m.put("aurea.color.grade", 33, /* green_sat */ intArrayOf(R.string.fxl_green_saturation))
         m.put("aurea.color.grade", 34, /* green_lum */ intArrayOf(R.string.fxl_green_luminance))
-    }
-
-    private fun part26(m: HashMap<Long, IntArray>) {
         m.put("aurea.color.grade", 35, /* aqua_hue */ intArrayOf(R.string.fxl_cyan_hue))
         m.put("aurea.color.grade", 36, /* aqua_sat */ intArrayOf(R.string.fxl_cyan_saturation))
         m.put("aurea.color.grade", 37, /* aqua_lum */ intArrayOf(R.string.fxl_cyan_luminance))
@@ -3284,7 +3426,7 @@ internal object EffectI18nTable {
         m.put("aurea.color.grade", 69, /* grain_size */ intArrayOf(R.string.fx_tamanho_grao))
         m.put("aurea.color.grade", 70, /* lut */ intArrayOf(R.string.fxl_creative_lut_cube))
         m.put("aurea.color.grade", 71, /* lut_intensity */ intArrayOf(R.string.fxl_lut_intensity))
-        m.put("aurea.color.grade", 76, /* mix */ intArrayOf(R.string.grade_intensity))
+        m.put("aurea.color.grade", 76, /* mix */ intArrayOf(R.string.fxl_amount))
         m.put("aurea.color.grade", 79, /* window_type */ intArrayOf(R.string.fxl_window, R.string.fxo_none, R.string.fxo_rectangle, R.string.fxo_ellipse))
         m.put("aurea.color.grade", 80, /* window_center */ intArrayOf(R.string.fxl_window_center))
         m.put("aurea.color.grade", 81, /* window_size */ intArrayOf(R.string.fxl_window_size))
@@ -3292,6 +3434,169 @@ internal object EffectI18nTable {
         m.put("aurea.color.grade", 83, /* window_softness */ intArrayOf(R.string.fxl_window_softness))
         m.put("aurea.color.grade", 84, /* window_invert */ intArrayOf(R.string.fxl_invert_window))
         m.put("aurea.color.grade", 85, /* window_show */ intArrayOf(R.string.fxl_show_window))
+        m.put("aurea.color.studio_grade", 0, /* log_profile */ intArrayOf(R.string.fxl_camera_profile, R.string.fxo_none_rec_709, R.string.fxo_s_log3_sony, R.string.fxo_logc3_arri, R.string.fxo_v_log_panasonic, R.string.fxo_apple_log, R.string.fxo_cineon))
+        m.put("aurea.color.studio_grade", 1, /* temperature */ intArrayOf(R.string.fxl_temperature))
+        m.put("aurea.color.studio_grade", 2, /* tint */ intArrayOf(R.string.fxl_tint_2))
+        m.put("aurea.color.studio_grade", 3, /* exposure */ intArrayOf(R.string.fxl_exposure))
+        m.put("aurea.color.studio_grade", 4, /* contrast */ intArrayOf(R.string.fxl_roto_contrast))
+        m.put("aurea.color.studio_grade", 5, /* pivot */ intArrayOf(R.string.fxl_contrast_pivot))
+        m.put("aurea.color.studio_grade", 6, /* highlights */ intArrayOf(R.string.fxl_highlights))
+        m.put("aurea.color.studio_grade", 7, /* shadows */ intArrayOf(R.string.fx_sombras))
+        m.put("aurea.color.studio_grade", 8, /* whites */ intArrayOf(R.string.fxl_whites))
+        m.put("aurea.color.studio_grade", 9, /* blacks */ intArrayOf(R.string.fxl_blacks))
+        m.put("aurea.color.studio_grade", 10, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.color.studio_grade", 11, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.color.studio_grade", 12, /* vibrance */ intArrayOf(R.string.fxl_vibrance))
+        m.put("aurea.color.studio_grade", 13, /* lift */ intArrayOf(R.string.fxl_lift_shadows))
+        m.put("aurea.color.studio_grade", 14, /* lift_luma */ intArrayOf(R.string.fxl_lift_luminance))
+        m.put("aurea.color.studio_grade", 15, /* gamma */ intArrayOf(R.string.fxl_gamma_midtones))
+        m.put("aurea.color.studio_grade", 16, /* gamma_luma */ intArrayOf(R.string.fxl_gamma_luminance))
+        m.put("aurea.color.studio_grade", 17, /* gain */ intArrayOf(R.string.fxl_gain_highlights))
+        m.put("aurea.color.studio_grade", 18, /* gain_luma */ intArrayOf(R.string.fxl_gain_luminance))
+        m.put("aurea.color.studio_grade", 19, /* offset */ intArrayOf(R.string.fxl_offset_global))
+        m.put("aurea.color.studio_grade", 20, /* offset_luma */ intArrayOf(R.string.fxl_offset_luminance))
+        m.put("aurea.color.studio_grade", 21, /* curves */ intArrayOf(R.string.fxl_rgb_curves))
+        m.put("aurea.color.studio_grade", 22, /* hue_curves */ intArrayOf(R.string.fxl_hue_curves))
+        m.put("aurea.color.studio_grade", 23, /* red_hue */ intArrayOf(R.string.fxl_red_hue))
+        m.put("aurea.color.studio_grade", 24, /* red_sat */ intArrayOf(R.string.fxl_red_saturation))
+        m.put("aurea.color.studio_grade", 25, /* red_lum */ intArrayOf(R.string.fxl_red_luminance))
+        m.put("aurea.color.studio_grade", 26, /* orange_hue */ intArrayOf(R.string.fxl_orange_hue))
+        m.put("aurea.color.studio_grade", 27, /* orange_sat */ intArrayOf(R.string.fxl_orange_saturation))
+        m.put("aurea.color.studio_grade", 28, /* orange_lum */ intArrayOf(R.string.fxl_orange_luminance))
+        m.put("aurea.color.studio_grade", 29, /* yellow_hue */ intArrayOf(R.string.fxl_yellow_hue))
+        m.put("aurea.color.studio_grade", 30, /* yellow_sat */ intArrayOf(R.string.fxl_yellow_saturation))
+        m.put("aurea.color.studio_grade", 31, /* yellow_lum */ intArrayOf(R.string.fxl_yellow_luminance))
+        m.put("aurea.color.studio_grade", 32, /* green_hue */ intArrayOf(R.string.fxl_green_hue))
+        m.put("aurea.color.studio_grade", 33, /* green_sat */ intArrayOf(R.string.fxl_green_saturation))
+        m.put("aurea.color.studio_grade", 34, /* green_lum */ intArrayOf(R.string.fxl_green_luminance))
+        m.put("aurea.color.studio_grade", 35, /* aqua_hue */ intArrayOf(R.string.fxl_cyan_hue))
+        m.put("aurea.color.studio_grade", 36, /* aqua_sat */ intArrayOf(R.string.fxl_cyan_saturation))
+        m.put("aurea.color.studio_grade", 37, /* aqua_lum */ intArrayOf(R.string.fxl_cyan_luminance))
+        m.put("aurea.color.studio_grade", 38, /* blue_hue */ intArrayOf(R.string.fxl_blue_hue))
+        m.put("aurea.color.studio_grade", 39, /* blue_sat */ intArrayOf(R.string.fxl_blue_saturation))
+        m.put("aurea.color.studio_grade", 40, /* blue_lum */ intArrayOf(R.string.fxl_blue_luminance))
+        m.put("aurea.color.studio_grade", 41, /* purple_hue */ intArrayOf(R.string.fxl_purple_hue))
+        m.put("aurea.color.studio_grade", 42, /* purple_sat */ intArrayOf(R.string.fxl_purple_saturation))
+        m.put("aurea.color.studio_grade", 43, /* purple_lum */ intArrayOf(R.string.fxl_purple_luminance))
+        m.put("aurea.color.studio_grade", 44, /* magenta_hue */ intArrayOf(R.string.fxl_magenta_hue))
+        m.put("aurea.color.studio_grade", 45, /* magenta_sat */ intArrayOf(R.string.fxl_magenta_saturation))
+        m.put("aurea.color.studio_grade", 46, /* magenta_lum */ intArrayOf(R.string.fxl_magenta_luminance))
+        m.put("aurea.color.studio_grade", 47, /* qualifier */ intArrayOf(R.string.fxl_secondary_correction))
+        m.put("aurea.color.studio_grade", 48, /* q_hue */ intArrayOf(R.string.fxl_selected_hue))
+        m.put("aurea.color.studio_grade", 49, /* q_hue_width */ intArrayOf(R.string.fxl_hue_width))
+        m.put("aurea.color.studio_grade", 50, /* q_sat_low */ intArrayOf(R.string.fxl_minimum_saturation))
+        m.put("aurea.color.studio_grade", 51, /* q_sat_high */ intArrayOf(R.string.fxl_maximum_saturation))
+        m.put("aurea.color.studio_grade", 52, /* q_luma_low */ intArrayOf(R.string.fxl_minimum_luminance))
+        m.put("aurea.color.studio_grade", 53, /* q_luma_high */ intArrayOf(R.string.fxl_maximum_luminance))
+        m.put("aurea.color.studio_grade", 54, /* q_softness */ intArrayOf(R.string.fxl_selection_softness))
+        m.put("aurea.color.studio_grade", 55, /* q_invert */ intArrayOf(R.string.fxl_invert_selection))
+        m.put("aurea.color.studio_grade", 56, /* q_show_mask */ intArrayOf(R.string.fxl_show_selection))
+    }
+
+    private fun part28(m: HashMap<Long, IntArray>) {
+        m.put("aurea.color.studio_grade", 57, /* q_hue_shift */ intArrayOf(R.string.fxl_hue_shift))
+        m.put("aurea.color.studio_grade", 58, /* q_saturation */ intArrayOf(R.string.fxl_selection_saturation))
+        m.put("aurea.color.studio_grade", 59, /* q_exposure */ intArrayOf(R.string.fxl_selection_exposure))
+        m.put("aurea.color.studio_grade", 60, /* fade */ intArrayOf(R.string.fxl_fade_2))
+        m.put("aurea.color.studio_grade", 61, /* shadow_tint */ intArrayOf(R.string.fxl_shadow_tint))
+        m.put("aurea.color.studio_grade", 62, /* highlight_tint */ intArrayOf(R.string.fxl_highlight_tint))
+        m.put("aurea.color.studio_grade", 63, /* tint_balance */ intArrayOf(R.string.fxl_tint_balance))
+        m.put("aurea.color.studio_grade", 64, /* sharpen */ intArrayOf(R.string.fxl_sharpen))
+        m.put("aurea.color.studio_grade", 65, /* vignette */ intArrayOf(R.string.fx_vinheta))
+        m.put("aurea.color.studio_grade", 66, /* vignette_mid */ intArrayOf(R.string.fxl_vignette_start))
+        m.put("aurea.color.studio_grade", 67, /* vignette_feather */ intArrayOf(R.string.fxl_vignette_feather))
+        m.put("aurea.color.studio_grade", 68, /* grain */ intArrayOf(R.string.fx_name_grain))
+        m.put("aurea.color.studio_grade", 69, /* grain_size */ intArrayOf(R.string.fx_tamanho_grao))
+        m.put("aurea.color.studio_grade", 70, /* lut */ intArrayOf(R.string.fxl_creative_lut_cube))
+        m.put("aurea.color.studio_grade", 71, /* lut_intensity */ intArrayOf(R.string.fxl_lut_intensity))
+        m.put("aurea.color.studio_grade", 76, /* mix */ intArrayOf(R.string.fxl_amount))
+        m.put("aurea.color.studio_grade", 79, /* window_type */ intArrayOf(R.string.fxl_window, R.string.fxo_none, R.string.fxo_rectangle, R.string.fxo_ellipse))
+        m.put("aurea.color.studio_grade", 80, /* window_center */ intArrayOf(R.string.fxl_window_center))
+        m.put("aurea.color.studio_grade", 81, /* window_size */ intArrayOf(R.string.fxl_window_size))
+        m.put("aurea.color.studio_grade", 82, /* window_rotation */ intArrayOf(R.string.fxl_window_rotation))
+        m.put("aurea.color.studio_grade", 83, /* window_softness */ intArrayOf(R.string.fxl_window_softness))
+        m.put("aurea.color.studio_grade", 84, /* window_invert */ intArrayOf(R.string.fxl_invert_window))
+        m.put("aurea.color.studio_grade", 85, /* window_show */ intArrayOf(R.string.fxl_show_window))
+        m.put("aurea.color.studio_look", 0, /* log_profile */ intArrayOf(R.string.fxl_camera_profile, R.string.fxo_none_rec_709, R.string.fxo_s_log3_sony, R.string.fxo_logc3_arri, R.string.fxo_v_log_panasonic, R.string.fxo_apple_log, R.string.fxo_cineon))
+        m.put("aurea.color.studio_look", 1, /* temperature */ intArrayOf(R.string.fxl_temperature))
+        m.put("aurea.color.studio_look", 2, /* tint */ intArrayOf(R.string.fxl_tint_2))
+        m.put("aurea.color.studio_look", 3, /* exposure */ intArrayOf(R.string.fxl_exposure))
+        m.put("aurea.color.studio_look", 4, /* contrast */ intArrayOf(R.string.fxl_roto_contrast))
+        m.put("aurea.color.studio_look", 5, /* pivot */ intArrayOf(R.string.fxl_contrast_pivot))
+        m.put("aurea.color.studio_look", 6, /* highlights */ intArrayOf(R.string.fxl_highlights))
+        m.put("aurea.color.studio_look", 7, /* shadows */ intArrayOf(R.string.fx_sombras))
+        m.put("aurea.color.studio_look", 8, /* whites */ intArrayOf(R.string.fxl_whites))
+        m.put("aurea.color.studio_look", 9, /* blacks */ intArrayOf(R.string.fxl_blacks))
+        m.put("aurea.color.studio_look", 10, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.color.studio_look", 11, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.color.studio_look", 12, /* vibrance */ intArrayOf(R.string.fxl_vibrance))
+        m.put("aurea.color.studio_look", 13, /* lift */ intArrayOf(R.string.fxl_lift_shadows))
+        m.put("aurea.color.studio_look", 14, /* lift_luma */ intArrayOf(R.string.fxl_lift_luminance))
+        m.put("aurea.color.studio_look", 15, /* gamma */ intArrayOf(R.string.fxl_gamma_midtones))
+        m.put("aurea.color.studio_look", 16, /* gamma_luma */ intArrayOf(R.string.fxl_gamma_luminance))
+        m.put("aurea.color.studio_look", 17, /* gain */ intArrayOf(R.string.fxl_gain_highlights))
+        m.put("aurea.color.studio_look", 18, /* gain_luma */ intArrayOf(R.string.fxl_gain_luminance))
+        m.put("aurea.color.studio_look", 19, /* offset */ intArrayOf(R.string.fxl_offset_global))
+        m.put("aurea.color.studio_look", 20, /* offset_luma */ intArrayOf(R.string.fxl_offset_luminance))
+        m.put("aurea.color.studio_look", 21, /* curves */ intArrayOf(R.string.fxl_rgb_curves))
+        m.put("aurea.color.studio_look", 22, /* hue_curves */ intArrayOf(R.string.fxl_hue_curves))
+        m.put("aurea.color.studio_look", 23, /* red_hue */ intArrayOf(R.string.fxl_red_hue))
+        m.put("aurea.color.studio_look", 24, /* red_sat */ intArrayOf(R.string.fxl_red_saturation))
+        m.put("aurea.color.studio_look", 25, /* red_lum */ intArrayOf(R.string.fxl_red_luminance))
+        m.put("aurea.color.studio_look", 26, /* orange_hue */ intArrayOf(R.string.fxl_orange_hue))
+        m.put("aurea.color.studio_look", 27, /* orange_sat */ intArrayOf(R.string.fxl_orange_saturation))
+        m.put("aurea.color.studio_look", 28, /* orange_lum */ intArrayOf(R.string.fxl_orange_luminance))
+        m.put("aurea.color.studio_look", 29, /* yellow_hue */ intArrayOf(R.string.fxl_yellow_hue))
+        m.put("aurea.color.studio_look", 30, /* yellow_sat */ intArrayOf(R.string.fxl_yellow_saturation))
+        m.put("aurea.color.studio_look", 31, /* yellow_lum */ intArrayOf(R.string.fxl_yellow_luminance))
+        m.put("aurea.color.studio_look", 32, /* green_hue */ intArrayOf(R.string.fxl_green_hue))
+        m.put("aurea.color.studio_look", 33, /* green_sat */ intArrayOf(R.string.fxl_green_saturation))
+        m.put("aurea.color.studio_look", 34, /* green_lum */ intArrayOf(R.string.fxl_green_luminance))
+        m.put("aurea.color.studio_look", 35, /* aqua_hue */ intArrayOf(R.string.fxl_cyan_hue))
+        m.put("aurea.color.studio_look", 36, /* aqua_sat */ intArrayOf(R.string.fxl_cyan_saturation))
+        m.put("aurea.color.studio_look", 37, /* aqua_lum */ intArrayOf(R.string.fxl_cyan_luminance))
+        m.put("aurea.color.studio_look", 38, /* blue_hue */ intArrayOf(R.string.fxl_blue_hue))
+        m.put("aurea.color.studio_look", 39, /* blue_sat */ intArrayOf(R.string.fxl_blue_saturation))
+        m.put("aurea.color.studio_look", 40, /* blue_lum */ intArrayOf(R.string.fxl_blue_luminance))
+        m.put("aurea.color.studio_look", 41, /* purple_hue */ intArrayOf(R.string.fxl_purple_hue))
+        m.put("aurea.color.studio_look", 42, /* purple_sat */ intArrayOf(R.string.fxl_purple_saturation))
+        m.put("aurea.color.studio_look", 43, /* purple_lum */ intArrayOf(R.string.fxl_purple_luminance))
+        m.put("aurea.color.studio_look", 44, /* magenta_hue */ intArrayOf(R.string.fxl_magenta_hue))
+        m.put("aurea.color.studio_look", 45, /* magenta_sat */ intArrayOf(R.string.fxl_magenta_saturation))
+        m.put("aurea.color.studio_look", 46, /* magenta_lum */ intArrayOf(R.string.fxl_magenta_luminance))
+        m.put("aurea.color.studio_look", 47, /* qualifier */ intArrayOf(R.string.fxl_secondary_correction))
+        m.put("aurea.color.studio_look", 48, /* q_hue */ intArrayOf(R.string.fxl_selected_hue))
+        m.put("aurea.color.studio_look", 49, /* q_hue_width */ intArrayOf(R.string.fxl_hue_width))
+        m.put("aurea.color.studio_look", 50, /* q_sat_low */ intArrayOf(R.string.fxl_minimum_saturation))
+        m.put("aurea.color.studio_look", 51, /* q_sat_high */ intArrayOf(R.string.fxl_maximum_saturation))
+        m.put("aurea.color.studio_look", 52, /* q_luma_low */ intArrayOf(R.string.fxl_minimum_luminance))
+        m.put("aurea.color.studio_look", 53, /* q_luma_high */ intArrayOf(R.string.fxl_maximum_luminance))
+        m.put("aurea.color.studio_look", 54, /* q_softness */ intArrayOf(R.string.fxl_selection_softness))
+        m.put("aurea.color.studio_look", 55, /* q_invert */ intArrayOf(R.string.fxl_invert_selection))
+        m.put("aurea.color.studio_look", 56, /* q_show_mask */ intArrayOf(R.string.fxl_show_selection))
+        m.put("aurea.color.studio_look", 57, /* q_hue_shift */ intArrayOf(R.string.fxl_hue_shift))
+        m.put("aurea.color.studio_look", 58, /* q_saturation */ intArrayOf(R.string.fxl_selection_saturation))
+        m.put("aurea.color.studio_look", 59, /* q_exposure */ intArrayOf(R.string.fxl_selection_exposure))
+        m.put("aurea.color.studio_look", 60, /* fade */ intArrayOf(R.string.fxl_fade_2))
+        m.put("aurea.color.studio_look", 61, /* shadow_tint */ intArrayOf(R.string.fxl_shadow_tint))
+        m.put("aurea.color.studio_look", 62, /* highlight_tint */ intArrayOf(R.string.fxl_highlight_tint))
+        m.put("aurea.color.studio_look", 63, /* tint_balance */ intArrayOf(R.string.fxl_tint_balance))
+        m.put("aurea.color.studio_look", 64, /* sharpen */ intArrayOf(R.string.fxl_sharpen))
+        m.put("aurea.color.studio_look", 65, /* vignette */ intArrayOf(R.string.fx_vinheta))
+        m.put("aurea.color.studio_look", 66, /* vignette_mid */ intArrayOf(R.string.fxl_vignette_start))
+        m.put("aurea.color.studio_look", 67, /* vignette_feather */ intArrayOf(R.string.fxl_vignette_feather))
+        m.put("aurea.color.studio_look", 68, /* grain */ intArrayOf(R.string.fx_name_grain))
+        m.put("aurea.color.studio_look", 69, /* grain_size */ intArrayOf(R.string.fx_tamanho_grao))
+        m.put("aurea.color.studio_look", 70, /* lut */ intArrayOf(R.string.fxl_creative_lut_cube))
+        m.put("aurea.color.studio_look", 71, /* lut_intensity */ intArrayOf(R.string.fxl_lut_intensity))
+        m.put("aurea.color.studio_look", 76, /* mix */ intArrayOf(R.string.fxl_amount))
+        m.put("aurea.color.studio_look", 79, /* window_type */ intArrayOf(R.string.fxl_window, R.string.fxo_none, R.string.fxo_rectangle, R.string.fxo_ellipse))
+        m.put("aurea.color.studio_look", 80, /* window_center */ intArrayOf(R.string.fxl_window_center))
+        m.put("aurea.color.studio_look", 81, /* window_size */ intArrayOf(R.string.fxl_window_size))
+        m.put("aurea.color.studio_look", 82, /* window_rotation */ intArrayOf(R.string.fxl_window_rotation))
+        m.put("aurea.color.studio_look", 83, /* window_softness */ intArrayOf(R.string.fxl_window_softness))
+        m.put("aurea.color.studio_look", 84, /* window_invert */ intArrayOf(R.string.fxl_invert_window))
+        m.put("aurea.color.studio_look", 85, /* window_show */ intArrayOf(R.string.fxl_show_window))
         m.put("aurea.generate.constellation", 0, /* source */ intArrayOf(R.string.fx030c_source, R.string.fxo_cloud, R.string.fxo_sphere, R.string.fx_grade, R.string.fxo_ring, R.string.fxo_plane, R.string.fxo_layer_path))
         m.put("aurea.generate.constellation", 1, /* count */ intArrayOf(R.string.fx030c_count))
         m.put("aurea.generate.constellation", 2, /* seed */ intArrayOf(R.string.fxl_seed))
@@ -3309,6 +3614,9 @@ internal object EffectI18nTable {
         m.put("aurea.generate.constellation", 14, /* position_z */ intArrayOf(R.string.fx030c_position_z))
         m.put("aurea.generate.constellation", 15, /* scale */ intArrayOf(R.string.fx030c_scale))
         m.put("aurea.generate.constellation", 16, /* rotation_x */ intArrayOf(R.string.fx030c_rotation_x))
+    }
+
+    private fun part29(m: HashMap<Long, IntArray>) {
         m.put("aurea.generate.constellation", 17, /* rotation_y */ intArrayOf(R.string.fx030c_rotation_y))
         m.put("aurea.generate.constellation", 18, /* rotation_z */ intArrayOf(R.string.fx030c_rotation_z))
         m.put("aurea.generate.constellation", 19, /* spin_x */ intArrayOf(R.string.fx030c_spin_x))
@@ -3367,9 +3675,6 @@ internal object EffectI18nTable {
         m.put("aurea.enhance.video", 7, /* add_noise */ intArrayOf(R.string.fxl_add_noise))
         m.put("aurea.enhance.video", 8, /* grain_size */ intArrayOf(R.string.fx_tamanho_grao))
         m.put("aurea.enhance.video", 9, /* recover_original_detail */ intArrayOf(R.string.fxl_recover_original_detail))
-    }
-
-    private fun part27(m: HashMap<Long, IntArray>) {
         m.put("aurea.enhance.video", 10, /* temporal_frames */ intArrayOf(R.string.fxl_neighbouring_frames))
         m.put("aurea.enhance.video", 11, /* quality */ intArrayOf(R.string.fxl_quality, R.string.fxo_fast, R.string.fxo_normal, R.string.fxo_high))
         m.put("aurea.enhance.video", 12, /* mix */ intArrayOf(R.string.fxl_mix))
@@ -3378,7 +3683,7 @@ internal object EffectI18nTable {
         m.put("aurea.hyper.upscale", 0, /* scale */ intArrayOf(R.string.fxl_scale, R.string.fxo_2, R.string.fxo_4))
         m.put("aurea.hyper.upscale", 1, /* mode */ intArrayOf(R.string.fxl_content, R.string.fxo_general, R.string.fxo_anime))
         m.put("aurea.hyper.upscale", 2, /* sharpness */ intArrayOf(R.string.fxl_sea_sharpness))
-        m.put("aurea.hyper.upscale", 3, /* path */ intArrayOf(R.string.fxo_path, R.string.fxo_turbo_preview, R.string.fxo_lite, R.string.fxo_max))
+        m.put("aurea.hyper.enchance", 0, /* amount */ intArrayOf(R.string.fxl_amount))
         m.put("aurea.hyper.clean", 0, /* denoise */ intArrayOf(R.string.fxl_reduce_noise))
         m.put("aurea.hyper.clean", 1, /* deblock */ intArrayOf(R.string.fxl_remove_compression_blocks))
         m.put("aurea.hyper.clean", 2, /* deinterlace */ intArrayOf(R.string.fxl_deinterlace, R.string.fxo_off, R.string.fxo_auto, R.string.fxo_always))
@@ -3432,6 +3737,9 @@ internal object EffectI18nTable {
         m.put("aurea.transition.dust", 0, /* completion */ intArrayOf(R.string.fx_conclusao))
         m.put("aurea.transition.dust", 1, /* direction */ intArrayOf(R.string.fxl_wind_direction))
         m.put("aurea.transition.dust", 2, /* particle_size */ intArrayOf(R.string.fx_tamanho_grao))
+    }
+
+    private fun part30(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.dust", 3, /* randomness */ intArrayOf(R.string.fxl_randomness))
         m.put("aurea.transition.dust", 4, /* spread */ intArrayOf(R.string.fxl_spread))
         m.put("aurea.transition.dust", 5, /* speed */ intArrayOf(R.string.fxl_wind_strength))
@@ -3490,9 +3798,6 @@ internal object EffectI18nTable {
         m.put("aurea.distort.hollow_box", 11, /* perspective */ intArrayOf(R.string.fxl_perspective))
         m.put("aurea.distort.hollow_box", 12, /* front */ intArrayOf(R.string.fxo_front, R.string.fxo_normal, R.string.fxo_hidden, R.string.fxo_circular_hole, R.string.fxo_circular_cut, R.string.fxo_square_hole, R.string.fxo_square_cut))
         m.put("aurea.distort.hollow_box", 13, /* back */ intArrayOf(R.string.fxl_back, R.string.fxo_normal, R.string.fxo_hidden, R.string.fxo_circular_hole, R.string.fxo_circular_cut, R.string.fxo_square_hole, R.string.fxo_square_cut))
-    }
-
-    private fun part28(m: HashMap<Long, IntArray>) {
         m.put("aurea.distort.hollow_box", 14, /* left */ intArrayOf(R.string.fxl_left, R.string.fxo_normal, R.string.fxo_hidden, R.string.fxo_circular_hole, R.string.fxo_circular_cut, R.string.fxo_square_hole, R.string.fxo_square_cut))
         m.put("aurea.distort.hollow_box", 15, /* right */ intArrayOf(R.string.fxl_right, R.string.fxo_normal, R.string.fxo_hidden, R.string.fxo_circular_hole, R.string.fxo_circular_cut, R.string.fxo_square_hole, R.string.fxo_square_cut))
         m.put("aurea.distort.hollow_box", 16, /* top */ intArrayOf(R.string.fx_topo, R.string.fxo_normal, R.string.fxo_hidden, R.string.fxo_circular_hole, R.string.fxo_circular_cut, R.string.fxo_square_hole, R.string.fxo_square_cut))
@@ -3555,6 +3860,9 @@ internal object EffectI18nTable {
         m.put("aurea.color.black_white", 4, /* blues */ intArrayOf(R.string.fxl_blues))
         m.put("aurea.color.black_white", 5, /* magentas */ intArrayOf(R.string.fxl_magentas))
         m.put("aurea.color.black_white", 6, /* tint */ intArrayOf(R.string.fx_name_tint))
+    }
+
+    private fun part31(m: HashMap<Long, IntArray>) {
         m.put("aurea.color.black_white", 7, /* tint_color */ intArrayOf(R.string.fxl_tint_color))
         m.put("aurea.color.selective_color", 0, /* method */ intArrayOf(R.string.fxl_method, R.string.fxo_relative, R.string.fxo_absolute))
         m.put("aurea.color.selective_color", 1, /* reds_cyan */ intArrayOf(R.string.fxl_reds_cyan))
@@ -3613,9 +3921,6 @@ internal object EffectI18nTable {
         m.put("aurea.key.color_range", 5, /* max_2 */ intArrayOf(R.string.fxl_max_a_u_g))
         m.put("aurea.key.color_range", 6, /* min_3 */ intArrayOf(R.string.fxl_min_b_v_b))
         m.put("aurea.key.color_range", 7, /* max_3 */ intArrayOf(R.string.fxl_max_b_v_b))
-    }
-
-    private fun part29(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.strobe_light", 0, /* color */ intArrayOf(R.string.fxl_strobe_color))
         m.put("aurea.stylize.strobe_light", 1, /* blend */ intArrayOf(R.string.fxl_blend_with_original))
         m.put("aurea.stylize.strobe_light", 2, /* duration */ intArrayOf(R.string.fxl_strobe_duration))
@@ -3678,6 +3983,9 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.radial_shadow", 8, /* resize_layer */ intArrayOf(R.string.fxl_resize_layer))
         m.put("aurea.stylize.inner_shadow", 0, /* color */ intArrayOf(R.string.fxl_color))
         m.put("aurea.stylize.inner_shadow", 1, /* opacity */ intArrayOf(R.string.fxl_opacity))
+    }
+
+    private fun part32(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.inner_shadow", 2, /* angle */ intArrayOf(R.string.fxl_angle))
         m.put("aurea.stylize.inner_shadow", 3, /* distance */ intArrayOf(R.string.fx_distancia))
         m.put("aurea.stylize.inner_shadow", 4, /* choke */ intArrayOf(R.string.fxl_choke_3))
@@ -3736,9 +4044,6 @@ internal object EffectI18nTable {
         m.put("aurea.generate.circle", 3, /* thickness */ intArrayOf(R.string.fx_espessura))
         m.put("aurea.generate.circle", 4, /* feather_outer */ intArrayOf(R.string.fxl_feather_outer_edge))
         m.put("aurea.generate.circle", 5, /* feather_inner */ intArrayOf(R.string.fxl_feather_inner_edge))
-    }
-
-    private fun part30(m: HashMap<Long, IntArray>) {
         m.put("aurea.generate.circle", 6, /* invert */ intArrayOf(R.string.fxl_invert_circle))
         m.put("aurea.generate.circle", 7, /* color */ intArrayOf(R.string.fxl_color))
         m.put("aurea.generate.circle", 8, /* opacity */ intArrayOf(R.string.fxl_opacity))
@@ -3801,6 +4106,9 @@ internal object EffectI18nTable {
         m.put("aurea.generate.snow", 1, /* speed */ intArrayOf(R.string.fxl_speed))
         m.put("aurea.generate.snow", 2, /* amplitude */ intArrayOf(R.string.fx_amplitude))
         m.put("aurea.generate.snow", 3, /* frequency */ intArrayOf(R.string.fxl_frequency))
+    }
+
+    private fun part33(m: HashMap<Long, IntArray>) {
         m.put("aurea.generate.snow", 4, /* flake_size */ intArrayOf(R.string.fxl_flake_size))
         m.put("aurea.generate.snow", 5, /* source_depth */ intArrayOf(R.string.fxl_source_depth))
         m.put("aurea.generate.snow", 6, /* opacity */ intArrayOf(R.string.fxl_opacity))
@@ -3859,9 +4167,6 @@ internal object EffectI18nTable {
         m.put("aurea.distort.vr_converter", 0, /* input_projection */ intArrayOf(R.string.fxl_input_projection, R.string.fxo_equirectangular, R.string.fxo_cube_map_3x2, R.string.fxo_fisheye_180))
         m.put("aurea.distort.vr_converter", 1, /* output_projection */ intArrayOf(R.string.fxl_output_projection, R.string.fxo_equirectangular, R.string.fxo_cube_map_3x2, R.string.fxo_fisheye_180))
         m.put("aurea.distort.vr_converter", 2, /* tilt */ intArrayOf(R.string.fxl_tilt_x))
-    }
-
-    private fun part31(m: HashMap<Long, IntArray>) {
         m.put("aurea.distort.vr_converter", 3, /* pan */ intArrayOf(R.string.fxl_pan_y))
         m.put("aurea.distort.vr_converter", 4, /* roll */ intArrayOf(R.string.fxl_roll_z))
         m.put("aurea.color.compound_arithmetic", 0, /* second_layer */ intArrayOf(R.string.fxl_second_source_layer))
@@ -3924,13 +4229,16 @@ internal object EffectI18nTable {
         m.put("aurea.distort.headbop", 8, /* smoothness */ intArrayOf(R.string.fxl_softness))
         m.put("aurea.distort.headbop", 9, /* variation */ intArrayOf(R.string.fxl_variation))
         m.put("aurea.distort.headbop", 10, /* phase */ intArrayOf(R.string.fxl_phase))
+    }
+
+    private fun part34(m: HashMap<Long, IntArray>) {
         m.put("aurea.distort.headbop", 11, /* subdivision */ intArrayOf(R.string.fxl_subdivision, R.string.fxo_1_2, R.string.fxo_1, R.string.fxo_2_2))
         m.put("aurea.distort.headbop", 12, /* beat_zoom */ intArrayOf(R.string.fxl_zoom_on_the_beat))
         m.put("aurea.distort.headbop", 13, /* beat_source */ intArrayOf(R.string.fxl_beat_source, R.string.fxo_automatic_from_audio, R.string.fxo_manual_bpm, R.string.fxo_tap))
         m.put("aurea.distort.headbop", 14, /* bpm */ intArrayOf(R.string.fxl_bpm))
         m.put("aurea.distort.headbop", 15, /* audio_layer */ intArrayOf(R.string.afx_p_audio_layer))
         m.put("aurea.distort.headbop", 16, /* pose_source */ intArrayOf(R.string.fxl_pose_source, R.string.fxo_beat, R.string.fxo_keyframes))
-        m.put("aurea.distort.headbop", 17, /* output */ intArrayOf(R.string.fxo_out, R.string.fxo_normal, R.string.fxo_person_only_transparent, R.string.fxo_person_only_solid_color))
+        m.put("aurea.distort.headbop", 17, /* output */ intArrayOf(R.string.deep_light_output, R.string.fxo_normal, R.string.fxo_person_only_transparent, R.string.fxo_person_only_solid_color))
         m.put("aurea.distort.headbop", 18, /* solid_color */ intArrayOf(R.string.fxl_color))
         m.put("aurea.distort.headbop", 19, /* motion_blur */ intArrayOf(R.string.fxl_motion_blur_2))
         m.put("aurea.distort.headbop", 20, /* pivot_manual */ intArrayOf(R.string.fxl_manual_pivot))
@@ -3982,9 +4290,6 @@ internal object EffectI18nTable {
         m.put("aurea.transition.shore_wave", 0, /* progress */ intArrayOf(R.string.fx_progresso))
         m.put("aurea.transition.shore_wave", 1, /* transition_dir */ intArrayOf(R.string.fxl_direction, R.string.fxo_reveal_layer, R.string.fxo_remove_layer))
         m.put("aurea.transition.shore_wave", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
-    }
-
-    private fun part32(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.shore_wave", 3, /* direction */ intArrayOf(R.string.fxl_angle))
         m.put("aurea.transition.shore_wave", 4, /* edge_wave */ intArrayOf(R.string.fxl_sea_edge_wave))
         m.put("aurea.transition.shore_wave", 5, /* edge_size */ intArrayOf(R.string.fxl_sea_edge_size))
@@ -4047,6 +4352,9 @@ internal object EffectI18nTable {
         m.put("aurea.motion.twitch_reference", 17, /* blur_holdout */ intArrayOf(R.string.fxl_blur_holdout))
         m.put("aurea.motion.twitch_reference", 18, /* blur_sharpness */ intArrayOf(R.string.fxl_blur_holdout_sharpness))
         m.put("aurea.motion.twitch_reference", 19, /* blur_boost */ intArrayOf(R.string.fxl_blur_boost))
+    }
+
+    private fun part35(m: HashMap<Long, IntArray>) {
         m.put("aurea.motion.twitch_reference", 20, /* blur_opacity */ intArrayOf(R.string.fxl_blur_opacity))
         m.put("aurea.motion.twitch_reference", 21, /* blur_blend */ intArrayOf(R.string.fxl_blur_transfer_mode, R.string.fxo_none_2, R.string.fxo_normal, R.string.fxo_screen, R.string.fxo_add, R.string.fxo_multiply, R.string.fxo_overlay))
         m.put("aurea.motion.twitch_reference", 22, /* blur_aspect */ intArrayOf(R.string.fxl_blur_aspect))
@@ -4105,9 +4413,6 @@ internal object EffectI18nTable {
         m.put("aurea.generate.extrude_reference", 1, /* all_paths */ intArrayOf(R.string.fxl_use_all_paths))
         m.put("aurea.generate.extrude_reference", 2, /* mode */ intArrayOf(R.string.fxl_mode, R.string.fxo_directional, R.string.fxo_vanishing_point, R.string.fxo_3d_camera))
         m.put("aurea.generate.extrude_reference", 3, /* inner */ intArrayOf(R.string.fxl_inner_extrude))
-    }
-
-    private fun part33(m: HashMap<Long, IntArray>) {
         m.put("aurea.generate.extrude_reference", 4, /* direction */ intArrayOf(R.string.fxl_extrusion_direction))
         m.put("aurea.generate.extrude_reference", 5, /* back_length */ intArrayOf(R.string.fxl_extrusion_length_back))
         m.put("aurea.generate.extrude_reference", 6, /* front_length */ intArrayOf(R.string.fxl_extrusion_length_front))
@@ -4170,6 +4475,9 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.glitchify_reference", 3, /* completion */ intArrayOf(R.string.fx_conclusao))
         m.put("aurea.glitch.glitchify_reference", 4, /* softness */ intArrayOf(R.string.fxl_softness))
         m.put("aurea.glitch.glitchify_reference", 5, /* transition_channel */ intArrayOf(R.string.fx_canal, R.string.fx_vermelho_c031, R.string.fx_verde_14e6, R.string.fx_azul_582d, R.string.fxo_alpha_2, R.string.fxo_luminance, R.string.fx045g_opt_lightness, R.string.fx_matiz, R.string.fx_saturacao, R.string.fx_ruido))
+    }
+
+    private fun part36(m: HashMap<Long, IntArray>) {
         m.put("aurea.glitch.glitchify_reference", 6, /* transform_speed */ intArrayOf(R.string.fxl_speed))
         m.put("aurea.glitch.glitchify_reference", 7, /* position */ intArrayOf(R.string.fx_posicao))
         m.put("aurea.glitch.glitchify_reference", 8, /* position_wiggle */ intArrayOf(R.string.fxl_position_wiggle_2))
@@ -4228,9 +4536,6 @@ internal object EffectI18nTable {
         m.put("aurea.glitch.glitchify_reference", 61, /* slice_shift */ intArrayOf(R.string.fxl_max_random_shift))
         m.put("aurea.glitch.glitchify_reference", 62, /* slice_steps */ intArrayOf(R.string.fxl_quantization_steps))
         m.put("aurea.glitch.glitchify_reference", 63, /* grouping */ intArrayOf(R.string.fxl_grouping_factor))
-    }
-
-    private fun part34(m: HashMap<Long, IntArray>) {
         m.put("aurea.glitch.glitchify_reference", 64, /* wiggle_steps */ intArrayOf(R.string.fxl_wiggle_quantization_steps))
         m.put("aurea.transition.card_wipe_reference", 0, /* completion */ intArrayOf(R.string.fxl_transition_completion_2))
         m.put("aurea.transition.card_wipe_reference", 1, /* width */ intArrayOf(R.string.fxl_transition_width))
@@ -4293,6 +4598,9 @@ internal object EffectI18nTable {
         m.put("aurea.3d.card_dance_reference", 10, /* x_position_offset */ intArrayOf(R.string.fxl_x_position_offset))
         m.put("aurea.3d.card_dance_reference", 11, /* y_position_source */ intArrayOf(R.string.fxl_y_position_source, R.string.fxo_none_2, R.string.fxo_intensity_1, R.string.fxo_red_1, R.string.fxo_green_1, R.string.fxo_blue_1, R.string.fxo_alpha_1, R.string.fxo_intensity_h_slope_1, R.string.fxo_intensity_v_slope_1, R.string.fxo_red_h_slope_1, R.string.fxo_red_v_slope_1, R.string.fxo_intensity_2, R.string.fxo_red_2, R.string.fxo_green_2, R.string.fxo_blue_2, R.string.fxo_alpha_2_2, R.string.fxo_intensity_h_slope_2, R.string.fxo_intensity_v_slope_2, R.string.fxo_red_h_slope_2, R.string.fxo_red_v_slope_2))
         m.put("aurea.3d.card_dance_reference", 12, /* y_position_multiplier */ intArrayOf(R.string.fxl_y_position_multiplier))
+    }
+
+    private fun part37(m: HashMap<Long, IntArray>) {
         m.put("aurea.3d.card_dance_reference", 13, /* y_position_offset */ intArrayOf(R.string.fxl_y_position_offset))
         m.put("aurea.3d.card_dance_reference", 14, /* z_position_source */ intArrayOf(R.string.fxl_z_position_source, R.string.fxo_none_2, R.string.fxo_intensity_1, R.string.fxo_red_1, R.string.fxo_green_1, R.string.fxo_blue_1, R.string.fxo_alpha_1, R.string.fxo_intensity_h_slope_1, R.string.fxo_intensity_v_slope_1, R.string.fxo_red_h_slope_1, R.string.fxo_red_v_slope_1, R.string.fxo_intensity_2, R.string.fxo_red_2, R.string.fxo_green_2, R.string.fxo_blue_2, R.string.fxo_alpha_2_2, R.string.fxo_intensity_h_slope_2, R.string.fxo_intensity_v_slope_2, R.string.fxo_red_h_slope_2, R.string.fxo_red_v_slope_2))
         m.put("aurea.3d.card_dance_reference", 15, /* z_position_multiplier */ intArrayOf(R.string.fxl_z_position_multiplier))
@@ -4351,50 +4659,42 @@ internal object EffectI18nTable {
         m.put("aurea.rig.face", 9, /* body_sway */ intArrayOf(R.string.fxl_body))
         m.put("aurea.rig.face", 10, /* breathing */ intArrayOf(R.string.fxl_breathing))
         m.put("aurea.rig.face", 11, /* breathing_speed */ intArrayOf(R.string.fxl_breathing_speed))
-    }
-
-    private fun part35(m: HashMap<Long, IntArray>) {
         m.put("aurea.rig.face", 23, /* hair_physics */ intArrayOf(R.string.fxl_hair_physics))
         m.put("aurea.rig.part", 0, /* role */ intArrayOf(R.string.fxl_part, R.string.fxo_background, R.string.fxo_back_hair, R.string.fxl_body, R.string.fxo_neck, R.string.fxo_face, R.string.fxo_ears, R.string.fxo_left_eye_white, R.string.fxo_right_eye_white, R.string.fxo_left_iris, R.string.fxo_right_iris, R.string.fxo_left_lashes, R.string.fxo_right_lashes, R.string.fxl_left_brow, R.string.fxl_right_brow, R.string.fxo_nose, R.string.fxo_mouth, R.string.fxo_bangs, R.string.fxo_side_locks, R.string.fxo_glasses))
         m.put("aurea.rig.part", 1, /* depth */ intArrayOf(R.string.fxo_depth))
         m.put("aurea.rig.part", 2, /* controller */ intArrayOf(R.string.fxl_rig_control))
-        m.put("aurea.color.area_deep_light", 0, /* mix */ intArrayOf(R.string.fx_mistura))
-        m.put("aurea.color.area_deep_light", 1, /* intensity */ intArrayOf(R.string.fxdl_main))
-        m.put("aurea.color.area_deep_light", 2, /* azimuth */ intArrayOf(R.string.fx_direcao))
-        m.put("aurea.color.area_deep_light", 3, /* elevation */ intArrayOf(R.string.fxl_light_height))
-        m.put("aurea.color.area_deep_light", 4, /* softness */ intArrayOf(R.string.fxdl_diffusion))
-        m.put("aurea.color.area_deep_light", 5, /* key_color */ intArrayOf(R.string.fxl_light_color))
-        m.put("aurea.color.area_deep_light", 6, /* fill */ intArrayOf(R.string.fxdl_fill))
-        m.put("aurea.color.area_deep_light", 7, /* fill_color */ intArrayOf(R.string.fxdl_fill_color))
-        m.put("aurea.color.area_deep_light", 8, /* exposure */ intArrayOf(R.string.fxl_exposure))
-        m.put("aurea.color.area_deep_light", 9, /* contrast */ intArrayOf(R.string.fx_contraste))
-        m.put("aurea.color.area_deep_light", 10, /* saturation */ intArrayOf(R.string.fx_saturacao))
-        m.put("aurea.color.area_deep_light", 11, /* use_depth */ intArrayOf(R.string.fxdl_use_depth))
-        m.put("aurea.color.area_deep_light", 12, /* output */ intArrayOf(R.string.deep_light_output, R.string.deep_light_legacy, R.string.deep_light_tab_relight, R.string.deep_light_pass_alpha, R.string.deep_light_pass_depth, R.string.deep_light_pass_normal, R.string.deep_light_pass_base_color, R.string.deep_light_pass_roughness, R.string.deep_light_pass_specular, R.string.deep_light_pass_metallic, R.string.deep_light_output_maps))
-        m.put("aurea.color.area_deep_light", 13, /* roughness */ intArrayOf(R.string.deep_light_pass_roughness))
-        m.put("aurea.color.area_deep_light", 14, /* specular */ intArrayOf(R.string.deep_light_pass_specular))
-        m.put("aurea.color.area_deep_light", 15, /* metallic */ intArrayOf(R.string.deep_light_pass_metallic))
-        m.put("aurea.color.area_deep_light", 16, /* light_type */ intArrayOf(R.string.deep_light_light_type, R.string.deep_light_light_directional, R.string.deep_light_light_point))
-        m.put("aurea.color.area_deep_light", 17, /* light_distance */ intArrayOf(R.string.deep_light_light_distance))
-        m.put("aurea.color.area_deep_light", 18, /* delight */ intArrayOf(R.string.deep_light_delight))
-        m.put("aurea.color.area_deep_light", 19, /* vfx_base_color */ intArrayOf(R.string.deep_light_base_color_map))
-        m.put("aurea.color.area_deep_light", 20, /* vfx_normals */ intArrayOf(R.string.deep_light_normal_map))
-        m.put("aurea.color.area_deep_light", 21, /* vfx_roughness */ intArrayOf(R.string.deep_light_roughness_map))
-        m.put("aurea.color.area_deep_light", 22, /* vfx_specular */ intArrayOf(R.string.deep_light_specular_map))
-        m.put("aurea.color.area_deep_light", 23, /* vfx_depth */ intArrayOf(R.string.deep_light_depth_map))
-        m.put("aurea.color.area_deep_light", 24, /* vfx_alpha */ intArrayOf(R.string.deep_light_alpha_map))
-        m.put("aurea.color.area_deep_light", 25, /* vfx_metallic */ intArrayOf(R.string.deep_light_metallic_map))
-        m.put("aurea.color.area_deep_light", 26, /* vfx_invert_depth */ intArrayOf(R.string.deep_light_invert_depth))
-        m.put("aurea.color.area_deep_light", 28, /* rim_intensity */ intArrayOf(R.string.fxl_rim_intensity))
-        m.put("aurea.color.area_deep_light", 29, /* rim_azimuth */ intArrayOf(R.string.fxl_rim_direction))
-        m.put("aurea.color.area_deep_light", 30, /* rim_elevation */ intArrayOf(R.string.fxl_rim_elevation))
-        m.put("aurea.color.area_deep_light", 31, /* rim_softness */ intArrayOf(R.string.fxl_rim_softness))
-        m.put("aurea.color.area_deep_light", 32, /* rim_color */ intArrayOf(R.string.fxl_rim_color_2))
-        m.put("aurea.color.area_deep_light", 33, /* side_intensity */ intArrayOf(R.string.fxl_side_light_intensity))
-        m.put("aurea.color.area_deep_light", 34, /* side_azimuth */ intArrayOf(R.string.fxl_side_light_direction))
-        m.put("aurea.color.area_deep_light", 35, /* side_elevation */ intArrayOf(R.string.fxl_side_light_elevation))
-        m.put("aurea.color.area_deep_light", 36, /* side_softness */ intArrayOf(R.string.fxl_side_light_softness))
-        m.put("aurea.color.area_deep_light", 37, /* side_color */ intArrayOf(R.string.fxl_side_light_color))
+        m.put("aurea.glitch.aurea_mosh", 0, /* frames */ intArrayOf(R.string.fxl_mosh_frames))
+        m.put("aurea.glitch.aurea_mosh", 1, /* frame_offset */ intArrayOf(R.string.fxl_frame_offset))
+        m.put("aurea.glitch.aurea_mosh", 2, /* min_velocity */ intArrayOf(R.string.fxl_mosh_min_velocity))
+        m.put("aurea.glitch.aurea_mosh", 3, /* max_velocity */ intArrayOf(R.string.fxl_mosh_max_velocity))
+        m.put("aurea.glitch.aurea_mosh", 4, /* motion_angle */ intArrayOf(R.string.fxl_mosh_motion_angle))
+        m.put("aurea.glitch.aurea_mosh", 5, /* motion_size */ intArrayOf(R.string.fxl_mosh_motion_size))
+        m.put("aurea.glitch.aurea_mosh", 6, /* amount */ intArrayOf(R.string.fxl_amount))
+        m.put("aurea.glitch.aurea_mosh", 7, /* trails */ intArrayOf(R.string.fxl_mosh_trails))
+        m.put("aurea.glitch.aurea_mosh", 8, /* displacement */ intArrayOf(R.string.fxl_mosh_distortion))
+        m.put("aurea.glitch.aurea_mosh", 9, /* chromatic */ intArrayOf(R.string.fxl_mosh_chromatic))
+        m.put("aurea.glitch.aurea_mosh", 10, /* chromatic_offset */ intArrayOf(R.string.fxl_mosh_chromatic_angle))
+        m.put("aurea.glitch.aurea_mosh", 11, /* premultiply */ intArrayOf(R.string.fxl_mosh_visible_area))
+        m.put("aurea.glitch.aurea_mosh", 12, /* velocity_threshold */ intArrayOf(R.string.fxl_mosh_velocity_threshold))
+        m.put("aurea.glitch.aurea_mosh", 13, /* displace_threshold */ intArrayOf(R.string.fxl_mosh_displace_threshold))
+        m.put("aurea.stylize.pixel_galatic", 0, /* trail_frames */ intArrayOf(R.string.fxl_galatic_trail_frames))
+        m.put("aurea.stylize.pixel_galatic", 1, /* trail_fade */ intArrayOf(R.string.fxl_galatic_fade))
+        m.put("aurea.stylize.pixel_galatic", 2, /* buffer_size */ intArrayOf(R.string.fxl_galatic_buffer))
+        m.put("aurea.stylize.pixel_galatic", 3, /* block_size_uniform */ intArrayOf(R.string.fxo_square_blocks))
+        m.put("aurea.stylize.pixel_galatic", 4, /* block_size_x */ intArrayOf(R.string.fxl_block_width))
+        m.put("aurea.stylize.pixel_galatic", 5, /* block_size_y */ intArrayOf(R.string.fxl_galatic_height))
+        m.put("aurea.stylize.pixel_galatic", 6, /* block_drift_x */ intArrayOf(R.string.fxl_galatic_drift_x))
+        m.put("aurea.stylize.pixel_galatic", 7, /* block_drift_y */ intArrayOf(R.string.fxl_galatic_drift_y))
+        m.put("aurea.stylize.pixel_galatic", 8, /* chromatic_offset */ intArrayOf(R.string.fxl_galatic_chromatic))
+        m.put("aurea.stylize.pixel_galatic", 9, /* noise_intensity */ intArrayOf(R.string.fxl_galatic_noise_amount))
+        m.put("aurea.stylize.pixel_galatic", 10, /* noise_length */ intArrayOf(R.string.fxl_galatic_noise_length))
+        m.put("aurea.stylize.pixel_galatic", 11, /* pre_trail_noise */ intArrayOf(R.string.fxl_galatic_pre_noise))
+        m.put("aurea.stylize.pixel_galatic", 12, /* motion_only_noise */ intArrayOf(R.string.fxl_galatic_motion_noise))
+        m.put("aurea.stylize.pixel_galatic", 13, /* blend_with_source */ intArrayOf(R.string.fxl_galatic_static_areas))
+        m.put("aurea.stylize.pixel_galatic", 14, /* motion_threshold */ intArrayOf(R.string.fxl_motion_threshold))
+        m.put("aurea.stylize.pixel_galatic", 15, /* motion_feather */ intArrayOf(R.string.fxl_mask_softness))
+        m.put("aurea.stylize.pixel_galatic", 16, /* mask_preview */ intArrayOf(R.string.fxl_galatic_preview_mask))
+        m.put("aurea.stylize.pixel_galatic", 17, /* mix */ intArrayOf(R.string.fxl_mix))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */
@@ -4417,7 +4717,6 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.enhance.video"), 10), R.string.fxt_frames_on_each_side_used_by_noise_reduct) // temporal_frames
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.utility.copy_background"), 0), R.string.fxt_effects_after_this_one_act_on_the_layers) // window
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.hyper.upscale"), 0), R.string.fxt_upscales_the_layer_when_it_appears_large) // scale
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.hyper.upscale"), 3), R.string.fxt_the_preview_always_uses_turbo_lite_and_m) // path
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.hyper.clean"), 2), R.string.fxt_automatic_acts_only_when_the_frame_shows) // deinterlace
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.hyper.clean"), 3), R.string.fxt_frames_on_each_side_aligned_by_motion_1) // frames
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.hyper.clean"), 4), R.string.fxt_the_preview_always_uses_turbo_lite_and_m_2) // path
@@ -4437,6 +4736,7 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.time.time_displacement_reference"), 0), R.string.fxt_white_ahead_black_behind_50_gray_now) // map_layer
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.upscale_reference"), 1), R.string.fxt_not_reproduced_yet_kept_for_imported_pro) // reduce_noise
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.upscale_reference"), 2), R.string.fxt_in_after_effects_2027_this_value_does_no) // detail
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.stylize.pixel_galatic"), 10), R.string.fxt_galatic_noise_length) // noise_length
         }
     }
 
@@ -4483,9 +4783,33 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.glitch.signal_reference"), 2), R.string.fxs_tv_distortion) // distortion
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.glitch.signal_reference"), 3), R.string.fxs_experimental_parameters) // experimental
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.mirror"), 1), R.string.fxs_copy) // copy
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 1), R.string.fx_deform_lighting) // light
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 2), R.string.fxs_area_fill_light) // fill_light
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 3), R.string.fxl_color) // grade
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 4), R.string.fxo_depth) // depth
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 5), R.string.deep_light_tab_passes) // vfx_maps
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 6), R.string.deep_light_material) // pbr_material
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 7), R.string.deep_light_light_geometry) // light_geometry
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.particular"), 1), R.string.fxs_emission) // particle_emission
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.particular"), 2), R.string.fxs_lifetime_and_appearance) // particle_life
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.particular"), 3), R.string.fxs_air_physics) // particle_air
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.particular"), 4), R.string.fxs_particle_details) // particle_detail
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.particular"), 5), R.string.fxl_connections) // particle_connections
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.repeat.arrange"), 1), R.string.fxl_distribution) // repeat_distribution
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.repeat.arrange"), 2), R.string.fxl_randomness) // repeat_variation
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.repeat.arrange"), 3), R.string.fxs_proximity) // repeat_proximity
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.repeat.arrange"), 4), R.string.fxs_stagger_2) // repeat_stagger
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.repeat.arrange"), 5), R.string.fxs_copy_colors) // repeat_colors
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.repeat.arrange"), 6), R.string.fxs_per_copy_data) // repeat_data
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.replicator"), 1), R.string.fxl_distribution) // repeat_distribution
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.replicator"), 2), R.string.fxl_randomness) // repeat_variation
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.replicator"), 3), R.string.fxs_proximity) // repeat_proximity
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.replicator"), 4), R.string.fxs_stagger_2) // repeat_stagger
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.replicator"), 5), R.string.fxs_copy_colors) // repeat_colors
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.replicator"), 6), R.string.fxs_per_copy_data) // repeat_data
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.light.light_leak"), 1), R.string.fxs_shape_motion) // shape
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.light.light_leak"), 2), R.string.fxl_flicker) // flicker
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.raster_extrude"), 1), R.string.fxs_material) // material
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.raster_extrude"), 1), R.string.deep_light_material) // material
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.shatter"), 1), R.string.fxl_pieces) // pieces
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.shatter"), 2), R.string.fxs_physics) // physics
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.shatter"), 3), R.string.fxs_appearance) // look
@@ -4499,7 +4823,7 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.light.saber"), 3), R.string.fxs_core_shape) // core_shape
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.light.saber"), 4), R.string.fxs_masks) // masks
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.light.saber"), 5), R.string.fxl_flicker) // flicker
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.light.saber"), 6), R.string.fxs_distortion) // distortion
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.light.saber"), 6), R.string.fxl_mosh_distortion) // distortion
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.light.saber"), 7), R.string.fxo_out) // output
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.aurora"), 1), R.string.fxl_ambient) // environment
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.grade"), 1), R.string.fxs_basic) // basic
@@ -4509,6 +4833,20 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.grade"), 5), R.string.fxl_secondary_correction) // secondary
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.grade"), 6), R.string.fxs_creative) // creative
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.grade"), 7), R.string.fxs_lut) // lut
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_grade"), 1), R.string.fxs_basic) // basic
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_grade"), 2), R.string.fxs_color_wheels) // wheels
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_grade"), 3), R.string.fx_name_curves) // curves
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_grade"), 4), R.string.fxo_hsl) // hsl
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_grade"), 5), R.string.fxl_secondary_correction) // secondary
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_grade"), 6), R.string.fxs_creative) // creative
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_grade"), 7), R.string.fxs_lut) // lut
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_look"), 1), R.string.fxs_basic) // basic
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_look"), 2), R.string.fxs_color_wheels) // wheels
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_look"), 3), R.string.fx_name_curves) // curves
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_look"), 4), R.string.fxo_hsl) // hsl
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_look"), 5), R.string.fxl_secondary_correction) // secondary
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_look"), 6), R.string.fxs_creative) // creative
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.studio_look"), 7), R.string.fxs_lut) // lut
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.constellation"), 1), R.string.fxo_dots) // points
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.constellation"), 2), R.string.fxs_transform) // transform
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.generate.constellation"), 3), R.string.fx_ruido) // noise
@@ -4544,7 +4882,7 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.transition.card_wipe_reference"), 2), R.string.fxs_flip) // flip
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.transition.card_wipe_reference"), 3), R.string.fxo_camera_position) // camera
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.transition.card_wipe_reference"), 4), R.string.fx_deform_lighting) // lighting
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.transition.card_wipe_reference"), 5), R.string.fxs_material) // material
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.transition.card_wipe_reference"), 5), R.string.deep_light_material) // material
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.transition.card_wipe_reference"), 6), R.string.fxs_position_jitter) // position_jitter
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.transition.card_wipe_reference"), 7), R.string.fxs_rotation_jitter) // rotation_jitter
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.card_dance_reference"), 1), R.string.fxs_cards) // cards
@@ -4553,14 +4891,12 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.card_dance_reference"), 4), R.string.fxl_scale) // scale
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.card_dance_reference"), 5), R.string.fxo_camera_position) // camera
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.card_dance_reference"), 6), R.string.fx_deform_lighting) // lighting
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.card_dance_reference"), 7), R.string.fxs_material) // material
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 1), R.string.fx_deform_lighting) // light
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 2), R.string.fxs_area_fill_light) // fill_light
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 3), R.string.fx_cor) // grade
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 4), R.string.fxo_depth) // depth
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 5), R.string.deep_light_tab_passes) // vfx_maps
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 6), R.string.deep_light_material) // pbr_material
-            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.area_deep_light"), 7), R.string.deep_light_light_geometry) // light_geometry
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.3d.card_dance_reference"), 7), R.string.deep_light_material) // material
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.glitch.aurea_mosh"), 1), R.string.core2_fx_motion_mode) // motion
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.glitch.aurea_mosh"), 2), R.string.fxs_mosh_color) // color
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.stylize.pixel_galatic"), 1), R.string.fxs_galatic_trail) // pixel_galatic_trails
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.stylize.pixel_galatic"), 2), R.string.fx_ruido) // pixel_galatic_noise
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.stylize.pixel_galatic"), 3), R.string.fxs_galatic_mask) // pixel_galatic_mask
         }
     }
 

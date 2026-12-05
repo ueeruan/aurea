@@ -75,6 +75,9 @@ AUREA_TEST(MotionBlurGpu, BoundedSceneExposureMatchesCompleteShutterPixels) {
         scene.comp->floor().reflectivity = .7f; scene.comp->floor().roughness = .2f;
         RenderSettings settings; settings.finalQuality = true; settings.dither = false;
         settings.boundedSceneExposure = bounded; settings.sceneExposureBatchBudgetBytes = 768ull << 10;
+        u32 completedBatches = 0;
+        settings.offscreenFenceContext = &completedBatches;
+        settings.offscreenFenceCompleted = [](void* context, u64) { ++*static_cast<u32*>(context); };
         FrameSnapshot snapshot;
         g.renderer.prepare(*scene.comp, scene.project, FrameIndex{14}, nullptr, nullptr, nullptr,
             settings, 1, 0, DecodeMode::Still, 1, snapshot);
@@ -97,6 +100,7 @@ AUREA_TEST(MotionBlurGpu, BoundedSceneExposureMatchesCompleteShutterPixels) {
             static_cast<int>(result.detail().size()), result.detail().data(), timings.sceneExposureBatches);
         AUREA_CHECK(result.ok()); AUREA_CHECK(!g.renderer.take_incomplete());
         AUREA_CHECK(bounded ? timings.sceneExposureBatches > 1 : timings.sceneExposureBatches == 0);
+        AUREA_CHECK_EQ(completedBatches, timings.sceneExposureBatches);
         if (!result.ok()) return FloatImage{}; // Do not compare stale baseline pixels after a failed render.
         g.backend.wait_idle();
         std::vector<u16> half(320u * 180u * 4u);

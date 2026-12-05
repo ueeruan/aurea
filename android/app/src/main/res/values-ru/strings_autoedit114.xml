@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.4: estilos da edição automática (os presets de legenda saíram). -->
+<resources>
+    <string name="autoedit_style">Стиль</string>
+    <string name="autoedit_style_1">Стиль 1</string>
+    <string name="autoedit_style1_top">отправил</string>
+    <string name="autoedit_style1_hero">сотни</string>
+    <string name="autoedit_style1_bottom">писем</string>
+</resources>

@@ -314,7 +314,7 @@ internal val OnThumbStyle: TextStyle
 // =============================================================================
 
 /**
- * Grade HORIZONTAL de 2 fileiras com fotos e vídeos juntos, do mais recente.
+ * Faixa horizontal de fotos e vídeos, do mais recente.
  * Primeira célula partida: "Ver tudo" (o navegador em tela cheia) em cima e o
  * álbum ▾ embaixo (menu de álbuns). Com acesso parcial, "Gerenciar". No fim,
  * os extras do AUREA: outros arquivos, sequência de imagens e vídeo com IA.
@@ -396,11 +396,12 @@ internal fun MediaStrip(store: EditorStore, ui: EditorUi, close: () -> Unit) {
                 style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Accent)),
             )
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                val cell = maxHeight / 2
+                val layout = AddStripLayout(maxHeight)
+                val cell = layout.cell
                 val grid = rememberLazyGridState()
                 val scope = rememberCoroutineScope()
                 val scrolled by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0 } }
-                LazyHorizontalGrid(rows = GridCells.Fixed(2), state = grid, modifier = Modifier.fillMaxSize()) {
+                LazyHorizontalGrid(rows = GridCells.Fixed(layout.rows), state = grid, modifier = Modifier.fillMaxSize()) {
                     item(key = "first") {
                         Column(Modifier.size(cell).padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             HalfButton(Modifier.weight(1f), "add.media.viewAll", stringResource(R.string.om_add_view_all)) { ui.mediaBrowser = true }
@@ -533,6 +534,8 @@ private fun MediaStripCell(cell: Dp, item: MediaItem, recent: Boolean, onClick: 
     Box(
         Modifier
             .size(cell)
+            .padding(4.dp)
+            .clip(RoundedCornerShape(10.dp))
             .semantics { contentDescription = if (recent) "$label, $recentLabel" else label }
             .testTag("add.media.item.${item.name}")
             .tocavel(shrink = 0.96f, onClick = onClick),

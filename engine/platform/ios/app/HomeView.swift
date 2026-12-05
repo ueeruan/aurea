@@ -256,6 +256,7 @@ struct HomeView: View {
     @StateObject private var library = HomeLibrary()
     @StateObject private var defaults = HomeDefaults()
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.scenePhase) private var scenePhase
 
     /// P1-8 (D5): primeira abertura em Início; depois, a última aba usada.
     @AppStorage("aurea.home.tab") private var savedTab = HomeTabKind.start.rawValue
@@ -263,7 +264,7 @@ struct HomeView: View {
     @State private var pluginTab = false
     @ObservedObject private var pluginRuntime = PluginRuntime.shared
     @State private var drawerOpen = false
-    @State private var drawerDrag: CGFloat = 0
+    @GestureState private var drawerDrag: CGFloat = 0
     @State private var accountMenu = false
     @State private var showAccount = false
     @State private var accountRecoveryEmail: String?
@@ -377,6 +378,10 @@ struct HomeView: View {
             library.refresh()
         }
         .onChange(of: model.projects) { _ in library.refresh() }
+        .onChange(of: scenePhase) { phase in
+            if phase != .active { drawerOpen = false }
+        }
+        .onDisappear { drawerOpen = false }
         .onAppear {
             #if DEBUG
             // Slow video fixtures yield to Home while preparing their real export.
@@ -452,7 +457,7 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .leading) {
                 // Arrastar a partir da borda inicial abre a gaveta.
-                if !drawerOpen && !selecting {
+                if scenePhase == .active && !drawerOpen && !selecting {
                     Color.clear.frame(width: 16).contentShape(Rectangle()).gesture(openDrag)
                 }
             }
@@ -485,20 +490,19 @@ struct HomeView: View {
 
     /// Deslocamento da gaveta: 0 = aberta, −largura = fechada (no sentido da leitura).
     private var drawerShift: CGFloat {
-        drawerOpen ? min(0, drawerDrag) : -drawerWidth + max(0, drawerDrag)
+        let shift = drawerOpen ? min(0, drawerDrag) : -drawerWidth + max(0, drawerDrag)
+        return min(0, max(-drawerWidth, shift))
     }
 
     @ViewBuilder private var drawerLayer: some View {
         let width = drawerWidth
-        let progress = max(0, min(1, (width + drawerShift) / width))
-        if progress > 0 {
+        let progress = (width + drawerShift) / width
+        if scenePhase == .active && (drawerOpen || progress > 0) {
             AureaColors.homeCover.opacity(Double(progress)).ignoresSafeArea()
                 .onTapGesture(perform: closeDrawer)
                 .gesture(closeDrag)
                 .accessibilityLabel(AureaText.t("editor_fechar"))
                 .accessibilityAddTraits(.isButton)
-        }
-        if progress > 0 {
             HomeSettingsDrawer(model: model, defaults: defaults, onClose: closeDrawer,
                            onImportMedia: { closeDrawer(); importing = true },
                            onImportProject: { closeDrawer(); pickProjectFile() },
@@ -529,28 +533,32 @@ struct HomeView: View {
 
     private var openDrag: some Gesture {
         DragGesture(minimumDistance: 8)
-            .onChanged { value in drawerDrag = max(0, value.translation.width * rtlSign) }
+            .updating($drawerDrag) { value, drag, _ in drag = max(0, value.translation.width * rtlSign) }
             .onEnded { value in
+                guard scenePhase == .active else { return }
                 let opened = value.translation.width * rtlSign > drawerWidth / 3
-                withAnimation(.easeOut(duration: 0.25)) { drawerOpen = opened; drawerDrag = 0 }
+                withAnimation(.easeOut(duration: 0.25)) { drawerOpen = opened }
             }
     }
 
     private var closeDrag: some Gesture {
         DragGesture(minimumDistance: 8)
-            .onChanged { value in if drawerOpen { drawerDrag = min(0, value.translation.width * rtlSign) } }
+            .updating($drawerDrag) { value, drag, _ in
+                if drawerOpen { drag = min(0, value.translation.width * rtlSign) }
+            }
             .onEnded { value in
+                guard scenePhase == .active else { return }
                 let closed = value.translation.width * rtlSign < -drawerWidth / 3
-                withAnimation(.easeOut(duration: 0.25)) { drawerOpen = !closed && drawerOpen; drawerDrag = 0 }
+                withAnimation(.easeOut(duration: 0.25)) { drawerOpen = !closed && drawerOpen }
             }
     }
 
     private func openDrawer() {
-        withAnimation(.easeOut(duration: 0.25)) { drawerOpen = true; drawerDrag = 0 }
+        withAnimation(.easeOut(duration: 0.25)) { drawerOpen = true }
     }
 
     private func closeDrawer() {
-        withAnimation(.easeOut(duration: 0.25)) { drawerOpen = false; drawerDrag = 0 }
+        withAnimation(.easeOut(duration: 0.25)) { drawerOpen = false }
     }
 
     /// Bugs 0.3.4 (importar projeto): "Importar arquivo do projeto" abre o
@@ -2101,7 +2109,7 @@ struct PluginPackDownloadButton: View {
             }
         }
         .fileExporter(isPresented: $exporting, document: document, contentType: .zip,
-                      defaultFilename: "Aurea-Plugin-3.1") { result in
+                      defaultFilename: "Aurea-Plugin-3.2") { result in
             document = nil
             switch result {
             case .success: note = "settings_plugin_pack_saved"
@@ -2112,7 +2120,7 @@ struct PluginPackDownloadButton: View {
 
     private func export() {
         note = nil
-        guard let url = Bundle.main.url(forResource: "Aurea-Plugin-3.1", withExtension: "zip"),
+        guard let url = Bundle.main.url(forResource: "Aurea-Plugin-3.2", withExtension: "zip"),
               let archive = try? Data(contentsOf: url, options: .mappedIfSafe), !archive.isEmpty else {
             note = "settings_plugin_pack_failed"
             return
@@ -2377,7 +2385,7 @@ struct HomeSettingsDrawer: View {
         group("settings_group_device") {
             tapRow("settings_device_auto", subtitle: deviceSummary) { model.analyseDeviceAgain() }
             divider
-            tapRow("ios_perf_test_button", subtitle: nil) { performanceTest = true }
+            tapRow("stress_titulo", subtitle: nil) { performanceTest = true }
             note("settings_device_auto_note")
             divider
             // Par do ProxyGroup: o QUE otimizar é do motor; aqui o modo e a limpeza.

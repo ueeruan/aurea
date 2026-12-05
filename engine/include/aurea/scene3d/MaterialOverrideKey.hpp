@@ -16,6 +16,7 @@ struct MaterialOverrideValues {
     AlphaMode alphaMode = AlphaMode::Opaque;
     bool doubleSided = false;
     bool unlit = false;
+    u32 finishProfile = 0;
 
     static MaterialOverrideValues from(const Material& material) noexcept {
         return {{material.baseColor.x, material.baseColor.y, material.baseColor.z,
@@ -41,6 +42,7 @@ struct MaterialOverrideKey {
     AlphaMode alphaMode = AlphaMode::Opaque;
     bool doubleSided = false;
     bool unlit = false;
+    u32 finishProfile = 0;
 
     bool operator==(const MaterialOverrideKey&) const noexcept = default;
 };
@@ -60,6 +62,7 @@ struct MaterialOverrideKey {
     key.alphaMode = values.alphaMode;
     key.doubleSided = values.doubleSided;
     key.unlit = values.unlit;
+    key.finishProfile = values.finishProfile;
     out = key;
     return true;
 }
@@ -74,6 +77,7 @@ struct MaterialOverrideKeyHash {
         mix(static_cast<u8>(key.alphaMode));
         mix(key.doubleSided);
         mix(key.unlit);
+        mix(key.finishProfile);
         return hash;
     }
 };

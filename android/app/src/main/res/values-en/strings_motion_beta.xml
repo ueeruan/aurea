@@ -24,6 +24,13 @@
     <string name="motion_export_waiting_decode">Waiting for the video decoder…</string>
     <string name="motion_link_media">Relink media</string>
     <string name="motion_view_layer">View layer</string>
-    <string name="motion_release_body">Aurea 1.1.1 (2237)\n• 256 kbps AAC and higher fidelity when exporting speed changes.\n• More stable Time Remap preview during interpolation.\n• Export memory recovery and compatibility adjustments for Mac and iOS 16.</string>
+    <string name="motion_release_body">Aurea 1.1.3 (2239)
+• My categories: group your favorite effects and plugins into your own categories and reorder the shortcuts.
+• PBR textures on 3D shapes: base color, normal, roughness, metallic, occlusion and height, blending two textures with a painted mask or noise.
+• The 3D camera can be locked onto a 3D object or null in the composition.
+• Aurea is now available in Simplified Chinese and Hindi.
+• More reliable exports, with automatic retries when the encoder fails.
+• Technical report of the last export in Settings, ready to send to support.
+• Lighter timeline in projects with many layers.</string>
     <string name="motion_export_checking_media">Checking media…</string>
 </resources>

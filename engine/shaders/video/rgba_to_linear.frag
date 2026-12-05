@@ -25,47 +25,47 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 texel;   // xy=texel da fonte em uv  zw=pixel de saída em uv da fonte
 } p;
 
-vec4 fetch(vec2 uv) {
-    vec4 c = texture(u_tex0, uv);
-    // Opaco: a cor como está (sem dividir por um alfa que não vale).
+vec4 straight_texel(ivec2 coord) {
+    return premultiply(texelFetch(u_tex0, coord, 0));
+}
+
+vec4 bilinear_straight_alpha(vec2 uv) {
+    const ivec2 size = textureSize(u_tex0, 0);
+    const vec2 pos = uv * vec2(size) - 0.5;
+    const vec2 base = floor(pos);
+    const vec2 f = pos - base;
+    const ivec2 lo = clamp(ivec2(base), ivec2(0), size - 1);
+    const ivec2 hi = clamp(ivec2(base) + 1, ivec2(0), size - 1);
+    return mix(mix(straight_texel(lo), straight_texel(ivec2(hi.x, lo.y)), f.x),
+               mix(straight_texel(ivec2(lo.x, hi.y)), straight_texel(hi), f.x), f.y);
+}
+
+vec4 fetch(vec2 uv, bool straightAlpha) {
+    // Premultiplicar ANTES de cada bilinear, inclusive nas quatro amostras
+    // de redução. O RGB sob alfa zero vira um contorno repetido pelo Tile
+    // se o sampler filtrar primeiro os texels de alfa reto.
+    if (straightAlpha) return bilinear_straight_alpha(uv);
+    const vec4 c = texture(u_tex0, uv);
     if (p.flags.z > 0.5) return vec4(c.rgb, 1.0);
-    // Reto → pré-multiplicado ANTES de filtrar: a média de quatro amostras de
-    // alfa reto puxaria a cor dos pixels transparentes para a borda.
-    return p.flags.y > 0.5 ? c : vec4(c.rgb * c.a, c.a);
+    return p.flags.y > 0.5 ? c : premultiply(c);
 }
 
 void main() {
-    if (p.flags.w < 0.5) {
-        // Alfa reto com o texel conhecido (imagem importada, 0.3.0): bilinear
-        // da cor PRÉ-multiplicada, com as quatro leituras nos centros dos
-        // texels. O bilinear do sampler sobre alfa reto puxava a cor dos
-        // pixels transparentes (traço apagado num app de desenho) para a
-        // borda — as "linhas" em volta do desenho.
-        if (p.flags.z < 0.5 && p.flags.y < 0.5 && p.texel.x > 0.0 && p.texel.y > 0.0) {
-            vec2 st = v_uv / p.texel.xy - 0.5;
-            vec2 i0 = floor(st);
-            vec2 f = st - i0;
-            vec2 uv0 = (i0 + 0.5) * p.texel.xy;
-            vec4 a = fetch(uv0), b = fetch(uv0 + vec2(p.texel.x, 0.0));
-            vec4 c0 = fetch(uv0 + vec2(0.0, p.texel.y)), e = fetch(uv0 + p.texel.xy);
-            vec4 s = unpremultiply(mix(mix(a, b, f.x), mix(c0, e, f.x), f.y));
-            vec3 lin = p.flags.x > 0.5 ? s.rgb : srgb_to_linear(s.rgb);
-            o_color = premultiply(vec4(lin, s.a));
-            return;
-        }
-        // Uma amostra (sem o texel: os outros usos da imagem).
-        vec4 c = texture(u_tex0, v_uv);
-        if (p.flags.z > 0.5) c.a = 1.0;
-        else if (p.flags.y > 0.5) c = unpremultiply(c);
-        vec3 lin = p.flags.x > 0.5 ? c.rgb : srgb_to_linear(c.rgb);
-        o_color = premultiply(vec4(lin, c.a));
-        return;
+    const bool straightAlpha = p.flags.z < 0.5 && p.flags.y < 0.5 && p.texel.x > 0.0 && p.texel.y > 0.0;
+    vec4 s;
+    if (p.flags.w > 0.5) {
+        const vec2 d = p.texel.zw * 0.25;
+        const vec4 c = 0.25 * (fetch(v_uv + vec2(-d.x, -d.y), straightAlpha) + fetch(v_uv + vec2(d.x, -d.y), straightAlpha)
+                             + fetch(v_uv + vec2(-d.x, d.y), straightAlpha) + fetch(v_uv + vec2(d.x, d.y), straightAlpha));
+        s = unpremultiply(c);
+    } else if (straightAlpha) {
+        s = unpremultiply(bilinear_straight_alpha(v_uv));
+    } else {
+        s = texture(u_tex0, v_uv);
+        if (p.flags.z > 0.5) s.a = 1.0;
+        else if (p.flags.y > 0.5) s = unpremultiply(s);
     }
-    vec2 d = p.texel.zw * 0.25;
-    vec4 c = 0.25 * (fetch(v_uv + vec2(-d.x, -d.y)) + fetch(v_uv + vec2(d.x, -d.y))
-                   + fetch(v_uv + vec2(-d.x, d.y)) + fetch(v_uv + vec2(d.x, d.y)));
     // A curva sRGB vale sobre a cor reta: desfaz o alfa, decodifica, refaz.
-    vec4 s = unpremultiply(c);
-    vec3 lin = p.flags.x > 0.5 ? s.rgb : srgb_to_linear(s.rgb);
+    const vec3 lin = p.flags.x > 0.5 ? s.rgb : srgb_to_linear(s.rgb);
     o_color = premultiply(vec4(lin, s.a));
 }

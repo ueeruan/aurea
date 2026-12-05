@@ -289,7 +289,7 @@ private fun UnsupportedAudioDialog(onDismiss: () -> Unit) {
 // =============================================================================
 
 /**
- * Grade HORIZONTAL de 2 fileiras: [Ver tudo] (o navegador de áudio), as
+ * Faixa horizontal: [Ver tudo] (o navegador de áudio), as
  * fichas do AUREA (arquivos, gravar voz, som de um vídeo, marca no cabeçote),
  * até 3 recentes (relógio) e o resto da biblioteca. Tocar no cartão liga e
  * desliga a pré-escuta; o "+" da base adiciona e fecha.
@@ -326,8 +326,9 @@ internal fun AudioStrip(store: EditorStore, ui: EditorUi, close: () -> Unit) {
         close()
     }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("add.audio.strip")) {
-        val cell = maxHeight / 2
-        LazyHorizontalGrid(rows = GridCells.Fixed(2), modifier = Modifier.fillMaxSize()) {
+        val layout = AddStripLayout(maxHeight)
+        val cell = layout.cell
+        LazyHorizontalGrid(rows = GridCells.Fixed(layout.rows), modifier = Modifier.fillMaxSize()) {
             item(key = "all") {
                 StripActionCell(cell, stringResource(R.string.om_add_view_all), CupertinoGlyph.MusicNote2, "add.audio.viewAll") {
                     OmegaAudioPreview.stop(); ui.audioBrowser = true
@@ -374,7 +375,7 @@ internal fun AudioStrip(store: EditorStore, ui: EditorUi, close: () -> Unit) {
     if (unsupported) UnsupportedAudioDialog { unsupported = false }
 }
 
-/** Cartão de 75 dp: capa ou nota, nome e duração no alto, barra "+" de 26 dp na base. */
+/** Capa com pré-escuta e uma ação de adicionar na base. */
 @Composable
 private fun AudioCard(cell: Dp, entry: AudioEntry, recent: Boolean, tag: String, onPreview: () -> Unit, onAdd: () -> Unit) {
     val context = LocalContext.current
@@ -384,21 +385,23 @@ private fun AudioCard(cell: Dp, entry: AudioEntry, recent: Boolean, tag: String,
     val cover by produceState<Bitmap?>(null, entry.source) {
         value = withContext(Dispatchers.IO) { OmegaAudioLibrary.cover(context, entry.source) }
     }
+    val card = addStripCardSize(cell)
+    val addHeight = minOf(44.dp, card / 2)
     Box(Modifier.size(cell), contentAlignment = Alignment.Center) {
-        Box(
+        Column(
             Modifier
-                .padding(horizontal = 2.5.dp)
-                .size(75.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .size(card)
+                .clip(RoundedCornerShape(10.dp))
                 .background(AureaColors.AddTile)
-                .then(if (playing) Modifier.border(1.5.dp, AureaColors.Accent, RoundedCornerShape(2.dp)) else Modifier),
+                .then(if (playing) Modifier.border(1.5.dp, AureaColors.Accent, RoundedCornerShape(10.dp)) else Modifier),
         ) {
             Box(
-                Modifier.fillMaxSize().semantics { contentDescription = previewLabel }.testTag(tag).tocavel(shrink = 0.97f, onClick = onPreview),
+                Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = previewLabel }.testTag(tag)
+                    .tocavel(shrink = 0.97f, onClick = onPreview),
             ) {
                 val image = cover
                 if (image != null) Image(image.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else CupertinoIcon(CupertinoGlyph.MusicNote, 24.dp, AureaColors.Muted, Modifier.align(Alignment.Center).padding(bottom = 18.dp))
+                else CupertinoIcon(CupertinoGlyph.MusicNote, 24.dp, AureaColors.Muted, Modifier.align(Alignment.Center))
                 Box(Modifier.fillMaxSize().background(AureaColors.AddScrimSoft))
                 Column(Modifier.align(Alignment.TopStart).padding(start = 5.dp, top = 4.dp, end = 18.dp)) {
                     Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -412,9 +415,8 @@ private fun AudioCard(cell: Dp, entry: AudioEntry, recent: Boolean, tag: String,
             }
             Box(
                 Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(26.dp)
+                    .height(addHeight)
                     .background(AureaColors.AddScrimBar)
                     .semantics { contentDescription = addLabel }
                     .testTag("$tag.add")

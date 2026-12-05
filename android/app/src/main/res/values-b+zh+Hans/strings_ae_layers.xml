@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ae_layer_quality">质量</string>
+    <string name="ae_quality_best">最好不过了</string>
+    <string name="ae_quality_draft">草稿</string>
+    <string name="ae_quality_wireframe">线框</string>
+    <string name="ae_quality_hint">草稿和线框只影响预览;导出总是以最佳方式提供</string>
+    <string name="ae_layer_sampling">采样</string>
+    <string name="ae_sampling_bilinear">双线</string>
+    <string name="ae_sampling_bicubic">双立方体</string>
+    <string name="ae_sampling_hint">双立方体使缩放图像更清晰(最佳应用)</string>
+    <string name="ae_model_clip">模型动画</string>
+    <string name="ae_model_clip_none">还是</string>
+    <string name="ae_model_clip_n">翻转 %1$d</string>
+    <string name="ae_model_clip_empty">这个模型没有动画</string>
+    <string name="ae_transitions">转场</string>
+    <string name="ae_transition_in">输入</string>
+    <string name="ae_transition_out">出来</string>
+    <string name="ae_transition_none">无</string>
+    <string name="ae_transition_dissolve">溶解</string>
+    <string name="ae_transition_slide_up">滑动上</string>
+    <string name="ae_transition_slide_left">从左侧滑动</string>
+    <string name="ae_transition_zoom">缩放</string>
+    <string name="ae_transition_spin">旋转</string>
+    <string name="ae_transition_duration">时长</string>
+    <string name="ae_transition_hint">在剪辑边缘播放; 它们不创建关键帧</string>
+    <string name="ae_guides_safe">标题/行动安全</string>
+    <string name="ae_guides_rulers">标尺</string>
+    <string name="ae_speed_reverse_point">反向方向</string>
+    <string name="ae_speed_reverse_hint">负速将源向后播放在斜坡内(下至帧 0)</string>
+</resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="mocap_title">Motion Capture (BETA)</string>
+    <string name="mocap_title">Perekaman Gerak (BETA)</string>
     <string name="mocap_intro">Ubah video seseorang menjadi animasi karakter. Analisis berjalan di perangkat, tanpa internet.</string>
     <string name="mocap_need_rig">Model ini belum punya kerangka humanoid. Buat dengan AutoRig 3D (karakter dalam pose T) lalu kembali ke sini.</string>
     <string name="mocap_need_map">Cocokkan tulang file di Perbaiki kerangka, di atas, untuk memakai Motion Capture.</string>

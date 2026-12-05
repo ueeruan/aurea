@@ -31,7 +31,16 @@ public:
                   const RenderSettings& settings, u64& submittedFrame,
                   std::mutex* pollingMutex = nullptr,
                   const std::atomic<bool>* additionalCancel = nullptr,
-                  class ExportDiagnostics* diagnostics = nullptr) noexcept;
+                  class ExportDiagnostics* diagnostics = nullptr,
+                  bool earlierFrameInFlight = false) noexcept;
+    /// Under pressure, lower the batch width while retaining every shutter sample.
+    void serialize_scene_exposure() noexcept { serialSceneExposure_ = true; }
+    /// 1.1.4: alívio de GPU de uma NOVA tentativa do mesmo pedido depois de
+    /// estouro de prazo/memória/dispositivo (ExportAttempts.hpp,
+    /// export_retry_reduction). Sem chamada, o primeiro render() de export
+    /// (com `heartbeatNs`) lê o nível armado no ExportAttemptLedger.
+    void apply_retry_reduction(u32 level) noexcept;
+    [[nodiscard]] u32 retry_reduction() const noexcept { return retryReduction_; }
     /// O último render() saiu com algum quadro de vídeo aproximado (o mais
     /// próximo do MESMO trecho, depois de reabrir a fonte): o motor marca
     /// kExportFrameFallback e as telas avisam. Lê e zera.
@@ -109,6 +118,8 @@ private:
     std::optional<u64> driverHeadroom_;
     bool serialSceneExposure_ = false;
     bool stageUnblurredScenes_ = false;
+    bool retryChecked_ = false;     ///< o nível do ledger já foi lido nesta sessão
+    u32 retryReduction_ = 0;        ///< apply_retry_reduction
     std::atomic<u64> generation_{0};
     std::mutex wakeMutex_;
     std::condition_variable wake_;

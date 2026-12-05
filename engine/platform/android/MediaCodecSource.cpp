@@ -360,6 +360,42 @@ const char* software_decoder_for(const char* mime) {
     return android::software_video_decoder(mime ? mime : "");
 }
 
+Status feed_decoder(AMediaCodec* codec, AMediaExtractor* extractor, bool& inputEos) noexcept {
+    while (!inputEos) {
+        const ssize_t input = AMediaCodec_dequeueInputBuffer(codec, 0);
+        if (input == AMEDIACODEC_INFO_TRY_AGAIN_LATER) return OkStatus;
+        if (input < 0) return Status{Errc::DecodeFailed, "dequeueInputBuffer falhou"};
+
+        const auto index = static_cast<size_t>(input);
+        const i64 time = AMediaExtractor_getSampleTime(extractor);
+        // The extractor's EOS sentinel may also be an actual negative PTS.
+        // Check the selected track on that boundary before queuing EOS.
+        if (time == -1 && AMediaExtractor_getSampleTrackIndex(extractor) < 0) {
+            if (AMediaCodec_queueInputBuffer(codec, index, 0, 0, 0,
+                    AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != AMEDIA_OK) {
+                return Status{Errc::DecodeFailed, "queueInputBuffer EOS falhou"};
+            }
+            inputEos = true;
+            return OkStatus;
+        }
+
+        size_t capacity = 0;
+        auto* buffer = AMediaCodec_getInputBuffer(codec, index, &capacity);
+        if (!buffer || capacity == 0) return Status{Errc::DecodeFailed, "buffer de entrada indisponivel"};
+        const ssize_t size = AMediaExtractor_readSampleData(extractor, buffer, capacity);
+        if (size < 0) return Status{Errc::DecodeFailed, "amostra de midia ilegivel"};
+        if (static_cast<size_t>(size) > capacity) {
+            return Status{Errc::DecodeFailed, "amostra excede buffer de entrada"};
+        }
+        if (AMediaCodec_queueInputBuffer(codec, index, 0, static_cast<size_t>(size),
+                                        static_cast<u64>(std::max<i64>(0, time)), 0) != AMEDIA_OK) {
+            return Status{Errc::DecodeFailed, "queueInputBuffer falhou"};
+        }
+        AMediaExtractor_advance(extractor);
+    }
+    return OkStatus;
+}
+
 // -----------------------------------------------------------------------------
 // Decoder
 // -----------------------------------------------------------------------------
@@ -560,7 +596,7 @@ public:
         }
         const u64 deadline = monotonic_ns() + 3'000'000'000ull;
         for (;;) {
-            if (const Status s = feed_input(); !s.ok()) return s;
+            if (const Status s = feed_decoder(codec_, ex_, inputEos_); !s.ok()) return s;
             AMediaCodecBufferInfo bi{};
             const ssize_t idx = AMediaCodec_dequeueOutputBuffer(codec_, &bi, 4000);
             if (idx >= 0) {
@@ -698,7 +734,7 @@ public:
         if (outputEos_) { endOfStream = true; outPtsUs = lastPts_; return OkStatus; }
         const u64 deadline = monotonic_ns() + 3'000'000'000ull;
         for (;;) {
-            if (const Status status = feed_input(); !status.ok()) return status;
+            if (const Status status = feed_decoder(codec_, ex_, inputEos_); !status.ok()) return status;
             AMediaCodecBufferInfo info{};
             const ssize_t index = AMediaCodec_dequeueOutputBuffer(codec_, &info, 4000);
             if (index >= 0) {
@@ -846,7 +882,8 @@ private:
         pendingFrame_.reset();
         pendingEos_ = false;
         if (codec_) {
-            AMediaCodec_stop(codec_);
+            // Delete releases the codec in any state. A separate stop adds a
+            // synchronous driver call before a failed decoder can recover.
             AMediaCodec_delete(codec_);
             codec_ = nullptr;
         }
@@ -882,34 +919,6 @@ private:
         }
         AMediaExtractor_seekTo(ex_, 0, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
         if (gap > 0) keyframeUs_ = std::clamp<i64>(gap, 33'000, 10'000'000);
-    }
-
-    Status feed_input() {
-        while (!inputEos_) {
-            const ssize_t in = AMediaCodec_dequeueInputBuffer(codec_, 0);
-            if (in == AMEDIACODEC_INFO_TRY_AGAIN_LATER) return OkStatus;
-            if (in < 0) return Status{Errc::DecodeFailed, "dequeueInputBuffer falhou"};
-            size_t cap = 0;
-            uint8_t* buf = AMediaCodec_getInputBuffer(codec_, static_cast<size_t>(in), &cap);
-            if (!buf || cap == 0) return Status{Errc::DecodeFailed, "buffer de entrada indisponivel"};
-            const ssize_t n = AMediaExtractor_readSampleData(ex_, buf, cap);
-            if (n < 0) {
-                if (AMediaCodec_queueInputBuffer(codec_, static_cast<size_t>(in), 0, 0, 0,
-                                                AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != AMEDIA_OK) {
-                    return Status{Errc::DecodeFailed, "queueInputBuffer EOS falhou"};
-                }
-                inputEos_ = true;
-                return OkStatus;
-            }
-            if (static_cast<size_t>(n) > cap) return Status{Errc::DecodeFailed, "amostra excede buffer de entrada"};
-            const i64 t = AMediaExtractor_getSampleTime(ex_);
-            if (AMediaCodec_queueInputBuffer(codec_, static_cast<size_t>(in), 0, static_cast<size_t>(n),
-                                            static_cast<uint64_t>(std::max<i64>(0, t)), 0) != AMEDIA_OK) {
-                return Status{Errc::DecodeFailed, "queueInputBuffer falhou"};
-            }
-            AMediaExtractor_advance(ex_);
-        }
-        return OkStatus;
     }
 
     void update_output_format() {
@@ -1226,10 +1235,7 @@ class MediaCodecAudioDecoder final : public audio::AudioDecoderBackend {
 public:
     explicit MediaCodecAudioDecoder(SourceFd fd, bool software = false) : fd_(std::move(fd)), software_(software) {}
     ~MediaCodecAudioDecoder() override {
-        if (codec_) {
-            AMediaCodec_stop(codec_);
-            AMediaCodec_delete(codec_);
-        }
+        if (codec_) AMediaCodec_delete(codec_);
         if (ex_) AMediaExtractor_delete(ex_);
     }
 
@@ -1304,7 +1310,9 @@ public:
     const audio::AudioStreamInfo& info() const noexcept override { return info_; }
 
     Status seek(i64 us) noexcept override {
-        AMediaExtractor_seekTo(ex_, std::max<i64>(0, us), AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
+        if (AMediaExtractor_seekTo(ex_, std::max<i64>(0, us), AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC) != AMEDIA_OK) {
+            return Status{Errc::DecodeFailed, "seek do audio falhou"};
+        }
         // Codec recuperado pelo sistema / em erro: o flush falha. Avisar o
         // cache (que troca o decoder) em vez de seguir com um codec morto.
         if (AMediaCodec_flush(codec_) != AMEDIA_OK) return Status{Errc::DecodeFailed, "flush do audio falhou"};
@@ -1316,27 +1324,7 @@ public:
         out.clear();
         eos = false;
         for (int guard = 0; guard < 400; ++guard) {
-            // Alimenta o que couber (sem bloquear).
-            while (!inputEos_) {
-                const ssize_t in = AMediaCodec_dequeueInputBuffer(codec_, 0);
-                if (in < AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
-                    return Status{Errc::DecodeFailed, "codec de audio em erro (entrada)"};
-                }
-                if (in < 0) break;
-                size_t cap = 0;
-                u8* buf = AMediaCodec_getInputBuffer(codec_, static_cast<size_t>(in), &cap);
-                const ssize_t sz = buf ? AMediaExtractor_readSampleData(ex_, buf, cap) : -1;
-                if (sz < 0) {
-                    AMediaCodec_queueInputBuffer(codec_, static_cast<size_t>(in), 0, 0, 0,
-                                                 AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM);
-                    inputEos_ = true;
-                    break;
-                }
-                const i64 t = AMediaExtractor_getSampleTime(ex_);
-                AMediaCodec_queueInputBuffer(codec_, static_cast<size_t>(in), 0, static_cast<size_t>(sz),
-                                             static_cast<u64>(std::max<i64>(0, t)), 0);
-                AMediaExtractor_advance(ex_);
-            }
+            if (const Status status = feed_decoder(codec_, ex_, inputEos_); !status.ok()) return status;
             AMediaCodecBufferInfo bi{};
             const ssize_t idx = AMediaCodec_dequeueOutputBuffer(codec_, &bi, 5000);
             if (idx == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {

@@ -1090,6 +1090,8 @@ bool read_curve(Reader& r, const json::Value& root, Preset& p) {
     // Força da bézier: preset de antes não tem o campo e lê ×1.
     const u32 power = r.u(*c, "power", 1, 3);
     if (!r.ok()) return false;
+    // A curva livre guarda os pontos na trilha, não no preset: sem eles não há curva.
+    if (interp == static_cast<u32>(Interpolation::FreeCurve)) return r.fail("preset de curva livre sem pontos");
     p.curveInterp = static_cast<Interpolation>(static_cast<u8>(interp));
     p.x1 = x1; p.y1 = y1; p.x2 = x2; p.y2 = y2;
     p.curvePower = clamp_ease_power(power);

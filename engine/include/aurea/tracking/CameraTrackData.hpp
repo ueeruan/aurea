@@ -30,5 +30,6 @@ struct CameraTrackData {
 
 inline constexpr u64 kMaxCameraTrackCells = 8'000'000;
 inline constexpr u32 kMaxCameraTrackFrames = 1800;
+inline constexpr u32 kMaxCameraTrackLassoVertices = 512;
 
 } // namespace aurea::tracking

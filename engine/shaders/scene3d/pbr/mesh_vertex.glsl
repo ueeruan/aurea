@@ -48,6 +48,7 @@ layout(location = 2) out vec4 v_tangent;
 layout(location = 3) out vec2 v_uv0;
 layout(location = 4) out vec2 v_uv1;
 layout(location = 5) out vec4 v_color;
+layout(location = 6) out vec3 v_finishPosition;
 
 void main() {
     vec4 local = vec4(a_position, 1.0);
@@ -84,6 +85,8 @@ void main() {
     v_uv0 = a_uv0;
     v_uv1 = a_uv1;
     v_color = a_color;
+    // Keep the finish on the mesh as it moves, including meshes without UVs.
+    v_finishPosition = a_position;
     vec4 clip = u.viewProj * world;
     // 0.5.4 CONTORNO do Cartoon (alpha.z = −4; Text3D append_toon_outline).
     // mr.xy = largura em NDC (2·px/largura e 2·px/altura da composição): o traço

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene051_ao">环境隔离</string>
+    <string name="scene051_ao_hint">暗处,空隙和联络点。当装置被装载时,可以降低成本。</string>
+    <string name="scene051_ao_strength">实力</string>
+    <string name="scene051_ao_radius">半径</string>
+</resources>

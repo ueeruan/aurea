@@ -14,6 +14,7 @@
 //   · Não há conjunto de descritores: o índice do recurso é o slot do motor.
 // =============================================================================
 #include "MetalInternal.hpp"
+#include "MetalFrameCompletion.hpp"
 #include "ShaderTranslate.hpp"
 
 #include "aurea/core/Log.hpp"
@@ -110,6 +111,8 @@ Result<TextureHandle> Backend::create_texture(const TextureDesc& desc) noexcept 
         if (samples > 1 && (desc.cube || desc.mipLevels > 1 || desc.layers > 1 || desc.depth > 1)) {
             return Status{Errc::InvalidArgument, "textura MSAA precisa ser 2D de um nivel"};
         }
+        if (samples > 1 && ![d.device supportsTextureSampleCount:samples])
+            return Status{Errc::UnsupportedFeature, "numero de amostras MSAA indisponivel"};
         td.sampleCount = samples;
         // Textura do motor é sempre privada: a CPU sobe por staging e lê por
         // blit. É o mesmo caminho do Vulkan (DEVICE_LOCAL + transfer).
@@ -141,14 +144,20 @@ Result<TextureHandle> Backend::create_texture(const TextureDesc& desc) noexcept 
 
         t.texture = [d.device newTextureWithDescriptor:td];
         if (!t.texture) {
-            // Formato que esta GPU não cria (BC numa GPU Apple, por exemplo: o
-            // transcodificador do KTX2 precisa escolher ASTC no iOS).
-            AUREA_LOG_ERROR("metal: formato de textura indisponivel nesta GPU (%d)", static_cast<int>(t.format));
+            AUREA_LOG_ERROR("metal: falha ao criar textura %ux%u (%s), formato=%d amostras=%u", desc.width, desc.height,
+                            desc.debugName ? desc.debugName : "?", static_cast<int>(t.format), samples);
+            // Metal returns nil without NSError. For the validated flat
+            // render attachments used by composition, recover as memory
+            // pressure. Specialized resources can fail for format support.
+            if ((desc.renderTarget || desc.is_depth()) && !desc.cube && desc.layers <= 1 && desc.depth <= 1
+                && desc.mipLevels <= 1 && !is_compressed_format(t.format))
+                return Status{Errc::OutOfDeviceMemory, "sem memoria para anexo de render Metal"};
             return Status{Errc::UnsupportedFormat, "formato de textura indisponivel"};
         }
         set_object_label(t.texture, desc.debugName);
         t.lastUsedFrame = d.frameNumber;
-        d.textureBytes += desc.estimated_bytes();
+        t.accountedBytes = desc.estimated_bytes();
+        d.textureBytes += t.accountedBytes;
         ++d.allocationCount;
         return TextureHandle{d.textures.add(std::move(t))};
     }
@@ -166,13 +175,8 @@ void Impl::destroy_texture_now(Texture& t) noexcept {
             t.cvTexture = nullptr;
         }
     }
-    // Imported IOSurfaces were allocated/accounted by the decoder, not here.
-    // Their release must not subtract bytes belonging to our other textures.
-    if (!t.external) {
-        const u64 bytes = t.desc.estimated_bytes();
-        textureBytes -= std::min<u64>(textureBytes, bytes);
-    }
-    if (allocationCount) --allocationCount;
+    textureBytes -= std::min(textureBytes, t.accountedBytes);
+    if ((t.ownsTexture || t.external) && allocationCount) --allocationCount;
     t.texture = nil;
     t = Texture{};
 }
@@ -188,20 +192,16 @@ void Backend::retire_texture(TextureHandle h, u64 lastUsedFrame) noexcept {
     if (exactFrame) for (u32 i = 0; i < d.framesInFlight; ++i) {
         FrameContext& frame = d.frames[i];
         if (frame.frameNumber != lastUsedFrame) continue;
-        if (&frame == d.current) releaseOn = &frame;
-        else if (frame.submitted && !wait_command_buffer(frame.cmd, frame.completion, 0, "aposentar textura").ok())
-            releaseOn = &frame;
+        // Terminal failure invalidates the output, but has already released
+        // ownership of the texture. Never requeue a callback on that frame.
+        if (frame_owns_pending_resources(frame, d.current)) releaseOn = &frame;
         break;
     }
     Texture t;
     if (!d.textures.remove(h.id, t)) return;
     if (t.external && t.pixelBuffer) {
-        for (auto it = d.importedByBuffer.begin(); it != d.importedByBuffer.end(); ++it) {
-            if (it->second == h.id) {
-                d.importedByBuffer.erase(it);
-                break;
-            }
-        }
+        const auto it = d.importedByBuffer.find(t.pixelBuffer);
+        if (it != d.importedByBuffer.end() && it->second == h.id) d.importedByBuffer.erase(it);
     }
     auto* pending = new (std::nothrow) PendingTexture{&d, std::move(t)};
     if (!pending) return;
@@ -698,6 +698,13 @@ Result<PipelineHandle> Backend::create_pipeline(const PipelineDesc& desc) noexce
                 return Status{Errc::PipelineCompileFailed, desc.debugName};
             }
             // O tamanho do grupo vem do shader (o Metal não o tem no pipeline).
+            if (cs->threadgroup[0] > d.caps.maxComputeWorkGroupSize[0] ||
+                cs->threadgroup[1] > d.caps.maxComputeWorkGroupSize[1] ||
+                cs->threadgroup[2] > d.caps.maxComputeWorkGroupSize[2])
+                return Status{Errc::OutOfRange, "compute threadgroup exceeds Metal pipeline limits"};
+            const u64 threads = static_cast<u64>(cs->threadgroup[0]) * cs->threadgroup[1] * cs->threadgroup[2];
+            if (!threads || threads > p.compute.maxTotalThreadsPerThreadgroup)
+                return Status{Errc::OutOfRange, "compute threadgroup exceeds Metal pipeline limits"};
             p.threadgroup[0] = cs->threadgroup[0];
             p.threadgroup[1] = cs->threadgroup[1];
             p.threadgroup[2] = cs->threadgroup[2];
@@ -1199,11 +1206,13 @@ Result<ExternalTexture> Backend::import_external_image(const ExternalImageDesc& 
         if (width == 0 || height == 0) return Status{Errc::InvalidArgument, "buffer sem tamanho"};
 
         CVMetalTextureRef cvTexture = nullptr;
-        CVReturn r = CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, d.textureCache, pixelBuffer,
-                                                              nil, pixelFormat, width, height, 0, &cvTexture);
+        const CVReturn r = CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, d.textureCache, pixelBuffer,
+                                                                    nil, pixelFormat, width, height, 0, &cvTexture);
         if (r != kCVReturnSuccess || !cvTexture) {
+            if (cvTexture) CFRelease(cvTexture);
             AUREA_LOG_WARN("metal: CVMetalTextureCacheCreateTextureFromImage falhou (CVReturn %d)", static_cast<int>(r));
-            return Status{Errc::UnsupportedFeature, "textura externa indisponivel"};
+            const Errc code = r == kCVReturnAllocationFailed ? Errc::OutOfDeviceMemory : Errc::UnsupportedFeature;
+            return Status{code, "textura externa indisponivel"};
         }
         id<MTLTexture> texture = CVMetalTextureGetTexture(cvTexture);
         if (!texture) {
@@ -1273,8 +1282,10 @@ Result<TextureHandle> Backend::create_shared_render_target(u32 width, u32 height
         const CVReturn made = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
                                                   (__bridge CFDictionaryRef)attributes, &pixelBuffer);
         if (made != kCVReturnSuccess || !pixelBuffer) {
+            if (pixelBuffer) CVPixelBufferRelease(pixelBuffer);
             AUREA_LOG_WARN("metal: CVPixelBuffer do export indisponivel (CVReturn %d)", static_cast<int>(made));
-            return Status{Errc::OutOfMemory, "CVPixelBuffer do export indisponivel"};
+            const Errc code = made == kCVReturnAllocationFailed ? Errc::OutOfMemory : Errc::UnsupportedFeature;
+            return Status{code, "CVPixelBuffer do export indisponivel"};
         }
         CVBufferSetAttachment(pixelBuffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2,
                               kCVAttachmentMode_ShouldPropagate);
@@ -1296,7 +1307,8 @@ Result<TextureHandle> Backend::create_shared_render_target(u32 width, u32 height
             if (cvTexture) CFRelease(cvTexture);
             CVPixelBufferRelease(pixelBuffer);
             AUREA_LOG_WARN("metal: alvo do export sem textura (CVReturn %d)", static_cast<int>(wrapped));
-            return Status{Errc::UnsupportedFeature, "alvo compartilhado do export indisponivel"};
+            const Errc code = wrapped == kCVReturnAllocationFailed ? Errc::OutOfDeviceMemory : Errc::UnsupportedFeature;
+            return Status{code, "alvo compartilhado do export indisponivel"};
         }
         if ((texture.usage & MTLTextureUsageRenderTarget) == 0) {
             // Sem uso de alvo de render a GPU não pode escrever nele: o export
@@ -1321,6 +1333,8 @@ Result<TextureHandle> Backend::create_shared_render_target(u32 width, u32 height
         t.desc.storage = false;
         t.desc.debugName = "export-rgb-iosurface";
         t.lastUsedFrame = d.frameNumber;
+        t.accountedBytes = std::max<u64>(CVPixelBufferGetDataSize(pixelBuffer), t.desc.estimated_bytes());
+        d.textureBytes += t.accountedBytes;
         const u64 id = d.textures.add(std::move(t));
         ++d.allocationCount;
         if (nativeBuffer) *nativeBuffer = pixelBuffer;

@@ -321,6 +321,8 @@ public:
     void draw_indexed(u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset,
                       u32 firstInstance) noexcept override;
     void dispatch(u32 x, u32 y, u32 z) noexcept override;
+    void storage_barrier() noexcept override;
+    [[nodiscard]] Status copy_buffer(BufferHandle src, BufferHandle dst, u64 bytes) noexcept override;
     void copy_texture(TextureHandle src, TextureHandle dst) noexcept override;
     void copy_texture_to_buffer(TextureHandle src, BufferHandle dst) noexcept override;
     void begin_timer(const char* label) noexcept override;
@@ -619,7 +621,15 @@ private:
     /// Dispositivo perdido com um quadro de export sem fatia na GPU: as próximas
     /// inicializações (neste processo e, pelo arquivo no cache, nas próximas
     /// aberturas) fatiam o export por passe.
-    void remember_export_loss() noexcept;
+    /// 1.1.4 (P1-13): `lostAtPasses` = passes por envio quando caiu (0 = quadro
+    /// inteiro). Caiu com o quadro inteiro: as próximas usam 8 passes por envio
+    /// (a fatia preventiva); caiu já fatiado: um passe por envio. Antes uma
+    /// perda qualquer deixava o aparelho em 1 passe por envio para sempre.
+    void remember_export_loss(u32 lostAtPasses = 0) noexcept;
+    /// Passes por envio depois de uma perda com `lostAtPasses` por envio.
+    [[nodiscard]] static constexpr u32 export_passes_after_loss(u32 lostAtPasses) noexcept {
+        return lostAtPasses == 0 || lostAtPasses > 8 ? 8u : 1u;
+    }
     [[nodiscard]] std::string export_split_marker_path() const;
     [[nodiscard]] std::string export_split_identity() const;
     /// Testes: esquece a perda deste processo (o arquivo no cache continua).
@@ -718,7 +728,6 @@ private:
     std::unordered_map<u64, BlockEntry> crashCounts_;   ///< por chave, neste driver
     std::unordered_map<u64, u32> blockedKeys_;          ///< crashes >= kGuardCrashesToBlock
     static constexpr u32 kGuardCrashesToBlock = 2;
-    u32 maxDispatch_[3] = {65535, 65535, 65535};   ///< maxComputeWorkGroupCount
     std::vector<u8> cacheHeader_;        ///< cabeçalho esperado (aparelho + versão), montado na carga
     bool pipelineCacheDirty_ = false;
     PipelineCacheInfo cacheInfo_{};

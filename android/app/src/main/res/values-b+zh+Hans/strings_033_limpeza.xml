@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="l33_import_preset_name">导入 · %1$s</string>
+    <string name="l33_import_preset_default">导入效果</string>
+</resources>

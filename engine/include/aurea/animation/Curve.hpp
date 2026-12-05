@@ -21,6 +21,7 @@
 
 #include "aurea/core/Types.hpp"
 #include "aurea/core/Math.hpp"
+#include "aurea/animation/FreeEase.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -101,6 +102,14 @@ inline constexpr u8 kKeyFlagMask = kKeyAutoBezier | kKeyContinuous | kKeyRoving;
     return u;
 }
 
+/// Curva livre de UM trecho (Interpolation::FreeCurve): os pontos do keyframe
+/// em `time`. Imutável e compartilhada entre cópias da Track (histórico,
+/// duplicar), como a expressão.
+struct FreeEaseKey {
+    FrameIndex time{0};
+    std::shared_ptr<const std::vector<FreeEasePoint>> points;
+};
+
 /// O trecho amostrado para o gráfico da UI: `count` valores de `keyframe_ease`
 /// em t = i/(count−1), com a ponta final em 1 (o trecho chega no próximo
 /// keyframe; o "manter" pula ali). As telas desenham ESTES números — a mesma
@@ -180,7 +189,35 @@ struct Track {
     std::shared_ptr<const expr::TrackExpression> expression;
     bool expressionEnabled = true;
 
+    /// Curvas livres (Interpolation::FreeCurve) dos trechos, por tempo do
+    /// keyframe da esquerda, em ordem. Só vale a entrada cujo keyframe é
+    /// FreeCurve; sem entrada, o trecho usa a bézier aproximada do keyframe.
+    /// `set_interpolation`, `move`, `remove` e `clear` mantêm em dia; quem
+    /// reescreve `keys` direto deixa no máximo uma entrada sem uso (ignorada e
+    /// não gravada).
+    std::vector<FreeEaseKey> freeEases;
+
     [[nodiscard]] bool has_expression() const noexcept { return expression && expressionEnabled; }
+
+    /// Os pontos da curva livre do trecho que sai do keyframe em `t` (nulo = sem).
+    [[nodiscard]] const std::vector<FreeEasePoint>* free_ease(FrameIndex t) const noexcept {
+        for (const FreeEaseKey& e : freeEases) if (e.time == t) return e.points.get();
+        return nullptr;
+    }
+    /// Grava (higienizados) os pontos do trecho que sai de `t`. Não mexe no keyframe.
+    void put_free_ease(FrameIndex t, std::vector<FreeEasePoint> points);
+    void erase_free_ease(FrameIndex t) noexcept;
+
+    /// A mistura do trecho que sai de `keys[i]` no progresso `t01`: a curva
+    /// livre (se o keyframe é FreeCurve e tem pontos) ou `keyframe_ease`. É a
+    /// conta que `sample_keys` e o caminho espacial usam.
+    [[nodiscard]] f32 key_ease(usize i, f32 t01) const noexcept {
+        const Keyframe& a = keys[i];
+        if (a.interp == Interpolation::FreeCurve) {
+            if (const std::vector<FreeEasePoint>* p = free_ease(a.time)) return free_ease_eval(*p, t01);
+        }
+        return keyframe_ease(a, t01);
+    }
 
     /// A propriedade muda no tempo: keyframes ou uma expressão ligada (uma
     /// expressão pode depender do tempo, de outra camada ou de um controle).
@@ -254,7 +291,7 @@ struct Track {
         return keys.empty() ? FrameIndex{0} : keys.back().time;
     }
 
-    void clear() noexcept { keys.clear(); lastIndex = 0; }
+    void clear() noexcept { keys.clear(); freeEases.clear(); lastIndex = 0; }
 };
 
 /// Conjunto de tracks de uma layer. Acesso por propriedade é linear no número

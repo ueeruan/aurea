@@ -112,3 +112,81 @@ AUREA_TEST(BgRemoveGpu, ExportReadsTheAnalyzedClipAndMatchesThePreview) {
     gpu().renderer.release_project_resources();
     gpu().renderer.set_bg_matte_store(nullptr);
 }
+
+AUREA_TEST(BgRemoveGpu, PendingMatteKeepsVideoFrameAndInterpolationInSync) {
+    AUREA_REQUIRE_GPU();
+    SyntheticConfig cfg; cfg.width = 64; cfg.height = 36; cfg.frameCount = 12;
+    cfg.pattern = SyntheticPattern::FrameGray;
+    // Hold the analysis cache miss open deterministically while allowing normal
+    // preview and export decoders to deliver both video frames.
+    class PreviewOnlyFactory final : public VideoSourceFactory {
+    public:
+        explicit PreviewOnlyFactory(const SyntheticConfig& config) : source(config) {}
+        bool probe(const char* path, MediaProbe& info) override { return source.probe(path, info); }
+        std::unique_ptr<VideoDecoderBackend> open_video(const Asset& asset, MediaPriority priority) override {
+            return priority == MediaPriority::Thumbnail ? nullptr : source.open_video(asset, priority);
+        }
+    private:
+        SyntheticFactory source;
+    } factory(cfg);
+    Scene s(cfg.width, cfg.height, 60.0);
+    s.comp->set_transparent_background(true);
+    const auto id = s.video(cfg, cfg.width / 2.f, cfg.height / 2.f);
+    s.media.set_factory(&factory);
+    Layer* layer = s.comp->layer(id);
+    Asset* asset = s.project.asset(layer->source);
+    asset->video.frameCount = FrameIndex{cfg.frameCount};
+    asset->sourcePath = "bgremove-preview-sync.mp4";
+    auto store = ai::make_bg_matte_store();
+    Gpu& g = gpu();
+    g.renderer.set_bg_matte_store(store);
+    auto& fx = s.add_effect(id, effect_keys::kBackgroundRemove);
+    fx.params[ai::kBgRotoEdgeRadiusParam].constant = ParamValue::scalar(0);
+    const u64 key = ai::bg_matte_key(asset->contentHash, asset->sourcePath, cfg.width, cfg.height,
+                                    cfg.frameCount, ai::kBgModelAuto);
+    std::vector<f32> matte(ai::kBgMatteSize * ai::kBgMatteSize, 1.0f);
+    store->put(key, 1, matte);
+    const auto early = s.render(FrameIndex{2}); // make the old matte resident on the GPU
+    AUREA_CHECK(early.v(20, 10).w > .99f);
+    layer->frameBlend = 1;
+
+    RenderSettings settings;
+    settings.previewPlaying = true;
+    FrameSnapshot snap;
+    static u64 frameNumber = 970000;
+    const FrameIndex time{7}; // source frame 3.5 at 30 fps
+    auto prepare = [&] {
+        for (int attempt = 0; attempt < 250; ++attempt) {
+            g.renderer.prepare(*s.comp, s.project, time, &s.media, &Scene::lookup, &s, settings,
+                               ++frameNumber, 1, DecodeMode::Playback, 1.f, snap);
+            if (!snap.layers.empty() && snap.layers.front().source.frameExact) break;
+            snap.release_video_frames();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        const bool havePlan = !snap.layers.empty() && !snap.plans.empty() && !snap.plans.front().evals.empty();
+        AUREA_CHECK(havePlan);
+        if (!havePlan) return;
+        const auto& source = snap.layers.front().source;
+        AUREA_CHECK(source.frame && source.frame->ptsUs == 100000);
+        AUREA_CHECK(source.frameB && source.frameB->ptsUs == 133333);
+        AUREA_CHECK(std::fabs(source.blendT - .5f) < .001f);
+    };
+    prepare();
+    if (!snap.plans.empty() && !snap.plans.front().evals.empty())
+        AUREA_CHECK(!snap.plans.front().evals.front().aux.valid());
+    snap.release_video_frames();
+
+    // Once this frame's matte is present the cutout comes back at the same time.
+    std::fill(matte.begin(), matte.end(), 0.0f);
+    store->put(key, 3, matte);
+    prepare();
+    if (!snap.plans.empty() && !snap.plans.front().evals.empty())
+        AUREA_CHECK(snap.plans.front().evals.front().aux.valid());
+    snap.release_video_frames();
+    const auto preview = s.render(time);
+    const auto exported = s.render(time, 1, true);
+    AUREA_CHECK(preview.v(20, 10).w < .01f);
+    AUREA_CHECK(depth_max_diff(exported, preview) < .002f);
+    g.renderer.release_project_resources();
+    g.renderer.set_bg_matte_store(nullptr);
+}

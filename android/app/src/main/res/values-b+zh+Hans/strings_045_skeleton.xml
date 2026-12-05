@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skeleton_title">斯凯勒顿</string>
+    <string name="skeleton_open">打开骨架面板</string>
+    <string name="skeleton_desc">骨树,数字旋转,镜像和复制姿势</string>
+    <string name="skeleton_partner">另一侧：%1$s</string>
+    <string name="skeleton_bone_none">在舞台上或列表中的骨头上挂一个网关</string>
+    <string name="skeleton_ring_hint">联合环:X红色旋转,Y绿色,Z蓝色(骨轴);白色绕着屏幕旋转。再来一次,到下面的关节</string>
+    <string name="skeleton_show">显示骨架</string>
+    <string name="skeleton_ik">IK: 拖动提示</string>
+    <string name="skeleton_pose">波丝</string>
+    <string name="skeleton_copy">复制姿势</string>
+    <string name="skeleton_paste">粘贴姿势</string>
+    <string name="skeleton_mirror_pose">镜子姿势</string>
+    <string name="skeleton_mirror_bone">反射到另一边</string>
+    <string name="skeleton_zero_pose">零姿势</string>
+    <string name="skeleton_zero_bone">零骨头</string>
+    <string name="skeleton_bones">骨头</string>
+    <string name="skeleton_search">搜索骨头</string>
+    <string name="skeleton_no_match">没有这个名字的骨头</string>
+    <string name="skeleton_bone_a11y">%1$s, 等级 %2$d</string>
+    <string name="skeleton_keyed">关键帧在这里</string>
+    <string name="skeleton_expand">展开 %1$s</string>
+    <string name="skeleton_collapse">折叠 %1$s</string>
+    <string name="skeleton_rot_a11y">%1$s:%2$s度</string>
+    <string name="skeleton_minus">将 %1$s 减少5度</string>
+    <string name="skeleton_plus">将%1$s增加5度</string>
+    <string name="skeleton_pose_copied">复制了波斯语</string>
+    <string name="skeleton_paste_failed">没有什么可以粘贴在这个模型上</string>
+    <string name="skeleton_mirror_nothing">没有假骨镜</string>
+    <string name="skeleton_no_partner">这根骨头在另一边没有搭档</string>
+    <string name="puppet_group">分组</string>
+    <string name="puppet_group_clear">清除组</string>
+    <string name="puppet_group_hint">随着集团的启动, 点击将转动的针; 选中的针是轴。拖蓝色戒指旋转。</string>
+    <string name="puppet_group_rotate">围绕图钉 %1$d 旋转组</string>
+</resources>

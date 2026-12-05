@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import android.util.Log
 import android.view.Display
 import android.view.Surface
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +66,7 @@ import com.aurea.aurea.engine.PreRenderRange
 import com.aurea.aurea.engine.TrackKey
 import com.aurea.aurea.engine.TrackProperty
 import com.aurea.aurea.engine.directBuffer
+import com.aurea.aurea.ui.theme.LayerType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -259,11 +261,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     private val engine = AureaEngine.create(app)
 
+    fun effectCategories(request: String): String = engine.effectCategories(request)
+
     /**
      * Legendas automáticas (transcrição + camadas); ver `CaptionsState`.
      * Criadas no primeiro uso (8I): a abertura não lê o cofre da chave.
      */
-    val captions by lazy { com.aurea.aurea.captions.CaptionsState(app, engine, viewModelScope) { refreshNow() } }
+    val captions by lazy { com.aurea.aurea.captions.CaptionsState(app, engine, viewModelScope) { captionsStale = true; refreshNow() } }
     /**
      * 1.0.8 Edição automática (folha + transcrição; as regras e a montagem são do
      * motor, Engine::auto_edit). Ao concluir, abre a montagem no modo Edição.
@@ -613,6 +617,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Detalhe da camada principal da seleção (a primeira escolhida). */
     var detail by mutableStateOf<LayerDetail?>(null)
         private set
+    /**
+     * 1.1.4: o detalhe das OUTRAS camadas escolhidas (o contorno do lote no palco),
+     * lido junto com o da principal. O palco lia uma por uma a cada desenho — a
+     * cada quadro do arrasto e do playback, no lock que o render segura.
+     */
+    var selectionDetails by mutableStateOf<Map<Long, LayerDetail>>(emptyMap(), androidx.compose.runtime.referentialEqualityPolicy())
+        private set
     /** Keyframes de TODAS as camadas (losangos da timeline), tempo local. */
     var keyframes by mutableStateOf<Map<Long, List<KeyframeRow>>>(emptyMap())
         private set
@@ -775,6 +786,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     val primary: Long? get() = groupInnerSelection?.second ?: selection.firstOrNull()
     val editingSelection: Set<Long> get() = groupInnerSelection?.second?.let { setOf(it) } ?: selection
     val editingLayers: List<LayerRow> get() = groupInnerSelection?.let { groupInnerRows[it.first]?.map { child -> child.row } } ?: layers
+    val effectLayerKind: Int
+        get() = editingLayers.firstOrNull { it.id == primary }?.let { layer ->
+            if (layer.adjustment) com.aurea.aurea.ui.theme.LayerType.Adjustment.kind else layer.kind
+        } ?: 0
 
 
     /**
@@ -818,10 +833,24 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             if (property == TrackProperty.TIME_REMAP) editor.remap else editor.effect == effectId
     }
 
-    private fun editableTimelineKeys(selection: KeySelection): KeySelection {
-        fun forLayer(layer: Long, refs: Set<KeyRef>) = refs.filterTo(LinkedHashSet()) {
-            canEditTimelineKeyframe(layer, it.property, it.effect)
+    private val selectedTimelineAdjustment by derivedStateOf {
+        if (groupInnerSelection != null) null
+        else selection.singleOrNull()?.let { id ->
+            layers.firstOrNull { it.id == id }?.takeIf {
+                (it.adjustment || it.kind == LayerType.Adjustment.kind) && !it.cutAdjustment
+            }?.id
         }
+    }
+
+    internal fun isSelectedTimelineAdjustment(layer: Long): Boolean = selectedTimelineAdjustment == layer
+
+    internal fun canSelectAdjustmentTimelineKeys(layer: Long): Boolean =
+        isSelectedTimelineAdjustment(layer) && !hasOpenTimelineEffectEditor
+
+    private fun editableTimelineKeys(selection: KeySelection, adjustmentLayer: Long? = null): KeySelection {
+        fun forLayer(layer: Long, refs: Set<KeyRef>): Set<KeyRef> =
+            if (layer == adjustmentLayer && canSelectAdjustmentTimelineKeys(layer)) refs
+            else refs.filterTo(LinkedHashSet()) { canEditTimelineKeyframe(layer, it.property, it.effect) }
         return selection.copy(
             keys = forLayer(selection.layer, selection.keys),
             others = selection.others.mapValues { (layer, refs) -> forLayer(layer, refs) }.filterValues { it.isNotEmpty() },
@@ -889,6 +918,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      */
     var keySelection by mutableStateOf<KeySelection?>(null)
         private set
+    internal val timelineKeySelectionEditable: Boolean
+        get() = keySelection?.let { selected ->
+            selected.layers().all { layer ->
+                selected.on(layer).all { canEditTimelineKeyframe(layer, it.property, it.effect) }
+            }
+        } == true
     /** Modo "Selecionar": tocar num losango soma/tira em vez de trocar. */
     var keySelectMode by mutableStateOf(false)
         private set
@@ -908,10 +943,22 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         keySelectMode = false
     }
 
-    /** Seleção por retângulo da timeline (só no modo "Selecionar"): a seleção inteira já somada. */
-    fun boxSelectTimelineKeys(next: KeySelection) {
+    /** The adjustment overview can pick timestamps with the effect inspector closed. */
+    internal fun tapAdjustmentTimelineKeys(layer: Long, group: List<KeyframeRow>) {
+        if (group.isEmpty() || !canSelectAdjustmentTimelineKeys(layer)) return
         if (keySelectMode) {
-            val editable = editableTimelineKeys(next)
+            val base = keySelection?.takeIf { it.layer == layer } ?: KeySelection(layer)
+            keySelection = base.toggleGroupOn(layer, group)
+        } else {
+            keySelection = KeySelection.all(layer, group)
+        }
+        selectedKeyframe = null
+    }
+
+    /** Seleção por retângulo da timeline (só no modo "Selecionar"): a seleção inteira já somada. */
+    fun boxSelectTimelineKeys(next: KeySelection, adjustmentLayer: Long? = null) {
+        if (keySelectMode) {
+            val editable = editableTimelineKeys(next, adjustmentLayer)
             if (editable != keySelection) keySelection = editable
         }
     }
@@ -978,7 +1025,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val layer = keySelection?.layer ?: selectedKeyframe?.first ?: primary ?: return
         // As outras camadas já escolhidas continuam na seleção.
         keySelection = editableTimelineKeys(KeySelection.all(layer, keysForLayer(layer).orEmpty(), timelineFocus)
-            .copy(others = keySelection?.takeIf { it.layer == layer }?.others.orEmpty()))
+            .copy(others = keySelection?.takeIf { it.layer == layer }?.others.orEmpty()), layer)
     }
 
     /**
@@ -986,19 +1033,22 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * com keyframe não escolhido). Só atualiza as referências se o motor
      * aceitou — recusado, nada muda e a seleção continua coerente.
      */
-    fun prepareTimelineKeyDrag(): KeySelection? {
+    fun prepareTimelineKeyDrag(adjustmentBatch: Long? = null): KeySelection? {
         val original = keySelection ?: return null
+        val adjustmentLayer = adjustmentBatch?.takeIf { original.on(it).size >= 2 }
         val expanded = editableTimelineKeys(original.plusAll(original.layers().associateWith { layer ->
-            keysForLayer(layer).orEmpty().filter { key -> original.on(layer).any { it.matches(key) } }
+            val refs = original.on(layer)
+            keysForLayer(layer).orEmpty().filter { KeyRef.of(it) in refs }
                 .flatMap { graphKeyGroup(layer, it) }
-        }))
+        }), adjustmentLayer)
         if (expanded.isEmpty()) return null
         keySelection = expanded
         return expanded
     }
 
-    fun shiftTimelineKeys(delta: Int): Boolean {
-        val sel = keySelection?.let(::editableTimelineKeys) ?: return false
+    fun shiftTimelineKeys(delta: Int, adjustmentBatch: Long? = null): Boolean {
+        val current = keySelection ?: return false
+        val sel = editableTimelineKeys(current, adjustmentBatch?.takeIf { current.on(it).size >= 2 })
         if (sel.isEmpty() || delta == 0) return false
         // Várias camadas: cada uma é atômica no motor; se uma recusa (colisão),
         // as que já andaram voltam — tudo ou nada, no mesmo passo de desfazer.
@@ -1041,7 +1091,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * viram a seleção (mesmas trilhas, deslocadas pelo mesmo delta).
      */
     fun duplicateTimelineKeys(): Boolean {
-        val sel = keySelection?.let(::editableTimelineKeys) ?: return false
+        val sel = keySelection?.takeIf { timelineKeySelectionEditable } ?: return false
         val delta = sel.duplicateDelta() ?: return false
         val row = layers.firstOrNull { it.id == sel.layer } ?: return false
         val target = sel.maxTime().toLong() + 1L + row.startFrame - row.offsetFrames
@@ -1060,7 +1110,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Excluir a seleção inteira (um passo de desfazer); a barra fecha. */
     fun deleteTimelineKeys(): Boolean {
-        val sel = keySelection?.let(::editableTimelineKeys) ?: return false
+        val sel = keySelection?.takeIf { timelineKeySelectionEditable } ?: return false
         if (sel.isEmpty()) return false
         var removed = 0
         val many = sel.crossLayer
@@ -1190,6 +1240,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 runCatching {
                     installBundledFont(dirs.cache, "NotoSansJP-Regular.otf", fontStamp)
                 }.onFailure { android.util.Log.w("AureaFonts", "Bundled Japanese fallback unavailable; using system fonts", it) }
+                // 1.1.4: Montserrat (OFL), a fonte do Estilo 1 da edição automática.
+                // O motor a registra ao lado da fonte padrão (Engine::initialize).
+                for (name in listOf("Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf")) {
+                    runCatching { installBundledFont(dirs.cache, name, fontStamp) }
+                        .onFailure { android.util.Log.w("AureaFonts", "Bundled $name unavailable", it) }
+                }
                 // Hangul: a fonte CJK do Android 15 é CFF2, que o motor não lê.
                 runCatching {
                     installBundledFont(dirs.cache, "NotoSansKR-Hangul.otf", fontStamp)
@@ -1294,7 +1350,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 try {
                     val buf = java.nio.ByteBuffer.allocate(bmp.byteCount)
                     bmp.copyPixelsToBuffer(buf)   // ARGB_8888 na memória = R, G, B, A
-                    engine.setEffectPreviewSource(buf.array(), bmp.width, bmp.height)
+                    previewPhotoLoaded = engine.setEffectPreviewSource(buf.array(), bmp.width, bmp.height)
                 } finally { bmp.recycle() }
             }
         }
@@ -1867,7 +1923,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 lastDetailNs = now
                 detailPending = false
                 refreshDetail()
-                refreshEffectParams()
+                // 1.1.4: tocando, os parâmetros dos efeitos (uma consulta por efeito e
+                // a tradução de cada linha) saem a 5 Hz, como no iOS; o contorno do
+                // palco segue o detalhe a 10 Hz. Parado, na hora.
+                if ((!playing && !scrubbing) || now - lastEffectParamsNs >= EFFECT_PARAMS_PLAYBACK_NS) refreshEffectParams()
             } else if (detailPending) {
                 detailPending = false
                 refreshDetail()
@@ -1877,9 +1936,14 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             detailPending = false
             refreshDetail()
         }
+        // Pausou entre duas leituras a 5 Hz: os parâmetros alcançam o quadro do detalhe.
+        if (!playing && !scrubbing && effectParamsPlayhead != lastDetailPlayhead) refreshEffectParams()
         autosaveIfIdle()
     }
     private var lastDetailNs = 0L
+    private var lastEffectParamsNs = 0L
+    /** O quadro do detalhe quando os parâmetros dos efeitos foram lidos (-2 = nunca). */
+    private var effectParamsPlayhead = -2
 
     /**
      * 0.5.3: releitura do detalhe pedida por um setter de controle contínuo (slider,
@@ -1954,34 +2018,65 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Relê tudo o que depende do modelo. Barato: dezenas de linhas POD. */
+    /** 1.1.4: quando rodou o último [refreshModel] completo (fora do modo leve do gesto). */
+    private var lastFullModelNs = 0L
+    /** Comando de legenda (aba Legendas, borda do bloco na timeline): relê a faixa mesmo no meio de um gesto. */
+    private var captionsStale = true
+    /** O JSON das faixas já lido; igual = nada a interpretar de novo. */
+    private var captionTracksRaw: String? = null
+    private var captionTracksGeneration = 0
+
+    /** Algum gesto contínuo (arrasto, slider) aberto agora. */
+    internal val gestureActive: Boolean get() = gestureDepth > 0
+
+    /**
+     * Relê tudo o que depende do modelo. Barato: dezenas de linhas POD.
+     *
+     * 1.1.4 ("lento demais" no Moto g52): dentro de um gesto o laço chama isto a
+     * cada quadro em que a revisão anda (todo passo do arrasto), e cada consulta
+     * espera o lock do modelo que o render segura no preparo do quadro. No modo
+     * leve o que um gesto não muda fica de fora: modo da interface, modo de
+     * edição, tímidas, âncora da faixa principal, profundidade/nome da
+     * composição, o JSON das legendas (salvo um comando de legenda no próprio
+     * gesto) e os nomes das marcas (só se as marcas mudaram de lugar). Camadas,
+     * timeline, keyframes, grupos abertos, ambiente, composição, detalhe e
+     * efeitos seguem a cada quadro, como antes. Uma releitura completa ainda sai
+     * a cada [GESTURE_FULL_REFRESH_NS] (gesto desemparelhado não prende nada) e
+     * no fim do gesto (`endGesture` → `refreshNow`). O iOS faz o mesmo.
+     */
     private fun refreshModel() {
+        val now = System.nanoTime()
+        // A rajada de digitação (`textEditing`) também abre um gesto, mas não é arrasto: lê tudo.
+        val light = gestureDepth > 0 && !textEditing && now - lastFullModelNs < GESTURE_FULL_REFRESH_NS
+        if (!light) lastFullModelNs = now
         detailPending = false   // o refreshDetail() do fim desta função já cobre o pedido
         curveRevision++
         // Normalize legacy/unassigned tracks before reading the layer rows
         // that the timeline joins to those tracks. The iOS model reads in
         // the same order.
-        uiMode = engine.projectUiMode()
+        if (!light) uiMode = engine.projectUiMode()
         editTimeline = if (uiMode != UI_MODE_COMPOSITION) com.aurea.aurea.editor.EditTimelineData.parse(engine.queryEditTimeline()) else null
         val fresh = readLayers()
         if (!LayerRow.sameRows(layers, fresh)) layers = fresh
-        captionTracks = com.aurea.aurea.captions.parseCaptionTracks(engine.captionTracks())
-        refreshMarkers()
+        if (!light || captionsStale) refreshCaptionTracks()
+        refreshMarkers(labels = !light)
         refreshAeTimeline()   // timeline do AE: marcas de camada e área de trabalho
-        editMode = engine.editMode()
-        hideShy = engine.hideShy()
-        mainTrackAnchor = engine.mainTrackAnchor()
-        // Bug #6: a composição mudou por fora do abrir/fechar (desfazer com o grupo
-        // aberto, "Tirar do grupo"): os ids de camada da outra composição não
-        // valem aqui — a seleção, as trilhas abertas e as miniaturas recomeçam.
-        val depth = engine.precompDepth()
-        if (depth != precompDepth) onCompositionSwitched()
-        precompDepth = depth
+        if (!light) {
+            editMode = engine.editMode()
+            hideShy = engine.hideShy()
+            mainTrackAnchor = engine.mainTrackAnchor()
+            // Bug #6: a composição mudou por fora do abrir/fechar (desfazer com o grupo
+            // aberto, "Tirar do grupo"): os ids de camada da outra composição não
+            // valem aqui — a seleção, as trilhas abertas e as miniaturas recomeçam.
+            val depth = engine.precompDepth()
+            if (depth != precompDepth) onCompositionSwitched()
+            precompDepth = depth
+        }
         run {
             val out = FloatArray(6)
             if (engine.queryEnvironment(out)) environment = out.toList()
         }
-        compositionName = if (precompDepth > 0) engine.compositionName() else ""
+        if (!light) compositionName = if (precompDepth > 0) engine.compositionName() else ""
         engine.queryMotionBlurSettings()?.let { settings ->
             compMotionBlur = settings.enabled
             shutterAngle = settings.angle
@@ -2012,6 +2107,28 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshComposition()
         refreshDetail()
         refreshEffects()
+    }
+
+    /**
+     * 1.1.4: o JSON das faixas traz todos os blocos e todas as palavras; ler e
+     * interpretar a cada revisão (org.json na main thread) travava o arrasto em
+     * projeto legendado. Mesmo texto = nada a fazer; texto grande é interpretado
+     * fora da main e só a leitura mais nova é publicada.
+     */
+    private fun refreshCaptionTracks() {
+        captionsStale = false
+        val raw = engine.captionTracks()
+        if (raw == captionTracksRaw) return
+        captionTracksRaw = raw
+        val generation = ++captionTracksGeneration
+        if (raw.length < CAPTION_PARSE_INLINE_CHARS) {
+            captionTracks = com.aurea.aurea.captions.parseCaptionTracks(raw)
+            return
+        }
+        viewModelScope.launch {
+            val parsed = withContext(Dispatchers.Default) { com.aurea.aurea.captions.parseCaptionTracks(raw) }
+            if (generation == captionTracksGeneration && !destroyed) captionTracks = parsed
+        }
     }
 
     private fun readLayers(): List<LayerRow> {
@@ -2082,11 +2199,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (fresh != inlineKeys) inlineKeys = fresh
     }
 
-    private fun refreshDetail() {
-        val id = primary
-        refreshInlineKeys()
-        detail = if (id != null && engine.queryLayerDetail(id, detailBuffer)) readDetailIfChanged() else null
-        expressions = if (id != null) engine.queryExpressions(id) else emptyList()
+    private fun refreshSceneGizmo(id: Long?) {
         gizmo = same(gizmo, if (id != null && groupInnerSelection == null) {
             val out = FloatArray(8)
             // Girar/escala editam os eixos da PRÓPRIA camada: o gizmo mostra os locais.
@@ -2098,6 +2211,14 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         } else {
             null
         })
+    }
+
+    private fun refreshDetail() {
+        val id = primary
+        refreshInlineKeys()
+        detail = if (id != null && engine.queryLayerDetail(id, detailBuffer)) readDetailIfChanged() else null
+        expressions = if (id != null) engine.queryExpressions(id) else emptyList()
+        refreshSceneGizmo(id)
         particles = if (id != null && detail?.kind == com.aurea.aurea.ui.theme.LayerType.Particles.kind) {
             // Um valor por ParticleParam (o JNI recusa array menor que o contrato).
             val out = FloatArray(PARTICLE_PARAM_COUNT)
@@ -2214,6 +2335,18 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val tp = if (id != null && detail?.kind == com.aurea.aurea.ui.theme.LayerType.Text.kind) engine.queryTextPath(id) else null
         if (!(tp === textPath || (tp != null && textPath?.contentEquals(tp) == true))) textPath = tp
         refreshVector()
+        refreshSelectionDetails(id)
+    }
+
+    private fun refreshSelectionDetails(primaryId: Long?) {
+        val chosen = selection
+        if (chosen.size <= 1) {
+            if (selectionDetails.isNotEmpty()) selectionDetails = emptyMap()
+            return
+        }
+        val next = HashMap<Long, LayerDetail>(chosen.size * 2)
+        for (layer in chosen) if (layer != primaryId) detailOf(layer)?.let { next[layer] = it }
+        selectionDetails = next
     }
 
     // --- Releitura sem escrita à toa (fase 8D) ----------------------------------
@@ -3373,7 +3506,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     internal val mocapEngine: AureaEngine get() = engine
     internal fun afterMocap() = refreshNow()
     internal fun afterPluginScript() = refreshNow()
-    internal fun afterPluginInstall() {
+    internal fun afterPluginCatalogChange() {
         refreshPlugins()
         catalog = readCatalog()
         specCache.clear()
@@ -4022,6 +4155,36 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun shapePbrOptions(layer: Long, options: FloatArray): Int = engine.queryShapePbr(layer, options)
+
+    fun applyShapePbr(layer: Long, edits: Map<Int, Uri?>, options: FloatArray, done: (Int) -> Unit) {
+        if (!acceptsImport() || primary != layer) { done(32); return }
+        busyMessage = appText(R.string.pbr_applying)
+        launchImport {
+            val code = try {
+                withContext(Dispatchers.IO) {
+                    val paths = arrayOfNulls<String>(13)
+                    for ((slot, uri) in edits) {
+                        paths[slot] = if (uri == null) "" else
+                            saveShapeImage(uri, lossless = true)?.absolutePath ?: return@withContext 14
+                    }
+                    engine.setShapePbr(layer, paths, options)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: OutOfMemoryError) {
+                Log.w(TAG, "PBR import exceeded available memory", error)
+                8
+            } catch (error: Exception) {
+                Log.w(TAG, "PBR import failed", error)
+                10
+            }
+            busyMessage = null
+            refreshNow()
+            done(code)
+        }
+    }
+
     // --- Efeitos de parte 3D (beta 12/10/2026; Object3DEffects.cpp) -------------
     /** Nome de cada parte da camada 3D escolhida (vazio = o arquivo não deu nome). */
     fun modelPartNames(includeJoints: Boolean = false): List<String> = primary?.let { engine.modelPartNames(it, includeJoints).toList() } ?: emptyList()
@@ -4116,7 +4279,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshNow()
     }
 
-    private fun saveShapeImage(uri: Uri): File? = try {
+    private fun saveShapeImage(uri: Uri, lossless: Boolean = false): File? = try {
         val app = getApplication<Application>()
         var bmp = AureaEngine.decodeBitmapRgba(app, uri, 2048) ?: throw IllegalStateException("imagem ilegivel")
         var temporary: File? = null
@@ -4128,16 +4291,16 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 if (scaled !== bmp) bmp.recycle()
                 bmp = scaled
             }
-            val alpha = bmp.hasAlpha()
+            val png = lossless || bmp.hasAlpha()
             val dir = File(File(app.filesDir, "projetos"), "formas3d").apply { mkdirs() }
             val temp = File.createTempFile("imagem-", ".tmp", dir).also { temporary = it }
             val digest = java.security.MessageDigest.getInstance("SHA-1")
             java.security.DigestOutputStream(FileOutputStream(temp), digest).use { out ->
-                if (!bmp.compress(if (alpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, out))
+                if (!bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, out))
                     throw java.io.IOException("image encoding failed")
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            val dst = File(dir, "$hash.${if (alpha) "png" else "jpg"}")
+            val dst = File(dir, "$hash.${if (png) "png" else "jpg"}")
             if (!dst.exists() && !temp.renameTo(dst)) throw java.io.IOException("image write failed")
             dst
         } finally { bmp.recycle(); temporary?.delete() }
@@ -4495,6 +4658,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshEffectParams() {
+        lastEffectParamsNs = System.nanoTime()
+        effectParamsPlayhead = lastDetailPlayhead
         val id = primary ?: return
         val res = AppText.resources(getApplication())
         effectParams = (effects + decorations).associate { e ->
@@ -4784,17 +4949,18 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     // --- Papel e organização da camada (ajuste, guia, etiqueta, solo, busca) ------------
 
     /** Camada de ajuste nova (no topo): um nulo marcado como ajuste — os efeitos que entrarem nela valem para tudo abaixo. */
-    fun addAdjustmentLayer() {
+    fun addAdjustmentLayer(): Long? {
         val id = engine.addNull(false)
         if (id < 0) {
             errorMessage = appText(R.string.msg_nao_foi_possivel_criar_a_camada_2, -id)
-            return
+            return null
         }
         engine.setLayerAdjustment(id, true)
         renameLayer(id, appText(R.string.target_adjust))
         refreshNow()
         select(id)
         showToast(appText(R.string.msg_camada_de_ajuste_adicione_efeitos_nela))
+        return id
     }
 
     /** Camada de ajuste: os efeitos dela passam a valer para tudo o que está abaixo. */
@@ -4980,6 +5146,18 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** {dois nós (0/1), x, y, z} da câmera escolhida no cabeçote; nulo = não é câmera. */
     fun cameraPoi(): FloatArray? = primary?.let { engine.cameraPoi(it) }
+
+    fun cameraTarget(camera: Long): Long? = engine.cameraTarget(camera).takeIf { it != 0L }
+
+    fun setCameraTarget(camera: Long, target: Long?): Boolean {
+        if (!engine.setCameraTarget(camera, target ?: 0L)) {
+            showToast(appText(R.string.camera_target_error))
+            return false
+        }
+        aeAnimRevision++
+        refreshNow()
+        return true
+    }
 
     fun setCameraTwoNode(on: Boolean) {
         val id = primary ?: return
@@ -5510,6 +5688,31 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun queryKeyframeEasing(layer: Long, key: KeyframeRow): FloatArray? =
         engine.queryKeyframeEasing(layer, key.property, key.effectIndex, key.paramIndex, key.time)
+
+    /** Pontos da curva LIVRE do trecho (6 floats por ponto); nulo se o trecho não é livre. */
+    fun queryFreeEase(layer: Long, key: KeyframeRow): FloatArray? =
+        engine.queryKeyframeFreeEase(layer, key.property, key.effectIndex, key.paramIndex, key.time)
+
+    /**
+     * Grava a curva LIVRE de um trecho (interpolação 16 no motor). Dentro de um
+     * gesto ([beginGesture]/[endGesture]) os arrastos juntam num passo de desfazer.
+     */
+    fun setKeyframeFreeEase(layer: Long, key: KeyframeRow, points: FloatArray, linkAxes: Boolean = true): Boolean {
+        if (destroyed || !ready || points.size < 12) return false
+        val peers = if (linkAxes) listOf(key) else graphKeyGroup(layer, key)
+        var ok = false
+        peers.forEach { ok = engine.setKeyframeFreeEase(layer, it.property, it.effectIndex, it.paramIndex, it.time, points, linkAxes) || ok }
+        refreshNow()
+        return ok
+    }
+
+    /** A MESMA curva livre em vários trechos: UM passo de desfazer. */
+    fun setKeyframesFreeEase(layer: Long, starts: List<KeyframeRow>, points: FloatArray, linkAxes: Boolean = true) {
+        if (starts.isEmpty() || destroyed || !ready) return
+        beginGesture("curva livre na propriedade")
+        starts.forEach { engine.setKeyframeFreeEase(layer, it.property, it.effectIndex, it.paramIndex, it.time, points, linkAxes) }
+        endGesture()
+    }
 
     /** Interpolação/easing de um keyframe (`interp` = `aurea::Interpolation`). */
     fun graphKeyGroup(layer: Long, key: KeyframeRow): List<KeyframeRow> {
@@ -6722,13 +6925,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshNow()
     }
     fun updateSceneView(yaw: Float, pitch: Float, distance: Float) {
+        setSceneView(yaw, pitch, distance)
+        refreshNow()
+    }
+
+    private fun setSceneView(yaw: Float, pitch: Float, distance: Float) {
         // Os mesmos limites do motor: a vista nunca "vira" nem atravessa o centro.
         sceneYaw = ((yaw + 180f).mod(360f)) - 180f
         scenePitch = pitch.coerceIn(-scenePitchLimit, scenePitchLimit)
         sceneDistance = distance.coerceIn(0.25f, sceneDistanceLimit)
         sceneCameraView = false     // orbitar sai da vista da câmera, como no Blender
         engine.setSceneEditor(sceneEditor, sceneYaw, scenePitch, sceneDistance)
-        refreshNow()
     }
 
     // --- Aurea PC: Cena 3D no jeito do Blender (desktop/.../replace/PcScene3D*.kt). ---------
@@ -6836,6 +7043,36 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshNow()
     }
 
+    /** Navegação por toque. O pan usa a projeção na nova distância. */
+    internal fun navigateSceneViewport(dx: Float, dy: Float, zoomFactor: Float) {
+        if (destroyed || !ready || !sceneEditor || !dx.isFinite() || !dy.isFinite() || !zoomFactor.isFinite() || zoomFactor <= 0f) return
+        val distance = (sceneDistance * zoomFactor).coerceIn(0.25f, sceneDistanceLimit)
+        val panning = dx != 0f || dy != 0f
+        val zooming = distance != sceneDistance
+        if (!panning && !zooming) return
+        if (zooming || sceneCameraView) setSceneView(sceneYaw, scenePitch, distance)
+        if (panning) {
+            engine.panSceneView(dx, dy)
+            scenePanTick++
+        }
+        refreshSceneViewport()
+    }
+
+    internal fun orbitSceneViewport(yawDelta: Float, pitchDelta: Float) {
+        if (destroyed || !ready || !sceneEditor || !yawDelta.isFinite() || !pitchDelta.isFinite()) return
+        if (yawDelta == 0f && pitchDelta == 0f) return
+        setSceneView(sceneYaw + yawDelta, scenePitch + pitchDelta, sceneDistance)
+        refreshSceneViewport()
+    }
+
+    // O motor já solicita um novo quadro. Só as sobreposições precisam ser reprojetadas.
+    private fun refreshSceneViewport() {
+        val id = primary
+        refreshSceneGizmo(id)
+        if (detail?.kind == com.aurea.aurea.ui.theme.LayerType.Model3D.kind) refreshRigPose(id)
+        wakeStatusLoop()
+    }
+
     // --- Cena 3D: ferramentas e vista (par do AureaModel.swift) ---------------------------
     /** Ferramenta Selecionar: sem gizmo; 1 dedo só orbita e tocar escolhe. */
     var sceneSelectOnly by mutableStateOf(false)
@@ -6865,6 +7102,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleSceneCameraView() {
+        if (sculpt?.spatialCamera == true) return
         sceneCameraView = !sceneCameraView
         engine.setSceneEditor(sceneEditor && !sceneCameraView, sceneYaw, scenePitch, sceneDistance)
         refreshNow()
@@ -6959,7 +7197,22 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             R.string.layer_freehand, R.string.scene_floor, R.string.sh_dock_mask, R.string.tx_tab_animator,
             R.string.panel_caminho, R.string.panel_traco, R.string.panel_contorno, R.string.marker_frame,
             R.string.editor_grupo, R.string.panel_retangulo, R.string.panel_elipse, R.string.editor_poligono,
-            R.string.editor_estrela,
+            R.string.editor_estrela, R.string.sh_add_null, R.string.sh_add_null_3d, R.string.panel_camera_3d,
+            R.string.target_precomp, R.string.scene_light_directional, R.string.scene_light_point,
+            R.string.scene_light_spot, R.string.scene_light_ambient, R.string.scene_flare3d,
+            // 05/12/2026: camada vetorial e as formas de add_shape, na ordem dos presets
+            // 0..34 (DefaultNames.hpp) — a forma nova nascia "Quadrado" com o app em inglês.
+            R.string.layer_vector_drawing, R.string.sh_add_tab_vector,
+            R.string.sh_shape_circle, R.string.layer_shape_rounded_square, R.string.sh_shape_cross, R.string.sh_shape_ring,
+            R.string.sh_shape_triangle, R.string.sh_shape_slice, R.string.mask_hexagon, R.string.sh_shape_flower,
+            R.string.sh_shape_arrow, R.string.mask_hexagon, R.string.sh_shape_square, R.string.editor_estrela,
+            R.string.sh_shape_capsule, R.string.layer_shape_rounded_rect, R.string.layer_shape_right_triangle,
+            R.string.sh_shape_octagon, R.string.sh_shape_pentagon, R.string.sh_shape_trapezoid,
+            R.string.sh_shape_parallelogram, R.string.sh_shape_star4, R.string.sh_shape_star6, R.string.sh_shape_gear,
+            R.string.sh_shape_double_arrow, R.string.sh_shape_burst, R.string.sh_shape_line, R.string.sh_shape_diamond,
+            R.string.sh_shape_heart, R.string.sh_shape_seal, R.string.sh_shape_arc, R.string.sh_shape_bubble,
+            R.string.sh_shape_bolt, R.string.sh_shape_wave, R.string.sh_shape_blob, R.string.sh_shape_moon,
+            R.string.sh_shape_teardrop,
         ).map { appText(it) }.toTypedArray())
     }
 
@@ -7058,6 +7311,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (engine.setSceneSetting(parameter, value)) refreshNow()
     }
 
+    fun scene3dVfxSettings(): FloatArray = engine.scene3dVfxSettings()
+    fun setScene3dVfxSetting(parameter: Int, value: Float) {
+        if (engine.setScene3dVfxSetting(parameter, value)) refreshNow()
+    }
+
     /**
      * 0.4.1: + › 3D › Reflective Floor — camada de ajuste "Reflective Floor" no topo com o
      * efeito: o chão reflete tudo o que está abaixo (2D, 3D, partículas). A camada fica
@@ -7134,9 +7392,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         objectEnvironmentAsset = if (id != null && objectEnvironment != null) engine.objectEnvironmentAsset(id) else 0L
     }
 
-    /** v76 (Luz e sombra): um estúdio pronto só para este objeto (1 escuro … 4 cromado; motor StudioEnvironment.hpp). */
+    /** Usa um dos estúdios do motor como ambiente só para este objeto. */
     fun setObjectStudio(preset: Int) {
-        if (preset !in 1..4) return
+        if (preset !in 1..5) return
         setObjectEnvironment(1, hdri = OBJECT_STUDIO_KEY or preset.toLong())
     }
 
@@ -7310,11 +7568,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     var motionSearch by mutableFloatStateOf(48f)
     var motionConfidence by mutableFloatStateOf(.65f)
     var motionValidateBack by mutableStateOf(false)
-    var motionTrailVisible by mutableStateOf(true)
+    var motionTrailVisible by mutableStateOf(false)
     var motionStatus by mutableStateOf(FloatArray(12))
     var motionMessage by mutableStateOf("")
     var motionPicked by mutableIntStateOf(0)
     private var motionSource: Long? = null
+    private var motionSeedFrame = -1
     private val motionSeeds = ArrayList<Float>()
     var pickCursor by mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
     var pickBoxes by mutableStateOf(floatArrayOf(17f, 65f))
@@ -7325,8 +7584,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * no palco, analisa em segundo plano e APLICA sozinho ao terminar — antes
      * a análise rodava e o resultado nunca era aplicado (nem o painel abria).
      */
-    fun beginPointPick(stabilize: Boolean) {
-        beginMotionPick(0)
+    fun beginPointPick(stabilize: Boolean, confirm: Boolean = false) {
+        beginMotionPick(0, confirm = confirm)
         if (pointPick != null) motionAutoApply = if (stabilize) 3 else 0
     }
     private var motionRectanglePick = false
@@ -7388,8 +7647,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         motionPicked--
     }
     fun pickedMotionPoints(): List<Pair<Float, Float>> {
-        if (pointPick == null || motionPicked == 0) return emptyList()
+        val analyzingSeedFrame = motionStatus[0].toInt() == 1 && motionSeedFrame == playhead
+        if ((pointPick == null && !analyzingSeedFrame) || motionSource != primary || motionPicked == 0) return emptyList()
         val transform = masks ?: return emptyList()
+        if (transform.layer != motionSource) return emptyList()
         return motionSeeds.chunked(2).map { (x, y) -> transform.toCompX(x, y) to transform.toCompY(x, y) }
     }
     fun confirmMotionPoints() {
@@ -7425,6 +7686,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val range = motionRepair
         motionRepair = null
         val points = motionSeeds.toFloatArray()
+        motionSeedFrame = playhead
         val started = if (range != null) engine.startMotionRepair(id, motionTool, range.first, range.last, points)
             else engine.startMotionTrack(id, motionTool, solveModel, motionBackward, points,
                 motionFeature, motionSearch, motionConfidence, motionValidateBack)
@@ -7467,7 +7729,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         return points.takeIf { engine.motionTrackFeatures(playhead, it) == 4 }
     }
     fun motionPointSamples(): FloatArray? {
-        if (pointPick != null || motionStatus[0].toInt() != 2 || motionStatus[4].toInt() !in 0..1) return null
+        val mode = motionStatus[4].toInt()
+        if (pointPick != null || motionStatus[0].toInt() != 2 || (mode !in 0..1 && mode != 4)) return null
         val values = FloatArray(12)
         val count = engine.motionTrackFeatures(playhead, values)
         return if (count > 0) values.copyOf(count * 3) else null
@@ -8236,7 +8499,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     private var cameraTrackLayer: Long? = null
     val selectedCameraTrack get() = cameraTrack.takeIf { cameraTrackLayer == primary }
     var cameraMultiSelect by mutableStateOf(false)
-    var cameraTargetMode by mutableStateOf(true)
+    var cameraTargetMode by mutableStateOf(false)
     var cameraTarget by mutableStateOf<FloatArray?>(null)
     private val cameraTargetBuffer = FloatArray(64)
     var cameraGoodPointsOnly by mutableStateOf(true)
@@ -8275,9 +8538,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Pontos seguidos no quadro do cabeçote (x, y, estado)×n, px da composição; nulo = nada a mostrar. */
-    var cameraSelection by mutableStateOf<FloatArray?>(null)
-    var cameraSelectionFrame: Long = -1
+    /** Pontos seguidos no quadro do cabeçote (x, y, estado, id, seleção, extra), em pixels da composição. */
     var cameraFeatures by mutableStateOf<FloatArray?>(null)
         private set
     private val featureBuf = FloatArray(6 * 1500)
@@ -8296,7 +8557,6 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
         val st = cameraTrack
         if (!show || st == null || st.state != 2 || cameraTrackLayer != primary) {
-            cameraSelection = null
             if (cameraFeatures != null) cameraFeatures = null
             return
         }
@@ -8311,7 +8571,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val nearby = p.indices.step(6).filter { p[it + 2] > 0f && (!cameraGoodPointsOnly || p[it + 2] >= .4f) }
             .sortedBy { (p[it] - x) * (p[it] - x) + (p[it + 1] - y) * (p[it + 1] - y) }.take(3)
         cameraSelectedCount = engine.selectCameraTrackPoints(nearby.map { p[it + 3].toInt() }.toIntArray())
-        cameraSelection = null; refreshCameraFeatures(true)
+        refreshCameraFeatures(true)
     }
     fun calibrateCamera(operation: Int, distance: Float = 100f) {
         if (!engine.calibrateCameraScene(operation, distance)) { showToast(appText(R.string.app_cam_calibrate_failed)); return }
@@ -8335,19 +8595,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             val operation = if (!cameraMultiSelect) 0 else if (points[best + 4] > 0.5f) 2 else 1
             cameraSelectedCount = engine.selectCameraTrackPoints(intArrayOf(points[best + 3].toInt()), operation)
         } else if (!cameraMultiSelect) cameraSelectedCount = engine.selectCameraTrackPoints(intArrayOf())
-        cameraSelection = null
         refreshCameraFeatures(true)
     }
 
-    fun finishCameraBox() {
-        val box = cameraSelection ?: return
-        val points = cameraFeatures ?: return
-        val ids = mutableListOf<Int>()
-        for (i in points.indices step 6) if (points[i + 2] > 0f && (!cameraGoodPointsOnly || points[i + 2] >= 0.4f) &&
-            points[i] in minOf(box[0], box[2])..maxOf(box[0], box[2]) &&
-            points[i + 1] in minOf(box[1], box[3])..maxOf(box[1], box[3])) ids.add(points[i + 3].toInt())
-        cameraSelectedCount = engine.selectCameraTrackPoints(ids.toIntArray(), if (cameraMultiSelect) 1 else 0)
-        cameraSelection = null
+    fun selectCameraPolygon(source: Long?, frame: Long, xy: FloatArray) {
+        if (source == null || source != primary || frame != playhead.toLong() || selectedCameraTrack?.state != 2) return
+        cameraSelectedCount = engine.selectCameraTrackPolygon(frame, xy, if (cameraMultiSelect) 1 else 0, cameraGoodPointsOnly)
         refreshCameraFeatures(true)
     }
 
@@ -8389,7 +8642,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Cria a câmera rastreada e o Nulo de referência da cena. */
     fun applyCameraTrack() {
-        val id = engine.applyCameraTrack(if (cameraSelection != null) cameraSelectionFrame else -1, cameraSelection)
+        val id = engine.applyCameraTrack()
         if (id < 0) {
             errorMessage = appText(R.string.msg_nao_foi_possivel_criar_a_camera, -id)
             return
@@ -9912,7 +10165,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         return best
     }
 
-    private fun refreshMarkers() {
+    /**
+     * [labels] falso (modo leve do gesto, ver [refreshModel]): marcas nos mesmos
+     * quadros, tipos e cores mantêm os nomes já lidos, sem uma consulta por marca;
+     * se alguma andou (ripple), os nomes são relidos como sempre.
+     */
+    private fun refreshMarkers(labels: Boolean = true) {
         var total = engine.queryMarkers(markerBuf)
         if (total * 3 > markerBuf.size) {
             markerBuf = LongArray(total * 3)
@@ -9922,6 +10180,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val f = IntArray(n) { markerBuf[it * 3].toInt() }
         val k = IntArray(n) { markerBuf[it * 3 + 2].toInt() }
         val c = IntArray(n) { markerBuf[it * 3 + 1].toInt() }
+        if (!labels) {
+            val cur = markers
+            if (f.contentEquals(cur.frames) && k.contentEquals(cur.kinds) && c.contentEquals(cur.colors)) return
+        }
         // Batidas (kind 1) não têm nome próprio na régua: só as marcas da pessoa.
         val l = Array(n) { if (k[it] == 1) "" else engine.markerLabel(f[it].toLong()) }
         val cur = markers
@@ -10093,7 +10355,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * passo de desfazer; se uma recusar (dois keys no mesmo quadro), tudo volta.
      */
     fun scaleTimelineKeys(factor: Double): Boolean {
-        val sel = keySelection ?: return false
+        val sel = keySelection?.takeIf { timelineKeySelectionEditable } ?: return false
         if (sel.isEmpty() || !(factor > 0.0) || factor == 1.0) return false
         val clipOf = sel.layers().associateWith { id -> layers.firstOrNull { it.id == id } }
         var anchorComp = Int.MAX_VALUE
@@ -10130,7 +10392,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Easy Ease (0), Easy Ease In (1) ou Out (2) nos keyframes escolhidos; um passo de desfazer. */
     fun easeTimelineKeys(mode: Int): Boolean {
-        val sel = keySelection ?: return false
+        val sel = keySelection?.takeIf { timelineKeySelectionEditable } ?: return false
         if (sel.isEmpty()) return false
         val many = sel.crossLayer
         if (many) beginGesture("easy ease")
@@ -10160,7 +10422,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Roda [run] nos keys escolhidos de cada camada (várias camadas = um passo de desfazer). */
     private fun keyAssist(label: String, nothing: Int, run: (Long, LongArray) -> Int): Boolean {
-        val sel = keySelection ?: return false
+        val sel = keySelection?.takeIf { timelineKeySelectionEditable } ?: return false
         if (sel.isEmpty()) { showToast(appText(nothing)); return false }
         if (playing) pause()
         val many = sel.crossLayer
@@ -10306,7 +10568,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Choose = a camada já tem um Motion Sculpt guardado: editar o mesmo ou gravar um novo. */
     enum class SculptPhase { Choose, Setup, Ready, Recording, Review }
 
-    class SculptState(val layer: Long, startFrame: Int) {
+    class SculptState(val layer: Long, startFrame: Int, val camera: Boolean, val spatialCamera: Boolean) {
         var phase by mutableStateOf(SculptPhase.Setup)
         var startFrame by mutableIntStateOf(startFrame)
         var seconds by mutableFloatStateOf(1.5f)
@@ -10320,6 +10582,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         var speed by mutableIntStateOf(0)
         var detail by mutableFloatStateOf(0.5f)
         var follow by mutableStateOf(false)
+        var orbitRange by mutableFloatStateOf(0.5f)
         /** 0..1 do tempo gravado. */
         var progress by mutableFloatStateOf(0f)
         /** Rastro do dedo (composição, x/y) enquanto grava. */
@@ -10335,10 +10598,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         var partTo by mutableFloatStateOf(1.5f)
         internal var recStart = 0
         internal var recFrames = 0
+        internal var reviewFrames = 0
         internal var recBlend = false
         internal var samples = DoubleArray(0)
         internal var applied = 0
-        /** A gravação guardada na camada (Engine::motion_sculpt_take): [partes, 12 opções, amostras…]. */
+        /** A gravação guardada na camada (Engine::motion_sculpt_take): [partes, 13 opções, amostras…]. */
         internal var savedTake: DoubleArray? = null
         /** Editando a gravação guardada: os ajustes valem para ela (sem gravar de novo). */
         var saved by mutableStateOf(false)
@@ -10353,26 +10617,43 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         internal var lastY = 0.0
         internal val buffer = ArrayList<Double>()
         internal val trailBuffer = ArrayList<Float>()
-        val endFrame: Int get() = startFrame + recFramesFor(seconds)
+        internal var angularSamples = spatialCamera
+        internal val touchAngles = DoubleArray(2)
+        internal val overlaySamples = DoubleArray(if (spatialCamera) MAX_SCULPT_OVERLAY_POINTS * 3 else 0)
+        internal val cameraOverlay = FloatArray(if (spatialCamera) 5 + MAX_SCULPT_OVERLAY_POINTS * 2 else 0)
+        val endFrame: Int get() = if (spatialCamera && phase == SculptPhase.Review) recStart + reviewFrames
+            else startFrame + recFramesFor(seconds)
         internal var fps = 30f
         fun recFramesFor(s: Float) = kotlin.math.max(1, kotlin.math.round(s * fps).toInt())
+
+        internal companion object {
+            // O traço exibido tem tamanho limitado; a gravação mantém todas as amostras.
+            const val MAX_SCULPT_OVERLAY_POINTS = 512
+        }
     }
 
     var sculpt by mutableStateOf<SculptState?>(null)
         private set
     private val MAX_SCULPT_SECONDS = 60f
     /** Engine::kMotionSculptOptions. */
-    private val SCULPT_OPTIONS = 12
+    private val SCULPT_OPTIONS = 13
 
     /** Abre o Motion Sculpt na camada (o trecho começa no cabeçote). Falso = camada travada ou sem posição. */
     fun sculptOpen(layer: Long): Boolean {
         val d = queryDetail(layer) ?: return false
+        val camera = d.kind == LayerType.Camera.kind
+        if (camera && (groupInnerSelection != null ||
+                (!sceneEditor && !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe))) return false
         if (d.locked || d.position.size < 2) {
             showToast(appText(R.string.sculpt_locked))
             return false
         }
         if (playing) pause()
-        val s = SculptState(layer, playhead)
+        val s = SculptState(layer, playhead, camera = camera, spatialCamera = camera && sceneEditor)
+        if (s.camera) {
+            if (s.spatialCamera && sceneCameraView) updateSceneView(sceneYaw, scenePitch, sceneDistance)
+            if (!s.spatialCamera && viewMode != 0) selectViewMode(0)
+        }
         s.fps = project.fps.takeIf { it > 0f } ?: 30f
         s.partTo = s.seconds
         // Já tem um Motion Sculpt: o painel pergunta se edita o mesmo ou grava um novo.
@@ -10399,9 +10680,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         s.intensity = take[o + 3].toFloat().coerceIn(0f, 1f)
         s.speed = kotlin.math.round(take[o + 4]).toInt().coerceIn(0, 2)
         s.detail = take[o + 5].toFloat().coerceIn(0f, 1f)
-        s.follow = take[o + 6] >= 0.5
+        if (s.camera) s.orbitRange = take[o + 6].toFloat().coerceIn(0f, 1f)
+        else s.follow = take[o + 6] >= 0.5
         s.free = take[o + 9] >= 0.5
         s.seconds = take[o + 11].toFloat().takeIf { it >= 0.2f } ?: (s.recFrames / s.fps).coerceIn(0.2f, MAX_SCULPT_SECONDS)
+        s.angularSamples = take[o + 12] >= 0.5
         s.samples = take.copyOfRange(1 + SCULPT_OPTIONS, take.size)
         s.keepParts = take[0] >= 0.5
         s.saved = true
@@ -10462,52 +10745,104 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     /** O dedo começou a arrastar no palco ([compX], [compY] na composição): o tempo corre de verdade. */
-    fun sculptBegin(compX: Float, compY: Float): Boolean {
+    fun sculptBegin(compX: Float, compY: Float, uptimeMillis: Long): Boolean {
         val s = sculpt ?: return false
         if (s.phase != SculptPhase.Ready) return false
+        if (s.spatialCamera && !engine.cameraSculptSample(s.layer, s.recStart, compX, compY, s.touchAngles)) return false
         s.buffer.clear()
         s.trailBuffer.clear()
-        s.t0 = System.nanoTime()
+        s.t0 = sculptTimeNanos(s, uptimeMillis)
         s.originX = compX; s.originY = compY
         s.phase = SculptPhase.Recording
-        sculptMove(compX, compY)
+        if (s.spatialCamera) {
+            s.lastX = s.touchAngles[0]
+            s.lastY = s.touchAngles[1]
+            s.buffer.add(0.0); s.buffer.add(s.lastX); s.buffer.add(s.lastY)
+        } else sculptMove(compX, compY, uptimeMillis)
         play()
         return true
     }
 
     /** Uma amostra do dedo; acaba sozinho quando o trecho termina. */
-    fun sculptMove(compX: Float, compY: Float) {
+    fun sculptMove(compX: Float, compY: Float, uptimeMillis: Long) {
         val s = sculpt ?: return
         if (s.phase != SculptPhase.Recording) return
-        val d = queryDetail(s.layer) ?: return
-        val t = (System.nanoTime() - s.t0) / 1e9
-        val parent = FloatArray(2)
-        d.compToParent(compX, compY, parent)
-        s.lastX = parent[0].toDouble(); s.lastY = parent[1].toDouble()
+        val t = ((sculptTimeNanos(s, uptimeMillis) - s.t0) / 1e9).coerceAtLeast(0.0)
+        if (s.spatialCamera) {
+            if (!engine.cameraSculptSample(s.layer, s.recStart, compX, compY, s.touchAngles)) return
+            s.lastX = s.touchAngles[0]
+            s.lastY = s.touchAngles[1]
+        } else if (s.camera) {
+            s.lastX = compX.toDouble()
+            s.lastY = compY.toDouble()
+        } else {
+            val d = queryDetail(s.layer) ?: return
+            val parent = FloatArray(2)
+            d.compToParent(compX, compY, parent)
+            s.lastX = parent[0].toDouble()
+            s.lastY = parent[1].toDouble()
+        }
         s.buffer.add(t); s.buffer.add(s.lastX); s.buffer.add(s.lastY)
-        s.trailBuffer.add(compX); s.trailBuffer.add(compY)
-        s.trail = s.trailBuffer.toFloatArray()
-        s.dragX = compX - s.originX; s.dragY = compY - s.originY
+        if (!s.spatialCamera) {
+            s.trailBuffer.add(compX); s.trailBuffer.add(compY)
+            s.trail = s.trailBuffer.toFloatArray()
+            s.dragX = compX - s.originX; s.dragY = compY - s.originY
+        }
         val duration = s.recFrames / s.fps
         s.elapsed = t.toFloat()
         s.progress = (t / duration).toFloat().coerceIn(0f, 1f)
-        if (t >= duration) sculptFinish()
+        if (t >= duration) sculptFinish(uptimeMillis)
+    }
+
+    // O palco pode receber vários eventos no mesmo quadro. Preserve os tempos do dedo.
+    private fun sculptTimeNanos(s: SculptState, uptimeMillis: Long): Long =
+        if (s.spatialCamera) uptimeMillis * 1_000_000L else System.nanoTime()
+
+    /** Projeta a trajetória ao vivo ou a animação aplicada sem reconstruir a timeline. */
+    internal fun projectCameraSculpt(s: SculptState): Int {
+        if (!s.spatialCamera || !sceneEditor || sceneCameraView) return 0
+        val recording = s.phase == SculptPhase.Recording
+        val reviewing = s.phase == SculptPhase.Review
+        val total = if (recording) s.buffer.size / 3 else 0
+        val count = minOf(total, SculptState.MAX_SCULPT_OVERLAY_POINTS)
+        for (i in 0 until count) {
+            val source = if (count == 1) 0 else (i * (total - 1) / (count - 1)) * 3
+            s.overlaySamples[i * 3] = s.buffer[source]
+            s.overlaySamples[i * 3 + 1] = s.buffer[source + 1]
+            s.overlaySamples[i * 3 + 2] = s.buffer[source + 2]
+        }
+        val start = if (recording || reviewing || s.phase == SculptPhase.Ready) s.recStart else s.startFrame
+        val frames = when {
+            reviewing -> s.reviewFrames
+            recording -> s.recFrames
+            else -> 0
+        }
+        return engine.cameraSculptOverlay(s.layer, start, frames, s.overlaySamples, count,
+            s.orbitRange, s.intensity, reviewing, s.cameraOverlay)
     }
 
     /** Soltou (ou o tempo acabou): o gesto vira keys e a revisão abre. */
-    fun sculptFinish() {
+    fun sculptFinish(uptimeMillis: Long) {
         val s = sculpt ?: return
         if (s.phase != SculptPhase.Recording) return
-        if (playing) pause()
+        // O comando de tocar pode estar na fila mesmo antes de aparecer no status.
+        if (s.spatialCamera || playing) pause()
         // Parado até soltar: a última posição vale até o instante em que o dedo saiu.
-        val end = (System.nanoTime() - s.t0) / 1e9
-        if (s.buffer.size >= 3 && end > s.buffer[s.buffer.size - 3] + 0.02) {
+        val end = (sculptTimeNanos(s, uptimeMillis) - s.t0) / 1e9
+        val holdThreshold = if (s.spatialCamera) 1e-6 else 0.02
+        if (s.buffer.size >= 3 && end > s.buffer[s.buffer.size - 3] + holdThreshold) {
             s.buffer.add(minOf(end, s.recFrames / s.fps.toDouble())); s.buffer.add(s.lastX); s.buffer.add(s.lastY)
         }
+        val previousSamples = s.samples
+        val previousAngularSamples = s.angularSamples
         s.samples = s.buffer.toDoubleArray()
+        s.angularSamples = s.spatialCamera
         s.buffer.clear()
         s.dragX = 0f; s.dragY = 0f
-        if (s.samples.size < 6 || !sculptApply(s, replaceLast = !s.recBlend && s.applied > 0)) {
+        val hasDuration = s.samples.size >= 6 && (s.samples[s.samples.size - 3] - s.samples[0]) * s.fps + 1e-6 >= 1.0
+        if (!hasDuration || !sculptApply(s, replaceLast = !s.recBlend && s.applied > 0)) {
+            s.samples = previousSamples
+            s.angularSamples = previousAngularSamples
             showToast(appText(R.string.sculpt_nothing))
             s.phase = if (s.hasTake) SculptPhase.Review else SculptPhase.Setup
             return
@@ -10533,10 +10868,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Monta a gravação no motor ([apply] = grava os keys; sem ele só o desenho da revisão). */
     private fun sculptRun(s: SculptState, apply: Boolean): Boolean {
+        val direction = if (s.camera) s.orbitRange.toDouble() else if (s.follow) 1.0 else 0.0
         val options = doubleArrayOf(s.recStart.toDouble(), s.recFrames.toDouble(), s.smoothing.toDouble(),
-            s.intensity.toDouble(), s.speed.toDouble(), s.detail.toDouble(), if (s.follow) 1.0 else 0.0,
+            s.intensity.toDouble(), s.speed.toDouble(), s.detail.toDouble(), direction,
             if (apply) 1.0 else 0.0, if (s.recBlend) 1.0 else 0.0, if (s.free) 1.0 else 0.0,
-            if (s.keepParts && !s.recBlend) 1.0 else 0.0, s.seconds.toDouble())
+            if (s.keepParts && !s.recBlend) 1.0 else 0.0, s.seconds.toDouble(), if (s.angularSamples) 1.0 else 0.0)
         val out = FloatArray(2 + 2 * 1200 + 3 * 128)
         val n = engine.motionSculpt(s.layer, s.samples, options, out)
         if (n <= 2) return false
@@ -10545,7 +10881,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             refreshNow()
         }
         // O caminho do trecho gravado e os keys, na composição, para o desenho da revisão.
-        val d = queryDetail(s.layer)
+        val d = if (s.camera) null else queryDetail(s.layer)
         val m = out[0].toInt()
         val k = out[1].toInt()
         val p = FloatArray(2)
@@ -10563,9 +10899,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
         s.path = path
         s.keys = keys
+        val lastFrame = if (k > 0) out[base + (k - 1) * 3] else 0f
+        s.reviewFrames = if (k > 0) lastFrame.toInt() else s.recFrames
         // Pelo gesto: a duração passa a ser a gravada (o trecho para regravar vale dentro dela).
         if (k > 0 && !s.recBlend) {
-            val lastFrame = out[base + (k - 1) * 3]
             if (s.free) {
                 s.seconds = (lastFrame / s.fps).coerceAtLeast(0.2f)
                 s.partFrom = s.partFrom.coerceAtMost(s.seconds - 0.2f).coerceAtLeast(0f)
@@ -10578,7 +10915,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Toca o trecho de novo (o painel para no fim). */
     fun sculptPlay() {
         val s = sculpt ?: return
-        seek(s.startFrame)
+        seek(if (s.spatialCamera && s.phase == SculptPhase.Review) s.recStart else s.startFrame)
         play()
     }
 
@@ -10588,7 +10925,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (playing) pause()
         sculpt = null
         if (s.applied > 0 || s.saved) {
-            showMotionPath = true
+            if (!s.camera) showMotionPath = true
             showToast(appText(R.string.sculpt_done, s.keys.size / 2))
         }
     }
@@ -13181,6 +13518,12 @@ const val POSE_TOOL_IK = 3
 const val POSE_TOOL_HAND = 4
 /** Intervalo mínimo entre releituras do inspetor durante o playback (10 Hz). */
 private const val DETAIL_PLAYBACK_NS = 100_000_000L
+/** 1.1.4: parâmetros dos efeitos tocando: 5 Hz, o ritmo do laço de estado do iOS. */
+private const val EFFECT_PARAMS_PLAYBACK_NS = 200_000_000L
+/** 1.1.4: dentro de um gesto, uma releitura completa do modelo a cada 1 s (ver `refreshModel`). */
+private const val GESTURE_FULL_REFRESH_NS = 1_000_000_000L
+/** 1.1.4: JSON de legendas até este tamanho é lido na hora; maior vai para fora da main. */
+private const val CAPTION_PARSE_INLINE_CHARS = 16 * 1024
 
 /**
  * Receita do texto 3D: geometria, chanfro e PBR. A ordem dos numeros em

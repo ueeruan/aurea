@@ -56,6 +56,7 @@ if not compiler:
     print("SKIP: swiftc unavailable; Scene 3D gesture logic was not compiled or executed")
 else:
     harness = '''
+import CoreGraphics
 import Foundation
 final class UIView {}
 final class Feedback { func selectionChanged() {} }
@@ -113,6 +114,7 @@ final class Subject {
     private var stageFinger: ObjectIdentifier?
     private var sculptFinger: ObjectIdentifier?
     private var sculptDown = CGPoint.zero
+    private var sculptDownTime: TimeInterval = 0
     private var sculptStarted = false
     private var sculptNavigating = false
     func event(_ points: [StageTouchPoint]) {

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: "Desfazer pré-composição" (doca do grupo) e presets por QR (presets/PresetQr.kt; iOS lê as mesmas chaves). -->
+<resources>
+    <string name="lp_undo_precomp">Desfazer pré-composição</string>
+    <string name="ungroup_fx_title">O grupo tem efeitos</string>
+    <string name="ungroup_fx_message">Os efeitos do grupo vão para uma camada de ajuste logo acima das camadas que saírem dele. O resultado pode mudar um pouco; dá para desfazer.</string>
+    <string name="ungroup_fx_confirm">Desfazer mesmo assim</string>
+    <string name="pqr_share">Compartilhar por QR</string>
+    <string name="pqr_scan">Ler QR de preset</string>
+    <string name="pqr_share_title">Preset por QR</string>
+    <string name="pqr_share_hint">Quem ler este QR no Aurea (Presets → Ler QR) recebe só o preset, sem o projeto.</string>
+    <string name="pqr_uploading">Gerando o link…</string>
+    <string name="pqr_copy_link">Copiar link</string>
+    <string name="pqr_link_copied">Link copiado</string>
+    <string name="pqr_share_link">Enviar link</string>
+    <string name="pqr_qr_a11y">QR do preset %1$s</string>
+    <string name="pqr_login_needed">Entre na sua conta para compartilhar presets.</string>
+    <string name="pqr_error">Não deu para compartilhar o preset. Confira a internet e tente de novo.</string>
+    <string name="pqr_scan_title">Ler QR de preset</string>
+    <string name="pqr_scan_hint">Aponte a câmera para o QR de um preset do Aurea.</string>
+    <string name="pqr_from_image">Ler de uma imagem</string>
+    <string name="pqr_paste_hint">Ou cole o link ou o código</string>
+    <string name="pqr_open">Abrir</string>
+    <string name="pqr_not_preset">Este QR não é de um preset do Aurea.</string>
+    <string name="pqr_camera_denied">Sem acesso à câmera. Use uma imagem ou cole o link.</string>
+    <string name="pqr_loading">Buscando o preset…</string>
+    <string name="pqr_not_found">Preset não encontrado. O link pode ter sido apagado.</string>
+    <string name="pqr_fetch_error">Não deu para baixar o preset. Confira a internet.</string>
+    <string name="pqr_add_title">Adicionar preset?</string>
+    <string name="pqr_add_message">“%1$s” (%2$s) vai para Meus presets.</string>
+    <string name="pqr_add_confirm">Adicionar</string>
+    <string name="pqr_added">Preset adicionado: %1$s</string>
+    <string name="pqr_invalid">Este preset não é válido.</string>
+    <string name="pqr_too_many">Muitos compartilhamentos agora. Tente de novo mais tarde.</string>
+</resources>

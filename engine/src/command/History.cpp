@@ -137,6 +137,18 @@ void History::before_mutation(const Composition& comp, CompositionId id, const c
     enforce_budget();
 }
 
+bool History::park_in_current(Timeline& timeline, CompositionId id) {
+    if (cursor_ == 0 || cursor_ != entries_.size()) return false;
+    Entry& e = entries_[cursor_ - 1];
+    auto holder = std::make_unique<Composition>();
+    if (!timeline.park_composition(id, *holder)) return false;
+    const u64 added = estimate_bytes(*holder);
+    e.beforeBytes += added;
+    bytes_ += added;
+    e.parked.emplace_back(id, std::move(holder));
+    return true;
+}
+
 bool History::undo(Timeline& timeline) {
     if (cursor_ == 0) return false;
     Entry& e = entries_[cursor_ - 1];
@@ -147,6 +159,9 @@ bool History::undo(Timeline& timeline) {
     e.afterBytes = estimate_bytes(*current);
     bytes_ += e.afterBytes;
     current->restore_from(*e.before);
+    // Devolve na ordem inversa as composições que a ação tirou da timeline.
+    for (auto it = e.parked.rbegin(); it != e.parked.rend(); ++it)
+        if (it->second) (void)timeline.unpark_composition(it->first, std::move(*it->second));
     --cursor_;
     groupDepth_ = 0;
     groupCaptured_ = false;
@@ -159,6 +174,8 @@ bool History::redo(Timeline& timeline) {
     Composition* current = timeline.composition(e.comp);
     if (!current || !e.after) return false;
     current->restore_from(*e.after);
+    for (auto& [id, holder] : e.parked)
+        if (holder) (void)timeline.park_composition(id, *holder);
     ++cursor_;
     groupDepth_ = 0;
     groupCaptured_ = false;

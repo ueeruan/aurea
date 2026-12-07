@@ -1265,7 +1265,11 @@ struct OmegaMyPresets: View {
         VStack(spacing: 0) {
             OmegaListHeader(title: AureaText.t("om_home_my_presets"),
                             sortLabel: AureaText.t("om_home_sort_current", AureaText.t(byName ? "home_sort_name" : "home_sort_recent")),
-                            tag: "home.presets.header", sortTag: "home.presets.sort", onSort: { sortOpen = true }) { button in
+                            tag: "home.presets.header", sortTag: "home.presets.sort",
+                            // 1.1.5: receber um preset por QR (câmera, imagem ou link colado).
+                            searchTag: "home.presets.scanQr", onSearch: { PresetQrCenter.shared.receiving = true },
+                            searchGlyph: CupertinoGlyph.CameraViewfinder, searchLabel: AureaText.t("pqr_scan"),
+                            onSort: { sortOpen = true }) { button in
                 button.aureaAnchoredMenu(isPresented: $sortOpen, width: UIScreen.main.bounds.width * 0.6, alignEnd: true,
                                          tag: "home.presets.sortMenu") {
                     [.item(AureaText.t("home_sort_name"), selected: byName, checked: byName, tag: "home.presets.sort.name") { byName = true },
@@ -1304,6 +1308,8 @@ struct OmegaMyPresets: View {
                 .onChange(of: geometry.frame(in: .global).maxY) { areaBottom = $0 }
         })
         .onAppear { entries = PanelPresetEntry.loadAll() }
+        // 1.1.5: um preset recebido por QR entra na lista na hora.
+        .onReceive(PresetQrCenter.shared.$addedCount) { _ in entries = PanelPresetEntry.loadAll() }
     }
 
     /// Os diálogos abrem por cima de tudo (fundação F2: `AureaPopupPresenter`),
@@ -1330,6 +1336,10 @@ struct OmegaMyPresets: View {
         OmegaPresetRow(entry: entry, date: modified(entry)) { rect in
             onQuickMenu(OmegaQuickRequest(row: rect, areaBottom: areaBottom, tag: "home.presetMenu", options: [
                 OmegaQuickOption(label: AureaText.t("common_rename"), glyph: CupertinoGlyph.Pencil, tag: "home.presetMenu.rename") { askRename(entry) },
+                // 1.1.5: o QR (e o link) para mandar só este preset, sem o projeto.
+                OmegaQuickOption(label: AureaText.t("pqr_share"), glyph: CupertinoGlyph.SquareArrowUp, tag: "home.presetMenu.qr") {
+                    PresetQrCenter.shared.sharing = entry
+                },
                 OmegaQuickOption(label: AureaText.t("common_delete"), glyph: CupertinoGlyph.Trash, tag: "home.presetMenu.delete",
                                  destructive: true) { askDelete(entry) },
             ], rowCopy: AnyView(OmegaPresetRow(entry: entry, date: modified(entry), interactive: false) { _ in })))

@@ -148,6 +148,21 @@ fun AureaApp(store: EditorStore, conta: com.aurea.aurea.conta.ContaViewModel? = 
             }
             // "Otimizar modelo": o modelo pesado demais para o aparelho como está.
             store.modelOptimize?.let { req -> ModelOptimizeDialog(store, req) }
+            // 1.1.5 "Desfazer pré-composição": o grupo tem efeitos — levar para uma camada de ajuste?
+            store.ungroupEffectsConfirm?.let { groups ->
+                AureaAlert(
+                    title = stringResource(R.string.ungroup_fx_title),
+                    message = stringResource(R.string.ungroup_fx_message),
+                    confirmLabel = stringResource(R.string.ungroup_fx_confirm),
+                    onConfirm = {
+                        store.ungroupEffectsConfirm = null
+                        store.ungroupPrecomps(groups, effectsToAdjustment = true)
+                    },
+                    onDismiss = { store.ungroupEffectsConfirm = null },
+                )
+            }
+            // 1.1.5: presets por QR — mostrar o QR, ler um QR/link e o link aurea://preset/<id>.
+            com.aurea.aurea.presets.PresetQrHost(store)
             // AureaMCP: conexão com os agentes de IA e as confirmações que eles pedem (Home e editor).
             com.aurea.aurea.mcp.AureaMcpRoot(store)
             // O link aurea://mcp/pair?code=… (página de autorização do Claude.ai/ChatGPT) abre o AureaMCP com o código.

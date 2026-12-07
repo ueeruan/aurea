@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lp_undo_precomp">Deshacer precomposición</string>
+    <string name="ungroup_fx_title">El grupo tiene efectos</string>
+    <string name="ungroup_fx_message">Los efectos del grupo pasan a una capa de ajuste justo encima de las capas que salen de él. El resultado puede cambiar un poco; se puede deshacer.</string>
+    <string name="ungroup_fx_confirm">Deshacer de todos modos</string>
+    <string name="pqr_share">Compartir por QR</string>
+    <string name="pqr_scan">Leer QR de preset</string>
+    <string name="pqr_share_title">Preset por QR</string>
+    <string name="pqr_share_hint">Quien lea este QR en Aurea (Presets → Leer QR) recibe solo el preset, sin el proyecto.</string>
+    <string name="pqr_uploading">Generando el enlace…</string>
+    <string name="pqr_copy_link">Copiar enlace</string>
+    <string name="pqr_link_copied">Enlace copiado</string>
+    <string name="pqr_share_link">Enviar enlace</string>
+    <string name="pqr_qr_a11y">QR del preset %1$s</string>
+    <string name="pqr_login_needed">Inicia sesión en tu cuenta para compartir presets.</string>
+    <string name="pqr_error">No se pudo compartir el preset. Revisa la conexión e inténtalo de nuevo.</string>
+    <string name="pqr_scan_title">Leer QR de preset</string>
+    <string name="pqr_scan_hint">Apunta la cámara al QR de un preset de Aurea.</string>
+    <string name="pqr_from_image">Leer de una imagen</string>
+    <string name="pqr_paste_hint">O pega el enlace o el código</string>
+    <string name="pqr_open">Abrir</string>
+    <string name="pqr_not_preset">Este QR no es de un preset de Aurea.</string>
+    <string name="pqr_camera_denied">Sin acceso a la cámara. Usa una imagen o pega el enlace.</string>
+    <string name="pqr_loading">Buscando el preset…</string>
+    <string name="pqr_not_found">Preset no encontrado. Puede que el enlace se haya borrado.</string>
+    <string name="pqr_fetch_error">No se pudo descargar el preset. Revisa la conexión.</string>
+    <string name="pqr_add_title">¿Añadir preset?</string>
+    <string name="pqr_add_message">“%1$s” (%2$s) irá a Mis presets.</string>
+    <string name="pqr_add_confirm">Añadir</string>
+    <string name="pqr_added">Preset añadido: %1$s</string>
+    <string name="pqr_invalid">Este preset no es válido.</string>
+    <string name="pqr_too_many">Demasiados envíos ahora. Inténtalo más tarde.</string>
+</resources>

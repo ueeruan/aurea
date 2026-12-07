@@ -2416,22 +2416,31 @@ private:
     [[nodiscard]] Result<u64> precompose_locked(const u64* ids, u32 count, const char* name,
                                                bool mask, bool exclude) noexcept;
 public:
-    /// Desagrupa: as camadas da pré-composição voltam para a composição atual,
-    /// no lugar da camada, com os mesmos tempos na tela (aparadas ao trecho que
-    /// a camada mostrava). Transform da camada ≠ identidade vira um Nulo pai
-    /// (a tela não muda). Recusa, com o motivo em `why`, o que mudaria o
-    /// resultado: efeitos, máscaras, mistura, opacidade, 3D, tempo alterado,
-    /// transições/eco na camada; câmera/luz ou fundo opaco dentro.
-    /// Devolve quantas camadas voltaram.
-    [[nodiscard]] Result<u32> ungroup_precomp(u64 layerId, std::string* why = nullptr) noexcept;
+    /// Desagrupa ("Desfazer pré-composição"): as camadas da pré-composição
+    /// voltam para a composição atual, no lugar da camada, com os mesmos tempos
+    /// na tela (aparadas ao trecho que a camada mostrava). Transform da camada
+    /// ≠ identidade vira um Nulo pai (a tela não muda). A composição que ficou
+    /// sem uso sai do projeto no MESMO passo de desfazer (desfazer a devolve).
+    /// Recusa, com o motivo em `why`, o que mudaria o resultado: efeitos,
+    /// máscaras, mistura, opacidade, 3D, tempo alterado, transições/eco na
+    /// camada; câmera/luz ou fundo opaco dentro. Com `effectsToAdjustment`, os
+    /// efeitos do grupo (e os keyframes deles) vão para uma camada de ajuste
+    /// logo acima, limitada às camadas que saíram (a tela pode mudar um pouco:
+    /// a UI pergunta antes). Devolve quantas camadas voltaram.
+    [[nodiscard]] Result<u32> ungroup_precomp(u64 layerId, std::string* why = nullptr,
+                                              bool effectsToAdjustment = false) noexcept;
     /// Desagrupa vários grupos da composição atual num ÚNICO passo de desfazer
     /// (a seleção com dois ou mais grupos). Os que não são grupo são ignorados;
     /// a 1ª recusa vai em `why` e os outros grupos continuam. Seleção final = as
     /// camadas que voltaram. Devolve quantos grupos foram desfeitos (0 = erro).
-    [[nodiscard]] Result<u32> ungroup_precomps(const u64* ids, u32 count, std::string* why = nullptr) noexcept;
+    [[nodiscard]] Result<u32> ungroup_precomps(const u64* ids, u32 count, std::string* why = nullptr,
+                                               bool effectsToAdjustment = false) noexcept;
+    /// O motivo de recusa que `effectsToAdjustment` resolve (a UI compara).
+    static constexpr const char* kUngroupEffectsReason = "a camada do grupo tem efeitos";
 private:
     [[nodiscard]] Result<u32> ungroup_precomp_locked(u64 layerId, std::string* why,
-                                                     std::vector<u64>* added) noexcept;
+                                                     std::vector<u64>* added,
+                                                     bool effectsToAdjustment = false) noexcept;
 public:
     /// Entra na pré-composição da camada (a timeline passa a mostrar ela).
     bool open_precomp(u64 layerId) noexcept;

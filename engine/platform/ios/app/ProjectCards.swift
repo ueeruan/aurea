@@ -1063,6 +1063,9 @@ struct OmegaListHeader<SortMenu: View>: View {
     let sortTag: String
     var searchTag: String? = nil
     var onSearch: (() -> Void)? = nil
+    /// 1.1.5: o botão de [onSearch] com outro ícone/rótulo ("Ler QR" nos presets).
+    var searchGlyph: Character = CupertinoGlyph.Search
+    var searchLabel: String? = nil
     let onSort: () -> Void
     @ViewBuilder let sortMenu: (AnyView) -> SortMenu
 
@@ -1072,10 +1075,10 @@ struct OmegaListHeader<SortMenu: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
             if let onSearch {
                 Button(action: onSearch) {
-                    CupertinoGlyph.text(CupertinoGlyph.Search, size: 20, color: AureaColors.lightText)
+                    CupertinoGlyph.text(searchGlyph, size: 20, color: AureaColors.lightText)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }.buttonStyle(AureaPressStyle())
-                    .accessibilityLabel(AureaText.t("common_search"))
+                    .accessibilityLabel(searchLabel ?? AureaText.t("common_search"))
                     .modifier(OptionalIdentifier(tag: searchTag))
             }
             sortMenu(AnyView(

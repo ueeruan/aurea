@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lp_undo_precomp">Отменить прекомпозицию</string>
+    <string name="ungroup_fx_title">У группы есть эффекты</string>
+    <string name="ungroup_fx_message">Эффекты группы перейдут на корректирующий слой прямо над слоями, вышедшими из неё. Результат может немного измениться; это можно отменить.</string>
+    <string name="ungroup_fx_confirm">Всё равно отменить</string>
+    <string name="pqr_share">Поделиться через QR</string>
+    <string name="pqr_scan">Сканировать QR пресета</string>
+    <string name="pqr_share_title">QR-код пресета</string>
+    <string name="pqr_share_hint">Тот, кто отсканирует этот QR в Aurea (Пресеты → Сканировать QR), получит только пресет, без проекта.</string>
+    <string name="pqr_uploading">Создаём ссылку…</string>
+    <string name="pqr_copy_link">Копировать ссылку</string>
+    <string name="pqr_link_copied">Ссылка скопирована</string>
+    <string name="pqr_share_link">Отправить ссылку</string>
+    <string name="pqr_qr_a11y">QR-код пресета %1$s</string>
+    <string name="pqr_login_needed">Войдите в аккаунт, чтобы делиться пресетами.</string>
+    <string name="pqr_error">Не удалось поделиться пресетом. Проверьте интернет и попробуйте снова.</string>
+    <string name="pqr_scan_title">Сканировать QR пресета</string>
+    <string name="pqr_scan_hint">Наведите камеру на QR-код пресета Aurea.</string>
+    <string name="pqr_from_image">Сканировать с изображения</string>
+    <string name="pqr_paste_hint">Или вставьте ссылку или код</string>
+    <string name="pqr_open">Открыть</string>
+    <string name="pqr_not_preset">Этот QR-код не является пресетом Aurea.</string>
+    <string name="pqr_camera_denied">Нет доступа к камере. Используйте изображение или вставьте ссылку.</string>
+    <string name="pqr_loading">Загружаем пресет…</string>
+    <string name="pqr_not_found">Пресет не найден. Возможно, ссылка удалена.</string>
+    <string name="pqr_fetch_error">Не удалось загрузить пресет. Проверьте интернет.</string>
+    <string name="pqr_add_title">Добавить пресет?</string>
+    <string name="pqr_add_message">«%1$s» (%2$s) будет добавлен в «Мои пресеты».</string>
+    <string name="pqr_add_confirm">Добавить</string>
+    <string name="pqr_added">Пресет добавлен: %1$s</string>
+    <string name="pqr_invalid">Этот пресет недействителен.</string>
+    <string name="pqr_too_many">Слишком много отправок. Попробуйте позже.</string>
+</resources>

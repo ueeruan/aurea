@@ -2,3 +2,5 @@
 # (pontos de troca de plataforma). Um caminho por linha, relativo a java/.
 com/aurea/aurea/ui/platform/PlatformCanvas.kt
 com/aurea/aurea/editor/PlatformWideEditor.kt
+# 1.1.5: leitor de QR dos presets (CameraX) -> replace/PcPresetQrCamera.kt
+com/aurea/aurea/presets/PresetQrCamera.kt

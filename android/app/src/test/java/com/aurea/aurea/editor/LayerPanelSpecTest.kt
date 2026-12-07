@@ -64,6 +64,16 @@ class LayerPanelSpecTest {
         for (type in LayerType.entries.filter { it != LayerType.Group }) assertFalse("arrow on $type", spec(type).speedArrow)
     }
 
+    /** 1.1.5: "Desfazer pré-composição" na doca do grupo (e só nele), na 1ª vaga da fileira 2. */
+    @Test fun groupDockOffersUndoPrecompose() {
+        assertEquals(LayerSlot.Ungroup, spec(LayerType.Group).row2.first())
+        assertEquals("ungroup", LayerSlot.Ungroup.tag)
+        for (type in LayerType.entries.filter { it != LayerType.Group }) {
+            val s = spec(type)
+            assertFalse("ungroup on $type", LayerSlot.Ungroup in s.row2 || LayerSlot.Ungroup in s.row3)
+        }
+    }
+
     @Test fun rowTwoCollapsesIntoTallButtons() {
         val audio = spec(LayerType.Audio)
         assertTrue(audio.tallRow3)
@@ -152,7 +162,7 @@ class LayerPanelSpecTest {
     @Test fun idsAreTheSameOnBothPlatforms() {
         assertEquals(
             listOf("colorFill", "borderShadow", "blendOpacity", "moveTransform", "edit", "presets", "effects", "cutTransition", "mask",
-                "motionSculpt", "cameraSculpt"),
+                "motionSculpt", "cameraSculpt", "ungroup"),
             LayerSlot.entries.map { it.tag },
         )
         // Os bits são os de Engine::query_layer_panel (EngineOmegaLayer.cpp).

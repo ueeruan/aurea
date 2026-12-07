@@ -128,6 +128,13 @@ database_name = "aurea-contas"
 database_id = "89dcf8de-9102-4a1a-a50d-1126174632b2"
 migrations_dir = "migrations"
 
+# 1.1.5: presets por QR (preset_share.js) usam este mesmo D1. Antes do deploy:
+#   npx wrangler d1 migrations apply aurea-contas --remote   # 0018_preset_shares
+# O link público é <origem>/p/<id>. Sem PRESET_SHARE_BASE a origem é a deste
+# Worker; para o link curto em aureaeditor.com, ligar a rota aureaeditor.com/p/*
+# a este Worker (painel da Cloudflare) e então definir em [vars]:
+#   PRESET_SHARE_BASE = "https://aureaeditor.com"
+
 # Create once with `wrangler r2 bucket create aurea-community-files` before deployment.
 [[r2_buckets]]
 binding = "COMMUNITY_FILES"

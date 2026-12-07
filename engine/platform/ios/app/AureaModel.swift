@@ -3534,17 +3534,27 @@ final class AureaModel: ObservableObject {
 
     func ungroup(_ layerId: Int64) { ungroup(groups: [layerId]) }
 
+    /// 1.1.5: grupos que o motor só não desfez por terem efeitos (par do
+    /// `EditorStore.ungroupEffectsConfirm`). Não nulo = o aviso está na tela.
+    @Published var ungroupEffectsConfirm: [Int64]?
+
     /// Desagrupa os grupos escolhidos num passo de desfazer (par do
     /// `EditorStore.ungroupPrecomps`). A seleção passa a ser a do motor: as
     /// camadas que saíram dos grupos (o refreshModel a lê das linhas).
-    func ungroup(groups ids: [Int64]) {
+    func ungroup(groups ids: [Int64], effectsToAdjustment: Bool = false) {
         let groups = layers.filter { ids.contains($0.id) && $0.kind == 12 }.map { NSNumber(value: $0.id) }
         guard !groups.isEmpty else { return }
         if status.playing != 0 { playPause() }
         commitPendingCommands()
         clearTimelineKeySelection()
-        let why = engine.ungroupPrecomps(groups)
+        let why = engine.ungroupPrecomps(groups, effectsToAdjustment: effectsToAdjustment)
         refreshModel(force: true)
+        // 1.1.5 ("Desfazer pré-composição"): recusado SÓ pelos efeitos do grupo —
+        // pergunta se eles vão para uma camada de ajuste (ContentView mostra o aviso).
+        if why == AureaEngine.ungroupEffectsReason && !effectsToAdjustment {
+            let left = layers.filter { ids.contains($0.id) && $0.kind == 12 }.map(\.id)
+            if !left.isEmpty { ungroupEffectsConfirm = left; return }
+        }
         toast = why.isEmpty ? AureaText.t("msg_desagrupado")
                             : AureaText.t("msg_nao_da_para_desagrupar_o_resultado", AureaEngineText.reason(why))
     }

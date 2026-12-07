@@ -19,6 +19,7 @@
 
 #include <vector>
 #include <cassert>
+#include <utility>
 
 namespace aurea {
 
@@ -118,6 +119,30 @@ public:
         return true;
     }
 
+    /// Tira o objeto do slot SEM liberar o slot: o handle continua o mesmo,
+    /// nenhum `create` reusa o lugar e `for_each`/`contains` deixam de vê-lo.
+    /// `unpark` devolve o objeto ao MESMO handle (o desfazer de quem apagou).
+    [[nodiscard]] bool park(Id id, T& out) noexcept {
+        if (!contains(id)) return false;
+        Slot& s = slots_[id.index];
+        out = std::move(s.object);
+        s.object = T{};
+        s.alive = false;
+        s.parked = true;
+        --count_;
+        return true;
+    }
+    [[nodiscard]] bool unpark(Id id, T&& in) noexcept {
+        if (id.index >= slots_.size()) return false;
+        Slot& s = slots_[id.index];
+        if (!s.parked || s.alive || s.generation != id.generation) return false;
+        s.object = std::move(in);
+        s.alive = true;
+        s.parked = false;
+        ++count_;
+        return true;
+    }
+
     [[nodiscard]] T* get(Id id) noexcept {
         if (!contains(id)) return nullptr;
         return &slots_[id.index].object;
@@ -172,6 +197,7 @@ private:
         u32 generation = 1;            // ímpar = livre, par = vivo
         u32 nextFree   = kInvalidIndex;
         bool alive     = false;
+        bool parked    = false;        ///< reservado por `park` (fora da lista livre)
     };
 
     std::vector<Slot> slots_;

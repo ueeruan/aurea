@@ -10,6 +10,7 @@
 #include "OldProjects.hpp"
 
 #include "aurea/Engine.hpp"
+#include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/timeline/LayerAnimator.hpp"
 
@@ -545,6 +546,190 @@ AUREA_TEST(LayerAnim, UngroupSeveralGroupsIsOneUndoStep) {
     AUREA_CHECK_EQ(current(e)->order().size(), 2u);
     AUREA_CHECK(current(e)->layer(LayerId::unpack(*g1)) != nullptr);
     AUREA_CHECK(current(e)->layer(LayerId::unpack(*g2)) != nullptr);
+    e.shutdown();
+}
+
+namespace {
+void redo(Engine& e) {
+    Command c;
+    c.type = CommandType::Redo;
+    AUREA_CHECK(e.apply_command(c).ok());
+}
+u32 composition_count(Engine& e) { return e.project()->timeline().composition_count(); }
+/// Ids na ordem vertical (de baixo para cima) da composição aberta.
+std::vector<u64> stack(Engine& e) {
+    std::vector<u64> out;
+    for (u32 i = 0; i < current(e)->order().size(); ++i) out.push_back(current(e)->order().at(i).pack());
+    return out;
+}
+} // namespace
+
+// 1.1.5 "Desfazer pré-composição": as camadas voltam no lugar do grupo (entre
+// as vizinhas de baixo e de cima), na mesma ordem, com o deslocamento de tempo
+// do grupo aplicado; a composição sem uso sai do projeto; UM desfazer devolve
+// o grupo E a composição (mesmo id); refazer tira de novo.
+AUREA_TEST(LayerAnim, UndoPrecompRestoresOrderTimingAndRemovesTheComposition) {
+    Engine e;
+    AUREA_CHECK(e.initialize(headless_anim()).ok());
+    AUREA_CHECK(e.new_project(640, 360, 30.0, nullptr).ok());
+    const auto below = e.add_shape(10);
+    const auto a = e.add_shape(10);
+    const auto b = e.add_shape(10);
+    const auto above = e.add_shape(10);
+    AUREA_CHECK(below.ok() && a.ok() && b.ok() && above.ok());
+    if (!below.ok() || !a.ok() || !b.ok() || !above.ok()) return;
+    layer(e, *a)->start = FrameIndex{0};
+    layer(e, *a)->end = FrameIndex{40};
+    layer(e, *b)->start = FrameIndex{12};
+    layer(e, *b)->end = FrameIndex{80};
+    const u64 ids[] = {*a, *b};
+    const auto g = e.precompose(ids, 2);
+    AUREA_CHECK(g.ok());
+    if (!g.ok()) return;
+    AUREA_CHECK_EQ(composition_count(e), 2u);
+    const CompositionId child = layer(e, *g)->nested.composition;
+    // O grupo arrastado 30 quadros para a direita (início e conteúdo juntos).
+    layer(e, *g)->start = FrameIndex{layer(e, *g)->start.value + 30};
+    layer(e, *g)->end = FrameIndex{layer(e, *g)->end.value + 30};
+    const std::vector<u64> grouped = stack(e);   // below, g, above
+    AUREA_CHECK_EQ(grouped.size(), 3u);
+    std::string why;
+    const auto r = e.ungroup_precomp(*g, &why);
+    AUREA_CHECK_MSG(r.ok(), why.c_str());
+    if (!r.ok()) return;
+    AUREA_CHECK_EQ(*r, 2u);
+    // A composição do grupo saiu do projeto (não é percorrida nem salva).
+    AUREA_CHECK_EQ(composition_count(e), 1u);
+    AUREA_CHECK(e.project()->timeline().composition(child) == nullptr);
+    const std::vector<u64> flat = stack(e);
+    AUREA_CHECK_EQ(flat.size(), 4u);
+    if (flat.size() == 4u) {
+        AUREA_CHECK_EQ(flat.front(), *below);   // a de baixo continua embaixo
+        AUREA_CHECK_EQ(flat.back(), *above);    // a de cima continua em cima
+        const Layer* first = current(e)->layer(LayerId::unpack(flat[1]));
+        const Layer* second = current(e)->layer(LayerId::unpack(flat[2]));
+        AUREA_CHECK(first && second);
+        if (first && second) {
+            // Mesma ordem de antes do agrupar, tempos +30 (o deslocamento do grupo).
+            AUREA_CHECK_EQ(first->start.value, 30);
+            AUREA_CHECK_EQ(first->end.value, 70);
+            AUREA_CHECK_EQ(second->start.value, 42);
+            AUREA_CHECK_EQ(second->end.value, 110);
+        }
+    }
+    // Um desfazer: o grupo e a composição dele voltam, com o mesmo id.
+    undo(e);
+    AUREA_CHECK_EQ(composition_count(e), 2u);
+    AUREA_CHECK(e.project()->timeline().composition(child) != nullptr);
+    AUREA_CHECK(stack(e) == grouped);
+    AUREA_CHECK(layer(e, *g) && layer(e, *g)->nested.composition == child);
+    if (const Composition* inner = e.project()->timeline().composition(child))
+        AUREA_CHECK_EQ(inner->order().size(), 2u);
+    // Refazer tira de novo; desfazer outra vez devolve (o ciclo não perde nada).
+    redo(e);
+    AUREA_CHECK_EQ(composition_count(e), 1u);
+    AUREA_CHECK_EQ(stack(e).size(), 4u);
+    undo(e);
+    AUREA_CHECK_EQ(composition_count(e), 2u);
+    AUREA_CHECK(e.open_precomp(*g));   // o grupo devolvido abre normalmente
+    AUREA_CHECK_EQ(current(e)->order().size(), 2u);
+    AUREA_CHECK(e.close_precomp());
+    e.shutdown();
+}
+
+// 1.1.5: a composição usada por OUTRA camada (duas cópias do mesmo grupo) fica.
+// O arquivo salvo depois de desfazer a última cópia não a leva mais.
+AUREA_TEST(LayerAnim, UndoPrecompKeepsASharedCompositionAndDropsItFromTheFile) {
+    Engine e;
+    AUREA_CHECK(e.initialize(headless_anim()).ok());
+    AUREA_CHECK(e.new_project(640, 360, 30.0, nullptr).ok());
+    const auto a = e.add_shape(10);
+    AUREA_CHECK(a.ok());
+    if (!a.ok()) return;
+    const u64 ids[] = {*a};
+    const auto g = e.precompose(ids, 1);
+    AUREA_CHECK(g.ok());
+    if (!g.ok()) return;
+    const CompositionId child = layer(e, *g)->nested.composition;
+    const LayerId twinId = current(e)->add_layer(LayerKind::Composition, "copia");
+    Layer* twin = current(e)->layer(twinId);
+    AUREA_CHECK(twin != nullptr);
+    if (!twin) return;
+    *twin = *layer(e, *g);
+    current(e)->rebuild_draw_order();
+    AUREA_CHECK(e.ungroup_precomp(*g).ok());
+    AUREA_CHECK_EQ(composition_count(e), 2u);   // a cópia ainda mostra o grupo
+    AUREA_CHECK(e.project()->timeline().composition(child) != nullptr);
+    AUREA_CHECK(e.ungroup_precomp(twinId.pack()).ok());
+    AUREA_CHECK_EQ(composition_count(e), 1u);   // agora sem uso: saiu
+    const std::string path = temp_file("aurea_undo_precomp_115.aurea");
+    AUREA_CHECK(e.save_project(path.c_str()).ok());
+    e.shutdown();
+    Engine reopened;
+    AUREA_CHECK(reopened.initialize(headless_anim()).ok());
+    AUREA_CHECK(reopened.load_project(path.c_str()).ok());
+    AUREA_CHECK_EQ(reopened.project()->timeline().composition_count(), 1u);
+    AUREA_CHECK_EQ(current(reopened)->order().size(), 2u);
+    reopened.shutdown();
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    std::filesystem::remove(path + ".bak", ec);
+}
+
+// 1.1.5: grupo com efeito. Sem pedir, recusa com o motivo que a UI reconhece
+// (e nada muda). Pedindo, os efeitos e os keyframes deles vão para uma camada
+// de ajuste acima, só sobre as camadas que saíram; um desfazer devolve tudo.
+AUREA_TEST(LayerAnim, UndoPrecompMovesGroupEffectsToAnAdjustmentLayerOnRequest) {
+    Engine e;
+    AUREA_CHECK(e.initialize(headless_anim()).ok());
+    AUREA_CHECK(e.new_project(640, 360, 30.0, nullptr).ok());
+    const auto a = e.add_shape(10);
+    const auto b = e.add_shape(10);
+    AUREA_CHECK(a.ok() && b.ok());
+    if (!a.ok() || !b.ok()) return;
+    const u64 ids[] = {*a, *b};
+    const auto g = e.precompose(ids, 2);
+    AUREA_CHECK(g.ok());
+    if (!g.ok()) return;
+    Command fx;
+    fx.type = CommandType::EffectAdd;
+    fx.effect_add.layer = LayerId::unpack(*g);
+    fx.effect_add.effectType = effect_type_id(effect_keys::kGaussianBlur);
+    fx.effect_add.index = kInvalidIndex;
+    AUREA_CHECK(e.apply_command(fx).ok());
+    AUREA_CHECK_EQ(layer(e, *g)->effects.size(), static_cast<usize>(1));
+    if (layer(e, *g)->effects.size() != 1u) return;
+    const u32 fxId = layer(e, *g)->effects[0].id;
+    Track& key = layer(e, *g)->tracks.get_or_create(TrackProperty::EffectParam, fxId, 0);
+    key.keys.push_back(Keyframe{});
+    const std::vector<u64> grouped = stack(e);
+    std::string why;
+    AUREA_CHECK(!e.ungroup_precomp(*g, &why).ok());
+    AUREA_CHECK(why == Engine::kUngroupEffectsReason);
+    AUREA_CHECK(stack(e) == grouped);
+    AUREA_CHECK_EQ(composition_count(e), 2u);
+    why.clear();
+    const u64 one[] = {*g};
+    const auto r = e.ungroup_precomps(one, 1, &why, true);
+    AUREA_CHECK_MSG(r.ok() && why.empty(), why.c_str());
+    if (!r.ok()) return;
+    const std::vector<u64> flat = stack(e);
+    AUREA_CHECK_EQ(flat.size(), static_cast<usize>(3));   // duas camadas + o ajuste em cima
+    const Layer* adjust = flat.empty() ? nullptr : current(e)->layer(LayerId::unpack(flat.back()));
+    AUREA_CHECK(adjust != nullptr);
+    if (adjust) {
+        AUREA_CHECK(adjust->kind == LayerKind::Adjustment);
+        AUREA_CHECK_EQ(adjust->effects.size(), static_cast<usize>(1));
+        AUREA_CHECK_EQ(static_cast<u32>(adjust->adjustmentScope), 2u);
+        AUREA_CHECK_EQ(adjust->adjustmentTargets.size(), static_cast<usize>(2));
+        const Track* moved = adjust->tracks.find(TrackProperty::EffectParam, fxId, 0);
+        AUREA_CHECK(moved && moved->keys.size() == 1u);
+    }
+    AUREA_CHECK_EQ(composition_count(e), 1u);
+    undo(e);
+    AUREA_CHECK(stack(e) == grouped);
+    AUREA_CHECK_EQ(composition_count(e), 2u);
+    AUREA_CHECK(layer(e, *g) && layer(e, *g)->effects.size() == 1u);
     e.shutdown();
 }
 

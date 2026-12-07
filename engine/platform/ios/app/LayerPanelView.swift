@@ -43,6 +43,8 @@ enum LayerSlot: String, CaseIterable {
     case mask
     /// 1.1.1: Motion Sculpt — arrastar a camada grava a animação de posição.
     case motionSculpt
+    /// 1.1.5: "Desfazer pré-composição" — as camadas do grupo voltam para cá (par do `LayerSlot.Ungroup`).
+    case ungroup
 }
 
 /// O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência).
@@ -129,7 +131,8 @@ struct LayerPanelSpec: Equatable {
         case 1:
             return LayerPanelSpec(row2: [nil, .borderShadow, .blendOpacity], row3: std, edit: .mediaShape, tallRow3: false, speedArrow: false, speed: .panel)
         case 12:
-            return LayerPanelSpec(row2: [nil, .borderShadow, .blendOpacity, .mask], row3: std, edit: .group, tallRow3: false, speedArrow: true, speed: .group)
+            // 1.1.5: a vaga livre da fileira 2 do grupo é "Desfazer pré-composição" (antes só no menu ⋯).
+            return LayerPanelSpec(row2: [.ungroup, .borderShadow, .blendOpacity, .mask], row3: std, edit: .group, tallRow3: false, speedArrow: true, speed: .group)
         case 11:
             return LayerPanelSpec(row2: [nil, nil, .blendOpacity, .mask], row3: std, edit: .particles, tallRow3: false, speedArrow: false, speed: .constant)
         case 3:
@@ -417,6 +420,7 @@ struct LayerPanelView: View {
         case .cutTransition: return CupertinoGlyph.ArrowLeftRightSquare
         case .mask: return ShellGlyph.SquareSplit2x2
         case .motionSculpt: return CupertinoGlyph.Scribble
+        case .ungroup: return CupertinoGlyph.SquareGrid2x2
         }
     }
 
@@ -432,6 +436,7 @@ struct LayerPanelView: View {
         case .cutTransition: return "cut_library_edit_transition"
         case .mask: return "sh_dock_mask"
         case .motionSculpt: return "sculpt_title"
+        case .ungroup: return "lp_undo_precomp"
         }
     }
 
@@ -474,6 +479,9 @@ struct LayerPanelView: View {
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         case .mask: model.openPanel(.mask)
         case .motionSculpt: model.openPanel(.motionSculpt)
+        case .ungroup:
+            if l.locked { model.toast = AureaText.t("editor_camada_bloqueada_desbloqueie_editar"); return }
+            model.ungroup(l.id)
         }
     }
 

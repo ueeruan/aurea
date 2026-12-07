@@ -71,6 +71,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
     implementation("androidx.annotation:annotation:1.9.1")
     implementation("org.json:json:20250517")
+    // 1.1.5: presets por QR — o mesmo ZXing core do Android (gera o QR e lê de imagem).
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 // -----------------------------------------------------------------------------

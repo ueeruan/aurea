@@ -935,7 +935,8 @@ class AureaEngine private constructor() {
     /** null = desagrupou; senão o motivo da recusa. */
     fun ungroupPrecomp(layer: Long): String? = nativeUngroupPrecomp(nativeHandle, layer)
     /** Vários grupos num passo de desfazer. null = todos desfeitos; senão o motivo da 1ª recusa. */
-    fun ungroupPrecomps(layers: LongArray): String? = nativeUngroupPrecomps(nativeHandle, layers)
+    fun ungroupPrecomps(layers: LongArray, effectsToAdjustment: Boolean = false): String? =
+        nativeUngroupPrecomps(nativeHandle, layers, effectsToAdjustment)
     fun closePrecomp(): Boolean = nativeClosePrecomp(nativeHandle)
     fun precompDepth(): Int = nativePrecompDepth(nativeHandle)
     fun compositionName(): String = nativeCompositionName(nativeHandle) ?: ""
@@ -2845,7 +2846,7 @@ class AureaEngine private constructor() {
     private external fun nativeQueryTimelineNavigation(handle: Long, layer: Long, frame: Long, direction: Int): Long
     private external fun nativeSeekTimelineEvent(handle: Long, frame: Long): Boolean
     private external fun nativeUngroupPrecomp(handle: Long, layer: Long): String?
-    private external fun nativeUngroupPrecomps(handle: Long, layers: LongArray): String?
+    private external fun nativeUngroupPrecomps(handle: Long, layers: LongArray, effectsToAdjustment: Boolean): String?
     private external fun nativeImportHdri(handle: Long, path: String, objectLayer: Long, showAsBackground: Boolean): Long
     private external fun nativeQueryGizmo(handle: Long, layer: Long, length: Float, out: FloatArray, localSpace: Boolean): Boolean
     private external fun nativeGizmoMoveLocal(handle: Long, layer: Long, axis: Int, amount: Float, out: FloatArray): Boolean

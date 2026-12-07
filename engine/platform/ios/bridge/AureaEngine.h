@@ -850,6 +850,13 @@ NS_SWIFT_NAME(AureaEngine)
 /// Vários grupos num passo de desfazer. "" = todos desfeitos; senão o motivo
 /// da 1ª recusa (os outros grupos foram desfeitos mesmo assim).
 - (NSString*)ungroupPrecomps:(NSArray<NSNumber*>*)layerIds NS_SWIFT_NAME(ungroupPrecomps(_:));
+/// 1.1.5 ("Desfazer pré-composição"): o mesmo, e com `effectsToAdjustment` os
+/// efeitos do grupo vão para uma camada de ajuste (a pessoa confirmou; a
+/// recusa sem ele é `ungroupEffectsReason`).
+- (NSString*)ungroupPrecomps:(NSArray<NSNumber*>*)layerIds effectsToAdjustment:(BOOL)effectsToAdjustment
+    NS_SWIFT_NAME(ungroupPrecomps(_:effectsToAdjustment:));
+/// O motivo de recusa que `effectsToAdjustment` resolve (Engine::kUngroupEffectsReason).
+@property (class, nonatomic, readonly) NSString* ungroupEffectsReason;
 
 // --- Importação -------------------------------------------------------------
 /// Caminho de arquivo no sandbox (o Swift copia o que vem do seletor para lá).

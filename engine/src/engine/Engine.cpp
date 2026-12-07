@@ -9176,7 +9176,7 @@ Result<u64> Engine::precompose_locked(const u64* ids, u32 count, const char* nam
     return pl.pack();
 }
 
-Result<u32> Engine::ungroup_precomp(u64 layerId, std::string* why) noexcept {
+Result<u32> Engine::ungroup_precomp(u64 layerId, std::string* why, bool effectsToAdjustment) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     // Bug #6: comandos ainda na fila (um renomear, o fim de um arrasto) entram
@@ -9184,7 +9184,7 @@ Result<u32> Engine::ungroup_precomp(u64 layerId, std::string* why) noexcept {
     drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     std::vector<u64> added;
-    const Result<u32> r = ungroup_precomp_locked(layerId, why, &added);
+    const Result<u32> r = ungroup_precomp_locked(layerId, why, &added, effectsToAdjustment);
     if (r.ok()) {
         selection_ = added;
         project_->mark_dirty();
@@ -9193,7 +9193,7 @@ Result<u32> Engine::ungroup_precomp(u64 layerId, std::string* why) noexcept {
     return r;
 }
 
-Result<u32> Engine::ungroup_precomps(const u64* ids, u32 count, std::string* why) noexcept {
+Result<u32> Engine::ungroup_precomps(const u64* ids, u32 count, std::string* why, bool effectsToAdjustment) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     if (!ids || count == 0) return Status{Errc::InvalidArgument, "nao e uma pre-composicao"};
@@ -9211,7 +9211,7 @@ Result<u32> Engine::ungroup_precomps(const u64* ids, u32 count, std::string* why
     std::string firstWhy;
     for (const u64 id : groups) {
         std::string reason;
-        const Result<u32> r = ungroup_precomp_locked(id, &reason, &added);
+        const Result<u32> r = ungroup_precomp_locked(id, &reason, &added, effectsToAdjustment);
         if (r.ok()) ++done;
         else if (first.ok()) { first = r.status(); firstWhy = reason; }
     }
@@ -9224,7 +9224,8 @@ Result<u32> Engine::ungroup_precomps(const u64* ids, u32 count, std::string* why
     return done;
 }
 
-Result<u32> Engine::ungroup_precomp_locked(u64 layerId, std::string* why, std::vector<u64>* addedOut) noexcept {
+Result<u32> Engine::ungroup_precomp_locked(u64 layerId, std::string* why, std::vector<u64>* addedOut,
+                                           bool effectsToAdjustment) noexcept {
     Composition* comp = project_ ? current_composition() : nullptr;
     const LayerId pid = LayerId::unpack(layerId);
     const Layer* P = comp ? comp->layer(pid) : nullptr;
@@ -9238,7 +9239,8 @@ Result<u32> Engine::ungroup_precomp_locked(u64 layerId, std::string* why, std::v
         return Status{Errc::NotSupported, reason};
     };
     const FrameIndex pLocal = P->local_time(P->start);
-    if (!P->effects.empty()) return refuse("a camada do grupo tem efeitos");
+    // Efeitos: só com a camada de ajuste pedida (a UI avisa que a tela pode mudar).
+    if (!P->effects.empty() && !effectsToAdjustment) return refuse(kUngroupEffectsReason);
     if (!P->masks.empty()) return refuse("a camada do grupo tem mascaras");
     if (P->blendMode != BlendMode::Normal) return refuse("a camada do grupo tem modo de mistura");
     if (const Track* o = P->tracks.find(TrackProperty::Opacity); (o && o->animated())
@@ -9404,13 +9406,53 @@ Result<u32> Engine::ungroup_precomp_locked(u64 layerId, std::string* why, std::v
             for (LayerId id : added) targets.push_back(id);
         }
     }
+    // "Desfazer pré-composição" com efeitos: eles (e os keyframes deles) vão
+    // para uma camada de ajuste com o tempo do grupo, só sobre as camadas que
+    // saíram (cada uma recebe os efeitos sozinha; o resto da cena fica igual).
+    LayerId adjustId{};
+    if (!group.effects.empty() && !added.empty()) {
+        adjustId = comp->add_layer(LayerKind::Adjustment, group.name);
+        if (Layer* a = comp->layer(adjustId)) {
+            a->start = group.start;
+            a->end = group.end;
+            a->offset = group.offset;
+            a->visible = group.visible;
+            a->guide = group.guide;
+            a->effects = group.effects;
+            a->tracks.remove_if([](const Track&) { return true; });
+            for (u32 t = 0; t < group.tracks.size(); ++t) {
+                const Track& track = group.tracks.at(t);
+                if (track.property == TrackProperty::EffectParam || track.effectIndex != kInvalidIndex)
+                    a->tracks.get_or_create(track.property, track.effectIndex, track.effectParamIndex) = track;
+            }
+            const Vec3 center{static_cast<f32>(comp->width()) * 0.5f, static_cast<f32>(comp->height()) * 0.5f, 0.0f};
+            a->transform.anchor = center;
+            a->transform.position = center;
+            a->adjustmentScope = 2;
+            a->adjustmentTargets = added;
+        }
+    }
     media_.close_layer(pid);
     comp->remove_layer(pid);
-    // No lugar do grupo: as camadas na mesma ordem, o Nulo logo acima delas.
+    // No lugar do grupo: as camadas na mesma ordem, o Nulo logo acima delas e
+    // a camada de ajuste (efeitos do grupo) acima de tudo isso.
     u32 at = index;
     for (LayerId id : added) (void)comp->reorder_layer(id, at++);
-    if (nullId.valid()) (void)comp->reorder_layer(nullId, at);
+    if (nullId.valid()) (void)comp->reorder_layer(nullId, at++);
+    if (adjustId.valid()) (void)comp->reorder_layer(adjustId, at);
     comp->rebuild_draw_order();
+    // A composição do grupo sem nenhum outro uso sai do projeto no MESMO passo
+    // de desfazer (o histórico a guarda; desfazer a devolve com o mesmo id).
+    const CompositionId childId = group.nested.composition;
+    bool stillUsed = childId == tl.root() || childId == tl.current()
+        || std::find(compStack_.begin(), compStack_.end(), childId) != compStack_.end();
+    tl.for_each_composition([&](CompositionId, const Composition& c) {
+        if (stillUsed) return;
+        c.layers().for_each([&](LayerId, const Layer& x) {
+            if (x.kind == LayerKind::Composition && x.nested.composition == childId) stillUsed = true;
+        });
+    });
+    if (!stillUsed) (void)history_.park_in_current(tl, childId);
     // A seleção (as camadas que voltaram) é aplicada por quem chamou: com
     // vários grupos de uma vez ela junta as de todos.
     if (addedOut) for (LayerId id : added) addedOut->push_back(id.pack());

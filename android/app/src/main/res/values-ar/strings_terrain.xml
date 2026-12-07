@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.1.5 Terreno 3D (TerrainPanel.kt / TerrainPanel.swift) -->
+    <string name="terrain_add" formatted="false">تضاريس ثلاثية الأبعاد</string>
+    <string name="terrain_layer" formatted="false">تضاريس ثلاثية الأبعاد</string>
+    <string name="terrain_creating" formatted="false">جارٍ إنشاء التضاريس…</string>
+    <string name="terrain_working" formatted="false">جارٍ تحديث التضاريس…</string>
+    <string name="terrain_presets" formatted="false">النمط</string>
+    <string name="terrain_preset_mountains" formatted="false">جبال</string>
+    <string name="terrain_preset_hills" formatted="false">تلال</string>
+    <string name="terrain_preset_dunes" formatted="false">كثبان رملية</string>
+    <string name="terrain_preset_canyon" formatted="false">وادٍ عميق</string>
+    <string name="terrain_preset_islands" formatted="false">جزر</string>
+    <string name="terrain_preset_plains" formatted="false">سهول</string>
+    <string name="terrain_generation" formatted="false">التوليد</string>
+    <string name="terrain_noise" formatted="false">نوع الضجيج</string>
+    <string name="terrain_noise_perlin" formatted="false">بيرلين</string>
+    <string name="terrain_noise_ridged" formatted="false">حوافّ</string>
+    <string name="terrain_noise_voronoi" formatted="false">فورونوي</string>
+    <string name="terrain_scale" formatted="false">المقياس</string>
+    <string name="terrain_octaves" formatted="false">الأوكتافات</string>
+    <string name="terrain_persistence" formatted="false">الاستمرارية</string>
+    <string name="terrain_lacunarity" formatted="false">الفجوية</string>
+    <string name="terrain_seed" formatted="false">البذرة</string>
+    <string name="terrain_new_seed" formatted="false">بذرة عشوائية جديدة</string>
+    <string name="terrain_warp" formatted="false">التشويه</string>
+    <string name="terrain_shape" formatted="false">الشكل</string>
+    <string name="terrain_size" formatted="false">الحجم</string>
+    <string name="terrain_resolution" formatted="false">دقة الشبكة</string>
+    <string name="terrain_max_height" formatted="false">أقصى ارتفاع</string>
+    <string name="terrain_falloff" formatted="false">جزيرة (الحواف تنخفض)</string>
+    <string name="terrain_exponent" formatted="false">قمم حادة</string>
+    <string name="terrain_plateau" formatted="false">هضبة</string>
+    <string name="terrain_terraces" formatted="false">مدرّجات</string>
+    <string name="terrain_terrace_strength" formatted="false">قوة المدرّجات</string>
+    <string name="terrain_off" formatted="false">بدون</string>
+    <string name="terrain_erosion" formatted="false">التعرية</string>
+    <string name="terrain_hydraulic" formatted="false">مائية (المياه)</string>
+    <string name="terrain_thermal" formatted="false">حرارية (الانهيار)</string>
+    <string name="terrain_talus" formatted="false">زاوية الانزلاق</string>
+    <string name="terrain_erosion_hint" formatted="false">التعرية تحفر الأودية وتنعّم المنحدرات. القيم العالية تستغرق وقتًا أطول.</string>
+    <string name="terrain_water" formatted="false">الماء</string>
+    <string name="terrain_sea_level" formatted="false">مستوى سطح البحر</string>
+    <string name="terrain_water_opacity" formatted="false">عتامة الماء</string>
+    <string name="terrain_water_color" formatted="false">لون الماء</string>
+    <string name="terrain_blend" formatted="false">دمج تضاريس أخرى</string>
+    <string name="terrain_blend_weight" formatted="false">الوزن</string>
+    <string name="terrain_blend_mask" formatted="false">مكان التطبيق</string>
+    <string name="terrain_mask_uniform" formatted="false">في كل مكان</string>
+    <string name="terrain_mask_height" formatted="false">في المناطق المرتفعة</string>
+    <string name="terrain_mask_painted" formatted="false">حيث ترسم</string>
+    <string name="terrain_blend_mode" formatted="false">طريقة الدمج</string>
+    <string name="terrain_mode_mix" formatted="false">مزج</string>
+    <string name="terrain_mode_add" formatted="false">جمع</string>
+    <string name="terrain_mode_max" formatted="false">الأعلى</string>
+    <string name="terrain_second_noise" formatted="false">التضاريس الثانية</string>
+    <string name="terrain_sculpt" formatted="false">النحت</string>
+    <string name="terrain_sculpt_hint" formatted="false">اسحب على الخريطة للنحت. يبقى النحت عند إعادة التوليد.</string>
+    <string name="terrain_sculpt_area" formatted="false">التضاريس من الأعلى. اسحب لاستخدام الفرشاة.</string>
+    <string name="terrain_brush_raise" formatted="false">رفع</string>
+    <string name="terrain_brush_lower" formatted="false">خفض</string>
+    <string name="terrain_brush_smooth" formatted="false">تنعيم</string>
+    <string name="terrain_brush_flatten" formatted="false">تسوية</string>
+    <string name="terrain_brush_paint" formatted="false">رسم القناع</string>
+    <string name="terrain_brush_erase" formatted="false">مسح القناع</string>
+    <string name="terrain_brush_size" formatted="false">حجم الفرشاة</string>
+    <string name="terrain_brush_strength" formatted="false">قوة الفرشاة</string>
+    <string name="terrain_clear_sculpt" formatted="false">مسح النحت</string>
+    <string name="terrain_clear_mask" formatted="false">مسح القناع</string>
+    <string name="terrain_heightmap" formatted="false">خريطة الارتفاع</string>
+    <string name="terrain_import" formatted="false">استيراد (PNG/RAW)</string>
+    <string name="terrain_export_png" formatted="false">تصدير PNG بدقة 16 بت</string>
+    <string name="terrain_export_raw" formatted="false">تصدير RAW بدقة 16 بت</string>
+    <string name="terrain_remove_heightmap" formatted="false">إزالة الخريطة المستوردة</string>
+    <string name="terrain_heightmap_mix" formatted="false">المزج مع الضجيج</string>
+    <string name="terrain_exported" formatted="false">تم تصدير خريطة الارتفاع.</string>
+    <string name="terrain_export_failed" formatted="false">تعذّر تصدير خريطة الارتفاع.</string>
+    <string name="terrain_materials" formatted="false">المواد حسب الارتفاع والانحدار</string>
+    <string name="terrain_slot_ground" formatted="false">الأرض</string>
+    <string name="terrain_slot_slope" formatted="false">المنحدرات</string>
+    <string name="terrain_slot_peak" formatted="false">القمم</string>
+    <string name="terrain_slot_shore" formatted="false">الشاطئ</string>
+    <string name="terrain_mat_grass" formatted="false">عشب</string>
+    <string name="terrain_mat_rock" formatted="false">صخر</string>
+    <string name="terrain_mat_snow" formatted="false">ثلج</string>
+    <string name="terrain_mat_sand" formatted="false">رمل</string>
+    <string name="terrain_mat_dirt" formatted="false">تراب</string>
+    <string name="terrain_mat_gravel" formatted="false">حصى</string>
+    <string name="terrain_custom_maps" formatted="false">خرائط PBR خاصة بك</string>
+    <string name="terrain_remove_maps" formatted="false">إزالة خرائطك</string>
+    <string name="terrain_snow_line" formatted="false">خط الثلج</string>
+    <string name="terrain_rock_slope" formatted="false">انحدار الصخر</string>
+    <string name="terrain_shore_height" formatted="false">ارتفاع الشاطئ</string>
+    <string name="terrain_curvature" formatted="false">الانحناء (صخر على الحواف)</string>
+    <string name="terrain_sharpness" formatted="false">حدة المزج</string>
+    <string name="terrain_tiling" formatted="false">تكرار النسيج</string>
+    <string name="terrain_triplanar" formatted="false">ثلاثي المستويات (بلا تمدد على المنحدرات)</string>
+    <string name="terrain_texture_size" formatted="false">دقة الأنسجة</string>
+    <string name="terrain_edit" formatted="false">تعديل التضاريس</string>
+</resources>

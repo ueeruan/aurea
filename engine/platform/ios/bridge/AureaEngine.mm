@@ -3727,6 +3727,90 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     return e && e->apply_image3d_preset(static_cast<aurea::u64>(layerId), preset);
 }
 
+// --- 1.1.5 Terreno 3D --------------------------------------------------------------
+- (long long)addTerrain:(uint32_t)preset name:(NSString*)name {
+    auto* e = self.engine;
+    if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
+    const std::string label = to_std(name);
+    const aurea::Result<aurea::u64> res = e->add_terrain(preset, label.c_str());
+    return res.ok() ? static_cast<long long>(*res) : -static_cast<long long>(res.status().code());
+}
+
+- (NSArray<NSNumber*>*)terrainForLayer:(long long)layerId {
+    auto* e = self.engine;
+    aurea::scene3d::TerrainSpec spec;
+    if (!e || !e->query_terrain(static_cast<aurea::u64>(layerId), spec)) return nil;
+    aurea::f32 v[aurea::scene3d::kTerrainFields]{};
+    aurea::scene3d::terrain_to_fields(spec, v);
+    v[aurea::scene3d::terrain_field::MaxResolution] = static_cast<aurea::f32>(e->terrain_max_resolution());
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:aurea::scene3d::kTerrainFields];
+    for (aurea::u32 i = 0; i < aurea::scene3d::kTerrainFields; ++i) [out addObject:@(v[i])];
+    return out;
+}
+
+- (int32_t)setTerrain:(long long)layerId values:(NSArray<NSNumber*>*)values continuing:(BOOL)continuing {
+    auto* e = self.engine;
+    aurea::scene3d::TerrainSpec spec;
+    if (!e || values.count < aurea::scene3d::kTerrainFields || !e->query_terrain(static_cast<aurea::u64>(layerId), spec))
+        return static_cast<int32_t>(aurea::Errc::InvalidArgument);
+    aurea::f32 v[aurea::scene3d::kTerrainFields]{};
+    for (aurea::u32 i = 0; i < aurea::scene3d::kTerrainFields; ++i) v[i] = values[i].floatValue;
+    aurea::scene3d::terrain_from_fields(v, spec);
+    return static_cast<int32_t>(e->set_terrain(static_cast<aurea::u64>(layerId), spec, continuing).code());
+}
+
+- (int32_t)applyTerrainPreset:(long long)layerId preset:(uint32_t)preset {
+    auto* e = self.engine;
+    if (!e) return static_cast<int32_t>(aurea::Errc::InvalidState);
+    return static_cast<int32_t>(e->apply_terrain_preset(static_cast<aurea::u64>(layerId), preset).code());
+}
+
+- (int32_t)terrainSculpt:(long long)layerId op:(uint32_t)op points:(NSArray<NSNumber*>*)points radius:(float)radius strength:(float)strength phase:(uint32_t)phase {
+    auto* e = self.engine;
+    if (!e) return static_cast<int32_t>(aurea::Errc::InvalidState);
+    std::vector<aurea::f32> uv;
+    const NSUInteger n = points.count / 2 * 2;
+    uv.reserve(n);
+    for (NSUInteger i = 0; i < n; ++i) uv.push_back(points[i].floatValue);
+    return static_cast<int32_t>(e->terrain_sculpt(static_cast<aurea::u64>(layerId), op, uv.empty() ? nullptr : uv.data(),
+                                                  static_cast<aurea::u32>(uv.size() / 2), radius, strength, phase).code());
+}
+
+- (int32_t)setTerrainHeightmap:(long long)layerId path:(NSString*)path {
+    auto* e = self.engine;
+    if (!e) return static_cast<int32_t>(aurea::Errc::InvalidState);
+    const std::string p = to_std(path);
+    return static_cast<int32_t>(e->set_terrain_heightmap(static_cast<aurea::u64>(layerId), p.c_str()).code());
+}
+
+- (int32_t)exportTerrainHeightmap:(long long)layerId path:(NSString*)path format:(uint32_t)format {
+    auto* e = self.engine;
+    if (!e || !path) return static_cast<int32_t>(aurea::Errc::InvalidState);
+    const std::string p = to_std(path);
+    return static_cast<int32_t>(e->export_terrain_heightmap(static_cast<aurea::u64>(layerId), p.c_str(), format).code());
+}
+
+- (int32_t)setTerrainMaterialMap:(long long)layerId slot:(uint32_t)slot map:(uint32_t)map path:(NSString*)path {
+    auto* e = self.engine;
+    if (!e) return static_cast<int32_t>(aurea::Errc::InvalidState);
+    const std::string p = to_std(path);
+    return static_cast<int32_t>(e->set_terrain_material_map(static_cast<aurea::u64>(layerId), slot, map, p.c_str()).code());
+}
+
+- (int32_t)resetTerrain:(long long)layerId what:(uint32_t)what {
+    auto* e = self.engine;
+    if (!e) return static_cast<int32_t>(aurea::Errc::InvalidState);
+    return static_cast<int32_t>(e->reset_terrain(static_cast<aurea::u64>(layerId), what).code());
+}
+
+- (NSData*)terrainPreview:(long long)layerId size:(uint32_t)size {
+    auto* e = self.engine;
+    if (!e) return nil;
+    const std::vector<aurea::u8> px = e->terrain_preview(static_cast<aurea::u64>(layerId), size);
+    if (px.empty()) return nil;
+    return [NSData dataWithBytes:px.data() length:px.size()];
+}
+
 - (long long)addReflectiveFloor {
     auto* e = self.engine;
     if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);

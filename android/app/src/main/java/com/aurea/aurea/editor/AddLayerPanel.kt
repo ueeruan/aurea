@@ -181,7 +181,7 @@ internal fun AddLayerPanel(
                 ))
                 AddTab.TextPresets -> TextPresetStrip(store, ui, close)
                 AddTab.Element -> ElementGrid(store, ui, close)
-                AddTab.Model3D -> Model3DGrid(store, close)
+                AddTab.Model3D -> Model3DGrid(store, ui, close)
                 AddTab.Draw -> ObjectGrid(listOf(
                     ObjectCell(stringResource(R.string.editor_mao_livre), "add.draw.freehand", glyph = ShellGlyph.Scribble) {
                         if (store.playing) store.pause()
@@ -720,12 +720,29 @@ private fun DrawScope.drawNullIcon(c: Color = ShellColors.DockTileContent) {
     drawLine(c, Offset(r.left + 3 * k, r.bottom - 3 * k), Offset(r.right - 3 * k, r.top + 3 * k), w, StrokeCap.Round)
 }
 
+/** 1.1.5 Terreno 3D: duas montanhas no traço dos ícones, o pico mais alto com neve no acento. */
+private fun DrawScope.drawTerrainIcon(c: Color = ShellColors.DockTileContent) {
+    val k = size.minDimension / 30f
+    val w = AureaIconStyle.Line * 30f / 24f * k
+    val base = center.y + 9 * k
+    fun peak(left: Float, top: Float, right: Float) = androidx.compose.ui.graphics.Path().apply {
+        moveTo(center.x + left * k, base); lineTo(center.x + (left + right) * 0.5f * k, center.y + top * k); lineTo(center.x + right * k, base)
+    }
+    drawPath(peak(-13f, -3f, 3f), c, style = Stroke(w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    drawPath(peak(-5f, -11f, 13f), c, style = Stroke(w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    val cap = androidx.compose.ui.graphics.Path().apply {
+        moveTo(center.x + 4f * k - 3.2f * k, center.y - 6f * k); lineTo(center.x + 4f * k, center.y - 11f * k); lineTo(center.x + 4f * k + 3.2f * k, center.y - 6f * k); close()
+    }
+    drawPath(cap, AureaColors.Accent)
+    drawLine(c, Offset(center.x - 14 * k, base), Offset(center.x + 14 * k, base), w, StrokeCap.Round)
+}
+
 // =============================================================================
 // 3D (só no AUREA): a mesma grade de objetos
 // =============================================================================
 
 @Composable
-private fun Model3DGrid(store: EditorStore, close: () -> Unit) {
+private fun Model3DGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
     // glTF/GLB/FBX/OBJ do aparelho. O tipo MIME de modelo 3D varia por
     // gerenciador de arquivos; o filtro real é a extensão, no store.
     // Seleção múltipla: o FBX/OBJ vem com as texturas e o .mtl (ou um .zip).
@@ -771,6 +788,15 @@ private fun Model3DGrid(store: EditorStore, close: () -> Unit) {
                 if (store.addParticles(19) >= 0) close()
             },
             ObjectCell(stringResource(R.string.shape3d_title), "add.model3d.shapes", draw = { drawShape3DIcon(0) }) { shapes = true },
+            // 1.1.5: Terreno 3D — paisagem gerada (montanhas no começo); o painel do terreno abre na aba Forma.
+            ObjectCell(stringResource(R.string.terrain_add), "add.model3d.terrain", draw = { drawTerrainIcon() }) {
+                close()
+                store.addTerrain(0) {
+                    com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.All
+                    com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Shape
+                    openPanel(store, ui, EditorPanel.Element3D)
+                }
+            },
             ObjectCell(stringResource(R.string.sh_add_model_3d), "add.model3d.file", glyph = CupertinoGlyph.Cube, tint = AureaColors.Accent) {
                 // Keep the broad fallback for providers that assign FBX/OBJ a
                 // generic or vendor-specific MIME type. The shared importer validates it.

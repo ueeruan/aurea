@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.1.5 Terreno 3D (TerrainPanel.kt / TerrainPanel.swift) -->
+    <string name="terrain_add" formatted="false">Medan 3D</string>
+    <string name="terrain_layer" formatted="false">Medan 3D</string>
+    <string name="terrain_creating" formatted="false">Membuat medan…</string>
+    <string name="terrain_working" formatted="false">Memperbarui medan…</string>
+    <string name="terrain_presets" formatted="false">Gaya</string>
+    <string name="terrain_preset_mountains" formatted="false">Pegunungan</string>
+    <string name="terrain_preset_hills" formatted="false">Perbukitan</string>
+    <string name="terrain_preset_dunes" formatted="false">Bukit pasir</string>
+    <string name="terrain_preset_canyon" formatted="false">Ngarai</string>
+    <string name="terrain_preset_islands" formatted="false">Pulau</string>
+    <string name="terrain_preset_plains" formatted="false">Dataran</string>
+    <string name="terrain_generation" formatted="false">Pembuatan</string>
+    <string name="terrain_noise" formatted="false">Jenis noise</string>
+    <string name="terrain_noise_perlin" formatted="false">Perlin</string>
+    <string name="terrain_noise_ridged" formatted="false">Bergerigi</string>
+    <string name="terrain_noise_voronoi" formatted="false">Voronoi</string>
+    <string name="terrain_scale" formatted="false">Skala</string>
+    <string name="terrain_octaves" formatted="false">Oktaf</string>
+    <string name="terrain_persistence" formatted="false">Persistensi</string>
+    <string name="terrain_lacunarity" formatted="false">Lakunaritas</string>
+    <string name="terrain_seed" formatted="false">Seed</string>
+    <string name="terrain_new_seed" formatted="false">Seed acak baru</string>
+    <string name="terrain_warp" formatted="false">Distorsi</string>
+    <string name="terrain_shape" formatted="false">Bentuk</string>
+    <string name="terrain_size" formatted="false">Ukuran</string>
+    <string name="terrain_resolution" formatted="false">Resolusi mesh</string>
+    <string name="terrain_max_height" formatted="false">Tinggi maksimum</string>
+    <string name="terrain_falloff" formatted="false">Pulau (tepi tenggelam)</string>
+    <string name="terrain_exponent" formatted="false">Puncak tajam</string>
+    <string name="terrain_plateau" formatted="false">Dataran tinggi</string>
+    <string name="terrain_terraces" formatted="false">Terasering</string>
+    <string name="terrain_terrace_strength" formatted="false">Kekuatan teras</string>
+    <string name="terrain_off" formatted="false">Mati</string>
+    <string name="terrain_erosion" formatted="false">Erosi</string>
+    <string name="terrain_hydraulic" formatted="false">Hidrolik (air)</string>
+    <string name="terrain_thermal" formatted="false">Termal (longsor)</string>
+    <string name="terrain_talus" formatted="false">Sudut longsor</string>
+    <string name="terrain_erosion_hint" formatted="false">Erosi mengukir lembah dan menghaluskan lereng. Nilai tinggi butuh waktu lebih lama.</string>
+    <string name="terrain_water" formatted="false">Air</string>
+    <string name="terrain_sea_level" formatted="false">Permukaan laut</string>
+    <string name="terrain_water_opacity" formatted="false">Opasitas air</string>
+    <string name="terrain_water_color" formatted="false">Warna air</string>
+    <string name="terrain_blend" formatted="false">Campur medan lain</string>
+    <string name="terrain_blend_weight" formatted="false">Bobot</string>
+    <string name="terrain_blend_mask" formatted="false">Area penerapan</string>
+    <string name="terrain_mask_uniform" formatted="false">Di semua tempat</string>
+    <string name="terrain_mask_height" formatted="false">Di bagian tinggi</string>
+    <string name="terrain_mask_painted" formatted="false">Di area yang dicat</string>
+    <string name="terrain_blend_mode" formatted="false">Mode campur</string>
+    <string name="terrain_mode_mix" formatted="false">Campur</string>
+    <string name="terrain_mode_add" formatted="false">Tambah</string>
+    <string name="terrain_mode_max" formatted="false">Tertinggi</string>
+    <string name="terrain_second_noise" formatted="false">Medan kedua</string>
+    <string name="terrain_sculpt" formatted="false">Pahat</string>
+    <string name="terrain_sculpt_hint" formatted="false">Seret di peta untuk memahat. Pahatan tetap ada saat dibuat ulang.</string>
+    <string name="terrain_sculpt_area" formatted="false">Medan dilihat dari atas. Seret untuk memakai kuas.</string>
+    <string name="terrain_brush_raise" formatted="false">Naikkan</string>
+    <string name="terrain_brush_lower" formatted="false">Turunkan</string>
+    <string name="terrain_brush_smooth" formatted="false">Haluskan</string>
+    <string name="terrain_brush_flatten" formatted="false">Ratakan</string>
+    <string name="terrain_brush_paint" formatted="false">Cat masker</string>
+    <string name="terrain_brush_erase" formatted="false">Hapus masker</string>
+    <string name="terrain_brush_size" formatted="false">Ukuran kuas</string>
+    <string name="terrain_brush_strength" formatted="false">Kekuatan kuas</string>
+    <string name="terrain_clear_sculpt" formatted="false">Hapus pahatan</string>
+    <string name="terrain_clear_mask" formatted="false">Hapus masker</string>
+    <string name="terrain_heightmap" formatted="false">Peta ketinggian</string>
+    <string name="terrain_import" formatted="false">Impor (PNG/RAW)</string>
+    <string name="terrain_export_png" formatted="false">Ekspor PNG 16-bit</string>
+    <string name="terrain_export_raw" formatted="false">Ekspor RAW 16-bit</string>
+    <string name="terrain_remove_heightmap" formatted="false">Hapus peta impor</string>
+    <string name="terrain_heightmap_mix" formatted="false">Campur dengan noise</string>
+    <string name="terrain_exported" formatted="false">Peta ketinggian diekspor.</string>
+    <string name="terrain_export_failed" formatted="false">Peta ketinggian gagal diekspor.</string>
+    <string name="terrain_materials" formatted="false">Material menurut tinggi dan lereng</string>
+    <string name="terrain_slot_ground" formatted="false">Tanah datar</string>
+    <string name="terrain_slot_slope" formatted="false">Lereng</string>
+    <string name="terrain_slot_peak" formatted="false">Puncak</string>
+    <string name="terrain_slot_shore" formatted="false">Pantai</string>
+    <string name="terrain_mat_grass" formatted="false">Rumput</string>
+    <string name="terrain_mat_rock" formatted="false">Batu</string>
+    <string name="terrain_mat_snow" formatted="false">Salju</string>
+    <string name="terrain_mat_sand" formatted="false">Pasir</string>
+    <string name="terrain_mat_dirt" formatted="false">Tanah</string>
+    <string name="terrain_mat_gravel" formatted="false">Kerikil</string>
+    <string name="terrain_custom_maps" formatted="false">Peta PBR sendiri</string>
+    <string name="terrain_remove_maps" formatted="false">Hapus peta sendiri</string>
+    <string name="terrain_snow_line" formatted="false">Batas salju</string>
+    <string name="terrain_rock_slope" formatted="false">Kemiringan batu</string>
+    <string name="terrain_shore_height" formatted="false">Tinggi pantai</string>
+    <string name="terrain_curvature" formatted="false">Kelengkungan (batu di punggung)</string>
+    <string name="terrain_sharpness" formatted="false">Ketajaman campuran</string>
+    <string name="terrain_tiling" formatted="false">Pengulangan tekstur</string>
+    <string name="terrain_triplanar" formatted="false">Triplanar (tanpa regang di lereng)</string>
+    <string name="terrain_texture_size" formatted="false">Resolusi tekstur</string>
+    <string name="terrain_edit" formatted="false">Edit medan</string>
+</resources>

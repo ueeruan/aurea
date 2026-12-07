@@ -91,6 +91,8 @@ struct Panel3DView: View {
     @ObservedObject private var thumbs = MaterialThumbStore.shared
     /// 0.3.6: a parte escolhida da forma 3D decide qual material a Textura cobre.
     @ObservedObject private var shapeState = Shape3DState.shared
+    /// 1.1.5 Terreno 3D da camada escolhida (TerrainPanel.swift).
+    @ObservedObject private var terrainModel = TerrainModel.shared
     @State private var hdriTarget: Int64?
     @State private var pickingTextTexture = false
     @State private var pending: Text3DChange?
@@ -130,9 +132,11 @@ struct Panel3DView: View {
     private var isShape: Bool { !isCamera && !model.engine.shape3D(layerId).isEmpty }
     private var isText: Bool { !isCamera && !text3D.isEmpty }
     private var isImage: Bool { !isCamera && !image3D.isEmpty }
+    /// 1.1.5 Terreno 3D: Forma (gerar, esculpir, mapa de altura) e Material (por altura e inclinação).
+    private var isTerrain: Bool { !isCamera && terrainModel.layer == layerId && !terrainModel.recipe.isEmpty }
     /// 13/11/2026 (conceito do dono): o MODELO IMPORTADO é uma camada com um painel simples —
     /// Material · Textura · Animação · Sombra (Model3DMaterialView e vizinhos, no fim do arquivo).
-    private var isImported: Bool { !isCamera && !isShape && !isText && !isImage && model.selectedLayer?.kind == 10 }
+    private var isImported: Bool { !isCamera && !isShape && !isText && !isImage && !isTerrain && model.selectedLayer?.kind == 10 }
     /// Material, Textura e Animação do modelo importado: o ◆ da coluna esquerda marca a linha escolhida.
     private var modelKeyed: Bool { isImported && (currentTab == .material || currentTab == .texture || currentTab == .parts || currentTab == .anim) }
     /// F6: só as abas do assunto aberto (`model.face3D`); vazio = todas.
@@ -144,6 +148,7 @@ struct Panel3DView: View {
     }
     private var allTabs: [Panel3DTab] {
         if isCamera { return [.light, .render] }
+        if isTerrain { return [.shape, .material, .light, .render] }
         if isImage { return [.material, .shape, .light, .render] }
         if isText { return [.material, .shape, .light, .anim, .render] }
         // 0.3.6: modelo importado ganha a aba Esqueleto (AutoRig 3D, ossos, IK, Motion Capture).
@@ -159,7 +164,7 @@ struct Panel3DView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: AureaText.t(isImported ? "m3d_title" : text3D.isEmpty ? "panel_material_ambiente" : "text_options"), onBack: {
+            PanelHeader(title: AureaText.t(isTerrain ? "terrain_add" : isImported ? "m3d_title" : text3D.isEmpty ? "panel_material_ambiente" : "text_options"), onBack: {
                 finishEditing(); model.panel = .none
             })
             if tabs.count > 1 {
@@ -185,7 +190,8 @@ struct Panel3DView: View {
                                                                   fallback: AureaColorSpace.color([values[2], values[3], values[4], 1])))
                             }
                         } else {
-                        if isImage { imageMaterialTab }
+                        if isTerrain { TerrainMaterialView() }
+                        else if isImage { imageMaterialTab }
                         else if isText { textMaterialTab }
                         else if isShape {
                             if let shape = model.shape3DInfo(layerId), shape.kind != Shape3DState.cloud {
@@ -215,7 +221,8 @@ struct Panel3DView: View {
                         interiorToggle.padding(.horizontal, 10)
                         objectLightSection
                     case .shape:
-                        if isImage { imageShapeTab }
+                        if isTerrain { TerrainShapeView() }
+                        else if isImage { imageShapeTab }
                         else if isText { textShapeTab }
                     case .light:
                         environmentTab
@@ -1401,6 +1408,7 @@ struct Panel3DView: View {
         if pending == nil {
             text3D = model.engine.text3D(forLayer: layerId) ?? [:]
             image3D = (model.engine.image3D(forLayer: layerId) ?? []).map(\.floatValue)
+            terrainModel.load(model, layer: layerId)
             if !typingActive && !editingText { draft = text3D["content"] as? String ?? "" }
         }
         let values = model.engine.environment().map(\.floatValue)
@@ -1441,7 +1449,8 @@ struct Panel3DView: View {
 }
 
 /// FormaKit.HumanRow do painel 3D: rótulo, régua, valor (teclado) e ↺ ao padrão.
-private struct T3DRow: View {
+/// 1.1.5: também usada pelo Terreno 3D (TerrainPanel.swift).
+struct T3DRow: View {
     @EnvironmentObject private var model: AureaModel
     let label: String
     let value: Float
@@ -1458,6 +1467,14 @@ private struct T3DRow: View {
     let onCommit: (Float) -> Void
     @State private var dragging = false
     @State private var live: Float = 0
+    /// Explícito: com as propriedades privadas o memberwise ficaria restrito a este arquivo.
+    init(label: String, value: Float, step: Float, range: ClosedRange<Float>, unit: String = "", decimals: Int = 0, reset: Float,
+         selected: Bool = false, onSelect: @escaping () -> Void = {}, onStart: @escaping () -> Void,
+         onValue: @escaping (Float) -> Void, onEnd: @escaping () -> Void, onCommit: @escaping (Float) -> Void) {
+        self.label = label; self.value = value; self.step = step; self.range = range; self.unit = unit; self.decimals = decimals
+        self.reset = reset; self.selected = selected; self.onSelect = onSelect; self.onStart = onStart; self.onValue = onValue
+        self.onEnd = onEnd; self.onCommit = onCommit
+    }
     private var shown: Float { dragging ? live : value }
     private var resetVisible: Bool { abs(shown - reset) > 0.001 * max(1, abs(reset)) }
     // 13/11/2026 (pedido do dono: "os deslizantes tão muito compactos"): o rótulo fica EM CIMA

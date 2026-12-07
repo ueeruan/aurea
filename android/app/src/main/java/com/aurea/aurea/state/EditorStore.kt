@@ -268,6 +268,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * Criadas no primeiro uso (8I): a abertura não lê o cofre da chave.
      */
     val captions by lazy { com.aurea.aurea.captions.CaptionsState(app, engine, viewModelScope) { captionsStale = true; refreshNow() } }
+    /** 1.1.5 Terreno 3D da camada escolhida (TerrainState.kt; motor: scene3d/Terrain.hpp). */
+    val terrain by lazy {
+        TerrainState(app, engine, viewModelScope, { primary }, { id -> select(id) }, { refreshNow() }, { message -> showToast(message) })
+    }
     /**
      * 1.0.8 Edição automática (folha + transcrição; as regras e a montagem são do
      * motor, Engine::auto_edit). Ao concluir, abre a montagem no modo Edição.
@@ -2275,6 +2279,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 null
             }
         }
+        terrain.refresh(id, detail?.kind == com.aurea.aurea.ui.theme.LayerType.Model3D.kind)
         refreshShape3d(id)
         refreshRigPose(id)
         modelShadows = if (id != null && detail?.kind == com.aurea.aurea.ui.theme.LayerType.Model3D.kind) {
@@ -4361,6 +4366,19 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             }
             select(id)
             if (opaque) showToast(appText(R.string.image3d_no_alpha))
+        }
+    }
+
+    /**
+     * + › 3D › Terreno 3D. O motor gera e assa fora da main thread (TerrainState);
+     * `onMade` roda com a camada já escolhida (a tela abre o painel do terreno).
+     */
+    fun addTerrain(preset: Int, onMade: () -> Unit = {}) {
+        if (!acceptsImport()) return
+        busyMessage = appText(R.string.terrain_creating)
+        terrain.add(preset, appText(R.string.terrain_layer)) { id ->
+            busyMessage = null
+            if (id >= 0) onMade()
         }
     }
 

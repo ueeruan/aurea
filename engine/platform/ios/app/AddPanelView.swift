@@ -576,6 +576,11 @@ private struct Model3DGridView: View {
                 ObjectCell(label: AureaText.t("model_library_3d"), tag: "add.model3d.library", glyph: CupertinoGlyph.Cube,
                            tint: AureaColors.accent) { library = true },
                 ObjectCell(label: AureaText.t("shape3d_title"), tag: "add.model3d.shapes", icon: AnyView(Shape3DGlyph(kind: 0))) { shapes = true },
+                // 1.1.5: Terreno 3D — paisagem gerada (montanhas no começo); o painel abre na aba Forma. Par do Android.
+                ObjectCell(label: AureaText.t("terrain_add"), tag: "add.model3d.terrain", icon: AnyView(TerrainGlyph())) {
+                    close()
+                    TerrainModel.shared.add(model, preset: 0)
+                },
                 ObjectCell(label: AureaText.t("sh_add_model_3d"), tag: "add.model3d.file", glyph: CupertinoGlyph.Cube, tint: AureaColors.accent) {
                     omegaRequestPicker(model, shell, .model)
                 },

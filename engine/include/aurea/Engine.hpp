@@ -40,6 +40,7 @@ namespace aurea::ae { struct ProjectImportMedia; }
 #include "aurea/scene3d/Text3D.hpp"
 #include "aurea/scene3d/Image3D.hpp"
 #include "aurea/scene3d/Shape3D.hpp"
+#include "aurea/scene3d/Terrain.hpp"
 #include "aurea/text/FontManager.hpp"
 
 #include "aurea/bridge/BridgePods.hpp"
@@ -3106,6 +3107,37 @@ public:
     bool query_image3d(u64 layerId, scene3d::Image3DSpec& out) noexcept;
     bool apply_image3d_preset(u64 layerId, u32 preset) noexcept;
 
+    // --- Terreno 3D (scene3d/Terrain.hpp; API em EngineTerrain.cpp, 1.1.5) -------
+    /// Inclinação X (graus) com que o terreno nasce: mostra o relevo de cima.
+    static constexpr f32 kTerrainTiltDegrees = 28.0f;
+    /// Teto da resolução da malha neste aparelho (256 com pouca memória, 512 nos outros).
+    [[nodiscard]] u32 terrain_max_resolution() const noexcept;
+    /// Nova camada de terreno com o preset `preset` (TerrainPreset). Gera e assa
+    /// aqui: chame fora da thread da UI. `name` = nome da camada (traduzido).
+    [[nodiscard]] Result<u64> add_terrain(u32 preset, const char* name = nullptr) noexcept;
+    /// Troca a receita e gera de novo. `continuing` = parte do gesto em curso
+    /// (arrasto: um passo de desfazer só, o asset do gesto é reescrito);
+    /// `fastPreview` = reaproveita as texturas assadas (o fim do gesto assa).
+    Status set_terrain(u64 layerId, const scene3d::TerrainSpec& spec, bool continuing = false, bool fastPreview = false) noexcept;
+    /// Receita da camada (falso = não é terreno).
+    bool query_terrain(u64 layerId, scene3d::TerrainSpec& out) noexcept;
+    /// Um toque: troca a geração pelo preset (mantém tamanho, escultura, mapas).
+    Status apply_terrain_preset(u64 layerId, u32 preset) noexcept;
+    /// Pincel (TerrainSculptOp) com pontos UV (x,y)×count. `phase`: 0 começo
+    /// (passo de desfazer), 1 arrasto (prévia rápida), 2 fim (assa as texturas).
+    Status terrain_sculpt(u64 layerId, u32 op, const f32* uv, u32 count, f32 radius, f32 strength, u32 phase) noexcept;
+    /// Importa PNG (8/16 bits)/JPEG/RAW 16 bits como mapa de altura; vazio tira.
+    Status set_terrain_heightmap(u64 layerId, const char* path) noexcept;
+    /// Grava o mapa de altura final: 0 = PNG 16 bits, 1 = RAW 16 bits LE.
+    Status export_terrain_heightmap(u64 layerId, const char* path, u32 format) noexcept;
+    /// Mapa PBR do usuário na posição `slot` (0 chão, 1 encosta, 2 pico, 3 praia),
+    /// `map` na ordem da forma 3D (0 cor base … 5 altura). Vazio tira.
+    Status set_terrain_material_map(u64 layerId, u32 slot, u32 map, const char* path) noexcept;
+    /// Limpa: 0 escultura, 1 máscara pintada, 2 mapa importado, 3 mapas PBR do usuário.
+    Status reset_terrain(u64 layerId, u32 what) noexcept;
+    /// Prévia de cima (size² RGBA8 sRGB) para o painel de esculpir.
+    [[nodiscard]] std::vector<u8> terrain_preview(u64 layerId, u32 size) noexcept;
+
     // --- Formas 3D (scene3d/Shape3D.hpp; API em EngineShape3D.cpp) --------------
     /// Nova camada com a forma `kind` (Shape3DKind), centrada, uma cor por
     /// parte. `name` = nome da camada (a UI manda traduzido). Devolve a layer.
@@ -3476,6 +3508,11 @@ private:
     /// Material metálico sem ambiente na cena sai preto: liga o estúdio de cromo.
     void light_metal_preset(u64 layerId, u32 preset) noexcept;
     std::atomic<i32> lastText3dStatus_{0};
+    /// Terreno 3D: asset criado pelo gesto em curso (reescrito no lugar pelas
+    /// chamadas `continuing`) e a altura que o pincel Achatar busca.
+    AssetId terrainGestureAsset_{};
+    u64 terrainGestureLayer_ = 0;
+    f32 terrainFlattenTarget_ = 0.5f;
     /// Cada edição de texto 3D guarda uma malha nova e a anterior fica para o
     /// desfazer. Sem espaço: solta as malhas de texto 3D que nenhuma camada (nem
     /// a área de transferência) usa — a receita continua no asset e

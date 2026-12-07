@@ -71,7 +71,7 @@ internal fun openEffectTool(store: EditorStore, onOpenPanel: (EditorPanel) -> Un
  */
 internal fun toolsForSelection(store: EditorStore): List<EffectTool> {
     val kind = store.effectLayerKind
-    val imported = kind == 10 && store.shape3d == null && store.text3d == null && store.image3d == null
+    val imported = kind == 10 && store.shape3d == null && store.text3d == null && store.image3d == null && store.terrain.recipe == null
     return com.aurea.aurea.effects.pickableTools(kind, vector = store.isVectorLayer, importedModel = imported)
 }
 

@@ -2596,6 +2596,108 @@ AUREA_JNI jboolean AUREA_FN(nativeApplyImage3dPreset)(JNIEnv*, jclass, jlong han
     return c->engine.apply_image3d_preset(static_cast<u64>(layer), static_cast<u32>(preset)) ? JNI_TRUE : JNI_FALSE;
 }
 
+// =============================================================================
+// 1.1.5 Terreno 3D (scene3d/Terrain.hpp). A receita vai como o array de
+// scene3d::terrain_to_fields (a mesma ordem no iOS); caminhos, escultura e
+// máscara ficam no motor. As edições devolvem o Errc (0 = aplicada).
+// =============================================================================
+namespace {
+std::string jni_text(JNIEnv* env, jstring value) {
+    std::string out;
+    if (const char* v = value ? env->GetStringUTFChars(value, nullptr) : nullptr) { out = v; env->ReleaseStringUTFChars(value, v); }
+    return out;
+}
+} // namespace
+
+AUREA_JNI jlong AUREA_FN(nativeAddTerrain)(JNIEnv* env, jclass, jlong handle, jint preset, jstring name) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || preset < 0) return -static_cast<jlong>(Errc::InvalidState);
+    const std::string label = jni_text(env, name);
+    const Result<u64> res = c->engine.add_terrain(static_cast<u32>(preset), label.c_str());
+    return res.ok() ? static_cast<jlong>(*res) : -static_cast<jlong>(res.status().code());
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeQueryTerrain)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    aurea::scene3d::TerrainSpec spec;
+    if (!c || !out || env->GetArrayLength(out) < static_cast<jsize>(aurea::scene3d::kTerrainFields)) return JNI_FALSE;
+    if (!c->engine.query_terrain(static_cast<u64>(layer), spec)) return JNI_FALSE;
+    f32 v[aurea::scene3d::kTerrainFields]{};
+    aurea::scene3d::terrain_to_fields(spec, v);
+    v[aurea::scene3d::terrain_field::MaxResolution] = static_cast<f32>(c->engine.terrain_max_resolution());
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(aurea::scene3d::kTerrainFields), v);
+    return JNI_TRUE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeSetTerrain)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray values, jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    aurea::scene3d::TerrainSpec spec;
+    if (!c || !values || env->GetArrayLength(values) < static_cast<jsize>(aurea::scene3d::kTerrainFields))
+        return static_cast<jint>(Errc::InvalidArgument);
+    if (!c->engine.query_terrain(static_cast<u64>(layer), spec)) return static_cast<jint>(Errc::InvalidArgument);
+    f32 v[aurea::scene3d::kTerrainFields]{};
+    env->GetFloatArrayRegion(values, 0, static_cast<jsize>(aurea::scene3d::kTerrainFields), v);
+    aurea::scene3d::terrain_from_fields(v, spec);
+    return static_cast<jint>(c->engine.set_terrain(static_cast<u64>(layer), spec, continuing == JNI_TRUE).code());
+}
+
+AUREA_JNI jint AUREA_FN(nativeApplyTerrainPreset)(JNIEnv*, jclass, jlong handle, jlong layer, jint preset) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || preset < 0) return static_cast<jint>(Errc::InvalidArgument);
+    return static_cast<jint>(c->engine.apply_terrain_preset(static_cast<u64>(layer), static_cast<u32>(preset)).code());
+}
+
+AUREA_JNI jint AUREA_FN(nativeTerrainSculpt)(JNIEnv* env, jclass, jlong handle, jlong layer, jint op, jfloatArray points,
+                                         jfloat radius, jfloat strength, jint phase) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || op < 0 || phase < 0) return static_cast<jint>(Errc::InvalidArgument);
+    std::vector<f32> uv;
+    if (points) {
+        const jsize n = env->GetArrayLength(points) / 2 * 2;
+        uv.resize(static_cast<usize>(n));
+        if (n) env->GetFloatArrayRegion(points, 0, n, uv.data());
+    }
+    return static_cast<jint>(c->engine.terrain_sculpt(static_cast<u64>(layer), static_cast<u32>(op), uv.empty() ? nullptr : uv.data(),
+                                                      static_cast<u32>(uv.size() / 2), radius, strength, static_cast<u32>(phase)).code());
+}
+
+AUREA_JNI jint AUREA_FN(nativeSetTerrainHeightmap)(JNIEnv* env, jclass, jlong handle, jlong layer, jstring path) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return static_cast<jint>(Errc::InvalidState);
+    const std::string p = jni_text(env, path);
+    return static_cast<jint>(c->engine.set_terrain_heightmap(static_cast<u64>(layer), p.c_str()).code());
+}
+
+AUREA_JNI jint AUREA_FN(nativeExportTerrainHeightmap)(JNIEnv* env, jclass, jlong handle, jlong layer, jstring path, jint format) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || format < 0) return static_cast<jint>(Errc::InvalidState);
+    const std::string p = jni_text(env, path);
+    return static_cast<jint>(c->engine.export_terrain_heightmap(static_cast<u64>(layer), p.c_str(), static_cast<u32>(format)).code());
+}
+
+AUREA_JNI jint AUREA_FN(nativeSetTerrainMaterialMap)(JNIEnv* env, jclass, jlong handle, jlong layer, jint slot, jint map, jstring path) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || slot < 0 || map < 0) return static_cast<jint>(Errc::InvalidArgument);
+    const std::string p = jni_text(env, path);
+    return static_cast<jint>(c->engine.set_terrain_material_map(static_cast<u64>(layer), static_cast<u32>(slot), static_cast<u32>(map), p.c_str()).code());
+}
+
+AUREA_JNI jint AUREA_FN(nativeResetTerrain)(JNIEnv*, jclass, jlong handle, jlong layer, jint what) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || what < 0) return static_cast<jint>(Errc::InvalidArgument);
+    return static_cast<jint>(c->engine.reset_terrain(static_cast<u64>(layer), static_cast<u32>(what)).code());
+}
+
+AUREA_JNI jbyteArray AUREA_FN(nativeTerrainPreview)(JNIEnv* env, jclass, jlong handle, jlong layer, jint size) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || size < 16) return nullptr;
+    const std::vector<u8> px = c->engine.terrain_preview(static_cast<u64>(layer), static_cast<u32>(size));
+    if (px.empty()) return nullptr;
+    jbyteArray out = env->NewByteArray(static_cast<jsize>(px.size()));
+    if (out) env->SetByteArrayRegion(out, 0, static_cast<jsize>(px.size()), reinterpret_cast<const jbyte*>(px.data()));
+    return out;
+}
+
 /// 0.5.4 Cartoon: o contorno no cabeçote (Engine::kText3DOutlineFloats floats:
 /// largura px, R, G, B sRGB, ◆ da largura, ◆ da cor — 0 não, 1 animada, 2 aqui).
 AUREA_JNI jboolean AUREA_FN(nativeQueryText3dOutline)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {

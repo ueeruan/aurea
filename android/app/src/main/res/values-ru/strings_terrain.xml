@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.1.5 Terreno 3D (TerrainPanel.kt / TerrainPanel.swift) -->
+    <string name="terrain_add" formatted="false">3D-рельеф</string>
+    <string name="terrain_layer" formatted="false">3D-рельеф</string>
+    <string name="terrain_creating" formatted="false">Создаём рельеф…</string>
+    <string name="terrain_working" formatted="false">Обновляем рельеф…</string>
+    <string name="terrain_presets" formatted="false">Стиль</string>
+    <string name="terrain_preset_mountains" formatted="false">Горы</string>
+    <string name="terrain_preset_hills" formatted="false">Холмы</string>
+    <string name="terrain_preset_dunes" formatted="false">Дюны</string>
+    <string name="terrain_preset_canyon" formatted="false">Каньон</string>
+    <string name="terrain_preset_islands" formatted="false">Острова</string>
+    <string name="terrain_preset_plains" formatted="false">Равнины</string>
+    <string name="terrain_generation" formatted="false">Генерация</string>
+    <string name="terrain_noise" formatted="false">Тип шума</string>
+    <string name="terrain_noise_perlin" formatted="false">Перлин</string>
+    <string name="terrain_noise_ridged" formatted="false">Хребты</string>
+    <string name="terrain_noise_voronoi" formatted="false">Вороной</string>
+    <string name="terrain_scale" formatted="false">Масштаб</string>
+    <string name="terrain_octaves" formatted="false">Октавы</string>
+    <string name="terrain_persistence" formatted="false">Устойчивость</string>
+    <string name="terrain_lacunarity" formatted="false">Лакунарность</string>
+    <string name="terrain_seed" formatted="false">Зерно</string>
+    <string name="terrain_new_seed" formatted="false">Новое случайное зерно</string>
+    <string name="terrain_warp" formatted="false">Искажение</string>
+    <string name="terrain_shape" formatted="false">Форма</string>
+    <string name="terrain_size" formatted="false">Размер</string>
+    <string name="terrain_resolution" formatted="false">Разрешение сетки</string>
+    <string name="terrain_max_height" formatted="false">Макс. высота</string>
+    <string name="terrain_falloff" formatted="false">Остров (края опускаются)</string>
+    <string name="terrain_exponent" formatted="false">Острые пики</string>
+    <string name="terrain_plateau" formatted="false">Плато</string>
+    <string name="terrain_terraces" formatted="false">Террасы</string>
+    <string name="terrain_terrace_strength" formatted="false">Сила террас</string>
+    <string name="terrain_off" formatted="false">Нет</string>
+    <string name="terrain_erosion" formatted="false">Эрозия</string>
+    <string name="terrain_hydraulic" formatted="false">Гидравлическая (вода)</string>
+    <string name="terrain_thermal" formatted="false">Термическая (осыпание)</string>
+    <string name="terrain_talus" formatted="false">Угол осыпания</string>
+    <string name="terrain_erosion_hint" formatted="false">Эрозия прорезает долины и сглаживает склоны. Большие значения генерируются дольше.</string>
+    <string name="terrain_water" formatted="false">Вода</string>
+    <string name="terrain_sea_level" formatted="false">Уровень моря</string>
+    <string name="terrain_water_opacity" formatted="false">Непрозрачность воды</string>
+    <string name="terrain_water_color" formatted="false">Цвет воды</string>
+    <string name="terrain_blend" formatted="false">Смешать с другим рельефом</string>
+    <string name="terrain_blend_weight" formatted="false">Вес</string>
+    <string name="terrain_blend_mask" formatted="false">Где применять</string>
+    <string name="terrain_mask_uniform" formatted="false">Везде</string>
+    <string name="terrain_mask_height" formatted="false">На возвышенностях</string>
+    <string name="terrain_mask_painted" formatted="false">Где нарисуете</string>
+    <string name="terrain_blend_mode" formatted="false">Режим смешивания</string>
+    <string name="terrain_mode_mix" formatted="false">Смешать</string>
+    <string name="terrain_mode_add" formatted="false">Сложить</string>
+    <string name="terrain_mode_max" formatted="false">Наивысший</string>
+    <string name="terrain_second_noise" formatted="false">Второй рельеф</string>
+    <string name="terrain_sculpt" formatted="false">Лепка</string>
+    <string name="terrain_sculpt_hint" formatted="false">Проведите по карте, чтобы лепить. Лепка сохраняется при перегенерации.</string>
+    <string name="terrain_sculpt_area" formatted="false">Рельеф сверху. Проведите, чтобы применить кисть.</string>
+    <string name="terrain_brush_raise" formatted="false">Поднять</string>
+    <string name="terrain_brush_lower" formatted="false">Опустить</string>
+    <string name="terrain_brush_smooth" formatted="false">Сгладить</string>
+    <string name="terrain_brush_flatten" formatted="false">Выровнять</string>
+    <string name="terrain_brush_paint" formatted="false">Рисовать маску</string>
+    <string name="terrain_brush_erase" formatted="false">Стереть маску</string>
+    <string name="terrain_brush_size" formatted="false">Размер кисти</string>
+    <string name="terrain_brush_strength" formatted="false">Сила кисти</string>
+    <string name="terrain_clear_sculpt" formatted="false">Сбросить лепку</string>
+    <string name="terrain_clear_mask" formatted="false">Сбросить маску</string>
+    <string name="terrain_heightmap" formatted="false">Карта высот</string>
+    <string name="terrain_import" formatted="false">Импорт (PNG/RAW)</string>
+    <string name="terrain_export_png" formatted="false">Экспорт PNG 16 бит</string>
+    <string name="terrain_export_raw" formatted="false">Экспорт RAW 16 бит</string>
+    <string name="terrain_remove_heightmap" formatted="false">Удалить импортированную карту</string>
+    <string name="terrain_heightmap_mix" formatted="false">Смешение с шумом</string>
+    <string name="terrain_exported" formatted="false">Карта высот экспортирована.</string>
+    <string name="terrain_export_failed" formatted="false">Не удалось экспортировать карту высот.</string>
+    <string name="terrain_materials" formatted="false">Материалы по высоте и уклону</string>
+    <string name="terrain_slot_ground" formatted="false">Земля</string>
+    <string name="terrain_slot_slope" formatted="false">Склоны</string>
+    <string name="terrain_slot_peak" formatted="false">Вершины</string>
+    <string name="terrain_slot_shore" formatted="false">Берег</string>
+    <string name="terrain_mat_grass" formatted="false">Трава</string>
+    <string name="terrain_mat_rock" formatted="false">Скала</string>
+    <string name="terrain_mat_snow" formatted="false">Снег</string>
+    <string name="terrain_mat_sand" formatted="false">Песок</string>
+    <string name="terrain_mat_dirt" formatted="false">Грунт</string>
+    <string name="terrain_mat_gravel" formatted="false">Гравий</string>
+    <string name="terrain_custom_maps" formatted="false">Свои PBR-карты</string>
+    <string name="terrain_remove_maps" formatted="false">Удалить свои карты</string>
+    <string name="terrain_snow_line" formatted="false">Снеговая линия</string>
+    <string name="terrain_rock_slope" formatted="false">Уклон для скал</string>
+    <string name="terrain_shore_height" formatted="false">Высота берега</string>
+    <string name="terrain_curvature" formatted="false">Кривизна (скалы на гребнях)</string>
+    <string name="terrain_sharpness" formatted="false">Резкость перехода</string>
+    <string name="terrain_tiling" formatted="false">Повтор текстуры</string>
+    <string name="terrain_triplanar" formatted="false">Трипланарно (без растяжения на склонах)</string>
+    <string name="terrain_texture_size" formatted="false">Разрешение текстур</string>
+    <string name="terrain_edit" formatted="false">Редактировать рельеф</string>
+</resources>

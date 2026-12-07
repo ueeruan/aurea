@@ -17,6 +17,7 @@
 #include "aurea/scene3d/Shape3D.hpp"
 #include "aurea/scene3d/Text3D.hpp"
 #include "aurea/scene3d/Image3D.hpp"
+#include "aurea/scene3d/Terrain.hpp"
 #include "ufbx.h"
 
 #include <algorithm>
@@ -550,6 +551,12 @@ void collect_media(const Project& p, std::vector<MediaRef>& out) {
                 add(AssetKind::Image, image3d.imagePath, {});
                 return;
             }
+            scene3d::TerrainSpec terrain;
+            if (scene3d::decode_terrain(a.sourcePath, terrain)) {
+                // Mapa de altura importado e mapas PBR do usuário viajam no pacote.
+                scene3d::visit_terrain_paths(terrain, [&](const std::string& path) { add(AssetKind::Image, path, {}); });
+                return;
+            }
             if (a.sourcePath.rfind(scene3d::kShape3DScheme, 0) == 0 ||
                 scene3d::is_rebuildable_mesh_source(a.sourcePath)) return;
         }
@@ -737,9 +744,14 @@ Status relink_media(const std::string& aureaPath,
                 if (partsChanged) { a.sourcePath = scene3d::encode_shape3d(shape); changed = true; }
             } else {
                 scene3d::Image3DSpec image3d;
+                scene3d::TerrainSpec terrain;
                 if (scene3d::decode_image3d(a.sourcePath, image3d) && relink(image3d.imagePath)) {
                     a.sourcePath = scene3d::encode_image3d(image3d);
                     changed = true;
+                } else if (scene3d::decode_terrain(a.sourcePath, terrain)) {
+                    bool pathsChanged = false;
+                    scene3d::visit_terrain_paths(terrain, [&](std::string& path) { pathsChanged = relink(path) || pathsChanged; });
+                    if (pathsChanged) { a.sourcePath = scene3d::encode_terrain(terrain); changed = true; }
                 }
             }
         }

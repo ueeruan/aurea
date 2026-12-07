@@ -1522,7 +1522,7 @@ private enum Text3DChange {
     case image(Int64, [Float])
 }
 
-private struct T3DChip: View {
+struct T3DChip: View {
     let label: String
     var on: Bool = false
     let action: () -> Void

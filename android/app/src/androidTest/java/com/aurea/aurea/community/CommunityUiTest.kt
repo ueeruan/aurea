@@ -82,6 +82,15 @@ class CommunityUiTest {
         compose.waitUntil(5000) { api.newPost != null }
         compose.onNodeWithText("Meu primeiro projeto no Aurea").performScrollTo().assertIsDisplayed()
     }
+    @Test fun ownPostIsHighlightedFromTheProfileGrid() {
+        val api = FixtureApi(activity = true); api.newPost = "Meu destaque"; launch(api, true)
+        compose.onNodeWithTag("social.banner").assertIsDisplayed()
+        compose.onNodeWithTag("social.more.${api.newPostID}").performScrollTo().performClick()
+        compose.onNodeWithTag("social.highlight.${api.newPostID}").performClick()
+        compose.waitUntil(5000) { api.highlighted }
+        compose.onNodeWithTag("social.highlighted.${api.newPostID}").performScrollTo().assertIsDisplayed()
+        capture("profile-highlight")
+    }
     @Test fun otherProfileFollowAndAdminVerificationAreRendered() {
         val api = FixtureApi(admin = true); launch(api, false)
         capture("feed")
@@ -89,7 +98,8 @@ class CommunityUiTest {
         compose.onNodeWithText(context.getString(R.string.social_follow)).performScrollTo().performClick()
         compose.waitUntil(5000) { api.followed }
         compose.onNodeWithText(context.getString(R.string.social_unfollow)).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.social_verification)).performScrollTo().performClick()
+        compose.onNodeWithTag("social.profile.more").performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.social_verification)).performClick()
         compose.onNodeWithText(context.getString(R.string.social_badge_gold)).performClick()
         compose.waitUntil(5000) { api.other.getString("verification") == "gold" }
         compose.onAllNodesWithContentDescription(context.getString(R.string.social_badge_gold)).fetchSemanticsNodes().also { assertTrue(it.isNotEmpty()) }
@@ -156,6 +166,8 @@ class CommunityUiTest {
         val otherID = "20000000-0000-0000-0000-000000000001"
         val postID = "30000000-0000-0000-0000-000000000001"
         val mediaID = "60000000-0000-0000-0000-000000000001"
+        val newPostID = "50000000-0000-0000-0000-000000000001"
+        @Volatile var highlighted = false
         val originalCommentID = "40000000-0000-0000-0000-000000000002"
         @Volatile var loaded = false; @Volatile var liked = false; @Volatile var followed = false
         @Volatile var feedRead = false; @Volatile var openedProfile = ""
@@ -173,7 +185,7 @@ class CommunityUiTest {
             if (fail) throw CommunityFailure("community_unavailable")
             if (path.substringBefore('?') == "/me") {
                 if (method == "PUT") for (key in listOf("username", "name", "bio")) me.put(key, body!!.getString(key))
-                return JSONObject().put("profile", me).put("canVerify", admin).put("activity", activity).put("mediaPosts", activity)
+                return JSONObject().put("profile", me).put("canVerify", admin).put("activity", activity).put("mediaPosts", activity).put("profileMedia", activity)
             }
             if (path == "/store/config") return JSONObject().put("uploads", false)
             if (path == "/notifications/read") { notificationRead = true; return JSONObject().put("ok", true) }
@@ -191,6 +203,7 @@ class CommunityUiTest {
                 else openedProfile = profile.getString("id")
                 return JSONObject().put("profile", profile)
             }
+            if (path == "/posts/$newPostID/highlight") { highlighted = method == "PUT"; return JSONObject().put("highlighted", highlighted) }
             if (path == "/posts/$postID/like") { liked = method == "PUT"; return JSONObject().put("likes", if (liked) 1 else 0).put("liked", liked) }
             if (path == "/posts/$postID/comments") {
                 if (method == "POST") {

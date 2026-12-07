@@ -26,7 +26,9 @@ const REPORT_KINDS = new Set(['post', 'comment', 'user', 'preset', 'ai_video', '
 const REPORT_REASONS = new Set(['spam', 'nudity', 'violence', 'hate', 'harassment', 'illegal', 'copyright', 'other']);
 const UUID = /^[0-9a-f-]{36}$/;
 const notBlocked = (column) => `NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker=? AND b.blocked=${column}) OR (b.blocker=${column} AND b.blocked=?))`;
-const notHidden = (kind, column, owner) => `(${owner}=? OR (SELECT COUNT(*) FROM community_reports r WHERE r.target_kind='${kind}' AND r.target_id=${column} AND r.status='open') < ${HIDE_AFTER})`;
+const openReports = (kind, column) => `(SELECT COUNT(*) FROM community_reports r WHERE r.target_kind='${kind}' AND r.target_id=${column} AND r.status='open')`;
+const MAX_HIGHLIGHTS = 3;
+const notHidden = (kind, column, owner) => `(${owner}=? OR ${openReports(kind, column)} < ${HIDE_AFTER})`;
 // Bound decoded avatar dimensions too: a tiny compressed file can expand to a huge bitmap.
 export function avatarMime(data, maxSide = 2048) {
   const dimensions = (width, height) => width > 0 && height > 0 && width <= maxSide && height <= maxSide;
@@ -60,30 +62,58 @@ function author(row) {
 async function ensureProfile(env, uid) {
   await stmt(env, `INSERT OR IGNORE INTO community_profiles(uid, created_at, updated_at) VALUES(?, ?, ?)`, uid, Date.now(), Date.now()).run();
 }
+const hasUsername = async (env, uid) => !!(await stmt(env, 'SELECT username FROM community_profiles WHERE uid=?', uid).first())?.username;
+// 1.1.5: banner. Três denúncias abertas do perfil escondem foto, bio e banner dos outros
+// até o admin decidir; bloqueio (nos dois sentidos) esconde o banner.
 async function profile(env, uid, viewer) {
-  const row = await stmt(env, `SELECT p.*,
+  const row = await stmt(env, `SELECT p.*, m.name AS banner_name, m.bytes AS banner_bytes, m.mime AS banner_mime,
+    (p.uid<>? AND ${openReports('user', 'p.uid')} >= ${HIDE_AFTER}) AS hidden,
+    EXISTS(SELECT 1 FROM community_blocks WHERE blocker=p.uid AND blocked=?) AS shut,
     (SELECT COUNT(*) FROM community_follows WHERE followed=p.uid) AS followers,
     (SELECT COUNT(*) FROM community_follows WHERE follower=p.uid) AS following,
     (SELECT COUNT(*) FROM community_posts WHERE uid=p.uid) AS posts,
     EXISTS(SELECT 1 FROM community_follows WHERE follower=? AND followed=p.uid) AS followed,
     EXISTS(SELECT 1 FROM community_blocks WHERE blocker=? AND blocked=p.uid) AS blocked
-    FROM community_profiles p WHERE p.uid=?`, viewer, viewer, uid).first();
+    FROM community_profiles p LEFT JOIN community_media m ON m.id=p.banner WHERE p.uid=?`, viewer, viewer, viewer, viewer, uid).first();
+  if (row?.hidden) { row.bio = ''; row.avatar = null; }
   return row && { ...author(row), followers: row.followers, following: row.following, posts: row.posts, followed: !!row.followed,
-    blocked: !!row.blocked };
+    blocked: !!row.blocked,
+    banner: row.banner_mime && !row.hidden && !row.shut && !row.blocked
+      ? { id: row.banner, kind: 'image', name: row.banner_name, bytes: row.banner_bytes, animated: row.banner_mime === 'image/gif' } : null };
 }
 const postSelect = `SELECT p.*, a.username, a.name, a.avatar, a.verification,
     f.kind AS asset_kind, f.name AS asset_name, f.bytes AS asset_bytes,
     m.kind AS media_kind, m.name AS media_name, m.bytes AS media_bytes,
     (SELECT COUNT(*) FROM community_likes WHERE post=p.id) AS likes,
     (SELECT COUNT(*) FROM community_comments WHERE post=p.id) AS comments,
-    EXISTS(SELECT 1 FROM community_likes WHERE post=p.id AND uid=?) AS liked
+    EXISTS(SELECT 1 FROM community_likes WHERE post=p.id AND uid=?) AS liked,
+    (p.uid=? AND EXISTS(SELECT 1 FROM community_highlights WHERE post=p.id)) AS highlighted
     FROM community_posts p JOIN community_profiles a ON a.uid=p.uid
     LEFT JOIN community_assets f ON f.id=p.asset
     LEFT JOIN community_media m ON m.id=p.media`;
 const postJson = r => ({ id: r.id, body: r.body, category: r.category, createdAt: r.created_at, author: author(r),
-  likes: r.likes, comments: r.comments, liked: !!r.liked,
+  likes: r.likes, comments: r.comments, liked: !!r.liked, ...(r.highlighted ? { highlighted: true } : {}),
   asset: r.asset ? { id: r.asset, kind: r.asset_kind, name: r.asset_name, bytes: r.asset_bytes } : null,
   media: r.media ? { id: r.media, kind: r.media_kind, name: r.media_name, bytes: r.media_bytes } : null });
+
+/** Posts em destaque no perfil: os apagados saíram em cascata; denunciado ou bloqueado não aparece. */
+async function highlights(env, uid, viewer) {
+  const rows = await stmt(env, `${postSelect} JOIN community_highlights h ON h.post=p.id
+    WHERE h.uid=? AND ${notBlocked('p.uid')} AND ${notHidden('post', 'p.id', 'p.uid')}
+    ORDER BY h.created_at DESC, h.post LIMIT ${MAX_HIGHLIGHTS}`, viewer, viewer, uid, viewer, viewer, viewer).all();
+  return rows.results.map(postJson);
+}
+/** Apaga foto e banner que o perfil deixou de usar (linhas e arquivos). */
+async function dropUnusedProfileFiles(env, uid) {
+  const [media, photos] = await Promise.all([
+    stmt(env, `DELETE FROM community_media WHERE uid=? AND purpose='banner'
+      AND id IS NOT (SELECT banner FROM community_profiles WHERE uid=?) RETURNING id`, uid, uid).all(),
+    stmt(env, `DELETE FROM community_assets WHERE uid=? AND kind='avatar'
+      AND id IS NOT (SELECT avatar FROM community_profiles WHERE uid=?) RETURNING id`, uid, uid).all(),
+  ]);
+  await Promise.all([...media.results.map(r => deleteCommunityMedia(env, r.id)),
+    ...photos.results.map(r => env.COMMUNITY_FILES?.delete(r.id))]).catch(() => console.error('community: profile file cleanup failed'));
+}
 
 async function postPage(env, url, viewer) {
   const sort = url.searchParams.get('sort') ?? 'newest';
@@ -94,7 +124,7 @@ async function postPage(env, url, viewer) {
   const following = url.searchParams.get('following') === '1';
   const popular = sort === 'popular', ascending = sort === 'oldest';
   const order = ascending ? 'ASC' : 'DESC', compare = ascending ? '>' : '<';
-  const conditions = [notBlocked('p.uid'), notHidden('post', 'p.id', 'p.uid')], params = [viewer, viewer, viewer, viewer];
+  const conditions = [notBlocked('p.uid'), notHidden('post', 'p.id', 'p.uid')], params = [viewer, viewer, viewer, viewer, viewer];
   if (category !== null) { conditions.push('p.category=?'); params.push(category); }
   if (page && popular) {
     const split = page.indexOf(':');
@@ -145,7 +175,7 @@ async function activity(env, url, viewer) {
 }
 async function download(req, env, id) {
   const asset = await stmt(env, `SELECT * FROM community_assets WHERE id=? AND
-    (EXISTS(SELECT 1 FROM community_profiles WHERE avatar=?) OR EXISTS(SELECT 1 FROM community_posts WHERE asset=?))`, id, id, id).first();
+    (EXISTS(SELECT 1 FROM community_profiles WHERE avatar=? AND ${openReports('user', 'uid')} < ${HIDE_AFTER}) OR EXISTS(SELECT 1 FROM community_posts WHERE asset=?))`, id, id, id).first();
   if (!asset || !env.COMMUNITY_FILES) return problem('not_found', 404);
   const object = await env.COMMUNITY_FILES.get(id);
   if (!object) return problem('not_found', 404);
@@ -275,11 +305,13 @@ export async function communityRoute(req, env, ctx, url) {
     if (req.method !== 'GET' && !(await dentroDoLimite(env, 'community-write', session.uid, { max: 120, janela: 60 }))) return problem('rate_limited', 429);
     if (path === '/api/community/me' && req.method === 'GET') {
       const withFeed = url.searchParams.get('includeFeed') === '1';
-      const [owner, feed] = await Promise.all([
+      const [owner, feed, pinned] = await Promise.all([
         profile(env, session.uid, session.uid),
         withFeed ? postPage(env, new URL('/api/community/posts?compact=1', url), session.uid) : undefined,
+        url.searchParams.get('highlights') === '1' ? highlights(env, session.uid, session.uid) : undefined,
       ]);
-      return json({ profile: owner, canVerify: admin, feedFilters: true, mediaPosts: !!env.COMMUNITY_FILES, activity: true, feed });
+      return json({ profile: owner, canVerify: admin, feedFilters: true, mediaPosts: !!env.COMMUNITY_FILES, activity: true,
+        profileMedia: !!env.COMMUNITY_FILES, feed, highlights: pinned });
     }
     if (path === '/api/community/notifications' && req.method === 'GET') return await activity(env, url, session.uid);
     if (path === '/api/community/notifications/read' && req.method === 'PUT') {
@@ -293,10 +325,24 @@ export async function communityRoute(req, env, ctx, url) {
       const { valor: v, erro } = await lerJson(req, 4096); if (erro) return problem(erro);
       const username = text(v.username, 24)?.toLowerCase(), name = text(v.name, 50), bio = text(v.bio, 240);
       if (!username || !/^[a-z0-9_]{3,24}$/.test(username) || !name || bio === null) return problem('invalid_profile');
-      let avatar = v.avatar ?? null;
-      if (avatar && !(await stmt(env, "SELECT id FROM community_assets WHERE id=? AND uid=? AND kind='avatar'", avatar, session.uid).first())) return problem('invalid_avatar');
-      try { await stmt(env, 'UPDATE community_profiles SET username=?,name=?,bio=?,avatar=?,updated_at=? WHERE uid=?', username, name, bio, avatar, Date.now(), session.uid).run(); }
-      catch (e) { if (/UNIQUE/i.test(String(e))) return problem('username_taken', 409); throw e; }
+      const avatar = v.avatar || null, isId = id => typeof id === 'string' && UUID.test(id);
+      let keepAvatar = 0;
+      if (avatar) {
+        if (!isId(avatar)) return problem('invalid_avatar');
+        const file = await stmt(env, 'SELECT uid, kind FROM community_assets WHERE id=?', avatar).first();
+        if (file && (file.uid !== session.uid || file.kind !== 'avatar')) return problem('invalid_avatar');
+        // Outro aparelho já trocou a foto e este ainda manda a antiga, que foi apagada: fica a atual.
+        keepAvatar = file ? 0 : 1;
+      }
+      // Sem o campo (apps antigos) o banner fica como está; null tira.
+      const keepBanner = v.banner === undefined ? 1 : 0, banner = v.banner || null;
+      if (banner && !(isId(banner) && await stmt(env, "SELECT id FROM community_media WHERE id=? AND uid=? AND purpose='banner'", banner, session.uid).first())) return problem('invalid_banner');
+      try {
+        await stmt(env, `UPDATE community_profiles SET username=?,name=?,bio=?,avatar=CASE WHEN ? THEN avatar ELSE ? END,
+          banner=CASE WHEN ? THEN banner ELSE ? END,updated_at=? WHERE uid=?`,
+          username, name, bio, keepAvatar, avatar, keepBanner, banner, Date.now(), session.uid).run();
+      } catch (e) { if (/UNIQUE/i.test(String(e))) return problem('username_taken', 409); throw e; }
+      await dropUnusedProfileFiles(env, session.uid);
       return json({ profile: await profile(env, session.uid, session.uid), canVerify: admin });
     }
     if (path === '/api/community/profiles' && req.method === 'GET') {
@@ -308,8 +354,12 @@ export async function communityRoute(req, env, ctx, url) {
     const userMatch = /^\/api\/community\/profiles\/([0-9a-f-]{36})(?:\/(follow|verification|followers|following|block))?$/.exec(path);
     if (userMatch) {
       const [, uid, action] = userMatch;
+      if (!action && req.method === 'GET') {
+        const [found, pinned] = await Promise.all([profile(env, uid, session.uid),
+          url.searchParams.get('highlights') === '1' ? highlights(env, uid, session.uid) : undefined]);
+        return found ? json({ profile: found, highlights: pinned }) : problem('not_found', 404);
+      }
       if (!await stmt(env, 'SELECT uid FROM community_profiles WHERE uid=?', uid).first()) return problem('not_found', 404);
-      if (!action && req.method === 'GET') return json({ profile: await profile(env, uid, session.uid) });
       if (action === 'verification' && req.method === 'PUT') {
         if (!admin) return problem('forbidden', 403);
         const { valor: v, erro } = await lerJson(req, 256); if (erro || !BADGES.has(v?.verification)) return problem('invalid_verification');
@@ -345,13 +395,15 @@ export async function communityRoute(req, env, ctx, url) {
     }
     if (path === '/api/community/assets' && req.method === 'POST') return await upload(req, env, session, url);
     if (path === '/api/community/media' && req.method === 'POST') {
-      if (!(await profile(env, session.uid, session.uid)).username) return problem('profile_required');
+      // O banner pode subir junto com a escolha do primeiro username.
+      if (url.searchParams.get('purpose') !== 'banner' && !(await hasUsername(env, session.uid))) return problem('profile_required');
       return await uploadCommunityMedia(req, env, session.uid, url, avatarMime);
     }
     if (mediaMatch && req.method === 'DELETE') {
       const id = mediaMatch[1];
       const claim = await stmt(env, `DELETE FROM community_media WHERE id=? AND uid=?
-        AND NOT EXISTS(SELECT 1 FROM community_posts WHERE media=?)`, id, session.uid, id).run();
+        AND NOT EXISTS(SELECT 1 FROM community_posts WHERE media=?)
+        AND NOT EXISTS(SELECT 1 FROM community_profiles WHERE banner=?)`, id, session.uid, id, id).run();
       if (claim.meta.changes) await deleteCommunityMedia(env, id);
       return json({ ok: true });
     }
@@ -368,24 +420,24 @@ export async function communityRoute(req, env, ctx, url) {
       if (body === null || (!body && !asset && !media)) return problem('empty_post');
       if ((asset !== null && (typeof asset !== 'string' || !UUID.test(asset))) ||
           (media !== null && (typeof media !== 'string' || !UUID.test(media)))) return problem('invalid_attachment');
-      const p = await profile(env, session.uid, session.uid); if (!p.username) return problem('profile_required');
+      if (!(await hasUsername(env, session.uid))) return problem('profile_required');
       const attachment = asset ? await stmt(env, "SELECT kind FROM community_assets WHERE id=? AND uid=? AND kind IN ('project','preset')", asset, session.uid).first() : null;
       if (asset && !attachment) return problem('invalid_attachment');
       const id = crypto.randomUUID();
       const storedCategory = category === 'standard' ? attachment?.kind ?? (media ? 'showcase' : 'text') : category;
       const saved = await stmt(env, `INSERT INTO community_posts(id,uid,body,asset,created_at,category,media)
-        SELECT ?,?,?,?,?,?,? WHERE ? IS NULL OR (EXISTS(SELECT 1 FROM community_media WHERE id=? AND uid=?)
+        SELECT ?,?,?,?,?,?,? WHERE ? IS NULL OR (EXISTS(SELECT 1 FROM community_media WHERE id=? AND uid=? AND purpose='post')
           AND NOT EXISTS(SELECT 1 FROM community_posts WHERE media=?))`,
         id, session.uid, body, asset, Date.now(), storedCategory, media, media, media, session.uid, media).run();
       if (!saved.meta.changes) return problem('invalid_attachment');
       return json({ id }, 201);
     }
-    const postMatch = /^\/api\/community\/posts\/([0-9a-f-]{36})(?:\/(like|comments))?$/.exec(path);
+    const postMatch = /^\/api\/community\/posts\/([0-9a-f-]{36})(?:\/(like|comments|highlight))?$/.exec(path);
     if (postMatch) {
       const [, id, action] = postMatch;
       if (!action && req.method === 'GET') {
         const row = await stmt(env, `${postSelect} WHERE p.id=? AND ${notBlocked('p.uid')} AND ${notHidden('post', 'p.id', 'p.uid')}`,
-          session.uid, id, session.uid, session.uid, session.uid).first();
+          session.uid, session.uid, id, session.uid, session.uid, session.uid).first();
         return row ? json(postJson(row)) : problem('not_found', 404);
       }
       const post = await stmt(env, `SELECT p.uid, p.media FROM community_posts p WHERE p.id=? AND (
@@ -400,6 +452,18 @@ export async function communityRoute(req, env, ctx, url) {
         ]);
         await deleteCommunityMedia(env, post.media);
         return json({ ok: true });
+      }
+      if (action === 'highlight' && ['PUT', 'DELETE'].includes(req.method)) {
+        if (post.uid !== session.uid) return problem('forbidden', 403);
+        if (req.method === 'DELETE') await stmt(env, 'DELETE FROM community_highlights WHERE post=?', id).run();
+        else {
+          const saved = await stmt(env, `INSERT INTO community_highlights(post,uid,created_at) SELECT ?,?,?
+            WHERE EXISTS(SELECT 1 FROM community_highlights WHERE post=?)
+              OR (SELECT COUNT(*) FROM community_highlights WHERE uid=?) < ${MAX_HIGHLIGHTS}
+            ON CONFLICT(post) DO UPDATE SET uid=excluded.uid`, id, session.uid, Date.now(), id, session.uid).run();
+          if (!saved.meta.changes) return problem('highlight_limit', 409);
+        }
+        return json({ highlighted: req.method === 'PUT' });
       }
       if (action === 'like' && ['PUT', 'DELETE'].includes(req.method)) {
         await stmt(env, req.method === 'PUT' ? 'INSERT OR IGNORE INTO community_likes(post,uid) VALUES(?,?)' : 'DELETE FROM community_likes WHERE post=? AND uid=?', id, session.uid).run();
@@ -424,7 +488,7 @@ export async function communityRoute(req, env, ctx, url) {
         const body = text(v?.body, 1000); if (!body) return problem('empty_comment');
         const replyTo = v?.replyTo ?? null;
         if (replyTo !== null && (typeof replyTo !== 'string' || !UUID.test(replyTo))) return problem('invalid_reply');
-        if (!(await profile(env, session.uid, session.uid)).username) return problem('profile_required');
+        if (!(await hasUsername(env, session.uid))) return problem('profile_required');
         const comment = crypto.randomUUID();
         const saved = await stmt(env, `INSERT INTO community_comments(id,post,uid,body,created_at,reply_to)
           SELECT ?,?,?,?,?,? WHERE ? IS NULL OR EXISTS(SELECT 1 FROM community_comments parent WHERE parent.id=?
@@ -455,8 +519,11 @@ export async function communityRoute(req, env, ctx, url) {
       if (v.status === 'removed' && kind === 'post') updates.push(stmt(env, 'DELETE FROM community_posts WHERE id=?', id));
       if (v.status === 'removed' && kind === 'comment') updates.push(stmt(env, 'DELETE FROM community_comments WHERE id=?', id));
       if (v.status === 'removed' && kind === 'store') updates.push(stmt(env, "UPDATE community_store_items SET status='rejected',review_note='removido por denuncia',updated_at=? WHERE id=?", Date.now(), id));
+      // Perfil removido pela moderação: perde foto, banner e bio (a conta e os posts ficam).
+      if (v.status === 'removed' && kind === 'user') updates.push(stmt(env, "UPDATE community_profiles SET avatar=NULL,banner=NULL,bio='',updated_at=? WHERE uid=?", Date.now(), id));
       await env.AUREA_DB.batch(updates);
       await deleteCommunityMedia(env, deletedMedia);
+      if (v.status === 'removed' && kind === 'user') await dropUnusedProfileFiles(env, id);
       if (v.status === 'removed' && kind === 'mural') await removeMuralPost(env, id);
       return json({ ok: true });
     }

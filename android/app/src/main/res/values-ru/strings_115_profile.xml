@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: perfil da Comunidade (banner, destaques, grade e edição). -->
+<resources>
+    <string name="profile_change_banner">Изменить баннер</string>
+    <string name="profile_remove_banner">Удалить баннер</string>
+    <string name="profile_remove_photo">Удалить фото</string>
+    <string name="profile_banner_hint">Баннер: фото или анимированный GIF в пропорции 3:1. GIF до 5 МБ, 15 секунд и 1280 × 720.</string>
+    <string name="profile_banner_error">Не удалось использовать это изображение. Выберите фото или GIF до 5 МБ, 15 секунд и 1280 × 720.</string>
+    <string name="profile_highlights">Избранное</string>
+    <string name="profile_highlights_hint">Нажмите ⋯ на своей публикации и выберите «Закрепить в профиле». Можно закрепить до 3.</string>
+    <string name="profile_highlight_add">Закрепить в профиле</string>
+    <string name="profile_highlight_remove">Убрать из избранного</string>
+    <string name="profile_highlight_added">Публикация закреплена в вашем профиле.</string>
+    <string name="profile_highlight_removed">Публикация убрана из избранного.</string>
+    <string name="profile_highlight_limit">У вас уже 3 закреплённые публикации. Уберите одну, чтобы добавить другую.</string>
+    <string name="profile_posts">Публикации</string>
+    <string name="profile_empty_own">Вы ещё ничего не опубликовали. Создайте первую публикацию.</string>
+    <string name="profile_view_grid">Показать сеткой</string>
+    <string name="profile_view_list">Показать списком</string>
+    <string name="profile_banner_a11y">Баннер профиля</string>
+    <string name="profile_banner_pause">Приостановить анимацию</string>
+    <string name="profile_banner_play">Воспроизвести анимацию</string>
+    <string name="profile_photo_a11y">Фото: %1$s</string>
+    <string name="profile_bio_count">Символов: %1$d из %2$d</string>
+</resources>

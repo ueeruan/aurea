@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: perfil da Comunidade (banner, destaques, grade e edição). -->
+<resources>
+    <string name="profile_change_banner">تغيير الغلاف</string>
+    <string name="profile_remove_banner">إزالة الغلاف</string>
+    <string name="profile_remove_photo">إزالة الصورة</string>
+    <string name="profile_banner_hint">الغلاف: صورة أو GIF متحرك بنسبة 3:1. حد GIF هو 5 ميغابايت و15 ثانية و1280 × 720.</string>
+    <string name="profile_banner_error">تعذّر استخدام هذه الصورة. استخدم صورة أو GIF بحد أقصى 5 ميغابايت و15 ثانية و1280 × 720.</string>
+    <string name="profile_highlights">المنشورات المميزة</string>
+    <string name="profile_highlights_hint">اضغط على ⋯ في أحد منشوراتك واختر «تمييز في الملف الشخصي». يمكنك تمييز 3 منشورات كحد أقصى.</string>
+    <string name="profile_highlight_add">تمييز في الملف الشخصي</string>
+    <string name="profile_highlight_remove">إزالة من المميزة</string>
+    <string name="profile_highlight_added">تم تمييز المنشور في ملفك الشخصي.</string>
+    <string name="profile_highlight_removed">تمت إزالة المنشور من المميزة.</string>
+    <string name="profile_highlight_limit">لديك 3 منشورات مميزة بالفعل. أزل واحدًا لإضافة آخر.</string>
+    <string name="profile_posts">المنشورات</string>
+    <string name="profile_empty_own">لم تنشر شيئًا بعد. أنشئ منشورك الأول.</string>
+    <string name="profile_view_grid">عرض كشبكة</string>
+    <string name="profile_view_list">عرض كقائمة</string>
+    <string name="profile_banner_a11y">غلاف الملف الشخصي</string>
+    <string name="profile_banner_pause">إيقاف الحركة مؤقتًا</string>
+    <string name="profile_banner_play">تشغيل الحركة</string>
+    <string name="profile_photo_a11y">صورة %1$s</string>
+    <string name="profile_bio_count">%1$d من %2$d حرفًا</string>
+</resources>

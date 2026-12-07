@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: perfil da Comunidade (banner, destaques, grade e edição). -->
+<resources>
+    <string name="profile_change_banner">Alterar banner</string>
+    <string name="profile_remove_banner">Remover banner</string>
+    <string name="profile_remove_photo">Remover foto</string>
+    <string name="profile_banner_hint">Banner: foto ou GIF animado na proporção 3:1. GIF de até 5 MB, 15 segundos e 1280 × 720.</string>
+    <string name="profile_banner_error">Não deu para usar essa imagem. Use uma foto ou um GIF de até 5 MB, 15 segundos e 1280 × 720.</string>
+    <string name="profile_highlights">Destaques</string>
+    <string name="profile_highlights_hint">Toque em ⋯ numa publicação sua e escolha “Destacar no perfil”. Cabem até 3.</string>
+    <string name="profile_highlight_add">Destacar no perfil</string>
+    <string name="profile_highlight_remove">Tirar do destaque</string>
+    <string name="profile_highlight_added">Publicação destacada no seu perfil.</string>
+    <string name="profile_highlight_removed">Publicação tirada dos destaques.</string>
+    <string name="profile_highlight_limit">Você já tem 3 destaques. Tire um para colocar outro.</string>
+    <string name="profile_posts">Publicações</string>
+    <string name="profile_empty_own">Você ainda não publicou nada. Crie a sua primeira publicação.</string>
+    <string name="profile_view_grid">Ver em grade</string>
+    <string name="profile_view_list">Ver em lista</string>
+    <string name="profile_banner_a11y">Banner do perfil</string>
+    <string name="profile_banner_pause">Pausar animação</string>
+    <string name="profile_banner_play">Reproduzir animação</string>
+    <string name="profile_photo_a11y">Foto de %1$s</string>
+    <string name="profile_bio_count">%1$d de %2$d caracteres</string>
+</resources>

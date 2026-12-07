@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: perfil da Comunidade (banner, destaques, grade e edição). -->
+<resources>
+    <string name="profile_change_banner">更改横幅</string>
+    <string name="profile_remove_banner">移除横幅</string>
+    <string name="profile_remove_photo">移除照片</string>
+    <string name="profile_banner_hint">横幅：3:1 比例的照片或 GIF 动图。GIF 最大 5 MB、15 秒、1280 × 720。</string>
+    <string name="profile_banner_error">无法使用此图片。请使用照片，或不超过 5 MB、15 秒、1280 × 720 的 GIF。</string>
+    <string name="profile_highlights">精选</string>
+    <string name="profile_highlights_hint">在自己的帖子上点按 ⋯，然后选择“在主页精选”。最多 3 个。</string>
+    <string name="profile_highlight_add">在主页精选</string>
+    <string name="profile_highlight_remove">取消精选</string>
+    <string name="profile_highlight_added">帖子已在你的主页精选。</string>
+    <string name="profile_highlight_removed">帖子已取消精选。</string>
+    <string name="profile_highlight_limit">你已有 3 个精选帖子。请先取消一个再添加。</string>
+    <string name="profile_posts">帖子</string>
+    <string name="profile_empty_own">你还没有发过帖子。来发布第一个吧。</string>
+    <string name="profile_view_grid">网格视图</string>
+    <string name="profile_view_list">列表视图</string>
+    <string name="profile_banner_a11y">主页横幅</string>
+    <string name="profile_banner_pause">暂停动画</string>
+    <string name="profile_banner_play">播放动画</string>
+    <string name="profile_photo_a11y">%1$s的照片</string>
+    <string name="profile_bio_count">已输入 %1$d 个字符，最多 %2$d 个</string>
+</resources>

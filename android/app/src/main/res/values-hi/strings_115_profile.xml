@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: perfil da Comunidade (banner, destaques, grade e edição). -->
+<resources>
+    <string name="profile_change_banner">बैनर बदलें</string>
+    <string name="profile_remove_banner">बैनर हटाएँ</string>
+    <string name="profile_remove_photo">फ़ोटो हटाएँ</string>
+    <string name="profile_banner_hint">बैनर: 3:1 अनुपात में फ़ोटो या एनिमेटेड GIF। GIF 5 MB, 15 सेकंड और 1280 × 720 तक।</string>
+    <string name="profile_banner_error">इस इमेज का इस्तेमाल नहीं हो सका। फ़ोटो या 5 MB, 15 सेकंड और 1280 × 720 तक का GIF चुनें।</string>
+    <string name="profile_highlights">हाइलाइट</string>
+    <string name="profile_highlights_hint">अपनी किसी पोस्ट पर ⋯ टैप करें और “प्रोफ़ाइल पर हाइलाइट करें” चुनें। ज़्यादा से ज़्यादा 3।</string>
+    <string name="profile_highlight_add">प्रोफ़ाइल पर हाइलाइट करें</string>
+    <string name="profile_highlight_remove">हाइलाइट से हटाएँ</string>
+    <string name="profile_highlight_added">पोस्ट आपकी प्रोफ़ाइल पर हाइलाइट हो गई।</string>
+    <string name="profile_highlight_removed">पोस्ट हाइलाइट से हटा दी गई।</string>
+    <string name="profile_highlight_limit">आपके पास पहले से 3 हाइलाइट हैं। नया जोड़ने के लिए एक हटाएँ।</string>
+    <string name="profile_posts">पोस्ट</string>
+    <string name="profile_empty_own">आपने अभी कुछ पोस्ट नहीं किया है। अपनी पहली पोस्ट बनाएँ।</string>
+    <string name="profile_view_grid">ग्रिड में देखें</string>
+    <string name="profile_view_list">सूची में देखें</string>
+    <string name="profile_banner_a11y">प्रोफ़ाइल बैनर</string>
+    <string name="profile_banner_pause">एनिमेशन रोकें</string>
+    <string name="profile_banner_play">एनिमेशन चलाएँ</string>
+    <string name="profile_photo_a11y">%1$s की फ़ोटो</string>
+    <string name="profile_bio_count">%2$d में से %1$d वर्ण</string>
+</resources>

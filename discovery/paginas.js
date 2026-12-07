@@ -63,7 +63,7 @@ const PRIVACIDADE = pagina('Aurea — Política de Privacidade / Privacy Policy'
 <tr><td><b>Sessão</b>: token de acesso (no aparelho, criptografado).</td><td>Manter você conectado.</td><td>Expira em 30 dias ou ao sair; apagado com a conta.</td></tr>
 <tr><td><b>Relatórios de falha</b> (automáticos com a conta conectada): versão do app e do sistema, modelo e fabricante do aparelho, tipo de CPU, rastreamento técnico do erro, identificador aleatório de instalação, e-mail da conta e país (pela conexão).</td><td>Corrigir falhas. O relatório chega ao desenvolvedor por e-mail.</td><td>30 dias no servidor.</td></tr>
 <tr><td><b>Relatar um problema</b> (você envia): seu texto, dados do aparelho, idioma, identificador de instalação e e-mail da conta.</td><td>Atender o seu relato.</td><td>Até você excluir a conta ou pedir a exclusão.</td></tr>
-<tr><td><b>Comunidade</b> (opcional): nome de usuário, nome, bio, foto, publicações (texto, presets e arquivos de projeto de até 50 MB, que podem conter suas mídias), comentários, curtidas, seguidores e bloqueios.</td><td>Mostrar o que você publica aos outros usuários. O que você publica é público.</td><td>Até você apagar a publicação ou a conta.</td></tr>
+<tr><td><b>Comunidade</b> (opcional): nome de usuário, nome, bio, foto, banner, publicações (texto, presets e arquivos de projeto de até 50 MB, que podem conter suas mídias), comentários, curtidas, seguidores e bloqueios.</td><td>Mostrar o que você publica aos outros usuários. O que você publica é público.</td><td>Até você apagar a publicação ou a conta.</td></tr>
 <tr><td><b>Denúncias</b>: quem denunciou, o conteúdo denunciado, o motivo e o texto opcional.</td><td>Moderar a Comunidade e o Vídeo com IA.</td><td>Até a revisão; apagadas com a conta.</td></tr>
 <tr><td><b>Presets de legenda compartilhados</b> (opcional): o preset, o nome de autor que você digita, um token aleatório do aparelho e um hash do IP.</td><td>Publicar presets e evitar abuso.</td><td>Enquanto o preset estiver publicado.</td></tr>
 <tr><td><b>Presets compartilhados por QR ou link</b> (opcional): o preset (as configurações, sem mídia), o nome dele e a conta que compartilhou.</td><td>Quem tiver o QR ou o link baixa o preset no Aurea.</td><td>Até você apagar o link ou a conta.</td></tr>
@@ -113,7 +113,7 @@ const PRIVACIDADE = pagina('Aurea — Política de Privacidade / Privacy Policy'
 <li><b>Session</b>: access token (encrypted on the device) — expires in 30 days or on sign-out; deleted with the account.</li>
 <li><b>Crash reports</b> (automatic while signed in): app and OS version, device model and maker, CPU type, technical stack trace, random install ID, account email and country (from the connection) — to fix crashes; emailed to the developer; kept 30 days on the server.</li>
 <li><b>Report a problem</b> (you send it): your text, device data, language, install ID and account email — kept until you delete the account or ask us to.</li>
-<li><b>Community</b> (optional): username, name, bio, photo, posts (text, presets and project files up to 50 MB that may contain your media), comments, likes, follows and blocks — what you publish is public; kept until you delete it or your account.</li>
+<li><b>Community</b> (optional): username, name, bio, photo, banner, posts (text, presets and project files up to 50 MB that may contain your media), comments, likes, follows and blocks — what you publish is public; kept until you delete it or your account.</li>
 <li><b>Reports</b>: reporter, reported content, reason and optional text — for moderation; deleted with the account.</li>
 <li><b>Shared caption presets</b> (optional): the preset, the author name you type, a random device token and an IP hash.</li>
 <li><b>Presets shared by QR code or link</b> (optional): the preset (settings only, no media), its name and the account that shared it. Anyone with the QR code or link can download it in Aurea. Kept until you delete the link or the account.</li>
@@ -144,7 +144,7 @@ const EXCLUIR = pagina('Aurea — Excluir conta / Delete account', `
 <h2>O que é apagado</h2>
 <ul>
 <li>A conta (e-mail e senha), as sessões e os relatos de problema enviados com ela.</li>
-<li>Na Comunidade: perfil, foto, publicações e seus arquivos, comentários (seus e os feitos nas suas publicações), curtidas, seguidores, bloqueios e denúncias.</li>
+<li>Na Comunidade: perfil, foto, banner, publicações e seus arquivos, comentários (seus e os feitos nas suas publicações), curtidas, seguidores, bloqueios e denúncias.</li>
 </ul>
 <p>Fica por um tempo: relatórios de falha, até 30 dias no servidor; e-mails já enviados ao desenvolvedor não podem ser recolhidos. Projetos e mídias no seu aparelho não são tocados.</p>
 <p>Esqueceu a senha? Escreva para <a href="mailto:${CONTATO}?subject=Excluir%20conta%20Aurea">${CONTATO}</a> com o e-mail da conta.</p>
@@ -152,7 +152,7 @@ const EXCLUIR = pagina('Aurea — Excluir conta / Delete account', `
 
 <section lang="en">
 <h2>Delete your account</h2>
-<p>In the app: <b>Home</b> → menu → <b>Delete account</b> → confirm. On the web: sign in below with the account email and password. Deletion is immediate and cannot be undone. It removes the account, sessions, problem reports, and in the Community your profile, photo, posts and files, comments, likes, follows, blocks and reports. Crash reports stay up to 30 days on the server; emails already sent to the developer cannot be recalled. Forgot your password? Email <a href="mailto:${CONTATO}?subject=Delete%20Aurea%20account">${CONTATO}</a>.</p>
+<p>In the app: <b>Home</b> → menu → <b>Delete account</b> → confirm. On the web: sign in below with the account email and password. Deletion is immediate and cannot be undone. It removes the account, sessions, problem reports, and in the Community your profile, photo, banner, posts and files, comments, likes, follows, blocks and reports. Crash reports stay up to 30 days on the server; emails already sent to the developer cannot be recalled. Forgot your password? Email <a href="mailto:${CONTATO}?subject=Delete%20Aurea%20account">${CONTATO}</a>.</p>
 </section>
 
 <section lang="pt-BR">

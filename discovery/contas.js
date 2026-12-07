@@ -32,6 +32,7 @@
 // =============================================================================
 
 import { conferirTokenFirebase } from "./firebase.js";
+import { mediaKeys } from "./community_media.js";
 
 export const PBKDF2_ITERACOES = 100000;
 export const SENHA_MIN = 8;
@@ -474,7 +475,7 @@ async function apagarSessao(env, s) {
 //
 //  Só com sessão válida e `{confirm: true}` no corpo (um POST acidental não
 //  apaga nada). Apaga, nesta ordem:
-//    1. os arquivos da comunidade no R2 (avatar, presets, projetos publicados);
+//    1. os arquivos da comunidade no R2 (avatar, presets, projetos, mídias dos posts, banner);
 //    2. numa transação do D1: verificações, curtidas, comentários (os dela e os
 //       feitos nas publicações dela), publicações, seguidores, arquivos,
 //       perfil, papéis, direitos pagos (entitlements), tokens do AureaMCP, TODAS as sessões,
@@ -493,7 +494,7 @@ async function excluirConta(req, env) {
 
   const db = env.AUREA_DB;
   const q = (sql, ...p) => db.prepare(sql).bind(...p);
-  let arquivos = [];
+  let arquivos = [], midias = [];
   try {
     const r = await q("SELECT id FROM community_assets WHERE uid = ?", s.uid).all();
     arquivos = (r?.results ?? []).map((x) => x.id).filter((id) => typeof id === "string");
@@ -501,7 +502,10 @@ async function excluirConta(req, env) {
     const mural = await q("SELECT id FROM mural_posts WHERE uid = ?", s.uid).all().catch(() => null);
     for (const x of mural?.results ?? []) arquivos.push(`mural/${x.id}/video.mp4`, `mural/${x.id}/thumb.jpg`);
     const media = await q("SELECT id FROM community_media WHERE uid = ?", s.uid).all().catch(() => null);
-    for (const x of media?.results ?? []) arquivos.push(`community/media/${x.id}`);
+    for (const x of media?.results ?? []) {
+      arquivos.push(`community/media/${x.id}`);
+      midias.push(...mediaKeys(x.id));   // posts e banner no bucket da CDN (1.0.9/1.1.5)
+    }
   } catch {
     // Banco sem as tabelas da comunidade (migração 0004 não aplicada): nada a apagar lá.
     arquivos = [];
@@ -510,6 +514,9 @@ async function excluirConta(req, env) {
     for (let i = 0; i < arquivos.length; i += 1000) {
       await env.COMMUNITY_FILES.delete(arquivos.slice(i, i + 1000));
     }
+  }
+  if (midias.length && env.COMMUNITY_MEDIA) {
+    for (let i = 0; i < midias.length; i += 1000) await env.COMMUNITY_MEDIA.delete(midias.slice(i, i + 1000));
   }
 
   // Moderação (migração 0006): denúncias feitas pela conta, as contra o perfil

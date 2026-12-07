@@ -57,6 +57,7 @@ export function d1Falso() {
   db.exec(readFileSync(new URL("../migrations/0016_community_feed.sql", import.meta.url), "utf8"));
   db.exec(readFileSync(new URL("../migrations/0017_community_media_activity.sql", import.meta.url), "utf8"));
   db.exec(readFileSync(new URL("../migrations/0018_preset_shares.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0019_community_profile_media.sql", import.meta.url), "utf8"));
   const limpar = (r) => (r === undefined ? null : { ...r });
   const declaracao = (sql, params = []) => ({
     bind: (...p) => declaracao(sql, p),

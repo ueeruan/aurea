@@ -6626,13 +6626,22 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
 
 // Bug #6: vários grupos num passo de desfazer (par do nativeUngroupPrecomps).
 - (NSString*)ungroupPrecomps:(NSArray<NSNumber*>*)layerIds {
+    return [self ungroupPrecomps:layerIds effectsToAdjustment:NO];
+}
+
++ (NSString*)ungroupEffectsReason {
+    return @(aurea::Engine::kUngroupEffectsReason);
+}
+
+- (NSString*)ungroupPrecomps:(NSArray<NSNumber*>*)layerIds effectsToAdjustment:(BOOL)effectsToAdjustment {
     auto* e = self.engine;
     if (!e) return @"motor indisponivel";
     std::vector<aurea::u64> ids;
     ids.reserve(layerIds.count);
     for (NSNumber* n in layerIds) ids.push_back(static_cast<aurea::u64>(n.longLongValue));
     std::string why;
-    const aurea::Result<aurea::u32> r = e->ungroup_precomps(ids.data(), static_cast<aurea::u32>(ids.size()), &why);
+    const aurea::Result<aurea::u32> r = e->ungroup_precomps(ids.data(), static_cast<aurea::u32>(ids.size()), &why,
+                                                            effectsToAdjustment == YES);
     if (r.ok() && why.empty()) return @"";
     return to_ns(why.empty() ? std::string("nao deu para desagrupar") : why);
 }

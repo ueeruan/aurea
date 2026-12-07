@@ -743,6 +743,14 @@ struct PresetsPanel: View {
                                 .frame(width: 44, height: 44, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("panel_buscar_preset"))
                             .accessibilityIdentifier("presets.searchOpen")
+                        // 1.1.5: "Ler QR de preset" ao lado da lupa (câmera, imagem ou link colado).
+                        Button { searching = false; PresetQrCenter.shared.receiving = true } label: {
+                            CupertinoGlyph.text(CupertinoGlyph.CameraViewfinder, size: 15, color: AureaColors.text)
+                                .frame(width: 34, height: 32)
+                                .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 9))
+                                .frame(width: 44, height: 44, alignment: .leading).contentShape(Rectangle())
+                        }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("pqr_scan"))
+                            .accessibilityIdentifier("presets.scanQr")
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
                                 ForEach(tabs, id: \.self) { value in
@@ -782,7 +790,9 @@ struct PresetsPanel: View {
                                                compositionWidth: Float(max(1, model.compositionWidth)),
                                                onApply: { searching = false; apply(entry) },
                                                onFavorite: { toggleFavorite(entry) },
-                                               onDelete: entry.file == nil ? nil : { askDelete(entry) })
+                                               onDelete: entry.file == nil ? nil : { askDelete(entry) },
+                                               // 1.1.5: os presets da pessoa vão por QR (os nativos já estão em todo Aurea).
+                                               onShare: entry.file == nil ? nil : { searching = false; PresetQrCenter.shared.sharing = entry })
                             }
                             if let kind {
                                 Button { askSave(kind) } label: {
@@ -811,6 +821,8 @@ struct PresetsPanel: View {
             load()
         }
         .onChange(of: model.language) { _ in load() }
+        // 1.1.5: um preset recebido por QR entra na grade na hora.
+        .onReceive(PresetQrCenter.shared.$addedCount) { _ in load() }
     }
 
     private var searchField: some View {
@@ -1043,6 +1055,8 @@ private struct PresetCardView: View {
     let onDelete: (() -> Void)?
     /// Rótulo de acessibilidade do toque (padrão: "Aplicar <nome>").
     var applyLabel: String? = nil
+    /// 1.1.5: "Compartilhar por QR" (só nos presets da pessoa).
+    var onShare: (() -> Void)? = nil
     var body: some View {
         Button(action: onApply) {
             VStack(alignment: .leading, spacing: 0) {
@@ -1060,6 +1074,7 @@ private struct PresetCardView: View {
                 Color.clear.frame(height: 4)
                 Text(entry.name).font(.aurea(size: 11, weight: .semibold)).tracking(aureaTracking(-0.1)).lineLimit(2)
                     .foregroundStyle(AureaColors.text)
+                    .padding(.trailing, onShare == nil ? 0 : 24)
                     .lineSpacing(max(0, 13 - UIFont.systemFont(ofSize: 11, weight: .semibold).lineHeight))
                     .frame(maxWidth: .infinity, alignment: .topLeading).frame(height: PresetCardMetrics.name, alignment: .topLeading)
             }.padding(5).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
@@ -1076,6 +1091,15 @@ private struct PresetCardView: View {
                     Button(action: onDelete) {
                         CupertinoGlyph.text(CupertinoGlyph.Trash, size: 14, color: AureaColors.danger).frame(width: 34, height: 34)
                     }.buttonStyle(AureaPressStyle()).padding(5).accessibilityLabel(AureaText.t("panel_apagar_preset"))
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                // Na linha do nome (a prévia já tem a estrela e a lixeira nos cantos).
+                if let onShare {
+                    Button(action: onShare) {
+                        CupertinoGlyph.text(CupertinoGlyph.SquareArrowUp, size: 13, color: AureaColors.muted).frame(width: 30, height: 30)
+                    }.buttonStyle(AureaPressStyle()).padding(.trailing, 2).padding(.bottom, 3)
+                        .accessibilityLabel(AureaText.t("pqr_share")).accessibilityIdentifier("presets.card.qr")
                 }
             }
     }

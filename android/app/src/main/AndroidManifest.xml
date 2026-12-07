@@ -183,6 +183,27 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="aurea" android:host="mcp" android:path="/pair"/>
             </intent-filter>
+            <!-- 1.1.5: preset compartilhado por QR. O QR leva o link público
+                 (https://<Worker ou aureaeditor.com>/p/<id>); a página tem
+                 "Abrir no Aurea" = aurea://preset/<id>. PresetQr.openLink
+                 baixa e pergunta antes de pôr em Meus presets. Sem autoVerify
+                 (os domínios não publicam assetlinks): o navegador continua
+                 abrindo o https e a página leva ao app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="aurea" android:host="preset"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="aurea-ai-discovery.aureaapp.workers.dev"/>
+                <data android:host="aureaeditor.com"/>
+                <data android:pathPrefix="/p/"/>
+            </intent-filter>
             <!-- "Compartilhar" para o AUREA (a URI vem em EXTRA_STREAM, sem dado). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>

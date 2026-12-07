@@ -7492,6 +7492,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         return engine.queryKeyframeNavigation(layer, target.property, target.effectIndex, target.paramIndex, compositionFrame)
     }
 
+    /**
+     * 1.1.5: grupos que o motor só não desfez por terem efeitos. Não nulo = o
+     * aviso "levar os efeitos para uma camada de ajuste?" está na tela.
+     */
+    var ungroupEffectsConfirm by mutableStateOf<List<Long>?>(null)
+
     /** "Desagrupar": as camadas voltam para cá, no mesmo lugar e tempo da tela. */
     fun ungroupPrecomp(layer: Long) = ungroupPrecomps(listOf(layer))
 
@@ -7500,16 +7506,22 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * desfazer. Bug #6: a seleção passa a ser a do motor — as camadas que saíram
      * dos grupos — em vez de ficar vazia (e o motor com outra seleção).
      */
-    fun ungroupPrecomps(ids: Collection<Long>) {
+    fun ungroupPrecomps(ids: Collection<Long>, effectsToAdjustment: Boolean = false) {
         val groups = layers.filter { it.id in ids && it.kind == com.aurea.aurea.ui.theme.LayerType.Group.kind }.map { it.id }
         if (groups.isEmpty()) return
         if (playing) pause()
         clearKeySelection()
-        val why = engine.ungroupPrecomps(groups.toLongArray())
+        val why = engine.ungroupPrecomps(groups.toLongArray(), effectsToAdjustment)
         selection = LinkedHashSet()
         timelineOnlySelection = emptySet()
         refreshNow()
         adoptEngineSelection()
+        // 1.1.5 ("Desfazer pré-composição"): recusado SÓ pelos efeitos do grupo —
+        // pergunta se eles vão para uma camada de ajuste (AureaApp mostra o aviso).
+        if (why == UNGROUP_EFFECTS_REASON && !effectsToAdjustment) {
+            val left = layers.filter { it.id in groups && it.kind == com.aurea.aurea.ui.theme.LayerType.Group.kind }.map { it.id }
+            if (left.isNotEmpty()) { ungroupEffectsConfirm = left; return }
+        }
         if (why != null) errorMessage = appText(R.string.msg_nao_da_para_desagrupar_o_resultado, EngineText.reason(storeApp, why))
         else showToast(appText(R.string.msg_desagrupado))
     }
@@ -13363,6 +13375,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val THUMB_MAX = 512
+        /** Engine::kUngroupEffectsReason: a única recusa que "levar para um ajuste" resolve. */
+        const val UNGROUP_EFFECTS_REASON = "a camada do grupo tem efeitos"
         /** `addLight`: 0 direcional, 1 pontual, 2 spot, 3 ambiente, 4 Flare 3D (Engine::kAddLightFlare). */
         const val LIGHT_FLARE = 4
         /** Quadros parados antes de o laço de status ficar ocioso (~0,5 s a 60 Hz). */

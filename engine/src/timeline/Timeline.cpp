@@ -76,6 +76,19 @@ bool Timeline::remove_composition(CompositionId id) noexcept {
     return true;
 }
 
+bool Timeline::park_composition(CompositionId id, Composition& out) noexcept {
+    if (id == root_ || id == current_) return false;
+    if (!compositions_.park(id, out)) return false;
+    mark_dirty();
+    return true;
+}
+
+bool Timeline::unpark_composition(CompositionId id, Composition&& in) noexcept {
+    if (!compositions_.unpark(id, std::move(in))) return false;
+    mark_dirty();
+    return true;
+}
+
 bool Timeline::set_current(CompositionId id) noexcept {
     const Composition* c = compositions_.get(id);
     if (!c) return false;

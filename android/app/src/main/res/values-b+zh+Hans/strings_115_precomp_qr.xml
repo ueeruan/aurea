@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lp_undo_precomp">取消预合成</string>
+    <string name="ungroup_fx_title">该组有效果</string>
+    <string name="ungroup_fx_message">该组的效果将移到从组中取出的图层正上方的一个调整图层。结果可能略有变化，可以撤销。</string>
+    <string name="ungroup_fx_confirm">仍然取消</string>
+    <string name="pqr_share">通过二维码分享</string>
+    <string name="pqr_scan">扫描预设二维码</string>
+    <string name="pqr_share_title">预设二维码</string>
+    <string name="pqr_share_hint">在 Aurea 中扫描此二维码（预设 → 扫描二维码）的人只会收到预设，不含项目。</string>
+    <string name="pqr_uploading">正在生成链接…</string>
+    <string name="pqr_copy_link">复制链接</string>
+    <string name="pqr_link_copied">链接已复制</string>
+    <string name="pqr_share_link">发送链接</string>
+    <string name="pqr_qr_a11y">预设 %1$s 的二维码</string>
+    <string name="pqr_login_needed">登录账号后才能分享预设。</string>
+    <string name="pqr_error">无法分享预设。请检查网络后重试。</string>
+    <string name="pqr_scan_title">扫描预设二维码</string>
+    <string name="pqr_scan_hint">将相机对准 Aurea 预设的二维码。</string>
+    <string name="pqr_from_image">从图片识别</string>
+    <string name="pqr_paste_hint">或粘贴链接或代码</string>
+    <string name="pqr_open">打开</string>
+    <string name="pqr_not_preset">这不是 Aurea 预设的二维码。</string>
+    <string name="pqr_camera_denied">无法使用相机。请使用图片或粘贴链接。</string>
+    <string name="pqr_loading">正在获取预设…</string>
+    <string name="pqr_not_found">未找到预设。链接可能已被删除。</string>
+    <string name="pqr_fetch_error">无法下载预设。请检查网络。</string>
+    <string name="pqr_add_title">添加预设？</string>
+    <string name="pqr_add_message">“%1$s”（%2$s）将添加到我的预设。</string>
+    <string name="pqr_add_confirm">添加</string>
+    <string name="pqr_added">已添加预设：%1$s</string>
+    <string name="pqr_invalid">此预设无效。</string>
+    <string name="pqr_too_many">当前分享次数过多，请稍后再试。</string>
+</resources>

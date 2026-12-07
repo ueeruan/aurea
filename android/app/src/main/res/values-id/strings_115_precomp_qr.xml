@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lp_undo_precomp">Batalkan prakomposisi</string>
+    <string name="ungroup_fx_title">Grup punya efek</string>
+    <string name="ungroup_fx_message">Efek grup dipindah ke lapisan penyesuaian tepat di atas lapisan yang keluar darinya. Hasilnya bisa sedikit berubah; ini bisa dibatalkan.</string>
+    <string name="ungroup_fx_confirm">Tetap batalkan</string>
+    <string name="pqr_share">Bagikan lewat QR</string>
+    <string name="pqr_scan">Pindai QR preset</string>
+    <string name="pqr_share_title">QR preset</string>
+    <string name="pqr_share_hint">Siapa pun yang memindai QR ini di Aurea (Preset → Pindai QR) hanya menerima presetnya, tanpa proyek.</string>
+    <string name="pqr_uploading">Membuat tautan…</string>
+    <string name="pqr_copy_link">Salin tautan</string>
+    <string name="pqr_link_copied">Tautan disalin</string>
+    <string name="pqr_share_link">Kirim tautan</string>
+    <string name="pqr_qr_a11y">QR preset %1$s</string>
+    <string name="pqr_login_needed">Masuk ke akun untuk membagikan preset.</string>
+    <string name="pqr_error">Preset tidak bisa dibagikan. Periksa internet lalu coba lagi.</string>
+    <string name="pqr_scan_title">Pindai QR preset</string>
+    <string name="pqr_scan_hint">Arahkan kamera ke QR preset Aurea.</string>
+    <string name="pqr_from_image">Pindai dari gambar</string>
+    <string name="pqr_paste_hint">Atau tempel tautan atau kodenya</string>
+    <string name="pqr_open">Buka</string>
+    <string name="pqr_not_preset">QR ini bukan preset Aurea.</string>
+    <string name="pqr_camera_denied">Tidak ada akses kamera. Gunakan gambar atau tempel tautannya.</string>
+    <string name="pqr_loading">Mengambil preset…</string>
+    <string name="pqr_not_found">Preset tidak ditemukan. Tautannya mungkin sudah dihapus.</string>
+    <string name="pqr_fetch_error">Preset tidak bisa diunduh. Periksa internet.</string>
+    <string name="pqr_add_title">Tambahkan preset?</string>
+    <string name="pqr_add_message">“%1$s” (%2$s) akan masuk ke Preset saya.</string>
+    <string name="pqr_add_confirm">Tambahkan</string>
+    <string name="pqr_added">Preset ditambahkan: %1$s</string>
+    <string name="pqr_invalid">Preset ini tidak valid.</string>
+    <string name="pqr_too_many">Terlalu banyak berbagi saat ini. Coba lagi nanti.</string>
+</resources>

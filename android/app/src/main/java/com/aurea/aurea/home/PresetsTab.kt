@@ -135,6 +135,11 @@ private fun MyPresets(store: EditorStore) {
             onSort = { sortOpen = true },
             tag = "home.presets.header",
             sortTag = "home.presets.sort",
+            // 1.1.5: receber um preset por QR (câmera, imagem ou link colado).
+            searchLabel = stringResource(R.string.pqr_scan),
+            searchTag = "home.presets.scanQr",
+            onSearch = { com.aurea.aurea.presets.PresetQr.receiving = true },
+            searchGlyph = CupertinoGlyph.CameraViewfinder,
             sortAnchor = {
                 AnchoredMenu(
                     expanded = sortOpen,
@@ -179,6 +184,10 @@ private fun MyPresets(store: EditorStore) {
             tag = "home.presetMenu",
             options = listOf(
                 QuickMenuOption(stringResource(R.string.common_rename), CupertinoGlyph.Pencil, "home.presetMenu.rename") { renaming = entry },
+                // 1.1.5: o QR (e o link) para mandar só este preset, sem o projeto.
+                QuickMenuOption(stringResource(R.string.pqr_share), CupertinoGlyph.SquareArrowUp, "home.presetMenu.qr") {
+                    com.aurea.aurea.presets.PresetQr.sharing = entry
+                },
                 QuickMenuOption(stringResource(R.string.common_delete), CupertinoGlyph.Trash, "home.presetMenu.delete", destructive = true) {
                     deleting = entry
                 },

@@ -144,6 +144,8 @@ internal enum class LayerSlot(val tag: String) {
     /** 1.1.1: Motion Sculpt — arrastar a camada grava a animação de posição. */
     MotionSculpt("motionSculpt"),
     CameraSculpt("cameraSculpt"),
+    /** 1.1.5: "Desfazer pré-composição" — as camadas do grupo voltam para cá (Engine::ungroup_precomps). */
+    Ungroup("ungroup"),
 }
 
 /** O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência). */
@@ -224,7 +226,8 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
         // "Editar forma". O preenchimento de mídia é da área 05 (até lá a vaga fica vazia).
         LayerType.Image -> LayerPanelSpec(listOf(null, b, m), std, LayerEdit.MediaShape, false, false, SpeedRoute.Constant)
         LayerType.Video -> LayerPanelSpec(listOf(null, b, m), std, LayerEdit.MediaShape, false, false, SpeedRoute.Panel)
-        LayerType.Group -> LayerPanelSpec(listOf(null, b, m, k), std, LayerEdit.Group, false, true, SpeedRoute.Group)
+        // 1.1.5: a vaga livre da fileira 2 do grupo é "Desfazer pré-composição" (antes só no menu ⋯).
+        LayerType.Group -> LayerPanelSpec(listOf(LayerSlot.Ungroup, b, m, k), std, LayerEdit.Group, false, true, SpeedRoute.Group)
         LayerType.Particles -> LayerPanelSpec(listOf(null, null, m, k), std, LayerEdit.Particles, false, false, SpeedRoute.Constant)
         // Áudio: os efeitos de áudio na largura toda e altos (colapso "c").
         LayerType.Audio -> LayerPanelSpec(listOf(null, null, null), listOf(LayerSlot.Effects), null, true, false, SpeedRoute.Panel)
@@ -637,6 +640,7 @@ private fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.CutTransition -> CupertinoGlyph.ArrowLeftRightSquare
     LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
     LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
+    LayerSlot.Ungroup -> CupertinoGlyph.SquareGrid2x2
 }
 
 @StringRes
@@ -652,6 +656,7 @@ private fun slotLabel(slot: LayerSlot, edit: LayerEdit?): Int = when (slot) {
     LayerSlot.Mask -> R.string.sh_dock_mask
     LayerSlot.MotionSculpt -> R.string.sculpt_title
     LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
+    LayerSlot.Ungroup -> R.string.lp_undo_precomp
 }
 
 /**
@@ -699,6 +704,8 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         LayerSlot.Mask -> openPanel(store, ui, EditorPanel.Mask)
         LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> openPanel(store, ui, EditorPanel.MotionSculpt)
+        LayerSlot.Ungroup -> if (l.locked) store.toastText(R.string.editor_camada_bloqueada_desbloqueie_editar)
+            else store.ungroupPrecomp(l.id)
     }
 }
 

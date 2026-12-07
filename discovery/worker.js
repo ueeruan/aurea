@@ -36,6 +36,8 @@ import { communityRoute } from "./community.js";
 import { muralRoute } from "./mural.js";
 import { rotaDePaginas } from "./paginas.js";
 import { rotaDeTranscricao } from "./transcribe.js";
+// 1.1.5: presets por QR (/api/presets/share, /p/<id>).
+import { presetShareRoute } from "./preset_share.js";
 
 export { CofreDeVideo } from "./cofre.js";
 // AureaMCP (docs/aureamcp/DESIGN.md): agentes de IA controlam o app da conta.
@@ -107,6 +109,8 @@ async function handle(req, env, ctx, url) {
     if (mural) return mural;
     const community = await communityRoute(req, env, ctx, url);
     if (community) return community;
+    const presetShare = await presetShareRoute(req, env, ctx, url);
+    if (presetShare) return presetShare;
     const crash = await rotaDeCrash(req, env, ctx, url);
     if (crash) return crash;
     const relato = await rotaDeRelato(req, env, ctx, url);

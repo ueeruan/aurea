@@ -540,6 +540,14 @@ async function excluirConta(req, env) {
     temMcp = false;
   }
   if (temMcp) direitos.push(q("DELETE FROM mcp_tokens WHERE uid = ?", s.uid), q("DELETE FROM mcp_auth_requests WHERE uid = ?", s.uid));
+  // 1.1.5: presets compartilhados por QR (migração 0018). Sondado igual.
+  let temPresetsQr = true;
+  try {
+    await q("SELECT 1 FROM preset_shares LIMIT 1").first();
+  } catch {
+    temPresetsQr = false;
+  }
+  if (temPresetsQr) direitos.push(q("DELETE FROM preset_shares WHERE uid = ?", s.uid));
 
   const minhasPublicacoes = "SELECT id FROM community_posts WHERE uid = ?";
   const comunidade = [

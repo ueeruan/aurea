@@ -81,6 +81,8 @@ struct AureaApp: App {
                     if GoogleLogin.tratar(url) { return }
                     // AureaMCP: aurea://mcp/pair?code=… (página de autorização do agente) abre o AureaMCP com o código.
                     if AureaMcpClient.shared.openPairLink(url) { return }
+                    // 1.1.5: aurea://preset/<id> — preset compartilhado por QR (baixa e pergunta antes de adicionar).
+                    if PresetQrCenter.shared.openLink(url) { return }
                     openProjectFileFromOutside(url)
                 }
         }

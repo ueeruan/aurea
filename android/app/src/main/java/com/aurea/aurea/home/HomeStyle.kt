@@ -193,6 +193,8 @@ internal fun HomeListHeader(
     searchTag: String? = null,
     onSearch: (() -> Unit)? = null,
     sortAnchor: @Composable () -> Unit = {},
+    /** O ícone do botão de [onSearch] (1.1.5: "Ler QR" nos presets usa o visor da câmera). */
+    searchGlyph: Char = CupertinoGlyph.Search,
 ) {
     Row(
         // 24 dp de desenho dentro de um alvo de 44 dp (os espaços em volta compensam).
@@ -215,7 +217,7 @@ internal fun HomeListHeader(
                     .tocavel(onClick = onSearch),
                 contentAlignment = Alignment.Center,
             ) {
-                CupertinoIcon(CupertinoGlyph.Search, 20.dp, AureaColors.LightText)
+                CupertinoIcon(searchGlyph, 20.dp, AureaColors.LightText)
             }
         }
         Box {

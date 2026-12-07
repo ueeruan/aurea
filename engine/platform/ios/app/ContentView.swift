@@ -148,6 +148,18 @@ struct ContentView: View {
             }.id(request.id) }
             if let request = model.namePrompt { AureaNamePrompt(title: request.title, initial: request.initial, onConfirm: request.onConfirm, onDismiss: { model.namePrompt = nil }).id(request.id) }
             if let request = model.presetDialog { PresetDialog(request: request) { model.presetDialog = nil }.id(request.id) }
+            // 1.1.5 "Desfazer pré-composição": o grupo tem efeitos — levar para uma camada de ajuste?
+            if let groups = model.ungroupEffectsConfirm {
+                AureaAlert(title: AureaText.t("ungroup_fx_title"), message: AureaText.t("ungroup_fx_message"),
+                           confirmLabel: AureaText.t("ungroup_fx_confirm"),
+                           onConfirm: {
+                               model.ungroupEffectsConfirm = nil
+                               model.ungroup(groups: groups, effectsToAdjustment: true)
+                           },
+                           onDismiss: { model.ungroupEffectsConfirm = nil })
+            }
+            // 1.1.5: presets por QR — o QR de um preset, o leitor e o link aurea://preset/<id>.
+            PresetQrHost()
         }
         .sheet(item: $model.expressionSheet) { request in
             ExpressionSheet(request: request) {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -200,6 +201,17 @@ internal fun PresetsPanel(env: PanelEnv) {
                         CupertinoIcon(CupertinoGlyph.Search, 15.dp, AureaColors.Text)
                     }
                 }
+                // 1.1.5: "Ler QR de preset" ao lado da lupa (câmera, imagem ou link colado).
+                val scanLabel = stringResource(R.string.pqr_scan)
+                Box(
+                    Modifier.size(44.dp).semantics { contentDescription = scanLabel }.testTag("presets.scanQr")
+                        .tocavel { com.aurea.aurea.presets.PresetQr.receiving = true },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(Modifier.size(34.dp, 32.dp).clip(RoundedCornerShape(9.dp)).background(AureaColors.Chip), contentAlignment = Alignment.Center) {
+                        CupertinoIcon(CupertinoGlyph.CameraViewfinder, 15.dp, AureaColors.Text)
+                    }
+                }
                 Row(
                     Modifier.weight(1f).horizontalScroll(rememberScrollState()).testTag("presets.tabs"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -253,6 +265,8 @@ internal fun PresetsPanel(env: PanelEnv) {
                         onApply = { apply(store, e, stretch) },
                         onFavorite = { lib.toggleFavorite(e) },
                         onDelete = if (e.builtin) null else ({ deleting = e }),
+                        // 1.1.5: os presets da pessoa vão por QR (os nativos já estão em todo Aurea).
+                        onShare = if (e.builtin) null else ({ com.aurea.aurea.presets.PresetQr.sharing = e }),
                     )
                 }
                 tab.kind?.let { k -> item(key = "salvar") { SaveCard { saving = k } } }
@@ -441,6 +455,7 @@ private fun PresetCard(
     onFavorite: () -> Unit,
     onDelete: (() -> Unit)?,
     applyDescription: String? = null,
+    onShare: (() -> Unit)? = null,
 ) {
     val applyLabel = applyDescription ?: stringResource(R.string.edt_apply_named, e.name)
     val favoriteLabel = stringResource(R.string.panel_favoritar)
@@ -485,13 +500,26 @@ private fun PresetCard(
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(
-            e.name,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().height(CardName),
-            style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.W600, color = AureaColors.Text)),
-        )
+        Row(Modifier.fillMaxWidth().height(CardName)) {
+            Text(
+                e.name,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.W600, color = AureaColors.Text)),
+            )
+            // 1.1.5: na linha do nome (a prévia já tem a estrela e a lixeira nos cantos).
+            if (onShare != null) {
+                val shareLabel = stringResource(R.string.pqr_share)
+                Box(
+                    Modifier.size(28.dp, CardName).semantics { contentDescription = shareLabel }
+                        .testTag("presets.card.qr").tocavel(onClick = onShare),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CupertinoIcon(CupertinoGlyph.SquareArrowUp, 13.dp, AureaColors.Muted)
+                }
+            }
+        }
     }
 }
 

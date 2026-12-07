@@ -33,6 +33,11 @@ public:
     [[nodiscard]] CompositionId create_composition(std::string name,
                                                    u32 width, u32 height, f64 fps);
     bool remove_composition(CompositionId id) noexcept;
+    /// "Desfazer pré-composição": a composição que ficou sem uso sai da
+    /// timeline (não é salva nem percorrida) mas o handle fica reservado, para
+    /// o desfazer devolvê-la com o MESMO id. Raiz e aberta não estacionam.
+    bool park_composition(CompositionId id, Composition& out) noexcept;
+    bool unpark_composition(CompositionId id, Composition&& in) noexcept;
 
     /// Independent editable copy of a group, including nested groups. Assets
     /// remain shared; layers, tracks, effects and parenting are copied.

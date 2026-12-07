@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lp_undo_precomp">प्रीकॉम्प हटाएँ</string>
+    <string name="ungroup_fx_title">समूह में इफ़ेक्ट हैं</string>
+    <string name="ungroup_fx_message">समूह के इफ़ेक्ट उससे बाहर आई लेयरों के ठीक ऊपर एक एडजस्टमेंट लेयर पर चले जाएँगे। नतीजा थोड़ा बदल सकता है; इसे पूर्ववत किया जा सकता है।</string>
+    <string name="ungroup_fx_confirm">फिर भी हटाएँ</string>
+    <string name="pqr_share">QR से शेयर करें</string>
+    <string name="pqr_scan">प्रीसेट QR स्कैन करें</string>
+    <string name="pqr_share_title">प्रीसेट का QR</string>
+    <string name="pqr_share_hint">जो भी Aurea में यह QR स्कैन करेगा (प्रीसेट → QR स्कैन करें), उसे सिर्फ़ प्रीसेट मिलेगा, प्रोजेक्ट नहीं।</string>
+    <string name="pqr_uploading">लिंक बनाया जा रहा है…</string>
+    <string name="pqr_copy_link">लिंक कॉपी करें</string>
+    <string name="pqr_link_copied">लिंक कॉपी हुआ</string>
+    <string name="pqr_share_link">लिंक भेजें</string>
+    <string name="pqr_qr_a11y">प्रीसेट %1$s का QR</string>
+    <string name="pqr_login_needed">प्रीसेट शेयर करने के लिए अपने अकाउंट में साइन इन करें।</string>
+    <string name="pqr_error">प्रीसेट शेयर नहीं हो सका। इंटरनेट जाँचें और फिर से कोशिश करें।</string>
+    <string name="pqr_scan_title">प्रीसेट QR स्कैन करें</string>
+    <string name="pqr_scan_hint">कैमरे को Aurea प्रीसेट के QR की ओर करें।</string>
+    <string name="pqr_from_image">इमेज से स्कैन करें</string>
+    <string name="pqr_paste_hint">या लिंक या कोड पेस्ट करें</string>
+    <string name="pqr_open">खोलें</string>
+    <string name="pqr_not_preset">यह QR Aurea प्रीसेट का नहीं है।</string>
+    <string name="pqr_camera_denied">कैमरे की अनुमति नहीं है। इमेज इस्तेमाल करें या लिंक पेस्ट करें।</string>
+    <string name="pqr_loading">प्रीसेट लाया जा रहा है…</string>
+    <string name="pqr_not_found">प्रीसेट नहीं मिला। हो सकता है लिंक हटा दिया गया हो।</string>
+    <string name="pqr_fetch_error">प्रीसेट डाउनलोड नहीं हो सका। इंटरनेट जाँचें।</string>
+    <string name="pqr_add_title">प्रीसेट जोड़ें?</string>
+    <string name="pqr_add_message">“%1$s” (%2$s) मेरे प्रीसेट में जुड़ जाएगा।</string>
+    <string name="pqr_add_confirm">जोड़ें</string>
+    <string name="pqr_added">प्रीसेट जोड़ा गया: %1$s</string>
+    <string name="pqr_invalid">यह प्रीसेट मान्य नहीं है।</string>
+    <string name="pqr_too_many">अभी बहुत ज़्यादा शेयर हो रहे हैं। बाद में फिर कोशिश करें।</string>
+</resources>

@@ -58,6 +58,13 @@ public:
     /// a primeira mudança da ação (fora de grupo: toda mudança é uma ação).
     void before_mutation(const Composition& comp, CompositionId id, const char* label);
 
+    /// "Desfazer pré-composição": tira a composição `id` (que ficou sem uso) da
+    /// timeline e a guarda na ação ATUAL (a capturada por `before_mutation`
+    /// nesta mesma operação). Desfazer a ação devolve a composição com o mesmo
+    /// id; refazer tira de novo; quando a ação sai do histórico, ela some de
+    /// vez. false = sem ação aberta ou a timeline recusou (raiz, aberta).
+    [[nodiscard]] bool park_in_current(Timeline& timeline, CompositionId id);
+
     /// Restaura o estado anterior/posterior da última ação. false = nada a fazer.
     [[nodiscard]] bool undo(Timeline& timeline);
     [[nodiscard]] bool redo(Timeline& timeline);
@@ -75,6 +82,9 @@ private:
         CompositionId comp{};
         std::unique_ptr<Composition> before;
         std::unique_ptr<Composition> after;   ///< preenchido no primeiro desfazer
+        /// Composições que a ação tirou da timeline (`park_in_current`). Com a
+        /// ação feita, o objeto mora aqui; desfeita, volta para a timeline.
+        std::vector<std::pair<CompositionId, std::unique_ptr<Composition>>> parked;
         u64 beforeBytes = 0;
         u64 afterBytes = 0;
     };

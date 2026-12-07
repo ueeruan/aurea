@@ -403,7 +403,9 @@ class MainActivity : ComponentActivity() {
         }
         // Bugs 0.3.4 (importar projeto): aberto por um arquivo do projeto.
         if (savedInstanceState == null && com.aurea.aurea.config.AppConfigStore.betaMigrationAllowsEditing() &&
-            !com.aurea.aurea.mcp.AureaMcp.openPairLink(intent?.dataString)) importProjectFileFrom(intent)
+            !com.aurea.aurea.mcp.AureaMcp.openPairLink(intent?.dataString) &&
+            // 1.1.5: aurea://preset/<id> (ou o link /p/<id>) baixa o preset compartilhado por QR.
+            !com.aurea.aurea.presets.PresetQr.openLink(intent?.dataString)) importProjectFileFrom(intent)
     }
 
     // Bugs 0.3.4 (importar projeto): com o app já aberto (singleTask), o
@@ -414,6 +416,8 @@ class MainActivity : ComponentActivity() {
         if (!com.aurea.aurea.config.AppConfigStore.betaMigrationAllowsEditing()) return
         // AureaMCP: aurea://mcp/pair?code=… (página de autorização do agente) preenche o código.
         if (com.aurea.aurea.mcp.AureaMcp.openPairLink(intent.dataString)) return
+        // 1.1.5: aurea://preset/<id> (ou https://…/p/<id>) — preset compartilhado por QR.
+        if (com.aurea.aurea.presets.PresetQr.openLink(intent.dataString)) return
         importProjectFileFrom(intent)
     }
 

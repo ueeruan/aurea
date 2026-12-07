@@ -1,4 +1,4 @@
 "NSMicrophoneUsageDescription" = "麦克风用于录制你的旁白和在 AureaHyper 中拍摄视频时的声音。音频保存在你的设备上。";
-"NSCameraUsageDescription" = "摄像头可追踪设备的 3D 运动，用于为项目摄像机制作动画，这一过程不会拍摄画面。当你在 AureaHyper 选择立即录制或在动作捕捉中选择录制动作时，摄像头会拍摄视频。视频保存在你的设备上。";
+"NSCameraUsageDescription" = "摄像头可追踪设备的 3D 运动，用于为项目摄像机制作动画，这一过程不会拍摄画面。当你在 AureaHyper 选择立即录制或在动作捕捉中选择录制动作时，摄像头会拍摄视频；在“扫描预设二维码”中，摄像头用于识别预设二维码。视频保存在你的设备上。";
 "NSPhotoLibraryUsageDescription" = "在 Aurea 中显示你的照片和视频，以便选择要导入项目的素材。";
 "NSPhotoLibraryAddUsageDescription" = "将 Aurea 导出的视频保存到你的照片图库。";

@@ -443,6 +443,14 @@ dependencies {
     implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
     implementation("com.google.mlkit:pose-detection-accurate:18.0.0-beta5")
 
+    // 1.1.5: presets por QR. ZXing core (Apache-2.0, Java puro) gera e lê o QR —
+    // inclusive de uma imagem da galeria — e o CameraX dá a prévia do leitor.
+    // A câmera só abre quando a pessoa toca em "Ler QR" (permissão CAMERA já declarada).
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     // 22/11/2026: sem SDK de anúncio nem de consentimento e sem a geração de

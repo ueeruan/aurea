@@ -1918,12 +1918,16 @@ AUREA_JNI jstring AUREA_FN(nativeUngroupPrecomp)(JNIEnv* env, jclass, jlong hand
 
 // Bug #6: vários grupos num passo de desfazer. null = todos desfeitos; senão o
 // motivo da 1ª recusa (os outros grupos foram desfeitos mesmo assim, se deu).
-AUREA_JNI jstring AUREA_FN(nativeUngroupPrecomps)(JNIEnv* env, jclass, jlong handle, jlongArray ids) {
+// 1.1.5 ("Desfazer pré-composição"): `effectsToAdjustment` = a pessoa confirmou
+// levar os efeitos do grupo para uma camada de ajuste (Engine::kUngroupEffectsReason).
+AUREA_JNI jstring AUREA_FN(nativeUngroupPrecomps)(JNIEnv* env, jclass, jlong handle, jlongArray ids,
+                                                  jboolean effectsToAdjustment) {
     NativeContext* c = ctx_of(handle);
     if (!c) return env->NewStringUTF("motor indisponivel");
     const auto v = jlongs(env, ids);
     std::string why;
-    const Result<u32> r = c->engine.ungroup_precomps(v.data(), static_cast<u32>(v.size()), &why);
+    const Result<u32> r = c->engine.ungroup_precomps(v.data(), static_cast<u32>(v.size()), &why,
+                                                     effectsToAdjustment == JNI_TRUE);
     if (r.ok() && why.empty()) return nullptr;
     return env->NewStringUTF(why.empty() ? "nao deu para desagrupar" : why.c_str());
 }

@@ -1483,6 +1483,148 @@ constexpr PRule kSapphireHueSatBright[] = {
     P(5, "Scale Colors", "channel_scale", PConv::Color), P(6, "Offset Darks", "dark_offset"),
     U(7, "Mask from Layer", 0), I(8, "Load Preset"), I(9, "Save Preset"), I(10, "Edit Mocha"), I(11, "Help"),
 };
+// Lote 1.1.5 (Fx115.cpp): mesmos nomes, faixas e unidades; px e frações 1:1.
+constexpr PRule kSDogVision[] = {
+    E(50, "Channels", "channels", kMinus1), P(51, "Rotate Channels", "rotate_channels"),
+    P(52, "Blur Channel1", "blur_channel1"), P(53, "Blur Channel2", "blur_channel2"),
+    P(54, "Mix Original", "mix_original"), P(55, "Brightness", "brightness"), P(56, "Offset Darks", "offset_darks"),
+    P(57, "Saturation", "saturation"), P(58, "Weight Source R", "weight_red"),
+    P(59, "Weight Source G", "weight_green"), P(60, "Weight Source B", "weight_blue"), I(61, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSVintageColor2Strip[] = {
+    P(100, "Amount", "amount"), P(50, "Red Filter", "red_filter", PConv::Color),
+    P(51, "Bluegreen Filter", "bluegreen_filter", PConv::Color), P(52, "Red Dye", "red_dye", PConv::Color),
+    P(53, "Cyan Dye", "cyan_dye", PConv::Color), U(54, "Grain Amp", 0), U(55, "Grain Blur", 0),
+    P(56, "Brightness", "brightness"), P(57, "Saturation", "saturation"), P(58, "Offset Darks", "offset_darks"),
+    U(59, "Show", 1), I(0, "*"),
+};
+constexpr PRule kSVintageColor3Strip[] = {
+    P(50, "Amount", "amount"), P(51, "Key Layer Density", "key_density"), U(52, "Grain Amp", 0),
+    U(53, "Grain Blur", 0), P(54, "Brightness", "brightness"), P(55, "Tint", "tint", PConv::Color),
+    P(56, "Saturation", "saturation"), P(57, "Offset Darks", "offset_darks"), U(58, "Show", 1), I(0, "*"),
+};
+constexpr PRule kSZebrafy[] = {
+    P(50, "Source Blur", "source_blur"), P(51, "Frequency", "frequency"), P(52, "Phase Start", "phase"),
+    P(53, "Phase Speed", "phase_speed"), P(54, "Brightness", "brightness"), P(55, "Color", "color", PConv::Color),
+    P(56, "Offset", "offset"), P(57, "Scale By Source", "scale_by_source"), P(58, "Scale By Src Amp", "scale_amp"),
+    P(100, "Mix With Source", "mix_source"), I(59, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSZebrafyColor[] = {
+    P(50, "Source Blur", "source_blur"), P(51, "Frequency", "frequency"), P(52, "Freq Red", "freq_red"),
+    P(53, "Freq Green", "freq_green"), P(54, "Freq Blue", "freq_blue"), P(55, "Phase Start", "phase"),
+    P(56, "Phase Red", "phase_red"), P(57, "Phase Green", "phase_green"), P(58, "Phase Blue", "phase_blue"),
+    P(59, "Phase Speed", "phase_speed"), P(60, "Brightness", "brightness"), P(61, "Color", "color", PConv::Color),
+    P(62, "Offset", "offset"), P(63, "Saturation", "saturation"), P(64, "Scale By Source", "scale_by_source"),
+    P(65, "Scale By Src Amp", "scale_amp"), P(100, "Mix With Source", "mix_source"), I(66, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSBandPass[] = {
+    P(50, "Blur Amount1", "blur_amount1"), P(51, "Blur Amount2", "blur_amount2"), P(52, "Blur Rel X", "blur_rel_x"),
+    P(53, "Blur Rel Y", "blur_rel_y"), P(54, "Brightness", "brightness"), P(55, "Saturation", "saturation"),
+    P(56, "Offset Darks", "offset_darks"), I(57, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSGlowOrthicon[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), P(50, "Darkness", "darkness"),
+    P(51, "Color", "color", PConv::Color), P(52, "Threshold", "threshold"),
+    P(53, "Threshold Add Color", "threshold_color", PConv::Color), P(54, "Darks Width", "width"),
+    P(55, "Protect Width", "protect_width"), P(56, "Protect Amount", "protect_amount"), P(57, "Width X", "width_x"),
+    P(58, "Width Y", "width_y"), P(59, "Subpixel", "subpixel", PConv::Bool), U(60, "Glow From Alpha", 0),
+    U(61, "Glow Under Source", 0), U(62, "Source Opacity", 1), U(63, "Bg Brightness", 1), U(100, "Show", 1),
+    U(64, "Invert Matte", 0), I(65, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSEdgeColorize[] = {
+    P(50, "Edge Smooth", "edge_smooth"), I(51, "Subpixel Smooth"), P(52, "Brightness", "brightness"),
+    P(53, "Rotate Colors", "rotate_colors"), P(54, "Background", "background", PConv::Color),
+    P(55, "Top", "top", PConv::Color), P(56, "Right", "right", PConv::Color), P(57, "Bottom", "bottom", PConv::Color),
+    P(58, "Left", "left", PConv::Color), I(59, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSEdgesInDirection[] = {
+    P(50, "Edge Smooth", "edge_smooth"), I(51, "Subpixel Smooth"), P(52, "Brightness", "brightness"),
+    P(53, "Saturation", "saturation"), P(54, "Offset Color", "offset_color", PConv::Color),
+    P(55, "Direction XY", "direction", PConv::PointRel), P(56, "Bidirectional", "bidirectional", PConv::Bool),
+    I(57, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSEdgeDetectDouble[] = {
+    P(50, "Edge Smooth1", "edge_smooth1"), P(51, "Edge Smooth2", "edge_smooth2"), I(52, "Subpixel Smooth"),
+    P(53, "Brightness1", "brightness1"), P(54, "Brightness2", "brightness2"), P(55, "Saturation", "saturation"),
+    P(56, "Threshold1", "threshold1"), P(57, "Threshold2", "threshold2"), E(58, "Show", "show", kMinus1),
+    I(59, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSFlysEyeRect[] = {
+    P(50, "Tile Frequency", "tile_frequency"), P(51, "Tile Rel Height", "tile_rel_height"),
+    P(52, "Tile Shift XY", "tile_shift", PConv::PointRel), P(53, "Inside Zdist", "inside_zdist"),
+    P(54, "Inside Rotate", "inside_rotate"), P(55, "Overall Zdist", "overall_zdist"), E(56, "Wrap", "wrap", kMinus1),
+    P(57, "Filter", "filter", PConv::Bool), I(58, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSFlysEyeHex[] = {
+    P(50, "Tile Frequency", "tile_frequency"), P(51, "Tile Rel Height", "tile_rel_height"),
+    P(52, "Tile Shift XY", "tile_shift", PConv::PointRel), P(53, "Tile Rotate", "tile_rotate"),
+    P(54, "Edge Softness", "edge_softness"), P(55, "Inside Zdist", "inside_zdist"),
+    P(56, "Inside Rotate", "inside_rotate"), P(57, "Overall Zdist", "overall_zdist"), E(58, "Wrap", "wrap", kMinus1),
+    P(59, "Filter", "filter", PConv::Bool), I(60, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSFlysEyeCircles[] = {
+    P(50, "Tile Frequency", "tile_frequency"), P(51, "Tile Rel Height", "tile_rel_height"),
+    P(52, "Tile Shift XY", "tile_shift", PConv::PointRel), E(53, "Circle Overlap", "circle_overlap", kMinus1),
+    P(54, "Circle Radius", "circle_radius"), P(55, "Edge Softness", "edge_softness"),
+    P(56, "Inside Zdist", "inside_zdist"), P(57, "Inside Rotate", "inside_rotate"),
+    P(58, "Overall Zdist", "overall_zdist"), E(59, "Wrap", "wrap", kMinus1), P(60, "Filter", "filter", PConv::Bool),
+    I(61, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSKaleidoRadial[] = {
+    P(50, "Center XY", "center", PConv::PointRel), P(51, "Z Dist", "zdist"), P(52, "Slices", "slices"),
+    P(53, "Rotate", "rotate"), P(54, "Rotate Kaleido", "rotate_kaleido"), P(55, "Rotate Inside", "rotate_inside"),
+    P(56, "Rotate Inside Speed", "inside_speed"), P(57, "Shift Inside", "shift_inside", PConv::PointRel),
+    P(100, "Kaleido Amount", "amount"), E(58, "Wrap", "wrap", kMinus1), P(59, "Filter", "filter", PConv::Bool),
+    I(60, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSStretchFrameEdges[] = {
+    P(50, "Center Squeeze", "center_squeeze"), P(51, "Center Width", "center_width"),
+    P(52, "Border Width", "border_width"), P(53, "Shift X", "shift_x"), P(54, "Smooth", "smooth"),
+    E(55, "Wrap", "wrap", kMinus1), I(0, "*"),
+};
+constexpr PRule kSWarpWaves2[] = {
+    U(1, "Matte from Layer", 0), P(50, "A Amplitude", "a_amplitude"), P(51, "A Frequency", "a_frequency"),
+    P(52, "A Angle", "a_angle"), P(53, "A Displace Angle", "a_displace_angle"), P(54, "A Phase Start", "a_phase"),
+    P(55, "A Phase Speed", "a_phase_speed"), P(56, "B Amplitude", "b_amplitude"), P(57, "B Frequency", "b_frequency"),
+    P(58, "B Angle", "b_angle"), P(59, "B Displace Angle", "b_displace_angle"), P(60, "B Phase Start", "b_phase"),
+    P(61, "B Phase Speed", "b_phase_speed"), P(62, "Z Dist", "zdist"), E(63, "Wrap X", "wrap_x", kMinus1),
+    E(64, "Wrap Y", "wrap_y", kMinus1), P(65, "Filter", "filter", PConv::Bool), U(66, "Blur Matte", 0),
+    U(67, "Invert Matte", 0), U(68, "Matte Use", 1), I(69, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSWarpPuddle[] = {
+    U(1, "Matte from Layer", 0), P(50, "Amplitude", "amplitude"), P(51, "Frequency", "frequency"),
+    P(52, "Rel Height", "rel_height"), P(53, "Rotate Puddle", "rotate"),
+    P(54, "Center XY", "center", PConv::PointRel), P(55, "Phase Start", "phase"), P(56, "Phase Speed", "phase_speed"),
+    P(57, "Inner Radius", "inner_radius"), P(58, "Inner Softness", "inner_softness"),
+    P(59, "Outer Radius", "outer_radius"), P(60, "Outer Softness", "outer_softness"), P(61, "Z Dist", "zdist"),
+    E(62, "Wrap X", "wrap_x", kMinus1), E(63, "Wrap Y", "wrap_y", kMinus1), P(64, "Filter", "filter", PConv::Bool),
+    U(65, "Blur Matte", 0), U(66, "Invert Matte", 0), U(67, "Matte Use", 1), I(68, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSWarpPuff[] = {
+    U(1, "Matte from Layer", 0), E(50, "Direction", "direction", kMinus1), P(51, "Amount", "amount"),
+    P(52, "Smoothness", "smoothness"), P(53, "Rotate Warp Dir", "rotate_direction"),
+    E(54, "Wrap X", "wrap_x", kMinus1), E(55, "Wrap Y", "wrap_y", kMinus1), P(56, "Filter", "filter", PConv::Bool),
+    U(57, "Blur Matte", 0), U(58, "Invert Matte", 0), U(59, "Matte Use", 1), I(60, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSWarpChroma[] = {
+    U(1, "Matte from Layer", 0), P(50, "Steps", "steps"), P(51, "Center XY", "center", PConv::PointRel),
+    P(52, "From Z Dist", "from_zdist"), P(53, "From Rotate", "from_rotate"), P(54, "From Shift X", "from_shift_x"),
+    P(55, "From Shift Y", "from_shift_y"), P(56, "To Z Dist", "to_zdist"), P(57, "To Rotate", "to_rotate"),
+    P(58, "To Shift X", "to_shift_x"), P(59, "To Shift Y", "to_shift_y"), P(100, "Warp Amount", "warp_amount"),
+    P(60, "Brightness", "brightness"), P(61, "Color1", "color1", PConv::Color),
+    P(62, "Color2", "color2", PConv::Color), P(63, "Color3", "color3", PConv::Color),
+    P(64, "White Balance", "white_balance", PConv::Bool), E(65, "Wrap X", "wrap_x", kMinus1),
+    E(66, "Wrap Y", "wrap_y", kMinus1), P(67, "Filter", "filter", PConv::Bool), U(68, "Blur Matte", 0),
+    U(69, "Invert Matte", 0), U(70, "Matte Use", 1), I(71, "Opacity"), I(0, "*"),
+};
+constexpr PRule kSDistortBlur[] = {
+    U(1, "Lens", 0), U(2, "Matte from Layer", 0), P(50, "Blur Amount", "blur_amount"),
+    P(51, "Warp Amount", "warp_amount"), P(52, "Blur Lens", "blur_lens"),
+    P(53, "Rotate Blur Dir", "rotate_direction"), P(100, "Amount Rel X", "amount_rel_x"),
+    P(101, "Amount Rel Y", "amount_rel_y"), E(54, "Wrap X", "wrap_x", kMinus1), E(55, "Wrap Y", "wrap_y", kMinus1),
+    I(56, "Subpixel"), U(57, "Blur Matte", 0), U(58, "Invert Matte", 0), U(59, "Matte Use", 1), I(60, "Opacity"),
+    I(0, "*"),
+};
 constexpr FixedValue kBccLensDefaults[] = {{"highlight_boost", {0, 0, 0, 0}}};
 constexpr FixedValue kBccDirectionalDefaults[] = {{"boundary", {1, 0, 0, 0}}, {"angle", {0, 0, 0, 0}}};
 constexpr FixedValue kBccLinearLumaDefaults[] = {{"key_type", {1, 0, 0, 0}}, {"softness", {0, 0, 0, 0}}};
@@ -1764,6 +1906,27 @@ const ERule kRules[] = {
 
     // Sapphire (docs/release/1.0.7-effects.md): o efeito do Aurea de cada um,
     // com os padrões do Aurea. S_Rays, S_Shake e S_RandomEdits têm tabela acima.
+    // Lote 1.1.5: efeitos medidos, com todos os parâmetros.
+    RULE("S_DogVision", "S_DogVision", "aurea.color.dog_vision", kSDogVision),
+    RULE("S_VintageColor2Strip", "S_VintageColor2Strip", "aurea.color.vintage_2strip", kSVintageColor2Strip),
+    RULE("S_VintageColor3Strip", "S_VintageColor3Strip", "aurea.color.vintage_3strip", kSVintageColor3Strip),
+    RULE("S_Zebrafy", "S_Zebrafy", "aurea.color.zebrafy", kSZebrafy),
+    RULE("S_ZebrafyColor", "S_ZebrafyColor", "aurea.color.zebrafy_color", kSZebrafyColor),
+    RULE("S_BandPass", "S_BandPass", "aurea.stylize.band_pass", kSBandPass),
+    RULE("S_GlowOrthicon", "S_GlowOrthicon", "aurea.light.glow_orthicon", kSGlowOrthicon),
+    RULE("S_EdgeColorize", "S_EdgeColorize", "aurea.stylize.edge_colorize", kSEdgeColorize),
+    RULE("S_EdgesInDirection", "S_EdgesInDirection", "aurea.stylize.edges_in_direction", kSEdgesInDirection),
+    RULE("S_EdgeDetectDouble", "S_EdgeDetectDouble", "aurea.stylize.edge_detect_double", kSEdgeDetectDouble),
+    RULE("S_FlysEyeRect", "S_FlysEyeRect", "aurea.distort.flys_eye_rect", kSFlysEyeRect),
+    RULE("S_FlysEyeHex", "S_FlysEyeHex", "aurea.distort.flys_eye_hex", kSFlysEyeHex),
+    RULE("S_FlysEyeCircles", "S_FlysEyeCircles", "aurea.distort.flys_eye_circles", kSFlysEyeCircles),
+    RULE("S_KaleidoRadial", "S_KaleidoRadial", "aurea.distort.kaleido_radial", kSKaleidoRadial),
+    RULE("S_StretchFrameEdges", "S_StretchFrameEdges", "aurea.distort.stretch_frame_edges", kSStretchFrameEdges),
+    RULE("S_WarpWaves2", "S_WarpWaves2", "aurea.distort.warp_waves2", kSWarpWaves2),
+    RULE("S_WarpPuddle", "S_WarpPuddle", "aurea.distort.warp_puddle", kSWarpPuddle),
+    RULE("S_WarpPuff", "S_WarpPuff", "aurea.distort.warp_puff", kSWarpPuff),
+    RULE("S_WarpChroma", "S_WarpChroma", "aurea.distort.warp_chroma", kSWarpChroma),
+    RULE("S_DistortBlur", "S_DistortBlur", "aurea.blur.distort_blur", kSDistortBlur),
     SAPPHIRE("S_Invert", "aurea.color.invert"), SAPPHIRE("S_Threshold", "aurea.color.soft_rgb_threshold"),
     SAPPHIRE("S_Gamma", "aurea.color.levels"), SAPPHIRE("S_Tint", "aurea.color.tint"),
     SAPPHIRE("S_DuoTone", "aurea.color.duotone"), SAPPHIRE("S_TriTone", "aurea.color.gradient_map"),

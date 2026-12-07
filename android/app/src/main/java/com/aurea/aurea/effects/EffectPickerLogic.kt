@@ -247,6 +247,7 @@ private val GroupByKey: Map<Int, EffectGroup> by lazy {
             "aurea.stylize.stroke_outline", "aurea.stylize.border", "aurea.stylize.drop_shadow", "aurea.stylize.drop_shadow_reference",
             "aurea.stylize.find_edges", "aurea.stylize.find_edges_reference", "aurea.stylize.bevel_alpha",
             "aurea.draw.drawing_progress", "aurea.stylize.chromatic_edges",
+            "aurea.stylize.edge_colorize", "aurea.stylize.edges_in_direction", "aurea.stylize.edge_detect_double",
         ).forEach { put(effectTypeId(it), EffectGroup.DrawEdge) }
         listOf(
             "aurea.transform", "aurea.motion.oscillate.cycles", "aurea.motion.swing", "aurea.motion.wiggle",
@@ -257,6 +258,7 @@ private val GroupByKey: Map<Int, EffectGroup> by lazy {
             "aurea.distort.kaleidoscope", "aurea.distort.mirror", "aurea.distort.griddler", "aurea.stylize.ball_grid",
             "aurea.distort.tile_shift", "aurea.distort.hex_tile_rotate", "aurea.distort.hex_tile_shift",
             "aurea.distort.repeated_transform",
+            "aurea.distort.flys_eye_rect", "aurea.distort.flys_eye_hex", "aurea.distort.flys_eye_circles", "aurea.distort.kaleido_radial",
         ).forEach { put(effectTypeId(it), EffectGroup.Repeat) }
     }
 }

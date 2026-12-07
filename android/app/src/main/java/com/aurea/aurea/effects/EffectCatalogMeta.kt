@@ -258,6 +258,27 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "motion mosh datamosh video feedback fluxo movimento rastro distorcao rgb"))
     put("aurea.stylize.pixel_galatic", EffectMeta(R.string.fx_desc_pixel_galatic, temporalGlitchTargets,
         "pixel galactic glitch feedback mosaic pixel blocos mosaico deriva rastro rgb"))
+    // 1.1.5: vinte efeitos de estilo.
+    put("aurea.color.dog_vision", EffectMeta(R.string.fx_desc_s115_dog_vision, AllTargets, "dogvision dog vision cachorro cao visao animal daltonismo dois canais cores"))
+    put("aurea.color.vintage_2strip", EffectMeta(R.string.fx_desc_s115_vintage_2strip, AllTargets, "vintagecolor2strip vintage color 2 strip duas tiras technicolor filme antigo retro vermelho ciano"))
+    put("aurea.color.vintage_3strip", EffectMeta(R.string.fx_desc_s115_vintage_3strip, AllTargets, "vintagecolor3strip vintage color 3 strip tres tiras technicolor filme classico hollywood retro saturado"))
+    put("aurea.color.zebrafy", EffectMeta(R.string.fx_desc_s115_zebrafy, AllTargets, "zebrafy zebra listras faixas brilho contorno topografico psicodelico"))
+    put("aurea.color.zebrafy_color", EffectMeta(R.string.fx_desc_s115_zebrafy_color, AllTargets, "zebrafycolor zebrafy color zebra colorido listras faixas rgb arco iris psicodelico"))
+    put("aurea.stylize.band_pass", EffectMeta(R.string.fx_desc_s115_band_pass, AllTargets, "bandpass band pass passa banda detalhe textura relevo cinza frequencia"))
+    put("aurea.light.glow_orthicon", EffectMeta(R.string.fx_desc_s115_glow_orthicon, AllTargets, "gloworthicon glow orthicon halo escuro tv antiga televisao retro preto brilho"))
+    put("aurea.stylize.edge_colorize", EffectMeta(R.string.fx_desc_s115_edge_colorize, AllTargets, "edgecolorize edge colorize bordas coloridas contorno neon quatro cores direcao"))
+    put("aurea.stylize.edges_in_direction", EffectMeta(R.string.fx_desc_s115_edges_in_direction, AllTargets, "edgesindirection edges in direction bordas direcao luz contorno relevo"))
+    put("aurea.stylize.edge_detect_double", EffectMeta(R.string.fx_desc_s115_edge_detect_double, AllTargets, "edgedetectdouble edge detect double bordas duplas contorno duplo linhas neon"))
+    put("aurea.distort.flys_eye_rect", EffectMeta(R.string.fx_desc_s115_flys_eye_rect, AllTargets, "flyseyerect flys eye rect olho de mosca quadrados multidao repetir grade mosaico"))
+    put("aurea.distort.flys_eye_hex", EffectMeta(R.string.fx_desc_s115_flys_eye_hex, AllTargets, "flyseyehex flys eye hex olho de mosca hexagono colmeia repetir grade mosaico"))
+    put("aurea.distort.flys_eye_circles", EffectMeta(R.string.fx_desc_s115_flys_eye_circles, AllTargets, "flyseyecircles flys eye circles olho de mosca circulos bolhas lentes repetir grade"))
+    put("aurea.distort.kaleido_radial", EffectMeta(R.string.fx_desc_s115_kaleido_radial, AllTargets, "kaleidoradial kaleido radial caleidoscopio fatias espelho mandala simetria"))
+    put("aurea.distort.stretch_frame_edges", EffectMeta(R.string.fx_desc_s115_stretch_frame_edges, AllTargets, "stretchframeedges stretch frame edges esticar laterais tela larga widescreen formato"))
+    put("aurea.distort.warp_waves2", EffectMeta(R.string.fx_desc_s115_warp_waves2, AllTargets, "warpwaves2 warp waves 2 ondas duas ondulacao agua bandeira distorcer"))
+    put("aurea.distort.warp_puddle", EffectMeta(R.string.fx_desc_s115_warp_puddle, AllTargets, "warppuddle warp puddle poca agua gota circulos ondulacao ripple"))
+    put("aurea.distort.warp_puff", EffectMeta(R.string.fx_desc_s115_warp_puff, AllTargets, "warppuff warp puff inchar inflar bordas derreter estilizar"))
+    put("aurea.distort.warp_chroma", EffectMeta(R.string.fx_desc_s115_warp_chroma, AllTargets, "warpchroma warp chroma aberracao cromatica rgb prisma arco iris zoom rastro"))
+    put("aurea.blur.distort_blur", EffectMeta(R.string.fx_desc_s115_distort_blur, AllTargets, "distortblur distort blur desfoque direcional lente vidro textura derreter"))
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", EffectMeta(R.string.fx045g_desc_hyper_glitch, AllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao"))
     put("aurea.glitch.block_glitch", EffectMeta(R.string.fx045g_desc_block_glitch, AllTargets, "block glitch blocos davinci resolve canais trocados"))
@@ -931,6 +952,7 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "outline" to listOf(
             "aurea.stylize.stroke_outline", "aurea.stylize.border", "aurea.stylize.find_edges", "aurea.stylize.find_edges_reference", "aurea.3d.stroke",
             "aurea.draw.drawing_progress", "aurea.light.saber", "aurea.transition.ballpoint",
+            "aurea.stylize.edge_colorize", "aurea.stylize.edges_in_direction", "aurea.stylize.edge_detect_double",
         ),
         "3d" to listOf(
             "aurea.distort.sphere_wrap", "aurea.distort.cylinder_wrap", "aurea.generate.raster_extrude",
@@ -952,11 +974,14 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.motion.swing", "aurea.motion.wiggle", "aurea.motion.twitch", "aurea.motion.oscillate.cycles",
         ),
         "repeat" to listOf("aurea.pattern.checkerboard", "aurea.pattern.hexagonal", "aurea.stylize.mosaic",
-            "aurea.distort.tile_shift", "aurea.distort.hex_tile_rotate", "aurea.distort.hex_tile_shift"),
+            "aurea.distort.tile_shift", "aurea.distort.hex_tile_rotate", "aurea.distort.hex_tile_shift",
+            "aurea.distort.flys_eye_rect", "aurea.distort.flys_eye_hex", "aurea.distort.flys_eye_circles", "aurea.distort.kaleido_radial"),
         "color" to listOf("aurea.color.studio_grade", "aurea.color.studio_look",
             "aurea.time.warp_rgb", "aurea.color.color_offset", "aurea.color.threshold_rgb", "aurea.color.rgb_split", "aurea.color.grade",
-            "aurea.color.shift_channels"),
-        "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map"),
+            "aurea.color.shift_channels",
+            "aurea.color.dog_vision", "aurea.color.vintage_2strip", "aurea.color.vintage_3strip", "aurea.color.zebrafy", "aurea.color.zebrafy_color", "aurea.distort.warp_chroma"),
+        "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
+            "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges"),
         "glitch" to listOf(
             "aurea.stylize.pixel_sort", "aurea.stylize.jpeg_damage", "aurea.color.rgb_split", "aurea.stylize.pixel_encoder",
             "aurea.glitch.aurea_mosh", "aurea.stylize.pixel_galatic", "aurea.glitch.video_glitch",
@@ -967,8 +992,9 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.generate.audio_spectrum", "aurea.generate.audio_waveform", "aurea.generate.spectrum_analyzer",
             AudioFxKeys.Tone,
         ),
-        "blur" to listOf("aurea.time.flow_motion_blur", "aurea.blur.vector_blur"),
-        "stylize" to listOf("aurea.stylize.holomatrix", "aurea.stylize.vignette"),
+        "blur" to listOf("aurea.time.flow_motion_blur", "aurea.blur.vector_blur", "aurea.blur.distort_blur"),
+        "stylize" to listOf("aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
+            "aurea.light.glow_orthicon"),
     )
     val out = HashMap<Int, MutableList<String>>()
     table.forEach { (tag, keys) -> keys.forEach { out.getOrPut(effectTypeId(it)) { ArrayList() } += tag } }

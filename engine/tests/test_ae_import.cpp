@@ -2733,6 +2733,46 @@ AUREA_TEST(AeImport, AepOverOldLimitsImportsPartially) {
     }
 }
 
+// Lote 1.1.5: o número e o nome do parâmetro chegam ao controle medido do Aurea.
+AUREA_TEST(AeImport, MeasuredStyleBatchKeepsItsParameters) {
+    struct Case { const char* match; const char* key; u32 number; const char* param; };
+    const Case cases[] = {
+        {"S_DogVision", "aurea.color.dog_vision", 51, "rotate_channels"},
+        {"S_VintageColor2Strip", "aurea.color.vintage_2strip", 100, "amount"},
+        {"S_VintageColor3Strip", "aurea.color.vintage_3strip", 50, "amount"},
+        {"S_Zebrafy", "aurea.color.zebrafy", 50, "source_blur"},
+        {"S_ZebrafyColor", "aurea.color.zebrafy_color", 50, "source_blur"},
+        {"S_BandPass", "aurea.stylize.band_pass", 50, "blur_amount1"},
+        {"S_GlowOrthicon", "aurea.light.glow_orthicon", 50, "darkness"},
+        {"S_EdgeColorize", "aurea.stylize.edge_colorize", 50, "edge_smooth"},
+        {"S_EdgesInDirection", "aurea.stylize.edges_in_direction", 50, "edge_smooth"},
+        {"S_EdgeDetectDouble", "aurea.stylize.edge_detect_double", 50, "edge_smooth1"},
+        {"S_FlysEyeRect", "aurea.distort.flys_eye_rect", 50, "tile_frequency"},
+        {"S_FlysEyeHex", "aurea.distort.flys_eye_hex", 50, "tile_frequency"},
+        {"S_FlysEyeCircles", "aurea.distort.flys_eye_circles", 50, "tile_frequency"},
+        {"S_KaleidoRadial", "aurea.distort.kaleido_radial", 51, "zdist"},
+        {"S_StretchFrameEdges", "aurea.distort.stretch_frame_edges", 50, "center_squeeze"},
+        {"S_WarpWaves2", "aurea.distort.warp_waves2", 50, "a_amplitude"},
+        {"S_WarpPuddle", "aurea.distort.warp_puddle", 50, "amplitude"},
+        {"S_WarpPuff", "aurea.distort.warp_puff", 51, "amount"},
+        {"S_WarpChroma", "aurea.distort.warp_chroma", 52, "from_zdist"},
+        {"S_DistortBlur", "aurea.blur.distort_blur", 50, "blur_amount"},
+    };
+    const u32 ts = 24000;
+    for (const Case& c : cases) {
+        const std::string fx = effect(c.match, c.match, {}, {{c.number, prop("", 1, {0.75}, ts)}});
+        const std::string file = ffx(ts, {{{{"ADBE Effect Parade", -1}, {c.match, 0}}, c.match}}, {fx});
+        AeRig rig;
+        const u64 layer = rig.shape();
+        const ae::ImportReport r = rig.e.import_ae_data(file, "plugin.ffx", layer);
+        const Layer* l = rig.L(layer);
+        const bool mapped = r.ok && r.skipped.empty() && l && l->effects.size() == 1 && l->effects[0].type == effect_type_id(c.key);
+        if (!mapped) { std::printf("\n      %s -> %s", c.match, c.key); dump(r); }
+        AUREA_CHECK(mapped);
+        if (mapped) AUREA_CHECK_NEAR(l->effects[0].params[param_index(rig.e, c.key, c.param)].constant.v[0], 0.75, 1e-5);
+    }
+}
+
 AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
     struct Case { const char* match; const char* name; const char* key; };
     const Case cases[] = {

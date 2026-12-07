@@ -212,6 +212,7 @@ private struct PresetShareSheet: View {
     @EnvironmentObject private var model: AureaModel
     let entry: PanelPresetEntry
     @State private var result: (id: String, url: String)?
+    @State private var copied = false   // o toast sairia atrás da folha
     @State private var failure: String?
 
     var body: some View {
@@ -231,9 +232,9 @@ private struct PresetShareSheet: View {
                     Text(result.url).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
                         .multilineTextAlignment(.center).lineLimit(2).textSelection(.enabled)
                     HStack(spacing: 10) {
-                        QrPillButton(glyph: CupertinoGlyph.DocOnDoc, label: AureaText.t("pqr_copy_link"), tag: "presetQr.copy") {
+                        QrPillButton(glyph: CupertinoGlyph.DocOnDoc, label: AureaText.t(copied ? "pqr_link_copied" : "pqr_copy_link"), tag: "presetQr.copy") {
                             UIPasteboard.general.string = result.url
-                            model.toast = AureaText.t("pqr_link_copied")
+                            copied = true
                         }
                         if let url = URL(string: result.url) {
                             ShareLink(item: url) {
@@ -280,7 +281,7 @@ private struct PresetReceiveSheet: View {
     @State private var typed = ""
     @State private var picked: PhotosPickerItem?
     @State private var cameraState: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
-    @State private var lastWarning = Date.distantPast
+    @State private var notPreset = false   // o aviso fica dentro da folha: um toast sairia atrás dela
 
     var body: some View {
         AureaModalSheet {
@@ -316,6 +317,10 @@ private struct PresetReceiveSheet: View {
                         QrPillButton(glyph: nil, label: AureaText.t("pqr_open"), tag: "presetQr.open",
                                      enabled: !typed.trimmingCharacters(in: .whitespaces).isEmpty) { accept(typed) }
                     }
+                    if notPreset {
+                        Text(AureaText.t("pqr_not_preset")).font(.aurea(size: 13)).foregroundStyle(AureaColors.lightDanger)
+                            .multilineTextAlignment(.center).accessibilityIdentifier("presetQr.warning")
+                    }
                 }
                 .padding(.horizontal, 20).padding(.bottom, 20)
             }
@@ -327,26 +332,26 @@ private struct PresetReceiveSheet: View {
                 DispatchQueue.main.async { cameraState = AVCaptureDevice.authorizationStatus(for: .video) }
             }
         }
+        .onChange(of: typed) { _ in notPreset = false }
         .onChange(of: picked) { item in
             guard let item else { return }
             Task {
                 let data = try? await item.loadTransferable(type: Data.self)
                 picked = nil
-                guard let data, let text = PresetQrCenter.decodeQr(data) else { warn(force: true); return }
+                guard let data, let text = PresetQrCenter.decodeQr(data) else { warn(); return }
                 accept(text)
             }
         }
     }
 
     private func accept(_ text: String) {
-        if let id = PresetShareLink.id(from: text) { onId(id) } else { warn(force: false) }
+        if let id = PresetShareLink.id(from: text) { notPreset = false; onId(id) } else { warn() }
     }
 
-    /// A câmera vê o mesmo QR estranho muitas vezes: avisa no máximo a cada 3 s.
-    private func warn(force: Bool) {
-        guard force || Date().timeIntervalSince(lastWarning) > 3 else { return }
-        lastWarning = Date()
-        model.toast = AureaText.t("pqr_not_preset")
+    private func warn() {
+        guard !notPreset else { return }
+        notPreset = true
+        UIAccessibility.post(notification: .announcement, argument: AureaText.t("pqr_not_preset"))
     }
 }
 

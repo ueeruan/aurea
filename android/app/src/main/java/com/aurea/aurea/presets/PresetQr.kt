@@ -39,9 +39,11 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -145,6 +147,7 @@ private fun PresetShareSheet(store: EditorStore, entry: PresetEntry, onDismiss: 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var result by remember(entry.key) { mutableStateOf<PresetShareResult?>(null) }
+    var copied by remember(entry.key) { mutableStateOf(false) }   // o toast sairia atrás da folha
     var failure by remember(entry.key) { mutableStateOf<String?>(null) }
     LaunchedEffect(entry.key) {
         val json = store.presets.jsonOf(entry)
@@ -184,9 +187,9 @@ private fun PresetShareSheet(store: EditorStore, entry: PresetEntry, onDismiss: 
                     Text(ready.url, maxLines = 2, textAlign = TextAlign.Center,
                         style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        QrButton(CupertinoGlyph.DocOnDoc, stringResource(R.string.pqr_copy_link), "presetQr.copy") {
+                        QrButton(CupertinoGlyph.DocOnDoc, stringResource(if (copied) R.string.pqr_link_copied else R.string.pqr_copy_link), "presetQr.copy") {
                             clipboard.setText(AnnotatedString(ready.url))
-                            store.showToast(context.getString(R.string.pqr_link_copied))
+                            copied = true
                         }
                         QrButton(CupertinoGlyph.SquareArrowUp, stringResource(R.string.pqr_share_link), "presetQr.send") {
                             runCatching {
@@ -212,19 +215,16 @@ private fun PresetReceiveSheet(store: EditorStore, onDismiss: () -> Unit, onId: 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var typed by remember { mutableStateOf("") }
-    var lastWarning by remember { mutableStateOf(0L) }
-    val notPreset = { now: Long ->
-        // A câmera vê o mesmo QR estranho muitas vezes: avisa no máximo a cada 3 s.
-        if (now - lastWarning > 3000L) { lastWarning = now; store.showToast(context.getString(R.string.pqr_not_preset)) }
-    }
+    // O aviso fica dentro da folha: um toast sairia atrás dela.
+    var notPreset by remember { mutableStateOf(false) }
     val accept = { text: String ->
         val id = PresetShareLink.idFrom(text)
-        if (id != null) onId(id) else notPreset(System.currentTimeMillis())
+        if (id != null) { notPreset = false; onId(id) } else notPreset = true
     }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) scope.launch {
             val text = withContext(Dispatchers.IO) { decodeQrFromImage(context, uri) }
-            if (text == null) store.showToast(context.getString(R.string.pqr_not_preset)) else accept(text)
+            if (text == null) notPreset = true else accept(text)
         }
     }
     AureaModalSheet(onDismiss = onDismiss) {
@@ -255,7 +255,7 @@ private fun PresetReceiveSheet(store: EditorStore, onDismiss: () -> Unit, onId: 
                     if (typed.isEmpty()) Text(pasteLabel, maxLines = 1,
                         style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp, color = AureaColors.Muted)))
                     BasicTextField(
-                        typed, onValueChange = { typed = it.take(512) }, singleLine = true,
+                        typed, onValueChange = { typed = it.take(512); notPreset = false }, singleLine = true,
                         cursorBrush = SolidColor(AureaColors.Accent),
                         textStyle = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp, color = AureaColors.Text)),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = pasteLabel }.testTag("presetQr.paste"),
@@ -263,6 +263,9 @@ private fun PresetReceiveSheet(store: EditorStore, onDismiss: () -> Unit, onId: 
                 }
                 QrButton(null, stringResource(R.string.pqr_open), "presetQr.open", enabled = typed.isNotBlank()) { accept(typed) }
             }
+            if (notPreset) Text(stringResource(R.string.pqr_not_preset), textAlign = TextAlign.Center,
+                style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.LightDanger)),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("presetQr.warning"))
         }
     }
 }

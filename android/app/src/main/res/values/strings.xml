@@ -545,7 +545,7 @@
     <string name="panel_distancia_y">Distância Y</string>
     <string name="panel_duracao_cada">Duração de cada uma</string>
     <string name="panel_durar_ate_fim_camada">Durar até o fim da camada</string>
-    <string name="panel_easing_curve">Easing curve</string>
+    <string name="panel_easing_curve">Curva de suavização</string>
     <string name="panel_editando_pontos_palco_toque_concluir_palco">Editando pontos no palco. Toque em Concluir (no palco) ao terminar.</string>
     <string name="panel_editar_curva_propriedade">Editar curva da propriedade</string>
     <string name="panel_editar_expressao">Editar expressão</string>

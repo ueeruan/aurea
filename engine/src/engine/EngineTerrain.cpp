@@ -65,7 +65,11 @@ Result<u64> Engine::add_terrain(u32 preset, const char* name) noexcept {
         drain_commands_locked();
         if (!project_) return Status{Errc::InvalidState};
         session = projectSession_; composition = project_->timeline().current();
-        if (text3d_room_locked() < 4096) release_unused_text3d_models_locked();
+        // 1.1.5 (bug: pôr, apagar e pôr o terreno de novo dava "memória"): a malha
+        // e as texturas de um terreno apagado ficavam contando no espaço do 3D até
+        // ele zerar. Malhas de receita sem camada saem ANTES de medir o espaço (o
+        // desfazer gera de novo pela receita).
+        release_unused_text3d_models_locked();
         room = text3d_room_locked();
         if (room < 4096) return Status{Errc::BudgetExceeded};
     }
@@ -136,7 +140,7 @@ Status Engine::set_terrain(u64 layerId, const scene3d::TerrainSpec& in, bool con
         if (const auto it = models_.find(previous.pack()); it != models_.end()) current = it->second;
         session = projectSession_; composition = project_->timeline().current();
         const u64 replacedBefore = replaced_text3d_bytes_locked(previous);
-        if (text3d_room_locked() + replacedBefore < 4096) release_unused_text3d_models_locked();
+        release_unused_text3d_models_locked();   // 1.1.5: antes de medir (ver add_terrain)
         room = text3d_room_locked() + replacedBefore;
         if (room < 4096) return Status{Errc::BudgetExceeded, "memoria de imagens e modelos do projeto esgotada"};
     }

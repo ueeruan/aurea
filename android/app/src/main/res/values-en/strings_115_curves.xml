@@ -10,5 +10,5 @@
     <string name="curve_param_height">Height</string>
     <string name="curve_param_decay">Decay</string>
     <string name="curve_param_strength">Strength</string>
-    <string name="curve_drag_free_hint">Drag the curve to move it freely</string>
+    <string name="curve_drag_free_hint">Drag the handle to adjust the curve; tap the name below for more options</string>
 </resources>

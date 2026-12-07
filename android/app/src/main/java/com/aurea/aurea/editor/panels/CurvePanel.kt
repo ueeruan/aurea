@@ -408,6 +408,10 @@ internal fun Ease.paramB(): Float? = when (interp) {
     else -> null
 }
 
+/** Onde mora a alça de parâmetros no gráfico: 15 %..85 % da largura/altura. */
+private const val PARAM_MIN = .15f
+private const val PARAM_SPAN = .7f
+
 internal fun Ease.withParams(a: Float, b: Float?): Ease {
     val x = a.coerceIn(0f, 1f)
     val y = (b ?: 0f).coerceIn(0f, 1f)
@@ -1285,63 +1289,35 @@ private fun CurveGraph(
                     val down = awaitFirstDown()
                     val e0 = current
                     if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
-                    if (!e0.hasHandles && e0.interp != Interp.FREE) {
-                        // Arrasto LIVRE: a curva vira pontos livres no 1º movimento.
-                        val (lo, hi) = range
+                    if (!e0.hasHandles && e0.isParametric) {
+                        // Arrasto RELATIVO na alça de parâmetros (horizontal A, vertical B).
                         val inset0 = CURVE_INSET.toPx()
                         val w0 = max(1f, size.width - 2 * inset0)
                         val h0 = max(1f, size.height - 2 * inset0)
-                        val span0 = if (hi - lo > 1e-3f) hi - lo else 1e-3f
-                        val plotX = { x: Float -> inset0 + x * w0 }
-                        val plotY = { y: Float -> inset0 + (1f - (y - lo) / span0) * h0 }
+                        val a0 = e0.paramA()
+                        val b0 = e0.paramB()
                         down.consume()
-                        activeRange = Pair(lo, hi)
-                        var grabbed: FloatArray? = null
-                        var index = -1
-                        var moved = false
+                        activeHandle = 0
+                        var began = false
                         try {
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!ch.pressed) break
                                 ch.consume()
-                                if (!moved) {
+                                if (!began) {
                                     if ((ch.position - down.position).getDistance() < viewConfiguration.touchSlop) continue
-                                    moved = true
+                                    began = true
+                                    begin()
                                 }
-                                if (grabbed == null) {
-                                    val base = freeEaseFromEase(e0)?.takeIf { freePointCount(it) >= 2 } ?: break
-                                    var pts = base
-                                    var at = nearestInnerFreePoint(base, down.position.x, down.position.y, HANDLE_HIT.toPx(), plotX, plotY)
-                                    if (at < 0) {
-                                        // Longe dos pontos: um ponto EM CIMA da curva no instante do toque.
-                                        val x = ((down.position.x - inset0) / w0).coerceIn(0f, 1f)
-                                        insertFreePoint(base, x)?.let { next ->
-                                            pts = next
-                                            at = nearestInnerFreePointByX(next, x)
-                                        }
-                                    }
-                                    if (at < 0) at = nearestInnerFreePointByX(pts, ((down.position.x - inset0) / w0).coerceIn(0f, 1f))
-                                    if (at < 0) break
-                                    grabbed = pts
-                                    index = at
-                                    activeHandle = 0
-                                    freeBegin()
-                                }
-                                val g = grabbed ?: break
                                 val d = ch.position - down.position
-                                val next = freeEaseDragPoint(g, index, d.x, d.y, w0, h0, lo, hi)
-                                draft = next
-                                draftIndex = index
-                                freeChange(next)
+                                val next = e0.withParams(a0 + d.x / (w0 * PARAM_SPAN), b0?.let { it - d.y / (h0 * PARAM_SPAN) })
+                                if (!next.same(current)) change(next)
                             }
                         } finally {
-                            activeRange = null
                             activeHandle = -1
-                            draft = null
-                            draftIndex = -1
-                            if (grabbed != null) freeEnd()
-                            else if (!moved && e0.interp == Interp.RANDOM) {
+                            if (began) end()
+                            else if (e0.interp == Interp.RANDOM) {
                                 // Toque sem arrastar no Aleatório: sorteia outro desenho.
                                 begin()
                                 change(e0.random(seed = (((e0.randomSeed * 65535f).toInt() + 7919) % 65536) / 65535f))
@@ -1459,6 +1435,16 @@ private fun CurveGraph(
             drawPath(curve, ink, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawCircle(green, 3.dp.toPx(), p0)
             drawCircle(green, 3.dp.toPx(), p1)
+            if (free == null && !ease.hasHandles && ease.isParametric) {
+                // A alça de parâmetros: posição = (A, B) num quadro central do gráfico.
+                val c = Offset(inset + (PARAM_MIN + ease.paramA() * PARAM_SPAN) * w,
+                               inset + (1f - (PARAM_MIN + (ease.paramB() ?: .5f) * PARAM_SPAN)) * h)
+                drawCurveKnob(c, activeHandle == 0)
+                // Setas: só horizontal (curva de um parâmetro) ou as duas direções.
+                val a = 3.5.dp.toPx()
+                drawLine(green, Offset(c.x - a, c.y), Offset(c.x + a, c.y), 1.5.dp.toPx(), StrokeCap.Round)
+                if (ease.paramB() != null) drawLine(green, Offset(c.x, c.y - a), Offset(c.x, c.y + a), 1.5.dp.toPx(), StrokeCap.Round)
+            }
             if (free != null) {
                 // O ponto no dedo (os outros pontos aparecem ao soltar, no gráfico livre).
                 val i = draftIndex

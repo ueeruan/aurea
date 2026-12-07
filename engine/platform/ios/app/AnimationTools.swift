@@ -840,6 +840,9 @@ private struct NativeCurveGraph: View {
     @State private var drag: HandleDrag?
     /// 1.1.5: o arrasto livre de uma curva com parâmetros (a curva convertida e o ponto no dedo).
     @State private var freeDrag: FreeGrab?
+    /// 1.1.5 (dono: "era pra ser do jeito como estava"): a alça de parâmetros de
+    /// volta — arrastar no gráfico ajusta quantidade/força como antes.
+    @State private var paramDrag: (a0: Float, b0: Float?, ease0: CurveEase, began: Bool)?
     @GestureState private var touching = false
     private struct HandleDrag {
         var first: Bool
@@ -970,6 +973,13 @@ private struct NativeCurveGraph: View {
             shadowed.addFilter(.shadow(color: AureaColors.fxThumbShadow, radius: 2, x: 0, y: 1))
             shadowed.fill(Path(ellipseIn: CGRect(x: c.x - 7, y: c.y - 7, width: 14, height: 14)), with: .color(.white))
         }
+        if free == nil && !ease.hasHandles && ease.isParametric {
+            let c = CGPoint(x: curveInset + CGFloat(curveParamMin + ease.paramA * curveParamSpan) * w,
+                            y: curveInset + (1 - CGFloat(curveParamMin + (ease.paramB ?? 0.5) * curveParamSpan)) * h)
+            knob(c, held: paramDrag != nil)
+            line(CGPoint(x: c.x - 3.5, y: c.y), CGPoint(x: c.x + 3.5, y: c.y), curveGreen, 1.5)
+            if ease.paramB != nil { line(CGPoint(x: c.x, y: c.y - 3.5), CGPoint(x: c.x, y: c.y + 3.5), curveGreen, 1.5) }
+        }
         if let free, let i = freeDrag?.index, i > 0, i < free.count / 6 - 1 {
             // O ponto no dedo (os outros pontos aparecem ao soltar, no gráfico livre).
             knob(point(free[i * 6], free[i * 6 + 1]), held: true)
@@ -982,6 +992,22 @@ private struct NativeCurveGraph: View {
     }
     private func move(_ value: DragGesture.Value, size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
+        // Curva com parâmetros (Quique, Elástico, loops...): a alça ajusta os
+        // parâmetros como antes (horizontal A, vertical B).
+        if paramDrag != nil || (freeDrag == nil && !ease.hasHandles && ease.isParametric) {
+            if paramDrag == nil { paramDrag = (ease.paramA, ease.paramB, ease, false) }
+            guard var p = paramDrag else { return }
+            if !p.began {
+                guard hypot(value.translation.width, value.translation.height) >= 3 else { return }
+                p.began = true; onBegin()
+            }
+            let w = Float(max(1, size.width - 2 * curveInset)), h = Float(max(1, size.height - 2 * curveInset))
+            let next = p.ease0.withParams(p.a0 + Float(value.translation.width) / (w * curveParamSpan),
+                                          p.b0.map { $0 - Float(value.translation.height) / (h * curveParamSpan) })
+            paramDrag = p
+            if !next.same(ease) { onChange(next) }
+            return
+        }
         // Curva sem alças: o arrasto vira curva LIVRE (o gesto continua aqui mesmo
         // depois que o trecho já virou Livre, até soltar).
         if freeDrag != nil || (!ease.hasHandles && ease.interpolation != 16) {
@@ -1041,6 +1067,17 @@ private struct NativeCurveGraph: View {
         drag = current; onChange(current.ease)
     }
     private func finish() {
+        if let p = paramDrag {
+            paramDrag = nil
+            if p.began { onEnd() }
+            else if p.ease0.interpolation == 14 {
+                // Toque sem arrastar no Aleatório: sorteia outro desenho.
+                onBegin()
+                onChange(p.ease0.random(seed: Float((Int(p.ease0.randomSeed * 65535) + 7919) % 65536) / 65535))
+                onEnd()
+            }
+            return
+        }
         if let grab = freeDrag {
             freeDrag = nil
             if grab.points != nil { onFreeEnd() }

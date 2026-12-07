@@ -10,5 +10,5 @@
     <string name="curve_param_height">Altura</string>
     <string name="curve_param_decay">Decaimento</string>
     <string name="curve_param_strength">Força</string>
-    <string name="curve_drag_free_hint">Arraste a curva para movê-la livremente</string>
+    <string name="curve_drag_free_hint">Arraste a alça para ajustar a curva; toque no nome embaixo para mais opções</string>
 </resources>

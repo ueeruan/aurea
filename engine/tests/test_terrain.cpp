@@ -281,6 +281,31 @@ AUREA_TEST(Terrain, SculptRaiseLowerSmoothFlattenAndMaskSurviveRegeneration) {
     AUREA_CHECK(m.mask.empty());
 }
 
+// 1.1.5 (bug do dono): pôr o terreno, apagar e pôr de novo dava erro de memória —
+// a malha do apagado seguia contando no espaço do 3D. Com o orçamento apertado,
+// pôr/apagar várias vezes sempre funciona.
+AUREA_TEST(Terrain, AddDeleteAddAgainNeverRunsOutOfMemory) {
+    Engine e;
+    EngineConfig ec;
+    ec.workerCount = 1;
+    ec.disableAutosave = true;
+    ec.memoryBudgetBytes = 256ull << 20;
+    AUREA_CHECK(e.initialize(ec).ok());
+    AUREA_CHECK(e.new_project(320, 180, 30.0, nullptr).ok());
+    for (int round = 0; round < 4; ++round) {
+        const Result<u64> id = e.add_terrain(static_cast<u32>(TerrainPreset::Mountains), "Terreno");
+        AUREA_CHECK(id.ok());
+        if (!id.ok()) break;
+        Command del;
+        del.type = CommandType::LayerDelete;
+        del.layer_ref.layer = LayerId::unpack(*id);
+        AUREA_CHECK(e.apply_command(del).ok());
+    }
+    const Result<u64> last = e.add_terrain(static_cast<u32>(TerrainPreset::Islands), "Terreno");
+    AUREA_CHECK(last.ok());
+    e.shutdown();
+}
+
 AUREA_TEST(Terrain, EngineGestureIsOneUndoAndReopenRebuilds) {
     Engine e;
     EngineConfig ec;

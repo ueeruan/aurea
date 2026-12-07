@@ -10,5 +10,5 @@
     <string name="curve_param_height">Высота</string>
     <string name="curve_param_decay">Затухание</string>
     <string name="curve_param_strength">Сила</string>
-    <string name="curve_drag_free_hint">Перетащите кривую, чтобы свободно её двигать</string>
+    <string name="curve_drag_free_hint">Перетащите маркер, чтобы настроить кривую; нажмите на название внизу для других параметров</string>
 </resources>

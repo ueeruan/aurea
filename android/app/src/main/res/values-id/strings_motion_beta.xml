@@ -24,13 +24,14 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.1.4 (2240)
-• Pratinjau dan pengeditan lebih cepat.
-• Ekspor 3D dengan Motion Blur tidak macet lagi, bahkan dengan ratusan model berat.
-• Gaya Edit otomatis baru dengan teks animasi Montserrat.
-• Kurva bebas: ubah kurva easing apa pun menjadi titik dan seret ke mana saja.
-• Ulangi dengan kembali halus: tidak ada lompatan antarsiklus.
-• Teks lebih tajam, dan jarak huruf yang dianimasikan tetap di tengah.
-• Penggaris menempel di 0, jarak grid kembali, dan layer baru diberi nama dalam bahasa Anda.</string>
+    <string name="motion_release_body">Aurea 1.1.5 (2241)
+• Ekspor di iPhone dan iPad tidak lagi gagal karena galat memori (E4-20).
+• Terrain 3D: gunung, bukit pasir, ngarai, dan pulau sekali ketuk, dengan erosi, air, pahat, dan material menurut ketinggian.
+• Pantulan berulang: sepasang keyframe memantul di seluruh segmen, dan kurva tetap di tempat Anda melepasnya.
+• Bagikan preset dengan kode QR dan buka preset teman lewat kamera atau tautan.
+• Batalkan prakomposisi langsung dari layer grup.
+• Sesuaikan aplikasi: urutan, ukuran, dan tombol yang tampil.
+• Plugin yang terpasang selalu muncul (tanpa \"Efek tidak tersedia\").
+• AureaEnchance gratis, dan keyframe layer penyesuaian bergerak bersama lagi.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

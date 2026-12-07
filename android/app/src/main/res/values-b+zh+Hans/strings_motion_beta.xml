@@ -24,13 +24,14 @@
     <string name="motion_export_waiting_decode">正在等待视频解码器...</string>
     <string name="motion_link_media">重新链接媒体</string>
     <string name="motion_view_layer">查看图层</string>
-    <string name="motion_release_body">Aurea 1.1.4 (2240)
-• 预览和编辑更快。
-• 带运动模糊的 3D 导出不再卡住，即使有数百个高面数模型。
-• 全新自动剪辑风格，配有 Montserrat 动画字幕。
-• 自由曲线：把任何缓动曲线变成点，随意拖动。
-• 重复支持平滑回归：循环之间不再跳变。
-• 文字更清晰，带动画的字间距保持居中。
-• 标尺在 0 处吸附，网格间距回归，新图层以你的语言命名。</string>
+    <string name="motion_release_body">Aurea 1.1.5 (2241)
+• iPhone 和 iPad 导出不再因内存错误（E4-20）失败。
+• 3D 地形：一键生成山脉、沙丘、峡谷和岛屿，支持侵蚀、水面、雕刻和按高度分配材质。
+• 循环弹跳：一对关键帧在整段内反复弹跳，拖动曲线后会停在你松手的位置。
+• 用二维码分享预设，用相机或链接打开朋友的预设。
+• 在组图层上直接取消预合成。
+• 自定义应用：按钮的顺序、大小和显示哪些。
+• 已安装的插件始终会显示（不再出现“效果不可用”）。
+• AureaEnchance 免费，调整图层的关键帧又能一起移动了。</string>
     <string name="motion_export_checking_media">正在检查媒体...</string>
 </resources>

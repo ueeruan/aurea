@@ -24,13 +24,14 @@
     <string name="motion_export_waiting_decode">Esperando al decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular medio</string>
     <string name="motion_view_layer">Ver capa</string>
-    <string name="motion_release_body">Aurea 1.1.4 (2240)
-• Vista previa y edición más rápidas.
-• Exportar 3D con Motion Blur ya no se traba, incluso con cientos de modelos pesados.
-• Nuevo estilo de Edición automática con subtítulos animados en Montserrat.
-• Curva libre: convierte cualquier curva de easing en puntos y arrástralos a donde quieras.
-• Repetir con retorno suave: sin saltos entre un ciclo y el siguiente.
-• Texto más nítido, y el espaciado entre letras animado se mantiene centrado.
-• Reglas con imán en 0, vuelve el espaciado de la cuadrícula y las capas nuevas se nombran en tu idioma.</string>
+    <string name="motion_release_body">Aurea 1.1.5 (2241)
+• La exportación en iPhone y iPad ya no falla con el error de memoria (E4-20).
+• Terreno 3D: montañas, dunas, cañones e islas en un toque, con erosión, agua, esculpido y materiales por altura.
+• Rebote en bucle: un par de fotogramas clave rebota en todo el tramo, y la curva queda donde la sueltas.
+• Comparte presets con un código QR y abre los de tus amigos con la cámara o un enlace.
+• Deshacer precomposición directamente en la capa del grupo.
+• Personaliza la app: orden, tamaño y qué botones aparecen.
+• Los plugins instalados siempre aparecen (sin \"Efecto no disponible\").
+• AureaEnchance gratis, y los fotogramas clave de la capa de ajuste vuelven a moverse juntos.</string>
     <string name="motion_export_checking_media">Verificando archivos…</string>
 </resources>

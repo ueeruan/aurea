@@ -88,4 +88,7 @@
     <string name="mcp_bg_timeout_text">今天的Android背景时间有限。打开 Aurea 使代理可以继续。</string>
     <string name="mcp_bg_wake_title">人工智能特工想在Aurea工作</string>
     <string name="mcp_bg_wake_text">轻点打开 Aurea 并继续。</string>
+    <string name="mcp_perm_plugins">创建并安装插件</string>
+    <string name="mcp_bg_battery">如果熄屏后智能体停止工作，请将 Aurea 移出省电限制。</string>
+    <string name="mcp_bg_battery_open">打开省电设置</string>
 </resources>

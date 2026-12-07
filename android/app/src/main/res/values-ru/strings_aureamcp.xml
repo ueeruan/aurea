@@ -90,4 +90,7 @@
     <string name="mcp_bg_timeout_text">Android ограничил время в фоне на сегодня. Откройте Aurea, чтобы агент продолжил.</string>
     <string name="mcp_bg_wake_title">ИИ-агент хочет поработать в Aurea</string>
     <string name="mcp_bg_wake_text">Нажмите, чтобы открыть Aurea и продолжить.</string>
+    <string name="mcp_perm_plugins">Создавать и устанавливать плагины</string>
+    <string name="mcp_bg_battery">Если агент останавливается при выключенном экране, уберите Aurea из экономии заряда.</string>
+    <string name="mcp_bg_battery_open">Открыть экономию заряда</string>
 </resources>

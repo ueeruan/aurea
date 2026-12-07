@@ -140,8 +140,8 @@ class MainActivity : ComponentActivity() {
         opcional("hyper") {
             val entitlements = com.aurea.aurea.hyper.HyperEntitlements
             entitlements.init(this)
-            // O opt-in é gravado via adb run-as no pacote de teste, nunca por um intent.
-            if (BuildConfig.DEBUG && packageName == "com.aurea.aurea.uitest" && runningOnEmulator()) {
+            // O opt-in é gravado via adb run-as nos pacotes de teste, nunca por um intent.
+            if (BuildConfig.DEBUG && packageName in setOf("com.aurea.aurea.uitest", "com.aurea.aurea.debug") && runningOnEmulator()) {
                 entitlements.platformUnlocked = java.io.File(filesDir, "unlock-emulator-editor").isFile
             }
         }

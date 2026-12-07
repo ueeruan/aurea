@@ -30,5 +30,8 @@ namespace mcp_tools {
 /// ({"ok":true,...} ou {"ok":false,"error":"..."}).
 bool call(Engine& engine, std::mutex& model, const std::string& name, const json::Value& args, std::string& out) noexcept;
 
+/// Plugins criados pelo agente (EnginePluginTools.cpp): list/install/get/remove/run.
+bool plugin_call(Engine& engine, const std::string& name, const json::Value& args, std::string& out) noexcept;
+
 } // namespace mcp_tools
 } // namespace aurea

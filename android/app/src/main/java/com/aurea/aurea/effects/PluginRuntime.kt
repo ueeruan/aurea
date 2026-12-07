@@ -292,6 +292,9 @@ object PluginRuntime {
         }
     }
 
+    /** O plugin foi trocado por fora da folha de instalação (AureaMCP): o estado dos painéis dele recomeça. */
+    fun forget(id: String) { states.remove(id); errors.remove(id) }
+
     fun cancelInstall() {
         pendingInstall?.first?.let { File(it).delete() }
         pendingInstall = null

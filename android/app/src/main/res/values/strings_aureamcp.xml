@@ -90,4 +90,7 @@
     <string name="mcp_bg_timeout_text">O Android limitou o tempo em segundo plano por hoje. Abra o Aurea para o agente continuar.</string>
     <string name="mcp_bg_wake_title">Um agente de IA quer trabalhar no Aurea</string>
     <string name="mcp_bg_wake_text">Toque para abrir o Aurea e continuar.</string>
+    <string name="mcp_perm_plugins">Criar e instalar plugins</string>
+    <string name="mcp_bg_battery">Se o agente parar com a tela apagada, tire o Aurea da economia de bateria.</string>
+    <string name="mcp_bg_battery_open">Abrir economia de bateria</string>
 </resources>

@@ -56,13 +56,16 @@ interface McpHost {
 
 /** Catálogo do lado do app: capacidade de cada ferramenta (o espelho de discovery/mcp_catalog.js). */
 object McpCatalog {
-    val CAPABILITIES = listOf("read", "edit", "projects", "delete", "media", "device_media", "export")
+    val CAPABILITIES = listOf("read", "edit", "projects", "delete", "media", "device_media", "export", "plugins")
     /** Ligadas na primeira vez; "Galeria do aparelho" começa desligada. */
-    val DEFAULTS = mapOf("read" to true, "edit" to true, "projects" to true, "delete" to true, "media" to true, "device_media" to false, "export" to true)
+    val DEFAULTS = mapOf("read" to true, "edit" to true, "projects" to true, "delete" to true, "media" to true, "device_media" to false, "export" to true, "plugins" to true)
 
     /** O espelho de ENGINE_READ em discovery/mcp_catalog.js (as leituras do motor). */
     val ENGINE_READ = setOf("get_project_state", "list_ae_effects", "seek", "playback", "set_view",
-        "get_layer_details", "get_keyframes", "list_effect_types", "get_effect", "list_presets", "list_fonts", "get_markers", "get_work_area")
+        "get_layer_details", "get_keyframes", "list_effect_types", "get_effect", "list_presets", "list_fonts", "get_markers", "get_work_area", "list_plugins")
+
+    /** Plugins criados pelo agente (EnginePluginTools.cpp): instalam sem perguntar, com o próprio interruptor. */
+    val ENGINE_PLUGINS = setOf("install_plugin", "get_plugin", "remove_plugin")
 
     /** As ferramentas de host que ESTE app executa (o Worker só anuncia estas). */
     val HOST = mapOf(
@@ -75,7 +78,7 @@ object McpCatalog {
     /** Sempre perguntam à pessoa, mesmo com a permissão ligada. */
     val CONFIRM = setOf("delete_project")
 
-    fun capabilityOf(tool: String): String = HOST[tool] ?: if (tool in ENGINE_READ) "read" else "edit"
+    fun capabilityOf(tool: String): String = HOST[tool] ?: when (tool) { in ENGINE_READ -> "read"; in ENGINE_PLUGINS -> "plugins"; else -> "edit" }
     fun isHost(tool: String) = tool in HOST
 }
 
@@ -104,6 +107,7 @@ class McpExecutor(
             val detail = when (tool) {
                 "delete_project" -> host.projectTitle(args.optString("id")) ?: args.optString("id")
                 "run_ae_script" -> args.optString("code").take(400)
+                "install_plugin" -> args.optJSONArray("files")?.let { f -> (0 until f.length()).joinToString { i -> f.optJSONObject(i)?.optString("path").orEmpty() } }.orEmpty().take(400)
                 else -> args.toString().take(400)
             }
             if (!confirm(tool, agent, detail)) return McpReply.fail("The person did not approve \"$tool\" in the Aurea app.")

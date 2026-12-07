@@ -453,7 +453,7 @@ test("AureaOS pelo MCP: busca, referência paginada, documento, fx, estilo, bati
   assert.match((await call("resources/read", { uri: "aureaos://ref/R07_alpha/tags" })).corpo.result.contents[0].text, /typewriter/);
   assert.equal((await call("resources/read", { uri: "aureaos://ref/R07_alpha/../../x" })).corpo.error.code, -32002);
   const prompts = (await call("prompts/list")).corpo.result.prompts.map((p) => p.name);
-  assert.deepEqual(prompts, ["aureamcp_editar", "aureaos_metodo", "aureaos_diretor", "aureaos_recriar"]);
+  assert.deepEqual(prompts, ["aurea_plugin_create", "aureamcp_editar", "aureaos_metodo", "aureaos_diretor", "aureaos_recriar"]);
   const met = (await call("prompts/get", { name: "aureaos_metodo" })).corpo.result;
   assert.match(met.messages[0].content.text, /medir tudo[\s\S]*FLOW[\s\S]*KeyframeEase/);
   assert.match((await call("prompts/get", { name: "aureaos_diretor", arguments: { briefing: "reel de 30 s" } })).corpo.result.messages[0].content.text, /reel de 30 s/);
@@ -494,7 +494,7 @@ test("AureaOS pago: sem o direito, lista marcada e conteúdo recusado; com o dir
   const recurso = (await call("resources/read", { uri: "aureaos://rules" })).corpo;
   assert.equal(recurso.error.code, -32003);
   assert.ok(!JSON.stringify(recurso).includes("FLOW"));
-  assert.ok((await call("resources/list")).corpo.result.resources.every((r) => r.description.startsWith("[Paid")));
+  assert.ok((await call("resources/list")).corpo.result.resources.filter((r) => r.uri.startsWith("aureaos:")).every((r) => r.description.startsWith("[Paid")));
   assert.match((await call("tools/call", { name: "aurea_status", arguments: {} })).corpo.result.content[0].text, /AureaOS: not active/);
 
   // Com o direito: o mesmo pedido devolve o conteúdo.

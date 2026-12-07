@@ -51,6 +51,10 @@
            em AureaModel.swift);
          · mcp.*: o AureaMCP que a pessoa liga para o agente seguir com o app
            fechado. Curinga: cada pedido usa <bundle>.mcp.agent<n>. -->
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>remote-notification</string>
+    </array>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array>
         <string>$(PRODUCT_BUNDLE_IDENTIFIER).export.video</string>

@@ -8,12 +8,14 @@
 //
 //  Mensagens app → relay:
 //    {t:"hello", device:{name,platform,app}, engineTools:[...], hostTools:[...], permissions:{...},
-//              background?, serviced?, askEveryEdit?, lang?, push?:{provider:"fcm"|"apns", token, env}}
+//              background?, serviced?, askEveryEdit?, lang?, push?:{provider:"fcm"|"apns", token, env},
+//              foregroundOnly?:[ferramentas que só rodam com o app na tela], wakes?:true (o push acorda sem toque)}
 //    {t:"result", id, ok, content:[...], error?}
 //    {t:"state", permissions?, project?, background?, serviced?, askEveryEdit?, push?}
 //    {t:"focus"}  {t:"pause"}  {t:"resume"}
 //  Relay → app:
 //    {t:"welcome", paused, agents, push}  {t:"call", id, tool, args, agent, job?}  {t:"cancel", id}
+//    {t:"held"} (a fila espera o app na tela)
 //    {t:"agents", agents}  {t:"log", at, agent, tool, ok, ms}  {t:"paused", paused}
 //
 //  O Worker fala com o objeto por RPC: openSession, getSession, closeSession,
@@ -29,10 +31,13 @@
 //     auto-resposta, nem mensagem) é fechado — o app congelado deixava de ser o
 //     ativo só quando o TCP caía.
 //   · FILA persistente (storage do objeto, chave job:<id>): sem aparelho pronto,
-//     ferramenta leve e segura vira um job e a resposta é "queued, job_id"
-//     (job_status lê depois). Pesada só com o agente pedindo
-//     (aurea_queue_policy / _meta "aurea/queue"); confirmação, destrutiva ou só
-//     de interface NUNCA entra na fila nem é repetida sozinha.
+//     a ferramenta vira um job e a resposta é "queued, job_id" (job_status lê
+//     depois). Desde 07/12/2026 as pesadas também entram (allowHeavy:false
+//     recusa); confirmação, destrutiva ou só de interface NUNCA entra na fila nem
+//     é repetida sozinha: o que pede aprovação acorda o aparelho e espera um pouco.
+//   · SÓ NA TELA: o iPhone não usa a GPU em segundo plano. Essas ferramentas
+//     (`foregroundOnly` no hello) ficam na fila, na ordem, até o app ir para a
+//     frente, e o aviso visível sai mesmo com o app conectado.
 //   · O aparelho é acordado por push (mcp_push.js: FCM no Android, alerta APNs
 //     no iOS). No hello a fila é reenviada EM ORDEM, uma por vez; o id do job é
 //     a chave de idempotência (o app guarda os últimos executados e só reenvia
@@ -41,7 +46,7 @@
 // =============================================================================
 
 import { DurableObject } from "cloudflare:workers";
-import { SESSION_TOOLS, HOST_TOOLS, HEAVY, deviceTools, publicTool, queueClass } from "./mcp_catalog.js";
+import { SESSION_TOOLS, HOST_TOOLS, HEAVY, UI_ONLY, ENGINE_PLUGINS, IOS_FRONT_ONLY, deviceTools, publicTool, queueClass } from "./mcp_catalog.js";
 import { sendWake, cleanPush, pushReady } from "./mcp_push.js";
 
 export const CALL_TIMEOUT_MS = 45_000;
@@ -57,7 +62,7 @@ const DEVICE_RE = /^[A-Za-z0-9_-]{8,64}$/;
 /** Sem nada do app (mensagem ou "ping") por este tempo = socket morto (o app manda "ping" a cada 25 s). */
 export const HEARTBEAT_MS = 60_000;
 /** Um job na fila vale por isto; depois expira (o agente vê em job_status). */
-export const JOB_TTL_MS = 30 * 60_000;
+export const JOB_TTL_MS = 2 * 3600_000;
 /** Jobs terminados ficam para job_status por um dia. */
 const JOB_KEEP_MS = 24 * 3600 * 1000;
 export const MAX_QUEUED = 50;
@@ -65,11 +70,17 @@ const MAX_JOB_RECORDS = 300;
 const MAX_JOB_ATTEMPTS = 3;
 /** Resultado guardado de um job (o storage tem teto por valor). */
 const JOB_RESULT_MAX = 100 * 1024;
+/** Argumentos guardados de um job; um plugin inteiro cabe (o storage SQLite aceita 2 MB por valor). */
+const JOB_ARGS_MAX = 120 * 1024;
+const JOB_PLUGIN_MAX = 900 * 1024;
 /** Depois de mandar o push, a chamada espera um pouco: o Android costuma voltar em segundos. */
-export const QUEUE_GRACE_MS = 12_000;
-/** Intervalo mínimo entre pushes a um aparelho: na hora (enfileirou) e nas repetições do alarme. */
-const PUSH_GAP_MS = 60_000;
+export const QUEUE_GRACE_MS = 20_000;
+/** Intervalo mínimo entre pushes a um aparelho: normal, quando o último não o trouxe de volta, e nas repetições do alarme. */
+const PUSH_GAP_MS = 15_000;
+const PUSH_GAP_UNANSWERED_MS = 60_000;
 const PUSH_RETRY_MS = 5 * 60_000;
+/** Um aviso depois do outro dentro deste tempo chega sem som. */
+const PUSH_QUIET_MS = 15 * 60_000;
 const JOB_RE = /^j[0-9a-z]{8,40}$/;
 
 const now = () => Date.now();
@@ -79,6 +90,8 @@ const LOST = Object.freeze({ lost: true });
 const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, n);
 /** 2 = na frente; 1 = em segundo plano, mas servido (serviço/tarefa do agente); 0 = vai congelar. */
 const rank = (att) => (att.background !== true ? 2 : att.serviced === true ? 1 : 0);
+/** Esta ferramenta precisa do app na tela deste aparelho? (iOS) */
+const needsFront = (catalog, def) => Array.isArray(catalog?.frontOnly) && catalog.frontOnly.includes(def.name);
 const open = (j) => j.state === "queued" || j.state === "sent";
 
 export class AureaMcpRelay extends DurableObject {
@@ -193,6 +206,11 @@ export class AureaMcpRelay extends DurableObject {
           // Um hello sem push (app velho, ou a pessoa desligou o modo fora do app) apaga o token guardado.
           push: cleanPush(m.push),
           lastPush: old.lastPush ?? 0,
+          lastHello: now(),
+          frontOnly: Array.isArray(m.foregroundOnly) ? m.foregroundOnly.filter((x) => typeof x === "string").slice(0, 40)
+            : d.platform === "ios" ? IOS_FRONT_ONLY : null,
+          // O push acorda o app sem a pessoa tocar (Android sempre; iOS a partir da 1.1.5).
+          wakes: m.wakes === true || d.platform !== "ios",
         };
         if (JSON.stringify(catalog).length > 256 * 1024) catalog.engineTools = null;
         ws.serializeAttachment({ ...att, hello: true, name: clean(d.name, 60), platform: clean(d.platform, 20), app: clean(d.app, 20), focus: now(),
@@ -348,7 +366,7 @@ export class AureaMcpRelay extends DurableObject {
     const sleeping = [];
     for (const [k, c] of await this.ctx.storage.list({ prefix: "catalog:" })) {
       const id = k.slice("catalog:".length);
-      if (c?.push && !devices.some((d) => d.id === id)) sleeping.push({ id, platform: c.push.provider === "apns" ? "ios" : "android", project: c.project ?? null });
+      if (c?.push && !devices.some((d) => d.id === id)) sleeping.push({ id, platform: c.push.provider === "apns" ? "ios" : "android", wakes: c.wakes === true || c.push.provider !== "apns", project: c.project ?? null });
     }
     const queued = (await this.jobs()).filter(open).length;
     return { paused: (await this.ctx.storage.get("paused")) === true, devices, sleeping, queued };
@@ -384,25 +402,33 @@ export class AureaMcpRelay extends DurableObject {
 
   missingText(catalog, tool) {
     const exists = HOST_TOOLS.some((h) => h.name === tool) || deviceTools({ ...catalog, permissions: {} }).some((x) => x.name === tool);
+    if (!exists && (ENGINE_PLUGINS.has(tool) || tool === "list_plugins" || tool === "run_plugin_function")) return "This Aurea version cannot install plugins by itself: ask the person to update Aurea (1.1.5 or newer).";
     return exists ? `The person turned off this permission in the Aurea app (${tool}).` : `Unknown tool: ${tool}`;
   }
 
   /** Uma chamada de ferramenta do agente: valida, manda ao app e espera o resultado (ou põe na fila). */
-  async callTool({ tool, args, agent = "agent", timeoutMs, session = null, tokenId = null, requestId = null, queueHeavy = false }) {
+  async callTool({ tool, args, agent = "agent", timeoutMs, session = null, tokenId = null, requestId = null, queueHeavy = true }) {
     if ((await this.ctx.storage.get("paused")) === true) return errorResult("The person paused AureaMCP in the Aurea app. Ask them to tap Resume.");
     const t = now();
     this.calls = this.calls.filter((x) => t - x < 60_000);
     if (this.calls.length >= RATE_PER_MIN) return errorResult("Too many calls: wait a minute (limit 120 per minute).");
     if (this.pending.size >= MAX_CONCURRENT) return errorResult("Too many calls at once: wait for the running ones.");
-    const s = await this.activeSocket();
-    if (!s) return this.enqueue({ tool, args, agent, session, tokenId, requestId, queueHeavy });
+    const ask = { tool, args, agent, session, tokenId, requestId, queueHeavy };
+    const s = (await this.activeSocket()) ?? (await this.wakeForApproval(tool));
+    if (!s) return this.enqueue(ask);
     const catalog = (await this.ctx.storage.get(`catalog:${s.device}`)) ?? {};
     const def = deviceTools(catalog).find((x) => x.name === tool);
     if (!def) return errorResult(this.missingText(catalog, tool));
-    // Ainda há fila deste aparelho: a chamada nova entra atrás dela (a ordem do agente vale).
-    if (queueClass(def, { ask: catalog.ask === true }) !== "never" && (await this.queuedFor(s.device)) > 0) {
-      return this.enqueue({ tool, args, agent, session, tokenId, requestId, queueHeavy: true, device: s.device,
-        waitMs: timeoutMs ?? (def.confirm ? CONFIRM_TIMEOUT_MS : CALL_TIMEOUT_MS) });
+    const front = rank(s.att) < 2 && needsFront(catalog, def);
+    if (queueClass(def, { ask: catalog.ask === true }) === "never") {
+      // Aprovação com o app fora da tela no iPhone: o aviso chama a pessoa; a chamada não fica guardada.
+      if (front && !(await this.waitFront(s.device, UI_ONLY.has(tool)))) return errorResult(this.offScreenText(tool));
+    } else if (front || (await this.queuedFor(s.device)) > 0) {
+      // Ainda há fila deste aparelho: a chamada nova entra atrás dela (a ordem do agente vale).
+      // Fila parada esperando o app na tela: avisa a pessoa e não prende o agente.
+      const held = front || (await this.heldForFront(s.device));
+      return this.enqueue({ ...ask, queueHeavy: true, device: s.device, held,
+        waitMs: held ? null : timeoutMs ?? CALL_TIMEOUT_MS });
     }
     if (HEAVY.has(tool)) {
       if (this.heavy) return errorResult("Aurea is busy with another heavy step; try again when it finishes.");
@@ -425,6 +451,45 @@ export class AureaMcpRelay extends DurableObject {
 
   // --- fila (app fechado ou dormindo) --------------------------------------------
 
+  offScreenText(tool) { return `${tool} needs Aurea open on the screen, and the app is in the background. Ask the person to open Aurea and call it again.`; }
+
+  /** Espera (até a carência) a condição valer; o objeto já está acordado pela chamada. */
+  async waitUntil(check) {
+    const end = now() + this.queueGraceMs;
+    for (;;) {
+      const r = await check();
+      if (r || now() >= end) return r || null;
+      await new Promise((ok) => setTimeout(ok, Math.min(300, Math.max(1, end - now()))));
+    }
+  }
+
+  /** Ferramenta que pede aprovação e nenhum aparelho pronto: acorda e espera um (nunca vai para a fila). */
+  async wakeForApproval(tool) {
+    const device = await this.ctx.storage.get("active");
+    const catalog = device ? await this.ctx.storage.get(`catalog:${device}`) : null;
+    const def = catalog ? deviceTools(catalog).find((x) => x.name === tool) : null;
+    if (!def || UI_ONLY.has(tool) || queueClass(def, { ask: catalog.ask === true }) !== "never") return null;
+    if (!(await this.wakeDevices({ device }))) return null;
+    return this.waitUntil(() => this.activeSocket());
+  }
+
+  /** Chama a pessoa para abrir o app (salvo interface) e espera ele ir para a frente. */
+  async waitFront(device, uiOnly) {
+    if (uiOnly) return false;
+    if (!(await this.wakeDevices({ device }, { front: true }))) return false;
+    return !!(await this.waitUntil(() => this.readySockets().find((x) => x.device === device && rank(x.att) === 2)));
+  }
+
+  /** A fila deste aparelho está parada num passo que só roda com o app na tela? */
+  async heldForFront(device) {
+    const s = this.readySockets().find((x) => x.device === device);
+    if (!s || rank(s.att) === 2) return false;
+    const catalog = (await this.ctx.storage.get(`catalog:${device}`)) ?? {};
+    const job = (await this.jobs()).find((j) => open(j) && (!j.device || j.device === device) && !this.pending.has(j.id));
+    const def = job && deviceTools(catalog).find((x) => x.name === job.tool);
+    return !!def && queueClass(def, { ask: catalog.ask === true }) !== "never" && needsFront(catalog, def);
+  }
+
   /** Todos os jobs guardados, na ordem de criação (a chave é ordenável). */
   async jobs() { return [...(await this.ctx.storage.list({ prefix: "job:" })).values()]; }
 
@@ -437,7 +502,7 @@ export class AureaMcpRelay extends DurableObject {
    * acorda o aparelho por push e espera um pouco; voltou a tempo = o resultado de
    * verdade, senão "queued" com o job_id.
    */
-  async enqueue({ tool, args, agent, session, tokenId, requestId, queueHeavy, device = null, waitMs = null }) {
+  async enqueue({ tool, args, agent, session, tokenId, requestId, queueHeavy, device = null, held = false, waitMs = null }) {
     const bound = device ?? (await this.ctx.storage.get("active")) ?? null;
     const catalog = bound ? await this.ctx.storage.get(`catalog:${bound}`) : null;
     if (!catalog) return errorResult("The Aurea app is offline. Ask the person to open Aurea → AureaMCP on their phone or PC.");
@@ -448,7 +513,7 @@ export class AureaMcpRelay extends DurableObject {
       return errorResult(`The Aurea app is offline right now (closed or asleep). ${tool} ${def.confirm || catalog.ask ? "needs the person's approval in the app" : "only makes sense with the app open"}, so it is never queued. Ask the person to open Aurea.`);
     }
     if (kind === "heavy" && !queueHeavy) {
-      return errorResult(`The Aurea app is offline right now (closed or asleep). ${tool} is a heavy step and is not queued by default: call aurea_queue_policy {"allowHeavy": true} (or send _meta {"aurea/queue": true}) to queue it, or ask the person to open Aurea. Reads and light edits are queued automatically.`);
+      return errorResult(`The Aurea app is offline right now (closed or asleep) and this session does not queue heavy steps: call aurea_queue_policy {"allowHeavy": true} to queue ${tool}, or ask the person to open Aurea.`);
     }
     const all = await this.jobs();
     if (all.filter(open).length >= MAX_QUEUED) return errorResult(`The queue is full (${MAX_QUEUED} calls waiting for the Aurea app). Wait for the app to come back.`);
@@ -458,14 +523,14 @@ export class AureaMcpRelay extends DurableObject {
     const id = `j${t.toString(36).padStart(9, "0")}${(++this.seq).toString(36).padStart(4, "0")}${rand}`;
     const job = { id, tool, args: args ?? {}, agent, session, tokenId, requestId: requestId == null ? null : String(requestId),
       device: bound, created: t, expiresAt: t + JOB_TTL_MS, state: "queued", attempts: 0 };
-    if (JSON.stringify(job).length > 120 * 1024) return errorResult("Arguments too large to queue.");
+    if (JSON.stringify(job).length > (tool === "install_plugin" ? JOB_PLUGIN_MAX : JOB_ARGS_MAX)) return errorResult("Arguments too large to queue.");
     await this.ctx.storage.put(`job:${id}`, job);
     await this.trimJobs(all);
     await this.scheduleAlarm(job.expiresAt);
     this.pushLog({ agent, tool, event: "queued" });
     const done = new Promise((resolve) => this.jobWaiters.set(id, [...(this.jobWaiters.get(id) ?? []), resolve]));
     // Aparelho pronto (a fila está na frente da chamada nova): só drenar. Senão, acordar.
-    const woke = device ? 0 : await this.wakeDevices(job, PUSH_GAP_MS);
+    const woke = device && !held ? 0 : await this.wakeDevices(job, { front: held });
     this.kickDrain(bound);
     const grace = waitMs ?? (woke > 0 ? this.queueGraceMs : 0);
     if (grace > 0) {
@@ -476,10 +541,11 @@ export class AureaMcpRelay extends DurableObject {
     }
     this.jobWaiters.delete(id);
     return {
-      content: [{ type: "text", text: `Queued as job_id=${id}: the Aurea app is offline right now (closed or asleep). `
-        + (woke > 0 ? "Aurea was asked to wake up; " : "It runs as soon as the Aurea app comes back; ")
+      content: [{ type: "text", text: `Queued as job_id=${id}: ` + (held
+          ? "this phone only runs it (or a call before it) with Aurea open on the screen. Ask the person to open Aurea (or tap its notification); "
+          : "the Aurea app is offline right now (closed or asleep). " + (woke > 0 ? "Aurea was asked to wake up; " : "It runs as soon as the Aurea app comes back; "))
         + `queued calls run in order. Check the result with job_status {"job_id":"${id}"} (expires in ${Math.round(JOB_TTL_MS / 60_000)} min).` }],
-      structuredContent: { queued: true, job_id: id, state: "queued", expiresAt: job.expiresAt, wakeSent: woke > 0 },
+      structuredContent: { queued: true, job_id: id, state: "queued", expiresAt: job.expiresAt, wakeSent: woke > 0, ...(held ? { needsAppOnScreen: true } : {}) },
     };
   }
 
@@ -500,18 +566,27 @@ export class AureaMcpRelay extends DurableObject {
 
   /**
    * Push aos aparelhos que podem rodar o job (o vinculado, ou todos com token)
-   * que não estão prontos e não receberam push há menos de `gap`. Devolve quantos foram.
+   * que não estão prontos. `front`: precisa do app na tela, então avisa também o
+   * aparelho conectado em segundo plano. `gap` = intervalo mínimo (padrão: curto,
+   * ou longo se o último push não trouxe o app de volta). Devolve quantos estão a
+   * caminho: push enviado agora ou há instantes, ainda dentro da carência.
    */
-  async wakeDevices(job, gap) {
-    const ready = new Set(this.readySockets().map((s) => s.device));
+  async wakeDevices(job, { gap = null, front = false } = {}) {
+    const ready = new Set(this.readySockets().filter((s) => !front || rank(s.att) === 2).map((s) => s.device));
     const queued = (await this.jobs()).filter(open).length;
     let sent = 0;
     for (const [k, c] of await this.ctx.storage.list({ prefix: "catalog:" })) {
       const device = k.slice("catalog:".length);
       if (!c?.push || ready.has(device) || (job?.device && job.device !== device)) continue;
-      if (now() - (c.lastPush ?? 0) < gap) continue;
-      const r = await this.pushImpl(this.env ?? {}, c.push, { jobs: queued, project: c.project?.title, lang: c.lang });
+      const since = now() - (c.lastPush ?? 0);
+      const unanswered = front || (c.lastPush ?? 0) > (c.lastHello ?? 0);
+      if (since < (gap ?? (unanswered ? PUSH_GAP_UNANSWERED_MS : PUSH_GAP_MS))) {
+        if (c.lastPushOk && since < QUEUE_GRACE_MS) sent++;
+        continue;
+      }
+      const r = await this.pushImpl(this.env ?? {}, c.push, { jobs: queued, project: c.project?.title, lang: c.lang, quiet: since < PUSH_QUIET_MS });
       c.lastPush = now();
+      c.lastPushOk = r?.ok === true;
       if (r?.gone) c.push = null; // token morto: o app manda outro no próximo hello
       await this.ctx.storage.put(k, c);
       if (r?.ok) { sent++; this.pushLog({ event: "wake" }); }
@@ -537,6 +612,8 @@ export class AureaMcpRelay extends DurableObject {
       const job = (await this.jobs()).find((j) => open(j) && (!j.device || j.device === device) && !this.pending.has(j.id));
       if (!job) return;
       if (job.expiresAt <= now()) { await this.finishJob(job, errorResult("Expired: the Aurea app did not come back in time."), "expired"); continue; }
+      // Só roda com o app na tela: a fila espera aqui, na ordem (o state/focus/hello na frente a retoma).
+      if (await this.heldForFront(device)) { this.send(s.ws, { t: "held" }); return; }
       if ((await this.runJob(s, job)) === "lost") return;
     }
   }
@@ -599,7 +676,7 @@ export class AureaMcpRelay extends DurableObject {
     return { jobs: (await this.jobs()).filter((j) => j.tokenId === tokenId).slice(-20).reverse().map(view) };
   }
 
-  /** aurea_queue_policy: a sessão MCP aceita (ou não) pôr na fila as pesadas. */
+  /** aurea_queue_policy: a sessão MCP aceita (padrão) ou não pôr na fila as pesadas. */
   async setQueuePolicy({ id, tokenId, allowHeavy }) {
     const s = id ? await this.ctx.storage.get(`sess:${id}`) : null;
     if (!s || s.tokenId !== tokenId) return { ok: false };
@@ -627,7 +704,8 @@ export class AureaMcpRelay extends DurableObject {
       }
     }
     if (queued) {
-      await this.wakeDevices(null, PUSH_RETRY_MS);
+      await this.wakeDevices(null, { gap: PUSH_RETRY_MS });
+      for (const s of ready) if (await this.heldForFront(s.device)) await this.wakeDevices({ device: s.device }, { gap: PUSH_RETRY_MS, front: true });
       for (const s of ready) this.kickDrain(s.device);
       next = Math.min(next, t + 60_000);
     }

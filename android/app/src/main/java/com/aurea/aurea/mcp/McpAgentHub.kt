@@ -36,6 +36,12 @@ object McpAgentHub {
         /** Uma chamada começou/terminou: segura a CPU (wake lock parcial) só enquanto há chamada. */
         fun callStarted()
         fun callEnded()
+        /** Agente ativo há pouco e app fora da tela: segura a CPU por [ms] para a conexão não morrer entre uma chamada e outra. */
+        fun keepAwake(ms: Long) {}
+        /** O sistema economiza bateria com o Aurea (pode cortar o agente fora da tela). */
+        fun batteryRestricted(): Boolean = false
+        /** Abre a lista de economia de bateria do sistema. */
+        fun openBatterySettings() {}
         /** Notificação com Aprovar/Recusar. false = não dá para notificar (sem permissão). */
         fun showConfirm(id: Long, tool: String, agent: String, detail: String): Boolean
         fun clearConfirm(id: Long)

@@ -131,7 +131,8 @@ struct AureaMcpView: View {
     private var permissions: some View {
         McpSection(title: AureaText.t("mcp_perm_title")) {
             ForEach([("read", "mcp_perm_read"), ("edit", "mcp_perm_edit"), ("projects", "mcp_perm_projects"),
-                     ("delete", "mcp_perm_delete"), ("media", "mcp_perm_media"), ("export", "mcp_perm_export")], id: \.0) { item in
+                     ("delete", "mcp_perm_delete"), ("media", "mcp_perm_media"), ("export", "mcp_perm_export"),
+                     ("plugins", "mcp_perm_plugins")], id: \.0) { item in
                 toggleRow(AureaText.t(item.1), mcp.permissions[item.0] == true, "mcp.perm.\(item.0)") { mcp.setPermission(item.0, $0) }
             }
             McpDeviceMediaToggle(mcp: mcp)

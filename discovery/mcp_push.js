@@ -7,7 +7,9 @@
 //             a fila. Nada aparece para a pessoa além da notificação do serviço.
 //    iOS      APNs, alerta VISÍVEL ("O agente quer editar 'Projeto X'"): o iOS
 //             não deixa um app suspenso trabalhar sozinho; o toque abre o app,
-//             que conecta e drena a fila.
+//             que conecta e drena a fila. O alerta leva content-available: com o app
+//             suspenso, o iOS costuma dar uns 30 s a ele, e o que não usa a GPU anda
+//             sozinho (o app tira o aviso depois). Só o primeiro aviso toca.
 //
 //  Segredos (nenhum no código; `wrangler secret put ...` pelo dono):
 //    FCM_SERVICE_ACCOUNT   JSON da conta de serviço do projeto Firebase com o papel
@@ -80,7 +82,7 @@ async function sendFcm(env, target, data) {
     headers: { authorization: `Bearer ${access}`, "content-type": "application/json" },
     // Só dados (sem "notification"): o app decide o que mostrar. Prioridade alta = o
     // Android deixa o app subir o serviço em primeiro plano mesmo fechado (isenção do FCM).
-    body: JSON.stringify({ message: { token: target.token, data, android: { priority: "HIGH", ttl: "600s" } } }),
+    body: JSON.stringify({ message: { token: target.token, data, android: { priority: "HIGH", ttl: "3600s" } } }),
   });
   if (r.ok) return { ok: true };
   const body = await r.json().catch(() => ({}));
@@ -108,7 +110,7 @@ async function apnsJwt(env) {
  * aqui (precisa de teste depois do deploy). Se falhar, a alternativa documentada no
  * relatório é mandar o iOS pelo FCM (chave APNs no Firebase + FirebaseMessaging).
  */
-async function sendApns(env, target, alert, data) {
+async function sendApns(env, target, alert, data, quiet) {
   const host = target.env === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
   const r = await fetch(`https://${host}/3/device/${encodeURIComponent(target.token)}`, {
     method: "POST",
@@ -117,12 +119,13 @@ async function sendApns(env, target, alert, data) {
       "apns-topic": env.APNS_TOPIC || env.APPLE_BUNDLE_ID,
       "apns-push-type": "alert",
       "apns-priority": "10",
-      "apns-expiration": String(Math.floor(Date.now() / 1000) + 600),
+      "apns-expiration": String(Math.floor(Date.now() / 1000) + 3600),
       // Uma notificação por conta: a próxima substitui a anterior na Central.
       "apns-collapse-id": "aurea-mcp-wake",
       "content-type": "application/json",
     },
-    body: JSON.stringify({ aps: { alert, sound: "default", "thread-id": "aurea-mcp", "interruption-level": "time-sensitive" }, ...data }),
+    body: JSON.stringify({ aps: { alert, "content-available": 1, "thread-id": "aurea-mcp",
+      ...(quiet ? { "interruption-level": "passive" } : { sound: "default", "interruption-level": "time-sensitive" }) }, ...data }),
   });
   if (r.ok) return { ok: true };
   const body = await r.json().catch(() => ({}));
@@ -131,7 +134,7 @@ async function sendApns(env, target, alert, data) {
 }
 
 /**
- * Acorda um aparelho. `target` = {provider, token, env}; `info` = {jobs, project, lang}.
+ * Acorda um aparelho. `target` = {provider, token, env}; `info` = {jobs, project, lang, quiet}.
  * Nunca lança (o relay segue com a fila mesmo sem push).
  */
 export async function sendWake(env, target, info = {}) {
@@ -139,7 +142,7 @@ export async function sendWake(env, target, info = {}) {
     if (!pushReady(env, target?.provider)) return { ok: false, error: "push_not_configured" };
     const data = { t: "mcp_wake", jobs: String(info.jobs ?? 1) };
     if (target.provider === "fcm") return await sendFcm(env, target, data);
-    return await sendApns(env, target, alertText(info.lang, info.project), { aurea: data });
+    return await sendApns(env, target, alertText(info.lang, info.project), { aurea: data }, info.quiet === true);
   } catch (e) {
     return { ok: false, error: String(e?.message ?? e).slice(0, 80) };
   }

@@ -38,7 +38,9 @@ import com.aurea.aurea.ui.i18n.AppText
  *   mediaProcessing e, recusado, dataSync no Android 15+; dataSync no 10–14.
  *   O Android 15+ dá ~6 h por dia a cada tipo em segundo plano: no [onTimeout]
  *   o serviço sai na hora e avisa (abrir o Aurea zera a conta).
- * - Wake lock parcial SÓ enquanto uma chamada roda ([callStarted]/[callEnded]).
+ * - Wake lock parcial enquanto uma chamada roda ([callStarted]/[callEnded]) e por
+ *   alguns minutos depois da última ([keepAwake]): sem ele a CPU dormia entre duas
+ *   chamadas, a conexão caía e o agente parava ao sair do app (07/12/2026).
  * - Notificação fixa com Pausar e Parar; aprovações fora da tela chegam como
  *   notificação com Aprovar/Recusar ([McpActionReceiver]).
  *
@@ -90,11 +92,13 @@ class McpAgentService : Service() {
 
     override fun onDestroy() {
         releaseWake()
+        releaseSession()
         McpAgentHub.markServiceRunning(false)
         super.onDestroy()
     }
 
     private fun leave() {
+        releaseSession()
         runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
         stopSelf()
         McpAgentHub.markServiceRunning(false)
@@ -113,6 +117,7 @@ class McpAgentService : Service() {
         private const val WAKE_MAX_MS = 10L * 60 * 1000
 
         private var wake: PowerManager.WakeLock? = null
+        private var session: PowerManager.WakeLock? = null
         private var calls = 0
 
         /** Liga (app na frente, ou o push do FCM). Falha em silêncio: o relay continua com a fila. */
@@ -133,7 +138,21 @@ class McpAgentService : Service() {
             val store = (app as? AureaApplication)?.editorStore() ?: return
             val mcp = store.mcp
             if (!McpAgentHub.foreground) store.agentTouch()
-            mcp.start()
+            mcp.reconnectIfStale()
+        }
+
+        /** Segura a CPU por [ms] a partir de agora (renova a cada chamada; solta sozinho). */
+        @Synchronized fun keepAwake(context: Context, ms: Long) {
+            runCatching {
+                val lock = session ?: (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aurea:mcp-session").apply { setReferenceCounted(false) }.also { session = it }
+                lock.acquire(ms)
+            }.onFailure { Log.w(TAG, "session wake lock unavailable", it) }
+        }
+
+        @Synchronized private fun releaseSession() {
+            runCatching { session?.let { if (it.isHeld) it.release() } }
+            session = null
         }
 
         @Synchronized fun callStarted(context: Context) {
@@ -276,6 +295,15 @@ class AndroidMcpPlatform(private val app: Application) : McpAgentHub.Platform {
     override fun stopService() { McpAgentService.stop(app) }
     override fun callStarted() = McpAgentService.callStarted(app)
     override fun callEnded() = McpAgentService.callEnded()
+    override fun keepAwake(ms: Long) = McpAgentService.keepAwake(app, ms)
+    override fun batteryRestricted(): Boolean =
+        runCatching { !(app.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(app.packageName) }.getOrDefault(false)
+    override fun openBatterySettings() {
+        // A lista do sistema (a pessoa escolhe o Aurea): o pedido direto exige uma permissão que a Play restringe.
+        val list = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        val details = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + app.packageName))
+        for (i in listOf(list, details)) if (runCatching { app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
     override fun showConfirm(id: Long, tool: String, agent: String, detail: String) = McpAgentService.showConfirm(app, id, tool, agent, detail)
     override fun clearConfirm(id: Long) = McpAgentService.clearConfirm(app, id)
     override fun requestPushToken(onToken: (String?) -> Unit) = McpPushService.requestToken(app) { t -> main.post { onToken(t) } }

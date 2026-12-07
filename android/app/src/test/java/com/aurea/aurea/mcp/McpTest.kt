@@ -252,6 +252,10 @@ class McpTest {
         val set = Regex("""export const ENGINE_READ = new Set\(\[([^\]]*)\]""").find(worker)!!.groupValues[1]
         val workerRead = Regex("\"([a-z_]+)\"").findAll(set).map { it.groupValues[1] }.toSet()
         assertEquals(workerRead, McpCatalog.ENGINE_READ)
+        val plugins = Regex("""export const ENGINE_PLUGINS = new Set\(\[([^\]]*)\]""").find(worker)!!.groupValues[1]
+        assertEquals(Regex("\"([a-z_]+)\"").findAll(plugins).map { it.groupValues[1] }.toSet(), McpCatalog.ENGINE_PLUGINS)
+        for (t in McpCatalog.ENGINE_PLUGINS) assertEquals("plugins", McpCatalog.capabilityOf(t))
+        assertEquals("edit", McpCatalog.capabilityOf("run_plugin_function"))
         for (t in listOf("get_layer_details", "get_keyframes", "get_effect", "list_fonts", "get_markers", "get_work_area")) assertEquals(t, "read", McpCatalog.capabilityOf(t))
         for (t in listOf("set_property", "add_keyframes", "add_effect", "set_text_style", "set_marker", "set_work_area")) assertEquals(t, "edit", McpCatalog.capabilityOf(t))
         // Leitura não manda a interface reler; escrita manda.

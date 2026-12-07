@@ -11,6 +11,8 @@
 #include "aurea/project/Presets.hpp"
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace aurea;
@@ -63,7 +65,8 @@ AUREA_TEST(McpTools, ToolTableHasEveryPhaseCTool) {
                             "move_keyframe", "set_keyframe_easing", "list_effect_types", "get_effect", "add_effect",
                             "remove_effect", "move_effect", "set_effect_enabled", "list_presets", "apply_preset",
                             "list_fonts", "set_text_style", "get_markers", "set_marker", "delete_marker",
-                            "get_work_area", "set_work_area"};
+                            "get_work_area", "set_work_area", "list_plugins", "install_plugin",
+                            "get_plugin", "remove_plugin", "run_plugin_function"};
     for (const char* name : wanted) {
         bool found = false;
         for (const auto& t : tools.array) {
@@ -276,4 +279,96 @@ AUREA_TEST(McpTools, LockedLayerAndBadArgumentsChangeNothing) {
     AUREA_CHECK(McpRig::okOf(r.call("run_ae_script", R"({"code":"app.project.activeItem.layer(2).locked = true;"})")));
     if (r.details(r.solid).get("locked")->boolean)
         AUREA_CHECK(!McpRig::okOf(r.call("set_property", "{" + r.L(r.solid) + R"(,"property":"opacity","value":0.5})")));
+}
+
+// --- plugins criados pelo agente (EnginePluginTools.cpp) -------------------------------
+
+namespace {
+
+std::string jstr(const std::string& s) { json::Writer w; w.value(s); return w.str(); }
+
+std::string plugin_args(const std::vector<std::pair<std::string, std::string>>& files) {
+    std::string out = "{\"files\":[";
+    for (usize i = 0; i < files.size(); ++i)
+        out += (i ? ",{\"path\":" : "{\"path\":") + jstr(files[i].first) + ",\"text\":" + jstr(files[i].second) + "}";
+    return out + "]}";
+}
+
+std::string panel_manifest(const std::string& permissions = "") {
+    return R"({"aureaPlugin":2,"id":"agent.test.panel","version":"1.0.0","kind":"panel","name":{"en":"Agent"},"script":"main.js",)" + permissions +
+           R"("ui":{"panels":[{"id":"main","title":"Agent","placement":["editor.panel"],"controls":[{"id":"go","type":"button","label":"Go","onClick":"go"}]}]}})";
+}
+
+struct PluginDir {
+    std::filesystem::path dir = std::filesystem::temp_directory_path() / "aurea_mcp_plugins";
+    PluginDir() { std::filesystem::remove_all(dir); std::filesystem::create_directories(dir); }
+    ~PluginDir() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
+};
+
+} // namespace
+
+AUREA_TEST(McpPluginTools, AgentInstallsReadsRunsAndRemovesAPlugin) {
+    PluginDir d;
+    McpRig r;
+    AUREA_CHECK(r.ok);
+    r.e.set_plugin_directory(d.dir.string().c_str());
+    const std::string script = "function go(n) { console.log('oi ' + n); return n; }";
+    json::Value v = r.call("install_plugin", plugin_args({{"plugin.json", panel_manifest(R"("permissions":{"clipboard":true},)")}, {"main.js", script}}));
+    if (!McpRig::okOf(v)) std::printf("install: %s\n", v.get("error") ? v.get("error")->string.c_str() : "?");
+    AUREA_CHECK(McpRig::okOf(v));
+    if (!McpRig::okOf(v)) return;
+    AUREA_CHECK(v.get("id") && v.get("id")->string == "agent.test.panel");
+    // A permissão pedida entra desligada.
+    AUREA_CHECK(v.get("permissionsOff") && v.get("permissionsOff")->array.size() == 1);
+    AUREA_CHECK(McpRig::okOf(r.call("run_plugin_function", R"({"id":"agent.test.panel","function":"go","args":["a\"b"]})")));
+    v = r.call("get_plugin", R"({"id":"agent.test.panel"})");
+    AUREA_CHECK(McpRig::okOf(v));
+    AUREA_CHECK(v.get("files")->array.size() == 2);
+    AUREA_CHECK(!v.get("console")->array.empty());
+    // A pessoa liga; atualizar sem pedir nada a mais mantém, pedir mais desliga tudo.
+    AUREA_CHECK(r.e.set_plugin_permissions("agent.test.panel", plugins::kPermClipboard));
+    v = r.call("install_plugin", plugin_args({{"plugin.json", panel_manifest(R"("permissions":{"clipboard":true},)")}, {"main.js", script}}));
+    AUREA_CHECK(McpRig::okOf(v) && v.get("updated")->boolean && !v.get("permissionsOff"));
+    v = r.call("install_plugin", plugin_args({{"plugin.json", panel_manifest(R"("permissions":{"clipboard":true,"files":true},)")}, {"main.js", script}}));
+    AUREA_CHECK(McpRig::okOf(v) && v.get("permissionsOff") && v.get("permissionsOff")->array.size() == 2);
+    AUREA_CHECK(McpRig::okOf(r.call("remove_plugin", R"({"id":"agent.test.panel"})")));
+    AUREA_CHECK(r.call("list_plugins").get("plugins")->array.empty());
+    // Nada temporário sobra na pasta.
+    for (const auto& f : std::filesystem::directory_iterator(d.dir)) AUREA_CHECK(f.path().filename().string().rfind(".mcp-", 0) != 0);
+}
+
+AUREA_TEST(McpPluginTools, PluginsOfThePersonAreOffLimits) {
+    PluginDir d;
+    const auto mine = d.dir / "agent.test.panel";
+    std::filesystem::create_directories(mine);
+    { std::ofstream(mine / "plugin.json") << panel_manifest(); std::ofstream(mine / "main.js") << "function go() {}"; }
+    McpRig r;
+    AUREA_CHECK(r.ok);
+    r.e.set_plugin_directory(d.dir.string().c_str());
+    AUREA_CHECK(r.call("list_plugins").get("plugins")->array.size() == 1);
+    AUREA_CHECK(!McpRig::okOf(r.call("get_plugin", R"({"id":"agent.test.panel"})")));
+    AUREA_CHECK(!McpRig::okOf(r.call("remove_plugin", R"({"id":"agent.test.panel"})")));
+    AUREA_CHECK(!McpRig::okOf(r.call("run_plugin_function", R"({"id":"agent.test.panel","function":"go"})")));
+    AUREA_CHECK(!McpRig::okOf(r.call("install_plugin", plugin_args({{"plugin.json", panel_manifest()}, {"main.js", "function go() {}"}}))));
+    AUREA_CHECK(r.call("list_plugins").get("plugins")->array.size() == 1);
+}
+
+AUREA_TEST(McpPluginTools, BadPackagesAreRefusedWithAReason) {
+    PluginDir d;
+    McpRig r;
+    AUREA_CHECK(r.ok);
+    r.e.set_plugin_directory(d.dir.string().c_str());
+    const auto refused = [&](const std::string& args) {
+        const json::Value v = r.call("install_plugin", args);
+        return !McpRig::okOf(v) && v.get("error") && !v.get("error")->string.empty();
+    };
+    AUREA_CHECK(refused("{}"));
+    AUREA_CHECK(refused(plugin_args({{"main.js", "1"}})));
+    AUREA_CHECK(refused(plugin_args({{"../plugin.json", panel_manifest()}})));
+    AUREA_CHECK(refused(plugin_args({{"/plugin.json", panel_manifest()}})));
+    AUREA_CHECK(refused(plugin_args({{"plugin.json", panel_manifest()}, {".mcp", "1"}})));
+    AUREA_CHECK(refused(plugin_args({{"plugin.json", "{"}})));
+    AUREA_CHECK(refused(plugin_args({{"plugin.json", panel_manifest()}, {"main.js", "function ("}})));
+    AUREA_CHECK(refused(plugin_args({{"plugin.json", panel_manifest()}, {"main.js", std::string(1100 * 1024, ' ')}})));
+    AUREA_CHECK(r.call("list_plugins").get("plugins")->array.empty());
 }

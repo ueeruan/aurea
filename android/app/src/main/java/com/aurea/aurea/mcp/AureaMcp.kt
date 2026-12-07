@@ -119,6 +119,10 @@ class AureaMcp(
 
     private var loop: Job? = null
     @Volatile private var socket: McpSocket? = null
+    /** Última mensagem do relay (o "pong" chega a cada 25 s numa conexão viva). */
+    @Volatile private var heardAt = 0L
+    /** Fim da última chamada de um agente. */
+    private var lastCallAt = 0L
     private val running = HashMap<String, Job>()
 
     private val executor = McpExecutor(
@@ -145,6 +149,23 @@ class AureaMcp(
         if (!enabled) { status = Status.Off; return }
         if (loop?.isActive == true) { if (McpAgentHub.foreground) send(JSONObject().put("t", "focus")); return }
         loop = scope.launch { connectLoop() }
+    }
+
+    /**
+     * Garante uma conexão VIVA: sem notícia do relay há mais de [STALE_MS] (a CPU dormiu,
+     * a rede trocou) ou esperando a próxima tentativa, recomeça já. As chamadas em
+     * andamento continuam (não moram no laço da conexão).
+     */
+    fun reconnectIfStale() {
+        if (!enabled) return
+        val s = socket
+        val waiting = s == null && status == Status.Offline
+        val stale = s != null && System.currentTimeMillis() - heardAt > STALE_MS
+        if (loop?.isActive == true && !waiting && !stale) { start(); return }
+        loop?.cancel(); loop = null
+        socket = null
+        if (s != null) scope.launch(Dispatchers.IO) { s.close() }
+        start()
     }
 
     /** `forgetPush`: o relay apaga o token antes de fechar (desligado = nada de push). */
@@ -226,7 +247,7 @@ class AureaMcp(
     fun onLifecycleChanged() {
         val fg = McpAgentHub.foreground
         if (fg && enabled && keepWorking && hadAgent && !McpAgentHub.serviceRunning) McpAgentHub.platform?.startService()
-        if (fg && enabled && loop?.isActive != true) start()
+        if (fg) reconnectIfStale()
         send(JSONObject().put("t", "state").put("background", !fg).put("serviced", McpAgentHub.serviceRunning))
         if (fg) { serviceIdle?.cancel(); serviceIdle = null } else touchService()
     }
@@ -271,6 +292,10 @@ class AureaMcp(
     private fun touchService() {
         serviceIdle?.cancel()
         if (McpAgentHub.foreground || !McpAgentHub.serviceRunning) { serviceIdle = null; return }
+        // Agente ativo há pouco: a CPU fica acordada entre as chamadas. Sem push para acordar depois, por mais tempo.
+        val awake = if (pushWake) AWAKE_MS else SERVICE_IDLE_MS
+        val left = lastCallAt + awake - System.currentTimeMillis()
+        if (left in 1..awake) McpAgentHub.platform?.keepAwake(left)
         serviceIdle = scope.launch {
             delay(SERVICE_IDLE_MS)
             if (!McpAgentHub.foreground && pushWake && running.isEmpty() && confirm == null) {
@@ -355,12 +380,13 @@ class AureaMcp(
             try {
                 withContext(Dispatchers.IO) { s.connect() }
                 socket = s
+                heardAt = System.currentTimeMillis()
                 status = Status.Online
                 backoff = 1_000L
                 send(hello())
                 if (pushToken == null) requestPush()
                 pinger = scope.launch { while (isActive) { delay(25_000); runCatching { withContext(Dispatchers.IO) { s.sendText("ping") } } } }
-                withContext(Dispatchers.IO) { s.readLoop { text -> scope.launch(Dispatchers.Main) { onMessage(text) } } }
+                withContext(Dispatchers.IO) { s.readLoop { text -> heardAt = System.currentTimeMillis(); scope.launch(Dispatchers.Main) { onMessage(text) } } }
             } catch (c: CancellationException) {
                 s.close(); throw c
             } catch (e: McpSocket.HandshakeFailure) {
@@ -374,7 +400,7 @@ class AureaMcp(
             if (!enabled) break
             if (status != Status.NoAccount) status = Status.Offline
             delay(backoff)
-            backoff = (backoff * 2).coerceAtMost(60_000L)
+            backoff = (backoff * 2).coerceAtMost(if (McpAgentHub.serviceRunning) 15_000L else 60_000L)
         }
     }
 
@@ -453,6 +479,7 @@ class AureaMcp(
             // Só o que de fato rodou até o fim vira "feito" (cancelado/pausado pode voltar da fila).
             if (job && ran) rememberJob(id, reply)
             sendResult(id, reply)
+            lastCallAt = System.currentTimeMillis()
             onCallEnded()
             touchService()
         }
@@ -653,6 +680,10 @@ class AureaMcp(
         private const val JOBS_MAX = 60
         /** Fora da tela sem chamadas por este tempo e com push no Worker: o serviço sai. */
         private const val SERVICE_IDLE_MS = 30L * 60 * 1000
+        /** Com push: a CPU fica acordada por este tempo depois da última chamada (o push cobre o resto). */
+        private const val AWAKE_MS = 10L * 60 * 1000
+        /** Conexão sem nada chegando por este tempo está morta (o "pong" vem a cada 25 s). */
+        private const val STALE_MS = 35_000L
         private const val CONFIRM_MS = 85_000L
         private const val LOG_MAX = 200
         private val confirmSeq = java.util.concurrent.atomic.AtomicLong(1)

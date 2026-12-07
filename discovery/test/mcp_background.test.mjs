@@ -107,7 +107,7 @@ function app(env, uid, { device = "phone-0001", permissions = {}, push = PUSH_FC
 const ok = (c) => ({ t: "result", id: c.id, ok: true, content: [{ type: "text", text: JSON.stringify({ ok: true, tool: c.tool, job: c.job === true }) }] });
 
 // --- classificação --------------------------------------------------------------------
-test("fila: leve entra; pesada só com pedido; confirmação, destrutiva e só de interface nunca; 'Perguntar antes' barra edições", () => {
+test("fila: leve entra; pesada marcada; confirmação, destrutiva e só de interface nunca; 'Perguntar antes' barra edições", () => {
   const tools = deviceTools({ engineTools: DEFAULT_ENGINE_TOOLS, hostTools: ["delete_project", "render_frame", "list_projects", "export_video"], permissions: {} });
   const def = (n) => tools.find((t) => t.name === n) ?? { name: n };
   assert.equal(queueClass(def("get_project_state")), "yes");
@@ -146,7 +146,7 @@ test("app fechado: a chamada vira job, o aparelho é acordado por push, o hello 
   const r2 = (await call("tools/call", { name: "set_property", arguments: { layer: 1, property: "opacity", value: 0.5 } })).result;
   const job2 = r2.structuredContent.job_id;
   assert.ok(job2 > job1, "ids em ordem de criação");
-  assert.equal(R.pushes.length, 1, "um push por minuto por aparelho");
+  assert.equal(R.pushes.length, 1, "um push só enquanto o primeiro está a caminho");
 
   const st = (await call("tools/call", { name: "aurea_status", arguments: {} })).result.content[0].text;
   assert.match(st, /can be woken up/);
@@ -179,7 +179,7 @@ test("app fechado: a chamada vira job, o aparelho é acordado por push, o hello 
   assert.deepEqual(JSON.parse(direta.content[0].text), { ok: true, tool: "get_project_state", job: false });
 });
 
-test("fila: pesada falha na hora sem pedido; com aurea_queue_policy ou _meta entra; delete_project e open_panel nunca; 'Perguntar antes' barra edição", async () => {
+test("fila: pesada entra; com aurea_queue_policy false ou _meta false falha na hora; delete_project e open_panel nunca; 'Perguntar antes' barra edição", async () => {
   const { env } = ambiente();
   const { uid, sessao } = await conta(env);
   const { call } = await iniciar(env, sessao);
@@ -187,12 +187,15 @@ test("fila: pesada falha na hora sem pedido; com aurea_queue_policy ou _meta ent
   await a.hello();
   await a.close();
 
+  assert.equal((await call("tools/call", { name: "run_ae_script", arguments: { code: "1" } })).result.structuredContent?.queued, true, "pesada entra por padrão");
+  assert.equal((await call("tools/call", { name: "run_ae_script", arguments: { code: "1" }, _meta: { "aurea/queue": false } })).result.isError, true);
+  assert.match((await call("tools/call", { name: "aurea_queue_policy", arguments: { allowHeavy: false } })).result.content[0].text, /fail at once/);
   const heavy = (await call("tools/call", { name: "run_ae_script", arguments: { code: "1" } })).result;
   assert.equal(heavy.isError, true);
   assert.match(heavy.content[0].text, /aurea_queue_policy/);
   const meta = (await call("tools/call", { name: "run_ae_script", arguments: { code: "1" }, _meta: { "aurea/queue": true } })).result;
   assert.equal(meta.structuredContent?.queued, true, "_meta pede a fila");
-  assert.match((await call("tools/call", { name: "aurea_queue_policy", arguments: { allowHeavy: true } })).result.content[0].text, /queued too/);
+  assert.match((await call("tools/call", { name: "aurea_queue_policy", arguments: { allowHeavy: true } })).result.content[0].text, /are queued/);
   assert.equal((await call("tools/call", { name: "render_frame", arguments: {} })).result.structuredContent?.queued, true);
 
   const del = (await call("tools/call", { name: "delete_project", arguments: { id: "x" } })).result;
@@ -454,4 +457,111 @@ test("push: FCM HTTP v1 (conta de serviço, dados de prioridade alta) e APNs (JW
     globalThis.fetch = real;
     forgetPushCache();
   }
+});
+
+// --- 07/12/2026: aprovação acorda, passos só na tela e plugins ---------------------------
+test("aprovação com o app fechado: acorda o aparelho e pergunta ao vivo, sem passar pela fila", async () => {
+  const { env } = ambiente();
+  const { uid } = await conta(env);
+  const a = app(env, uid);
+  await a.hello();
+  await a.close();
+  const R = a.relay;
+  R.queueGraceMs = 2000;
+  R.pushReply = () => { setTimeout(async () => { const b = app(env, uid, { background: true, serviced: true }); b.answer(ok); await b.hello(); }, 10); return { ok: true }; };
+  const r = await R.callTool({ tool: "delete_project", args: { id: "x" }, tokenId: "t1" });
+  assert.deepEqual(JSON.parse(r.content[0].text), { ok: true, tool: "delete_project", job: false });
+  assert.equal((await R.jobs()).length, 0);
+});
+
+test("iPhone em segundo plano: o leve roda, o que usa a GPU espera na fila com aviso, e a ordem vale quando o app vai para a frente", async () => {
+  const { env } = ambiente();
+  const { uid } = await conta(env);
+  const PUSH = { provider: "apns", token: "ab".repeat(32) };
+  const a = app(env, uid, { platform: "ios", push: PUSH, background: true, serviced: true });
+  a.answer(ok);
+  await a.hello({ foregroundOnly: ["render_frame", "install_plugin"], wakes: true });
+  const R = a.relay;
+  assert.equal((await R.callTool({ tool: "get_project_state", args: {}, tokenId: "t1" })).structuredContent, undefined);
+  const foto = await R.callTool({ tool: "render_frame", args: {}, tokenId: "t1" });
+  assert.equal(foto.structuredContent.needsAppOnScreen, true);
+  assert.equal(R.pushes.length, 1, "avisa mesmo com o app conectado");
+  const depois = await R.callTool({ tool: "set_property", args: { layer: 1, property: "opacity", value: 1 }, tokenId: "t1" });
+  assert.equal(depois.structuredContent.queued, true, "atrás da fila");
+  assert.equal(a.ws.sent.filter((m) => m.t === "call").length, 1);
+  assert.ok(a.ws.sent.some((m) => m.t === "held"), "o app sabe que a fila espera a tela");
+  assert.match((await R.callTool({ tool: "open_panel", args: { panel: "media" }, tokenId: "t1" })).content[0].text, /open_panel/);
+  a.ws.sent = a.ws.sent.filter((m) => m.tool !== "open_panel");
+  await a.state({ background: false });
+  await R.draining.get("phone-0001");
+  assert.deepEqual(a.ws.sent.filter((m) => m.t === "call").map((m) => m.tool), ["get_project_state", "render_frame", "set_property"]);
+  assert.equal((await R.jobStatus({ tokenId: "t1", jobId: foto.structuredContent.job_id })).state, "done");
+});
+
+test("app iOS antigo (sem foregroundOnly): vale a lista padrão; Android não tem passo só na tela", async () => {
+  const { env } = ambiente();
+  const { uid } = await conta(env);
+  const a = app(env, uid, { platform: "ios", background: true, serviced: true });
+  a.answer(ok);
+  await a.hello();
+  assert.equal((await a.relay.callTool({ tool: "save_project", args: {}, tokenId: "t1" })).structuredContent.needsAppOnScreen, true);
+  const c = await conta(env, 2);
+  const b = app(env, c.uid, { background: true, serviced: true });
+  b.answer(ok);
+  await b.hello();
+  assert.equal((await b.relay.callTool({ tool: "render_frame", args: {}, tokenId: "t1" })).structuredContent, undefined);
+});
+
+test("push sem resposta: não repete a cada chamada nem prende o agente; o segundo aviso vem sem som", async () => {
+  const { env } = ambiente();
+  const { uid } = await conta(env);
+  const a = app(env, uid);
+  await a.hello();
+  await a.close();
+  const R = a.relay;
+  await R.callTool({ tool: "get_project_state", args: {}, tokenId: "t1" });
+  assert.equal(R.pushes[0].info.quiet, false);
+  const ajustar = async (ms) => { const c = await R.ctx.storage.get("catalog:phone-0001"); c.lastPush = Date.now() - ms; c.lastHello = 0; await R.ctx.storage.put("catalog:phone-0001", c); };
+  await ajustar(30_000);
+  const r = await R.callTool({ tool: "get_project_state", args: {}, tokenId: "t1" });
+  assert.equal(R.pushes.length, 1);
+  assert.equal(r.structuredContent.wakeSent, false);
+  await ajustar(70_000);
+  await R.callTool({ tool: "get_project_state", args: {}, tokenId: "t1" });
+  assert.equal(R.pushes.length, 2);
+  assert.equal(R.pushes[1].info.quiet, true);
+});
+
+test("plugins: documentação grátis (ferramenta, recursos e prompt), instalação pelo interruptor próprio e pacote grande na fila", async () => {
+  const { env } = ambiente();
+  const { uid, sessao } = await conta(env);
+  const { call } = await iniciar(env, sessao);
+  const a = app(env, uid);
+  a.answer(ok);
+  await a.hello();
+  const nomes = (await call("tools/list")).result.tools.map((t) => t.name);
+  for (const n of ["plugin_docs", "install_plugin", "list_plugins", "get_plugin", "remove_plugin", "run_plugin_function"]) assert.equal(nomes.filter((x) => x === n).length, 1, n);
+  const docs = async (args) => (await call("tools/call", { name: "plugin_docs", arguments: args })).result;
+  assert.match((await docs({})).content[0].text, /install_plugin[\s\S]*guide\/4/);
+  assert.match((await docs({ topic: "guide/4" })).content[0].text, /aurea_main/);
+  assert.match((await docs({ example: "rgb-wave" })).content[0].text, /plugin\.json/);
+  assert.match((await docs({ query: "premultiplied alpha" })).content[0].text, /topic guide/);
+  for (const ruim of [{ topic: "__proto__" }, { topic: "x/1" }, { example: "constructor" }]) assert.equal((await docs(ruim)).isError, true);
+  const recursos = (await call("resources/list")).result.resources.filter((r) => r.uri.startsWith("aurea-plugins:"));
+  assert.ok(recursos.length > 10);
+  for (const r of recursos) assert.ok((await call("resources/read", { uri: r.uri })).result.contents[0].text.length > 50, r.uri);
+  assert.match((await call("prompts/get", { name: "aurea_plugin_create", arguments: { idea: "neve" } })).result.messages[0].content.text, /neve/);
+
+  assert.ok(!(await call("tools/call", { name: "install_plugin", arguments: { files: [] } })).result.isError);
+  await a.state({ permissions: { plugins: false } });
+  assert.match((await call("tools/call", { name: "install_plugin", arguments: { files: [] } })).result.content[0].text, /turned off/);
+  await a.state({ permissions: {} });
+  await a.close();
+  const grande = (await call("tools/call", { name: "install_plugin", arguments: { files: [{ path: "a.js", text: "x".repeat(400_000) }] } })).result;
+  assert.equal(grande.structuredContent?.queued, true);
+  const velho = app(env, uid);
+  velho.answer(ok);
+  await velho.hello({ engineTools: DEFAULT_ENGINE_TOOLS.filter((t) => !t.function.name.includes("plugin")) });
+  await velho.relay.draining.get("phone-0001");
+  assert.match((await call("tools/call", { name: "install_plugin", arguments: { files: [] } })).result.content[0].text, /update Aurea/);
 });

@@ -15,7 +15,7 @@
 //  que a libera. O Worker esconde as desligadas; o app recusa de novo ao executar.
 // =============================================================================
 
-export const CAPABILITIES = ["read", "edit", "projects", "delete", "media", "device_media", "export"];
+export const CAPABILITIES = ["read", "edit", "projects", "delete", "media", "device_media", "export", "plugins"];
 
 const obj = (properties = {}, required = []) => ({ type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false });
 const RO = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -40,14 +40,14 @@ export const SESSION_TOOLS = [
   {
     name: "job_status",
     title: "Queued call status",
-    description: "When the Aurea app is closed or asleep, light calls are QUEUED and the app is woken up (Android at once; iOS when the person taps the notification). The call then answers \"queued\" with a job_id. Pass that job_id here to get the state (queued, sent, done, failed, expired) and, when done, the tool result. Without job_id, lists your recent jobs.",
+    description: "When the Aurea app is closed or asleep, the app is woken up and the call runs by itself; if the app takes long to come back, the call is QUEUED and answers \"queued\" with a job_id. Pass that job_id here to get the state (queued, sent, done, failed, expired) and, when done, the tool result. Without job_id, lists your recent jobs.",
     inputSchema: obj({ job_id: { type: "string", description: "The job_id a queued call returned." } }),
     annotations: RO,
   },
   {
     name: "aurea_queue_policy",
     title: "Queue heavy calls",
-    description: "By default, heavy calls (run_ae_script, render_frame, export_video, imports, opening or creating projects) fail at once when the Aurea app is not connected. Set allowHeavy true to queue them for this session too; they run in order when the app reconnects. Calls that need the person's approval (delete_project) are never queued.",
+    description: "When the Aurea app is closed, every call is queued and runs in order as soon as the app wakes up, heavy ones included (run_ae_script, render_frame, export_video, imports, opening or creating projects, install_plugin). Set allowHeavy false to make the heavy ones fail at once instead (this session). Calls that need the person's approval (delete_project) are never queued.",
     inputSchema: obj({ allowHeavy: { type: "boolean" } }, ["allowHeavy"]),
     annotations: { ...EDIT, idempotentHint: true },
   },
@@ -172,9 +172,11 @@ export const HOST_TOOLS = [
 
 /** Ferramentas do motor que só leem (o espelho de McpCatalog.ENGINE_READ no Kotlin e no Swift). */
 export const ENGINE_READ = new Set(["get_project_state", "list_ae_effects", "seek", "playback", "set_view",
-  "get_layer_details", "get_keyframes", "list_effect_types", "get_effect", "list_presets", "list_fonts", "get_markers", "get_work_area"]);
-/** Capacidade de uma ferramenta do motor: leitura conhecida = read; o resto mexe no projeto. */
-export const engineCapability = (name) => (ENGINE_READ.has(name) ? "read" : "edit");
+  "get_layer_details", "get_keyframes", "list_effect_types", "get_effect", "list_presets", "list_fonts", "get_markers", "get_work_area", "list_plugins"]);
+/** Plugins criados pelo agente (EnginePluginTools.cpp): o interruptor "plugins" do app. */
+export const ENGINE_PLUGINS = new Set(["install_plugin", "get_plugin", "remove_plugin"]);
+/** Capacidade de uma ferramenta do motor: leitura conhecida = read; plugins; o resto mexe no projeto. */
+export const engineCapability = (name) => (ENGINE_READ.has(name) ? "read" : ENGINE_PLUGINS.has(name) ? "plugins" : "edit");
 
 const LAYER = { type: ["string", "integer"], description: "Layer id from get_project_state, or the AE index (1 = top)." };
 const PROP = { type: "string" };
@@ -219,10 +221,16 @@ export const DEFAULT_ENGINE_TOOLS = [
   ["delete_marker", "Delete the marker at seconds.", obj({ seconds: SECONDS, layer: LAYER }, ["seconds"])],
   ["get_work_area", "Read the work area.", obj()],
   ["set_work_area", "Set the work area (startSeconds < endSeconds) or clear: true.", obj({ startSeconds: SECONDS, endSeconds: SECONDS, clear: { type: "boolean" } })],
+  // Plugins criados pelo agente (EnginePluginTools.cpp, 1.1.5).
+  ["list_plugins", "List the plugins installed in Aurea (id, name, kind, effectType, installedByAgent).", obj()],
+  ["install_plugin", "Create a plugin and install it in Aurea right away: send every file of the package (plugin.json plus shaders or scripts, or one .fs file). Aurea checks, compiles and test-renders it; on error fix the files and call again. Read plugin_docs first.", obj({ files: { type: "array", minItems: 1, maxItems: 64, items: obj({ path: { type: "string" }, text: { type: "string" }, base64: { type: "string" } }, ["path"]) } }, ["files"])],
+  ["get_plugin", "Read the files and the console of a plugin installed through AureaMCP.", obj({ id: { type: "string" } }, ["id"])],
+  ["remove_plugin", "Uninstall a plugin installed through AureaMCP.", obj({ id: { type: "string" } }, ["id"])],
+  ["run_plugin_function", "Call a function of a plugin script installed through AureaMCP, as a panel button would.", obj({ id: { type: "string" }, function: { type: "string" }, args: { type: "array", items: { type: ["string", "number", "boolean"] } } }, ["id", "function"])],
 ].map(([name, description, parameters]) => ({ type: "function", function: { name, description, parameters } }));
 
 const NAME = /^[a-z][a-z0-9_]{1,63}$/;
-const RESERVED = new Set([...SESSION_TOOLS.map((t) => t.name), "search", "fetch"]);
+const RESERVED = new Set([...SESSION_TOOLS.map((t) => t.name), "search", "fetch", "plugin_docs"]);
 
 /**
  * Converte a lista do motor (formato OpenAI) para ferramentas MCP. Defensivo:
@@ -260,15 +268,22 @@ export const publicTool = ({ name, title, description, inputSchema, annotations 
   ({ name, ...(title ? { title } : {}), description, inputSchema, ...(annotations ? { annotations } : {}) });
 
 /** Ferramentas pesadas: uma por vez por conta (regra de CPU do aparelho). */
-export const HEAVY = new Set(["run_ae_script", "render_frame", "export_video", "import_media_url", "import_device_media", "open_project", "create_project", "duplicate_project"]);
+export const HEAVY = new Set(["run_ae_script", "render_frame", "export_video", "import_media_url", "import_device_media", "open_project", "create_project", "duplicate_project", "install_plugin"]);
 
 /** Ferramentas só de interface (nada a fazer com a pessoa fora do app): nunca vão para a fila. */
 export const UI_ONLY = new Set(["open_panel", "playback", "set_view"]);
 
 /**
+ * O que o iPhone só faz com o Aurea na tela (a GPU é proibida em segundo plano). O app
+ * manda a lista dele no hello (`foregroundOnly`); esta é a dos apps até a 1.1.4.
+ */
+export const IOS_FRONT_ONLY = ["render_frame", "export_video", "import_media_url", "import_device_media",
+  "open_project", "create_project", "duplicate_project", "close_project", "save_project", "playback", "open_panel"];
+
+/**
  * Pode ir para a fila quando nenhum app está conectado?
  *   "never"  confirmação da pessoa, destrutiva, ou só de interface (falha na hora);
- *   "heavy"  pesada: só com o agente pedindo (aurea_queue_policy ou _meta "aurea/queue");
+ *   "heavy"  pesada: entra, salvo se o agente recusou (aurea_queue_policy ou _meta "aurea/queue": false);
  *   "yes"    leve e segura.
  * `ask` = o aparelho pede aprovação para toda edição ("Perguntar antes"): edições viram "never".
  */

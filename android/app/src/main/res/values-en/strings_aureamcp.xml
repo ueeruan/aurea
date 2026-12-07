@@ -90,4 +90,7 @@
     <string name="mcp_bg_timeout_text">Android limited background time for today. Open Aurea so the agent can continue.</string>
     <string name="mcp_bg_wake_title">An AI agent wants to work in Aurea</string>
     <string name="mcp_bg_wake_text">Tap to open Aurea and continue.</string>
+    <string name="mcp_perm_plugins">Create and install plugins</string>
+    <string name="mcp_bg_battery">If the agent stops when the screen is off, remove Aurea from battery saving.</string>
+    <string name="mcp_bg_battery_open">Open battery saving</string>
 </resources>

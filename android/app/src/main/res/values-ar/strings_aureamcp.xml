@@ -90,4 +90,7 @@
     <string name="mcp_bg_timeout_text">حدّ Android من وقت العمل في الخلفية لهذا اليوم. افتح Aurea ليواصل الوكيل.</string>
     <string name="mcp_bg_wake_title">يريد وكيل ذكاء اصطناعي العمل في Aurea</string>
     <string name="mcp_bg_wake_text">اضغط لفتح Aurea والمتابعة.</string>
+    <string name="mcp_perm_plugins">إنشاء الإضافات وتثبيتها</string>
+    <string name="mcp_bg_battery">إذا توقف الوكيل عند إطفاء الشاشة، فأخرج Aurea من توفير البطارية.</string>
+    <string name="mcp_bg_battery_open">فتح توفير البطارية</string>
 </resources>

@@ -323,7 +323,7 @@ private fun PermissionsCard(mcp: AureaMcp) {
     Section(stringResource(R.string.mcp_perm_title)) {
         val labels = mapOf(
             "read" to R.string.mcp_perm_read, "edit" to R.string.mcp_perm_edit, "projects" to R.string.mcp_perm_projects,
-            "delete" to R.string.mcp_perm_delete, "media" to R.string.mcp_perm_media, "export" to R.string.mcp_perm_export,
+            "delete" to R.string.mcp_perm_delete, "media" to R.string.mcp_perm_media, "export" to R.string.mcp_perm_export, "plugins" to R.string.mcp_perm_plugins,
         )
         for ((cap, res) in labels) ToggleRow(stringResource(res), mcp.permissions[cap] == true, "mcp.perm.$cap") { mcp.setPermission(cap, it) }
         DeviceMediaToggle(mcp)
@@ -366,6 +366,10 @@ private fun BackgroundCard(mcp: AureaMcp) {
             }
             if (!notifyOk) Text(stringResource(R.string.mcp_bg_notif_denied), Modifier.testTag("mcp.keepWorking.notify"), style = style(12, color = Color(0xFFFFB020)))
             Text(stringResource(R.string.mcp_bg_limits), style = style(12, color = AureaColors.Muted))
+            if (platform.batteryRestricted()) {
+                Text(stringResource(R.string.mcp_bg_battery), style = style(12, color = AureaColors.Muted))
+                SecondaryButton(stringResource(R.string.mcp_bg_battery_open), "mcp.battery") { platform.openBatterySettings() }
+            }
         }
     }
 }

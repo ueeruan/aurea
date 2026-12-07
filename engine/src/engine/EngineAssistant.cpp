@@ -171,6 +171,27 @@ constexpr Tool kTools[] = {
      R"({"type":"object","properties":{},"additionalProperties":false})"},
     {"set_work_area", "Set the work area (startSeconds < endSeconds) or clear it with clear: true. Preview loops inside it. One undo step.",
      R"({"type":"object","properties":{"startSeconds":{"type":"number","minimum":0},"endSeconds":{"type":"number","minimum":0},"clear":{"type":"boolean"}},"additionalProperties":false})"},
+
+    // --- Plugins criados pelo agente (EnginePluginTools.cpp) ---------------------------
+    {"list_plugins",
+     "List the plugins installed in Aurea: id, name, kind, whether it works, the effectType for add_effect, "
+     "installedByAgent and the permissions that are still off.",
+     R"({"type":"object","properties":{},"additionalProperties":false})"},
+    {"install_plugin",
+     "Create a plugin and install it in Aurea right away (effect shader, 3D shader, effect stack, audio effect or panel). "
+     "Send every file of the package as text (or base64 for images): plugin.json plus the shaders or scripts, or one single .fs "
+     "file (ISF). Aurea checks, compiles and test-renders it; on error fix the files and call again. The same id updates the "
+     "plugin. Read plugin_docs first. Needs no open project. Network, clipboard and file permissions stay off until the person turns them on in the app.",
+     R"({"type":"object","properties":{"files":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative path inside the package, e.g. plugin.json or shaders/main.frag."},"text":{"type":"string"},"base64":{"type":"string"}},"required":["path"],"additionalProperties":false}}},"required":["files"],"additionalProperties":false})"},
+    {"get_plugin",
+     "Read a plugin installed through AureaMCP: its files (text) and its last console lines. Use it to improve or debug the plugin.",
+     R"({"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false})"},
+    {"remove_plugin",
+     "Uninstall a plugin that was installed through AureaMCP. Layers that use it stay, without the effect.",
+     R"({"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false})"},
+    {"run_plugin_function",
+     "Call a function of a plugin script installed through AureaMCP, as a panel button would. What it changes in the project is undoable.",
+     R"({"type":"object","properties":{"id":{"type":"string"},"function":{"type":"string"},"args":{"type":"array","items":{"type":["string","number","boolean"]}}},"required":["id","function"],"additionalProperties":false})"},
 };
 
 std::string lower(std::string_view s) {
@@ -252,7 +273,8 @@ std::string system_prompt(const std::string& language, const std::string& appVer
 std::string Engine::assistant_call(const std::string& name, const std::string& argsJson) noexcept {
     // O motor compila sem exceções no Android: cada caminho valida e devolve JSON.
     {
-        if (argsJson.size() > 256 * 1024) return assistant::error("arguments too large");
+        // Um plugin inteiro vem nos argumentos (até 1 MB de arquivos, mais o base64).
+        if (argsJson.size() > (name == "install_plugin" ? 1536u : 256u) * 1024) return assistant::error("arguments too large");
         json::Value args;
         if (!argsJson.empty() && argsJson != "null") {
             if (!json::parse(argsJson, args) || !args.is_object()) return assistant::error("arguments must be a JSON object");
@@ -409,6 +431,7 @@ std::string Engine::assistant_call(const std::string& name, const std::string& a
         }
         // AureaMCP fase C: as ferramentas de leitura/escrita precisas (EngineMcpTools.cpp).
         if (std::string out; mcp_tools::call(*this, modelMutex_, name, args, out)) return out;
+        if (std::string out; mcp_tools::plugin_call(*this, name, args, out)) return out;
         return assistant::error("unknown tool: " + name);
     }
 }

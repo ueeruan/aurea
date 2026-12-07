@@ -90,4 +90,7 @@
     <string name="mcp_bg_timeout_text">Android ने आज के लिए बैकग्राउंड समय सीमित कर दिया। एजेंट जारी रखे, इसके लिए Aurea खोलें।</string>
     <string name="mcp_bg_wake_title">एक AI एजेंट Aurea में काम करना चाहता है</string>
     <string name="mcp_bg_wake_text">Aurea खोलने और जारी रखने के लिए टैप करें।</string>
+    <string name="mcp_perm_plugins">प्लगइन बनाना और इंस्टॉल करना</string>
+    <string name="mcp_bg_battery">स्क्रीन बंद होने पर एजेंट रुक जाए, तो Aurea को बैटरी बचत से हटा दें।</string>
+    <string name="mcp_bg_battery_open">बैटरी बचत खोलें</string>
 </resources>

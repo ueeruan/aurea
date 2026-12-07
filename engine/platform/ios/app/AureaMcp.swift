@@ -11,13 +11,15 @@
 //  Permissões por capacidade e confirmação para o que é destrutivo.
 //
 //  FORA DO APP (18/11/2026), o que o iOS deixa:
-//    · ao sair, as chamadas em andamento terminam dentro de um beginBackgroundTask;
-//    · iOS 26+: a pessoa toca "Deixar o agente trabalhando com o app fechado" e o
-//      app pede um BGContinuedProcessingTask (pedido explícito, como o iOS exige;
-//      o sistema mostra o progresso). Sem GPU em segundo plano: renderizar,
-//      importar, abrir e exportar ficam para o app aberto (McpCatalog.foregroundOnlyIOS);
-//    · suspenso/fechado: o relay põe as chamadas na fila e manda um alerta APNs
-//      VISÍVEL; o toque abre o app, que conecta e drena a fila. O token APNs vai no hello;
+//    · ao sair, o agente continua por uma JANELA de ~25 s (beginBackgroundTask);
+//    · iOS 26+: um agente trabalhando com o app na frente (ou o botão "Deixar o
+//      agente trabalhando com o app fechado") abre um BGContinuedProcessingTask; o
+//      sistema mostra o progresso. Sem GPU em segundo plano: renderizar, importar,
+//      abrir, exportar e instalar plugin ficam na fila do relay até o app ir para a
+//      frente (McpCatalog.foregroundOnlyIOS, que vai no hello);
+//    · suspenso: o relay manda um alerta APNs com content-available. O iOS costuma
+//      acordar o app por ~30 s (pushWake): as edições andam sem toque e o aviso sai.
+//      Se ele não acordar (app fechado à força, pouca bateria), o toque abre o app;
 //    · aprovação com o app fora da tela = notificação local com Aprovar/Recusar.
 //  Não há como o iOS deixar o agente editar sozinho por tempo indefinido.
 // =============================================================================
@@ -38,11 +40,13 @@ enum AureaMcpFlags {
 
 /// Capacidade de cada ferramenta (o espelho de discovery/mcp_catalog.js e do McpCatalog.kt).
 enum McpCatalog {
-    static let capabilities = ["read", "edit", "projects", "delete", "media", "device_media", "export"]
-    static let defaults: [String: Bool] = ["read": true, "edit": true, "projects": true, "delete": true, "media": true, "device_media": false, "export": true]
+    static let capabilities = ["read", "edit", "projects", "delete", "media", "device_media", "export", "plugins"]
+    static let defaults: [String: Bool] = ["read": true, "edit": true, "projects": true, "delete": true, "media": true, "device_media": false, "export": true, "plugins": true]
     /// O espelho de ENGINE_READ em discovery/mcp_catalog.js (as leituras do motor).
     static let engineRead: Set<String> = ["get_project_state", "list_ae_effects", "seek", "playback", "set_view",
-        "get_layer_details", "get_keyframes", "list_effect_types", "get_effect", "list_presets", "list_fonts", "get_markers", "get_work_area"]
+        "get_layer_details", "get_keyframes", "list_effect_types", "get_effect", "list_presets", "list_fonts", "get_markers", "get_work_area", "list_plugins"]
+    /// Plugins criados pelo agente (EnginePluginTools.cpp): instalam sem perguntar, com o próprio interruptor.
+    static let enginePlugins: Set<String> = ["install_plugin", "get_plugin", "remove_plugin"]
     static let host: [String: String] = [
         "list_projects": "read", "open_project": "projects", "create_project": "projects",
         "rename_project": "projects", "duplicate_project": "projects", "delete_project": "delete",
@@ -52,9 +56,14 @@ enum McpCatalog {
     ]
     static let confirm: Set<String> = ["delete_project"]
     /// Precisam da GPU ou do motor acordado: o iOS não deixa em segundo plano (o motor fica suspenso).
+    /// Vai no hello: o relay guarda estas na fila, na ordem, até o app ir para a frente.
     static let foregroundOnlyIOS: Set<String> = ["render_frame", "export_video", "import_media_url", "import_device_media",
-        "open_project", "create_project", "duplicate_project", "close_project", "save_project", "playback", "open_panel"]
-    static func capability(_ tool: String) -> String { host[tool] ?? (engineRead.contains(tool) ? "read" : "edit") }
+        "open_project", "create_project", "close_project", "playback", "open_panel", "install_plugin"]
+    static func capability(_ tool: String) -> String {
+        if let cap = host[tool] { return cap }
+        if engineRead.contains(tool) { return "read" }
+        return enginePlugins.contains(tool) ? "plugins" : "edit"
+    }
 }
 
 /// Resultado de uma ferramenta: texto e, opcional, um JPEG.
@@ -128,6 +137,13 @@ final class AureaMcpClient: ObservableObject {
     @Published private(set) var pushToken: String?
     private(set) var inBackground = false
     private var finishTask: UIBackgroundTaskIdentifier = .invalid
+    /// Janela curta fora da tela (ao sair, ou acordado pelo push): o relay pode mandar chamadas.
+    private var windowOpen = false
+    private var window: Task<Void, Never>?
+    /// Chamadas recebidas na janela, e se o relay ainda tem um passo que só roda com o app na tela.
+    private var windowCalls = 0
+    private var heldByRelay = false
+    private var serviced: Bool { continuedRunning || windowOpen }
     private var continuedTask: AnyObject?
     private var continuedIdle: Task<Void, Never>?
     /// Últimos jobs da fila executados (id → resultado compacto): o mesmo job não roda duas vezes.
@@ -188,6 +204,7 @@ final class AureaMcpClient: ObservableObject {
     }
 
     func stop() {
+        window?.cancel(); window = nil; windowOpen = false
         loop?.cancel(); loop = nil
         task?.cancel(with: .normalClosure, reason: nil); task = nil
         running.values.forEach { $0.cancel() }; running = [:]
@@ -252,21 +269,72 @@ final class AureaMcpClient: ObservableObject {
         return ["provider": "apns", "token": t, "env": env]
     }
 
-    /// `.background` (AureaMcpRoot): o relay deixa de mandar chamadas (a não ser com a
-    /// tarefa contínua); o que já está rodando termina num beginBackgroundTask.
+    /// `.background` (AureaMcpRoot): com "Continuar fora do app" o agente segue pela janela
+    /// curta; depois só pela tarefa contínua ou quando o push acordar o app.
     func appDidEnterBackground() {
         inBackground = true
-        send(["t": "state", "background": true, "serviced": continuedRunning])
-        if !running.isEmpty { beginFinishTask() }
+        if keepWorking { openWindow() } else if !running.isEmpty { beginFinishTask() }
+        send(["t": "state", "background": true, "serviced": serviced])
+    }
+
+    /// Deixa o relay mandar chamadas por uns 24 s (o iOS dá cerca de 30).
+    private func openWindow() {
+        beginFinishTask()
+        guard finishTask != .invalid else { return }
+        windowOpen = true
+        windowCalls = 0
+        heldByRelay = false
+        window?.cancel()
+        window = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 24_000_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.closeWindow()
+        }
+    }
+
+    /// Avisa o relay (o que vier agora vai para a fila), deixa a chamada em curso sair e devolve o tempo ao iOS.
+    private func closeWindow() async {
+        guard windowOpen else { return }
+        windowOpen = false
+        send(["t": "state", "serviced": serviced])
+        for _ in 0..<15 where !running.isEmpty { try? await Task.sleep(nanoseconds: 200_000_000) }
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        if !windowOpen && inBackground { endFinishTask() }
+    }
+
+    /// O alerta do relay acordou o app suspenso (content-available): conecta, faz a fila e devolve
+    /// o tempo ao iOS. true = algo rodou. Sem modelo (o iOS relançou o app sem tela) fica o alerta.
+    func pushWake() async -> Bool {
+        guard enabled, keepWorking, inBackground, model != nil else { return false }
+        openWindow()
+        guard windowOpen else { return false }
+        // O socket de antes da suspensão não presta: o hello novo faz o relay reenviar a fila.
+        loop?.cancel()
+        task?.cancel(with: .goingAway, reason: nil); task = nil
+        loop = Task { [weak self] in await self?.connectLoop() }
+        var idle = 0
+        while windowOpen && inBackground {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            // Nada chegou em 10 s: não gasta a janela inteira.
+            if windowCalls == 0 && running.isEmpty { idle += 1 } else { idle = 0 }
+            if idle >= 20 { window?.cancel(); await closeWindow() }
+        }
+        let worked = windowCalls > 0
+        // Tudo feito sem a pessoa: o aviso sai. Com um passo à espera da tela, ele fica.
+        if worked && !heldByRelay { AureaMcpNotifications.clearWake() }
+        return worked
     }
 
     /// `.active`: volta a ser o aparelho ativo; o relay drena a fila que juntou.
     func appBecameActive() {
         inBackground = false
+        window?.cancel(); window = nil; windowOpen = false
         endFinishTask()
+        autoContinued = true
         guard enabled else { return }
+        AureaMcpNotifications.clearWake()
         start()
-        send(["t": "state", "background": false, "serviced": continuedRunning])
+        send(["t": "state", "background": false, "serviced": serviced])
         if keepWorking && pushToken == nil { requestPush() }
     }
 
@@ -274,7 +342,14 @@ final class AureaMcpClient: ObservableObject {
         guard finishTask == .invalid else { return }
         let app = UIApplication.shared
         var task = UIBackgroundTaskIdentifier.invalid
-        task = app.beginBackgroundTask(withName: "aurea-mcp-terminar") {
+        task = app.beginBackgroundTask(withName: "aurea-mcp-terminar") { [weak self] in
+            // O tempo acabou: o identificador guardado não serve mais.
+            let expired = task
+            Task { @MainActor in
+                guard let self, self.finishTask == expired else { return }
+                self.finishTask = .invalid
+                self.windowOpen = false
+            }
             if task != .invalid { app.endBackgroundTask(task); task = .invalid }
         }
         finishTask = task
@@ -294,9 +369,12 @@ final class AureaMcpClient: ObservableObject {
         return false
     }
 
-    /// iOS 26+: a pessoa tocou "Deixar o agente trabalhando com o app fechado" (o iOS
-    /// exige um pedido explícito, com o app na frente). O sistema mostra o progresso;
-    /// sem chamadas por 10 min a tarefa termina sozinha.
+    /// Uma vez por volta ao app: se a pessoa encerrar a tarefa pelo sistema, ela não reabre sozinha.
+    private var autoContinued = true
+
+    /// iOS 26+: a pessoa tocou "Deixar o agente trabalhando com o app fechado", ou um agente
+    /// dela começou a trabalhar com o app na frente e "Continuar fora do app" ligado. O
+    /// sistema mostra o progresso; sem chamadas por 10 min a tarefa termina sozinha.
     func startContinuedSession() {
 #if compiler(>=6.2) && canImport(BackgroundTasks)
         guard #available(iOS 26.0, *), enabled, !continuedRunning else { return }
@@ -310,9 +388,8 @@ final class AureaMcpClient: ObservableObject {
         guard registered else { return }
         let request = BGContinuedProcessingTaskRequest(identifier: id, title: AureaText.t("mcp_bg_notification_title"), subtitle: AureaText.t("mcp_bg_task_subtitle_ios"))
         request.strategy = .fail
-        // GPU em segundo plano só com o direito da Apple
-        // (com.apple.developer.background-tasks.continued-processing.gpu) e aparelho que suporte.
-        if BGTaskScheduler.supportedResources.contains(.gpu) { request.requiredResources = .gpu }
+        // Sem pedir a GPU: exige um direito da Apple que o app não tem (o pedido seria recusado),
+        // e o que usa a GPU espera o app na tela.
         do { try BGTaskScheduler.shared.submit(request) } catch { continuedRunning = false }
 #endif
     }
@@ -340,7 +417,7 @@ final class AureaMcpClient: ObservableObject {
         }
 #endif
         continuedTask = nil
-        if continuedRunning { continuedRunning = false; send(["t": "state", "serviced": false]) }
+        if continuedRunning { continuedRunning = false; send(["t": "state", "serviced": serviced]) }
     }
 
     /// Uma chamada terminou: o progresso anda (a tarefa contínua mostra trabalho de verdade).
@@ -467,7 +544,9 @@ final class AureaMcpClient: ObservableObject {
             "project": ["title": model?.projectName ?? "", "open": model?.screen == .editor] as [String: Any],
             // Fora do app: o relay escolhe quem está na frente ou servido e acorda pelo alerta APNs.
             "background": inBackground,
-            "serviced": continuedRunning,
+            "serviced": serviced,
+            "foregroundOnly": Array(McpCatalog.foregroundOnlyIOS),
+            "wakes": true,
             "askEveryEdit": askEveryEdit,
             "lang": AureaText.language.resolved.rawValue,
             "push": pushJSON(),
@@ -494,6 +573,7 @@ final class AureaMcpClient: ObservableObject {
             if let line = Self.parseLog(m) { log.append(line); if log.count > 200 { log.removeFirst(log.count - 200) } }
         case "cancel": if let id = m["id"] as? String { running.removeValue(forKey: id)?.cancel() }
         case "call": handleCall(m)
+        case "held": heldByRelay = true
         default: break
         }
     }
@@ -525,8 +605,10 @@ final class AureaMcpClient: ObservableObject {
             }
             if running[id] != nil { return }
         }
+        windowCalls += 1
         // Fora da tela: o iOS dá alguns segundos para terminar (a tarefa contínua, mais).
         if inBackground { beginFinishTask() }
+        else if keepWorking && autoContinued && !continuedRunning { autoContinued = false; startContinuedSession() }
         running[id] = Task { [weak self] in
             guard let self else { return }
             let skipped = self.paused
@@ -537,10 +619,10 @@ final class AureaMcpClient: ObservableObject {
             if job && !cancelled && !skipped { self.rememberJob(id, reply) }
             self.sendResult(id, reply)
             self.tickContinued()
-            if self.running.isEmpty && self.finishTask != .invalid {
+            if self.running.isEmpty && self.finishTask != .invalid && !self.windowOpen {
                 // Um instante para o resultado sair pelo socket antes de o iOS suspender.
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
-                if self.running.isEmpty { self.endFinishTask() }
+                if self.running.isEmpty && !self.windowOpen { self.endFinishTask() }
             }
         }
     }
@@ -566,6 +648,10 @@ final class AureaMcpClient: ObservableObject {
             switch tool {
             case "delete_project": detail = AureaMcpHost.projectTitle(args["id"] as? String ?? "") ?? (args["id"] as? String ?? "")
             case "run_ae_script": detail = String((args["code"] as? String ?? "").prefix(400))
+            case "install_plugin":
+                let files = (args["files"] as? [[String: Any]]) ?? []
+                let names = files.compactMap { $0["path"] as? String }
+                detail = String(names.joined(separator: ", ").prefix(400))
             default: detail = String(McpJSON.string(args).prefix(400))
             }
             guard await askPerson(tool: tool, agent: agent, detail: detail) else { return .fail("The person did not approve \"\(tool)\" in the Aurea app.") }
@@ -577,8 +663,23 @@ final class AureaMcpClient: ObservableObject {
         let parsed = McpJSON.object(result)
         let ok = (parsed?["ok"] as? Bool) == true
         if ok, (parsed?["ui"] as? String) == "open_panel", let panel = parsed?["panel"] as? String { model.assistantOpenPanel(panel) }
-        if cap != "read" || tool == "seek" || tool == "set_view" { model.refreshModel(force: true) }
+        if cap == "plugins" {
+            if ok && tool != "get_plugin" { pluginChanged(model, tool, parsed?["id"] as? String ?? "") }
+        } else if cap != "read" || tool == "seek" || tool == "set_view" { model.refreshModel(force: true) }
+        // Fora da tela ninguém grava por nós: o que o agente editou vai ao disco já.
+        if inBackground && cap == "edit" && ok {
+            _ = await Task.detached(priority: .userInitiated) { engine.saveProjectIfDirty() }.value
+        }
         return McpReply(ok: ok, text: result)
+    }
+
+    /// O agente instalou ou tirou um plugin: o navegador de efeitos e os painéis releem.
+    private func pluginChanged(_ model: AureaModel, _ tool: String, _ id: String) {
+        model.reloadPluginCatalog()
+        guard tool == "install_plugin" else { return }
+        let names = model.plugins.first { $0.id == id }?.names
+        let shown = names.flatMap { FxPluginTexts.pick($0, FxPluginTexts.appTag) } ?? id
+        model.toast = AureaText.t("plug_installed", shown)
     }
 
     // MARK: link aurea://mcp/pair
@@ -765,7 +866,7 @@ struct AureaMcpHost {
             return .done("Deleted.")
         case "save_project":
             guard model.screen == .editor else { return .fail("No project is open.") }
-            return model.saveProject(writeThumbnail: true) ? .done("Saved.") : .fail(model.toast ?? "Could not save.")
+            return model.saveProject(writeThumbnail: !AureaMcpClient.shared.inBackground) ? .done("Saved.") : .fail(model.toast ?? "Could not save.")
         case "close_project":
             guard model.screen == .editor else { return .done("No project was open.") }
             model.closeProject()
@@ -1098,6 +1199,16 @@ enum AureaMcpNotifications {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "aurea-mcp-confirm-" + id, content: content, trigger: nil))
     }
 
+    /// Tira da Central o aviso "O agente quer editar..." (o trabalho já foi feito, ou o app está aberto).
+    static func clearWake() {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { list in
+            let wakes = list.filter { $0.request.content.userInfo["aurea"] != nil }
+            let ids = wakes.map { $0.request.identifier }
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
+    }
+
     static func clearConfirm(_ id: String) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["aurea-mcp-confirm-" + id])
@@ -1121,6 +1232,17 @@ final class AureaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         // Sem a capability Push no perfil (o dono liga no portal da Apple): a fila espera a pessoa abrir o app.
+    }
+
+    /// O alerta do AureaMCP com content-available (Info.plist: remote-notification): o app
+    /// suspenso ganha cerca de 30 s para fazer o que o agente pediu.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard userInfo["aurea"] != nil else { completionHandler(.noData); return }
+        Task { @MainActor in
+            let worked = await AureaMcpClient.shared.pushWake()
+            completionHandler(worked ? .newData : .noData)
+        }
     }
 
     /// Com o app na frente: o alerta de "acordar" não aparece (o app já está conectando).

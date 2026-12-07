@@ -39,8 +39,13 @@ class McpPushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         if (message.data["t"] != "mcp_wake") return
         if (!AureaMcp.keepWorkingIn(this)) return
-        // Já de pé (serviço rodando ou app na frente): a conexão está viva ou reconectando.
-        if (McpAgentHub.serviceRunning) { Handler(Looper.getMainLooper()).post { McpAgentHub.current?.start() }; return }
+        // Já de pé: se o relay mandou push, a conexão daqui morreu com a CPU dormindo (o serviço
+        // não garante a rede). Refaz na hora, em vez de esperar a próxima tentativa.
+        if (McpAgentHub.serviceRunning) {
+            McpAgentService.keepAwake(this, 60_000)
+            Handler(Looper.getMainLooper()).post { McpAgentHub.current?.reconnectIfStale() }
+            return
+        }
         if (!McpAgentService.start(this)) McpAgentService.notifyWakeFallback(this)
     }
 

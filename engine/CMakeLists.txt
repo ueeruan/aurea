@@ -322,6 +322,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineAutoEdit.cpp
     src/engine/EngineAssistant.cpp
     src/engine/EngineMcpTools.cpp
+    src/engine/EnginePluginTools.cpp
     src/vector/Vector.cpp
     src/vector/ContourTrace.cpp
     src/vector/Clipper.cpp

@@ -386,7 +386,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     private val mcpLazy = lazy {
         com.aurea.aurea.mcp.AureaMcp(app, com.aurea.aurea.mcp.McpAgentHub.scope,
             engineTools = { engine.assistantTools() },
-            engineCall = { name, args -> engine.assistantCall(name, args) },
+            engineCall = { name, args ->
+                engine.assistantCall(name, args).also { r -> if (name == "install_plugin" || name == "remove_plugin") main.post { agentPluginChanged(name, r) } }
+            },
             host = com.aurea.aurea.mcp.McpStoreHost(this, app.cacheDir),
             onUi = { assistantPanel = it }, onModelChanged = { refreshNow() },
             wakeEngine = { agentWake() }, onCallEnded = { agentTouch() })
@@ -442,6 +444,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      */
     suspend fun agentWake() {
         main.removeCallbacks(agentIdleSuspend)
+        // Acordado por um push com o app fechado: o motor ainda está iniciando.
+        if (!ready) kotlinx.coroutines.withTimeoutOrNull(15_000) { while (!ready && !destroyed) kotlinx.coroutines.delay(50) }
         if (!engineSuspended || destroyed) return
         val done = kotlinx.coroutines.CompletableDeferred<Unit>()
         enqueueLifecycle {
@@ -455,14 +459,45 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Uma chamada terminou (ou o app saiu com o agente ligado): o motor dorme depois de [AGENT_IDLE_MS] parado. */
     fun agentTouch() {
         main.removeCallbacks(agentIdleSuspend)
-        if (inBackground && !destroyed) main.postDelayed(agentIdleSuspend, AGENT_IDLE_MS)
+        if (!inBackground || destroyed) return
+        main.postDelayed(agentIdleSuspend, AGENT_IDLE_MS)
+        // O laço de estado (e o autosave dele) para fora da tela: o que o agente editou é
+        // gravado aqui, senão morria com o processo.
+        if (!agentSavePending) { agentSavePending = true; main.postDelayed(agentSave, AGENT_SAVE_MS) }
+    }
+
+    private var agentSavePending = false
+    private val agentSave = Runnable {
+        agentSavePending = false
+        if (inBackground && !destroyed) enqueueLifecycle { agentSaveNow() }
+    }
+
+    /** Na thread de ciclo de vida. O motor decide se há o que gravar; a capa sai na próxima saída do app. */
+    private fun agentSaveNow() {
+        if (!ready || !inBackground || screen != Screen.Editor || project.path == null) return
+        val code = engine.saveProjectIfDirty()
+        if (code == 0) homeCardStale = true
+        else if (code != AureaEngine.SAVE_CLEAN) Log.w(TAG, "gravar a edicao do agente falhou: codigo $code")
+    }
+
+    /** O agente instalou ou tirou um plugin: o navegador de efeitos e os painéis releem. */
+    private fun agentPluginChanged(tool: String, result: String) {
+        if (destroyed) return
+        val json = runCatching { org.json.JSONObject(result) }.getOrNull()?.takeIf { it.optBoolean("ok") } ?: return
+        afterPluginCatalogChange()
+        if (tool != "install_plugin") return
+        val id = json.optString("id")
+        com.aurea.aurea.effects.PluginRuntime.forget(id)
+        val tag = AppText.resources(getApplication<Application>()).configuration.locales[0].toLanguageTag()
+        val name = plugins.firstOrNull { it.id == id }?.let { com.aurea.aurea.effects.PluginTexts.pick(it.names, tag) } ?: id
+        showToast(appText(R.string.plug_installed, name))
     }
 
     /** Ocioso fora do app: suspende como o onStop faria (export em curso segura o motor de pé). */
     private fun agentIdle() {
         if (!inBackground || destroyed) return
         if (exporter.busy) { suspendAfterExport = true; return }
-        enqueueLifecycle { if (ready && inBackground && !engineSuspended) { engine.suspend(); engineSuspended = true } }
+        enqueueLifecycle { if (ready && inBackground && !engineSuspended) { agentSaveNow(); engine.suspend(); engineSuspended = true } }
     }
 
     /**
@@ -13401,6 +13436,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         const val TRIM_COMPLETE = 80
         /** AureaMCP fora do app: o motor dorme depois deste tempo sem chamadas de agente. */
         const val AGENT_IDLE_MS = 3L * 60 * 1000
+        const val AGENT_SAVE_MS = 4_000L
     }
 }
 

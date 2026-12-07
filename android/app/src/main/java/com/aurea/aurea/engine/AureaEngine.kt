@@ -1076,6 +1076,23 @@ class AureaEngine private constructor() {
     fun setImage3d(layer: Long, values: FloatArray): Boolean = nativeSetImage3d(nativeHandle, layer, values)
     fun applyImage3dPreset(layer: Long, preset: Int): Boolean = nativeApplyImage3dPreset(nativeHandle, layer, preset)
 
+    // 1.1.5 Terreno 3D (scene3d/Terrain.hpp). Gerar e assar leva de dezenas a
+    // centenas de ms: o EditorStore chama fora da main thread, pelo nativeWork.
+    fun addTerrain(preset: Int, name: String): Long = nativeWork.run(-5L) { nativeAddTerrain(nativeHandle, preset, name) }
+    fun queryTerrain(layer: Long, out: FloatArray): Boolean = nativeQueryTerrain(nativeHandle, layer, out)
+    fun setTerrain(layer: Long, values: FloatArray, continuing: Boolean): Int =
+        nativeWork.run(5) { nativeSetTerrain(nativeHandle, layer, values, continuing) }
+    fun applyTerrainPreset(layer: Long, preset: Int): Int = nativeWork.run(5) { nativeApplyTerrainPreset(nativeHandle, layer, preset) }
+    fun terrainSculpt(layer: Long, op: Int, points: FloatArray, radius: Float, strength: Float, phase: Int): Int =
+        nativeWork.run(5) { nativeTerrainSculpt(nativeHandle, layer, op, points, radius, strength, phase) }
+    fun setTerrainHeightmap(layer: Long, path: String): Int = nativeWork.run(5) { nativeSetTerrainHeightmap(nativeHandle, layer, path) }
+    fun exportTerrainHeightmap(layer: Long, path: String, format: Int): Int =
+        nativeWork.run(5) { nativeExportTerrainHeightmap(nativeHandle, layer, path, format) }
+    fun setTerrainMaterialMap(layer: Long, slot: Int, map: Int, path: String): Int =
+        nativeWork.run(5) { nativeSetTerrainMaterialMap(nativeHandle, layer, slot, map, path) }
+    fun resetTerrain(layer: Long, what: Int): Int = nativeWork.run(5) { nativeResetTerrain(nativeHandle, layer, what) }
+    fun terrainPreview(layer: Long, size: Int): ByteArray? = nativeWork.run(null) { nativeTerrainPreview(nativeHandle, layer, size) }
+
     /** Real Camera: andar (m/s, + frente, 0 parado) e profundidade (× do frente/trás medido). */
     fun realCameraWalk(speed: Float, depth: Float): Boolean = nativeWork.run(false) { nativeRealCameraWalk(nativeHandle, speed, depth) }
     private external fun nativeRealCameraWalk(handle: Long, speed: Float, depth: Float): Boolean
@@ -2758,6 +2775,16 @@ class AureaEngine private constructor() {
     private external fun nativeQueryImage3d(handle: Long, layer: Long, out: FloatArray): Boolean
     private external fun nativeSetImage3d(handle: Long, layer: Long, values: FloatArray): Boolean
     private external fun nativeApplyImage3dPreset(handle: Long, layer: Long, preset: Int): Boolean
+    private external fun nativeAddTerrain(handle: Long, preset: Int, name: String): Long
+    private external fun nativeQueryTerrain(handle: Long, layer: Long, out: FloatArray): Boolean
+    private external fun nativeSetTerrain(handle: Long, layer: Long, values: FloatArray, continuing: Boolean): Int
+    private external fun nativeApplyTerrainPreset(handle: Long, layer: Long, preset: Int): Int
+    private external fun nativeTerrainSculpt(handle: Long, layer: Long, op: Int, points: FloatArray, radius: Float, strength: Float, phase: Int): Int
+    private external fun nativeSetTerrainHeightmap(handle: Long, layer: Long, path: String): Int
+    private external fun nativeExportTerrainHeightmap(handle: Long, layer: Long, path: String, format: Int): Int
+    private external fun nativeSetTerrainMaterialMap(handle: Long, layer: Long, slot: Int, map: Int, path: String): Int
+    private external fun nativeResetTerrain(handle: Long, layer: Long, what: Int): Int
+    private external fun nativeTerrainPreview(handle: Long, layer: Long, size: Int): ByteArray?
     private external fun nativeSetText3dTexture(handle: Long, layer: Long, path: String): Boolean
     private external fun nativeLastText3dStatus(handle: Long): Int
     private external fun nativeQueryText3dTexture(handle: Long, layer: Long): String?

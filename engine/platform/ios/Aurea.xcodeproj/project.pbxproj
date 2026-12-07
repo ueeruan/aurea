@@ -53,6 +53,7 @@
 		AE00000000000000000027A1 /* MeshWarpStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000027A0 /* MeshWarpStage.swift */; };
 		AE00000000000000000027B1 /* RotoPaintStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000027B0 /* RotoPaintStage.swift */; };
 		AE0000000000000000000211 /* Shape3DViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000210 /* Shape3DViews.swift */; };
+		AE0000000000000000115C01 /* TerrainPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115C00 /* TerrainPanel.swift */; };
 		AE00000000000000000007B1 /* TrackballOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000007B0 /* TrackballOverlay.swift */; };
 		AE00000000000000000018A1 /* AureaEngineText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000018A0 /* AureaEngineText.swift */; };
 		AE0000000000000000000040 /* EffectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000008 /* EffectsView.swift */; };
@@ -204,6 +205,7 @@
 		AE00000000000000000027A0 /* MeshWarpStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshWarpStage.swift; sourceTree = "<group>"; };
 		AE00000000000000000027B0 /* RotoPaintStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RotoPaintStage.swift; sourceTree = "<group>"; };
 		AE0000000000000000000210 /* Shape3DViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shape3DViews.swift; sourceTree = "<group>"; };
+		AE0000000000000000115C00 /* TerrainPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerrainPanel.swift; sourceTree = "<group>"; };
 		AE00000000000000000007B0 /* TrackballOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackballOverlay.swift; sourceTree = "<group>"; };
 		AE00000000000000000018A0 /* AureaEngineText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaEngineText.swift; sourceTree = "<group>"; };
 		AE0000000000000000000008 /* EffectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsView.swift; sourceTree = "<group>"; };
@@ -381,6 +383,7 @@
 				AE00000000000000000027A0 /* MeshWarpStage.swift */,
 				AE00000000000000000027B0 /* RotoPaintStage.swift */,
 				AE0000000000000000000210 /* Shape3DViews.swift */,
+				AE0000000000000000115C00 /* TerrainPanel.swift */,
 				AE00000000000000000007B0 /* TrackballOverlay.swift */,
 				AE00000000000000000018A0 /* AureaEngineText.swift */,
 				AE0000000000000000000008 /* EffectsView.swift */,
@@ -748,6 +751,7 @@
 				AE00000000000000000027A1 /* MeshWarpStage.swift in Sources */,
 				AE00000000000000000027B1 /* RotoPaintStage.swift in Sources */,
 				AE0000000000000000000211 /* Shape3DViews.swift in Sources */,
+				AE0000000000000000115C01 /* TerrainPanel.swift in Sources */,
 				AE00000000000000000007B1 /* TrackballOverlay.swift in Sources */,
 				AE00000000000000000018A1 /* AureaEngineText.swift in Sources */,
 				AE0000000000000000000040 /* EffectsView.swift in Sources */,

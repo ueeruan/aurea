@@ -334,6 +334,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineFaceRigParts.cpp   # Rig 2D v2: separar em partes
     src/engine/EngineHeadbop.cpp   # 0.5.2 Headbop
     src/engine/EngineShape3D.cpp
+    src/engine/EngineTerrain.cpp
     src/engine/EngineRigPose.cpp
     src/engine/EngineRigSkeleton.cpp
     src/engine/EngineMocap.cpp   # 0.3.6 Motion Capture (BETA)
@@ -386,6 +387,7 @@ set(AUREA_CORE_SOURCES
     src/scene3d/Animation.cpp
     src/scene3d/Text3D.cpp
     src/scene3d/Shape3D.cpp
+    src/scene3d/Terrain.cpp
     src/scene3d/PartEffects.cpp
     src/scene3d/Explode3D.cpp
     src/scene3d/RigPose.cpp

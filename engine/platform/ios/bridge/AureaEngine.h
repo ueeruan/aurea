@@ -1001,6 +1001,28 @@ NS_SWIFT_NAME(AureaEngine)
 - (nullable NSArray<NSNumber*>*)image3DForLayer:(long long)layerId NS_SWIFT_NAME(image3D(forLayer:));
 - (BOOL)setImage3D:(long long)layerId values:(NSArray<NSNumber*>*)values NS_SWIFT_NAME(setImage3D(_:values:));
 - (BOOL)applyImage3DPreset:(long long)layerId preset:(uint32_t)preset NS_SWIFT_NAME(applyImage3DPreset(_:preset:));
+
+// --- 1.1.5 Terreno 3D (scene3d/Terrain.hpp) ------------------------------------
+/// Nova camada de terreno com o preset (0 montanhas, 1 colinas, 2 dunas, 3 cânion,
+/// 4 ilhas, 5 planícies). Gera e assa: chame fora da main thread. <0 = -Errc.
+- (long long)addTerrain:(uint32_t)preset name:(NSString*)name NS_SWIFT_NAME(addTerrain(_:name:));
+/// A receita em números (scene3d::terrain_to_fields, kTerrainFields); nil = não é terreno.
+- (nullable NSArray<NSNumber*>*)terrainForLayer:(long long)layerId NS_SWIFT_NAME(terrain(forLayer:));
+/// Aplica a receita (gera de novo). `continuing` = parte do gesto em curso (um desfazer só). Errc (0 = ok).
+- (int32_t)setTerrain:(long long)layerId values:(NSArray<NSNumber*>*)values continuing:(BOOL)continuing NS_SWIFT_NAME(setTerrain(_:values:continuing:));
+- (int32_t)applyTerrainPreset:(long long)layerId preset:(uint32_t)preset NS_SWIFT_NAME(applyTerrainPreset(_:preset:));
+/// Pincel: `points` = u,v,u,v… (0..1). op: 0 subir, 1 descer, 2 suavizar, 3 achatar,
+/// 4 pintar máscara, 5 apagar máscara. phase: 0 começo, 1 arrasto, 2 fim.
+- (int32_t)terrainSculpt:(long long)layerId op:(uint32_t)op points:(NSArray<NSNumber*>*)points radius:(float)radius strength:(float)strength phase:(uint32_t)phase NS_SWIFT_NAME(terrainSculpt(_:op:points:radius:strength:phase:));
+/// PNG 8/16 bits, JPEG ou RAW 16 bits; caminho vazio tira o mapa.
+- (int32_t)setTerrainHeightmap:(long long)layerId path:(NSString*)path NS_SWIFT_NAME(setTerrainHeightmap(_:path:));
+/// format: 0 PNG 16 bits, 1 RAW 16 bits.
+- (int32_t)exportTerrainHeightmap:(long long)layerId path:(NSString*)path format:(uint32_t)format NS_SWIFT_NAME(exportTerrainHeightmap(_:path:format:));
+- (int32_t)setTerrainMaterialMap:(long long)layerId slot:(uint32_t)slot map:(uint32_t)map path:(NSString*)path NS_SWIFT_NAME(setTerrainMaterialMap(_:slot:map:path:));
+/// what: 0 escultura, 1 máscara, 2 mapa importado, 3 mapas PBR do usuário.
+- (int32_t)resetTerrain:(long long)layerId what:(uint32_t)what NS_SWIFT_NAME(resetTerrain(_:what:));
+/// Prévia de cima size×size em RGBA8 sRGB; nil = não é terreno.
+- (nullable NSData*)terrainPreview:(long long)layerId size:(uint32_t)size NS_SWIFT_NAME(terrainPreview(_:size:));
 /// Faixas da Edição (EngineTracks.inl). `op` é o número de TrackEditOp.
 - (BOOL)editTrackClip:(uint32_t)op layer:(long long)layer frame:(long long)frame track:(uint32_t)track NS_SWIFT_NAME(editTrackClip(_:layer:frame:track:));
 /// Formato em Engine::query_edit_timeline.

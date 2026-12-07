@@ -304,6 +304,7 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
         // 13/11/2026: o modelo importado abre o painel do modelo (Material · Textura · Animação · Sombra).
         Face3D.Material, Face3D.Object -> when {
             store.text3d != null -> stringResource(R.string.text_options)
+            store.terrain.recipe != null && store.terrain.layer == store.primary -> stringResource(R.string.terrain_add)
             store.detail?.kind == com.aurea.aurea.ui.theme.LayerType.Model3D.kind &&
                 store.shape3d == null && store.image3d == null -> stringResource(R.string.m3d_title)
             else -> stringResource(if (Element3DRequest.face == Face3D.Material) R.string.ui3d_tab_material else R.string.fn_3d_object)
@@ -311,7 +312,10 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
         // F6: o título diz o assunto aberto.
         Face3D.Rig -> stringResource(R.string.rig3d_tab)
         Face3D.Scene -> stringResource(R.string.fn_3d_scene)
-        Face3D.All -> stringResource(if (store.text3d != null) R.string.text_options else R.string.panel_material_ambiente)
+        Face3D.All -> when {
+            store.terrain.recipe != null && store.terrain.layer == store.primary -> stringResource(R.string.terrain_add)
+            else -> stringResource(if (store.text3d != null) R.string.text_options else R.string.panel_material_ambiente)
+        }
     }
     EditorPanel.Captions -> stringResource(R.string.caption_star_title)
     EditorPanel.Presets -> stringResource(R.string.panel_presets)

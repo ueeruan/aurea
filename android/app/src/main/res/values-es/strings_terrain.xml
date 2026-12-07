@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.1.5 Terreno 3D (TerrainPanel.kt / TerrainPanel.swift) -->
+    <string name="terrain_add" formatted="false">Terreno 3D</string>
+    <string name="terrain_layer" formatted="false">Terreno 3D</string>
+    <string name="terrain_creating" formatted="false">Generando el terreno…</string>
+    <string name="terrain_working" formatted="false">Actualizando el terreno…</string>
+    <string name="terrain_presets" formatted="false">Estilo</string>
+    <string name="terrain_preset_mountains" formatted="false">Montañas</string>
+    <string name="terrain_preset_hills" formatted="false">Colinas</string>
+    <string name="terrain_preset_dunes" formatted="false">Dunas</string>
+    <string name="terrain_preset_canyon" formatted="false">Cañón</string>
+    <string name="terrain_preset_islands" formatted="false">Islas</string>
+    <string name="terrain_preset_plains" formatted="false">Llanuras</string>
+    <string name="terrain_generation" formatted="false">Generación</string>
+    <string name="terrain_noise" formatted="false">Tipo de ruido</string>
+    <string name="terrain_noise_perlin" formatted="false">Perlin</string>
+    <string name="terrain_noise_ridged" formatted="false">Crestas</string>
+    <string name="terrain_noise_voronoi" formatted="false">Voronoi</string>
+    <string name="terrain_scale" formatted="false">Escala</string>
+    <string name="terrain_octaves" formatted="false">Octavas</string>
+    <string name="terrain_persistence" formatted="false">Persistencia</string>
+    <string name="terrain_lacunarity" formatted="false">Lacunaridad</string>
+    <string name="terrain_seed" formatted="false">Semilla</string>
+    <string name="terrain_new_seed" formatted="false">Nueva semilla aleatoria</string>
+    <string name="terrain_warp" formatted="false">Distorsión</string>
+    <string name="terrain_shape" formatted="false">Forma</string>
+    <string name="terrain_size" formatted="false">Tamaño</string>
+    <string name="terrain_resolution" formatted="false">Resolución de la malla</string>
+    <string name="terrain_max_height" formatted="false">Altura máxima</string>
+    <string name="terrain_falloff" formatted="false">Isla (los bordes se hunden)</string>
+    <string name="terrain_exponent" formatted="false">Picos afilados</string>
+    <string name="terrain_plateau" formatted="false">Meseta</string>
+    <string name="terrain_terraces" formatted="false">Terrazas</string>
+    <string name="terrain_terrace_strength" formatted="false">Fuerza de las terrazas</string>
+    <string name="terrain_off" formatted="false">Sin</string>
+    <string name="terrain_erosion" formatted="false">Erosión</string>
+    <string name="terrain_hydraulic" formatted="false">Hidráulica (agua)</string>
+    <string name="terrain_thermal" formatted="false">Térmica (derrumbe)</string>
+    <string name="terrain_talus" formatted="false">Ángulo de deslizamiento</string>
+    <string name="terrain_erosion_hint" formatted="false">La erosión excava valles y suaviza laderas. Los valores altos tardan más en generarse.</string>
+    <string name="terrain_water" formatted="false">Agua</string>
+    <string name="terrain_sea_level" formatted="false">Nivel del mar</string>
+    <string name="terrain_water_opacity" formatted="false">Opacidad del agua</string>
+    <string name="terrain_water_color" formatted="false">Color del agua</string>
+    <string name="terrain_blend" formatted="false">Mezclar otro terreno</string>
+    <string name="terrain_blend_weight" formatted="false">Peso</string>
+    <string name="terrain_blend_mask" formatted="false">Dónde se aplica</string>
+    <string name="terrain_mask_uniform" formatted="false">En todo</string>
+    <string name="terrain_mask_height" formatted="false">En las zonas altas</string>
+    <string name="terrain_mask_painted" formatted="false">Donde pintes</string>
+    <string name="terrain_blend_mode" formatted="false">Modo de mezcla</string>
+    <string name="terrain_mode_mix" formatted="false">Mezcla</string>
+    <string name="terrain_mode_add" formatted="false">Sumar</string>
+    <string name="terrain_mode_max" formatted="false">El más alto</string>
+    <string name="terrain_second_noise" formatted="false">Segundo terreno</string>
+    <string name="terrain_sculpt" formatted="false">Esculpir</string>
+    <string name="terrain_sculpt_hint" formatted="false">Arrastra sobre el mapa para esculpir. La escultura se mantiene al regenerar.</string>
+    <string name="terrain_sculpt_area" formatted="false">Terreno visto desde arriba. Arrastra para usar el pincel.</string>
+    <string name="terrain_brush_raise" formatted="false">Subir</string>
+    <string name="terrain_brush_lower" formatted="false">Bajar</string>
+    <string name="terrain_brush_smooth" formatted="false">Suavizar</string>
+    <string name="terrain_brush_flatten" formatted="false">Aplanar</string>
+    <string name="terrain_brush_paint" formatted="false">Pintar máscara</string>
+    <string name="terrain_brush_erase" formatted="false">Borrar máscara</string>
+    <string name="terrain_brush_size" formatted="false">Tamaño del pincel</string>
+    <string name="terrain_brush_strength" formatted="false">Fuerza del pincel</string>
+    <string name="terrain_clear_sculpt" formatted="false">Borrar escultura</string>
+    <string name="terrain_clear_mask" formatted="false">Borrar máscara</string>
+    <string name="terrain_heightmap" formatted="false">Mapa de altura</string>
+    <string name="terrain_import" formatted="false">Importar (PNG/RAW)</string>
+    <string name="terrain_export_png" formatted="false">Exportar PNG de 16 bits</string>
+    <string name="terrain_export_raw" formatted="false">Exportar RAW de 16 bits</string>
+    <string name="terrain_remove_heightmap" formatted="false">Quitar mapa importado</string>
+    <string name="terrain_heightmap_mix" formatted="false">Mezcla con el ruido</string>
+    <string name="terrain_exported" formatted="false">Mapa de altura exportado.</string>
+    <string name="terrain_export_failed" formatted="false">No se pudo exportar el mapa de altura.</string>
+    <string name="terrain_materials" formatted="false">Materiales por altura y pendiente</string>
+    <string name="terrain_slot_ground" formatted="false">Suelo</string>
+    <string name="terrain_slot_slope" formatted="false">Laderas</string>
+    <string name="terrain_slot_peak" formatted="false">Cumbres</string>
+    <string name="terrain_slot_shore" formatted="false">Orilla</string>
+    <string name="terrain_mat_grass" formatted="false">Césped</string>
+    <string name="terrain_mat_rock" formatted="false">Roca</string>
+    <string name="terrain_mat_snow" formatted="false">Nieve</string>
+    <string name="terrain_mat_sand" formatted="false">Arena</string>
+    <string name="terrain_mat_dirt" formatted="false">Tierra</string>
+    <string name="terrain_mat_gravel" formatted="false">Grava</string>
+    <string name="terrain_custom_maps" formatted="false">Tus mapas PBR</string>
+    <string name="terrain_remove_maps" formatted="false">Quitar tus mapas</string>
+    <string name="terrain_snow_line" formatted="false">Línea de nieve</string>
+    <string name="terrain_rock_slope" formatted="false">Pendiente de la roca</string>
+    <string name="terrain_shore_height" formatted="false">Altura de la orilla</string>
+    <string name="terrain_curvature" formatted="false">Curvatura (roca en las crestas)</string>
+    <string name="terrain_sharpness" formatted="false">Nitidez de la mezcla</string>
+    <string name="terrain_tiling" formatted="false">Repetición de la textura</string>
+    <string name="terrain_triplanar" formatted="false">Triplanar (sin estirar en laderas)</string>
+    <string name="terrain_texture_size" formatted="false">Resolución de las texturas</string>
+    <string name="terrain_edit" formatted="false">Editar terreno</string>
+</resources>

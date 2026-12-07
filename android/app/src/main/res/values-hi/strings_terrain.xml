@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.1.5 Terreno 3D (TerrainPanel.kt / TerrainPanel.swift) -->
+    <string name="terrain_add" formatted="false">3D भू-भाग</string>
+    <string name="terrain_layer" formatted="false">3D भू-भाग</string>
+    <string name="terrain_creating" formatted="false">भू-भाग बनाया जा रहा है…</string>
+    <string name="terrain_working" formatted="false">भू-भाग अपडेट हो रहा है…</string>
+    <string name="terrain_presets" formatted="false">शैली</string>
+    <string name="terrain_preset_mountains" formatted="false">पहाड़</string>
+    <string name="terrain_preset_hills" formatted="false">पहाड़ियाँ</string>
+    <string name="terrain_preset_dunes" formatted="false">रेत के टीले</string>
+    <string name="terrain_preset_canyon" formatted="false">घाटी</string>
+    <string name="terrain_preset_islands" formatted="false">द्वीप</string>
+    <string name="terrain_preset_plains" formatted="false">मैदान</string>
+    <string name="terrain_generation" formatted="false">निर्माण</string>
+    <string name="terrain_noise" formatted="false">नॉइज़ का प्रकार</string>
+    <string name="terrain_noise_perlin" formatted="false">पर्लिन</string>
+    <string name="terrain_noise_ridged" formatted="false">चोटीदार</string>
+    <string name="terrain_noise_voronoi" formatted="false">वोरोनोई</string>
+    <string name="terrain_scale" formatted="false">पैमाना</string>
+    <string name="terrain_octaves" formatted="false">ऑक्टेव</string>
+    <string name="terrain_persistence" formatted="false">स्थिरता</string>
+    <string name="terrain_lacunarity" formatted="false">लैकुनैरिटी</string>
+    <string name="terrain_seed" formatted="false">बीज</string>
+    <string name="terrain_new_seed" formatted="false">नया यादृच्छिक बीज</string>
+    <string name="terrain_warp" formatted="false">विकृति</string>
+    <string name="terrain_shape" formatted="false">आकार</string>
+    <string name="terrain_size" formatted="false">आकार (मीटर)</string>
+    <string name="terrain_resolution" formatted="false">मेश रिज़ॉल्यूशन</string>
+    <string name="terrain_max_height" formatted="false">अधिकतम ऊँचाई</string>
+    <string name="terrain_falloff" formatted="false">द्वीप (किनारे नीचे)</string>
+    <string name="terrain_exponent" formatted="false">नुकीली चोटियाँ</string>
+    <string name="terrain_plateau" formatted="false">पठार</string>
+    <string name="terrain_terraces" formatted="false">सीढ़ीदार परतें</string>
+    <string name="terrain_terrace_strength" formatted="false">परतों की तीव्रता</string>
+    <string name="terrain_off" formatted="false">बंद</string>
+    <string name="terrain_erosion" formatted="false">अपरदन</string>
+    <string name="terrain_hydraulic" formatted="false">जलीय (पानी)</string>
+    <string name="terrain_thermal" formatted="false">तापीय (ढहना)</string>
+    <string name="terrain_talus" formatted="false">फिसलन कोण</string>
+    <string name="terrain_erosion_hint" formatted="false">अपरदन घाटियाँ बनाता है और ढलानों को नरम करता है। ऊँचे मान बनने में ज़्यादा समय लेते हैं।</string>
+    <string name="terrain_water" formatted="false">पानी</string>
+    <string name="terrain_sea_level" formatted="false">समुद्र तल</string>
+    <string name="terrain_water_opacity" formatted="false">पानी की अपारदर्शिता</string>
+    <string name="terrain_water_color" formatted="false">पानी का रंग</string>
+    <string name="terrain_blend" formatted="false">दूसरा भू-भाग मिलाएँ</string>
+    <string name="terrain_blend_weight" formatted="false">भार</string>
+    <string name="terrain_blend_mask" formatted="false">कहाँ लागू हो</string>
+    <string name="terrain_mask_uniform" formatted="false">हर जगह</string>
+    <string name="terrain_mask_height" formatted="false">ऊँचे हिस्सों पर</string>
+    <string name="terrain_mask_painted" formatted="false">जहाँ आप रंगें</string>
+    <string name="terrain_blend_mode" formatted="false">मिश्रण तरीका</string>
+    <string name="terrain_mode_mix" formatted="false">मिश्रण</string>
+    <string name="terrain_mode_add" formatted="false">जोड़ें</string>
+    <string name="terrain_mode_max" formatted="false">सबसे ऊँचा</string>
+    <string name="terrain_second_noise" formatted="false">दूसरा भू-भाग</string>
+    <string name="terrain_sculpt" formatted="false">तराशें</string>
+    <string name="terrain_sculpt_hint" formatted="false">तराशने के लिए मैप पर खींचें। दोबारा बनाने पर भी तराशी रहती है।</string>
+    <string name="terrain_sculpt_area" formatted="false">ऊपर से भू-भाग। ब्रश के लिए खींचें।</string>
+    <string name="terrain_brush_raise" formatted="false">ऊपर उठाएँ</string>
+    <string name="terrain_brush_lower" formatted="false">नीचे करें</string>
+    <string name="terrain_brush_smooth" formatted="false">चिकना करें</string>
+    <string name="terrain_brush_flatten" formatted="false">समतल करें</string>
+    <string name="terrain_brush_paint" formatted="false">मास्क रंगें</string>
+    <string name="terrain_brush_erase" formatted="false">मास्क मिटाएँ</string>
+    <string name="terrain_brush_size" formatted="false">ब्रश का आकार</string>
+    <string name="terrain_brush_strength" formatted="false">ब्रश की ताकत</string>
+    <string name="terrain_clear_sculpt" formatted="false">तराशी हटाएँ</string>
+    <string name="terrain_clear_mask" formatted="false">मास्क हटाएँ</string>
+    <string name="terrain_heightmap" formatted="false">ऊँचाई मैप</string>
+    <string name="terrain_import" formatted="false">आयात करें (PNG/RAW)</string>
+    <string name="terrain_export_png" formatted="false">16-बिट PNG निर्यात करें</string>
+    <string name="terrain_export_raw" formatted="false">16-बिट RAW निर्यात करें</string>
+    <string name="terrain_remove_heightmap" formatted="false">आयातित मैप हटाएँ</string>
+    <string name="terrain_heightmap_mix" formatted="false">नॉइज़ के साथ मिश्रण</string>
+    <string name="terrain_exported" formatted="false">ऊँचाई मैप निर्यात हो गया।</string>
+    <string name="terrain_export_failed" formatted="false">ऊँचाई मैप निर्यात नहीं हो सका।</string>
+    <string name="terrain_materials" formatted="false">ऊँचाई और ढलान से सामग्री</string>
+    <string name="terrain_slot_ground" formatted="false">ज़मीन</string>
+    <string name="terrain_slot_slope" formatted="false">ढलान</string>
+    <string name="terrain_slot_peak" formatted="false">चोटियाँ</string>
+    <string name="terrain_slot_shore" formatted="false">किनारा</string>
+    <string name="terrain_mat_grass" formatted="false">घास</string>
+    <string name="terrain_mat_rock" formatted="false">चट्टान</string>
+    <string name="terrain_mat_snow" formatted="false">बर्फ़</string>
+    <string name="terrain_mat_sand" formatted="false">रेत</string>
+    <string name="terrain_mat_dirt" formatted="false">मिट्टी</string>
+    <string name="terrain_mat_gravel" formatted="false">बजरी</string>
+    <string name="terrain_custom_maps" formatted="false">अपने PBR मैप</string>
+    <string name="terrain_remove_maps" formatted="false">अपने मैप हटाएँ</string>
+    <string name="terrain_snow_line" formatted="false">हिम रेखा</string>
+    <string name="terrain_rock_slope" formatted="false">चट्टान की ढलान</string>
+    <string name="terrain_shore_height" formatted="false">किनारे की ऊँचाई</string>
+    <string name="terrain_curvature" formatted="false">वक्रता (चोटियों पर चट्टान)</string>
+    <string name="terrain_sharpness" formatted="false">मिश्रण की तीक्ष्णता</string>
+    <string name="terrain_tiling" formatted="false">टेक्सचर दोहराव</string>
+    <string name="terrain_triplanar" formatted="false">ट्राइप्लानर (ढलानों पर खिंचाव नहीं)</string>
+    <string name="terrain_texture_size" formatted="false">टेक्सचर रिज़ॉल्यूशन</string>
+    <string name="terrain_edit" formatted="false">भू-भाग संपादित करें</string>
+</resources>

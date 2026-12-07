@@ -162,6 +162,7 @@ add_executable(aurea_tests
     test_rig_skeleton.cpp # 0.4.5 Esqueleto 3D e Fantoche mais fáceis
     test_shape3d.cpp
     test_shape3d_split.cpp
+    test_terrain.cpp      # 1.1.5 Terreno 3D procedural
     test_plugins.cpp
     test_plugins_v2.cpp   # 0.3.4 plugins
     test_hyper.cpp

@@ -33,7 +33,8 @@ void sanitize_image3d(Image3DSpec& spec) noexcept;
 [[nodiscard]] inline bool is_image3d_source(const std::string& source) noexcept { return source.rfind(kImage3DScheme, 0) == 0; }
 /// Texto 3D e Imagem 3D: a malha é refeita da receita, então pode sair da memória.
 [[nodiscard]] inline bool is_rebuildable_mesh_source(const std::string& source) noexcept {
-    return is_image3d_source(source) || source.rfind(kText3DScheme, 0) == 0;
+    // 1.1.5: o Terreno 3D ("aurea-terrain:", Terrain.hpp) também é refeito da receita.
+    return is_image3d_source(source) || source.rfind(kText3DScheme, 0) == 0 || source.rfind("aurea-terrain:", 0) == 0;
 }
 
 /// A receita como números para as pontes, a mesma ordem nas duas plataformas:

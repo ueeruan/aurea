@@ -1127,7 +1127,8 @@ Status prepare_original_export_models(Project& project, CompositionId root,
             {
                 scene3d::Shape3DSpec shape;
                 scene3d::Text3DSpec text;
-                if (scene3d::decode_shape3d(source->sourcePath, shape) || scene3d::decode_text3d(source->sourcePath, text) || scene3d::is_image3d_source(source->sourcePath)) continue;
+                if (scene3d::decode_shape3d(source->sourcePath, shape) || scene3d::decode_text3d(source->sourcePath, text) || scene3d::is_image3d_source(source->sourcePath)
+                    || scene3d::is_terrain_source(source->sourcePath)) continue;
             }
             const auto prior = models.find(key);
             if (prior != models.end() && prior->second) {
@@ -2122,6 +2123,15 @@ u32 rebase_project_paths(Project& project, const std::string& docs) {
             std::string image = rebase_moved_documents(image3d.imagePath, docs);
             if (!image.empty()) { image3d.imagePath = std::move(image); a.sourcePath = scene3d::encode_image3d(image3d); ++moved; }
         }
+        scene3d::TerrainSpec terrain;
+        if (scene3d::decode_terrain(a.sourcePath, terrain)) {
+            bool changed = false;
+            scene3d::visit_terrain_paths(terrain, [&](std::string& path) {
+                std::string r = rebase_moved_documents(path, docs);
+                if (!r.empty()) { path = std::move(r); changed = true; }
+            });
+            if (changed) { a.sourcePath = scene3d::encode_terrain(terrain); ++moved; }
+        }
     });
     project.timeline().for_each_composition([&](CompositionId, Composition& c) {
         for (u32 i = 0; i < c.order().size(); ++i) {
@@ -2580,10 +2590,18 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
             const bool isShape = !font && scene3d::decode_shape3d(src, shape);
             scene3d::Image3DSpec image3d;
             const bool isImage3d = !font && !isShape && scene3d::decode_image3d(src, image3d);
+            // 1.1.5 Terreno 3D: receita (ruído, erosão, escultura) gerada de novo.
+            scene3d::TerrainSpec terrain;
+            const bool isTerrain = !font && !isShape && !isImage3d && scene3d::decode_terrain(src, terrain);
+            if (isTerrain) {
+                scene3d::sanitize_terrain(terrain, terrain_max_resolution());
+                if (low_memory_device()) terrain.textureSize = std::min(terrain.textureSize, 1024u);
+            }
             scene3d::ImportResult r = font ? scene3d::build_text3d(*font, spec, [this](const std::string& path) { return resolve_asset_path(path); }, model_texture_cap())
                                     : isShape ? scene3d::build_shape3d(shape, [this](const std::string& s) { return resolve_asset_path(s); },
                                                                        o.maxTextureSize, room)
                                     : isImage3d ? scene3d::build_image3d(image3d, [this](const std::string& s) { return resolve_asset_path(s); }, o.maxTextureSize, room)
+                                    : isTerrain ? scene3d::build_terrain(terrain, [this](const std::string& s) { return resolve_asset_path(s); }, o.maxTextureSize, room)
                                               : [&] {
                                                     // Arquivo importado: a mesma otimização do import, e
                                                     // nunca menos do que ESTE aparelho aguenta.
@@ -2633,7 +2651,7 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
                 continue;
             }
             // AutoRig 3D: a receita refaz ossos, skin e pesos (determinístico).
-            if (const auto rigIt = pendingRig.find(key); rigIt != pendingRig.end() && !font && !isShape && !isImage3d) {
+            if (const auto rigIt = pendingRig.find(key); rigIt != pendingRig.end() && !font && !isShape && !isImage3d && !isTerrain) {
                 const rig::AutoRigError re = rig::apply_rig_spec(*r.asset, rigIt->second);
                 if (re != rig::AutoRigError::None)
                     AUREA_LOG_WARN("rig do modelo 3D nao refeito (%s)", rig::to_string(re));
@@ -14016,6 +14034,18 @@ void Engine::restore_text3d_models_locked() noexcept {
     missing.erase(std::unique(missing.begin(), missing.end()), missing.end());
     for (const u64 key : missing) {
         const Asset* a = project_->asset(AssetId::unpack(key));
+        scene3d::TerrainSpec terrain;
+        if (a && scene3d::decode_terrain(a->sourcePath, terrain)) {
+            // Terreno 3D solto para caber outra edição: o desfazer o refaz da receita.
+            scene3d::sanitize_terrain(terrain, terrain_max_resolution());
+            if (low_memory_device()) terrain.textureSize = std::min(terrain.textureSize, 1024u);
+            if (text3d_room_locked() < 4096) release_unused_text3d_models_locked();
+            scene3d::ImportResult r = scene3d::build_terrain(terrain, [this](const std::string& path) { return resolve_asset_path(path); }, model_texture_cap(), text3d_room_locked());
+            if (!r.ok()) continue;
+            if (scene3d::scene_asset_memory_bytes(*r.asset) > text3d_room_locked()) release_unused_text3d_models_locked();
+            if (scene3d::scene_asset_memory_bytes(*r.asset) <= text3d_room_locked()) models_[key] = std::shared_ptr<const scene3d::SceneAsset>(std::move(r.asset));
+            continue;
+        }
         scene3d::Image3DSpec image3d;
         if (a && scene3d::decode_image3d(a->sourcePath, image3d)) {
             if (text3d_room_locked() < 4096) release_unused_text3d_models_locked();
@@ -14215,7 +14245,8 @@ std::string Engine::model_folder(u64 layerId) noexcept {
     if (!l || l->kind != LayerKind::Model3D) return {};
     const Asset* a = project_->asset(l->model.scene);
     scene3d::Text3DSpec spec;
-    if (!a || a->sourcePath.empty() || scene3d::decode_text3d(a->sourcePath, spec) || scene3d::is_shape3d_source(a->sourcePath) || scene3d::is_image3d_source(a->sourcePath)) return {};
+    if (!a || a->sourcePath.empty() || scene3d::decode_text3d(a->sourcePath, spec) || scene3d::is_shape3d_source(a->sourcePath) || scene3d::is_image3d_source(a->sourcePath)
+        || scene3d::is_terrain_source(a->sourcePath)) return {};
     const std::string path = resolve_asset_path(a->sourcePath);
     const usize slash = path.find_last_of("/\\");
     return slash == std::string::npos ? std::string{} : path.substr(0, slash + 1);
@@ -14234,7 +14265,8 @@ Result<u32> Engine::reload_model_textures(u64 layerId, std::string* detail) noex
         if (!l || l->kind != LayerKind::Model3D) return Status{Errc::InvalidArgument, "selecione um modelo 3D"};
         const Asset* a = project_->asset(l->model.scene);
         scene3d::Text3DSpec spec;
-        if (!a || a->sourcePath.empty() || scene3d::decode_text3d(a->sourcePath, spec) || scene3d::is_shape3d_source(a->sourcePath) || scene3d::is_image3d_source(a->sourcePath))
+        if (!a || a->sourcePath.empty() || scene3d::decode_text3d(a->sourcePath, spec) || scene3d::is_shape3d_source(a->sourcePath) || scene3d::is_image3d_source(a->sourcePath)
+            || scene3d::is_terrain_source(a->sourcePath))
             return Status{Errc::InvalidArgument, "selecione um modelo 3D importado"};
         old = l->model.scene;
         copy = *a;

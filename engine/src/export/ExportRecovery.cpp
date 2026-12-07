@@ -7,6 +7,7 @@
 #include "aurea/scene3d/Shape3D.hpp"
 #include "aurea/scene3d/Text3D.hpp"
 #include "aurea/scene3d/Image3D.hpp"
+#include "aurea/scene3d/Terrain.hpp"
 #include "aurea/text/FontManager.hpp"
 #include "cgltf.h"
 
@@ -367,6 +368,9 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
             } else if (scene3d::decode_image3d(asset.sourcePath, image3d)) {
                 status = trackPath(image3d.imagePath);
                 asset.sourcePath = scene3d::encode_image3d(image3d);
+            } else if (scene3d::TerrainSpec terrain; scene3d::decode_terrain(asset.sourcePath, terrain)) {
+                scene3d::visit_terrain_paths(terrain, [&](std::string& path) { if (status.ok() && !path.empty()) status = trackPath(path); });
+                asset.sourcePath = scene3d::encode_terrain(terrain);
             } else if (!asset.sourcePath.empty()) {
                 status = trackPath(asset.sourcePath, !requirePersistentSources);
                 if (status.ok() && requirePersistentSources && asset.kind == AssetKind::Model3D)

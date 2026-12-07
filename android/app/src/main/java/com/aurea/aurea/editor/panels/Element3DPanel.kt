@@ -94,13 +94,16 @@ internal fun Element3DPanel(env: PanelEnv) {
     val shape = if (camera) null else store.shape3d
     val text = if (camera) null else t3
     val image = if (camera) null else store.image3d
+    // 1.1.5 Terreno 3D: Forma (gerar, esculpir, mapa de altura) e Material (por altura e inclinação).
+    val terrain = if (camera) null else store.terrain.recipe?.takeIf { store.terrain.layer == store.primary }
     // 13/11/2026 (conceito do dono): o MODELO IMPORTADO é uma camada com um painel simples —
     // Material · Textura · Animação · Sombra (Model3DPanel.kt); o Esqueleto e a Cena 3D ficam
     // onde a F6 pôs.
-    val imported = !camera && shape == null && text == null && image == null &&
+    val imported = !camera && shape == null && text == null && image == null && terrain == null &&
         store.detail?.kind == com.aurea.aurea.ui.theme.LayerType.Model3D.kind
     val allTabs = when {
         camera -> listOf(Tab3D.Light, Tab3D.Render)
+        terrain != null -> listOf(Tab3D.Shape, Tab3D.Material, Tab3D.Light, Tab3D.Render)
         image != null -> listOf(Tab3D.Material, Tab3D.Shape, Tab3D.Light, Tab3D.Render)
         text != null -> listOf(Tab3D.Material, Tab3D.Shape, Tab3D.Light, Tab3D.Anim, Tab3D.Render)
         // 0.3.6: modelo importado ganha a aba Esqueleto (AutoRig 3D, ossos, IK, Motion Capture).
@@ -166,6 +169,7 @@ internal fun Element3DPanel(env: PanelEnv) {
             when (tab) {
                 Tab3D.Material -> if (imported) ModelMaterialTab(env) else {
                     when {
+                        terrain != null -> TerrainMaterialTab(env, terrain)
                         image != null -> Image3DMaterialTab(env, image)
                         text != null -> Text3DMaterialTab(env, text)
                         shape != null -> EnvSection(stringResource(R.string.panel_material), null) {
@@ -187,7 +191,7 @@ internal fun Element3DPanel(env: PanelEnv) {
                     ObjectShadowSection(store)
                     Column(Modifier.padding(horizontal = 10.dp)) { InteriorToggle(store) }
                 }
-                Tab3D.Shape -> if (image != null) Image3DShapeTab(env, image) else if (text != null) Text3DShapeTab(env, text)
+                Tab3D.Shape -> if (terrain != null) TerrainShapeTab(env, terrain) else if (image != null) Image3DShapeTab(env, image) else if (text != null) Text3DShapeTab(env, text)
                 Tab3D.Light -> Environment3DTab(env)
                 Tab3D.Render -> Render3DTab(env)
                 Tab3D.Anim -> if (imported) ModelAnimationTab(env)

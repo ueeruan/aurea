@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">正在等待视频解码器...</string>
     <string name="motion_link_media">重新链接媒体</string>
     <string name="motion_view_layer">查看图层</string>
-    <string name="motion_release_body">Aurea 1.1.5 (2241)\n• iPhone 和 iPad 导出不再因内存错误（E4-20）失败。\n• 3D 地形：一键生成山脉、沙丘、峡谷和岛屿，支持侵蚀、水面、雕刻和按高度分配材质。\n• 循环弹跳：一对关键帧在整段内反复弹跳，次数和高度可调。\n• 用二维码分享预设，用相机或链接打开朋友的预设。\n• 在组图层上直接取消预合成。\n• 自定义应用：按钮的顺序、大小和显示哪些。\n• 已安装的插件始终会显示（不再出现“效果不可用”）。\n• 每个效果现在都会用图片展示其作用。\n• 全新社区个人主页：静态或动态横幅，以及精选帖子。\n• 工作室界面：轨道、编组和每个图层的工具（在项目设置中切换）。\n• 62 种现成文字动画，可按字母、单词或行播放。\n• 20 个新效果，从 DogVision 到 DistortBlur。\n• AureaEnchance 免费，调整图层的关键帧又能一起移动了。</string>
+    <string name="motion_release_body">Aurea 1.1.5 (2241)\n• iPhone 和 iPad 导出不再因内存错误（E4-20）失败。\n• 3D 地形：一键生成山脉、沙丘、峡谷和岛屿，支持侵蚀、水面、雕刻和按高度分配材质。\n• 循环弹跳：一对关键帧在整段内反复弹跳，次数和高度可调。\n• 用二维码分享预设，用相机或链接打开朋友的预设。\n• 在组图层上直接取消预合成。\n• 自定义应用：按钮的顺序、大小和显示哪些。\n• 已安装的插件始终会显示（不再出现“效果不可用”）。\n• 每个效果现在都会用图片展示其作用。\n• 全新社区个人主页：静态或动态横幅，以及精选帖子。\n• 全新剪辑界面：轨道、编组和每个图层的工具（在项目设置中切换）。\n• 62 种现成文字动画，可按字母、单词或行播放。\n• 20 个新效果，从 DogVision 到 DistortBlur。\n• 弹性、弹跳和波浪：曲线手柄平滑滑动，不再跳动。\n• AureaEnchance 免费，调整图层的关键帧又能一起移动了。</string>
     <string name="motion_export_checking_media">正在检查媒体...</string>
 </resources>

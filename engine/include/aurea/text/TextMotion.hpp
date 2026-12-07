@@ -1,7 +1,7 @@
 // =============================================================================
 //  Aurea / text / TextMotion.hpp
 //
-//  Animações prontas de texto do Estúdio (1.1.5). Cada uma é UM animador da
+//  Animações prontas de texto da Edição (1.1.5). Cada uma é UM animador da
 //  camada (TextAnimator::motion = id) com Progresso 0–100 animável, "Baseado
 //  em" (letra, letra sem espaços, palavra, linha), ordem aleatória e poucos
 //  ajustes próprios. Tudo em função do progresso; as distâncias são em % do

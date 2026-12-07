@@ -1103,7 +1103,6 @@ final class AureaModel: ObservableObject {
             timelineLayerIDs = layers.map(\.id)
         }
     }
-    private(set) var editLaneGeneration: UInt64 = 0
     @Published private(set) var captionTracks: [NativeCaptionTrack] = []
     /// 0.5.3: os blocos escolhidos na aba Legendas (a aba Estilo aplica neles e a timeline os marca).
     @Published var captionSelection: Set<Int64> = []
@@ -2617,15 +2616,6 @@ final class AureaModel: ObservableObject {
             if uiMode != nextUiMode { uiMode = nextUiMode }
         }
         let depth = light ? lastPrecompDepth : engine.precompDepth
-        if !light {
-            let nextAnchor = engine.mainTrackAnchor
-            if mainTrackAnchor != nextAnchor { mainTrackAnchor = nextAnchor }
-        }
-        let nextEditTimeline = uiMode == AureaUiMode.edit && depth == 0 ? EditTimelineData.parse(engine.editTimeline()) : nil
-        if editTimeline != nextEditTimeline {
-            editLaneGeneration &+= 1
-            editTimeline = nextEditTimeline
-        }
         // Bug #6 (par do EditorStore.refreshModel): a composição mudou por fora do
         // abrir/fechar (desfazer com o grupo aberto, "Tirar do grupo"). Os ids de
         // camada da outra composição não valem aqui: miniaturas, trilhas abertas
@@ -2650,7 +2640,6 @@ final class AureaModel: ObservableObject {
         // mudou de verdade. Era o grosso da timeline lenta no iOS.
         let nextLayers = rows.map { LayerItem.from(row: $0) }
         if nextLayers != layers {
-            editLaneGeneration &+= 1
             layers = nextLayers
         }
         refreshGroupRows()
@@ -3561,11 +3550,8 @@ final class AureaModel: ObservableObject {
 
     /// Profundidade de grupo vista na última releitura (bug #6: troca de composição).
     private var lastPrecompDepth: UInt32 = 0
-    // O dock de Edição usa a trilha principal; dentro de um grupo é preciso a
-    // timeline de Composição, com acesso às camadas e à navegação dos grupos.
-    var usesEditingWorkspace: Bool { uiMode == AureaUiMode.edit && lastPrecompDepth == 0 }
-    /// O Estúdio vale também dentro dos grupos (tem a navegação por níveis).
-    var usesStudio: Bool { uiMode == AureaUiMode.studio }
+    /// A Edição (StudioView.swift) vale também dentro dos grupos: ela tem a navegação por níveis.
+    var usesStudio: Bool { uiMode == AureaUiMode.edit }
 
     /// Renomeia o projeto ABERTO (arquivo + capa), mantendo o editor nele.
     func renameCurrentProject(to newName: String) {
@@ -4280,8 +4266,7 @@ final class AureaModel: ObservableObject {
                 self.importingMedia = false
                 if !ids.isEmpty {
                     if asOverlay { self.engine.run { e in ids.forEach { if !audioOnly.contains($0) { _ = e.moveClipToOverlay($0, atFrame: overlayFrame) } } } }
-                    else { self.placeImportedClips(ids.filter { !audioOnly.contains($0) }, from: Int64(overlayFrame)) }
-                    // 1.1.5: "Sobreposições" do Estúdio já entra com o modo de mesclagem (Tela).
+                    // 1.1.5: "Sobreposições" da Edição já entra com o modo de mesclagem (Tela).
                     if let blendMode { self.mutate { e in ids.forEach { if !audioOnly.contains($0) { e.setLayer($0, blendMode: blendMode) } } } }
                     self.engine.selectLayers(ids.map { NSNumber(value: $0) })
                     self.selection = Set(ids)
@@ -7617,16 +7602,10 @@ final class AureaModel: ObservableObject {
     /// AE "Ocultar camadas tímidas" da composição atual (a timeline filtra as tímidas).
     @Published private(set) var hideShy = false
     /// INTERFACE do projeto (0.2.5): `AureaUiMode.composition` (a principal,
-    /// padrão) ou `.edit` (trilha principal, cortes em sequência). Vem do
+    /// padrão) ou `.edit` (as mesmas camadas em faixas). Vem do
     /// motor: fica gravada no projeto e pode ser trocada a qualquer momento.
     @Published private(set) var uiMode: UInt32 = AureaUiMode.composition
-    /// O trecho de mídia mais fundo: a linha dele é a trilha principal da Edição (0 = nenhum).
-    @Published private(set) var mainTrackAnchor: Int64 = 0
-    /// Faixas e marcas da Edição (nulo na Composição).
-    @Published private(set) var editTimeline: EditTimelineData?
-    /// Onde a próxima mídia entra: 0 no fim da V1, 1 inserindo no cabeçote, 2 sobrepondo.
-    @Published var editPlacement = 0
-    /// A próxima importação de mídia vai para uma linha própria no cabeçote ("Camada" da Edição).
+    /// A próxima importação de mídia vai para uma linha própria no cabeçote.
     var pendingOverlayImport = false
     /// Marcas do projeto (só os quadros; o motor guarda cor e tipo).
     @Published private(set) var markerFrames: [Int64] = []
@@ -8040,14 +8019,13 @@ final class AureaModel: ObservableObject {
     }
 
     // --- Interface do projeto (0.2.5) ---------------------------------------
-    /// Troca a interface do projeto; a Edição liga o ímã (regra do motor).
+    /// Troca a interface do projeto (fica gravada nele).
     func setUiMode(_ mode: UInt32, announce: Bool = true) {
         guard mode != uiMode, engine.setProjectUiMode(mode) else { return }
         if status.playing != 0 { pause() }
         clearSelection()
         refreshModel(force: true)
-        if announce { toast = AureaText.t(mode == AureaUiMode.edit ? "ui_mode_switched_edit"
-            : mode == AureaUiMode.studio ? "ui_mode_switched_studio" : "ui_mode_switched_composition") }
+        if announce { toast = AureaText.t(mode == AureaUiMode.edit ? "ui_mode_switched_edit" : "ui_mode_switched_composition") }
     }
 
     /// Transição num corte da trilha (duração por lado; um passo de desfazer).
@@ -8260,9 +8238,9 @@ final class AureaModel: ObservableObject {
         guard !targets.isEmpty else { toast = AureaText.t("editor_camada_bloqueada_desbloqueie_editar"); return }
         if status.playing != 0 { playPause() }
         let ids = targets.map { NSNumber(value: $0.id) }
-        // Na Composição, só linhas magnéticas participam do ripple automático
-        // e apenas enquanto o ímã geral está ligado. Edição tem a fita principal.
-        let closesGap = ripple ?? (engine.timelineEditMode && (usesEditingWorkspace || targets.contains { $0.magnetic }))
+        // Só linhas magnéticas participam do ripple automático, e apenas
+        // enquanto o ímã geral está ligado.
+        let closesGap = ripple ?? (engine.timelineEditMode && targets.contains { $0.magnetic })
         if closesGap { engine.rippleDeleteLayers(ids) }
         else { engine.deleteLayers(ids) }
         clearSelection()
@@ -8733,7 +8711,7 @@ final class AureaModel: ObservableObject {
         return true
     }
 
-    /// Estúdio (1.1.5): sai dos grupos até ficar no nível `level` (0 = principal).
+    /// Edição (1.1.5): sai dos grupos até ficar no nível `level` (0 = principal).
     func closeGroups(to level: Int) {
         let open = Int(engine.precompDepth)
         guard level < open else { return }
@@ -10079,9 +10057,9 @@ enum DeviceMemoryClass {
 /// Interfaces do projeto (0.2.5). A Composição é a principal e o padrão.
 enum AureaUiMode {
     static let composition: UInt32 = 0
-    static let edit: UInt32 = 1
-    /// Interface Estúdio (1.1.5): as camadas da Composição em faixas, cabeçote no meio e ferramentas embaixo.
-    static let studio: UInt32 = 2
+    /// Edição (1.1.5): as camadas da Composição em faixas, cabeçote no meio e ferramentas embaixo.
+    /// O 1 era a Edição antiga; o motor converte ao abrir o projeto.
+    static let edit: UInt32 = 2
 }
 
 // MARK: - Omega chrome (área 02): moldura do editor (EngineOmegaChrome.cpp)

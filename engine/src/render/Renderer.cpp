@@ -3102,7 +3102,6 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         const bool guideOnly = l->guide && settings.finalQuality;
         if (guideOnly && !isSourceInput) continue;
         if (anySolo && !l->solo && !isMatte && !isInput) continue;
-        if (l->trackHidden && !isMatte && !isInput) continue;   // olho da faixa, na Edição
         // Omega chrome (área 02): "só as escolhidas" da coluna de modos (prévia,
         // raiz): as outras que desenham ficam de fora; câmera e luz ficam.
         const bool omegaChosen = settings.viewSelection != 0 && !settings.finalQuality && prepareDepth_ == 0
@@ -3110,7 +3109,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                          id.pack()) != settings.viewSelectionIds + std::min<u32>(settings.viewSelectionCount, 64u);
         if (settings.viewSelection == 1 && !settings.finalQuality && prepareDepth_ == 0 && settings.viewSelectionCount > 0
             && !omegaChosen && !isMatte && !isInput && l->kind != LayerKind::Camera && l->kind != LayerKind::Light) continue;
-        const bool inputOnly = isInput && (!l->visible || l->trackHidden || (anySolo && !l->solo) || outsideStack || guideOnly);
+        const bool inputOnly = isInput && (!l->visible || (anySolo && !l->solo) || outsideStack || guideOnly);
         const bool mediaOnly = isSourceInput && inputOnly && !isMatte && !isCompositedInput;
         if (clipHidden && !isMatte && !isInput) continue;   // recortada sem base: nada aparece
         if (editorialCut && !isMatte && !inputOnly && (l->transitionIn >= cut_transition::kFirstPreset

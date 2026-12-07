@@ -660,7 +660,8 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
         const Composition* child = engine.project()->timeline().composition(group->nested.composition);
         AUREA_CHECK(child != nullptr);
         if (!child) return;
-        AUREA_CHECK(child->edit_mode());
+        AUREA_CHECK(!child->edit_mode());
+        u32 videoRow = 0;
         out.after = child->duration().value;
         AUREA_CHECK(out.after < out.before);
         AUREA_CHECK_EQ(group->end.value - group->start.value, out.after);
@@ -673,7 +674,8 @@ AUREA_TEST(AutoEdit, EndToEndOnSyntheticTalkingClip) {
                 const Track* sx = l->tracks.find(TrackProperty::ScaleX);
                 if (sx && sx->keys.size() >= 2) ++zoomed;
                 AUREA_CHECK(l->muted);
-                AUREA_CHECK(l->magneticTrack && l->trackId != 0);
+                if (videoRow == 0) videoRow = l->trackId;
+                AUREA_CHECK(!l->magneticTrack && l->trackId != 0 && l->trackId == videoRow);
             }
             if (l->kind == LayerKind::Audio && l->name.rfind(localized ? "音效: " : "Som: ", 0) == 0) ++sfx;
             if (l->kind == LayerKind::Audio && l->name == "Trilha teste") {

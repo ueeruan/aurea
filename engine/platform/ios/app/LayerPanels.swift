@@ -220,6 +220,36 @@ private struct NativeTextDynamicSection: View {
         _ = model.engine.setTextDynamic(id, values: next.map { NSNumber(value: $0) })
         model.refreshModel(force: true); load()
     }
+    private var counterEase: CurveEase {
+        CurveEase(interpolation: UInt32(max(0, values[5])), x1: Float(values[6]), y1: Float(values[7]), x2: Float(values[8]), y2: Float(values[9]))
+    }
+    private func setCurve(_ e: CurveEase) {
+        guard values.count >= 10 else { return }
+        var next = Array(values.prefix(5))
+        next += [Double(e.interpolation), Double(e.x1), Double(e.y1), Double(e.x2), Double(e.y2)]
+        _ = model.engine.setTextDynamic(id, values: next.map { NSNumber(value: $0) })
+        model.refreshModel(force: true); load()
+    }
+    /// As curvas prontas do contador; depois de escolher, as alças do gráfico ajustam.
+    private static func plain(_ kind: UInt32) -> CurveEase { CurveEase(interpolation: kind, x1: 0, y1: 0, x2: 1, y2: 1) }
+    private static let counterEases: [(String, CurveEase)] = [
+        ("panel_linear", plain(1)), ("pn_ease_in_out", plain(5)), ("pn_ease_in", plain(3)), ("pn_ease_out", plain(4)),
+        ("curve_type_overshoot", plain(10).overshoot()), ("pn_textpreset_bounce", plain(7).bounce()),
+        ("pn_textpreset_elastic", plain(8).elastic()), ("curve_type_cyclic", plain(15).cyclic()),
+    ]
+    /// 1.1.5: a curva do contador no mesmo gráfico dos keyframes, com as alças de sempre.
+    @ViewBuilder private var counterCurve: some View {
+        let ease = counterEase
+        let eases = Self.counterEases
+        PanelChoiceRow(label: AureaText.t("panel_curva"), options: eases.map { AureaText.t($0.0) },
+                       isOn: { eases[$0].1.interpolation == ease.interpolation }) { setCurve(eases[$0].1) }
+        NativeCurveGraph(ease: ease, samples: nil, progress: nil, overshoot: true,
+                         onBegin: { model.beginGesture("curva do contador") }, onChange: { setCurve($0) }, onEnd: { model.endGesture() },
+                         description: AureaText.t("curve_drag_free_hint"))
+            .frame(height: 180)
+            .background(AureaColors.curveGraphBackground, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.top, 6)
+    }
     private func insert(_ token: String) {
         if values.count >= 6 && values[0] < 0.5 { set(0, 1) }
         let current = (model.engine.text(forLayer: id)?["content"] as? String) ?? ""
@@ -240,9 +270,7 @@ private struct NativeTextDynamicSection: View {
                                      decimals: Int(values[3]), keypad: true) { set(2, Double($0)) }
                     NativePanelRuler(label: AureaText.t("text_counter_decimals"), value: Float(values[3]), step: 0.05, range: 0...6) { set(3, Double($0.rounded())) }
                     NativePanelToggle(AureaText.t("text_counter_grouping"), checked: values[4] > 0.5, fontSize: 13, weight: .regular) { set(4, $0 ? 1 : 0) }
-                    // Curva do contador: Linear (1), Suave (5), Entrada (3), Saída (4).
-                    PanelChoiceRow(label: AureaText.t("panel_curva"), options: ["panel_linear", "pn_ease_in_out", "pn_ease_in", "pn_ease_out"].map { AureaText.t($0) },
-                                   isOn: { [1, 5, 3, 4][$0] == Int(values[5]) }) { set(5, Double([1, 5, 3, 4][$0])) }
+                    if values.count >= 10 { counterCurve }
                 }
             }
         }.onAppear { load() }.onChange(of: id) { _ in load() }.onChange(of: model.status.modelRevision) { _ in load() }
@@ -719,9 +747,9 @@ struct PresetsPanel: View {
     }
 
     /// 0.3.4 presets: o título "Presets" mora na barra da seção (TopBarView); o
-    /// cabeçalho próprio só fica onde ela não existe (Edição e Cena), como o
+    /// cabeçalho próprio só fica onde ela não existe (Cena), como o
     /// `alwaysHeader` do Android.
-    private var ownHeader: Bool { model.sceneEditor || model.usesEditingWorkspace }
+    private var ownHeader: Bool { model.sceneEditor }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -3004,7 +3032,7 @@ private struct TextAnimatorEditor: View {
                     CupertinoGlyph.text(CupertinoGlyph.Trash, size: 18, color: AureaColors.fxListIcon).frame(width: 36, height: 40).contentShape(Rectangle())
                 }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityLabel(AureaText.t("panel_remover")).accessibilityIdentifier("\(tag).delete")
             }
-            // Animação pronta do Estúdio: só os ajustes dela (o seletor do animador comum não vale aqui).
+            // Animação pronta da Edição: só os ajustes dela (o seletor do animador comum não vale aqui).
             if TextMotions.of(model, index) > 0 { TextMotionControls(index: index) } else { selectorSections(f, props: props, rig: rig, sweep: sweep, opacityRandomOrder: opacityRandomOrder, tag: tag, toggleProp: toggleProp) }
         }
     }

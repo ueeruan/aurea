@@ -1092,8 +1092,6 @@ AUREA_TEST(Serialization, FiveThousandVideoClipsKeepTheirTracksOrderAndSources) 
     const LayerId child = comp->order().at(1);
     comp->layer(child)->parent = parent;
     AUREA_CHECK(comp->reorder_layer(parent, 0));
-    comp->restore_edit_track(17, 0);
-    (void)comp->arrange_edit_tracks();
 
     std::vector<u8> bytes;
     AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
@@ -1107,7 +1105,6 @@ AUREA_TEST(Serialization, FiveThousandVideoClipsKeepTheirTracksOrderAndSources) 
     if (!decoded) return;
     AUREA_CHECK_EQ(decoded->order().size(), clipCount);
     if (decoded->order().size() != clipCount) return;
-    AUREA_CHECK(!decoded->arrange_edit_tracks());
     for (u32 i = 0; i < clipCount; ++i) {
         const Layer& expected = *comp->layer(comp->order().at(i));
         const Layer& actual = *decoded->layer(decoded->order().at(i));
@@ -1121,10 +1118,6 @@ AUREA_TEST(Serialization, FiveThousandVideoClipsKeepTheirTracksOrderAndSources) 
         AUREA_CHECK(actualMedia && actualMedia->sourcePath == original.asset(expected.source)->sourcePath);
     }
     AUREA_CHECK(decoded->layer(decoded->order().at(2))->parent == decoded->order().at(0));
-    decoded->apply_edit_track_state(false);
-    const LayerId added = decoded->add_layer(LayerKind::Video, "Additional clip");
-    AUREA_CHECK(added.valid());
-    if (added.valid()) AUREA_CHECK(decoded->layer(added)->trackId > 17);
 }
 
 AUREA_TEST(Serialization, InvalidTimelineLayerCountCannotOpenAsAnEmptyComposition) {

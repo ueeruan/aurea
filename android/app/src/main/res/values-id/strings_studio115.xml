@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Interface Estúdio (1.1.5). -->
+<!-- Interface de Edição (1.1.5). -->
 <resources>
-    <string name="ui_mode_studio">Studio</string>
-    <string name="ui_mode_studio_hint">Trek, grup, dan alat per lapisan</string>
-    <string name="ui_mode_switch_to_studio">Beralih ke antarmuka Studio</string>
-    <string name="ui_mode_switched_studio">Antarmuka Studio.</string>
     <string name="studio_to_composition">Kembali ke Komposisi</string>
     <string name="studio_timeline">Trek proyek</string>
     <string name="studio_empty">Tambahkan sesuatu untuk mulai</string>

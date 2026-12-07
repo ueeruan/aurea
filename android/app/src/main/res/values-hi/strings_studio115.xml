@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Interface Estúdio (1.1.5). -->
+<!-- Interface de Edição (1.1.5). -->
 <resources>
-    <string name="ui_mode_studio">स्टूडियो</string>
-    <string name="ui_mode_studio_hint">ट्रैक, समूह और हर लेयर के टूल</string>
-    <string name="ui_mode_switch_to_studio">स्टूडियो इंटरफ़ेस पर जाएँ</string>
-    <string name="ui_mode_switched_studio">स्टूडियो इंटरफ़ेस।</string>
     <string name="studio_to_composition">कंपोज़िशन पर लौटें</string>
     <string name="studio_timeline">प्रोजेक्ट के ट्रैक</string>
     <string name="studio_empty">शुरू करने के लिए कुछ जोड़ें</string>

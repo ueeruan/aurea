@@ -208,11 +208,6 @@
     <string name="cam_stage_features">Detectando e acompanhando pontos</string>
     <string name="cam_stage_solve">Resolvendo câmera 3D</string>
     <string name="prerender_group">Pré-renderizar grupo</string>
-    <string name="edit_workspace_media">Mídia</string>
-    <string name="edit_workspace_edit">Editar</string>
-    <string name="edit_workspace_color">Cor</string>
-    <string name="edit_workspace_audio">Áudio</string>
-    <string name="edit_workspace_text">Texto</string>
     <string name="grade_node_number">Nó %1$d</string>
     <string name="grade_add_node">Novo nó</string>
     <string name="grade_node_enabled">Correção ativa</string>

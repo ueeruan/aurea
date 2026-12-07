@@ -107,8 +107,11 @@ struct PluginRef {
     u32 typeId = 0;
 };
 
-/// A última interface que este motor conhece (ver `EditorSettings::uiMode`).
-inline constexpr u8 kProjectUiModeLast = 2;
+/// Interfaces do projeto (`EditorSettings::uiMode`).
+inline constexpr u8 kUiModeComposition = 0;
+/// A Edição de trilha magnética (0.2.5 a 1.1.4). Só existe no arquivo: ao abrir, vira [kUiModeEdit].
+inline constexpr u8 kUiModeLegacyEdit = 1;
+inline constexpr u8 kUiModeEdit = 2;
 
 struct EditorSettings {
     PreviewScale previewScale = PreviewScale::Auto;
@@ -122,16 +125,12 @@ struct EditorSettings {
     bool showGrid = false;
     u32  selectedLayerCount = 0;
     std::vector<u64> selectedLayers;   ///< handles empacotados
-    /// INTERFACE do projeto (0.2.5): 0 = Composição (camadas empilhadas, a
-    /// principal e o padrão), 1 = Edição (trilha principal magnética, à moda
-    /// dos editores de vídeo), 2 = Estúdio (1.1.5: as camadas da Composição em
-    /// faixas, com as ferramentas embaixo). Gravada no fim da seção do projeto:
-    /// arquivo antigo, sem o byte, abre em Composição; app antigo lê o 2 como 0.
-    u8   uiMode = 0;
-    /// 0.3.6: como estava o ímã da composição ANTES de a interface ir para a
-    /// Edição ([EditMagnetBefore]); voltar à Composição devolve esse estado (a
-    /// Edição liga o ímã e a trilha principal só para ela). 0 = não registrado
-    /// (arquivo antigo): voltar não mexe em nada. Gravado depois de `uiMode`.
+    /// INTERFACE do projeto: 0 = Composição (camadas empilhadas, a principal e o
+    /// padrão), 2 = Edição (1.1.5: as mesmas camadas em faixas, com as ferramentas
+    /// embaixo). Gravada no fim da seção do projeto: arquivo antigo, sem o byte,
+    /// abre em Composição; app antigo lê o 2 como 0.
+    u8   uiMode = kUiModeComposition;
+    /// Só da leitura: o ímã ANTES da Edição antiga ([EditMagnetBefore]), para a conversão.
     u8   magnetBeforeEdit = 0;
 };
 

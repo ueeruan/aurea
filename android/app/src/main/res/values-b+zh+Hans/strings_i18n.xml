@@ -206,11 +206,6 @@
     <string name="cam_stage_features">探测和跟踪功能</string>
     <string name="cam_stage_solve">解析 3D 相机</string>
     <string name="prerender_group">发送前组</string>
-    <string name="edit_workspace_media">媒体</string>
-    <string name="edit_workspace_edit">编辑</string>
-    <string name="edit_workspace_color">颜色</string>
-    <string name="edit_workspace_audio">音频</string>
-    <string name="edit_workspace_text">文字</string>
     <string name="grade_node_number">节点 %1$d</string>
     <string name="grade_add_node">添加节点</string>
     <string name="grade_node_enabled">校正启用</string>

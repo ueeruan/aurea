@@ -363,9 +363,8 @@ fun EditorScreen(store: EditorStore) {
     // guardada no aparelho como na 0.3.2.
     val previewPrefs = androidx.compose.ui.platform.LocalContext.current.let { context -> remember { context.getSharedPreferences(PREVIEW_PREFS, android.content.Context.MODE_PRIVATE) } }
     val previewPreference = remember { mutableFloatStateOf(previewPrefs.getFloat(PREVIEW_HEIGHT_KEY, 0f)) }
-    val editingWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT && store.precompDepth == 0
-    // 1.1.5: o Estúdio vale em todos os níveis (dentro de grupo também).
-    val studioWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_STUDIO
+    // A Edição vale em todos os níveis (dentro de grupo também).
+    val studioWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT
     Box(Modifier.fillMaxSize().background(AureaColors.EditorCanvas)) {
         Column(Modifier.fillMaxSize()) {
             // As barras do sistema são tratadas UMA vez, aqui: a de status no
@@ -390,7 +389,7 @@ fun EditorScreen(store: EditorStore) {
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 // Um palco por pai (ver o comentário acima): mudou o layout, o palco é
                 // recriado no lugar novo em vez de movido (o nó movido deixava o vazio).
-                val stage = remember(store, ui, store.sceneEditor, editingWorkspace, studioWorkspace,
+                val stage = remember(store, ui, store.sceneEditor, studioWorkspace,
                     if (studioWorkspace) EditorLayout.editIsWide(w, h) && !ui.fullscreen else wide) {
                     movableContentOf { modifier: Modifier -> PreviewStage(store, ui, modifier) }
                 }
@@ -405,13 +404,13 @@ fun EditorScreen(store: EditorStore) {
                     // Aurea PC: a Cena 3D do PC (SceneWorkspaceHost); nulo no celular = a de sempre.
                     val platformScene = SceneWorkspaceHost.workspace
                     if (platformScene != null) platformScene(store, ui, stage) else SceneLayoutWorkspace(store, ui, stage)
-                } else if (editingWorkspace) {
-                    // A interface de Edição (0.2.5): trilha principal e Dock em níveis.
-                    EditModeEditor(store, ui, stage, floatingCurve = floatingCurve, floatingText = floatingText)
                 } else if (studioWorkspace) {
                     StudioEditor(store, ui, stage, wide = EditorLayout.editIsWide(w, h) && !ui.fullscreen)
                 } else if (wide) {
-                    PlatformWideEditor(store, ui, layoutContent, h, sheetWidth, stage, floatingText = floatingText)
+                    // Tablet deitado: o painel é alto e os controles descem para perto da mão.
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.aurea.aurea.editor.panels.LocalTallPanel provides (mobileWorkspace && h >= 600f),
+                    ) { PlatformWideEditor(store, ui, layoutContent, h, sheetWidth, stage, floatingText = floatingText) }
                 } else {
                     // 0.3.3 recursos: a divisa (arrastar o transporte; toque duplo = automática).
                     NarrowEditor(store, ui, layoutContent, m, stage, EditorLayout.maxPreview(h),
@@ -425,14 +424,9 @@ fun EditorScreen(store: EditorStore) {
 
                 if (floatingCurve && store.textEditLayer == null) {
                     val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-                    val twoColumns = if (editingWorkspace) EditorLayout.editIsWide(w, h) else wide
-                    val textLayoutBeside = ui.curveReturnPanel == EditorPanel.TextLayout && twoColumns
-                    val inspectorWidth = when {
-                        !twoColumns -> 0f
-                        editingWorkspace -> w * .5f
-                        else -> sheetWidth
-                    }
-                    val card = EditorLayout.floatingCurve(w, h, m.zone, twoColumns, editingWorkspace, inspectorWidth, fontScale)
+                    val textLayoutBeside = ui.curveReturnPanel == EditorPanel.TextLayout && wide
+                    val inspectorWidth = if (wide) sheetWidth else 0f
+                    val card = EditorLayout.floatingCurve(w, h, m.zone, wide, inspectorWidth)
                     val margin = EditorLayout.FLOATING_CURVE_MARGIN
                     Box(Modifier.align(if (textLayoutBeside) Alignment.BottomEnd else Alignment.BottomStart)
                         .padding(start = margin.dp, end = ((if (textLayoutBeside) inspectorWidth else 0f) + margin).dp, bottom = card.bottom.dp)
@@ -448,10 +442,10 @@ fun EditorScreen(store: EditorStore) {
                 // Omega adicionar (área 08, P0-1): o adicionar é embutido acima da barra
                 // (NarrowEditor/WideEditor). Só a interface de Edição, que não tem a
                 // barra, segue com a janela.
-                if (ui.adding && !store.sceneEditor && (editingWorkspace || studioWorkspace)) AddLayerOverlay(store, ui)
+                if (ui.adding && !store.sceneEditor && studioWorkspace) AddLayerOverlay(store, ui)
                 // Adicionar aberto: tocar no palco fecha (o palco não recebe o toque).
                 if (ui.adding && content == SheetContent.Adding && !wide && !ui.fullscreen && !store.sceneEditor &&
-                    !editingWorkspace && !studioWorkspace) {
+                    !studioWorkspace) {
                     Box(
                         Modifier
                             .fillMaxWidth()

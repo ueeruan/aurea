@@ -106,7 +106,23 @@ struct TextMotionInfo: Identifiable {
     static func failed(_ model: AureaModel) { model.toast = AureaText.t("app_text_anim_add_failed") }
 }
 
-/// Editar texto no Estúdio. O texto 3D só tem a aba Animação.
+/// Texto que é uma faixa de legendas: leva ao painel com todos os blocos.
+struct CaptionPanelLink: View {
+    @EnvironmentObject private var model: AureaModel
+    var before: () -> Void = {}
+
+    var body: some View {
+        let layer: Int64 = model.primarySelection ?? 0
+        if model.captionTracks.contains(where: { $0.layer == layer }) {
+            PanelItemRow(glyph: CupertinoGlyph.CaptionsBubble, title: AureaText.t("panel_legendas"), tag: "text.captions.link", chevron: true) {
+                before()
+                model.openPanel(.captions)
+            }
+        }
+    }
+}
+
+/// Editar texto na Edição. O texto 3D só tem a aba Animação.
 struct StudioTextPanel: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var requests = StudioRequests.shared
@@ -119,6 +135,7 @@ struct StudioTextPanel: View {
         ZStack {
             VStack(spacing: 0) {
                 if plain { tabs(tab) }
+                if plain && tab < 3 { CaptionPanelLink().padding(.horizontal, 10) }
                 content(tab).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if gallery && tab == 3 { StudioMotionGallery { gallery = false } }

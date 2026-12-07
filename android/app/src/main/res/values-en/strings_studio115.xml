@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Interface Estúdio (1.1.5). -->
+<!-- Interface de Edição (1.1.5). -->
 <resources>
-    <string name="ui_mode_studio">Studio</string>
-    <string name="ui_mode_studio_hint">Tracks, groups and tools for each layer</string>
-    <string name="ui_mode_switch_to_studio">Switch to the Studio interface</string>
-    <string name="ui_mode_switched_studio">Studio interface.</string>
     <string name="studio_to_composition">Back to Composition</string>
     <string name="studio_timeline">Project tracks</string>
     <string name="studio_empty">Add something to start</string>

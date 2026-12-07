@@ -11,4 +11,6 @@
     <string name="curve_param_decay">衰减</string>
     <string name="curve_param_strength">力度</string>
     <string name="curve_drag_free_hint">拖动手柄调整曲线；点按下方名称查看更多选项</string>
+    <string name="curve_param_peak">峰值位置</string>
+    <string name="curve_param_sharpness">尖锐度</string>
 </resources>

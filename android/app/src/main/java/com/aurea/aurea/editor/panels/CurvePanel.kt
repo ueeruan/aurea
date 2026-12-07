@@ -59,6 +59,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -138,10 +140,12 @@ internal fun cycleCurve(interp: Int, t: Float, a: Float, b: Float, c: Float): Fl
             if (k % 2 == 0) f else 1f - f
         }
         Interp.WAVE -> {
-            val n = 1 + roundHalfUp(a * 15f).coerceIn(0, 15)
-            t + .5f * b.coerceIn(0f, 1f) * kotlin.math.sin(2f * Math.PI.toFloat() * n * t)
+            val n = 1f + easeCount(a * 15f, 0f, 15f)
+            val turn = 2f * Math.PI.toFloat() * n
+            val rest = if (n == kotlin.math.floor(n)) 0f else t * kotlin.math.sin(turn)
+            t + .5f * b.coerceIn(0f, 1f) * (kotlin.math.sin(turn * t) - rest)
         }
-        Interp.CYCLIC -> {
+        Interp.CYCLIC -> if (b > 0f) cyclicShapeCurve(t, a, b, c) else {
             val cycles = roundHalfUp(a * 8f).coerceIn(0, 8)
             .5f - .5f * kotlin.math.cos(Math.PI.toFloat() * (2 * cycles + 1) * t)
         }
@@ -195,14 +199,15 @@ internal fun overshootCurve(t: Float, amount: Float, reverse: Boolean): Float {
  */
 internal fun roundHalfUp(x: Float): Int = kotlin.math.floor(x + 0.5f).toInt()
 
-/** `elastic_ease` (core/Math.hpp): ciclos inteiros (1..8), amortecimento k = 2 + 16·B. */
+/** `elastic_ease` (core/Math.hpp): ciclos 1..8 com fração, amortecimento k = 2 + 16·B. */
 internal fun elasticCurve(t: Float, cycles01: Float, damping01: Float, reverse: Boolean): Float {
     if (t <= 0f) return 0f
     if (t >= 1f) return 1f
-    val n = roundHalfUp(cycles01 * 8f).coerceIn(1, 8).toFloat()
+    val n = easeCount(cycles01 * 8f, 1f, 8f)
+    val end = if (n == kotlin.math.floor(n)) 1f else kotlin.math.cos(2f * Math.PI.toFloat() * n)
     val k = 2f + 16f * damping01.coerceIn(0f, 1f)
     val time = if (reverse) 1f - t else t
-    val v = (1f - kotlin.math.exp(-k * time) * kotlin.math.cos(2f * Math.PI.toFloat() * n * time)) / (1f - kotlin.math.exp(-k))
+    val v = (1f - kotlin.math.exp(-k * time) * kotlin.math.cos(2f * Math.PI.toFloat() * n * time)) / (1f - kotlin.math.exp(-k) * end)
     return if (reverse) 1f - v else v
 }
 
@@ -239,12 +244,29 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
         Ease(Interp.REPEAT, repeatPackCount(count, ret), easeIn.coerceIn(0f, 1f), easeOut.coerceIn(0f, 1f), EASE_PARAM_MARKER)
     val pingPongTurns get() = if (interp == Interp.PING_PONG && marked) 2 * roundHalfUp(x1 * 8).coerceIn(0, 8) + 1 else PING_PONG_DEFAULT
     fun pingPong(turns: Int) = Ease(Interp.PING_PONG, ((turns.coerceIn(1, 17) - 1) / 2) / 8f, 0f, 0f, EASE_PARAM_MARKER)
-    val cyclicCount get() = if (interp == Interp.CYCLIC && marked) roundHalfUp(x1 * 8f).coerceIn(0, 8) else 3
-    fun cyclic(count: Int = cyclicCount) = Ease(Interp.CYCLIC, count.coerceIn(0, 8) / 8f, 0f, 0f, EASE_PARAM_MARKER)
+    /** 1.1.5: Cíclica com as quatro alças (y1 = pico > 0); sem elas, a senoide de sempre. */
+    val cyclicShaped get() = interp == Interp.CYCLIC && marked && y1 > 0f
+    val cyclicPeriod get() = 1f / ((if (cyclicShaped) x1.coerceIn(0f, 1f) * 8f else cyclicCount.toFloat()) + .5f)
+    val cyclicPeak get() = if (cyclicShaped) y1.coerceIn(CYCLIC_PEAK_MIN, CYCLIC_PEAK_MAX) else .5f
+    val cyclicDecay get() = if (cyclicShaped) cyclicUnpack(x2) / 1001 / 1000f else 0f
+    val cyclicSharp get() = if (cyclicShaped) cyclicUnpack(x2) % 1001 / 1000f else 0f
+    fun cyclicShape(period: Float = cyclicPeriod, peak: Float = cyclicPeak, decay: Float = cyclicDecay, sharp: Float = cyclicSharp) =
+        Ease(Interp.CYCLIC, ((1f / period.coerceIn(CYCLIC_PERIOD_MIN, 2f) - .5f) / 8f).coerceIn(0f, 1f),
+            peak.coerceIn(CYCLIC_PEAK_MIN, CYCLIC_PEAK_MAX), cyclicPack(decay, sharp), EASE_PARAM_MARKER)
+    val cyclicCount: Int get() = when {
+        cyclicShaped -> roundHalfUp(x1.coerceIn(0f, 1f) * 8f + .5f - cyclicPeak).coerceIn(1, 7)
+        interp == Interp.CYCLIC && marked -> roundHalfUp(x1 * 8f).coerceIn(0, 8)
+        else -> 3
+    }
+    /** Com as alças mexidas, a quantidade muda só a duração do ciclo e a curva pousa no fim. */
+    fun cyclic(count: Int = cyclicCount) = if (cyclicShaped) cyclicShape(period = 1f / (count.coerceIn(1, 7) + cyclicPeak))
+        else Ease(Interp.CYCLIC, count.coerceIn(0, 8) / 8f, 0f, 0f, EASE_PARAM_MARKER)
     val waveCycles get() = if (interp == Interp.WAVE && marked) 1 + roundHalfUp(x1 * 15).coerceIn(0, 15) else WAVE_DEFAULT_CYCLES
     val waveAmplitude get() = if (interp == Interp.WAVE && marked) y1.coerceIn(0f, 1f) else WAVE_DEFAULT_AMPLITUDE
-    fun wave(cycles: Int = waveCycles, amplitude: Float = waveAmplitude) =
-        Ease(Interp.WAVE, (cycles.coerceIn(1, 16) - 1) / 15f, amplitude.coerceIn(0f, 1f), 0f, EASE_PARAM_MARKER)
+    /** Ciclos com fração (o gráfico desliza; o slider anda de um em um). */
+    val waveTurns get() = if (interp == Interp.WAVE && marked) 1f + easeCount(x1 * 15f, 0f, 15f) else WAVE_DEFAULT_CYCLES.toFloat()
+    fun wave(cycles: Number = waveTurns, amplitude: Float = waveAmplitude) =
+        Ease(Interp.WAVE, (cycles.toFloat().coerceIn(1f, 16f) - 1f) / 15f, amplitude.coerceIn(0f, 1f), 0f, EASE_PARAM_MARKER)
     val randomSteps get() = if (interp == Interp.RANDOM && marked) 2 + roundHalfUp(x1 * 30).coerceIn(0, 30) else RANDOM_DEFAULT_STEPS
     val randomSmooth get() = if (interp == Interp.RANDOM && marked) y1.coerceIn(0f, 1f) else 0f
     val randomSeed get() = if (interp == Interp.RANDOM && marked) x2.coerceIn(0f, 1f) else 0f
@@ -258,10 +280,11 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
         marked -> x2.coerceIn(0f, 1f)
         else -> BOUNCE_DECAY_DEFAULT
     }
+    val bounceLoopHops get() = if (isBounceLoop && marked) 1f + easeCount(x1 * 15f, 0f, 15f) else BOUNCE_LOOP_DEFAULT.toFloat()
     /** O mesmo tipo (loop ou decrescente) com os parâmetros gravados (o decaimento só no decrescente). */
-    fun bounceLoop(count: Int = bounceLoopCount, height: Float = bounceLoopHeight, decay: Float = bounceLoopDecay): Ease {
+    fun bounceLoop(count: Number = bounceLoopHops, height: Float = bounceLoopHeight, decay: Float = bounceLoopDecay): Ease {
         val decaying = interp == Interp.BOUNCE_DECAY
-        return Ease(if (decaying) Interp.BOUNCE_DECAY else Interp.BOUNCE_LOOP, bounceLoopPack(count), height.coerceIn(0f, 1f),
+        return Ease(if (decaying) Interp.BOUNCE_DECAY else Interp.BOUNCE_LOOP, (count.toFloat().coerceIn(1f, BOUNCE_LOOP_MAX.toFloat()) - 1f) / 15f, height.coerceIn(0f, 1f),
             if (decaying) decay.coerceIn(0f, 1f) else 0f, EASE_PARAM_MARKER)
     }
 
@@ -271,13 +294,15 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
 
     val elasticCycles get() = if (interp == Interp.ELASTIC && marked) roundHalfUp(x1 * 8).coerceIn(1, 8) else ELASTIC_DEFAULT_CYCLES
     val elasticDamping get() = if (interp == Interp.ELASTIC && marked) y1.coerceIn(0f, 1f) else ELASTIC_DEFAULT_DAMPING
-    fun elastic(cycles: Int = elasticCycles, damping: Float = elasticDamping) =
-        Ease(Interp.ELASTIC, cycles.coerceIn(1, 8) / 8f, damping.coerceIn(0f, 1f), if (interp == Interp.ELASTIC && marked) x2 else 1f, EASE_PARAM_MARKER)
+    val elasticTurns get() = if (interp == Interp.ELASTIC && marked) easeCount(x1 * 8f, 1f, 8f) else ELASTIC_DEFAULT_CYCLES.toFloat()
+    fun elastic(cycles: Number = elasticTurns, damping: Float = elasticDamping) =
+        Ease(Interp.ELASTIC, cycles.toFloat().coerceIn(1f, 8f) / 8f, damping.coerceIn(0f, 1f), if (interp == Interp.ELASTIC && marked) x2 else 1f, EASE_PARAM_MARKER)
 
     val bounceCount get() = if (y2 == -10f) roundHalfUp(x1 * 8).coerceIn(1, 8) else 3
     val bounceStrength get() = if (y2 == -10f) y1.coerceIn(.1f, .9f) else .5f
-    fun bounce(count: Int = bounceCount, strength: Float = bounceStrength) =
-        Ease(Interp.BOUNCE, count / 8f, strength, if (y2 == -10f) x2 else 1f, -10f)
+    val bounceHops get() = if (y2 == -10f) easeCount(x1 * 8f, 1f, 8f) else 3f
+    fun bounce(count: Number = bounceHops, strength: Float = bounceStrength) =
+        Ease(Interp.BOUNCE, count.toFloat() / 8f, strength, if (y2 == -10f) x2 else 1f, -10f)
 
     private fun ballistic(t: Float): Float {
         if (t <= 0f) return 0f
@@ -287,14 +312,17 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
         val r = bounceStrength
         var power = r
         var total = 1f
-        repeat(bounceCount) { total += 2f*power; power *= r }
+        val hops = kotlin.math.ceil(bounceHops).toInt()
+        val last = bounceHops - (hops - 1)   // com fração, o último salto nasce aos poucos
+        repeat(hops) { total += 2f*(if (it == hops-1) power*last else power); power *= r }
         val landing = 1f/total
         var result = (time/landing)*(time/landing)
         if (time >= landing) {
             var start = landing; power = r
-            for (i in 0 until bounceCount) {
+            for (i in 0 until hops) {
+                if (i == hops-1) power *= last
                 val span = 2f*landing*power
-                if (time <= start+span || i == bounceCount-1) {
+                if (time <= start+span || i == hops-1) {
                     val u = ((time-start)/span).coerceIn(0f,1f)
                     result = 1f-4f*power*power*u*(1f-u); break
                 }
@@ -324,13 +352,13 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
                 Interp.REPEAT -> repeat()
                 Interp.PING_PONG -> pingPong(pingPongTurns)
                 Interp.WAVE -> wave()
-                Interp.CYCLIC -> cyclic()
+                Interp.CYCLIC -> if (cyclicShaped) this else cyclic()
                 else -> random()
             }
             cycleCurve(interp, t, e.x1, e.y1, e.x2)
         }
         Interp.OVERSHOOT -> if (marked) overshootCurve(t, x1, x2 < .5f) else overshootCurve(t, OVERSHOOT_DEFAULT_AMOUNT, false)
-        Interp.BOUNCE_LOOP, Interp.BOUNCE_DECAY -> bounceLoopCurve(t, bounceLoopPack(bounceLoopCount), bounceLoopHeight, bounceLoopDecay)
+        Interp.BOUNCE_LOOP, Interp.BOUNCE_DECAY -> bounceLoopCurve(t, (bounceLoopHops - 1f) / 15f, bounceLoopHeight, bounceLoopDecay)
         // Curva livre sem os pontos (só os campos do keyframe): a bézier aproximada que o motor guarda.
         Interp.FREE -> cubicBezier(x1.coerceIn(0f, 1f), y1, x2.coerceIn(0f, 1f), y2, t)
         // `keyframe_ease` (Curve.hpp): a força repete a MESMA bézier sobre o resultado.
@@ -375,6 +403,8 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
     fun same(o: Ease): Boolean {
         if (interp != o.interp) return false
         if (!isBezier && !isParametric) return true
+        if (interp == Interp.CYCLIC) return abs(cyclicPeriod - o.cyclicPeriod) < .002f && abs(cyclicPeak - o.cyclicPeak) < .01f &&
+            abs(cyclicDecay - o.cyclicDecay) < .01f && abs(cyclicSharp - o.cyclicSharp) < .01f
         return power == o.power && abs(x1 - o.x1) < 0.01f && abs(y1 - o.y1) < 0.01f && abs(x2 - o.x2) < 0.01f && abs(y2 - o.y2) < 0.01f
     }
 }
@@ -386,16 +416,16 @@ internal data class Ease(val interp: Int, val x1: Float, val y1: Float, val x2: 
  * amortecimento, amplitude, suavizar). Nulo em B = a curva só tem A.
  */
 internal fun Ease.paramA(): Float = when (interp) {
-    Interp.BOUNCE -> (bounceCount - 1) / 7f
-    Interp.ELASTIC -> (elasticCycles - 1) / 7f
+    Interp.BOUNCE -> (bounceHops - 1f) / 7f
+    Interp.ELASTIC -> (elasticTurns - 1f) / 7f
     Interp.OVERSHOOT -> overshootAmount
     Interp.STEPS -> (stepsCount - 2) / 30f
     Interp.REPEAT -> (repeatCount - 1) / 15f
     Interp.PING_PONG -> ((pingPongTurns - 1) / 2) / 8f
     Interp.CYCLIC -> cyclicCount / 8f
-    Interp.WAVE -> (waveCycles - 1) / 15f
+    Interp.WAVE -> (waveTurns - 1f) / 15f
     Interp.RANDOM -> (randomSteps - 2) / 30f
-    Interp.BOUNCE_LOOP, Interp.BOUNCE_DECAY -> (bounceLoopCount - 1) / 15f
+    Interp.BOUNCE_LOOP, Interp.BOUNCE_DECAY -> (bounceLoopHops - 1f) / 15f
     else -> 0f
 }
 
@@ -409,23 +439,23 @@ internal fun Ease.paramB(): Float? = when (interp) {
 }
 
 /** Onde mora a alça de parâmetros no gráfico: 15 %..85 % da largura/altura. */
-private const val PARAM_MIN = .15f
-private const val PARAM_SPAN = .7f
+internal const val PARAM_MIN = .15f
+internal const val PARAM_SPAN = .7f
 
 internal fun Ease.withParams(a: Float, b: Float?): Ease {
     val x = a.coerceIn(0f, 1f)
     val y = (b ?: 0f).coerceIn(0f, 1f)
     return when (interp) {
-        Interp.BOUNCE -> bounce(count = 1 + kotlin.math.round(x * 7).toInt(), strength = .1f + y * .8f)
-        Interp.ELASTIC -> elastic(cycles = 1 + kotlin.math.round(x * 7).toInt(), damping = y)
+        Interp.BOUNCE -> bounce(count = 1f + x * 7f, strength = .1f + y * .8f)
+        Interp.ELASTIC -> elastic(cycles = 1f + x * 7f, damping = y)
         Interp.OVERSHOOT -> overshoot(amount = x)
         Interp.STEPS -> steps(2 + kotlin.math.round(x * 30).toInt())
         Interp.REPEAT -> repeat(1 + roundHalfUp(x * 15f))
         Interp.PING_PONG -> pingPong(2 * kotlin.math.round(x * 8).toInt() + 1)
         Interp.CYCLIC -> cyclic(roundHalfUp(x * 8f))
-        Interp.WAVE -> wave(cycles = 1 + kotlin.math.round(x * 15).toInt(), amplitude = y)
+        Interp.WAVE -> wave(cycles = 1f + x * 15f, amplitude = y)
         Interp.RANDOM -> random(steps = 2 + kotlin.math.round(x * 30).toInt(), smooth = y)
-        Interp.BOUNCE_LOOP, Interp.BOUNCE_DECAY -> bounceLoop(count = 1 + roundHalfUp(x * 15f), height = y)
+        Interp.BOUNCE_LOOP, Interp.BOUNCE_DECAY -> bounceLoop(count = 1f + x * 15f, height = y)
         else -> this
     }
 }
@@ -611,7 +641,7 @@ internal object CurveSettings {
 @Composable
 internal fun CurvePanel(env: PanelEnv, studio: StudioCurveFrame? = null) { ReferenceCurvePanel(env, studio = studio) }
 
-/** 1.1.5 Estúdio: o gráfico por cima da prévia ([preview]), [gap] livre (reprodução e faixa) e as curvas embaixo. */
+/** 1.1.5 Edição: o gráfico por cima da prévia ([preview]), [gap] livre (reprodução e faixa) e as curvas embaixo. */
 class StudioCurveFrame(val preview: androidx.compose.ui.unit.Dp, val gap: androidx.compose.ui.unit.Dp)
 
 @Composable
@@ -867,16 +897,26 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         if (graphMode != 0) {
             TrackGraph(store, layer, track, graphMode == 2)
         } else if (freePoints != null && !freeDragHold) {
-            FreeCurveGraph(
-                points = freePoints,
-                samples = samples,
-                description = freeHint,
-                progress = progress,
-                onBegin = { store.beginGesture("curva livre") },
-                onChange = { applyFreeEase(store, layer, start, it) },
-                onEnd = { store.endGesture() },
-                onSet = { setFree("curva livre", it) },
-            )
+            Column(Modifier.fillMaxSize()) {
+                FreeCycleRail(
+                    points = freePoints,
+                    onBegin = { store.beginGesture("ciclos da curva") },
+                    onChange = { applyFreeEase(store, layer, start, it) },
+                    onEnd = { store.endGesture() },
+                )
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    FreeCurveGraph(
+                        points = freePoints,
+                        samples = samples,
+                        description = freeHint,
+                        progress = progress,
+                        onBegin = { store.beginGesture("curva livre") },
+                        onChange = { applyFreeEase(store, layer, start, it) },
+                        onEnd = { store.endGesture() },
+                        onSet = { setFree("curva livre", it) },
+                    )
+                }
+            }
         } else {
             CurveGraph(
                 ease = ease,
@@ -909,7 +949,7 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
     }
 
     if (studio != null) {
-        // 1.1.5 Estúdio: o gráfico sobre a prévia; a reprodução e a faixa seguem à vista no meio.
+        // 1.1.5 Edição: o gráfico sobre a prévia; a reprodução e a faixa seguem à vista no meio.
         Column(Modifier.fillMaxSize().testTag("curve.panel")) {
             KeepLtr { Box(Modifier.fillMaxWidth().height(studio.preview).background(Color.Black.copy(alpha = .55f))) { graph() } }
             Spacer(Modifier.height(studio.gap))
@@ -1184,7 +1224,7 @@ private fun curveCategoryName(c: CurveCategory): Int = when (c) {
     CurveCategory.Free -> R.string.curve_free_category
 }
 
-/** Estúdio: ◆ · copiar · colar · inverter · ⋯ (o menu inteiro do editor), numa faixa de 44. */
+/** Edição: ◆ · copiar · colar · inverter · ⋯ (o menu inteiro do editor), numa faixa de 44. */
 @Composable
 private fun StudioCurveTools(keyHere: Boolean, onKey: () -> Unit, invertible: Boolean, onInvert: () -> Unit, entries: List<MenuEntry>) {
     var menu by remember { mutableStateOf(false) }
@@ -1217,7 +1257,7 @@ private fun StudioCurveButton(tag: String, label: String, enabled: Boolean, onCl
         .tocavel(enabled = enabled, shrink = .92f, onClick = onClick).alpha(if (enabled) 1f else .25f), contentAlignment = Alignment.Center) { content() }
 }
 
-/** Estúdio: as categorias em fichas e, embaixo, a lista de curvas com desenho e nome (as salvas entram em Curvas). */
+/** Edição: as categorias em fichas e, embaixo, a lista de curvas com desenho e nome (as salvas entram em Curvas). */
 @Composable
 private fun StudioCurveList(
     category: CurveCategory,
@@ -1343,7 +1383,7 @@ private fun CurveThumb(ease: Ease, points: FloatArray, color: Color, dots: Boole
  * dedo sem encaixe; ao soltar fica onde a pessoa deixou (o trecho vira Livre).
  */
 @Composable
-private fun CurveGraph(
+internal fun CurveGraph(
     ease: Ease,
     samples: FloatArray?,
     progress: () -> Float?,
@@ -1359,11 +1399,14 @@ private fun CurveGraph(
     var activeRange by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     /** A alça no dedo (0 saída, 1 chegada, −1 nenhuma): cresce 1,2×. */
     var activeHandle by remember { mutableIntStateOf(-1) }
+    /** A alça de parâmetros no dedo (A, B): anda com ele mesmo nas curvas de quantidade inteira. */
+    var paramPoint by remember { mutableStateOf<Offset?>(null) }
     /** A curva livre no dedo (a conversão do 1º arrasto) e o ponto dela que anda. */
     var draft by remember { mutableStateOf<FloatArray?>(null) }
     var draftIndex by remember { mutableIntStateOf(-1) }
     val draftSamples = remember(draft) { draft?.let { freeEaseSamples(it) } }
-    val fitted = remember(ease, samples) { easeRange(ease, samples) }
+    // Na Cíclica a alça da ponta (suave ou reta) mora acima da curva.
+    val fitted = remember(ease, samples) { easeRange(ease, samples).let { if (ease.interp == Interp.CYCLIC) it.first to it.second + .25f else it } }
     val yMin = activeRange?.first ?: fitted.first
     val yMax = activeRange?.second ?: fitted.second
     val current by rememberUpdatedState(ease)
@@ -1386,6 +1429,46 @@ private fun CurveGraph(
                     val down = awaitFirstDown()
                     val e0 = current
                     if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
+                    if (e0.interp == Interp.CYCLIC) {
+                        val inset0 = CURVE_INSET.toPx()
+                        val w0 = max(1f, size.width - 2 * inset0)
+                        val h0 = max(1f, size.height - 2 * inset0)
+                        val (lo0, hi0) = range
+                        val knobs = cyclicKnobs(e0)
+                        val dist = FloatArray(4) { i ->
+                            (down.position - Offset(inset0 + knobs[i * 2] * w0, inset0 + (1f - (knobs[i * 2 + 1] - lo0) / (hi0 - lo0)) * h0)).getDistance()
+                        }
+                        down.consume()
+                        var knob = pickCyclicKnob(dist, null, 16.dp.toPx())
+                        activeHandle = knob
+                        var began = false
+                        var from = down.position
+                        var sent = e0
+                        try {
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!ch.pressed) break
+                                ch.consume()
+                                if (!began) {
+                                    val m = ch.position - down.position
+                                    if (m.getDistance() < viewConfiguration.touchSlop) continue
+                                    began = true
+                                    knob = pickCyclicKnob(dist, abs(m.y) > abs(m.x), 16.dp.toPx())
+                                    activeHandle = knob
+                                    from = ch.position
+                                    begin()
+                                }
+                                val d = ch.position - from
+                                val next = dragCyclic(e0, knob, d.x / w0, -d.y / h0 * (hi0 - lo0), 4.dp.toPx() / w0)
+                                if (next != sent) { sent = next; change(next) }
+                            }
+                        } finally {
+                            activeHandle = -1
+                            if (began) end()
+                        }
+                        return@awaitEachGesture
+                    }
                     if (!e0.hasHandles && e0.isParametric) {
                         // Arrasto RELATIVO na alça de parâmetros (horizontal A, vertical B).
                         val inset0 = CURVE_INSET.toPx()
@@ -1396,6 +1479,8 @@ private fun CurveGraph(
                         down.consume()
                         activeHandle = 0
                         var began = false
+                        var from = down.position
+                        var sent = e0
                         try {
                             while (true) {
                                 val ev = awaitPointerEvent()
@@ -1405,14 +1490,19 @@ private fun CurveGraph(
                                 if (!began) {
                                     if ((ch.position - down.position).getDistance() < viewConfiguration.touchSlop) continue
                                     began = true
+                                    from = ch.position   // sem o salto da folga do toque
                                     begin()
                                 }
-                                val d = ch.position - down.position
-                                val next = e0.withParams(a0 + d.x / (w0 * PARAM_SPAN), b0?.let { it - d.y / (h0 * PARAM_SPAN) })
-                                if (!next.same(current)) change(next)
+                                val d = ch.position - from
+                                val a = (a0 + d.x / (w0 * PARAM_SPAN)).coerceIn(0f, 1f)
+                                val b = b0?.let { (it - d.y / (h0 * PARAM_SPAN)).coerceIn(0f, 1f) }
+                                paramPoint = Offset(a, b ?: .5f)
+                                val next = e0.withParams(a, b)
+                                if (next != sent) { sent = next; change(next) }
                             }
                         } finally {
                             activeHandle = -1
+                            paramPoint = null
                             if (began) end()
                             else if (e0.interp == Interp.RANDOM) {
                                 // Toque sem arrastar no Aleatório: sorteia outro desenho.
@@ -1532,10 +1622,22 @@ private fun CurveGraph(
             drawPath(curve, ink, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawCircle(green, 3.dp.toPx(), p0)
             drawCircle(green, 3.dp.toPx(), p1)
-            if (free == null && !ease.hasHandles && ease.isParametric) {
+            if (free == null && ease.interp == Interp.CYCLIC) {
+                val k = cyclicKnobs(ease)
+                val at = List(4) { pt(k[it * 2], k[it * 2 + 1]) }
+                val line = green.copy(alpha = .6f)
+                drawLine(line, p0, at[CYCLIC_DECAY], 1.5.dp.toPx(), StrokeCap.Round)
+                drawLine(line, at[CYCLIC_PEAK], at[CYCLIC_SHARP], 1.5.dp.toPx(), StrokeCap.Round)
+                val a = 3.5.dp.toPx()
+                for (i in 0..3) {
+                    drawCurveKnob(at[i], activeHandle == i)
+                    val arrow = if (i == CYCLIC_DECAY) Offset(0f, a) else Offset(a, 0f)
+                    drawLine(green, at[i] - arrow, at[i] + arrow, 1.5.dp.toPx(), StrokeCap.Round)
+                }
+            } else if (free == null && !ease.hasHandles && ease.isParametric) {
                 // A alça de parâmetros: posição = (A, B) num quadro central do gráfico.
-                val c = Offset(inset + (PARAM_MIN + ease.paramA() * PARAM_SPAN) * w,
-                               inset + (1f - (PARAM_MIN + (ease.paramB() ?: .5f) * PARAM_SPAN)) * h)
+                val c = Offset(inset + (PARAM_MIN + (paramPoint?.x ?: ease.paramA()) * PARAM_SPAN) * w,
+                               inset + (1f - (PARAM_MIN + (paramPoint?.y ?: ease.paramB() ?: .5f) * PARAM_SPAN)) * h)
                 drawCurveKnob(c, activeHandle == 0)
                 // Setas: só horizontal (curva de um parâmetro) ou as duas direções.
                 val a = 3.5.dp.toPx()
@@ -1745,8 +1847,16 @@ private fun CurveParamsSheet(ease: Ease, onBegin: (String) -> Unit, onChange: (E
                         2, 32, 1, "curve.steps.count", onBegin, onEnd) { onChange(ease.steps(it)) }
                     Interp.PING_PONG -> CurveCountSlider(stringResource(R.string.curve_param_turns, ease.pingPongTurns), ease.pingPongTurns,
                         1, 17, 2, "curve.pingpong.turns", onBegin, onEnd) { onChange(ease.pingPong(it)) }
-                    Interp.CYCLIC -> CurveCountSlider(stringResource(R.string.curve_param_cycles, ease.cyclicCount), ease.cyclicCount,
-                        0, 8, 1, "curve.cyclic.count", onBegin, onEnd) { onChange(ease.cyclic(it)) }
+                    Interp.CYCLIC -> {
+                        CurveCountSlider(stringResource(R.string.curve_param_cycles, ease.cyclicCount), ease.cyclicCount,
+                            if (ease.cyclicShaped) 1 else 0, if (ease.cyclicShaped) 7 else 8, 1, "curve.cyclic.count", onBegin, onEnd) { onChange(ease.cyclic(it)) }
+                        CurvePercentSlider(stringResource(R.string.curve_param_peak), ease.cyclicPeak,
+                            "curve.cyclic.peak", onBegin, onEnd) { onChange(ease.cyclicWithPeak(it)) }
+                        CurvePercentSlider(stringResource(R.string.curve_param_decay), ease.cyclicDecay,
+                            "curve.cyclic.decay", onBegin, onEnd) { onChange(ease.cyclicShape(decay = it)) }
+                        CurvePercentSlider(stringResource(R.string.curve_param_sharpness), ease.cyclicSharp,
+                            "curve.cyclic.sharp", onBegin, onEnd) { onChange(ease.cyclicShape(sharp = it)) }
+                    }
                     Interp.WAVE -> {
                         CurveCountSlider(stringResource(R.string.curve_param_cycles, ease.waveCycles), ease.waveCycles,
                             1, 16, 1, "curve.wave.cycles", onBegin, onEnd) { onChange(ease.wave(cycles = it)) }
@@ -1944,6 +2054,84 @@ private fun followGraphPlayhead(store: EditorStore) {
     val navigation = store.keyframeNavigation(layer, target)?.takeIf { it.hasSegment } ?: return
     val start = track.firstOrNull { it.time == navigation.segmentStart } ?: return
     if (start.time != sel.time) store.selectKeyframe(layer, start)
+}
+
+/** Até onde o trilho da quantidade vai (a curva livre guarda 64 pontos). */
+private const val FREE_CYCLES_MAX = 16
+
+/**
+ * 1.1.5: a QUANTIDADE de ciclos na curva editável. Fica numa faixa própria acima
+ * do gráfico, para nunca disputar o toque com os pontos. Arrastar aumenta ou
+ * diminui a partir da curva do começo do gesto: o que a pessoa mexeu nos outros
+ * ciclos continua. Um arrasto = um desfazer.
+ */
+@Composable
+private fun FreeCycleRail(points: FloatArray, onBegin: () -> Unit, onChange: (FloatArray) -> Unit, onEnd: () -> Unit) {
+    val native = com.aurea.aurea.engine.AureaEngine
+    val cycles = remember(points) { try { native.nativeFreeEaseCycles(points) } catch (_: Throwable) { 0 } }
+    var held by remember { mutableStateOf<Float?>(null) }
+    val current by rememberUpdatedState(points)
+    val count by rememberUpdatedState(cycles)
+    val begin by rememberUpdatedState(onBegin)
+    val change by rememberUpdatedState(onChange)
+    val end by rememberUpdatedState(onEnd)
+    fun with(source: FloatArray, target: Float): FloatArray? = try { native.nativeFreeEaseWithCycles(source, target) } catch (_: Throwable) { null }
+    val label = stringResource(R.string.curve_param_cycles, cycles)
+    Row(
+        Modifier.fillMaxWidth().height(32.dp).padding(start = 12.dp, end = 4.dp).testTag("curve.free.cycles").semantics(mergeDescendants = true) {
+            contentDescription = label
+            progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(cycles.toFloat(), 0f..FREE_CYCLES_MAX.toFloat(), FREE_CYCLES_MAX - 1)
+            setProgress { v ->
+                val next = with(current, roundHalfUp(v).coerceIn(0, FREE_CYCLES_MAX).toFloat()) ?: return@setProgress false
+                begin(); change(next); end()
+                true
+            }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = AureaType.of(12f, FontWeight.Medium, color = AureaColors.Muted), maxLines = 1)
+        Canvas(Modifier.weight(1f).fillMaxHeight().pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val source = current
+                val start = count.toFloat()
+                val span = max(1f, size.width - 2 * CURVE_INSET.toPx())
+                down.consume()
+                held = start
+                var began = false
+                var from = down.position.x
+                var sent: FloatArray? = null
+                try {
+                    while (true) {
+                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        ch.consume()
+                        if (!began) {
+                            if (abs(ch.position.x - down.position.x) < viewConfiguration.touchSlop) continue
+                            began = true
+                            from = ch.position.x
+                            begin()
+                        }
+                        val target = (start + (ch.position.x - from) / span * FREE_CYCLES_MAX).coerceIn(0f, FREE_CYCLES_MAX.toFloat())
+                        held = target
+                        val next = if (target == start) source else with(source, target) ?: continue
+                        if (sent?.contentEquals(next) != true) { sent = next; change(next) }
+                    }
+                } finally {
+                    held = null
+                    if (began) end()
+                }
+            }
+        }) {
+            val inset = CURVE_INSET.toPx()
+            val y = size.height / 2f
+            val x = inset + (held ?: cycles.toFloat()).coerceIn(0f, FREE_CYCLES_MAX.toFloat()) / FREE_CYCLES_MAX * max(1f, size.width - 2 * inset)
+            drawLine(AureaColors.Muted.copy(alpha = .35f), Offset(inset, y), Offset(size.width - inset, y), 2.dp.toPx(), StrokeCap.Round)
+            drawLine(CurveGreen, Offset(inset, y), Offset(x, y), 2.dp.toPx(), StrokeCap.Round)
+            drawCurveKnob(Offset(x, y), held != null)
+            drawLine(CurveGreen, Offset(x - 3.5.dp.toPx(), y), Offset(x + 3.5.dp.toPx(), y), 1.5.dp.toPx(), StrokeCap.Round)
+        }
+    }
 }
 
 /** Lembra o último toque do gráfico livre (toque duplo). */

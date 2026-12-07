@@ -197,6 +197,105 @@ inline bool free_ease_remove(std::vector<FreeEasePoint>& p, u32 index) {
     return true;
 }
 
+// 1.1.5: a QUANTIDADE de ciclos de uma curva livre (a alça do gráfico editável).
+// Vale para qualquer desenho, venha de um preset ou da mão da pessoa: um ciclo
+// vai de um pico/vale ao segundo seguinte. Aumentar repete o ÚLTIMO ciclo no
+// fim; diminuir tira os últimos. O que a pessoa mexeu nos outros fica.
+/// Os pontos de virada (pico ou vale), com as duas pontas da curva em volta.
+inline std::vector<u32> free_ease_turns(const std::vector<FreeEasePoint>& p) {
+    std::vector<u32> z;
+    if (p.size() < 2) return z;
+    z.push_back(0);
+    f32 before = 0.0f;
+    u32 at = 0;
+    for (u32 i = 1; i < p.size(); ++i) {
+        const f32 d = p[i].y - p[i - 1].y;
+        if (std::fabs(d) < 1.0e-4f) continue;
+        if (before != 0.0f && (d > 0.0f) != (before > 0.0f)) z.push_back(at);
+        before = d;
+        at = i;
+    }
+    z.push_back(static_cast<u32>(p.size()) - 1);
+    return z;
+}
+
+[[nodiscard]] inline u32 free_ease_cycles(const std::vector<FreeEasePoint>& p) {
+    const usize n = free_ease_turns(p).size();
+    return n < 4 ? 0u : static_cast<u32>((n - 2) / 2);
+}
+
+/// A curva com `target` ciclos (aceita fração: o último nasce aos poucos, em
+/// duração e em altura). Para no teto de pontos.
+inline std::vector<FreeEasePoint> free_ease_with_cycles(const std::vector<FreeEasePoint>& source, f32 target) {
+    std::vector<FreeEasePoint> p = source;
+    if (p.size() < 2 || !std::isfinite(target)) return p;
+    target = clampf(target, 0.0f, 32.0f);
+    if (std::fabs(target - std::round(target)) < 0.02f) target = std::round(target);
+    const u32 whole = static_cast<u32>(std::ceil(target));
+    const f32 part = target - std::floor(target);
+    // Começo e fim do último ciclo ficam nos pontos [from, size - 1].
+    auto last_cycle = [](const std::vector<FreeEasePoint>& q) {
+        const std::vector<u32> z = free_ease_turns(q);
+        return z.size() < 4 ? 0u : z[z.size() - 3];
+    };
+    u32 count = free_ease_cycles(p);
+    while (count > whole) {
+        const u32 from = last_cycle(p);
+        if (from == 0) break;
+        p.resize(from + 1);
+        p.back().y = 1.0f;
+        p.back().outX = p.back().outY = 0.0f;
+        --count;
+    }
+    while (count < whole) {
+        const u32 n = static_cast<u32>(p.size());
+        const u32 from = last_cycle(p);
+        std::vector<FreeEasePoint> cycle;
+        if (from == 0) {
+            // Sem vaivém: o ciclo é a curva voltando e indo de novo.
+            for (u32 i = n; i-- > 0;) cycle.push_back({p[n - 1].x - p[i].x, p[i].y, -p[i].outX, p[i].outY, -p[i].inX, p[i].inY});
+            const f32 half = cycle.back().x;
+            cycle.back().outX = p[0].outX; cycle.back().outY = p[0].outY;
+            for (u32 i = 1; i < n; ++i) { cycle.push_back(p[i]); cycle.back().x += half; }
+        } else {
+            for (u32 i = from; i < n; ++i) { cycle.push_back(p[i]); cycle.back().x -= p[from].x; }
+        }
+        if (n + cycle.size() - 1 > kFreeEaseMaxPoints) break;
+        // A cópia começa e termina na altura do fim: sem degrau na emenda.
+        const FreeEasePoint first = cycle.front(), end = cycle.back(), joint = p.back();
+        const f32 tilt = end.x > 0.0f ? (end.y - first.y) / end.x : 0.0f;
+        p.back().outX = first.outX;
+        p.back().outY = first.outY - tilt * first.outX;
+        for (usize i = 1; i < cycle.size(); ++i) {
+            FreeEasePoint q = cycle[i];
+            q.y += joint.y - first.y - tilt * q.x;
+            q.inY -= tilt * q.inX;
+            q.outY -= tilt * q.outX;
+            q.x += joint.x;
+            p.push_back(q);
+        }
+        ++count;
+    }
+    if (part > 0.0f && count == whole) {
+        const u32 from = last_cycle(p);
+        if (from > 0) {
+            const FreeEasePoint a = p[from];
+            p[from].outX *= part; p[from].outY *= part;
+            for (usize i = from + 1; i < p.size(); ++i) {
+                FreeEasePoint& q = p[i];
+                q.x = a.x + (q.x - a.x) * part;
+                q.y = i + 1 == p.size() ? q.y : q.y * part + (1.0f - part);
+                q.inX *= part; q.inY *= part; q.outX *= part; q.outY *= part;
+            }
+        }
+    }
+    const f32 total = p.back().x;
+    if (!(total > 0.0f)) return source;
+    for (FreeEasePoint& q : p) { q.x /= total; q.inX /= total; q.outX /= total; }
+    free_ease_sanitize(p);
+    return p;
+}
+
 /// A bézier de um trecho só que mais se parece com a curva livre (a alça de
 /// saída do 1º ponto e a de chegada do último): o que o keyframe guarda em
 /// bx1..by2 para quem avalia sem a Track (e o app antigo, que lê Linear).

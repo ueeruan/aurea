@@ -1927,6 +1927,18 @@ struct PanelRail {
     var moreEnabled: Bool = true
 }
 
+/// 1.1.5: painel ALTO ao lado do palco (tablet deitado). O trilho troca o ◆ com o
+/// "=" (o ◆ fica embaixo, perto da mão) e o Transformar desce os controles.
+private struct TallPanelKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var tallPanel: Bool {
+        get { self[TallPanelKey.self] }
+        set { self[TallPanelKey.self] = newValue }
+    }
+}
+/// Altura do bloco de controles que desce no painel alto.
+let tallPanelControls: CGFloat = 380
+
 /// A moldura comum dos painéis de propriedade.
 struct PanelFrame<Content: View>: View {
     private let rail: PanelRail
@@ -1939,7 +1951,10 @@ struct PanelFrame<Content: View>: View {
     private let leftColumn: AnyView?
     /// Faixa entre o conteúdo e as abas (a faixa de pontos do Editar pontos).
     private let trailing: AnyView?
+    /// Painel alto (`tallPanel`): isto fica em cima e os controles descem, com as abas numa coluna à direita.
+    private let tallHeader: AnyView?
     private let content: () -> Content
+    @Environment(\.tallPanel) private var tallPanel
     /// F11: 0 = a moldura inteira; 1 = só a coluna esquerda (`LeftRail`); 2 = só as abas (`PanelIconTabs`).
     private var only = 0
     @State private var moreOpen = false
@@ -1949,8 +1964,9 @@ struct PanelFrame<Content: View>: View {
     /// - `selectedTab`: o `PanelTab.id` ativo (ou o id da `alt` dele).
     /// - `scrollContent`: o conteúdo rola por dentro (padrão); falso para listas próprias.
     init(rail: PanelRail, tabs: [PanelTab] = [], selectedTab: String? = nil, onTab: @escaping (String) -> Void = { _ in },
-         scrollContent: Bool = true, leftColumn: AnyView? = nil, trailing: AnyView? = nil,
+         scrollContent: Bool = true, leftColumn: AnyView? = nil, trailing: AnyView? = nil, tallHeader: AnyView? = nil,
          @ViewBuilder content: @escaping () -> Content) {
+        self.tallHeader = tallHeader
         self.rail = rail; self.tabs = tabs; self.selectedTab = selectedTab; self.onTab = onTab
         self.scrollContent = scrollContent; self.leftColumn = leftColumn; self.trailing = trailing; self.content = content
     }
@@ -1964,8 +1980,13 @@ struct PanelFrame<Content: View>: View {
     }
 
     private var fullFrame: some View {
-        VStack(spacing: 0) {
-            if tabs.count >= 2 { tabStrip }
+        let tall: Bool = tallPanel && tallHeader != nil
+        return VStack(spacing: 0) {
+            if tall {
+                ScrollView(.vertical) { tallHeader }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("panel.tall.header")
+            } else if tabs.count >= 2 { tabStrip }
             HStack(spacing: 0) {
                 if let leftColumn { leftColumn } else { leftRail }
                 divider
@@ -1984,7 +2005,12 @@ struct PanelFrame<Content: View>: View {
                     divider
                     trailing
                 }
+                if tall && tabs.count >= 2 {
+                    divider
+                    sideTabs
+                }
             }
+            .frame(maxHeight: tall ? tallPanelControls : .infinity)
         }
         .background(AureaColors.panelFrameBackground)
         .accessibilityElement(children: .contain)
@@ -2015,28 +2041,13 @@ struct PanelFrame<Content: View>: View {
                 CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: PanelMetrics.railIcon, color: AureaColors.railIconInk).mirrorsInRtl()
             }
             if rail.supportsAnimation {
-                cell("panel.rail.keyframe",
-                     label: AureaText.t(rail.keyframeLook == .keyHere ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui"),
-                     enabled: rail.onKeyframe != nil, height: height, action: rail.onKeyframe,
-                     longAction: rail.keyframeLook == .keyHere && rail.onDeleteAllKeyframes != nil ? askDeleteAll : nil) {
-                    // Os ícones pintados no tamanho da coluna (21); em repouso o ◆ fica a 75 %.
-                    KeyframeDiamondIcon(look: rail.keyframeLook, enabled: true)
-                        .scaleEffect(PanelMetrics.railIcon / AureaDims.diamondIcon)
-                        .opacity(rail.keyframeLook == .none ? 0.75 : 1)
-                }
+                if tallPanel { expressionCell(height) } else { keyframeCell(height) }
                 cell("panel.rail.curve", label: AureaText.t("panel_editar_curva_propriedade"), enabled: rail.onCurve != nil, height: height,
                      action: rail.onCurve.map { openCurve in { if rail.curveReady { openCurve() } else { curveWarning() } } }) {
                     CurveRailIcon(enabled: true, animated: rail.keyframeLook != .none)
                         .scaleEffect(PanelMetrics.railIcon / AureaDims.curveIcon)
                 }
-                if let onExpression = rail.onExpression {
-                    cell("panel.rail.expression",
-                         label: AureaText.t(rail.expression == .none ? "panel_adicionar_expressao" : "panel_editar_expressao"),
-                         enabled: true, height: height, action: onExpression) {
-                        Text("=").font(.aurea(size: PanelMetrics.railExpression, weight: .bold))
-                            .foregroundStyle(rail.expression == .none ? AureaColors.railIconInk : expressionColor(rail.expression))
-                    }
-                }
+                if tallPanel { keyframeCell(height) } else { expressionCell(height) }
                 if let entries = rail.moreEntries {
                     cell("panel.rail.more", label: AureaText.t("editor_mais"), enabled: rail.moreEnabled, height: height, action: { moreOpen = true }) {
                         CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: PanelMetrics.railIcon, color: rail.moreActive ? AureaColors.accent : AureaColors.railIconInk)
@@ -2047,6 +2058,29 @@ struct PanelFrame<Content: View>: View {
                         CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: PanelMetrics.railIcon, color: rail.moreActive ? AureaColors.accent : AureaColors.railIconInk)
                     }
                 }
+            }
+        }
+    }
+
+    private func keyframeCell(_ height: CGFloat) -> some View {
+        cell("panel.rail.keyframe",
+             label: AureaText.t(rail.keyframeLook == .keyHere ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui"),
+             enabled: rail.onKeyframe != nil, height: height, action: rail.onKeyframe,
+             longAction: rail.keyframeLook == .keyHere && rail.onDeleteAllKeyframes != nil ? askDeleteAll : nil) {
+            // Os ícones pintados no tamanho da coluna (21); em repouso o ◆ fica a 75 %.
+            KeyframeDiamondIcon(look: rail.keyframeLook, enabled: true)
+                .scaleEffect(PanelMetrics.railIcon / AureaDims.diamondIcon)
+                .opacity(rail.keyframeLook == .none ? 0.75 : 1)
+        }
+    }
+
+    @ViewBuilder private func expressionCell(_ height: CGFloat) -> some View {
+        if let onExpression = rail.onExpression {
+            cell("panel.rail.expression",
+                 label: AureaText.t(rail.expression == .none ? "panel_adicionar_expressao" : "panel_editar_expressao"),
+                 enabled: true, height: height, action: onExpression) {
+                Text("=").font(.aurea(size: PanelMetrics.railExpression, weight: .bold))
+                    .foregroundStyle(rail.expression == .none ? AureaColors.railIconInk : expressionColor(rail.expression))
             }
         }
     }
@@ -2086,6 +2120,41 @@ struct PanelFrame<Content: View>: View {
                 .disabled(true)
                 .accessibilityIdentifier(id)
         }
+    }
+
+    /// As abas numa coluna à direita do painel alto: ícone e nome, o segundo toque troca para a irmã.
+    private var sideTabs: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
+                sideTab(tab, index: index)
+            }
+        }
+        .frame(width: PanelFrameMetrics.railWidth)
+        .frame(maxHeight: .infinity)
+    }
+
+    private func sideTab(_ tab: PanelTab, index: Int) -> some View {
+        let altOn: Bool = tab.alt.map { selectedTab == $0.id } ?? false
+        let on: Bool = selectedTab == tab.id || altOn
+        let shown: PanelTab = altOn ? (tab.alt ?? tab) : tab
+        let tint: Color = on ? AureaColors.accent : AureaColors.text
+        let fill: Color = on ? AureaColors.accent.opacity(0.14) : Color.clear
+        return Button {
+            if let alt = tab.alt, selectedTab == tab.id { onTab(alt.id) } else { onTab(tab.id) }
+        } label: {
+            VStack(spacing: 4) {
+                tabIcon(shown, tint: tint).accessibilityHidden(true)
+                Text(shown.label).font(.aurea(size: 11)).foregroundColor(tint).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(fill, in: RoundedRectangle(cornerRadius: 10))
+            .padding(2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 1))
+        .accessibilityLabel(shown.label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(tab.tag ?? "panel.tab.\(index)")
     }
 
     private var tabStrip: some View {

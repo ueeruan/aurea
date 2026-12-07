@@ -1297,3 +1297,8 @@ private fun RigFixBar(store: EditorStore) {
     }
 }
 
+/** "mm:ss" do quadro. */
+private fun editClock(frame: Int, fps: Float): String {
+    val seconds = (frame.coerceAtLeast(0) / fps.coerceAtLeast(1f)).toInt()
+    return "%02d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
+}

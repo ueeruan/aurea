@@ -2682,8 +2682,6 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
         return Status{Errc::Cancelled, "projeto editado durante a restauracao da exportacao"};
     if (missingTotal) notice |= kLoadMissingMedia;
     lastLoadMissing_.store(missingTotal, std::memory_order_relaxed);
-    if (project_->editor_settings().uiMode == 1)
-        if (Composition* opened = current_composition()) (void)opened->arrange_edit_tracks();
     lastLoadNotice_.store(notice, std::memory_order_relaxed);
     set_last_error(OkStatus, nullptr);
     // Proxies de outra sessão voltam do disco; os que faltam são gerados.
@@ -3021,10 +3019,7 @@ Result<u64> Engine::import_audio(const VideoImport& request) noexcept {
     l->start = FrameIndex{insertionFrame};
     l->end = FrameIndex{endFrame};
     l->offset = FrameIndex{windowFrame};
-    // Interface de Edição: áudio no cabeçote, numa linha de áudio embaixo da
-    // trilha principal (nunca na sequência dos vídeos). Composição: como sempre.
-    if (project_->editor_settings().uiMode == 1) place_on_audio_line_locked(*comp, lid);
-    else if (place_on_magnetic_line_locked(*comp, lid, frames)) l = comp->layer(lid);
+    if (place_on_magnetic_line_locked(*comp, lid, frames)) l = comp->layer(lid);
     configure_playback_locked(comp);
     project_->mark_dirty();
     request_render();
@@ -3060,9 +3055,6 @@ Result<u64> Engine::extract_audio(u64 videoLayerId) noexcept {
     l->fadeIn = src.fadeIn;
     l->fadeOut = src.fadeOut;
     l->solo = src.solo;
-    // Interface de Edição: o som extraído vai para a linha de áudio, embaixo do
-    // corte (não fica sobreposto ao vídeo na trilha principal).
-    if (project_->editor_settings().uiMode == 1) place_on_audio_line_locked(*comp, lid);
     if (const Track* vt = src.tracks.find(TrackProperty::AudioVolume)) {
         l->tracks.get_or_create(TrackProperty::AudioVolume) = *vt;
     }
@@ -3146,14 +3138,28 @@ void Engine::recenter_text(Layer& l) noexcept {
     (void)oldAnchor;
 }
 
+namespace {
+/// Faixa de legendas: o bloco que o painel de texto edita — o do cabeçote; entre
+/// dois blocos, o anterior; antes de todos, o primeiro. Nulo = não é legenda.
+text::CaptionSegment* caption_block_at(Layer& l, FrameIndex frame) noexcept {
+    if (l.captions.empty()) return nullptr;
+    const i64 local = l.local_time(frame).value;
+    text::CaptionSegment* found = &l.captions.front();
+    for (text::CaptionSegment& s : l.captions) if (s.start <= local) found = &s;
+    return found;
+}
+} // namespace
+
 bool Engine::query_text(u64 layerId, TextData& out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
     Composition* comp = current_composition();
     if (!comp) return false;
-    const Layer* l = comp->layer(LayerId::unpack(layerId));
+    Layer* l = comp->layer(LayerId::unpack(layerId));
     if (!l || l->kind != LayerKind::Text) return false;
     out = l->text;
+    // Legenda: o que se vê no cabeçote, e não o primeiro bloco da faixa.
+    if (const text::CaptionSegment* block = caption_block_at(*l, editing_frame_locked())) { out.content = block->text; return true; }
     // AE animation: com keys do texto-fonte, o que aparece no cabeçote.
     (void)text::apply_source_text(l->text, l->local_time(editing_frame_locked()).value, out);
     return true;
@@ -11446,8 +11452,6 @@ bool Engine::trim_to_work_area_locked(Composition& comp, bool closeMedia) noexce
     }
     while (!comp.markers().empty()) (void)comp.remove_marker_at(comp.markers().front().frame);
     for (Marker& m : kept) comp.put_marker(std::move(m));
-    const auto inside = [&](i64 f) { return f >= in && f <= out ? f - in : i64{-1}; };
-    comp.set_marks(comp.mark_in() >= 0 ? inside(comp.mark_in()) : -1, comp.mark_out() >= 0 ? inside(comp.mark_out()) : -1);
     EnvironmentSettings& env = comp.environment();
     env.backgroundStart = FrameIndex{std::max<i64>(0, env.backgroundStart.value - in)};
     if (env.backgroundEnd.value >= 0) env.backgroundEnd = FrameIndex{std::max(env.backgroundStart.value, env.backgroundEnd.value - in)};
@@ -12510,6 +12514,14 @@ bool Engine::set_text_font(u64 layerId, const std::string& family, u32 weight, b
     l->text.fontItalic = italic;
     // Importada: o arquivo vai relativo ao projeto (abre em outro aparelho).
     l->text.fontPath = path.empty() ? std::string{} : store_asset_path(path);
+    // Legenda: a fonte vale para a faixa. O bloco no cabeçote com fonte só dele acompanha.
+    if (text::CaptionSegment* block = caption_block_at(*l, editing_frame_locked()); block && block->look
+        && (block->look->look & text::kCaptionLookFont)) {
+        block->look->fontFamily = l->text.fontFamily;
+        block->look->fontWeight = l->text.fontWeight;
+        block->look->fontItalic = italic;
+        block->look->fontPath = l->text.fontPath;
+    }
     ae_anim::end_text_edit(*l, editing_frame_locked());
     recenter_text(*l);
     project_->mark_dirty();
@@ -12664,19 +12676,24 @@ bool Engine::set_text_dynamic(u64 layerId, const f64* v) noexcept {
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || l->kind != LayerKind::Text || !v) return false;
-    for (u32 i = 0; i < 6; ++i) if (!std::isfinite(v[i])) return false;
+    for (u32 i = 0; i < kTextDynamicValues; ++i) if (!std::isfinite(v[i])) return false;
     TextData& t = l->text;
     const bool on = v[0] > 0.5;
     const f64 from = std::clamp(v[1], -1e12, 1e12), to = std::clamp(v[2], -1e12, 1e12);
     const u8 decimals = static_cast<u8>(std::clamp(v[3], 0.0, 6.0));
     const bool grouping = v[4] > 0.5;
     const u8 ease = static_cast<u8>(std::clamp(v[5], 0.0, static_cast<f64>(kLastInterpolation)));
+    // A curva livre guarda pontos na trilha: aqui não há trilha.
+    if (ease == static_cast<u8>(Interpolation::FreeCurve)) return false;
+    const Vec4 curve = text::clamp_counter_curve(Vec4{static_cast<f32>(v[6]), static_cast<f32>(v[7]), static_cast<f32>(v[8]), static_cast<f32>(v[9])});
     if (t.dynamic == on && t.counterFrom == from && t.counterTo == to && t.counterDecimals == decimals
-        && t.counterGrouping == grouping && t.counterEase == ease) return true;
+        && t.counterGrouping == grouping && t.counterEase == ease
+        && t.counterCurve.x == curve.x && t.counterCurve.y == curve.y && t.counterCurve.z == curve.z && t.counterCurve.w == curve.w) return true;
     history_.before_mutation(*comp, project_->timeline().current(), "texto dinamico");
     bump_model_revision_locked();
     t.dynamic = on; t.counterFrom = from; t.counterTo = to;
     t.counterDecimals = decimals; t.counterGrouping = grouping; t.counterEase = ease;
+    t.counterCurve = curve;
     project_->mark_dirty();
     request_render();
     return true;
@@ -12692,6 +12709,7 @@ bool Engine::query_text_dynamic(u64 layerId, f64* out) noexcept {
     const TextData& t = l->text;
     out[0] = t.dynamic ? 1.0 : 0.0; out[1] = t.counterFrom; out[2] = t.counterTo;
     out[3] = t.counterDecimals; out[4] = t.counterGrouping ? 1.0 : 0.0; out[5] = t.counterEase;
+    out[6] = t.counterCurve.x; out[7] = t.counterCurve.y; out[8] = t.counterCurve.z; out[9] = t.counterCurve.w;
     return true;
 }
 
@@ -18456,7 +18474,7 @@ std::vector<Engine::ExportSourceIssue> Engine::export_source_issues() noexcept {
             visited.push_back(id);
             comp->layers().for_each([&](LayerId lid, const Layer& layer) {
                 if (layer.guide) return;
-                const bool visual = layer.visible && !layer.trackHidden;
+                const bool visual = layer.visible;
                 if (layer.kind == LayerKind::Composition && (visual || !layer.muted))
                     pending.push_back(layer.nested.composition);
                 if (sources.size() >= 512 || std::find(reachable.begin(), reachable.end(), layer.source) == reachable.end()) return;
@@ -22880,14 +22898,9 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             if (Layer* s = comp->layer(second)) {
                 s->start = originalStart; s->end = originalEnd; s->offset = originalOffset;
                 trim_clip_copy(*s, at.value, originalEnd.value, sourceLimit);
-                // Interface de Edição (0.2.5): dividir um corte da LINHA MAGNÉTICA
-                // mantém os dois pedaços na mesma trilha (a trilha principal não
-                // vira duas fileiras). Na Composição o pedaço segue ganhando a linha dele.
-                if (project_->editor_settings().uiMode == 1 && l->trackId != 0 && (l->magneticTrack || comp->edit_track(l->trackId))) {
-                    s->trackId = l->trackId;
-                    s->name = l->name;
-                } else if (project_->editor_settings().uiMode == 2) {
-                    // Estúdio (1.1.5): os pedaços dividem a mesma faixa.
+                // Edição: os dois pedaços dividem a mesma faixa. Na Composição o
+                // pedaço novo ganha a linha dele.
+                if (project_->editor_settings().uiMode == kUiModeEdit) {
                     if (l->trackId == 0) l->trackId = comp->new_track_id();
                     s->trackId = l->trackId;
                     s->name = l->name;
@@ -23917,6 +23930,16 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
         case CommandType::TextSetContent: {
             Layer* l = need_layer(cmd.layer_ref.layer);
             if (!l) return Errc::NotFound;
+            if (text::CaptionSegment* block = caption_block_at(*l, editing_frame_locked())) {
+                // Legenda: digitar troca só este bloco, e as palavras que ficam guardam o tempo.
+                // Vazio não vale (bloco sem texto se apaga na lista): fica o último texto.
+                const std::string typed = stringData ? stringData : "";
+                if (typed.find_first_not_of(" \t\r\n") == std::string::npos) return OkStatus;
+                text::edit_caption_text(*block, typed);
+                l->text.content = l->captions.front().text;
+                recenter_text(*l);
+                return OkStatus;
+            }
             const bool rename = stringData && text::follows_source_name(*l);
             ae_anim::begin_text_edit(*l, editing_frame_locked());
             if (stringData) l->text.content = stringData;
@@ -24357,8 +24380,6 @@ void Engine::fill_export_progress(bridge::ExportProgressPOD& out) const noexcept
     out.flags = (p.flags & ((1u << kExportFailureShift) - 1u)) | ((p.failure & 0xFFu) << kExportFailureShift);
     std::snprintf(out.message, sizeof(out.message), "%s", p.message);
 }
-
-#include "EngineTracks.inl"
 
 void Engine::refresh_plugin_refs_locked() {
     std::unordered_set<u32> used;

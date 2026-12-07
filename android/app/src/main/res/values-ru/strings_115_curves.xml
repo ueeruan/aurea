@@ -11,4 +11,6 @@
     <string name="curve_param_decay">Затухание</string>
     <string name="curve_param_strength">Сила</string>
     <string name="curve_drag_free_hint">Перетащите маркер, чтобы настроить кривую; нажмите на название внизу для других параметров</string>
+    <string name="curve_param_peak">Положение пика</string>
+    <string name="curve_param_sharpness">Острота</string>
 </resources>

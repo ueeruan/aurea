@@ -11,4 +11,6 @@
     <string name="curve_param_decay">क्षय</string>
     <string name="curve_param_strength">ताकत</string>
     <string name="curve_drag_free_hint">कर्व बदलने के लिए हैंडल खींचें; और विकल्पों के लिए नीचे नाम पर टैप करें</string>
+    <string name="curve_param_peak">शिखर की स्थिति</string>
+    <string name="curve_param_sharpness">नुकीलापन</string>
 </resources>

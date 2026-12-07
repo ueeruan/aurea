@@ -1975,11 +1975,6 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
     return e ? e->project_ui_mode() : 0;
 }
 
-- (long long)mainTrackAnchor {
-    auto* e = self.engine;
-    return e ? static_cast<long long>(e->main_track_anchor()) : 0;
-}
-
 - (BOOL)moveClipToOverlay:(long long)layerId atFrame:(int64_t)frame {
     auto* e = self.engine;
     return e && e->move_clip_to_overlay(static_cast<aurea::u64>(layerId), static_cast<aurea::i64>(frame));
@@ -3691,46 +3686,6 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
 - (void)setPluginsSafeMode:(BOOL)on { if (auto* e = self.engine) e->set_plugins_safe_mode(on); }
 - (void)markPluginsHealthy { if (auto* e = self.engine) e->mark_plugins_healthy(); }
 
-- (BOOL)editTrackClip:(uint32_t)op layer:(long long)layer frame:(long long)frame track:(uint32_t)track {
-    [self flush];
-    auto* e = self.engine;
-    return e && e->edit_track_clip(op, static_cast<aurea::u64>(layer), frame, track);
-}
-
-- (NSArray<NSNumber*>*)editTimeline {
-    auto* e = self.engine;
-    if (!e) return @[];
-    const std::vector<aurea::i64> rows = e->query_edit_timeline();
-    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:rows.size()];
-    for (aurea::i64 v : rows) [out addObject:@(v)];
-    return out;
-}
-
-- (BOOL)setEditTrackFlag:(uint32_t)track flag:(uint32_t)flag on:(BOOL)on {
-    auto* e = self.engine;
-    return e && e->set_edit_track_flag(track, flag, on);
-}
-
-- (uint32_t)addEditTrack:(BOOL)audio {
-    auto* e = self.engine;
-    return e ? e->add_edit_track(audio) : 0;
-}
-
-- (BOOL)removeEditTrack:(uint32_t)track {
-    auto* e = self.engine;
-    return e && e->remove_edit_track(track);
-}
-
-- (BOOL)setEditMark:(uint32_t)which frame:(long long)frame {
-    auto* e = self.engine;
-    return e && e->set_edit_mark(which, frame);
-}
-
-- (BOOL)editMarkedRange:(BOOL)extract {
-    auto* e = self.engine;
-    return e && e->edit_marked_range(extract);
-}
-
 - (long long)addImage3D:(NSString*)path name:(NSString*)name {
     auto* e = self.engine;
     if (!e || !path) return -static_cast<long long>(aurea::Errc::InvalidState);
@@ -4832,6 +4787,15 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
     std::vector<aurea::FreeEasePoint> p;
     if (!free_points_from(points, p) || !aurea::free_ease_remove(p, index)) return @[];
     return free_points_to(p);
+}
+- (NSArray<NSNumber*>*)freeEaseWithCycles:(NSArray<NSNumber*>*)points cycles:(float)cycles {
+    std::vector<aurea::FreeEasePoint> p;
+    if (!free_points_from(points, p)) return @[];
+    return free_points_to(aurea::free_ease_with_cycles(p, cycles));
+}
+- (uint32_t)freeEaseCycles:(NSArray<NSNumber*>*)points {
+    std::vector<aurea::FreeEasePoint> p;
+    return free_points_from(points, p) ? aurea::free_ease_cycles(p) : 0;
 }
 - (NSString*)trackPoint:(long long)layerId x:(float)x y:(float)y stabilize:(BOOL)stabilize {
     auto* e = self.engine; if (!e) return @"Motor indisponível";
@@ -6615,17 +6579,17 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
 }
 - (NSArray<NSNumber*>*)textDynamic:(long long)layerId {
     auto* e = self.engine;
-    double v[6]{};
+    double v[aurea::kTextDynamicValues]{};
     if (!e || !e->query_text_dynamic(layerId, v)) return @[];
-    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:6];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:aurea::kTextDynamicValues];
     for (double x : v) [out addObject:@(x)];
     return out;
 }
 - (BOOL)setTextDynamic:(long long)layerId values:(NSArray<NSNumber*>*)values {
     auto* e = self.engine;
-    if (!e || values.count < 6) return NO;
-    double raw[6]{};
-    for (NSUInteger i = 0; i < 6; ++i) raw[i] = values[i].doubleValue;
+    if (!e || values.count < aurea::kTextDynamicValues) return NO;
+    double raw[aurea::kTextDynamicValues]{};
+    for (NSUInteger i = 0; i < aurea::kTextDynamicValues; ++i) raw[i] = values[i].doubleValue;
     return e->set_text_dynamic(layerId, raw);
 }
 - (NSArray<NSNumber*>*)textTexture:(long long)layerId {

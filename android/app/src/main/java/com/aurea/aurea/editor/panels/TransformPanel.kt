@@ -315,6 +315,7 @@ internal fun TransformPanel(env: PanelEnv, tab: TransformTab, onTab: (TransformT
             selectedTab = selectedId,
             onTab = { id -> TransformTab.byId(id)?.let(onTab) },
             scrollContent = false,
+            tallHeader = { TransformSummary(store, tabs, onTab) },
         ) {
             // O Mover não depende do 3D: arrastar o Z de uma camada 2D liga o "3D em uso"
             // no meio do gesto, e recriar a face cancelaria o arrasto.
@@ -341,6 +342,32 @@ internal fun TransformPanel(env: PanelEnv, tab: TransformTab, onTab: (TransformT
             add("transform.tab.scale")
             if (!isCamera) add("transform.tab.skew")
         })
+    }
+}
+
+/** Painel alto: os valores da camada em cima dos controles; tocar numa linha abre a aba dela. */
+@Composable
+private fun TransformSummary(store: EditorStore, tabs: List<PanelTab>, onTab: (TransformTab) -> Unit) {
+    val d = store.detail ?: return
+    fun n(v: Float, digits: Int = 1) = com.aurea.aurea.ui.ds.numeroPtBr(v, digits)
+    tabs.forEach { tab ->
+        val target = TransformTab.byId(tab.id) ?: return@forEach
+        val value = when (target) {
+            TransformTab.Mover -> "X ${n(d.position[0])}   Y ${n(d.position[1])}   Z ${n(d.position[2])}"
+            TransformTab.Girar -> "${n(d.rotation[2])}°"
+            TransformTab.Escalar -> "${n(d.scale[0] * 100f)}%   ${n(d.scale[1] * 100f)}%"
+            TransformTab.Inclinar -> "X ${n(d.skew[0])}°   Y ${n(d.skew[1])}°"
+            else -> return@forEach
+        }
+        if (target == TransformTab.Escalar && d.kind == LayerType.Camera.kind) return@forEach
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("transform.summary.${tab.id}").semantics(mergeDescendants = true) {}
+                .tocavel(shrink = 1f) { onTab(target) }.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(tab.label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Muted)))
+            Text(value, maxLines = 1, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Text, textDirection = TextDirection.Ltr)).merge(AureaType.Tabular))
+        }
     }
 }
 

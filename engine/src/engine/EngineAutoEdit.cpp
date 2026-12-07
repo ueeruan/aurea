@@ -997,12 +997,9 @@ std::string Engine::auto_edit(u64 sourceLayer, const std::string& requestJson) n
         }
         child->rebuild_draw_order();
         if (openInEditMode) {
-            // A navegação da plataforma entra nesta composição no fim da
-            // operação. Prepara as faixas já nesta mesma edição, sem ripple
-            // nem um segundo snapshot ao abrir o modo Edição.
-            child->set_edit_mode(true);
-            for (LayerId id : videoIds) child->layer(id)->magneticTrack = true;
-            (void)child->arrange_edit_tracks();
+            // A plataforma abre este grupo na interface de Edição: os cortes
+            // chegam lado a lado na mesma faixa, e não um por linha.
+            child->arrange_rows();
         }
         // A camada que mostra a edição, no lugar da original (que fica desligada e muda).
         const LayerId pl = comp->add_layer(LayerKind::Composition, label);

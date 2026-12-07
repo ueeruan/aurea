@@ -257,7 +257,7 @@ private enum StudioFace: String {
     }
 }
 
-/// Transformar do Estúdio: aba por grupo e uma régua por eixo (Z quando a camada usa 3D).
+/// Transformar da Edição: aba por grupo e uma régua por eixo (Z quando a camada usa 3D).
 struct StudioTransformPanel: View {
     @EnvironmentObject private var model: AureaModel
     @State private var picked: StudioFace = .position
@@ -465,7 +465,7 @@ struct StudioTransformPanel: View {
 
 // --- Som ------------------------------------------------------------------------
 
-/// Som do Estúdio: Volume (0 a 200 %, com keyframe e curva) ou Suavizar (entrada e saída).
+/// Som da Edição: Volume (0 a 200 %, com keyframe e curva) ou Suavizar (entrada e saída).
 struct StudioSoundPanel: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var requests = StudioRequests.shared

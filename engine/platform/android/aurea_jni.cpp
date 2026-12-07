@@ -3810,21 +3810,21 @@ AUREA_JNI jboolean AUREA_FN(nativeSetTextTextureImage)(JNIEnv* env, jclass, jlon
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
-// 0.4.6: texto dinâmico — {ligado, de, até, casas, separador, curva}.
+// 0.4.6: texto dinâmico — {ligado, de, até, casas, separador, curva, x1, y1, x2, y2}.
 AUREA_JNI jboolean AUREA_FN(nativeSetTextDynamic)(JNIEnv* env, jclass, jlong handle, jlong layer, jdoubleArray in) {
     NativeContext* c = ctx_of(handle);
-    if (!c || !in || env->GetArrayLength(in) < 6) return JNI_FALSE;
-    f64 v[6]{};
-    env->GetDoubleArrayRegion(in, 0, 6, v);
+    if (!c || !in || env->GetArrayLength(in) < static_cast<jsize>(kTextDynamicValues)) return JNI_FALSE;
+    f64 v[kTextDynamicValues]{};
+    env->GetDoubleArrayRegion(in, 0, kTextDynamicValues, v);
     return c->engine.set_text_dynamic(static_cast<u64>(layer), v) ? JNI_TRUE : JNI_FALSE;
 }
 
 AUREA_JNI jdoubleArray AUREA_FN(nativeQueryTextDynamic)(JNIEnv* env, jclass, jlong handle, jlong layer) {
     NativeContext* c = ctx_of(handle);
-    f64 v[6]{};
+    f64 v[kTextDynamicValues]{};
     if (!c || !c->engine.query_text_dynamic(static_cast<u64>(layer), v)) return nullptr;
-    jdoubleArray out = env->NewDoubleArray(6);
-    if (out) env->SetDoubleArrayRegion(out, 0, 6, v);
+    jdoubleArray out = env->NewDoubleArray(kTextDynamicValues);
+    if (out) env->SetDoubleArrayRegion(out, 0, kTextDynamicValues, v);
     return out;
 }
 
@@ -5171,6 +5171,18 @@ AUREA_JNI jfloatArray AUREA_FN(nativeFreeEaseRemove)(JNIEnv* env, jclass, jfloat
     return free_points_array(env, p);
 }
 
+/// A curva com `cycles` ciclos (`free_ease_with_cycles`); nulo = pontos inválidos.
+AUREA_JNI jfloatArray AUREA_FN(nativeFreeEaseWithCycles)(JNIEnv* env, jclass, jfloatArray points, jfloat cycles) {
+    std::vector<FreeEasePoint> p;
+    if (!free_points_of(env, points, p)) return nullptr;
+    return free_points_array(env, free_ease_with_cycles(p, cycles));
+}
+
+AUREA_JNI jint AUREA_FN(nativeFreeEaseCycles)(JNIEnv* env, jclass, jfloatArray points) {
+    std::vector<FreeEasePoint> p;
+    return free_points_of(env, points, p) ? static_cast<jint>(free_ease_cycles(p)) : 0;
+}
+
 /// Lê um preset de curva: [interp, x1, y1, x2, y2, força]. Nulo = inválido.
 AUREA_JNI jfloatArray AUREA_FN(nativeParseCurvePreset)(JNIEnv* env, jclass, jbyteArray json) {
     presets::Preset p;
@@ -5877,7 +5889,7 @@ AUREA_JNI jboolean AUREA_FN(nativeEditMode)(JNIEnv*, jclass, jlong handle) {
     return c && c->engine.edit_mode() ? JNI_TRUE : JNI_FALSE;
 }
 
-// Interface do projeto (0.2.5): 0 = Composição, 1 = Edição.
+// Interface do projeto (0.2.5): 0 = Composição, 2 = Edição.
 AUREA_JNI jboolean AUREA_FN(nativeSetProjectUiMode)(JNIEnv*, jclass, jlong handle, jint mode) {
     NativeContext* c = ctx_of(handle);
     return c && mode >= 0 && c->engine.set_project_ui_mode(static_cast<u32>(mode)) ? JNI_TRUE : JNI_FALSE;
@@ -5886,11 +5898,6 @@ AUREA_JNI jboolean AUREA_FN(nativeSetProjectUiMode)(JNIEnv*, jclass, jlong handl
 AUREA_JNI jint AUREA_FN(nativeProjectUiMode)(JNIEnv*, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     return c ? static_cast<jint>(c->engine.project_ui_mode()) : 0;
-}
-
-AUREA_JNI jlong AUREA_FN(nativeMainTrackAnchor)(JNIEnv*, jclass, jlong handle) {
-    NativeContext* c = ctx_of(handle);
-    return c ? static_cast<jlong>(c->engine.main_track_anchor()) : 0;
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeMoveClipToOverlay)(JNIEnv*, jclass, jlong handle, jlong layer, jlong atFrame) {
@@ -5942,46 +5949,6 @@ AUREA_JNI jboolean AUREA_FN(nativeRippleDelete)(JNIEnv* env, jclass, jlong handl
     std::vector<u64> v(static_cast<usize>(n));
     env->GetLongArrayRegion(ids, 0, n, reinterpret_cast<jlong*>(v.data()));
     return c->engine.ripple_delete(v.data(), static_cast<u32>(n)) ? JNI_TRUE : JNI_FALSE;
-}
-
-// Faixas da Edição (EngineTracks.inl).
-AUREA_JNI jboolean AUREA_FN(nativeEditTrackClip)(JNIEnv*, jclass, jlong handle, jint op, jlong layer, jlong frame, jint track) {
-    NativeContext* c = ctx_of(handle);
-    return c && op >= 0 && c->engine.edit_track_clip(static_cast<u32>(op), static_cast<u64>(layer), frame, static_cast<u32>(track)) ? JNI_TRUE : JNI_FALSE;
-}
-
-AUREA_JNI jlongArray AUREA_FN(nativeQueryEditTimeline)(JNIEnv* env, jclass, jlong handle) {
-    NativeContext* c = ctx_of(handle);
-    if (!c) return nullptr;
-    const std::vector<i64> rows = c->engine.query_edit_timeline();
-    jlongArray out = env->NewLongArray(static_cast<jsize>(rows.size()));
-    if (out && !rows.empty()) env->SetLongArrayRegion(out, 0, static_cast<jsize>(rows.size()), reinterpret_cast<const jlong*>(rows.data()));
-    return out;
-}
-
-AUREA_JNI jboolean AUREA_FN(nativeSetEditTrackFlag)(JNIEnv*, jclass, jlong handle, jint track, jint flag, jboolean on) {
-    NativeContext* c = ctx_of(handle);
-    return c && c->engine.set_edit_track_flag(static_cast<u32>(track), static_cast<u32>(flag), on == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
-}
-
-AUREA_JNI jint AUREA_FN(nativeAddEditTrack)(JNIEnv*, jclass, jlong handle, jboolean audio) {
-    NativeContext* c = ctx_of(handle);
-    return c ? static_cast<jint>(c->engine.add_edit_track(audio == JNI_TRUE)) : 0;
-}
-
-AUREA_JNI jboolean AUREA_FN(nativeRemoveEditTrack)(JNIEnv*, jclass, jlong handle, jint track) {
-    NativeContext* c = ctx_of(handle);
-    return c && c->engine.remove_edit_track(static_cast<u32>(track)) ? JNI_TRUE : JNI_FALSE;
-}
-
-AUREA_JNI jboolean AUREA_FN(nativeSetEditMark)(JNIEnv*, jclass, jlong handle, jint which, jlong frame) {
-    NativeContext* c = ctx_of(handle);
-    return c && which >= 0 && c->engine.set_edit_mark(static_cast<u32>(which), frame) ? JNI_TRUE : JNI_FALSE;
-}
-
-AUREA_JNI jboolean AUREA_FN(nativeEditMarkedRange)(JNIEnv*, jclass, jlong handle, jboolean extract) {
-    NativeContext* c = ctx_of(handle);
-    return c && c->engine.edit_marked_range(extract == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 
 AUREA_JNI jlong AUREA_FN(nativeRemoveGaps)(JNIEnv*, jclass, jlong handle) {

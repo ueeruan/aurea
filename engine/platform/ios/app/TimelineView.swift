@@ -2170,6 +2170,11 @@ struct TimelineView: View {
         guard let block = track.segments.first(where: { local >= Double($0.start) && local < Double($0.end) }) else { return false }
         model.select(layerId: row.id, openOptions: false)
         model.captionSelection = [block.id]
+        // O painel de texto edita o bloco no cabeçote: ele vai até o bloco tocado.
+        let first = Int64(block.start) + Int64(row.start) - Int64(row.offset)
+        let last = Int64(block.end) + Int64(row.start) - Int64(row.offset)
+        let now = model.status.playhead
+        if now < first || now >= last { pause(); model.seek(toFrame: max(first, Int64(row.start))) }
         return true
     }
 

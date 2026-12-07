@@ -208,11 +208,6 @@
     <string name="cam_stage_features">बिंदुओं का पता लगाना और ट्रैक करना</string>
     <string name="cam_stage_solve">3D कैमरा हल करना</string>
     <string name="prerender_group">समूह प्री-रेंडर करें</string>
-    <string name="edit_workspace_media">मीडिया</string>
-    <string name="edit_workspace_edit">संपादन</string>
-    <string name="edit_workspace_color">रंग</string>
-    <string name="edit_workspace_audio">ऑडियो</string>
-    <string name="edit_workspace_text">टेक्स्ट</string>
     <string name="grade_node_number">नोड %1$d</string>
     <string name="grade_add_node">नोड जोड़ें</string>
     <string name="grade_node_enabled">रंग सुधार चालू</string>

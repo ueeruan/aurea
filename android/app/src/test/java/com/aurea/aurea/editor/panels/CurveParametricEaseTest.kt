@@ -225,4 +225,50 @@ class CurveParametricEaseTest {
         val (lo, hi) = freeEaseRange(moved, null)
         assertTrue(hi > FREE_EASE_Y_MAX && lo < 0f)
     }
+
+    /** A alça de Elástico, Quique e Onda desliza: um passo pequeno do dedo muda pouco a curva. */
+    @Test fun parameterHandleSlidesWithoutSteps() {
+        for (kind in listOf(Interp.ELASTIC, Interp.BOUNCE, Interp.WAVE)) {
+            val base = Ease(kind, 0f, 0f, 1f, 1f)
+            var last = samples(base.withParams(0f, base.paramB()), 201)
+            for (i in 1..400) {
+                val next = samples(base.withParams(i / 400f, base.paramB()), 201)
+                assertTrue("tipo $kind passo $i", next.indices.maxOf { kotlin.math.abs(next[it] - last[it]) } < .2f)
+                assertEquals(1f, next.last(), 0f)
+                last = next
+            }
+        }
+    }
+
+    /** A Cíclica com quatro alças: igual à de sempre até mexer, e cada alça desliza sem salto. */
+    @Test fun cyclicHandlesStartFromTheOldCurveAndSlide() {
+        for (n in 1..8) {
+            val old = Ease(Interp.CYCLIC, 0f, 0f, 0f, 0f).cyclic(n)
+            val a = samples(old, 201)
+            val b = samples(old.cyclicShape(), 201)
+            assertTrue("$n ciclos", a.indices.maxOf { kotlin.math.abs(a[it] - b[it]) } < .01f)
+            assertEquals(n, cyclicLanding(old))
+        }
+        val base = Ease(Interp.CYCLIC, 0f, 0f, 0f, 0f).cyclic(3)
+        val shaped = base.cyclicShape(decay = .4f, sharp = .75f)
+        assertEquals(.4f, shaped.cyclicDecay, .0011f)
+        assertEquals(.75f, shaped.cyclicSharp, .0011f)
+        // O pico anda e a curva continua pousando no fim, com os mesmos 3 ciclos.
+        val moved = dragCyclic(shaped, CYCLIC_PEAK, .05f, 0f, .01f)
+        assertTrue(moved.cyclicPeak > .6f)
+        assertEquals(3, cyclicLanding(moved))
+        assertEquals(1f, moved.transform(.9999f), .01f)
+        assertEquals(.6f, dragCyclic(shaped, CYCLIC_DECAY, 0f, .2f, .01f).cyclicDecay, .0011f)
+        // A duração do ciclo: passo pequeno do dedo, passo pequeno da alça.
+        var last = cyclicKnobs(shaped)[2]
+        for (i in 1..300) {
+            val x = cyclicKnobs(dragCyclic(shaped, CYCLIC_LENGTH, i / 500f, 0f, .012f))[2]
+            assertTrue("passo $i", x >= last && x - last < .016f)
+            last = x
+        }
+        // Alças juntas: a direção do arrasto escolhe.
+        assertEquals(CYCLIC_DECAY, pickCyclicKnob(floatArrayOf(90f, 4f, 8f, 90f), true, 16f))
+        assertEquals(CYCLIC_LENGTH, pickCyclicKnob(floatArrayOf(90f, 8f, 4f, 90f), false, 16f))
+        assertEquals(5, shaped.cyclic(5).cyclicCount)
+    }
 }

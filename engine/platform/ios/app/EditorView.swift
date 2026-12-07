@@ -46,10 +46,8 @@ struct EditorView: View {
             let wide: Bool = !model.fullscreen && curveAllowsWide && EditorLayout.isWide(width, height)
             let layoutContent: SheetContent = floatingCurve ? SheetContent.dock : model.sheetContent
             let sideWidth = EditorLayout.wideSheetWidth(width)
-            let editingWorkspace: Bool = model.usesEditingWorkspace
             let returnsToTextLayout: Bool = model.curveReturnPanel == AureaModel.PanelKind.textLayout
-            let besideRoom: Bool = editingWorkspace ? width > height : wide
-            let textLayoutBeside: Bool = floatingCurve && returnsToTextLayout && besideRoom
+            let textLayoutBeside: Bool = floatingCurve && returnsToTextLayout && wide
             let besidePanel: AureaModel.PanelKind? = textLayoutBeside ? AureaModel.PanelKind.textLayout : nil
             let curveAlignment: Alignment = textLayoutBeside ? .bottomTrailing : .bottomLeading
             let aspect: CGFloat = model.compositionHeight > 0 ? CGFloat(model.compositionWidth) / CGFloat(model.compositionHeight) : 0
@@ -66,11 +64,8 @@ struct EditorView: View {
                 if model.sceneEditor {
                     SceneLayoutWorkspace(height: geometry.size.height, width: geometry.size.width)
                 } else if studio {
-                    // 1.1.5: a interface Estúdio (StudioView.swift).
+                    // 1.1.5: a interface de Edição (StudioView.swift).
                     StudioView()
-                } else if editingWorkspace {
-                    // A interface de Edição (0.2.5): trilha principal e Dock em níveis.
-                    EditModeView(height: geometry.size.height, floatingCurve: floatingCurve, floatingText: floatingText)
                 } else if wide {
                     VStack(spacing: 0) {
                         TopBarView().frame(height: EditorLayout.topBar)
@@ -92,6 +87,7 @@ struct EditorView: View {
                             else {
                                 ContextSheet(metrics: metrics, showsActivePanel: !floatingCurve, retainedPanel: besidePanel)
                                     .frame(width: sideWidth, height: max(1, geometry.size.height - EditorLayout.topBar))
+                                    .environment(\.tallPanel, geometry.size.height >= 600)
                             }
                         }
                     }
@@ -187,13 +183,13 @@ struct EditorView: View {
                 }
             }
             .overlay(alignment: curveAlignment) {
-                if floatingCurve && !editingWorkspace && !model.textModeActive {
+                if floatingCurve && !model.textModeActive {
                     compositionCurveCard(width: width, height: height, wide: wide, metrics: metrics, beside: textLayoutBeside)
                 }
             }
             // Omega conteúdo (área 06, P0-3): os popups da barra de estilo do modo de texto.
             .overlay(alignment: .top) {
-                if !model.sceneEditor && !model.usesEditingWorkspace && !model.usesStudio && !model.fullscreen {
+                if !model.sceneEditor && !model.usesStudio && !model.fullscreen {
                     TextStylePopupLayer(top: wide ? EditorLayout.topBar : metrics.topBar)
                 }
             }
@@ -274,7 +270,7 @@ struct EditorView: View {
         }
         // Omega adicionar (área 08, P0-1): o adicionar é embutido acima da barra; só a
         // interface de Edição (sem a barra) segue com a janela.
-        .overlay { if model.showAddLayer && !model.sceneEditor && (model.usesEditingWorkspace || model.usesStudio) { ShellAddCategoryDialog() } }
+        .overlay { if model.showAddLayer && !model.sceneEditor && model.usesStudio { ShellAddCategoryDialog() } }
         // Omega adicionar (área 08, P1-1/P1-3/P0-6): os "Ver tudo" em tela cheia (um por fundo:
         // várias apresentações no mesmo nó o SwiftUI ignora).
         .background(Color.clear.fullScreenCover(isPresented: $model.omegaMediaBrowser) { MediaBrowserView().environmentObject(model) })
@@ -560,7 +556,7 @@ private struct ModelOptimizePrompt: ViewModifier {
                 }.padding(.bottom, 10).padding(.horizontal, 8).frame(maxHeight: .infinity, alignment: .bottom)
             }
             // A Cena 3D mantém as ferramentas no dock contextual.
-            if !model.fullscreen && !model.rawPlayback && !model.sceneEditor && !model.usesEditingWorkspace, model.selection.count == 1, let id = model.primarySelection {
+            if !model.fullscreen && !model.rawPlayback && !model.sceneEditor, model.selection.count == 1, let id = model.primarySelection {
                 HStack(spacing: 6) {
                     let hasGizmo = !model.engine.gizmo(id, length: ShellStageGeometry.gizmoLength).isEmpty
                     if hasGizmo {
@@ -592,7 +588,7 @@ private struct ModelOptimizePrompt: ViewModifier {
                         }.accessibilityLabel(model.autoKeyTransforms ? "Auto-Key: On" : "Auto-Key: Off").accessibilityIdentifier("stage.autokey")
                     }
                 }.font(.aurea(size: 14)).foregroundStyle(AureaColors.text).buttonStyle(.plain)
-                    // No Estúdio o canto de baixo é do botão "Vista 3D".
+                    // Na Edição o canto de baixo é do botão "Vista 3D".
                     .padding(8).padding(.bottom, model.usesStudio ? 42 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             }
@@ -618,17 +614,15 @@ private struct ModelOptimizePrompt: ViewModifier {
             // "NN%" no canto sup-esq (o chip "250 %" saiu: o 100 % mora no número da
             // coluna de modos) e a coluna de modos presa à direita (P0-5).
             if !model.rawPlayback && !model.fullscreen && !model.sceneEditor {
-                if !model.usesEditingWorkspace && !model.usesStudio {
+                if !model.usesStudio {
                     CanvasZoomMode().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 // 0.4.1 (mockup "interface 03"): grade, modos de visão e zoom flutuando no canto sup-dir.
                 StageFloatPills().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
-                if !model.usesEditingWorkspace {
-                    ViewModeColumn(width: ViewModeState.columnWidth(UIScreen.main.bounds.width))
-                }
+                ViewModeColumn(width: ViewModeState.columnWidth(UIScreen.main.bounds.width))
             }
             // 0.4.6: o nome da vista do AE escolhida (Frente, Topo, Vista personalizada 1…).
-            if !model.rawPlayback && model.viewMode != 0 && !model.sceneEditor && !model.usesEditingWorkspace {
+            if !model.rawPlayback && model.viewMode != 0 && !model.sceneEditor {
                 Text(AureaModel.viewModeName(model.viewMode))
                     .font(.aurea(size: 11, weight: .semibold)).foregroundStyle(AureaColors.accent)
                     .padding(.horizontal, 8).padding(.vertical, 4)
@@ -1206,7 +1200,7 @@ struct ContextSheet: View {
         }
         // 0.4.1 (mockup "interface 03"): a folha do inspetor — cantos de cima de 28, fundo
         // #0E0E10, fio de 16 % e o puxador de 34 × 4 no topo.
-        // 1.1.5: no Estúdio o painel encosta na faixa da camada, sem folha nem puxador.
+        // 1.1.5: na Edição o painel encosta na faixa da camada, sem folha nem puxador.
         .padding(.top, model.usesStudio ? 0 : 8)
         .background(AureaColors.editorPanel)
         .clipShape(DockSheetShape(radius: model.usesStudio ? 0 : 28))
@@ -1459,6 +1453,7 @@ private struct TextPanelView: View {
                             }.frame(height: 48).contentShape(RoundedRectangle(cornerRadius: 10))
                         }.buttonStyle(AureaPressStyle(shrink: 1)).padding(.top, 10)
                                     TextAppearanceControls(page: 0)
+                                    CaptionPanelLink { dismissEditing() }
                                     // F4: o resto do texto mora noutras funções; os atalhos levam até elas.
                                     PanelItemRow(glyph: CupertinoGlyph.DocText, title: AureaText.t("fn_text_layout"), tag: "text.layout.link", chevron: true) {
                                         dismissEditing(); model.openPanel(.textLayout)
@@ -1477,6 +1472,8 @@ private struct TextPanelView: View {
             .onDisappear { model.timelineFocus = nil }
             .onChange(of: layerId) { _ in tab = 0; dismissEditing(); content = ""; selection = NSRange(location: 0, length: 0); showingFonts = false; load() }
             .onChange(of: model.status.modelRevision) { _ in load() }
+            // Legendas: o texto do painel é o do bloco no cabeçote.
+            .onChange(of: model.status.playhead) { _ in if model.status.playing == 0 { load() } }
     }
     /// EditorStore.importFont: TTF/OTF copiado para Documents/Media (pasta que o
     /// motor varre ao abrir), registrado no CoreText e no motor e aplicado à

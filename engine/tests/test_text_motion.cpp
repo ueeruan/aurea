@@ -1,4 +1,4 @@
-// 1.1.5 · Animações prontas do texto (Estúdio): catálogo, avaliação, troca de
+// 1.1.5 · Animações prontas do texto (Edição): catálogo, avaliação, troca de
 // letras na vaga, desfazer, copiar/colar e o arquivo.
 #include "TestFramework.hpp"
 

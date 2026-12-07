@@ -11,4 +11,6 @@
     <string name="curve_param_decay">Decaimento</string>
     <string name="curve_param_strength">Força</string>
     <string name="curve_drag_free_hint">Arraste a alça para ajustar a curva; toque no nome embaixo para mais opções</string>
+    <string name="curve_param_peak">Posição do pico</string>
+    <string name="curve_param_sharpness">Ponta</string>
 </resources>

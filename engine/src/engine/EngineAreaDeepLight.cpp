@@ -309,7 +309,7 @@ std::string Engine::area_deep_light(u64 sourceLayer, const std::string& requestJ
         compDuration = comp->duration();
         if (!scene) {
             const Layer* selected = comp->layer(sourceId);
-            if (!selected || selected->locked || !selected->visible || selected->trackHidden ||
+            if (!selected || selected->locked || !selected->visible ||
                 selected->adjustment || selected->guide ||
                 selected->offset.value < 0 || selected->duration().value <= 0 ||
                 (selected->kind != LayerKind::Image && selected->kind != LayerKind::Video))

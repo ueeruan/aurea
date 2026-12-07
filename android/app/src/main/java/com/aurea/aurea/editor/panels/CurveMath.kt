@@ -80,19 +80,30 @@ internal fun bounceLoopCountOf(a: Float): Int = 1 + roundHalfUp(a.coerceIn(0f, 1
 /** O A de [count] saltos (`bounce_loop_pack_count`). */
 internal fun bounceLoopPack(count: Int): Float = (count.coerceIn(1, BOUNCE_LOOP_MAX) - 1) / 15f
 
+/** `ease_count` (core/Math.hpp): quantidade contínua; perto de um inteiro vale o inteiro. */
+internal fun easeCount(v: Float, lo: Float, hi: Float): Float {
+    if (!(v > lo)) return lo
+    if (v >= hi) return hi
+    val r = kotlin.math.floor(v + .5f)
+    return if (abs(v - r) < .002f) r else v
+}
+
 /** A mesma conta do motor em f32 (desenho sem a biblioteca nativa, testes JVM). */
 internal fun bounceLoopCurve(t: Float, a: Float, height: Float, decay: Float): Float {
     if (!(t > 0f)) return 0f
     if (t >= 1f) return 1f
-    val n = bounceLoopCountOf(a)
+    val n = 1f + easeCount(a * 15f, 0f, 15f)
+    val arcs = kotlin.math.ceil(n).toInt()
     val h0 = height.coerceIn(0f, 1f)
     val ratio = 1f - 0.9f * decay.coerceIn(0f, 1f)
     val p = t * (n + 0.5f)
     if (p < 0.5f) return 4f * p * p
     val q = p - 0.5f
-    val k = min(q.toInt(), n - 1)
-    val u = (q - k).coerceIn(0f, 1f)
-    val h = h0 * ratio.toDouble().pow(k.toDouble()).toFloat()
+    val k = min(q.toInt(), arcs - 1)
+    // Com fração, o último arco é mais curto e sobe com o quadrado da duração.
+    val span = if (k == arcs - 1) n - (arcs - 1) else 1f
+    val u = ((q - k) / span).coerceIn(0f, 1f)
+    val h = h0 * span * span * ratio.toDouble().pow(k.toDouble()).toFloat()
     return 1f - 4f * h * u * (1f - u)
 }
 
@@ -504,4 +515,99 @@ internal fun freeEaseDragPoint(p0: FloatArray, index: Int, dx: Float, dy: Float,
     val h = max(1f, height)
     val span = if (hi - lo > 1e-3f) hi - lo else 1e-3f
     return freeEaseMovePoint(p0, index, p0[index * 6] + dx / w, p0[index * 6 + 1] - dy / h * span)
+}
+
+// -----------------------------------------------------------------------------
+// 1.1.5: a CÍCLICA com quatro alças (`cyclic_shape_ease`, core/Math.hpp)
+// -----------------------------------------------------------------------------
+
+internal const val CYCLIC_PACK_SCALE = 1002001f
+internal const val CYCLIC_PEAK_MIN = .02f
+internal const val CYCLIC_PEAK_MAX = .98f
+internal const val CYCLIC_PERIOD_MIN = 1f / 8.5f
+
+/** Índices das alças: pico (horizontal), duração do ciclo (horizontal), decaimento (vertical), ponta (horizontal). */
+internal const val CYCLIC_PEAK = 0
+internal const val CYCLIC_LENGTH = 1
+internal const val CYCLIC_DECAY = 2
+internal const val CYCLIC_SHARP = 3
+/** Altura da fileira da alça da ponta, acima da curva. */
+internal const val CYCLIC_SHARP_Y = 1.24f
+
+/** Decaimento e ponta (passos de 0,001) num campo só do keyframe. */
+internal fun cyclicPack(decay: Float, sharp: Float): Float =
+    (roundHalfUp(decay.coerceIn(0f, 1f) * 1000f) * 1001 + roundHalfUp(sharp.coerceIn(0f, 1f) * 1000f)) / CYCLIC_PACK_SCALE
+
+internal fun cyclicUnpack(packed: Float): Int = kotlin.math.round(packed.coerceIn(0f, 1f) * CYCLIC_PACK_SCALE).toInt().coerceIn(0, 1002000)
+
+internal fun cyclicShapeCurve(t: Float, a: Float, peak: Float, packed: Float): Float {
+    val top = peak.coerceIn(CYCLIC_PEAK_MIN, CYCLIC_PEAK_MAX)
+    val bits = cyclicUnpack(packed)
+    val p = t * (a.coerceIn(0f, 1f) * 8f + .5f)
+    val f = p - kotlin.math.floor(p)
+    val u = if (f < top) f / top else 1f - (f - top) / (1f - top)
+    val wave = .5f - .5f * kotlin.math.cos(Math.PI.toFloat() * u)
+    val base = bits / 1001 / 1000f * t
+    return base + (1f - base) * (wave + (u - wave) * (bits % 1001 / 1000f))
+}
+
+/** As quatro alças em (x, y) do gráfico. */
+internal fun cyclicKnobs(e: Ease): FloatArray = floatArrayOf(
+    min(1f, e.cyclicPeak * e.cyclicPeriod), 1f,
+    min(1f, e.cyclicPeriod), 0f,
+    1f, e.cyclicDecay,
+    PARAM_MIN + e.cyclicSharp * PARAM_SPAN, CYCLIC_SHARP_Y,
+)
+
+/**
+ * A alça no dedo: a mais perto. Entre as que quase empatam, a direção do arrasto
+ * decide (na vertical, o decaimento; na horizontal, as outras).
+ */
+internal fun pickCyclicKnob(distance: FloatArray, vertical: Boolean?, tie: Float): Int {
+    val best = distance.min()
+    val near = distance.indices.filter { distance[it] <= best + tie }
+    val fits = if (vertical == null) near else near.filter { (it == CYCLIC_DECAY) == vertical }
+    return fits.ifEmpty { near }.minBy { distance[it] }
+}
+
+/** Quantos ciclos inteiros antes do último pico, quando a curva pousa exata no fim; −1 = não pousa. */
+internal fun cyclicLanding(e: Ease): Int {
+    val n = 1f / e.cyclicPeriod - e.cyclicPeak
+    val whole = roundHalfUp(n)
+    return if (whole in 1..8 && abs(n - whole) < .004f) whole else -1
+}
+
+/** Pico novo; a curva que pousa no fim continua pousando. */
+internal fun Ease.cyclicWithPeak(peak: Float): Ease {
+    val n = cyclicLanding(this)
+    if (n < 0) return cyclicShape(peak = peak)
+    // Com 8 ciclos só cabe pico até o meio (a duração mínima é 1/8,5).
+    val p = peak.coerceIn(CYCLIC_PEAK_MIN, if (n == 8) .5f else CYCLIC_PEAK_MAX)
+    return cyclicShape(period = 1f / (n + p), peak = p)
+}
+
+/**
+ * Arrasto RELATIVO de uma alça: [dx] e [dy] em unidades do gráfico desde o começo.
+ * A duração do ciclo desliza livre e só encosta de leve onde a curva pousa exata
+ * no fim ([snap], nunca mais que 15 % do vão até o próximo pouso).
+ */
+internal fun dragCyclic(e: Ease, knob: Int, dx: Float, dy: Float, snap: Float): Ease = when (knob) {
+    CYCLIC_PEAK -> {
+        val x = e.cyclicPeak * e.cyclicPeriod + dx
+        val n = cyclicLanding(e)
+        e.cyclicWithPeak(if (n < 0) x / e.cyclicPeriod else n * x / max(.001f, 1f - x))
+    }
+    CYCLIC_LENGTH -> {
+        val start = e.cyclicPeriod
+        var period = (if (start > 1f) start * (1f + dx) else start + dx).coerceIn(CYCLIC_PERIOD_MIN, max(1f, start))
+        val n = roundHalfUp(1f / period - e.cyclicPeak)
+        if (n in 1..7) {
+            val land = 1f / (n + e.cyclicPeak)
+            val gap = land - 1f / (n + 1 + e.cyclicPeak)
+            if (abs(period - land) < min(snap, gap * .15f)) period = land
+        }
+        e.cyclicShape(period = period)
+    }
+    CYCLIC_DECAY -> e.cyclicShape(decay = e.cyclicDecay + dy)
+    else -> e.cyclicShape(sharp = e.cyclicSharp + dx / PARAM_SPAN)
 }

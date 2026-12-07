@@ -11,4 +11,6 @@
     <string name="curve_param_decay">Peluruhan</string>
     <string name="curve_param_strength">Kekuatan</string>
     <string name="curve_drag_free_hint">Seret pegangan untuk mengatur kurva; ketuk nama di bawah untuk opsi lainnya</string>
+    <string name="curve_param_peak">Posisi puncak</string>
+    <string name="curve_param_sharpness">Ketajaman</string>
 </resources>

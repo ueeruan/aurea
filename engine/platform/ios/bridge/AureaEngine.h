@@ -564,11 +564,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (void)rippleDeleteLayers:(NSArray<NSNumber*>*)layerIds;
 - (void)setEditMode:(BOOL)on;
 @property(nonatomic, readonly) BOOL timelineEditMode;
-/// Interface do projeto (0.2.5): 0 = Composição (padrão), 1 = Edição. Ligar a Edição liga o ímã.
+/// Interface do projeto (0.2.5): 0 = Composição (padrão), 2 = Edição. Só a tela muda.
 - (BOOL)setProjectUiMode:(uint32_t)mode NS_SWIFT_NAME(setProjectUiMode(_:));
 @property(nonatomic, readonly) uint32_t projectUiMode;
-/// O trecho de mídia mais fundo: a linha dele é a trilha principal da Edição (0 = nenhum).
-@property(nonatomic, readonly) long long mainTrackAnchor;
 /// "Para camada": linha própria acima da trilha principal; atFrame >= 0 leva ao quadro. Um passo de desfazer.
 - (BOOL)moveClipToOverlay:(long long)layerId atFrame:(int64_t)frame NS_SWIFT_NAME(moveClipToOverlay(_:atFrame:));
 /// "Para trilha principal": entra no fim dela, magnético. Um passo de desfazer.
@@ -1033,15 +1031,6 @@ NS_SWIFT_NAME(AureaEngine)
 - (int32_t)resetTerrain:(long long)layerId what:(uint32_t)what NS_SWIFT_NAME(resetTerrain(_:what:));
 /// Prévia de cima size×size em RGBA8 sRGB; nil = não é terreno.
 - (nullable NSData*)terrainPreview:(long long)layerId size:(uint32_t)size NS_SWIFT_NAME(terrainPreview(_:size:));
-/// Faixas da Edição (EngineTracks.inl). `op` é o número de TrackEditOp.
-- (BOOL)editTrackClip:(uint32_t)op layer:(long long)layer frame:(long long)frame track:(uint32_t)track NS_SWIFT_NAME(editTrackClip(_:layer:frame:track:));
-/// Formato em Engine::query_edit_timeline.
-- (NSArray<NSNumber*>*)editTimeline NS_SWIFT_NAME(editTimeline());
-- (BOOL)setEditTrackFlag:(uint32_t)track flag:(uint32_t)flag on:(BOOL)on NS_SWIFT_NAME(setEditTrackFlag(_:flag:on:));
-- (uint32_t)addEditTrack:(BOOL)audio NS_SWIFT_NAME(addEditTrack(audio:));
-- (BOOL)removeEditTrack:(uint32_t)track NS_SWIFT_NAME(removeEditTrack(_:));
-- (BOOL)setEditMark:(uint32_t)which frame:(long long)frame NS_SWIFT_NAME(setEditMark(_:frame:));
-- (BOOL)editMarkedRange:(BOOL)extract NS_SWIFT_NAME(editMarkedRange(extract:));
 - (long long)addReflectiveFloor;
 - (long long)freezeFrameForLayer:(long long)layerId frame:(int32_t)frame hold:(int32_t)holdFrames;
 /// Motivo legível da última importação que falhou ("" quando deu certo).
@@ -1193,7 +1182,7 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSArray<NSNumber*>*)cameraSculptOverlay:(long long)layerId first:(long long)first frames:(long long)frames samples:(NSArray<NSNumber*>*)samples orbitRange:(float)orbitRange intensity:(float)intensity showKeyedPath:(BOOL)showKeyedPath NS_SWIFT_NAME(cameraSculptOverlay(_:first:frames:samples:orbitRange:intensity:showKeyedPath:));
 // 0.4.6: repetir o vídeo além do fim da fonte (bit 9 do timeFlags).
 - (BOOL)setLayerMediaLoop:(long long)layerId on:(BOOL)on NS_SWIFT_NAME(setLayerMediaLoop(_:on:));
-// 0.4.6: texto dinâmico (Engine::set_text_dynamic) — {ligado, de, até, casas, separador, curva}.
+// 0.4.6: texto dinâmico (Engine::set_text_dynamic) — {ligado, de, até, casas, separador, curva, x1, y1, x2, y2}.
 - (NSArray<NSNumber*>*)textDynamic:(long long)layerId;
 - (BOOL)setTextDynamic:(long long)layerId values:(NSArray<NSNumber*>*)values;
 // 0.5.2: preenchimento com textura do texto (Engine::set_text_texture) — 17 valores; a consulta
@@ -1242,6 +1231,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSArray<NSNumber*>*)freeEaseInsert:(NSArray<NSNumber*>*)points x:(float)x NS_SWIFT_NAME(freeEaseInsert(_:x:));
 /// Tira o ponto `index` (as pontas ficam); [] = não pode.
 - (NSArray<NSNumber*>*)freeEaseRemove:(NSArray<NSNumber*>*)points index:(uint32_t)index NS_SWIFT_NAME(freeEaseRemove(_:index:));
+/// Quantos ciclos (vaivéns) a curva tem, e a mesma curva com outra quantidade (aceita fração).
+- (uint32_t)freeEaseCycles:(NSArray<NSNumber*>*)points NS_SWIFT_NAME(freeEaseCycles(_:));
+- (NSArray<NSNumber*>*)freeEaseWithCycles:(NSArray<NSNumber*>*)points cycles:(float)cycles NS_SWIFT_NAME(freeEaseWithCycles(_:cycles:));
 /// Velocidade e influência <-> alças da bézier: [x1, y1, x2, y2] ou
 /// [velocidade saída, influência saída, velocidade entrada, influência entrada]; [] = recusado.
 - (NSArray<NSNumber*>*)temporalEase:(BOOL)toHandles values:(NSArray<NSNumber*>*)values seconds:(float)seconds delta:(float)delta NS_SWIFT_NAME(temporalEase(_:values:seconds:delta:));

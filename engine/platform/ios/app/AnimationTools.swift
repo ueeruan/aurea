@@ -52,18 +52,57 @@ struct CurveEase: Equatable {
     var bounceLoopHeight: Float { isBounceLoop && marked ? min(1, max(0, y1)) : 1 }
     var bounceLoopDecay: Float { interpolation != 18 ? 0 : marked ? min(1, max(0, x2)) : curveBounceDecayDefault }
     /// O mesmo tipo (loop ou decrescente) com os parâmetros gravados (o decaimento só no decrescente).
-    func bounceLoop(count: Int? = nil, height: Float? = nil, decay: Float? = nil) -> CurveEase {
+    var bounceLoopHops: Float { isBounceLoop && marked ? 1 + curveEaseCount(x1 * 15, 0, 15) : Float(curveBounceLoopDefault) }
+    func bounceLoop(count: Float? = nil, height: Float? = nil, decay: Float? = nil) -> CurveEase {
         let decaying = interpolation == 18
-        return CurveEase(interpolation: decaying ? 18 : 17, x1: curveBounceLoopPack(count ?? bounceLoopCount),
+        return CurveEase(interpolation: decaying ? 18 : 17, x1: (min(Float(curveBounceLoopMax), max(1, count ?? bounceLoopHops)) - 1) / 15,
                          y1: min(1, max(0, height ?? bounceLoopHeight)),
                          x2: decaying ? min(1, max(0, decay ?? bounceLoopDecay)) : 0, y2: Self.paramMarker)
     }
     /// 0.4.6: Degraus (9), Repetir (11), Vai e volta (12), Onda (13), Aleatório (14)
     /// — `ease_cycle_curve` (core/Math.hpp; CurvePanel.kt `cycleCurve`).
     var isCycle: Bool { interpolation == 9 || (11...15).contains(interpolation) }
-    var cyclicCount: Int { interpolation == 15 && marked ? min(8, max(0, curveRoundHalfUp(x1 * 8))) : 3 }
+    /// 1.1.5: Cíclica com as quatro alças (y1 = pico > 0); sem elas, a senoide de sempre.
+    var cyclicShaped: Bool { interpolation == 15 && marked && y1 > 0 }
+    var cyclicPeriod: Float {
+        let c: Float = cyclicShaped ? min(1, max(0, x1)) * 8 : Float(cyclicCount)
+        return 1 / (c + 0.5)
+    }
+    var cyclicPeak: Float { cyclicShaped ? min(curveCyclicPeakMax, max(curveCyclicPeakMin, y1)) : 0.5 }
+    var cyclicDecay: Float { cyclicShaped ? Float(curveCyclicUnpack(x2) / 1001) / 1000 : 0 }
+    var cyclicSharp: Float { cyclicShaped ? Float(curveCyclicUnpack(x2) % 1001) / 1000 : 0 }
+    func cyclicShape(period: Float? = nil, peak: Float? = nil, decay: Float? = nil, sharp: Float? = nil) -> CurveEase {
+        let length: Float = min(2, max(curveCyclicPeriodMin, period ?? cyclicPeriod))
+        let a: Float = (1 / length - 0.5) / 8
+        let top: Float = min(curveCyclicPeakMax, max(curveCyclicPeakMin, peak ?? cyclicPeak))
+        return CurveEase(interpolation: 15, x1: min(1, max(0, a)), y1: top,
+                         x2: curveCyclicPack(decay ?? cyclicDecay, sharp ?? cyclicSharp), y2: Self.paramMarker)
+    }
+    /// Quantos ciclos inteiros antes do último pico, quando a curva pousa exata no fim; −1 = não pousa.
+    var cyclicLanding: Int {
+        let n: Float = 1 / cyclicPeriod - cyclicPeak
+        let whole = curveRoundHalfUp(n)
+        return (1...8).contains(whole) && abs(n - Float(whole)) < 0.004 ? whole : -1
+    }
+    /// Pico novo; a curva que pousa no fim continua pousando.
+    func cyclicWithPeak(_ peak: Float) -> CurveEase {
+        let n = cyclicLanding
+        if n < 0 { return cyclicShape(peak: peak) }
+        // Com 8 ciclos só cabe pico até o meio (a duração mínima é 1/8,5).
+        let p: Float = min(n == 8 ? 0.5 : curveCyclicPeakMax, max(curveCyclicPeakMin, peak))
+        return cyclicShape(period: 1 / (Float(n) + p), peak: p)
+    }
+    var cyclicCount: Int {
+        if cyclicShaped {
+            let n: Float = min(1, max(0, x1)) * 8 + 0.5 - cyclicPeak
+            return min(7, max(1, curveRoundHalfUp(n)))
+        }
+        return interpolation == 15 && marked ? min(8, max(0, curveRoundHalfUp(x1 * 8))) : 3
+    }
+    /// Com as alças mexidas, a quantidade muda só a duração do ciclo e a curva pousa no fim.
     func cyclic(_ count: Int? = nil) -> CurveEase {
-        CurveEase(interpolation: 15, x1: Float(min(8, max(0, count ?? cyclicCount))) / 8, y1: 0, x2: 0, y2: Self.paramMarker)
+        if cyclicShaped { return cyclicShape(period: 1 / (Float(min(7, max(1, count ?? cyclicCount))) + cyclicPeak)) }
+        return CurveEase(interpolation: 15, x1: Float(min(8, max(0, count ?? cyclicCount))) / 8, y1: 0, x2: 0, y2: Self.paramMarker)
     }
     var stepsCount: Int { interpolation == 9 && marked ? 2 + min(30, max(0, curveRoundHalfUp(x1 * 30))) : 4 }
     func steps(_ count: Int) -> CurveEase {
@@ -86,8 +125,10 @@ struct CurveEase: Equatable {
     }
     var waveCycles: Int { interpolation == 13 && marked ? 1 + min(15, max(0, curveRoundHalfUp(x1 * 15))) : 3 }
     var waveAmplitude: Float { interpolation == 13 && marked ? min(1, max(0, y1)) : 0.3 }
-    func wave(cycles: Int? = nil, amplitude: Float? = nil) -> CurveEase {
-        CurveEase(interpolation: 13, x1: Float(min(16, max(1, cycles ?? waveCycles)) - 1) / 15,
+    /// Ciclos com fração (o gráfico desliza; o slider anda de um em um).
+    var waveTurns: Float { interpolation == 13 && marked ? 1 + curveEaseCount(x1 * 15, 0, 15) : 3 }
+    func wave(cycles: Float? = nil, amplitude: Float? = nil) -> CurveEase {
+        CurveEase(interpolation: 13, x1: (min(16, max(1, cycles ?? waveTurns)) - 1) / 15,
                   y1: min(1, max(0, amplitude ?? waveAmplitude)), x2: 0, y2: CurveEase.paramMarker)
     }
     var randomSteps: Int { interpolation == 14 && marked ? 2 + min(30, max(0, curveRoundHalfUp(x1 * 30))) : 8 }
@@ -105,27 +146,32 @@ struct CurveEase: Equatable {
     }
     var elasticCycles: Int { interpolation == 8 && marked ? min(8, max(1, Int((x1 * 8).rounded()))) : CurveEase.elasticDefaultCycles }
     var elasticDamping: Float { interpolation == 8 && marked ? min(1, max(0, y1)) : CurveEase.elasticDefaultDamping }
-    func elastic(cycles: Int? = nil, damping: Float? = nil) -> CurveEase {
-        CurveEase(interpolation: 8, x1: Float(min(8, max(1, cycles ?? elasticCycles))) / 8, y1: min(1, max(0, damping ?? elasticDamping)),
+    var elasticTurns: Float { interpolation == 8 && marked ? curveEaseCount(x1 * 8, 1, 8) : Float(CurveEase.elasticDefaultCycles) }
+    func elastic(cycles: Float? = nil, damping: Float? = nil) -> CurveEase {
+        CurveEase(interpolation: 8, x1: min(8, max(1, cycles ?? elasticTurns)) / 8, y1: min(1, max(0, damping ?? elasticDamping)),
                   x2: interpolation == 8 && marked ? x2 : 1, y2: CurveEase.paramMarker)
     }
     var bounceCount: Int { y2 == -10 ? min(8,max(1,Int((x1*8).rounded()))) : 3 }
     var bounceStrength: Float { y2 == -10 ? min(0.9,max(0.1,y1)) : 0.5 }
-    func bounce(count: Int? = nil, strength: Float? = nil) -> CurveEase {
-        CurveEase(interpolation: 7, x1: Float(count ?? bounceCount)/8, y1: strength ?? bounceStrength, x2: y2 == -10 ? x2 : 1, y2: -10)
+    var bounceHops: Float { y2 == -10 ? curveEaseCount(x1 * 8, 1, 8) : 3 }
+    func bounce(count: Float? = nil, strength: Float? = nil) -> CurveEase {
+        CurveEase(interpolation: 7, x1: (count ?? bounceHops)/8, y1: strength ?? bounceStrength, x2: y2 == -10 ? x2 : 1, y2: -10)
     }
     private func ballistic(_ t: Float) -> Float {
         if t <= 0 { return 0 }; if t >= 1 { return 1 }
         let reverse = x2 < 0.5, time = x2 < 0.5 ? 1-t : t, r = bounceStrength
         var power = r, total: Float = 1
-        for _ in 0..<bounceCount { total += 2*power; power *= r }
+        let hops = Int(ceil(bounceHops))
+        let last: Float = bounceHops - Float(hops - 1)   // com fração, o último salto nasce aos poucos
+        for i in 0..<hops { total += 2*(i == hops-1 ? power*last : power); power *= r }
         let landing = 1/total
         var result = (time/landing)*(time/landing)
         if time >= landing {
             var start = landing; power = r
-            for i in 0..<bounceCount {
+            for i in 0..<hops {
+                if i == hops-1 { power *= last }
                 let span = 2*landing*power
-                if time <= start+span || i == bounceCount-1 {
+                if time <= start+span || i == hops-1 {
                     let u = min(1,max(0,(time-start)/span))
                     result = 1-4*power*power*u*(1-u); break
                 }
@@ -157,9 +203,9 @@ struct CurveEase: Equatable {
         case 12: let e = pingPong(pingPongTurns); return curveCycle(12, t, e.x1, e.y1, e.x2)
         case 13: let e = wave(); return curveCycle(13, t, e.x1, e.y1, e.x2)
         case 14: let e = random(); return curveCycle(14, t, e.x1, e.y1, e.x2)
-        case 15: let e = cyclic(); return curveCycle(15, t, e.x1, e.y1, e.x2)
+        case 15: let e = cyclicShaped ? self : cyclic(); return curveCycle(15, t, e.x1, e.y1, e.x2)
         case 10: return marked ? curveOvershoot(t, amount: x1, reverse: x2 < 0.5) : curveOvershoot(t, amount: CurveEase.overshootDefaultAmount, reverse: false)
-        case 17, 18: return curveBounceLoop(t, curveBounceLoopPack(bounceLoopCount), height: bounceLoopHeight, decay: bounceLoopDecay)
+        case 17, 18: return curveBounceLoop(t, (bounceLoopHops - 1) / 15, height: bounceLoopHeight, decay: bounceLoopDecay)
         default:
             // `keyframe_ease` (Curve.hpp): a força repete a MESMA bézier sobre o resultado.
             var u = bezierOnce(t)
@@ -191,7 +237,11 @@ struct CurveEase: Equatable {
             return Float(bezier(y1, y2, parameter))
     }
     func same(_ other: CurveEase) -> Bool {
-        interpolation == other.interpolation && ((!isBezier && !isParametric) || (power == other.power &&
+        if interpolation == 15 && other.interpolation == 15 {
+            return abs(cyclicPeriod - other.cyclicPeriod) < 0.002 && abs(cyclicPeak - other.cyclicPeak) < 0.01
+                && abs(cyclicDecay - other.cyclicDecay) < 0.01 && abs(cyclicSharp - other.cyclicSharp) < 0.01
+        }
+        return interpolation == other.interpolation && ((!isBezier && !isParametric) || (power == other.power &&
             abs(x1 - other.x1) < 0.01 && abs(y1 - other.y1) < 0.01 && abs(x2 - other.x2) < 0.01 && abs(y2 - other.y2) < 0.01))
     }
     var inverted: CurveEase? {
@@ -391,16 +441,16 @@ func curveOvershoot(_ t: Float, amount: Float, reverse: Bool) -> Float {
 extension CurveEase {
     var paramA: Float {
         switch interpolation {
-        case 7: return Float(bounceCount - 1) / 7
-        case 8: return Float(elasticCycles - 1) / 7
+        case 7: return (bounceHops - 1) / 7
+        case 8: return (elasticTurns - 1) / 7
         case 10: return overshootAmount
         case 9: return Float(stepsCount - 2) / 30
         case 11: return Float(repeatCount - 1) / 15
         case 12: return Float((pingPongTurns - 1) / 2) / 8
         case 15: return Float(cyclicCount) / 8
-        case 13: return Float(waveCycles - 1) / 15
+        case 13: return (waveTurns - 1) / 15
         case 14: return Float(randomSteps - 2) / 30
-        case 17, 18: return Float(bounceLoopCount - 1) / 15
+        case 17, 18: return (bounceLoopHops - 1) / 15
         default: return 0
         }
     }
@@ -417,16 +467,16 @@ extension CurveEase {
     func withParams(_ a: Float, _ b: Float?) -> CurveEase {
         let x = min(1, max(0, a)), y = min(1, max(0, b ?? 0))
         switch interpolation {
-        case 7: return bounce(count: 1 + Int((x * 7).rounded()), strength: 0.1 + y * 0.8)
-        case 8: return elastic(cycles: 1 + Int((x * 7).rounded()), damping: y)
+        case 7: return bounce(count: 1 + x * 7, strength: 0.1 + y * 0.8)
+        case 8: return elastic(cycles: 1 + x * 7, damping: y)
         case 10: return overshoot(amount: x)
         case 9: return steps(2 + Int((x * 30).rounded()))
         case 11: return repeating(1 + Int((x * 15).rounded()))
         case 12: return pingPong(2 * Int((x * 8).rounded()) + 1)
         case 15: return cyclic(curveRoundHalfUp(x * 8))
-        case 13: return wave(cycles: 1 + Int((x * 15).rounded()), amplitude: y)
+        case 13: return wave(cycles: 1 + x * 15, amplitude: y)
         case 14: return random(steps: 2 + Int((x * 30).rounded()), smooth: y)
-        case 17, 18: return bounceLoop(count: 1 + curveRoundHalfUp(x * 15), height: y)
+        case 17, 18: return bounceLoop(count: 1 + x * 15, height: y)
         default: return self
         }
     }
@@ -434,6 +484,78 @@ extension CurveEase {
 /// Onde mora a alça de parâmetros no gráfico: 15 %..85 % da largura/altura.
 let curveParamMin: Float = 0.15
 let curveParamSpan: Float = 0.7
+
+// 1.1.5: a CÍCLICA com quatro alças (`cyclic_shape_ease`, core/Math.hpp; par do CurveMath.kt).
+let curveCyclicPackScale: Float = 1002001
+let curveCyclicPeakMin: Float = 0.02
+let curveCyclicPeakMax: Float = 0.98
+let curveCyclicPeriodMin: Float = 1 / 8.5
+/// Altura da fileira da alça da ponta, acima da curva.
+let curveCyclicSharpY: Float = 1.24
+/// Pico (horizontal), duração do ciclo (horizontal), decaimento (vertical) e ponta (horizontal).
+enum CyclicKnob: Int, CaseIterable { case peak, length, decay, sharp }
+
+/// Decaimento e ponta (passos de 0,001) num campo só do keyframe.
+func curveCyclicPack(_ decay: Float, _ sharp: Float) -> Float {
+    let d = curveRoundHalfUp(min(1, max(0, decay)) * 1000), s = curveRoundHalfUp(min(1, max(0, sharp)) * 1000)
+    return Float(d * 1001 + s) / curveCyclicPackScale
+}
+func curveCyclicUnpack(_ packed: Float) -> Int {
+    min(1_002_000, max(0, Int((min(1, max(0, packed)) * curveCyclicPackScale).rounded())))
+}
+func curveCyclicShape(_ t: Float, _ a: Float, _ peak: Float, _ packed: Float) -> Float {
+    let top: Float = min(curveCyclicPeakMax, max(curveCyclicPeakMin, peak))
+    let bits = curveCyclicUnpack(packed)
+    let p: Float = t * (min(1, max(0, a)) * 8 + 0.5)
+    let f: Float = p - floor(p)
+    let u: Float = f < top ? f / top : 1 - (f - top) / (1 - top)
+    let wave: Float = 0.5 - 0.5 * cos(Float.pi * u)
+    let base: Float = Float(bits / 1001) / 1000 * t
+    let sharp: Float = Float(bits % 1001) / 1000
+    return base + (1 - base) * (wave + (u - wave) * sharp)
+}
+/// Onde cada alça mora no gráfico (x, y).
+func curveCyclicKnob(_ e: CurveEase, _ knob: CyclicKnob) -> (Float, Float) {
+    switch knob {
+    case .peak: return (min(1, e.cyclicPeak * e.cyclicPeriod), 1)
+    case .length: return (min(1, e.cyclicPeriod), 0)
+    case .decay: return (1, e.cyclicDecay)
+    case .sharp: return (curveParamMin + e.cyclicSharp * curveParamSpan, curveCyclicSharpY)
+    }
+}
+/// A alça no dedo: a mais perto; entre as que quase empatam, a direção do arrasto
+/// decide (na vertical, o decaimento; na horizontal, as outras).
+func curvePickCyclicKnob(_ distance: [CGFloat], vertical: Bool?, tie: CGFloat = 16) -> CyclicKnob {
+    let best: CGFloat = distance.min() ?? 0
+    let near = CyclicKnob.allCases.filter { distance[$0.rawValue] <= best + tie }
+    var fits = near
+    if let vertical { fits = near.filter { ($0 == .decay) == vertical } }
+    if fits.isEmpty { fits = near }
+    return fits.min { distance[$0.rawValue] < distance[$1.rawValue] } ?? .length
+}
+/// Arrasto RELATIVO de uma alça, em unidades do gráfico desde o começo. A duração do
+/// ciclo desliza livre e só encosta de leve onde a curva pousa exata no fim.
+func curveDragCyclic(_ e: CurveEase, _ knob: CyclicKnob, dx: Float, dy: Float, snap: Float) -> CurveEase {
+    switch knob {
+    case .peak:
+        let x: Float = e.cyclicPeak * e.cyclicPeriod + dx
+        let n = e.cyclicLanding
+        return e.cyclicWithPeak(n < 0 ? x / e.cyclicPeriod : Float(n) * x / max(0.001, 1 - x))
+    case .length:
+        let start: Float = e.cyclicPeriod
+        let wanted: Float = start > 1 ? start * (1 + dx) : start + dx
+        var period: Float = min(max(1, start), max(curveCyclicPeriodMin, wanted))
+        let n = curveRoundHalfUp(1 / period - e.cyclicPeak)
+        if (1...7).contains(n) {
+            let land: Float = 1 / (Float(n) + e.cyclicPeak)
+            let gap: Float = land - 1 / (Float(n + 1) + e.cyclicPeak)
+            if abs(period - land) < min(snap, gap * 0.15) { period = land }
+        }
+        return e.cyclicShape(period: period)
+    case .decay: return e.cyclicShape(decay: e.cyclicDecay + dy)
+    case .sharp: return e.cyclicShape(sharp: e.cyclicSharp + dx / curveParamSpan)
+    }
+}
 
 /// O `std::round` do motor (meio para longe do zero) nos valores ≥ 0.
 func curveRoundHalfUp(_ x: Float) -> Int { Int(floor(x + 0.5)) }
@@ -447,18 +569,28 @@ let curveBounceLoopDefault = 6
 let curveBounceDecayDefault: Float = 0.35
 func curveBounceLoopCount(_ a: Float) -> Int { 1 + min(15, max(0, curveRoundHalfUp(min(1, max(0, a)) * 15))) }
 func curveBounceLoopPack(_ count: Int) -> Float { Float(min(curveBounceLoopMax, max(1, count)) - 1) / 15 }
+/// `ease_count` (core/Math.hpp): quantidade contínua; perto de um inteiro vale o inteiro.
+func curveEaseCount(_ v: Float, _ lo: Float, _ hi: Float) -> Float {
+    if !(v > lo) { return lo }
+    if v >= hi { return hi }
+    let r = floor(v + 0.5)
+    return abs(v - r) < 0.002 ? r : v
+}
 func curveBounceLoop(_ t: Float, _ a: Float, height: Float, decay: Float) -> Float {
     if !(t > 0) { return 0 }
     if t >= 1 { return 1 }
-    let n = curveBounceLoopCount(a)
+    let n: Float = 1 + curveEaseCount(a * 15, 0, 15)
+    let arcs = Int(ceil(n))
     let h0 = min(1, max(0, height))
     let ratio = 1 - 0.9 * min(1, max(0, decay))
-    let p = t * (Float(n) + 0.5)
+    let p = t * (n + 0.5)
     if p < 0.5 { return 4 * p * p }
     let q = p - 0.5
-    let k = min(Int(q), n - 1)
-    let u = min(1, max(0, q - Float(k)))
-    let h = h0 * powf(ratio, Float(k))
+    let k = min(Int(q), arcs - 1)
+    // Com fração, o último arco é mais curto e sobe com o quadrado da duração.
+    let span: Float = k == arcs - 1 ? n - Float(arcs - 1) : 1
+    let u: Float = min(1, max(0, (q - Float(k)) / span))
+    let h: Float = h0 * span * span * powf(ratio, Float(k))
     return 1 - 4 * h * u * (1 - u)
 }
 let curveDefaultBounceLoop = CurveEase(interpolation: 17, x1: curveBounceLoopPack(curveBounceLoopDefault), y1: 1, x2: 0, y2: CurveEase.paramMarker)
@@ -561,9 +693,12 @@ func curveCycle(_ kind: Int, _ t: Float, _ a: Float, _ b: Float, _ c: Float) -> 
         let p = t * Float(h); let k = Int(floor(p)); let f = p - Float(k)
         return k % 2 == 0 ? f : 1 - f
     case 13:
-        let n = Float(1 + min(15, max(0, curveRoundHalfUp(a * 15))))
-        return t + 0.5 * min(1, max(0, b)) * sin(2 * Float.pi * n * t)
+        let n: Float = 1 + curveEaseCount(a * 15, 0, 15)
+        let turn: Float = 2 * Float.pi * n
+        let rest: Float = n == floor(n) ? 0 : t * sin(turn)
+        return t + 0.5 * min(1, max(0, b)) * (sin(turn * t) - rest)
     case 15:
+        if b > 0 { return curveCyclicShape(t, a, b, c) }
         let cycles = min(8, max(0, curveRoundHalfUp(a * 8)))
         return 0.5 - 0.5 * cos(Float.pi * Float(2 * cycles + 1) * t)
     case 14:
@@ -580,14 +715,15 @@ func curveCycle(_ kind: Int, _ t: Float, _ a: Float, _ b: Float, _ c: Float) -> 
     }
 }
 
-/// `elastic_ease` (core/Math.hpp; CurvePanel.kt `elasticCurve`): ciclos inteiros 1..8, k = 2 + 16·B.
+/// `elastic_ease` (core/Math.hpp; CurvePanel.kt `elasticCurve`): ciclos 1..8 com fração, k = 2 + 16·B.
 func curveElastic(_ t: Float, cycles: Float, damping: Float, reverse: Bool) -> Float {
     if t <= 0 { return 0 }; if t >= 1 { return 1 }
-    let n = Float(min(8, max(1, Int((cycles * 8).rounded()))))
+    let n: Float = curveEaseCount(cycles * 8, 1, 8)
+    let end: Float = n == floor(n) ? 1 : cos(2 * Float.pi * n)
     let k: Float = 2 + 16 * min(1, max(0, damping))
     let time: Float = reverse ? 1 - t : t
     let wave: Float = exp(-k * time) * cos(2 * Float.pi * n * time)
-    let v: Float = (1 - wave) / (1 - exp(-k))
+    let v: Float = (1 - wave) / (1 - exp(-k) * end)
     return reverse ? 1 - v : v
 }
 
@@ -817,7 +953,7 @@ private let curveHandleSnap: CGFloat = 10
 /// MESMA forma (`free_ease_from_curve`), pega o ponto mais perto do dedo (ou põe
 /// um em cima da curva ali) e ele segue o dedo sem encaixe; ao soltar fica onde
 /// a pessoa deixou (o trecho vira Livre).
-private struct NativeCurveGraph: View {
+struct NativeCurveGraph: View {
     let ease: CurveEase
     /// A curva amostrada pelo MOTOR (`sample_keyframe_ease`); nil = a mesma conta em Swift.
     let samples: [Float]?
@@ -842,7 +978,17 @@ private struct NativeCurveGraph: View {
     @State private var freeDrag: FreeGrab?
     /// 1.1.5 (dono: "era pra ser do jeito como estava"): a alça de parâmetros de
     /// volta — arrastar no gráfico ajusta quantidade/força como antes.
-    @State private var paramDrag: (a0: Float, b0: Float?, ease0: CurveEase, began: Bool)?
+    @State private var paramDrag: (a0: Float, b0: Float?, ease0: CurveEase, began: Bool, a: Float, b: Float?)?
+    /// As quatro alças da Cíclica.
+    @State private var cyclicDrag: CyclicDrag?
+    private struct CyclicDrag {
+        var ease: CurveEase
+        var sent: CurveEase
+        var distance: [CGFloat]
+        var knob: CyclicKnob
+        var from = CGSize.zero
+        var began = false
+    }
     @GestureState private var touching = false
     private struct HandleDrag {
         var first: Bool
@@ -864,7 +1010,11 @@ private struct NativeCurveGraph: View {
         var draftSamples: [Float]?
     }
     private var low: Float { drag?.low ?? freeDrag?.low ?? curveEaseRange(ease, samples: samples).0 }
-    private var high: Float { drag?.high ?? freeDrag?.high ?? curveEaseRange(ease, samples: samples).1 }
+    private var high: Float {
+        if let held = drag?.high ?? freeDrag?.high { return held }
+        // Na Cíclica a alça da ponta (suave ou reta) mora acima da curva.
+        return curveEaseRange(ease, samples: samples).1 + (ease.interpolation == 15 ? 0.25 : 0)
+    }
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -973,9 +1123,21 @@ private struct NativeCurveGraph: View {
             shadowed.addFilter(.shadow(color: AureaColors.fxThumbShadow, radius: 2, x: 0, y: 1))
             shadowed.fill(Path(ellipseIn: CGRect(x: c.x - 7, y: c.y - 7, width: 14, height: 14)), with: .color(.white))
         }
-        if free == nil && !ease.hasHandles && ease.isParametric {
-            let c = CGPoint(x: curveInset + CGFloat(curveParamMin + ease.paramA * curveParamSpan) * w,
-                            y: curveInset + (1 - CGFloat(curveParamMin + (ease.paramB ?? 0.5) * curveParamSpan)) * h)
+        if free == nil && ease.interpolation == 15 {
+            let at: [CGPoint] = CyclicKnob.allCases.map { let k = curveCyclicKnob(ease, $0); return point(k.0, k.1) }
+            line(start, at[CyclicKnob.decay.rawValue], curveGreen.opacity(0.6), 1.5)
+            line(at[CyclicKnob.peak.rawValue], at[CyclicKnob.sharp.rawValue], curveGreen.opacity(0.6), 1.5)
+            for k in CyclicKnob.allCases {
+                let c = at[k.rawValue]
+                knob(c, held: cyclicDrag?.knob == k)
+                let dx: CGFloat = k == .decay ? 0 : 3.5, dy: CGFloat = k == .decay ? 3.5 : 0
+                line(CGPoint(x: c.x - dx, y: c.y - dy), CGPoint(x: c.x + dx, y: c.y + dy), curveGreen, 1.5)
+            }
+        } else if free == nil && !ease.hasHandles && ease.isParametric {
+            let a: Float = paramDrag?.a ?? ease.paramA
+            let b: Float = (paramDrag != nil ? paramDrag?.b : ease.paramB) ?? 0.5
+            let c = CGPoint(x: curveInset + CGFloat(curveParamMin + a * curveParamSpan) * w,
+                            y: curveInset + (1 - CGFloat(curveParamMin + b * curveParamSpan)) * h)
             knob(c, held: paramDrag != nil)
             line(CGPoint(x: c.x - 3.5, y: c.y), CGPoint(x: c.x + 3.5, y: c.y), curveGreen, 1.5)
             if ease.paramB != nil { line(CGPoint(x: c.x, y: c.y - 3.5), CGPoint(x: c.x, y: c.y + 3.5), curveGreen, 1.5) }
@@ -992,20 +1154,52 @@ private struct NativeCurveGraph: View {
     }
     private func move(_ value: DragGesture.Value, size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
+        if cyclicDrag != nil || (ease.interpolation == 15 && paramDrag == nil && freeDrag == nil && drag == nil) {
+            if cyclicDrag == nil {
+                let distance: [CGFloat] = CyclicKnob.allCases.map { k in
+                    let at = curveCyclicKnob(ease, k)
+                    let p = plot(at.0, at.1, size, low, high)
+                    return hypot(value.startLocation.x - p.x, value.startLocation.y - p.y)
+                }
+                cyclicDrag = CyclicDrag(ease: ease, sent: ease, distance: distance, knob: curvePickCyclicKnob(distance, vertical: nil))
+            }
+            guard var c = cyclicDrag else { return }
+            let t = value.translation
+            if !c.began {
+                guard hypot(t.width, t.height) >= 6 else { return }
+                c.began = true
+                c.from = t   // sem o salto da folga do toque
+                c.knob = curvePickCyclicKnob(c.distance, vertical: abs(t.height) > abs(t.width))
+                onBegin()
+            }
+            let w = Float(max(1, size.width - 2 * curveInset)), h = Float(max(1, size.height - 2 * curveInset))
+            let dx: Float = Float(t.width - c.from.width) / w
+            let dy: Float = -Float(t.height - c.from.height) / h * (high - low)
+            let next = curveDragCyclic(c.ease, c.knob, dx: dx, dy: dy, snap: 4 / w)
+            let changed = next != c.sent
+            c.sent = next
+            cyclicDrag = c
+            if changed { onChange(next) }
+            return
+        }
         // Curva com parâmetros (Quique, Elástico, loops...): a alça ajusta os
         // parâmetros como antes (horizontal A, vertical B).
         if paramDrag != nil || (freeDrag == nil && !ease.hasHandles && ease.isParametric) {
-            if paramDrag == nil { paramDrag = (ease.paramA, ease.paramB, ease, false) }
+            if paramDrag == nil { paramDrag = (ease.paramA, ease.paramB, ease, false, ease.paramA, ease.paramB) }
             guard var p = paramDrag else { return }
             if !p.began {
                 guard hypot(value.translation.width, value.translation.height) >= 3 else { return }
                 p.began = true; onBegin()
             }
             let w = Float(max(1, size.width - 2 * curveInset)), h = Float(max(1, size.height - 2 * curveInset))
-            let next = p.ease0.withParams(p.a0 + Float(value.translation.width) / (w * curveParamSpan),
-                                          p.b0.map { $0 - Float(value.translation.height) / (h * curveParamSpan) })
+            // A alça anda com o dedo, mesmo nas curvas de quantidade inteira.
+            let dx: Float = Float(value.translation.width) / (w * curveParamSpan)
+            let dy: Float = Float(value.translation.height) / (h * curveParamSpan)
+            p.a = min(1, max(0, p.a0 + dx))
+            p.b = p.b0.map { min(1, max(0, $0 - dy)) }
             paramDrag = p
-            if !next.same(ease) { onChange(next) }
+            let next = p.ease0.withParams(p.a, p.b)
+            if next.interpolation != ease.interpolation || next.x1 != ease.x1 || next.y1 != ease.y1 || next.y2 != ease.y2 { onChange(next) }
             return
         }
         // Curva sem alças: o arrasto vira curva LIVRE (o gesto continua aqui mesmo
@@ -1067,6 +1261,11 @@ private struct NativeCurveGraph: View {
         drag = current; onChange(current.ease)
     }
     private func finish() {
+        if let c = cyclicDrag {
+            cyclicDrag = nil
+            if c.began { onEnd() }
+            return
+        }
         if let p = paramDrag {
             paramDrag = nil
             if p.began { onEnd() }
@@ -1418,7 +1617,7 @@ private struct CurvePick: ViewModifier {
     }
 }
 
-/// 1.1.5: o Estúdio desenha o gráfico por cima da prévia (`preview`), pula a barra de
+/// 1.1.5: a Edição desenha o gráfico por cima da prévia (`preview`), pula a barra de
 /// reprodução e a faixa da camada (`gap`) e põe as ferramentas embaixo.
 struct StudioCurveFrame {
     let preview: CGFloat
@@ -1561,7 +1760,7 @@ struct NativeCurvePanel: View {
                 }
             }
         }.clipped()
-        // No Estúdio o vão da barra de reprodução fica livre para o toque.
+        // Na Edição o vão da barra de reprodução fica livre para o toque.
         .modifier(CurvePanelBackground(filled: studio == nil))
         .accessibilityElement(children: .contain).accessibilityIdentifier("curve.panel")
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -1592,6 +1791,16 @@ struct NativeCurvePanel: View {
     private func graphArea(_ segment: Segment) -> some View {
         ZStack(alignment: .bottom) {
             if graphMode == 0, let points = freePoints, !freeDragHold {
+              VStack(spacing: 0) {
+                NativeFreeCycleRail(points: points,
+                    cycles: { pts in Int(model.engine.freeEaseCycles(pts.map { NSNumber(value: $0) })) },
+                    withCycles: { pts, target in
+                        let next = model.engine.freeEaseWithCycles(pts.map { NSNumber(value: $0) }, cycles: target).map(\.floatValue)
+                        return next.count >= 12 ? next : nil
+                    },
+                    onBegin: { model.beginGesture("ciclos da curva") },
+                    onChange: { applyFree($0, to: segment.start); model.refreshModel(force: true) },
+                    onEnd: { model.endGesture() })
                 NativeFreeCurveGraph(points: points, samples: samples, progress: progress(segment),
                     description: AureaText.t("curve_free_hint"),
                     sampler: { freeSamples($0) },
@@ -1608,6 +1817,7 @@ struct NativeCurvePanel: View {
                         return next.count >= 12 ? next : nil
                     })
                     .id("\(layer):\(segment.id):free")
+              }
             } else if graphMode == 0 {
                 NativeCurveGraph(ease: ease, samples: samples, progress: progress(segment), overshoot: overshoot,
                     onBegin: { model.beginGesture("curva") },
@@ -1630,7 +1840,7 @@ struct NativeCurvePanel: View {
         }
     }
 
-    // MARK: Estúdio (gráfico sobre a prévia, ferramentas embaixo)
+    // MARK: Edição (gráfico sobre a prévia, ferramentas embaixo)
 
     private var studioTop: CGFloat { studio.map { $0.preview + $0.gap } ?? 0 }
 
@@ -2261,6 +2471,11 @@ struct NativeCurvePanel: View {
                 case 7: bounceControls(segment)
                 case 8: elasticControls(segment)
                 case 10: overshootControls(segment)
+                case 15:
+                    cycleControls(segment)
+                    cyclicSlider("curve_param_peak", ease.cyclicPeak, "curve.cyclic.peak") { apply(ease.cyclicWithPeak($0), to: segment.start) }
+                    cyclicSlider("curve_param_decay", ease.cyclicDecay, "curve.cyclic.decay") { apply(ease.cyclicShape(decay: $0), to: segment.start) }
+                    cyclicSlider("curve_param_sharpness", ease.cyclicSharp, "curve.cyclic.sharp") { apply(ease.cyclicShape(sharp: $0), to: segment.start) }
                 default: cycleControls(segment)
                 }
                 HStack {
@@ -2280,7 +2495,7 @@ struct NativeCurvePanel: View {
     private func bounceLoopControls(_ segment: Segment) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             cycleCount("curve_param_bounces", ease.bounceLoopCount, 1...curveBounceLoopMax, "curve.bounceLoop.count", "bounce loop") {
-                apply(ease.bounceLoop(count: $0), to: segment.start)
+                apply(ease.bounceLoop(count: Float($0)), to: segment.start)
             }
             percentSlider("curve_param_height", value: ease.bounceLoopHeight, id: "curve.bounceLoop.height", gesture: "bounce loop") {
                 apply(ease.bounceLoop(height: $0), to: segment.start)
@@ -2306,7 +2521,7 @@ struct NativeCurvePanel: View {
     private func bounceControls(_ segment: Segment) -> some View {
         HStack(spacing: 8) {
             Button("×\(ease.bounceCount)") {
-                set(ease.bounce(count: ease.bounceCount % 8 + 1), to: segment.start)
+                set(ease.bounce(count: Float(ease.bounceCount % 8 + 1)), to: segment.start)
             }.accessibilityLabel(AureaText.t("curve_param_bounces", ease.bounceCount)).accessibilityIdentifier("curve.bounce.count")
             Text(AureaText.t("curve_param_strength")).font(.aurea(size: PanelMetrics.note)).lineLimit(1)
             Slider(value: Binding(get: { ease.bounceStrength }, set: { apply(ease.bounce(strength: $0), to: segment.start) }),
@@ -2328,7 +2543,7 @@ struct NativeCurvePanel: View {
         HStack(spacing: 6) {
             Slider(value: Binding(get: { Float(ease.elasticCycles) }, set: { value in
                     let cycles = min(8, max(1, Int(value.rounded())))
-                    if cycles != ease.elasticCycles { apply(ease.elastic(cycles: cycles), to: segment.start) }
+                    if cycles != ease.elasticCycles { apply(ease.elastic(cycles: Float(cycles)), to: segment.start) }
                 }), in: 1...8, step: 1, onEditingChanged: { if $0 { model.beginGesture("elastic") } else { model.endGesture() } })
                 .accessibilityLabel(AureaText.t("curve_param_oscillations"))
                 .accessibilityValue(AureaText.t("curve_param_oscillations_value", ease.elasticCycles))
@@ -2349,9 +2564,9 @@ struct NativeCurvePanel: View {
             case 12:
                 cycleCount("curve_param_turns", ease.pingPongTurns, 1...17, "curve.pingpong.turns", "pingpong", by: 2) { apply(ease.pingPong($0), to: segment.start) }
             case 15:
-                cycleCount("curve_param_cycles", ease.cyclicCount, 0...8, "curve.cyclic.count", "cyclic") { apply(ease.cyclic($0), to: segment.start) }
+                cycleCount("curve_param_cycles", ease.cyclicCount, ease.cyclicShaped ? 1...7 : 0...8, "curve.cyclic.count", "cyclic") { apply(ease.cyclic($0), to: segment.start) }
             case 13:
-                cycleCount("curve_param_cycles", ease.waveCycles, 1...16, "curve.wave.cycles", "wave") { apply(ease.wave(cycles: $0), to: segment.start) }
+                cycleCount("curve_param_cycles", ease.waveCycles, 1...16, "curve.wave.cycles", "wave") { apply(ease.wave(cycles: Float($0)), to: segment.start) }
                 Slider(value: Binding(get: { ease.waveAmplitude }, set: { apply(ease.wave(amplitude: $0), to: segment.start) }),
                     in: 0...1, onEditingChanged: { if $0 { model.beginGesture("wave") } else { model.endGesture() } })
                     .accessibilityLabel(AureaText.t("curve_param_amplitude")).accessibilityIdentifier("curve.wave.amplitude")
@@ -2364,6 +2579,14 @@ struct NativeCurvePanel: View {
                     apply(ease.random(seed: Float((Int(ease.randomSeed * 65535) + 7919) % 65536) / 65535), to: segment.start)
                 }.font(.aurea(size: PanelMetrics.note)).accessibilityIdentifier("curve.random.seed")
             }
+        }.font(.aurea(size: PanelMetrics.label)).tint(curveGreen).padding(.horizontal, 6).frame(height: 48)
+    }
+    private func cyclicSlider(_ key: String, _ value: Float, _ id: String, _ set: @escaping (Float) -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(AureaText.t(key)).lineLimit(1)
+            Slider(value: Binding(get: { value }, set: { set($0) }), in: 0...1,
+                   onEditingChanged: { if $0 { model.beginGesture("cyclic") } else { model.endGesture() } })
+                .accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(id)
         }.font(.aurea(size: PanelMetrics.label)).tint(curveGreen).padding(.horizontal, 6).frame(height: 48)
     }
     /// Um inteiro da curva: rótulo com o valor e slider em passos (`by` 2 = só ímpares).
@@ -2433,6 +2656,91 @@ struct NativeCurvePanel: View {
             }
             try data.write(to: url, options: .atomic)
         } catch { model.toast = error.localizedDescription }
+    }
+}
+
+/// 1.1.5: a QUANTIDADE de ciclos na curva editável (par do `FreeCycleRail` do CurvePanel.kt).
+/// Fica numa faixa própria acima do gráfico, para nunca disputar o toque com os pontos.
+/// Arrastar parte da curva do começo do gesto: o que a pessoa mexeu nos outros ciclos
+/// continua. Um arrasto = um desfazer.
+private struct NativeFreeCycleRail: View {
+    static let most: Float = 16
+    let points: [Float]
+    let cycles: ([Float]) -> Int
+    let withCycles: ([Float], Float) -> [Float]?
+    let onBegin: () -> Void
+    let onChange: ([Float]) -> Void
+    let onEnd: () -> Void
+    @State private var drag: RailDrag?
+    @GestureState private var touching = false
+    private struct RailDrag {
+        var source: [Float]
+        var start: Float
+        var target: Float
+        var from: CGFloat = 0
+        var began = false
+    }
+    var body: some View {
+        let count = cycles(points)
+        let label = AureaText.t("curve_param_cycles", count)
+        return HStack(spacing: 0) {
+            Text(label).font(.aurea(size: 12, weight: .medium)).foregroundColor(AureaColors.muted).lineLimit(1)
+            GeometryReader { geometry in
+                Canvas { context, size in draw(context, size, count) }
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .updating($touching) { _, active, _ in active = true }
+                        .onChanged { value in move(value.translation.width, width: geometry.size.width, count: count) }
+                        .onEnded { _ in finish() })
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, 4).frame(height: 32)
+        .onChange(of: touching) { active in if !active { finish() } }
+        .onDisappear { finish() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("curve.free.cycles")
+        .accessibilityAdjustableAction { direction in
+            let next: Int = direction == .increment ? count + 1 : count - 1
+            guard next >= 0, next <= Int(Self.most), let curve = withCycles(points, Float(next)) else { return }
+            onBegin(); onChange(curve); onEnd()
+        }
+    }
+    private func draw(_ context: GraphicsContext, _ size: CGSize, _ count: Int) {
+        let y: CGFloat = size.height / 2
+        let span: CGFloat = max(1, size.width - 2 * curveInset)
+        let shown: Float = min(Self.most, max(0, drag?.target ?? Float(count)))
+        let x: CGFloat = curveInset + CGFloat(shown / Self.most) * span
+        func line(_ a: CGFloat, _ b: CGFloat, _ color: Color, _ width: CGFloat) {
+            var path = Path(); path.move(to: CGPoint(x: a, y: y)); path.addLine(to: CGPoint(x: b, y: y))
+            context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round))
+        }
+        line(curveInset, size.width - curveInset, AureaColors.muted.opacity(0.35), 2)
+        line(curveInset, x, curveGreen, 2)
+        if drag != nil { context.fill(Path(ellipseIn: CGRect(x: x - 13, y: y - 13, width: 26, height: 26)), with: .color(AureaColors.fxThumbHalo)) }
+        context.fill(Path(ellipseIn: CGRect(x: x - 7, y: y - 7, width: 14, height: 14)), with: .color(.white))
+        line(x - 3.5, x + 3.5, curveGreen, 1.5)
+    }
+    private func move(_ dx: CGFloat, width: CGFloat, count: Int) {
+        if drag == nil { drag = RailDrag(source: points, start: Float(count), target: Float(count)) }
+        guard var d = drag else { return }
+        if !d.began {
+            guard abs(dx) >= 6 else { return }
+            d.began = true
+            d.from = dx
+            onBegin()
+        }
+        let span: CGFloat = max(1, width - 2 * curveInset)
+        let delta = Float((dx - d.from) / span) * Self.most
+        d.target = min(Self.most, max(0, d.start + delta))
+        drag = d
+        if d.target == d.start { onChange(d.source) }
+        else if let next = withCycles(d.source, d.target) { onChange(next) }
+    }
+    private func finish() {
+        guard let d = drag else { return }
+        drag = nil
+        if d.began { onEnd() }
     }
 }
 

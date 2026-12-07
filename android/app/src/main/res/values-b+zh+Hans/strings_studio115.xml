@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Interface Estúdio (1.1.5). -->
+<!-- Interface de Edição (1.1.5). -->
 <resources>
-    <string name="ui_mode_studio">工作室</string>
-    <string name="ui_mode_studio_hint">轨道、分组和每个图层的工具</string>
-    <string name="ui_mode_switch_to_studio">切换到工作室界面</string>
-    <string name="ui_mode_switched_studio">工作室界面。</string>
     <string name="studio_to_composition">返回合成</string>
     <string name="studio_timeline">项目轨道</string>
     <string name="studio_empty">添加内容即可开始</string>

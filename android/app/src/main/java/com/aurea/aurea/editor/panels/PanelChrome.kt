@@ -483,6 +483,14 @@ internal class PanelRail(
 )
 
 /**
+ * 1.1.5: painel ALTO ao lado do palco (tablet deitado). O trilho troca o ◆ com o
+ * "=" (o ◆ fica embaixo, perto da mão) e o Transformar desce os controles.
+ */
+internal val LocalTallPanel = androidx.compose.runtime.compositionLocalOf { false }
+/** Altura do bloco de controles que desce no painel alto. */
+private val TallControls = 380.dp
+
+/**
  * A moldura comum dos painéis de propriedade. A área dos parâmetros mantém a largura
  * sob as abas e o trilho de ações fica ao lado.
  *
@@ -507,8 +515,11 @@ internal fun PanelFrame(
     leftColumn: (@Composable () -> Unit)? = null,
     /** Faixa entre o conteúdo e as abas (a faixa de pontos do Editar pontos). */
     trailing: (@Composable () -> Unit)? = null,
+    /** Painel alto ([LocalTallPanel]): isto fica em cima e os controles descem, com as abas numa coluna à direita. */
+    tallHeader: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val tall = tallHeader != null && LocalTallPanel.current
     var askDeleteAll by remember { mutableStateOf(false) }
     var curveWarning by remember { mutableStateOf(false) }
     Column(
@@ -517,8 +528,9 @@ internal fun PanelFrame(
             .background(AureaColors.PanelFrameBackground)
             .testTag("panel.frame"),
     ) {
-        if (tabs.size >= 2) InspectorTabs(tabs, selectedTab, onTab)
-        Row(Modifier.fillMaxWidth().weight(1f)) {
+        if (tall) Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).testTag("panel.tall.header"), content = tallHeader!!)
+        else if (tabs.size >= 2) InspectorTabs(tabs, selectedTab, onTab)
+        Row(if (tall) Modifier.fillMaxWidth().heightIn(max = TallControls) else Modifier.fillMaxWidth().weight(1f)) {
             if (leftColumn != null) leftColumn()
             else FrameLeftRail(rail, onAskDeleteAll = { askDeleteAll = true }, onCurveWarning = { curveWarning = true })
             FrameDivider()
@@ -534,6 +546,10 @@ internal fun PanelFrame(
             if (trailing != null) {
                 FrameDivider()
                 trailing()
+            }
+            if (tall && tabs.size >= 2) {
+                FrameDivider()
+                SideTabs(tabs, selectedTab, onTab)
             }
         }
     }
@@ -554,6 +570,31 @@ internal fun PanelFrame(
             onConfirm = {},
             onDismiss = { curveWarning = false },
         )
+    }
+}
+
+/** As abas numa coluna à direita do painel alto: ícone e nome, o segundo toque troca para a irmã. */
+@Composable
+private fun SideTabs(tabs: List<PanelTab>, selectedId: String?, onTab: (String) -> Unit) {
+    Column(Modifier.width(PanelFrameDefaults.RailWidth).fillMaxHeight().selectableGroup()) {
+        tabs.forEachIndexed { index, tab ->
+            val alt = tab.alt
+            val shown = if (alt != null && selectedId == alt.id) alt else tab
+            val selected = selectedId == shown.id
+            val tint = if (selected) AureaColors.Accent else AureaColors.Text
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(3.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) AureaColors.Accent.copy(alpha = 0.14f) else Color.Transparent)
+                    .testTag(tab.tag ?: "panel.tab.$index")
+                    .selectable(selected = selected, role = Role.Tab) { onTab(if (selectedId == tab.id && alt != null) alt.id else tab.id) },
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                shown.glyph?.let { CupertinoIcon(it, 22.dp, tint) }
+                shown.icon?.let { Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp)) }
+                Text(shown.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, color = tint)))
+            }
+        }
     }
 }
 
@@ -607,27 +648,54 @@ private fun RailColumn(rows: Int, content: @Composable (Dp) -> Unit) {
 @Composable
 private fun FrameLeftRail(rail: PanelRail, onAskDeleteAll: () -> Unit, onCurveWarning: () -> Unit) {
     var moreOpen by remember { mutableStateOf(false) }
+    val tall = LocalTallPanel.current
     val count = 4 + if (rail.supportsAnimation && rail.onExpression != null) 1 else 0
     RailColumn(count) { height ->
         FrameCell("panel.rail.back", stringResource(R.string.panel_voltar_ferramentas), height, enabled = true, onClick = rail.onBack) {
             CupertinoIcon(CupertinoGlyph.ChevronLeft, PanelMetrics.RailIcon, AureaColors.RailIconInk)
         }
         if (!rail.supportsAnimation) return@RailColumn
-        FrameCell(
-            "panel.rail.keyframe",
-            stringResource(if (rail.keyframeLook == KeyframeLook.KeyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui),
-            height,
-            enabled = rail.onKeyframe != null,
-            onClick = rail.onKeyframe,
-            onLongClick = if (rail.keyframeLook == KeyframeLook.KeyHere && rail.onDeleteAllKeyframes != null) onAskDeleteAll else null,
-        ) {
-            // Em repouso (sem keyframe) o ◆ fica a 75 %, como os outros ícones da coluna.
-            KeyframeDiamondIcon(
-                rail.keyframeLook, enabled = true,
-                modifier = Modifier.size(PanelMetrics.RailIcon)
-                    .alpha(if (rail.keyframeLook == KeyframeLook.None) RAIL_REST_ALPHA else 1f),
-            )
+        val keyCell = @Composable {
+            FrameCell(
+                "panel.rail.keyframe",
+                stringResource(if (rail.keyframeLook == KeyframeLook.KeyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui),
+                height,
+                enabled = rail.onKeyframe != null,
+                onClick = rail.onKeyframe,
+                onLongClick = if (rail.keyframeLook == KeyframeLook.KeyHere && rail.onDeleteAllKeyframes != null) onAskDeleteAll else null,
+            ) {
+                // Em repouso (sem keyframe) o ◆ fica a 75 %, como os outros ícones da coluna.
+                KeyframeDiamondIcon(
+                    rail.keyframeLook, enabled = true,
+                    modifier = Modifier.size(PanelMetrics.RailIcon)
+                        .alpha(if (rail.keyframeLook == KeyframeLook.None) RAIL_REST_ALPHA else 1f),
+                )
+            }
         }
+        val expressionCell = @Composable {
+            val onExpression = rail.onExpression
+            if (onExpression != null) {
+                FrameCell(
+                    "panel.rail.expression",
+                    stringResource(if (rail.expression == ExpressionLook.None) R.string.panel_adicionar_expressao else R.string.panel_editar_expressao),
+                    height,
+                    enabled = true,
+                    onClick = onExpression,
+                ) {
+                    Text(
+                        "=",
+                        style = AureaType.Base.merge(
+                            TextStyle(
+                                fontSize = PanelMetrics.RailExpression,
+                                fontWeight = FontWeight.W700,
+                                color = if (rail.expression == ExpressionLook.None) AureaColors.RailIconInk else expressionColor(rail.expression),
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        if (tall) expressionCell() else keyCell()
         val curve = rail.onCurve
         FrameCell(
             "panel.rail.curve",
@@ -638,27 +706,7 @@ private fun FrameLeftRail(rail: PanelRail, onAskDeleteAll: () -> Unit, onCurveWa
         ) {
             CurveRailIcon(enabled = true, animated = rail.keyframeLook != KeyframeLook.None, modifier = Modifier.size(PanelMetrics.RailIcon))
         }
-        val onExpression = rail.onExpression
-        if (onExpression != null) {
-            FrameCell(
-                "panel.rail.expression",
-                stringResource(if (rail.expression == ExpressionLook.None) R.string.panel_adicionar_expressao else R.string.panel_editar_expressao),
-                height,
-                enabled = true,
-                onClick = onExpression,
-            ) {
-                Text(
-                    "=",
-                    style = AureaType.Base.merge(
-                        TextStyle(
-                            fontSize = PanelMetrics.RailExpression,
-                            fontWeight = FontWeight.W700,
-                            color = if (rail.expression == ExpressionLook.None) AureaColors.RailIconInk else expressionColor(rail.expression),
-                        ),
-                    ),
-                )
-            }
-        }
+        if (tall) keyCell() else expressionCell()
         val entries = rail.moreEntries
         val onMore = rail.onMore
         if (entries != null || onMore != null) {

@@ -621,6 +621,58 @@ AUREA_TEST(Captions, BlocksAndPerWordTimingSurviveSaveAndReopen) {
     std::remove(path.c_str());
 }
 
+// 1.1.5: o painel de texto mostra e edita o bloco do cabeçote, não sempre o primeiro.
+AUREA_TEST(Captions, TextPanelReadsAndEditsTheBlockAtThePlayhead) {
+    text::CaptionOptions opt;
+    opt.maxWords = 2;
+    CaptionRig rig(6, opt);
+    const Layer* l = rig.track();
+    AUREA_CHECK(l != nullptr && l->captions.size() >= 2);
+    if (!l || l->captions.size() < 2) return;
+    const std::string first = l->captions[0].text, second = l->captions[1].text;
+    Command go;
+    go.type = CommandType::PlaybackSeek;
+    const FrameIndex at = l->timeline_time(FrameIndex{l->captions[1].start + 1});
+    go.seek.time = tick_at(at, 30.0);
+    AUREA_CHECK(rig.engine.apply_command(go).ok());
+    (void)rig.engine.render_frame();
+    TextData t;
+    AUREA_CHECK(rig.engine.query_text(rig.trackId, t));
+    AUREA_CHECK_EQ(t.content, second);
+    const auto type = [&](const char* s) {
+        u32 offset = 0, length = 0;
+        AUREA_CHECK(rig.engine.commands().push_string(s, static_cast<u32>(std::strlen(s)), offset, length));
+        Command c;
+        c.type = CommandType::TextSetContent;
+        c.layer_ref.layer = LayerId::unpack(rig.trackId);
+        c.stringOffset = offset;
+        c.stringLength = length;
+        AUREA_CHECK_EQ(rig.engine.submit_commands(&c, 1), 1u);
+        (void)rig.engine.render_frame();
+    };
+    type("ruin so");
+    l = rig.track();
+    AUREA_CHECK_EQ(l->captions[0].text, first);
+    AUREA_CHECK_EQ(l->captions[1].text, std::string("ruin so"));
+    type("  ");   // vazio não apaga o bloco
+    AUREA_CHECK_EQ(rig.track()->captions[1].text, std::string("ruin so"));
+}
+
+// 1.1.5: a curva própria do contador vai e volta no arquivo.
+AUREA_TEST(Captions, CounterCurveSurvivesSaveAndReopen) {
+    CaptionRig rig(2);
+    const f64 in[kTextDynamicValues] = {1, 0, 100, 0, 1, static_cast<f64>(Interpolation::Bezier), 0.1, 0.9, 0.2, 1.0};
+    AUREA_CHECK(rig.engine.set_text_dynamic(rig.trackId, in));
+    const std::string path = caption_path("contador");
+    AUREA_CHECK(rig.engine.save_project(path.c_str()).ok());
+    AUREA_CHECK(rig.engine.load_project(path.c_str()).ok());
+    rig.remember_track();
+    f64 out[kTextDynamicValues]{};
+    AUREA_CHECK(rig.engine.query_text_dynamic(rig.trackId, out));
+    for (u32 i = 0; i < kTextDynamicValues; ++i) AUREA_CHECK_NEAR(out[i], in[i], 1e-5);
+    std::remove(path.c_str());
+}
+
 AUREA_TEST(Captions, RichBundlePreservesWordsAndRejectsInvalidComponents) {
     CaptionRig rig(6);
     const auto original = rig.engine.caption_tracks();

@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Ícones das ferramentas da Edição e do Estúdio, em traços numa grade 24×24. A mesma tabela está
+// Ícones das ferramentas da Edição, em traços numa grade 24×24. A mesma tabela está
 // em EditModeView.swift: o desenho é igual nas duas plataformas.
 
 internal enum class EditIcon(val filled: Boolean, strokes: Array<FloatArray>) {
@@ -87,7 +87,7 @@ internal enum class EditIcon(val filled: Boolean, strokes: Array<FloatArray>) {
     ShapeEdit(false, arrayOf(floatArrayOf(5f, 4f, 17f, 4f, 19f, 6f, 19f, 11f, 17f, 13f, 5f, 13f, 3f, 11f, 3f, 6f, 5f, 4f), floatArrayOf(3f, 19f, 10f, 19f), floatArrayOf(14f, 19f, 21f, 19f), floatArrayOf(10f, 19f, 12f, 17f, 14f, 19f, 12f, 21f, 10f, 19f))),
     Cube(false, arrayOf(floatArrayOf(12f, 2f, 21f, 7f, 21f, 17f, 12f, 22f, 3f, 17f, 3f, 7f, 12f, 2f), floatArrayOf(3f, 7f, 12f, 12f, 21f, 7f), floatArrayOf(12f, 12f, 12f, 22f))),
 
-    // 1.1.5: ícones do Estúdio (os mesmos traços em EditModeView.swift).
+    // 1.1.5: ícones da Edição (os mesmos traços em EditModeView.swift).
     MoveUp(false, arrayOf(floatArrayOf(12f, 20f, 12f, 5f), floatArrayOf(6f, 11f, 12f, 5f, 18f, 11f))),
     MoveDown(false, arrayOf(floatArrayOf(12f, 4f, 12f, 19f), floatArrayOf(6f, 13f, 12f, 19f, 18f, 13f))),
     CutHead(false, arrayOf(floatArrayOf(8f, 3f, 8f, 21f), floatArrayOf(8f, 7f, 19f, 7f, 21f, 9f, 21f, 15f, 19f, 17f, 8f, 17f), floatArrayOf(3f, 7f, 5f, 7f), floatArrayOf(3f, 17f, 5f, 17f))),

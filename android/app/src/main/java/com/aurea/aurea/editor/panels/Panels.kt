@@ -98,7 +98,7 @@ fun PanelContent(
      *  painel mostra "‹ Título" mesmo com camada escolhida. */
     alwaysHeader: Boolean = false,
     focusedEffectType: Int? = null,
-    /** 1.1.5 Estúdio: Transformar e Som próprios; com [studioCurve], a curva sobre a prévia. */
+    /** 1.1.5 Edição: Transformar e Som próprios; com [studioCurve], a curva sobre a prévia. */
     studio: Boolean = false,
     studioCurve: StudioCurveFrame? = null,
 ) {

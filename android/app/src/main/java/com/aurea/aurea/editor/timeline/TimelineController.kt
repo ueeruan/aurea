@@ -836,6 +836,9 @@ internal class TimelineController(
                 store.select(r.id, openOptions = false)
                 store.captions.refreshTrack(r.id)
                 store.captions.selectedBlocks = setOf(block.id)
+                // O painel de texto e a prévia mostram o bloco do cabeçote: ele vem para o bloco tocado.
+                val from = block.start + r.start - r.offset
+                if (store.playhead < from || store.playhead >= block.end + r.start - r.offset) store.seek(from)
                 return
             }
         }

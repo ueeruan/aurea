@@ -71,6 +71,7 @@ struct TransformView: View {
             || abs(value(2)) > 0.01 || [UInt32(6), 7, 2].contains { animatedMask & (1 << $0) != 0 }
     }
     private var threeD: Bool { uses3D }
+    @Environment(\.tallPanel) private var tallPanel
     private var isCamera: Bool { model.selectedLayer?.kind == 8 }
     /// Escala da câmera: a régua edita o campo de visão (lente), não a escala.
     private var cameraScale: Bool { tab == 1 && isCamera }
@@ -155,11 +156,11 @@ struct TransformView: View {
     // =========================================================================
 
     var body: some View {
-        PanelFrame(rail: rail, tabs: tabs, selectedTab: selectedTabId, onTab: selectTab, scrollContent: false) {
+        PanelFrame(rail: rail, tabs: tabs, selectedTab: selectedTabId, onTab: selectTab, scrollContent: false, tallHeader: AnyView(summary)) {
             content
         }
         // Ids próprios das abas (além de `panel.tab.<i>` da moldura); Pivô ocupa a célula 0.
-        .overlay { PanelTabTags(tags: tabTags) }
+        .overlay(alignment: .bottom) { PanelTabTags(tags: tabTags).frame(maxHeight: tallPanel ? tallPanelControls : .infinity) }
         .id("transform:\(model.projectGeneration):\(model.composition[AureaCompositionId] ?? ""):\(id)")
         .foregroundStyle(AureaColors.text)
         .onAppear {
@@ -194,6 +195,35 @@ struct TransformView: View {
             endGesture(); model.timelineFocus = nil; model.pivotStageEdit = false
             if model.showMotionPath { model.showMotionPath = false }
         }
+    }
+
+    /// Painel alto: os valores da camada em cima dos controles; tocar numa linha abre a aba dela.
+    private var summary: some View {
+        VStack(spacing: 0) {
+            summaryRow("move", "om_ap_tf_move", "X \(number(0))   Y \(number(1))   Z \(number(2))")
+            summaryRow("rotate", "om_ap_tf_rotate", number(8) + "°")
+            if !isCamera {
+                summaryRow("scale", "om_ap_tf_scale", number(3, 100) + "%   " + number(4, 100) + "%")
+                summaryRow("skew", "om_ap_tf_skew", "X \(number(13))°   Y \(number(14))°")
+            }
+        }
+    }
+    private func number(_ property: UInt32, _ factor: Float = 1) -> String { numeroPtBr(value(property) * factor) }
+    private func summaryRow(_ tabId: String, _ key: String, _ text: String) -> some View {
+        Button { selectTab(tabId) } label: {
+            HStack(spacing: 8) {
+                Text(AureaText.t(key)).font(.aurea(size: 13)).foregroundColor(AureaColors.muted)
+                Spacer(minLength: 8)
+                Text(text).font(.aurea(size: 13)).monospacedDigit().foregroundColor(AureaColors.text).lineLimit(1)
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("transform.summary.\(tabId)")
     }
 
     private var tabs: [PanelTab] {

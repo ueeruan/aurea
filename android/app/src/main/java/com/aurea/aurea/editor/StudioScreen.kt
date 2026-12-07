@@ -76,10 +76,10 @@ import com.aurea.aurea.ui.theme.LayerType
 import com.aurea.aurea.ui.theme.tocavel
 
 // =============================================================================
-//  A INTERFACE ESTÚDIO (1.1.5) — a terceira, ao lado de Composição e Edição.
+//  A EDIÇÃO (1.1.5) — a segunda interface, ao lado da Composição.
 //  Estrutura em docs/architecture/STUDIO_UI_115.md.
 //
-//  O projeto é o mesmo das outras: camadas livres, sem ímã. Sem camada escolhida o
+//  O projeto é o mesmo da Composição: camadas livres, sem ímã. Sem camada escolhida o
 //  rodapé tem as funções de adicionar; com camada, as ferramentas do tipo dela. A
 //  tela só aciona o motor; painéis que o AUREA já tem entram na moldura daqui.
 // =============================================================================
@@ -91,7 +91,7 @@ private val LevelsH = 40.dp
 private val StripH = 78.dp
 private val QuickH = 44.dp
 
-/** Níveis de grupo que o Estúdio oferece (o principal + 5). */
+/** Níveis de grupo que a Edição oferece (o principal + 5). */
 private const val StudioMaxDepth = 5
 
 private class StudioTool(val id: String, val icon: EditIcon, val label: Int, val action: () -> Unit)
@@ -204,6 +204,7 @@ internal fun StudioEditor(store: EditorStore, ui: EditorUi, stage: @Composable (
         FontBrowserRequest.open = false
     }, onDismiss = { FontBrowserRequest.open = false })
     if (actions.sheet != null) StudioChoiceSheet(store, ui, actions)
+    if (actions.transitions) TransitionLibraryDialog(store, onDismiss = { actions.transitions = false }, onApply = { actions.transitions = false })
 }
 
 // -----------------------------------------------------------------------------
@@ -551,6 +552,8 @@ private enum class StudioSheet { Speed, Interpolate }
 
 private class StudioActions(val media: () -> Unit, val music: () -> Unit, val add: () -> List<StudioTool>, val tools: (LayerRow) -> List<StudioTool>) {
     var sheet by mutableStateOf<StudioSheet?>(null)
+    /** A biblioteca de transições do corte ao lado da camada escolhida. */
+    var transitions by mutableStateOf(false)
 }
 
 @Composable
@@ -640,6 +643,15 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                 if (layer.kind != LayerType.Audio.kind && store.precompDepth < StudioMaxDepth)
                     add(StudioTool("group", EditIcon.GroupLayers, R.string.studio_group) { pause(); store.precompose(listOf(layer.id)) })
                 // Daqui para a frente, o que só o AUREA tem.
+                // Na ordem: cor (toda camada com imagem), depois o que é de vídeo e de corte.
+                if (layer.kind == LayerType.Video.kind) add(StudioTool("autoEdit", EditIcon.Sequence, R.string.autoedit_title) { pause(); store.autoEdit.open(layer.id) })
+                if (!layer.cutAdjustment && (layer.adjustment || layer.kind in intArrayOf(1, 2, 4, 5, 7, 10, 12))) {
+                    add(StudioTool("filters", EditIcon.Filters, R.string.edit_dock_filters) { open(EditorPanel.Filters) })
+                    add(StudioTool("adjust", EditIcon.Adjust, R.string.edit_dock_adjust) { open(EditorPanel.Adjust) })
+                }
+                if (layer.kind == LayerType.Video.kind) add(StudioTool("freeze", EditIcon.Freeze, R.string.edit_clip_freeze) { pause(); store.freezeFrame(layer.id) })
+                if (!layer.adjustment && layer.kind in intArrayOf(LayerType.Video.kind, LayerType.Image.kind, LayerType.Group.kind))
+                    add(StudioTool("transitions", EditIcon.Fade, R.string.ae_transitions) { pause(); actions.transitions = true })
                 if (layer.cutAdjustment) add(StudioTool("transition", EditIcon.Sequence, R.string.cut_library_edit_transition) { ui.editingCutTransition = layer.id })
                 if (layer.kind == LayerType.Text.kind || layer.kind == LayerType.Shape.kind)
                     add(StudioTool("color", EditIcon.Adjust, R.string.studio_color) { open(if (store.isVectorLayer) EditorPanel.VectorFill else EditorPanel.Shape) })

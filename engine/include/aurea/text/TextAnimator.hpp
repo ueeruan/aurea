@@ -188,6 +188,11 @@ void migrate_text_effects(Layer& layer);
 /// 0.4.6: texto dinâmico (TextData::dynamic): troca {#} {tc} {t} {f} pelos
 /// valores no instante. `local` = quadro local da camada, `duration` = quadros
 /// da camada, `compFrame` = quadro da composição. Sem marcas: o próprio texto.
+/// As alças (ou os parâmetros, com o marcador em w) da curva do contador.
+[[nodiscard]] inline Vec4 clamp_counter_curve(Vec4 c) noexcept {
+    return Vec4{clampf(c.x, 0.0f, 1.0f), clampf(c.y, -2.0f, 3.0f), clampf(c.z, 0.0f, 1.0f),
+                c.w == kEaseParamMarker ? c.w : clampf(c.w, -2.0f, 3.0f)};
+}
 [[nodiscard]] std::string expand_dynamic(const TextData& t, f64 local, f64 duration, f64 compFrame, f64 fps);
 /// O número do contador formatado (casas, separador de milhar com ponto e
 /// vírgula decimal — o formato da marca do Aurea; o sinal fica na frente).

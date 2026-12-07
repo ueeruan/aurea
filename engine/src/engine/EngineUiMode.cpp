@@ -1,14 +1,9 @@
 // =============================================================================
-//  INTERFACE DO PROJETO (0.2.5): Composição (padrão), Edição ou Estúdio (1.1.5).
+//  INTERFACE DO PROJETO: Composição (padrão) ou Edição (1.1.5). As duas usam as
+//  mesmas camadas e regras; só a apresentação muda. Um projeto salvo na Edição
+//  antiga, de trilha magnética, é convertido na leitura (Serialization.cpp).
 //
-//  O Estúdio monta com as regras da Composição (camadas soltas, sem ímã): só a
-//  apresentação muda. O que a Edição liga volta ao sair para qualquer uma delas.
-//
-//  A Edição é a interface de montagem de vídeo: uma TRILHA PRINCIPAL magnética
-//  embaixo (os trechos encostados, aparar e apagar fecham o buraco) e as outras
-//  linhas por cima (camada, texto, áudio). As regras de montagem já moram no
-//  motor (linha magnética, ripple, reordenar); aqui fica só o que a troca de
-//  interface decide: guardar a escolha no projeto e preparar a trilha.
+//  Também moram aqui a linha magnética e as transições entre cortes.
 // =============================================================================
 #include "aurea/Engine.hpp"
 #include "aurea/timeline/CutTransition.hpp"
@@ -42,91 +37,20 @@ const Layer* deepest_media(const Composition& comp, LayerId* outId) noexcept {
 } // namespace
 
 bool Engine::set_project_ui_mode(u32 mode) noexcept {
-    if (mode > kProjectUiModeLast) return false;
+    if (mode != kUiModeComposition && mode != kUiModeEdit) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!project_) return false;
     EditorSettings& ed = project_->editor_settings();
-    const u8 previous = ed.uiMode;
-    bool changed = ed.uiMode != mode;
-    ed.uiMode = static_cast<u8>(mode);
-    if (mode != 1 && previous == 1)
-        if (Composition* opened = current_composition()) opened->apply_edit_track_state(false);
-    if (mode != 1 && previous == 1) {
-        // 0.3.6: voltar à Composição devolve o ímã como estava ANTES da Edição.
-        // A Edição liga o ímã da composição e a trilha principal magnética só
-        // para ela; deixá-los ligados prendia a Composição às regras da Edição
-        // (vídeo preso na trilha, aparar o começo sem mover, mídia nova
-        // encostada no fim). O que a pessoa já tinha ligado antes fica.
-        const u8 before = ed.magnetBeforeEdit;
-        ed.magnetBeforeEdit = 0;
-        Composition* comp = current_composition();
-        if (comp && (before & EditMagnetBefore::Recorded)) {
-            const bool restoreComp = !(before & EditMagnetBefore::CompMagnet) && comp->edit_mode();
-            bool anyLine = false;
-            if (!(before & EditMagnetBefore::AnyLine))
-                comp->layers().for_each([&](LayerId, const Layer& l) { if (l.magneticTrack && !l.locked) anyLine = true; });
-            if (restoreComp || anyLine) {
-                history_.before_mutation(*comp, project_->timeline().current(), "modo composicao");
-                bump_model_revision_locked();
-                if (restoreComp) comp->set_edit_mode(false);
-                if (anyLine) {
-                    comp->layers().for_each([&](LayerId id, const Layer&) {
-                        if (Layer* l = comp->layer(id); l && !l->locked) l->magneticTrack = false;
-                    });
-                }
-                comp->touch();
-            }
-        }
+    if (ed.uiMode != mode) {
+        ed.uiMode = static_cast<u8>(mode);
+        project_->mark_dirty();
     }
-    if (mode == 1) {
-        Composition* comp = current_composition();
-        if (comp) {
-            // A linha que vira trilha principal: só quando NENHUMA linha da
-            // composição é magnética (projeto vindo da Composição). Quem já
-            // escolheu linhas magnéticas fica com a escolha dele.
-            bool anyMagnetic = false;
-            comp->layers().for_each([&](LayerId, const Layer& l) { if (l.magneticTrack) anyMagnetic = true; });
-            // 0.3.6: o ímã de antes da Edição, para a volta à Composição.
-            if (previous != 1) {
-                ed.magnetBeforeEdit = static_cast<u8>(EditMagnetBefore::Recorded
-                    | (comp->edit_mode() ? EditMagnetBefore::CompMagnet : 0)
-                    | (anyMagnetic ? EditMagnetBefore::AnyLine : 0));
-            }
-            LayerId anchor{};
-            const Layer* main = anyMagnetic ? nullptr : deepest_media(*comp, &anchor);
-            if (!comp->edit_mode() || main) {
-                history_.before_mutation(*comp, project_->timeline().current(), "modo edicao");
-                bump_model_revision_locked();
-                comp->set_edit_mode(true);
-                if (main) {
-                    const u32 track = main->trackId;
-                    // Linha 0 (projeto antigo): a linha é a própria camada.
-                    comp->layers().for_each([&](LayerId id, const Layer& l) {
-                        if ((track != 0 && l.trackId == track) || id == anchor)
-                            if (Layer* edit = comp->layer(id); edit && !edit->locked) edit->magneticTrack = true;
-                    });
-                }
-                comp->touch();
-                changed = true;
-            }
-        }
-    }
-    if (mode == 1)
-        if (Composition* opened = current_composition()) changed = opened->arrange_edit_tracks() || changed;
-    if (changed) project_->mark_dirty();
     return true;
 }
 
 u32 Engine::project_ui_mode() noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     return project_ ? project_->editor_settings().uiMode : 0u;
-}
-
-u64 Engine::main_track_anchor() noexcept {
-    std::lock_guard<std::mutex> lock(modelMutex_);
-    const Composition* comp = project_ ? current_composition() : nullptr;
-    LayerId anchor{};
-    return comp && deepest_media(*comp, &anchor) ? anchor.pack() : 0u;
 }
 
 namespace {
@@ -154,24 +78,6 @@ LayerId find_cut_adjustment(const Composition& comp, LayerId incoming) noexcept 
     return {};
 }
 
-u32 cut_adjustment_track(Composition& comp, LayerId owner, u32 belowTrack) {
-    const Layer* layer = comp.layer(owner);
-    bool above = false;
-    for (const EditTrack& track : comp.edit_tracks()) {
-        if (track.audio) break;
-        if (above && !track.locked) {
-            bool free = true;
-            comp.layers().for_each([&](LayerId id, const Layer& other) {
-                if (id != owner && other.trackId == track.id && other.start < layer->end && other.end > layer->start)
-                    free = false;
-            });
-            if (free) return track.id;
-        }
-        above |= track.id == belowTrack;
-    }
-    return comp.add_edit_track(false);
-}
-
 } // namespace
 
 bool Engine::place_on_magnetic_line_locked(Composition& comp, LayerId id, i64 length) noexcept {
@@ -190,31 +96,6 @@ bool Engine::place_on_magnetic_line_locked(Composition& comp, LayerId id, i64 le
         configure_playback_locked(&comp);
     }
     return true;
-}
-
-void Engine::place_on_audio_line_locked(Composition& comp, LayerId id) noexcept {
-    Layer* layer = comp.layer(id);
-    if (!layer) return;
-    const i64 start = layer->start.value, end = layer->end.value;
-    // Linhas que só têm áudio (e quem ocupa o trecho [start, end) nelas).
-    std::vector<u32> audioTracks, busy;
-    u32 maxTrack = 0;
-    comp.layers().for_each([&](LayerId other, const Layer& l) {
-        maxTrack = std::max(maxTrack, l.trackId);
-        if (other == id || l.trackId == 0) return;
-        if (l.kind != LayerKind::Audio) { busy.push_back(l.trackId); return; }
-        if (std::find(audioTracks.begin(), audioTracks.end(), l.trackId) == audioTracks.end()) audioTracks.push_back(l.trackId);
-        if (l.start.value < end && l.end.value > start) busy.push_back(l.trackId);
-    });
-    std::sort(audioTracks.begin(), audioTracks.end());
-    u32 track = 0;
-    for (const u32 t : audioTracks)
-        if (std::find(busy.begin(), busy.end(), t) == busy.end()) { track = t; break; }
-    layer->trackId = track ? track : maxTrack + 1;
-    layer->magneticTrack = false;
-    // Publish the final track identity with the import. The next timeline
-    // query must not move the clip after an interface has read its layer row.
-    (void)comp.arrange_edit_tracks();
 }
 
 bool Engine::set_cut_transition(u64 outgoing, u64 incoming, u32 type, u32 frames, const char* layerName) noexcept {
@@ -254,7 +135,6 @@ bool Engine::set_cut_transition(u64 outgoing, u64 incoming, u32 type, u32 frames
             if (!above || !above->clipToBelow) break;
             ++highest;
         }
-        const u32 belowTrack = comp->layer(comp->order().at(static_cast<u32>(highest)))->trackId;
         if (!adjustment) {
             Layer layer;
             layer.kind = LayerKind::Adjustment;
@@ -279,10 +159,6 @@ bool Engine::set_cut_transition(u64 outgoing, u64 incoming, u32 type, u32 frames
         adjustment->cutInFrames = fb;
         adjustment->start = FrameIndex{cut - fa};
         adjustment->end = FrameIndex{cut + fb};
-        if (project_->editor_settings().uiMode == 1) {
-            adjustment->trackId = cut_adjustment_track(*comp, adjustmentId, belowTrack);
-            (void)comp->arrange_edit_tracks();
-        }
     } else if (adjustment) {
         const bool hasEdits = !adjustment->effects.empty() || !adjustment->masks.empty() ||
             adjustment->tracks.size() != 0 || adjustment->maskOnComposition ||

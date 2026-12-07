@@ -423,7 +423,7 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
     // 1.1.4: a coluna ROLA. A vista (câmera) e a Cena 3D vieram das pílulas do palco;
     // cada célula divide a altura, mas nunca fica menor que 40 dp (aí a coluna rola).
     val desktopAe = com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
-    val cellCount = if (desktopAe) 9 else 7
+    val cellCount = (if (desktopAe) 9 else 7) + if (ViewModes.grid) 1 else 0
     BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
     val unit = maxOf(maxHeight / (cellCount + 1.8f), 40.dp)
     Column(
@@ -484,6 +484,18 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
                     }
                 }
             }
+        }
+        // Grade ligada: a aparência dela (cor, mesclagem, espaçamento) fica sempre à mão.
+        if (ViewModes.grid) ViewModeCell(
+            glyph = CupertinoGlyph.Gear,
+            description = stringResource(R.string.preview_grid_appearance),
+            state = stringResource(R.string.common_pixels, ViewModes.gridSpacing),
+            on = false,
+            tag = "viewmode.grid.appearance",
+            modifier = Modifier.height(unit),
+        ) {
+            ViewModes.spacingOpen = false
+            ViewModes.appearanceOpen = true
         }
         // AE layers (B10): margens seguras (ação 90 %, título 80 %) e réguas. Só no Aurea PC.
         if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) {

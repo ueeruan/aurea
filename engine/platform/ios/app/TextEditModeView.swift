@@ -447,6 +447,11 @@ struct TextEditPanel: View {
             let content = info.content
             if content != text && !model.textTyping { text = content }
         }
+        // Legendas: a faixa mostra o bloco no cabeçote.
+        .onChange(of: model.status.playhead) { _ in
+            let content = info.content
+            if content != text && !model.textTyping { text = content }
+        }
         // Escolher outra camada (ou nenhuma) sai do modo.
         .onChange(of: model.primarySelection) { id in
             if model.textEditLayer != nil && model.textEditLayer != id { model.closeTextEdit() }

@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -66,7 +65,7 @@ class EditModeColor030Test {
 
     /** O ‹ do cabeçalho do painel (o modo de edição mostra o cabeçalho próprio). */
     private fun closePanel() {
-        compose.onNodeWithContentDescription(context.getString(R.string.pn_back_to_layer_tools)).performClick()
+        compose.onNodeWithTag("studio.panel.back").performClick()
         compose.waitForIdle()
     }
 
@@ -96,25 +95,25 @@ class EditModeColor030Test {
         compose.runOnIdle { store.newProject(720, 1280, 30.0, "Professional color", null, UI_MODE_EDIT) }
         compose.waitUntil(15000) { store.project.title == "Professional color" && !store.projectOperationBusy }
         compose.runOnIdle { assertTrue(importSolid("Color source", 160, 100, 70) >= 0) }
-        compose.waitUntil(10000) { store.layers.size == 1 && store.mainTrackAnchor != 0L }
+        compose.waitUntil(10000) { store.layers.size == 1 }
         compose.runOnIdle { store.select(store.layers.single().id) }
-        val before = compose.onNodeWithTag("edit.preview").fetchSemanticsNode().boundsInRoot
+        val before = compose.onNodeWithTag("studio.preview").fetchSemanticsNode().boundsInRoot
         capture("edit-workspace")
-        compose.onNodeWithTag("edit.dock.items").performScrollToNode(hasTestTag("edit.dock.adjust"))
-        compose.onNodeWithTag("edit.dock.adjust").performClick()
+        compose.onNodeWithTag("studio.footer").performScrollToNode(hasTestTag("studio.tool.adjust"))
+        compose.onNodeWithTag("studio.tool.adjust").performClick()
         compose.waitUntil(8000) { compose.onAllNodesWithTag("grade.nodes").fetchSemanticsNodes().isNotEmpty() }
-        val after = compose.onNodeWithTag("edit.preview").fetchSemanticsNode().boundsInRoot
+        val after = compose.onNodeWithTag("studio.preview").fetchSemanticsNode().boundsInRoot
         assertTrue(after.height > 0f)
         if (!landscape) {
             assertEquals(before.width, after.width, 1f)
             assertTrue(after.height < before.height)
         }
         if (landscape) {
-            compose.onNodeWithTag("edit.inspector").assertIsDisplayed()
-            val inspector = compose.onNodeWithTag("edit.inspector").fetchSemanticsNode().boundsInRoot
+            compose.onNodeWithTag("studio.panel").assertIsDisplayed()
+            val inspector = compose.onNodeWithTag("studio.panel").fetchSemanticsNode().boundsInRoot
             assertTrue(after.right <= inspector.left)
             assertTrue(after.height > 0f)
-            compose.onNodeWithTag("edit.timeline").assertIsDisplayed()
+            compose.onNodeWithTag("studio.timeline").assertIsDisplayed()
             capture("edit-landscape-color")
             return
         }
@@ -148,10 +147,10 @@ class EditModeColor030Test {
             store.effects.any { it.effectId == node } &&
                 store.effectParams[node]?.firstOrNull { it.index == 85 }?.value?.firstOrNull() == 1f
         }
-        assertEquals(after, compose.onNodeWithTag("edit.preview").fetchSemanticsNode().boundsInRoot)
+        assertEquals(after, compose.onNodeWithTag("studio.preview").fetchSemanticsNode().boundsInRoot)
         closePanel()
-        compose.onNodeWithTag("edit.timeline").assertIsDisplayed()
-        assertEquals(before, compose.onNodeWithTag("edit.preview").fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithTag("studio.timeline").assertIsDisplayed()
+        assertEquals(before, compose.onNodeWithTag("studio.preview").fetchSemanticsNode().boundsInRoot)
     }
 
     @Test fun filtersAndAdjustHaveTheirOwnScreensForTheProjectAndTheClip() {
@@ -164,12 +163,14 @@ class EditModeColor030Test {
         compose.waitUntil(15000) { store.project.title == "AUREA · Cor" && !store.projectOperationBusy }
         compose.waitUntil(10000) { store.uiMode == UI_MODE_EDIT }
         compose.runOnIdle { assertTrue(importSolid("A", 220, 60, 60) >= 0) }
-        compose.waitUntil(10000) { store.layers.size == 1 && store.mainTrackAnchor != 0L }
+        compose.waitUntil(10000) { store.layers.size == 1 }
         compose.runOnIdle { store.seek(10) }
 
         // FILTROS do projeto: a camada de ajuste e a tela dos looks (não o editor de efeitos).
-        compose.onNodeWithTag("edit.dock.items").performScrollToNode(hasTestTag("edit.dock.filters"))
-        compose.onNodeWithTag("edit.dock.filters").performClick()
+        compose.runOnIdle { store.addAdjustmentLayer() }
+        compose.waitUntil(5000) { store.layers.any { it.adjustment && it.id == store.primary } }
+        compose.onNodeWithTag("studio.footer").performScrollToNode(hasTestTag("studio.tool.filters"))
+        compose.onNodeWithTag("studio.tool.filters").performClick()
         compose.waitUntil(8000) { compose.onAllNodesWithTag("grade.filters").fetchSemanticsNodes().isNotEmpty() }
         compose.runOnIdle { assertTrue(store.layers.any { it.adjustment && it.id == store.primary }) }
         compose.onNodeWithTag("grade.filters").performScrollToNode(hasTestTag("grade.look.4"))
@@ -181,12 +182,9 @@ class EditModeColor030Test {
         closePanel()
 
         // AJUSTAR do projeto: a MESMA camada de ajuste, outra instância (o filtro fica).
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("edit.dock.items").fetchSemanticsNodes().isNotEmpty() }
-        compose.runOnIdle { store.clearSelection() }
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("edit.dock.adjust").fetchSemanticsNodes().isNotEmpty() ||
-            compose.onAllNodesWithTag("edit.dock.items").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("edit.dock.items").performScrollToNode(hasTestTag("edit.dock.adjust"))
-        compose.onNodeWithTag("edit.dock.adjust").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("studio.footer").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("studio.footer").performScrollToNode(hasTestTag("studio.tool.adjust"))
+        compose.onNodeWithTag("studio.tool.adjust").performClick()
         compose.waitUntil(8000) { compose.onAllNodesWithTag("grade.tools").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("grade.tools").performScrollToNode(hasTestTag("grade.tool.${Grade.TEMPERATURE}"))
         compose.onNodeWithTag("grade.tool.${Grade.TEMPERATURE}").performClick()
@@ -207,11 +205,9 @@ class EditModeColor030Test {
 
         // No CLIPE: Filtros do dock do corte valem só para ele.
         compose.runOnIdle { store.select(store.layers.first { it.name == "A" }.id) }
-        // O Dock do corte (o ‹ só existe fora do nível de cima); "Dividir" fica depois de
-        // Filtros/Ajustar e pode estar fora da tela da fileira.
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("edit.dock.back").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("edit.dock.items").performScrollToNode(hasTestTag("edit.dock.filters"))
-        compose.onNodeWithTag("edit.dock.filters").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("studio.tool.transform").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("studio.footer").performScrollToNode(hasTestTag("studio.tool.filters"))
+        compose.onNodeWithTag("studio.tool.filters").performClick()
         compose.waitUntil(8000) { compose.onAllNodesWithTag("grade.look.1").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("grade.look.1").performClick()   // Quente
         compose.waitUntil(8000) { gradeValue(Grade.ROLE_FILTER, Grade.LOOK) == 1f }
@@ -222,14 +218,5 @@ class EditModeColor030Test {
         }
         capture("color030-filters-clip")
         closePanel()
-
-        // EFEITOS do projeto: o navegador abre direto.
-        compose.runOnIdle { store.clearSelection() }
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("edit.dock.items").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("edit.dock.items").performScrollToNode(hasTestTag("edit.dock.effects"))
-        compose.onNodeWithTag("edit.dock.effects").performClick()
-        compose.waitUntil(8000) { compose.onAllNodesWithTag("effects.home").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("effects.home").assertIsDisplayed()
-        capture("color030-effects-browser")
     }
 }

@@ -63,7 +63,8 @@ enum class SectionKind : u16 {
     MotionSculpt = 18,  ///< 1.1.1: o gesto e os ajustes do Motion Sculpt de cada camada (reabrir e ajustar)
     CameraTargets = 19, ///< Vínculos da câmera a objetos da mesma composição.
     FreeEase = 20,      ///< dez/2026: pontos das curvas livres (Interpolation::FreeCurve) de cada trecho
-    TextMotion = 21,    ///< 1.1.5: animações prontas do texto (Estúdio) de cada animador
+    TextMotion = 21,    ///< 1.1.5: animações prontas do texto (Edição) de cada animador
+    CounterCurve = 22,  ///< 1.1.5: alças da curva do contador (texto dinâmico)
     _Count,
 };
 

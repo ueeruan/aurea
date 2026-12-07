@@ -3,8 +3,8 @@ import UIKit
 import UniformTypeIdentifiers
 
 // =============================================================================
-//  A INTERFACE ESTÚDIO (1.1.5), par do StudioScreen.kt: a terceira interface do
-//  editor, trocada em Ajustes do projeto › Edição. Prévia em cima, barra de
+//  A EDIÇÃO (1.1.5), par do StudioScreen.kt: a segunda interface do editor,
+//  escolhida ao criar o projeto ou em Ajustes do projeto › Edição. Prévia em cima, barra de
 //  reprodução, faixas da frente para o fundo e, no rodapé, o que dá para
 //  adicionar ou as ferramentas da camada escolhida.
 //
@@ -77,6 +77,8 @@ struct StudioView: View {
     @State private var choice: StudioChoice?
     @State private var replaceTarget: LayerRef?
     @State private var pickingOverlay = false
+    /// A biblioteca de transições do corte ao lado da camada escolhida.
+    @State private var transitions = false
     /// A última ferramenta tocada: o rodapé volta nela quando o painel fecha.
     @State private var lastTool: String?
     @ScaledMetric(relativeTo: .caption) private var fontScale: CGFloat = 1
@@ -127,6 +129,9 @@ struct StudioView: View {
                 model.pendingOverlayImport = false
                 model.importMediaBatch(items, blendMode: 4)
             }
+        })
+        .background(Color.clear.fullScreenCover(isPresented: $transitions) {
+            CutTransitionLibraryView(onDismiss: { transitions = false }, onApply: { transitions = false }).environmentObject(model)
         })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("studio")
@@ -376,7 +381,21 @@ struct StudioView: View {
 
     /// O que só o AUREA tem.
     private func ownTools(_ layer: LayerItem) -> [StudioTool] {
+        let id = layer.id
+        let video: Bool = layer.kind == 1
+        let colored: [UInt32] = [1, 2, 4, 5, 7, 10, 12]
+        let cuttable: [UInt32] = [1, 2, 12]
         var out: [StudioTool] = []
+        // Na ordem: cor (toda camada com imagem), depois o que é de vídeo e de corte.
+        if video { out.append(tool("autoEdit", .sequence, "autoedit_title") { model.pause(); model.autoEdit.open(id, model: model) }) }
+        if !layer.cutAdjustment && (layer.adjustment || colored.contains(layer.kind)) {
+            out.append(tool("filters", .filters, "edit_dock_filters") { model.openPanel(.filters) })
+            out.append(tool("adjust", .adjust, "edit_dock_adjust") { model.openPanel(.adjust) })
+        }
+        if video { out.append(tool("freeze", .freeze, "edit_clip_freeze") { freeze(id) }) }
+        if !layer.adjustment && cuttable.contains(layer.kind) {
+            out.append(tool("transitions", .fade, "ae_transitions") { model.pause(); transitions = true })
+        }
         if layer.cutAdjustment {
             out.append(tool("transition", .sequence, "cut_library_edit_transition") { model.transitionEditorTarget = LayerRef(id: layer.id) })
         }
@@ -389,6 +408,16 @@ struct StudioView: View {
         let maskable: [UInt32] = [1, 2, 4, 5, 12]
         if !layer.adjustment && maskable.contains(layer.kind) { out.append(tool("mask", .mask, "edit_clip_mask") { model.openPanel(.mask) }) }
         return out
+    }
+
+    private func freeze(_ id: Int64) {
+        model.pause()
+        let created = model.engine.freezeFrame(forLayer: id, frame: Int32(clamping: model.status.playhead),
+                                               hold: Int32(max(1, model.compositionFps * 3)))
+        guard created >= 0 else { model.toast = AureaText.t("msg_posicione_o_cabecote_sobre_o_video"); return }
+        model.refreshModel(force: true)
+        model.select(layerId: created)
+        model.toast = AureaText.t("msg_quadro_congelado_por_3_s")
     }
 
     private var textMotion: StudioTool {

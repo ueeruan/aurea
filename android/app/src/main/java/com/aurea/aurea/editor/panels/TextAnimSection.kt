@@ -290,7 +290,7 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
                 CupertinoIcon(CupertinoGlyph.Trash, 18.dp, AureaColors.FxListIcon)
             }
         }
-        // Animação pronta do Estúdio: só os ajustes dela (o seletor do animador comum não vale aqui).
+        // Animação pronta da Edição: só os ajustes dela (o seletor do animador comum não vale aqui).
         if (com.aurea.aurea.editor.textMotionOf(store, index) > 0) {
             com.aurea.aurea.editor.TextMotionControls(env, index)
             return@Column

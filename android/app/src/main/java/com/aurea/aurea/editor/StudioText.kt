@@ -149,7 +149,7 @@ internal fun textAnimatorName(store: EditorStore, index: Int): String {
     return if (motion > 0) stringResource(TextMotionNames[motion - 1]) else stringResource(R.string.edt_animation_n, index + 1)
 }
 
-/** Editar texto no Estúdio. O texto 3D só tem a aba Animação. */
+/** Editar texto na Edição. O texto 3D só tem a aba Animação. */
 @Composable
 internal fun StudioTextPanel(env: PanelEnv) {
     val store = env.store
@@ -169,6 +169,7 @@ internal fun StudioTextPanel(env: PanelEnv) {
                     EditToolIcon(EditIcon.Keyboard, AureaColors.Text, 21.dp)
                 }
             }
+            if (plain && tab < 3) com.aurea.aurea.editor.panels.CaptionPanelLink(env)
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when (tab) {
                     0 -> StudioFonts(env)

@@ -75,8 +75,7 @@ class Bugs108DeviceTest {
         compose.waitUntil(20_000) { store.layers.any { it.kind == 2 } }
         val original = store.layers.first { it.kind == 2 }
         compose.runOnIdle { store.select(original.id) }
-        compose.onNodeWithTag("edit.dock.items").performScrollToNode(hasTestTag("edit.dock.deepLight"))
-        compose.onNodeWithTag("edit.dock.deepLight").performClick()
+        compose.runOnIdle { store.openAreaDeepLight(original.id) }
         compose.onNodeWithTag("deepLight.source.layer").assertIsSelected()
         compose.onNodeWithTag("deepLight.hideBackground").performScrollTo().performClick()
         compose.onNodeWithTag("deepLight.start").performScrollTo().performClick()
@@ -186,7 +185,7 @@ class Bugs108DeviceTest {
         compose.runOnIdle {
             store.seek(0)
             for (map in listOf(baseColor, normals)) {
-                store.moveClipToOverlay(map)
+                store.engineForStress.moveClipToOverlay(map)
                 store.moveLayerToPlayhead(map, alignEnd = false)
             }
             store.setLayerVisible(baseColor, false)
@@ -220,8 +219,7 @@ class Bugs108DeviceTest {
             assertEquals(0, store.precompDepth)
             return store.effects.single { it.typeId == lightType }.effectId
         }
-        compose.onNodeWithTag("edit.dock.items").performScrollToNode(hasTestTag("edit.dock.deepLight"))
-        compose.onNodeWithTag("edit.dock.deepLight").performClick()
+        compose.runOnIdle { store.openAreaDeepLight(source) }
         val effect = enterMaps()
         val body = compose.onNodeWithTag("effects.settings.body")
         fun bind(index: Int, layer: Long) {

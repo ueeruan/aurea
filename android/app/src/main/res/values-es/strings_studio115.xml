@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Interface Estúdio (1.1.5). -->
+<!-- Interface de Edição (1.1.5). -->
 <resources>
-    <string name="ui_mode_studio">Estudio</string>
-    <string name="ui_mode_studio_hint">Pistas, grupos y herramientas por capa</string>
-    <string name="ui_mode_switch_to_studio">Cambiar a la interfaz Estudio</string>
-    <string name="ui_mode_switched_studio">Interfaz Estudio.</string>
     <string name="studio_to_composition">Volver a Composición</string>
     <string name="studio_timeline">Pistas del proyecto</string>
     <string name="studio_empty">Añade algo para empezar</string>

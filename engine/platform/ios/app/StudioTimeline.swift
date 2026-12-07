@@ -12,7 +12,7 @@ import UIKit
 // =============================================================================
 
 extension Font {
-    /// Itálico do Estúdio: a Roboto do app só tem o corte reto, a do sistema tem o itálico de verdade.
+    /// Itálico da Edição: a Roboto do app só tem o corte reto, a do sistema tem o itálico de verdade.
     static func studioItalic(_ size: CGFloat, _ weight: Font.Weight) -> Font { .system(size: size, weight: weight).italic() }
 }
 
@@ -775,7 +775,7 @@ private struct StudioCanvas: View {
         var picture: Bool { !clip.adjustment && (clip.kind == 1 || clip.kind == 2) }
     }
 
-    /// Cor e ícone da camada no Estúdio.
+    /// Cor e ícone da camada na Edição.
     private static func look(_ clip: LayerItem) -> (Color, EditIcon) {
         if clip.adjustment { return (Color(hex: 0xFFA463F2), .effects) }
         switch clip.kind {

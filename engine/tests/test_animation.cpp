@@ -417,6 +417,29 @@ AUREA_TEST(Easing, OvershootPassesTheEndAndLandsExactly) {
     AUREA_CHECK(dip < 0.0f);
 }
 
+// A alça do gráfico desliza: um passo pequeno na quantidade muda pouco a curva
+// (antes ela pulava de um em um), e todo valor começa em 0 e pousa em 1.
+AUREA_TEST(Easing, CountsSlideWithoutJumpsAndLandOnTheEnd) {
+    struct Kind { Interpolation kind; f32 scale, lo, hi, b, c; };
+    for (const Kind& k : {Kind{Interpolation::Elastic, 8.0f, 1.0f, 8.0f, 0.05f, 1.0f}, Kind{Interpolation::Bounce, 8.0f, 1.0f, 8.0f, 0.8f, 1.0f},
+                          Kind{Interpolation::Wave, 15.0f, 0.0f, 15.0f, 1.0f, 0.0f}, Kind{Interpolation::BounceLoop, 15.0f, 0.0f, 15.0f, 1.0f, 0.0f},
+                          Kind{Interpolation::BounceDecay, 15.0f, 0.0f, 15.0f, 1.0f, 0.35f}}) {
+        constexpr int kTimes = 200;
+        std::vector<f32> before;
+        f32 worst = 0.0f, end = 0.0f;
+        for (f32 n = k.lo; n <= k.hi + 1e-4f; n += 0.01f) {
+            std::vector<f32> now;
+            for (int i = 0; i <= kTimes; ++i) now.push_back(apply_easing(k.kind, i / f32(kTimes), n / k.scale, k.b, k.c, kEaseParamMarker));
+            AUREA_CHECK(now.front() == 0.0f && now.back() == 1.0f);
+            end = std::max(end, std::fabs(apply_easing(k.kind, 0.99999f, n / k.scale, k.b, k.c, kEaseParamMarker) - 1.0f));
+            for (usize i = 0; i < before.size(); ++i) worst = std::max(worst, std::fabs(now[i] - before[i]));
+            before = now;
+        }
+        AUREA_CHECK(worst < 0.1f);
+        AUREA_CHECK(end < 0.01f);
+    }
+}
+
 AUREA_TEST(Easing, ElasticOscillatesDampsAndSettlesOnTheEnd) {
     // O padrão com parâmetros é a curva elástica de sempre (3 ciclos, k 6).
     Keyframe legacy; legacy.interp = Interpolation::Elastic;
@@ -645,6 +668,29 @@ AUREA_TEST(Track, RepeatUsesTheSameEaseAfterEveryReset) {
     AUREA_CHECK_EQ(track.sample(FrameIndex{42}), 60.0f);
 }
 
+// 1.1.5: Cíclica com pico, duração do ciclo, decaimento e pontas.
+AUREA_TEST(Easing, CyclicHandlesKeepTheOldCurveAndShapeTheNewOne) {
+    const auto shape = [](f32 t, f32 count, f32 peak, f32 decay, f32 sharp) {
+        return apply_easing(Interpolation::Cyclic, t, count / 8.0f, peak, cyclic_pack(decay, sharp), kEaseParamMarker);
+    };
+    // O ponto de partida das alças é a própria curva antiga.
+    for (int c = 0; c <= 8; ++c)
+        for (int i = 0; i <= 64; ++i) {
+            const f32 t = static_cast<f32>(i) / 64.0f;
+            AUREA_CHECK_NEAR(shape(t, static_cast<f32>(c), 0.5f, 0.0f, 0.0f),
+                             apply_easing(Interpolation::Cyclic, t, static_cast<f32>(c) / 8.0f, 0.0f, 0.0f, kEaseParamMarker), 2e-4f);
+        }
+    // c = 1,5: cada ciclo dura meio trecho. O pico fica onde a alça manda.
+    AUREA_CHECK_NEAR(shape(0.1f, 1.5f, 0.2f, 0.0f, 0.0f), 1.0f, 1e-4f);
+    AUREA_CHECK_NEAR(shape(0.5001f, 1.5f, 0.2f, 0.0f, 0.0f), 0.0f, 1e-4f);
+    // Pontas retas: metade da subida no meio do caminho do tempo.
+    AUREA_CHECK_NEAR(shape(0.025f, 1.5f, 0.2f, 0.0f, 1.0f), 0.25f, 1e-3f);
+    // Decaimento: o vale sobe com o tempo e, em 100 %, a curva pousa em 1 sem salto.
+    AUREA_CHECK_NEAR(shape(0.5f, 1.5f, 0.2f, 0.6f, 0.0f), 0.3f, 1e-3f);
+    AUREA_CHECK_NEAR(shape(0.999f, 1.3f, 0.2f, 1.0f, 0.5f), 1.0f, 2e-3f);
+    AUREA_CHECK(shape(0.0f, 1.3f, 0.2f, 1.0f, 0.5f) == 0.0f && shape(1.0f, 1.3f, 0.2f, 0.0f, 0.5f) == 1.0f);
+}
+
 // 0.4.6: texto dinâmico — contador e timecode a cada quadro.
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/timeline/Layer.hpp"
@@ -657,6 +703,15 @@ AUREA_TEST(TextDynamic, CounterAndTimecodeTokensFollowTheFrame) {
     AUREA_CHECK_EQ(text::expand_dynamic(t, 10.0, 11.0, 95.0, 30.0), std::string("1.000 pts · 00:00:03:05"));
     t.content = "{#}"; t.counterTo = 1.5; t.counterDecimals = 2;
     AUREA_CHECK_EQ(text::expand_dynamic(t, 5.0, 11.0, 5.0, 30.0), std::string("0,75"));
+    // 1.1.5: a curva do contador com alças próprias e com parâmetros.
+    t.counterFrom = 0.0; t.counterTo = 100.0; t.counterDecimals = 0;
+    t.counterEase = static_cast<u8>(Interpolation::Bezier);
+    t.counterCurve = Vec4{0.0f, 1.0f, 0.0f, 1.0f};
+    const std::string fast = text::expand_dynamic(t, 2.0, 11.0, 2.0, 30.0);
+    AUREA_CHECK_EQ(fast, text::format_counter(100.0 * cubic_bezier(0.0f, 1.0f, 0.0f, 1.0f, 0.2f), 0, true));
+    t.counterEase = static_cast<u8>(Interpolation::Cyclic);
+    t.counterCurve = Vec4{1.0f / 8.0f, 0.0f, 0.0f, kEaseParamMarker};
+    AUREA_CHECK_EQ(text::expand_dynamic(t, 5.0, 16.0, 5.0, 30.0), std::string("100"));
     t.content = "{t} / {f}";
     AUREA_CHECK_EQ(text::expand_dynamic(t, 0.0, 11.0, 3725.0, 25.0), std::string("2:29 / 3725"));
     // Desligado: as marcas ficam como foram digitadas.
@@ -841,6 +896,56 @@ AUREA_TEST(FreeEase, BounceLoopConvertsToEditablePointsWithoutChangingTheShape) 
             if (!(worst < 0.03f)) std::printf("kind %d n %u pontos %zu erro %.4f\n", static_cast<int>(kind), n, p.size(), worst);
             AUREA_CHECK_MSG(worst < 0.03f, "a curva livre se afasta do quique");
         }
+    }
+}
+
+AUREA_TEST(FreeEase, CycleCountGrowsAndShrinksKeepingTheEditedOnes) {
+    const auto finite = [](const std::vector<FreeEasePoint>& q) {
+        for (usize i = 0; i < q.size(); ++i) {
+            if (!std::isfinite(q[i].x + q[i].y + q[i].inX + q[i].inY + q[i].outX + q[i].outY)) return false;
+            if (i && q[i].x <= q[i - 1].x) return false;
+        }
+        return q.size() >= 2 && q.size() <= kFreeEaseMaxPoints && q.back().x == 1.0f && q.back().y == 1.0f;
+    };
+    std::vector<FreeEasePoint> p;
+    free_ease_from_curve(Interpolation::BounceLoop, 2.0f / 15.0f, 1.0f, 0.0f, kEaseParamMarker, 1, p);
+    AUREA_CHECK_EQ(free_ease_cycles(p), 3u);
+    // Mexe no 1º vale e troca a quantidade: ele continua mexido.
+    const u32 valley = free_ease_turns(p)[2];
+    p[valley].y -= 0.2f;
+    const f32 edited = p[valley].y;
+    for (f32 n : {1.0f, 2.0f, 5.0f, 8.0f}) {
+        const auto q = free_ease_with_cycles(p, n);
+        AUREA_CHECK(finite(q));
+        AUREA_CHECK_EQ(free_ease_cycles(q), static_cast<u32>(n));
+        AUREA_CHECK_NEAR(q[free_ease_turns(q)[2]].y, edited, 1e-5f);
+    }
+    // Sem mudar a quantidade, a curva é a mesma.
+    const auto same = free_ease_with_cycles(p, 3.0f);
+    for (int i = 0; i <= 100; ++i) AUREA_CHECK_NEAR(free_ease_eval(same, i / 100.0f), free_ease_eval(p, i / 100.0f), 1e-4f);
+    // Desliza: passos pequenos na alça dão mudanças pequenas na curva.
+    f32 worst = 0.0f;
+    std::vector<FreeEasePoint> before = free_ease_with_cycles(p, 2.0f);
+    for (int s = 1; s <= 200; ++s) {
+        const auto q = free_ease_with_cycles(p, 2.0f + s * 0.01f);
+        AUREA_CHECK(finite(q));
+        f32 sum = 0.0f;
+        for (int i = 0; i <= 100; ++i) sum += std::fabs(free_ease_eval(q, i / 100.0f) - free_ease_eval(before, i / 100.0f));
+        worst = std::max(worst, sum / 101.0f);
+        before = q;
+    }
+    AUREA_CHECK(worst < 0.05f);
+    // Uma curva sem vaivém ganha ciclos; todas as famílias seguem válidas e respeitam o teto.
+    free_ease_linear(p);
+    AUREA_CHECK_EQ(free_ease_cycles(p), 0u);
+    const auto wave = free_ease_with_cycles(p, 2.0f);
+    AUREA_CHECK_EQ(free_ease_cycles(wave), 2u);
+    AUREA_CHECK_NEAR(free_ease_eval(wave, 0.2f), 1.0f, 1e-3f);
+    AUREA_CHECK_NEAR(free_ease_eval(wave, 0.4f), 0.0f, 1e-3f);
+    for (Interpolation k : {Interpolation::Elastic, Interpolation::Bounce, Interpolation::Overshoot, Interpolation::Repeat,
+                            Interpolation::Steps, Interpolation::PingPong, Interpolation::Wave, Interpolation::Random, Interpolation::Cyclic}) {
+        free_ease_from_curve(k, 0.3f, 0.4f, 1.0f, 1.0f, 1, p);
+        for (f32 n = 0.0f; n <= 32.0f; n += 0.37f) AUREA_CHECK(finite(free_ease_with_cycles(p, n)));
     }
 }
 

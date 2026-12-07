@@ -11,4 +11,6 @@
     <string name="curve_param_decay">التناقص</string>
     <string name="curve_param_strength">القوة</string>
     <string name="curve_drag_free_hint">اسحب المقبض لضبط المنحنى؛ اضغط على الاسم بالأسفل لمزيد من الخيارات</string>
+    <string name="curve_param_peak">موضع الذروة</string>
+    <string name="curve_param_sharpness">حدّة القمة</string>
 </resources>

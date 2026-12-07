@@ -163,7 +163,7 @@ internal fun StudioTabs(labels: List<String>, current: Int, tag: String, onPick:
     }
 }
 
-/** Transformar do Estúdio: aba por grupo e uma régua por eixo (Z quando a camada usa 3D). */
+/** Transformar da Edição: aba por grupo e uma régua por eixo (Z quando a camada usa 3D). */
 @Composable
 internal fun StudioTransformPanel(env: PanelEnv) {
     val store = env.store
@@ -254,7 +254,7 @@ private fun StudioAxes(env: PanelEnv, face: TransformTab, props: IntArray) {
     }
 }
 
-/** Som do Estúdio: Volume (0 a 200 %, com keyframe e curva) ou Suavizar (entrada e saída). */
+/** Som da Edição: Volume (0 a 200 %, com keyframe e curva) ou Suavizar (entrada e saída). */
 @Composable
 internal fun StudioSoundPanel(env: PanelEnv) {
     val store = env.store

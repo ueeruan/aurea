@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** As faixas da interface Estúdio: ordem, faixa dividida, som embaixo e keyframes mostrados. */
+/** As faixas da interface de Edição: ordem, faixa dividida, som embaixo e keyframes mostrados. */
 class StudioRowsTest {
     private fun layer(id: Long, z: Int, track: Int = 0, start: Int = 0, kind: Int = LayerType.Video.kind) = LayerRow(
         id = id, kind = kind, zIndex = z, startFrame = start, endFrame = start + 30, opacity = 1f, flags = 1, effectCount = 0,

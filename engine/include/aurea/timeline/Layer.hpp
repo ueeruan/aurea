@@ -249,7 +249,7 @@ struct TextAnimator {
     /// 0 esquerda, 1 centro, 2 direita — ou 3 ajustar kerning (o layout refeito
     /// com o avanço da letra nova; o que o Aurea sempre fez, padrão dos antigos).
     u8   charAlign = 3;
-    /// 1.1.5, animação pronta do Estúdio (text/TextMotion.hpp): 0 = animador
+    /// 1.1.5, animação pronta da Edição (text/TextMotion.hpp): 0 = animador
     /// comum; senão o id da animação, que usa só o seletor (base, ordem,
     /// semente), o progresso e os ajustes abaixo.
     u16  motion = 0;
@@ -344,6 +344,9 @@ struct TextKey {
     u32         alignment = 0;
 };
 
+/// Valores do texto dinâmico na ponte (`Engine::set_text_dynamic`).
+inline constexpr u32 kTextDynamicValues = 10;
+
 struct TextData {
     std::string content  = "Texto";
     FontId      font{};
@@ -419,6 +422,8 @@ struct TextData {
     u8          counterDecimals = 0;          ///< 0..6
     bool        counterGrouping = true;       ///< separador de milhar (1.000)
     u8          counterEase = static_cast<u8>(Interpolation::Linear);
+    /// 1.1.5: alças ou parâmetros da curva do contador (x1, y1, x2, y2).
+    Vec4        counterCurve{0.42f, 0.0f, 0.58f, 1.0f};
     /// Projeto de antes da v49: a letra ia para margem + posição na caixa
     /// (o alinhamento não contava). Fica assim até mexerem no caminho.
     bool        pathLegacyLayout = false;
@@ -1012,13 +1017,10 @@ struct Layer {
     /// é por ele que o ripple magnético anda: aparar e apagar mexem só nos
     /// vizinhos de `trackId`, nunca em quem está em outra linha.
     u32      trackId = 0;
-    /// Faixa A onde o áudio ligado deste vídeo aparece (0 = a primeira faixa A).
+    /// Só da leitura: a faixa A da Edição antiga onde o áudio deste vídeo tocava.
     u32      audioTrackId = 0;
-    /// O áudio já virou um clipe próprio: a faixa A não mostra mais este vídeo.
+    /// O áudio já virou um clipe próprio ("Separar áudio").
     bool     audioUnlinked = false;
-    /// Derivados da faixa (olho, mudo, solo); não vão para o arquivo.
-    bool     trackHidden = false;
-    bool     trackMuted = false;
     /// LINHA MAGNÉTICA: os cortes desta camada se comportam como uma faixa de
     /// montagem de vídeo, não como uma camada solta no tempo.
     ///

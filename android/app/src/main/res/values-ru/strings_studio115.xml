@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Interface Estúdio (1.1.5). -->
+<!-- Interface de Edição (1.1.5). -->
 <resources>
-    <string name="ui_mode_studio">Студия</string>
-    <string name="ui_mode_studio_hint">Дорожки, группы и инструменты слоя</string>
-    <string name="ui_mode_switch_to_studio">Перейти в интерфейс «Студия»</string>
-    <string name="ui_mode_switched_studio">Интерфейс «Студия».</string>
     <string name="studio_to_composition">Вернуться в «Композицию»</string>
     <string name="studio_timeline">Дорожки проекта</string>
     <string name="studio_empty">Добавьте что-нибудь, чтобы начать</string>

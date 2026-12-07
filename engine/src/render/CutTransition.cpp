@@ -28,7 +28,7 @@ bool visual(const Layer& clip) noexcept {
 }
 
 bool can_see(const Layer& clip, bool onlySolo, bool includeGuides) noexcept {
-    return clip.visible && !clip.trackHidden && (!onlySolo || clip.solo) && (includeGuides || !clip.guide);
+    return clip.visible && (!onlySolo || clip.solo) && (includeGuides || !clip.guide);
 }
 
 struct BoundAdjustment {

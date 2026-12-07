@@ -98,19 +98,6 @@ enum class LayerTimeArrangement : u32 {
     StartsAtPlayhead = 5, EndsAtPlayhead = 6,
 };
 
-/// As edições de `Engine::edit_track_clip`. Os números são contrato das pontes.
-enum class TrackEditOp : u32 {
-    Move = 0,            ///< sobrepõe o que estiver no destino
-    MoveInsert = 1,      ///< abre espaço no destino e fecha na origem
-    TrimIn = 2, TrimOut = 3,
-    RippleTrimIn = 4, RippleTrimOut = 5,
-    Roll = 6,            ///< `layer` é o clipe à esquerda do corte
-    Slip = 7, Slide = 8,
-    Razor = 9, RazorAll = 10,
-    RippleDelete = 11, Lift = 12,
-    MoveLinkedAudio = 13,
-};
-
 enum class EngineState : u8 {
     Uninitialized = 0,
     Ready,
@@ -1129,8 +1116,9 @@ public:
     bool set_text_style(u64 layerId, const f32* values, u32 count = 18) noexcept;
     bool query_text_style(u64 layerId, f32* values, u32 capacity = 18) noexcept;
     /// 0.4.6: texto dinâmico (TextData::dynamic). v = {ligado, de, até, casas
-    /// 0..6, separador de milhar, curva (Interpolation)}. Um passo de desfazer.
-    bool set_text_dynamic(u64 layerId, const f64* v6) noexcept;
+    /// 0..6, separador de milhar, curva (Interpolation), x1, y1, x2, y2}: são
+    /// kTextDynamicValues valores. Um passo de desfazer.
+    bool set_text_dynamic(u64 layerId, const f64* values) noexcept;
     /// 0.4.6: o vídeo repete além do fim da fonte (bit 9 do timeFlags do detalhe).
     bool set_layer_media_loop(u64 layerId, bool on) noexcept;
     /// 0.4.6: tangentes espaciais do keyframe de posição no quadro LOCAL `time`
@@ -1140,7 +1128,7 @@ public:
     /// keyframes k, n × (x, y), k × (tempo, x, y, entrada x, y, saída x, y)],
     /// no espaço do pai. Devolve quantos floats escreveu (0 = sem caminho).
     u32 query_position_path(u64 layerId, f32* out, u32 capacity) noexcept;
-    bool query_text_dynamic(u64 layerId, f64* out6) noexcept;
+    bool query_text_dynamic(u64 layerId, f64* out) noexcept;
     /// 0.5.2: PREENCHIMENTO COM TEXTURA do texto (TextData::texture,
     /// text/TextTexture.hpp; EngineMedia.cpp). v = {tipo (0 cor lisa, 1..18
     /// procedural, 19 imagem), mapeamento (0 bloco, 1 letra), contorno também,
@@ -2643,20 +2631,13 @@ public:
     /// já existe não muda — a opção de cada uma manda.
     void set_edit_mode(bool on) noexcept;
     [[nodiscard]] bool edit_mode() noexcept;
-    /// INTERFACE DO PROJETO (0.2.5): 0 = Composição (padrão), 1 = Edição. Fica
-    /// no projeto — cada projeto reabre na interface em que foi deixado — e não
-    /// entra no desfazer (é um modo de tela, não uma edição). Passar para a
-    /// Edição liga o ímã da composição atual e, se nenhuma linha for magnética,
-    /// faz da linha de vídeo/imagem mais funda a TRILHA PRINCIPAL magnética —
-    /// isso sim num passo de desfazer. Voltar à Composição não desliga o ímã:
-    /// a pessoa decide no menu. false = sem projeto ou modo inválido.
+    /// INTERFACE DO PROJETO: `kUiModeComposition` (padrão) ou `kUiModeEdit`. Fica
+    /// no projeto (cada projeto reabre na interface em que foi deixado) e não
+    /// entra no desfazer: é um modo de tela, nenhuma camada muda.
+    /// false = sem projeto ou modo inválido.
     bool set_project_ui_mode(u32 mode) noexcept;
     [[nodiscard]] u32 project_ui_mode() noexcept;
-    /// A TRILHA PRINCIPAL da interface de Edição: o trecho de vídeo/imagem/
-    /// composição mais fundo na pilha (id empacotado). A linha dele (`trackId`)
-    /// é a trilha principal; 0 = nenhuma mídia ainda.
-    [[nodiscard]] u64 main_track_anchor() noexcept;
-    /// "Para camada" da Edição: o corte sai da trilha principal para uma linha
+    /// "Para camada": o corte sai da trilha principal para uma linha
     /// só dele logo ACIMA dela, solto no tempo; o buraco que ficou na trilha
     /// principal fecha. `atFrame` >= 0 também leva o corte para esse quadro (a
     /// mídia importada como camada entra no cabeçote). Um passo de desfazer.
@@ -2718,24 +2699,6 @@ public:
     /// Slip changes source time only. Roll/slide never ripple unrelated layers.
     bool edit_clip_time(u64 layerId, u32 operation, i64 amount, u64 previous = 0, u64 next = 0) noexcept;
 
-    // --- Faixas da Edição (EngineTracks.inl) -------------------------------------
-    /// Uma edição de montagem, um passo de desfazer. `frame` é o novo início
-    /// (Move, MoveInsert), a nova borda (Trim, RippleTrim), o novo corte (Roll),
-    /// o quadro do corte (Razor) ou o deslocamento (Slip, Slide). Falso = nada
-    /// mudou (faixa travada, sem espaço, sem mídia além da borda).
-    [[nodiscard]] bool edit_track_clip(u32 operation, u64 layerId, i64 frame, u32 track = 0) noexcept;
-    /// [nº de faixas, nº de áudios ligados, entrada, saída], depois (id, flags) de
-    /// cada faixa (1 áudio, 2 trava, 4 mudo/olho, 8 solo, 16 alvo) e (camada, faixa A).
-    [[nodiscard]] std::vector<i64> query_edit_timeline() noexcept;
-    /// `flag`: 0 trava, 1 mudo/olho, 2 solo, 3 alvo.
-    bool set_edit_track_flag(u32 track, u32 flag, bool on) noexcept;
-    [[nodiscard]] u32 add_edit_track(bool audio) noexcept;
-    /// Só faixa vazia, e sempre sobra uma de cada tipo.
-    bool remove_edit_track(u32 track) noexcept;
-    /// `which`: 0 entrada, 1 saída; −1 tira a marca.
-    bool set_edit_mark(u32 which, i64 frame) noexcept;
-    /// Tira o trecho marcado das faixas com alvo. `extract` fecha o buraco; senão, levanta.
-    bool edit_marked_range(bool extract) noexcept;
     // --- Omega timeline (área 03, P1-8): alças de velocidade -----------------------
     /// Estica (ou encolhe) a camada para [newStart, newEnd) mantendo o MESMO
     /// trecho da fonte: a velocidade vira `velocidade × antiga / nova` (faixa
@@ -3523,7 +3486,6 @@ private:
     Status set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, bool resetMetalFinish) noexcept;
     Result<u64> replace_layer_image_impl(u64 layerId, const u8* rgba, u32 width, u32 height, const char* name,
                                          const char* sourcePath, u8 orientation, usize rowBytes, ImagePixels* owned) noexcept;
-    void fit_sequence_locked(Composition& comp) noexcept;
     void refresh_plugin_refs_locked();
     Status set_image3d_impl(u64 layerId, const scene3d::Image3DSpec& spec) noexcept;
     /// Material metálico sem ambiente na cena sai preto: liga o estúdio de cromo.
@@ -4138,7 +4100,7 @@ private:
         std::vector<LayerAnimator> layerAnimators;   ///< animadores de camada copiados
         std::vector<Track> layerAnimTracks;          ///< trilhas deles (effectIndex = posição na cópia)
     } clipboard_;
-    /// Animações prontas do texto copiadas (Estúdio), com as trilhas.
+    /// Animações prontas do texto copiadas (Edição), com as trilhas.
     struct TextMotionCopy { TextAnimator animator; std::vector<Track> tracks; i64 first = 0, last = 0; };
     std::vector<TextMotionCopy> textMotionClipboard_;
     /// Por AssetId empacotado. Pixels IMUTÁVEIS e compartilhados: trocar uma
@@ -4316,11 +4278,6 @@ private:
     /// no fim dela (nunca no cabeçote, que sobreporia os cortes); `length` em
     /// quadros. Devolve se reposicionou. Chamar com `modelMutex_` travado.
     bool place_on_magnetic_line_locked(Composition& comp, LayerId id, i64 length) noexcept;
-    /// Interface de Edição: o áudio vai para uma LINHA DE ÁUDIO (só áudio, sem
-    /// ímã) no tempo que já tem, embaixo da trilha principal — a primeira linha de
-    /// áudio livre nesse trecho, ou uma nova. Nunca entra na sequência dos vídeos.
-    /// Chamar com `modelMutex_` travado.
-    void place_on_audio_line_locked(Composition& comp, LayerId id) noexcept;
     [[nodiscard]] i64 navigation_end_locked(const Composition* comp) const noexcept;
     u64  nextFrameDueNs_ = 0;                 ///< quando o playhead muda de frame (tocando)
     std::atomic<bool> renderRunning_{false};

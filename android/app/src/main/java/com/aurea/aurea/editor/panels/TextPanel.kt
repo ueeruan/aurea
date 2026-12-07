@@ -237,6 +237,7 @@ internal fun TextPanel(env: PanelEnv, layout: Boolean = false) {
         ).map { (a, label, icon) -> PanelItem(com.aurea.aurea.ui.theme.CupertinoGlyph.Textformat, stringResource(label), "text.align.$a", on = td.alignment == a, contentIcon = icon) { store.setTextAlignment(a) } }, columns = 3)
         // F4: o resto do texto mora noutras funções; os atalhos levam até elas.
         Spacer(Modifier.height(8.dp))
+        CaptionPanelLink(env)
         PanelItemRow(com.aurea.aurea.ui.theme.CupertinoGlyph.DocText, stringResource(R.string.fn_text_layout), "text.layout.link", chevron = true) {
             env.onOpenPanel(EditorPanel.TextLayout)
         }
@@ -288,11 +289,52 @@ private fun TextDynamicSection(env: PanelEnv) {
             store.setTextDynamicValue(3, kotlin.math.round(it).toDouble())
         }
         ToggleLine(stringResource(R.string.text_counter_grouping), d[4] > .5) { store.setTextDynamicValue(4, if (it) 1.0 else 0.0) }
-        // Curva do contador: Linear (1), Suave (5), Entrada (3), Saída (4).
-        val eases = listOf(1 to R.string.panel_linear, 5 to R.string.pn_ease_in_out, 3 to R.string.pn_ease_in, 4 to R.string.pn_ease_out)
-        ChipRow(stringResource(R.string.panel_curva), eases.map { stringResource(it.second) }, eases.indexOfFirst { it.first == d[5].toInt() }) {
-            store.setTextDynamicValue(5, eases[it].first.toDouble())
+        CounterCurve(store, d)
+    }
+}
+
+/** As curvas prontas do contador; depois de escolher, as alças do gráfico ajustam. */
+private val CounterEases = listOf(
+    R.string.panel_linear to Ease(Interp.LINEAR, 0f, 0f, 1f, 1f),
+    R.string.pn_ease_in_out to Ease(Interp.EASE_IN_OUT, 0f, 0f, 1f, 1f),
+    R.string.pn_ease_in to Ease(Interp.EASE_IN, 0f, 0f, 1f, 1f),
+    R.string.pn_ease_out to Ease(Interp.EASE_OUT, 0f, 0f, 1f, 1f),
+    R.string.curve_type_overshoot to Ease(Interp.OVERSHOOT, 0f, 0f, 0f, 0f).overshoot(),
+    R.string.pn_textpreset_bounce to DefaultBounce,
+    R.string.pn_textpreset_elastic to Ease(Interp.ELASTIC, 0f, 0f, 0f, 0f).elastic(),
+    R.string.curve_type_cyclic to Ease(Interp.CYCLIC, 0f, 0f, 0f, 0f).cyclic(),
+)
+
+/** 1.1.5: a curva do contador no mesmo gráfico dos keyframes, com as alças de sempre. */
+@Composable
+private fun CounterCurve(store: com.aurea.aurea.state.EditorStore, d: DoubleArray) {
+    if (d.size < 10) return
+    val ease = Ease(d[5].toInt(), d[6].toFloat(), d[7].toFloat(), d[8].toFloat(), d[9].toFloat())
+    fun set(e: Ease) = store.setTextDynamicValues(5, doubleArrayOf(e.interp.toDouble(), e.x1.toDouble(), e.y1.toDouble(), e.x2.toDouble(), e.y2.toDouble()))
+    ChipRow(stringResource(R.string.panel_curva), CounterEases.map { stringResource(it.first) }, CounterEases.indexOfFirst { it.second.interp == ease.interp }) {
+        set(CounterEases[it].second)
+    }
+    val samples = remember(ease) { engineEaseSamples(ease) }
+    com.aurea.aurea.ui.i18n.KeepLtr {
+        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(180.dp).clip(RoundedCornerShape(10.dp))
+            .background(AureaColors.CurveGraphBackground).testTag("text.counter.curve")) {
+            CurveGraph(
+                ease = ease, samples = samples, progress = { null }, overshoot = true,
+                onBegin = { store.beginGesture("curva do contador") }, onChange = { set(it) }, onEnd = { store.endGesture() },
+                description = stringResource(R.string.curve_drag_free_hint),
+                onFreeBegin = {}, onFreeChange = {}, onFreeEnd = {},
+            )
         }
+    }
+}
+
+/** Faixa de legendas: o painel de texto edita o bloco do cabeçote; daqui se abre a lista de blocos, com estilo e fonte de cada um. */
+@Composable
+internal fun CaptionPanelLink(env: PanelEnv) {
+    val store = env.store
+    if (store.captionTracks.none { it.layer == store.primary }) return
+    PanelItemRow(com.aurea.aurea.ui.theme.CupertinoGlyph.CaptionsBubble, stringResource(R.string.panel_legendas), "text.captions.link", chevron = true) {
+        env.onOpenPanel(EditorPanel.Captions)
     }
 }
 

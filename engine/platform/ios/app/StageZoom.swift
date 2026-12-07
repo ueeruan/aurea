@@ -414,7 +414,7 @@ struct ViewModeColumn: View {
             // 1.1.4: a vista (câmera) e a Cena 3D vieram das pílulas do palco (a antiga
             // "Ver pela câmera ativa", sempre desligada, deu lugar à vista): 7 células +
             // zoom de 1,8. A célula nunca fica menor que 40 pt; aí a coluna ROLA.
-            let units: CGFloat = 8.8
+            let units: CGFloat = modes.grid ? 9.8 : 8.8
             let unit = max(geometry.size.height / units, 40)
             let scrolls = unit * units > geometry.size.height + 0.5
             Group {
@@ -465,6 +465,14 @@ struct ViewModeColumn: View {
                     .onAppear { gridAnchor = g.frame(in: .global) }
                     .onChange(of: g.frame(in: .global)) { gridAnchor = $0 }
             })
+            // Grade ligada: a aparência dela (cor, mesclagem, espaçamento) fica sempre à mão.
+            if modes.grid {
+                cell(CupertinoGlyph.Gear, "preview_grid_appearance", state: "", on: false, tag: "viewmode.grid.appearance") {
+                    modes.spacingOpen = false
+                    gridAppearanceOpen = true
+                }
+                .frame(height: unit)
+            }
             cell(modes.solo == 1 ? OmegaGlyph.soloOn : modes.solo == 2 ? CupertinoGlyph.CircleLefthalfFill : OmegaGlyph.soloOff,
                  "om_vm_solo", state: modes.solo == 1 ? "om_vm_solo_only" : modes.solo == 2 ? "om_vm_solo_dim" : "om_vm_solo_off",
                  on: modes.solo != 0, enabled: hasSelection, tag: "viewmode.solo") { modes.cycleSolo() }

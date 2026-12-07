@@ -600,7 +600,7 @@ std::string expand_dynamic(const TextData& t, f64 local, f64 duration, f64 compF
     const f32 progress = static_cast<f32>(std::clamp(local / span, 0.0, 1.0));
     const Interpolation ease = t.counterEase <= static_cast<u8>(kLastInterpolation)
         ? static_cast<Interpolation>(t.counterEase) : Interpolation::Linear;
-    const f32 k = apply_easing(ease, progress, 0.42f, 0.0f, 0.58f, 1.0f);
+    const f32 k = apply_easing(ease, progress, t.counterCurve.x, t.counterCurve.y, t.counterCurve.z, t.counterCurve.w);
     const f64 value = t.counterFrom + (t.counterTo - t.counterFrom) * static_cast<f64>(k);
     const i64 frame = std::max<i64>(0, static_cast<i64>(std::floor(compFrame + 1e-6)));
     const i64 rate = std::max<i64>(1, static_cast<i64>(std::llround(fps)));

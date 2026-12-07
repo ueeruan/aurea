@@ -1,9 +1,16 @@
-# Interface Estúdio (1.1.5)
+# Interface de Edição (1.1.5)
 
-Terceira interface do editor, ao lado de Composição (0) e Edição (1). `uiMode = 2`, gravada no
-projeto pelo motor. Escolhida em **Ajustes do projeto → Edição → Interface**; a saída fica na
-própria interface (menu ⋯) e nos mesmos ajustes. O projeto é o mesmo nas três: nenhuma edição é
-convertida ao trocar.
+A segunda interface do editor, ao lado da Composição (0). `uiMode = 2`, gravada no projeto pelo
+motor. Escolhida ao criar o projeto ou em **Ajustes do projeto → Edição → Interface**; a saída também
+fica no menu ⋯ da própria interface. Trocar de interface não converte nenhuma edição.
+
+Nasceu como "Estúdio" e, por pedido do usuário em 07/12/2026, tomou o lugar e o nome da Edição antiga
+(`uiMode = 1`, trilha principal magnética e Dock), que foi removida. O código mantém o prefixo `Studio`.
+
+Projeto salvo na Edição antiga abre aqui: ao ler o arquivo, `retire_legacy_edit` troca 1 por 2 e grava
+em cada camada o olho, o mudo e o solo que eram da faixa. O ímã só fica ligado se a pessoa já o usava.
+Saíram com ela: travar faixa, marcas de entrada e saída, inserir/sobrepor e as ferramentas ripple, roll,
+slip e slide.
 
 Especificação feita por leitura estática (REA/JADX + aapt2) de um editor móvel de referência; nada
 foi executado, então gestos e animações são inferidos das classes e layouts. Código, ícones e
@@ -37,6 +44,8 @@ Câmera, Sobreposições (entram em Tela), Sons. Com uma câmera no projeto, a p
 - Grupo: Entrar, Desagrupar, Transformar, Fx, Preset, Mesclagem, Volume, Agrupar
 - Nulo e câmera: Transformar, Fx, Preset, Agrupar
 - Partículas: Editar, Transformar, Agrupar
+- Depois dessas, só do AUREA: Edição automática e Congelar (vídeo), Filtros e Ajustar (camadas com
+  imagem), Transições (vídeo, foto e grupo), Cor, Lente e Máscara
 - Agrupar some quando o projeto já está no 5º nível.
 
 ## Painéis
@@ -49,7 +58,8 @@ Câmera, Sobreposições (entram em Tela), Sons. Com uma câmera no projeto, a p
 - **Velocidade**: folha com Linear, Curva e Remapear tempo.
 - **Volume** e **Suavizar**: folha de 144 dp com deslizantes.
 - **Curva**: gráfico por cima da prévia; embaixo copiar, colar, inverter, categorias e lista.
-- **Forma, Recorte, Preset, Partículas**: painéis do AUREA dentro da moldura do Estúdio.
+  Em Elástico, Quique e Onda a quantidade é contínua (`ease_count`): a alça desliza sem degraus.
+- **Forma, Recorte, Preset, Partículas**: painéis do AUREA dentro da moldura da Edição.
 - Com painel aberto, em cima dele fica a faixa única da camada (78 dp) com os keyframes.
 
 ## Aparência das camadas

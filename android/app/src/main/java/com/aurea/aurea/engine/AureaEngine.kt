@@ -292,6 +292,9 @@ class AureaEngine private constructor() {
         @JvmStatic external fun nativeSampleFreeEase(points: FloatArray, out: FloatArray): Int
         @JvmStatic external fun nativeFreeEaseInsert(points: FloatArray, x: Float): FloatArray?
         @JvmStatic external fun nativeFreeEaseRemove(points: FloatArray, index: Int): FloatArray?
+        /** Quantos ciclos (vaivéns) a curva tem, e a mesma curva com outra quantidade (aceita fração). */
+        @JvmStatic external fun nativeFreeEaseCycles(points: FloatArray): Int
+        @JvmStatic external fun nativeFreeEaseWithCycles(points: FloatArray, cycles: Float): FloatArray?
         @JvmStatic external fun nativeSpeedGraphTangent(handles: FloatArray, incoming: Boolean, power: Int,
             base: Float, fraction: Float, velocity: Float, editing: Boolean): FloatArray?
         /** Taxa de vídeo (bps) que o export usaria: a regra do motor (BitratePolicy). `quality` 0/1/2. */
@@ -1062,14 +1065,6 @@ class AureaEngine private constructor() {
     fun setText3dOutline(layer: Long, param: Int, value: Float): Boolean = nativeSetText3dOutline(nativeHandle, layer, param, value)
     /** ◆ da largura (0) ou da cor (1). */
     fun toggleText3dOutlineKey(layer: Long, group: Int): Boolean = nativeToggleText3dOutlineKey(nativeHandle, layer, group)
-    // Faixas da Edição: `op` é o número de TrackEditOp (EditTimeline.kt, TrackOp).
-    fun editTrackClip(op: Int, layer: Long, frame: Long, track: Int): Boolean = nativeEditTrackClip(nativeHandle, op, layer, frame, track)
-    fun queryEditTimeline(): LongArray = nativeQueryEditTimeline(nativeHandle) ?: LongArray(0)
-    fun setEditTrackFlag(track: Int, flag: Int, on: Boolean): Boolean = nativeSetEditTrackFlag(nativeHandle, track, flag, on)
-    fun addEditTrack(audio: Boolean): Int = nativeAddEditTrack(nativeHandle, audio)
-    fun removeEditTrack(track: Int): Boolean = nativeRemoveEditTrack(nativeHandle, track)
-    fun setEditMark(which: Int, frame: Long): Boolean = nativeSetEditMark(nativeHandle, which, frame)
-    fun editMarkedRange(extract: Boolean): Boolean = nativeEditMarkedRange(nativeHandle, extract)
     /** PNG para 3D: decodifica e traça, então fora da thread principal. Negativo = -Errc. */
     fun addImage3d(path: String, name: String): Long = nativeAddImage3d(nativeHandle, path, name)
     fun queryImage3d(layer: Long, out: FloatArray): Boolean = nativeQueryImage3d(nativeHandle, layer, out)
@@ -1332,7 +1327,7 @@ class AureaEngine private constructor() {
     fun textFont(layer: Long): String? = nativeTextFont(nativeHandle, layer)
     fun setTextStyle(layer: Long, v: FloatArray): Boolean = nativeSetTextStyle(nativeHandle, layer, v)
     fun queryTextStyle(layer: Long, out: FloatArray): Boolean = nativeQueryTextStyle(nativeHandle, layer, out)
-    /** 0.4.6: texto dinâmico — {ligado, de, até, casas, separador, curva} (`set_text_dynamic`). */
+    /** 0.4.6: texto dinâmico — {ligado, de, até, casas, separador, curva, x1, y1, x2, y2} (`set_text_dynamic`). */
     fun setTextDynamic(layer: Long, v: DoubleArray): Boolean = nativeSetTextDynamic(nativeHandle, layer, v)
     /**
      * 0.5.2: preenchimento com textura do texto (`set_text_texture`): {tipo (0 lisa, 1..18, 19 imagem),
@@ -1853,11 +1848,9 @@ class AureaEngine private constructor() {
     /** Modo Edição (timeline magnética) da composição atual. */
     fun setEditMode(on: Boolean) = nativeSetEditMode(nativeHandle, on)
     fun editMode(): Boolean = nativeEditMode(nativeHandle)
-    /** Interface do projeto (0.2.5): 0 = Composição (padrão), 1 = Edição. Ligar a Edição liga o ímã. */
+    /** Interface do projeto (0.2.5): 0 = Composição (padrão), 2 = Edição. Só a tela muda. */
     fun setProjectUiMode(mode: Int): Boolean = nativeSetProjectUiMode(nativeHandle, mode)
     fun projectUiMode(): Int = nativeProjectUiMode(nativeHandle)
-    /** O trecho de mídia mais fundo: a linha dele é a trilha principal da Edição (0 = nenhum). */
-    fun mainTrackAnchor(): Long = nativeMainTrackAnchor(nativeHandle)
     /** "Para camada": linha própria acima da trilha principal; [atFrame] >= 0 leva ao quadro. Um passo de desfazer. */
     fun moveClipToOverlay(layer: Long, atFrame: Long = -1): Boolean = nativeMoveClipToOverlay(nativeHandle, layer, atFrame)
     /** "Para trilha principal": entra no fim dela, magnético. Um passo de desfazer. */
@@ -2497,7 +2490,6 @@ class AureaEngine private constructor() {
     private external fun nativeSetEditMode(handle: Long, on: Boolean)
     private external fun nativeSetProjectUiMode(handle: Long, mode: Int): Boolean
     private external fun nativeProjectUiMode(handle: Long): Int
-    private external fun nativeMainTrackAnchor(handle: Long): Long
     private external fun nativeMoveClipToOverlay(handle: Long, layer: Long, atFrame: Long): Boolean
     private external fun nativeMoveClipToMainTrack(handle: Long, layer: Long): Boolean
     private external fun nativeSetCutTransition(handle: Long, outgoing: Long, incoming: Long, type: Int, frames: Int, layerName: String?): Boolean
@@ -2779,13 +2771,6 @@ class AureaEngine private constructor() {
     private external fun nativeAddReflectiveFloor(handle: Long): Long
     private external fun nativeAddText3d(handle: Long, content: String, fields: FloatArray, fontPath: String): Long
     private external fun nativeSetText3d(handle: Long, layer: Long, content: String, fields: FloatArray, fontPath: String): Boolean
-    private external fun nativeEditTrackClip(handle: Long, op: Int, layer: Long, frame: Long, track: Int): Boolean
-    private external fun nativeQueryEditTimeline(handle: Long): LongArray?
-    private external fun nativeSetEditTrackFlag(handle: Long, track: Int, flag: Int, on: Boolean): Boolean
-    private external fun nativeAddEditTrack(handle: Long, audio: Boolean): Int
-    private external fun nativeRemoveEditTrack(handle: Long, track: Int): Boolean
-    private external fun nativeSetEditMark(handle: Long, which: Int, frame: Long): Boolean
-    private external fun nativeEditMarkedRange(handle: Long, extract: Boolean): Boolean
     private external fun nativeAddImage3d(handle: Long, path: String, name: String): Long
     private external fun nativeQueryImage3d(handle: Long, layer: Long, out: FloatArray): Boolean
     private external fun nativeSetImage3d(handle: Long, layer: Long, values: FloatArray): Boolean

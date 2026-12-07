@@ -107,7 +107,7 @@ private val RowGap = 4.dp
 private val EyeW = 38.dp
 private val HandleW = 40.dp
 
-/** Cor e ícone da camada no Estúdio. */
+/** Cor e ícone da camada na Edição. */
 private fun studioLook(clip: LayerRow): Pair<Color, EditIcon> = when {
     clip.adjustment || clip.kind == LayerType.Adjustment.kind -> Color(0xFFA463F2) to EditIcon.Effects
     clip.kind == LayerType.Audio.kind -> Color(0xFF12B48B) to EditIcon.Music
@@ -277,7 +277,7 @@ private fun StudioLanes(
 
     fun frameAt(x: Float) = view.scrollFrames + (x - center) / view.pxPerFrame
     fun rowAt(y: Float): Int = floor((y - rulerH + view.scrollY) / pitch).toInt()
-    fun clampX() { view.scrollFrames = EditLaneLayout.clampCentered(view.scrollFrames, duration) }
+    fun clampX() { view.scrollFrames = clampCentered(view.scrollFrames, duration) }
     fun clampY() { view.scrollY = view.scrollY.coerceIn(0f, max(0f, contentBottom - height)) }
 
     LaunchedEffect(duration, view.pxPerFrame) { if (view.drag == null) clampX() }

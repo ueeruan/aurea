@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Interface Estúdio (1.1.5). -->
+<!-- Interface de Edição (1.1.5). -->
 <resources>
-    <string name="ui_mode_studio">الاستوديو</string>
-    <string name="ui_mode_studio_hint">مسارات ومجموعات وأدوات لكل طبقة</string>
-    <string name="ui_mode_switch_to_studio">التبديل إلى واجهة الاستوديو</string>
-    <string name="ui_mode_switched_studio">واجهة الاستوديو.</string>
     <string name="studio_to_composition">العودة إلى التركيب</string>
     <string name="studio_timeline">مسارات المشروع</string>
     <string name="studio_empty">أضف شيئًا للبدء</string>

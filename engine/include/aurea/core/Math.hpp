@@ -428,11 +428,21 @@ struct Color {
 // -----------------------------------------------------------------------------
 inline constexpr f32 kEaseParamMarker = -10.0f;
 
+/// Quantidade CONTÍNUA de oscilações/saltos: a alça do gráfico desliza sem
+/// pular de um em um. Perto de um inteiro (ruído de float de projetos e sliders)
+/// vale o inteiro, e aí a curva é exatamente a de sempre.
+[[nodiscard]] inline f32 ease_count(f32 v, f32 lo, f32 hi) noexcept {
+    if (!(v > lo)) return lo;
+    if (v >= hi) return hi;
+    const f32 r = std::round(v);
+    return std::fabs(v - r) < 0.002f ? r : v;
+}
+
 /// Overshoot: A = quanto passa do fim (0..1 → s 0..5). O padrão é o clássico
 /// s = 1,70158 (≈ 10 % além do valor final).
 inline constexpr f32 kOvershootMaxStrength = 5.0f;
 inline constexpr f32 kOvershootDefaultAmount = 1.70158f / kOvershootMaxStrength;
-/// Elástico: A = oscilações (round(A·8) ciclos, 1..8), B = amortecimento
+/// Elástico: A = oscilações (A·8 ciclos, 1..8, com fração), B = amortecimento
 /// (k = 2 + 16·B). O padrão (3 ciclos, k 6) é a curva elástica de sempre.
 inline constexpr f32 kElasticDefaultCycles = 3.0f / 8.0f;
 inline constexpr f32 kElasticDefaultDamping = 0.25f;
@@ -451,13 +461,33 @@ inline constexpr f32 kRandomDefaultCount = 6.0f / 30.0f;     ///< 8 degraus
 inline constexpr f32 kRandomDefaultSmooth = 0.0f;
 inline constexpr f32 kCyclicDefaultCount = 3.0f / 8.0f;
 
+/// 1.1.5: Cíclica com quatro ajustes. bx1 = c/8, com fração: cada ciclo dura
+/// 1/(c + ½) do trecho; by1 = onde fica o pico dentro do ciclo; bx2 guarda dois
+/// valores de 0 a 1: decaimento (a base sobe até ele) e pontas (0 onda, 1 reta).
+/// by1 = 0 é a Cíclica de sempre, com a mesma conta: projeto antigo não muda.
+inline constexpr f32 kCyclicPackScale = 1002001.0f;
+[[nodiscard]] inline f32 cyclic_pack(f32 decay, f32 sharp) noexcept {
+    return (std::round(clampf(decay, 0.0f, 1.0f) * 1000.0f) * 1001.0f + std::round(clampf(sharp, 0.0f, 1.0f) * 1000.0f)) / kCyclicPackScale;
+}
+[[nodiscard]] inline f32 cyclic_shape_ease(f32 t, f32 a, f32 peak, f32 packed) noexcept {
+    const f32 period = 1.0f / (clampf(a, 0.0f, 1.0f) * 8.0f + 0.5f);
+    const f32 top = clampf(peak, 0.02f, 0.98f);
+    const int bits = std::clamp(static_cast<int>(std::round(clampf(packed, 0.0f, 1.0f) * kCyclicPackScale)), 0, 1002000);
+    const f32 decay = static_cast<f32>(bits / 1001) / 1000.0f, sharp = static_cast<f32>(bits % 1001) / 1000.0f;
+    const f32 p = t / period, f = p - std::floor(p);
+    const f32 u = f < top ? f / top : 1.0f - (f - top) / (1.0f - top);
+    const f32 wave = 0.5f - 0.5f * std::cos(kPi * u);
+    const f32 base = decay * t;
+    return base + (1.0f - base) * (wave + (u - wave) * sharp);
+}
+
 /// 1.1.5: Quique em loop (`Interpolation::BounceLoop`) e Quique decrescente
 /// (`BounceDecay`). Usuário: "the ones we have feel stiff and only last for a
 /// certain amount of time. I want a looping bounce graph". O Quique de sempre
 /// encolhe os saltos no tempo (acaba cedo); aqui TODOS os saltos têm a mesma
 /// duração e ocupam o trecho inteiro: a queda inicial (meio arco, de 0 a 1) e
 /// depois N arcos balísticos que tocam o valor final (1) no fim de cada um.
-///   A (bx1) = saltos, 1 + round(A·15) → 1..16 (como o Repetir; mais que
+///   A (bx1) = saltos, 1 + A·15 → 1..16, com fração: o último salto nasce aos poucos (mais que
 ///             16 não cabe nos 64 pontos da curva livre ao converter)
 ///   B (by1) = altura do salto (0..1 do trecho; 1 = volta ao valor inicial)
 ///   C (bx2) = decaimento (só no BounceDecay): cada salto tem (1 − 0,9·C) da
@@ -482,16 +512,20 @@ inline constexpr f32 kBounceDecayDefaultDecay = 0.35f;            ///< ≈ 0,69 
 [[nodiscard]] inline f32 bounce_loop_ease(f32 t, f32 count01, f32 height01, f32 decay01) noexcept {
     if (!(t > 0.0f)) return 0.0f;
     if (t >= 1.0f) return 1.0f;
-    const u32 n = bounce_loop_count(count01);
+    const f32 n = 1.0f + ease_count(count01 * 15.0f, 0.0f, 15.0f);
+    const u32 arcs = static_cast<u32>(std::ceil(n));
+    const f32 last = n - static_cast<f32>(arcs - 1u);   // duração do último arco (1 = inteiro)
     const f32 height = clampf(height01, 0.0f, 1.0f);
     const f32 ratio = 1.0f - 0.9f * clampf(decay01, 0.0f, 1.0f);
     // Meio arco de queda + n arcos inteiros, todos com a mesma duração.
-    const f32 p = t * (static_cast<f32>(n) + 0.5f);
+    const f32 p = t * (n + 0.5f);
     if (p < 0.5f) return 4.0f * p * p;
     const f32 q = p - 0.5f;
-    const u32 k = std::min(static_cast<u32>(q), n - 1u);
-    const f32 u = clampf(q - static_cast<f32>(k), 0.0f, 1.0f);
-    const f32 h = height * std::pow(ratio, static_cast<f32>(k));
+    const u32 k = std::min(static_cast<u32>(q), arcs - 1u);
+    // Mesma gravidade: o arco mais curto sobe com o quadrado da duração.
+    const f32 span = k + 1u == arcs ? last : 1.0f;
+    const f32 u = clampf((q - static_cast<f32>(k)) / span, 0.0f, 1.0f);
+    const f32 h = height * span * span * std::pow(ratio, static_cast<f32>(k));
     return 1.0f - 4.0f * h * u * (1.0f - u);
 }
 
@@ -605,10 +639,13 @@ inline constexpr f32 kRepeatReturnMaxShare = 0.5f;
             return (k % 2 == 0) ? f : 1.0f - f;
         }
         case Interpolation::Wave: {
-            const f32 n = static_cast<f32>(1 + std::clamp(static_cast<int>(std::round(a * 15.0f)), 0, 15));
-            return t + 0.5f * clampf(b, 0.0f, 1.0f) * std::sin(2.0f * kPi * n * t);
+            const f32 n = 1.0f + ease_count(a * 15.0f, 0.0f, 15.0f);
+            // Com fração de ciclo, a reta tira a sobra do fim (a curva pousa em 1).
+            const f32 rest = n == std::round(n) ? 0.0f : t * std::sin(2.0f * kPi * n);
+            return t + 0.5f * clampf(b, 0.0f, 1.0f) * (std::sin(2.0f * kPi * n * t) - rest);
         }
         case Interpolation::Cyclic: {
+            if (b > 0.0f) return cyclic_shape_ease(t, a, b, c);
             const int cycles = std::clamp(static_cast<int>(std::round(a * 8.0f)), 0, 8);
             // An odd half-turn count reaches the next key with zero velocity.
             return 0.5f - 0.5f * std::cos(kPi * static_cast<f32>(2 * cycles + 1) * t);
@@ -643,15 +680,16 @@ inline constexpr f32 kRepeatReturnMaxShare = 0.5f;
     return reverse ? 1.0f - v : v;
 }
 
-/// Elástico (mola amortecida) com ciclos inteiros: cos(2πn·1) = 1, então a
-/// normalização por 1 − e^{−k} faz a curva pousar EXATAMENTE em 1 no fim.
+/// Elástico (mola amortecida): a normalização pelo valor em t = 1 faz a curva
+/// pousar EXATAMENTE em 1 no fim (com ciclos inteiros, 1 − e^{−k}).
 [[nodiscard]] inline f32 elastic_ease(f32 t, f32 cycles01, f32 damping01, bool reverse) noexcept {
     if (t <= 0.0f) return 0.0f;
     if (t >= 1.0f) return 1.0f;
-    const f32 n = static_cast<f32>(std::clamp(static_cast<int>(std::round(cycles01 * 8.0f)), 1, 8));
+    const f32 n = ease_count(cycles01 * 8.0f, 1.0f, 8.0f);
+    const f32 end = n == std::round(n) ? 1.0f : std::cos(2.0f * kPi * n);
     const f32 k = 2.0f + 16.0f * clampf(damping01, 0.0f, 1.0f);
     const f32 time = reverse ? 1.0f - t : t;
-    const f32 v = (1.0f - std::exp(-k * time) * std::cos(2.0f * kPi * n * time)) / (1.0f - std::exp(-k));
+    const f32 v = (1.0f - std::exp(-k * time) * std::cos(2.0f * kPi * n * time)) / (1.0f - std::exp(-k) * end);
     return reverse ? 1.0f - v : v;
 }
 
@@ -673,22 +711,26 @@ inline constexpr f32 kRepeatReturnMaxShare = 0.5f;
             // projects: by2=-10 opts into configurable ballistic rebounds.
             // The marker lies outside the editable Bezier range (-2..3).
             if (by2 == -10.f) {
-                const int count = std::clamp(int(std::round(bx1 * 8.f)), 1, 8);
+                // Com fração, o último salto nasce aos poucos (altura e duração).
+                const f32 bounces = ease_count(bx1 * 8.f, 1.f, 8.f);
+                const int count = static_cast<int>(std::ceil(bounces));
+                const f32 last = bounces - static_cast<f32>(count - 1);
                 const f32 restitution = clampf(by1, 0.1f, 0.9f);
                 const bool reverse = bx2 < 0.5f;
                 const f32 time = reverse ? 1.f-t : t;
                 f32 total = 1.f, r = restitution;
-                for (int i=0; i<count; ++i, r*=restitution) total += 2.f*r;
+                for (int i=0; i<count; ++i, r*=restitution) total += 2.f*(i+1==count ? r*last : r);
                 const f32 landing = 1.f/total;
                 f32 value = (time/landing)*(time/landing);
                 if (time >= landing) {
                     f32 start = landing; r = restitution;
                     value = 1.f;
                     for (int i=0; i<count; ++i, r*=restitution) {
-                        const f32 span = 2.f*landing*r;
+                        const f32 power = i+1==count ? r*last : r;
+                        const f32 span = 2.f*landing*power;
                         if (time <= start+span || i+1==count) {
                             const f32 u = clampf((time-start)/span,0.f,1.f);
-                            value = 1.f-4.f*r*r*u*(1.f-u); break;
+                            value = 1.f-4.f*power*power*u*(1.f-u); break;
                         }
                         start += span;
                     }
@@ -725,7 +767,8 @@ inline constexpr f32 kRepeatReturnMaxShare = 0.5f;
             return by2 == kEaseParamMarker ? ease_cycle_curve(kind, t, bx1, by1, bx2)
                                            : ease_cycle_curve(kind, t, kRandomDefaultCount, kRandomDefaultSmooth, 0.0f);
         case Interpolation::Cyclic:
-            return ease_cycle_curve(kind, t, by2 == kEaseParamMarker ? bx1 : kCyclicDefaultCount, 0.0f, 0.0f);
+            return by2 == kEaseParamMarker ? ease_cycle_curve(kind, t, bx1, by1, bx2)
+                                           : ease_cycle_curve(kind, t, kCyclicDefaultCount, 0.0f, 0.0f);
         case Interpolation::Overshoot:
             // Sem marcador (curva escolhida por um caminho que não grava os
             // parâmetros): o overshoot padrão, no sentido normal.

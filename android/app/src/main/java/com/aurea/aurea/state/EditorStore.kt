@@ -2055,11 +2055,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (!light) lastFullModelNs = now
         detailPending = false   // o refreshDetail() do fim desta função já cobre o pedido
         curveRevision++
-        // Normalize legacy/unassigned tracks before reading the layer rows
-        // that the timeline joins to those tracks. The iOS model reads in
-        // the same order.
         if (!light) uiMode = engine.projectUiMode()
-        editTimeline = if (uiMode == UI_MODE_EDIT) com.aurea.aurea.editor.EditTimelineData.parse(engine.queryEditTimeline()) else null
         val fresh = readLayers()
         if (!LayerRow.sameRows(layers, fresh)) layers = fresh
         if (!light || captionsStale) refreshCaptionTracks()
@@ -2068,7 +2064,6 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (!light) {
             editMode = engine.editMode()
             hideShy = engine.hideShy()
-            mainTrackAnchor = engine.mainTrackAnchor()
             // Bug #6: a composição mudou por fora do abrir/fechar (desfazer com o grupo
             // aberto, "Tirar do grupo"): os ids de camada da outra composição não
             // valem aqui — a seleção, as trilhas abertas e as miniaturas recomeçam.
@@ -4866,9 +4861,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val targets = editingLayers.filter { it.id in ids && !it.locked }
         if (targets.isEmpty()) return
         if (playing) pause()
-        // Na Composição, só linhas magnéticas participam do ripple automático
-        // e apenas enquanto o ímã geral está ligado. Edição tem a fita principal.
-        val closes = ripple ?: (engine.editMode() && (uiMode == UI_MODE_EDIT || targets.any { it.magnetic }))
+        // Só linhas magnéticas participam do ripple automático, e apenas enquanto o ímã geral está ligado.
+        val closes = ripple ?: (engine.editMode() && targets.any { it.magnetic })
         if (closes) {
             // Modo Edição: some e o buraco fecha (um passo de desfazer).
             engine.rippleDelete(targets.map { it.id }.toLongArray())
@@ -6459,8 +6453,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 }
                 // "Camada" da Edição: cada mídia numa linha própria, no cabeçote.
                 if (asOverlay) imported.forEach { if (it !in audioIds) engine.moveClipToOverlay(it, overlayFrame) }
-                else placeImportedClips(imported.filter { it !in audioIds }, overlayFrame)
-                // 1.1.5: "Sobreposições" do Estúdio já entra com o modo de mesclagem (Tela).
+                // 1.1.5: "Sobreposições" da Edição já entra com o modo de mesclagem (Tela).
                 if (blendMode != null) send { imported.forEach { if (it !in audioIds) setLayerBlendMode(it, blendMode) } }
                 refreshNow()
                 if (imported.isNotEmpty()) {
@@ -8856,6 +8849,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshDetailSoon()
     }
 
+    /** Troca vários valores seguidos a partir de [from] num passo só (a curva do contador). */
+    fun setTextDynamicValues(from: Int, values: DoubleArray) {
+        val id = primary ?: return
+        val v = (textDynamic ?: return).copyOf()
+        if (from + values.size > v.size) return
+        values.copyInto(v, from)
+        textDynamic = v
+        engine.setTextDynamic(id, v)
+        refreshDetailSoon()
+    }
+
     /** Põe a marca (`{#}`, `{tc}`, `{t}`, `{f}`) no fim do texto e liga o modo dinâmico. */
     fun insertTextToken(token: String) {
         val id = primary ?: return
@@ -10037,86 +10041,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /**
      * INTERFACE do projeto (0.2.5): [UI_MODE_COMPOSITION] (a principal, padrão)
-     * ou [UI_MODE_EDIT] (trilha principal, cortes em sequência). Vem do motor:
+     * ou [UI_MODE_EDIT] (faixas, grupos e ferramentas por camada). Vem do motor:
      * fica gravada no projeto e pode ser trocada a qualquer momento.
      */
     var uiMode by mutableStateOf(UI_MODE_COMPOSITION)
         private set
-
-    /** Faixas e marcas da Edição (nulo na Composição). */
-    internal var editTimeline by mutableStateOf<com.aurea.aurea.editor.EditTimelineData?>(null)
-        private set
-    /** Onde a próxima mídia entra: 0 no fim da V1, 1 inserindo no cabeçote, 2 sobrepondo. */
-    var editPlacement by mutableIntStateOf(0)
-
-    fun editTrackClip(op: Int, layer: Long, frame: Long, track: Int): Boolean {
-        if (toastAction != null) toastAction = null
-        val ok = engine.editTrackClip(op, layer, frame, track)
-        if (!ok) showToast(appText(R.string.edit_track_blocked))
-        refreshNow()
-        return ok
-    }
-
-    fun setEditTrackFlag(track: Int, flag: Int, on: Boolean) {
-        engine.setEditTrackFlag(track, flag, on)
-        refreshNow()
-    }
-
-    fun addEditTrack(audio: Boolean): Int {
-        val track = engine.addEditTrack(audio)
-        refreshNow()
-        return track
-    }
-
-    /** Tira as faixas vazias acima das três de cada tipo (o motor recusa as que têm clipe). */
-    fun removeEmptyEditTracks() {
-        val tracks = editTimeline?.tracks ?: return
-        listOf(false, true).forEach { audio -> tracks.filter { it.audio == audio }.drop(3).reversed().forEach { engine.removeEditTrack(it.id) } }
-        refreshNow()
-    }
-
-    /** Marca a entrada ou a saída no cabeçote; de novo no mesmo quadro, tira a marca. */
-    fun toggleEditMark(which: Int) {
-        val data = editTimeline ?: return
-        val frame = playhead.toLong()
-        engine.setEditMark(which, if ((if (which == 0) data.markIn else data.markOut) == frame) -1L else frame)
-        refreshNow()
-    }
-
-    fun editMarkedRange(extract: Boolean) {
-        if (!engine.editMarkedRange(extract)) showToast(appText(R.string.edit_mark_needed))
-        refreshNow()
-    }
-
-    fun razorAllAtPlayhead() { editTrackClip(com.aurea.aurea.editor.TrackOp.RAZOR_ALL, 0L, playhead.toLong(), 0) }
-
-    /** Leva a mídia recém-importada (que entrou no fim da V1) para o cabeçote. */
-    private fun placeImportedClips(ids: List<Long>, from: Long) {
-        if (uiMode != UI_MODE_EDIT || editPlacement == 0) return
-        val op = if (editPlacement == 1) com.aurea.aurea.editor.TrackOp.MOVE_INSERT else com.aurea.aurea.editor.TrackOp.MOVE
-        var frame = from
-        ids.forEach { id ->
-            refreshNow()
-            val length = layers.firstOrNull { it.id == id }?.let { (it.endFrame - it.startFrame).toLong() } ?: return@forEach
-            if (engine.editTrackClip(op, id, frame, 0)) frame += length
-        }
-    }
-
-    /** O trecho de mídia mais fundo: a linha dele é a trilha principal da Edição (0 = nenhum). */
-    var mainTrackAnchor by mutableStateOf(0L)
-        private set
-
-    /** "Para camada" (Edição): o corte vai para uma linha própria acima da trilha principal. */
-    fun moveClipToOverlay(layer: Long) {
-        if (playing) pause()
-        if (engine.moveClipToOverlay(layer)) refreshNow()
-    }
-
-    /** "Para trilha principal" (Edição): o corte entra no fim da trilha principal. */
-    fun moveClipToMainTrack(layer: Long) {
-        if (playing) pause()
-        if (engine.moveClipToMainTrack(layer)) refreshNow()
-    }
 
     /** O tipo da transição no corte que entra em [incoming] (0 = nenhuma). */
     fun cutTransition(incoming: Long): Int = engine.cutTransition(incoming)
@@ -10136,17 +10065,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         return ok
     }
 
-    /** Troca a interface do projeto; a Edição liga o ímã (regra do motor). */
+    /** Troca a interface do projeto; as camadas ficam como estão. */
     fun setUiMode(mode: Int, announce: Boolean = true) {
         if (mode == uiMode || !engine.setProjectUiMode(mode)) return
         if (playing) pause()
         clearSelection()
         refreshNow()
-        if (announce) showToast(appText(when (mode) {
-            UI_MODE_EDIT -> R.string.ui_mode_switched_edit
-            UI_MODE_STUDIO -> R.string.ui_mode_switched_studio
-            else -> R.string.ui_mode_switched_composition
-        }))
+        if (announce) showToast(appText(if (mode == UI_MODE_EDIT) R.string.ui_mode_switched_edit else R.string.ui_mode_switched_composition))
     }
 
     fun toggleEditMode() {
@@ -13766,7 +13691,5 @@ enum class Text3DPreset(val labelRes: Int) {
 
 /** Interface de Composição (camadas): a principal e o padrão de todo projeto novo. */
 const val UI_MODE_COMPOSITION = 0
-/** Interface de Edição (trilha principal magnética, cortes em sequência). */
-const val UI_MODE_EDIT = 1
-/** Interface Estúdio (1.1.5): as camadas da Composição em faixas, cabeçote no meio e ferramentas embaixo. */
-const val UI_MODE_STUDIO = 2
+/** Interface de Edição (1.1.5): as camadas em faixas, cabeçote no meio e ferramentas embaixo. O 1 era a Edição antiga. */
+const val UI_MODE_EDIT = 2

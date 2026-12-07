@@ -2304,7 +2304,7 @@ std::vector<u8> build_project_section(const Project& p) {
     // não acha o byte e fica na Composição; versão antiga ignora o que sobra.
     w.u8v(ed.uiMode);
     // 0.3.6: o ímã de antes da Edição (logo depois da interface; leitor antigo ignora).
-    w.u8v(ed.magnetBeforeEdit);
+    w.u8v(0);   // o ímã antes da Edição antiga
 
     return std::vector<u8>(w.bytes().begin(), w.bytes().end());
 }
@@ -2418,18 +2418,14 @@ std::vector<u8> build_timeline_section(const Project& p, u32 timelineVersion) {
             w.f32v(pp.fogHeightMeters);
             w.f32v(pp.fogBaseHeightMeters);
         }
-        // v63: faixas da Edição, entrada e saída, e o áudio ligado de cada camada.
-        w.u32v(static_cast<u32>(c.edit_tracks().size()));
-        for (const EditTrack& t : c.edit_tracks()) {
-            w.u32v(t.id);
-            w.u32v((t.audio ? 1u : 0u) | (t.locked ? 2u : 0u) | (t.muted ? 4u : 0u) | (t.solo ? 8u : 0u) | (t.target ? 16u : 0u));
-        }
-        w.i64v(c.mark_in());
-        w.i64v(c.mark_out());
+        // v63: faixas e marcas da Edição antiga (vazias desde a 1.1.5) e o áudio separado.
+        w.u32v(0);
+        w.i64v(-1);
+        w.i64v(-1);
         w.u32v(c.order().size());
         for (u32 i = 0; i < c.order().size(); ++i) {
             const Layer* l = c.layer(c.order().at(i));
-            w.u32v(l ? l->audioTrackId : 0u);
+            w.u32v(0);
             w.boolv(l && l->audioUnlinked);
         }
         // v64: o osso do pai ("Prender a um osso"), só das camadas que têm.
@@ -2682,14 +2678,35 @@ void apply_project_section(const u8* data, usize size, Project& p) {
     ed.uiMode = 0;
     if (r.good() && r.remaining() >= 1) {
         const u8 mode = r.u8v();
-        ed.uiMode = mode <= kProjectUiModeLast ? mode : 0;
+        ed.uiMode = mode == kUiModeEdit || mode == kUiModeLegacyEdit ? mode : kUiModeComposition;
     }
-    // 0.3.6: ausente (arquivo antigo) = não registrado; voltar à Composição não mexe no ímã.
+    // 0.3.6: ausente (arquivo antigo) = não registrado.
     ed.magnetBeforeEdit = 0;
     if (r.good() && r.remaining() >= 1) {
         const u8 bits = r.u8v();
         ed.magnetBeforeEdit = (bits & EditMagnetBefore::Recorded) ? static_cast<u8>(bits & 7u) : u8{0};
     }
+}
+
+/// A Edição de trilha magnética saiu na 1.1.5: o projeto deixado nela abre na
+/// Edição nova com a mesma imagem e o mesmo som. O ímã que ela ligava desliga;
+/// o que a pessoa já usava antes dela fica.
+void retire_legacy_edit(Project& p) {
+    EditorSettings& ed = p.editor_settings();
+    const bool legacy = ed.uiMode == kUiModeLegacyEdit;
+    const u8 before = ed.magnetBeforeEdit;
+    p.timeline().for_each_composition([&](CompositionId id, const Composition&) {
+        Composition* c = p.timeline().composition(id);
+        if (!c) return;
+        c->retire_edit_tracks(legacy);
+        if (!legacy) return;
+        if (!(before & EditMagnetBefore::CompMagnet)) c->set_edit_mode(false);
+        if (!(before & EditMagnetBefore::AnyLine))
+            for (u32 i = 0; i < c->order().size(); ++i)
+                if (Layer* l = c->layer(c->order().at(i))) l->magneticTrack = false;
+    });
+    if (legacy) ed.uiMode = kUiModeEdit;
+    ed.magnetBeforeEdit = 0;
 }
 
 /// `salvage` (abertura de último recurso): uma camada que não dá para ler encerra a
@@ -2901,8 +2918,7 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
                 const u32 id = r.u32v(), bits = r.u32v();
                 c->restore_edit_track(id, bits);
             }
-            const i64 in = r.i64v(), out = r.i64v();
-            c->set_marks(in < 0 ? -1 : in, out < 0 ? -1 : out);
+            (void)r.i64v(); (void)r.i64v();   // marcas da Edição antiga
             const u32 layerCount = r.u32v();
             for (u32 i = 0; i < layerCount; ++i) {
                 const u32 lane = r.u32v();
@@ -3552,6 +3568,42 @@ void apply_motion_sculpt_section(const u8* data, usize size, Project& p) {
 /// progresso vão com as outras da camada.
 ///   u32 linhas · por linha: u32 comp · u32 camada · u32 animador · u16 id ·
 ///   f32 progresso · u32 ajustes · f32 por ajuste
+/// 1.1.5: a curva do contador do texto dinâmico, só onde ela não é a padrão.
+std::vector<u8> build_counter_curve_section(const Project& p) {
+    const Vec4 standard = TextData{}.counterCurve;
+    auto custom = [&](const Layer& l) {
+        const Vec4& c = l.text.counterCurve;
+        return c.x != standard.x || c.y != standard.y || c.z != standard.z || c.w != standard.w;
+    };
+    u32 rows = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) { rows += custom(l); });
+    if (!rows) return {};
+    ByteWriter w;
+    w.u32v(rows);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        if (!custom(l)) return;
+        const Vec4& c = l.text.counterCurve;
+        w.u32v(ci); w.u32v(li); w.f32v(c.x); w.f32v(c.y); w.f32v(c.z); w.f32v(c.w);
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_counter_curve_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > r.remaining() / 24) return;
+    for (u32 row = 0; row < rows; ++row) {
+        const u32 ci = r.u32v(), li = r.u32v();
+        const f32 x = r.f32v(), y = r.f32v(), z = r.f32v(), v = r.f32v();
+        if (!r.good()) return;
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(v)) continue;
+        if (ci >= comps.size() || li >= comps[ci]->order().size()) continue;
+        if (Layer* l = comps[ci]->layer(comps[ci]->order().at(li))) l->text.counterCurve = text::clamp_counter_curve(Vec4{x, y, z, v});
+    }
+}
+
 std::vector<u8> build_text_motion_section(const Project& p) {
     ByteWriter w;
     u32 rows = 0;
@@ -4158,6 +4210,8 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
         sections.push_back(PendingSection{SectionKind::FreeEase, 1, std::move(free)});
     if (auto motions = build_text_motion_section(project); !motions.empty())
         sections.push_back(PendingSection{SectionKind::TextMotion, 1, std::move(motions)});
+    if (auto counters = build_counter_curve_section(project); !counters.empty())
+        sections.push_back(PendingSection{SectionKind::CounterCurve, 1, std::move(counters)});
     if (auto controls = build_precomp_controls_section(project); !controls.empty())
         sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
@@ -4465,6 +4519,10 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
                 if (sh.version == 1) apply_text_motion_section(effective, effectiveSize, out);
                 else report.sectionsSkipped.push_back(sh.kind);
                 break;
+            case SectionKind::CounterCurve:
+                if (sh.version == 1) apply_counter_curve_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
+                break;
             case SectionKind::PrecompControls:
                 if (sh.version == 1) apply_precomp_controls_section(effective, effectiveSize, out);
                 else report.sectionsSkipped.push_back(sh.kind);
@@ -4485,6 +4543,7 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
         report.warning = "o projeto abriu com partes faltando";
     }
     if (!report.sectionsMigrated.empty()) report.olderFormat = true;
+    retire_legacy_edit(out);
 
     out.mark_clean();
     if (outReport) *outReport = report;

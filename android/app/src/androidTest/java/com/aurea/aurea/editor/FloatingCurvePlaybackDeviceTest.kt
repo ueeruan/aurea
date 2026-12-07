@@ -19,7 +19,6 @@ import com.aurea.aurea.editor.panels.Interp
 import com.aurea.aurea.editor.panels.easeOf
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.state.UI_MODE_COMPOSITION
-import com.aurea.aurea.state.UI_MODE_EDIT
 import com.aurea.aurea.ui.theme.AureaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -160,23 +159,7 @@ class FloatingCurvePlaybackDeviceTest {
         assertCompactPlacement("transport.play", aboveTransport = false)
 
         compose.runOnIdle {
-            store.setUiMode(UI_MODE_EDIT, announce = false)
-            screenSize.value = DpSize(960.dp, 620.dp)
-        }
-        compose.waitUntil(5_000) { store.uiMode == UI_MODE_EDIT && store.primary == null }
-        compose.runOnIdle { store.select(layer) }
-        compose.onNodeWithTag("edit.dock.items").performScrollToNode(hasTestTag("edit.dock.transform"))
-        compose.onNodeWithTag("edit.dock.transform").performClick()
-        openCurve()
-        assertCompactPlacement("edit.play", aboveTransport = true)
-        playAndPause("edit.play")
-
-        compose.runOnIdle { screenSize.value = DpSize(768.dp, 900.dp) }
-        assertCompactPlacement("edit.play", aboveTransport = false)
-        playAndPause("edit.play")
-
-        compose.runOnIdle {
-            store.setUiMode(UI_MODE_COMPOSITION, announce = false)
+            store.clearSelection()
             screenSize.value = DpSize(393.dp, 820.dp)
         }
         compose.waitUntil(5_000) { store.uiMode == UI_MODE_COMPOSITION && store.primary == null }

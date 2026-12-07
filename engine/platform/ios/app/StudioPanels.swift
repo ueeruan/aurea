@@ -7,10 +7,13 @@ import UIKit
 //  do AUREA na mesma moldura.
 // =============================================================================
 
-/// Qual metade do Som o rodapé pediu.
+/// O que o rodapé pediu aos painéis.
 @MainActor final class StudioRequests: ObservableObject {
     static let shared = StudioRequests()
     @Published var fades = false
+    /// Aba de Editar texto (Fonte, Estilo, Tipografia, Animação) e o cartão de animação aberto.
+    @Published var textTab = 0
+    @Published var textMotion = 0
 }
 
 // --- Desfoque de movimento da camada -----------------------------------------
@@ -126,7 +129,7 @@ private struct StudioKeyBar<Leading: View>: View {
     }
 }
 
-private struct StudioTabs: View {
+struct StudioTabs: View {
     let labels: [String]
     let current: Int
     let tag: String
@@ -161,7 +164,7 @@ private struct StudioTabs: View {
 }
 
 /// Uma linha de valor: rótulo, régua e caixa (toque = teclado). Um arrasto = um passo de desfazer.
-private struct StudioRulerRow: View {
+struct StudioRulerRow: View {
     @EnvironmentObject private var model: AureaModel
     let label: String
     let value: Float

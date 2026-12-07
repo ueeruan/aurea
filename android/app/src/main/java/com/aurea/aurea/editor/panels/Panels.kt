@@ -188,6 +188,8 @@ fun PanelContent(
                 com.aurea.aurea.editor.StudioTransformPanel(env)
             } else if (hasLayer && studio && panel == EditorPanel.Audio) {
                 com.aurea.aurea.editor.StudioSoundPanel(env)
+            } else if (hasLayer && studio && panel == EditorPanel.Text) {
+                com.aurea.aurea.editor.StudioTextPanel(env)
             } else if (hasLayer) {
                 when (panel) {
                     // Plugin V3: estes cinco um plugin pode substituir (sempre com volta ao original).

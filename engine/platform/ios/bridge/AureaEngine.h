@@ -697,6 +697,16 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSArray<NSNumber*>*)textAnimValues:(long long)layerId index:(uint32_t)index keys:(NSArray<NSNumber*>*)keys NS_SWIFT_NAME(textAnimValues(_:index:keys:));
 - (NSInteger)addTextSelector:(long long)layerId index:(uint32_t)index type:(uint32_t)type NS_SWIFT_NAME(addTextSelector(_:index:type:));
 - (BOOL)removeTextSelector:(long long)layerId index:(uint32_t)index selector:(uint32_t)selector NS_SWIFT_NAME(removeTextSelector(_:index:selector:));
+/// 1.1.5, animações prontas do texto: catálogo com 37 números por animação (categoria, base,
+/// aleatório, saída, 0 e 8 × nome/mínimo/máximo/padrão). `replace` < 0 acrescenta; senão troca no mesmo desfazer.
++ (NSArray<NSNumber*>*)textMotionCatalog;
+/// 6 letras × 12 números da miniatura em `progress` (0..1).
++ (NSArray<NSNumber*>*)textMotionSample:(uint32_t)motion progress:(float)progress NS_SWIFT_NAME(textMotionSample(_:progress:));
+- (NSInteger)applyTextMotion:(long long)layerId motion:(uint32_t)motion replace:(NSInteger)replace NS_SWIFT_NAME(applyTextMotion(_:motion:replace:));
+- (BOOL)resetTextMotion:(long long)layerId index:(uint32_t)index NS_SWIFT_NAME(resetTextMotion(_:index:));
+- (NSInteger)copyTextMotions:(long long)layerId index:(NSInteger)index NS_SWIFT_NAME(storeTextMotions(_:index:));
+- (NSInteger)pasteTextMotions:(long long)layerId NS_SWIFT_NAME(pasteTextMotions(_:));
+- (BOOL)hasTextMotionClipboard;
 - (BOOL)applyTextPreset:(long long)layerId preset:(uint32_t)preset;
 /// 0.5.0: preset no modelo do Motion (efeitos de texto com keyframes; 0..9).
 - (BOOL)applyMotionTextPreset:(long long)layerId preset:(uint32_t)preset;

@@ -2852,7 +2852,7 @@ struct TextAnimationSection: View {
             Button { editing = index } label: {
                 HStack(spacing: 8) {
                     CupertinoGlyph.text(Self.glyph(Int(v[1])), size: 18, color: on ? AureaColors.text : AureaColors.muted)
-                    Text(AureaText.t("edt_animation_n", index + 1)).font(.aurea(size: 13, weight: .semibold))
+                    Text(TextMotions.title(model, index)).font(.aurea(size: 13, weight: .semibold))
                         .foregroundStyle(on ? AureaColors.text : AureaColors.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(height: 37).contentShape(Rectangle())
             }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityIdentifier("anim.item.\(index)")
@@ -2988,7 +2988,7 @@ private struct TextAnimatorEditor: View {
                 Button(action: onClose) {
                     HStack(spacing: 8) {
                         CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: 18, color: AureaColors.text).mirrorsInRtl()
-                        Text(AureaText.t("edt_animation_n", index + 1)).font(.aurea(size: 14, weight: .bold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(TextMotions.title(model, index)).font(.aurea(size: 14, weight: .bold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     }.frame(height: 40).contentShape(Rectangle())
                 }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityIdentifier("\(tag).back")
                 Button {
@@ -3004,6 +3004,12 @@ private struct TextAnimatorEditor: View {
                     CupertinoGlyph.text(CupertinoGlyph.Trash, size: 18, color: AureaColors.fxListIcon).frame(width: 36, height: 40).contentShape(Rectangle())
                 }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityLabel(AureaText.t("panel_remover")).accessibilityIdentifier("\(tag).delete")
             }
+            // Animação pronta do Estúdio: só os ajustes dela (o seletor do animador comum não vale aqui).
+            if TextMotions.of(model, index) > 0 { TextMotionControls(index: index) } else { selectorSections(f, props: props, rig: rig, sweep: sweep, opacityRandomOrder: opacityRandomOrder, tag: tag, toggleProp: toggleProp) }
+        }
+    }
+    @ViewBuilder private func selectorSections(_ f: [Float], props: Int, rig: Bool, sweep: Bool, opacityRandomOrder: Bool, tag: String, toggleProp: @escaping (Int) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             PanelSection(title: AureaText.t(sweep ? "ae_anim_sweep" : "fxs_range"), glyph: CupertinoGlyph.ArrowLeftRight, tag: "\(tag).sec.range", startOpen: sweep, stacked: false) {
                 if sweep { sweepBody(0, f, tag: tag, showRandomOrder: !opacityRandomOrder) }
                 else {

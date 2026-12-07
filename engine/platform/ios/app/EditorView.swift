@@ -1135,7 +1135,7 @@ struct ContextSheet: View {
             case .transform:
                 if model.usesStudio { StudioTransformPanel() } else { PluginPanelOr("transform") { TransformView() } }
             case .text:
-                TextPanelView()
+                if model.usesStudio { StudioTextPanel() } else { TextPanelView() }
             case .effects:
                 PluginPanelOr("effects") { EffectsView() }
             case .layer3D:
@@ -1710,7 +1710,7 @@ enum DocumentImportPicker {
     ]
 }
 
-private enum NativeFontPreview {
+enum NativeFontPreview {
     static var names: [String: String] = [:]
     static func font(path: String, family: String, size: CGFloat) -> Font {
         if path.isEmpty { return family.isEmpty ? .aurea(size: size) : .custom(family, size: size) }

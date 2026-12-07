@@ -3,6 +3,7 @@
 // =============================================================================
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/text/TextTransform.hpp"
+#include "aurea/text/TextMotion.hpp"
 
 #include "aurea/timeline/Layer.hpp"
 #include "aurea/expr/Expression.hpp"
@@ -108,7 +109,7 @@ bool has_rig_animators(const TextData& t) noexcept {
 
 bool has_content_animators(const TextData& t) noexcept {
     for (const TextAnimator& a : t.animators)
-        if (a.enabled && (a.props & (kTextPropCharOffset | kTextPropCharValue | kTextPropReveal | kTextPropRandomize | kTextPropSpacing))) return true;
+        if (a.enabled && a.motion ? motion_changes_content(a.motion) : a.enabled && (a.props & (kTextPropCharOffset | kTextPropCharValue | kTextPropReveal | kTextPropRandomize | kTextPropSpacing))) return true;
     return false;
 }
 
@@ -283,7 +284,7 @@ Vec3 anim_hsv_to_rgb(Vec3 c) {
 } // namespace
 
 void evaluate_text_animators(const TextData& t, const TrackSet& tracks, f64 local, f64 fps, const std::vector<GlyphUnits>& units, u32 chars,
-                             u32 words, u32 lines, std::vector<GlyphAnim>& out) {
+                             u32 words, u32 lines, std::vector<GlyphAnim>& out, bool content) {
     out.assign(units.size(), GlyphAnim{});
     if (!has_animators(t)) return;
     const f64 timeSec = local / (fps > 0.0 ? fps : 30.0);
@@ -292,6 +293,10 @@ void evaluate_text_animators(const TextData& t, const TrackSet& tracks, f64 loca
         const TextAnimator& a = t.animators[ai];
         // O modelo do Motion avalia em evaluate_text_rigs; o conteúdo, antes do layout.
         if (!a.enabled || a.rig != 0) continue;
+        if (a.motion) {
+            evaluate_motion(t, ai, tracks, local, fps, units, chars, words, lines, content, out);
+            continue;
+        }
         selector_weights(a, ai, tracks, local, timeSec, units, chars, words, lines, weights);
         auto P = [&](u32 p, f32 fb) { return anim_param(tracks, ai, p, local, fb); };
         const Vec3 pos{P(kPosX, a.position.x), P(kPosY, a.position.y), P(kPosZ, a.position.z)};
@@ -421,6 +426,10 @@ f32* selector_param(TextSelector& s, u32 k) noexcept {
 } // namespace
 
 f32* animator_param_ref(TextAnimator& a, u32 key) noexcept {
+    if (key >= kMotionProgress) {
+        if (!a.motion || key >= kMotionKeyEnd) return nullptr;
+        return key == kMotionProgress ? &a.motionProgress : &a.motionParams[key - kMotionParam0];
+    }
     const u32 block = key / kSelectorKeyBlock, k = key % kSelectorKeyBlock;
     if (block > 0) return block <= a.moreSelectors.size() ? selector_param(a.moreSelectors[block - 1], k) : nullptr;
     if (f32* selector = selector_param(a.selector, k)) return selector;
@@ -478,7 +487,7 @@ void read_animator_fields(const TextAnimator& a, f32* v) noexcept {
     std::fill(v, v + kTextAnimatorFieldCount, 0.0f);
     v[0] = static_cast<f32>(a.props); v[1] = a.rig; v[2] = a.rigAnchor; v[3] = a.anchorGrouping; v[4] = a.cursor;
     v[5] = a.cursorBlink ? 1.f : 0.f; v[6] = a.charset; v[7] = a.preserveSpace ? 1.f : 0.f; v[8] = a.groupAlign.x; v[9] = a.groupAlign.y;
-    v[10] = a.charRange; v[11] = a.trackingType; v[12] = a.charAlign;
+    v[10] = a.charRange; v[11] = a.trackingType; v[12] = a.charAlign; v[13] = a.motion;
     const u32 extra = std::min<u32>(static_cast<u32>(a.moreSelectors.size()), kMaxTextSelectors - 1u);
     v[15] = static_cast<f32>(1u + extra);
     for (u32 si = 0; si <= extra; ++si) {
@@ -525,6 +534,12 @@ bool write_animator_field(TextAnimator& a, u32 field, f32 value) noexcept {
 }
 
 f32 clamp_animator_param(const TextAnimator& a, u32 key, f32 v) noexcept {
+    if (key >= kMotionProgress) {
+        const MotionSpec* spec = motion_spec(a.motion);
+        if (key == kMotionProgress || !spec || key >= kMotionKeyEnd) return std::clamp(v, 0.0f, 100.0f);
+        const MotionParam& p = spec->params[key - kMotionParam0];
+        return std::clamp(v, p.min, p.max);
+    }
     const u32 block = key / kSelectorKeyBlock, k = key % kSelectorKeyBlock;
     const TextSelector* s = block == 0 ? &a.selector : block <= a.moreSelectors.size() ? &a.moreSelectors[block - 1] : nullptr;
     const bool indexUnits = s && s->units == 1;

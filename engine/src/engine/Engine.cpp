@@ -34,6 +34,7 @@
 #include "aurea/text/TextLayerName.hpp"
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/text/TextTransform.hpp"
+#include "aurea/text/TextMotion.hpp"
 #include "aurea/timeline/LayerAnimator.hpp"
 #include "aurea/timeline/ShapeGeometry.hpp"
 #include "aurea/timeline/ShapeFill.hpp"   // Omega aparência: preenchimento animável
@@ -12951,6 +12952,126 @@ i32 Engine::add_text_animator(u64 layerId, u32 props) noexcept {
     project_->mark_dirty();
     request_render();
     return static_cast<i32>(l->text.animators.size() - 1);
+}
+
+namespace {
+constexpr const char* kTextMotionLabel = "animação de texto";
+
+/// O primeiro e o último quadro da camada, no tempo dela.
+FrameIndex first_local(const Layer& l) { return l.local_time(l.start); }
+FrameIndex last_local(const Layer& l) { return l.local_time(FrameIndex{std::max(l.start.value + 1, l.end.value - 1)}); }
+
+/// Progresso 0 → 100 do primeiro ao último quadro da camada; o resto parado nos padrões.
+void key_text_motion(Layer& l, u32 index) {
+    l.tracks.remove_if([&](const Track& t) { return t.property == TrackProperty::TextAnimParam && t.effectIndex == index; });
+    const FrameIndex first = first_local(l), last = last_local(l);
+    Track& progress = l.tracks.get_or_create(TrackProperty::TextAnimParam, index, text::kMotionProgress);
+    (void)progress.set(first, 0.0f, Interpolation::Linear);
+    (void)progress.set(last, 100.0f, Interpolation::Linear);
+}
+} // namespace
+
+i32 Engine::apply_text_motion(u64 layerId, u32 motion, i32 replace) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->locked || !supports_text_animation(*l) || !text::motion_spec(motion)) return -1;
+    const bool swap = replace >= 0;
+    if (swap ? static_cast<usize>(replace) >= l->text.animators.size() || !l->text.animators[static_cast<usize>(replace)].motion
+             : l->text.animators.size() >= 64) return -1;
+    Layer prepared = *l;
+    if (prepared.kind == LayerKind::Model3D && !ensure_text3d_layout(prepared).ok()) return -1;
+    if (!swap || history_.can_redo() || std::strcmp(history_.undo_label(), kTextMotionLabel) != 0)
+        history_.before_mutation(*comp, project_->timeline().current(), kTextMotionLabel);
+    *l = std::move(prepared);
+    bump_model_revision_locked();
+    const u32 index = swap ? static_cast<u32>(replace) : static_cast<u32>(l->text.animators.size());
+    if (swap) l->text.animators[index] = text::make_motion_animator(motion);
+    else l->text.animators.push_back(text::make_motion_animator(motion));
+    key_text_motion(*l, index);
+    project_->mark_dirty();
+    request_render();
+    return static_cast<i32>(index);
+}
+
+bool Engine::reset_text_motion(u64 layerId, u32 index) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->locked || index >= l->text.animators.size() || !l->text.animators[index].motion) return false;
+    history_.before_mutation(*comp, project_->timeline().current(), "restaurar animação de texto");
+    bump_model_revision_locked();
+    const bool enabled = l->text.animators[index].enabled;
+    l->text.animators[index] = text::make_motion_animator(l->text.animators[index].motion);
+    l->text.animators[index].enabled = enabled;
+    key_text_motion(*l, index);
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+u32 Engine::copy_text_motions(u64 layerId, i32 index) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l) return 0;
+    std::vector<TextMotionCopy> copies;
+    for (u32 i = 0; i < l->text.animators.size(); ++i) {
+        if (!l->text.animators[i].motion || (index >= 0 && static_cast<u32>(index) != i)) continue;
+        TextMotionCopy copy{l->text.animators[i], {}, first_local(*l).value, last_local(*l).value};
+        for (u32 k = 0; k < l->tracks.size(); ++k) {
+            const Track& t = l->tracks.at(k);
+            if (t.property == TrackProperty::TextAnimParam && t.effectIndex == i) copy.tracks.push_back(t);
+        }
+        copies.push_back(std::move(copy));
+    }
+    if (copies.empty()) return 0;   // nada para copiar: fica o que havia
+    textMotionClipboard_ = std::move(copies);
+    return static_cast<u32>(textMotionClipboard_.size());
+}
+
+bool Engine::has_text_motion_clipboard() noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    return !textMotionClipboard_.empty();
+}
+
+u32 Engine::paste_text_motions(u64 layerId) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->locked || !supports_text_animation(*l) || textMotionClipboard_.empty()
+        || l->text.animators.size() + textMotionClipboard_.size() > 64) return 0;
+    Layer prepared = *l;
+    if (prepared.kind == LayerKind::Model3D && !ensure_text3d_layout(prepared).ok()) return 0;
+    history_.before_mutation(*comp, project_->timeline().current(), "colar animação de texto");
+    *l = std::move(prepared);
+    bump_model_revision_locked();
+    for (const TextMotionCopy& copy : textMotionClipboard_) {
+        const u32 index = static_cast<u32>(l->text.animators.size());
+        l->text.animators.push_back(copy.animator);
+        for (Track t : copy.tracks) {
+            t.effectIndex = index;
+            // Do começo ao fim da camada de origem = do começo ao fim desta; o
+            // resto guarda a distância do começo.
+            const i64 first = first_local(*l).value, last = last_local(*l).value;
+            const bool whole = t.keys.size() == 2 && t.keys[0].time.value == copy.first && t.keys[1].time.value == copy.last;
+            const auto moved = [&](FrameIndex at) { return FrameIndex{whole && at.value == copy.last ? last : at.value - copy.first + first}; };
+            for (Keyframe& k : t.keys) k.time = moved(k.time);
+            for (FreeEaseKey& e : t.freeEases) e.time = moved(e.time);
+            l->tracks.add(std::move(t));
+        }
+    }
+    project_->mark_dirty();
+    request_render();
+    return static_cast<u32>(textMotionClipboard_.size());
 }
 
 bool Engine::remove_text_animator(u64 layerId, u32 index) noexcept {

@@ -7,6 +7,7 @@
 //  antes de virar dado de camada.
 // =============================================================================
 #include "aurea/text/TextAnimator.hpp"
+#include "aurea/text/TextMotion.hpp"
 #include "aurea/project/Presets.hpp"
 
 #include "aurea/effects/EffectRegistry.hpp"
@@ -452,6 +453,13 @@ void write_animators(json::Writer& w, const Preset& p) {
         w.key("randSeed").value(a.randSeed);
         w.key("letterSpacing").value(a.letterSpacing);
         w.key("lineSpacingEm").value(a.lineSpacingEm);
+        if (a.motion) {
+            w.key("motion").value(static_cast<u32>(a.motion));
+            w.key("motionProgress").value(a.motionProgress);
+            w.key("motionParams").begin_array();
+            for (const f32 v : a.motionParams) w.value(v);
+            w.end_array();
+        }
         w.end_object();
     }
     w.end_array();
@@ -813,6 +821,18 @@ bool read_animators(Reader& r, const json::Value& root, Preset& p) {
         a.randSeed = r.f(ao, "randSeed", 0.0f);
         a.letterSpacing = r.f(ao, "letterSpacing", 0.0f);
         a.lineSpacingEm = r.f(ao, "lineSpacingEm", 100.0f);
+        // Animação pronta de uma versão mais nova: o animador fica neutro.
+        if (const TextAnimator made = text::make_motion_animator(r.u(ao, "motion", 0, 65535)); made.motion) {
+            a.motion = made.motion;
+            a.motionProgress = r.f(ao, "motionProgress", made.motionProgress, 0.0, 100.0);
+            std::copy(std::begin(made.motionParams), std::end(made.motionParams), std::begin(a.motionParams));
+            if (const json::Value* values = r.arr(ao, "motionParams", 64)) {
+                for (u32 i = 0; i < text::kMotionParamCount && i < values->array.size(); ++i) {
+                    if (!values->array[i].is_number()) return r.fail("ajuste de animacao invalido");
+                    a.motionParams[i] = text::clamp_animator_param(a, text::kMotionParam0 + i, static_cast<f32>(values->array[i].number));
+                }
+            }
+        }
         if (!r.ok()) return false;
         p.animators.push_back(std::move(a));
     }
@@ -823,7 +843,7 @@ bool read_animators(Reader& r, const json::Value& root, Preset& p) {
             Track t;
             t.property = TrackProperty::TextAnimParam;
             t.effectIndex = r.u(tv, "animator", 0, kMaxAnimators);
-            t.effectParamIndex = r.u(tv, "param", 0, text::kSelectorKeyBlock * text::kMaxTextSelectors - 1);
+            t.effectParamIndex = r.u(tv, "param", 0, text::kMotionKeyEnd - 1);
             if (!r.ok()) return false;
             if (t.effectIndex >= p.animators.size()) return r.fail("trilha de animador inexistente");
             if (!r.keys(tv, t)) return false;

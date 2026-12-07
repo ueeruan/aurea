@@ -14,6 +14,7 @@
 #include "aurea/tracking/MotionTrackData.hpp"
 #include "aurea/timeline/LayerAnimator.hpp"
 #include "aurea/text/TextAnimator.hpp"
+#include "aurea/text/TextMotion.hpp"
 #include <cmath>
 #include <limits>
 
@@ -3545,6 +3546,63 @@ void apply_motion_sculpt_section(const u8* data, usize size, Project& p) {
     }
 }
 
+/// Seção TextMotion (v1, 1.1.5): as animações prontas do texto. Seção à parte:
+/// a Timeline não muda de versão, projeto sem elas fica byte a byte igual, e um
+/// leitor antigo pula (o animador fica neutro e o texto, parado). As trilhas do
+/// progresso vão com as outras da camada.
+///   u32 linhas · por linha: u32 comp · u32 camada · u32 animador · u16 id ·
+///   f32 progresso · u32 ajustes · f32 por ajuste
+std::vector<u8> build_text_motion_section(const Project& p) {
+    ByteWriter w;
+    u32 rows = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
+        for (const TextAnimator& a : l.text.animators) rows += a.motion != 0;
+    });
+    if (!rows) return {};
+    w.u32v(rows);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        for (u32 ai = 0; ai < l.text.animators.size(); ++ai) {
+            const TextAnimator& a = l.text.animators[ai];
+            if (!a.motion) continue;
+            w.u32v(ci); w.u32v(li); w.u32v(ai); w.u16v(a.motion); w.f32v(a.motionProgress);
+            w.u32v(text::kMotionParamCount);
+            for (const f32 v : a.motionParams) w.f32v(v);
+        }
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_text_motion_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > r.remaining() / 22) return;
+    for (u32 row = 0; row < rows && r.good(); ++row) {
+        const u32 ci = r.u32v(), li = r.u32v(), ai = r.u32v();
+        const u16 id = r.u16v();
+        const f32 progress = r.f32v();
+        const u32 count = r.u32v();
+        if (!r.good() || count > 64u) return;
+        // Animação de uma versão mais nova: o animador fica neutro.
+        TextAnimator made = text::make_motion_animator(id);
+        made.motionProgress = std::isfinite(progress) ? std::clamp(progress, 0.0f, 100.0f) : 100.0f;
+        for (u32 k = 0; k < count; ++k) {
+            const f32 v = r.f32v();
+            if (made.motion && k < text::kMotionParamCount && std::isfinite(v))
+                made.motionParams[k] = text::clamp_animator_param(made, text::kMotionParam0 + k, v);
+        }
+        if (!r.good()) return;
+        if (!made.motion || ci >= comps.size() || li >= comps[ci]->order().size()) continue;
+        Layer* l = comps[ci]->layer(comps[ci]->order().at(li));
+        if (!l || ai >= l->text.animators.size()) continue;
+        TextAnimator& a = l->text.animators[ai];
+        a.motion = made.motion;
+        a.motionProgress = made.motionProgress;
+        std::copy(std::begin(made.motionParams), std::end(made.motionParams), std::begin(a.motionParams));
+    }
+}
+
 std::vector<u8> build_camera_targets_section(const Project& p) {
     struct Row { u32 comp, camera, target; };
     std::vector<Row> rows;
@@ -4098,6 +4156,8 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
     // Dez/2026: só quando algum trecho usa a curva livre.
     if (auto free = build_free_ease_section(project); !free.empty())
         sections.push_back(PendingSection{SectionKind::FreeEase, 1, std::move(free)});
+    if (auto motions = build_text_motion_section(project); !motions.empty())
+        sections.push_back(PendingSection{SectionKind::TextMotion, 1, std::move(motions)});
     if (auto controls = build_precomp_controls_section(project); !controls.empty())
         sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
@@ -4399,6 +4459,10 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
                 break;
             case SectionKind::FreeEase:
                 if (sh.version == 1) apply_free_ease_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
+                break;
+            case SectionKind::TextMotion:
+                if (sh.version == 1) apply_text_motion_section(effective, effectiveSize, out);
                 else report.sectionsSkipped.push_back(sh.kind);
                 break;
             case SectionKind::PrecompControls:

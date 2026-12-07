@@ -114,6 +114,12 @@ internal enum class EditIcon(val filled: Boolean, strokes: Array<FloatArray>) {
     Handle(false, arrayOf(floatArrayOf(5f, 8f, 19f, 8f), floatArrayOf(5f, 12f, 19f, 12f), floatArrayOf(5f, 16f, 19f, 16f))),
     Curve(false, arrayOf(floatArrayOf(3f, 20f, 10f, 18f, 14f, 6f, 21f, 4f))),
     Reset(false, arrayOf(floatArrayOf(5f, 5f, 5f, 10f, 10f, 10f), floatArrayOf(5f, 10f, 8f, 6f, 12f, 5f, 17f, 7f, 19f, 12f, 17f, 17f, 12f, 19f, 7f, 17f))),
+    // Animação de texto: um "a" inclinado com o rastro atrás.
+    TextMotion(false, arrayOf(floatArrayOf(20f, 8f, 17f, 19f), floatArrayOf(19f, 11f, 17f, 8f, 14f, 8f, 11f, 11f, 10f, 15f, 11f, 18f, 13f, 19f, 16f, 17f, 18f, 14f), floatArrayOf(3f, 9f, 8f, 9f), floatArrayOf(2f, 13f, 6f, 13f), floatArrayOf(3f, 17f, 6f, 17f))),
+    Keyboard(false, arrayOf(floatArrayOf(2f, 6f, 22f, 6f, 22f, 18f, 2f, 18f, 2f, 6f), floatArrayOf(6f, 10f, 7f, 10f), floatArrayOf(10f, 10f, 11f, 10f), floatArrayOf(14f, 10f, 15f, 10f), floatArrayOf(18f, 10f, 18.5f, 10f), floatArrayOf(8f, 14.5f, 16f, 14.5f))),
+    Paste(false, arrayOf(floatArrayOf(8f, 4f, 5f, 4f, 5f, 21f, 19f, 21f, 19f, 4f, 16f, 4f), floatArrayOf(8f, 2.5f, 16f, 2.5f, 16f, 6f, 8f, 6f, 8f, 2.5f), floatArrayOf(12f, 10f, 12f, 17f), floatArrayOf(9f, 14f, 12f, 17f, 15f, 14f))),
+    Check(false, arrayOf(floatArrayOf(4f, 12.5f, 10f, 18f, 20f, 6f))),
+    ChevronEnd(false, arrayOf(floatArrayOf(9f, 5f, 16f, 12f, 9f, 19f))),
     Media(false, arrayOf(floatArrayOf(3f, 5f, 21f, 5f, 21f, 19f, 3f, 19f, 3f, 5f), floatArrayOf(3f, 16f, 9f, 10f, 14f, 15f, 17f, 12f, 21f, 16f), floatArrayOf(15f, 8f, 17f, 8f, 17f, 10f, 15f, 10f, 15f, 8f)));
 
     val paths by lazy {

@@ -304,6 +304,7 @@ set(AUREA_CORE_SOURCES
     src/text/FontUnpack.cpp
     src/text/TextAnimator.cpp
     src/text/TextAnimatorPro.cpp
+    src/text/TextMotion.cpp
     src/text/TextTransform.cpp
     src/text/TextGradient.cpp
     src/text/TextAnimatorMigrate.cpp

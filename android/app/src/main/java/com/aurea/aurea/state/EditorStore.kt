@@ -4759,6 +4759,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         clearKeySelection()
         send { undo() }
         refreshNow()
+        textAnimatorFieldsRevision++
         restoreTrackingAfterHistory()
     }
 
@@ -4766,6 +4767,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         clearKeySelection()
         send { redo() }
         refreshNow()
+        textAnimatorFieldsRevision++
         restoreTrackingAfterHistory()
     }
 
@@ -9141,6 +9143,34 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     // Agrupamento, modo e forma não entram em `textAnimators`: quem lê os campos redesenha por esta revisão.
     private var textAnimatorFieldsRevision by mutableIntStateOf(0)
+
+    // --- Animações prontas de texto (1.1.5, text/TextMotion.hpp) ---
+    var textMotionClipboard by mutableStateOf(false)
+        private set
+    fun textMotionCatalog(): FloatArray = engine.textMotionCatalog()
+    fun textMotionSample(motion: Int, progress: Float, out: FloatArray): Boolean = engine.textMotionSample(motion, progress, out)
+    /** Aplica a animação; [replace] >= 0 troca a desse animador no mesmo passo de desfazer. */
+    fun applyTextMotion(motion: Int, replace: Int = -1): Int {
+        val id = primary ?: return -1
+        if (playing) pause()
+        val index = engine.applyTextMotion(id, motion, replace)
+        if (index < 0) showToast(appText(R.string.app_text_anim_add_failed)) else textMotionsChanged()
+        return index
+    }
+    fun resetTextMotion(index: Int) { primary?.let { if (engine.resetTextMotion(it, index)) textMotionsChanged() } }
+    /** Copia uma animação, ou todas com [index] < 0. */
+    fun copyTextMotions(index: Int = -1): Int = (primary?.let { engine.copyTextMotions(it, index) } ?: 0).also { textMotionClipboard = engine.hasTextMotionClipboard() }
+    fun pasteTextMotions() {
+        val id = primary ?: return
+        if (engine.pasteTextMotions(id) > 0) textMotionsChanged() else showToast(appText(R.string.app_text_anim_add_failed))
+    }
+    private fun textMotionsChanged() {
+        clearSelectedKeyframe()
+        textAnimatorFieldsRevision++
+        refreshNow()
+        refreshDetail()
+    }
+
     fun textAnimatorFields(index: Int): FloatArray? =
         primary?.takeIf { textAnimatorFieldsRevision >= 0 }?.let { engine.textAnimatorFields(it, index) }
     fun setTextAnimatorField(index: Int, field: Int, value: Float) {
@@ -9164,12 +9194,14 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun setTextAnimParam(index: Int, param: Int, value: Float) {
         val id = primary ?: return
         engine.setTextAnimParam(id, index, param, value)
+        textAnimatorFieldsRevision++
         refreshNow()
     }
 
     fun toggleTextAnimKey(index: Int, param: Int) {
         val id = primary ?: return
         engine.toggleTextAnimKey(id, index, param)
+        textAnimatorFieldsRevision++
         refreshNow()
     }
 

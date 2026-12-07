@@ -36,6 +36,7 @@
 #include "aurea/text/Text.hpp"
 #include "aurea/text/FontManager.hpp"
 #include "aurea/text/TextAnimator.hpp"
+#include "aurea/text/TextMotion.hpp"
 #include "aurea/timeline/LayerAnimator.hpp"
 #include "aurea/timeline/Rig.hpp"
 #include "aurea/rig/Ik.hpp"
@@ -3995,6 +3996,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     for (u32 ai = 0; ai < T.animators.size(); ++ai) {
                         const TextAnimator& a = T.animators[ai];
                         if (!a.enabled) continue;
+                        if (a.motion) { extra += text::motion_padding(a, ai, *textTracks, T.size, T.content.size()); continue; }
                         if (a.props & kTextPropPosition) extra += std::max({maxAbs(ai, text::kPosX, a.position.x), maxAbs(ai, text::kPosY, a.position.y), maxAbs(ai, text::kPosZ, a.position.z) * 0.5f});
                         if (a.props & kTextPropScale) extra += T.size * std::max(0.0f, std::max(maxAbs(ai, text::kScaleX, a.scale.x), maxAbs(ai, text::kScaleY, a.scale.y)) / 100.0f - 1.0f);
                         if (a.props & kTextPropRotation) extra += T.size * 0.5f;

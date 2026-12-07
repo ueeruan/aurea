@@ -16,6 +16,7 @@
 // =============================================================================
 #include "aurea/animation/TemporalEase.hpp"
 #include "aurea/text/TextAnimator.hpp"
+#include "aurea/text/TextMotion.hpp"
 #include <jni.h>
 #include "aurea/DefaultNames.hpp"
 #if defined(__ANDROID__)
@@ -4461,6 +4462,53 @@ AUREA_JNI jboolean AUREA_FN(nativeToggleTextAnimKey)(JNIEnv*, jclass, jlong hand
     return c && index >= 0 && param >= 0
                    && c->engine.toggle_text_anim_key(static_cast<u64>(layer), static_cast<u32>(index), static_cast<u32>(param))
                ? JNI_TRUE : JNI_FALSE;
+}
+
+// 1.1.5, animações prontas do texto (text/TextMotion.hpp).
+/// Catálogo: por animação, 5 floats (categoria, base, aleatório, saída, 0) e 8 × 4 (nome, mínimo, máximo, padrão).
+AUREA_JNI jfloatArray AUREA_FN(nativeTextMotionCatalog)(JNIEnv* env, jclass) {
+    std::vector<f32> v;
+    for (u32 id = 1; id <= text::motion_count(); ++id) {
+        const text::MotionSpec* s = text::motion_spec(id);
+        for (f32 x : {static_cast<f32>(s->category), static_cast<f32>(s->basedOn), s->random ? 1.0f : 0.0f, s->out ? 1.0f : 0.0f, 0.0f}) v.push_back(x);
+        for (const text::MotionParam& p : s->params) for (f32 x : {static_cast<f32>(p.label), p.min, p.max, p.value}) v.push_back(x);
+    }
+    jfloatArray out = env->NewFloatArray(static_cast<jsize>(v.size()));
+    if (out) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
+    return out;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeTextMotionSample)(JNIEnv* env, jclass, jint motion, jfloat progress, jfloatArray out) {
+    constexpr u32 n = text::kMotionSampleLetters * text::kMotionSampleFloats;
+    f32 v[n];
+    if (motion < 0 || !out || env->GetArrayLength(out) < static_cast<jsize>(n) || text::motion_sample(static_cast<u32>(motion), progress, v, n) == 0) return JNI_FALSE;
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(n), v);
+    return JNI_TRUE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeApplyTextMotion)(JNIEnv*, jclass, jlong handle, jlong layer, jint motion, jint replace) {
+    NativeContext* c = ctx_of(handle);
+    return c && motion > 0 ? c->engine.apply_text_motion(static_cast<u64>(layer), static_cast<u32>(motion), replace) : -1;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeResetTextMotion)(JNIEnv*, jclass, jlong handle, jlong layer, jint index) {
+    NativeContext* c = ctx_of(handle);
+    return c && index >= 0 && c->engine.reset_text_motion(static_cast<u64>(layer), static_cast<u32>(index)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeCopyTextMotions)(JNIEnv*, jclass, jlong handle, jlong layer, jint index) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.copy_text_motions(static_cast<u64>(layer), index)) : 0;
+}
+
+AUREA_JNI jint AUREA_FN(nativePasteTextMotions)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.paste_text_motions(static_cast<u64>(layer))) : 0;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeHasTextMotionClipboard)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.has_text_motion_clipboard() ? JNI_TRUE : JNI_FALSE;
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeApplyMotionTextPreset)(JNIEnv*, jclass, jlong handle, jlong layer, jint preset) {

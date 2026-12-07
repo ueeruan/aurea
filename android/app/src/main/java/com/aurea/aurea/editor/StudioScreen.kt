@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import com.aurea.aurea.R
 import com.aurea.aurea.editor.panels.EditorPanel
+import com.aurea.aurea.editor.panels.PanelBarActions
 import com.aurea.aurea.editor.panels.PanelContent
 import com.aurea.aurea.editor.panels.StudioCurveFrame
 import com.aurea.aurea.editor.panels.panelSectionTitle
@@ -328,6 +329,14 @@ private fun StudioPanelBar(store: EditorStore, ui: EditorUi, panel: EditorPanel,
         Text(panelSectionTitle(store, panel), style = AureaType.of(14f, FontWeight.W600), maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() })
         if (layer != null && panel == EditorPanel.Transform) StudioThreeD(store, layer)
+        PanelBarActions.trailing?.invoke(this)
+        PanelBarActions.more?.let { entries ->
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                BarIcon(EditIcon.More, stringResource(R.string.s3d_more), "studio.panel.more") { menu = true }
+                AnchoredMenu(menu, { menu = false }, entries)
+            }
+        }
     }
 }
 
@@ -591,6 +600,7 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                 target = layer.id
                 if (layer.kind == LayerType.Audio.kind) replaceSound.launch(arrayOf("audio/*")) else replace.launch(visual)
             }
+            val textMotion = StudioTool("textMotion", EditIcon.TextMotion, R.string.studio_text_animation) { StudioRequests.textTab = 3; StudioRequests.textMotion = 0; open(EditorPanel.Text) }
             fun edit(action: () -> Unit) = StudioTool("edit", EditIcon.Pencil, R.string.studio_edit, action)
             buildList {
                 when {
@@ -610,7 +620,8 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                         add(blend)
                     }
                     layer.kind == LayerType.Text.kind -> {
-                        add(edit { pause(); store.openTextEdit() })
+                        add(edit { pause(); StudioRequests.textTab = 0; open(EditorPanel.Text); store.openTextEdit() })
+                        add(textMotion)
                         addAll(listOf(transform, fx, preset, blend))
                     }
                     layer.kind == LayerType.Shape.kind -> {
@@ -623,7 +634,7 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                         addAll(listOf(transform, fx, preset, blend, volume))
                     }
                     layer.kind == LayerType.Particles.kind -> addAll(listOf(edit { open(EditorPanel.Particles) }, transform))
-                    layer.kind == LayerType.Model3D.kind -> addAll(listOf(edit { open(EditorPanel.Element3D) }, transform, fx, preset, blend))
+                    layer.kind == LayerType.Model3D.kind -> addAll(listOfNotNull(edit { open(EditorPanel.Element3D) }, textMotion.takeIf { store.text3d != null }, transform, fx, preset, blend))
                     else -> addAll(listOf(transform, fx, preset))
                 }
                 if (layer.kind != LayerType.Audio.kind && store.precompDepth < StudioMaxDepth)

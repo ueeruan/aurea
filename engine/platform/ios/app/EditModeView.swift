@@ -624,7 +624,7 @@ enum EditIcon: Hashable {
     case moveUp, moveDown, cutHead, cutTail, splitHere, moveHere, stretchHere, groupLayers
     case ungroup, enterGroup, grid, marker, save, particles, framePrev, frameNext
     case nullObject, cameraView, interpolate, blend, fade, link, motionBlur, handle
-    case curve, reset, media
+    case curve, reset, media, textMotion, keyboard, paste, check, chevronEnd
 
     var filled: Bool { self == .select || self == .play || self == .pause || self == .framePrev || self == .frameNext }
     var paths: [Path] { Self.geometry[self] ?? [] }
@@ -726,6 +726,11 @@ enum EditIcon: Hashable {
             .handle: [[5, 8, 19, 8], [5, 12, 19, 12], [5, 16, 19, 16]],
             .curve: [[3, 20, 10, 18, 14, 6, 21, 4]],
             .reset: [[5, 5, 5, 10, 10, 10], [5, 10, 8, 6, 12, 5, 17, 7, 19, 12, 17, 17, 12, 19, 7, 17]],
+            .textMotion: [[20, 8, 17, 19], [19, 11, 17, 8, 14, 8, 11, 11, 10, 15, 11, 18, 13, 19, 16, 17, 18, 14], [3, 9, 8, 9], [2, 13, 6, 13], [3, 17, 6, 17]],
+            .keyboard: [[2, 6, 22, 6, 22, 18, 2, 18, 2, 6], [6, 10, 7, 10], [10, 10, 11, 10], [14, 10, 15, 10], [18, 10, 18.5, 10], [8, 14.5, 16, 14.5]],
+            .paste: [[8, 4, 5, 4, 5, 21, 19, 21, 19, 4, 16, 4], [8, 2.5, 16, 2.5, 16, 6, 8, 6, 8, 2.5], [12, 10, 12, 17], [9, 14, 12, 17, 15, 14]],
+            .check: [[4, 12.5, 10, 18, 20, 6]],
+            .chevronEnd: [[9, 5, 16, 12, 9, 19]],
             .media: [[3, 5, 21, 5, 21, 19, 3, 19, 3, 5], [3, 16, 9, 10, 14, 15, 17, 12, 21, 16], [15, 8, 17, 8, 17, 10, 15, 10, 15, 8]],
         ]
         var paths: [EditIcon: [Path]] = [:]

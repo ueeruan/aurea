@@ -31,6 +31,7 @@
 #include "aurea/animation/TemporalEase.hpp"
 #include "aurea/animation/FreeEase.hpp"
 #include "aurea/text/TextAnimator.hpp"
+#include "aurea/text/TextMotion.hpp"
 #include "aurea/ai/BackgroundRemoval.hpp"
 #include "aurea/ai/IllustratedPose.hpp"
 #include "aurea/timeline/ShapeGeometry.hpp"
@@ -2847,6 +2848,44 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     }
 }
 
++ (NSArray<NSNumber*>*)textMotionCatalog {
+    NSMutableArray<NSNumber*>* out = [NSMutableArray array];
+    for (aurea::u32 id = 1; id <= aurea::text::motion_count(); ++id) {
+        const aurea::text::MotionSpec* s = aurea::text::motion_spec(id);
+        [out addObjectsFromArray:@[@(static_cast<int>(s->category)), @(s->basedOn), @(s->random ? 1 : 0), @(s->out ? 1 : 0), @0]];
+        for (const aurea::text::MotionParam& p : s->params)
+            [out addObjectsFromArray:@[@(static_cast<int>(p.label)), @(p.min), @(p.max), @(p.value)]];
+    }
+    return out;
+}
++ (NSArray<NSNumber*>*)textMotionSample:(uint32_t)motion progress:(float)progress {
+    constexpr aurea::u32 n = aurea::text::kMotionSampleLetters * aurea::text::kMotionSampleFloats;
+    aurea::f32 v[n];
+    if (aurea::text::motion_sample(motion, progress, v, n) == 0) return @[];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:n];
+    for (aurea::f32 x : v) [out addObject:@(x)];
+    return out;
+}
+- (NSInteger)applyTextMotion:(long long)layerId motion:(uint32_t)motion replace:(NSInteger)replace {
+    auto* e = self.engine;
+    return e ? e->apply_text_motion(static_cast<aurea::u64>(layerId), motion, static_cast<aurea::i32>(replace)) : -1;
+}
+- (BOOL)resetTextMotion:(long long)layerId index:(uint32_t)index {
+    auto* e = self.engine;
+    return e && e->reset_text_motion(static_cast<aurea::u64>(layerId), index);
+}
+- (NSInteger)copyTextMotions:(long long)layerId index:(NSInteger)index {
+    auto* e = self.engine;
+    return e ? e->copy_text_motions(static_cast<aurea::u64>(layerId), static_cast<aurea::i32>(index)) : 0;
+}
+- (NSInteger)pasteTextMotions:(long long)layerId {
+    auto* e = self.engine;
+    return e ? e->paste_text_motions(static_cast<aurea::u64>(layerId)) : 0;
+}
+- (BOOL)hasTextMotionClipboard {
+    auto* e = self.engine;
+    return e && e->has_text_motion_clipboard();
+}
 - (NSArray<NSNumber*>*)textAnimatorFields:(long long)layerId index:(uint32_t)index {
     auto* e = self.engine;
     if (!e) return @[];

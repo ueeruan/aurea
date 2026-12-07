@@ -1210,6 +1210,18 @@ public:
     /// Mais um seletor (tipo `TextSelectorType`: faixa, oscilação ou expressão). Devolve o índice.
     i32 add_text_selector(u64 layerId, u32 index, u32 type) noexcept;
     bool remove_text_selector(u64 layerId, u32 index, u32 selector) noexcept;
+    /// 1.1.5, animações prontas do texto (text/TextMotion.hpp). `replace` < 0
+    /// acrescenta o animador; senão troca a animação do animador `replace` no
+    /// MESMO desfazer (a galeria: cada toque experimenta outra). Progresso 0 → 100
+    /// do começo ao fim da camada. Devolve o índice (−1 = falhou).
+    i32 apply_text_motion(u64 layerId, u32 motion, i32 replace) noexcept;
+    /// Volta o progresso, os ajustes, a base e a ordem aos padrões da animação.
+    bool reset_text_motion(u64 layerId, u32 index) noexcept;
+    /// Copia as animações prontas da camada (`index` < 0 = todas); devolve quantas.
+    u32 copy_text_motions(u64 layerId, i32 index) noexcept;
+    /// Acrescenta as copiadas na camada, com os keyframes; devolve quantas.
+    u32 paste_text_motions(u64 layerId) noexcept;
+    [[nodiscard]] bool has_text_motion_clipboard() noexcept;
     bool remove_text_animator(u64 layerId, u32 index) noexcept;
     i32 duplicate_text_animator(u64 layerId, u32 index) noexcept;
     bool move_text_animator(u64 layerId, u32 from, u32 to) noexcept;
@@ -4126,6 +4138,9 @@ private:
         std::vector<LayerAnimator> layerAnimators;   ///< animadores de camada copiados
         std::vector<Track> layerAnimTracks;          ///< trilhas deles (effectIndex = posição na cópia)
     } clipboard_;
+    /// Animações prontas do texto copiadas (Estúdio), com as trilhas.
+    struct TextMotionCopy { TextAnimator animator; std::vector<Track> tracks; i64 first = 0, last = 0; };
+    std::vector<TextMotionCopy> textMotionClipboard_;
     /// Por AssetId empacotado. Pixels IMUTÁVEIS e compartilhados: trocar uma
     /// imagem cria outro objeto. O export (snapshot offline), o colar e a
     /// recuperação seguram ponteiros, não cópias — copiar todas as fotos do

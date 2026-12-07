@@ -54,7 +54,7 @@ import java.io.File
  */
 private val previewCache = HashMap<String, FontFamily?>()
 
-private fun previewFamily(path: String): FontFamily? = previewCache.getOrPut(path) {
+internal fun previewFamily(path: String): FontFamily? = previewCache.getOrPut(path) {
     try {
         if (File(path).exists()) FontFamily(Typeface.createFromFile(path)) else null
     } catch (e: Exception) {

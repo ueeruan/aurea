@@ -14,6 +14,7 @@ add_executable(aurea_tests
     test_regression_2128.cpp
     test_text_animator_pro.cpp
     test_text_animator_universal.cpp
+    test_text_motion.cpp
     test_reference_video.cpp
     test_regression_2129.cpp
     test_regression_2130.cpp

@@ -354,14 +354,17 @@ struct StudioView: View {
                 out.append(volume)
                 out.append(tool("interpolate", .interpolate, "studio_interpolate") { model.pause(); choice = .interpolate })
                 out.append(blend)
-            case 4: out = [edit { model.pause(); _ = model.openTextEdit() }, transform, fx, preset, blend]
+            case 4: out = [edit { editText() }, textMotion, transform, fx, preset, blend]
             case 5: out = [edit { editShape() }, transform, fx, preset, blend]
             case 12:
                 out = [tool("enter", .enterGroup, "studio_enter_group") { model.pause(); _ = model.openGroup(id) },
                        tool("ungroup", .ungroup, "studio_ungroup") { model.pause(); model.ungroup(id) }]
                 out += [transform, fx, preset, blend, volume]
             case 11: out = [edit { model.openPanel(.particles) }, transform]
-            case 10: out = [edit { model.openPanel(.layer3D) }, transform, fx, preset, blend]
+            case 10:
+                out = [edit { model.openPanel(.layer3D) }]
+                if model.engine.text3D(forLayer: id) != nil { out.append(textMotion) }
+                out += [transform, fx, preset, blend]
             default: out = [transform, fx, preset]
             }
         }
@@ -386,6 +389,22 @@ struct StudioView: View {
         let maskable: [UInt32] = [1, 2, 4, 5, 12]
         if !layer.adjustment && maskable.contains(layer.kind) { out.append(tool("mask", .mask, "edit_clip_mask") { model.openPanel(.mask) }) }
         return out
+    }
+
+    private var textMotion: StudioTool {
+        tool("textMotion", .textMotion, "studio_text_animation") {
+            StudioRequests.shared.textTab = 3
+            StudioRequests.shared.textMotion = 0
+            model.openPanel(.text)
+        }
+    }
+
+    /// O painel fica por baixo do teclado: fechar o teclado cai nas abas do texto.
+    private func editText() {
+        model.pause()
+        StudioRequests.shared.textTab = 0
+        model.openPanel(.text)
+        _ = model.openTextEdit()
     }
 
     private func edit(_ action: @escaping () -> Void) -> StudioTool { tool("edit", .pencil, "studio_edit", action) }

@@ -142,6 +142,7 @@
 		AE00000000000000000000C1 /* EffectsBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000C0 /* EffectsBrowser.swift */; };
 		AE0000000000000000115E01 /* StudioTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115E00 /* StudioTimeline.swift */; };
 		AE0000000000000000115E11 /* StudioPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115E10 /* StudioPanels.swift */; };
+		AE0000000000000000115E31 /* StudioText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115E30 /* StudioText.swift */; };
 		AE0000000000000000115E21 /* StudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115E20 /* StudioView.swift */; };
 		AE0000000000000000025A01 /* EditModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000025A00 /* EditModeView.swift */; };
 		AE00000000000000000000C3 /* EffectPreviewStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000C2 /* EffectPreviewStore.swift */; };
@@ -303,6 +304,7 @@
 		AE00000000000000000000C0 /* EffectsBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsBrowser.swift; sourceTree = "<group>"; };
 		AE0000000000000000115E00 /* StudioTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioTimeline.swift; sourceTree = "<group>"; };
 		AE0000000000000000115E10 /* StudioPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioPanels.swift; sourceTree = "<group>"; };
+		AE0000000000000000115E30 /* StudioText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioText.swift; sourceTree = "<group>"; };
 		AE0000000000000000115E20 /* StudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioView.swift; sourceTree = "<group>"; };
 		AE0000000000000000025A00 /* EditModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditModeView.swift; sourceTree = "<group>"; };
 		AE00000000000000000000C2 /* EffectPreviewStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectPreviewStore.swift; sourceTree = "<group>"; };
@@ -467,6 +469,7 @@
 				AE00000000000000000000C0 /* EffectsBrowser.swift */,
 				AE0000000000000000115E00 /* StudioTimeline.swift */,
 				AE0000000000000000115E10 /* StudioPanels.swift */,
+				AE0000000000000000115E30 /* StudioText.swift */,
 				AE0000000000000000115E20 /* StudioView.swift */,
 				AE0000000000000000025A00 /* EditModeView.swift */,
 				AE00000000000000000000C2 /* EffectPreviewStore.swift */,
@@ -832,6 +835,7 @@
 				AE00000000000000000000C1 /* EffectsBrowser.swift in Sources */,
 				AE0000000000000000115E01 /* StudioTimeline.swift in Sources */,
 				AE0000000000000000115E11 /* StudioPanels.swift in Sources */,
+				AE0000000000000000115E31 /* StudioText.swift in Sources */,
 				AE0000000000000000115E21 /* StudioView.swift in Sources */,
 				AE0000000000000000025A01 /* EditModeView.swift in Sources */,
 				AE00000000000000000000C3 /* EffectPreviewStore.swift in Sources */,

@@ -32,7 +32,8 @@ Câmera, Sobreposições (entram em Tela), Sons. Com uma câmera no projeto, a p
 - Ajuste: Fx, Mesclagem, Agrupar
 - Foto: Transformar, Fx, Preset, Recorte, Substituir, Mesclagem, Agrupar
 - Vídeo: Transformar, Fx, Preset, Recorte, Substituir, Velocidade, Separar áudio (fora de grupo), Volume, Interpolar, Mesclagem, Agrupar
-- Texto e forma: Editar, Transformar, Fx, Preset, Mesclagem, Agrupar
+- Texto: Editar, Animação, Transformar, Fx, Preset, Mesclagem, Agrupar (texto 3D também tem Animação)
+- Forma: Editar, Transformar, Fx, Preset, Mesclagem, Agrupar
 - Grupo: Entrar, Desagrupar, Transformar, Fx, Preset, Mesclagem, Volume, Agrupar
 - Nulo e câmera: Transformar, Fx, Preset, Agrupar
 - Partículas: Editar, Transformar, Agrupar
@@ -48,7 +49,7 @@ Câmera, Sobreposições (entram em Tela), Sons. Com uma câmera no projeto, a p
 - **Velocidade**: folha com Linear, Curva e Remapear tempo.
 - **Volume** e **Suavizar**: folha de 144 dp com deslizantes.
 - **Curva**: gráfico por cima da prévia; embaixo copiar, colar, inverter, categorias e lista.
-- **Texto, Forma, Recorte, Preset, Partículas**: painéis do AUREA dentro da moldura do Estúdio.
+- **Forma, Recorte, Preset, Partículas**: painéis do AUREA dentro da moldura do Estúdio.
 - Com painel aberto, em cima dele fica a faixa única da camada (78 dp) com os keyframes.
 
 ## Aparência das camadas
@@ -63,3 +64,31 @@ Arrastar no vazio: rola o tempo. Pinça: zoom. Toque: escolhe. Arrastar as ponta
 escolhida: apara. Segurar a camada: move no tempo e entre faixas (várias camadas por faixa; sem
 sobrepor). Segurar a alça: reordena a faixa. Segurar keyframe: move. Segurar marcador: cor.
 Seleção múltipla: toque marca; "Agrupar" embaixo.
+
+## Editar texto e animações prontas
+Painel com as abas Fonte, Estilo, Tipografia, Animação e o botão do teclado. "Editar" abre o teclado
+por cima do painel; fechar o teclado cai nas abas.
+
+Na aba Animação ficam os cartões das animações da camada (Progresso, Baseado em, Aleatório e os
+ajustes de cada uma) e a galeria com miniaturas ao vivo: tocar aplica, tocar em outra troca, ✓ mantém,
+✕ desfaz. Copiar e colar vale para uma ou todas.
+
+Motor: cada animação do catálogo (`text/TextMotion`, 62 em 6 categorias) é UM `TextAnimator` com
+`motion`, `motionProgress` e `motionParams[8]`. Trilhas 512 (progresso) e 513 a 520 (ajustes). No
+projeto, seção `TextMotion = 21`, que leitores antigos pulam. Ao aplicar, o progresso ganha keyframes
+de 0 a 100 % no clipe inteiro: num bloco muito longo a animação fica lenta, e aproximar os keyframes
+resolve. Na Composição o mesmo animador aparece com nome e ajustes próprios.
+
+Observado num vídeo de 59 s do app de referência, enviado pelo usuário: abas, cartão, galeria e o
+efeito de "baseado em" e "aleatório". Inferido: as fórmulas de movimento, escritas do zero.
+
+## Situação em 07/12/2026
+| | Motor | Android | iOS |
+|---|---|---|---|
+| Implementado | sim | sim | sim |
+| Compilado | sim (Windows e Android) | sim | **não** (sem compilador Swift aqui) |
+| Testado | testes no PC | emulador 1080×2400 | **não** |
+
+Não verificado no emulador: texto 3D animado, trocar som, editar forma, Modelos, Sobreposições, Sons,
+arrastar keyframe, pinça, segurar marcador, vincular a pai, "trazer/esticar até aqui", Desagrupar e
+tela deitada. Nenhum aparelho físico foi usado.

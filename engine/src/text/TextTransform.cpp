@@ -1,4 +1,5 @@
 #include "aurea/text/TextTransform.hpp"
+#include "aurea/text/TextMotion.hpp"
 #include "aurea/timeline/Layer.hpp"
 #include <algorithm>
 #include <array>
@@ -283,6 +284,12 @@ bool is_content_effect(u32 type) noexcept {
 
 void apply_text_content(const TextData& t, const TrackSet& tracks, f64 local, f64 fps, TextData& out) {
     out.content = apply_char_offset(t, tracks, local, fps, &out.charSlots);
+    if (std::any_of(t.animators.begin(), t.animators.end(), [](const TextAnimator& a) { return a.enabled && motion_changes_content(a.motion); })) {
+        std::vector<u32> cps = decode_code_points(out.content);
+        for (u32 ai = 0; ai < t.animators.size(); ++ai)
+            if (t.animators[ai].enabled && motion_changes_content(t.animators[ai].motion)) apply_motion_content(t, ai, tracks, local, fps, cps, out.charSlots);
+        out.content = encode_code_points(cps);
+    }
     for (u32 ai = 0; ai < t.animators.size(); ++ai) {
         const TextAnimator& a = t.animators[ai];
         if (!a.enabled) continue;

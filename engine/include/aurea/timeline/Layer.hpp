@@ -249,6 +249,12 @@ struct TextAnimator {
     /// 0 esquerda, 1 centro, 2 direita — ou 3 ajustar kerning (o layout refeito
     /// com o avanço da letra nova; o que o Aurea sempre fez, padrão dos antigos).
     u8   charAlign = 3;
+    /// 1.1.5, animação pronta do Estúdio (text/TextMotion.hpp): 0 = animador
+    /// comum; senão o id da animação, que usa só o seletor (base, ordem,
+    /// semente), o progresso e os ajustes abaixo.
+    u16  motion = 0;
+    f32  motionProgress = 100.0f;              ///< %
+    f32  motionParams[8] = {};
 };
 
 /// Animador de CAMADA (qualquer tipo): entrada "a partir de" — a camada (ou

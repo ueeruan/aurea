@@ -74,9 +74,12 @@ import kotlin.math.roundToInt
 //  Som (Volume ou Suavizar). Os outros são os painéis do AUREA na mesma moldura.
 // =============================================================================
 
-/** Qual metade do Som o rodapé pediu. */
+/** O que o rodapé pediu aos painéis. */
 internal object StudioRequests {
     var fades by mutableStateOf(false)
+    /** Aba de Editar texto (Fonte, Estilo, Tipografia, Animação) e o cartão de animação aberto. */
+    var textTab by mutableIntStateOf(0)
+    var textMotion by mutableIntStateOf(0)
 }
 
 private val StudioFaces = listOf(
@@ -144,7 +147,7 @@ private fun StudioKeyBar(look: KeyframeLook, curveReady: Boolean, onCurve: () ->
 }
 
 @Composable
-private fun StudioTabs(labels: List<String>, current: Int, tag: String, onPick: (Int) -> Unit) {
+internal fun StudioTabs(labels: List<String>, current: Int, tag: String, onPick: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().height(40.dp).background(AureaColors.EditorBar)) {
         labels.forEachIndexed { i, label ->
             val on = i == current

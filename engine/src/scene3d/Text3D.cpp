@@ -2126,7 +2126,7 @@ void apply_text3d_animators(const SceneAsset& asset, const Layer& layer, f64 loc
     const u32 chars = asset.textChars ? asset.textChars : static_cast<u32>(n);
     std::vector<text::GlyphAnim> anim(n);
     if (presets) text::evaluate_text_animators(layer.text, layer.tracks, localTime, fps, logical,
-        chars, std::max(1u, asset.textWords), std::max(1u, asset.textLines), anim);
+        chars, std::max(1u, asset.textWords), std::max(1u, asset.textLines), anim, false);
     // A MESMA avaliação das letras do texto 2D (progresso, atraso, curva, saída, wiggle).
     layeranim::apply_to_glyphs(layer, localTime, fps > 0.0 ? fps : 30.0, units, static_cast<u32>(n), std::max(1u, asset.textWords),
                                std::max(1u, asset.textLines), 0.5f, anim);

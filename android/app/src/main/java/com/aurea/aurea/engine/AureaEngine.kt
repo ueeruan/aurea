@@ -1506,6 +1506,14 @@ class AureaEngine private constructor() {
     fun textAnimValues(layer: Long, index: Int, keys: IntArray): FloatArray? = nativeTextAnimValues(nativeHandle, layer, index, keys)
     fun addTextSelector(layer: Long, index: Int, type: Int): Int = nativeAddTextSelector(nativeHandle, layer, index, type)
     fun removeTextSelector(layer: Long, index: Int, selector: Int): Boolean = nativeRemoveTextSelector(nativeHandle, layer, index, selector)
+    /** Animações prontas do texto (1.1.5): [replace] < 0 acrescenta; senão troca a do animador no mesmo desfazer. */
+    fun applyTextMotion(layer: Long, motion: Int, replace: Int = -1): Int = nativeApplyTextMotion(nativeHandle, layer, motion, replace)
+    fun resetTextMotion(layer: Long, index: Int): Boolean = nativeResetTextMotion(nativeHandle, layer, index)
+    fun copyTextMotions(layer: Long, index: Int = -1): Int = nativeCopyTextMotions(nativeHandle, layer, index)
+    fun pasteTextMotions(layer: Long): Int = nativePasteTextMotions(nativeHandle, layer)
+    fun hasTextMotionClipboard(): Boolean = nativeHasTextMotionClipboard(nativeHandle)
+    fun textMotionCatalog(): FloatArray = nativeTextMotionCatalog() ?: FloatArray(0)
+    fun textMotionSample(motion: Int, progress: Float, out: FloatArray): Boolean = nativeTextMotionSample(motion, progress, out)
     fun applyTextPreset(layer: Long, preset: Int): Boolean = nativeApplyTextPreset(nativeHandle, layer, preset)
     /** 0.5.0: preset no modelo do Motion (efeitos de texto com keyframes; 0..9). */
     fun applyMotionTextPreset(layer: Long, preset: Int): Boolean = nativeApplyMotionTextPreset(nativeHandle, layer, preset)
@@ -2615,6 +2623,13 @@ class AureaEngine private constructor() {
     private external fun nativeSetTextAnimator(handle: Long, layer: Long, index: Int, v: FloatArray): Boolean
     private external fun nativeSetTextAnimParam(handle: Long, layer: Long, index: Int, param: Int, value: Float): Boolean
     private external fun nativeToggleTextAnimKey(handle: Long, layer: Long, index: Int, param: Int): Boolean
+    private external fun nativeTextMotionCatalog(): FloatArray?
+    private external fun nativeTextMotionSample(motion: Int, progress: Float, out: FloatArray): Boolean
+    private external fun nativeApplyTextMotion(handle: Long, layer: Long, motion: Int, replace: Int): Int
+    private external fun nativeResetTextMotion(handle: Long, layer: Long, index: Int): Boolean
+    private external fun nativeCopyTextMotions(handle: Long, layer: Long, index: Int): Int
+    private external fun nativePasteTextMotions(handle: Long, layer: Long): Int
+    private external fun nativeHasTextMotionClipboard(handle: Long): Boolean
     private external fun nativeApplyTextPreset(handle: Long, layer: Long, preset: Int): Boolean
     private external fun nativeApplyMotionTextPreset(handle: Long, layer: Long, preset: Int): Boolean
     private external fun nativeExplodeText(handle: Long, layer: Long, mode: Int, keepOriginal: Boolean): Int

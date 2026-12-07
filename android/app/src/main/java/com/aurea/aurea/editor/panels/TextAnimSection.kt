@@ -245,7 +245,7 @@ private fun AnimatorRow(env: PanelEnv, index: Int, v: FloatArray, onOpen: () -> 
         Row(Modifier.weight(1f).fillMaxHeight().testTag("anim.item.$index").tocavel(shrink = 1f, onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
             CupertinoIcon(animatorGlyph(v[1].toInt()), 18.dp, if (on) AureaColors.Text else AureaColors.Muted, autoMirror = false)
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.edt_animation_n, index + 1), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(com.aurea.aurea.editor.textAnimatorName(store, index), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W600, color = if (on) AureaColors.Text else AureaColors.Muted)))
         }
         Box(Modifier.size(34.dp).testTag("anim.item.$index.eye").tocavel(shrink = 1f) { store.setTextAnimatorValues(index, mapOf(0 to if (on) 0f else 1f)) }, contentAlignment = Alignment.Center) {
@@ -277,7 +277,7 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
             Row(Modifier.weight(1f).fillMaxHeight().testTag("$tag.back").tocavel(shrink = 1f, onClick = onClose), verticalAlignment = Alignment.CenterVertically) {
                 CupertinoIcon(CupertinoGlyph.ChevronLeft, 18.dp, AureaColors.Text)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.edt_animation_n, index + 1), maxLines = 1,
+                Text(com.aurea.aurea.editor.textAnimatorName(store, index), maxLines = 1,
                     style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.W700)))
             }
             Box(Modifier.size(36.dp).testTag("$tag.eye").tocavel(shrink = 1f) { store.setTextAnimatorValues(index, mapOf(0 to if (on) 0f else 1f)) }, contentAlignment = Alignment.Center) {
@@ -289,6 +289,11 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
             Box(Modifier.size(36.dp).testTag("$tag.delete").tocavel(shrink = 1f) { store.removeTextAnimator(index); onClose() }, contentAlignment = Alignment.Center) {
                 CupertinoIcon(CupertinoGlyph.Trash, 18.dp, AureaColors.FxListIcon)
             }
+        }
+        // Animação pronta do Estúdio: só os ajustes dela (o seletor do animador comum não vale aqui).
+        if (com.aurea.aurea.editor.textMotionOf(store, index) > 0) {
+            com.aurea.aurea.editor.TextMotionControls(env, index)
+            return@Column
         }
         PanelSection(stringResource(if (sweep) R.string.ae_anim_sweep else R.string.fxs_range), CupertinoGlyph.ArrowLeftRight, "$tag.sec.range", startOpen = sweep, stacked = false) {
             if (sweep) SweepSelector(env, index, fields, 0, "$tag.range", showRandomOrder = !seedUnderOpacity)

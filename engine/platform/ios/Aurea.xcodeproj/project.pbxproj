@@ -13,6 +13,7 @@
 		DA3D11000000000000000005 /* Pluginv3.1.md in Resources */ = {isa = PBXBuildFile; fileRef = DA3D11000000000000000006 /* Pluginv3.1.md */; };
 		DA3D11000000000000000007 /* README.en.md in Resources */ = {isa = PBXBuildFile; fileRef = DA3D11000000000000000008 /* README.en.md */; };
 		CC2130000000000000000001 /* CommunityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2130000000000000000002 /* CommunityView.swift */; };
+		CC2150000000000000000001 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2150000000000000000002 /* ProfileView.swift */; };
 		CC4810000000000000000001 /* MuralView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4810000000000000000002 /* MuralView.swift */; };
 		C115A0000000000000000001 /* PresetShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = C115A0000000000000000002 /* PresetShare.swift */; };
 		CC5120000000000000000001 /* MotionSculptModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000002 /* MotionSculptModel.swift */; };
@@ -163,6 +164,7 @@
 		DA3D11000000000000000006 /* Pluginv3.1.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = Pluginv3.1.md; path = "../../../../docs/plugins/Pluginv3.1.md"; sourceTree = "<group>"; };
 		DA3D11000000000000000008 /* README.en.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = README.en.md; path = "../../../../docs/plugins/README.en.md"; sourceTree = "<group>"; };
 		CC2130000000000000000002 /* CommunityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityView.swift; sourceTree = "<group>"; };
+		CC2150000000000000000002 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		CC4810000000000000000002 /* MuralView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuralView.swift; sourceTree = "<group>"; };
 		C115A0000000000000000002 /* PresetShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetShare.swift; sourceTree = "<group>"; };
 		CC5120000000000000000002 /* MotionSculptModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionSculptModel.swift; sourceTree = "<group>"; };
@@ -352,6 +354,7 @@
 				AE0000000000000000000002 /* ContentView.swift */,
 				CA2127000000000000000002 /* Conta.swift */,
 				CC2130000000000000000002 /* CommunityView.swift */,
+				CC2150000000000000000002 /* ProfileView.swift */,
 				CC4810000000000000000002 /* MuralView.swift */,
 				C115A0000000000000000002 /* PresetShare.swift */,
 				CC5120000000000000000002 /* MotionSculptModel.swift */,
@@ -723,6 +726,7 @@
 				AE000000000000000000003A /* ContentView.swift in Sources */,
 				CA2127000000000000000001 /* Conta.swift in Sources */,
 				CC2130000000000000000001 /* CommunityView.swift in Sources */,
+				CC2150000000000000000001 /* ProfileView.swift in Sources */,
 				CC4810000000000000000001 /* MuralView.swift in Sources */,
 				C115A0000000000000000001 /* PresetShare.swift in Sources */,
 				CC5120000000000000000001 /* MotionSculptModel.swift in Sources */,

@@ -19,24 +19,27 @@ import java.net.URLEncoder
 
 internal data class CommunityProfile(val id: String, val username: String, val name: String, val bio: String = "",
     val avatar: String? = null, val verification: String = "", val followers: Int = 0, val following: Int = 0,
-    val posts: Int = 0, val followed: Boolean = false, val blocked: Boolean = false)
+    val posts: Int = 0, val followed: Boolean = false, val blocked: Boolean = false, val banner: CommunityBanner? = null)
+/** 1.1.5: banner do perfil. Imagem parada ou GIF; o servidor limita tamanho, duração e lados. */
+internal data class CommunityBanner(val asset: CommunityAsset, val animated: Boolean)
 internal data class CommunityAsset(val id: String, val kind: String, val name: String, val bytes: Long) {
     val isMedia: Boolean get() = kind == "image" || kind == "video"
 }
 internal data class CommunityPost(val id: String, val body: String, val createdAt: Long, val author: CommunityProfile,
     val asset: CommunityAsset?, val likes: Int, val comments: Int, val liked: Boolean, val category: String = "",
-    val media: CommunityAsset? = null)
+    val media: CommunityAsset? = null, val highlighted: Boolean = false)
 internal data class CommunityComment(val id: String, val body: String, val createdAt: Long, val author: CommunityProfile,
     val replyName: String? = null)
 internal data class CommunityNotice(val id: String, val post: String, val kind: String, val name: String, val createdAt: Long, val unread: Boolean)
 internal class CommunityFailure(val code: String) : IOException(code)
 internal fun JSONObject.profile() = CommunityProfile(getString("id"), optString("username"), optString("name"),
     optString("bio"), optString("avatar").takeIf { it.isNotBlank() && it != "null" }, optString("verification"),
-    optInt("followers"), optInt("following"), optInt("posts"), optBoolean("followed"), optBoolean("blocked"))
+    optInt("followers"), optInt("following"), optInt("posts"), optBoolean("followed"), optBoolean("blocked"),
+    optJSONObject("banner")?.let { CommunityBanner(it.asset(), it.optBoolean("animated")) })
 internal fun JSONObject.asset() = CommunityAsset(getString("id"), getString("kind"), getString("name"), getLong("bytes"))
 internal fun JSONObject.post() = CommunityPost(getString("id"), optString("body"), getLong("createdAt"),
     getJSONObject("author").profile(), optJSONObject("asset")?.asset(), optInt("likes"), optInt("comments"),
-    optBoolean("liked"), optString("category"), optJSONObject("media")?.asset())
+    optBoolean("liked"), optString("category"), optJSONObject("media")?.asset(), optBoolean("highlighted"))
 internal fun JSONObject.notice() = CommunityNotice(getString("id"), getString("post"), getString("kind"),
     optString("name"), getLong("createdAt"), optBoolean("unread"))
 /** Item da Loja da Comunidade. `type`: plugin, effect ou preset; `format`: plugin ou preset. */
@@ -92,6 +95,7 @@ internal open class CommunityApi(private val token: String,
             avatars.evictAll()
             mediaImages.evictAll()
         }
+        private const val BANNER_FILES = 12
         fun query(value: String): String = URLEncoder.encode(value, "UTF-8")
         private val avatars = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
             override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
@@ -139,9 +143,28 @@ internal open class CommunityApi(private val token: String,
     fun uploadMedia(file: File, kind: String): CommunityAsset =
         uploadFile("/media", file, kind, file.name, if (kind == "image") CommunityImageLimit else CommunityVideoLimit)
 
-    private fun uploadFile(path: String, file: File, kind: String, name: String, max: Long): CommunityAsset {
+    /** Banner do perfil: só fica público quando o PUT /me aponta para ele. */
+    fun uploadBanner(file: File): CommunityAsset =
+        uploadFile("/media", file, "image", file.name, CommunityGifLimit, "&purpose=banner")
+
+    /** O arquivo do banner, do disco quando já foi baixado (um id nunca muda de conteúdo). */
+    fun bannerFile(asset: CommunityAsset, cacheDir: File): File {
+        if (!asset.id.matches(Regex("[a-f0-9-]{36}"))) throw CommunityFailure("invalid_file")
+        val dir = File(cacheDir, "community-banners").apply { mkdirs() }
+        val file = File(dir, asset.id)
+        if (file.length() == asset.bytes) { file.setLastModified(System.currentTimeMillis()); return file }
+        val temp = File.createTempFile("banner-", ".tmp", dir)
+        try {
+            download(asset, temp)
+            if (!temp.renameTo(file)) throw CommunityFailure("invalid_file")
+        } finally { temp.delete() }
+        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(BANNER_FILES)?.forEach { it.delete() }
+        return file
+    }
+
+    private fun uploadFile(path: String, file: File, kind: String, name: String, max: Long, options: String = ""): CommunityAsset {
         if (file.length() !in 1..max) throw CommunityFailure("file_too_large")
-        val c = open("$path?kind=$kind&name=${query(name)}", "POST")
+        val c = open("$path?kind=$kind&name=${query(name)}$options", "POST")
         try {
             c.doOutput = true; c.setFixedLengthStreamingMode(file.length()); c.setRequestProperty("Content-Type", "application/octet-stream")
             file.inputStream().use { input -> c.outputStream.use { input.copyTo(it) } }

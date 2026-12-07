@@ -45,6 +45,7 @@ import java.io.File
 
 internal const val CommunityImageLimit = 8L * 1024 * 1024
 internal const val CommunityVideoLimit = 90L * 1024 * 1024
+internal const val CommunityGifLimit = 5L * 1024 * 1024
 private val posterDecoders = Semaphore(1)
 
 internal fun mediaFileName(asset: CommunityAsset, mime: String): String {
@@ -89,6 +90,27 @@ internal fun saveCommunityMediaToGallery(context: Context, file: File, name: Str
     }
 }
 
+/** Abre a foto já de pé (EXIF, no Android 9+) e reduzida a [size] no lado maior. */
+internal fun decodeCommunityImage(context: Context, uri: Uri, size: Int): Bitmap {
+    val resolver = context.contentResolver
+    return if (Build.VERSION.SDK_INT >= 28) {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+            val ratio = (size.toFloat() / maxOf(info.size.width, info.size.height)).coerceAtMost(1f)
+            decoder.setTargetSize((info.size.width * ratio).toInt().coerceAtLeast(1), (info.size.height * ratio).toInt().coerceAtLeast(1))
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+    } else {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw CommunityFailure("invalid_image")
+        val sample = ImageMemoryPolicy.sampleSize(bounds.outWidth, bounds.outHeight, size, size.toLong() * size)
+            ?: throw CommunityFailure("invalid_image")
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw CommunityFailure("invalid_image")
+    }
+}
+
 internal fun prepareCommunityMedia(context: Context, uri: Uri): Pair<File, String> {
     val resolver = context.contentResolver
     val type = resolver.getType(uri).orEmpty()
@@ -116,23 +138,7 @@ internal fun prepareCommunityMedia(context: Context, uri: Uri): Pair<File, Strin
                 }
             }
         } else {
-            val size = 1920
-            val bitmap = if (Build.VERSION.SDK_INT >= 28) {
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
-                    val ratio = (size.toFloat() / maxOf(info.size.width, info.size.height)).coerceAtMost(1f)
-                    decoder.setTargetSize((info.size.width * ratio).toInt().coerceAtLeast(1), (info.size.height * ratio).toInt().coerceAtLeast(1))
-                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                }
-            } else {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw CommunityFailure("invalid_image")
-                val sample = ImageMemoryPolicy.sampleSize(bounds.outWidth, bounds.outHeight, size, size.toLong() * size)
-                    ?: throw CommunityFailure("invalid_image")
-                val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                    ?: throw CommunityFailure("invalid_image")
-            }
+            val bitmap = decodeCommunityImage(context, uri, 1920)
             try {
                 if (!file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 87, it) })
                     throw CommunityFailure("invalid_image")
@@ -145,6 +151,20 @@ internal fun prepareCommunityMedia(context: Context, uri: Uri): Pair<File, Strin
         throw failure
     }
 }
+
+/** A foto do post, ou o primeiro quadro do vídeo, com [side] px no lado maior. */
+@Composable
+internal fun rememberPostPreview(asset: CommunityAsset, api: CommunityApi, side: Int): State<Bitmap?> =
+    produceState<Bitmap?>(null, api, asset, side) {
+        value = null
+        try {
+            value = withContext(Dispatchers.IO) {
+                if (asset.kind == "video") posterDecoders.withPermit { api.videoPoster(asset, side) }
+                else api.postImage(asset, side)
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
 
 @Composable
 internal fun CommunityPostMedia(asset: CommunityAsset, api: CommunityApi, detail: Boolean, onOpen: () -> Unit = {}) {
@@ -169,16 +189,7 @@ internal fun CommunityPostMedia(asset: CommunityAsset, api: CommunityApi, detail
         }
         return
     }
-    val bitmap by produceState<Bitmap?>(null, api, asset, detail) {
-        value = null
-        try {
-            value = withContext(Dispatchers.IO) {
-                if (asset.kind == "video") posterDecoders.withPermit { api.videoPoster(asset, 720) }
-                else api.postImage(asset, if (detail) 1440 else 840)
-            }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { }
-    }
+    val bitmap by rememberPostPreview(asset, api, if (asset.kind == "video") 720 else if (detail) 1440 else 840)
     val aspect = if (!detail) 1f else bitmap?.let { (it.width.toFloat() / it.height).coerceIn(0.8f, 1.8f) } ?: 1.78f
     Box(Modifier.fillMaxWidth().aspectRatio(aspect).then(if (detail) Modifier.clip(shape) else Modifier)
         .background(AureaColors.LightAccentInk.copy(alpha = 0.10f))

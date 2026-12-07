@@ -6,7 +6,7 @@ import ImageIO
 import AVKit
 import Combine
 
-private struct SocialProfile: Codable, Identifiable {
+struct SocialProfile: Codable, Identifiable {
     var id: String
     var username: String
     var name: String
@@ -17,26 +17,35 @@ private struct SocialProfile: Codable, Identifiable {
     var following: Int?
     var posts: Int?
     var followed: Bool?
+    var blocked: Bool?
+    var banner: SocialBanner?
 }
-private struct SocialAsset: Codable, Identifiable {
+/// 1.1.5: banner do perfil. Imagem parada ou GIF; o servidor limita tamanho, duração e lados.
+struct SocialBanner: Codable, Identifiable {
+    var id: String; var kind: String; var name: String; var bytes: Int64; var animated: Bool?
+    var asset: SocialAsset { SocialAsset(id: id, kind: kind, name: name, bytes: bytes) }
+}
+struct SocialAsset: Codable, Identifiable {
     var id: String; var kind: String; var name: String; var bytes: Int64
     var isMedia: Bool { kind == "image" || kind == "video" }
 }
-private struct SocialPost: Codable, Identifiable {
+struct SocialPost: Codable, Identifiable {
     var id: String; var body: String; var createdAt: Double; var author: SocialProfile
     var asset: SocialAsset?; var likes: Int; var comments: Int; var liked: Bool
     var category: String?
     var media: SocialAsset?
+    var highlighted: Bool?
 }
 private struct SocialComment: Codable, Identifiable {
     var id: String; var body: String; var createdAt: Double; var author: SocialProfile
     var replyName: String?
 }
-private struct SocialPage<T: Decodable>: Decodable { var items: [T]; var cursor: String? }
-private struct SocialAccount: Decodable {
+struct SocialPage<T: Decodable>: Decodable { var items: [T]; var cursor: String? }
+struct SocialAccount: Decodable {
     var profile: SocialProfile; var canVerify: Bool?; var feedFilters: Bool?
     var activity: Bool?; var mediaPosts: Bool?
     var feed: SocialPage<SocialPost>?
+    var profileMedia: Bool?; var highlights: [SocialPost]?
 }
 private struct SocialNotice: Decodable, Identifiable {
     var id: String; var post: String; var kind: String; var name: String; var createdAt: Double; var unread: Bool
@@ -53,12 +62,12 @@ private struct SocialActivityResponse: Decodable {
 }
 private struct SocialLike: Decodable { var likes: Int; var liked: Bool }
 private struct SocialDone: Decodable { var id: String?; var ok: Bool? }
-private struct SocialFailure: Error {
+struct SocialFailure: Error {
     var code: String
     var message: String { AureaText.t(code == "username_taken" ? "social_username_taken" : code == "profile_required" ? "social_profile_required" : code == "file_too_large" ? "social_file_limit" : code == "invalid_profile" ? "social_profile_hint" : code == "unauthorized" ? "social_session_error" : "social_error") }
 }
 
-private actor SocialAPI {
+actor SocialAPI {
     static let root = URL(string: "https://aurea-ai-discovery.aureaapp.workers.dev/api/community")!
     let token: String
     init(token: String) { self.token = token }
@@ -91,7 +100,35 @@ private actor SocialAPI {
         try Task.checkCancellation()
         return try decode(data, response, as: type)
     }
-    func upload(_ url: URL, kind: String) async throws -> SocialAsset {
+    /// Banner do perfil: só fica público quando o PUT /me aponta para ele.
+    func uploadBanner(_ url: URL) async throws -> SocialAsset {
+        try await upload(url, kind: "image", maxBytes: 5 * 1024 * 1024, options: "&purpose=banner")
+    }
+    /// O arquivo do banner, do disco quando já foi baixado (um id nunca muda de conteúdo).
+    func bannerFile(_ banner: SocialBanner) async throws -> URL {
+        guard UUID(uuidString: banner.id) != nil else { throw SocialFailure(code: "invalid_file") }
+        let files = FileManager.default
+        let dir = try files.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("community-banners", isDirectory: true)
+        try files.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent(banner.id)
+        if let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, Int64(size) == banner.bytes {
+            try? files.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+            return file
+        }
+        let temp = try await download(banner.asset)
+        try? files.removeItem(at: file)
+        do { try files.moveItem(at: temp, to: file) } catch { try? files.removeItem(at: temp); throw error }
+        func used(_ url: URL) -> Date {
+            (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        }
+        let kept = (try? files.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for old in kept.sorted(by: { used($0) > used($1) }).dropFirst(12) where old.lastPathComponent != banner.id {
+            try? files.removeItem(at: old)
+        }
+        return file
+    }
+    func upload(_ url: URL, kind: String, maxBytes: Int? = nil, options: String = "") async throws -> SocialAsset {
         let bytes = (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
         let isMedia = kind == "image" || kind == "video"
         let limit: Int
@@ -102,8 +139,8 @@ private actor SocialAPI {
         case "video": limit = 90 * 1024 * 1024
         default: limit = 50 * 1024 * 1024
         }
-        guard (1...limit).contains(bytes) else { throw SocialFailure(code: "file_too_large") }
-        var r = request("/\(isMedia ? "media" : "assets")?kind=\(kind)&name=\(Self.query(url.lastPathComponent))", "POST")
+        guard (1...(maxBytes ?? limit)).contains(bytes) else { throw SocialFailure(code: "file_too_large") }
+        var r = request("/\(isMedia ? "media" : "assets")?kind=\(kind)&name=\(Self.query(url.lastPathComponent))\(options)", "POST")
         r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type"); r.setValue(String(bytes), forHTTPHeaderField: "Content-Length")
         let (data, response) = try await ContaAPI.session.upload(for: r, fromFile: url)
         return try decode(data, response, as: SocialAsset.self)
@@ -134,6 +171,7 @@ private actor SocialAPI {
             switch (asset.kind, response.mimeType ?? "") {
             case ("image", "image/jpeg"): ext = "jpg"
             case ("image", "image/png"): ext = "png"
+            case ("image", "image/gif"): ext = "gif"
             case ("video", "video/quicktime"): ext = "mov"
             case ("video", "video/mp4"): ext = "mp4"
             default: throw SocialFailure(code: "invalid_file")
@@ -216,6 +254,9 @@ private final class SocialState: ObservableObject {
     @Published var activityAvailable = false
     @Published var mediaPosts = false
     @Published var unread = 0
+    /// 1.1.5: banner e destaques. O servidor antigo não manda a marca: os controles somem.
+    @Published var profileMedia = false
+    @Published var highlights: [SocialPost] = []
     @Published var busy = false
     @Published var error: String?
     /// Omega home: sem rede (URLError de conexão) = o estado sem rede da referência.
@@ -256,19 +297,22 @@ private final class SocialState: ObservableObject {
         let request = UUID(); generation = request
         api = SocialAPI(token: session?.token ?? ""); ownMode = own; profile = nil; me = nil
         feed = []; cursor = nil; feedTab = .all; feedSort = .newest; feedCategory = .all; feedFilters = false
-        activityAvailable = false; mediaPosts = false; unread = 0
+        activityAvailable = false; mediaPosts = false; unread = 0; profileMedia = false; highlights = []
         busy = true; error = nil
         defer { if generation == request { busy = false } }
         do { try await refresh(initial: !own); offline = false } catch { if !Task.isCancelled && generation == request { fail(error) } }
     }
     func refresh(initial: Bool = false) async throws {
         let request = generation
-        let account = try await api.call(initial ? "/me?includeFeed=1" : "/me", as: SocialAccount.self)
+        let own = (ownMode && profile == nil) || (profile != nil && profile?.id == me?.id)
+        let account = try await api.call(initial ? "/me?includeFeed=1" : own ? "/me?highlights=1" : "/me", as: SocialAccount.self)
         try requireCurrent(request)
         me = account.profile; canVerify = account.canVerify == true; feedFilters = account.feedFilters == true
         activityAvailable = account.activity == true; mediaPosts = account.mediaPosts == true
         if !feedFilters && feedTab == .official { feedTab = .all }
-        if (ownMode && profile == nil) || profile?.id == me?.id { profile = me }
+        profileMedia = account.profileMedia == true
+        if own { profile = me; highlights = account.highlights ?? [] }
+        else if let id = profile?.id { try await loadProfile(id) }
         if initial, let page = account.feed { feed = page.items; cursor = page.cursor }
         else { try await loadFeed() }
     }
@@ -309,12 +353,39 @@ private final class SocialState: ObservableObject {
         feed = []; cursor = nil
         try await loadFeed()
     }
-    func open(_ id: String) async throws {
+    private func loadProfile(_ id: String) async throws {
         let request = generation
-        let result = try await api.call("/profiles/\(id)", as: SocialAccount.self).profile
+        let result = try await api.call("/profiles/\(id)?highlights=1", as: SocialAccount.self)
         try requireCurrent(request)
-        profile = result
+        profile = result.profile; highlights = result.highlights ?? []
+    }
+    func open(_ id: String) async throws {
+        try await loadProfile(id)
         try await resetFeed()
+    }
+    /// Volta do perfil aberto para o próprio (aba Perfil) ou para o feed.
+    func leaveProfile() async throws {
+        if ownMode, let me { try await loadProfile(me.id) } else { profile = nil; highlights = [] }
+        try await resetFeed()
+    }
+    func block(_ p: SocialProfile) async throws {
+        let request = generation
+        let blocked = p.blocked == true
+        let result = try await api.call("/profiles/\(p.id)/block", method: blocked ? "DELETE" : "PUT", as: SocialAccount.self).profile
+        try requireCurrent(request)
+        if blocked { try await loadProfile(p.id) } else { profile = result; highlights = [] }
+        try await loadFeed()
+    }
+    /// Põe ou tira um post próprio da fileira "Destaques" do perfil (até 3).
+    func highlight(_ post: SocialPost) async throws -> Bool {
+        let request = generation
+        let add = post.highlighted != true
+        _ = try await api.call("/posts/\(post.id)/highlight", method: add ? "PUT" : "DELETE", as: SocialDone.self)
+        try requireCurrent(request)
+        if let i = feed.firstIndex(where: { $0.id == post.id }) { feed[i].highlighted = add }
+        highlights.removeAll { $0.id == post.id }
+        if add { var pinned = post; pinned.highlighted = true; highlights.insert(pinned, at: 0) }
+        return add
     }
     func follow(_ p: SocialProfile) async throws {
         let request = generation
@@ -327,16 +398,17 @@ private final class SocialState: ObservableObject {
         let result = try await api.call("/posts/\(post.id)/like", method: post.liked ? "DELETE" : "PUT", as: SocialLike.self)
         try requireCurrent(request)
         if let i = feed.firstIndex(where: { $0.id == post.id }) { feed[i].liked = result.liked; feed[i].likes = result.likes }
+        if let i = highlights.firstIndex(where: { $0.id == post.id }) { highlights[i].liked = result.liked; highlights[i].likes = result.likes }
     }
 }
 
 private let socialBadges = [("blue", "social_badge_blue"), ("green", "social_badge_green"), ("gold", "social_badge_gold"), ("", "social_badge_none")]
-private let socialReportReasons = [
+let socialReportReasons = [
     ("spam", "mod_reason_spam"), ("nudity", "mod_reason_nudity"), ("violence", "mod_reason_violence"),
     ("hate", "mod_reason_hate"), ("harassment", "mod_reason_harassment"), ("illegal", "mod_reason_illegal"),
     ("copyright", "mod_reason_copyright"), ("other", "mod_reason_other"),
 ]
-private struct SocialBadge: View {
+struct SocialBadge: View {
     let value: String
     var body: some View {
         if let option = socialBadges.first(where: { $0.0 == value && !value.isEmpty }) {
@@ -346,7 +418,7 @@ private struct SocialBadge: View {
         }
     }
 }
-private struct SocialAvatar: View {
+struct SocialAvatar: View {
     let profile: SocialProfile
     let size: CGFloat
     var body: some View {
@@ -384,10 +456,13 @@ private struct SocialAuthor: View {
 }
 
 @MainActor
-private struct SocialPostMedia: View {
+struct SocialPostMedia: View {
     let asset: SocialAsset
     let api: SocialAPI
     var detail = false
+    /// Miniatura da grade do perfil: imagem menor e a legenda como rótulo.
+    var small = false
+    var caption: String? = nil
     var onOpen: () -> Void = {}
     @State private var image: UIImage?
     @State private var player: AVPlayer?
@@ -397,7 +472,7 @@ private struct SocialPostMedia: View {
         cache.totalCostLimit = 16 * 1024 * 1024
         return cache
     }()
-    private var label: String { AureaText.t(asset.kind == "video" ? "social_play_video" : "social_open_post") }
+    private var label: String { caption ?? AureaText.t(asset.kind == "video" ? "social_play_video" : "social_open_post") }
     private var poster: some View {
         let ratio = detail ? image.map { min(1.8, max(0.8, $0.size.width / max(1, $0.size.height))) } ?? 1.78 : 1
         return GeometryReader { geometry in
@@ -410,8 +485,8 @@ private struct SocialPostMedia: View {
                     Image(systemName: "photo").foregroundStyle(AureaColors.lightTextMuted)
                 }
                 if asset.kind == "video" {
-                    Image(systemName: "play.fill").font(.system(size: 20, weight: AureaIconWeight.symbol))
-                        .foregroundStyle(.white).frame(width: 52, height: 52)
+                    Image(systemName: "play.fill").font(.system(size: small ? 11 : 20, weight: AureaIconWeight.symbol))
+                        .foregroundStyle(.white).frame(width: small ? 28 : 52, height: small ? 28 : 52)
                         .background(.black.opacity(0.62), in: Circle()).accessibilityHidden(true)
                 }
             }.clipped()
@@ -431,7 +506,8 @@ private struct SocialPostMedia: View {
             } else if detail {
                 poster.accessibilityLabel(asset.name)
             } else {
-                Button(action: onOpen) { poster }.buttonStyle(.plain).accessibilityLabel(label)
+                Button(action: onOpen) { poster.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(label)
+                    .accessibilityHint(small ? AureaText.t("social_open_post") : "")
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: detail ? 14 : 0))
@@ -443,18 +519,19 @@ private struct SocialPostMedia: View {
                     player = playback
                     playback.play()
                 } else if (1...(90 * 1024 * 1024)).contains(asset.bytes) {
-                    let key = "video:\(asset.id):720" as NSString
+                    let side = small ? 360 : 720
+                    let key = "video:\(asset.id):\(side)" as NSString
                     if let cached = Self.images.object(forKey: key) { image = cached; return }
                     let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                     generator.appliesPreferredTrackTransform = true
-                    generator.maximumSize = CGSize(width: 720, height: 720)
+                    generator.maximumSize = CGSize(width: side, height: side)
                     guard let frame = try? await generator.image(at: .zero), !Task.isCancelled else { return }
                     let decoded = UIImage(cgImage: frame.image)
                     Self.images.setObject(decoded, forKey: key, cost: frame.image.bytesPerRow * frame.image.height)
                     image = decoded
                 }
             } else if asset.kind == "image" {
-                let side = detail ? 1440 : 840
+                let side = detail ? 1440 : small ? 360 : 840
                 let key = "\(asset.id):\(side)" as NSString
                 if let cached = Self.images.object(forKey: key) { image = cached; return }
                 do {
@@ -572,6 +649,9 @@ struct CommunityView: View {
     @State private var savingMediaID: String?
     @State private var pendingPost: SocialPost?
     @State private var people: String?
+    @State private var grid = true
+    /// Ação do menu de um post aberto na folha: roda quando a folha termina de fechar.
+    @State private var afterComments: (() -> Void)?
     var body: some View {
         VStack(spacing: 0) {
             communityHeader
@@ -605,25 +685,18 @@ struct CommunityView: View {
             ScrollViewReader { scroll in
             ScrollView {
                 LazyVStack(spacing: 6) {
-                    if let profile = state.profile { profileHeader(profile).padding(.horizontal, 10) }
+                    if let profile = state.profile { profileTop(profile) }
                     else if feedTools { feedHeader.padding(.horizontal, 14).id("social.feed.options.top") }
-                    if let profile = state.profile, profile.id == state.me?.id {
-                        Button { if state.me?.username.isEmpty != false { editing = true } else { composing = true } } label: {
-                            Text(AureaText.t(officialFeed ? "social_create_announcement" : "social_create_post"))
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }.buttonStyle(.borderedProminent).tint(AureaColors.accent).foregroundStyle(AureaColors.onAccent)
-                            .disabled(state.me == nil || state.busy).padding(.horizontal, 10).accessibilityIdentifier("social.compose")
-                    }
                     if state.feed.isEmpty {
                         if state.busy {
                             ProgressView().tint(AureaColors.lightAccentInk).padding(.vertical, 24)
                                 .accessibilityIdentifier("home.feed.loading")
                         } else if state.error == nil {
-                            Text(AureaText.t(officialFeed ? "social_empty_announcements" : "social_empty"))
-                                .foregroundStyle(AureaColors.lightTextMuted).padding(.vertical, 24)
+                            Text(emptyFeedText).multilineTextAlignment(.center)
+                                .foregroundStyle(AureaColors.lightTextMuted).padding(24)
                         }
                     }
-                    ForEach(state.feed) { post in postCard(post) }
+                    feedPosts
                     if let cursor = state.cursor {
                         Button(AureaText.t("social_more")) { state.run { try await state.loadFeed(more: true) } }
                             .frame(minHeight: 44).disabled(state.busy)
@@ -631,7 +704,7 @@ struct CommunityView: View {
                                 if state.activityAvailable && state.error == nil { state.run { try await state.loadFeed(more: true) } }
                             }
                     }
-                }.frame(maxWidth: 620).padding(.top, 8).padding(.bottom, 69)
+                }.frame(maxWidth: 620).padding(.top, state.profile == nil ? 8 : 0).padding(.bottom, 69)
                 .frame(maxWidth: .infinity)
                 .background(ScrollBounceProbe(bounces: true).accessibilityHidden(true))
             }
@@ -660,7 +733,7 @@ struct CommunityView: View {
                 } catch { if !Task.isCancelled { state.fail(error) } }
             }
             .sheet(isPresented: $editing) {
-                if let me = state.me { SocialEditProfile(profile: me, api: state.api) { p in state.me = p; if profileMode || state.profile?.id == p.id { state.profile = p }; editing = false } }
+                if let me = state.me { SocialEditProfile(profile: me, api: state.api, profileMedia: state.profileMedia) { p in state.me = p; if profileMode || state.profile?.id == p.id { state.profile = p }; editing = false } }
             }
             .sheet(isPresented: $composing) {
                 SocialCompose(api: state.api, feedFilters: state.feedFilters, canAnnounce: state.canVerify, mediaPosts: state.mediaPosts,
@@ -676,10 +749,12 @@ struct CommunityView: View {
                     pendingPost = post; activityOpen = false
                 })
             }
-            .sheet(item: $comments) { post in
+            .sheet(item: $comments, onDismiss: { let action = afterComments; afterComments = nil; action?() }) { post in
                 SocialComments(post: post, own: state.me, replies: state.activityAvailable, api: state.api,
                     openProfile: { id in comments = nil; state.run { try await state.open(id) } },
-                    onCommentDelta: { state.updateComments(post.id, delta: $0) })
+                    onCommentDelta: { state.updateComments(post.id, delta: $0) },
+                    onDownload: { asset in afterComments = { download(asset) }; comments = nil },
+                    menu: AnyView(postMenu(post, inSheet: true)))
                     .presentationDetents([.large])
             }
             .sheet(isPresented: $legacy) { HomeCommunityPresets().padding(.top, 24) }
@@ -698,7 +773,8 @@ struct CommunityView: View {
             }
             .alert(AureaText.t("social_delete_post"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 Button(AureaText.t("social_delete"), role: .destructive) { guard let post = deleting else { return }; deleting = nil; state.run {
-                    _ = try await state.api.call("/posts/\(post.id)", method: "DELETE", as: SocialDone.self); try await state.loadFeed()
+                    _ = try await state.api.call("/posts/\(post.id)", method: "DELETE", as: SocialDone.self)
+                    state.highlights.removeAll { $0.id == post.id }; try await state.loadFeed()
                 } }
                 Button(AureaText.t("editor_fechar"), role: .cancel) { deleting = nil }
             }
@@ -718,7 +794,7 @@ struct CommunityView: View {
     private var communityHeader: some View {
         HStack(spacing: 0) {
             if state.profile != nil && (!profileMode || state.profile?.id != state.me?.id) {
-                Button { state.run { state.profile = profileMode ? state.me : nil; try await state.resetFeed() } } label: {
+                Button { state.run { try await state.leaveProfile() } } label: {
                     headerIcon("chevron.left").mirrorsInRtl()
                 }.accessibilityLabel(AureaText.t("common_back")).disabled(state.busy)
             }
@@ -823,19 +899,102 @@ struct CommunityView: View {
         }
     }
     private func profileHeader(_ p: SocialProfile) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SocialAuthor(profile: p, large: true)
-            if let bio = p.bio, !bio.isEmpty { Text(bio) }
-            HStack {
-                Button("\(p.followers ?? 0) \(AureaText.t("social_followers"))") { people = "followers" }.frame(minHeight: 44)
-                Spacer()
-                Button("\(p.following ?? 0) \(AureaText.t("social_following"))") { people = "following" }.frame(minHeight: 44)
+        SocialProfileHeader(profile: p, api: state.api, own: p.id == state.me?.id, busy: state.busy, canVerify: state.canVerify,
+            animateBanner: !editing && !composing && !activityOpen && !storeOpen && comments == nil && people == nil,
+            onPeople: { people = $0 }, onEdit: { editing = true },
+            onCompose: { if state.me?.username.isEmpty != false { editing = true } else { composing = true } },
+            onFollow: { state.run { try await state.follow(p) } },
+            onBlock: { state.run { try await state.block(p) } },
+            onReport: { reason in state.run {
+                _ = try await state.api.call("/reports", method: "POST", body: ["kind": "user", "id": p.id, "reason": reason], as: SocialDone.self)
+                model.toast = AureaText.t("mod_report_thanks")
+            } },
+            onVerify: { verifying = true })
+    }
+
+    /// Cabeçalho, destaques e o título das publicações.
+    @ViewBuilder private func profileTop(_ p: SocialProfile) -> some View {
+        profileHeader(p)
+        if !state.highlights.isEmpty || (state.profileMedia && p.id == state.me?.id && !state.feed.isEmpty) {
+            SocialHighlights(posts: state.highlights, api: state.api) { comments = $0 }
+        }
+        if !state.feed.isEmpty { SocialPostsTitle(grid: $grid) }
+    }
+
+    @ViewBuilder private var feedPosts: some View {
+        if state.profile != nil && grid {
+            ForEach(SocialPostRow.rows(state.feed)) { row in gridRow(row) }
+        } else {
+            ForEach(state.feed) { post in postCard(post) }
+        }
+    }
+
+    private func gridRow(_ row: SocialPostRow) -> some View {
+        HStack(alignment: .top, spacing: AureaDims.s1) {
+            ForEach(row.posts) { post in
+                SocialPostTile(post: post, api: state.api) { comments = post }
+                    .clipShape(RoundedRectangle(cornerRadius: AureaDims.radiusSm))
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .topTrailing) {
+                        if state.me?.id == post.author.id || state.canVerify { postMenu(post, overlay: true) }
+                    }
             }
-            if p.id == state.me?.id {
-                Button(AureaText.t("social_edit_profile")) { editing = true }.buttonStyle(.borderedProminent).accessibilityIdentifier("social.edit")
-            } else { Button(AureaText.t(p.followed == true ? "social_unfollow" : "social_follow")) { state.run { try await state.follow(p) } }.buttonStyle(.borderedProminent) }
-            if state.canVerify { Button(AureaText.t("social_verification")) { verifying = true }.frame(minHeight: 44) }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(20).background(AureaColors.lightSurface, in: RoundedRectangle(cornerRadius: 24)).disabled(state.busy)
+            ForEach(0..<max(0, socialProfileColumns - row.posts.count), id: \.self) { _ in
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            }
+        }.padding(.horizontal, AureaDims.s1)
+    }
+
+    private var emptyFeedText: String {
+        if officialFeed { return AureaText.t("social_empty_announcements") }
+        if let id = state.profile?.id, id == state.me?.id { return AureaText.t("profile_empty_own") }
+        return AureaText.t("social_empty")
+    }
+
+    private func toggleHighlight(_ post: SocialPost) {
+        state.run {
+            do {
+                let added = try await state.highlight(post)
+                model.toast = AureaText.t(added ? "profile_highlight_added" : "profile_highlight_removed")
+            } catch let failure as SocialFailure where failure.code == "highlight_limit" {
+                model.toast = AureaText.t("profile_highlight_limit")
+            }
+        }
+    }
+
+    /// Menu "⋯" do post: no cartão, sobre a miniatura da grade (`overlay`) e na folha do post
+    /// (`inSheet`: a folha fecha antes, porque o alerta é da tela de baixo).
+    private func postMenu(_ post: SocialPost, overlay: Bool = false, inSheet: Bool = false) -> some View {
+        let act: (@escaping () -> Void) -> Void = { action in
+            if inSheet { afterComments = action; comments = nil } else { action() }
+        }
+        let own = state.me?.id == post.author.id
+        return Menu {
+            if state.profileMedia && own {
+                Button { act { toggleHighlight(post) } } label: {
+                    Label(AureaText.t(post.highlighted == true ? "profile_highlight_remove" : "profile_highlight_add"),
+                          systemImage: post.highlighted == true ? "star.fill" : "star")
+                }
+            }
+            if post.media != nil, !inSheet, let asset = post.asset {
+                Button { download(asset) } label: { Label(asset.name, systemImage: "arrow.down.to.line") }
+            }
+            if !own {
+                Button { act { reporting = post } } label: { Label(AureaText.t("mod_report"), systemImage: "flag") }
+            }
+            if own || state.canVerify {
+                Button(role: .destructive) { act { deleting = post } } label: { Label(AureaText.t("social_delete_post"), systemImage: "trash") }
+            }
+        } label: {
+            if overlay {
+                Image(systemName: "ellipsis").font(.system(size: AureaDims.iconXs, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 28, height: 28).background(.black.opacity(0.55), in: Circle())
+                    .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
+            } else {
+                headerIcon("ellipsis").foregroundStyle(AureaColors.lightTextMuted)
+            }
+        }.buttonStyle(.plain).disabled(state.busy).accessibilityLabel(AureaText.t("mod_more_actions"))
+            .accessibilityIdentifier("social.more.\(post.id)")
     }
     private func postCard(_ post: SocialPost) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -868,20 +1027,7 @@ struct CommunityView: View {
             } label: {
                 SocialAuthor(profile: post.author, compact: true)
             }.buttonStyle(.plain).disabled(state.busy)
-            Menu {
-                if post.media != nil, let asset = post.asset {
-                    Button { download(asset) } label: { Label(asset.name, systemImage: "arrow.down.to.line") }
-                }
-                if state.me?.id != post.author.id {
-                    Button { reporting = post } label: { Label(AureaText.t("mod_report"), systemImage: "flag") }
-                }
-                if state.me?.id == post.author.id || state.canVerify {
-                    Button(role: .destructive) { deleting = post } label: { Label(AureaText.t("social_delete_post"), systemImage: "trash") }
-                }
-            } label: {
-                headerIcon("ellipsis").foregroundStyle(AureaColors.lightTextMuted)
-            }.buttonStyle(.plain).disabled(state.busy).accessibilityLabel(AureaText.t("mod_more_actions"))
-                .accessibilityIdentifier("social.more.\(post.id)")
+            postMenu(post)
         }.padding(.leading, 14).padding(.trailing, 4).accessibilityIdentifier("social.author.\(post.id)")
     }
 
@@ -981,71 +1127,7 @@ struct CommunityView: View {
     }
 }
 
-@MainActor
-private struct SocialEditProfile: View {
-    @Environment(\.dismiss) private var dismiss
-    let profile: SocialProfile
-    let api: SocialAPI
-    let saved: (SocialProfile) -> Void
-    @State private var username = ""
-    @State private var name = ""
-    @State private var bio = ""
-    @State private var selectedPhoto: PhotosPickerItem?
-    @State private var photo: Data?
-    @State private var busy = false
-    @State private var error: String?
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    if let photo, let image = UIImage(data: photo) { Image(uiImage: image).resizable().scaledToFill().frame(width: 64, height: 64).clipShape(Circle()) }
-                    PhotosPicker(AureaText.t("social_photo"), selection: $selectedPhoto, matching: .images).disabled(busy)
-                }
-                Section(footer: Text(AureaText.t("social_profile_hint"))) {
-                    TextField(AureaText.t("social_username"), text: $username).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("social.username")
-                    TextField(AureaText.t("social_name"), text: $name).accessibilityIdentifier("social.name")
-                    TextField(AureaText.t("social_bio"), text: $bio, axis: .vertical).lineLimit(3...6)
-                    Text("\(bio.count)/240").font(.caption)
-                }
-                if let error { Text(error).foregroundStyle(AureaColors.lightDanger) }
-                Button { save() } label: { if busy { ProgressView() } else { Text(AureaText.t("social_save")) } }
-                    .disabled(busy || username.range(of: "^[a-zA-Z0-9_]{3,24}$", options: .regularExpression) == nil || name.trimmingCharacters(in: .whitespaces).isEmpty || name.count > 50 || bio.count > 240)
-                    .accessibilityIdentifier("social.save")
-            }.navigationTitle(AureaText.t("social_edit_profile")).navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(AureaText.t("editor_fechar")) { dismiss() }.disabled(busy) } }
-        }.tint(AureaColors.lightAccentInk).interactiveDismissDisabled(busy)
-            .onAppear { username = profile.username; name = profile.name; bio = profile.bio ?? "" }
-            .task(id: selectedPhoto) {
-                guard let item = selectedPhoto else { return }; busy = true; defer { busy = false }
-                do {
-                    guard let data = try await item.loadTransferable(type: Data.self) else { throw SocialFailure(code: "invalid_image") }
-                    photo = try await Task.detached(priority: .userInitiated) {
-                        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 512] as CFDictionary),
-                              let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.85) else { throw SocialFailure(code: "invalid_image") }
-                        return jpeg
-                    }.value
-                } catch { self.error = AureaText.t("social_error") }
-            }
-    }
-    private func save() {
-        busy = true; error = nil
-        Task { defer { busy = false }
-            do {
-                var avatar = profile.avatar
-                if let photo {
-                    let file = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-\(UUID().uuidString).jpg")
-                    defer { try? FileManager.default.removeItem(at: file) }
-                    try photo.write(to: file, options: .atomic); avatar = try await api.upload(file, kind: "avatar").id
-                }
-                let p = try await api.call("/me", method: "PUT", body: ["username": username, "name": name, "bio": bio, "avatar": avatar as Any? ?? NSNull()], as: SocialAccount.self)
-                saved(p.profile)
-            } catch { self.error = (error as? SocialFailure)?.message ?? AureaText.t("social_error") }
-        }
-    }
-}
-
-private func copySocialMedia(_ source: URL, maxBytes: Int, extension suffix: String) throws -> URL {
+func copySocialMedia(_ source: URL, maxBytes: Int, extension suffix: String) throws -> URL {
     let size = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
     guard (1...maxBytes).contains(size) else { throw SocialFailure(code: "file_too_large") }
     let destination = FileManager.default.temporaryDirectory.appendingPathComponent("aurea-media-\(UUID().uuidString).\(suffix)")
@@ -1064,7 +1146,7 @@ private struct SocialMovieFile: Transferable {
     }
 }
 
-private struct SocialImageFile: Transferable {
+struct SocialImageFile: Transferable {
     let url: URL
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(contentType: .image) { SentTransferredFile($0.url) } importing: { received in
@@ -1232,6 +1314,8 @@ private struct SocialComments: View {
     let post: SocialPost; let own: SocialProfile?; let replies: Bool; let api: SocialAPI
     let openProfile: (String) -> Void
     let onCommentDelta: (Int) -> Void
+    let onDownload: (SocialAsset) -> Void
+    let menu: AnyView
     @State private var items: [SocialComment] = []
     @State private var cursor: String?
     @State private var text = ""
@@ -1248,9 +1332,20 @@ private struct SocialComments: View {
                 if let error { Text(error).foregroundStyle(AureaColors.lightDanger); Button(AureaText.t("social_refresh")) { run { try await load() } } }
                 ScrollViewReader { scroll in
                 ScrollView { LazyVStack(alignment: .leading, spacing: 16) {
-                    Button { openProfile(post.author.id) } label: { SocialAuthor(profile: post.author) }.buttonStyle(.plain)
+                    HStack(spacing: 0) {
+                        Button { openProfile(post.author.id) } label: { SocialAuthor(profile: post.author) }.buttonStyle(.plain)
+                        menu
+                    }
                     if let media = post.media { SocialPostMedia(asset: media, api: api, detail: true) }
                     if !post.body.isEmpty { Text(post.body).textSelection(.enabled) }
+                    // A grade do perfil só mostra a miniatura: baixar fica aqui.
+                    if let asset = post.asset {
+                        Button { onDownload(asset) } label: {
+                            Label(asset.name, systemImage: "arrow.down.to.line").lineLimit(1).frame(maxWidth: .infinity, minHeight: 32)
+                        }.buttonStyle(.bordered).disabled(busy)
+                            .accessibilityLabel(AureaText.t("social_download") + ", " + asset.name)
+                            .accessibilityIdentifier("social.detail.download")
+                    }
                     Divider()
                     Text(AureaText.t("social_comments")).font(.headline)
                     if items.isEmpty && !busy { Text(AureaText.t("social_no_comments")).foregroundStyle(AureaColors.lightTextMuted) }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: perfil da Comunidade (banner, destaques, grade e edição). -->
+<resources>
+    <string name="profile_change_banner">Change banner</string>
+    <string name="profile_remove_banner">Remove banner</string>
+    <string name="profile_remove_photo">Remove photo</string>
+    <string name="profile_banner_hint">Banner: a photo or animated GIF in 3:1. GIFs up to 5 MB, 15 seconds and 1280 × 720.</string>
+    <string name="profile_banner_error">Couldn\'t use this image. Use a photo or a GIF up to 5 MB, 15 seconds and 1280 × 720.</string>
+    <string name="profile_highlights">Highlights</string>
+    <string name="profile_highlights_hint">Tap ⋯ on one of your posts and choose “Highlight on profile”. Up to 3 fit here.</string>
+    <string name="profile_highlight_add">Highlight on profile</string>
+    <string name="profile_highlight_remove">Remove from highlights</string>
+    <string name="profile_highlight_added">Post highlighted on your profile.</string>
+    <string name="profile_highlight_removed">Post removed from highlights.</string>
+    <string name="profile_highlight_limit">You already have 3 highlights. Remove one to add another.</string>
+    <string name="profile_posts">Posts</string>
+    <string name="profile_empty_own">You haven\'t posted anything yet. Create your first post.</string>
+    <string name="profile_view_grid">Grid view</string>
+    <string name="profile_view_list">List view</string>
+    <string name="profile_banner_a11y">Profile banner</string>
+    <string name="profile_banner_pause">Pause animation</string>
+    <string name="profile_banner_play">Play animation</string>
+    <string name="profile_photo_a11y">Photo of %1$s</string>
+    <string name="profile_bio_count">%1$d of %2$d characters</string>
+</resources>

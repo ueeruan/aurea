@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aurea.aurea.R
 import com.aurea.aurea.conta.ContaViewModel
-import com.aurea.aurea.engine.AureaEngine
 import com.aurea.aurea.home.CommunityPresetsTab
 import com.aurea.aurea.presets.PresetKind
 import com.aurea.aurea.state.EditorStore
@@ -122,6 +121,10 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
     var feedSort by remember(api) { mutableStateOf(CommunitySort.Newest) }
     var feedCategory by remember(api) { mutableStateOf(CommunityCategory.All) }
     var feedFilters by remember(api) { mutableStateOf(false) }
+    // 1.1.5: banner e destaques. O servidor antigo não manda a marca: os controles somem.
+    var profileMedia by remember(api) { mutableStateOf(false) }
+    var highlights by remember(api) { mutableStateOf(emptyList<CommunityPost>()) }
+    var grid by rememberSaveable { mutableStateOf(true) }
     var mediaPosts by remember(api) { mutableStateOf(false) }
     var activityAvailable by remember(api) { mutableStateOf(false) }
     var activityOpen by remember(api) { mutableStateOf(false) }
@@ -241,14 +244,24 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
         feed = emptyList(); cursor = null
         loadFeed()
     }
+    suspend fun loadProfile(id: String) {
+        val r = withContext(Dispatchers.IO) { api.request("/profiles/$id?highlights=1") }
+        profile = r.getJSONObject("profile").profile()
+        highlights = r.optJSONArray("highlights").mapObjects { it.post() }
+    }
     suspend fun refresh(initial: Boolean = false) {
         val bundled = initial && !profileMode
-        val r = withContext(Dispatchers.IO) { api.request(if (bundled) "/me?includeFeed=1" else "/me") }
+        val own = if (profileMode) profile == null || profile?.id == me?.id else profile != null && profile?.id == me?.id
+        val r = withContext(Dispatchers.IO) { api.request(if (bundled) "/me?includeFeed=1" else if (own) "/me?highlights=1" else "/me") }
         me = r.getJSONObject("profile").profile(); canVerify = r.optBoolean("canVerify"); feedFilters = r.optBoolean("feedFilters")
         mediaPosts = r.optBoolean("mediaPosts")
         activityAvailable = r.optBoolean("activity")
+        profileMedia = r.optBoolean("profileMedia")
         if (!feedFilters && feedTab == CommunityFeedTab.Official) feedTab = CommunityFeedTab.All
-        if (profileMode && profile == null || profile?.id == me?.id) profile = me
+        if (own) {
+            profile = me
+            highlights = r.optJSONArray("highlights").mapObjects { it.post() }
+        } else profile?.let { loadProfile(it.id) }
         val page = if (bundled) r.optJSONObject("feed") else null
         if (page == null) loadFeed() else {
             feed = page.optJSONArray("items").mapObjects { it.post() }
@@ -256,8 +269,13 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
         }
     }
     fun showProfile(id: String) = work {
-        val r = withContext(Dispatchers.IO) { api.request("/profiles/$id") }
-        profile = r.getJSONObject("profile").profile(); feedTools = false; search = ""; results = emptyList(); resetFeed()
+        loadProfile(id); feedTools = false; search = ""; results = emptyList(); resetFeed()
+    }
+    /** Volta do perfil aberto para o próprio (aba Perfil) ou para o feed. */
+    fun leaveProfile() = work {
+        val own = me
+        if (profileMode && own != null) loadProfile(own.id) else { profile = null; highlights = emptyList() }
+        resetFeed()
     }
     fun listPeople(type: String, more: Boolean = false) = work {
         val p = profile ?: return@work
@@ -265,6 +283,40 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
         val items = r.optJSONArray("items").mapObjects { it.profile() }
         peopleList = if (more) (peopleList + items).distinctBy { it.id } else items
         peopleCursor = r.nextCursor(); people = type
+    }
+    fun downloadAsset(asset: CommunityAsset) { if (asset.isMedia) saveMedia(asset) else work {
+            val target = File(context.cacheDir, "community-${UUID.randomUUID()}.${if (asset.kind == "project") "aureaproj" else "json"}")
+            withContext(Dispatchers.IO) { api.download(asset, target) }
+            if (asset.kind == "project") store.importProjectFile(Uri.fromFile(target))
+            else {
+                try {
+                    val source = withContext(Dispatchers.IO) { target.readText() }; val obj = JSONObject(source)
+                    val kind = when (obj.getString("kind")) { "effects" -> PresetKind.Effects; "text" -> PresetKind.Text; "animation" -> PresetKind.Animation; "caption" -> PresetKind.Caption; "curve" -> PresetKind.Curve; else -> throw CommunityFailure("invalid_preset") }
+                    val name = obj.optString("name").ifBlank { asset.name.removeSuffix(".json") }
+                    var free = name; var n = 2
+                    while (store.presets.exists(kind, free)) { free = "$name ($n)"; n++ }
+                    if (store.presets.save(kind, free, source) == null) throw CommunityFailure("invalid_file")
+                    store.showToast(context.getString(R.string.social_saved))
+                } finally { target.delete() }
+            }
+        } }
+    /** 1.1.5: põe ou tira um post próprio da fileira "Destaques" do perfil (até 3). */
+    fun highlight(post: CommunityPost) = work {
+        val add = !post.highlighted
+        try { withContext(Dispatchers.IO) { api.request("/posts/${post.id}/highlight", if (add) "PUT" else "DELETE") } }
+        catch (e: CommunityFailure) {
+            if (e.code != "highlight_limit") throw e
+            store.showToast(context.getString(R.string.profile_highlight_limit)); return@work
+        }
+        feed = feed.map { if (it.id == post.id) it.copy(highlighted = add) else it }
+        commentsFor = commentsFor?.let { if (it.id == post.id) it.copy(highlighted = add) else it }
+        highlights = highlights.filter { it.id != post.id }.let { if (add) listOf(post.copy(highlighted = true)) + it else it }
+        store.showToast(context.getString(if (add) R.string.profile_highlight_added else R.string.profile_highlight_removed))
+    }
+    val postMenu: @Composable (CommunityPost, Boolean) -> Unit = { post, overlay ->
+        CommunityPostMenu(post, busy, me?.id == post.author.id, canVerify, overlay, onDownload = { downloadAsset(it) },
+            onReport = { reporting = "post" to post.id }, onDelete = { deleting = post },
+            onHighlight = if (profileMedia && me?.id == post.author.id) ({ highlight(post) }) else null)
     }
     LaunchedEffect(api, profileMode) {
         profile = null; search = ""; feed = emptyList(); cursor = null; busy = true
@@ -292,11 +344,11 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
     LaunchedEffect(feedTools) { if (feedTools) feedList.scrollToItem(0) }
     val nestedProfile = profile != null && (!profileMode || profile?.id != me?.id)
     val official = profile == null && feedTab == CommunityFeedTab.Official
-    BackHandler(nestedProfile && !busy) { work { profile = if (profileMode) me else null; resetFeed() } }
+    BackHandler(nestedProfile && !busy) { leaveProfile() }
     BackHandler(profile == null && feedTools) { feedTools = false; search = "" }
     Column(Modifier.fillMaxSize().background(AureaColors.LightBackground).testTag("social.screen")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (nestedProfile) TextButton(enabled = !busy, onClick = { work { profile = if (profileMode) me else null; resetFeed() } }) { Text("‹", fontSize = 28.sp) }
+            if (nestedProfile) CommunityIconButton(CupertinoGlyph.ChevronLeft, stringResource(R.string.common_back), "social.back", enabled = !busy) { leaveProfile() }
             Text(stringResource(if (official) R.string.social_official_tab else if (profile != null) R.string.social_profile else R.string.social_community),
                 style = LTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (profile == null) {
@@ -354,7 +406,7 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
             }
         } else
         LazyColumn(Modifier.fillMaxSize().testTag("social.feed"), state = feedList,
-            contentPadding = PaddingValues(top = 8.dp, bottom = 69.dp),
+            contentPadding = PaddingValues(top = if (profile == null) 8.dp else 0.dp, bottom = 69.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val p = profile
             if (p == null && feedTools) {
@@ -394,51 +446,43 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
                 }
             } else if (p != null) {
                 item("profile") {
-                    Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 10.dp)
-                        .clip(RoundedCornerShape(24.dp)).background(AureaColors.LightSurface).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CommunityAuthor(p, api, large = true)
-                        if (p.bio.isNotBlank()) Text(p.bio, style = LBody)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(enabled = !busy, onClick = { listPeople("followers") }) { Text("${p.followers} " + stringResource(R.string.social_followers)) }
-                            TextButton(enabled = !busy, onClick = { listPeople("following") }) { Text("${p.following} " + stringResource(R.string.social_following)) }
-                        }
-                        if (p.id == me?.id) Button(onClick = { edit = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("social.edit")) { Text(stringResource(R.string.social_edit_profile)) }
-                        // Bloqueado: o servidor já desfez o seguir e esconde o conteúdo dos dois lados.
-                        else if (p.blocked) Text(stringResource(R.string.mod_blocked_note), color = AureaColors.LightTextMuted, style = LSmall, modifier = Modifier.testTag("social.blocked"))
-                        else Button(enabled = !busy, onClick = { work {
+                    ProfileHeader(p, api, own = p.id == me?.id, busy = busy, canVerify = canVerify,
+                        animateBanner = !edit && !composing && !activityOpen && !storeOpen && commentsFor == null,
+                        onPeople = { listPeople(it) }, onEdit = { edit = true },
+                        onCompose = { if (me?.username.isNullOrBlank()) edit = true else composing = true },
+                        onFollow = { work {
                             profile = withContext(Dispatchers.IO) { api.request("/profiles/${p.id}/follow", if (p.followed) "DELETE" else "PUT") }.getJSONObject("profile").profile()
-                        } }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (p.followed) R.string.social_unfollow else R.string.social_follow)) }
-                        if (canVerify) OutlinedButton(onClick = { verifying = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.social_verification)) }
-                        if (p.id != me?.id) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // Bloquear pede confirmação; desbloquear não (é só desfazer).
-                            OutlinedButton(enabled = !busy, onClick = { if (p.blocked) work {
-                                profile = withContext(Dispatchers.IO) { api.block(p.id, false) }; loadFeed()
-                            } else blocking = p }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("social.block")) {
-                                Text(stringResource(if (p.blocked) R.string.mod_unblock else R.string.mod_block), textAlign = TextAlign.Center) }
-                            OutlinedButton(enabled = !busy, onClick = { reporting = "user" to p.id }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("social.report.profile")) {
-                                Text(stringResource(R.string.mod_report_profile), textAlign = TextAlign.Center) }
-                        }
-                    }
+                        } },
+                        // Bloquear pede confirmação; desbloquear não (é só desfazer).
+                        onBlock = { if (p.blocked) work {
+                            withContext(Dispatchers.IO) { api.block(p.id, false) }; loadProfile(p.id); loadFeed()
+                        } else blocking = p },
+                        onReport = { reporting = "user" to p.id }, onVerify = { verifying = true })
                 }
-            }
-            if (p != null && p.id == me?.id) item("compose") {
-                Button(onClick = { if (me?.username.isNullOrBlank()) edit = true else composing = true }, enabled = me != null && !busy,
-                    modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 48.dp).testTag("social.compose")) {
-                    Text(stringResource(if (official) R.string.social_create_announcement else R.string.social_create_post))
+                if (highlights.isNotEmpty() || (profileMedia && p.id == me?.id && feed.isNotEmpty())) item("highlights") {
+                    ProfileHighlights(highlights, api) { commentsFor = it }
                 }
+                if (feed.isNotEmpty()) item("posts.title") { ProfilePostsTitle(grid) { grid = it } }
             }
             if (feed.isEmpty()) item("empty") {
                 if (busy && !refreshing) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = AureaColors.LightAccentInk, modifier = Modifier.testTag("home.feed.loading"))
                 } else if (!busy && error == null) {
-                    Text(stringResource(if (official) R.string.social_empty_announcements else R.string.social_empty),
-                        color = AureaColors.LightTextMuted, modifier = Modifier.padding(vertical = 24.dp))
+                    Text(stringResource(when {
+                        official -> R.string.social_empty_announcements
+                        p != null && p.id == me?.id -> R.string.profile_empty_own
+                        else -> R.string.social_empty
+                    }), color = AureaColors.LightTextMuted, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = AureaDims.Gutter, vertical = AureaDims.S6).testTag("social.empty"))
                 }
             }
-            items(feed, key = { it.id }) { post ->
-                CommunityPostCard(post, api, busy, me?.id == post.author.id, canVerify, savingMedia != null || pendingSavePath != null,
-                    onProfile = { showProfile(post.author.id) }, onComments = { commentsFor = post }, onDelete = { deleting = post },
-                    onReport = { reporting = "post" to post.id },
+            if (p != null && grid) items(feed.chunked(ProfileColumns), key = { "grid-${it.first().id}" }) { row ->
+                ProfilePostRow(row, api, onOpen = { commentsFor = it }) { post ->
+                    if (me?.id == post.author.id || canVerify) postMenu(post, true)
+                }
+            } else items(feed, key = { it.id }) { post ->
+                CommunityPostCard(post, api, busy, savingMedia != null || pendingSavePath != null,
+                    menu = { postMenu(post, false) }, onProfile = { showProfile(post.author.id) }, onComments = { commentsFor = post },
                     onShare = {
                         val title = context.getString(R.string.editor_compartilhar)
                         runCatching {
@@ -448,23 +492,9 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
                     },
                     onLike = { work {
                         val r = withContext(Dispatchers.IO) { api.request("/posts/${post.id}/like", if (post.liked) "DELETE" else "PUT") }
-                        feed = feed.map { if (it.id == post.id) it.copy(likes = r.getInt("likes"), liked = r.getBoolean("liked")) else it }
-                    } }, onDownload = { asset -> if (asset.isMedia) saveMedia(asset) else work {
-                        val target = File(context.cacheDir, "community-${UUID.randomUUID()}.${if (asset.kind == "project") "aureaproj" else "json"}")
-                        withContext(Dispatchers.IO) { api.download(asset, target) }
-                        if (asset.kind == "project") store.importProjectFile(Uri.fromFile(target))
-                        else {
-                            try {
-                                val source = withContext(Dispatchers.IO) { target.readText() }; val obj = JSONObject(source)
-                                val kind = when (obj.getString("kind")) { "effects" -> PresetKind.Effects; "text" -> PresetKind.Text; "animation" -> PresetKind.Animation; "caption" -> PresetKind.Caption; "curve" -> PresetKind.Curve; else -> throw CommunityFailure("invalid_preset") }
-                                val name = obj.optString("name").ifBlank { asset.name.removeSuffix(".json") }
-                                var free = name; var n = 2
-                                while (store.presets.exists(kind, free)) { free = "$name ($n)"; n++ }
-                                if (store.presets.save(kind, free, source) == null) throw CommunityFailure("invalid_file")
-                                store.showToast(context.getString(R.string.social_saved))
-                            } finally { target.delete() }
-                        }
-                    } })
+                        fun liked(list: List<CommunityPost>) = list.map { if (it.id == post.id) it.copy(likes = r.getInt("likes"), liked = r.getBoolean("liked")) else it }
+                        feed = liked(feed); highlights = liked(highlights)
+                    } }, onDownload = { downloadAsset(it) })
             }
             if (cursor != null) item("more") {
                 LaunchedEffect(cursor, busy) { if (!busy && error == null && activityAvailable) work { loadFeed(true) } }
@@ -473,7 +503,7 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
         }
         }
     }
-    if (edit && me != null) CommunityEditProfile(me!!, api, onError = ::failure,
+    if (edit && me != null) ProfileEditor(me!!, api, profileMedia,
         onDismiss = { edit = false }, onSaved = { me = it; if (profileMode || profile?.id == it.id) profile = it; edit = false })
     if (composing) CommunityCompose(store, api, feedFilters, canVerify, mediaPosts, when {
         profile == null && feedTab == CommunityFeedTab.Official -> CommunityCategory.Official
@@ -482,6 +512,8 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
     }, onDismiss = { composing = false }, onPosted = { composing = false; work { refresh() } })
     if (activityOpen) CommunityActivity(api, onUnread = { unread = it }, onOpen = { activityOpen = false; commentsFor = it }, onDismiss = { activityOpen = false })
     commentsFor?.let { post -> CommunityComments(post, me, canVerify, activityAvailable, api, { commentsFor = null }, { id -> commentsFor = null; showProfile(id) },
+        // A grade do perfil só mostra a miniatura: baixar e o menu do post ficam aqui.
+        menu = { postMenu(post, false) }, onDownload = { commentsFor = null; downloadAsset(it) },
         onCommentDelta = { delta -> feed = feed.map { if (it.id == post.id) it.copy(comments = (it.comments + delta).coerceAtLeast(0)) else it } },
         onReport = { c -> reporting = "comment" to c.id }) }
     if (storeSoon) AlertDialog(onDismissRequest = { storeSoon = false }, modifier = Modifier.testTag("social.store.soon"),
@@ -501,7 +533,9 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
         } }) { CommunityBadge(badge); Text(stringResource(label), modifier = Modifier.padding(start = 8.dp)) } }
     }, confirmButton = { TextButton(onClick = { verifying = false }) { Text(stringResource(R.string.editor_fechar)) } })
     deleting?.let { post -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.social_delete_post)) },
-        text = { Text(post.body.take(160)) }, confirmButton = { TextButton(onClick = { deleting = null; work { withContext(Dispatchers.IO) { api.request("/posts/${post.id}", "DELETE") }; loadFeed() } }) { Text(stringResource(R.string.social_delete)) } },
+        text = { Text(post.body.take(160)) }, confirmButton = { TextButton(onClick = { deleting = null; work { withContext(Dispatchers.IO) { api.request("/posts/${post.id}", "DELETE") }
+            if (commentsFor?.id == post.id) commentsFor = null
+            highlights = highlights.filter { it.id != post.id }; loadFeed() } }) { Text(stringResource(R.string.social_delete)) } },
         dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.editor_fechar)) } }) }
     people?.let { type -> ModalBottomSheet(onDismissRequest = { people = null }, containerColor = AureaColors.LightBackground) {
         Text(stringResource(if (type == "followers") R.string.social_followers else R.string.social_following), style = LTitle, modifier = Modifier.padding(20.dp))
@@ -515,7 +549,8 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
         text = { Text(stringResource(R.string.mod_block_confirm, target.username.ifBlank { target.name })) },
         confirmButton = { TextButton(modifier = Modifier.testTag("social.block.confirm"), onClick = { blocking = null; work {
             val blocked = withContext(Dispatchers.IO) { api.block(target.id, true) }
-            if (profile?.id == blocked.id) profile = blocked; loadFeed()
+            if (profile?.id == blocked.id) { profile = blocked; highlights = emptyList() }
+            loadFeed()
         } }) { Text(stringResource(R.string.mod_block)) } },
         dismissButton = { TextButton(onClick = { blocking = null }) { Text(stringResource(R.string.editor_fechar)) } }) }
     // Por último: abre por cima da folha de comentários quando a denúncia vem de lá.
@@ -530,7 +565,7 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
     val color = when (badge) { "blue" -> Color(0xFF70B8FF); "green" -> Color(0xFF6CDBAA); else -> Color(0xFFFFD16A) }
     Box(Modifier.size(22.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { CupertinoIcon(CupertinoGlyph.CheckmarkSeal, 19.dp, color) }
 }
-@Composable private fun CommunityAvatar(p: CommunityProfile, api: CommunityApi, size: Int) {
+@Composable internal fun CommunityAvatar(p: CommunityProfile, api: CommunityApi, size: Int) {
     val photo by produceState<Bitmap?>(null, api, p.avatar) {
         value = p.avatar?.let { withContext(Dispatchers.IO) { runCatching { api.avatar(it) }.getOrNull() } }
     }
@@ -558,15 +593,42 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
     }
 }
 
-@Composable private fun CommunityIconButton(glyph: Char, label: String, tag: String, enabled: Boolean = true,
+/** Menu "⋯" de um post: no cartão do feed e, com [overlay], sobre a miniatura da grade do perfil. */
+@Composable private fun CommunityPostMenu(post: CommunityPost, busy: Boolean, owned: Boolean, canModerate: Boolean, overlay: Boolean,
+    onDownload: (CommunityAsset) -> Unit, onReport: () -> Unit, onDelete: () -> Unit, onHighlight: (() -> Unit)?) {
+    Box {
+        var menu by remember { mutableStateOf(false) }
+        val label = stringResource(R.string.mod_more_actions)
+        if (overlay) IconButton(onClick = { menu = true }, enabled = !busy, modifier = Modifier.size(AureaDims.MinTap)
+            .testTag("social.more.${post.id}").semantics { contentDescription = label }) {
+            Box(Modifier.size(28.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
+                CupertinoIcon(CupertinoGlyph.Ellipsis, 15.dp, Color.White)
+            }
+        } else CommunityIconButton(CupertinoGlyph.Ellipsis, label, "social.more.${post.id}", enabled = !busy, tint = AureaColors.LightTextMuted) { menu = true }
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            if (onHighlight != null) DropdownMenuItem(
+                text = { Text(stringResource(if (post.highlighted) R.string.profile_highlight_remove else R.string.profile_highlight_add)) },
+                onClick = { menu = false; onHighlight() }, modifier = Modifier.testTag("social.highlight.${post.id}"),
+                leadingIcon = { CupertinoIcon(if (post.highlighted) CupertinoGlyph.StarFill else CupertinoGlyph.Star, 17.dp, AureaColors.LightAccentInk) })
+            if (post.media != null && post.asset != null) DropdownMenuItem(text = { Text(post.asset.name, maxLines = 1) },
+                onClick = { menu = false; onDownload(post.asset) })
+            if (!owned) DropdownMenuItem(text = { Text(stringResource(R.string.mod_report)) }, onClick = { menu = false; onReport() },
+                leadingIcon = { CupertinoIcon(CupertinoGlyph.Flag, 17.dp, AureaColors.LightTextMuted) }, modifier = Modifier.testTag("social.report.${post.id}"))
+            if (owned || canModerate) DropdownMenuItem(text = { Text(stringResource(if (owned) R.string.social_delete_post else R.string.mod_remove), color = AureaColors.LightDanger) }, onClick = { menu = false; onDelete() },
+                leadingIcon = { CupertinoIcon(CupertinoGlyph.Trash, 17.dp, AureaColors.LightDanger) }, modifier = Modifier.testTag("social.remove.${post.id}"))
+        }
+    }
+}
+
+@Composable internal fun CommunityIconButton(glyph: Char, label: String, tag: String, enabled: Boolean = true,
     tint: Color = AureaColors.LightText, modifier: Modifier = Modifier, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp).testTag(tag).semantics { contentDescription = label }) {
         CupertinoIcon(glyph, 21.dp, if (enabled) tint else AureaColors.LightTextMuted)
     }
 }
 
-@Composable private fun CommunityPostCard(post: CommunityPost, api: CommunityApi, busy: Boolean, owned: Boolean, canModerate: Boolean,
-    mediaBusy: Boolean, onProfile: () -> Unit, onComments: () -> Unit, onDelete: () -> Unit, onReport: () -> Unit,
+@Composable private fun CommunityPostCard(post: CommunityPost, api: CommunityApi, busy: Boolean, mediaBusy: Boolean,
+    menu: @Composable () -> Unit, onProfile: () -> Unit, onComments: () -> Unit,
     onLike: () -> Unit, onShare: () -> Unit, onDownload: (CommunityAsset) -> Unit) {
     val primaryFile = post.media ?: post.asset
     val open = stringResource(R.string.social_open_post)
@@ -575,19 +637,7 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp).testTag("social.author.${post.id}"),
             verticalAlignment = Alignment.CenterVertically) {
             CommunityAuthor(post.author, api, Modifier.weight(1f).clickable(enabled = !busy, onClick = onProfile), compact = true)
-            Box {
-                var menu by remember { mutableStateOf(false) }
-                CommunityIconButton(CupertinoGlyph.Ellipsis, stringResource(R.string.mod_more_actions),
-                    "social.more.${post.id}", enabled = !busy, tint = AureaColors.LightTextMuted) { menu = true }
-                DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    if (post.media != null && post.asset != null) DropdownMenuItem(text = { Text(post.asset.name, maxLines = 1) },
-                        onClick = { menu = false; onDownload(post.asset) })
-                    if (!owned) DropdownMenuItem(text = { Text(stringResource(R.string.mod_report)) }, onClick = { menu = false; onReport() },
-                        leadingIcon = { CupertinoIcon(CupertinoGlyph.Flag, 17.dp, AureaColors.LightTextMuted) }, modifier = Modifier.testTag("social.report.${post.id}"))
-                    if (owned || canModerate) DropdownMenuItem(text = { Text(stringResource(if (owned) R.string.social_delete_post else R.string.mod_remove), color = AureaColors.LightDanger) }, onClick = { menu = false; onDelete() },
-                        leadingIcon = { CupertinoIcon(CupertinoGlyph.Trash, 17.dp, AureaColors.LightDanger) }, modifier = Modifier.testTag("social.remove.${post.id}"))
-                }
-            }
+            menu()
         }
         Box(Modifier.fillMaxWidth().testTag("social.post.${post.id}")) {
             if (post.media != null) {
@@ -649,51 +699,6 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
             Text(android.text.format.DateUtils.getRelativeTimeSpanString(post.createdAt).toString(), style = LNote, color = AureaColors.LightTextMuted)
         }
         HorizontalDivider(color = AureaColors.LightTextMuted.copy(alpha = 0.15f))
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun CommunityEditProfile(profile: CommunityProfile, api: CommunityApi, onError: (Exception) -> Unit, onDismiss: () -> Unit, onSaved: (CommunityProfile) -> Unit) {
-    var username by remember { mutableStateOf(profile.username) }; var name by remember { mutableStateOf(profile.name) }; var bio by remember { mutableStateOf(profile.bio) }
-    var avatar by remember { mutableStateOf(profile.avatar) }; var photo by remember { mutableStateOf<Bitmap?>(null) }; var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope(); val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { busy = true
-            try { photo = withContext(Dispatchers.IO) {
-                val bitmap = AureaEngine.decodeBitmapRgba(context, uri, 512) ?: throw CommunityFailure("invalid_image")
-                val factor = 512f / maxOf(bitmap.width, bitmap.height); val result = Bitmap.createScaledBitmap(bitmap, (bitmap.width * factor).toInt().coerceAtLeast(1), (bitmap.height * factor).toInt().coerceAtLeast(1), true)
-                if (result !== bitmap) bitmap.recycle(); result
-            } } catch (e: Exception) { error = context.getString(R.string.social_error) } finally { busy = false }
-        }
-    }
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = AureaColors.LightBackground) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.social_edit_profile), style = LTitle)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                photo?.let { Image(it.asImageBitmap(), null, Modifier.size(64.dp).clip(CircleShape), contentScale = ContentScale.Crop) }
-                TextButton(enabled = !busy, onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(stringResource(R.string.social_photo)) }
-            }
-            OutlinedTextField(username, { username = it.take(24) }, singleLine = true, label = { Text(stringResource(R.string.social_username)) }, modifier = Modifier.fillMaxWidth().testTag("social.username"))
-            Text(stringResource(R.string.social_profile_hint), style = LNote, color = AureaColors.LightTextMuted)
-            OutlinedTextField(name, { name = it.take(50) }, singleLine = true, label = { Text(stringResource(R.string.social_name)) }, modifier = Modifier.fillMaxWidth().testTag("social.name"))
-            OutlinedTextField(bio, { bio = it.take(240) }, label = { Text(stringResource(R.string.social_bio)) }, supportingText = { Text("${bio.length}/240") }, modifier = Modifier.fillMaxWidth())
-            error?.let { Text(it, color = AureaColors.LightDanger) }
-            Button(enabled = !busy && username.matches(Regex("[a-zA-Z0-9_]{3,24}")) && name.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("social.save"), onClick = {
-                scope.launch { busy = true; error = null
-                    try {
-                        val value = withContext(Dispatchers.IO) {
-                            photo?.let { bitmap -> val temp = File(context.cacheDir, "avatar-${UUID.randomUUID()}.jpg")
-                                try { temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }; avatar = api.upload(temp, "avatar").id } finally { temp.delete() } }
-                            api.request("/me", "PUT", JSONObject().put("username", username).put("name", name).put("bio", bio).put("avatar", avatar ?: JSONObject.NULL))
-                        }
-                        onSaved(value.getJSONObject("profile").profile())
-                    } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                        error = context.getString(if ((e as? CommunityFailure)?.code == "username_taken") R.string.social_username_taken else R.string.social_error)
-                    } finally { busy = false }
-                }
-            }) { if (busy) CircularProgressIndicator(Modifier.size(20.dp)) else Text(stringResource(R.string.social_save)) }
-        }
     }
 }
 
@@ -798,7 +803,8 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun CommunityComments(post: CommunityPost, own: CommunityProfile?, canModerate: Boolean, replies: Boolean, api: CommunityApi,
-    onDismiss: () -> Unit, onProfile: (String) -> Unit, onCommentDelta: (Int) -> Unit, onReport: (CommunityComment) -> Unit) {
+    onDismiss: () -> Unit, onProfile: (String) -> Unit, menu: @Composable () -> Unit, onDownload: (CommunityAsset) -> Unit,
+    onCommentDelta: (Int) -> Unit, onReport: (CommunityComment) -> Unit) {
     var items by remember { mutableStateOf(emptyList<CommunityComment>()) }; var cursor by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<CommunityComment?>(null) }
     var replyTo by remember { mutableStateOf<CommunityComment?>(null) }
@@ -835,9 +841,20 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
                 contentPadding = PaddingValues(vertical = 16.dp)) {
                 item(key = "post") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CommunityAuthor(post.author, api, Modifier.fillMaxWidth().clickable { onProfile(post.author.id) })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CommunityAuthor(post.author, api, Modifier.weight(1f).clickable { onProfile(post.author.id) })
+                            menu()
+                        }
                         post.media?.let { CommunityPostMedia(it, api, detail = true) }
                         if (post.body.isNotBlank()) Text(post.body, style = LBody)
+                        post.asset?.let { asset ->
+                            val label = stringResource(R.string.social_download) + ", " + asset.name
+                            OutlinedButton(onClick = { onDownload(asset) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .testTag("social.detail.download").semantics { contentDescription = label }) {
+                                CupertinoIcon(CupertinoGlyph.ArrowDownToLine, 17.dp, AureaColors.LightAccentInk)
+                                Text(asset.name, Modifier.padding(start = 8.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                        }
                         HorizontalDivider()
                         Text(stringResource(R.string.social_comments), style = LBody, fontWeight = FontWeight.SemiBold)
                     }
@@ -897,7 +914,7 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
 }
 
 // Omega home: os estilos do social nos papéis claros (escuros nos outros temas).
-private val LTitle get() = AureaType.ScreenTitle.copy(color = AureaColors.LightText)
-private val LBody get() = AureaType.Body.copy(color = AureaColors.LightText)
-private val LSmall get() = AureaType.BodySmall.copy(color = AureaColors.LightTextMuted)
-private val LNote get() = AureaType.Note.copy(color = AureaColors.LightTextMuted)
+internal val LTitle get() = AureaType.ScreenTitle.copy(color = AureaColors.LightText)
+internal val LBody get() = AureaType.Body.copy(color = AureaColors.LightText)
+internal val LSmall get() = AureaType.BodySmall.copy(color = AureaColors.LightTextMuted)
+internal val LNote get() = AureaType.Note.copy(color = AureaColors.LightTextMuted)

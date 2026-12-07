@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Quique em loop / decrescente e os parâmetros da curva (o arrasto no gráfico ficou livre). -->
+<resources>
+    <string name="curve_type_bounce_loop">Quique em loop</string>
+    <string name="curve_type_bounce_decay">Quique decrescente</string>
+    <string name="om_curve_cat_loops">Quiques em loop</string>
+    <string name="curve_params_title">Parâmetros da curva</string>
+    <string name="curve_params_button">%1$s · Ajustar</string>
+    <string name="curve_param_bounces">Saltos: %1$d</string>
+    <string name="curve_param_height">Altura</string>
+    <string name="curve_param_decay">Decaimento</string>
+    <string name="curve_param_strength">Força</string>
+    <string name="curve_drag_free_hint">Arraste a curva para movê-la livremente</string>
+</resources>

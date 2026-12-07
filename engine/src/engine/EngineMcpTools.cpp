@@ -91,7 +91,7 @@ const char* kind_name(LayerKind k) noexcept {
 
 constexpr const char* kInterpNames[] = {
     "hold", "linear", "bezier", "ease_in", "ease_out", "ease_in_out", "custom", "bounce", "elastic", "steps",
-    "overshoot", "repeat", "ping_pong", "wave", "random", "cyclic", "free",
+    "overshoot", "repeat", "ping_pong", "wave", "random", "cyclic", "free", "bounce_loop", "bounce_decay",
 };
 static_assert(sizeof(kInterpNames) / sizeof(kInterpNames[0]) == static_cast<usize>(kLastInterpolation) + 1,
               "um nome por Interpolation");
@@ -441,7 +441,7 @@ bool read_ease(const json::Value& o, Ease& ease, std::string& err) {
         bool found = false;
         for (u32 i = 0; i <= static_cast<u32>(kLastInterpolation); ++i)
             if (name == kInterpNames[i]) { ease.interp = static_cast<Interpolation>(i); found = true; }
-        if (!found) { err = "unknown interpolation (hold, linear, bezier, ease_in, ease_out, ease_in_out, bounce, elastic, overshoot, steps...)"; return false; }
+        if (!found) { err = "unknown interpolation (hold, linear, bezier, ease_in, ease_out, ease_in_out, bounce, bounce_loop, bounce_decay, elastic, overshoot, steps...)"; return false; }
     }
     if (bz) {
         std::vector<f64> v;

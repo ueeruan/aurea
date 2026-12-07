@@ -224,33 +224,68 @@ void free_ease_fit(Fn&& f, std::vector<FreeEasePoint>& out) {
         lo = std::min(lo, v[i]); hi = std::max(hi, v[i]);
     }
     const f32 tolerance = 0.01f * (hi - lo);
-    // Nós (índices na amostragem): pontas, picos/vales e as duas bordas de cada salto.
-    std::vector<u32> knots{0u, kSamples};
+    // Nós (instantes 0..1): pontas, picos/vales e as duas bordas de cada salto.
+    // 1.1.5: cada pico/vale vai para o instante EXATO (busca ternária entre as
+    // amostras vizinhas). Com 16 saltos o pouso (um bico) caía entre duas
+    // amostras: o ponto ficava fora do bico e a inclinação de um lado misturava
+    // os dois lados — a curva livre errava metade da altura ali.
+    struct Knot { f32 t; bool exact; };
+    std::vector<Knot> knots{{0.0f, false}, {1.0f, false}};
     for (u32 i = 1; i < kSamples; ++i) {
         const f32 d0 = v[i] - v[i - 1], d1 = v[i + 1] - v[i];
-        if ((d0 > 0.0f && d1 < 0.0f) || (d0 < 0.0f && d1 > 0.0f)) knots.push_back(i);
-        if (std::fabs(d1) > 0.15f * (hi - lo)) { knots.push_back(i); knots.push_back(i + 1); }
+        const bool peak = d0 > 0.0f && d1 < 0.0f, valley = d0 < 0.0f && d1 > 0.0f;
+        if (peak || valley) {
+            const f32 sign = peak ? 1.0f : -1.0f;
+            f32 a = static_cast<f32>(i - 1) / kSamples, b = static_cast<f32>(i + 1) / kSamples;
+            for (int it = 0; it < 48; ++it) {
+                const f32 m1 = a + (b - a) / 3.0f, m2 = b - (b - a) / 3.0f;
+                const f32 f1 = sign * f(m1), f2 = sign * f(m2);
+                if (!(std::isfinite(f1) && std::isfinite(f2))) break;
+                if (f1 < f2) a = m1; else b = m2;
+            }
+            const f32 t = 0.5f * (a + b);
+            // Fica com o instante achado só se ele de fato é o extremo (senão, a amostra).
+            const f32 ft = f(t);
+            const bool better = std::isfinite(ft) && sign * ft >= sign * v[i];
+            knots.push_back({better ? t : static_cast<f32>(i) / kSamples, better});
+        }
+        if (std::fabs(d1) > 0.15f * (hi - lo)) {
+            knots.push_back({static_cast<f32>(i) / kSamples, false});
+            knots.push_back({static_cast<f32>(i + 1) / kSamples, false});
+        }
     }
-    auto build = [&](std::vector<u32>& k) {
-        std::sort(k.begin(), k.end());
-        k.erase(std::unique(k.begin(), k.end()), k.end());
+    auto build = [&](std::vector<Knot>& k) {
+        std::sort(k.begin(), k.end(), [](const Knot& a, const Knot& b) { return a.t < b.t; });
+        // Nós quase iguais viram um (fica o exato).
+        std::vector<Knot> merged;
+        for (const Knot& n : k) {
+            if (!merged.empty() && n.t - merged.back().t < 0.25f / kSamples) {
+                if (n.exact && !merged.back().exact && merged.size() > 1) merged.back() = n;
+                continue;
+            }
+            merged.push_back(n);
+        }
+        merged.back().t = 1.0f;
+        k.swap(merged);
         out.clear();
-        const f32 h = 0.5f / kSamples;
         for (usize j = 0; j < k.size(); ++j) {
-            const f32 t = static_cast<f32>(k[j]) / kSamples;
+            const f32 t = k[j].t;
+            // Inclinação de cada lado (um bico, como o pouso do Quique, fica bico).
+            // No nó exato o passo é curto: os dois lados não se misturam.
+            const f32 h = k[j].exact ? 1.0e-4f : 0.5f / kSamples;
+            const f32 ft = f(t);
             FreeEasePoint q;
             q.x = t;
-            q.y = v[k[j]];
-            // Inclinação de cada lado (um bico, como o pouso do Quique, fica bico).
-            const f32 left = k[j] > 0 ? (f(t) - f(std::max(0.0f, t - h))) / std::min(h, t) : 0.0f;
-            const f32 right = k[j] < kSamples ? (f(std::min(1.0f, t + h)) - f(t)) / std::min(h, 1.0f - t) : 0.0f;
+            q.y = std::isfinite(ft) ? ft : t;
+            const f32 left = t > 0.0f ? (ft - f(std::max(0.0f, t - h))) / std::min(h, t) : 0.0f;
+            const f32 right = t < 1.0f ? (f(std::min(1.0f, t + h)) - ft) / std::min(h, 1.0f - t) : 0.0f;
             if (j > 0) {
-                const f32 dx = t - static_cast<f32>(k[j - 1]) / kSamples;
+                const f32 dx = t - k[j - 1].t;
                 q.inX = -dx / 3.0f;
                 q.inY = std::isfinite(left) ? -left * dx / 3.0f : 0.0f;
             }
             if (j + 1 < k.size()) {
-                const f32 dx = static_cast<f32>(k[j + 1]) / kSamples - t;
+                const f32 dx = k[j + 1].t - t;
                 q.outX = dx / 3.0f;
                 q.outY = std::isfinite(right) ? right * dx / 3.0f : 0.0f;
             }
@@ -266,8 +301,10 @@ void free_ease_fit(Fn&& f, std::vector<FreeEasePoint>& out) {
             const f32 e = std::fabs(free_ease_eval(out, static_cast<f32>(i) / kSamples) - v[i]);
             if (e > worst) { worst = e; at = i; }
         }
-        if (at == 0 || std::find(knots.begin(), knots.end(), at) != knots.end()) break;
-        knots.push_back(at);
+        if (at == 0) break;
+        const f32 t = static_cast<f32>(at) / kSamples;
+        if (std::any_of(knots.begin(), knots.end(), [&](const Knot& n) { return std::fabs(n.t - t) < 0.25f / kSamples; })) break;
+        knots.push_back({t, false});
         build(knots);
     }
 }

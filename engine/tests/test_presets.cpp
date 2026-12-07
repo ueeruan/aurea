@@ -570,6 +570,12 @@ AUREA_TEST(Presets, ParametricCurvePresetKeepsItsParameters) {
     presets::Preset bad;
     AUREA_CHECK(!presets::parse(R"({"aurea_preset":1,"kind":"curve","curve":{"interp":2,"y2":-10}})", bad));
     AUREA_CHECK(!presets::parse(R"({"aurea_preset":1,"kind":"curve","curve":{"interp":8,"y2":-5}})", bad));
-    AUREA_CHECK(!presets::parse(R"({"aurea_preset":1,"kind":"curve","curve":{"interp":17}})", bad));   // além do último tipo
+    AUREA_CHECK(!presets::parse(R"({"aurea_preset":1,"kind":"curve","curve":{"interp":19}})", bad));   // além do último tipo
+    // 1.1.5: o Quique em loop/decrescente vai no preset com os parâmetros.
+    const std::string loop = presets::make_curve_preset("Loop", Interpolation::BounceDecay, bounce_loop_pack_count(9), 0.8f, 0.3f, kEaseParamMarker);
+    presets::Preset r;
+    AUREA_CHECK(presets::parse(loop, r));
+    AUREA_CHECK(r.curveInterp == Interpolation::BounceDecay && r.y2 == kEaseParamMarker && r.y1 == 0.8f && r.x2 == 0.3f);
+    AUREA_CHECK_EQ(bounce_loop_count(r.x1), 9u);
     AUREA_CHECK(!presets::parse(R"({"aurea_preset":1,"kind":"curve","curve":{"interp":16}})", bad));   // curva livre não tem pontos no preset
 }

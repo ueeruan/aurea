@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Quique em loop / decrescente e os parâmetros da curva (o arrasto no gráfico ficou livre). -->
+<resources>
+    <string name="curve_type_bounce_loop">लगातार उछाल</string>
+    <string name="curve_type_bounce_decay">घटता उछाल</string>
+    <string name="om_curve_cat_loops">उछाल लूप</string>
+    <string name="curve_params_title">कर्व के पैरामीटर</string>
+    <string name="curve_params_button">%1$s · समायोजित करें</string>
+    <string name="curve_param_bounces">उछाल: %1$d</string>
+    <string name="curve_param_height">ऊँचाई</string>
+    <string name="curve_param_decay">क्षय</string>
+    <string name="curve_param_strength">ताकत</string>
+    <string name="curve_drag_free_hint">कर्व को खुलकर हिलाने के लिए उसे खींचें</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Quique em loop / decrescente e os parâmetros da curva (o arrasto no gráfico ficou livre). -->
+<resources>
+    <string name="curve_type_bounce_loop">Pantulan berulang</string>
+    <string name="curve_type_bounce_decay">Pantulan meluruh</string>
+    <string name="om_curve_cat_loops">Loop pantulan</string>
+    <string name="curve_params_title">Parameter kurva</string>
+    <string name="curve_params_button">%1$s · Atur</string>
+    <string name="curve_param_bounces">Pantulan: %1$d</string>
+    <string name="curve_param_height">Tinggi</string>
+    <string name="curve_param_decay">Peluruhan</string>
+    <string name="curve_param_strength">Kekuatan</string>
+    <string name="curve_drag_free_hint">Seret kurva untuk memindahkannya dengan bebas</string>
+</resources>

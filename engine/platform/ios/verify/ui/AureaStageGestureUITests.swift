@@ -1936,6 +1936,9 @@ import UIKit
             XCTAssertEqual(group.count, threeD ? 3 : 2)
             let preset = app.buttons["curve.category.bounces"].firstMatch
             XCTAssertTrue(preset.waitForExistence(timeout: 5)); XCTAssertTrue(preset.isHittable); preset.tap()
+            // 1.1.5: os parâmetros moram na folha (o arrasto no gráfico deixa a curva livre).
+            let params = app.buttons["curve.params"].firstMatch
+            XCTAssertTrue(params.waitForExistence(timeout: 5)); params.tap()
             let count = app.buttons["curve.bounce.count"].firstMatch
             XCTAssertTrue(count.waitForExistence(timeout: 5)); count.tap()
             XCTAssertTrue(count.label.contains("4"))
@@ -1948,6 +1951,8 @@ import UIKit
                     state.curveKeys.contains { $0.property == property && $0.time == 0 && $0.interpolation == 7 }
                 }
             }
+            let close = app.buttons["curve.params.close"].firstMatch
+            if close.waitForExistence(timeout: 2) { close.tap() }
             // Nenhum outro segmento, componente fora do grupo, tempo ou valor muda.
             let untouched: (CurveKey) -> Bool = { !group.contains($0.property) || $0.time != 0 }
             XCTAssertEqual(before.curveKeys.filter(untouched), changed.curveKeys.filter(untouched))

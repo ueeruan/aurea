@@ -101,7 +101,7 @@ struct AppCustomization: Equatable {
     /// A barra de adicionar de hoje: os nomes de `ShellAddCategories` e Legendas depois de Elemento.
     static let addBarDefault = ["Shape", "Media", "Audio", "Text", "Element", "Captions", "TextPresets", "Model3D", "Draw", "Vector"]
     /// A grade da camada (`LayerSlot.rawValue`) numa ordem que contém a de todos os tipos de `LayerPanelSpec.of`.
-    static let layerToolsDefault = ["colorFill", "borderShadow", "blendOpacity", "mask", "moveTransform", "motionSculpt",
+    static let layerToolsDefault = ["colorFill", "ungroup", "borderShadow", "blendOpacity", "mask", "moveTransform", "motionSculpt",
                                     "edit", "presets", "cutTransition", "effects"]
     /// A barra de reprodução de hoje.
     static let transportDefault = ["undo", "redo", "previous", "play", "next", "marker", "copyPaste", "viewModes"]

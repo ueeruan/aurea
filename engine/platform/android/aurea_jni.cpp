@@ -1121,6 +1121,17 @@ AUREA_JNI jint AUREA_FN(nativeQueryEffectCatalog)(JNIEnv* env, jclass, jlong han
         static_cast<u32>(buffer_capacity(env, blob))));
 }
 
+// 1.1.5: o tamanho exato do catálogo (linhas e bytes de texto). O buffer fixo
+// do app cortava os últimos do registro — os plugins.
+AUREA_JNI void AUREA_FN(nativeEffectCatalogSize)(JNIEnv* env, jclass, jlong handle, jintArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !out || env->GetArrayLength(out) < 2) return;
+    u32 rows = 0, bytes = 0;
+    c->engine.effect_catalog_size(rows, bytes);
+    const jint values[2] = {static_cast<jint>(rows), static_cast<jint>(bytes)};
+    env->SetIntArrayRegion(out, 0, 2, values);
+}
+
 AUREA_JNI jint AUREA_FN(nativeQueryLayerEffects)(JNIEnv* env, jclass, jlong handle, jlong layer, jobject rows,
                                                  jint capacity, jobject blob) {
     NativeContext* c = ctx_of(handle);

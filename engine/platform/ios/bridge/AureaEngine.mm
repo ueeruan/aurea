@@ -3975,15 +3975,21 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
 - (NSArray<NSDictionary<NSString*, id>*>*)effectCatalog {
     auto* e = self.engine;
     if (!e) return @[];
-    u32 capacity = 64;
+    // 1.1.5: o motor diz o tamanho (linhas e texto). O teto antigo (512 linhas,
+    // 64 KiB) cortava os ÚLTIMOS do registro — os plugins: "instalado" sem
+    // aparecer na busca e "Efeito indisponível" nos atalhos das categorias.
     std::vector<aurea::bridge::EffectCatalogRow> rows;
-    std::vector<char> blob(64 * 1024);
+    std::vector<char> blob;
     u32 written = 0;
-    for (int attempt = 0; attempt < 4; ++attempt) {
+    for (u32 extra = 16;; extra *= 4) {
+        u32 needRows = 0, needBytes = 0;
+        e->effect_catalog_size(needRows, needBytes);
+        const u32 capacity = needRows + extra;
         rows.assign(capacity, {});
+        blob.assign(static_cast<size_t>(needBytes) + extra * 256u, 0);
         written = e->query_effect_catalog(rows.data(), capacity, blob.data(), static_cast<u32>(blob.size()));
-        if (written < capacity) break;
-        capacity *= 2;
+        // Linha a mais que a folga: um plugin entrou no meio; relê.
+        if (written < capacity || extra >= 4096) break;
     }
     NSMutableArray<NSDictionary<NSString*, id>*>* out = [NSMutableArray arrayWithCapacity:written];
     for (u32 i = 0; i < written; ++i) {

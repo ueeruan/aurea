@@ -669,6 +669,9 @@ class AureaEngine private constructor() {
     fun queryEffectCatalog(rows: ByteBuffer, capacity: Int, blob: ByteBuffer): Int =
         nativeQueryEffectCatalog(nativeHandle, rows, capacity, blob)
 
+    /** 1.1.5: [linhas, bytes de texto] que [queryEffectCatalog] escreve agora. */
+    fun effectCatalogSize(): IntArray = IntArray(2).also { nativeEffectCatalogSize(nativeHandle, it) }
+
     fun queryLayerEffects(layer: Long, rows: ByteBuffer, capacity: Int, blob: ByteBuffer): Int =
         nativeQueryLayerEffects(nativeHandle, layer, rows, capacity, blob)
 
@@ -2396,6 +2399,7 @@ class AureaEngine private constructor() {
     private external fun nativeEditEffectCurve(handle: Long, layer: Long, effect: Int, param: Int, channel: Int, action: Int, point: Int, x: Float, y: Float): Int
     private external fun nativeSetEffectSectionOpen(handle: Long, layer: Long, effect: Int, section: Int, open: Boolean): Boolean
     private external fun nativeQueryEffectCatalog(handle: Long, rows: ByteBuffer, capacity: Int, blob: ByteBuffer): Int
+    private external fun nativeEffectCatalogSize(handle: Long, out: IntArray)
     private external fun nativeQueryEffectSpecs(
         handle: Long, typeId: Int, rows: ByteBuffer, capacity: Int, blob: ByteBuffer,
     ): Int

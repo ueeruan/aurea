@@ -187,3 +187,40 @@ AUREA_TEST(TrackedResourceAdmission, UnknownBackendCounterUsesPoolFloorAndOverfl
     const auto legacy = pool.acquire(image); AUREA_CHECK(legacy.valid());
     pool.release(legacy); pool.end_frame(); pool.clear();
 }
+
+namespace {
+u64 g_liveHeadroom = ~0ull;
+u64 live_headroom_for_test(void*) noexcept { return g_liveHeadroom; }
+}
+
+// 1.1.5 (E4-20 no iOS): a conta rastreada usa o orçamento fixado na abertura do
+// app e a GPU INTEIRA do processo; com a folga real do sistema sobrando para o
+// pedido + a reserva, a textura entra. Sem folga medida (~0) ou com pouca, não.
+AUREA_TEST(TrackedResourceAdmission, LiveSystemHeadroomAdmitsWhatTheStartupBudgetRefuses) {
+    MockBackend backend; TransientTexturePool pool;
+    const auto image = rt(1024, 1024);
+    backend.queryMemoryStats = [&] {
+        GpuMemoryStats stats;
+        stats.usedBytes = live_mock_texture_bytes(backend);
+        stats.reservedBytes = stats.usedBytes + (600ull << 20);   // UI + redes neurais do processo
+        return stats;
+    };
+    pool.set_tracked_resource_budget(520ull << 20);
+    pool.set_live_headroom(&live_headroom_for_test, nullptr);
+    pool.begin_frame(backend, 1);
+    g_liveHeadroom = ~0ull;                         // sem medida: a regra antiga
+    AUREA_CHECK(!pool.acquire(image).valid());
+    g_liveHeadroom = 200ull << 20;                  // pouca folga: continua recusando
+    AUREA_CHECK(!pool.acquire(image).valid());
+    g_liveHeadroom = 1500ull << 20;                 // folga real de sobra: entra
+    const auto t = pool.acquire(image);
+    AUREA_CHECK(t.valid());
+    pool.release(t);
+    // O limite do quadro também cede à folga real.
+    pool.set_allocation_limit(1ull << 20);
+    const auto big = pool.acquire(rt(2048, 2048));
+    AUREA_CHECK(big.valid());
+    g_liveHeadroom = ~0ull;
+    pool.release(big);
+    pool.end_frame(); pool.clear();
+}

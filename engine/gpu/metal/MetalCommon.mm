@@ -11,6 +11,7 @@
 #include "aurea/core/Log.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <new>
 
@@ -19,6 +20,23 @@ namespace aurea::mtl {
 // =============================================================================
 // Erros do Metal
 // =============================================================================
+namespace {
+std::atomic<bool> gMemorylessDisabled{false};
+// MTLCommandBufferErrorMemoryless (iOS 14+): o valor fixo da API, para
+// compilar também com SDKs que não declaram o nome.
+constexpr NSInteger kCommandBufferErrorMemoryless = 10;
+} // namespace
+
+bool memoryless_attachments_disabled() noexcept { return gMemorylessDisabled.load(std::memory_order_relaxed); }
+
+} // namespace aurea::mtl
+
+namespace aurea {
+u32 MetalBackend::transient_attachment_epoch() const noexcept { return mtl::memoryless_attachments_disabled() ? 1u : 0u; }
+} // namespace aurea
+
+namespace aurea::mtl {
+
 Status check_ns(NSError* err, const char* what) noexcept {
     if (!err) return OkStatus;
     // A descrição do NSError vem de fora do motor (driver): entra no log como
@@ -27,6 +45,16 @@ Status check_ns(NSError* err, const char* what) noexcept {
     const NSInteger code = err.code;
     if (code == (NSInteger)MTLCommandBufferErrorOutOfMemory) {
         return Status{Errc::OutOfDeviceMemory, what};
+    }
+    // 1.1.5: geometria demais para anexos memoryless (cena 3D pesada, motion
+    // blur). Não é resolução: diminuir o quadro não resolve. Os anexos
+    // transitórios novos passam a ser privados e o quadro é tentado de novo
+    // (o export trata como falta de memória: espera, solta temporários e refaz).
+    if (err.domain && [err.domain isEqualToString:MTLCommandBufferErrorDomain]
+        && code == kCommandBufferErrorMemoryless) {
+        if (!gMemorylessDisabled.exchange(true, std::memory_order_relaxed))
+            AUREA_LOG_WARN("metal: anexos memoryless desligados (geometria demais no tile); anexos novos ficam privados");
+        return Status{Errc::OutOfDeviceMemory, "anexos memoryless sem espaco para a geometria"};
     }
 #if TARGET_OS_OSX
     if (code == (NSInteger)MTLCommandBufferErrorDeviceRemoved) {

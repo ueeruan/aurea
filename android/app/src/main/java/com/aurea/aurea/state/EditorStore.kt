@@ -1035,7 +1035,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      */
     fun prepareTimelineKeyDrag(adjustmentBatch: Long? = null): KeySelection? {
         val original = keySelection ?: return null
-        val adjustmentLayer = adjustmentBatch?.takeIf { original.on(it).size >= 2 }
+        val adjustmentLayer = adjustmentBatch?.takeIf { original.on(it).isNotEmpty() }
         val expanded = editableTimelineKeys(original.plusAll(original.layers().associateWith { layer ->
             val refs = original.on(layer)
             keysForLayer(layer).orEmpty().filter { KeyRef.of(it) in refs }
@@ -1048,7 +1048,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun shiftTimelineKeys(delta: Int, adjustmentBatch: Long? = null): Boolean {
         val current = keySelection ?: return false
-        val sel = editableTimelineKeys(current, adjustmentBatch?.takeIf { current.on(it).size >= 2 })
+        val sel = editableTimelineKeys(current, adjustmentBatch?.takeIf { current.on(it).isNotEmpty() })
         if (sel.isEmpty() || delta == 0) return false
         // Várias camadas: cada uma é atômica no motor; se uma recusa (colisão),
         // as que já andaram voltam — tudo ou nada, no mesmo passo de desfazer.

@@ -62,6 +62,13 @@ struct HyperRecipe: Equatable {
     static let targetFpsChoices: [Double] = [0, 30, 60]
     static let packedSize = 13
 
+    /// 1.1.5 (06/12/2026, pedido do dono): a receita que SÓ faz o AureaEnchance é grátis
+    /// (o efeito saiu da lista paga do motor). O par do Android: HyperRecipe.kt.
+    var freeEnchance: Bool {
+        upscaleMode == .enchance && upscale != 1 && denoise <= 0 && !deblock && deinterlace == 0 && !face &&
+            targetFps <= 0 && slowMotion <= 1 && !stabilize
+    }
+
     var identity: Bool {
         upscale == 1 && denoise <= 0 && !deblock && deinterlace == 0 && !face && targetFps <= 0 && slowMotion <= 1 && !stabilize
     }
@@ -857,7 +864,7 @@ final class HyperFlow: ObservableObject {
             HyperEntitlements.shared.recheck()
             checkingConfig = false
             if AppConfigStore.shared.updateRequired { return }
-            guard HyperEntitlements.shared.unlocked else {
+            guard HyperEntitlements.shared.unlocked || recipe.freeEnchance else {
                 switch HyperEntitlements.shared.access {
                 case .off: error = AureaText.t("hyper_off_default")
                 case .needsConfig: error = AureaText.t("hyper_needs_internet")

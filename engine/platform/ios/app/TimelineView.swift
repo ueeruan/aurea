@@ -2060,13 +2060,19 @@ struct TimelineView: View {
             next.mode = .blocked
             haptics.warning()
         }
-        // Os losangos do resumo da camada de ajuste só movem um lote escolhido.
+        // 1.1.5: o losango da camada de ajuste arrasta os keyframes do instante (ou o lote
+        // escolhido que o contém), com a camada escolhida ou não — nunca a camada inteira.
         let summary = next.mode == .key ? row.map { adjustmentSummaryKeys($0, index: touched.key) } ?? [] : []
-        let summaryBatch = row.map(allowsAdjustmentSummary) == true && (model.timelineKeySelection?.keys.count ?? 0) >= 2
+        if next.mode == .key, let row, !summary.isEmpty,
+           !(model.timelineKeySelection?.containsAny(on: row.id, summary) ?? false) {
+            pickAdjustmentSummary(row, index: touched.key, keys: summary)
+        }
+        let summaryBatch = !summary.isEmpty && model.timelineKeySelection?.layer == row?.id
+            && !(model.timelineKeySelection?.keys.isEmpty ?? true)
         // Losango ESCOLHIDO (lote de 2+ ou modo de escolha): a seleção inteira anda junta.
         if next.mode == .key, let row, row.instants.indices.contains(touched.key),
            let original = model.timelineKeySelection,
-           original.count >= 2 || model.timelineKeySelectMode,
+           original.count >= 2 || model.timelineKeySelectMode || summaryBatch,
            summary.isEmpty || summaryBatch,
            original.containsAny(on: row.id, summary.isEmpty ? row.keysAt[touched.key].filter { canEditKey(row, $0) } : summary) {
             var peers: [Int64: [KeyframeItem]] = [:]
@@ -2087,10 +2093,7 @@ struct TimelineView: View {
                 return (start: clip.start, end: clip.end, offset: clip.offset)
             }
         }
-        if next.mode == .key, let row, !summary.isEmpty {
-            if !model.timelineKeySelectMode { pickAdjustmentSummary(row, index: touched.key, keys: summary) }
-            next.mode = .blocked
-        }
+        if next.mode == .key, !summary.isEmpty { next.mode = .blocked }
         if next.mode == .key, let row, row.instants.indices.contains(touched.key) {
             next.keyIndex = touched.key; next.keyFrame = row.instants[touched.key]
             var refs = Set<TimelineKeyRef>()

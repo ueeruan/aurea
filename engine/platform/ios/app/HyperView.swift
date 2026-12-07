@@ -44,24 +44,27 @@ import UniformTypeIdentifiers
                 Text(AureaText.t("hyper_title")).font(.aurea(size: 17, weight: .semibold)).foregroundStyle(AureaColors.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                if entitlements.access == .unlocked {
-                    Text(AureaText.t("hyper_step_of", flow.step.rawValue + 1, 4)).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                        .padding(.trailing, 12).accessibilityIdentifier("hyper.passo.indicador")
-                }
+                Text(AureaText.t("hyper_step_of", flow.step.rawValue + 1, 4)).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+                    .padding(.trailing, 12).accessibilityIdentifier("hyper.passo.indicador")
             }
             .frame(height: 44).padding(.horizontal, 6)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if entitlements.access != .unlocked && flow.step != .working {
+                    // 1.1.5: sem o AureaHyper a tela segue só com o AureaEnchance (grátis);
+                    // os planos aparecem embaixo para os outros recursos (par do HyperScreen.kt).
+                    let unlocked = entitlements.access == .unlocked
+                    switch flow.step {
+                    case .choose: HyperChooseStep(flow: flow)
+                    case .recipe: HyperRecipeStep(flow: flow, freeOnly: !unlocked)
+                    case .preview: HyperPreviewStep(flow: flow)
+                    case .working: HyperWorkingStep(flow: flow)
+                    }
+                    if !unlocked && (flow.step == .choose || flow.step == .recipe) {
+                        Spacer().frame(height: 18)
+                        Text(AureaText.t("hyper_enchance_free")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+                            .accessibilityIdentifier("hyper.enchance.gratis")
                         HyperLockedPanel(access: entitlements.access, onSignIn: { conta.entrando = true; signingIn = true },
                                          onRetry: { conta.atualizarAcessos(retryPurchases: true) })
-                    } else {
-                        switch flow.step {
-                        case .choose: HyperChooseStep(flow: flow)
-                        case .recipe: HyperRecipeStep(flow: flow)
-                        case .preview: HyperPreviewStep(flow: flow)
-                        case .working: HyperWorkingStep(flow: flow)
-                        }
                     }
                     Spacer().frame(height: 24)
                 }.padding(.horizontal, 18)
@@ -286,6 +289,8 @@ struct HyperLockedSheet: View {
 
 @MainActor private struct HyperRecipeStep: View {
     @ObservedObject var flow: HyperFlow
+    /// Sem o AureaHyper só o cartão do AureaEnchance (grátis desde a 1.1.5).
+    var freeOnly = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -298,11 +303,11 @@ struct HyperLockedSheet: View {
             Spacer().frame(height: 16)
             Text(AureaText.t("hyper_recipe_title")).font(.aurea(size: 22, weight: .bold)).accessibilityAddTraits(.isHeader)
             Spacer().frame(height: 10)
-            ForEach(HyperPreset.allCases) { p in
+            ForEach(HyperPreset.allCases.filter { !freeOnly || $0 == .enchance }) { p in
                 card(p)
                 Spacer().frame(height: 10)
             }
-            Button { flow.advanced.toggle() } label: {
+            if !freeOnly { Button { flow.advanced.toggle() } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 16, weight: AureaIconWeight.symbol))
                     Text(AureaText.t("hyper_adjust")).font(.aurea(size: 15, weight: .semibold))
@@ -314,8 +319,8 @@ struct HyperLockedSheet: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(AureaText.t("hyper_adjust")).accessibilityValue(flow.advanced ? "on" : "off")
-            .accessibilityIdentifier("hyper.ajustar")
-            if flow.advanced { HyperAdjustPanel(flow: flow) }
+            .accessibilityIdentifier("hyper.ajustar") }
+            if flow.advanced && !freeOnly { HyperAdjustPanel(flow: flow) }
             Spacer().frame(height: 18)
             if flow.recipe.identity {
                 Text(AureaText.t("hyper_recipe_pick_one")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
@@ -323,6 +328,14 @@ struct HyperLockedSheet: View {
             Spacer().frame(height: 10)
             HyperButton(title: AureaText.t("hyper_continue"), id: "hyper.continuar", enabled: !flow.recipe.identity) { flow.toPreview() }
         }
+        .onAppear { pickFree() }
+        .onChange(of: freeOnly) { _ in pickFree() }
+    }
+
+    private func pickFree() {
+        guard freeOnly, !flow.recipe.freeEnchance else { return }
+        flow.advanced = false
+        flow.choose(.enchance)
     }
 
     private func card(_ p: HyperPreset) -> some View {

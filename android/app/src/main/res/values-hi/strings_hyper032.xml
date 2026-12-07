@@ -149,4 +149,5 @@
     <string name="licenses_oss_title">ओपन-सोर्स लाइसेंस</string>
     <string name="licenses_read_failed">यह फ़ाइल पढ़ी नहीं जा सकी।</string>
     <string name="hyper_detail_same_size">मूल आकार</string>
+    <string name="hyper_enchance_free">AureaEnchance मुफ़्त है। बाकी टूल AureaHyper का हिस्सा हैं।</string>
 </resources>

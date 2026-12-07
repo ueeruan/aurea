@@ -435,6 +435,8 @@ public:
     MemoryManager::TrimReport trim_memory(i32 osLevel) noexcept;
     /// Platform samples are supplied at most once per second. Any thread.
     void report_memory_headroom(u64 availableBytes, u64 criticalBytes, bool lowMemory) noexcept;
+    /// 1.1.5: a folga medida pela plataforma (~0 = sem medida), para o pool de texturas.
+    static u64 live_headroom_bytes(void* context) noexcept;
     /// Classe de memória LOW (RAM total até ~4 GB): prévia guardada até 32 MiB,
     /// sombra do preview até 2048, cache do Roto Brush pela metade.
     [[nodiscard]] bool low_memory_device() const noexcept;

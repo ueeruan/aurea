@@ -148,4 +148,5 @@
     <string name="licenses_oss_title">开放源码许可证</string>
     <string name="licenses_read_failed">无法读取此文件。</string>
     <string name="hyper_detail_same_size">相同大小</string>
+    <string name="hyper_enchance_free">AureaEnchance 免费。其他工具属于 AureaHyper。</string>
 </resources>

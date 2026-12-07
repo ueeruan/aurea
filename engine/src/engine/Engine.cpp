@@ -1289,6 +1289,11 @@ void Engine::set_export_memory_step(u32 step) noexcept {
     exportMemoryStep_.store(std::min(step, kExportMemoryStepMax), std::memory_order_relaxed);
 }
 
+u64 Engine::live_headroom_bytes(void* context) noexcept {
+    // ~0 = a plataforma ainda não mediu (o pool segue só a conta rastreada).
+    return static_cast<Engine*>(context)->platformAvailableMemory_.load(std::memory_order_relaxed);
+}
+
 void Engine::report_memory_headroom(u64 availableBytes, u64 criticalBytes, bool lowMemory) noexcept {
     platformAvailableMemory_.store(availableBytes, std::memory_order_relaxed);
     const f32 pressure = lowMemory ? 1.0f : memory_headroom_pressure(availableBytes, criticalBytes);
@@ -1317,6 +1322,9 @@ void Engine::apply_memory_budgets() noexcept {
             auto& engine = *static_cast<Engine*>(context);
             return engine.memory_.total_used() + engine.exportOriginalModelBytes_.load(std::memory_order_relaxed);
         }, this);
+    // 1.1.5 (E4-20 no iOS): a folga real medida agora pela plataforma vale mais
+    // que a conta do início (ver TransientTexturePool::set_live_headroom).
+    if (config_.enableTrackedGpuAdmission) renderer_.set_live_headroom(&Engine::live_headroom_bytes, this);
     // Prévia em memória pela faixa de RAM do aparelho (32/64/320/512 MiB),
     // limitada pelo orçamento do processo e pela pressão de memória atual.
     // Classe de memória LOW (até ~4 GB): no máximo 32 MiB, sombra do preview
@@ -19550,6 +19558,9 @@ Status Engine::initialize_offline_export(ExportContext& ctx) noexcept {
     if (low_memory_device()) {
         offlineRenderer.set_low_memory_device(true);
         offlineRenderer.set_transient_allocation_limit(std::max<u64>(192ull << 20, export_budget_bytes()));
+        // 1.1.5: o limite do quadro do export também cede à folga real do
+        // sistema (iOS: até o jetsam); sem ela o E4-20 vinha em todo degrau.
+        if (config_.enableTrackedGpuAdmission) offlineRenderer.set_live_headroom(&Engine::live_headroom_bytes, this);
 #if defined(__APPLE__)
         // 1.0.8 ("o export fecha o app" no iPhone de 4 GB): no iOS o jetsam
         // mata o processo sem a alocação falhar, então a redução reativa do

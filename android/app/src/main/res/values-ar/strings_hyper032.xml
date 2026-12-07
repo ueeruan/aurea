@@ -149,4 +149,5 @@
     <string name="licenses_oss_title">تراخيص المصادر المفتوحة</string>
     <string name="licenses_read_failed">تعذّرت قراءة هذا الملف.</string>
     <string name="hyper_detail_same_size">نفس الحجم</string>
+    <string name="hyper_enchance_free">AureaEnchance مجاني. الأدوات الأخرى جزء من AureaHyper.</string>
 </resources>

@@ -124,7 +124,8 @@ Result<TextureHandle> Backend::create_texture(const TextureDesc& desc) noexcept 
             // Vulkan. O simulador não tem memoryless: fica privado.
             td.usage = MTLTextureUsageRenderTarget;
             if (@available(iOS 10.0, macOS 11.0, *)) {
-                if (d.caps.lazyAttachments) td.storageMode = MTLStorageModeMemoryless;
+                // 1.1.5: depois de um MTLCommandBufferErrorMemoryless, privados.
+                if (d.caps.lazyAttachments && !memoryless_attachments_disabled()) td.storageMode = MTLStorageModeMemoryless;
             }
         }
         if (samples > 1) {

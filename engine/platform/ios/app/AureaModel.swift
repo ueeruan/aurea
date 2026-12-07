@@ -2899,11 +2899,15 @@ final class AureaModel: ObservableObject {
         return property == 30 ? editor.remap : editor.effect == effectId
     }
 
+    /// 1.1.5 (feedback: "antes dava para mover vários keyframes da camada de ajuste; agora
+    /// move a camada inteira e tocar abre Efeitos"): os losangos da camada de ajuste são
+    /// os keyframes dela com a camada escolhida OU solta. Tocar escolhe os do instante e
+    /// arrastar os move; o painel Efeitos só abre pelo botão Efeitos.
     func canSelectAdjustmentKeySummary(_ layer: Int64) -> Bool {
-        guard timelineEffectEditor == nil, !timelineLayerSelectMode,
-              editingSelection.count == 1, primarySelection == layer,
-              let selectedLayer else { return false }
-        return selectedLayer.opensAdjustmentEffects && !selectedLayer.locked
+        guard timelineEffectEditor == nil || primarySelection != layer, !timelineLayerSelectMode,
+              groupInnerSelection == nil,
+              let item = layers.first(where: { $0.id == layer }) else { return false }
+        return item.opensAdjustmentEffects && !item.locked
     }
 
     struct EffectFocusRequest {
@@ -8968,6 +8972,8 @@ extension AureaModel {
     /// instante. A seleção do resumo não abre um efeito nem suas curvas.
     func selectAdjustmentSummaryKeys(_ layer: Int64, _ keys: [KeyframeItem]) {
         guard canSelectAdjustmentKeySummary(layer) else { return }
+        // A camada fica escolhida com a doca dela (Excluir no topo), sem abrir Efeitos.
+        if primarySelection != layer || editingSelection.count != 1 { select(layerId: layer) }
         let empty = TimelineKeySelection(layer: layer)
         if timelineKeySelectMode, let selected = timelineKeySelection, selected.layer == layer {
             timelineKeySelection = selected.toggledGroup(keys)
@@ -9053,7 +9059,7 @@ extension AureaModel {
     @discardableResult
     func shiftTimelineKeys(_ delta: Int32, movingAdjustmentSummary: Bool = false) -> Bool {
         guard let selection = timelineKeySelection, delta != 0 else { return false }
-        if movingAdjustmentSummary && (!canSelectAdjustmentKeySummary(selection.layer) || selection.keys.count < 2) { return false }
+        if movingAdjustmentSummary && (!canSelectAdjustmentKeySummary(selection.layer) || selection.keys.isEmpty) { return false }
         let sel = editableTimelineKeys(selection, includingAdjustmentSummary: movingAdjustmentSummary)
         guard !sel.isEmpty else { return false }
         // Várias camadas: cada uma é atômica no motor; se uma recusa (colisão),

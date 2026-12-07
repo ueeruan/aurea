@@ -51,6 +51,11 @@ namespace aurea::mtl {
 // Conversões e utilidades (MetalCommon.mm)
 // =============================================================================
 [[nodiscard]] Status check_ns(NSError* err, const char* what) noexcept;
+/// 1.1.5 (E4-20 no iOS): a GPU Apple recusou um command buffer com
+/// MTLCommandBufferErrorMemoryless ("Too much geometry to support memoryless
+/// render pass attachments"). Daí em diante os anexos transitórios saem
+/// privados (o driver consegue dividir a geometria em parciais).
+[[nodiscard]] bool memoryless_attachments_disabled() noexcept;
 /// O bloco retém apenas o semáforo; não acessa um Impl/FrameContext destruído.
 [[nodiscard]] dispatch_semaphore_t command_buffer_completion(id<MTLCommandBuffer> buffer) noexcept;
 /// UINT64_MAX espera sem limite; o timeout nunca significa conclusão da GPU.

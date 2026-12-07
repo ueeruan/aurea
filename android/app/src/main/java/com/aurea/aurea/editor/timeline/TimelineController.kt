@@ -2018,15 +2018,17 @@ internal class TimelineController(
         // Losango ESCOLHIDO (lote de 2+ ou modo de escolha): a seleção inteira anda junta.
         val sel = store.keySelection
         val adjustmentBatch = r.id.takeIf { adjustmentSummary(r) && store.canSelectAdjustmentTimelineKeys(it) }
-        if (adjustmentBatch != null && sel != null && sel.on(r.id).size >= 2 && sel.containsAnyOn(r.id, diamond)) {
+        if (adjustmentBatch != null && sel != null && sel.on(r.id).isNotEmpty() && sel.containsAnyOn(r.id, diamond)) {
             return selectionDrag(r, index, down, adjustmentBatch)
         }
         val group = diamond.filter { canEditKey(r, it) }
         if (adjustmentBatch != null && group.size < diamond.size) {
-            // Resolve the diamond even before it belongs to a batch. Dragging it
-            // must never fall through to the adjustment clip or its trim handles.
-            if (!store.keySelectMode) store.tapAdjustmentTimelineKeys(r.id, diamond)
-            return consumeUntilUp()
+            // 1.1.5 (feedback: "antes dava para mover vários keyframes da camada de ajuste"):
+            // o losango do resumo escolhe os keyframes do instante e já os arrasta — nunca
+            // cai no clipe nem nas alças de aparar. O par do iOS: TimelineView.swift.
+            store.tapAdjustmentTimelineKeys(r.id, diamond)
+            if (store.keySelection?.containsAnyOn(r.id, diamond) != true) return consumeUntilUp()
+            return selectionDrag(r, index, down, adjustmentBatch)
         }
         if (group.isEmpty()) return consumeUntilUp()
         // Vale em qualquer camada da seleção (ela pode abranger várias).

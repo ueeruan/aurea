@@ -349,7 +349,7 @@ class HyperFlow internal constructor(
                 checkingConfig = false
             }
             if (com.aurea.aurea.config.AppConfigStore.updateRequired) return@launch
-            if (!HyperEntitlements.unlocked) {
+            if (!HyperEntitlements.unlocked && !recipe.freeEnchance) {
                 error = host.text(when (HyperEntitlements.access) {
                     HyperAccess.Off -> com.aurea.aurea.R.string.hyper_off_default
                     HyperAccess.NeedsConfig -> com.aurea.aurea.R.string.hyper_needs_internet

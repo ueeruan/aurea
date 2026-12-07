@@ -999,6 +999,9 @@ public:
         exposureStateBudget_ = std::max<u64>(bytes, 32ull << 20);
     }
     void set_transient_allocation_limit(u64 bytes) noexcept { pool_.set_allocation_limit(bytes); }
+    void set_live_headroom(TransientTexturePool::LiveHeadroom headroom, void* context) noexcept {
+        pool_.set_live_headroom(headroom, context);
+    }
     void set_tracked_resource_budget(u64 bytes, TransientTexturePool::KnownResourceUse knownUse = nullptr, void* context = nullptr) noexcept {
         pool_.set_tracked_resource_budget(bytes, knownUse, context);
         temporalBudget_ = bytes ? std::min<u64>(bytes / 8, 64ull << 20) : 32ull << 20;

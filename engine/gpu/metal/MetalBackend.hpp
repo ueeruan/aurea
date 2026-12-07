@@ -234,6 +234,7 @@ public:
     [[nodiscard]] Result<TextureHandle> create_shared_render_target(u32 width, u32 height,
                                                                     void** nativeBuffer) noexcept override;
     u32 trim_external_images() noexcept override;
+    u32 transient_attachment_epoch() const noexcept override;
     void begin_external_image_scope() noexcept override;
     void end_external_image_scope() noexcept override;
 

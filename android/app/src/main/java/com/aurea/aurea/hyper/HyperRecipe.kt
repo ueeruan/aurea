@@ -43,6 +43,13 @@ data class HyperRecipe(
     val stabilizeToKeyframes: Boolean = false,
     val path: HyperPath = HyperPath.Auto,
 ) {
+    /**
+     * 1.1.5 (06/12/2026, pedido do dono): a receita que SÓ faz o AureaEnchance é grátis
+     * (o efeito saiu da lista paga do motor, hyper::kPaidEffects). O par do iOS: HyperModel.swift.
+     */
+    val freeEnchance: Boolean get() = upscaleMode == HyperUpscaleMode.Enchance && upscale != 1 && denoise <= 0f &&
+        !deblock && deinterlace == 0 && !face && targetFps <= 0.0 && slowMotion <= 1 && !stabilize
+
     /** Nenhuma etapa ligada (o motor confere de novo com `is_identity`). */
     val identity: Boolean get() = upscale == 1 && denoise <= 0f && !deblock && deinterlace == 0 && !face &&
         targetFps <= 0.0 && slowMotion <= 1 && !stabilize

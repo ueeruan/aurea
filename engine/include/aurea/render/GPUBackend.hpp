@@ -778,6 +778,10 @@ public:
     /// lock. Submitted reads retain their native buffers until their fence.
     /// Decoder-owned frames remain valid and can be imported again on demand.
     virtual u32 trim_external_images() noexcept { return 0; }
+    /// 1.1.5: muda quando o tipo de memória dos anexos transitórios muda (Metal:
+    /// memoryless desligado depois de MTLCommandBufferErrorMemoryless). O pool
+    /// não reaproveita anexo transitório de outra época.
+    [[nodiscard]] virtual u32 transient_attachment_epoch() const noexcept { return 0; }
     /// A single graph can span multiple offline submissions. Its imported
     /// handles, including ones consumed late, must survive automatic stale
     /// import-cache eviction across that scope. Does not change explicit

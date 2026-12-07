@@ -143,6 +143,18 @@ public:
         trackedResourceBudget_.store(bytes, std::memory_order_relaxed);
     }
 
+    /// 1.1.5 (E4-20 no iOS): folga REAL do processo medida agora pela
+    /// plataforma (iOS: os_proc_available_memory, até o jetsam). ~0 = sem
+    /// medida. Quando a conta rastreada (orçamento fixo no início do app,
+    /// `reservedBytes` = toda a GPU do processo, inclusive UI e redes neurais)
+    /// recusa, a textura ainda entra se a folga real comporta ela + a reserva.
+    using LiveHeadroom = u64 (*)(void*) noexcept;
+    static constexpr u64 kLiveHeadroomReserve = 256ull << 20;
+    void set_live_headroom(LiveHeadroom headroom, void* context) noexcept {
+        liveHeadroom_ = headroom;
+        liveHeadroomContext_ = context;
+    }
+    [[nodiscard]] bool live_headroom_admits(u64 incomingBytes) const noexcept;
     /// Destrói tudo. Fechar projeto, perder o dispositivo, encerrar.
     void clear() noexcept;
     /// Esquece tudo SEM destruir: o dispositivo morreu e levou as texturas.
@@ -164,6 +176,7 @@ private:
         TextureHandle texture{};
         u64           lastUsedFrame = 0;
         bool          inUse = false;
+        u32           epoch = 0;   // GPUBackend::transient_attachment_epoch na criação
     };
     GPUBackend* backend_ = nullptr;
     std::vector<Entry> entries_;
@@ -175,6 +188,8 @@ private:
     std::atomic<u64> trackedResourceBudget_{0};
     KnownResourceUse knownResourceUse_ = nullptr;
     void* knownResourceContext_ = nullptr;
+    LiveHeadroom liveHeadroom_ = nullptr;
+    void* liveHeadroomContext_ = nullptr;
     [[nodiscard]] bool tracked_admission(const TextureDesc& desc, u64 incomingBytes, u64 poolBytes,
         bool reuse = false, const char* phase = "pre-create") const noexcept;
     void trim_for(u64 incomingBytes) noexcept;

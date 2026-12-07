@@ -31,8 +31,24 @@ TextureHandle TransientTexturePool::acquire(const TextureDesc& desc) noexcept {
 }
 
 Result<TextureHandle> TransientTexturePool::acquire_checked(const TextureDesc& desc) noexcept {
+    // 1.1.5: anexo transitório de outra época (Metal: memoryless antes do erro
+    // de geometria) não volta a ser usado; sai quando a GPU terminar com ele.
+    const u32 epoch = backend_ ? backend_->transient_attachment_epoch() : 0;
+    for (usize i = 0; i < entries_.size();) {
+        Entry& e = entries_[i];
+        if (!e.inUse && e.desc.transient && e.epoch != epoch) {
+            backend_->retire_texture(e.texture, e.lastUsedFrame);
+            stats_.bytes -= std::min(stats_.bytes, e.desc.estimated_bytes());
+            if (stats_.alive) --stats_.alive;
+            ++stats_.destroyedThisFrame;
+            entries_[i] = entries_.back(); entries_.pop_back();
+            continue;
+        }
+        ++i;
+    }
     for (Entry& e : entries_) {
         if (e.inUse || !e.desc.compatible(desc)) continue;
+        if (e.desc.transient && e.epoch != epoch) continue;
         if (!tracked_admission(desc, 0, stats_.bytes, true, "reuse"))
             return Status{Errc::OutOfDeviceMemory, "textura transitoria fora do orcamento rastreado"};
         e.inUse = true;
@@ -45,7 +61,7 @@ Result<TextureHandle> TransientTexturePool::acquire_checked(const TextureDesc& d
     trim_for(desc.estimated_bytes());
     const u64 limit = allocationLimit_.load(std::memory_order_relaxed);
     const u64 incoming = desc.estimated_bytes();
-    if (stats_.bytes > limit || incoming > limit - stats_.bytes) {
+    if ((stats_.bytes > limit || incoming > limit - stats_.bytes) && !live_headroom_admits(incoming)) {
         AUREA_LOG_WARN("pool: limite de memoria do quadro antes de criar %ux%u (%s): usados=%llu pedido=%llu limite=%llu ativos=%u",
                        desc.width, desc.height, desc.debugName ? desc.debugName : "?",
                        static_cast<unsigned long long>(stats_.bytes), static_cast<unsigned long long>(incoming),
@@ -79,6 +95,7 @@ Result<TextureHandle> TransientTexturePool::acquire_checked(const TextureDesc& d
     e.texture = *created;
     e.lastUsedFrame = frame_;
     e.inUse = true;
+    e.epoch = epoch;
     entries_.push_back(e);
     ++stats_.alive;
     ++stats_.inUse;
@@ -86,6 +103,12 @@ Result<TextureHandle> TransientTexturePool::acquire_checked(const TextureDesc& d
     ++stats_.createdTotal;
     stats_.bytes += desc.estimated_bytes();
     return e.texture;
+}
+
+bool TransientTexturePool::live_headroom_admits(u64 incomingBytes) const noexcept {
+    if (!liveHeadroom_) return false;
+    const u64 headroom = liveHeadroom_(liveHeadroomContext_);
+    return headroom != ~u64{0} && headroom >= kLiveHeadroomReserve && incomingBytes <= headroom - kLiveHeadroomReserve;
 }
 
 bool TransientTexturePool::tracked_admission(const TextureDesc& desc, u64 incomingBytes, u64 poolBytes,
@@ -96,6 +119,11 @@ bool TransientTexturePool::tracked_admission(const TextureDesc& desc, u64 incomi
     const auto gpu = backend_->memory_stats();
     if (reuse && fits_existing_tracked_resource_budget(budget, poolBytes, gpu.usedBytes, known)) return true;
     if (fits_tracked_resource_budget(budget, poolBytes, gpu.usedBytes, gpu.reservedBytes, known, incomingBytes)) return true;
+    // 1.1.5: o orçamento rastreado é 1/4 da memória livre na ABERTURA do app e
+    // `reservedBytes` soma toda a GPU do processo (UI, Core Image, redes do
+    // Hyper). Com a folga real de agora sobrando para o pedido + a reserva, a
+    // textura entra: quem decide é o limite do sistema, não a conta do início.
+    if (live_headroom_admits(incomingBytes)) return true;
     AUREA_LOG_WARN("pool: orcamento de recursos rastreados fase=%s %ux%u (%s): pool=%llu gpu=%llu reservado=%llu caches=%llu pedido=%llu limite=%llu",
         phase, desc.width, desc.height, desc.debugName ? desc.debugName : "?",
         static_cast<unsigned long long>(poolBytes), static_cast<unsigned long long>(gpu.usedBytes),

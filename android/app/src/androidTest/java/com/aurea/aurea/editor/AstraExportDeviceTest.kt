@@ -1262,6 +1262,10 @@ class AstraExportDeviceTest {
         assertTrue(engine.setMotionBlurSettings(MotionBlurSettings(true, 180f, -90f, 16, 128, 16)))
         if (precompose) assertTrue(engine.precompose(models.toLongArray()) > 0)
         log.appendText("setupMs=${SystemClock.elapsedRealtime() - setupBegan} columns=$columns rows=$rowsInGrid scale=$scale\n")
+        // O projeto pronto (animação + motion blur) para abrir em outro aparelho (iOS: os
+        // caminhos .../Data/Application/<x>/Documents/... remapeiam para a Documents de lá).
+        assertEquals(0, engine.saveProject(File(folder, "$name-final.aurea").absolutePath))
+        if (args.getString("aureaStressSaveOnly") == "true") return
         export(name, frames, width, height, false, logEvery = 1, requireFullScene = true)
     }
     @Test fun twoMinutesOfCompositionAndAudioDoNotLosePictures() {

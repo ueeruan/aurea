@@ -31,7 +31,7 @@ struct PaidEffect {
 constexpr PaidEffect kPaidEffects[] = {
     // Ferramentas Hyper: só no AureaHyper (sem assinatura avulsa).
     {effect_type_id(effect_keys::kHyperUpscale), nullptr},
-    {effect_type_id(effect_keys::kHyperEnchance), nullptr},
+    // 1.1.5 (06/12/2026, pedido do dono): o AureaEnchance é grátis — fica fora da lista.
     {effect_type_id(effect_keys::kHyperMotion), nullptr},
     {effect_type_id(effect_keys::kHyperClean), nullptr},
     {effect_type_id(text::kTextPrismEffect), nullptr},

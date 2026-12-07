@@ -149,4 +149,5 @@
     <string name="licenses_oss_title">Open-source licenses</string>
     <string name="licenses_read_failed">This file could not be read.</string>
     <string name="hyper_detail_same_size">Same size</string>
+    <string name="hyper_enchance_free">AureaEnchance is free. The other tools are part of AureaHyper.</string>
 </resources>

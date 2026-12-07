@@ -126,16 +126,22 @@ fun HyperScreen(store: EditorStore) {
     BackHandler(enabled = !running && !flow.finishing && !flow.importing) { flow.back() }
 
     Column(Modifier.fillMaxSize().background(AureaColors.Background).safeDrawingPadding()) {
-        HyperTopBar(flow, enabled = !running && !flow.finishing && !flow.importing, showStep = access == HyperAccess.Unlocked)
+        HyperTopBar(flow, enabled = !running && !flow.finishing && !flow.importing, showStep = true)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-            // Um job em andamento continua visível mesmo que o acesso mude no meio.
-            if (access != HyperAccess.Unlocked && flow.step != HyperFlow.Step.Working) {
-                HyperLockedPanel(access, onSignIn = { signingIn = true }, onRetry = { conta.atualizarAcessos(retryPurchases = true) })
-            } else when (flow.step) {
+            // 1.1.5: sem o AureaHyper a tela segue só com o AureaEnchance (grátis);
+            // os planos aparecem embaixo para os outros recursos.
+            val unlocked = access == HyperAccess.Unlocked
+            when (flow.step) {
                 HyperFlow.Step.Choose -> ChooseStep(flow)
-                HyperFlow.Step.Recipe -> RecipeStep(flow)
+                HyperFlow.Step.Recipe -> RecipeStep(flow, freeOnly = !unlocked)
                 HyperFlow.Step.Preview -> PreviewStep(flow)
                 HyperFlow.Step.Working -> WorkingStep(flow)
+            }
+            if (!unlocked && (flow.step == HyperFlow.Step.Choose || flow.step == HyperFlow.Step.Recipe)) {
+                Spacer(Modifier.height(18.dp))
+                Text(stringResource(R.string.hyper_enchance_free), style = AureaType.of(13f, color = AureaColors.Muted),
+                    modifier = Modifier.testTag("hyper.enchance.gratis"))
+                HyperLockedPanel(access, onSignIn = { signingIn = true }, onRetry = { conta.atualizarAcessos(retryPurchases = true) })
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -346,8 +352,10 @@ private fun SourceTile(glyph: Char, label: String, tag: String, enabled: Boolean
 // ---- 2. O que fazer -------------------------------------------------------------
 
 @Composable
-private fun RecipeStep(flow: HyperFlow) {
+private fun RecipeStep(flow: HyperFlow, freeOnly: Boolean = false) {
     val s = flow.source ?: return
+    // Sem o AureaHyper só o cartão do AureaEnchance (grátis desde a 1.1.5).
+    LaunchedEffect(freeOnly) { if (freeOnly && !flow.recipe.freeEnchance) { flow.advanced = false; flow.choose(HyperPreset.Enchance) } }
     val muted = AureaType.of(13f, color = AureaColors.Muted)
     Spacer(Modifier.height(12.dp))
     Text(s.name, style = AureaType.of(15f, FontWeight.W600), maxLines = 1)
@@ -356,11 +364,12 @@ private fun RecipeStep(flow: HyperFlow) {
     Text(stringResource(R.string.hyper_recipe_title), style = AureaType.TitleLarge, modifier = Modifier.semantics { heading() })
     Spacer(Modifier.height(10.dp))
     for (p in HyperPreset.entries) {
+        if (freeOnly && p != HyperPreset.Enchance) continue
         RecipeCard(p, selected = flow.preset == p, variant = flow.variant) { v -> flow.choose(p, v) }
         Spacer(Modifier.height(10.dp))
     }
     val advancedLabel = stringResource(R.string.hyper_adjust)
-    Row(
+    if (!freeOnly) Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(AureaColors.Surface)
             .testTag("hyper.ajustar").semantics { contentDescription = advancedLabel; stateDescription = if (flow.advanced) "on" else "off" }
             .tocavel(onClick = { flow.advanced = !flow.advanced }).padding(horizontal = 14.dp),
@@ -371,7 +380,7 @@ private fun RecipeStep(flow: HyperFlow) {
         Text(advancedLabel, style = AureaType.of(15f, FontWeight.W600), modifier = Modifier.weight(1f))
         CupertinoIcon(if (flow.advanced) CupertinoGlyph.ChevronUp else CupertinoGlyph.ChevronDown, 16.dp, AureaColors.Muted)
     }
-    if (flow.advanced) AdjustPanel(flow)
+    if (flow.advanced && !freeOnly) AdjustPanel(flow)
     Spacer(Modifier.height(18.dp))
     if (flow.recipe.identity) Text(stringResource(R.string.hyper_recipe_pick_one), style = muted)
     Spacer(Modifier.height(10.dp))

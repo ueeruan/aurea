@@ -964,7 +964,7 @@ private fun ClipTarget(store: EditorStore, clip: LayerRow, view: EditView, top: 
 
 private val TextPaint by lazy(LazyThreadSafetyMode.NONE) { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
 
-private fun DrawScope.label(text: String, x: Float, y: Float, sizePx: Float, color: Color, maxW: Float = Float.MAX_VALUE) {
+internal fun DrawScope.label(text: String, x: Float, y: Float, sizePx: Float, color: Color, maxW: Float = Float.MAX_VALUE) {
     TextPaint.textSize = sizePx
     TextPaint.color = color.toArgb()
     val shown = if (maxW == Float.MAX_VALUE) text else {
@@ -975,7 +975,7 @@ private fun DrawScope.label(text: String, x: Float, y: Float, sizePx: Float, col
     platformCanvas.drawText(shown, x, y, TextPaint)
 }
 
-private fun rulerStepFrames(pxPerFrame: Float, fps: Float, minGap: Float): Int {
+internal fun rulerStepFrames(pxPerFrame: Float, fps: Float, minGap: Float): Int {
     val seconds = intArrayOf(1, 2, 5, 10, 15, 30, 60, 120, 300, 600).firstOrNull { it * fps * pxPerFrame >= minGap } ?: 1200
     return (seconds * fps).roundToInt().coerceAtLeast(1)
 }
@@ -1178,7 +1178,7 @@ private fun DrawScope.drawClip(
     }
 }
 
-private fun DrawScope.drawWave(
+internal fun DrawScope.drawWave(
     store: EditorStore,
     row: LayerRow,
     waves: EditWaveCache,

@@ -98,6 +98,9 @@ fun PanelContent(
      *  painel mostra "‹ Título" mesmo com camada escolhida. */
     alwaysHeader: Boolean = false,
     focusedEffectType: Int? = null,
+    /** 1.1.5 Estúdio: Transformar e Som próprios; com [studioCurve], a curva sobre a prévia. */
+    studio: Boolean = false,
+    studioCurve: StudioCurveFrame? = null,
 ) {
     var keypad by remember { mutableStateOf<KeypadRequest?>(null) }
     var color by remember { mutableStateOf<ColorRequest?>(null) }
@@ -171,7 +174,7 @@ fun PanelContent(
                 translationX = slide.value * density * dir
                 alpha = fade.value
             }
-            .background(AureaColors.EditorPanel),
+            .background(if (studioCurve != null) androidx.compose.ui.graphics.Color.Transparent else AureaColors.EditorPanel),
     ) {
         // Com camada escolhida, o título da seção mora na barra de cima
         // (SectionTopBar, redesenho 2026-09-29); o cabeçalho próprio só fica
@@ -181,6 +184,10 @@ fun PanelContent(
             // Legendas não dependem de camada escolhida: ficam FORA do `hasLayer`.
             if (panel == EditorPanel.Captions) {
                 CaptionsPanel(env)
+            } else if (hasLayer && studio && panel == EditorPanel.Transform && transformTab != TransformTab.Desfoque && transformTab != TransformTab.Animadores) {
+                com.aurea.aurea.editor.StudioTransformPanel(env)
+            } else if (hasLayer && studio && panel == EditorPanel.Audio) {
+                com.aurea.aurea.editor.StudioSoundPanel(env)
             } else if (hasLayer) {
                 when (panel) {
                     // Plugin V3: estes cinco um plugin pode substituir (sempre com volta ao original).
@@ -189,7 +196,7 @@ fun PanelContent(
                         if (focusedEffectType != null) EffectsPanel(env, focusedType = focusedEffectType)
                         else com.aurea.aurea.effects.PluginPanelOr("effects") { EffectsPanel(env) }
                     }
-                    EditorPanel.Curve -> CurvePanel(env)
+                    EditorPanel.Curve -> CurvePanel(env, studioCurve)
                     EditorPanel.Appearance -> com.aurea.aurea.effects.PluginPanelOr("blend") { AppearancePanel(env) }
                     EditorPanel.Speed -> SpeedPanel(env)
                     EditorPanel.ClipEdit -> ClipEditPanel(env)

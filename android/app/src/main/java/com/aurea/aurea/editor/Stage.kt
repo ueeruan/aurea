@@ -173,14 +173,16 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         // rótulo "NN%" no canto sup-esq (o chip "250 %" saiu: o 100 % mora no
         // número da coluna de modos).
         // Na Cena 3D a vista mora na coluna da direita (Scene3DViewport.kt).
-        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && store.uiMode != com.aurea.aurea.state.UI_MODE_EDIT) CanvasZoomMode(store, Modifier.align(Alignment.TopStart))
+        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && store.uiMode == com.aurea.aurea.state.UI_MODE_COMPOSITION) CanvasZoomMode(store, Modifier.align(Alignment.TopStart))
         // 0.4.1 (mockup "interface 03"): grade, modos de visão e zoom flutuando no canto sup-dir.
-        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && store.uiMode != com.aurea.aurea.state.UI_MODE_EDIT) StageFloatPills(store, Modifier.align(Alignment.TopEnd))
+        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && store.uiMode == com.aurea.aurea.state.UI_MODE_COMPOSITION) StageFloatPills(store, Modifier.align(Alignment.TopEnd))
         // 0.4.6: o nome da vista do AE escolhida (Frente, Topo, Vista personalizada 1…).
         if (!store.rawPlayback && (store.sceneEditor || store.uiMode != com.aurea.aurea.state.UI_MODE_EDIT)) StageViewLabel(store, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp))
         // Na Cena 3D as ferramentas ficam na barra da esquerda (Scene3DViewport.kt).
         if (store.selection.size == 1 && !store.rawPlayback && !store.sceneEditor && store.uiMode != com.aurea.aurea.state.UI_MODE_EDIT) {
-            Row(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+            // No Estúdio a "Vista 3D" ocupa o canto e o auto-keyframe fica no menu da barra.
+            val studio = store.uiMode == com.aurea.aurea.state.UI_MODE_STUDIO
+            Row(Modifier.align(Alignment.BottomStart).padding(8.dp).padding(bottom = if (studio) 50.dp else 0.dp)) {
                 if (store.gizmoAxes) {
                     val toolLabel = stringResource(R.string.gizmo_tool_label)
                     val toolName = stringResource(when (store.gizmoTool) {
@@ -211,7 +213,7 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
                     modifier = Modifier.width(48.dp).heightIn(min = 48.dp).background(AureaColors.EditorPanelHigh, RoundedCornerShape(8.dp))
                         .testTag("gizmo.space").semantics { contentDescription = spaceDescription },
                 ) { CupertinoIcon(if (store.gizmoLocalSpace) CupertinoGlyph.CubeFill else CupertinoGlyph.Cube, size = 22.dp, tint = AureaColors.Text) }
-                if (!store.sceneEditor) androidx.compose.material3.TextButton(
+                if (!store.sceneEditor && !studio) androidx.compose.material3.TextButton(
                     onClick = {
                         store.autoKeyTransforms = !store.autoKeyTransforms
                         store.showToast(AppText.get(store.getApplication<Application>(), if (store.autoKeyTransforms) R.string.edt_autokey_on_hint else R.string.edt_autokey_off_hint))

@@ -1,0 +1,65 @@
+# Interface Estúdio (1.1.5)
+
+Terceira interface do editor, ao lado de Composição (0) e Edição (1). `uiMode = 2`, gravada no
+projeto pelo motor. Escolhida em **Ajustes do projeto → Edição → Interface**; a saída fica na
+própria interface (menu ⋯) e nos mesmos ajustes. O projeto é o mesmo nas três: nenhuma edição é
+convertida ao trocar.
+
+Especificação feita por leitura estática (REA/JADX + aapt2) de um editor móvel de referência; nada
+foi executado, então gestos e animações são inferidos das classes e layouts. Código, ícones e
+textos são do AUREA. Resultados brutos só em `build/reference/ui2*`.
+
+## Estrutura da tela (de cima para baixo)
+
+| Parte | Medida | Conteúdo |
+|---|---|---|
+| Barra do projeto | 50 dp | ✕ · resolução (abre exportação/ajustes) · ⋯ · Exportar |
+| Barra da camada (substitui a de cima com camada escolhida) | 50 dp | ‹ · nome (toque renomeia) · vincular a pai · desfoque de movimento (0/90/180/270/360) · 3D |
+| Barra do painel (substitui com painel aberto) | 44 dp | ‹ · título · 3D |
+| Prévia | resto | palco do AUREA; vazio = "adicione mídia" |
+| Reprodução | 40 dp | esq.: desfazer, refazer, qualidade da prévia · centro: quadro anterior, tocar, próximo · dir.: agrupar (seleção múltipla), grade, marcador |
+| Níveis do grupo | 40 dp, só dentro de grupo | Principal · Nível 1 · Nível 2… |
+| Faixas | resto/256 dp | régua 46 (só do começo ao fim do projeto; traço longo 13, curto 6), tempo mm:ss:qq no meio interrompendo o cabeçote; linhas de 36 + 4 de respiro; aba do olho (38) à esquerda; alça de três traços (40) à direita |
+| Edição rápida da camada | 44 dp, flutuante | subir, descer ∣ cortar início, dividir, cortar fim ∣ duplicar, excluir. Com o cabeçote FORA da camada, o miolo vira "trazer até aqui" e "esticar até aqui" |
+| Rodapé | 86 dp, sempre | caixas de adicionar (68×76, nome dentro) / ferramentas da camada |
+
+## Adicionar (sem camada escolhida)
+Mídia, Música (some dentro de grupo), Fx (camada de ajuste), Texto, Formas, Modelos, Partículas, Nulo,
+Câmera, Sobreposições (entram em Tela), Sons. Com uma câmera no projeto, a prévia mostra "Vista 3D".
+
+## Ferramentas por tipo de camada (ordem exata)
+- Áudio: Substituir, Suavizar (fade), Volume
+- Ajuste: Fx, Mesclagem, Agrupar
+- Foto: Transformar, Fx, Preset, Recorte, Substituir, Mesclagem, Agrupar
+- Vídeo: Transformar, Fx, Preset, Recorte, Substituir, Velocidade, Separar áudio (fora de grupo), Volume, Interpolar, Mesclagem, Agrupar
+- Texto e forma: Editar, Transformar, Fx, Preset, Mesclagem, Agrupar
+- Grupo: Entrar, Desagrupar, Transformar, Fx, Preset, Mesclagem, Volume, Agrupar
+- Nulo e câmera: Transformar, Fx, Preset, Agrupar
+- Partículas: Editar, Transformar, Agrupar
+- Agrupar some quando o projeto já está no 5º nível.
+
+## Painéis
+- **Transformar**: abas Posição, Escala (com elo X/Y), Rotação, Inclinação, Âncora. Réguas de
+  arrastar (uma por eixo; Z com 3D ligado) e valor tocável. Barra: desfoque de movimento · curva +
+  keyframe · restaurar.
+- **Fx**: lista dos efeitos da camada (expandir, arrastar, olho, ⋯ copiar/excluir) e botão "+" de
+  40 dp. Efeito aberto: título, curva + keyframe, restaurar e parâmetros com régua.
+- **Mesclagem**: opacidade com keyframe, curva e restaurar; grade de modos por categoria.
+- **Velocidade**: folha com Linear, Curva e Remapear tempo.
+- **Volume** e **Suavizar**: folha de 144 dp com deslizantes.
+- **Curva**: gráfico por cima da prévia; embaixo copiar, colar, inverter, categorias e lista.
+- **Texto, Forma, Recorte, Preset, Partículas**: painéis do AUREA dentro da moldura do Estúdio.
+- Com painel aberto, em cima dele fica a faixa única da camada (78 dp) com os keyframes.
+
+## Aparência das camadas
+Bloco cheio e arredondado (8) com ícone e nome em itálico; vídeo e foto mostram só as miniaturas. Cor
+por tipo em `studioLook`. Sem camada de som, a última linha é "Adicionar música". As faixas de som
+ficam sempre depois das visuais, e uma camada só anda entre faixas do tipo dela. Keyframes de tempo
+gerados pelo motor ao aparar um clipe com curva de velocidade não são desenhados (`StudioKeys`).
+Dividir (`LayerSplit` com `uiMode == 2`) deixa os dois pedaços na mesma faixa e com o mesmo nome.
+
+## Gestos das faixas
+Arrastar no vazio: rola o tempo. Pinça: zoom. Toque: escolhe. Arrastar as pontas da camada
+escolhida: apara. Segurar a camada: move no tempo e entre faixas (várias camadas por faixa; sem
+sobrepor). Segurar a alça: reordena a faixa. Segurar keyframe: move. Segurar marcador: cor.
+Seleção múltipla: toque marca; "Agrupar" embaixo.

@@ -2059,7 +2059,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         // that the timeline joins to those tracks. The iOS model reads in
         // the same order.
         if (!light) uiMode = engine.projectUiMode()
-        editTimeline = if (uiMode != UI_MODE_COMPOSITION) com.aurea.aurea.editor.EditTimelineData.parse(engine.queryEditTimeline()) else null
+        editTimeline = if (uiMode == UI_MODE_EDIT) com.aurea.aurea.editor.EditTimelineData.parse(engine.queryEditTimeline()) else null
         val fresh = readLayers()
         if (!LayerRow.sameRows(layers, fresh)) layers = fresh
         if (!light || captionsStale) refreshCaptionTracks()
@@ -6389,7 +6389,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * [trimUs] (1.0.2, AureaMCP `import_device_media`): o corte [in, out] em µs de
      * cada VÍDEO — entra só o trecho (com folga) e a camada já sai cortada.
      */
-    fun importMediaBatch(uris: List<Uri>, asOverlay: Boolean = false, trimUs: LongRange? = null) {
+    fun importMediaBatch(uris: List<Uri>, asOverlay: Boolean = false, trimUs: LongRange? = null, blendMode: Int? = null) {
         if (uris.isEmpty() || !acceptsImport()) return
         val overlayFrame = playhead.toLong()
         val app = getApplication<Application>()
@@ -6458,6 +6458,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 // "Camada" da Edição: cada mídia numa linha própria, no cabeçote.
                 if (asOverlay) imported.forEach { if (it !in audioIds) engine.moveClipToOverlay(it, overlayFrame) }
                 else placeImportedClips(imported.filter { it !in audioIds }, overlayFrame)
+                // 1.1.5: "Sobreposições" do Estúdio já entra com o modo de mesclagem (Tela).
+                if (blendMode != null) send { imported.forEach { if (it !in audioIds) setLayerBlendMode(it, blendMode) } }
                 refreshNow()
                 if (imported.isNotEmpty()) {
                     selection = imported.toCollection(LinkedHashSet())
@@ -10058,7 +10060,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Leva a mídia recém-importada (que entrou no fim da V1) para o cabeçote. */
     private fun placeImportedClips(ids: List<Long>, from: Long) {
-        if (uiMode == UI_MODE_COMPOSITION || editPlacement == 0) return
+        if (uiMode != UI_MODE_EDIT || editPlacement == 0) return
         val op = if (editPlacement == 1) com.aurea.aurea.editor.TrackOp.MOVE_INSERT else com.aurea.aurea.editor.TrackOp.MOVE
         var frame = from
         ids.forEach { id ->
@@ -10108,7 +10110,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (playing) pause()
         clearSelection()
         refreshNow()
-        if (announce) showToast(appText(if (mode == UI_MODE_EDIT) R.string.ui_mode_switched_edit else R.string.ui_mode_switched_composition))
+        if (announce) showToast(appText(when (mode) {
+            UI_MODE_EDIT -> R.string.ui_mode_switched_edit
+            UI_MODE_STUDIO -> R.string.ui_mode_switched_studio
+            else -> R.string.ui_mode_switched_composition
+        }))
     }
 
     fun toggleEditMode() {
@@ -12326,8 +12332,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         takePermission(uri)
         val app = getApplication<Application>()
         val mime = runCatching { app.contentResolver.getType(uri) }.getOrNull().orEmpty()
-        val video = verifyUpgrade || mime.startsWith("video/")
-        val name = displayName(uri) ?: appText(if (video) R.string.target_video else R.string.target_image)
+        // 1.1.5: na camada de áudio o motor troca só o som, pelo mesmo caminho do vídeo.
+        val audio = editingLayers.firstOrNull { it.id == layer }?.kind == com.aurea.aurea.ui.theme.LayerType.Audio.kind
+        val video = verifyUpgrade || audio || mime.startsWith("video/")
+        val name = displayName(uri)?.let { if (audio) it.substringBeforeLast('.') else it } ?: appText(if (audio) R.string.target_audio else if (video) R.string.target_video else R.string.target_image)
         busyMessage = appText(if (verifyUpgrade) R.string.layer_improve_source_checking else R.string.layer_replacing_media)
         launchImport launch@{
             val id = withContext(Dispatchers.IO) {
@@ -13728,3 +13736,5 @@ enum class Text3DPreset(val labelRes: Int) {
 const val UI_MODE_COMPOSITION = 0
 /** Interface de Edição (trilha principal magnética, cortes em sequência). */
 const val UI_MODE_EDIT = 1
+/** Interface Estúdio (1.1.5): as camadas da Composição em faixas, cabeçote no meio e ferramentas embaixo. */
+const val UI_MODE_STUDIO = 2

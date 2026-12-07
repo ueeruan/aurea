@@ -147,6 +147,42 @@ fs::path scratch(const char* name) {
 
 } // namespace
 
+AUREA_TEST(ReplaceMedia, AudioLayerSwapsOnlyTheSoundAndUndoes) {
+    UpgradeClips factory;
+    Engine e;
+    EngineConfig ec;
+    ec.workerCount = 2;
+    ec.memoryBudgetBytes = 64ull << 20;
+    ec.disableAutosave = true;
+    ec.mediaFactory = &factory;
+    AUREA_CHECK(e.initialize(ec).ok());
+    AUREA_CHECK(e.new_project(64, 36, 30.0, nullptr).ok());
+    const auto added = e.import_audio(VideoImport{"upgrade-high.mp4", "longa"});   // 5 s
+    AUREA_CHECK(added.ok());
+    if (!added.ok()) { e.shutdown(); return; }
+    const auto layer = [&] { return e.project()->timeline().composition(e.project()->timeline().current())->layer(LayerId::unpack(*added)); };
+    layer()->gain = 0.5f;
+    const AssetId before = layer()->source;
+    AUREA_CHECK_EQ(layer()->end.value, i64{150});
+
+    const auto swapped = e.replace_layer_video(*added, VideoImport{"curta.m4a", "curta"});   // 3 s
+    AUREA_CHECK(swapped.ok() && *swapped == *added);
+    AUREA_CHECK(layer()->kind == LayerKind::Audio && layer()->source != before);
+    AUREA_CHECK_EQ(layer()->end.value, i64{90});
+    AUREA_CHECK_NEAR(layer()->gain, 0.5f, 1e-6f);
+    AUREA_CHECK(layer()->name == "curta");
+    Command undo;
+    undo.type = CommandType::Undo;
+    AUREA_CHECK(e.apply_command(undo).ok());
+    AUREA_CHECK(layer()->source == before && layer()->name == "longa");
+    AUREA_CHECK_EQ(layer()->end.value, i64{150});
+    // Nome dado pela pessoa não é trocado.
+    layer()->name = "Minha trilha";
+    AUREA_CHECK(e.replace_layer_video(*added, VideoImport{"curta.m4a", "curta"}).ok());
+    AUREA_CHECK(layer()->name == "Minha trilha");
+    e.shutdown();
+}
+
 AUREA_TEST(ReplaceMedia, KeepsLayerStateClampsShortClipAndUndoes) {
     Rig r;
     Layer* l = r.L();

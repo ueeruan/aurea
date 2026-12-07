@@ -2681,7 +2681,7 @@ void apply_project_section(const u8* data, usize size, Project& p) {
     ed.uiMode = 0;
     if (r.good() && r.remaining() >= 1) {
         const u8 mode = r.u8v();
-        ed.uiMode = mode <= 1 ? mode : 0;
+        ed.uiMode = mode <= kProjectUiModeLast ? mode : 0;
     }
     // 0.3.6: ausente (arquivo antigo) = não registrado; voltar à Composição não mexe no ímã.
     ed.magnetBeforeEdit = 0;

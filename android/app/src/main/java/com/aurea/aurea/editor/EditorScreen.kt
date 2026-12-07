@@ -178,7 +178,7 @@ internal fun openAdjustmentEffects(store: EditorStore, ui: EditorUi, layerId: Lo
     return true
 }
 
-private fun closeCurvePanel(store: EditorStore, ui: EditorUi) {
+internal fun closeCurvePanel(store: EditorStore, ui: EditorUi) {
     store.finishEffectCurveReturn(ui.curveReturnPanel == EditorPanel.Effects)
     ui.panel = ui.curveReturnPanel
 }
@@ -364,6 +364,8 @@ fun EditorScreen(store: EditorStore) {
     val previewPrefs = androidx.compose.ui.platform.LocalContext.current.let { context -> remember { context.getSharedPreferences(PREVIEW_PREFS, android.content.Context.MODE_PRIVATE) } }
     val previewPreference = remember { mutableFloatStateOf(previewPrefs.getFloat(PREVIEW_HEIGHT_KEY, 0f)) }
     val editingWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT && store.precompDepth == 0
+    // 1.1.5: o Estúdio vale em todos os níveis (dentro de grupo também).
+    val studioWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_STUDIO
     Box(Modifier.fillMaxSize().background(AureaColors.EditorCanvas)) {
         Column(Modifier.fillMaxSize()) {
             // As barras do sistema são tratadas UMA vez, aqui: a de status no
@@ -379,16 +381,17 @@ fun EditorScreen(store: EditorStore) {
                 val w = maxWidth.value
                 val h = maxHeight.value
                 val mobileWorkspace = !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
-                val floatingText = store.textEditLayer != null && !ui.fullscreen && !store.sceneEditor && mobileWorkspace &&
+                val floatingText = store.textEditLayer != null && !studioWorkspace && !ui.fullscreen && !store.sceneEditor && mobileWorkspace &&
                     w >= 600f && LocalConfiguration.current.smallestScreenWidthDp >= 600
-                val floatingCurve = !ui.fullscreen && !store.sceneEditor && content == SheetContent.Curve &&
+                val floatingCurve = !studioWorkspace && !ui.fullscreen && !store.sceneEditor && content == SheetContent.Curve &&
                     mobileWorkspace && w >= 600f && h >= 430f
                 val wide = !ui.fullscreen && (ui.panel != EditorPanel.Curve || floatingCurve) && EditorLayout.isWide(w, h)
                 val layoutContent = if (floatingCurve) SheetContent.Dock else content
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 // Um palco por pai (ver o comentário acima): mudou o layout, o palco é
                 // recriado no lugar novo em vez de movido (o nó movido deixava o vazio).
-                val stage = remember(store, ui, store.sceneEditor, editingWorkspace, wide) {
+                val stage = remember(store, ui, store.sceneEditor, editingWorkspace, studioWorkspace,
+                    if (studioWorkspace) EditorLayout.editIsWide(w, h) && !ui.fullscreen else wide) {
                     movableContentOf { modifier: Modifier -> PreviewStage(store, ui, modifier) }
                 }
                 val sheetWidth = EditorLayout.wideSheetWidth(w)
@@ -405,6 +408,8 @@ fun EditorScreen(store: EditorStore) {
                 } else if (editingWorkspace) {
                     // A interface de Edição (0.2.5): trilha principal e Dock em níveis.
                     EditModeEditor(store, ui, stage, floatingCurve = floatingCurve, floatingText = floatingText)
+                } else if (studioWorkspace) {
+                    StudioEditor(store, ui, stage, wide = EditorLayout.editIsWide(w, h) && !ui.fullscreen)
                 } else if (wide) {
                     PlatformWideEditor(store, ui, layoutContent, h, sheetWidth, stage, floatingText = floatingText)
                 } else {
@@ -443,10 +448,10 @@ fun EditorScreen(store: EditorStore) {
                 // Omega adicionar (área 08, P0-1): o adicionar é embutido acima da barra
                 // (NarrowEditor/WideEditor). Só a interface de Edição, que não tem a
                 // barra, segue com a janela.
-                if (ui.adding && !store.sceneEditor && editingWorkspace) AddLayerOverlay(store, ui)
+                if (ui.adding && !store.sceneEditor && (editingWorkspace || studioWorkspace)) AddLayerOverlay(store, ui)
                 // Adicionar aberto: tocar no palco fecha (o palco não recebe o toque).
                 if (ui.adding && content == SheetContent.Adding && !wide && !ui.fullscreen && !store.sceneEditor &&
-                    !editingWorkspace) {
+                    !editingWorkspace && !studioWorkspace) {
                     Box(
                         Modifier
                             .fillMaxWidth()

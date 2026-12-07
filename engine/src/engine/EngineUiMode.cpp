@@ -1,5 +1,8 @@
 // =============================================================================
-//  INTERFACE DO PROJETO (0.2.5): Composição (padrão) ou Edição.
+//  INTERFACE DO PROJETO (0.2.5): Composição (padrão), Edição ou Estúdio (1.1.5).
+//
+//  O Estúdio monta com as regras da Composição (camadas soltas, sem ímã): só a
+//  apresentação muda. O que a Edição liga volta ao sair para qualquer uma delas.
 //
 //  A Edição é a interface de montagem de vídeo: uma TRILHA PRINCIPAL magnética
 //  embaixo (os trechos encostados, aparar e apagar fecham o buraco) e as outras
@@ -39,16 +42,16 @@ const Layer* deepest_media(const Composition& comp, LayerId* outId) noexcept {
 } // namespace
 
 bool Engine::set_project_ui_mode(u32 mode) noexcept {
-    if (mode > 1) return false;
+    if (mode > kProjectUiModeLast) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!project_) return false;
     EditorSettings& ed = project_->editor_settings();
     const u8 previous = ed.uiMode;
     bool changed = ed.uiMode != mode;
     ed.uiMode = static_cast<u8>(mode);
-    if (mode == 0 && previous == 1)
+    if (mode != 1 && previous == 1)
         if (Composition* opened = current_composition()) opened->apply_edit_track_state(false);
-    if (mode == 0 && previous == 1) {
+    if (mode != 1 && previous == 1) {
         // 0.3.6: voltar à Composição devolve o ímã como estava ANTES da Edição.
         // A Edição liga o ímã da composição e a trilha principal magnética só
         // para ela; deixá-los ligados prendia a Composição às regras da Edição

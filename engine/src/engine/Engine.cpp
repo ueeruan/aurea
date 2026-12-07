@@ -22754,6 +22754,11 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                 if (project_->editor_settings().uiMode == 1 && l->trackId != 0 && (l->magneticTrack || comp->edit_track(l->trackId))) {
                     s->trackId = l->trackId;
                     s->name = l->name;
+                } else if (project_->editor_settings().uiMode == 2) {
+                    // Estúdio (1.1.5): os pedaços dividem a mesma faixa.
+                    if (l->trackId == 0) l->trackId = comp->new_track_id();
+                    s->trackId = l->trackId;
+                    s->name = l->name;
                 }
             }
             return OkStatus;

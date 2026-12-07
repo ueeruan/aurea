@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Ícones das ferramentas da Edição, em traços numa grade 24×24. A mesma tabela está
+// Ícones das ferramentas da Edição e do Estúdio, em traços numa grade 24×24. A mesma tabela está
 // em EditModeView.swift: o desenho é igual nas duas plataformas.
 
 internal enum class EditIcon(val filled: Boolean, strokes: Array<FloatArray>) {
@@ -85,7 +85,36 @@ internal enum class EditIcon(val filled: Boolean, strokes: Array<FloatArray>) {
     Draw(false, arrayOf(floatArrayOf(3f, 16f, 7f, 5f, 10f, 4f, 10f, 9f, 6f, 17f, 8f, 20f, 14f, 14f, 16f, 13f, 17f, 16f, 16f, 19f, 18f, 20f, 22f, 17f))),
     Vector(false, arrayOf(floatArrayOf(5f, 19f, 11f, 6f, 19f, 13f), floatArrayOf(3f, 19f, 5f, 17f, 7f, 19f, 5f, 21f, 3f, 19f), floatArrayOf(9f, 6f, 11f, 4f, 13f, 6f, 11f, 8f, 9f, 6f), floatArrayOf(17f, 13f, 19f, 11f, 21f, 13f, 19f, 15f, 17f, 13f))),
     ShapeEdit(false, arrayOf(floatArrayOf(5f, 4f, 17f, 4f, 19f, 6f, 19f, 11f, 17f, 13f, 5f, 13f, 3f, 11f, 3f, 6f, 5f, 4f), floatArrayOf(3f, 19f, 10f, 19f), floatArrayOf(14f, 19f, 21f, 19f), floatArrayOf(10f, 19f, 12f, 17f, 14f, 19f, 12f, 21f, 10f, 19f))),
-    Cube(false, arrayOf(floatArrayOf(12f, 2f, 21f, 7f, 21f, 17f, 12f, 22f, 3f, 17f, 3f, 7f, 12f, 2f), floatArrayOf(3f, 7f, 12f, 12f, 21f, 7f), floatArrayOf(12f, 12f, 12f, 22f)));
+    Cube(false, arrayOf(floatArrayOf(12f, 2f, 21f, 7f, 21f, 17f, 12f, 22f, 3f, 17f, 3f, 7f, 12f, 2f), floatArrayOf(3f, 7f, 12f, 12f, 21f, 7f), floatArrayOf(12f, 12f, 12f, 22f))),
+
+    // 1.1.5: ícones do Estúdio (os mesmos traços em EditModeView.swift).
+    MoveUp(false, arrayOf(floatArrayOf(12f, 20f, 12f, 5f), floatArrayOf(6f, 11f, 12f, 5f, 18f, 11f))),
+    MoveDown(false, arrayOf(floatArrayOf(12f, 4f, 12f, 19f), floatArrayOf(6f, 13f, 12f, 19f, 18f, 13f))),
+    CutHead(false, arrayOf(floatArrayOf(8f, 3f, 8f, 21f), floatArrayOf(8f, 7f, 19f, 7f, 21f, 9f, 21f, 15f, 19f, 17f, 8f, 17f), floatArrayOf(3f, 7f, 5f, 7f), floatArrayOf(3f, 17f, 5f, 17f))),
+    CutTail(false, arrayOf(floatArrayOf(16f, 3f, 16f, 21f), floatArrayOf(16f, 7f, 5f, 7f, 3f, 9f, 3f, 15f, 5f, 17f, 16f, 17f), floatArrayOf(19f, 7f, 21f, 7f), floatArrayOf(19f, 17f, 21f, 17f))),
+    SplitHere(false, arrayOf(floatArrayOf(12f, 2f, 12f, 22f), floatArrayOf(9f, 7f, 3f, 7f, 3f, 17f, 9f, 17f), floatArrayOf(15f, 7f, 21f, 7f, 21f, 17f, 15f, 17f))),
+    MoveHere(false, arrayOf(floatArrayOf(12f, 3f, 12f, 21f), floatArrayOf(2f, 12f, 9f, 12f), floatArrayOf(6f, 9f, 9f, 12f, 6f, 15f), floatArrayOf(15f, 8f, 21f, 8f, 21f, 16f, 15f, 16f, 15f, 8f))),
+    StretchHere(false, arrayOf(floatArrayOf(20f, 3f, 20f, 21f), floatArrayOf(3f, 8f, 3f, 16f), floatArrayOf(3f, 12f, 16f, 12f), floatArrayOf(13f, 9f, 16f, 12f, 13f, 15f))),
+    GroupLayers(false, arrayOf(floatArrayOf(3f, 6f, 3f, 3f, 6f, 3f), floatArrayOf(18f, 3f, 21f, 3f, 21f, 6f), floatArrayOf(21f, 18f, 21f, 21f, 18f, 21f), floatArrayOf(6f, 21f, 3f, 21f, 3f, 18f), floatArrayOf(7f, 7f, 14f, 7f, 14f, 14f, 7f, 14f, 7f, 7f), floatArrayOf(17f, 10f, 17f, 17f, 10f, 17f))),
+    Ungroup(false, arrayOf(floatArrayOf(3f, 4f, 11f, 4f, 11f, 11f, 3f, 11f, 3f, 4f), floatArrayOf(13f, 13f, 21f, 13f, 21f, 20f, 13f, 20f, 13f, 13f), floatArrayOf(15f, 9f, 19f, 5f), floatArrayOf(15f, 5f, 19f, 5f, 19f, 9f))),
+    EnterGroup(false, arrayOf(floatArrayOf(11f, 4f, 19f, 4f, 21f, 6f, 21f, 18f, 19f, 20f, 11f, 20f), floatArrayOf(3f, 12f, 15f, 12f), floatArrayOf(11f, 8f, 15f, 12f, 11f, 16f))),
+    Grid(false, arrayOf(floatArrayOf(3f, 3f, 21f, 3f, 21f, 21f, 3f, 21f, 3f, 3f), floatArrayOf(9f, 3f, 9f, 21f), floatArrayOf(15f, 3f, 15f, 21f), floatArrayOf(3f, 9f, 21f, 9f), floatArrayOf(3f, 15f, 21f, 15f))),
+    Marker(false, arrayOf(floatArrayOf(5f, 3f, 19f, 3f, 19f, 15f, 12f, 21f, 5f, 15f, 5f, 3f), floatArrayOf(12f, 7f, 12f, 14f), floatArrayOf(8.5f, 10.5f, 15.5f, 10.5f))),
+    Save(false, arrayOf(floatArrayOf(4f, 14f, 4f, 19f, 6f, 21f, 18f, 21f, 20f, 19f, 20f, 14f), floatArrayOf(12f, 3f, 12f, 15f), floatArrayOf(7f, 10f, 12f, 15f, 17f, 10f))),
+    Particles(false, arrayOf(floatArrayOf(12f, 8f, 16f, 12f, 12f, 16f, 8f, 12f, 12f, 8f), floatArrayOf(4f, 5f, 6f, 5f), floatArrayOf(17f, 3f, 19f, 5f), floatArrayOf(20f, 14f, 21f, 16f), floatArrayOf(4f, 17f, 7f, 19f), floatArrayOf(14f, 21f, 16f, 20f), floatArrayOf(10f, 3f, 11f, 3f))),
+    FramePrev(true, arrayOf(floatArrayOf(17f, 5f, 17f, 19f, 7f, 12f, 17f, 5f))),
+    FrameNext(true, arrayOf(floatArrayOf(7f, 5f, 17f, 12f, 7f, 19f, 7f, 5f))),
+    NullObject(false, arrayOf(floatArrayOf(9f, 6f, 15f, 6f, 18f, 9f, 18f, 15f, 15f, 18f, 9f, 18f, 6f, 15f, 6f, 9f, 9f, 6f), floatArrayOf(3f, 3f, 5f, 3f, 5f, 5f, 3f, 5f, 3f, 3f), floatArrayOf(19f, 3f, 21f, 3f, 21f, 5f, 19f, 5f, 19f, 3f), floatArrayOf(3f, 19f, 5f, 19f, 5f, 21f, 3f, 21f, 3f, 19f), floatArrayOf(19f, 19f, 21f, 19f, 21f, 21f, 19f, 21f, 19f, 19f))),
+    CameraView(false, arrayOf(floatArrayOf(3f, 7f, 15f, 7f, 15f, 17f, 3f, 17f, 3f, 7f), floatArrayOf(15f, 11f, 21f, 7f, 21f, 17f, 15f, 13f))),
+    Interpolate(false, arrayOf(floatArrayOf(3f, 6f, 8f, 6f, 8f, 18f, 3f, 18f, 3f, 6f), floatArrayOf(16f, 6f, 21f, 6f, 21f, 18f, 16f, 18f, 16f, 6f), floatArrayOf(12f, 7f, 12f, 9f), floatArrayOf(12f, 11f, 12f, 13f), floatArrayOf(12f, 15f, 12f, 17f))),
+    Blend(false, arrayOf(floatArrayOf(3f, 8f, 8f, 4f, 14f, 6f, 16f, 12f, 13f, 17f, 7f, 18f, 3f, 14f, 3f, 8f), floatArrayOf(9f, 10f, 13f, 6f, 19f, 7f, 21f, 13f, 18f, 19f, 12f, 20f, 8f, 16f, 9f, 10f))),
+    Fade(false, arrayOf(floatArrayOf(3f, 18f, 10f, 6f, 14f, 6f, 21f, 18f), floatArrayOf(3f, 21f, 21f, 21f))),
+    Link(false, arrayOf(floatArrayOf(9f, 15f, 15f, 9f), floatArrayOf(11f, 6f, 14f, 3f, 18f, 3f, 21f, 6f, 21f, 10f, 18f, 13f), floatArrayOf(13f, 18f, 10f, 21f, 6f, 21f, 3f, 18f, 3f, 14f, 6f, 11f))),
+    MotionBlur(false, arrayOf(floatArrayOf(14f, 6f, 18f, 7f, 20f, 11f, 18f, 15f, 14f, 17f, 10f, 15f, 9f, 11f, 10f, 7f, 14f, 6f), floatArrayOf(2f, 8f, 6f, 8f), floatArrayOf(1f, 12f, 6f, 12f), floatArrayOf(2f, 16f, 6f, 16f))),
+    Handle(false, arrayOf(floatArrayOf(5f, 8f, 19f, 8f), floatArrayOf(5f, 12f, 19f, 12f), floatArrayOf(5f, 16f, 19f, 16f))),
+    Curve(false, arrayOf(floatArrayOf(3f, 20f, 10f, 18f, 14f, 6f, 21f, 4f))),
+    Reset(false, arrayOf(floatArrayOf(5f, 5f, 5f, 10f, 10f, 10f), floatArrayOf(5f, 10f, 8f, 6f, 12f, 5f, 17f, 7f, 19f, 12f, 17f, 17f, 12f, 19f, 7f, 17f))),
+    Media(false, arrayOf(floatArrayOf(3f, 5f, 21f, 5f, 21f, 19f, 3f, 19f, 3f, 5f), floatArrayOf(3f, 16f, 9f, 10f, 14f, 15f, 17f, 12f, 21f, 16f), floatArrayOf(15f, 8f, 17f, 8f, 17f, 10f, 15f, 10f, 15f, 8f)));
 
     val paths by lazy {
         strokes.map { points ->

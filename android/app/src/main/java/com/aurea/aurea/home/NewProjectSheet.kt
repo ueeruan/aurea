@@ -670,17 +670,27 @@ internal fun SheetTextField(
 }
 
 /**
- * A INTERFACE do projeto (0.2.5) em dois cartões (Composição, com o selo
- * "Padrão", e Edição). Fica para os Ajustes do projeto no editor (escuro); a
+ * A INTERFACE do projeto (0.2.5) em cartões (Composição, com o selo
+ * "Padrão", Edição e, 1.1.5, Estúdio). Fica para os Ajustes do projeto no editor (escuro); a
  * folha "Novo projeto" usa o alternador da referência ([UiModeToggle]).
  */
 @Composable
 internal fun UiModeChoice(selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf(
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        UiModeCards(selected, onSelect, listOf(
             Triple(com.aurea.aurea.state.UI_MODE_COMPOSITION, R.string.ui_mode_composition, R.string.ui_mode_composition_hint),
             Triple(com.aurea.aurea.state.UI_MODE_EDIT, R.string.ui_mode_edit, R.string.ui_mode_edit_hint),
-        ).forEach { (mode, title, hint) ->
+        ))
+        UiModeCards(selected, onSelect, listOf(
+            Triple(com.aurea.aurea.state.UI_MODE_STUDIO, R.string.ui_mode_studio, R.string.ui_mode_studio_hint),
+        ))
+    }
+}
+
+@Composable
+private fun UiModeCards(selected: Int, onSelect: (Int) -> Unit, modes: List<Triple<Int, Int, Int>>) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        modes.forEach { (mode, title, hint) ->
             val active = mode == selected
             val name = stringResource(title)
             val detail = stringResource(hint)
@@ -695,7 +705,11 @@ internal fun UiModeChoice(selected: Int, onSelect: (Int) -> Unit) {
                         this.selected = active
                         contentDescription = "$name. $detail"
                     }
-                    .testTag(if (mode == com.aurea.aurea.state.UI_MODE_EDIT) "newProject.uiMode.edit" else "newProject.uiMode.composition")
+                    .testTag(when (mode) {
+                        com.aurea.aurea.state.UI_MODE_EDIT -> "newProject.uiMode.edit"
+                        com.aurea.aurea.state.UI_MODE_STUDIO -> "newProject.uiMode.studio"
+                        else -> "newProject.uiMode.composition"
+                    })
                     .pressHighlight { onSelect(mode) }
                     .padding(horizontal = 12.dp, vertical = 12.dp),
             ) {

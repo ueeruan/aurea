@@ -107,6 +107,9 @@ struct PluginRef {
     u32 typeId = 0;
 };
 
+/// A última interface que este motor conhece (ver `EditorSettings::uiMode`).
+inline constexpr u8 kProjectUiModeLast = 2;
+
 struct EditorSettings {
     PreviewScale previewScale = PreviewScale::Auto;
     f32  timelineZoom = 1.0f;
@@ -121,8 +124,9 @@ struct EditorSettings {
     std::vector<u64> selectedLayers;   ///< handles empacotados
     /// INTERFACE do projeto (0.2.5): 0 = Composição (camadas empilhadas, a
     /// principal e o padrão), 1 = Edição (trilha principal magnética, à moda
-    /// dos editores de vídeo). Gravada no fim da seção do projeto: arquivo
-    /// antigo, sem o byte, abre em Composição.
+    /// dos editores de vídeo), 2 = Estúdio (1.1.5: as camadas da Composição em
+    /// faixas, com as ferramentas embaixo). Gravada no fim da seção do projeto:
+    /// arquivo antigo, sem o byte, abre em Composição; app antigo lê o 2 como 0.
     u8   uiMode = 0;
     /// 0.3.6: como estava o ímã da composição ANTES de a interface ir para a
     /// Edição ([EditMagnetBefore]); voltar à Composição devolve esse estado (a

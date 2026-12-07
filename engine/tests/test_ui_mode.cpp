@@ -54,9 +54,31 @@ std::string temp_path(const char* name) {
 AUREA_TEST(UiMode, NewProjectOpensInCompositionAndRejectsUnknownModes) {
     UiRig r;
     AUREA_CHECK_EQ(r.e.project_ui_mode(), 0u);
-    AUREA_CHECK(!r.e.set_project_ui_mode(2));
+    AUREA_CHECK(!r.e.set_project_ui_mode(3));
     AUREA_CHECK_EQ(r.e.project_ui_mode(), 0u);
     AUREA_CHECK(!r.e.edit_mode());
+}
+
+AUREA_TEST(UiMode, StudioKeepsTheFreeLayersAndLeavingEditRestoresTheMagnet) {
+    UiRig r;
+    const u64 video = r.add(LayerKind::Video, "V", 12, 60);
+    AUREA_CHECK(r.e.set_project_ui_mode(2));
+    AUREA_CHECK_EQ(r.e.project_ui_mode(), 2u);
+    AUREA_CHECK(!r.e.edit_mode());
+    AUREA_CHECK(!r.L(video)->magneticTrack);
+    AUREA_CHECK_EQ(r.L(video)->start.value, 12);
+    AUREA_CHECK(r.e.set_project_ui_mode(1));
+    AUREA_CHECK(r.e.edit_mode());
+    AUREA_CHECK(r.e.set_project_ui_mode(2));
+    AUREA_CHECK_EQ(r.e.project_ui_mode(), 2u);
+    AUREA_CHECK(!r.e.edit_mode());
+    AUREA_CHECK(!r.L(video)->magneticTrack);
+    const std::string path = temp_path("aurea_ui_studio.aurea");
+    AUREA_CHECK(r.e.save_project(path.c_str()).ok());
+    UiRig other;
+    AUREA_CHECK(other.e.load_project(path.c_str()).ok());
+    AUREA_CHECK_EQ(other.e.project_ui_mode(), 2u);
+    std::remove(path.c_str());
 }
 
 AUREA_TEST(UiMode, EditTurnsTheMagnetOnAndAdoptsTheDeepestMediaLine) {
@@ -475,6 +497,25 @@ AUREA_TEST(UiMode, SplitKeepsBothPiecesOnTheMainTrackOnlyInEditing) {
     u32 after = 0;
     r.comp()->layers().for_each([&](LayerId, const Layer& l) { if (l.trackId == r.L(*a)->trackId) ++after; });
     AUREA_CHECK_EQ(after, 2u);
+}
+
+// Estúdio: uma faixa guarda várias camadas, então os pedaços ficam na mesma
+// (inclusive a camada de linha 0, de projeto antigo).
+AUREA_TEST(UiMode, StudioSplitKeepsBothPiecesOnTheSameRow) {
+    UiRig r;
+    const u64 layer = r.add(LayerKind::Text, "T", 0, 60);
+    r.L(layer)->trackId = 0;
+    AUREA_CHECK(r.e.set_project_ui_mode(2));
+    Command split;
+    split.type = CommandType::LayerSplit;
+    split.layer_ref.layer = LayerId::unpack(layer);
+    split.layer_split.at = FrameIndex{25};
+    AUREA_CHECK(r.e.apply_command(split).ok());
+    u32 pieces = 0;
+    r.comp()->layers().for_each([&](LayerId, const Layer& l) {
+        if (l.trackId != 0 && l.trackId == r.L(layer)->trackId && l.name == r.L(layer)->name) ++pieces;
+    });
+    AUREA_CHECK_EQ(pieces, 2u);
 }
 
 // Interface de Edição: áudio importado vai para uma LINHA DE ÁUDIO no cabeçote,

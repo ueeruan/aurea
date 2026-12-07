@@ -698,12 +698,14 @@ Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request,
     CompositionId compositionId;
     u64 session = 0;
     u32 revision = 0;
+    bool audioLayer = false;   // 1.1.5: camada de áudio troca só o som (mesmo caminho nas duas plataformas)
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
         InlineEditScope inlineScope(*this, layerId);
         const Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* layer = comp ? comp->layer(id) : nullptr;
-        if (!layer || (layer->kind != LayerKind::Video && layer->kind != LayerKind::Image))
+        audioLayer = layer && layer->kind == LayerKind::Audio && !verifyUpgrade;
+        if (!layer || (!audioLayer && layer->kind != LayerKind::Video && layer->kind != LayerKind::Image))
             return Status{Errc::NotFound, "camada de video ou imagem nao encontrada"};
         if (layer->locked) return Status{Errc::InvalidState};
         if (verifyUpgrade) {
@@ -724,7 +726,47 @@ Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request,
         revision = modelRevision_.load(std::memory_order_relaxed);
     }
     MediaProbe probe;
-    if (!factory->probe(request.sourcePath.c_str(), probe) || !probe.hasVideo) {
+    const bool readable = factory->probe(request.sourcePath.c_str(), probe);
+    if (audioLayer) {
+        if (!readable || !probe.hasAudio || probe.audioSampleRate == 0 || probe.audioDurationUs <= 0)
+            return Status{Errc::UnsupportedFormat, "arquivo sem trilha de audio decodificavel"};
+        std::lock_guard<std::mutex> lock(modelMutex_);
+        InlineEditScope inlineScope(*this, layerId, true);
+        Composition* comp = project_ ? current_composition() : nullptr;
+        Layer* l = comp ? comp->layer(id) : nullptr;
+        if (!l || l->locked || l->kind != LayerKind::Audio || l->source != originalId || comp->id() != compositionId ||
+            projectSession_ != session) return Status{Errc::Cancelled};
+        const f64 fps = comp->fps() > 0.0 ? comp->fps() : 30.0;
+        const i64 sourceFrames = std::max<i64>(1, static_cast<i64>(std::ceil(static_cast<f64>(probe.audioDurationUs) * fps / 1e6 - 1e-6)));
+        Asset asset;
+        asset.kind = AssetKind::Audio;
+        asset.name = request.displayName.empty() ? std::string("Audio") : request.displayName;
+        asset.sourcePath = request.sourcePath;
+        asset.originalFilename = request.displayName;
+        asset.audio.sampleRate = probe.audioSampleRate;
+        asset.audio.channels = probe.audioChannels;
+        asset.audio.sampleCount = FrameIndex{probe.audioDurationUs * static_cast<i64>(probe.audioSampleRate) / 1'000'000};
+        asset.timebaseFps = fps;
+        asset.duration = FrameIndex{sourceFrames};
+        // O nome que veio do arquivo antigo acompanha o novo; nome dado pela pessoa fica.
+        const Asset* previous = project_->asset(originalId);
+        const bool fileName = previous && previous->name == l->name && !request.displayName.empty();
+        ReplacementAsset replacement{*project_, images_};
+        replacement.id = project_->add_asset(std::move(asset));
+        if (!replacement.id.valid()) return Status{Errc::OutOfMemory};
+        history_.before_mutation(*comp, project_->timeline().current(), "substituir midia");
+        l->source = replacement.id;
+        if (fileName) l->name = request.displayName;
+        clamp_to_source(*l, sourceFrames);
+        l->cacheKey = 0;
+        replacement.committed = true;
+        bump_model_revision_locked();
+        configure_playback_locked(comp);
+        project_->mark_dirty();
+        request_render();
+        return id.pack();
+    }
+    if (!readable || !probe.hasVideo) {
         return Status{Errc::UnsupportedFormat, "arquivo sem trilha de video decodificavel"};
     }
     const VideoStreamInfo& v = probe.video;

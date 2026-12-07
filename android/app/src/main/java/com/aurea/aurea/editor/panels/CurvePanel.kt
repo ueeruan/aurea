@@ -609,10 +609,13 @@ internal object CurveSettings {
 }
 
 @Composable
-internal fun CurvePanel(env: PanelEnv) { ReferenceCurvePanel(env) }
+internal fun CurvePanel(env: PanelEnv, studio: StudioCurveFrame? = null) { ReferenceCurvePanel(env, studio = studio) }
+
+/** 1.1.5 Estúdio: o gráfico por cima da prévia ([preview]), [gap] livre (reprodução e faixa) e as curvas embaixo. */
+class StudioCurveFrame(val preview: androidx.compose.ui.unit.Dp, val gap: androidx.compose.ui.unit.Dp)
 
 @Composable
-private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collapse: () -> Unit = {}) {
+private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collapse: () -> Unit = {}, studio: StudioCurveFrame? = null) {
     var fullscreen by remember { mutableStateOf(false) }
     if (fullscreen) androidx.compose.ui.window.Dialog(onDismissRequest = { fullscreen = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
@@ -675,7 +678,7 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
                 back()
             }
         }
-        Column(Modifier.fillMaxSize().background(AureaColors.PanelFrameBackground), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().padding(top = studio?.let { it.preview + it.gap } ?: 0.dp).background(AureaColors.PanelFrameBackground), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 if (store.selectedKeyframe == null) stringResource(R.string.panel_toque_num_keyframe_timeline_npara_editar) else stringResource(R.string.panel_crie_pelo_menos_2_keyframes_npara),
                 textAlign = TextAlign.Center,
@@ -831,6 +834,92 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         })
     }
 
+    val segmentBar: @Composable (Modifier) -> Unit = { barModifier ->
+        val editingRepeat = graphMode == 0 && freePoints == null && ease.interp == Interp.REPEAT
+        // 1.1.5: as outras curvas com parâmetros abrem o painel de parâmetros.
+        val editingParams = graphMode == 0 && freePoints == null && !editingRepeat && ease.isParametric
+        CurveSegmentBar(
+            modifier = barModifier,
+            before = before,
+            after = after,
+            label = if (graphMode == 0) {
+                when {
+                    editingRepeat -> stringResource(R.string.curve_repeat_easing_button, ease.repeatCount)
+                    freePoints != null -> freeHint
+                    editingParams -> stringResource(R.string.curve_params_button, stringResource(nameOf(ease)))
+                    !ease.hasHandles -> stringResource(nameOf(ease)).uppercase()
+                    else -> cubicBezierLabel(ease)
+                }
+            } else stringResource(if (graphMode == 1) R.string.particular_curve_value else R.string.panel_velocidade).uppercase(),
+            powered = graphMode == 0 && ease.hasHandles,
+            onPower = { setCurve("força da curva", nextPower(ease)) },
+            onEdit = when {
+                editingRepeat -> ({ repeatPrompt = true })
+                editingParams -> ({ paramsPrompt = true })
+                else -> null
+            },
+            editTag = if (editingRepeat) "curve.repeat.easing" else "curve.params",
+            editDescription = if (editingParams) stringResource(R.string.curve_params_title) else null,
+            onJump = { jump(it) },
+        )
+    }
+    val graph: @Composable () -> Unit = {
+        if (graphMode != 0) {
+            TrackGraph(store, layer, track, graphMode == 2)
+        } else if (freePoints != null && !freeDragHold) {
+            FreeCurveGraph(
+                points = freePoints,
+                samples = samples,
+                description = freeHint,
+                progress = progress,
+                onBegin = { store.beginGesture("curva livre") },
+                onChange = { applyFreeEase(store, layer, start, it) },
+                onEnd = { store.endGesture() },
+                onSet = { setFree("curva livre", it) },
+            )
+        } else {
+            CurveGraph(
+                ease = ease,
+                samples = samples,
+                progress = progress,
+                overshoot = CurveSettings.overshoot,
+                onBegin = { store.beginGesture("curva") },
+                onChange = { applyEase(store, layer, start, it) },
+                onEnd = { store.endGesture() },
+                description = stringResource(R.string.curve_drag_free_hint),
+                onFreeBegin = { freeDragHold = true; store.beginGesture("curva livre") },
+                onFreeChange = { applyFreeEase(store, layer, start, it) },
+                onFreeEnd = { store.endGesture(); freeDragHold = false },
+            )
+        }
+    }
+    val invert = {
+        val inv = ease.inverted()
+        if (inv == null) store.showToast(symmetricMsg) else setCurve("inverter curva", inv)
+    }
+    val pickSlot: (CurveCategory, Ease) -> Unit = { c, picked ->
+        // Na Livre a vaga é o ponto de partida: a curva dela vira pontos editáveis.
+        if (c == CurveCategory.Free) setFree("curva livre", freeEaseFromEase(picked))
+        else if (!picked.same(ease) || picked.interp != ease.interp) setCurve("preset de curva", picked)
+    }
+    val pickCategory: (CurveCategory) -> Unit = { c ->
+        // Livre: a curva ATUAL (qualquer preset, o elástico inclusive) vira pontos.
+        if (c == CurveCategory.Free) { if (ease.interp != Interp.FREE) setFree("curva livre", freeEaseFromEase(ease)) }
+        else curveCategoryEase(c, ease)?.let { setCurve("tipo de curva", it) }
+    }
+
+    if (studio != null) {
+        // 1.1.5 Estúdio: o gráfico sobre a prévia; a reprodução e a faixa seguem à vista no meio.
+        Column(Modifier.fillMaxSize().testTag("curve.panel")) {
+            KeepLtr { Box(Modifier.fillMaxWidth().height(studio.preview).background(Color.Black.copy(alpha = .55f))) { graph() } }
+            Spacer(Modifier.height(studio.gap))
+            Column(Modifier.fillMaxWidth().weight(1f).background(AureaColors.PanelFrameBackground)) {
+                StudioCurveTools(keyHere, toggleKey, ease.supportsInversion, invert, menuEntries)
+                KeepLtr { segmentBar(Modifier) }
+                if (graphMode == 0) StudioCurveList(category, ease, onlyBezier, saved, pickCategory, pickSlot)
+            }
+        }
+    } else
     Row(Modifier.fillMaxSize().background(AureaColors.PanelFrameBackground).testTag("curve.panel")) {
         CurveLeftColumn(
             onBack = back,
@@ -838,75 +927,16 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
             onKey = toggleKey,
             invertible = ease.supportsInversion,
             inverted = ease.supportsInversion && isInvertedEase(ease),
-            onInvert = {
-                val inv = ease.inverted()
-                if (inv == null) store.showToast(symmetricMsg) else setCurve("inverter curva", inv)
-            },
+            onInvert = invert,
             menuEntries = menuEntries,
         )
         CurveDivider()
         Column(Modifier.weight(1f).fillMaxHeight().background(AureaColors.CurveGraphBackground)) {
             // O gráfico é tempo × valor: não espelha em árabe (ver `KeepLtr`).
             KeepLtr {
-                val segmentBar: @Composable (Modifier) -> Unit = { barModifier ->
-                    val editingRepeat = graphMode == 0 && freePoints == null && ease.interp == Interp.REPEAT
-                    // 1.1.5: as outras curvas com parâmetros abrem o painel de parâmetros.
-                    val editingParams = graphMode == 0 && freePoints == null && !editingRepeat && ease.isParametric
-                    CurveSegmentBar(
-                        modifier = barModifier,
-                        before = before,
-                        after = after,
-                        label = if (graphMode == 0) {
-                            when {
-                                editingRepeat -> stringResource(R.string.curve_repeat_easing_button, ease.repeatCount)
-                                freePoints != null -> freeHint
-                                editingParams -> stringResource(R.string.curve_params_button, stringResource(nameOf(ease)))
-                                !ease.hasHandles -> stringResource(nameOf(ease)).uppercase()
-                                else -> cubicBezierLabel(ease)
-                            }
-                        } else stringResource(if (graphMode == 1) R.string.particular_curve_value else R.string.panel_velocidade).uppercase(),
-                        powered = graphMode == 0 && ease.hasHandles,
-                        onPower = { setCurve("força da curva", nextPower(ease)) },
-                        onEdit = when {
-                            editingRepeat -> ({ repeatPrompt = true })
-                            editingParams -> ({ paramsPrompt = true })
-                            else -> null
-                        },
-                        editTag = if (editingRepeat) "curve.repeat.easing" else "curve.params",
-                        editDescription = if (editingParams) stringResource(R.string.curve_params_title) else null,
-                        onJump = { jump(it) },
-                    )
-                }
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (graphMode != 0) {
-                            TrackGraph(store, layer, track, graphMode == 2)
-                        } else if (freePoints != null && !freeDragHold) {
-                            FreeCurveGraph(
-                                points = freePoints,
-                                samples = samples,
-                                description = freeHint,
-                                progress = progress,
-                                onBegin = { store.beginGesture("curva livre") },
-                                onChange = { applyFreeEase(store, layer, start, it) },
-                                onEnd = { store.endGesture() },
-                                onSet = { setFree("curva livre", it) },
-                            )
-                        } else {
-                            CurveGraph(
-                                ease = ease,
-                                samples = samples,
-                                progress = progress,
-                                overshoot = CurveSettings.overshoot,
-                                onBegin = { store.beginGesture("curva") },
-                                onChange = { applyEase(store, layer, start, it) },
-                                onEnd = { store.endGesture() },
-                                description = stringResource(R.string.curve_drag_free_hint),
-                                onFreeBegin = { freeDragHold = true; store.beginGesture("curva livre") },
-                                onFreeChange = { applyFreeEase(store, layer, start, it) },
-                                onFreeEnd = { store.endGesture(); freeDragHold = false },
-                            )
-                        }
+                        graph()
                     }
                     // Bugs 0.3.4 (bug 10): no gráfico de Valor/Velocidade a faixa ◀ ▶ ficava
                     // POR CIMA dos últimos ~30 dp do gráfico (e da legenda): os pontos de
@@ -920,16 +950,8 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         }
         if (graphMode == 0) {
             CurveDivider()
-            CurvePresetColumn(category, ease, enabled = !onlyBezier || category == CurveCategory.Curves) { slot ->
-                // Na Livre a vaga é o ponto de partida: a curva dela vira pontos editáveis.
-                if (category == CurveCategory.Free) setFree("curva livre", freeEaseFromEase(slot.ease))
-                else if (!slot.ease.same(ease) || slot.ease.interp != ease.interp) setCurve("preset de curva", slot.ease)
-            }
-            CurveGroupColumn(category, onlyBezier) { c ->
-                // Livre: a curva ATUAL (qualquer preset, o elástico inclusive) vira pontos.
-                if (c == CurveCategory.Free) { if (ease.interp != Interp.FREE) setFree("curva livre", freeEaseFromEase(ease)) }
-                else curveCategoryEase(c, ease)?.let { setCurve("tipo de curva", it) }
-            }
+            CurvePresetColumn(category, ease, enabled = !onlyBezier || category == CurveCategory.Curves) { pickSlot(category, it.ease) }
+            CurveGroupColumn(category, onlyBezier, pickCategory)
         }
     }
 
@@ -1154,6 +1176,87 @@ private fun CurvePresetColumn(category: CurveCategory, ease: Ease, enabled: Bool
     }
 }
 
+private fun curveCategoryName(c: CurveCategory): Int = when (c) {
+    CurveCategory.Curves -> R.string.om_curve_cat_curves
+    CurveCategory.Bounces -> R.string.om_curve_cat_bounces
+    CurveCategory.Loops -> R.string.om_curve_cat_loops
+    CurveCategory.Steps -> R.string.om_curve_cat_steps
+    CurveCategory.Free -> R.string.curve_free_category
+}
+
+/** Estúdio: ◆ · copiar · colar · inverter · ⋯ (o menu inteiro do editor), numa faixa de 44. */
+@Composable
+private fun StudioCurveTools(keyHere: Boolean, onKey: () -> Unit, invertible: Boolean, onInvert: () -> Unit, entries: List<MenuEntry>) {
+    var menu by remember { mutableStateOf(false) }
+    fun entry(tag: String) = entries.filterIsInstance<MenuEntry.Item>().first { it.tag == tag }
+    Row(Modifier.fillMaxWidth().height(PanelMetrics.Touch), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        StudioCurveButton("curve.keyframe", stringResource(if (keyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui), true, onKey) {
+            com.aurea.aurea.ui.ds.KeyframeDiamondIcon(
+                if (keyHere) com.aurea.aurea.ui.ds.KeyframeLook.KeyHere else com.aurea.aurea.ui.ds.KeyframeLook.Animated, enabled = true)
+        }
+        listOf(entry("curve.copy"), entry("curve.paste")).forEach { e ->
+            StudioCurveButton(e.tag.orEmpty(), e.label, e.enabled, e.onClick) {
+                CupertinoIcon(e.glyph ?: CupertinoGlyph.DocOnDoc, 20.dp, AureaColors.RailIconInk)
+            }
+        }
+        StudioCurveButton("curve.reverse", stringResource(R.string.om_curve_reverse), invertible, onInvert) {
+            CupertinoIcon(CupertinoGlyph.ArrowRightArrowLeft, 20.dp, AureaColors.RailIconInk)
+        }
+        Box {
+            StudioCurveButton("curve.menu", stringResource(R.string.editor_mais), true, { menu = true }) {
+                CupertinoIcon(CupertinoGlyph.Ellipsis, 20.dp, AureaColors.RailIconInk)
+            }
+            AnchoredMenu(expanded = menu, onDismiss = { menu = false }, entries = entries, tag = "curve.menu.list")
+        }
+    }
+}
+
+@Composable
+private fun StudioCurveButton(tag: String, label: String, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(Modifier.size(48.dp, PanelMetrics.Touch).testTag(tag).semantics { contentDescription = label }
+        .tocavel(enabled = enabled, shrink = .92f, onClick = onClick).alpha(if (enabled) 1f else .25f), contentAlignment = Alignment.Center) { content() }
+}
+
+/** Estúdio: as categorias em fichas e, embaixo, a lista de curvas com desenho e nome (as salvas entram em Curvas). */
+@Composable
+private fun StudioCurveList(
+    category: CurveCategory,
+    ease: Ease,
+    onlyBezier: Boolean,
+    saved: List<Pair<com.aurea.aurea.presets.PresetEntry, Ease>>,
+    onCategory: (CurveCategory) -> Unit,
+    onPick: (CurveCategory, Ease) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().height(40.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        CurveCategory.entries.forEach { c ->
+            val active = c == category
+            val off = onlyBezier && c != CurveCategory.Curves
+            Box(Modifier.height(40.dp).testTag("curve.category.${c.tag}").semantics { selected = active; if (off) disabled() }
+                .tocavel(enabled = !off, shrink = .96f) { onCategory(c) }.alpha(if (off) .25f else 1f).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(curveCategoryName(c)), maxLines = 1, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp,
+                    fontWeight = FontWeight.W600, color = if (active) AureaColors.Accent else AureaColors.Muted)))
+            }
+        }
+    }
+    val options = curveSlots(category).filterNotNull().map { stringResource(it.name) to it.ease } +
+        (if (category == CurveCategory.Curves) StandardCurves.map { (name, e) -> stringResource(name) to e } + saved.map { (entry, e) -> entry.name to e } else emptyList())
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEachIndexed { i, (name, e) ->
+            val active = curveSlotActive(ease, e)
+            val enabled = !onlyBezier || category == CurveCategory.Curves
+            val points = remember(e) { engineEaseSamples(e, 49) ?: FloatArray(49) { e.transform(it / 48f) } }
+            Column(Modifier.width(72.dp).testTag("curve.slot.$i").semantics(mergeDescendants = true) { selected = active }
+                .tocavel(enabled = enabled, shrink = .96f) { onPick(category, e) }.curvePick(active).padding(vertical = 6.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                CurveThumb(e, points, if (active) CurveGreen else AureaColors.RailIconInk)
+                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, color = AureaColors.Text)))
+            }
+        }
+    }
+}
+
 /** A coluna de grupos (48): sem fundo; o ativo com a mesma pílula das vagas (1.0.8 visual minimalista). */
 @Composable
 private fun CurveGroupColumn(category: CurveCategory, onlyBezier: Boolean, onPick: (CurveCategory) -> Unit) {
@@ -1161,13 +1264,7 @@ private fun CurveGroupColumn(category: CurveCategory, onlyBezier: Boolean, onPic
         CurveCategory.entries.forEach { c ->
             val active = c == category
             val off = onlyBezier && c != CurveCategory.Curves
-            val name = stringResource(when (c) {
-                CurveCategory.Curves -> R.string.om_curve_cat_curves
-                CurveCategory.Bounces -> R.string.om_curve_cat_bounces
-                CurveCategory.Loops -> R.string.om_curve_cat_loops
-                CurveCategory.Steps -> R.string.om_curve_cat_steps
-                CurveCategory.Free -> R.string.curve_free_category
-            })
+            val name = stringResource(curveCategoryName(c))
             // A Livre mostra o suave com os pontos (o ícone de "curva editável").
             val first = (if (c == CurveCategory.Free) curveSlots(c).getOrNull(1)?.ease else curveSlots(c).first()?.ease)
                 ?: Ease(Interp.LINEAR, 0f, 0f, 1f, 1f)

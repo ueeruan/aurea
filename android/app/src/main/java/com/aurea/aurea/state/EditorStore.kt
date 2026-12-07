@@ -4587,17 +4587,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         private set
     private val textFloats = FloatArray(13)
 
-    private fun readCatalog(): List<EffectCatalogEntry> {
-        var capacity = 64
-        val blob = directBuffer(64 * 1024)
-        while (true) {
-            val rows = directBuffer(capacity * EffectCatalogEntry.ROW_BYTES)
-            val n = engine.queryEffectCatalog(rows, capacity, blob)
-            if (n < capacity || capacity >= 1024)
-                return List(max(0, n)) { EffectCatalogEntry.read(rows, it, blob) }
-            capacity *= 2
-        }
-    }
+    // 1.1.5: tamanho dado pelo motor (o teto de 1024 linhas/64 KiB cortava os plugins).
+    private fun readCatalog(): List<EffectCatalogEntry> =
+        EffectCatalogEntry.readAll(engine::effectCatalogSize, engine::queryEffectCatalog)
 
     // Buffers próprios da ficha do catálogo: `effectSpecs` é chamado do
     // navegador, que pode estar compondo enquanto o laço de frame usa o

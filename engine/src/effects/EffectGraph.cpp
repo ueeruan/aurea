@@ -874,7 +874,9 @@ u64 EffectGraph::bypassed_total() noexcept { return g_bypassed.load(std::memory_
 // =============================================================================
 // Registro
 // =============================================================================
-EffectRegistry::EffectRegistry() : slots_(std::make_unique<std::unique_ptr<Entry>[]>(kCapacity)) {}
+EffectRegistry::EffectRegistry() : slots_(std::make_unique<std::atomic<Entry*>[]>(kCapacity)) {
+    for (u32 i = 0; i < kCapacity; ++i) slots_[i].store(nullptr, std::memory_order_relaxed);
+}
 
 EffectRegistry::~EffectRegistry() = default;
 
@@ -887,7 +889,15 @@ Status EffectRegistry::add(std::unique_ptr<Effect> effect) {
         return Errc::AlreadyExists;
     }
     const u32 n = count_.load(std::memory_order_relaxed);
-    if (n >= kCapacity) {
+    // 1.1.5: a posição aposentada da MESMA chave (plugin reinstalado ou pasta
+    // recarregada) volta a valer. Antes cada recarga gastava posições novas e o
+    // registro enchia: os plugins saíam do catálogo depois de um tempo.
+    u32 reuse = n;
+    for (u32 i = 0; i < n; ++i) {
+        const Entry* e = slots_[i].load(std::memory_order_relaxed);
+        if (e->id == id && e->retired.load(std::memory_order_relaxed)) { reuse = i; break; }
+    }
+    if (reuse == n && n >= kCapacity) {
         AUREA_LOG_ERROR("registro de efeitos cheio: %s", effect->info().key);
         return Errc::BudgetExceeded;
     }
@@ -895,9 +905,11 @@ Status EffectRegistry::add(std::unique_ptr<Effect> effect) {
     entry->id = id;
     effect->declare_parameters(entry->params);
     entry->effect = std::move(effect);
-    slots_[n] = std::move(entry);
-    // Publica: quem ler `count` com acquire vê a entrada inteira.
-    count_.store(n + 1, std::memory_order_release);
+    Entry* raw = entry.get();
+    owned_.push_back(std::move(entry));   // a entrada antiga da posição continua viva aqui
+    // Publica: quem ler a posição (ou `count`) com acquire vê a entrada inteira.
+    slots_[reuse].store(raw, std::memory_order_release);
+    if (reuse == n) count_.store(n + 1, std::memory_order_release);
     return OkStatus;
 }
 
@@ -909,10 +921,23 @@ bool EffectRegistry::retire(EffectTypeId id) noexcept {
     return true;
 }
 
+bool EffectRegistry::has_room_for(EffectTypeId id) const noexcept {
+    std::lock_guard<std::mutex> lock(writeMutex_);
+    const u32 n = count_.load(std::memory_order_relaxed);
+    bool retiredSlot = false;
+    for (u32 i = 0; i < n; ++i) {
+        const Entry* e = slots_[i].load(std::memory_order_relaxed);
+        if (e->id != id) continue;
+        if (!e->retired.load(std::memory_order_relaxed)) return false;
+        retiredSlot = true;
+    }
+    return retiredSlot || n < kCapacity;
+}
+
 const EffectRegistry::Entry* EffectRegistry::live(EffectTypeId id) const noexcept {
     const u32 n = count_.load(std::memory_order_acquire);
     for (u32 i = 0; i < n; ++i) {
-        const Entry* e = slots_[i].get();
+        const Entry* e = slot(i);
         if (e->id == id && !e->retired.load(std::memory_order_acquire)) return e;
     }
     return nullptr;
@@ -938,7 +963,7 @@ void EffectRegistry::collect_pipelines(std::vector<PipelineKey>& out, SurfaceFor
     const u32 n = count();
     for (u32 i = 0; i < n; ++i) {
         if (retired_at(i)) continue;
-        slots_[i]->effect->pipelines(out, work);
+        slot(i)->effect->pipelines(out, work);
     }
 }
 

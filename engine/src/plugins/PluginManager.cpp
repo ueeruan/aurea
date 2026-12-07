@@ -634,6 +634,12 @@ Result<std::string> PluginManager::install(const std::string& path, const Instal
     if (existing != plugins_.end() && existing->info.ok && compare_versions(m.version, existing->info.version) < 0)
         return reject(Errc::AlreadyExists, "ja esta instalada a versao " + existing->info.version + " de \"" + m.id
                                            + "\", mais nova que " + m.version);
+    // 1.1.5: sem lugar no catálogo a recusa vem ANTES de mexer na pasta. Antes o
+    // pacote entrava na pasta, o registro recusava e o plugin ficava "instalado"
+    // (a folha dizia "já instalado") sem aparecer no catálogo nem na busca.
+    const bool replacesRegistered = existing != plugins_.end() && existing->registered;
+    if (m.kind != Kind::Panel && !replacesRegistered && !registry_.has_room_for(effect_type_id(effect_key(m.id))))
+        return reject(Errc::BudgetExceeded, "o catalogo de efeitos esta cheio: remova plugins que nao usa");
 
     // O backend ativo compila cada passe (tradução para ESSL/MSL + driver).
     if (hooks.compileOnBackend) {

@@ -766,6 +766,184 @@ AUREA_TEST(Plugins, InstallRejectsInvalidPackagesWithMessages) {
     fs::remove_all(work, ec);
 }
 
+// =============================================================================
+// 1.1.5 (relatos dos testadores): "instalado mas não aparece" e "Efeito
+// indisponível depois de um tempo".
+// =============================================================================
+namespace {
+
+/// Plugin de pilha (sem GPU nem glslang): instala rápido, centenas de vezes.
+std::string stack_plugin_manifest(const std::string& id, const std::string& name, const std::string& version = "1.0.0") {
+    return "{\"aureaPlugin\":1,\"id\":\"" + id + "\",\"version\":\"" + version + "\",\"name\":\"" + name + "\","
+           "\"kind\":\"stack\",\"params\":[{\"id\":\"a\",\"type\":\"float\",\"default\":1}],"
+           "\"stack\":[{\"effect\":\"aurea.blur.gaussian\",\"set\":{\"blurriness\":\"a\"}}]}";
+}
+
+std::string many_id(u32 i) { return "com.teste.muitos.p" + std::to_string(1000 + i); }
+std::string many_name(u32 i) { return "Muitos " + std::to_string(1000 + i); }
+
+/// O catálogo INTEIRO, do jeito que as interfaces leem desde a 1.1.5: o motor
+/// diz quantas linhas e quantos bytes de texto, e o buffer tem esse tamanho.
+std::unordered_map<EffectTypeId, std::string> read_whole_catalog(Engine& e, u32& rowsOut) {
+    u32 rows = 0, bytes = 0;
+    e.effect_catalog_size(rows, bytes);
+    std::vector<bridge::EffectCatalogRow> out(std::max<u32>(rows, 1u));
+    std::vector<char> blob(std::max<u32>(bytes, 1u));
+    rowsOut = e.query_effect_catalog(out.data(), rows, blob.data(), bytes);
+    AUREA_CHECK_EQ(rowsOut, rows);
+    std::unordered_map<EffectTypeId, std::string> names;
+    u32 used = 0;
+    for (u32 i = 0; i < rowsOut; ++i) {
+        names[out[i].typeId] = std::string(blob.data() + out[i].nameOffset, out[i].nameLength);
+        used += out[i].nameLength + out[i].categoryLength;
+    }
+    AUREA_CHECK_EQ(used, bytes);   // nenhum nome cortado: o texto coube inteiro
+    return names;
+}
+
+} // namespace
+
+AUREA_TEST(Plugins, ManyInstalledPluginsAllReachTheCatalogAndSurviveRestart) {
+    // Relato 1: depois de muitos plugins, o novo dizia "instalado" (e "já
+    // instalado" ao reinstalar) mas não aparecia no navegador nem na busca. Os
+    // plugins entram DEPOIS dos embutidos no registro e as interfaces liam o
+    // catálogo num buffer fixo (Android 1024 linhas, iOS 512, 64 KiB de texto):
+    // os últimos — os plugins — ficavam de fora. Ao reabrir o app a pasta é
+    // carregada em ordem alfabética e OUTROS plugins caíam para fora do corte
+    // (relato 2, "Efeito indisponível" no atalho da categoria).
+    const fs::path dir = fresh_dir("muitos");
+    const fs::path work = fresh_dir("muitos-pacotes");
+    auto make = [&](Engine& e) {
+        EngineConfig cfg;
+        cfg.workerCount = 2;
+        cfg.memoryBudgetBytes = 64ull * 1024 * 1024;
+        cfg.disableAutosave = true;
+        cfg.pluginDirectory = str(dir);
+        return e.initialize(cfg).ok();
+    };
+    u32 builtinRows = 0, total = 0;
+    {
+        Engine e;
+        AUREA_CHECK(make(e));
+        u32 bytes = 0;
+        e.effect_catalog_size(builtinRows, bytes);
+        AUREA_CHECK(builtinRows > 0);
+        // Mais linhas que o buffer fixo do Android (1024) — e muito mais que o do iOS (512).
+        total = builtinRows < 1100u ? 1100u - builtinRows : 64u;
+        std::printf("(%u embutidos + %u plugins) ", builtinRows, total);
+        const fs::path package = work / "p.aureaplugin";
+        for (u32 i = 0; i < total; ++i) {
+            write_zip(package, {{"plugin.json", stack_plugin_manifest(many_id(i), many_name(i))}});
+            const auto r = e.install_plugin(str(package).c_str());
+            AUREA_CHECK_MSG(r.ok(), detail_of(r).c_str());
+            if (!r.ok()) { e.shutdown(); return; }
+        }
+        u32 rows = 0;
+        const auto names = read_whole_catalog(e, rows);
+        AUREA_CHECK_EQ(rows, builtinRows + total);
+        u32 missing = 0;
+        for (u32 i = 0; i < total; ++i) {
+            const auto it = names.find(effect_type_id("plugin." + many_id(i)));
+            if (it == names.end() || it->second != many_name(i)) ++missing;
+        }
+        AUREA_CHECK_EQ(missing, 0u);
+        // A folha de instalação ("versão instalada") e o catálogo concordam.
+        write_zip(package, {{"plugin.json", stack_plugin_manifest(many_id(total - 1), many_name(total - 1))}});
+        const std::string inspect = e.inspect_plugin(str(package).c_str());
+        AUREA_CHECK(inspect.find("\"installedVersion\":\"1.0.0\"") != std::string::npos);
+        AUREA_CHECK(names.count(effect_type_id("plugin." + many_id(total - 1))) == 1);
+        e.mark_plugins_healthy();
+        e.shutdown();
+    }
+    {
+        // Reabrir: a pasta inteira volta ao catálogo, nenhum fora do corte.
+        Engine e;
+        AUREA_CHECK(make(e));
+        u32 rows = 0;
+        const auto names = read_whole_catalog(e, rows);
+        AUREA_CHECK_EQ(rows, builtinRows + total);
+        u32 missing = 0;
+        for (u32 i = 0; i < total; ++i) missing += names.count(effect_type_id("plugin." + many_id(i))) ? 0u : 1u;
+        AUREA_CHECK_EQ(missing, 0u);
+        const std::string json = e.plugins_json();
+        AUREA_CHECK(json.find("\"ok\":false") == std::string::npos);
+        e.mark_plugins_healthy();
+        e.shutdown();
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::remove_all(work, ec);
+}
+
+AUREA_TEST(Plugins, ReloadsAndReinstallsNeverFillTheEffectRegistry) {
+    // Relato 2: "depois de um tempo" o efeito do plugin vira "Efeito
+    // indisponível". Cada recarga da pasta (abertura, modo seguro) e cada
+    // reinstalação aposentava a posição do efeito no registro e gastava outra;
+    // com o teto de posições cheio, o plugin carregava com "o catalogo de
+    // efeitos esta cheio" (ok = false) e sumia do catálogo — mesmo instalado.
+    CpuManager cpu;
+    const fs::path work = fresh_dir("recargas");
+    constexpr u32 kPlugins = 40;
+    for (u32 i = 0; i < kPlugins; ++i) {
+        write_zip(work / "p.aureaplugin", {{"plugin.json", stack_plugin_manifest(many_id(i), many_name(i))}});
+        const auto r = cpu.manager.install(str(work / "p.aureaplugin"), {});
+        AUREA_CHECK_MSG(r.ok(), detail_of(r).c_str());
+    }
+    const u32 slotsAfterInstall = cpu.effects.count();
+    // Recargas suficientes para encher o registro inteiro várias vezes.
+    const u32 reloads = EffectRegistry::kCapacity / kPlugins * 2 + 4;
+    u32 failedReloads = 0;
+    for (u32 k = 0; k < reloads; ++k) {
+        if (cpu.manager.load_all() != kPlugins) ++failedReloads;
+    }
+    AUREA_CHECK_EQ(failedReloads, 0u);
+    // Reinstalar a mesma versão muitas vezes também não gasta posição.
+    for (u32 k = 0; k < 64; ++k) {
+        write_zip(work / "p.aureaplugin", {{"plugin.json", stack_plugin_manifest(many_id(0), many_name(0))}});
+        AUREA_CHECK(cpu.manager.install(str(work / "p.aureaplugin"), {}).ok());
+    }
+    AUREA_CHECK_EQ(cpu.effects.count(), slotsAfterInstall);
+    u32 unavailable = 0;
+    for (const plugins::PluginInfo& p : cpu.manager.list()) unavailable += p.ok ? 0u : 1u;
+    AUREA_CHECK_EQ(unavailable, 0u);
+    for (u32 i = 0; i < kPlugins; ++i) AUREA_CHECK(cpu.effects.find(effect_type_id("plugin." + many_id(i))) != nullptr);
+    // O catálogo de quem varre por índice vê cada plugin UMA vez.
+    u32 visible = 0;
+    for (u32 i = 0; i < cpu.effects.count(); ++i) {
+        if (!cpu.effects.retired_at(i) && std::string_view(cpu.effects.at(i).info().key).starts_with("plugin.")) ++visible;
+    }
+    AUREA_CHECK_EQ(visible, kPlugins);
+    std::error_code ec;
+    fs::remove_all(work, ec);
+}
+
+AUREA_TEST(Plugins, FullRegistryRejectsTheInstallWithoutLeavingItHalfInstalled) {
+    // Sem lugar no catálogo, a instalação é recusada ANTES de mexer na pasta:
+    // nada de "já instalado" para um plugin que não aparece em lugar nenhum.
+    CpuManager cpu;
+    const fs::path work = fresh_dir("cheio");
+    // Enche o registro com chaves de mentira.
+    struct Filler final : Effect {
+        std::string key;
+        EffectInfo meta{};
+        explicit Filler(u32 n) : key("teste.enche." + std::to_string(n)) { meta.key = key.c_str(); meta.name = "x"; meta.category = "x"; }
+        const EffectInfo& info() const noexcept override { return meta; }
+        void declare_parameters(ParameterRegistry&) const override {}
+    };
+    for (u32 n = 0; cpu.effects.count() < EffectRegistry::kCapacity; ++n) {
+        if (!cpu.effects.add(std::make_unique<Filler>(n)).ok()) break;
+    }
+    AUREA_CHECK_EQ(cpu.effects.count(), EffectRegistry::kCapacity);
+    write_zip(work / "p.aureaplugin", {{"plugin.json", stack_plugin_manifest("com.teste.cheio", "Cheio")}});
+    const auto r = cpu.manager.install(str(work / "p.aureaplugin"), {});
+    AUREA_CHECK(!r.ok() && r.status().code() == Errc::BudgetExceeded);
+    AUREA_CHECK(cpu.manager.list().empty());
+    AUREA_CHECK(!fs::exists(cpu.dir / "com.teste.cheio"));
+    AUREA_CHECK(cpu.manager.inspect_json(str(work / "p.aureaplugin")).find("\"installedVersion\":\"\"") != std::string::npos);
+    std::error_code ec;
+    fs::remove_all(work, ec);
+}
+
 AUREA_TEST(Plugins, StackPluginExpandsIntoBuiltinsInThePlan) {
     CpuManager cpu;
     const auto r = cpu.manager.install(examples() + "/dream-look.aureaplugin", {});

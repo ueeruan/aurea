@@ -3525,6 +3525,10 @@ public:
     /// Tipos de efeito disponíveis.
     u32 query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity,
                              char* blob, u32 blobCapacity) noexcept;
+    /// 1.1.5: quantas linhas e quantos bytes de texto `query_effect_catalog`
+    /// escreve agora. As interfaces alocam com isto: com buffer fixo (512/1024
+    /// linhas, 64 KiB) os ÚLTIMOS do registro — os plugins — sumiam do catálogo.
+    void effect_catalog_size(u32& rows, u32& blobBytes) noexcept;
     /// Efeitos aplicados numa layer, na ordem.
     u32 query_layer_effects(u64 layerId, bridge::LayerEffectRow* out, u32 capacity,
                             char* blob, u32 blobCapacity) noexcept;

@@ -6,12 +6,19 @@
 //  reinstalar — plugins/PluginManager.hpp).
 //
 //  Seguro entre threads SEM lock na leitura (o render, o export e a UI leem a
-//  qualquer momento): as entradas moram em posições FIXAS que nunca se movem
-//  nem morrem antes do registro. Acrescentar publica a entrada nova com uma
-//  barreira de liberação; tirar um tipo só o APOSENTA (`retire`): ele some de
-//  `find`/`params`, mas o objeto continua vivo — um quadro já planejado que
-//  ainda segura o `const Effect*` termina normalmente. Quem varre por índice
-//  (`count`/`at`) pula os aposentados com `retired_at`.
+//  qualquer momento): as entradas nunca morrem antes do registro. Acrescentar
+//  publica a entrada nova com uma barreira de liberação; tirar um tipo só o
+//  APOSENTA (`retire`): ele some de `find`/`params`, mas o objeto continua
+//  vivo — um quadro já planejado que ainda segura o `const Effect*` termina
+//  normalmente. Quem varre por índice (`count`/`at`) pula os aposentados com
+//  `retired_at`.
+//
+//  1.1.5: a MESMA chave volta para a MESMA posição. Reinstalar um plugin ou
+//  recarregar a pasta (modo seguro, abertura) aposentava a posição e gastava
+//  outra; depois de algumas recargas o registro enchia e os plugins saíam do
+//  catálogo ("Efeito indisponível"). Agora a posição aposentada da chave é
+//  reaproveitada (a entrada antiga continua viva, só sai da posição) e o teto
+//  conta chaves distintas, não instalações.
 // =============================================================================
 #pragma once
 
@@ -46,18 +53,21 @@ public:
 
     /// Posições ocupadas (vivas e aposentadas), em ordem de registro.
     [[nodiscard]] u32 count() const noexcept { return count_.load(std::memory_order_acquire); }
-    [[nodiscard]] const Effect& at(u32 i) const noexcept { return *slots_[i]->effect; }
-    [[nodiscard]] const ParameterRegistry& params_at(u32 i) const noexcept { return slots_[i]->params; }
+    [[nodiscard]] const Effect& at(u32 i) const noexcept { return *slot(i)->effect; }
+    [[nodiscard]] const ParameterRegistry& params_at(u32 i) const noexcept { return slot(i)->params; }
     /// A posição `i` foi aposentada (não está mais no catálogo).
     [[nodiscard]] bool retired_at(u32 i) const noexcept {
-        return slots_[i]->retired.load(std::memory_order_acquire);
+        return slot(i)->retired.load(std::memory_order_acquire);
     }
+    /// `add` de um efeito com esta chave cabe? (Chave viva = não; aposentada =
+    /// sim, reaproveita a posição; nova = só se ainda houver posição.)
+    [[nodiscard]] bool has_room_for(EffectTypeId id) const noexcept;
 
     /// Todos os pipelines de todos os efeitos vivos — o pré-aquecimento.
     void collect_pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const;
 
-    /// Teto de posições (embutidos ~330 + plugins + aposentados).
-    static constexpr u32 kCapacity = 2048;
+    /// Teto de CHAVES distintas (embutidos + plugins já vistos na sessão).
+    static constexpr u32 kCapacity = 4096;
 
 private:
     struct Entry {
@@ -66,10 +76,15 @@ private:
         EffectTypeId id = 0;
         std::atomic<bool> retired{false};
     };
+    [[nodiscard]] const Entry* slot(u32 i) const noexcept { return slots_[i].load(std::memory_order_acquire); }
     [[nodiscard]] const Entry* live(EffectTypeId id) const noexcept;
-    std::unique_ptr<std::unique_ptr<Entry>[]> slots_;
+    /// Posição -> entrada atual. Trocar a entrada de uma posição (mesma chave)
+    /// é um store atômico: o leitor vê a antiga ou a nova, as duas vivas.
+    std::unique_ptr<std::atomic<Entry*>[]> slots_;
+    /// Dono de TODAS as entradas, vivas e aposentadas (só o escritor mexe).
+    std::vector<std::unique_ptr<Entry>> owned_;
     std::atomic<u32> count_{0};
-    std::mutex writeMutex_;
+    mutable std::mutex writeMutex_;
 };
 
 /// Registra os efeitos embutidos do Aurea.

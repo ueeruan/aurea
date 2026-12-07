@@ -668,6 +668,29 @@ data class EffectCatalogEntry(
                 flags = rows.getInt(b + 28),
             )
         }
+
+        /**
+         * 1.1.5: o catálogo INTEIRO. Antes a leitura parava em 1024 linhas e
+         * 64 KiB de texto; os plugins entram depois dos embutidos no registro,
+         * então os últimos instalados (e, ao reabrir, os últimos em ordem
+         * alfabética) ficavam de fora: "instalado" sem aparecer na busca e
+         * "Efeito indisponível" nos atalhos. Agora o motor diz o tamanho
+         * ([size] = linhas, bytes) e o buffer sai desse tamanho, com folga para
+         * um plugin que entre entre as duas chamadas.
+         */
+        internal fun readAll(size: () -> IntArray, query: (ByteBuffer, Int, ByteBuffer) -> Int): List<EffectCatalogEntry> {
+            var extra = 16
+            while (true) {
+                val needed = size()
+                val capacity = needed.getOrElse(0) { 0 }.coerceAtLeast(0) + extra
+                val rows = directBuffer(capacity * ROW_BYTES)
+                val blob = directBuffer(needed.getOrElse(1) { 0 }.coerceAtLeast(0) + extra * 256)
+                val n = query(rows, capacity, blob)
+                // Linha a mais que a folga: o catálogo cresceu no meio; relê (a folga dobra).
+                if (n < capacity || extra >= 4096) return List(n.coerceIn(0, capacity)) { read(rows, it, blob) }
+                extra *= 4
+            }
+        }
     }
 }
 

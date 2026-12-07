@@ -17569,12 +17569,13 @@ u32 effect_catalog_layer_flags(EffectTypeId type) noexcept {
     return (kinds << bridge::kEffectCatalogLayerShift) | flags;
 }
 
-} // namespace
-
-u32 Engine::query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity, char* blob,
-                                 u32 blobCapacity) noexcept {
-    if (!out) return 0;
-    std::lock_guard<std::mutex> lock(modelMutex_);
+/// O tipo na posição `i` do registro entra no catálogo? (Fora: aposentado do
+/// registro — plugin removido/trocado —, aposentado do catálogo, ou legado com
+/// substituto.) `query_effect_catalog` e `effect_catalog_size` contam igual.
+bool effect_catalog_visible(const EffectRegistry& registry, u32 i) noexcept {
+    // Plugin removido ou trocado por versão nova: a posição fica, o catálogo não.
+    if (registry.retired_at(i)) return false;
+    const Effect& e = registry.at(i);
     // Aposentados do CATÁLOGO (não do registro): projetos antigos abrem e tocam
     // igual, mas quem adiciona um efeito recebe as versões completas do pacote
     // de áudio — os envios de reverb/flanger/eco sem estado e o espectro antigo.
@@ -17610,15 +17611,35 @@ u32 Engine::query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity, ch
         // AE reference batch A2.
         {effect_type_id("aurea.time.time_displacement"), effect_type_id("aurea.time.time_displacement_reference")},
     };
+    if (std::find(std::begin(kRetired), std::end(kRetired), e.type_id()) != std::end(kRetired)) return false;
+    const auto replacement = std::find_if(std::begin(kReplacements), std::end(kReplacements),
+        [&](const Replacement& r) { return r.legacy == e.type_id(); });
+    return replacement == std::end(kReplacements) || !registry.find(replacement->current);
+}
+
+} // namespace
+
+void Engine::effect_catalog_size(u32& rows, u32& blobBytes) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    rows = 0;
+    blobBytes = 0;
+    for (u32 i = 0; i < effectRegistry_.count(); ++i) {
+        if (!effect_catalog_visible(effectRegistry_, i)) continue;
+        const Effect& e = effectRegistry_.at(i);
+        ++rows;
+        if (e.info().name) blobBytes += static_cast<u32>(std::strlen(e.info().name));
+        if (e.info().category) blobBytes += static_cast<u32>(std::strlen(e.info().category));
+    }
+}
+
+u32 Engine::query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity, char* blob,
+                                 u32 blobCapacity) noexcept {
+    if (!out) return 0;
+    std::lock_guard<std::mutex> lock(modelMutex_);
     u32 cursor = 0, written = 0;
     for (u32 i = 0; i < effectRegistry_.count() && written < capacity; ++i) {
-        // Plugin removido ou trocado por versão nova: a posição fica, o catálogo não.
-        if (effectRegistry_.retired_at(i)) continue;
+        if (!effect_catalog_visible(effectRegistry_, i)) continue;
         const Effect& e = effectRegistry_.at(i);
-        if (std::find(std::begin(kRetired), std::end(kRetired), e.type_id()) != std::end(kRetired)) continue;
-        const auto replacement = std::find_if(std::begin(kReplacements), std::end(kReplacements),
-            [&](const Replacement& r) { return r.legacy == e.type_id(); });
-        if (replacement != std::end(kReplacements) && effectRegistry_.find(replacement->current)) continue;
         bridge::EffectCatalogRow row;
         row.typeId = e.type_id();
         row.effectClass = static_cast<u32>(e.effect_class());

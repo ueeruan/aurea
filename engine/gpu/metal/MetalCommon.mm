@@ -29,13 +29,7 @@ constexpr NSInteger kCommandBufferErrorMemoryless = 10;
 
 bool memoryless_attachments_disabled() noexcept { return gMemorylessDisabled.load(std::memory_order_relaxed); }
 
-} // namespace aurea::mtl
-
-namespace aurea {
-u32 MetalBackend::transient_attachment_epoch() const noexcept { return mtl::memoryless_attachments_disabled() ? 1u : 0u; }
-} // namespace aurea
-
-namespace aurea::mtl {
+u32 Backend::transient_attachment_epoch() const noexcept { return memoryless_attachments_disabled() ? 1u : 0u; }
 
 Status check_ns(NSError* err, const char* what) noexcept {
     if (!err) return OkStatus;

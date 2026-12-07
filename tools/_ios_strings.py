@@ -319,6 +319,12 @@ lines += ['    static func plural(_ key: String, _ count: Int, _ args: CVarArg..
           '        let english = plurals["en"]?[key]',
           '        let format = forms?[quantity] ?? forms?["other"] ?? english?[n == 1 ? "one" : "other"] ?? english?["other"] ?? key',
           '        return AureaText.format(format, args.isEmpty ? [count] : args)', '    }']
+lines += ['    private static func joined(_ parts: [[String: String]]) -> [String: String] {',
+          '        var out: [String: String] = [:]',
+          '        out.reserveCapacity(parts.reduce(0) { $0 + $1.count })',
+          '        for part in parts { out.merge(part) { _, last in last } }',
+          '        return out', '    }']
+PART_SIZE = 400
 plurals = {}
 en_table = load(EN)
 shared = load(PT, only_shared=True)
@@ -336,18 +342,27 @@ for code, raw, label, folder in languages:
         for node in ET.parse(part).getroot().findall('plurals'):
             plurals[raw][node.get('name')] = {item.get('quantity'): to_swift_format(android_unescape(''.join(item.itertext())))
                                               for item in node.findall('item')}
-    lines.append(f'    private static let {code}: [String: String] = [')
+    entries = []
     fallback = pt if code == 'pt' else {**shared, **en_table}
     for key in KEYS:
         text = table.get(key, fallback.get(key))
         if text is not None:
-            lines.append('        "%s": %s,' % (key, swift_literal(to_swift_format(text))))
+            entries.append('        "%s": %s,' % (key, swift_literal(to_swift_format(text))))
     # Textos que só existem no iOS (sem par no catálogo do Android): sem isto
     # a regeneração os apagava (1.0.3 e 1.0.4) e a tela mostrava a chave crua.
     for key, literal in IOS_ONLY.get(code, {}).items():
         if key not in KEYS:
-            lines.append('        "%s": %s,' % (key, literal))
-    lines.append('    ]')
+            entries.append('        "%s": %s,' % (key, literal))
+    # 1.1.5: um literal com 10 mil textos passou do limite do compilador da Apple
+    # ("unable to type-check this expression in reasonable time"); vai em partes.
+    parts = [entries[i:i + PART_SIZE] for i in range(0, len(entries), PART_SIZE)]
+    lines.append(f'    private static let {code}: [String: String] = joined([')
+    lines += [f'        {code}Part{i},' for i in range(len(parts))]
+    lines.append('    ])')
+    for i, part in enumerate(parts):
+        lines.append(f'    private static var {code}Part{i}: [String: String] {{ [')
+        lines += part
+        lines.append('    ] }')
 lines.append('    private static let plurals: [String: [String: [String: String]]] = [')
 for language, table in plurals.items():
     lines.append(f'        {swift_literal(language)}: [')

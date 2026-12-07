@@ -24,14 +24,6 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.1.5 (2241)
-• Ekspor di iPhone dan iPad tidak lagi gagal karena galat memori (E4-20).
-• Terrain 3D: gunung, bukit pasir, ngarai, dan pulau sekali ketuk, dengan erosi, air, pahat, dan material menurut ketinggian.
-• Pantulan berulang: sepasang keyframe memantul di seluruh segmen, dan kurva tetap di tempat Anda melepasnya.
-• Bagikan preset dengan kode QR dan buka preset teman lewat kamera atau tautan.
-• Batalkan prakomposisi langsung dari layer grup.
-• Sesuaikan aplikasi: urutan, ukuran, dan tombol yang tampil.
-• Plugin yang terpasang selalu muncul (tanpa \"Efek tidak tersedia\").
-• AureaEnchance gratis, dan keyframe layer penyesuaian bergerak bersama lagi.</string>
+    <string name="motion_release_body">Aurea 1.1.5 (2241)\n• Ekspor di iPhone dan iPad tidak lagi gagal karena galat memori (E4-20).\n• Terrain 3D: gunung, bukit pasir, ngarai, dan pulau sekali ketuk, dengan erosi, air, pahat, dan material menurut ketinggian.\n• Pantulan berulang: sepasang keyframe memantul di seluruh segmen, dan kurva tetap di tempat Anda melepasnya.\n• Bagikan preset dengan kode QR dan buka preset teman lewat kamera atau tautan.\n• Batalkan prakomposisi langsung dari layer grup.\n• Sesuaikan aplikasi: urutan, ukuran, dan tombol yang tampil.\n• Plugin yang terpasang selalu muncul (tanpa \"Efek tidak tersedia\").\n• AureaEnchance gratis, dan keyframe layer penyesuaian bergerak bersama lagi.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

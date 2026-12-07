@@ -91,6 +91,23 @@ class CommunityUiTest {
         compose.onNodeWithTag("social.highlighted.${api.newPostID}").performScrollTo().assertIsDisplayed()
         capture("profile-highlight")
     }
+    @Test fun fullProfileShowsAnimatedBannerHighlightsAndEditor() {
+        val api = FixtureApi(activity = true)
+        val bannerID = "70000000-0000-0000-0000-000000000001"
+        val file = File(File(context.cacheDir, "community-banners").apply { mkdirs() }, bannerID)
+        try {
+            InstrumentationRegistry.getInstrumentation().context.assets.open("profile-banner.gif").use { i -> file.outputStream().use { i.copyTo(it) } }
+            api.me.put("banner", JSONObject().put("id", bannerID).put("kind", "image").put("name", "banner.gif").put("bytes", file.length()).put("animated", true))
+            repeat(7) { api.extra += api.post("Publicação número ${it + 1} do meu perfil", api.me, "8000000$it-0000-0000-0000-000000000001") }
+            api.pinned = JSONArray().put(api.extra[0]).put(api.extra[1])
+            launch(api, true)
+            compose.onNodeWithTag("social.banner").assertIsDisplayed()
+            capture("profile-full")
+            compose.onNodeWithTag("social.edit").performScrollTo().performClick()
+            compose.onNodeWithTag("social.username").assertExists()
+            capture("profile-editor")
+        } finally { file.delete() }
+    }
     @Test fun otherProfileFollowAndAdminVerificationAreRendered() {
         val api = FixtureApi(admin = true); launch(api, false)
         capture("feed")
@@ -168,6 +185,7 @@ class CommunityUiTest {
         val mediaID = "60000000-0000-0000-0000-000000000001"
         val newPostID = "50000000-0000-0000-0000-000000000001"
         @Volatile var highlighted = false
+        val extra = mutableListOf<JSONObject>(); var pinned: JSONArray? = null
         val originalCommentID = "40000000-0000-0000-0000-000000000002"
         @Volatile var loaded = false; @Volatile var liked = false; @Volatile var followed = false
         @Volatile var feedRead = false; @Volatile var openedProfile = ""
@@ -185,7 +203,7 @@ class CommunityUiTest {
             if (fail) throw CommunityFailure("community_unavailable")
             if (path.substringBefore('?') == "/me") {
                 if (method == "PUT") for (key in listOf("username", "name", "bio")) me.put(key, body!!.getString(key))
-                return JSONObject().put("profile", me).put("canVerify", admin).put("activity", activity).put("mediaPosts", activity).put("profileMedia", activity)
+                return JSONObject().put("profile", me).put("canVerify", admin).put("activity", activity).put("mediaPosts", activity).put("profileMedia", activity).put("highlights", pinned)
             }
             if (path == "/store/config") return JSONObject().put("uploads", false)
             if (path == "/notifications/read") { notificationRead = true; return JSONObject().put("ok", true) }
@@ -219,6 +237,7 @@ class CommunityUiTest {
             if (path == "/posts" && method == "POST") { newPost = body!!.getString("body"); return JSONObject().put("id", "50000000-0000-0000-0000-000000000001") }
             if (path.startsWith("/posts?")) { feedRead = true; return JSONObject().put("items", JSONArray().apply {
                 newPost?.let { put(post(it, me, "50000000-0000-0000-0000-000000000001")) }
+                extra.forEach { put(it) }
                 if (!path.contains(ownID)) {
                     val item = post("Meu novo preset de movimento. Feito no Aurea.", other)
                     if (media != null) item.put("media", JSONObject().put("id", mediaID)

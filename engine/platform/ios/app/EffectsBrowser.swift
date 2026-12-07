@@ -501,7 +501,8 @@ private let fxGroupByKey: [UInt32: FxEffectGroup] = {
     }
     for key in ["aurea.stylize.stroke_outline", "aurea.stylize.border", "aurea.stylize.drop_shadow", "aurea.stylize.drop_shadow_reference",
                 "aurea.stylize.find_edges", "aurea.stylize.find_edges_reference", "aurea.stylize.bevel_alpha",
-                "aurea.draw.drawing_progress", "aurea.stylize.chromatic_edges"] { map[fxEffectTypeId(key)] = .drawEdge }
+                "aurea.draw.drawing_progress", "aurea.stylize.chromatic_edges",
+                "aurea.stylize.edge_colorize", "aurea.stylize.edges_in_direction", "aurea.stylize.edge_detect_double"] { map[fxEffectTypeId(key)] = .drawEdge }
     for key in ["aurea.transform", "aurea.motion.oscillate.cycles", "aurea.motion.swing", "aurea.motion.wiggle",
                 "aurea.motion.twitch", "aurea.distort.shake", "aurea.distort.corner_pin", "aurea.transform.parenting_helper"] {
         map[fxEffectTypeId(key)] = .motion
@@ -509,7 +510,8 @@ private let fxGroupByKey: [UInt32: FxEffectGroup] = {
     for key in ["aurea.stylize.repeat_tile", "aurea.stylize.motion_tile", "aurea.stylize.tiler", "aurea.stylize.hex_tile",
                 "aurea.distort.kaleidoscope", "aurea.distort.mirror", "aurea.distort.griddler", "aurea.stylize.ball_grid",
                 "aurea.distort.tile_shift", "aurea.distort.hex_tile_rotate", "aurea.distort.hex_tile_shift",
-                "aurea.distort.repeated_transform"] {
+                "aurea.distort.repeated_transform",
+                "aurea.distort.flys_eye_rect", "aurea.distort.flys_eye_hex", "aurea.distort.flys_eye_circles", "aurea.distort.kaleido_radial"] {
         map[fxEffectTypeId(key)] = .repeatTiles
     }
     return map
@@ -930,7 +932,8 @@ private let fxTagByKey: [UInt32: [String]] = {
                        "aurea.3d.explode", "aurea.transition.dust"]),
         ("shadow", ["aurea.stylize.drop_shadow", "aurea.stylize.drop_shadow_reference", "aurea.distort.slant", "aurea.stylize.bevel_alpha"]),
         ("outline", ["aurea.stylize.stroke_outline", "aurea.stylize.border", "aurea.stylize.find_edges", "aurea.stylize.find_edges_reference", "aurea.3d.stroke",
-                     "aurea.draw.drawing_progress", "aurea.light.saber", "aurea.transition.ballpoint"]),
+                     "aurea.draw.drawing_progress", "aurea.light.saber", "aurea.transition.ballpoint",
+                     "aurea.stylize.edge_colorize", "aurea.stylize.edges_in_direction", "aurea.stylize.edge_detect_double"]),
         ("3d", ["aurea.distort.sphere_wrap", "aurea.distort.cylinder_wrap", "aurea.generate.raster_extrude",
                 "aurea.3d.part_transform", "aurea.3d.part_hide", "aurea.3d.part_texture", "aurea.3d.spacing", "aurea.3d.shatter",
                 "aurea.3d.explode", "aurea.3d.stroke", "aurea.shape3d.layout", "aurea.generate.aurora", "aurea.generate.constellation",
@@ -943,18 +946,22 @@ private let fxTagByKey: [UInt32: [String]] = {
         ("motion", ["aurea.distort.shake", "aurea.time.flow_motion_blur", "aurea.blur.directional", FxEffectTool.cameraTrack.key,
                     "aurea.motion.swing", "aurea.motion.wiggle", "aurea.motion.twitch", "aurea.motion.oscillate.cycles"]),
         ("repeat", ["aurea.pattern.checkerboard", "aurea.pattern.hexagonal", "aurea.stylize.mosaic",
-                    "aurea.distort.tile_shift", "aurea.distort.hex_tile_rotate", "aurea.distort.hex_tile_shift"]),
+                    "aurea.distort.tile_shift", "aurea.distort.hex_tile_rotate", "aurea.distort.hex_tile_shift",
+                    "aurea.distort.flys_eye_rect", "aurea.distort.flys_eye_hex", "aurea.distort.flys_eye_circles", "aurea.distort.kaleido_radial"]),
         ("color", ["aurea.color.studio_grade", "aurea.color.studio_look",
                    "aurea.time.warp_rgb", "aurea.color.color_offset", "aurea.color.threshold_rgb", "aurea.color.rgb_split", "aurea.color.grade",
-                   "aurea.color.shift_channels"]),
-        ("distort", ["aurea.glitch.datamosh", "aurea.distort.displacement_map"]),
+                   "aurea.color.shift_channels",
+                    "aurea.color.dog_vision", "aurea.color.vintage_2strip", "aurea.color.vintage_3strip", "aurea.color.zebrafy", "aurea.color.zebrafy_color", "aurea.distort.warp_chroma"]),
+        ("distort", ["aurea.glitch.datamosh", "aurea.distort.displacement_map",
+                    "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges"]),
         ("glitch", ["aurea.stylize.pixel_sort", "aurea.stylize.jpeg_damage", "aurea.color.rgb_split", "aurea.stylize.pixel_encoder",
                     "aurea.glitch.aurea_mosh", "aurea.stylize.pixel_galatic", "aurea.glitch.video_glitch",
                     "aurea.glitch.datamosh", "aurea.time.random_edits", "aurea.color.shift_channels"]),
         ("time", ["aurea.time.echo", "aurea.time.wide_time", "aurea.enhance.video", "aurea.time.time_displacement_reference"]),
         ("audio", ["aurea.generate.audio_spectrum", "aurea.generate.audio_waveform", "aurea.generate.spectrum_analyzer", "aurea.audio.tone"]),
-        ("blur", ["aurea.time.flow_motion_blur", "aurea.blur.vector_blur"]),
-        ("stylize", ["aurea.stylize.holomatrix", "aurea.stylize.vignette"]),
+        ("blur", ["aurea.time.flow_motion_blur", "aurea.blur.vector_blur", "aurea.blur.distort_blur"]),
+        ("stylize", ["aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
+                    "aurea.light.glow_orthicon"]),
     ]
     var map: [UInt32: [String]] = [:]
     for (tag, keys) in table { for key in keys { map[fxEffectTypeId(key), default: []].append(tag) } }

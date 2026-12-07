@@ -15772,3 +15772,4 @@ FloatImage render_with_temporal_neighbors(Scene& scene, FrameIndex frame, bool f
 
 #include "AureaMoshGpu.inl"
 #include "PixelGalaticGpu.inl"
+#include "Fx115Gpu.inl"

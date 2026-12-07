@@ -229,6 +229,7 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/ExtrudeReferencePaths.cpp
     src/effects/builtin/ExtrudeReferenceGeometry.cpp
     src/effects/builtin/ReferenceBatchC.cpp
+    src/effects/builtin/Fx115.cpp
     src/effects/builtin/SmearReference.cpp
     src/effects/builtin/GlitchifyReference.cpp
     src/effects/builtin/CardReferenceEffects.cpp

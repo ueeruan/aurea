@@ -1115,6 +1115,27 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.pixel_galatic", FxEffectHuman(
         keywords: "pixel galactic glitch feedback mosaic pixel blocos mosaico deriva rastro rgb",
         principal: [0, 1, 2, 4, 17])),
+    // 1.1.5: nome em inglês no cartão; as palavras ajudam a busca.
+    ("aurea.color.dog_vision", FxEffectHuman(keywords: "dogvision dog vision cachorro cao visao animal daltonismo dois canais cores", principal: [0, 1, 2, 3, 4])),
+    ("aurea.color.vintage_2strip", FxEffectHuman(keywords: "vintagecolor2strip vintage color 2 strip duas tiras technicolor filme antigo retro vermelho ciano", principal: [0, 1, 2, 3, 4])),
+    ("aurea.color.vintage_3strip", FxEffectHuman(keywords: "vintagecolor3strip vintage color 3 strip tres tiras technicolor filme classico hollywood retro saturado", principal: [0, 1, 2, 3, 4])),
+    ("aurea.color.zebrafy", FxEffectHuman(keywords: "zebrafy zebra listras faixas brilho contorno topografico psicodelico", principal: [0, 1, 2, 3, 9])),
+    ("aurea.color.zebrafy_color", FxEffectHuman(keywords: "zebrafycolor zebrafy color zebra colorido listras faixas rgb arco iris psicodelico", principal: [0, 1, 5, 9, 13])),
+    ("aurea.stylize.band_pass", FxEffectHuman(keywords: "bandpass band pass passa banda detalhe textura relevo cinza frequencia", principal: [0, 1, 4, 5, 6])),
+    ("aurea.light.glow_orthicon", FxEffectHuman(keywords: "gloworthicon glow orthicon halo escuro tv antiga televisao retro preto brilho", principal: [0, 1, 2, 4, 6])),
+    ("aurea.stylize.edge_colorize", FxEffectHuman(keywords: "edgecolorize edge colorize bordas coloridas contorno neon quatro cores direcao", principal: [0, 1, 2, 3])),
+    ("aurea.stylize.edges_in_direction", FxEffectHuman(keywords: "edgesindirection edges in direction bordas direcao luz contorno relevo", principal: [0, 1, 2, 4, 5])),
+    ("aurea.stylize.edge_detect_double", FxEffectHuman(keywords: "edgedetectdouble edge detect double bordas duplas contorno duplo linhas neon", principal: [0, 1, 2, 3, 7])),
+    ("aurea.distort.flys_eye_rect", FxEffectHuman(keywords: "flyseyerect flys eye rect olho de mosca quadrados multidao repetir grade mosaico", principal: [0, 1, 2, 3, 4])),
+    ("aurea.distort.flys_eye_hex", FxEffectHuman(keywords: "flyseyehex flys eye hex olho de mosca hexagono colmeia repetir grade mosaico", principal: [0, 1, 3, 4, 5])),
+    ("aurea.distort.flys_eye_circles", FxEffectHuman(keywords: "flyseyecircles flys eye circles olho de mosca circulos bolhas lentes repetir grade", principal: [0, 3, 4, 5, 6])),
+    ("aurea.distort.kaleido_radial", FxEffectHuman(keywords: "kaleidoradial kaleido radial caleidoscopio fatias espelho mandala simetria", principal: [0, 1, 2, 4, 5])),
+    ("aurea.distort.stretch_frame_edges", FxEffectHuman(keywords: "stretchframeedges stretch frame edges esticar laterais tela larga widescreen formato", principal: [0, 1, 2, 3, 4])),
+    ("aurea.distort.warp_waves2", FxEffectHuman(keywords: "warpwaves2 warp waves 2 ondas duas ondulacao agua bandeira distorcer", principal: [0, 1, 2, 6, 7])),
+    ("aurea.distort.warp_puddle", FxEffectHuman(keywords: "warppuddle warp puddle poca agua gota circulos ondulacao ripple", principal: [0, 1, 4, 5, 6])),
+    ("aurea.distort.warp_puff", FxEffectHuman(keywords: "warppuff warp puff inchar inflar bordas derreter estilizar", principal: [0, 1, 2, 3])),
+    ("aurea.distort.warp_chroma", FxEffectHuman(keywords: "warpchroma warp chroma aberracao cromatica rgb prisma arco iris zoom rastro", principal: [0, 1, 2, 6, 10])),
+    ("aurea.blur.distort_blur", FxEffectHuman(keywords: "distortblur distort blur desfoque direcional lente vidro textura derreter", principal: [0, 1, 2, 3])),
     ("aurea.glitch.datamosh", FxEffectHuman(
         name: "fx_name_datamosh",
         keywords: "datamosh data mosh glitch compressao codec blocos macrobloco arrastar derreter i-frame p-frame pixel bleed",
@@ -2522,6 +2543,27 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
         "motion mosh datamosh video feedback fluxo movimento rastro distorcao rgb")
     put("aurea.stylize.pixel_galatic", "fx_desc_pixel_galatic", temporalGlitchTargets,
         "pixel galactic glitch feedback mosaic pixel blocos mosaico deriva rastro rgb")
+    // 1.1.5: vinte efeitos de estilo.
+    put("aurea.color.dog_vision", "fx_desc_s115_dog_vision", FxAllTargets, "dogvision dog vision cachorro cao visao animal daltonismo dois canais cores")
+    put("aurea.color.vintage_2strip", "fx_desc_s115_vintage_2strip", FxAllTargets, "vintagecolor2strip vintage color 2 strip duas tiras technicolor filme antigo retro vermelho ciano")
+    put("aurea.color.vintage_3strip", "fx_desc_s115_vintage_3strip", FxAllTargets, "vintagecolor3strip vintage color 3 strip tres tiras technicolor filme classico hollywood retro saturado")
+    put("aurea.color.zebrafy", "fx_desc_s115_zebrafy", FxAllTargets, "zebrafy zebra listras faixas brilho contorno topografico psicodelico")
+    put("aurea.color.zebrafy_color", "fx_desc_s115_zebrafy_color", FxAllTargets, "zebrafycolor zebrafy color zebra colorido listras faixas rgb arco iris psicodelico")
+    put("aurea.stylize.band_pass", "fx_desc_s115_band_pass", FxAllTargets, "bandpass band pass passa banda detalhe textura relevo cinza frequencia")
+    put("aurea.light.glow_orthicon", "fx_desc_s115_glow_orthicon", FxAllTargets, "gloworthicon glow orthicon halo escuro tv antiga televisao retro preto brilho")
+    put("aurea.stylize.edge_colorize", "fx_desc_s115_edge_colorize", FxAllTargets, "edgecolorize edge colorize bordas coloridas contorno neon quatro cores direcao")
+    put("aurea.stylize.edges_in_direction", "fx_desc_s115_edges_in_direction", FxAllTargets, "edgesindirection edges in direction bordas direcao luz contorno relevo")
+    put("aurea.stylize.edge_detect_double", "fx_desc_s115_edge_detect_double", FxAllTargets, "edgedetectdouble edge detect double bordas duplas contorno duplo linhas neon")
+    put("aurea.distort.flys_eye_rect", "fx_desc_s115_flys_eye_rect", FxAllTargets, "flyseyerect flys eye rect olho de mosca quadrados multidao repetir grade mosaico")
+    put("aurea.distort.flys_eye_hex", "fx_desc_s115_flys_eye_hex", FxAllTargets, "flyseyehex flys eye hex olho de mosca hexagono colmeia repetir grade mosaico")
+    put("aurea.distort.flys_eye_circles", "fx_desc_s115_flys_eye_circles", FxAllTargets, "flyseyecircles flys eye circles olho de mosca circulos bolhas lentes repetir grade")
+    put("aurea.distort.kaleido_radial", "fx_desc_s115_kaleido_radial", FxAllTargets, "kaleidoradial kaleido radial caleidoscopio fatias espelho mandala simetria")
+    put("aurea.distort.stretch_frame_edges", "fx_desc_s115_stretch_frame_edges", FxAllTargets, "stretchframeedges stretch frame edges esticar laterais tela larga widescreen formato")
+    put("aurea.distort.warp_waves2", "fx_desc_s115_warp_waves2", FxAllTargets, "warpwaves2 warp waves 2 ondas duas ondulacao agua bandeira distorcer")
+    put("aurea.distort.warp_puddle", "fx_desc_s115_warp_puddle", FxAllTargets, "warppuddle warp puddle poca agua gota circulos ondulacao ripple")
+    put("aurea.distort.warp_puff", "fx_desc_s115_warp_puff", FxAllTargets, "warppuff warp puff inchar inflar bordas derreter estilizar")
+    put("aurea.distort.warp_chroma", "fx_desc_s115_warp_chroma", FxAllTargets, "warpchroma warp chroma aberracao cromatica rgb prisma arco iris zoom rastro")
+    put("aurea.blur.distort_blur", "fx_desc_s115_distort_blur", FxAllTargets, "distortblur distort blur desfoque direcional lente vidro textura derreter")
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", "fx045g_desc_hyper_glitch", FxAllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao")
     put("aurea.glitch.block_glitch", "fx045g_desc_block_glitch", FxAllTargets, "block glitch blocos davinci resolve canais trocados")

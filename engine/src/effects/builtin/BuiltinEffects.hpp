@@ -38,6 +38,8 @@ void register_radial_wipe_reference(EffectRegistry& r);
 /// AE reference batch A (RadialBlurReferenceEffect.cpp and siblings). At the end.
 void register_reference_batch_a(EffectRegistry& r);
 void register_reference_batch_c(EffectRegistry& r);
+/// Lote 1.1.5 (Fx115.cpp): DogVision a DistortBlur. No fim.
+void register_fx115(EffectRegistry& r);
 /// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
 void register_reference_batch_b(EffectRegistry& r);
 /// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.

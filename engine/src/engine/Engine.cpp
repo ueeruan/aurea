@@ -17744,6 +17744,17 @@ u32 Engine::query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity, ch
             effect_type_id("aurea.distort.tile_shift"), effect_type_id("aurea.distort.hex_tile_rotate"),
             effect_type_id("aurea.distort.hex_tile_shift"), effect_type_id("aurea.distort.hollow_box"),
             effect_type_id("aurea.time.time_displacement"),
+            // 1.1.5
+            effect_type_id("aurea.color.dog_vision"), effect_type_id("aurea.color.vintage_2strip"),
+            effect_type_id("aurea.color.vintage_3strip"), effect_type_id("aurea.color.zebrafy"),
+            effect_type_id("aurea.color.zebrafy_color"), effect_type_id("aurea.stylize.band_pass"),
+            effect_type_id("aurea.light.glow_orthicon"), effect_type_id("aurea.stylize.edge_colorize"),
+            effect_type_id("aurea.stylize.edges_in_direction"), effect_type_id("aurea.stylize.edge_detect_double"),
+            effect_type_id("aurea.distort.flys_eye_rect"), effect_type_id("aurea.distort.flys_eye_hex"),
+            effect_type_id("aurea.distort.flys_eye_circles"), effect_type_id("aurea.distort.kaleido_radial"),
+            effect_type_id("aurea.distort.stretch_frame_edges"), effect_type_id("aurea.distort.warp_waves2"),
+            effect_type_id("aurea.distort.warp_puddle"), effect_type_id("aurea.distort.warp_puff"),
+            effect_type_id("aurea.distort.warp_chroma"), effect_type_id("aurea.blur.distort_blur"),
         };
         row.reserved = std::find(std::begin(newlyAdded), std::end(newlyAdded), e.type_id()) != std::end(newlyAdded) ? 1u : 0u;
         row.reserved |= effect_catalog_layer_flags(e.type_id());

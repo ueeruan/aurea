@@ -105,6 +105,27 @@ private val Table: Map<Int, EffectHuman> = buildMap {
         keywords = "pixel galactic glitch feedback mosaic pixel blocos mosaico deriva rastro rgb",
         principal = listOf(0, 1, 2, 4, 17),
     ))
+    // 1.1.5: nome em inglês no cartão; as palavras ajudam a busca.
+    put("aurea.color.dog_vision", EffectHuman(keywords = "dogvision dog vision cachorro cao visao animal daltonismo dois canais cores", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.color.vintage_2strip", EffectHuman(keywords = "vintagecolor2strip vintage color 2 strip duas tiras technicolor filme antigo retro vermelho ciano", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.color.vintage_3strip", EffectHuman(keywords = "vintagecolor3strip vintage color 3 strip tres tiras technicolor filme classico hollywood retro saturado", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.color.zebrafy", EffectHuman(keywords = "zebrafy zebra listras faixas brilho contorno topografico psicodelico", principal = listOf(0, 1, 2, 3, 9)))
+    put("aurea.color.zebrafy_color", EffectHuman(keywords = "zebrafycolor zebrafy color zebra colorido listras faixas rgb arco iris psicodelico", principal = listOf(0, 1, 5, 9, 13)))
+    put("aurea.stylize.band_pass", EffectHuman(keywords = "bandpass band pass passa banda detalhe textura relevo cinza frequencia", principal = listOf(0, 1, 4, 5, 6)))
+    put("aurea.light.glow_orthicon", EffectHuman(keywords = "gloworthicon glow orthicon halo escuro tv antiga televisao retro preto brilho", principal = listOf(0, 1, 2, 4, 6)))
+    put("aurea.stylize.edge_colorize", EffectHuman(keywords = "edgecolorize edge colorize bordas coloridas contorno neon quatro cores direcao", principal = listOf(0, 1, 2, 3)))
+    put("aurea.stylize.edges_in_direction", EffectHuman(keywords = "edgesindirection edges in direction bordas direcao luz contorno relevo", principal = listOf(0, 1, 2, 4, 5)))
+    put("aurea.stylize.edge_detect_double", EffectHuman(keywords = "edgedetectdouble edge detect double bordas duplas contorno duplo linhas neon", principal = listOf(0, 1, 2, 3, 7)))
+    put("aurea.distort.flys_eye_rect", EffectHuman(keywords = "flyseyerect flys eye rect olho de mosca quadrados multidao repetir grade mosaico", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.distort.flys_eye_hex", EffectHuman(keywords = "flyseyehex flys eye hex olho de mosca hexagono colmeia repetir grade mosaico", principal = listOf(0, 1, 3, 4, 5)))
+    put("aurea.distort.flys_eye_circles", EffectHuman(keywords = "flyseyecircles flys eye circles olho de mosca circulos bolhas lentes repetir grade", principal = listOf(0, 3, 4, 5, 6)))
+    put("aurea.distort.kaleido_radial", EffectHuman(keywords = "kaleidoradial kaleido radial caleidoscopio fatias espelho mandala simetria", principal = listOf(0, 1, 2, 4, 5)))
+    put("aurea.distort.stretch_frame_edges", EffectHuman(keywords = "stretchframeedges stretch frame edges esticar laterais tela larga widescreen formato", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.distort.warp_waves2", EffectHuman(keywords = "warpwaves2 warp waves 2 ondas duas ondulacao agua bandeira distorcer", principal = listOf(0, 1, 2, 6, 7)))
+    put("aurea.distort.warp_puddle", EffectHuman(keywords = "warppuddle warp puddle poca agua gota circulos ondulacao ripple", principal = listOf(0, 1, 4, 5, 6)))
+    put("aurea.distort.warp_puff", EffectHuman(keywords = "warppuff warp puff inchar inflar bordas derreter estilizar", principal = listOf(0, 1, 2, 3)))
+    put("aurea.distort.warp_chroma", EffectHuman(keywords = "warpchroma warp chroma aberracao cromatica rgb prisma arco iris zoom rastro", principal = listOf(0, 1, 2, 6, 10)))
+    put("aurea.blur.distort_blur", EffectHuman(keywords = "distortblur distort blur desfoque direcional lente vidro textura derreter", principal = listOf(0, 1, 2, 3)))
     val psykoParams = listOf(
         R.string.fx_intensidade, R.string.fx_frequencia, R.string.psyko_color_cycles,
         R.string.fxl_phase, R.string.fxl_phase_speed, R.string.psyko_source_detail,

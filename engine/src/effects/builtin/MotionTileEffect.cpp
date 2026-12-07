@@ -685,6 +685,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_face_rig_part_effect(registry);
     builtin::register_aurea_mosh_effect(registry);
     builtin::register_pixel_galatic_effect(registry);
+    // Lote 1.1.5 (DogVision a DistortBlur). Sempre no fim.
+    builtin::register_fx115(registry);
 }
 
 } // namespace aurea

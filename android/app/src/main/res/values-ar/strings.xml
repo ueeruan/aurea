@@ -4379,8 +4379,8 @@
     <string name="fx_preview_scene_plate">بطاقة اختبار</string>
     <string name="fx_preview_scene_shapes">أشكال</string>
     <string name="fx_preview_scene_low_light">إضاءة خافتة</string>
-    <string name="fx_preview_animated_desc">معاينة متحركة لـ %1$s، مشهد %2$s: قبل على اليسار، وبعد على اليمين</string>
-    <string name="fx_preview_still_desc">معاينة %1$s: قبل على اليسار، وبعد على اليمين</string>
+    <string name="fx_preview_animated_desc">معاينة متحركة لـ %1$s، مشهد %2$s</string>
+    <string name="fx_preview_still_desc">معاينة %1$s</string>
     <string name="fx_preview_animating">جارٍ تجهيز الحركة…</string>
     <string name="fx_preview_animation_unavailable">الحركة غير متاحة الآن: تُعرض المعاينة الثابتة</string>
     <string name="fxl_replace_duplicate_frames">استبدال الإطارات المكررة</string>

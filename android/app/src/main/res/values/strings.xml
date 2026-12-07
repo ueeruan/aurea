@@ -4421,8 +4421,8 @@
     <string name="fx_preview_scene_plate">Cartela</string>
     <string name="fx_preview_scene_shapes">Formas</string>
     <string name="fx_preview_scene_low_light">Pouca luz</string>
-    <string name="fx_preview_animated_desc">Prévia animada de %1$s, cena %2$s: antes à esquerda, depois à direita</string>
-    <string name="fx_preview_still_desc">Prévia de %1$s: antes à esquerda, depois à direita</string>
+    <string name="fx_preview_animated_desc">Prévia animada de %1$s, cena %2$s</string>
+    <string name="fx_preview_still_desc">Prévia de %1$s</string>
     <string name="fx_preview_animating">Preparando a animação…</string>
     <string name="fx_preview_animation_unavailable">Animação indisponível agora: mostrando a prévia parada</string>
     <string name="fxl_replace_duplicate_frames">Substituir quadros duplicados</string>

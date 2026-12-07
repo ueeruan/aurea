@@ -2311,7 +2311,7 @@ private struct FxCatalogEffectRow: View {
             Button(action: action) {
                 HStack(spacing: 10) {
                     FxAfterThumb(entry: entry, store: store, generate: canApply)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 72, height: 72)
                         .background(AureaColors.fxPanel)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .accessibilityHidden(true)
@@ -2494,7 +2494,9 @@ private struct FxDetailPage: View {
                     ZStack(alignment: .top) {
                         preview.frame(width: side, height: side)
                         textBlock.frame(width: side, height: side * 0.75, alignment: .bottomLeading)
-                        list.padding(.top, side * 0.75)
+                        // A lista cobre a base da foto mesmo quando só tem uma linha.
+                        list.frame(width: side, alignment: .top).frame(minHeight: side * 0.25, alignment: .top)
+                            .background(AureaColors.fxDarkest).padding(.top, side * 0.75)
                     }
                     extras
                 }

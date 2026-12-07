@@ -4349,8 +4349,8 @@
     <string name="fx_preview_scene_plate">Тест-карта</string>
     <string name="fx_preview_scene_shapes">Фигуры</string>
     <string name="fx_preview_scene_low_light">Мало света</string>
-    <string name="fx_preview_animated_desc">Анимированное превью %1$s, сцена «%2$s»: слева до, справа после</string>
-    <string name="fx_preview_still_desc">Превью %1$s: слева до, справа после</string>
+    <string name="fx_preview_animated_desc">Анимированное превью %1$s, сцена «%2$s»</string>
+    <string name="fx_preview_still_desc">Превью %1$s</string>
     <string name="fx_preview_animating">Готовим анимацию…</string>
     <string name="fx_preview_animation_unavailable">Анимация сейчас недоступна: показано статичное превью</string>
     <string name="fxl_replace_duplicate_frames">Заменять повторяющиеся кадры</string>

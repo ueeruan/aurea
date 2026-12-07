@@ -4337,8 +4337,8 @@
     <string name="fx_preview_scene_plate">टेस्ट कार्ड</string>
     <string name="fx_preview_scene_shapes">आकृतियाँ</string>
     <string name="fx_preview_scene_low_light">कम रोशनी</string>
-    <string name="fx_preview_animated_desc">%1$s का एनिमेटेड प्रीव्यू, दृश्य %2$s: बाईं ओर पहले, दाईं ओर बाद में</string>
-    <string name="fx_preview_still_desc">%1$s का प्रीव्यू: बाईं ओर पहले, दाईं ओर बाद में</string>
+    <string name="fx_preview_animated_desc">%1$s का एनिमेटेड प्रीव्यू, दृश्य %2$s</string>
+    <string name="fx_preview_still_desc">%1$s का प्रीव्यू</string>
     <string name="fx_preview_animating">एनिमेशन तैयार हो रहा है…</string>
     <string name="fx_preview_animation_unavailable">एनिमेशन अभी उपलब्ध नहीं: स्थिर प्रीव्यू दिखाया जा रहा है</string>
     <string name="fxl_replace_duplicate_frames">डुप्लिकेट फ़्रेम बदलें</string>

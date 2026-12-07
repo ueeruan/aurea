@@ -4388,8 +4388,8 @@ to edit the curve.</string>
     <string name="fx_preview_scene_plate">Test card</string>
     <string name="fx_preview_scene_shapes">Shapes</string>
     <string name="fx_preview_scene_low_light">Low light</string>
-    <string name="fx_preview_animated_desc">Animated preview of %1$s, %2$s scene: before on the left, after on the right</string>
-    <string name="fx_preview_still_desc">Preview of %1$s: before on the left, after on the right</string>
+    <string name="fx_preview_animated_desc">Animated preview of %1$s, %2$s scene</string>
+    <string name="fx_preview_still_desc">Preview of %1$s</string>
     <string name="fx_preview_animating">Preparing the animation…</string>
     <string name="fx_preview_animation_unavailable">Animation unavailable right now: showing the still preview</string>
     <string name="fxl_replace_duplicate_frames">Replace duplicate frames</string>

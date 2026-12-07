@@ -522,7 +522,8 @@ private fun DetailPage(
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(top = side * 0.75f)) {
+            // A lista cobre a base da foto mesmo quando só tem uma linha.
+            Column(Modifier.fillMaxWidth().padding(top = side * 0.75f).heightIn(min = side * 0.25f).background(AureaColors.FxDarkest)) {
                 if (!canApply) {
                     Text(stringResource(R.string.fx_browser_null_unavailable),
                         style = AureaType.of(12f, color = AureaColors.FxTextSecondary),

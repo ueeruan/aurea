@@ -4318,8 +4318,8 @@
     <string name="fx_preview_scene_plate">测试卡</string>
     <string name="fx_preview_scene_shapes">形状</string>
     <string name="fx_preview_scene_low_light">低光线</string>
-    <string name="fx_preview_animated_desc">%1$s, %2$s 场景的动画预览: 左边, 右边</string>
-    <string name="fx_preview_still_desc">%1$s: 左边之前, 右边</string>
+    <string name="fx_preview_animated_desc">%1$s, %2$s 场景的动画预览</string>
+    <string name="fx_preview_still_desc">%1$s 的预览</string>
     <string name="fx_preview_animating">准备动画...</string>
     <string name="fx_preview_animation_unavailable">动画目前无法使用: 显示仍然预览</string>
     <string name="fxl_replace_duplicate_frames">替换重复帧</string>

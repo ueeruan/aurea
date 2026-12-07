@@ -1076,7 +1076,7 @@ internal fun CatalogEffectRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(AureaColors.FxPanel)) {
+            Box(Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).background(AureaColors.FxPanel)) {
                 EffectAfterPreview(entry, previews, previewsOn)
             }
             Column(Modifier.weight(1f)) {

@@ -4331,8 +4331,8 @@ untuk mengedit kurvanya.</string>
     <string name="fx_preview_scene_plate">Kartu uji</string>
     <string name="fx_preview_scene_shapes">Bentuk</string>
     <string name="fx_preview_scene_low_light">Cahaya redup</string>
-    <string name="fx_preview_animated_desc">Pratinjau animasi %1$s, adegan %2$s: sebelum di kiri, sesudah di kanan</string>
-    <string name="fx_preview_still_desc">Pratinjau %1$s: sebelum di kiri, sesudah di kanan</string>
+    <string name="fx_preview_animated_desc">Pratinjau animasi %1$s, adegan %2$s</string>
+    <string name="fx_preview_still_desc">Pratinjau %1$s</string>
     <string name="fx_preview_animating">Menyiapkan animasi…</string>
     <string name="fx_preview_animation_unavailable">Animasi tidak tersedia sekarang: menampilkan pratinjau diam</string>
     <string name="fxl_replace_duplicate_frames">Ganti bingkai duplikat</string>

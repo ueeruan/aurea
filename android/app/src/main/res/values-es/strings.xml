@@ -4341,8 +4341,8 @@ para editar la curva.</string>
     <string name="fx_preview_scene_plate">Carta de ajuste</string>
     <string name="fx_preview_scene_shapes">Formas</string>
     <string name="fx_preview_scene_low_light">Poca luz</string>
-    <string name="fx_preview_animated_desc">Vista previa animada de %1$s, escena %2$s: antes a la izquierda, después a la derecha</string>
-    <string name="fx_preview_still_desc">Vista previa de %1$s: antes a la izquierda, después a la derecha</string>
+    <string name="fx_preview_animated_desc">Vista previa animada de %1$s, escena %2$s</string>
+    <string name="fx_preview_still_desc">Vista previa de %1$s</string>
     <string name="fx_preview_animating">Preparando la animación…</string>
     <string name="fx_preview_animation_unavailable">Animación no disponible ahora: se muestra la vista previa fija</string>
     <string name="fxl_replace_duplicate_frames">Reemplazar fotogramas duplicados</string>

@@ -68,6 +68,8 @@ constexpr V kRepeatRadial[]{{"count", {7}}, {"radius", {82}}};
 constexpr V kRepeatScatter[]{{"count", {9}}, {"spacing", {170, 170}}};
 constexpr V kWire[]{{"point_a", {0.08f, 0.16f}}, {"point_b", {0.94f, 0.62f}}, {"thickness", {12}}};
 constexpr V kWiggly[]{{"amount", {160}}, {"rotation", {12}}, {"motion_blur", {100}}};
+constexpr V kShatterMid[]{{"progress", {30}}, {"force", {180}}};
+constexpr V kExplodeMid[]{{"progress", {20}}, {"pieces", {60}}};
 
 constexpr EffectThumbTuning kTunings[] = {
     // Precisam de um objeto recortado: a foto cobre o quadro e não tem borda.
@@ -113,6 +115,8 @@ constexpr EffectThumbTuning kTunings[] = {
     {"aurea.light.diffraction_glare", S::Lights, false, -1, kGlare},
     // A mesma foto, com valores que aparecem.
     {"aurea.stylize.pixel_sort", S::Photo, false, -1, kPixelSort},
+    {"aurea.3d.explode", S::Photo, false, -1, kExplodeMid},
+    {"aurea.3d.shatter", S::Photo, false, -1, kShatterMid},
     {"aurea.distort.corner_pin", S::Photo, false, -1, kCornerPin},
     {"aurea.generate.tracery", S::Photo, false, -1, kTracery},
     {"aurea.transition.circular_aperture", S::Photo, false, -1, kAperture},

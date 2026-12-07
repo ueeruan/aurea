@@ -89,6 +89,6 @@ efeito de "baseado em" e "aleatório". Inferido: as fórmulas de movimento, escr
 | Compilado | sim (Windows e Android) | sim | **não** (sem compilador Swift aqui) |
 | Testado | testes no PC | emulador 1080×2400 | **não** |
 
-Não verificado no emulador: texto 3D animado, trocar som, editar forma, Modelos, Sobreposições, Sons,
+Não verificado no emulador: trocar som, editar forma, Modelos, Sobreposições, Sons,
 arrastar keyframe, pinça, segurar marcador, vincular a pai, "trazer/esticar até aqui", Desagrupar e
 tela deitada. Nenhum aparelho físico foi usado.

@@ -39,7 +39,7 @@ class CurveCategoryTest {
         // A Livre guarda os pontos de PARTIDA (curvas de outros grupos): teste próprio.
         for (c in CurveCategory.entries.filter { it != CurveCategory.Free }) {
             val slots = curveSlots(c)
-            assertEquals("slots of $c", if (c == CurveCategory.Curves) 4 else 5, slots.size)
+            assertEquals("slots of $c", if (c == CurveCategory.Curves || c == CurveCategory.Loops) 4 else 5, slots.size)
             val first = slots.first()
             assertNotNull(first)
             assertEquals(c, curveCategoryOf(first!!.ease))

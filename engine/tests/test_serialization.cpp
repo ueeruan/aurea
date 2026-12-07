@@ -730,6 +730,44 @@ AUREA_TEST(Serialization, FreeEaseCurveSurvivesRoundTrip) {
     std::remove(path.c_str());
 }
 
+// 1.1.5: Quique em loop / decrescente — tipos novos no FIM do enum, parâmetros
+// nos quatro floats do keyframe (com o marcador). O arquivo não muda de forma.
+AUREA_TEST(Serialization, BounceLoopCurvesSurviveRoundTrip) {
+    const std::string path = temp_path("bounce_loop");
+    std::remove(path.c_str());
+
+    Project original = make_project();
+    Composition* c = original.timeline().composition(original.timeline().root());
+    const LayerId id = c->add_layer(LayerKind::Video, "Quique");
+    Track& y = c->layer(id)->tracks.get_or_create(TrackProperty::PositionY);
+    y.set(FrameIndex{0}, 0.0f);
+    y.set(FrameIndex{60}, 300.0f);
+    y.set(FrameIndex{150}, 0.0f);
+    y.set_interpolation(FrameIndex{0}, Interpolation::BounceLoop, bounce_loop_pack_count(8), 0.75f, 0.0f, kEaseParamMarker);
+    y.set_interpolation(FrameIndex{60}, Interpolation::BounceDecay, bounce_loop_pack_count(5), 0.9f, 0.4f, kEaseParamMarker);
+
+    std::string error;
+    AUREA_CHECK(ProjectSerializer::save(original, path, SaveOptions{}, &error).ok());
+    Project loaded;
+    AUREA_CHECK(ProjectSerializer::load(loaded, path, LoadOptions{}, nullptr, &error).ok());
+    const Composition* lc = loaded.timeline().composition(loaded.timeline().root());
+    const Layer* ll = lc->layer(lc->order().at(0));
+    AUREA_CHECK(ll != nullptr);
+    if (!ll) return;
+    const Track* t = ll->tracks.find(TrackProperty::PositionY);
+    AUREA_CHECK(t != nullptr);
+    if (!t) return;
+    AUREA_CHECK_EQ(t->keys[0].interp, Interpolation::BounceLoop);
+    AUREA_CHECK_EQ(t->keys[1].interp, Interpolation::BounceDecay);
+    AUREA_CHECK_NEAR(t->keys[0].bx1, bounce_loop_pack_count(8), 1e-6f);
+    AUREA_CHECK_NEAR(t->keys[0].by1, 0.75f, 1e-6f);
+    AUREA_CHECK_NEAR(t->keys[1].bx2, 0.4f, 1e-6f);
+    AUREA_CHECK_EQ(t->keys[1].by2, kEaseParamMarker);
+    for (int f = 0; f <= 150; ++f) AUREA_CHECK_EQ(t->sample(FrameIndex{f}), y.sample(FrameIndex{f}));
+
+    std::remove(path.c_str());
+}
+
 AUREA_TEST(Serialization, EffectsAndMasksSurviveRoundTrip) {
     const std::string path = temp_path("effects");
     std::remove(path.c_str());

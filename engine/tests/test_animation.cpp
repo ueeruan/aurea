@@ -754,6 +754,96 @@ AUREA_TEST(Easing, RepeatSmoothReturnHasNoVerticalDropAndKeepsExactEnds) {
     AUREA_CHECK_NEAR(left, (3.0f - rho) / (1.0f - rho), 0.1f);
 }
 
+// 1.1.5: Quique em loop / Quique decrescente. Um par de keyframes dá N saltos
+// de MESMA duração que ocupam o trecho inteiro (usuário: "I want a looping
+// bounce graph"): queda inicial (meio arco) + N arcos que tocam 1.
+AUREA_TEST(Easing, BounceLoopBouncesAcrossTheWholeSegmentAndLandsExactly) {
+    for (Interpolation kind : {Interpolation::BounceLoop, Interpolation::BounceDecay}) {
+        AUREA_CHECK(ease_has_params(kind));
+        AUREA_CHECK(!ease_has_mirror_param(kind));
+        for (u32 n = 1; n <= kBounceLoopMaxCount; ++n) {
+            const f32 a = bounce_loop_pack_count(n);
+            AUREA_CHECK_EQ(bounce_loop_count(a), n);
+            AUREA_CHECK_EQ(apply_easing(kind, 0.0f, a, 1.0f, 0.5f, kEaseParamMarker), 0.0f);
+            AUREA_CHECK_EQ(apply_easing(kind, 1.0f, a, 1.0f, 0.5f, kEaseParamMarker), 1.0f);
+            // Cada pouso (fim da queda e de cada arco) toca o valor final.
+            const f32 len = static_cast<f32>(n) + 0.5f;
+            for (u32 k = 0; k <= n; ++k)
+                AUREA_CHECK_NEAR(apply_easing(kind, (static_cast<f32>(k) + 0.5f) / len, a, 1.0f, 0.5f, kEaseParamMarker), 1.0f, 1e-4f);
+        }
+        // Sem o marcador (MCP pelo nome, projeto escrito à mão): 6 saltos de altura total.
+        AUREA_CHECK_EQ(apply_easing(kind, 1.0f, 0.33f, 0.0f, 0.67f, 1.0f), 1.0f);
+        AUREA_CHECK_NEAR(apply_easing(kind, 0.5f / 6.5f, 0.33f, 0.0f, 0.67f, 1.0f), 1.0f, 1e-4f);
+        AUREA_CHECK_NEAR(apply_easing(kind, 1.0f / 6.5f, 0.33f, 0.0f, 0.67f, 1.0f), 0.0f, 1e-4f);
+        // Nunca sai da faixa 0..1 do trecho.
+        for (int i = 0; i <= 512; ++i) {
+            const f32 v = apply_easing(kind, i / 512.0f, 0.4f, 0.8f, 0.3f, kEaseParamMarker);
+            AUREA_CHECK(v >= 0.0f && v <= 1.0f);
+        }
+    }
+    // Loop: 4 saltos de altura 0,6 — todos os picos iguais, no meio de cada arco.
+    const f32 a4 = bounce_loop_pack_count(4);
+    for (u32 k = 0; k < 4; ++k) {
+        const f32 peak = (static_cast<f32>(k) + 1.0f) / 4.5f;
+        AUREA_CHECK_NEAR(apply_easing(Interpolation::BounceLoop, peak, a4, 0.6f, 0.0f, kEaseParamMarker), 0.4f, 1e-4f);
+        // A curva é simétrica em cada arco (balística).
+        AUREA_CHECK_NEAR(apply_easing(Interpolation::BounceLoop, peak - 0.03f, a4, 0.6f, 0.0f, kEaseParamMarker),
+                         apply_easing(Interpolation::BounceLoop, peak + 0.03f, a4, 0.6f, 0.0f, kEaseParamMarker), 1e-4f);
+    }
+    // O C do loop é ignorado (a altura não decai).
+    AUREA_CHECK_NEAR(apply_easing(Interpolation::BounceLoop, 4.0f / 4.5f, a4, 1.0f, 1.0f, kEaseParamMarker), 0.0f, 1e-4f);
+    // Decrescente: a altura cai (1 − 0,9·C) a cada salto, a duração não.
+    f32 previous = 2.0f;
+    for (u32 k = 0; k < 4; ++k) {
+        const f32 h = 1.0f - apply_easing(Interpolation::BounceDecay, (static_cast<f32>(k) + 1.0f) / 4.5f, a4, 1.0f, 0.5f, kEaseParamMarker);
+        AUREA_CHECK_NEAR(h, std::pow(0.55f, static_cast<f32>(k)), 1e-4f);
+        AUREA_CHECK(h < previous);
+        previous = h;
+    }
+    // Decaimento 0 = o loop.
+    for (int i = 0; i <= 64; ++i)
+        AUREA_CHECK_NEAR(apply_easing(Interpolation::BounceDecay, i / 64.0f, a4, 0.7f, 0.0f, kEaseParamMarker),
+                         apply_easing(Interpolation::BounceLoop, i / 64.0f, a4, 0.7f, 0.0f, kEaseParamMarker), 1e-6f);
+    // O keyframe avalia pela mesma conta (prévia = export).
+    Keyframe k; k.interp = Interpolation::BounceDecay; k.bx1 = a4; k.by1 = 0.8f; k.bx2 = 0.4f; k.by2 = kEaseParamMarker;
+    for (int i = 0; i <= 64; ++i)
+        AUREA_CHECK_NEAR(keyframe_ease(k, i / 64.0f), apply_easing(Interpolation::BounceDecay, i / 64.0f, a4, 0.8f, 0.4f, kEaseParamMarker), 1e-6f);
+    Track t;
+    t.set(FrameIndex{0}, 10.0f);
+    t.set(FrameIndex{90}, 110.0f);
+    t.set_interpolation(FrameIndex{0}, Interpolation::BounceLoop, a4, 1.0f, 0.0f, kEaseParamMarker);
+    AUREA_CHECK_EQ(t.keys[0].interp, Interpolation::BounceLoop);
+    AUREA_CHECK_NEAR(t.sample(FrameIndex{10}), 110.0f, 1e-3f);   // 1º pouso: meio arco = 90/9 = 10 quadros
+    AUREA_CHECK_NEAR(t.sample(FrameIndex{20}), 10.0f, 1e-3f);    // topo do 1º salto: volta ao valor inicial
+    AUREA_CHECK_NEAR(t.sample(FrameIndex{30}), 110.0f, 1e-3f);   // 2º pouso
+    AUREA_CHECK_NEAR(t.sample(FrameIndex{90}), 110.0f, 1e-6f);
+}
+
+// O dono: "a gente move e ele só pula". A curva com parâmetros vira pontos
+// livres SEM mudar a forma (a 1ª puxada parte do que está desenhado).
+AUREA_TEST(FreeEase, BounceLoopConvertsToEditablePointsWithoutChangingTheShape) {
+    for (Interpolation kind : {Interpolation::BounceLoop, Interpolation::BounceDecay, Interpolation::Bounce}) {
+        for (u32 n : {1u, 6u, kBounceLoopMaxCount}) {
+            const bool classic = kind == Interpolation::Bounce;
+            const f32 a = classic ? static_cast<f32>(std::min(n, 8u)) / 8.0f : bounce_loop_pack_count(n);
+            const f32 b = classic ? 0.5f : 1.0f;
+            std::vector<FreeEasePoint> p;
+            free_ease_from_curve(kind, a, b, 0.35f, kEaseParamMarker, 1, p);
+            AUREA_CHECK(p.size() >= 2 && p.size() < kFreeEaseMaxPoints);   // sobra espaço para pôr pontos
+            if (p.size() < 2) continue;
+            AUREA_CHECK_EQ(p.front().x, 0.0f);
+            AUREA_CHECK_EQ(p.back().x, 1.0f);
+            f32 worst = 0.0f;
+            for (int i = 0; i <= 400; ++i) {
+                const f32 t = i / 400.0f;
+                worst = std::max(worst, std::fabs(free_ease_eval(p, t) - apply_easing(kind, t, a, b, 0.35f, kEaseParamMarker)));
+            }
+            if (!(worst < 0.03f)) std::printf("kind %d n %u pontos %zu erro %.4f\n", static_cast<int>(kind), n, p.size(), worst);
+            AUREA_CHECK_MSG(worst < 0.03f, "a curva livre se afasta do quique");
+        }
+    }
+}
+
 AUREA_TEST(FreeEase, LinearIsIdentityAndEndpointsAreExact) {
     std::vector<FreeEasePoint> p;
     free_ease_linear(p);

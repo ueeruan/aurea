@@ -451,6 +451,50 @@ inline constexpr f32 kRandomDefaultCount = 6.0f / 30.0f;     ///< 8 degraus
 inline constexpr f32 kRandomDefaultSmooth = 0.0f;
 inline constexpr f32 kCyclicDefaultCount = 3.0f / 8.0f;
 
+/// 1.1.5: Quique em loop (`Interpolation::BounceLoop`) e Quique decrescente
+/// (`BounceDecay`). Usuário: "the ones we have feel stiff and only last for a
+/// certain amount of time. I want a looping bounce graph". O Quique de sempre
+/// encolhe os saltos no tempo (acaba cedo); aqui TODOS os saltos têm a mesma
+/// duração e ocupam o trecho inteiro: a queda inicial (meio arco, de 0 a 1) e
+/// depois N arcos balísticos que tocam o valor final (1) no fim de cada um.
+///   A (bx1) = saltos, 1 + round(A·15) → 1..16 (como o Repetir; mais que
+///             16 não cabe nos 64 pontos da curva livre ao converter)
+///   B (by1) = altura do salto (0..1 do trecho; 1 = volta ao valor inicial)
+///   C (bx2) = decaimento (só no BounceDecay): cada salto tem (1 − 0,9·C) da
+///             altura do anterior.
+/// Termina EXATAMENTE em 1 (o keyframe seguinte é exato), começa em 0.
+inline constexpr u32 kBounceLoopMaxCount = 16;
+inline constexpr f32 kBounceLoopDefaultCount = 5.0f / 15.0f;     ///< 6 saltos
+inline constexpr f32 kBounceLoopDefaultHeight = 1.0f;
+inline constexpr f32 kBounceDecayDefaultDecay = 0.35f;            ///< ≈ 0,69 da altura a cada salto
+
+/// Saltos (1..16) guardados em A.
+[[nodiscard]] inline u32 bounce_loop_count(f32 a) noexcept {
+    return 1u + static_cast<u32>(std::clamp(static_cast<int>(std::round(clampf(a, 0.0f, 1.0f) * 15.0f)), 0, 15));
+}
+
+/// O A de `count` saltos (1..16).
+[[nodiscard]] inline f32 bounce_loop_pack_count(u32 count) noexcept {
+    return static_cast<f32>(std::clamp<u32>(count, 1u, kBounceLoopMaxCount) - 1u) / 15.0f;
+}
+
+/// O quique que dura o trecho inteiro. `decay01` = 0 dá saltos iguais (o loop).
+[[nodiscard]] inline f32 bounce_loop_ease(f32 t, f32 count01, f32 height01, f32 decay01) noexcept {
+    if (!(t > 0.0f)) return 0.0f;
+    if (t >= 1.0f) return 1.0f;
+    const u32 n = bounce_loop_count(count01);
+    const f32 height = clampf(height01, 0.0f, 1.0f);
+    const f32 ratio = 1.0f - 0.9f * clampf(decay01, 0.0f, 1.0f);
+    // Meio arco de queda + n arcos inteiros, todos com a mesma duração.
+    const f32 p = t * (static_cast<f32>(n) + 0.5f);
+    if (p < 0.5f) return 4.0f * p * p;
+    const f32 q = p - 0.5f;
+    const u32 k = std::min(static_cast<u32>(q), n - 1u);
+    const f32 u = clampf(q - static_cast<f32>(k), 0.0f, 1.0f);
+    const f32 h = height * std::pow(ratio, static_cast<f32>(k));
+    return 1.0f - 4.0f * h * u * (1.0f - u);
+}
+
 /// Repetir com RETORNO SUAVE (testadora, dez/2026: "make this ease too, so
 /// it's not a drastic repeat transition"). Entre um ciclo e o seguinte a curva
 /// volta de 1 a 0 numa curva em S que continua a velocidade dos dois lados
@@ -497,7 +541,8 @@ inline constexpr f32 kRepeatReturnMaxShare = 0.5f;
 [[nodiscard]] constexpr bool ease_has_params(Interpolation kind) noexcept {
     return kind == Interpolation::Bounce || kind == Interpolation::Elastic || kind == Interpolation::Overshoot
         || kind == Interpolation::Steps || kind == Interpolation::Repeat || kind == Interpolation::PingPong
-        || kind == Interpolation::Wave || kind == Interpolation::Random || kind == Interpolation::Cyclic;
+        || kind == Interpolation::Wave || kind == Interpolation::Random || kind == Interpolation::Cyclic
+        || kind == Interpolation::BounceLoop || kind == Interpolation::BounceDecay;
 }
 /// Só estas têm espelho exato pelos parâmetros (x2 = sentido).
 [[nodiscard]] constexpr bool ease_has_mirror_param(Interpolation kind) noexcept {
@@ -693,6 +738,13 @@ inline constexpr f32 kRepeatReturnMaxShare = 0.5f;
             // Os pontos moram na Track (Track::key_ease). Sem ela, a bézier
             // aproximada que o keyframe guarda.
             return cubic_bezier(clampf(bx1, 0.0f, 1.0f), by1, clampf(bx2, 0.0f, 1.0f), by2, t);
+        case Interpolation::BounceLoop:
+            return by2 == kEaseParamMarker ? bounce_loop_ease(t, bx1, by1, 0.0f)
+                                           : bounce_loop_ease(t, kBounceLoopDefaultCount, kBounceLoopDefaultHeight, 0.0f);
+        case Interpolation::BounceDecay:
+            return by2 == kEaseParamMarker ? bounce_loop_ease(t, bx1, by1, bx2)
+                                           : bounce_loop_ease(t, kBounceLoopDefaultCount, kBounceLoopDefaultHeight,
+                                                              kBounceDecayDefaultDecay);
     }
     return t;
 }

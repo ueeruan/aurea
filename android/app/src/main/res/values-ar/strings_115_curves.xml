@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Quique em loop / decrescente e os parâmetros da curva (o arrasto no gráfico ficou livre). -->
+<resources>
+    <string name="curve_type_bounce_loop">ارتداد متكرر</string>
+    <string name="curve_type_bounce_decay">ارتداد متناقص</string>
+    <string name="om_curve_cat_loops">حلقات الارتداد</string>
+    <string name="curve_params_title">معلمات المنحنى</string>
+    <string name="curve_params_button">%1$s · ضبط</string>
+    <string name="curve_param_bounces">الارتدادات: %1$d</string>
+    <string name="curve_param_height">الارتفاع</string>
+    <string name="curve_param_decay">التناقص</string>
+    <string name="curve_param_strength">القوة</string>
+    <string name="curve_drag_free_hint">اسحب المنحنى لتحريكه بحرية</string>
+</resources>

@@ -220,11 +220,19 @@ enum class Interpolation : u8 {
     // seção FreeEase do arquivo; bx1..by2 guardam uma bézier aproximada, que é
     // o que um caminho sem a Track (ou um app antigo, que lê Linear) usa.
     FreeCurve,  ///< curva multiponto editável à mão (pontos e alças livres)
+    // 1.1.5: quique que dura o trecho INTEIRO (usuário: "I want a looping
+    // bounce graph"). Um par de keyframes dá N saltos de mesma duração, sem a
+    // pessoa pôr um keyframe por salto. Parâmetros em bx1/by1/bx2 com o
+    // marcador em by2 (core/Math.hpp, `bounce_loop_ease`).
+    BounceLoop,   ///< N saltos iguais até o fim do trecho (A = saltos, B = altura)
+    BounceDecay,  ///< N saltos de mesma duração que começam altos e diminuem (C = decaimento)
 };
 
 /// O último tipo de curva conhecido: os limites de leitura/validação usam este
 /// nome, não `Steps`, para um tipo novo não ser recusado como lixo.
-inline constexpr Interpolation kLastInterpolation = Interpolation::FreeCurve;
+inline constexpr Interpolation kLastInterpolation = Interpolation::BounceDecay;
+static_assert(static_cast<u8>(Interpolation::FreeCurve) == 16 && static_cast<u8>(Interpolation::BounceDecay) == 18,
+              "Interpolation é contrato de arquivo: só acrescente no fim");
 
 /// Modo da máscara na pilha (AE). `None` entra no FIM para os projetos
 /// gravados antes dele continuarem com os mesmos números.

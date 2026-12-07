@@ -3,6 +3,7 @@ package com.aurea.aurea.editor.panels
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /** Same monotone Hermite curve as the shared core, within one Repeat cycle. */
 internal fun repeatCycleEase(progress: Float, easeIn: Float, easeOut: Float): Float {
@@ -62,6 +63,37 @@ internal fun repeatCurve(t: Float, a: Float, b: Float, c: Float): Float {
     val s2 = s * s
     val s3 = s2 * s
     return (2f * s3 - 3f * s2 + 1f) + (s3 - 2f * s2 + s) * m0 + (s3 - s2) * m1
+}
+
+// --- 1.1.5: Quique em loop / Quique decrescente (`bounce_loop_ease`, core/Math.hpp) ---
+// Todos os saltos têm a MESMA duração e ocupam o trecho inteiro: a queda inicial
+// (meio arco, 0 → 1) e N arcos balísticos que tocam 1. A = saltos (1 + round(A·15)),
+// B = altura (0..1), C = decaimento (só no decrescente: cada salto tem 1 − 0,9·C
+// da altura do anterior).
+internal const val BOUNCE_LOOP_MAX = 16
+internal const val BOUNCE_LOOP_DEFAULT = 6
+internal const val BOUNCE_DECAY_DEFAULT = 0.35f
+
+/** Saltos (1..16) guardados em [a] (`bounce_loop_count`). */
+internal fun bounceLoopCountOf(a: Float): Int = 1 + roundHalfUp(a.coerceIn(0f, 1f) * 15f).coerceIn(0, 15)
+
+/** O A de [count] saltos (`bounce_loop_pack_count`). */
+internal fun bounceLoopPack(count: Int): Float = (count.coerceIn(1, BOUNCE_LOOP_MAX) - 1) / 15f
+
+/** A mesma conta do motor em f32 (desenho sem a biblioteca nativa, testes JVM). */
+internal fun bounceLoopCurve(t: Float, a: Float, height: Float, decay: Float): Float {
+    if (!(t > 0f)) return 0f
+    if (t >= 1f) return 1f
+    val n = bounceLoopCountOf(a)
+    val h0 = height.coerceIn(0f, 1f)
+    val ratio = 1f - 0.9f * decay.coerceIn(0f, 1f)
+    val p = t * (n + 0.5f)
+    if (p < 0.5f) return 4f * p * p
+    val q = p - 0.5f
+    val k = min(q.toInt(), n - 1)
+    val u = (q - k).coerceIn(0f, 1f)
+    val h = h0 * ratio.toDouble().pow(k.toDouble()).toFloat()
+    return 1f - 4f * h * u * (1f - u)
 }
 
 /** Same safeguarded inverse as the shared core: flat time tangents need
@@ -242,7 +274,11 @@ internal fun quickTypeEase(type: CurveQuickType, current: Ease): Ease {
 // =============================================================================
 
 /** Os grupos da coluna da direita (ids `curve.category.<tag>`; iguais no iOS). */
-internal enum class CurveCategory(val tag: String) { Curves("curves"), Bounces("bounces"), Steps("steps"), Free("free") }
+internal enum class CurveCategory(val tag: String) { Curves("curves"), Bounces("bounces"), Loops("loops"), Steps("steps"), Free("free") }
+
+/** 1.1.5: Quique em loop (6 saltos iguais, altura total) e Quique decrescente. */
+internal val DefaultBounceLoop = Ease(Interp.BOUNCE_LOOP, bounceLoopPack(BOUNCE_LOOP_DEFAULT), 1f, 0f, EASE_PARAM_MARKER)
+internal val DefaultBounceDecay = Ease(Interp.BOUNCE_DECAY, bounceLoopPack(BOUNCE_LOOP_DEFAULT), 1f, BOUNCE_DECAY_DEFAULT, EASE_PARAM_MARKER)
 
 /** Uma vaga da coluna de presets: o nome (recurso) e o easing que ela aplica. */
 internal class CurveSlot(val name: Int, val ease: Ease)
@@ -267,6 +303,14 @@ internal fun curveSlots(c: CurveCategory): List<CurveSlot?> = when (c) {
         CurveSlot(com.aurea.aurea.R.string.curve_type_wave, Ease(Interp.WAVE, 0f, 0f, 0f, 0f).wave()),
         CurveSlot(com.aurea.aurea.R.string.curve_type_cyclic, Ease(Interp.CYCLIC, 0f, 0f, 0f, 0f).cyclic()),
     )
+    // 1.1.5: quiques que duram o trecho inteiro (um par de keyframes, N saltos).
+    // As duas vagas de baixo ficam vazias (mesma altura das vagas dos outros grupos).
+    CurveCategory.Loops -> listOf(
+        CurveSlot(com.aurea.aurea.R.string.curve_type_bounce_loop, DefaultBounceLoop),
+        CurveSlot(com.aurea.aurea.R.string.curve_type_bounce_decay, DefaultBounceDecay),
+        null,
+        null,
+    )
     CurveCategory.Steps -> listOf(
         CurveSlot(com.aurea.aurea.R.string.pn_curve_steps4, Ease(Interp.STEPS, 0f, 0f, 1f, 1f)),
         CurveSlot(com.aurea.aurea.R.string.pn_ease_hold, Ease(Interp.HOLD, 0f, 0f, 1f, 1f)),
@@ -288,6 +332,7 @@ internal fun curveSlots(c: CurveCategory): List<CurveSlot?> = when (c) {
 /** O grupo que contém a curva do trecho (o grupo ativo da coluna). */
 internal fun curveCategoryOf(e: Ease): CurveCategory = when (e.interp) {
     Interp.BOUNCE, Interp.ELASTIC, Interp.OVERSHOOT, Interp.WAVE, Interp.CYCLIC -> CurveCategory.Bounces
+    Interp.BOUNCE_LOOP, Interp.BOUNCE_DECAY -> CurveCategory.Loops
     Interp.STEPS, Interp.HOLD, Interp.REPEAT, Interp.PING_PONG, Interp.RANDOM -> CurveCategory.Steps
     Interp.FREE -> CurveCategory.Free
     else -> CurveCategory.Curves
@@ -417,4 +462,46 @@ internal fun freeEaseRange(points: FloatArray, samples: FloatArray?): Pair<Float
     }
     val pad = (hi - lo) * 0.08f
     return (lo - pad) to (hi + pad)
+}
+
+/**
+ * 1.1.5 (dono: "a gente move e ele só pula"): a 1ª puxada numa curva com
+ * parâmetros (Quique, Elástico, Repetir...) converte a curva em pontos livres
+ * com a MESMA forma e pega o ponto do meio mais perto do dedo — a até [hit] px
+ * de ([px], [py]); −1 = nenhum perto (o painel põe um ponto em cima da curva
+ * ali). [plotX]/[plotY] levam o x/y do ponto ao gráfico (px).
+ */
+internal fun nearestInnerFreePoint(p: FloatArray, px: Float, py: Float, hit: Float, plotX: (Float) -> Float, plotY: (Float) -> Float): Int {
+    val n = freePointCount(p)
+    var best = hit
+    var at = -1
+    for (i in 1 until n - 1) {
+        val d = kotlin.math.hypot(plotX(p[i * 6]) - px, plotY(p[i * 6 + 1]) - py)
+        if (d < best) { best = d; at = i }
+    }
+    return at
+}
+
+/** O ponto do meio mais perto em x de [x] (−1 = a curva só tem as pontas). */
+internal fun nearestInnerFreePointByX(p: FloatArray, x: Float): Int {
+    val n = freePointCount(p)
+    var best = Float.MAX_VALUE
+    var at = -1
+    for (i in 1 until n - 1) {
+        val d = abs(p[i * 6] - x)
+        if (d < best) { best = d; at = i }
+    }
+    return at
+}
+
+/**
+ * O ponto [index] da curva livre [p0] arrastado pelo dedo ([dx], [dy] px) num
+ * gráfico de [width]×[height] px com a faixa [lo]..[hi]: x e y seguem o dedo
+ * sem encaixe (fica onde a pessoa soltar), dentro dos vizinhos e de −4..5.
+ */
+internal fun freeEaseDragPoint(p0: FloatArray, index: Int, dx: Float, dy: Float, width: Float, height: Float, lo: Float, hi: Float): FloatArray {
+    val w = max(1f, width)
+    val h = max(1f, height)
+    val span = if (hi - lo > 1e-3f) hi - lo else 1e-3f
+    return freeEaseMovePoint(p0, index, p0[index * 6] + dx / w, p0[index * 6 + 1] - dy / h * span)
 }

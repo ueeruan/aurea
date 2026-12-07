@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Quique em loop / decrescente e os parâmetros da curva (o arrasto no gráfico ficou livre). -->
+<resources>
+    <string name="curve_type_bounce_loop">循环弹跳</string>
+    <string name="curve_type_bounce_decay">衰减弹跳</string>
+    <string name="om_curve_cat_loops">弹跳循环</string>
+    <string name="curve_params_title">曲线参数</string>
+    <string name="curve_params_button">%1$s · 调整</string>
+    <string name="curve_param_bounces">弹跳次数：%1$d</string>
+    <string name="curve_param_height">高度</string>
+    <string name="curve_param_decay">衰减</string>
+    <string name="curve_param_strength">力度</string>
+    <string name="curve_drag_free_hint">拖动曲线即可自由移动</string>
+</resources>

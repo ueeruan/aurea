@@ -1418,12 +1418,28 @@ private struct CurvePick: ViewModifier {
     }
 }
 
+/// 1.1.5: o Estúdio desenha o gráfico por cima da prévia (`preview`), pula a barra de
+/// reprodução e a faixa da camada (`gap`) e põe as ferramentas embaixo.
+struct StudioCurveFrame {
+    let preview: CGFloat
+    let gap: CGFloat
+}
+
+private struct CurvePanelBackground: ViewModifier {
+    let filled: Bool
+    func body(content: Content) -> some View {
+        if filled { content.contentShape(Rectangle()).background(AureaColors.panelFrameBackground, ignoresSafeAreaEdges: []) }
+        else { content }
+    }
+}
+
 @MainActor
 struct NativeCurvePanel: View {
     @EnvironmentObject private var model: AureaModel
     @Environment(\.dismiss) private var dismissExpanded
     var expanded = false
     var showsPlayback = false
+    var studio: StudioCurveFrame? = nil
     @State private var fullscreen = false
     @State private var ease = CurveEase.linear
     /// A curva do trecho amostrada pelo motor (o que o gráfico desenha).
@@ -1492,49 +1508,14 @@ struct NativeCurvePanel: View {
     var body: some View {
         Group {
             if let segment {
+                Group {
+                if let studio { studioLayout(segment, studio) } else {
                 HStack(spacing: 0) {
                     leftColumn(segment)
                     divider
                     VStack(spacing: 0) {
                         // Os parâmetros (Quique, Elástico, Passar do ponto) numa faixa no TOPO do gráfico.
-                        ZStack(alignment: .bottom) {
-                            if graphMode == 0, let points = freePoints, !freeDragHold {
-                                NativeFreeCurveGraph(points: points, samples: samples, progress: progress(segment),
-                                    description: AureaText.t("curve_free_hint"),
-                                    sampler: { freeSamples($0) },
-                                    onBegin: { model.beginGesture("curva livre") },
-                                    onChange: { applyFree($0, to: segment.start); model.refreshModel(force: true) },
-                                    onEnd: { model.endGesture() },
-                                    onSet: { setFree($0, to: segment.start) },
-                                    insert: { pts, x in
-                                        let next = model.engine.freeEaseInsert(pts.map { NSNumber(value: $0) }, x: x).map(\.floatValue)
-                                        return next.count >= 12 ? next : nil
-                                    },
-                                    remove: { pts, index in
-                                        let next = model.engine.freeEaseRemove(pts.map { NSNumber(value: $0) }, index: UInt32(max(0, index))).map(\.floatValue)
-                                        return next.count >= 12 ? next : nil
-                                    })
-                                    .id("\(layer):\(segment.id):free")
-                            } else if graphMode == 0 {
-                                NativeCurveGraph(ease: ease, samples: samples, progress: progress(segment), overshoot: overshoot,
-                                    onBegin: { model.beginGesture("curva") },
-                                    onChange: { apply($0, to: segment.start); model.refreshModel(force: true) },
-                                    onEnd: { model.endGesture() },
-                                    toFree: { freeFromCurve($0) },
-                                    insert: { pts, x in
-                                        let next = model.engine.freeEaseInsert(pts.map { NSNumber(value: $0) }, x: x).map(\.floatValue)
-                                        return next.count >= 12 ? next : nil
-                                    },
-                                    sampler: { freeSamples($0) },
-                                    onFreeBegin: { freeDragHold = true; model.beginGesture("curva livre") },
-                                    onFreeChange: { applyFree($0, to: segment.start); model.refreshModel(force: true) },
-                                    onFreeEnd: { model.endGesture(); freeDragHold = false },
-                                    description: AureaText.t("curve_drag_free_hint"))
-                                    .id("\(layer):\(segment.id)")
-                            } else {
-                                NativeTrackGraph(layer: layer, keys: track, speed: graphMode == 2)
-                            }
-                        }
+                        graphArea(segment)
                         // Bugs 0.3.4 (bug 10): no gráfico de Valor/Velocidade a faixa ◀ ▶
                         // ficava POR CIMA da base do gráfico e tomava o toque dos pontos de
                         // valor baixo. Aqui ela fica ABAIXO dele (par do CurvePanel.kt).
@@ -1549,6 +1530,8 @@ struct NativeCurvePanel: View {
                         presetColumn(segment)
                         groupColumn(segment)
                     }
+                }
+                }
                 }
                 .sheet(isPresented: $temporalOpen) {
                     CurveTemporalSheet(ease: ease,
@@ -1568,6 +1551,7 @@ struct NativeCurvePanel: View {
                             .padding(.horizontal, 16).padding(.vertical, 8)
                     }.buttonStyle(AureaPressStyle(shrink: 1))
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, studioTop)
                 .onAppear {
                     // Correção #5 (0.4.4): antes de voltar, procura um trecho que exista
                     // (par do `recoverCurveSegment` do Android); só sem nenhum avisa e volta.
@@ -1576,8 +1560,9 @@ struct NativeCurvePanel: View {
                     }
                 }
             }
-        }.clipped().contentShape(Rectangle())
-        .background(AureaColors.panelFrameBackground, ignoresSafeAreaEdges: [])
+        }.clipped()
+        // No Estúdio o vão da barra de reprodução fica livre para o toque.
+        .modifier(CurvePanelBackground(filled: studio == nil))
         .accessibilityElement(children: .contain).accessibilityIdentifier("curve.panel")
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if expanded || showsPlayback { playbackControl }
@@ -1602,6 +1587,199 @@ struct NativeCurvePanel: View {
         .onChange(of: model.primarySelection) { _ in followLayer() }
         .onChange(of: model.status.playhead) { _ in if model.status.playing == 0 { followPlayhead() } }
         .onChange(of: model.status.playing) { playing in if playing == 0 { followPlayhead() } }
+    }
+
+    private func graphArea(_ segment: Segment) -> some View {
+        ZStack(alignment: .bottom) {
+            if graphMode == 0, let points = freePoints, !freeDragHold {
+                NativeFreeCurveGraph(points: points, samples: samples, progress: progress(segment),
+                    description: AureaText.t("curve_free_hint"),
+                    sampler: { freeSamples($0) },
+                    onBegin: { model.beginGesture("curva livre") },
+                    onChange: { applyFree($0, to: segment.start); model.refreshModel(force: true) },
+                    onEnd: { model.endGesture() },
+                    onSet: { setFree($0, to: segment.start) },
+                    insert: { pts, x in
+                        let next = model.engine.freeEaseInsert(pts.map { NSNumber(value: $0) }, x: x).map(\.floatValue)
+                        return next.count >= 12 ? next : nil
+                    },
+                    remove: { pts, index in
+                        let next = model.engine.freeEaseRemove(pts.map { NSNumber(value: $0) }, index: UInt32(max(0, index))).map(\.floatValue)
+                        return next.count >= 12 ? next : nil
+                    })
+                    .id("\(layer):\(segment.id):free")
+            } else if graphMode == 0 {
+                NativeCurveGraph(ease: ease, samples: samples, progress: progress(segment), overshoot: overshoot,
+                    onBegin: { model.beginGesture("curva") },
+                    onChange: { apply($0, to: segment.start); model.refreshModel(force: true) },
+                    onEnd: { model.endGesture() },
+                    toFree: { freeFromCurve($0) },
+                    insert: { pts, x in
+                        let next = model.engine.freeEaseInsert(pts.map { NSNumber(value: $0) }, x: x).map(\.floatValue)
+                        return next.count >= 12 ? next : nil
+                    },
+                    sampler: { freeSamples($0) },
+                    onFreeBegin: { freeDragHold = true; model.beginGesture("curva livre") },
+                    onFreeChange: { applyFree($0, to: segment.start); model.refreshModel(force: true) },
+                    onFreeEnd: { model.endGesture(); freeDragHold = false },
+                    description: AureaText.t("curve_drag_free_hint"))
+                    .id("\(layer):\(segment.id)")
+            } else {
+                NativeTrackGraph(layer: layer, keys: track, speed: graphMode == 2)
+            }
+        }
+    }
+
+    // MARK: Estúdio (gráfico sobre a prévia, ferramentas embaixo)
+
+    private var studioTop: CGFloat { studio.map { $0.preview + $0.gap } ?? 0 }
+
+    private func studioLayout(_ segment: Segment, _ frame: StudioCurveFrame) -> some View {
+        VStack(spacing: 0) {
+            graphArea(segment)
+                .frame(maxWidth: .infinity).frame(height: frame.preview)
+                .background(Color.black.opacity(0.55))
+                .contentShape(Rectangle())
+                .keepLtr()
+            Color.clear.frame(height: frame.gap).allowsHitTesting(false)
+            ScrollView {
+                VStack(spacing: 0) {
+                    studioTools(segment)
+                    segmentNavigation(segment)
+                    if graphMode == 0 {
+                        studioCategories(segment)
+                        studioOptions(segment)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(AureaColors.panelFrameBackground)
+        }
+    }
+
+    private func studioTools(_ segment: Segment) -> some View {
+        let local = model.localPlayhead
+        let keyHere: Bool = track.contains { $0.time == local }
+        let invertible: Bool = ease.supportsInversion
+        let canPaste: Bool = CurveClipboard.ease != nil
+        return HStack(spacing: 0) {
+            studioButton("curve.keyframe", AureaText.t(keyHere ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui"), action: { toggleKey(segment) }) {
+                KeyframeDiamondIcon(look: keyHere ? .keyHere : .animated, enabled: true)
+            }
+            studioButton("curve.copy", AureaText.t("panel_copiar_curva"), action: copyCurve) { studioGlyph(CupertinoGlyph.DocOnDoc) }
+            studioButton("curve.paste", AureaText.t("panel_colar_curva"), enabled: canPaste, action: { pasteCurve(segment) }) {
+                studioGlyph(CupertinoGlyph.DocOnClipboard)
+            }
+            studioButton("curve.reverse", AureaText.t("om_curve_reverse"), enabled: invertible, action: { invertCurve(segment) }) {
+                studioGlyph(CupertinoGlyph.ArrowRightArrowLeft)
+            }
+            studioButton("curve.menu", AureaText.t("editor_mais"), action: { menuOpen = true }) { studioGlyph(CupertinoGlyph.Ellipsis) }
+                .aureaAnchoredMenu(isPresented: $menuOpen, tag: "curve.menu.list") { menuEntries(segment) }
+        }
+        .frame(height: 44)
+    }
+
+    private func studioGlyph(_ glyph: Character) -> some View {
+        CupertinoGlyph.text(glyph, size: 20, color: AureaColors.railIconInk)
+    }
+
+    private func studioButton<Icon: View>(_ id: String, _ label: String, enabled: Bool = true, action: @escaping () -> Void,
+                                          @ViewBuilder icon: () -> Icon) -> some View {
+        cell(id, label: label, enabled: enabled, action: action, icon: icon).opacity(enabled ? 1 : 0.25)
+    }
+
+    private func copyCurve() {
+        CurveClipboard.ease = ease
+        CurveClipboard.free = freePoints
+        model.toast = AureaText.t("curve_copied")
+    }
+
+    private func pasteCurve(_ segment: Segment) {
+        if let free = CurveClipboard.free { setFree(free, to: segment.start) }
+        else if let copied = CurveClipboard.ease { set(copied, to: segment.start, label: "colar curva") }
+    }
+
+    private func invertCurve(_ segment: Segment) {
+        if let inverted = ease.inverted { set(inverted, to: segment.start, label: "inverter curva") }
+        else { model.toast = AureaText.t("pn_curve_symmetric") }
+    }
+
+    private func pickCategory(_ c: CurveCategory, _ segment: Segment) {
+        if c == .free { if ease.interpolation != 16 { setFree(freeFromCurve(ease), to: segment.start) } }
+        else if let next = curveCategoryEase(c, current: ease) { set(next, to: segment.start, label: "tipo de curva") }
+    }
+
+    private func studioCategories(_ segment: Segment) -> some View {
+        let category = curveCategoryOf(ease)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(CurveCategory.allCases, id: \.self) { c in
+                    let active: Bool = c == category
+                    let off: Bool = onlyBezier && c != .curves
+                    Button { pickCategory(c, segment) } label: {
+                        Text(AureaText.t(c.nameKey)).font(.aurea(size: 13, weight: .semibold)).lineLimit(1)
+                            .foregroundColor(active ? AureaColors.accent : AureaColors.muted)
+                            .padding(.horizontal, 10).frame(height: 40).contentShape(Rectangle())
+                    }
+                    .buttonStyle(AureaPressStyle(shrink: 0.96))
+                    .disabled(off)
+                    .opacity(off ? 0.25 : 1)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                    .accessibilityIdentifier("curve.category.\(c.rawValue)")
+                }
+            }
+            .padding(.horizontal, 8)
+        }
+        .frame(height: 40)
+    }
+
+    /// As vagas do grupo; em Curvas entram também as prontas e as salvas.
+    private func studioCurves(_ category: CurveCategory) -> [(name: String, ease: CurveEase)] {
+        var out: [(name: String, ease: CurveEase)] = []
+        for slot in curveSlots(category) { if let slot { out.append((AureaText.t(slot.nameKey), slot.ease)) } }
+        if category == .curves {
+            for item in curveStandardPresets { out.append((AureaText.t(item.key), item.ease)) }
+            for item in saved { out.append((item.name, item.ease)) }
+        }
+        return out
+    }
+
+    private func studioOptions(_ segment: Segment) -> some View {
+        let category = curveCategoryOf(ease)
+        let options = studioCurves(category)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 6) {
+                ForEach(options.indices, id: \.self) { index in
+                    studioOption(segment, category, index, name: options[index].name, option: options[index].ease)
+                }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+        }
+        .frame(height: 72)
+    }
+
+    private func studioOption(_ segment: Segment, _ category: CurveCategory, _ index: Int, name: String, option: CurveEase) -> some View {
+        let active: Bool = curveSlotActive(ease, option)
+        let enabled: Bool = !onlyBezier || category == .curves
+        let points: [Float] = thumbnails[thumbnailKey(option)] ?? engineSamples(option, count: 49) ?? []
+        return Button {
+            if category == .free { setFree(freeFromCurve(option), to: segment.start) }
+            else if !(option.same(ease) && option.interpolation == ease.interpolation) { set(option, to: segment.start, label: "preset de curva") }
+        } label: {
+            VStack(spacing: 2) {
+                CurveTypeThumbnail(points: points, active: active)
+                Text(name).font(.aurea(size: 11)).foregroundColor(AureaColors.text).lineLimit(1)
+            }
+            .padding(.vertical, 6).padding(.horizontal, 4)
+            .frame(width: 72)
+            .modifier(CurvePick(active: active))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 0.96))
+        .disabled(!enabled)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier("curve.slot.\(index)")
     }
 
     private var playbackControl: some View {

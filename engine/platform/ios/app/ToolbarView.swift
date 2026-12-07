@@ -182,49 +182,7 @@ struct TopBarView: View {
         }
     }
 
-    /// Título da seção aberta da camada (par do `panelSectionTitle` do Android);
-    /// nil sem seção (doca, nada aberto ou o painel de exportar).
-    private var sectionTitle: String? {
-        switch model.panel {
-        case .none, .dock, .exportPanel: return nil
-        case .transform: return AureaText.t("sh_dock_transform")
-        case .text: return AureaText.t("sh_dock_edit_text")
-        case .effects: return AureaText.t("panel_efeitos")
-        // 13/11/2026: o modelo importado abre o painel do modelo (Material · Textura · Animação · Sombra).
-        case .layer3D:
-            if (model.face3D == .material || model.face3D == .object) && model.importedModelSelected { return AureaText.t("m3d_title") }
-            return AureaText.t(model.face3D.titleKey ?? "panel_material_ambiente")
-        case .appearance: return AureaText.t("panel_mistura_opacidade")
-        case .speed: return AureaText.t("panel_tempo_velocidade")
-        case .clipEdit: return AureaText.t("i18n_clip_modes")
-        case .audio: return AureaText.t("panel_som")
-        case .shape: return AureaText.t("panel_cor_preenchimento")
-        case .shapeEdit: return AureaText.t("panel_editar_forma")
-        case .mask: return AureaText.t("panel_mascara_recorte")
-        case .textAnimation: return AureaText.t("panel_animacao")
-        case .curve: return AureaText.t("panel_easing_curve")
-        case .presets: return AureaText.t("panel_presets")
-        case .particles: return AureaText.t("panel_particulas")
-        case .tracking: return AureaText.t("trk_motion_title")
-        case .cameraTracking: return AureaText.t("cam_tracker_title")
-        case .captions: return AureaText.t("panel_legendas")
-        case .vector: return AureaText.t(model.vectorFace == .fill ? "panel_cor_preenchimento" : "fn_vec_paths_title")
-        case .filters: return AureaText.t("grade_title_filters")
-        case .adjust: return AureaText.t("grade_title_adjust")
-        // Omega aparência (área 05).
-        case .borderShadow: return AureaText.t("om_ap_bs_title")
-        case .camera: return AureaText.t("om_ap_cam_title")
-        // Omega conteúdo (área 06).
-        case .drawing: return AureaText.t("om_draw_title")
-        case .editPoints: return AureaText.t("om_pts_title")
-        // Funções do AUREA (13/11/2026).
-        case .layerOptions: return AureaText.t("fn_tool_layer_options")
-        case .layer3DFunctions: return AureaText.t("fn_tool_layer3d")
-        case .textLayout: return AureaText.t("fn_text_layout")
-        case .animation: return AureaText.t("panel_animacao")
-        case .motionSculpt: return AureaText.t(model.selectedLayer?.kind == 8 ? "camera_sculpt_title" : "sculpt_title")
-        }
-    }
+    private var sectionTitle: String? { model.sectionTitle }
 
     /// A BARRA DA SEÇÃO (par do SectionTopBar.kt): a barra do painel de
     /// propriedade da referência (`PanelBar`, Omega fundação F5) — `‹` + o
@@ -2167,4 +2125,50 @@ func layerMenuActions(kind: UInt32, clipMask: Bool, canConvertOutline: Bool) -> 
     if media || kind == 3 { out.append(.mediaInfo) }
     if kind == 1 { out.append(.extractAudio) }
     return out
+}
+
+extension AureaModel {
+    /// Título da seção aberta da camada (par do `panelSectionTitle` do Android);
+    /// nil sem seção (doca, nada aberto ou o painel de exportar).
+    var sectionTitle: String? {
+        switch panel {
+        case .none, .dock, .exportPanel: return nil
+        case .transform: return AureaText.t("sh_dock_transform")
+        case .text: return AureaText.t("sh_dock_edit_text")
+        case .effects: return AureaText.t("panel_efeitos")
+        // 13/11/2026: o modelo importado abre o painel do modelo (Material · Textura · Animação · Sombra).
+        case .layer3D:
+            if (face3D == .material || face3D == .object) && importedModelSelected { return AureaText.t("m3d_title") }
+            return AureaText.t(face3D.titleKey ?? "panel_material_ambiente")
+        case .appearance: return AureaText.t("panel_mistura_opacidade")
+        case .speed: return AureaText.t("panel_tempo_velocidade")
+        case .clipEdit: return AureaText.t("i18n_clip_modes")
+        case .audio: return AureaText.t("panel_som")
+        case .shape: return AureaText.t("panel_cor_preenchimento")
+        case .shapeEdit: return AureaText.t("panel_editar_forma")
+        case .mask: return AureaText.t("panel_mascara_recorte")
+        case .textAnimation: return AureaText.t("panel_animacao")
+        case .curve: return AureaText.t("panel_easing_curve")
+        case .presets: return AureaText.t("panel_presets")
+        case .particles: return AureaText.t("panel_particulas")
+        case .tracking: return AureaText.t("trk_motion_title")
+        case .cameraTracking: return AureaText.t("cam_tracker_title")
+        case .captions: return AureaText.t("panel_legendas")
+        case .vector: return AureaText.t(vectorFace == .fill ? "panel_cor_preenchimento" : "fn_vec_paths_title")
+        case .filters: return AureaText.t("grade_title_filters")
+        case .adjust: return AureaText.t("grade_title_adjust")
+        // Omega aparência (área 05).
+        case .borderShadow: return AureaText.t("om_ap_bs_title")
+        case .camera: return AureaText.t("om_ap_cam_title")
+        // Omega conteúdo (área 06).
+        case .drawing: return AureaText.t("om_draw_title")
+        case .editPoints: return AureaText.t("om_pts_title")
+        // Funções do AUREA (13/11/2026).
+        case .layerOptions: return AureaText.t("fn_tool_layer_options")
+        case .layer3DFunctions: return AureaText.t("fn_tool_layer3d")
+        case .textLayout: return AureaText.t("fn_text_layout")
+        case .animation: return AureaText.t("panel_animacao")
+        case .motionSculpt: return AureaText.t(selectedLayer?.kind == 8 ? "camera_sculpt_title" : "sculpt_title")
+        }
+    }
 }

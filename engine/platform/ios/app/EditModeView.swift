@@ -620,8 +620,13 @@ enum EditIcon: Hashable {
     case presets, music, voice, waveform, speed, delete, mask, replace
     case cutout, freeze, track, mainTrack, pencil, transform, duplicate, opacity
     case draw, vector, shapeEdit, cube
+    // 1.1.5: ícones do Estúdio (os mesmos traços de EditToolIcons.kt).
+    case moveUp, moveDown, cutHead, cutTail, splitHere, moveHere, stretchHere, groupLayers
+    case ungroup, enterGroup, grid, marker, save, particles, framePrev, frameNext
+    case nullObject, cameraView, interpolate, blend, fade, link, motionBlur, handle
+    case curve, reset, media
 
-    var filled: Bool { self == .select || self == .play || self == .pause }
+    var filled: Bool { self == .select || self == .play || self == .pause || self == .framePrev || self == .frameNext }
     var paths: [Path] { Self.geometry[self] ?? [] }
 
     // Same 24-point artwork as Android's EditToolIcons.kt. Build each path once.
@@ -695,6 +700,33 @@ enum EditIcon: Hashable {
             .vector: [[5, 19, 11, 6, 19, 13], [3, 19, 5, 17, 7, 19, 5, 21, 3, 19], [9, 6, 11, 4, 13, 6, 11, 8, 9, 6], [17, 13, 19, 11, 21, 13, 19, 15, 17, 13]],
             .shapeEdit: [[5, 4, 17, 4, 19, 6, 19, 11, 17, 13, 5, 13, 3, 11, 3, 6, 5, 4], [3, 19, 10, 19], [14, 19, 21, 19], [10, 19, 12, 17, 14, 19, 12, 21, 10, 19]],
             .cube: [[12, 2, 21, 7, 21, 17, 12, 22, 3, 17, 3, 7, 12, 2], [3, 7, 12, 12, 21, 7], [12, 12, 12, 22]],
+            .moveUp: [[12, 20, 12, 5], [6, 11, 12, 5, 18, 11]],
+            .moveDown: [[12, 4, 12, 19], [6, 13, 12, 19, 18, 13]],
+            .cutHead: [[8, 3, 8, 21], [8, 7, 19, 7, 21, 9, 21, 15, 19, 17, 8, 17], [3, 7, 5, 7], [3, 17, 5, 17]],
+            .cutTail: [[16, 3, 16, 21], [16, 7, 5, 7, 3, 9, 3, 15, 5, 17, 16, 17], [19, 7, 21, 7], [19, 17, 21, 17]],
+            .splitHere: [[12, 2, 12, 22], [9, 7, 3, 7, 3, 17, 9, 17], [15, 7, 21, 7, 21, 17, 15, 17]],
+            .moveHere: [[12, 3, 12, 21], [2, 12, 9, 12], [6, 9, 9, 12, 6, 15], [15, 8, 21, 8, 21, 16, 15, 16, 15, 8]],
+            .stretchHere: [[20, 3, 20, 21], [3, 8, 3, 16], [3, 12, 16, 12], [13, 9, 16, 12, 13, 15]],
+            .groupLayers: [[3, 6, 3, 3, 6, 3], [18, 3, 21, 3, 21, 6], [21, 18, 21, 21, 18, 21], [6, 21, 3, 21, 3, 18], [7, 7, 14, 7, 14, 14, 7, 14, 7, 7], [17, 10, 17, 17, 10, 17]],
+            .ungroup: [[3, 4, 11, 4, 11, 11, 3, 11, 3, 4], [13, 13, 21, 13, 21, 20, 13, 20, 13, 13], [15, 9, 19, 5], [15, 5, 19, 5, 19, 9]],
+            .enterGroup: [[11, 4, 19, 4, 21, 6, 21, 18, 19, 20, 11, 20], [3, 12, 15, 12], [11, 8, 15, 12, 11, 16]],
+            .grid: [[3, 3, 21, 3, 21, 21, 3, 21, 3, 3], [9, 3, 9, 21], [15, 3, 15, 21], [3, 9, 21, 9], [3, 15, 21, 15]],
+            .marker: [[5, 3, 19, 3, 19, 15, 12, 21, 5, 15, 5, 3], [12, 7, 12, 14], [8.5, 10.5, 15.5, 10.5]],
+            .save: [[4, 14, 4, 19, 6, 21, 18, 21, 20, 19, 20, 14], [12, 3, 12, 15], [7, 10, 12, 15, 17, 10]],
+            .particles: [[12, 8, 16, 12, 12, 16, 8, 12, 12, 8], [4, 5, 6, 5], [17, 3, 19, 5], [20, 14, 21, 16], [4, 17, 7, 19], [14, 21, 16, 20], [10, 3, 11, 3]],
+            .framePrev: [[17, 5, 17, 19, 7, 12, 17, 5]],
+            .frameNext: [[7, 5, 17, 12, 7, 19, 7, 5]],
+            .nullObject: [[9, 6, 15, 6, 18, 9, 18, 15, 15, 18, 9, 18, 6, 15, 6, 9, 9, 6], [3, 3, 5, 3, 5, 5, 3, 5, 3, 3], [19, 3, 21, 3, 21, 5, 19, 5, 19, 3], [3, 19, 5, 19, 5, 21, 3, 21, 3, 19], [19, 19, 21, 19, 21, 21, 19, 21, 19, 19]],
+            .cameraView: [[3, 7, 15, 7, 15, 17, 3, 17, 3, 7], [15, 11, 21, 7, 21, 17, 15, 13]],
+            .interpolate: [[3, 6, 8, 6, 8, 18, 3, 18, 3, 6], [16, 6, 21, 6, 21, 18, 16, 18, 16, 6], [12, 7, 12, 9], [12, 11, 12, 13], [12, 15, 12, 17]],
+            .blend: [[3, 8, 8, 4, 14, 6, 16, 12, 13, 17, 7, 18, 3, 14, 3, 8], [9, 10, 13, 6, 19, 7, 21, 13, 18, 19, 12, 20, 8, 16, 9, 10]],
+            .fade: [[3, 18, 10, 6, 14, 6, 21, 18], [3, 21, 21, 21]],
+            .link: [[9, 15, 15, 9], [11, 6, 14, 3, 18, 3, 21, 6, 21, 10, 18, 13], [13, 18, 10, 21, 6, 21, 3, 18, 3, 14, 6, 11]],
+            .motionBlur: [[14, 6, 18, 7, 20, 11, 18, 15, 14, 17, 10, 15, 9, 11, 10, 7, 14, 6], [2, 8, 6, 8], [1, 12, 6, 12], [2, 16, 6, 16]],
+            .handle: [[5, 8, 19, 8], [5, 12, 19, 12], [5, 16, 19, 16]],
+            .curve: [[3, 20, 10, 18, 14, 6, 21, 4]],
+            .reset: [[5, 5, 5, 10, 10, 10], [5, 10, 8, 6, 12, 5, 17, 7, 19, 12, 17, 17, 12, 19, 7, 17]],
+            .media: [[3, 5, 21, 5, 21, 19, 3, 19, 3, 5], [3, 16, 9, 10, 14, 15, 17, 12, 21, 16], [15, 8, 17, 8, 17, 10, 15, 10, 15, 8]],
         ]
         var paths: [EditIcon: [Path]] = [:]
         for (icon, segments) in strokes {
@@ -763,7 +795,7 @@ private struct LaneClip {
     let virtual: Bool
 }
 
-private func firstEditIndex(_ count: Int, matching: (Int) -> Bool) -> Int {
+func firstEditIndex(_ count: Int, matching: (Int) -> Bool) -> Int {
     var low = 0, high = count
     while low < high {
         let middle = low + (high - low) / 2
@@ -865,7 +897,7 @@ private struct ClipDrag {
 }
 
 /// Indexes boundaries once per drag, with the original priority for equidistant targets.
-private struct EditSnapTargets {
+struct EditSnapTargets {
     private let ordered: [Int64]
 
     init(_ targets: [Int32]) {

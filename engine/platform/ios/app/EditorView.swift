@@ -28,6 +28,7 @@ struct EditorView: View {
     @State private var dividerStart: CGFloat?
     private var tabletTextEntry: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && model.textModeActive && !model.fullscreen && !model.sceneEditor
+            && !model.usesStudio
     }
 
     private var workspace: some View {
@@ -38,7 +39,8 @@ struct EditorView: View {
             let height: CGFloat = geometry.size.height
             let roomy: Bool = width >= 600
             let floatingText: Bool = tabletTextEntry && roomy
-            let curveSheet: Bool = model.sheetContent == .curve
+            let studio: Bool = model.usesStudio
+            let curveSheet: Bool = !studio && model.sheetContent == .curve
             let floatingCurve: Bool = !model.fullscreen && !model.sceneEditor && curveSheet && roomy && height >= 430
             let curveAllowsWide: Bool = model.panel != .curve || floatingCurve
             let wide: Bool = !model.fullscreen && curveAllowsWide && EditorLayout.isWide(width, height)
@@ -63,6 +65,9 @@ struct EditorView: View {
             Group {
                 if model.sceneEditor {
                     SceneLayoutWorkspace(height: geometry.size.height, width: geometry.size.width)
+                } else if studio {
+                    // 1.1.5: a interface Estúdio (StudioView.swift).
+                    StudioView()
                 } else if editingWorkspace {
                     // A interface de Edição (0.2.5): trilha principal e Dock em níveis.
                     EditModeView(height: geometry.size.height, floatingCurve: floatingCurve, floatingText: floatingText)
@@ -188,7 +193,7 @@ struct EditorView: View {
             }
             // Omega conteúdo (área 06, P0-3): os popups da barra de estilo do modo de texto.
             .overlay(alignment: .top) {
-                if !model.sceneEditor && !model.usesEditingWorkspace && !model.fullscreen {
+                if !model.sceneEditor && !model.usesEditingWorkspace && !model.usesStudio && !model.fullscreen {
                     TextStylePopupLayer(top: wide ? EditorLayout.topBar : metrics.topBar)
                 }
             }
@@ -269,7 +274,7 @@ struct EditorView: View {
         }
         // Omega adicionar (área 08, P0-1): o adicionar é embutido acima da barra; só a
         // interface de Edição (sem a barra) segue com a janela.
-        .overlay { if model.showAddLayer && !model.sceneEditor && model.usesEditingWorkspace { ShellAddCategoryDialog() } }
+        .overlay { if model.showAddLayer && !model.sceneEditor && (model.usesEditingWorkspace || model.usesStudio) { ShellAddCategoryDialog() } }
         // Omega adicionar (área 08, P1-1/P1-3/P0-6): os "Ver tudo" em tela cheia (um por fundo:
         // várias apresentações no mesmo nó o SwiftUI ignora).
         .background(Color.clear.fullScreenCover(isPresented: $model.omegaMediaBrowser) { MediaBrowserView().environmentObject(model) })
@@ -576,7 +581,7 @@ private struct ModelOptimizePrompt: ViewModifier {
                                 .background(AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 8))
                         }.accessibilityLabel(model.gizmoLocalSpace ? "Local XYZ" : "World XYZ").accessibilityIdentifier("stage.gizmo.space")
                     }
-                    if !model.sceneEditor {
+                    if !model.sceneEditor && !model.usesStudio {
                         Button {
                             model.autoKeyTransforms.toggle()
                             model.toast = AureaText.t(model.autoKeyTransforms ? "ios_autokey_on" : "ios_autokey_off")
@@ -587,7 +592,9 @@ private struct ModelOptimizePrompt: ViewModifier {
                         }.accessibilityLabel(model.autoKeyTransforms ? "Auto-Key: On" : "Auto-Key: Off").accessibilityIdentifier("stage.autokey")
                     }
                 }.font(.aurea(size: 14)).foregroundStyle(AureaColors.text).buttonStyle(.plain)
-                    .padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    // No Estúdio o canto de baixo é do botão "Vista 3D".
+                    .padding(8).padding(.bottom, model.usesStudio ? 42 : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             }
             if model.hudVisible { ShellPerfHud().padding(.leading, 8).padding(.top, 6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).allowsHitTesting(false) }
             if let label = model.previewBufferLabel, !model.exporting {
@@ -611,7 +618,7 @@ private struct ModelOptimizePrompt: ViewModifier {
             // "NN%" no canto sup-esq (o chip "250 %" saiu: o 100 % mora no número da
             // coluna de modos) e a coluna de modos presa à direita (P0-5).
             if !model.rawPlayback && !model.fullscreen && !model.sceneEditor {
-                if !model.usesEditingWorkspace {
+                if !model.usesEditingWorkspace && !model.usesStudio {
                     CanvasZoomMode().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 // 0.4.1 (mockup "interface 03"): grade, modos de visão e zoom flutuando no canto sup-dir.
                 StageFloatPills().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -1126,7 +1133,7 @@ struct ContextSheet: View {
                 EmptyView()
             // Plugin V3: estes cinco um plugin pode substituir (sempre com volta ao original).
             case .transform:
-                PluginPanelOr("transform") { TransformView() }
+                if model.usesStudio { StudioTransformPanel() } else { PluginPanelOr("transform") { TransformView() } }
             case .text:
                 TextPanelView()
             case .effects:
@@ -1142,7 +1149,7 @@ struct ContextSheet: View {
             case .clipEdit:
                 ClipEditPanel()
             case .audio:
-                AudioPanel()
+                if model.usesStudio { StudioSoundPanel() } else { AudioPanel() }
             case .shape:
                 // Omega aparência (P0-3): Cor e preenchimento na moldura comum (ColorFillPanel.swift).
                 ColorFillPanel()
@@ -1199,14 +1206,17 @@ struct ContextSheet: View {
         }
         // 0.4.1 (mockup "interface 03"): a folha do inspetor — cantos de cima de 28, fundo
         // #0E0E10, fio de 16 % e o puxador de 34 × 4 no topo.
-        .padding(.top, 8)
+        // 1.1.5: no Estúdio o painel encosta na faixa da camada, sem folha nem puxador.
+        .padding(.top, model.usesStudio ? 0 : 8)
         .background(AureaColors.editorPanel)
-        .clipShape(DockSheetShape(radius: 28))
-        .overlay(DockSheetShape(radius: 28).stroke(Color.white.opacity(0.16), lineWidth: 1))
+        .clipShape(DockSheetShape(radius: model.usesStudio ? 0 : 28))
+        .overlay { if !model.usesStudio { DockSheetShape(radius: 28).stroke(Color.white.opacity(0.16), lineWidth: 1) } }
         .overlay(alignment: .top) {
-            RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.22))
-                .frame(width: 34, height: 4).padding(.top, 3)
-                .allowsHitTesting(false).accessibilityHidden(true)
+            if !model.usesStudio {
+                RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.22))
+                    .frame(width: 34, height: 4).padding(.top, 3)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
         }
     }
 }

@@ -2890,17 +2890,20 @@ private struct HomeMediaPicker: UIViewControllerRepresentable {
     }
 }
 
-/// A INTERFACE do projeto em dois cartões (Composição, com o selo "Padrão", e
-/// Edição). Fica para os Ajustes do projeto no editor (escuro, AppPanels.swift);
+/// A INTERFACE do projeto em três cartões (Composição, com o selo "Padrão",
+/// Edição e Estúdio). Fica para os Ajustes do projeto no editor (escuro, AppPanels.swift);
 /// a folha "Novo projeto" usa o alternador da referência (`OmegaSegmented`).
 struct UiModeChoice: View {
     let selected: UInt32
     let onSelect: (UInt32) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            card(AureaUiMode.composition, title: "ui_mode_composition", hint: "ui_mode_composition_hint", id: "newProject.uiMode.composition")
-            card(AureaUiMode.edit, title: "ui_mode_edit", hint: "ui_mode_edit_hint", id: "newProject.uiMode.edit")
+        VStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                card(AureaUiMode.composition, title: "ui_mode_composition", hint: "ui_mode_composition_hint", id: "newProject.uiMode.composition")
+                card(AureaUiMode.edit, title: "ui_mode_edit", hint: "ui_mode_edit_hint", id: "newProject.uiMode.edit")
+            }
+            card(AureaUiMode.studio, title: "ui_mode_studio", hint: "ui_mode_studio_hint", id: "newProject.uiMode.studio")
         }
     }
 

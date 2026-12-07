@@ -3564,6 +3564,8 @@ final class AureaModel: ObservableObject {
     // O dock de Edição usa a trilha principal; dentro de um grupo é preciso a
     // timeline de Composição, com acesso às camadas e à navegação dos grupos.
     var usesEditingWorkspace: Bool { uiMode == AureaUiMode.edit && lastPrecompDepth == 0 }
+    /// O Estúdio vale também dentro dos grupos (tem a navegação por níveis).
+    var usesStudio: Bool { uiMode == AureaUiMode.studio }
 
     /// Renomeia o projeto ABERTO (arquivo + capa), mantendo o editor nele.
     func renameCurrentProject(to newName: String) {
@@ -4216,7 +4218,8 @@ final class AureaModel: ObservableObject {
     /// `windows` (1.0.2): arquivos que já são o TRECHO cortado, em Media/
     /// (OmegaTrimmedImport). `trimUs` (AureaMCP `import_device_media`): o corte
     /// [in, out] em µs de cada vídeo — a camada já sai cortada (par do Android).
-    func importMediaBatch(_ items: [(URL, Bool)], windows: [URL: MediaWindow] = [:], trimUs: (Int64, Int64)? = nil) {
+    func importMediaBatch(_ items: [(URL, Bool)], windows: [URL: MediaWindow] = [:], trimUs: (Int64, Int64)? = nil,
+                          blendMode: UInt32? = nil) {
         guard !items.isEmpty, !importingMedia else { return }
         importingMedia = true
         operationMessage = AureaText.t("ios_importing_media")
@@ -4278,6 +4281,8 @@ final class AureaModel: ObservableObject {
                 if !ids.isEmpty {
                     if asOverlay { self.engine.run { e in ids.forEach { if !audioOnly.contains($0) { _ = e.moveClipToOverlay($0, atFrame: overlayFrame) } } } }
                     else { self.placeImportedClips(ids.filter { !audioOnly.contains($0) }, from: Int64(overlayFrame)) }
+                    // 1.1.5: "Sobreposições" do Estúdio já entra com o modo de mesclagem (Tela).
+                    if let blendMode { self.mutate { e in ids.forEach { if !audioOnly.contains($0) { e.setLayer($0, blendMode: blendMode) } } } }
                     self.engine.selectLayers(ids.map { NSNumber(value: $0) })
                     self.selection = Set(ids)
                     self.refreshModel(force: true)
@@ -8041,7 +8046,8 @@ final class AureaModel: ObservableObject {
         if status.playing != 0 { pause() }
         clearSelection()
         refreshModel(force: true)
-        if announce { toast = AureaText.t(mode == AureaUiMode.edit ? "ui_mode_switched_edit" : "ui_mode_switched_composition") }
+        if announce { toast = AureaText.t(mode == AureaUiMode.edit ? "ui_mode_switched_edit"
+            : mode == AureaUiMode.studio ? "ui_mode_switched_studio" : "ui_mode_switched_composition") }
     }
 
     /// Transição num corte da trilha (duração por lado; um passo de desfazer).
@@ -8725,6 +8731,17 @@ final class AureaModel: ObservableObject {
         resetGroupThumbnails()
         refreshModel(force: true)
         return true
+    }
+
+    /// Estúdio (1.1.5): sai dos grupos até ficar no nível `level` (0 = principal).
+    func closeGroups(to level: Int) {
+        let open = Int(engine.precompDepth)
+        guard level < open else { return }
+        if status.playing != 0 { pause() }
+        clearSelection()
+        for _ in max(0, level)..<open { _ = engine.closePrecomp() }
+        resetGroupThumbnails()
+        refreshModel(force: true)
     }
 
     /// 0.3.0: os ids de camada se repetem entre grupos (cada composição tem a
@@ -10063,6 +10080,8 @@ enum DeviceMemoryClass {
 enum AureaUiMode {
     static let composition: UInt32 = 0
     static let edit: UInt32 = 1
+    /// Interface Estúdio (1.1.5): as camadas da Composição em faixas, cabeçote no meio e ferramentas embaixo.
+    static let studio: UInt32 = 2
 }
 
 // MARK: - Omega chrome (área 02): moldura do editor (EngineOmegaChrome.cpp)

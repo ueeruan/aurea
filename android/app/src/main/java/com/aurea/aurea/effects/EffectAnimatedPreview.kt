@@ -84,7 +84,7 @@ class EffectAnimatedPreviewStore(
     private val dir: () -> File,
     private val render: (typeId: Int, width: Int, height: Int, frames: Int, scene: Int) -> EffectSequenceResult,
 ) {
-    /** Em memória: poucas sequências (16 quadros de 320×200 são 4 MB). */
+    /** Em memória: poucas sequências (16 quadros de 256×256 são 4 MB). */
     private val memory = object : LruCache<String, List<ImageBitmap>>(MAX_MEMORY_BYTES) {
         override fun sizeOf(key: String, value: List<ImageBitmap>) = value.sumOf { it.width * it.height * 4 }
     }
@@ -188,8 +188,8 @@ class EffectAnimatedPreviewStore(
 
     internal companion object {
         /** Mesmo tamanho pedido da prévia estática; o motor reduz pela classe do aparelho. */
-        const val WIDTH = 320
-        const val HEIGHT = 200
+        const val WIDTH = 256
+        const val HEIGHT = 256
         const val FRAMES = 16
         /** ~15 qps: 16 quadros, ~1 s em laço. */
         const val FRAME_MS = 66L
@@ -243,7 +243,7 @@ fun rememberAnimatedEffectPreview(
 
 /**
  * Toca os quadros em laço (~15 qps) enquanto [playing]; parado, o primeiro.
- * [afterOnly] (Omega, detalhe do navegador): só a metade "depois" da comparação.
+ * [afterOnly] (detalhe do navegador): corte central que preenche o quadro.
  */
 @Composable
 fun AnimatedPreviewFrames(

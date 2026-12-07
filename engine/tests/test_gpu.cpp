@@ -14,6 +14,7 @@
 //  Sem GPU Vulkan no host, os testes avisam e passam vazios (o CI sem GPU roda
 //  o resto).
 // =============================================================================
+#include "../src/render/EffectThumbnails.hpp"
 #include "TestFramework.hpp"
 
 #if defined(AUREA_TEST_VULKAN)
@@ -9984,6 +9985,34 @@ AUREA_TEST(Gpu, EffectPreviewUsesThePhotoWhenGiven) {
     AUREA_CHECK(plate != rgba);
 }
 
+// As cenas próprias da imagem do catálogo: cada efeito citado existe e cada
+// parâmetro citado também (um id errado seria ignorado em silêncio).
+AUREA_TEST(Gpu, EffectThumbTuningNamesExist) {
+    AUREA_REQUIRE_GPU();
+    Gpu& g = gpu();
+    u32 tuned = 0, art = 0;
+    for (u32 i = 0; i < g.effects.count(); ++i) {
+        const char* key = g.effects.at(i).info().key;
+        if (!effect_thumb_art(key).empty()) {
+            std::vector<u8> rgba;
+            AUREA_CHECK(effect_thumb_art_rgba(key, 64, 64, rgba) && rgba.size() == 64 * 64 * 4);
+            ++art;
+        }
+        const EffectThumbTuning* t = effect_thumb_tuning(key);
+        if (!t) continue;
+        ++tuned;
+        const ParameterRegistry& ps = g.effects.params_at(i);
+        for (const EffectThumbValue& v : t->values) {
+            bool found = false;
+            for (u32 k = 0; k < ps.count(); ++k) found = found || std::string_view(ps.at(k).id) == v.param;
+            if (!found) std::printf("\n    %s sem parametro %s", key, v.param);
+            AUREA_CHECK(found);
+        }
+    }
+    AUREA_CHECK_EQ(tuned, effect_thumb_tuning_count());
+    AUREA_CHECK_EQ(art, effect_thumb_art_count());
+}
+
 // Auditoria das prévias sobre a foto real (opcional): AUREA_PREVIEW_AUDIT=<jpg>
 // [AUREA_PREVIEW_DUMP=<pasta>]. Mede, por efeito, a fração de pixels estourados
 // (branco) e apagados (preto): um card que vira só branco ou só preto não diz
@@ -10009,21 +10038,50 @@ AUREA_TEST(Gpu, EffectPreviewAuditOnThePhoto) {
     g.renderer.set_effect_preview_source(std::vector<u8>(px, px + static_cast<usize>(w) * h * 4), static_cast<u32>(w), static_cast<u32>(h));
     stbi_image_free(px);
     const char* dump = std::getenv("AUREA_PREVIEW_DUMP");
-    constexpr u32 W = 320, H = 200;
+    constexpr u32 W = 256, H = 256;
+    // A foto sem efeito, no mesmo quadro: quanto a miniatura difere dela.
+    std::vector<u8> plain;
+    AUREA_CHECK(g.renderer.render_effect_thumbnail(g.effects, effect_type_id("aurea.light.scene_flare"), W, H, plain).ok());
+    if (std::getenv("AUREA_PREVIEW_PARAMS")) {
+        for (u32 i = 0; i < g.effects.count(); ++i) {
+            const Effect& e = g.effects.at(i);
+            const ParameterRegistry& ps = g.effects.params_at(i);
+            EffectInstance inst;
+            initialize_instance(inst, ps);
+            std::vector<ParamValue> demo(ps.count());
+            for (u32 k = 0; k < ps.count(); ++k) demo[k] = inst.params[k].constant;
+            (void)e.demo_values(inst, demo);
+            for (u32 k = 0; k < ps.count(); ++k) {
+                const ParamSpec& q = ps.at(k);
+                std::printf("\nPAR %s %u %s t%u def=%g,%g,%g demo=%g,%g,%g,%g [%g..%g]", e.info().key, k, q.id, static_cast<u32>(q.type),
+                            q.defaultValue.v[0], q.defaultValue.v[1], q.defaultValue.v[2], demo[k].v[0], demo[k].v[1], demo[k].v[2],
+                            demo[k].v[3], q.minValue, q.maxValue);
+                for (u32 n = 0; n < q.enumCount && q.enumLabels; ++n) std::printf("|%s", q.enumLabels[n]);
+            }
+        }
+    }
     for (u32 i = 0; i < g.effects.count(); ++i) {
         const Effect& e = g.effects.at(i);
         std::vector<u8> rgba;
-        if (!g.renderer.render_effect_preview(g.effects, e.type_id(), W, H, rgba).ok()) {
-            std::printf("\n    %-28s sem previa", e.info().key);
+        const Status st = g.renderer.render_effect_thumbnail(g.effects, e.type_id(), W, H, rgba);
+        if (!st.ok()) {
+            std::printf("\n    AUD %s sem-previa classe=%u %s", e.info().key, static_cast<u32>(e.effect_class()), st.message().data());
             continue;
         }
-        u32 white = 0, black = 0;
+        f64 diff = 0.0;
+        u32 white = 0, black = 0, changed = 0;
         for (u32 p = 0; p < W * H; ++p) {
             const u8* q = &rgba[p * 4];
+            const u8* o = &plain[p * 4];
             if (std::min({q[0], q[1], q[2]}) >= 245) ++white;
-            if (std::max({q[0], q[1], q[2]}) <= 10) ++black;
+            if (std::max({q[0], q[1], q[2]}) <= 12) ++black;
+            const int d = std::abs(q[0] - o[0]) + std::abs(q[1] - o[1]) + std::abs(q[2] - o[2]);
+            diff += d / 3.0;
+            if (d > 24) ++changed;
         }
-        std::printf("\n    %-34s branco %5.1f%%  preto %5.1f%%", e.info().key, 100.0 * white / (W * H), 100.0 * black / (W * H));
+        const f64 n = W * H;
+        std::printf("\n    AUD %s dif=%.2f mudou=%.1f branco=%.1f preto=%.1f classe=%u", e.info().key, diff / n, 100.0 * changed / n,
+                    100.0 * white / n, 100.0 * black / n, static_cast<u32>(e.effect_class()));
         if (dump && *dump) {
             test::Image8 img{W, H, rgba};
             (void)test::write_png(std::string(dump) + "/" + e.info().key + ".png", img);

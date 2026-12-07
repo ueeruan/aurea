@@ -142,6 +142,8 @@ set(AUREA_CORE_SOURCES
     src/render/ParticleScene.cpp
     src/render/RendererDepth.cpp
     src/render/RendererEffectSequence.cpp
+    src/render/EffectThumbnails.cpp
+    src/render/EffectThumbnailArt.cpp
     src/render/RendererRoto.cpp
     src/render/RendererBgRemove.cpp
     src/render/RendererAudio.cpp

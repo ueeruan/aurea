@@ -1,3 +1,4 @@
+#include "EffectThumbnails.hpp"
 #include "aurea/render/Renderer.hpp"
 #include "aurea/plugins/PluginSimulation.hpp"
 #include "CutTransitionOptical.hpp"
@@ -12107,6 +12108,7 @@ Status Renderer::render_effect_preview_impl(const EffectRegistry& effects, Effec
         }
     } else {
         (void)effect->demo_values(instance, values);
+        if (spec.tuning) effect_thumb_apply(*spec.tuning, *params, values);
     }
     // Sequência animada: os parâmetros de demonstração andam desde o padrão
     // (ver effect_preview_apply_sweep).
@@ -12409,7 +12411,8 @@ Status Renderer::render_effect_preview_impl(const EffectRegistry& effects, Effec
         const Vec4 uvMap = EffectBuildContext::uv_map(Rect{0.0f, 0.0f, static_cast<f32>(width), static_cast<f32>(height)},
                                                       result.region);
         struct PreviewMap { Vec4 effectMap; Vec4 size; };
-        const PreviewMap compare{uvMap, Vec4{static_cast<f32>(width), static_cast<f32>(height), 0, 0}};
+        const PreviewMap compare{uvMap, Vec4{static_cast<f32>(width), static_cast<f32>(height), spec.effectOnly ? 0.0f : 0.5f,
+            spec.tuning && spec.source && effect_thumb_cutout(spec.tuning->scene) ? 1.0f : 0.0f}};
         const auto copy = comparison
             ? ctx.fullscreen_pass("previa-comparada", PassStage::Output, shown, ShaderId::effects_preview_compare_frag,
                 {PassTexture{input.texture, {}, CommonSampler::LinearClamp}, PassTexture{result.texture, {}, CommonSampler::LinearClamp}}, &compare, sizeof(compare))

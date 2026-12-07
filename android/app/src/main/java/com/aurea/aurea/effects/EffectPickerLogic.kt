@@ -447,21 +447,19 @@ fun adjacentGroups(groups: List<EffectGroup>, group: EffectGroup): Pair<EffectGr
 }
 
 /**
- * O recorte da prévia de comparação que mostra SÓ o efeito: a prévia do motor
- * é "antes | depois" lado a lado (`preview_compare.frag`), então a metade da
- * direita é o resultado. Devolve (x, y, largura, altura) em pixels da imagem,
- * cortado para preencher [dstAspect] (largura/altura) sem esticar.
+ * O recorte central da prévia do efeito: desde a 1.1.5 o motor entrega a foto
+ * INTEIRA com o efeito aplicado. Devolve (x, y, largura, altura) em pixels da
+ * imagem, cortado para preencher [dstAspect] (largura/altura) sem esticar.
  */
 fun effectOnlyCrop(width: Int, height: Int, dstAspect: Float): IntArray {
-    val left = width / 2 + 1
-    val halfW = (width - left).coerceAtLeast(1)
-    val srcAspect = halfW.toFloat() / height.coerceAtLeast(1)
-    return if (srcAspect > dstAspect) {
-        val w = (height * dstAspect).toInt().coerceIn(1, halfW)
-        intArrayOf(left + (halfW - w) / 2, 0, w, height)
+    val w0 = width.coerceAtLeast(1)
+    val h0 = height.coerceAtLeast(1)
+    return if (w0.toFloat() / h0 > dstAspect) {
+        val w = (h0 * dstAspect).toInt().coerceIn(1, w0)
+        intArrayOf((w0 - w) / 2, 0, w, h0)
     } else {
-        val h = (halfW / dstAspect).toInt().coerceIn(1, height)
-        intArrayOf(left, (height - h) / 2, halfW, h)
+        val h = (w0 / dstAspect).toInt().coerceIn(1, h0)
+        intArrayOf(0, (h0 - h) / 2, w0, h)
     }
 }
 

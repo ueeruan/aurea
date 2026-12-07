@@ -26,6 +26,7 @@
 //  compara com o passado pela cadeia de efeitos (Detectar movimento, Datamosh,
 //  Video Glitch) roda o efeito real com o quadro passado como histórico.
 // =============================================================================
+#include "EffectThumbnails.hpp"
 #include "aurea/hyper/Hyper.hpp"
 #include "aurea/effects/RandomEdits.hpp"
 #include "aurea/render/Renderer.hpp"
@@ -44,6 +45,7 @@ namespace aurea {
 namespace {
 
 constexpr i64 kSequenceStartFrame = 18;   // o mesmo instante da prévia estática
+constexpr u32 kEffectPreviewThumbnailFrame = 7;   // ver render_effect_thumbnail
 
 f32 srgb_to_linear_f(f32 c) noexcept {
     return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
@@ -210,6 +212,8 @@ void scene_at(const EffectPreviewSequence& s, f64 t, std::vector<u8>& out) noexc
     const f64 period = sequence_period(s);
     if (s.scene == EffectPreviewScene::Shapes || s.scene == EffectPreviewScene::LowLight) {
         effect_preview_procedural_scene(s.scene, s.width, s.height, t, period, out);
+    } else if (!s.still.empty()) {
+        out = s.still;
     } else if (!s.base.empty()) {
         crop_moving(s, t, period, out);
     } else {
@@ -633,6 +637,8 @@ Status Renderer::render_effect_preview_sequence_frame(const EffectRegistry& effe
     const i64 local = kSequenceStartFrame + static_cast<i64>(index) * kEffectPreviewSequenceStep;
     PreviewFrameSpec spec;
     spec.comparison = true;
+    spec.effectOnly = seq.effectOnly && !(seq.tuning && seq.tuning->split);
+    spec.tuning = seq.tuning;
     spec.allowTemporal = true;
     spec.forcePlate = seq.scene == EffectPreviewScene::Plate;
     spec.localTime = local;
@@ -679,6 +685,51 @@ Status Renderer::render_effect_preview_sequence_frame(const EffectRegistry& effe
         return Status{Errc::NotImplemented, "efeito de tempo sem previa"};
     }
     return render_effect_preview_impl(effects, seq.type, seq.width, seq.height, spec, outRgba);
+}
+
+void Renderer::tune_effect_preview_sequence(const EffectRegistry& effects, EffectPreviewSequence& seq) noexcept {
+    const Effect* effect = effects.find(seq.type);
+    const ParameterRegistry* params = effects.params(seq.type);
+    if (!effect || !params || seq.scene != EffectPreviewScene::Photo) return;
+    seq.tuning = effect_thumb_tuning(effect->info().key);
+    if (!seq.tuning) return;
+    effect_thumb_apply(*seq.tuning, *params, seq.values);
+    (void)effect_thumb_scene(seq.tuning->scene, previewSrc_, previewSrcW_, previewSrcH_, seq.width, seq.height, seq.still);
+    if (seq.info.sweepParam < 0 && temporal_kind(effect->info().key) == TemporalKind::None && !seq.info.temporal) {
+        EffectInstance instance;
+        initialize_instance(instance, *params);
+        seq.info.sweepParam = effect_preview_sweep_param(*params, instance, seq.values);
+    }
+}
+
+Status Renderer::render_effect_thumbnail(const EffectRegistry& effects, EffectTypeId type, u32 width, u32 height,
+                                         std::vector<u8>& outRgba) noexcept {
+    const Effect* effect = effects.find(type);
+    if (!effect) return Status{Errc::NotFound, "efeito desconhecido"};
+    if (effect_thumb_art_rgba(effect->info().key, width, height, outRgba)) return OkStatus;
+    // Temporal sem resultado montado na CPU nem vizinhos (Twitch): roda direto.
+    if (effect->wants_history() || effect->wants_neighbors()
+        || (effect->effect_class() == EffectClass::Temporal && temporal_kind(effect->info().key) != TemporalKind::None)) {
+        EffectPreviewSequence seq;
+        if (const Status s = prepare_effect_preview_sequence(effects, type, width, height, kEffectPreviewSequenceMaxFrames,
+                                                             EffectPreviewScene::Photo, seq); !s.ok()) return s;
+        seq.effectOnly = true;
+        tune_effect_preview_sequence(effects, seq);
+        // O quadro em que a foto anda mais depressa (a volta de crop_moving passa pelo
+        // meio) e a varredura está perto do valor cheio: o rastro aparece.
+        return render_effect_preview_sequence_frame(effects, seq, kEffectPreviewThumbnailFrame, outRgba);
+    }
+    PreviewFrameSpec spec;
+    spec.comparison = true;
+    spec.tuning = effect_thumb_tuning(effect->info().key);
+    spec.effectOnly = !(spec.tuning && spec.tuning->split);
+    spec.allowTemporal = true;
+    spec.localTime = spec.tuning && spec.tuning->time >= 0 ? spec.tuning->time : kSequenceStartFrame;
+    spec.clipProgress = 0.5f;
+    std::vector<u8> scene;
+    if (spec.tuning && effect_thumb_scene(spec.tuning->scene, previewSrc_, previewSrcW_, previewSrcH_, width, height, scene))
+        spec.source = scene.data();
+    return render_effect_preview_impl(effects, type, width, height, spec, outRgba);
 }
 
 Status Renderer::render_effect_preview_sequence(const EffectRegistry& effects, EffectTypeId type, u32 width,

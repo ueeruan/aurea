@@ -94,12 +94,12 @@ import com.aurea.aurea.ui.theme.tocavel
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-/** Prévia pequena (cartões, linhas, ladrilhos): a metade "depois" tem 159 px. */
-internal const val FX_PREVIEW_W = 320
-internal const val FX_PREVIEW_H = 200
-/** Prévia grande (recomendados e detalhe): a metade "depois" tem 255 px. */
+/** Prévia pequena (cartões, linhas, ladrilhos): a foto inteira com o efeito (1.1.5). */
+internal const val FX_PREVIEW_W = 256
+internal const val FX_PREVIEW_H = 256
+/** Prévia grande (recomendados e detalhe). */
 internal const val FX_PREVIEW_LARGE_W = 512
-internal const val FX_PREVIEW_LARGE_H = 320
+internal const val FX_PREVIEW_LARGE_H = 512
 /** Abrir e fechar o detalhe (referência: 200 ms subindo; véu + descida 200 ms ao fechar). */
 private const val DETAIL_ANIM_MS = 200
 
@@ -135,8 +135,8 @@ internal fun EffectToolPlate(glyph: Char, glyphSize: Dp = 26.dp, alpha: Float = 
 }
 
 /**
- * Só a metade "depois" da prévia de comparação do motor (antes | depois), cortada
- * para preencher o quadro sem esticar ([effectOnlyCrop]). Sem rótulos.
+ * A prévia do motor (a foto inteira com o efeito), cortada no centro para
+ * preencher o quadro sem esticar ([effectOnlyCrop]). Sem rótulos.
  */
 @Composable
 internal fun AfterOnlyImage(image: ImageBitmap, modifier: Modifier = Modifier) {

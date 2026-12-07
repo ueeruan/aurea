@@ -50,7 +50,7 @@ final class EffectPreviewStore {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
         // Rebuild thumbnails and animated demos after the reference-effect renderer changes.
         directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("effect-previews/\(version)-compare-v4", isDirectory: true)
+            .appendingPathComponent("effect-previews/\(version)-effect-v5", isDirectory: true)
         // Classe de memória LOW (até ~4 GB): metade, como no Android.
         memory.totalCostLimit = DeviceMemoryClass.low ? 12 * 1024 * 1024 : 24 * 1024 * 1024
         sequences.totalCostLimit = DeviceMemoryClass.low ? 4 * 1024 * 1024 : 9 * 1024 * 1024
@@ -126,7 +126,7 @@ final class EffectPreviewStore {
     private func load(_ typeId: UInt32, generate: Bool) -> UIImage? {
         let key = NSNumber(value: typeId)
         if let image = memory.object(forKey: key) { return image }
-        let file = directory.appendingPathComponent("\(typeId)@320x200.png")
+        let file = directory.appendingPathComponent("\(typeId)@256x256.png")
         if let image = UIImage(contentsOfFile: file.path) {
             cache(image, key: key)
             return image
@@ -137,7 +137,7 @@ final class EffectPreviewStore {
         // de deixar todo cartão em "Prévia indisponível".
         ensureSource()
         var size = CGSize.zero
-        guard let rgba = engine.effectPreview(typeId, width: 320, height: 200, outSize: &size),
+        guard let rgba = engine.effectPreview(typeId, width: 256, height: 256, outSize: &size),
               let image = UIImage.fromRGBA(rgba, width: Int(size.width), height: Int(size.height)) else { return nil }
         cache(image, key: key)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -147,15 +147,15 @@ final class EffectPreviewStore {
 
     // =========================================================================
     //  PRÉVIA ANIMADA (port de effects/EffectAnimatedPreview.kt). O motor
-    //  renderiza 16 quadros antes/depois sobre a cena escolhida; aqui só se
+    //  renderiza 16 quadros com o efeito sobre a cena escolhida; aqui só se
     //  pede, guarda e devolve. Gerar é só da ficha (`generate`); o cartão
     //  segurado lê o que já estiver pronto. Busy (o preview do editor está com
     //  a GPU) repete com recuo exponencial; cancelar a Task para a espera.
     //  Disco: uma tira por (efeito, cena) em `<pasta versionada>/animated`,
     //  HEIC (PNG se o aparelho não codificar HEIC), teto de 24 MB por LRU.
     // =========================================================================
-    static let sequenceWidth: UInt32 = 320
-    static let sequenceHeight: UInt32 = 200
+    static let sequenceWidth: UInt32 = 256
+    static let sequenceHeight: UInt32 = 256
     static let sequenceFrames: UInt32 = 16
     static let sequenceFrameSeconds: Double = 0.066
     private static let sequenceDiskCap: Int = 24 * 1024 * 1024

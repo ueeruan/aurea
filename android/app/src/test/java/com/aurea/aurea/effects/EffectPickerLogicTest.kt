@@ -354,13 +354,12 @@ class EffectPickerLogicTest {
     }
 
     @Test
-    fun effectOnlyCropTakesTheRightHalfAndFillsTheTile() {
-        // Prévia 320×200: metade "depois" começa em 161; quadrado = 159×159 centrado.
-        val square = effectOnlyCrop(320, 200, 1f)
-        assertEquals(listOf(161, 20, 159, 159), square.toList())
-        // Ladrilho largo: usa a largura toda da metade e corta em altura.
-        val wide = effectOnlyCrop(320, 200, 2f)
-        assertEquals(161, wide[0]); assertEquals(159, wide[2]); assertTrue(wide[3] < 200)
+    fun effectOnlyCropShowsTheWholeEffectAndFillsTheTile() {
+        // Ladrilho quadrado: a foto inteira com o efeito.
+        assertEquals(listOf(0, 0, 256, 256), effectOnlyCrop(256, 256, 1f).toList())
+        // Largo e alto: corte central, sem esticar.
+        assertEquals(listOf(0, 64, 256, 128), effectOnlyCrop(256, 256, 2f).toList())
+        assertEquals(listOf(64, 0, 128, 256), effectOnlyCrop(256, 256, 0.5f).toList())
     }
 
     // --- Omega efeitos (navegador, P0-6) ------------------------------------------

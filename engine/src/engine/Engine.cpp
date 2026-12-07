@@ -1,3 +1,4 @@
+#include "../render/EffectThumbnails.hpp"
 #include "aurea/effects/Palette.hpp"
 #include "aurea/DefaultNames.hpp"
 #include "aurea/Engine.hpp"
@@ -16099,7 +16100,7 @@ Status Engine::render_effect_preview(u32 typeId, u32 width, u32 height, std::vec
         h = std::max<u32>(1, static_cast<u32>(static_cast<f32>(h) * k));
     }
     if (const Status ready = poll_export_gpu_locked(); !ready.ok()) return ready;
-    const Status s = renderer_.render_effect_preview(effectRegistry_, typeId, w, h, out, true);
+    const Status s = renderer_.render_effect_thumbnail(effectRegistry_, typeId, w, h, out);
     if (s.ok()) {
         outWidth = w;
         outHeight = h;
@@ -16132,9 +16133,15 @@ Status Engine::render_effect_preview_sequence(u32 typeId, u32 width, u32 height,
             h = std::max<u32>(1, static_cast<u32>(static_cast<f32>(h) * k));
         }
         if (const Status ready = poll_export_gpu_locked(); !ready.ok()) return ready;
+        // Efeito que não age sobre imagem (áudio, texto, 3D, controles): a ficha
+        // fica com a ilustração parada em vez de animar uma foto sem efeito.
+        if (const Effect* e = effectRegistry_.find(typeId); e && !effect_thumb_art(e->info().key).empty())
+            return Status{Errc::NotImplemented, "efeito com ilustracao"};
         if (const Status s = renderer_.prepare_effect_preview_sequence(effectRegistry_, typeId, w, h, frames,
                                                                       static_cast<EffectPreviewScene>(scene), seq);
             !s.ok()) return s;
+        seq.effectOnly = true;   // a ficha mostra o efeito no quadro inteiro
+        renderer_.tune_effect_preview_sequence(effectRegistry_, seq);
     }
     const usize frameBytes = static_cast<usize>(w) * h * 4;
     std::vector<u8> all;

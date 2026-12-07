@@ -633,22 +633,20 @@ func fxAdjacentGroups(_ groups: [FxEffectGroup], _ group: FxEffectGroup) -> (pre
     return (i > 0 ? groups[i - 1] : nil, i + 1 < groups.count ? groups[i + 1] : nil)
 }
 
-/// O recorte da prévia de comparação que mostra SÓ o efeito (a metade "depois"
-/// de `preview_compare.frag`), cortado para preencher `dstAspect` sem esticar.
+/// O recorte central da prévia do efeito: desde a 1.1.5 o motor entrega a foto
+/// INTEIRA com o efeito; aqui só se corta para preencher `dstAspect` sem esticar.
 func fxEffectOnlyCrop(width: Int, height: Int, dstAspect: CGFloat) -> CGRect {
-    let left = width / 2 + 1
-    let halfW = max(width - left, 1)
+    let w0 = max(width, 1)
     let h0 = max(height, 1)
-    let srcAspect = CGFloat(halfW) / CGFloat(h0)
-    if srcAspect > dstAspect {
-        let w = min(max(Int(CGFloat(h0) * dstAspect), 1), halfW)
-        return CGRect(x: left + (halfW - w) / 2, y: 0, width: w, height: h0)
+    if CGFloat(w0) / CGFloat(h0) > dstAspect {
+        let w = min(max(Int(CGFloat(h0) * dstAspect), 1), w0)
+        return CGRect(x: (w0 - w) / 2, y: 0, width: w, height: h0)
     }
-    let h = min(max(Int(CGFloat(halfW) / dstAspect), 1), h0)
-    return CGRect(x: left, y: (h0 - h) / 2, width: halfW, height: h)
+    let h = min(max(Int(CGFloat(w0) / dstAspect), 1), h0)
+    return CGRect(x: 0, y: (h0 - h) / 2, width: w0, height: h)
 }
 
-/// Só a metade "depois" da prévia, cortada para o quadro `size`.
+/// A prévia do efeito, cortada no centro para o quadro `size`.
 func fxAfterOnly(_ image: UIImage?, size: CGSize) -> UIImage? {
     guard let cg = image?.cgImage, size.width > 0, size.height > 0 else { return nil }
     let rect = fxEffectOnlyCrop(width: cg.width, height: cg.height, dstAspect: size.width / size.height)
@@ -2046,7 +2044,7 @@ private struct FxNewBadge: View {
     }
 }
 
-/// A prévia do motor no quadro, só a metade "depois" (sem rótulos). Ferramenta
+/// A prévia do motor no quadro (a foto inteira com o efeito). Ferramenta
 /// mostra a cartela dela; sem prévia (desligada, gerando ou indisponível), a
 /// cartela da categoria.
 private struct FxAfterThumb: View {
@@ -2735,8 +2733,8 @@ private func fxTrimNumber(_ value: Float) -> String {
 //  efeitos" desligado.
 // =============================================================================
 
-/// Os quadros em laço (~15 qps); parado, o primeiro. `afterOnly`: só a metade
-/// "depois" da comparação, sem rótulos (o detalhe da Omega).
+/// Os quadros em laço (~15 qps); parado, o primeiro. `afterOnly`: corte central
+/// que preenche o quadro, sem rótulos (o detalhe do navegador).
 struct FxAnimatedFrames: View {
     let frames: [UIImage]
     var playing: Bool = true

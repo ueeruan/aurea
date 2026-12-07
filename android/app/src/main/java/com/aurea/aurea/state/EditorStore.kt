@@ -1310,7 +1310,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                         // decodificada aqui (era JPEG + cópia de 1,6 MB no main
                         // thread em toda abertura); sobe na primeira prévia.
                         // Rebuild thumbnails and animated demos after the reference-effect renderer changes.
-                        effectPreviews = EffectPreviewStore(dirs.cache, installStamp() + "-compare-v4", ::renderEffectPreview,
+                        effectPreviews = EffectPreviewStore(dirs.cache, installStamp() + "-effect-v5", ::renderEffectPreview,
                             ::renderEffectPreviewSequence)
                         startStatusLoop()
                         proxies.startTracking()

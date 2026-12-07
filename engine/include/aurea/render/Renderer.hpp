@@ -102,6 +102,8 @@ struct EffectPreviewSequenceInfo {
 };
 
 /// O que foi preparado para uma sequência (as fontes da CPU já capturadas).
+struct EffectThumbTuning;   // src/render/EffectThumbnails.hpp
+
 struct EffectPreviewSequence {
     EffectTypeId type = 0;
     u32 width = 0, height = 0, frames = 0;
@@ -112,6 +114,9 @@ struct EffectPreviewSequence {
     std::vector<u8> base;
     u32 baseW = 0, baseH = 0;
     std::vector<ParamValue> values;   ///< valores de demonstração (efeitos de tempo)
+    bool effectOnly = false;          ///< o quadro inteiro é o depois (1.1.5: o que o app mostra)
+    const EffectThumbTuning* tuning = nullptr;   ///< cena/valores próprios (só a cena Photo do app)
+    std::vector<u8> still;            ///< a cena própria, parada (RGBA8 sRGB)
 };
 
 class ParameterRegistry;
@@ -903,6 +908,13 @@ public:
     [[nodiscard]] Status render_effect_preview(const EffectRegistry& effects, EffectTypeId type,
                                                u32 width, u32 height, std::vector<u8>& outRgba,
                                                bool comparison = false, bool pluginAdmission = false) noexcept;
+    /// A MINIATURA do catálogo (1.1.5): o quadro inteiro com o efeito, opaco, no
+    /// instante da prévia. Efeito de tempo, com histórico ou global também tem
+    /// imagem: sai da sequência, sobre a foto em movimento.
+    /// A cena e os valores próprios do efeito na imagem do catálogo (EffectThumbnails.hpp).
+    void tune_effect_preview_sequence(const EffectRegistry& effects, EffectPreviewSequence& seq) noexcept;
+    [[nodiscard]] Status render_effect_thumbnail(const EffectRegistry& effects, EffectTypeId type, u32 width,
+                                                 u32 height, std::vector<u8>& outRgba) noexcept;
     /// O efeito com os valores de um PRESET sobre uma imagem da CPU (RGBA8 sRGB
     /// de alfa reto, `width`×`height`): as miniaturas dos looks (Filtros).
     [[nodiscard]] Status render_effect_preset_preview(const EffectRegistry& effects, EffectTypeId type, u32 width,
@@ -1604,6 +1616,7 @@ private:
     /// Um quadro de prévia de efeito. O padrão é a prévia estática de sempre.
     struct PreviewFrameSpec {
         bool comparison = false;
+        bool effectOnly = false;     ///< com `comparison`: o quadro inteiro é o depois (opaco)
         bool pluginAdmission = false;
         bool allowTemporal = false;  ///< sequência: temporal/global entram
         bool sourceOnly = false;     ///< devolve só a cena (captura da cartela/foto)
@@ -1619,6 +1632,7 @@ private:
         f32 sweep = std::numeric_limits<f32>::quiet_NaN();   ///< 0..1 da varredura; NaN = sem
         /// Os valores do preset no lugar dos de demonstração (miniatura de look).
         const EffectPreset* preset = nullptr;
+        const EffectThumbTuning* tuning = nullptr;   ///< cena e valores próprios da imagem do catálogo
     };
     [[nodiscard]] Status render_effect_preview_impl(const EffectRegistry& effects, EffectTypeId type, u32 width,
                                                     u32 height, const PreviewFrameSpec& spec,

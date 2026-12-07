@@ -2261,6 +2261,8 @@ struct HomeSettingsDrawer: View {
     @State private var licenses = false
     @State private var performanceTest = false
     @State private var storageDialog = false
+    /// 1.1.5: Personalizar o app (AppCustomization.swift).
+    @State private var customize = false
     @AppStorage("home.developerTools") private var developerTools = false
     @AppStorage(FxEffectPrefs.previewsEnabledKey) private var effectPreviewsEnabled = true
     /// "Otimizar vídeos pesados" (0.2.5): modo e mídia otimizada (ProxyOptimizer.swift).
@@ -2325,6 +2327,13 @@ struct HomeSettingsDrawer: View {
         .sheet(isPresented: $performanceTest) { PerformanceTestPanel() }
         .fullScreenCover(isPresented: $licenses) { LicensesView { licenses = false } }
         .fullScreenCover(isPresented: $guide) { PluginGuideView { guide = false } }
+        // 1.1.5: "Tema" volta aqui, na seção Geral (o tema já existe nela). Par do Android.
+        .fullScreenCover(isPresented: $customize) {
+            CustomizeAppView(model: model, onClose: { customize = false }, onTheme: {
+                customize = false
+                area = .app
+            })
+        }
     }
 
     @ViewBuilder private var appSettings: some View {
@@ -2341,6 +2350,9 @@ struct HomeSettingsDrawer: View {
         group("settings_group_screen") {
             switchRow("settings_show_touches", note: "settings_show_touches_note",
                       isOn: Binding(get: { defaults.showTouches }, set: { defaults.showTouches = $0 }), tag: "home.drawer.showTouches")
+        }
+        group("cust_group_settings") {
+            tapRow("cust_title", subtitle: AureaText.t("cust_row_note"), tag: "home.drawer.customize") { customize = true }
         }
         group("settings_group_theme") {
             themePicker

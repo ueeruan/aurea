@@ -67,6 +67,7 @@
 		AE0000000000000000010201 /* PreRenderPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000010200 /* PreRenderPanelView.swift */; };
 		AE0000000000000000010801 /* AutoEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000010800 /* AutoEditView.swift */; };
 		AE00000000000000000D11A1 /* AreaDeepLightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000D11A0 /* AreaDeepLightView.swift */; };
+		AE0000000000000000115C01 /* AppCustomization.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115C00 /* AppCustomization.swift */; };
 		AE00000000000000000000F4 /* RealCameraStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000F3 /* RealCameraStage.swift */; };
 		AE0000000000000000000E02 /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000E01 /* VoiceRecorder.swift */; };
 		AE0000000000000000003402 /* PluginsV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000003401 /* PluginsV2.swift */; };
@@ -216,6 +217,7 @@
 		AE0000000000000000010200 /* PreRenderPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreRenderPanelView.swift; sourceTree = "<group>"; };
 		AE0000000000000000010800 /* AutoEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEditView.swift; sourceTree = "<group>"; };
 		AE00000000000000000D11A0 /* AreaDeepLightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaDeepLightView.swift; sourceTree = "<group>"; };
+		AE0000000000000000115C00 /* AppCustomization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCustomization.swift; sourceTree = "<group>"; };
 		AE00000000000000000000F3 /* RealCameraStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealCameraStage.swift; sourceTree = "<group>"; };
 		AE0000000000000000000E01 /* VoiceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecorder.swift; sourceTree = "<group>"; };
 		AE0000000000000000003401 /* PluginsV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsV2.swift; sourceTree = "<group>"; };
@@ -415,6 +417,7 @@
 				AE0000000000000000010200 /* PreRenderPanelView.swift */,
 				AE0000000000000000010800 /* AutoEditView.swift */,
 				AE00000000000000000D11A0 /* AreaDeepLightView.swift */,
+				AE0000000000000000115C00 /* AppCustomization.swift */,
 				AE00000000000000000000F3 /* RealCameraStage.swift */,
 				AE0000000000000000000E01 /* VoiceRecorder.swift */,
 				AE0000000000000000003401 /* PluginsV2.swift */,
@@ -774,6 +777,7 @@
 				AE0000000000000000010201 /* PreRenderPanelView.swift in Sources */,
 				AE0000000000000000010801 /* AutoEditView.swift in Sources */,
 				AE00000000000000000D11A1 /* AreaDeepLightView.swift in Sources */,
+				AE0000000000000000115C01 /* AppCustomization.swift in Sources */,
 				AE00000000000000000000F4 /* RealCameraStage.swift in Sources */,
 				AE0000000000000000000E02 /* VoiceRecorder.swift in Sources */,
 				AE0000000000000000003402 /* PluginsV2.swift in Sources */,

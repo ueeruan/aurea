@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Personalizar o app (Ajustes › Geral). -->
+<resources>
+    <string name="cust_group_settings">Kustomisasi</string>
+    <string name="cust_title">Sesuaikan aplikasi</string>
+    <string name="cust_row_note">Urutan, tombol, dan ukuran bilah editor</string>
+    <string name="cust_intro">Seret pegangannya atau gunakan panah untuk mengubah urutan. Matikan tombol untuk menyembunyikannya. Disimpan di perangkat ini.</string>
+    <string name="cust_group_look">Tombol</string>
+    <string name="cust_size">Ukuran tombol</string>
+    <string name="cust_size_compact">Ringkas</string>
+    <string name="cust_size_normal">Normal</string>
+    <string name="cust_size_large">Besar</string>
+    <string name="cust_labels">Nama di bawah ikon</string>
+    <string name="cust_labels_note">Menampilkan nama setiap tombol di bilah tambah dan di alat lapisan.</string>
+    <string name="cust_theme_note">Warna aplikasi: AMOLED, Aurea, dan tema lainnya.</string>
+    <string name="cust_group_add">Bilah tambah</string>
+    <string name="cust_group_tools">Alat lapisan</string>
+    <string name="cust_tools_note">Alat yang tidak berlaku untuk lapisan yang dipilih tetap di luar kisi.</string>
+    <string name="cust_group_transport">Bilah pemutaran</string>
+    <string name="cust_transport_note">Putar selalu terlihat, di tengah bilah.</string>
+    <string name="cust_group_favorites">Favorit</string>
+    <string name="cust_favorites_count">Efek favorit: %1$d</string>
+    <string name="cust_favorites_note">Favorit muncul di baris Terbaru dan favorit pada efek. Tahan sebuah efek untuk menambah atau menghapusnya; di pencarian perintah, ketuk bintang.</string>
+    <string name="cust_reset_section">Pulihkan bawaan</string>
+    <string name="cust_reset_all">Pulihkan semua</string>
+    <string name="cust_reset_done">Bawaan dipulihkan</string>
+    <string name="cust_move_up">Pindahkan %1$s ke atas</string>
+    <string name="cust_move_down">Pindahkan %1$s ke bawah</string>
+    <string name="cust_show_item">Tampilkan %1$s</string>
+    <string name="cust_drag_handle">Seret %1$s</string>
+    <string name="cust_always_visible">Selalu terlihat</string>
+    <string name="cust_tool_edit">Edit (bentuk, teks, titik…)</string>
+    <string name="cust_tr_previous">Peristiwa sebelumnya</string>
+    <string name="cust_tr_next">Peristiwa berikutnya</string>
+    <string name="cust_tr_marker">Tandai</string>
+</resources>

@@ -920,6 +920,8 @@ struct TransportView: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
     @ObservedObject private var modes = ViewModeState.shared
+    /// 1.1.5: ordem e escondidos da barra (Ajustes › Personalizar o app).
+    @ObservedObject private var custom = AppCustomizationStore.shared
     var body: some View {
         Group {
             if model.stageManipulating { StageInfoBar() } else { buttons }
@@ -940,50 +942,72 @@ struct TransportView: View {
     private var buttons: some View {
         // 0.4.1 (mockup "interface 03"): três grupos compactos com os ícones do mockup —
         // ↶ ↷ no início, ⏮ ▶ ⏭ no centro e marcador · copiar · painel no fim. Par do Android.
+        // 1.1.5: a ordem e os escondidos vêm de Ajustes › Personalizar o app; o ▶ fica sempre
+        // no meio, com os ⇤/⇥ encostados nele (`AppCustomization.transportGroups`).
         let h = EditorLayout.transport
-        let marked = model.markerFrames.contains(model.status.playhead)
+        let groups = AppCustomization.transportGroups(custom.value.transport.visible)
         return HStack(spacing: 0) {
             HStack(spacing: 0) {
-                TransportIconButton(icon: .undo, description: AureaText.t("editor_desfazer"),
-                                    enabled: model.status.canUndo != 0) { model.undo() }
-                    .accessibilityIdentifier("transport.undo")
-                TransportIconButton(icon: .redo, description: AureaText.t("editor_refazer"),
-                                    enabled: model.status.canRedo != 0) { model.redo() }
-                    .accessibilityIdentifier("transport.redo")
+                ForEach(groups.start, id: \.self) { slot($0) }
             }
             .padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 4) {
-                // 0.3.3 recursos: segurar ⇤ vai ao início e ⇥ ao fim (como na 0.3.2).
-                TransportIconButton(icon: .previous, description: AureaText.t("r33_tr_previous_hold"), tint: AureaColors.muted,
-                                    onLongPress: { model.seek(toFrame: 0) }) {
-                    model.stepTransportEdges(-1)
-                }.accessibilityIdentifier("transport.previous")
-                PreRenderPlayControl(side: 48)
-                TransportIconButton(icon: .next, description: AureaText.t("r33_tr_next_hold"), tint: AureaColors.muted,
-                                    onLongPress: { model.seek(toFrame: Int64(model.compositionDuration)) }) {
-                    model.stepTransportEdges(1)
-                }.accessibilityIdentifier("transport.next")
+                ForEach(groups.center, id: \.self) { slot($0) }
             }
             HStack(spacing: 0) {
-                // 0.3.3 recursos: o marcador da 0.3.2 volta ao transporte — tocar marca ou
-                // desmarca o instante (aceso num marcador); segurar abre o editor dele
-                // (nome, quadro e cor). Par do Android.
-                TransportIconButton(icon: marked ? .bookmarkFill : .bookmark,
-                                    description: AureaText.t("editor_marcar_ou_desmarcar_este_instante"),
-                                    tint: marked ? AureaColors.accent : AureaColors.text,
-                                    onLongPress: { model.editMarkerAtPlayhead() }, action: { model.toggleMarkerAt(model.status.playhead) })
-                    .accessibilityIdentifier("transport.marker")
-                CopyPasteButton(side: 40)
-                TransportIconButton(icon: .sidebar, description: AureaText.t("om_tr_view_modes"),
-                                    tint: modes.columnOpen ? AureaColors.accent : AureaColors.text) {
-                    modes.columnOpen.toggle()
-                }
-                .accessibilityValue(AureaText.t(modes.columnOpen ? "common_on" : "common_off"))
-                .accessibilityIdentifier("transport.viewModes")
+                ForEach(groups.end, id: \.self) { slot($0) }
             }
             .padding(.trailing, 8).frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(height: h)
+    }
+
+    /// Um botão pelo id (`AppCustomization.transportDefault`).
+    @ViewBuilder private func slot(_ id: String) -> some View {
+        switch id {
+        case "undo":
+            TransportIconButton(icon: .undo, description: AureaText.t("editor_desfazer"),
+                                enabled: model.status.canUndo != 0) { model.undo() }
+                .accessibilityIdentifier("transport.undo")
+        case "redo":
+            TransportIconButton(icon: .redo, description: AureaText.t("editor_refazer"),
+                                enabled: model.status.canRedo != 0) { model.redo() }
+                .accessibilityIdentifier("transport.redo")
+        case "previous":
+            // 0.3.3 recursos: segurar ⇤ vai ao início e ⇥ ao fim (como na 0.3.2).
+            TransportIconButton(icon: .previous, description: AureaText.t("r33_tr_previous_hold"), tint: AureaColors.muted,
+                                onLongPress: { model.seek(toFrame: 0) }) {
+                model.stepTransportEdges(-1)
+            }.accessibilityIdentifier("transport.previous")
+        case "play":
+            PreRenderPlayControl(side: 48)
+        case "next":
+            TransportIconButton(icon: .next, description: AureaText.t("r33_tr_next_hold"), tint: AureaColors.muted,
+                                onLongPress: { model.seek(toFrame: Int64(model.compositionDuration)) }) {
+                model.stepTransportEdges(1)
+            }.accessibilityIdentifier("transport.next")
+        case "marker":
+            // 0.3.3 recursos: o marcador da 0.3.2 volta ao transporte — tocar marca ou
+            // desmarca o instante (aceso num marcador); segurar abre o editor dele
+            // (nome, quadro e cor). Par do Android.
+            let marked = model.markerFrames.contains(model.status.playhead)
+            TransportIconButton(icon: marked ? .bookmarkFill : .bookmark,
+                                description: AureaText.t("editor_marcar_ou_desmarcar_este_instante"),
+                                tint: marked ? AureaColors.accent : AureaColors.text,
+                                onLongPress: { model.editMarkerAtPlayhead() }, action: { model.toggleMarkerAt(model.status.playhead) })
+                .accessibilityIdentifier("transport.marker")
+        case "copyPaste":
+            CopyPasteButton(side: 40)
+        case "viewModes":
+            TransportIconButton(icon: .sidebar, description: AureaText.t("om_tr_view_modes"),
+                                tint: modes.columnOpen ? AureaColors.accent : AureaColors.text) {
+                modes.columnOpen.toggle()
+            }
+            .accessibilityValue(AureaText.t(modes.columnOpen ? "common_on" : "common_off"))
+            .accessibilityIdentifier("transport.viewModes")
+        default:
+            EmptyView()
+        }
     }
 }
 

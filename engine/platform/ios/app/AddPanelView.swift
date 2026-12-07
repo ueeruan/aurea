@@ -870,13 +870,21 @@ private enum AddBarDrawing {
 @MainActor struct AddBarView: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
+    /// 1.1.5: ordem, escondidos, tamanho e nomes (Ajustes › Personalizar o app).
+    @ObservedObject private var custom = AppCustomizationStore.shared
+
+    private var iconSize: CGFloat { 23 * custom.value.buttonSize.scale }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
-                ForEach(ShellAddCategories.order, id: \.self) { index in
-                    item(index)
-                    if index == 4 { captions }
+                // O padrão é `ShellAddCategories.order` com Legendas depois de Elemento (a barra de sempre).
+                ForEach(custom.value.addBar.visible, id: \.self) { id in
+                    if id == "Captions" {
+                        captions
+                    } else if let index = ShellAddCategories.index(named: id) {
+                        item(index)
+                    }
                 }
             }
             .padding(.horizontal, 4)
@@ -903,14 +911,14 @@ private enum AddBarDrawing {
         let color = active ? AureaColors.accent : AureaColors.text
         return button(name, id: "addBar.\(ShellAddCategories.name(index))", active: active, color: color,
                       action: { open(index) }) {
-            AddBarIcon(category: index, size: 23, color: color)
+            AddBarIcon(category: index, size: iconSize, color: color)
         }
     }
 
     private var captions: some View {
         button(AureaText.t("panel_legendas"), id: "addBar.Captions", active: false, color: AureaColors.accent,
                action: { model.openPanel(.captions) }) {
-            CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: 23, color: AureaColors.accent)
+            CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: iconSize, color: AureaColors.accent)
         }
     }
 
@@ -919,8 +927,10 @@ private enum AddBarDrawing {
         Button(action: action) {
             VStack(spacing: 2) {
                 icon().accessibilityHidden(true)
-                Text(label).font(.aurea(size: 10, weight: .medium))
-                    .foregroundStyle(color).lineLimit(1)
+                if custom.value.showLabels {
+                    Text(label).font(.aurea(size: 10, weight: .medium))
+                        .foregroundColor(color).lineLimit(1)
+                }
             }
             .padding(.horizontal, 9)
             .frame(minWidth: StageDim.addBarItemMin, maxHeight: .infinity)

@@ -138,41 +138,58 @@ private fun TransportBarContent(store: EditorStore, ui: EditorUi) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 0.4.1 (mockup "interface 03"): três grupos compactos com os ícones do mockup —
-        // ↶ ↷ no início, ⏮ ▶ ⏭ no centro (12 entre eles) e marcador · copiar · painel no fim.
+        // ↶ ↷ no início, ⏮ ▶ ⏭ no centro (4 entre eles) e marcador · copiar · painel no fim.
+        // 1.1.5: a ordem e os escondidos vêm de Ajustes › Personalizar o app; o ▶ fica
+        // sempre no meio, com os ⇤/⇥ encostados nele (`transportGroups`).
+        val (start, center, end) = AppCustomization.transportGroups(appCustomization().transport.visible)
         Row(Modifier.weight(1f).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TransportIconButton(
-                TransportIcon.Undo, stringResource(R.string.editor_desfazer),
-                onClick = if (canUndo) ({ store.undo() }) else null,
-                modifier = Modifier.testTag("transport.undo"),
-            )
-            TransportIconButton(
-                TransportIcon.Redo, stringResource(R.string.editor_refazer),
-                onClick = if (canRedo) ({ store.redo() }) else null,
-                modifier = Modifier.testTag("transport.redo"),
-            )
+            start.forEach { androidx.compose.runtime.key(it) { TransportSlot(it, store, ui, canUndo, canRedo) } }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TransportIconButton(
-                // 0.3.3 recursos: segurar vai ao início (como na 0.3.2).
-                TransportIcon.Previous, stringResource(R.string.r33_tr_previous_hold),
-                onClick = { store.stepTransportEdges(-1) }, onLongClick = { store.seek(0) },
-                modifier = Modifier.testTag("transport.previous"), tint = AureaColors.Muted,
-            )
-            PlayButton(store, Modifier.width(48.dp))
-            TransportIconButton(
-                // 0.3.3 recursos: segurar vai ao fim (como na 0.3.2).
-                TransportIcon.Next, stringResource(R.string.r33_tr_next_hold),
-                onClick = { store.stepTransportEdges(1) }, onLongClick = { store.seek(store.project.durationFrames) },
-                modifier = Modifier.testTag("transport.next"), tint = AureaColors.Muted,
-            )
+            center.forEach { androidx.compose.runtime.key(it) { TransportSlot(it, store, ui, canUndo, canRedo) } }
         }
         Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+            end.forEach { androidx.compose.runtime.key(it) { TransportSlot(it, store, ui, canUndo, canRedo) } }
+        }
+    }
+    }
+}
+
+/** Um botão da barra de reprodução pelo id (`AppCustomization.TRANSPORT_DEFAULT`). */
+@Composable
+private fun TransportSlot(id: String, store: EditorStore, ui: EditorUi, canUndo: Boolean, canRedo: Boolean) {
+    val h = ShellDims.Transport
+    when (id) {
+        "undo" -> TransportIconButton(
+            TransportIcon.Undo, stringResource(R.string.editor_desfazer),
+            onClick = if (canUndo) ({ store.undo() }) else null,
+            modifier = Modifier.testTag("transport.undo"),
+        )
+        "redo" -> TransportIconButton(
+            TransportIcon.Redo, stringResource(R.string.editor_refazer),
+            onClick = if (canRedo) ({ store.redo() }) else null,
+            modifier = Modifier.testTag("transport.redo"),
+        )
+        "previous" -> TransportIconButton(
+            // 0.3.3 recursos: segurar vai ao início (como na 0.3.2).
+            TransportIcon.Previous, stringResource(R.string.r33_tr_previous_hold),
+            onClick = { store.stepTransportEdges(-1) }, onLongClick = { store.seek(0) },
+            modifier = Modifier.testTag("transport.previous"), tint = AureaColors.Muted,
+        )
+        "play" -> PlayButton(store, Modifier.width(48.dp))
+        "next" -> TransportIconButton(
+            // 0.3.3 recursos: segurar vai ao fim (como na 0.3.2).
+            TransportIcon.Next, stringResource(R.string.r33_tr_next_hold),
+            onClick = { store.stepTransportEdges(1) }, onLongClick = { store.seek(store.project.durationFrames) },
+            modifier = Modifier.testTag("transport.next"), tint = AureaColors.Muted,
+        )
+        "marker" -> {
             // 0.3.3 recursos: o marcador da 0.3.2 volta ao transporte — tocar marca ou
             // desmarca o instante (aceso num marcador); segurar abre o editor dele
             // (nome, quadro e cor).
             // Lido num derivedStateOf: tocando, a fileira só recompõe ao entrar ou sair de
             // um marcador (antes era a cada quadro).
-            val marked by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { store.playhead in store.markers.frames } }
+            val marked by remember { derivedStateOf { store.playhead in store.markers.frames } }
             TransportIconButton(
                 if (marked) TransportIcon.BookmarkFill else TransportIcon.Bookmark,
                 stringResource(R.string.editor_marcar_ou_desmarcar_este_instante),
@@ -180,7 +197,9 @@ private fun TransportBarContent(store: EditorStore, ui: EditorUi) {
                 modifier = Modifier.testTag("transport.marker"),
                 tint = if (marked) AureaColors.Accent else AureaColors.Text,
             )
-            CopyPasteButton(store, ui, Modifier.size(40.dp, h))
+        }
+        "copyPaste" -> CopyPasteButton(store, ui, Modifier.size(40.dp, h))
+        "viewModes" -> {
             val open = ViewModes.columnOpen
             val viewModes = stringResource(R.string.om_tr_view_modes)
             val onLabel = stringResource(R.string.common_on)
@@ -195,7 +214,6 @@ private fun TransportBarContent(store: EditorStore, ui: EditorUi) {
                 tint = if (open) AureaColors.Accent else AureaColors.Text,
             )
         }
-    }
     }
 }
 

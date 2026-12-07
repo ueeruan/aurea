@@ -1038,6 +1038,9 @@ internal val ADD_BAR_TABS = listOf(
     AddTab.TextPresets, AddTab.Model3D, AddTab.Draw, AddTab.Vector,
 )
 
+/** 1.1.5: o id de Legendas na ordem personalizável da barra (os outros são `AddTab.name`). */
+internal const val ADD_BAR_CAPTIONS = "Captions"
+
 private val AddBarPillShape = RoundedCornerShape(percent = 50)
 
 /**
@@ -1148,20 +1151,28 @@ internal fun AddBar(store: EditorStore, ui: EditorUi, modifier: Modifier = Modif
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ADD_BAR_TABS.forEach { tab ->
-                    AddBarButton(
-                        label = stringResource(tab.label),
-                        tag = "addBar.${tab.name}",
-                        active = open == tab,
-                        onClick = { openAdd(store, ui, tab) },
-                    ) { color -> AddBarIcon(tab, 23.dp, color) }
-                    if (tab == AddTab.Element) {
+                // 1.1.5: a ordem e os escondidos vêm de Ajustes › Personalizar o app (o padrão
+                // é ADD_BAR_TABS com Legendas depois de Elemento, a barra de sempre).
+                val custom = appCustomization()
+                val icon = (23f * custom.buttonSize.scale).dp
+                custom.addBar.visible.forEach { id ->
+                    if (id == ADD_BAR_CAPTIONS) {
                         AddBarButton(
                             label = stringResource(R.string.panel_legendas),
                             tag = "addBar.Captions",
                             color = AureaColors.Accent,
+                            showLabel = custom.showLabels,
                             onClick = { openPanel(store, ui, EditorPanel.Captions) },
-                        ) { color -> CupertinoIcon(CupertinoGlyph.CaptionsBubble, 23.dp, color) }
+                        ) { color -> CupertinoIcon(CupertinoGlyph.CaptionsBubble, icon, color) }
+                    } else {
+                        val tab = AddTab.entries.firstOrNull { it.name == id } ?: return@forEach
+                        AddBarButton(
+                            label = stringResource(tab.label),
+                            tag = "addBar.${tab.name}",
+                            active = open == tab,
+                            showLabel = custom.showLabels,
+                            onClick = { openAdd(store, ui, tab) },
+                        ) { color -> AddBarIcon(tab, icon, color) }
                     }
                 }
             }
@@ -1175,6 +1186,7 @@ private fun AddBarButton(
     tag: String,
     active: Boolean = false,
     color: Color = if (active) AureaColors.Accent else AureaColors.Text,
+    showLabel: Boolean = true,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit,
 ) {
@@ -1192,10 +1204,12 @@ private fun AddBarButton(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         icon(color)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = AureaType.of(10f, FontWeight.W500, color = color),
-        )
+        if (showLabel) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = AureaType.of(10f, FontWeight.W500, color = color),
+            )
+        }
     }
 }

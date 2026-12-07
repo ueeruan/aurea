@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Personalizar o app (Ajustes › Geral). -->
+<resources>
+    <string name="cust_group_settings">कस्टमाइज़ेशन</string>
+    <string name="cust_title">ऐप कस्टमाइज़ करें</string>
+    <string name="cust_row_note">एडिटर बार का क्रम, बटन और आकार</string>
+    <string name="cust_intro">क्रम बदलने के लिए हैंडल से खींचें या तीर इस्तेमाल करें। किसी बटन को छिपाने के लिए उसे बंद करें। यह इसी डिवाइस पर सेव होता है।</string>
+    <string name="cust_group_look">बटन</string>
+    <string name="cust_size">बटन का आकार</string>
+    <string name="cust_size_compact">छोटा</string>
+    <string name="cust_size_normal">सामान्य</string>
+    <string name="cust_size_large">बड़ा</string>
+    <string name="cust_labels">आइकन के नीचे नाम</string>
+    <string name="cust_labels_note">जोड़ें बार और लेयर टूल में हर बटन का नाम दिखाता है।</string>
+    <string name="cust_theme_note">ऐप के रंग: AMOLED, Aurea और बाकी थीम।</string>
+    <string name="cust_group_add">जोड़ें बार</string>
+    <string name="cust_group_tools">लेयर टूल</string>
+    <string name="cust_tools_note">जो टूल चुनी गई लेयर पर लागू नहीं होते, वे ग्रिड से बाहर ही रहते हैं।</string>
+    <string name="cust_group_transport">प्लेबैक बार</string>
+    <string name="cust_transport_note">चलाएँ बटन हमेशा बार के बीच में दिखता है।</string>
+    <string name="cust_group_favorites">पसंदीदा</string>
+    <string name="cust_favorites_count">पसंदीदा इफ़ेक्ट: %1$d</string>
+    <string name="cust_favorites_note">पसंदीदा इफ़ेक्ट की हाल के और पसंदीदा पंक्ति में दिखते हैं। जोड़ने या हटाने के लिए किसी इफ़ेक्ट को दबाकर रखें; कमांड खोज में तारे पर टैप करें।</string>
+    <string name="cust_reset_section">डिफ़ॉल्ट पर लौटाएँ</string>
+    <string name="cust_reset_all">सब डिफ़ॉल्ट पर लौटाएँ</string>
+    <string name="cust_reset_done">डिफ़ॉल्ट लौटा दिया गया</string>
+    <string name="cust_move_up">%1$s को ऊपर ले जाएँ</string>
+    <string name="cust_move_down">%1$s को नीचे ले जाएँ</string>
+    <string name="cust_show_item">%1$s दिखाएँ</string>
+    <string name="cust_drag_handle">%1$s को खींचें</string>
+    <string name="cust_always_visible">हमेशा दिखता है</string>
+    <string name="cust_tool_edit">संपादित करें (आकार, टेक्स्ट, पॉइंट…)</string>
+    <string name="cust_tr_previous">पिछला इवेंट</string>
+    <string name="cust_tr_next">अगला इवेंट</string>
+    <string name="cust_tr_marker">मार्क करें</string>
+</resources>

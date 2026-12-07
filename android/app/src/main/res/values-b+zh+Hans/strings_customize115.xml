@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Personalizar o app (Ajustes › Geral). -->
+<resources>
+    <string name="cust_group_settings">个性化</string>
+    <string name="cust_title">自定义应用</string>
+    <string name="cust_row_note">编辑器栏的顺序、按钮和大小</string>
+    <string name="cust_intro">拖动把手或使用箭头更改顺序。关闭某个按钮即可隐藏它。设置保存在此设备上。</string>
+    <string name="cust_group_look">按钮</string>
+    <string name="cust_size">按钮大小</string>
+    <string name="cust_size_compact">紧凑</string>
+    <string name="cust_size_normal">标准</string>
+    <string name="cust_size_large">大</string>
+    <string name="cust_labels">图标下方显示名称</string>
+    <string name="cust_labels_note">在添加栏和图层工具中显示每个按钮的名称。</string>
+    <string name="cust_theme_note">应用颜色：AMOLED、Aurea 和其他主题。</string>
+    <string name="cust_group_add">添加栏</string>
+    <string name="cust_group_tools">图层工具</string>
+    <string name="cust_tools_note">不适用于所选图层的工具不会出现在网格中。</string>
+    <string name="cust_group_transport">播放栏</string>
+    <string name="cust_transport_note">播放按钮始终显示在栏的中间。</string>
+    <string name="cust_group_favorites">收藏</string>
+    <string name="cust_favorites_count">收藏的效果：%1$d</string>
+    <string name="cust_favorites_note">收藏会显示在效果的“最近和收藏”一栏中。长按某个效果即可收藏或取消收藏；在命令搜索中，点按星标。</string>
+    <string name="cust_reset_section">恢复默认</string>
+    <string name="cust_reset_all">全部恢复</string>
+    <string name="cust_reset_done">已恢复默认</string>
+    <string name="cust_move_up">将%1$s上移</string>
+    <string name="cust_move_down">将%1$s下移</string>
+    <string name="cust_show_item">显示%1$s</string>
+    <string name="cust_drag_handle">拖动%1$s</string>
+    <string name="cust_always_visible">始终显示</string>
+    <string name="cust_tool_edit">编辑（形状、文本、点…）</string>
+    <string name="cust_tr_previous">上一个事件</string>
+    <string name="cust_tr_next">下一个事件</string>
+    <string name="cust_tr_marker">标记</string>
+</resources>

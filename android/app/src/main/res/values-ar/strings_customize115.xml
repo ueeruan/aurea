@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Personalizar o app (Ajustes › Geral). -->
+<resources>
+    <string name="cust_group_settings">التخصيص</string>
+    <string name="cust_title">تخصيص التطبيق</string>
+    <string name="cust_row_note">ترتيب أشرطة المحرر وأزرارها وحجمها</string>
+    <string name="cust_intro">اسحب من المقبض أو استخدم الأسهم لتغيير الترتيب. أوقف زرًا لإخفائه. يُحفظ على هذا الجهاز.</string>
+    <string name="cust_group_look">الأزرار</string>
+    <string name="cust_size">حجم الأزرار</string>
+    <string name="cust_size_compact">مضغوط</string>
+    <string name="cust_size_normal">عادي</string>
+    <string name="cust_size_large">كبير</string>
+    <string name="cust_labels">الأسماء تحت الأيقونات</string>
+    <string name="cust_labels_note">يعرض اسم كل زر في شريط الإضافة وفي أدوات الطبقة.</string>
+    <string name="cust_theme_note">ألوان التطبيق: AMOLED وAurea وباقي السمات.</string>
+    <string name="cust_group_add">شريط الإضافة</string>
+    <string name="cust_group_tools">أدوات الطبقة</string>
+    <string name="cust_tools_note">الأدوات التي لا تنطبق على الطبقة المحددة تبقى خارج الشبكة.</string>
+    <string name="cust_group_transport">شريط التشغيل</string>
+    <string name="cust_transport_note">زر التشغيل يبقى ظاهرًا دائمًا في وسط الشريط.</string>
+    <string name="cust_group_favorites">المفضلة</string>
+    <string name="cust_favorites_count">التأثيرات المفضلة: %1$d</string>
+    <string name="cust_favorites_note">تظهر المفضلة في صف الأحدث والمفضلة في التأثيرات. اضغط مطولًا على تأثير لإضافته أو إزالته؛ وفي بحث الأوامر، اضغط على النجمة.</string>
+    <string name="cust_reset_section">استعادة الافتراضي</string>
+    <string name="cust_reset_all">استعادة الكل</string>
+    <string name="cust_reset_done">تمت استعادة الافتراضي</string>
+    <string name="cust_move_up">نقل %1$s إلى الأعلى</string>
+    <string name="cust_move_down">نقل %1$s إلى الأسفل</string>
+    <string name="cust_show_item">إظهار %1$s</string>
+    <string name="cust_drag_handle">سحب %1$s</string>
+    <string name="cust_always_visible">ظاهر دائمًا</string>
+    <string name="cust_tool_edit">تعديل (الشكل، النص، النقاط…)</string>
+    <string name="cust_tr_previous">الحدث السابق</string>
+    <string name="cust_tr_next">الحدث التالي</string>
+    <string name="cust_tr_marker">وضع علامة</string>
+</resources>

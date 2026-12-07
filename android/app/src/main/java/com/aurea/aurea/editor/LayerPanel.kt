@@ -361,13 +361,20 @@ internal fun LayerPanel(store: EditorStore, ui: EditorUi, layerId: Long) {
                 onAudio = { if (popout == LayerPopout.Volume) closePopout() else openPopout(LayerPopout.Volume) },
             )
             Spacer(Modifier.height((10f * k).dp))
+            // 1.1.5: Ajustes › Personalizar o app reordena e esconde as ferramentas (as que não
+            // valem para esta camada continuam fora). Sem personalização, a grade de sempre.
+            val custom = appCustomization()
+            val look = GridLook(custom.buttonSize.scale, custom.showLabels)
             if (spec.tallRow3) {
-                GridRow(store, ui, l, spec, spec.row3, height = (120f * k).dp, tall = true)
+                val row = if (custom.layerToolsDefault) spec.row3
+                    else custom.layerTools.arrange(spec.row3.filterNotNull()) { it.tag }
+                GridRow(store, ui, l, spec, row, height = (120f * k).dp, tall = true, look = look)
             } else {
-                val packed = packedToolRows((spec.row2 + spec.row3).filterNotNull())
+                val tools = (spec.row2 + spec.row3).filterNotNull()
+                val packed = packedToolRows(if (custom.layerToolsDefault) tools else custom.layerTools.arrange(tools) { it.tag })
                 packed.forEachIndexed { i, row ->
                     if (i > 0) Spacer(Modifier.height((6f * k).dp))
-                    GridRow(store, ui, l, spec, row, height = (57f * k).dp, tall = false)
+                    GridRow(store, ui, l, spec, row, height = (57f * k).dp, tall = false, look = look)
                 }
             }
         }
@@ -580,6 +587,7 @@ private fun GridRow(
     slots: List<LayerSlot?>,
     height: Dp,
     tall: Boolean,
+    look: GridLook = GridLook(),
 ) {
     Row(Modifier.fillMaxWidth().height(height)) {
         slots.forEach { slot ->
@@ -587,7 +595,7 @@ private fun GridRow(
                 Spacer(Modifier.weight(1f))
             } else {
                 val enabled = slot != LayerSlot.CameraSculpt || (!l.locked && store.groupInnerSelection == null)
-                GridButton(slot, spec.edit, tall, Modifier.weight(1f).fillMaxHeight(), enabled) {
+                GridButton(slot, spec.edit, tall, Modifier.weight(1f).fillMaxHeight(), enabled, look) {
                     onSlot(store, ui, l, slot, spec.edit)
                 }
             }
@@ -597,7 +605,7 @@ private fun GridRow(
 
 @Composable
 private fun GridButton(
-    slot: LayerSlot, edit: LayerEdit?, tall: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit,
+    slot: LayerSlot, edit: LayerEdit?, tall: Boolean, modifier: Modifier, enabled: Boolean, look: GridLook, onClick: () -> Unit,
 ) {
     val glyph = slotGlyph(slot, edit)
     val label = stringResource(slotLabel(slot, edit))
@@ -613,20 +621,25 @@ private fun GridButton(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            CupertinoIcon(glyph, 24.dp, AureaColors.Text)
-            Spacer(Modifier.height(4.dp))
-            BasicText(
-                label,
-                maxLines = 2,
-                style = AureaType.Base.merge(TextStyle(color = AureaColors.Text, textAlign = TextAlign.Center, lineHeight = 13.sp)),
-                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.5.sp, stepSize = 0.5.sp),
-                modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
-            )
+            CupertinoIcon(glyph, (24f * look.scale).dp, AureaColors.Text)
+            if (look.labels) {
+                Spacer(Modifier.height(4.dp))
+                BasicText(
+                    label,
+                    maxLines = 2,
+                    style = AureaType.Base.merge(TextStyle(color = AureaColors.Text, textAlign = TextAlign.Center, lineHeight = 13.sp)),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.5.sp, stepSize = 0.5.sp),
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+                )
+            }
         }
     }
 }
 
-private fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
+/** 1.1.5: tamanho do ícone e nome sob ele (Ajustes › Personalizar o app). */
+internal data class GridLook(val scale: Float = 1f, val labels: Boolean = true)
+
+internal fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.ColorFill -> CupertinoGlyph.Paintbrush
     LayerSlot.BorderShadow -> CupertinoGlyph.SquareOnSquare
     LayerSlot.BlendOpacity -> CupertinoGlyph.CircleLefthalfFill

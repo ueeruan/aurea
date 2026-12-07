@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Personalizar o app (Ajustes › Geral). -->
+<resources>
+    <string name="cust_group_settings">Personalização</string>
+    <string name="cust_title">Personalizar o app</string>
+    <string name="cust_row_note">Ordem, botões e tamanho das barras do editor</string>
+    <string name="cust_intro">Arraste pela alça ou use as setas para mudar a ordem. Desligue um botão para escondê-lo. Fica salvo neste aparelho.</string>
+    <string name="cust_group_look">Botões</string>
+    <string name="cust_size">Tamanho dos botões</string>
+    <string name="cust_size_compact">Compacto</string>
+    <string name="cust_size_normal">Normal</string>
+    <string name="cust_size_large">Grande</string>
+    <string name="cust_labels">Nomes sob os ícones</string>
+    <string name="cust_labels_note">Mostra o nome de cada botão na barra de adicionar e nas ferramentas da camada.</string>
+    <string name="cust_theme_note">Cores do app: AMOLED, Aurea e os outros temas.</string>
+    <string name="cust_group_add">Barra de adicionar</string>
+    <string name="cust_group_tools">Ferramentas da camada</string>
+    <string name="cust_tools_note">Ferramentas que não valem para a camada escolhida continuam fora da grade.</string>
+    <string name="cust_group_transport">Barra de reprodução</string>
+    <string name="cust_transport_note">O Reproduzir fica sempre à vista, no meio da barra.</string>
+    <string name="cust_group_favorites">Favoritos</string>
+    <string name="cust_favorites_count">Efeitos favoritos: %1$d</string>
+    <string name="cust_favorites_note">Os favoritos aparecem na faixa Recentes e favoritos dos efeitos. Segure um efeito para pôr ou tirar; na busca de comandos, toque na estrela.</string>
+    <string name="cust_reset_section">Restaurar padrão</string>
+    <string name="cust_reset_all">Restaurar tudo</string>
+    <string name="cust_reset_done">Padrão restaurado</string>
+    <string name="cust_move_up">Mover %1$s para cima</string>
+    <string name="cust_move_down">Mover %1$s para baixo</string>
+    <string name="cust_show_item">Mostrar %1$s</string>
+    <string name="cust_drag_handle">Arrastar %1$s</string>
+    <string name="cust_always_visible">Sempre visível</string>
+    <string name="cust_tool_edit">Editar (forma, texto, pontos…)</string>
+    <string name="cust_tr_previous">Evento anterior</string>
+    <string name="cust_tr_next">Próximo evento</string>
+    <string name="cust_tr_marker">Marcar</string>
+</resources>

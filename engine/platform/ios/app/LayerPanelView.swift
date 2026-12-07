@@ -165,6 +165,8 @@ struct LayerPanelView: View {
     @State private var popoutLayer: Int64 = 0
     /// 1.0.8: "Substituir mídia" pedido pelo aviso de mídia ausente.
     @State private var replaceTarget: LayerRef?
+    /// 1.1.5: ordem, escondidos, tamanho e nomes das ferramentas (Ajustes › Personalizar o app).
+    @ObservedObject private var custom = AppCustomizationStore.shared
 
     private func info(_ row: LayerItem) -> PanelLayerInfo {
         PanelLayerInfo(id: row.id, kind: row.kind, locked: row.locked, start: row.startFrame, end: row.endFrame,
@@ -187,12 +189,19 @@ struct LayerPanelView: View {
                         timeRow(l, spec: spec, bits: bits, column: max(0, geometry.size.width - 44) / 5)
                             .frame(height: 38 * k)
                         Color.clear.frame(height: 10 * k)
+                        // 1.1.5: a ordem e os escondidos de Ajustes › Personalizar o app (as ferramentas
+                        // que não valem para esta camada continuam fora). Sem personalização, a grade de sempre.
+                        let tools = custom.value.layerTools
+                        let plain = custom.value.layerToolsIsDefault
                         if spec.tallRow3 {
-                            gridRow(spec.row3, layer: l, spec: spec, tall: true).frame(height: 120 * k)
+                            let row: [LayerSlot?] = plain ? spec.row3
+                                : tools.arrange(spec.row3.compactMap { $0 }, id: { $0.rawValue }).map { Optional($0) }
+                            gridRow(row, layer: l, spec: spec, tall: true).frame(height: 120 * k)
                         } else {
                             // 0.4.1: só as ferramentas que a camada tem, em fileiras cheias (antes as
                             // vagas vazias deixavam buracos). Par do `packedToolRows` do Android.
-                            let packed = packedToolRows((spec.row2 + spec.row3).compactMap { $0 })
+                            let all = (spec.row2 + spec.row3).compactMap { $0 }
+                            let packed = packedToolRows(plain ? all : tools.arrange(all, id: { $0.rawValue }))
                             ForEach(Array(packed.enumerated()), id: \.offset) { item in
                                 if item.offset > 0 { Color.clear.frame(height: 6 * k) }
                                 gridRow(item.element.map { Optional($0) }, layer: l, spec: spec, tall: false).frame(height: 57 * k)
@@ -378,15 +387,17 @@ struct LayerPanelView: View {
             onSlot(slot, layer: l, edit: edit)
         } icon: {
             VStack(spacing: 4) {
-                CupertinoGlyph.text(Self.slotGlyph(slot, edit), size: 24)
+                CupertinoGlyph.text(Self.slotGlyph(slot, edit), size: 24 * custom.value.buttonSize.scale)
                 // 7 a 11,5 com redução automática (`panelbutton_autotext_*`).
-                Text(label)
-                    .font(.aurea(size: 11.5))
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(AureaColors.text)
-                    .accessibilityHidden(true)
+                if custom.value.showLabels {
+                    Text(label)
+                        .font(.aurea(size: 11.5))
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(AureaColors.text)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 3).padding(.vertical, tall ? 10 : 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

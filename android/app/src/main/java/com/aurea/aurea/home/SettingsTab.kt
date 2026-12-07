@@ -131,6 +131,7 @@ internal fun SettingsDrawer(
     var stressSheet by remember { mutableStateOf(false) }
     var storageDialog by remember { mutableStateOf(false) }
     var guide by rememberSaveable { mutableStateOf(false) }
+    var customize by rememberSaveable { mutableStateOf(false) }
     var area by rememberSaveable { mutableStateOf(SettingsArea.App) }
     val context = LocalContext.current
     val version = remember { readVersion(context) }
@@ -138,6 +139,11 @@ internal fun SettingsDrawer(
     if (keyDialog) GroqKeyDialog(store, onDismiss = { keyDialog = false })
     if (storageDialog) StorageDialog(store, onDismiss = { storageDialog = false })
     if (guide) PluginGuideDialog(onDismiss = { guide = false })
+    // 1.1.5: Personalizar o app; "Tema" volta aqui, na seção Geral (o tema já existe nela).
+    if (customize) CustomizeAppScreen(store, onDismiss = { customize = false }, onTheme = {
+        customize = false
+        area = SettingsArea.App
+    })
     if (stressSheet) {
         StressSheet(store, version.name to version.build, onDismiss = { stressSheet = false })
     }
@@ -247,6 +253,13 @@ internal fun SettingsDrawer(
                             Group {
                                 SwitchRow(stringResource(R.string.settings_show_touches), stringResource(R.string.settings_show_touches_note),
                                     vm.showTouches, vm::changeShowTouches, tag = "home.drawer.showTouches")
+                            }
+                        }
+                        item(key = "personalizar") {
+                            GroupHeader(stringResource(R.string.cust_group_settings))
+                            Group {
+                                TapRow(stringResource(R.string.cust_title), stringResource(R.string.cust_row_note),
+                                    tag = "home.drawer.customize") { customize = true }
                             }
                         }
                         item(key = "tema") {

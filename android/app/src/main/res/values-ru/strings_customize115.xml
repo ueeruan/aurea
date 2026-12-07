@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Personalizar o app (Ajustes › Geral). -->
+<resources>
+    <string name="cust_group_settings">Настройка</string>
+    <string name="cust_title">Настроить приложение</string>
+    <string name="cust_row_note">Порядок, кнопки и размер панелей редактора</string>
+    <string name="cust_intro">Перетащите за ручку или используйте стрелки, чтобы изменить порядок. Выключите кнопку, чтобы скрыть её. Сохраняется на этом устройстве.</string>
+    <string name="cust_group_look">Кнопки</string>
+    <string name="cust_size">Размер кнопок</string>
+    <string name="cust_size_compact">Компактный</string>
+    <string name="cust_size_normal">Обычный</string>
+    <string name="cust_size_large">Крупный</string>
+    <string name="cust_labels">Подписи под значками</string>
+    <string name="cust_labels_note">Показывает название каждой кнопки на панели добавления и в инструментах слоя.</string>
+    <string name="cust_theme_note">Цвета приложения: AMOLED, Aurea и другие темы.</string>
+    <string name="cust_group_add">Панель добавления</string>
+    <string name="cust_group_tools">Инструменты слоя</string>
+    <string name="cust_tools_note">Инструменты, которые не подходят выбранному слою, остаются вне сетки.</string>
+    <string name="cust_group_transport">Панель воспроизведения</string>
+    <string name="cust_transport_note">Кнопка «Воспроизвести» всегда видна, в центре панели.</string>
+    <string name="cust_group_favorites">Избранное</string>
+    <string name="cust_favorites_count">Избранные эффекты: %1$d</string>
+    <string name="cust_favorites_note">Избранное показывается в строке «Недавние и избранные» эффектов. Удерживайте эффект, чтобы добавить или убрать его; в поиске команд нажмите на звёздочку.</string>
+    <string name="cust_reset_section">Восстановить по умолчанию</string>
+    <string name="cust_reset_all">Восстановить всё</string>
+    <string name="cust_reset_done">Настройки по умолчанию восстановлены</string>
+    <string name="cust_move_up">Переместить %1$s вверх</string>
+    <string name="cust_move_down">Переместить %1$s вниз</string>
+    <string name="cust_show_item">Показывать %1$s</string>
+    <string name="cust_drag_handle">Перетащить %1$s</string>
+    <string name="cust_always_visible">Всегда видна</string>
+    <string name="cust_tool_edit">Изменить (фигура, текст, точки…)</string>
+    <string name="cust_tr_previous">Предыдущее событие</string>
+    <string name="cust_tr_next">Следующее событие</string>
+    <string name="cust_tr_marker">Отметить</string>
+</resources>

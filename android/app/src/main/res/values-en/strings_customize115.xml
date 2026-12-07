@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.5: Personalizar o app (Ajustes › Geral). -->
+<resources>
+    <string name="cust_group_settings">Customization</string>
+    <string name="cust_title">Customize the app</string>
+    <string name="cust_row_note">Order, buttons and size of the editor bars</string>
+    <string name="cust_intro">Drag by the handle or use the arrows to change the order. Turn a button off to hide it. Saved on this device.</string>
+    <string name="cust_group_look">Buttons</string>
+    <string name="cust_size">Button size</string>
+    <string name="cust_size_compact">Compact</string>
+    <string name="cust_size_normal">Normal</string>
+    <string name="cust_size_large">Large</string>
+    <string name="cust_labels">Names under icons</string>
+    <string name="cust_labels_note">Shows each button\'s name in the add bar and in the layer tools.</string>
+    <string name="cust_theme_note">App colors: AMOLED, Aurea and the other themes.</string>
+    <string name="cust_group_add">Add bar</string>
+    <string name="cust_group_tools">Layer tools</string>
+    <string name="cust_tools_note">Tools that don\'t apply to the selected layer stay out of the grid.</string>
+    <string name="cust_group_transport">Playback bar</string>
+    <string name="cust_transport_note">Play always stays visible, in the middle of the bar.</string>
+    <string name="cust_group_favorites">Favorites</string>
+    <string name="cust_favorites_count">Favorite effects: %1$d</string>
+    <string name="cust_favorites_note">Favorites appear in the Recents and favorites row of the effects. Hold an effect to add or remove it; in command search, tap the star.</string>
+    <string name="cust_reset_section">Restore default</string>
+    <string name="cust_reset_all">Restore all</string>
+    <string name="cust_reset_done">Default restored</string>
+    <string name="cust_move_up">Move %1$s up</string>
+    <string name="cust_move_down">Move %1$s down</string>
+    <string name="cust_show_item">Show %1$s</string>
+    <string name="cust_drag_handle">Drag %1$s</string>
+    <string name="cust_always_visible">Always visible</string>
+    <string name="cust_tool_edit">Edit (shape, text, points…)</string>
+    <string name="cust_tr_previous">Previous event</string>
+    <string name="cust_tr_next">Next event</string>
+    <string name="cust_tr_marker">Mark</string>
+</resources>

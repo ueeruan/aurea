@@ -105,6 +105,29 @@ int wmain(int argc, wchar_t** argv) {
     aurea::windows::initialize_media();
     aurea::windows::MediaFactory factory;
 
+    // 4º argumento: grava o áudio (f32, canal esquerdo, alinhado pelo pts) para
+    // comparar o Media Foundation com o FFmpeg (AUREA_FFMPEG_DECODE=1).
+    if (argc > 4) {
+        auto a = factory.open_audio(path.c_str());
+        if (!a) { std::printf("FALHA: sem audio\n"); return 1; }
+        std::vector<float> left, block;
+        for (int pass = 0; pass < 2; ++pass) {   // do começo e depois de um seek
+            bool eos = false, first = true;
+            aurea::i64 pts = 0;
+            if (pass && !a->seek(2'000'000).ok()) break;
+            while (!eos && a->read(block, pts, eos).ok()) {
+                if (block.empty()) continue;
+                const size_t ch = a->info().channels, at = static_cast<size_t>(std::max<aurea::i64>(0, pts * a->info().sampleRate + 500'000) / 1'000'000);
+                if (first) { std::printf("audio %u Hz %zu canais: 1o bloco em %lld us, %zu amostras\n", a->info().sampleRate, ch, static_cast<long long>(pts), block.size() / ch); first = false; }
+                if (pass) break;
+                if (left.size() < at + block.size() / ch) left.resize(at + block.size() / ch);
+                for (size_t i = 0; i < block.size() / ch; ++i) left[at + i] = block[i * ch];
+            }
+        }
+        if (FILE* f = _wfopen(argv[4], L"wb")) { std::fwrite(left.data(), 4, left.size(), f); std::fclose(f); }
+        return 0;
+    }
+
     double openMs = 0;
     auto dec = open(factory, path, &openMs);
     if (!dec) { std::printf("FALHA: nao abriu %s\n", path.c_str()); return 1; }

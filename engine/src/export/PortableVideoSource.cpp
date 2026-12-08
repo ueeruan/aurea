@@ -199,20 +199,20 @@ public:
     u32 max_live_frames() const noexcept override { return sizeof(void*) <= 4 ? 4 : 8; }
 
     Status seek_to_keyframe(i64 targetUs) noexcept override {
-        set_deadline();
-        const i64 start = stream_->start_time == AV_NOPTS_VALUE ? 0 : stream_->start_time;
-        const i64 ts = std::max(start, av_rescale_q_rnd(std::max<i64>(0, targetUs), micros, stream_->time_base,
-                                                      AV_ROUND_DOWN));
-        if (av_seek_frame(file_, index_, ts, AVSEEK_FLAG_BACKWARD) < 0)
-            return {Errc::DecodeFailed, "FFmpeg: nao foi possivel buscar o quadro-chave da fonte"};
-        avcodec_flush_buffers(codec_);
-        av_packet_unref(packet_);
-        av_frame_unref(frame_);
-        av_frame_unref(lookahead_);
-        draining_ = haveFrame_ = haveLookahead_ = reachedEnd_ = false;
-        pendingError_ = OkStatus;
-        lastPts_ = 0;
-        return OkStatus;
+        // The container index follows decode order: with an open GOP the key
+        // picture it returns can be presented after the target, and its leading
+        // pictures cannot be decoded alone. Step back until one covers it.
+        const i64 target = std::max<i64>(0, targetUs);
+        for (i64 back = 0;; back = back ? back * 2 : 250'000) {
+            const i64 at = std::max<i64>(0, target - back);
+            const Status sought = seek_once(at);
+            if (!sought.ok() || at == 0) return sought;
+            bool eos = false;
+            pendingError_ = decode(frame_, eos);
+            if (!pendingError_.ok()) return pendingError_;
+            haveFrame_ = !eos;
+            if (haveFrame_ && presentation_us(*frame_) <= target) return OkStatus;
+        }
     }
 
     Status next_frame(i64 deliverFromUs, FrameRef& out, i64& pts, bool& eos) noexcept override {
@@ -282,6 +282,22 @@ private:
         const i64 position = base + offset;
         if (!seek_stream(self.input_, self.inputOffset_ + position)) return AVERROR(EIO);
         return self.inputPosition_ = position;
+    }
+
+    Status seek_once(i64 targetUs) noexcept {
+        set_deadline();
+        const i64 start = stream_->start_time == AV_NOPTS_VALUE ? 0 : stream_->start_time;
+        const i64 ts = std::max(start, av_rescale_q_rnd(targetUs, micros, stream_->time_base, AV_ROUND_DOWN));
+        if (av_seek_frame(file_, index_, ts, AVSEEK_FLAG_BACKWARD) < 0)
+            return {Errc::DecodeFailed, "FFmpeg: nao foi possivel buscar o quadro-chave da fonte"};
+        avcodec_flush_buffers(codec_);
+        av_packet_unref(packet_);
+        av_frame_unref(frame_);
+        av_frame_unref(lookahead_);
+        draining_ = haveFrame_ = haveLookahead_ = reachedEnd_ = false;
+        pendingError_ = OkStatus;
+        lastPts_ = 0;
+        return OkStatus;
     }
 
     void set_deadline() noexcept { deadline_ = monotonic_ns() + 10'000'000'000ull; }

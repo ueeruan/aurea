@@ -27,7 +27,8 @@ endif()
 # Mídia do Windows (Media Foundation, waveOut, WIC). O editor nativo
 # (platform/windows) define o mesmo alvo quando também é compilado.
 if(NOT TARGET aurea_windows_media)
-    add_library(aurea_windows_media STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../windows/WindowsMedia.cpp)
+    add_library(aurea_windows_media STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../windows/WindowsMedia.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/../windows/FfmpegMedia.cpp)
     target_include_directories(aurea_windows_media PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../windows)
     target_link_libraries(aurea_windows_media PUBLIC aurea_core mfplat mfreadwrite mfuuid ole32 propsys windowscodecs winmm)
     target_compile_definitions(aurea_windows_media PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)

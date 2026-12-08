@@ -23,6 +23,12 @@ object PlatformFeatures {
     @JvmField @Volatile var linkMedia: Boolean = false
 
     /**
+     * O projeto usa um arquivo que sumiu do disco (Aurea PC: a pessoa move ou apaga o original). A exportação
+     * que falha por isso para na hora e diz o motivo, em vez de refazer o vídeo em cada degrau. Nulo no celular.
+     */
+    @JvmField @Volatile var missingMedia: (() -> Boolean)? = null
+
+    /**
      * A loja do celular vende aqui. No Aurea PC é falso (pedido do dono, 07/12/2026): o premium se compra no
      * celular com a conta Aurea, e entrar com a mesma conta no computador libera.
      */

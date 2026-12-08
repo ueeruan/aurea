@@ -98,7 +98,7 @@ internal enum class PcLib(val icon: EditIcon, val label: Int, val tab: AddTab? =
  */
 internal object PcBin {
     class Item(val file: File, val name: String) {
-        val kind = PickedMedia.kind(null, file.name)
+        val kind = PickedMedia.kind(android.content.ContentResolver.typeOf(file), file.name)
         val uri: Uri get() = Uri.fromFile(file)
     }
 

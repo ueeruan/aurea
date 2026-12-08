@@ -1,7 +1,7 @@
 if(NOT TARGET aurea_vulkan)
     message(FATAL_ERROR "AUREA Desktop requires Vulkan headers at build time and a Vulkan driver at runtime")
 endif()
-add_library(aurea_windows_media STATIC WindowsMedia.cpp)
+add_library(aurea_windows_media STATIC WindowsMedia.cpp FfmpegMedia.cpp)
 target_link_libraries(aurea_windows_media PUBLIC aurea_core mfplat mfreadwrite mfuuid ole32 propsys windowscodecs winmm)
 target_compile_definitions(aurea_windows_media PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 add_executable(aurea_desktop WIN32 Desktop.cpp DesktopTests.cpp Aurea.rc)

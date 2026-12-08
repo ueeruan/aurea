@@ -1,4 +1,5 @@
 #include "WindowsMedia.hpp"
+#include "FfmpegMedia.hpp"
 #include "aurea/core/Log.hpp"
 #include <windows.h>
 #include <mfapi.h>
@@ -21,9 +22,11 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <thread>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 // Os dois alvos que compilam este arquivo (aurea.dll e o editor nativo) pegam
@@ -104,6 +107,14 @@ HRESULT seek(IMFSourceReader* r, i64 us) {
  apartment(); PROPVARIANT p{}; InitPropVariantFromInt64(std::max<i64>(0,us)*10,&p);
  const auto result=r->SetCurrentPosition(GUID_NULL,p); PropVariantClear(&p); return result;
 }
+// Alvo no relógio do MF. Passar do fim faz o seek falhar: para um pouco antes.
+i64 shifted(i64 us,i64 shift,i64 duration) {
+ if(!shift) return us;
+ const i64 at=us+shift; return us<duration&&at>=duration?std::max<i64>(0,duration-50'000):at;
+}
+// Corte sem recodificar (a lista de edição pula parte do GOP): o MF perde o fim
+// do arquivo nessa mesma medida. Esses vão pelo FFmpeg.
+constexpr i64 kMaxShiftUs=150'000;
 struct RGBFrame final : DecodedFrame {
  std::vector<u8> pixels;
  bool owns_cpu_backing() const noexcept override {
@@ -162,6 +173,9 @@ LARGE_INTEGER qpc_now() { LARGE_INTEGER t{}; QueryPerformanceCounter(&t); return
 class Video final : public VideoDecoderBackend {
 public:
  VideoDecodeTimings timings_{};
+ // O MF ignora a lista de edição do MP4/MOV: com quadros B a imagem saía ~2
+ // quadros atrasada em relação ao celular. pts do contêiner = pts do MF − shiftUs_.
+ i64 shiftUs_=0;
 private:
  ComPtr<IMFSourceReader> r_; VideoStreamInfo info_{};
  PixelFormat format_=PixelFormat::RGBA8; LONG defaultStride_=0; bool checkedHardware_=false;
@@ -262,7 +276,7 @@ public:
  Status seek_to_keyframe(i64 us) noexcept override {
   // O que estava adiantado é do ponto antigo.
   clear_ahead(); seeking_=true;
-  return SUCCEEDED(seek(r_.Get(),us))?OkStatus:failure(Errc::DecodeFailed,"Windows: seek do video");
+  return SUCCEEDED(seek(r_.Get(),shifted(us,shiftUs_,info_.durationUs)))?OkStatus:failure(Errc::DecodeFailed,"Windows: seek do video");
  }
  // Como o MediaCodec/VideoToolbox (preciseFrameTiming): um quadro adiantado
  // dá a duração REAL de cada quadro (próximo pts − pts). A duração da amostra
@@ -374,7 +388,7 @@ private:
    timings_.readMs+=ms_since(t0);
    if(FAILED(hr)) return failure(Errc::DecodeFailed,"Windows: quadro de video");
    typeChanged=typeChanged||(flags&MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)!=0;
-   if(sample) { ++timings_.samples; pts=lastPts_=stamp/10; eos=(flags&MF_SOURCE_READERF_ENDOFSTREAM)!=0; return OkStatus; }
+   if(sample) { ++timings_.samples; pts=lastPts_=stamp/10-shiftUs_; eos=(flags&MF_SOURCE_READERF_ENDOFSTREAM)!=0; return OkStatus; }
    if(flags&(MF_SOURCE_READERF_ENDOFSTREAM|MF_SOURCE_READERF_ERROR)) { eos=true; pts=lastPts_; return OkStatus; }
   }
   return failure(Errc::DecodeFailed,"Windows: decoder sem quadro");
@@ -482,6 +496,7 @@ private:
 class Audio final : public audio::AudioDecoderBackend {
  ComPtr<IMFSourceReader> r_; audio::AudioStreamInfo info_{};
 public:
+ i64 shiftUs_=0;   // como no vídeo: o preparo do AAC (~21 ms) entrava como som
  bool open(const char* path) {
   r_=reader(path,false); if(!r_)return false;
   ComPtr<IMFMediaType> mt; MFCreateMediaType(&mt);mt->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Audio);mt->SetGUID(MF_MT_SUBTYPE,MFAudioFormat_Float);
@@ -491,14 +506,19 @@ public:
   info_.channels=MFGetAttributeUINT32(mt.Get(),MF_MT_AUDIO_NUM_CHANNELS,2);info_.durationUs=duration(r_.Get());return true;
  }
  const audio::AudioStreamInfo& info() const noexcept override{return info_;}
- Status seek(i64 us) noexcept override {return SUCCEEDED(windows::seek(r_.Get(),us))?OkStatus:failure(Errc::DecodeFailed,"Windows: seek do audio");}
+ Status seek(i64 us) noexcept override {return SUCCEEDED(windows::seek(r_.Get(),shifted(us,shiftUs_,info_.durationUs)))?OkStatus:failure(Errc::DecodeFailed,"Windows: seek do audio");}
  Status read(std::vector<f32>& out,i64& pts,bool& eos) noexcept override {
   apartment();out.clear();DWORD flags=0;LONGLONG t=0;ComPtr<IMFSample> sample;
   if(FAILED(r_->ReadSample(MF_SOURCE_READER_FIRST_AUDIO_STREAM,0,nullptr,&flags,&t,&sample)))return failure(Errc::DecodeFailed,"Windows: decode do audio");
-  eos=(flags&MF_SOURCE_READERF_ENDOFSTREAM)!=0;pts=t/10;if(!sample)return OkStatus;
+  eos=(flags&MF_SOURCE_READERF_ENDOFSTREAM)!=0;pts=t/10-shiftUs_;if(!sample)return OkStatus;
   ComPtr<IMFMediaBuffer> b;if(FAILED(sample->ConvertToContiguousBuffer(&b)))return failure(Errc::DecodeFailed,"Windows: buffer de audio");
   BYTE* p=nullptr;DWORD n=0;if(FAILED(b->Lock(&p,nullptr,&n)))return failure(Errc::DecodeFailed,"Windows: leitura do audio");
-  out.resize(n/sizeof(float));memcpy(out.data(),p,out.size()*sizeof(float));b->Unlock();return OkStatus;
+  out.resize(n/sizeof(float));memcpy(out.data(),p,out.size()*sizeof(float));b->Unlock();
+  if(pts<0&&shiftUs_>0&&info_.channels&&info_.sampleRate) {   // antes do começo da trilha
+   const size_t frames=out.size()/info_.channels, drop=std::min<size_t>(frames,size_t((-pts*i64(info_.sampleRate)+500'000)/1'000'000));
+   out.erase(out.begin(),out.begin()+ptrdiff_t(drop*info_.channels)); pts=drop==frames?0:std::max<i64>(0,pts+i64(drop)*1'000'000/info_.sampleRate);
+  }
+  return OkStatus;
  }
 };
 
@@ -802,12 +822,59 @@ bool save_png(const std::wstring& path,const u8* rgba,u32 w,u32 h) {
  for(size_t i=0;i<bgra.size();i+=4){bgra[i]=rgba[i+2];bgra[i+1]=rgba[i+1];bgra[i+2]=rgba[i];bgra[i+3]=rgba[i+3];}
  return SUCCEEDED(frame->WritePixels(h,w*4,w*h*4,bgra.data()))&&SUCCEEDED(frame->Commit())&&SUCCEEDED(enc->Commit());
 }
-bool MediaFactory::probe(const char* path,MediaProbe& out){out={};Video v;Audio a;if(v.open(path,true)){out.hasVideo=true;out.video=v.info();}if(a.open(path)){out.hasAudio=true;out.audioSampleRate=a.info().sampleRate;out.audioChannels=a.info().channels;out.audioDurationUs=a.info().durationUs;}return out.hasVideo||out.hasAudio;}
+namespace {
+// O MF às vezes aceita o arquivo e depois não decodifica (H.264 4:2:2/10 bits,
+// HEVC com a extensão pela metade). Um quadro de prova por arquivo decide.
+// De quebra, mede a diferença entre o relógio do MF e o do contêiner.
+bool system_decodes(Video& v,const char* path) {
+ struct Known { bool ok=false; i64 shift=0; };
+ static std::mutex mutex; static std::unordered_map<std::string,Known> known;
+ { std::lock_guard<std::mutex> g(mutex); if(const auto it=known.find(path); it!=known.end()) { v.shiftUs_=it->second.shift; return it->second.ok; } }
+ FrameRef f; i64 pts=0; bool eos=false; Known k;
+ for(u32 i=0;i<32&&!f&&!eos;++i) if(!v.next_frame(std::numeric_limits<i64>::min()/4,f,pts,eos).ok()) break;
+ k.ok=bool(f); const i64 first=f?f->ptsUs:0; f.reset(); i64 real=0;
+ if(k.ok&&container_first_pts(path,true,real)&&std::abs(first-real)<30'000'000) k.shift=first-real;
+ v.shiftUs_=k.shift;
+ if(k.ok&&(k.shift>kMaxShiftUs||!v.seek_to_keyframe(0).ok())) k.ok=false;
+ std::lock_guard<std::mutex> g(mutex); known[path]=k; return k.ok;
+}
+i64 audio_shift(Audio& a,const char* path) {
+ static std::mutex mutex; static std::unordered_map<std::string,i64> known;
+ { std::lock_guard<std::mutex> g(mutex); if(const auto it=known.find(path); it!=known.end()) return it->second; }
+ std::vector<f32> block; i64 pts=0, real=0, shift=0; bool eos=false;
+ for(u32 i=0;i<32&&block.empty()&&!eos;++i) if(!a.read(block,pts,eos).ok()) break;
+ if(!block.empty()&&container_first_pts(path,false,real)&&std::abs(pts-real)<30'000'000) shift=pts-real;
+ std::lock_guard<std::mutex> g(mutex); known[path]=shift; return shift;
+}
+std::unique_ptr<VideoDecoderBackend> any_video(const char* path,bool hardware,bool thumbnail) {
+ // AUREA_FFMPEG_DECODE=1: pula o Media Foundation (diagnóstico).
+ char only[4]{}; const bool skip=GetEnvironmentVariableA("AUREA_FFMPEG_DECODE",only,sizeof(only))&&only[0]=='1';
+ if(!skip) { auto v=std::make_unique<Video>(); if(v->open(path,hardware)&&system_decodes(*v,path)) return v; }
+ return open_ffmpeg_video(path,hardware,thumbnail);
+}
+std::unique_ptr<audio::AudioDecoderBackend> any_audio(const char* path) {
+ char only[4]{}; const bool skip=GetEnvironmentVariableA("AUREA_FFMPEG_DECODE",only,sizeof(only))&&only[0]=='1';
+ auto a=std::make_unique<Audio>();
+ if(!skip&&a->open(path)) {
+  // A medida leu um bloco: volta ao começo.
+  a->shiftUs_=audio_shift(*a,path);
+  if(a->shiftUs_>kMaxShiftUs) if(auto f=open_ffmpeg_audio(path)) return f;
+  if(a->seek(0).ok()) return a;
+ }
+ return open_ffmpeg_audio(path);
+}
+}
+bool MediaFactory::probe(const char* path,MediaProbe& out){
+ out={};
+ if(const auto v=any_video(path,true,true)){out.hasVideo=true;out.video=v->info();}
+ if(const auto a=any_audio(path)){out.hasAudio=true;out.audioSampleRate=a->info().sampleRate;out.audioChannels=a->info().channels;out.audioDurationUs=a->info().durationUs;}
+ return out.hasVideo||out.hasAudio;
+}
 std::unique_ptr<VideoDecoderBackend> MediaFactory::open_video(const Asset& asset,MediaPriority priority){
  // Só a tentativa compatível do export (o decoder do aparelho falhou antes) vai sem DXVA.
- auto v=std::make_unique<Video>();return v->open(asset.sourcePath.c_str(),priority!=MediaPriority::ExportSoftwareDecode)?std::move(v):nullptr;
+ return any_video(asset.sourcePath.c_str(),priority!=MediaPriority::ExportSoftwareDecode,priority==MediaPriority::Thumbnail);
 }
-std::unique_ptr<audio::AudioDecoderBackend> MediaFactory::open_audio(const char* path){auto a=std::make_unique<Audio>();return a->open(path)?std::move(a):nullptr;}
+std::unique_ptr<audio::AudioDecoderBackend> MediaFactory::open_audio(const char* path){return any_audio(path);}
 std::unique_ptr<audio::AudioOutput> make_audio_output(){return std::make_unique<PcAudio>();}
 bool video_decode_timings(const VideoDecoderBackend* video,VideoDecodeTimings& out){
  auto* v=dynamic_cast<const Video*>(video); if(!v) return false; out=v->timings_; return true;

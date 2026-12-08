@@ -1,0 +1,21 @@
+FFmpeg for Windows (Aurea PC)
+
+This software uses libraries from the FFmpeg project (https://ffmpeg.org)
+under the GNU Lesser General Public License, version 3 or later.
+Full texts: COPYING.LGPLv3 and COPYING.GPLv3, beside this notice.
+
+Version: n8.1.4-4-g49be4137df, unmodified, shared libraries, built without
+--enable-gpl and without --enable-nonfree.
+
+Binary package:
+https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-07-13-42/ffmpeg-n8.1.4-4-g49be4137df-win64-lgpl-shared-8.1.zip
+SHA-256: 3bdd93b78ae63c8a03a9d1c8196d134b6755d1aa24e128309443080a9d690d73
+
+Source code:
+https://github.com/FFmpeg/FFmpeg/commit/49be4137df
+Build scripts, exact sources and licenses of the bundled codec libraries:
+https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/autobuild-2026-12-07-13-42
+
+The FFmpeg files are separate DLLs and programs in the folder app\resources of
+the installed Aurea. You may replace them with your own compatible build, and
+you may reverse engineer Aurea to debug such changes.

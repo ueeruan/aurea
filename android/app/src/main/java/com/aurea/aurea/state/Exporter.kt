@@ -815,6 +815,14 @@ class Exporter internal constructor(
                     progress.resumable -> "resumable"
                     else -> "failed"
                 })
+                // Aurea PC: falta um arquivo do projeto no disco. Repetir não traz o arquivo de volta.
+                if (progress.result != 0 && !cancelPending && !hyperJob &&
+                    (progress.failure == ExportProgress.FAILURE_RENDER || progress.failure == ExportProgress.FAILURE_MEDIA) &&
+                    com.aurea.aurea.ui.platform.PlatformFeatures.missingMedia?.invoke() == true) {
+                    android.util.Log.w("AureaExport", "Export stopped: missing project media (reason ${progress.failure}) at frame ${progress.framesDone}")
+                    state = state.copy(phase = ExportPhase.Failed, message = text(R.string.app_export_failed, text(R.string.expfail_media)))
+                    return 0
+                }
                 // 0.3.2: parou com checkpoint (o encoder caiu no meio): a MESMA
                 // tentativa continua do último GOP íntegro, sem descer a escada.
                 if (options.format == ExportFormat.Video && progress.result != 0 && !cancelPending &&

@@ -5,22 +5,28 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import com.aurea.aurea.home.PcButton
+import com.aurea.aurea.home.PcText
+import com.aurea.aurea.ui.theme.AureaColors
+import com.aurea.aurea.ui.theme.AureaType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,6 +95,9 @@ class MainActivity : ComponentActivity(), ViewModelStoreOwner, androidx.lifecycl
         // Premium pela conta Aurea (pedido do dono, 07/12/2026): compra no celular, entra aqui e libera.
         opcional("config") { com.aurea.aurea.config.AppConfigStore.refresh(force = true) }
         com.aurea.pc.PcEngine.bind(store.engineForStress)
+        com.aurea.aurea.ui.platform.PlatformFeatures.missingMedia = {
+            runCatching { store.layers.any { store.layerPanelBits(it.id) and com.aurea.aurea.editor.LayerPanelBits.MISSING_MEDIA != 0 } }.getOrDefault(false)
+        }
         conta.entrando = true
         opcional("conta") { conta.aoAbrir() }
         com.aurea.pc.PcApp.scope.launch {
@@ -134,9 +143,6 @@ class MainActivity : ComponentActivity(), ViewModelStoreOwner, androidx.lifecycl
 
     @Composable
     fun Content() {
-        // Por enquanto (pedido de 11/11/2026) o PC abre sem a conta obrigatória:
-        // `conta = null` é o mesmo caminho do build de depuração no emulador.
-        // A conta continua opcional nos Ajustes/Comunidade.
         KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, if (CONTA_OBRIGATORIA) conta else null) } } }
     }
 
@@ -148,21 +154,26 @@ class MainActivity : ComponentActivity(), ViewModelStoreOwner, androidx.lifecycl
 @Composable
 private fun MainActivity.LanguageWelcome(content: @Composable () -> Unit) {
     if (!AppLanguage.needsChoice(this)) { content(); return }
-    com.aurea.aurea.ui.theme.AureaTheme {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("AUREA", style = MaterialTheme.typography.headlineMedium)
-                Text("Choose your language · Escolha seu idioma", style = MaterialTheme.typography.titleLarge)
-                AppLanguage.entries.forEach { language ->
-                    OutlinedButton(onClick = {
-                        AppLanguage.select(this@LanguageWelcome, language)
-                        recreate()
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(if (language == AppLanguage.SYSTEM) stringResource(R.string.settings_language_system) else language.display)
-                    }
-                }
+    PcWelcome(460.dp) {
+        PcText("Choose your language · Escolha seu idioma", 14f, AureaColors.Muted, modifier = Modifier.padding(bottom = 20.dp))
+        val pick = { language: AppLanguage -> AppLanguage.select(this@LanguageWelcome, language); recreate() }
+        PcButton(stringResource(R.string.settings_language_system), Modifier.fillMaxWidth(), primary = true, height = 44.dp) { pick(AppLanguage.SYSTEM) }
+        AppLanguage.entries.filter { it != AppLanguage.SYSTEM }.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { PcButton(it.display, Modifier.weight(1f), height = 44.dp) { pick(it) } }
             }
+        }
+    }
+}
+
+/** As telas de antes do app (idioma, termos, criador): uma coluna no meio da janela, com a marca. */
+@Composable
+private fun PcWelcome(width: Dp, content: @Composable ColumnScope.() -> Unit) = com.aurea.aurea.ui.theme.AureaTheme {
+    Box(Modifier.fillMaxSize().background(AureaColors.Background), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = width).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            com.aurea.aurea.home.AureaLogo(64.dp)
+            Text("aurea", style = AureaType.HeadlineLarge, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+            content()
         }
     }
 }
@@ -178,58 +189,36 @@ private fun MainActivity.CreatorWelcome(content: @Composable () -> Unit) {
     val prefs = remember { getSharedPreferences("creator_welcome", Context.MODE_PRIVATE) }
     var consent by remember { mutableIntStateOf(prefs.getInt("consent_version", 0)) }
     var opened by remember { mutableIntStateOf(prefs.getInt("opened", 0)) }
-    var error by remember { mutableStateOf(false) }
     if (consent < CONSENT_VERSION) {
-        MaterialTheme(colorScheme = darkColorScheme()) {
-            Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.padding(24.dp)) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        com.aurea.aurea.home.PrivacyMascot(Modifier.align(Alignment.CenterHorizontally))
-                        Spacer(Modifier.height(16.dp))
-                        Text(stringResource(R.string.privacy_title), style = MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.privacy_body), style = MaterialTheme.typography.bodyLarge)
-                        Spacer(Modifier.height(24.dp))
-                        Text(stringResource(R.string.consent_title), style = MaterialTheme.typography.titleLarge)
-                        Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.consent_body), style = MaterialTheme.typography.bodyLarge)
-                        Spacer(Modifier.height(12.dp))
-                        Text(stringResource(R.string.terms_liability), style = MaterialTheme.typography.bodyLarge)
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = {
-                        prefs.edit().putInt("consent_version", CONSENT_VERSION).apply()
-                        consent = CONSENT_VERSION
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.consent_accept)) }
+        PcWelcome(720.dp) {
+            Column(Modifier.padding(top = 14.dp).weight(1f, fill = false).clip(RoundedCornerShape(14.dp)).background(AureaColors.EditorRowPill)
+                .verticalScroll(rememberScrollState()).padding(24.dp)) {
+                val block = @Composable { title: Int?, bodies: List<Int> ->
+                    if (title != null) PcText(stringResource(title), 17f, weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp), maxLines = 3)
+                    bodies.forEach { PcText(stringResource(it), 13.5f, AureaColors.Muted, modifier = Modifier.padding(bottom = 18.dp), maxLines = Int.MAX_VALUE) }
                 }
+                block(R.string.privacy_title, listOf(R.string.privacy_body))
+                block(R.string.consent_title, listOf(R.string.consent_body, R.string.terms_liability))
+            }
+            PcButton(stringResource(R.string.consent_accept), Modifier.padding(top = 18.dp).fillMaxWidth(), primary = true, height = 46.dp) {
+                prefs.edit().putInt("consent_version", CONSENT_VERSION).apply()
+                consent = CONSENT_VERSION
             }
         }
         return
     }
     // Igual ao APK de sideload: os perfis do criador antes da primeira abertura.
     if (opened == 3) { content(); return }
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.Center) {
-                Text(stringResource(R.string.social_title), style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.social_body))
-                Spacer(Modifier.height(24.dp))
-                listOf("TikTok @ruanzitwo" to "https://www.tiktok.com/@ruanzitwo", "Instagram @ofruanzitwo" to "https://www.instagram.com/ofruanzitwo/").forEachIndexed { i, profile ->
-                    val bit = 1 shl i
-                    Button(onClick = {
-                        try {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(profile.second)))
-                            opened = opened or bit
-                            prefs.edit().putInt("opened", opened).apply()
-                            error = false
-                        } catch (_: android.content.ActivityNotFoundException) { error = true }
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = opened and bit == 0) {
-                        Text(profile.first)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-                if (error) Text(stringResource(R.string.social_open_error), color = MaterialTheme.colorScheme.error)
+    PcWelcome(460.dp) {
+        PcText(stringResource(R.string.social_title), 18f, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(R.string.social_body), style = AureaType.of(13.5f, color = AureaColors.Muted), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+        listOf("TikTok @ruanzitwo" to "https://www.tiktok.com/@ruanzitwo", "Instagram @ofruanzitwo" to "https://www.instagram.com/ofruanzitwo/").forEachIndexed { i, profile ->
+            val bit = 1 shl i
+            PcButton(profile.first, Modifier.padding(top = 8.dp).fillMaxWidth(), primary = true, enabled = opened and bit == 0, height = 46.dp) {
+                // Sem navegador padrão o link não abre: a pessoa não pode ficar presa aqui.
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(profile.second))) }
+                opened = opened or bit
+                prefs.edit().putInt("opened", opened).apply()
             }
         }
     }

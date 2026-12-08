@@ -203,7 +203,8 @@ val copyAureaRes by tasks.registering(Sync::class) {
  */
 /** A aurea.dll (toolsuild_aurea_pc_jni.cmd) e as DLLs/executáveis do FFmpeg que vão junto. */
 val nativeDir = file(findProperty("aureaNativeDir") as String? ?: "../engine/build/pc-jni/bin")
-val ffmpegBin = file(findProperty("aureaFFmpegBin") as String? ?: "../build/astra-ffmpeg/host-dev/ffmpeg-8.1.2-full_build-shared/bin")
+// FFmpeg que vai no instalador: só LGPL (desktop/licenses/ffmpeg). Nunca o "full build" com x264/x265, que é GPL.
+val ffmpegBin = file(findProperty("aureaFFmpegBin") as String? ?: "../build/astra-ffmpeg/host-lgpl/x/ffmpeg-n8.1.4-4-g49be4137df-win64-lgpl-shared-8.1/bin")
 val appResources = layout.buildDirectory.dir("appres")
 val pluginGuideArchive = layout.buildDirectory.file("plugin-guide/Aurea-Plugin-3.2.zip")
 val buildPluginGuideArchive by tasks.registering(Exec::class) {
@@ -230,11 +231,17 @@ val stageAppResources by tasks.registering(Sync::class) {
     from(buildPluginGuideArchive) { into("common/assets/plugin-guide") }
     from(file("../docs/plugins")) { include("*.md"); into("common/assets/plugin-guide") }
     // ffmpeg.exe/ffprobe.exe (miniaturas, metadados, Hyper) também pedem avfilter e avdevice.
-    from(nativeDir) { include("aurea.dll", "avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swresample-*.dll", "swscale-*.dll", "avfilter-*.dll", "avdevice-*.dll"); into("windows") }
-    from(ffmpegBin) { include("ffmpeg.exe", "ffprobe.exe"); into("windows") }
+    from(nativeDir) { include("aurea.dll"); into("windows") }
+    from(ffmpegBin) { include("ffmpeg.exe", "ffprobe.exe", "av*.dll", "sw*.dll"); into("windows") }
+    from(file("licenses/ffmpeg")) { into("common/assets/licenses/native-export") }
 }
 
 tasks.named("compileKotlin") { dependsOn(generateAureaR) }
+// O createDistributable não nota quando só o conteúdo dos recursos muda (a aurea.dll nova ficava de fora).
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    dependsOn(stageAppResources)
+    inputs.dir(appResources).withPropertyName("aureaAppResources")
+}
 tasks.named("processResources") { dependsOn(copyAureaRes, generateAureaR) }
 
 // -----------------------------------------------------------------------------

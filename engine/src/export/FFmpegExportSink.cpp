@@ -1074,8 +1074,14 @@ Status FFmpegSink::try_video(const char* name, bool hardware, const char* native
         char parameters[160]{};
         // gop=0 disables B-picture reordering; owf=0 bounds frame buffering.
         // The wrapper copies the requested AVCodecContext bitrate and VUI.
+#if defined(_WIN32) && defined(AUREA_DESKTOP_HW_ENCODE)
+        // O AVX2 do Kvazaar no FFmpeg LGPL do Windows derruba o processo (07/12): sem ele, sai certo.
+        constexpr const char* cpu = ",cpuid=0";
+#else
+        constexpr const char* cpu = "";
+#endif
         std::snprintf(parameters, sizeof(parameters),
-            "preset=ultrafast,threads=%d,owf=0,gop=0,period=%d,open-gop=0", cores, ctx->gop_size);
+            "preset=ultrafast,threads=%d,owf=0,gop=0,period=%d,open-gop=0%s", cores, ctx->gop_size, cpu);
         av_dict_set(&options, "kvazaar-params", parameters, 0);
     } else if (std::strcmp(name, "libx265") == 0) {
         av_dict_set(&options, "preset", "veryfast", 0);
@@ -1286,8 +1292,10 @@ void FFmpegSink::build_rungs() noexcept {
         // falha na hora e a escada segue para o próximo, até o software.
         static constexpr const char* kH264[] = {"h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"};
         static constexpr const char* kHevc[] = {"hevc_nvenc", "hevc_qsv", "hevc_amf", "hevc_mf"};
+        // AUREA_SOFTWARE_ENCODE=1: pula a placa (testa o caminho de um PC sem ela).
+        const char* softwareOnly = std::getenv("AUREA_SOFTWARE_ENCODE");
         for (const char* name : hevc ? kHevc : kH264)
-            if (avcodec_find_encoder_by_name(name)) add(Rung::Software, name, true);
+            if (!(softwareOnly && *softwareOnly == '1') && avcodec_find_encoder_by_name(name)) add(Rung::Software, name, true);
 #endif
     }
     const char* candidates[4]{};

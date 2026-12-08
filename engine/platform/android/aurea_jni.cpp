@@ -538,6 +538,12 @@ AUREA_JNI jint JNI_OnLoad(JavaVM* vm, void*) {
     timeBeginPeriod(1);
 #endif
     if (jclass local = env->FindClass("com/aurea/aurea/engine/AureaEngine")) {
+#if !defined(__ANDROID__)
+        // Saindo: o ncnn (global da DLL) desligaria a GPU com o driver já
+        // descarregado, e o programa caía ao fechar. A esta altura o Java já
+        // gravou tudo, então o processo termina antes dos destrutores globais.
+        std::atexit([] { TerminateProcess(GetCurrentProcess(), 0); });
+#endif
         g_engineClass = static_cast<jclass>(env->NewGlobalRef(local));
         env->DeleteLocalRef(local);
         g_openContentFd = env->GetStaticMethodID(g_engineClass, "openContentFd", "(Ljava/lang/String;)I");

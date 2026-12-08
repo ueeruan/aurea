@@ -41,6 +41,7 @@
     <string name="pc_sc_fullscreen">Pantalla completa</string>
     <string name="pc_sc_back">Volver / cerrar panel</string>
     <string name="pc_sc_help">Esta lista de atajos</string>
+    <string name="pc_crashed">Aurea encontró un error y necesita cerrarse. Tu proyecto se guardó. Ábrelo de nuevo; si se repite, actualiza el controlador de la tarjeta gráfica.</string>
     <string name="pc_saved">Proyecto guardado</string>
     <string name="pc_player">Reproductor</string>
     <string name="pc_details">Detalles</string>
@@ -407,4 +408,17 @@
     <string name="pc_prem_sign_in">Entra con la misma cuenta Aurea del celular. El premium comprado allí se desbloquea aquí.</string>
     <string name="pc_prem_phone">Compra AureaHyper en la app del celular con esta misma cuenta Aurea. Después vuelve a comprobar y todo se desbloquea en este computador.</string>
     <string name="pc_prem_account">Usa la misma cuenta Aurea del celular: el premium comprado allí se desbloquea aquí. ¿Entras con Google en el celular? Usa la opción de contraseña olvidada y crea una con el mismo correo.</string>
+    <string name="pc_curve_save">Guardar curva</string>
+    <string name="pc_time_bar">Barra de tiempo</string>
+    <string name="pc_track_mute">Silenciar pista</string>
+    <string name="pc_track_solo">Escuchar solo esta pista</string>
+    <string name="pc_track_up">Subir pista</string>
+    <string name="pc_track_down">Bajar pista</string>
+    <string name="pc_unlink_audio">Desvincular el audio</string>
+    <string name="pc_dock_library">Biblioteca</string>
+    <string name="pc_dock_controls">Controles</string>
+    <string name="pc_dock_timeline">Línea de tiempo</string>
+    <string name="pc_dock_hint">Arrastra a otro monitor o haz clic para abrirlo en otra ventana</string>
+    <string name="pc_dock_fill">Llenar el monitor</string>
+    <string name="pc_dock_back">Volver a la ventana principal</string>
 </resources>

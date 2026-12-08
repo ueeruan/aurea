@@ -1439,3 +1439,44 @@ AUREA_TEST(MediaDuration, MillisecondTimestampsKeepTheRealFrameRate) {
     AUREA_CHECK(std::fabs(frame_rate_from_sorted_times(vfr.data(), vfr.size()) - 30.0) < 0.1);
     AUREA_CHECK_EQ(frame_rate_from_sorted_times(vfr.data(), 2), 0.0);
 }
+
+// 1.1.6: time remap de trás para frente (ou muito rápido) com GOP longo. Cada
+// pedido novo abandonava o trecho em curso e a imagem congelava.
+AUREA_TEST(VideoSource, RealtimeRemapKeepsMovingWithLongGop) {
+    struct Case { i32 direction; f64 speed; };
+    for (const Case c : {Case{-1, 1.0}, Case{-1, 3.5}, Case{1, 12.0}}) {
+        SyntheticConfig cfg;
+        cfg.gop = 150;
+        cfg.frameCount = 1200;
+        cfg.decodeCostUs = 2000; cfg.exactCost = true;
+        auto decoder = std::make_unique<SyntheticDecoder>(cfg);
+        auto* raw = decoder.get();
+        VideoSource source(std::move(decoder), MediaPriority::Preview);
+        source.start();
+        const i64 start = raw->pts_of(c.direction < 0 ? 800 : 10);
+        source.request({start, DecodeMode::Still, 0, 1.f});
+        AUREA_CHECK(source.wait_for(start, 5000));
+        u32 shownFrames = 0, wrongWay = 0;
+        i64 previous = start;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (;;) {   // como o render: um pedido e um quadro por volta
+            const f64 elapsed = std::chrono::duration<f64, std::micro>(std::chrono::steady_clock::now() - t0).count();
+            if (elapsed > 2'500'000) break;
+            const i64 target = start + static_cast<i64>(elapsed * c.speed) * c.direction;
+            DecodeRequest r{target, DecodeMode::Playback, c.direction, static_cast<f32>(c.speed)};
+            r.realtime = true;
+            source.request(r);
+            const FrameRef shown = source.frame_for(target, nullptr, c.direction);
+            if (shown && shown->ptsUs != previous) {
+                if ((shown->ptsUs - previous) * c.direction < 0) ++wrongWay;
+                previous = shown->ptsUs;
+                ++shownFrames;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        }
+        std::printf("    remap %+d x%.1f: %u imagens em 2,5 s, %u ao contrario, seeks=%u\n", c.direction, c.speed, shownFrames, wrongWay, raw->seeks.load());
+        AUREA_CHECK(shownFrames >= (c.speed > 2.0 && c.direction < 0 ? 10u : 20u));
+        AUREA_CHECK_EQ(wrongWay, 0u);
+        source.stop();
+    }
+}

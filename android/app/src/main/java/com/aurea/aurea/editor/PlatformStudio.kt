@@ -45,11 +45,8 @@ internal object PlatformStudio {
     /** Chamado quando a tela de edição acabou de registrar o "voltar" dela. */
     var onShell: (() -> Unit)? = null
 
-    /** A altura das faixas no computador, em dp: baixa quando o projeto tem muitas camadas. */
-    var rowHeight: ((EditorStore) -> Float)? = null
-
-    /** O cabeçalho da faixa no computador: o olho e o número (V1, A1), com o menu do botão direito. */
-    var trackHead: (@Composable (EditorStore, StudioRow, name: String, height: androidx.compose.ui.unit.Dp, tint: androidx.compose.ui.graphics.Color) -> Unit)? = null
+    /** Subir ou descer a camada escolhida, na timeline do computador. */
+    var shift: ((EditorStore, up: Boolean) -> Unit)? = null
 
     /** O vão escolhido entre dois clipes (só no computador). */
     var gap by androidx.compose.runtime.mutableStateOf<StudioGap?>(null)

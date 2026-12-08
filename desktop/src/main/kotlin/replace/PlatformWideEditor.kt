@@ -207,7 +207,9 @@ object PcPanelLayout {
     var studioLeft by mutableStateOf(prefs.getFloat("studioLeft", 390f))
     /** A timeline no modo Animar (camadas e keyframes) em vez de Cortar (faixas). */
     var animate by mutableStateOf(prefs.getBoolean("studioAnimate", false))
-    fun save() { prefs.edit().putBoolean("studioAnimate", animate).putFloat("studioLeft", studioLeft).putFloat("studioTop2", studioTop).putFloat("studioSide2", studioSide).putFloat("left", left).putFloat("right", right).putFloat("top", top).putFloat("curves", curves).apply() }
+    /** Cortar: quanto da altura é das faixas de vídeo. */
+    var cutSplit by mutableStateOf(prefs.getFloat("cutSplit", 0.54f))
+    fun save() { prefs.edit().putFloat("cutSplit", cutSplit).putBoolean("studioAnimate", animate).putFloat("studioLeft", studioLeft).putFloat("studioTop2", studioTop).putFloat("studioSide2", studioSide).putFloat("left", left).putFloat("right", right).putFloat("top", top).putFloat("curves", curves).apply() }
 }
 
 /** Um cartão do layout: fundo do painel, cantos de 8 e fio fino. */
@@ -233,9 +235,8 @@ private fun PcCardHeader(title: String, trailing: @Composable RowScope.() -> Uni
 /** Arrastar arquivos do Explorer para dentro: importa como o "+ Mídia". */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-internal fun PcDropTarget(store: EditorStore, modifier: Modifier, onFiles: ((List<android.net.Uri>, Float) -> Unit)? = null, content: @Composable () -> Unit) {
+internal fun PcDropTarget(store: EditorStore, modifier: Modifier, onFiles: ((List<android.net.Uri>, androidx.compose.ui.geometry.Offset) -> Unit)? = null, content: @Composable () -> Unit) {
     val drop by androidx.compose.runtime.rememberUpdatedState(onFiles)
-    val scale by androidx.compose.runtime.rememberUpdatedState(androidx.compose.ui.platform.LocalDensity.current.density)
     var hovering by remember { mutableStateOf(false) }
     val target = remember(store) {
         object : DragAndDropTarget {
@@ -244,12 +245,14 @@ internal fun PcDropTarget(store: EditorStore, modifier: Modifier, onFiles: ((Lis
             override fun onEnded(event: DragAndDropEvent) { hovering = false }
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 hovering = false
-                val files = (event.dragData() as? DragData.FilesList)?.readFiles().orEmpty()
+                // O Windows às vezes não entrega a lista (arquivo de dentro de um .zip, do celular ou do navegador).
+                val files = runCatching { (event.dragData() as? DragData.FilesList)?.readFiles() }.getOrNull().orEmpty()
                 val uris = files.map { android.net.Uri.parse(it) }.filter { it.scheme == "file" }
                 if (uris.isEmpty()) return false
-                // O x em px da janela: as faixas recebem o arquivo no quadro embaixo do ponteiro.
-                val x = ((event.nativeEvent as? java.awt.dnd.DropTargetDropEvent)?.location?.x ?: 0) * scale
-                drop?.invoke(uris, x) ?: store.importMediaBatch(uris)
+                // O ponteiro em px da janela: as faixas recebem o arquivo onde ele foi solto.
+                val at = (event.nativeEvent as? java.awt.dnd.DropTargetDropEvent)?.location
+                val scale = PcDock.scale((event.nativeEvent as? java.awt.dnd.DropTargetEvent)?.dropTargetContext?.component?.let { it as? java.awt.Window ?: javax.swing.SwingUtilities.getWindowAncestor(it) })
+                drop?.invoke(uris, androidx.compose.ui.geometry.Offset((at?.x ?: 0) * scale, (at?.y ?: 0) * scale)) ?: store.importMediaBatch(uris)
                 return true
             }
         }

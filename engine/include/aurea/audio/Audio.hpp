@@ -470,9 +470,9 @@ public:
 /// níveis (cada nível é o máximo de dois do anterior). O zoom da timeline só
 /// escolhe o nível — pinça não recalcula nada.
 ///
-/// Valor: pico absoluto de L/R no balde, em u8 com compansão raiz (255·√pico):
-/// fala baixa, respiração e silêncio ficam visíveis sem o pico estourar a
-/// altura. A UI desenha a altura direto do valor.
+/// Valor (1.1.6): energia do balde somada à subida de cada batida, em u8,
+/// relativa ao trecho mais forte da mídia (BeatShape em Waveform.cpp). A UI
+/// desenha a altura direto do valor.
 ///
 /// Fase 8 (§12, §14–15): orçamento em bytes (categoria Waveforms), LRU pela
 /// última consulta, métricas e versão. "Waveform antiga" (segundo estágio da

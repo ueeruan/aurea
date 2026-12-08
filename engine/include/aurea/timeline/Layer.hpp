@@ -1021,6 +1021,9 @@ struct Layer {
     u32      audioTrackId = 0;
     /// O áudio já virou um clipe próprio ("Separar áudio").
     bool     audioUnlinked = false;
+    /// "S" de uma faixa de som (Aurea PC): só o som obedece, a imagem não some.
+    /// É da sessão: não vai para o arquivo.
+    bool     soundSolo = false;
     /// LINHA MAGNÉTICA: os cortes desta camada se comportam como uma faixa de
     /// montagem de vídeo, não como uma camada solta no tempo.
     ///

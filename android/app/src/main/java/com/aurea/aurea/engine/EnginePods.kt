@@ -70,6 +70,9 @@ internal object PodLayout {
     const val FLAG_THREE_D = 1 shl 5
     const val FLAG_FORCE_2D = 1 shl 21
     const val FLAG_CUT_ADJUSTMENT = 1 shl 22
+    const val FLAG_SOUND = 1 shl 23
+    const val FLAG_MUTED = 1 shl 24
+    const val FLAG_SOUND_SOLO = 1 shl 25
     const val FLAG_ADJUSTMENT = 1 shl 6
     const val FLAG_GUIDE = 1 shl 7
     const val FLAG_CAPTIONS = 1 shl 12
@@ -236,6 +239,10 @@ class LayerRow internal constructor(
     val isThreeD: Boolean get() = (flags and PodLayout.FLAG_THREE_D) != 0
     val adjustment: Boolean get() = (flags and PodLayout.FLAG_ADJUSTMENT) != 0
     val cutAdjustment: Boolean get() = (flags and PodLayout.FLAG_CUT_ADJUSTMENT) != 0
+    /** Tem som na timeline; o vídeo que já teve o som separado não conta. */
+    val hasSound: Boolean get() = (flags and PodLayout.FLAG_SOUND) != 0
+    val muted: Boolean get() = (flags and PodLayout.FLAG_MUTED) != 0
+    val soundSolo: Boolean get() = (flags and PodLayout.FLAG_SOUND_SOLO) != 0
     val guide: Boolean get() = (flags and PodLayout.FLAG_GUIDE) != 0
     val magnetic: Boolean get() = (flags and PodLayout.FLAG_MAGNETIC) != 0
     /** Recortada pela camada abaixo (máscara de recorte). */

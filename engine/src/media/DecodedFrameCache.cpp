@@ -383,6 +383,18 @@ i64 DecodedFrameCache::contiguous_begin(i64 fromUs, i64 frameUs) const noexcept 
     return begin;
 }
 
+i64 DecodedFrameCache::chain_begin(i64 fromUs, i64 gapUs) const noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = std::upper_bound(frames_.begin(), frames_.end(), fromUs,
+        [](i64 time, const FrameRef& frame) { return time < frame->ptsUs; });
+    // O quadro em `from` (ou logo antes), senão o seguinte: é ele que fica na tela.
+    if (it != frames_.begin() && fromUs - (*(it - 1))->ptsUs <= gapUs) --it;
+    else if (it == frames_.end() || (*it)->ptsUs - fromUs > gapUs) return fromUs + 2 * gapUs;
+    i64 begin = (*it)->ptsUs;
+    while (it != frames_.begin() && begin - (*(it - 1))->ptsUs <= gapUs) begin = (*--it)->ptsUs;
+    return begin;
+}
+
 void DecodedFrameCache::clear() noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
     if (memory_) memory_->free(MemoryClass::DecodedFrames, static_cast<usize>(stats_.bytes));

@@ -39,7 +39,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -56,6 +59,8 @@ import com.aurea.aurea.editor.panels.Ease
 import com.aurea.aurea.editor.panels.Interp
 import com.aurea.aurea.editor.panels.applyEase
 import com.aurea.aurea.editor.panels.applyEaseToProperty
+import com.aurea.aurea.editor.panels.curvePresetEase
+import com.aurea.aurea.editor.panels.curvePresetValues
 import com.aurea.aurea.editor.panels.easeOf
 import com.aurea.aurea.editor.panels.engineEaseSamples
 import com.aurea.aurea.editor.panels.propertySegmentStarts
@@ -63,7 +68,12 @@ import com.aurea.aurea.editor.panels.track
 import com.aurea.aurea.editor.timeline.KeyRef
 import com.aurea.aurea.engine.KeyframeRow
 import com.aurea.aurea.engine.TrackProperty
+import com.aurea.aurea.presets.PresetKind
 import com.aurea.aurea.state.EditorStore
+import com.aurea.aurea.ui.ds.AureaNamePrompt
+import com.aurea.aurea.ui.ds.AureaSurfaceTone
+import com.aurea.aurea.ui.ds.MenuEntry
+import com.aurea.aurea.ui.ds.AnchoredMenu
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
@@ -99,6 +109,19 @@ internal fun ColumnScope.PcCurvePanel(store: EditorStore, header: Modifier = Mod
     val apply: (Ease) -> Unit = { e ->
         seg?.let { (layer, key) -> pcApplyCurve(store, layer, key, e, wholeProperty = com.aurea.pc.PcKeys.shift) }
         PcCurvePopup.edited = null
+    }
+
+    var saving by remember { mutableStateOf<Ease?>(null) }
+    saving?.let { e ->
+        AureaNamePrompt(
+            title = stringResource(R.string.panel_salvar_curva_como_preset),
+            initial = stringResource(R.string.pc_curves),
+            onConfirm = { name ->
+                val v = curvePresetValues(e)
+                store.savePreset(PresetKind.Curve, name, store.curvePresetJson(name, v[0].toInt(), v[1], v[2], v[3], v[4], v[5].toInt()))
+            },
+            onDismiss = { saving = null },
+        )
     }
 
     // Cabeçalho: título, Copiar curva, Colar curva, fechar.
@@ -143,10 +166,24 @@ internal fun ColumnScope.PcCurvePanel(store: EditorStore, header: Modifier = Mod
                 .tocavel { apply(current) },
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(R.string.pc_apply).uppercase(), color = AureaColors.OnAction, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        // Salvar curva: entra na biblioteca (a mesma lista Presets › Curva do celular).
+        // A curva livre (pontos) não cabe no preset de 6 números.
+        val canSave = current.interp != Interp.FREE
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(8.dp)).background(AureaColors.Chip)
+                .then(if (canSave) Modifier.tocavel { saving = current } else Modifier),
+            contentAlignment = Alignment.Center,
+        ) { Text(stringResource(R.string.pc_curve_save), color = if (canSave) AureaColors.Text else AureaColors.Subtle, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
     }
     Spacer(Modifier.height(10.dp))
     Box(Modifier.fillMaxWidth().height(1.dp).background(AureaColors.Hairline))
-    // Biblioteca de presets: um clique mostra, dois aplicam.
+    // Biblioteca de presets: um clique mostra, dois aplicam. As curvas salvas vêm
+    // primeiro; o botão direito nelas apaga.
+    val savedEntries = store.presets.user[PresetKind.Curve].orEmpty()
+    val saved = remember(savedEntries) {
+        savedEntries.mapNotNull { e -> store.curveOfPreset(e)?.takeIf { it.size >= 5 }?.let { e to curvePresetEase(it) } }
+    }
     val previewNow = rememberUpdatedState(preview)
     val applyNow = rememberUpdatedState(apply)
     LazyVerticalGrid(
@@ -155,27 +192,46 @@ internal fun ColumnScope.PcCurvePanel(store: EditorStore, header: Modifier = Mod
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items(PRESETS) { (name, ease) ->
-            val on = current.sameAs(ease)
-            Column(
-                Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) AureaColors.Accent.copy(alpha = 0.18f) else Color.Transparent)
-                    .pointerHoverIcon(PointerIcon.Hand)
-                    // Chave só no preset: a seleção e as funções chegam pelo estado atualizado
-                    // (antes a chave mudava a cada recomposição e o duplo clique se perdia).
-                    .pointerInput(ease) {
-                        detectTapGestures(
-                            onTap = { previewNow.value(ease) },
-                            onDoubleTap = { applyNow.value(ease) },
-                        )
-                    }
-                    .padding(4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Canvas(Modifier.fillMaxWidth().aspectRatio(1.25f)) { drawCurve(ease, AureaColors.Muted, 2f, inset = 6f) }
-                Text(stringResource(name).uppercase(), color = if (on) AureaColors.Accent else AureaColors.Subtle, fontSize = 9.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        items(saved) { (entry, ease) ->
+            CurveTile(entry.name, ease, current.sameAs(ease), { previewNow.value(it) }, { applyNow.value(it) }) { store.deletePreset(entry) }
         }
+        items(PRESETS) { (name, ease) ->
+            CurveTile(stringResource(name).uppercase(), ease, current.sameAs(ease), { previewNow.value(it) }, { applyNow.value(it) })
+        }
+    }
+}
+
+/** Uma curva da biblioteca: desenho e nome. [onDelete] = curva salva (botão direito apaga). */
+@Composable
+private fun CurveTile(name: String, ease: Ease, on: Boolean, onPreview: (Ease) -> Unit, onApply: (Ease) -> Unit, onDelete: (() -> Unit)? = null) {
+    var menu by remember(ease) { mutableStateOf(false) }
+    val previewNow = rememberUpdatedState(onPreview)
+    val applyNow = rememberUpdatedState(onApply)
+    Box {
+        Column(
+            Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) AureaColors.Accent.copy(alpha = 0.18f) else Color.Transparent)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .then(if (onDelete == null) Modifier else Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent(PointerEventPass.Initial).let { e ->
+                            if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) { e.changes.forEach { it.consume() }; menu = true }
+                        }
+                    }
+                })
+                // Chave só no preset: a seleção e as funções chegam pelo estado atualizado
+                // (antes a chave mudava a cada recomposição e o duplo clique se perdia).
+                .pointerInput(ease) {
+                    detectTapGestures(onTap = { previewNow.value(ease) }, onDoubleTap = { applyNow.value(ease) })
+                }
+                .padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Canvas(Modifier.fillMaxWidth().aspectRatio(1.25f)) { drawCurve(ease, AureaColors.Muted, 2f, inset = 6f) }
+            Text(name, color = if (on) AureaColors.Accent else AureaColors.Subtle, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (menu && onDelete != null) AnchoredMenu(true, { menu = false }, listOf(
+            MenuEntry.Item(stringResource(R.string.common_delete), destructive = true) { onDelete() },
+        ), width = 160.dp, tone = AureaSurfaceTone.Editor, tag = "pc.curve.saved")
     }
 }
 
@@ -228,6 +284,8 @@ private fun Ease.sameAs(o: Ease) = interp == o.interp && abs(x1 - o.x1) < 1e-3f 
 private fun CurveGraph(ease: Ease, onCommit: (Ease) -> Unit) {
     var drag by remember { mutableStateOf<Ease?>(null) }
     var grabbed by remember { mutableIntStateOf(0) }
+    var snapX by remember { mutableStateOf<Float?>(null) }   // linha em que a alça encaixou
+    var snapY by remember { mutableStateOf<Float?>(null) }
     val easeNow = rememberUpdatedState(ease)
     val commitNow = rememberUpdatedState(onCommit)
     val shown = drag ?: ease
@@ -252,8 +310,11 @@ private fun CurveGraph(ease: Ease, onCommit: (Ease) -> Unit) {
                             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                             if (!ch.pressed) { ch.consume(); break }
                             if (ch.positionChanged()) {
-                                val (x, y) = PcCurveMath.pointerToHandle(ch.position.x, ch.position.y, box)
-                                cur = PcCurveMath.moveHandle(cur, which, x, y)
+                                val (px, py) = PcCurveMath.pointerToHandle(ch.position.x, ch.position.y, box)
+                                // Encaixa na grade e no espelho da outra alça; Ctrl solta.
+                                val hit = if (com.aurea.pc.PcKeys.ctrl) null else PcCurveMath.snap(cur, which, px, py, box, 7.dp.toPx())
+                                snapX = hit?.third?.first; snapY = hit?.third?.second
+                                cur = PcCurveMath.moveHandle(cur, which, hit?.first ?: px, hit?.second ?: py)
                                 drag = cur
                                 moved = true
                                 ch.consume()
@@ -263,6 +324,7 @@ private fun CurveGraph(ease: Ease, onCommit: (Ease) -> Unit) {
                     } finally {
                         grabbed = 0
                         drag = null
+                        snapX = null; snapY = null
                     }
                 }
             },
@@ -275,6 +337,8 @@ private fun CurveGraph(ease: Ease, onCommit: (Ease) -> Unit) {
             drawLine(Color.White.copy(alpha = 0.06f), Offset(x, t - h * 0.25f), Offset(x, t + h * 1.25f), 1f)
             drawLine(Color.White.copy(alpha = if (i == 0 || i == 4) 0.25f else 0.06f), Offset(l, y), Offset(l + w, y), 1f)
         }
+        snapX?.let { v -> (l + w * v).let { x -> drawLine(AureaColors.Accent.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, size.height), 1f) } }
+        snapY?.let { v -> (t + h * (1 - v)).let { y -> drawLine(AureaColors.Accent.copy(alpha = 0.7f), Offset(0f, y), Offset(size.width, y), 1f) } }
         drawCurve(shown, AureaColors.Accent, 3f, inset = 0f, box = box)
         if (handles) {
             val p0 = Offset(l, t + h); val p3 = Offset(l + w, t)
@@ -327,6 +391,20 @@ internal object PcCurveMath {
         val x = ((px - box[0]) / w).coerceIn(0f, 1f)
         val y = (1f - (py - box[1]) / h).coerceIn(Y_MIN, Y_MAX)
         return x to y
+    }
+
+    /**
+     * Encaixe da alça [which] em (x, y): as linhas da grade (quartos) e o
+     * espelho da outra alça, dentro de [reach] px. Devolve o x, o y e as linhas
+     * em que encaixou (nulo = aquele eixo ficou solto).
+     */
+    fun snap(e: Ease, which: Int, x: Float, y: Float, box: FloatArray, reach: Float): Triple<Float, Float, Pair<Float?, Float?>> {
+        val otherX = if (which == 1) e.x2 else e.x1
+        val otherY = if (which == 1) e.y2 else e.y1
+        fun near(v: Float, px: Float, lines: List<Float>) = lines.minByOrNull { abs(it - v) }?.takeIf { abs(it - v) * px <= reach }
+        val sx = near(x, box[2], listOf(0f, .25f, .5f, .75f, 1f, 1f - otherX))
+        val sy = near(y, box[3], listOf(-.25f, 0f, .25f, .5f, .75f, 1f, 1.25f, 1f - otherY))
+        return Triple(sx ?: x, sy ?: y, sx to sy)
     }
 
     /** A curva como bézier (reta e as nomeadas viram as alças que já mostram). */

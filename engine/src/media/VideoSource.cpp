@@ -30,6 +30,7 @@ VideoSource::VideoSource(std::unique_ptr<VideoDecoderBackend> backend, MediaPrio
     // before waiting for decode; clearing required times restores the small cap.
     cfg.requiredFrameLimit = live > 3 ? live - 3 : 1;
     cache_.configure(cfg);
+    cacheBase_ = cfg;
     // Janela para trás: cabe no cache com o atual e um de folga (o que acabou
     // de ser mostrado), no máximo 6 — o decoder de hardware tem 12 buffers.
     backFrames_ = std::clamp<i64>(static_cast<i64>(cfg.maxFrames) - 2, 0, 6);
@@ -97,7 +98,7 @@ void VideoSource::request(const DecodeRequest& r) noexcept {
         const u32 cacheVersion = cache_.stats().version;
         if (requestGen_ != 0 && r.targetUs == request_.targetUs && r.mode == request_.mode
             && r.direction == request_.direction && r.speed == request_.speed
-            && r.retainPreroll == request_.retainPreroll
+            && r.retainPreroll == request_.retainPreroll && r.realtime == request_.realtime
             && requestCacheVersion_ == cacheVersion && requestEpoch_ == epoch_) {
             return;
         }
@@ -194,6 +195,49 @@ VideoSource::Stats VideoSource::stats() const noexcept {
     return s;
 }
 
+void VideoSource::size_cache_for(const DecodeRequest& r) noexcept {
+    const u32 deep = priority_ == MediaPriority::Preview ? backend_->deep_cache_frames() : 0;
+    const bool want = deep > cacheBase_.maxFrames && r.realtime && r.mode == DecodeMode::Playback
+                   && (r.direction < 0 || (r.direction > 0 && r.speed > 1.5f));
+    if (want == deepCache_) return;
+    deepCache_ = want;
+    DecodedFrameCache::Config cfg = cacheBase_;
+    if (want) { cfg.maxFrames = deep; cfg.maxBytes = std::max<u64>(cfg.maxBytes, 384ull << 20); }
+    cache_.configure(cfg);
+}
+
+i64 VideoSource::walk_limit_us(bool realtime) const noexcept {
+    // Ao vivo, um seek dentro do GOP conhecido volta ao mesmo keyframe e perde
+    // tudo o que já andou: num trecho rápido, o alvo nunca era alcançado.
+    const i64 usual = backend_->keyframe_interval_us();
+    return realtime ? std::max(usual, gopSeenUs_) : usual;
+}
+
+VideoSource::BackPlan VideoSource::plan_back(const DecodeRequest& r) const noexcept {
+    BackPlan plan;
+    const i64 slots = deepCache_ ? std::max<i64>(2, cache_.prefetch_capacity()) : backFrames_;
+    // Os quadros de um trecho chegam juntos, no fim da caminhada desde o
+    // keyframe: até lá a tela gasta os do trecho anterior.
+    const i64 full = deepCache_ ? std::max<i64>(1, slots * 3 / 4) : std::max<i64>(1, slots - 1);
+    const f64 speed = std::isfinite(r.speed) ? std::clamp<f64>(r.speed, 0.05, 32.0) : 1.0;
+    const i64 walked = static_cast<i64>(speed * 1.3 * static_cast<f64>(backCostUs_));   // o que a tela anda enquanto decodifica
+    // Mais rápido que 60 imagens por segundo não aparece na tela.
+    i64 step = static_cast<i64>(speed * 16'667.0);
+    if (step * 2 < frameUs_ * 3) step = frameUs_;
+    step = std::max(step, std::min<i64>(walked / std::max<i64>(1, full - 1), static_cast<i64>(speed * 350'000.0)));
+    const i64 gap = std::max(step, backStepUs_) + frameUs_;
+    const i64 begin = cache_.chain_begin(r.targetUs, gap);
+    const bool have = begin <= r.targetUs + gap;
+    // Sem nada na tela o primeiro trecho é curto: a imagem volta mais cedo.
+    const i64 count = have || backCostUs_ > 0 ? full : std::min<i64>(full, std::max<i64>(6, full / 4));
+    plan.stepUs = step;
+    // Atrasado: mira onde o alvo vai estar quando o trecho ficar pronto.
+    plan.limit = have ? std::min(r.targetUs, begin - 1) : std::max<i64>(0, r.targetUs - walked * 3 / 4);
+    plan.need = std::max<i64>(0, plan.limit - count * step);
+    plan.work = have ? begin > frameUs_ / 2 && r.targetUs - begin < walked + step : true;
+    return plan;
+}
+
 bool VideoSource::reachable_forward(i64 needUs) const noexcept {
     if (!decoderValid_ || eos_) return false;
     // Buffer pressure can occur before the first output after a seek. Keep
@@ -204,7 +248,7 @@ bool VideoSource::reachable_forward(i64 needUs) const noexcept {
     // The decoder cannot reproduce its last output without seeking. This also
     // covers requests within that frame's tolerance after cache invalidation.
     if (needUs <= decoderPosUs_ + half) return false;
-    return needUs - decoderPosUs_ <= backend_->keyframe_interval_us();   // andar custa menos que seek
+    return needUs - decoderPosUs_ <= walkUs_;   // andar custa menos que seek
 }
 
 void VideoSource::deliver(FrameRef frame, u64 epoch) noexcept {
@@ -289,6 +333,7 @@ void VideoSource::thread_main() noexcept {
                     // Reverso: reabastece quando sobra menos de um frame atrás
                     // do playhead (uma tentativa por alvo).
                     if (backFrames_ == 0 || request_.targetUs == backfillAttemptUs_) return false;
+                    if (request_.realtime) return plan_back(request_).work;
                     const i64 low = std::max<i64>(0, request_.targetUs - frameUs_);
                     const i64 begin = cache_.contiguous_begin(request_.targetUs, frameUs_);
                     return begin <= request_.targetUs && begin > low + half;
@@ -362,6 +407,8 @@ void VideoSource::thread_main() noexcept {
         }
         if (suspendApplied_ || req.mode == DecodeMode::Idle) continue;
 
+        size_cache_for(req);
+        walkUs_ = walk_limit_us(req.realtime);
         cache_.set_focus(req.targetUs, req.direction);
 
         // Qual frame falta, e até onde ir.
@@ -371,7 +418,16 @@ void VideoSource::thread_main() noexcept {
         // soltos sem render). Para a frente: o próprio alvo.
         i64 deliverStart = -1;
         const bool backward = req.direction < 0 && req.mode != DecodeMode::Still && backFrames_ > 0;
-        if (req.mode == DecodeMode::Playback && backward) {
+        i64 backStep = 0;   // > 0: reverso ao vivo (plan_back)
+        if (req.mode == DecodeMode::Playback && backward && req.realtime) {
+            if (req.targetUs == backfillAttemptUs_) continue;
+            const BackPlan plan = plan_back(req);
+            if (!plan.work) continue;
+            backfillAttemptUs_ = req.targetUs;
+            need = deliverStart = plan.need;
+            limit = plan.limit;
+            backStep = backStepUs_ = plan.stepUs;
+        } else if (req.mode == DecodeMode::Playback && backward) {
             // REVERSO tocando: janela [alvo − N, alvo]. Com o alvo no cache,
             // completa o que falta abaixo do começo contíguo.
             const i64 begin = cache_.contiguous_begin(req.targetUs, frameUs_);
@@ -422,6 +478,7 @@ void VideoSource::thread_main() noexcept {
         // SCRUB com seek: o 1º quadro que sai (o keyframe) já vai para o cache
         // e para a tela enquanto o decoder anda até o alvo exato. Com GOP
         // longo, o dedo vê a imagem mudar na hora em vez de esperar o alvo.
+        const u64 backStartNs = monotonic_ns();
         bool showKeyframe = false;
         if (!reachable_forward(need)) {
             showKeyframe = req.mode == DecodeMode::Scrub;
@@ -441,6 +498,8 @@ void VideoSource::thread_main() noexcept {
             ++stats_.seeks;
         }
         const i64 seekTarget = need;
+        i64 backNext = deliverStart;
+        bool backLate = false;      // o alvo já passou do trecho: só o primeiro quadro interessa
 
         for (;;) {
             // COALESCÊNCIA: chegou pedido novo enquanto decodificava?
@@ -451,14 +510,19 @@ void VideoSource::thread_main() noexcept {
                     // Janela para trás em curso: um alvo novo DENTRO dela só
                     // troca o pedido (o frame dele sai nesta mesma passada).
                     const DecodeRequest nr = request_;
-                    const bool inWindow = nr.direction < 0 && nr.mode == req.mode
-                                       && nr.targetUs >= deliverStart - half && nr.targetUs <= limit + half;
+                    // Ao vivo o trecho em curso nunca é abandonado porque o alvo
+                    // andou: recomeçar a cada pedido não entregava quadro nenhum.
+                    const bool inWindow = backStep > 0
+                        ? nr.realtime && nr.direction < 0 && nr.mode == req.mode && nr.targetUs <= req.targetUs + half
+                        : nr.direction < 0 && nr.mode == req.mode
+                              && nr.targetUs >= deliverStart - half && nr.targetUs <= limit + half;
                     if (!inWindow) break;
                     req = nr;
                     gen = requestGen_;
                     handledGen_ = gen;
                     prefetchAttemptGen = gen;
                     requestNs = requestTimeNs_;
+                    if (backStep > 0) backLate = nr.targetUs < deliverStart - half;
                     if (nr.mode == DecodeMode::Scrub) { need = nr.targetUs; limit = std::min(limit, need); }
                 } else if (requestGen_ != gen) {
                     const DecodeRequest nr = request_;
@@ -467,7 +531,7 @@ void VideoSource::thread_main() noexcept {
                     const i64 pos = decoderPosUs_ >= 0 ? decoderPosUs_ : seekTarget - half;
                     const bool ahead = decoderPosUs_ < 0 ? nr.targetUs >= seekTarget
                                      : nr.targetUs > pos + half
-                                       && nr.targetUs - pos <= backend_->keyframe_interval_us();
+                                       && nr.targetUs - pos <= walk_limit_us(nr.realtime);
                     if (!sameKind || !ahead) break;   // o laço externo decide (talvez um seek)
                     // O alvo novo está à frente e ao alcance: segue andando.
                     req = nr;
@@ -484,7 +548,14 @@ void VideoSource::thread_main() noexcept {
                 }
             }
 
-            const i64 deliverFrom = showKeyframe                    ? std::numeric_limits<i64>::min() / 4
+            // Ao vivo e atrasado: um quadro a cada ~30 ms no caminho até o alvo,
+            // senão um trecho mais rápido que o decoder congelava a imagem.
+            const bool catchUp = req.realtime && req.mode == DecodeMode::Playback && req.direction > 0
+                && decoderPosUs_ >= 0 && decoderPosUs_ >= lastDeliveredUs_ && lastDeliverNs_
+                && decoderPosUs_ < req.targetUs - half
+                && monotonic_ns() - lastDeliverNs_ > 30'000'000ull;
+            const i64 deliverFrom = showKeyframe || catchUp         ? std::numeric_limits<i64>::min() / 4
+                                 : backStep > 0                     ? std::min(backNext, limit) - half
                                  : deliverStart >= 0                ? deliverStart - half
                                  : (req.mode == DecodeMode::Playback) ? req.targetUs - half
                                                                       : need - half;
@@ -517,6 +588,7 @@ void VideoSource::thread_main() noexcept {
                 note_failure();
                 break;
             }
+            if (decoderPosUs_ < 0 && seekTarget > pts) gopSeenUs_ = std::max(gopSeenUs_, seekTarget - pts);
             decoderPosUs_ = pts;
             // Batida de trabalho: entregue OU descartado a caminho do alvo.
             if (workCounter_) workCounter_->fetch_add(1, std::memory_order_acq_rel);
@@ -534,7 +606,16 @@ void VideoSource::thread_main() noexcept {
             const i64 deliveredEnd = frame && frame->durationUs > 0 ? frame->ptsUs + frame->durationUs : pts;
             if (frame) {
                 decoderOutputEndUs = deliveredEnd;
+                lastDeliveredUs_ = pts;
+                lastDeliverNs_ = monotonic_ns();
                 deliver(std::move(frame), epoch);
+                if (backStep > 0) {
+                    while (backNext <= pts + half) backNext += backStep;
+                    if (backLate) {
+                        backCostUs_ = std::max<i64>(backCostUs_, static_cast<i64>((monotonic_ns() - backStartNs) / 1000));
+                        break;
+                    }
+                }
             }
             // The first decoded frame reveals actual byte cost. Re-evaluate
             // before decoding ahead so a one-frame budget never throws away
@@ -549,7 +630,13 @@ void VideoSource::thread_main() noexcept {
             // keyframe quando o quadro fosse pedido.
             if (req.mode == DecodeMode::Playback && req.direction > 0 && pts > req.targetUs + half
                 && !cache_.room_ahead(pts)) break;
-            if (backend_->info().preciseFrameTiming ? (coversLimit || pts > limit) : pts >= limit - half) break;
+            if (backend_->info().preciseFrameTiming ? (coversLimit || pts > limit) : pts >= limit - half) {
+                if (backStep > 0) {
+                    const i64 cost = static_cast<i64>((monotonic_ns() - backStartNs) / 1000);
+                    backCostUs_ = std::max(cost, (backCostUs_ * 3 + cost) / 4);
+                }
+                break;
+            }
         }
     }
 }

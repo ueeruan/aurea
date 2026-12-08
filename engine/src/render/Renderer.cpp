@@ -5795,6 +5795,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 // janela de 1x esvaziava antes do decoder alcançar o alvo.
                 req.speed = speed * (remapSlope >= 0.0f ? std::max(0.05f, remapSlope)
                     : std::max(0.0f, l->speed) * static_cast<f32>(flowFx.rate));
+                req.realtime = decodeMode == DecodeMode::Playback && !settings.finalQuality && playDirection != 0;
                 // Decode an adjacent reverse pair in one backward window,
                 // instead of seeking to A and then forward again to B.
                 if (decodeMode == DecodeMode::Playback && req.direction < 0 && nextUs > mediaUs

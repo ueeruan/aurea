@@ -75,9 +75,16 @@ class ActivityManager private constructor() {
         val os = java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
         // Modo leve (PcPerf): o motor monta o plano de um aparelho de entrada.
         out.totalMem = com.aurea.pc.PcPerf.reported(os?.totalMemorySize ?: (16L shl 30))
-        out.availMem = com.aurea.pc.PcPerf.reportedFree(os?.freeMemorySize ?: (8L shl 30))
+        // Com outro programa pesado aberto a RAM livre fica perto de zero e nada quebra: o Windows pagina.
+        // O que falta de verdade é a memória que ele ainda pode prometer (RAM + arquivo de paginação). Contando
+        // só a RAM, a prévia caía para 1/8 da resolução e perdia os quadros prontos a cada 10 segundos.
+        val ram = os?.freeMemorySize ?: (8L shl 30)
+        val promised = os?.freeSwapSpaceSize ?: 0L
+        out.availMem = com.aurea.pc.PcPerf.reportedFree(if (ram < (128L shl 20)) ram else maxOf(ram, minOf(promised, 2L shl 30)))
         out.advertisedMem = out.totalMem
-        out.threshold = out.totalMem / 16
+        // O Windows pagina em vez de fechar o programa: só abaixo disto os caches da prévia saem.
+        // (Um dezesseis avos eram 2 GB num PC de 32: a prévia perdia tudo o que tinha pronto no meio da edição.)
+        out.threshold = (out.totalMem / 64).coerceIn(160L shl 20, 384L shl 20)
         out.lowMemory = out.availMem < out.threshold
     }
 

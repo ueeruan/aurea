@@ -78,6 +78,7 @@ public:
     }
 
     u32 max_live_frames() const noexcept override { return inner_->max_live_frames(); }
+    u32 deep_cache_frames() const noexcept override { return inner_->deep_cache_frames(); }
     i64 keyframe_interval_us() const noexcept override { return inner_->keyframe_interval_us(); }
     void suspend() noexcept override { inner_->suspend(); }
     Status resume() noexcept override {

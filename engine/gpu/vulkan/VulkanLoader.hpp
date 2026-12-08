@@ -194,6 +194,11 @@ extern PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 
 /// Abre a biblioteca do sistema. `false` = não há Vulkan neste aparelho/host.
 [[nodiscard]] bool load_library() noexcept;
+#if defined(_WIN32)
+/// PC sem Vulkan na placa (driver velho ou nenhum): troca para o Vulkan por
+/// software (SwiftShader) que o Edge/WebView2 traz em todo Windows 10 e 11.
+[[nodiscard]] bool load_software_library() noexcept;
+#endif
 void load_instance(VkInstance instance, InstanceDispatch& functions) noexcept;
 void load_device(const InstanceDispatch& instanceFunctions, VkDevice device, DeviceDispatch& functions) noexcept;
 

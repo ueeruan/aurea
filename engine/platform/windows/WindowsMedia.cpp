@@ -39,6 +39,7 @@
 namespace aurea::windows {
 using Microsoft::WRL::ComPtr;
 namespace {
+std::atomic<bool> gSystemMedia{false};
 struct Apartment { HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED); ~Apartment(){ if(SUCCEEDED(hr)) CoUninitialize(); } };
 void apartment(){ thread_local Apartment value; (void)value; }
 Status failure(Errc code, const char* detail) { return Status{code, detail}; }
@@ -273,6 +274,7 @@ public:
  // guardava só 3 quadros e 1 para trás; 13 dá 8 em cache e 6 para trás (o iOS
  // usa 12). O teto em bytes do DecodedFrameCache e o orçamento do motor seguem valendo.
  u32 max_live_frames() const noexcept override { return 13; }
+ u32 deep_cache_frames() const noexcept override { return 128; }
  Status seek_to_keyframe(i64 us) noexcept override {
   // O que estava adiantado é do ponto antigo.
   clear_ahead(); seeking_=true;
@@ -799,8 +801,14 @@ public:
 }
 std::wstring wide(const std::string& text){if(text.empty())return {};const int n=MultiByteToWideChar(CP_UTF8,0,text.data(),int(text.size()),nullptr,0);std::wstring out(n,L'\0');MultiByteToWideChar(CP_UTF8,0,text.data(),int(text.size()),out.data(),n);return out;}
 std::string utf8(const std::wstring& text){if(text.empty())return {};const int n=WideCharToMultiByte(CP_UTF8,0,text.data(),int(text.size()),nullptr,0,nullptr,nullptr);std::string out(n,'\0');WideCharToMultiByte(CP_UTF8,0,text.data(),int(text.size()),out.data(),n,nullptr,nullptr);return out;}
-bool initialize_media(){apartment();return SUCCEEDED(MFStartup(MF_VERSION));}
-void shutdown_media(){MFShutdown();}
+// Windows N (sem o Media Feature Pack) não tem o Media Foundation: a aurea.dll
+// carrega as DLLs dele só aqui (/DELAYLOAD) e, sem elas, tudo vai pelo FFmpeg.
+bool initialize_media(){
+ apartment();
+ if(!LoadLibraryExW(L"mfplat.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32)||!LoadLibraryExW(L"mfreadwrite.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32)) return false;
+ gSystemMedia=SUCCEEDED(MFStartup(MF_VERSION)); return gSystemMedia;
+}
+void shutdown_media(){if(gSystemMedia)MFShutdown();}
 bool load_image(const char* path,ImagePixels& out,void*) {
  apartment();ComPtr<IWICImagingFactory> wic;ComPtr<IWICBitmapDecoder> decoder;ComPtr<IWICBitmapFrameDecode> frame;ComPtr<IWICFormatConverter> converter;
  if(FAILED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&wic)))||FAILED(wic->CreateDecoderFromFilename(wide(path).c_str(),nullptr,GENERIC_READ,WICDecodeMetadataCacheOnDemand,&decoder))||FAILED(decoder->GetFrame(0,&frame)))return false;
@@ -848,12 +856,12 @@ i64 audio_shift(Audio& a,const char* path) {
 }
 std::unique_ptr<VideoDecoderBackend> any_video(const char* path,bool hardware,bool thumbnail) {
  // AUREA_FFMPEG_DECODE=1: pula o Media Foundation (diagnóstico).
- char only[4]{}; const bool skip=GetEnvironmentVariableA("AUREA_FFMPEG_DECODE",only,sizeof(only))&&only[0]=='1';
+ char only[4]{}; const bool skip=!gSystemMedia||(GetEnvironmentVariableA("AUREA_FFMPEG_DECODE",only,sizeof(only))&&only[0]=='1');
  if(!skip) { auto v=std::make_unique<Video>(); if(v->open(path,hardware)&&system_decodes(*v,path)) return v; }
  return open_ffmpeg_video(path,hardware,thumbnail);
 }
 std::unique_ptr<audio::AudioDecoderBackend> any_audio(const char* path) {
- char only[4]{}; const bool skip=GetEnvironmentVariableA("AUREA_FFMPEG_DECODE",only,sizeof(only))&&only[0]=='1';
+ char only[4]{}; const bool skip=!gSystemMedia||(GetEnvironmentVariableA("AUREA_FFMPEG_DECODE",only,sizeof(only))&&only[0]=='1');
  auto a=std::make_unique<Audio>();
  if(!skip&&a->open(path)) {
   // A medida leu um bloco: volta ao começo.

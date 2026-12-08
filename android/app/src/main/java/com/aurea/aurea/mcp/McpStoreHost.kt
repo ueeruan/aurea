@@ -103,7 +103,8 @@ class McpStoreHost(private val store: EditorStore, private val cacheDir: File) :
             withTimeoutOrNull(15_000) { snapshotFlow { store.screen }.first { it == Screen.Home } }
         }
         store.errorMessage = null
-        store.newProject(width, height, fps, title, background?.let { floatArrayOf(it[0], it[1], it[2], 1f) })
+        store.newProject(width, height, fps, title, background?.let { floatArrayOf(it[0], it[1], it[2], 1f) },
+            com.aurea.aurea.ui.platform.PlatformFeatures.newProjectUiMode)
         val made = withTimeoutOrNull(20_000) { snapshotFlow { (store.screen == Screen.Editor && store.project.title == title) || store.errorMessage != null }.first { it } }
         if (made == null || store.errorMessage != null) McpReply.fail(store.errorMessage ?: "Could not create the project.")
         else McpReply.ok(JSONObject().put("ok", true).put("id", store.project.path?.let(::idOf)).put("title", title).put("width", width).put("height", height).put("fps", fps))
@@ -263,7 +264,7 @@ class McpStoreHost(private val store: EditorStore, private val cacheDir: File) :
 
     override suspend fun listDeviceMedia(kind: String, limit: Int, beforeId: String?): McpReply {
         val access = galleryAccess() ?: return McpReply.fail(NO_GALLERY)
-        val all = withContext(Dispatchers.IO) { mediaItems(app) }
+        val all = withContext(Dispatchers.IO) { deviceItems() }
             .filter { kind == "all" || (kind == "video") == it.video }
         val start = beforeId?.let { id -> all.indexOfFirst { mediaId(it.video, it.uri) == id }.let { if (it < 0) 0 else it + 1 } } ?: 0
         val page = all.drop(start).take(limit)
@@ -279,14 +280,17 @@ class McpStoreHost(private val store: EditorStore, private val cacheDir: File) :
 
     override suspend fun importDeviceMedia(ids: List<String>, overlay: Boolean, trimUs: LongRange?): McpReply {
         galleryAccess() ?: return McpReply.fail(NO_GALLERY)
-        val uris = ids.map { id ->
+        // Aurea PC: a "galeria" são arquivos do disco, que entram no projeto pelo caminho.
+        val files = if (McpDeviceGallery.source == null) null else withContext(Dispatchers.IO) { deviceItems().associate { mediaId(it.video, it.uri) to it.uri } }
+        val uris = if (files != null) ids.mapNotNull { files[it] } else ids.map { id ->
             val kind = id.substringBefore(':')
             val n = id.substringAfter(':').toLong()
             val collection = if (kind == "video") MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             ContentUris.withAppendedId(collection, n)
         }
         // Id que o aparelho não mostra (apagado, ou fora do acesso parcial) não entra.
-        val visible = withContext(Dispatchers.IO) { mediaItems(app).map { it.uri.toString() }.toSet() }
+        if (uris.size < ids.size) return McpReply.fail("Not in the folders Aurea can see: ${ids.size - uris.size} of ${ids.size} (list_device_media again).")
+        val visible = if (files != null) uris.map { it.toString() }.toSet() else withContext(Dispatchers.IO) { mediaItems(app).map { it.uri.toString() }.toSet() }
         val missing = uris.filter { it.toString() !in visible }
         if (missing.isNotEmpty()) return McpReply.fail("Not in the gallery Aurea can see: ${missing.size} of ${uris.size} (list_device_media again).")
         return importUris(uris, overlay, trimUs) {
@@ -296,12 +300,18 @@ class McpStoreHost(private val store: EditorStore, private val cacheDir: File) :
         }
     }
 
-    private fun mediaId(video: Boolean, uri: Uri) = (if (video) "video:" else "image:") + ContentUris.parseId(uri)
+    private fun deviceItems() = McpDeviceGallery.source?.invoke() ?: mediaItems(app)
+
+    private fun mediaId(video: Boolean, uri: Uri) = (if (video) "video:" else "image:") +
+        (if (McpDeviceGallery.source != null) java.util.zip.CRC32().apply { update(uri.toString().toByteArray()) }.value else ContentUris.parseId(uri))
 
     private companion object {
         const val NO_GALLERY = "Aurea cannot see the device gallery: ask the person to turn on \"Device gallery\" in Aurea → AureaMCP and allow access."
     }
 }
+
+/** A galeria que o agente vê onde não há MediaStore (Aurea PC: as pastas Vídeos e Imagens). Nula no celular. */
+internal object McpDeviceGallery { @Volatile var source: (() -> List<com.aurea.aurea.editor.MediaItem>)? = null }
 
 /**
  * Permissão do sistema pedida por uma ferramenta do agente (hoje: gravar na

@@ -254,7 +254,37 @@ fun NumericKeypadSheet(request: KeypadRequest, onDismiss: () -> Unit) {
         }
     }
 
-    AureaAdjustSheet(onDismiss = onDismiss, topRadius = 13.5.dp) { sheet ->
+    // No PC, um cartão no ponteiro sem as teclas (o teclado do computador digita); no celular, a folha de sempre.
+    val card = PhysicalKeypad.card
+    val body: @Composable (() -> Unit) -> Unit = { close ->
+        fun confirm() {
+            val (values, allOk) = fieldValues()
+            if (if (multi) !allOk || (clamped == null && !selectedAll) else clamped == null) return
+            // Cartão do PC fechado sem mexer em nada: não vira um passo no desfazer.
+            if (card == null || !selectedAll || edited.any { it }) if (multi) request.onConfirmFields?.invoke(values) else clamped?.let(request.onConfirm)
+            close()
+        }
+        // Teclado físico (Aurea PC): números, conta, Enter, Esc e Tab são deste teclado enquanto ele está aberto.
+        val physical = androidx.compose.runtime.rememberUpdatedState<(String) -> Unit> { k ->
+            when (k) {
+                "ok" -> confirm()
+                "cancel" -> close()
+                "outside" -> { confirm(); close() }
+                "next" -> if (multi) switchTo((field + 1) % request.fields.size)
+                // Com o valor todo marcado, "-" começa um número negativo em vez de fazer conta com o atual.
+                "−" -> if (selectedAll) { text = "−"; selectedAll = false } else press(k)
+                else -> {
+                    // Setas: um passo para cima ou para baixo (Shift 10, Ctrl 0,1).
+                    val by = k.removePrefix("step:").takeIf { it != k }?.toFloatOrNull()
+                    if (by == null) press(k) else if (clamped != null) { text = visor(clamped + by, request.decimals); selectedAll = false }
+                }
+            }
+        }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            val keys: (String) -> Unit = { physical.value(it) }
+            PhysicalKeypad.handler = keys
+            onDispose { if (PhysicalKeypad.handler === keys) PhysicalKeypad.handler = null }
+        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
         Column(Modifier.heightIn(max = maxHeight).padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 12.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -328,7 +358,7 @@ fun NumericKeypadSheet(request: KeypadRequest, onDismiss: () -> Unit) {
                 listOf(",", "0", "±", "−"),
                 listOf(":", "%", "=", "+"),
             )
-            KeepLtr { rows.forEach { row ->
+            if (card == null) KeepLtr { rows.forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                     row.forEach { k ->
                         val op = k == "÷" || k == "×" || k == "−" || k == "+" || k == "="
@@ -369,14 +399,14 @@ fun NumericKeypadSheet(request: KeypadRequest, onDismiss: () -> Unit) {
                         .clip(RoundedCornerShape(8.dp))
                         .background(AureaColors.Chip)
                         .testTag("numeric.keypad.cancel")   // Bug 6b (0.3.5): id = iOS
-                        .tocavel(shrink = 1f) { sheet.dismiss() }
+                        .tocavel(shrink = 1f) { close() }
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(stringResource(R.string.ds_cancelar), style = AureaType.Base.merge(TextStyle(fontSize = 15.sp)))
                 }
                 Spacer(Modifier.width(10.dp))
-                val (values, allOk) = fieldValues()
+                val allOk = fieldValues().second
                 val ok = if (multi) allOk && (clamped != null || selectedAll) else clamped != null
                 Box(
                     Modifier
@@ -384,10 +414,7 @@ fun NumericKeypadSheet(request: KeypadRequest, onDismiss: () -> Unit) {
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (ok) AureaColors.Accent else AureaColors.ChipHigh)
                         .testTag("numeric.keypad.confirm")   // Bug 6b (0.3.5): id = iOS
-                        .tocavel(enabled = ok, shrink = 1f) {
-                            if (multi) request.onConfirmFields?.invoke(values) else clamped?.let(request.onConfirm)
-                            sheet.dismiss()
-                        }
+                        .tocavel(enabled = ok, shrink = 1f) { confirm() }
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -402,6 +429,16 @@ fun NumericKeypadSheet(request: KeypadRequest, onDismiss: () -> Unit) {
         }
         }
     }
+    if (card != null) card({ PhysicalKeypad.handler?.invoke("outside") ?: onDismiss() }) { body(onDismiss) }
+    else AureaAdjustSheet(onDismiss = onDismiss, topRadius = 13.5.dp) { sheet -> body { sheet.dismiss() } }
+}
+
+/** O teclado numérico aberto recebe o teclado físico do PC por aqui (Main.kt); nulo = nenhum aberto. */
+object PhysicalKeypad {
+    @Volatile var handler: ((String) -> Unit)? = null
+
+    /** O cartão do PC em volta do visor; nulo no celular (folha com as teclas). */
+    @Volatile var card: (@Composable (onOutside: () -> Unit, content: @Composable () -> Unit) -> Unit)? = null
 }
 
 /** O número no visor: pt-BR com o sinal de menos DA TECLA (−), para ± e a conta concordarem. */

@@ -223,11 +223,11 @@ struct Flatten {
         const bool root = depth == 0 && only != 0;
         bool anySolo = false;
         comp.layers().for_each([&](LayerId, const Layer& l) {
-            if (l.solo && (audio_source(l, project) || l.kind == LayerKind::Composition || has_tone(l))) anySolo = true;
+            if ((l.solo || l.soundSolo) && (audio_source(l, project) || l.kind == LayerKind::Composition || has_tone(l))) anySolo = true;
         });
         comp.layers().for_each([&](LayerId id, const Layer& l) {
             if (root && id.pack() != only) return;
-            if (!root && (l.muted || (anySolo && !l.solo))) return;
+            if (!root && (l.muted || (anySolo && !l.solo && !l.soundSolo))) return;
             const bool tone = has_tone(l);
             const bool nested = l.kind == LayerKind::Composition && !tone;
             const Asset* source = tone ? nullptr : audio_source(l, project);

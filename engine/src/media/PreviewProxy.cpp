@@ -138,6 +138,7 @@ public:
         return status;
     }
     u32 max_live_frames() const noexcept override { return decoder_->max_live_frames(); }
+    u32 deep_cache_frames() const noexcept override { return decoder_->deep_cache_frames(); }
     i64 keyframe_interval_us() const noexcept override { return decoder_->keyframe_interval_us(); }
     void suspend() noexcept override { decoder_->suspend(); }
     Status resume() noexcept override { return decoder_->resume(); }

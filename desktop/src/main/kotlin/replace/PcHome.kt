@@ -214,6 +214,7 @@ internal fun PcHomeScreen(store: EditorStore) {
                 NavItem(CupertinoGlyph.Star, stringResource(R.string.mural_title), PcHome.page == PcPage.Mural) { PcHome.page = PcPage.Mural }
                 plugins?.let { (label, glyph) -> NavItem(glyph, label, PcHome.page == PcPage.Plugins) { PcHome.page = PcPage.Plugins } }
                 NavItem(CupertinoGlyph.Bolt, stringResource(R.string.hyper_title), false) { store.openHyper() }
+                NavItem(CupertinoGlyph.Sparkles, stringResource(R.string.mcp_title), false) { com.aurea.aurea.mcp.AureaMcp.deepLinkOpen = true }
                 Spacer(Modifier.weight(1f))
                 NavItem(CupertinoGlyph.QuestionCircle, stringResource(R.string.pc_shortcuts), false, "F1") { PcShortcuts.helpOpen = true }
                 NavItem(CupertinoGlyph.Gear, stringResource(R.string.pc_settings), false, "Ctrl+,") { PcSettings.open = true }

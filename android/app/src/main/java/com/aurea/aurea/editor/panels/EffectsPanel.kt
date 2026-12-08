@@ -435,7 +435,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     }
 
     // Abre os controles quando há um pedido explícito de outro painel.
-    LaunchedEffect(effects, store.pendingEffectFocus) {
+    LaunchedEffect(layerId, effects, store.pendingEffectFocus) {
         val ids = effects.map { it.effectId }.toSet()
         val added = ids - known
         val previous = known.size
@@ -475,7 +475,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
         }
     }
     // Os controles abertos escolhem a sua primeira linha PRINCIPAL (◆± e Curva miram nela).
-    LaunchedEffect(openId, effects, openId?.let { store.effectParams[it] }) {
+    LaunchedEffect(layerId, openId, effects, openId?.let { store.effectParams[it] }) {
         val id = openId
         if (id == null) {
             selected = null
@@ -503,7 +503,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
         }
     }
     // Parâmetro ativo no preview: some quando o efeito fecha ou a linha escolhida muda de efeito.
-    LaunchedEffect(openId, selected?.effectId) {
+    LaunchedEffect(layerId, openId, selected?.effectId) {
         val s = EffectPointStage
         if (s.param >= 0 && (openId == null || s.effect != openId || s.layer != layerId)) s.hide()
     }
@@ -553,7 +553,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     }
 
     // O trilho só precisa do ESTADO do losango — derivado, não do valor que anda.
-    val railLook by remember(store, meshSelected, openId, puppetKey) {
+    val railLook by remember(store, layerId, meshSelected, openId, puppetKey) {
         derivedStateOf {
             if (meshSelected) {
                 val keys = store.primaryKeys().filter { it.property == TrackProperty.MESH_WARP && it.effectIndex == openId }
@@ -562,7 +562,8 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             } else (puppetKey ?: selected)?.let { effectLook(store, it.effectId, it.param) } ?: KeyframeLook.None
         }
     }
-    val railAnimatable by remember(store, meshSelected, puppetKey) {
+    // layerId: "selected" e "openId" são de cada camada; sem ele o losango lia os da primeira.
+    val railAnimatable by remember(store, layerId, meshSelected, puppetKey) {
         derivedStateOf {
             openId != null && (meshSelected || ((puppetKey ?: selected)?.let { k -> store.paramOf(k.effectId, k.param)?.let { ParamSlot.of(it).animatable } } ?: false))
         }
@@ -573,7 +574,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
         else railKey?.let { k -> store.primaryKeys().effectTrack(k.effectId, k.param, k.component) } ?: emptyList()
     }
     val latestCurveTrack by rememberUpdatedState(curveTrack)
-    val curveTrackReady by remember(store, puppetKey, meshSelected, openId) { derivedStateOf { latestCurveTrack().size >= 2 } }
+    val curveTrackReady by remember(store, layerId, puppetKey, meshSelected, openId) { derivedStateOf { latestCurveTrack().size >= 2 } }
     val curveKey: () -> com.aurea.aurea.engine.KeyframeRow? = {
         val track = curveTrack()
         store.curveStart(track) ?: store.detail?.localFrame(store.playhead)?.let { track.segmentStart(it) }

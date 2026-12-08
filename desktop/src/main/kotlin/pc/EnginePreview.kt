@@ -107,7 +107,6 @@ private const val IDLE_POLL_MS = 5L
  * só é fechada quando o buffer dela vai ser reescrito.
  */
 internal class FramePump {
-    private val buffers = arrayOfNulls<ByteBuffer>(4)
     private val images = arrayOfNulls<Image>(4)
     private var slot = 0
     private val info = IntArray(3)
@@ -124,6 +123,7 @@ internal class FramePump {
         var buf = buffers[i]
         if (buf == null || buf.capacity() < need) {
             images[i]?.close(); images[i] = null
+            buf?.let(::retire)
             buf = ByteBuffer.allocateDirect(need + (need shr 3)).order(ByteOrder.nativeOrder())
             buffers[i] = buf
         }
@@ -137,7 +137,17 @@ internal class FramePump {
             return false
         }
         lastSerial = serial
+        shown++
+        val now = System.nanoTime()
+        if (shownAt != 0L) longest = maxOf(longest, now - shownAt)
+        shownAt = now
         val (fw, fh, rowBytes) = Triple(info[0], info[1], info[2])
+        if (measuring) {
+            var h1 = 7L
+            for (y in 0 until 45) for (x in 0 until 80) h1 = h1 * 31 + buf.getInt((y * fh / 45) * rowBytes + (x * fw / 80) * 4)
+            if (h1 != lastHash) distinct++
+            lastHash = h1
+        }
         PcEngine.lastWidth = rowBytes / 4; PcEngine.lastHeight = fh
         val pixmap = Pixmap.make(ImageInfo(fw, fh, ColorType.BGRA_8888, ColorAlphaType.PREMUL), BufferUtil.getPointerFromByteBuffer(buf), rowBytes)
         val img = Image.makeFromPixmap(pixmap)
@@ -152,6 +162,30 @@ internal class FramePump {
     fun close() {
         image = null
         for (k in images.indices) { images[k]?.close(); images[k] = null }
+    }
+
+    /**
+     * A imagem do Skia aponta para o buffer sem ser dona dele, e a janela pode
+     * redesenhar o último quadro depois de o palco fechar. Os buffers são do
+     * processo: quando eram de cada palco, trocar de projeto os soltava e o
+     * desenho lia memória liberada (o programa sumia, às vezes sim, às vezes não).
+     */
+    companion object {
+        /** Quadros mostrados e a maior espera entre dois (o roteiro de teste lê). */
+        @Volatile internal var shown = 0L
+        @Volatile internal var shownAt = 0L
+        @Volatile internal var longest = 0L
+        /** Só no teste: quadros com imagem diferente da anterior (vídeo atrasado repete). */
+        @Volatile internal var measuring = false
+        @Volatile internal var distinct = 0L
+        private var lastHash = 0L
+        private val buffers = arrayOfNulls<ByteBuffer>(4)
+        private val retired = ArrayDeque<Pair<Long, ByteBuffer>>()
+        private fun retire(b: ByteBuffer) {
+            val now = System.nanoTime()
+            while (retired.size > 4 && now - retired.first().first > 10_000_000_000L) retired.removeFirst()
+            retired.addLast(now to b)
+        }
     }
 }
 

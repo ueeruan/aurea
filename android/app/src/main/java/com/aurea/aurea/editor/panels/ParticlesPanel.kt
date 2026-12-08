@@ -75,8 +75,8 @@ internal fun ParticlesPanel(env: PanelEnv) {
     }
     // A linha escolhida é o alvo do losango do trilho (mesmo caminho dos efeitos).
     var selected by remember(store.primary) { mutableStateOf<Int?>(null) }
-    val railLook by remember(store) { derivedStateOf { selected?.let { particleLook(store, it) } ?: KeyframeLook.None } }
-    val railTrack by remember(store) { derivedStateOf { selected?.let { store.primaryKeys().particleTrack(it) }.orEmpty() } }
+    val railLook by remember(store, store.primary) { derivedStateOf { selected?.let { particleLook(store, it) } ?: KeyframeLook.None } }
+    val railTrack by remember(store, store.primary) { derivedStateOf { selected?.let { store.primaryKeys().particleTrack(it) }.orEmpty() } }
 
     // Grupos do emissor antigo. Os emissores sem controles continuam só com presets.
     val tabbed = p[P.EmitterType] >= 10f

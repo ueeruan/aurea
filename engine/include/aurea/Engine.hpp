@@ -2064,6 +2064,11 @@ public:
     [[nodiscard]] u32 preview_guides() noexcept;
     /// Solo: com alguma camada em solo, o preview (e o áudio) só tocam as em solo.
     bool set_layer_solo(u64 layerId, bool on) noexcept;
+    /// Faixas de som em solo (Aurea PC): só estas camadas soam; a imagem não muda e nada vai para o arquivo.
+    /// Passo único de desfazer para o que termina depois (importar e pôr na faixa):
+    /// `mark` < 0 devolve a marca de agora; a marca junta tudo desde ela.
+    i64 merge_undo(i64 mark) noexcept;
+    bool set_sound_solo(const u64* layers, u32 count) noexcept;
     /// Camadas da composição atual cujo nome ou texto contém `query` (sem
     /// diferença de maiúsculas nem de acento: "titulo" acha "TÍTULO"). Da
     /// frente para o fundo, como a timeline mostra. Consulta vazia = nenhuma.
@@ -3550,7 +3555,7 @@ public:
                                  i32 frame, f32* out6, u32 capacity) noexcept;
     /// Waveform da camada: `count` baldes a partir do frame `startFrame` da
     /// timeline (fracionário), `framesPerBucket` frames cada; valor u8 com
-    /// compansão raiz (ver audio::WaveformCache). Devolve os baldes escritos,
+    /// energia + batida (ver audio::WaveformCache). Devolve os baldes escritos,
     /// 0 = a camada não tem som. Baldes ainda em cálculo saem 0 e o status
     /// (`thumbnailGeneration`) muda quando chegam.
     u32 query_waveform(u64 layerId, f64 startFrame, f64 framesPerBucket, u32 count, u8* out) noexcept;

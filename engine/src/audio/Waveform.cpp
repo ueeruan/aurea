@@ -22,7 +22,7 @@
 namespace aurea::audio {
 
 namespace {
-constexpr char kDiskMagic[4] = {'A', 'W', 'V', '1'};
+constexpr char kDiskMagic[4] = {'A', 'W', 'V', '2'};
 
 /// Níveis mais grossos a partir do 0: máximo de pares até sobrar um balde.
 void build_levels(std::vector<std::vector<u8>>& levels) {
@@ -36,6 +36,94 @@ void build_levels(std::vector<std::vector<u8>>& levels) {
         levels.push_back(std::move(next));
     }
 }
+
+/// 1.1.6: onda que mostra as BATIDAS. O pico de cada balde (como era antes) é
+/// quase igual do começo ao fim numa música moderna: virava um bloco cheio. A
+/// altura agora soma a energia (RMS) com o quanto ela subiu acima da média dos
+/// últimos 250 ms, com o grave (bumbo) pesando mais, e é medida contra o trecho
+/// mais forte da mídia e da vizinhança (uma introdução baixa continua visível).
+class BeatShape {
+public:
+    explicit BeatShape(i64 total) { level_.reserve(static_cast<usize>(total)); onset_.reserve(static_cast<usize>(total)); }
+
+    /// Um balde de kBaseSamples quadros estéreo.
+    void push(const f32* stereo) noexcept {
+        constexpr u32 n = WaveformCache::kBaseSamples;
+        f64 all = 0.0, low = 0.0;
+        for (u32 i = 0; i < n; ++i) {
+            const f32 l = std::isfinite(stereo[2 * i]) ? stereo[2 * i] : 0.0f;
+            const f32 r = std::isfinite(stereo[2 * i + 1]) ? stereo[2 * i + 1] : 0.0f;
+            all += 0.5 * (static_cast<f64>(l) * l + static_cast<f64>(r) * r);   // som fora de fase também conta
+            lowA_ += kLow * (0.5f * (l + r) - lowA_);
+            lowB_ += kLow * (lowA_ - lowB_);
+            low += static_cast<f64>(lowB_) * lowB_;
+        }
+        const f32 e = follow(envAll_, static_cast<f32>(std::sqrt(all / n)));
+        const f32 b = follow(envLow_, static_cast<f32>(std::sqrt(low / n)));
+        if (level_.empty()) { meanAll_ = e; meanLow_ = b; }
+        meanAll_ += kMean * (e - meanAll_);
+        meanLow_ += kMean * (b - meanLow_);
+        level_.push_back(pack(e));
+        onset_.push_back(pack(std::max(0.0f, e - meanAll_) + 1.5f * std::max(0.0f, b - meanLow_)));
+        topLevel_ = std::max(topLevel_, level_.back());
+        topOnset_ = std::max(topOnset_, onset_.back());
+    }
+
+    /// Enquanto calcula: contra o mais forte até aqui.
+    void provisional(usize from, usize to, u8* out) const noexcept {
+        for (usize i = from; i < to; ++i) out[i - from] = height(i, std::max<f32>(topLevel_, kFloorLevel), std::max<f32>(topOnset_, kFloorOnset));
+    }
+
+    /// Com tudo lido: referência da mídia (percentil 99) e da vizinhança (±6 s).
+    void finish(std::vector<u8>& out) const {
+        const usize n = std::min(out.size(), level_.size());
+        if (!n) return;
+        const std::vector<f32> refL = references(level_, n, kFloorLevel);
+        const std::vector<f32> refO = references(onset_, n, kFloorOnset);
+        for (usize i = 0; i < n; ++i) {
+            const f32 at = std::max(0.0f, (static_cast<f32>(i) + 0.5f) / kSecond - 0.5f);
+            const usize a = std::min(static_cast<usize>(at), refL.size() - 1), z = std::min(a + 1, refL.size() - 1);
+            const f32 t = std::min(1.0f, at - static_cast<f32>(a));
+            out[i] = height(i, refL[a] + (refL[z] - refL[a]) * t, refO[a] + (refO[z] - refO[a]) * t);
+        }
+    }
+
+private:
+    static constexpr usize kSecond = kMixRate / WaveformCache::kBaseSamples;
+    static constexpr f32 kLow = 0.01944f;      // passa-baixa de 150 Hz (dois polos) a 48 kHz
+    static constexpr f32 kRelease = 0.92004f;  // sobe na hora, cai em 60 ms
+    static constexpr f32 kMean = 0.0198f;      // média de 250 ms
+    static constexpr f32 kScale = 16000.0f;    // u16 com folga (o onset passa de 1)
+    static constexpr f32 kFloorLevel = 0.004f * kScale;   // -48 dB: chiado não vira onda cheia
+    static constexpr f32 kFloorOnset = 0.004f * kScale;
+
+    static u16 pack(f32 v) noexcept { return static_cast<u16>(std::lround(std::clamp(v * kScale, 0.0f, 65535.0f))); }
+    static f32 follow(f32& env, f32 v) noexcept { return env = v > env ? v : v + (env - v) * kRelease; }
+    u8 height(usize i, f32 refL, f32 refO) const noexcept {
+        refO = std::max(refO, 0.25f * refL);   // som constante não tem batida para realçar
+        const f32 h = 0.45f * std::min(1.0f, static_cast<f32>(level_[i]) / refL) + 0.55f * std::min(1.0f, static_cast<f32>(onset_[i]) / refO);
+        return static_cast<u8>(std::lround(255.0f * h));
+    }
+    static std::vector<f32> references(const std::vector<u16>& v, usize n, f32 floor) {
+        std::vector<u16> sorted(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(n));
+        const usize at = (n - 1) * 99 / 100;
+        std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(at), sorted.end());
+        const f32 media = std::max(floor, static_cast<f32>(sorted[at]));
+        std::vector<f32> peaks((n + kSecond - 1) / kSecond, 0.0f);
+        for (usize i = 0; i < n; ++i) peaks[i / kSecond] = std::max(peaks[i / kSecond], static_cast<f32>(v[i]));
+        std::vector<f32> out(peaks.size());
+        for (usize i = 0; i < peaks.size(); ++i) {
+            f32 near = 0.0f;
+            for (usize k = i > 6 ? i - 6 : 0; k < std::min(peaks.size(), i + 7); ++k) near = std::max(near, peaks[k]);
+            out[i] = std::max(floor, media * std::pow(std::clamp(near / media, 0.04f, 1.0f), 0.75f));
+        }
+        return out;
+    }
+
+    std::vector<u16> level_, onset_;
+    u16 topLevel_ = 0, topOnset_ = 0;
+    f32 lowA_ = 0.0f, lowB_ = 0.0f, envAll_ = 0.0f, envLow_ = 0.0f, meanAll_ = 0.0f, meanLow_ = 0.0f;
+};
 
 u64 fnv1a(const void* data, usize n, u64 h = 1469598103934665603ull) {
     const auto* p = static_cast<const u8*>(data);
@@ -349,6 +437,7 @@ void WaveformCache::thread_main() {
         blocks.register_asset(key, ref);
         constexpr i64 kPerBlock = kBlockFrames / kBaseSamples;
         std::vector<u8> chunk(static_cast<usize>(kPerBlock));
+        BeatShape shape(total);
         bool failed = false;
         i64 done = 0;
         u32 sinceBump = 0;
@@ -359,12 +448,8 @@ void WaveformCache::thread_main() {
                 break;
             }
             const i64 n = std::min<i64>(kPerBlock, total - done);
-            for (i64 i = 0; i < n; ++i) {
-                f32 peak = 0.0f;
-                const f32* p = blk->pcm.data() + static_cast<usize>(i * kBaseSamples) * 2;
-                for (u32 s = 0; s < kBaseSamples * 2; ++s) peak = std::max(peak, std::fabs(p[s]));
-                chunk[static_cast<usize>(i)] = static_cast<u8>(std::lround(255.0f * std::sqrt(std::min(1.0f, peak))));
-            }
+            for (i64 i = 0; i < n; ++i) shape.push(blk->pcm.data() + static_cast<usize>(i * kBaseSamples) * 2);
+            shape.provisional(static_cast<usize>(done), static_cast<usize>(done + n), chunk.data());
             {
                 std::lock_guard<std::mutex> g(mutex_);
                 auto e = entries_.find(key);
@@ -380,6 +465,8 @@ void WaveformCache::thread_main() {
                 generation_.fetch_add(1, std::memory_order_acq_rel);
             }
         }
+        std::vector<u8> finished(failed ? usize{0} : static_cast<usize>(total), u8{0});
+        shape.finish(finished);
         lock.lock();
         activeValid_ = false;
         auto e = entries_.find(key);
@@ -388,6 +475,7 @@ void WaveformCache::thread_main() {
                 e->second.failed = true;
                 AUREA_LOG_WARN("waveform: audio ilegivel");
             } else {
+                e->second.levels.assign(1, std::move(finished));
                 build_levels(e->second.levels);
                 e->second.done = true;
                 e->second.ready = e->second.total;

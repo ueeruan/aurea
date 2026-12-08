@@ -1305,6 +1305,11 @@ class AureaEngine private constructor() {
     fun cameraTarget(layer: Long): Long = nativeCameraTarget(nativeHandle, layer)
     fun setCameraTarget(layer: Long, target: Long): Boolean = nativeSetCameraTarget(nativeHandle, layer, target)
     fun setLayerSolo(layer: Long, on: Boolean): Boolean = nativeSetLayerSolo(nativeHandle, layer, on)
+
+    /** Aurea PC: só o som destas camadas toca; vazio = todas. */
+    /** Junta num passo de desfazer tudo desde a marca; negativo só devolve a marca. */
+    fun mergeUndo(mark: Long = -1L): Long = nativeMergeUndo(nativeHandle, mark)
+    fun setSoundSolo(layers: LongArray): Boolean = nativeSetSoundSolo(nativeHandle, layers)
     /** Camadas cujo nome/texto contém [query] (sem maiúscula nem acento), da frente para o fundo. */
     fun searchLayers(query: String): LongArray = nativeSearchLayers(nativeHandle, query)
     fun setFrameBlend(layer: Long, mode: Int): Boolean = nativeSetFrameBlend(nativeHandle, layer, mode)
@@ -1362,6 +1367,12 @@ class AureaEngine private constructor() {
                           orientation: Int = 1): Long =
         nativeWork.run(-5L) { nativeReplaceLayerImage(nativeHandle, layer, rgba, width, height, name, source, orientation) }
     fun replaceLayerBitmap(layer: Long, bitmap: android.graphics.Bitmap, name: String, source: String, orientation: Int): Long =
+        // Aurea PC: o Bitmap é do Skia, sem a função nativa do Android; vão os pixels.
+        if (com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia) {
+            val pixels = ByteBuffer.allocateDirect(bitmap.width * bitmap.height * 4)
+            bitmap.copyPixelsToBuffer(pixels); pixels.rewind()
+            replaceLayerImage(layer, pixels, bitmap.width, bitmap.height, name, source, orientation)
+        } else
         nativeWork.run(-5L) { nativeReplaceLayerBitmap(nativeHandle, layer, bitmap, name, source, orientation) }
     /** Arquivo de origem da camada de vídeo, áudio ou imagem (caminho ou URI); null = nenhum. */
     fun layerSourcePath(layer: Long): String? = nativeWork.run(null) { nativeLayerSourcePath(nativeHandle, layer) }
@@ -2557,6 +2568,8 @@ class AureaEngine private constructor() {
     private external fun nativeCameraTarget(handle: Long, cameraLayer: Long): Long
     private external fun nativeSetCameraTarget(handle: Long, cameraLayer: Long, targetLayer: Long): Boolean
     private external fun nativeSetLayerSolo(handle: Long, layer: Long, on: Boolean): Boolean
+    private external fun nativeMergeUndo(handle: Long, mark: Long): Long
+    private external fun nativeSetSoundSolo(handle: Long, layers: LongArray): Boolean
     private external fun nativeSearchLayers(handle: Long, query: String): LongArray
     private external fun nativeSetThermal(handle: Long, status: Int)
     private external fun nativeSetExportMemoryStep(handle: Long, step: Int)

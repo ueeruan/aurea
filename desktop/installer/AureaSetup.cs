@@ -198,6 +198,7 @@ static class Setup
 {
     public const string App = "Aurea PC.exe", Remove = "Desinstalar.exe", List = "instalado.txt";
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AureaPC";
+    const string Protocol = @"Software\Classes\aurea";
     public static string Self { get { return Assembly.GetExecutingAssembly().Location; } }
 
     public static string Installed()
@@ -295,6 +296,12 @@ static class Setup
             k.SetValue("EstimatedSize", (int)(p.Total >> 10), RegistryValueKind.DWord);
             k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
+        // aurea://mcp/pair?code=…: o site do agente abre o AureaMCP com o código preenchido.
+        using (var k = Registry.CurrentUser.CreateSubKey(Protocol))
+        {
+            k.SetValue("", "Aurea"); k.SetValue("URL Protocol", "");
+            using (var c = k.CreateSubKey(@"shell\open\command")) c.SetValue("", "\"" + Path.Combine(dir, App) + "\" \"%1\"");
+        }
         if (!links) return;
         Link(Programs, dir);
         if (desktop) Link(Desktop, dir);
@@ -316,6 +323,7 @@ static class Setup
             mine = k != null && string.Equals(k.GetValue("InstallLocation") as string, dir, StringComparison.OrdinalIgnoreCase);
         if (!mine) return;
         Registry.CurrentUser.DeleteSubKeyTree(Key, false);
+        Registry.CurrentUser.DeleteSubKeyTree(Protocol, false);
         foreach (var l in new[] { Programs, Desktop })
             try
             {

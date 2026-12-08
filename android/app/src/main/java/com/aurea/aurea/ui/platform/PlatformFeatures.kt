@@ -22,6 +22,9 @@ object PlatformFeatures {
     /** A mídia do disco entra no projeto pelo caminho dela, sem cópia (Aurea PC, como nos editores de computador). */
     @JvmField @Volatile var linkMedia: Boolean = false
 
+    /** Os arquivos que um modelo 3D usa e estão na pasta dele (.bin, .mtl, texturas). Nulo no celular, que só vê o que a pessoa escolheu. */
+    @JvmField @Volatile var modelCompanions: ((java.io.File) -> List<java.io.File>)? = null
+
     /**
      * O projeto usa um arquivo que sumiu do disco (Aurea PC: a pessoa move ou apaga o original). A exportação
      * que falha por isso para na hora e diz o motivo, em vez de refazer o vídeo em cada degrau. Nulo no celular.

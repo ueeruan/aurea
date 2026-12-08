@@ -30,6 +30,10 @@ import kotlin.math.roundToInt
 @Composable
 fun PcCurvePopupHost(store: EditorStore) {
     if (!PcCurvePopup.open || store.screen != com.aurea.aurea.state.Screen.Editor) return
+    if (PcDock.isOut(PcDock.Panel.Curves)) {
+        PcFloating(store, PcDock.Panel.Curves) { Column(Modifier.fillMaxSize()) { PcCurvePanel(store, header = Modifier, onClose = { PcCurvePopup.close() }) } }
+        return
+    }
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = 360f; val h = 540f
@@ -55,7 +59,11 @@ fun PcCurvePopupHost(store: EditorStore) {
             PcCurvePanel(
                 store,
                 header = Modifier.pointerInput(Unit) {
-                    detectDragGestures { c, d ->
+                    // Solta fora da janela principal, vira uma janela própria (em outro monitor, por exemplo).
+                    detectDragGestures(onDragEnd = {
+                        val at = java.awt.MouseInfo.getPointerInfo()?.location
+                        if (at != null && com.aurea.pc.PcApp.window?.bounds?.contains(at) == false) PcDock.float(PcDock.Panel.Curves, at)
+                    }) { c, d ->
                         c.consume()
                         PcCurvePopup.x = (PcCurvePopup.x + d.x / density.density).coerceIn(0f, maxW - 80f)
                         PcCurvePopup.y = (PcCurvePopup.y + d.y / density.density).coerceIn(0f, maxH - 40f)

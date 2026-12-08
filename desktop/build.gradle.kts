@@ -141,9 +141,10 @@ abstract class GenerateAureaR : DefaultTask() {
                 "    const val APPLICATION_ID: String = \"com.aurea.pc\"\n" +
                 "    const val BUILD_TYPE: String = \"release\"\n" +
                 "    const val PLAY_STORE: Boolean = false\n" +
+                "    const val PC_TEST: Boolean = ${fields["PC_TEST"]}\n" +
                 "    const val AUREA_BETA_MIGRATION: Boolean = false\n" +
                 "    const val VERSION_CODE: Int = ${fields["VERSION_CODE"]}\n" +
-                fields.filterKeys { it != "VERSION_CODE" }.entries.joinToString("") { (k, v) ->
+                fields.filterKeys { it != "VERSION_CODE" && it != "PC_TEST" }.entries.joinToString("") { (k, v) ->
                     "    const val $k: String = \"${v.replace("\\", "\\\\").replace("\"", "\\\"")}\"\n"
                 } +
                 "}\n",
@@ -156,7 +157,8 @@ abstract class GenerateAureaR : DefaultTask() {
 val androidVersion = file("../android/app/build.gradle.kts").readText().let { src ->
     val code = Regex("""versionCode\s*=\s*(\d+)""").find(src)?.groupValues?.get(1) ?: "0"
     val name = Regex("""versionName\s*=\s*"([^"]+)"""").find(src)?.groupValues?.get(1) ?: "0.0.0"
-    code to name
+    // O PC pode estar numa versão à frente da do celular (correções só dele).
+    code to maxOf(name, "1.1.6", compareBy({ it.split('.')[0].toInt() }, { it.split('.').getOrElse(1) { "0" }.toInt() }, { it.split('.').getOrElse(2) { "0" }.substringBefore('-').toInt() }))
 }
 /** Os mesmos campos públicos do BuildConfig do Android (android/firebase.properties). */
 val firebaseProps = Properties().apply {
@@ -170,6 +172,8 @@ val generateAureaR by tasks.registering(GenerateAureaR::class) {
     namesFile.set(generatedRes.map { it.file("aurea-rnames.txt") })
     buildConfig.set(mapOf(
         "VERSION_CODE" to androidVersion.first,
+        // -PaureaPcTest: abre sem conta, só para os testes nesta máquina. O instalador recusa (installer/build.ps1).
+        "PC_TEST" to project.hasProperty("aureaPcTest").toString(),
         "VERSION_NAME" to androidVersion.second,
         "AUREA_DISCOVERY_REPO" to (findProperty("aureaDiscoveryRepo") as String? ?: "ueeruan/aurea"),
         "AUREA_DISCOVERY_BRANCH" to (findProperty("aureaDiscoveryBranch") as String? ?: "main"),
@@ -265,6 +269,8 @@ compose.desktop {
             "-Dskiko.gpu.priority=discrete",
             "-Dsun.java2d.d3d=true",
             "-Dfile.encoding=UTF-8",
+            // Falha nativa: o relatório do Java fica aqui (ou na pasta temporária) e segue na próxima abertura (PcCrash).
+            "-XX:ErrorFile=\$APPDIR/hs_err_%p.log",
             // A aurea.dll mora nos recursos do app instalado.
             "-Djava.library.path=\$APPDIR/resources",
         )

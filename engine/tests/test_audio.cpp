@@ -834,12 +834,12 @@ AUREA_TEST(Audio, WaveformPeaksAreComputedOnceAndServedAtAnyZoom) {
     wait_until([&] { return wf.progress(3) >= 1.0f; }, 5000);
     AUREA_CHECK_EQ(wf.progress(3), 1.0f);
     AUREA_CHECK(wf.generation() != gen0);
-    // Senoide de amplitude 0,5 → 255·√0,5 ≈ 180, em qualquer zoom.
+    // Som constante, sem batida: 45% da altura (255·0,45 ≈ 115), em qualquer zoom.
     std::vector<u8> fine(100), coarse(4);
     AUREA_CHECK(wf.query(3, 48000.0, 240.0, 100, fine.data()));
-    AUREA_CHECK(wf.query(3, 0.0, 48000.0 * 1.5, 4, coarse.data()));
-    for (u8 v : fine) AUREA_CHECK(std::abs(static_cast<int>(v) - 180) <= 3);
-    for (u8 v : coarse) AUREA_CHECK(std::abs(static_cast<int>(v) - 180) <= 3);
+    AUREA_CHECK(wf.query(3, 96000.0, 48000.0, 4, coarse.data()));
+    for (u8 v : fine) AUREA_CHECK(std::abs(static_cast<int>(v) - 115) <= 6);
+    for (u8 v : coarse) AUREA_CHECK(std::abs(static_cast<int>(v) - 115) <= 6);
     // Além do fim da mídia: zero. Asset desconhecido: false.
     std::vector<u8> after(10);
     AUREA_CHECK(wf.query(3, 7.0 * 48000.0, 480.0, 10, after.data()));
@@ -864,8 +864,24 @@ AUREA_TEST(Audio, WaveformPeaksAreComputedOnceAndServedAtAnyZoom) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     AUREA_CHECK_EQ(e.query_waveform(*id, 30.0, 1.0, 60, w.data()), 60u);
-    AUREA_CHECK(std::abs(static_cast<int>(w[10]) - 180) <= 3);
+    AUREA_CHECK(std::abs(static_cast<int>(w[10]) - 115) <= 6);
     e.shutdown();
+}
+
+AUREA_TEST(Audio, WaveformShowsTheBeats) {
+    SyntheticConfig cfg = audio_cfg(48000);
+    cfg.audioSeconds = 6.0; cfg.audioBpm = 120.0; cfg.audioBeatStart = 0.5;
+    SyntheticFactory f(cfg);
+    audio::WaveformCache wf(&f);
+    wf.request(3, audio::AudioAssetRef{"s", 6 * 48000});
+    wait_until([&] { return wf.progress(3) >= 1.0f; }, 5000);
+    std::vector<u8> w(120);   // 50 ms por balde
+    AUREA_CHECK(wf.query(3, 0.0, 2400.0, 120, w.data()));
+    for (u32 beat = 20; beat + 10 <= 110; beat += 10) {
+        const int hit = std::max(w[beat], w[beat + 1]), between = w[beat + 6];
+        AUREA_CHECK(hit > 150);
+        AUREA_CHECK(between * 2 < hit);
+    }
 }
 
 AUREA_TEST(Audio, SilentVideoImportStaysSilentAfterReopen) {

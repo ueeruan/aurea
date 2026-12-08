@@ -42,6 +42,7 @@
     <string name="pc_sc_fullscreen">Tela cheia</string>
     <string name="pc_sc_back">Voltar / fechar painel</string>
     <string name="pc_sc_help">Esta lista de atalhos</string>
+    <string name="pc_crashed">O Aurea encontrou um erro e precisa fechar. Seu projeto foi salvo. Abra de novo; se repetir, atualize o driver da placa de vídeo.</string>
     <string name="pc_saved">Projeto salvo</string>
     <string name="pc_player">Reprodutor</string>
     <string name="pc_details">Detalhes</string>
@@ -408,4 +409,17 @@
     <string name="pc_prem_sign_in">Entre com a mesma conta Aurea do celular. O premium comprado lá libera aqui.</string>
     <string name="pc_prem_phone">Compre o AureaHyper no app do celular, com esta mesma conta Aurea. Depois toque em Conferir de novo e tudo libera neste computador.</string>
     <string name="pc_prem_account">Use a mesma conta Aurea do celular: o premium comprado lá libera aqui. Entra com o Google no celular? Toque em “Esqueci minha senha” e crie uma senha com o mesmo e-mail.</string>
+    <string name="pc_curve_save">Salvar curva</string>
+    <string name="pc_time_bar">Barra do tempo</string>
+    <string name="pc_track_mute">Desativar o som da faixa</string>
+    <string name="pc_track_solo">Ouvir só esta faixa</string>
+    <string name="pc_track_up">Mover faixa para cima</string>
+    <string name="pc_track_down">Mover faixa para baixo</string>
+    <string name="pc_unlink_audio">Desvincular o áudio</string>
+    <string name="pc_dock_library">Biblioteca</string>
+    <string name="pc_dock_controls">Controles</string>
+    <string name="pc_dock_timeline">Linha do tempo</string>
+    <string name="pc_dock_hint">Arraste para outro monitor, ou clique para abrir em outra janela</string>
+    <string name="pc_dock_fill">Preencher o monitor</string>
+    <string name="pc_dock_back">Voltar para a janela principal</string>
 </resources>

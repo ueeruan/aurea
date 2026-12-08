@@ -62,6 +62,7 @@ struct SyntheticConfig {
     u32 frameCount = 300;
     u32 gop = 30;                 ///< keyframe a cada N frames
     u32 decodeCostUs = 0;         ///< custo artificial por frame
+    bool exactCost = false;       ///< espera exata (o sleep do Windows arredonda para ate 15 ms)
     SyntheticPattern pattern = SyntheticPattern::Quadrants;
     VideoColorInfo color{};
     u32 rotation = 0;
@@ -601,7 +602,10 @@ public:
     Status next_frame(i64 deliverFromUs, FrameRef& out, i64& outPtsUs, bool& eos) noexcept override {
         eos = false;
         if (pos_ >= cfg_.frameCount) { eos = true; outPtsUs = pts_of(cfg_.frameCount - 1); return OkStatus; }
-        if (cfg_.decodeCostUs) std::this_thread::sleep_for(std::chrono::microseconds(cfg_.decodeCostUs));
+        if (cfg_.decodeCostUs && cfg_.exactCost) {
+            const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(cfg_.decodeCostUs);
+            while (std::chrono::steady_clock::now() < until) std::this_thread::yield();
+        } else if (cfg_.decodeCostUs) std::this_thread::sleep_for(std::chrono::microseconds(cfg_.decodeCostUs));
         const u32 index = pos_++;
         decoded.fetch_add(1);
         outPtsUs = pts_of(index);

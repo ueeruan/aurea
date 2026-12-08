@@ -70,6 +70,7 @@ import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.LayerType
 import com.aurea.aurea.ui.theme.tocavel
+import com.aurea.aurea.editor.PcDock.Panel
 import com.aurea.pc.PcApp
 import com.aurea.pc.PcBack
 import com.aurea.pc.PcToasts
@@ -94,11 +95,10 @@ object PcStudio {
     fun install() {
         com.aurea.aurea.ui.platform.PlatformFeatures.newProjectUiMode = UI_MODE_EDIT
         TimelinePlatform.resizeCursor = PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR))
-        PlatformStudio.rowHeight = { floatArrayOf(30f, 44f, 58f, 84f)[rowLevel(it)] }
         PlatformStudio.layout = { store, ui, slots -> StudioLayout(store, ui, slots) }
         PlatformStudio.tip = { tag, label, content -> StudioTooltip(tag, label, content) }
         PlatformStudio.onShell = { PcBack.markBase() }
-        PlatformStudio.trackHead = { store, row, name, height, tint -> TrackHead(store, row, name, height, tint) }
+        PlatformStudio.shift = { store, up -> shift(store, up) }
         PlatformStudio.reveal = R.string.pc_exp_folder to { uri -> uri.path?.let { com.aurea.pc.PcIntents.reveal(java.io.File(it)) } }
         PlatformStudio.resultVideo = { uri, modifier -> ResultPoster(uri, modifier) }
         PlatformStudio.clipMenu = { store, id, onDismiss -> ClipMenu(store, id, onDismiss) }
@@ -154,8 +154,8 @@ object PcStudio {
     private var tracks = 0
     internal fun rowLevel(store: EditorStore): Int = rowChoice ?: run {
         val layers = store.layers
-        if (counted !== layers) { tracks = studioRows(layers).size; counted = layers }
-        if (tracks <= 4) 2 else if (tracks <= 8) 1 else 0
+        if (counted !== layers) { tracks = PcCut.tracks(store).let { maxOf(it.videoTop, it.audioTop) }; counted = layers }
+        if (tracks <= 3) 2 else if (tracks <= 6) 1 else 0
     }
 
     /** Pedido de abrir/fechar as propriedades de camadas no modo Animar (tecla U). */
@@ -258,7 +258,7 @@ object PcStudio {
     /** Sobe ou desce: a ordem das camadas em Animar, a faixa em Cortar. */
     internal fun shift(store: EditorStore, up: Boolean) {
         if (PcPanelLayout.animate) aeShift(store, up)
-        else store.layers.firstOrNull { it.id == store.primary && !it.locked }?.let { studioShift(store, it.id, up) }
+        else store.layers.firstOrNull { it.id == store.primary && !it.locked }?.let { PcCut.shift(store, it.id, up) }
     }
 
     internal fun snap(store: EditorStore) {
@@ -320,7 +320,6 @@ private fun StudioLayout(store: EditorStore, ui: EditorUi, s: StudioSlots) {
     }
     val layout = PcPanelLayout
     val density = LocalDensity.current.density
-    val focus = LocalFocusManager.current
     // Quem pede "adicionar" ou a galeria de efeitos (menus, botões do celular) abre a aba da biblioteca.
     LaunchedEffect(PcLibraryState.effects) { if (PcLibraryState.effects) { PcLibraryState.tab = PcLib.Effects; PcLibraryState.effects = false } }
     LaunchedEffect(ui.adding) { if (ui.adding) { PcLib.of(ui.addTab)?.let { PcLibraryState.tab = it }; ui.adding = false } }
@@ -335,55 +334,93 @@ private fun StudioLayout(store: EditorStore, ui: EditorUi, s: StudioSlots) {
         }
     }
     Shuttle(store)
+    // As quatro partes da tela; cada uma pode estar numa janela própria (PcDock.kt).
+    val stage: @Composable () -> Unit = {
+        val focus = LocalFocusManager.current
+        PcDropTarget(store, Modifier.fillMaxSize().onGloballyPositioned { PcBin.stage = it.boundsInRoot() }, onFiles = { uris, _ -> PcBin.place(store, uris) }) {
+            Column(Modifier.fillMaxSize()) {
+                s.preview(Modifier.fillMaxWidth().weight(1f).releasesTextFocus(store, focus))
+                Box { s.playBar(); PcGrip(Panel.Preview, Modifier.align(androidx.compose.ui.BiasAlignment(-0.5f, 0f))) }
+            }
+        }
+    }
+    val library: @Composable () -> Unit = {
+        Box { PcLibraryColumn(store, ui, Modifier.fillMaxSize()); PcGrip(Panel.Library, Modifier.align(Alignment.TopCenter).padding(start = 66.dp)) }
+    }
+    val controls: @Composable () -> Unit = {
+        Box {
+            Row(Modifier.fillMaxSize().background(AureaColors.EditorPanel)) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (s.panelOpen) { if (!s.texting) s.panelBar(); s.panel(Modifier.fillMaxWidth().weight(1f)) }
+                    else Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.pc_controls_empty), color = AureaColors.Muted, fontSize = 12.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+                if (s.layer != null && !s.texting) s.tools(Modifier.width(68.dp).fillMaxHeight())
+            }
+            PcGrip(Panel.Controls, Modifier.align(Alignment.TopCenter))
+        }
+    }
+    val lanes: @Composable (Modifier) -> Unit = { modifier ->
+        val focus = LocalFocusManager.current
+        PcDropTarget(store, modifier.releasesTextFocus(store, focus).onGloballyPositioned { PcBin.lanes = it.boundsInRoot() },
+            onFiles = { uris, at -> PcBin.dropAt(store, uris, at) }) {
+            com.aurea.aurea.ui.i18n.KeepLtr {
+                if (layout.animate) PcAeTimeline(store, ui, Modifier.fillMaxSize().background(AureaColors.EditorPanel)) else PcCutTimeline(store, Modifier.fillMaxSize())
+            }
+        }
+    }
+    val stageOut = PcDock.isOut(Panel.Preview)
+    val libraryOut = PcDock.isOut(Panel.Library)
+    val controlsOut = PcDock.isOut(Panel.Controls)
+    val lanesOut = PcDock.isOut(Panel.Timeline)
+    // Prévia numa janela dela: a tela cheia é naquele monitor.
+    LaunchedEffect(ui.fullscreen, stageOut) { if (ui.fullscreen && stageOut) { ui.fullscreen = false; PcDock.fill(Panel.Preview) } }
+    val full = ui.fullscreen && !stageOut
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val totalW = maxWidth.value
         val totalH = maxHeight.value
+        val top = full || !stageOut || !libraryOut || !controlsOut
         Column(Modifier.fillMaxSize()) {
-            if (!ui.fullscreen) Box(Modifier.fillMaxWidth().height(if (s.texting) 52.dp else 50.dp).zIndex(if (s.texting) 2f else 0f)) {
+            if (!full) Box(Modifier.fillMaxWidth().height(if (s.texting) 52.dp else 50.dp).zIndex(if (s.texting) 2f else 0f)) {
                 if (s.texting) s.textBar() else s.topBar()
             }
-            Row(Modifier.fillMaxWidth().weight(if (ui.fullscreen) 1f else layout.studioTop)) {
-                if (!ui.fullscreen) {
-                    PcLibraryColumn(store, ui, Modifier.width(layout.studioLeft.coerceAtMost(totalW * 0.32f).dp).fillMaxHeight())
-                    PcSplitter(vertical = true) { dx -> layout.studioLeft = (layout.studioLeft + dx / density).coerceIn(280f, (totalW * 0.32f).coerceAtLeast(280f)) }
+            if (top) Row(Modifier.fillMaxWidth().weight(if (full || lanesOut) 1f else layout.studioTop)) {
+                if (!full && !libraryOut) {
+                    Box(if (stageOut) Modifier.weight(1f).fillMaxHeight() else Modifier.width(layout.studioLeft.coerceAtMost(totalW * 0.32f).dp).fillMaxHeight()) { library() }
+                    if (!stageOut) PcSplitter(vertical = true) { dx -> layout.studioLeft = (layout.studioLeft + dx / density).coerceIn(280f, (totalW * 0.32f).coerceAtLeast(280f)) }
                 }
-                PcDropTarget(store, Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { PcBin.stage = it.boundsInRoot() }, onFiles = { uris, _ -> PcBin.place(store, uris) }) {
-                    Column(Modifier.fillMaxSize()) {
-                        s.preview(Modifier.fillMaxWidth().weight(1f).releasesTextFocus(store, focus))
-                        s.playBar()
-                    }
-                }
-                if (!ui.fullscreen) {
-                    PcSplitter(vertical = true) { dx -> layout.studioSide = (layout.studioSide - dx / density).coerceIn(340f, (totalW * 0.36f).coerceAtLeast(340f)) }
-                    Row(Modifier.width(layout.studioSide.coerceAtMost(totalW * 0.36f).dp).fillMaxHeight().background(AureaColors.EditorPanel)) {
-                        Column(Modifier.weight(1f).fillMaxHeight()) {
-                            if (s.panelOpen) { if (!s.texting) s.panelBar(); s.panel(Modifier.fillMaxWidth().weight(1f)) }
-                            else Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
-                                Text(stringResource(R.string.pc_controls_empty), color = AureaColors.Muted, fontSize = 12.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                        }
-                        if (s.layer != null && !s.texting) s.tools(Modifier.width(68.dp).fillMaxHeight())
-                    }
+                if (!stageOut) Box(Modifier.weight(1f).fillMaxHeight()) { stage() }
+                if (!full && !controlsOut) {
+                    if (!stageOut || !libraryOut) PcSplitter(vertical = true) { dx -> layout.studioSide = (layout.studioSide - dx / density).coerceIn(340f, (totalW * 0.36f).coerceAtLeast(340f)) }
+                    Box(if (stageOut && libraryOut) Modifier.weight(1f).fillMaxHeight() else Modifier.width(layout.studioSide.coerceAtMost(totalW * 0.36f).dp).fillMaxHeight()) { controls() }
                 }
             }
-            if (!ui.fullscreen) {
-                PcSplitter(vertical = false) { dy -> layout.studioTop = (layout.studioTop + dy / density / (totalH - 100f)).coerceIn(0.25f, 0.8f) }
-                CutBar(store)
-                if (!layout.animate) s.levels()
-            }
-            // Em tela cheia a timeline continua montada, fora da tela: volta no mesmo zoom e posição.
-            PcDropTarget(store, if (ui.fullscreen) Modifier.parked() else Modifier.fillMaxWidth().weight(1f - layout.studioTop).releasesTextFocus(store, focus)
-                .onGloballyPositioned { PcBin.lanes = it.boundsInRoot() },
-                onFiles = { uris, x -> PcBin.place(store, uris, if (layout.animate) null else TimelinePlatform.frameAt?.invoke(x - PcBin.lanes.left)) }) {
-                if (layout.animate) com.aurea.aurea.ui.i18n.KeepLtr { PcAeTimeline(store, ui, Modifier.fillMaxSize().background(AureaColors.EditorPanel)) }
-                else s.timeline(Modifier.fillMaxSize())
-            }
+            if (!lanesOut) {
+                if (!full) {
+                    if (top) PcSplitter(vertical = false) { dy -> layout.studioTop = (layout.studioTop + dy / density / (totalH - 100f)).coerceIn(0.25f, 0.8f) }
+                    CutBar(store)
+                    if (!layout.animate) s.levels()
+                }
+                // Em tela cheia a timeline continua montada, fora da tela: volta no mesmo zoom e posição.
+                lanes(if (full) Modifier.parked() else Modifier.fillMaxWidth().weight(if (top) 1f - layout.studioTop else 1f))
+            } else if (!top) Box(Modifier.weight(1f))
         }
         if (layout.animate) {
             PcMaskRigHost(store, ui, totalW, totalH)
             PcShapeTreeHost(store, totalW, totalH)
         }
         PcBinGhost()
+    }
+    if (libraryOut) PcFloating(store, Panel.Library) { library() }
+    if (stageOut) PcFloating(store, Panel.Preview) { stage() }
+    if (controlsOut) PcFloating(store, Panel.Controls) { controls() }
+    if (lanesOut) PcFloating(store, Panel.Timeline) {
+        Column(Modifier.fillMaxSize()) {
+            CutBar(store)
+            if (!layout.animate) s.levels()
+            lanes(Modifier.fillMaxWidth().weight(1f))
+        }
     }
 }
 
@@ -439,6 +476,7 @@ private fun CutBar(store: EditorStore) {
             }
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+            PcGrip(Panel.Timeline, Modifier.padding(end = 10.dp))
             PreRenderButton(store)
             BarLine()
             BarGlyph(CupertinoGlyph.Minus, stringResource(R.string.pc_zoom_out), "−") { TimelineZoomRequests.request(1f / 1.5f) }
@@ -505,33 +543,6 @@ private fun ResultPoster(uri: android.net.Uri, modifier: Modifier) {
     }
 }
 
-/** O cabeçalho da faixa: o olho (ou o cadeado) e o número; o botão direito trava e seleciona a faixa. */
-@Composable
-private fun TrackHead(store: EditorStore, row: StudioRow, name: String, height: androidx.compose.ui.unit.Dp, tint: androidx.compose.ui.graphics.Color) {
-    var menu by androidx.compose.runtime.remember { mutableStateOf(false) }
-    val locked = row.clips.all { it.locked }
-    val icon = if (locked) EditIcon.Lock else if (row.visible) EditIcon.Eye else EditIcon.EyeOff
-    Box(Modifier.fillMaxSize().pointerInput(row.key) {
-        awaitPointerEventScope {
-            while (true) awaitPointerEvent(PointerEventPass.Initial).let { e ->
-                if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) { e.changes.forEach { it.consume() }; menu = true }
-            }
-        }
-    }, contentAlignment = Alignment.Center) {
-        val label: @Composable () -> Unit = { Text(name, color = tint, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-        if (height.value < 40f) Row(verticalAlignment = Alignment.CenterVertically) { EditToolIcon(icon, tint, 14.dp); Box(Modifier.width(3.dp)); label() }
-        else Column(horizontalAlignment = Alignment.CenterHorizontally) { EditToolIcon(icon, tint, 17.dp); label() }
-        if (menu) AnchoredMenu(true, { menu = false }, listOf(
-            MenuEntry.Item(stringResource(R.string.pc_track_select)) { store.clearSelection(); row.clips.forEach { store.select(it.id, additive = true) } },
-            MenuEntry.Item(stringResource(if (locked) R.string.pc_track_unlock else R.string.pc_track_lock)) {
-                store.beginGesture("travar faixa")
-                row.clips.forEach { store.setLayerLocked(it.id, !locked) }
-                store.endGesture()
-            },
-        ), width = 200.dp, tone = AureaSurfaceTone.Editor, tag = "studio.trackMenu")
-    }
-}
-
 /** O menu do botão direito: vale para a camada clicada ou para todas as escolhidas. */
 @Composable
 private fun ClipMenu(store: EditorStore, id: Long, onDismiss: () -> Unit) {
@@ -544,6 +555,7 @@ private fun ClipMenu(store: EditorStore, id: Long, onDismiss: () -> Unit) {
         add(MenuEntry.Item(stringResource(R.string.common_copy), shortcut = "Ctrl+C") { store.copyLayers(ids) })
         add(MenuEntry.Item(stringResource(R.string.common_paste), shortcut = "Ctrl+V") { store.pasteLayers() })
         add(MenuEntry.Divider)
+        if (layer.kind == LayerType.Video.kind && layer.hasSound && ids.size == 1) add(MenuEntry.Item(stringResource(R.string.pc_unlink_audio), enabled = free) { store.extractAudio(id) })
         if (layer.kind == LayerType.Group.kind && ids.size == 1) {
             add(MenuEntry.Item(stringResource(R.string.studio_enter_group)) { store.openPrecomp(id) })
             add(MenuEntry.Item(stringResource(R.string.studio_ungroup), shortcut = "Ctrl+Shift+G", enabled = free) { store.ungroupPrecomp(id) })

@@ -324,6 +324,37 @@ Status Backend::initialize(const BackendConfig& config) noexcept {
     deviceLost_ = false;
     recordingStatus_ = OkStatus;
 
+#if defined(_WIN32) && defined(AUREA_VK_HOST_PRESENT)
+    // Aurea PC: placa sem Vulkan (driver velho, PC antigo, máquina virtual) ou
+    // programa de terceiros com uma camada quebrada não impedem o app de abrir.
+    // 1º normal; 2º sem as camadas de terceiros; 3º Vulkan por software.
+    // AUREA_VK_SOFTWARE=1 vai direto ao terceiro (diagnóstico).
+    char force[4]{};
+    const bool software = GetEnvironmentVariableA("AUREA_VK_SOFTWARE", force, sizeof(force)) && force[0] == '1';
+    const auto start = [&]() -> Status {
+        physical_ = VK_NULL_HANDLE;
+        hasSurfaceExt_ = false;
+        if (const Status s = create_instance(config.enableValidation); !s.ok()) return s;
+        if (const Status s = pick_device(); !s.ok()) return s;
+        return create_device();
+    };
+    Status started{Errc::NotSupported, "biblioteca Vulkan ausente"};
+    if (!software && load_library()) {
+        started = start();
+        if (!started.ok()) {
+            AUREA_LOG_WARN("vulkan: tentando sem camadas de terceiros");
+            shutdown();
+            SetEnvironmentVariableA("VK_LOADER_LAYERS_DISABLE", "~implicit~");
+            started = start();
+        }
+    }
+    if (!started.ok()) {
+        AUREA_LOG_WARN("vulkan: tentando o Vulkan por software");
+        shutdown();
+        if (load_software_library()) started = start();
+    }
+    if (!started.ok()) { shutdown(); return started; }
+#else
     if (!load_library()) return Status{Errc::NotSupported, "biblioteca Vulkan ausente"};
     if (const Status s = create_instance(config.enableValidation); !s.ok()) return s;
 #if defined(__ANDROID__)
@@ -336,6 +367,7 @@ Status Backend::initialize(const BackendConfig& config) noexcept {
 #endif
     if (const Status s = pick_device(); !s.ok()) return s;
     if (const Status s = create_device(); !s.ok()) return s;
+#endif
 
     allocator_.initialize(physical_, device_, instanceFunctions_, deviceFunctions_);
     fill_capabilities();

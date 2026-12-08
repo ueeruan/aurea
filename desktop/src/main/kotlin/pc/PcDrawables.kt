@@ -26,7 +26,7 @@ object PcDrawables {
 
     /** O arquivo de maior densidade (xxxhdpi primeiro), como um tablet escolheria. */
     private fun openFirst(kind: String, n: String): Pair<java.io.InputStream, String>? {
-        val dirs = listOf("$kind-xxxhdpi", "$kind-xxhdpi", "$kind-xhdpi", "$kind-hdpi", "$kind-mdpi", kind, "$kind-anydpi-v26")
+        val dirs = listOf("$kind-xxxhdpi", "$kind-xxhdpi", "$kind-xhdpi", "$kind-hdpi", "$kind-mdpi", "$kind-nodpi", kind, "$kind-anydpi-v26")
         for (d in dirs) for (ext in listOf(".png", ".webp", ".jpg", ".xml")) {
             val path = "/aurea-res/$d/$n$ext"
             PcDrawables::class.java.getResourceAsStream(path)?.let { return it to path }

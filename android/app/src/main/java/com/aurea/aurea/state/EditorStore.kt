@@ -507,6 +507,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      */
     internal val engineForStress get() = engine
 
+    /** O aparelho nas mensagens de erro do motor; no PC o modelo já diz o Windows. */
+    private fun deviceLine() = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}" +
+        if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) "" else " · Android ${android.os.Build.VERSION.RELEASE}"
+
     /**
      * Cria projeto SEM levar a UI para o editor.
      *
@@ -1300,7 +1304,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 val showSlowStartup = Runnable {
                     if (!destroyed && !ready && !engineStartFailed && errorMessage == null) {
                         val message = appText(R.string.engine_slow_start) +
-                            "\n\n${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}"
+                            "\n\n${deviceLine()}"
                         slowStartupMessage = message
                         errorMessage = message
                         ProblemReport.noteSlowEngineStart(app, android.os.SystemClock.elapsedRealtime() - initializeStarted, null)
@@ -1354,7 +1358,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                     } else {
                         pendingWhenReady = null
                         errorMessage = appText(R.string.msg_nao_foi_possivel_iniciar_o_motor) +
-                            "\n\n${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}" +
+                            "\n\n${deviceLine()}" +
                             "\n${engine.startupError()}"
                     }
                 }
@@ -1648,9 +1652,14 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                     if (am != null) engine.reportMemoryHeadroom(
                         pressureInfo.availMem, pressureInfo.threshold, pressureInfo.lowMemory)
                     val runtime = Runtime.getRuntime()
-                    memoryPressurePolicy.nextTrim(now, pressureInfo.lowMemory,
-                        runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()), runtime.maxMemory(),
-                        if (am != null) pressureInfo.availMem else Long.MAX_VALUE, pressureInfo.threshold)
+                    // No PC o lixo do Java ainda não recolhido não é falta de memória: só a do Windows conta.
+                    val heapRoom = if (com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia) runtime.maxMemory()
+                        else runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+                    memoryPressurePolicy.nextTrim(now, pressureInfo.lowMemory, heapRoom, runtime.maxMemory(),
+                        if (am != null) pressureInfo.availMem else Long.MAX_VALUE, pressureInfo.threshold).also {
+                        if (it != 0 && com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia) android.util.Log.i("Aurea",
+                            "pouca memoria: livre ${pressureInfo.availMem shr 20} MB, java ${(runtime.totalMemory() - runtime.freeMemory()) shr 20} MB")
+                    }
                 }
                 if (!destroyed && level != 0) onTrimMemory(level)
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -4723,7 +4732,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     /** Força a releitura na mesma volta (depois de um comando local). */
-    private fun refreshNow() {
+    internal fun refreshNow() {
         if (destroyed || !ready || exporter.state.preparing || preRenderPreparing || preExportPreparing) return
         lastRevision = -1
         wakeStatusLoop()
@@ -4733,10 +4742,16 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         // esperar o motor largar o modelo — e o comando recém-enviado só é
         // aplicado no quadro do motor, então a leitura imediata era a velha.
         if (gestureDepth > 0 && statusLoop?.isRunning == true) return
+        rereadLayers()
+        wakeStatusLoop()
+    }
+
+    /** Lê o projeto agora, mesmo no meio de um gesto (o passo seguinte depende das faixas novas). */
+    internal fun rereadLayers() {
+        if (destroyed || !ready) return
         engine.readStatus(statusBuffer)
         status.readFrom(statusBuffer)
         publish()
-        wakeStatusLoop()
     }
 
     // =========================================================================
@@ -5248,6 +5263,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     /** Solo: com alguma camada em solo, a prévia e o som só tocam as que estão. */
+    /** Aurea PC: o S das faixas de som (da sessão; não é salvo nem entra no desfazer). */
+    fun mergeUndo(mark: Long = -1L): Long = if (destroyed || !ready) 0L else engine.mergeUndo(mark)
+    fun setSoundSolo(layers: LongArray) { if (!destroyed && ready && engine.setSoundSolo(layers)) refreshNow() }
+
     fun setLayerSolo(layer: Long, on: Boolean) {
         if (!engine.setLayerSolo(layer, on)) return
         refreshNow()
@@ -6443,6 +6462,21 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      */
     fun importMediaBatch(uris: List<Uri>, asOverlay: Boolean = false, trimUs: LongRange? = null, blendMode: Int? = null) {
         if (uris.isEmpty() || !acceptsImport()) return
+        // Aurea PC: modelo 3D solto junto com a mídia entra como modelo (antes virava "foto" ilegível).
+        if (com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia) {
+            val models = uris.filter { it.path.orEmpty().substringAfterLast('.', "").lowercase() in MODEL_EXTS }
+            if (models.isNotEmpty()) {
+                val rest = uris - models.toSet()
+                if (rest.isNotEmpty()) importMediaBatch(rest, asOverlay, trimUs, blendMode)
+                viewModelScope.launch {
+                    for (model in models) {
+                        while (activeImports > 0 || modelOptimize != null || busyMessage != null) kotlinx.coroutines.delay(60)
+                        importModel(model)
+                    }
+                }
+                return
+            }
+        }
         val overlayFrame = playhead.toLong()
         val app = getApplication<Application>()
         val requested = uris.distinct()
@@ -6494,8 +6528,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                             // Omega bugs-034 mídia: a mesma frase do "Música ou som".
                             audio && -id == ERRC_UNSUPPORTED_FORMAT -> appText(R.string.app_audio_unreadable)
                             audio -> appText(R.string.app_audio_import_failed, humanError((-id).toInt()))
+                            // Aurea PC: vários arquivos de uma vez — diz qual e por quê.
+                            com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia -> appText(R.string.msg_nao_consegui_ler_esse_arquivo) + "\n\n" +
+                                uri.lastPathSegment.orEmpty().substringAfterLast('/') + (if (id < -1L) "\n" + humanError((-id).toInt()) else "")
                             else -> appText(R.string.msg_nao_consegui_ler_esse_arquivo)
                         }
+                        if (id < 0) Log.w(TAG, "midia nao importada: codigo ${-id}")
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) {
                         Log.w(TAG, "batch media item failed", failure)
@@ -11953,7 +11991,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         launchImport launch@{
             // Nome sem extensão (WhatsApp, Drive, Telegram entregam "arquivo" ou
             // um número): o conteúdo diz o formato — antes virava "não é modelo".
-            val picks = withContext(Dispatchers.IO) { uris.map { it to modelPickName(it) } }
+            val picks = withContext(Dispatchers.IO) {
+                // Aurea PC: o .bin, o .mtl e as texturas já estão na pasta do modelo.
+                val beside = com.aurea.aurea.ui.platform.PlatformFeatures.modelCompanions?.takeIf { uris.size == 1 }?.let { find ->
+                    uris[0].path?.let(::File)?.takeIf { it.isFile }?.let { file -> runCatching { find(file) }.getOrNull() }
+                }.orEmpty()
+                (uris + beside.map { Uri.fromFile(it) }).map { it to modelPickName(it) }
+            }
             val modelPick = picks.firstOrNull { it.second.substringAfterLast('.', "").lowercase() in MODEL_EXTS }
             val zipPick = picks.firstOrNull { it.second.substringAfterLast('.', "").lowercase() == "zip" }
             if (modelPick == null && zipPick == null) {

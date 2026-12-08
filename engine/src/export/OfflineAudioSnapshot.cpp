@@ -108,12 +108,12 @@ struct OfflineAudioSnapshot::Impl final : audio::BlockSource {
         ancestry.push_back(&composition);
         bool anySolo = false;
         composition.layers().for_each([&](LayerId, const Layer& layer) {
-            if (layer.solo && (layer.kind == LayerKind::Composition ||
+            if ((layer.solo || layer.soundSolo) && (layer.kind == LayerKind::Composition ||
                               media_sound(layer, project) || generated_tone(layer))) anySolo = true;
         });
         composition.layers().for_each([&](LayerId, const Layer& layer) {
             if (!status.ok() || layer.kind != LayerKind::Composition || generated_tone(layer) ||
-                layer.muted || (anySolo && !layer.solo) || layer.end.value <= layer.start.value ||
+                layer.muted || (anySolo && !layer.solo && !layer.soundSolo) || layer.end.value <= layer.start.value ||
                 (!layer.source_time_varies() && layer.speed <= 0.0f)) return;
             const auto* child = project.timeline().composition(layer.nested.composition);
             if (!child) {

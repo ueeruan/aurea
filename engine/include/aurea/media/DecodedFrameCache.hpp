@@ -98,6 +98,9 @@ public:
     [[nodiscard]] i64 contiguous_end(i64 fromUs, i64 frameUs) const noexcept;
     /// O espelho para trás (reverso): menor pts guardado contíguo a partir de
     /// `fromUs` descendo. `fromUs + frameUs` quando nem `fromUs` está lá.
+    /// Como contiguous_begin, aceitando buracos de até `gapUs` entre os quadros
+    /// (reverso que pula quadros). Sem quadro em [from, from + gap]: from + 2·gap.
+    [[nodiscard]] i64 chain_begin(i64 fromUs, i64 gapUs) const noexcept;
     [[nodiscard]] i64 contiguous_begin(i64 fromUs, i64 frameUs) const noexcept;
 
     void clear() noexcept;

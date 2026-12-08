@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -296,7 +298,7 @@ fun Modifier.valueDrag(
     val finish by rememberUpdatedState(onEnd)
     val readSnaps by rememberUpdatedState(snaps)
     val haptic = LocalHapticFeedback.current
-    this.pointerInput(min, max) {
+    this.then(Modifier.mouseScrub({ readStart() }, { readUnits() }, min, max, { begin() }, { send(it) }, { finish() })).pointerInput(min, max) {
         val lo = if (min.isNaN()) Float.NEGATIVE_INFINITY else min
         val hi = if (max.isNaN()) Float.POSITIVE_INFINITY else max
         awaitEachGesture {
@@ -355,6 +357,32 @@ fun Modifier.valueDrag(
         }
     }
 }
+
+/**
+ * AUREA PC: as réguas na tela, para o mouse mudar o valor arrastando o número ou
+ * o nome ao lado delas, como no After Effects (PcScrub.kt). Desligado no celular.
+ */
+object MouseScrub {
+    class Ruler(val start: () -> Float, val unitsPerDp: () -> Float, val min: Float, val max: Float,
+                val begin: () -> Unit, val send: (Float) -> Unit, val end: () -> Unit) {
+        var bounds: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero
+        /** A janela em que a régua está: um painel solto do PC, ou nulo na principal. */
+        var host: Any? = null
+    }
+    @Volatile var enabled = false
+    val rulers = ArrayList<Ruler>()
+}
+
+val LocalScrubHost = androidx.compose.runtime.staticCompositionLocalOf<Any?> { null }
+
+internal fun Modifier.mouseScrub(start: () -> Float, unitsPerDp: () -> Float, min: Float, max: Float,
+                                 begin: () -> Unit, send: (Float) -> Unit, end: () -> Unit): Modifier =
+    if (!MouseScrub.enabled) this else composed {
+        val ruler = androidx.compose.runtime.remember(min, max) { MouseScrub.Ruler(start, unitsPerDp, min, max, begin, send, end) }
+        ruler.host = LocalScrubHost.current
+        androidx.compose.runtime.DisposableEffect(ruler) { MouseScrub.rulers += ruler; onDispose { MouseScrub.rulers -= ruler } }
+        Modifier.onGloballyPositioned { ruler.bounds = it.boundsInRoot() }
+    }
 
 /**
  * Faixa de UM arrasto da régua: [min]..[max], estendida até o valor de partida

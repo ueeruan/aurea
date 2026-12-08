@@ -120,6 +120,19 @@ object PcMedia {
         } finally { tmp.delete() }
     }
 
+    private val MODEL_SIDE = setOf("mtl", "bin", "png", "jpg", "jpeg", "webp", "tga", "bmp", "psd", "ktx2", "dds", "tif", "tiff")
+
+    /** O que o modelo 3D cita pelo nome e está na pasta dele, ou até duas pastas abaixo: .bin, .mtl e texturas. */
+    fun modelCompanions(model: File): List<File> {
+        if (model.extension.lowercase() !in setOf("gltf", "obj", "fbx") || model.length() > 300L shl 20) return emptyList()
+        val near = (model.parentFile ?: return emptyList()).walkTopDown().maxDepth(3).filter { it.isFile && it.extension.lowercase() in MODEL_SIDE }.take(3000).toList()
+        fun latin(s: String) = String(s.toByteArray(Charsets.UTF_8), Charsets.ISO_8859_1)
+        val text = StringBuilder(String(model.readBytes(), Charsets.ISO_8859_1))
+        val mtl = near.filter { it.extension.equals("mtl", true) && (text.contains(latin(it.name), true) || it.nameWithoutExtension.equals(model.nameWithoutExtension, true)) }
+        mtl.forEach { text.append(String(it.readBytes(), Charsets.ISO_8859_1)) }
+        return (mtl + near.filter { !it.extension.equals("mtl", true) && (text.contains(latin(it.name), true) || text.contains(android.net.Uri.encode(it.name), true)) }).distinctBy { it.name.lowercase() }
+    }
+
     fun openExternally(uri: android.net.Uri?) {}
 
     /** Orientação EXIF de um JPEG (1 = normal). */

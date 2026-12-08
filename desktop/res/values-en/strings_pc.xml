@@ -41,6 +41,7 @@
     <string name="pc_sc_fullscreen">Full screen</string>
     <string name="pc_sc_back">Back / close panel</string>
     <string name="pc_sc_help">This shortcut list</string>
+    <string name="pc_crashed">Aurea ran into an error and needs to close. Your project was saved. Open it again; if it happens again, update your graphics driver.</string>
     <string name="pc_saved">Project saved</string>
     <string name="pc_player">Player</string>
     <string name="pc_details">Details</string>
@@ -407,4 +408,17 @@
     <string name="pc_prem_sign_in">Sign in with the same Aurea account you use on your phone. Premium bought there unlocks here.</string>
     <string name="pc_prem_phone">Buy AureaHyper in the phone app with this same Aurea account. Then choose Check again and everything unlocks on this computer.</string>
     <string name="pc_prem_account">Use the same Aurea account as on your phone: premium bought there unlocks here. Do you sign in with Google on the phone? Use the forgot password option to create a password for the same email.</string>
+    <string name="pc_curve_save">Save curve</string>
+    <string name="pc_time_bar">Time bar</string>
+    <string name="pc_track_mute">Mute track</string>
+    <string name="pc_track_solo">Solo track</string>
+    <string name="pc_track_up">Move track up</string>
+    <string name="pc_track_down">Move track down</string>
+    <string name="pc_unlink_audio">Unlink audio</string>
+    <string name="pc_dock_library">Library</string>
+    <string name="pc_dock_controls">Controls</string>
+    <string name="pc_dock_timeline">Timeline</string>
+    <string name="pc_dock_hint">Drag to another monitor, or click to open in its own window</string>
+    <string name="pc_dock_fill">Fill the monitor</string>
+    <string name="pc_dock_back">Return to the main window</string>
 </resources>

@@ -98,13 +98,15 @@ internal enum class PcLib(val icon: EditIcon, val label: Int, val tab: AddTab? =
  */
 internal object PcBin {
     class Item(val file: File, val name: String) {
+        val model = file.extension.lowercase() in setOf("glb", "gltf", "obj", "fbx")
         val kind = PickedMedia.kind(android.content.ContentResolver.typeOf(file), file.name)
         val uri: Uri get() = Uri.fromFile(file)
     }
 
     val items = mutableStateListOf<Item>()
     private var project: String? = null
-    private val prefs by lazy { PcApp.context.getSharedPreferences("pc_bin", android.content.Context.MODE_PRIVATE) }
+    /** A lista mora ao lado do projeto e some com ele: um projeto novo com o mesmo nome nasce vazio. */
+    private fun list(path: String) = File("$path.midia")
 
     /** O item arrastado para as faixas e o ponteiro, em px da janela. */
     var dragged by mutableStateOf<Item?>(null)
@@ -114,55 +116,84 @@ internal object PcBin {
     var stage = Rect.Zero
 
     suspend fun load(store: EditorStore, path: String) {
+        // Antes de ler: a mídia do projeto anterior não pode aparecer (nem ser gravada) neste.
+        if (project != path) { items.clear(); project = path }
         val found = withContext(Dispatchers.IO) {
-            val saved = prefs.getString(path.lowercase(), "").orEmpty().split('\n').filter { it.isNotBlank() }.map { File(it) to File(it).name }
+            val saved = runCatching { list(path).readText() }.getOrDefault("").split('\n').filter { it.isNotBlank() }.map { File(it) to File(it).name }
             val used = runCatching { store.projectMediaRefs(path) }.getOrNull().orEmpty().toList().chunked(4)
                 .filter { it.size == 4 && it[3].toIntOrNull() in 1..3 }.map { File(it[1].removePrefix("file://")) to it[2].ifBlank { File(it[1]).name } }
             (saved + used).filter { it.first.isFile }.distinctBy { it.first.absolutePath.lowercase() }.map { Item(it.first, it.second) }
         }
-        if (project != path) { items.clear(); project = path }
+        if (project != path) return
         found.forEach { item -> if (items.none { it.file == item.file }) items += item }
     }
 
     fun add(uris: List<Uri>) {
         uris.mapNotNull { uri -> uri.path?.let(::File)?.takeIf { it.isFile } }.forEach { file -> if (items.none { it.file == file }) items.add(0, Item(file, file.name)) }
-        project?.let { prefs.edit().putString(it.lowercase(), items.joinToString("\n") { i -> i.file.absolutePath }).apply() }
+        val path = project ?: return
+        val text = items.joinToString("\n") { it.file.absolutePath }
+        if (File(path).isFile) runCatching { list(path).writeText(text) }
     }
 
-    fun pick(audio: Boolean) = PcFileDialogs.open(PcFileDialogs.filterForMimes(if (audio) arrayOf("audio/*") else arrayOf("video/*", "image/*", "audio/*")), multiple = true) { add(it) }
+    fun pick(audio: Boolean) = PcFileDialogs.open(PcFileDialogs.filterForMimes(if (audio) arrayOf("audio/*") else arrayOf("video/*", "image/*", "audio/*", "model/*")), multiple = true) { add(it) }
 
     /** Põe nas faixas: no [frame] pedido ou no cabeçote. */
-    fun place(store: EditorStore, uris: List<Uri>, frame: Int? = null, row: Long = 0L) {
+    fun place(store: EditorStore, uris: List<Uri>, frame: Int? = null, slot: CutSlot? = null) {
         if (uris.isEmpty()) return
         if (store.playing) store.pause()
         if (frame != null) store.seek(frame)
         add(uris)
         val before = store.layers.mapTo(HashSet()) { it.id }
-        if (row != 0L) store.arrangeTracks()
+        val flat = uris.count { it.path.orEmpty().substringAfterLast('.', "").lowercase() !in setOf("glb", "gltf", "obj", "fbx") }
+        if (!PcPanelLayout.animate) store.arrangeTracks()
+        val undo = store.mergeUndo()
         store.importMediaBatch(uris)
         // Cortar: a mídia fica na faixa em que foi solta ou desce para a mais baixa que couber.
         if (!PcPanelLayout.animate) PcApp.scope.launch {
             repeat(600) {
                 kotlinx.coroutines.delay(50)
                 val made = store.layers.filter { it.id !in before }
-                if (made.size < uris.size || store.busyMessage != null) return@repeat
-                val on = store.layers.firstOrNull { it.id == row }
+                if (made.size < maxOf(1, flat) || store.busyMessage != null) return@repeat
+                store.arrangeTracks()
                 val audio = com.aurea.aurea.ui.theme.LayerType.Audio.kind
-                made.forEach {
-                    if (on == null || made.size > 1 || (on.kind == audio) != (it.kind == audio) || store.dropClips(listOf(it.id), 0, row) == 0L) studioSettle(store, it.id)
+                // Vários arquivos soltos juntos entram um depois do outro, como no Premiere.
+                val next = HashMap<Boolean, Int>()
+                store.beginGesture("importar")
+                made.sortedByDescending { it.zIndex }.forEach { clip ->
+                    val sound = clip.kind == audio
+                    val at = next[sound] ?: frame ?: clip.startFrame
+                    next[sound] = at + clip.durationFrames
+                    val number = slot?.takeIf { it.audio || !sound }?.number
+                    val to = if (number == null || !sound) number else PcCut.tracks(store).freeAudio(number, at, at + clip.durationFrames)
+                    if (to == null || PcCut.put(store, clip.id, to, at - clip.startFrame) == 0L) {
+                        if (at != clip.startFrame) store.dropClips(listOf(clip.id), at - clip.startFrame)
+                        store.rereadLayers()
+                        studioSettle(store, clip.id)
+                        store.rereadLayers()
+                    }
                 }
+                store.endGesture()
+                // Importar e pôr na faixa: um desfazer só.
+                store.mergeUndo(undo)
                 return@launch
             }
         }
     }
 
-    fun drop(store: EditorStore, at: Offset) {
+    /** Solta no quadro e na faixa embaixo do ponteiro (px da janela). */
+    fun dropAt(store: EditorStore, uris: List<Uri>, at: Offset) =
+        if (PcPanelLayout.animate) place(store, uris) else place(store, uris, TimelinePlatform.frameAt?.invoke(at.x - lanes.left), PcCut.slotAt?.invoke(at.y - lanes.top))
+
+    /** O ponteiro (px da janela da biblioteca) nas faixas e na prévia, que podem estar em outra janela. */
+    val overLanes: Offset get() = PcDock.translate(PcDock.Panel.Library, PcDock.Panel.Timeline, pointer)
+
+    fun drop(store: EditorStore) {
         val item = dragged ?: return
         dragged = null
+        val at = overLanes
         when {
-            lanes.contains(at) -> place(store, listOf(item.uri), if (PcPanelLayout.animate) null else TimelinePlatform.frameAt?.invoke(at.x - lanes.left),
-                if (PcPanelLayout.animate) 0L else TimelinePlatform.rowAt?.invoke(at.y - lanes.top) ?: 0L)
-            stage.contains(at) -> place(store, listOf(item.uri))
+            lanes.contains(at) -> dropAt(store, listOf(item.uri), at)
+            stage.contains(PcDock.translate(PcDock.Panel.Library, PcDock.Panel.Preview, pointer)) -> place(store, listOf(item.uri))
         }
     }
 }
@@ -270,7 +301,7 @@ private fun BinTile(store: EditorStore, item: PcBin.Item) {
             PcBin.pointer = root(moved.position)
             PcBin.dragged = item
             val dropped = drag(down.id) { PcBin.pointer = root(it.position); if (it.positionChange() != Offset.Zero) it.consume() }
-            if (dropped) PcBin.drop(store, PcBin.pointer) else PcBin.dragged = null
+            if (dropped) PcBin.drop(store) else PcBin.dragged = null
         }
     }) {
         Box(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(8.dp)).background(AureaColors.EditorPanelHigh)) {
@@ -284,14 +315,16 @@ private fun BinTile(store: EditorStore, item: PcBin.Item) {
 
 @Composable
 private fun BinPicture(item: PcBin.Item, modifier: Modifier) {
-    if (item.kind == PickedMedia.Kind.Audio) Box(modifier, contentAlignment = Alignment.Center) { EditToolIcon(EditIcon.Waveform, AureaColors.Accent, 26.dp) }
+    if (item.model) Box(modifier, contentAlignment = Alignment.Center) { EditToolIcon(EditIcon.Cube, AureaColors.Accent, 26.dp) }
+    else if (item.kind == PickedMedia.Kind.Audio) Box(modifier, contentAlignment = Alignment.Center) { EditToolIcon(EditIcon.Waveform, AureaColors.Accent, 26.dp) }
     else MediaThumb(item.uri, item.kind == PickedMedia.Kind.Video, modifier)
 }
 
 /** A miniatura que segue o mouse enquanto a mídia é arrastada. */
 @Composable
-internal fun PcBinGhost() {
+internal fun PcBinGhost(window: PcDock.Panel? = null) {
     val item = PcBin.dragged ?: return
-    Box(Modifier.offset { IntOffset(PcBin.pointer.x.roundToInt() + 10, PcBin.pointer.y.roundToInt() + 10) }.size(96.dp, 56.dp)
+    val at = PcDock.translate(PcDock.Panel.Library, window, PcBin.pointer)
+    Box(Modifier.offset { IntOffset(at.x.roundToInt() + 10, at.y.roundToInt() + 10) }.size(96.dp, 56.dp)
         .clip(RoundedCornerShape(8.dp)).background(AureaColors.EditorPanelHigh).border(1.5.dp, AureaColors.Accent, RoundedCornerShape(8.dp))) { BinPicture(item, Modifier.fillMaxSize()) }
 }

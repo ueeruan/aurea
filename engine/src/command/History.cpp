@@ -168,6 +168,15 @@ bool History::undo(Timeline& timeline) {
     return true;
 }
 
+bool History::merge_since(usize mark) noexcept {
+    if (groupDepth_ > 0 || cursor_ != entries_.size() || mark + 1 >= cursor_) return false;
+    for (usize i = mark; i < cursor_; ++i)
+        if (entries_[i].comp != entries_[mark].comp || !entries_[i].parked.empty()) return false;
+    erase_range(mark + 1, cursor_);
+    cursor_ = mark + 1;
+    return true;
+}
+
 bool History::redo(Timeline& timeline) {
     if (cursor_ >= entries_.size()) return false;
     Entry& e = entries_[cursor_];

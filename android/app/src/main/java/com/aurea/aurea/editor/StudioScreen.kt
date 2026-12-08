@@ -460,8 +460,8 @@ private fun StudioQuickBar(store: EditorStore, layer: LayerRow, modifier: Modifi
                 .border(1.dp, AureaColors.EditorBarLine, RoundedCornerShape(12.dp)).padding(horizontal = 4.dp).testTag("studio.quick"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BarIcon(EditIcon.MoveUp, stringResource(R.string.studio_up), "studio.quick.up", free, width = 40.dp) { studioShift(store, layer.id, up = true) }
-            BarIcon(EditIcon.MoveDown, stringResource(R.string.studio_down), "studio.quick.down", free, width = 40.dp) { studioShift(store, layer.id, up = false) }
+            BarIcon(EditIcon.MoveUp, stringResource(R.string.studio_up), "studio.quick.up", free, width = 40.dp) { PlatformStudio.shift?.invoke(store, true) ?: studioShift(store, layer.id, up = true) }
+            BarIcon(EditIcon.MoveDown, stringResource(R.string.studio_down), "studio.quick.down", free, width = 40.dp) { PlatformStudio.shift?.invoke(store, false) ?: studioShift(store, layer.id, up = false) }
             QuickDivider()
             if (inside) {
                 BarIcon(EditIcon.CutHead, stringResource(R.string.studio_cut_start), "studio.quick.cutStart", free, width = 40.dp) { cut(true) }

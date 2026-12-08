@@ -67,6 +67,10 @@ public:
     /// ImageReader). O cache é dimensionado abaixo disso.
     [[nodiscard]] virtual u32 max_live_frames() const noexcept { return 8; }
 
+    /// PC: quadros que a fonte pode guardar só enquanto toca para trás ou muito
+    /// rápido (time remap). 0 = o decoder tem buffers contados (celular).
+    [[nodiscard]] virtual u32 deep_cache_frames() const noexcept { return 0; }
+
     /// Distância típica entre keyframes. Abaixo dela, andar para a frente é
     /// mais barato que fazer seek.
     [[nodiscard]] virtual i64 keyframe_interval_us() const noexcept { return 2'000'000; }
@@ -95,6 +99,9 @@ struct DecodeRequest {
     DecodeMode mode = DecodeMode::Still;
     i32 direction = 0;     ///< +1 para a frente, -1 para trás, 0 parado
     f32 speed = 1.0f;
+    /// Reprodução ao vivo da prévia: um quadro vizinho na hora vale mais que o
+    /// exato atrasado. Export e capturas deixam desligado.
+    bool realtime = false;
     bool retainPreroll = false; ///< Temporal effects reuse bounded nearby frames decoded during a seek.
 };
 
@@ -186,6 +193,14 @@ private:
     void note_failure() noexcept;
     void publish_info() noexcept;
 
+    /// Reverso ao vivo: o próximo trecho a decodificar, abaixo do que já há no
+    /// cache. `stepUs` maior que um quadro = pula quadros: o trecho precisa durar
+    /// mais na tela do que leva para decodificar, senão a imagem congela.
+    struct BackPlan { bool work = false; i64 need = 0, limit = 0, stepUs = 0; };
+    [[nodiscard]] BackPlan plan_back(const DecodeRequest& r) const noexcept;
+    void size_cache_for(const DecodeRequest& r) noexcept;
+    [[nodiscard]] i64 walk_limit_us(bool realtime) const noexcept;
+
     std::unique_ptr<VideoDecoderBackend> backend_;
     MediaPriority priority_;
     DecodedFrameCache cache_;
@@ -226,6 +241,14 @@ private:
     /// Alvo do último preenchimento para trás tentado: um por alvo, senão um
     /// começo de mídia sem frame em 0 viraria laço de seek.
     i64 backfillAttemptUs_ = -1;
+    DecodedFrameCache::Config cacheBase_{};
+    bool deepCache_ = false;       ///< cache grande ligado (size_cache_for)
+    i64 backCostUs_ = 0;           ///< quanto leva decodificar um trecho para trás
+    i64 backStepUs_ = 0;           ///< passo do último trecho para trás
+    i64 walkUs_ = 2'000'000;      ///< até onde andar é melhor que buscar (walk_limit_us)
+    i64 gopSeenUs_ = 0;            ///< maior distância keyframe → alvo vista num seek
+    i64 lastDeliveredUs_ = -1;
+    u64 lastDeliverNs_ = 0;
 
     // One presentation buffer, within the five buffers reserved outside the
     // decode cache (three GPU frames, presentation fallback, decoder output).

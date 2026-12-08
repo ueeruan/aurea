@@ -59,7 +59,10 @@ object TabletFrame {
 }
 
 fun main(args: Array<String>) {
+    // Link do AureaMCP com o Aurea já aberto: quem atende é a janela que está aberta.
+    if (PcMcp.handOver(args)) return
     // Antes de qualquer janela: a thread da UI e as DLLs do FFmpeg que a aurea.dll usa.
+    runCatching { PcCrash.pickWindowApi() }
     preloadNativeLibraries()
     PcKeyStore.install()
     PcKeys.install()
@@ -74,8 +77,11 @@ fun main(args: Array<String>) {
     // A Edição do celular no arranjo de computador (replace/PcStudio.kt): a tela principal do PC.
     com.aurea.aurea.editor.PcStudio.install()
     com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia = true
+    com.aurea.aurea.ui.platform.PlatformFeatures.modelCompanions = PcMedia::modelCompanions
     com.aurea.aurea.ui.platform.PlatformFeatures.storePurchases = false
     com.aurea.aurea.home.PcHome.install()
+    PcMcp.install()
+    PcScrub.install()
     // Timeline do Aurea com o tempo ancorado no início, como no After Effects.
     com.aurea.aurea.editor.timeline.TimelinePlatform.anchorAtStart = true
     // O editor de curva abre na janelinha de Curvas (o painel antigo não aparece no PC).
@@ -89,6 +95,11 @@ fun main(args: Array<String>) {
         val f = File(arg.removePrefix("probe:"))
         println("SELFTEST probe exists=${f.isFile} meta=" + PcMedia.probe(f))
         kotlin.system.exitProcess(0)
+    }
+    // AUREA_SELFTEST=crash: quebra de propósito, para conferir o relatório de falha nativa.
+    if (System.getenv("AUREA_SELFTEST") == "crash") {
+        val u = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null) as sun.misc.Unsafe
+        u.putAddress(8L, 1L)
     }
     if (System.getenv("AUREA_SELFTEST") == "vault") {
         val v = com.aurea.aurea.captions.KeyVault(PcApp.context)
@@ -129,7 +140,7 @@ fun main(args: Array<String>) {
             }
         }
 
-        Window(
+        CompositionLocalProvider(androidx.compose.ui.window.LocalWindowExceptionHandlerFactory provides PcCrash.handler(activity)) { Window(
             onCloseRequest = {
                 activity.onStop()
                 activity.destroy()
@@ -143,20 +154,13 @@ fun main(args: Array<String>) {
             onKeyEvent = { e -> PcShortcuts.handle(e, activity.store) },
             onPreviewKeyEvent = { e ->
                 when {
-                    // Cena 3D: Esc cancela mover/girar/escalar ou fecha o menu antes de ser "voltar"; Tab é do Blender.
-                    com.aurea.aurea.editor.PcScene3DKeys.preview(e, activity.store) -> true
-                    e.type == KeyEventType.KeyDown && e.key == Key.Escape -> when {
-                        PcShortcuts.helpOpen -> { PcShortcuts.helpOpen = false; true }
-                        // O Esc das Configurações é o BackHandler delas: um menu por cima fecha antes.
-                        com.aurea.aurea.home.PcSettings.open -> false
-                        com.aurea.aurea.editor.PcStudio.closeResult(activity.store) -> true
-                        else -> com.aurea.aurea.editor.PcStudio.escapeNow(activity.store) && PcBack.dispatch()
-                    }
+                    // Teclado numérico do Aurea aberto: o teclado do PC digita nele, nada vira atalho.
+                    PcTyping.keypad(e) -> true
                     e.type == KeyEventType.KeyDown && e.key == Key.F11 -> {
                         state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
                         true
                     }
-                    else -> false
+                    else -> PcShortcuts.preview(e, activity.store)
                 }
             },
         ) {
@@ -164,7 +168,8 @@ fun main(args: Array<String>) {
                 PcApp.window = window
                 PcApp.refreshRate = window.graphicsConfiguration?.device?.displayMode?.refreshRate?.takeIf { it > 0 }?.toFloat() ?: 60f
                 PcUiThread.mark()
-                PcTestDriver.start(window)
+                PcTestDriver.start(window, activity)
+                PcMcp.watchLinks(window)
                 activity.onStart()
                 // O nome da placa só existe com o motor de pé; serve para a próxima abertura.
                 repeat(60) {
@@ -178,7 +183,7 @@ fun main(args: Array<String>) {
             DisposableEffect(window) {
                 val focus = object : java.awt.event.WindowAdapter() {
                     override fun windowIconified(e: java.awt.event.WindowEvent?) = activity.onLeaving()
-                    override fun windowDeactivated(e: java.awt.event.WindowEvent?) = activity.onLeaving()
+                    override fun windowDeactivated(e: java.awt.event.WindowEvent?) { if (!com.aurea.aurea.editor.PcDock.owns(e?.oppositeWindow)) activity.onLeaving() }
                 }
                 window.addWindowListener(focus)
                 // Botão "voltar" do mouse (4) = voltar do Android.
@@ -189,7 +194,7 @@ fun main(args: Array<String>) {
                 onDispose { window.removeWindowListener(focus); java.awt.Toolkit.getDefaultToolkit().removeAWTEventListener(mouse) }
             }
 
-            TabletScreen({ com.aurea.aurea.editor.PcStudio.active(activity.store) }) {
+            PcTyping.Watch { TabletScreen({ com.aurea.aurea.editor.PcStudio.active(activity.store) }) {
                 key(PcApp.generation) {
                     CompositionLocalProvider(
                         LocalContext provides activity,
@@ -208,8 +213,8 @@ fun main(args: Array<String>) {
                         com.aurea.aurea.home.PcSettingsHost(activity.store)
                     }
                 }
-            }
-        }
+            } }
+        } }
     }
 }
 
@@ -245,7 +250,7 @@ private fun TabletScreen(ownWheel: () -> Boolean, content: @Composable () -> Uni
             }
         }
         CompositionLocalProvider(LocalDensity provides Density(scale, 1f), LocalConfiguration provides config) {
-            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+            Box(with(PcScrub) { Modifier.fillMaxSize().scrubsNumbers() }.pointerInput(Unit) {
                 // Alt + roda do mouse = zoom da timeline (AE e Premiere), antes de quem está embaixo.
                 awaitPointerEventScope {
                     while (true) {

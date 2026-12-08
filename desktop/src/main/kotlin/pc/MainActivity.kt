@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity(), ViewModelStoreOwner, androidx.lifecycl
         // O EditorStore copia as fontes embarcadas para o cache com renameTo, que
         // no Windows não substitui um arquivo existente: as cópias da sessão
         // anterior saem antes (no Android o rename já substitui).
-        for (f in listOf("Roboto-Regular.ttf", "NotoNaskhArabic-Regular.ttf", "NotoSansJP-Regular.otf", "NotoSansKR-Hangul.otf"))
+        for (f in listOf("Roboto-Regular.ttf", "NotoNaskhArabic-Regular.ttf", "NotoSansJP-Regular.otf", "NotoSansKR-Hangul.otf", "Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf"))
             java.io.File(java.io.File(cacheDir, "motor"), f).delete()
         CrashReporter.instalar(this)
         opcional("tema") { com.aurea.aurea.home.HomeViewModel.loadTheme(this) }
@@ -126,12 +126,15 @@ class MainActivity : ComponentActivity(), ViewModelStoreOwner, androidx.lifecycl
         opcional("config") { com.aurea.aurea.config.AppConfigStore.refresh() }
         opcional("hyper") { com.aurea.aurea.hyper.HyperEntitlements.recheck() }
         store.onEnterForeground()
+        // AureaMCP: no PC o app aberto atende o agente sempre, mesmo minimizado.
+        com.aurea.aurea.mcp.McpAgentHub.markForeground(true)
     }
 
     /** Minimizar ou perder o foco não suspende nada no PC; só grava. */
     fun onLeaving() = store.onLeaving()
 
     fun onStop() {
+        com.aurea.aurea.mcp.McpAgentHub.markForeground(false)
         store.onLeaving()
         store.onEnterBackground()
     }
@@ -143,7 +146,7 @@ class MainActivity : ComponentActivity(), ViewModelStoreOwner, androidx.lifecycl
 
     @Composable
     fun Content() {
-        KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, if (CONTA_OBRIGATORIA) conta else null) } } }
+        KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, if (CONTA_OBRIGATORIA && !BuildConfig.PC_TEST) conta else null) } } }
     }
 
     private inline fun opcional(nome: String, bloco: () -> Unit) {

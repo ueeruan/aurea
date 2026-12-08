@@ -183,6 +183,7 @@ public:
 
     const VideoStreamInfo& info() const noexcept override { return info_; }
     u32 max_live_frames() const noexcept override { return 13; }   // cópias próprias, como no Media Foundation
+    u32 deep_cache_frames() const noexcept override { return 128; }
 
     Status seek_to_keyframe(i64 us) noexcept override {
         // O índice do arquivo anda pelo DTS: o quadro-chave achado pode ser

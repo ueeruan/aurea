@@ -69,6 +69,12 @@ public:
     [[nodiscard]] bool undo(Timeline& timeline);
     [[nodiscard]] bool redo(Timeline& timeline);
 
+    /// Ações aplicadas agora: a marca de `merge_since`.
+    [[nodiscard]] usize cursor() const noexcept { return cursor_; }
+    /// Junta tudo o que foi feito desde `mark` num passo só. Só vale na mesma
+    /// composição e sem composições guardadas (`park_in_current`) no meio.
+    bool merge_since(usize mark) noexcept;
+
     [[nodiscard]] bool can_undo() const noexcept { return cursor_ > 0; }
     [[nodiscard]] bool can_redo() const noexcept { return cursor_ < entries_.size(); }
     [[nodiscard]] u32 depth() const noexcept { return static_cast<u32>(entries_.size()); }

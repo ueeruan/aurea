@@ -31,7 +31,7 @@ object PcPerf {
     var active = false
         private set
 
-    private val integrated get() = Regex("intel(?!.*\\barc\\b)|radeon\\(tm\\) graphics|vega \\d+ graphics|radeon graphics|basic render|llvmpipe", RegexOption.IGNORE_CASE).containsMatchIn(gpu)
+    private val integrated get() = Regex("intel(?!.*\\barc\\b)|radeon\\(tm\\) graphics|vega \\d+ graphics|radeon graphics|basic render|llvmpipe|swiftshader", RegexOption.IGNORE_CASE).containsMatchIn(gpu)
 
     /** PC fraco: até 6 GB, até 4 núcleos lógicos, ou vídeo integrado com até 8 núcleos ou 8 GB. */
     val weak: Boolean get() = ramBytes < 6500L shl 20 || cores <= 4 || integrated && (cores <= 8 || ramBytes < 8600L shl 20)

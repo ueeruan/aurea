@@ -464,7 +464,9 @@ fun FxRuler(
         }
     }
     Canvas(
-        modifier.pointerInput(enabled, min, max) {
+        modifier.then(if (enabled) Modifier.mouseScrub({ state.live ?: current }, { stepRef / FxParamMath.TICK_SPACING }, min, max,
+            { FxRulerFling.interrupt(); if (!state.open) { state.open = true; begin() } }, { state.live = it; send(it) }, { finishEditing() }) else Modifier)
+            .pointerInput(enabled, min, max) {
             if (!enabled) return@pointerInput
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)

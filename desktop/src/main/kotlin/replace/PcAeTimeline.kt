@@ -268,7 +268,7 @@ private object AeDims {
     const val ROW = 28f            // camada comum (cartão de 23)
     /** Vídeo: miniaturas e a onda embaixo; com muitas camadas, a altura das outras. */
     val ROW_VIDEO_STEPS = floatArrayOf(ROW, 42f, 54f, 78f)
-    const val ROW_AUDIO = 40f      // áudio: a onda ocupa o cartão
+    const val ROW_AUDIO = 54f      // áudio: a onda ocupa o cartão
     const val GROUP = 22f          // "Transformar"
     const val PROP = 24f           // uma propriedade (a trilha do Aurea tem 24)
     const val CARD_PAD = 2.5f      // vão acima e abaixo do cartão
@@ -589,8 +589,18 @@ internal fun PcAeTimeline(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         }
     }
 
+    Column(modifier.background(AureaColors.EditorCanvas)) {
+    // A barrinha do tempo em cima da régua, como no After Effects.
+    Row(Modifier.fillMaxWidth().height(15.dp)) {
+        androidx.compose.foundation.layout.Spacer(Modifier.width((outlineW + 5f).dp))
+        PcTimeBar({ view.origin.toFloat() }, { (view.width - leftPad).coerceAtLeast(1f) / view.ppf(d, TimeAxis.safeFps(store.project.fps)) }, { store.project.durationFrames.toFloat() },
+            Modifier.weight(1f).fillMaxHeight(), onSize = { }, onFit = { TimelineZoomRequests.fit() }) { first, span ->
+            view.pps = clampPps((view.width - leftPad) / span * TimeAxis.safeFps(store.project.fps) / d)
+            view.origin = max(0.0, first.toDouble())
+        }
+    }
     androidx.compose.foundation.layout.Box(
-        modifier.background(AureaColors.EditorCanvas).pointerInput(Unit) {
+        Modifier.fillMaxWidth().weight(1f).background(AureaColors.EditorCanvas).pointerInput(Unit) {
             // Roda: rola as linhas (as duas colunas juntas); Shift (ou roda lateral): o tempo;
             // Ctrl: zoom (Alt + roda já é zoom na janela). Botão direito: o menu do AE.
             awaitPointerEventScope {
@@ -670,6 +680,7 @@ internal fun PcAeTimeline(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         menu?.let { m ->
             AeContextMenu(store, ui, m, expanded, ::toggleTransform) { menu = null }
         }
+    }
     }
 }
 

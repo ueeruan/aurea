@@ -116,14 +116,13 @@ import kotlin.math.roundToInt
 
 private val RulerH = 46.dp
 private val RulerSingleH = 36.dp
-/** No computador a altura vem da plataforma: com poucas faixas cabem os quadros e o som do vídeo. */
-private fun rowHeight(store: EditorStore) = (PlatformStudio.rowHeight?.invoke(store) ?: 36f).dp
+private val RowH = 36.dp
 private val RowGap = 4.dp
 private val EyeW = 38.dp
 private val HandleW = 40.dp
 
 /** Cor e ícone da camada na Edição. */
-private fun studioLook(clip: LayerRow): Pair<Color, EditIcon> = when {
+internal fun studioLook(clip: LayerRow): Pair<Color, EditIcon> = when {
     clip.adjustment || clip.kind == LayerType.Adjustment.kind -> Color(0xFFA463F2) to EditIcon.Effects
     clip.kind == LayerType.Audio.kind -> Color(0xFF12B48B) to EditIcon.Music
     clip.kind == LayerType.Text.kind -> Color(0xFF7C6BFF) to EditIcon.Text
@@ -176,7 +175,7 @@ internal fun studioRows(layers: List<LayerRow>): List<StudioRow> = studioPack(la
         .sortedWith(compareBy({ it.audio }, { it.front.zIndex }))
 
 /** A partir deste número a faixa já foi arrumada no projeto (`Engine::kArrangedTrack`). */
-private const val ARRANGED_TRACK = 1 shl 20
+internal const val ARRANGED_TRACK = 1 shl 20
 
 /**
  * Computador: quem não se cruza no tempo aparece na mesma faixa, como num editor de vídeo. É a
@@ -263,7 +262,7 @@ internal fun studioShift(store: EditorStore, layer: Long, up: Boolean): Boolean 
 }
 
 /** Leva a faixa inteira para logo acima de [before] (nulo = fundo), num passo de desfazer. */
-private fun studioMoveRow(store: EditorStore, row: StudioRow, before: StudioRow?) {
+internal fun studioMoveRow(store: EditorStore, row: StudioRow, before: StudioRow?) {
     if (before === row) return
     store.beginGesture("mover faixa")
     val lead = row.clips.first()
@@ -380,7 +379,7 @@ private fun StudioLanes(
     val texts = rememberTextMeasurer(64)
     val musicLabel = if (onMusic != null) stringResource(R.string.studio_add_music) else null
     val addMusic by rememberUpdatedState(onMusic)
-    val rowH = with(density) { rowHeight(store).toPx() }
+    val rowH = with(density) { RowH.toPx() }
     val pitch = rowH + with(density) { RowGap.toPx() }
     val eyeW = with(density) { EyeW.toPx() }
     val handleW = with(density) { HandleW.toPx() }
@@ -948,7 +947,7 @@ private fun StudioLanes(
                 val shown = row.visible
                 val eye = stringResource(R.string.studio_visible, row.front.name)
                 Box(
-                    Modifier.offset { IntOffset(0, (i * pitch - view.scrollY).roundToInt()) }.size(EyeW, rowHeight(store))
+                    Modifier.offset { IntOffset(0, (i * pitch - view.scrollY).roundToInt()) }.size(EyeW, RowH)
                         .clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)).background(AureaColors.EditorRowPill)
                         .testTag("studio.row.$i.eye").semantics { contentDescription = eye; role = Role.Switch; selected = shown }
                         .tocavel(shrink = .9f) {
@@ -958,10 +957,7 @@ private fun StudioLanes(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val head = PlatformStudio.trackHead
-                    val tint = if (shown) AureaColors.Muted else AureaColors.Disabled
-                    if (head == null) EditToolIcon(if (shown) EditIcon.Eye else EditIcon.EyeOff, tint, 18.dp)
-                    else head(store, row, if (row.audio) "A${i - rows.count { !it.audio } + 1}" else "V${rows.count { !it.audio } - i}", rowHeight(store), tint)
+                    EditToolIcon(if (shown) EditIcon.Eye else EditIcon.EyeOff, if (shown) AureaColors.Muted else AureaColors.Disabled, 18.dp)
                 }
                 row.clips.forEach { clip -> key(clip.id) { StudioClipTarget(store, clip, view, i, center, width, pitch) } }
             }
@@ -984,7 +980,7 @@ private fun StudioClipTarget(store: EditorStore, clip: LayerRow, view: StudioVie
     val picked = clip.id in store.selection
     Box(
         Modifier.offset { IntOffset(left, (row * pitch - view.scrollY).roundToInt()) }
-            .width(with(density) { w.toDp() }).height(rowHeight(store)).testTag("studio.clip.$row")
+            .width(with(density) { w.toDp() }).height(RowH).testTag("studio.clip.$row")
             .semantics {
                 contentDescription = clip.name
                 selected = picked
@@ -994,7 +990,7 @@ private fun StudioClipTarget(store: EditorStore, clip: LayerRow, view: StudioVie
     )
 }
 
-private fun DrawScope.drawIcon(icon: EditIcon, x: Float, y: Float, side: Float, color: Color) {
+internal fun DrawScope.drawIcon(icon: EditIcon, x: Float, y: Float, side: Float, color: Color) {
     translate(x, y) {
         scale(side / 24f, side / 24f, Offset.Zero) {
             icon.paths.forEach { if (icon.filled) drawPath(it, color) else drawPath(it, color, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
@@ -1105,11 +1101,11 @@ private fun DrawScope.drawStudio(
 }
 
 /** Qualquer botão do mouse: o [awaitFirstDown] do computador só vê o principal. */
-private suspend fun AwaitPointerEventScope.anyDown(): androidx.compose.ui.input.pointer.PointerInputChange {
+internal suspend fun AwaitPointerEventScope.anyDown(): androidx.compose.ui.input.pointer.PointerInputChange {
     while (true) awaitPointerEvent().let { if (it.type == PointerEventType.Press) return it.changes.first() }
 }
 
-private fun studioClock(frame: Int, fps: Float): String {
+internal fun studioClock(frame: Int, fps: Float): String {
     val rate = fps.roundToInt().coerceAtLeast(1)
     return "%02d:%02d:%02d".format(java.util.Locale.ROOT, frame / rate / 60, frame / rate % 60, frame % rate)
 }

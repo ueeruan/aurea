@@ -115,6 +115,10 @@ inline constexpr u32 kLayerRowQualityMask  = 0x3u << kLayerRowQualityShift;
 inline constexpr u32 kLayerRowFlagBicubic  = 1u << 20;
 inline constexpr u32 kLayerRowFlagForce2D = 1u << 21;
 inline constexpr u32 kLayerRowFlagCutAdjustment = 1u << 22;
+/// Camada com som próprio na timeline (o vídeo que já teve o som separado e está mudo não conta).
+inline constexpr u32 kLayerRowFlagSound = 1u << 23;
+inline constexpr u32 kLayerRowFlagMuted = 1u << 24;
+inline constexpr u32 kLayerRowFlagSoundSolo = 1u << 25;
 /// Etiqueta de cor (0 = nenhuma) nos bits 8..11.
 inline constexpr u32 kLayerRowLabelShift   = 8;
 inline constexpr u32 kLayerRowLabelMask    = 0xFu << kLayerRowLabelShift;

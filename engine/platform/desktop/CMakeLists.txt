@@ -56,6 +56,10 @@ target_link_libraries(aurea PRIVATE aurea_core aurea_vulkan aurea_windows_media)
 target_compile_definitions(aurea PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
 # /bigobj: a ponte tem ~700 funções exportadas num arquivo só.
 target_compile_options(aurea PRIVATE /utf-8 /EHsc /bigobj /permissive- /Zc:__cplusplus)
+# Windows N não tem o Media Foundation: as DLLs dele entram só quando usadas.
+# /DEBUG + /MAP: o PDB fica aqui e traduz os endereços dos relatórios de crash.
+target_link_options(aurea PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DEBUG /OPT:REF /OPT:ICF /MAP)
+target_link_libraries(aurea PRIVATE delayimp)
 set_target_properties(aurea PROPERTIES OUTPUT_NAME "aurea" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 # As DLLs do FFmpeg (export) vão ao lado da aurea.dll: a pasta é a que a JVM
 # recebe em java.library.path.
@@ -105,3 +109,12 @@ target_link_libraries(aurea_pc_mocap_bench PRIVATE aurea_core aurea_windows_medi
 target_compile_definitions(aurea_pc_mocap_bench PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 target_compile_options(aurea_pc_mocap_bench PRIVATE /utf-8 /EHsc)
 set_target_properties(aurea_pc_mocap_bench PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+# Testes de mídia (cache, decoder, time remap) sobre o mesmo aurea_core do PC:
+#   tools\build_aurea_pc_jni.cmd aurea_pc_media_tests
+add_executable(aurea_pc_media_tests EXCLUDE_FROM_ALL
+    ${PROJECT_SOURCE_DIR}/tests/main.cpp ${PROJECT_SOURCE_DIR}/tests/test_media.cpp ${PROJECT_SOURCE_DIR}/tests/test_audio.cpp ${PROJECT_SOURCE_DIR}/tests/test_motion_extras.cpp)
+target_include_directories(aurea_pc_media_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(aurea_pc_media_tests PRIVATE aurea_vulkan dbghelp)
+target_compile_options(aurea_pc_media_tests PRIVATE /utf-8 /EHsc)
+set_target_properties(aurea_pc_media_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

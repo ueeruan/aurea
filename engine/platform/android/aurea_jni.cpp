@@ -81,11 +81,13 @@ extern "C" {
 #include <string>
 #include <filesystem>
 #include <cstdlib>
+#include <csignal>
 #include "aurea/platform/AndroidVideoCompatibility.hpp"
 
 using namespace aurea;
 
 namespace {
+jstring utf_string(JNIEnv* env, const char* text);
 
 // -----------------------------------------------------------------------------
 // JVM
@@ -133,7 +135,7 @@ int open_content_fd(const char* uri, void*) {
         attached = true;
     }
     int fd = -1;
-    jstring juri = env->NewStringUTF(uri);
+    jstring juri = utf_string(env, uri);
     if (juri) {
         fd = env->CallStaticIntMethod(g_engineClass, g_openContentFd, juri);
         if (env->ExceptionCheck()) {
@@ -197,7 +199,7 @@ bool load_image(const char* source, ImagePixels& out, void*) {
         attached = true;
     }
     bool ok = false;
-    if (jstring js = env->NewStringUTF(source)) {
+    if (jstring js = utf_string(env, source)) {
         auto arr = static_cast<jbyteArray>(env->CallStaticObjectMethod(g_engineClass, g_decodeImage, js));
         if (env->ExceptionCheck()) {
             // Tipicamente OutOfMemoryError do ByteArray da imagem grande.
@@ -296,12 +298,45 @@ template <typename Row>
     return static_cast<u32>(std::min<jlong>(fit, requested));
 }
 
+#if defined(__ANDROID__)
+const char* utf_chars(JNIEnv* env, jstring s) { return env->GetStringUTFChars(s, nullptr); }
+void utf_release(JNIEnv* env, jstring s, const char* chars) { env->ReleaseStringUTFChars(s, chars); }
+jstring utf_string(JNIEnv* env, const char* text) { return env->NewStringUTF(text); }
+#else
+// A JVM do PC fala "UTF-8 modificado": um emoji vira dois pedaços de 3 bytes que
+// o Windows e o FFmpeg não leem (o vídeo com emoji no nome não abria). Aqui o
+// texto passa por UTF-16, que é igual dos dois lados.
+const char* utf_chars(JNIEnv* env, jstring s) {
+    const jsize n = env->GetStringLength(s);
+    const jchar* text = env->GetStringChars(s, nullptr);
+    if (!text) return nullptr;
+    const auto* wide = reinterpret_cast<const wchar_t*>(text);
+    const int bytes = n ? WideCharToMultiByte(CP_UTF8, 0, wide, n, nullptr, 0, nullptr, nullptr) : 0;
+    char* out = static_cast<char*>(std::malloc(static_cast<size_t>(bytes) + 1));
+    if (out) {
+        if (bytes) WideCharToMultiByte(CP_UTF8, 0, wide, n, out, bytes, nullptr, nullptr);
+        out[bytes] = 0;
+    }
+    env->ReleaseStringChars(s, text);
+    return out;
+}
+void utf_release(JNIEnv*, jstring, const char* chars) { std::free(const_cast<char*>(chars)); }
+jstring utf_string(JNIEnv* env, const char* text) {
+    if (!text) return nullptr;
+    const int bytes = static_cast<int>(std::strlen(text));
+    const int n = bytes ? MultiByteToWideChar(CP_UTF8, 0, text, bytes, nullptr, 0) : 0;
+    std::wstring wide(static_cast<size_t>(n), L'\0');
+    if (n) MultiByteToWideChar(CP_UTF8, 0, text, bytes, wide.data(), n);
+    return env->NewString(reinterpret_cast<const jchar*>(wide.data()), n);
+}
+#endif
+
 [[nodiscard]] std::string to_string(JNIEnv* env, jstring s) {
     if (!s) return {};
-    const char* chars = env->GetStringUTFChars(s, nullptr);
+    const char* chars = utf_chars(env, s);
     if (!chars) return {};
     std::string result(chars);
-    env->ReleaseStringUTFChars(s, chars);
+    utf_release(env, s, chars);
     return result;
 }
 
@@ -493,7 +528,10 @@ AUREA_JNI jint JNI_OnLoad(JavaVM* vm, void*) {
 #else
     set_log_sink(&desktop::log_sink, nullptr);
     // Media Foundation (vídeo/áudio) e o COM da thread que carregou a DLL.
-    if (!windows::initialize_media()) AUREA_LOG_WARN("Media Foundation indisponivel: video e audio importados nao abrem");
+    if (!windows::initialize_media()) AUREA_LOG_WARN("Media Foundation indisponivel: video e audio pelo FFmpeg");
+    // abort() encerra sem passar pela JVM e sem deixar rastro: vira uma exceção
+    // do Windows, e a JVM grava a pilha (hs_err) que o relatório de erro envia.
+    std::signal(SIGABRT, [](int) { RaiseException(0xE0A0BEAD, EXCEPTION_NONCONTINUABLE, 0, nullptr); });
     // Esperas de 1 ms de verdade: sem isto o Windows 11 arredonda os timeouts
     // deste processo para 15,6 ms, e o acordar do quadro seguinte (a espera da
     // thread de render tocando) chega com até um quadro de atraso.
@@ -851,12 +889,12 @@ AUREA_JNI void AUREA_FN(nativeInvalidate)(JNIEnv*, jclass, jlong handle) {
 
 AUREA_JNI jstring AUREA_FN(nativeBuiltinPropertySchema)(JNIEnv* env, jclass) {
     const auto json = aurea::ui::builtin_property_schema_json();
-    return env->NewStringUTF(json.empty() ? "" : json.data());
+    return utf_string(env, json.empty() ? "" : json.data());
 }
 
 AUREA_JNI jstring AUREA_FN(nativeStartupError)(JNIEnv* env, jclass, jlong handle) {
     auto* c = ctx_of(handle);
-    return env->NewStringUTF(c ? c->startupError.c_str() : "JNI nativeCreate: native engine context allocation failed");
+    return utf_string(env, c ? c->startupError.c_str() : "JNI nativeCreate: native engine context allocation failed");
 }
 
 AUREA_JNI void AUREA_FN(nativeResume)(JNIEnv*, jclass, jlong handle) {
@@ -1526,7 +1564,7 @@ AUREA_JNI jobjectArray AUREA_FN(nativeImportTrimmedMedia)(JNIEnv* env, jclass, j
     jobjectArray out = env->NewObjectArray(static_cast<jsize>(fields.size()), stringClass, nullptr);
     if (!out) return nullptr;
     for (jsize i = 0; i < static_cast<jsize>(fields.size()); ++i) {
-        jstring v = env->NewStringUTF(fields[static_cast<usize>(i)].c_str());
+        jstring v = utf_string(env, fields[static_cast<usize>(i)].c_str());
         if (!v) return nullptr;
         env->SetObjectArrayElement(out, i, v);
         env->DeleteLocalRef(v);
@@ -1597,7 +1635,7 @@ AUREA_JNI jstring AUREA_FN(nativeProbeImageSequence)(JNIEnv* env, jclass, jlong 
     NativeContext* c = ctx_of(handle);
     if (!c) return nullptr;
     const std::string json = image_sequence_probe_json(c->engine.probe_image_sequence(jni_string_list(env, absolutePaths)));
-    return env->NewStringUTF(json.c_str());
+    return utf_string(env, json.c_str());
 }
 
 /// Importa a sequência como clipe. `fps` 0 = o sugerido; `alphaMode` 0 auto,
@@ -1669,7 +1707,7 @@ AUREA_JNI jstring AUREA_FN(nativeQueryText)(JNIEnv* env, jclass, jlong handle, j
                               static_cast<jfloat>(t.alignment), t.lineHeight, t.tracking};
         env->SetFloatArrayRegion(out, 0, 13, v);
     }
-    return env->NewStringUTF(t.content.c_str());
+    return utf_string(env, t.content.c_str());
 }
 
 namespace {
@@ -1835,10 +1873,10 @@ AUREA_JNI jlong AUREA_FN(nativeImportHdri)(JNIEnv* env, jclass, jlong handle, js
                                            jlong objectLayer, jboolean showAsBackground) {
     NativeContext* c = ctx_of(handle);
     if (!c || !path) return -static_cast<jlong>(Errc::InvalidState);
-    const char* p = env->GetStringUTFChars(path, nullptr);
+    const char* p = utf_chars(env, path);
     if (!p) return -static_cast<jlong>(Errc::OutOfMemory);
     const Result<u64> r = c->engine.import_hdri(p, static_cast<u64>(objectLayer), showAsBackground == JNI_TRUE);
-    env->ReleaseStringUTFChars(path, p);
+    utf_release(env, path, p);
     if (!r.ok()) return -static_cast<jlong>(r.status().code());
     return static_cast<jlong>(*r);
 }
@@ -1921,11 +1959,11 @@ AUREA_JNI jboolean AUREA_FN(nativeSetMaterialParam)(JNIEnv*, jclass, jlong handl
 /// Desagrupar: nulo = feito; senão o motivo da recusa (frase para a UI).
 AUREA_JNI jstring AUREA_FN(nativeUngroupPrecomp)(JNIEnv* env, jclass, jlong handle, jlong layer) {
     NativeContext* c = ctx_of(handle);
-    if (!c) return env->NewStringUTF("motor indisponivel");
+    if (!c) return utf_string(env, "motor indisponivel");
     std::string why;
     const Result<u32> r = c->engine.ungroup_precomp(static_cast<u64>(layer), &why);
     if (r.ok()) return nullptr;
-    return env->NewStringUTF(why.empty() ? "nao deu para desagrupar" : why.c_str());
+    return utf_string(env, why.empty() ? "nao deu para desagrupar" : why.c_str());
 }
 
 // Bug #6: vários grupos num passo de desfazer. null = todos desfeitos; senão o
@@ -1935,13 +1973,13 @@ AUREA_JNI jstring AUREA_FN(nativeUngroupPrecomp)(JNIEnv* env, jclass, jlong hand
 AUREA_JNI jstring AUREA_FN(nativeUngroupPrecomps)(JNIEnv* env, jclass, jlong handle, jlongArray ids,
                                                   jboolean effectsToAdjustment) {
     NativeContext* c = ctx_of(handle);
-    if (!c) return env->NewStringUTF("motor indisponivel");
+    if (!c) return utf_string(env, "motor indisponivel");
     const auto v = jlongs(env, ids);
     std::string why;
     const Result<u32> r = c->engine.ungroup_precomps(v.data(), static_cast<u32>(v.size()), &why,
                                                      effectsToAdjustment == JNI_TRUE);
     if (r.ok() && why.empty()) return nullptr;
-    return env->NewStringUTF(why.empty() ? "nao deu para desagrupar" : why.c_str());
+    return utf_string(env, why.empty() ? "nao deu para desagrupar" : why.c_str());
 }
 
 AUREA_JNI jlong AUREA_FN(nativePrecompose)(JNIEnv* env, jclass, jlong handle, jlongArray ids) {
@@ -1957,9 +1995,9 @@ AUREA_JNI jlong AUREA_FN(nativeGroupAndMask)(JNIEnv* env, jclass, jlong handle, 
     NativeContext* c = ctx_of(handle);
     if (!c) return -static_cast<jlong>(Errc::InvalidState);
     const auto v = jlongs(env, ids);
-    const char* label = name ? env->GetStringUTFChars(name, nullptr) : nullptr;
+    const char* label = name ? utf_chars(env, name) : nullptr;
     const Result<u64> r = c->engine.group_and_mask(v.data(), static_cast<u32>(v.size()), exclude == JNI_TRUE, label);
-    if (label) env->ReleaseStringUTFChars(name, label);
+    if (label) utf_release(env, name, label);
     return r.ok() ? static_cast<jlong>(*r) : -static_cast<jlong>(r.status().code());
 }
 
@@ -2081,7 +2119,7 @@ AUREA_JNI jint AUREA_FN(nativePrecompDepth)(JNIEnv*, jclass, jlong handle) {
 AUREA_JNI jstring AUREA_FN(nativeCompositionName)(JNIEnv* env, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     const std::string n = c ? c->engine.current_composition_name() : std::string{};
-    return env->NewStringUTF(n.c_str());
+    return utf_string(env, n.c_str());
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeSetTimeRemap)(JNIEnv*, jclass, jlong handle, jlong layer, jboolean on) {
@@ -2488,9 +2526,9 @@ void write_text3d(const aurea::scene3d::Text3DSpec& s, f32* v) {
 }
 
 bool read_text3d(JNIEnv* env, jstring content, jfloatArray p, aurea::scene3d::Text3DSpec& s) {
-    const char* text = env->GetStringUTFChars(content, nullptr);
+    const char* text = utf_chars(env, content);
     s.content = text ? text : "";
-    if (text) env->ReleaseStringUTFChars(content, text);
+    if (text) utf_release(env, content, text);
     if (!p) return false;
     const jint fields = env->GetArrayLength(p);
     if (fields < kText3DBaseFields) return false;
@@ -2542,7 +2580,7 @@ AUREA_JNI jlong AUREA_FN(nativeAddText3d)(JNIEnv* env, jclass, jlong handle, jst
     if (!c || !content) return -static_cast<jlong>(Errc::InvalidState);
     aurea::scene3d::Text3DSpec s;
     if (!read_text3d(env, content, p, s)) return -static_cast<jlong>(Errc::InvalidArgument);
-    if (fontPath) { const char* v = env->GetStringUTFChars(fontPath, nullptr); if (v) { s.fontPath = v; env->ReleaseStringUTFChars(fontPath, v); } }
+    if (fontPath) { const char* v = utf_chars(env, fontPath); if (v) { s.fontPath = v; utf_release(env, fontPath, v); } }
     const Result<u64> res = c->engine.add_text3d(s);
     if (!res.ok()) return -static_cast<jlong>(res.status().code());
     return static_cast<jlong>(*res);
@@ -2555,7 +2593,7 @@ AUREA_JNI jboolean AUREA_FN(nativeSetText3d)(JNIEnv* env, jclass, jlong handle, 
     // Preserve region emission and other recipe fields not exposed in the UI array.
     if (!c->engine.query_text3d(static_cast<u64>(layer), s)) return JNI_FALSE;
     if (!read_text3d(env, content, p, s)) return JNI_FALSE;
-    if (fontPath) { const char* v = env->GetStringUTFChars(fontPath, nullptr); if (v) { s.fontPath = v; env->ReleaseStringUTFChars(fontPath, v); } }
+    if (fontPath) { const char* v = utf_chars(env, fontPath); if (v) { s.fontPath = v; utf_release(env, fontPath, v); } }
     return c->engine.set_text3d(static_cast<u64>(layer), s).ok() ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -2575,7 +2613,7 @@ AUREA_JNI jlong AUREA_FN(nativeAddImage3d)(JNIEnv* env, jclass, jlong handle, js
     if (!c || !path) return -static_cast<jlong>(Errc::InvalidState);
     const auto text = [&](jstring value) {
         std::string out;
-        if (const char* v = value ? env->GetStringUTFChars(value, nullptr) : nullptr) { out = v; env->ReleaseStringUTFChars(value, v); }
+        if (const char* v = value ? utf_chars(env, value) : nullptr) { out = v; utf_release(env, value, v); }
         return out;
     };
     aurea::scene3d::Image3DSpec spec;
@@ -2620,7 +2658,7 @@ AUREA_JNI jboolean AUREA_FN(nativeApplyImage3dPreset)(JNIEnv*, jclass, jlong han
 namespace {
 std::string jni_text(JNIEnv* env, jstring value) {
     std::string out;
-    if (const char* v = value ? env->GetStringUTFChars(value, nullptr) : nullptr) { out = v; env->ReleaseStringUTFChars(value, v); }
+    if (const char* v = value ? utf_chars(env, value) : nullptr) { out = v; utf_release(env, value, v); }
     return out;
 }
 } // namespace
@@ -2746,10 +2784,10 @@ AUREA_JNI jboolean AUREA_FN(nativeApplyText3dPreset)(JNIEnv*, jclass, jlong hand
 AUREA_JNI jboolean AUREA_FN(nativeSetText3dTexture)(JNIEnv* env, jclass, jlong handle, jlong layer, jstring path) {
     NativeContext* c = ctx_of(handle);
     if (!c || !path) return JNI_FALSE;
-    const char* value = env->GetStringUTFChars(path, nullptr);
+    const char* value = utf_chars(env, path);
     if (!value) return JNI_FALSE;
     const std::string file(value);
-    env->ReleaseStringUTFChars(path, value);
+    utf_release(env, path, value);
     return c->engine.set_text3d_texture(static_cast<u64>(layer), file).ok() ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -2757,7 +2795,7 @@ AUREA_JNI jstring AUREA_FN(nativeQueryText3dTexture)(JNIEnv* env, jclass, jlong 
     NativeContext* c = ctx_of(handle);
     aurea::scene3d::Text3DSpec spec;
     if (!c || !c->engine.query_text3d(static_cast<u64>(layer), spec)) return nullptr;
-    return env->NewStringUTF(spec.texturePath.c_str());
+    return utf_string(env, spec.texturePath.c_str());
 }
 
 /// Receita do texto 3D: devolve o texto (nulo = não é texto 3D) e preenche o
@@ -2771,7 +2809,7 @@ AUREA_JNI jstring AUREA_FN(nativeQueryText3d)(JNIEnv* env, jclass, jlong handle,
     write_text3d(s, v);
     const jint fields = env->GetArrayLength(out);
     env->SetFloatArrayRegion(out, 0, fields >= kText3DFields ? kText3DFields : kText3DBaseFields, v);
-    return env->NewStringUTF(s.content.c_str());
+    return utf_string(env, s.content.c_str());
 }
 
 /// Sombras do objeto 3D: projeta / recebe.
@@ -2779,7 +2817,7 @@ AUREA_JNI jstring AUREA_FN(nativeQueryText3dFont)(JNIEnv* env, jclass, jlong han
     NativeContext* c = ctx_of(handle);
     aurea::scene3d::Text3DSpec s;
     if (!c || !c->engine.query_text3d(static_cast<u64>(layer), s)) return nullptr;
-    return env->NewStringUTF(s.fontPath.c_str());
+    return utf_string(env, s.fontPath.c_str());
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeSetModelUnlitColors)(JNIEnv*, jclass, jlong handle, jlong layer, jboolean enabled) {
@@ -2821,10 +2859,10 @@ AUREA_JNI jint AUREA_FN(nativeQueryModelInterior)(JNIEnv*, jclass, jlong handle,
 AUREA_JNI jboolean AUREA_FN(nativeSetMaterialTextureImage)(JNIEnv* env, jclass, jlong handle, jlong layer, jint material, jstring path) {
     NativeContext* c = ctx_of(handle);
     if (!c || !path || material < 0) return JNI_FALSE;
-    const char* p = env->GetStringUTFChars(path, nullptr);
+    const char* p = utf_chars(env, path);
     if (!p) return JNI_FALSE;
     const bool ok = c->engine.set_material_texture_image(static_cast<u64>(layer), static_cast<u32>(material), p).ok();
-    env->ReleaseStringUTFChars(path, p);
+    utf_release(env, path, p);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -2848,7 +2886,7 @@ AUREA_JNI jstring AUREA_FN(nativeQueryMaterialTexture)(JNIEnv* env, jclass, jlon
     const u32 kind = c->engine.query_material_texture(static_cast<u64>(layer), static_cast<u32>(material), &ref, &name);
     const jlong v[2]{static_cast<jlong>(kind), static_cast<jlong>(ref)};
     env->SetLongArrayRegion(out, 0, 2, v);
-    return env->NewStringUTF(name.c_str());
+    return utf_string(env, name.c_str());
 }
 
 AUREA_JNI jlongArray AUREA_FN(nativeMaterialTextureLayers)(JNIEnv* env, jclass, jlong handle, jlong layer) {
@@ -2907,7 +2945,7 @@ AUREA_JNI jlong AUREA_FN(nativeLayerTo3dObject)(JNIEnv* env, jclass, jlong handl
     NativeContext* c = ctx_of(handle);
     if (!c) return -static_cast<jlong>(Errc::InvalidState);
     std::string label;
-    if (name) { const char* v = env->GetStringUTFChars(name, nullptr); if (v) { label = v; env->ReleaseStringUTFChars(name, v); } }
+    if (name) { const char* v = utf_chars(env, name); if (v) { label = v; utf_release(env, name, v); } }
     const Result<u64> r = c->engine.layer_to_3d_object(static_cast<u64>(layer), label.c_str());
     if (!r.ok()) return -static_cast<jlong>(r.status().code());
     return static_cast<jlong>(*r);
@@ -2917,7 +2955,7 @@ AUREA_JNI jlong AUREA_FN(nativeAddShape3d)(JNIEnv* env, jclass, jlong handle, ji
     NativeContext* c = ctx_of(handle);
     if (!c || kind < 0) return -static_cast<jlong>(Errc::InvalidState);
     std::string label;
-    if (name) { const char* v = env->GetStringUTFChars(name, nullptr); if (v) { label = v; env->ReleaseStringUTFChars(name, v); } }
+    if (name) { const char* v = utf_chars(env, name); if (v) { label = v; utf_release(env, name, v); } }
     const Result<u64> r = c->engine.add_shape3d(static_cast<u32>(kind), label.c_str());
     if (!r.ok()) return -static_cast<jlong>(r.status().code());
     return static_cast<jlong>(*r);
@@ -2952,7 +2990,7 @@ AUREA_JNI jboolean AUREA_FN(nativeSetShape3dPartStyle)(JNIEnv* env, jclass, jlon
     const bool hasColor = rgba && env->GetArrayLength(rgba) >= 4;
     if (hasColor) env->GetFloatArrayRegion(rgba, 0, 4, color);
     std::string path;
-    if (image) { const char* v = env->GetStringUTFChars(image, nullptr); if (v) { path = v; env->ReleaseStringUTFChars(image, v); } }
+    if (image) { const char* v = utf_chars(env, image); if (v) { path = v; utf_release(env, image, v); } }
     return c->engine.set_shape3d_part_style(static_cast<u64>(layer), part, hasColor ? color : nullptr, image ? path.c_str() : nullptr).ok()
         ? JNI_TRUE : JNI_FALSE;
 }
@@ -2985,11 +3023,11 @@ AUREA_JNI jint AUREA_FN(nativeSetShapePbr)(JNIEnv* env, jclass, jlong handle, jl
             if (env->ExceptionCheck()) return invalid;
             continue;
         }
-        const char* raw = env->GetStringUTFChars(path, nullptr);
+        const char* raw = utf_chars(env, path);
         if (raw) {
             storage[i] = raw;
             maps[i] = storage[i].c_str();
-            env->ReleaseStringUTFChars(path, raw);
+            utf_release(env, path, raw);
         }
         env->DeleteLocalRef(path);
         if (!raw) return invalid;
@@ -3229,7 +3267,7 @@ AUREA_JNI jobjectArray AUREA_FN(nativeModelAnimationClips)(JNIEnv* env, jclass, 
     jobjectArray out = env->NewObjectArray(static_cast<jsize>(names.size()), stringClass, nullptr);
     if (!out) return nullptr;
     for (jsize i = 0; i < static_cast<jsize>(names.size()); ++i) {
-        jstring s = env->NewStringUTF(names[static_cast<usize>(i)].c_str());
+        jstring s = utf_string(env, names[static_cast<usize>(i)].c_str());
         env->SetObjectArrayElement(out, i, s);
         env->DeleteLocalRef(s);
     }
@@ -3523,6 +3561,20 @@ AUREA_JNI jboolean AUREA_FN(nativeSetLayerSolo)(JNIEnv*, jclass, jlong handle, j
     return c && c->engine.set_layer_solo(static_cast<u64>(layer), on == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 
+AUREA_JNI jlong AUREA_FN(nativeMergeUndo)(JNIEnv*, jclass, jlong handle, jlong mark) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jlong>(c->engine.merge_undo(mark)) : 0;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeSetSoundSolo)(JNIEnv* env, jclass, jlong handle, jlongArray layers) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !layers) return JNI_FALSE;
+    const jsize n = env->GetArrayLength(layers);
+    std::vector<u64> v(static_cast<usize>(n));
+    env->GetLongArrayRegion(layers, 0, n, reinterpret_cast<jlong*>(v.data()));
+    return c->engine.set_sound_solo(v.data(), static_cast<u32>(n)) ? JNI_TRUE : JNI_FALSE;
+}
+
 /// Camadas cujo nome/texto contém a consulta (frente → fundo). Nunca nulo.
 AUREA_JNI jlongArray AUREA_FN(nativeSearchLayers)(JNIEnv* env, jclass, jlong handle, jstring query) {
     NativeContext* c = ctx_of(handle);
@@ -3584,12 +3636,12 @@ AUREA_JNI jboolean AUREA_FN(nativeDeviceReport)(JNIEnv* env, jclass, jlong handl
 /// Ajustes mostrar o aparelho, não um rótulo genérico.
 AUREA_JNI jstring AUREA_FN(nativeDeviceSummary)(JNIEnv* env, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
-    if (!c) return env->NewStringUTF("");
+    if (!c) return utf_string(env, "");
     const DeviceCapabilities& caps = c->engine.caps();
     std::string s = caps.gpu().deviceName;
     if (!caps.gpu().driverVersion.empty()) s += " · " + caps.gpu().driverVersion;
     if (s.empty()) s = "GPU não identificada";
-    return env->NewStringUTF(s.c_str());
+    return utf_string(env, s.c_str());
 }
 
 // --- Proxy de edição ("Otimizar vídeos pesados", 0.2.5) ---------------------
@@ -3670,31 +3722,31 @@ AUREA_JNI jstring AUREA_FN(nativeListFonts)(JNIEnv* env, jclass, jlong handle) {
     if (!c) return nullptr;
     std::string out;
     for (const auto& e : c->engine.list_fonts()) { out += font_line(e); out += '\n'; }
-    return env->NewStringUTF(out.c_str());
+    return utf_string(env, out.c_str());
 }
 
 AUREA_JNI jstring AUREA_FN(nativeImportFont)(JNIEnv* env, jclass, jlong handle, jstring path) {
     NativeContext* c = ctx_of(handle);
     if (!c || !path) return nullptr;
-    const char* p = env->GetStringUTFChars(path, nullptr);
+    const char* p = utf_chars(env, path);
     auto r = c->engine.import_font(p);
-    env->ReleaseStringUTFChars(path, p);
-    return r.ok() ? env->NewStringUTF(font_line(*r).c_str()) : nullptr;
+    utf_release(env, path, p);
+    return r.ok() ? utf_string(env, font_line(*r).c_str()) : nullptr;
 }
 
 AUREA_JNI jint AUREA_FN(nativeImportColorLut)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jstring path) {
     NativeContext* c = ctx_of(handle);
     if (!c || !path) return static_cast<jint>(Errc::InvalidArgument);
-    const char* p = env->GetStringUTFChars(path, nullptr);
+    const char* p = utf_chars(env, path);
     if (!p) return static_cast<jint>(Errc::OutOfMemory);
     const Status result = c->engine.import_color_lut(static_cast<u64>(layer), static_cast<u32>(effect), p);
-    env->ReleaseStringUTFChars(path, p);
+    utf_release(env, path, p);
     return result.raw();
 }
 AUREA_JNI jstring AUREA_FN(nativeColorLutName)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect) {
     NativeContext* c = ctx_of(handle);
     const auto name = c ? c->engine.color_lut_name(layer, effect) : std::string{};
-    return env->NewStringUTF(name.c_str());
+    return utf_string(env, name.c_str());
 }
 
 // --- Efeitos de parte 3D (Animar parte, Esconder partes, Trocar textura) -----
@@ -3707,16 +3759,16 @@ AUREA_JNI jint AUREA_FN(nativeAddPartEffect)(JNIEnv*, jclass, jlong handle, jlon
 AUREA_JNI jboolean AUREA_FN(nativeSetEffectImage)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jstring path) {
     NativeContext* c = ctx_of(handle);
     if (!c || !path) return JNI_FALSE;
-    const char* p = env->GetStringUTFChars(path, nullptr);
+    const char* p = utf_chars(env, path);
     if (!p) return JNI_FALSE;
     const bool ok = c->engine.set_effect_image(static_cast<u64>(layer), static_cast<u32>(effect), p).ok();
-    env->ReleaseStringUTFChars(path, p);
+    utf_release(env, path, p);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 AUREA_JNI jstring AUREA_FN(nativeEffectImageName)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect) {
     NativeContext* c = ctx_of(handle);
     const auto name = c ? c->engine.effect_image_name(static_cast<u64>(layer), static_cast<u32>(effect)) : std::string{};
-    return env->NewStringUTF(name.c_str());
+    return utf_string(env, name.c_str());
 }
 AUREA_JNI jobjectArray AUREA_FN(nativeModelPartNames)(JNIEnv* env, jclass, jlong handle, jlong layer, jboolean includeJoints) {
     NativeContext* c = ctx_of(handle);
@@ -3725,7 +3777,7 @@ AUREA_JNI jobjectArray AUREA_FN(nativeModelPartNames)(JNIEnv* env, jclass, jlong
     jobjectArray out = env->NewObjectArray(static_cast<jsize>(names.size()), stringClass, nullptr);
     if (!out) return nullptr;
     for (jsize i = 0; i < static_cast<jsize>(names.size()); ++i) {
-        jstring s = env->NewStringUTF(names[static_cast<usize>(i)].c_str());
+        jstring s = utf_string(env, names[static_cast<usize>(i)].c_str());
         env->SetObjectArrayElement(out, i, s);
         env->DeleteLocalRef(s);
     }
@@ -3736,11 +3788,11 @@ AUREA_JNI jboolean AUREA_FN(nativeSetTextFont)(JNIEnv* env, jclass, jlong handle
                                               jboolean italic, jstring path) {
     NativeContext* c = ctx_of(handle);
     if (!c || !family || !path) return JNI_FALSE;
-    const char* fa = env->GetStringUTFChars(family, nullptr);
-    const char* pa = env->GetStringUTFChars(path, nullptr);
+    const char* fa = utf_chars(env, family);
+    const char* pa = utf_chars(env, path);
     const bool ok = c->engine.set_text_font(static_cast<u64>(layer), fa, static_cast<u32>(weight), italic == JNI_TRUE, pa);
-    env->ReleaseStringUTFChars(family, fa);
-    env->ReleaseStringUTFChars(path, pa);
+    utf_release(env, family, fa);
+    utf_release(env, path, pa);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -3803,10 +3855,10 @@ AUREA_JNI jfloatArray AUREA_FN(nativeQueryTextTexture)(JNIEnv* env, jclass, jlon
 AUREA_JNI jboolean AUREA_FN(nativeSetTextTextureImage)(JNIEnv* env, jclass, jlong handle, jlong layer, jstring path) {
     NativeContext* c = ctx_of(handle);
     if (!c || !path) return JNI_FALSE;
-    const char* p = env->GetStringUTFChars(path, nullptr);
+    const char* p = utf_chars(env, path);
     if (!p) return JNI_FALSE;
     const bool ok = c->engine.set_text_texture_image(static_cast<u64>(layer), p).ok();
-    env->ReleaseStringUTFChars(path, p);
+    utf_release(env, path, p);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -3858,7 +3910,7 @@ AUREA_JNI jstring AUREA_FN(nativeLayerMediaPath)(JNIEnv* env, jclass, jlong hand
     NativeContext* c = ctx_of(handle);
     if (!c) return nullptr;
     const std::string p = c->engine.layer_media_path(static_cast<u64>(layer));
-    return p.empty() ? nullptr : env->NewStringUTF(p.c_str());
+    return p.empty() ? nullptr : utf_string(env, p.c_str());
 }
 
 // =============================================================================
@@ -3922,7 +3974,7 @@ AUREA_JNI jstring AUREA_FN(nativeLayerSourcePath)(JNIEnv* env, jclass, jlong han
     NativeContext* c = ctx_of(handle);
     if (!c) return nullptr;
     const std::string p = c->engine.layer_source_path(static_cast<u64>(layer));
-    return p.empty() ? nullptr : env->NewStringUTF(p.c_str());
+    return p.empty() ? nullptr : utf_string(env, p.c_str());
 }
 
 namespace {
@@ -3931,7 +3983,7 @@ jobjectArray string_array(JNIEnv* env, const std::vector<std::string>& items) {
     jobjectArray out = env->NewObjectArray(static_cast<jsize>(items.size()), cls, nullptr);
     if (!out) return nullptr;
     for (jsize i = 0; i < static_cast<jsize>(items.size()); ++i) {
-        jstring s = env->NewStringUTF(items[static_cast<usize>(i)].c_str());
+        jstring s = utf_string(env, items[static_cast<usize>(i)].c_str());
         env->SetObjectArrayElement(out, i, s);
         env->DeleteLocalRef(s);
     }
@@ -4202,9 +4254,9 @@ AUREA_JNI jint AUREA_FN(nativeCreateCaptions)(JNIEnv* env, jclass, jlong handle,
     std::vector<text::CaptionWord> words(static_cast<usize>(n));
     for (jsize i = 0; i < n; ++i) {
         auto js = static_cast<jstring>(env->GetObjectArrayElement(texts, i));
-        const char* s = js ? env->GetStringUTFChars(js, nullptr) : nullptr;
+        const char* s = js ? utf_chars(env, js) : nullptr;
         words[static_cast<usize>(i)] = text::CaptionWord{s ? s : "", t[static_cast<usize>(i) * 2], t[static_cast<usize>(i) * 2 + 1]};
-        if (s) env->ReleaseStringUTFChars(js, s);
+        if (s) utf_release(env, js, s);
         if (js) env->DeleteLocalRef(js);
     }
     jint iv[9];
@@ -4316,9 +4368,9 @@ AUREA_JNI jint AUREA_FN(nativeCreateCaptionsJson)(JNIEnv* env, jclass, jlong han
     std::vector<text::CaptionWord> words(static_cast<usize>(n));
     for (jsize i = 0; i < n; ++i) {
         auto js = static_cast<jstring>(env->GetObjectArrayElement(texts, i));
-        const char* s = js ? env->GetStringUTFChars(js, nullptr) : nullptr;
+        const char* s = js ? utf_chars(env, js) : nullptr;
         words[static_cast<usize>(i)] = text::CaptionWord{s ? s : "", t[static_cast<usize>(i) * 2], t[static_cast<usize>(i) * 2 + 1]};
-        if (s) env->ReleaseStringUTFChars(js, s);
+        if (s) utf_release(env, js, s);
         if (js) env->DeleteLocalRef(js);
     }
     if (removeFillers) words = text::remove_filler_words(words);
@@ -4351,9 +4403,9 @@ AUREA_JNI jbyteArray AUREA_FN(nativeCaptionPreview)(JNIEnv* env, jclass, jbyteAr
 /// SRT → "início\tfim\tpalavra" por linha.
 AUREA_JNI jstring AUREA_FN(nativeParseSrt)(JNIEnv* env, jclass, jstring srt) {
     if (!srt) return nullptr;
-    const char* s = env->GetStringUTFChars(srt, nullptr);
+    const char* s = utf_chars(env, srt);
     const std::vector<text::CaptionWord> w = text::parse_srt(s ? s : "");
-    if (s) env->ReleaseStringUTFChars(srt, s);
+    if (s) utf_release(env, srt, s);
     std::string out;
     char buf[64];
     for (const text::CaptionWord& x : w) {
@@ -4362,15 +4414,15 @@ AUREA_JNI jstring AUREA_FN(nativeParseSrt)(JNIEnv* env, jclass, jstring srt) {
         out += x.text;
         out += '\n';
     }
-    return env->NewStringUTF(out.c_str());
+    return utf_string(env, out.c_str());
 }
 
 /// Vícios de linguagem: o mesmo critério do motor, para a transcrição marcar.
 AUREA_JNI jboolean AUREA_FN(nativeIsFillerWord)(JNIEnv* env, jclass, jstring word) {
     if (!word) return JNI_FALSE;
-    const char* s = env->GetStringUTFChars(word, nullptr);
+    const char* s = utf_chars(env, word);
     const bool f = s && text::is_filler_word(s);
-    if (s) env->ReleaseStringUTFChars(word, s);
+    if (s) utf_release(env, word, s);
     return f ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -4906,21 +4958,21 @@ AUREA_JNI jint AUREA_FN(nativeQueryLayerAcceptsLights)(JNIEnv*, jclass, jlong ha
 
 AUREA_JNI jstring AUREA_FN(nativeAddLayersToGroup)(JNIEnv* env, jclass, jlong handle, jlongArray ids, jlong group) {
     NativeContext* c = ctx_of(handle);
-    if (!c) return env->NewStringUTF("motor indisponivel");
+    if (!c) return utf_string(env, "motor indisponivel");
     const auto v = jlongs(env, ids);
     std::string why;
     const Result<u32> r = c->engine.add_layers_to_group(v.data(), static_cast<u32>(v.size()), static_cast<u64>(group), &why);
     if (r.ok()) return nullptr;
-    return env->NewStringUTF(why.empty() ? "nao deu para agrupar" : why.c_str());
+    return utf_string(env, why.empty() ? "nao deu para agrupar" : why.c_str());
 }
 
 AUREA_JNI jstring AUREA_FN(nativeRemoveLayerFromGroup)(JNIEnv* env, jclass, jlong handle, jlong layer) {
     NativeContext* c = ctx_of(handle);
-    if (!c) return env->NewStringUTF("motor indisponivel");
+    if (!c) return utf_string(env, "motor indisponivel");
     std::string why;
     const Result<u64> r = c->engine.remove_layer_from_group(static_cast<u64>(layer), &why);
     if (r.ok()) return nullptr;
-    return env->NewStringUTF(why.empty() ? "nao deu para tirar do grupo" : why.c_str());
+    return utf_string(env, why.empty() ? "nao deu para tirar do grupo" : why.c_str());
 }
 
 // =============================================================================
@@ -5292,7 +5344,7 @@ AUREA_JNI jstring AUREA_FN(nativeTextFont)(JNIEnv* env, jclass, jlong handle, jl
     NativeContext* c = ctx_of(handle);
     if (!c) return nullptr;
     const std::string s = c->engine.text_font(static_cast<u64>(layer));
-    return s.empty() ? nullptr : env->NewStringUTF(s.c_str());
+    return s.empty() ? nullptr : utf_string(env, s.c_str());
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeSetVectorBlur)(JNIEnv*, jclass, jlong handle, jlong layer, jfloat amount) {
@@ -5327,7 +5379,7 @@ AUREA_JNI jlong AUREA_FN(nativeMotionTrackSource)(JNIEnv*,jclass,jlong handle){a
 AUREA_JNI jstring AUREA_FN(nativeMotionTrackStatus)(JNIEnv* env,jclass,jlong handle,jfloatArray out){
     auto* c=ctx_of(handle);if(!c||!out||env->GetArrayLength(out)<12)return nullptr;
     auto s=c->engine.motion_track_status();const f32 v[]={static_cast<f32>(s.state),s.progress,static_cast<f32>(s.frames),static_cast<f32>(s.validFrames),static_cast<f32>(s.tool),static_cast<f32>(s.lost),static_cast<f32>(s.reacquired),s.confidence,s.errorPx,s.cropPercent,static_cast<f32>(s.memoryBytes)/1048576.f,s.paused?1.f:0.f};
-    env->SetFloatArrayRegion(out,0,12,v);return env->NewStringUTF(s.message.c_str());
+    env->SetFloatArrayRegion(out,0,12,v);return utf_string(env, s.message.c_str());
 }
 AUREA_JNI jfloatArray AUREA_FN(nativeMotionTrackReview)(JNIEnv* env, jclass, jlong handle, jlong source) {
     auto* c = ctx_of(handle);
@@ -5349,7 +5401,7 @@ AUREA_JNI jstring AUREA_FN(nativeMotionTrackCsv)(JNIEnv* env, jclass, jlong hand
     auto* c = ctx_of(handle);
     if (!c) return nullptr;
     const auto csv = c->engine.motion_track_csv(source);
-    return csv.empty() ? nullptr : env->NewStringUTF(csv.c_str());
+    return csv.empty() ? nullptr : utf_string(env, csv.c_str());
 }
 AUREA_JNI jint AUREA_FN(nativeApplyLandmarkTracks)(JNIEnv* env, jclass, jlong handle, jlong source, jfloatArray rows, jboolean face) {
     auto* c = ctx_of(handle);
@@ -5413,7 +5465,7 @@ AUREA_JNI jstring AUREA_FN(nativeCameraTrackStatus)(JNIEnv* env, jclass, jlong h
                        static_cast<f32>(s.shotType), static_cast<f32>(s.method), s.fovStartDeg, s.fovEndDeg, s.fovMinDeg, s.fovMaxDeg,
                        s.k1, s.k2, s.lensSolved ? 1.0f : 0.0f, s.k2Solved ? 1.0f : 0.0f, s.averageErrorPx};
     env->SetFloatArrayRegion(out, 0, env->GetArrayLength(out) >= 22 ? 22 : 11, v);
-    return env->NewStringUTF(s.message.c_str());
+    return utf_string(env, s.message.c_str());
 }
 
 /// Por quadro analisado: (FOV°, erro médio em px da fonte, −1 = sem pose); devolve quantos.
@@ -5673,7 +5725,7 @@ AUREA_JNI jboolean AUREA_FN(nativeHumanoidAssignBone)(JNIEnv*, jclass, jlong han
 AUREA_JNI jstring AUREA_FN(nativeModelNodeName)(JNIEnv* env, jclass, jlong handle, jlong layer, jint node) {
     NativeContext* c = ctx_of(handle);
     const std::string s = c ? c->engine.model_node_name(static_cast<u64>(layer), node) : std::string{};
-    return env->NewStringUTF(s.c_str());
+    return utf_string(env, s.c_str());
 }
 
 // 0.5.2 "Prender a um osso".
@@ -6366,7 +6418,7 @@ AUREA_JNI jlong AUREA_FN(nativeTextToVector)(JNIEnv*, jclass, jlong handle, jlon
 
 AUREA_JNI jstring AUREA_FN(nativePlaybackReport)(JNIEnv* env, jclass, jlong handle) {
     auto* c = ctx_of(handle);
-    return env->NewStringUTF(c ? c->engine.playback_report().c_str() : "");
+    return utf_string(env, c ? c->engine.playback_report().c_str() : "");
 }
 AUREA_JNI jlong AUREA_FN(nativeAudioPositionNs)(JNIEnv*, jclass, jlong handle) {
     auto* c = ctx_of(handle);
@@ -6727,7 +6779,7 @@ AUREA_JNI jlong AUREA_FN(nativeImportModel)(JNIEnv* env, jclass, jlong handle, j
     std::string detail;
     const Result<u64> r = c->engine.import_model(req, &c->importProgress, &detail);
     if (detailOut && env->GetArrayLength(detailOut) > 0) {
-        jstring d = env->NewStringUTF(detail.c_str());
+        jstring d = utf_string(env, detail.c_str());
         env->SetObjectArrayElement(detailOut, 0, d);
         env->DeleteLocalRef(d);
     }
@@ -6792,14 +6844,14 @@ AUREA_JNI jstring AUREA_FN(nativeModelMissingTextures)(JNIEnv* env, jclass, jlon
     if (c) {
         for (const std::string& name : c->engine.model_missing_textures(static_cast<u64>(layer))) joined += name + "\n";
     }
-    return env->NewStringUTF(joined.c_str());
+    return utf_string(env, joined.c_str());
 }
 
 /// Pasta do arquivo do modelo (com a barra no fim); vazio = não é modelo importado.
 AUREA_JNI jstring AUREA_FN(nativeModelFolder)(JNIEnv* env, jclass, jlong handle, jlong layer) {
     NativeContext* c = ctx_of(handle);
     const std::string dir = c ? c->engine.model_folder(static_cast<u64>(layer)) : std::string{};
-    return env->NewStringUTF(dir.c_str());
+    return utf_string(env, dir.c_str());
 }
 
 /// Relê o modelo depois das texturas copiadas: ≥ 0 = quantas ainda faltam; < 0 = −código.
@@ -6809,7 +6861,7 @@ AUREA_JNI jint AUREA_FN(nativeReloadModelTextures)(JNIEnv* env, jclass, jlong ha
     std::string detail;
     const Result<u32> r = c->engine.reload_model_textures(static_cast<u64>(layer), &detail);
     if (detailOut && env->GetArrayLength(detailOut) > 0) {
-        jstring d = env->NewStringUTF(detail.c_str());
+        jstring d = utf_string(env, detail.c_str());
         env->SetObjectArrayElement(detailOut, 0, d);
         env->DeleteLocalRef(d);
     }
@@ -7051,7 +7103,7 @@ AUREA_JNI jstring AUREA_FN(nativeLastExportEncoderPath)(JNIEnv* env, jclass) {
     char text[640]{};
     (void)last_export_encoder_path(text, sizeof(text));
     for (char& c : text) if (static_cast<unsigned char>(c) >= 0x80) c = '?';   // UTF-8 modificado: só ASCII
-    return env->NewStringUTF(text);
+    return utf_string(env, text);
 }
 
 /// 0.5.3 (P2-1): a memória da escada de encoders entre aberturas do app
@@ -7068,7 +7120,7 @@ AUREA_JNI jstring AUREA_FN(nativeExportRungMemory)(JNIEnv* env, jclass) {
     char text[2048]{};
     (void)export_rung_memory_text(text, sizeof(text));
     for (char& c : text) if (static_cast<unsigned char>(c) >= 0x80) c = '?';
-    return env->NewStringUTF(text);
+    return utf_string(env, text);
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeExportUsesMotionBlur)(JNIEnv*, jclass, jlong handle) {
@@ -7205,9 +7257,9 @@ AUREA_JNI jlongArray AUREA_FN(nativePreExportStatus)(JNIEnv* env, jclass, jlong 
 
 AUREA_JNI jstring AUREA_FN(nativePreExportPath)(JNIEnv* env, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
-    if (!c) return env->NewStringUTF("");
+    if (!c) return utf_string(env, "");
     const auto s = c->engine.query_preexport();
-    return env->NewStringUTF(s.complete ? s.path : "");
+    return utf_string(env, s.complete ? s.path : "");
 }
 
 /// Trechos desatualizados [de, até) em pares, para a régua (mode 0 PreRender, 1 pré-export).
@@ -7339,7 +7391,7 @@ AUREA_JNI jstring AUREA_FN(nativeHyperDeviceProfile)(JNIEnv* env, jclass, jlong 
     std::string json = head;
     hyper_json_escape(json, p.backendNote);
     json += "\"}";
-    return env->NewStringUTF(json.c_str());
+    return utf_string(env, json.c_str());
 }
 
 /// hyper_estimate: [s0, s1, s2, s3 (índice = Path), peakBytes, outW, outH, outFps]. Nulo sem motor.
@@ -7458,15 +7510,15 @@ AUREA_JNI jboolean AUREA_FN(nativeText3dRequiresHyper)(JNIEnv*, jclass) {
 // passa os produtos da conta.
 AUREA_JNI jstring AUREA_FN(nativeEffectProductId)(JNIEnv* env, jclass, jint typeId) {
     const char* product = hyper::effect_product_id(static_cast<u32>(typeId));
-    return product ? env->NewStringUTF(product) : nullptr;
+    return product ? utf_string(env, product) : nullptr;
 }
 
 AUREA_JNI jstring AUREA_FN(nativeText3dProductId)(JNIEnv* env, jclass) {
-    return env->NewStringUTF(hyper::text3d_product_id());
+    return utf_string(env, hyper::text3d_product_id());
 }
 
 AUREA_JNI jstring AUREA_FN(nativeHyperSubscriptionId)(JNIEnv* env, jclass) {
-    return env->NewStringUTF(hyper::kHyperSubscriptionId);
+    return utf_string(env, hyper::kHyperSubscriptionId);
 }
 
 AUREA_JNI jobjectArray AUREA_FN(nativeSubscriptionProductIds)(JNIEnv* env, jclass) {
@@ -7475,7 +7527,7 @@ AUREA_JNI jobjectArray AUREA_FN(nativeSubscriptionProductIds)(JNIEnv* env, jclas
     jobjectArray out = env->NewObjectArray(static_cast<jsize>(ids.size()), stringClass, nullptr);
     if (!out) return nullptr;
     for (jsize i = 0; i < static_cast<jsize>(ids.size()); ++i) {
-        jstring s = env->NewStringUTF(ids[static_cast<usize>(i)].c_str());
+        jstring s = utf_string(env, ids[static_cast<usize>(i)].c_str());
         env->SetObjectArrayElement(out, i, s);
         env->DeleteLocalRef(s);
     }
@@ -7489,7 +7541,7 @@ AUREA_JNI jobjectArray AUREA_FN(nativeHyperPlansOnSale)(JNIEnv* env, jclass) {
     jobjectArray out = env->NewObjectArray(static_cast<jsize>(ids.size()), stringClass, nullptr);
     if (!out) return nullptr;
     for (jsize i = 0; i < static_cast<jsize>(ids.size()); ++i) {
-        jstring s = env->NewStringUTF(ids[static_cast<usize>(i)].c_str());
+        jstring s = utf_string(env, ids[static_cast<usize>(i)].c_str());
         env->SetObjectArrayElement(out, i, s);
         env->DeleteLocalRef(s);
     }
@@ -7534,7 +7586,7 @@ AUREA_JNI jboolean AUREA_FN(nativeExportProgress)(JNIEnv* env, jclass, jlong han
 AUREA_JNI jstring AUREA_FN(nativeExportDiagnostics)(JNIEnv* env, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     const std::string report = c ? c->engine.export_diagnostics() : "{}";
-    return env->NewStringUTF(report.c_str());
+    return utf_string(env, report.c_str());
 }
 
 AUREA_JNI jint AUREA_FN(nativeLocalAiStatus)(JNIEnv*, jclass, jlong handle) {
@@ -7593,7 +7645,7 @@ AUREA_JNI jstring AUREA_FN(nativeVectorGroupNames)(JNIEnv* env, jclass, jlong ha
     std::vector<f32> v;
     std::string names;
     if (!c || !c->engine.vector_document(static_cast<u64>(layer), v, names)) return nullptr;
-    return env->NewStringUTF(names.c_str());
+    return utf_string(env, names.c_str());
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeSetVectorDocument)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray doc, jstring names, jboolean continuing) {
@@ -7617,7 +7669,7 @@ AUREA_JNI jstring AUREA_FN(nativeVectorTreeNames)(JNIEnv* env, jclass, jlong han
     std::vector<f32> v;
     std::string names;
     if (!c || !c->engine.vector_tree(static_cast<u64>(layer), v, names)) return nullptr;
-    return env->NewStringUTF(names.c_str());
+    return utf_string(env, names.c_str());
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeVectorTreeEdit)(JNIEnv* env, jclass, jlong handle, jlong layer, jintArray path, jint op, jint a, jint b,
@@ -7939,11 +7991,11 @@ AUREA_JNI jint AUREA_FN(nudgeSide)(JNIEnv*, jclass, jfloat x, jfloat y, jfloat w
 
 AUREA_JNI jfloatArray AUREA_FN(parseColorCode)(JNIEnv* env, jclass, jstring text) {
     if (!text) return nullptr;
-    const char* chars = env->GetStringUTFChars(text, nullptr);
+    const char* chars = utf_chars(env, text);
     if (!chars) return nullptr;
     f32 rgba[4]{};
     const bool ok = color_code::parse(std::string_view(chars), rgba);
-    env->ReleaseStringUTFChars(text, chars);
+    utf_release(env, text, chars);
     return ok ? to_float_array(env, std::vector<f32>{rgba[0], rgba[1], rgba[2], rgba[3]}) : nullptr;
 }
 
@@ -7951,7 +8003,7 @@ AUREA_JNI jstring AUREA_FN(formatColorCode)(JNIEnv* env, jclass, jfloat r, jfloa
     const f32 rgba[4] = {r, g, b, a};
     char text[16]{};
     (void)color_code::format(rgba, withAlpha == JNI_TRUE, text, sizeof(text));
-    return env->NewStringUTF(text);
+    return utf_string(env, text);
 }
 
 AUREA_JNI jboolean AUREA_FN(colorWantsDarkText)(JNIEnv*, jclass, jfloat r, jfloat g, jfloat b, jfloat a) {
@@ -8062,7 +8114,7 @@ AUREA_JNI jlong AUREA_FN(nativeImportGif)(JNIEnv* env, jclass, jlong handle, jst
 }
 
 AUREA_JNI jstring AUREA_FN(nativeForegroundModelDirectory)(JNIEnv* env,jclass,jlong handle) {
-    auto* c=ctx_of(handle);return env->NewStringUTF(c?c->engine.foreground_model_directory().c_str():"");
+    auto* c=ctx_of(handle);return utf_string(env, c?c->engine.foreground_model_directory().c_str():"");
 }
 AUREA_JNI jlong AUREA_FN(nativeCreateGrid)(JNIEnv* env,jclass,jlong handle,jlongArray ids) {
     auto* c=ctx_of(handle);if(!c||!ids)return -1;
@@ -8545,7 +8597,7 @@ AUREA_JNI jstring AUREA_FN(nativeInspectPlugin)(JNIEnv* env, jclass, jlong handl
 
 AUREA_JNI jstring AUREA_FN(nativeEffectCategories)(JNIEnv* env, jclass, jlong handle, jstring request) {
     const NativeContext* c = ctx_of(handle);
-    if (!c) return env->NewStringUTF("{\"ok\":false,\"error\":\"storage\",\"categories\":[]}");
+    if (!c) return utf_string(env, "{\"ok\":false,\"error\":\"storage\",\"categories\":[]}");
     return utf8_jstring(env, effect_categories::handle(c->engine.documents_directory(), plugin_utf8(env, request)));
 }
 

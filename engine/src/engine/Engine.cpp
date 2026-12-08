@@ -7344,6 +7344,29 @@ bool Engine::set_layer_solo(u64 layerId, bool on) noexcept {
     return true;
 }
 
+i64 Engine::merge_undo(i64 mark) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    if (mark >= 0) (void)history_.merge_since(static_cast<usize>(mark));
+    return static_cast<i64>(history_.cursor());
+}
+
+bool Engine::set_sound_solo(const u64* layers, u32 count) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return false;
+    bool changed = false;
+    comp->layers().for_each([&](LayerId id, Layer& l) {
+        const bool on = layers && std::find(layers, layers + count, id.pack()) != layers + count;
+        if (l.soundSolo == on) return;
+        if (!changed) bump_model_revision_locked();
+        l.soundSolo = on;
+        changed = true;
+    });
+    if (changed) { comp->touch(); request_render(); }
+    return changed;
+}
+
 std::vector<u64> Engine::search_layers(const std::string& query) noexcept {
     std::vector<u64> out;
     const std::string q = fold_for_search(query);
@@ -16862,6 +16885,12 @@ u32 Engine::query_layers(bridge::LayerRow* out, u32 capacity, char* outNameBlob,
         if (l->preserveTransparency) flags |= bridge::kLayerRowFlagPreserveTransparency;
         flags |= (static_cast<u32>(l->quality) << bridge::kLayerRowQualityShift) & bridge::kLayerRowQualityMask;
         if (l->sampling == 1) flags |= bridge::kLayerRowFlagBicubic;
+        if (l->kind == LayerKind::Video || l->kind == LayerKind::Audio) {
+            const Asset* media = project_->asset(l->source);
+            if (media && media->has_audio() && !(l->audioUnlinked && l->muted)) flags |= bridge::kLayerRowFlagSound;
+        }
+        if (l->muted) flags |= bridge::kLayerRowFlagMuted;
+        if (l->soundSolo) flags |= bridge::kLayerRowFlagSoundSolo;
         flags |= (static_cast<u32>(l->label) << bridge::kLayerRowLabelShift) & bridge::kLayerRowLabelMask;
         row.flags = flags;
         row.parentIndex = kInvalidIndex;

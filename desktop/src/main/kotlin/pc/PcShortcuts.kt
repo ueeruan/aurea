@@ -57,6 +57,18 @@ object PcShortcuts {
     /** A lista de atalhos (F1) aberta. */
     var helpOpen by mutableStateOf(false)
 
+    /** Antes de quem tem o foco, em qualquer janela do Aurea: a Cena 3D e o Esc. */
+    fun preview(e: KeyEvent, store: EditorStore): Boolean = when {
+        // Cena 3D: Esc cancela mover/girar/escalar ou fecha o menu antes de ser "voltar"; Tab é do Blender.
+        com.aurea.aurea.editor.PcScene3DKeys.preview(e, store) -> true
+        e.type != KeyEventType.KeyDown || e.key != Key.Escape -> false
+        helpOpen -> { helpOpen = false; true }
+        // O Esc das Configurações é o BackHandler delas: um menu por cima fecha antes.
+        com.aurea.aurea.home.PcSettings.open -> false
+        com.aurea.aurea.editor.PcStudio.closeResult(store) -> true
+        else -> com.aurea.aurea.editor.PcStudio.escapeNow(store) && PcBack.dispatch()
+    }
+
     fun handle(e: KeyEvent, store: EditorStore): Boolean {
         // Cena 3D aberta com o ponteiro na viewport: as teclas são as do Blender (PcScene3DKeys.kt).
         if (!com.aurea.aurea.home.PcSettings.open && com.aurea.aurea.editor.PcScene3DKeys.handle(e, store)) return true
@@ -67,6 +79,8 @@ object PcShortcuts {
         if (e.key == Key.F1 || (ctrl && e.key == Key.Slash)) { helpOpen = !helpOpen; return true }
         if (ctrl && e.key == Key.Comma) { com.aurea.aurea.home.PcSettings.open = !com.aurea.aurea.home.PcSettings.open; return true }
         if (com.aurea.aurea.home.PcSettings.open || helpOpen) return false
+        // Escrevendo num campo: só Ctrl+S e as teclas F são atalho. Backspace no campo vazio não apaga a camada.
+        if (PcTyping.active && !(ctrl && e.key == Key.S) && e.key !in PcTyping.always) return false
         if (store.screen == Screen.Home) return com.aurea.aurea.home.PcHome.key(e)
         if (store.screen != Screen.Editor || store.textEditLayer != null) return false
         if (com.aurea.aurea.editor.PcStudio.key(e, store)) return true

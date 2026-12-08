@@ -20,7 +20,9 @@ import java.io.File
  *   mods: ctrl+shift+alt+right+middle
  */
 object PcTestDriver {
-    fun start(window: java.awt.Window) {
+    fun start(window: java.awt.Window, activity: com.aurea.aurea.MainActivity) {
+        if (!com.aurea.aurea.BuildConfig.PC_TEST) return
+        this.activity = activity
         val dir = System.getenv("AUREA_PC_DRIVER")?.let(::File)?.takeIf { it.isDirectory } ?: return
         Thread({
             val cmd = File(dir, "cmd.txt")
@@ -33,6 +35,19 @@ object PcTestDriver {
                 File(dir, "done.txt").writeText(error?.toString() ?: "ok")
             }
         }, "aurea-test-driver").apply { isDaemon = true }.start()
+    }
+
+    private lateinit var activity: com.aurea.aurea.MainActivity
+
+    /** As ferramentas do AureaMCP direto no app, sem conta nem rede: `mcp ferramenta {json}`. */
+    private val mcp by lazy {
+        val store = activity.store
+        com.aurea.aurea.mcp.McpExecutor(
+            engineCall = { name, args -> store.engineForStress.assistantCall(name, args) },
+            host = com.aurea.aurea.mcp.McpStoreHost(store, activity.cacheDir),
+            allowed = { true }, askEveryEdit = { false }, confirm = { _, _, _ -> true },
+            onModelChanged = { EventQueue.invokeLater { store.refreshNow() } },
+        )
     }
 
     private fun surface(c: Component): Component? {
@@ -53,10 +68,19 @@ object PcTestDriver {
         return m
     }
 
-    private fun run(window: java.awt.Window, line: String) {
+    /** A janela que recebe os comandos: nula = a principal (`win Library`, `win`). */
+    private var target: com.aurea.aurea.editor.PcDock.Panel? = null
+
+    private fun run(main: java.awt.Window, line: String) {
         val a = line.split(' ')
+        if (a[0] == "win") {
+            target = a.getOrNull(1)?.let { com.aurea.aurea.editor.PcDock.Panel.valueOf(it) }
+            target?.let { File(System.getenv("AUREA_PC_DRIVER"), "hwnd.txt").writeText(checkNotNull(com.aurea.aurea.editor.PcDock.windows[it]) { "fechada" }.windowHandle.toString()) }
+            return
+        }
+        val window = target?.let { com.aurea.aurea.editor.PcDock.windows[it] } ?: main
         fun n(i: Int) = a[i].toInt()
-        val c = checkNotNull(surface((window as javax.swing.JFrame).contentPane) ?: surface(window)) { "sem superfície" }
+        val c = checkNotNull(surface((window as javax.swing.RootPaneContainer).contentPane) ?: surface(window)) { "sem superfície" }
         fun ui(block: () -> Unit) { EventQueue.invokeAndWait(block); Thread.sleep(16) }
         fun mouse(id: Int, x: Int, y: Int, extra: String?, down: Boolean) {
             val which = if (extra?.contains("right") == true) 3 else if (extra?.contains("middle") == true) 2 else 1
@@ -96,6 +120,17 @@ object PcTestDriver {
                 key(code, char, mods(a.getOrNull(2)))
             }
             "type" -> line.substringAfter(' ').forEach { key(KeyEvent.getExtendedKeyCodeForChar(it.code), it, 0) }
+            "fps" -> {
+                val from = FramePump.shown; FramePump.longest = 0; FramePump.shownAt = 0; FramePump.distinct = 0; FramePump.measuring = true
+                Thread.sleep(a[1].toLong())
+                val n = FramePump.shown - from; FramePump.measuring = false
+                File(System.getenv("AUREA_PC_DRIVER"), "fps.txt").appendText("%.1f q/s, %d diferentes, maior espera %.0f ms%n".format(n * 1000.0 / a[1].toLong(), FramePump.distinct, FramePump.longest / 1e6))
+            }
+            "mcp" -> {
+                val r = kotlinx.coroutines.runBlocking { mcp.run(a[1], org.json.JSONObject(line.split(' ', limit = 3).getOrElse(2) { "{}" }), "teste") }
+                File(System.getenv("AUREA_PC_DRIVER"), "mcp.txt").appendText((if (r.ok) "ok " else "ERRO ") + r.text + System.lineSeparator())
+            }
+            "import" -> ui { activity.store.importMediaBatch(line.substringAfter(' ').split('|').map { android.net.Uri.fromFile(File(it)) }, asOverlay = true) }
             "wait" -> Thread.sleep(a[1].toLong())
             "size" -> ui { window.setSize(n(1), n(2)) }
             else -> error("comando: $line")

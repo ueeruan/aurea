@@ -2,6 +2,7 @@
 #   build.ps1 -App <pasta do programa pronto> -Version 1.1.5 -Out <arquivo.exe>
 param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
+if (Select-String -Quiet 'PC_TEST: Boolean = true' "$PSScriptRoot\..\build\generated\aureaR\com\aurea\aurea\BuildConfig.kt") { throw 'O programa foi montado com -PaureaPcTest (sem conta): monte de novo sem ele.' }
 $here = $PSScriptRoot; $root = (Resolve-Path "$here\..\..").Path; $tmp = "$root\desktop\build\installer"
 New-Item -ItemType Directory -Force $tmp | Out-Null
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"

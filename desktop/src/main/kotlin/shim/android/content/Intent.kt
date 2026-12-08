@@ -70,6 +70,8 @@ open class Intent() {
         const val ACTION_MAIN = "android.intent.action.MAIN"
         const val ACTION_SENDTO = "android.intent.action.SENDTO"
         const val ACTION_OPEN_DOCUMENT = "android.intent.action.OPEN_DOCUMENT"
+        const val ACTION_CREATE_DOCUMENT = "android.intent.action.CREATE_DOCUMENT"
+        const val CATEGORY_OPENABLE = "android.intent.category.OPENABLE"
         const val ACTION_CHOOSER = "android.intent.action.CHOOSER"
         const val CATEGORY_BROWSABLE = "android.intent.category.BROWSABLE"
         const val CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER"

@@ -58,6 +58,15 @@ internal class JsonPreferences(private val name: String) : SharedPreferences {
 
     companion object {
         private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "aurea-prefs").apply { isDaemon = true } }
+
+        init {
+            // Fechar o app logo depois de mudar algo: o que está na fila ainda vai para o disco.
+            Runtime.getRuntime().addShutdownHook(Thread {
+                writer.shutdown()
+                runCatching { writer.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS) }
+            })
+        }
+
         fun fileOf(name: String) = File(File(PcPaths.data, "shared_prefs").apply { mkdirs() }, "$name.json")
     }
 
@@ -101,11 +110,27 @@ internal class JsonPreferences(private val name: String) : SharedPreferences {
         o.toString()
     }
 
-    private fun write() {
+    private val writeLock = Any()
+
+    /**
+     * No Windows a troca do arquivo falha enquanto outro programa (antivírus, backup) o
+     * segura. Sem tentar de novo, a última mudança se perdia: a conta ficava com o token
+     * e sem o e-mail, e o app pedia login outra vez.
+     */
+    private fun write() = synchronized(writeLock) {
         val f = fileOf(name)
         val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(snapshotJson())
-        java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        var tries = 0
+        while (true) {
+            try {
+                tmp.writeText(snapshotJson())
+                java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                break
+            } catch (e: java.io.IOException) {
+                if (++tries >= 12) throw e
+                Thread.sleep(minOf(20L * tries, 150L))
+            }
+        }
     }
 
     override fun getAll(): Map<String, *> = synchronized(lock) { HashMap(map) }
@@ -154,7 +179,8 @@ internal class JsonPreferences(private val name: String) : SharedPreferences {
 
         override fun apply() {
             val keys = merge()
-            writer.execute { runCatching { write() } }
+            // Com o app já fechando, a fila não aceita mais nada: grava aqui mesmo.
+            runCatching { writer.execute { runCatching { write() } } }.onFailure { runCatching { write() } }
             notify(keys)
         }
     }

@@ -5951,6 +5951,22 @@ AUREA_JNI jboolean AUREA_FN(nativeRippleDelete)(JNIEnv* env, jclass, jlong handl
     return c->engine.ripple_delete(v.data(), static_cast<u32>(n)) ? JNI_TRUE : JNI_FALSE;
 }
 
+AUREA_JNI jboolean AUREA_FN(nativeArrangeTracks)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.arrange_tracks() ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jlong AUREA_FN(nativeDropClips)(JNIEnv* env, jclass, jlong handle, jlongArray ids, jlong delta, jlong anchor,
+                                          jboolean insert, jboolean copy) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !ids) return 0;
+    const jsize n = env->GetArrayLength(ids);
+    std::vector<u64> v(static_cast<usize>(n));
+    env->GetLongArrayRegion(ids, 0, n, reinterpret_cast<jlong*>(v.data()));
+    return static_cast<jlong>(c->engine.drop_clips(v.data(), static_cast<u32>(n), delta, static_cast<u64>(anchor),
+                                                   insert == JNI_TRUE, copy == JNI_TRUE));
+}
+
 AUREA_JNI jlong AUREA_FN(nativeRemoveGaps)(JNIEnv*, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     return c ? static_cast<jlong>(c->engine.remove_gaps()) : 0;

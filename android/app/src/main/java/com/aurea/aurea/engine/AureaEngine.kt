@@ -1959,6 +1959,12 @@ class AureaEngine private constructor() {
      * acima da fileira de [anchor] (0 = no fundo); 1 = entrar na linha de [anchor]
      * se couber no tempo (senão fileira própria ali). Um passo de desfazer.
      */
+    /** Faixas de editor de vídeo (Aurea PC): quem não se cruza no tempo divide a faixa; a imagem não muda. */
+    fun arrangeTracks(): Boolean = nativeArrangeTracks(nativeHandle)
+
+    /** Solta clipes [delta] quadros adiante, sobrescrevendo ([insert]: empurrando) o que estiver no caminho; 0 = recusado. */
+    fun dropClips(ids: LongArray, delta: Long, anchor: Long, insert: Boolean, copy: Boolean): Long =
+        nativeDropClips(nativeHandle, ids, delta, anchor, insert, copy)
     fun moveLayerToRow(layer: Long, anchor: Long, mode: Int): Boolean = nativeMoveLayerToRow(nativeHandle, layer, anchor, mode)
 
     /** Liga/desliga a marca no frame. true = ficou marcada. */
@@ -2925,6 +2931,8 @@ class AureaEngine private constructor() {
     private external fun nativeSetLayerMagneticTrack(handle: Long, layer: Long, on: Boolean): Boolean
     private external fun nativeLayerMagneticTrack(handle: Long, layer: Long): Boolean
     private external fun nativeReorderClip(handle: Long, layer: Long, targetFrame: Long): Boolean
+    private external fun nativeArrangeTracks(handle: Long): Boolean
+    private external fun nativeDropClips(handle: Long, ids: LongArray, delta: Long, anchor: Long, insert: Boolean, copy: Boolean): Long
     private external fun nativeMoveLayerToRow(handle: Long, layer: Long, anchor: Long, mode: Int): Boolean
     private external fun nativeMoveMarker(handle: Long, from: Long, to: Long): Boolean
     private external fun nativeEditMarker(handle: Long, from: Long, to: Long, color: Int, label: ByteArray): Boolean

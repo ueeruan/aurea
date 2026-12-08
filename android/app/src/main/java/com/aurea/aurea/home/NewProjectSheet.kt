@@ -185,7 +185,7 @@ internal fun NewProjectSheet(
     }
     // A interface NÃO lembra a última escolha: toda folha nova abre na
     // Composição, a principal (pedido de 2026-10-18).
-    var uiMode by remember { mutableIntStateOf(com.aurea.aurea.state.UI_MODE_COMPOSITION) }
+    var uiMode by remember { mutableIntStateOf(com.aurea.aurea.ui.platform.PlatformFeatures.newProjectUiMode) }
 
     val aspect = ProjectPresets.aspectByKey(aspectKey)
     val fw = (freeWidth.toIntOrNull() ?: 1080).coerceIn(FREE_MIN, FREE_MAX)

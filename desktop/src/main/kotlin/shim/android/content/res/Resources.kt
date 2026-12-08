@@ -25,6 +25,8 @@ open class Resources internal constructor(val configuration: Configuration) {
 
     private fun raw(kind: String, id: Int): Any {
         val (k, name) = RNames.byId[id] ?: throw NotFoundException("id 0x${id.toString(16)}")
+        // "Galeria" e "Filmes" são do celular: no PC o texto diz a pasta.
+        if (k == "string") PC_TEXT[name]?.let { pc -> for (c in chain) c.get(k, pc)?.let { return it } }
         for (c in chain) c.get(k, name)?.let { return it }
         throw NotFoundException("$k/$name")
     }
@@ -72,6 +74,12 @@ open class Resources internal constructor(val configuration: Configuration) {
         if (args.isEmpty()) pattern else runCatching { String.format(locale, pattern, *args) }.getOrElse { pattern }
 
     companion object {
+        private val PC_TEXT = mapOf(
+            "app_saved_to_gallery" to "pc_exp_saved", "editor_salvando_galeria" to "pc_exp_saving",
+            "app_export_gallery_failed" to "pc_exp_failed", "preexport_hint" to "pc_exp_preview_hint",
+            "assinatura_entrar" to "pc_prem_sign_in", "hyper_locked_signed_out" to "pc_prem_sign_in",
+            "hyper_locked_payment_note" to "pc_prem_phone", "conta_subtitulo" to "pc_prem_account",
+        )
         private val byTag = ConcurrentHashMap<String, Resources>()
 
         /** Os recursos do app (idioma do sistema ou o escolhido em Ajustes). */

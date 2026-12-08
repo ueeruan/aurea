@@ -7634,7 +7634,7 @@ final class AureaModel: ObservableObject {
               !ShapeStageGeometry.enabled(self) else { return nil }
         let gizmo = engine.gizmo(row.id, length: ShellStageGeometry.gizmoLength).map(\.floatValue)
         if gizmo.count == 8, gizmo[0].isFinite, gizmo[1].isFinite { return SIMD2(gizmo[0], gizmo[1]) }
-        if hideSelectionBox { return nil }   // sem centro nem setas: nada a tocar
+        if hideSelectionBox || row.adjustment { return nil }   // sem centro nem setas: nada a tocar
         let position = StageGeom.floats(detail["position"])
         guard position.count >= 2 else { return nil }
         let parent = StageGeom.floats(detail["parentAffine"])

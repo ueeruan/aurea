@@ -317,4 +317,151 @@ bool Engine::move_clip_to_main_track(u64 layerId) noexcept {
     return true;
 }
 
+bool Engine::arrange_tracks() noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return false;
+    bool arranged = false, refused = false;
+    comp->layers().for_each([&](LayerId, const Layer& l) {
+        arranged = arranged || l.trackId >= kArrangedTrack;
+        refused = refused || l.clipToBelow || l.magneticTrack;
+    });
+    if (arranged || refused || comp->layers().count() == 0) return false;
+    bump_model_revision_locked();
+    comp->arrange_rows(kArrangedTrack);
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+u64 Engine::drop_clips(const u64* ids, u32 count, i64 delta, u64 anchorId, bool insert, bool copy) noexcept {
+    if (!ids || count == 0 || std::abs(delta) >= (i64{1} << 31)) return 0;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, ids[0], true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return 0;
+    std::vector<LayerId> moving;
+    i64 from = std::numeric_limits<i64>::max(), to = 0;
+    for (u32 i = 0; i < count; ++i) {
+        const LayerId id = LayerId::unpack(ids[i]);
+        const Layer* l = comp->layer(id);
+        if (!l || l->locked) continue;
+        moving.push_back(id);
+        from = std::min(from, l->start.value);
+        to = std::max(to, l->end.value);
+    }
+    if (moving.empty()) return 0;
+    delta = std::max(delta, -from);
+    const auto is_moving = [&](LayerId id) { return std::find(moving.begin(), moving.end(), id) != moving.end(); };
+    const bool fresh = moving.size() == 1 && anchorId >= kTrackBelow;
+    const LayerId anchor = anchorId && !fresh && moving.size() == 1 ? LayerId::unpack(anchorId) : LayerId{};
+    const Layer* row = anchor.valid() ? comp->layer(anchor) : nullptr;
+    if (anchor.valid() && (!row || row->trackId == 0)) return 0;
+    const u32 join = row ? row->trackId : 0u;
+    // Faixa de destino com um clipe travado no caminho: nada muda.
+    for (const LayerId id : moving) {
+        const Layer& l = *comp->layer(id);
+        const u32 track = fresh ? 0u : join ? join : l.trackId;
+        bool blocked = false;
+        if (track) comp->layers().for_each([&](LayerId other, const Layer& o) {
+            if (o.locked && o.trackId == track && (copy || !is_moving(other)) &&
+                o.start.value < l.end.value + delta && o.end.value > l.start.value + delta) blocked = true;
+        });
+        if (blocked) return 0;
+    }
+
+    history_.before_mutation(*comp, project_->timeline().current(), copy ? "duplicar" : insert ? "inserir" : "mover");
+    bump_model_revision_locked();
+    const auto refer = [](CommandType type, LayerId id) { Command c; c.type = type; c.layer_ref.layer = id; return c; };
+    const auto above = [&](LayerId id) -> LayerId {
+        const i32 at = comp->order().index_of(id);
+        return at >= 0 && static_cast<u32>(at) + 1 < comp->order().size() ? comp->order().at(static_cast<u32>(at) + 1) : LayerId{};
+    };
+    if (copy) {
+        for (LayerId& id : moving) {
+            const u32 track = comp->layer(id)->trackId;
+            const FrameIndex start = comp->layer(id)->start, end = comp->layer(id)->end, offset = comp->layer(id)->offset;
+            if (!apply_command_internal(refer(CommandType::LayerDuplicate, id), nullptr, false).ok()) return 0;
+            comp = current_composition();
+            const LayerId made = above(id);   // a cópia entra logo acima do original
+            Layer* l = comp->layer(made);
+            if (!l) return 0;
+            if (track) l->trackId = track;
+            l->start = start; l->end = end; l->offset = offset;   // duplicar leva a cópia ao cabeçote
+            id = made;
+        }
+    }
+    /// Divide e devolve o pedaço da direita, na mesma faixa.
+    const auto split = [&](LayerId id, i64 at) -> LayerId {
+        Command c;
+        c.type = CommandType::LayerSplit;
+        c.layer_split.layer = id;
+        c.layer_split.at = FrameIndex{at};
+        if (!apply_command_internal(c, nullptr, false).ok()) return LayerId{};
+        const LayerId second = above(id);
+        Layer* a = comp->layer(id);
+        if (Layer* b = comp->layer(second); a && b) { b->trackId = a->trackId; b->name = a->name; }
+        return second;
+    };
+    const auto others = [&](auto&& wanted) {
+        std::vector<LayerId> out;
+        comp->layers().for_each([&](LayerId id, const Layer& l) { if (!is_moving(id) && !l.locked && wanted(l)) out.push_back(id); });
+        return out;
+    };
+    if (fresh) {
+        const LayerId id = moving.front();
+        ClipChainEdit clipChains(comp);
+        clipChains.moved(id);
+        const u32 track = comp->new_track_id();
+        comp->layer(id)->trackId = track;
+        (void)comp->order().move_to(id, anchorId == kTrackAbove ? comp->order().size() - 1 : 0u);
+    } else if (join) {
+        const LayerId id = moving.front();
+        if (comp->layer(id)->trackId != join) {
+            ClipChainEdit clipChains(comp);
+            clipChains.moved(id);
+            const i32 top = line_top_without(*comp, join, anchor, id);
+            comp->layer(id)->trackId = join;
+            if (top >= 0) (void)comp->order().move_to(id, static_cast<u32>(top));
+        }
+    }
+    if (insert) {
+        const i64 at = from + delta, length = to - from;
+        for (const LayerId id : others([&](const Layer& l) { return l.start.value < at && l.end.value > at; })) (void)split(id, at);
+        for (const LayerId id : others([&](const Layer& l) { return l.start.value >= at; })) {
+            Layer* l = comp->layer(id);
+            l->start = FrameIndex{l->start.value + length};
+            l->end = FrameIndex{l->end.value + length};
+        }
+    }
+    for (const LayerId id : moving) {
+        Layer* l = comp->layer(id);
+        const u32 track = l->trackId;
+        const i64 start = l->start.value + delta, end = l->end.value + delta;
+        // O pedaço coberto sai; o que sobra dos dois lados fica onde estava.
+        if (track) for (LayerId other : others([&](const Layer& o) { return o.trackId == track && o.start.value < end && o.end.value > start; })) {
+            if (comp->layer(other)->start.value < start) other = split(other, start);
+            if (const Layer* o = comp->layer(other); o && o->end.value > end) (void)split(other, end);
+            if (!comp->layer(other)) continue;
+            media_.close_layer(other);
+            (void)apply_command_internal(refer(CommandType::LayerDelete, other), nullptr, false);
+            selection_.erase(std::remove(selection_.begin(), selection_.end(), other.pack()), selection_.end());
+        }
+        l = comp->layer(id);
+        if (!l) continue;
+        l->start = FrameIndex{start};
+        l->end = FrameIndex{end};
+    }
+    comp->rebuild_draw_order();
+    i64 duration = comp->duration().value;
+    comp->layers().for_each([&](LayerId, const Layer& item) { duration = std::max(duration, item.end.value); });
+    if (duration != comp->duration().value) { comp->set_duration(FrameIndex{duration}); configure_playback_locked(comp); }
+    comp->touch();
+    project_->mark_dirty();
+    request_render();
+    return moving.front().pack();
+}
+
 } // namespace aurea

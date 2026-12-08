@@ -156,9 +156,11 @@ internal class EditorUi {
 internal fun openPanel(store: EditorStore, ui: EditorUi, panel: EditorPanel) {
     if (store.playing) store.pause()
     // A plataforma pode abrir a curva noutro lugar (Aurea PC: a janelinha de Curvas).
-    if (panel == EditorPanel.Curve) PanelRouting.curveHost?.let { host -> if (ui.panel == EditorPanel.Curve) ui.panel = null; host(); return }
+    // Na Edição os painéis são os dela, também no PC.
+    val hosted = store.uiMode == com.aurea.aurea.state.UI_MODE_COMPOSITION || store.sceneEditor
+    if (hosted && panel == EditorPanel.Curve) PanelRouting.curveHost?.let { host -> if (ui.panel == EditorPanel.Curve) ui.panel = null; host(); return }
     // Os outros painéis também (Aurea PC: Efeitos no cartão da direita). Nulo no celular e no tablet.
-    if (PanelRouting.panelHost?.invoke(panel) == true) { ui.adding = false; return }
+    if (hosted && PanelRouting.panelHost?.invoke(panel) == true) { ui.adding = false; return }
     if (panel == EditorPanel.Curve && ui.panel != EditorPanel.Curve) {
         ui.curveReturnPanel = ui.panel
         store.rememberEffectCurveReturn(ui.panel == EditorPanel.Effects)
@@ -230,6 +232,8 @@ internal fun shellBack(store: EditorStore, ui: EditorUi) {
         ui.panel != null -> ui.panel = null
         store.editingSelection.isNotEmpty() -> store.clearSelection()
         store.precompDepth > 0 -> store.closePrecomp()
+        // No PC o Esc não fecha o projeto por engano: quem fecha é o X da barra.
+        PlatformStudio.desktop && store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT -> Unit
         else -> store.closeProject()
     }
 }
@@ -296,6 +300,8 @@ fun EditorScreen(store: EditorStore) {
     }
     ImmersiveMode(ui.fullscreen)
     BackHandler { shellBack(store, ui) }
+    // Logo depois do registro acima: o Aurea PC guarda qual é o "voltar" da tela.
+    PlatformStudio.onShell?.let { mark -> androidx.compose.runtime.DisposableEffect(Unit) { mark(); onDispose { } } }
     // Voltou do seletor do sistema (mídia, arquivo): o quadro apresentado com
     // a janela escondida pode ter sido descartado — reapresenta ao voltar e
     // de novo quando a animação de volta termina.
@@ -442,7 +448,7 @@ fun EditorScreen(store: EditorStore) {
                 // Omega adicionar (área 08, P0-1): o adicionar é embutido acima da barra
                 // (NarrowEditor/WideEditor). Só a interface de Edição, que não tem a
                 // barra, segue com a janela.
-                if (ui.adding && !store.sceneEditor && studioWorkspace) AddLayerOverlay(store, ui)
+                if (ui.adding && !store.sceneEditor && studioWorkspace && !PlatformStudio.desktop) AddLayerOverlay(store, ui)
                 // Adicionar aberto: tocar no palco fecha (o palco não recebe o toque).
                 if (ui.adding && content == SheetContent.Adding && !wide && !ui.fullscreen && !store.sceneEditor &&
                     !studioWorkspace) {

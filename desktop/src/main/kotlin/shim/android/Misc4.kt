@@ -37,7 +37,8 @@ class PackageInfo {
     @JvmField var versionName: String? = com.aurea.aurea.BuildConfig.VERSION_NAME
     @JvmField @Deprecated("Android") var versionCode: Int = com.aurea.aurea.BuildConfig.VERSION_CODE
     @JvmField var firstInstallTime: Long = 0
-    @JvmField var lastUpdateTime: Long = 0
+    /** A data do programa: muda a cada versão montada (fontes e caches só se refazem aí). */
+    @JvmField var lastUpdateTime: Long = runCatching { java.io.File(com.aurea.pc.PcApp::class.java.protectionDomain.codeSource.location.toURI()).lastModified() }.getOrDefault(0L)
     @JvmField var applicationInfo: ApplicationInfo? = ApplicationInfo.app
     val longVersionCode: Long get() = com.aurea.aurea.BuildConfig.VERSION_CODE.toLong()
     companion object { val app = PackageInfo() }

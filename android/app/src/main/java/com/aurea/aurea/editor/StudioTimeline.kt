@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -44,6 +45,17 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isAltPressed
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -76,6 +88,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import com.aurea.aurea.R
 import com.aurea.aurea.editor.timeline.MarkerColors
+import com.aurea.aurea.editor.timeline.TimelinePlatform
+import com.aurea.aurea.editor.timeline.TimelineZoomRequests
 import com.aurea.aurea.engine.KeyframeRow
 import com.aurea.aurea.engine.LayerRow
 import com.aurea.aurea.engine.TrackProperty
@@ -102,7 +116,8 @@ import kotlin.math.roundToInt
 
 private val RulerH = 46.dp
 private val RulerSingleH = 36.dp
-private val RowH = 36.dp
+/** No computador a altura vem da plataforma: com poucas faixas cabem os quadros e o som do vídeo. */
+private fun rowHeight(store: EditorStore) = (PlatformStudio.rowHeight?.invoke(store) ?: 36f).dp
 private val RowGap = 4.dp
 private val EyeW = 38.dp
 private val HandleW = 40.dp
@@ -155,10 +170,64 @@ internal object StudioKeys {
 }
 
 /** As faixas, da frente para o fundo; as de som vêm depois das visuais. Linha 0 (projeto antigo): a camada é a própria faixa. */
-internal fun studioRows(layers: List<LayerRow>): List<StudioRow> =
+internal fun studioRows(layers: List<LayerRow>): List<StudioRow> = studioPack(layers) ?:
     layers.groupBy { if (it.trackId != 0) "t${it.trackId}" else "l${it.id}" }
         .map { (key, clips) -> StudioRow(key, clips.sortedBy { it.startFrame }) }
         .sortedWith(compareBy({ it.audio }, { it.front.zIndex }))
+
+/** A partir deste número a faixa já foi arrumada no projeto (`Engine::kArrangedTrack`). */
+private const val ARRANGED_TRACK = 1 shl 20
+
+/**
+ * Computador: quem não se cruza no tempo aparece na mesma faixa, como num editor de vídeo. É a
+ * conta de `Composition::arrange_rows`; a primeira edição grava no projeto ([EditorStore.arrangeTracks]).
+ */
+private fun studioPack(layers: List<LayerRow>): List<StudioRow>? {
+    if (!PlatformStudio.desktop || layers.isEmpty() || layers.any { it.trackId >= ARRANGED_TRACK || it.clipToBelow || it.magnetic }) return null
+    val level = HashMap<Long, Int>()
+    val placed = ArrayList<LayerRow>(layers.size)
+    for (l in layers.sortedByDescending { it.zIndex }) {
+        val audio = l.kind == LayerType.Audio.kind
+        val media = l.kind == LayerType.Video.kind || l.kind == LayerType.Image.kind || l.kind == LayerType.Group.kind
+        var at = if (audio || media) 0 else 1
+        for (p in placed) if ((p.kind == LayerType.Audio.kind) == audio && p.startFrame < l.endFrame && p.endFrame > l.startFrame) at = max(at, level.getValue(p.id) + 1)
+        level[l.id] = at
+        placed += l
+    }
+    val (sound, picture) = placed.groupBy { (it.kind == LayerType.Audio.kind) to level.getValue(it.id) }.entries.partition { it.key.first }
+    fun rows(from: List<Map.Entry<Pair<Boolean, Int>, List<LayerRow>>>) = from.map { (key, clips) -> StudioRow("p${key.first}${key.second}", clips.sortedBy { it.startFrame }) }
+    return rows(picture.sortedByDescending { it.key.second }) + rows(sound).sortedBy { it.front.zIndex }
+}
+
+/** Computador: a mídia que acabou de entrar desce para a faixa mais baixa em que cabe por cima de tudo o que ela cobre. */
+internal fun studioSettle(store: EditorStore, id: Long) {
+    val all = studioRows(store.layers)
+    val clip = store.layers.firstOrNull { it.id == id } ?: return
+    if (clip.trackId < ARRANGED_TRACK) return
+    val rows = all.slice(studioSpan(all, clip.kind == LayerType.Audio.kind))
+    val own = rows.indexOfFirst { row -> row.clips.any { it.id == id } }
+    if (own < 0 || rows[own].clips.size > 1) return
+    var free: StudioRow? = null
+    for (row in if (clip.kind == LayerType.Audio.kind) rows.filterIndexed { i, _ -> i != own } else rows.drop(own + 1)) {
+        if (row.overlap(id, clip.startFrame, clip.endFrame) != null) { if (clip.kind == LayerType.Audio.kind) continue else break }
+        free = row
+    }
+    free?.let { store.dropClips(listOf(id), 0, it.front.id) }
+}
+
+/** Computador: o vão clicado entre dois clipes; Delete o fecha. */
+internal class StudioGap(val row: List<Long>, val from: Int, val to: Int)
+
+/** Fecha o vão: em todas as faixas quando nenhuma tem clipe ali; senão, só na dele. */
+internal fun studioCloseGap(store: EditorStore, gap: StudioGap) {
+    store.arrangeTracks()
+    val free = store.layers.none { it.id !in gap.row && it.startFrame < gap.to && it.endFrame > gap.from }
+    val moving = store.layers.filter { it.startFrame >= gap.to && !it.locked && (free || it.id in gap.row) }
+    val by = gap.to - gap.from
+    store.beginGesture("fechar vao")
+    store.setLayerRanges(LongArray(moving.size) { moving[it].id }, IntArray(moving.size) { moving[it].startFrame - by }, IntArray(moving.size) { moving[it].endFrame - by })
+    store.endGesture()
+}
 
 /** Os índices das faixas do mesmo tipo (visual ou som) de [audio]: uma camada só anda entre elas. */
 private fun studioSpan(rows: List<StudioRow>, audio: Boolean): IntRange {
@@ -171,11 +240,17 @@ private fun studioSpan(rows: List<StudioRow>, audio: Boolean): IntRange {
  * vizinha; numa faixa dividida, ela sai para uma faixa própria desse lado.
  */
 internal fun studioShift(store: EditorStore, layer: Long, up: Boolean): Boolean {
+    if (PlatformStudio.desktop) store.arrangeTracks()
     val all = studioRows(store.layers)
     val audio = all.firstOrNull { row -> row.clips.any { it.id == layer } }?.audio ?: return false
     val rows = all.slice(studioSpan(all, audio))
     val index = rows.indexOfFirst { row -> row.clips.any { it.id == layer } }
     val row = rows.getOrNull(index) ?: return false
+    // Computador: entra na faixa vizinha quando há espaço.
+    if (PlatformStudio.desktop) rows.getOrNull(if (up) index - 1 else index + 1)?.let { next ->
+        val clip = row.clips.first { it.id == layer }
+        if (next.overlap(layer, clip.startFrame, clip.endFrame) == null && store.dropClips(listOf(layer), 0, next.front.id) != 0L) return true
+    }
     val alone = row.clips.size == 1
     val anchor = when {
         up && alone -> rows.getOrNull(index - 1) ?: return false
@@ -200,6 +275,10 @@ private fun studioMoveRow(store: EditorStore, row: StudioRow, before: StudioRow?
 
 /** Leva a camada para começar em [start]; se cair em cima da vizinha, ganha uma faixa própria logo acima. */
 internal fun studioMoveTo(store: EditorStore, layer: LayerRow, start: Int) {
+    if (PlatformStudio.desktop) {
+        store.arrangeTracks()
+        if (store.dropClips(listOf(layer.id), start - layer.startFrame) != 0L) return
+    }
     val end = start + layer.endFrame - layer.startFrame
     store.beginGesture("mover")
     store.setLayerRanges(longArrayOf(layer.id), intArrayOf(start), intArrayOf(end))
@@ -208,7 +287,24 @@ internal fun studioMoveTo(store: EditorStore, layer: LayerRow, start: Int) {
     store.endGesture()
 }
 
-private enum class StudioDragKind { TrimIn, TrimOut, Move, Keys, Row }
+/** Fecha (ou abre) o espaço que aparar [before] deixou: o que vem depois dela anda junto, em todas as faixas. */
+internal fun studioRipple(store: EditorStore, before: LayerRow) {
+    val now = store.layers.firstOrNull { it.id == before.id } ?: return
+    studioRipple(store, before, now.startFrame, now.endFrame)
+}
+
+/** O mesmo, com as bordas novas já sabidas (a lista do app ainda pode ser a de antes). */
+internal fun studioRipple(store: EditorStore, before: LayerRow, start: Int, end: Int) {
+    val head = before.startFrame - start
+    val shift = if (head != 0) head else end - before.endFrame
+    if (shift == 0) return
+    val moving = store.layers.filter { !it.locked && (if (it.id == before.id) head != 0 else it.startFrame >= before.endFrame) }
+    fun from(l: LayerRow) = (if (l.id == before.id) start else l.startFrame) + shift
+    fun to(l: LayerRow) = (if (l.id == before.id) end else l.endFrame) + shift
+    store.setLayerRanges(LongArray(moving.size) { moving[it].id }, IntArray(moving.size) { from(moving[it]) }, IntArray(moving.size) { to(moving[it]) })
+}
+
+private enum class StudioDragKind { TrimIn, TrimOut, Move, Keys, Row, Slip, Slide }
 
 private class StudioDrag(
     val kind: StudioDragKind,
@@ -225,6 +321,15 @@ private class StudioDrag(
     /** Faixa de destino (uma antes da primeira do tipo = acima dela; uma depois da última = abaixo). */
     var target by mutableIntStateOf(row)
     var changed = false
+    /** Computador: Ctrl empurra o que vem depois; Alt leva uma cópia. */
+    var insert = false
+    var copy by mutableStateOf(false)
+    /** Até onde a borda vai sem entrar no clipe ao lado. */
+    var floor = 0
+    var ceiling = Int.MAX_VALUE
+    val tool = TimelinePlatform.tool
+    /** Quadros já aceitos pelo motor (roll, slip e slide andam por diferença). */
+    var applied = 0
 }
 
 @Stable
@@ -234,6 +339,14 @@ private class StudioView(pxPerFrame: Float) {
     var scrollY by mutableFloatStateOf(0f)
     var drag by mutableStateOf<StudioDrag?>(null)
     var scrubbing by mutableStateOf(false)
+    /** Computador: o laço de seleção, a camada do menu do botão direito e o ponteiro em cima de uma borda. */
+    var lasso by mutableStateOf<Rect?>(null)
+    var menu by mutableStateOf<Pair<Long, Offset>?>(null)
+    var overEdge by mutableStateOf(false)
+    /** Tesoura: o x do ponteiro, ou −1 fora das faixas. */
+    var razorX by mutableFloatStateOf(-1f)
+    var tapAt = 0L
+    var tapClip = 0L
 }
 
 /** [single]: só a faixa da camada escolhida (com um painel aberto embaixo). */
@@ -260,12 +373,14 @@ private fun StudioLanes(
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
-    val center = width / 2f
+    // Aurea PC: o 0 fica à esquerda, a vista rola sozinha e o cabeçote anda pela régua.
+    val anchored = TimelinePlatform.anchorAtStart && !single
+    val center = if (anchored) with(density) { (EyeW + 14.dp).toPx() } else width / 2f
     val rulerH = with(density) { (if (single) RulerSingleH else RulerH).toPx() }
     val texts = rememberTextMeasurer(64)
     val musicLabel = if (onMusic != null) stringResource(R.string.studio_add_music) else null
     val addMusic by rememberUpdatedState(onMusic)
-    val rowH = with(density) { RowH.toPx() }
+    val rowH = with(density) { rowHeight(store).toPx() }
     val pitch = rowH + with(density) { RowGap.toPx() }
     val eyeW = with(density) { EyeW.toPx() }
     val handleW = with(density) { HandleW.toPx() }
@@ -273,19 +388,65 @@ private fun StudioLanes(
     val waves = remember { EditWaveCache() }
     val currentRows by rememberUpdatedState(rows)
     val duration by rememberUpdatedState(store.project.durationFrames)
-    val contentBottom = rulerH + (rows.size + if (onMusic != null) 1 else 0) * pitch + bottomInset
+    val contentBottomState = rememberUpdatedState(rulerH + (rows.size + if (onMusic != null) 1 else 0) * pitch + bottomInset)
+    val contentBottom = contentBottomState.value
+    val contentBottomNow by contentBottomState
 
     fun frameAt(x: Float) = view.scrollFrames + (x - center) / view.pxPerFrame
     fun rowAt(y: Float): Int = floor((y - rulerH + view.scrollY) / pitch).toInt()
-    fun clampX() { view.scrollFrames = clampCentered(view.scrollFrames, duration) }
-    fun clampY() { view.scrollY = view.scrollY.coerceIn(0f, max(0f, contentBottom - height)) }
+    fun clampX() {
+        view.scrollFrames = if (!anchored) clampCentered(view.scrollFrames, duration)
+            else view.scrollFrames.coerceIn(0f, max(0f, duration - (width - center) * .6f / view.pxPerFrame))
+    }
+    /** Zoom mantendo o quadro sob [x] parado na tela. */
+    fun zoomAt(x: Float, factor: Float) {
+        val frame = frameAt(x)
+        view.pxPerFrame = (view.pxPerFrame * factor).coerceIn(with(density) { 0.02.dp.toPx() }, with(density) { 40.dp.toPx() })
+        view.scrollFrames = frame - (x - center) / view.pxPerFrame
+        clampX()
+    }
+    fun fit() {
+        if (duration <= 0 || width <= center) return
+        view.pxPerFrame = ((width - center - handleW - with(density) { 24.dp.toPx() }) / duration)
+            .coerceIn(with(density) { 0.02.dp.toPx() }, with(density) { 12.dp.toPx() })
+        view.scrollFrames = 0f
+    }
+    if (anchored) androidx.compose.runtime.SideEffect {
+        TimelinePlatform.frameAt = { frameAt(it).roundToInt().coerceAtLeast(0) }
+        TimelinePlatform.rowAt = { y -> if (y < rulerH) 0L else currentRows.getOrNull(rowAt(y))?.front?.id ?: 0L }
+    }
+    /** Tesoura: gruda no cabeçote e nos marcadores com o encaixe ligado. */
+    fun razorFrame(x: Float): Int {
+        val frame = frameAt(x).roundToInt()
+        if (!store.snapping) return frame
+        val reach = with(density) { 7.dp.toPx() } / view.pxPerFrame
+        return (store.markers.frames.toList() + store.playhead).minByOrNull { abs(it - frame) }?.takeIf { abs(it - frame) <= reach } ?: frame
+    }
+    fun clampY() { view.scrollY = view.scrollY.coerceIn(0f, max(0f, contentBottomNow - height)) }
 
     LaunchedEffect(duration, view.pxPerFrame) { if (view.drag == null) clampX() }
     LaunchedEffect(contentBottom, height) { clampY() }
-    LaunchedEffect(view) {
+    LaunchedEffect(view, anchored, width) {
         snapshotFlow { store.playhead }.collect { frame ->
-            if (view.drag == null && !view.scrubbing) view.scrollFrames = frame.toFloat()
+            if (view.drag != null || view.scrubbing) return@collect
+            if (!anchored) { view.scrollFrames = frame.toFloat(); return@collect }
+            // Vira a página quando o cabeçote sai da vista (tocando: logo na borda direita).
+            val at = center + (frame - view.scrollFrames) * view.pxPerFrame
+            if (at < center - 1f || at > width - handleW) {
+                view.scrollFrames = if (store.playing) frame.toFloat() else frame - (width - center) * .3f / view.pxPerFrame
+                clampX()
+            }
         }
+    }
+    if (anchored) {
+        LaunchedEffect(store.projectGeneration, duration > 0, width > center) { fit() }
+        LaunchedEffect(view, width) {
+            TimelineZoomRequests.flow.collect { factor ->
+                val at = center + (store.playhead - view.scrollFrames) * view.pxPerFrame
+                zoomAt(if (at in center..width) at else width / 2f, factor)
+            }
+        }
+        LaunchedEffect(view, width) { TimelineZoomRequests.fitFlow.collect { fit() } }
     }
     // A camada escolhida rola para dentro da vista, acima da barra de edição rápida.
     val primary = store.primary
@@ -330,10 +491,39 @@ private fun StudioLanes(
             val span = studioSpan(currentRows, clip.kind == LayerType.Audio.kind)
             drag.target = rowAt(drag.pointer.y).coerceIn(span.first - 1, span.last + 1)
         }
+        if (drag.kind == StudioDragKind.TrimIn) delta = max(delta, drag.floor - clip.startFrame)
+        if (drag.kind == StudioDragKind.TrimOut && drag.ceiling != Int.MAX_VALUE) delta = min(delta, drag.ceiling - clip.endFrame)
         if (snapped >= 0 && snapped != drag.snapped) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         drag.snapped = snapped
         if (delta == drag.delta) return
         drag.delta = delta
+        /** Pede a diferença ao motor; se ele recusa tudo, tenta um passo menor (o fim da mídia). */
+        fun shift(operation: Int, sign: Int = 1, previous: Long = 0, next: Long = 0) {
+            var step = delta - drag.applied
+            while (step != 0 && !store.shiftClipTime(clip.id, operation, step * sign, previous, next)) step /= 2
+            drag.applied += step
+            if (step != 0) drag.changed = true
+        }
+        val trimming = drag.kind == StudioDragKind.TrimIn || drag.kind == StudioDragKind.TrimOut
+        if (drag.kind == StudioDragKind.Slip) { shift(2, sign = -1); return }
+        if (drag.kind == StudioDragKind.Slide || trimming && drag.tool == TimelinePlatform.CutTool.Roll) {
+            val around = currentRows.firstOrNull { row -> row.clips.any { it.id == clip.id } }?.clips.orEmpty()
+            val here = around.firstOrNull { it.id == clip.id } ?: return
+            val before = around.firstOrNull { it.id != clip.id && it.endFrame == here.startFrame }?.id ?: 0L
+            val after = around.firstOrNull { it.id != clip.id && it.startFrame == here.endFrame }?.id ?: 0L
+            when {
+                drag.kind == StudioDragKind.Slide -> if (before != 0L && after != 0L) shift(5, previous = before, next = after)
+                drag.kind == StudioDragKind.TrimIn -> if (before != 0L) shift(3, previous = before)
+                else -> if (after != 0L) shift(4, next = after)
+            }
+            return
+        }
+        if (trimming && drag.tool == TimelinePlatform.CutTool.Stretch) {
+            val from = if (drag.kind == StudioDragKind.TrimIn) (clip.startFrame + delta).coerceIn(0, clip.endFrame - 1) else clip.startFrame
+            val to = if (drag.kind == StudioDragKind.TrimOut) (clip.endFrame + delta).coerceAtLeast(clip.startFrame + 1) else clip.endFrame
+            if (store.stretchLayerSpan(clip.id, from, to)) drag.changed = true
+            return
+        }
         // Aparar vai ao motor a cada passo: quem limita (mídia, vizinhos) é ele.
         if (drag.kind == StudioDragKind.TrimIn) { store.trimStart(clip.id, (clip.startFrame + delta).coerceAtLeast(0)); drag.changed = true }
         if (drag.kind == StudioDragKind.TrimOut) { store.trimEnd(clip.id, clip.endFrame + delta); drag.changed = true }
@@ -343,10 +533,12 @@ private fun StudioLanes(
         val clip = drag.clip
         val list = currentRows
         when (drag.kind) {
-            StudioDragKind.TrimIn, StudioDragKind.TrimOut -> Unit
+            StudioDragKind.TrimIn, StudioDragKind.TrimOut -> if (drag.tool == TimelinePlatform.CutTool.Ripple) studioRipple(store, clip)
+            StudioDragKind.Slip, StudioDragKind.Slide -> Unit
             StudioDragKind.Keys -> store.moveKeyframesTogether(clip.id, drag.keys, drag.delta)
             StudioDragKind.Row -> {
                 val row = list.getOrNull(drag.row) ?: return
+                if (PlatformStudio.desktop) store.arrangeTracks()
                 if (drag.target != drag.row && drag.target != drag.row + 1) studioMoveRow(store, row, list.getOrNull(drag.target)?.takeIf { it.audio == row.audio })
             }
             StudioDragKind.Move -> {
@@ -355,6 +547,19 @@ private fun StudioLanes(
                 val delta = max(drag.delta, -(moving.minOfOrNull { it.startFrame } ?: 0))
                 val changesRow = !many && !single && drag.target != drag.row
                 if (delta == 0 && !changesRow) return
+                if (PlatformStudio.desktop) {
+                    // Como nos editores de vídeo: solta por cima (ou empurrando), no lugar e na faixa do ponteiro.
+                    store.arrangeTracks()
+                    val span = studioSpan(list, clip.kind == LayerType.Audio.kind)
+                    val anchor = when {
+                        !changesRow -> 0L
+                        drag.target < span.first -> -1L
+                        drag.target > span.last -> -2L
+                        else -> list[drag.target].front.id
+                    }
+                    val first = store.dropClips(moving.map { it.id }, delta, anchor, drag.insert, drag.copy)
+                    if (first != 0L) { if (drag.copy && !many) store.select(first); return }
+                }
                 store.beginGesture("mover")
                 if (delta != 0) store.setLayerRanges(LongArray(moving.size) { moving[it].id },
                     IntArray(moving.size) { moving[it].startFrame + delta }, IntArray(moving.size) { moving[it].endFrame + delta })
@@ -391,13 +596,43 @@ private fun StudioLanes(
             }
             if (push == 0f) continue
             view.scrollFrames = (view.scrollFrames + push.coerceIn(-1f, 1f) * with(density) { 9.dp.toPx() } / view.pxPerFrame).coerceAtLeast(0f)
+            if (anchored) clampX()
             update(drag)
         }
     }
 
     Box(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize().pointerInput(store, width, single) {
-            val slop = viewConfiguration.touchSlop
+        Canvas(Modifier.fillMaxSize().then(if (!anchored) Modifier else Modifier.pointerInput(store, width, height) {
+            // Roda: anda nas faixas (ou no tempo, se todas cabem); Shift: tempo; Ctrl ou Alt: zoom no ponteiro.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: continue
+                    if (event.type == PointerEventType.Exit) view.razorX = -1f
+                    if (event.type == PointerEventType.Move && !change.pressed) {
+                        val p = change.position
+                        view.razorX = if (p.y >= rulerH && p.x > center && p.x < width - handleW) p.x else -1f
+                        val row = if (p.y >= rulerH && p.x < width - handleW) currentRows.getOrNull(rowAt(p.y)) else null
+                        val reach = 6.dp.toPx()
+                        view.overEdge = row?.clips?.any { clip ->
+                            abs(center + (clip.startFrame - view.scrollFrames) * view.pxPerFrame - p.x) <= reach ||
+                                abs(center + (clip.endFrame - view.scrollFrames) * view.pxPerFrame - p.x) <= reach
+                        } == true
+                    }
+                    if (event.type != PointerEventType.Scroll) continue
+                    val wheel = change.scrollDelta.let { if (it.y != 0f) it.y else it.x }
+                    if (wheel == 0f) continue
+                    val keys = event.keyboardModifiers
+                    when {
+                        keys.isCtrlPressed || keys.isAltPressed -> zoomAt(change.position.x, if (wheel < 0f) 1.2f else 1f / 1.2f)
+                        change.scrollDelta.y != 0f && !keys.isShiftPressed && contentBottomNow > height -> { view.scrollY += wheel * pitch; clampY() }
+                        else -> { view.scrollFrames += wheel * 56.dp.toPx() / view.pxPerFrame; clampX() }
+                    }
+                    change.consume()
+                }
+            }
+        }.then(if (view.overEdge) Modifier.pointerHoverIcon(TimelinePlatform.resizeCursor ?: PointerIcon.Default) else Modifier)).pointerInput(store, width, single) {
+            val touchSlop = viewConfiguration.touchSlop
             val longPressMs = viewConfiguration.longPressTimeoutMillis
 
             fun keysAt(clip: LayerRow, x: Float): List<KeyframeRow> {
@@ -433,10 +668,10 @@ private fun StudioLanes(
                     return null
                 }
                 if (store.playing) store.pause()
-                return StudioDrag(kind, clip, row, keys, frameAt(at.x), if (kind == StudioDragKind.Row) null else snaps(clip), view.scrollFrames).also { it.pointer = at }
+                return StudioDrag(kind, clip, row, keys, frameAt(at.x), if (kind == StudioDragKind.Row || kind == StudioDragKind.Slip) null else snaps(clip), view.scrollFrames).also { it.pointer = at }
             }
 
-            fun tap(p: Offset) {
+            fun tap(p: Offset, additive: Boolean = false) {
                 if (p.y < rulerH) {
                     val frames = store.markers.frames
                     val near = frames.minByOrNull { abs(it - frameAt(p.x)) }
@@ -448,8 +683,25 @@ private fun StudioLanes(
                 val hit = clipAt(p)
                 if (hit == null && rowAt(p.y) == currentRows.size && frameAt(p.x) >= 0f && frameAt(p.x) <= duration && !store.layerSelectMode)
                     addMusic?.let { it(); return }
-                if (hit == null) { if (!single && !store.layerSelectMode) store.clearSelection(); return }
+                if (hit == null) {
+                    if (!single && !store.layerSelectMode) store.clearSelection()
+                    if (anchored) PlatformStudio.gap = currentRows.getOrNull(rowAt(p.y))?.let { row ->
+                        val frame = frameAt(p.x)
+                        val next = row.clips.filter { it.startFrame > frame }.minOfOrNull { it.startFrame } ?: return@let null
+                        StudioGap(row.clips.map { it.id }, row.clips.filter { it.endFrame <= frame }.maxOfOrNull { it.endFrame } ?: 0, next).takeIf { frame >= 0f }
+                    }
+                    return
+                }
                 val clip = hit.second
+                if (anchored) {
+                    // Computador: Ctrl/Shift soma; o segundo clique rápido abre a camada; clicar de novo não solta.
+                    val now = System.nanoTime() / 1_000_000
+                    val again = clip.id == view.tapClip && now - view.tapAt < 400
+                    view.tapClip = clip.id
+                    view.tapAt = now
+                    if (additive) { store.select(clip.id, additive = true); return }
+                    if (again && !store.layerSelectMode) { view.tapAt = 0; PlatformStudio.onOpen?.invoke(store, clip); return }
+                }
                 if (store.layerSelectMode) { store.toggleLayerPick(clip.id); return }
                 val keys = if (clip.id == store.primary) keysAt(clip, p.x) else emptyList()
                 if (keys.isNotEmpty()) {
@@ -457,18 +709,103 @@ private fun StudioLanes(
                     store.selectKeyframe(clip.id, keys.first())
                     store.seek(keys.first().time + clip.startFrame - clip.offsetFrames)
                 } else if (clip.id != store.primary || store.selection.size > 1) store.select(clip.id)
-                else if (!single) store.clearSelection()
+                else if (!single && !anchored) store.clearSelection()
+            }
+
+            /** Computador: régua = cabeçote embaixo do ponteiro; vazio = laço; botão do meio = arrastar a vista. */
+            suspend fun AwaitPointerEventScope.follow(id: PointerId, step: (Offset, Offset) -> Unit): Offset? {
+                var last: Offset? = null
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: return last
+                    if (!change.pressed) return last
+                    val before = last ?: change.previousPosition
+                    last = change.position
+                    step(change.position, before)
+                    change.consume()
+                }
             }
 
             awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
+                val down = if (anchored) anyDown() else awaitFirstDown(requireUnconsumed = false)
                 if (down.isConsumed) return@awaitEachGesture
                 val origin = down.position
                 val hit = if (origin.y >= rulerH) clipAt(origin) else null
-                val knob = hit?.second?.takeIf { it.id == store.primary && !store.layerSelectMode }?.let { clip ->
+                val mouse = anchored && down.type == PointerType.Mouse
+                val slop = if (mouse) 3.dp.toPx() else touchSlop
+                val modifiers = currentEvent.keyboardModifiers
+                PlatformStudio.gap = null
+                if (mouse && hit != null && TimelinePlatform.tool == TimelinePlatform.CutTool.Track && !currentEvent.buttons.isSecondaryPressed && origin.x < width - handleW) {
+                    // Tudo daqui para a frente (Shift: só esta faixa); arrastar leva junto.
+                    val from = hit.second.startFrame
+                    val ids = (if (modifiers.isShiftPressed) currentRows[hit.first].clips else store.layers).filter { it.startFrame >= from && it.id != hit.second.id }.map { it.id }
+                    if (hit.second.id !in store.selection || store.selection.size != ids.size + 1) {
+                        store.clearSelection()
+                        (ids + hit.second.id).forEach { store.select(it, additive = true) }
+                    }
+                }
+                val additive = mouse && (modifiers.isCtrlPressed || modifiers.isShiftPressed)
+                if (mouse && currentEvent.buttons.isSecondaryPressed) {
+                    if (origin.y < rulerH) {
+                        val near = store.markers.frames.minByOrNull { abs(it - frameAt(origin.x)) }
+                        if (near != null && abs(near - frameAt(origin.x)) * view.pxPerFrame < edge) store.openMarkerEditor(near)
+                    } else if (hit != null) {
+                        if (hit.second.id !in store.selection) store.select(hit.second.id)
+                        view.menu = hit.second.id to origin
+                    }
+                    return@awaitEachGesture
+                }
+                if (mouse && currentEvent.buttons.isTertiaryPressed) {
+                    follow(down.id) { p, before ->
+                        view.scrollFrames -= (p.x - before.x) / view.pxPerFrame; clampX()
+                        view.scrollY -= p.y - before.y; clampY()
+                    }
+                    return@awaitEachGesture
+                }
+                if (anchored && origin.y < rulerH) {
+                    fun at(x: Float) = frameAt(x).roundToInt().coerceIn(0, max(0, duration - 1))
+                    store.pause()
+                    view.scrubbing = true
+                    store.scrubStart(at(origin.x))
+                    try {
+                        follow(down.id) { p, _ ->
+                            if (p.x > width - handleW || p.x < center) { view.scrollFrames += (if (p.x < center) -1f else 1f) * 14.dp.toPx() / view.pxPerFrame; clampX() }
+                            store.scrubTo(at(p.x))
+                        } ?: tap(origin)
+                    } finally {
+                        store.scrubEnd()
+                        view.scrubbing = false
+                    }
+                    return@awaitEachGesture
+                }
+                if (mouse && hit == null && origin.x < width - handleW) {
+                    val top = origin.y + view.scrollY
+                    val from = frameAt(origin.x)
+                    val end = follow(down.id) { p, _ ->
+                        val x = center + (from - view.scrollFrames) * view.pxPerFrame
+                        val y = top - view.scrollY
+                        view.lasso = Rect(min(x, p.x), min(y, p.y), max(x, p.x), max(y, p.y))
+                    }
+                    val box = view.lasso
+                    view.lasso = null
+                    if (end == null || box == null || box.maxDimension < slop) { tap(origin); return@awaitEachGesture }
+                    val range = frameAt(box.left)..frameAt(box.right)
+                    val picked = currentRows.slice(rowAt(box.top).coerceAtLeast(0)..min(currentRows.lastIndex, rowAt(box.bottom)))
+                        .flatMap { it.clips }.filter { it.startFrame < range.endInclusive && it.endFrame > range.start }
+                    if (!additive) store.clearSelection()
+                    picked.forEach { if (it.id !in store.selection) store.select(it.id, additive = true) }
+                    return@awaitEachGesture
+                }
+                if (mouse && hit != null && TimelinePlatform.tool == TimelinePlatform.CutTool.Razor && origin.x < width - handleW) {
+                    // Tesoura: um clique corta ali; com Shift, todas as faixas.
+                    store.arrangeTracks()
+                    store.splitAtPlayhead(if (modifiers.isShiftPressed) store.layers.filter { !it.locked }.map { it.id } else listOf(hit.second.id), razorFrame(origin.x))
+                    follow(down.id) { _, _ -> }
+                    return@awaitEachGesture
+                }
+                val knob = hit?.second?.takeIf { (it.id == store.primary || mouse) && !store.layerSelectMode }?.let { clip ->
                     val left = center + (clip.startFrame - view.scrollFrames) * view.pxPerFrame
                     val right = center + (clip.endFrame - view.scrollFrames) * view.pxPerFrame
-                    val inside = min(edge, (right - left) / 4f)
+                    val inside = min(if (mouse) 7.dp.toPx() else edge, (right - left) / 4f)
                     when {
                         origin.x <= left + inside -> StudioDragKind.TrimIn
                         origin.x >= right - inside -> StudioDragKind.TrimOut
@@ -488,15 +825,17 @@ private fun StudioLanes(
                     }
                     result
                 }
-                if (phase == 0) { if (!handle) tap(origin); return@awaitEachGesture }
+                if (phase == 0) { if (!handle && !(mouse && hit != null && TimelinePlatform.tool == TimelinePlatform.CutTool.Track)) tap(origin, additive); return@awaitEachGesture }
                 val active: StudioDrag? = when {
                     phase == 2 -> null
                     handle -> rowAt(origin.y).let { start(StudioDragKind.Row, it, currentRows[it].front, origin) }
-                    knob != null -> start(knob, hit.first, hit.second, origin)
-                    phase == null && hit != null -> {
+                    knob != null -> start(knob, hit.first, hit.second, origin)?.also { if (hit.second.id != store.primary) store.select(hit.second.id) }
+                    (phase == null || mouse) && hit != null -> {
                         val clip = hit.second
                         val keys = if (clip.id == store.primary) keysAt(clip, origin.x) else emptyList()
-                        start(if (keys.isNotEmpty()) StudioDragKind.Keys else StudioDragKind.Move, hit.first, clip, origin, keys)
+                        val tool = TimelinePlatform.tool
+                        start(if (tool == TimelinePlatform.CutTool.Slip) StudioDragKind.Slip else if (tool == TimelinePlatform.CutTool.Slide) StudioDragKind.Slide
+                            else if (keys.isNotEmpty()) StudioDragKind.Keys else StudioDragKind.Move, hit.first, clip, origin, keys)
                             ?.also { if (clip.id !in store.selection) store.select(clip.id) }
                     }
                     phase == null && origin.y < rulerH -> {
@@ -511,9 +850,18 @@ private fun StudioLanes(
                     else -> null
                 }
                 if (active != null && phase == null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                val trims = active?.kind == StudioDragKind.TrimIn || active?.kind == StudioDragKind.TrimOut
+                val trims = active != null && active.kind in listOf(StudioDragKind.TrimIn, StudioDragKind.TrimOut, StudioDragKind.Slip, StudioDragKind.Slide)
                 if (trims) store.beginGesture("aparar")
+                if (anchored && active != null && trims) {
+                    store.arrangeTracks()
+                    if (active.tool != TimelinePlatform.CutTool.Ripple && active.tool != TimelinePlatform.CutTool.Roll) {
+                        val around = currentRows.getOrNull(active.row)?.clips.orEmpty().filter { it.id != active.clip.id }
+                        active.floor = around.filter { it.endFrame <= active.clip.startFrame }.maxOfOrNull { it.endFrame } ?: 0
+                        active.ceiling = around.filter { it.startFrame >= active.clip.endFrame }.minOfOrNull { it.startFrame } ?: Int.MAX_VALUE
+                    }
+                }
                 view.drag = active
+                if (anchored && active == null && phase != 2) return@awaitEachGesture
                 if (active == null) {
                     store.pause()
                     view.scrubbing = true
@@ -545,6 +893,7 @@ private fun StudioLanes(
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (active != null) {
                             active.pointer = change.position
+                            if (mouse) { active.insert = event.keyboardModifiers.isCtrlPressed; active.copy = event.keyboardModifiers.isAltPressed }
                             update(active)
                         } else {
                             view.scrollFrames -= (change.position.x - last.x) / view.pxPerFrame
@@ -563,12 +912,28 @@ private fun StudioLanes(
                     view.drag = null
                     if (active != null) {
                         clampX()
-                        if (view.scrollFrames != active.startScroll) store.seek(view.scrollFrames.roundToInt())
+                        if (anchored) Unit
+                        else if (view.scrollFrames != active.startScroll) store.seek(view.scrollFrames.roundToInt())
                         else view.scrollFrames = store.playhead.toFloat()
                     }
                 }
             }
-        }) { drawStudio(store, view, rows, waves, texts, musicLabel, center, rulerH, rowH, pitch, fps, eyeW, if (single) 0f else handleW, density.density) }
+        }) { drawStudio(store, view, rows, waves, texts, musicLabel, center, rulerH, rowH, pitch, fps, eyeW, if (single) 0f else handleW, density.density, anchored) }
+        // Num desenho à parte: tocar move só o cabeçote, sem refazer as faixas.
+        if (anchored) Canvas(Modifier.fillMaxSize()) {
+            drawPlayhead(texts, center + (store.playhead - view.scrollFrames) * view.pxPerFrame, store.playhead, fps, view.pxPerFrame, eyeW, density.density)
+            view.lasso?.let { box ->
+                drawRect(AureaColors.Accent.copy(alpha = .14f), box.topLeft, box.size)
+                drawRect(AureaColors.Accent, box.topLeft, box.size, style = Stroke(density.density))
+            }
+            if (TimelinePlatform.tool == TimelinePlatform.CutTool.Razor && view.razorX >= 0f) {
+                val at = center + (razorFrame(view.razorX) - view.scrollFrames) * view.pxPerFrame
+                drawLine(AureaColors.Keyframe, Offset(at, rulerH), Offset(at, size.height), 1.5f * density.density)
+            }
+        }
+        view.menu?.let { (id, at) ->
+            Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.size(1.dp)) { PlatformStudio.clipMenu?.invoke(store, id) { view.menu = null } }
+        }
 
         val visible by remember(rows, height, pitch) {
             derivedStateOf {
@@ -583,7 +948,7 @@ private fun StudioLanes(
                 val shown = row.visible
                 val eye = stringResource(R.string.studio_visible, row.front.name)
                 Box(
-                    Modifier.offset { IntOffset(0, (i * pitch - view.scrollY).roundToInt()) }.size(EyeW, RowH)
+                    Modifier.offset { IntOffset(0, (i * pitch - view.scrollY).roundToInt()) }.size(EyeW, rowHeight(store))
                         .clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)).background(AureaColors.EditorRowPill)
                         .testTag("studio.row.$i.eye").semantics { contentDescription = eye; role = Role.Switch; selected = shown }
                         .tocavel(shrink = .9f) {
@@ -592,7 +957,12 @@ private fun StudioLanes(
                             store.endGesture()
                         },
                     contentAlignment = Alignment.Center,
-                ) { EditToolIcon(if (shown) EditIcon.Eye else EditIcon.EyeOff, if (shown) AureaColors.Muted else AureaColors.Disabled, 18.dp) }
+                ) {
+                    val head = PlatformStudio.trackHead
+                    val tint = if (shown) AureaColors.Muted else AureaColors.Disabled
+                    if (head == null) EditToolIcon(if (shown) EditIcon.Eye else EditIcon.EyeOff, tint, 18.dp)
+                    else head(store, row, if (row.audio) "A${i - rows.count { !it.audio } + 1}" else "V${rows.count { !it.audio } - i}", rowHeight(store), tint)
+                }
                 row.clips.forEach { clip -> key(clip.id) { StudioClipTarget(store, clip, view, i, center, width, pitch) } }
             }
         }
@@ -614,7 +984,7 @@ private fun StudioClipTarget(store: EditorStore, clip: LayerRow, view: StudioVie
     val picked = clip.id in store.selection
     Box(
         Modifier.offset { IntOffset(left, (row * pitch - view.scrollY).roundToInt()) }
-            .width(with(density) { w.toDp() }).height(RowH).testTag("studio.clip.$row")
+            .width(with(density) { w.toDp() }).height(rowHeight(store)).testTag("studio.clip.$row")
             .semantics {
                 contentDescription = clip.name
                 selected = picked
@@ -647,7 +1017,7 @@ private fun DrawScope.drawName(texts: TextMeasurer, icon: EditIcon, name: String
 
 private fun DrawScope.drawStudio(
     store: EditorStore, view: StudioView, rows: List<StudioRow>, waves: EditWaveCache, texts: TextMeasurer, musicLabel: String?,
-    center: Float, rulerH: Float, rowH: Float, pitch: Float, fps: Float, eyeW: Float, handleW: Float, dp: Float,
+    center: Float, rulerH: Float, rowH: Float, pitch: Float, fps: Float, eyeW: Float, handleW: Float, dp: Float, anchored: Boolean = false,
 ) {
     val scale = view.pxPerFrame
     val scroll = view.scrollFrames
@@ -665,7 +1035,11 @@ private fun DrawScope.drawStudio(
         rows.forEachIndexed { i, row ->
             val top = rulerH + i * pitch - view.scrollY
             if (top > size.height || top + rowH < rulerH) return@forEachIndexed
-            row.clips.forEach { if (drag?.kind != StudioDragKind.Move || drag.clip.id != it.id) clip(it, 0, top, it.id in selection, it.id == primary, drag) }
+            row.clips.forEach { if (drag?.kind != StudioDragKind.Move || drag.clip.id != it.id || drag.copy) clip(it, 0, top, it.id in selection, it.id == primary, drag) }
+        }
+        PlatformStudio.gap?.let { gap ->
+            val i = rows.indexOfFirst { row -> row.clips.any { it.id in gap.row } }
+            if (i >= 0) drawRoundRect(AureaColors.Text.copy(alpha = .16f), Offset(x(gap.from.toFloat()), rulerH + i * pitch - view.scrollY), Size((gap.to - gap.from) * scale, rowH), CornerRadius(8f * dp))
         }
         if (musicLabel != null) {
             val top = rulerH + rows.size * pitch - view.scrollY
@@ -712,6 +1086,11 @@ private fun DrawScope.drawStudio(
         val at = x(tick.toFloat())
         val long = tick % step == 0
         drawLine(if (long) AureaColors.Muted else AureaColors.TickWeak, Offset(at, 0f), Offset(at, (if (long) 13f else 6f) * dp), dp)
+        // No PC o cabeçote anda: a régua mostra o tempo de dois em dois traços longos.
+        if (anchored && long && tick / step % 2 == 0) {
+            val label = texts.measure(studioClock(tick, fps), AureaType.of(10f, FontWeight.W500).copy(fontFeatureSettings = "tnum"), softWrap = false, maxLines = 1)
+            drawText(label, AureaColors.Muted, Offset(at - label.size.width / 2f, 21f * dp - label.size.height / 2f))
+        }
         tick += small
     }
     val markers = store.markers
@@ -722,15 +1101,29 @@ private fun DrawScope.drawStudio(
             moveTo(at - 5f * dp, 0f); lineTo(at + 5f * dp, 0f); lineTo(at + 5f * dp, 7f * dp); lineTo(at, 12f * dp); lineTo(at - 5f * dp, 7f * dp); close()
         }, Color(MarkerColors.display(markers.colors[i])))
     }
-    // O quadro atual, o tempo no meio e o cabeçote parado, interrompido por ele.
-    drawRect(AureaColors.Accent, Offset(center, 0f), Size((scale).coerceIn(3f * dp, 14f * dp), 6f * dp))
-    drawLine(AureaColors.Text, Offset(center, 0f), Offset(center, 13f * dp), 1.8f * dp)
-    val frame = scroll.roundToInt().coerceAtLeast(0)
+    if (!anchored) drawPlayhead(texts, center, scroll.roundToInt().coerceAtLeast(0), fps, scale, 0f, dp)
+}
+
+/** Qualquer botão do mouse: o [awaitFirstDown] do computador só vê o principal. */
+private suspend fun AwaitPointerEventScope.anyDown(): androidx.compose.ui.input.pointer.PointerInputChange {
+    while (true) awaitPointerEvent().let { if (it.type == PointerEventType.Press) return it.changes.first() }
+}
+
+private fun studioClock(frame: Int, fps: Float): String {
     val rate = fps.roundToInt().coerceAtLeast(1)
-    val clock = texts.measure("%02d:%02d:%02d".format(java.util.Locale.ROOT, frame / rate / 60, frame / rate % 60, frame % rate),
-        AureaType.of(12f, FontWeight.W600).copy(fontFeatureSettings = "tnum"), softWrap = false, maxLines = 1)
-    drawText(clock, AureaColors.Text, Offset(center - clock.size.width / 2f, 21f * dp - clock.size.height / 2f))
-    drawLine(AureaColors.Text, Offset(center, 29f * dp), Offset(center, size.height), 1.8f * dp, StrokeCap.Round)
+    return "%02d:%02d:%02d".format(java.util.Locale.ROOT, frame / rate / 60, frame / rate % 60, frame % rate)
+}
+
+/** O quadro atual, o tempo e o cabeçote, interrompido por ele. */
+private fun DrawScope.drawPlayhead(texts: TextMeasurer, at: Float, frame: Int, fps: Float, scale: Float, left: Float, dp: Float) {
+    if (at < left || at > size.width) return
+    val clock = texts.measure(studioClock(frame, fps), AureaType.of(12f, FontWeight.W600).copy(fontFeatureSettings = "tnum"), softWrap = false, maxLines = 1)
+    // left > 0 = PC: o tempo anda por cima dos números da régua.
+    if (left > 0f) drawRect(AureaColors.EditorCanvas, Offset(at - clock.size.width / 2f - 8f * dp, 13.5f * dp), Size(clock.size.width + 16f * dp, 15f * dp))
+    drawRect(AureaColors.Accent, Offset(at, 0f), Size((scale).coerceIn(3f * dp, 14f * dp), 6f * dp))
+    drawLine(AureaColors.Text, Offset(at, 0f), Offset(at, 13f * dp), 1.8f * dp)
+    drawText(clock, AureaColors.Text, Offset(at - clock.size.width / 2f, 21f * dp - clock.size.height / 2f))
+    drawLine(AureaColors.Text, Offset(at, 29f * dp), Offset(at, size.height), 1.8f * dp, StrokeCap.Round)
 }
 
 private fun DrawScope.drawStudioClip(
@@ -752,20 +1145,25 @@ private fun DrawScope.drawStudioClip(
         drawWave(store, clip, waves, generation, top, rowH, origin + shift * scale, scale, from, to, dp, Color.White.copy(alpha = .35f * alpha))
     } else if (picture) {
         // Vídeo e imagem: só a tira de quadros, sem nome.
-        val tile = rowH
+        val ratio = if (PlatformStudio.desktop) 1.6f else 1f
+        val tile = rowH * ratio
         val px = rowH.roundToInt().coerceIn(16, 192)
         var k = floor((from - left) / tile).toInt().coerceAtLeast(0)
         clipPath(Path().apply { addRoundRect(RoundRect(left, top, left + w, top + rowH, radius)) }) {
             while (left + k * tile < to) {
                 val frame = (clip.startFrame + k * tile / scale).roundToInt().coerceIn(clip.startFrame, max(clip.startFrame, clip.endFrame - 1))
-                waves.thumbnail(store, clip.id, frame, px, generation)?.let { bitmap ->
+                waves.thumbnail(store, clip.id, frame, px, generation, clip.startFrame - clip.offsetFrames)?.let { bitmap ->
                     val image = bitmap.asImageBitmap()
-                    val side = min(image.width, image.height).coerceAtLeast(1)
-                    drawImage(image, IntOffset((image.width - side) / 2, (image.height - side) / 2), IntSize(side, side),
+                    val w0 = min(image.width.toFloat(), image.height * ratio).roundToInt().coerceAtLeast(1)
+                    val h0 = (w0 / ratio).roundToInt().coerceIn(1, image.height)
+                    drawImage(image, IntOffset((image.width - w0) / 2, (image.height - h0) / 2), IntSize(w0, h0),
                         IntOffset((left + k * tile).roundToInt(), top.roundToInt()), IntSize(tile.roundToInt() + 1, rowH.roundToInt()), alpha = alpha)
                 }
                 k++
             }
+            // Computador: o som do vídeo embaixo dos quadros.
+            if (PlatformStudio.desktop && clip.kind == LayerType.Video.kind) drawWave(store, clip, waves, generation, top + rowH * .66f, rowH * .34f,
+                origin + shift * scale, scale, from, to, dp, Color.White.copy(alpha = .7f * alpha), Color.Black.copy(alpha = .55f))
         }
     }
     // O nome acompanha a vista, depois da aba do olho.
@@ -775,7 +1173,8 @@ private fun DrawScope.drawStudioClip(
     val keys = StudioKeys.of(store.keyframes[clip.id])
     if (keys.isNotEmpty()) {
         val moving = drag?.takeIf { it.kind == StudioDragKind.Keys && it.clip.id == clip.id }
-        val playhead = store.playhead
+        // Tocando no PC, ler o cabeçote aqui refaria as faixas a cada quadro.
+        val playhead = if (TimelinePlatform.anchorAtStart && store.playing) -1 else store.playhead
         var lastTime = Int.MIN_VALUE
         for (key in keys) {
             if (key.time == lastTime) continue

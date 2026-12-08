@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,6 +97,13 @@ private const val StudioMaxDepth = 5
 
 private class StudioTool(val id: String, val icon: EditIcon, val label: Int, val action: () -> Unit)
 
+/** O painel que cada ferramenta abre: no PC a fileira fica à vista e a do painel aberto acende. */
+private val StudioToolPanels = mapOf(
+    "transform" to EditorPanel.Transform, "fx" to EditorPanel.Effects, "preset" to EditorPanel.Presets, "blend" to EditorPanel.Appearance,
+    "volume" to EditorPanel.Audio, "fade" to EditorPanel.Audio, "textMotion" to EditorPanel.Text, "speed" to EditorPanel.Speed,
+    "filters" to EditorPanel.Filters, "adjust" to EditorPanel.Adjust, "lens" to EditorPanel.Camera, "mask" to EditorPanel.Mask,
+)
+
 @Composable
 internal fun StudioEditor(store: EditorStore, ui: EditorUi, stage: @Composable (Modifier) -> Unit, wide: Boolean) {
     LaunchedEffect(Unit) { ViewModes.columnOpen = false }
@@ -108,7 +116,7 @@ internal fun StudioEditor(store: EditorStore, ui: EditorUi, stage: @Composable (
     val tools = rememberLazyListState()
     LaunchedEffect(layer?.id) { tools.scrollToItem(0) }
     val panel = ui.panel.takeUnless { ui.fullscreen }
-    val curve = panel == EditorPanel.Curve && !wide
+    val curve = panel == EditorPanel.Curve && !wide && !PlatformStudio.desktop
     val texting = store.textEditLayer != null && !ui.fullscreen
     BoxWithConstraints(Modifier.fillMaxSize().background(AureaColors.EditorCanvas).testTag("studio")) {
         val total = maxHeight
@@ -127,7 +135,7 @@ internal fun StudioEditor(store: EditorStore, ui: EditorUi, stage: @Composable (
         }
         val timeline: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier) {
-                val quick = layer.takeUnless { picking }
+                val quick = layer.takeUnless { picking || PlatformStudio.desktop }
                 KeepLtr { StudioTimeline(store, Modifier.fillMaxSize(), single = false, bottomInset = if (quick != null) 52f else 0f,
                     onMusic = actions.music.takeIf { store.precompDepth == 0 }) }
                 if (quick != null) StudioQuickBar(store, quick, Modifier.align(Alignment.BottomCenter))
@@ -143,7 +151,16 @@ internal fun StudioEditor(store: EditorStore, ui: EditorUi, stage: @Composable (
         val strip: @Composable () -> Unit = {
             KeepLtr { StudioTimeline(store, Modifier.fillMaxWidth().height(StripH), single = layer != null) }
         }
-        Column(Modifier.fillMaxSize()) {
+        val platform = PlatformStudio.layout
+        if (platform != null) platform(store, ui, StudioSlots(
+            layer = layer, panelOpen = panel != null || texting, texting = texting,
+            topBar = { StudioProjectBar(store, ui) { if (layer != null && !picking && store.selection.size == 1) Box(Modifier.weight(1f)) { StudioLayerBar(store, layer) } else StudioTitle(store) } },
+            textBar = { TextStyleBar(store) }, preview = preview, playBar = { StudioPlayBar(store, ui) },
+            levels = { if (store.precompDepth > 0) StudioLevels(store) }, timeline = timeline,
+            panelBar = { if (panel != null) StudioPanelBar(store, ui, panel, layer) },
+            panel = { modifier -> if (texting) TextEditPanel(store, modifier) else panelBody(modifier) },
+            tools = { modifier -> if (layer != null) StudioRail(store, ui, layer, actions, modifier) },
+        )) else Column(Modifier.fillMaxSize()) {
             if (!ui.fullscreen) Box(Modifier.fillMaxWidth().height(if (texting) 52.dp else topBar).zIndex(if (texting) 2f else 0f)) {
                 when {
                     texting -> TextStyleBar(store)
@@ -216,15 +233,17 @@ private fun BarIcon(
     icon: EditIcon, label: String, tag: String, enabled: Boolean = true, active: Boolean = false, width: Dp = 44.dp,
     onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
-    Box(
-        Modifier.size(width, 44.dp).testTag(tag).semantics { contentDescription = label; role = Role.Button; if (active) selected = true }
-            .tocavel(enabled = enabled, shrink = .9f, onLongClick = onLongClick, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { EditToolIcon(icon, if (!enabled) AureaColors.Disabled else if (active) AureaColors.Accent else AureaColors.Text, 21.dp) }
+    StudioTip(tag, label) {
+        Box(
+            Modifier.size(width, 44.dp).testTag(tag).semantics { contentDescription = label; role = Role.Button; if (active) selected = true }
+                .tocavel(enabled = enabled, shrink = .9f, onLongClick = onLongClick, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { EditToolIcon(icon, if (!enabled) AureaColors.Disabled else if (active) AureaColors.Accent else AureaColors.Text, 21.dp) }
+    }
 }
 
 @Composable
-private fun StudioProjectBar(store: EditorStore, ui: EditorUi) {
+private fun StudioProjectBar(store: EditorStore, ui: EditorUi, middle: @Composable RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) {
     var menu by remember { mutableStateOf(false) }
     val project = store.project
     val short = minOf(project.width, project.height)
@@ -239,7 +258,7 @@ private fun StudioProjectBar(store: EditorStore, ui: EditorUi) {
     val plugins = com.aurea.aurea.effects.pluginEditorMenuEntries(store)
     Row(Modifier.fillMaxWidth().height(BarH).background(AureaColors.EditorTopBar).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         BoxedIcon(EditIcon.Close, stringResource(R.string.common_close), "studio.close") { store.closeProject() }
-        Spacer(Modifier.weight(1f))
+        middle()
         Box {
             BoxedIcon(EditIcon.More, stringResource(R.string.edit_more), "studio.more") { menu = true }
             AnchoredMenu(menu, { menu = false }, buildList {
@@ -271,13 +290,20 @@ private fun StudioProjectBar(store: EditorStore, ui: EditorUi) {
     }
 }
 
+/** O nome do projeto no meio da barra (só no arranjo de computador). */
+@Composable
+private fun RowScope.StudioTitle(store: EditorStore) = Text(store.project.title, style = AureaType.of(14f, FontWeight.W600), maxLines = 1,
+    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+
 private val BoxShape = RoundedCornerShape(10.dp)
 
 /** Os botões da barra do projeto: ícone numa caixa arredondada. */
 @Composable
 private fun BoxedIcon(icon: EditIcon, label: String, tag: String, fill: Color = AureaColors.EditorRowPill, tint: Color = AureaColors.Text, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).testTag(tag).semantics { contentDescription = label; role = Role.Button }.tocavel(shrink = .92f, onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(38.dp).clip(BoxShape).background(fill), contentAlignment = Alignment.Center) { EditToolIcon(icon, tint, 20.dp) }
+    StudioTip(tag, label) {
+        Box(Modifier.size(44.dp).testTag(tag).semantics { contentDescription = label; role = Role.Button }.tocavel(shrink = .92f, onClick = onClick), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).clip(BoxShape).background(fill), contentAlignment = Alignment.Center) { EditToolIcon(icon, tint, 20.dp) }
+        }
     }
 }
 
@@ -513,7 +539,23 @@ private fun StudioFooter(store: EditorStore, layer: LayerRow?, actions: StudioAc
     val tools = if (layer == null) actions.add() else actions.tools(layer)
     LazyRow(Modifier.fillMaxWidth().height(height).background(AureaColors.EditorBar).testTag("studio.footer"), state = scroll,
         contentPadding = PaddingValues(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        items(tools, key = { it.id }) { if (layer == null) AddButton(it) else ToolButton(it) }
+        items(tools, key = { it.id }) { tool -> if (layer == null) AddButton(tool) else ToolButton(tool) }
+    }
+}
+
+/** Aurea PC: as mesmas ferramentas da camada em pé, ao lado dos controles; a do painel aberto fica acesa. */
+@Composable
+private fun StudioRail(store: EditorStore, ui: EditorUi, layer: LayerRow, actions: StudioActions, modifier: Modifier) {
+    val many = store.selection.size > 1
+    val tools = if (!many) actions.tools(layer) else buildList {
+        if (store.precompDepth < StudioMaxDepth) add(StudioTool("group", EditIcon.GroupLayers, R.string.studio_group) { store.changeLayerSelectMode(false); store.precompose() })
+        add(StudioTool("duplicate", EditIcon.Duplicate, R.string.edit_clip_duplicate) { store.duplicateLayers(); store.changeLayerSelectMode(false) })
+        add(StudioTool("delete", EditIcon.Delete, R.string.edit_clip_delete) { store.deleteLayers(); store.changeLayerSelectMode(false) })
+    }
+    androidx.compose.foundation.lazy.LazyColumn(modifier.background(AureaColors.EditorBar).testTag("studio.rail"), contentPadding = PaddingValues(vertical = 4.dp)) {
+        items(tools, key = { it.id }) { tool ->
+            Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) { ToolButton(tool, active = !many && ui.panel != null && StudioToolPanels[tool.id] == ui.panel) }
+        }
     }
 }
 
@@ -533,12 +575,12 @@ private fun AddButton(tool: StudioTool) {
 }
 
 @Composable
-private fun ToolButton(tool: StudioTool, enabled: Boolean = true) {
+private fun ToolButton(tool: StudioTool, enabled: Boolean = true, active: Boolean = false) {
     val label = stringResource(tool.label)
-    val color = if (enabled) AureaColors.Text else AureaColors.Disabled
+    val color = if (!enabled) AureaColors.Disabled else if (active) AureaColors.Accent else AureaColors.Text
     Column(
         Modifier.widthIn(min = 62.dp, max = 120.dp).fillMaxHeight().testTag("studio.tool.${tool.id}")
-            .semantics(mergeDescendants = true) { contentDescription = label; role = Role.Button }
+            .semantics(mergeDescendants = true) { contentDescription = label; role = Role.Button; if (active) selected = true }
             .tocavel(enabled = enabled, shrink = .92f, haptic = true, onClick = tool.action).padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {

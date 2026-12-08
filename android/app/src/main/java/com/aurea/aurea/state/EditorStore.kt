@@ -1431,7 +1431,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().assets.open(name).use { input ->
             pending.outputStream().use { output -> input.copyTo(output) }
         }
-        check(pending.renameTo(font)) { "Could not install $name" }
+        // Windows: o arquivo em uso não é trocado; se já é o mesmo, serve.
+        check(pending.renameTo(font) || font.length() == pending.length()) { "Could not install $name" }
+        pending.delete()
         runCatching { mark.writeText("$stamp:${font.length()}") }
     }
 
@@ -4964,6 +4966,16 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         return ok
     }
 
+    /** Aurea PC: grava no projeto as faixas que a Edição já mostra ([com.aurea.aurea.editor.studioRows]). */
+    fun arrangeTracks() { if (!destroyed && ready && engine.arrangeTracks()) refreshNow() }
+
+    /** Aurea PC: solta clipes numa faixa, por cima ([insert]: empurrando) do que houver; 0 = recusado. */
+    fun dropClips(ids: Collection<Long>, delta: Int, anchor: Long = 0L, insert: Boolean = false, copy: Boolean = false): Long {
+        val first = engine.dropClips(ids.toLongArray(), delta.toLong(), anchor, insert, copy)
+        if (first != 0L) refreshNow()
+        return first
+    }
+
     /**
      * Arrasto vertical de UM trecho na timeline (como na referência: só ele
      * anda, nunca a linha inteira). [mode] 0 = fileira própria logo acima da
@@ -4991,13 +5003,18 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** Camada de ajuste nova (no topo): um nulo marcado como ajuste — os efeitos que entrarem nela valem para tudo abaixo. */
     fun addAdjustmentLayer(): Long? {
+        // Criar, marcar e dar nome desfazem num passo só (como no iPhone).
+        send { beginUndoGroup("ajuste") }
         val id = engine.addNull(false)
+        if (id >= 0) {
+            engine.setLayerAdjustment(id, true)
+            renameLayer(id, appText(R.string.target_adjust))
+        }
+        send { endUndoGroup() }
         if (id < 0) {
             errorMessage = appText(R.string.msg_nao_foi_possivel_criar_a_camada_2, -id)
             return null
         }
-        engine.setLayerAdjustment(id, true)
-        renameLayer(id, appText(R.string.target_adjust))
         refreshNow()
         select(id)
         showToast(appText(R.string.msg_camada_de_ajuste_adicione_efeitos_nela))
@@ -5241,15 +5258,15 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (query.isBlank()) emptyList() else engine.searchLayers(query.trim()).toList()
 
     /** Divide as camadas escolhidas no playhead (as que o cobrem). */
-    fun splitAtPlayhead(ids: Collection<Long> = editingSelection) {
-        val t = playhead
+    fun splitAtPlayhead(ids: Collection<Long> = editingSelection, at: Int? = null) {
+        val t = at ?: playhead
         // 0.3.6 (keys, item 4): TOCANDO, `playhead` vem quadros atrás do motor: o
         // corte caía à esquerda de onde o cabeçote parava e, logo depois do começo
         // do clipe, nem acontecia (o filtro abaixo o descartava). Aí o lote pausa
         // e divide no quadro em que a prévia parou (`splitLayerAtPlayhead`, lido
         // pelo motor); a folga deixa o motor decidir quem o cabeçote cobre.
         // Parado, segue o quadro explícito de sempre.
-        val live = playing
+        val live = playing && at == null
         val slack = if (live) LIVE_SPLIT_SLACK else 0
         val targets = editingLayers.filter { it.id in ids && t + slack > it.startFrame && t < it.endFrame + slack }
         if (targets.isEmpty() || destroyed || !ready) return
@@ -5435,6 +5452,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             showToast(appText(R.string.app_slip_blocked))
         refreshNow()
     }
+
+    /** Slip (2), roll (3 começo, 4 fim) e slide (5) pelo mouse: [amount] em quadros; falso = o motor recusou. */
+    fun shiftClipTime(layer: Long, operation: Int, amount: Int, previous: Long = 0, next: Long = 0): Boolean =
+        engine.editClipTime(layer, operation, amount.toLong(), previous, next).also { if (it) refreshNow() }
 
     private fun detailOf(layer: Long): LayerDetail? =
         if (engine.queryLayerDetail(layer, detailBuffer)) LayerDetail.read(detailBuffer) else null
@@ -11147,7 +11168,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      */
     fun stretchLayerSpan(layer: Long, start: Int, end: Int): Boolean {
         val ok = engine.stretchLayerSpan(layer, start.toLong(), end.toLong())
-        if (ok) refreshNow()
+        if (ok) { thumbnails.unalias(layer); refreshNow() }
         return ok
     }
 
@@ -12412,6 +12433,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         // sistema o apague.
         val file = localFileOf(uri) ?: return uri.toString()
         if (isDurableAppFile(file)) return file.absolutePath
+        if (com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia && file.isFile &&
+            !file.absolutePath.startsWith(getApplication<Application>().cacheDir.absolutePath)) return file.absolutePath
         return copyIntoApp(uri)?.absolutePath ?: file.absolutePath
     }
 
@@ -13463,7 +13486,9 @@ class ThumbnailCache(private val engine: AureaEngine) {
     // = camada 1 no frame 0 → miniatura de outra camada).
     // 0.5.3: `group` != 0 = camada de dentro de um grupo aberto na timeline (os
     // ids se repetem entre composições; o grupo faz parte da chave).
-    private data class Key(val layer: Long, val frame: Int, val height: Int, val group: Long = 0L)
+    // [content]: `frame` contado do começo da MÍDIA (a Edição): mover, cortar com
+    // ripple e slip não trocam nem embaralham as miniaturas prontas.
+    private data class Key(val layer: Long, val frame: Int, val height: Int, val group: Long = 0L, val content: Boolean = false)
 
     // Por BYTES (Fase 8B §12): 400 miniaturas de 96 px de altura em 16:9 já
     // passavam de 25 MB. Teto: 1/16 do heap do app, entre 8 e 24 MB.
@@ -13493,11 +13518,14 @@ class ThumbnailCache(private val engine: AureaEngine) {
     }
 
     /** O tempo da camada mudou (velocidade, rampa, ao contrário): volta a pedir as dela. */
-    fun unalias(layer: Long) { owners.remove(layer) }
+    fun unalias(layer: Long) {
+        owners.remove(layer)
+        cache.snapshot().keys.forEach { if (it.content && it.layer == layer) cache.remove(it) }
+    }
 
     /** Quem chama arredonda o frame para a grade de 250 ms do motor (a timeline pede um frame por balde). */
-    fun get(layer: Long, timelineFrame: Int, heightPx: Int, group: Long = 0L): Bitmap? {
-        val key = if (group == 0L) Key(ownerOf(layer), timelineFrame, heightPx) else Key(layer, timelineFrame, heightPx, group)
+    fun get(layer: Long, timelineFrame: Int, heightPx: Int, group: Long = 0L, origin: Int? = null): Bitmap? {
+        val key = if (origin != null) Key(ownerOf(layer), timelineFrame - origin, heightPx, content = true) else if (group == 0L) Key(ownerOf(layer), timelineFrame, heightPx) else Key(layer, timelineFrame, heightPx, group)
         cache.get(key)?.let { return it }
         buffer.clear()
         val bytes = if (group == 0L) engine.queryThumbnail(layer, timelineFrame, heightPx, buffer, width)

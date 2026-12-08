@@ -526,7 +526,7 @@ private fun BetaBanner(version: AppVersion, onTap: () -> Unit) {
 
 /** Colar/trocar/remover a chave da Groq (guardada cifrada, nunca mostrada de volta). */
 @Composable
-private fun GroqKeyDialog(store: EditorStore, onDismiss: () -> Unit) {
+internal fun GroqKeyDialog(store: EditorStore, onDismiss: () -> Unit) {
     var key by remember { mutableStateOf("") }
     AureaDialog(
         title = stringResource(R.string.settings_groq_key),
@@ -578,7 +578,7 @@ private fun SecretDialogField(value: String, onValueChange: (String) -> Unit, pl
 
 /** Nome de cada tema (o id é o salvo nos Ajustes). */
 @Composable
-private fun themeName(id: String): String = stringResource(when (id) {
+internal fun themeName(id: String): String = stringResource(when (id) {
     "amoled" -> R.string.theme_amoled
     "old_aurea" -> R.string.theme_old_aurea
     "midnight" -> R.string.theme_midnight

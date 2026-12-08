@@ -127,7 +127,7 @@ fun HyperScreen(store: EditorStore) {
 
     Column(Modifier.fillMaxSize().background(AureaColors.Background).safeDrawingPadding()) {
         HyperTopBar(flow, enabled = !running && !flow.finishing && !flow.importing, showStep = true)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+        Column(Modifier.paywallWidth().align(Alignment.CenterHorizontally).weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
             // 1.1.5: sem o AureaHyper a tela segue só com o AureaEnchance (grátis);
             // os planos aparecem embaixo para os outros recursos.
             val unlocked = access == HyperAccess.Unlocked
@@ -241,7 +241,7 @@ fun HyperLockedPanel(access: HyperAccess, onSignIn: () -> Unit, onRetry: () -> U
             }
         }
         // 1.0.9: o AureaHyper tem planos semanal, mensal e anual (todos liberam tudo).
-        if (access == HyperAccess.Locked) {
+        if (access == HyperAccess.Locked && com.aurea.aurea.ui.platform.PlatformFeatures.storePurchases) {
             Spacer(Modifier.height(18.dp))
             SubscriptionOptions(PaidItem.hyperTools)
         }
@@ -263,7 +263,7 @@ fun HyperLockedDialog(onDismiss: () -> Unit) {
                 Text(stringResource(R.string.editor_fechar))
             }
             if (signingIn) Box(Modifier.weight(1f)) { ContaScreen(conta) }
-            else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+            else Column(Modifier.paywallWidth().align(Alignment.CenterHorizontally).weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                 HyperLockedPanel(access, onSignIn = { signingIn = true }, onRetry = { conta.atualizarAcessos(retryPurchases = true) })
                 Spacer(Modifier.height(24.dp))
             }

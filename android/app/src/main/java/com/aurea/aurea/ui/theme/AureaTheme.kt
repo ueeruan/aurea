@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
@@ -90,7 +92,9 @@ fun Modifier.tocavel(
         animationSpec = tween(if (pressed) AureaMotion.PRESS_ALPHA_DOWN_MS else AureaMotion.PRESS_ALPHA_UP_MS),
         label = "tocavel-opacidade",
     )
-    this
+    val keys = com.aurea.aurea.ui.platform.PlatformFeatures.buttonKeys
+    val own = remember { booleanArrayOf(false) }
+    (if (keys == null) this else onFocusChanged { own[0] = it.isFocused }.onPreviewKeyEvent { own[0] && keys(it) })
         .combinedClickable(
             interactionSource = interaction,
             indication = null,

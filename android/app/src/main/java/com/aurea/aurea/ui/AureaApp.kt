@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -39,6 +41,7 @@ import com.aurea.aurea.config.rememberProjectBackupAction
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.editor.EditorScreen
 import com.aurea.aurea.home.HomeScreen
+import com.aurea.aurea.ui.platform.PlatformFeatures
 import com.aurea.aurea.hyper.HyperScreen
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.state.Screen
@@ -92,7 +95,9 @@ fun AureaApp(store: EditorStore, conta: com.aurea.aurea.conta.ContaViewModel? = 
             if (!AppConfigStore.betaMigrationBuild && conta != null && !conta.logado) com.aurea.aurea.conta.ContaScreen(conta) else AnimatedContent(
                 targetState = store.screen,
                 transitionSpec = {
-                    if (targetState == Screen.Editor) {
+                    if (PlatformFeatures.homeScreen != null) {
+                        fadeIn(tween(90)) togetherWith fadeOut(tween(90))
+                    } else if (targetState == Screen.Editor) {
                         slideInHorizontally(tween(500)) { it * sign } togetherWith slideOutHorizontally(tween(500)) { -it / 3 * sign }
                     } else {
                         slideInHorizontally(tween(500)) { -it / 3 * sign } togetherWith slideOutHorizontally(tween(500)) { it * sign }
@@ -101,7 +106,7 @@ fun AureaApp(store: EditorStore, conta: com.aurea.aurea.conta.ContaViewModel? = 
                 label = "tela",
             ) { screen ->
                 when (screen) {
-                    Screen.Home -> HomeScreen(store)
+                    Screen.Home -> PlatformFeatures.homeScreen?.invoke(store) ?: HomeScreen(store)
                     Screen.Editor -> EditorScreen(store)
                     Screen.Hyper -> HyperScreen(store)
                 }

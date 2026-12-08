@@ -339,7 +339,8 @@ public:
     /// Distribui as camadas em poucas faixas (`trackId`), sem duas se cobrirem:
     /// a mídia que couber na de baixo, texto e ajuste acima, áudio à parte. A
     /// ordem de desenho acompanha as faixas. Só da montagem pronta (AutoEdit).
-    void arrange_rows();
+    /// `first` = menor número das faixas novas.
+    void arrange_rows(u32 first = 0);
     /// Leitura do arquivo: uma faixa da Edição antiga (bits: 1 áudio, 4 mudo/olho, 8 solo).
     void restore_edit_track(u32 id, u32 bits);
     /// Solta as faixas da Edição antiga. `bake`: o olho, o mudo e o solo da faixa

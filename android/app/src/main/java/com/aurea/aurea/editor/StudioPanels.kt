@@ -21,6 +21,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,6 +81,8 @@ internal object StudioRequests {
     /** Aba de Editar texto (Fonte, Estilo, Tipografia, Animação) e o cartão de animação aberto. */
     var textTab by mutableIntStateOf(0)
     var textMotion by mutableIntStateOf(0)
+    /** Aba de Transformar pedida por atalho (Aurea PC); o painel atende e limpa. */
+    var transformTab by mutableStateOf<TransformTab?>(null)
 }
 
 private val StudioFaces = listOf(
@@ -171,6 +174,12 @@ internal fun StudioTransformPanel(env: PanelEnv) {
     val camera = detail.kind == LayerType.Camera.kind
     val faces = if (camera) StudioFaces.filter { it.first != TransformTab.Inclinar } else StudioFaces
     var picked by rememberSaveable { mutableIntStateOf(0) }
+    val asked = StudioRequests.transformTab
+    LaunchedEffect(asked) {
+        if (asked == null) return@LaunchedEffect
+        faces.indexOfFirst { it.first == asked }.let { if (it >= 0) picked = it }
+        StudioRequests.transformTab = null
+    }
     val index = picked.coerceIn(0, faces.lastIndex)
     val face = faces[index].first
     val show3D by remember(store) { derivedStateOf { uses3D(store.detail) } }

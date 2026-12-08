@@ -292,7 +292,8 @@ internal fun ExportScreen(store: EditorStore, onOpenProjectSettings: (() -> Unit
             return@Dialog
         }
         Box(Modifier.fillMaxSize().background(AureaColors.ExportPage).testTag("export.page")) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // No computador a coluna fica no meio: linhas da largura do monitor são difíceis de ler.
+            Column((if (PlatformStudio.desktop) Modifier.align(Alignment.Center).widthIn(max = 720.dp) else Modifier).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 ExportTopBar(
                     title = settings?.let { stringResource(it.nameRes()) } ?: stringResource(R.string.om_exp_title),
                     back = settings != null, enabled = !exporter.busy,
@@ -1066,7 +1067,9 @@ private fun ResultPage(store: EditorStore, item: ExportItem, opts: ExportOptions
     val sequenceFrames = remember(st.format) {
         if (st.format == ExportFormat.Sequence) exporter.imagePlan(opts, compW, compH, compFps, store.exportDuration(opts.trimToContent)).frames else 0
     }
-    Column(Modifier.fillMaxSize().background(AureaColors.ExportResult).statusBarsPadding().navigationBarsPadding().testTag("export.result")) {
+    val reveal = PlatformStudio.reveal.takeIf { uri != null && st.savedToGallery }
+    Box(Modifier.fillMaxSize().background(AureaColors.ExportResult), contentAlignment = Alignment.Center) {
+    Column((if (PlatformStudio.desktop) Modifier.widthIn(max = 960.dp) else Modifier).fillMaxSize().statusBarsPadding().navigationBarsPadding().testTag("export.result")) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1086,10 +1089,10 @@ private fun ResultPage(store: EditorStore, item: ExportItem, opts: ExportOptions
                 CupertinoIcon(CupertinoGlyph.Xmark, 18.dp, AureaColors.ExportHint)
             }
         }
-        Box(Modifier.weight(0.58f).fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp))
+        Box(Modifier.weight(if (PlatformStudio.desktop) 0.74f else 0.58f).fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp))
             .background(AureaColors.AddPanelDeep)) {
             if (uri != null) when (st.format) {
-                ExportFormat.Video -> ResultVideo(uri, Modifier.fillMaxSize())
+                ExportFormat.Video -> PlatformStudio.resultVideo?.invoke(uri, Modifier.fillMaxSize()) ?: ResultVideo(uri, Modifier.fillMaxSize())
                 ExportFormat.Gif -> ResultGif(uri, Modifier.fillMaxSize())
                 ExportFormat.Frame -> ResultImage(uri, zip = false, Modifier.fillMaxSize())
                 ExportFormat.Sequence -> Box(Modifier.fillMaxSize()) {
@@ -1111,14 +1114,15 @@ private fun ResultPage(store: EditorStore, item: ExportItem, opts: ExportOptions
                 )
             }
         }
-        Column(Modifier.weight(0.42f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.weight(if (PlatformStudio.desktop) 0.26f else 0.42f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
             if (st.message.isNotBlank()) {
                 Text(st.message, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp),
                     style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.OnImage70)))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val saved = st.savedToGallery
-                ResultButton(
+                if (reveal != null && uri != null) ResultButton(stringResource(reveal.first), CupertinoGlyph.CheckmarkCircleFill, "export.result.save", Modifier.weight(1f)) { reveal.second(uri) }
+                else ResultButton(
                     if (saved) savedLabel else stringResource(R.string.om_exp_save),
                     if (saved) CupertinoGlyph.CheckmarkCircleFill else CupertinoGlyph.ArrowDownToLine,
                     "export.result.save", Modifier.weight(1f),
@@ -1128,11 +1132,13 @@ private fun ResultPage(store: EditorStore, item: ExportItem, opts: ExportOptions
                     if (saved) confirm(st.message.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: savedLabel)
                     else exporter.retryGallery()
                 }
-                ResultButton(stringResource(R.string.editor_compartilhar), CupertinoGlyph.SquareArrowUp, "export.result.share", Modifier.weight(1f)) {
+                if (reveal != null) ResultButton(stringResource(R.string.om_exp_save_as), CupertinoGlyph.ArrowDownToLine, "export.result.saveAs", Modifier.weight(1f)) {
+                    saveAs.launch(exporter.suggestedName())
+                } else ResultButton(stringResource(R.string.editor_compartilhar), CupertinoGlyph.SquareArrowUp, "export.result.share", Modifier.weight(1f)) {
                     exporter.shareIntent()?.let { runCatching { context.startActivity(it) } }
                 }
             }
-            if (uri != null && st.phase == ExportPhase.Done) {
+            if (uri != null && st.phase == ExportPhase.Done && reveal == null) {
                 Box(
                     Modifier.fillMaxWidth().padding(top = 6.dp).height(44.dp)
                         .testTag("export.result.saveAs").tocavel { saveAs.launch(exporter.suggestedName()) },
@@ -1142,6 +1148,7 @@ private fun ResultPage(store: EditorStore, item: ExportItem, opts: ExportOptions
                 }
             }
         }
+    }
     }
 }
 

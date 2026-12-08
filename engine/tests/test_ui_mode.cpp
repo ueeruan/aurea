@@ -9,6 +9,7 @@
 #include "aurea/core/Time.hpp"
 #include "aurea/timeline/CutTransition.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -437,4 +438,51 @@ AUREA_TEST(UiMode, SplitKeepsBothPiecesOnTheSameRowInEditing) {
         if (l.trackId != 0 && l.trackId == r.L(layer)->trackId && l.name == r.L(layer)->name) ++pieces;
     });
     AUREA_CHECK_EQ(pieces, 2u);
+}
+
+AUREA_TEST(UiMode, ArrangedTracksKeepTheStacking) {
+    UiRig r;
+    const u64 a = r.add(LayerKind::Video, "A", 0, 30), b = r.add(LayerKind::Video, "B", 30, 60), t = r.add(LayerKind::Text, "T", 10, 40);
+    AUREA_CHECK(r.e.arrange_tracks());
+    AUREA_CHECK(!r.e.arrange_tracks());
+    AUREA_CHECK_EQ(r.L(a)->trackId, r.L(b)->trackId);
+    AUREA_CHECK(r.L(a)->trackId >= Engine::kArrangedTrack);
+    AUREA_CHECK(r.L(t)->trackId > r.L(a)->trackId);
+}
+
+AUREA_TEST(UiMode, DroppingAClipOverwritesInsertsAndCopies) {
+    UiRig r;
+    AUREA_CHECK(r.e.set_project_ui_mode(kUiModeEdit));
+    const u64 a = r.add(LayerKind::Shape, "A", 0, 90), b = r.add(LayerKind::Shape, "B", 0, 20);
+    AUREA_CHECK(r.e.arrange_tracks());
+    const u32 main = r.L(a)->trackId;
+    const auto track = [&](u32 id) {
+        std::vector<std::pair<i64, i64>> out;
+        r.comp()->layers().for_each([&](LayerId, const Layer& l) { if (l.trackId == id) out.emplace_back(l.start.value, l.end.value); });
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    using Spans = std::vector<std::pair<i64, i64>>;
+    // Por cima do meio: os dois lados do clipe coberto ficam.
+    AUREA_CHECK_EQ(r.e.drop_clips(&b, 1, 30, a, false, false), b);
+    AUREA_CHECK(track(main) == (Spans{{0, 30}, {30, 50}, {50, 90}}));
+    r.undo();
+    AUREA_CHECK(track(main) == (Spans{{0, 90}}));
+    AUREA_CHECK_EQ(r.L(b)->start.value, 0);
+    // Empurrando: nada some.
+    AUREA_CHECK_EQ(r.e.drop_clips(&b, 1, 30, a, true, false), b);
+    AUREA_CHECK(track(main) == (Spans{{0, 30}, {30, 50}, {50, 110}}));
+    r.undo();
+    // Cópia numa faixa nova: o original não anda.
+    r.L(b)->start = FrameIndex{5}; r.L(b)->end = FrameIndex{25};
+    const u64 copy = r.e.drop_clips(&b, 1, 10, Engine::kTrackAbove, false, true);
+    AUREA_CHECK(copy != 0 && copy != b);
+    AUREA_CHECK_EQ(r.L(b)->start.value, 5); AUREA_CHECK_EQ(r.L(copy)->start.value, 15); AUREA_CHECK_EQ(r.L(copy)->end.value, 35);
+    AUREA_CHECK(r.L(copy)->trackId != r.L(b)->trackId);
+    AUREA_CHECK(r.comp()->z_index_of(LayerId::unpack(copy)) > r.comp()->z_index_of(LayerId::unpack(b)));
+    r.undo();
+    // Clipe travado no caminho: nada muda.
+    r.L(a)->locked = true;
+    AUREA_CHECK_EQ(r.e.drop_clips(&b, 1, 30, a, false, false), 0u);
+    AUREA_CHECK_EQ(r.L(b)->start.value, 5);
 }

@@ -120,6 +120,8 @@ sealed class MenuEntry {
         val glyph: Char? = null,
         val swatch: Color? = null,
         val sublabel: String? = null,
+        /** Atalho do teclado, à direita (Aurea PC). */
+        val shortcut: String? = null,
         val selected: Boolean = false,
         val checked: Boolean = false,
         val submenu: List<MenuEntry>? = null,
@@ -163,8 +165,8 @@ object AnchoredMenuDefaults {
     val RowHeight = 40.dp
     const val MAX_VISIBLE_ROWS = 8
     val VerticalPadding = 4.dp
-    /** 8 linhas + o respiro de cima e de baixo; acima disso rola. */
-    val MaxHeight = RowHeight * MAX_VISIBLE_ROWS + VerticalPadding * 2
+    /** 8 linhas (16 no Aurea PC) + o respiro de cima e de baixo; acima disso rola. */
+    val MaxHeight get() = RowHeight * (if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) MAX_VISIBLE_ROWS * 2 else MAX_VISIBLE_ROWS) + VerticalPadding * 2
     val ScreenMargin = 8.dp
     val AnchorGap = 4.dp
     const val DISABLED_ALPHA = 0.25f
@@ -477,6 +479,7 @@ private fun ItemRow(item: MenuEntry.Item, colors: MenuColors, onTap: () -> Unit)
                 )
             }
         }
+        if (item.shortcut != null) Text(item.shortcut, maxLines = 1, style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, color = colors.muted)), modifier = Modifier.padding(start = 10.dp))
         if (item.checked) CupertinoIcon(CupertinoGlyph.CheckmarkAlt, 16.dp, colors.accent, Modifier.padding(start = 6.dp))
         if (item.submenu != null || item.chevron) CupertinoIcon(CupertinoGlyph.ChevronRight, 14.dp, colors.muted, Modifier.padding(start = 6.dp))
         Spacer(Modifier.width(12.dp))

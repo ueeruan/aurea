@@ -2678,6 +2678,19 @@ public:
     /// dá à camada uma linha só dela; numa linha MAGNÉTICA, o buraco que ela
     /// deixou fecha (como no ripple). false = recusado ou nada mudou.
     bool move_layer_to_row(u64 layerId, u64 anchorId, i32 mode) noexcept;
+    /// Faixas como as de um editor de vídeo (Aurea PC): quem não se cruza no
+    /// tempo divide a faixa (Composition::arrange_rows), sem mudar a imagem. As
+    /// faixas arrumadas têm número a partir de `kArrangedTrack`. Não cria passo
+    /// de desfazer. false = já estava assim, ou há recorte ou linha magnética.
+    static constexpr u32 kArrangedTrack = 1u << 20;
+    bool arrange_tracks() noexcept;
+    /// Solta clipes `delta` quadros adiante. Um clipe só pode entrar na faixa de
+    /// `anchorId` (0 = cada um na sua; `kTrackAbove`/`kTrackBelow` = numa faixa nova,
+    /// por cima ou por baixo de todas). Por cima de outros, SOBRESCREVE o trecho
+    /// coberto; `insert` empurra tudo o que vem depois; `copy` deixa os originais
+    /// onde estão e move cópias. Devolve o primeiro clipe movido, 0 = recusado.
+    static constexpr u64 kTrackAbove = ~0ull, kTrackBelow = ~0ull - 1;
+    u64 drop_clips(const u64* ids, u32 count, i64 delta, u64 anchorId, bool insert, bool copy) noexcept;
     /// Exclui as camadas e fecha só os buracos que a exclusão criou (um passo
     /// de desfazer). Vale em qualquer modo.
     bool ripple_delete(const u64* ids, u32 count) noexcept;

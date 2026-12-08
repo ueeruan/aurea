@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +53,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aurea.aurea.R
 import com.aurea.aurea.conta.ContaScreen
 import com.aurea.aurea.conta.ContaViewModel
+import com.aurea.aurea.ui.platform.PlatformFeatures
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
@@ -93,7 +95,7 @@ fun PaywallDialog(item: PaidItem, itemName: String?, onDismiss: () -> Unit) {
                 Text(stringResource(R.string.editor_fechar))
             }
             if (signingIn) Box(Modifier.weight(1f)) { ContaScreen(conta) }
-            else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+            else Column(Modifier.paywallWidth().align(Alignment.CenterHorizontally).weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                 PaywallContent(item, itemName, access, onSignIn = { signingIn = true },
                     onRetry = { conta.atualizarAcessos(retryPurchases = true) })
                 Spacer(Modifier.height(24.dp))
@@ -149,7 +151,7 @@ private fun PaywallContent(item: PaidItem, itemName: String?, access: HyperAcces
             Spacer(Modifier.height(12.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = AureaColors.Accent, trackColor = AureaColors.Surface)
         }
-        else -> SubscriptionOptions(item)
+        else -> SubscriptionOptions(item, onRetry)
     }
 }
 
@@ -170,7 +172,13 @@ private fun hyperPlan(id: String, annual: String?): HyperPlan = when {
  * "Restaurar compras". Também aparece no painel bloqueado do AureaHyper.
  */
 @Composable
-fun SubscriptionOptions(item: PaidItem) {
+fun SubscriptionOptions(item: PaidItem, onRetry: () -> Unit = {}) {
+    if (!PlatformFeatures.storePurchases) {
+        StatusBox(stringResource(R.string.hyper_locked_payment_note))
+        Spacer(Modifier.height(14.dp))
+        PaywallButton(stringResource(R.string.hyper_locked_check_again), "assinatura.verificar", onClick = onRetry)
+        return
+    }
     val context = LocalContext.current
     val activity = context.findActivity()
     LaunchedEffect(Unit) { AureaSubscriptions.loadPrices(context) }
@@ -218,6 +226,9 @@ fun SubscriptionOptions(item: PaidItem) {
     Spacer(Modifier.height(14.dp))
     Text(stringResource(R.string.assinatura_renovacao, "Google Play"), style = AureaType.of(12f, color = AureaColors.Muted))
 }
+
+/** Na janela larga do computador a folha fica numa coluna; no celular, a largura toda. */
+internal fun Modifier.paywallWidth(): Modifier = if (PlatformFeatures.storePurchases) this else widthIn(max = 560.dp)
 
 @Composable
 private fun OptionCard(title: String, price: String, badge: String?, savings: String?, tag: String, highlighted: Boolean,

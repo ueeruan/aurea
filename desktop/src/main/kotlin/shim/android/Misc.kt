@@ -124,6 +124,7 @@ object Settings {
         @JvmStatic fun getFloat(resolver: ContentResolver, name: String, def: Float): Float = def
     }
     object Global {
+        const val BOOT_COUNT = "boot_count"
         const val ANIMATOR_DURATION_SCALE = "animator_duration_scale"
         const val TRANSITION_ANIMATION_SCALE = "transition_animation_scale"
         const val DEVICE_NAME = "device_name"

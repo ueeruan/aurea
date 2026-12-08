@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 
 internal enum class EditIcon(val filled: Boolean, strokes: Array<FloatArray>) {
     Select(true, arrayOf(floatArrayOf(6f, 3f, 19f, 13f, 13f, 14f, 16f, 20f, 13f, 22f, 10f, 16f, 6f, 20f, 6f, 3f))),
+    TrackForward(false, arrayOf(floatArrayOf(4f, 5f, 4f, 19f), floatArrayOf(8f, 12f, 20f, 12f), floatArrayOf(15f, 7f, 20f, 12f, 15f, 17f), floatArrayOf(8f, 7f, 12f, 7f), floatArrayOf(8f, 17f, 12f, 17f))),
     Ripple(false, arrayOf(floatArrayOf(9f, 4f, 5f, 4f, 3f, 6f, 3f, 18f, 5f, 20f, 9f, 20f), floatArrayOf(8f, 12f, 21f, 12f), floatArrayOf(16f, 7f, 21f, 12f, 16f, 17f))),
     Roll(false, arrayOf(floatArrayOf(3f, 5f, 6f, 5f, 6f, 19f, 3f, 19f), floatArrayOf(21f, 5f, 18f, 5f, 18f, 19f, 21f, 19f), floatArrayOf(12f, 5f, 12f, 19f), floatArrayOf(9f, 9f, 6f, 12f, 9f, 15f), floatArrayOf(15f, 9f, 18f, 12f, 15f, 15f))),
     Razor(false, arrayOf(floatArrayOf(4f, 4f, 8f, 3f, 10f, 6f, 8f, 9f, 4f, 8f, 4f, 4f), floatArrayOf(4f, 16f, 8f, 15f, 10f, 18f, 8f, 21f, 4f, 20f, 4f, 16f), floatArrayOf(9f, 8f, 21f, 19f), floatArrayOf(9f, 16f, 21f, 5f))),

@@ -37,11 +37,16 @@ class ProductDetails private constructor() {
     class OneTimePurchaseOfferDetails private constructor() { val formattedPrice: String get() = "" }
     class SubscriptionOfferDetails private constructor() {
         val offerId: String? get() = null
+        val basePlanId: String get() = ""
         val offerToken: String get() = ""
         val pricingPhases: PricingPhases get() = PricingPhases()
     }
     class PricingPhases internal constructor() { val pricingPhaseList: List<PricingPhase> get() = emptyList() }
-    class PricingPhase private constructor() { val formattedPrice: String get() = "" }
+    class PricingPhase private constructor() {
+        val formattedPrice: String get() = ""
+        val priceAmountMicros: Long get() = 0L
+        val priceCurrencyCode: String get() = ""
+    }
 }
 
 class ProductDetailsResult(val billingResult: BillingResult, val productDetailsList: List<ProductDetails>?)

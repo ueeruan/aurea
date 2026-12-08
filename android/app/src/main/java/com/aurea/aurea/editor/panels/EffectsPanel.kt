@@ -604,7 +604,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     val reorder = remember(layerId) { ReorderState() }
     val byId = effects.associateBy { it.effectId }
     val order = (reorder.order ?: effects.map { it.effectId }).mapNotNull { byId[it] }
-    val openAdd: () -> Unit = { if (tabbed) adding = true else env.onOpenEffectsBrowser() }
+    val openAdd: () -> Unit = { if (tabbed && !com.aurea.aurea.editor.PlatformStudio.desktop) adding = true else env.onOpenEffectsBrowser() }
     // A área de transferência (copiar/colar): o tipo do efeito único é lido do motor
     // só quando ela muda.
     val clipboardType = remember(store.clipboard, store.effects) { store.clipboardEffectType() }

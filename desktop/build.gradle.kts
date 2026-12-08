@@ -64,6 +64,7 @@ kotlin {
 
 dependencies {
     implementation(compose.desktop.currentOs)
+    implementation("org.jetbrains.compose.ui:ui-backhandler:1.12.2")
     implementation("org.jetbrains.compose.material3:material3:1.9.0")
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
     implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
@@ -140,6 +141,7 @@ abstract class GenerateAureaR : DefaultTask() {
                 "    const val APPLICATION_ID: String = \"com.aurea.pc\"\n" +
                 "    const val BUILD_TYPE: String = \"release\"\n" +
                 "    const val PLAY_STORE: Boolean = false\n" +
+                "    const val AUREA_BETA_MIGRATION: Boolean = false\n" +
                 "    const val VERSION_CODE: Int = ${fields["VERSION_CODE"]}\n" +
                 fields.filterKeys { it != "VERSION_CODE" }.entries.joinToString("") { (k, v) ->
                     "    const val $k: String = \"${v.replace("\\", "\\\\").replace("\"", "\\\"")}\"\n"
@@ -203,6 +205,13 @@ val copyAureaRes by tasks.registering(Sync::class) {
 val nativeDir = file(findProperty("aureaNativeDir") as String? ?: "../engine/build/pc-jni/bin")
 val ffmpegBin = file(findProperty("aureaFFmpegBin") as String? ?: "../build/astra-ffmpeg/host-dev/ffmpeg-8.1.2-full_build-shared/bin")
 val appResources = layout.buildDirectory.dir("appres")
+val pluginGuideArchive = layout.buildDirectory.file("plugin-guide/Aurea-Plugin-3.2.zip")
+val buildPluginGuideArchive by tasks.registering(Exec::class) {
+    val docs = file("../docs/plugins")
+    inputs.files(fileTree(docs) { include("*.md", "tools/*.py", "examples/**"); exclude("**/*.aureaplugin", "**/__pycache__/**") })
+    outputs.file(pluginGuideArchive)
+    commandLine("python", "-B", docs.resolve("tools/build_sdk.py").absolutePath, "--output", pluginGuideArchive.get().asFile.absolutePath)
+}
 val stageAppResources by tasks.registering(Sync::class) {
     into(appResources)
     from(androidApp.resolve("assets")) { into("common/assets") }
@@ -211,7 +220,15 @@ val stageAppResources by tasks.registering(Sync::class) {
     // Motion Capture do PC (BlazePose, Apache-2.0): os avisos vão para "Licenças"; os
     // modelos seguem em engine-assets/mocap (o motor lê de lá, PcPaths.engineAssets).
     from(file("../engine/assets/mocap")) { include("LICENSE*", "NOTICE*"); into("common/assets/licenses/oss/mocap") }
-    from(file("../engine/assets")) { into("common/engine-assets") }
+    // Os outros pesos (IA, Hyper, Rotobrush) já vão dentro da aurea.dll.
+    from(file("../engine/assets/mocap")) { into("common/engine-assets/mocap") }
+    from(file("../engine/assets/model-library")) { into("common/assets") }
+    from(file("../engine/assets/transitions")) { into("common/assets") }
+    for (kind in listOf("ai", "rotobrush", "hyper")) from(file("../engine/assets/$kind")) {
+        include("**/LICENSE*", "**/NOTICE*", "**/manifest*.json", "**/*.md"); into("common/assets/licenses/oss/$kind")
+    }
+    from(buildPluginGuideArchive) { into("common/assets/plugin-guide") }
+    from(file("../docs/plugins")) { include("*.md"); into("common/assets/plugin-guide") }
     // ffmpeg.exe/ffprobe.exe (miniaturas, metadados, Hyper) também pedem avfilter e avdevice.
     from(nativeDir) { include("aurea.dll", "avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swresample-*.dll", "swscale-*.dll", "avfilter-*.dll", "avdevice-*.dll"); into("windows") }
     from(ffmpegBin) { include("ffmpeg.exe", "ffprobe.exe"); into("windows") }
@@ -228,8 +245,13 @@ compose.desktop {
     application {
         mainClass = "com.aurea.pc.MainKt"
         jvmArgs += listOf(
-            "-Xms512m", "-Xmx4g",
-            "-XX:+UseZGC", "-XX:+ZGenerational",
+            // PC fraco (medido em 07/12 com 2 núcleos): o C1 sozinho abre na metade do tempo e gasta
+            // menos CPU também tocando; o G1 devolve ao Windows o que não usa.
+            "-Xms64m", "-Xmx3g", "-XX:+UseG1GC", "-XX:TieredStopAtLevel=1",
+            "-XX:MaxGCPauseMillis=10", "-XX:G1PeriodicGCInterval=15000",
+            "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=30",
+            // Classes já preparadas (desktop/fast-start.ps1); se o arquivo não servir, o Java o refaz ao fechar.
+            "-XX:SharedArchiveFile=\$APPDIR/aurea.jsa", "-XX:+AutoCreateSharedArchive",
             // GPU: Skia em Direct3D 12 na placa dedicada, com vsync.
             "-Dskiko.renderApi=DIRECT3D",
             "-Dskiko.vsync.enabled=true",
@@ -250,7 +272,9 @@ compose.desktop {
             description = "Aurea — editor de vídeo e motion"
             vendor = "Aurea"
             appResourcesRootDir.set(appResources)
-            modules("java.instrument", "java.management", "java.naming", "java.net.http", "java.prefs", "jdk.unsupported", "java.sql")
+            // jdk.management = memória livre do PC; localedata = datas em português; accessibility = leitores de tela.
+            modules("java.instrument", "java.management", "java.naming", "java.net.http", "java.prefs", "jdk.unsupported", "java.sql",
+                "jdk.management", "jdk.localedata", "jdk.charsets", "jdk.crypto.ec", "jdk.accessibility")
             windows {
                 menu = true
                 shortcut = true
@@ -264,11 +288,24 @@ compose.desktop {
     }
 }
 
+// A aurea.dll pede o Visual C++ com que foi compilada: o Java traz um mais velho e sem o msvcp140_1.
+val vcRedist = file(findProperty("aureaVcRedist") as String? ?: "D:/Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Redist/MSVC/14.51.36231/x64/Microsoft.VC145.CRT")
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    val bin = layout.buildDirectory.dir("compose/binaries/main/app/Aurea PC/runtime/bin")
+    doLast {
+        for (name in listOf("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll")) {
+            val to = bin.get().file(name).asFile
+            to.setWritable(true)
+            vcRedist.resolve(name).copyTo(to, overwrite = true)
+        }
+    }
+}
+
 // `run` e o instalador montam os recursos a partir da pasta preparada acima.
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(stageAppResources) }
 tasks.withType<JavaExec>().configureEach {
     dependsOn(stageAppResources)
     // O `$APPDIR` do instalador não existe no `run`: aponta para as DLLs preparadas.
     val libs = appResources.get().dir("windows").asFile.absolutePath
-    doFirst { jvmArgs = jvmArgs.orEmpty().filterNot { it.startsWith("-Djava.library.path=") } + "-Djava.library.path=$libs" }
+    doFirst { jvmArgs = jvmArgs.orEmpty().filterNot { it.startsWith("-Djava.library.path=") || "SharedArchive" in it } + "-Djava.library.path=$libs" }
 }

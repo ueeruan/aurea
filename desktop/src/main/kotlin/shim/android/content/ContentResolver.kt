@@ -65,7 +65,8 @@ class ContentResolver private constructor() {
             mime.startsWith("audio") -> com.aurea.pc.PcPaths.music
             else -> com.aurea.pc.PcPaths.videos
         }
-        val dir = if (rel != null) File(base, rel.substringAfter('/').trim('/')).apply { mkdirs() } else base
+        // As pastas do PC já terminam em "Aurea": "Movies/Aurea" não vira uma segunda pasta dentro dela.
+        val dir = if (rel != null) File(base, rel.substringAfter('/').trim('/').removePrefix("Aurea").trim('/')).apply { mkdirs() } else base
         return Uri.fromFile(File(dir, name))
     }
 

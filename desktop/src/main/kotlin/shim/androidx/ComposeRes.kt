@@ -56,3 +56,7 @@ fun ImageVector.Companion.vectorResource(res: Resources, id: Int): ImageVector =
 
 @Composable
 fun imageResource(id: Int): androidx.compose.ui.graphics.ImageBitmap = com.aurea.pc.PcDrawables.bitmap(id)
+
+@Composable
+fun androidx.compose.ui.graphics.ImageBitmap.Companion.imageResource(id: Int): androidx.compose.ui.graphics.ImageBitmap =
+    androidx.compose.runtime.remember(id) { com.aurea.pc.PcDrawables.bitmap(id) }

@@ -336,7 +336,7 @@ fun HomeScreen(store: EditorStore) {
  * importar, exportar). Ele não é aberto sozinho; a pessoa escolhe.
  */
 @Composable
-private fun QuarantineDialog(store: EditorStore, q: com.aurea.aurea.diagnostics.ProjectGuard.Quarantined) {
+internal fun QuarantineDialog(store: EditorStore, q: com.aurea.aurea.diagnostics.ProjectGuard.Quarantined) {
     val title = store.quarantineTitle(q)
     val body = when (q.stage) {
         com.aurea.aurea.diagnostics.ProjectGuard.Stage.OPEN -> R.string.quarantine_body_open

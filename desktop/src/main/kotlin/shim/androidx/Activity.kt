@@ -85,6 +85,13 @@ class ActivityResultContracts private constructor() {
 
     open class StartActivityForResult : ActivityResultContract<android.content.Intent, androidx.activity.result.ActivityResult>() {
         override fun launchPc(input: android.content.Intent, onResult: (androidx.activity.result.ActivityResult) -> Unit) {
+            if (input.action == android.content.Intent.ACTION_CREATE_DOCUMENT) {
+                PcFileDialogs.save(input.getStringExtra(android.content.Intent.EXTRA_TITLE) ?: "aurea", input.type ?: "*/*") { uri ->
+                    onResult(if (uri == null) androidx.activity.result.ActivityResult(android.app.Activity.RESULT_CANCELED, null)
+                        else androidx.activity.result.ActivityResult(android.app.Activity.RESULT_OK, android.content.Intent().setData(uri)))
+                }
+                return
+            }
             com.aurea.pc.PcIntents.start(input)
             onResult(androidx.activity.result.ActivityResult(0, null))
         }

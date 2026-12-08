@@ -46,6 +46,7 @@ class MocapDetector(@Suppress("unused") private val context: Context) {
         uri: Uri,
         reduced: Boolean,
         onProgress: suspend (Float) -> Unit,
+        maxFrames: Int = Int.MAX_VALUE,
         sink: (FloatArray, Int, Float) -> Unit,
     ): Int {
         val video = uri.toFile()?.takeIf { it.isFile } ?: throw FileNotFoundException(uri.toString())
@@ -78,7 +79,7 @@ class MocapDetector(@Suppress("unused") private val context: Context) {
                             total += n
                         }
                         onProgress(state[0].coerceIn(0f, 1f))
-                        if (state[2] > 0.5f) break
+                        if (state[2] > 0.5f || total >= maxFrames) break
                     }
                     android.util.Log.i("Mocap", "$total quadros, ${state[5].toInt()} com pessoa, " +
                         "${"%.1f".format(state[3])} ms de rede por quadro")

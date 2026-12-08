@@ -15,10 +15,10 @@ class ExportForegroundService {
         /** 0.5.3: par do Android (relato local do export); no PC não há serviço a recusar. */
         @Volatile var refused = false
         fun diagnosticState(): String = "pc"
-        fun start(context: Context) { timedOut = false; com.aurea.pc.PcApp.taskbarProgress(0f) }
+        fun start(context: Context): Long { timedOut = false; com.aurea.pc.PcApp.taskbarProgress(0f); return 1L }
         fun update(context: Context, framesDone: Int, framesTotal: Int) {
             if (framesTotal > 0) com.aurea.pc.PcApp.taskbarProgress(framesDone.toFloat() / framesTotal)
         }
-        fun stop(context: Context) = com.aurea.pc.PcApp.taskbarProgress(-1f)
+        fun stop(context: Context, session: Long) = com.aurea.pc.PcApp.taskbarProgress(-1f)
     }
 }

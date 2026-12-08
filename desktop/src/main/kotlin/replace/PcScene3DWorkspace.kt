@@ -405,7 +405,7 @@ private fun selectEntries(store: EditorStore): List<MenuEntry> = buildList {
 
 @Composable
 internal fun sceneAddEntries(store: EditorStore): List<MenuEntry> {
-    val meshes = (0 until Shape3DCatalog.COUNT).map { k ->
+    val meshes = Shape3DCatalog.names.indices.map { k ->
         MenuEntry.Item(stringResource(Shape3DCatalog.names[k]), glyph = CupertinoGlyph.CubeFill) { store.addShape3D(k); PcSceneOps.added(store) }
     }
     // Tipos do motor (Engine::add_light): 0 paralela (o "Sol"), 1 pontual, 2 spot, 3 ambiente, 4 Flare 3D.
@@ -448,7 +448,7 @@ private fun parentEntries(store: EditorStore): List<MenuEntry> = buildList {
     add(MenuEntry.Item(stringResource(R.string.pc3d_parent_to_active), sublabel = "Ctrl+P", enabled = store.selection.size >= 2) { PcScene3D.parentToActive(store) })
     add(MenuEntry.Item(stringResource(R.string.pc3d_parent_clear), sublabel = "Alt+P", enabled = id != null) { PcScene3D.clearParent(store) })
     if (id != null) {
-        val candidates = store.parentCandidates(id).filter { it.isThreeD }
+        val candidates = store.parentCandidatesForAll(listOf(id)).filter { it.isThreeD }
         if (candidates.isNotEmpty()) add(MenuEntry.Divider)
         val current = store.detail?.takeIf { it.id == id }?.parentId ?: 0L
         candidates.take(24).forEach { c ->

@@ -69,6 +69,8 @@ internal fun DrawScope.drawWave(
     visibleRight: Float,
     dp: Float,
     color: Color,
+    /** Faixa escura atrás da onda, só quando há onda (o som do vídeo, no computador). */
+    band: Color? = null,
 ) {
     if (visibleRight - visibleLeft < 1f || pxPerFrame <= 0f) return
     val fpb = WaveGrid.framesPerBucket(1.5f * dp, pxPerFrame)
@@ -78,6 +80,7 @@ internal fun DrawScope.drawWave(
     val last = WaveGrid.bucketAt(min(toFrame, row.endFrame.toDouble()) - 1e-6, fpb)
     if (last < first) return
     val wave = waves.get(store, row, fpb, generation, first, last) ?: return
+    if (band != null) drawRect(band, Offset(visibleLeft, top), androidx.compose.ui.geometry.Size(visibleRight - visibleLeft, height))
     val stroke = max(1f, (fpb * pxPerFrame).toFloat() * 0.72f)
     val mid = top + height / 2f
     var b = first
@@ -134,10 +137,11 @@ internal class EditWaveCache {
     private data class ThumbKey(val layer: Long, val frame: Int, val height: Int)
     private val thumbMisses = HashMap<ThumbKey, Int>()
 
-    fun thumbnail(store: EditorStore, layer: Long, frame: Int, heightPx: Int, generation: Int) =
-        ThumbKey(layer, frame, heightPx).let { key ->
+    /** [origin]: o quadro da timeline em que a mídia do clipe começaria (início − deslocamento). */
+    fun thumbnail(store: EditorStore, layer: Long, frame: Int, heightPx: Int, generation: Int, origin: Int) =
+        ThumbKey(layer, frame - origin, heightPx).let { key ->
             if (thumbMisses[key] == generation) null
-            else store.thumbnails.get(layer, frame, heightPx).also { bmp ->
+            else store.thumbnails.get(layer, frame, heightPx, origin = origin).also { bmp ->
                 if (bmp == null) {
                     if (thumbMisses.size > MAX_THUMB_MISSES) thumbMisses.clear()
                     thumbMisses[key] = generation

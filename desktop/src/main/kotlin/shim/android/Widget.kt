@@ -37,6 +37,8 @@ open class VideoView(context: Context) : android.view.View(context) {
     fun setMediaController(c: Any?) {}
 }
 
+class MediaController(context: Context) { fun setAnchorView(v: android.view.View?) {} }
+
 open class ImageView(context: Context) : android.view.View(context) {
     fun setImageBitmap(b: android.graphics.Bitmap?) {}
     fun setImageDrawable(d: Any?) {}

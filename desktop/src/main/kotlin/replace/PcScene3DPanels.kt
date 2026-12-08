@@ -470,7 +470,7 @@ private fun ObjectTab(store: EditorStore, row: LayerRow) {
             PropLine(stringResource(R.string.pc3d_parent), parentName ?: stringResource(R.string.pc3d_parent_none)) { parents = !parents }
             AnchoredMenu(parents, { parents = false }, entries = buildList {
                 add(MenuEntry.Item(stringResource(R.string.pc3d_parent_none), checked = parentName == null) { store.setParentMany(listOf(row.id), 0L) })
-                store.parentCandidates(row.id).filter { it.isThreeD }.take(40).forEach { c ->
+                store.parentCandidatesForAll(listOf(row.id)).filter { it.isThreeD }.take(40).forEach { c ->
                     add(MenuEntry.Item(c.name, glyph = LayerType.of(c.kind).glyph, checked = c.id == d.parentId) { store.setParentMany(listOf(row.id), c.id) })
                 }
             }, tone = AureaSurfaceTone.Editor, width = 250.dp, tag = "pc3d.parent.list")

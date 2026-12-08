@@ -479,7 +479,8 @@ void Composition::retire_edit_tracks(bool bake) noexcept {
     editTracks_.clear();
 }
 
-void Composition::arrange_rows() {
+void Composition::arrange_rows(u32 first) {
+    nextTrackId_ = std::max(nextTrackId_, first);
     struct Placed { i64 start, end; u32 row; bool audio; };
     std::vector<Placed> placed;
     std::vector<u32> visualRows, audioRows;

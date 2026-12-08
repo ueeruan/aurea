@@ -266,7 +266,8 @@ private object AeDims {
     const val TICK_TOP = 10f       // tiques pendurados daqui (segundo 18, meio 12, quadro 5)
     const val TAB_TOP = 28f        // aba do tempo atual (18 de altura)
     const val ROW = 28f            // camada comum (cartão de 23)
-    const val ROW_VIDEO = 54f      // vídeo: miniaturas e a onda embaixo
+    /** Vídeo: miniaturas e a onda embaixo; com muitas camadas, a altura das outras. */
+    val ROW_VIDEO_STEPS = floatArrayOf(ROW, 42f, 54f, 78f)
     const val ROW_AUDIO = 40f      // áudio: a onda ocupa o cartão
     const val GROUP = 22f          // "Transformar"
     const val PROP = 24f           // uma propriedade (a trilha do Aurea tem 24)
@@ -423,6 +424,8 @@ internal fun PcAeTimeline(store: EditorStore, ui: EditorUi, modifier: Modifier) 
     val outlineThumbs = remember { ThumbStrip() }
     val rowCache = remember { RowCache() }
     val expanded = remember { mutableStateMapOf<Long, Boolean>() }
+    // U (AE): abre ou fecha as propriedades das camadas escolhidas.
+    LaunchedEffect(Unit) { PcStudio.reveal.collect { ids -> val open = ids.any { expanded[it] != true }; ids.forEach { expanded[it] = open } } }
     /** Grupos e itens abertos ("camada/grupo", "camada/fx/efeito", "camada/mask/máscara"). */
     val groupOpen = remember { mutableStateMapOf<String, Boolean>() }
     /** Vídeos com som (lido do motor uma vez por mudança de camadas). */
@@ -449,8 +452,8 @@ internal fun PcAeTimeline(store: EditorStore, ui: EditorUi, modifier: Modifier) 
             if (query.isNotEmpty() && !l.name.contains(query, ignoreCase = true)) return@forEachIndexed
             val r = rows.getOrNull(i) ?: return@forEachIndexed
             val h = when (r.type) {
-                LayerType.Video -> AeDims.ROW_VIDEO
-                LayerType.Audio -> AeDims.ROW_AUDIO
+                LayerType.Video -> AeDims.ROW_VIDEO_STEPS[PcStudio.layerLevel(store.layers.size)]
+                LayerType.Audio -> if (PcStudio.layerLevel(store.layers.size) == 0) AeDims.ROW else AeDims.ROW_AUDIO
                 else -> AeDims.ROW
             } * d
             lines += AeLine(AeLine.LAYER, l, r, i + 1, null, y, h, r.instants, r.keysAt)
@@ -957,8 +960,15 @@ private suspend fun AwaitPointerEventScope.trackGesture(
     val minStart = store.layers.filter { it.id in ids }.minOfOrNull { it.startFrame } ?: r.start
     val targets = snapTargets(store, { it in ids })
     val out = IntArray(2)
+    // Puxar para cima ou para baixo troca a ordem; de lado, o tempo. Sair da linha no meio do caminho faz os dois.
+    var sideways: Boolean? = null
     val moved = followDrag(down, slop) { p ->
         if (store.playing) store.pause()
+        val along = sideways ?: (abs(p.x - pos.x) >= abs(p.y - pos.y)).also { sideways = it }
+        val off = p.y < lineTop - line.height * .2f || p.y > lineTop + line.height * 1.2f
+        view.reorderId = if (!along || off) id else 0L
+        view.reorderY = if (!along || off) line.top + p.y - lineTop else Float.NaN
+        if (!along) return@followDrag
         val desired = (r.start + (p.x - pos.x) / ppf).roundToInt()
         var newStart = desired
         view.guide = Snap.NONE
@@ -973,14 +983,49 @@ private suspend fun AwaitPointerEventScope.trackGesture(
     val delta = view.moveDelta
     view.moveIds = LongArray(0)
     view.moveDelta = 0
-    if (moved && delta != 0) {
+    val reorder = view.reorderId != 0L
+    if (moved && (delta != 0 || reorder)) {
         store.beginGesture("move")
-        store.moveLayers(ids, delta)
+        if (delta != 0) store.moveLayers(ids, delta)
+        if (reorder) aeDropLayer(store, view, lay, id)
         store.endGesture()
     } else if (!moved && wasSelected && store.selection.size > 1) {
         // Clique simples numa já escolhida: fica só ela (como no AE).
         store.select(id)
     }
+}
+
+/** Solta a camada (ou as escolhidas junto com ela) onde o fio azul mostra. */
+private fun aeDropLayer(store: EditorStore, view: AeView, lay: AeLayout, id: Long) {
+    val y = view.reorderY
+    view.reorderId = 0L
+    view.reorderY = Float.NaN
+    val line = lay.lines.getOrNull(lay.indexAt(y)) ?: return
+    val ids = if (id in store.selection) store.selection.toSet() else setOf(id)
+    val after = line.kind != AeLine.LAYER || y > line.top + line.height / 2f
+    val at = store.layers.indexOfFirst { it.id == line.layer.id } + if (after) 1 else 0
+    aeReorder(store, ids, store.layers.take(at).count { it.id !in ids })
+}
+
+/** Leva [ids] para depois das [above] primeiras camadas que ficam, na ordem em que estão, num passo de desfazer. */
+internal fun aeReorder(store: EditorStore, ids: Set<Long>, above: Int) {
+    val now = store.layers.map { it.id }
+    val moving = now.filter { it in ids }
+    if (moving.isEmpty() || above < 0 || above > now.size - moving.size) return
+    val rest = now.filter { it !in ids }
+    val next = rest.take(above) + moving + rest.drop(above)
+    if (next == now) return
+    store.beginGesture("ordem")
+    moving.filter { next.indexOf(it) > now.indexOf(it) }.asReversed().forEach { store.reorderLayer(it, next.indexOf(it)) }
+    moving.filter { next.indexOf(it) < now.indexOf(it) }.forEach { store.reorderLayer(it, next.indexOf(it)) }
+    store.endGesture()
+}
+
+/** Sobe ou desce uma posição as camadas escolhidas. */
+internal fun aeShift(store: EditorStore, up: Boolean) {
+    val ids = store.selection.toSet()
+    val edge = if (up) store.layers.indexOfFirst { it.id in ids } else store.layers.indexOfLast { it.id in ids }
+    if (edge >= 0) aeReorder(store, ids, store.layers.take(edge).count { it.id !in ids } + if (up) -1 else 1)
 }
 
 /** Índice do losango sob o mouse nesta linha (−1 = nenhum). */
@@ -1788,10 +1833,10 @@ private fun AeOutlineHeader(store: EditorStore, search: String, onSearch: (Strin
 @Composable
 private fun AeClock(store: EditorStore) {
     val fps = TimeAxis.safeFps(store.project.fps)
-    Column {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
         Text(Timecode.format(store.playhead, fps), color = AureaColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             lineHeight = 15.sp, style = TextStyle(fontFeatureSettings = "tnum"))
-        Text(String.format(java.util.Locale.ROOT, "%05d (%.2f fps)", store.playhead, fps), color = AureaColors.Subtle, fontSize = 8.sp, lineHeight = 8.sp)
+        Text(String.format(java.util.Locale.ROOT, "%05d (%.2f fps)", store.playhead, fps), color = AureaColors.Subtle, fontSize = 10.sp, maxLines = 1)
     }
 }
 
@@ -1890,8 +1935,10 @@ private fun AeLayerOutline(
                 .border(if (selected) 1.dp else 0.5.dp, if (selected) AureaColors.Accent else AureaTimeline.OmegaHeaderBorder, pill)
                 .pointerInput(id) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = true)
+                        // Dá para pegar a linha em qualquer lugar, até em cima dos botões: eles só valem sem arrastar.
+                        val down = awaitFirstDown(requireUnconsumed = false)
                         if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+                        val free = !down.isConsumed
                         val mods = currentEvent.keyboardModifiers
                         val startY = lineNow.value.top
                         var dragging = false
@@ -1899,7 +1946,7 @@ private fun AeLayerOutline(
                             val ev = awaitPointerEvent()
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                             if (!c.pressed) {
-                                c.consume()
+                                if (free || dragging) c.consume()
                                 break
                             }
                             if (!dragging && abs(c.position.y - down.position.y) < viewConfiguration.touchSlop) continue
@@ -1909,14 +1956,9 @@ private fun AeLayerOutline(
                             view.reorderY = startY + c.position.y
                         }
                         if (dragging) {
-                            val lay = layoutNow.value
-                            val target = lay.lines.getOrNull(lay.indexAt(view.reorderY))?.layer
-                            view.reorderId = 0L
-                            view.reorderY = Float.NaN
-                            if (target != null && target.id != id) {
-                                val to = store.layers.indexOfFirst { it.id == target.id }
-                                if (to >= 0) store.reorderLayer(id, to)
-                            }
+                            aeDropLayer(store, view, layoutNow.value, id)
+                        } else if (!free) {
+                            Unit
                         } else if (mods.isCtrlPressed || mods.isShiftPressed) {
                             store.select(id, additive = true)
                         } else {
@@ -2620,6 +2662,8 @@ private fun layerEntries(store: EditorStore, ui: EditorUi, id: Long, transformOp
     out += MenuEntry.Item(stringResource(R.string.editor_dividir_cabecote), glyph = CupertinoGlyph.Scissors, enabled = canSplit) { store.splitAtPlayhead(ids) }
     out += MenuEntry.Item(stringResource(R.string.editor_duplicar), glyph = CupertinoGlyph.PlusSquareOnSquare) { store.duplicateLayers(ids) }
     out += MenuEntry.Item(stringResource(R.string.pc_sc_precompose), glyph = CupertinoGlyph.RectangleStack) { store.precompose(ids) }
+    out += MenuEntry.Item(stringResource(R.string.studio_up), glyph = CupertinoGlyph.ChevronUp, shortcut = "Ctrl+]", keepOpen = true) { if (id !in store.selection) store.select(id); aeShift(store, up = true) }
+    out += MenuEntry.Item(stringResource(R.string.studio_down), glyph = CupertinoGlyph.ChevronDown, shortcut = "Ctrl+[", keepOpen = true) { if (id !in store.selection) store.select(id); aeShift(store, up = false) }
     out += MenuEntry.Item(stringResource(R.string.editor_copiar_camada), glyph = CupertinoGlyph.DocOnDoc) { store.copyLayers(ids) }
     out += MenuEntry.Item(stringResource(R.string.editor_colar_camada_cabecote), glyph = CupertinoGlyph.DocOnClipboard,
         enabled = store.clipboard and 1 != 0) { store.pasteLayers() }
@@ -2768,6 +2812,7 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
             LayerSlot.Mask -> R.string.sh_dock_mask
             LayerSlot.MotionSculpt -> R.string.sculpt_title
             LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
+            LayerSlot.Ungroup -> R.string.lp_undo_precomp
         }
         val glyph = when (slot) {
             LayerSlot.ColorFill -> CupertinoGlyph.Paintbrush
@@ -2780,6 +2825,7 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
             LayerSlot.CutTransition -> CupertinoGlyph.ArrowLeftRightSquare
             LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
             LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
+            LayerSlot.Ungroup -> CupertinoGlyph.SquareGrid2x2
         }
         if (slot == LayerSlot.Edit && edit == null) return@forEach
         out += MenuEntry.Item(stringResource(label), glyph = glyph) {
@@ -2792,6 +2838,7 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
                 LayerSlot.BorderShadow -> open(com.aurea.aurea.editor.panels.EditorPanel.BorderShadow)
                 LayerSlot.BlendOpacity -> open(com.aurea.aurea.editor.panels.EditorPanel.Appearance)
                 LayerSlot.MoveTransform -> open(com.aurea.aurea.editor.panels.EditorPanel.Transform)
+                LayerSlot.Ungroup -> store.ungroupPrecomp(id)
                 LayerSlot.Edit -> when (edit) {
                     LayerEdit.Text -> { select(); if (store.text3d != null) store.openTextContentEditor() else pcOpenPanel(store, ui, com.aurea.aurea.editor.panels.EditorPanel.Text) }
                     LayerEdit.Group -> store.openPrecomp(id)

@@ -38,6 +38,9 @@ endif()
 target_sources(aurea_vulkan PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../gpu/vulkan/VulkanHostPresent.cpp)
 target_compile_definitions(aurea_vulkan PUBLIC AUREA_VK_HOST_PRESENT=1)
 
+# Exportação pela placa de vídeo: só no Aurea PC (os testes do motor seguem no software).
+target_compile_definitions(aurea_core PRIVATE AUREA_DESKTOP_HW_ENCODE=1)
+
 add_library(aurea SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/../android/aurea_jni.cpp
     DesktopFrames.cpp

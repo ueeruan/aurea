@@ -202,8 +202,16 @@ class KeyEvent private constructor() {
     }
 }
 
-class MotionEvent private constructor() {
-    companion object { const val ACTION_DOWN = 0; const val ACTION_UP = 1; const val ACTION_MOVE = 2; const val ACTION_CANCEL = 3 }
+class MotionEvent internal constructor(val actionMasked: Int = ACTION_CANCEL, private val px: Float = 0f, private val py: Float = 0f) {
+    val actionIndex: Int get() = 0
+    val pointerCount: Int get() = 1
+    fun getPointerId(i: Int): Int = 0
+    fun getX(i: Int): Float = px
+    fun getY(i: Int): Float = py
+    companion object {
+        const val ACTION_DOWN = 0; const val ACTION_UP = 1; const val ACTION_MOVE = 2; const val ACTION_CANCEL = 3
+        const val ACTION_POINTER_DOWN = 5; const val ACTION_POINTER_UP = 6
+    }
 }
 
 class PixelCopy private constructor()

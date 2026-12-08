@@ -174,6 +174,18 @@ internal fun TransitionLibraryDialog(
     fixedCut: Pair<Long, Long>? = null,
     onDismiss: () -> Unit,
     onApply: () -> Unit,
+) = Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    TransitionLibrary(store, fixedCut, onDismiss = onDismiss, onApply = onApply)
+}
+
+/** O conteúdo da biblioteca; [inline] = fixa na lateral (Aurea PC), seguindo o cabeçote parado. */
+@Composable
+internal fun TransitionLibrary(
+    store: EditorStore,
+    fixedCut: Pair<Long, Long>? = null,
+    inline: Boolean = false,
+    onDismiss: () -> Unit,
+    onApply: () -> Unit,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -185,8 +197,8 @@ internal fun TransitionLibraryDialog(
             }.getOrElse { emptyList() }
         }
     }
-    val entryFrame = remember(store, fixedCut) { store.playhead }
-    LaunchedEffect(store) { if (store.playing) store.pause() }
+    val entryFrame = remember(store, fixedCut, if (inline && !store.playing) store.playhead else 0) { store.playhead }
+    LaunchedEffect(store) { if (store.playing && !inline) store.pause() }
     val cut = remember(store.layers, store.selection, entryFrame, fixedCut) {
         resolveLibraryCut(store.layers, store.selection, entryFrame, fixedCut)
     }
@@ -233,7 +245,7 @@ internal fun TransitionLibraryDialog(
             .sortedBy { if (it.first().groupKey == DistortionZoomGroup) 0 else 1 }
             .map { TransitionSection(it.first().family, it.first().group, it) }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    run {
         val focus = LocalFocusManager.current
         BoxWithConstraints(Modifier.fillMaxSize().background(AureaColors.Background).statusBarsPadding()
             .navigationBarsPadding().imePadding().testTag("transition.library")) {

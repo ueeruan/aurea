@@ -52,12 +52,12 @@ abstract class Context {
     }
 
     @Suppress("UNCHECKED_CAST")
-    fun <T> getSystemService(cls: Class<T>): T? = when (cls) {
+    fun <T> getSystemService(cls: Class<T>): T = when (cls) {
         ClipboardManager::class.java -> ClipboardManager.app as T
         android.app.ActivityManager::class.java -> android.app.ActivityManager.app as T
         android.os.PowerManager::class.java -> android.os.PowerManager.app as T
         android.hardware.display.DisplayManager::class.java -> android.hardware.display.DisplayManager.app as T
-        else -> null
+        else -> null as T
     }
 
     open fun startActivity(intent: Intent) = com.aurea.pc.PcIntents.start(intent)

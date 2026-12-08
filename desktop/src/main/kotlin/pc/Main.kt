@@ -71,6 +71,11 @@ fun main(args: Array<String>) {
     // Cena 3D na organização do Blender (replace/PcScene3D*.kt): só no PC.
     com.aurea.aurea.ui.platform.PlatformFeatures.desktopScene3d = true
     com.aurea.aurea.editor.installPcScene3D()
+    // A Edição do celular no arranjo de computador (replace/PcStudio.kt): a tela principal do PC.
+    com.aurea.aurea.editor.PcStudio.install()
+    com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia = true
+    com.aurea.aurea.ui.platform.PlatformFeatures.storePurchases = false
+    com.aurea.aurea.home.PcHome.install()
     // Timeline do Aurea com o tempo ancorado no início, como no After Effects.
     com.aurea.aurea.editor.timeline.TimelinePlatform.anchorAtStart = true
     // O editor de curva abre na janelinha de Curvas (o painel antigo não aparece no PC).
@@ -102,16 +107,27 @@ fun main(args: Array<String>) {
         com.aurea.aurea.ui.i18n.AppLanguage.override(PcApp.context, base)?.let { base.setTo(it) }
         java.util.Locale.setDefault(base.locales[0])
     }
+    PcPerf.install()
     PcApp.application.onCreate()
 
     application(exitProcessOnExit = true) {
         val screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-        val fit = minOf(screen.width * 0.94f / TabletFrame.WIDTH_DP, (screen.height * 0.94f - 32f) / TabletFrame.HEIGHT_DP)
         val state = rememberWindowState(
-            size = DpSize((TabletFrame.WIDTH_DP * fit).dp + 16.dp, (TabletFrame.HEIGHT_DP * fit).dp + 39.dp),
+            // Abre maximizada; fora disso, 85 % da tela.
+            placement = WindowPlacement.Maximized,
+            size = DpSize((screen.width * 0.85f).dp, (screen.height * 0.85f).dp),
             position = WindowPosition(Alignment.Center),
         )
-        val activity = remember { MainActivity().also { it.create() } }
+        val activity = remember {
+            MainActivity().also { a ->
+                a.create()
+                // Um botão clicado fica com o foco: no editor o Espaço continua sendo tocar/pausar, não "clicar de novo".
+                com.aurea.aurea.ui.platform.PlatformFeatures.buttonKeys = { e ->
+                    e.key == Key.Spacebar && a.store.screen == com.aurea.aurea.state.Screen.Editor && a.store.textEditLayer == null &&
+                        (e.type != KeyEventType.KeyDown || PcShortcuts.handle(e, a.store))
+                }
+            }
+        }
 
         Window(
             onCloseRequest = {
@@ -129,7 +145,13 @@ fun main(args: Array<String>) {
                 when {
                     // Cena 3D: Esc cancela mover/girar/escalar ou fecha o menu antes de ser "voltar"; Tab é do Blender.
                     com.aurea.aurea.editor.PcScene3DKeys.preview(e, activity.store) -> true
-                    e.type == KeyEventType.KeyDown && e.key == Key.Escape -> PcBack.dispatch()
+                    e.type == KeyEventType.KeyDown && e.key == Key.Escape -> when {
+                        PcShortcuts.helpOpen -> { PcShortcuts.helpOpen = false; true }
+                        // O Esc das Configurações é o BackHandler delas: um menu por cima fecha antes.
+                        com.aurea.aurea.home.PcSettings.open -> false
+                        com.aurea.aurea.editor.PcStudio.closeResult(activity.store) -> true
+                        else -> com.aurea.aurea.editor.PcStudio.escapeNow(activity.store) && PcBack.dispatch()
+                    }
                     e.type == KeyEventType.KeyDown && e.key == Key.F11 -> {
                         state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
                         true
@@ -142,7 +164,14 @@ fun main(args: Array<String>) {
                 PcApp.window = window
                 PcApp.refreshRate = window.graphicsConfiguration?.device?.displayMode?.refreshRate?.takeIf { it > 0 }?.toFloat() ?: 60f
                 PcUiThread.mark()
+                PcTestDriver.start(window)
                 activity.onStart()
+                // O nome da placa só existe com o motor de pé; serve para a próxima abertura.
+                repeat(60) {
+                    val name = PcEngine.handle.takeIf { it != 0L && activity.store.deviceReport != null }?.let { com.aurea.aurea.desktop.DesktopFrames.nativeGpuName(it) }
+                    if (!name.isNullOrBlank()) { PcPerf.engineReady(name); return@LaunchedEffect }
+                    kotlinx.coroutines.delay(1000)
+                }
             }
             LaunchedEffect(PcApp.closeRequested) { if (PcApp.closeRequested) { activity.onStop(); activity.destroy(); exitApplication() } }
             LaunchedEffect(PcApp.minimizeRequested) { if (PcApp.minimizeRequested > 0) state.isMinimized = true }
@@ -160,7 +189,7 @@ fun main(args: Array<String>) {
                 onDispose { window.removeWindowListener(focus); java.awt.Toolkit.getDefaultToolkit().removeAWTEventListener(mouse) }
             }
 
-            TabletScreen {
+            TabletScreen({ com.aurea.aurea.editor.PcStudio.active(activity.store) }) {
                 key(PcApp.generation) {
                     CompositionLocalProvider(
                         LocalContext provides activity,
@@ -170,9 +199,13 @@ fun main(args: Array<String>) {
                         com.aurea.aurea.effects.LocalEffectSheetMaxSize provides DpSize(560.dp, 760.dp),
                         com.aurea.aurea.effects.LocalEffectTapOpensDetail provides true,
                     ) {
+                        // O Esc do Compose fecha primeiro menus e diálogos (registrados depois); sobrando, é o "voltar" da tela.
+                        androidx.compose.ui.backhandler.BackHandler { PcBack.dispatch() }
                         activity.Content()
+                        com.aurea.aurea.editor.PcStudioAdopt(activity.store)
                         // A janelinha de Curvas flutua por cima do editor.
                         com.aurea.aurea.editor.PcCurvePopupHost(activity.store)
+                        com.aurea.aurea.home.PcSettingsHost(activity.store)
                     }
                 }
             }
@@ -187,12 +220,12 @@ fun main(args: Array<String>) {
  * painéis usam a mesma escala.
  */
 @Composable
-private fun TabletScreen(content: @Composable () -> Unit) {
+private fun TabletScreen(ownWheel: () -> Boolean, content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val outer = LocalDensity.current
         val wPx = with(outer) { maxWidth.toPx() }
         val hPx = with(outer) { maxHeight.toPx() }
-        val scale = minOf(wPx / TabletFrame.WIDTH_DP, hPx / TabletFrame.HEIGHT_DP).coerceAtLeast(0.25f)
+        val scale = (minOf(wPx / TabletFrame.WIDTH_DP, hPx / TabletFrame.HEIGHT_DP) * PcPerf.uiScale).coerceAtLeast(0.25f)
         val wDp = (wPx / scale).toInt()
         val hDp = (hPx / scale).toInt()
         val config = remember(wDp, hDp, scale, PcApp.generation) {
@@ -220,7 +253,8 @@ private fun TabletScreen(content: @Composable () -> Unit) {
                         // Clique fora da janelinha de Curvas: Ctrl+C/V voltam a ser de camadas e keyframes
                         // (a janelinha religa no mesmo clique quando é nela; ver PcCurvePopup.hot).
                         if (ev.type == PointerEventType.Press) com.aurea.aurea.editor.PcCurvePopup.hot = false
-                        if (ev.type == PointerEventType.Scroll && ev.keyboardModifiers.isAltPressed) {
+                        // (Na Edição a própria timeline dá o zoom, no ponteiro.)
+                        if (ev.type == PointerEventType.Scroll && ev.keyboardModifiers.isAltPressed && !ownWheel()) {
                             val dy = ev.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                             if (dy != 0f) com.aurea.aurea.editor.timeline.TimelineZoomRequests.request(if (dy < 0f) 1.2f else 1f / 1.2f)
                             ev.changes.forEach { it.consume() }
@@ -264,6 +298,11 @@ private object PcUiThread {
  * caminho completo, resolve as importações por nome.
  */
 private fun preloadNativeLibraries() {
+    // Num PC sem o Visual C++ instalado, as DLLs dele vêm na pasta do Java (build.gradle.kts).
+    for (name in listOf("vcruntime140", "vcruntime140_1", "msvcp140", "msvcp140_1")) {
+        val f = File(System.getProperty("java.home"), "bin/$name.dll")
+        if (f.isFile) runCatching { System.load(f.absolutePath) }
+    }
     val dirs = (System.getProperty("java.library.path") ?: "").split(File.pathSeparatorChar).map { File(it) }
     val dir = dirs.firstOrNull { File(it, "aurea.dll").isFile } ?: return
     for (prefix in listOf("avutil-", "swresample-", "swscale-", "avcodec-", "avformat-")) {

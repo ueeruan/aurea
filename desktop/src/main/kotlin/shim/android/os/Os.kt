@@ -79,15 +79,13 @@ object PcUi {
     fun isUiThread(): Boolean = java.awt.EventQueue.isDispatchThread()
 }
 
-open class Handler(private val looper: Looper) {
+open class Handler(val looper: Looper) {
     constructor() : this(Looper.myLooper() ?: Looper.getMainLooper())
     constructor(looper: Looper, callback: Callback?) : this(looper)
 
     fun interface Callback { fun handleMessage(msg: Message): Boolean }
 
     private val timers = java.util.concurrent.ConcurrentHashMap<Runnable, MutableList<java.util.concurrent.ScheduledFuture<*>>>()
-
-    fun getLooper(): Looper = looper
 
     fun post(r: Runnable): Boolean = postDelayed(r, 0)
 

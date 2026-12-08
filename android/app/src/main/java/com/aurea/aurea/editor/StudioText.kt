@@ -52,9 +52,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -87,6 +85,7 @@ import com.aurea.aurea.ui.ds.KeyframeLook
 import com.aurea.aurea.ui.ds.LocalToggleOffTrack
 import com.aurea.aurea.ui.ds.MenuEntry
 import com.aurea.aurea.ui.ds.swatchColor
+import com.aurea.aurea.ui.platform.platformCanvas
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.tocavel
@@ -487,8 +486,7 @@ private fun MotionThumb(store: EditorStore, motion: Int, clock: FloatState?, mod
         val advance = em * 0.72f
         paint.textSize = em
         val drop = -(paint.ascent() + paint.descent()) / 2f
-        drawIntoCanvas { canvas ->
-            val c = canvas.nativeCanvas
+        platformCanvas.let { c ->
             for (i in 0 until 6) {
                 val at = i * 12
                 val alpha = sample[at + 5]

@@ -86,10 +86,10 @@ class MainActivity : ComponentActivity(), ViewModelStoreOwner, androidx.lifecycl
         opcional("tema") { com.aurea.aurea.home.HomeViewModel.loadTheme(this) }
         opcional("config") { com.aurea.aurea.config.AppConfigStore.init(this) }
         opcional("hyper") { com.aurea.aurea.hyper.HyperEntitlements.init(this) }
-        // AureaHyper liberado no PC (pedido do dono, 11/11/2026).
-        com.aurea.aurea.hyper.HyperEntitlements.platformUnlocked = true
+        // Premium pela conta Aurea (pedido do dono, 07/12/2026): compra no celular, entra aqui e libera.
         opcional("config") { com.aurea.aurea.config.AppConfigStore.refresh(force = true) }
         com.aurea.pc.PcEngine.bind(store.engineForStress)
+        conta.entrando = true
         opcional("conta") { conta.aoAbrir() }
         com.aurea.pc.PcApp.scope.launch {
             kotlinx.coroutines.delay(3000)
@@ -167,8 +167,8 @@ private fun MainActivity.LanguageWelcome(content: @Composable () -> Unit) {
     }
 }
 
-/** Liga de novo a tela de conta obrigatória do Aurea PC (desligada por enquanto). */
-private const val CONTA_OBRIGATORIA = false
+/** A conta Aurea é obrigatória, como no celular (pedido do dono, 07/12/2026). */
+private const val CONTA_OBRIGATORIA = true
 
 /** Versão do texto de privacidade/termos aceito (o mesmo número do Android). */
 private const val CONSENT_VERSION = 2181

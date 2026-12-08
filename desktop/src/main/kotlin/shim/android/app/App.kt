@@ -25,6 +25,7 @@ open class Application : ContextWrapper(null) {
 }
 
 open class Activity : ContextWrapper(null) {
+    companion object { const val RESULT_OK = -1; const val RESULT_CANCELED = 0 }
     open val intent: Intent get() = com.aurea.pc.PcApp.launchIntent
     open val isFinishing: Boolean get() = com.aurea.pc.PcApp.closing
     open val isDestroyed: Boolean get() = com.aurea.pc.PcApp.closing
@@ -72,8 +73,9 @@ class ActivityManager private constructor() {
 
     fun getMemoryInfo(out: MemoryInfo) {
         val os = java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
-        out.totalMem = os?.totalMemorySize ?: (16L shl 30)
-        out.availMem = os?.freeMemorySize ?: (8L shl 30)
+        // Modo leve (PcPerf): o motor monta o plano de um aparelho de entrada.
+        out.totalMem = com.aurea.pc.PcPerf.reported(os?.totalMemorySize ?: (16L shl 30))
+        out.availMem = com.aurea.pc.PcPerf.reportedFree(os?.freeMemorySize ?: (8L shl 30))
         out.advertisedMem = out.totalMem
         out.threshold = out.totalMem / 16
         out.lowMemory = out.availMem < out.threshold

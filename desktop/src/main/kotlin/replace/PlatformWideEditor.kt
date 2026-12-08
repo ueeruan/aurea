@@ -175,7 +175,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PcEffectControls(stor
  * cursor de redimensionar e um fio aceso ao passar o mouse. Soltar grava.
  */
 @Composable
-private fun PcSplitter(vertical: Boolean, onDrag: (Float) -> Unit) {
+internal fun PcSplitter(vertical: Boolean, onDrag: (Float) -> Unit) {
     var hot by remember { mutableStateOf(false) }
     val cursor = java.awt.Cursor(if (vertical) java.awt.Cursor.E_RESIZE_CURSOR else java.awt.Cursor.N_RESIZE_CURSOR)
     Box(
@@ -201,7 +201,13 @@ object PcPanelLayout {
     var right by mutableStateOf(prefs.getFloat("right", 360f))
     var top by mutableStateOf(prefs.getFloat("top", 0.56f))
     var curves by mutableStateOf(prefs.getFloat("curves", 320f))
-    fun save() { prefs.edit().putFloat("left", left).putFloat("right", right).putFloat("top", top).putFloat("curves", curves).apply() }
+    /** A Edição (PcStudio.kt): fração da prévia e largura do painel. */
+    var studioTop by mutableStateOf(prefs.getFloat("studioTop2", 0.58f))
+    var studioSide by mutableStateOf(prefs.getFloat("studioSide2", 430f))
+    var studioLeft by mutableStateOf(prefs.getFloat("studioLeft", 390f))
+    /** A timeline no modo Animar (camadas e keyframes) em vez de Cortar (faixas). */
+    var animate by mutableStateOf(prefs.getBoolean("studioAnimate", false))
+    fun save() { prefs.edit().putBoolean("studioAnimate", animate).putFloat("studioLeft", studioLeft).putFloat("studioTop2", studioTop).putFloat("studioSide2", studioSide).putFloat("left", left).putFloat("right", right).putFloat("top", top).putFloat("curves", curves).apply() }
 }
 
 /** Um cartão do layout: fundo do painel, cantos de 8 e fio fino. */
@@ -227,7 +233,9 @@ private fun PcCardHeader(title: String, trailing: @Composable RowScope.() -> Uni
 /** Arrastar arquivos do Explorer para dentro: importa como o "+ Mídia". */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun PcDropTarget(store: EditorStore, modifier: Modifier, content: @Composable () -> Unit) {
+internal fun PcDropTarget(store: EditorStore, modifier: Modifier, onFiles: ((List<android.net.Uri>, Float) -> Unit)? = null, content: @Composable () -> Unit) {
+    val drop by androidx.compose.runtime.rememberUpdatedState(onFiles)
+    val scale by androidx.compose.runtime.rememberUpdatedState(androidx.compose.ui.platform.LocalDensity.current.density)
     var hovering by remember { mutableStateOf(false) }
     val target = remember(store) {
         object : DragAndDropTarget {
@@ -239,7 +247,9 @@ private fun PcDropTarget(store: EditorStore, modifier: Modifier, content: @Compo
                 val files = (event.dragData() as? DragData.FilesList)?.readFiles().orEmpty()
                 val uris = files.map { android.net.Uri.parse(it) }.filter { it.scheme == "file" }
                 if (uris.isEmpty()) return false
-                store.importMediaBatch(uris)
+                // O x em px da janela: as faixas recebem o arquivo no quadro embaixo do ponteiro.
+                val x = ((event.nativeEvent as? java.awt.dnd.DropTargetDropEvent)?.location?.x ?: 0) * scale
+                drop?.invoke(uris, x) ?: store.importMediaBatch(uris)
                 return true
             }
         }
@@ -409,6 +419,8 @@ private fun ToolButton(glyph: Char, tooltip: String, enabled: Boolean, onClick: 
 /** A aba Efeitos da biblioteca (fora do enum de abas do adicionar). */
 object PcLibraryState {
     var effects by mutableStateOf(false)
+    /** A aba aberta na biblioteca da Edição (PcLibrary.kt). */
+    internal var tab by mutableStateOf(PcLib.Media)
     /** A timeline no formato do After Effects com o visual do Aurea (PcAeTimeline.kt): ligada no PC (pedido do dono, 11/11). */
     var aeTimeline by mutableStateOf(true)
 }
@@ -419,7 +431,7 @@ object PcLibraryState {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CurveEditorButton(store: EditorStore) {
+internal fun CurveEditorButton(store: EditorStore) {
     val on = PcCurvePopup.open
     androidx.compose.foundation.TooltipArea(
         tooltip = {
@@ -479,7 +491,7 @@ private fun MagnetButton(store: EditorStore) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PreRenderButton(store: EditorStore) {
+internal fun PreRenderButton(store: EditorStore) {
     val p = store.preRenderProgress
     val busy = store.preRenderPreparing || p.running
     val label = when {

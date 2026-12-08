@@ -284,6 +284,15 @@ class MediaExtractor {
             meta[MediaMetadataRetriever.METADATA_KEY_SAMPLERATE]?.toIntOrNull() ?: 48000, 2)
     }
     fun selectTrack(i: Int) {}
+    // Uma amostra por quadro da duração (a conta de quadros do teste de estresse).
+    private var sample = 0
+    private val samples by lazy {
+        val ms = meta[MediaMetadataRetriever.METADATA_KEY_DURATION]?.toLongOrNull() ?: 0L
+        val fps = meta[MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE]?.toFloatOrNull() ?: 0f
+        Math.round(ms * fps / 1000f)
+    }
+    val sampleTime: Long get() = if (sample < samples) sample.toLong() else -1L
+    fun advance(): Boolean { sample++; return sample < samples }
     fun release() {}
 }
 

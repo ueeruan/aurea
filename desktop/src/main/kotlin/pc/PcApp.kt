@@ -37,6 +37,11 @@ object PcApp {
     }
 
     fun requestClose() = runOnUi { closeRequested = true }
+    /** Fecha salvando, como no X da janela, e abre de novo. */
+    fun restart() {
+        System.getProperty("jpackage.app-path")?.let { exe -> Runtime.getRuntime().addShutdownHook(Thread { runCatching { ProcessBuilder(exe).start() } }) }
+        requestClose()
+    }
     fun recreate() = runOnUi {
         android.content.res.Configuration.current = android.content.res.Configuration(android.content.res.Configuration.current).also {
             com.aurea.aurea.ui.i18n.AppLanguage.override(context, it)?.let { fixed -> it.setTo(fixed) }
@@ -75,6 +80,11 @@ object PcBack {
     private val stack = java.util.concurrent.CopyOnWriteArrayList<Handler>()
     fun add(h: Handler) { stack += h }
     fun remove(h: Handler) { stack -= h }
+    /** O "voltar" da tela de edição, por baixo de galerias e diálogos. */
+    @Volatile private var base: Handler? = null
+    fun markBase() { base = stack.lastOrNull() }
+    /** Há uma tela interna com o próprio "voltar" por cima da edição. */
+    val inner: Boolean get() = stack.lastOrNull { it.enabled } !== base
     /** `true` = alguém tratou (senão, o "voltar" na raiz não fecha o app no PC). */
     fun dispatch(): Boolean {
         val h = stack.lastOrNull { it.enabled } ?: return false

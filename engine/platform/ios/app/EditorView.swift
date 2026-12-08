@@ -934,14 +934,15 @@ private struct ShellStageBanner: View {
                 return stride(from: 0, to: 8, by: 2).map { screen(data[$0], data[$0 + 1]) }
             }
             let chrome = !model.hideSelectionBox   // caixa escondida: sem contorno (a seleção continua)
-            for row in model.layers where chrome && model.selection.count > 1 && model.selection.contains(row.id) && row.id != model.primarySelection && active(row) {
+            for row in model.layers where chrome && model.selection.count > 1 && model.selection.contains(row.id) && row.id != model.primarySelection && !row.adjustment && active(row) {
                 // 1.1.4: o detalhe do lote vem do modelo (lido com o da principal);
                 // só a camada recém-escolhida, antes da releitura, é consultada aqui.
                 if let detail = model.selectionDetails[row.id] ?? model.engine.layerDetail(row.id) { outline(&context, corners(detail), under: 2.5, over: 1.5, color: AureaColors.accent) }
             }
             guard let selected = model.selectedLayer, active(selected) else { return }
             let points = corners(model.detail)
-            if chrome { outline(&context, points, under: 3.5, over: 2, color: selected.locked ? AureaColors.muted : AureaColors.accent) }
+            // Ajuste vale para o quadro inteiro: a caixa do nulo por trás dele só confundia.
+            if chrome && !selected.adjustment { outline(&context, points, under: 3.5, over: 2, color: selected.locked ? AureaColors.muted : AureaColors.accent) }
             // Face Pivô aberta: só a mira do pivô (o arrasto move ELE, não a camada).
             if model.pivotStageActive && model.selection.count == 1 && !selected.locked {
                 if let pivot = PivotDragSession.pivotPoint(model) {

@@ -1045,6 +1045,27 @@ Status FFmpegSink::try_video(const char* name, bool hardware, const char* native
         if (!known || rateMode != video_.rateMode || (rateMode == 0 ? device->cbr : device->vbr))
             av_dict_set(&options, "bitrate_mode", rateMode == 0 ? "cbr" : "vbr", 0);
         legacyCbr_ = rateMode == 0;
+    } else if (std::strstr(name, "_nvenc")) {
+        // Sem quadros adiantados nem fila: cada quadro sai logo, como nos outros
+        // degraus. p4 = qualidade média da placa, ainda muito acima do tempo real.
+        av_dict_set(&options, "preset", "p4", 0);
+        av_dict_set(&options, "rc", video_.rateMode == 0 ? "cbr" : "vbr", 0);
+        av_dict_set(&options, "delay", "0", 0);
+        av_dict_set(&options, "spatial-aq", "1", 0);
+        ctx->rc_min_rate = 0;
+    } else if (std::strstr(name, "_qsv")) {
+        av_dict_set(&options, "preset", "medium", 0);
+        av_dict_set(&options, "async_depth", "1", 0);
+        ctx->rc_min_rate = 0;
+    } else if (std::strstr(name, "_amf")) {
+        av_dict_set(&options, "quality", "balanced", 0);
+        av_dict_set(&options, "rc", video_.rateMode == 0 ? "cbr" : "vbr_peak", 0);
+        ctx->rc_min_rate = 0;
+    } else if (std::strstr(name, "_mf")) {
+        // Só o encoder de hardware do Windows; o de software perde para o libx264.
+        av_dict_set(&options, "hw_encoding", "1", 0);
+        av_dict_set(&options, "rate_control", video_.rateMode == 0 ? "cbr" : "pc_vbr", 0);
+        ctx->rc_min_rate = 0;
     } else if (std::strcmp(name, "libx264") == 0) {
         av_dict_set(&options, "preset", "veryfast", 0);
         av_dict_set(&options, "tune", "zerolatency", 0);
@@ -1259,6 +1280,14 @@ void FFmpegSink::build_rungs() noexcept {
         // On a portable retry, try the other VideoToolbox adapter first.
         if (video_.portableFrames && video_.avoidSurface) addNativeVideoToolbox(Rung::Buffer);
         hevcSoftwareSkipped_ = hevc && !video_.portableFrames;
+#elif defined(_WIN32) && defined(AUREA_DESKTOP_HW_ENCODE)
+        // Aurea PC: o codificador da placa de vídeo antes do processador (NVIDIA,
+        // Intel, AMD e, por último, o que o Windows oferece). Sem a placa, abrir
+        // falha na hora e a escada segue para o próximo, até o software.
+        static constexpr const char* kH264[] = {"h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"};
+        static constexpr const char* kHevc[] = {"hevc_nvenc", "hevc_qsv", "hevc_amf", "hevc_mf"};
+        for (const char* name : hevc ? kHevc : kH264)
+            if (avcodec_find_encoder_by_name(name)) add(Rung::Software, name, true);
 #endif
     }
     const char* candidates[4]{};
@@ -1453,7 +1482,7 @@ Status FFmpegSink::open_rung(const RungEntry& rung) noexcept {
         opened = try_video(rung.codec, true, nullptr, AV_PIX_FMT_YUV420P);
         break;
     case Rung::Software:
-        opened = try_video(rung.codec, false);
+        opened = try_video(rung.codec, rung.hardware);
         break;
     }
     if (opened.ok()) opened = prepare_ffmpeg_video();

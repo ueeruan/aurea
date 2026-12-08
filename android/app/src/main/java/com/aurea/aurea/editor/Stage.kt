@@ -709,10 +709,12 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
         for (id in selection) {
             if (id == d.id) continue
             val od = lot[id] ?: store.queryDetail(id) ?: continue
-            if (!activeAt(od, playhead) || !toScreenCorners(od, m, m.scratch)) continue
+            if (od.adjustment || !activeAt(od, playhead) || !toScreenCorners(od, m, m.scratch)) continue
             outline(m, m.scratch, m.batchUnder, m.batchOver, AureaColors.Accent)
         }
     }
+    // Ajuste vale para o quadro inteiro: a caixa do nulo por trás dele só confundia.
+    if (d.adjustment && store.gizmo == null) return
     if (!activeAt(d, playhead) || !toScreenCorners(d, m, m.corners)) return
     // Principal: escuro 55 % em 3,5 e destaque em 2 (travada: secundário).
     if (chrome) outline(m, m.corners, m.outlineUnder, m.outlineOver, if (d.locked) AureaColors.Muted else AureaColors.Accent)

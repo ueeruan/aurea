@@ -190,6 +190,7 @@ internal fun EffectAddSheet(
         }
     }
     if (inline) {
+        androidx.activity.compose.BackHandler { nav.back(onDismiss) }
         SheetWidthScope(content)
         return
     }

@@ -158,17 +158,25 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
         case DepthSceneMove::Crane: travel = 0.05f * compH * strength; break;
         default: break;
     }
-    if (travel > 0.0f) {
-        // Um ponto em z anda A·z/(d+z) na tela com a câmera deslocada A: a
-        // camada cresce o bastante para a borda nunca entrar no quadro.
-        const f32 reveal = travel * std::max(farZ / (eye + farZ), -nearZ / std::max(1.0f, eye + nearZ));
-        const f32 side = move == DepthSceneMove::Crane ? compH : compW;
-        const f32 grow = 1.0f + 2.0f * reveal / std::max(1.0f, side) + 0.02f;
+    const f32 turn = std::atan2(travel, eye) / kDeg2Rad;   // órbita: gira para olhar o foco
+    const f32 dollyX = compW * 0.012f * strength, dollyZ = eye * 0.18f * strength;
+    {
+        // A camada cresce o bastante para a borda nunca entrar no quadro nas
+        // duas pontas do movimento (com o trapézio que o giro da órbita abre).
+        const auto cover = [&](f32 dx, f32 dy, f32 dz, f32 yaw) {
+            return depth_relief::cover_scale(compW, compH, eye, nearZ, farZ, dx, dy, dz, yaw);
+        };
+        f32 need = 1.0f;
+        switch (move) {
+            case DepthSceneMove::Truck: need = std::max(cover(-travel, 0, 0, 0), cover(travel, 0, 0, 0)); break;
+            case DepthSceneMove::Orbit: need = std::max(cover(-travel, 0, 0, turn), cover(travel, 0, 0, -turn)); break;
+            case DepthSceneMove::Crane: need = std::max(cover(0, -travel, 0, 0), cover(0, travel, 0, 0)); break;
+            case DepthSceneMove::Dolly: need = std::max(cover(-dollyX, 0, 0, 0), cover(dollyX, 0, dollyZ, 0)); break;
+            case DepthSceneMove::None: break;
+        }
+        const f32 grow = move == DepthSceneMove::None ? 1.0f : std::min(need + 0.015f, 1.8f);
         source->transform.scale.x *= grow;
         source->transform.scale.y *= grow;
-    } else if (move == DepthSceneMove::Dolly) {
-        source->transform.scale.x *= 1.02f;
-        source->transform.scale.y *= 1.02f;
     }
 
     // --- Luz volumétrica (feixes, névoa, poeira) no fundo --------------------
@@ -254,15 +262,14 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
             const Vec3 c = def.position;
             switch (move) {
                 case DepthSceneMove::Dolly:
-                    key(TrackProperty::PositionZ, c.z, c.z + eye * 0.18f * strength);
-                    key(TrackProperty::PositionX, c.x - compW * 0.012f * strength, c.x + compW * 0.012f * strength);
+                    key(TrackProperty::PositionZ, c.z, c.z + dollyZ);
+                    key(TrackProperty::PositionX, c.x - dollyX, c.x + dollyX);
                     break;
                 case DepthSceneMove::Truck:
                     key(TrackProperty::PositionX, c.x - travel, c.x + travel);
                     break;
                 case DepthSceneMove::Orbit: {
                     // Anda de lado e gira para continuar olhando o plano do foco.
-                    const f32 turn = std::atan2(travel, eye) / kDeg2Rad;
                     key(TrackProperty::PositionX, c.x - travel, c.x + travel);
                     key(TrackProperty::RotationY, turn, -turn);
                     break;

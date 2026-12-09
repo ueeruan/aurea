@@ -341,6 +341,102 @@ AUREA_TEST(DepthScene3DDemo, RealPhotoWithTheRealModel) {
 }
 #endif
 #if defined(AUREA_TEST_VULKAN)
+// Só com AUREA_DEPTH_SEQ (pasta) + AUREA_DEMO_PHOTO: a Cena 3D montada como o
+// Engine::depth_scene monta (luz antes do relevo, sujeito recortado por cima,
+// câmera orbitando com ease in/out), quadro a quadro em PNG, para virar vídeo.
+AUREA_TEST(DepthScene3DDemo, OrbitSequenceLikeTheTool) {
+    AUREA_REQUIRE_GPU();
+    const char* dir = std::getenv("AUREA_DEPTH_SEQ");
+    const char* path = std::getenv("AUREA_DEMO_PHOTO");
+    if (!dir || !*dir || !path || !*path) { std::printf("(sem AUREA_DEPTH_SEQ: pulado) "); return; }
+    ImagePixels photo;
+    {
+        int pw = 0, ph = 0, pc = 0;
+        std::ifstream f(path, std::ios::binary);
+        const std::vector<u8> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (u8* px = bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &pw, &ph, &pc, 4)) {
+            photo.width = static_cast<u32>(pw); photo.height = static_cast<u32>(ph);
+            photo.rgba.assign(px, px + static_cast<usize>(pw) * ph * 4);
+            stbi_image_free(px);
+        }
+    }
+    if (photo.rgba.empty()) { std::printf("(foto ilegível) "); return; }
+    u32 frames = 90;
+    if (const char* n = std::getenv("AUREA_DEPTH_SEQ_FRAMES"); n && *n) frames = std::clamp<u32>(static_cast<u32>(std::atoi(n)), 2u, 600u);
+    const u32 w = 960, h = static_cast<u32>(960.0f * photo.height / photo.width) & ~1u;
+    const f32 fit = 960.0f / static_cast<f32>(photo.width);
+    // Mesmas contas do Engine::depth_scene (órbita, força e profundidade 50%).
+    const auto def = scene3d::default_camera(w, h);
+    const f32 eye = std::max(1.0f, -def.position.z);
+    const f32 screenDepth = 0.3f * static_cast<f32>(std::max(w, h));
+    const f32 focus = 0.35f, farZ = screenDepth * (1.0f - focus), nearZ = -screenDepth * focus;
+    const f32 travel = 0.06f * static_cast<f32>(w);
+    const f32 turn = std::atan2(travel, eye) * 57.2957795f;
+    const f32 fw = static_cast<f32>(w), fh = static_cast<f32>(h);
+    const f32 need = std::max(depth_relief::cover_scale(fw, fh, eye, nearZ, farZ, -travel, 0, 0, turn),
+                              depth_relief::cover_scale(fw, fh, eye, nearZ, farZ, travel, 0, 0, -turn));
+    const f32 scale = fit * (std::getenv("AUREA_DEPTH_SEQ_OLD")
+        ? 1.0f + 2.0f * travel * std::max(farZ / (eye + farZ), -nearZ / std::max(1.0f, eye + nearZ)) / fw + 0.02f
+        : std::min(need + 0.015f, 1.8f));
+    std::printf("[cresce %.3f] ", scale / fit);
+    const bool withLight = !std::getenv("AUREA_DEPTH_SEQ_NOLIGHT");
+
+    Scene s(w, h);
+    {
+        const LayerId flat = s.image(photo, w * 0.5f, h * 0.5f, fit);
+        (void)write_png(std::string(dir) + "/antes.png", s.render(FrameIndex{0}, 1, true).encoded());
+        s.comp->remove_layer(flat);
+    }
+    const LayerId bg = s.image(photo, w * 0.5f, h * 0.5f, scale);
+    s.comp->layer(bg)->threeD = true;
+    const ParameterRegistry& lightParams = *gpu().effects.params(effect_type_id(effect_keys::kVolumetricLight));
+    const ParameterRegistry& reliefParams = *gpu().effects.params(effect_type_id(effect_keys::kDepthRelief));
+    const auto set = [](EffectInstance& fx, const ParameterRegistry& reg, const char* name, ParamValue v) {
+        const u32 i = reg.find(name);
+        if (i < fx.params.size()) fx.params[i].constant = v;
+    };
+    if (withLight) {
+        auto& light = s.add_effect(bg, effect_keys::kVolumetricLight);
+        set(light, lightParams, "dust", ParamValue::scalar(45.0f));
+        set(light, lightParams, "fog", ParamValue::scalar(20.0f));
+        if (const char* lx = std::getenv("AUREA_DEMO_LIGHT"); lx && *lx) {
+            f32 x = 0.15f, y = 0.05f; (void)std::sscanf(lx, "%f,%f", &x, &y);
+            set(light, lightParams, "light", ParamValue::vec2(x, y));
+        }
+    }
+    auto& relief = s.add_effect(bg, effect_keys::kDepthRelief);
+    set(relief, reliefParams, "depth", ParamValue::scalar(std::min(screenDepth / scale, depth_relief::kMaxDepth)));
+    set(relief, reliefParams, "focus", ParamValue::scalar(focus * 100.0f));
+    if (!std::getenv("AUREA_DEPTH_SEQ_NOSUBJECT")) {
+        const LayerId subj = s.image(photo, w * 0.5f, h * 0.5f, scale);
+        Layer* l = s.comp->layer(subj);
+        l->threeD = true;
+        l->transform.position.z -= 1.0f;
+        (void)s.add_effect(subj, effect_keys::kBackgroundRemove);
+        auto& r = s.add_effect(subj, effect_keys::kDepthRelief);
+        set(r, reliefParams, "depth", ParamValue::scalar(std::min(screenDepth / scale, depth_relief::kMaxDepth)));
+        set(r, reliefParams, "focus", ParamValue::scalar(focus * 100.0f));
+        set(r, reliefParams, "tear", ParamValue::scalar(0.0f));
+        set(r, reliefParams, "fill", ParamValue::boolean(false));
+    }
+    Layer* cam = depth_scene_test::camera(s, 0.0f);
+    for (u32 i = 0; i < frames; ++i) {
+        const f32 t = static_cast<f32>(i) / static_cast<f32>(frames - 1);
+        const f32 e = t * t * (3.0f - 2.0f * t);   // ease in/out
+        cam->transform.position.x = def.position.x - travel + 2.0f * travel * e;
+        cam->transform.rotation.y = turn - 2.0f * turn * e;
+        char name[64]; std::snprintf(name, sizeof name, "/q_%03u.png", i);
+        const FloatImage im = s.render(FrameIndex{static_cast<i64>(i)}, 1, true);
+        u32 black = 0;   // pixels pretos encostados na borda do quadro
+        for (u32 y = 0; y < h; ++y) for (u32 x : {0u, 1u, w - 2, w - 1}) { const f32* p = im.at(x, y); black += p[0] + p[1] + p[2] < 0.02f; }
+        for (u32 x = 0; x < w; ++x) for (u32 y : {0u, 1u, h - 2, h - 1}) { const f32* p = im.at(x, y); black += p[0] + p[1] + p[2] < 0.02f; }
+        if (i == 0 || i + 1 == frames) std::printf("[q%u borda preta %u] ", i, black);
+        (void)write_png(std::string(dir) + name, im.encoded());
+    }
+    std::printf("    %u quadros %ux%u ", frames, w, h);
+}
+#endif
+#if defined(AUREA_TEST_VULKAN)
 // A órbita da Cena 3D anda de lado e gira o Y para continuar olhando o centro:
 // com x = −A o giro é +atan(A/d) (o mesmo sinal que EngineDepthScene usa).
 AUREA_TEST(DepthScene3D, OrbitTurnKeepsTheCenterInFrame) {

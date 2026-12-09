@@ -687,6 +687,9 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_pixel_galatic_effect(registry);
     // Lote 1.1.5 (DogVision a DistortBlur). Sempre no fim.
     builtin::register_fx115(registry);
+    // 1.1.6 "Cena 3D" (IA): Relevo 3D e Luz volumétrica. Sempre no fim.
+    builtin::register_depth_relief_effect(registry);
+    builtin::register_volumetric_light_effect(registry);
 }
 
 } // namespace aurea

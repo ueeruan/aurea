@@ -1465,6 +1465,13 @@ class AureaEngine private constructor() {
 
     private external fun nativeAreaDeepLight(handle: Long, layer: Long, request: ByteArray): ByteArray
     private external fun nativeAreaDeepLightProgress(handle: Long, cancel: Boolean): Int
+
+    /** 1.1.6 Cena 3D (IA): relevo + sujeito + câmera + luz em um toque (JSON). Vídeo analisa o recorte: fora da UI. */
+    fun depthScene(layer: Long, request: String): String =
+        nativeWork.run("{\"ok\":false,\"error\":\"engine\"}") {
+            nativeDepthScene(nativeHandle, layer, request.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8)
+        }
+    private external fun nativeDepthScene(handle: Long, layer: Long, request: ByteArray): ByteArray
     fun captionTracks(): String = nativeCaptionTracks(nativeHandle).toString(Charsets.UTF_8)
     fun saveCaptionBundle(layer: Long, name: String): String = nativeSaveCaptionBundle(nativeHandle, layer, name.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8)
     fun applyCaptionBundle(layer: Long, data: String): Boolean = nativeApplyCaptionBundle(nativeHandle, layer, data.toByteArray(Charsets.UTF_8))

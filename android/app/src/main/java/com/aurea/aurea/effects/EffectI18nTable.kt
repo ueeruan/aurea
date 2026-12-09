@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(9472).apply {
+        HashMap<Long, IntArray>(9530).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -4905,6 +4905,35 @@ internal object EffectI18nTable {
         m.put("aurea.blur.distort_blur", 5, /* amount_rel_y */ intArrayOf(R.string.fxl_115_amount_y))
         m.put("aurea.blur.distort_blur", 6, /* wrap_x */ intArrayOf(R.string.fxl_115_wrap_x, R.string.fxo_none, R.string.fxo_repeat, R.string.fxo_reflect))
         m.put("aurea.blur.distort_blur", 7, /* wrap_y */ intArrayOf(R.string.fxl_115_wrap_y, R.string.fxo_none, R.string.fxo_repeat, R.string.fxo_reflect))
+        m.put("aurea.ai.depth_relief", 0, /* depth */ intArrayOf(R.string.fxo_depth))
+        m.put("aurea.ai.depth_relief", 1, /* focus */ intArrayOf(R.string.fxl_layer_plane))
+        m.put("aurea.ai.depth_relief", 2, /* detail */ intArrayOf(R.string.fxl_mesh_detail, R.string.scene_low, R.string.scene_medium, R.string.fxo_high, R.string.fxo_maximum_2))
+        m.put("aurea.ai.depth_relief", 3, /* tear */ intArrayOf(R.string.fxl_tear_edges))
+        m.put("aurea.ai.depth_relief", 4, /* smooth */ intArrayOf(R.string.fxl_smooth_relief))
+        m.put("aurea.ai.depth_relief", 5, /* perspective */ intArrayOf(R.string.fxl_correct_perspective))
+        m.put("aurea.ai.depth_relief", 6, /* invert */ intArrayOf(R.string.deep_light_invert_depth))
+        m.put("aurea.ai.depth_relief", 7, /* shade */ intArrayOf(R.string.fxl_shading))
+        m.put("aurea.ai.depth_relief", 8, /* temporal */ intArrayOf(R.string.fxl_stabilize_over_time))
+        m.put("aurea.ai.depth_relief", 9, /* fill */ intArrayOf(R.string.fxl_fill_behind_edges))
+        m.put("aurea.ai.volumetric_light", 0, /* intensity */ intArrayOf(R.string.fx_intensidade))
+        m.put("aurea.ai.volumetric_light", 1, /* light */ intArrayOf(R.string.fx_ponto_luz))
+        m.put("aurea.ai.volumetric_light", 2, /* color */ intArrayOf(R.string.fxl_light_color))
+        m.put("aurea.ai.volumetric_light", 3, /* source */ intArrayOf(R.string.fxl_light_source_2, R.string.fxo_bright_areas_window_sky, R.string.fx_ponto_luz))
+        m.put("aurea.ai.volumetric_light", 4, /* threshold */ intArrayOf(R.string.fxl_bright_area_threshold))
+        m.put("aurea.ai.volumetric_light", 5, /* length */ intArrayOf(R.string.fxl_shaft_length))
+        m.put("aurea.ai.volumetric_light", 6, /* decay */ intArrayOf(R.string.fx_diffusion_reach))
+        m.put("aurea.ai.volumetric_light", 7, /* radius */ intArrayOf(R.string.fxl_light_size))
+        m.put("aurea.ai.volumetric_light", 8, /* light_depth */ intArrayOf(R.string.fxl_light_depth))
+        m.put("aurea.ai.volumetric_light", 9, /* occlusion */ intArrayOf(R.string.fxl_depth_occlusion))
+        m.put("aurea.ai.volumetric_light", 10, /* fog */ intArrayOf(R.string.fxl_fog))
+        m.put("aurea.ai.volumetric_light", 11, /* fog_color */ intArrayOf(R.string.fxl_fog_color_2))
+        m.put("aurea.ai.volumetric_light", 12, /* fog_glow */ intArrayOf(R.string.fxl_fog_lit_by_the_light))
+        m.put("aurea.ai.volumetric_light", 13, /* dust */ intArrayOf(R.string.fx_poeira))
+        m.put("aurea.ai.volumetric_light", 14, /* dust_size */ intArrayOf(R.string.fx_tamanho_poeira))
+        m.put("aurea.ai.volumetric_light", 15, /* dust_speed */ intArrayOf(R.string.fxl_dust_motion))
+        m.put("aurea.ai.volumetric_light", 16, /* quality */ intArrayOf(R.string.fxl_quality, R.string.fxo_fast, R.string.fxo_good, R.string.fxo_maximum_2))
+        m.put("aurea.ai.volumetric_light", 17, /* light_only */ intArrayOf(R.string.fxo_light_only))
+        m.put("aurea.ai.volumetric_light", 18, /* invert */ intArrayOf(R.string.deep_light_invert_depth))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */
@@ -4947,6 +4976,13 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.upscale_reference"), 1), R.string.fxt_not_reproduced_yet_kept_for_imported_pro) // reduce_noise
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.upscale_reference"), 2), R.string.fxt_in_after_effects_2027_this_value_does_no) // detail
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.stylize.pixel_galatic"), 10), R.string.fxt_galatic_noise_length) // noise_length
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.depth_relief"), 0), R.string.fxt_only_shows_on_a_3d_layer_move_the_3d_cam) // depth
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.depth_relief"), 1), R.string.fxt_which_part_of_the_depth_sits_on_the_laye) // focus
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.depth_relief"), 3), R.string.fxt_separates_what_is_in_front_from_the_back) // tear
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.depth_relief"), 5), R.string.fxt_from_the_default_camera_the_layer_covers) // perspective
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.depth_relief"), 9), R.string.fxt_where_the_camera_reveals_what_was_behind) // fill
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.volumetric_light"), 8), R.string.fxt_the_light_is_at_least_this_far_away_100) // light_depth
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.volumetric_light"), 9), R.string.fxt_uses_ai_depth_objects_in_front_of_the_li) // occlusion
         }
     }
 
@@ -5111,6 +5147,9 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.warp_waves2"), 2), R.string.fxl_115_wave_b) // wave_b
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.warp_chroma"), 1), R.string.fxl_115_start_pose) // from
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.warp_chroma"), 2), R.string.fxl_115_end_pose) // to
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.volumetric_light"), 1), R.string.fxl_light) // light_section
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.volumetric_light"), 2), R.string.fxs_shafts) // rays_section
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.volumetric_light"), 3), R.string.fxs_fog_and_dust) // air_section
         }
     }
 

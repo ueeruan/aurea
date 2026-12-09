@@ -40,6 +40,9 @@ inline const char* not_for_adjustment(const Effect& fx) {
         return "metadado de grade";
     if (t == effect_type_id(effect_keys::kSceneFlare)) return "so em luz 3D";
     if (t == effect_type_id(effect_keys::kRasterExtrude)) return "volume da propria fonte 3D";
+    // 1.1.6 Relevo 3D: a malha é a profundidade da PRÓPRIA fonte na camada 3D
+    // (como a extrusão); o catálogo não o oferece em camada de ajuste.
+    if (t == effect_type_id(effect_keys::kDepthRelief)) return "relevo da propria fonte 3D";
     // A segmentação por IA recorta o SUJEITO da própria fonte; a camada de
     // ajuste não tem fonte para o modelo (o recorte é o da camada de vídeo).
     if (t == effect_type_id(effect_keys::kRotobrush)) return "segmentacao da propria fonte";

@@ -4332,6 +4332,11 @@ AUREA_JNI jbyteArray AUREA_FN(nativeAreaDeepLight)(JNIEnv* env, jclass, jlong ha
     return bytes_of(env, c ? c->engine.area_deep_light(static_cast<u64>(layer), utf8_of(env, request))
                            : std::string("{\"ok\":false,\"error\":\"engine\"}"));
 }
+AUREA_JNI jbyteArray AUREA_FN(nativeDepthScene)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray request) {
+    auto* c = ctx_of(handle);
+    return bytes_of(env, c ? c->engine.depth_scene(static_cast<u64>(layer), utf8_of(env, request))
+                           : std::string("{\"ok\":false,\"error\":\"engine\"}"));
+}
 AUREA_JNI jint AUREA_FN(nativeAreaDeepLightProgress)(JNIEnv*, jclass, jlong handle, jboolean cancel) {
     auto* c = ctx_of(handle);
     return c ? c->engine.area_deep_light_progress(cancel) : -1;

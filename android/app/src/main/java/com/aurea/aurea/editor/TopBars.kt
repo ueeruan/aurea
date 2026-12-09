@@ -463,6 +463,10 @@ internal fun ProjectTopBar(store: EditorStore, ui: EditorUi) {
             sublabel = stringResource(if (store.areaDeepLightLocked) R.string.deep_light_paid else R.string.deep_light_source_scene),
             enabled = store.layers.isNotEmpty(),
             tag = "editor.topbar.deepLight") { store.openAreaDeepLight() },
+        // 1.1.6: Cena 3D (IA) na imagem/vídeo escolhido (o mesmo do catálogo de efeitos).
+        MenuEntry.Item(stringResource(R.string.depth_scene_title), glyph = CupertinoGlyph.Cube,
+            enabled = store.primary?.let { id -> store.layers.any { it.id == id && (it.kind == 1 || it.kind == 2) && !it.locked } } == true,
+            tag = "editor.topbar.depthScene") { store.primary?.let { store.openDepthScene(it) } },
     ) + if (pluginEntries.isEmpty()) emptyList() else listOf(
         MenuEntry.Item(stringResource(R.string.pv2_menu), glyph = CupertinoGlyph.Wrench,
             submenu = pluginEntries, tag = "plugin.menu"),

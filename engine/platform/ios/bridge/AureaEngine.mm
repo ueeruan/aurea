@@ -5245,6 +5245,10 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
     auto* e = self.engine;
     return e ? e->area_deep_light_progress(cancel) : -1;
 }
+- (NSString*)depthScene:(long long)layer request:(NSString*)request {
+    auto* e = self.engine;
+    return e ? to_ns(e->depth_scene(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
+}
 - (NSString*)captionTracks { auto* e = self.engine; return e ? to_ns(e->caption_tracks()) : @"[]"; }
 - (NSString*)saveCaptionBundle:(long long)layer name:(NSString*)name { auto* e = self.engine; return e ? to_ns(e->save_caption_bundle(layer,to_std(name))) : @""; }
 - (BOOL)applyCaptionBundle:(long long)layer data:(NSString*)data { auto* e = self.engine; return e && e->apply_caption_bundle(layer,to_std(data)); }

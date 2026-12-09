@@ -73,4 +73,24 @@ inline void stabilize_foreground(const std::vector<f32>& current, const std::vec
         out[i] = std::max(std::min(a, current[i]), std::min(std::max(a, current[i]), b));
     }
 }
+/// 1.1.6 (Cena 3D): a profundidade de VÍDEO é inferida quadro a quadro e a
+/// rede não vê o tempo — o mapa tremia. Os vizinhos (anterior/seguinte) vão à
+/// escala do quadro atual pelos percentis de cada um (a disparidade da MiDaS é
+/// relativa: escala e deslocamento mudam por quadro) e entram na mesma mediana
+/// de três com casamento de movimento e rejeição de corte do recorte.
+/// Determinística: o quadro t só depende dos quadros crus t-1, t e t+1.
+inline void stabilize_depth(const std::vector<f32>& current, const std::vector<u8>& rgb, f32 c2, f32 c98,
+                            const std::vector<f32>& previous, const std::vector<u8>& previousRgb, f32 a2, f32 a98,
+                            const std::vector<f32>& next, const std::vector<u8>& nextRgb, f32 b2, f32 b98,
+                            u32 size, std::vector<f32>& out) {
+    auto align = [&](const std::vector<f32>& map, f32 lo, f32 hi) {
+        std::vector<f32> aligned(map.size());
+        const f32 span = hi - lo, target = c98 - c2;
+        const bool ok = std::isfinite(span) && std::isfinite(target) && std::abs(span) > 1e-6f;
+        for (usize i = 0; i < map.size(); ++i)
+            aligned[i] = ok ? (map[i] - lo) / span * target + c2 : map[i];
+        return aligned;
+    };
+    stabilize_foreground(current, rgb, align(previous, a2, a98), previousRgb, align(next, b2, b98), nextRgb, size, out);
+}
 } // namespace aurea::ai

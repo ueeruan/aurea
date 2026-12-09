@@ -214,6 +214,8 @@ enum FxEffectTool: CaseIterable {
     case animation, tracking, preciseCut, puppet, rigMocap, shapeOperators, layer3D, layerOptions
     /// F4: espaçamento, caixa, texto no caminho e texto dinâmico (só texto).
     case textLayout, areaDeepLight
+    /// 1.1.6: Cena 3D (IA) — relevo pela profundidade, sujeito, câmera e luz volumétrica.
+    case depthScene
     /// Chave falsa e estável: o `typeId` é o FNV dela, como o de um efeito.
     var key: String {
         switch self {
@@ -230,6 +232,7 @@ enum FxEffectTool: CaseIterable {
         case .layerOptions: return "aurea.tool.layer_options"
         case .textLayout: return "aurea.tool.text_layout"
         case .areaDeepLight: return "aurea.tool.area_deep_light"
+        case .depthScene: return "aurea.tool.depth_scene"
         }
     }
     /// A categoria que manda a entrada para o grupo certo.
@@ -258,6 +261,7 @@ enum FxEffectTool: CaseIterable {
         case .layerOptions: return "camada layer ajuste adjustment guia guide transparencia transparency shy timida linha magnetica magnetic qualidade quality слой परत طبقة lapisan"
         case .textLayout: return "layout texto text espacamento spacing entrelinha leading letras tracking caixa box paragrafo caminho path dinamico dynamic contador counter макет लेआउट تخطيط tata letak"
         case .areaDeepLight: return "area deep light luz iluminação relight depth profundidade fundo background subject separar cena scene"
+        case .depthScene: return "cena 3d scene profundidade depth parallax paralaxe relevo relief camera câmera orbitar orbit dolly luz volumetrica volumetric light raios god rays nevoa fog poeira dust blender after effects 3д गहराई عمق kedalaman"
         }
     }
     /// A chave do rótulo (o mesmo `R.string` do Android).
@@ -276,6 +280,7 @@ enum FxEffectTool: CaseIterable {
         case .layerOptions: return "fn_tool_layer_options"
         case .textLayout: return "fn_text_layout"
         case .areaDeepLight: return "deep_light_title"
+        case .depthScene: return "depth_scene_title"
         }
     }
     var label: String { AureaText.t(labelKey) }
@@ -294,6 +299,7 @@ enum FxEffectTool: CaseIterable {
         case .layerOptions: return CupertinoGlyph.SliderHorizontal3
         case .textLayout: return CupertinoGlyph.DocText
         case .areaDeepLight: return CupertinoGlyph.Sparkles
+        case .depthScene: return CupertinoGlyph.Cube
         }
     }
     /// O painel de sempre de cada ferramenta.
@@ -311,7 +317,7 @@ enum FxEffectTool: CaseIterable {
         case .layer3D: return .layer3DFunctions
         case .layerOptions: return .layerOptions
         case .textLayout: return .textLayout
-        case .areaDeepLight: return .effects
+        case .areaDeepLight, .depthScene: return .effects
         }
     }
 }
@@ -335,6 +341,7 @@ func fxPickableTools(layerKind: UInt32, vector: Bool = false, importedModel: Boo
         case .animation, .layer3D: return layerKind != 3 && layerKind != 0
         case .textLayout: return layerKind == 4
         case .areaDeepLight: return layerKind == 1 || layerKind == 2 || layerKind == 12
+        case .depthScene: return layerKind == 1 || layerKind == 2
         }
     }
 }
@@ -374,6 +381,7 @@ func fxPickerEntryEnglishName(_ entry: EffectCatalogItem) -> String {
 func fxOpenEffectTool(_ tool: FxEffectTool, in model: AureaModel, stabilize: Bool = false) {
     switch tool {
     case .areaDeepLight: model.openAreaDeepLight(model.primarySelection ?? 0); return
+    case .depthScene: model.openDepthScene(model.primarySelection ?? 0); return
     case .mask: model.addMaskTool()
     case .cameraTrack, .tracking:
         guard let layer = model.selectedLayer, layer.kind == 1, !layer.locked else { return }
@@ -1334,6 +1342,11 @@ struct EffectAddSheet: View {
         prefs.addRecent(FxEffectRef(entry.typeId, preset: variant))
         if tool == .areaDeepLight {
             model.openAreaDeepLight(model.primarySelection ?? 0, afterCatalog: true)
+            close()
+            return
+        }
+        if tool == .depthScene {
+            model.openDepthScene(model.primarySelection ?? 0, afterCatalog: true)
             close()
             return
         }

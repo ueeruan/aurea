@@ -1181,6 +1181,9 @@ final class AureaModel: ObservableObject {
     @Published var autoEditTarget: Int64?
     @Published var areaDeepLightTarget: LayerRef?
     var areaDeepLightAfterCatalog: LayerRef?
+    /// 1.1.6 Cena 3D (IA) (DepthSceneView.swift); par de EditorStore.depthScene.
+    @Published var depthSceneTarget: LayerRef?
+    var depthSceneAfterCatalog: LayerRef?
     /// Opções, transcrição e progresso da edição automática (o par do AutoEditState do Android).
     let autoEdit = AutoEditState()
     @Published private(set) var preRenderRange = PreRenderRangeState()
@@ -3068,9 +3071,37 @@ final class AureaModel: ObservableObject {
     }
 
     func presentAreaDeepLightAfterCatalog() {
+        presentDepthSceneAfterCatalog()
         guard let target = areaDeepLightAfterCatalog else { return }
         areaDeepLightAfterCatalog = nil
         areaDeepLightTarget = target
+    }
+
+    /// 1.1.6 Cena 3D (IA): a imagem/vídeo escolhido (par de EditorStore.openDepthScene).
+    func openDepthScene(_ source: Int64, afterCatalog: Bool = false) {
+        guard let layer = editingLayers.first(where: { $0.id == source }), layer.kind == 1 || layer.kind == 2, !layer.locked else {
+            toast = AureaText.t("depth_scene_error_source")
+            return
+        }
+        if status.playing != 0 { pause() }
+        if afterCatalog { depthSceneAfterCatalog = LayerRef(id: source) }
+        else { depthSceneTarget = LayerRef(id: source) }
+    }
+
+    func presentDepthSceneAfterCatalog() {
+        guard let target = depthSceneAfterCatalog else { return }
+        depthSceneAfterCatalog = nil
+        depthSceneTarget = target
+    }
+
+    /// A cena pronta: a camada do fundo escolhida com o Relevo 3D aberto em Efeitos.
+    func openDepthSceneResult(_ layer: Int64, cameraKept: Bool) {
+        refreshModel(force: true)
+        toast = AureaText.t(cameraKept ? "depth_scene_camera_kept" : "depth_scene_done")
+        guard layers.contains(where: { $0.id == layer }) else { return }
+        select(layerId: layer, openOptions: false)
+        pendingEffectFocus = EffectFocusRequest(layer: layer, type: fxEffectTypeId("aurea.ai.depth_relief"), previous: [])
+        openPanel(.effects)
     }
 
     @discardableResult

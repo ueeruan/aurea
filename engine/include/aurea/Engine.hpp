@@ -1486,6 +1486,18 @@ public:
     [[nodiscard]] std::string auto_edit(u64 sourceLayer, const std::string& requestJson) noexcept;
     /// Split a media layer, or the visible scene at the playhead when sourceLayer is zero.
     [[nodiscard]] std::string area_deep_light(u64 sourceLayer, const std::string& requestJson) noexcept;
+    /// 1.1.6 "Cena 3D (IA)": a imagem/PNG/vídeo vira relevo 3D pelo mapa de
+    /// profundidade, com o sujeito separado (fundo removido), câmera com
+    /// movimento e luz volumétrica (feixes, névoa e poeira). Pedido JSON:
+    /// {"separate":bool,"light":bool,"dust":bool,"fog":bool,"move":"none|dolly|
+    /// truck|orbit|crane","strength":0..100,"depth":0..100,"seconds":n,
+    /// "lightAt":[x,y]}. Resposta: {"ok":true,"layer","relief","light",
+    /// "subject","subjectMatte","camera","cameraKept","move"} ou {"ok":false,
+    /// "error","message"}. Um único Desfazer volta tudo. Vídeo com sujeito
+    /// separado analisa o recorte aqui: chamar fora da thread principal.
+    enum class DepthSceneMove : u8 { None = 0, Dolly, Truck, Orbit, Crane };
+    [[nodiscard]] std::string depth_scene(u64 sourceLayer, const std::string& requestJson) noexcept;
+    [[nodiscard]] static const char* depth_scene_move_name(DepthSceneMove move) noexcept;
     [[nodiscard]] int area_deep_light_progress(bool cancel) noexcept;
     /// Etapa × 100 + porcentagem (0 preparar, 1 áudio, 2 cortes, 3 rostos,
     /// 4 zoom, 5 sons, 6 música, 7 voz, 8 cor, 9 montar, 10 fim); 1000 = pronto.

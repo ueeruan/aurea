@@ -1366,6 +1366,8 @@ NS_SWIFT_NAME(AureaEngine)
 /// Área Deep Light analisa uma mídia ou o quadro da composição (layer = 0).
 - (NSString*)areaDeepLight:(long long)layer request:(NSString*)request;
 - (int)areaDeepLightProgress:(BOOL)cancel;
+/// 1.1.6 Cena 3D (IA): relevo + sujeito + câmera + luz em um toque (JSON). Vídeo analisa o recorte: fora da main.
+- (NSString*)depthScene:(long long)layer request:(NSString*)request;
 - (NSString*)captionTracks;
 - (NSString*)saveCaptionBundle:(long long)layer name:(NSString*)name;
 - (BOOL)applyCaptionBundle:(long long)layer data:(NSString*)data;

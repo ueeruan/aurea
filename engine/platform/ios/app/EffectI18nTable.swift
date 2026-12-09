@@ -4753,6 +4753,35 @@ enum EffectI18nTable {
     aurea.blur.distort_blur|5|amount_rel_y|fxl_115_amount_y|
     aurea.blur.distort_blur|6|wrap_x|fxl_115_wrap_x|fxo_none,fxo_repeat,fxo_reflect
     aurea.blur.distort_blur|7|wrap_y|fxl_115_wrap_y|fxo_none,fxo_repeat,fxo_reflect
+    aurea.ai.depth_relief|0|depth|fxo_depth|
+    aurea.ai.depth_relief|1|focus|fxl_layer_plane|
+    aurea.ai.depth_relief|2|detail|fxl_mesh_detail|scene_low,scene_medium,fxo_high,fxo_maximum_2
+    aurea.ai.depth_relief|3|tear|fxl_tear_edges|
+    aurea.ai.depth_relief|4|smooth|fxl_smooth_relief|
+    aurea.ai.depth_relief|5|perspective|fxl_correct_perspective|
+    aurea.ai.depth_relief|6|invert|deep_light_invert_depth|
+    aurea.ai.depth_relief|7|shade|fxl_shading|
+    aurea.ai.depth_relief|8|temporal|fxl_stabilize_over_time|
+    aurea.ai.depth_relief|9|fill|fxl_fill_behind_edges|
+    aurea.ai.volumetric_light|0|intensity|fx_intensidade|
+    aurea.ai.volumetric_light|1|light|fx_ponto_luz|
+    aurea.ai.volumetric_light|2|color|fxl_light_color|
+    aurea.ai.volumetric_light|3|source|fxl_light_source_2|fxo_bright_areas_window_sky,fx_ponto_luz
+    aurea.ai.volumetric_light|4|threshold|fxl_bright_area_threshold|
+    aurea.ai.volumetric_light|5|length|fxl_shaft_length|
+    aurea.ai.volumetric_light|6|decay|fx_diffusion_reach|
+    aurea.ai.volumetric_light|7|radius|fxl_light_size|
+    aurea.ai.volumetric_light|8|light_depth|fxl_light_depth|
+    aurea.ai.volumetric_light|9|occlusion|fxl_depth_occlusion|
+    aurea.ai.volumetric_light|10|fog|fxl_fog|
+    aurea.ai.volumetric_light|11|fog_color|fxl_fog_color_2|
+    aurea.ai.volumetric_light|12|fog_glow|fxl_fog_lit_by_the_light|
+    aurea.ai.volumetric_light|13|dust|fx_poeira|
+    aurea.ai.volumetric_light|14|dust_size|fx_tamanho_poeira|
+    aurea.ai.volumetric_light|15|dust_speed|fxl_dust_motion|
+    aurea.ai.volumetric_light|16|quality|fxl_quality|fxo_fast,fxo_good,fxo_maximum_2
+    aurea.ai.volumetric_light|17|light_only|fxo_light_only|
+    aurea.ai.volumetric_light|18|invert|deep_light_invert_depth|
     """
 
     /// "typeId#índice" → dica do parâmetro.
@@ -4804,6 +4833,13 @@ enum EffectI18nTable {
     aurea.distort.upscale_reference|1|reduce_noise|fxt_not_reproduced_yet_kept_for_imported_pro
     aurea.distort.upscale_reference|2|detail|fxt_in_after_effects_2027_this_value_does_no
     aurea.stylize.pixel_galatic|10|noise_length|fxt_galatic_noise_length
+    aurea.ai.depth_relief|0|depth|fxt_only_shows_on_a_3d_layer_move_the_3d_cam
+    aurea.ai.depth_relief|1|focus|fxt_which_part_of_the_depth_sits_on_the_laye
+    aurea.ai.depth_relief|3|tear|fxt_separates_what_is_in_front_from_the_back
+    aurea.ai.depth_relief|5|perspective|fxt_from_the_default_camera_the_layer_covers
+    aurea.ai.depth_relief|9|fill|fxt_where_the_camera_reveals_what_was_behind
+    aurea.ai.volumetric_light|8|light_depth|fxt_the_light_is_at_least_this_far_away_100
+    aurea.ai.volumetric_light|9|occlusion|fxt_uses_ai_depth_objects_in_front_of_the_li
     """
 
     /// "typeId#índice" → título da seção (índice = ordinal).
@@ -4976,6 +5012,9 @@ enum EffectI18nTable {
     aurea.distort.warp_waves2|2|wave_b|fxl_115_wave_b
     aurea.distort.warp_chroma|1|from|fxl_115_start_pose
     aurea.distort.warp_chroma|2|to|fxl_115_end_pose
+    aurea.ai.volumetric_light|1|light_section|fxl_light
+    aurea.ai.volumetric_light|2|rays_section|fxs_shafts
+    aurea.ai.volumetric_light|3|air_section|fxs_fog_and_dust
     """
 
 }

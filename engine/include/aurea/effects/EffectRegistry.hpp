@@ -370,6 +370,11 @@ namespace effect_keys {
     /// dele agem nas camadas abaixo, só dentro dela (CopyBackgroundEffect.cpp,
     /// a divisão da pilha em Renderer::prepare).
     inline constexpr const char* kCopyBackground       = "aurea.utility.copy_background";
+    /// 1.1.6 "Cena 3D" (IA): a foto/PNG/vídeo vira malha com profundidade
+    /// real para a câmera 3D (DepthReliefEffect.cpp) e a luz volumétrica com
+    /// névoa e poeira pela profundidade (VolumetricLightEffect.cpp).
+    inline constexpr const char* kDepthRelief          = "aurea.ai.depth_relief";
+    inline constexpr const char* kVolumetricLight      = "aurea.ai.volumetric_light";
 }
 
 [[nodiscard]] inline constexpr bool supports_null_effect(EffectTypeId type) noexcept {

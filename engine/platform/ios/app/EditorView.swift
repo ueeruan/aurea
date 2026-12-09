@@ -225,6 +225,8 @@ struct EditorView: View {
         // 1.0.8: Edição automática (AutoEditView.swift).
         .modifier(AutoEditPresentation(model: model))
         .modifier(AreaDeepLightPresentation(model: model))
+        // 1.1.6: Cena 3D (IA) (DepthSceneView.swift).
+        .modifier(DepthScenePresentation(model: model))
         // 0.4.6: o assistente de IA em tela cheia (AssistantView.swift).
         .background(Color.clear.fullScreenCover(isPresented: $model.assistantOpen) {
             // AureaMCP substitui o chat de IA; o chat antigo volta com AureaMcpFlags.legacyChat.

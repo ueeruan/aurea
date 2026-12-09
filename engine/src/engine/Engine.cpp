@@ -17920,7 +17920,8 @@ u32 effect_catalog_layer_flags(EffectTypeId type) noexcept {
         kinds = effect_layer_bit(LayerKind::Model3D);
     } else if (is_tracker_effect(type)) {
         kinds = effect_layer_bit(LayerKind::Video);
-    } else if (type == effect_type_id(effect_keys::kRotobrush) || type == effect_type_id(effect_keys::kBackgroundRemove)) {
+    } else if (type == effect_type_id(effect_keys::kRotobrush) || type == effect_type_id(effect_keys::kBackgroundRemove) ||
+               type == effect_type_id(effect_keys::kDepthRelief)) {
         kinds = effect_layer_bit(LayerKind::Image) | effect_layer_bit(LayerKind::Video);
     } else if (type == effect_type_id(text::kAnimatorProEffect) || type == effect_type_id(text::kTextPrismEffect)) {
         kinds = effect_layer_bit(LayerKind::Text);
@@ -23807,6 +23808,8 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             face_rig_seed_locked(*l, e);
             // One history transaction owns both the effect and3D activation.
             if (type == effect_type_id(effect_keys::kRasterExtrude)) l->threeD = true;
+            // 1.1.6 Relevo 3D: a malha da profundidade só existe na cena 3D.
+            if (type == effect_type_id(effect_keys::kDepthRelief)) l->threeD = true;
             // 3D Shatter de verdade: a camada entra na cena 3D e as peças voam
             // no mundo (câmera, profundidade e luzes da cena) — ver Shatter3D.hpp.
             if (type == effect_type_id(effect_keys::kShatter3D) && raster_extrude::accepts(l->kind)) l->threeD = true;

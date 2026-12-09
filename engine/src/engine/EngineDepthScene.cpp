@@ -1,0 +1,305 @@
+// =============================================================================
+//  1.1.6 "Cena 3D (IA)": um toque transforma uma imagem, PNG ou vídeo em uma
+//  cena com profundidade real. A camada vira um relevo 3D pelo mapa de
+//  profundidade da IA (Relevo 3D), o sujeito pode ir para uma camada própria
+//  com o fundo removido, uma câmera 3D faz o movimento (aproximar, lateral,
+//  orbitar ou subir) e a luz volumétrica põe feixes, névoa e poeira no ar.
+//
+//  Tudo são camadas e efeitos comuns do projeto: depois do toque, cada parte
+//  continua editável (e um único Desfazer volta tudo).
+// =============================================================================
+#include "aurea/Engine.hpp"
+#include "aurea/effects/DepthRelief.hpp"
+#include "aurea/effects/EffectRegistry.hpp"
+#include "aurea/project/Presets.hpp"
+#include "aurea/scene3d/SceneRenderer.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace aurea {
+namespace {
+
+std::string scene_error(const char* code, const char* message) {
+    json::Writer w;
+    return w.begin_object().key("ok").value(false).key("error").value(std::string(code))
+        .key("message").value(std::string(message)).end_object().str();
+}
+
+bool flag(const json::Value& options, const char* key, bool fallback) {
+    const auto* v = options.get(key);
+    return v && v->type == json::Value::Type::Bool ? v->boolean : fallback;
+}
+
+f32 number(const json::Value& options, const char* key, f32 fallback, f32 lo, f32 hi) {
+    const auto* v = options.get(key);
+    if (!v || !v->is_number() || !std::isfinite(v->number)) return fallback;
+    return std::clamp(static_cast<f32>(v->number), lo, hi);
+}
+
+std::string option_text(const json::Value& options, const char* key, const char* fallback) {
+    const auto* v = options.get(key);
+    if (v && v->is_string() && !v->string.empty() && v->string.size() <= 120 &&
+        std::none_of(v->string.begin(), v->string.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20; }))
+        return v->string;
+    return fallback;
+}
+
+EffectInstance* add_effect(Layer& layer, const EffectRegistry& registry, const char* key, bool front = false) {
+    const EffectTypeId type = effect_type_id(key);
+    const ParameterRegistry* params = registry.params(type);
+    if (!params || layer.effects.size() >= kMaxEffectCount) return nullptr;
+    EffectInstance fx;
+    fx.id = layer.alloc_effect_id();
+    fx.type = type;
+    initialize_instance(fx, *params);
+    layer.modelEffects = true;
+    if (front) {
+        layer.effects.insert(layer.effects.begin(), std::move(fx));
+        return &layer.effects.front();
+    }
+    layer.effects.push_back(std::move(fx));
+    return &layer.effects.back();
+}
+
+void set(EffectInstance& fx, const ParameterRegistry& params, const char* name, ParamValue value) {
+    const u32 index = params.find(name);
+    if (index < fx.params.size()) fx.params[index].constant = value;
+}
+
+} // namespace
+
+const char* Engine::depth_scene_move_name(DepthSceneMove move) noexcept {
+    switch (move) {
+        case DepthSceneMove::None: return "none";
+        case DepthSceneMove::Dolly: return "dolly";
+        case DepthSceneMove::Truck: return "truck";
+        case DepthSceneMove::Orbit: return "orbit";
+        case DepthSceneMove::Crane: return "crane";
+    }
+    return "none";
+}
+
+std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson) noexcept try {
+    json::Value options;
+    if (requestJson.size() > 4096 || !json::parse(requestJson.empty() ? "{}" : requestJson, options) || !options.is_object())
+        return scene_error("request", "Pedido inválido.");
+    const bool separate = flag(options, "separate", true);
+    const bool light = flag(options, "light", true);
+    const f32 strength = number(options, "strength", 50.0f, 0.0f, 100.0f) / 50.0f;   // 1 = padrão
+    const f32 depthAmount = number(options, "depth", 50.0f, 0.0f, 100.0f) / 50.0f;
+    DepthSceneMove move = DepthSceneMove::Dolly;
+    if (const auto* m = options.get("move"); m && m->is_string()) {
+        bool known = false;
+        for (DepthSceneMove candidate : {DepthSceneMove::None, DepthSceneMove::Dolly, DepthSceneMove::Truck,
+                                         DepthSceneMove::Orbit, DepthSceneMove::Crane})
+            if (m->string == depth_scene_move_name(candidate)) { move = candidate; known = true; }
+        if (!known) return scene_error("request", "Movimento de câmera desconhecido.");
+    }
+
+    // Ordem dos locks do render (render → modelo), como o Remover fundo.
+    std::lock_guard<std::mutex> rl(renderMutex_);
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    if (exportActive_.load(std::memory_order_acquire)) return scene_error("busy", "Aguarde a exportação terminar.");
+    Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return scene_error("project", "Abra uma composição.");
+    const LayerId sourceId = LayerId::unpack(sourceLayer);
+    Layer* source = comp->layer(sourceId);
+    if (!source || source->locked || source->adjustment || source->guide ||
+        (source->kind != LayerKind::Image && source->kind != LayerKind::Video))
+        return scene_error("source", "Selecione uma imagem, PNG ou vídeo.");
+    const Asset* asset = project_->asset(source->source);
+    if (!asset) return scene_error("media", "A mídia original não está disponível.");
+    const EffectTypeId reliefType = effect_type_id(effect_keys::kDepthRelief);
+    if (std::any_of(source->effects.begin(), source->effects.end(), [&](const EffectInstance& e) { return e.type == reliefType; }))
+        return scene_error("exists", "Esta camada já é uma Cena 3D: ajuste o efeito Relevo 3D.");
+    const ParameterRegistry* reliefParams = effectRegistry_.params(reliefType);
+    const ParameterRegistry* lightParams = effectRegistry_.params(effect_type_id(effect_keys::kVolumetricLight));
+    if (!reliefParams || !lightParams) return scene_error("effects", "Os efeitos da Cena 3D não estão disponíveis.");
+    const u32 needed = 1u + (light ? 1u : 0u) + (separate ? 1u : 0u);
+    if (source->effects.size() + needed > kMaxEffectCount) return scene_error("limit", "A camada já tem efeitos demais.");
+    bool hasCamera = comp->active_camera().valid();
+    for (u32 i = 0; !hasCamera && i < comp->order().size(); ++i) {
+        const Layer* l = comp->layer(comp->order().at(i));
+        hasCamera = l && l->kind == LayerKind::Camera && l->visible;
+    }
+    const bool needCamera = move != DepthSceneMove::None && !hasCamera;
+    if (comp->layers().count() + (separate ? 1u : 0u) + (needCamera ? 1u : 0u) > kMaxLayerCount)
+        return scene_error("limit", "A composição atingiu o limite de camadas.");
+
+    history_.before_mutation(*comp, project_->timeline().current(), "cena 3D (IA)");
+    bump_model_revision_locked();
+
+    // --- Geometria -----------------------------------------------------------
+    const f32 mediaW = asset->video.width ? static_cast<f32>(asset->video.width) : std::max(1.0f, source->transform.anchor.x * 2.0f);
+    const f32 mediaH = asset->video.height ? static_cast<f32>(asset->video.height) : std::max(1.0f, source->transform.anchor.y * 2.0f);
+    const f32 compW = static_cast<f32>(comp->width()), compH = static_cast<f32>(comp->height());
+    const auto def = scene3d::default_camera(comp->width(), comp->height());
+    const f32 eye = std::max(1.0f, -def.position.z);
+    const f32 sx = std::max(1e-3f, std::fabs(source->transform.scale.x));
+    // Profundidade em px da camada: ~0.3 do lado maior na tela (padrão), em
+    // relação à distância da câmera, e nunca mais que o efeito aceita.
+    const f32 screenDepth = 0.3f * std::max(compW, compH) * depthAmount;
+    const f32 depthPx = std::clamp(screenDepth / sx, 0.0f, static_cast<f32>(depth_relief::kMaxDepth));
+    const f32 focus = 0.35f;
+    const f32 farZ = screenDepth * (1.0f - focus), nearZ = -screenDepth * focus;
+
+    source->threeD = true;
+    EffectInstance* relief = add_effect(*source, effectRegistry_, effect_keys::kDepthRelief);
+    if (!relief) return scene_error("effects", "Não foi possível criar o relevo.");
+    set(*relief, *reliefParams, "depth", ParamValue::scalar(depthPx));
+    set(*relief, *reliefParams, "focus", ParamValue::scalar(focus * 100.0f));
+    const u32 reliefId = relief->id;
+
+    // --- Movimento: quanto a borda do quadro aparece ---------------------------
+    f32 travel = 0.0f;   // deslocamento máximo da câmera (px de mundo)
+    switch (move) {
+        case DepthSceneMove::Truck: case DepthSceneMove::Orbit: travel = 0.06f * compW * strength; break;
+        case DepthSceneMove::Crane: travel = 0.05f * compH * strength; break;
+        default: break;
+    }
+    if (travel > 0.0f) {
+        // Um ponto em z anda A·z/(d+z) na tela com a câmera deslocada A: a
+        // camada cresce o bastante para a borda nunca entrar no quadro.
+        const f32 reveal = travel * std::max(farZ / (eye + farZ), -nearZ / std::max(1.0f, eye + nearZ));
+        const f32 side = move == DepthSceneMove::Crane ? compH : compW;
+        const f32 grow = 1.0f + 2.0f * reveal / std::max(1.0f, side) + 0.02f;
+        source->transform.scale.x *= grow;
+        source->transform.scale.y *= grow;
+    } else if (move == DepthSceneMove::Dolly) {
+        source->transform.scale.x *= 1.02f;
+        source->transform.scale.y *= 1.02f;
+    }
+
+    // --- Luz volumétrica (feixes, névoa, poeira) no fundo --------------------
+    u32 lightId = 0;
+    if (light) {
+        if (EffectInstance* fx = add_effect(*source, effectRegistry_, effect_keys::kVolumetricLight)) {
+            lightId = fx->id;
+            if (const auto* at = options.get("lightAt"); at && at->is_array() && at->array.size() == 2 &&
+                at->array[0].is_number() && at->array[1].is_number()) {
+                const f32 lx = std::clamp(static_cast<f32>(at->array[0].number), -0.5f, 1.5f);
+                const f32 ly = std::clamp(static_cast<f32>(at->array[1].number), -0.5f, 1.5f);
+                set(*fx, *lightParams, "light", ParamValue::vec2(lx, ly));
+            }
+            set(*fx, *lightParams, "dust", ParamValue::scalar(flag(options, "dust", true) ? 45.0f : 0.0f));
+            set(*fx, *lightParams, "fog", ParamValue::scalar(flag(options, "fog", true) ? 20.0f : 0.0f));
+        }
+        // O relevo lê a imagem pronta: a luz entra antes dele.
+        if (source->effects.size() >= 2 && source->effects.back().id == lightId)
+            std::rotate(source->effects.end() - 2, source->effects.end() - 1, source->effects.end());
+    }
+
+    // --- Sujeito numa camada própria (fundo removido), por cima --------------
+    u64 subject = 0;
+    u32 subjectMatte = 0;
+    bool analyze = false;
+    if (separate) {
+        const LayerId copyId = comp->duplicate_layer(sourceId, source->start);
+        source = comp->layer(sourceId);   // o slotmap pode ter crescido
+        Layer* copy = comp->layer(copyId);
+        if (copy) {
+            copy->name = option_text(options, "subjectName", "Sujeito");
+            copy->cutOutgoing = {};
+            copy->cutIncoming = {};
+            // Sem a luz (fica no fundo) e sem som duplicado.
+            copy->effects.erase(std::remove_if(copy->effects.begin(), copy->effects.end(), [&](const EffectInstance& e) {
+                return e.type == effect_type_id(effect_keys::kVolumetricLight);
+            }), copy->effects.end());
+            copy->muted = true;
+            for (EffectInstance& e : copy->effects) {
+                if (e.type != reliefType) continue;
+                // A borda vem do recorte: sem rasgar e sem preencher atrás.
+                set(e, *reliefParams, "tear", ParamValue::scalar(0.0f));
+                set(e, *reliefParams, "fill", ParamValue::boolean(false));
+            }
+            // Um pixel à frente: sem disputa de profundidade com o fundo.
+            copy->transform.position.z -= 1.0f;
+            if (EffectInstance* matte = add_effect(*copy, effectRegistry_, effect_keys::kBackgroundRemove, true)) {
+                subjectMatte = matte->id;
+                analyze = copy->kind == LayerKind::Video;
+            }
+            subject = copyId.pack();
+        }
+    }
+    if (source) source->name = option_text(options, "backgroundName", source->name.c_str());
+
+    // --- Câmera 3D com o movimento ---------------------------------------------
+    u64 cameraId = 0;
+    if (needCamera && source) {
+        const LayerId id = comp->add_layer(LayerKind::Camera, option_text(options, "cameraName", "Câmera da cena"));
+        if (Layer* cam = comp->layer(id)) {
+            cam->threeD = true;
+            cam->camera.affectsLayersBelow = false;
+            cam->start = std::max(FrameIndex{0}, source->start);
+            cam->end = source->end;
+            cam->transform.anchor = Vec3{0, 0, 0};
+            cam->transform.position = def.position;
+            cam->camera.fov = def.fovY / kDeg2Rad;
+            cam->camera.focalLength = camera_focal_from_fov(cam->camera.fov);
+            cam->camera.focusDistance = eye;
+            cam->camera.nearPlane = def.nearZ;
+            cam->camera.active = true;
+            const i64 frames = std::max<i64>(2, cam->end.value - cam->start.value);
+            const f64 seconds = number(options, "seconds", 0.0f, 0.0f, 600.0f);
+            const i64 span = seconds > 0.0 ? std::min<i64>(frames, std::max<i64>(2, static_cast<i64>(seconds * comp->fps()))) : frames;
+            const FrameIndex a = cam->local_time(cam->start);
+            const FrameIndex b{a.value + span - 1};
+            const auto key = [&](TrackProperty p, f32 from, f32 to) {
+                Track& tr = cam->tracks.get_or_create(p);
+                tr.clear();
+                (void)tr.set(a, from, Interpolation::EaseInOut);
+                (void)tr.set(b, to, Interpolation::EaseInOut);
+            };
+            const Vec3 c = def.position;
+            switch (move) {
+                case DepthSceneMove::Dolly:
+                    key(TrackProperty::PositionZ, c.z, c.z + eye * 0.18f * strength);
+                    key(TrackProperty::PositionX, c.x - compW * 0.012f * strength, c.x + compW * 0.012f * strength);
+                    break;
+                case DepthSceneMove::Truck:
+                    key(TrackProperty::PositionX, c.x - travel, c.x + travel);
+                    break;
+                case DepthSceneMove::Orbit: {
+                    // Anda de lado e gira para continuar olhando o plano do foco.
+                    const f32 turn = std::atan2(travel, eye) / kDeg2Rad;
+                    key(TrackProperty::PositionX, c.x - travel, c.x + travel);
+                    key(TrackProperty::RotationY, turn, -turn);
+                    break;
+                }
+                case DepthSceneMove::Crane:
+                    key(TrackProperty::PositionY, c.y + travel, c.y - travel);
+                    break;
+                case DepthSceneMove::None: break;
+            }
+            cameraId = id.pack();
+        }
+    }
+
+    project_->mark_dirty();
+    request_render();
+    // A análise do recorte do vídeo roda aqui (como no Remover fundo), sem
+    // bloquear: a interface chama este método fora da thread principal.
+    if (analyze && subject) {
+        Layer* copy = comp->layer(LayerId::unpack(subject));
+        EffectInstance* matte = nullptr;
+        if (copy) for (EffectInstance& e : copy->effects) if (e.id == subjectMatte) matte = &e;
+        if (copy && matte) (void)renderer_.bg_analyze(*project_, *comp, *copy, *matte, &media_);
+    }
+    json::Writer w;
+    w.begin_object().key("ok").value(true)
+        .key("layer").value(static_cast<i64>(sourceLayer))
+        .key("relief").value(reliefId)
+        .key("light").value(lightId)
+        .key("subject").value(static_cast<i64>(subject))
+        .key("subjectMatte").value(subjectMatte)
+        .key("camera").value(static_cast<i64>(cameraId))
+        .key("cameraKept").value(move != DepthSceneMove::None && !needCamera)
+        .key("move").value(depth_scene_move_name(move))
+        .end_object();
+    return w.str();
+} catch (...) {
+    return scene_error("internal", "Não foi possível montar a cena 3D.");
+}
+
+} // namespace aurea

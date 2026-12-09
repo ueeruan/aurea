@@ -1534,6 +1534,15 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             10: FxParamHuman(label: "fx_saturacao"),
             11: FxParamHuman(label: "fxdl_use_depth"),
         ])),
+    // 1.1.6 Cena 3D: os rótulos dos parâmetros vêm da tabela de tradução do motor.
+    ("aurea.ai.depth_relief", FxEffectHuman(
+        name: "fx_name_depth_relief",
+        keywords: "relevo 3d relief profundidade depth malha mesh paralaxe parallax camera ia ai",
+        principal: [0, 1, 3, 9, 5, 2])),
+    ("aurea.ai.volumetric_light", FxEffectHuman(
+        name: "fx_name_volumetric_light",
+        keywords: "luz volumetrica volumetric light raios god rays feixes nevoa fog poeira dust ia ai",
+        principal: [0, 1, 2, 3, 5, 10, 13])),
     ("aurea.ai.depth_map", FxEffectHuman(
         name: "fx_name_depth_map",
         keywords: "profundidade depth mapa ia ai midas distancia perto longe z matte fundo",
@@ -2680,6 +2689,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.generate.particular", "afx_desc_particular", FxAllTargets, "particulas particles particular emissor emitter neve snow chuva rain fogo fire faiscas sparks fogos fireworks poeira dust bokeh")
     // --- IA: a rede lê a FONTE da camada (foto ou vídeo) ---
     put("aurea.ai.depth_map", "fx_desc_ai_depth_map", [.imagem, .video], "profundidade depth mapa ia ai midas distancia perto longe z matte fundo")
+    put("aurea.ai.depth_relief", "fx_desc_depth_relief", [.imagem, .video, .cena3D], "relevo 3d relief profundidade depth malha mesh paralaxe parallax displacement deslocamento ia ai camera")
+    put("aurea.ai.volumetric_light", "fx_desc_volumetric_light", [.imagem, .video], "luz volumetrica volumetric light raios god rays feixes shafts nevoa fog poeira dust particulas janela window ia ai profundidade")
     put("aurea.color.area_deep_light", "fx_desc_area_deep_light", [.imagem, .video], "area deep light iluminação relight cor profundidade")
     put("aurea.distort.puppet", "fx_desc_puppet", FxAllTargets, "fantoche puppet pino pin marionete rig autorig 2d autoanimacao png personagem deformar")
     put("aurea.rig.face", "fx_desc_face_rig", [.imagem, .video], "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d")
@@ -2704,6 +2715,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put(FxEffectTool.layer3D.key, "fn_tool_layer3d_desc", FxAllTargets, FxEffectTool.layer3D.keywords)
     put(FxEffectTool.layerOptions.key, "fn_tool_layer_options_desc", FxAllTargets, FxEffectTool.layerOptions.keywords)
     put(FxEffectTool.textLayout.key, "fn_text_layout_desc", [.texto], FxEffectTool.textLayout.keywords)
+    put(FxEffectTool.depthScene.key, "depth_scene_intro", [.imagem, .video, .cena3D], FxEffectTool.depthScene.keywords)
     return out
 }()
 

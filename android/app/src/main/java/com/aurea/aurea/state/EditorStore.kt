@@ -299,6 +299,37 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 1.1.6 Cena 3D (IA): relevo + sujeito + câmera + luz volumétrica em um toque. */
+    internal val depthScene by lazy {
+        com.aurea.aurea.editor.DepthSceneState(app, engine, viewModelScope) { target ->
+            screen == Screen.Editor && projectGeneration == target.project && composition?.id == target.composition &&
+                layers.any { it.id == target.layer && (it.kind == 1 || it.kind == 2) && !it.locked }
+        }
+    }
+
+    internal fun openDepthScene(layer: Long) {
+        val comp = composition ?: return
+        if (!engineReady || projectOperationBusy) return
+        val row = layers.firstOrNull { it.id == layer }
+        if (row == null || (row.kind != 1 && row.kind != 2) || row.locked) {
+            showToast(appText(R.string.depth_scene_error_source))
+            return
+        }
+        if (playing) pause()
+        depthScene.open(com.aurea.aurea.editor.DepthSceneTarget(layer, row.name, row.kind == 1, projectGeneration, comp.id))
+    }
+
+    /** A cena pronta: mostra a camada do fundo com o Relevo 3D aberto em Efeitos. */
+    internal fun openDepthSceneResult(layer: Long, subject: Long, cameraKept: Boolean): Boolean {
+        refreshNow()
+        showToast(appText(if (cameraKept) R.string.depth_scene_camera_kept else R.string.depth_scene_done))
+        if (layers.none { it.id == layer }) return false
+        select(layer, openOptions = false)
+        focusExistingEffect(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.depth_relief"))
+        refreshDetail()
+        return true
+    }
+
     /** 1.1.1: o Area Deep Light é pago (AureaHyper); travado = a tela de assinatura. */
     val areaDeepLightLocked: Boolean
         get() = com.aurea.aurea.effects.HyperEffectGate.locked(com.aurea.aurea.editor.panels.areaDeepLightEffectType)

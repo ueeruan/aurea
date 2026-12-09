@@ -231,6 +231,12 @@ struct TopBarView: View {
                               glyph: model.areaDeepLightLocked ? CupertinoGlyph.LockFill : CupertinoGlyph.Sparkles,
                               sublabel: model.areaDeepLightLocked ? AureaText.t("deep_light_paid") : nil,
                               tag: "editor.topbar.deepLight") { model.openAreaDeepLight(0) },
+                        // 1.1.6: Cena 3D (IA) na imagem/vídeo escolhido (o mesmo do catálogo).
+                        .item(AureaText.t("depth_scene_title"), glyph: CupertinoGlyph.Cube,
+                              enabled: model.primarySelection.map { id in
+                                  model.editingLayers.contains { $0.id == id && ($0.kind == 1 || $0.kind == 2) && !$0.locked }
+                              } ?? false,
+                              tag: "editor.topbar.depthScene") { model.openDepthScene(model.primarySelection ?? 0) },
                     ]
                     let pluginEntries = plugins.editorMenuEntries()
                     if !pluginEntries.isEmpty {

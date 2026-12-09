@@ -1651,6 +1651,17 @@ private val Table: Map<Int, EffectHuman> = buildMap {
             17 to ParamHuman(label = R.string.deep_light_light_distance, decimals = 2),
             18 to ParamHuman(label = R.string.deep_light_delight),
         )))
+    // 1.1.6 Cena 3D: os rótulos dos parâmetros vêm da tabela de tradução do motor.
+    put("aurea.ai.depth_relief", EffectHuman(
+        name = R.string.fx_name_depth_relief,
+        keywords = "relevo 3d relief profundidade depth malha mesh paralaxe parallax camera ia ai",
+        principal = listOf(0, 1, 3, 9, 5, 2),
+    ))
+    put("aurea.ai.volumetric_light", EffectHuman(
+        name = R.string.fx_name_volumetric_light,
+        keywords = "luz volumetrica volumetric light raios god rays feixes nevoa fog poeira dust ia ai",
+        principal = listOf(0, 1, 2, 3, 5, 10, 13),
+    ))
     put("aurea.ai.depth_map", EffectHuman(
         name = R.string.fx_name_depth_map,
         keywords = "profundidade depth mapa ia ai midas distancia perto longe z matte fundo",

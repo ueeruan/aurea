@@ -5,6 +5,7 @@
 #include "aurea/ai/DepthMapService.hpp"
 #include "aurea/ai/RotoService.hpp"
 #include "aurea/effects/AreaDeepLight.hpp"
+#include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/project/Presets.hpp"
 #include <chrono>
 #include <cmath>
@@ -380,4 +381,97 @@ AUREA_TEST(ForegroundAI, Bugs034FailedPropagationReportsTheReasonAndPropagatingA
     AUREA_CHECK_EQ(again.reason, 0u);
     AUREA_CHECK_EQ(again.done, i64{3});
     AUREA_CHECK(roto.ready(77, strokes, 2, 0));
+}
+
+// 1.1.6 Cena 3D: a profundidade do vídeo usa a mesma mediana no tempo, com os
+// vizinhos levados à escala do quadro atual (a disparidade da rede é relativa).
+AUREA_TEST(ForegroundAI, VideoDepthFlickerIsRemovedEvenWhenNeighboursChangeScale) {
+    constexpr u32 n=32;
+    std::vector<f32> previous(n*n),current(n*n),next(n*n),out;
+    std::vector<u8> rgb(n*n*3,90);
+    for(u32 i=0;i<n*n;++i){const f32 d=(i%n)/f32(n);current[i]=d;previous[i]=d*2.f+1.f;next[i]=d*.5f-3.f;}
+    current[5*n+20]=.9f;   // um pixel que pisca só neste quadro
+    ai::stabilize_depth(current,rgb,0.f,1.f,previous,rgb,1.f,3.f,next,rgb,-3.f,-2.5f,n,out);
+    AUREA_CHECK_NEAR(out[5*n+20],20.f/n,1e-4f);
+    AUREA_CHECK_NEAR(out[7*n+9],9.f/n,1e-4f);
+    // Corte de cena: vizinhos de outra imagem não entram.
+    std::vector<u8> other(rgb.size(),250);
+    ai::stabilize_depth(current,rgb,0.f,1.f,previous,other,1.f,3.f,next,other,-3.f,-2.5f,n,out);
+    AUREA_CHECK_NEAR(out[5*n+20],.9f,1e-6f);
+}
+
+// 1.1.6 "Cena 3D (IA)": um toque monta relevo + sujeito + câmera + luz.
+AUREA_TEST(ForegroundAI, DepthSceneBuildsEditableLayersInOneStep) {
+    Engine engine;
+    EngineConfig config;
+    config.workerCount = 1;
+    config.disableAutosave = true;
+    const auto initialized = engine.initialize(config);
+    AUREA_CHECK(initialized.ok());
+    if (!initialized.ok()) return;
+    AUREA_CHECK(engine.new_project(640, 360, 30, "Cena 3D").ok());
+    std::vector<u8> rgba(640u * 360u * 4u, 255);
+    for (u32 i = 0; i < 640u * 360u; ++i) { rgba[i * 4] = 40; rgba[i * 4 + 1] = 90; rgba[i * 4 + 2] = 160; }
+    const auto imported = engine.import_image(rgba.data(), 640, 360, "Foto");
+    AUREA_CHECK(imported.ok());
+    if (!imported.ok()) return;
+    auto& timeline = engine.project()->timeline();
+    const auto* comp = timeline.composition(timeline.current());
+    const u32 before = comp->order().size();
+    const f32 scaleBefore = comp->layer(LayerId::unpack(*imported))->transform.scale.x;
+
+    // Pedidos inválidos não mexem em nada.
+    AUREA_CHECK(engine.depth_scene(*imported, R"({"move":"voar"})").find("\"ok\":false") != std::string::npos);
+    AUREA_CHECK(engine.depth_scene(0, "{}").find("\"ok\":false") != std::string::npos);
+    AUREA_CHECK_EQ(comp->order().size(), before);
+
+    const auto response = engine.depth_scene(*imported, R"({"move":"orbit","separate":true,"light":true})");
+    json::Value data;
+    AUREA_CHECK(json::parse(response, data));
+    const auto* ok = data.get("ok");
+    if (!ok || !ok->boolean) std::printf("\n    Cena 3D: %s\n", response.c_str());
+    AUREA_CHECK(ok && ok->boolean);
+    if (!ok || !ok->boolean) return;
+    comp = timeline.composition(timeline.current());
+    AUREA_CHECK_EQ(comp->order().size(), before + 2);   // sujeito + câmera
+    const Layer* bg = comp->layer(LayerId::unpack(*imported));
+    AUREA_CHECK(bg && bg->threeD);
+    if (!bg) return;
+    AUREA_CHECK(bg->transform.scale.x > scaleBefore * 1.01f);   // margem para a câmera andar
+    // A luz entra antes do relevo (o relevo lê a imagem pronta).
+    AUREA_CHECK(bg->effects.size() == 2 &&
+                bg->effects[0].type == effect_type_id(effect_keys::kVolumetricLight) &&
+                bg->effects[1].type == effect_type_id(effect_keys::kDepthRelief));
+    const auto* subjectValue = data.get("subject");
+    AUREA_CHECK(subjectValue && subjectValue->is_number() && subjectValue->number > 0);
+    if (!subjectValue || !subjectValue->is_number()) return;
+    const Layer* subject = comp->layer(LayerId::unpack(static_cast<u64>(subjectValue->number)));
+    AUREA_CHECK(subject && subject->threeD && subject->muted && subject->source == bg->source);
+    if (!subject) return;
+    AUREA_CHECK(comp->z_index_of(LayerId::unpack(static_cast<u64>(subjectValue->number))) > comp->z_index_of(LayerId::unpack(*imported)));
+    AUREA_CHECK(subject->effects.size() == 2 &&
+                subject->effects[0].type == effect_type_id(effect_keys::kBackgroundRemove) &&
+                subject->effects[1].type == effect_type_id(effect_keys::kDepthRelief));
+    AUREA_CHECK(subject->transform.position.z < bg->transform.position.z);
+    const auto* cameraValue = data.get("camera");
+    AUREA_CHECK(cameraValue && cameraValue->is_number() && cameraValue->number > 0);
+    if (!cameraValue || !cameraValue->is_number()) return;
+    const Layer* cam = comp->layer(LayerId::unpack(static_cast<u64>(cameraValue->number)));
+    AUREA_CHECK(cam && cam->kind == LayerKind::Camera && cam->camera.active);
+    if (!cam) return;
+    const Track* px = cam->tracks.find(TrackProperty::PositionX);
+    const Track* ry = cam->tracks.find(TrackProperty::RotationY);
+    AUREA_CHECK(px && px->keys.size() == 2 && px->keys.front().value < px->keys.back().value);
+    AUREA_CHECK(ry && ry->keys.size() == 2 && ry->keys.front().value > 0 && ry->keys.back().value < 0);
+
+    // Duas vezes na mesma camada: avisa, não empilha.
+    AUREA_CHECK(engine.depth_scene(*imported, "{}").find("\"exists\"") != std::string::npos);
+    // Com câmera na cena, ela é mantida (não cria outra).
+    const auto second = engine.import_image(rgba.data(), 640, 360, "Outra");
+    AUREA_CHECK(second.ok());
+    if (!second.ok()) return;
+    const u32 count = timeline.composition(timeline.current())->order().size();
+    const auto kept = engine.depth_scene(*second, R"({"move":"dolly","separate":false,"light":false})");
+    AUREA_CHECK(kept.find("\"cameraKept\":true") != std::string::npos);
+    AUREA_CHECK_EQ(timeline.composition(timeline.current())->order().size(), count);
 }

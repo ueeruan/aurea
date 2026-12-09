@@ -6645,5 +6645,83 @@
  },
  "Realça detalhes no tamanho atual e reconstrói bordas quando a camada é ampliada.": {
   "en": "Enhances detail at the current size and reconstructs edges when the layer is enlarged.", "es": "Realza los detalles al tamaño actual y reconstruye los bordes al ampliar la capa.", "ru": "Подчёркивает детали при текущем размере и восстанавливает края при увеличении слоя.", "hi": "मौजूदा आकार पर बारीकियाँ उभारता है और लेयर बड़ी करने पर किनारों को दोबारा बनाता है।", "id": "Memperjelas detail pada ukuran saat ini dan merekonstruksi tepi saat lapisan diperbesar.", "ar": "يعزز التفاصيل بالحجم الحالي ويعيد بناء الحواف عند تكبير الطبقة."
+ },
+ "Só aparece com a camada 3D: mova a Câmera 3D para ver a paralaxe.": {
+  "en": "Only shows on a 3D layer: move the 3D Camera to see the parallax.", "es": "Solo se ve con la capa 3D: mueve la Cámara 3D para ver el paralaje.", "ru": "Видно только на 3D-слое: двигайте 3D-камеру, чтобы увидеть параллакс.", "hi": "सिर्फ़ 3D लेयर पर दिखता है: पैरालैक्स देखने के लिए 3D कैमरा हिलाएँ।", "id": "Hanya terlihat pada layer 3D: gerakkan Kamera 3D untuk melihat paralaks.", "ar": "يظهر فقط مع الطبقة ثلاثية الأبعاد: حرّك الكاميرا ثلاثية الأبعاد لرؤية اختلاف المنظر."
+ },
+ "Plano da camada": {
+  "en": "Layer plane", "es": "Plano de la capa", "ru": "Плоскость слоя", "hi": "लेयर का तल", "id": "Bidang layer", "ar": "مستوى الطبقة"
+ },
+ "Que parte da profundidade fica no plano da camada (0% = o mais perto).": {
+  "en": "Which part of the depth sits on the layer plane (0% = the nearest).", "es": "Qué parte de la profundidad queda en el plano de la capa (0% = lo más cercano).", "ru": "Какая часть глубины лежит в плоскости слоя (0% = самое близкое).", "hi": "गहराई का कौन-सा हिस्सा लेयर के तल पर रहे (0% = सबसे पास)।", "id": "Bagian kedalaman mana yang berada di bidang layer (0% = yang terdekat).", "ar": "أي جزء من العمق يقع على مستوى الطبقة (0% = الأقرب)."
+ },
+ "Detalhe da malha": {
+  "en": "Mesh detail", "es": "Detalle de la malla", "ru": "Детализация сетки", "hi": "मेश का विवरण", "id": "Detail mesh", "ar": "تفاصيل الشبكة"
+ },
+ "Máxima": {
+  "en": "Maximum", "es": "Máxima", "ru": "Максимальная", "hi": "अधिकतम", "id": "Maksimum", "ar": "قصوى"
+ },
+ "Rasgar bordas": {
+  "en": "Tear edges", "es": "Rasgar bordes", "ru": "Разрывать края", "hi": "किनारे फाड़ें", "id": "Robek tepi", "ar": "تمزيق الحواف"
+ },
+ "Separa quem está na frente do fundo, sem esticar a borda.": {
+  "en": "Separates what is in front from the background without stretching the edge.", "es": "Separa lo que está delante del fondo, sin estirar el borde.", "ru": "Отделяет то, что спереди, от фона, не растягивая край.", "hi": "आगे की चीज़ को पृष्ठभूमि से अलग करता है, किनारा खींचे बिना।", "id": "Memisahkan yang di depan dari latar, tanpa meregangkan tepi.", "ar": "يفصل ما في الأمام عن الخلفية دون مطّ الحافة."
+ },
+ "Suavizar relevo": {
+  "en": "Smooth relief", "es": "Suavizar relieve", "ru": "Сгладить рельеф", "hi": "रिलीफ़ चिकना करें", "id": "Haluskan relief", "ar": "تنعيم النقش"
+ },
+ "Corrigir perspectiva": {
+  "en": "Correct perspective", "es": "Corregir perspectiva", "ru": "Исправить перспективу", "hi": "परिप्रेक्ष्य ठीक करें", "id": "Koreksi perspektif", "ar": "تصحيح المنظور"
+ },
+ "Da câmera padrão, a camada cobre exatamente o mesmo quadro.": {
+  "en": "From the default camera, the layer covers exactly the same frame.", "es": "Desde la cámara predeterminada, la capa cubre exactamente el mismo cuadro.", "ru": "С камеры по умолчанию слой покрывает ровно тот же кадр.", "hi": "डिफ़ॉल्ट कैमरे से लेयर बिल्कुल वही फ़्रेम ढकती है।", "id": "Dari kamera bawaan, layer menutupi bingkai yang persis sama.", "ar": "من الكاميرا الافتراضية تغطي الطبقة الإطار نفسه تمامًا."
+ },
+ "Estabilizar no tempo": {
+  "en": "Stabilize over time", "es": "Estabilizar en el tiempo", "ru": "Стабилизировать во времени", "hi": "समय के साथ स्थिर करें", "id": "Stabilkan seiring waktu", "ar": "تثبيت عبر الزمن"
+ },
+ "Preencher atrás das bordas": {
+  "en": "Fill behind edges", "es": "Rellenar detrás de los bordes", "ru": "Заполнять за краями", "hi": "किनारों के पीछे भरें", "id": "Isi di balik tepi", "ar": "ملء ما خلف الحواف"
+ },
+ "Onde a câmera revela o que estava atrás, estende o fundo vizinho em vez de abrir um buraco.": {
+  "en": "Where the camera reveals what was behind, extends the nearby background instead of opening a hole.", "es": "Donde la cámara revela lo que estaba detrás, extiende el fondo cercano en lugar de abrir un hueco.", "ru": "Там, где камера открывает то, что было сзади, продлевает соседний фон вместо дыры.", "hi": "जहाँ कैमरा पीछे की चीज़ दिखाता है, वहाँ छेद की जगह पास की पृष्ठभूमि बढ़ा देता है।", "id": "Saat kamera menampakkan yang ada di belakang, latar di dekatnya diperluas alih-alih membuat lubang.", "ar": "حيث تكشف الكاميرا ما كان خلفها، يمدّ الخلفية المجاورة بدل ترك فجوة."
+ },
+ "Fonte da luz": {
+  "en": "Light source", "es": "Fuente de luz", "ru": "Источник света", "hi": "प्रकाश स्रोत", "id": "Sumber cahaya", "ar": "مصدر الضوء"
+ },
+ "Áreas claras (janela, céu)": {
+  "en": "Bright areas (window, sky)", "es": "Áreas claras (ventana, cielo)", "ru": "Яркие области (окно, небо)", "hi": "चमकीले हिस्से (खिड़की, आसमान)", "id": "Area terang (jendela, langit)", "ar": "المناطق الساطعة (نافذة، سماء)"
+ },
+ "Limite das áreas claras": {
+  "en": "Bright area threshold", "es": "Umbral de áreas claras", "ru": "Порог ярких областей", "hi": "चमकीले हिस्सों की सीमा", "id": "Ambang area terang", "ar": "حد المناطق الساطعة"
+ },
+ "Comprimento dos feixes": {
+  "en": "Shaft length", "es": "Longitud de los haces", "ru": "Длина лучей", "hi": "किरणों की लंबाई", "id": "Panjang berkas", "ar": "طول الأشعة"
+ },
+ "Tamanho da luz": {
+  "en": "Light size", "es": "Tamaño de la luz", "ru": "Размер света", "hi": "प्रकाश का आकार", "id": "Ukuran cahaya", "ar": "حجم الضوء"
+ },
+ "A luz está pelo menos tão longe quanto isto (100% = no fundo, como uma janela); o que está mais perto que ela faz sombra no feixe.": {
+  "en": "The light is at least this far away (100% = at the back, like a window); anything nearer than it shadows the beam.", "es": "La luz está al menos así de lejos (100% = al fondo, como una ventana); lo que está más cerca que ella hace sombra en el haz.", "ru": "Свет находится не ближе этого (100% = в глубине, как окно); всё, что ближе него, отбрасывает тень на луч.", "hi": "प्रकाश कम से कम इतनी दूर है (100% = पीछे, खिड़की जैसा); उससे पास की चीज़ें किरण पर छाया डालती हैं।", "id": "Cahaya setidaknya sejauh ini (100% = di belakang, seperti jendela); yang lebih dekat darinya membuat bayangan pada berkas.", "ar": "الضوء على الأقل بهذا البعد (100% = في الخلف، كنافذة)؛ ما هو أقرب منه يُلقي ظلًا على الشعاع."
+ },
+ "Bloqueio pela profundidade": {
+  "en": "Depth occlusion", "es": "Bloqueo por profundidad", "ru": "Перекрытие по глубине", "hi": "गहराई से रुकावट", "id": "Oklusi kedalaman", "ar": "الحجب حسب العمق"
+ },
+ "Usa a profundidade da IA: objetos à frente da luz bloqueiam os feixes.": {
+  "en": "Uses AI depth: objects in front of the light block the shafts.", "es": "Usa la profundidad de la IA: los objetos delante de la luz bloquean los haces.", "ru": "Использует глубину от ИИ: объекты перед светом перекрывают лучи.", "hi": "AI की गहराई का उपयोग: प्रकाश के आगे की चीज़ें किरणें रोकती हैं।", "id": "Memakai kedalaman AI: benda di depan cahaya menghalangi berkas.", "ar": "يستخدم عمق الذكاء الاصطناعي: الأجسام أمام الضوء تحجب الأشعة."
+ },
+ "Cor da névoa": {
+  "en": "Fog color", "es": "Color de la niebla", "ru": "Цвет тумана", "hi": "कोहरे का रंग", "id": "Warna kabut", "ar": "لون الضباب"
+ },
+ "Névoa acesa pela luz": {
+  "en": "Fog lit by the light", "es": "Niebla iluminada por la luz", "ru": "Туман, освещённый светом", "hi": "प्रकाश से जगमगाता कोहरा", "id": "Kabut diterangi cahaya", "ar": "ضباب مضاء بالضوء"
+ },
+ "Movimento da poeira": {
+  "en": "Dust motion", "es": "Movimiento del polvo", "ru": "Движение пыли", "hi": "धूल की गति", "id": "Gerakan debu", "ar": "حركة الغبار"
+ },
+ "Feixes": {
+  "en": "Shafts", "es": "Haces", "ru": "Лучи", "hi": "किरणें", "id": "Berkas", "ar": "الأشعة"
+ },
+ "Névoa e poeira": {
+  "en": "Fog and dust", "es": "Niebla y polvo", "ru": "Туман и пыль", "hi": "कोहरा और धूल", "id": "Kabut dan debu", "ar": "الضباب والغبار"
  }
 }

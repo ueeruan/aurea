@@ -543,7 +543,13 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "camada layer ajuste adjustment guia guide transparencia transparency shy timida linha magnetica magnetic qualidade quality слой परत طبقة lapisan"))
     put(EffectTool.AreaDeepLight.key, EffectMeta(R.string.deep_light_intro, listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Cena3D),
         "area deep light iluminar relight separar camadas assunto sujeito subject fundo background recorte color luz luzes lights scene escena"))
+    put(EffectTool.DepthScene.key, EffectMeta(R.string.depth_scene_intro, listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Cena3D),
+        "cena 3d scene profundidade depth parallax paralaxe relevo relief camera câmera orbitar orbit dolly luz volumetrica volumetric light raios god rays nevoa fog poeira dust blender after effects 3д गहराई عمق kedalaman"))
     // --- IA: a rede lê a FONTE da camada (foto ou vídeo) ---
+    put("aurea.ai.depth_relief", EffectMeta(R.string.fx_desc_depth_relief, listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Cena3D),
+        "relevo 3d relief profundidade depth malha mesh paralaxe parallax displacement deslocamento ia ai camera"))
+    put("aurea.ai.volumetric_light", EffectMeta(R.string.fx_desc_volumetric_light, listOf(EffectTarget.Imagem, EffectTarget.Video),
+        "luz volumetrica volumetric light raios god rays feixes shafts nevoa fog poeira dust particulas janela window ia ai profundidade"))
     put("aurea.color.area_deep_light", EffectMeta(R.string.fx_desc_area_deep_light, listOf(EffectTarget.Imagem, EffectTarget.Video),
         "area deep light iluminação relight cor profundidade"))
     put("aurea.ai.depth_map", EffectMeta(R.string.fx_desc_ai_depth_map, listOf(EffectTarget.Imagem, EffectTarget.Video),
@@ -802,6 +808,7 @@ fun toolLabelRes(tool: EffectTool): Int = when (tool) {
     EffectTool.Layer3D -> R.string.fn_tool_layer3d
     EffectTool.LayerOptions -> R.string.fn_tool_layer_options
     EffectTool.AreaDeepLight -> R.string.deep_light_title
+    EffectTool.DepthScene -> R.string.depth_scene_title
     EffectTool.TextLayout -> R.string.fn_text_layout
 }
 
@@ -819,6 +826,7 @@ fun toolGlyph(tool: EffectTool): Char = when (tool) {
     EffectTool.Layer3D -> CupertinoGlyph.Cube
     EffectTool.LayerOptions -> CupertinoGlyph.SliderHorizontal3
     EffectTool.AreaDeepLight -> CupertinoGlyph.Lightbulb
+    EffectTool.DepthScene -> CupertinoGlyph.Cube
     EffectTool.TextLayout -> CupertinoGlyph.DocText
 }
 

@@ -518,6 +518,12 @@ fun EditorScreen(store: EditorStore) {
             }
         }
     }
+    // 1.1.6: Cena 3D (IA) — catálogo de efeitos (ferramenta) e barra do topo.
+    if (store.depthScene.target != null) {
+        DepthSceneSheet(store.depthScene) { layer, subject, cameraKept ->
+            if (store.openDepthSceneResult(layer, subject, cameraKept)) openPanel(store, ui, EditorPanel.Effects)
+        }
+    }
     // 1.1.4: derivado — ler `layers` direto aqui recompunha a tela inteira do editor
     // a cada passo de um arrasto de clipe; só a troca do primeiro vídeo importa.
     val firstVideo by remember { derivedStateOf { store.layers.firstOrNull { it.kind == 1 }?.id } }

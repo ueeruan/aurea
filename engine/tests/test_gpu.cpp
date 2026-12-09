@@ -9841,7 +9841,7 @@ AUREA_TEST(Gpu, EveryCatalogEffectChangesTheProjectFrame) {
                 pixels.rgba[(static_cast<usize>(y) * size + x) * 4 + 3] = 0;
         }
         const LayerId id = s.image(std::move(pixels), 48, 48);
-        if (fx.type_id() == effect_type_id(effect_keys::kRasterExtrude)) {
+        if (fx.type_id() == effect_type_id(effect_keys::kRasterExtrude) || fx.type_id() == effect_type_id(effect_keys::kDepthRelief)) {
             // EffectAdd enables 3D in production. Direct fixture insertion
             // must also expose a side face for depth to affect the picture.
             s.comp->layer(id)->threeD = true;
@@ -15594,6 +15594,7 @@ AUREA_TEST(Gpu, Scene3DTexturedModelsKeepTexturesOnPhoneBudget) {
 #include "VulkanMrtGpu.inl"
 #include "Reference3DRegression.inl"
 #include "RasterExtrudeGpu.inl"
+#include "DepthScene3DGpu.inl"
 #include "PreRenderIntegration.inl"
 #include "AdjustmentEffectsGpu.inl"
 // Copiar fundo (0.3.0): a camada vira janela para as camadas abaixo.

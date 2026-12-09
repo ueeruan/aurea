@@ -9882,6 +9882,20 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
             eval.placement=&snap.plans[i].placement;
             p.shatter.pieces=shatter3d::fill(eval,fin,p.shatter.uniforms);
         }
+        // 1.1.6 Relevo 3D (IA): a malha da profundidade no lugar do quad. O
+        // olho de referência é a câmera padrão da composição no espaço da
+        // camada (vista dali, a malha cobre o quadro da camada plana).
+        if (!p.extrusion.count && !periodicReady && i<snap.plans.size()) for (const EffectEval& item:snap.plans[i].evals) {
+            if(!depth_relief::is_relief(item.effect->type_id()))continue;
+            EffectEval eval=item;
+            eval.values=snap.plans[i].values.data()+eval.valueOffset;
+            const scene3d::SceneCamera eyeCamera=scene3d::default_camera(snap.compWidth,snap.compHeight);
+            const Vec4 eye=affine_inverse(layer.worldFromLayer)*Vec4{eyeCamera.position.x,eyeCamera.position.y,eyeCamera.position.z,1.0f};
+            p.relief.uniforms.eye=Vec4{eye.x,eye.y,eye.z,std::isfinite(eye.z)?1.0f:0.0f};
+            const auto& placement=snap.plans[i].placement;
+            if(depth_relief::fill(eval,fin,static_cast<f32>(placement.layerWidth),static_cast<f32>(placement.layerHeight),p.relief))p.shatter.pieces=0;
+            break;
+        }
         const Vec4 c = p.clipFromLayer * Vec4{fin.region.x + fin.region.w * 0.5f, fin.region.y + fin.region.h * 0.5f, p.extrusion.count?p.extrusion.params.x*.5f:0.f, 1};
         p.viewDepth = c.w;
         p.sourceLayer = i;

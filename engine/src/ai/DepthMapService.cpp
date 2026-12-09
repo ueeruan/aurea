@@ -142,7 +142,9 @@ DepthMapPtr DepthMapService::run_pixels_locked(u64 key, const u8* pixels, u32 wi
     auto map = std::make_shared<DepthMap>();
     const bool fg=foregroundMode_;
     map->disparity.resize(fg ? ForegroundEstimator::kPixels : DepthEstimator::kPixels);
-    if (fg) foreground_rgb(pixels,width,height,stride,channels,ForegroundEstimator::kSize,map->foregroundRgb);
+    // O guia de cor (casamento de movimento entre quadros) também na
+    // profundidade: a estabilização no tempo do vídeo (stabilize_depth).
+    foreground_rgb(pixels,width,height,stride,channels,fg ? ForegroundEstimator::kSize : DepthEstimator::kSize,map->foregroundRgb);
     const Status s = fg ? foreground_.run(pixels,width,height,stride,channels,cancel_,map->disparity.data())
                         : estimator_.run(pixels, width, height, stride, channels, cancel_, map->disparity.data());
     if (!s.ok()) {
@@ -207,7 +209,6 @@ DepthMapPtr DepthMapService::image(u64 key, const u8* pixels, u32 width, u32 hei
 }
 
 DepthMapPtr DepthMapService::run_video_locked(const Job& job) {
-    if (!foregroundMode_) return run_video_raw_locked(job);
     const f64 fps = job.asset.video.fps > 0 ? job.asset.video.fps : 1e6 / job.frameUs;
     const i64 current = std::max<i64>(0, std::llround(job.targetUs * fps / 1e6));
     const i64 last = job.asset.video.frameCount.value > 0 ? job.asset.video.frameCount.value - 1 : current + 1;
@@ -232,8 +233,15 @@ DepthMapPtr DepthMapService::run_video_locked(const Job& job) {
     const auto& a = *previous;
     const auto& b = *next;
     auto result = std::make_shared<DepthMap>();
-    stabilize_foreground(center->disparity,center->foregroundRgb,a.disparity,a.foregroundRgb,
-                         b.disparity,b.foregroundRgb,ForegroundEstimator::kSize,result->disparity);
+    if (foregroundMode_) {
+        stabilize_foreground(center->disparity,center->foregroundRgb,a.disparity,a.foregroundRgb,
+                             b.disparity,b.foregroundRgb,ForegroundEstimator::kSize,result->disparity);
+    } else {
+        stabilize_depth(center->disparity,center->foregroundRgb,center->p2,center->p98,
+                        a.disparity,a.foregroundRgb,a.p2,a.p98,b.disparity,b.foregroundRgb,b.p2,b.p98,
+                        DepthEstimator::kSize,result->disparity);
+        depth_percentiles(result->disparity.data(), DepthEstimator::kPixels, result->p2, result->p98);
+    }
     result->inferenceMs = center->inferenceMs;
     insert(job.key,result);
     return result;

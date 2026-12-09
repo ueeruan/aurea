@@ -39,6 +39,7 @@ internal fun effectToolPanel(tool: EffectTool): EditorPanel? = when (tool) {
     EffectTool.LayerOptions -> EditorPanel.LayerOptions
     EffectTool.TextLayout -> EditorPanel.TextLayout
     EffectTool.AreaDeepLight -> null
+    EffectTool.DepthScene -> null
 }
 
 /**
@@ -59,6 +60,7 @@ internal fun openEffectTool(store: EditorStore, onOpenPanel: (EditorPanel) -> Un
         EffectTool.RigMocap -> { Element3DRequest.face = Face3D.Rig; Element3DRequest.tab = Tab3D.Rig }
         EffectTool.ShapeOperators -> VectorRequest.tab = VectorRequest.OPERATORS
         EffectTool.AreaDeepLight -> store.primary?.let { store.openAreaDeepLight(it) }
+        EffectTool.DepthScene -> store.primary?.let { store.openDepthScene(it) }
         else -> Unit
     }
     effectToolPanel(tool)?.let(onOpenPanel)

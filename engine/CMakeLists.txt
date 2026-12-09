@@ -225,6 +225,8 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/GenerateEffects.cpp
     src/effects/builtin/MatteEffects.cpp
     src/effects/builtin/RasterExtrudeEffect.cpp
+    src/effects/builtin/DepthReliefEffect.cpp
+    src/effects/builtin/VolumetricLightEffect.cpp
     src/effects/builtin/ExtrudeReferenceEffect.cpp
     src/effects/builtin/ExtrudeReferencePaths.cpp
     src/effects/builtin/ExtrudeReferenceGeometry.cpp
@@ -379,6 +381,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineLayerAnim.cpp
     src/engine/EngineRoto.cpp
     src/engine/EngineAreaDeepLight.cpp
+    src/engine/EngineDepthScene.cpp
     src/engine/EngineBgRemove.cpp
     src/playback/Playback.cpp
     src/scene3d/GltfImporter.cpp
@@ -579,7 +582,7 @@ list(APPEND AUREA_IMPORT_BOUNDARIES src/project/MediaStorage.cpp src/engine/Engi
 list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAeImport.cpp src/project/AeProject.cpp src/project/AeProjectSource.cpp)
 # 1.0.8: religar mídia (varredura de pastas) e separar o rig em partes (alocação grande).
 list(APPEND AUREA_IMPORT_BOUNDARIES src/media/MediaRelink.cpp src/engine/EngineFaceRigParts.cpp)
-list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAreaDeepLight.cpp)
+list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAreaDeepLight.cpp src/engine/EngineDepthScene.cpp)
 list(APPEND AUREA_IMPORT_BOUNDARIES src/export/ExportRecovery.cpp src/export/ExportCheckpoint.cpp src/export/ExportSinkStartup.cpp
     src/export/FFmpegExportSink.cpp src/export/AndroidVideoEncoder.cpp src/export/AppleVideoEncoder.cpp
     src/export/OfflineAudioSnapshot.cpp src/export/OfflineAudioBlockSource.cpp)

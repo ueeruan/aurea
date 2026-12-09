@@ -1269,8 +1269,11 @@ PipelineKey SceneRenderer::key_for(AlphaMode mode, bool doubleSided, bool skinne
     return k;
 }
 
-PipelineKey SceneRenderer::plane_key(bool translucent, bool periodic, bool extruded, bool shattered) const noexcept {
-    PipelineKey k = shattered
+PipelineKey SceneRenderer::plane_key(bool translucent, bool periodic, bool extruded, bool shattered, bool relief) const noexcept {
+    PipelineKey k = relief
+        ? PipelineKey::graphics(ShaderId::scene3d_depth_relief_vert, ShaderId::scene3d_depth_relief_frag, SurfaceFormat::RGBA16F, true,
+                                BlendMode::Normal)
+        : shattered
         ? PipelineKey::graphics(ShaderId::scene3d_shatter_vert, ShaderId::scene3d_shatter_frag, SurfaceFormat::RGBA16F, true,
                                 BlendMode::Normal)
         : PipelineKey::graphics((periodic||extruded) ? ShaderId::scene3d_plane_tile_vert : ShaderId::composite_layer_vert,
@@ -1338,6 +1341,8 @@ void SceneRenderer::collect_pipelines(std::vector<PipelineKey>& out) const {
         out.push_back(plane_key(true, true));
         out.push_back(plane_key(false,false,true));
         out.push_back(plane_key(true,false,true));
+        out.push_back(plane_key(false,false,false,false,true));
+        out.push_back(plane_key(true,false,false,false,true));
         self->passMrt_ = false;
         // A plane-only group checks this PBR key before its MSAA pass,
         // even though it has no model and no HDR attachment.
@@ -1348,6 +1353,8 @@ void SceneRenderer::collect_pipelines(std::vector<PipelineKey>& out) const {
         out.push_back(plane_key(true, true));
         out.push_back(plane_key(false,false,true));
         out.push_back(plane_key(true,false,true));
+        out.push_back(plane_key(false,false,false,false,true));
+        out.push_back(plane_key(true,false,false,false,true));
         auto sky = PipelineKey::graphics(ShaderId::common_fullscreen_vert, ShaderId::scene3d_environment_frag, SurfaceFormat::RGBA16F);
         sky.hasDepth = true; sky.depthFormat = SurfaceFormat::Depth32F;
         sky.sampleCount = static_cast<u8>(passSamples_);
@@ -2976,7 +2983,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     u32 planeCount = 0;
     ScenePlane* planeList = nullptr;
     PipelineHandle planePipe{}, planeBlendPipe{}, tilePlanePipe{}, tilePlaneBlendPipe{}, volumePipe{}, volumeBlendPipe{};
-    PipelineHandle shatterPipe{}, shatterBlendPipe{};
+    PipelineHandle shatterPipe{}, shatterBlendPipe{}, reliefPipe{}, reliefBlendPipe{};
     if (planes && !planes->empty()) {
         auto opaquePlane = plane_key();
         auto translucentPlane = plane_key(true);
@@ -3008,6 +3015,16 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             auto transparent=shaders_->pipeline(translucentShatter);
             if(!solid.ok()||!transparent.ok()){incomplete_=true;return false;}
             shatterPipe=*solid;shatterBlendPipe=*transparent;
+        }
+        const bool hasRelief=std::any_of(planes->begin(),planes->end(),[](const ScenePlane& p){return p.relief.cells!=0;});
+        if(hasRelief) {
+            auto opaqueRelief = plane_key(false, false, false, false, true);
+            auto translucentRelief = plane_key(true, false, false, false, true);
+            if (depthOut) opaqueRelief.fragment = translucentRelief.fragment = ShaderId::scene3d_depth_relief_sampled_depth_frag;
+            auto solid=shaders_->pipeline(opaqueRelief);
+            auto transparent=shaders_->pipeline(translucentRelief);
+            if(!solid.ok()||!transparent.ok()){incomplete_=true;return false;}
+            reliefPipe=*solid;reliefBlendPipe=*transparent;
         }
         if (!pp.ok() || !blend.ok()) mark_incomplete(__FILE__, __LINE__);
         if (pp.ok() && blend.ok()) {
@@ -3072,11 +3089,12 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         PipelineHandle shatterPipe, shatterBlendPipe;
         FGTexture ao;                 ///< 0.4.6 GTAO (inválida = branco, sem AO)
         FGTexture localShadow;        ///< 0.4.6 atlas das luzes locais
+        PipelineHandle reliefPipe, reliefBlendPipe;   ///< 1.1.6 Relevo 3D (IA)
     } cap{list, total, white_, flatNormal_, ibl ? irradiance_ : envCube_, ibl ? prefiltered_ : envCube_,
           ibl ? iblLut_ : brdfLut_, cubeSampler_, shaders_->sampler(CommonSampler::LinearRepeat).id,
           shaders_->sampler(CommonSampler::LinearClamp).id, joints, shadowTex,
           shaders_->sampler(CommonSampler::NearestClamp).id, shaders_->sampler(CommonSampler::ShadowCompare).id, morphBuf, instBuf, planeList, planeCount, opaqueCount, planePipe, planeBlendPipe, tilePlanePipe, tilePlaneBlendPipe,
-          volumePipe,volumeBlendPipe,partList, partList ? particleCount : 0u, envSlots[0], shatterPipe, shatterBlendPipe, aoTex, localAtlas};
+          volumePipe,volumeBlendPipe,partList, partList ? particleCount : 0u, envSlots[0], shatterPipe, shatterBlendPipe, aoTex, localAtlas, reliefPipe, reliefBlendPipe};
 
     // ===== CHÃO DO GRUPO 3D (Ground.cpp) =========================================
     // Reflexo planar (os opacos espelhados, 1 amostra) e sombra de contato
@@ -3244,11 +3262,21 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     const ScenePlane& p = cap.planes[k];
                     const bool tile = p.periodic.count != 0;
                     const bool volume=p.extrusion.count!=0;
-                    const bool shattered=!volume&&p.shatter.pieces!=0;
-                    c.bind_pipeline(shattered ? (phase?cap.shatterBlendPipe:cap.shatterPipe)
+                    const bool relief=!volume&&p.relief.cells!=0;
+                    const bool shattered=!volume&&!relief&&p.shatter.pieces!=0;
+                    c.bind_pipeline(relief ? (phase?cap.reliefBlendPipe:cap.reliefPipe)
+                                  : shattered ? (phase?cap.shatterBlendPipe:cap.shatterPipe)
                                   : volume ? (phase?cap.volumeBlendPipe:cap.volumePipe) : tile ? (phase ? cap.tilePlaneBlendPipe : cap.tilePlanePipe)
                                          : (phase ? cap.planeBlendPipe : cap.planePipe));
-                    if(shattered) {
+                    if(relief) {
+                        // A malha do relevo: a camada (cor) e o mapa da IA (vértices).
+                        c.bind_texture(0, pc.texture(p.texture), SamplerHandle{p.sampler});
+                        c.bind_texture(1, p.relief.depth, SamplerHandle{cap.clampSampler});
+                        struct ReliefBlock { PlaneLightBlock light; depth_relief::Uniforms mesh; } uniforms{p.light, p.relief.uniforms};
+                        static_assert(sizeof(ReliefBlock)==sizeof(PlaneLightBlock)+sizeof(depth_relief::Uniforms));
+                        static_assert(sizeof(ReliefBlock)<=binding::kMaxUniformBytes);
+                        c.set_uniforms(&uniforms,sizeof(uniforms));
+                    } else if(shattered) {
                         // As peças no mundo: luzes do plano + o bloco do efeito.
                         c.bind_texture(0, pc.texture(p.texture), SamplerHandle{p.sampler});
                         struct ShatterBlock { PlaneLightBlock light; shatter3d::Uniforms pieces; } uniforms{p.light, p.shatter.uniforms};
@@ -3281,8 +3309,15 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                         c.set_uniforms(&p.light, sizeof(p.light));
                     }
                     struct { Mat4 m; Vec4 region; Vec4 uv; Vec4 params; } push{p.clipFromLayer, p.region, Vec4{0, 0, 1, 1}, Vec4{p.opacity, static_cast<f32>(phase), 0, 0}};
+                    if (relief && p.relief.fill) {
+                        // Relevo 3D: primeiro o fundo estendido atrás das bordas rasgadas.
+                        push.params.z = 1.0f;
+                        c.push_constants(&push, sizeof(push));
+                        c.draw(p.relief.vertex_count());
+                        push.params.z = 0.0f;
+                    }
                     c.push_constants(&push, sizeof(push));
-                    c.draw(shattered ? p.shatter.vertex_count() : 6u);
+                    c.draw(relief ? p.relief.vertex_count() : shattered ? p.shatter.vertex_count() : 6u);
                 }
             }
         };

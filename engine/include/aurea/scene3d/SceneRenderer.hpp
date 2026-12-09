@@ -22,6 +22,7 @@
 #include "aurea/effects/MotionTile.hpp"
 #include "aurea/effects/RasterExtrude.hpp"
 #include "aurea/effects/Shatter3D.hpp"
+#include "aurea/effects/DepthRelief.hpp"
 
 #include <utility>
 #include <vector>
@@ -360,6 +361,9 @@ struct ScenePlane {
     /// 3D Shatter de um plano da cena: peças com espessura no mundo (no lugar
     /// do quad). `pieces` 0 = plano normal.
     shatter3d::ScenePieces shatter{};
+    /// 1.1.6 Relevo 3D (IA): malha deslocada pela profundidade da IA (no
+    /// lugar do quad). `cells` 0 = plano normal.
+    depth_relief::Scene relief{};
 };
 
 /// Pós do grupo 3D vindo da composição (PostProcessSettings): o que a pessoa
@@ -617,7 +621,7 @@ public:
     /// poucas, o export muitas). 0 = desligada mesmo com a lente pedindo.
     void set_dof_quality(u32 taps) noexcept { dofTaps_ = std::min(taps, 256u); }
     [[nodiscard]] PipelineKey plane_key(bool translucent = false, bool periodic = false, bool extruded = false,
-                                        bool shattered = false) const noexcept;
+                                        bool shattered = false, bool relief = false) const noexcept;
 
     /// Pipelines 3D para aquecer junto com os 2D.
     void collect_pipelines(std::vector<PipelineKey>& out) const;

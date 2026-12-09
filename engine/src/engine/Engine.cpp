@@ -1292,13 +1292,35 @@ void Engine::set_export_memory_step(u32 step) noexcept {
     exportMemoryStep_.store(std::min(step, kExportMemoryStepMax), std::memory_order_relaxed);
 }
 
+// hyper/neural/NeuralCommon.cpp (o header puxa o windows.h, cujas macros
+// renomeiam DeviceCapabilities aqui): a memória que o processo ainda pode usar.
+namespace hyper::neural { u64 system_available_bytes() noexcept; }
+
 u64 Engine::live_headroom_bytes(void* context) noexcept {
     // ~0 = a plataforma ainda não mediu (o pool segue só a conta rastreada).
-    return static_cast<Engine*>(context)->platformAvailableMemory_.load(std::memory_order_relaxed);
+    auto& engine = *static_cast<Engine*>(context);
+    const u64 reported = engine.platformAvailableMemory_.load(std::memory_order_relaxed);
+    if (reported == ~0ull) return reported;
+    // 1.1.6 (E4-20 ainda nos relatos): a folga vinha só do laço da tela do
+    // editor (1x/s). No export esse laço para ou fica lento e a folga lida era
+    // a de minutos antes, às vezes com a prévia ainda segurando memória: o
+    // quadro era recusado com o sistema tendo de sobra. Medida velha (> 1 s)
+    // é refeita aqui, do mesmo jeito que as telas medem (iOS:
+    // os_proc_available_memory, Android: MemAvailable).
+    constexpr u64 kStaleNs = 1'000'000'000ull;
+    const u64 now = monotonic_ns();
+    const u64 at = engine.platformAvailableAtNs_.load(std::memory_order_relaxed);
+    if (at && now - at <= kStaleNs) return reported;
+    const u64 fresh = hyper::neural::system_available_bytes();
+    if (!fresh) return reported;
+    engine.platformAvailableMemory_.store(fresh, std::memory_order_relaxed);
+    engine.platformAvailableAtNs_.store(now, std::memory_order_relaxed);
+    return fresh;
 }
 
 void Engine::report_memory_headroom(u64 availableBytes, u64 criticalBytes, bool lowMemory) noexcept {
     platformAvailableMemory_.store(availableBytes, std::memory_order_relaxed);
+    platformAvailableAtNs_.store(monotonic_ns(), std::memory_order_relaxed);
     const f32 pressure = lowMemory ? 1.0f : memory_headroom_pressure(availableBytes, criticalBytes);
     platformMemoryPressure_.store(pressure, std::memory_order_relaxed);
 }

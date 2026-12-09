@@ -647,6 +647,10 @@ private fun NarrowEditor(
                     val covered = when {
                         m.overlay -> m.obscuredTimeline
                         content == SheetContent.Adding -> EditorLayout.addContent(m)
+                        // 1.1.6: a barra de várias camadas (MultiSelectBottomBar,
+                        // 42 + 6) flutua sobre a timeline: as últimas linhas
+                        // ficavam embaixo dela sem rolagem para chegar nelas.
+                        content == SheetContent.Batch -> MULTI_SELECT_BAR_COVER
                         else -> 0f
                     }
                     KeepLtr { TimelineHost(store, ui, Modifier.fillMaxWidth().height(m.timeline.dp),
@@ -1102,3 +1106,6 @@ fun PreviewSurface(store: EditorStore, modifier: Modifier = Modifier) {
         modifier = modifier,
     )
 }
+
+/** 1.1.6: o que a barra de várias camadas cobre embaixo da timeline (42 + 6 + folga). */
+private const val MULTI_SELECT_BAR_COVER = 56f

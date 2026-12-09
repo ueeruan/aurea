@@ -162,7 +162,7 @@ Status build(EffectBuildContext& context, const EffectEval& e, const LayerImage&
         out = input;
         return OkStatus;
     }
-    const f32 density = input.texel_scale_x();
+    f32 density = input.texel_scale_x();
     const f32 expansion = radius + scalar(e, kAuxExpansion, 0, 0, 2000);
     // Sampling boundaries belong to the source and its halo. A viewport crop
     // here would make Mirror/Repeat reflect at the composition's border.
@@ -173,12 +173,25 @@ Status build(EffectBuildContext& context, const EffectEval& e, const LayerImage&
     region.x -= left; region.y -= top;
     region.w = std::max(1.f, region.w + left + scalar(e, kRight, 0, -1000, 1000));
     region.h = std::max(1.f, region.h + top + scalar(e, kBottom, 0, -1000, 1000));
-    const f64 requestedWidth = std::ceil(static_cast<f64>(region.w) * density - .001);
-    const f64 requestedHeight = std::ceil(static_cast<f64>(region.h) * density - .001);
+    f64 requestedWidth = std::ceil(static_cast<f64>(region.w) * density - .001);
+    f64 requestedHeight = std::ceil(static_cast<f64>(region.h) * density - .001);
     const u32 maximumTexture = context.max_texture_size();
-    if (!std::isfinite(requestedWidth) || !std::isfinite(requestedHeight) ||
-        requestedWidth > maximumTexture || requestedHeight > maximumTexture)
+    if (!std::isfinite(requestedWidth) || !std::isfinite(requestedHeight) || maximumTexture < 2)
         return Status{Errc::BudgetExceeded, "Deep Glow working surface exceeds the device texture limit"};
+    // 1.1.6 (E4-9 no iPhone, quadro 634 de 646): raio grande + camada grande
+    // passavam do lado máximo de textura e o export parava em todo degrau. O
+    // brilho é de baixa frequência: a superfície de trabalho desce de densidade
+    // até caber (raios em texels seguem a mesma densidade), como o AE faz com
+    // buffers acima do limite da GPU.
+    if (requestedWidth > maximumTexture || requestedHeight > maximumTexture) {
+        const f64 fit = std::min(static_cast<f64>(maximumTexture - 1) / requestedWidth,
+                                 static_cast<f64>(maximumTexture - 1) / requestedHeight);
+        density = static_cast<f32>(static_cast<f64>(density) * fit);
+        requestedWidth = std::ceil(static_cast<f64>(region.w) * density - .001);
+        requestedHeight = std::ceil(static_cast<f64>(region.h) * density - .001);
+        if (!(density > 0.f) || requestedWidth > maximumTexture || requestedHeight > maximumTexture)
+            return Status{Errc::BudgetExceeded, "Deep Glow working surface exceeds the device texture limit"};
+    }
     const bool preserveOutput = e.e(kBufferExpansion) == 1 ||
         (e.placement && e.placement->preserveFullExtent);
     const Rect outputRegion = preserveOutput ? region :

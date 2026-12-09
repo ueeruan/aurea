@@ -4341,10 +4341,19 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 const u32 admitted = static_cast<u32>(std::min<u64>(ShutterPlan::kHardLimit,
                     exposureBytesRemaining_ / std::max<u64>(1, bytesPerSet)));
                 if (sets > admitted) {
-                    if (settings.finalQuality) {
+                    // 1.1.6 (E4-9 "final frame exceeds its resource budget" no
+                    // export): o texto com motion blur que não cabia inteiro
+                    // zerava o quadro e o export parava em todo degrau. Agora
+                    // sai com as amostras que cabem e as telas avisam
+                    // (kReducedMotionBlur -> kExportBlurReduced); sem nenhuma,
+                    // ainda é falta de memória.
+                    if (settings.finalQuality && admitted == 0) {
                         mark_incomplete_memory(__FILE__, __LINE__);
                         sets = 0;
-                    } else sets = std::max(1u, admitted);
+                    } else {
+                        sets = std::max(1u, admitted);
+                        if (settings.finalQuality) reductions_ |= kReducedMotionBlur;
+                    }
                 }
                 exposureBytesRemaining_ -= std::min(exposureBytesRemaining_, bytesPerSet * sets);
                 textShutter.count = sets;

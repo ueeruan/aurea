@@ -136,7 +136,9 @@ struct EditorView: View {
                                     if metrics.timeline > 0 {
                                         TimelineView(compactDock: true,
                                                      obscuredBottom: metrics.overlay ? metrics.obscuredTimeline
-                                                        : model.sheetContent == .adding ? EditorLayout.addContent(metrics) : 0,
+                                                        : model.sheetContent == .adding ? EditorLayout.addContent(metrics)
+                                                        // 1.1.6: a barra de várias camadas (42 + 6) flutua sobre as últimas linhas.
+                                                        : model.sheetContent == .batch ? 56 : 0,
                                                      timecodeStyle: model.selection.count == 1 ? .box : .underline,
                                                      floatingCurve: floatingCurve).frame(height: metrics.timeline)
                                     }

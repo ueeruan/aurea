@@ -129,7 +129,9 @@ fun Timeline(
         }
     }
     // Escolhendo keyframes ou várias camadas, a timeline fica inteira.
-    var showAllLayers by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    // 1.1.6 ("quando eu clico só em uma camada as outras somem"): com uma camada
+    // escolhida a timeline continua com todas; "Seleção" no chip mostra só ela.
+    var showAllLayers by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
     // Omega (P1-3): o menu ancorado na aba do tempo atual (segurar o relógio).
     var timeMenu by remember { androidx.compose.runtime.mutableStateOf(false) }
     val shownCompact = !showAllLayers && timelineCompact(compact, compactDock, tracksOpen, store.keySelectMode || store.layerSelectMode)

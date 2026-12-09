@@ -302,3 +302,20 @@ AUREA_TEST(PhotoImport, McpTrimsTransparentRigPartsAndKeepsPlacement116) {
     AUREA_CHECK(std::fabs(lp->transform.scale.x * r - lt->transform.scale.x * k) < 1e-3f);
     std::filesystem::remove_all(docs, ec);
 }
+
+// 1.1.6 (E4-20 ainda nos relatos de iPhone/Android de 4 GB): a folga real de
+// memória vinha só do laço da tela do editor; no export ele para e a folga lida
+// era velha. Medida com mais de 1 s é refeita pelo motor; sem nenhuma medida da
+// plataforma, continua "não medido" (~0).
+AUREA_TEST(EngineMemory, StaleHeadroomIsMeasuredAgainInsteadOfRefusingTheFrame116) {
+    Engine e; auto cfg = headless_config();
+    AUREA_CHECK(e.initialize(cfg).ok());
+    const u64 before = Engine::live_headroom_bytes(&e);
+    e.report_memory_headroom(64ull << 20, 32ull << 20, false);
+    AUREA_CHECK_EQ(Engine::live_headroom_bytes(&e), 64ull << 20);   // recente: vale como veio
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    const u64 fresh = Engine::live_headroom_bytes(&e);
+    AUREA_CHECK(fresh != ~0ull);
+    AUREA_CHECK(fresh != (64ull << 20));                             // medida de novo agora
+    (void)before;
+}

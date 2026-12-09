@@ -4268,6 +4268,8 @@ private:
     std::atomic<u64> previewPressureUntilNs_{0}; ///< trim_memory(>= RUNNING_LOW): prévia guardada pausada até aqui
     std::atomic<f32> platformMemoryPressure_{0.0f};
     std::atomic<u64> platformAvailableMemory_{~0ull};
+    /// 1.1.6: quando a plataforma mediu `platformAvailableMemory_` (monotonic_ns).
+    std::atomic<u64> platformAvailableAtNs_{0};
     /// 0.4.6: só o aviso do SISTEMA (trim_memory). O preparo do export também pausa a
     /// prévia (previewPressureUntilNs_), mas isso não é falta de memória: o
     /// scheduler do export lia aquela pausa como aviso e rodava os primeiros 20 s

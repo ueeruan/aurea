@@ -227,7 +227,8 @@ struct TimelineView: View {
     /// 0.3.6: a base da timeline coberta pelo painel por cima (doca, painel, adicionar):
     /// a camada escolhida rola para ficar à vista acima dele (par do `obscuredBottom` do Android).
     var obscuredBottom: CGFloat = 0
-    @State private var showAllLayers = false
+    /// 1.1.6: com uma camada escolhida a timeline continua com todas ("as outras somem").
+    @State private var showAllLayers = true
     /// Estilo do relógio sobre o cabeçote (o mesmo parâmetro do Android).
     var timecodeStyle: TimecodeStyle = .underline
     var floatingCurve = false
@@ -2280,11 +2281,8 @@ struct TimelineView: View {
         if state == .ended {
             update(point, size: size)
             let wasScroll = gesture?.mode == .scroll
-            // Omega (P1-4): o scrub solto com velocidade continua (o scrub do motor fica aberto).
-            if EditorTimelineRefresh.enabled && gesture?.mode == .scrub && abs(velocity.x) >= m.flingMin {
-                scrubFlinging = true
-                scrubVelocity = -velocity.x
-            }
+            // 1.1.6: sem a inércia do scrub da Omega (P1-4): "solto e ele se mexe
+            // sozinho"; o cabeçote fica no quadro em que o dedo soltou.
             finish(cancelled: false)
             if wasScroll && abs(velocity.y) >= m.flingMin { scrollVelocity = -velocity.y }
         } else if state == .cancelled || state == .failed { finish(cancelled: true) }

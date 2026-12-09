@@ -1644,14 +1644,9 @@ internal class TimelineController(
             val ch = changeOf(ev, id)
             // Soltou: o tempo fica onde o dedo parou (sem inércia — o dono
             // pediu; o quadro escolhido é o que estava sob o cabeçote).
-            // Omega (P1-4): a referência tem inércia no eixo do tempo também.
-            if (ch == null || !ch.pressed) {
-                if (omega && ch != null) {
-                    tracker.addPointerInputChange(ch)
-                    startScrubFling(tracker.calculateVelocity().x, ppf)
-                }
-                return
-            }
+            // 1.1.6: a inércia da Omega (P1-4) saiu de novo: "solto e ele se
+            // mexe sozinho"; o cabeçote fica no quadro em que o dedo soltou.
+            if (ch == null || !ch.pressed) return
             if (omega) tracker.addPointerInputChange(ch)
             ch.consume()
             holdView(view0 - (ch.position.x - start.x) / ppf)

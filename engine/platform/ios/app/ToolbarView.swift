@@ -1083,22 +1083,16 @@ private struct TransportIconButton: View {
     var action: () -> Void
 
     var body: some View {
-        TransportGlyph(icon: icon, size: 17, color: enabled ? (tint ?? AureaColors.text) : disabledTint)
-            .frame(width: width, height: EditorLayout.transport)
-            .contentShape(Rectangle())
-            .gesture(LongPressGesture(minimumDuration: 0.45)
-                .exclusively(before: TapGesture())
-                .onEnded { value in
-                    guard enabled else { return }
-                    switch value {
-                    case .first(let held): if held { onLongPress?() }
-                    case .second: action()
-                    }
-                })
-            .accessibilityElement()
-            .accessibilityLabel(description)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default) { if enabled { action() } }
+        // 1.1.6: `Button` (ChromeTapHold, EditorLayout.swift) no lugar de
+        // `LongPressGesture.exclusively(before: TapGesture())`, que no iOS 17 perdia o
+        // toque de ↶ ↷ (mesma causa da barra do topo).
+        ChromeTapHold(enabled: enabled, onLongPress: onLongPress, action: action) {
+            TransportGlyph(icon: icon, size: 17, color: enabled ? (tint ?? AureaColors.text) : disabledTint)
+                .frame(width: width, height: EditorLayout.transport)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(description)
+        .accessibilityAddTraits(.isButton)
     }
 }
 

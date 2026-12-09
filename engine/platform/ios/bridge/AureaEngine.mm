@@ -3314,6 +3314,15 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     return static_cast<long long>(*r);
 }
 
+- (void)setImportTrimTransparent:(BOOL)on {
+    if (auto* e = self.engine) e->set_import_trim_transparent(on == YES);
+}
+
+- (int)importsTrimmed {
+    auto* e = self.engine;
+    return e ? static_cast<int>(e->imports_trimmed()) : 0;
+}
+
 - (long long)importImageFile:(NSString*)path name:(NSString*)name {
     auto* e = self.engine;
     if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);

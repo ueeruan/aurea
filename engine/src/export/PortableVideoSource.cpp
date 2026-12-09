@@ -19,6 +19,7 @@ extern "C" {
 #include <cstring>
 #include <limits>
 #include <new>
+#include <thread>
 
 namespace aurea {
 namespace {
@@ -157,8 +158,22 @@ public:
         const AVCodec* decoder = avcodec_find_decoder(params.codec_id);
         codec_ = decoder ? avcodec_alloc_context3(decoder) : nullptr;
         if (!codec_ || avcodec_parameters_to_context(codec_, &params) < 0) return false;
-        codec_->thread_count = sizeof(void*) <= 4 ? 1 : 2;
-        codec_->thread_type = FF_THREAD_SLICE;
+        // 1.1.6: threads POR QUADRO. Só fatias (FF_THREAD_SLICE) não paralelizava
+        // nada: o H.264/HEVC do celular sai com uma fatia por quadro e o FFmpeg
+        // só divide o trabalho entre fatias ("works only when the video was
+        // encoded with slices", ffmpeg-codecs). O degrau compatível (3+) decodificava
+        // TODA a mídia num núcleo, perto do prazo de 10 s por chamada e do
+        // ocioso de 30 s do OfflineFrameRenderer — "a fonte não entregou o
+        // quadro exato" depois de "recomeçando no modo compatível". Por quadro,
+        // cada thread atrasa um quadro e segura uma imagem a mais: 4 até ~1080p,
+        // 2 até 4K, 1 acima (e em 32 bits, como antes).
+        {
+            const i64 pixels = static_cast<i64>(params.width) * params.height;
+            int threads = sizeof(void*) <= 4 ? 1 : pixels <= 2'228'224 ? 4 : pixels <= 8'912'896 ? 2 : 1;
+            threads = std::min(threads, static_cast<int>(std::max(1u, std::thread::hardware_concurrency())));
+            codec_->thread_count = threads;
+            codec_->thread_type = threads > 1 ? FF_THREAD_FRAME | FF_THREAD_SLICE : FF_THREAD_SLICE;
+        }
         codec_->max_pixels = 8192LL * 8192LL;
         if (avcodec_open2(codec_, decoder, nullptr) < 0) return false;
         packet_ = av_packet_alloc();

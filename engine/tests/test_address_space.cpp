@@ -366,3 +366,50 @@ AUREA_TEST(DecoderRecovery054, ExportManagerKeepsTheBoundedRetries) {
     AUREA_CHECK(factory.opens.load() <= 5u);
     m.close_all();
 }
+
+// =============================================================================
+//  1.1.6 — prévia preta e sem som em TODOS os projetos (Honor, Android 16). ANR
+//  do D1 (Honor NIC-LX2, build 2236): 30 threads aurea-decode, 17 presas em
+//  MediaCodec::start → HnMediaCodecServiceProxy::onResourceError (binder que
+//  não volta). Um fechamento preso segurava todo open novo para sempre
+//  (retiring_), e o teto contava fontes: quatro 4K pesavam como quatro 1080p.
+// =============================================================================
+AUREA_TEST(DecoderStuck116, StuckCloseStopsBlockingNewOpensAfterTheGrace) {
+    std::atomic<bool> arm{true}, hold{true};
+    SyntheticConfig cfg;
+    cfg.holdArm = &arm;
+    cfg.holdClose = &hold;
+    SyntheticFactory factory(cfg);
+    MediaManager m;
+    m.set_pointer_bits(64);
+    m.set_factory(&factory);
+    Asset asset;
+    AUREA_CHECK(open_layer(m, 1, asset, 1) != nullptr);
+    arm = false;   // só o primeiro decoder prende ao fechar
+    // Trocar a mídia da camada 1 retira o decoder que vai prender no fechamento.
+    (void)m.source_for(LayerId{1, 1}, AssetId{0, 2}, asset, 2);
+    VideoSource* fresh = nullptr;
+    const auto start = std::chrono::steady_clock::now();
+    const bool opened = wait_for([&] { fresh = m.source_for(LayerId{2, 1}, AssetId{0, 1}, asset, 3); return fresh != nullptr; }, 8000);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    AUREA_CHECK(opened);       // antes: nullptr para sempre (prévia preta)
+    AUREA_CHECK(ms >= 2500);   // a espera normal pelo fechamento continua
+    hold = false;              // o driver solta: a fila termina de fechar
+    m.close_all();
+}
+
+AUREA_TEST(DecoderUnits116, FourKSourcesWeighMoreInThePreviewCap) {
+    SyntheticFactory factory(SyntheticConfig{});
+    MediaManager m;
+    m.set_pointer_bits(64);
+    m.set_source_cap(8);
+    m.set_factory(&factory);
+    Asset uhd;
+    uhd.video.width = 3840; uhd.video.height = 2160; uhd.video.fps = 30.0;   // 4 unidades
+    u64 frame = 1;
+    for (u32 layer = 1; layer <= 6; ++layer, frame += 20) {
+        AUREA_CHECK(open_layer(m, layer, uhd, frame) != nullptr);
+        AUREA_CHECK(m.live_sources() <= 2u);   // teto 8 = dois 4K30 (antes: oito)
+    }
+    m.close_all();
+}

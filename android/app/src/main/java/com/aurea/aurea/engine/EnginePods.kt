@@ -541,6 +541,8 @@ class ExportProgress {
     val modelFallback: Boolean get() = flags and FLAG_MODEL_FALLBACK != 0
     /** 0.5.2: algum quadro saiu sem um elemento que não pôde ser desenhado (como a prévia mostra). */
     val elementsOmitted: Boolean get() = flags and FLAG_ELEMENTS_OMITTED != 0
+    /** 1.1.6: o áudio de uma mídia que não pôde ser lido saiu mudo (como a prévia toca). */
+    val audioOmitted: Boolean get() = flags and FLAG_AUDIO_OMITTED != 0
     /** Este export roda no modo de segurança (refeito depois de o encoder travar). */
     val safeMode: Boolean get() = flags and FLAG_SAFE_MODE != 0
     /**
@@ -601,8 +603,10 @@ class ExportProgress {
         const val FLAG_MODEL_FALLBACK = 1 shl 18
         /** 0.5.2 (Engine::kExportElementsOmitted). */
         const val FLAG_ELEMENTS_OMITTED = 1 shl 19
+        /** 1.1.6 (Engine::kExportAudioOmitted). */
+        const val FLAG_AUDIO_OMITTED = 1 shl 21
         const val QUALITY_NOTICE_FLAGS = FLAG_BLUR_REDUCED or FLAG_RESOLUTION_CAPPED or
-            FLAG_ENVIRONMENT_FALLBACK or FLAG_MODEL_FALLBACK or FLAG_ELEMENTS_OMITTED
+            FLAG_ENVIRONMENT_FALLBACK or FLAG_MODEL_FALLBACK or FLAG_ELEMENTS_OMITTED or FLAG_AUDIO_OMITTED
         // aurea::kExportRetryShift / kExportRetrySoftwareDecode (ExportWatchdog.hpp).
         const val RETRY_SHIFT = 16
         const val RETRY_SOFTWARE_DECODE = 1 shl 18

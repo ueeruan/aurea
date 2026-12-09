@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.1.6: importação recusada porque o espaço de imagens do projeto (motor: BudgetExceeded) acabou; antes aparecia "Não consegui ler esse arquivo". -->
+    <string name="msg_import_image_space_full">इस प्रोजेक्ट में इमेज की जगह भर गई है। जो इमेज इस्तेमाल नहीं हो रहीं उन्हें हटाएँ या छोटी फ़ाइलें इस्तेमाल करें।</string>
+</resources>

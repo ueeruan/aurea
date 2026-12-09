@@ -163,6 +163,8 @@ data class PreviewState(
 
 /** `aurea::Errc::UnsupportedFormat` (core/Result.hpp). */
 private const val ERRC_UNSUPPORTED_FORMAT = 17L
+/** Errc::BudgetExceeded: o espaço de imagens/modelos do projeto acabou (Engine::import_image). */
+private const val ERRC_BUDGET_EXCEEDED = 9L
 /** Linhas de parâmetro lidas por efeito (o iOS dobra o buffer quando enche; aqui cabe o maior efeito). */
 private const val MAX_EFFECT_PARAM_ROWS = 1024
 private const val MAX_LAYER_NAME_BUFFER = 8 * 1024 * 1024
@@ -5863,8 +5865,23 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      */
     fun removeEffectWithUndo(effectId: Int) {
         val id = primary ?: return
+        // 1.1.6: o Camera Tracker / Motion Tracker sai com a análise guardada (regra
+        // do motor no EffectRemove); a câmera, os nulos e o que já foi aplicado ficam.
+        val type = effects.firstOrNull { it.effectId == effectId }?.typeId
+        val camera = type == com.aurea.aurea.effects.EffectTool.CameraTrack.typeId
+        val tracker = camera || type == com.aurea.aurea.effects.EffectTool.Tracking.typeId
         removeEffect(effectId)
-        showToast(appText(R.string.fxui_effect_deleted), ToastAction(appText(R.string.common_undo)) {
+        if (tracker) {
+            if (pointPick != null) cancelMotionPick()
+            if (camera) {
+                // Nulo = o painel/estágio tenta restaurar de novo (depois de um desfazer, volta).
+                cameraTrack = null
+                cameraFeatures = null
+                cameraSelectedCount = 0
+            }
+            refreshMotionStatus()
+        }
+        showToast(appText(if (tracker) R.string.trk_tracker_deleted else R.string.fxui_effect_deleted), ToastAction(appText(R.string.common_undo)) {
             if (primary == id) undo()
         })
     }
@@ -6460,6 +6477,15 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * [trimUs] (1.0.2, AureaMCP `import_device_media`): o corte [in, out] em µs de
      * cada VÍDEO — entra só o trecho (com folga) e a camada já sai cortada.
      */
+    /** 1.1.6: o último lote de [importMediaBatch] (entraram, pedidas); lido pelo AureaMCP. */
+    var lastImportCounts: Pair<Int, Int> = 0 to 0
+    /** 1.1.6: alguma imagem do último lote recusada por espaço de imagens cheio (BudgetExceeded). */
+    var lastImportSpaceFull = false
+
+    /** 1.1.6: o AureaMCP liga/desliga o recorte das bordas transparentes do PNG (motor). */
+    fun setImportTrimTransparent(on: Boolean) = engine.setImportTrimTransparent(on)
+    fun importsTrimmed(): Int = engine.importsTrimmed()
+
     fun importMediaBatch(uris: List<Uri>, asOverlay: Boolean = false, trimUs: LongRange? = null, blendMode: Int? = null) {
         if (uris.isEmpty() || !acceptsImport()) return
         // Aurea PC: modelo 3D solto junto com a mídia entra como modelo (antes virava "foto" ilegível).
@@ -6527,6 +6553,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                         else errorMessage = when {
                             // Omega bugs-034 mídia: a mesma frase do "Música ou som".
                             audio && -id == ERRC_UNSUPPORTED_FORMAT -> appText(R.string.app_audio_unreadable)
+                            // 1.1.6: espaço de imagens do projeto cheio não é "arquivo ilegível"
+                            // (relato AureaMCP: rig gacha recusado a partir da 34ª PNG).
+                            !audio && -id == ERRC_BUDGET_EXCEEDED -> appText(R.string.msg_import_image_space_full).also { lastImportSpaceFull = true }
                             audio -> appText(R.string.app_audio_import_failed, humanError((-id).toInt()))
                             // Aurea PC: vários arquivos de uma vez — diz qual e por quê.
                             com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia -> appText(R.string.msg_nao_consegui_ler_esse_arquivo) + "\n\n" +
@@ -6545,6 +6574,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                         errorMessage = appText(R.string.msg_memoria_insuficiente_feche_outros_apps_e)
                     }
                 }
+                // 1.1.6: o AureaMCP diz quantas entraram (par do lastImportResult do iOS).
+                lastImportCounts = imported.size to requested.size
                 // "Camada" da Edição: cada mídia numa linha própria, no cabeçote.
                 if (asOverlay) imported.forEach { if (it !in audioIds) engine.moveClipToOverlay(it, overlayFrame) }
                 // 1.1.5: "Sobreposições" da Edição já entra com o modo de mesclagem (Tela).
@@ -6629,6 +6660,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                         else errorMessage = when {
                             audio && -id == ERRC_UNSUPPORTED_FORMAT -> appText(R.string.app_audio_unreadable)
                             audio -> appText(R.string.app_audio_import_failed, humanError((-id).toInt()))
+                            // 1.1.6: espaço de imagens do projeto cheio (par do importMediaPicks do iOS).
+                            -id == ERRC_BUDGET_EXCEEDED -> appText(R.string.msg_import_image_space_full)
                             else -> appText(R.string.msg_nao_consegui_ler_esse_arquivo)
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }

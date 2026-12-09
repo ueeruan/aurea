@@ -806,6 +806,18 @@ struct AureaMcpHost {
     static func projectTitle(_ id: String) -> String? { scanHomeProjects().first { $0.file.url.lastPathComponent == id }?.title }
     private func entry(_ id: String) -> HomeProjectEntry? { scanHomeProjects().first { $0.file.url.lastPathComponent == id || $0.file.url.path == id } }
 
+    /// 1.1.6: texto de falha do lote importado pelo agente (nil = tudo entrou). Par do
+    /// McpStoreHost.importUris (Android). O espaço de imagens cheio diz o motivo real.
+    static let trimNote = "Transparent margins of the PNG were trimmed to save memory. The layer shows in the same place and size as the full PNG; its own pixel coordinates (anchor, masks) now start at the trimmed box, so read the layer size with get_layer_details before setting anchors."
+
+    static func importFailure(_ r: (imported: Int, failed: Int, spaceFull: Bool), total: Int) -> String? {
+        guard r.failed > 0 else { return nil }
+        let why = r.spaceFull
+            ? "the project's image memory is full (each picture stays resident up to 4 MP; crop full-canvas PNG parts to their visible pixels and place them with position, or remove unused images)"
+            : "the file could not be read"
+        return "Imported \(r.imported) of \(total); \(r.failed) failed: \(why)."
+    }
+
     /// Espera o estado do modelo (abrir, importar) com prazo; o laço cede a main a cada 100 ms.
     private func wait(_ seconds: Double, _ done: () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(seconds)
@@ -915,10 +927,20 @@ struct AureaMcpHost {
             do { file = try await McpMediaFetch.download(url) } catch { return .fail("Download refused: \(error.localizedDescription)") }
             let video = ["mp4", "mov", "m4v", "webm", "mkv"].contains(file.pathExtension.lowercased())
             model.pendingOverlayImport = (a["overlay"] as? Bool) == true
+            model.lastImportResult = (0, 0, false)
+            // 1.1.6: peças de rig do tamanho da tela inteira entram só com a parte desenhada.
+            let trimmedBefore = model.engine.importsTrimmed()
+            model.engine.setImportTrimTransparent(true)
             model.importMediaBatch([(file, video)])
             _ = await wait(1, { model.importingMedia })
-            return await wait(300, { !model.importingMedia })
-                ? .done(["ok": true, "file": file.lastPathComponent]) : .fail("Import is still running; check with get_project_state later.")
+            let finished = await wait(300, { !model.importingMedia })
+            model.engine.setImportTrimTransparent(false)
+            guard finished else { return .fail("Import is still running; check with get_project_state later.") }
+            if let failure = Self.importFailure(model.lastImportResult, total: 1) { return .fail(failure) }
+            var reply: [String: Any] = ["ok": true, "file": file.lastPathComponent]
+            let trimmed = Int(model.engine.importsTrimmed() - trimmedBefore)
+            if trimmed > 0 { reply["trimmed"] = trimmed; reply["note"] = Self.trimNote }
+            return .done(reply)
         case "list_device_media":
             let kind = (a["kind"] as? String) ?? "all"
             guard ["all", "video", "image"].contains(kind) else { return .fail("kind must be all, video or image") }
@@ -953,12 +975,21 @@ struct AureaMcpHost {
                 files.append((file, asset.mediaType == .video))
             }
             model.pendingOverlayImport = (a["overlay"] as? Bool) == true
+            model.lastImportResult = (0, 0, false)
+            let trimmedBefore = model.engine.importsTrimmed()
+            model.engine.setImportTrimTransparent(true)
             model.importMediaBatch(files, windows: windows, trimUs: trim)
             _ = await wait(1, { model.importingMedia })
-            var reply: [String: Any] = ["ok": true, "imported": files.count]
+            let finished = await wait(300, { !model.importingMedia })
+            model.engine.setImportTrimTransparent(false)
+            guard finished else { return .fail("Import is still running; check with get_project_state later.") }
+            // 1.1.6: antes respondia "ok" com files.count mesmo quando o motor recusava itens.
+            if let failure = Self.importFailure(model.lastImportResult, total: files.count) { return .fail(failure) }
+            var reply: [String: Any] = ["ok": true, "imported": model.lastImportResult.imported]
             if trim != nil { reply["trimmed"] = "videos keep only the trimmed range (plus a small margin) inside Aurea" }
-            return await wait(300, { !model.importingMedia })
-                ? .done(reply) : .fail("Import is still running; check with get_project_state later.")
+            let cropped = Int(model.engine.importsTrimmed() - trimmedBefore)
+            if cropped > 0 { reply["pngTrimmed"] = cropped; reply["note"] = Self.trimNote }
+            return .done(reply)
         default:
             return .fail("Unknown tool: \(tool)")
         }

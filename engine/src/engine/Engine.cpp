@@ -1995,7 +1995,11 @@ Status Engine::new_project(u32 width, u32 height, f64 fps, const char* title, co
     cancel_preview_graph_locked();
     renderer_.release_project_resources();
     snapshot_ = FrameSnapshot{};
-    media_.close_all();
+    // 1.1.6: espera limitada. Um decoder preso no driver (ANR do Honor:
+    // MediaCodec preso em onResourceError) prendia abrir/criar projeto para
+    // sempre. A GPU já terminou acima; o preso fecha na fila, em segundo plano.
+    if (!media_.close_all_for(5'000'000'000ull))
+        AUREA_LOG_WARN("projeto: decoder antigo ainda fechando apos 5 s; seguindo sem esperar");
     thumbs_.clear();
     media_.proxies().clear();
     if (waveforms_) waveforms_->clear();
@@ -2338,7 +2342,11 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
     cancel_preview_graph_locked();
     renderer_.release_project_resources();
     snapshot_ = FrameSnapshot{};
-    media_.close_all();
+    // 1.1.6: espera limitada. Um decoder preso no driver (ANR do Honor:
+    // MediaCodec preso em onResourceError) prendia abrir/criar projeto para
+    // sempre. A GPU já terminou acima; o preso fecha na fila, em segundo plano.
+    if (!media_.close_all_for(5'000'000'000ull))
+        AUREA_LOG_WARN("projeto: decoder antigo ainda fechando apos 5 s; seguindo sem esperar");
     thumbs_.clear();
     media_.proxies().clear();
     if (waveforms_) waveforms_->clear();
@@ -4914,6 +4922,26 @@ bool Engine::restore_camera_track(u64 layerId) noexcept {
     job.state.store(saved->solution.ok ? 2u : 3u); job.progress.store(1.0f);
     job.message = saved->solution.failure;
     return true;
+}
+
+void Engine::forget_camera_track_locked(Layer& layer, u64 layerId) noexcept {
+    layer.cameraTrack.reset();
+    // O trabalho desta camada não pode devolver a análise: restore_camera_track
+    // e "Criar câmera" readotam o resultado do trabalho quando a camada está sem.
+    if (!cameraTrack_ || cameraTrack_->layerId != layerId) return;
+    if (cameraTrack_->finished.load()) {
+        std::lock_guard<std::mutex> g(cameraTrack_->mutex);
+        cameraTrack_->result.reset();
+        cameraTrack_->cached = false;
+        cameraTrack_->selectedTracks.clear();
+        cameraTrack_->appliedPoints.clear();
+        cameraTrack_->message.clear();
+        cameraTrack_->state.store(0);
+        cameraTrack_->progress.store(0.0f);
+    } else {
+        // Em curso: o trabalhador confere `cancel` sob modelMutex_ antes de gravar.
+        cancel_camera_track();
+    }
 }
 
 bool Engine::start_camera_track(u64 layerId, u32 mode, u32 motion, f32 knownFov, u32 shotType, u32 lens) noexcept {
@@ -11957,6 +11985,60 @@ Result<u64> Engine::import_image(const u8* rgba, u32 width, u32 height, const ch
     drain_commands_locked();
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
+    // 1.1.6: recorte das bordas transparentes (só com o AureaMCP ligando; ver
+    // set_import_trim_transparent). A foto fica com a caixa do que tem alfa.
+    const u32 fullW = width, fullH = height;
+    u32 trimX = 0, trimY = 0, cutW = 0, cutH = 0;
+    std::vector<u8> trimmed;
+    std::string trimmedPath;
+    if (importTrimTransparent_.load(std::memory_order_acquire) && (orientation <= 1 || orientation > 8)
+        && static_cast<u64>(width) * height >= 512ull * 512ull && !config_.documentsDirectory.empty()) {
+        u32 x0 = width, y0 = height, x1 = 0, y1 = 0;
+        for (u32 y = 0; y < height; ++y) {
+            const u8* row = rgba + static_cast<usize>(y) * width * 4u;
+            for (u32 x = 0; x < width; ++x) if (row[x * 4u + 3] > 2) {
+                x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+            }
+        }
+        if (x0 <= x1 && y0 <= y1) {
+            constexpr u32 kPad = 2;   // filtro bilinear na borda: sem corte seco
+            x0 = x0 > kPad ? x0 - kPad : 0; y0 = y0 > kPad ? y0 - kPad : 0;
+            x1 = std::min(width - 1, x1 + kPad); y1 = std::min(height - 1, y1 + kPad);
+            const u32 tw = x1 - x0 + 1, th = y1 - y0 + 1;
+            // Só vale quando economiza de verdade (no máximo 60 % da área).
+            if (static_cast<u64>(tw) * th * 10 <= static_cast<u64>(width) * height * 6) {
+                try {
+                    trimmed.resize(static_cast<usize>(tw) * th * 4u);
+                    for (u32 y = 0; y < th; ++y)
+                        std::memcpy(trimmed.data() + static_cast<usize>(y) * tw * 4u,
+                                    rgba + (static_cast<usize>(y0 + y) * width + x0) * 4u, static_cast<usize>(tw) * 4u);
+                    // Reabrir lê o arquivo: o recorte precisa existir em disco.
+                    std::vector<u8> png;
+                    if (encode_png(trimmed.data(), tw, th, true, png).ok()) {
+                        u64 h = 1469598103934665603ull;
+                        for (usize i = 0; i < png.size(); i += 97) { h ^= png[i]; h *= 1099511628211ull; }
+                        h ^= png.size(); h *= 1099511628211ull;
+                        const std::filesystem::path dir = std::filesystem::u8path(config_.documentsDirectory + "/Media/trimmed");
+                        std::error_code ec;
+                        std::filesystem::create_directories(dir, ec);
+                        char file[64];
+                        std::snprintf(file, sizeof(file), "%016llx.png", static_cast<unsigned long long>(h));
+                        const auto outU8 = (dir / file).u8string();
+                        const std::string outPath(reinterpret_cast<const char*>(outU8.data()), outU8.size());
+                        if (std::FILE* f = ec ? nullptr : std::fopen(outPath.c_str(), "wb")) {
+                            const bool ok = std::fwrite(png.data(), 1, png.size(), f) == png.size() && std::fflush(f) == 0;
+                            std::fclose(f);
+                            if (ok) {
+                                trimmedPath = outPath;
+                                rgba = trimmed.data(); width = cutW = tw; height = cutH = th; trimX = x0; trimY = y0;
+                            }
+                        }
+                    }
+                } catch (const std::bad_alloc&) { trimmed.clear(); }
+            }
+        }
+    }
+    if (!trimmedPath.empty()) sourcePath = trimmedPath.c_str();
     // Gira pelo EXIF e reduz o que não precisa ficar residente (teto por foto
     // e espaço que sobra). Antes a foto inteira ou nada: a 5ª foto de celular
     // estourava os 256 MB e o import falhava (relato SM-A566B, 2182).
@@ -11998,6 +12080,19 @@ Result<u64> Engine::import_image(const u8* rgba, u32 width, u32 height, const ch
     const f32 fit = std::min(static_cast<f32>(comp->width()) / static_cast<f32>(width),
                              static_cast<f32>(comp->height()) / static_cast<f32>(height));
     l->transform.scale = Vec3{fit, fit, 1.0f};
+    if (!trimmedPath.empty()) {
+        // O recorte aparece onde estava no PNG inteiro, com o mesmo tamanho:
+        // escala = a do PNG inteiro enquadrado (sobre os px residentes, que
+        // podem ter sido reduzidos) e o centro anda o deslocamento do recorte.
+        const f32 fullFit = std::min(static_cast<f32>(comp->width()) / static_cast<f32>(fullW),
+                                     static_cast<f32>(comp->height()) / static_cast<f32>(fullH));
+        const f32 k = static_cast<f32>(width) / static_cast<f32>(std::max<u32>(1, cutW));
+        l->transform.scale = Vec3{fullFit / k, fullFit / k, 1.0f};
+        l->transform.position.x += (static_cast<f32>(trimX) + cutW * 0.5f - fullW * 0.5f) * fullFit;
+        l->transform.position.y += (static_cast<f32>(trimY) + cutH * 0.5f - fullH * 0.5f) * fullFit;
+        importsTrimmed_.fetch_add(1, std::memory_order_acq_rel);
+        AUREA_LOG_INFO("import: PNG recortado %ux%u -> %ux%u em (%u,%u)", fullW, fullH, cutW, cutH, trimX, trimY);
+    }
     project_->mark_dirty();
     request_render();
     return lid.pack();
@@ -18910,6 +19005,9 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
             return Status{plan.code(), "tempo de exportacao fora do limite do scheduler"};
         ctx->audioCache = std::make_unique<audio::AudioBlockCache>(config_.mediaFactory, 16ull << 20, false);
         ctx->audioCache->set_software_decode(settings.softwareDecode);
+        // 1.1.6: áudio ilegível sai mudo (como no preview) e vira aviso
+        // (kExportAudioOmitted), não "a mídia não pôde ser lida" em todo degrau.
+        ctx->audioCache->set_silence_unreadable(true);
         ctx->diagnostic_stage(ExportDiagnostics::Lane::Session, ExportDiagnostics::Stage::AudioSnapshot);
         auto offlineAudio = OfflineAudioSnapshot::create(*comp, *ctx->frozenProject,
             ctx->audioCache.get(), &Engine::audio_path_resolver, this,
@@ -20198,6 +20296,13 @@ struct Engine::ExportContext::AudioPremix {
 };
 
 Status Engine::write_export_audio(ExportContext& ctx, i64 untilSample) noexcept {
+    // 1.1.6: trecho de uma fonte que nenhum decoder leu saiu mudo (como no
+    // preview, AudioBlockCache::set_silence_unreadable): as telas avisam.
+    const auto note_silenced = [&ctx]() noexcept {
+        if (!ctx.audioCache || !ctx.audioCache->silenced_blocks()) return;
+        std::lock_guard<std::mutex> pl(ctx.mutex);
+        ctx.progress.flags |= kExportAudioOmitted;
+    };
     if (ctx.premix) {
         // O som até `untilSample` já vem mixado (os pedaços terminam nos
         // mesmos limites de quadro): só a entrega ao sink fica aqui.
@@ -20213,6 +20318,7 @@ Status Engine::write_export_audio(ExportContext& ctx, i64 untilSample) noexcept 
             if (const Status s = ctx.sink->write_audio(chunk.pcm.data(), chunk.n, ptsUs); !s.ok()) return s;
             ctx.audioWritten += chunk.n;
         }
+        note_silenced();
         return OkStatus;
     }
     OfflineAudioBlockSource blocks(*ctx.audioCache, ctx.cancelRequested, &ctx.encoderBeatNs);
@@ -20241,6 +20347,7 @@ Status Engine::write_export_audio(ExportContext& ctx, i64 untilSample) noexcept 
         if (const Status s = ctx.sink->write_audio(ctx.audioPcm.data(), n, ptsUs); !s.ok()) return s;
         ctx.audioWritten += n;
     }
+    note_silenced();
     return OkStatus;
 }
 
@@ -21840,16 +21947,46 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
             const i64 end = std::clamp<i64>(comp->work_out(), 1, comp->duration().value);
             ctx->preRenderFirst = std::clamp<i64>(comp->work_in(), 0, end - 1);
         }
-        const i64 span = rangeRequest ? rangeSpan : ctx->preRenderMode
+        i64 span = rangeRequest ? rangeSpan : ctx->preRenderMode
             ? (comp->has_work_area()
                 ? std::clamp<i64>(comp->work_out(), 1, comp->duration().value) - ctx->preRenderFirst
                 : std::clamp<i64>(navigation_end_locked(comp), 1, comp->duration().value))
             : comp->export_duration(settings.trimToContent).value;
         if (!ctx->preRenderMode && config_.maxExportSeconds > 0 && static_cast<f64>(span) / comp->fps() > config_.maxExportSeconds + 1e-6)
             return export_too_long_status();
-        const ImageExportPlan plan = plan_image_export(settings, comp->width(), comp->height(), comp->fps(),
-                                                       span, comp->transparent_background());
+        ImageExportPlan plan = plan_image_export(settings, comp->width(), comp->height(), comp->fps(),
+                                                 span, comp->transparent_background());
         if (plan.width == 0 || plan.height == 0 || plan.frames == 0) return Errc::InvalidState;
+        // 1.1.6 ("pre render não finaliza"): o gesto do play pedia o conteúdo
+        // inteiro. Cada quadro 540p fica sem perdas no cache (~2-4 MB): um vídeo
+        // de um minuto passava do teto de disco (4 GB ou metade do livre) perto
+        // do fim e o PreRender inteiro era descartado com "limite de cache em
+        // disco". Agora ele cobre o que cabe (a mesma conta do painel), a partir
+        // do playhead no sentido do gesto, e termina.
+        if (ctx->preRenderMode && !rangeRequest && !preRenderGroupLayer) {
+            const u64 fit = prerender_frames_that_fit(plan.width, plan.height);
+            const i64 second = std::max<i64>(1, static_cast<i64>(std::llround(comp->fps())));
+            // Nem 1 s cabe: recusa já (a UI diz "sem espaço"), em vez de gravar
+            // alguns quadros e falhar segundos depois.
+            if (fit < static_cast<u64>(second) && static_cast<u64>(plan.frames) > fit)
+                return Status{Errc::StorageFull, "espaco livre insuficiente para o PreRender"};
+            if (static_cast<u64>(plan.frames) > fit) {
+                const i64 keep = std::max<i64>(second, static_cast<i64>(
+                    static_cast<f64>(span) * static_cast<f64>(fit) / static_cast<f64>(plan.frames)));
+                const i64 start = ctx->preRenderFirst, end = start + span;
+                const i64 at = std::clamp<i64>(project_->timeline().playhead().value, start, end - 1);
+                const i64 first = ctx->preRenderDirection > 0 ? std::clamp<i64>(at, start, end - keep)
+                                                               : std::clamp<i64>(at - keep + 1, start, end - keep);
+                AUREA_LOG_INFO("prerender: cabem %llu de %llu quadros; trecho [%lld, %lld)",
+                               static_cast<unsigned long long>(fit), static_cast<unsigned long long>(plan.frames),
+                               static_cast<long long>(first), static_cast<long long>(first + keep));
+                ctx->preRenderFirst = first;
+                span = keep;
+                plan = plan_image_export(settings, comp->width(), comp->height(), comp->fps(),
+                                         span, comp->transparent_background());
+                if (plan.width == 0 || plan.height == 0 || plan.frames == 0) return Errc::InvalidState;
+            }
+        }
         ctx->compFps = comp->fps();
         ctx->fps = plan.fps;
         ctx->width = ctx->outputWidth = plan.width;
@@ -22224,13 +22361,17 @@ void Engine::image_export_thread_main() noexcept {
         // dele: o PreRender seguinte não fazia nada e a UI não avisava (25).
         const bool owner = preRenderToken_.load(std::memory_order_acquire) == ctx.preRenderToken;
         if (owner && result.ok()) result = retry_cache_busy([&] { return preRenderCache_->finish(ctx.preRenderToken); });
-        if (owner && !result.ok()) invalidate_prerender(result.raw(), ctx.preRenderToken);
-        if (owner && result.ok()) {
+        if (owner) {
             // 1.0.2: quanto o cache gravou por pixel neste aparelho (o "cabe ~Xs").
+            // 1.1.6: também quando falha (disco cheio): o próximo gesto já
+            // calcula o trecho que cabe com a taxa real deste projeto.
             const auto written = preRenderCache_->stats();
-            if (written.framesWritten && ctx.width && ctx.height)
+            if (written.token == ctx.preRenderToken && written.framesWritten && ctx.width && ctx.height)
                 preRenderMeasuredBpp_.store(static_cast<f64>(written.diskBytes)
                     / (static_cast<f64>(written.framesWritten) * ctx.width * ctx.height), std::memory_order_release);
+        }
+        if (owner && !result.ok()) invalidate_prerender(result.raw(), ctx.preRenderToken);
+        if (owner && result.ok()) {
             std::lock_guard state(preRenderStateMutex_);
             if (preRenderToken_.load(std::memory_order_acquire) == ctx.preRenderToken) {
                 preRenderProgress_.running = false;
@@ -23682,7 +23823,17 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             if (idx == kInvalidIndex) return Errc::NotFound;
             const u32 id = l->effects[idx].id;
             const bool era_remap = is_time_remap_type(l->effects[idx].type);
+            const EffectTypeId removedType = l->effects[idx].type;
             l->effects.erase(l->effects.begin() + idx);
+            // 1.1.6: apagar o Camera Tracker / Motion Tracker leva a análise guardada
+            // na camada (senão reabrir o painel mostrava a análise antiga e o rastreador
+            // "voltava"). O que o rastreio já criou fica: câmera, nulos, sólidos,
+            // textos e o que foi aplicado em alvos são camadas/keyframes próprios.
+            // O desfazer deste comando devolve a linha E a análise (cópia da camada).
+            if (removedType == effect_type_id(tracking::kCameraTrackerEffect))
+                forget_camera_track_locked(*l, cmd.effect_ref.layer.pack());
+            else if (removedType == effect_type_id(tracking::kMotionTrackerEffect))
+                forget_motion_track_locked(*l, cmd.effect_ref.layer.pack());
             // Os keyframes do efeito saem junto: órfãos ficariam no arquivo e
             // voltariam a animar um efeito novo que reusasse o id.
             for (u32 t = 0; t < l->tracks.size(); ++t) {

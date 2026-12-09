@@ -2,4 +2,8 @@
     <string name="trk_motion_title">मोशन ट्रैकर</string>
     <string name="trk_video_required">एक वीडियो लेयर चुनें।</string>
     <string name="trk_back_to_result">नतीजे पर लौटें</string>
+    <string name="trk_remove_tracker">ट्रैकर हटाएँ</string>
+    <string name="trk_remove_camera_msg">इस वीडियो का कैमरा विश्लेषण भी हट जाएगा। कैमरा, नल और पहले से बनी लेयर टाइमलाइन में रहेंगी।</string>
+    <string name="trk_remove_motion_msg">इस वीडियो का मोशन विश्लेषण भी हट जाएगा। जो पहले से लागू है (नल, कीफ़्रेम, Corner Pin, मास्क) वह रहेगा।</string>
+    <string name="trk_tracker_deleted">ट्रैकर हटाया गया। उसने जो बनाया वह टाइमलाइन में रहेगा।</string>
 </resources>

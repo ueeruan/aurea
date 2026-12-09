@@ -98,6 +98,10 @@ object ExitDiagnostics {
     private const val PREFS = "aurea_exit_diagnostics"
     private const val SAFE_VIDEO = "safe_video_planes"          // antigo (permanente): só é apagado
     private const val SAFE_VIDEO_BUILD = "safe_video_planes_build"
+    private const val SAFE_VIDEO_LAUNCHES = "safe_video_planes_launches"
+
+    /** 1.1.6: aberturas no modo seguro antes de reavaliar (o crash não se repetiu). */
+    internal const val SAFE_VIDEO_MAX_LAUNCHES = 3
 
     /** Janela depois de importar em que um crash ainda conta como "do vídeo". */
     internal const val VIDEO_READY_WINDOW_MS = 20_000L
@@ -110,13 +114,27 @@ object ExitDiagnostics {
      * superfície ou do 3D prendia o aparelho nos planos da CPU para sempre, e
      * lá um decoder de hardware que não entrega planos deixava o vídeo preto.
      * Um build novo reavalia do zero.
+     *
+     * 1.1.6 (relato Honor 200, Android 16: prévia preta em todos os projetos,
+     * mesmo fechando e abrindo): o modo durava o build INTEIRO — um crash só
+     * deixava os planos da CPU (que num decoder sem planos dão quadro preto) em toda
+     * abertura até a próxima versão. Agora vale [SAFE_VIDEO_MAX_LAUNCHES]
+     * aberturas; depois reavalia pelo último encerramento (se o crash do
+     * vídeo voltar, o modo volta junto).
      */
     fun safeVideoMode(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < 30) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.contains(SAFE_VIDEO)) prefs.edit().remove(SAFE_VIDEO).apply()
         val build = BuildConfig.VERSION_CODE
-        if (prefs.getInt(SAFE_VIDEO_BUILD, 0) == build) return true
+        if (prefs.getInt(SAFE_VIDEO_BUILD, 0) == build) {
+            val launches = prefs.getInt(SAFE_VIDEO_LAUNCHES, 0) + 1
+            if (launches <= SAFE_VIDEO_MAX_LAUNCHES) {
+                prefs.edit().putInt(SAFE_VIDEO_LAUNCHES, launches).apply()
+                return true
+            }
+            prefs.edit().remove(SAFE_VIDEO_BUILD).remove(SAFE_VIDEO_LAUNCHES).apply()
+        }
         val crashed = runCatching {
             exits(context).firstOrNull()?.let { exit ->
                 val bootWallMs = System.currentTimeMillis() - SystemClock.elapsedRealtime()
@@ -124,7 +142,7 @@ object ExitDiagnostics {
                 crashedDuringVideo(exit.reason, parseSummary(exit.processStateSummary), build, crashElapsedMs)
             } ?: false
         }.getOrDefault(false)
-        if (crashed) prefs.edit().putInt(SAFE_VIDEO_BUILD, build).apply()
+        if (crashed) prefs.edit().putInt(SAFE_VIDEO_BUILD, build).putInt(SAFE_VIDEO_LAUNCHES, 1).apply()
         return crashed
     }
 

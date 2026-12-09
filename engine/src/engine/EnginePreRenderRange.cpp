@@ -193,6 +193,22 @@ PreRenderFitInfo Engine::query_prerender_fit(u32 divisor, u32 mode) noexcept {
     return info;
 }
 
+u64 Engine::prerender_frames_that_fit(u32 width, u32 height) noexcept {
+    if (!width || !height) return 0;
+    const PreRenderCache::Limits defaults;
+    prerender::Budget budget;
+    budget.capBytes = std::min(defaults.diskBytes, PreRenderCache::max_disk_bytes());
+    budget.reserveBytes = std::max(defaults.reserveFreeBytes, PreRenderCache::min_reserve_bytes());
+    budget.reclaimableBytes = preRenderCache_->stats().diskBytes;
+    budget.freeDiskBytes = free_disk(config_.cacheDirectory, budget.freeDiskKnown);
+    const u64 room = prerender::available_bytes(budget);
+    // A taxa medida (quadro escuro comprime mais) varia de quadro a quadro: 80%
+    // do espaço deixa folga para o trecho mais detalhado não estourar no fim.
+    const u64 frameBytes = prerender::cache_frame_bytes(width, height,
+        preRenderMeasuredBpp_.load(std::memory_order_acquire));
+    return frameBytes ? (room / 10 * 8) / frameBytes : 0;
+}
+
 // --- PreRender do trecho -------------------------------------------------------------
 Status Engine::start_prerender_range(u32 divisor) noexcept {
     divisor = prerender::normalize_divisor(divisor);

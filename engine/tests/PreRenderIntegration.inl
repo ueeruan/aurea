@@ -735,4 +735,25 @@ AUREA_TEST(PreRenderIntegration, RangePanelPreRendersTheChosenPartAndEditsOnlySt
                 after.dirtySegments);
 }
 
+// 1.1.6 ("pre render não finaliza"): o gesto pedia o conteúdo inteiro; um vídeo
+// longo passava do teto de disco perto do fim e o PreRender inteiro era jogado
+// fora. Agora ele cobre só o que cabe, a partir do playhead no sentido do gesto.
+AUREA_TEST(PreRenderIntegration, GestureCoversWhatFitsFromThePlayheadInsteadOfFailingAtTheDiskCap116) {
+    using namespace prerender_integration;
+    const i64 total = 30 * 60 * 10;                 // 10 min a 30 qps, 1080p: ~30 GB sem perdas
+    for (const i32 direction : {1, -1}) {
+        Rig rig(true, 1920, 1080, total); rig.shape();
+        rig.engine.project()->timeline().set_playhead(FrameIndex{9000});
+        AUREA_CHECK(rig.start(direction).ok());
+        const auto p = rig.engine.query_prerender_progress();
+        std::printf("    sentido %d: trecho [%lld, %lld) de %lld quadros\n", direction,
+                    static_cast<long long>(p.firstFrame), static_cast<long long>(p.endFrame), static_cast<long long>(total));
+        AUREA_CHECK(p.endFrame - p.firstFrame < total);
+        AUREA_CHECK(p.endFrame - p.firstFrame >= 30);
+        if (direction > 0) AUREA_CHECK_EQ(p.firstFrame, i64{9000});
+        else AUREA_CHECK_EQ(p.endFrame, i64{9001});
+        rig.engine.cancel_prerender();
+    }
+}
+
 #endif

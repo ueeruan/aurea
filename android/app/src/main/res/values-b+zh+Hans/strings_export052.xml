@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="export_note_elements_omitted">无法在这个设备上绘制的元素, 和预览一样, 被留在视频之外。</string>
+    <string name="export_note_audio_omitted">无法读取的媒体的声音, 和预览一样, 在视频中是静音的。</string>
     <string name="eng_media_open_timeout">工程文件打开时间太长(可能仅在云中)。打开设备再试一次</string>
 </resources>

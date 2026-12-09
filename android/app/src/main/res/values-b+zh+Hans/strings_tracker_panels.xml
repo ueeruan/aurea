@@ -3,4 +3,8 @@
     <string name="trk_motion_title">运动跟踪</string>
     <string name="trk_video_required">选择一个视频层。</string>
     <string name="trk_back_to_result">返回结果</string>
+    <string name="trk_remove_tracker">删除跟踪器</string>
+    <string name="trk_remove_camera_msg">此视频的摄像机分析也会删除。已创建的摄像机、空对象和图层仍保留在时间线中。</string>
+    <string name="trk_remove_motion_msg">此视频的运动分析也会删除。已应用的内容（空对象、关键帧、Corner Pin、蒙版）会保留。</string>
+    <string name="trk_tracker_deleted">已删除跟踪器。它创建的内容仍保留在时间线中。</string>
 </resources>

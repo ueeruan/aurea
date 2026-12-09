@@ -244,6 +244,9 @@ struct ContentSectionTrailing: View {
                 }
                 Color.clear.frame(width: 4, height: 1)
             }
+        } else if panel == .cameraTracking || panel == .tracking {
+            // 1.1.6: apagar o rastreador (a ficha dele é o painel; par do TrackingPanel.kt).
+            TrackerRemoveButton(camera: panel == .cameraTracking)
         }
     }
 }

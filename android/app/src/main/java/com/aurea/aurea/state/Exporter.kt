@@ -1306,6 +1306,7 @@ class Exporter internal constructor(
         if (flags and ExportProgress.FLAG_ENVIRONMENT_FALLBACK != 0) add(text(R.string.export_note_environment_fallback))
         if (flags and ExportProgress.FLAG_MODEL_FALLBACK != 0) add(text(R.string.export_note_model_fallback))
         if (flags and ExportProgress.FLAG_ELEMENTS_OMITTED != 0) add(text(R.string.export_note_elements_omitted))
+        if (flags and ExportProgress.FLAG_AUDIO_OMITTED != 0) add(text(R.string.export_note_audio_omitted))
     }
 
     private fun noticeFor(p: ExportProgress, options: ExportOptions): String {

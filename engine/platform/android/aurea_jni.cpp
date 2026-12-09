@@ -6753,6 +6753,16 @@ AUREA_JNI jlong AUREA_FN(nativeImportImage)(JNIEnv* env, jclass, jlong handle, j
     return static_cast<jlong>(*r);
 }
 
+// 1.1.6: o AureaMCP liga o recorte das bordas transparentes do PNG em volta do import.
+AUREA_JNI void AUREA_FN(nativeSetImportTrimTransparent)(JNIEnv*, jclass, jlong handle, jboolean on) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.set_import_trim_transparent(on == JNI_TRUE);
+}
+
+AUREA_JNI jint AUREA_FN(nativeImportsTrimmed)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.imports_trimmed()) : 0;
+}
+
 // =============================================================================
 // Modelo 3D (glTF/GLB). Chamado numa thread de fundo; progresso e cancelamento
 // pelas duas funções abaixo, de qualquer thread.

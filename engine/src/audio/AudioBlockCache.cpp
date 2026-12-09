@@ -58,6 +58,29 @@ struct AudioBlockCache::Reader {
             if (seekUs >= static_cast<f64>(std::numeric_limits<i64>::max())) { broken = true; return; }
             const i64 us = static_cast<i64>(seekUs);
             if (!dec->seek(us).ok()) {
+                // 1.1.6: no Android, AMediaExtractor_seekTo devolve erro quando
+                // a trilha não tem amostra no ponto pedido NEM depois dele
+                // (NuMediaExtractor::seekTo → ERROR_END_OF_STREAM): o pedido
+                // passou do fim real do áudio. Acontece quando a duração que a
+                // sondagem leu (KEY_DURATION da trilha, ou a do vídeo quando o
+                // arquivo não a tem) é maior que o áudio gravado — gravação
+                // interrompida, áudio que termina antes do vídeo. O preview
+                // tocava silêncio ali; o export parava com "a mídia não pôde
+                // ser lida" em TODA tentativa (o software decode usa o mesmo
+                // extrator). Um decoder que ainda volta ao início está são:
+                // o trecho pedido é o "depois do fim" do contrato acima.
+                if (us > 0 && dec->seek(0).ok()) {
+                    AUREA_LOG_WARN("audio: %lld us depois do fim da trilha; trecho mudo",
+                                   static_cast<long long>(us));
+                    buf.clear();
+                    bufValid = false;
+                    eos = true;
+                    chunkPending = false;
+                    lastPtsUs = pendingPtsUs = std::numeric_limits<i64>::min();
+                    sameStampRun = 0;
+                    ++seeks;
+                    return;
+                }
                 AUREA_LOG_WARN("audio: seek falhou (%lld us)", static_cast<long long>(us));
                 broken = true;
                 return;
@@ -291,15 +314,36 @@ std::shared_ptr<const AudioBlock> AudioBlockCache::decode_block(u64 key, i64 blo
     std::lock_guard<std::mutex> rl(readerMutex_);
     auto& slot = readers_[key];
     if (slot && slot->assetRevision != revision) slot.reset();
+    // 1.1.6 (export): fonte que nenhum decoder lê sai MUDA, como no preview
+    // (find_playable), e entra em `silenced_` para as telas avisarem. Antes o
+    // export inteiro parava ("a mídia não pôde ser lida") em todos os degraus.
+    const bool silenceUnreadable = silenceUnreadable_.load(std::memory_order_relaxed);
+    const auto unreadable = [&]() -> std::shared_ptr<const AudioBlock> {
+        if (!silenceUnreadable) return nullptr;
+        auto mute = std::make_shared<AudioBlock>();
+        mute->assetRevision = revision;
+        mute->pcm.assign(static_cast<usize>(kBlockFrames) * kMixChannels, 0.0f);
+        silenced_.fetch_add(1, std::memory_order_relaxed);
+        return mute;
+    };
     // Um decoder que falhou NÃO fica para sempre: antes, o leitor sem decoder
     // devolvia nulo até reiniciar o app (e o mixer do preview esperava esse
     // bloco para sempre, mudo). Agora ele é descartado e reaberto, com espera
     // crescente entre as tentativas.
+    bool givenUp = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         auto f = failed_.find(key);
-        if (f != failed_.end() && f->second.revision == revision && monotonic_ns() < f->second.retryAtNs) return nullptr;
+        if (f != failed_.end() && f->second.revision == revision) {
+            // No export a espera em tempo real não serve (ele anda mais rápido
+            // que o relógio: a espera virava buracos mudos soltos). Tenta de
+            // novo já, até kSilenceAfterFailures falhas seguidas; daí em diante
+            // a fonte fica muda nesta sessão sem outra abertura por bloco.
+            if (silenceUnreadable) givenUp = f->second.streak >= kSilenceAfterFailures;
+            else if (monotonic_ns() < f->second.retryAtNs) return nullptr;
+        }
     }
+    if (givenUp) return unreadable();
     if (slot && !slot->dec) slot.reset();
     const u64 t0 = monotonic_ns();
     // Duas tentativas: um erro no meio da leitura (codec recuperado pelo
@@ -309,16 +353,25 @@ std::shared_ptr<const AudioBlock> AudioBlockCache::decode_block(u64 key, i64 blo
         if (!slot) {
             slot = std::make_unique<Reader>();
             slot->assetRevision = revision;
-            if (factory_) slot->dec = softwareDecode_.load(std::memory_order_relaxed)
-                ? factory_->open_audio_software(ref.path.c_str()) : factory_->open_audio(ref.path.c_str());
+            const bool software = softwareDecode_.load(std::memory_order_relaxed);
+            if (factory_) slot->dec = software ? factory_->open_audio_software(ref.path.c_str())
+                                               : factory_->open_audio(ref.path.c_str());
+            // 1.1.6: o degrau compatível pede o decoder de SOFTWARE; se ele não
+            // abre (tipo que o decoder de software do AOSP não tem, ou recusa
+            // no configure), o do aparelho, que o preview já usava, ainda
+            // serve. Antes não havia volta: a fonte ficava "ilegível" só neste
+            // degrau e o export parava nele.
+            if (factory_ && !slot->dec && software) slot->dec = factory_->open_audio(ref.path.c_str());
             if (slot->dec) slot->info = slot->dec->info();
             if (!slot->dec || slot->info.sampleRate == 0 || slot->info.sampleRate > 768000
                 || slot->info.channels == 0 || slot->info.channels > 32) {
                 AUREA_LOG_WARN("audio: trilha ilegivel em '%s'", ref.path.c_str());
                 slot->dec.reset();
-                std::lock_guard<std::mutex> lock(mutex_);
-                note_failure(key, revision);
-                return nullptr;
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    note_failure(key, revision);
+                }
+                return unreadable();
             }
         }
         Reader& r = *slot;
@@ -347,12 +400,12 @@ std::shared_ptr<const AudioBlock> AudioBlockCache::decode_block(u64 key, i64 blo
             AUREA_LOG_WARN("audio: decoder falhou no bloco %lld de '%s'; reabrindo", static_cast<long long>(block),
                            ref.path.c_str());
             slot.reset();
-            std::lock_guard<std::mutex> lock(mutex_);
-            ++stats_.reopened;
-            if (attempt == 1) {
-                note_failure(key, revision);
-                return nullptr;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                ++stats_.reopened;
+                if (attempt == 1) note_failure(key, revision);
             }
+            if (attempt == 1) return unreadable();
             continue;
         }
         return finish_block(r, key, block, revision, t0);

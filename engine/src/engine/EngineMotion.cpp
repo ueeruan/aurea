@@ -103,6 +103,28 @@ void Engine::cancel_motion_track() noexcept {
     motionTrack_->unpaused.notify_all();
     if(motionTrack_->state.load()==1)motionTrack_->state.store(4);
 }
+void Engine::forget_motion_track_locked(Layer& layer, u64 layerId) noexcept {
+    layer.motionTrack.reset();
+    auto job = motionTrack_;
+    if (!job || job->layer != layerId) return;
+    // O trabalho deixa de ser desta camada: motion_track_source dá 0, a UI pede
+    // restore_motion_track (que descarta o trabalho e, sem análise na camada,
+    // volta a "Analisar"; depois de um desfazer, readota a análise devolvida).
+    // Aplicar também não acha mais a camada de origem.
+    job->layer = 0;
+    if (job->finished.load()) {
+        std::lock_guard<std::mutex> g(job->mutex);
+        job->result.reset();
+        job->repairBase.reset();
+        job->summary = {};
+        job->message.clear();
+        job->state.store(0);
+        job->progress.store(0);
+    } else {
+        // Em curso: o trabalhador confere `cancel` sob modelMutex_ antes de gravar.
+        cancel_motion_track();
+    }
+}
 bool Engine::pause_motion_track(bool paused) noexcept {
     auto job = motionTrack_;
     if (!job || job->state.load() != 1 || job->cancel.load()) return false;
@@ -388,6 +410,9 @@ bool Engine::start_motion_track(u64 id,u32 tool,u32 model,bool backward,const f3
             auto* comp=project_&&projectSession_==j->session?project_->timeline().composition(j->composition):nullptr;
             auto* layer=comp?comp->layer(LayerId::unpack(j->layer)):nullptr;
             if(!layer||layer->source!=j->source||data->sourceSignature!=source_signature(project_->asset(layer->source))||!timing_matches(*layer,*data,comp->fps()))return fail("Source or timing changed: analyse again");
+            // 1.1.6: o rastreador foi apagado (EffectRemove cancela sob modelMutex_)
+            // entre a última conferência e aqui: a camada fica sem a análise.
+            if(j->cancel.load())return fail("Cancelled");
             layer->motionTrack=data;project_->mark_dirty();
         }
         std::lock_guard<std::mutex>guard(j->mutex);j->set_result(data);j->progress.store(1);j->state.store(2);

@@ -244,3 +244,61 @@ AUREA_TEST(PhotoImport, TwoPhotosImportDrawThumbAndReopenWithoutCrashing) {
     }
     std::error_code error; std::filesystem::remove(file, error);
 }
+
+// 1.1.6 (relato do AureaMCP no iOS): peças de rig PNG do tamanho da tela inteira
+// (quase tudo transparente) paravam na 34ª. Com o recorte que o MCP liga, 80
+// peças entram, cada uma no MESMO lugar e tamanho em que o PNG inteiro ficaria.
+AUREA_TEST(PhotoImport, McpTrimsTransparentRigPartsAndKeepsPlacement116) {
+    Engine e; auto cfg = headless_config(); cfg.memoryBudgetBytes = 768ull << 20;
+    const auto docs = std::filesystem::temp_directory_path() / "aurea-trim-116";
+    std::error_code ec; std::filesystem::remove_all(docs, ec); std::filesystem::create_directories(docs, ec);
+    const auto utf8 = [](const std::filesystem::path& p) { const auto s = p.u8string(); return std::string(reinterpret_cast<const char*>(s.data()), s.size()); };
+    cfg.documentsDirectory = utf8(docs);
+    const std::string partPath = utf8(docs / "p.png");
+    AUREA_CHECK(e.initialize(cfg).ok());
+    AUREA_CHECK(e.new_project(1080, 1920, 30., "rig").ok());
+    const u32 w = 2480, h = 3508;          // A4 a 300 dpi: o canvas das peças
+    std::vector<u8> part(static_cast<usize>(w) * h * 4, 0);
+    const u32 px0 = 1500, py0 = 700, pw = 300, ph = 200;   // a peça desenhada
+    for (u32 y = py0; y < py0 + ph; ++y)
+        for (u32 x = px0; x < px0 + pw; ++x) { u8* p = part.data() + (static_cast<usize>(y) * w + x) * 4; p[0] = 200; p[3] = 255; }
+    // Sem o recorte (import normal), o PNG entra inteiro (âncoras em px do PNG valem).
+    const auto plain = e.import_image(part.data(), w, h, "inteira", partPath.c_str());
+    AUREA_CHECK(plain.ok());
+    const LayerId plainId = plain.ok() ? LayerId::unpack(*plain) : LayerId{};
+    const auto plainLayer = [&]() -> const Layer* {
+        return plain.ok() ? e.project()->timeline().composition(e.project()->timeline().current())->layer(plainId) : nullptr;
+    };
+    AUREA_CHECK(plainLayer() && e.project()->asset(plainLayer()->source)->video.height > 1000);
+    e.set_import_trim_transparent(true);
+    u32 entered = 0;
+    for (u32 i = 0; i < 80; ++i) entered += e.import_image(part.data(), w, h, "peca", partPath.c_str()).ok();
+    e.set_import_trim_transparent(false);
+    AUREA_CHECK(entered == 80);
+    AUREA_CHECK(e.imports_trimmed() == 80);
+    // A última peça: recortada e no mesmo lugar em que a inteira mostraria o desenho.
+    // As 80 importações realocam as camadas: os ponteiros são lidos agora.
+    const Layer* lp = plainLayer();
+    const Composition* comp = e.project()->timeline().composition(e.project()->timeline().current());
+    const Layer* lt = nullptr;
+    comp->layers().for_each([&](LayerId, const Layer& l) { if (l.name.rfind("peca", 0) == 0) lt = &l; });
+    AUREA_CHECK(lt != nullptr);
+    if (!lt || !lp) return;
+    const Asset* a = e.project()->asset(lt->source);
+    AUREA_CHECK(a && a->video.width == pw + 4 && a->video.height == ph + 4);
+    AUREA_CHECK(a && a->sourcePath.find("trimmed") != std::string::npos && std::filesystem::exists(std::filesystem::u8path(a->sourcePath)));
+    // Centro do desenho na composição: pela camada inteira (px residentes, que
+    // o teto por foto reduziu) e pela recortada (px do recorte).
+    const Asset* full = e.project()->asset(lp->source);
+    const f32 r = static_cast<f32>(full->video.width) / static_cast<f32>(w);
+    const f32 k = static_cast<f32>(a->video.width) / static_cast<f32>(pw + 4);
+    const f32 cx = px0 + pw * 0.5f, cy = py0 + ph * 0.5f;
+    const f32 fullX = lp->transform.position.x + (cx * r - lp->transform.anchor.x) * lp->transform.scale.x;
+    const f32 fullY = lp->transform.position.y + (cy * r - lp->transform.anchor.y) * lp->transform.scale.y;
+    const f32 cutX = lt->transform.position.x + ((cx - (px0 - 2)) * k - lt->transform.anchor.x) * lt->transform.scale.x;
+    const f32 cutY = lt->transform.position.y + ((cy - (py0 - 2)) * k - lt->transform.anchor.y) * lt->transform.scale.y;
+    AUREA_CHECK(std::fabs(fullX - cutX) < 1.0f && std::fabs(fullY - cutY) < 1.0f);
+    // Mesmo tamanho na tela: um px do PNG original vira a mesma medida.
+    AUREA_CHECK(std::fabs(lp->transform.scale.x * r - lt->transform.scale.x * k) < 1e-3f);
+    std::filesystem::remove_all(docs, ec);
+}

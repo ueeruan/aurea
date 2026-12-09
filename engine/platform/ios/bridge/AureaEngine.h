@@ -242,6 +242,9 @@ typedef NS_OPTIONS(uint32_t, AureaExportFlag) {
     /// 0.5.2 (Engine::kExportElementsOmitted): algum quadro saiu sem um
     /// elemento que não pôde ser desenhado (como a prévia mostra).
     AureaExportFlagElementsOmitted = 1u << 19,
+    /// 1.1.6 (Engine::kExportAudioOmitted): o áudio de uma mídia que não pôde
+    /// ser lido saiu mudo (como a prévia toca).
+    AureaExportFlagAudioOmitted    = 1u << 21,
 };
 
 /// Códigos de codec de saída (ExportCodec).
@@ -903,6 +906,9 @@ NS_SWIFT_NAME(AureaEngine)
 /// RGBA8 sRGB de alfa reto, já decodificado pelo Swift (ImageIO num helper não
 /// é necessário: use `-importImageFile:` para o caminho sem cópia de ida).
 - (long long)importImageFile:(NSString*)path name:(NSString*)name;
+/// 1.1.6 (AureaMCP): PNG com muita borda transparente entra recortado, no mesmo lugar da tela.
+- (void)setImportTrimTransparent:(BOOL)on;
+- (int)importsTrimmed;
 - (long long)importModel:(NSString*)path name:(NSString*)name;
 /// "Otimizar modelo": `quality` = 0 Original, 1 Equilibrado, 2 Leve (scene3d::ModelQuality).
 /// A memória do aparelho (physicalMemory, os_proc_available_memory) é medida

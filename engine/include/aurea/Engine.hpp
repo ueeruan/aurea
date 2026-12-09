@@ -3056,6 +3056,15 @@ public:
     [[nodiscard]] Result<u64> import_image(const u8* rgba, u32 width, u32 height,
                                            const char* name, const char* sourcePath = nullptr,
                                            u8 orientation = 1) noexcept;
+    /// 1.1.6 (AureaMCP): PNG com muita borda transparente entra RECORTADA (a
+    /// parte desenhada + 2 px), gravada em Documentos/Media/trimmed, com a
+    /// camada no mesmo lugar e tamanho na tela. Peças de rig do tamanho da tela
+    /// inteira ocupavam 16 MB cada e a 34ª já não cabia no espaço de imagens.
+    /// Só quem liga (o AureaMCP em volta do import): âncoras em px do PNG
+    /// (rig, AE, pin-down) continuam valendo no import normal.
+    void set_import_trim_transparent(bool on) noexcept { importTrimTransparent_.store(on, std::memory_order_release); }
+    /// Quantas imagens entraram recortadas desde o início do motor (o MCP conta a diferença).
+    [[nodiscard]] u32 imports_trimmed() const noexcept { return importsTrimmed_.load(std::memory_order_acquire); }
     /// Importa um modelo 3D e cria a layer no topo, enquadrada. O parse roda
     /// na thread de quem chama (a plataforma chama fora da UI); o modelo só
     /// trava no fim, para criar asset e layer. Falha = erro específico
@@ -3696,6 +3705,10 @@ public:
         /// nunca chegou), como a prévia mostra; antes o export parava nele.
         kExportElementsOmitted = 1u << 19,
         kExportWaitingForDecode = 1u << 20,
+        /// 1.1.6: o áudio de uma fonte que nenhum decoder leu saiu mudo, como a
+        /// prévia toca (AudioBlockCache::set_silence_unreadable); antes o
+        /// export parava com "a mídia não pôde ser lida" em todos os degraus.
+        kExportAudioOmitted    = 1u << 21,
         // Bits 16..17: o próximo modo de segurança sugerido quando o export
         // falhou pelo encoder (kExportRetryShift, export/ExportWatchdog.hpp).
     };
@@ -4068,6 +4081,12 @@ private:
     struct MotionTrackJob;
     std::shared_ptr<MotionTrackJob> motionTrack_;
     void join_motion_track() noexcept;
+    /// 1.1.6: tirar a linha do Camera Tracker / do Motion Tracker (EffectRemove)
+    /// leva junto a análise guardada na camada e o trabalho dela (cancela o em
+    /// curso; esquece o pronto). Com modelMutex_ travado; o passo de desfazer é o
+    /// do comando (a camada copiada guarda a análise).
+    void forget_camera_track_locked(Layer& layer, u64 layerId) noexcept;
+    void forget_motion_track_locked(Layer& layer, u64 layerId) noexcept;
     // 0.3.6 AutoRig 3D (EngineAutoRig.cpp): um trabalho por vez, thread própria.
     struct AutoRigJob;
     std::shared_ptr<AutoRigJob> autoRig_;
@@ -4127,6 +4146,8 @@ private:
     /// projeto na largada do export estourava o orçamento ("erro 9") em
     /// projetos com muitas imagens.
     std::unordered_map<u64, std::shared_ptr<const ImagePixels>> images_;
+    std::atomic<bool> importTrimTransparent_{false};
+    std::atomic<u32> importsTrimmed_{0};
     /// Modelos 3D carregados, por AssetId. Um por asset, qualquer número de
     /// layers (ModelInstance) apontando para ele.
     std::unordered_map<u64, std::shared_ptr<const scene3d::SceneAsset>> models_;
@@ -4462,6 +4483,9 @@ private:
     [[nodiscard]] bool prerender_frame_clean_locked(i64 frame) const noexcept;
     /// O trecho efetivo da composição atual (modelMutex_).
     [[nodiscard]] prerender::RangeChoice prerender_range_locked(const Composition& comp) noexcept;
+    /// 1.1.6: bytes que o cache do PreRender pode usar agora (o mesmo teto do
+    /// painel e do PreRenderCache::begin) e os quadros de w×h que cabem neles.
+    [[nodiscard]] u64 prerender_frames_that_fit(u32 width, u32 height) noexcept;
     /// Trecho escolhido da sessão (modelMutex_); vale para a sessão/composição gravadas.
     i64 preRangeIn_ = -1, preRangeOut_ = -1;
     bool preRangeLoop_ = false;

@@ -2,4 +2,8 @@
     <string name="trk_motion_title">Rastreador de movimento</string>
     <string name="trk_video_required">Selecione uma camada de vídeo.</string>
     <string name="trk_back_to_result">Voltar ao resultado</string>
+    <string name="trk_remove_tracker">Apagar rastreador</string>
+    <string name="trk_remove_camera_msg">A análise de câmera deste vídeo sai junto. A câmera, os nulos e as camadas já criadas continuam na timeline.</string>
+    <string name="trk_remove_motion_msg">A análise de movimento deste vídeo sai junto. O que já foi aplicado (nulos, keyframes, Corner Pin, máscaras) continua.</string>
+    <string name="trk_tracker_deleted">Rastreador apagado. O que ele criou continua na timeline.</string>
 </resources>

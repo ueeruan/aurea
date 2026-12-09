@@ -2196,6 +2196,10 @@ class AureaEngine private constructor() {
     fun importImage(rgba: ByteBuffer, width: Int, height: Int, name: String, source: String, orientation: Int = 1): Long =
         nativeWork.run(-5L) { nativeImportImage(nativeHandle, rgba, width, height, name, source, orientation) }
 
+    /** 1.1.6 (AureaMCP): PNG com muita borda transparente entra recortado, no mesmo lugar da tela. */
+    fun setImportTrimTransparent(on: Boolean) { if (nativeHandle != 0L) nativeSetImportTrimTransparent(nativeHandle, on) }
+    fun importsTrimmed(): Int = if (nativeHandle != 0L) nativeImportsTrimmed(nativeHandle) else 0
+
     fun newProject(width: Int, height: Int, fps: Float, title: String): Boolean =
         newProject(width, height, fps.toDouble(), title, null)
 
@@ -2988,6 +2992,8 @@ class AureaEngine private constructor() {
     private external fun nativeImportImage(
         handle: Long, rgba: ByteBuffer, width: Int, height: Int, name: String, source: String, orientation: Int,
     ): Long
+    private external fun nativeSetImportTrimTransparent(handle: Long, on: Boolean)
+    private external fun nativeImportsTrimmed(handle: Long): Int
     private external fun nativeNewProject(handle: Long, width: Int, height: Int, fps: Double, title: String, background: FloatArray?): Boolean
     private external fun nativeLoadProject(handle: Long, path: String): Int
     private external fun nativeSaveProject(handle: Long, path: String?): Int

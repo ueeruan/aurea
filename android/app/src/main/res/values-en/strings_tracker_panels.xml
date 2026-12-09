@@ -2,4 +2,8 @@
     <string name="trk_motion_title">Motion Tracker</string>
     <string name="trk_video_required">Select a video layer.</string>
     <string name="trk_back_to_result">Back to result</string>
+    <string name="trk_remove_tracker">Delete tracker</string>
+    <string name="trk_remove_camera_msg">The camera analysis of this video is removed too. The camera, nulls and layers already created stay in the timeline.</string>
+    <string name="trk_remove_motion_msg">The motion analysis of this video is removed too. What was already applied (nulls, keyframes, Corner Pin, masks) stays.</string>
+    <string name="trk_tracker_deleted">Tracker deleted. What it created stays in the timeline.</string>
 </resources>

@@ -183,6 +183,13 @@ public:
     /// Decoders abertos daqui em diante usam o de SOFTWARE da plataforma
     /// (export compatível, VideoSourceFactory::open_audio_software).
     void set_software_decode(bool enabled) noexcept { softwareDecode_.store(enabled, std::memory_order_relaxed); }
+    /// 1.1.6 (export): fonte cujo áudio nenhum decoder lê (não abre, ou quebra
+    /// de novo com um decoder novo) devolve blocos MUDOS em `fetch`, como o
+    /// preview toca (`find_playable`), em vez de nulo — o export termina e
+    /// avisa (`silenced_blocks`) em vez de parar em todos os degraus.
+    void set_silence_unreadable(bool enabled) noexcept { silenceUnreadable_.store(enabled, std::memory_order_relaxed); }
+    /// Blocos entregues mudos por `set_silence_unreadable` (lido de qualquer thread).
+    [[nodiscard]] u64 silenced_blocks() const noexcept { return silenced_.load(std::memory_order_relaxed); }
 
     /// Bloco pronto, ou nulo (nunca bloqueia; o chamador pede com `want`).
     [[nodiscard]] std::shared_ptr<const AudioBlock> find(u64 key, i64 block) const;
@@ -224,6 +231,9 @@ public:
     /// (dobra a cada falha seguida até `kRetryMaxNs`).
     static constexpr u64 kRetryMinNs = 250'000'000ull;
     static constexpr u64 kRetryMaxNs = 4'000'000'000ull;
+    /// Com `set_silence_unreadable`: falhas seguidas de um asset até ele
+    /// ficar mudo na sessão sem tentar abrir de novo a cada bloco.
+    static constexpr u32 kSilenceAfterFailures = 3;
 
 private:
     struct Reader;
@@ -256,6 +266,8 @@ private:
     VideoSourceFactory* factory_;
     u64 budget_;
     std::atomic<bool> softwareDecode_{false};
+    std::atomic<bool> silenceUnreadable_{false};
+    std::atomic<u64> silenced_{0};
     struct Entry {
         std::shared_ptr<const AudioBlock> block;
         mutable u64 lastUse = 0;

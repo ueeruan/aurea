@@ -2,4 +2,8 @@
     <string name="trk_motion_title">Rastreador de movimiento</string>
     <string name="trk_video_required">Selecciona una capa de vídeo.</string>
     <string name="trk_back_to_result">Volver al resultado</string>
+    <string name="trk_remove_tracker">Eliminar rastreador</string>
+    <string name="trk_remove_camera_msg">El análisis de cámara de este vídeo también se elimina. La cámara, los nulos y las capas ya creadas siguen en la línea de tiempo.</string>
+    <string name="trk_remove_motion_msg">El análisis de movimiento de este vídeo también se elimina. Lo que ya se aplicó (nulos, fotogramas clave, Corner Pin, máscaras) se mantiene.</string>
+    <string name="trk_tracker_deleted">Rastreador eliminado. Lo que creó sigue en la línea de tiempo.</string>
 </resources>

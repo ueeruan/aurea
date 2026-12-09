@@ -240,13 +240,25 @@ class McpStoreHost(private val store: EditorStore, private val cacheDir: File) :
         if (main { store.screen } != Screen.Editor) return McpReply.fail("Open or create a project first.")
         return main {
             store.errorMessage = null
-            store.importMediaBatch(uris, asOverlay = overlay, trimUs = trimUs)
-            withTimeoutOrNull(1_000) { snapshotFlow { store.busyMessage }.first { it != null } }
-            val done = withTimeoutOrNull(300_000) { snapshotFlow { store.busyMessage }.first { it == null } }
+            store.lastImportCounts = 0 to 0
+            store.lastImportSpaceFull = false
+            // 1.1.6: peças de rig do tamanho da tela inteira entram só com a parte
+            // desenhada (antes a 34ª já não cabia no espaço de imagens).
+            val trimmedBefore = store.importsTrimmed()
+            store.setImportTrimTransparent(true)
+            val done = try {
+                store.importMediaBatch(uris, asOverlay = overlay, trimUs = trimUs)
+                withTimeoutOrNull(1_000) { snapshotFlow { store.busyMessage }.first { it != null } }
+                withTimeoutOrNull(300_000) { snapshotFlow { store.busyMessage }.first { it == null } }
+            } finally { store.setImportTrimTransparent(false) }
+            val trimmed = store.importsTrimmed() - trimmedBefore
             when {
                 done == null -> McpReply.fail("Import is still running; check with get_project_state later.")
-                store.errorMessage != null -> McpReply.fail(store.errorMessage ?: "Import failed.")
-                else -> McpReply.ok(result())
+                // 1.1.6: diz quantas entraram (antes só a frase do último erro; par do iOS).
+                store.errorMessage != null -> McpReply.fail(store.lastImportCounts.let { (entered, asked) ->
+                    "Imported $entered of $asked; ${asked - entered} failed: " } +
+                    (if (store.lastImportSpaceFull) SPACE_FULL_HINT else store.errorMessage ?: "Import failed."))
+                else -> McpReply.ok(result().apply { if (trimmed > 0) put("pngTrimmed", trimmed).put("note", TRIM_NOTE) })
             }
         }
     }
@@ -306,6 +318,9 @@ class McpStoreHost(private val store: EditorStore, private val cacheDir: File) :
         (if (McpDeviceGallery.source != null) java.util.zip.CRC32().apply { update(uri.toString().toByteArray()) }.value else ContentUris.parseId(uri))
 
     private companion object {
+        /** 1.1.6: espaço de imagens do projeto cheio (motor: BudgetExceeded); mesmo texto do iOS (AureaMcp.swift). */
+        const val SPACE_FULL_HINT = "the project's image memory is full (each picture stays resident up to 4 MP; crop full-canvas PNG parts to their visible pixels and place them with position, or remove unused images)."
+        const val TRIM_NOTE = "Transparent margins of the PNG were trimmed to save memory. The layer shows in the same place and size as the full PNG; its own pixel coordinates (anchor, masks) now start at the trimmed box, so read the layer size with get_layer_details before setting anchors."
         const val NO_GALLERY = "Aurea cannot see the device gallery: ask the person to turn on \"Device gallery\" in Aurea → AureaMCP and allow access."
     }
 }

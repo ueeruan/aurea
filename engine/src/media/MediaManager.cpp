@@ -6,6 +6,7 @@
 #include "aurea/core/Time.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <chrono>
@@ -25,7 +26,37 @@ u64 open_retry_delay_ns(u32 failures) noexcept {
     const u32 step = std::min<u32>(failures ? failures - 1 : 0, 3);
     return std::min<u64>(2'000'000'000ull, 250'000'000ull << step);
 }
+
+/// 1.1.6: fechamento de decoder que passa disto está preso no driver; os opens
+/// novos deixam de esperá-lo (a fila continua fechando atrás dele).
+constexpr u64 kRetireStuckNs = 3'000'000'000ull;
+
+/// 1.1.6: peso de uma fonte no teto de decoders, pela carga de decodificação
+/// (pixels × quadros/s) em unidades de 1080p30: 1080p30 = 1, 1080p60 = 2,
+/// 4K30 = 4, 4K60 = 8 (o máximo). O codec do aparelho tem um orçamento de
+/// macroblocos por segundo (MediaCodecInfo.VideoCapabilities / "performance
+/// points"), não um número fixo de sessões.
+u32 decode_units(const Asset& asset, const PreviewProxy* proxy) noexcept {
+    const f64 w = proxy && proxy->width ? proxy->width : asset.video.width;
+    const f64 h = proxy && proxy->height ? proxy->height : asset.video.height;
+    if (w <= 0.0 || h <= 0.0) return 1;
+    const f64 rate = proxy && proxy->fps > 0.0 ? proxy->fps : asset.video.fps;
+    const f64 fps = rate > 30.0 ? std::min(rate, 240.0) : 30.0;
+    const f64 load = w * h * fps / (1920.0 * 1088.0 * 30.0);
+    return static_cast<u32>(std::clamp(std::ceil(load - 0.05), 1.0, 8.0));
+}
 } // namespace
+
+bool MediaManager::retire_blocks_opens_locked() noexcept {
+    if (!retiring_ && retired_.empty()) return false;
+    if (!retiring_ || monotonic_ns() - retireSinceNs_ < kRetireStuckNs) return true;
+    if (!retireStuckLogged_) {
+        retireStuckLogged_ = true;
+        AUREA_LOG_WARN("fechamento de decoder preso ha mais de %llu ms (%zu na fila): abrindo os novos sem esperar",
+                       static_cast<unsigned long long>(kRetireStuckNs / 1'000'000ull), retired_.size());
+    }
+    return false;
+}
 
 std::string VideoSourceFactory::cache_identity(const char* sourcePath) {
     if (!sourcePath || !*sourcePath) return {};
@@ -74,6 +105,8 @@ void MediaManager::retire_main() {
             closing = std::move(retired_.front());
             retired_.pop_front();
             retiring_ = true;
+            retireSinceNs_ = monotonic_ns();
+            retireStuckLogged_ = false;
         }
         // Joins decode/open and releases platform buffers outside both locks.
         closing = Entry{};
@@ -164,9 +197,11 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
             // Keep room for a newly visible layer when possible. Optional
             // lookahead must never make the visible layers compete for a codec.
             const u32 limit = cap > 2 ? cap - 1 : cap;
-            const auto live = static_cast<usize>(std::count_if(entries_.begin(), entries_.end(),
-                [](const Entry& entry) { return !entry.failed; }));
-            if (live >= limit) return nullptr;
+            // 1.1.6: em unidades de carga (decode_units), não em fontes. A fonte
+            // mais pesada que o limite conta como o limite (sozinha ainda pré-abre).
+            u32 liveUnits = 0;
+            for (const Entry& entry : entries_) if (!entry.failed) liveUnits += entry.units;
+            if (liveUnits + std::min(decode_units(asset, nullptr), limit) > limit) return nullptr;
         }
     }
     // Pausing generation alone is insufficient: request() still returns ready
@@ -211,7 +246,7 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
                     // Mesma regra do open novo (abaixo): nada de codec novo
                     // enquanto outro fecha. A entrada fica — e a contagem com ela.
                     std::lock_guard<std::mutex> closing(retireMutex_);
-                    if (retiring_ || !retired_.empty()) return nullptr;
+                    if (retire_blocks_opens_locked()) return nullptr;
                 }
                 priorFailures = e.failures;
                 if (i + 1 != entries_.size()) entries_[i] = std::move(entries_.back());
@@ -295,20 +330,25 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
     // Ponteiro devolvido neste quadro tem lastUsedFrame == frameNumber: nunca
     // é a vítima. Capturas exatas em curso seguram tudo. 64 bits: sem teto.
     // 0.5.3: o teto de 64 bits (set_source_cap) entra na mesma regra; vale o menor.
+    // 1.1.6: o teto conta UNIDADES de carga (decode_units): o 4K ocioso cede o
+    // lugar antes, e quantas fontes ociosas for preciso para o open novo caber.
+    // Com todas as fontes em uso neste quadro nada sai (como antes).
+    const u32 newUnits = softwareOnly ? 1u : decode_units(asset, proxy.get());
     if (const u32 cap = sourceCap; cap && originalSourceLeases_ == 0 && !softwareOnly && !preroll) {
-        u32 live = 0;
-        usize victim = entries_.size();
-        for (usize i = 0; i < entries_.size(); ++i) {
-            const Entry& c = entries_[i];
-            if (c.failed || is_image_sequence(c.path)) continue;
-            ++live;
-            if (frameNumber <= c.lastUsedFrame) continue;
-            if (!c.cutPreroll && frameNumber - c.lastUsedFrame <= address_space::kSourceEvictIdleFrames) continue;
-            if (victim == entries_.size() || (c.cutPreroll && !entries_[victim].cutPreroll)
-                || (c.cutPreroll == entries_[victim].cutPreroll && c.lastUsedFrame < entries_[victim].lastUsedFrame))
-                victim = i;
-        }
-        if (live >= cap && victim != entries_.size()) {
+        for (;;) {
+            u32 liveUnits = 0;
+            usize victim = entries_.size();
+            for (usize i = 0; i < entries_.size(); ++i) {
+                const Entry& c = entries_[i];
+                if (c.failed || is_image_sequence(c.path)) continue;
+                liveUnits += c.units;
+                if (frameNumber <= c.lastUsedFrame) continue;
+                if (!c.cutPreroll && frameNumber - c.lastUsedFrame <= address_space::kSourceEvictIdleFrames) continue;
+                if (victim == entries_.size() || (c.cutPreroll && !entries_[victim].cutPreroll)
+                    || (c.cutPreroll == entries_[victim].cutPreroll && c.lastUsedFrame < entries_[victim].lastUsedFrame))
+                    victim = i;
+            }
+            if (liveUnits + newUnits <= cap || victim == entries_.size()) break;
             retire_locked(std::move(entries_[victim]));
             if (victim + 1 != entries_.size()) entries_[victim] = std::move(entries_.back());
             entries_.pop_back();
@@ -322,8 +362,9 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
     if (!cpuDecode) {
         std::lock_guard<std::mutex> closing(retireMutex_);
         // Do not accumulate replacement codecs while an old platform session
-        // is stuck closing. Completion wakes the renderer to retry admission.
-        if (retiring_ || !retired_.empty()) return nullptr;
+        // is closing. Completion wakes the renderer to retry admission.
+        // 1.1.6: só por kRetireStuckNs — preso no driver, não segura a prévia.
+        if (retire_blocks_opens_locked()) return nullptr;
     }
 
     Entry e;
@@ -333,6 +374,7 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
     e.path = sourcePath;
     e.lastUsedFrame = frameNumber;
     e.cutPreroll = preroll;
+    e.units = newUnits;
     e.freeGen = capacityGen_.load(std::memory_order_acquire);
     e.opening = std::make_unique<Opening>();
     auto* pending = e.opening.get();
@@ -380,7 +422,7 @@ MediaManager::SourceStartup MediaManager::source_startup(LayerId layer, AssetId 
     // The old codec must retire before the new one can open. This is startup,
     // not a ready decoder failing to deliver its first frame.
     std::lock_guard<std::mutex> closing(retireMutex_);
-    return retiring_ || !retired_.empty() ? SourceStartup::Opening : SourceStartup::Unavailable;
+    return retire_blocks_opens_locked() ? SourceStartup::Opening : SourceStartup::Unavailable;
 }
 
 void MediaManager::set_pointer_bits(u32 bits) noexcept {
@@ -405,6 +447,13 @@ u64 MediaManager::next_retry_ns() const {
     u64 due = 0;
     for (const Entry& e : entries_)
         if (e.failed && e.retryAtNs && (!due || e.retryAtNs < due)) due = e.retryAtNs;
+    // 1.1.6: um fechamento em curso segura os opens só até kRetireStuckNs; a
+    // prévia parada precisa de um quadro nessa hora para abrir as camadas.
+    std::lock_guard<std::mutex> closing(retireMutex_);
+    if (retiring_) {
+        const u64 stuckAt = retireSinceNs_ + kRetireStuckNs;
+        if (monotonic_ns() < stuckAt && (!due || stuckAt < due)) due = stuckAt;
+    }
     return due;
 }
 

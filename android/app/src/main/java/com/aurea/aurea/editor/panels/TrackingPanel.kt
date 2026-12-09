@@ -74,11 +74,16 @@ import com.aurea.aurea.ui.theme.LayerType
 import com.aurea.aurea.ui.theme.tocavel
 import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.CupertinoGlyph
+import com.aurea.aurea.editor.SectionBarButton
+import com.aurea.aurea.effects.EffectTool
+import com.aurea.aurea.ui.ds.AureaActionSheet
+import com.aurea.aurea.ui.ds.SheetAction
 
 @Composable
 internal fun MotionTrackerPanel(env: PanelEnv) {
     val store = env.store
     DisposableEffect(store) { onDispose { if (store.pointPick != null) store.cancelMotionPick() } }
+    TrackerRemoveAction(env, EffectTool.Tracking)
     TrackPanelBody("tracker.motion.panel") {
         if (store.editingLayers.any { it.id == store.primary && it.kind == LayerType.Video.kind }) {
             MotionTrackSection(env)
@@ -91,12 +96,49 @@ internal fun MotionTrackerPanel(env: PanelEnv) {
 @Composable
 internal fun CameraTrackerPanel(env: PanelEnv) {
     val store = env.store
+    TrackerRemoveAction(env, EffectTool.CameraTrack)
     TrackPanelBody("tracker.camera.panel") {
         if (store.editingLayers.any { it.id == store.primary && it.kind == LayerType.Video.kind }) {
             CameraTrackSection(env)
         } else {
             Text(stringResource(R.string.trk_video_required), color = AureaColors.Muted)
         }
+    }
+}
+
+/**
+ * 1.1.6: a 🗑 da barra da seção nos painéis dos rastreadores. É o "apagar" que
+ * os outros efeitos têm na ficha (tocar a linha de um rastreador abre este
+ * painel, não a ficha). Pede confirmação dizendo o que sai (a análise do vídeo)
+ * e o que fica (câmera, nulos, o que já foi aplicado); apaga com Desfazer no
+ * aviso e fecha o painel. Ids `tracker.camera.remove` / `tracker.motion.remove`
+ * (iguais no iOS).
+ */
+@Composable
+private fun TrackerRemoveAction(env: PanelEnv, tool: EffectTool) {
+    val store = env.store
+    var ask by remember { mutableStateOf(false) }
+    val camera = tool == EffectTool.CameraTrack
+    val effectId = store.effects.firstOrNull { it.typeId == tool.typeId }?.effectId
+    val locked = store.editingLayers.any { it.id == store.primary && it.locked }
+    val label = stringResource(R.string.trk_remove_tracker)
+    PublishBarActions(null) {
+        SectionBarButton(label, if (camera) "tracker.camera.remove" else "tracker.motion.remove", on = false,
+            enabled = effectId != null && !locked, onClick = { ask = true }) {
+            CupertinoIcon(CupertinoGlyph.Trash, 20.dp, it)
+        }
+    }
+    if (ask && effectId != null) {
+        AureaActionSheet(
+            title = stringResource(if (camera) R.string.cam_tracker_title else R.string.trk_motion_title),
+            message = stringResource(if (camera) R.string.trk_remove_camera_msg else R.string.trk_remove_motion_msg),
+            actions = listOf(SheetAction(label, destructive = true) {
+                ask = false
+                store.removeEffectWithUndo(effectId)
+                env.onClose()
+            }),
+            onDismiss = { ask = false },
+        )
     }
 }
 

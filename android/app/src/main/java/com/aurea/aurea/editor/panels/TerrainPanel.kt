@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -65,6 +66,10 @@ internal val TerrainPresetNames = intArrayOf(
     R.string.terrain_preset_mountains, R.string.terrain_preset_hills, R.string.terrain_preset_dunes,
     R.string.terrain_preset_canyon, R.string.terrain_preset_islands, R.string.terrain_preset_plains,
 )
+/** Lado máximo da área de esculpir e a faixa livre de cada lado para rolar (par do iOS). */
+private val SculptPadMaxSide = 220.dp
+private val SculptPadGutter = 48.dp
+
 private val NoiseNames = intArrayOf(R.string.terrain_noise_perlin, R.string.terrain_noise_ridged, R.string.terrain_noise_voronoi)
 private val MaterialNames = intArrayOf(
     R.string.terrain_mat_grass, R.string.terrain_mat_rock, R.string.terrain_mat_snow,
@@ -240,8 +245,14 @@ private fun TerrainSculptPad(env: PanelEnv, f: FloatArray) {
     val description = stringResource(R.string.terrain_sculpt_area)
     fun uv(p: Offset, size: IntSize) = if (size.width > 0 && size.height > 0)
         (p.x / size.width).coerceIn(0f, 1f) to (p.y / size.height).coerceIn(0f, 1f) else 0.5f to 0.5f
+    // 1.1.6: a área de pintar tinha a largura toda do painel (quadrada): no celular ela
+    // enchia o painel e o arrasto de pintar (detectDragGestures) pegava todo toque — não
+    // dava mais para rolar de volta. Agora ela tem no máximo SculptPadMaxSide e sempre
+    // sobram faixas dos dois lados (e acima/abaixo) onde o arrasto ROLA o painel.
+    // Dentro dela, um dedo continua pintando. Par do TerrainSculptPad do iOS.
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = SculptPadGutter), contentAlignment = Alignment.Center) {
     Box(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+        Modifier.widthIn(max = SculptPadMaxSide).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
             .background(AureaColors.SurfaceHigh)
             .testTag("terrain.sculptPad")
             .semantics { contentDescription = description }
@@ -272,6 +283,7 @@ private fun TerrainSculptPad(env: PanelEnv, f: FloatArray) {
             }
             cursor?.let { c -> drawCircle(Color.White, radius = radius * this.size.width, center = c, style = Stroke(1.5.dp.toPx())) }
         }
+    }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (f[TerrainField.HAS_SCULPT] >= 0.5f)

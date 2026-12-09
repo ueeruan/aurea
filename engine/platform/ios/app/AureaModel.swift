@@ -1059,9 +1059,19 @@ final class AureaModel: ObservableObject {
     /// "Desfazer" no aviso — paridade com `EditorStore.removeEffectWithUndo`.
     func removeEffectWithUndo(_ effectId: UInt32) {
         guard let layer = primarySelection, selectedLayer?.locked != true else { return }
+        // 1.1.6: o Camera Tracker / Motion Tracker sai com a análise guardada (regra
+        // do motor no EffectRemove); a câmera, os nulos e o que já foi aplicado ficam.
+        let type = effects.first(where: { $0.effectId == effectId })?.typeId
+        let camera = type == FxEffectTool.cameraTrack.typeId
+        let tracker = camera || type == FxEffectTool.tracking.typeId
         mutate { $0.removeEffect(effectId, fromLayer: layer) }
         refreshSelectedLayer()
-        toast = AureaText.t("fxui_effect_deleted")
+        if tracker {
+            if pointPick != nil { cancelMotionPick() }
+            if camera { cameraFeatures = []; cameraTarget = []; cameraSelectedCount = 0 }
+            refreshMotionStatus()
+        }
+        toast = AureaText.t(tracker ? "trk_tracker_deleted" : "fxui_effect_deleted")
         toastAction = ToastActionItem(label: AureaText.t("common_undo")) { [weak self] in
             guard let self, self.primarySelection == layer else { return }
             self.undo()
@@ -4218,6 +4228,9 @@ final class AureaModel: ObservableObject {
         mediaQueue.async { [weak self] in
             defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
             var imported: [Int64] = [], failures = 0, layeredFailure: (Bool, Int64)?
+            // 1.1.6: espaço de imagens do projeto cheio (motor: BudgetExceeded = 9) não é
+            // "arquivo ilegível" (relato AureaMCP: rig gacha recusado a partir da 34ª PNG).
+            var spaceFull = false
             // Omega bugs-034 mídia: áudio escolhido na seleção de mídia vira camada de áudio
             // (fora da "Camada" da Edição); a falha diz a frase do motor, como o "Música ou som".
             var audioIds: Set<Int64> = [], audioFailure: String?
@@ -4251,6 +4264,7 @@ final class AureaModel: ObservableObject {
                     }
                     else {
                         failures += 1
+                        if !audio && -result == 9 { spaceFull = true }
                         if layered { layeredFailure = (ext == "gif", -result) }
                         else if window == nil { try? FileManager.default.removeItem(at: destination) }
                         if audio {
@@ -4261,8 +4275,11 @@ final class AureaModel: ObservableObject {
                 } catch { failures += 1 }
             }
             let ids = imported, failed = failures, layeredError = layeredFailure, audioOnly = audioIds, audioError = audioFailure
+            let budgetFull = spaceFull
             DispatchQueue.main.async {
                 guard let self else { return }
+                // Antes de `importingMedia` cair: o AureaMCP lê o resultado quando ela cai.
+                self.lastImportResult = (ids.count, failed, budgetFull)
                 self.importingMedia = false
                 if !ids.isEmpty {
                     if asOverlay { self.engine.run { e in ids.forEach { if !audioOnly.contains($0) { _ = e.moveClipToOverlay($0, atFrame: overlayFrame) } } } }
@@ -4275,10 +4292,15 @@ final class AureaModel: ObservableObject {
                 }
                 if let layeredError { self.toast = AureaModel.layeredImportError(gif: layeredError.0, code: layeredError.1) }
                 else if let audioError { self.toast = audioError }
+                else if failed > 0 && budgetFull { self.toast = AureaText.t("msg_import_image_space_full") }
                 else if failed > 0 { self.toast = AureaText.t("msg_nao_consegui_ler_esse_arquivo") }
             }
         }
     }
+
+    /// 1.1.6: o último lote de `importMediaBatch` (entraram, falharam, espaço de imagens
+    /// cheio). O AureaMCP responde com isto em vez de "ok" fixo (par do McpStoreHost).
+    var lastImportResult: (imported: Int, failed: Int, spaceFull: Bool) = (0, 0, false)
 
     // =========================================================================
     // Omega adicionar (área 08): os navegadores em tela cheia, o lote do
@@ -4325,6 +4347,7 @@ final class AureaModel: ObservableObject {
             importer.beginImportBatch()
             var imported: [Int64] = [], failures = 0
             var audioFailure: String?
+            var pickSpaceFull = false
             for pick in picks {
                 do {
                     // 1.0.2: o trecho cortado já está em Media/ (e pode ser de outro projeto também).
@@ -4351,6 +4374,7 @@ final class AureaModel: ObservableObject {
                         imported.append(result)
                     } else {
                         failures += 1
+                        if !audio && -result == 9 { pickSpaceFull = true }   // 1.1.6: espaço de imagens cheio
                         if audio {
                             let raw = importer.lastImportError
                             audioFailure = raw.isEmpty ? AureaText.t("ios_import_failed_code", String(-result))
@@ -4363,7 +4387,7 @@ final class AureaModel: ObservableObject {
             }
             // Fecha o passo de desfazer mesmo se algo falhou no meio.
             _ = importer.endImportBatch(imported.map { NSNumber(value: $0) }, placement: placement)
-            let ids = imported, failed = failures, audioError = audioFailure
+            let ids = imported, failed = failures, audioError = audioFailure, spaceFull = pickSpaceFull
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.importingMedia = false
@@ -4374,6 +4398,7 @@ final class AureaModel: ObservableObject {
                     self.saveImportedMedia()
                 }
                 if let audioError { self.toast = audioError }
+                else if failed > 0 && spaceFull { self.toast = AureaText.t("msg_import_image_space_full") }
                 else if failed > 0 { self.toast = AureaText.t("msg_nao_consegui_ler_esse_arquivo") }
             }
         }
@@ -6992,6 +7017,7 @@ final class AureaModel: ObservableObject {
         if flags & AureaExportFlag.environmentFallback.rawValue != 0 { notes.append(AureaText.t("export_note_environment_fallback")) }
         if flags & AureaExportFlag.modelFallback.rawValue != 0 { notes.append(AureaText.t("export_note_model_fallback")) }
         if flags & AureaExportFlag.elementsOmitted.rawValue != 0 { notes.append(AureaText.t("export_note_elements_omitted")) }
+        if flags & AureaExportFlag.audioOmitted.rawValue != 0 { notes.append(AureaText.t("export_note_audio_omitted")) }
         return notes
     }
 

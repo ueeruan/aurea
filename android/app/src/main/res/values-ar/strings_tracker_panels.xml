@@ -2,4 +2,8 @@
     <string name="trk_motion_title">متتبع الحركة</string>
     <string name="trk_video_required">اختر طبقة فيديو.</string>
     <string name="trk_back_to_result">العودة إلى النتيجة</string>
+    <string name="trk_remove_tracker">حذف المتتبع</string>
+    <string name="trk_remove_camera_msg">سيُحذف تحليل الكاميرا لهذا الفيديو أيضًا. تبقى الكاميرا والكائنات الفارغة والطبقات التي أُنشئت في المخطط الزمني.</string>
+    <string name="trk_remove_motion_msg">سيُحذف تحليل الحركة لهذا الفيديو أيضًا. يبقى ما طُبّق بالفعل (الكائنات الفارغة والإطارات المفتاحية وCorner Pin والأقنعة).</string>
+    <string name="trk_tracker_deleted">حُذف المتتبع. ما أنشأه يبقى في المخطط الزمني.</string>
 </resources>

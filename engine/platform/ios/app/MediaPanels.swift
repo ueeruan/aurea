@@ -360,6 +360,38 @@ struct MotionTrackerPanel: View {
     }
 }
 
+/// 1.1.6: a 🗑 da barra da seção nos painéis dos rastreadores (par do
+/// `TrackerRemoveAction` do TrackingPanel.kt). É o "apagar" que os outros efeitos
+/// têm na ficha: tocar a linha de um rastreador abre o painel, não a ficha. Pede
+/// confirmação dizendo o que sai (a análise do vídeo) e o que fica (câmera, nulos,
+/// o que já foi aplicado); apaga com Desfazer no aviso e fecha o painel.
+/// Ids `tracker.camera.remove` / `tracker.motion.remove` (iguais no Android).
+@MainActor
+struct TrackerRemoveButton: View {
+    @EnvironmentObject private var model: AureaModel
+    let camera: Bool
+
+    var body: some View {
+        let tool: FxEffectTool = camera ? .cameraTrack : .tracking
+        let effectId = model.effects.first(where: { $0.typeId == tool.typeId })?.effectId
+        let locked = model.selectedLayer?.locked == true
+        let label = AureaText.t("trk_remove_tracker")
+        SectionBarButton(label: label, tag: camera ? "tracker.camera.remove" : "tracker.motion.remove", on: false,
+                         enabled: effectId != nil && !locked, action: {
+            guard let effectId else { return }
+            model.actionSheet = ActionSheetRequest(
+                title: AureaText.t(camera ? "cam_tracker_title" : "trk_motion_title"),
+                message: AureaText.t(camera ? "trk_remove_camera_msg" : "trk_remove_motion_msg"),
+                actions: [SheetAction(label, destructive: true) {
+                    model.removeEffectWithUndo(effectId)
+                    model.panel = .none
+                }])
+        }) { tint in
+            CupertinoGlyph.text(CupertinoGlyph.Trash, size: 20, color: tint)
+        }
+    }
+}
+
 @MainActor
 struct TrackerStageProgress: View {
     @EnvironmentObject private var model: AureaModel

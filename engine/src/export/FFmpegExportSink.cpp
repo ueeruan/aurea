@@ -628,7 +628,7 @@ private:
     bool reopening_ = false;          ///< open() chamado pela escada (não refaz a lista)
     bool lastDropped_ = false;        ///< a última falha foi "o encoder descartou quadros"
     bool legacyCbr_ = false;          ///< o degrau FFmpeg/MediaCodec abriu em CBR
-    bool vtNoProfile_ = false;        ///< o VideoToolbox recusou o perfil de qualidade nesta abertura
+    bool vtNoProfile_ = false;        ///< o VideoToolbox (ou o OpenH264, 1.1.6) recusou o perfil de qualidade nesta abertura
     bool hevcSoftwareSkipped_ = false;///< HEVC com hardware: o software HEVC fica fora (vem o H.264 do aparelho)
     bool rungConfirmed_ = false;      ///< o 1o quadro do encoder do aparelho foi conferido
     bool encoderColor_ = false;       ///< o ENCODER converte R'G'B' → Y'CbCr (degraus Surface)
@@ -1021,6 +1021,7 @@ Status FFmpegSink::try_video(const char* name, bool hardware, const char* native
     const bool vtProfile = std::strstr(name, "videotoolbox") && video_.profile != 1 && !vtNoProfile_ &&
         (video_.codec == ExportCodec::H264 || video_.codec == ExportCodec::HEVC);
     if (vtProfile) ctx->profile = video_.codec == ExportCodec::H264 ? AV_PROFILE_H264_HIGH : AV_PROFILE_HEVC_MAIN;
+    const bool openh264High = std::strcmp(name, "libopenh264") == 0 && video_.profile != 1 && !vtNoProfile_;
     if (format_->oformat->flags & AVFMT_GLOBALHEADER) ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     AVDictionary* options = nullptr;
     if (std::strstr(name, "videotoolbox")) {
@@ -1112,6 +1113,16 @@ Status FFmpegSink::try_video(const char* name, bool hardware, const char* native
         const int slices = std::min(sliceThreads, ((ctx->height + 15) / 16) / 4);
         if (slices > 1) ctx->slices = slices;
         if (video_.profile == 1) av_dict_set(&options, "profile", "constrained_baseline", 0);
+        // 1.1.6 (qualidade): sem perfil, o libopenh264enc do FFmpeg cai no
+        // Constrained Baseline com CAVLC (AV_PROFILE_UNKNOWN → baseline,
+        // iEntropyCodingModeFlag = 0). Os diagnósticos mostram muitos exports
+        // de celular neste degrau (iPhone 12, Xiaomi, Vivo, TECNO): o mesmo
+        // bitrate rendia menos. High liga o CABAC (OpenH264 ≥ 1.8; o nosso é o
+        // 2.6.0): 9 a 14% menos bits pela mesma imagem (Marpe et al., IEEE
+        // TCSVT 2003). Quem pede Baseline (degraus de compatibilidade,
+        // profile 1) continua nele; High recusado = a mesma abertura sem
+        // perfil (abaixo, como o VideoToolbox), nunca outro degrau.
+        else if (openh264High) ctx->profile = AV_PROFILE_H264_HIGH;
     } else if (std::strcmp(name, "libsvtav1") == 0) {
         av_dict_set(&options, "preset", "10", 0);
         char svt[64];
@@ -1134,7 +1145,7 @@ Status FFmpegSink::try_video(const char* name, bool hardware, const char* native
             nativeName ? nativeName : name, name, av_get_pix_fmt_name(pixel),
             ctx->width, ctx->height, video_.fps, result, unused ? 1 : 0);
         avcodec_free_context(&videoCodec_);
-        if (vtProfile) {
+        if (vtProfile || openh264High) {
             AUREA_LOG_WARN("export: %s recusou o perfil de qualidade; abre no perfil padrao", name);
             vtNoProfile_ = true;
             const Status again = try_video(name, hardware, nativeName, wanted);

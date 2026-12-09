@@ -342,6 +342,55 @@ AUREA_TEST(TrackingFlow, CameraAndMotionEffectsCanShareTheSameVideoWithoutRender
     }
 }
 
+// 1.1.6: apagar a linha de um rastreador (EffectRemove) tira só ela (o outro
+// fica) e leva a análise guardada; o desfazer devolve as duas coisas.
+AUREA_TEST(TrackingFlow, RemovingTrackerRowDropsItsAnalysisAndUndoBringsBoth) {
+    FlowScene scene;
+    FlowFactory factory(scene);
+    Rig rig(factory, 640, 360, 30);
+    AUREA_CHECK(rig.ok);
+    if (!rig.ok) return;
+    const auto camera = effect_type_id(kCameraTrackerEffect);
+    const auto motion = effect_type_id(kMotionTrackerEffect);
+    Command add;
+    add.type = CommandType::EffectAdd;
+    add.effect_add.layer = LayerId::unpack(rig.video);
+    add.effect_add.index = kInvalidIndex;
+    for (const auto type : {camera, motion}) {
+        add.effect_add.effectType = type;
+        AUREA_CHECK(rig.e.apply_command(add).ok());
+    }
+    // Uma análise de ponto de verdade na camada (o Motion Tracker).
+    rig.seek(12);
+    const f32 seed[2] = {200.0f, 180.0f};
+    AUREA_CHECK(rig.e.start_motion_track(rig.video, 0, 0, false, seed, 1));
+    (void)rig.wait_motion();
+    const Layer* layer = rig.layer(rig.video);
+    AUREA_CHECK(layer && layer->effects.size() == 2);
+    if (!layer || layer->effects.size() != 2) return;
+    const bool analysed = static_cast<bool>(layer->motionTrack);
+    const u32 motionId = layer->effects[1].id;
+    Command remove;
+    remove.type = CommandType::EffectRemove;
+    remove.effect_ref.layer = LayerId::unpack(rig.video);
+    remove.effect_ref.effect = EffectId{motionId, 0};
+    AUREA_CHECK(rig.e.apply_command(remove).ok());
+    layer = rig.layer(rig.video);
+    AUREA_CHECK(layer && layer->effects.size() == 1 && layer->effects[0].type == camera && !layer->motionTrack);
+    AUREA_CHECK_EQ(rig.e.motion_track_source(), u64{0});
+    Command undo;
+    undo.type = CommandType::Undo;
+    AUREA_CHECK(rig.e.apply_command(undo).ok());
+    layer = rig.layer(rig.video);
+    AUREA_CHECK(layer && layer->effects.size() == 2);
+    if (layer) AUREA_CHECK_EQ(static_cast<bool>(layer->motionTrack), analysed);
+    // O Camera Tracker sai sozinho; o Motion Tracker fica.
+    remove.effect_ref.effect = EffectId{layer ? layer->effects[0].id : 0u, 0};
+    AUREA_CHECK(rig.e.apply_command(remove).ok());
+    layer = rig.layer(rig.video);
+    AUREA_CHECK(layer && layer->effects.size() == 1 && layer->effects[0].type == motion && !layer->cameraTrack);
+}
+
 // =============================================================================
 // Ponto: escolhido no cabeçote, seguido até o fim, vira Nulo e alvo
 // =============================================================================

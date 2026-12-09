@@ -1108,3 +1108,71 @@ AUREA_TEST(Audio, TransportRateKeepsAudioAndClockAtRequestedSpeed) {
         engine.shutdown();
     }
 }
+
+// 1.1.6: "a mídia não pôde ser lida" no export de vídeos gravados no Android.
+// O AMediaExtractor_seekTo falha quando não há amostra no ponto pedido nem
+// depois (NuMediaExtractor::seekTo → ERROR_END_OF_STREAM): um bloco depois do
+// fim REAL do áudio (metadado maior que o gravado) é silêncio, não erro. E o
+// export (set_silence_unreadable) toca mudo o áudio que nenhum decoder abre,
+// como o preview, contando os blocos para o aviso.
+AUREA_TEST(Audio, SeekPastTrackEndIsSilenceAndExportSilencesUnreadableAudio) {
+    struct ShortDecoder final : audio::AudioDecoderBackend {
+        audio::AudioStreamInfo stream{};
+        i64 pos = 0;
+        const i64 kTotal = 48000;   // 1 s gravado
+        ShortDecoder() { stream.sampleRate = 48000; stream.channels = 2; stream.durationUs = 2'000'000; }
+        const audio::AudioStreamInfo& info() const noexcept override { return stream; }
+        Status seek(i64 us) noexcept override {
+            const i64 at = std::max<i64>(0, us) * 48 / 1000;
+            if (at >= kTotal) return Status{Errc::DecodeFailed, "sem amostra depois do ponto"};
+            pos = at - at % 1024;
+            return OkStatus;
+        }
+        Status read(std::vector<f32>& out, i64& pts, bool& eos) noexcept override {
+            out.clear();
+            eos = pos >= kTotal;
+            if (eos) return OkStatus;
+            const i64 n = std::min<i64>(1024, kTotal - pos);
+            out.assign(static_cast<usize>(n) * 2, 0.25f);
+            pts = pos * 1'000'000 / 48000;
+            pos += n;
+            eos = pos >= kTotal;
+            return OkStatus;
+        }
+    };
+    struct Factory final : VideoSourceFactory {
+        bool openable = true;
+        bool probe(const char*, MediaProbe&) override { return false; }
+        std::unique_ptr<VideoDecoderBackend> open_video(const Asset&, MediaPriority) override { return {}; }
+        std::unique_ptr<audio::AudioDecoderBackend> open_audio(const char*) override {
+            return openable ? std::make_unique<ShortDecoder>() : nullptr;
+        }
+    };
+    Factory factory;
+    audio::AudioBlockCache cache(&factory, 16ull << 20, false);
+    cache.register_asset(1, {"curto", 2 * 48000});   // a sondagem disse 2 s
+    const auto past = cache.fetch(1, 3);              // 1,5 s: depois do fim real
+    AUREA_CHECK(past != nullptr);
+    if (past) {
+        bool silent = true;
+        for (f32 v : past->pcm) silent = silent && v == 0.0f;
+        AUREA_CHECK(silent);
+    }
+    const auto first = cache.fetch(1, 0);             // o começo continua soando
+    AUREA_CHECK(first != nullptr);
+    if (first) AUREA_CHECK_NEAR(first->pcm[2000], 0.25f, 0.01f);
+    AUREA_CHECK_EQ(cache.stats().failures, 0u);
+
+    Factory unreadable;
+    unreadable.openable = false;
+    audio::AudioBlockCache strict(&unreadable, 16ull << 20, false);
+    strict.register_asset(1, {"ilegivel", 48000});
+    AUREA_CHECK(strict.fetch(1, 0) == nullptr);       // fora do export: nulo, como antes
+    audio::AudioBlockCache exporting(&unreadable, 16ull << 20, false);
+    exporting.set_silence_unreadable(true);
+    exporting.register_asset(1, {"ilegivel", 48000});
+    for (i64 block = 0; block < 6; ++block) AUREA_CHECK(exporting.fetch(1, block) != nullptr);
+    AUREA_CHECK_EQ(exporting.silenced_blocks(), 6u);
+    // Depois de kSilenceAfterFailures falhas, não abre mais a cada bloco.
+    AUREA_CHECK(exporting.stats().failures <= audio::AudioBlockCache::kSilenceAfterFailures);
+}

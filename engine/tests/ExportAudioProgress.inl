@@ -39,7 +39,12 @@ private:
 };
 }
 
-AUREA_TEST(ExportAudioProgress, BrokenAudibleMediaMustAbortInsteadOfFinishingSilentVideo) {
+// 1.1.6 (relato do Discord: "na hora de exportar diz que a mídia não pode ser
+// lida mesmo eu tendo gravado cada parte"; D1: Xiaomi M2101K6G, áudio falhando
+// no quadro 0). Antes o export abortava (DecodeFailed, falha 5) e a pessoa
+// ficava sem vídeo nenhum. Agora a fonte que nenhum decoder lê sai muda, o
+// export termina e a flag kExportAudioOmitted faz Android e iOS avisarem.
+AUREA_TEST(ExportAudioProgress, BrokenAudibleMediaFinishesWithThatAudioOmittedAndFlagged116) {
     SyntheticConfig cfg; cfg.width=64; cfg.height=36; cfg.audioRate=48000; cfg.audioSeconds=1;
     export_audio_progress_test::State state;
     export_audio_progress_test::Factory factory(cfg,state);
@@ -49,10 +54,10 @@ AUREA_TEST(ExportAudioProgress, BrokenAudibleMediaMustAbortInsteadOfFinishingSil
     const auto result=run_export(rig,36,30,false,5);
     AUREA_CHECK(result.finished);
     AUREA_CHECK(state.entered.load());
-    AUREA_CHECK_EQ(result.p.result,Errc::DecodeFailed);
-    AUREA_CHECK_EQ(result.p.failure,5u); // ExportFailure::Media on Android and iOS
-    AUREA_CHECK(rig.cap.aborted && !rig.cap.finished);
-    AUREA_CHECK_EQ(rig.cap.audioFrames,0);
+    AUREA_CHECK_EQ(result.p.result,Errc::Ok);
+    AUREA_CHECK((result.p.flags & Engine::kExportAudioOmitted) != 0u);
+    AUREA_CHECK(rig.cap.finished && !rig.cap.aborted);
+    AUREA_CHECK(rig.cap.audioFrames > 0);           // a trilha existe (muda), com a duração do vídeo
 }
 
 AUREA_TEST(ExportAudioProgress, CancelInterruptsAudioBlockPreparationBetweenNativeReads) {

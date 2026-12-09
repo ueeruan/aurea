@@ -2,4 +2,8 @@
     <string name="trk_motion_title">Трекер движения</string>
     <string name="trk_video_required">Выберите видеослой.</string>
     <string name="trk_back_to_result">К результату</string>
+    <string name="trk_remove_tracker">Удалить трекер</string>
+    <string name="trk_remove_camera_msg">Анализ камеры этого видео тоже удалится. Камера, нули и уже созданные слои останутся на таймлайне.</string>
+    <string name="trk_remove_motion_msg">Анализ движения этого видео тоже удалится. То, что уже применено (нули, ключевые кадры, Corner Pin, маски), останется.</string>
+    <string name="trk_tracker_deleted">Трекер удалён. Созданное им остаётся на таймлайне.</string>
 </resources>

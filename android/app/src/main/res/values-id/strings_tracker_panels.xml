@@ -2,4 +2,8 @@
     <string name="trk_motion_title">Pelacak Gerakan</string>
     <string name="trk_video_required">Pilih lapisan video.</string>
     <string name="trk_back_to_result">Kembali ke hasil</string>
+    <string name="trk_remove_tracker">Hapus pelacak</string>
+    <string name="trk_remove_camera_msg">Analisis kamera video ini ikut terhapus. Kamera, null, dan lapisan yang sudah dibuat tetap ada di timeline.</string>
+    <string name="trk_remove_motion_msg">Analisis gerakan video ini ikut terhapus. Yang sudah diterapkan (null, keyframe, Corner Pin, mask) tetap ada.</string>
+    <string name="trk_tracker_deleted">Pelacak dihapus. Yang dibuatnya tetap ada di timeline.</string>
 </resources>

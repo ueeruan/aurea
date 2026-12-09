@@ -230,6 +230,10 @@ private:
         u32 failures = 0;      ///< tentativas de open que falharam nesta camada
         u64 retryAtNs = 0;     ///< 0.5.4: nova tentativa pelo relógio (set_persistent_retry)
         u64 freeGen = 0;       ///< capacityGen_ quando o open começou: outro decoder fechou desde então?
+        /// 1.1.6: peso da fonte no teto de decoders (1 = 1080p30; 4K30 = 4; até 8).
+        /// O teto contava fontes: um 4K pesava como um 1080p e o aparelho
+        /// estourava o orçamento de macroblocos do codec (Honor: start() preso).
+        u32 units = 1;
         /// 0.3.6: a fonte original acompanha o tempo real? (PreviewProxy.hpp)
         DecodeSpeedMonitor speed;
     };
@@ -260,13 +264,20 @@ private:
     void retire_locked(Entry&& entry);
     void retire_main();
     void drain_retired();
-    std::mutex retireMutex_;
+    mutable std::mutex retireMutex_;   // mutable: next_retry_ns (const) lê o fechamento em curso
     std::condition_variable retireWake_;
     std::deque<Entry> retired_;
     std::thread retireThread_;
     bool retiring_ = false;
     bool retireNotifying_ = false;
     bool retireStop_ = false;
+    /// 1.1.6: quando o fechamento atual começou (retireMutex_). Um fechamento
+    /// preso no driver (ANR do Honor: MediaCodec preso em onResourceError)
+    /// segurava TODO open novo para sempre: prévia preta em todos os projetos.
+    /// Passado kRetireStuckNs, os opens voltam (retire_blocks_opens_locked).
+    u64 retireSinceNs_ = 0;
+    bool retireStuckLogged_ = false;
+    [[nodiscard]] bool retire_blocks_opens_locked() noexcept;
 };
 
 } // namespace aurea

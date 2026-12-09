@@ -219,27 +219,75 @@ struct ShellBarButton: View {
     var action: () -> Void
 
     var body: some View {
-        CupertinoGlyph.text(glyph, size: size, color: enabled ? (tint ?? AureaColors.text) : (disabledTint ?? AureaColors.disabled))
-            .scaleEffect(x: mirror ? -1 : 1, y: 1)
-            // Voltar/chevrons/desfazer espelham em árabe; dentro de `keepLtr()`
-            // (transporte, timeline) o ambiente é LTR e nada vira.
-            .mirrorsInRtl(CupertinoGlyph.mirrorsInRtl(glyph))
-            .frame(width: width, height: height)
-            .contentShape(Rectangle())
-            .gesture(LongPressGesture(minimumDuration: 0.45)
-                .exclusively(before: TapGesture())
-                .onEnded { value in
-                    guard enabled else { return }
-                    switch value {
-                    case .first(let held): if held { onLongPress?() }
-                    case .second: action()
-                    }
-                })
-            .accessibilityLabel(description)
-            .accessibilityAddTraits(.isButton)
-            // Accessibility activation is the primary tap command. Holding
-            // remains a separate physical gesture and cannot replace it.
-            .accessibilityAction(.default) { if enabled { action() } }
+        // 1.1.6 (iPhone XS, iOS 17.3: ‹, ⋮, ⚙, 🗑 da barra do topo "mortos"): o toque é
+        // um `Button` (ChromeTapHold). Antes era `LongPressGesture.exclusively(before:
+        // TapGesture())`, que no motor de gestos do SwiftUI anterior ao iOS 18 terminava
+        // como "segurar" (ramo `.first`) e o toque nunca chegava ao `.second`.
+        ChromeTapHold(enabled: enabled, onLongPress: onLongPress, action: action) {
+            CupertinoGlyph.text(glyph, size: size, color: enabled ? (tint ?? AureaColors.text) : (disabledTint ?? AureaColors.disabled))
+                .scaleEffect(x: mirror ? -1 : 1, y: 1)
+                // Voltar/chevrons/desfazer espelham em árabe; dentro de `keepLtr()`
+                // (transporte, timeline) o ambiente é LTR e nada vira.
+                .mirrorsInRtl(CupertinoGlyph.mirrorsInRtl(glyph))
+                .frame(width: width, height: height)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(description)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Tocar (e, se houver, segurar 0,45 s) nos botões das barras do editor.
+///
+/// É um `Button` de verdade: o toque do `Button` é o mais confiável do SwiftUI em
+/// todas as versões (o mesmo conserto do Bug 6b nos campos do Transformar,
+/// `TransformPillButton`). O segurar é medido pelo `isPressed` do estilo, sem
+/// `LongPressGesture` competindo com o toque: até o iOS 17 a composição
+/// `LongPressGesture.exclusively(before: TapGesture())` engolia o toque curto
+/// (fórum da Apple: thread 783970 e 726352). Segurou → só o `onLongPress`; o
+/// soltar depois não vira toque. Sem `onLongPress`, é um toque simples.
+/// Desligado (`enabled == false`) o botão continua segurando o toque (nada passa
+/// para a barra por baixo) e não faz nada, como antes.
+struct ChromeTapHold<Label: View>: View {
+    static var holdTime: TimeInterval { 0.45 }
+    let enabled: Bool
+    let onLongPress: (() -> Void)?
+    let action: () -> Void
+    let label: Label
+    @State private var holdTask: DispatchWorkItem?
+    @State private var held = false
+
+    init(enabled: Bool = true, onLongPress: (() -> Void)? = nil, action: @escaping () -> Void,
+         @ViewBuilder label: () -> Label) {
+        self.enabled = enabled; self.onLongPress = onLongPress; self.action = action; self.label = label()
+    }
+
+    var body: some View {
+        Button {
+            // O dedo segurou até disparar o "segurar": o soltar não é toque.
+            if held { held = false; return }
+            if enabled { action() }
+        } label: { label }
+        .buttonStyle(ChromeTapHoldStyle { pressed in
+            holdTask?.cancel(); holdTask = nil
+            guard pressed else { return }
+            held = false
+            guard enabled, let onLongPress else { return }
+            let task = DispatchWorkItem {
+                held = true
+                onLongPress()
+            }
+            holdTask = task
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdTime, execute: task)
+        })
+    }
+}
+
+/// Estilo sem enfeite (o ícone fica como era) que só avisa o aperto.
+private struct ChromeTapHoldStyle: ButtonStyle {
+    let onPressed: (Bool) -> Void
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { onPressed($0) }
     }
 }
 

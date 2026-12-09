@@ -552,7 +552,16 @@ struct TerrainShapeView: View {
                onStart: {}, onValue: { radius = $0 / 100 }, onEnd: {}, onCommit: { radius = $0 / 100 })
         T3DRow(label: AureaText.t("terrain_brush_strength"), value: strength * 100, step: 0.5, range: 1...100, unit: "%", reset: 50,
                onStart: {}, onValue: { strength = $0 / 100 }, onEnd: {}, onCommit: { strength = $0 / 100 })
-        TerrainSculptPad(terrain: terrain, brush: brush, radius: radius, strength: strength).padding(.vertical, 6)
+        // 1.1.6: a área de pintar tinha a largura toda do painel (quadrada): num iPhone
+        // ela enchia a tela do painel e o arrasto de pintar (DragGesture mínimo 0) pegava
+        // todo toque — não dava mais para rolar. Agora ela tem no máximo
+        // `TerrainSculptPad.maxSide` e sempre sobram faixas dos dois lados (e acima e
+        // abaixo) onde o arrasto ROLA o painel. Dentro dela, um dedo continua pintando.
+        TerrainSculptPad(terrain: terrain, brush: brush, radius: radius, strength: strength)
+            .frame(maxWidth: TerrainSculptPad.maxSide)
+            .padding(.horizontal, TerrainSculptPad.scrollGutter)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
         HStack(spacing: 12) {
             if terrain.value(TerrainField.hasSculpt) >= 0.5 {
                 TerrainButton(key: "terrain_clear_sculpt", tag: "terrain.clearSculpt") { terrain.reset(0) }
@@ -580,6 +589,10 @@ struct TerrainShapeView: View {
 
 /// Área do pincel: o terreno visto de cima; arrastar esculpe em UV.
 private struct TerrainSculptPad: View {
+    /// Lado máximo da área (pt) e a faixa mínima livre de cada lado para rolar
+    /// (par de `SculptPadMaxSide`/`SculptPadGutter` do TerrainPanel.kt).
+    static let maxSide: CGFloat = 220
+    static let scrollGutter: CGFloat = 48
     @ObservedObject var terrain: TerrainModel
     let brush: Int
     let radius: Float

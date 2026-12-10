@@ -1,638 +1,671 @@
 {
- "device": {
-  "model": "Emulador Aurea_Play_API35 (perfil Pixel 6)",
-  "android": 15,
-  "dpi": 420,
-  "refresh_hz": 60,
-  "screen_px": [
-   1080,
-   2400
-  ],
-  "px_per_dp": 2.625,
-  "network": "desligada",
-  "injection": "console do emulador (EV_ABS multitoque), uiautomator para limites",
-  "recording": "screenrecord 540x1200, pts variáveis (~25-30 qps)",
-  "caveat": "Frame time do emulador não vale como medida de fluidez; latências incluem ~16-40 ms de captura."
- },
- "am": {
-  "package": "com.alightcreative.motion",
-  "version": "5.0.273 (Play)",
-  "project": "P40: 9:16 1080x1920 30 qps, 40 camadas",
-  "notes": [
-   "voltar do sistema na lista de projetos abriu a página do AM na Play Store (oferta do Play Pass recusada)",
-   "na sessão, testes com desfazer podem ter revertido ações anteriores do projeto P40 (projeto de teste)"
-  ],
-  "scenarios": {
-   "T1": {
-    "touch_slop_px": [
-     20,
-     23
+  "device": {
+    "model": "Emulador Aurea_Play_API35 (perfil Pixel 6)",
+    "android": 15,
+    "dpi": 420,
+    "refresh_hz": 60,
+    "screen_px": [
+      1080,
+      2400
     ],
-    "drag_ratio": 0.92,
-    "fling_duration_ms": {
-     "median": 934,
-     "p90": 1057,
-     "n": 5
-    },
-    "fling_distance_px": {
-     "median": 1775,
-     "p90": 2142,
-     "n": 5
-    },
-    "fling_tau_ms": {
-     "median": 156,
-     "p90": 173,
-     "n": 5
-    },
-    "ruler_tracks_together": true,
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; ajuste exponencial do deslocamento"
-   },
-   "T2": {
-    "axis_lock": "direção dominante, limiar ~45°; o outro eixo fica parado",
-    "n": 10,
-    "method": "arrastes em 10 ângulos, posição da régua e da lista"
-   },
-   "T3": {
-    "anchor": "ponto focal dos dedos (1,00 s → 0,96 s sob x=800)",
-    "continuous": true,
-    "min_px_per_s": 1,
-    "max": ">580 px por quadro",
-    "pinch3x_gives": 2.37,
-    "method": "pinça de 2 dedos pelo console; relógio sob x=800 antes/depois"
-   },
-   "T4": {
-    "preview_updates_during_drag": "sim, pula quadros (~25% das mudanças de tempo)",
-    "first_preview_lag_ms": {
-     "median": 57,
-     "min": 18,
-     "max": 124,
-     "n": 5
-    },
-    "settle_after_last_tc_ms": {
-     "median": 304,
-     "min": 156,
-     "max": 414,
-     "n": 5
-    },
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; mudança do preview × mudança do relógio"
-   },
-   "T5": {
-    "tap_to_panel_ms": {
-     "median": 68,
-     "p90": 112,
-     "n": 5,
-     "note": "inclui 60 ms do toque"
-    },
-    "hit_area": "linha inteira de 74 px (28,2 dp) incluindo espaços, ~6 px antes do clipe",
-    "panel": "timeline recolhe para 1 linha; preview não muda de tamanho",
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; ponto de toque → primeiro quadro do painel"
-   },
-   "T6": {
-    "hold_to_drag_ms": [
-     200,
-     225
+    "px_per_dp": 2.625,
+    "network": "desligada",
+    "injection": "console do emulador (EV_ABS multitoque), uiautomator para limites",
+    "recording": "screenrecord 540x1200, pts variáveis (~25-30 qps)",
+    "caveat": "Frame time do emulador não vale como medida de fluidez; latências incluem ~16-40 ms de captura."
+  },
+  "am": {
+    "package": "com.alightcreative.motion",
+    "version": "5.0.273 (Play)",
+    "project": "P40: 9:16 1080x1920 30 qps, 40 camadas",
+    "notes": [
+      "voltar do sistema na lista de projetos abriu a página do AM na Play Store (oferta do Play Pass recusada)",
+      "na sessão, testes com desfazer podem ter revertido ações anteriores do projeto P40 (projeto de teste)"
     ],
-    "plain_drag": "rola a timeline",
-    "follow": "1:1 em passos de quadro inteiro",
-    "snap_playhead": false,
-    "haptic": false,
-    "edge_autoscroll": false,
-    "indicator": "marca verde na régua na borda do clipe",
-    "method": "segurar 0-600 ms e arrastar; dumpsys vibrator_manager"
-   },
-   "T7": {
-    "grip_drawn_dp": [
-     30,
-     23
-    ],
-    "grip_touch": "= largura desenhada (12 px fora já rola)",
-    "hold": "não precisa",
-    "overlay": "Início/Fim/Duração/In/Out/Mudança ao vivo acima da timeline",
-    "method": "uiautomator + arraste na borda"
-   },
-   "T8": {
-    "playhead_longpress_ms": [
-     400,
-     450
-    ],
-    "opens": "popup 'Set thumbnail frame'",
-    "haptic": "LONG_PRESS → HEAVY_CLICK",
-    "clip_longpress": "nada, sem háptico",
-    "method": "toque longo + dumpsys vibrator_manager"
-   },
-   "T9": {
-    "handle": "≡ à direita da linha",
-    "plain_drag": "rola a lista",
-    "hold_needed_ms": [
-     200,
-     400
-    ],
-    "result": "camada desce 2 linhas, demais deslizam",
-    "indicator": "a linha arrastada fica em destaque e flutua; vizinhas abrem espaço",
-    "haptic": false,
-    "method": "arraste pela ≡ com e sem segurar"
-   },
-   "T10": {
-    "keyframes_shown": "da camada (todos os parâmetros) na barra do clipe selecionado",
-    "diamond_drawn_px": [
-     24,
-     36
-    ],
-    "diamond_dp": [
-     9.1,
-     13.7
-    ],
-    "tap_diamond": "não move o playhead nem seleciona; toque na faixa trocou a camada selecionada (n=1)",
-    "method": "imagem + toque no losango"
-   },
-   "T11": {
-    "tc_update_interval_ms": {
-     "median": 69,
-     "p90": 172,
-     "n": 40
-    },
-    "rate_media_per_real_s": 0.891,
-    "timeline_follow": "rolagem contínua (~173 px/s a ~260-281 px/s de zoom; playhead fixo no centro)",
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; intervalo entre mudanças do relógio"
-   },
-   "T12": {
-    "observed": "waveform no áudio, tira de miniaturas no vídeo, miniatura repetida na imagem, texto laranja, formas azul/verde-água, rótulo dentro do clipe (não fixo), camada oculta esmaecida, miniatura no cabeçalho",
-    "method": "inspeção visual de capturas"
-   },
-   "P1": {
-    "taps_to_first_param": 2,
-    "panel_height_px": 525,
-    "panel_pct_screen": 21.9,
-    "covers_timeline": "não: timeline recolhe para a linha da camada",
-    "preview_resizes": false,
-    "method": "uiautomator (limites) + contagem de toques"
-   },
-   "P2": {
-    "switch": "ícones verticais à direita (posição, rotação, escala, inclinação) — 1 toque; categorias em grade de botões no nível acima",
-    "method": "uiautomator"
-   },
-   "P3": {
-    "trackpad": "relativo, ~0,9 unidade por px de dedo (≈2,4/dp), sem aceleração por velocidade",
-    "effect_ruler": "régua de traços relativa e invertida (arrastar à direita diminui), ~0,001/dp, passo 0,005, sem aceleração, trava em 0",
-    "jump_on_tap": false,
-    "method": "série de arrastes no trackpad/régua, leitura do valor"
-   },
-   "P4": {
-    "drag_on_number": "não altera",
-    "tap_on_number": "teclado numérico próprio com X/Y/Z, valor selecionado, ±, ✓",
-    "method": "arraste e toque no número"
-   },
-   "P5": {
-    "keyframe_button": "fixo na coluna esquerda (59,8x50,3 dp); vazio → diamante com + ; no keyframe → diamante cheio; editar fora do keyframe cria keyframe automático quando já existe animação",
-    "prev_next": "não observado no painel",
-    "method": "uiautomator do botão ◆"
-   },
-   "P6": {
-    "opens": "botão de curva na coluna esquerda",
-    "presets": "4 curvas + tipos bezier/bounce(TRY)/steps(TRY)",
-    "handles": "2 alças arrastáveis",
-    "playback_with_editor_open": "toca normalmente; playhead só avança (0 retrocessos em 49 amostras)",
-    "method": "abertura do editor de curva + play com OCR do relógio"
-   },
-   "P7": {
-    "picker": "paleta 14 cores + hex com % ; conta-gotas; mini seletor (quadrado sat/val + matiz + alfa) no painel; seletor completo em tela cheia (roda de matiz, antes/depois, sliders sat/brilho/alfa, ✓) que esconde o preview",
-    "tap_swatch_to_preview_ms": {
-     "median": 79,
-     "p90": 103,
-     "n": 6
-    },
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; toque na cor → mudança do preview"
-   },
-   "P8": {
-    "canvas_drag": "sim, arrastar no preview move o objeto 1:1 (240 px tela → 371,5 unidades = escala do preview)",
-    "snap_center": false,
-    "guides": "não observadas",
-    "handles_hidden_while_dragging": true,
-    "method": "arraste no preview, leitura de X/Y"
-   },
-   "P9": {
-    "close": "seta ← no topo e na coluna; toque no vazio do preview fecha o painel e desseleciona",
-    "modal": "nenhum diálogo modal ao fechar",
-    "method": "toques de fechar"
-   },
-   "P10": {
-    "undo_after_slider": "1 toque desfaz o gesto inteiro (n=4)",
-    "method": "arraste + desfazer"
-   },
-   "E1": {
-    "taps_to_add": "6 pelo catálogo (camada, Effects, Add Effect, categoria, efeito, Standard Settings); 4 pelos recentes",
-    "organization": "tela cheia: 3 destaques com miniatura (mudam com o tipo de camada), recentes, 12 categorias, busca, favoritos, cadeado nos premium",
-    "thumbnails": true,
-    "method": "contagem de toques pelo catálogo"
-   },
-   "E2": {
-    "after_add": "volta ao editor com os parâmetros do efeito abertos",
-    "catalog_tap_to_editor_ms": {
-     "value": 4700,
-     "n": 1,
-     "note": "emulador; inclui fechar a atividade"
-    },
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-   },
-   "E3": {
-    "stack": "lista recolhida; nome, olho (32x37 dp) e alça ≡; expandir um efeito mostra só ele",
-    "reorder": "arrastar pela ≡ sem segurar",
-    "menu": "Detalhes, Restaurar padrão, Duplicar, Copiar efeito; lixeira no cabeçalho",
-    "method": "uiautomator + gestos na pilha"
-   },
-   "E5": {
-    "status": "inconclusivo",
-    "reason": "Gaussian Blur não aparece no preview do AM no emulador (0,5 no vídeo, 1,39 no quad)",
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-   },
-   "E6": {
-    "status": "não feito no emulador",
-    "reason": "efeitos não renderizam no preview do emulador; exige aparelho real",
-    "method": "—"
-   },
-   "G1": {
-    "haptics": [
-     "toque longo no playhead: HEAVY_CLICK",
-     "início de arraste/segurar no trackpad de posição: tick 5 ms amplitude 0,2",
-     "um tick sem causa isolada perto do seletor de cor"
-    ],
-    "none": [
-     "snap",
-     "keyframe criado/removido",
-     "mover clipe",
-     "reordenar",
-     "régua do efeito",
-     "desfazer"
-    ],
-    "method": "dumpsys vibrator_manager após cada ação"
-   },
-   "G2": {
-    "panel_switch_transition_ms": [
-     75,
-     100
-    ],
-    "tap_to_panel_settled_ms": [
-     259,
-     275
-    ],
-    "n": 2,
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; curva de mudança da tela"
-   },
-   "G3": {
-    "actions": "velocidade, aparar à esquerda, dividir, aparar à direita, áudio no topo do painel da camada; copiar/colar na barra de play; excluir no topo",
-    "method": "uiautomator"
-   },
-   "G5": {
-    "first_run": "avaliação de codec, anúncio em tela cheia (online), paywall com X; paywall de novo ao criar projeto e ao reabrir o app",
-    "method": "primeira abertura (online antes de desligar a rede)"
-   }
-  }
- },
- "aurea_v1": {
-  "package": "com.aurea.aurea.debug",
-  "version": "1.1.6 (2242) debug x86_64",
-  "mode": "Composição (padrão do projeto de teste)",
-  "project": "Project 1: 9:16 1080x1920 30 qps, 40 camadas",
-  "scenarios": {
-   "T1": {
-    "fling": "sem inércia horizontal: o conteúdo para quando o dedo sai",
-    "fling_distance_px": {
-     "median": 431,
-     "p90": 441,
-     "n": 3,
-     "unit": "px",
-     "method": "fling de 500 px em 90 ms; deslocamento pela régua (2 das 5 corridas sem ajuste)"
-    },
-    "ruler_gain_px_per_s": 281,
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-   },
-   "T2": {
-    "axis_lock": "existe; limiar entre 45° e 55°",
-    "n": 7,
-    "method": "7 ângulos, n=1 cada"
-   },
-   "T3": {
-    "anchor": "não ancorado: tempo sob x=800 foi de 2,943 s para 2,337 s numa pinça de 3×",
-    "n": 1,
-    "continuous": true,
-    "range_px_per_s": [
-     6.9,
-     3000
-    ],
-    "method": "pinça pelo console; OCR do relógio"
-   },
-   "T4": {
-    "first_preview_lag_ms": {
-     "median": 27.75,
-     "p90": 92,
-     "n": 5,
-     "unit": "ms",
-     "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-    },
-    "sharp_frame_after_release_ms": {
-     "median": 723,
-     "p90": 761,
-     "n": 5,
-     "unit": "ms",
-     "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-    },
-    "preview_follow_pct": 65,
-    "during_drag": "preview em baixa resolução; conteúdo não muda ao assentar",
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-   },
-   "T5": {
-    "tap_to_panel_ms": {
-     "median": 152.6,
-     "p90": 195,
-     "n": 4,
-     "unit": "ms",
-     "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador (inclui 60 ms do toque)"
-    },
-    "row_pitch_dp": 32,
-    "panel": "painel embaixo; timeline mostra ~1,5 linha; preview mantém o tamanho no painel de ferramentas",
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-   },
-   "T6": {
-    "hold_to_drag_ms": [
-     350,
-     400
-    ],
-    "n": 6,
-    "plain_drag": "rola a timeline",
-    "haptic": [
-     "HEAVY_CLICK ao pegar",
-     "TICK a cada encaixe"
-    ],
-    "snap_targets": "keyframes de outras camadas (captura a ~30 px)",
-    "snap_playhead": false,
-    "snap_playhead_n": 7,
-    "edge_autoscroll": {
-     "exists": true,
-     "speed_px_per_s_estimated": 900,
-     "note": "estimado pelo relógio; depois da auto-rolagem o playhead salta para o novo meio"
-    },
-    "indicator": "contorno branco + balão Start/Offset + linha azul de encaixe",
-    "method": "segurar 0-600 ms; dumpsys vibrator_manager"
-   },
-   "T7": {
-    "drag_trim": "não observado: −15 a +11 dp da borda, com e sem painel, todos rolaram",
-    "grip_drawn": false,
-    "hold_drag_on_edge": "move o clipe inteiro",
-    "alternative": "botões \"Trim the start/end at the playhead\" no painel (1 toque)",
-    "method": "arraste em 8 distâncias da borda"
-   },
-   "T8": {
-    "clip_longpress": "pega o clipe (HEAVY_CLICK), nada abre",
-    "ruler_or_timecode_longpress": "nada, sem háptico",
-    "header_longpress": "modo multisseleção com barra azul (agrupar, máscara, excluir, vincular, apagar, mais) + HEAVY_CLICK",
-    "method": "toque longo 800 ms + dumpsys vibrator_manager"
-   },
-   "T9": {
-    "plain_drag": "não reordena",
-    "hold_ms": 450,
-    "result": "camada desce 2 linhas; linha arrastada flutua em destaque e as vizinhas abrem espaço",
-    "haptic": [
-     "HEAVY_CLICK",
-     "TICK",
-     "TICK",
-     "CLICK"
-    ],
-    "n": 2,
-    "method": "arraste pela ≡ com 0 e 450 ms de espera; desfeito depois"
-   },
-   "T10": {
-    "keyframes_shown": "em todas as camadas (não selecionadas apagadas e menores)",
-    "diamond_px": [
-     24,
-     38
-    ],
-    "diamond_dp": [
-     9.1,
-     14.5
-    ],
-    "tap_diamond": "salta o playhead para o keyframe e seleciona",
-    "motion_path": "desenhado no preview",
-    "method": "imagem + toque no losango"
-   },
-   "T11": {
-    "tc_update_interval_ms": {
-     "median": 70.4,
-     "p90": 129,
-     "n": 61,
-     "unit": "ms",
-     "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-    },
-    "rate_media_per_real_s": 0.993,
-    "regressions": 0,
-    "timeline_follow": "contínua",
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-   },
-   "T12": {
-    "observed": "áudio verde-água com onda branca; vídeo com miniaturas + onda; imagem com miniatura repetida; texto ocre com ícone T; formas verdes com ponto; rótulo dentro do clipe, não fixo (some com o começo), corte no meio \"P…n\"; camada oculta com olho riscado, clipe não esmaecido; miniatura no cabeçalho",
-    "vertical_fling": {
-     "motion_after_release_ms": {
-      "median": 846,
-      "p90": 870,
-      "n": 6,
-      "unit": "ms",
-      "method": "flick de 300 px em 90 ms; fim do movimento pela correlação de fase"
-     },
-     "distance": "não confiável: as linhas repetidas confundem a correlação de fase"
-    },
-    "method": "inspeção visual"
-   },
-   "P1": {
-    "taps_to_first_param": 2,
-    "panel_pct_screen": 40.2,
-    "panel_px": [
-     1372,
-     2337
-    ],
-    "preview_resizes": true,
-    "preview_px": [
-     238,
-     1030
-    ],
-    "tools_panel_pct": 21.7,
-    "covers_timeline": "sim: sobra a linha da camada + régua",
-    "method": "uiautomator"
-   },
-   "P2": {
-    "switch": "abas Move/Rotate/Scale/Skew, 1 toque",
-    "method": "uiautomator"
-   },
-   "P3": {
-    "trackpad": "relativo, ~1,14 unidade/px depois de ~19 px de folga, sem aceleração",
-    "trackpad_gain_units_per_px": {
-     "median": 1.14,
-     "p90": 1.16,
-     "n": 3,
-     "unit": "unit/px",
-     "method": "série 50-600 px, n=3 cada"
-    },
-    "fine": 0.26,
-    "jump_on_tap": false,
-    "axis_bleed": false,
-    "effect_ruler": "régua relativa e invertida (à esquerda aumenta), ~0,055-0,065 px de raio por px de dedo, sem salto ao tocar",
-    "method": "série de arrastes; leitura do valor"
-   },
-   "P4": {
-    "drag_on_number": "altera (+211 em 200 px)",
-    "tap_on_number": "teclado calculadora próprio em diálogo (\"Position X\", px, \"Becomes…\", ÷×−+=%±:, Cancel/OK); IME do sistema não abre",
-    "method": "arraste e toque no número"
-   },
-   "P5": {
-    "keyframe_button": "fixo no trilho esquerdo, com estado (\"Mark a keyframe here\"/\"Remove the keyframe from here\"); auto-keyframe depois que a propriedade é animada; toggle \"Auto-Key: On\" no editor de curva",
-    "method": "uiautomator"
-   },
-   "P6": {
-    "opens": "botão de curva no trilho",
-    "panel_pct_screen": 21.7,
-    "preview_back_to_full": true,
-    "presets": "Linear, Ease in, Ease out, Ease in and out + categorias Curves/Bounces and waves/Bounce loops/Steps/Free",
-    "handles": "arrastáveis; segmento anterior/próximo; texto cubic-bezier; inverter",
-    "playback_with_editor_open": "0 retrocessos em 144 amostras",
-    "method": "OCR do relógio durante o play"
-   },
-   "P7": {
-    "picker": "No fill/Color/Gradient; 7 círculos; grade de 14; hex; conta-gotas; Fine picker; More colors",
-    "tap_swatch_to_preview_ms": {
-     "median": 0,
-     "p90": 0,
-     "n": 7,
-     "unit": "ms",
-     "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador (preview muda no mesmo quadro da paleta ou antes; mín −72)"
-    },
-    "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-   },
-   "P8": {
-    "canvas_drag": "move o objeto 1:1; caixa de seleção visível; HUD ao vivo X/Y/Escala/Rotação; preview em baixa resolução durante o arraste",
-    "snap_center": true,
-    "snap_haptic": false,
-    "method": "arraste no preview"
-   },
-   "P9": {
-    "close": "voltar no topo e \"Back to the tools\" no trilho; toque no preview vazio fecha o painel e tira a seleção",
-    "swipe_down": "não fecha",
-    "system_back": "sai do projeto para a lista",
-    "method": "toques e gestos, n=1 cada"
-   },
-   "P10": {
-    "undo_after_slider": "1 desfazer volta o gesto inteiro; refazer funciona",
-    "method": "arraste no trackpad + desfazer"
-   },
-   "E1": {
-    "taps_to_add": "5 até adicionar (camada, Effects, Add effect, categoria, +) e 6 até os parâmetros; pela busca: 5 + digitar",
-    "organization": "tela cheia \"Effect browser\": abas Effects/Plugins, My categories + New category, 13 categorias com contagem, busca, linha por efeito com miniatura renderizada, descrição, + e ⋯; cadeado nos pagos (abre tela de recurso pago com Close)",
-    "note": "a posição das categorias mudou entre duas visitas (o toque na mesma altura abriu outra categoria)",
-    "method": "contagem de toques + uiautomator"
-   },
-   "E2": {
-    "after_add": "volta ao painel de efeitos com o efeito recolhido na pilha; parâmetros não abrem sozinhos",
-    "plus_tap_to_editor_ms": {
-     "value": [
-      180,
-      300
-     ],
-     "n": 1,
-     "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+    "scenarios": {
+      "T1": {
+        "touch_slop_px": [
+          20,
+          23
+        ],
+        "drag_ratio": 0.92,
+        "fling_duration_ms": {
+          "median": 934,
+          "p90": 1057,
+          "n": 5
+        },
+        "fling_distance_px": {
+          "median": 1775,
+          "p90": 2142,
+          "n": 5
+        },
+        "fling_tau_ms": {
+          "median": 156,
+          "p90": 173,
+          "n": 5
+        },
+        "ruler_tracks_together": true,
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; ajuste exponencial do deslocamento"
+      },
+      "T2": {
+        "axis_lock": "direção dominante, limiar ~45°; o outro eixo fica parado",
+        "n": 10,
+        "method": "arrastes em 10 ângulos, posição da régua e da lista"
+      },
+      "T3": {
+        "anchor": "ponto focal dos dedos (1,00 s → 0,96 s sob x=800)",
+        "continuous": true,
+        "min_px_per_s": 1,
+        "max": ">580 px por quadro",
+        "pinch3x_gives": 2.37,
+        "method": "pinça de 2 dedos pelo console; relógio sob x=800 antes/depois"
+      },
+      "T4": {
+        "preview_updates_during_drag": "sim, pula quadros (~25% das mudanças de tempo)",
+        "first_preview_lag_ms": {
+          "median": 57,
+          "min": 18,
+          "max": 124,
+          "n": 5
+        },
+        "settle_after_last_tc_ms": {
+          "median": 304,
+          "min": 156,
+          "max": 414,
+          "n": 5
+        },
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; mudança do preview × mudança do relógio"
+      },
+      "T5": {
+        "tap_to_panel_ms": {
+          "median": 68,
+          "p90": 112,
+          "n": 5,
+          "note": "inclui 60 ms do toque"
+        },
+        "hit_area": "linha inteira de 74 px (28,2 dp) incluindo espaços, ~6 px antes do clipe",
+        "panel": "timeline recolhe para 1 linha; preview não muda de tamanho",
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; ponto de toque → primeiro quadro do painel"
+      },
+      "T6": {
+        "hold_to_drag_ms": [
+          200,
+          225
+        ],
+        "plain_drag": "rola a timeline",
+        "follow": "1:1 em passos de quadro inteiro",
+        "snap_playhead": false,
+        "haptic": false,
+        "edge_autoscroll": false,
+        "indicator": "marca verde na régua na borda do clipe",
+        "method": "segurar 0-600 ms e arrastar; dumpsys vibrator_manager"
+      },
+      "T7": {
+        "grip_drawn_dp": [
+          30,
+          23
+        ],
+        "grip_touch": "= largura desenhada (12 px fora já rola)",
+        "hold": "não precisa",
+        "overlay": "Início/Fim/Duração/In/Out/Mudança ao vivo acima da timeline",
+        "method": "uiautomator + arraste na borda"
+      },
+      "T8": {
+        "playhead_longpress_ms": [
+          400,
+          450
+        ],
+        "opens": "popup 'Set thumbnail frame'",
+        "haptic": "LONG_PRESS → HEAVY_CLICK",
+        "clip_longpress": "nada, sem háptico",
+        "method": "toque longo + dumpsys vibrator_manager"
+      },
+      "T9": {
+        "handle": "≡ à direita da linha",
+        "plain_drag": "rola a lista",
+        "hold_needed_ms": [
+          200,
+          400
+        ],
+        "result": "camada desce 2 linhas, demais deslizam",
+        "indicator": "a linha arrastada fica em destaque e flutua; vizinhas abrem espaço",
+        "haptic": false,
+        "method": "arraste pela ≡ com e sem segurar"
+      },
+      "T10": {
+        "keyframes_shown": "da camada (todos os parâmetros) na barra do clipe selecionado",
+        "diamond_drawn_px": [
+          24,
+          36
+        ],
+        "diamond_dp": [
+          9.1,
+          13.7
+        ],
+        "tap_diamond": "não move o playhead nem seleciona; toque na faixa trocou a camada selecionada (n=1)",
+        "method": "imagem + toque no losango"
+      },
+      "T11": {
+        "tc_update_interval_ms": {
+          "median": 69,
+          "p90": 172,
+          "n": 40
+        },
+        "rate_media_per_real_s": 0.891,
+        "timeline_follow": "rolagem contínua (~173 px/s a ~260-281 px/s de zoom; playhead fixo no centro)",
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; intervalo entre mudanças do relógio"
+      },
+      "T12": {
+        "observed": "waveform no áudio, tira de miniaturas no vídeo, miniatura repetida na imagem, texto laranja, formas azul/verde-água, rótulo dentro do clipe (não fixo), camada oculta esmaecida, miniatura no cabeçalho",
+        "method": "inspeção visual de capturas"
+      },
+      "P1": {
+        "taps_to_first_param": 2,
+        "panel_height_px": 525,
+        "panel_pct_screen": 21.9,
+        "covers_timeline": "não: timeline recolhe para a linha da camada",
+        "preview_resizes": false,
+        "method": "uiautomator (limites) + contagem de toques"
+      },
+      "P2": {
+        "switch": "ícones verticais à direita (posição, rotação, escala, inclinação) — 1 toque; categorias em grade de botões no nível acima",
+        "method": "uiautomator"
+      },
+      "P3": {
+        "trackpad": "relativo, ~0,9 unidade por px de dedo (≈2,4/dp), sem aceleração por velocidade",
+        "effect_ruler": "régua de traços relativa e invertida (arrastar à direita diminui), ~0,001/dp, passo 0,005, sem aceleração, trava em 0",
+        "jump_on_tap": false,
+        "method": "série de arrastes no trackpad/régua, leitura do valor"
+      },
+      "P4": {
+        "drag_on_number": "não altera",
+        "tap_on_number": "teclado numérico próprio com X/Y/Z, valor selecionado, ±, ✓",
+        "method": "arraste e toque no número"
+      },
+      "P5": {
+        "keyframe_button": "fixo na coluna esquerda (59,8x50,3 dp); vazio → diamante com + ; no keyframe → diamante cheio; editar fora do keyframe cria keyframe automático quando já existe animação",
+        "prev_next": "não observado no painel",
+        "method": "uiautomator do botão ◆"
+      },
+      "P6": {
+        "opens": "botão de curva na coluna esquerda",
+        "presets": "4 curvas + tipos bezier/bounce(TRY)/steps(TRY)",
+        "handles": "2 alças arrastáveis",
+        "playback_with_editor_open": "toca normalmente; playhead só avança (0 retrocessos em 49 amostras)",
+        "method": "abertura do editor de curva + play com OCR do relógio"
+      },
+      "P7": {
+        "picker": "paleta 14 cores + hex com % ; conta-gotas; mini seletor (quadrado sat/val + matiz + alfa) no painel; seletor completo em tela cheia (roda de matiz, antes/depois, sliders sat/brilho/alfa, ✓) que esconde o preview",
+        "tap_swatch_to_preview_ms": {
+          "median": 79,
+          "p90": 103,
+          "n": 6
+        },
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; toque na cor → mudança do preview"
+      },
+      "P8": {
+        "canvas_drag": "sim, arrastar no preview move o objeto 1:1 (240 px tela → 371,5 unidades = escala do preview)",
+        "snap_center": false,
+        "guides": "não observadas",
+        "handles_hidden_while_dragging": true,
+        "method": "arraste no preview, leitura de X/Y"
+      },
+      "P9": {
+        "close": "seta ← no topo e na coluna; toque no vazio do preview fecha o painel e desseleciona",
+        "modal": "nenhum diálogo modal ao fechar",
+        "method": "toques de fechar"
+      },
+      "P10": {
+        "undo_after_slider": "1 toque desfaz o gesto inteiro (n=4)",
+        "method": "arraste + desfazer"
+      },
+      "E1": {
+        "taps_to_add": "6 pelo catálogo (camada, Effects, Add Effect, categoria, efeito, Standard Settings); 4 pelos recentes",
+        "organization": "tela cheia: 3 destaques com miniatura (mudam com o tipo de camada), recentes, 12 categorias, busca, favoritos, cadeado nos premium",
+        "thumbnails": true,
+        "method": "contagem de toques pelo catálogo"
+      },
+      "E2": {
+        "after_add": "volta ao editor com os parâmetros do efeito abertos",
+        "catalog_tap_to_editor_ms": {
+          "value": 4700,
+          "n": 1,
+          "note": "emulador; inclui fechar a atividade"
+        },
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+      },
+      "E3": {
+        "stack": "lista recolhida; nome, olho (32x37 dp) e alça ≡; expandir um efeito mostra só ele",
+        "reorder": "arrastar pela ≡ sem segurar",
+        "menu": "Detalhes, Restaurar padrão, Duplicar, Copiar efeito; lixeira no cabeçalho",
+        "method": "uiautomator + gestos na pilha"
+      },
+      "E5": {
+        "status": "inconclusivo",
+        "reason": "Gaussian Blur não aparece no preview do AM no emulador (0,5 no vídeo, 1,39 no quad)",
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+      },
+      "E6": {
+        "status": "não feito no emulador",
+        "reason": "efeitos não renderizam no preview do emulador; exige aparelho real",
+        "method": "—"
+      },
+      "G1": {
+        "haptics": [
+          "toque longo no playhead: HEAVY_CLICK",
+          "início de arraste/segurar no trackpad de posição: tick 5 ms amplitude 0,2",
+          "um tick sem causa isolada perto do seletor de cor"
+        ],
+        "none": [
+          "snap",
+          "keyframe criado/removido",
+          "mover clipe",
+          "reordenar",
+          "régua do efeito",
+          "desfazer"
+        ],
+        "method": "dumpsys vibrator_manager após cada ação"
+      },
+      "G2": {
+        "panel_switch_transition_ms": [
+          75,
+          100
+        ],
+        "tap_to_panel_settled_ms": [
+          259,
+          275
+        ],
+        "n": 2,
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; curva de mudança da tela"
+      },
+      "G3": {
+        "actions": "velocidade, aparar à esquerda, dividir, aparar à direita, áudio no topo do painel da camada; copiar/colar na barra de play; excluir no topo",
+        "method": "uiautomator"
+      },
+      "G5": {
+        "first_run": "avaliação de codec, anúncio em tela cheia (online), paywall com X; paywall de novo ao criar projeto e ao reabrir o app",
+        "method": "primeira abertura (online antes de desligar a rede)"
+      }
     }
-   },
-   "E3": {
-    "stack": "linha com nome, olho \"Turn off\" 44 dp e alça ≡ 32×44 dp; expandir mostra só aquele efeito (cabeçalho com ⌄, ⋮ e lixeira)",
-    "reorder": "não testado",
-    "method": "uiautomator"
-   },
-   "E4": {
-    "controls": "régua por parâmetro com valor e unidade (Radius 8px, Angle 0°) + interruptor (Extend edges)",
-    "method": "uiautomator"
-   },
-   "E5": {
-    "during_drag": "preview em resolução reduzida (bordas serrilhadas)",
-    "full_quality_after_release_ms": {
-     "median": 252,
-     "p90": 935,
-     "n": 5,
-     "unit": "ms",
-     "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; 0 = já estava final ao soltar; o maior valor (1389) foi a primeira corrida"
-    },
-    "effect": "Box Blur, raio 8→64"
-   },
-   "E6": {
-    "status": "não feito: exige comparar com o AM, que não renderiza efeitos no emulador"
-   },
-   "G1": {
-    "haptics": [
-     "HEAVY_CLICK: pegar clipe, toque longo no cabeçalho, pegar camada pela ≡, toque longo no play",
-     "TICK: encaixe de clipe, cada linha cruzada ao reordenar, toque na régua",
-     "CLICK: soltar a camada reordenada"
-    ],
-    "none": [
-     "encaixe ao centro no preview",
-     "régua do efeito",
-     "desfazer",
-     "botão de keyframe"
-    ],
-    "method": "dumpsys vibrator_manager"
-   },
-   "G2": {
-    "panel_open_animation_ms": {
-     "median": 157.8,
-     "p90": 166.1,
-     "n": 4,
-     "unit": "ms",
-     "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
-    },
-    "tap_to_panel_settled_ms": {
-     "median": 317.3,
-     "p90": 351.7,
-     "n": 4,
-     "unit": "ms",
-     "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+  },
+  "aurea_v1": {
+    "package": "com.aurea.aurea.debug",
+    "version": "1.1.6 (2242) debug x86_64",
+    "mode": "Composição (padrão do projeto de teste)",
+    "project": "Project 1: 9:16 1080x1920 30 qps, 40 camadas",
+    "scenarios": {
+      "T1": {
+        "fling": "sem inércia horizontal: o conteúdo para quando o dedo sai",
+        "fling_distance_px": {
+          "median": 431,
+          "p90": 441,
+          "n": 3,
+          "unit": "px",
+          "method": "fling de 500 px em 90 ms; deslocamento pela régua (2 das 5 corridas sem ajuste)"
+        },
+        "ruler_gain_px_per_s": 281,
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+      },
+      "T2": {
+        "axis_lock": "existe; limiar entre 45° e 55°",
+        "n": 7,
+        "method": "7 ângulos, n=1 cada"
+      },
+      "T3": {
+        "anchor": "não ancorado: tempo sob x=800 foi de 2,943 s para 2,337 s numa pinça de 3×",
+        "n": 1,
+        "continuous": true,
+        "range_px_per_s": [
+          6.9,
+          3000
+        ],
+        "method": "pinça pelo console; OCR do relógio"
+      },
+      "T4": {
+        "first_preview_lag_ms": {
+          "median": 27.75,
+          "p90": 92,
+          "n": 5,
+          "unit": "ms",
+          "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+        },
+        "sharp_frame_after_release_ms": {
+          "median": 723,
+          "p90": 761,
+          "n": 5,
+          "unit": "ms",
+          "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+        },
+        "preview_follow_pct": 65,
+        "during_drag": "preview em baixa resolução; conteúdo não muda ao assentar",
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+      },
+      "T5": {
+        "tap_to_panel_ms": {
+          "median": 152.6,
+          "p90": 195,
+          "n": 4,
+          "unit": "ms",
+          "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador (inclui 60 ms do toque)"
+        },
+        "row_pitch_dp": 32,
+        "panel": "painel embaixo; timeline mostra ~1,5 linha; preview mantém o tamanho no painel de ferramentas",
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+      },
+      "T6": {
+        "hold_to_drag_ms": [
+          350,
+          400
+        ],
+        "n": 6,
+        "plain_drag": "rola a timeline",
+        "haptic": [
+          "HEAVY_CLICK ao pegar",
+          "TICK a cada encaixe"
+        ],
+        "snap_targets": "keyframes de outras camadas (captura a ~30 px)",
+        "snap_playhead": false,
+        "snap_playhead_n": 7,
+        "edge_autoscroll": {
+          "exists": true,
+          "speed_px_per_s_estimated": 900,
+          "note": "estimado pelo relógio; depois da auto-rolagem o playhead salta para o novo meio"
+        },
+        "indicator": "contorno branco + balão Start/Offset + linha azul de encaixe",
+        "method": "segurar 0-600 ms; dumpsys vibrator_manager"
+      },
+      "T7": {
+        "drag_trim": "não observado: −15 a +11 dp da borda, com e sem painel, todos rolaram",
+        "grip_drawn": false,
+        "hold_drag_on_edge": "move o clipe inteiro",
+        "alternative": "botões \"Trim the start/end at the playhead\" no painel (1 toque)",
+        "method": "arraste em 8 distâncias da borda"
+      },
+      "T8": {
+        "clip_longpress": "pega o clipe (HEAVY_CLICK), nada abre",
+        "ruler_or_timecode_longpress": "nada, sem háptico",
+        "header_longpress": "modo multisseleção com barra azul (agrupar, máscara, excluir, vincular, apagar, mais) + HEAVY_CLICK",
+        "method": "toque longo 800 ms + dumpsys vibrator_manager"
+      },
+      "T9": {
+        "plain_drag": "não reordena",
+        "hold_ms": 450,
+        "result": "camada desce 2 linhas; linha arrastada flutua em destaque e as vizinhas abrem espaço",
+        "haptic": [
+          "HEAVY_CLICK",
+          "TICK",
+          "TICK",
+          "CLICK"
+        ],
+        "n": 2,
+        "method": "arraste pela ≡ com 0 e 450 ms de espera; desfeito depois"
+      },
+      "T10": {
+        "keyframes_shown": "em todas as camadas (não selecionadas apagadas e menores)",
+        "diamond_px": [
+          24,
+          38
+        ],
+        "diamond_dp": [
+          9.1,
+          14.5
+        ],
+        "tap_diamond": "salta o playhead para o keyframe e seleciona",
+        "motion_path": "desenhado no preview",
+        "method": "imagem + toque no losango"
+      },
+      "T11": {
+        "tc_update_interval_ms": {
+          "median": 70.4,
+          "p90": 129,
+          "n": 61,
+          "unit": "ms",
+          "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+        },
+        "rate_media_per_real_s": 0.993,
+        "regressions": 0,
+        "timeline_follow": "contínua",
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+      },
+      "T12": {
+        "observed": "áudio verde-água com onda branca; vídeo com miniaturas + onda; imagem com miniatura repetida; texto ocre com ícone T; formas verdes com ponto; rótulo dentro do clipe, não fixo (some com o começo), corte no meio \"P…n\"; camada oculta com olho riscado, clipe não esmaecido; miniatura no cabeçalho",
+        "vertical_fling": {
+          "motion_after_release_ms": {
+            "median": 846,
+            "p90": 870,
+            "n": 6,
+            "unit": "ms",
+            "method": "flick de 300 px em 90 ms; fim do movimento pela correlação de fase"
+          },
+          "distance": "não confiável: as linhas repetidas confundem a correlação de fase"
+        },
+        "method": "inspeção visual"
+      },
+      "P1": {
+        "taps_to_first_param": 2,
+        "panel_pct_screen": 40.2,
+        "panel_px": [
+          1372,
+          2337
+        ],
+        "preview_resizes": true,
+        "preview_px": [
+          238,
+          1030
+        ],
+        "tools_panel_pct": 21.7,
+        "covers_timeline": "sim: sobra a linha da camada + régua",
+        "method": "uiautomator"
+      },
+      "P2": {
+        "switch": "abas Move/Rotate/Scale/Skew, 1 toque",
+        "method": "uiautomator"
+      },
+      "P3": {
+        "trackpad": "relativo, ~1,14 unidade/px depois de ~19 px de folga, sem aceleração",
+        "trackpad_gain_units_per_px": {
+          "median": 1.14,
+          "p90": 1.16,
+          "n": 3,
+          "unit": "unit/px",
+          "method": "série 50-600 px, n=3 cada"
+        },
+        "fine": 0.26,
+        "jump_on_tap": false,
+        "axis_bleed": false,
+        "effect_ruler": "régua relativa e invertida (à esquerda aumenta), ~0,055-0,065 px de raio por px de dedo, sem salto ao tocar",
+        "method": "série de arrastes; leitura do valor"
+      },
+      "P4": {
+        "drag_on_number": "altera (+211 em 200 px)",
+        "tap_on_number": "teclado calculadora próprio em diálogo (\"Position X\", px, \"Becomes…\", ÷×−+=%±:, Cancel/OK); IME do sistema não abre",
+        "method": "arraste e toque no número"
+      },
+      "P5": {
+        "keyframe_button": "fixo no trilho esquerdo, com estado (\"Mark a keyframe here\"/\"Remove the keyframe from here\"); auto-keyframe depois que a propriedade é animada; toggle \"Auto-Key: On\" no editor de curva",
+        "method": "uiautomator"
+      },
+      "P6": {
+        "opens": "botão de curva no trilho",
+        "panel_pct_screen": 21.7,
+        "preview_back_to_full": true,
+        "presets": "Linear, Ease in, Ease out, Ease in and out + categorias Curves/Bounces and waves/Bounce loops/Steps/Free",
+        "handles": "arrastáveis; segmento anterior/próximo; texto cubic-bezier; inverter",
+        "playback_with_editor_open": "0 retrocessos em 144 amostras",
+        "method": "OCR do relógio durante o play"
+      },
+      "P7": {
+        "picker": "No fill/Color/Gradient; 7 círculos; grade de 14; hex; conta-gotas; Fine picker; More colors",
+        "tap_swatch_to_preview_ms": {
+          "median": 0,
+          "p90": 0,
+          "n": 7,
+          "unit": "ms",
+          "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador (preview muda no mesmo quadro da paleta ou antes; mín −72)"
+        },
+        "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+      },
+      "P8": {
+        "canvas_drag": "move o objeto 1:1; caixa de seleção visível; HUD ao vivo X/Y/Escala/Rotação; preview em baixa resolução durante o arraste",
+        "snap_center": true,
+        "snap_haptic": false,
+        "method": "arraste no preview"
+      },
+      "P9": {
+        "close": "voltar no topo e \"Back to the tools\" no trilho; toque no preview vazio fecha o painel e tira a seleção",
+        "swipe_down": "não fecha",
+        "system_back": "sai do projeto para a lista",
+        "method": "toques e gestos, n=1 cada"
+      },
+      "P10": {
+        "undo_after_slider": "1 desfazer volta o gesto inteiro; refazer funciona",
+        "method": "arraste no trackpad + desfazer"
+      },
+      "E1": {
+        "taps_to_add": "5 até adicionar (camada, Effects, Add effect, categoria, +) e 6 até os parâmetros; pela busca: 5 + digitar",
+        "organization": "tela cheia \"Effect browser\": abas Effects/Plugins, My categories + New category, 13 categorias com contagem, busca, linha por efeito com miniatura renderizada, descrição, + e ⋯; cadeado nos pagos (abre tela de recurso pago com Close)",
+        "note": "a posição das categorias mudou entre duas visitas (o toque na mesma altura abriu outra categoria)",
+        "method": "contagem de toques + uiautomator"
+      },
+      "E2": {
+        "after_add": "volta ao painel de efeitos com o efeito recolhido na pilha; parâmetros não abrem sozinhos",
+        "plus_tap_to_editor_ms": {
+          "value": [
+            180,
+            300
+          ],
+          "n": 1,
+          "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+        }
+      },
+      "E3": {
+        "stack": "linha com nome, olho \"Turn off\" 44 dp e alça ≡ 32×44 dp; expandir mostra só aquele efeito (cabeçalho com ⌄, ⋮ e lixeira)",
+        "reorder": "não testado",
+        "method": "uiautomator"
+      },
+      "E4": {
+        "controls": "régua por parâmetro com valor e unidade (Radius 8px, Angle 0°) + interruptor (Extend edges)",
+        "method": "uiautomator"
+      },
+      "E5": {
+        "during_drag": "preview em resolução reduzida (bordas serrilhadas)",
+        "full_quality_after_release_ms": {
+          "median": 252,
+          "p90": 935,
+          "n": 5,
+          "unit": "ms",
+          "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador; 0 = já estava final ao soltar; o maior valor (1389) foi a primeira corrida"
+        },
+        "effect": "Box Blur, raio 8→64"
+      },
+      "E6": {
+        "status": "não feito: exige comparar com o AM, que não renderiza efeitos no emulador"
+      },
+      "G1": {
+        "haptics": [
+          "HEAVY_CLICK: pegar clipe, toque longo no cabeçalho, pegar camada pela ≡, toque longo no play",
+          "TICK: encaixe de clipe, cada linha cruzada ao reordenar, toque na régua",
+          "CLICK: soltar a camada reordenada"
+        ],
+        "none": [
+          "encaixe ao centro no preview",
+          "régua do efeito",
+          "desfazer",
+          "botão de keyframe"
+        ],
+        "method": "dumpsys vibrator_manager"
+      },
+      "G2": {
+        "panel_open_animation_ms": {
+          "median": 157.8,
+          "p90": 166.1,
+          "n": 4,
+          "unit": "ms",
+          "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+        },
+        "tap_to_panel_settled_ms": {
+          "median": 317.3,
+          "p90": 351.7,
+          "n": 4,
+          "unit": "ms",
+          "method": "screenrecord 540x1200 (pts variáveis ~25-30 qps) + OCR do relógio; toque pelo console do emulador"
+        }
+      },
+      "G3": {
+        "actions": "Split, Trim start/end, Speed, Audio no painel da camada; Delete, 3D, Motion blur, Parent, More na barra do topo; Copiar/colar e Marcar na barra de play",
+        "method": "uiautomator"
+      },
+      "G4": {
+        "sizes_dp": {
+          "row_pitch": 32,
+          "diamond": [
+            9.1,
+            14.5
+          ],
+          "rail_button": [
+            46,
+            72
+          ],
+          "effect_eye": 44.2,
+          "effect_handle": [
+            32,
+            44.2
+          ],
+          "undo": [
+            40,
+            45
+          ],
+          "play_bar_buttons": [
+            40,
+            48
+          ],
+          "layer_eye_header": [
+            24.8,
+            21.3
+          ],
+          "swatch": 30
+        },
+        "note": "o olho do cabeçalho da camada fica abaixo de 44 dp",
+        "method": "uiautomator"
+      },
+      "G5": {
+        "first_run": "folha \"Aurea updates\" e depois tela inicial vazia com \"Tap New project…\"",
+        "method": "primeira abertura"
+      }
     }
-   },
-   "G3": {
-    "actions": "Split, Trim start/end, Speed, Audio no painel da camada; Delete, 3D, Motion blur, Parent, More na barra do topo; Copiar/colar e Marcar na barra de play",
-    "method": "uiautomator"
-   },
-   "G4": {
-    "sizes_dp": {
-     "row_pitch": 32,
-     "diamond": [
-      9.1,
-      14.5
-     ],
-     "rail_button": [
-      46,
-      72
-     ],
-     "effect_eye": 44.2,
-     "effect_handle": [
-      32,
-      44.2
-     ],
-     "undo": [
-      40,
-      45
-     ],
-     "play_bar_buttons": [
-      40,
-      48
-     ],
-     "layer_eye_header": [
-      24.8,
-      21.3
-     ],
-     "swatch": 30
-    },
-    "note": "o olho do cabeçalho da camada fica abaixo de 44 dp",
-    "method": "uiautomator"
-   },
-   "G5": {
-    "first_run": "folha \"Aurea updates\" e depois tela inicial vazia com \"Tap New project…\"",
-    "method": "primeira abertura"
-   }
+  },
+  "aurea_v2": {
+    "package": "com.aurea.aurea.beta",
+    "build": "assembleBeta x86_64 (debug base, UI_V2_DEFAULT=true)",
+    "commit": "2048be2b",
+    "device": "emulator-5554 Aurea_Play_API35 (Pixel 6, 1080x2400, 420 dpi)",
+    "method": "adb input swipe/tap + screencap; leitura do tempo na tela",
+    "scenarios": {
+      "flag": {
+        "result": "Ajustes > 'New interface (test)' ligado por padrão no beta (checked=true no uiautomator)",
+        "n": 1
+      },
+      "T1_fling": {
+        "result": "swipe de 400 px em 60 ms: solto em 00:03:22, 1,2 s depois em 00:05:07 (o tempo continua após soltar)",
+        "n": 1,
+        "note": "v1 não tem inércia; tau não medido em vídeo"
+      },
+      "T7_trim_visao_geral": {
+        "result": "arrastar a borda esquerda +255 px: início 0 -> quadro 29 (~1 s), fim continua em 10 s (aparar, não mover)",
+        "n": 1
+      },
+      "T5_painel": {
+        "result": "preview y=563..1146 sem camada e com a doca da camada aberta: mesmo tamanho",
+        "n": 1
+      },
+      "pendente": [
+        "T3 pinça (adb não injeta dois dedos sem o console; medir com amkit)",
+        "T6 segurar 220 ms",
+        "E1/E2 efeitos",
+        "deslizar para fechar",
+        "toque duplo",
+        "iOS: nada compilado nem executado"
+      ]
+    }
   }
- },
- "aurea_v2": {}
 }

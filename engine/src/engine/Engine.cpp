@@ -15623,7 +15623,10 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
     refinePending_ = !preRendered && !playing && ((!snapshot_.scenes.empty() && renderer_.environment_pending())
         || (!refineNow_ && (finerStill
             || adapt().state().heavyLevel > adapt().still_heavy_level(caps_.thermal()))));
-    refineDueNs_ = refinePending_ ? monotonic_ns() + 250'000'000ull : 0;
+    // A v1 não muda (250 ms); a v2 (teste) promete qualidade cheia em ≤ 150 ms depois do gesto.
+    static_assert(still_refine_delay_ns(false) == 250'000'000ull);
+    static_assert(still_refine_delay_ns(true) < 150'000'000ull);
+    refineDueNs_ = refinePending_ ? monotonic_ns() + still_refine_delay_ns(quickRefine_.load(std::memory_order_relaxed)) : 0;
     if (preRenderReadPending || renderer_.simulation_pending()) {
         forceRender_.store(true, std::memory_order_release);
         nextFrameDueNs_ = monotonic_ns() + 16'000'000ull;

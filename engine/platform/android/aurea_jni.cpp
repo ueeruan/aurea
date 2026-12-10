@@ -3738,6 +3738,11 @@ AUREA_JNI jstring AUREA_FN(nativeDeviceSummary)(JNIEnv* env, jclass, jlong handl
 // A política e a fila são do motor (PreviewProxyService); a UI escolhe o modo,
 // lê o progresso e limpa o cache. Mesmo contrato do AureaEngine.mm.
 
+/// UI v2 (teste): refino da prévia parada em 100 ms (v1: 250 ms). Par do AureaEngine.mm.
+AUREA_JNI void AUREA_FN(nativeSetQuickRefine)(JNIEnv*, jclass, jlong handle, jboolean on) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.set_quick_refine(on == JNI_TRUE);
+}
+
 /// 0 Automático · 1 Sempre · 2 Desligado.
 AUREA_JNI void AUREA_FN(nativeSetProxyMode)(JNIEnv*, jclass, jlong handle, jint mode) {
     if (NativeContext* c = ctx_of(handle)) c->engine.set_proxy_mode(static_cast<u32>(std::max(0, mode)));

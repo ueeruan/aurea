@@ -37,16 +37,36 @@ Ficaram sem correção:
 - O encaixe usa o cabeçote do começo do gesto.
 - No iOS, a opção aparece também na revisão da Apple (recibo sandbox). No iOS não existe build com a v2 ligada de fábrica.
 
-## O que ficou de fora (e por quê)
+## Segunda rodada (os itens que tinham ficado de fora)
+
+| Commit | Item | O que mudou |
+|---|---|---|
+| `674d545c` | Hápticos | A régua vibra uma vez ao encostar no mínimo ou no máximo, nos efeitos e no inspetor. Empurrar mais contra o limite não vibra de novo. O encaixe no centro do palco **já vibrava** nas duas plataformas (Stage.kt e PreviewMetalView.swift). O gap da Fase 2 veio do emulador, que não vibra. |
+| `5cf3a571` | ‹ › nos efeitos | Com um efeito aberto, o ⋯ do trilho (antes apagado) oferece "Keyframe anterior" e "Próximo keyframe" do parâmetro ativo. É o mesmo lugar onde o Transformar já tem os dois. |
+| `75c6aea7` + (este) | Teclado sem diálogo | O teclado numérico abre dentro da área do painel. Em cima ficam o visor, ✕ e OK. Embaixo, duas fileiras de 10 teclas (1–0 e as contas). Tudo cabe nos ~200 dp do painel sem rolar. A timeline e a prévia continuam à vista e tocáveis. O voltar do sistema fecha só o teclado. No Android vale para os painéis abertos pelo editor. Teclados de outras telas (exportar, ajustes do projeto) continuam como folha. |
+| (este) | Qualidade cheia depois do gesto | O motor ganhou `set_quick_refine`: com a prévia parada, o refino sai 100 ms depois do último quadro (v1: 250 ms). Ao soltar, o motor já redesenhava na qualidade normal. Agora a resolução e os efeitos cheios chegam em ≤ 150 ms mais o tempo do quadro. Os dois prazos estão travados com `static_assert`. A opção é ligada pela v2 na abertura do motor. Trocar a opção com o motor aberto só vale na próxima abertura. |
+
+**Keyframes só do parâmetro ativo: já existia na v1.** Com um painel aberto, a linha da camada mostra fortes só os losangos do parâmetro do painel e apaga os outros:
+
+- Android: `buildFocusedRow` e `store.timelineFocus`, coberto por `TimelineEmphasisTest`.
+- iOS: `model.timelineFocus`.
+
+Isso vale para Transformar, Efeitos, Bordas, Cor, Máscara e outros painéis. O benchmark da Fase 2 (tarefa 10) dizia que a v1 não filtra, e isso está errado. Não sei por que a medição não viu o filtro: não repeti a tarefa no emulador.
+
+**No emulador (Pixel 6 API 35, adb, n=1):**
+
+- **Teclado no painel:**
+  - Tocar em 100% na opacidade abre o teclado no lugar do painel, com a timeline à vista.
+  - Digitar 5, 0 e OK grava 50%, e a prévia muda na hora.
+  - O voltar do sistema fecha só o teclado.
+- **‹ › nos efeitos:** não testado no emulador, só compilado.
+- **Refino rápido:** não medido. O `assembleBeta` compilou o motor com os `static_assert`.
+
+## O que continua de fora (e por quê)
 
 - **Auto-rolagem sem mover o playhead:** na Composição a vista é o próprio playhead, que fica fixo no meio. Separar os dois muda a timeline inteira. Está registrado como conflito em `AUREA_gap_report.md` e espera decisão do dono.
 - **Teste "playhead monotônico":** depende do item acima.
-- **Timeline só com os keyframes do parâmetro ativo:** todo painel precisa avisar qual controle está em uso, e hoje nenhum avisa.
-- **Teclado numérico sem diálogo:** não feito.
-- **‹ › entre keyframes nos efeitos:** não feito.
-- **Qualidade total ≤ 150 ms depois do gesto (motor C++):** não feito.
-- **Teste de neutralidade de todos os ~350 efeitos:** não feito.
-- **Hápticos no limite do valor e no encaixe do centro:** não feito.
+- **Teste de neutralidade de todos os ~350 efeitos:** precisa definir o ponto neutro de cada efeito e rodar o build do motor com GPU no PC. Fica como tarefa própria.
 - **Olho do cabeçalho:** pelo código, a área de toque já tem 36 × 32 dp. Os 24,8 × 21,3 dp medidos são do desenho. A linha tem 32 dp, então 44 dp de altura invadiria a linha vizinha.
 - **`effects_inventory.md`:** não escrito.
 

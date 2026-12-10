@@ -673,6 +673,18 @@
       "fallback_v1": {
         "result": "2 aberturas mortas (am kill) antes de 3 s: a 3ª abre na v1, voltou_sozinha=true, nota nos Ajustes; religar zera",
         "n": 1
+      },
+      "teclado_no_painel": {
+        "result": "Opacidade: o teclado abre na área do painel (visor, ✕, OK e 2 fileiras de 10 teclas, sem rolar). A timeline e a prévia continuam à vista. Digitar 5, 0 e OK grava 50% e a prévia muda. O voltar fecha só o teclado. O desfazer volta a 100%.",
+        "n": 1
+      },
+      "refino_rapido": {
+        "result": "Não medido no emulador. O prazo de 100 ms está no motor (static_assert < 150 ms) e a v2 o liga na abertura.",
+        "n": 0
+      },
+      "keyframes_efeito_no_menu": {
+        "result": "Não testado no emulador (só compilação)",
+        "n": 0
       }
     }
   }

@@ -87,7 +87,7 @@ Fontes: `AM_behavior_spec.md`, `measurements.json` e `AUREA_architecture.md`. Tu
 | 7 | Cor do texto por hex | ~5 | ~5 | Estimado; o caminho da cor do texto não foi cronometrado |
 | 8 | Mover um objeto e alinhá-lo ao centro | 2 + ajuste manual | **2** | A v1 encaixa no centro; o AM não |
 | 9 | Desfazer o último ajuste de slider | 1 | 1 | 1 toque = 1 gesto nos dois |
-| 10 | Achar e editar um keyframe de rotação (6 parâmetros animados) | ~5 | ~5 | Nenhum dos dois filtra os losangos pelo parâmetro (hipótese 3) |
+| 10 | Achar e editar um keyframe de rotação (6 parâmetros animados) | ~5 | ~5 | Nenhum dos dois filtra os losangos pelo parâmetro (hipótese 3). **Correção (Fase 3):** a v1 filtra, sim, com o painel do parâmetro aberto (`timelineFocus`, `TimelineEmphasisTest`). A medição não viu o filtro, e o motivo não foi apurado. |
 
 ---
 

@@ -1447,6 +1447,9 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 - (void)setProxyMode:(uint32_t)mode {
     if (auto* e = self.engine) e->set_proxy_mode(mode);
 }
+- (void)setQuickRefine:(BOOL)on {
+    if (auto* e = self.engine) e->set_quick_refine(on == YES);
+}
 
 - (uint32_t)proxyMode {
     auto* e = self.engine;

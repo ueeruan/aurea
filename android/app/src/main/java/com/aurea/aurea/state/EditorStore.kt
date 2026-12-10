@@ -1375,6 +1375,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 if (ok && ExitDiagnostics.safeVideoMode(app)) engine.useReadableVideoPlanes()
                 // O modo de "Otimizar vídeos pesados" vale antes do primeiro projeto abrir.
                 if (ok) proxies.pushModeToEngine()
+                // UI v2 (teste): a qualidade cheia volta mais cedo depois do gesto.
+                if (ok) engine.setQuickRefine(com.aurea.aurea.config.UiV2.ligada)
                 if (ok) ExitDiagnostics.mark(app, Phase.ENGINE_READY, "init_ms=$initializeMs")
                 if (ok) pendingSurface?.let { (s, w, h) -> engine.attachSurface(s, w, h) }
                 pendingSurface = null

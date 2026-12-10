@@ -391,6 +391,8 @@ NS_SWIFT_NAME(AureaEngine)
 // o modo, lê o progresso e limpa. Mesmo contrato do nativeProxy* do Android.
 /// 0 Automático · 1 Sempre · 2 Desligado.
 - (void)setProxyMode:(uint32_t)mode NS_SWIFT_NAME(setProxyMode(_:));
+/// UI v2 (teste): refino da prévia parada em 100 ms (v1: 250 ms). Par do aurea_jni.cpp.
+- (void)setQuickRefine:(BOOL)on NS_SWIFT_NAME(setQuickRefine(_:));
 - (uint32_t)proxyMode NS_SWIFT_NAME(proxyMode());
 /// Pedidos desta sessão de projeto: "queued", "generating", "ready", "failed"
 /// e "progress" (0..1, do vídeo sendo otimizado).

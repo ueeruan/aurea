@@ -2097,6 +2097,8 @@ final class AureaModel: ObservableObject {
             ProxyOptimizer.shared.onOptimized = { [weak self] in self?.toast = AureaText.t("proxy_ready") }
             ProxyOptimizer.shared.onFailed = { [weak self] in self?.toast = AureaText.t("proxy_failed") }
             ProxyOptimizer.shared.attach(engine)
+            // UI v2 (teste): a qualidade cheia volta mais cedo depois do gesto (par do EditorStore.kt).
+            engine.setQuickRefine(UiV2.shared.ligada)
             // 0.5.2 (StorageView.swift): caches acima do teto e sobras do tmp que
             // nenhum projeto usa saem na abertura, fora da main (par do Android).
             AureaStorage.launchCleanup(engine)

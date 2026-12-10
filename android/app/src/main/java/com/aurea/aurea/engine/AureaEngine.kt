@@ -486,6 +486,8 @@ class AureaEngine private constructor() {
 
     /** [ProxyMode]: 0 Automático · 1 Sempre · 2 Desligado. */
     fun setProxyMode(mode: Int) = nativeWork.run(Unit) { nativeSetProxyMode(nativeHandle, mode) }
+    /** UI v2 (teste): refino da prévia parada em 100 ms em vez de 250 ms. */
+    fun setQuickRefine(on: Boolean) = nativeWork.run(Unit) { nativeSetQuickRefine(nativeHandle, on) }
     fun proxyMode(): Int = nativeWork.run(0) { nativeProxyMode(nativeHandle) }
     /** Pedidos desta sessão de projeto. Nulo = motor fora do ar. */
     fun proxySummary(): ProxySummary? = nativeWork.run<ProxySummary?>(null) {
@@ -502,6 +504,7 @@ class AureaEngine private constructor() {
     /** Apaga a mídia otimizada; devolve os bytes liberados. O export segue no original. */
     fun clearProxyCache(): Long = nativeWork.run(0L) { nativeClearProxyCache(nativeHandle) }
     private external fun nativeSetProxyMode(handle: Long, mode: Int)
+    private external fun nativeSetQuickRefine(handle: Long, on: Boolean)
     private external fun nativeProxyMode(handle: Long): Int
     private external fun nativeProxySummary(handle: Long, out: LongArray): Boolean
     private external fun nativeProxyStatus(handle: Long, layer: Long): Int

@@ -3356,6 +3356,15 @@ public:
     [[nodiscard]] f32 preview_heavy_scale() const noexcept;
     /// Degrau de reduções que o estado térmico impõe (0 normal, 1 quente, 2 crítico).
     [[nodiscard]] u32 thermal_heavy_level() const noexcept;
+    /// UI v2 (teste): com a prévia parada, o refino (resolução e efeitos cheios) sai
+    /// 100 ms depois do último quadro em vez de 250 ms — a qualidade cheia chega em
+    /// ≤ 150 ms + o tempo do quadro depois de soltar o scrub ou o slider. Desligado = v1.
+    void set_quick_refine(bool on) noexcept { quickRefine_.store(on, std::memory_order_relaxed); }
+    [[nodiscard]] bool quick_refine() const noexcept { return quickRefine_.load(std::memory_order_relaxed); }
+    /// Intervalo de assentamento antes do refino (ns).
+    [[nodiscard]] static constexpr u64 still_refine_delay_ns(bool quick) noexcept {
+        return quick ? 100'000'000ull : 250'000'000ull;
+    }
     /// 0.4.0 "Toque leve": um gesto está aberto e o preview desenha rascunho.
     [[nodiscard]] bool interaction_draft_active() const noexcept {
         return interactionDepth_.load(std::memory_order_acquire) > 0
@@ -4394,6 +4403,7 @@ private:
     /// dedo arrastando; o quadro desenhado em rascunho não entra na média do AUTO.
     std::atomic<u32> interactionDepth_{0};
     std::atomic<bool> lastFrameDrafted_{false};
+    std::atomic<bool> quickRefine_{false};    ///< UI v2 (teste): set_quick_refine
     bool contentBoundedPlayback_ = false;
     std::atomic<bool> exportWorkAreaOnly_{false};   ///< timeline do AE: exportar só a área de trabalho
     // A paused transport jump may target a project marker after the last clip.

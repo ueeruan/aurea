@@ -1434,6 +1434,12 @@ AUREA_TEST(Fuzz, EffectParametersWithWildValuesRenderOnGpu) {
             auto added=e.add_shape3d(static_cast<u32>(scene3d::Shape3DKind::Star),"Estrela");AUREA_CHECK(added.ok());if(!added.ok())continue;
             targetLayer=*added;
         }
+        if(reg.at(t).type_id()==effect_type_id(effect_keys::kCloud3D)){
+            // A Nuvem 3D só vale numa nuvem 3D: recusada no vídeo, testada numa nuvem.
+            AUREA_CHECK(!e.apply_command(effect_add(*layer,reg.at(t).type_id())).ok());
+            auto added=e.add_shape3d(static_cast<u32>(scene3d::Shape3DKind::Cloud),"Nuvem");AUREA_CHECK(added.ok());if(!added.ok())continue;
+            targetLayer=*added;
+        }
         {
             Project* p = e.project();
             Composition* c = p->timeline().composition(p->timeline().current());

@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aurea.aurea.config.UiV2
+import com.aurea.aurea.ui.theme.AureaIconStyle
 
 // Ícones das ferramentas da Edição, em traços numa grade 24×24. A mesma tabela está
 // em EditModeView.swift: o desenho é igual nas duas plataformas.
@@ -134,7 +136,10 @@ internal enum class EditIcon(val filled: Boolean, strokes: Array<FloatArray>) {
     }
 }
 
-private val editIconStroke = Stroke(width = 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+private val editIconThin = Stroke(width = 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+// UI v2: o traço encorpado dos AureaBoldIcons.
+private val editIconBold = Stroke(width = AureaIconStyle.LineBold, cap = StrokeCap.Round, join = StrokeJoin.Round)
+private val editIconStroke: Stroke get() = if (UiV2.ligada) editIconBold else editIconThin
 
 @Composable
 internal fun EditToolIcon(icon: EditIcon, color: Color, size: Dp = 22.dp) {

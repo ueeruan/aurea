@@ -94,6 +94,24 @@ Pedido do dono: ícones mais fortes e bonitos, que mostrem de verdade o que cada
   - **Emulador (Pixel 6 API 35, n=1):** barra e painel de uma camada de texto com os ícones novos. `compileBetaKotlin` e `assembleBeta` passaram.
   - **iOS:** não compilado.
 
+## O app todo no estilo encorpado (10/12)
+
+Pedido do dono: todos os ícones do app no estilo da barra e do painel. Agora são 181 ícones próprios, gerados pelo mesmo script e desenhados para o AUREA (nenhum copiado de outro app). Tudo vale só com `ui_v2` ligada; desligada, o app fica como antes.
+
+- **Gerador em partes** (`tools/icons/`):
+  - `bold_kit.py`: medidas e caminhos.
+  - `bold_core.py`: barra de reprodução e painel da camada.
+  - `bold_app.py`: o resto do app, mais o mapa de cada glifo da fonte (e de cada SF Symbol do iOS) para o desenho novo.
+  - `build_bold_icons.py`: gera os arquivos. Falha se algum glifo usado pelo app ficar sem desenho.
+  - Os desenhos são guardados como texto compacto, porque o Kotlin recusa um método grande demais.
+- **Onde troca:**
+  - **Glifos da fonte:** todo glifo que passa pelo `CupertinoIcon` (Android) ou pelo `CupertinoGlyph.text` (iOS), e os glifos da timeline nas duas plataformas.
+  - **SF Symbols (só iOS):** viram `AureaSymbol`. O símbolo continua definindo o tamanho e a cor vem do `foregroundStyle`, então nenhuma tela muda de medida. O SF Symbol que ficou sem desenho próprio passa a semibold.
+  - **Ícones desenhados à mão** (barra de adicionar, ferramentas de edição, máscara, conteúdo e outros): `AureaIconStyle.Line` passa a 2,2 com a v2.
+- **Validação:**
+  - **Emulador (Pixel 6 API 35, n=1):** conferi a tela inicial, o editor, a timeline, o painel da camada e o de presets. `assembleBeta` passou.
+  - **iOS:** não compilado.
+
 ## O que continua de fora (e por quê)
 
 - **Auto-rolagem sem mover o playhead:** na Composição a vista é o próprio playhead, que fica fixo no meio. Separar os dois muda a timeline inteira. Está registrado como conflito em `AUREA_gap_report.md` e espera decisão do dono.

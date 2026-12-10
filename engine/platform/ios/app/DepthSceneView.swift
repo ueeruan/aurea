@@ -117,7 +117,7 @@ private struct DepthSceneSheet: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "cube.transparent")
+            AureaSymbol(systemName: "cube.transparent")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(AureaColors.accent)
                 .accessibilityHidden(true)
@@ -126,7 +126,7 @@ private struct DepthSceneSheet: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button { model.depthSceneTarget = nil } label: {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
+                AureaSymbol(systemName: "xmark").frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(AureaText.t("common_close"))

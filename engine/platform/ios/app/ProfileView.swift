@@ -242,7 +242,7 @@ struct SocialProfileHeader: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: AureaDims.iconMd, weight: AureaIconWeight.symbol))
+            AureaSymbol(systemName: "ellipsis").font(.system(size: AureaDims.iconMd, weight: AureaIconWeight.symbol))
                 .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(busy)
@@ -330,7 +330,7 @@ struct SocialPostTile: View {
                     .overlay(alignment: .leading) {
                         VStack(alignment: .leading, spacing: AureaDims.s1) {
                             if let asset = post.asset {
-                                Image(systemName: asset.kind == "project" ? "square.stack" : "sparkles")
+                                AureaSymbol(systemName: asset.kind == "project" ? "square.stack" : "sparkles")
                                     .foregroundStyle(AureaColors.lightAccentInk).accessibilityHidden(true)
                             }
                             Text(post.body.isEmpty ? (post.asset?.name ?? "") : post.body)
@@ -352,7 +352,7 @@ struct SocialHighlights: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AureaDims.s2) {
             HStack(spacing: AureaDims.s1) {
-                Image(systemName: "star.fill").font(.caption).foregroundStyle(AureaColors.lightAccentInk).accessibilityHidden(true)
+                AureaSymbol(systemName: "star.fill").font(.caption).foregroundStyle(AureaColors.lightAccentInk).accessibilityHidden(true)
                 Text(AureaText.t("profile_highlights")).font(.headline).accessibilityAddTraits(.isHeader)
             }
             if posts.isEmpty {
@@ -393,7 +393,7 @@ struct SocialPostsTitle: View {
     }
     private func option(_ value: Bool, _ symbol: String, _ label: String) -> some View {
         Button { grid = value } label: {
-            Image(systemName: symbol).font(.system(size: AureaDims.iconMd, weight: AureaIconWeight.symbol))
+            AureaSymbol(systemName: symbol).font(.system(size: AureaDims.iconMd, weight: AureaIconWeight.symbol))
                 .foregroundStyle(grid == value ? AureaColors.lightAccentInk : AureaColors.lightTextMuted)
                 .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
         }

@@ -2030,7 +2030,7 @@ private struct FxGroupGrid: View {
 /// O cadeado de um efeito Hyper bloqueado (recurso pago; HyperEffectGate).
 private struct FxHyperLockBadge: View {
     var body: some View {
-        Image(systemName: "lock").font(.system(size: 10, weight: AureaIconStyle.symbol)).foregroundStyle(AureaColors.accent)
+        AureaSymbol(systemName: "lock").font(.system(size: 10, weight: AureaIconStyle.symbol)).foregroundStyle(AureaColors.accent)
             .frame(width: 20, height: 20).background(AureaColors.imageScrim, in: Circle())
             .accessibilityLabel(AureaText.t("hyper_effect_locked"))
             .accessibilityIdentifier("effects.hyper.cadeado")

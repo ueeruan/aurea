@@ -493,7 +493,7 @@ private struct ShapePbrSheet: View {
                 .accessibilityLabel(AureaText.t(present ? "pbr_replace" : "pbr_choose") + " · " + AureaText.t(key))
             if present {
                 Button(role: .destructive) { files.removeValue(forKey: index); removed.insert(index) } label: {
-                    Image(systemName: "minus.circle")
+                    AureaSymbol(systemName: "minus.circle")
                 }.accessibilityLabel(AureaText.t("pbr_remove") + " · " + AureaText.t(key))
             }
         }.frame(minHeight: 44)

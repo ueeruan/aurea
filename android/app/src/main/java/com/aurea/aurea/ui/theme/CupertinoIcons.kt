@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aurea.aurea.R
+import com.aurea.aurea.config.UiV2
 import com.aurea.aurea.ui.i18n.mirrorInRtl
 
 /**
@@ -46,7 +47,13 @@ object AureaIconStyle {
      * `tamanho / 24`). É o peso dos glifos da fonte CupertinoIcons, que já são de
      * traço fino; cantos e pontas redondos.
      */
-    const val Line = 1.5f
+    val Line: Float get() = if (UiV2.ligada) LineBold else LineThin
+
+    /** O traço fino de antes (UI v2 desligada). */
+    const val LineThin = 1.5f
+
+    /** UI v2: o traço encorpado, o mesmo dos AureaBoldIcons (2,2 na caixa de 24). */
+    const val LineBold = 2.2f
 
     /**
      * Glifo cheio → o de contorno da mesma fonte. Vale para todo ícone que passa
@@ -95,31 +102,44 @@ object AureaIconStyle {
  */
 object AureaLineIcons {
     /** ‹ de voltar dos painéis. */
-    val ChevronLeft: ImageVector by lazy { line("ChevronLeft", false, floatArrayOf(15f, 6f, 9f, 12f, 15f, 18f)) }
+    val ChevronLeft: ImageVector get() = pick(chevron)
     /** Alinhar os inícios (linhas encostadas à esquerda; espelha em RTL). */
-    val AlignStarts: ImageVector by lazy {
-        line("AlignStarts", true, floatArrayOf(4f, 6f, 20f, 6f), floatArrayOf(4f, 10f, 14f, 10f),
+    val AlignStarts: ImageVector get() = pick(alignStarts)
+    /** Alinhar os fins (linhas encostadas à direita; espelha em RTL). */
+    val AlignEnds: ImageVector get() = pick(alignEnds)
+    /** Escada (uma camada começa quando a de cima termina / distribuir no tempo). */
+    val Stairs: ImageVector get() = pick(stairs)
+
+    /** Cada ícone no traço fino ([AureaIconStyle.Line]) e no encorpado da UI v2 (2,2). */
+    private class Pair2(val thin: ImageVector, val bold: ImageVector)
+
+    private fun pick(p: Pair2): ImageVector = if (UiV2.ligada) p.bold else p.thin
+
+    private fun both(name: String, autoMirror: Boolean, vararg strokes: FloatArray) =
+        Pair2(line(name, autoMirror, AureaIconStyle.LineThin, *strokes), line("$name.Bold", autoMirror, AureaIconStyle.LineBold, *strokes))
+
+    private val chevron by lazy { both("ChevronLeft", false, floatArrayOf(15f, 6f, 9f, 12f, 15f, 18f)) }
+    private val alignStarts by lazy {
+        both("AlignStarts", true, floatArrayOf(4f, 6f, 20f, 6f), floatArrayOf(4f, 10f, 14f, 10f),
             floatArrayOf(4f, 14f, 20f, 14f), floatArrayOf(4f, 18f, 14f, 18f))
     }
-    /** Alinhar os fins (linhas encostadas à direita; espelha em RTL). */
-    val AlignEnds: ImageVector by lazy {
-        line("AlignEnds", true, floatArrayOf(4f, 6f, 20f, 6f), floatArrayOf(10f, 10f, 20f, 10f),
+    private val alignEnds by lazy {
+        both("AlignEnds", true, floatArrayOf(4f, 6f, 20f, 6f), floatArrayOf(10f, 10f, 20f, 10f),
             floatArrayOf(4f, 14f, 20f, 14f), floatArrayOf(10f, 18f, 20f, 18f))
     }
-    /** Escada (uma camada começa quando a de cima termina / distribuir no tempo). */
-    val Stairs: ImageVector by lazy {
-        line("Stairs", false, floatArrayOf(4.5f, 19.5f, 9.5f, 19.5f, 9.5f, 14.5f, 14.5f, 14.5f, 14.5f, 9.5f, 19.5f, 9.5f, 19.5f, 4.5f))
+    private val stairs by lazy {
+        both("Stairs", false, floatArrayOf(4.5f, 19.5f, 9.5f, 19.5f, 9.5f, 14.5f, 14.5f, 14.5f, 14.5f, 9.5f, 19.5f, 9.5f, 19.5f, 4.5f))
     }
 
     /** Cada [FloatArray] é uma polilinha x0,y0,x1,y1… na caixa de 24. */
-    private fun line(name: String, autoMirror: Boolean, vararg strokes: FloatArray): ImageVector =
+    private fun line(name: String, autoMirror: Boolean, width: Float, vararg strokes: FloatArray): ImageVector =
         ImageVector.Builder(
             name = "AureaLine.$name", defaultWidth = 24.dp, defaultHeight = 24.dp,
             viewportWidth = 24f, viewportHeight = 24f, autoMirror = autoMirror,
         ).apply {
             strokes.forEach { s ->
                 path(
-                    stroke = SolidColor(Color.Black), strokeLineWidth = AureaIconStyle.Line,
+                    stroke = SolidColor(Color.Black), strokeLineWidth = width,
                     strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
                 ) {
                     moveTo(s[0], s[1])
@@ -139,6 +159,16 @@ fun CupertinoIcon(
     /** Glifos de sentido de leitura (‹ › ↶ ↷ ▸) espelham em árabe; `false` desliga. */
     autoMirror: Boolean = true,
 ) {
+    // UI v2: o desenho encorpado no lugar do glifo da fonte (AureaBoldIcons, gerado por
+    // tools/icons/build_bold_icons.py; o mesmo no CupertinoGlyph.text do iOS).
+    if (UiV2.ligada) {
+        val bold = boldGlyphFor(glyph)
+        if (bold != null) {
+            val turn = if (autoMirror && glyph in CupertinoGlyph.Directional) Modifier.mirrorInRtl() else Modifier
+            BoldIcon(bold, size, tint, modifier.then(turn))
+            return
+        }
+    }
     if (glyph == CupertinoGlyph.MotionBlur) {
         // Own vector: a moving object and fading trails, shared with the Swift drawing.
         Canvas(modifier.size(size)) {

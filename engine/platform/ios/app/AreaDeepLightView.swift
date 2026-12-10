@@ -134,7 +134,7 @@ private struct AreaDeepLightSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: "sparkles")
+                AureaSymbol(systemName: "sparkles")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(AureaColors.accent)
                     .accessibilityHidden(true)
@@ -143,7 +143,7 @@ private struct AreaDeepLightSheet: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { model.areaDeepLightTarget = nil } label: {
-                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                    AureaSymbol(systemName: "xmark").frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AureaText.t("common_close"))
@@ -232,7 +232,7 @@ private struct AreaDeepLightSheet: View {
                 Label {
                     Text(AureaText.t(tile.0)).fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: tile.1).foregroundStyle(AureaColors.accent)
+                    AureaSymbol(systemName: tile.1).foregroundStyle(AureaColors.accent)
                 }
                 .font(.aurea(size: 13, weight: .medium))
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

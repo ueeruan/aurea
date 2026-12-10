@@ -291,7 +291,7 @@ private struct PaywallContent: View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer().frame(height: 8)
             HStack(spacing: 12) {
-                Image(systemName: "lock.fill").font(.system(size: 20, weight: AureaIconWeight.symbol)).foregroundStyle(AureaColors.accent)
+                AureaSymbol(systemName: "lock.fill").font(.system(size: 20, weight: AureaIconWeight.symbol)).foregroundStyle(AureaColors.accent)
                     .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 12).fill(AureaColors.accent.opacity(0.18)))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -473,7 +473,7 @@ private struct SubscriptionOptionCard: View {
                 Spacer(minLength: 0)
                 if busy { ProgressView().tint(AureaColors.accent) }
                 else {
-                    Image(systemName: highlighted ? "star.fill" : "checkmark").font(.system(size: 15, weight: AureaIconWeight.symbol))
+                    AureaSymbol(systemName: highlighted ? "star.fill" : "checkmark").font(.system(size: 15, weight: AureaIconWeight.symbol))
                         .foregroundStyle(enabled ? AureaColors.accent : AureaColors.disabled).accessibilityHidden(true)
                 }
             }

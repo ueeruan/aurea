@@ -1405,7 +1405,7 @@ struct RightRail: View {
         } else if mode.count == 1, let glyph = mode.first {
             CupertinoGlyph.text(glyph, size: side, color: tint)
         } else {
-            Image(systemName: mode)
+            AureaSymbol(systemName: mode)
                 .font(.aurea(size: side, weight: AureaIconWeight.symbol))
                 .foregroundStyle(tint)
         }
@@ -2220,7 +2220,7 @@ struct PanelFrame<Content: View>: View {
         } else if let icon = tab.icon, icon.hasPrefix("material:") {
             MaterialGlyph(String(icon.dropFirst(9)), size: 18, color: tint)
         } else if let icon = tab.icon {
-            Image(systemName: icon).font(.aurea(size: 18, weight: AureaIconWeight.symbol)).foregroundStyle(tint)
+            AureaSymbol(systemName: icon).font(.aurea(size: 18, weight: AureaIconWeight.symbol)).foregroundStyle(tint)
         }
     }
 

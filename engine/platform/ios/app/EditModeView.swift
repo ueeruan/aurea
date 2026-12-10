@@ -161,7 +161,7 @@ struct EditToolIcon: View {
             scaled.scaleBy(x: k, y: k)
             for path in icon.paths {
                 if icon.filled { scaled.fill(path, with: .color(color)) }
-                else { scaled.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)) }
+                else { scaled.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: UiV2.shared.ligada ? AureaIconStyle.lineBold : 1.7, lineCap: .round, lineJoin: .round)) }
             }
         }
         .frame(width: size, height: size)

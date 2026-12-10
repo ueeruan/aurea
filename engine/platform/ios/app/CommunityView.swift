@@ -207,7 +207,7 @@ private struct SocialChoice<Value: Hashable>: View {
         } label: {
             HStack(spacing: 6) {
                 Text(title(selection)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption)
+                AureaSymbol(systemName: "chevron.down").font(.caption)
             }.frame(minHeight: 44)
         }
         .accessibilityLabel(label)
@@ -482,10 +482,10 @@ struct SocialPostMedia: View {
                     Image(uiImage: image).resizable()
                         .aspectRatio(contentMode: detail ? .fit : .fill).frame(width: geometry.size.width, height: geometry.size.height)
                 } else if asset.kind == "image" {
-                    Image(systemName: "photo").foregroundStyle(AureaColors.lightTextMuted)
+                    AureaSymbol(systemName: "photo").foregroundStyle(AureaColors.lightTextMuted)
                 }
                 if asset.kind == "video" {
-                    Image(systemName: "play.fill").font(.system(size: small ? 11 : 20, weight: AureaIconWeight.symbol))
+                    AureaSymbol(systemName: "play.fill").font(.system(size: small ? 11 : 20, weight: AureaIconWeight.symbol))
                         .foregroundStyle(.white).frame(width: small ? 28 : 52, height: small ? 28 : 52)
                         .background(.black.opacity(0.62), in: Circle()).accessibilityHidden(true)
                 }
@@ -584,7 +584,7 @@ private struct SocialActivity: View {
                                     .font(.caption).foregroundStyle(AureaColors.lightTextMuted)
                             }
                             Spacer()
-                            Image(systemName: "chevron.right").mirrorsInRtl().font(.caption).accessibilityHidden(true)
+                            AureaSymbol(systemName: "chevron.right").mirrorsInRtl().font(.caption).accessibilityHidden(true)
                         }
                     }.disabled(busy)
                 }
@@ -846,7 +846,7 @@ struct CommunityView: View {
     }
 
     private func headerIcon(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 21, weight: AureaIconWeight.symbol))
+        AureaSymbol(systemName: name).font(.system(size: 21, weight: AureaIconWeight.symbol))
             .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
@@ -987,7 +987,7 @@ struct CommunityView: View {
             }
         } label: {
             if overlay {
-                Image(systemName: "ellipsis").font(.system(size: AureaDims.iconXs, weight: .bold)).foregroundStyle(.white)
+                AureaSymbol(systemName: "ellipsis").font(.system(size: AureaDims.iconXs, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 28, height: 28).background(.black.opacity(0.55), in: Circle())
                     .frame(width: AureaDims.minTap, height: AureaDims.minTap).contentShape(Rectangle())
             } else {
@@ -1080,7 +1080,7 @@ struct CommunityView: View {
 
     private func postActionLabel(_ symbol: String, count: Int = 0, tint: Color = AureaColors.lightText) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: symbol).font(.system(size: 21, weight: AureaIconWeight.symbol)).foregroundStyle(tint)
+            AureaSymbol(systemName: symbol).font(.system(size: 21, weight: AureaIconWeight.symbol)).foregroundStyle(tint)
             if count > 0 { Text("\(count)").font(.subheadline) }
         }.padding(.horizontal, 9).frame(minWidth: 44, minHeight: 48).contentShape(Rectangle())
     }

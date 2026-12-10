@@ -39,6 +39,9 @@ import com.aurea.aurea.ui.theme.ClipTone
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.AureaIconStyle
 import com.aurea.aurea.ui.theme.CupertinoIconsFont
+import com.aurea.aurea.config.UiV2
+import com.aurea.aurea.ui.theme.boldGlyphFor
+import com.aurea.aurea.ui.theme.drawBoldIcon
 import com.aurea.aurea.ui.theme.LayerType
 import com.aurea.aurea.ui.theme.aureaTracking
 import kotlin.math.abs
@@ -1345,6 +1348,15 @@ internal class TimelinePainter(
      * 0.3.4: no estilo do app (cheio → contorno, `AureaIconStyle`), desenhado uma vez.
      */
     private fun DrawScope.drawGlyph(glyph: Char, sizeDp: Float, tint: Color, cx: Float, cy: Float) {
+        // UI v2: o desenho encorpado (o mesmo do CupertinoIcon), direto no canvas da timeline.
+        if (UiV2.ligada) {
+            val bold = boldGlyphFor(glyph)
+            if (bold != null) {
+                val side = sizeDp * m.density
+                drawBoldIcon(bold, side, tint, Offset(cx - side / 2f, cy - side / 2f))
+                return
+            }
+        }
         val shown = AureaIconStyle.glyph(glyph)
         val key = shown.code * 64 + sizeDp.roundToInt()
         var layout = glyphs.get(key)

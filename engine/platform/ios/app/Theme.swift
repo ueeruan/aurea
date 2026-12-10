@@ -1685,9 +1685,13 @@ enum AureaIconStyle {
     /// Traço dos ícones desenhados à mão, na caixa de 24 (multiplique pela
     /// unidade `tamanho / 24`). É o peso dos glifos da fonte CupertinoIcons, que
     /// já são de traço fino; cantos e pontas redondos.
-    static let line: CGFloat = 1.5
-    /// Peso dos SF Symbols: o regular, no mesmo traço fino dos glifos da fonte.
-    static let symbol: Font.Weight = .regular
+    /// UI v2: o traço encorpado dos `AureaBoldIcons` (2,2); desligada, o fino de antes.
+    static var line: CGFloat { UiV2.shared.ligada ? lineBold : lineThin }
+    static let lineThin: CGFloat = 1.5
+    static let lineBold: CGFloat = 2.2
+    /// Peso dos SF Symbols: o regular, no mesmo traço fino dos glifos da fonte
+    /// (semibold com a UI v2, para os símbolos que ainda não têm desenho próprio).
+    static var symbol: Font.Weight { UiV2.shared.ligada ? .semibold : .regular }
 
     /// Glifo cheio → o de contorno da mesma fonte. Vale para todo ícone que passa
     /// por `CupertinoGlyph.text` e pelos glifos da timeline. Ficam cheios só os
@@ -1972,7 +1976,11 @@ enum CupertinoGlyph {
     /// quer um `CupertinoIcon` inteiro.
     @ViewBuilder static func text(_ codepoint: Character, size: CGFloat,
                      color: Color = AureaColors.text) -> some View {
-        if codepoint == MotionBlur {
+        // UI v2: o desenho encorpado no lugar do glifo da fonte (AureaBoldIcons, gerado
+        // por tools/icons/build_bold_icons.py; o mesmo no CupertinoIcon do Android).
+        if UiV2.shared.ligada, let bold = BoldGlyph.forGlyph(codepoint) {
+            BoldIcon(glyph: bold, size: size, tint: color)
+        } else if codepoint == MotionBlur {
             Canvas { context, dimensions in
                 let unit = min(dimensions.width, dimensions.height) / 24
                 // 0.3.4: o traço fino do estilo dos ícones (AureaIconStyle.line).
@@ -2060,7 +2068,7 @@ struct AureaIconButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemName)
+            AureaSymbol(systemName: systemName)
                 .font(.aurea(size: size, weight: AureaIconWeight.symbol))
                 .foregroundStyle(enabled ? (active ? AureaColors.accent : AureaColors.text) : AureaColors.disabled)
                 .frame(width: AureaDims.chromeButtonW, height: AureaDims.chromeButtonW)
@@ -2133,7 +2141,7 @@ struct AureaKeyframeDiamond: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: on ? "diamond.fill" : "diamond")
+            AureaSymbol(systemName: on ? "diamond.fill" : "diamond")
                 .font(.aurea(size: 12, weight: AureaIconWeight.symbol))
                 .foregroundStyle(on ? AureaColors.keyframeOn : AureaColors.subtle)
                 .frame(width: AureaDims.colorWell, height: AureaDims.colorWell)

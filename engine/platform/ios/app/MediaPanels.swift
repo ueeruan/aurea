@@ -172,7 +172,7 @@ struct CameraTrackerPanel: View {
                     HStack {
                         Text(AureaText.t("cam_place_selected"))
                         Spacer()
-                        Image(systemName: "chevron.down").accessibilityHidden(true)
+                        AureaSymbol(systemName: "chevron.down").accessibilityHidden(true)
                     }
                     .font(.aurea(size: 14, weight: .semibold))
                     .padding(.horizontal, 14).frame(minHeight: 44)
@@ -506,7 +506,7 @@ private struct MotionTrackingSection: View {
                 HStack {
                     Text(AureaText.t([0, 3, 5].contains(tool) ? "trk_more_methods" : methods[tool]))
                     Spacer()
-                    Image(systemName: "chevron.down").accessibilityHidden(true)
+                    AureaSymbol(systemName: "chevron.down").accessibilityHidden(true)
                 }.frame(minHeight: 44)
             }.accessibilityIdentifier("tracker.motion.method")
             let hint = tool == 2 ? "trk_object_hint" : tool == 3 ? "trk_surface_hint"
@@ -533,7 +533,7 @@ private struct MotionTrackingSection: View {
         let selected = tool == index
         return Button { model.motionPanelTool = index } label: {
             VStack(spacing: 4) {
-                Image(systemName: symbol).accessibilityHidden(true)
+                AureaSymbol(systemName: symbol).accessibilityHidden(true)
                 Text(AureaText.t(methods[index]))
                     .font(.aurea(size: 12, weight: selected ? .semibold : .medium))
                     .multilineTextAlignment(.center)
@@ -2323,7 +2323,7 @@ struct CaptionSpeechLanguagePicker: View {
                                 HStack {
                                     Text(name(code)).font(.aurea(size: 13))
                                     Spacer()
-                                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                                    if selected { AureaSymbol(systemName: "checkmark").accessibilityHidden(true) }
                                 }
                                 .foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
                                 .padding(.horizontal, 10).frame(minHeight: 44)

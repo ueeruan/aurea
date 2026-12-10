@@ -644,7 +644,7 @@ private struct VectorOrderView: View {
                                                         from: item.position, to: target.position)
             if !moveFailed { onEdit(); load() }
         } label: {
-            Image(systemName: up ? "arrow.up" : "arrow.down").frame(width: 44, height: 44)
+            AureaSymbol(systemName: up ? "arrow.up" : "arrow.down").frame(width: 44, height: 44)
         }
         .buttonStyle(.plain)
         .disabled(target == nil)

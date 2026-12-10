@@ -1498,6 +1498,11 @@ struct TimelineView: View {
     private func glyph(_ context: inout GraphicsContext, _ glyph: Character, size: CGFloat, tint: Color, x: CGFloat, y: CGFloat) {
         // 0.3.4: o glifo no estilo do app (cheio → contorno, `AureaIconStyle`), desenhado
         // uma vez, como o `CupertinoGlyph.text`. Par do `drawGlyph` do TimelinePainter.kt.
+        if UiV2.shared.ligada, let bold = BoldGlyph.forGlyph(glyph) {
+            // UI v2: o desenho encorpado (o mesmo do CupertinoGlyph.text), direto no canvas.
+            BoldIconData.draw(bold, in: &context, rect: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size), tint: tint)
+            return
+        }
         context.draw(Text(String(AureaIconStyle.glyph(glyph))).font(CupertinoFont.font(size)).foregroundColor(tint), at: CGPoint(x: x, y: y))
     }
     private func fittedName(_ name: String, width: CGFloat, size: CGFloat = 11, weight: UIFont.Weight = .medium) -> String {

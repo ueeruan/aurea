@@ -1076,7 +1076,7 @@ private val AddBarPillShape = RoundedCornerShape(percent = 50)
  * traço fino do estilo dos ícones ([AureaIconStyle.Line]), o mesmo peso dos glifos
  * da fonte ao lado.
  */
-private const val ADD_BAR_STROKE = AureaIconStyle.Line
+private val ADD_BAR_STROKE: Float get() = AureaIconStyle.Line
 
 /**
  * Ícones da barra: os do AUREA (fonte CupertinoIcons) e, onde a

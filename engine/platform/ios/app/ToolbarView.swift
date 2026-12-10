@@ -199,7 +199,7 @@ struct TopBarView: View {
         Button {
             if model.status.playing != 0 { model.playPause() }
             shell.commandSearch = true
-        } label: { Image(systemName: "magnifyingglass").fontWeight(AureaIconWeight.symbol).foregroundStyle(tint).frame(width: 44, height: 44).contentShape(Rectangle()) }
+        } label: { AureaSymbol(systemName: "magnifyingglass").fontWeight(AureaIconWeight.symbol).foregroundStyle(tint).frame(width: 44, height: 44).contentShape(Rectangle()) }
             .buttonStyle(.plain).accessibilityLabel(AureaText.t("edt_cmd_search_desc")).accessibilityIdentifier("commandSearchOpen")
     }
 
@@ -1770,7 +1770,7 @@ private struct ShellMenuRow: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 17, weight: AureaIconWeight.symbol)).foregroundStyle(color).frame(width: 20, height: 20)
+                    AureaSymbol(systemName: symbol).font(.system(size: 17, weight: AureaIconWeight.symbol)).foregroundStyle(color).frame(width: 20, height: 20)
                 } else {
                     CupertinoGlyph.text(glyph, size: 20, color: color).mirrorsInRtl(CupertinoGlyph.mirrorsInRtl(glyph)).frame(width: 20, height: 20)
                 }

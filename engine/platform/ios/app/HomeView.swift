@@ -50,7 +50,7 @@ struct DonationCard: View {
                     Text(AureaText.t("donation_title")).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.lightText)
                     Text(AureaText.t("donation_note")).font(.aurea(size: 11)).foregroundStyle(AureaColors.lightTextMuted)
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "heart").font(.system(size: 24, weight: AureaIconWeight.symbol)).foregroundStyle(AureaColors.lightAccentInk)
+                AureaSymbol(systemName: "heart").font(.system(size: 24, weight: AureaIconWeight.symbol)).foregroundStyle(AureaColors.lightAccentInk)
             }.padding(.horizontal, 15).padding(.vertical, 12)
                 .background(AureaColors.lightSurfaceAlt, in: RoundedRectangle(cornerRadius: 6))
         }.buttonStyle(.plain)

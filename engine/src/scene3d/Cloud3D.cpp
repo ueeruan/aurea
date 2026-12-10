@@ -52,6 +52,8 @@ struct Preset {
     Vec3 albedo{1.f, 1.f, 1.f};
     f32 towerAffinity = .2f;       ///< quanto "Altura das torres" estica a caixa
     f32 warp = .45f;               ///< ruído grosso no contorno (lóbulos deixam de ser esferas)
+    f32 anvil = 0.f;               ///< topo liso (bigorna): a Alta/Ultra quase não corrói ali
+    f32 style = 0.f;               ///< 1 = pratos empilhados (lenticular), 2 = espiral (rolo)
 };
 
 Preset make(Vec3 dims, f32 lobes, f32 radius, Layout layout) {
@@ -92,7 +94,7 @@ const Preset& preset(u32 type) {
           p.density = .38f; p.albedo = {.95f, .96f, .98f}; p.warp = .2f; }
         { auto& p = t[7] = make({1.3f, .42f, 1.f}, 3, .42f, Layout::Lens);          // Lenticular
           p.aniso = {1.f, 3.2f, 1.25f}; p.noiseScale = 2.5f; p.noiseAniso = {1.f, 2.f, 1.f};
-          p.erosion = .08f; p.soft = .035f; p.billow = .15f; p.wisp = 0.f; p.density = 1.1f; p.warp = .1f; }
+          p.erosion = .08f; p.soft = .035f; p.billow = .15f; p.wisp = 0.f; p.density = 1.1f; p.warp = .1f; p.style = 1.f; }
         // --- Altas --------------------------------------------------------
         { auto& p = t[8] = make({1.6f, .22f, 1.f}, 7, .13f, Layout::Streaks);       // Cirro
           p.aniso = {.18f, 2.f, 1.f}; p.noiseScale = 6.f; p.noiseAniso = {.18f, 2.5f, 1.6f};
@@ -108,7 +110,9 @@ const Preset& preset(u32 type) {
         { auto& p = t[11] = make({1.05f, 1.f, .95f}, 14, .2f, Layout::Anvil);       // Cúmulo-nimbo com bigorna
           p.spreadStart = .18f; p.spread = 2.4f; p.topY = .42f; p.baseY = -.44f; p.baseSoft = .05f;
           p.noiseScale = 5.f; p.erosion = .25f; p.soft = .07f; p.billow = .85f; p.wisp = .12f;
-          p.density = 1.5f; p.albedo = {.9f, .91f, .94f}; p.towerAffinity = 1.f; }
+          p.density = 1.5f; p.albedo = {.9f, .91f, .94f}; p.towerAffinity = 1.f;
+          // A bigorna: uma lâmina larga e lisa no topo (fiapos só na borda).
+          p.sheet = .9f; p.sheetY = .33f; p.sheetThick = .08f; p.anvil = 1.f; }
         { auto& p = t[12] = make({1.5f, .5f, 1.2f}, 14, .12f, Layout::Pouches);     // Mammatus
           p.sheet = 1.f; p.sheetY = .18f; p.sheetThick = .22f; p.noiseScale = 4.f; p.erosion = .12f;
           p.soft = .06f; p.billow = .9f; p.wisp = 0.f; p.density = 1.2f; p.albedo = {.86f, .84f, .86f}; }
@@ -119,7 +123,7 @@ const Preset& preset(u32 type) {
         { auto& p = t[14] = make({1.7f, .38f, .45f}, 6, .3f, Layout::Tube);         // Nuvem rolo
           p.aniso = {.35f, 1.f, 1.f}; p.noiseScale = 4.f; p.noiseAniso = {.35f, 1.f, 1.f};
           p.erosion = .15f; p.soft = .05f; p.billow = .6f; p.wisp = .05f; p.density = 1.2f; p.warp = .25f;
-          p.albedo = {.85f, .87f, .9f}; }
+          p.albedo = {.85f, .87f, .9f}; p.style = 2.f; }
         // --- Rasteiras ----------------------------------------------------
         { auto& p = t[15] = make({1.7f, .45f, 1.3f}, 7, .26f, Layout::Ground);      // Banco de neblina
           p.aniso = {.6f, 1.3f, .6f}; p.sheet = .8f; p.sheetY = -.32f; p.sheetThick = .25f; p.ground = 1.2f;
@@ -177,6 +181,7 @@ Preset blend_presets(const Preset& a, const Preset& b, f32 t) {
     p.cellScale = lerpf(a.cellScale, b.cellScale, t);
     p.density = lerpf(a.density, b.density, t);
     p.warp = lerpf(a.warp, b.warp, t);
+    p.anvil = lerpf(a.anvil, b.anvil, t);
     p.albedo = lerp3(a.albedo, b.albedo, t);
     p.towerAffinity = lerpf(a.towerAffinity, b.towerAffinity, t);
     return p;
@@ -436,8 +441,8 @@ void pack(const Settings& s, const One& one, const Budget& budget, Draw& d) {
     d.data[8] = Vec4{wind.x, wind.z, tear, tear * .35f * dims.y};
     d.data[9] = Vec4{fa.x, fa.y, fa.z, loopW};
     d.data[10] = Vec4{fb.x, fb.y, fb.z, p.density};
-    d.data[11] = Vec4{pa0.x, pa0.y, pa0.z, 0.f};
-    d.data[12] = Vec4{pb0.x, pb0.y, pb0.z, 0.f};
+    d.data[11] = Vec4{pa0.x, pa0.y, pa0.z, p.anvil};
+    d.data[12] = Vec4{pb0.x, pb0.y, pb0.z, p.style};
     d.data[13] = Vec4{p.albedo.x, p.albedo.y, p.albedo.z, std::max(0.f, s.sun)};
     d.data[14] = Vec4{s.litTint.x, s.litTint.y, s.litTint.z, std::max(0.f, s.rim)};
     d.data[15] = Vec4{s.shadeTint.x, s.shadeTint.y, s.shadeTint.z, std::max(0.f, s.scatter)};

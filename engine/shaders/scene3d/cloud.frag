@@ -234,7 +234,7 @@ float kit_shape(vec3 q, out float valley) {
         // estrato vira um lençol com relevo e borda irregular, não um disco.
         float nf = kit_noise((q + u.cloud[7].xyz) * vec3(2.3, 1.1, 2.3) * max(0.6, u.cloud[5].x * 0.4));
         float band = 1.0 - abs(q.y - yc) / (sh.z * (0.55 + 0.9 * nf));
-        float foot = (0.47 - length(q.xz / max(dims.xz, vec2(1e-3)))) * 5.0 + (nf - 0.5) * 1.8;
+        float foot = (0.41 - length(q.xz / max(dims.xz, vec2(1e-3)))) * 5.0 + (nf - 0.5) * 1.8;
         field = smax_poly(field, sh.x * min(band, foot), k);
     }
     // Base plana, topo achatado, rarefação com a altura e a guarda da caixa.
@@ -279,36 +279,43 @@ float kit_density(vec3 q, int octaves, float detailGain) {
     float d;
     float density;
     if (octaves >= 4) {
-        // ALTA/ULTRA (Schneider, Horizon Zero Dawn): o Perlin-Worley corrói os
-        // lóbulos, o Worley fino recorta a borda (fofo em cima, fiapos
-        // embaixo), a densidade varia por dentro e a borda fica translúcida.
+        // ALTA/ULTRA (Schneider, Horizon Zero Dawn): a forma vira uma densidade
+        // que sobe da borda para o miolo, e o ruído só a REMAPEIA —
+        // remap(d, erosão·k, 1, 0, 1) — com k menor por dentro: tira material
+        // da borda, quase nada do miolo; a nuvem não se parte.
         vec3 nq = (q + u.cloud[7].xyz) * c5.x * u.cloud[6].xyz;
-        float pw = kit_pw(nq);
-        // Tipos macios (cirro, névoa, poeira) já são ralos: corroem menos.
+        float ramp = min(soft + 0.5 * erosionAmp + 0.25, 0.6);
+        float dshape = smoothstep(0.0, ramp, shape - c5.w * valley);
+        if (dshape <= 0.0) return 0.0;
+        vec3 dims = kit_dims();
+        float h01 = clamp(q.y / max(dims.y, 1e-3) + 0.5, 0.0, 1.0);
         float soft01 = clamp((soft - 0.06) / 0.24, 0.0, 1.0);
-        float ek = mix(1.0, 0.4, soft01);
-        // O Perlin-Worley esculpe sem partir os lóbulos (os pescoços ficam).
-        float base = shape - (0.5 * erosionAmp + 0.3) * ek * (1.0 - pw) - c5.w * valley;
-        if (base <= 0.0) return 0.0;
-        float band = 2.0 * soft + erosionAmp + 0.5;
-        float e01 = clamp(base / band, 0.0, 1.0);
-        if (e01 < 1.0) {
-            // Couve-flor: ~4 bolhas por lóbulo, com a altura delas igual ao tamanho.
-            float h01 = clamp(q.y / max(kit_dims().y, 1e-3) + 0.5, 0.0, 1.0);
+        float k = mix(1.0, 0.45, soft01);
+        if (u.cloud[12].w > 0.5) k *= 0.35;   // lenticular e rolo: lisos
+        // Bigorna: lâmina lisa no topo; só a borda dela se desfia.
+        float anvil = u.cloud[11].w * smoothstep(u.cloud[3].y, u.cloud[3].y + 0.25 * dims.y, q.y);
+        float kin = k * (1.0 - 0.75 * dshape) * mix(1.0, 1.0 - dshape, anvil);
+        // Perlin-Worley: afina (nunca apaga — fica o véu que une as células).
+        float pw = kit_pw(nq);
+        float lo1 = min((1.0 - pw) * (0.55 * erosionAmp + 0.3) * kin, 0.6 * dshape);
+        float d0 = (dshape - lo1) / max(1e-3, 1.0 - lo1);
+        density = d0;
+        if (d0 < 0.98 && kin > 0.01) {
+            // Worley fino: recorta a borda (fofo em cima, fiapos embaixo).
             float w = kit_wd(nq, octaves >= 5);
-            float det = mix(w, 1.0 - w, clamp(0.35 + 0.5 * c5.z + 0.6 * h01 - 0.3, 0.0, 1.0));
+            float det = mix(w, 1.0 - w, clamp(0.05 + 0.5 * c5.z + 0.6 * h01, 0.0, 1.0));
             det = det * det * (3.0 - 2.0 * det);
-            base -= det * (0.8 * erosionAmp + 0.32) * ek * (1.0 - 0.6 * e01);
-            if (base <= 0.0) return 0.0;
+            float lo2 = det * (0.6 * erosionAmp + 0.55) * kin;
+            density = clamp((d0 - lo2) / max(1e-3, 1.0 - lo2), 0.0, 1.0);
         }
-        density = smoothstep(0.0, 1.4 * soft + 0.02, base);
-        density *= mix(mix(0.42, 0.8, soft01), 1.0, pw);
+        // Por dentro a densidade varia; a borda fica translúcida (a rampa).
+        density *= mix(mix(0.5, 0.85, soft01), 1.0, pw);
         if (c5.y > 0.0 && density < 1.0) {
             vec2 wind = u.cloud[8].xy;
             vec3 wq = vec3(dot(q.xz, wind), q.y, dot(q.xz, vec2(-wind.y, wind.x)));
             vec3 sq = (wq + u.cloud[7].zxy) * c5.x * vec3(0.35, 3.2, 3.2) + vec3(dot(u.cloud[10].xz, wind) * c5.x, 0.0, 0.0);
             float streak = smoothstep(0.3, 0.75, kit_noise(sq));
-            density *= mix(1.0, streak, c5.y * (1.0 - density));
+            density *= mix(1.0, streak, c5.y * (1.0 - density) * (1.0 - anvil * dshape));
         }
     // Por dentro o ruído não muda nada: pula (o custo fica só na borda).
     } else if (shape > soft + erosionAmp + c5.w) {
@@ -331,6 +338,22 @@ float kit_density(vec3 q, int octaves, float detailGain) {
     if (cell > 0.0 && density > 0.0) {
         float c = kit_noise((q + u.cloud[7].yzx) * u.cloud[7].w);
         density *= mix(1.0, smoothstep(0.32, 0.68, c), cell);
+    }
+    // Estilos sem ruído (todas as qualidades, custo de um seno):
+    float style = u.cloud[12].w;
+    if (style > 0.5 && density > 0.0) {
+        vec3 dims = kit_dims();
+        if (style < 1.5) {
+            // Lenticular: pratos empilhados, com frestas finas entre as camadas.
+            float y = (q.y / max(dims.y, 1e-3) + 0.5) * 6.0 + 0.12 * sin(q.x * 9.0 + q.z * 7.0);
+            float gap = abs(fract(y) - 0.5) * 2.0;
+            density *= mix(1.0, 0.04, smoothstep(0.6, 0.9, gap));
+        } else {
+            // Rolo: estrias em espiral ao longo do eixo (o tubo gira).
+            vec2 r = q.yz / max(0.5 * dims.yz, vec2(1e-3));
+            float s = sin(2.0 * atan(r.y, r.x) + 9.0 * length(r) - 9.4 * q.x / max(dims.x, 1e-3));
+            density *= mix(0.12, 1.0, smoothstep(-0.35, 0.45, s));
+        }
     }
     return density * u.cloud[10].w;
 }
@@ -478,7 +501,7 @@ void main() {
             if (!visible && alpha > 0.003) { front = q / dims; visible = true; }
             float h01 = clamp(q.y / max(dims.y, 1e-3) + 0.5, 0.0, 1.0);
             // Céu por cima, chão escuro por baixo (base escura).
-            vec3 lighting = hq ? sky * mix(1.0, 0.16 + 1.08 * pow(h01, 0.7), clamp(0.8 * underside, 0.0, 1.0))
+            vec3 lighting = hq ? sky * mix(1.0, 0.1 + 1.15 * smoothstep(0.05, 0.85, h01), clamp(0.9 * underside, 0.0, 1.0))
                                : sky * mix(1.0, 0.3 + 0.8 * h01, clamp(0.8 * underside, 0.0, 1.0));
             if (directLight) {
                 // Sombra própria: densidade rumo à luz (passos que crescem).
@@ -513,7 +536,7 @@ void main() {
                     float powder = 1.0 - exp(-0.25 * sigma);
                     ms *= mix(1.0, mix(powder, 1.0, forwardness), 0.85);
                     // Base escura: a luz direta também cai perto da base.
-                    float heightSun = mix(1.0, 0.3 + 0.7 * smoothstep(0.0, 0.7, h01), clamp(0.8 * underside, 0.0, 1.0));
+                    float heightSun = mix(1.0, 0.2 + 0.8 * smoothstep(0.1, 0.75, h01), clamp(0.9 * underside, 0.0, 1.0));
                     lighting += sunLight * (ms * heightSun + 0.03);
                 } else {
                 // Espalhamento múltiplo (aproximação em oitavas): a luz que

@@ -1887,6 +1887,47 @@ public:
     /// Malha deformada no playhead (o mesmo contorno e densidade do render):
     /// 6 floats por triângulo (u, v dos 3 vértices). Devolve o necessário.
     u32 query_puppet_mesh(u64 layerId, u32 effectId, f32* out, u32 capacity) noexcept;
+    /// 1.1.6 — rig do Fantoche (tipos de pino, balanço, parâmetros).
+    /// Cabeçalho: [0] 1 = rig disponível, [1] pinos ligados, [2] vagas de
+    /// balanço, [3] vagas de parâmetro, [4] triângulos, [5] expansão, [6]
+    /// rigidez. Depois, por pino ligado kPuppetRigPinFloats: índice, tipo,
+    /// ângulo (°, com os parâmetros), quantidade, raio (fração da diagonal),
+    /// cadeia (−1 = nenhuma), lugar na cadeia (+100 = key de ângulo aqui).
+    /// Por vaga de balanço kPuppetRigChainFloats: ligada, nº de pinos,
+    /// predefinição, 8 pinos (−1 vazio), rigidez, amortecimento, gravidade,
+    /// vento, velocidade, força, onda, peso da ponta, aleatoriedade, semente,
+    /// automático, travar raiz. Por vaga de parâmetro kPuppetRigParamFloats:
+    /// usado, faixa (1 = −1..1), valor, key aqui, animado, nº de chaves de pose.
+    static constexpr u32 kPuppetRigHeader = 8;
+    static constexpr u32 kPuppetRigPinFloats = 7;
+    static constexpr u32 kPuppetRigChainFloats = 23;
+    static constexpr u32 kPuppetRigParamFloats = 6;
+    u32 query_puppet_rig(u64 layerId, u32 effectId, f32* out, u32 capacity) noexcept;
+    /// Operações de `puppet_rig_edit` (a = pino/cadeia/parâmetro; b e
+    /// `values` conforme a operação). Devolve ≥ 0 (vaga criada, tipo, key
+    /// ligada) ou −1 inválido, −2 sem vaga, −3 parâmetro no zero (a pose se
+    /// grava num extremo).
+    enum PuppetRigOp : u32 {
+        kPuppetRigSetPinType = 0,     ///< a pino, values[0] tipo
+        kPuppetRigSetPinAngle,        ///< a pino, values[0] graus; b ≥ 0 = pose do parâmetro b
+        kPuppetRigSetPinShape,        ///< a pino, values[0] quantidade, values[1] raio (NaN = mantém)
+        kPuppetRigAddChain,           ///< values = pinos da raiz à ponta (2..8)
+        kPuppetRigDeleteChain,        ///< a cadeia
+        kPuppetRigSetChainField,      ///< a cadeia, b campo (Puppet.hpp ChainField), values[0]
+        kPuppetRigApplyPreset,        ///< a cadeia, b predefinição (1 leve, 2 médio, 3 pesado)
+        kPuppetRigAddParam,           ///< b 1 = −1..1, 0 = 0..1
+        kPuppetRigDeleteParam,        ///< a parâmetro
+        kPuppetRigSetParamValue,      ///< a parâmetro, values[0] (regra de key do arrasto)
+        kPuppetRigSetParamRange,      ///< a parâmetro, b 1 = −1..1
+        kPuppetRigClearPose,          ///< a parâmetro
+        kPuppetRigPoseMovePin,        ///< a parâmetro, b pino, values = u, v (posição que o pino terá no valor atual)
+        kPuppetRigToggleParamKey,     ///< a parâmetro: liga/desliga a key no playhead
+        kPuppetRigSetMesh,            ///< values = triângulos, expansão, rigidez (NaN = mantém)
+    };
+    i32 puppet_rig_edit(u64 layerId, u32 effectId, u32 op, i32 a, i32 b, const f32* values, u32 count, bool autoKey,
+                        bool continuing) noexcept;
+    std::vector<std::string> puppet_rig_names(u64 layerId, u32 effectId) noexcept;
+    bool puppet_rig_rename(u64 layerId, u32 effectId, u32 param, const std::string& name) noexcept;
     /// Tamanho natural da camada (px) e contorno opaco dela agora — imagem
     /// (alfa) ou recorte do Rotobrush já calculado. Sob modelMutex_.
     void puppet_layer_size(const Layer& l, f32& w, f32& h) const noexcept;

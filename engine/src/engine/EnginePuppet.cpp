@@ -14,11 +14,14 @@
 #include "aurea/effects/Puppet.hpp"
 #include "aurea/ai/RotoService.hpp"
 #include "aurea/render/Renderer.hpp"
+#include "aurea/timeline/LayerWorld.hpp"
 #include "AutoRigParts.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <string>
 
 namespace aurea {
 namespace {
@@ -41,20 +44,80 @@ Vec2 pin_value(const Layer& l, const EffectInstance& e, u32 param, FrameIndex lo
     return v;
 }
 
-bool pin_on(const EffectInstance& e, u32 i) noexcept {
-    const u32 p = puppet::pin_on(i);
-    return p < e.params.size() && e.params[p].constant.v[0] > 0.5f;
+bool pin_on(const EffectInstance& e, u32 i) noexcept { return puppet::pin_enabled(e, i); }
+
+
+/// Mundo 2D da camada (com os pais) para o balanço no palco: a mesma conta do
+/// render (Renderer::host_world_2d).
+struct StageWorld {
+    const Composition* comp = nullptr;
+    const Layer* layer = nullptr;
+};
+bool stage_world(void* user, f64 compTime, f32 m[6]) {
+    const StageWorld& w = *static_cast<const StageWorld*>(user);
+    if (!w.comp || !w.layer) return false;
+    const Mat4 mat = world::world_2d_frac(*w.comp, *w.layer, compTime);
+    m[0] = mat.col[0].x; m[1] = mat.col[0].y; m[2] = mat.col[1].x; m[3] = mat.col[1].y; m[4] = mat.col[3].x; m[5] = mat.col[3].y;
+    return true;
 }
 
-/// Pinos ligados no instante (frações da camada), com o índice de cada um.
+puppet::RigInput rig_input(const Composition* comp, const Layer& l, const EffectInstance& e, f32 w, f32 h, StageWorld& world) {
+    world.comp = comp;
+    world.layer = &l;
+    puppet::RigInput in;
+    in.layer = &l;
+    in.effect = &e;
+    in.width = w;
+    in.height = h;
+    in.fps = comp && comp->fps() > 0.0 ? comp->fps() : 30.0;
+    in.compOffset = static_cast<f64>(l.start.value - l.offset.value);
+    in.world = comp ? &stage_world : nullptr;
+    in.user = &world;
+    return in;
+}
+
+/// Pinos ligados no instante (frações da camada), com o índice de cada um:
+/// a posição animada mais os parâmetros do rig (sem o balanço — o pino fica
+/// onde o dedo o pôs; a malha mostra o balanço).
 std::vector<puppet::Pin> pins_at(const Layer& l, const EffectInstance& e, FrameIndex local, std::vector<u32>* index) {
+    StageWorld world;
+    const puppet::RigInput in = rig_input(nullptr, l, e, 1.0f, 1.0f, world);
     std::vector<puppet::Pin> pins;
-    for (u32 i = 0; i < puppet::kMaxPins; ++i) {
-        if (!pin_on(e, i)) continue;
-        pins.push_back(puppet::Pin{pin_value(l, e, puppet::pin_rest(i), local), pin_value(l, e, puppet::pin_pos(i), local)});
-        if (index) index->push_back(i);
-    }
+    puppet::rig_pins(in, static_cast<f64>(local.value), false, pins, index);
     return pins;
+}
+
+/// Quanto os parâmetros do rig deslocam cada pino agora (fração).
+void rig_delta(const Layer& l, const EffectInstance& e, FrameIndex local, Vec2 delta[puppet::kMaxPins],
+               f32 angle[puppet::kMaxPins], i32 skipParam = -1) {
+    f32 vals[puppet::kMaxRigParams];
+    puppet::rig_values_at(l, e, static_cast<f64>(local.value), vals);
+    if (skipParam >= 0 && skipParam < static_cast<i32>(puppet::kMaxRigParams)) vals[skipParam] = 0.0f;
+    puppet::rig_offsets(e.puppetRig, vals, puppet::kMaxRigParams, delta, angle);
+}
+
+u32 pin_type_of(const EffectInstance& e, u32 i) noexcept {
+    if (puppet::pin_shape(i) >= e.params.size()) return puppet::kPinPosition;
+    const f32 t = e.params[puppet::pin_type(i)].constant.v[0];
+    return std::isfinite(t) ? static_cast<u32>(std::clamp(std::lround(t), 0l, static_cast<long>(puppet::kPinTypeCount - 1))) : 0u;
+}
+
+/// Grava um parâmetro escalar no instante pela regra do arrasto: key se a
+/// trilha já anima ou com `autoKey`; sempre também a constante.
+void write_scalar(Layer& l, EffectInstance& e, u32 param, f32 value, FrameIndex local, bool autoKey) {
+    if (param >= e.params.size()) return;
+    Track* t = l.tracks.find(TrackProperty::EffectParam, e.id, param_track_key(param, 0));
+    if ((t && !t->keys.empty()) || autoKey) {
+        Track& tr = t ? *t : l.tracks.get_or_create(TrackProperty::EffectParam, e.id, param_track_key(param, 0));
+        if (tr.keys.empty()) {
+            const f32 initial = e.params[param].constant.v[0];
+            tr.staticValue = initial;
+            const FrameIndex start = l.local_time(l.start);
+            if (local.value > start.value) (void)tr.set(start, initial, Interpolation::Linear);
+        }
+        (void)tr.set(local, value);
+    }
+    e.params[param].constant.v[0] = value;
 }
 
 /// Grava a posição do pino no instante: keyframe se a trilha já anima ou com
@@ -89,9 +152,10 @@ void outline_of(const EffectInstance& e, f32* rows) noexcept {
 }
 
 /// A malha do efeito (a mesma do render: contorno e densidade) e a deformada
-/// no instante, em FRAÇÃO da camada (ARAP no tamanho real `w`×`h`).
-void mesh_at(const Layer& l, const EffectInstance& e, FrameIndex local, f32 w, f32 h, puppet::Mesh& mesh,
-             std::vector<Vec2>& def) {
+/// no instante, em FRAÇÃO da camada (ARAP no tamanho real `w`×`h`), com o
+/// rig inteiro — parâmetros e balanço — como no export.
+void mesh_at(const Composition* comp, const Layer& l, const EffectInstance& e, FrameIndex local, f32 w, f32 h,
+             puppet::Mesh& mesh, std::vector<Vec2>& def, std::vector<puppet::Pin>* pinsOut = nullptr) {
     f32 rows[puppet::kOutline];
     outline_of(e, rows);
     std::vector<u8> cells;
@@ -100,12 +164,35 @@ void mesh_at(const Layer& l, const EffectInstance& e, FrameIndex local, f32 w, f
     const f32 expansion = e.params.size() > puppet::kExpansion ? e.params[puppet::kExpansion].constant.v[0] : 3.0f;
     puppet::build_mesh(w, h, static_cast<u32>(std::max(20, tris)), expansion, mesh, outlined ? cells.data() : nullptr,
                        outlined ? puppet::kOutline : 0u, outlined ? puppet::kOutline : 0u);
-    std::vector<puppet::Pin> pins = pins_at(l, e, local, nullptr);
-    for (puppet::Pin& p : pins) { p.rest = Vec2{p.rest.x * w, p.rest.y * h}; p.pos = Vec2{p.pos.x * w, p.pos.y * h}; }
-    const f32 rigidity = e.params.size() > puppet::kRigidity ? e.params[puppet::kRigidity].constant.v[0] / 100.0f : 0.0f;
+    StageWorld world;
+    const puppet::RigInput in = rig_input(comp, l, e, w, h, world);
+    std::vector<puppet::Pin> pins;
+    puppet::rig_pins(in, static_cast<f64>(local.value), true, pins);
+    const f32 rigidity = e.params.size() > puppet::kRigidity
+        ? puppet::param_at(l, e, puppet::kRigidity, 0, static_cast<f64>(local.value)) / 100.0f : 0.0f;
     puppet::deform(mesh, pins, rigidity, def);
     for (Vec2& v : mesh.rest) v = Vec2{v.x / w, v.y / h};
     for (Vec2& v : def) v = Vec2{v.x / w, v.y / h};
+    if (pinsOut) {
+        for (puppet::Pin& p : pins) { p.rest = Vec2{p.rest.x / w, p.rest.y / h}; p.pos = Vec2{p.pos.x / w, p.pos.y / h}; }
+        *pinsOut = std::move(pins);
+    }
+}
+
+/// Onde o ponto de repouso `rest` (fração) está na malha deformada.
+Vec2 carry_point(const puppet::Mesh& mesh, const std::vector<Vec2>& def, Vec2 rest) noexcept {
+    for (u32 t = 0; t * 3 + 2 < mesh.tris.size(); ++t) {
+        const Vec2 a = mesh.rest[mesh.tris[t * 3]], b = mesh.rest[mesh.tris[t * 3 + 1]], c = mesh.rest[mesh.tris[t * 3 + 2]];
+        const f32 d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+        if (std::fabs(d) < 1e-12f) continue;
+        const f32 u = ((b.y - c.y) * (rest.x - c.x) + (c.x - b.x) * (rest.y - c.y)) / d;
+        const f32 v = ((c.y - a.y) * (rest.x - c.x) + (a.x - c.x) * (rest.y - c.y)) / d;
+        const f32 k = 1.0f - u - v;
+        if (u < -1e-4f || v < -1e-4f || k < -1e-4f) continue;
+        const Vec2 A = def[mesh.tris[t * 3]], B = def[mesh.tris[t * 3 + 1]], C = def[mesh.tris[t * 3 + 2]];
+        return Vec2{u * A.x + v * B.x + k * C.x, u * A.y + v * B.y + k * C.y};
+    }
+    return rest;
 }
 
 } // namespace
@@ -186,7 +273,7 @@ u32 Engine::query_puppet_mesh(u64 layerId, u32 effectId, f32* out, u32 capacity)
     puppet_layer_size(*l, w, h);
     puppet::Mesh mesh;
     std::vector<Vec2> def;
-    mesh_at(*l, *e, l->local_time(editing_frame_locked()), w, h, mesh, def);
+    mesh_at(comp, *l, *e, l->local_time(editing_frame_locked()), w, h, mesh, def);
     const u32 need = static_cast<u32>(mesh.tris.size()) * 2;
     if (!out || capacity < need) return need;
     for (usize i = 0; i < mesh.tris.size(); ++i) {
@@ -209,10 +296,22 @@ u32 Engine::query_puppet(u64 layerId, u32 effectId, f32* out, u32 capacity) noex
     const u32 need = n * kPuppetPinFloats;
     if (!out || capacity < need) return need;
     const FrameIndex local = l->local_time(editing_frame_locked());
+    std::vector<u32> index;
+    const std::vector<puppet::Pin> pins = pins_at(*l, *e, local, &index);
+    // Goma, dobra e sobreposição não prendem: aparecem onde a malha os leva.
+    bool loose = false;
+    for (const puppet::Pin& p : pins) loose |= p.type != puppet::kPinPosition;
+    puppet::Mesh mesh;
+    std::vector<Vec2> def;
+    if (loose) {
+        f32 w, h;
+        puppet_layer_size(*l, w, h);
+        mesh_at(comp, *l, *e, local, w, h, mesh, def);
+    }
     u32 k = 0;
-    for (u32 i = 0; i < puppet::kMaxPins; ++i) {
-        if (!pin_on(*e, i)) continue;
-        const Vec2 p = pin_value(*l, *e, puppet::pin_pos(i), local);
+    for (usize j = 0; j < pins.size() && k < n; ++j) {
+        const u32 i = index[j];
+        const Vec2 p = pins[j].type == puppet::kPinPosition || !loose ? pins[j].pos : carry_point(mesh, def, pins[j].rest);
         const Track* tx = l->tracks.find(TrackProperty::EffectParam, e->id, param_track_key(puppet::pin_pos(i), 0));
         f32* o = out + k * kPuppetPinFloats;
         o[0] = static_cast<f32>(i);
@@ -246,7 +345,7 @@ i32 Engine::puppet_add_pin(u64 layerId, u32 effectId, f32 u, f32 v) noexcept {
         puppet_layer_size(*l, w, h);
         puppet::Mesh mesh;
         std::vector<Vec2> def;
-        mesh_at(*l, *e, local, w, h, mesh, def);
+        mesh_at(comp, *l, *e, local, w, h, mesh, def);
         (void)puppet::rest_point(mesh, def, Vec2{u, v}, rest);
     }
     // Primeiro pino: o contorno da camada neste instante vira a malha (AE).
@@ -263,10 +362,26 @@ i32 Engine::puppet_add_pin(u64 layerId, u32 effectId, f32 u, f32 v) noexcept {
     r.v[0] = rest.x; r.v[1] = rest.y;
     ParamValue& p = e->params[puppet::pin_pos(i)].constant;
     p.v[0] = u; p.v[1] = v;
+    // Os parâmetros do rig já deslocam este lugar? O pino nasce sob o dedo.
+    {
+        Vec2 delta[puppet::kMaxPins];
+        f32 angle[puppet::kMaxPins];
+        rig_delta(*l, *e, local, delta, angle);
+        p.v[0] = u - delta[i].x;
+        p.v[1] = v - delta[i].y;
+    }
+    if (puppet::pin_shape(i) < e->params.size()) {
+        e->params[puppet::pin_type(i)].constant.v[0] = static_cast<f32>(puppet::kPinPosition);
+        e->params[puppet::pin_angle(i)].constant.v[0] = 0.0f;
+        ParamValue& shape = e->params[puppet::pin_shape(i)].constant;
+        shape.v[0] = 50.0f;
+        shape.v[1] = puppet::kDefaultPinRadius;
+    }
     // Pino novo numa camada já animada: a trilha dele começa onde foi posto.
     l->tracks.remove_if([&](const Track& t) {
         return t.property == TrackProperty::EffectParam && t.effectIndex == e->id
-            && (t.effectParamIndex == param_track_key(puppet::pin_pos(i), 0) || t.effectParamIndex == param_track_key(puppet::pin_pos(i), 1));
+            && (t.effectParamIndex == param_track_key(puppet::pin_pos(i), 0) || t.effectParamIndex == param_track_key(puppet::pin_pos(i), 1)
+                || (puppet::pin_shape(i) < e->params.size() && t.effectParamIndex == param_track_key(puppet::pin_angle(i), 0)));
     });
     project_->mark_dirty();
     request_render();
@@ -649,9 +764,29 @@ bool Engine::puppet_move_pin(u64 layerId, u32 effectId, u32 pin, f32 u, f32 v, b
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     EffectInstance* e = puppet_effect(l, effectId);
     if (!e || pin >= puppet::kMaxPins || !pin_on(*e, pin) || !std::isfinite(u) || !std::isfinite(v)) return false;
+    const FrameIndex local = l->local_time(editing_frame_locked());
     if (!continuing) history_.before_mutation(*comp, project_->timeline().current(), "mover pino");
     bump_model_revision_locked();
-    write_pin_pos(*l, *e, pin, Vec2{u, v}, l->local_time(editing_frame_locked()), autoKey);
+    if (pin_type_of(*e, pin) != puppet::kPinPosition) {
+        // Goma, dobra e sobreposição só marcam um lugar da imagem: arrastar
+        // muda o lugar (o ponto de repouso sob o dedo), sem key.
+        f32 w, h;
+        puppet_layer_size(*l, w, h);
+        puppet::Mesh mesh;
+        std::vector<Vec2> def;
+        mesh_at(comp, *l, *e, local, w, h, mesh, def);
+        Vec2 rest{u, v};
+        (void)puppet::rest_point(mesh, def, Vec2{u, v}, rest);
+        ParamValue& r = e->params[puppet::pin_rest(pin)].constant;
+        r.v[0] = rest.x; r.v[1] = rest.y;
+        ParamValue& p = e->params[puppet::pin_pos(pin)].constant;
+        p.v[0] = rest.x; p.v[1] = rest.y;
+    } else {
+        Vec2 delta[puppet::kMaxPins];
+        f32 angle[puppet::kMaxPins];
+        rig_delta(*l, *e, local, delta, angle);
+        write_pin_pos(*l, *e, pin, Vec2{u - delta[pin].x, v - delta[pin].y}, local, autoKey);
+    }
     project_->mark_dirty();
     request_render();
     return true;
@@ -676,7 +811,10 @@ bool Engine::puppet_rotate_pins(u64 layerId, u32 effectId, u32 pivot, u32 mask, 
     f32 w, h;
     puppet_layer_size(*l, w, h);
     const FrameIndex local = l->local_time(editing_frame_locked());
-    const Vec2 pv = pin_value(*l, *e, puppet::pin_pos(pivot), local);
+    Vec2 pivotDelta[puppet::kMaxPins];
+    f32 pivotAngle[puppet::kMaxPins];
+    rig_delta(*l, *e, local, pivotDelta, pivotAngle);
+    const Vec2 pv = pin_value(*l, *e, puppet::pin_pos(pivot), local) + pivotDelta[pivot];
     const Vec2 c{pv.x * w, pv.y * h};
     const Vec2 a = Vec2{u0 * w, v0 * h} - c, b = Vec2{u1 * w, v1 * h} - c;
     if (a.length_sq() < 1e-6f || b.length_sq() < 1e-6f) return false;
@@ -688,12 +826,15 @@ bool Engine::puppet_rotate_pins(u64 layerId, u32 effectId, u32 pivot, u32 mask, 
     const f32 cs = std::cos(ang), sn = std::sin(ang);
     if (!continuing) history_.before_mutation(*comp, project_->timeline().current(), "girar pinos");
     bump_model_revision_locked();
+    Vec2 delta[puppet::kMaxPins];
+    f32 angles[puppet::kMaxPins];
+    rig_delta(*l, *e, local, delta, angles);
     for (u32 i = 0; i < puppet::kMaxPins; ++i) {
         if (!((moving >> i) & 1u)) continue;
-        const Vec2 p = pin_value(*l, *e, puppet::pin_pos(i), local);
+        const Vec2 p = pin_value(*l, *e, puppet::pin_pos(i), local) + delta[i];
         const Vec2 d = Vec2{p.x * w, p.y * h} - c;
         const Vec2 r{c.x + d.x * cs - d.y * sn, c.y + d.x * sn + d.y * cs};
-        write_pin_pos(*l, *e, i, Vec2{r.x / w, r.y / h}, local, autoKey);
+        write_pin_pos(*l, *e, i, Vec2{r.x / w - delta[i].x, r.y / h - delta[i].y}, local, autoKey);
     }
     project_->mark_dirty();
     request_render();
@@ -712,15 +853,427 @@ bool Engine::puppet_remove_pin(u64 layerId, u32 effectId, u32 pin) noexcept {
     bump_model_revision_locked();
     e->params[puppet::pin_on(pin)].constant.v[0] = 0.0f;
     const u32 rest = puppet::pin_rest(pin), pos = puppet::pin_pos(pin);
+    const bool rig = puppet::pin_shape(pin) < e->params.size();
     l->tracks.remove_if([&](const Track& t) {
         if (t.property != TrackProperty::EffectParam || t.effectIndex != e->id) return false;
         for (u32 c = 0; c < 2; ++c)
             if (t.effectParamIndex == param_track_key(rest, c) || t.effectParamIndex == param_track_key(pos, c)) return true;
-        return false;
+        return rig && t.effectParamIndex == param_track_key(puppet::pin_angle(pin), 0);
     });
+    // Sai das cadeias de balanço (a que ficar com menos de 2 pinos se desliga)
+    // e das poses dos parâmetros.
+    for (u32 c = 0; c < puppet::kMaxChains && puppet::chain_param(c, puppet::kChainFields - 1) < e->params.size(); ++c) {
+        auto& on = e->params[puppet::chain_param(c, puppet::kChainOn)].constant.v[0];
+        if (!(on > 0.5f)) continue;
+        auto& cnt = e->params[puppet::chain_param(c, puppet::kChainCount)].constant.v[0];
+        const u32 count = static_cast<u32>(std::clamp(std::lround(std::isfinite(cnt) ? cnt : 0.0f), 0l, static_cast<long>(puppet::kMaxChainPins)));
+        u32 pins[puppet::kMaxChainPins]{}, kept[puppet::kMaxChainPins]{}, k = 0;
+        puppet::unpack_chain_pins(e->params[puppet::chain_param(c, puppet::kChainPinsA)].constant.v[0],
+                                  e->params[puppet::chain_param(c, puppet::kChainPinsB)].constant.v[0], count, pins);
+        for (u32 j = 0; j < count; ++j) if (pins[j] != pin) kept[k++] = pins[j];
+        if (k == count) continue;
+        cnt = static_cast<f32>(k);
+        e->params[puppet::chain_param(c, puppet::kChainPinsA)].constant.v[0] = puppet::pack_chain_pins(kept, k, 0);
+        e->params[puppet::chain_param(c, puppet::kChainPinsB)].constant.v[0] = puppet::pack_chain_pins(kept, k, 1);
+        if (k < 2) on = 0.0f;
+    }
+    for (PuppetRigParam& r : e->puppetRig)
+        for (auto* keys : {&r.low, &r.high})
+            keys->erase(std::remove_if(keys->begin(), keys->end(), [&](const PuppetPoseKey& k) { return k.pin == pin; }), keys->end());
     project_->mark_dirty();
     request_render();
     return true;
+}
+
+// =============================================================================
+//  1.1.6 — rig do Fantoche no palco: tipo de pino, balanço e parâmetros.
+// =============================================================================
+
+namespace {
+
+bool rig_ready(const EffectInstance* e) noexcept { return e && e->params.size() >= puppet::kParamCount; }
+
+u32 chain_count_of(const EffectInstance& e, u32 c) noexcept {
+    const f32 v = e.params[puppet::chain_param(c, puppet::kChainCount)].constant.v[0];
+    return std::isfinite(v) ? static_cast<u32>(std::clamp(std::lround(v), 0l, static_cast<long>(puppet::kMaxChainPins))) : 0u;
+}
+
+void write_chain_physics(EffectInstance& e, u32 c, const puppet::SwayParams& p) noexcept {
+    auto set = [&](u32 f, f32 v) { e.params[puppet::chain_param(c, f)].constant.v[0] = v; };
+    set(puppet::kChainStiffness, p.stiffness);
+    set(puppet::kChainDamping, p.damping);
+    set(puppet::kChainGravity, p.gravity);
+    set(puppet::kChainWind, p.wind);
+    set(puppet::kChainSpeed, p.speed);
+    set(puppet::kChainStrength, p.strength);
+    set(puppet::kChainWave, p.wave);
+    set(puppet::kChainTipWeight, p.tipWeight);
+    set(puppet::kChainRandomness, p.randomness);
+}
+
+f32 rig_range_lo(const EffectInstance& e, u32 p) noexcept {
+    return e.params[puppet::rig_range(p)].constant.v[0] > 0.5f ? -1.0f : 0.0f;
+}
+
+void remove_param_tracks(Layer& l, const EffectInstance& e, u32 param) {
+    l.tracks.remove_if([&](const Track& t) {
+        return t.property == TrackProperty::EffectParam && t.effectIndex == e.id && t.effectParamIndex / 4 == param;
+    });
+}
+
+} // namespace
+
+u32 Engine::query_puppet_rig(u64 layerId, u32 effectId, f32* out, u32 capacity) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    const EffectInstance* e = puppet_effect(l, effectId);
+    if (!rig_ready(e)) return 0;
+    u32 pins = 0;
+    for (u32 i = 0; i < puppet::kMaxPins; ++i) pins += pin_on(*e, i) ? 1u : 0u;
+    const u32 need = kPuppetRigHeader + pins * kPuppetRigPinFloats + puppet::kMaxChains * kPuppetRigChainFloats
+                   + puppet::kMaxRigParams * kPuppetRigParamFloats;
+    if (!out || capacity < need) return need;
+    std::fill(out, out + need, 0.0f);
+    const FrameIndex local = l->local_time(editing_frame_locked());
+    const f64 t = static_cast<f64>(local.value);
+    out[0] = 1.0f;
+    out[1] = static_cast<f32>(pins);
+    out[2] = static_cast<f32>(puppet::kMaxChains);
+    out[3] = static_cast<f32>(puppet::kMaxRigParams);
+    out[4] = e->params[puppet::kTriangles].constant.v[0];
+    out[5] = e->params[puppet::kExpansion].constant.v[0];
+    out[6] = puppet::param_at(*l, *e, puppet::kRigidity, 0, t);
+    // Cadeia de cada pino (vaga e lugar), para o palco desenhar e numerar.
+    i32 chainOf[puppet::kMaxPins], placeOf[puppet::kMaxPins];
+    for (u32 i = 0; i < puppet::kMaxPins; ++i) { chainOf[i] = -1; placeOf[i] = -1; }
+    f32* chainRow = out + kPuppetRigHeader + pins * kPuppetRigPinFloats;
+    for (u32 c = 0; c < puppet::kMaxChains; ++c) {
+        f32* o = chainRow + c * kPuppetRigChainFloats;
+        auto k = [&](u32 f) { return e->params[puppet::chain_param(c, f)].constant.v[0]; };
+        const bool on = k(puppet::kChainOn) > 0.5f;
+        const u32 count = on ? chain_count_of(*e, c) : 0u;
+        u32 list[puppet::kMaxChainPins]{};
+        puppet::unpack_chain_pins(k(puppet::kChainPinsA), k(puppet::kChainPinsB), count, list);
+        o[0] = on ? 1.0f : 0.0f;
+        o[1] = static_cast<f32>(count);
+        o[2] = k(puppet::kChainPreset);
+        for (u32 j = 0; j < puppet::kMaxChainPins; ++j) {
+            o[3 + j] = j < count ? static_cast<f32>(list[j]) : -1.0f;
+            if (j < count && list[j] < puppet::kMaxPins && chainOf[list[j]] < 0) {
+                chainOf[list[j]] = static_cast<i32>(c);
+                placeOf[list[j]] = static_cast<i32>(j);
+            }
+        }
+        const u32 fields[] = {puppet::kChainStiffness, puppet::kChainDamping, puppet::kChainGravity, puppet::kChainWind,
+                              puppet::kChainSpeed, puppet::kChainStrength, puppet::kChainWave, puppet::kChainTipWeight,
+                              puppet::kChainRandomness, puppet::kChainSeed, puppet::kChainAuto, puppet::kChainLockRoot};
+        for (u32 j = 0; j < 12; ++j) o[11 + j] = k(fields[j]);
+    }
+    Vec2 delta[puppet::kMaxPins];
+    f32 angle[puppet::kMaxPins];
+    rig_delta(*l, *e, local, delta, angle);
+    u32 row = 0;
+    for (u32 i = 0; i < puppet::kMaxPins; ++i) {
+        if (!pin_on(*e, i)) continue;
+        f32* o = out + kPuppetRigHeader + row * kPuppetRigPinFloats;
+        const ParamValue& shape = e->params[puppet::pin_shape(i)].constant;
+        const Track* at = l->tracks.find(TrackProperty::EffectParam, e->id, param_track_key(puppet::pin_angle(i), 0));
+        o[0] = static_cast<f32>(i);
+        o[1] = static_cast<f32>(pin_type_of(*e, i));
+        o[2] = puppet::param_at(*l, *e, puppet::pin_angle(i), 0, t) + angle[i];
+        o[3] = shape.v[0];
+        o[4] = shape.v[1];
+        o[5] = static_cast<f32>(chainOf[i]);
+        o[6] = static_cast<f32>(placeOf[i]) + (at && at->find_exact(local) != kInvalidIndex ? 100.0f : 0.0f);
+        ++row;
+    }
+    f32* paramRow = chainRow + puppet::kMaxChains * kPuppetRigChainFloats;
+    for (u32 p = 0; p < puppet::kMaxRigParams; ++p) {
+        f32* o = paramRow + p * kPuppetRigParamFloats;
+        const bool used = p < e->puppetRig.size() && !e->puppetRig[p].name.empty();
+        const Track* tr = l->tracks.find(TrackProperty::EffectParam, e->id, param_track_key(puppet::rig_value(p), 0));
+        o[0] = used ? 1.0f : 0.0f;
+        o[1] = e->params[puppet::rig_range(p)].constant.v[0];
+        o[2] = used ? std::clamp(puppet::param_at(*l, *e, puppet::rig_value(p), 0, t), -1.0f, 1.0f) : 0.0f;
+        o[3] = tr && tr->find_exact(local) != kInvalidIndex ? 1.0f : 0.0f;
+        o[4] = tr && !tr->keys.empty() ? 1.0f : 0.0f;
+        o[5] = used ? static_cast<f32>(e->puppetRig[p].low.size() + e->puppetRig[p].high.size()) : 0.0f;
+    }
+    return need;
+}
+
+std::vector<std::string> Engine::puppet_rig_names(u64 layerId, u32 effectId) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    const EffectInstance* e = puppet_effect(l, effectId);
+    std::vector<std::string> names;
+    if (!e) return names;
+    for (const PuppetRigParam& r : e->puppetRig) names.push_back(r.name);
+    return names;
+}
+
+bool Engine::puppet_rig_rename(u64 layerId, u32 effectId, u32 param, const std::string& name) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    EffectInstance* e = puppet_effect(l, effectId);
+    if (!rig_ready(e) || l->locked || param >= e->puppetRig.size() || e->puppetRig[param].name.empty()) return false;
+    std::string clean = name.substr(0, 64);
+    for (char& c : clean) if (c == '\n' || c == '\r' || c == '\t' || c == '|') c = ' ';
+    while (!clean.empty() && clean.back() == ' ') clean.pop_back();
+    while (!clean.empty() && clean.front() == ' ') clean.erase(clean.begin());
+    if (clean.empty()) return false;
+    if (clean == e->puppetRig[param].name) return true;
+    history_.before_mutation(*comp, project_->timeline().current(), "nome do parâmetro");
+    bump_model_revision_locked();
+    e->puppetRig[param].name = std::move(clean);
+    project_->mark_dirty();
+    return true;
+}
+
+i32 Engine::puppet_rig_edit(u64 layerId, u32 effectId, u32 op, i32 a, i32 b, const f32* values, u32 count, bool autoKey,
+                            bool continuing) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    EffectInstance* e = puppet_effect(l, effectId);
+    if (!rig_ready(e) || l->locked) return -1;
+    auto v = [&](u32 i) { return values && i < count && std::isfinite(values[i]) ? values[i] : std::numeric_limits<f32>::quiet_NaN(); };
+    const FrameIndex local = l->local_time(editing_frame_locked());
+    const bool pinOk = a >= 0 && a < static_cast<i32>(puppet::kMaxPins) && pin_on(*e, static_cast<u32>(a));
+    const bool chainOk = a >= 0 && a < static_cast<i32>(puppet::kMaxChains);
+    const bool paramOk = a >= 0 && a < static_cast<i32>(e->puppetRig.size()) && !e->puppetRig[static_cast<usize>(a)].name.empty();
+    static const char* const kLabels[] = {"tipo do pino", "ângulo do pino", "região do pino", "novo balanço", "apagar balanço",
+                                          "ajustar balanço", "predefinição do balanço", "novo parâmetro", "apagar parâmetro",
+                                          "valor do parâmetro", "faixa do parâmetro", "limpar pose", "pose do parâmetro",
+                                          "keyframe do parâmetro", "malha do fantoche"};
+    if (op >= std::size(kLabels)) return -1;
+    // Validação antes do passo de desfazer: pedido inválido não suja o histórico.
+    switch (op) {
+        case kPuppetRigSetPinType: if (!pinOk || !std::isfinite(v(0))) return -1; break;
+        case kPuppetRigSetPinAngle: if (!pinOk || !std::isfinite(v(0))) return -1; break;
+        case kPuppetRigSetPinShape: if (!pinOk) return -1; break;
+        case kPuppetRigAddChain: if (count < 2 || count > puppet::kMaxChainPins || !values) return -1; break;
+        case kPuppetRigDeleteChain: case kPuppetRigSetChainField: case kPuppetRigApplyPreset: if (!chainOk) return -1; break;
+        case kPuppetRigAddParam: break;
+        case kPuppetRigDeleteParam: case kPuppetRigSetParamValue: case kPuppetRigSetParamRange: case kPuppetRigClearPose:
+        case kPuppetRigPoseMovePin: case kPuppetRigToggleParamKey:
+            if (!paramOk) return -1;
+            break;
+        default: break;
+    }
+    if (op == kPuppetRigSetChainField) {
+        f32 lo, hi;
+        if (b < 0 || !puppet::chain_field_range(static_cast<u32>(b), lo, hi) || !std::isfinite(v(0))
+            || b == static_cast<i32>(puppet::kChainOn) || b == static_cast<i32>(puppet::kChainCount)) return -1;
+    }
+    if (op == kPuppetRigApplyPreset && (b <= 0 || b >= static_cast<i32>(puppet::kPresetCount))) return -1;
+    if (op == kPuppetRigAddChain) {
+        // Pinos ligados, sem repetir; a vaga livre.
+        for (u32 i = 0; i < count; ++i) {
+            const f32 f = values[i];
+            if (!std::isfinite(f) || f < 0.0f || f >= static_cast<f32>(puppet::kMaxPins) || !pin_on(*e, static_cast<u32>(f))) return -1;
+            for (u32 j = 0; j < i; ++j) if (values[j] == f) return -1;
+        }
+    }
+    i32 slot = -1;
+    if (op == kPuppetRigAddChain) {
+        for (u32 c = 0; c < puppet::kMaxChains && slot < 0; ++c)
+            if (!(e->params[puppet::chain_param(c, puppet::kChainOn)].constant.v[0] > 0.5f)) slot = static_cast<i32>(c);
+        if (slot < 0) return -2;
+    }
+    if (op == kPuppetRigAddParam) {
+        for (u32 p = 0; p < e->puppetRig.size() && slot < 0; ++p) if (e->puppetRig[p].name.empty()) slot = static_cast<i32>(p);
+        if (slot < 0 && e->puppetRig.size() < puppet::kMaxRigParams) slot = static_cast<i32>(e->puppetRig.size());
+        if (slot < 0) return -2;
+    }
+    if (op == kPuppetRigPoseMovePin) {
+        const f32 cur = puppet::param_at(*l, *e, puppet::rig_value(static_cast<u32>(a)), 0, static_cast<f64>(local.value));
+        if (!(std::fabs(cur) >= 0.05f) || b < 0 || b >= static_cast<i32>(puppet::kMaxPins) || !pin_on(*e, static_cast<u32>(b))
+            || !std::isfinite(v(0)) || !std::isfinite(v(1))) return -3;   // −3: leve o parâmetro a um extremo
+    }
+    if (op == kPuppetRigToggleParamKey && !std::isfinite(puppet::param_at(*l, *e, puppet::rig_value(static_cast<u32>(a)), 0, 0.0))) return -1;
+
+    if (!continuing) history_.before_mutation(*comp, project_->timeline().current(), kLabels[op]);
+    bump_model_revision_locked();
+    i32 result = 0;
+    switch (op) {
+        case kPuppetRigSetPinType: {
+            const u32 pin = static_cast<u32>(a);
+            const u32 type = static_cast<u32>(std::clamp(std::lround(v(0)), 0l, static_cast<long>(puppet::kPinTypeCount - 1)));
+            e->params[puppet::pin_type(pin)].constant.v[0] = static_cast<f32>(type);
+            ParamValue& shape = e->params[puppet::pin_shape(pin)].constant;
+            if (type == puppet::kPinOverlap && shape.v[0] == 0.0f) shape.v[0] = 50.0f;
+            if (type == puppet::kPinStarch) shape.v[0] = std::clamp(shape.v[0], 0.0f, 100.0f);
+            if (!(shape.v[1] > 0.0f)) shape.v[1] = puppet::kDefaultPinRadius;
+            if (type != puppet::kPinPosition) {
+                // Sai de posição: o pino marca o ponto da imagem onde está agora.
+                ParamValue& p = e->params[puppet::pin_pos(pin)].constant;
+                const ParamValue& r = e->params[puppet::pin_rest(pin)].constant;
+                p.v[0] = r.v[0]; p.v[1] = r.v[1];
+            }
+            result = static_cast<i32>(type);
+            break;
+        }
+        case kPuppetRigSetPinAngle: {
+            const u32 pin = static_cast<u32>(a);
+            const f32 deg = std::clamp(v(0), -720.0f, 720.0f);
+            if (b >= 0 && b < static_cast<i32>(e->puppetRig.size()) && !e->puppetRig[static_cast<usize>(b)].name.empty()) {
+                // Pose: o giro que o parâmetro dá a este pino no extremo.
+                const f32 cur = puppet::param_at(*l, *e, puppet::rig_value(static_cast<u32>(b)), 0, static_cast<f64>(local.value));
+                if (std::fabs(cur) < 0.05f) { result = -3; break; }
+                Vec2 delta[puppet::kMaxPins];
+                f32 angle[puppet::kMaxPins];
+                rig_delta(*l, *e, local, delta, angle, b);
+                const f32 base = puppet::param_at(*l, *e, puppet::pin_angle(pin), 0, static_cast<f64>(local.value)) + angle[pin];
+                auto& keys = cur > 0.0f ? e->puppetRig[static_cast<usize>(b)].high : e->puppetRig[static_cast<usize>(b)].low;
+                auto it = std::find_if(keys.begin(), keys.end(), [&](const PuppetPoseKey& k) { return k.pin == pin; });
+                if (it == keys.end()) { keys.push_back(PuppetPoseKey{pin, {}, 0.0f}); it = keys.end() - 1; }
+                it->angle = (deg - base) / std::fabs(cur);
+            } else {
+                write_scalar(*l, *e, puppet::pin_angle(pin), deg, local, autoKey);
+            }
+            break;
+        }
+        case kPuppetRigSetPinShape: {
+            ParamValue& shape = e->params[puppet::pin_shape(static_cast<u32>(a))].constant;
+            if (std::isfinite(v(0))) shape.v[0] = std::clamp(v(0), -100.0f, 100.0f);
+            if (std::isfinite(v(1))) shape.v[1] = std::clamp(v(1), 0.01f, 1.0f);
+            break;
+        }
+        case kPuppetRigAddChain: {
+            const u32 c = static_cast<u32>(slot);
+            u32 list[puppet::kMaxChainPins]{};
+            for (u32 i = 0; i < count; ++i) list[i] = static_cast<u32>(values[i]);
+            auto set = [&](u32 f, f32 x) { e->params[puppet::chain_param(c, f)].constant.v[0] = x; };
+            set(puppet::kChainOn, 1.0f);
+            set(puppet::kChainCount, static_cast<f32>(count));
+            set(puppet::kChainPinsA, puppet::pack_chain_pins(list, count, 0));
+            set(puppet::kChainPinsB, puppet::pack_chain_pins(list, count, 1));
+            const puppet::SwayParams d = puppet::sway_preset(puppet::kPresetMedium);
+            write_chain_physics(*e, c, d);
+            set(puppet::kChainSeed, static_cast<f32>(c + 1));
+            set(puppet::kChainAuto, d.autoSway ? 1.0f : 0.0f);
+            set(puppet::kChainLockRoot, d.lockRoot ? 1.0f : 0.0f);
+            set(puppet::kChainPreset, static_cast<f32>(puppet::kPresetMedium));
+            result = slot;
+            break;
+        }
+        case kPuppetRigDeleteChain:
+            e->params[puppet::chain_param(static_cast<u32>(a), puppet::kChainOn)].constant.v[0] = 0.0f;
+            e->params[puppet::chain_param(static_cast<u32>(a), puppet::kChainCount)].constant.v[0] = 0.0f;
+            break;
+        case kPuppetRigSetChainField: {
+            f32 lo, hi;
+            (void)puppet::chain_field_range(static_cast<u32>(b), lo, hi);
+            f32 x = std::clamp(v(0), lo, hi);
+            if (b == static_cast<i32>(puppet::kChainSeed) || b == static_cast<i32>(puppet::kChainAuto)
+                || b == static_cast<i32>(puppet::kChainLockRoot) || b == static_cast<i32>(puppet::kChainPreset)) x = std::round(x);
+            e->params[puppet::chain_param(static_cast<u32>(a), static_cast<u32>(b))].constant.v[0] = x;
+            // Mexer numa régua da física sai da predefinição.
+            if (b >= static_cast<i32>(puppet::kChainStiffness) && b <= static_cast<i32>(puppet::kChainRandomness))
+                e->params[puppet::chain_param(static_cast<u32>(a), puppet::kChainPreset)].constant.v[0] = static_cast<f32>(puppet::kPresetCustom);
+            break;
+        }
+        case kPuppetRigApplyPreset:
+            write_chain_physics(*e, static_cast<u32>(a), puppet::sway_preset(static_cast<u32>(b)));
+            e->params[puppet::chain_param(static_cast<u32>(a), puppet::kChainPreset)].constant.v[0] = static_cast<f32>(b);
+            break;
+        case kPuppetRigAddParam: {
+            const u32 p = static_cast<u32>(slot);
+            if (e->puppetRig.size() <= p) e->puppetRig.resize(p + 1);
+            e->puppetRig[p] = PuppetRigParam{};
+            e->puppetRig[p].name = "P" + std::to_string(p + 1);   // a UI troca pelo nome no idioma dela
+            remove_param_tracks(*l, *e, puppet::rig_value(p));
+            e->params[puppet::rig_value(p)].constant.v[0] = 0.0f;
+            e->params[puppet::rig_range(p)].constant.v[0] = b > 0 ? 1.0f : 0.0f;
+            result = slot;
+            break;
+        }
+        case kPuppetRigDeleteParam: {
+            const u32 p = static_cast<u32>(a);
+            e->puppetRig[p] = PuppetRigParam{};
+            remove_param_tracks(*l, *e, puppet::rig_value(p));
+            e->params[puppet::rig_value(p)].constant.v[0] = 0.0f;
+            e->params[puppet::rig_range(p)].constant.v[0] = 0.0f;
+            while (!e->puppetRig.empty() && e->puppetRig.back().name.empty()) e->puppetRig.pop_back();
+            break;
+        }
+        case kPuppetRigSetParamValue: {
+            const u32 p = static_cast<u32>(a);
+            write_scalar(*l, *e, puppet::rig_value(p), std::clamp(v(0), rig_range_lo(*e, p), 1.0f), local, autoKey);
+            break;
+        }
+        case kPuppetRigSetParamRange: {
+            const u32 p = static_cast<u32>(a);
+            e->params[puppet::rig_range(p)].constant.v[0] = b > 0 ? 1.0f : 0.0f;
+            if (b <= 0) {
+                // 0..1: a pose do −1 não vale mais; valores negativos voltam a 0.
+                e->puppetRig[p].low.clear();
+                f32& c0 = e->params[puppet::rig_value(p)].constant.v[0];
+                c0 = std::max(c0, 0.0f);
+                if (Track* t = l->tracks.find(TrackProperty::EffectParam, e->id, param_track_key(puppet::rig_value(p), 0)))
+                    for (Keyframe& k : t->keys) k.value = std::max(k.value, 0.0f);
+            }
+            break;
+        }
+        case kPuppetRigClearPose:
+            e->puppetRig[static_cast<usize>(a)].low.clear();
+            e->puppetRig[static_cast<usize>(a)].high.clear();
+            break;
+        case kPuppetRigPoseMovePin: {
+            const u32 p = static_cast<u32>(a), pin = static_cast<u32>(b);
+            const f32 cur = puppet::param_at(*l, *e, puppet::rig_value(p), 0, static_cast<f64>(local.value));
+            Vec2 delta[puppet::kMaxPins];
+            f32 angle[puppet::kMaxPins];
+            rig_delta(*l, *e, local, delta, angle, static_cast<i32>(p));
+            const Vec2 base = pin_value(*l, *e, puppet::pin_pos(pin), local) + delta[pin];
+            const Vec2 d = (Vec2{v(0), v(1)} - base) / std::fabs(cur);
+            auto& keys = cur > 0.0f ? e->puppetRig[p].high : e->puppetRig[p].low;
+            auto it = std::find_if(keys.begin(), keys.end(), [&](const PuppetPoseKey& k) { return k.pin == pin; });
+            if (it == keys.end()) { keys.push_back(PuppetPoseKey{pin, {}, 0.0f}); it = keys.end() - 1; }
+            it->delta = d;
+            if (std::fabs(d.x) < 1e-6f && std::fabs(d.y) < 1e-6f && std::fabs(it->angle) < 1e-6f) keys.erase(it);
+            break;
+        }
+        case kPuppetRigToggleParamKey: {
+            const u32 p = static_cast<u32>(a), param = puppet::rig_value(p);
+            Track* t = l->tracks.find(TrackProperty::EffectParam, e->id, param_track_key(param, 0));
+            if (t && t->find_exact(local) != kInvalidIndex) {
+                (void)t->remove(local);
+                if (t->keys.empty()) remove_param_tracks(*l, *e, param);
+                result = 0;
+            } else {
+                const f32 now = puppet::param_at(*l, *e, param, 0, static_cast<f64>(local.value));
+                Track& tr = t ? *t : l->tracks.get_or_create(TrackProperty::EffectParam, e->id, param_track_key(param, 0));
+                if (tr.keys.empty()) tr.staticValue = e->params[param].constant.v[0];
+                (void)tr.set(local, now);
+                e->params[param].constant.v[0] = now;
+                result = 1;
+            }
+            break;
+        }
+        case kPuppetRigSetMesh:
+            if (std::isfinite(v(0))) e->params[puppet::kTriangles].constant.v[0] = std::round(std::clamp(v(0), 20.0f, 1500.0f));
+            if (std::isfinite(v(1))) e->params[puppet::kExpansion].constant.v[0] = std::clamp(v(1), 0.0f, 100.0f);
+            if (std::isfinite(v(2))) write_scalar(*l, *e, puppet::kRigidity, std::clamp(v(2), 0.0f, 100.0f), local, autoKey);
+            break;
+        default: break;
+    }
+    comp->touch();
+    project_->mark_dirty();
+    request_render();
+    return result;
 }
 
 } // namespace aurea

@@ -108,13 +108,17 @@ struct EffectsView: View {
               puppet.effect >= 0, UInt32(puppet.effect) == effect,
               model.effects.contains(where: { $0.effectId == effect && $0.typeId == PuppetStageState.type }),
               puppet.editing || selected == nil else { return nil }
+        // 1.1.6: parâmetro do rig escolhido = o trilho mira o valor dele.
+        if puppet.tab == 3 && puppet.param >= 0 {
+            return EffectParamSelection(effect: effect, param: UInt32(PuppetRigOp.rigValueParam(puppet.param)), component: 0)
+        }
         let pins = model.puppetPins(layer, effect: puppet.effect)
         let active = stride(from: 0, to: pins.count, by: 4).compactMap { index -> Int? in
-            guard index + 3 < pins.count, pins[index].isFinite, pins[index] >= 0, pins[index] <= 15 else { return nil }
+            guard index + 3 < pins.count, pins[index].isFinite, pins[index] >= 0, pins[index] <= 31 else { return nil }
             let pin = Int(pins[index]); return Float(pin) == pins[index] ? pin : nil
         }
         guard let pin = active.contains(puppet.selected) ? puppet.selected : active.first else { return nil }
-        return EffectParamSelection(effect: effect, param: UInt32(5 + pin * 3), component: 0)
+        return EffectParamSelection(effect: effect, param: UInt32(PuppetRigOp.pinPositionParam(pin)), component: 0)
     }
     /// O alvo do trilho (◆± e curva): o pino em foco do Fantoche ou o parâmetro escolhido.
     private var railSelection: EffectParamSelection? { puppetSelection ?? selected }
@@ -1943,13 +1947,22 @@ struct EffectsView: View {
            puppet.editing || selected == nil {
             let pins = model.puppetPins(layer, effect: puppet.effect)
             let active = stride(from: 0, to: pins.count, by: 4).compactMap { index -> Int? in
-                guard index + 3 < pins.count, pins[index].isFinite, pins[index] >= 0, pins[index] <= 15 else { return nil }
+                guard index + 3 < pins.count, pins[index].isFinite, pins[index] >= 0, pins[index] <= 31 else { return nil }
                 let pin = Int(pins[index]); return Float(pin) == pins[index] ? pin : nil
             }
             let chosen = active.contains(puppet.selected) ? [puppet.selected] : active
-            model.timelineFocus = chosen.flatMap { pin in
-                let position = UInt32((5 + pin * 3) * 4)
-                return [TimelineTrack(property: 31, effect: effect, param: position), TimelineTrack(property: 31, effect: effect, param: position + 1)]
+            if puppet.tab == 3 && puppet.param >= 0 {
+                // 1.1.6: o parâmetro do rig escolhido mostra a trilha do valor dele.
+                model.timelineFocus = [TimelineTrack(property: 31, effect: effect, param: UInt32(PuppetRigOp.rigValueParam(puppet.param) * 4))]
+            } else {
+                model.timelineFocus = chosen.flatMap { pin -> [TimelineTrack] in
+                    let position = UInt32(PuppetRigOp.pinPositionParam(pin) * 4)
+                    var keys = [TimelineTrack(property: 31, effect: effect, param: position), TimelineTrack(property: 31, effect: effect, param: position + 1)]
+                    if puppet.bendPins.contains(pin) {
+                        keys.append(TimelineTrack(property: 31, effect: effect, param: UInt32(PuppetRigOp.pinAngleParam(pin) * 4)))
+                    }
+                    return keys
+                }
             }
         } else {
             model.timelineFocus = selected.map { [TimelineTrack(property: 31, effect: $0.effect, param: $0.param * 4 + UInt32($0.component))] } ?? []

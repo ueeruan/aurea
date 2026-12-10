@@ -403,6 +403,23 @@ using EffectTypeId = u32;
     return h;
 }
 
+/// Fantoche (aurea.distort.puppet): um PARÂMETRO do rig (Live2D) — um nome e
+/// as poses gravadas nos extremos. O valor (animável) mora nos parâmetros
+/// ocultos do efeito (effects/Puppet.hpp); aqui só o que não cabe num float.
+/// `high` = deslocamento de cada pino no valor +1, `low` = no valor −1 (só nos
+/// parâmetros −1..1). Gravado na seção PuppetRig do projeto.
+struct PuppetPoseKey {
+    u32 pin = 0;
+    Vec2 delta{};        ///< fração da caixa da camada
+    f32 angle = 0.0f;    ///< graus (pino de dobra)
+    friend bool operator==(const PuppetPoseKey&, const PuppetPoseKey&) noexcept = default;
+};
+struct PuppetRigParam {
+    std::string name;
+    std::vector<PuppetPoseKey> low, high;
+    friend bool operator==(const PuppetRigParam&, const PuppetRigParam&) = default;
+};
+
 /// Uma instância de efeito numa layer.
 struct EffectInstance {
     /// Id local à layer, estável: é a chave dos keyframes deste efeito (a
@@ -431,6 +448,9 @@ struct EffectInstance {
     /// Control do AE; vazio nos outros e = "Item 1..3" nele). Gravado na seção
     /// Expressions do projeto, fora da Timeline.
     std::vector<std::string> menuItems;
+    /// Parâmetros do rig do Fantoche (só aurea.distort.puppet; vazio nos
+    /// outros): nome e poses, indexados como os valores (puppet::rig_value).
+    std::vector<PuppetRigParam> puppetRig;
 };
 
 // Omega aparência (P0-4): papéis de `EffectInstance::role`. A ordem numérica é

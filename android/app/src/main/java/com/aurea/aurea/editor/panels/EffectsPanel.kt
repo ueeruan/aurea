@@ -542,7 +542,8 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     }
     val focus = if (remapOpen) listOf(TrackKey(TrackProperty.TIME_REMAP))
     else if (meshSelected) listOf(TrackKey(TrackProperty.MESH_WARP, openId!!, 0))
-    else if (puppetOpen && (puppet.editing || selected == null)) puppetPanelTimelineFocus(puppet.effect, puppet.selected, activePins)
+    else if (puppetOpen && (puppet.editing || selected == null)) puppetPanelTimelineFocus(puppet.effect, puppet.selected, activePins,
+        if (puppet.tab == 3) puppet.param else -1, puppet.bendPins)
     else selected?.let { listOf(TrackKey(31, it.effectId, it.param * 4 + it.component)) } ?: emptyList()
     val puppetKey = if (!meshSelected && puppetOpen && (puppet.editing || selected == null))
         focus.firstOrNull()?.let { ParamKey(it.effectIndex, it.paramIndex / 4, it.paramIndex % 4) } else null

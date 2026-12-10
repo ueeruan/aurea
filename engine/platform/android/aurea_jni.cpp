@@ -2397,6 +2397,49 @@ AUREA_JNI jboolean AUREA_FN(nativePuppetRotatePins)(JNIEnv*, jclass, jlong handl
         ? JNI_TRUE : JNI_FALSE;
 }
 
+// --- 1.1.6: rig do Fantoche (tipos de pino, balanço, parâmetros) --------------
+AUREA_JNI jint AUREA_FN(nativeQueryPuppetRig)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jfloatArray out) {
+    return puppet_query(env, out, [](NativeContext* c, u64 l, u32 e, f32* o, u32 n) { return c->engine.query_puppet_rig(l, e, o, n); },
+                        ctx_of(handle), layer, effect);
+}
+
+AUREA_JNI jint AUREA_FN(nativePuppetRigEdit)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jint op, jint a, jint b,
+                                             jfloatArray values, jboolean autoKey, jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || effect < 0 || op < 0) return -1;
+    std::vector<f32> v;
+    if (values) {
+        v.resize(static_cast<usize>(env->GetArrayLength(values)));
+        if (!v.empty()) env->GetFloatArrayRegion(values, 0, static_cast<jsize>(v.size()), v.data());
+        if (env->ExceptionCheck()) return -1;
+    }
+    return c->engine.puppet_rig_edit(static_cast<u64>(layer), static_cast<u32>(effect), static_cast<u32>(op), a, b,
+                                     v.empty() ? nullptr : v.data(), static_cast<u32>(v.size()), autoKey == JNI_TRUE,
+                                     continuing == JNI_TRUE);
+}
+
+AUREA_JNI jobjectArray AUREA_FN(nativePuppetRigNames)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect) {
+    NativeContext* c = ctx_of(handle);
+    const auto names = c && effect >= 0 ? c->engine.puppet_rig_names(static_cast<u64>(layer), static_cast<u32>(effect))
+                                        : std::vector<std::string>{};
+    jclass stringClass = env->FindClass("java/lang/String");
+    jobjectArray out = env->NewObjectArray(static_cast<jsize>(names.size()), stringClass, nullptr);
+    if (!out) return nullptr;
+    for (jsize i = 0; i < static_cast<jsize>(names.size()); ++i) {
+        jstring s = utf_string(env, names[static_cast<usize>(i)].c_str());
+        env->SetObjectArrayElement(out, i, s);
+        env->DeleteLocalRef(s);
+    }
+    return out;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativePuppetRigRename)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jint param, jstring name) {
+    NativeContext* c = ctx_of(handle);
+    return c && effect >= 0 && param >= 0
+        && c->engine.puppet_rig_rename(static_cast<u64>(layer), static_cast<u32>(effect), static_cast<u32>(param), to_string(env, name))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
 // --- Rig 2D de rosto (Engine::query_face_rig e família; u, v = fração da camada) ---
 AUREA_JNI jint AUREA_FN(nativeQueryFaceRig)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jfloatArray out) {
     return puppet_query(env, out, [](NativeContext* c, u64 l, u32 e, f32* o, u32 n) { return c->engine.query_face_rig(l, e, o, n); },

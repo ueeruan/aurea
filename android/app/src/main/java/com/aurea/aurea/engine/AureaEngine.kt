@@ -1003,6 +1003,13 @@ class AureaEngine private constructor() {
     fun puppetMovePin(layer: Long, effect: Int, pin: Int, u: Float, v: Float, autoKey: Boolean, continuing: Boolean): Boolean =
         nativePuppetMovePin(nativeHandle, layer, effect, pin, u, v, autoKey, continuing)
     fun puppetRemovePin(layer: Long, effect: Int, pin: Int): Boolean = nativePuppetRemovePin(nativeHandle, layer, effect, pin)
+    // 1.1.6 — rig do Fantoche (Engine::query_puppet_rig / puppet_rig_edit; layout no Engine.hpp).
+    fun queryPuppetRig(layer: Long, effect: Int, out: FloatArray): Int = nativeQueryPuppetRig(nativeHandle, layer, effect, out)
+    fun puppetRigEdit(layer: Long, effect: Int, op: Int, a: Int, b: Int, values: FloatArray?, autoKey: Boolean, continuing: Boolean): Int =
+        nativePuppetRigEdit(nativeHandle, layer, effect, op, a, b, values, autoKey, continuing)
+    fun puppetRigNames(layer: Long, effect: Int): Array<String> = nativePuppetRigNames(nativeHandle, layer, effect) ?: emptyArray()
+    fun puppetRigRename(layer: Long, effect: Int, param: Int, name: String): Boolean =
+        nativePuppetRigRename(nativeHandle, layer, effect, param, name)
     /** 0.4.5: gira os pinos de [mask] (bit i = pino i) em volta do pino [pivot]; o dedo de (u0, v0) a (u1, v1). */
     fun puppetRotatePins(layer: Long, effect: Int, pivot: Int, mask: Int, u0: Float, v0: Float, u1: Float, v1: Float,
                          autoKey: Boolean, continuing: Boolean): Boolean =
@@ -2904,6 +2911,11 @@ class AureaEngine private constructor() {
     private external fun nativePuppetMovePin(handle: Long, layer: Long, effect: Int, pin: Int, u: Float, v: Float,
                                              autoKey: Boolean, continuing: Boolean): Boolean
     private external fun nativePuppetRemovePin(handle: Long, layer: Long, effect: Int, pin: Int): Boolean
+    private external fun nativeQueryPuppetRig(handle: Long, layer: Long, effect: Int, out: FloatArray): Int
+    private external fun nativePuppetRigEdit(handle: Long, layer: Long, effect: Int, op: Int, a: Int, b: Int, values: FloatArray?,
+                                             autoKey: Boolean, continuing: Boolean): Int
+    private external fun nativePuppetRigNames(handle: Long, layer: Long, effect: Int): Array<String>?
+    private external fun nativePuppetRigRename(handle: Long, layer: Long, effect: Int, param: Int, name: String): Boolean
     private external fun nativePuppetRotatePins(handle: Long, layer: Long, effect: Int, pivot: Int, mask: Int, u0: Float, v0: Float,
                                                 u1: Float, v1: Float, autoKey: Boolean, continuing: Boolean): Boolean
     private external fun nativeSetTrackMatte(handle: Long, layer: Long, matte: Long, mode: Int): Boolean

@@ -1842,6 +1842,15 @@ void Renderer::effect_failure(Status failure) noexcept {
         mark_unavailable(__FILE__, __LINE__);
 }
 
+// Fantoche (balanço): o mundo 2D da camada no instante, com a cadeia de pais —
+// a mesma conta do render (world_2d_frac), em instantes passados também.
+bool Renderer::host_world_2d(const Layer* host, f64 compTime, Mat4& out) noexcept {
+    out = Mat4::identity();
+    if (!planComp_ || !host || !std::isfinite(compTime)) return false;
+    out = world::world_2d_frac(*planComp_, *host, compTime);
+    return true;
+}
+
 bool Renderer::motion_state(const Layer *host, u64 ref, f64 time, bool allSources,
                             EffectMotionState &out) noexcept {
     if (!planComp_ || !host || !std::isfinite(time))

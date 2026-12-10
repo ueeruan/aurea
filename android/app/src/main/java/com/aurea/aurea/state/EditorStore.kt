@@ -2884,6 +2884,31 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun puppetRemovePin(layer: Long, effect: Int, pin: Int) {
         if (engine.puppetRemovePin(layer, effect, pin)) { rigRevision++; refreshNow() }
     }
+    // 1.1.6 — rig do Fantoche: tipos de pino, balanço e parâmetros (layout no Engine.hpp).
+    fun puppetRig(layer: Long, effect: Int): FloatArray {
+        var buf = FloatArray(1024)
+        var need = engine.queryPuppetRig(layer, effect, buf)
+        if (need > buf.size) {
+            buf = FloatArray(need)
+            need = engine.queryPuppetRig(layer, effect, buf)
+        }
+        return if (need <= 0 || need > buf.size) FloatArray(0) else buf.copyOf(need)
+    }
+    /** Uma edição do rig; `continuing` = mesmo gesto de régua (um passo de desfazer). Devolve o código do motor. */
+    fun puppetRigEdit(layer: Long, effect: Int, op: Int, a: Int, b: Int = 0, values: FloatArray? = null,
+                      continuing: Boolean = false): Int {
+        if (playing) pause()
+        val result = engine.puppetRigEdit(layer, effect, op, a, b, values, autoKeyTransforms, continuing)
+        if (result >= 0) {
+            rigRevision++
+            if (!continuing) refreshNow()
+        }
+        return result
+    }
+    fun puppetRigNames(layer: Long, effect: Int): Array<String> = engine.puppetRigNames(layer, effect)
+    fun puppetRigRename(layer: Long, effect: Int, param: Int, name: String) {
+        if (engine.puppetRigRename(layer, effect, param, name)) { rigRevision++; refreshNow() }
+    }
     /** Esqueleto automático (troca o rig que houver); quantas juntas saíram. */
     fun rigAutoHumanoid(layer: Long): Int {
         val n = engine.rigAutoHumanoid(layer)

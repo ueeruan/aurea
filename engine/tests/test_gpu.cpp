@@ -14985,6 +14985,77 @@ AUREA_TEST(Gpu, DisplacementMapUsesAnotherLayerWithSignAndMagnitude) {
     AUREA_CHECK(changed_pixels(own, ramp) < 128u * 32u / 8u);
 }
 
+// Feedback 10/12 ("Displacement Map com uma camada de degradê não faz nada"): o
+// mapa é uma camada de FORMA com o efeito Degradê radial (mancha branca suave
+// no preto), escondida e ACIMA do vídeo, como no After Effects. Branco empurra
+// +máx, preto −máx, cinza 50 % parado.
+AUREA_TEST(Gpu, DisplacementMapReadsAHiddenRadialGradientShapeLayer) {
+    AUREA_REQUIRE_GPU();
+    Scene s(128, 128);
+    const LayerId target = s.image(red_ramp(128, 128), 64, 64);
+    const FloatImage plain = s.render();
+    const LayerId map = s.solid(128, 128, Vec4{1, 1, 1, 1}, 64, 64);
+    EffectInstance& g = s.add_effect(map, effect_keys::kGradientRamp);
+    g.params[0].constant = ParamValue::scalar(1.0f);                       // radial
+    g.params[1].constant = ParamValue::vec2(0.5f, 0.5f);                   // centro
+    g.params[2].constant = ParamValue::vec2(0.5f, 0.0f);                   // raio 64 px
+    g.params[3].constant = ParamValue::color(1.0f, 1.0f, 1.0f, 1.0f);      // branco no centro
+    g.params[4].constant = ParamValue::color(0.0f, 0.0f, 0.0f, 1.0f);      // preto na borda
+    s.comp->layer(map)->visible = false;
+    s.comp->reorder_layer(map, s.comp->order().size() - 1);                 // acima do vídeo
+    EffectInstance& e = s.add_effect(target, effect_keys::kDisplacementMap);
+    e.params[0].constant.ref = map.pack();
+    e.params[0].constant.v[0] = static_cast<f32>(map.index);
+    e.params[1].constant = ParamValue::scalar(3.0f);    // horizontal: luminância
+    e.params[2].constant = ParamValue::scalar(5.0f);    // vertical desligado (medida só em x)
+    e.params[3].constant = ParamValue::scalar(16.0f);
+    const FloatImage out = s.render();
+    auto shift_at = [](const FloatImage& img, u32 x, u32 y) {
+        const Image8 enc = img.encoded();
+        return static_cast<f32>(x) - static_cast<f32>(enc.at(x, y)[0]) * 127.0f / 255.0f;
+    };
+    const f32 centre = shift_at(out, 64, 64), edge = shift_at(out, 64, 4);
+    std::printf("    degradê radial como mapa: mudou %u px; centro %+.2f px, borda %+.2f px\n",
+                changed_pixels(out, plain), centre, edge);
+    AUREA_CHECK_MSG(changed_pixels(out, plain) > 128u * 128u / 4u, "o mapa em degradê devia deformar a imagem");
+    AUREA_CHECK_NEAR(centre, 16.0, 2.0);    // branco: +máx
+    AUREA_CHECK(edge < -4.0f);              // perto do preto: para o outro lado
+    // O mapa escondido não aparece: fora o deslocamento, a imagem é a de baixo.
+    AUREA_CHECK(out.mean().y < 0.25f);
+
+    // O mesmo mapa feito pelo PREENCHIMENTO em degradê radial da forma (o que
+    // o painel de aparência da forma cria), e depois como camada 3D.
+    for (int variant = 0; variant < 2; ++variant) {
+        s.comp->layer(map)->effects.clear();
+        ShapeData& sh = s.comp->layer(map)->shape;
+        sh.fillKind = 1;
+        sh.gradType = 1;
+        sh.gradStart = Vec2{0.5f, 0.5f};
+        sh.gradEnd = Vec2{0.5f, 0.0f};
+        sh.gradColor0 = Vec4{1, 1, 1, 1};
+        sh.gradColor1 = Vec4{0, 0, 0, 1};
+        s.comp->layer(map)->threeD = variant == 1;
+        const FloatImage fill = s.render();
+        const f32 c = shift_at(fill, 64, 64), b = shift_at(fill, 64, 4);
+        std::printf("    preenchimento radial%s: mudou %u px; centro %+.2f px, borda %+.2f px\n",
+                    variant ? " (3D)" : "", changed_pixels(fill, plain), c, b);
+        AUREA_CHECK_MSG(changed_pixels(fill, plain) > 128u * 128u / 4u, "o preenchimento em degradê devia deformar a imagem");
+        AUREA_CHECK_NEAR(c, 16.0, 2.0);
+        AUREA_CHECK(b < -4.0f);
+    }
+    // Escondido pela OPACIDADE 0 (olho ligado): ainda é o mapa (o AE ignora a
+    // opacidade da camada do mapa) e continua sem aparecer.
+    s.comp->layer(map)->threeD = false;
+    s.comp->layer(map)->visible = true;
+    s.comp->layer(map)->transform.opacity = 0.0f;
+    const FloatImage faded = s.render();
+    const f32 fc = shift_at(faded, 64, 64);
+    std::printf("    mapa com opacidade 0: mudou %u px; centro %+.2f px\n", changed_pixels(faded, plain), fc);
+    AUREA_CHECK(changed_pixels(faded, plain) > 128u * 128u / 4u);
+    AUREA_CHECK_NEAR(fc, 16.0, 2.0);
+    AUREA_CHECK(faded.mean().y < 0.25f);
+}
+
 // "3D null movement overlaps once u turn on motion blur" (beta 2137): faces de
 // um cubo feito de camadas 2D em 3D, filhas de um nulo 3D que anda. Com o
 // desfoque ligado elas saíam da cena 3D e eram desenhadas na ordem da PILHA —

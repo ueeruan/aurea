@@ -22942,25 +22942,20 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             const Layer* dead = need_layer(cmd.layer_ref.layer);
             if (!dead) return Errc::NotFound;
             ClipChainEdit clipChains(comp);   // apagar a base solta a cadeia de recorte
-            // Null deletion removes the rig's influence without rewriting the
-            // children's authored transforms. Other parent deletion compensates
-            // world motion. Both operations remain one undo step.
+            // Os filhos da camada apagada vão para o avô (ou ficam soltos) e
+            // GUARDAM o que mostravam na tela, inclusive o movimento de um pai
+            // animado (cozido quadro a quadro). Vale também para o NULO
+            // (feedback 10/12: apagar o nulo jogava o clipe vinculado para o
+            // canto, porque o local relativo ao nulo virava posição na tela).
+            // Mesmo passo de desfazer.
             {
                 const LayerId grand = dead->parent;
-                const bool keepLocal = dead->kind == LayerKind::Null;
                 std::vector<LayerId> kids;
                 for (u32 i = 0; i < comp->order().size(); ++i) {
                     const LayerId id = comp->order().at(i);
                     if (const Layer* k = comp->layer(id); k && k->parent == cmd.layer_ref.layer) kids.push_back(id);
                 }
                 for (const LayerId kid : kids) {
-                    // Deleting a rig control removes its influence. It must not
-                    // overwrite child values or bake the null's animation into
-                    // them. Explicit "unlink" retains its existing compensation.
-                    if (keepLocal) {
-                        if (Layer* k = comp->layer(kid)) k->parent = grand;
-                        continue;
-                    }
                     Command reparent{};
                     reparent.type = CommandType::LayerSetParent;
                     reparent.layer_parent.layer = kid;

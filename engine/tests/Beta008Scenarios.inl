@@ -116,34 +116,59 @@ AUREA_TEST(Beta008, DuplicatedNestedGroupsHaveIndependentEditableContents) {
     AUREA_CHECK_EQ(timeline.composition(copiedInner)->layer(shape)->name, std::string("edited copy"));
 }
 
-AUREA_TEST(Beta008, DeletingNullKeepsChildLocalValuesAndAuthoredKeys) {
-    for (bool threeD : {false, true}) for (bool withGrand : {false, true}) {
+// Feedback 10/12 (iPhone): apagar o nulo jogava o clipe vinculado para o canto
+// e menor — o local relativo ao nulo virava posição na tela. Agora o filho
+// guarda o lugar na tela (2D: em todos os quadros, com o movimento do nulo
+// cozido; 3D: no quadro atual), num passo de desfazer.
+AUREA_TEST(Beta008, DeletingNullKeepsChildWhereItWasOnScreen) {
+    for (bool threeD : {false, true}) for (bool withGrand : {false, true}) for (bool animated : {false, true}) {
         Engine e; AUREA_CHECK(e.initialize(headless_config()).ok());
         AUREA_CHECK(e.new_project(320, 180, 30, "null deletion").ok());
         const auto grand = e.add_null(threeD), parent = e.add_null(threeD), child = e.add_shape(0);
         AUREA_CHECK(grand.ok() && parent.ok() && child.ok()); if (!grand.ok() || !parent.ok() || !child.ok()) return;
         auto* comp = e.project()->timeline().composition(e.project()->timeline().root());
+        auto* g = comp->layer(LayerId::unpack(*grand));
+        g->transform.position = {40, 30, 0};
         auto* p = comp->layer(LayerId::unpack(*parent));
         if (withGrand) p->parent = LayerId::unpack(*grand);
-        p->tracks.get_or_create(TrackProperty::RotationZ).set(FrameIndex{0}, 60);
-        p->tracks.get_or_create(TrackProperty::RotationZ).set(FrameIndex{30}, 720);
+        p->transform.position = {160, 90, 0}; p->transform.scale = {1.6f, 1.6f, 1};
+        if (animated) {
+            p->tracks.get_or_create(TrackProperty::RotationZ).set(FrameIndex{0}, 60);
+            p->tracks.get_or_create(TrackProperty::RotationZ).set(FrameIndex{30}, 120);
+        } else {
+            p->transform.rotation.z = 25;
+        }
         auto* c = comp->layer(LayerId::unpack(*child));
         c->threeD = threeD; c->parent = LayerId::unpack(*parent);
-        c->transform.position = {12, 24, 36}; c->transform.rotation = {10, 20, 30}; c->transform.scale = {.5f, .75f, 1.5f};
+        c->transform.position = {12, 24, threeD ? 36.f : 0.f}; c->transform.rotation = {0, 0, 30}; c->transform.scale = {.5f, .75f, 1};
         c->tracks.get_or_create(TrackProperty::PositionX).set(FrameIndex{0}, 12);
         c->tracks.get_or_create(TrackProperty::PositionX).set(FrameIndex{45}, 90);
+        const LayerId cid = LayerId::unpack(*child);
+        const i64 frames[] = {0, 10, 20, 29, 45};
+        Mat4 before[5];
+        for (int i = 0; i < 5; ++i)
+            before[i] = threeD ? layer_world_3d(*comp, *c, FrameIndex{frames[i]}) : layer_world_matrix(*comp, *c, FrameIndex{frames[i]});
+        const u32 depth = e.history().depth();
         Command erase; erase.type = CommandType::LayerDelete; erase.layer_ref.layer = LayerId::unpack(*parent);
-        AUREA_CHECK(e.apply_command(erase).ok()); c = comp->layer(LayerId::unpack(*child));
+        AUREA_CHECK(e.apply_command(erase).ok()); c = comp->layer(cid);
+        AUREA_CHECK(c != nullptr); if (!c) return;
         AUREA_CHECK(c->parent == (withGrand ? LayerId::unpack(*grand) : LayerId{}));
-        AUREA_CHECK_NEAR(c->transform.position.x, 12, 1e-5f);
-        AUREA_CHECK_NEAR(c->transform.position.z, 36, 1e-5f);
-        AUREA_CHECK_NEAR(c->transform.rotation.z, 30, 1e-5f);
-        AUREA_CHECK_NEAR(c->transform.scale.y, .75f, 1e-5f);
-        AUREA_CHECK_EQ(c->tracks.find(TrackProperty::PositionX)->keys.size(), 2u);
-        AUREA_CHECK_NEAR(c->tracks.sample_or(TrackProperty::PositionX, FrameIndex{45}, 0), 90, 1e-5f);
-        AUREA_CHECK(c->tracks.find(TrackProperty::RotationZ) == nullptr);
+        AUREA_CHECK_EQ(e.history().depth(), depth + 1);
+        // 3D só promete o quadro atual (a base de pai fica fixa); 2D, todos.
+        for (int i = 0; i < (threeD ? 1 : 5); ++i) {
+            const Mat4 w = threeD ? layer_world_3d(*comp, *c, FrameIndex{frames[i]}) : layer_world_matrix(*comp, *c, FrameIndex{frames[i]});
+            for (int col = 0; col < 2; ++col) {
+                AUREA_CHECK_NEAR(w.col[col].x, before[i].col[col].x, 0.02f);
+                AUREA_CHECK_NEAR(w.col[col].y, before[i].col[col].y, 0.02f);
+            }
+            AUREA_CHECK_NEAR(w.col[3].x, before[i].col[3].x, 0.5f);
+            AUREA_CHECK_NEAR(w.col[3].y, before[i].col[3].y, 0.5f);
+        }
         Command undo; undo.type = CommandType::Undo; AUREA_CHECK(e.apply_command(undo).ok());
-        AUREA_CHECK(comp->layer(LayerId::unpack(*child))->parent == LayerId::unpack(*parent));
+        c = comp->layer(cid);
+        AUREA_CHECK(c->parent == LayerId::unpack(*parent));
+        AUREA_CHECK_NEAR(c->transform.position.y, 24, 1e-4f);
+        AUREA_CHECK_EQ(c->tracks.find(TrackProperty::PositionX)->keys.size(), 2u);
         undo.type = CommandType::Redo; AUREA_CHECK(e.apply_command(undo).ok());
         AUREA_CHECK(comp->layer(LayerId::unpack(*parent)) == nullptr);
     }

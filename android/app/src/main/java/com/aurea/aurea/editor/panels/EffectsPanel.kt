@@ -454,6 +454,8 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             // Pedido EXPLÍCITO de outro painel (Texto: "+ animador"; Fantoche no
             // palco): é navegação, abre o efeito pedido sempre.
             requested >= 0 -> effects[requested].effectId
+            // UI v2 (teste, E2 do AM): o efeito recém-adicionado já abre nos parâmetros.
+            com.aurea.aurea.config.UiV2.ligada && added.size == 1 -> added.first()
 
             else -> null
         }

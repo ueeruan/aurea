@@ -292,6 +292,18 @@ private fun FxNumberRow(
     val rowH = if (slider) FxRow.Slider else FxRow.Ruler
     val boxH = rowH - FxRow.Margin * 2
     val off = disabledText(disabledBy)
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // UI v2 (teste): toque duplo no rótulo volta ao padrão (um passo de desfazer, com háptico).
+    val resetOnDoubleTap: (() -> Unit)? = if (com.aurea.aurea.config.UiV2.ligada) {
+        {
+            val p = store.paramOf(effectId, s.index)
+            if (guard.ok() && p != null) {
+                store.beginGesture("redefinir $label")
+                try { store.writeParamVector(effectId, p, p.defaultValue) } finally { store.endGesture() }
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+            }
+        }
+    } else null
     Row(
         Modifier
             .fillMaxWidth()
@@ -304,7 +316,7 @@ private fun FxNumberRow(
         FxParamLabel(
             label, if (slider) boxH else 45.dp, Modifier.padding(FxRow.Margin),
             active = selected, enabled = enabled, keyframe = look, expression = expr,
-            onClick = { onSelect(key, true) }, onLongClick = onMenu,
+            onClick = { onSelect(key, true) }, onLongClick = onMenu, onDoubleClick = resetOnDoubleTap,
         )
         if (slider && shownLo.isFinite() && shownHi.isFinite() && shownHi > shownLo) {
             AureaSlider(

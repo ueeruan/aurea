@@ -1520,7 +1520,9 @@ private struct FxBrowserHome: View {
             ScrollView {
                 FxScrollProbe(space: "fx.home")
                 LazyVStack(alignment: .leading, spacing: 4) {
-                    if !pages.isEmpty {
+                    // UI v2 (teste, E1): os atalhos vão para depois das categorias; a faixa que
+                    // aparecia com o primeiro recente empurrava as categorias para outra altura.
+                    if !pages.isEmpty && !UiV2.shared.ligada {
                         FxQuickBand(pages: pages, perPage: perPage, hint: favorites.isEmpty, prefs: prefs,
                                     store: store, onAdd: onAdd, onDetail: onDetail)
                     }
@@ -1542,6 +1544,10 @@ private struct FxBrowserHome: View {
                     ForEach(groups, id: \.group.id) { item in
                         categoryRow(item.group.label, glyph: item.group.glyph, count: item.entries.count,
                                     identifier: "effects.category." + item.group.id) { onGroup(item.group) }
+                    }
+                    if !pages.isEmpty && UiV2.shared.ligada {
+                        FxQuickBand(pages: pages, perPage: perPage, hint: favorites.isEmpty, prefs: prefs,
+                                    store: store, onAdd: onAdd, onDetail: onDetail)
                     }
                     if !recommended.isEmpty {
                         heading("fx_browser_featured")

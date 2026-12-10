@@ -352,6 +352,11 @@ struct EffectsView: View {
         let added = ids.filter { !seen.contains($0) }
         guard let last = added.last else { return }
         pendingPick = nil
+        // UI v2 (teste, E2 do AM): o efeito recém-adicionado já abre nos parâmetros.
+        if UiV2.shared.ligada && added.count == 1 && openId == nil {
+            DispatchQueue.main.async { open(last, animated: true) }
+            return
+        }
         if openId == nil {
             DispatchQueue.main.async {
                 withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(last, anchor: .bottom) }
@@ -1318,7 +1323,15 @@ struct EffectsView: View {
             FxParamLabel(label: d.label, height: boxH, active: selected == key, enabled: enabled,
                          keyframe: look(effect: effect, param: param.index, component: 0), expression: expressionLooks[param.index] ?? .none,
                          onTap: { choose(param, effect: effect, component: 0, explicit: true) },
-                         onLongPress: { paramMenu(param, effect: effect) })
+                         onLongPress: { paramMenu(param, effect: effect) },
+                         // UI v2 (teste): toque duplo no rótulo volta ao padrão (um passo de desfazer, com háptico).
+                         onDoubleTap: UiV2.shared.ligada ? {
+                             guard ok() else { return }
+                             model.beginGesture("redefinir " + d.label)
+                             writeVector(param.index, effect: effect, values: param.defaultValue)
+                             model.endGesture()
+                             UINotificationFeedbackGenerator().notificationOccurred(.success)
+                         } : nil)
                 .padding(FxParamMath.LABEL_MARGIN)
             if slider {
                 AureaSlider(value: shown, min: shownLo, max: shownHi, origin: d.toDisplay(param.origin),

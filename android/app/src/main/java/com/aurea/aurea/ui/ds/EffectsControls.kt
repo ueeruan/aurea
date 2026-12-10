@@ -155,6 +155,7 @@ fun FxParamLabel(
     expression: ExpressionLook = ExpressionLook.None,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -181,6 +182,7 @@ fun FxParamLabel(
                         indication = null,
                         role = Role.Button,
                         onLongClick = onLongClick,
+                        onDoubleClick = onDoubleClick,
                         onClick = { onClick?.invoke() },
                     )
                 } else {

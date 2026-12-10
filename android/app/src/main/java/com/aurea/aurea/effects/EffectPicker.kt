@@ -562,7 +562,10 @@ private fun BrowserHome(
             state = state, modifier = Modifier.fillMaxSize().testTag("effects.home"),
             contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
         ) {
-            if (pages.isNotEmpty()) item(key = "shortcuts") {
+            // UI v2 (teste, E1): os atalhos vão para depois das categorias; a faixa que
+            // aparecia com o primeiro recente empurrava as categorias para outra altura.
+            val stableCategories = com.aurea.aurea.config.UiV2.ligada
+            if (pages.isNotEmpty() && !stableCategories) item(key = "shortcuts") {
                 QuickBand(store, pages, perPage, hint, previewsOn, onAdd, onDetail)
             }
             item(key = "custom-category-heading") {
@@ -584,6 +587,9 @@ private fun BrowserHome(
             items(groups, key = { groupRowKey(listOf(it.first)) }) { (group, entries) ->
                 EffectCategoryRow(stringResource(effectGroupLabelRes(group)), entries.size, effectGroupGlyph(group),
                     "effects.category.${group.id}") { onGroup(group) }
+            }
+            if (pages.isNotEmpty() && stableCategories) item(key = "shortcuts") {
+                QuickBand(store, pages, perPage, hint, previewsOn, onAdd, onDetail)
             }
             if (recommended.isNotEmpty()) item(key = "recommended-heading") {
                 CatalogHeading(stringResource(R.string.fx_browser_featured))

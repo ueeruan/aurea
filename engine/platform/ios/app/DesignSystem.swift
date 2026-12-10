@@ -2337,6 +2337,8 @@ struct FxParamLabel: View {
     var expression: ExpressionLook = .none
     var onTap: (() -> Void)? = nil
     var onLongPress: (() -> Void)? = nil
+    /// UI v2 (teste): toque duplo (volta ao padrão). Nil = sem o gesto (o toque simples não espera).
+    var onDoubleTap: (() -> Void)? = nil
     @State private var pressed = false
 
     var body: some View {
@@ -2365,6 +2367,8 @@ struct FxParamLabel: View {
             }
             // A linha inteira responde (38 de altura nas linhas baixas).
             .contentShape(Rectangle().inset(by: -FxParamMath.LABEL_MARGIN))
+            .highPriorityGesture(TapGesture(count: 2).onEnded { if enabled { onDoubleTap?() } },
+                                 including: onDoubleTap == nil ? .none : .all)
             .onTapGesture { if enabled { onTap?() } }
             .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 10, perform: {
                 if enabled { onLongPress?() }

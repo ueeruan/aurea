@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,6 +92,9 @@ import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.AureaIconStyle
+import com.aurea.aurea.ui.theme.BoldGlyph
+import com.aurea.aurea.ui.theme.BoldIcon
+import com.aurea.aurea.config.UiV2
 import com.aurea.aurea.ui.theme.LayerType
 import kotlinx.coroutines.launch
 
@@ -437,7 +441,8 @@ private fun LayerTimeRow(
                 .semantics { contentDescription = closeLabel },
             onClick = onClose,
         ) {
-            CupertinoIcon(CupertinoGlyph.Xmark, 16.dp, AureaColors.Text)
+            if (UiV2.ligada) BoldIcon(BoldGlyph.Close, 20.dp, AureaColors.Text)
+            else CupertinoIcon(CupertinoGlyph.Xmark, 16.dp, AureaColors.Text)
         }
         // Col. 1 · Velocidade (todos os tipos; no grupo, com a seta ▾ do painel embutido).
         val speedLabel = stringResource(R.string.editor_velocidade)
@@ -450,7 +455,8 @@ private fun LayerTimeRow(
                 },
             onClick = { if (locked) store.toastText(R.string.editor_camada_bloqueada_desbloqueie_editar) else onSpeed() },
         ) {
-            CupertinoIcon(CupertinoGlyph.Speedometer, 22.dp, AureaColors.Text)
+            if (UiV2.ligada) BoldIcon(BoldGlyph.Speed, 24.dp, AureaColors.Text)
+            else CupertinoIcon(CupertinoGlyph.Speedometer, 22.dp, AureaColors.Text)
             if (spec.speedArrow) {
                 CupertinoIcon(
                     CupertinoGlyph.ArrowtriangleDownFill, 8.dp, AureaColors.Text,
@@ -523,7 +529,8 @@ private fun LayerTimeRow(
             enabled = enabled,
             onClick = onAudio,
         ) {
-            CupertinoIcon(if (enabled && !muted) CupertinoGlyph.Speaker2 else CupertinoGlyph.SpeakerSlash, 22.dp, tint)
+            if (UiV2.ligada) BoldIcon(if (enabled && !muted) BoldGlyph.Speaker else BoldGlyph.SpeakerMute, 24.dp, tint)
+            else CupertinoIcon(if (enabled && !muted) CupertinoGlyph.Speaker2 else CupertinoGlyph.SpeakerSlash, 22.dp, tint)
             CupertinoIcon(CupertinoGlyph.ArrowtriangleDownFill, 7.dp, tint, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))
         }
     }
@@ -624,7 +631,8 @@ private fun GridButton(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            CupertinoIcon(glyph, (24f * look.scale).dp, AureaColors.Text)
+            if (UiV2.ligada) BoldIcon(slotBold(slot, edit), (26f * look.scale).dp, AureaColors.Text)
+            else CupertinoIcon(glyph, (24f * look.scale).dp, AureaColors.Text)
             if (look.labels) {
                 Spacer(Modifier.height(4.dp))
                 BasicText(
@@ -654,6 +662,31 @@ internal fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
     LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
     LayerSlot.Ungroup -> CupertinoGlyph.SquareGrid2x2
+}
+
+/** UI v2: o ícone encorpado de cada botão da grade (AureaBoldIcons). */
+internal fun slotBold(slot: LayerSlot, edit: LayerEdit?): BoldGlyph = when (slot) {
+    LayerSlot.ColorFill -> BoldGlyph.ColorFill
+    LayerSlot.BorderShadow -> BoldGlyph.BorderShadow
+    LayerSlot.BlendOpacity -> BoldGlyph.BlendOpacity
+    LayerSlot.MoveTransform -> BoldGlyph.MoveTransform
+    LayerSlot.Edit -> when (edit) {
+        LayerEdit.Points -> BoldGlyph.EditPoints
+        LayerEdit.Drawing -> BoldGlyph.EditDrawing
+        LayerEdit.Text -> BoldGlyph.EditText
+        LayerEdit.Group -> BoldGlyph.Group
+        LayerEdit.Camera -> BoldGlyph.Camera
+        LayerEdit.Light -> BoldGlyph.Light
+        LayerEdit.Particles -> BoldGlyph.Particles
+        LayerEdit.Material -> BoldGlyph.Material
+        LayerEdit.Shape, LayerEdit.MediaShape, null -> BoldGlyph.EditShape
+    }
+    LayerSlot.Presets -> BoldGlyph.Presets
+    LayerSlot.Effects -> BoldGlyph.Effects
+    LayerSlot.CutTransition -> BoldGlyph.CutTransition
+    LayerSlot.Mask -> BoldGlyph.Mask
+    LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> BoldGlyph.MotionSculpt
+    LayerSlot.Ungroup -> BoldGlyph.Ungroup
 }
 
 @StringRes
@@ -913,6 +946,22 @@ internal enum class TimeGlyph { TrimStart, Split, TrimEnd, MoveStart, ExtendStar
 
 @Composable
 internal fun TimeGlyphIcon(glyph: TimeGlyph, color: Color, modifier: Modifier) {
+    if (UiV2.ligada) {
+        // UI v2: o desenho encorpado (clipes cheios, cabeçote com a cabeça).
+        BoldIcon(
+                when (glyph) {
+                    TimeGlyph.TrimStart -> BoldGlyph.TrimStart
+                    TimeGlyph.Split -> BoldGlyph.Split
+                    TimeGlyph.TrimEnd -> BoldGlyph.TrimEnd
+                    TimeGlyph.MoveStart -> BoldGlyph.MoveStart
+                    TimeGlyph.ExtendStart -> BoldGlyph.ExtendStart
+                    TimeGlyph.ExtendEnd -> BoldGlyph.ExtendEnd
+                    TimeGlyph.MoveEnd -> BoldGlyph.MoveEnd
+                },
+                24.dp, color, modifier.requiredSize(24.dp),
+            )
+        return
+    }
     Canvas(modifier) { drawTimeGlyph(glyph, color) }
 }
 

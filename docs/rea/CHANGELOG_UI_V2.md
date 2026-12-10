@@ -80,6 +80,20 @@ Pedido do dono: os cartões de presets mostravam um "Aa" desenhado pela interfac
   - **Emulador (Pixel 6 API 35, n=1):** a faixa e o "Ver tudo" animam (Type in digitando, Decode embaralhando, Password reveal com asteriscos), sem cortar o texto.
   - **iOS:** não compilado.
 
+## Ícones encorpados na barra e no painel da camada (10/12)
+
+Pedido do dono: ícones mais fortes e bonitos, que mostrem de verdade o que cada botão faz. São 40 ícones, desenhados para o AUREA (nenhum copiado de outro app), com traço de 2,2 na caixa de 24, pontas redondas e um meio-tom a 34 % para dar volume.
+
+- **Uma fonte só:** `tools/icons/build_bold_icons.py`. Ele gera `ui/theme/AureaBoldIcons.kt` (Android) e `AureaBoldIcons.swift` (iOS) com a mesma geometria. Com `--preview arquivo.png`, gera também uma folha para conferir o desenho. Não edite os arquivos gerados: mude o script e rode de novo.
+- **Onde entram (só com `ui_v2` ligada):**
+  - **Barra de reprodução:** desfazer, refazer, anterior, play/pausa, seguinte, marcador, copiar e colar, painel.
+  - **Fileira de cima do painel:** fechar, velocidade, aparar/dividir/mover/esticar e áudio.
+  - **Grade do painel:** Cor e preenchimento (balde), Borda e sombra, Mistura e opacidade, Máscara, Mover e transformar, Motion Sculpt (bola com rastro), cada "Editar" (texto, pontos, desenho, forma, grupo, câmera, luz, partículas, material), Presets (varinha), Efeitos (brilhos), Transição e Desagrupar.
+- **Com `ui_v2` desligada:** os ícones de traço fino de antes, sem mudança.
+- **Validação:**
+  - **Emulador (Pixel 6 API 35, n=1):** barra e painel de uma camada de texto com os ícones novos. `compileBetaKotlin` e `assembleBeta` passaram.
+  - **iOS:** não compilado.
+
 ## O que continua de fora (e por quê)
 
 - **Auto-rolagem sem mover o playhead:** na Composição a vista é o próprio playhead, que fica fixo no meio. Separar os dois muda a timeline inteira. Está registrado como conflito em `AUREA_gap_report.md` e espera decisão do dono.

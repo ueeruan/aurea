@@ -265,7 +265,11 @@ struct LayerPanelView: View {
                 if model.groupInnerSelection != nil { model.clearSelection() }
                 else { model.select(layerId: l.id, additive: false, openOptions: false) }
             } icon: {
-                CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Group {
+                    if UiV2.shared.ligada { BoldIcon(glyph: .close, size: 20, tint: AureaColors.text) }
+                    else { CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(width: 44)
             // Col. 1 · Velocidade (no grupo, com a seta ▾ do painel embutido).
@@ -278,7 +282,11 @@ struct LayerPanelView: View {
                 }
             } icon: {
                 ZStack(alignment: .bottomTrailing) {
-                    CupertinoGlyph.text(CupertinoGlyph.Speedometer, size: 22).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Group {
+                        if UiV2.shared.ligada { BoldIcon(glyph: .speed, size: 24, tint: AureaColors.text) }
+                        else { CupertinoGlyph.text(CupertinoGlyph.Speedometer, size: 22) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if spec.speedArrow {
                         CupertinoGlyph.text(CupertinoGlyph.ArrowtriangleDownFill, size: 8).padding(.trailing, 5).padding(.bottom, 3)
                     }
@@ -338,8 +346,11 @@ struct LayerPanelView: View {
             popout == .volume ? closePopout() : openPopout(.volume, layer: l.id)
         } icon: {
             ZStack(alignment: .bottom) {
-                CupertinoGlyph.text(enabled && !muted ? CupertinoGlyph.Speaker2 : CupertinoGlyph.SpeakerSlash, size: 22, color: tint)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Group {
+                    if UiV2.shared.ligada { BoldIcon(glyph: enabled && !muted ? .speaker : .speakerMute, size: 24, tint: tint) }
+                    else { CupertinoGlyph.text(enabled && !muted ? CupertinoGlyph.Speaker2 : CupertinoGlyph.SpeakerSlash, size: 22, color: tint) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 CupertinoGlyph.text(CupertinoGlyph.ArrowtriangleDownFill, size: 7, color: tint).padding(.bottom, 3)
             }
         }
@@ -349,8 +360,12 @@ struct LayerPanelView: View {
 
     private func timeButton(_ glyph: TimeGlyph, _ key: String, _ tag: String, action: @escaping () -> Void) -> some View {
         PanelPressButton(tag: tag, label: AureaText.t(key), action: action) {
-            TimeGlyphView(glyph: glyph, color: AureaColors.text).frame(width: 22, height: 22)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Group {
+                // UI v2: o desenho encorpado (clipes cheios, cabeçote com a cabeça).
+                if UiV2.shared.ligada { BoldIcon(glyph: glyph.bold, size: 24, tint: AureaColors.text) }
+                else { TimeGlyphView(glyph: glyph, color: AureaColors.text).frame(width: 22, height: 22) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -390,7 +405,11 @@ struct LayerPanelView: View {
             onSlot(slot, layer: l, edit: edit)
         } icon: {
             VStack(spacing: 4) {
-                CupertinoGlyph.text(Self.slotGlyph(slot, edit), size: 24 * custom.value.buttonSize.scale)
+                if UiV2.shared.ligada {
+                    BoldIcon(glyph: Self.slotBold(slot, edit), size: 26 * custom.value.buttonSize.scale, tint: AureaColors.text)
+                } else {
+                    CupertinoGlyph.text(Self.slotGlyph(slot, edit), size: 24 * custom.value.buttonSize.scale)
+                }
                 // 7 a 11,5 com redução automática (`panelbutton_autotext_*`).
                 if custom.value.showLabels {
                     Text(label)
@@ -421,6 +440,34 @@ struct LayerPanelView: View {
         case .mask: return ShellGlyph.SquareSplit2x2
         case .motionSculpt: return CupertinoGlyph.Scribble
         case .ungroup: return CupertinoGlyph.SquareGrid2x2
+        }
+    }
+
+    /// UI v2: o ícone encorpado de cada botão da grade (AureaBoldIcons). Par do Kotlin.
+    static func slotBold(_ slot: LayerSlot, _ edit: LayerEdit?) -> BoldGlyph {
+        switch slot {
+        case .colorFill: return .colorFill
+        case .borderShadow: return .borderShadow
+        case .blendOpacity: return .blendOpacity
+        case .moveTransform: return .moveTransform
+        case .edit:
+            switch edit {
+            case .points: return .editPoints
+            case .drawing: return .editDrawing
+            case .text: return .editText
+            case .group: return .group
+            case .camera: return .camera
+            case .light: return .light
+            case .particles: return .particles
+            case .material: return .material
+            case .shape, .mediaShape, .none: return .editShape
+            }
+        case .presets: return .presets
+        case .effects: return .effects
+        case .cutTransition: return .cutTransition
+        case .mask: return .mask
+        case .motionSculpt: return .motionSculpt
+        case .ungroup: return .ungroup
         }
     }
 
@@ -675,7 +722,22 @@ private struct PanelPressStyle: ButtonStyle {
 }
 
 /// Os desenhos da fileira de tempo (par do `TimeGlyph` do Kotlin).
-enum TimeGlyph { case trimStart, split, trimEnd, moveStart, extendStart, extendEnd, moveEnd }
+enum TimeGlyph {
+    case trimStart, split, trimEnd, moveStart, extendStart, extendEnd, moveEnd
+
+    /// O mesmo desenho no conjunto encorpado da UI v2.
+    var bold: BoldGlyph {
+        switch self {
+        case .trimStart: return .trimStart
+        case .split: return .split
+        case .trimEnd: return .trimEnd
+        case .moveStart: return .moveStart
+        case .extendStart: return .extendStart
+        case .extendEnd: return .extendEnd
+        case .moveEnd: return .moveEnd
+        }
+    }
+}
 
 struct TimeGlyphView: View {
     let glyph: TimeGlyph

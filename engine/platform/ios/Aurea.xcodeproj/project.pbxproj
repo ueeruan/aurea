@@ -35,6 +35,7 @@
 		F2A510000000000000000005 /* transition_grid_previews.jpgpack in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000006 /* transition_grid_previews.jpgpack */; };
 		F2A510000000000000000007 /* transition_grid_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000008 /* transition_grid_preview_index.json */; };
 		F2A520000000000000000001 /* TextPresetPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000002 /* TextPresetPreview.swift */; };
+		F2A530000000000000000001 /* AureaBoldIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A530000000000000000002 /* AureaBoldIcons.swift */; };
 		F2A520000000000000000003 /* text_preset_previews.jpgpack in Resources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000004 /* text_preset_previews.jpgpack */; };
 		F2A520000000000000000005 /* text_preset_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000006 /* text_preset_preview_index.json */; };
 		DA2113000000000000000001 /* PerformanceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2113000000000000000002 /* PerformanceTest.swift */; };
@@ -195,6 +196,7 @@
 		F2A510000000000000000006 /* transition_grid_previews.jpgpack */ = {isa = PBXFileReference; lastKnownFileType = file; name = transition_grid_previews.jpgpack; path = ../../../assets/transitions/transition_grid_previews.jpgpack; sourceTree = "<group>"; };
 		F2A510000000000000000008 /* transition_grid_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = transition_grid_preview_index.json; path = ../../../assets/transitions/transition_grid_preview_index.json; sourceTree = "<group>"; };
 		F2A520000000000000000002 /* TextPresetPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextPresetPreview.swift; sourceTree = "<group>"; };
+		F2A530000000000000000002 /* AureaBoldIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaBoldIcons.swift; sourceTree = "<group>"; };
 		F2A520000000000000000004 /* text_preset_previews.jpgpack */ = {isa = PBXFileReference; lastKnownFileType = file; name = text_preset_previews.jpgpack; path = ../../../assets/text_presets/text_preset_previews.jpgpack; sourceTree = "<group>"; };
 		F2A520000000000000000006 /* text_preset_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = text_preset_preview_index.json; path = ../../../assets/text_presets/text_preset_preview_index.json; sourceTree = "<group>"; };
 		DA2113000000000000000002 /* PerformanceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTest.swift; sourceTree = "<group>"; };
@@ -430,6 +432,7 @@
 				DA2121000000000000000004 /* editor_commands.json */,
 				F2A510000000000000000002 /* CutTransitionLibraryView.swift */,
 				F2A520000000000000000002 /* TextPresetPreview.swift */,
+				F2A530000000000000000002 /* AureaBoldIcons.swift */,
 				F2A510000000000000000004 /* transition_catalog.json */,
 				F2A510000000000000000006 /* transition_grid_previews.jpgpack */,
 				F2A510000000000000000008 /* transition_grid_preview_index.json */,
@@ -844,6 +847,7 @@
 				0E08000000000000000008A2 /* AddPanelView.swift in Sources */,
 				F2A510000000000000000001 /* CutTransitionLibraryView.swift in Sources */,
 				F2A520000000000000000001 /* TextPresetPreview.swift in Sources */,
+				F2A530000000000000000001 /* AureaBoldIcons.swift in Sources */,
 				0E08000000000000000008B2 /* MediaBrowserView.swift in Sources */,
 				0E08000000000000000008C2 /* AudioBrowserView.swift in Sources */,
 				0E05000000000000000000A4 /* ColorPickerKit.swift in Sources */,

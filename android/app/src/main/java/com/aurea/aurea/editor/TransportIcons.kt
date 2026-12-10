@@ -26,13 +26,30 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aurea.aurea.config.UiV2
 import com.aurea.aurea.ui.theme.AureaColors
+import com.aurea.aurea.ui.theme.BoldGlyph
+import com.aurea.aurea.ui.theme.BoldIcon
 import com.aurea.aurea.ui.theme.tocavel
 
 /**
  * 0.4.1 (mockup "interface 03"): os ícones da barra de reprodução, os mesmos traços
  * do mockup (caixa 24 × 24; contorno de 1,8 ou preenchidos). Par do iOS.
  */
+/** O mesmo botão no conjunto encorpado da UI v2. */
+internal val TransportIcon.bold: BoldGlyph get() = when (this) {
+    TransportIcon.Undo -> BoldGlyph.Undo
+    TransportIcon.Redo -> BoldGlyph.Redo
+    TransportIcon.Previous -> BoldGlyph.Previous
+    TransportIcon.Play -> BoldGlyph.Play
+    TransportIcon.Pause -> BoldGlyph.Pause
+    TransportIcon.Next -> BoldGlyph.Next
+    TransportIcon.Bookmark -> BoldGlyph.Bookmark
+    TransportIcon.BookmarkFill -> BoldGlyph.BookmarkFill
+    TransportIcon.Copy -> BoldGlyph.Copy
+    TransportIcon.Sidebar -> BoldGlyph.Sidebar
+}
+
 internal enum class TransportIcon(val filled: Boolean, vararg val paths: String) {
     Undo(false, "M3 10h10a5 5 0 0 1 5 5v0a5 5 0 0 1 -5 5H3", "M3 10l4-4M3 10l4 4"),
     Redo(false, "M21 10H11a5 5 0 0 0 -5 5v0a5 5 0 0 0 5 5h10", "M21 10l-4-4M21 10l-4 4"),
@@ -48,6 +65,8 @@ internal enum class TransportIcon(val filled: Boolean, vararg val paths: String)
 
 @Composable
 internal fun TransportGlyph(icon: TransportIcon, size: Dp, tint: Color, modifier: Modifier = Modifier) {
+    // UI v2: o desenho encorpado (AureaBoldIcons), um pouco maior que o de traço fino.
+    if (UiV2.ligada) { BoldIcon(icon.bold, size + 3.dp, tint, modifier); return }
     val paths = remember(icon) { icon.paths.map { PathParser().parsePathString(it).toPath() } }
     Canvas(modifier.size(size)) {
         val k = this.size.minDimension / 24f

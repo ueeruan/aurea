@@ -980,6 +980,22 @@ struct TransportView: View {
 enum TransportIcon {
     case undo, redo, previous, play, pause, next, bookmark, bookmarkFill, copy, sidebar
 
+    /// O mesmo botão no conjunto encorpado da UI v2.
+    var bold: BoldGlyph {
+        switch self {
+        case .undo: return .undo
+        case .redo: return .redo
+        case .previous: return .previous
+        case .play: return .play
+        case .pause: return .pause
+        case .next: return .next
+        case .bookmark: return .bookmark
+        case .bookmarkFill: return .bookmarkFill
+        case .copy: return .copy
+        case .sidebar: return .sidebar
+        }
+    }
+
     var filled: Bool {
         switch self {
         case .previous, .play, .pause, .next, .bookmarkFill: return true
@@ -1063,6 +1079,15 @@ struct TransportGlyph: View {
     let size: CGFloat
     let color: Color
     var body: some View {
+        // UI v2: o desenho encorpado (AureaBoldIcons), um pouco maior que o de traço fino.
+        if UiV2.shared.ligada {
+            BoldIcon(glyph: icon.bold, size: size + 3, tint: color)
+        } else {
+            thin
+        }
+    }
+
+    private var thin: some View {
         Group {
             if icon.filled {
                 TransportIconShape(icon: icon).fill(color)

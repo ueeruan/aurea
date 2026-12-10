@@ -1023,6 +1023,7 @@ public:
 
     // --- EffectResources -----------------------------------------------------
     bool motion_state(const Layer*, u64, f64, bool, EffectMotionState&) noexcept override;
+    [[nodiscard]] bool host_world_2d(const Layer* host, f64 compTime, Mat4& out) noexcept override;
     void temporal_failure(Status failure) noexcept override;
     void effect_failure(Status failure) noexcept override;
     [[nodiscard]] TextureHandle curve_lut(const CurveData& curve) noexcept override;

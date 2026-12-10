@@ -3604,6 +3604,72 @@ void apply_counter_curve_section(const u8* data, usize size, Project& p) {
     }
 }
 
+/// Seção PuppetRig (v1, 1.1.6): nomes e poses dos parâmetros do rig de cada
+/// Fantoche. Os valores (animáveis) vão nos parâmetros do efeito; só o que não
+/// cabe num número fica aqui. Leitor antigo pula: o rig fica sem poses.
+///   u32 linhas · por linha: u32 comp · u32 camada · u32 efeito (posição) ·
+///   u32 id · u32 parâmetros · por parâmetro: str nome · 2× (u32 chaves ·
+///   por chave u32 pino · f32 dx · f32 dy · f32 ângulo)
+std::vector<u8> build_puppet_rig_section(const Project& p) {
+    u32 rows = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
+        for (const EffectInstance& e : l.effects) rows += !e.puppetRig.empty();
+    });
+    if (!rows) return {};
+    ByteWriter w;
+    w.u32v(rows);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        for (u32 ei = 0; ei < l.effects.size(); ++ei) {
+            const EffectInstance& e = l.effects[ei];
+            if (e.puppetRig.empty()) continue;
+            w.u32v(ci); w.u32v(li); w.u32v(ei); w.u32v(e.id);
+            w.u32v(static_cast<u32>(e.puppetRig.size()));
+            for (const PuppetRigParam& r : e.puppetRig) {
+                w.str(r.name);
+                for (const auto* keys : {&r.low, &r.high}) {
+                    w.u32v(static_cast<u32>(keys->size()));
+                    for (const PuppetPoseKey& k : *keys) { w.u32v(k.pin); w.f32v(k.delta.x); w.f32v(k.delta.y); w.f32v(k.angle); }
+                }
+            }
+        }
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_puppet_rig_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > r.remaining() / 20) return;
+    for (u32 row = 0; row < rows; ++row) {
+        const u32 ci = r.u32v(), li = r.u32v(), ei = r.u32v(), id = r.u32v(), count = r.u32v();
+        if (!r.good() || count > 64) return;
+        std::vector<PuppetRigParam> rig(count);
+        for (PuppetRigParam& param : rig) {
+            param.name = r.str();
+            if (param.name.size() > 64) param.name.resize(64);
+            for (auto* keys : {&param.low, &param.high}) {
+                const u32 n = r.u32v();
+                if (!r.good() || n > 256 || n > r.remaining() / 16) return;
+                for (u32 k = 0; k < n; ++k) {
+                    PuppetPoseKey key;
+                    key.pin = r.u32v();
+                    key.delta.x = r.f32v(); key.delta.y = r.f32v(); key.angle = r.f32v();
+                    if (!std::isfinite(key.delta.x) || !std::isfinite(key.delta.y) || !std::isfinite(key.angle) || key.pin >= 64) continue;
+                    keys->push_back(key);
+                }
+            }
+            if (!r.good()) return;
+        }
+        if (rig.size() > 8) rig.resize(8);
+        if (ci >= comps.size() || li >= comps[ci]->order().size()) continue;
+        Layer* l = comps[ci]->layer(comps[ci]->order().at(li));
+        if (!l || ei >= l->effects.size() || l->effects[ei].id != id) continue;
+        l->effects[ei].puppetRig = std::move(rig);
+    }
+}
+
 std::vector<u8> build_text_motion_section(const Project& p) {
     ByteWriter w;
     u32 rows = 0;
@@ -4212,6 +4278,9 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
         sections.push_back(PendingSection{SectionKind::TextMotion, 1, std::move(motions)});
     if (auto counters = build_counter_curve_section(project); !counters.empty())
         sections.push_back(PendingSection{SectionKind::CounterCurve, 1, std::move(counters)});
+    // 1.1.6: só quando algum Fantoche tem parâmetros de rig.
+    if (auto rig = build_puppet_rig_section(project); !rig.empty())
+        sections.push_back(PendingSection{SectionKind::PuppetRig, 1, std::move(rig)});
     if (auto controls = build_precomp_controls_section(project); !controls.empty())
         sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
@@ -4521,6 +4590,10 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
                 break;
             case SectionKind::CounterCurve:
                 if (sh.version == 1) apply_counter_curve_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
+                break;
+            case SectionKind::PuppetRig:
+                if (sh.version == 1) apply_puppet_rig_section(effective, effectiveSize, out);
                 else report.sectionsSkipped.push_back(sh.kind);
                 break;
             case SectionKind::PrecompControls:

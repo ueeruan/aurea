@@ -389,6 +389,13 @@ public:
         (void)host; (void)ref; (void)type; (void)compTime; (void)out; (void)capacity;
         return 0;
     }
+    /// Fantoche (balanço): composição ← camada `host` em 2D, com os pais, no
+    /// instante `compTime` (quadros da composição do planejamento). Falso =
+    /// indisponível (o balanço não herda o movimento da camada).
+    [[nodiscard]] virtual bool host_world_2d(const Layer* host, f64 compTime, Mat4& out) noexcept {
+        (void)host; (void)compTime; out = Mat4::identity();
+        return false;
+    }
     /// LUT 256x1 da curva, criada/atualizada só quando a curva muda.
     virtual void temporal_failure(Status) noexcept {}
     /// Reports a failed effect while the preview retains its input fallback.

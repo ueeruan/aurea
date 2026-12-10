@@ -74,12 +74,26 @@ internal object PuppetStage {
     var grouping by mutableStateOf(false)
     /** Pinos do grupo (bit i = pino i; o pivô nunca entra). */
     var group by mutableIntStateOf(0)
+    /** 1.1.6 — aba do rig no cartão: 0 pinos, 1 malha, 2 balanço, 3 parâmetros (PuppetRigTools.kt). */
+    var tab by mutableIntStateOf(0)
+    var showMesh by mutableStateOf(true)
+    /** Vaga do balanço escolhido; −1 = o primeiro. */
+    var chain by mutableIntStateOf(-1)
+    /** Montando um balanço: os pinos tocados, da raiz à ponta; nulo = fora desse modo. */
+    var picking by mutableStateOf<List<Int>?>(null)
+    /** Parâmetro do rig escolhido (−1 nenhum) e "Editar pose" (arrastar grava a pose). */
+    var param by mutableIntStateOf(-1)
+    var posing by mutableStateOf(false)
+    /** Pinos de dobra (a linha do tempo mostra a trilha do ângulo deles). Só leitura. */
+    var bendPins: Set<Int> = emptySet()
+
+    private fun resetRig() { chain = -1; picking = null; param = -1; posing = false }
 
     /** Pinos que giram em volta do escolhido (sem o próprio pivô). */
     fun ringMask(): Int = if (selected >= 0) group and (1 shl selected).inv() else 0
 
     fun open(layerId: Long, effectId: Int) {
-        if (layer != layerId || effect != effectId) { selected = -1; editing = false; grouping = false; group = 0 }
+        if (layer != layerId || effect != effectId) { selected = -1; editing = false; grouping = false; group = 0; resetRig() }
         layer = layerId
         effect = effectId
         if (pendingEdit == layerId) { editing = true; pendingEdit = 0L }
@@ -92,6 +106,7 @@ internal object PuppetStage {
         selected = -1
         grouping = false
         group = 0
+        resetRig()
     }
 }
 
@@ -162,7 +177,7 @@ internal fun DrawScope.drawPuppetOverlay(store: EditorStore, m: StageMapper) {
         return Offset(m.sx(p[0]), m.sy(p[1]))
     }
     // Malha deformada: triângulos em traço fino e claro.
-    val mesh = store.puppetMesh(PuppetStage.layer, PuppetStage.effect)
+    val mesh = if (PuppetStage.showMesh) store.puppetMesh(PuppetStage.layer, PuppetStage.effect) else FloatArray(0)
     if (mesh.size >= 6) {
         val path = Path()
         var i = 0
@@ -176,6 +191,25 @@ internal fun DrawScope.drawPuppetOverlay(store: EditorStore, m: StageMapper) {
     val under = ShellColors.OutlineUnder
     val pins = store.puppetPins(PuppetStage.layer, PuppetStage.effect)
     val group = PuppetStage.ringMask()
+    // 1.1.6: balanços (linhas da raiz à ponta) e o que está sendo montado.
+    val rig = PuppetRigInfo(store.puppetRig(PuppetStage.layer, PuppetStage.effect))
+    fun pinAt(index: Int): Offset? {
+        var j = 0
+        while (j + PuppetStage.PIN_FLOATS <= pins.size) {
+            if (pins[j].toInt() == index) return screen(pins[j + 1], pins[j + 2])
+            j += PuppetStage.PIN_FLOATS
+        }
+        return null
+    }
+    fun chainLine(list: List<Int>, color: Color) {
+        val pts = list.mapNotNull { pinAt(it) }
+        for (i in 1 until pts.size) {
+            drawLine(under, pts[i - 1], pts[i], 5.dp.toPx())
+            drawLine(color, pts[i - 1], pts[i], 2.5.dp.toPx())
+        }
+    }
+    for (c in rig.chains()) chainLine(rig.chainPins(c), if (c == PuppetStage.chain && PuppetStage.tab == 2) PinChainOn else PinChain)
+    PuppetStage.picking?.let { chainLine(it, PinYellow) }
     var k = 0
     while (k + PuppetStage.PIN_FLOATS <= pins.size) {
         val index = pins[k].toInt()
@@ -194,6 +228,22 @@ internal fun DrawScope.drawPuppetOverlay(store: EditorStore, m: StageMapper) {
         }
         // Key do pino no cabeçote: anel externo.
         if (pins[k + 3] > 0.5f) drawCircle(PinYellow, r + 5.dp.toPx(), o, style = Stroke(1.5.dp.toPx()))
+        // 1.1.6: marca do tipo (goma = quadrado, dobra = arco, sobreposição = losango) e a ordem na montagem.
+        when (rig.pinType(index)) {
+            PuppetRig.PIN_STARCH -> {
+                val s = 3.dp.toPx()
+                drawRect(under, Offset(o.x - s, o.y - s), androidx.compose.ui.geometry.Size(2 * s, 2 * s))
+            }
+            PuppetRig.PIN_BEND -> drawArc(under, -90f, 270f, false, Offset(o.x - r - 3.dp.toPx(), o.y - r - 3.dp.toPx()),
+                androidx.compose.ui.geometry.Size(2 * (r + 3.dp.toPx()), 2 * (r + 3.dp.toPx())), style = Stroke(2.dp.toPx()))
+            PuppetRig.PIN_OVERLAP -> {
+                val s = 3.5.dp.toPx()
+                val d = Path().apply { moveTo(o.x, o.y - s); lineTo(o.x + s, o.y); lineTo(o.x, o.y + s); lineTo(o.x - s, o.y); close() }
+                drawPath(d, under)
+            }
+        }
+        val order = PuppetStage.picking?.indexOf(index) ?: -1
+        if (order >= 0) drawCircle(PinChainOn, 3.dp.toPx() + order * 0.6.dp.toPx(), o)
         k += PuppetStage.PIN_FLOATS
     }
     // Anel de girar o grupo em volta do pivô.
@@ -205,6 +255,9 @@ internal fun DrawScope.drawPuppetOverlay(store: EditorStore, m: StageMapper) {
 }
 
 private val PinGroup = Color(0xFF4FC3FF)
+/** Balanço no palco: a cor de keyframe do tema (o escolhido cheio). */
+private val PinChainOn: Color get() = AureaColors.Keyframe
+private val PinChain: Color get() = AureaColors.Keyframe.copy(alpha = 0.7f)
 
 /** Onde o pivô (o pino escolhido) está na tela, ou nulo. */
 private fun pivotScreen(pins: FloatArray, c: FloatArray, m: StageMapper): Offset? {
@@ -277,6 +330,19 @@ internal suspend fun AwaitPointerEventScope.puppetGesture(store: EditorStore, m:
             return
         }
     }
+    // 1.1.6: montando um balanço — tocar num pino o põe (ou tira) da cadeia; nada mais.
+    PuppetStage.picking?.let { list ->
+        down.consume()
+        val pick = hits.firstOrNull()
+        while (true) {
+            val e = awaitPointerEvent()
+            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+            ch.consume()
+            if (!ch.pressed) break
+        }
+        if (pick != null) PuppetStage.picking = if (pick in list) list - pick else if (list.size < 8) list + pick else list
+        return
+    }
     // Pino escolhido entre os candidatos fica (o arrasto leva ele); senão, o mais perto.
     val keepCurrent = PuppetStage.selected >= 0 && PuppetStage.selected in hits
     val hit = if (keepCurrent) PuppetStage.selected else hits.firstOrNull() ?: -1
@@ -287,7 +353,7 @@ internal suspend fun AwaitPointerEventScope.puppetGesture(store: EditorStore, m:
     val uv = FloatArray(2)
     while (true) {
         // Segurar parado sobre um pino (0,5 s) apaga.
-        val e = if (!moved && hit >= 0) withTimeoutOrNull(500L) { awaitPointerEvent() } else awaitPointerEvent()
+        val e = if (!moved && hit >= 0 && !PuppetStage.posing) withTimeoutOrNull(500L) { awaitPointerEvent() } else awaitPointerEvent()
         if (e == null) {
             store.puppetRemovePin(layer, effect, hit)
             if (PuppetStage.selected == hit) PuppetStage.selected = -1
@@ -306,6 +372,13 @@ internal suspend fun AwaitPointerEventScope.puppetGesture(store: EditorStore, m:
         moved = true
         if (hit < 0 || c == null || !m.valid) continue
         if (!compToUv(c, m.cx(ch.position.x), m.cy(ch.position.y), uv)) continue
+        if (PuppetStage.posing && PuppetStage.param >= 0) {
+            // "Editar pose": o arrasto grava onde o pino fica neste valor do parâmetro.
+            val r = store.puppetRigEdit(layer, effect, PuppetRig.POSE_MOVE_PIN, PuppetStage.param, hit, floatArrayOf(uv[0], uv[1]), sent)
+            if (r == -3) { PuppetStage.posing = false; break }
+            sent = r >= 0 || sent
+            continue
+        }
         store.puppetMovePin(layer, effect, hit, uv[0], uv[1], sent)
         sent = true
     }
@@ -327,7 +400,7 @@ internal suspend fun AwaitPointerEventScope.puppetGesture(store: EditorStore, m:
         PuppetStage.selected = if (keepCurrent && hits.size > 1) hits[(hits.indexOf(hit) + 1) % hits.size] else hit
         return
     }
-    if (PuppetStage.grouping) return   // no modo Grupo, tocar fora não cria pino
+    if (PuppetStage.grouping || PuppetStage.posing) return   // no modo Grupo ou de pose, tocar fora não cria pino
     // Toque fora de pino, em cima da camada: pino novo.
     if (c == null || !m.valid || !compToUv(c, m.cx(down.position.x), m.cy(down.position.y), uv)) return
     if (uv[0] < -0.02f || uv[0] > 1.02f || uv[1] < -0.02f || uv[1] > 1.02f) { PuppetStage.selected = -1; return }
@@ -465,5 +538,10 @@ internal fun PuppetCardTools(store: EditorStore, effectId: Int) {
                 style = AureaType.Base.merge(TextStyle(fontSize = 11.5.sp, color = AureaColors.Muted)),
             )
         }
+        // 1.1.6: tipos de pino, malha, balanço e parâmetros do rig (PuppetRigTools.kt).
+        androidx.compose.runtime.LaunchedEffect(layer, effectId) {
+            if (PuppetStage.effect != effectId || PuppetStage.layer != layer) PuppetStage.open(layer, effectId)
+        }
+        PuppetRigTools(store, layer, effectId, editing, row?.locked == true)
     }
 }

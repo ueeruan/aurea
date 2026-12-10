@@ -2955,6 +2955,22 @@ final class AureaModel: ObservableObject {
     func puppetRemovePin(_ layer: Int64, effect: Int32, pin: Int32) {
         if engine.puppetRemovePin(layer, effect: effect, pin: pin) { refreshModel(force: true) }
     }
+    // 1.1.6 — rig do Fantoche (PuppetStage.swift; espelho de EditorStore.puppetRig*).
+    func puppetRig(_ layer: Int64, effect: Int32) -> [Float] { engine.puppetRig(layer, effect: effect).map(\.floatValue) }
+    /// Uma edição do rig; `continuing` = mesmo gesto de régua (um passo de desfazer). Devolve o código do motor.
+    @discardableResult
+    func puppetRigEdit(_ layer: Int64, effect: Int32, op: Int32, a: Int32, b: Int32 = 0, values: [Float] = [],
+                       continuing: Bool = false) -> Int32 {
+        if status.playing != 0 { playPause() }
+        let result = engine.puppetRigEdit(layer, effect: effect, op: op, a: a, b: b, values: values.map { NSNumber(value: $0) },
+                                          autoKey: autoKeyTransforms, continuing: continuing)
+        if result >= 0 && !continuing { refreshModel(force: true) }
+        return result
+    }
+    func puppetRigNames(_ layer: Int64, effect: Int32) -> [String] { engine.puppetRigNames(layer, effect: effect) }
+    func puppetRigRename(_ layer: Int64, effect: Int32, param: Int32, name: String) {
+        if engine.puppetRigRename(layer, effect: effect, param: param, name: name) { refreshModel(force: true) }
+    }
     /// 0.4.5: gira os pinos de `mask` em volta do pino `pivot` (o dedo de (u0, v0) a (u1, v1)); um passo por gesto.
     func puppetRotatePins(_ layer: Int64, effect: Int32, pivot: Int32, mask: Int32, u0: Float, v0: Float, u1: Float, v1: Float,
                           continuing: Bool) -> Bool {

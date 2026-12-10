@@ -6060,6 +6060,37 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
     auto* e = self.engine;
     return e && effectId >= 0 && pin >= 0 && e->puppet_remove_pin(layerId, static_cast<aurea::u32>(effectId), static_cast<aurea::u32>(pin));
 }
+- (NSArray<NSNumber*>*)puppetRig:(long long)layerId effect:(int32_t)effectId {
+    auto* e = self.engine;
+    if (!e || effectId < 0) return @[];
+    const aurea::u32 need = e->query_puppet_rig(layerId, static_cast<aurea::u32>(effectId), nullptr, 0);
+    if (need == 0) return @[];
+    std::vector<float> v(need);
+    const aurea::u32 got = e->query_puppet_rig(layerId, static_cast<aurea::u32>(effectId), v.data(), need);
+    return got == need ? floats_to_array(v.data(), need) : @[];
+}
+- (int32_t)puppetRigEdit:(long long)layerId effect:(int32_t)effectId op:(int32_t)op a:(int32_t)a b:(int32_t)b values:(NSArray<NSNumber*>*)values autoKey:(BOOL)autoKey continuing:(BOOL)continuing {
+    auto* e = self.engine;
+    if (!e || effectId < 0 || op < 0) return -1;
+    std::vector<float> v;
+    v.reserve(values.count);
+    for (NSNumber* n in values) v.push_back(n.floatValue);
+    return e->puppet_rig_edit(layerId, static_cast<aurea::u32>(effectId), static_cast<aurea::u32>(op), a, b,
+                              v.empty() ? nullptr : v.data(), static_cast<aurea::u32>(v.size()), autoKey, continuing);
+}
+- (NSArray<NSString*>*)puppetRigNames:(long long)layerId effect:(int32_t)effectId {
+    auto* e = self.engine;
+    if (!e || effectId < 0) return @[];
+    const auto names = e->puppet_rig_names(layerId, static_cast<aurea::u32>(effectId));
+    NSMutableArray<NSString*>* out = [NSMutableArray arrayWithCapacity:names.size()];
+    for (const auto& n : names) [out addObject:[NSString stringWithUTF8String:n.c_str()] ?: @""];
+    return out;
+}
+- (BOOL)puppetRigRename:(long long)layerId effect:(int32_t)effectId param:(int32_t)param name:(NSString *)name {
+    auto* e = self.engine;
+    return e && effectId >= 0 && param >= 0 && name
+        && e->puppet_rig_rename(layerId, static_cast<aurea::u32>(effectId), static_cast<aurea::u32>(param), std::string(name.UTF8String ?: ""));
+}
 - (BOOL)puppetRotatePins:(long long)layerId effect:(int32_t)effectId pivot:(int32_t)pivot mask:(int32_t)mask u0:(float)u0 v0:(float)v0 u1:(float)u1 v1:(float)v1 autoKey:(BOOL)autoKey continuing:(BOOL)continuing {
     auto* e = self.engine;
     return e && effectId >= 0 && pivot >= 0

@@ -8652,6 +8652,7 @@ Result<u64> Engine::import_hdri(const char* path, u64 objectLayer, bool showAsBa
     if (object) {
         object->environmentSource = 1; object->environmentAsset = id.pack();
         object->environmentIntensity = 1; object->environmentRotation = 0; object->environmentExposure = 1;
+        object->environmentElevation = 0;
     } else {
         comp->environment().hdri = id;
         if (showAsBackground) comp->environment().showBackground = true;
@@ -8751,7 +8752,10 @@ Result<u64> Engine::set_studio_environment(u32 preset, u64 objectLayer) noexcept
     if (object) {
         object->environmentSource = preset ? 1u : 0u;
         object->environmentAsset = key;
-        if (preset) { object->environmentIntensity = 1; object->environmentRotation = 0; object->environmentExposure = 1; }
+        if (preset) {
+            object->environmentIntensity = 1; object->environmentRotation = 0; object->environmentExposure = 1;
+            object->environmentElevation = 0;
+        }
     } else {
         comp->environment().studioPreset = preset;
         // O estúdio escolhido vence: um HDRI importado antes sai (o asset fica no projeto).

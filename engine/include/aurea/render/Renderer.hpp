@@ -974,8 +974,11 @@ public:
     void set_cube_lookup(CubeLookup fn, void* ctx) noexcept { cubeLookup_ = fn; cubeCtx_ = ctx; }
     void set_hdri_lookup(HdriLookup fn, void* ctx) noexcept { hdriLookup_ = fn; hdriCtx_ = ctx; }
     /// Resolve o ambiente PRÓPRIO de uma camada 3D para a instância (v22):
-    /// sem `Custom`, a instância fica com o ambiente do grupo.
-    void fill_object_environment(const Layer& l, scene3d::SceneInstance& inst) noexcept;
+    /// sem `Custom`, a instância fica com o ambiente do grupo. `layerTime` =
+    /// tempo local da camada (quadros, fracionário): as trilhas
+    /// TrackProperty::ObjectLight (luz e reflexo, giro, exposição e altura com
+    /// keyframe) são lidas nele.
+    void fill_object_environment(const Layer& l, scene3d::SceneInstance& inst, f64 layerTime = 0.0) noexcept;
     [[nodiscard]] const scene3d::SceneStats& scene_stats() const noexcept { return scene3d_.stats(); }
     [[nodiscard]] bool environment_pending() const noexcept { return scene3d_.environment_pending(); }
     /// Uploads (modelo, textura, imagem) ainda na fila: progresso de GPU para o export.

@@ -64,6 +64,9 @@
     <string name="m3d_obj_light_hint">يضيء هذا الكائن وحده ويعكس عليه استوديو أو صورة HDR خاصة به. بقية المشهد لا تتغير.</string>
     <string name="m3d_obj_light_scene">من المشهد</string>
     <string name="m3d_obj_light_intensity">الضوء والانعكاس</string>
+    <string name="m3d_obj_light_elevation">ارتفاع الضوء</string>
+    <string name="m3d_obj_light_keys_hint">اضغط ◆ لتحريك الضوء. الدوران والارتفاع يحرّكان الضوء الرئيسي والانعكاسات معًا.</string>
+    <string name="t3d_material_keys_hint">اضغط ◆ لتحريك اللون والمعدن والخشونة عبر الزمن.</string>
     <string name="m3d_metal_finishes">تشطيبات معدنية</string>
     <string name="m3d_metal_hint">اختر تشطيبًا للعنصر كله. تحدد الإضاءة والبيئة الانعكاسات.</string>
     <string name="m3d_metal_aluminum">ألمنيوم مصقول</string>

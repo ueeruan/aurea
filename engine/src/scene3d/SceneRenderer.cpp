@@ -1521,7 +1521,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     header.envParams = Vec4{frame.environment.intensity, ibl ? 1.0f : 0.0f, static_cast<f32>(prefilteredMips_),
                             frame.environment.rotation};
     header.skyColor = Vec4{frame.environment.sky, 1.0f};
-    header.groundColor = Vec4{frame.environment.ground, 1.0f};
+    // w = altura da luz (rad; pbr.frag rotate_env). O ambiente do grupo não inclina.
+    header.groundColor = Vec4{frame.environment.ground, 0.0f};
     const u32 lights = static_cast<u32>(std::min<usize>(frame.lights.size(), 4));
     // 0.5.2: yzw = luz ambiente da composição (zero sem luz ambiente: a conta
     // do shader soma zero e a imagem não muda).
@@ -1657,6 +1658,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             const SceneBlock& b = *e.block;
             if (e.key == k && b.cameraPos.w == inst.environment.exposure
                 && b.envParams.x == inst.environment.intensity && b.envParams.w == inst.environment.rotation
+                && b.groundColor.w == inst.environment.elevation
                 && b.skyColor.x == inst.environment.sky.x && b.skyColor.y == inst.environment.sky.y
                 && b.skyColor.z == inst.environment.sky.z && b.groundColor.x == inst.environment.ground.x
                 && b.groundColor.y == inst.environment.ground.y && b.groundColor.z == inst.environment.ground.z) return &e;
@@ -1669,7 +1671,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         b->envParams = Vec4{inst.environment.intensity, set ? 1.0f : 0.0f,
                             set ? static_cast<f32>(set->mips) : 1.0f, inst.environment.rotation};
         b->skyColor = Vec4{inst.environment.sky, 1.0f};
-        b->groundColor = Vec4{inst.environment.ground, 1.0f};
+        // w = altura da luz do objeto (rad): o mapa inclina junto com o giro.
+        b->groundColor = Vec4{inst.environment.ground, std::isfinite(inst.environment.elevation) ? inst.environment.elevation : 0.0f};
         // Missing maps use this object's analytic sky/ground, never a different
         // HDRI from the scene or an earlier object while the worker runs.
         envSlots[envCount] = EnvSlot{k, b, set ? set->irradiance : envCube_,

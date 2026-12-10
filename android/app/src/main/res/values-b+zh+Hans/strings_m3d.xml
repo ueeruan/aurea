@@ -62,6 +62,9 @@
     <string name="m3d_obj_light_hint">光线只以工作室或自己的 HDR 图像反映此对象。其余的场景保持不变。</string>
     <string name="m3d_obj_light_scene">从现场</string>
     <string name="m3d_obj_light_intensity">光线反射(D)</string>
+    <string name="m3d_obj_light_elevation">光源高度</string>
+    <string name="m3d_obj_light_keys_hint">点按 ◆ 为光线添加动画。旋转和高度会同时移动主光源和反射。</string>
+    <string name="t3d_material_keys_hint">点按 ◆ 可随时间为颜色、金属度和粗糙度添加动画。</string>
     <string name="m3d_metal_finishes">金属末端</string>
     <string name="m3d_metal_hint">选择整个对象的结束。灯光和环境决定着它的反射。</string>
     <string name="m3d_metal_aluminum">波兰铝</string>

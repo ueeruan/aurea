@@ -2414,6 +2414,39 @@ public:
     /// ◆ da largura (`group` 0) ou da cor (1: R, G e B juntos): sem keyframe no
     /// cabeçote cria um com o valor da prévia; com keyframe, apaga. Um desfazer.
     bool toggle_text3d_outline_key(u64 layerId, u32 group) noexcept;
+    /// MATERIAL do texto 3D com keyframe (trilhas TrackProperty::MaterialParam
+    /// dos materiais da malha: 0 frente, 1 lateral, 2 chanfro). Linhas do painel:
+    /// kText3DKeyColor (cor RGB), kText3DKeyMetallic, kText3DKeyRoughness — no
+    /// texto todo, ou só na frente com "materiais por região" — e, por região,
+    /// kText3DKeySideRoughness, kText3DKeyBevelColor e kText3DKeyBevelMetallic.
+    /// out[kText3DMaterialKeyFloats]: 0..5 estado de cada linha (0 sem keyframe,
+    /// 1 animada, 2 keyframe no cabeçote); 6..8 cor (sRGB), 9 metal, 10
+    /// rugosidade, 11 rugosidade da lateral, 12..14 cor do chanfro (sRGB), 15
+    /// metal do chanfro — o valor que a prévia mostra no cabeçote. Falso se não
+    /// é texto 3D ou é Cartoon (o Cartoon anima o contorno).
+    static constexpr u32 kText3DKeyColor = 0, kText3DKeyMetallic = 1, kText3DKeyRoughness = 2,
+                         kText3DKeySideRoughness = 3, kText3DKeyBevelColor = 4, kText3DKeyBevelMetallic = 5;
+    static constexpr u32 kText3DMaterialKeyRows = 6;
+    static constexpr u32 kText3DMaterialKeyFloats = 16;
+    bool query_text3d_material_keys(u64 layerId, f32* out) noexcept;
+    /// ◆ de uma linha: sem keyframe no cabeçote cria um (com o valor da prévia)
+    /// em cada canal da linha; com keyframe, apaga. Mexer na régua depois grava
+    /// no keyframe (set_text3d segue as trilhas). Um desfazer.
+    bool toggle_text3d_material_key(u64 layerId, u32 row) noexcept;
+
+    /// LUZ DO OBJETO com keyframe (TrackProperty::ObjectLight; vale para modelo,
+    /// texto 3D e qualquer objeto com luz própria). out[kObjectLightFloats]:
+    /// 0 luz e reflexo (linear), 1 giro (°), 2 exposição (linear), 3 altura da luz
+    /// (°) — o valor no cabeçote — e 4..7 o estado de cada um (0 sem keyframe,
+    /// 1 animado, 2 keyframe no cabeçote).
+    static constexpr u32 kObjectLightFloats = 8;
+    bool query_object_light(u64 layerId, f32* out) noexcept;
+    /// `param` 0..3 (a ordem acima). Com keyframe na trilha: o keyframe no
+    /// cabeçote; senão o valor parado da camada. Um desfazer.
+    bool set_object_light_param(u64 layerId, u32 param, f32 value) noexcept;
+    /// ◆ de um canal da luz do objeto: cria (valor da prévia) ou apaga o
+    /// keyframe no cabeçote. O último keyframe apagado vira o valor parado.
+    bool toggle_object_light_key(u64 layerId, u32 param) noexcept;
 
     // --- Pré-composição ----------------------------------------------------------
     /// Move as camadas para uma composição nova (mesmo tamanho, taxa e

@@ -2781,6 +2781,47 @@ AUREA_JNI jboolean AUREA_FN(nativeToggleText3dOutlineKey)(JNIEnv*, jclass, jlong
     return c->engine.toggle_text3d_outline_key(static_cast<u64>(layer), static_cast<u32>(group)) ? JNI_TRUE : JNI_FALSE;
 }
 
+/// Material do texto 3D com keyframe (Engine::kText3DMaterialKeyFloats floats:
+/// ◆ de cada linha — cor, metal, rugosidade, rugosidade da lateral, cor e metal
+/// do chanfro — e os valores no cabeçote; ver Engine::query_text3d_material_keys).
+AUREA_JNI jboolean AUREA_FN(nativeQueryText3dMaterialKeys)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !out || env->GetArrayLength(out) < static_cast<jsize>(aurea::Engine::kText3DMaterialKeyFloats)) return JNI_FALSE;
+    f32 v[aurea::Engine::kText3DMaterialKeyFloats]{};
+    if (!c->engine.query_text3d_material_keys(static_cast<u64>(layer), v)) return JNI_FALSE;
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(aurea::Engine::kText3DMaterialKeyFloats), v);
+    return JNI_TRUE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeToggleText3dMaterialKey)(JNIEnv*, jclass, jlong handle, jlong layer, jint row) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || row < 0) return JNI_FALSE;
+    return c->engine.toggle_text3d_material_key(static_cast<u64>(layer), static_cast<u32>(row)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/// Luz do objeto com keyframe (Engine::kObjectLightFloats floats: luz e reflexo,
+/// giro °, exposição, altura °, e o ◆ de cada um — 0 não, 1 animado, 2 aqui).
+AUREA_JNI jboolean AUREA_FN(nativeQueryObjectLight)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !out || env->GetArrayLength(out) < static_cast<jsize>(aurea::Engine::kObjectLightFloats)) return JNI_FALSE;
+    f32 v[aurea::Engine::kObjectLightFloats]{};
+    if (!c->engine.query_object_light(static_cast<u64>(layer), v)) return JNI_FALSE;
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(aurea::Engine::kObjectLightFloats), v);
+    return JNI_TRUE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeSetObjectLightParam)(JNIEnv*, jclass, jlong handle, jlong layer, jint param, jfloat value) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || param < 0) return JNI_FALSE;
+    return c->engine.set_object_light_param(static_cast<u64>(layer), static_cast<u32>(param), value) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeToggleObjectLightKey)(JNIEnv*, jclass, jlong handle, jlong layer, jint param) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || param < 0) return JNI_FALSE;
+    return c->engine.toggle_object_light_key(static_cast<u64>(layer), static_cast<u32>(param)) ? JNI_TRUE : JNI_FALSE;
+}
+
 AUREA_JNI jboolean AUREA_FN(nativeApplyText3dPreset)(JNIEnv*, jclass, jlong handle, jlong layer, jint preset) {
     NativeContext* c = ctx_of(handle);
     if (!c || preset < 0) return JNI_FALSE;

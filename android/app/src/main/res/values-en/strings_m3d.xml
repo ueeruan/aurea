@@ -64,6 +64,9 @@
     <string name="m3d_obj_light_hint">Lights and reflects only this object with a studio or its own HDR image. The rest of the scene stays the same.</string>
     <string name="m3d_obj_light_scene">From the scene</string>
     <string name="m3d_obj_light_intensity">Light &amp; reflection</string>
+    <string name="m3d_obj_light_elevation">Light height</string>
+    <string name="m3d_obj_light_keys_hint">Tap ◆ to animate the light. Rotation and height move the key light and the reflections together.</string>
+    <string name="t3d_material_keys_hint">Tap ◆ to animate color, metal and roughness over time.</string>
     <string name="m3d_metal_finishes">Metal finishes</string>
     <string name="m3d_metal_hint">Choose a finish for the whole object. Lights and the environment shape its reflections.</string>
     <string name="m3d_metal_aluminum">Polished aluminum</string>

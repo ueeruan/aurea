@@ -1020,6 +1020,10 @@ private func timelineTrackName(_ track: TimelineTrack, _ effects: [EffectItem]) 
     // 0.5.4 Cartoon do texto 3D: largura (0) e cor R/G/B (1..3) do contorno.
     case 56: return param == 0 ? AureaText.t("t3d_cartoon_outline_width")
         : AureaText.t("t3d_cartoon_outline_color") + " " + (param >= 1 && param <= 3 ? ["R", "G", "B"][param - 1] : String(param))
+    // 1.1.6 Luz do objeto com ◆: luz e reflexo (0), giro (1), exposição (2), altura (3).
+    case 57:
+        let names = ["m3d_obj_light_intensity", "pn_env_rotate_light", "scene_exposure", "m3d_obj_light_elevation"]
+        return param >= 0 && param < names.count ? AureaText.t(names[param]) : AureaText.t("m3d_obj_light")
     case 32: return AureaText.t("tl_audio", param + 1)
     case 33:
         let names: [Int: String] = [0: "panel_inicio", 1: "panel_fim", 2: "ios_anim_delay_between", 3: "panel_intensidade", 10: "panel_posicao_x",

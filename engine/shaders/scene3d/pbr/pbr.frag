@@ -258,6 +258,14 @@ vec3 analytic_env(vec3 dir, float blur) {
 }
 
 vec3 rotate_env(vec3 d) {
+    // Altura da luz do objeto (groundColor.w, rad): inclina o mapa em torno do
+    // eixo X da câmera ANTES do giro — a luz principal sobe/desce e os reflexos
+    // andam junto. 0 em todo ambiente que não é o próprio de um objeto.
+    float t = u.groundColor.w;
+    if (t != 0.0) {
+        float ct = cos(t), st = sin(t);
+        d = vec3(d.x, ct * d.y - st * d.z, st * d.y + ct * d.z);
+    }
     float r = u.envParams.w;
     if (r == 0.0) return d;
     float c = cos(r), s = sin(r);

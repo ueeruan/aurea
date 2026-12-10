@@ -64,6 +64,9 @@
     <string name="m3d_obj_light_hint">Освещает и отражается только на этом объекте — студия или своё HDR-изображение. Остальная сцена не меняется.</string>
     <string name="m3d_obj_light_scene">Из сцены</string>
     <string name="m3d_obj_light_intensity">Свет и отражение</string>
+    <string name="m3d_obj_light_elevation">Высота света</string>
+    <string name="m3d_obj_light_keys_hint">Нажмите ◆, чтобы анимировать свет. Поворот и высота двигают основной свет и отражения вместе.</string>
+    <string name="t3d_material_keys_hint">Нажмите ◆, чтобы анимировать цвет, металл и шероховатость во времени.</string>
     <string name="m3d_metal_finishes">Металлические покрытия</string>
     <string name="m3d_metal_hint">Выберите покрытие для всего объекта. Свет и окружение формируют отражения.</string>
     <string name="m3d_metal_aluminum">Полированный алюминий</string>

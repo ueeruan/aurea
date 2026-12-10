@@ -197,7 +197,12 @@ internal fun Element3DPanel(env: PanelEnv) {
                     Column(Modifier.padding(horizontal = 10.dp)) { InteriorToggle(store) }
                 }
                 Tab3D.Shape -> if (terrain != null) TerrainShapeTab(env, terrain) else if (image != null) Image3DShapeTab(env, image) else if (text != null) Text3DShapeTab(env, text)
-                Tab3D.Light -> Environment3DTab(env)
+                Tab3D.Light -> {
+                    // 1.1.6: o texto 3D ganha a LUZ DO OBJETO (estúdio/HDR só dele) com ◆ em luz e
+                    // reflexo, giro, altura e exposição — antes só o modelo importado tinha (aba Luz e sombra).
+                    if (text != null) ObjectLightSection(env)
+                    Environment3DTab(env)
+                }
                 Tab3D.Render -> Render3DTab(env)
                 Tab3D.Anim -> if (imported) ModelAnimationTab(env)
                     else if (text != null) Box(Modifier.padding(10.dp)) { AnimChip(stringResource(R.string.la_animators), false) { env.onOpenAnimators() } }
@@ -453,6 +458,18 @@ private fun Text3DMaterialTab(env: PanelEnv, info: Text3DInfo) {
         return
     }
     MetalMaterialSection(env)
+    // 1.1.6: ◆ do material (cor, metal, rugosidade e as regiões) — trilhas MaterialParam da malha.
+    // Com keyframe, a linha mostra o valor no cabeçote e a régua grava no keyframe (motor).
+    val keys = remember(store.primary, store.detail, store.curveRevision, store.playhead, info) { store.queryText3DMaterialKeys() }
+    val none = com.aurea.aurea.ui.ds.KeyframeLook.None
+    val colorLook = text3dKeyLook(keys, 0)
+    val color = if (keys != null && colorLook != none) floatArrayOf(keys[6], keys[7], keys[8], 1f) else info.color
+    val metalLook = text3dKeyLook(keys, 1)
+    val roughLook = text3dKeyLook(keys, 2)
+    val sideLook = text3dKeyLook(keys, 3)
+    val bevelColorLook = text3dKeyLook(keys, 4)
+    val bevelColor = if (keys != null && bevelColorLook != none) floatArrayOf(keys[12], keys[13], keys[14], 1f) else info.bevelColor
+    val bevelMetalLook = text3dKeyLook(keys, 5)
     EnvSection(stringResource(R.string.panel_material), null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.env3d_texture), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))
@@ -465,14 +482,18 @@ private fun Text3DMaterialTab(env: PanelEnv, info: Text3DInfo) {
             KitChip(stringResource(R.string.shape3d_image_clear), on = false) { store.clearText3DTexture() }
         }
     }
-    ColorLine(stringResource(R.string.panel_cor), com.aurea.aurea.ui.ds.swatchColor(info.color[0], info.color[1], info.color[2])) {
+    KeyedColorLine(stringResource(R.string.panel_cor), com.aurea.aurea.ui.ds.swatchColor(color[0], color[1], color[2]),
+        colorLook, "text3d.material.color.key", onKeyframe = { store.toggleText3DMaterialKey(0) }) {
         store.beginGesture("cor do texto 3D")
-        env.openColor(ColorRequest(info.color.copyOf(), onChange = { r, g, b, _ ->
+        env.openColor(ColorRequest(color.copyOf(), onChange = { r, g, b, _ ->
             store.text3d?.let { store.setText3D(it.copy(color = floatArrayOf(r, g, b, 1f)), lazy = true) }
         }, onDone = { store.endGesture() }))
     }
-    T3DRow(env, stringResource(R.string.pn_t3d_metallic), info.metallic, 1f, 0f, "metalico") { t, v -> t.copy(metallic = v) }
-    T3DRow(env, stringResource(R.string.pn_t3d_roughness), info.roughness, 1f, 0.35f, "rugosidade") { t, v -> t.copy(roughness = v) }
+    T3DRow(env, stringResource(R.string.pn_t3d_metallic), if (metalLook != none && keys != null) keys[9] else info.metallic, 1f, 0f, "metalico",
+        keyframe = metalLook, onKeyframe = { store.toggleText3DMaterialKey(1) }, keyTag = "text3d.material.metallic.key") { t, v -> t.copy(metallic = v) }
+    T3DRow(env, stringResource(R.string.pn_t3d_roughness), if (roughLook != none && keys != null) keys[10] else info.roughness, 1f, 0.35f, "rugosidade",
+        keyframe = roughLook, onKeyframe = { store.toggleText3DMaterialKey(2) }, keyTag = "text3d.material.roughness.key") { t, v -> t.copy(roughness = v) }
+    KitHint(stringResource(R.string.t3d_material_keys_hint))
     }
     EnvSection(stringResource(R.string.ui3d_finish), null, startOpen = false) {
         ChipRow {
@@ -497,17 +518,22 @@ private fun Text3DMaterialTab(env: PanelEnv, info: Text3DInfo) {
         }
         if (info.regionMaterials) {
             // Frente = a cor acima. Aqui vão a lateral e o chanfro.
-            T3DRow(env, stringResource(R.string.pn_t3d_region_side), info.sideRoughness, 1f, 0.35f, "rugosidade da lateral") { t, v ->
+            T3DRow(env, stringResource(R.string.pn_t3d_region_side), if (sideLook != none && keys != null) keys[11] else info.sideRoughness, 1f, 0.35f,
+                "rugosidade da lateral", keyframe = sideLook, onKeyframe = { store.toggleText3DMaterialKey(3) },
+                keyTag = "text3d.material.sideRoughness.key") { t, v ->
                 t.copy(sideRoughness = v)
             }
-            ColorLine(stringResource(R.string.pn_t3d_region_bevel), com.aurea.aurea.ui.ds.swatchColor(info.bevelColor[0], info.bevelColor[1], info.bevelColor[2])) {
+            KeyedColorLine(stringResource(R.string.pn_t3d_region_bevel), com.aurea.aurea.ui.ds.swatchColor(bevelColor[0], bevelColor[1], bevelColor[2]),
+                bevelColorLook, "text3d.material.bevelColor.key", onKeyframe = { store.toggleText3DMaterialKey(4) }) {
                 store.beginGesture("cor do chanfro")
-                env.openColor(ColorRequest(info.bevelColor.copyOf(), onChange = { r, g, b, _ ->
+                env.openColor(ColorRequest(bevelColor.copyOf(), onChange = { r, g, b, _ ->
                     store.text3d?.let { store.setText3D(it.copy(bevelColor = floatArrayOf(r, g, b, 1f)), lazy = true) }
                 }, onDone = { store.endGesture() }))
             }
-            T3DRow(env, stringResource(R.string.pn_t3d_metallic) + " · " + stringResource(R.string.pn_t3d_region_bevel), info.bevelMetallic, 1f, 0f,
-                "metalico do chanfro") { t, v -> t.copy(bevelMetallic = v) }
+            T3DRow(env, stringResource(R.string.pn_t3d_metallic) + " · " + stringResource(R.string.pn_t3d_region_bevel),
+                if (bevelMetalLook != none && keys != null) keys[15] else info.bevelMetallic, 1f, 0f,
+                "metalico do chanfro", keyframe = bevelMetalLook, onKeyframe = { store.toggleText3DMaterialKey(5) },
+                keyTag = "text3d.material.bevelMetallic.key") { t, v -> t.copy(bevelMetallic = v) }
         }
     }
 }
@@ -806,6 +832,9 @@ private fun T3DRow(
     min: Float = 0f,
     factor: Float = 100f,
     unit: String = "%",
+    keyframe: com.aurea.aurea.ui.ds.KeyframeLook = com.aurea.aurea.ui.ds.KeyframeLook.None,
+    onKeyframe: (() -> Unit)? = null,
+    keyTag: String = "",
     apply: (Text3DInfo, Float) -> Text3DInfo,
 ) {
     val store = env.store
@@ -819,7 +848,32 @@ private fun T3DRow(
             store.text3d?.let { store.setText3D(apply(it, v / factor)) }
             store.endGesture()
         },
+        keyframe = keyframe,
+        onKeyframe = onKeyframe,
+        keyTag = keyTag,
     )
+}
+
+/** ◆ do material do texto 3D (0 não, 1 animada, 2 aqui; Engine::query_text3d_material_keys). */
+private fun text3dKeyLook(keys: FloatArray?, row: Int): com.aurea.aurea.ui.ds.KeyframeLook = when {
+    (keys?.getOrNull(row) ?: 0f) >= 1.5f -> com.aurea.aurea.ui.ds.KeyframeLook.KeyHere
+    (keys?.getOrNull(row) ?: 0f) >= 0.5f -> com.aurea.aurea.ui.ds.KeyframeLook.Animated
+    else -> com.aurea.aurea.ui.ds.KeyframeLook.None
+}
+
+/** Linha de cor do material do texto 3D com o ◆ ao lado (par do iOS `keyedColorRow`). */
+@Composable
+private fun KeyedColorLine(label: String, color: Color, look: com.aurea.aurea.ui.ds.KeyframeLook, keyTag: String,
+                           onKeyframe: () -> Unit, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { ColorLine(label, color, onClick) }
+        val action = stringResource(if (look == com.aurea.aurea.ui.ds.KeyframeLook.KeyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui)
+        Box(
+            Modifier.size(44.dp, 52.dp).testTag(keyTag).semantics { contentDescription = "$action · $label" }
+                .tocavel(onClick = onKeyframe),
+            contentAlignment = Alignment.Center,
+        ) { com.aurea.aurea.ui.ds.KeyframeDiamondIcon(look, enabled = true) }
+    }
 }
 
 /** Chip com a bola do material (miniatura do motor; a cor chapada enquanto ela não chega). */

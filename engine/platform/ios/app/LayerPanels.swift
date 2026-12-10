@@ -1202,6 +1202,10 @@ private struct PresetPreviewView: View {
                 let keys = (object?["effects"] as? [[String: Any]] ?? []).compactMap { $0["key"] as? String }
                 glyph(effectGlyph(keys.first), badge: keys.count > 1 ? AureaText.t("ios_effects_count", keys.count) : nil)
             case .text:
+                // A animação de verdade (quadros do motor); sem eles (presets salvos), o desenho de antes.
+                if let id = entry.textPreset, TextPresetPreviewArchive.has(id) {
+                    TextPresetPreview(preset: id)
+                } else {
                 SwiftUI.TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let phase = timeline.date.timeIntervalSince(began).truncatingRemainder(dividingBy: 2.4) / 2.4
                     HStack(spacing: 0) {
@@ -1213,6 +1217,7 @@ private struct PresetPreviewView: View {
                                 .opacity(alpha).scaleEffect(id == 19 ? 1 - 0.8 * sin(progress * .pi) : 1)
                         }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
                 }
             }
         }

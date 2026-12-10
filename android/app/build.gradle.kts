@@ -116,6 +116,8 @@ android {
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/fonts")
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/model-library")
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/transitions")
+    // Quadros reais dos presets de texto (tools/build_text_preset_previews.py).
+    sourceSets.getByName("main").assets.srcDir("../../engine/assets/text_presets")
     namespace = "com.aurea.aurea"
     compileSdk = 36
     ndkVersion = "28.2.13676358"

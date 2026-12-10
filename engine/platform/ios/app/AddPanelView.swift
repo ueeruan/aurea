@@ -680,7 +680,12 @@ private struct TextPresetStripView: View {
                         Button { add(entry) } label: {
                             ZStack(alignment: .bottom) {
                                 AureaColors.addPanelDeep
-                                PresetMotionThumb(preset: entry.textPreset).padding(.bottom, 16)
+                                // A animação de verdade (quadros do motor); sem eles (presets salvos), o desenho de antes.
+                                if let id = entry.textPreset, TextPresetPreviewArchive.has(id) {
+                                    TextPresetPreview(preset: id).padding(.bottom, 16)
+                                } else {
+                                    PresetMotionThumb(preset: entry.textPreset).padding(.bottom, 16)
+                                }
                                 TitleStrip(title: entry.name)
                             }
                             .frame(width: AddStripLayout.cardSize(cell), height: AddStripLayout.cardSize(cell))

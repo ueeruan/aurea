@@ -574,7 +574,9 @@ private fun PresetPreview(store: EditorStore, e: PresetEntry, modifier: Modifier
             val keys = remember(json) { json?.let { effectKeys(it) }.orEmpty() }
             GlyphPreview(effectGlyph(keys.firstOrNull()), modifier, badge = if (keys.size > 1) stringResource(R.string.edt_effects_count, keys.size) else null)
         }
-        PresetKind.Text -> TextMotionPreview(e.textPreset, modifier)
+        // A animação de verdade (quadros do motor); sem eles (presets salvos), o desenho de antes.
+        PresetKind.Text -> if (com.aurea.aurea.editor.hasTextPresetPreview(e.textPreset)) com.aurea.aurea.editor.TextPresetPreview(e.textPreset!!, modifier)
+            else TextMotionPreview(e.textPreset, modifier)
     }
 }
 

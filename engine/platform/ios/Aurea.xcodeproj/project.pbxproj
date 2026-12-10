@@ -34,6 +34,9 @@
 		F2A510000000000000000003 /* transition_catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000004 /* transition_catalog.json */; };
 		F2A510000000000000000005 /* transition_grid_previews.jpgpack in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000006 /* transition_grid_previews.jpgpack */; };
 		F2A510000000000000000007 /* transition_grid_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000008 /* transition_grid_preview_index.json */; };
+		F2A520000000000000000001 /* TextPresetPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000002 /* TextPresetPreview.swift */; };
+		F2A520000000000000000003 /* text_preset_previews.jpgpack in Resources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000004 /* text_preset_previews.jpgpack */; };
+		F2A520000000000000000005 /* text_preset_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000006 /* text_preset_preview_index.json */; };
 		DA2113000000000000000001 /* PerformanceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2113000000000000000002 /* PerformanceTest.swift */; };
 		AE0000000000000000000121 /* HomeBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000120 /* HomeBackdrop.swift */; };
 		AE0000000000000000000111 /* ParityExportProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000110 /* ParityExportProbe.swift */; };
@@ -191,6 +194,9 @@
 		F2A510000000000000000004 /* transition_catalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = transition_catalog.json; path = ../../../assets/transitions/transition_catalog.json; sourceTree = "<group>"; };
 		F2A510000000000000000006 /* transition_grid_previews.jpgpack */ = {isa = PBXFileReference; lastKnownFileType = file; name = transition_grid_previews.jpgpack; path = ../../../assets/transitions/transition_grid_previews.jpgpack; sourceTree = "<group>"; };
 		F2A510000000000000000008 /* transition_grid_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = transition_grid_preview_index.json; path = ../../../assets/transitions/transition_grid_preview_index.json; sourceTree = "<group>"; };
+		F2A520000000000000000002 /* TextPresetPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextPresetPreview.swift; sourceTree = "<group>"; };
+		F2A520000000000000000004 /* text_preset_previews.jpgpack */ = {isa = PBXFileReference; lastKnownFileType = file; name = text_preset_previews.jpgpack; path = ../../../assets/text_presets/text_preset_previews.jpgpack; sourceTree = "<group>"; };
+		F2A520000000000000000006 /* text_preset_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = text_preset_preview_index.json; path = ../../../assets/text_presets/text_preset_preview_index.json; sourceTree = "<group>"; };
 		DA2113000000000000000002 /* PerformanceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTest.swift; sourceTree = "<group>"; };
 		AE0000000000000000000120 /* HomeBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeBackdrop.swift; sourceTree = "<group>"; };
 		AE0000000000000000000110 /* ParityExportProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParityExportProbe.swift; sourceTree = "<group>"; };
@@ -423,9 +429,12 @@
 				DA2121000000000000000002 /* CommandSearch.swift */,
 				DA2121000000000000000004 /* editor_commands.json */,
 				F2A510000000000000000002 /* CutTransitionLibraryView.swift */,
+				F2A520000000000000000002 /* TextPresetPreview.swift */,
 				F2A510000000000000000004 /* transition_catalog.json */,
 				F2A510000000000000000006 /* transition_grid_previews.jpgpack */,
 				F2A510000000000000000008 /* transition_grid_preview_index.json */,
+				F2A520000000000000000004 /* text_preset_previews.jpgpack */,
+				F2A520000000000000000006 /* text_preset_preview_index.json */,
 				AE0000000000000000000086 /* presets */,
 				AE0000000000000000000084 /* ParticleControls.swift */,
 				AE000000000000000000000A /* Panel3DView.swift */,
@@ -653,6 +662,8 @@
 				F2A510000000000000000003 /* transition_catalog.json in Resources */,
 				F2A510000000000000000005 /* transition_grid_previews.jpgpack in Resources */,
 				F2A510000000000000000007 /* transition_grid_preview_index.json in Resources */,
+				F2A520000000000000000003 /* text_preset_previews.jpgpack in Resources */,
+				F2A520000000000000000005 /* text_preset_preview_index.json in Resources */,
 				AE00000000000000000000C5 /* previa_efeitos.jpg in Resources */,
 				AE0000000000000000000090 /* CupertinoIcons.ttf in Resources */,
 				AE0000000000000000000130 /* PrivacyInfo.xcprivacy in Resources */,
@@ -832,6 +843,7 @@
 				0E05000000000000000000A2 /* AppearanceModel.swift in Sources */,
 				0E08000000000000000008A2 /* AddPanelView.swift in Sources */,
 				F2A510000000000000000001 /* CutTransitionLibraryView.swift in Sources */,
+				F2A520000000000000000001 /* TextPresetPreview.swift in Sources */,
 				0E08000000000000000008B2 /* MediaBrowserView.swift in Sources */,
 				0E08000000000000000008C2 /* AudioBrowserView.swift in Sources */,
 				0E05000000000000000000A4 /* ColorPickerKit.swift in Sources */,

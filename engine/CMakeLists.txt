@@ -699,6 +699,12 @@ if(AUREA_PLATFORM_HOST AND TARGET aurea_vulkan)
     if(MSVC)
         target_link_libraries(aurea_transition_preview_renderer PRIVATE dbghelp)
     endif()
+    # Quadros reais dos presets de texto para os cartões (tools/build_text_preset_previews.py).
+    add_executable(aurea_text_preset_preview_renderer EXCLUDE_FROM_ALL tools/text_preset_preview_renderer.cpp)
+    target_link_libraries(aurea_text_preset_preview_renderer PRIVATE aurea_vulkan)
+    if(MSVC)
+        target_link_libraries(aurea_text_preset_preview_renderer PRIVATE dbghelp)
+    endif()
 endif()
 
 # -----------------------------------------------------------------------------

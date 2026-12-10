@@ -62,6 +62,24 @@ Isso vale para Transformar, Efeitos, Bordas, Cor, Máscara e outros painéis. O 
 - **‹ › nos efeitos:** não testado no emulador, só compilado.
 - **Refino rápido:** não medido. O `assembleBeta` compilou o motor com os `static_assert`.
 
+## Presets de texto com a animação real (10/12)
+
+Pedido do dono: os cartões de presets mostravam um "Aa" desenhado pela interface, que não era a animação do preset. Agora mostram quadros que o próprio motor desenhou.
+
+- **Gerador:** `engine/tools/text_preset_preview_renderer.cpp` (alvo `aurea_text_preset_preview_renderer`, fora do build normal). Para cada preset ele cria um projeto 360 × 360, escreve "Aurea / Editor" na Roboto do app, aplica o preset e captura 45 quadros de 2 em 2 (15 fps, 3 s).
+- **Empacotador:** `tools/build_text_preset_previews.py`. Um atlas JPEG de 144 px por preset em `engine/assets/text_presets/` (44 presets, 1,9 MB). O preset 25 é só 3D e não gera quadros.
+- **Android:** `TextPresetPreviewPlayer.kt`, ligado na faixa Presets e no "Ver tudo".
+- **iOS:** `TextPresetPreview.swift`, ligado nas mesmas duas telas, com os recursos no projeto do Xcode.
+- **Nas duas plataformas:**
+  - O último quadro fica parado 0,9 s antes de recomeçar.
+  - O recorte guarda as duas linhas do texto.
+  - Presets salvos pelo usuário continuam com o desenho antigo, porque não têm quadros.
+- **Sem a chave `ui_v2`:** vale para todas as versões, porque troca só a prévia.
+- **Para regerar:** compile o alvo numa pasta de build nova (MSVC em pt-BR não acompanha mudança de header) e passe `CMAKE_RC_COMPILER` e `CMAKE_MT` do Windows Kits. Depois rode `python tools/build_text_preset_previews.py <exe> build/text-preset-previews`, com as DLLs do FFmpeg no PATH.
+- **Validação:**
+  - **Emulador (Pixel 6 API 35, n=1):** a faixa e o "Ver tudo" animam (Type in digitando, Decode embaralhando, Password reveal com asteriscos), sem cortar o texto.
+  - **iOS:** não compilado.
+
 ## O que continua de fora (e por quê)
 
 - **Auto-rolagem sem mover o playhead:** na Composição a vista é o próprio playhead, que fica fixo no meio. Separar os dois muda a timeline inteira. Está registrado como conflito em `AUREA_gap_report.md` e espera decisão do dono.

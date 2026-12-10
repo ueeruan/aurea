@@ -989,7 +989,9 @@ private fun PresetStripCard(cell: Dp, e: PresetEntry, onClick: () -> Unit) {
                 .testTag("add.presets.item.${e.key}")
                 .tocavel(onClick = onClick),
         ) {
-            PresetMotionThumb(e.textPreset, Modifier.fillMaxSize().padding(bottom = 16.dp))
+            // A animação de verdade (quadros do motor); sem eles (presets salvos), o desenho de antes.
+            if (hasTextPresetPreview(e.textPreset)) TextPresetPreview(e.textPreset!!, Modifier.fillMaxSize().padding(bottom = 16.dp))
+            else PresetMotionThumb(e.textPreset, Modifier.fillMaxSize().padding(bottom = 16.dp))
             TitleStrip(e.name, Modifier.align(Alignment.BottomCenter))
         }
     }

@@ -660,15 +660,83 @@ struct NumericKeypadSheet: View {
     var body: some View {
         if inline { inlineBody } else { sheetBody }
     }
-    /// UI v2 (teste): o teclado na área do painel; a timeline e a prévia continuam à vista.
+    /// UI v2 (teste): o teclado na área do painel (~200 pt); a timeline e a prévia continuam à vista.
+    /// Visor, ✕ e OK numa linha; as teclas em duas fileiras de 10 (1–0 e as contas). Par do NumericKeypad.kt.
+    private let compactRows = [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], [",", "±", ":", "%", "÷", "×", "−", "+", "=", "⌫"]]
     private var inlineBody: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ScrollView(.vertical) {
-                keypadContents.padding(.horizontal, 16).padding(.top, 10)
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("numeric.keypad.scroll")
-            keypadFooter.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
-                .fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+        let fieldState = fieldValues
+        let ok = multi ? fieldState.ok && (value != nil || selectedAll) : value != nil
+        return ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 6) {
+                if multi {
+                    HStack(spacing: 6) {
+                        ForEach(Array(request.fields.enumerated()), id: \.offset) { i, f in
+                            let on = i == field
+                            Button { switchTo(i) } label: {
+                                Text(f.label).font(.aurea(size: 12)).foregroundStyle(on ? AureaColors.accent : AureaColors.muted)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                                    .background(on ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(f.label + " " + (on ? text : (texts.indices.contains(i) ? texts[i] : "")))
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                            .accessibilityIdentifier("keypad.field.\(i)")
+                        }
+                    }.keepLtr()
+                }
+                HStack(spacing: 6) {
+                    HStack(spacing: 4) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(request.title).font(.aurea(size: 11)).foregroundStyle(AureaColors.muted).lineLimit(1)
+                            if !hint.isEmpty { Text(hint).font(.aurea(size: 11)).foregroundStyle(AureaColors.muted).lineLimit(1) }
+                        }
+                        Spacer(minLength: 4)
+                        Text(text).font(.aurea(size: 22, weight: .bold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.4)
+                            .background(selectedAll ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 4))
+                        if !request.unit.isEmpty { Text(request.unit).font(.aurea(size: 14)).foregroundStyle(AureaColors.muted) }
+                    }
+                    .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 48)
+                    .background(AureaColors.stage, in: RoundedRectangle(cornerRadius: 10))
+                    Button(action: onDismiss) {
+                        Text("✕").font(.aurea(size: 18)).frame(width: 48, height: 48)
+                            .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AureaText.t("ds_cancelar"))
+                    .accessibilityIdentifier("numeric.keypad.cancel")
+                    Button {
+                        if multi { request.onConfirmFields?(fieldState.values); onDismiss() }
+                        else if let value { request.onValue(value); onDismiss() }
+                    } label: {
+                        Text("OK").font(.aurea(size: 15, weight: .bold)).frame(width: 64, height: 48)
+                            .foregroundStyle(ok ? AureaColors.onAccent : AureaColors.disabled)
+                            .background(ok ? AureaColors.accent : AureaColors.chipHigh, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain).disabled(!ok)
+                    .accessibilityIdentifier("numeric.keypad.confirm")
+                }.keepLtr()
+                ForEach(compactRows.indices, id: \.self) { row in
+                    HStack(spacing: 4) {
+                        ForEach(compactRows[row], id: \.self) { key in
+                            Button { press(key) } label: {
+                                Group {
+                                    if key == "⌫" { CupertinoGlyph.text(CupertinoGlyph.DeleteLeft, size: 18) }
+                                    else { Text(key).font(.aurea(size: 18, weight: .semibold)) }
+                                }.foregroundStyle("÷×−+=".contains(key) ? AureaColors.accent : AureaColors.text)
+                                    .frame(maxWidth: .infinity).frame(height: 44)
+                                    .background("÷×−+=".contains(key) ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("numeric.keypad.key.\(key)")
+                            .simultaneousGesture(LongPressGesture().onEnded { _ in
+                                if key == "⌫" { text = ""; selectedAll = false }
+                            })
+                        }
+                    }.keepLtr()
+                }
+            }
+            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AureaColors.editorPanel)

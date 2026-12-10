@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.height
@@ -258,7 +260,7 @@ fun NumericKeypadSheet(request: KeypadRequest, inline: Boolean = false, onDismis
 
     // No PC, um cartão no ponteiro sem as teclas (o teclado do computador digita); no celular, a folha de sempre.
     val card = PhysicalKeypad.card
-    val body: @Composable (() -> Unit) -> Unit = { close ->
+    val body: @Composable (() -> Unit) -> Unit = body@{ close ->
         fun confirm() {
             val (values, allOk) = fieldValues()
             if (if (multi) !allOk || (clamped == null && !selectedAll) else clamped == null) return
@@ -286,6 +288,124 @@ fun NumericKeypadSheet(request: KeypadRequest, inline: Boolean = false, onDismis
             val keys: (String) -> Unit = { physical.value(it) }
             PhysicalKeypad.handler = keys
             onDispose { if (PhysicalKeypad.handler === keys) PhysicalKeypad.handler = null }
+        }
+        val cancelLabel = stringResource(R.string.ds_cancelar)
+        if (inline && card == null) {
+            // UI v2 (teste): o painel tem ~200 dp. Visor, ✕ e OK numa linha; as teclas em duas
+            // fileiras de 10 (1–0 e as contas) — tudo à vista sem rolar e sem tampar a timeline.
+            val allOkInline = fieldValues().second
+            val okInline = if (multi) allOkInline && (clamped != null || selectedAll) else clamped != null
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, top = 10.dp, end = 12.dp, bottom = 8.dp)) {
+                if (multi) KeepLtr { Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    request.fields.forEachIndexed { i, f ->
+                        val on = i == field
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (on) AureaColors.AccentDim else AureaColors.Chip)
+                                .testTag("keypad.field.$i")
+                                .semantics { selected = on; contentDescription = "${f.label} ${if (on) text else texts[i]}" }
+                                .tocavel(shrink = 1f) { switchTo(i) }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(f.label, style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = if (on) AureaColors.Accent else AureaColors.Muted)))
+                        }
+                    }
+                } }
+                KeepLtr { Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(AureaColors.Stage)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                request.title.ifEmpty { stringResource(R.string.i18n_keypad_exact, request.unit) },
+                                maxLines = 1,
+                                style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, color = AureaColors.Muted)),
+                            )
+                            if (hint.isNotEmpty()) Text(hint, maxLines = 1, style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, color = AureaColors.Muted)))
+                        }
+                        Text(
+                            text,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(if (selectedAll && text.isNotEmpty()) AureaColors.AccentDim else Color.Transparent),
+                            style = AureaType.Base.merge(TextStyle(fontSize = 22.sp, fontWeight = FontWeight.W700, fontFeatureSettings = "tnum")),
+                        )
+                        if (request.unit.isNotEmpty()) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(request.unit, style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, color = AureaColors.Muted)))
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(AureaColors.Chip)
+                            .testTag("numeric.keypad.cancel")
+                            .semantics { contentDescription = cancelLabel }
+                            .tocavel(shrink = 1f) { close() },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("✕", style = AureaType.Base.merge(TextStyle(fontSize = 18.sp, color = AureaColors.Text))) }
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier
+                            .width(64.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (okInline) AureaColors.Accent else AureaColors.ChipHigh)
+                            .testTag("numeric.keypad.confirm")
+                            .tocavel(enabled = okInline, shrink = 1f) { confirm() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("OK", style = AureaType.Base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.W700, color = if (okInline) AureaColors.OnAccent else AureaColors.Disabled)))
+                    }
+                } }
+                Spacer(Modifier.height(6.dp))
+                KeepLtr { Column {
+                    listOf(
+                        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+                        listOf(",", "±", ":", "%", "÷", "×", "−", "+", "=", "⌫"),
+                    ).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                            row.forEach { k ->
+                                val op = k == "÷" || k == "×" || k == "−" || k == "+" || k == "="
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 2.dp)
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (op) AureaColors.AccentDim else AureaColors.Chip)
+                                        .testTag("numeric.keypad.key.$k")
+                                        .tocavel(
+                                            shrink = 1f,
+                                            haptic = true,
+                                            onLongClick = if (k == "⌫") ({ text = ""; selectedAll = false }) else null,
+                                        ) { press(k) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (k == "⌫") {
+                                        CupertinoIcon(CupertinoGlyph.DeleteLeft, 18.dp, AureaColors.Text)
+                                    } else {
+                                        Text(k, style = AureaType.Base.merge(TextStyle(fontSize = 18.sp, fontWeight = FontWeight.W600, color = if (op) AureaColors.Accent else AureaColors.Text)))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } }
+            }
+            return@body
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
         Column(Modifier.heightIn(max = maxHeight).padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 12.dp)) {

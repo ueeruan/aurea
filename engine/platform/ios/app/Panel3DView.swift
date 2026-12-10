@@ -195,6 +195,7 @@ struct Panel3DView: View {
                     if isText && Text3DGate.locked() { text3DLockedNotice }
                     switch currentTab {
                     case .material:
+                        AnyView(Group {
                         if isImported {
                             Model3DMaterialView(layerId: layerId) { material in
                                 let values = importedMaterials.first(where: { UInt32($0[0]) == material }) ?? [Float](repeating: 1, count: 8)
@@ -204,7 +205,7 @@ struct Panel3DView: View {
                         } else {
                         if isTerrain { TerrainMaterialView() }
                         else if isImage { imageMaterialTab }
-                        else if isText { textMaterialTab }
+                        else if isText { AnyView(textMaterialTab) }
                         else if isShape {
                             if let shape = model.shape3DInfo(layerId), shape.kind != Shape3DState.cloud {
                                 metalMaterialGallery
@@ -224,24 +225,31 @@ struct Panel3DView: View {
                         objectShadowSection
                         interiorToggle.padding(.horizontal, 10)
                         }
+                        })
                     case .texture:
                         Model3DTextureView(layerId: layerId)
                     case .shadow:
                         // LUZ E SOMBRA do modelo (v76): projeta/recebe, o interior (dupla face) e a
                         // luz só deste objeto (estúdio ou HDRI próprio, intensidade, giro e exposição).
+                        AnyView(Group {
                         objectShadowSection
                         interiorToggle.padding(.horizontal, 10)
                         objectLightSection
+                        })
                     case .shape:
+                        AnyView(Group {
                         if isTerrain { TerrainShapeView() }
                         else if isImage { imageShapeTab }
                         else if isText { textShapeTab }
+                        })
                     case .light:
                         // 1.1.6: o texto 3D ganha a LUZ DO OBJETO com ◆ (par do Android Tab3D.Light).
+                        AnyView(Group {
                         if isText { objectLightSection }
                         environmentTab
+                        })
                     case .render:
-                        renderTab
+                        AnyView(renderTab)
                     case .anim:
                         if isImported { Model3DAnimationView(layerId: layerId) }
                         else if isText { NativePanelChip(AureaText.t("la_animators")) { finishEditing(); AnimationPanelRequest.tab = .text; model.openPanel(.animation) } }
@@ -339,9 +347,9 @@ struct Panel3DView: View {
             }
             }
             // 0.5.4 Cartoon: cel chapado + contorno — os controles PBR não valem nele.
-            if isCartoon { textCartoonSection } else {
-                metalMaterialGallery
-                textPbrSections
+            if isCartoon { AnyView(textCartoonSection) } else {
+                AnyView(metalMaterialGallery)
+                AnyView(textPbrSections)
             }
         }
     }
@@ -402,9 +410,9 @@ struct Panel3DView: View {
         return materialKeys[row] >= 1.5 ? .keyHere : materialKeys[row] >= 0.5 ? .animated : .none
     }
     private func keyedTextRow(_ label: String, key: String, reset: Float, gesture: String, row: Int, at: Int, id: String,
-                              localized: Bool = false) -> some View {
+                              localized: Bool = false) -> AnyView {
         let look = materialLook(row)
-        return HStack(alignment: .bottom, spacing: 0) {
+        return AnyView(HStack(alignment: .bottom, spacing: 0) {
             textRow(label, key: key, max: 1, reset: reset, gesture: gesture, localized: localized,
                     shown: look != .none ? materialKeys[at] : nil)
             if materialKeys.count >= 16 {
@@ -412,17 +420,17 @@ struct Panel3DView: View {
                     toggleMaterialKey(UInt32(row))
                 }
             }
-        }
+        })
     }
-    private func keyedColorRow(_ title: String, key: String, region: UInt32, row: Int, at: Int, id: String) -> some View {
+    private func keyedColorRow(_ title: String, key: String, region: UInt32, row: Int, at: Int, id: String) -> AnyView {
         let look = materialLook(row)
         let shown: [Float]? = look != .none ? [materialKeys[at], materialKeys[at + 1], materialKeys[at + 2], 1] : nil
-        return HStack(spacing: 0) {
+        return AnyView(HStack(spacing: 0) {
             colorRow(title, key: key, region: region, height: 48, shown: shown)
             if materialKeys.count >= 16 {
                 outlineKeyButton(look, label: title, id: id) { toggleMaterialKey(UInt32(row)) }
             }
-        }
+        })
     }
     private func toggleMaterialKey(_ row: UInt32) {
         finishEditing()
@@ -477,8 +485,11 @@ struct Panel3DView: View {
         refresh()
     }
 
+    // 1.1.6 (2242): o tipo aninhado destas seções estourava a pilha principal do iPhone ao
+    // abrir Cor e preenchimento do texto 3D (recursão do runtime montando o tipo genérico).
+    // AnyView corta o aninhamento em cada seção e linha com ◆.
     @ViewBuilder private var textPbrSections: some View {
-            envSection("panel_material", id: "text3d.material") {
+            AnyView(envSection("panel_material", id: "text3d.material") {
             HStack(spacing: 6) {
                 Text(AureaText.t("env3d_texture")).font(.aurea(size: 13.5))
                 Spacer()
@@ -502,8 +513,8 @@ struct Panel3DView: View {
             keyedTextRow("pn_t3d_roughness", key: "roughness", reset: 0.35, gesture: "rugosidade", row: 2, at: 10,
                          id: "text3d.material.roughness.key")
             if !materialKeys.isEmpty { note("t3d_material_keys_hint") }
-            }
-            envSection("ui3d_finish", id: "text3d.finish", startsClosed: true) {
+            })
+            AnyView(envSection("ui3d_finish", id: "text3d.finish", startsClosed: true) {
                 horizontal {
                     ForEach(Array(finishKeys.enumerated()), id: \.offset) { item in
                         chip(item.element, on: Int(number("surfaceFinish")) == item.offset) {
@@ -524,7 +535,7 @@ struct Panel3DView: View {
                                  reset: 0, gesture: "metalico do chanfro", row: 5, at: 15, id: "text3d.material.bevelMetallic.key",
                                  localized: true)
                 }
-            }
+            })
     }
 
     private var textShapeTab: some View {

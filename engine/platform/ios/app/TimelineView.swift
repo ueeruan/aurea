@@ -240,6 +240,8 @@ struct TimelineView: View {
     @State private var gesture: Interaction?
     @State private var pinchPPS = Zoom.defaultPPS
     @State private var pinching = false
+    /// UI v2: o quadro que estava sob os dedos no começo da pinça (nil = pinça da v1).
+    @State private var pinchFocusFrame: Double?
     @State private var guide = Snap.none
     @State private var selectedKey: (layer: Int64, frame: Int32, track: TimelineTrack?)?
     @State private var reorderSource = -1
@@ -545,7 +547,7 @@ struct TimelineView: View {
                     tap: { point, origin in tap(point, width: size.width, origin: origin) },
                     pan: { state, start, point, velocity in pan(state, start: start, point: point, velocity: velocity, size: size) },
                     hold: { state, start, point in hold(state, start: start, point: point, size: size) },
-                    pinch: pinch,
+                    pinch: { state, scale, focus in pinch(state, scale, focus, width: size.width) },
                     // Omega (P1-1/P1-7): o prazo do toque longo depende do alvo.
                     holdDuration: { point in omegaHoldDuration(point, width: size.width) }
                 )
@@ -1641,7 +1643,8 @@ struct TimelineView: View {
         // 0.5.3: a camada de dentro escolhida tem as alças na visão geral (o grupo continua fechado).
         if row.inner { return row.inlineEditable && !row.locked && !compact && isRowSelected(row) }
         return row.track == nil && model.selection.count == 1 && model.selection.contains(row.id) && !row.locked
-            && (!EditorTimelineRefresh.enabled || compact)
+            // UI v2 (teste): as alças também na visão geral (no AM a borda apara direto, T7).
+            && (!EditorTimelineRefresh.enabled || compact || UiV2.shared.ligada)
     }
     /// Hit-test de UM trecho na fileira (a mesma geometria do pintor).
     private func hitSegment(_ row: TimelineRow, x px: CGFloat, y: CGFloat, width: CGFloat) -> TimelineHit {
@@ -2044,6 +2047,8 @@ struct TimelineView: View {
     // A agulha só entra como alvo na timeline de Edição.
     private func targets(excluding: Set<Int64>, own: TimelineRow?, edges: Bool, keys: Bool) -> [Int32] {
         var result = [Int32(0)] + markers.map(\.frame)
+        // UI v2 (teste): o cabeçote também é alvo (o prompt da v2; o AM não tem).
+        if UiV2.shared.ligada { result.append(Int32(clamping: Int64(timelineFrame(Double(clock.frame))))) }
         if !compact {
             // Cada TRECHO é um alvo (o vizinho na mesma fileira também).
             for row in rows.flatMap({ $0.segments }) where !excluding.contains(row.id) { result += [row.start, row.end] + row.instants }
@@ -2273,7 +2278,7 @@ struct TimelineView: View {
             else if let row, row.inner, horizontal, touched.kind == .trimStart || touched.kind == .trimEnd {
                 mode = innerRefused(row) ? .blocked : (touched.kind == .trimStart ? .trimStart : .trimEnd)
             }
-            else if compact, horizontal, !model.speedHandlesActive, touched.kind == .trimStart || touched.kind == .trimEnd {
+            else if compact || UiV2.shared.ligada, horizontal, !model.speedHandlesActive, touched.kind == .trimStart || touched.kind == .trimEnd {
                 mode = touched.kind == .trimStart ? .trimStart : .trimEnd
             }
             else if model.timelineLayerSelectMode && touched.kind == .header && row?.track == nil && !compact && !horizontal { mode = .sweep }
@@ -2312,6 +2317,10 @@ struct TimelineView: View {
             let wasScroll = gesture?.mode == .scroll
             // 1.1.6: sem a inércia do scrub da Omega (P1-4): "solto e ele se mexe
             // sozinho"; o cabeçote fica no quadro em que o dedo soltou.
+            // UI v2 (teste): a inércia volta só na v2, com τ ≈ 156 ms (T1 do AM).
+            if gesture?.mode == .scrub && UiV2.shared.ligada && abs(velocity.x) >= m.flingMin {
+                scrubFlinging = true; scrubVelocity = -velocity.x
+            }
             finish(cancelled: false)
             if wasScroll && abs(velocity.y) >= m.flingMin { scrollVelocity = -velocity.y }
         } else if state == .cancelled || state == .failed { finish(cancelled: true) }
@@ -2712,17 +2721,33 @@ struct TimelineView: View {
     }
 
     /// A pinça amplia em volta do cabeçote sem fazer scrub ou pausar.
-    private func pinch(_ state: UIGestureRecognizer.State, _ scale: CGFloat) {
+    /// UI v2 (teste): o instante sob os dedos fica sob os dedos (T3 do AM); com o
+    /// cabeçote fixo no meio, a vista anda pelo scrub do motor.
+    private func pinch(_ state: UIGestureRecognizer.State, _ scale: CGFloat, _ focus: CGPoint, width: CGFloat) {
+        let anchored = UiV2.shared.ligada
         if state == .began {
             finish(cancelled: true); endScrubFling(); scrollVelocity = 0; pinching = true
             pinchPPS = pps
             haptics.tick()
+            if anchored { pinchFocusFrame = frame(focus.x, width: width); model.engine.run { $0.scrubBegin() } }
         }
         if pinching && (state == .began || state == .changed) {
             let next = Zoom.clamp(pinchPPS * scale)
             if abs(next - pps) > 0.001 { pps = next }
+            if anchored, let f = pinchFocusFrame {
+                holdView(UiV2Gestures.anchoredView(focusFrame: f, focusX: focus.x, centerX: width / 2,
+                                                   pxPerFrame: TimeAxis.pxPerFrame(pps: next, density: 1, fps: fps)))
+            }
         }
-        if state == .ended || state == .cancelled || state == .failed { pinching = false }
+        if state == .ended || state == .cancelled || state == .failed {
+            pinching = false
+            if pinchFocusFrame != nil {
+                pinchFocusFrame = nil
+                model.engine.run { $0.scrubEnd() }
+                if let held = heldView { model.optimisticPlayhead(Int64(timelineFrame(held))) }
+                heldView = nil
+            }
+        }
     }
     private func tick(size: CGSize) {
         let now = ProcessInfo.processInfo.systemUptime
@@ -2747,7 +2772,8 @@ struct TimelineView: View {
             let clamped = min(TimeAxis.clampView(desired, durationFrames: Int32(clamping: model.compositionDuration)), Double(model.navigationEnd))
             let advanced = abs(clamped - viewFrame) > 1e-6
             holdView(desired)
-            scrubVelocity *= CGFloat(pow(0.998, Double(dt) * 1000))
+            scrubVelocity *= UiV2.shared.ligada ? CGFloat(UiV2Gestures.flingDecay(dt: Double(dt)))
+                : CGFloat(pow(0.998, Double(dt) * 1000))
             // Bateu no começo da composição (ou no fim da navegação), ou parou: fecha o scrub.
             if abs(scrubVelocity) < 12 || !advanced { endScrubFling() }
         }
@@ -2962,7 +2988,7 @@ private struct TimelineGestureSurface: UIViewRepresentable {
     var tap: (CGPoint, CGPoint) -> Void
     var pan: (UIGestureRecognizer.State, CGPoint, CGPoint, CGPoint) -> Void
     var hold: (UIGestureRecognizer.State, CGPoint, CGPoint) -> Void
-    var pinch: (UIGestureRecognizer.State, CGFloat) -> Void
+    var pinch: (UIGestureRecognizer.State, CGFloat, CGPoint) -> Void
     /// Omega (área 03): o prazo do toque longo pelo alvo sob o dedo (nil = 0,5 s de sempre).
     var holdDuration: ((CGPoint) -> TimeInterval)? = nil
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -3021,7 +3047,7 @@ private struct TimelineGestureSurface: UIViewRepresentable {
             let point = sender.location(in: sender.view)
             parent.hold(sender.state, holdStart, point)
         }
-        @objc func pinched(_ sender: UIPinchGestureRecognizer) { parent.pinch(sender.state, sender.scale) }
+        @objc func pinched(_ sender: UIPinchGestureRecognizer) { parent.pinch(sender.state, sender.scale, sender.location(in: sender.view)) }
     }
 }
 
@@ -3084,7 +3110,8 @@ extension TimelineView {
         case .header: target = row?.track == nil ? .header : .other
         default: target = .other
         }
-        return OmegaHold.base * OmegaHold.fraction(target, compact: compact)
+        let fraction = UiV2.shared.ligada ? UiV2Gestures.holdFraction(target, compact: compact) : OmegaHold.fraction(target, compact: compact)
+        return OmegaHold.base * fraction
     }
 
     /// Toques curtos (P1-1, P1-2, P1-3). No foco, qualquer toque fora do olho, de

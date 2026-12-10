@@ -861,11 +861,28 @@ internal object OmegaHold {
         else -> 1f
     }
 
-    fun millis(longPressMs: Long, kind: HitKind, compact: Boolean): Long =
-        max(1L, Math.round(longPressMs * fraction(kind, compact).toDouble()))
+    fun millis(longPressMs: Long, kind: HitKind, compact: Boolean, v2: Boolean = false): Long =
+        max(1L, Math.round(longPressMs * (if (v2) UiV2Gestures.holdFraction(kind, compact) else fraction(kind, compact)).toDouble()))
 
     /** O dedo precisa estar quieto este tanto antes do prazo (no máximo [Press.STILL_MS]). */
     fun quietMs(holdMs: Long): Long = minOf(Press.STILL_MS, holdMs / 2)
+}
+
+/**
+ * UI v2 (teste, docs/rea): os números dos gestos medidos no Alight Motion.
+ * Só valem com `UiV2.ligada`; a v1 continua com [OmegaHold] e sem inércia.
+ */
+internal object UiV2Gestures {
+    /** τ do fling ≈ 156 ms (T1): o decaimento exponencial do Compose tem τ = 1 / (4,2 × fricção). */
+    const val FLING_FRICTION = 1.53f
+
+    /** Segurar para pegar o clipe na visão geral: ~220 ms com o toque longo de 400 ms (T6: 200–225 ms no AM). */
+    fun holdFraction(kind: HitKind, compact: Boolean): Float =
+        if (!compact && kind == HitKind.BODY) 0.55f else OmegaHold.fraction(kind, compact)
+
+    /** A vista (quadro sob o cabeçote, no meio) que mantém [focusFrame] sob [focusX] com [pxPerFrame] novo. */
+    fun anchoredView(focusFrame: Double, focusX: Float, centerX: Float, pxPerFrame: Float): Double =
+        focusFrame - (focusX - centerX) / pxPerFrame
 }
 
 /** Toque curto na régua da Omega: navega entre os marcadores (não busca o quadro tocado). */

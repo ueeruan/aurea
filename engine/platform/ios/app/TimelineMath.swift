@@ -885,6 +885,23 @@ enum OmegaHold {
     static let base: Double = 0.4
 }
 
+/// UI v2 (teste, docs/rea): os números dos gestos medidos no Alight Motion (par do
+/// `UiV2Gestures` do Android). Só valem com `UiV2.shared.ligada`.
+enum UiV2Gestures {
+    /// τ do fling ≈ 156 ms (T1): a velocidade cai para e^(−dt/τ) a cada passo.
+    static let flingTau: Double = 0.156
+    static func flingDecay(dt: Double) -> Double { exp(-dt / flingTau) }
+    /// Segurar para pegar o clipe na visão geral: ~220 ms com o toque longo de 400 ms (T6: 200–225 ms no AM).
+    static func holdFraction(_ target: OmegaHold.Target, compact: Bool) -> Double {
+        if !compact && target == .body { return 0.55 }
+        return OmegaHold.fraction(target, compact: compact)
+    }
+    /// A vista (quadro sob o cabeçote, no meio) que mantém `focusFrame` sob `focusX` com o `pxPerFrame` novo.
+    static func anchoredView(focusFrame: Double, focusX: CGFloat, centerX: CGFloat, pxPerFrame: CGFloat) -> Double {
+        focusFrame - Double((focusX - centerX) / max(0.0001, pxPerFrame))
+    }
+}
+
 /// Toque curto na régua da Omega: navega entre os marcadores (não busca o quadro tocado).
 enum MarkerNav {
     static func target(_ frames: [Int64], x: CGFloat, width: CGFloat, playhead: Int64, near: CGFloat, xOf: (Int64) -> CGFloat) -> Int64? {

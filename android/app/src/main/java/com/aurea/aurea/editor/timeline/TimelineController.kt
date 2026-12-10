@@ -1,5 +1,7 @@
 package com.aurea.aurea.editor.timeline
 
+import androidx.compose.animation.core.exponentialDecay
+import com.aurea.aurea.config.UiV2
 import com.aurea.aurea.ui.i18n.AppText
 import com.aurea.aurea.R
 import android.app.Application
@@ -8,6 +10,7 @@ import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.splineBasedDecay
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -423,7 +426,8 @@ internal class TimelineController(
         // 0.5.3: a camada de dentro escolhida tem as alças na visão geral (o grupo continua fechado).
         s.inlineEditable && !s.locked && !state.compact && isRowSelected(s)
     } else s.track == null && selectionSize() == 1 && isSelected(s.id) && !s.locked &&
-        (!omega || state.compact)
+        // UI v2 (teste): as alças também na visão geral (no AM a borda apara direto, T7).
+        (!omega || state.compact || UiV2.ligada)
 
     /**
      * O que está sob o dedo. 0.3.6 (keys, item 2): o losango da camada escolhida
@@ -1087,7 +1091,7 @@ internal class TimelineController(
         // 0.3.6 (keys, item 2): no losango o dedo pode rolar um pouco mais antes de
         // o toque virar scrub (o toque curto "não pegava" com um leve arrasto).
         val slop = if (hit.kind == HitKind.KEYFRAME) max(viewConfiguration.touchSlop, metrics.keyTapSlop) else viewConfiguration.touchSlop
-        val holdMs = OmegaHold.millis(viewConfiguration.longPressTimeoutMillis, hit.kind, compact)
+        val holdMs = OmegaHold.millis(viewConfiguration.longPressTimeoutMillis, hit.kind, compact, UiV2.ligada)
         // Alça do foco tocada: 30 % até o prazo (25 % do toque longo) virar corte.
         if (compact && (hit.kind == HitKind.TRIM_START || hit.kind == HitKind.TRIM_END)) state.handleState = 1
         var phase = Phase.CANCEL
@@ -1320,7 +1324,7 @@ internal class TimelineController(
             // 0.5.3: alça da camada de dentro escolhida (grupo aberto na timeline).
             r != null && r.inner && horizontal && (hit.kind == HitKind.TRIM_START || hit.kind == HitKind.TRIM_END) ->
                 innerTrimDrag(r, hit.kind == HitKind.TRIM_START, down)
-            r != null && state.compact && horizontal && !state.speedHandles &&
+            r != null && (state.compact || UiV2.ligada) && horizontal && !state.speedHandles &&
                 (hit.kind == HitKind.TRIM_START || hit.kind == HitKind.TRIM_END) ->
                 trimDrag(r, hit.kind == HitKind.TRIM_START, down)
             r != null && store.layerSelectMode && hit.kind == HitKind.HEADER && r.track == null && !state.compact && !horizontal ->
@@ -1662,8 +1666,12 @@ internal class TimelineController(
             // pediu; o quadro escolhido é o que estava sob o cabeçote).
             // 1.1.6: a inércia da Omega (P1-4) saiu de novo: "solto e ele se
             // mexe sozinho"; o cabeçote fica no quadro em que o dedo soltou.
-            if (ch == null || !ch.pressed) return
-            if (omega) tracker.addPointerInputChange(ch)
+            // UI v2 (teste): a inércia volta só na v2, com o decaimento medido no AM (T1).
+            if (ch == null || !ch.pressed) {
+                if (ch != null && UiV2.ligada) startScrubFling(tracker.calculateVelocity().x, ppf)
+                return
+            }
+            if (omega || UiV2.ligada) tracker.addPointerInputChange(ch)
             ch.consume()
             holdView(view0 - (ch.position.x - start.x) / ppf)
         }
@@ -1676,7 +1684,9 @@ internal class TimelineController(
      */
     private fun startScrubFling(vx: Float, ppf: Float) {
         if (abs(vx) < metrics.flingMin || !(ppf > 0f)) return
-        val decay = splineBasedDecay<Float>(Density(metrics.density))
+        // UI v2: decaimento exponencial com τ ≈ 156 ms (fling do AM, T1): 1 / (4,2 × 1,53).
+        val decay = if (UiV2.ligada) exponentialDecay<Float>(frictionMultiplier = UiV2Gestures.FLING_FRICTION)
+            else splineBasedDecay<Float>(Density(metrics.density))
         val start = view()
         val job = scope.launch {
             AnimationState(0f, -vx).animateDecay(decay) {
@@ -1719,6 +1729,18 @@ internal class TimelineController(
             if (pressedCount(ev) < 2) break
             val factor = ev.calculateZoom()
             if (TimelinePlatform.anchorAtStart) aeZoom(factor)
+            else if (UiV2.ligada) {
+                // UI v2 (teste): o instante sob os dedos fica sob os dedos (T3 do AM).
+                // Com o cabeçote fixo no meio, a vista anda pelo scrub do motor.
+                val focus = ev.calculateCentroid(useCurrent = true)
+                if (focus == Offset.Unspecified) state.pps = Zoom.clamp(state.pps * factor)
+                else {
+                    val focusX = focus.x
+                    val focusFrame = frameAt(focusX)
+                    state.pps = Zoom.clamp(state.pps * factor)
+                    holdView(UiV2Gestures.anchoredView(focusFrame, focusX, centerX(), pxPerFrame()))
+                }
+            }
             else state.pps = Zoom.clamp(state.pps * factor)
             consumeAll(ev)
         }
@@ -2482,6 +2504,8 @@ internal class TimelineController(
             buf[n++] = v
         }
         add(0)
+        // UI v2 (teste): o cabeçote também é alvo (o prompt da v2; o AM não tem).
+        if (UiV2.ligada) add(store.playhead)
         // Marcas e batidas da régua: o ímã principal da edição no ritmo.
         val mk = store.markers
         for (i in 0 until mk.size) add(mk.frames[i])

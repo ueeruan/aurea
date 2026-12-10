@@ -156,3 +156,4 @@ Tudo fica atrás de `ui_v2`, em Android e iOS no mesmo trabalho, num commit por 
 1. **"38 efeitos":** o registro tem cerca de 350. A migração para o descritor e o teste de neutralidade valem para todos.
 2. **Hipótese 6 (o playhead vai e volta com a curva aberta):** não se reproduziu no emulador (0 retrocessos em 144 amostras). Os três candidatos do mapa da v1 precisam do aparelho do dono.
 3. **Metas de frame time:** não dá para medir no emulador. Ficam para o aparelho de entrada.
+4. **"A auto-rolagem deixa de mover o playhead" (Fase 3, item 1):** na timeline da Composição o playhead fica fixo no meio e a vista é o próprio playhead. Rolar a vista sem mover o tempo pede separar as duas coisas na timeline inteira, nas duas plataformas. Isso não entrou no item 1: lá a auto-rolagem segue como na v1. Fica registrado para decidir com o dono. Pelo mesmo motivo, a pinça ancorada da v2 muda o tempo sob o playhead (o instante sob os dedos fica parado, como no AM).

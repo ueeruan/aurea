@@ -253,6 +253,14 @@ internal fun SettingsDrawer(
                             Group {
                                 SwitchRow(stringResource(R.string.settings_show_touches), stringResource(R.string.settings_show_touches_note),
                                     vm.showTouches, vm::changeShowTouches, tag = "home.drawer.showTouches")
+                                // UI v2 (teste): só nos builds de teste; a loja nunca mostra.
+                                if (com.aurea.aurea.config.UiV2.disponivel) {
+                                    GroupDivider()
+                                    SwitchRow(stringResource(R.string.settings_ui_v2), stringResource(R.string.settings_ui_v2_note),
+                                        com.aurea.aurea.config.UiV2.ligada,
+                                        { on -> com.aurea.aurea.config.UiV2.escolher(context, on) }, tag = "home.drawer.uiV2")
+                                    if (com.aurea.aurea.config.UiV2.voltouSozinha) GroupNote(stringResource(R.string.settings_ui_v2_fell_back))
+                                }
                             }
                         }
                         item(key = "personalizar") {

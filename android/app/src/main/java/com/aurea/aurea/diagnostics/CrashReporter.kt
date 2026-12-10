@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Process
 import androidx.annotation.RequiresApi
 import com.aurea.aurea.BuildConfig
+import com.aurea.aurea.config.UiV2
 import com.aurea.aurea.conta.ContaApi
 import com.aurea.aurea.conta.SessaoGuardada
 import org.json.JSONObject
@@ -132,6 +133,8 @@ object CrashReporter {
         }
         val usadas = mutableSetOf<File>()
         val agora = System.currentTimeMillis()
+        // UI v2 (teste): quantos crashes novos da sessão anterior, para a volta à v1.
+        var novos = 0
 
         if (Build.VERSION.SDK_INT >= 30) {
             val saidas = runCatching {
@@ -152,6 +155,7 @@ object CrashReporter {
                     ?: ExitDiagnostics.UNKNOWN_PHASE
                 gravar(app, relatorio(id, motivo, etapa, exit.timestamp, pilhaDaSaida(exit, motivo, java)))
                 vistos.marcar(id)
+                novos++
             }
         }
         for (j in javas) {
@@ -160,6 +164,7 @@ object CrashReporter {
             if (!vistos.contem(id)) {
                 gravar(app, relatorio(id, "CRASH", j.etapa, j.ts, "thread: ${j.thread}\n\n${j.pilha}"))
                 vistos.marcar(id)
+                novos++
             }
         }
         javas.forEach { it.arquivo.delete() }
@@ -176,11 +181,13 @@ object CrashReporter {
                         "O app fechou com a tela aberta sem passar pelo onStop (crash nativo, falta de memória ou o sistema o encerrou). " +
                             "O Android ${Build.VERSION.RELEASE} não guarda o motivo."))
                     vistos.marcar(id)
+                    novos++
                 }
             }
             anterior.delete()
         }
         prefs(app).edit().putString(KEY_VISTOS, vistos.serializar()).apply()
+        UiV2.registrarAbertura(app, novos)
 
         // A caixa não cresce sem fim (aparelho sem conta ou sem rede por meses).
         caixa(app).listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(CAIXA_MAX).forEach { it.delete() }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UI v2 (teste), docs/rea. Par do iOS em AureaStrings.swift. -->
+<resources>
+    <string name="settings_ui_v2">Interface nova (teste)</string>
+    <string name="settings_ui_v2_note">Timeline, painéis e efeitos redesenhados. Desligue para voltar à interface atual na hora; seus projetos não mudam.</string>
+    <string name="settings_ui_v2_fell_back">A interface nova foi desligada depois de 2 falhas seguidas. Ligue de novo para continuar testando.</string>
+</resources>

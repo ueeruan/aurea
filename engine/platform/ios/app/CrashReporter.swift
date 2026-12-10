@@ -244,6 +244,7 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
     // --- marcadores da sessão anterior ----------------------------------------------
     private func coletarMarcadores() {
         let fm: FileManager = FileManager.default
+        var novos: Int = 0
         let agora: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
         let temAnterior: Bool = fm.fileExists(atPath: CrashReporter.marcadorAnterior.path)
         let etapa: String = (try? String(contentsOf: CrashReporter.marcadorAnterior, encoding: .utf8)) ?? ""
@@ -252,32 +253,36 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
             let ts: Int64 = (o["ts"] as? NSNumber)?.int64Value ?? agora
             let nome: String = o["name"] as? String ?? "NSException"
             let pilha: String = "\(nome): \(o["reason"] as? String ?? "")\n\n\(o["stack"] as? String ?? "")"
-            gravarSeNovo(id: "exc-\(ts)", motivo: "NSEXCEPTION", etapa: etapa, quando: ts, pilha: pilha)
+            if gravarSeNovo(id: "exc-\(ts)", motivo: "NSEXCEPTION", etapa: etapa, quando: ts, pilha: pilha) { novos += 1 }
         } else if let dados: Data = try? Data(contentsOf: CrashReporter.arquivoSinal), dados.count >= 4 {
             let numero: Int32 = dados.withUnsafeBytes { (p: UnsafeRawBufferPointer) -> Int32 in p.loadUnaligned(as: Int32.self) }
             let atributos: [FileAttributeKey: Any]? = try? fm.attributesOfItem(atPath: CrashReporter.arquivoSinal.path)
             let data: Date = (atributos?[.modificationDate] as? Date) ?? Date()
             let ts: Int64 = Int64(data.timeIntervalSince1970 * 1000)
             let nome: String = String(cString: strsignal(numero))
-            gravarSeNovo(id: "sig-\(ts)", motivo: "SIGNAL", etapa: etapa, quando: ts,
-                         pilha: "sinal \(numero) (\(nome)). A pilha completa chega em outro relatório (MetricKit), normalmente na abertura seguinte.")
+            if gravarSeNovo(id: "sig-\(ts)", motivo: "SIGNAL", etapa: etapa, quando: ts,
+                         pilha: "sinal \(numero) (\(nome)). A pilha completa chega em outro relatório (MetricKit), normalmente na abertura seguinte.") { novos += 1 }
         } else if temAnterior {
             let atributos: [FileAttributeKey: Any]? = try? fm.attributesOfItem(atPath: CrashReporter.marcadorAnterior.path)
             let data: Date = (atributos?[.modificationDate] as? Date) ?? Date()
             let ts: Int64 = Int64(data.timeIntervalSince1970 * 1000)
-            gravarSeNovo(id: "abnormal-\(ts)", motivo: "ABNORMAL_EXIT", etapa: etapa, quando: ts,
-                         pilha: "O app fechou com a tela aberta sem ir para o segundo plano (memória, watchdog do sistema ou crash sem marcador). Se foi crash, o MetricKit manda a pilha em outro relatório.")
+            if gravarSeNovo(id: "abnormal-\(ts)", motivo: "ABNORMAL_EXIT", etapa: etapa, quando: ts,
+                         pilha: "O app fechou com a tela aberta sem ir para o segundo plano (memória, watchdog do sistema ou crash sem marcador). Se foi crash, o MetricKit manda a pilha em outro relatório.") { novos += 1 }
         }
         try? fm.removeItem(at: CrashReporter.arquivoExcecao)
         try? fm.removeItem(at: CrashReporter.arquivoSinal)
         try? fm.removeItem(at: CrashReporter.marcadorAnterior)
+        // UI v2 (teste): duas falhas seguidas com a v2 ligada voltam para a v1 (UiV2.swift).
+        let falhas: Int = novos
+        DispatchQueue.main.async { UiV2.shared.registrarAbertura(falhasNovas: falhas) }
     }
 
+    @discardableResult
     private func gravarSeNovo(id: String, motivo: String, etapa: String, quando: Int64, pilha: String,
                               versao: String? = nil, build: String? = nil, sistema: String? = nil,
-                              aparelho: String? = nil, abi: String? = nil) {
+                              aparelho: String? = nil, abi: String? = nil) -> Bool {
         var vistos: [String] = UserDefaults.standard.stringArray(forKey: CrashReporter.chaveVistos) ?? []
-        guard !vistos.contains(id) else { return }
+        guard !vistos.contains(id) else { return false }
         let limpa: (String, Bool) = CrashReporter.truncarUtf8(CrashReporter.sanitizar(pilha), max: CrashReporter.pilhaMaxBytes)
         #if arch(arm64)
         let abiAtual: String = "arm64"
@@ -289,9 +294,9 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
             os: "iOS", osVersion: sistema ?? osVersion, deviceModel: aparelho ?? modelo, manufacturer: "Apple",
             abi: abi ?? abiAtual, reason: motivo, phase: CrashReporter.sanitizar(etapa), timestamp: quando,
             stack: limpa.0, stackTruncated: limpa.1)
-        guard let dados: Data = try? JSONEncoder().encode(r) else { return }
+        guard let dados: Data = try? JSONEncoder().encode(r) else { return false }
         let destino: URL = CrashReporter.caixa.appendingPathComponent(id + ".json")
-        guard (try? dados.write(to: destino, options: .atomic)) != nil else { return }
+        guard (try? dados.write(to: destino, options: .atomic)) != nil else { return false }
         vistos.append(id)
         if vistos.count > 200 { vistos.removeFirst(vistos.count - 200) }
         UserDefaults.standard.set(vistos, forKey: CrashReporter.chaveVistos)
@@ -302,6 +307,7 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
             let ordenados: [URL] = arquivos.sorted { (a: URL, b: URL) -> Bool in a.lastPathComponent < b.lastPathComponent }
             for velho: URL in ordenados.prefix(arquivos.count - 20) { try? FileManager.default.removeItem(at: velho) }
         }
+        return true
     }
 
     // --- envio ----------------------------------------------------------------------

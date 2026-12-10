@@ -2252,6 +2252,8 @@ private struct PluginGuideView: View {
 struct HomeSettingsDrawer: View {
     @ObservedObject var model: AureaModel
     @ObservedObject var defaults: HomeDefaults
+    /// UI v2 (teste): a opção "Interface nova (teste)" (UiV2.swift).
+    @ObservedObject private var uiV2: UiV2 = UiV2.shared
     let onClose: () -> Void
     let onImportMedia: () -> Void
     let onImportProject: () -> Void
@@ -2360,6 +2362,12 @@ struct HomeSettingsDrawer: View {
         group("settings_group_screen") {
             switchRow("settings_show_touches", note: "settings_show_touches_note",
                       isOn: Binding(get: { defaults.showTouches }, set: { defaults.showTouches = $0 }), tag: "home.drawer.showTouches")
+            // UI v2 (teste): só em DEBUG e no TestFlight; a App Store nunca mostra. Par do Android.
+            if UiV2.disponivel {
+                switchRow("settings_ui_v2", note: "settings_ui_v2_note",
+                          isOn: Binding(get: { uiV2.ligada }, set: { uiV2.escolher($0) }), tag: "home.drawer.uiV2")
+                if uiV2.voltouSozinha { note("settings_ui_v2_fell_back") }
+            }
         }
         group("cust_group_settings") {
             tapRow("cust_title", subtitle: AureaText.t("cust_row_note"), tag: "home.drawer.customize") { customize = true }

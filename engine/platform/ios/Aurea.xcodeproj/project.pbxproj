@@ -19,6 +19,7 @@
 		CC5120000000000000000001 /* MotionSculptModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000002 /* MotionSculptModel.swift */; };
 		CC5120000000000000000003 /* MotionSculptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000004 /* MotionSculptView.swift */; };
 		CC5120000000000000000005 /* TouchIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000006 /* TouchIndicator.swift */; };
+		CC5130000000000000000001 /* UiV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5130000000000000000002 /* UiV2.swift */; };
 		CC4610000000000000000001 /* StoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4610000000000000000002 /* StoreView.swift */; };
 		CA2127000000000000000001 /* Conta.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2127000000000000000002 /* Conta.swift */; };
 		CA2127000000000000000003 /* ContaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2127000000000000000004 /* ContaView.swift */; };
@@ -175,6 +176,7 @@
 		CC5120000000000000000002 /* MotionSculptModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionSculptModel.swift; sourceTree = "<group>"; };
 		CC5120000000000000000004 /* MotionSculptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionSculptView.swift; sourceTree = "<group>"; };
 		CC5120000000000000000006 /* TouchIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchIndicator.swift; sourceTree = "<group>"; };
+		CC5130000000000000000002 /* UiV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiV2.swift; sourceTree = "<group>"; };
 		CC4610000000000000000002 /* StoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreView.swift; sourceTree = "<group>"; };
 		CA2127000000000000000002 /* Conta.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conta.swift; sourceTree = "<group>"; };
 		CA2127000000000000000004 /* ContaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContaView.swift; sourceTree = "<group>"; };
@@ -370,6 +372,7 @@
 				CC5120000000000000000002 /* MotionSculptModel.swift */,
 				CC5120000000000000000004 /* MotionSculptView.swift */,
 				CC5120000000000000000006 /* TouchIndicator.swift */,
+				CC5130000000000000000002 /* UiV2.swift */,
 				CC4610000000000000000002 /* StoreView.swift */,
 				CA2127000000000000000004 /* ContaView.swift */,
 				CA2128000000000000000002 /* ProjectTransfer.swift */,
@@ -747,6 +750,7 @@
 				CC5120000000000000000001 /* MotionSculptModel.swift in Sources */,
 				CC5120000000000000000003 /* MotionSculptView.swift in Sources */,
 				CC5120000000000000000005 /* TouchIndicator.swift in Sources */,
+				CC5130000000000000000001 /* UiV2.swift in Sources */,
 				CC4610000000000000000001 /* StoreView.swift in Sources */,
 				CA2127000000000000000003 /* ContaView.swift in Sources */,
 				CA2128000000000000000001 /* ProjectTransfer.swift in Sources */,

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UI v2 (teste), docs/rea. Par do iOS em AureaStrings.swift. -->
+<resources>
+    <string name="settings_ui_v2">Новый интерфейс (тест)</string>
+    <string name="settings_ui_v2_note">Обновлённые таймлайн, панели и эффекты. Выключите, чтобы сразу вернуться к текущему интерфейсу; проекты не меняются.</string>
+    <string name="settings_ui_v2_fell_back">Новый интерфейс выключен после 2 сбоев подряд. Включите снова, чтобы продолжить тест.</string>
+</resources>

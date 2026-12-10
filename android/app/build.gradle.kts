@@ -147,6 +147,10 @@ android {
         )
         buildConfigField("boolean", "PLAY_STORE", (aureaStore == "play").toString())
         buildConfigField("boolean", "AUREA_BETA_MIGRATION", aureaBetaMigration.toString())
+        // UI v2 (teste, docs/rea): a loja nunca mostra a opção; os builds de teste
+        // mostram "Interface nova (teste)" nos Ajustes e o "AUREA Beta" já abre com ela.
+        buildConfigField("boolean", "UI_V2_AVAILABLE", "false")
+        buildConfigField("boolean", "UI_V2_DEFAULT", "false")
         // 0.4.1: login com Google pelo Firebase Auth. Os valores (públicos: id do projeto,
         // id do app, chave de API e o id de cliente Web do OAuth) vêm de
         // android/firebase.properties; sem o arquivo o botão do Google não aparece.
@@ -249,6 +253,7 @@ android {
             // Sem isso, o depurador nativo não enxerga os símbolos do motor
             // quando o crash acontece dentro do C++.
             ndk { debugSymbolLevel = "FULL" }
+            buildConfigField("boolean", "UI_V2_AVAILABLE", "true")
         }
         // Connected-test runners can uninstall their target at teardown.
         // Never target the debug app where people keep emulator projects.
@@ -267,6 +272,18 @@ android {
             versionNameSuffix = "-alpha"
             matchingFallbacks += "debug"
             manifestPlaceholders["aureaAppLabel"] = "Aurea Alpha"
+        }
+        // AUREA Beta (10/12/2026): a UI v2 de teste (docs/rea), ligada desde a primeira
+        // abertura. buildType e não productFlavor de propósito: o primeiro flavor
+        // renomearia todas as tasks de release (assembleRelease → assembleProdRelease).
+        // Pacote próprio (.beta), instala ao lado da loja, do debug e do Alpha.
+        create("beta") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+            matchingFallbacks += "debug"
+            manifestPlaceholders["aureaAppLabel"] = "AUREA Beta"
+            buildConfigField("boolean", "UI_V2_DEFAULT", "true")
         }
     }
     testBuildType = "uiTest"

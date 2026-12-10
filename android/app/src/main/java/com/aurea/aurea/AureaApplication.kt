@@ -31,6 +31,8 @@ class AureaApplication : Application(), ViewModelStoreOwner {
 
     override fun onCreate() {
         super.onCreate()
+        // UI v2 (teste): a escolha do aparelho, antes da primeira tela.
+        com.aurea.aurea.config.UiV2.carregar(this)
         // Classe de memória LOW (até ~4 GB): caches de bitmap e limiar de pressão.
         com.aurea.aurea.engine.DeviceMemoryClass.init(this)
         // AureaMCP fora do app: serviço, notificações e push (o PC não registra nada).

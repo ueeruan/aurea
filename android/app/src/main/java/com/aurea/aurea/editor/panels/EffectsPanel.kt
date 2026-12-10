@@ -658,6 +658,20 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
         add(MenuEntry.Item(stringResource(R.string.am_import_action), tag = "effects.list.import") { amPicker.launch(arrayOf("*/*")) })
     }
 
+    // UI v2 (teste): com um efeito aberto, o ⋯ do trilho leva ao keyframe anterior/seguinte
+    // do parâmetro ativo (par do Transformar, que tem os dois no ⋯). Na v1 o ⋯ fica apagado.
+    val keyNavMenu = if (com.aurea.aurea.config.UiV2.ligada && openId != null && railAnimatable && !meshSelected && !remapOpen) {
+        val navigation = store.trackNavigation(curveTrack())
+        listOf(
+            MenuEntry.Item(stringResource(R.string.panel_keyframe_anterior), enabled = navigation?.hasPrevious == true, tag = "effects.key.previous") {
+                navigation?.takeIf { it.hasPrevious }?.let { store.pause(); store.seek(it.previousFrame) }
+            },
+            MenuEntry.Item(stringResource(R.string.panel_proximo_keyframe), enabled = navigation?.hasNext == true, tag = "effects.key.next") {
+                navigation?.takeIf { it.hasNext }?.let { store.pause(); store.seek(it.nextFrame) }
+            },
+        )
+    } else null
+
     PanelFrame(
         rail = PanelRail(
             onBack = env.onClose,
@@ -709,8 +723,8 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
                     if (k != null) openParamExpression(store, k.effectId, s, paramDisplay(store.typeOf(k.effectId), s).let { d -> d.labelRes?.let { context.getString(it) } ?: d.engineLabel })
                 }
             },
-            moreEntries = if (tabbed) listMenu else null,
-            moreEnabled = openId == null,
+            moreEntries = keyNavMenu ?: if (tabbed) listMenu else null,
+            moreEnabled = keyNavMenu != null || openId == null,
         ),
         scrollContent = false,
     ) {

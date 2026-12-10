@@ -180,8 +180,28 @@ struct EffectsView: View {
                   curveReady: selectedTrack.count >= 2,
                   expression: railExpression,
                   onExpression: canExpress ? { openExpression() } : nil,
-                  moreEntries: tabbed ? { listMenuEntries() } : nil,
-                  moreEnabled: openId == nil)
+                  moreEntries: keyNavEnabled ? { keyNavEntries() } : tabbed ? { listMenuEntries() } : nil,
+                  moreEnabled: keyNavEnabled || openId == nil)
+    }
+
+    /// UI v2 (teste): com um efeito aberto, o ⋯ do trilho leva ao keyframe anterior/seguinte
+    /// do parâmetro ativo (par do Android). Na v1 o ⋯ fica apagado.
+    private var keyNavEnabled: Bool {
+        UiV2.shared.ligada && openId != nil && canAnimate && !meshSelected && remapEffect == nil && railSelection != nil
+    }
+    private func keyNavEntries() -> [MenuEntry] {
+        guard let s = railSelection, let layer = model.primarySelection else { return [] }
+        let navigation = model.engine.keyframeNavigation(layer, property: 31, effect: s.effect,
+            param: s.param * 4 + UInt32(s.component), compositionFrame: Int64(model.status.playhead))
+        let flags = navigation?["flags"]?.uint32Value ?? 0
+        return [
+            .item(AureaText.t("panel_keyframe_anterior"), enabled: flags & 2 != 0, tag: "effects.key.previous") {
+                if let frame = navigation?["previousFrame"]?.int64Value { model.engine.run { $0.pause() }; model.seek(toFrame: frame) }
+            },
+            .item(AureaText.t("panel_proximo_keyframe"), enabled: flags & 4 != 0, tag: "effects.key.next") {
+                if let frame = navigation?["nextFrame"]?.int64Value { model.engine.run { $0.pause() }; model.seek(toFrame: frame) }
+            },
+        ]
     }
 
     var body: some View {

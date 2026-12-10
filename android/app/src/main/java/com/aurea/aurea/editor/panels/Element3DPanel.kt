@@ -128,7 +128,8 @@ internal fun Element3DPanel(env: PanelEnv) {
     // Modelo importado: Cor e preenchimento e Editar abrem o painel do modelo (as quatro abas).
     val face = Element3DRequest.face
     val faceTabs = face.tabsFor(imported)?.let {
-        if (text != null && face == Face3D.Material) it + Tab3D.Shape else it
+        // 1.1.6: o texto 3D também mostra a Luz (Luz do objeto com ◆), senão ela ficava inalcançável.
+        if (text != null && face == Face3D.Material) it + Tab3D.Shape + Tab3D.Light else it
     }
     val tabs = allTabs.filter { faceTabs == null || it in faceTabs }.ifEmpty { allTabs }
     // Aurea PC (Cena 3D): o editor de propriedades de lá pede UMA aba, sem trilho nem coluna de abas.

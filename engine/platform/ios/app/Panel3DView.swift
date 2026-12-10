@@ -149,7 +149,7 @@ struct Panel3DView: View {
     private var tabs: [Panel3DTab] {
         let all = allTabs
         guard let face = model.face3D.tabs(importedModel: isImported) else { return all }
-        let shown = all.filter { face.contains($0) || (isText && model.face3D == .material && $0 == .shape) }
+        let shown = all.filter { face.contains($0) || (isText && model.face3D == .material && ($0 == .shape || $0 == .light)) }
         return shown.isEmpty ? all : shown
     }
     private var allTabs: [Panel3DTab] {

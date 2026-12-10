@@ -108,6 +108,9 @@ internal fun Element3DPanel(env: PanelEnv) {
         text != null -> listOf(Tab3D.Material, Tab3D.Shape, Tab3D.Light, Tab3D.Anim, Tab3D.Render)
         // 0.3.6: modelo importado ganha a aba Esqueleto (AutoRig 3D, ossos, IK, Motion Capture).
         imported -> listOf(Tab3D.Material, Tab3D.Parts, Tab3D.Texture, Tab3D.Anim, Tab3D.Shadow, Tab3D.Rig, Tab3D.Light, Tab3D.Render)
+        // 10/12/2026: a nuvem 3D abre no Céu (tipo, forma, luz, movimento e qualidade).
+        shape?.kind == com.aurea.aurea.state.Shape3DCatalog.CLOUD ->
+            listOf(Tab3D.Sky, Tab3D.Light, Tab3D.Material, Tab3D.Parts, Tab3D.Render)
         else -> listOf(Tab3D.Light, Tab3D.Material, Tab3D.Parts, Tab3D.Render)
     }
     var chosen by rememberSaveable { mutableIntStateOf(-1) }
@@ -161,6 +164,8 @@ internal fun Element3DPanel(env: PanelEnv) {
       }
         // 13/11/2026 (pedido do dono: "os deslizantes tão muito compactos"): no 3D o rótulo fica
         // EM CIMA e a régua ocupa a largura toda, com a altura da régua normal do AUREA.
+        // O Céu tem o próprio rolar (o cartão do efeito embaixo das fichas).
+        if (tab == Tab3D.Sky) Box(Modifier.weight(1f).fillMaxHeight()) { CloudSkyTab(env) } else
         androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalParamRowStacked provides true) {
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(remember(tab) { ScrollState(0) }).padding(bottom = 24.dp)) {
             // 0.5.4: texto 3D é pago. O que já está no projeto segue como um efeito pago já
@@ -206,6 +211,7 @@ internal fun Element3DPanel(env: PanelEnv) {
                 }
                 Tab3D.Parts -> Column(Modifier.padding(horizontal = 10.dp)) { PartsTab(env, shape) }
                 Tab3D.Rig -> Column(Modifier.padding(horizontal = 10.dp)) { Rig3DTab(env) }
+                Tab3D.Sky -> Unit
             }
         }
         }
@@ -292,7 +298,7 @@ internal object Element3DRequest {
 internal enum class Face3D(val tabs: Set<Tab3D>?) {
     All(null),
     Material(setOf(Tab3D.Material, Tab3D.Texture, Tab3D.Shadow)),
-    Object(setOf(Tab3D.Shape, Tab3D.Parts, Tab3D.Anim)),
+    Object(setOf(Tab3D.Shape, Tab3D.Parts, Tab3D.Anim, Tab3D.Sky)),
     Rig(setOf(Tab3D.Rig)),
     Scene(setOf(Tab3D.Light, Tab3D.Render)),
     ;
@@ -328,6 +334,8 @@ internal enum class Tab3D(val label: Int, val glyph: Char) {
     Texture(R.string.fn_part_texture, com.aurea.aurea.ui.theme.CupertinoGlyph.Photo),
     /** Modelo importado: LUZ E SOMBRA (v76) — projeta/recebe sombra, o interior e a luz do objeto. */
     Shadow(R.string.m3d_tab_light_shadow, com.aurea.aurea.ui.theme.CupertinoGlyph.CircleLefthalfFill),
+    /** Nuvem 3D (10/12/2026): o kit de céu — tipo, Sortear e o efeito Nuvem 3D. */
+    Sky(R.string.cloud3d_tab, com.aurea.aurea.ui.theme.CupertinoGlyph.Drop),
 }
 
 /**

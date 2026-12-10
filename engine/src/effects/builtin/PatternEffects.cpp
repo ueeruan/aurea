@@ -1,6 +1,7 @@
 #include "BuiltinEffects.hpp"
 #include "aurea/text/TextTransform.hpp"
 #include "aurea/text/TextGradient.hpp"
+#include "aurea/scene3d/Cloud3D.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -368,5 +369,22 @@ void register_pattern_effects(EffectRegistry& r) {
 }
 
 void register_shape3d_layout_effect(EffectRegistry& r) { (void)r.add(std::make_unique<Shape3DLayout>()); }
+
+namespace {
+// Nuvem 3D: os números moram em scene3d::cloud3d (o renderer da cena 3D lê o
+// efeito da camada); aqui é só a declaração. Identidade no plano de imagem:
+// a nuvem continua no grupo 3D compartilhado.
+class Cloud3DEffect final : public Effect {
+public:
+    const EffectInfo& info() const noexcept override {
+        static const EffectInfo i{effect_keys::kCloud3D, "Nuvem 3D", "3D", EffectClass::Domain};
+        return i;
+    }
+    void declare_parameters(ParameterRegistry& p) const override { scene3d::cloud3d::declare_parameters(p); }
+    bool is_identity(const EffectEval&) const noexcept override { return true; }
+};
+} // namespace
+
+void register_cloud3d_effect(EffectRegistry& r) { (void)r.add(std::make_unique<Cloud3DEffect>()); }
 
 } // namespace aurea::builtin

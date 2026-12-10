@@ -1,12 +1,24 @@
 #version 450
-#include "common/scene.glsl"
+#include "common/cloud_block.glsl"
 #include "common/hdr.glsl"
 #include "common/cloud_push.glsl"
+
+// =============================================================================
+//  NUVEM 3D. Dois caminhos no mesmo shader:
+//   - nuvem ANTIGA (sem o efeito "Nuvem 3D", u.cloudHead.x = 0): o campo de
+//     sempre, sem mudar um número (projetos antigos abrem iguais);
+//   - KIT DE CÉU (u.cloudHead.x = 1): tipo, semente, lóbulos, lâmina, base,
+//     erosão, vento e luz física (Beer-Lambert com sombra própria, fase
+//     Henyey-Greenstein de dois lobos, efeito "powder", espalhamento múltiplo
+//     aproximado, céu em cima e chão escuro embaixo). Ver Cloud3D.hpp.
+//  Espaço da caixa p ∈ [−0,5; 0,5]³; espaço do ruído q = p · dims.
+// =============================================================================
 
 layout(location = 0) in vec3 v_local;
 layout(location = 0) out vec4 o_color;
 layout(location = 1) out vec4 o_scene;
 
+// --- Nuvem antiga -------------------------------------------------------------
 float cloud_hash(vec3 p) {
     p = fract(p * 0.1031 + vec3(0.11, 0.37, 0.73));
     p += dot(p, p.yzx + 33.33);
@@ -45,12 +57,175 @@ float cloud_density(vec3 p, float detail, bool shadow) {
     return fill * smoothstep(0.0, 0.065, edge) * smoothstep(-0.36, -0.18, p.y);
 }
 
-// Ray segment from a point already on or inside the unit box.
-float cloud_exit(vec3 p, vec3 ray) {
-    vec3 bound = mix(vec3(-0.5), vec3(0.5), greaterThanEqual(ray, vec3(0.0)));
+// Ray segment from a point already on or inside the box of half size `half`.
+float box_exit(vec3 p, vec3 ray, vec3 halfSize) {
+    vec3 bound = mix(-halfSize, halfSize, greaterThanEqual(ray, vec3(0.0)));
     vec3 safeRay = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(ray, vec3(0.0))) * max(abs(ray), vec3(1e-5));
     vec3 distances = (bound - p) / safeRay;
     return max(0.0, min(distances.x, min(distances.y, distances.z)));
+}
+
+float cloud_exit(vec3 p, vec3 ray) { return box_exit(p, ray, vec3(0.5)); }
+
+// --- Kit de céu: ruído ----------------------------------------------------------
+// Hash inteiro (sem seno, sem período visível dentro da faixa de 32 bits).
+float kit_rand(ivec3 c) {
+    uvec3 x = uvec3(c) * uvec3(1597334673u, 3812015801u, 2798796415u);
+    uint n = (x.x ^ x.y ^ x.z) * 1597334673u;
+    n ^= n >> 16u;
+    return float(n >> 8u) * (1.0 / 16777216.0);
+}
+
+float kit_noise(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = p - i;
+    vec3 w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    ivec3 c = ivec3(i);
+    float a = mix(kit_rand(c), kit_rand(c + ivec3(1, 0, 0)), w.x);
+    float b = mix(kit_rand(c + ivec3(0, 1, 0)), kit_rand(c + ivec3(1, 1, 0)), w.x);
+    float d = mix(kit_rand(c + ivec3(0, 0, 1)), kit_rand(c + ivec3(1, 0, 1)), w.x);
+    float e = mix(kit_rand(c + ivec3(0, 1, 1)), kit_rand(c + ivec3(1, 1, 1)), w.x);
+    return mix(mix(a, b, w.y), mix(d, e, w.y), w.z);
+}
+
+// Cada oitava gira o domínio (sem alinhamento com os eixos, sem repetição).
+const mat3 KIT_ROT = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
+
+float kit_fbm(vec3 p, int first, int count, float billowMix) {
+    float sum = 0.0, amp = 1.0, norm = 0.0;
+    for (int o = 0; o < 6; ++o) {
+        if (o >= first + count) break;
+        if (o >= first) {
+            float n = kit_noise(p);
+            n = mix(n, abs(2.0 * n - 1.0), billowMix);
+            sum += amp * n;
+            norm += amp;
+        }
+        amp *= 0.5;
+        p = KIT_ROT * p * 2.03;
+    }
+    return norm > 0.0 ? sum / norm : 0.5;
+}
+
+// --- Kit de céu: forma ----------------------------------------------------------
+float smax_poly(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / k;
+    return max(a, b) + h * h * k * 0.25;
+}
+
+vec3 kit_dims() { return u.cloud[0].xyz; }
+
+// Campo da forma (positivo dentro, em "frações de lóbulo"); `valley` = quão
+// perto da emenda entre dois lóbulos (para cavar os vales).
+float kit_shape(vec3 q, out float valley) {
+    vec3 dims = kit_dims();
+    vec3 halfSize = 0.5 * dims;
+    // Vento: o topo escorrega a favor do vento (cisalhamento).
+    float h01 = clamp(q.y / max(dims.y, 1e-3) + 0.5, 0.0, 1.0);
+    vec2 wind = u.cloud[8].xy;
+    q.xz -= wind * (u.cloud[8].w * h01 * h01);
+    // O topo se abre (bigorna, pluma).
+    vec4 c3 = u.cloud[3];
+    float spreadT = clamp((q.y - c3.y) / max(0.02, halfSize.y - c3.y), 0.0, 1.0);
+    vec3 ql = q;
+    ql.xz /= 1.0 + c3.z * spreadT * spreadT;
+    vec3 an = u.cloud[1].xyz;
+    float k = u.cloud[1].w;
+    int n = int(u.cloud[0].w + 0.5);
+    float field = -4.0, best = -4.0, second = -4.0;
+    for (int i = 0; i < CLOUD_LOBES; ++i) {
+        if (i >= n) break;
+        vec4 lobe = u.cloud[CLOUD_LOBE_BASE + i];
+        if (lobe.w <= 1e-4) continue;
+        float s = 1.0 - length((ql - lobe.xyz) * an) / lobe.w;
+        field = smax_poly(field, s, k);
+        if (s > best) { second = best; best = s; } else if (s > second) { second = s; }
+    }
+    valley = second > -0.35 ? 1.0 - clamp((best - second) / 0.3, 0.0, 1.0) : 0.0;
+    // Contorno grosso: um ruído largo (≈ um ciclo por lóbulo) tira a cara de
+    // esfera dos lóbulos. Fora do alcance do ruído não muda nada: pula.
+    float warp = u.cloud[16].w;
+    if (warp > 0.0 && field > -0.6 * warp) {
+        vec3 wq = (ql + u.cloud[7].zxy) * (0.5 * u.cloud[5].x) * u.cloud[6].xyz;
+        field += warp * (2.0 * kit_noise(wq) - 1.0) * 0.6;
+    }
+    // Lâmina horizontal com contorno arredondado (estrato, névoa, véu).
+    vec4 sh = u.cloud[2];
+    if (sh.x > 0.0) {
+        float yc = sh.y + sh.w * q.z;
+        float band = 1.0 - abs(q.y - yc) / sh.z;
+        float foot = (0.47 - length(q.xz / max(dims.xz, vec2(1e-3)))) * 5.0;
+        field = smax_poly(field, sh.x * min(band, foot), k);
+    }
+    // Base plana, topo achatado, rarefação com a altura e a guarda da caixa.
+    vec4 c4 = u.cloud[4];
+    if (c3.w > -100.0) field = min(field, (q.y - c3.w) / c4.x);
+    field = min(field, (c4.y - q.y) / max(0.02, 0.06 * dims.y));
+    field -= c3.x * h01;
+    vec3 room = halfSize - abs(q);
+    field = min(field, min(room.x, min(room.y, room.z)) / 0.03);
+    return field;
+}
+
+// O ruído fino no instante (com o laço sem emenda: mistura do ciclo atual com
+// o anterior, peso 0 no começo e 1 no fim — o fim volta a ser o começo).
+float kit_detail(vec3 nq, int octaves, float billowMix) {
+    float scale = u.cloud[5].x;
+    float loopW = u.cloud[9].w;
+    int low = min(octaves, 2);
+    int high = octaves - low;
+    vec3 a = nq + u.cloud[9].xyz * scale;
+    vec3 b = (nq + u.cloud[10].xyz * scale) * 2.7;
+    float n = kit_fbm(a, 0, low, billowMix);
+    if (high > 0) n = mix(n, kit_fbm(b, 0, high, billowMix), 0.35);
+    if (loopW >= 0.0) {
+        vec3 a2 = nq + u.cloud[11].xyz * scale;
+        vec3 b2 = (nq + u.cloud[12].xyz * scale) * 2.7;
+        float m = kit_fbm(a2, 0, low, billowMix);
+        if (high > 0) m = mix(m, kit_fbm(b2, 0, high, billowMix), 0.35);
+        n = mix(n, m, loopW);
+    }
+    return n;
+}
+
+float kit_density(vec3 q, int octaves, float detailGain) {
+    float valley;
+    float shape = kit_shape(q, valley);
+    if (shape <= 0.0) return 0.0;
+    vec4 c4 = u.cloud[4];
+    vec4 c5 = u.cloud[5];
+    float erosionAmp = c4.z * detailGain;
+    float soft = c4.w;
+    float d;
+    float density;
+    // Por dentro o ruído não muda nada: pula (o custo fica só na borda).
+    if (shape > soft + erosionAmp + c5.w) {
+        density = 1.0;
+    } else {
+        vec3 nq = (q + u.cloud[7].xyz) * c5.x * u.cloud[6].xyz;
+        float n = kit_detail(nq, octaves, c5.z);
+        d = shape - erosionAmp * (1.0 - n) - c5.w * valley;
+        density = clamp(d / soft, 0.0, 1.0);
+        // Fiapos: na borda o ruído estirado ao longo do vento corta a nuvem em fibras.
+        if (c5.y > 0.0 && density < 1.0) {
+            vec2 wind = u.cloud[8].xy;
+            vec3 wq = vec3(dot(q.xz, wind), q.y, dot(q.xz, vec2(-wind.y, wind.x)));
+            vec3 sq = (wq + u.cloud[7].zxy) * c5.x * vec3(0.35, 3.2, 3.2) + vec3(dot(u.cloud[10].xz, wind) * c5.x, 0.0, 0.0);
+            float streak = smoothstep(0.3, 0.75, kit_noise(sq));
+            density *= mix(1.0, streak, c5.y * (1.0 - density));
+        }
+    }
+    float cell = u.cloud[6].w;
+    if (cell > 0.0 && density > 0.0) {
+        float c = kit_noise((q + u.cloud[7].yzx) * u.cloud[7].w);
+        density *= mix(1.0, smoothstep(0.32, 0.68, c), cell);
+    }
+    return density * u.cloud[10].w;
+}
+
+float hg(float c, float g) {
+    float g2 = g * g;
+    return (1.0 - g2) / pow(max(1e-4, 1.0 + g2 - 2.0 * g * c), 1.5);
 }
 
 void main() {
@@ -72,9 +247,11 @@ void main() {
         entry = mix(entry, exitPoint, clipped);
         distanceInside *= 1.0 - clipped;
     }
-    float extinction = 15.0 * clamp(u.mr.x, 0.0, 1.0);
+    bool kit = u.cloudHead.x > 0.5;
+    float extinction = (kit ? 26.3 : 15.0) * clamp(u.mr.x, 0.0, 1.0);
     if (extinction < 0.001 || distanceInside < 0.0001) discard;
 
+    // A luz que manda (sol, lua, pôr do sol): a mais forte das luzes da cena.
     vec3 lightDir = normalize(vec3(-0.45, -0.78, -0.32));
     vec3 lightColor = vec3(1.14, 1.02, 0.9);
     float best = 0.0;
@@ -112,33 +289,110 @@ void main() {
     if (u.lightCount.x > 0.5 && best <= 1e-5) lightColor = vec3(0.0);
     bool directLight = max(lightColor.r, max(lightColor.g, lightColor.b)) > 1e-5;
     vec3 sun = normalize(worldToLocal * lightDir);
-    float phase = 0.55 + 0.55 * pow(clamp(0.5 + 0.5 * dot(normalize(mat3(pc.model) * ray), lightDir), 0.0, 1.0), 4.0);
     vec3 ambient = vec3(0.22, 0.26, 0.35) * max(0.25, u.envParams.x) + u.lightCount.yzw;
-    int steps = clamp(int(pc.normalCol0.w), 16, 48);
-    float stepSize = distanceInside / float(steps);
     float detail = clamp(u.mr.y, 0.0, 1.0);
     float transmittance = 1.0;
     vec3 scattered = vec3(0.0);
     vec3 front = entry;
     bool visible = false;
-    for (int i = 0; i < 48; ++i) {
-        if (i >= steps || transmittance < 0.012) break;
-        vec3 p = entry + ((float(i) + 0.5) * stepSize) * ray;
-        float sigma = cloud_density(p, detail, false) * extinction;
-        if (sigma < 0.001) continue;
-        float alpha = 1.0 - exp(-sigma * stepSize);
-        if (!visible && alpha > 0.003) { front = p; visible = true; }
-        vec3 lighting = ambient;
-        if (directLight) {
-            float toSun = cloud_exit(p, sun) / 3.0;
-            float opticalDepth = cloud_density(p + sun * (0.5 * toSun), detail, true)
-                               + cloud_density(p + sun * (1.5 * toSun), detail, true)
-                               + cloud_density(p + sun * (2.5 * toSun), detail, true);
-            lighting += lightColor * (0.12 + phase * exp(-opticalDepth * toSun * extinction * 0.75));
+
+    if (!kit) {
+        float phase = 0.55 + 0.55 * pow(clamp(0.5 + 0.5 * dot(normalize(mat3(pc.model) * ray), lightDir), 0.0, 1.0), 4.0);
+        int steps = clamp(int(pc.normalCol0.w), 16, 48);
+        float stepSize = distanceInside / float(steps);
+        for (int i = 0; i < 48; ++i) {
+            if (i >= steps || transmittance < 0.012) break;
+            vec3 p = entry + ((float(i) + 0.5) * stepSize) * ray;
+            float sigma = cloud_density(p, detail, false) * extinction;
+            if (sigma < 0.001) continue;
+            float alpha = 1.0 - exp(-sigma * stepSize);
+            if (!visible && alpha > 0.003) { front = p; visible = true; }
+            vec3 lighting = ambient;
+            if (directLight) {
+                float toSun = cloud_exit(p, sun) / 3.0;
+                float opticalDepth = cloud_density(p + sun * (0.5 * toSun), detail, true)
+                                   + cloud_density(p + sun * (1.5 * toSun), detail, true)
+                                   + cloud_density(p + sun * (2.5 * toSun), detail, true);
+                lighting += lightColor * (0.12 + phase * exp(-opticalDepth * toSun * extinction * 0.75));
+            }
+            scattered += transmittance * alpha * lighting;
+            transmittance *= 1.0 - alpha;
         }
-        scattered += transmittance * alpha * lighting;
-        transmittance *= 1.0 - alpha;
+    } else {
+        // --- Kit de céu ------------------------------------------------------
+        vec3 dims = kit_dims();
+        vec3 halfSize = 0.5 * dims;
+        int steps = clamp(int(u.cloudHead.y + 0.5), 8, 96);
+        int lightSteps = clamp(int(u.cloudHead.z + 0.5), 1, 6);
+        int octaves = clamp(int(u.cloudHead.w + 0.5), 1, 5);
+        float detailGain = 0.35 + 1.18 * detail;   // 0,55 (padrão) = 1
+        vec3 rayQ = ray * dims;
+        float qPerP = length(rayQ);
+        vec3 dirQ = rayQ / max(qPerP, 1e-5);
+        vec3 entryQ = entry * dims;
+        float lengthQ = distanceInside * qPerP;
+        float stepQ = lengthQ / float(steps);
+        vec3 sunQ = normalize(sun * dims);
+        // Fase: lobo para trás (lado iluminado) + lobo para a frente (a borda
+        // prateada contra o sol), com o "Borda prateada" no lobo da frente.
+        float cosT = dot(normalize(mat3(pc.model) * ray), lightDir);
+        float rim = u.cloud[14].w;
+        float phase = min(8.0, 0.75 * hg(cosT, -0.15) + 0.25 * rim * hg(cosT, 0.8));
+        float phase2 = mix(1.0, phase, 0.4);
+        float forwardness = clamp(0.5 + 0.5 * cosT, 0.0, 1.0);
+        vec3 albedo = u.cloud[13].rgb;
+        float sunGain = u.cloud[13].w;
+        vec3 litTint = u.cloud[14].rgb;
+        vec3 shadeTint = u.cloud[15].rgb;
+        float scatterGain = u.cloud[15].w;
+        float underside = u.cloud[16].x;
+        float shadowStrength = u.cloud[16].y;
+        vec3 sky = ambient * u.cloud[16].z * shadeTint;
+        vec3 sunLight = lightColor * sunGain * litTint;
+        // Ruído azul (gradiente intercalado): o início do raio varia por pixel e
+        // o degrau dos passos vira grão fino em vez de faixas.
+        float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        float lightLen = min(0.6 * max(dims.x, max(dims.y, dims.z)), 1.2);
+        for (int i = 0; i < 96; ++i) {
+            if (i >= steps || transmittance < 0.01) break;
+            vec3 q = entryQ + ((float(i) + jitter) * stepQ) * dirQ;
+            float density = kit_density(q, octaves, detailGain);
+            if (density < 0.002) continue;
+            float sigma = density * extinction;
+            float alpha = 1.0 - exp(-sigma * stepQ);
+            if (!visible && alpha > 0.003) { front = q / dims; visible = true; }
+            float h01 = clamp(q.y / max(dims.y, 1e-3) + 0.5, 0.0, 1.0);
+            // Céu por cima, chão escuro por baixo (base escura).
+            vec3 lighting = sky * mix(1.0, 0.3 + 0.8 * h01, clamp(0.8 * underside, 0.0, 1.0));
+            if (directLight) {
+                // Sombra própria: densidade rumo à luz (passos que crescem).
+                float reach = min(box_exit(q, sunQ, halfSize), lightLen);
+                float od = 0.0;
+                float segTotal = 0.0;
+                for (int j = 0; j < 6; ++j) {
+                    if (j >= lightSteps) break;
+                    float a0 = float(j) / float(lightSteps), a1 = float(j + 1) / float(lightSteps);
+                    float t0 = reach * a0 * a0, t1 = reach * a1 * a1;
+                    float seg = t1 - t0;
+                    od += kit_density(q + sunQ * (0.5 * (t0 + t1)), 1, detailGain) * seg;
+                    segTotal += seg;
+                }
+                float tau = od * extinction * shadowStrength;
+                float beer = exp(-tau);
+                // Espalhamento múltiplo (aproximação em oitavas): a luz que
+                // atravessa as bordas finas e clareia o miolo.
+                float multi = 0.35 * scatterGain * exp(-0.25 * tau) * phase2;
+                // "Powder": as dobras viradas para longe do sol escurecem.
+                float powder = 1.0 - exp(-2.0 * sigma * 0.05);
+                float powderMix = mix(powder, 1.0, forwardness);
+                powderMix = mix(1.0, powderMix, clamp(0.6 * underside, 0.0, 1.0));
+                lighting += sunLight * ((beer * phase + multi) * powderMix + 0.06);
+            }
+            scattered += transmittance * alpha * lighting * albedo;
+            transmittance *= 1.0 - alpha;
+        }
     }
+
     float alpha = (1.0 - transmittance) * clamp(u.baseColor.a, 0.0, 1.0);
     if (alpha < 0.002) discard;
     vec4 clip = u.viewProj * (pc.model * vec4(front, 1.0));

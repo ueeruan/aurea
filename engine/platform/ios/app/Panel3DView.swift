@@ -20,7 +20,7 @@ enum Face3D {
         switch self {
         case .all: return nil
         case .material: return [.material, .texture, .shadow]
-        case .object: return [.shape, .parts, .anim]
+        case .object: return [.shape, .parts, .anim, .sky]
         case .rig: return [.rig]
         case .scene: return [.light, .render]
         }
@@ -49,14 +49,15 @@ enum Face3D {
 
 enum Panel3DTab: Int, CaseIterable {
     // texture e shadow (13/11/2026): as abas do modelo importado (par do Tab3D do Android).
-    case material, shape, light, anim, parts, rig, render, texture, shadow
+    // sky (10/12/2026): o kit de céu da nuvem 3D (par do Tab3D.Sky do Android).
+    case material, shape, light, anim, parts, rig, render, texture, shadow, sky
     var key: String { ["ui3d_tab_material", "ui3d_tab_shape", "sh_dock_environment", "ui3d_tab_anim", "shape3d_parts", "rig3d_tab",
-                       "env3d_tab_render", "fn_part_texture", "m3d_tab_light_shadow"][rawValue] }
-    var id: String { ["material", "shape", "light", "anim", "parts", "rig", "render", "texture", "shadow"][rawValue] }
+                       "env3d_tab_render", "fn_part_texture", "m3d_tab_light_shadow", "cloud3d_tab"][rawValue] }
+    var id: String { ["material", "shape", "light", "anim", "parts", "rig", "render", "texture", "shadow", "sky"][rawValue] }
     var glyph: Character {
         [CupertinoGlyph.CubeFill, CupertinoGlyph.Textformat, CupertinoGlyph.Lightbulb, CupertinoGlyph.Sparkles,
          CupertinoGlyph.SquareOnSquare, CupertinoGlyph.PersonCropCircle, CupertinoGlyph.Camera,
-         CupertinoGlyph.Photo, CupertinoGlyph.CircleLefthalfFill][rawValue]
+         CupertinoGlyph.Photo, CupertinoGlyph.CircleLefthalfFill, CupertinoGlyph.Drop][rawValue]
     }
 }
 
@@ -136,6 +137,7 @@ struct Panel3DView: View {
     private var isTerrain: Bool { !isCamera && terrainModel.layer == layerId && !terrainModel.recipe.isEmpty }
     /// 13/11/2026 (conceito do dono): o MODELO IMPORTADO é uma camada com um painel simples —
     /// Material · Textura · Animação · Sombra (Model3DMaterialView e vizinhos, no fim do arquivo).
+    private var isCloud: Bool { isShape && model.shape3DInfo(layerId)?.kind == Shape3DState.cloud }
     private var isImported: Bool { !isCamera && !isShape && !isText && !isImage && !isTerrain && model.selectedLayer?.kind == 10 }
     /// Material, Textura e Animação do modelo importado: o ◆ da coluna esquerda marca a linha escolhida.
     private var modelKeyed: Bool { isImported && (currentTab == .material || currentTab == .texture || currentTab == .parts || currentTab == .anim) }
@@ -153,6 +155,8 @@ struct Panel3DView: View {
         if isText { return [.material, .shape, .light, .anim, .render] }
         // 0.3.6: modelo importado ganha a aba Esqueleto (AutoRig 3D, ossos, IK, Motion Capture).
         if isImported { return [.material, .parts, .texture, .anim, .shadow, .rig, .light, .render] }
+        // 10/12/2026: a nuvem 3D abre no Céu (tipo, forma, luz, movimento e qualidade).
+        if isCloud { return [.sky, .light, .material, .parts, .render] }
         return [.light, .material, .parts, .render]
     }
     /// Editar do modelo importado abre na Animação; Cor e preenchimento, no Material.
@@ -176,6 +180,10 @@ struct Panel3DView: View {
                        onKeyframe: modelKeyed ? { keyTarget.toggle?() } : nil,
                        onBack: { finishEditing(); model.panel = .none })
               AureaColors.contentStrongLine.frame(width: 0.7)
+            // O Céu tem o próprio rolar (o cartão do efeito embaixo das fichas).
+            if currentTab == .sky {
+                CloudSkyTab(layerId: layerId)
+            } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     // 0.5.4: texto 3D é pago. O que já está no projeto segue como um efeito pago já
@@ -235,6 +243,8 @@ struct Panel3DView: View {
                         partsTab.padding(.horizontal, 10)
                     case .rig:
                         Rig3DSection(layerId: layerId).padding(.horizontal, 10)
+                    case .sky:
+                        EmptyView()
                     }
                 }
                 .padding(.bottom, 24)
@@ -244,6 +254,7 @@ struct Panel3DView: View {
             .id(currentTab)
             .onChange(of: currentTab) { _ in keyTarget.clear() }
             .accessibilityIdentifier("text3d.materialScroll")
+            }
             }
         }
         .id("panel3d:\(model.projectGeneration):\(model.composition[AureaCompositionId] ?? ""):\(layerId)")
@@ -2662,5 +2673,165 @@ private struct Explode3DCard: View {
         .accessibilityHint(AureaText.t("fx3d_desc_explode"))
         .accessibilityIdentifier("panel3d.fx.explode")
         .sheet(item: $paywall) { item in PaywallSheet(item: item) { paywall = nil } }
+    }
+}
+
+// MARK: - Céu (nuvem 3D)
+
+/// Os 20 tipos da nuvem, na ordem do motor (cloud3d::kTypeCount), em cinco grupos.
+private let cloudSkyGroups: [(key: String, types: [(value: Int, key: String)])] = [
+    ("cloud3d_group_low", [(0, "fxo_cloud_cumulus"), (1, "fxo_cloud_towering_cumulus"), (2, "fxo_cloud_stratus"),
+                           (3, "fxo_cloud_stratocumulus"), (4, "fxo_cloud_nimbostratus")]),
+    ("cloud3d_group_mid", [(5, "fxo_cloud_altocumulus"), (6, "fxo_cloud_altostratus"), (7, "fxo_cloud_lenticular")]),
+    ("cloud3d_group_high", [(8, "fxo_cloud_cirrus"), (9, "fxo_cloud_cirrostratus"), (10, "fxo_cloud_cirrocumulus")]),
+    ("cloud3d_group_storm", [(11, "fxo_cloud_cumulonimbus"), (12, "fxo_cloud_mammatus"), (13, "fxo_cloud_shelf"),
+                             (14, "fxo_cloud_roll")]),
+    ("cloud3d_group_ground", [(15, "fxo_cloud_fog_bank"), (16, "fxo_cloud_mist"), (17, "fxo_cloud_smoke"),
+                              (18, "fxo_cloud_dust"), (19, "fxo_cloud_ash")]),
+]
+
+/// Aba CÉU da nuvem 3D (10/12/2026): o tipo em fichas por grupo (baixas, médias,
+/// altas, tempestade, rasteiras), "Sortear" outra forma do mesmo tipo e, abaixo,
+/// o efeito Nuvem 3D do motor (Forma · Luz · Movimento · Realismo), com os
+/// keyframes de qualquer efeito. Nuvem antiga (sem o efeito) continua igual até
+/// a pessoa escolher um tipo. Par do Android: CloudSkyTab.kt.
+struct CloudSkyTab: View {
+    @EnvironmentObject private var model: AureaModel
+    let layerId: Int64
+    @State private var shownGroup: Int?
+    @State private var pending: Int?
+
+    private static let effectKey = "aurea.shape3d.cloud"
+    private var type: UInt32 { fxEffectTypeId(Self.effectKey) }
+    private var effect: EffectItem? { model.effects.first { $0.typeId == type } }
+
+    /// (valor, animado) do parâmetro `index` do efeito da nuvem.
+    private func param(_ index: Int) -> (value: Float, animated: Bool)? {
+        guard let effect else { return nil }
+        guard let row = model.engine.effectParams(forLayer: layerId, effectId: effect.effectId)
+            .first(where: { ($0["index"] as? NSNumber)?.intValue == index }) else { return nil }
+        let value = (row["value"] as? [NSNumber])?.first?.floatValue ?? 0
+        return (value, row["animated"] as? Bool ?? false)
+    }
+    /// Mesmo contrato do EffectsView: parâmetro animado ganha keyframe no cabeçote.
+    private func write(_ index: Int, _ value: Float) {
+        guard let effect, model.selectedLayer?.locked != true, let current = param(index) else { return }
+        if current.animated {
+            model.engine.keyParameter(layerId, property: 31, effect: effect.effectId, param: UInt32(index) * 4,
+                                      time: model.localPlayhead, value: value)
+        } else {
+            model.engine.setEffect(effect.effectId, forLayer: layerId, paramIndex: UInt32(index), value: value)
+        }
+        model.commitPendingCommands(); model.refreshSelectedLayer()
+    }
+    private func pick(_ value: Int) {
+        if effect != nil { write(0, Float(value)) }
+        else {
+            pending = value
+            model.engine.run { $0.addEffect(type, toLayer: layerId, at: UInt32.max) }
+            model.commitPendingCommands(); model.refreshSelectedLayer()
+        }
+    }
+    private func applyPending() {
+        guard let value = pending, effect != nil, param(0) != nil else { return }
+        pending = nil
+        write(0, Float(value))
+    }
+
+    var body: some View {
+        let current = Int((param(0)?.value ?? -1).rounded())
+        let currentGroup = cloudSkyGroups.firstIndex { $0.types.contains { $0.value == current || $0.value == pending } } ?? 0
+        let shown = shownGroup ?? currentGroup
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(AureaText.t("cloud3d_type_title"))
+                        .font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                    Spacer(minLength: 8)
+                    if effect != nil, let seed = param(1) {
+                        let value = Int(seed.value.rounded())
+                        Text("\(AureaText.t("cloud3d_seed")) \(value)")
+                            .font(.aurea(size: 11.5)).foregroundStyle(AureaColors.muted)
+                        Button {
+                            var next = Int.random(in: 1...99_999)
+                            if next == value { next = next % 99_999 + 1 }
+                            write(1, Float(next))
+                        } label: {
+                            Text(AureaText.t("cloud3d_reroll"))
+                                .font(.aurea(size: 12)).foregroundStyle(AureaColors.text)
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(AureaText.t("cloud3d_reroll"))
+                        .accessibilityHint(AureaText.t("cloud3d_reroll_desc"))
+                        .accessibilityIdentifier("panel3d.sky.reroll")
+                    }
+                }
+                if effect == nil {
+                    Text(AureaText.t("cloud3d_legacy_hint"))
+                        .font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                        .padding(.top, 6)
+                }
+                // Duas linhas: o grupo (abre no do tipo atual) e os tipos dele.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(cloudSkyGroups.enumerated()), id: \.offset) { entry in
+                            let on = entry.offset == shown
+                            Button { shownGroup = entry.offset } label: {
+                                Text(AureaText.t(entry.element.key))
+                                    .font(.aurea(size: 11.5))
+                                    .foregroundStyle(on ? AureaColors.text : AureaColors.muted)
+                                    .padding(.horizontal, 10).padding(.vertical, 4)
+                                    .background(on ? AureaColors.contentStrongLine : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                            .accessibilityIdentifier("panel3d.sky.group.\(entry.offset)")
+                        }
+                    }
+                }
+                .padding(.top, 8)
+                if cloudSkyGroups.indices.contains(shown) {
+                    let group = cloudSkyGroups[shown]
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(group.types.enumerated()), id: \.offset) { entry in
+                                let item = entry.element
+                                let on = item.value == current || item.value == pending
+                                Button { pick(item.value) } label: {
+                                    Text(AureaText.t(item.key))
+                                        .font(.aurea(size: 12))
+                                        .foregroundStyle(on ? AureaColors.onAccent : AureaColors.text)
+                                        .padding(.horizontal, 11).padding(.vertical, 6)
+                                        .background(on ? AureaColors.accent : AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(AureaText.t(group.key)): \(AureaText.t(item.key))")
+                                .accessibilityAddTraits(on ? .isSelected : [])
+                                .accessibilityIdentifier("panel3d.sky.type.\(item.value)")
+                            }
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                if effect != nil {
+                    Text(AureaText.t("cloud3d_hint"))
+                        .font(.aurea(size: 11.5)).foregroundStyle(AureaColors.muted)
+                        .padding(.top, 8)
+                }
+            }
+            .padding(.init(top: 10, leading: 14, bottom: 4, trailing: 14))
+            // Forma, Luz, Movimento e Realismo: o cartão do efeito (seções, ◆ e curvas de sempre).
+            if effect != nil {
+                EffectsView(focusedType: type, embedded: true)
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityIdentifier("panel3d.sky")
+        .onChange(of: model.effects) { _ in applyPending() }
+        .onChange(of: layerId) { _ in pending = nil; shownGroup = nil }
     }
 }

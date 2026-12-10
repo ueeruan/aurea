@@ -396,6 +396,7 @@ set(AUREA_CORE_SOURCES
     src/scene3d/Animation.cpp
     src/scene3d/Text3D.cpp
     src/scene3d/Shape3D.cpp
+    src/scene3d/Cloud3D.cpp
     src/scene3d/Terrain.cpp
     src/scene3d/PartEffects.cpp
     src/scene3d/Explode3D.cpp

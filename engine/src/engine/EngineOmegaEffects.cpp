@@ -256,6 +256,7 @@ bool duplicable_type(EffectTypeId type) noexcept {
     return type != effect_type_id(effect_keys::kTimeRemap) &&
            type != effect_type_id(effect_keys::kText3DLayout) &&
            type != effect_type_id(effect_keys::kShape3DLayout) &&
+           type != effect_type_id(effect_keys::kCloud3D) &&
            type != effect_type_id(effect_keys::kRotobrush) &&
            type != effect_type_id("aurea.text.transform");
 }

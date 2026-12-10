@@ -691,6 +691,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_depth_relief_effect(registry);
     builtin::register_volumetric_light_effect(registry);
     builtin::register_depth_light_effect(registry);
+    // Nuvem 3D (kit de céu da forma Nuvem). Sempre no FIM.
+    builtin::register_cloud3d_effect(registry);
 }
 
 } // namespace aurea

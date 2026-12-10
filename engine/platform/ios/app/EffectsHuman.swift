@@ -306,6 +306,8 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     // Formas 3D: o mesmo layout, parte a parte (mesmos índices do Text 3D Layout).
     ("aurea.shape3d.layout", FxEffectHuman(keywords: "shape parts partes forma 3d rotation rotacao delay atraso spread espalhar explodir twist random aleatorio",
         principal: [0, 1, 2, 12, 13, 9, 4])),
+    // Nuvem 3D (10/12/2026): o kit de céu da nuvem (seções Tipo · Forma · Luz · Movimento · Realismo).
+    ("aurea.shape3d.cloud", FxEffectHuman(name: "fx_name_cloud3d", keywords: "nuvem nuvens ceu sky cloud clouds cumulo cumulus estrato stratus cirro cirrus tempestade storm neblina fog nevoa mist fumaca smoke poeira dust cinzas ash bigorna anvil 3d")),
     // Efeitos 3D (beta 12/10/2026): partes do objeto 3D, Shatter e Stroke.
     ("aurea.3d.part_transform", FxEffectHuman(name: "fx3d_name_part_transform",
         keywords: "animar parte 3d animate part mover girar escala objeto modelo forma keyframe peca", principal: Array(0...7))),
@@ -2639,6 +2641,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.ball_grid", "afx_desc_balls", FxVisualTargets, "bolas esferas balls spheres grade particulas explodir dispersar torcer cc ball cc ball action")
     put("aurea.transition.disintegrate", "afx_desc_disintegrate", FxVisualTargets, "desintegrar disintegrate particulas particles fragmentos poeira dust cinzas dissolver explodir transicao")
     put("aurea.shape3d.layout", "fx_desc_shape3d_layout", [.cena3D], "forma 3d shape partes parts girar espalhar explodir atraso aleatorio")
+    put("aurea.shape3d.cloud", "fx_desc_cloud3d", [.cena3D], "nuvem nuvens ceu sky cloud clouds cumulo cumulus estrato stratus cirro cirrus tempestade storm neblina fog nevoa mist fumaca smoke poeira dust cinzas ash bigorna anvil 3d")
     put("aurea.3d.part_transform", "fx3d_desc_part_transform", [.cena3D], "animar parte 3d animate part mover girar escala objeto modelo forma keyframe peca")
     put("aurea.3d.spacing", "fx3d_desc_spacing", [.cena3D], "3d spacing espacamento separar afastar partes modelo spread separate parts exploded view")
     put("aurea.3d.part_hide", "fx3d_desc_part_hide", [.cena3D], "esconder partes 3d hide parts sumir ocultar visibilidade objeto modelo forma peca")

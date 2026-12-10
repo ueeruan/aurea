@@ -14,6 +14,7 @@
 #include "aurea/render/Renderer.hpp"
 #include "aurea/scene3d/MaterialPreview.hpp"
 #include "aurea/scene3d/Shape3D.hpp"
+#include "aurea/scene3d/Cloud3D.hpp"
 #include "aurea/scene3d/StudioEnvironment.hpp"
 #include "aurea/scene3d/Text3D.hpp"
 #include "aurea/scene3d/ModelBudget.hpp"
@@ -119,6 +120,19 @@ Result<u64> Engine::add_shape3d(u32 kind, const char* name) noexcept {
     l->model.pivot = scene->bounds.center();
     l->transform.position = Vec3{w * 0.5f, h * 0.5f, 0.0f};
     l->transform.scale = Vec3{1.0f, 1.0f, 1.0f};
+    // NUVEM: já nasce com o kit de céu ("Nuvem 3D", Cloud3D.hpp) e uma
+    // semente própria — duas nuvens novas nunca saem iguais. Mesmo passo do
+    // Desfazer que a camada.
+    if (spec.kind == scene3d::Shape3DKind::Cloud) {
+        EffectInstance e;
+        e.id = l->alloc_effect_id();
+        e.type = effect_type_id(scene3d::cloud3d::kEffectKey);
+        initialize_instance(e, scene3d::cloud3d::parameters());
+        if (e.params.size() > scene3d::cloud3d::kSeed)
+            e.params[scene3d::cloud3d::kSeed].constant = ParamValue::scalar(static_cast<f32>(scene3d::cloud3d::fresh_seed()));
+        l->effects.push_back(std::move(e));
+        l->modelEffects = true;
+    }
     project_->mark_dirty();
     request_render();
     return lid.pack();

@@ -3824,6 +3824,8 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 inst.assetKey = modelKey;
                 inst.asset = std::move(asset);
                 inst.celBands = repeat_layout::toon_bands(*l, localF);
+                if (inst.asset && inst.asset->volumetricCloud)
+                    inst.cloud = scene3d::cloud3d::evaluate(*l, localF, comp.fps());
                 // EFEITOS DA CAMADA (Raios de luz, Brilho, Reflexo de lente...)
                 // num modelo / texto 3D / forma 3D: valem sobre o RESULTADO 3D
                 // desta camada. Ela ganha uma cena só dela (do tamanho da
@@ -6998,6 +7000,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 base.replicaOpacity = pose->replicaOpacity;
                 base.replicaTint = pose->replicaTint;
                 base.celBands = pose->celBands;
+                base.cloud = pose->cloud;
                 // O recorte tem de sobreviver: sem isto a cópia de um objeto com
                 // efeitos, nos outros grupos, saía colorida por cima dele e o
                 // efeito "sumia" assim que o desfoque abria as amostras.
@@ -7066,6 +7069,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     in.replicaOpacity = base.replicaOpacity;
                     in.replicaTint = base.replicaTint;
                     in.celBands = base.celBands;
+                    in.cloud = base.cloud;
                     in.holdout = base.holdout;
                     in.ownEnvironment = base.ownEnvironment; in.environment = base.environment;
                     in.nodeTextures = base.nodeTextures;
@@ -7094,6 +7098,8 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                             in.world = world_3d_frac(comp, *layer, instant) * layer_from_model(layer->model);
                         }
                         in.celBands = isReplica ? repeatToon : repeat_layout::toon_bands(*layer, local);
+                        if (in.asset->volumetricCloud)
+                            in.cloud = scene3d::cloud3d::evaluate(*layer, local, comp.fps());
                         if (isReplica)
                             place_replica(in, layer->model, repeatWorld,
                                 repeat_layout::sample(repeatValues.data(), repeat, in.replicaIndex - 1));

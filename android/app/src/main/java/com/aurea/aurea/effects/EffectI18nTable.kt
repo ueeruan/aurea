@@ -4961,11 +4961,51 @@ internal object EffectI18nTable {
         m.put("aurea.ai.depth_light", 22, /* quality */ intArrayOf(R.string.fxl_quality, R.string.fxo_fast, R.string.fxo_good, R.string.fxo_maximum_2))
         m.put("aurea.ai.depth_light", 23, /* light_only */ intArrayOf(R.string.fxo_light_only))
         m.put("aurea.ai.depth_light", 24, /* invert */ intArrayOf(R.string.deep_light_invert_depth))
+        m.put("aurea.shape3d.cloud", 0, /* type */ intArrayOf(R.string.fxl_cloud_type, R.string.fxo_cloud_cumulus, R.string.fxo_cloud_towering_cumulus, R.string.fxo_cloud_stratus, R.string.fxo_cloud_stratocumulus, R.string.fxo_cloud_nimbostratus, R.string.fxo_cloud_altocumulus, R.string.fxo_cloud_altostratus, R.string.fxo_cloud_lenticular, R.string.fxo_cloud_cirrus, R.string.fxo_cloud_cirrostratus, R.string.fxo_cloud_cirrocumulus, R.string.fxo_cloud_cumulonimbus, R.string.fxo_cloud_mammatus, R.string.fxo_cloud_shelf, R.string.fxo_cloud_roll, R.string.fxo_cloud_fog_bank, R.string.fxo_cloud_mist, R.string.fxo_cloud_smoke, R.string.fxo_cloud_dust, R.string.fxo_cloud_ash))
+        m.put("aurea.shape3d.cloud", 1, /* seed */ intArrayOf(R.string.fxl_cloud_seed))
+        m.put("aurea.shape3d.cloud", 2, /* blend_type */ intArrayOf(R.string.fxl_cloud_blend_type, R.string.fxo_cloud_cumulus, R.string.fxo_cloud_towering_cumulus, R.string.fxo_cloud_stratus, R.string.fxo_cloud_stratocumulus, R.string.fxo_cloud_nimbostratus, R.string.fxo_cloud_altocumulus, R.string.fxo_cloud_altostratus, R.string.fxo_cloud_lenticular, R.string.fxo_cloud_cirrus, R.string.fxo_cloud_cirrostratus, R.string.fxo_cloud_cirrocumulus, R.string.fxo_cloud_cumulonimbus, R.string.fxo_cloud_mammatus, R.string.fxo_cloud_shelf, R.string.fxo_cloud_roll, R.string.fxo_cloud_fog_bank, R.string.fxo_cloud_mist, R.string.fxo_cloud_smoke, R.string.fxo_cloud_dust, R.string.fxo_cloud_ash))
+        m.put("aurea.shape3d.cloud", 3, /* blend */ intArrayOf(R.string.fxl_cloud_blend))
+        m.put("aurea.shape3d.cloud", 4, /* morph_seed */ intArrayOf(R.string.fxl_cloud_morph_seed))
+        m.put("aurea.shape3d.cloud", 5, /* morph */ intArrayOf(R.string.fxl_cloud_morph))
+        m.put("aurea.shape3d.cloud", 6, /* bank */ intArrayOf(R.string.fxl_cloud_bank))
+        m.put("aurea.shape3d.cloud", 7, /* bank_count */ intArrayOf(R.string.fxl_cloud_bank_count))
+        m.put("aurea.shape3d.cloud", 8, /* bank_area */ intArrayOf(R.string.fxl_cloud_bank_area))
+        m.put("aurea.shape3d.cloud", 9, /* bank_depth */ intArrayOf(R.string.fxl_cloud_bank_depth))
+        m.put("aurea.shape3d.cloud", 10, /* bank_variety */ intArrayOf(R.string.fxl_cloud_bank_variety))
+        m.put("aurea.shape3d.cloud", 11, /* lobe_size */ intArrayOf(R.string.fxl_cloud_lobe_size))
+        m.put("aurea.shape3d.cloud", 12, /* lobe_count */ intArrayOf(R.string.fxl_cloud_lobe_count))
+        m.put("aurea.shape3d.cloud", 13, /* roundness */ intArrayOf(R.string.fxl_cloud_roundness))
+        m.put("aurea.shape3d.cloud", 14, /* edge */ intArrayOf(R.string.fxl_cloud_edge))
+        m.put("aurea.shape3d.cloud", 15, /* tower */ intArrayOf(R.string.fxl_cloud_tower))
+        m.put("aurea.shape3d.cloud", 16, /* base */ intArrayOf(R.string.fxl_cloud_base))
+        m.put("aurea.shape3d.cloud", 17, /* width */ intArrayOf(R.string.fxl_cloud_width))
+        m.put("aurea.shape3d.cloud", 18, /* height */ intArrayOf(R.string.fxl_cloud_height))
+        m.put("aurea.shape3d.cloud", 19, /* depth */ intArrayOf(R.string.fxl_cloud_depth))
+        m.put("aurea.shape3d.cloud", 20, /* erode */ intArrayOf(R.string.fxl_cloud_erode))
+        m.put("aurea.shape3d.cloud", 21, /* carve */ intArrayOf(R.string.fxl_cloud_carve))
+        m.put("aurea.shape3d.cloud", 22, /* sun */ intArrayOf(R.string.fxl_cloud_sun))
+        m.put("aurea.shape3d.cloud", 23, /* rim */ intArrayOf(R.string.fxl_cloud_rim))
+        m.put("aurea.shape3d.cloud", 24, /* scatter */ intArrayOf(R.string.fxl_cloud_scatter))
+        m.put("aurea.shape3d.cloud", 25, /* underside */ intArrayOf(R.string.fxl_cloud_underside))
+        m.put("aurea.shape3d.cloud", 26, /* shadow */ intArrayOf(R.string.fxl_cloud_shadow))
+        m.put("aurea.shape3d.cloud", 27, /* lit_tint */ intArrayOf(R.string.fxl_cloud_lit_tint))
+        m.put("aurea.shape3d.cloud", 28, /* shade_tint */ intArrayOf(R.string.fxl_cloud_shade_tint))
+        m.put("aurea.shape3d.cloud", 29, /* ambient */ intArrayOf(R.string.fxl_cloud_ambient))
+        m.put("aurea.shape3d.cloud", 30, /* drift */ intArrayOf(R.string.fxl_cloud_drift))
+        m.put("aurea.shape3d.cloud", 31, /* wind_dir */ intArrayOf(R.string.fxl_cloud_wind_dir))
+        m.put("aurea.shape3d.cloud", 32, /* billow */ intArrayOf(R.string.fxl_cloud_billow))
+        m.put("aurea.shape3d.cloud", 33, /* tear */ intArrayOf(R.string.fxl_cloud_tear))
+        m.put("aurea.shape3d.cloud", 34, /* loop */ intArrayOf(R.string.fxl_cloud_loop))
+        m.put("aurea.shape3d.cloud", 35, /* loop_length */ intArrayOf(R.string.fxl_cloud_loop_length))
+        m.put("aurea.shape3d.cloud", 36, /* quality */ intArrayOf(R.string.fxl_cloud_quality, R.string.fxo_cloud_q_low, R.string.fxo_cloud_q_medium, R.string.fxo_cloud_q_high, R.string.fxo_cloud_q_ultra))
+        m.put("aurea.shape3d.cloud", 37, /* edit_quality */ intArrayOf(R.string.fxl_cloud_edit_quality, R.string.fxo_cloud_q_low, R.string.fxo_cloud_q_medium, R.string.fxo_cloud_q_high, R.string.fxo_cloud_q_ultra))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */
     val tips: Map<Long, Int> by lazy {
         HashMap<Long, Int>().apply {
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.shape3d.cloud"), 1), R.string.fxt_cloud_seed) // seed
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.shape3d.cloud"), 37), R.string.fxt_cloud_edit_quality) // edit_quality
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.space_transform"), 0), R.string.fxt_interprets_the_rgb_values_in_this_space) // input
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.distort.turbulence"), 11), R.string.fxt_pinning_holds_the_image_at_the_layer_s_e) // pinning
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.light.deep_glow"), 0), R.string.fxt_only_what_is_brighter_than_the_threshold) // threshold
@@ -5023,6 +5063,12 @@ internal object EffectI18nTable {
     /** (typeId << 16 | ordinal da seção) → título (recurso). */
     val sections: Map<Long, Int> by lazy {
         HashMap<Long, Int>().apply {
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.shape3d.cloud"), 1), R.string.fxs_cloud_type) // type
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.shape3d.cloud"), 2), R.string.fxs_cloud_bank) // bank
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.shape3d.cloud"), 3), R.string.fxs_cloud_shape) // shape
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.shape3d.cloud"), 4), R.string.fxs_cloud_light) // light
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.shape3d.cloud"), 5), R.string.fxs_cloud_motion) // motion
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.shape3d.cloud"), 6), R.string.fxs_cloud_realism) // realism
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.duotone"), 1), R.string.fxo_matte) // matte
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.quadtone"), 1), R.string.fxs_positions_softness) // levels
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.color.quadtone"), 2), R.string.fxo_matte) // matte

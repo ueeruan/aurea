@@ -204,3 +204,27 @@ test("excluir conta continua funcionando num banco sem a migracao 0007", async (
   assert.equal(g.status, 503);
   assert.equal(g.corpo.error, "entitlements_indisponiveis");
 });
+
+test("entitlements: promoção tudo grátis libera Hyper anual + AureaOS até o fim, depois some", async () => {
+  const fim = Math.floor(Date.now() / 1000) + 3 * 86400;
+  const env = ambiente({ AUREA_ADMIN_SECRET: SEGREDO, AUREA_PROMO_TUDO_GRATIS_ATE: String(fim) });
+  const a = await cadastro(env, "promo@aurea.app");
+  const r = await meus(env, a.token);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.corpo.products, ["aurea_aureaos", "aurea_hyper_anual"]);
+  assert.deepEqual(r.corpo.expires, { aurea_aureaos: fim, aurea_hyper_anual: fim });
+  // O admin vê só o que está gravado (a promoção não entra no D1).
+  const g = await admin(env, { email: "promo@aurea.app", product: HYPER, action: "grant" });
+  assert.deepEqual(g.corpo.products, [HYPER]);
+  // Quem tem um produto sem vencimento fica com ele (sem expires).
+  const r2 = await meus(env, a.token);
+  assert.deepEqual(r2.corpo.products, ["aurea_aureaos", "aurea_hyper_anual", HYPER]);
+  assert.equal(r2.corpo.expires[HYPER], undefined);
+
+  // Fim no passado: desligada.
+  const env2 = ambiente({ AUREA_ADMIN_SECRET: SEGREDO, AUREA_PROMO_TUDO_GRATIS_ATE: String(Math.floor(Date.now() / 1000) - 1) });
+  const b = await cadastro(env2, "depois@aurea.app");
+  const r3 = await meus(env2, b.token);
+  assert.deepEqual(r3.corpo.products, []);
+  assert.deepEqual(r3.corpo.expires, {});
+});

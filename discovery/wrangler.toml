@@ -63,6 +63,9 @@ COMMUNITY_MEDIA_URL = "https://media.aureaeditor.com"
 AUREAMCP_ENABLED = "true"
 # Purchases on for the App Store launch (owner, 16 November 2026).
 AUREAOS_PURCHASES_ENABLED = "true"
+# Promoção "tudo grátis" (10/12/2026): até este instante (s Unix) toda conta recebe
+# o AureaHyper anual + AureaOS (entitlements.js). 1797179400 = 13/12/2026 13:30 (Brasília).
+AUREA_PROMO_TUDO_GRATIS_ATE = "1797179400"
 # Kill switch: "false" = nenhuma chamada paga chega à 8Scale.
 AI_VIDEO_ENABLED = "true"
 # Teto de gasto do dia (UTC). Atingido, nenhuma geração nova entra.

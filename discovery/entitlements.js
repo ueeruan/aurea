@@ -71,6 +71,20 @@ const SEGREDO_MIN = 16;
 export const LIMITE_ADMIN = { max: 30, janela: 900 };
 
 const agoraS = () => Math.floor(Date.now() / 1000);
+
+/**
+ * PROMOÇÃO "tudo grátis" (10/12/2026, pedido do dono: tudo do Aurea grátis por 3 dias
+ * e depois volta a ser pago). `AUREA_PROMO_TUDO_GRATIS_ATE` (segundos Unix, [vars])
+ * = o fim. Até lá TODA conta com sessão recebe o AureaHyper anual (que libera tudo
+ * no motor) e o AureaOS, com `expires` = o fim: os apps já soltam assinatura vencida
+ * sozinhos, e depois do fim o servidor para de mandar. Nada vai para o D1.
+ * Sem a variável, vazia ou já passada: desligada.
+ */
+export const PROMO_PRODUTOS = Object.freeze([HYPER_ANUAL, AUREAOS_PRODUCT]);
+export function fimDaPromo(env, now = agoraS()) {
+  const fim = Number(env?.AUREA_PROMO_TUDO_GRATIS_ATE);
+  return Number.isSafeInteger(fim) && fim > now ? fim : null;
+}
 const ip = (req) => req.headers.get("cf-connecting-ip") ?? "local";
 
 /** Comparação em tempo constante (mesma de `segredoConfere` no worker.js). */
@@ -101,7 +115,7 @@ async function linhasDe(env, uid) {
  * venceu há pouco é conferida de novo na loja (renovação automática); a loja fora
  * do ar não libera nada e não apaga nada (fica para a próxima consulta).
  */
-async function direitosDe(env, uid, { renovar = false } = {}) {
+async function direitosDe(env, uid, { renovar = false, promo = false } = {}) {
   const now = agoraS();
   const products = new Set();
   const expires = {};
@@ -115,6 +129,15 @@ async function direitosDe(env, uid, { renovar = false } = {}) {
     if (fim !== null && fim <= now) continue;
     products.add(row.product);
     if (fim !== null) expires[row.product] = fim;
+  }
+  const fimPromo = promo ? fimDaPromo(env, now) : null;
+  if (fimPromo !== null) {
+    for (const p of PROMO_PRODUTOS) {
+      // Quem já tem o produto sem vencimento (ou vencendo depois) fica com o seu.
+      if (products.has(p) && (expires[p] === undefined || expires[p] >= fimPromo)) continue;
+      products.add(p);
+      expires[p] = fimPromo;
+    }
   }
   return { products: [...products].sort(), expires };
 }
@@ -148,7 +171,7 @@ async function meusProdutos(req, env) {
   if (!s) return json({ error: "nao_autorizado" }, 401);
   let direitos;
   try {
-    direitos = await direitosDe(env, s.uid, { renovar: true });
+    direitos = await direitosDe(env, s.uid, { renovar: true, promo: true });
   } catch {
     // Sem a migração 0007 (ou D1 fora): o app não pode entender isso como "não tem".
     console.error("entitlements: leitura falhou no D1");
@@ -165,6 +188,7 @@ async function meusProdutos(req, env) {
 
 /** A conta tem o produto? true/false; null = não deu para ler (D1 fora): quem chama não libera. */
 export async function temProduto(env, uid, product) {
+  if (PROMO_PRODUTOS.includes(product) && fimDaPromo(env) !== null) return true;
   try {
     const r = await env.AUREA_DB.prepare("SELECT 1 AS ok FROM entitlements WHERE user_id = ? AND product = ?").bind(uid, product).first();
     return !!r;
@@ -234,7 +258,7 @@ async function comprar(req, env) {
   } catch {
     return json({ error: "payments_unavailable" }, 503);
   }
-  const direitos = await direitosDe(env, s.uid);
+  const direitos = await direitosDe(env, s.uid, { promo: true });
   return json({ ok: true, product, products: direitos.products, expires: direitos.expires });
 }
 

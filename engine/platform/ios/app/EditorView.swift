@@ -18,6 +18,8 @@ import UIKit
 
 struct EditorView: View {
     @EnvironmentObject private var model: AureaModel
+    /// UI v2 (teste): com ela, abrir o painel não encolhe o preview.
+    @ObservedObject private var uiV2 = UiV2.shared
     @StateObject private var shell = ShellPresentation()
     // Omega conteúdo (área 06): o navegador de fontes das Opções de texto e da UI Edição.
     @ObservedObject private var fontBrowser = FontBrowserRequest.shared
@@ -59,7 +61,8 @@ struct EditorView: View {
             let metrics = EditorLayout.solve(total: geometry.size.height, content: layoutContent == .batch ? .none : layoutContent, fullscreen: model.fullscreen,
                                              width: max(0, geometry.size.width - sideMargin * 2), aspect: aspect,
                                              preferred: CGFloat(previewPreference),  // 0.3.3 recursos: a divisa
-                                             fontScale: UIFont.preferredFont(forTextStyle: .body).pointSize / 17)
+                                             fontScale: UIFont.preferredFont(forTextStyle: .body).pointSize / 17,
+                                             fixedPreview: uiV2.ligada)
             Group {
                 if model.sceneEditor {
                     SceneLayoutWorkspace(height: geometry.size.height, width: geometry.size.width)

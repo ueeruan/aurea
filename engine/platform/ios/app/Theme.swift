@@ -1533,7 +1533,7 @@ enum EditorLayout {
     /// `width` e `aspect` ficam para quem já chamava. Par do `EditorLayout.solve`.
     static func solve(total: CGFloat, content: SheetContent, fullscreen: Bool,
                       width: CGFloat = 0, aspect: CGFloat = 0, preferred: CGFloat = 0, dockRows: Int = 2,
-                      fontScale: CGFloat = 1) -> EditorMetrics {
+                      fontScale: CGFloat = 1, fixedPreview: Bool = false) -> EditorMetrics {
         if fullscreen {
             return EditorMetrics(topBar: 0, preview: max(0, total - transport), strip: 0,
                                  transport: transport, timeline: 0, sheet: 0)
@@ -1545,7 +1545,8 @@ enum EditorLayout {
         let targetZone: CGFloat
         switch content {
         case .adding: targetZone = addBar + addContentHeight + addTimelineVisible
-        case .panel: targetZone = inspectorHeight + (panel - layerPanelHeight) + focus
+        // UI v2 (teste, T5 do AM): o painel abre por cima da timeline e o preview fica do mesmo tamanho.
+        case .panel: targetZone = fixedPreview ? bottomZone(fontScale: fontScale) : inspectorHeight + (panel - layerPanelHeight) + focus
         default: targetZone = bottomZone(fontScale: fontScale)
         }
         let automatic = min(max(previewFloor, ws - targetZone), ws)
@@ -1553,7 +1554,8 @@ enum EditorLayout {
         let chosen: CGFloat = preferred > 0 && preferred.isFinite
             ? min(min(max(preferred, previewFloor), max(previewFloor, ws - zoneMin)), ws)
             : automatic
-        let needsWholeZone = content == .dock || content == .panel || content == .curve || content == .adding
+        let needsWholeZone = fixedPreview ? content == .adding
+            : content == .dock || content == .panel || content == .curve || content == .adding
         let preview = needsWholeZone ? min(chosen, automatic) : chosen
         let zone = ws - preview
 

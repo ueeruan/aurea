@@ -405,7 +405,8 @@ fun EditorScreen(store: EditorStore) {
                 // zona inteira e a barra inferior flutua por cima dela (sem painel de lote).
                 val m = EditorLayout.solve(h, if (layoutContent == SheetContent.Batch) SheetContent.None else layoutContent, ui.fullscreen, w, aspect,
                     preferred = previewPreference.floatValue,  // 0.3.3 recursos: a divisa
-                    fontScale = fontScale)
+                    fontScale = fontScale,
+                    fixedPreview = com.aurea.aurea.config.UiV2.ligada)
                 if (store.sceneEditor) {
                     // Aurea PC: a Cena 3D do PC (SceneWorkspaceHost); nulo no celular = a de sempre.
                     val platformScene = SceneWorkspaceHost.workspace

@@ -164,6 +164,7 @@ internal object EditorLayout {
         preferred: Float = 0f,
         dockRows: Int = 2,
         fontScale: Float = 1f,
+        fixedPreview: Boolean = false,
     ): EditorMetrics {
         if (fullscreen) {
             return EditorMetrics(0f, max(0f, totalHeight - TRANSPORT), 0f, TRANSPORT, 0f, 0f)
@@ -172,8 +173,9 @@ internal object EditorLayout {
         val panel = layerPanel(fontScale)
         val focus = timelineFocus(fontScale)
         val previewFloor = min(PREVIEW_MIN, ws * 0.25f)
+        // UI v2 (teste, T5 do AM): o painel abre por cima da timeline e o preview fica do mesmo tamanho.
         val targetZone = when (content) {
-            SheetContent.Panel -> INSPECTOR_PANEL + (panel - LAYER_PANEL) + focus
+            SheetContent.Panel -> if (fixedPreview) bottomZone(fontScale) else INSPECTOR_PANEL + (panel - LAYER_PANEL) + focus
             SheetContent.Adding -> ADD_BAR + ADD_CONTENT + ADD_TIMELINE_VISIBLE
             else -> bottomZone(fontScale)
         }
@@ -182,8 +184,9 @@ internal object EditorLayout {
         val chosen = if (preferred > 0f && preferred.isFinite()) {
             preferred.coerceIn(previewFloor, max(previewFloor, ws - ZONE_MIN)).coerceAtMost(ws)
         } else automatic
-        val needsWholeZone = content == SheetContent.Dock || content == SheetContent.Panel ||
-            content == SheetContent.Curve || content == SheetContent.Adding
+        val needsWholeZone = if (fixedPreview) content == SheetContent.Adding
+            else content == SheetContent.Dock || content == SheetContent.Panel ||
+                content == SheetContent.Curve || content == SheetContent.Adding
         val preview = if (needsWholeZone) min(chosen, automatic) else chosen
         val zone = ws - preview
 

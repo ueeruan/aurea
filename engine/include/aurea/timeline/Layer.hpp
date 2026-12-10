@@ -1341,7 +1341,29 @@ struct Layer {
     f32  environmentExposure = 1.0f;
     f32  environmentRotation = 0.0f;          ///< graus
     bool environmentBackground = false;       ///< mostra o HDRI como fundo deste objeto
+    /// ALTURA DA LUZ (v85): inclina o ambiente próprio em torno do eixo X da
+    /// câmera, em graus (+ = a luz sobe). 0 = o de sempre (projeto antigo).
+    f32  environmentElevation = 0.0f;
 };
+
+/// LUZ DO OBJETO com keyframe (TrackProperty::ObjectLight): os canais, na
+/// ordem do paramIndex — 0 luz e reflexo, 1 giro (°), 2 exposição, 3 altura (°).
+inline constexpr u32 kObjectLightParamCount = 4;
+/// Valor parado do canal (o da camada; a trilha sem keyframe não muda nada).
+[[nodiscard]] inline f32 object_light_static(const Layer& l, u32 p) noexcept {
+    return p == 0 ? l.environmentIntensity : p == 1 ? l.environmentRotation
+         : p == 2 ? l.environmentExposure : l.environmentElevation;
+}
+/// A faixa de cada canal: o giro dá voltas (a trilha pode ir de 0 a 720°).
+[[nodiscard]] inline f32 object_light_clamp(u32 p, f32 v) noexcept {
+    if (!(v == v)) v = p == 0 || p == 2 ? 1.0f : 0.0f;   // NaN
+    switch (p) {
+        case 0: return v < 0.0f ? 0.0f : v > 20.0f ? 20.0f : v;
+        case 1: return v < -3600.0f ? -3600.0f : v > 3600.0f ? 3600.0f : v;
+        case 2: return v < 0.05f ? 0.05f : v > 20.0f ? 20.0f : v;
+        default: return v < -90.0f ? -90.0f : v > 90.0f ? 90.0f : v;
+    }
+}
 
 /// TEXTURA DO MATERIAL vinda da timeline (0.3.6): a camada `source` pode
 /// cobrir um material do objeto 3D `target`? Nunca ela mesma (o objeto se

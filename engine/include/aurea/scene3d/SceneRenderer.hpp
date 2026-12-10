@@ -143,6 +143,10 @@ struct SceneEnvironment {
     f32  intensity = 1.0f;
     f32  exposure = 1.0f;
     f32  rotation = 0.0f;              ///< radianos em torno do eixo vertical
+    /// Altura da luz: radianos em torno do eixo X da câmera (+ = a luz sobe),
+    /// aplicada antes do giro. Só o ambiente próprio de um objeto usa (a luz do
+    /// objeto com keyframe, Layer::environmentElevation); 0 = o de sempre.
+    f32  elevation = 0.0f;
     /// Desfoque do fundo visível, 0..1 (EnvironmentSettings::backgroundBlur,
     /// lido como rugosidade: 0 = nítido; forte = o especular pré-filtrado).
     f32  backgroundBlur = 0.0f;

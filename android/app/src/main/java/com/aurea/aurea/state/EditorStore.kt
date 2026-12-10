@@ -4602,6 +4602,23 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshDetail()
     }
 
+    /**
+     * Material do texto 3D com keyframe: [0..5] ◆ das linhas (cor, metal, rugosidade, rugosidade
+     * da lateral, cor do chanfro, metal do chanfro — 0 não, 1 animada, 2 aqui) e os valores no
+     * cabeçote ([6..8] cor sRGB, [9] metal, [10] rugosidade, [11] lateral, [12..14] cor do chanfro,
+     * [15] metal do chanfro). Nulo = não é texto 3D (ou é Cartoon). A regra mora no motor.
+     */
+    fun queryText3DMaterialKeys(): FloatArray? = primary?.let { engine.queryText3dMaterialKeys(it) }
+
+    /** ◆ de uma linha do material do texto 3D (Text3DKeyRow). Um desfazer. */
+    fun toggleText3DMaterialKey(row: Int) {
+        val id = primary ?: return
+        flushText3D()
+        engine.toggleText3dMaterialKey(id, row)
+        refreshNow()
+        refreshDetail()
+    }
+
     /** Animação de texto 3D: 3 modos (entrada, saída, loop) × 5 floats — preset (−1 nenhum), unidade, duração s, atraso ms, unidades. */
     fun queryText3DAnim(): FloatArray? = primary?.let { engine.queryText3dAnim(it) }
 
@@ -7602,6 +7619,29 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         )
         refreshNow()
         refreshObjectEnvironment()
+    }
+
+    /**
+     * Luz do objeto com keyframe (TrackProperty::ObjectLight): [luz e reflexo, giro °, exposição,
+     * altura °] no cabeçote e o ◆ de cada um em [4..7] (0 não, 1 animado, 2 aqui).
+     */
+    fun queryObjectLight(): FloatArray? = primary?.let { engine.queryObjectLight(it) }
+
+    /** Um canal da luz do objeto (0..3): com ◆ na trilha, o keyframe no cabeçote; senão o valor parado. */
+    fun setObjectLightParam(param: Int, value: Float) {
+        val id = primary ?: return
+        engine.setObjectLightParam(id, param, value)
+        refreshNow()
+        refreshObjectEnvironment()
+    }
+
+    /** ◆ de um canal da luz do objeto. Um desfazer. */
+    fun toggleObjectLightKey(param: Int) {
+        val id = primary ?: return
+        engine.toggleObjectLightKey(id, param)
+        refreshNow()
+        refreshObjectEnvironment()
+        refreshDetail()
     }
 
     // --- Pré-composição (grupo) ----------------------------------------------------------

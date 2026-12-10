@@ -2561,6 +2561,34 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     auto* e = self.engine;
     return e && e->toggle_text3d_outline_key(static_cast<aurea::u64>(layerId), group);
 }
+- (NSArray<NSNumber*>*)text3DMaterialKeys:(long long)layerId {
+    auto* e = self.engine;
+    float v[aurea::Engine::kText3DMaterialKeyFloats]{};
+    if (!e || !e->query_text3d_material_keys(static_cast<aurea::u64>(layerId), v)) return @[];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:aurea::Engine::kText3DMaterialKeyFloats];
+    for (aurea::u32 i = 0; i < aurea::Engine::kText3DMaterialKeyFloats; ++i) [out addObject:@(v[i])];
+    return out;
+}
+- (BOOL)toggleText3DMaterialKey:(long long)layerId row:(uint32_t)row {
+    auto* e = self.engine;
+    return e && e->toggle_text3d_material_key(static_cast<aurea::u64>(layerId), row);
+}
+- (NSArray<NSNumber*>*)objectLight:(long long)layerId {
+    auto* e = self.engine;
+    float v[aurea::Engine::kObjectLightFloats]{};
+    if (!e || !e->query_object_light(static_cast<aurea::u64>(layerId), v)) return @[];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:aurea::Engine::kObjectLightFloats];
+    for (aurea::u32 i = 0; i < aurea::Engine::kObjectLightFloats; ++i) [out addObject:@(v[i])];
+    return out;
+}
+- (BOOL)setObjectLight:(long long)layerId param:(uint32_t)param value:(float)value {
+    auto* e = self.engine;
+    return e && e->set_object_light_param(static_cast<aurea::u64>(layerId), param, value);
+}
+- (BOOL)toggleObjectLightKey:(long long)layerId param:(uint32_t)param {
+    auto* e = self.engine;
+    return e && e->toggle_object_light_key(static_cast<aurea::u64>(layerId), param);
+}
 - (NSArray<NSNumber*>*)text3DAnim:(long long)layerId {
     auto* e = self.engine;
     constexpr aurea::u32 k = 3 * aurea::Engine::kText3DAnimFloats;

@@ -318,6 +318,14 @@ enum class TrackProperty : u16 {
     /// O valor parado é o da receita (Text3DSpec::outlineWidth/outlineColor).
     /// effectIndex = kInvalidIndex.
     Text3DOutline,
+    /// LUZ DO OBJETO com keyframe (o ambiente próprio de um objeto 3D:
+    /// Layer::environment*). paramIndex 0 = luz e reflexo (intensidade linear,
+    /// 1 = 100 %), 1 = giro da luz (graus, em torno do eixo vertical), 2 =
+    /// exposição (linear), 3 = altura da luz (graus, inclina o ambiente em
+    /// torno do eixo X da câmera). O giro e a altura giram o MAPA inteiro: a
+    /// luz principal do estúdio/HDRI e os reflexos andam juntos. O valor parado
+    /// é o da camada; vale só com a luz própria ligada. effectIndex = kInvalidIndex.
+    ObjectLight,
     _Count,
 };
 static_assert(static_cast<u16>(TrackProperty::MeshWarp) == 44);
@@ -329,6 +337,7 @@ static_assert(static_cast<u16>(TrackProperty::TextSource) == 50 && static_cast<u
 static_assert(static_cast<u16>(TrackProperty::ModelAnimProgress) == 54);
 static_assert(static_cast<u16>(TrackProperty::ModelAnimSpeed) == 55);
 static_assert(static_cast<u16>(TrackProperty::Text3DOutline) == 56);
+static_assert(static_cast<u16>(TrackProperty::ObjectLight) == 57);
 
 enum class ExportCodec : u16 {
     H264 = 0, HEVC, AV1, ProRes,

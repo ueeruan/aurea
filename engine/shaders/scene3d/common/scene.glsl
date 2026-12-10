@@ -34,7 +34,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform SceneBlock {
     vec4 envParams;         // x = intensidade do ambiente, y = tem IBL (0/1),
                             // z = mips do prefiltrado, w = rotação do ambiente (rad)
     vec4 skyColor;          // ambiente analítico (sem IBL): céu
-    vec4 groundColor;       //                               chão
+    vec4 groundColor;       //                               chão; w = altura da luz (rad, giro em X antes do giro em Y)
     vec4 lightCount;        // x = luzes ativas; yzw = luz ambiente (rgb × intensidade, 0.5.2)
     vec4 lightPos[MAX_LIGHTS];    // xyz = posição (ponto/spot) ou direção PARA a luz (direcional); w = tipo (0 dir, 1 ponto, 2 spot)
     vec4 lightColor[MAX_LIGHTS];  // rgb * intensidade; w = alcance (0 = infinito)

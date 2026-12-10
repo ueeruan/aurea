@@ -18,11 +18,17 @@
 //    do clipe é model_clip_seconds (Layer.hpp), a mesma da prévia, do export,
 //    do rig e do desfoque de movimento. v76: Começar em, De trás para frente,
 //    Ida e volta e a Velocidade com keyframe (TrackProperty::ModelAnimSpeed).
+//  - LUZ DO OBJETO COM KEYFRAME (1.1.6): luz e reflexo, giro, exposição e
+//    altura da luz própria de um objeto 3D (TrackProperty::ObjectLight; o
+//    render lê em Renderer::fill_object_environment) e o ◆ do MATERIAL do
+//    texto 3D (cor, metal e rugosidade — trilhas MaterialParam da malha, que
+//    set_text3d já segue quando a régua mexe com keyframe).
 // =============================================================================
 #include "aurea/Engine.hpp"
 #include "aurea/scene3d/MaterialPreview.hpp"
 #include "aurea/scene3d/MetalFinishes.hpp"
 #include "aurea/scene3d/SceneAsset.hpp"
+#include "aurea/scene3d/Text3D.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/Layer.hpp"
 
@@ -516,6 +522,219 @@ bool Engine::toggle_material_keys(u64 layerId, u32 material, u32 paramMask) noex
                 (void)t.set(local, v, Interpolation::Linear);
             }
         }
+    bump_model_revision_locked();
+    comp->touch();
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+// Luz do objeto com keyframe (TrackProperty::ObjectLight)
+// -----------------------------------------------------------------------------
+namespace {
+[[nodiscard]] bool has_object_light(const Layer& l) noexcept { return l.threeD || l.kind == LayerKind::Model3D; }
+
+void set_object_light_static(Layer& l, u32 p, f32 v) noexcept {
+    v = object_light_clamp(p, v);
+    if (p == 0) l.environmentIntensity = v;
+    else if (p == 1) l.environmentRotation = std::fmod(v, 360.0f);
+    else if (p == 2) l.environmentExposure = v;
+    else l.environmentElevation = v;
+}
+
+/// 0 sem keyframe, 1 animada, 2 keyframe no cabeçote.
+[[nodiscard]] f32 key_state(const Track* t, FrameIndex local) noexcept {
+    if (!t || t->keys.empty()) return 0.0f;
+    return t->find_exact(local) != kInvalidIndex ? 2.0f : 1.0f;
+}
+} // namespace
+
+bool Engine::query_object_light(u64 layerId, f32* out) noexcept {
+    if (!out) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || !has_object_light(*l)) return false;
+    const FrameIndex local = l->local_time(editing_frame_locked());
+    for (u32 p = 0; p < kObjectLightParamCount; ++p) {
+        f32 v = object_light_static(*l, p);
+        const Track* t = l->tracks.find(TrackProperty::ObjectLight, kInvalidIndex, p);
+        if (t && !t->keys.empty()) v = t->value_or(local, v);
+        out[p] = object_light_clamp(p, v);
+        out[kObjectLightParamCount + p] = key_state(t, local);
+    }
+    return true;
+}
+
+bool Engine::set_object_light_param(u64 layerId, u32 param, f32 value) noexcept {
+    if (param >= kObjectLightParamCount || !std::isfinite(value)) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->locked || !has_object_light(*l)) return false;
+    Track* t = l->tracks.find(TrackProperty::ObjectLight, kInvalidIndex, param);
+    if (t && t->has_expression()) return false;
+    const f32 v = object_light_clamp(param, value);
+    history_.before_mutation(*comp, project_->timeline().current(), "luz do objeto");
+    if (t && !t->keys.empty()) {
+        // Com keyframe: o valor vira (ou troca) o keyframe no cabeçote.
+        const FrameIndex local = l->local_time(editing_frame_locked());
+        if (const u32 at = t->find_exact(local); at != kInvalidIndex) t->keys[at].value = v;
+        else (void)t->set(local, v, Interpolation::Linear);
+    } else {
+        set_object_light_static(*l, param, v);
+    }
+    bump_model_revision_locked();
+    comp->touch();
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+bool Engine::toggle_object_light_key(u64 layerId, u32 param) noexcept {
+    if (param >= kObjectLightParamCount) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->locked || !has_object_light(*l)) return false;
+    Track* t = l->tracks.find(TrackProperty::ObjectLight, kInvalidIndex, param);
+    if (t && t->has_expression()) return false;
+    const FrameIndex local = l->local_time(editing_frame_locked());
+    const bool here = t && t->find_exact(local) != kInvalidIndex;
+    history_.before_mutation(*comp, project_->timeline().current(),
+                             here ? "tirar keyframe da luz do objeto" : "keyframe da luz do objeto");
+    if (here) {
+        // O último keyframe vira o valor parado: o visual não pula.
+        if (t->keys.size() == 1) set_object_light_static(*l, param, t->keys.front().value);
+        (void)t->remove(local);
+        if (t->keys.empty())
+            l->tracks.remove_if([param](const Track& x) {
+                return x.property == TrackProperty::ObjectLight && x.effectParamIndex == param && x.keys.empty()
+                    && !x.has_expression();
+            });
+    } else {
+        // O valor do keyframe novo = o que a prévia mostra ali.
+        const f32 still = object_light_static(*l, param);
+        const f32 v = object_light_clamp(param, t && !t->keys.empty() ? t->value_or(local, still) : still);
+        Track& nt = l->tracks.get_or_create(TrackProperty::ObjectLight, kInvalidIndex, param);
+        nt.staticValue = still;
+        (void)nt.set(local, v, Interpolation::Linear);
+    }
+    bump_model_revision_locked();
+    comp->touch();
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+// Material do texto 3D com keyframe (trilhas MaterialParam da malha do texto)
+// -----------------------------------------------------------------------------
+namespace {
+struct Text3DKeyRow { u32 material; u32 mask; };
+
+/// A linha do painel → material da malha (build_text3d: 0 frente ou o texto
+/// todo, 1 lateral, 2 chanfro) e os canais (bits de MaterialParam).
+[[nodiscard]] bool text3d_key_row(u32 row, u32 materialCount, Text3DKeyRow& out) noexcept {
+    switch (row) {
+        case Engine::kText3DKeyColor: out = {0u, kRgb}; break;
+        case Engine::kText3DKeyMetallic: out = {0u, kMetal}; break;
+        case Engine::kText3DKeyRoughness: out = {0u, kRough}; break;
+        case Engine::kText3DKeySideRoughness: out = {1u, kRough}; break;
+        case Engine::kText3DKeyBevelColor: out = {2u, kRgb}; break;
+        case Engine::kText3DKeyBevelMetallic: out = {2u, kMetal}; break;
+        default: return false;
+    }
+    return out.material < materialCount;
+}
+} // namespace
+
+bool Engine::query_text3d_material_keys(u64 layerId, f32* out) noexcept {
+    if (!out) return false;
+    scene3d::Text3DSpec spec;
+    if (!query_text3d(layerId, spec) || spec.style == scene3d::kText3DStyleCartoon) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->kind != LayerKind::Model3D) return false;
+    const auto found = models_.find(l->model.scene.pack());
+    if (found == models_.end() || !found->second || found->second->materials.empty()) return false;
+    const auto& materials = found->second->materials;
+    const u32 count = static_cast<u32>(std::min<usize>(materials.size(), 3));
+    const FrameIndex local = l->local_time(editing_frame_locked());
+    for (u32 row = 0; row < kText3DMaterialKeyRows; ++row) {
+        Text3DKeyRow r{};
+        f32 state = 0.0f;
+        if (text3d_key_row(row, count, r))
+            for (u32 p = 0; p < kMaterialParamCount; ++p)
+                if (r.mask & (1u << p))
+                    state = std::max(state, key_state(l->tracks.find(TrackProperty::MaterialParam, r.material, p), local));
+        out[row] = state;
+    }
+    // O valor da prévia no cabeçote (arquivo → ajuste → keyframe); a cor em sRGB, como a receita.
+    const auto value = [&](u32 material, u32 p, f32 fallback) {
+        return material < count ? material_value(*l, materials[material], material, p, local) : fallback;
+    };
+    const auto srgb = [](f32 c) { return std::clamp(Color::linear_to_srgb(c), 0.0f, 1.0f); };
+    out[6] = srgb(value(0, 0, 1.0f));
+    out[7] = srgb(value(0, 1, 1.0f));
+    out[8] = srgb(value(0, 2, 1.0f));
+    out[9] = value(0, 4, spec.metallic);
+    out[10] = value(0, 5, spec.roughness);
+    out[11] = value(1, 5, spec.side.roughness);
+    out[12] = count > 2 ? srgb(value(2, 0, 1.0f)) : spec.bevelMat.color.x;
+    out[13] = count > 2 ? srgb(value(2, 1, 1.0f)) : spec.bevelMat.color.y;
+    out[14] = count > 2 ? srgb(value(2, 2, 1.0f)) : spec.bevelMat.color.z;
+    out[15] = value(2, 4, spec.bevelMat.metallic);
+    return true;
+}
+
+bool Engine::toggle_text3d_material_key(u64 layerId, u32 row) noexcept {
+    if (row >= kText3DMaterialKeyRows) return false;
+    scene3d::Text3DSpec spec;
+    if (!query_text3d(layerId, spec) || spec.style == scene3d::kText3DStyleCartoon) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    InlineEditScope inlineScope(*this, layerId, true);
+    Composition* comp = project_ ? current_composition() : nullptr;
+    Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->locked || l->kind != LayerKind::Model3D) return false;
+    const auto found = models_.find(l->model.scene.pack());
+    if (found == models_.end() || !found->second || found->second->materials.empty()) return false;
+    const scene3d::SceneAsset& asset = *found->second;
+    Text3DKeyRow r{};
+    if (!text3d_key_row(row, static_cast<u32>(std::min<usize>(asset.materials.size(), 3)), r)) return false;
+    const FrameIndex local = l->local_time(editing_frame_locked());
+    bool here = false;
+    for (u32 p = 0; p < kMaterialParamCount; ++p) {
+        if (!(r.mask & (1u << p))) continue;
+        const Track* t = l->tracks.find(TrackProperty::MaterialParam, r.material, p);
+        if (t && t->has_expression()) return false;
+        here = here || (t && t->find_exact(local) != kInvalidIndex);
+    }
+    history_.before_mutation(*comp, project_->timeline().current(),
+                             here ? "tirar keyframe do material do texto 3D" : "keyframe do material do texto 3D");
+    for (u32 p = 0; p < kMaterialParamCount; ++p) {
+        if (!(r.mask & (1u << p))) continue;
+        if (here) {
+            if (Track* t = l->tracks.find(TrackProperty::MaterialParam, r.material, p)) (void)t->remove(local);
+        } else {
+            const f32 v = material_value(*l, asset.materials[r.material], r.material, p, local);
+            Track& t = l->tracks.get_or_create(TrackProperty::MaterialParam, r.material, p);
+            (void)t.set(local, v, Interpolation::Linear);
+        }
+    }
+    // Sem keyframe nenhum, a trilha some e a receita volta a mandar (como o contorno do Cartoon).
+    l->tracks.remove_if([](const Track& t) {
+        return t.property == TrackProperty::MaterialParam && t.keys.empty() && !t.has_expression();
+    });
     bump_model_revision_locked();
     comp->touch();
     project_->mark_dirty();

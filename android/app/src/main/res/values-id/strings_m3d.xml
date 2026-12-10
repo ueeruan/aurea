@@ -64,6 +64,9 @@
     <string name="m3d_obj_light_hint">Menerangi dan memantulkan hanya objek ini dengan studio atau gambar HDR sendiri. Bagian lain adegan tetap sama.</string>
     <string name="m3d_obj_light_scene">Dari adegan</string>
     <string name="m3d_obj_light_intensity">Cahaya &amp; pantulan</string>
+    <string name="m3d_obj_light_elevation">Tinggi cahaya</string>
+    <string name="m3d_obj_light_keys_hint">Ketuk ◆ untuk menganimasikan cahaya. Putaran dan tinggi menggerakkan cahaya utama dan pantulan bersama-sama.</string>
+    <string name="t3d_material_keys_hint">Ketuk ◆ untuk menganimasikan warna, logam, dan kekasaran seiring waktu.</string>
     <string name="m3d_metal_finishes">Finis logam</string>
     <string name="m3d_metal_hint">Pilih finis untuk seluruh objek. Pencahayaan dan lingkungan membentuk pantulannya.</string>
     <string name="m3d_metal_aluminum">Aluminium poles</string>

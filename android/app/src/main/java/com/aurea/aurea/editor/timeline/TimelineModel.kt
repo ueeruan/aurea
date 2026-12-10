@@ -672,6 +672,9 @@ private fun trackName(track: TimelineTrack, effects: List<Pair<Int, String>>): S
         // 0.5.4 Cartoon do texto 3D: largura (0) e cor R/G/B (1..3) do contorno.
         56 -> if (track.param == 0) LaneNames.get(R.string.t3d_cartoon_outline_width)
             else LaneNames.get(R.string.t3d_cartoon_outline_color) + " " + (listOf("R", "G", "B").getOrNull(track.param - 1) ?: track.param.toString())
+        // 1.1.6 Luz do objeto com ◆: luz e reflexo (0), giro (1), exposição (2), altura (3).
+        57 -> listOf(R.string.m3d_obj_light_intensity, R.string.pn_env_rotate_light, R.string.scene_exposure,
+            R.string.m3d_obj_light_elevation).getOrNull(track.param)?.let { LaneNames.get(it) } ?: LaneNames.get(R.string.tl_3d, track.property)
         else -> LaneNames.get(R.string.tl_3d, track.property)
     }
 }

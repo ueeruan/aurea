@@ -64,6 +64,9 @@
     <string name="m3d_obj_light_hint">Ilumina y refleja solo este objeto con un estudio o una imagen HDR propia. El resto de la escena no cambia.</string>
     <string name="m3d_obj_light_scene">De la escena</string>
     <string name="m3d_obj_light_intensity">Luz y reflejo</string>
+    <string name="m3d_obj_light_elevation">Altura de la luz</string>
+    <string name="m3d_obj_light_keys_hint">Toca ◆ para animar la luz. El giro y la altura mueven juntos la luz principal y los reflejos.</string>
+    <string name="t3d_material_keys_hint">Toca ◆ para animar el color, el metal y la rugosidad con el tiempo.</string>
     <string name="m3d_metal_finishes">Acabados metálicos</string>
     <string name="m3d_metal_hint">Elige un acabado para todo el objeto. Las luces y el entorno definen los reflejos.</string>
     <string name="m3d_metal_aluminum">Aluminio pulido</string>

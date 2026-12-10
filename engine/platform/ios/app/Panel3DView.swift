@@ -80,6 +80,10 @@ struct Panel3DView: View {
     @State private var image3D: [Float] = []
     /// 0.5.4 Cartoon: o contorno no cabeçote (Engine::query_text3d_outline); vazio = não é Cartoon.
     @State private var outline: [Float] = []
+    /// 1.1.6: ◆ do material do texto 3D (Engine::query_text3d_material_keys, 16 floats); vazio = sem linhas.
+    @State private var materialKeys: [Float] = []
+    /// 1.1.6: luz do objeto no cabeçote (Engine::query_object_light: 4 valores + 4 estados do ◆).
+    @State private var objectLight: [Float] = []
     @State private var draft = ""
     @State private var environment: [Float] = [0, 1, 0]
     @State private var objectEnvironment: [NSNumber] = []
@@ -225,6 +229,8 @@ struct Panel3DView: View {
                         else if isImage { imageShapeTab }
                         else if isText { textShapeTab }
                     case .light:
+                        // 1.1.6: o texto 3D ganha a LUZ DO OBJETO com ◆ (par do Android Tab3D.Light).
+                        if isText { objectLightSection }
                         environmentTab
                     case .render:
                         renderTab
@@ -379,14 +385,48 @@ struct Panel3DView: View {
         }
     }
 
+    /// ◆ de uma linha do material do texto 3D (0 não, 1 animada, 2 aqui; par do Android `text3dKeyLook`).
+    private func materialLook(_ row: Int) -> KeyframeLook {
+        guard materialKeys.count >= 16 else { return .none }
+        return materialKeys[row] >= 1.5 ? .keyHere : materialKeys[row] >= 0.5 ? .animated : .none
+    }
+    private func keyedTextRow(_ label: String, key: String, reset: Float, gesture: String, row: Int, at: Int, id: String,
+                              localized: Bool = false) -> some View {
+        let look = materialLook(row)
+        return HStack(alignment: .bottom, spacing: 0) {
+            textRow(label, key: key, max: 1, reset: reset, gesture: gesture, localized: localized,
+                    shown: look != .none ? materialKeys[at] : nil)
+            if materialKeys.count >= 16 {
+                outlineKeyButton(look, label: localized ? label : AureaText.t(label), id: id, localized: true) {
+                    toggleMaterialKey(UInt32(row))
+                }
+            }
+        }
+    }
+    private func keyedColorRow(_ title: String, key: String, region: UInt32, row: Int, at: Int, id: String) -> some View {
+        let look = materialLook(row)
+        let shown: [Float]? = look != .none ? [materialKeys[at], materialKeys[at + 1], materialKeys[at + 2], 1] : nil
+        return HStack(spacing: 0) {
+            colorRow(title, key: key, region: region, height: 48, shown: shown)
+            if materialKeys.count >= 16 {
+                outlineKeyButton(look, label: title, id: id) { toggleMaterialKey(UInt32(row)) }
+            }
+        }
+    }
+    private func toggleMaterialKey(_ row: UInt32) {
+        finishEditing()
+        _ = model.engine.toggleText3DMaterialKey(layerId, row: row)
+        refresh()
+    }
     private func outlineLook(_ index: Int) -> KeyframeLook {
         guard outline.count >= 6 else { return .none }
         return outline[index] >= 1.5 ? .keyHere : outline[index] >= 0.5 ? .animated : .none
     }
-    private func outlineKeyButton(_ look: KeyframeLook, label: String, id: String, action: @escaping () -> Void) -> some View {
+    private func outlineKeyButton(_ look: KeyframeLook, label: String, id: String, localized: Bool = false,
+                                  action: @escaping () -> Void) -> some View {
         let verb = AureaText.t(look == .keyHere ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui")
         return Button(action: action) { KeyframeDiamondIcon(look: look, enabled: true).frame(width: 44, height: 48) }
-            .buttonStyle(.plain).accessibilityLabel(verb + " · " + AureaText.t(label)).accessibilityIdentifier(id)
+            .buttonStyle(.plain).accessibilityLabel(verb + " · " + (localized ? label : AureaText.t(label))).accessibilityIdentifier(id)
     }
     /// Sem ◆: a receita (o mesmo caminho atrasado das réguas). Com ◆: o keyframe no cabeçote (motor).
     private func setOutlineWidth(_ value: Float, keyed: Bool, lazy: Bool) {
@@ -443,9 +483,14 @@ struct Panel3DView: View {
                     }.accessibilityIdentifier("text3d.texture.clear")
                 }
             }.frame(minHeight: 48)
-            colorRow("panel_cor", key: "color", region: 0, height: 48)
-            textRow("pn_t3d_metallic", key: "metallic", max: 1, reset: 0, gesture: "metalico")
-            textRow("pn_t3d_roughness", key: "roughness", max: 1, reset: 0.35, gesture: "rugosidade")
+            // 1.1.6: ◆ do material (trilhas MaterialParam da malha). Com keyframe a linha mostra o
+            // valor no cabeçote e a régua grava no keyframe (o motor segue a receita).
+            keyedColorRow("panel_cor", key: "color", region: 0, row: 0, at: 6, id: "text3d.material.color.key")
+            keyedTextRow("pn_t3d_metallic", key: "metallic", reset: 0, gesture: "metalico", row: 1, at: 9,
+                         id: "text3d.material.metallic.key")
+            keyedTextRow("pn_t3d_roughness", key: "roughness", reset: 0.35, gesture: "rugosidade", row: 2, at: 10,
+                         id: "text3d.material.roughness.key")
+            if !materialKeys.isEmpty { note("t3d_material_keys_hint") }
             }
             envSection("ui3d_finish", id: "text3d.finish", startsClosed: true) {
                 horizontal {
@@ -461,10 +506,12 @@ struct Panel3DView: View {
                 toggleRow("pn_t3d_regions", on: number("regionMaterials") > 0.5) { set3D("regionMaterials", value: $0 ? 1 : 0) }
                 if number("regionMaterials") > 0.5 {
                     // Frente = a cor acima. Aqui vão a lateral e o chanfro.
-                    textRow("pn_t3d_region_side", key: "sideRoughness", max: 1, reset: 0.35, gesture: "rugosidade da lateral")
-                    colorRow("pn_t3d_region_bevel", key: "bevelColor", region: 2)
-                    textRow(AureaText.t("pn_t3d_metallic") + " · " + AureaText.t("pn_t3d_region_bevel"), key: "bevelMetallic",
-                            max: 1, reset: 0, gesture: "metalico do chanfro", localized: true)
+                    keyedTextRow("pn_t3d_region_side", key: "sideRoughness", reset: 0.35, gesture: "rugosidade da lateral",
+                                 row: 3, at: 11, id: "text3d.material.sideRoughness.key")
+                    keyedColorRow("pn_t3d_region_bevel", key: "bevelColor", region: 2, row: 4, at: 12, id: "text3d.material.bevelColor.key")
+                    keyedTextRow(AureaText.t("pn_t3d_metallic") + " · " + AureaText.t("pn_t3d_region_bevel"), key: "bevelMetallic",
+                                 reset: 0, gesture: "metalico do chanfro", row: 5, at: 15, id: "text3d.material.bevelMetallic.key",
+                                 localized: true)
                 }
             }
     }
@@ -647,8 +694,8 @@ struct Panel3DView: View {
     /// malha acompanha), um passo de desfazer por gesto; teclado e ↺ gravam.
     private func textRow(_ label: String, key: String, max: Float, reset: Float, gesture: String,
                          step: Float = 0.5, decimals: Int = 0, localized: Bool = false, min: Float = 0,
-                         factor: Float = 100, unit: String = "%") -> some View {
-        return T3DRow(label: localized ? label : AureaText.t(label), value: number(key) * factor, step: step, range: (min * factor)...(max * factor),
+                         factor: Float = 100, unit: String = "%", shown: Float? = nil) -> some View {
+        return T3DRow(label: localized ? label : AureaText.t(label), value: (shown ?? number(key)) * factor, step: step, range: (min * factor)...(max * factor),
                unit: unit, decimals: decimals, reset: reset * factor, selected: selectedScalar == key, onSelect: { selectedScalar = key },
                onStart: { beginContinuous(gesture) }, onValue: { lazyNumber(key, $0 / factor) }, onEnd: finishEditing,
                onCommit: { value in beginContinuous(gesture); lazyNumber(key, value / factor); finishEditing() })
@@ -884,15 +931,50 @@ struct Panel3DView: View {
                     envChoice(AureaText.t("scene031_light_hdr"), on: hdr, id: "panel3d.objlight.hdr") { pickHdri(object: true) }
                 }
                 if own {
-                    sceneRow("m3d_obj_light_intensity", value: objectNumber(2) * 100, range: 0...2000, unit: "%", reset: 100,
-                             gesture: "luz do objeto") { setObjectEnvironment(1, intensity: $0 / 100) }
-                    sceneRow("pn_env_rotate_light", value: objectNumber(3), range: -360...360, unit: "°", reset: 0,
-                             gesture: "luz do objeto") { setObjectEnvironment(1, rotation: $0) }
-                    sceneRow("scene_exposure", value: objectNumber(4) * 100, range: 5...400, unit: "%", reset: 100,
-                             gesture: "luz do objeto") { setObjectEnvironment(1, exposure: $0 / 100) }
+                    // 1.1.6: cada régua com ◆ (TrackProperty::ObjectLight). O giro e a altura giram o
+                    // mapa inteiro: a luz principal e os reflexos andam juntos. Regra no motor.
+                    objectLightRow(0, key: "m3d_obj_light_intensity", value: lightValue(0, objectNumber(2)) * 100,
+                                   range: 0...2000, unit: "%", reset: 100, scale: 100, id: "panel3d.objlight.intensity")
+                    objectLightRow(1, key: "pn_env_rotate_light", value: lightValue(1, objectNumber(3)),
+                                   range: -360...360, unit: "°", reset: 0, scale: 1, id: "panel3d.objlight.rotation")
+                    objectLightRow(3, key: "m3d_obj_light_elevation", value: lightValue(3, 0),
+                                   range: -90...90, unit: "°", reset: 0, scale: 1, id: "panel3d.objlight.elevation")
+                    objectLightRow(2, key: "scene_exposure", value: lightValue(2, objectNumber(4)) * 100,
+                                   range: 5...400, unit: "%", reset: 100, scale: 100, id: "panel3d.objlight.exposure")
+                    note("m3d_obj_light_keys_hint")
                 }
             }
         }
+    }
+
+    private func lightValue(_ param: Int, _ fallback: Float) -> Float {
+        objectLight.count >= 8 ? objectLight[param] : fallback
+    }
+    private func lightLook(_ param: Int) -> KeyframeLook {
+        guard objectLight.count >= 8 else { return .none }
+        let state = objectLight[4 + param]
+        return state >= 1.5 ? .keyHere : state >= 0.5 ? .animated : .none
+    }
+    /// Régua da luz do objeto com o ◆ ao lado (par do Android `EnvValueRow` com keyframe).
+    private func objectLightRow(_ param: Int, key: String, value: Float, range: ClosedRange<Float>, unit: String,
+                                reset: Float, scale: Float, id: String) -> some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            sceneRow(key, value: value, range: range, unit: unit, reset: reset, gesture: "luz do objeto") { v in
+                setObjectLightParam(UInt32(param), v / scale)
+            }.accessibilityIdentifier(id)
+            outlineKeyButton(lightLook(param), label: key, id: id + ".key") { toggleObjectLightKey(UInt32(param)) }
+        }
+    }
+    private func setObjectLightParam(_ param: UInt32, _ value: Float) {
+        _ = model.engine.setObjectLight(layerId, param: param, value: value)
+        objectLight = model.engine.objectLight(layerId).map(\.floatValue)
+        objectEnvironment = model.engine.objectEnvironment(forLayer: layerId)
+        model.refreshModel(force: true)
+    }
+    private func toggleObjectLightKey(_ param: UInt32) {
+        finishEditing()
+        _ = model.engine.toggleObjectLightKey(layerId, param: param)
+        refresh()
     }
 
     /// TEXTURA do material `material` (0.3.6; par do Android: `MaterialTextureRow`):
@@ -1240,11 +1322,11 @@ struct Panel3DView: View {
             content().fixedSize(horizontal: true, vertical: false)
         }.frame(height: height)
     }
-    private func colorRow(_ title: String, key: String, region: UInt32, height: CGFloat = 48) -> some View {
+    private func colorRow(_ title: String, key: String, region: UInt32, height: CGFloat = 48, shown: [Float]? = nil) -> some View {
         row(title, height: height) {
             // Element3DPanel passes these material channels directly as sRGB.
-            Button { openColor(key, region: region) } label: {
-                AureaColorSwatch(color: AureaColorSpace.color(colorValues(key)))
+            Button { openColor(key, region: region, initial: shown) } label: {
+                AureaColorSwatch(color: AureaColorSpace.color(shown ?? colorValues(key)))
                     .frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
             }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t(title))
         }
@@ -1304,10 +1386,10 @@ struct Panel3DView: View {
         text3D[key] = NSNumber(value: value)
         schedule(.number(layerId, key, value), delay: 0.09)
     }
-    private func openColor(_ key: String, region: UInt32) {
+    private func openColor(_ key: String, region: UInt32, initial: [Float]? = nil) {
         beginContinuous("cor do texto 3D")
         let target = layerId
-        model.colorSheet = ColorSheetRequest(title: AureaText.t("ds_cor"), initial: colorValues(key), onChange: { r, g, b, _ in
+        model.colorSheet = ColorSheetRequest(title: AureaText.t("ds_cor"), initial: initial ?? colorValues(key), onChange: { r, g, b, _ in
             guard layerId == target else { return }
             let value: [Float] = [r, g, b, 1]
             text3D[key] = value.map { NSNumber(value: $0) }
@@ -1420,6 +1502,8 @@ struct Panel3DView: View {
     }
     private func loadMaterials() {
         outline = isCamera ? [] : model.engine.text3DOutline(layerId).map(\.floatValue)
+        materialKeys = isCamera ? [] : model.engine.text3DMaterialKeys(layerId).map(\.floatValue)
+        objectLight = isCamera ? [] : model.engine.objectLight(layerId).map(\.floatValue)
         let materials = model.engine.materials(forLayer: layerId).map(\.floatValue)
         importedMaterials = stride(from: 0, to: materials.count - materials.count % 8, by: 8).map { Array(materials[$0..<($0 + 8)]) }
     }

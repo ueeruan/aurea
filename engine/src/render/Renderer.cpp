@@ -3766,7 +3766,8 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     }
                 }
                 scene3d::SceneInstance inst;
-                fill_object_environment(*l, inst);
+                fill_object_environment(*l, inst, static_cast<f64>(time.value) - static_cast<f64>(l->start.value)
+                                                      + static_cast<f64>(l->offset.value));
                 // Matriz 3D para qualquer pai (num pai 2D comum ela é a mesma
                 // da 2D): o mesmo mundo que world_3d e o parentesco usam.
                 if (can_share_static_pose(*l, *asset)) inst.sharedPose = static_model_pose(asset);
@@ -7339,12 +7340,23 @@ void Renderer::fill_scene_context(const Composition& comp, FrameIndex time, Fram
 // Ambiente POR OBJETO (v22): o objeto escolhe entre o do projeto e o dele. O
 // estado é do objeto; os mapas na GPU são compartilhados por HDRI (ver
 // SceneRenderer::environment_set).
-void Renderer::fill_object_environment(const Layer& l, scene3d::SceneInstance& inst) noexcept {
+void Renderer::fill_object_environment(const Layer& l, scene3d::SceneInstance& inst, f64 layerTime) noexcept {
     if (l.environmentSource != static_cast<u32>(Layer::EnvironmentSource::Custom)) return;
+    // Luz do objeto com keyframe (TrackProperty::ObjectLight): sem trilha, o
+    // valor parado da camada — o mesmo desenho de antes.
+    f32 v[kObjectLightParamCount];
+    for (u32 p = 0; p < kObjectLightParamCount; ++p) v[p] = object_light_static(l, p);
+    for (u32 i = 0; i < l.tracks.size(); ++i) {
+        const auto& track = l.tracks.at(i);
+        if (track.property != TrackProperty::ObjectLight || track.effectParamIndex >= kObjectLightParamCount) continue;
+        const u32 p = track.effectParamIndex;
+        v[p] = object_light_clamp(p, sample_frac(track, layerTime, v[p]));
+    }
     scene3d::SceneEnvironment e;
-    e.intensity = std::max(0.0f, l.environmentIntensity);
-    e.exposure = std::max(0.01f, l.environmentExposure);
-    e.rotation = l.environmentRotation * kDeg2Rad;
+    e.intensity = std::max(0.0f, v[0]);
+    e.exposure = std::max(0.01f, v[2]);
+    e.rotation = std::fmod(v[1], 360.0f) * kDeg2Rad;
+    e.elevation = std::clamp(v[3], -90.0f, 90.0f) * kDeg2Rad;
     const AssetId hdri = AssetId::unpack(l.environmentAsset);
     if (const u32 preset = scene3d::studio_preset_of_key(l.environmentAsset); preset != 0) {
         // v32: estúdio procedural no objeto (a chave do preset no lugar do asset).

@@ -1065,6 +1065,26 @@ class AureaEngine private constructor() {
     fun setText3dOutline(layer: Long, param: Int, value: Float): Boolean = nativeSetText3dOutline(nativeHandle, layer, param, value)
     /** ◆ da largura (0) ou da cor (1). */
     fun toggleText3dOutlineKey(layer: Long, group: Int): Boolean = nativeToggleText3dOutlineKey(nativeHandle, layer, group)
+    /**
+     * Material do texto 3D com keyframe (Engine::query_text3d_material_keys): [0..5] ◆ de cada linha
+     * (cor, metal, rugosidade, rugosidade da lateral, cor do chanfro, metal do chanfro — 0 não,
+     * 1 animada, 2 aqui), [6..8] cor sRGB, [9] metal, [10] rugosidade, [11] rugosidade da lateral,
+     * [12..14] cor do chanfro, [15] metal do chanfro, no cabeçote. Nulo = não é texto 3D (ou é Cartoon).
+     */
+    fun queryText3dMaterialKeys(layer: Long): FloatArray? =
+        FloatArray(16).takeIf { nativeQueryText3dMaterialKeys(nativeHandle, layer, it) }
+    /** ◆ de uma linha do material do texto 3D (a ordem acima). Um desfazer. */
+    fun toggleText3dMaterialKey(layer: Long, row: Int): Boolean = nativeToggleText3dMaterialKey(nativeHandle, layer, row)
+    /**
+     * Luz do objeto com keyframe (Engine::query_object_light): [luz e reflexo, giro °, exposição,
+     * altura °] no cabeçote e o ◆ de cada um [4..7] (0 não, 1 animado, 2 aqui).
+     */
+    fun queryObjectLight(layer: Long): FloatArray? =
+        FloatArray(8).takeIf { nativeQueryObjectLight(nativeHandle, layer, it) }
+    /** `param` 0 luz e reflexo, 1 giro °, 2 exposição, 3 altura °: com keyframe, o keyframe no cabeçote. */
+    fun setObjectLightParam(layer: Long, param: Int, value: Float): Boolean = nativeSetObjectLightParam(nativeHandle, layer, param, value)
+    /** ◆ de um canal da luz do objeto. Um desfazer. */
+    fun toggleObjectLightKey(layer: Long, param: Int): Boolean = nativeToggleObjectLightKey(nativeHandle, layer, param)
     /** PNG para 3D: decodifica e traça, então fora da thread principal. Negativo = -Errc. */
     fun addImage3d(path: String, name: String): Long = nativeAddImage3d(nativeHandle, path, name)
     fun queryImage3d(layer: Long, out: FloatArray): Boolean = nativeQueryImage3d(nativeHandle, layer, out)
@@ -2820,6 +2840,11 @@ class AureaEngine private constructor() {
     private external fun nativeQueryText3dTexture(handle: Long, layer: Long): String?
     private external fun nativeApplyText3dPreset(handle: Long, layer: Long, preset: Int): Boolean
     private external fun nativeQueryText3dOutline(handle: Long, layer: Long, out: FloatArray): Boolean
+    private external fun nativeQueryText3dMaterialKeys(handle: Long, layer: Long, out: FloatArray): Boolean
+    private external fun nativeToggleText3dMaterialKey(handle: Long, layer: Long, row: Int): Boolean
+    private external fun nativeQueryObjectLight(handle: Long, layer: Long, out: FloatArray): Boolean
+    private external fun nativeSetObjectLightParam(handle: Long, layer: Long, param: Int, value: Float): Boolean
+    private external fun nativeToggleObjectLightKey(handle: Long, layer: Long, param: Int): Boolean
     private external fun nativeSetText3dOutline(handle: Long, layer: Long, param: Int, value: Float): Boolean
     private external fun nativeToggleText3dOutlineKey(handle: Long, layer: Long, group: Int): Boolean
     private external fun nativeQueryText3dFont(handle: Long, layer: Long): String?

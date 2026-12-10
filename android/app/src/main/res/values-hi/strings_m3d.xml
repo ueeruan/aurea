@@ -64,6 +64,9 @@
     <string name="m3d_obj_light_hint">केवल इस ऑब्जेक्ट को स्टूडियो या अपनी HDR छवि से रोशन और प्रतिबिंबित करता है। बाकी सीन नहीं बदलता।</string>
     <string name="m3d_obj_light_scene">सीन से</string>
     <string name="m3d_obj_light_intensity">रोशनी और प्रतिबिंब</string>
+    <string name="m3d_obj_light_elevation">रोशनी की ऊँचाई</string>
+    <string name="m3d_obj_light_keys_hint">रोशनी को एनिमेट करने के लिए ◆ पर टैप करें। घुमाव और ऊँचाई मुख्य रोशनी और प्रतिबिंबों को साथ-साथ हिलाते हैं।</string>
+    <string name="t3d_material_keys_hint">समय के साथ रंग, धातु और खुरदरापन एनिमेट करने के लिए ◆ पर टैप करें।</string>
     <string name="m3d_metal_finishes">धातु फ़िनिश</string>
     <string name="m3d_metal_hint">पूरे ऑब्जेक्ट के लिए फ़िनिश चुनें। लाइट और परिवेश उसके प्रतिबिंब तय करते हैं।</string>
     <string name="m3d_metal_aluminum">पॉलिश किया हुआ एल्युमिनियम</string>

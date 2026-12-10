@@ -353,15 +353,33 @@ internal fun ObjectLightSection(env: PanelEnv) {
             EnvChoice(stringResource(R.string.scene031_light_hdr), hdr, "panel3d.objlight.hdr") { launchHdr() }
         }
         if (own) {
-            EnvValueRow(env, stringResource(R.string.m3d_obj_light_intensity), e[2] * 100f, 1f, 0f, 2000f, "%", 100f, "luz do objeto") {
-                store.setObjectEnvironment(1, intensity = it / 100f)
+            // 1.1.6: cada régua com ◆ (TrackProperty::ObjectLight) — luz e reflexo, giro, exposição e
+            // a altura da luz. O giro e a altura giram o mapa inteiro: a luz principal e os reflexos
+            // andam juntos. A regra (keyframe ou valor parado) mora no motor.
+            val light = remember(store.primary, store.detail, store.curveRevision, store.playhead, e) { store.queryObjectLight() }
+            fun look(i: Int) = when {
+                (light?.getOrNull(4 + i) ?: 0f) >= 1.5f -> com.aurea.aurea.ui.ds.KeyframeLook.KeyHere
+                (light?.getOrNull(4 + i) ?: 0f) >= 0.5f -> com.aurea.aurea.ui.ds.KeyframeLook.Animated
+                else -> com.aurea.aurea.ui.ds.KeyframeLook.None
             }
-            EnvValueRow(env, stringResource(R.string.pn_env_rotate_light), e[3], 1f, -360f, 360f, "°", 0f, "luz do objeto") {
-                store.setObjectEnvironment(1, rotation = it)
+            fun value(i: Int, fallback: Float) = light?.getOrNull(i) ?: fallback
+            EnvValueRow(env, stringResource(R.string.m3d_obj_light_intensity), value(0, e[2]) * 100f, 1f, 0f, 2000f, "%", 100f, "luz do objeto",
+                keyframe = look(0), onKeyframe = { store.toggleObjectLightKey(0) }, keyTag = "panel3d.objlight.intensity.key") {
+                store.setObjectLightParam(0, it / 100f)
             }
-            EnvValueRow(env, stringResource(R.string.scene_exposure), e[4] * 100f, 1f, 5f, 400f, "%", 100f, "luz do objeto") {
-                store.setObjectEnvironment(1, exposure = it / 100f)
+            EnvValueRow(env, stringResource(R.string.pn_env_rotate_light), value(1, e[3]), 1f, -360f, 360f, "°", 0f, "luz do objeto",
+                keyframe = look(1), onKeyframe = { store.toggleObjectLightKey(1) }, keyTag = "panel3d.objlight.rotation.key") {
+                store.setObjectLightParam(1, it)
             }
+            EnvValueRow(env, stringResource(R.string.m3d_obj_light_elevation), value(3, 0f), 1f, -90f, 90f, "°", 0f, "luz do objeto",
+                keyframe = look(3), onKeyframe = { store.toggleObjectLightKey(3) }, keyTag = "panel3d.objlight.elevation.key") {
+                store.setObjectLightParam(3, it)
+            }
+            EnvValueRow(env, stringResource(R.string.scene_exposure), value(2, e[4]) * 100f, 1f, 5f, 400f, "%", 100f, "luz do objeto",
+                keyframe = look(2), onKeyframe = { store.toggleObjectLightKey(2) }, keyTag = "panel3d.objlight.exposure.key") {
+                store.setObjectLightParam(2, it / 100f)
+            }
+            EnvHint(stringResource(R.string.m3d_obj_light_keys_hint))
         }
     }
 }
@@ -564,6 +582,9 @@ private fun EnvValueRow(
     default: Float,
     gesture: String?,
     decimals: Int = 0,
+    keyframe: com.aurea.aurea.ui.ds.KeyframeLook = com.aurea.aurea.ui.ds.KeyframeLook.None,
+    onKeyframe: (() -> Unit)? = null,
+    keyTag: String = "",
     onValue: (Float) -> Unit,
 ) {
     val store = env.store
@@ -573,5 +594,8 @@ private fun EnvValueRow(
         onValue = onValue,
         onEnd = { if (gesture != null) store.endGesture() },
         onCommit = { v -> if (gesture != null) store.beginGesture(gesture); onValue(v); if (gesture != null) store.endGesture() },
+        keyframe = keyframe,
+        onKeyframe = onKeyframe,
+        keyTag = keyTag,
     )
 }

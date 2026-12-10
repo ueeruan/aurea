@@ -1583,6 +1583,20 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)setText3DOutline:(long long)layerId param:(uint32_t)param value:(float)value;
 /// ◆ da largura (0) ou da cor (1) do contorno.
 - (BOOL)toggleText3DOutlineKey:(long long)layerId group:(uint32_t)group;
+/// Material do texto 3D com keyframe (Engine::query_text3d_material_keys): [0..5] ◆ de cada linha
+/// (cor, metal, rugosidade, rugosidade da lateral, cor do chanfro, metal do chanfro — 0 não,
+/// 1 animada, 2 aqui), [6..8] cor sRGB, [9] metal, [10] rugosidade, [11] rugosidade da lateral,
+/// [12..14] cor do chanfro, [15] metal do chanfro, no cabeçote. Vazio = não é texto 3D (ou é Cartoon).
+- (NSArray<NSNumber*>*)text3DMaterialKeys:(long long)layerId;
+/// ◆ de uma linha do material do texto 3D (a ordem acima). Um desfazer.
+- (BOOL)toggleText3DMaterialKey:(long long)layerId row:(uint32_t)row;
+/// Luz do objeto com keyframe (Engine::query_object_light): [luz e reflexo, giro °, exposição,
+/// altura °] no cabeçote e o ◆ de cada um [4..7] (0 não, 1 animado, 2 aqui). Vazio = não é objeto 3D.
+- (NSArray<NSNumber*>*)objectLight:(long long)layerId;
+/// `param` 0 luz e reflexo, 1 giro °, 2 exposição, 3 altura °: com ◆ na trilha, o keyframe no cabeçote.
+- (BOOL)setObjectLight:(long long)layerId param:(uint32_t)param value:(float)value;
+/// ◆ de um canal da luz do objeto. Um desfazer.
+- (BOOL)toggleObjectLightKey:(long long)layerId param:(uint32_t)param;
 /// Animação de texto 3D: 3 modos (entrada, saída, loop) × 5 floats — preset (−1
 /// nenhum), unidade (1 letra, 2 palavra, 3 linha), duração (s), atraso (ms),
 /// unidades do texto. Vazio = a camada não é texto 3D.

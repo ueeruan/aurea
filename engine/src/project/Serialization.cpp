@@ -193,6 +193,13 @@ constexpr u32 kCutPresetTimelineVersion = 81;
 constexpr u32 kCutAdjustmentTimelineVersion = 82;
 constexpr u32 kMaterialFinishTimelineVersion = 83;
 constexpr u32 kSceneVfxTimelineVersion = 84;
+/// v85: ALTURA DA LUZ do objeto (Layer::environmentElevation), no fim do
+/// registro de cada camada. Só grava v85 quando alguma camada inclina a luz:
+/// projeto sem isso sai com os mesmos bytes de antes. As trilhas
+/// TrackProperty::ObjectLight (luz do objeto com keyframe) vão com as outras.
+constexpr u32 kObjectLightTimelineVersion = 85;
+/// A versão mais nova da seção Timeline que esta versão lê.
+constexpr u32 kLatestTimelineVersion = kObjectLightTimelineVersion;
 /// Teto de leitura de trilhas, efeitos e máscaras por camada. NÃO é o limite do
 /// editor (kMaxTrackCount...): nem todo caminho que grava respeita aquele, e uma
 /// camada muito animada que passava dele tornava o projeto inteiro ilegível.
@@ -1192,6 +1199,8 @@ void write_layer(ByteWriter& w, const Layer& l, u32 timelineVersion) {
             w.u32v(l.cutInFrames);
         }
     }
+    // v85: altura da luz do objeto.
+    if (timelineVersion >= kObjectLightTimelineVersion) w.f32v(l.environmentElevation);
 }
 
 /// Versão da seção Timeline. v2: layer de modelo 3D guarda escala de unidade
@@ -2062,6 +2071,10 @@ void read_layer(ByteReader& r, Layer& l) {
             if (l.kind == LayerKind::Adjustment && l.adjustment && cut_transition::find(preset))
                 l.cutPreset = preset;
         }
+    }
+    if (g_readingTimelineVersion >= kObjectLightTimelineVersion) {
+        const f32 elevation = r.f32v();
+        l.environmentElevation = std::isfinite(elevation) ? std::clamp(elevation, -90.0f, 90.0f) : 0.0f;
     }
     // Um bloco de legenda fora da regra (ordem, palavra vazia, id repetido) perdia o
     // projeto INTEIRO: a camada recusada derrubava a timeline e o .bak tinha o mesmo.
@@ -4179,6 +4192,12 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
                 timelineVersion = kMaterialFinishTimelineVersion;
         });
     });
+    // v85 só quando alguma camada inclina a luz própria (o resto grava como antes).
+    project.timeline().for_each_composition([&](CompositionId, const Composition& comp) {
+        comp.layers().for_each([&](LayerId, const Layer& layer) {
+            if (layer.environmentElevation != 0.0f) timelineVersion = kObjectLightTimelineVersion;
+        });
+    });
     sections.push_back(PendingSection{SectionKind::Timeline, timelineVersion,
         build_timeline_section(project, timelineVersion)});
     sections.push_back(PendingSection{SectionKind::Assets, 1, build_assets_section(project)});
@@ -4414,7 +4433,7 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
         // Versões lidas nativamente (sem migração): 1 de toda seção e todas
         // as versões da Timeline até a extensão mais recente.
         const bool native = sh.version == 1 || (sh.kind == SectionKind::Timeline && sh.version >= 1
-                                                && sh.version <= kSceneVfxTimelineVersion);
+                                                && sh.version <= kLatestTimelineVersion);
         if (!native) {
             bool handled = false;
             for (u32 m = 0; m < g_migrationCount; ++m) {
@@ -4433,7 +4452,7 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
             if (!handled) {
                 const bool known = sh.kind == SectionKind::Project || sh.kind == SectionKind::Timeline
                                 || sh.kind == SectionKind::Assets;
-                const u32 current = sh.kind == SectionKind::Timeline ? kSceneVfxTimelineVersion : 1u;
+                const u32 current = sh.kind == SectionKind::Timeline ? kLatestTimelineVersion : 1u;
                 if (known && sh.version > current && !options.metadataOnly) {
                     // Seção que ESTA versão sabe ler, gravada numa versão mais
                     // nova do formato: abrir sem ela e o usuário salvar por cima

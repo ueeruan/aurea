@@ -120,3 +120,6 @@ __pycache__/
 /engine/scene3d_*.png
 /*_obtido.png
 /engine/*_obtido.png
+
+# Estudo REA da UI v2: capturas do Alight Motion só para documentação interna
+/docs/rea/captures/

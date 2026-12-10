@@ -68,3 +68,11 @@ final class UiV2: ObservableObject {
         d.set(ligada, forKey: UiV2.chaveUltimaComV2)
     }
 }
+
+/// UI v2 (teste): o teclado numérico abre DENTRO do painel de baixo (par do Android,
+/// Panels.kt), nunca por cima da timeline. O `ContextSheet` avisa quando está à vista;
+/// sem ele (painel fechado, outra tela), o teclado continua sendo a folha de sempre.
+final class UiV2KeypadHost: ObservableObject {
+    static let shared: UiV2KeypadHost = UiV2KeypadHost()
+    @Published var inlineVisible: Bool = false
+}

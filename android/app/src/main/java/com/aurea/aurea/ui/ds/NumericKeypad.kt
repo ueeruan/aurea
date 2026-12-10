@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -167,7 +169,7 @@ object ValueExpression {
  * O resultado é preso em [KeypadRequest.min]..[KeypadRequest.max].
  */
 @Composable
-fun NumericKeypadSheet(request: KeypadRequest, onDismiss: () -> Unit) {
+fun NumericKeypadSheet(request: KeypadRequest, inline: Boolean = false, onDismiss: () -> Unit) {
     // Omega efeitos (P2-2): vários campos (X/Y/Z, α/β/γ) — uma aba por campo.
     val multi = request.fields.size >= 2 && request.onConfirmFields != null
     var field by remember { mutableStateOf(if (multi) request.focus.coerceIn(0, request.fields.lastIndex) else 0) }
@@ -359,14 +361,14 @@ fun NumericKeypadSheet(request: KeypadRequest, onDismiss: () -> Unit) {
                 listOf(":", "%", "=", "+"),
             )
             if (card == null) KeepLtr { rows.forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                Row(Modifier.fillMaxWidth().padding(bottom = if (inline) 4.dp else 6.dp)) {
                     row.forEach { k ->
                         val op = k == "÷" || k == "×" || k == "−" || k == "+" || k == "="
                         Box(
                             Modifier
                                 .weight(1f)
                                 .padding(horizontal = 3.dp)
-                                .height(48.dp)
+                                .height(if (inline) 40.dp else 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (op) AureaColors.AccentDim else AureaColors.Chip)
                                 .tocavel(
@@ -430,6 +432,19 @@ fun NumericKeypadSheet(request: KeypadRequest, onDismiss: () -> Unit) {
         }
     }
     if (card != null) card({ PhysicalKeypad.handler?.invoke("outside") ?: onDismiss() }) { body(onDismiss) }
+    else if (inline) {
+        // UI v2 (teste): sem janela por cima — o teclado ocupa a área do painel; a timeline
+        // e a prévia continuam à vista. O voltar do sistema fecha só o teclado.
+        androidx.activity.compose.BackHandler { onDismiss() }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(AureaColors.EditorPanel)
+                .testTag("numeric.keypad.inline")
+                // Toques não atravessam para os controles do painel embaixo.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+        ) { body(onDismiss) }
+    }
     else AureaAdjustSheet(onDismiss = onDismiss, topRadius = 13.5.dp) { sheet -> body { sheet.dismiss() } }
 }
 

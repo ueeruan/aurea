@@ -597,6 +597,8 @@ enum KeypadExpression {
 
 struct NumericKeypadSheet: View {
     let request: KeypadRequest
+    /// UI v2 (teste): sem véu nem folha — ocupa a área do painel de baixo.
+    var inline: Bool = false
     let onDismiss: () -> Void
     @State private var text = ""
     @State private var selectedAll = true
@@ -656,6 +658,26 @@ struct NumericKeypadSheet: View {
         return !selectedAll && (text.dropFirst().contains(where: KeypadExpression.isOperator) || text.contains("%") || text.contains(":")) ? "= " + formatted : ""
     }
     var body: some View {
+        if inline { inlineBody } else { sheetBody }
+    }
+    /// UI v2 (teste): o teclado na área do painel; a timeline e a prévia continuam à vista.
+    private var inlineBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView(.vertical) {
+                keypadContents.padding(.horizontal, 16).padding(.top, 10)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("numeric.keypad.scroll")
+            keypadFooter.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
+                .fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AureaColors.editorPanel)
+        .contentShape(Rectangle())
+        .foregroundStyle(AureaColors.text)
+        .accessibilityIdentifier("numeric.keypad.inline")
+        .onAppear(perform: prepare)
+    }
+    private var sheetBody: some View {
         GeometryReader { geometry in
             let topInset = max(0, geometry.safeAreaInsets.top)
             let bottomInset = max(0, geometry.safeAreaInsets.bottom)
@@ -675,7 +697,9 @@ struct NumericKeypadSheet: View {
                 .foregroundStyle(AureaColors.text)
                 .padding(.bottom, bottomInset)
             }.padding(.top, topInset)
-        }.onAppear {
+        }.onAppear(perform: prepare)
+    }
+    private func prepare() {
             if multi {
                 field = Swift.min(Swift.max(request.focus, 0), request.fields.count - 1)
                 texts = request.fields.map { display($0.initial) }
@@ -684,7 +708,6 @@ struct NumericKeypadSheet: View {
             } else {
                 text = display(request.value)
             }
-        }
     }
     /// Omega efeitos (P2-2): uma aba por campo (X/Y/Z, α/β/γ) com o valor dele; a ativa em destaque.
     private var fieldTabs: some View {
@@ -734,13 +757,13 @@ struct NumericKeypadSheet: View {
                                 if key == "⌫" { CupertinoGlyph.text(CupertinoGlyph.DeleteLeft, size: 22) }
                                 else { Text(key).font(.aurea(size: 21, weight: .semibold)) }
                             }.foregroundStyle("÷×−+=".contains(key) ? AureaColors.accent : AureaColors.text)
-                                .frame(maxWidth: .infinity).frame(height: 48)
+                                .frame(maxWidth: .infinity).frame(height: inline ? 40 : 48)
                                 .background("÷×−+=".contains(key) ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 10))
                         }.buttonStyle(.plain).simultaneousGesture(LongPressGesture().onEnded { _ in
                             if key == "⌫" { text = ""; selectedAll = false }
                         })
                     }
-                }.padding(.horizontal, 3).padding(.bottom, 6).keepLtr()
+                }.padding(.horizontal, 3).padding(.bottom, inline ? 4 : 6).keepLtr()
             }
         }
     }

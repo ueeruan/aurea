@@ -12,6 +12,9 @@ struct ContentView: View {
     @EnvironmentObject private var model: AureaModel
     /// 0.3.2: config remota assinada (AppConfig.swift): abaixo da versão mínima, só a tela de atualizar.
     @ObservedObject private var appConfig = AppConfigStore.shared
+    /// UI v2 (teste): com o painel de baixo à vista, o teclado mora nele (EditorView).
+    @ObservedObject private var uiV2 = UiV2.shared
+    @ObservedObject private var keypadHost = UiV2KeypadHost.shared
     /// 0.4.1: conta obrigatória de novo — sem sessão, o app inteiro é a tela de conta.
     @EnvironmentObject private var conta: ContaModel
     @State private var pageWidth = UIScreen.main.bounds.width
@@ -142,7 +145,7 @@ struct ContentView: View {
                 }.id(request.id)
             }
             if let request = model.text3DFontSheet { T3DFontSheet(request: request) { model.text3DFontSheet = nil }.id(request.id) }
-            if let request = model.numericKeypad { NumericKeypadSheet(request: request) {
+            if let request = model.numericKeypad, !(uiV2.ligada && keypadHost.inlineVisible) { NumericKeypadSheet(request: request) {
                 guard model.numericKeypad?.id == request.id else { return }
                 model.numericKeypad = nil
             }.id(request.id) }

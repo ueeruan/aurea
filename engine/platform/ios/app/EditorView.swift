@@ -180,6 +180,8 @@ struct EditorView: View {
                                                 model.panel = .none
                                             }
                                         }, including: uiV2.ligada ? .all : .subviews)
+                                        // UI v2 (teste): o teclado numérico abre aqui, na área do painel.
+                                        .overlay { if uiV2.ligada && model.sheetContent == .panel { InlineKeypadHost() } }
                                 }
                                 // Omega chrome (área 02, P0-4): a barra inferior flutuante da seleção múltipla.
                                 if model.sheetContent == .batch && !RealCameraState.shared.painting(model) { MultiSelectBottomBar().keepLtr() }
@@ -1100,6 +1102,27 @@ private struct ShellStageBanner: View {
 // A folha contextual: a doca de painéis ou o painel aberto
 // =============================================================================
 /// Interno (não privado): a interface de Edição usa o mesmo hospedeiro de painéis.
+/// UI v2 (teste): o teclado numérico na área do painel (par do Android, Panels.kt);
+/// enquanto este host está à vista, o ContentView não abre a folha por cima.
+private struct InlineKeypadHost: View {
+    @EnvironmentObject private var model: AureaModel
+    @ObservedObject private var host = UiV2KeypadHost.shared
+
+    var body: some View {
+        ZStack {
+            Color.clear.allowsHitTesting(false)
+            if let request = model.numericKeypad {
+                NumericKeypadSheet(request: request, inline: true) {
+                    guard model.numericKeypad?.id == request.id else { return }
+                    model.numericKeypad = nil
+                }.id(request.id)
+            }
+        }
+        .onAppear { host.inlineVisible = true }
+        .onDisappear { host.inlineVisible = false }
+    }
+}
+
 struct ContextSheet: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var realCamera = RealCameraState.shared

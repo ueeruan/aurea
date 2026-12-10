@@ -27,7 +27,7 @@ class VolumetricLight final : public Effect {
 public:
     enum : u32 { kIntensity = 0, kLight, kColor, kSource, kThreshold, kLength, kDecay, kRadius,
                  kLightDepth, kOcclusion, kFog, kFogColor, kFogGlow, kDust, kDustSize, kDustSpeed,
-                 kQuality, kLightOnly, kInvert };
+                 kQuality, kLightOnly, kInvert, kSurface, kRim };
 
     const EffectInfo& info() const noexcept override {
         static const EffectInfo i{effect_keys::kVolumetricLight, "Luz volumétrica (IA)", "Luz", EffectClass::Neighborhood};
@@ -55,11 +55,15 @@ public:
         p.add_enum("quality", "Qualidade", qualities, 3, 1);
         p.add_bool("light_only", "Só a luz", false);
         p.add_bool("invert", "Inverter profundidade", false);
-        p.add_section("light_section", "Luz", {1, 2, 3, 4, 7, 8});
+        p.add_float("surface", "Luz nas superfícies", 70.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        p.add_float("rim", "Contraluz na borda", 100.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        p.add_section("light_section", "Luz", {1, 2, 3, 4, 7, 8, 19, 20});
         p.add_section("rays_section", "Feixes", {5, 6, 9, 16});
         p.add_section("air_section", "Névoa e poeira", {10, 11, 12, 13, 14, 15});
         p.set_tip(8, "A luz está pelo menos tão longe quanto isto (100% = no fundo, como uma janela); o que está mais perto que ela faz sombra no feixe.");
         p.set_tip(9, "Usa a profundidade da IA: objetos à frente da luz bloqueiam os feixes.");
+        p.set_tip(19, "A luz bate no sujeito e no fundo como se estivesse na cena: ilumina o lado virado para ela, acende a borda em contraluz e faz sombra.");
+        p.set_tip(20, "Acende a borda do que está na frente, do lado da luz (cabelo e ombro em contraluz).");
     }
     bool is_identity(const EffectEval& e) const noexcept override {
         return !(percent(e, kIntensity, 120.0f) > 0.0f) && !(percent(e, kFog, 20.0f) > 0.0f) && !e.b(kLightOnly);
@@ -126,6 +130,8 @@ public:
             u.p3.x = e.auxMapX.w;
             u.p3.y = e.auxMapY.w;
         }
+        u.offset.z = e.b(kLightOnly) ? 0.0f : percent(e, kSurface, 70.0f);   // luz nas superfícies
+        u.offset.w = percent(e, kRim, 100.0f);
         out = input;
         out.texture = ctx.texture("luz-volumetrica", input.width, input.height);
         const PassTexture depth = has ? PassTexture{{}, e.aux, CommonSampler::LinearClamp}

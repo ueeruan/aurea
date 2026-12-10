@@ -96,6 +96,48 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
         if (!known) return scene_error("request", "Movimento de câmera desconhecido.");
     }
 
+    // A luz no lugar dela: a região clara mais forte da foto (ou do quadro do
+    // vídeo no cursor), antes dos locks porque a captura renderiza.
+    bool lightFound = false;
+    Vec2 lightAuto{};
+    if (light && !options.get("lightAt")) {
+        std::shared_ptr<const ImagePixels> still;
+        bool captureVideo = false;
+        Vec3 pos{}, scl{1, 1, 1}, anchor{};
+        f32 mw = 0, mh = 0;
+        u32 cw = 0, ch = 0;
+        {
+            std::lock_guard<std::mutex> lock(modelMutex_);
+            const Composition* c = project_ ? current_composition() : nullptr;
+            const Layer* l = c ? c->layer(LayerId::unpack(sourceLayer)) : nullptr;
+            const Asset* a = l && project_ ? project_->asset(l->source) : nullptr;
+            if (l && a) {
+                if (l->kind == LayerKind::Image) {
+                    if (const auto found = images_.find(l->source.pack()); found != images_.end()) still = found->second;
+                } else if (l->kind == LayerKind::Video && l->visible && a->video.width && a->video.height) {
+                    const FrameIndex now = editing_frame_locked();
+                    captureVideo = now >= l->start && now < l->end && std::fabs(l->transform.rotation.z) < 0.5f;
+                    pos = l->transform.position; scl = l->transform.scale; anchor = l->transform.anchor;
+                    mw = static_cast<f32>(a->video.width); mh = static_cast<f32>(a->video.height);
+                    cw = c->width(); ch = c->height();
+                }
+            }
+        }
+        if (still && !still->rgba.empty()) {
+            lightFound = depth_relief::find_light(still->rgba.data(), still->width, still->height, lightAuto);
+        } else if (captureVideo && cw && ch) {
+            std::vector<u8> frame;
+            u32 fw = 0, fh = 0;
+            Vec2 at{};
+            if (capture_frame_rgba(320, frame, fw, fh).ok() && fw && fh && depth_relief::find_light(frame.data(), fw, fh, at)) {
+                // Quadro da composição → px do vídeo (sem rotação nem pai).
+                const f32 lx = ((at.x * cw - pos.x) / (std::fabs(scl.x) > 1e-4f ? scl.x : 1.0f) + anchor.x) / mw;
+                const f32 ly = ((at.y * ch - pos.y) / (std::fabs(scl.y) > 1e-4f ? scl.y : 1.0f) + anchor.y) / mh;
+                if (lx >= 0.0f && lx <= 1.0f && ly >= 0.0f && ly <= 1.0f) { lightAuto = Vec2{lx, ly}; lightFound = true; }
+            }
+        }
+    }
+
     // Ordem dos locks do render (render → modelo), como o Remover fundo.
     std::lock_guard<std::mutex> rl(renderMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
@@ -189,6 +231,8 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
                 const f32 lx = std::clamp(static_cast<f32>(at->array[0].number), -0.5f, 1.5f);
                 const f32 ly = std::clamp(static_cast<f32>(at->array[1].number), -0.5f, 1.5f);
                 set(*fx, *lightParams, "light", ParamValue::vec2(lx, ly));
+            } else if (lightFound) {
+                set(*fx, *lightParams, "light", ParamValue::vec2(lightAuto.x, lightAuto.y));
             }
             set(*fx, *lightParams, "dust", ParamValue::scalar(flag(options, "dust", true) ? 45.0f : 0.0f));
             set(*fx, *lightParams, "fog", ParamValue::scalar(flag(options, "fog", true) ? 20.0f : 0.0f));
@@ -210,10 +254,8 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
             copy->name = option_text(options, "subjectName", "Sujeito");
             copy->cutOutgoing = {};
             copy->cutIncoming = {};
-            // Sem a luz (fica no fundo) e sem som duplicado.
-            copy->effects.erase(std::remove_if(copy->effects.begin(), copy->effects.end(), [&](const EffectInstance& e) {
-                return e.type == effect_type_id(effect_keys::kVolumetricLight);
-            }), copy->effects.end());
+            // A MESMA luz do fundo bate no sujeito (luz nas superfícies, feixes
+            // e poeira na frente dele); sem som duplicado.
             copy->muted = true;
             for (EffectInstance& e : copy->effects) {
                 if (e.type != reliefType) continue;
@@ -227,7 +269,23 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
                 subjectMatte = matte->id;
                 analyze = copy->kind == LayerKind::Video;
             }
+            // A luz vem ANTES do recorte: ela lê a imagem inteira (a lâmpada
+            // está no fundo) e o recorte deixa só o sujeito já iluminado.
+            const EffectTypeId lightType = effect_type_id(effect_keys::kVolumetricLight);
+            if (copy->effects.size() >= 2 && copy->effects[1].type == lightType)
+                std::swap(copy->effects[0], copy->effects[1]);
             subject = copyId.pack();
+            // Com o sujeito por cima, o fundo não rasga: o rasgo em degraus da
+            // malha (o mapa é 256²) aparecia em volta do cabelo e das janelas.
+            // Liso e suavizado, o que estica fica escondido atrás do sujeito.
+            // A contraluz da borda fica só no Sujeito: no fundo (que também tem
+            // o sujeito na foto) ela virava um fantasma claro deslocado na órbita.
+            if (source) for (EffectInstance& e : source->effects) {
+                if (e.type == lightType) { set(e, *lightParams, "rim", ParamValue::scalar(0.0f)); continue; }
+                if (e.type != reliefType) continue;
+                set(e, *reliefParams, "tear", ParamValue::scalar(0.0f));
+                set(e, *reliefParams, "smooth", ParamValue::scalar(55.0f));
+            }
         }
     }
     if (source) source->name = option_text(options, "backgroundName", source->name.c_str());
@@ -248,6 +306,17 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
             cam->camera.focusDistance = eye;
             cam->camera.nearPlane = def.nearZ;
             cam->camera.active = true;
+            // Lente de verdade (Camera Lens Blur do AE, Defocus do Blender): foco
+            // no sujeito (a parte perto do relevo), o fundo desfoca pela
+            // distância. Editável depois na câmera (Profundidade de campo).
+            const bool lens = flag(options, "lens", true);
+            const f32 subjectFocus = std::max(def.nearZ + 1.0f, eye + nearZ * 0.6f);
+            if (lens) {
+                cam->camera.dofEnabled = true;
+                cam->camera.focusDistance = subjectFocus;
+                cam->camera.aperture = 2.0f;
+                cam->camera.blurAmount = 1.0f;
+            }
             const i64 frames = std::max<i64>(2, cam->end.value - cam->start.value);
             const f64 seconds = number(options, "seconds", 0.0f, 0.0f, 600.0f);
             const i64 span = seconds > 0.0 ? std::min<i64>(frames, std::max<i64>(2, static_cast<i64>(seconds * comp->fps()))) : frames;
@@ -264,6 +333,8 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
                 case DepthSceneMove::Dolly:
                     key(TrackProperty::PositionZ, c.z, c.z + dollyZ);
                     key(TrackProperty::PositionX, c.x - dollyX, c.x + dollyX);
+                    // O foco acompanha o sujeito enquanto a câmera chega perto.
+                    if (lens) key(TrackProperty::FocusDistance, subjectFocus, std::max(def.nearZ + 1.0f, subjectFocus - dollyZ));
                     break;
                 case DepthSceneMove::Truck:
                     key(TrackProperty::PositionX, c.x - travel, c.x + travel);

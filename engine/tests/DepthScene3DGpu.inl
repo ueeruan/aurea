@@ -247,15 +247,28 @@ AUREA_TEST(DepthScene3D, FogGrowsWithDistance) {
     AUREA_REQUIRE_GPU();
     using namespace depth_scene_test;
     Scene s(kV, kV);
-    const LayerId id = s.image(room(), kV * 0.5f, kV * 0.5f);
+    // A janela (longe) e a cadeira (perto) igualmente claras na sala escura.
+    ImagePixels px = room();
+    for (u32 y = 100; y < 140; ++y) for (u32 x = 100; x < 140; ++x) {
+        u8* q = &px.rgba[(static_cast<usize>(y) * kV + x) * 4];
+        q[0] = q[1] = q[2] = 255;
+    }
+    const LayerId id = s.image(std::move(px), kV * 0.5f, kV * 0.5f);
     inject(s, id, kV, kV, chair);
     auto& fx = volume(s, id);
     fx.params[0].constant = ParamValue::scalar(0.0f);
-    fx.params[10].constant = ParamValue::scalar(80.0f);
+    fx.params[10].constant = ParamValue::scalar(0.0f);
+    fx.params[13].constant = ParamValue::scalar(0.0f);   // sem poeira
+    const FloatImage clear = s.render(FrameIndex{0}, 1, true);
+    s.comp->layer(id)->effects.back().params[10].constant = ParamValue::scalar(80.0f);
     const FloatImage im = s.render(FrameIndex{0}, 1, true);
-    const f32 nearLuma = luma(im, 120, 120), farLuma = luma(im, 200, 230);
-    std::printf("    perto %.4f, longe %.4f ", nearLuma, farLuma);
-    AUREA_CHECK(farLuma > nearLuma + 0.05f);
+    // A névoa física leva a superfície para a cor do ar: quanto mais longe,
+    // mais ela muda (perto quase não muda).
+    const f32 nearChange = std::fabs(luma(im, 120, 120) - luma(clear, 120, 120));
+    const f32 farChange = std::fabs(luma(im, 50, 50) - luma(clear, 50, 50));
+    std::printf("    perto %.4f, longe %.4f ", nearChange, farChange);
+    AUREA_CHECK(farChange > nearChange * 2.0f);
+    AUREA_CHECK(farChange > 0.02f);
 }
 
 AUREA_TEST(DepthScene3D, DustGlowsInTheLightAndMovesInTime) {
@@ -399,9 +412,13 @@ AUREA_TEST(DepthScene3DDemo, OrbitSequenceLikeTheTool) {
         auto& light = s.add_effect(bg, effect_keys::kVolumetricLight);
         set(light, lightParams, "dust", ParamValue::scalar(45.0f));
         set(light, lightParams, "fog", ParamValue::scalar(20.0f));
+        Vec2 found{};
         if (const char* lx = std::getenv("AUREA_DEMO_LIGHT"); lx && *lx) {
             f32 x = 0.15f, y = 0.05f; (void)std::sscanf(lx, "%f,%f", &x, &y);
             set(light, lightParams, "light", ParamValue::vec2(x, y));
+        } else if (depth_relief::find_light(photo.rgba.data(), photo.width, photo.height, found)) {
+            set(light, lightParams, "light", ParamValue::vec2(found.x, found.y));
+            std::printf("[luz %.2f,%.2f] ", found.x, found.y);
         }
     }
     auto& relief = s.add_effect(bg, effect_keys::kDepthRelief);
@@ -412,14 +429,33 @@ AUREA_TEST(DepthScene3DDemo, OrbitSequenceLikeTheTool) {
         Layer* l = s.comp->layer(subj);
         l->threeD = true;
         l->transform.position.z -= 1.0f;
+        if (withLight && !std::getenv("AUREA_DEPTH_SEQ_SUBJECT_DARK")) {
+            // A mesma luz do fundo, antes do recorte (como o Engine faz).
+            const EffectInstance copyOfLight = s.comp->layer(bg)->effects.front();
+            EffectInstance& lit = s.add_effect(subj, effect_keys::kVolumetricLight);
+            const u32 id = lit.id;
+            lit = copyOfLight;
+            lit.id = id;
+        }
         (void)s.add_effect(subj, effect_keys::kBackgroundRemove);
         auto& r = s.add_effect(subj, effect_keys::kDepthRelief);
         set(r, reliefParams, "depth", ParamValue::scalar(std::min(screenDepth / scale, depth_relief::kMaxDepth)));
         set(r, reliefParams, "focus", ParamValue::scalar(focus * 100.0f));
         set(r, reliefParams, "tear", ParamValue::scalar(0.0f));
         set(r, reliefParams, "fill", ParamValue::boolean(false));
+        EffectInstance& back = s.comp->layer(bg)->effects.back();   // o relevo do fundo
+        set(back, reliefParams, "tear", ParamValue::scalar(0.0f));
+        set(back, reliefParams, "smooth", ParamValue::scalar(55.0f));
+        if (withLight) set(s.comp->layer(bg)->effects.front(), lightParams, "rim", ParamValue::scalar(0.0f));
     }
     Layer* cam = depth_scene_test::camera(s, 0.0f);
+    if (!std::getenv("AUREA_DEPTH_SEQ_NOLENS")) {
+        cam->camera.dofEnabled = true;
+        cam->camera.focusDistance = std::max(def.nearZ + 1.0f, eye + nearZ * 0.6f);
+        cam->camera.aperture = 2.0f;
+        cam->camera.blurAmount = 1.0f;
+        if (const char* f = std::getenv("AUREA_DEPTH_SEQ_FSTOP"); f && *f) cam->camera.aperture = static_cast<f32>(std::atof(f));
+    }
     for (u32 i = 0; i < frames; ++i) {
         const f32 t = static_cast<f32>(i) / static_cast<f32>(frames - 1);
         const f32 e = t * t * (3.0f - 2.0f * t);   // ease in/out

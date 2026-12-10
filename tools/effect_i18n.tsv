@@ -7248,6 +7248,10 @@ aurea.ai.volumetric_light	16	quality	1	fxo_good
 aurea.ai.volumetric_light	16	quality	2	fxo_maximum_2
 aurea.ai.volumetric_light	17	light_only	-1	fxo_light_only
 aurea.ai.volumetric_light	18	invert	-1	deep_light_invert_depth
+aurea.ai.volumetric_light	19	surface	-1	fxl_light_on_surfaces
+aurea.ai.volumetric_light	19	surface	-2	fxt_the_light_hits_the_subject_and_the_backg
+aurea.ai.volumetric_light	20	rim	-1	fxl_edge_backlight
+aurea.ai.volumetric_light	20	rim	-2	fxt_lights_the_edge_of_what_is_in_front_on_t
 aurea.ai.volumetric_light	1	light_section	-3	fxl_light
 aurea.ai.volumetric_light	2	rays_section	-3	fxs_shafts
 aurea.ai.volumetric_light	3	air_section	-3	fxs_fog_and_dust

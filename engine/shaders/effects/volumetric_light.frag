@@ -61,21 +61,71 @@ float near_at(vec2 px) {
     return p.p6.y > 0.5 ? 1.0 - n : n;
 }
 
+/// Raio (px) da região da fonte: só a luz e o que está em volta dela emitem
+/// feixes (como o Sun Beams do Blender sobre a fonte, não sobre todo brilho).
+float source_radius() { return max(p.p5.w * 2.5, 0.22 * max(p.p2.z, p.p2.w)); }
+
 vec3 emission(vec2 uv) {
     vec2 px = layer_px(uv);
     if (p.p1.w < 0.5) {
         vec4 c = unpremultiply(texture(u_tex0, uv * p.uvMap.xy + p.uvMap.zw));
         float l = aurea_luma(aurea_linear_to_srgb(max(c.rgb, vec3(0.0))));
         float gate = smoothstep(p.p0.z - 0.08, p.p0.z + 0.08, l) * c.a;
-        return mix(vec3(1.0), c.rgb, 0.5) * gate;
+        float r = length(px - p.p1.xy) / source_radius();
+        // A cor real da fonte (lâmpada quente, céu frio), um pouco aberta.
+        return mix(vec3(aurea_luma(c.rgb)), c.rgb, 0.85) * 1.6 * gate * exp(-r * r);
     }
     float r = length(px - p.p1.xy) / max(p.p5.w, 1.0);
     return vec3(exp(-r * r * 2.5));
 }
 
-/// O quanto o px é um obstáculo para a luz: mais perto que a própria luz.
-float occluder(vec2 px, float lightNear) {
-    return smoothstep(lightNear + 0.15, lightNear + 0.35, near_at(px)) * p.p4.y;
+/// Henyey-Greenstein (g = 0.55, espalhamento para a frente) relativo ao pico:
+/// o ar fica mais claro olhando PARA a luz. O ângulo vem da distância na tela
+/// até a luz com uma distância focal de ~0.9 da diagonal.
+float forward_phase(vec2 px) {
+    const float g = 0.55;
+    float f = 0.9 * length(p.p2.zw);
+    float r = length(px - p.p1.xy) / max(f, 1.0);
+    float c = inversesqrt(1.0 + r * r);
+    float hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
+    float peak = (1.0 - g * g) / pow(1.0 - g, 3.0);
+    return hg / peak;
+}
+
+/// A luz do ambiente da própria cena (como a luz do mundo no Blender): média
+/// em grade fixa (sem fantasmas), pesada pela proximidade do pixel.
+vec3 ambient_at(vec2 uv) {
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int y = 0; y < 6; ++y) for (int x = 0; x < 6; ++x) {
+        vec2 g = (vec2(x, y) + 0.5) / 6.0;
+        vec2 d = (g - uv) * vec2(1.0, p.p2.w / max(p.p2.z, 1.0));
+        float w = exp(-dot(d, d) * 9.0) + 0.02;
+        vec4 c = unpremultiply(texture(u_tex0, g * p.uvMap.xy + p.uvMap.zw));
+        sum += max(c.rgb, vec3(0.0)) * w * c.a;
+        total += w * c.a;
+    }
+    return sum / max(total, 1e-4);
+}
+
+vec3 soft_knee(vec3 x) {
+    const float k = 0.85;
+    vec3 over = max(x - k, vec3(0.0));
+    return min(x, vec3(k)) + (1.0 - k) * (1.0 - exp(-over / (1.0 - k)));
+}
+
+/// O quanto um ponto (perto = `n`) é obstáculo para a luz: mais perto que ela.
+float occluder(float n, float lightNear) {
+    return smoothstep(lightNear + 0.15, lightNear + 0.35, n) * p.p4.y;
+}
+
+/// Normal da superfície pela profundidade da IA (z para a câmera), com a
+/// altura em px de `s` × proximidade; derivada em 2 texels do mapa.
+vec3 surface_normal(vec2 px, float s) {
+    float e = max(max(p.p3.x, p.p3.y) / 256.0 * 2.0, 1.0);
+    float hx = (near_at(px + vec2(e, 0.0)) - near_at(px - vec2(e, 0.0))) * s / (2.0 * e);
+    float hy = (near_at(px + vec2(0.0, e)) - near_at(px - vec2(0.0, e))) * s / (2.0 * e);
+    return normalize(vec3(-hx, -hy, 1.0));
 }
 
 /// Poeira em três fatias de profundidade: cobertura (0..1) dos grãos à frente
@@ -121,42 +171,103 @@ void main() {
     vec3 shafts = vec3(0.0);
     float weight = 1.0, total = 0.0, transmit = 1.0;
     float decay = mix(0.94, 0.999, clamp(p.p0.w, 0.0, 1.0));
+    // Luz nas superfícies: a sombra é o que fica NA FRENTE do raio que vai do
+    // ponto até a luz (a profundidade do raio anda do ponto até a da luz).
+    const bool relight = p.offset.z > 0.0 && p.p4.w > 0.5;
+    float shadow = 1.0;
     for (int i = 0; i < 128; ++i) {
         if (i >= samples) break;
         float t = (float(i) + jitter) / float(samples);
         vec2 q = v_uv + path * t;
-        if (p.p4.w > 0.5 && p.p4.y > 0.0) transmit *= exp(-occluder(layer_px(q), lightNear) * stepPx * 0.25);
+        float nq = p.p4.w > 0.5 ? near_at(layer_px(q)) : 0.0;
+        if (p.p4.w > 0.5 && p.p4.y > 0.0) transmit *= exp(-occluder(nq, lightNear) * stepPx * 0.25);
+        if (relight) {
+            float tl = t * p.p0.y;   // fração do caminho até a luz
+            float ray = mix(surfaceNear, lightNear, tl);
+            shadow *= exp(-smoothstep(0.03, 0.12, nq - ray) * stepPx * 0.06);
+        }
         shafts += emission(q) * (weight * transmit);
         total += weight;
         weight *= decay;
     }
-    shafts = shafts / max(total, 1e-4) * p.p0.x * p.color.rgb;
-    // Mais ar entre a câmera e o fundo = mais luz espalhada no caminho.
-    float air = mix(1.0, 0.3 + 0.7 * (1.0 - surfaceNear), p.p4.y * p.p4.w);
+    const float phase = forward_phase(px);
+    shafts = shafts / max(total, 1e-4) * p.p0.x * p.color.rgb * (0.35 + 0.65 * phase);
+
+    // Distância de verdade: a IA dá disparidade (≈ 1/distância), então o ar
+    // até o fundo cresce muito mais que até o meio da cena.
+    float dist = 0.6;
+    if (p.p4.w > 0.5) {
+        const float e = 0.15;
+        dist = (1.0 / (e + surfaceNear) - 1.0 / (1.0 + e)) / (1.0 / e - 1.0 / (1.0 + e));
+    }
+    // Mais ar entre a câmera e a superfície = mais luz espalhada no caminho.
+    float air = mix(1.0, 0.25 + 0.75 * sqrt(dist), p.p4.y * p.p4.w);
     shafts *= air;
 
-    // Névoa: cresce com a distância; mais clara perto da luz.
     vec4 color = base;
-    if (p.p4.x > 0.0) {
-        float far = p.p4.w > 0.5 ? 1.0 - surfaceNear : 0.6;
-        float amount = 1.0 - exp(-p.p4.x * 1.6 * pow(far, 1.3));
-        float glow = exp(-length(px - p.p1.xy) / max(0.55 * max(p.p2.z, p.p2.w), 1.0));
-        vec3 fogLight = p.fog.rgb * (0.25 + 0.75 * glow * p.p6.w) + p.color.rgb * glow * 0.15 * p.p0.x;
-        color.rgb = mix(color.rgb, fogLight * color.a, amount);
+
+    // A luz bate nas superfícies como se estivesse ali (o sujeito e o fundo):
+    // difusa pela normal da IA, contraluz na borda virada para a luz (rim do
+    // cabelo e do ombro), queda com a distância e sombra do que está na frente.
+    if (relight) {
+        float s = 0.3 * max(p.p2.z, p.p2.w);
+        vec3 n = surface_normal(px, s);
+        vec3 l = vec3(p.p1.xy, lightNear * s) - vec3(px, surfaceNear * s);
+        float dl = length(l);
+        vec3 ld = l / max(dl, 1e-3);
+        float diffuse = max((dot(n, ld) + 0.2) / 1.2, 0.0);
+        // Contraluz (rim / light wrap): a borda do que está na frente, do lado
+        // virado para a luz — logo depois dela, NA DIREÇÃO da luz, a cena fica
+        // bem mais longe (o fundo iluminado aparece atrás do cabelo e do ombro).
+        vec2 towards = normalize(ld.xy + vec2(1e-5));
+        float reach = 0.012 * length(p.p2.zw);
+        float drop = max(surfaceNear - near_at(px + towards * reach),
+                         surfaceNear - near_at(px + towards * reach * 2.2));
+        float rim = smoothstep(0.06, 0.28, drop);
+        float falloff = 1.0 / (1.0 + pow(dl / (0.55 * length(p.p2.zw)), 2.0));
+        vec3 albedo = color.rgb * 0.85 + vec3(0.06) * color.a;
+        float k = p.p0.x * p.offset.z * falloff;
+        // Difusa e o banho de luz da sala (o lado da luz esquenta), com sombra.
+        vec3 lit = albedo * p.color.rgb * k * (diffuse * 0.6 + 0.22) * shadow;
+        // A borda acende mesmo em cabelo escuro (brilho do fio + luz que vaza).
+        lit += (albedo * 1.3 + vec3(0.1) * color.a) * p.color.rgb * k * rim * 1.5 * p.offset.w * max(shadow, 0.35);
+        color.rgb += lit;
     }
 
-    // Poeira que só aparece na luz (e um pouco no ar).
+    // Névoa física (Mist/World volume do Blender, Fog 3D do AE): a superfície
+    // chega atenuada (transmitância) e o ar soma a luz que espalha — a luz do
+    // ambiente da própria cena, levemente tingida, e a da fonte para a frente.
+    vec3 inscatter = vec3(0.0);
+    float fogAmount = 0.0;
+    if (p.p4.x > 0.0) {
+        float transmit = exp(-p.p4.x * 3.2 * dist);
+        fogAmount = 1.0 - transmit;
+        vec3 amb = ambient_at(v_uv);
+        float ambL = aurea_luma(amb);
+        vec3 tint = p.fog.rgb * (ambL / max(aurea_luma(p.fog.rgb), 1e-3));
+        vec3 ambientAir = mix(amb, tint, 0.35) * 0.95;
+        vec3 lightAir = p.color.rgb * p.p0.x * 0.45 * p.p6.w * phase;
+        inscatter = (ambientAir + lightAir) * fogAmount;
+        color.rgb = color.rgb * transmit + inscatter * color.a;
+    }
+
+    // Poeira que só aparece dentro da luz.
     vec3 dustLight = vec3(0.0);
     if (p.p5.x > 0.0) {
-        float lit = aurea_luma(shafts) + 0.008;
+        float lit = aurea_luma(shafts) + 0.03 * phase * p.p0.x;
         dustLight = p.color.rgb * dust(px, surfaceNear) * lit * 2.2;
     }
 
     vec3 light = shafts + dustLight;
     if (p.p6.x > 0.5) {
-        float a = clamp(aurea_luma(light), 0.0, 1.0);
-        o_color = vec4(light, a);
+        vec3 only = light + inscatter;
+        float a = clamp(aurea_luma(only), 0.0, 1.0);
+        o_color = vec4(only, a);
         return;
     }
-    o_color = vec4(color.rgb + light * max(color.a, 0.0), color.a);
+    // Soma da luz com o realce comprimido suave (sem estourar em branco
+    // chapado), só onde a luz entrou.
+    vec3 sum = color.rgb + light * max(color.a, 0.0);
+    float lit = clamp(aurea_luma(light) * 4.0, 0.0, 1.0);
+    o_color = vec4(mix(sum, soft_knee(sum), lit), color.a);
 }

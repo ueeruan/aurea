@@ -10,6 +10,7 @@
 //  Fora da cena 3D a camada segue plana (o efeito não muda a imagem 2D).
 // =============================================================================
 #include "aurea/effects/Effect.hpp"
+#include <algorithm>
 #include <cmath>
 
 namespace aurea::depth_relief {
@@ -43,6 +44,47 @@ inline constexpr f32 kMaxDepth = 8192.0f;
         }
     }
     return g;
+}
+
+/// Onde está a luz da foto (0..1 da imagem): a região clara mais forte, com a
+/// imagem borrada (uma lâmpada, a janela, o céu) e um leve peso para o alto.
+/// false = nenhuma área clara o bastante (a luz fica no padrão).
+[[nodiscard]] inline bool find_light(const u8* rgba, u32 w, u32 h, Vec2& out) noexcept {
+    if (!rgba || w < 4 || h < 4) return false;
+    constexpr u32 kGrid = 40;
+    const u32 gw = kGrid, gh = std::max<u32>(4, static_cast<u32>(kGrid * static_cast<f32>(h) / static_cast<f32>(w)));
+    f32 cells[kGrid * 128]{};
+    if (gh > 128) return false;
+    for (u32 gy = 0; gy < gh; ++gy) for (u32 gx = 0; gx < gw; ++gx) {
+        // 4×4 amostras por célula (a luma em sRGB, como o olho vê).
+        f32 sum = 0.0f;
+        for (u32 sy = 0; sy < 4; ++sy) for (u32 sx = 0; sx < 4; ++sx) {
+            const u32 x = std::min(w - 1, static_cast<u32>((gx + (sx + 0.5f) / 4.0f) * w / gw));
+            const u32 y = std::min(h - 1, static_cast<u32>((gy + (sy + 0.5f) / 4.0f) * h / gh));
+            const u8* p = rgba + (static_cast<usize>(y) * w + x) * 4;
+            sum += (0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2]) * (p[3] / 255.0f) / 255.0f;
+        }
+        cells[gy * gw + gx] = sum / 16.0f;
+    }
+    f32 best = -1.0f, bestLuma = 0.0f;
+    u32 bx = 0, by = 0;
+    for (u32 gy = 0; gy < gh; ++gy) for (u32 gx = 0; gx < gw; ++gx) {
+        f32 blur = 0.0f, wsum = 0.0f;   // 5×5: uma lâmpada, não um pixel
+        for (i32 dy = -2; dy <= 2; ++dy) for (i32 dx = -2; dx <= 2; ++dx) {
+            const i32 x = static_cast<i32>(gx) + dx, y = static_cast<i32>(gy) + dy;
+            if (x < 0 || y < 0 || x >= static_cast<i32>(gw) || y >= static_cast<i32>(gh)) continue;
+            const f32 k = 1.0f / (1.0f + static_cast<f32>(dx * dx + dy * dy));
+            blur += cells[static_cast<u32>(y) * gw + static_cast<u32>(x)] * k;
+            wsum += k;
+        }
+        blur /= wsum;
+        const f32 peak = std::max(blur, cells[gy * gw + gx] * 0.8f);
+        const f32 score = peak * peak * (1.12f - 0.3f * (static_cast<f32>(gy) + 0.5f) / static_cast<f32>(gh));
+        if (score > best) { best = score; bestLuma = peak; bx = gx; by = gy; }
+    }
+    if (bestLuma < 0.55f) return false;
+    out = Vec2{(static_cast<f32>(bx) + 0.5f) / static_cast<f32>(gw), (static_cast<f32>(by) + 0.5f) / static_cast<f32>(gh)};
+    return true;
 }
 
 /// Espelho do fim do bloco `ReliefBlock` de scene3d/depth_relief.vert.

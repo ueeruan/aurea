@@ -6002,6 +6002,7 @@ para editar la curva.</string>
     <string name="depth_scene_light">Luz volumétrica (haces)</string>
     <string name="depth_scene_fog">Niebla</string>
     <string name="depth_scene_dust">Polvo en el aire</string>
+    <string name="depth_scene_lens">Desenfoque de lente (foco en el sujeto)</string>
     <string name="depth_scene_move">Movimiento de cámara</string>
     <string name="depth_scene_move_none">Fija</string>
     <string name="depth_scene_move_dolly">Acercar</string>
@@ -6051,4 +6052,8 @@ para editar la curva.</string>
     <string name="fxl_dust_motion">Movimiento del polvo</string>
     <string name="fxs_shafts">Haces</string>
     <string name="fxs_fog_and_dust">Niebla y polvo</string>
+    <string name="fxl_light_on_surfaces">Luz en las superficies</string>
+    <string name="fxt_the_light_hits_the_subject_and_the_backg">La luz incide en el sujeto y en el fondo como si estuviera en la escena: ilumina el lado que mira hacia ella, enciende el borde a contraluz y proyecta sombras.</string>
+    <string name="fxl_edge_backlight">Contraluz en el borde</string>
+    <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">Enciende el borde de lo que está delante, del lado de la luz (cabello y hombros a contraluz).</string>
 </resources>

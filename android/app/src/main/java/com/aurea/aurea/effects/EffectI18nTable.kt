@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(9530).apply {
+        HashMap<Long, IntArray>(9534).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -4934,6 +4934,8 @@ internal object EffectI18nTable {
         m.put("aurea.ai.volumetric_light", 16, /* quality */ intArrayOf(R.string.fxl_quality, R.string.fxo_fast, R.string.fxo_good, R.string.fxo_maximum_2))
         m.put("aurea.ai.volumetric_light", 17, /* light_only */ intArrayOf(R.string.fxo_light_only))
         m.put("aurea.ai.volumetric_light", 18, /* invert */ intArrayOf(R.string.deep_light_invert_depth))
+        m.put("aurea.ai.volumetric_light", 19, /* surface */ intArrayOf(R.string.fxl_light_on_surfaces))
+        m.put("aurea.ai.volumetric_light", 20, /* rim */ intArrayOf(R.string.fxl_edge_backlight))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */
@@ -4983,6 +4985,8 @@ internal object EffectI18nTable {
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.depth_relief"), 9), R.string.fxt_where_the_camera_reveals_what_was_behind) // fill
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.volumetric_light"), 8), R.string.fxt_the_light_is_at_least_this_far_away_100) // light_depth
             put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.volumetric_light"), 9), R.string.fxt_uses_ai_depth_objects_in_front_of_the_li) // occlusion
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.volumetric_light"), 19), R.string.fxt_the_light_hits_the_subject_and_the_backg) // surface
+            put(slot(com.aurea.aurea.editor.panels.effectTypeId("aurea.ai.volumetric_light"), 20), R.string.fxt_lights_the_edge_of_what_is_in_front_on_t) // rim
         }
     }
 

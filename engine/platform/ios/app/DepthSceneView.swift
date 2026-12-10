@@ -24,12 +24,13 @@ enum DepthSceneMove: String, CaseIterable {
 
 /// O pedido JSON do motor (conta pura, testável): os mesmos campos do Android.
 func depthSceneRequest(separate: Bool, light: Bool, fog: Bool, dust: Bool, move: DepthSceneMove,
-                       strength: Double, depth: Double) -> String {
+                       strength: Double, depth: Double, lens: Bool = true) -> String {
     let fields: [String: Any] = [
         "separate": separate,
         "light": light,
         "fog": light && fog,
         "dust": light && dust,
+        "lens": move != .none && lens,
         "move": move.rawValue,
         "strength": strength,
         "depth": depth,
@@ -47,6 +48,7 @@ private struct DepthSceneSheet: View {
     @State private var light = true
     @State private var fog = true
     @State private var dust = true
+    @State private var lens = true
     @State private var move: DepthSceneMove = .dolly
     @State private var strength = 50.0
     @State private var depth = 50.0
@@ -72,7 +74,10 @@ private struct DepthSceneSheet: View {
                     toggle("depth_scene_dust", $dust, "depthScene.dust")
                 }
                 movePicker
-                if move != .none { slider("depth_scene_strength", $strength, "depthScene.strength") }
+                if move != .none {
+                    toggle("depth_scene_lens", $lens, "depthScene.lens")
+                    slider("depth_scene_strength", $strength, "depthScene.strength")
+                }
                 slider("depth_scene_depth", $depth, "depthScene.depth")
                 if let issue {
                     Text(issue).font(.aurea(size: 14)).foregroundStyle(AureaColors.text)
@@ -204,7 +209,7 @@ private struct DepthSceneSheet: View {
         }
         if model.status.playing != 0 { model.pause() }
         let request = depthSceneRequest(separate: separate, light: light, fog: fog, dust: dust, move: move,
-                                        strength: strength, depth: depth)
+                                        strength: strength, depth: depth, lens: lens)
         let engine = model.engine
         let project = model.projectURL
         let target = layer

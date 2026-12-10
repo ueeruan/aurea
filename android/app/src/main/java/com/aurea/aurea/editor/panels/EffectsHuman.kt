@@ -1659,8 +1659,8 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     ))
     put("aurea.ai.volumetric_light", EffectHuman(
         name = R.string.fx_name_volumetric_light,
-        keywords = "luz volumetrica volumetric light raios god rays feixes nevoa fog poeira dust ia ai",
-        principal = listOf(0, 1, 2, 3, 5, 10, 13),
+        keywords = "luz volumetrica volumetric light raios god rays feixes nevoa fog poeira dust ia ai contraluz rim relight",
+        principal = listOf(0, 1, 2, 19, 3, 5, 10, 13),
     ))
     put("aurea.ai.depth_map", EffectHuman(
         name = R.string.fx_name_depth_map,

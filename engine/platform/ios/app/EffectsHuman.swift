@@ -1541,8 +1541,8 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
         principal: [0, 1, 3, 9, 5, 2])),
     ("aurea.ai.volumetric_light", FxEffectHuman(
         name: "fx_name_volumetric_light",
-        keywords: "luz volumetrica volumetric light raios god rays feixes nevoa fog poeira dust ia ai",
-        principal: [0, 1, 2, 3, 5, 10, 13])),
+        keywords: "luz volumetrica volumetric light raios god rays feixes nevoa fog poeira dust ia ai contraluz rim relight",
+        principal: [0, 1, 2, 19, 3, 5, 10, 13])),
     ("aurea.ai.depth_map", FxEffectHuman(
         name: "fx_name_depth_map",
         keywords: "profundidade depth mapa ia ai midas distancia perto longe z matte fundo",

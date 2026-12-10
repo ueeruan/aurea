@@ -5992,6 +5992,7 @@
     <string name="depth_scene_light">体积光（光束）</string>
     <string name="depth_scene_fog">雾</string>
     <string name="depth_scene_dust">空气中的灰尘</string>
+    <string name="depth_scene_lens">镜头虚化（对焦主体）</string>
     <string name="depth_scene_move">镜头运动</string>
     <string name="depth_scene_move_none">静止</string>
     <string name="depth_scene_move_dolly">推近</string>
@@ -6035,6 +6036,10 @@
     <string name="fxl_light_size">光源大小</string>
     <string name="fxt_the_light_is_at_least_this_far_away_100">光源至少在这么远的位置（100% = 在最后方，像窗户）；比它更近的物体会在光束中投下阴影。</string>
     <string name="fxl_depth_occlusion">深度遮挡</string>
+    <string name="fxl_light_on_surfaces">表面光照</string>
+    <string name="fxt_the_light_hits_the_subject_and_the_backg">光线像真的在场景中一样照在主体和背景上：照亮朝向它的一面，在逆光中点亮边缘，并投下阴影。</string>
+    <string name="fxl_edge_backlight">边缘逆光</string>
+    <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">在光源一侧点亮前方物体的边缘（逆光中的头发和肩膀）。</string>
     <string name="fxt_uses_ai_depth_objects_in_front_of_the_li">使用 AI 深度：光源前方的物体会遮挡光束。</string>
     <string name="fxl_fog_color_2">雾的颜色</string>
     <string name="fxl_fog_lit_by_the_light">被光照亮的雾</string>

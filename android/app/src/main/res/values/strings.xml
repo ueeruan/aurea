@@ -6078,6 +6078,7 @@
     <string name="depth_scene_light">Luz volumétrica (feixes)</string>
     <string name="depth_scene_fog">Névoa</string>
     <string name="depth_scene_dust">Poeira no ar</string>
+    <string name="depth_scene_lens">Desfoque de lente (foco no sujeito)</string>
     <string name="depth_scene_move">Movimento da câmera</string>
     <string name="depth_scene_move_none">Parada</string>
     <string name="depth_scene_move_dolly">Aproximar</string>
@@ -6127,4 +6128,8 @@
     <string name="fxl_dust_motion">Movimento da poeira</string>
     <string name="fxs_shafts">Feixes</string>
     <string name="fxs_fog_and_dust">Névoa e poeira</string>
+    <string name="fxl_light_on_surfaces">Luz nas superfícies</string>
+    <string name="fxt_the_light_hits_the_subject_and_the_backg">A luz bate no sujeito e no fundo como se estivesse na cena: ilumina o lado virado para ela, acende a borda em contraluz e faz sombra.</string>
+    <string name="fxl_edge_backlight">Contraluz na borda</string>
+    <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">Acende a borda do que está na frente, do lado da luz (cabelo e ombro em contraluz).</string>
 </resources>

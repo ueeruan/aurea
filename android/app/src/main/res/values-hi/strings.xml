@@ -6003,6 +6003,7 @@
     <string name="depth_scene_light">वॉल्यूमेट्रिक लाइट (किरणें)</string>
     <string name="depth_scene_fog">कोहरा</string>
     <string name="depth_scene_dust">हवा में धूल</string>
+    <string name="depth_scene_lens">लेंस ब्लर (विषय पर फोकस)</string>
     <string name="depth_scene_move">कैमरा मूवमेंट</string>
     <string name="depth_scene_move_none">स्थिर</string>
     <string name="depth_scene_move_dolly">पास जाएँ</string>
@@ -6052,4 +6053,8 @@
     <string name="fxl_dust_motion">धूल की गति</string>
     <string name="fxs_shafts">किरणें</string>
     <string name="fxs_fog_and_dust">कोहरा और धूल</string>
+    <string name="fxl_light_on_surfaces">सतहों पर रोशनी</string>
+    <string name="fxt_the_light_hits_the_subject_and_the_backg">रोशनी विषय और पृष्ठभूमि पर ऐसे पड़ती है जैसे वह दृश्य में हो: उसकी ओर वाला हिस्सा रोशन होता है, बैकलाइट में किनारा चमकता है और छाया बनती है।</string>
+    <string name="fxl_edge_backlight">किनारे पर बैकलाइट</string>
+    <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">सामने की चीज़ का किनारा रोशनी की तरफ़ से चमकाता है (बैकलाइट में बाल और कंधे)।</string>
 </resources>

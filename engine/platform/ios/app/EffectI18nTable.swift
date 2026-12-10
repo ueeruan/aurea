@@ -4782,6 +4782,8 @@ enum EffectI18nTable {
     aurea.ai.volumetric_light|16|quality|fxl_quality|fxo_fast,fxo_good,fxo_maximum_2
     aurea.ai.volumetric_light|17|light_only|fxo_light_only|
     aurea.ai.volumetric_light|18|invert|deep_light_invert_depth|
+    aurea.ai.volumetric_light|19|surface|fxl_light_on_surfaces|
+    aurea.ai.volumetric_light|20|rim|fxl_edge_backlight|
     """
 
     /// "typeId#índice" → dica do parâmetro.
@@ -4840,6 +4842,8 @@ enum EffectI18nTable {
     aurea.ai.depth_relief|9|fill|fxt_where_the_camera_reveals_what_was_behind
     aurea.ai.volumetric_light|8|light_depth|fxt_the_light_is_at_least_this_far_away_100
     aurea.ai.volumetric_light|9|occlusion|fxt_uses_ai_depth_objects_in_front_of_the_li
+    aurea.ai.volumetric_light|19|surface|fxt_the_light_hits_the_subject_and_the_backg
+    aurea.ai.volumetric_light|20|rim|fxt_lights_the_edge_of_what_is_in_front_on_t
     """
 
     /// "typeId#índice" → título da seção (índice = ordinal).

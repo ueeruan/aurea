@@ -6045,6 +6045,7 @@ to edit the curve.</string>
     <string name="depth_scene_light">Volumetric light (shafts)</string>
     <string name="depth_scene_fog">Fog</string>
     <string name="depth_scene_dust">Dust in the air</string>
+    <string name="depth_scene_lens">Lens blur (focus on the subject)</string>
     <string name="depth_scene_move">Camera move</string>
     <string name="depth_scene_move_none">Still</string>
     <string name="depth_scene_move_dolly">Push in</string>
@@ -6094,4 +6095,8 @@ to edit the curve.</string>
     <string name="fxl_dust_motion">Dust motion</string>
     <string name="fxs_shafts">Shafts</string>
     <string name="fxs_fog_and_dust">Fog and dust</string>
+    <string name="fxl_light_on_surfaces">Light on surfaces</string>
+    <string name="fxt_the_light_hits_the_subject_and_the_backg">The light hits the subject and the background as if it were in the scene: it lights the side facing it, glows on backlit edges and casts shadows.</string>
+    <string name="fxl_edge_backlight">Edge backlight</string>
+    <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">Lights the edge of what is in front, on the side of the light (backlit hair and shoulders).</string>
 </resources>

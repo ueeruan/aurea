@@ -6001,6 +6001,7 @@
     <string name="depth_scene_light">ضوء حجمي (أشعة)</string>
     <string name="depth_scene_fog">ضباب</string>
     <string name="depth_scene_dust">غبار في الهواء</string>
+    <string name="depth_scene_lens">تمويه العدسة (التركيز على الموضوع)</string>
     <string name="depth_scene_move">حركة الكاميرا</string>
     <string name="depth_scene_move_none">ثابتة</string>
     <string name="depth_scene_move_dolly">اقتراب</string>
@@ -6050,4 +6051,8 @@
     <string name="fxl_dust_motion">حركة الغبار</string>
     <string name="fxs_shafts">الأشعة</string>
     <string name="fxs_fog_and_dust">الضباب والغبار</string>
+    <string name="fxl_light_on_surfaces">الضوء على الأسطح</string>
+    <string name="fxt_the_light_hits_the_subject_and_the_backg">يسقط الضوء على الموضوع والخلفية كأنه داخل المشهد: يضيء الجانب المواجه له، ويُشعل الحافة في الإضاءة الخلفية، ويصنع الظلال.</string>
+    <string name="fxl_edge_backlight">إضاءة خلفية على الحافة</string>
+    <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">يُضيء حافة ما في الأمام من جهة الضوء (الشعر والكتفان في إضاءة خلفية).</string>
 </resources>

@@ -86,6 +86,7 @@ internal class DepthSceneState(
     var light by mutableStateOf(true)
     var fog by mutableStateOf(true)
     var dust by mutableStateOf(true)
+    var lens by mutableStateOf(true)
     var move by mutableStateOf(DepthSceneMove.Dolly)
     var strength by mutableFloatStateOf(50f)
     var depth by mutableFloatStateOf(50f)
@@ -111,6 +112,7 @@ internal class DepthSceneState(
         .put("light", light)
         .put("fog", light && fog)
         .put("dust", light && dust)
+        .put("lens", move != DepthSceneMove.None && lens)
         .put("move", move.requestValue)
         .put("strength", strength.toDouble())
         .put("depth", depth.toDouble())
@@ -221,6 +223,7 @@ internal fun DepthSceneSheet(state: DepthSceneState, onDone: (layer: Long, subje
                 }
             }
             if (state.move != DepthSceneMove.None) {
+                SceneSwitch(R.string.depth_scene_lens, "depthScene.lens", state.lens, enabled) { state.lens = it }
                 SceneSlider(R.string.depth_scene_strength, "depthScene.strength", state.strength, enabled) { state.strength = it }
             }
             SceneSlider(R.string.depth_scene_depth, "depthScene.depth", state.depth, enabled) { state.depth = it }

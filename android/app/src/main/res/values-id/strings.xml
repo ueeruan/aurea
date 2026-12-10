@@ -5997,6 +5997,7 @@ untuk mengedit kurvanya.</string>
     <string name="depth_scene_light">Cahaya volumetrik (berkas)</string>
     <string name="depth_scene_fog">Kabut</string>
     <string name="depth_scene_dust">Debu di udara</string>
+    <string name="depth_scene_lens">Blur lensa (fokus pada subjek)</string>
     <string name="depth_scene_move">Gerakan kamera</string>
     <string name="depth_scene_move_none">Diam</string>
     <string name="depth_scene_move_dolly">Mendekat</string>
@@ -6046,4 +6047,8 @@ untuk mengedit kurvanya.</string>
     <string name="fxl_dust_motion">Gerakan debu</string>
     <string name="fxs_shafts">Berkas</string>
     <string name="fxs_fog_and_dust">Kabut dan debu</string>
+    <string name="fxl_light_on_surfaces">Cahaya di permukaan</string>
+    <string name="fxt_the_light_hits_the_subject_and_the_backg">Cahaya mengenai subjek dan latar seolah ada di dalam adegan: menerangi sisi yang menghadapnya, menyalakan tepi saat cahaya dari belakang, dan membuat bayangan.</string>
+    <string name="fxl_edge_backlight">Cahaya belakang di tepi</string>
+    <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">Menyalakan tepi benda di depan, di sisi cahaya (rambut dan bahu dengan cahaya dari belakang).</string>
 </resources>

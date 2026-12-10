@@ -6723,5 +6723,17 @@
  },
  "Névoa e poeira": {
   "en": "Fog and dust", "es": "Niebla y polvo", "ru": "Туман и пыль", "hi": "कोहरा और धूल", "id": "Kabut dan debu", "ar": "الضباب والغبار"
+ },
+ "Luz nas superfícies": {
+  "en": "Light on surfaces", "es": "Luz en las superficies", "ru": "Свет на поверхностях", "hi": "सतहों पर रोशनी", "id": "Cahaya di permukaan", "ar": "الضوء على الأسطح"
+ },
+ "A luz bate no sujeito e no fundo como se estivesse na cena: ilumina o lado virado para ela, acende a borda em contraluz e faz sombra.": {
+  "en": "The light hits the subject and the background as if it were in the scene: it lights the side facing it, glows on backlit edges and casts shadows.", "es": "La luz incide en el sujeto y en el fondo como si estuviera en la escena: ilumina el lado que mira hacia ella, enciende el borde a contraluz y proyecta sombras.", "ru": "Свет падает на объект и фон, как будто он в сцене: освещает обращённую к нему сторону, подсвечивает край в контровом свете и даёт тени.", "hi": "रोशनी विषय और पृष्ठभूमि पर ऐसे पड़ती है जैसे वह दृश्य में हो: उसकी ओर वाला हिस्सा रोशन होता है, बैकलाइट में किनारा चमकता है और छाया बनती है।", "id": "Cahaya mengenai subjek dan latar seolah ada di dalam adegan: menerangi sisi yang menghadapnya, menyalakan tepi saat cahaya dari belakang, dan membuat bayangan.", "ar": "يسقط الضوء على الموضوع والخلفية كأنه داخل المشهد: يضيء الجانب المواجه له، ويُشعل الحافة في الإضاءة الخلفية، ويصنع الظلال."
+ },
+ "Contraluz na borda": {
+  "en": "Edge backlight", "es": "Contraluz en el borde", "ru": "Контровой свет по краю", "hi": "किनारे पर बैकलाइट", "id": "Cahaya belakang di tepi", "ar": "إضاءة خلفية على الحافة"
+ },
+ "Acende a borda do que está na frente, do lado da luz (cabelo e ombro em contraluz).": {
+  "en": "Lights the edge of what is in front, on the side of the light (backlit hair and shoulders).", "es": "Enciende el borde de lo que está delante, del lado de la luz (cabello y hombros a contraluz).", "ru": "Подсвечивает край того, что впереди, со стороны света (волосы и плечи в контровом свете).", "hi": "सामने की चीज़ का किनारा रोशनी की तरफ़ से चमकाता है (बैकलाइट में बाल और कंधे)।", "id": "Menyalakan tepi benda di depan, di sisi cahaya (rambut dan bahu dengan cahaya dari belakang).", "ar": "يُضيء حافة ما في الأمام من جهة الضوء (الشعر والكتفان في إضاءة خلفية)."
  }
 }

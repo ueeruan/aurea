@@ -5971,6 +5971,7 @@
     <string name="depth_scene_light">Объёмный свет (лучи)</string>
     <string name="depth_scene_fog">Туман</string>
     <string name="depth_scene_dust">Пыль в воздухе</string>
+    <string name="depth_scene_lens">Размытие объектива (фокус на объекте)</string>
     <string name="depth_scene_move">Движение камеры</string>
     <string name="depth_scene_move_none">Неподвижно</string>
     <string name="depth_scene_move_dolly">Наезд</string>
@@ -6020,4 +6021,8 @@
     <string name="fxl_dust_motion">Движение пыли</string>
     <string name="fxs_shafts">Лучи</string>
     <string name="fxs_fog_and_dust">Туман и пыль</string>
+    <string name="fxl_light_on_surfaces">Свет на поверхностях</string>
+    <string name="fxt_the_light_hits_the_subject_and_the_backg">Свет падает на объект и фон, как будто он в сцене: освещает обращённую к нему сторону, подсвечивает край в контровом свете и даёт тени.</string>
+    <string name="fxl_edge_backlight">Контровой свет по краю</string>
+    <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">Подсвечивает край того, что впереди, со стороны света (волосы и плечи в контровом свете).</string>
 </resources>

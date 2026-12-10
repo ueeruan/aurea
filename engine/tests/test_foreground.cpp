@@ -5,6 +5,8 @@
 #include "aurea/ai/DepthMapService.hpp"
 #include "aurea/ai/RotoService.hpp"
 #include "aurea/effects/AreaDeepLight.hpp"
+#include "aurea/effects/DepthRelief.hpp"
+#include "aurea/scene3d/SceneRenderer.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/project/Presets.hpp"
 #include <chrono>
@@ -400,6 +402,47 @@ AUREA_TEST(ForegroundAI, VideoDepthFlickerIsRemovedEvenWhenNeighboursChangeScale
     AUREA_CHECK_NEAR(out[5*n+20],.9f,1e-6f);
 }
 
+// Cena 3D: a luz vai para a lâmpada/janela da foto, não para um ponto fixo.
+AUREA_TEST(ForegroundAI, DepthSceneFindsTheLightInThePhoto) {
+    constexpr u32 w = 320, h = 180;
+    std::vector<u8> rgba(w * h * 4u, 255);
+    const auto paint = [&](f32 cx, f32 cy) {
+        for (u32 y = 0; y < h; ++y) for (u32 x = 0; x < w; ++x) {
+            u8* p = &rgba[(static_cast<usize>(y) * w + x) * 4];
+            const f32 dx = (x + 0.5f) / w - cx, dy = ((y + 0.5f) / h - cy) * h / w;
+            const bool lamp = dx * dx + dy * dy < 0.004f;
+            p[0] = lamp ? 255 : 30; p[1] = lamp ? 236 : 34; p[2] = lamp ? 200 : 40;
+        }
+    };
+    paint(0.78f, 0.62f);
+    Vec2 at{};
+    AUREA_CHECK(depth_relief::find_light(rgba.data(), w, h, at));
+    AUREA_CHECK(std::fabs(at.x - 0.78f) < 0.05f && std::fabs(at.y - 0.62f) < 0.07f);
+    // Escura de ponta a ponta: sem luz achada (fica a do efeito).
+    for (usize i = 0; i < rgba.size(); i += 4) { rgba[i] = rgba[i + 1] = rgba[i + 2] = 40; }
+    AUREA_CHECK(!depth_relief::find_light(rgba.data(), w, h, at));
+
+    Engine engine;
+    EngineConfig config;
+    config.workerCount = 1;
+    config.disableAutosave = true;
+    if (!engine.initialize(config).ok()) { AUREA_CHECK(false); return; }
+    AUREA_CHECK(engine.new_project(w, h, 30, "Luz").ok());
+    paint(0.2f, 0.25f);
+    const auto imported = engine.import_image(rgba.data(), w, h, "Foto");
+    AUREA_CHECK(imported.ok());
+    if (!imported.ok()) return;
+    const auto response = engine.depth_scene(*imported, R"({"move":"none","separate":false})");
+    AUREA_CHECK(response.find("\"ok\":true") != std::string::npos);
+    auto& timeline = engine.project()->timeline();
+    const Layer* bg = timeline.composition(timeline.current())->layer(LayerId::unpack(*imported));
+    AUREA_CHECK(bg && !bg->effects.empty() && bg->effects[0].type == effect_type_id(effect_keys::kVolumetricLight));
+    if (!bg || bg->effects.empty()) return;
+    const ParamValue& light = bg->effects[0].params[1].constant;   // "light"
+    std::printf("    luz %.2f,%.2f ", light.v[0], light.v[1]);
+    AUREA_CHECK(std::fabs(light.v[0] - 0.2f) < 0.05f && std::fabs(light.v[1] - 0.25f) < 0.07f);
+}
+
 // 1.1.6 "Cena 3D (IA)": um toque monta relevo + sujeito + câmera + luz.
 AUREA_TEST(ForegroundAI, DepthSceneBuildsEditableLayersInOneStep) {
     Engine engine;
@@ -449,9 +492,12 @@ AUREA_TEST(ForegroundAI, DepthSceneBuildsEditableLayersInOneStep) {
     AUREA_CHECK(subject && subject->threeD && subject->muted && subject->source == bg->source);
     if (!subject) return;
     AUREA_CHECK(comp->z_index_of(LayerId::unpack(static_cast<u64>(subjectValue->number))) > comp->z_index_of(LayerId::unpack(*imported)));
-    AUREA_CHECK(subject->effects.size() == 2 &&
-                subject->effects[0].type == effect_type_id(effect_keys::kBackgroundRemove) &&
-                subject->effects[1].type == effect_type_id(effect_keys::kDepthRelief));
+    // A mesma luz do fundo bate no sujeito, antes do recorte (ela lê a imagem
+    // inteira, com a lâmpada); depois o recorte e o relevo.
+    AUREA_CHECK(subject->effects.size() == 3 &&
+                subject->effects[0].type == effect_type_id(effect_keys::kVolumetricLight) &&
+                subject->effects[1].type == effect_type_id(effect_keys::kBackgroundRemove) &&
+                subject->effects[2].type == effect_type_id(effect_keys::kDepthRelief));
     AUREA_CHECK(subject->transform.position.z < bg->transform.position.z);
     const auto* cameraValue = data.get("camera");
     AUREA_CHECK(cameraValue && cameraValue->is_number() && cameraValue->number > 0);
@@ -463,6 +509,15 @@ AUREA_TEST(ForegroundAI, DepthSceneBuildsEditableLayersInOneStep) {
     const Track* ry = cam->tracks.find(TrackProperty::RotationY);
     AUREA_CHECK(px && px->keys.size() == 2 && px->keys.front().value < px->keys.back().value);
     AUREA_CHECK(ry && ry->keys.size() == 2 && ry->keys.front().value > 0 && ry->keys.back().value < 0);
+    // Lente: foco no sujeito (mais perto que o plano da camada), fundo desfocado.
+    AUREA_CHECK(cam->camera.dofEnabled);
+    AUREA_CHECK(cam->camera.focusDistance > 1.0f && cam->camera.focusDistance < -scene3d::default_camera(640, 360).position.z);
+    // Com o sujeito por cima, o fundo não rasga (sem degraus em volta do cabelo).
+    AUREA_CHECK(bg->effects[1].params.size() > depth_relief::kTear &&
+                bg->effects[1].params[depth_relief::kTear].constant.as_float() == 0.0f);
+    // Contraluz só no sujeito (no fundo ela virava um fantasma na órbita).
+    AUREA_CHECK(bg->effects[0].params.size() > 20 && bg->effects[0].params[20].constant.as_float() < 0.01f);
+    AUREA_CHECK(subject->effects[0].params.size() > 20 && subject->effects[0].params[20].constant.as_float() > 0.99f);
 
     // Duas vezes na mesma camada: avisa, não empilha.
     AUREA_CHECK(engine.depth_scene(*imported, "{}").find("\"exists\"") != std::string::npos);

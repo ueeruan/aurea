@@ -306,6 +306,75 @@ AUREA_TEST(DepthScene3D, VolumetricLightWithoutAMapStillExports) {
     AUREA_CHECK(!im.px.empty());
     AUREA_CHECK(im.mean().x > 0.06f);
 }
+
+// --- Luz 3D (IA): cena escura, luz pontual andando pelo relevo -------------
+namespace depth_scene_test {
+EffectInstance& light3d(Scene& s, LayerId id, f32 x, f32 y) {
+    auto& fx = s.add_effect(id, effect_keys::kDepthLight);
+    fx.params[1].constant = ParamValue::vec2(x, y);
+    fx.params[15].constant = ParamValue::scalar(0.0f);   // sem halo: mede só a superfície
+    return fx;
+}
+} // namespace depth_scene_test
+
+AUREA_TEST(DepthScene3D, Light3DLightsWhereTheLightIs) {
+    AUREA_REQUIRE_GPU();
+    using namespace depth_scene_test;
+    f32 left[2]{}, right[2]{};
+    for (u32 k = 0; k < 2; ++k) {
+        Scene s(kV, kV);
+        const LayerId id = s.image(uniform_image(kV, kV, 160, 160, 160), kV * 0.5f, kV * 0.5f);
+        inject(s, id, kV, kV, [](f32, f32) { return 0.5f; });
+        (void)light3d(s, id, k ? 0.8f : 0.2f, 0.5f);
+        const FloatImage im = s.render(FrameIndex{0}, 1, true);
+        left[k] = luma(im, kV / 5, kV / 2);
+        right[k] = luma(im, kV * 4 / 5, kV / 2);
+    }
+    std::printf("    luz à esquerda %.3f|%.3f, à direita %.3f|%.3f ", left[0], right[0], left[1], right[1]);
+    AUREA_CHECK(left[0] > right[0] * 2.0f);
+    AUREA_CHECK(right[1] > left[1] * 2.0f);
+    // A cena fica escura longe da luz (o método dos tutoriais).
+    AUREA_CHECK(right[0] < 0.25f);
+}
+
+AUREA_TEST(DepthScene3D, Light3DReliefCastsAShadow) {
+    AUREA_REQUIRE_GPU();
+    using namespace depth_scene_test;
+    // Um bloco alto no meio, a luz baixa à esquerda: o chão logo à direita do
+    // bloco fica na sombra só com "Sombras" ligadas.
+    f32 behind[2]{}, open[2]{};
+    for (u32 k = 0; k < 2; ++k) {
+        Scene s(kV, kV);
+        const LayerId id = s.image(uniform_image(kV, kV, 160, 160, 160), kV * 0.5f, kV * 0.5f);
+        inject(s, id, kV, kV, [](f32 u, f32 v) { return u > 0.42f && u < 0.52f && v > 0.3f && v < 0.7f ? 1.0f : 0.0f; });
+        auto& fx = light3d(s, id, 0.25f, 0.5f);
+        fx.params[2].constant = ParamValue::scalar(30.0f);    // luz perto do chão
+        fx.params[8].constant = ParamValue::scalar(100.0f);   // relevo alto
+        fx.params[12].constant = ParamValue::scalar(k ? 100.0f : 0.0f);
+        const FloatImage im = s.render(FrameIndex{0}, 1, true);
+        if (const char* dir = std::getenv("AUREA_DEPTH_PNG"); dir && *dir)
+            (void)write_png(std::string(dir) + (k ? "/luz3d_sombra.png" : "/luz3d_sem_sombra.png"), im.encoded());
+        behind[k] = luma(im, static_cast<u32>(kV * 0.60f), kV / 2);
+        open[k] = luma(im, static_cast<u32>(kV * 0.10f), kV / 2);       // do lado da luz, nada no caminho
+    }
+    std::printf("    atrás do bloco %.4f→%.4f, livre %.4f→%.4f ", behind[0], behind[1], open[0], open[1]);
+    AUREA_CHECK(behind[1] < behind[0] * 0.7f);
+    AUREA_CHECK(open[1] > open[0] * 0.85f);
+}
+
+AUREA_TEST(DepthScene3D, Light3DWithoutAMapStillExports) {
+    AUREA_REQUIRE_GPU();
+    Scene s(200, 120);
+    const LayerId id = s.solid(200, 120, Vec4{0.6f, 0.6f, 0.6f, 1}, 100, 60);
+    auto& fx = s.add_effect(id, effect_keys::kDepthLight);
+    fx.params[1].constant = ParamValue::vec2(0.5f, 0.5f);
+    const FloatImage im = s.render(FrameIndex{0}, 1, true);
+    AUREA_CHECK(!im.px.empty());
+    const f32 center = im.at(100, 60)[0], corner = im.at(4, 4)[0];
+    std::printf("    centro %.3f, canto %.3f ", center, corner);
+    AUREA_CHECK(center > corner * 2.0f);
+    AUREA_CHECK(std::isfinite(center));
+}
 #endif
 #if defined(AUREA_TEST_VULKAN)
 // Só com AUREA_DEPTH_PNG: a foto das prévias com a IA de verdade, em PNG,
@@ -393,6 +462,10 @@ AUREA_TEST(DepthScene3DDemo, OrbitSequenceLikeTheTool) {
         : std::min(need + 0.015f, 1.8f));
     std::printf("[cresce %.3f] ", scale / fit);
     const bool withLight = !std::getenv("AUREA_DEPTH_SEQ_NOLIGHT");
+    // AUREA_DEPTH_SEQ_LIGHT3D: a Luz 3D (escuro + lanterna pela malha) no
+    // lugar da luz volumétrica, com a luz atravessando a cena.
+    const bool light3d = std::getenv("AUREA_DEPTH_SEQ_LIGHT3D") != nullptr;
+    const char* lightKey = light3d ? effect_keys::kDepthLight : effect_keys::kVolumetricLight;
 
     Scene s(w, h);
     {
@@ -402,16 +475,21 @@ AUREA_TEST(DepthScene3DDemo, OrbitSequenceLikeTheTool) {
     }
     const LayerId bg = s.image(photo, w * 0.5f, h * 0.5f, scale);
     s.comp->layer(bg)->threeD = true;
-    const ParameterRegistry& lightParams = *gpu().effects.params(effect_type_id(effect_keys::kVolumetricLight));
+    const ParameterRegistry& lightParams = *gpu().effects.params(effect_type_id(lightKey));
     const ParameterRegistry& reliefParams = *gpu().effects.params(effect_type_id(effect_keys::kDepthRelief));
     const auto set = [](EffectInstance& fx, const ParameterRegistry& reg, const char* name, ParamValue v) {
         const u32 i = reg.find(name);
         if (i < fx.params.size()) fx.params[i].constant = v;
     };
     if (withLight) {
-        auto& light = s.add_effect(bg, effect_keys::kVolumetricLight);
-        set(light, lightParams, "dust", ParamValue::scalar(45.0f));
-        set(light, lightParams, "fog", ParamValue::scalar(20.0f));
+        auto& light = s.add_effect(bg, lightKey);
+        if (!light3d) {
+            set(light, lightParams, "dust", ParamValue::scalar(45.0f));
+            set(light, lightParams, "fog", ParamValue::scalar(20.0f));
+        } else if (const char* extra = std::getenv("AUREA_DEPTH_SEQ_LIGHT2"); extra && *extra) {
+            set(light, lightParams, "light2", ParamValue::boolean(true));
+        }
+        if (light3d) set(light, lightParams, "halo_size", ParamValue::scalar(std::max(photo.width, photo.height) * 0.045f));
         Vec2 found{};
         if (const char* lx = std::getenv("AUREA_DEMO_LIGHT"); lx && *lx) {
             f32 x = 0.15f, y = 0.05f; (void)std::sscanf(lx, "%f,%f", &x, &y);
@@ -432,7 +510,7 @@ AUREA_TEST(DepthScene3DDemo, OrbitSequenceLikeTheTool) {
         if (withLight && !std::getenv("AUREA_DEPTH_SEQ_SUBJECT_DARK")) {
             // A mesma luz do fundo, antes do recorte (como o Engine faz).
             const EffectInstance copyOfLight = s.comp->layer(bg)->effects.front();
-            EffectInstance& lit = s.add_effect(subj, effect_keys::kVolumetricLight);
+            EffectInstance& lit = s.add_effect(subj, lightKey);
             const u32 id = lit.id;
             lit = copyOfLight;
             lit.id = id;
@@ -446,7 +524,7 @@ AUREA_TEST(DepthScene3DDemo, OrbitSequenceLikeTheTool) {
         EffectInstance& back = s.comp->layer(bg)->effects.back();   // o relevo do fundo
         set(back, reliefParams, "tear", ParamValue::scalar(0.0f));
         set(back, reliefParams, "smooth", ParamValue::scalar(55.0f));
-        if (withLight) set(s.comp->layer(bg)->effects.front(), lightParams, "rim", ParamValue::scalar(0.0f));
+        if (withLight && !light3d) set(s.comp->layer(bg)->effects.front(), lightParams, "rim", ParamValue::scalar(0.0f));
     }
     Layer* cam = depth_scene_test::camera(s, 0.0f);
     if (!std::getenv("AUREA_DEPTH_SEQ_NOLENS")) {
@@ -461,6 +539,20 @@ AUREA_TEST(DepthScene3DDemo, OrbitSequenceLikeTheTool) {
         const f32 e = t * t * (3.0f - 2.0f * t);   // ease in/out
         cam->transform.position.x = def.position.x - travel + 2.0f * travel * e;
         cam->transform.rotation.y = turn - 2.0f * turn * e;
+        if (light3d && withLight) {
+            // A lanterna atravessa a cena num arco, passando na frente do sujeito.
+            const f32 lx = 0.08f + 0.84f * t;
+            const f32 ly = 0.42f - 0.22f * std::sin(t * 3.14159265f);
+            for (u32 k = 0; k < s.comp->order().size(); ++k) {
+                Layer* l = s.comp->layer(s.comp->order().at(k));
+                if (!l) continue;
+                for (EffectInstance& fx : l->effects)
+                    if (fx.type == effect_type_id(effect_keys::kDepthLight)) {
+                        set(fx, lightParams, "light", ParamValue::vec2(lx, ly));
+                        set(fx, lightParams, "light_z", ParamValue::scalar(58.0f + 16.0f * std::sin(t * 3.14159265f)));
+                    }
+            }
+        }
         char name[64]; std::snprintf(name, sizeof name, "/q_%03u.png", i);
         const FloatImage im = s.render(FrameIndex{static_cast<i64>(i)}, 1, true);
         u32 black = 0;   // pixels pretos encostados na borda do quadro

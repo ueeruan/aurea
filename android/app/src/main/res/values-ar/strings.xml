@@ -6055,4 +6055,34 @@
     <string name="fxt_the_light_hits_the_subject_and_the_backg">يسقط الضوء على الموضوع والخلفية كأنه داخل المشهد: يضيء الجانب المواجه له، ويُشعل الحافة في الإضاءة الخلفية، ويصنع الظلال.</string>
     <string name="fxl_edge_backlight">إضاءة خلفية على الحافة</string>
     <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">يُضيء حافة ما في الأمام من جهة الضوء (الشعر والكتفان في إضاءة خلفية).</string>
+    <string name="depth_scene_light_style">نمط الإضاءة</string>
+    <string name="depth_scene_light_dark3d">ضوء ثلاثي الأبعاد في الظلام</string>
+    <string name="depth_scene_light_volumetric">أشعة وضباب</string>
+    <string name="depth_scene_sweep">ضوء يعبر المشهد</string>
+    <string name="depth_scene_light2">ضوء ملوّن ثانٍ</string>
+    <string name="fx_name_depth_light">ضوء ثلاثي الأبعاد (ذكاء اصطناعي)</string>
+    <string name="fx_desc_depth_light">يعيد إضاءة الصورة أو الفيديو كشبكة ثلاثية الأبعاد: يظلم المشهد ويمر ضوء حقيقي على التضاريس مع الظلال والانعكاسات والهالة.</string>
+    <string name="fxt_0_at_the_back_of_the_scene_100_right_at">0% = في عمق المشهد؛ 100% = ملاصق للكاميرا. في المنتصف يمر الضوء بين الموضوع والخلفية.</string>
+    <string name="fxl_ambient_light_2">الإضاءة المحيطة</string>
+    <string name="fxt_how_much_of_the_scene_shows_without_the">مقدار ما يظهر من المشهد دون الضوء. منخفض = ظلام حقيقي: لا يضيء إلا ما يلمسه الضوء.</string>
+    <string name="fxl_ambient_color">لون المحيط</string>
+    <string name="fxl_corner_occlusion">حجب الزوايا</string>
+    <string name="fxl_light_relief">تضاريس الضوء</string>
+    <string name="fxt_relief_height_for_the_light_higher_makes">ارتفاع التضاريس للضوء: كلما زاد بدا الشكل ثلاثي الأبعاد أوضح.</string>
+    <string name="fxl_texture_detail">تفاصيل النسيج</string>
+    <string name="fxl_surface_gloss">لمعان السطح</string>
+    <string name="fxt_shadow_cast_by_the_relief_whatever_is_be">ظل تلقيه التضاريس: ما يقع بين النقطة والضوء يحجبه.</string>
+    <string name="fxl_shadow_softness">نعومة الظل</string>
+    <string name="fxl_backlight">إضاءة خلفية</string>
+    <string name="fxt_when_the_light_passes_behind_the_subject">عندما يمر الضوء خلف الموضوع، تضيء الحافة المواجهة له.</string>
+    <string name="fxl_light_halo">هالة الضوء</string>
+    <string name="fxl_halo_size">حجم الهالة</string>
+    <string name="fxl_second_light">الضوء الثاني</string>
+    <string name="fxl_second_light_position">موضع الضوء الثاني</string>
+    <string name="fxl_second_light_distance">مسافة الضوء الثاني</string>
+    <string name="fxl_second_light_color">لون الضوء الثاني</string>
+    <string name="fxl_second_light_intensity">شدة الضوء الثاني</string>
+    <string name="fxs_darkness_and_ambient">الظلام والمحيط</string>
+    <string name="fxs_surface">السطح</string>
+    <string name="fxs_halo">الهالة</string>
 </resources>

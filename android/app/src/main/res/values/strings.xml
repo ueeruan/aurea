@@ -6132,4 +6132,34 @@
     <string name="fxt_the_light_hits_the_subject_and_the_backg">A luz bate no sujeito e no fundo como se estivesse na cena: ilumina o lado virado para ela, acende a borda em contraluz e faz sombra.</string>
     <string name="fxl_edge_backlight">Contraluz na borda</string>
     <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">Acende a borda do que está na frente, do lado da luz (cabelo e ombro em contraluz).</string>
+    <string name="depth_scene_light_style">Estilo da luz</string>
+    <string name="depth_scene_light_dark3d">Luz 3D no escuro</string>
+    <string name="depth_scene_light_volumetric">Feixes e névoa</string>
+    <string name="depth_scene_sweep">Luz atravessando a cena</string>
+    <string name="depth_scene_light2">Segunda luz colorida</string>
+    <string name="fx_name_depth_light">Luz 3D (IA)</string>
+    <string name="fx_desc_depth_light">Reilumina a foto ou o vídeo como uma malha 3D: a cena fica no escuro e uma luz de verdade passa pelo relevo, com sombra, reflexo e halo.</string>
+    <string name="fxt_0_at_the_back_of_the_scene_100_right_at">0% = no fundo da cena; 100% = colada na câmera. No meio, a luz passa entre o sujeito e o fundo.</string>
+    <string name="fxl_ambient_light_2">Luz do ambiente</string>
+    <string name="fxt_how_much_of_the_scene_shows_without_the">Quanto da cena aparece sem a luz. Baixo = escuro de verdade: só o que a luz toca acende.</string>
+    <string name="fxl_ambient_color">Cor do ambiente</string>
+    <string name="fxl_corner_occlusion">Oclusão nos cantos</string>
+    <string name="fxl_light_relief">Relevo da luz</string>
+    <string name="fxt_relief_height_for_the_light_higher_makes">Altura do relevo para a luz: mais alto deixa a forma 3D mais marcada.</string>
+    <string name="fxl_texture_detail">Detalhe da textura</string>
+    <string name="fxl_surface_gloss">Brilho da superfície</string>
+    <string name="fxt_shadow_cast_by_the_relief_whatever_is_be">Sombra projetada pelo relevo: o que fica entre o ponto e a luz bloqueia.</string>
+    <string name="fxl_shadow_softness">Suavidade da sombra</string>
+    <string name="fxl_backlight">Contraluz</string>
+    <string name="fxt_when_the_light_passes_behind_the_subject">Quando a luz passa atrás do sujeito, a borda virada para ela acende.</string>
+    <string name="fxl_light_halo">Halo da luz</string>
+    <string name="fxl_halo_size">Tamanho do halo</string>
+    <string name="fxl_second_light">Segunda luz</string>
+    <string name="fxl_second_light_position">Posição da segunda luz</string>
+    <string name="fxl_second_light_distance">Distância da segunda luz</string>
+    <string name="fxl_second_light_color">Cor da segunda luz</string>
+    <string name="fxl_second_light_intensity">Intensidade da segunda luz</string>
+    <string name="fxs_darkness_and_ambient">Escuridão e ambiente</string>
+    <string name="fxs_surface">Superfície</string>
+    <string name="fxs_halo">Halo</string>
 </resources>

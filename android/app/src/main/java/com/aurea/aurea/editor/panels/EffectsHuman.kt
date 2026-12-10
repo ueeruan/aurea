@@ -1662,6 +1662,11 @@ private val Table: Map<Int, EffectHuman> = buildMap {
         keywords = "luz volumetrica volumetric light raios god rays feixes nevoa fog poeira dust ia ai contraluz rim relight",
         principal = listOf(0, 1, 2, 19, 3, 5, 10, 13),
     ))
+    put("aurea.ai.depth_light", EffectHuman(
+        name = R.string.fx_name_depth_light,
+        keywords = "luz 3d light iluminacao relight lanterna flashlight point light escuro dark sombra shadow reflexo specular halo profundidade depth map mir blender ia ai",
+        principal = listOf(0, 1, 2, 3, 4, 5, 10, 12, 15),
+    ))
     put("aurea.ai.depth_map", EffectHuman(
         name = R.string.fx_name_depth_map,
         keywords = "profundidade depth mapa ia ai midas distancia perto longe z matte fundo",

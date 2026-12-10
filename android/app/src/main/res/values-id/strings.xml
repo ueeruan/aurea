@@ -6051,4 +6051,34 @@ untuk mengedit kurvanya.</string>
     <string name="fxt_the_light_hits_the_subject_and_the_backg">Cahaya mengenai subjek dan latar seolah ada di dalam adegan: menerangi sisi yang menghadapnya, menyalakan tepi saat cahaya dari belakang, dan membuat bayangan.</string>
     <string name="fxl_edge_backlight">Cahaya belakang di tepi</string>
     <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">Menyalakan tepi benda di depan, di sisi cahaya (rambut dan bahu dengan cahaya dari belakang).</string>
+    <string name="depth_scene_light_style">Gaya cahaya</string>
+    <string name="depth_scene_light_dark3d">Cahaya 3D dalam gelap</string>
+    <string name="depth_scene_light_volumetric">Berkas dan kabut</string>
+    <string name="depth_scene_sweep">Cahaya melintasi adegan</string>
+    <string name="depth_scene_light2">Cahaya berwarna kedua</string>
+    <string name="fx_name_depth_light">Cahaya 3D (AI)</string>
+    <string name="fx_desc_depth_light">Menyinari ulang foto atau video sebagai mesh 3D: adegan menjadi gelap dan cahaya nyata bergerak di atas relief, dengan bayangan, pantulan, dan halo.</string>
+    <string name="fxt_0_at_the_back_of_the_scene_100_right_at">0% = di belakang adegan; 100% = menempel di kamera. Di tengah, cahaya lewat di antara subjek dan latar.</string>
+    <string name="fxl_ambient_light_2">Cahaya sekitar</string>
+    <string name="fxt_how_much_of_the_scene_shows_without_the">Seberapa banyak adegan terlihat tanpa cahaya. Rendah = benar-benar gelap: hanya yang tersentuh cahaya yang menyala.</string>
+    <string name="fxl_ambient_color">Warna sekitar</string>
+    <string name="fxl_corner_occlusion">Oklusi di sudut</string>
+    <string name="fxl_light_relief">Relief cahaya</string>
+    <string name="fxt_relief_height_for_the_light_higher_makes">Tinggi relief untuk cahaya: lebih tinggi membuat bentuk 3D lebih tegas.</string>
+    <string name="fxl_texture_detail">Detail tekstur</string>
+    <string name="fxl_surface_gloss">Kilap permukaan</string>
+    <string name="fxt_shadow_cast_by_the_relief_whatever_is_be">Bayangan dari relief: apa pun di antara titik dan cahaya menghalanginya.</string>
+    <string name="fxl_shadow_softness">Kelembutan bayangan</string>
+    <string name="fxl_backlight">Cahaya belakang</string>
+    <string name="fxt_when_the_light_passes_behind_the_subject">Saat cahaya lewat di belakang subjek, tepi yang menghadapnya menyala.</string>
+    <string name="fxl_light_halo">Halo cahaya</string>
+    <string name="fxl_halo_size">Ukuran halo</string>
+    <string name="fxl_second_light">Cahaya kedua</string>
+    <string name="fxl_second_light_position">Posisi cahaya kedua</string>
+    <string name="fxl_second_light_distance">Jarak cahaya kedua</string>
+    <string name="fxl_second_light_color">Warna cahaya kedua</string>
+    <string name="fxl_second_light_intensity">Intensitas cahaya kedua</string>
+    <string name="fxs_darkness_and_ambient">Gelap dan sekitar</string>
+    <string name="fxs_surface">Permukaan</string>
+    <string name="fxs_halo">Halo</string>
 </resources>

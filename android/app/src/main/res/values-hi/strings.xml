@@ -6057,4 +6057,34 @@
     <string name="fxt_the_light_hits_the_subject_and_the_backg">रोशनी विषय और पृष्ठभूमि पर ऐसे पड़ती है जैसे वह दृश्य में हो: उसकी ओर वाला हिस्सा रोशन होता है, बैकलाइट में किनारा चमकता है और छाया बनती है।</string>
     <string name="fxl_edge_backlight">किनारे पर बैकलाइट</string>
     <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">सामने की चीज़ का किनारा रोशनी की तरफ़ से चमकाता है (बैकलाइट में बाल और कंधे)।</string>
+    <string name="depth_scene_light_style">रोशनी की शैली</string>
+    <string name="depth_scene_light_dark3d">अंधेरे में 3D रोशनी</string>
+    <string name="depth_scene_light_volumetric">किरणें और कोहरा</string>
+    <string name="depth_scene_sweep">दृश्य के आर-पार चलती रोशनी</string>
+    <string name="depth_scene_light2">दूसरी रंगीन रोशनी</string>
+    <string name="fx_name_depth_light">3D लाइट (AI)</string>
+    <string name="fx_desc_depth_light">फ़ोटो या वीडियो को 3D मेश की तरह फिर से रोशन करता है: दृश्य अंधेरा हो जाता है और असली रोशनी उभार पर चलती है, छाया, चमक और प्रभामंडल के साथ।</string>
+    <string name="fxt_0_at_the_back_of_the_scene_100_right_at">0% = दृश्य के पीछे; 100% = कैमरे से सटी। बीच में रोशनी विषय और पृष्ठभूमि के बीच से गुज़रती है।</string>
+    <string name="fxl_ambient_light_2">परिवेश की रोशनी</string>
+    <string name="fxt_how_much_of_the_scene_shows_without_the">रोशनी के बिना दृश्य कितना दिखता है। कम = सचमुच अंधेरा: सिर्फ़ वही चमकता है जिसे रोशनी छूती है।</string>
+    <string name="fxl_ambient_color">परिवेश का रंग</string>
+    <string name="fxl_corner_occlusion">कोनों में ऑक्लूज़न</string>
+    <string name="fxl_light_relief">रोशनी के लिए उभार</string>
+    <string name="fxt_relief_height_for_the_light_higher_makes">रोशनी के लिए उभार की ऊँचाई: ज़्यादा होने पर 3D आकार और उभरता है।</string>
+    <string name="fxl_texture_detail">टेक्सचर का विवरण</string>
+    <string name="fxl_surface_gloss">सतह की चमक</string>
+    <string name="fxt_shadow_cast_by_the_relief_whatever_is_be">उभार से पड़ने वाली छाया: बिंदु और रोशनी के बीच जो भी है, वह रोशनी रोकता है।</string>
+    <string name="fxl_shadow_softness">छाया की कोमलता</string>
+    <string name="fxl_backlight">बैकलाइट</string>
+    <string name="fxt_when_the_light_passes_behind_the_subject">जब रोशनी विषय के पीछे से गुज़रती है, उसकी ओर वाला किनारा चमक उठता है।</string>
+    <string name="fxl_light_halo">रोशनी का प्रभामंडल</string>
+    <string name="fxl_halo_size">प्रभामंडल का आकार</string>
+    <string name="fxl_second_light">दूसरी रोशनी</string>
+    <string name="fxl_second_light_position">दूसरी रोशनी की स्थिति</string>
+    <string name="fxl_second_light_distance">दूसरी रोशनी की दूरी</string>
+    <string name="fxl_second_light_color">दूसरी रोशनी का रंग</string>
+    <string name="fxl_second_light_intensity">दूसरी रोशनी की तीव्रता</string>
+    <string name="fxs_darkness_and_ambient">अंधेरा और परिवेश</string>
+    <string name="fxs_surface">सतह</string>
+    <string name="fxs_halo">प्रभामंडल</string>
 </resources>

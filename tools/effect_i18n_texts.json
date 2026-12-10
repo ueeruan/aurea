@@ -6735,5 +6735,74 @@
  },
  "Acende a borda do que está na frente, do lado da luz (cabelo e ombro em contraluz).": {
   "en": "Lights the edge of what is in front, on the side of the light (backlit hair and shoulders).", "es": "Enciende el borde de lo que está delante, del lado de la luz (cabello y hombros a contraluz).", "ru": "Подсвечивает край того, что впереди, со стороны света (волосы и плечи в контровом свете).", "hi": "सामने की चीज़ का किनारा रोशनी की तरफ़ से चमकाता है (बैकलाइट में बाल और कंधे)।", "id": "Menyalakan tepi benda di depan, di sisi cahaya (rambut dan bahu dengan cahaya dari belakang).", "ar": "يُضيء حافة ما في الأمام من جهة الضوء (الشعر والكتفان في إضاءة خلفية)."
+ },
+ "0% = no fundo da cena; 100% = colada na câmera. No meio, a luz passa entre o sujeito e o fundo.": {
+  "en": "0% = at the back of the scene; 100% = right at the camera. In between, the light passes between the subject and the background.", "es": "0% = al fondo de la escena; 100% = pegada a la cámara. En medio, la luz pasa entre el sujeto y el fondo.", "ru": "0% — в глубине сцены; 100% — у самой камеры. Посередине свет проходит между объектом и фоном.", "hi": "0% = दृश्य के पीछे; 100% = कैमरे से सटी। बीच में रोशनी विषय और पृष्ठभूमि के बीच से गुज़रती है।", "id": "0% = di belakang adegan; 100% = menempel di kamera. Di tengah, cahaya lewat di antara subjek dan latar.", "ar": "0% = في عمق المشهد؛ 100% = ملاصق للكاميرا. في المنتصف يمر الضوء بين الموضوع والخلفية."
+ },
+ "Luz do ambiente": {
+  "en": "Ambient light", "es": "Luz ambiente", "ru": "Окружающий свет", "hi": "परिवेश की रोशनी", "id": "Cahaya sekitar", "ar": "الإضاءة المحيطة"
+ },
+ "Quanto da cena aparece sem a luz. Baixo = escuro de verdade: só o que a luz toca acende.": {
+  "en": "How much of the scene shows without the light. Low = truly dark: only what the light touches lights up.", "es": "Cuánto de la escena se ve sin la luz. Bajo = oscuro de verdad: solo se ilumina lo que toca la luz.", "ru": "Сколько сцены видно без света. Мало — настоящая темнота: светится только то, чего касается свет.", "hi": "रोशनी के बिना दृश्य कितना दिखता है। कम = सचमुच अंधेरा: सिर्फ़ वही चमकता है जिसे रोशनी छूती है।", "id": "Seberapa banyak adegan terlihat tanpa cahaya. Rendah = benar-benar gelap: hanya yang tersentuh cahaya yang menyala.", "ar": "مقدار ما يظهر من المشهد دون الضوء. منخفض = ظلام حقيقي: لا يضيء إلا ما يلمسه الضوء."
+ },
+ "Cor do ambiente": {
+  "en": "Ambient color", "es": "Color del ambiente", "ru": "Цвет окружения", "hi": "परिवेश का रंग", "id": "Warna sekitar", "ar": "لون المحيط"
+ },
+ "Oclusão nos cantos": {
+  "en": "Corner occlusion", "es": "Oclusión en los rincones", "ru": "Затенение в углублениях", "hi": "कोनों में ऑक्लूज़न", "id": "Oklusi di sudut", "ar": "حجب الزوايا"
+ },
+ "Relevo da luz": {
+  "en": "Light relief", "es": "Relieve de la luz", "ru": "Рельеф для света", "hi": "रोशनी के लिए उभार", "id": "Relief cahaya", "ar": "تضاريس الضوء"
+ },
+ "Altura do relevo para a luz: mais alto deixa a forma 3D mais marcada.": {
+  "en": "Relief height for the light: higher makes the 3D shape more pronounced.", "es": "Altura del relieve para la luz: más alto marca más la forma 3D.", "ru": "Высота рельефа для света: выше — 3D-форма выразительнее.", "hi": "रोशनी के लिए उभार की ऊँचाई: ज़्यादा होने पर 3D आकार और उभरता है।", "id": "Tinggi relief untuk cahaya: lebih tinggi membuat bentuk 3D lebih tegas.", "ar": "ارتفاع التضاريس للضوء: كلما زاد بدا الشكل ثلاثي الأبعاد أوضح."
+ },
+ "Detalhe da textura": {
+  "en": "Texture detail", "es": "Detalle de la textura", "ru": "Детали текстуры", "hi": "टेक्सचर का विवरण", "id": "Detail tekstur", "ar": "تفاصيل النسيج"
+ },
+ "Brilho da superfície": {
+  "en": "Surface gloss", "es": "Brillo de la superficie", "ru": "Глянец поверхности", "hi": "सतह की चमक", "id": "Kilap permukaan", "ar": "لمعان السطح"
+ },
+ "Sombra projetada pelo relevo: o que fica entre o ponto e a luz bloqueia.": {
+  "en": "Shadow cast by the relief: whatever is between the point and the light blocks it.", "es": "Sombra proyectada por el relieve: lo que queda entre el punto y la luz la bloquea.", "ru": "Тень от рельефа: всё, что между точкой и светом, его загораживает.", "hi": "उभार से पड़ने वाली छाया: बिंदु और रोशनी के बीच जो भी है, वह रोशनी रोकता है।", "id": "Bayangan dari relief: apa pun di antara titik dan cahaya menghalanginya.", "ar": "ظل تلقيه التضاريس: ما يقع بين النقطة والضوء يحجبه."
+ },
+ "Suavidade da sombra": {
+  "en": "Shadow softness", "es": "Suavidad de la sombra", "ru": "Мягкость тени", "hi": "छाया की कोमलता", "id": "Kelembutan bayangan", "ar": "نعومة الظل"
+ },
+ "Contraluz": {
+  "en": "Backlight", "es": "Contraluz", "ru": "Контровой свет", "hi": "बैकलाइट", "id": "Cahaya belakang", "ar": "إضاءة خلفية"
+ },
+ "Quando a luz passa atrás do sujeito, a borda virada para ela acende.": {
+  "en": "When the light passes behind the subject, the edge facing it lights up.", "es": "Cuando la luz pasa detrás del sujeto, se ilumina el borde que mira hacia ella.", "ru": "Когда свет проходит за объектом, загорается обращённый к нему край.", "hi": "जब रोशनी विषय के पीछे से गुज़रती है, उसकी ओर वाला किनारा चमक उठता है।", "id": "Saat cahaya lewat di belakang subjek, tepi yang menghadapnya menyala.", "ar": "عندما يمر الضوء خلف الموضوع، تضيء الحافة المواجهة له."
+ },
+ "Halo da luz": {
+  "en": "Light halo", "es": "Halo de la luz", "ru": "Ореол света", "hi": "रोशनी का प्रभामंडल", "id": "Halo cahaya", "ar": "هالة الضوء"
+ },
+ "Tamanho do halo": {
+  "en": "Halo size", "es": "Tamaño del halo", "ru": "Размер ореола", "hi": "प्रभामंडल का आकार", "id": "Ukuran halo", "ar": "حجم الهالة"
+ },
+ "Segunda luz": {
+  "en": "Second light", "es": "Segunda luz", "ru": "Второй свет", "hi": "दूसरी रोशनी", "id": "Cahaya kedua", "ar": "الضوء الثاني"
+ },
+ "Posição da segunda luz": {
+  "en": "Second light position", "es": "Posición de la segunda luz", "ru": "Положение второго света", "hi": "दूसरी रोशनी की स्थिति", "id": "Posisi cahaya kedua", "ar": "موضع الضوء الثاني"
+ },
+ "Distância da segunda luz": {
+  "en": "Second light distance", "es": "Distancia de la segunda luz", "ru": "Удалённость второго света", "hi": "दूसरी रोशनी की दूरी", "id": "Jarak cahaya kedua", "ar": "مسافة الضوء الثاني"
+ },
+ "Cor da segunda luz": {
+  "en": "Second light color", "es": "Color de la segunda luz", "ru": "Цвет второго света", "hi": "दूसरी रोशनी का रंग", "id": "Warna cahaya kedua", "ar": "لون الضوء الثاني"
+ },
+ "Intensidade da segunda luz": {
+  "en": "Second light intensity", "es": "Intensidad de la segunda luz", "ru": "Яркость второго света", "hi": "दूसरी रोशनी की तीव्रता", "id": "Intensitas cahaya kedua", "ar": "شدة الضوء الثاني"
+ },
+ "Escuridão e ambiente": {
+  "en": "Darkness and ambient", "es": "Oscuridad y ambiente", "ru": "Темнота и окружение", "hi": "अंधेरा और परिवेश", "id": "Gelap dan sekitar", "ar": "الظلام والمحيط"
+ },
+ "Superfície": {
+  "en": "Surface", "es": "Superficie", "ru": "Поверхность", "hi": "सतह", "id": "Permukaan", "ar": "السطح"
+ },
+ "Halo": {
+  "en": "Halo", "es": "Halo", "ru": "Ореол", "hi": "प्रभामंडल", "id": "Halo", "ar": "الهالة"
  }
 }

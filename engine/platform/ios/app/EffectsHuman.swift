@@ -1543,6 +1543,10 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
         name: "fx_name_volumetric_light",
         keywords: "luz volumetrica volumetric light raios god rays feixes nevoa fog poeira dust ia ai contraluz rim relight",
         principal: [0, 1, 2, 19, 3, 5, 10, 13])),
+    ("aurea.ai.depth_light", FxEffectHuman(
+        name: "fx_name_depth_light",
+        keywords: "luz 3d light iluminacao relight lanterna flashlight point light escuro dark sombra shadow reflexo specular halo profundidade depth map mir blender ia ai",
+        principal: [0, 1, 2, 3, 4, 5, 10, 12, 15])),
     ("aurea.ai.depth_map", FxEffectHuman(
         name: "fx_name_depth_map",
         keywords: "profundidade depth mapa ia ai midas distancia perto longe z matte fundo",
@@ -2691,6 +2695,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.ai.depth_map", "fx_desc_ai_depth_map", [.imagem, .video], "profundidade depth mapa ia ai midas distancia perto longe z matte fundo")
     put("aurea.ai.depth_relief", "fx_desc_depth_relief", [.imagem, .video, .cena3D], "relevo 3d relief profundidade depth malha mesh paralaxe parallax displacement deslocamento ia ai camera")
     put("aurea.ai.volumetric_light", "fx_desc_volumetric_light", [.imagem, .video], "luz volumetrica volumetric light raios god rays feixes shafts nevoa fog poeira dust particulas janela window ia ai profundidade")
+    put("aurea.ai.depth_light", "fx_desc_depth_light", [.imagem, .video], "luz 3d light iluminacao relight lanterna flashlight point light escuro dark sombra shadow reflexo specular halo profundidade depth map mir blender ia ai malha mesh 3d lighting")
     put("aurea.color.area_deep_light", "fx_desc_area_deep_light", [.imagem, .video], "area deep light iluminação relight cor profundidade")
     put("aurea.distort.puppet", "fx_desc_puppet", FxAllTargets, "fantoche puppet pino pin marionete rig autorig 2d autoanimacao png personagem deformar")
     put("aurea.rig.face", "fx_desc_face_rig", [.imagem, .video], "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d")

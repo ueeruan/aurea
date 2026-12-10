@@ -375,6 +375,7 @@ namespace effect_keys {
     /// névoa e poeira pela profundidade (VolumetricLightEffect.cpp).
     inline constexpr const char* kDepthRelief          = "aurea.ai.depth_relief";
     inline constexpr const char* kVolumetricLight      = "aurea.ai.volumetric_light";
+    inline constexpr const char* kDepthLight           = "aurea.ai.depth_light";
 }
 
 [[nodiscard]] inline constexpr bool supports_null_effect(EffectTypeId type) noexcept {

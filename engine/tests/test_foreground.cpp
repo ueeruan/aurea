@@ -432,11 +432,11 @@ AUREA_TEST(ForegroundAI, DepthSceneFindsTheLightInThePhoto) {
     const auto imported = engine.import_image(rgba.data(), w, h, "Foto");
     AUREA_CHECK(imported.ok());
     if (!imported.ok()) return;
-    const auto response = engine.depth_scene(*imported, R"({"move":"none","separate":false})");
+    const auto response = engine.depth_scene(*imported, R"({"move":"none","separate":false,"sweep":false})");
     AUREA_CHECK(response.find("\"ok\":true") != std::string::npos);
     auto& timeline = engine.project()->timeline();
     const Layer* bg = timeline.composition(timeline.current())->layer(LayerId::unpack(*imported));
-    AUREA_CHECK(bg && !bg->effects.empty() && bg->effects[0].type == effect_type_id(effect_keys::kVolumetricLight));
+    AUREA_CHECK(bg && !bg->effects.empty() && bg->effects[0].type == effect_type_id(effect_keys::kDepthLight));
     if (!bg || bg->effects.empty()) return;
     const ParamValue& light = bg->effects[0].params[1].constant;   // "light"
     std::printf("    luz %.2f,%.2f ", light.v[0], light.v[1]);
@@ -483,7 +483,7 @@ AUREA_TEST(ForegroundAI, DepthSceneBuildsEditableLayersInOneStep) {
     AUREA_CHECK(bg->transform.scale.x > scaleBefore * 1.01f);   // margem para a câmera andar
     // A luz entra antes do relevo (o relevo lê a imagem pronta).
     AUREA_CHECK(bg->effects.size() == 2 &&
-                bg->effects[0].type == effect_type_id(effect_keys::kVolumetricLight) &&
+                bg->effects[0].type == effect_type_id(effect_keys::kDepthLight) &&
                 bg->effects[1].type == effect_type_id(effect_keys::kDepthRelief));
     const auto* subjectValue = data.get("subject");
     AUREA_CHECK(subjectValue && subjectValue->is_number() && subjectValue->number > 0);
@@ -495,7 +495,7 @@ AUREA_TEST(ForegroundAI, DepthSceneBuildsEditableLayersInOneStep) {
     // A mesma luz do fundo bate no sujeito, antes do recorte (ela lê a imagem
     // inteira, com a lâmpada); depois o recorte e o relevo.
     AUREA_CHECK(subject->effects.size() == 3 &&
-                subject->effects[0].type == effect_type_id(effect_keys::kVolumetricLight) &&
+                subject->effects[0].type == effect_type_id(effect_keys::kDepthLight) &&
                 subject->effects[1].type == effect_type_id(effect_keys::kBackgroundRemove) &&
                 subject->effects[2].type == effect_type_id(effect_keys::kDepthRelief));
     AUREA_CHECK(subject->transform.position.z < bg->transform.position.z);
@@ -515,9 +515,17 @@ AUREA_TEST(ForegroundAI, DepthSceneBuildsEditableLayersInOneStep) {
     // Com o sujeito por cima, o fundo não rasga (sem degraus em volta do cabelo).
     AUREA_CHECK(bg->effects[1].params.size() > depth_relief::kTear &&
                 bg->effects[1].params[depth_relief::kTear].constant.as_float() == 0.0f);
-    // Contraluz só no sujeito (no fundo ela virava um fantasma na órbita).
-    AUREA_CHECK(bg->effects[0].params.size() > 20 && bg->effects[0].params[20].constant.as_float() < 0.01f);
-    AUREA_CHECK(subject->effects[0].params.size() > 20 && subject->effects[0].params[20].constant.as_float() > 0.99f);
+    // A luz atravessa a cena com keyframes de verdade (Posição da luz x, y e
+    // a distância), no fundo e no sujeito (a cópia leva os mesmos keyframes).
+    for (const Layer* l : {bg, subject}) {
+        const u32 fx = l->effects[0].id;
+        const Track* lx = l->tracks.find(TrackProperty::EffectParam, fx, param_track_key(1, 0));
+        const Track* ly = l->tracks.find(TrackProperty::EffectParam, fx, param_track_key(1, 1));
+        const Track* lz = l->tracks.find(TrackProperty::EffectParam, fx, param_track_key(2, 0));
+        AUREA_CHECK(lx && ly && lz && lx->keys.size() == 5 && ly->keys.size() == 5 && lz->keys.size() == 5);
+        if (lx && lx->keys.size() == 5) AUREA_CHECK(lx->keys.front().value < 0.2f && lx->keys.back().value > 0.8f);
+        if (ly && ly->keys.size() == 5) AUREA_CHECK(ly->keys[2].value < ly->keys.front().value);   // sobe no meio
+    }
 
     // Duas vezes na mesma camada: avisa, não empilha.
     AUREA_CHECK(engine.depth_scene(*imported, "{}").find("\"exists\"") != std::string::npos);
@@ -529,4 +537,24 @@ AUREA_TEST(ForegroundAI, DepthSceneBuildsEditableLayersInOneStep) {
     const auto kept = engine.depth_scene(*second, R"({"move":"dolly","separate":false,"light":false})");
     AUREA_CHECK(kept.find("\"cameraKept\":true") != std::string::npos);
     AUREA_CHECK_EQ(timeline.composition(timeline.current())->order().size(), count);
+
+    // Estilo "Feixes e névoa": a luz volumétrica, com a contraluz só no sujeito
+    // (no fundo ela virava um fantasma na órbita).
+    const auto third = engine.import_image(rgba.data(), 640, 360, "Feixes");
+    AUREA_CHECK(third.ok());
+    if (!third.ok()) return;
+    const auto beams = engine.depth_scene(*third, R"({"move":"orbit","separate":true,"lightStyle":"volumetric"})");
+    json::Value bdata;
+    AUREA_CHECK(json::parse(beams, bdata) && bdata.get("ok") && bdata.get("ok")->boolean);
+    AUREA_CHECK(beams.find("\"lightStyle\":\"volumetric\"") != std::string::npos);
+    const auto* bsubject = bdata.get("subject");
+    if (!bsubject || !bsubject->is_number()) { AUREA_CHECK(false); return; }
+    comp = timeline.composition(timeline.current());
+    const Layer* vbg = comp->layer(LayerId::unpack(*third));
+    const Layer* vsub = comp->layer(LayerId::unpack(static_cast<u64>(bsubject->number)));
+    AUREA_CHECK(vbg && vsub && vbg->effects[0].type == effect_type_id(effect_keys::kVolumetricLight) &&
+                vsub->effects[0].type == effect_type_id(effect_keys::kVolumetricLight));
+    if (!vbg || !vsub) return;
+    AUREA_CHECK(vbg->effects[0].params.size() > 20 && vbg->effects[0].params[20].constant.as_float() < 0.01f);
+    AUREA_CHECK(vsub->effects[0].params.size() > 20 && vsub->effects[0].params[20].constant.as_float() > 0.99f);
 }

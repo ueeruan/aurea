@@ -227,6 +227,7 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/RasterExtrudeEffect.cpp
     src/effects/builtin/DepthReliefEffect.cpp
     src/effects/builtin/VolumetricLightEffect.cpp
+    src/effects/builtin/DepthLightEffect.cpp
     src/effects/builtin/ExtrudeReferenceEffect.cpp
     src/effects/builtin/ExtrudeReferencePaths.cpp
     src/effects/builtin/ExtrudeReferenceGeometry.cpp

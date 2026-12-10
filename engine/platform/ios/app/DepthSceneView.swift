@@ -2,7 +2,8 @@ import SwiftUI
 
 /// 1.1.6 "Cena 3D (IA)" (par de `DepthScene.kt` no Android): um toque monta a
 /// cena pelo motor (`Engine::depth_scene`) — relevo 3D pela profundidade da IA,
-/// o sujeito numa camada própria, câmera com movimento e luz volumétrica. Tudo
+/// o sujeito numa camada própria, câmera com movimento e a luz (Luz 3D no escuro
+/// ou feixes e névoa). Tudo
 /// vira camadas e efeitos comuns, editáveis depois; um Desfazer volta tudo.
 struct DepthScenePresentation: ViewModifier {
     @ObservedObject var model: AureaModel
@@ -22,14 +23,25 @@ enum DepthSceneMove: String, CaseIterable {
     var title: String { "depth_scene_move_\(rawValue)" }
 }
 
+/// O estilo da luz; `rawValue` é o nome que o motor entende.
+enum DepthSceneLight: String, CaseIterable {
+    case dark3d, volumetric
+    var title: String { "depth_scene_light_\(rawValue)" }
+}
+
 /// O pedido JSON do motor (conta pura, testável): os mesmos campos do Android.
 func depthSceneRequest(separate: Bool, light: Bool, fog: Bool, dust: Bool, move: DepthSceneMove,
-                       strength: Double, depth: Double, lens: Bool = true) -> String {
+                       strength: Double, depth: Double, lens: Bool = true,
+                       lightStyle: DepthSceneLight = .dark3d, sweep: Bool = true, light2: Bool = false) -> String {
+    let volumetric = lightStyle == .volumetric
     let fields: [String: Any] = [
         "separate": separate,
         "light": light,
-        "fog": light && fog,
-        "dust": light && dust,
+        "lightStyle": lightStyle.rawValue,
+        "fog": light && volumetric && fog,
+        "dust": light && volumetric && dust,
+        "sweep": light && !volumetric && sweep,
+        "light2": light && !volumetric && light2,
         "lens": move != .none && lens,
         "move": move.rawValue,
         "strength": strength,
@@ -48,6 +60,9 @@ private struct DepthSceneSheet: View {
     @State private var light = true
     @State private var fog = true
     @State private var dust = true
+    @State private var lightStyle: DepthSceneLight = .dark3d
+    @State private var sweep = true
+    @State private var light2 = false
     @State private var lens = true
     @State private var move: DepthSceneMove = .dolly
     @State private var strength = 50.0
@@ -70,8 +85,15 @@ private struct DepthSceneSheet: View {
                 toggle("depth_scene_separate", $separate, "depthScene.separate")
                 toggle("depth_scene_light", $light, "depthScene.light")
                 if light {
-                    toggle("depth_scene_fog", $fog, "depthScene.fog")
-                    toggle("depth_scene_dust", $dust, "depthScene.dust")
+                    choices("depth_scene_light_style", DepthSceneLight.allCases, $lightStyle,
+                            id: { "depthScene.lightStyle.\($0.rawValue)" }, title: { $0.title })
+                    if lightStyle == .dark3d {
+                        toggle("depth_scene_sweep", $sweep, "depthScene.sweep")
+                        toggle("depth_scene_light2", $light2, "depthScene.light2")
+                    } else {
+                        toggle("depth_scene_fog", $fog, "depthScene.fog")
+                        toggle("depth_scene_dust", $dust, "depthScene.dust")
+                    }
                 }
                 movePicker
                 if move != .none {
@@ -138,14 +160,21 @@ private struct DepthSceneSheet: View {
     }
 
     private var movePicker: some View {
+        choices("depth_scene_move", DepthSceneMove.allCases, $move,
+                id: { "depthScene.move.\($0.rawValue)" }, title: { $0.title })
+    }
+
+    /// Escolha única em pílulas (movimento da câmera, estilo da luz).
+    private func choices<T: Hashable>(_ heading: String, _ items: [T], _ value: Binding<T>,
+                                      id: @escaping (T) -> String, title: @escaping (T) -> String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(AureaText.t("depth_scene_move")).font(.aurea(size: 14, weight: .semibold))
+            Text(AureaText.t(heading)).font(.aurea(size: 14, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 4) {
-                ForEach(DepthSceneMove.allCases, id: \.self) { choice in
-                    let selected = move == choice
-                    Button { move = choice } label: {
-                        Text(AureaText.t(choice.title))
+                ForEach(items, id: \.self) { choice in
+                    let selected = value.wrappedValue == choice
+                    Button { value.wrappedValue = choice } label: {
+                        Text(AureaText.t(title(choice)))
                             .font(.aurea(size: 12, weight: .semibold))
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
@@ -158,7 +187,7 @@ private struct DepthSceneSheet: View {
                     }
                     .buttonStyle(AureaPressStyle())
                     .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityIdentifier("depthScene.move.\(choice.rawValue)")
+                    .accessibilityIdentifier(id(choice))
                 }
             }
             .padding(4)
@@ -209,7 +238,8 @@ private struct DepthSceneSheet: View {
         }
         if model.status.playing != 0 { model.pause() }
         let request = depthSceneRequest(separate: separate, light: light, fog: fog, dust: dust, move: move,
-                                        strength: strength, depth: depth, lens: lens)
+                                        strength: strength, depth: depth, lens: lens,
+                                        lightStyle: lightStyle, sweep: sweep, light2: light2)
         let engine = model.engine
         let project = model.projectURL
         let target = layer

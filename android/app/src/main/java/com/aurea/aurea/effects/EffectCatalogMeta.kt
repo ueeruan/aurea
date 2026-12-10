@@ -550,6 +550,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "relevo 3d relief profundidade depth malha mesh paralaxe parallax displacement deslocamento ia ai camera"))
     put("aurea.ai.volumetric_light", EffectMeta(R.string.fx_desc_volumetric_light, listOf(EffectTarget.Imagem, EffectTarget.Video),
         "luz volumetrica volumetric light raios god rays feixes shafts nevoa fog poeira dust particulas janela window ia ai profundidade"))
+    put("aurea.ai.depth_light", EffectMeta(R.string.fx_desc_depth_light, listOf(EffectTarget.Imagem, EffectTarget.Video),
+        "luz 3d light iluminacao relight lanterna flashlight point light escuro dark sombra shadow reflexo specular halo profundidade depth map mir blender ia ai malha mesh 3d lighting"))
     put("aurea.color.area_deep_light", EffectMeta(R.string.fx_desc_area_deep_light, listOf(EffectTarget.Imagem, EffectTarget.Video),
         "area deep light iluminação relight cor profundidade"))
     put("aurea.ai.depth_map", EffectMeta(R.string.fx_desc_ai_depth_map, listOf(EffectTarget.Imagem, EffectTarget.Video),

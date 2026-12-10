@@ -4784,6 +4784,31 @@ enum EffectI18nTable {
     aurea.ai.volumetric_light|18|invert|deep_light_invert_depth|
     aurea.ai.volumetric_light|19|surface|fxl_light_on_surfaces|
     aurea.ai.volumetric_light|20|rim|fxl_edge_backlight|
+    aurea.ai.depth_light|0|intensity|fx_intensidade|
+    aurea.ai.depth_light|1|light|fxl_light_position|
+    aurea.ai.depth_light|2|light_z|deep_light_light_distance|
+    aurea.ai.depth_light|3|color|fxl_light_color|
+    aurea.ai.depth_light|4|reach|fx_diffusion_reach|
+    aurea.ai.depth_light|5|ambient|fxl_ambient_light_2|
+    aurea.ai.depth_light|6|ambient_color|fxl_ambient_color|
+    aurea.ai.depth_light|7|occlusion|fxl_corner_occlusion|
+    aurea.ai.depth_light|8|relief|fxl_light_relief|
+    aurea.ai.depth_light|9|detail|fxl_texture_detail|
+    aurea.ai.depth_light|10|specular|fxl_reflection|
+    aurea.ai.depth_light|11|gloss|fxl_surface_gloss|
+    aurea.ai.depth_light|12|shadows|fx_sombras|
+    aurea.ai.depth_light|13|softness|fxl_shadow_softness|
+    aurea.ai.depth_light|14|rim|fxl_backlight|
+    aurea.ai.depth_light|15|halo|fxl_light_halo|
+    aurea.ai.depth_light|16|halo_size|fxl_halo_size|
+    aurea.ai.depth_light|17|light2|fxl_second_light|
+    aurea.ai.depth_light|18|light2_pos|fxl_second_light_position|
+    aurea.ai.depth_light|19|light2_z|fxl_second_light_distance|
+    aurea.ai.depth_light|20|light2_color|fxl_second_light_color|
+    aurea.ai.depth_light|21|light2_intensity|fxl_second_light_intensity|
+    aurea.ai.depth_light|22|quality|fxl_quality|fxo_fast,fxo_good,fxo_maximum_2
+    aurea.ai.depth_light|23|light_only|fxo_light_only|
+    aurea.ai.depth_light|24|invert|deep_light_invert_depth|
     """
 
     /// "typeId#índice" → dica do parâmetro.
@@ -4844,6 +4869,11 @@ enum EffectI18nTable {
     aurea.ai.volumetric_light|9|occlusion|fxt_uses_ai_depth_objects_in_front_of_the_li
     aurea.ai.volumetric_light|19|surface|fxt_the_light_hits_the_subject_and_the_backg
     aurea.ai.volumetric_light|20|rim|fxt_lights_the_edge_of_what_is_in_front_on_t
+    aurea.ai.depth_light|2|light_z|fxt_0_at_the_back_of_the_scene_100_right_at
+    aurea.ai.depth_light|5|ambient|fxt_how_much_of_the_scene_shows_without_the
+    aurea.ai.depth_light|8|relief|fxt_relief_height_for_the_light_higher_makes
+    aurea.ai.depth_light|12|shadows|fxt_shadow_cast_by_the_relief_whatever_is_be
+    aurea.ai.depth_light|14|rim|fxt_when_the_light_passes_behind_the_subject
     """
 
     /// "typeId#índice" → título da seção (índice = ordinal).
@@ -5019,6 +5049,11 @@ enum EffectI18nTable {
     aurea.ai.volumetric_light|1|light_section|fxl_light
     aurea.ai.volumetric_light|2|rays_section|fxs_shafts
     aurea.ai.volumetric_light|3|air_section|fxs_fog_and_dust
+    aurea.ai.depth_light|1|light_section|fxl_light
+    aurea.ai.depth_light|2|ambient_section|fxs_darkness_and_ambient
+    aurea.ai.depth_light|3|surface_section|fxs_surface
+    aurea.ai.depth_light|4|halo_section|fxs_halo
+    aurea.ai.depth_light|5|light2_section|fxl_second_light
     """
 
 }

@@ -85,6 +85,11 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
         return scene_error("request", "Pedido inválido.");
     const bool separate = flag(options, "separate", true);
     const bool light = flag(options, "light", true);
+    // Estilo da luz: "dark3d" (padrão) = Luz 3D — a cena no escuro e uma luz
+    // pontual de verdade passando pela malha (o método Mir 3 / Blender dos
+    // tutoriais de "depth map 3D lighting"); "volumetric" = feixes e névoa.
+    const bool dark3d = option_text(options, "lightStyle", "dark3d") != std::string("volumetric");
+    const bool sweep = flag(options, "sweep", true);
     const f32 strength = number(options, "strength", 50.0f, 0.0f, 100.0f) / 50.0f;   // 1 = padrão
     const f32 depthAmount = number(options, "depth", 50.0f, 0.0f, 100.0f) / 50.0f;
     DepthSceneMove move = DepthSceneMove::Dolly;
@@ -156,7 +161,8 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
     if (std::any_of(source->effects.begin(), source->effects.end(), [&](const EffectInstance& e) { return e.type == reliefType; }))
         return scene_error("exists", "Esta camada já é uma Cena 3D: ajuste o efeito Relevo 3D.");
     const ParameterRegistry* reliefParams = effectRegistry_.params(reliefType);
-    const ParameterRegistry* lightParams = effectRegistry_.params(effect_type_id(effect_keys::kVolumetricLight));
+    const EffectTypeId lightType = effect_type_id(dark3d ? effect_keys::kDepthLight : effect_keys::kVolumetricLight);
+    const ParameterRegistry* lightParams = effectRegistry_.params(lightType);
     if (!reliefParams || !lightParams) return scene_error("effects", "Os efeitos da Cena 3D não estão disponíveis.");
     const u32 needed = 1u + (light ? 1u : 0u) + (separate ? 1u : 0u);
     if (source->effects.size() + needed > kMaxEffectCount) return scene_error("limit", "A camada já tem efeitos demais.");
@@ -224,18 +230,51 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
     // --- Luz volumétrica (feixes, névoa, poeira) no fundo --------------------
     u32 lightId = 0;
     if (light) {
-        if (EffectInstance* fx = add_effect(*source, effectRegistry_, effect_keys::kVolumetricLight)) {
+        if (EffectInstance* fx = add_effect(*source, effectRegistry_, dark3d ? effect_keys::kDepthLight : effect_keys::kVolumetricLight)) {
             lightId = fx->id;
-            if (const auto* at = options.get("lightAt"); at && at->is_array() && at->array.size() == 2 &&
-                at->array[0].is_number() && at->array[1].is_number()) {
-                const f32 lx = std::clamp(static_cast<f32>(at->array[0].number), -0.5f, 1.5f);
-                const f32 ly = std::clamp(static_cast<f32>(at->array[1].number), -0.5f, 1.5f);
-                set(*fx, *lightParams, "light", ParamValue::vec2(lx, ly));
+            Vec2 at{0.32f, 0.34f};
+            bool fixedAt = false;
+            if (const auto* o = options.get("lightAt"); o && o->is_array() && o->array.size() == 2 &&
+                o->array[0].is_number() && o->array[1].is_number()) {
+                at = Vec2{std::clamp(static_cast<f32>(o->array[0].number), -0.5f, 1.5f),
+                          std::clamp(static_cast<f32>(o->array[1].number), -0.5f, 1.5f)};
+                fixedAt = true;
             } else if (lightFound) {
-                set(*fx, *lightParams, "light", ParamValue::vec2(lightAuto.x, lightAuto.y));
+                at = lightAuto;
             }
-            set(*fx, *lightParams, "dust", ParamValue::scalar(flag(options, "dust", true) ? 45.0f : 0.0f));
-            set(*fx, *lightParams, "fog", ParamValue::scalar(flag(options, "fog", true) ? 20.0f : 0.0f));
+            set(*fx, *lightParams, "light", ParamValue::vec2(at.x, at.y));
+            if (!dark3d) {
+                set(*fx, *lightParams, "dust", ParamValue::scalar(flag(options, "dust", true) ? 45.0f : 0.0f));
+                set(*fx, *lightParams, "fog", ParamValue::scalar(flag(options, "fog", true) ? 20.0f : 0.0f));
+            } else {
+                // O halo acompanha o tamanho da mídia (px da camada).
+                set(*fx, *lightParams, "halo_size", ParamValue::scalar(std::max(mediaW, mediaH) * 0.045f));
+                if (flag(options, "light2", false)) set(*fx, *lightParams, "light2", ParamValue::boolean(true));
+                if (sweep && !fixedAt) {
+                    // A luz atravessa a cena num arco (da esquerda para a direita,
+                    // subindo no meio e passando à frente do sujeito), com
+                    // keyframes de verdade: editáveis depois na Posição da luz.
+                    const i64 frames = std::max<i64>(2, source->end.value - std::max<i64>(0, source->start.value));
+                    const f64 seconds = number(options, "seconds", 0.0f, 0.0f, 600.0f);
+                    const i64 span = seconds > 0.0 ? std::min<i64>(frames, std::max<i64>(2, static_cast<i64>(seconds * comp->fps()))) : frames;
+                    const FrameIndex a = source->local_time(FrameIndex{std::max<i64>(0, source->start.value)});
+                    const u32 idx = lightParams->find("light");
+                    const u32 zIdx = lightParams->find("light_z");
+                    constexpr int kKeys = 5;
+                    for (int k = 0; k < kKeys; ++k) {
+                        const f32 t = static_cast<f32>(k) / static_cast<f32>(kKeys - 1);
+                        const FrameIndex f{a.value + static_cast<i64>(std::llround(static_cast<f64>(span - 1) * t))};
+                        const f32 x = 0.06f + 0.88f * t;
+                        const f32 y = 0.46f - 0.24f * std::sin(t * 3.14159265f);
+                        const Interpolation ease = Interpolation::EaseInOut;
+                        (void)source->tracks.get_or_create(TrackProperty::EffectParam, fx->id, param_track_key(idx, 0)).set(f, x, ease);
+                        (void)source->tracks.get_or_create(TrackProperty::EffectParam, fx->id, param_track_key(idx, 1)).set(f, y, ease);
+                        // Mais perto da câmera no meio do caminho: passa na frente do rosto.
+                        const f32 z = 58.0f + 16.0f * std::sin(t * 3.14159265f);
+                        (void)source->tracks.get_or_create(TrackProperty::EffectParam, fx->id, param_track_key(zIdx, 0)).set(f, z, ease);
+                    }
+                }
+            }
         }
         // O relevo lê a imagem pronta: a luz entra antes dele.
         if (source->effects.size() >= 2 && source->effects.back().id == lightId)
@@ -271,7 +310,6 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
             }
             // A luz vem ANTES do recorte: ela lê a imagem inteira (a lâmpada
             // está no fundo) e o recorte deixa só o sujeito já iluminado.
-            const EffectTypeId lightType = effect_type_id(effect_keys::kVolumetricLight);
             if (copy->effects.size() >= 2 && copy->effects[1].type == lightType)
                 std::swap(copy->effects[0], copy->effects[1]);
             subject = copyId.pack();
@@ -281,7 +319,9 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
             // A contraluz da borda fica só no Sujeito: no fundo (que também tem
             // o sujeito na foto) ela virava um fantasma claro deslocado na órbita.
             if (source) for (EffectInstance& e : source->effects) {
-                if (e.type == lightType) { set(e, *lightParams, "rim", ParamValue::scalar(0.0f)); continue; }
+                // (a Luz 3D calcula a contraluz pela malha: no fundo ela só
+                // acende atrás do sujeito, não precisa desligar)
+                if (e.type == lightType) { if (!dark3d) set(e, *lightParams, "rim", ParamValue::scalar(0.0f)); continue; }
                 if (e.type != reliefType) continue;
                 set(e, *reliefParams, "tear", ParamValue::scalar(0.0f));
                 set(e, *reliefParams, "smooth", ParamValue::scalar(55.0f));
@@ -374,6 +414,7 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
         .key("camera").value(static_cast<i64>(cameraId))
         .key("cameraKept").value(move != DepthSceneMove::None && !needCamera)
         .key("move").value(depth_scene_move_name(move))
+        .key("lightStyle").value(std::string(light ? (dark3d ? "dark3d" : "volumetric") : "none"))
         .end_object();
     return w.str();
 } catch (...) {

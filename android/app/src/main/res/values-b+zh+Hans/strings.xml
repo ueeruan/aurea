@@ -6046,4 +6046,34 @@
     <string name="fxl_dust_motion">灰尘运动</string>
     <string name="fxs_shafts">光束</string>
     <string name="fxs_fog_and_dust">雾与灰尘</string>
+    <string name="depth_scene_light_style">光照风格</string>
+    <string name="depth_scene_light_dark3d">黑暗中的 3D 光</string>
+    <string name="depth_scene_light_volumetric">光束与雾</string>
+    <string name="depth_scene_sweep">光扫过场景</string>
+    <string name="depth_scene_light2">第二盏彩色光</string>
+    <string name="fx_name_depth_light">3D 光（AI）</string>
+    <string name="fx_desc_depth_light">把照片或视频当作 3D 网格重新打光：场景变暗，一盏真实的光扫过起伏表面，带有阴影、反射和光晕。</string>
+    <string name="fxt_0_at_the_back_of_the_scene_100_right_at">0% = 在场景最深处；100% = 紧贴镜头。中间时，光从主体和背景之间穿过。</string>
+    <string name="fxl_ambient_light_2">环境光</string>
+    <string name="fxt_how_much_of_the_scene_shows_without_the">没有光时场景能看到多少。低 = 真正的黑暗：只有光照到的地方才会亮。</string>
+    <string name="fxl_ambient_color">环境颜色</string>
+    <string name="fxl_corner_occlusion">角落遮蔽</string>
+    <string name="fxl_light_relief">光照浮雕</string>
+    <string name="fxt_relief_height_for_the_light_higher_makes">浮雕给光的高度：越高，3D 形状越明显。</string>
+    <string name="fxl_texture_detail">纹理细节</string>
+    <string name="fxl_surface_gloss">表面光泽</string>
+    <string name="fxt_shadow_cast_by_the_relief_whatever_is_be">浮雕投下的阴影：点与光之间的东西会挡住光。</string>
+    <string name="fxl_shadow_softness">阴影柔和度</string>
+    <string name="fxl_backlight">逆光</string>
+    <string name="fxt_when_the_light_passes_behind_the_subject">当光从主体后面经过时，朝向它的边缘会亮起。</string>
+    <string name="fxl_light_halo">光晕</string>
+    <string name="fxl_halo_size">光晕大小</string>
+    <string name="fxl_second_light">第二盏光</string>
+    <string name="fxl_second_light_position">第二盏光的位置</string>
+    <string name="fxl_second_light_distance">第二盏光的距离</string>
+    <string name="fxl_second_light_color">第二盏光的颜色</string>
+    <string name="fxl_second_light_intensity">第二盏光的强度</string>
+    <string name="fxs_darkness_and_ambient">黑暗与环境</string>
+    <string name="fxs_surface">表面</string>
+    <string name="fxs_halo">光晕</string>
 </resources>

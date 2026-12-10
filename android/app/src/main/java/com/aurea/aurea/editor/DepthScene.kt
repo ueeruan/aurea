@@ -60,7 +60,8 @@ import org.json.JSONObject
 /**
  * 1.1.6 "Cena 3D (IA)" (par de `DepthSceneView.swift` no iOS): um toque monta a
  * cena pelo motor (`Engine::depth_scene`) — relevo 3D pela profundidade da IA,
- * o sujeito numa camada própria, câmera com movimento e luz volumétrica. Tudo
+ * o sujeito numa camada própria, câmera com movimento e a luz (Luz 3D no escuro
+ * ou feixes e névoa). Tudo
  * vira camadas e efeitos comuns, editáveis depois; um Desfazer volta tudo.
  */
 internal data class DepthSceneTarget(val layer: Long, val name: String?, val video: Boolean, val project: Long, val composition: Long)
@@ -72,6 +73,12 @@ internal enum class DepthSceneMove(val requestValue: String, @StringRes val titl
     Truck("truck", R.string.depth_scene_move_truck),
     Orbit("orbit", R.string.depth_scene_move_orbit),
     Crane("crane", R.string.depth_scene_move_crane),
+}
+
+/** O estilo da luz; [requestValue] é o nome que o motor entende. */
+internal enum class DepthSceneLight(val requestValue: String, @StringRes val title: Int) {
+    Dark3d("dark3d", R.string.depth_scene_light_dark3d),
+    Volumetric("volumetric", R.string.depth_scene_light_volumetric),
 }
 
 internal class DepthSceneState(
@@ -86,6 +93,9 @@ internal class DepthSceneState(
     var light by mutableStateOf(true)
     var fog by mutableStateOf(true)
     var dust by mutableStateOf(true)
+    var lightStyle by mutableStateOf(DepthSceneLight.Dark3d)
+    var sweep by mutableStateOf(true)
+    var light2 by mutableStateOf(false)
     var lens by mutableStateOf(true)
     var move by mutableStateOf(DepthSceneMove.Dolly)
     var strength by mutableFloatStateOf(50f)
@@ -110,8 +120,11 @@ internal class DepthSceneState(
     internal fun request(): String = JSONObject()
         .put("separate", separate)
         .put("light", light)
-        .put("fog", light && fog)
-        .put("dust", light && dust)
+        .put("lightStyle", lightStyle.requestValue)
+        .put("fog", light && lightStyle == DepthSceneLight.Volumetric && fog)
+        .put("dust", light && lightStyle == DepthSceneLight.Volumetric && dust)
+        .put("sweep", light && lightStyle == DepthSceneLight.Dark3d && sweep)
+        .put("light2", light && lightStyle == DepthSceneLight.Dark3d && light2)
         .put("lens", move != DepthSceneMove.None && lens)
         .put("move", move.requestValue)
         .put("strength", strength.toDouble())
@@ -189,39 +202,22 @@ internal fun DepthSceneSheet(state: DepthSceneState, onDone: (layer: Long, subje
             SceneSwitch(R.string.depth_scene_separate, "depthScene.separate", state.separate, enabled) { state.separate = it }
             SceneSwitch(R.string.depth_scene_light, "depthScene.light", state.light, enabled) { state.light = it }
             if (state.light) {
-                SceneSwitch(R.string.depth_scene_fog, "depthScene.fog", state.fog, enabled) { state.fog = it }
-                SceneSwitch(R.string.depth_scene_dust, "depthScene.dust", state.dust, enabled) { state.dust = it }
-            }
-            Text(
-                stringResource(R.string.depth_scene_move),
-                Modifier.semantics { heading() },
-                style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W600, color = AureaColors.Text)),
-            )
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AureaColors.Chip)
-                    .padding(4.dp).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                DepthSceneMove.entries.forEach { move ->
-                    val active = state.move == move
-                    Box(
-                        Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(9.dp))
-                            .background(if (active) AureaColors.Accent else AureaColors.Chip)
-                            .testTag("depthScene.move.${move.requestValue}")
-                            .selectable(active, enabled, role = Role.RadioButton) { state.move = move }
-                            .padding(horizontal = 2.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(move.title), textAlign = TextAlign.Center, maxLines = 2,
-                            style = AureaType.Base.merge(TextStyle(
-                                fontSize = 12.sp, fontWeight = FontWeight.W600,
-                                color = if (active) AureaColors.OnAccent else AureaColors.Text,
-                            )),
-                        )
-                    }
+                SceneChoices(
+                    R.string.depth_scene_light_style, DepthSceneLight.entries, state.lightStyle, enabled,
+                    tag = { "depthScene.lightStyle.${it.requestValue}" }, title = { it.title },
+                ) { state.lightStyle = it }
+                if (state.lightStyle == DepthSceneLight.Dark3d) {
+                    SceneSwitch(R.string.depth_scene_sweep, "depthScene.sweep", state.sweep, enabled) { state.sweep = it }
+                    SceneSwitch(R.string.depth_scene_light2, "depthScene.light2", state.light2, enabled) { state.light2 = it }
+                } else {
+                    SceneSwitch(R.string.depth_scene_fog, "depthScene.fog", state.fog, enabled) { state.fog = it }
+                    SceneSwitch(R.string.depth_scene_dust, "depthScene.dust", state.dust, enabled) { state.dust = it }
                 }
             }
+            SceneChoices(
+                R.string.depth_scene_move, DepthSceneMove.entries, state.move, enabled,
+                tag = { "depthScene.move.${it.requestValue}" }, title = { it.title },
+            ) { state.move = it }
             if (state.move != DepthSceneMove.None) {
                 SceneSwitch(R.string.depth_scene_lens, "depthScene.lens", state.lens, enabled) { state.lens = it }
                 SceneSlider(R.string.depth_scene_strength, "depthScene.strength", state.strength, enabled) { state.strength = it }
@@ -247,6 +243,44 @@ internal fun DepthSceneSheet(state: DepthSceneState, onDone: (layer: Long, subje
                 SceneButton(R.string.depth_scene_action, "depthScene.start", Modifier.weight(1.65f), primary = true, enabled = enabled) {
                     state.start(onDone)
                 }
+            }
+        }
+    }
+}
+
+/** Escolha única em pílulas (movimento da câmera, estilo da luz). */
+@Composable
+private fun <T> SceneChoices(
+    @StringRes heading: Int, items: List<T>, selected: T, enabled: Boolean,
+    tag: (T) -> String, title: (T) -> Int, onSelect: (T) -> Unit,
+) {
+    Text(
+        stringResource(heading),
+        Modifier.semantics { heading() },
+        style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W600, color = AureaColors.Text)),
+    )
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AureaColors.Chip)
+            .padding(4.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items.forEach { item ->
+            val active = selected == item
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (active) AureaColors.Accent else AureaColors.Chip)
+                    .testTag(tag(item))
+                    .selectable(active, enabled, role = Role.RadioButton) { onSelect(item) }
+                    .padding(horizontal = 2.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(title(item)), textAlign = TextAlign.Center, maxLines = 2,
+                    style = AureaType.Base.merge(TextStyle(
+                        fontSize = 12.sp, fontWeight = FontWeight.W600,
+                        color = if (active) AureaColors.OnAccent else AureaColors.Text,
+                    )),
+                )
             }
         }
     }

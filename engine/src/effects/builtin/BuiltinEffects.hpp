@@ -91,6 +91,7 @@ void register_displace_transform(EffectRegistry& r);
 void register_raster_extrude(EffectRegistry& r);
 void register_depth_relief_effect(EffectRegistry& r);
 void register_volumetric_light_effect(EffectRegistry& r);
+void register_depth_light_effect(EffectRegistry& r);
 /// Animar parte 3D, Esconder partes 3D, Trocar textura 3D, 3D Shatter e
 /// 3D Stroke (Object3DEffects.cpp). No fim.
 void register_object3d_effects(EffectRegistry& r);

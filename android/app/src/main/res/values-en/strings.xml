@@ -6099,4 +6099,34 @@ to edit the curve.</string>
     <string name="fxt_the_light_hits_the_subject_and_the_backg">The light hits the subject and the background as if it were in the scene: it lights the side facing it, glows on backlit edges and casts shadows.</string>
     <string name="fxl_edge_backlight">Edge backlight</string>
     <string name="fxt_lights_the_edge_of_what_is_in_front_on_t">Lights the edge of what is in front, on the side of the light (backlit hair and shoulders).</string>
+    <string name="depth_scene_light_style">Light style</string>
+    <string name="depth_scene_light_dark3d">3D light in the dark</string>
+    <string name="depth_scene_light_volumetric">Shafts and fog</string>
+    <string name="depth_scene_sweep">Light sweeping across the scene</string>
+    <string name="depth_scene_light2">Second colored light</string>
+    <string name="fx_name_depth_light">3D Light (AI)</string>
+    <string name="fx_desc_depth_light">Relights the photo or video as a 3D mesh: the scene goes dark and a real light moves across the relief, with shadows, reflections and a halo.</string>
+    <string name="fxt_0_at_the_back_of_the_scene_100_right_at">0% = at the back of the scene; 100% = right at the camera. In between, the light passes between the subject and the background.</string>
+    <string name="fxl_ambient_light_2">Ambient light</string>
+    <string name="fxt_how_much_of_the_scene_shows_without_the">How much of the scene shows without the light. Low = truly dark: only what the light touches lights up.</string>
+    <string name="fxl_ambient_color">Ambient color</string>
+    <string name="fxl_corner_occlusion">Corner occlusion</string>
+    <string name="fxl_light_relief">Light relief</string>
+    <string name="fxt_relief_height_for_the_light_higher_makes">Relief height for the light: higher makes the 3D shape more pronounced.</string>
+    <string name="fxl_texture_detail">Texture detail</string>
+    <string name="fxl_surface_gloss">Surface gloss</string>
+    <string name="fxt_shadow_cast_by_the_relief_whatever_is_be">Shadow cast by the relief: whatever is between the point and the light blocks it.</string>
+    <string name="fxl_shadow_softness">Shadow softness</string>
+    <string name="fxl_backlight">Backlight</string>
+    <string name="fxt_when_the_light_passes_behind_the_subject">When the light passes behind the subject, the edge facing it lights up.</string>
+    <string name="fxl_light_halo">Light halo</string>
+    <string name="fxl_halo_size">Halo size</string>
+    <string name="fxl_second_light">Second light</string>
+    <string name="fxl_second_light_position">Second light position</string>
+    <string name="fxl_second_light_distance">Second light distance</string>
+    <string name="fxl_second_light_color">Second light color</string>
+    <string name="fxl_second_light_intensity">Second light intensity</string>
+    <string name="fxs_darkness_and_ambient">Darkness and ambient</string>
+    <string name="fxs_surface">Surface</string>
+    <string name="fxs_halo">Halo</string>
 </resources>

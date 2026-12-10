@@ -45,6 +45,15 @@ internal enum class SheetContent { None, Hint, Dock, Panel, Curve, Batch, Adding
 
 internal data class FloatingCurveMetrics(val width: Float, val height: Float, val bottom: Float)
 
+/** UI v2 (teste): deslizar o painel para baixo fecha (o AM não tem; pedido do prompt da v2). */
+internal object UiV2Panel {
+    /** O dedo desce isto (dp) antes de o painel fechar. */
+    const val SWIPE_CLOSE_DP = 56f
+
+    /** Fecha quando o arrasto desceu [closeAfter] px e é mais vertical que horizontal (2:1). */
+    fun closes(dx: Float, dy: Float, closeAfter: Float): Boolean = dy >= closeAfter && dy >= 2f * kotlin.math.abs(dx)
+}
+
 internal object EditorLayout {
     /** Barra superior da referência (botões de 40 com alvo de 44+). */
     const val TOP_BAR = 42f

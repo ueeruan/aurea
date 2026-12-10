@@ -172,6 +172,13 @@ struct EditorView: View {
                                     // de foco (régua + linha em foco + folga; `EditorLayout.timelineFocusHeight`).
                                     // O painel por cima segura o toque: nada passa para a timeline embaixo.
                                     ContextSheet(metrics: metrics, showsActivePanel: !floatingCurve).frame(height: metrics.sheet).contentShape(Rectangle())
+                                        // UI v2 (teste): arrastar para baixo num ponto que nenhum controle usa
+                                        // (cabeçalho, vão entre linhas) fecha o painel. Os gestos de dentro ganham.
+                                        .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                                            if uiV2.ligada && UiV2Panel.closes(dx: drag.translation.width, dy: drag.translation.height) {
+                                                model.panel = .none
+                                            }
+                                        }, including: uiV2.ligada ? .all : .subviews)
                                 }
                                 // Omega chrome (área 02, P0-4): a barra inferior flutuante da seleção múltipla.
                                 if model.sheetContent == .batch && !RealCameraState.shared.painting(model) { MultiSelectBottomBar().keepLtr() }

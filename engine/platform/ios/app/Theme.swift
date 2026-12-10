@@ -1604,6 +1604,14 @@ enum EditorLayout {
         min(max(width * 0.4, 240), 460)
     }
 }
+/// UI v2 (teste): deslizar o painel para baixo fecha (par do `UiV2Panel` do Android).
+enum UiV2Panel {
+    /// O dedo desce isto (pt) antes de o painel fechar.
+    static let swipeClose: CGFloat = 56
+    /// Fecha quando o arrasto desceu `swipeClose` e é mais vertical que horizontal (2:1).
+    static func closes(dx: CGFloat, dy: CGFloat) -> Bool { dy >= swipeClose && dy >= 2 * abs(dx) }
+}
+
 enum EditorLayoutMetrics {
     static let topBar: CGFloat = EditorLayout.topBar
     static let transport: CGFloat = EditorLayout.transport

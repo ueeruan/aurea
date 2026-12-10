@@ -682,7 +682,32 @@ private fun NarrowEditor(
                             .fillMaxWidth()
                             .height(m.sheet.dp)
                             // O painel por cima segura o toque: nada passa para a timeline embaixo.
-                            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+                            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+                            // UI v2 (teste): arrastar para baixo num ponto que nenhum controle usa
+                            // (cabeçalho, vão entre linhas) fecha o painel.
+                            .then(if (com.aurea.aurea.config.UiV2.ligada) Modifier.pointerInput(Unit) {
+                                val closeAfter = UiV2Panel.SWIPE_CLOSE_DP * density
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    var dx = 0f
+                                    var dy = 0f
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!ch.pressed) break
+                                        // Um controle de dentro (lista, slider, régua) já usou o arrasto.
+                                        if (ch.isConsumed) break
+                                        val step = ch.position - ch.previousPosition
+                                        dx += step.x
+                                        dy += step.y
+                                        if (UiV2Panel.closes(dx, dy, closeAfter)) {
+                                            ch.consume()
+                                            ui.panel = null
+                                            break
+                                        }
+                                    }
+                                }
+                            } else Modifier),
                     )
                 }
                 // Omega adicionar (área 08, P0-1): o conteúdo do botão aberto (193 dp)

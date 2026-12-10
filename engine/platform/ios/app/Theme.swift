@@ -1554,8 +1554,9 @@ enum EditorLayout {
         let chosen: CGFloat = preferred > 0 && preferred.isFinite
             ? min(min(max(preferred, previewFloor), max(previewFloor, ws - zoneMin)), ws)
             : automatic
-        let needsWholeZone = fixedPreview ? content == .adding
-            : content == .dock || content == .panel || content == .curve || content == .adding
+        // UI v2: o painel não encolhe a prévia AUTOMÁTICA; uma divisa arrastada para cima
+        // ainda devolve o espaço (senão painel e doca ficavam espremidos).
+        let needsWholeZone = content == .dock || content == .panel || content == .curve || content == .adding
         let preview = needsWholeZone ? min(chosen, automatic) : chosen
         let zone = ws - preview
 
@@ -1608,6 +1609,8 @@ enum EditorLayout {
 enum UiV2Panel {
     /// O dedo desce isto (pt) antes de o painel fechar.
     static let swipeClose: CGFloat = 56
+    /// O arrasto só fecha se começar na faixa de cima do painel (cabeçalho): numa lista, rolar não fecha.
+    static let header: CGFloat = 48
     /// Fecha quando o arrasto desceu `swipeClose` e é mais vertical que horizontal (2:1).
     static func closes(dx: CGFloat, dy: CGFloat) -> Bool { dy >= swipeClose && dy >= 2 * abs(dx) }
 }

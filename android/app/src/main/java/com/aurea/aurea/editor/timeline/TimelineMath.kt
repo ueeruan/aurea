@@ -876,6 +876,9 @@ internal object UiV2Gestures {
     /** τ do fling ≈ 156 ms (T1): o decaimento exponencial do Compose tem τ = 1 / (4,2 × fricção). */
     const val FLING_FRICTION = 1.53f
 
+    /** A inércia para abaixo desta velocidade (dp/s), como o iOS (12 pt/s). */
+    const val FLING_STOP_DP = 12f
+
     /** Segurar para pegar o clipe na visão geral: ~220 ms com o toque longo de 400 ms (T6: 200–225 ms no AM). */
     fun holdFraction(kind: HitKind, compact: Boolean): Float =
         if (!compact && kind == HitKind.BODY) 0.55f else OmegaHold.fraction(kind, compact)

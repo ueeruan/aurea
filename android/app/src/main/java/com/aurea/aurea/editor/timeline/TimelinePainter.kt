@@ -1661,7 +1661,8 @@ internal class TimelinePainter(
                 }
             }
             // Alças do foco (P1-7; com o painel Velocidade, as de velocidade, P1-8).
-            if (compact && selected && c.selectionSize() == 1 && !r.locked && !r.inner) omegaHandles(st, x0, x1, top, w)
+            // UI v2 (teste): também na visão geral, onde o toque já apara (TimelineController.handlesOn).
+            if ((compact || com.aurea.aurea.config.UiV2.ligada) && selected && c.selectionSize() == 1 && !r.locked && !r.inner) omegaHandles(st, x0, x1, top, w)
             // 0.5.3: a camada de dentro escolhida (grupo aberto) tem alças na visão geral.
             if (!compact && selected && r.inner && r.inlineEditable && !r.locked) omegaHandles(st, x0, x1, top, w)
         }

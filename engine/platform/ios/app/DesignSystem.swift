@@ -2327,6 +2327,19 @@ private struct FxKeyIndicator: View {
 /// raio 8 em `fxLabelLit` e texto `accent`; pressionado, `fxSunken`. Texto 8–13 em
 /// até 2 linhas; `fxDisabledText` desabilitado (sem toque). ◆ 9×8 no canto superior
 /// inicial SÓ com keyframe; o "=" da expressão (extra do AUREA).
+/// UI v2 (teste): o toque duplo só entra quando há ação; na v1 o rótulo fica como era.
+private struct FxDoubleTap: ViewModifier {
+    let action: (() -> Void)?
+    let enabled: Bool
+    func body(content: Content) -> some View {
+        if let action {
+            content.highPriorityGesture(TapGesture(count: 2).onEnded { if enabled { action() } })
+        } else {
+            content
+        }
+    }
+}
+
 struct FxParamLabel: View {
     let label: String
     var height: CGFloat = FxParamMath.ROW_RULER - 12
@@ -2367,8 +2380,7 @@ struct FxParamLabel: View {
             }
             // A linha inteira responde (38 de altura nas linhas baixas).
             .contentShape(Rectangle().inset(by: -FxParamMath.LABEL_MARGIN))
-            .highPriorityGesture(TapGesture(count: 2).onEnded { if enabled { onDoubleTap?() } },
-                                 including: onDoubleTap == nil ? .none : .all)
+            .modifier(FxDoubleTap(action: onDoubleTap, enabled: enabled))
             .onTapGesture { if enabled { onTap?() } }
             .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 10, perform: {
                 if enabled { onLongPress?() }

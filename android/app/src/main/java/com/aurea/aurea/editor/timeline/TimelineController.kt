@@ -1668,7 +1668,11 @@ internal class TimelineController(
             // mexe sozinho"; o cabeçote fica no quadro em que o dedo soltou.
             // UI v2 (teste): a inércia volta só na v2, com o decaimento medido no AM (T1).
             if (ch == null || !ch.pressed) {
-                if (ch != null && UiV2.ligada) startScrubFling(tracker.calculateVelocity().x, ppf)
+                if (ch != null && UiV2.ligada) {
+                    // O soltar entra no rastreador: um dedo que parou antes de soltar não desliza.
+                    tracker.addPointerInputChange(ch)
+                    startScrubFling(tracker.calculateVelocity().x, ppf)
+                }
                 return
             }
             if (omega || UiV2.ligada) tracker.addPointerInputChange(ch)
@@ -1685,7 +1689,9 @@ internal class TimelineController(
     private fun startScrubFling(vx: Float, ppf: Float) {
         if (abs(vx) < metrics.flingMin || !(ppf > 0f)) return
         // UI v2: decaimento exponencial com τ ≈ 156 ms (fling do AM, T1): 1 / (4,2 × 1,53).
-        val decay = if (UiV2.ligada) exponentialDecay<Float>(frictionMultiplier = UiV2Gestures.FLING_FRICTION)
+        // Para a 12 dp/s (o iOS para a 12 pt/s): sem isso o scrub ficava aberto ~0,7 s depois de a vista parar.
+        val decay = if (UiV2.ligada) exponentialDecay<Float>(frictionMultiplier = UiV2Gestures.FLING_FRICTION,
+                absVelocityThreshold = UiV2Gestures.FLING_STOP_DP * metrics.density)
             else splineBasedDecay<Float>(Density(metrics.density))
         val start = view()
         val job = scope.launch {
@@ -1724,6 +1730,8 @@ internal class TimelineController(
     /** A pinça amplia em volta do cabeçote sem fazer scrub ou pausar. */
     private suspend fun AwaitPointerEventScope.pinch() {
         tick()
+        // UI v2: o quadro sob os dedos no começo da pinça (par do iOS): mover os dois dedos leva a vista junto.
+        var focusFrame = Double.NaN
         while (true) {
             val ev = awaitPointerEvent()
             if (pressedCount(ev) < 2) break
@@ -1736,7 +1744,7 @@ internal class TimelineController(
                 if (focus == Offset.Unspecified) state.pps = Zoom.clamp(state.pps * factor)
                 else {
                     val focusX = focus.x
-                    val focusFrame = frameAt(focusX)
+                    if (focusFrame.isNaN()) focusFrame = frameAt(focusX)
                     state.pps = Zoom.clamp(state.pps * factor)
                     holdView(UiV2Gestures.anchoredView(focusFrame, focusX, centerX(), pxPerFrame()))
                 }

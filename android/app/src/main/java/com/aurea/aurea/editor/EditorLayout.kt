@@ -50,6 +50,9 @@ internal object UiV2Panel {
     /** O dedo desce isto (dp) antes de o painel fechar. */
     const val SWIPE_CLOSE_DP = 56f
 
+    /** O arrasto só fecha se começar na faixa de cima do painel (cabeçalho), como no iOS. */
+    const val HEADER_DP = 48f
+
     /** Fecha quando o arrasto desceu [closeAfter] px e é mais vertical que horizontal (2:1). */
     fun closes(dx: Float, dy: Float, closeAfter: Float): Boolean = dy >= closeAfter && dy >= 2f * kotlin.math.abs(dx)
 }
@@ -193,9 +196,10 @@ internal object EditorLayout {
         val chosen = if (preferred > 0f && preferred.isFinite()) {
             preferred.coerceIn(previewFloor, max(previewFloor, ws - ZONE_MIN)).coerceAtMost(ws)
         } else automatic
-        val needsWholeZone = if (fixedPreview) content == SheetContent.Adding
-            else content == SheetContent.Dock || content == SheetContent.Panel ||
-                content == SheetContent.Curve || content == SheetContent.Adding
+        // UI v2: o painel não encolhe a prévia AUTOMÁTICA; uma divisa arrastada para cima
+        // ainda devolve o espaço (senão painel e doca ficavam espremidos em ~96 dp).
+        val needsWholeZone = content == SheetContent.Dock || content == SheetContent.Panel ||
+            content == SheetContent.Curve || content == SheetContent.Adding
         val preview = if (needsWholeZone) min(chosen, automatic) else chosen
         val zone = ws - preview
 

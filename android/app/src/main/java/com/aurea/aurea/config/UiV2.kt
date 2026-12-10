@@ -36,17 +36,56 @@ object UiV2 {
         private set
 
     private var carregada = false
+    /** A sessão anterior estava com a v2 (lido na abertura, antes de gravar a atual). */
+    private var anteriorComV2 = false
+    /** A falha da sessão anterior já foi contada na abertura (não conta de novo no CrashReporter). */
+    private var contadaNaAbertura = false
+    private const val KEY_PENDENTE = "abertura_pendente"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Na abertura do processo, antes da primeira tela. */
+    /**
+     * Na abertura do processo, antes da primeira tela. Uma sessão com a v2 que não
+     * chegou a [registrarAbertura] (o app caiu nos primeiros segundos) conta como falha
+     * aqui mesmo: o CrashReporter só roda 3 s depois e nunca veria esse crash.
+     */
     fun carregar(context: Context) {
         if (carregada) return
         carregada = true
         val p = prefs(context)
-        voltouSozinha = p.getBoolean(KEY_VOLTOU, false)
-        ligada = disponivel && p.getBoolean(KEY_ON, BuildConfig.UI_V2_DEFAULT) && !voltouSozinha
+        var voltou = p.getBoolean(KEY_VOLTOU, false)
+        var on = disponivel && p.getBoolean(KEY_ON, BuildConfig.UI_V2_DEFAULT) && !voltou
+        anteriorComV2 = p.getBoolean(KEY_ULTIMA_COM_V2, false)
+        var falhas = p.getInt(KEY_FALHAS, 0)
+        if (on && anteriorComV2 && p.getBoolean(KEY_PENDENTE, false)) {
+            falhas += 1
+            contadaNaAbertura = true
+            if (falhas >= FALHAS_PARA_VOLTAR) {
+                on = false
+                voltou = true
+                falhas = 0
+            }
+        }
+        voltouSozinha = voltou
+        ligada = on
+        // commit: o próximo crash pode vir antes de um apply assíncrono chegar ao disco.
+        p.edit()
+            .putInt(KEY_FALHAS, falhas)
+            .putBoolean(KEY_VOLTOU, voltou)
+            .putBoolean(KEY_PENDENTE, on)
+            .putBoolean(KEY_ULTIMA_COM_V2, on)
+            .commit()
+    }
+
+    /**
+     * A sessão passou dos primeiros segundos: já não conta como queda na abertura.
+     * Roda em toda abertura, inclusive quando a tela volta de um processo encerrado
+     * pelo sistema (aí [registrarAbertura] não roda e a marca ficaria presa).
+     */
+    fun marcarEstavel(context: Context) {
+        if (!disponivel) return
+        prefs(context).edit().putBoolean(KEY_PENDENTE, false).apply()
     }
 
     /** A opção "Interface nova (teste)". Ligar de novo zera o contador de falhas. */
@@ -70,7 +109,11 @@ object UiV2 {
     fun registrarAbertura(context: Context, falhasNovas: Int) {
         if (!disponivel) return
         val p = prefs(context)
-        val anteriorComV2 = p.getBoolean(KEY_ULTIMA_COM_V2, false)
+        // A sessão anterior caiu antes de chegar aqui: já contada em [carregar].
+        if (contadaNaAbertura) {
+            p.edit().putBoolean(KEY_PENDENTE, false).apply()
+            return
+        }
         val falhas = when {
             !anteriorComV2 -> 0
             falhasNovas > 0 -> p.getInt(KEY_FALHAS, 0) + 1
@@ -84,6 +127,7 @@ object UiV2 {
         p.edit()
             .putInt(KEY_FALHAS, if (voltar) 0 else falhas)
             .putBoolean(KEY_VOLTOU, voltouSozinha)
+            .putBoolean(KEY_PENDENTE, false)
             .putBoolean(KEY_ULTIMA_COM_V2, ligada)
             .apply()
     }

@@ -156,6 +156,11 @@ class MainActivity : ComponentActivity() {
         if (recoveryBuild || debugReview) setContent { WithTouches { KeepAppLanguage { AureaApp(store) } } }
         else setContent { WithTouches { KeepAppLanguage { LanguageWelcome { CreatorWelcome { AureaApp(store, conta) } } } } }
 
+        // UI v2 (teste): passou dos primeiros segundos sem cair (vale também ao recriar a tela).
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(3000)
+            com.aurea.aurea.config.UiV2.marcarEstavel(applicationContext)
+        }
         if (savedInstanceState == null) {
             // Número de cadastrados + revalidação da sessão (com rede; offline, segue dentro).
             opcional("conta") { conta.aoAbrir() }

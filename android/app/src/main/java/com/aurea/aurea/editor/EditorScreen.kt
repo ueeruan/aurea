@@ -689,6 +689,7 @@ private fun NarrowEditor(
                                 val closeAfter = UiV2Panel.SWIPE_CLOSE_DP * density
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                    if (down.position.y > UiV2Panel.HEADER_DP * density) return@awaitEachGesture
                                     var dx = 0f
                                     var dy = 0f
                                     while (true) {

@@ -665,7 +665,15 @@
         "deslizar para fechar",
         "toque duplo",
         "iOS: nada compilado nem executado"
-      ]
+      ],
+      "T7_alcas_visiveis": {
+        "result": "clipe escolhido na visão geral mostra a alça › na ponta (antes só no foco)",
+        "n": 1
+      },
+      "fallback_v1": {
+        "result": "2 aberturas mortas (am kill) antes de 3 s: a 3ª abre na v1, voltou_sozinha=true, nota nos Ajustes; religar zera",
+        "n": 1
+      }
     }
   }
 }

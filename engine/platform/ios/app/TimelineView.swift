@@ -547,7 +547,7 @@ struct TimelineView: View {
                     tap: { point, origin in tap(point, width: size.width, origin: origin) },
                     pan: { state, start, point, velocity in pan(state, start: start, point: point, velocity: velocity, size: size) },
                     hold: { state, start, point in hold(state, start: start, point: point, size: size) },
-                    pinch: { state, scale, focus in pinch(state, scale, focus, width: size.width) },
+                    pinch: { state, scale, focus, touches in pinch(state, scale, focus, touches: touches, width: size.width) },
                     // Omega (P1-1/P1-7): o prazo do toque longo depende do alvo.
                     holdDuration: { point in omegaHoldDuration(point, width: size.width) }
                 )
@@ -666,7 +666,7 @@ struct TimelineView: View {
                 if let primary, compact && EditorTimelineRefresh.enabled { focusedLayer = primary }
             }
             .onReceive(pulse) { _ in tick(size: size) }
-            .onDisappear { finishCaptionTrim(); finish(cancelled: true); pinching = false }
+            .onDisappear { finishCaptionTrim(); finish(cancelled: true); endScrubFling(); pinching = false }
             .clipped()
         }
         // A timeline não espelha em árabe: quadro 0 à esquerda, o tempo anda
@@ -2723,18 +2723,24 @@ struct TimelineView: View {
     /// A pinça amplia em volta do cabeçote sem fazer scrub ou pausar.
     /// UI v2 (teste): o instante sob os dedos fica sob os dedos (T3 do AM); com o
     /// cabeçote fixo no meio, a vista anda pelo scrub do motor.
-    private func pinch(_ state: UIGestureRecognizer.State, _ scale: CGFloat, _ focus: CGPoint, width: CGFloat) {
+    private func pinch(_ state: UIGestureRecognizer.State, _ scale: CGFloat, _ focus: CGPoint, touches: Int, width: CGFloat) {
         let anchored = UiV2.shared.ligada
         if state == .began {
             finish(cancelled: true); endScrubFling(); scrollVelocity = 0; pinching = true
             pinchPPS = pps
             haptics.tick()
-            if anchored { pinchFocusFrame = frame(focus.x, width: width); model.engine.run { $0.scrubBegin() } }
+            if anchored {
+                pinchFocusFrame = frame(focus.x, width: width)
+                // Par do Android (holdView): a pinça ancorada pausa; o scrub não volta a tocar no fim.
+                pause()
+                model.engine.run { $0.scrubBegin() }
+            }
         }
         if pinching && (state == .began || state == .changed) {
             let next = Zoom.clamp(pinchPPS * scale)
             if abs(next - pps) > 0.001 { pps = next }
-            if anchored, let f = pinchFocusFrame {
+            // Com um dedo só (o outro saiu), o centro vira esse dedo: a vista não pula.
+            if anchored, touches >= 2, let f = pinchFocusFrame {
                 holdView(UiV2Gestures.anchoredView(focusFrame: f, focusX: focus.x, centerX: width / 2,
                                                    pxPerFrame: TimeAxis.pxPerFrame(pps: next, density: 1, fps: fps)))
             }
@@ -2988,7 +2994,7 @@ private struct TimelineGestureSurface: UIViewRepresentable {
     var tap: (CGPoint, CGPoint) -> Void
     var pan: (UIGestureRecognizer.State, CGPoint, CGPoint, CGPoint) -> Void
     var hold: (UIGestureRecognizer.State, CGPoint, CGPoint) -> Void
-    var pinch: (UIGestureRecognizer.State, CGFloat, CGPoint) -> Void
+    var pinch: (UIGestureRecognizer.State, CGFloat, CGPoint, Int) -> Void
     /// Omega (área 03): o prazo do toque longo pelo alvo sob o dedo (nil = 0,5 s de sempre).
     var holdDuration: ((CGPoint) -> TimeInterval)? = nil
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -3047,7 +3053,7 @@ private struct TimelineGestureSurface: UIViewRepresentable {
             let point = sender.location(in: sender.view)
             parent.hold(sender.state, holdStart, point)
         }
-        @objc func pinched(_ sender: UIPinchGestureRecognizer) { parent.pinch(sender.state, sender.scale, sender.location(in: sender.view)) }
+        @objc func pinched(_ sender: UIPinchGestureRecognizer) { parent.pinch(sender.state, sender.scale, sender.location(in: sender.view), sender.numberOfTouches) }
     }
 }
 
@@ -3882,7 +3888,8 @@ extension TimelineView {
                 }
             }
             // Alças do foco (P1-7; com o painel Velocidade, as de velocidade, P1-8).
-            if compact && selected && model.selection.count == 1 && !row.locked && !row.inner {
+            // UI v2 (teste): também na visão geral, onde o toque já apara (`handlesOn`).
+            if (compact || UiV2.shared.ligada) && selected && model.selection.count == 1 && !row.locked && !row.inner {
                 omegaHandles(&context, x0: x0, x1: x1, top: top, width: width)
             }
             // 0.5.3: a camada de dentro escolhida (grupo aberto) tem alças na visão geral.

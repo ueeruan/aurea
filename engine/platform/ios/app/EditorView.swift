@@ -175,7 +175,8 @@ struct EditorView: View {
                                         // UI v2 (teste): arrastar para baixo num ponto que nenhum controle usa
                                         // (cabeçalho, vão entre linhas) fecha o painel. Os gestos de dentro ganham.
                                         .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
-                                            if uiV2.ligada && UiV2Panel.closes(dx: drag.translation.width, dy: drag.translation.height) {
+                                            if uiV2.ligada && drag.startLocation.y <= UiV2Panel.header &&
+                                                UiV2Panel.closes(dx: drag.translation.width, dy: drag.translation.height) {
                                                 model.panel = .none
                                             }
                                         }, including: uiV2.ligada ? .all : .subviews)

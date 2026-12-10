@@ -133,8 +133,8 @@ const Preset& preset(u32 type) {
           p.spreadStart = -.5f; p.spread = 1.6f; p.noiseScale = 5.5f; p.erosion = .38f; p.soft = .16f;
           p.billow = .45f; p.wisp = .4f; p.density = .7f; p.albedo = {.55f, .55f, .56f}; p.towerAffinity = 1.f; }
         { auto& p = t[18] = make({1.6f, .42f, 1.f}, 8, .2f, Layout::Ground);        // Poeira
-          p.sheet = .5f; p.sheetY = -.3f; p.sheetThick = .2f; p.ground = 1.f; p.noiseScale = 4.5f;
-          p.erosion = .3f; p.soft = .18f; p.billow = .6f; p.wisp = .25f; p.density = .6f;
+          p.sheet = .7f; p.sheetY = -.3f; p.sheetThick = .26f; p.ground = 1.f; p.noiseScale = 4.5f;
+          p.erosion = .2f; p.soft = .2f; p.billow = .6f; p.wisp = .25f; p.density = .75f;
           p.albedo = {.78f, .62f, .45f}; }
         { auto& p = t[19] = make({1.1f, .85f, .9f}, 12, .17f, Layout::Plume);       // Cinzas
           p.spreadStart = -.3f; p.spread = 1.2f; p.noiseScale = 5.f; p.erosion = .3f; p.soft = .1f;
@@ -475,7 +475,10 @@ Budget quality_budget(u32 level) noexcept {
 f32 quality_cost(u32 level) noexcept {
     const Budget b = quality_budget(level);
     // Cada passo: o ruído fino (oitavas) + a sombra (passos de luz × 2 oitavas).
-    return static_cast<f32>(b.steps) * static_cast<f32>(b.octaves + b.lightSteps * std::min(2u, b.octaves));
+    // Alta/Ultra somam o Perlin-Worley e o Worley fino (27 células ≈ 3,4 ruídos
+    // de valor cada); Baixa e Média ficam no custo de antes (celular).
+    const f32 hq = b.octaves >= 4 ? 9.f + (b.octaves >= 5 ? 3.5f : 0.f) : 0.f;
+    return static_cast<f32>(b.steps) * (static_cast<f32>(b.octaves + b.lightSteps * std::min(2u, b.octaves)) + hq);
 }
 
 void declare_parameters(ParameterRegistry& p) {

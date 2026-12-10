@@ -529,6 +529,8 @@ AUREA_TEST(Cloud3DGpu, SeedsAndTypesRenderDifferentNonEmptyClouds) {
     // (altas, véus) deixam de aparecer só de perfil.
     l->transform.rotation.x = -22.f;
     l->transform.scale = Vec3{1.6f, 1.6f, 1.f};
+    // As prévias dos tipos saem em Ultra (a qualidade do export final).
+    AUREA_CHECK(rig.set(c3::kQuality, 3.f));
     rig.e.request_render();
     std::vector<Image8> shots;
     for (u32 t = 0; t < c3::kTypeCount; ++t) {
@@ -538,7 +540,7 @@ AUREA_TEST(Cloud3DGpu, SeedsAndTypesRenderDifferentNonEmptyClouds) {
         std::printf("\n    %-18s cobertura %.3f", c3::type_key(t), cov);
         AUREA_CHECK_MSG(cov > .01f, c3::type_key(t));
         char name[64];
-        std::snprintf(name, sizeof(name), "tipo-%02u-%s.png", t, c3::type_key(t));
+        std::snprintf(name, sizeof(name), "tipo-%02u-%s-v2.png", t, c3::type_key(t));
         AUREA_CHECK(write_png((dir / name).string(), img));
         for (usize k = 0; k < shots.size(); ++k) {
             const f32 d = mean_difference(img, shots[k]);
@@ -620,7 +622,8 @@ AUREA_TEST(Cloud3DGpu, BankQualityAndEditPreviewRender) {
     AUREA_CHECK(rig.set(c3::kBankCount, 6.f));
     const Image8 bank = rig.capture(480);
     AUREA_CHECK(write_png((dir / "banco.png").string(), bank));
-    AUREA_CHECK(cloud_coverage(bank, empty) > .03f);
+    // Na Alta a borda é corroída (Perlin-Worley): o banco pequeno cobre menos que na v1.
+    AUREA_CHECK(cloud_coverage(bank, empty) > .015f);
     AUREA_CHECK(rig.set(c3::kBank, 0.f));
     l->transform.scale = Vec3{1.f, 1.f, 1.f};
     for (u32 q = 0; q < c3::kQualityCount; ++q) {

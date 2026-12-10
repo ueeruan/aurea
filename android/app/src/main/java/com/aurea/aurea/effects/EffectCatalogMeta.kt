@@ -515,6 +515,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "write on progreso del dibujo dibujar trazo прорисовка рисование штрих रेखांकन ड्रॉइंग स्ट्रोक رسم تقدم خط progres gambar goresan menggambar"))
     put("aurea.shape3d.layout", EffectMeta(R.string.fx_desc_shape3d_layout, listOf(EffectTarget.Cena3D),
         "forma 3d shape partes parts girar espalhar explodir atraso aleatorio"))
+    put("aurea.shape3d.cloud", EffectMeta(R.string.fx_desc_cloud3d, listOf(EffectTarget.Cena3D),
+        "nuvem nuvens ceu sky cloud clouds cumulo cumulus estrato stratus cirro cirrus tempestade storm neblina fog nevoa mist fumaca smoke poeira dust cinzas ash bigorna anvil 3d"))
     // --- Ferramentas que moram no catálogo (EffectTool): a ficha e os sinônimos ---
     put(EffectTool.Captions.key, EffectMeta(R.string.fxui_tool_captions_desc, AllTargets,
         "legenda legendas automaticas captions subtitles subtitulos transcrever transcribe fala voz speech субтитры कैप्शन ترجمة teks"))
@@ -965,7 +967,7 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "3d" to listOf(
             "aurea.distort.sphere_wrap", "aurea.distort.cylinder_wrap", "aurea.generate.raster_extrude",
             "aurea.3d.part_transform", "aurea.3d.part_hide", "aurea.3d.part_texture", "aurea.3d.spacing", "aurea.3d.shatter",
-            "aurea.3d.explode", "aurea.3d.stroke", "aurea.shape3d.layout", "aurea.generate.aurora", "aurea.generate.constellation",
+            "aurea.3d.explode", "aurea.3d.stroke", "aurea.shape3d.layout", "aurea.shape3d.cloud", "aurea.generate.aurora", "aurea.generate.constellation",
             "aurea.ai.depth_map", EffectTool.CameraTrack.key, "aurea.distort.hollow_box",
         ),
         "transition" to listOf(

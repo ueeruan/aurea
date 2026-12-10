@@ -16,6 +16,7 @@
 #include "aurea/scene3d/StudioEnvironment.hpp"
 #include "aurea/scene3d/PartEffects.hpp"
 #include "aurea/scene3d/Explode3D.hpp"
+#include "aurea/scene3d/Cloud3D.hpp"
 #include "aurea/text/LocalWhisper.hpp"
 #include "aurea/audio/Beats.hpp"
 #include "aurea/effects/Headbop.hpp"
@@ -10127,6 +10128,7 @@ u32 Engine::paste_effects(const u64* ids, u32 count) noexcept {
                 !ensure_text3d_layout(*d).ok()) continue;
             // O layout das partes só serve em forma 3D (as partes já são nós próprios).
             if (e.type == effect_type_id(effect_keys::kShape3DLayout) && !is_shape3d_layer(*d)) continue;
+            if (e.type == effect_type_id(effect_keys::kCloud3D) && !is_cloud_layer(*d)) continue;
             // As partes só existem em camada 3D.
             if (scene3d::is_part3d_effect(e.type) && d->kind != LayerKind::Model3D) continue;
             EffectInstance c = e;
@@ -10803,6 +10805,12 @@ bool Engine::apply_preset(u64 layerId, const std::string& json, i64 durationFram
         return effect.type == effect_type_id(effect_keys::kShape3DLayout);
     })) {
         if (error) *error = "este preset precisa de uma forma 3D";
+        return false;
+    }
+    if (!is_cloud_layer(*l) && std::any_of(p.effects.begin(), p.effects.end(), [](const EffectInstance& effect) {
+        return effect.type == effect_type_id(effect_keys::kCloud3D);
+    })) {
+        if (error) *error = "este preset precisa de uma nuvem 3D";
         return false;
     }
     // A saved letter effect needs the same geometry preparation as EffectAdd.
@@ -14007,6 +14015,13 @@ std::string Engine::text_font(u64 layerId) noexcept {
 bool Engine::is_shape3d_layer(const Layer& layer) const noexcept {
     const Asset* a = layer.kind == LayerKind::Model3D && project_ ? project_->asset(layer.model.scene) : nullptr;
     return a && scene3d::is_shape3d_source(a->sourcePath);
+}
+
+bool Engine::is_cloud_layer(const Layer& layer) const noexcept {
+    const Asset* a = layer.kind == LayerKind::Model3D && project_ ? project_->asset(layer.model.scene) : nullptr;
+    scene3d::Shape3DSpec spec;
+    return a && scene3d::is_shape3d_source(a->sourcePath) && scene3d::decode_shape3d(a->sourcePath, spec)
+        && spec.kind == scene3d::Shape3DKind::Cloud;
 }
 
 bool Engine::supports_text_animation(const Layer& layer) const noexcept {
@@ -17913,7 +17928,7 @@ u32 effect_catalog_layer_flags(EffectTypeId type) noexcept {
     if (type == effect_type_id(effect_keys::kText3DLayout)) {
         kinds = effect_layer_bit(LayerKind::Model3D);
         flags = bridge::kEffectCatalogTextModel;
-    } else if (type == effect_type_id(effect_keys::kShape3DLayout)) {
+    } else if (type == effect_type_id(effect_keys::kShape3DLayout) || type == effect_type_id(effect_keys::kCloud3D)) {
         kinds = effect_layer_bit(LayerKind::Model3D);
         flags = bridge::kEffectCatalogShapeModel;
     } else if (scene3d::is_part3d_effect(type)) {
@@ -22812,6 +22827,14 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
         if (!layer || layer->locked || !is_shape3d_layer(*layer))
             return Status{Errc::InvalidArgument, "selecione uma forma 3D desbloqueada"};
     }
+    if (cmd.type == CommandType::EffectAdd && cmd.effect_add.effectType == effect_type_id(effect_keys::kCloud3D)) {
+        const Layer* layer = need_layer(cmd.effect_add.layer);
+        if (!layer || layer->locked || !is_cloud_layer(*layer))
+            return Status{Errc::InvalidArgument, "selecione uma nuvem 3D desbloqueada"};
+        if (std::any_of(layer->effects.begin(), layer->effects.end(), [](const EffectInstance& e) {
+                return e.type == effect_type_id(effect_keys::kCloud3D); }))
+            return Status{Errc::InvalidState, "a nuvem já tem o efeito Nuvem 3D"};
+    }
     if (cmd.type == CommandType::EffectAdd && scene3d::is_part3d_effect(cmd.effect_add.effectType)) {
         const Layer* layer = need_layer(cmd.effect_add.layer);
         if (!layer || layer->locked || layer->kind != LayerKind::Model3D)
@@ -23802,6 +23825,10 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                 e.params[EaseIn].constant = ParamValue::scalar(4.0f);
                 e.params[EaseOut].constant = ParamValue::scalar(4.0f);
             }
+            // Nuvem 3D: cada nuvem nova nasce com a sua semente (outra forma).
+            if (type == effect_type_id(effect_keys::kCloud3D) && e.params.size() > scene3d::cloud3d::kSeed)
+                e.params[scene3d::cloud3d::kSeed].constant =
+                    ParamValue::scalar(static_cast<f32>(scene3d::cloud3d::fresh_seed()));
             // Activate the stored 3D effects only after accepting this add.
             l->modelEffects = true;
             // Rig 2D de rosto: os pontos saem dos pixels já ao pôr (mesmo passo).

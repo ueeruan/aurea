@@ -1,5 +1,5 @@
 #version 450
-#include "common/scene.glsl"
+#include "common/cloud_block.glsl"
 #include "common/cloud_push.glsl"
 
 layout(location = 0) in vec3 a_position;

@@ -18,6 +18,7 @@
 #include <tuple>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <new>
 
@@ -86,6 +87,9 @@ struct alignas(16) SceneBlock {
     Vec4 metalFinish;       ///< anisotropia, direção (rad), intensidade, padrão + 1 (0 = desligado)
 };
 static_assert(sizeof(SceneBlock) <= binding::kMaxUniformBytes, "bloco da cena 3D maior que o limite de uniform");
+// A nuvem 3D (common/cloud_block.glsl) usa os bytes de `alpha` até o fim.
+static_assert(sizeof(SceneBlock) - offsetof(SceneBlock, alpha) == sizeof(Vec4) * cloud3d::kBlockVec4,
+              "o bloco da nuvem 3D tem de caber exatamente no fim do SceneBlock");
 
 struct MeshPush {
     Mat4 model;
@@ -2380,6 +2384,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         const std::vector<Node>& nodes = inst.asset->nodes;
         const EnvSlot* instanceEnv = nullptr;
         SceneLookup<const SceneBlock*, const SceneBlock*> sampleBlocks;
+        std::vector<cloud3d::Draw> cloudDraws;
         for (u32 n : gm->drawableNodes) {
             const i32 mi = nodes[n].mesh;
             const f32 nodeAlpha = inst.replicaOpacity * (n < inst.pose().nodeOpacity.size() ? inst.pose().nodeOpacity[n] : 1.0f);
@@ -2404,7 +2409,10 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 // Morph already computed exact deformed bounds above. Skin still
                 // needs its joint-space bounds before it can be safely culled.
                 const Aabb& drawBounds = mj ? mj->bounds : p.bounds;
-                if (!(skinnedNode && p.skinned) && outside_frustum(clipFromLocal, drawBounds, frame.camera.nearZ)) {
+                // A nuvem com o kit de céu desenha caixas maiores que o cubo
+                // (largura, banco): o recorte fica com o shader.
+                const bool cloudKit = inst.asset->volumetricCloud && inst.cloud;
+                if (!(skinnedNode && p.skinned) && !cloudKit && outside_frustum(clipFromLocal, drawBounds, frame.camera.nearZ)) {
                     ++stats_.culledPrimitives;
                     continue;
                 }
@@ -2549,6 +2557,30 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                         v.indexCount = d.indexCount;
                         velocityDraws.push_back(v);
                     }
+                }
+                if (cloudKit) {
+                    // NUVEM 3D (Cloud3D.hpp): um desenho por sub-nuvem, cada
+                    // um com a sua caixa e o seu bloco (forma, luz, qualidade).
+                    cloud3d::build_draws(*inst.cloud, !lodHysteresis_, cloudDraws);
+                    for (const cloud3d::Draw& c : cloudDraws) {
+                        auto* kit = arena.alloc_array<SceneBlock>(1);
+                        if (!kit) { mark_incomplete(__FILE__, __LINE__); break; }
+                        *kit = *blk;
+                        kit->emissive = c.head;
+                        std::memcpy(&kit->alpha, c.data.data(), sizeof(Vec4) * cloud3d::kBlockVec4);
+                        Draw sub = d;
+                        sub.block = kit;
+                        sub.push.model = world * c.local;
+                        Vec4 cols[3]{};
+                        normal_matrix(sub.push.model, cols);
+                        for (u32 k = 0; k < 3; ++k)
+                            sub.push.normalCol[k] = Vec4{cols[k].x, cols[k].y, cols[k].z, d.push.normalCol[k].w};
+                        sub.viewDepth = viewFromLocal.transform_point(c.center).z;
+                        blended.push_back(sub);
+                        ++stats_.visiblePrimitives;
+                        stats_.triangles += d.indexCount / 3;
+                    }
+                    continue;
                 }
                 (drawMode == AlphaMode::Blend ? blended : opaque).push_back(d);
                 ++stats_.visiblePrimitives;

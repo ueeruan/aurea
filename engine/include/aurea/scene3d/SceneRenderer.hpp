@@ -19,6 +19,7 @@
 #include "aurea/render/FrameGraph.hpp"
 #include "aurea/render/ShaderLibrary.hpp"
 #include "aurea/scene3d/Environment.hpp"
+#include "aurea/scene3d/Cloud3D.hpp"
 #include "aurea/effects/MotionTile.hpp"
 #include "aurea/effects/RasterExtrude.hpp"
 #include "aurea/effects/Shatter3D.hpp"
@@ -228,6 +229,9 @@ struct SceneInstance {
     u64  layerKey = 0;                 ///< camada de origem (sub-quadros do desfoque)
     u32 replicaIndex = 0;              ///< 0 = sem repetidor, demais = cópia + 1
     u32 celBands = 0;
+    /// NUVEM 3D com o efeito "Nuvem 3D" (Cloud3D.hpp) avaliado no instante.
+    /// Nulo = nuvem antiga (o campo de sempre). Copiado nos sub-quadros.
+    std::shared_ptr<const cloud3d::Settings> cloud;
     f32 replicaOpacity = 1.0f;
     Vec4 replicaTint{};
     bool motionBlur = false;           ///< a camada pede desfoque de movimento

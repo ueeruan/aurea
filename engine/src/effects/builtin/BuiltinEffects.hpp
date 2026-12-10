@@ -101,6 +101,9 @@ void register_explode3d_effect(EffectRegistry& r);
 void register_flow_time_effects(EffectRegistry& r);
 /// Shape 3D Layout (PatternEffects.cpp): o Text 3D Layout das formas 3D.
 void register_shape3d_layout_effect(EffectRegistry& r);
+/// Nuvem 3D (PatternEffects.cpp): tipo, forma, luz, movimento e qualidade da
+/// forma 3D Nuvem (scene3d/Cloud3D.hpp). Só vale em camada de nuvem.
+void register_cloud3d_effect(EffectRegistry& r);
 /// Detectar movimento (MotionDetectEffect.cpp). Sempre no fim.
 void register_motion_detect_effect(EffectRegistry& r);
 /// Emulador CRT, Tremor dissolvente e Mapa de deslocamento (RetroDisplaceEffects.cpp).

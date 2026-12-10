@@ -370,6 +370,8 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     // Formas 3D: o mesmo layout, parte a parte (mesmos índices do Text 3D Layout).
     put("aurea.shape3d.layout", EffectHuman(keywords = "shape parts partes forma 3d rotation rotacao delay atraso spread espalhar explodir twist random aleatorio",
         principal = listOf(0, 1, 2, 12, 13, 9, 4)))
+    // Nuvem 3D (10/12/2026): o kit de céu da nuvem (seções Tipo · Forma · Luz · Movimento · Realismo).
+    put("aurea.shape3d.cloud", EffectHuman(name = R.string.fx_name_cloud3d, keywords = "nuvem nuvens ceu sky cloud clouds cumulo cumulus estrato stratus cirro cirrus tempestade storm neblina fog nevoa mist fumaca smoke poeira dust cinzas ash bigorna anvil 3d"))
     // Efeitos 3D (beta 12/10/2026): partes do objeto 3D, Shatter e Stroke.
     put("aurea.3d.part_transform", EffectHuman(name = R.string.fx3d_name_part_transform,
         keywords = "animar parte 3d animate part mover girar escala objeto modelo forma keyframe peca", principal = (0..7).toList()))

@@ -690,6 +690,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     // 1.1.6 "Cena 3D" (IA): Relevo 3D e Luz volumétrica. Sempre no fim.
     builtin::register_depth_relief_effect(registry);
     builtin::register_volumetric_light_effect(registry);
+    // Nuvem 3D (kit de céu da forma Nuvem). Sempre no FIM.
+    builtin::register_cloud3d_effect(registry);
 }
 
 } // namespace aurea

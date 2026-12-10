@@ -17,6 +17,44 @@ enum EffectI18nTable {
     }()
 
     private static let table = """
+    aurea.shape3d.cloud|0|type|fxl_cloud_type|fxo_cloud_cumulus,fxo_cloud_towering_cumulus,fxo_cloud_stratus,fxo_cloud_stratocumulus,fxo_cloud_nimbostratus,fxo_cloud_altocumulus,fxo_cloud_altostratus,fxo_cloud_lenticular,fxo_cloud_cirrus,fxo_cloud_cirrostratus,fxo_cloud_cirrocumulus,fxo_cloud_cumulonimbus,fxo_cloud_mammatus,fxo_cloud_shelf,fxo_cloud_roll,fxo_cloud_fog_bank,fxo_cloud_mist,fxo_cloud_smoke,fxo_cloud_dust,fxo_cloud_ash
+    aurea.shape3d.cloud|1|seed|fxl_cloud_seed|
+    aurea.shape3d.cloud|2|blend_type|fxl_cloud_blend_type|fxo_cloud_cumulus,fxo_cloud_towering_cumulus,fxo_cloud_stratus,fxo_cloud_stratocumulus,fxo_cloud_nimbostratus,fxo_cloud_altocumulus,fxo_cloud_altostratus,fxo_cloud_lenticular,fxo_cloud_cirrus,fxo_cloud_cirrostratus,fxo_cloud_cirrocumulus,fxo_cloud_cumulonimbus,fxo_cloud_mammatus,fxo_cloud_shelf,fxo_cloud_roll,fxo_cloud_fog_bank,fxo_cloud_mist,fxo_cloud_smoke,fxo_cloud_dust,fxo_cloud_ash
+    aurea.shape3d.cloud|3|blend|fxl_cloud_blend|
+    aurea.shape3d.cloud|4|morph_seed|fxl_cloud_morph_seed|
+    aurea.shape3d.cloud|5|morph|fxl_cloud_morph|
+    aurea.shape3d.cloud|6|bank|fxl_cloud_bank|
+    aurea.shape3d.cloud|7|bank_count|fxl_cloud_bank_count|
+    aurea.shape3d.cloud|8|bank_area|fxl_cloud_bank_area|
+    aurea.shape3d.cloud|9|bank_depth|fxl_cloud_bank_depth|
+    aurea.shape3d.cloud|10|bank_variety|fxl_cloud_bank_variety|
+    aurea.shape3d.cloud|11|lobe_size|fxl_cloud_lobe_size|
+    aurea.shape3d.cloud|12|lobe_count|fxl_cloud_lobe_count|
+    aurea.shape3d.cloud|13|roundness|fxl_cloud_roundness|
+    aurea.shape3d.cloud|14|edge|fxl_cloud_edge|
+    aurea.shape3d.cloud|15|tower|fxl_cloud_tower|
+    aurea.shape3d.cloud|16|base|fxl_cloud_base|
+    aurea.shape3d.cloud|17|width|fxl_cloud_width|
+    aurea.shape3d.cloud|18|height|fxl_cloud_height|
+    aurea.shape3d.cloud|19|depth|fxl_cloud_depth|
+    aurea.shape3d.cloud|20|erode|fxl_cloud_erode|
+    aurea.shape3d.cloud|21|carve|fxl_cloud_carve|
+    aurea.shape3d.cloud|22|sun|fxl_cloud_sun|
+    aurea.shape3d.cloud|23|rim|fxl_cloud_rim|
+    aurea.shape3d.cloud|24|scatter|fxl_cloud_scatter|
+    aurea.shape3d.cloud|25|underside|fxl_cloud_underside|
+    aurea.shape3d.cloud|26|shadow|fxl_cloud_shadow|
+    aurea.shape3d.cloud|27|lit_tint|fxl_cloud_lit_tint|
+    aurea.shape3d.cloud|28|shade_tint|fxl_cloud_shade_tint|
+    aurea.shape3d.cloud|29|ambient|fxl_cloud_ambient|
+    aurea.shape3d.cloud|30|drift|fxl_cloud_drift|
+    aurea.shape3d.cloud|31|wind_dir|fxl_cloud_wind_dir|
+    aurea.shape3d.cloud|32|billow|fxl_cloud_billow|
+    aurea.shape3d.cloud|33|tear|fxl_cloud_tear|
+    aurea.shape3d.cloud|34|loop|fxl_cloud_loop|
+    aurea.shape3d.cloud|35|loop_length|fxl_cloud_loop_length|
+    aurea.shape3d.cloud|36|quality|fxl_cloud_quality|fxo_cloud_q_low,fxo_cloud_q_medium,fxo_cloud_q_high,fxo_cloud_q_ultra
+    aurea.shape3d.cloud|37|edit_quality|fxl_cloud_edit_quality|fxo_cloud_q_low,fxo_cloud_q_medium,fxo_cloud_q_high,fxo_cloud_q_ultra
     aurea.transform|0|anchor|fx_pivo|
     aurea.transform|1|position|fx_posicao|
     aurea.transform|2|scale|fxl_scale|
@@ -4798,6 +4836,8 @@ enum EffectI18nTable {
     }()
 
     private static let tipsTable = """
+    aurea.shape3d.cloud|1|seed|fxt_cloud_seed
+    aurea.shape3d.cloud|37|edit_quality|fxt_cloud_edit_quality
     aurea.color.space_transform|0|input|fxt_interprets_the_rgb_values_in_this_space
     aurea.distort.turbulence|11|pinning|fxt_pinning_holds_the_image_at_the_layer_s_e
     aurea.light.deep_glow|0|threshold|fxt_only_what_is_brighter_than_the_threshold
@@ -4858,6 +4898,12 @@ enum EffectI18nTable {
     }()
 
     private static let sectionsTable = """
+    aurea.shape3d.cloud|1|type|fxs_cloud_type
+    aurea.shape3d.cloud|2|bank|fxs_cloud_bank
+    aurea.shape3d.cloud|3|shape|fxs_cloud_shape
+    aurea.shape3d.cloud|4|light|fxs_cloud_light
+    aurea.shape3d.cloud|5|motion|fxs_cloud_motion
+    aurea.shape3d.cloud|6|realism|fxs_cloud_realism
     aurea.color.duotone|1|matte|fxo_matte
     aurea.color.quadtone|1|levels|fxs_positions_softness
     aurea.color.quadtone|2|matte|fxo_matte

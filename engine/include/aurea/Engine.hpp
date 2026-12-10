@@ -3552,6 +3552,8 @@ private:
     /// Camada de forma 3D (receita aurea-shape3d:). As partes já são nós
     /// próprios: não há preparo como o ensure_text3d_layout. modelMutex_ held.
     [[nodiscard]] bool is_shape3d_layer(const Layer& layer) const noexcept;
+    /// Forma 3D Nuvem: a única camada que aceita o efeito "Nuvem 3D" (Cloud3D.hpp).
+    [[nodiscard]] bool is_cloud_layer(const Layer& layer) const noexcept;
     bool fill_layer_detail_locked(u64 layerId, bridge::LayerDetailPOD& out) noexcept;
 public:
     u32 query_curve(u64 layerId, u32 property, i32 startFrame, i32 endFrame,

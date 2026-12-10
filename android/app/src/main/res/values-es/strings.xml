@@ -6170,4 +6170,6 @@ para editar la curva.</string>
     <string name="fxs_cloud_realism">Realismo</string>
     <string name="fxt_cloud_seed">Cada número da otra nube del mismo tipo.</string>
     <string name="fxt_cloud_edit_quality">La vista previa usa esta calidad; la exportación usa la Calidad de arriba.</string>
+    <string name="fxt_each_number_gives_another_cloud_of_the_s">Cada número da otra nube del mismo tipo.</string>
+    <string name="fxt_the_preview_uses_this_quality_the_export">La vista previa usa esta calidad; la exportación usa la Calidad de arriba.</string>
 </resources>

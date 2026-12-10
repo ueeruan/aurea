@@ -78,7 +78,9 @@ inline int run_all(const char* filter = nullptr) noexcept {
     for (u32 i = 0; i < reg.count(); ++i) {
         const TestCase& t = reg.at(i);
 
-        if (filter && *filter) {
+        if (filter && *filter == '=') {
+            if (std::strcmp(t.suite, filter + 1) != 0) continue;   // "=Grupo": só esse grupo
+        } else if (filter && *filter) {
             if (!std::strstr(t.suite, filter) && !std::strstr(t.name, filter)) continue;
         }
 

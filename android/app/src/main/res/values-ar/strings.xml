@@ -6169,4 +6169,6 @@
     <string name="fxs_cloud_realism">الواقعية</string>
     <string name="fxt_cloud_seed">كل رقم يعطي سحابة مختلفة من النوع نفسه.</string>
     <string name="fxt_cloud_edit_quality">تستخدم المعاينة هذه الجودة؛ ويستخدم التصدير الجودة أعلاه.</string>
+    <string name="fxt_each_number_gives_another_cloud_of_the_s">كل رقم يعطي سحابة أخرى من النوع نفسه.</string>
+    <string name="fxt_the_preview_uses_this_quality_the_export">المعاينة تستخدم هذه الجودة؛ والتصدير يستخدم الجودة أعلاه.</string>
 </resources>

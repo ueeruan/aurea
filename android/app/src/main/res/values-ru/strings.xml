@@ -6139,4 +6139,6 @@
     <string name="fxs_cloud_realism">Реализм</string>
     <string name="fxt_cloud_seed">Каждое число даёт другое облако того же типа.</string>
     <string name="fxt_cloud_edit_quality">Предпросмотр использует это качество, экспорт — «Качество» выше.</string>
+    <string name="fxt_each_number_gives_another_cloud_of_the_s">Каждое число даёт другое облако того же типа.</string>
+    <string name="fxt_the_preview_uses_this_quality_the_export">Предпросмотр использует это качество; экспорт — Качество выше.</string>
 </resources>

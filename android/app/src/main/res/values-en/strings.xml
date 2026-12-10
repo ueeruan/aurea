@@ -6213,4 +6213,6 @@ to edit the curve.</string>
     <string name="fxs_cloud_realism">Realism</string>
     <string name="fxt_cloud_seed">Each number gives a different cloud of the same type.</string>
     <string name="fxt_cloud_edit_quality">The preview uses this quality; the export uses Quality above.</string>
+    <string name="fxt_each_number_gives_another_cloud_of_the_s">Each number gives another cloud of the same type.</string>
+    <string name="fxt_the_preview_uses_this_quality_the_export">The preview uses this quality; the export uses the Quality above.</string>
 </resources>

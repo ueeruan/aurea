@@ -6804,5 +6804,14 @@
  },
  "Halo": {
   "en": "Halo", "es": "Halo", "ru": "Ореол", "hi": "प्रभामंडल", "id": "Halo", "ar": "الهالة"
+ },
+ "Cada número dá outra nuvem do mesmo tipo.": {
+  "en": "Each number gives another cloud of the same type.", "es": "Cada número da otra nube del mismo tipo.", "ru": "Каждое число даёт другое облако того же типа.", "hi": "हर संख्या उसी प्रकार का दूसरा बादल देती है।", "id": "Setiap angka memberi awan lain dengan jenis yang sama.", "ar": "كل رقم يعطي سحابة أخرى من النوع نفسه."
+ },
+ "A prévia usa esta qualidade; o export usa a Qualidade acima.": {
+  "en": "The preview uses this quality; the export uses the Quality above.", "es": "La vista previa usa esta calidad; la exportación usa la Calidad de arriba.", "ru": "Предпросмотр использует это качество; экспорт — Качество выше.", "hi": "प्रीव्यू यह क्वालिटी इस्तेमाल करता है; एक्सपोर्ट ऊपर वाली क्वालिटी।", "id": "Pratinjau memakai kualitas ini; ekspor memakai Kualitas di atas.", "ar": "المعاينة تستخدم هذه الجودة؛ والتصدير يستخدم الجودة أعلاه."
+ },
+ "Realismo": {
+  "en": "Realism", "es": "Realismo", "ru": "Реализм", "hi": "यथार्थता", "id": "Realisme", "ar": "الواقعية"
  }
 }

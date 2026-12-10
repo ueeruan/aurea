@@ -6160,4 +6160,6 @@
     <string name="fxs_cloud_realism">真实感</string>
     <string name="fxt_cloud_seed">每个数字都会生成同类型的另一朵云。</string>
     <string name="fxt_cloud_edit_quality">预览使用此质量；导出使用上方的“质量”。</string>
+    <string name="fxt_each_number_gives_another_cloud_of_the_s">每个数字都会给出同类型的另一朵云。</string>
+    <string name="fxt_the_preview_uses_this_quality_the_export">预览使用此质量；导出使用上面的质量。</string>
 </resources>

@@ -6165,4 +6165,6 @@ untuk mengedit kurvanya.</string>
     <string name="fxs_cloud_realism">Realisme</string>
     <string name="fxt_cloud_seed">Setiap angka menghasilkan awan lain dengan jenis yang sama.</string>
     <string name="fxt_cloud_edit_quality">Pratinjau memakai kualitas ini; ekspor memakai Kualitas di atas.</string>
+    <string name="fxt_each_number_gives_another_cloud_of_the_s">Setiap angka memberi awan lain dengan jenis yang sama.</string>
+    <string name="fxt_the_preview_uses_this_quality_the_export">Pratinjau memakai kualitas ini; ekspor memakai Kualitas di atas.</string>
 </resources>

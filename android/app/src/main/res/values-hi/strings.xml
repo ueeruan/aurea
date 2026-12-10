@@ -6171,4 +6171,6 @@
     <string name="fxs_cloud_realism">यथार्थता</string>
     <string name="fxt_cloud_seed">हर संख्या उसी प्रकार का अलग बादल देती है।</string>
     <string name="fxt_cloud_edit_quality">प्रीव्यू यह गुणवत्ता लेता है; एक्सपोर्ट ऊपर वाली गुणवत्ता लेता है।</string>
+    <string name="fxt_each_number_gives_another_cloud_of_the_s">हर संख्या उसी प्रकार का दूसरा बादल देती है।</string>
+    <string name="fxt_the_preview_uses_this_quality_the_export">प्रीव्यू यह क्वालिटी इस्तेमाल करता है; एक्सपोर्ट ऊपर वाली क्वालिटी।</string>
 </resources>

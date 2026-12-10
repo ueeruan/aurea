@@ -6246,4 +6246,6 @@
     <string name="fxs_cloud_realism">Realismo</string>
     <string name="fxt_cloud_seed">Cada número dá outra nuvem do mesmo tipo.</string>
     <string name="fxt_cloud_edit_quality">A prévia usa esta qualidade; o export usa a Qualidade acima.</string>
+    <string name="fxt_each_number_gives_another_cloud_of_the_s">Cada número dá outra nuvem do mesmo tipo.</string>
+    <string name="fxt_the_preview_uses_this_quality_the_export">A prévia usa esta qualidade; o export usa a Qualidade acima.</string>
 </resources>

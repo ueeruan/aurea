@@ -107,6 +107,83 @@ float kit_fbm(vec3 p, int first, int count, float billowMix) {
     return norm > 0.0 ? sum / norm : 0.5;
 }
 
+// --- Kit de céu: ruído da qualidade Alta/Ultra ------------------------------------
+// Hash de 3 saídas (PCG 3D): um ponto por célula no Worley, um gradiente no Perlin.
+uvec3 kit_pcg3(uvec3 v) {
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return v;
+}
+
+vec3 kit_rand3(ivec3 c) { return vec3(kit_pcg3(uvec3(c)) >> 8u) * (1.0 / 16777216.0); }
+
+// Perlin (gradiente), 0..1.
+float kit_perlin(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = p - i;
+    vec3 w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    ivec3 c = ivec3(i);
+    float n[8];
+    for (int k = 0; k < 8; ++k) {
+        ivec3 o = ivec3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+        vec3 g = kit_rand3(c + o) * 2.0 - 1.0;
+        n[k] = dot(g, f - vec3(o));
+    }
+    float x0 = mix(n[0], n[1], w.x), x1 = mix(n[2], n[3], w.x);
+    float x2 = mix(n[4], n[5], w.x), x3 = mix(n[6], n[7], w.x);
+    return clamp(0.5 + 0.9 * mix(mix(x0, x1, w.y), mix(x2, x3, w.y), w.z), 0.0, 1.0);
+}
+
+// Worley (F1, distância ao ponto mais próximo), 0 no ponto .. ~1 longe dele.
+float kit_worley(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = p - i;
+    ivec3 c = ivec3(i);
+    float best = 8.0;
+    for (int z = -1; z <= 1; ++z)
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) {
+                ivec3 o = ivec3(x, y, z);
+                vec3 r = vec3(o) + kit_rand3(c + o) - f;
+                best = min(best, dot(r, r));
+            }
+    return clamp(sqrt(best), 0.0, 1.0);
+}
+
+// Perlin-Worley da forma (≈ um ciclo por lóbulo): o Worley invertido faz os
+// "couve-flores" e o Perlin abre e fecha as células, para não virar bolha.
+float kit_pw_at(vec3 p) {
+    float per = 0.65 * kit_perlin(p) + 0.35 * kit_perlin(KIT_ROT * p * 2.03);
+    float puffs = 1.0 - kit_worley(p * 1.3);
+    return clamp(puffs * (0.45 + 0.95 * per), 0.0, 1.0);
+}
+
+// Detalhe fino em Worley: invertido (fofo) em cima, direto (fiapos) embaixo.
+float kit_wd_at(vec3 p, bool ultra) {
+    float w = kit_worley(p);
+    if (ultra) w = 0.68 * w + 0.32 * kit_worley(KIT_ROT * p * 2.1);
+    return w;
+}
+
+// Os dois com o laço sem emenda (a mesma mistura de ciclos do kit_detail).
+float kit_pw(vec3 nq) {
+    float scale = u.cloud[5].x;
+    float loopW = u.cloud[9].w;
+    float v = kit_pw_at((nq + u.cloud[9].xyz * scale) * 0.85);
+    if (loopW >= 0.0) v = mix(v, kit_pw_at((nq + u.cloud[11].xyz * scale) * 0.85), loopW);
+    return v;
+}
+
+float kit_wd(vec3 nq, bool ultra) {
+    float scale = u.cloud[5].x;
+    float loopW = u.cloud[9].w;
+    float v = kit_wd_at((nq + u.cloud[10].xyz * scale) * 1.6, ultra);
+    if (loopW >= 0.0) v = mix(v, kit_wd_at((nq + u.cloud[12].xyz * scale) * 1.6, ultra), loopW);
+    return v;
+}
+
 // --- Kit de céu: forma ----------------------------------------------------------
 float smax_poly(float a, float b, float k) {
     float h = max(k - abs(a - b), 0.0) / k;
@@ -153,8 +230,11 @@ float kit_shape(vec3 q, out float valley) {
     vec4 sh = u.cloud[2];
     if (sh.x > 0.0) {
         float yc = sh.y + sh.w * q.z;
-        float band = 1.0 - abs(q.y - yc) / sh.z;
-        float foot = (0.47 - length(q.xz / max(dims.xz, vec2(1e-3)))) * 5.0;
+        // Um ruído largo recorta o contorno e engrossa/afina a lâmina: o
+        // estrato vira um lençol com relevo e borda irregular, não um disco.
+        float nf = kit_noise((q + u.cloud[7].xyz) * vec3(2.3, 1.1, 2.3) * max(0.6, u.cloud[5].x * 0.4));
+        float band = 1.0 - abs(q.y - yc) / (sh.z * (0.55 + 0.9 * nf));
+        float foot = (0.41 - length(q.xz / max(dims.xz, vec2(1e-3)))) * 5.0 + (nf - 0.5) * 1.8;
         field = smax_poly(field, sh.x * min(band, foot), k);
     }
     // Base plana, topo achatado, rarefação com a altura e a guarda da caixa.
@@ -198,8 +278,47 @@ float kit_density(vec3 q, int octaves, float detailGain) {
     float soft = c4.w;
     float d;
     float density;
+    if (octaves >= 4) {
+        // ALTA/ULTRA (Schneider, Horizon Zero Dawn): a forma vira uma densidade
+        // que sobe da borda para o miolo, e o ruído só a REMAPEIA —
+        // remap(d, erosão·k, 1, 0, 1) — com k menor por dentro: tira material
+        // da borda, quase nada do miolo; a nuvem não se parte.
+        vec3 nq = (q + u.cloud[7].xyz) * c5.x * u.cloud[6].xyz;
+        float ramp = min(soft + 0.5 * erosionAmp + 0.25, 0.6);
+        float dshape = smoothstep(0.0, ramp, shape - c5.w * valley);
+        if (dshape <= 0.0) return 0.0;
+        vec3 dims = kit_dims();
+        float h01 = clamp(q.y / max(dims.y, 1e-3) + 0.5, 0.0, 1.0);
+        float soft01 = clamp((soft - 0.06) / 0.24, 0.0, 1.0);
+        float k = mix(1.0, 0.45, soft01);
+        if (u.cloud[12].w > 0.5) k *= 0.35;   // lenticular e rolo: lisos
+        // Bigorna: lâmina lisa no topo; só a borda dela se desfia.
+        float anvil = u.cloud[11].w * smoothstep(u.cloud[3].y, u.cloud[3].y + 0.25 * dims.y, q.y);
+        float kin = k * (1.0 - 0.75 * dshape) * mix(1.0, 1.0 - dshape, anvil);
+        // Perlin-Worley: afina (nunca apaga — fica o véu que une as células).
+        float pw = kit_pw(nq);
+        float lo1 = min((1.0 - pw) * (0.55 * erosionAmp + 0.3) * kin, 0.6 * dshape);
+        float d0 = (dshape - lo1) / max(1e-3, 1.0 - lo1);
+        density = d0;
+        if (d0 < 0.98 && kin > 0.01) {
+            // Worley fino: recorta a borda (fofo em cima, fiapos embaixo).
+            float w = kit_wd(nq, octaves >= 5);
+            float det = mix(w, 1.0 - w, clamp(0.05 + 0.5 * c5.z + 0.6 * h01, 0.0, 1.0));
+            det = det * det * (3.0 - 2.0 * det);
+            float lo2 = det * (0.6 * erosionAmp + 0.55) * kin;
+            density = clamp((d0 - lo2) / max(1e-3, 1.0 - lo2), 0.0, 1.0);
+        }
+        // Por dentro a densidade varia; a borda fica translúcida (a rampa).
+        density *= mix(mix(0.5, 0.85, soft01), 1.0, pw);
+        if (c5.y > 0.0 && density < 1.0) {
+            vec2 wind = u.cloud[8].xy;
+            vec3 wq = vec3(dot(q.xz, wind), q.y, dot(q.xz, vec2(-wind.y, wind.x)));
+            vec3 sq = (wq + u.cloud[7].zxy) * c5.x * vec3(0.35, 3.2, 3.2) + vec3(dot(u.cloud[10].xz, wind) * c5.x, 0.0, 0.0);
+            float streak = smoothstep(0.3, 0.75, kit_noise(sq));
+            density *= mix(1.0, streak, c5.y * (1.0 - density) * (1.0 - anvil * dshape));
+        }
     // Por dentro o ruído não muda nada: pula (o custo fica só na borda).
-    if (shape > soft + erosionAmp + c5.w) {
+    } else if (shape > soft + erosionAmp + c5.w) {
         density = 1.0;
     } else {
         vec3 nq = (q + u.cloud[7].xyz) * c5.x * u.cloud[6].xyz;
@@ -219,6 +338,22 @@ float kit_density(vec3 q, int octaves, float detailGain) {
     if (cell > 0.0 && density > 0.0) {
         float c = kit_noise((q + u.cloud[7].yzx) * u.cloud[7].w);
         density *= mix(1.0, smoothstep(0.32, 0.68, c), cell);
+    }
+    // Estilos sem ruído (todas as qualidades, custo de um seno):
+    float style = u.cloud[12].w;
+    if (style > 0.5 && density > 0.0) {
+        vec3 dims = kit_dims();
+        if (style < 1.5) {
+            // Lenticular: pratos empilhados, com frestas finas entre as camadas.
+            float y = (q.y / max(dims.y, 1e-3) + 0.5) * 6.0 + 0.12 * sin(q.x * 9.0 + q.z * 7.0);
+            float gap = abs(fract(y) - 0.5) * 2.0;
+            density *= mix(1.0, 0.04, smoothstep(0.6, 0.9, gap));
+        } else {
+            // Rolo: estrias em espiral ao longo do eixo (o tubo gira).
+            vec2 r = q.yz / max(0.5 * dims.yz, vec2(1e-3));
+            float s = sin(2.0 * atan(r.y, r.x) + 9.0 * length(r) - 9.4 * q.x / max(dims.x, 1e-3));
+            density *= mix(0.12, 1.0, smoothstep(-0.35, 0.45, s));
+        }
     }
     return density * u.cloud[10].w;
 }
@@ -340,6 +475,9 @@ void main() {
         float phase = min(8.0, 0.75 * hg(cosT, -0.15) + 0.25 * rim * hg(cosT, 0.8));
         float phase2 = mix(1.0, phase, 0.4);
         float forwardness = clamp(0.5 + 0.5 * cosT, 0.0, 1.0);
+        // Alta/Ultra (4 e 5 oitavas): ruído Perlin-Worley, Beer-Powder e oitavas de espalhamento.
+        bool hq = octaves >= 4;
+        float rimW = clamp(0.15 + 0.25 * rim, 0.0, 0.85);
         vec3 albedo = u.cloud[13].rgb;
         float sunGain = u.cloud[13].w;
         vec3 litTint = u.cloud[14].rgb;
@@ -363,7 +501,8 @@ void main() {
             if (!visible && alpha > 0.003) { front = q / dims; visible = true; }
             float h01 = clamp(q.y / max(dims.y, 1e-3) + 0.5, 0.0, 1.0);
             // Céu por cima, chão escuro por baixo (base escura).
-            vec3 lighting = sky * mix(1.0, 0.3 + 0.8 * h01, clamp(0.8 * underside, 0.0, 1.0));
+            vec3 lighting = hq ? sky * mix(1.0, 0.1 + 1.15 * smoothstep(0.05, 0.85, h01), clamp(0.9 * underside, 0.0, 1.0))
+                               : sky * mix(1.0, 0.3 + 0.8 * h01, clamp(0.8 * underside, 0.0, 1.0));
             if (directLight) {
                 // Sombra própria: densidade rumo à luz (passos que crescem).
                 float reach = min(box_exit(q, sunQ, halfSize), lightLen);
@@ -379,6 +518,27 @@ void main() {
                 }
                 float tau = od * extinction * shadowStrength;
                 float beer = exp(-tau);
+                if (hq) {
+                    // Espalhamento em oitavas (Wrenninge): a cada oitava a luz
+                    // atravessa mais (b), perde força (a) e a fase abre (c). Fase
+                    // Henyey-Greenstein dupla: lobo para trás + lobo para a frente
+                    // (a borda prateada contra o sol).
+                    float ms = 0.0, a = 1.0, b = 1.0, c = 1.0;
+                    for (int k = 0; k < 3; ++k) {
+                        float ph = mix(hg(cosT, -0.25 * c), hg(cosT, 0.82 * c), rimW);
+                        ms += a * exp(-tau * b) * min(ph, 10.0);
+                        a *= 0.45 * clamp(scatterGain, 0.0, 1.8);
+                        b *= 0.5;
+                        c *= 0.5;
+                    }
+                    // Beer-Powder: onde há pouco material (borda, dobra) e a luz
+                    // vem de trás de quem olha, escurece; contra o sol, não.
+                    float powder = 1.0 - exp(-0.25 * sigma);
+                    ms *= mix(1.0, mix(powder, 1.0, forwardness), 0.85);
+                    // Base escura: a luz direta também cai perto da base.
+                    float heightSun = mix(1.0, 0.2 + 0.8 * smoothstep(0.1, 0.75, h01), clamp(0.9 * underside, 0.0, 1.0));
+                    lighting += sunLight * (ms * heightSun + 0.03);
+                } else {
                 // Espalhamento múltiplo (aproximação em oitavas): a luz que
                 // atravessa as bordas finas e clareia o miolo.
                 float multi = 0.35 * scatterGain * exp(-0.25 * tau) * phase2;
@@ -387,6 +547,7 @@ void main() {
                 float powderMix = mix(powder, 1.0, forwardness);
                 powderMix = mix(1.0, powderMix, clamp(0.6 * underside, 0.0, 1.0));
                 lighting += sunLight * ((beer * phase + multi) * powderMix + 0.06);
+                }
             }
             scattered += transmittance * alpha * lighting * albedo;
             transmittance *= 1.0 - alpha;

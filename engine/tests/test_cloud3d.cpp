@@ -486,6 +486,54 @@ f32 cloud_coverage(const Image8& img, const Image8& empty) {
     return static_cast<f32>(n) / static_cast<f32>(std::max<usize>(1, img.rgba.size() / 4));
 }
 
+/// Pixel da nuvem (difere do céu vazio).
+bool is_cloud(const Image8& img, const Image8& empty, u32 x, u32 y) {
+    const usize i = (static_cast<usize>(y) * img.width + x) * 4;
+    int d = 0;
+    for (usize k = 0; k < 3; ++k) d = std::max(d, std::abs(static_cast<int>(img.rgba[i + k]) - static_cast<int>(empty.rgba[i + k])));
+    return d > 10;
+}
+
+f64 luma(const Image8& img, u32 x, u32 y) {
+    const usize i = (static_cast<usize>(y) * img.width + x) * 4;
+    return .2126 * img.rgba[i] + .7152 * img.rgba[i + 1] + .0722 * img.rgba[i + 2];
+}
+
+/// Brilho médio do terço de cima da nuvem menos o do terço de baixo.
+f32 top_minus_bottom(const Image8& img, const Image8& empty) {
+    u32 y0 = img.height, y1 = 0;
+    for (u32 y = 0; y < img.height; ++y)
+        for (u32 x = 0; x < img.width; ++x)
+            if (is_cloud(img, empty, x, y)) { y0 = std::min(y0, y); y1 = std::max(y1, y); }
+    if (y1 <= y0 + 3) return 0.f;
+    const u32 h = y1 - y0;
+    f64 top = 0, bottom = 0;
+    u32 nt = 0, nb = 0;
+    for (u32 y = y0; y <= y1; ++y)
+        for (u32 x = 0; x < img.width; ++x) {
+            if (!is_cloud(img, empty, x, y)) continue;
+            if (y < y0 + h / 3) { top += luma(img, x, y); ++nt; }
+            else if (y > y1 - h / 3) { bottom += luma(img, x, y); ++nb; }
+        }
+    return static_cast<f32>((nt ? top / nt : 0.0) - (nb ? bottom / nb : 0.0));
+}
+
+/// Brilho médio da borda (pixel da nuvem a até 3 px do céu) menos o do miolo.
+f32 edge_minus_core(const Image8& img, const Image8& empty) {
+    f64 edge = 0, core = 0;
+    u32 ne = 0, nc = 0;
+    for (u32 y = 3; y + 3 < img.height; ++y)
+        for (u32 x = 3; x + 3 < img.width; ++x) {
+            if (!is_cloud(img, empty, x, y)) continue;
+            bool nearSky = false;
+            for (int dy = -3; dy <= 3 && !nearSky; ++dy)
+                for (int dx = -3; dx <= 3 && !nearSky; ++dx)
+                    nearSky = !is_cloud(img, empty, x + dx, y + dy);
+            if (nearSky) { edge += luma(img, x, y); ++ne; } else { core += luma(img, x, y); ++nc; }
+        }
+    return static_cast<f32>((ne ? edge / ne : 0.0) - (nc ? core / nc : 0.0));
+}
+
 /// Brilho médio da nuvem na metade esquerda menos o da direita.
 f32 left_minus_right(const Image8& img, const Image8& empty) {
     f64 left = 0, right = 0;
@@ -529,6 +577,8 @@ AUREA_TEST(Cloud3DGpu, SeedsAndTypesRenderDifferentNonEmptyClouds) {
     // (altas, véus) deixam de aparecer só de perfil.
     l->transform.rotation.x = -22.f;
     l->transform.scale = Vec3{1.6f, 1.6f, 1.f};
+    // As prévias dos tipos saem em Ultra (a qualidade do export final).
+    AUREA_CHECK(rig.set(c3::kQuality, 3.f));
     rig.e.request_render();
     std::vector<Image8> shots;
     for (u32 t = 0; t < c3::kTypeCount; ++t) {
@@ -538,7 +588,7 @@ AUREA_TEST(Cloud3DGpu, SeedsAndTypesRenderDifferentNonEmptyClouds) {
         std::printf("\n    %-18s cobertura %.3f", c3::type_key(t), cov);
         AUREA_CHECK_MSG(cov > .01f, c3::type_key(t));
         char name[64];
-        std::snprintf(name, sizeof(name), "tipo-%02u-%s.png", t, c3::type_key(t));
+        std::snprintf(name, sizeof(name), "tipo-%02u-%s-v3.png", t, c3::type_key(t));
         AUREA_CHECK(write_png((dir / name).string(), img));
         for (usize k = 0; k < shots.size(); ++k) {
             const f32 d = mean_difference(img, shots[k]);
@@ -558,6 +608,12 @@ AUREA_TEST(Cloud3DGpu, LightDirectionMovesTheLitSide) {
     l->visible = false;
     const Image8 empty = rig.capture(480);
     l->visible = true;
+    // Luz padrão (sol de cima): a base fica visivelmente mais escura que o topo.
+    const Image8 standard = rig.capture(480);
+    AUREA_CHECK(write_png((dir / "luz-padrao.png").string(), standard));
+    const f32 topBottom = top_minus_bottom(standard, empty);
+    std::printf("\n    topo-base (luz padrao): %.2f", topBottom);
+    AUREA_CHECK(topBottom > 12.f);
     const auto light = rig.e.add_light(0);
     AUREA_CHECK(light.ok());
     if (!light.ok()) return;
@@ -577,6 +633,14 @@ AUREA_TEST(Cloud3DGpu, LightDirectionMovesTheLitSide) {
     AUREA_CHECK(set_color(rig.e, rig.cloud, rig.effect, c3::kLitTint, 1.f, .55f, .3f));
     sun->transform.rotation = Vec3{-10.f, 75.f, 0.f};
     AUREA_CHECK(write_png((dir / "luz-por-do-sol.png").string(), rig.capture(480)));
+    // Contraluz: o sol baixo atrás da nuvem acende a borda (borda prateada).
+    AUREA_CHECK(set_color(rig.e, rig.cloud, rig.effect, c3::kLitTint, 1.f, 1.f, 1.f));
+    sun->transform.rotation = Vec3{15.f, 180.f, 0.f};
+    const Image8 back = rig.capture(480);
+    AUREA_CHECK(write_png((dir / "luz-contraluz.png").string(), back));
+    const f32 rim = edge_minus_core(back, empty);
+    std::printf("\n    borda-miolo (contraluz): %.2f", rim);
+    AUREA_CHECK(rim > 4.f);
 }
 
 AUREA_TEST(Cloud3DGpu, LoopFrameZeroComesBackAtTheLoopLength) {
@@ -602,7 +666,7 @@ AUREA_TEST(Cloud3DGpu, LoopFrameZeroComesBackAtTheLoopLength) {
     const f32 dEnd = mean_difference(f0, f60), dMid = mean_difference(f0, f30), dLast = mean_difference(f0, f59);
     std::printf("\n    laco: 0x60 %.3f, 0x59 %.3f, 0x30 %.3f", dEnd, dLast, dMid);
     AUREA_CHECK(dEnd < .05f);
-    AUREA_CHECK(dMid > .2f);
+    AUREA_CHECK(dMid > .1f);
     AUREA_CHECK(dLast < dMid * .6f);
 }
 

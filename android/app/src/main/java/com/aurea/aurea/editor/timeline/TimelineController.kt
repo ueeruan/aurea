@@ -393,7 +393,7 @@ internal class TimelineController(
         val m = metrics
         val x0 = xOf(s.start)
         val x1 = xOf(s.end)
-        val adjustmentKeys = adjustmentSummary(s) && store.canSelectAdjustmentTimelineKeys(s.id)
+        val adjustmentKeys = adjustmentSummary(s) && store.canSelectAdjustmentTimelineKeys(s.id) || summaryKeys(s)
         return RowHit.hit(
             m, x, y, state.width.toFloat(), x0, x1, handlesOn(s), state.compact && isRowSelected(s),
             keysEnabled = !s.inner && !multi() && KeyframeVisibility.visible(store.showAllKeyframes, s.track != null, isSelected(s.id)) &&
@@ -409,6 +409,14 @@ internal class TimelineController(
 
     private fun adjustmentSummary(row: RowModel): Boolean =
         row.track == null && !row.inner && store.isSelectedTimelineAdjustment(row.id)
+
+    /**
+     * Feedback 10/12: o resumo da camada escolhida (qualquer tipo) arrasta todos os
+     * keyframes do instante, com ou sem painel aberto — antes, num losango só de efeito
+     * o arrasto caía no corpo e deslizava o clipe. O par do iOS: TimelineView.swift.
+     */
+    private fun summaryKeys(row: RowModel): Boolean =
+        row.track == null && !row.inner && store.canDragTimelineSummaryKeys(row.id)
 
     /** Alças de aparar: só no trecho que é a ÚNICA escolha (Omega: só no foco, P1-7). */
     private fun handlesOn(s: RowModel) = if (s.inner) {
@@ -972,6 +980,14 @@ internal class TimelineController(
         val diamond = r.keysAt[index]
         val group = diamond.filter { canEditKey(r, it) }
         if (group.size < diamond.size && adjustmentSummary(r) && store.canSelectAdjustmentTimelineKeys(r.id)) {
+            tick()
+            pauseIfPlaying()
+            store.tapAdjustmentTimelineKeys(r.id, diamond)
+            return
+        }
+        if (group.isEmpty() && !store.keySelectMode && summaryKeys(r)) {
+            // Losango só de efeitos com o painel fechado: escolhe os keyframes do instante
+            // (a barra de keyframes abre), como na camada de ajuste.
             tick()
             pauseIfPlaying()
             store.tapAdjustmentTimelineKeys(r.id, diamond)
@@ -2015,8 +2031,13 @@ internal class TimelineController(
         }
         // Losango ESCOLHIDO (lote de 2+ ou modo de escolha): a seleção inteira anda junta.
         val sel = store.keySelection
-        val adjustmentBatch = r.id.takeIf { adjustmentSummary(r) && store.canSelectAdjustmentTimelineKeys(it) }
-        if (adjustmentBatch != null && sel != null && sel.on(r.id).isNotEmpty() && sel.containsAnyOn(r.id, diamond)) {
+        val adjustmentBatch = r.id.takeIf {
+            adjustmentSummary(r) && store.canSelectAdjustmentTimelineKeys(it) || summaryKeys(r)
+        }
+        // Na camada comum, UM keyframe escolhido (toque) não vira lote: o losango leva o
+        // instante inteiro pelos caminhos abaixo.
+        if (adjustmentBatch != null && sel != null && sel.on(r.id).isNotEmpty() && sel.containsAnyOn(r.id, diamond) &&
+            (adjustmentSummary(r) || sel.size >= 2 || store.keySelectMode)) {
             return selectionDrag(r, index, down, adjustmentBatch)
         }
         val group = diamond.filter { canEditKey(r, it) }

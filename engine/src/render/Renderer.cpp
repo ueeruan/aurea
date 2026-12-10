@@ -3262,8 +3262,11 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             rl.opacity *= grid::evaluate(comp,*l,static_cast<f64>(time.value)).opacity;
         }
         rl.opacity *= copyBgOwnOnly;   // Copiar fundo sem efeito depois: só a mistura com a camada
+        // Opacidade 0 não tira a camada de quem a lê como IMAGEM (o mapa do
+        // Mapa de deslocamento escondido pela opacidade, feedback 10/12): como
+        // no AE, ela só deixa de desenhar.
         if (rl.opacity <= 0.0f) {
-            if (!isSourceInput) continue;
+            if (!isInput) continue;
             rl.matteOnly = true;
         }
 
@@ -4855,7 +4858,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 if (u < 1.0f) apply(l->transitionOut, std::clamp(u, 0.0f, 1.0f), -1.0f);
             }
             if (rl.opacity <= 0.0f) {
-                if (!isSourceInput) continue;
+                if (!isInput) continue;
                 rl.matteOnly = true;
             }
         }
@@ -10440,7 +10443,7 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
     // dentro a outra ainda não existe e o efeito devolve a imagem intacta.
     std::vector<EffectBuildContext::LayerInput> layerInputs;
     {
-        std::vector<u64> wanted, wantedSources;
+        std::vector<u64> wanted, wantedSources, effectMaps;
         for (u32 i = 0; i < snap.plans.size() && i < snap.layers.size(); ++i) {
             for (const EffectEval& ev : snap.plans[i].evals) {
                 for (u32 slot = 0; ev.effect && slot < ev.effect->input_layer_count(); ++slot) {
@@ -10448,6 +10451,7 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
                     if (k < 0 || static_cast<u32>(k) >= ev.count || !ev.values[k].ref) continue;
                     auto& requests = ev.effect->input_layer_uses_source(slot) ? wantedSources : wanted;
                     requests.push_back(ev.values[k].ref);
+                    effectMaps.push_back(ev.values[k].ref);
                 }
             }
         }
@@ -10494,6 +10498,10 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
             if (!contains_input(wanted, layer.id)) continue;
             CompositeDraw d;
             if (!make_draw(i, d)) continue;
+            // Efeito que lê a camada (mapa do deslocamento etc.): como no AE, a
+            // opacidade da camada não entra no mapa — escondida pela opacidade
+            // ela ainda desloca. A textura de material segue a opacidade.
+            if (contains_input(effectMaps, layer.id)) d.opacity = 1.0f;
             const FGTexture t = draw_to_comp(d, compDesc, compW, compH, "camada-de-entrada");
             if (!t.valid()) continue;
             probe.image = LayerImage{t, Rect{0.0f, 0.0f, compW, compH}, compDesc.width, compDesc.height};

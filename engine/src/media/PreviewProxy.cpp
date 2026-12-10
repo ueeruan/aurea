@@ -539,8 +539,26 @@ std::shared_ptr<const PreviewProxy> PreviewProxyService::request(const Asset& as
     if (!wanted_locked(asset)) return {};
     const std::string key = fingerprint(asset, target);
     if (auto it = entries_.find(key); it != entries_.end()) {
-        const Entry& e = it->second;
-        if (e.state == ProxyState::Ready) return e.proxy;
+        Entry& e = it->second;
+        if (e.state == ProxyState::Ready) {
+            // Feedback 10/12 (iPhone: clipes pretos ao voltar para o app): o
+            // proxy pronto mora no cache, que o sistema pode limpar com o app
+            // em segundo plano. Sem o arquivo, cada nova tentativa do decoder
+            // reabria o mesmo caminho morto e a camada ficava preta. Confere
+            // (no máximo a cada 2 s, `retryAt` não serve a um proxy pronto) e,
+            // se sumiu, esquece o proxy: a prévia volta ao original e refaz.
+            const auto now = std::chrono::steady_clock::now();
+            if (now < e.retryAt) return e.proxy;
+            std::error_code ec;
+            if (e.proxy && std::filesystem::exists(std::filesystem::u8path(e.proxy->path), ec) && !ec) {
+                e.retryAt = now + std::chrono::seconds(2);
+                return e.proxy;
+            }
+            AUREA_LOG_WARN("proxy: arquivo pronto sumiu do cache; volta ao original e gera de novo");
+            entries_.erase(it);
+            if (queue_locked(asset, key, target, false, false)) wake_.notify_one();
+            return {};
+        }
         if (e.dismissed || e.state == ProxyState::Queued || e.state == ProxyState::Generating) return {};
         if (e.state == ProxyState::Failed && (e.failures >= kProxyMaxFailures || std::chrono::steady_clock::now() < e.retryAt)) return {};
     }

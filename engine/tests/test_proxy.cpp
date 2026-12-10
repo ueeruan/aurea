@@ -630,6 +630,37 @@ AUREA_TEST(PreviewProxy, ReadyProxyIsReusedAcrossSessionsAndCacheClears) {
     std::filesystem::remove_all(dir, ec);
 }
 
+// Feedback 10/12 (iPhone, clipes pretos ao voltar para o app): o sistema limpa
+// o cache com o app em segundo plano. O proxy "pronto" cujo arquivo sumiu não
+// pode continuar sendo o caminho da prévia (o decoder reabria o arquivo morto
+// para sempre): o serviço esquece, a prévia volta ao original e ele refaz.
+AUREA_TEST(PreviewProxy, ReadyProxyWhoseFileVanishedFallsBackAndRegenerates) {
+    ProxyFactory factory;
+    factory.identity = "arquivo-apagado";
+    const auto dir = proxy_dir("vanished");
+    const Asset a = video_asset("vanished-a");
+    PreviewProxyService service;
+    service.set_thresholds(tiny_thresholds());
+    service.configure(&factory, proxy_test_sink, nullptr, dir.generic_string());
+    service.set_policy(18);
+    std::shared_ptr<const PreviewProxy> ready;
+    AUREA_CHECK(wait_for_ms([&] { ready = service.request(a); return !!ready; }, 4000));
+    AUREA_CHECK_EQ(factory.generated.load(), 1u);
+    if (ready) {
+        std::error_code ec;
+        AUREA_CHECK(std::filesystem::remove(std::filesystem::u8path(ready->path), ec));
+    }
+    // A conferência do arquivo vale no máximo a cada 2 s.
+    std::this_thread::sleep_for(std::chrono::milliseconds(2100));
+    AUREA_CHECK(!service.request(a));   // sem o arquivo: nada de proxy (a prévia usa o original)
+    AUREA_CHECK(wait_for_ms([&] { ready = service.request(a); return !!ready; }, 4000));
+    AUREA_CHECK_EQ(factory.generated.load(), 2u);
+    std::error_code ec;
+    AUREA_CHECK(ready && std::filesystem::exists(std::filesystem::u8path(ready->path), ec));
+    service.stop();
+    std::filesystem::remove_all(dir, ec);
+}
+
 AUREA_TEST(PreviewProxy, ReducedPreviewPrefersProxyOnlyAboveTheAlwaysLimit) {
     ProxyFactory factory;
     const auto dir = proxy_dir("reduced");

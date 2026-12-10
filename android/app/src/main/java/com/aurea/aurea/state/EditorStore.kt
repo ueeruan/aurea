@@ -923,9 +923,26 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     internal fun canSelectAdjustmentTimelineKeys(layer: Long): Boolean =
         isSelectedTimelineAdjustment(layer) && !hasOpenTimelineEffectEditor
 
-    private fun editableTimelineKeys(selection: KeySelection, adjustmentLayer: Long? = null): KeySelection {
+    /**
+     * Feedback 10/12 ("mover vários keyframes funciona na camada de ajuste e não na
+     * normal"): o losango do RESUMO da camada escolhida (texto, imagem, vídeo, ajuste...)
+     * leva TODOS os keyframes do instante — transformação e efeitos —, com ou sem o
+     * painel do efeito aberto. O par do iOS: `canDragTimelineSummaryKeys` (AureaModel.swift).
+     */
+    private val selectedTimelineSummary by derivedStateOf {
+        if (groupInnerSelection != null) null
+        else selection.singleOrNull()?.let { id ->
+            layers.firstOrNull { it.id == id }?.takeIf { !it.locked && !it.cutAdjustment }?.id
+        }
+    }
+
+    internal fun canDragTimelineSummaryKeys(layer: Long): Boolean = selectedTimelineSummary == layer
+
+    /** [summaryDrag]: arrasto do lote do resumo — a camada [adjustmentLayer] leva todas as trilhas. */
+    private fun editableTimelineKeys(selection: KeySelection, adjustmentLayer: Long? = null, summaryDrag: Boolean = false): KeySelection {
         fun forLayer(layer: Long, refs: Set<KeyRef>): Set<KeyRef> =
-            if (layer == adjustmentLayer && canSelectAdjustmentTimelineKeys(layer)) refs
+            if (layer == adjustmentLayer &&
+                (canSelectAdjustmentTimelineKeys(layer) || summaryDrag && canDragTimelineSummaryKeys(layer))) refs
             else refs.filterTo(LinkedHashSet()) { canEditTimelineKeyframe(layer, it.property, it.effect) }
         return selection.copy(
             keys = forLayer(selection.layer, selection.keys),
@@ -1021,7 +1038,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** The adjustment overview can pick timestamps with the effect inspector closed. */
     internal fun tapAdjustmentTimelineKeys(layer: Long, group: List<KeyframeRow>) {
-        if (group.isEmpty() || !canSelectAdjustmentTimelineKeys(layer)) return
+        if (group.isEmpty() || !(canSelectAdjustmentTimelineKeys(layer) || canDragTimelineSummaryKeys(layer))) return
         if (keySelectMode) {
             val base = keySelection?.takeIf { it.layer == layer } ?: KeySelection(layer)
             keySelection = base.toggleGroupOn(layer, group)
@@ -1116,7 +1133,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             val refs = original.on(layer)
             keysForLayer(layer).orEmpty().filter { KeyRef.of(it) in refs }
                 .flatMap { graphKeyGroup(layer, it) }
-        }), adjustmentLayer)
+        }), adjustmentLayer, summaryDrag = adjustmentLayer != null)
         if (expanded.isEmpty()) return null
         keySelection = expanded
         return expanded
@@ -1124,7 +1141,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun shiftTimelineKeys(delta: Int, adjustmentBatch: Long? = null): Boolean {
         val current = keySelection ?: return false
-        val sel = editableTimelineKeys(current, adjustmentBatch?.takeIf { current.on(it).isNotEmpty() })
+        val batch = adjustmentBatch?.takeIf { current.on(it).isNotEmpty() }
+        val sel = editableTimelineKeys(current, batch, summaryDrag = batch != null)
         if (sel.isEmpty() || delta == 0) return false
         // Várias camadas: cada uma é atômica no motor; se uma recusa (colisão),
         // as que já andaram voltam — tudo ou nada, no mesmo passo de desfazer.

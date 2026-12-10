@@ -2182,6 +2182,16 @@ final class AureaModel: ObservableObject {
         // Permission sheets and Control Center are transient. Stop playback,
         // but keep an export alive until the app actually enters background.
         stopPlayback()
+        // Feedback 10/12 (iPhone: a edição sumiu ao voltar): o `.inactive` é a
+        // primeira notícia de que a pessoa pode estar saindo (seletor de apps).
+        // Quem arrasta o app para fora dali mata o processo sem `.background`,
+        // e a última edição (áudio, cortes) ficava fora do arquivo. Grava já,
+        // como o Android no `onPause`; sem capa e sem suspender (um painel do
+        // sistema por cima também deixa o app inativo). O motor só grava se há
+        // o que gravar.
+        if screen == .editor, projectURL != nil, !exporting {
+            if engine.saveProjectIfDirty() == 0 { homeCardStale = true }
+        }
     }
 
     /// Para a reprodução E o som (sair do editor, app inativo/em segundo
@@ -2910,6 +2920,17 @@ final class AureaModel: ObservableObject {
               groupInnerSelection == nil,
               let item = layers.first(where: { $0.id == layer }) else { return false }
         return item.opensAdjustmentEffects && !item.locked
+    }
+
+    /// Feedback 10/12 ("mover vários keyframes funciona na camada de ajuste e não na
+    /// normal"): o losango do RESUMO da camada escolhida (texto, imagem, vídeo...) arrasta
+    /// TODOS os keyframes do instante — transformação e efeitos —, com ou sem o painel do
+    /// efeito aberto. Par do Android: `canDragTimelineSummaryKeys` (EditorStore.kt).
+    func canDragTimelineSummaryKeys(_ layer: Int64) -> Bool {
+        guard !timelineLayerSelectMode, groupInnerSelection == nil,
+              editingSelection.count == 1, primarySelection == layer,
+              let item = layers.first(where: { $0.id == layer }) else { return false }
+        return !item.locked
     }
 
     struct EffectFocusRequest {
@@ -9018,9 +9039,13 @@ extension AureaModel {
             }
     }
 
-    func editableTimelineKeys(_ selection: TimelineKeySelection, includingAdjustmentSummary: Bool = false) -> TimelineKeySelection {
+    /// `movingSummary`: arrasto do lote do resumo — a camada principal leva todas as trilhas.
+    func editableTimelineKeys(_ selection: TimelineKeySelection, includingAdjustmentSummary: Bool = false,
+                              movingSummary: Bool = false) -> TimelineKeySelection {
         var next = selection
-        if !includingAdjustmentSummary || !canSelectAdjustmentKeySummary(selection.layer) {
+        let wholeSummary = includingAdjustmentSummary && canSelectAdjustmentKeySummary(selection.layer)
+            || movingSummary && canDragTimelineSummaryKeys(selection.layer)
+        if !wholeSummary {
             next.keys = selection.keys.filter { canEditTimelineKeyframe(selection.layer, property: $0.property, effectId: $0.effect) }
         }
         for (layer, refs) in selection.others {
@@ -9033,7 +9058,7 @@ extension AureaModel {
     /// Os losangos da camada de ajuste representam todos os keyframes no
     /// instante. A seleção do resumo não abre um efeito nem suas curvas.
     func selectAdjustmentSummaryKeys(_ layer: Int64, _ keys: [KeyframeItem]) {
-        guard canSelectAdjustmentKeySummary(layer) else { return }
+        guard canSelectAdjustmentKeySummary(layer) || canDragTimelineSummaryKeys(layer) else { return }
         // A camada fica escolhida com a doca dela (Excluir no topo), sem abrir Efeitos.
         if primarySelection != layer || editingSelection.count != 1 { select(layerId: layer) }
         let empty = TimelineKeySelection(layer: layer)
@@ -9121,8 +9146,10 @@ extension AureaModel {
     @discardableResult
     func shiftTimelineKeys(_ delta: Int32, movingAdjustmentSummary: Bool = false) -> Bool {
         guard let selection = timelineKeySelection, delta != 0 else { return false }
-        if movingAdjustmentSummary && (!canSelectAdjustmentKeySummary(selection.layer) || selection.keys.isEmpty) { return false }
-        let sel = editableTimelineKeys(selection, includingAdjustmentSummary: movingAdjustmentSummary)
+        if movingAdjustmentSummary && (!(canSelectAdjustmentKeySummary(selection.layer) || canDragTimelineSummaryKeys(selection.layer))
+            || selection.keys.isEmpty) { return false }
+        let sel = editableTimelineKeys(selection, includingAdjustmentSummary: movingAdjustmentSummary,
+                                       movingSummary: movingAdjustmentSummary)
         guard !sel.isEmpty else { return false }
         // Várias camadas: cada uma é atômica no motor; se uma recusa (colisão),
         // as que já andaram voltam — tudo ou nada, no mesmo passo de desfazer.

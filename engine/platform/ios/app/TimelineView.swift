@@ -1656,7 +1656,7 @@ struct TimelineView: View {
         let touchable: [Int32] = keysShown ? row.instants : []
         // Trilha: só a coluna do ▸/▾ (28) é cabeçalho; fileira: a pílula (70), com o olho em x < 28.
         let lane: Bool = row.track != nil
-        let canSelectSummary = !touchable.isEmpty && allowsAdjustmentSummary(row)
+        let canSelectSummary = !touchable.isEmpty && (allowsAdjustmentSummary(row) || allowsSummaryDrag(row))
         return TimelineHit.test(m, point: CGPoint(x: px, y: y), width: width, x0: x0, x1: x1, handles: handlesOn(row), compact: compact && isRowSelected(row), instants: touchable, view: viewFrame, ppf: ppf,
                                 header: lane ? m.laneHeader : m.headerColumn, eyeRight: lane ? 0 : m.eyeHitRight,
                                 canEditKey: { index in canSelectSummary || row.keysAt[index].contains { canEditKey(row, $0) } })
@@ -1671,6 +1671,22 @@ struct TimelineView: View {
 
     private func adjustmentSummaryKeys(_ row: TimelineRow, index: Int) -> [KeyframeItem] {
         guard allowsAdjustmentSummary(row), row.keysAt.indices.contains(index) else { return [] }
+        let keys = row.keysAt[index]
+        return keys.contains { !canEditKey(row, $0) } ? keys : []
+    }
+
+    /// Feedback 10/12: o resumo da camada escolhida (qualquer tipo) arrasta todos os
+    /// keyframes do instante, com ou sem painel aberto — antes, num losango só de efeito o
+    /// arrasto caía no corpo e deslizava o clipe. Par do Android: TimelineController.kt.
+    private func allowsSummaryDrag(_ row: TimelineRow) -> Bool {
+        row.track == nil && !row.inner && model.canDragTimelineSummaryKeys(row.id)
+    }
+
+    /// Os keyframes do instante que o arrasto do resumo leva (vazio = o caminho de sempre).
+    private func summaryDragKeys(_ row: TimelineRow, index: Int) -> [KeyframeItem] {
+        let adjustment = adjustmentSummaryKeys(row, index: index)
+        if !adjustment.isEmpty { return adjustment }
+        guard allowsSummaryDrag(row), row.keysAt.indices.contains(index) else { return [] }
         let keys = row.keysAt[index]
         return keys.contains { !canEditKey(row, $0) } ? keys : []
     }
@@ -1910,6 +1926,13 @@ struct TimelineView: View {
             return
         }
         let group = row.keysAt[index].filter { canEditKey(row, $0) }
+        if group.isEmpty, !model.timelineKeySelectMode, allowsSummaryDrag(row) {
+            // Losango só de efeitos com o painel fechado: escolhe os keyframes do instante
+            // (a barra de keyframes abre), como na camada de ajuste.
+            pickAdjustmentSummary(row, index: index, keys: row.keysAt[index])
+            UISelectionFeedbackGenerator().selectionChanged()
+            return
+        }
         guard let first = group.first else { return }
         pause()
         // Correção #5 (0.4.4): no resumo (e na trilha de grupo) o 1º losango do instante
@@ -2063,9 +2086,14 @@ struct TimelineView: View {
         }
         // 1.1.5: o losango da camada de ajuste arrasta os keyframes do instante (ou o lote
         // escolhido que o contém), com a camada escolhida ou não — nunca a camada inteira.
-        let summary = next.mode == .key ? row.map { adjustmentSummaryKeys($0, index: touched.key) } ?? [] : []
-        if next.mode == .key, let row, !summary.isEmpty,
-           !(model.timelineKeySelection?.containsAny(on: row.id, summary) ?? false) {
+        // Feedback 10/12: o mesmo vale para o resumo da camada comum escolhida.
+        let summary = next.mode == .key ? row.map { summaryDragKeys($0, index: touched.key) } ?? [] : []
+        // Na camada comum, UM keyframe escolhido (toque) não vira lote: o losango leva o
+        // instante inteiro.
+        let normalSummary = row.map { !allowsAdjustmentSummary($0) } ?? false
+        let pickedBatch = row.map { model.timelineKeySelection?.containsAny(on: $0.id, summary) ?? false } ?? false
+            && (!normalSummary || (model.timelineKeySelection?.count ?? 0) >= 2 || model.timelineKeySelectMode)
+        if next.mode == .key, let row, !summary.isEmpty, !pickedBatch {
             pickAdjustmentSummary(row, index: touched.key, keys: summary)
         }
         let summaryBatch = !summary.isEmpty && model.timelineKeySelection?.layer == row?.id
@@ -2081,7 +2109,8 @@ struct TimelineView: View {
                 peers[layer] = (model.keyframes[layer] ?? []).filter { original.on(layer).contains(TimelineKeyRef($0)) }
                     .flatMap { model.graphKeyGroup(layer, $0) }
             }
-            let keys = model.editableTimelineKeys(original.plusAll(peers), includingAdjustmentSummary: summaryBatch)
+            let keys = model.editableTimelineKeys(original.plusAll(peers), includingAdjustmentSummary: summaryBatch,
+                                                  movingSummary: summaryBatch)
             model.timelineKeySelection = keys
             next.mode = .keys
             next.movingAdjustmentSummary = summaryBatch

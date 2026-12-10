@@ -3174,6 +3174,13 @@ enum FxParamMath {
         return Swift.min(Swift.max(value, Swift.min(min, max)), Swift.max(min, max))
     }
 
+    /// UI v2 (teste): o passo de `from` para `to` ENCOSTOU no limite da faixa (`lo` ou `hi`),
+    /// vindo de dentro dela. Vibra uma vez; empurrar mais contra o limite não vibra de novo.
+    static func reachedLimit(from: Float, to: Float, lo: Float, hi: Float) -> Bool {
+        if from == to || !to.isFinite { return false }
+        return (lo.isFinite && to == lo && from > lo) || (hi.isFinite && to == hi && from < hi)
+    }
+
     /// O passo de `from` para `to` cruzou (ou chegou a) um risco de encaixe? Vibra uma vez.
     static func crossedSnap(from: Float, to: Float, snaps: [Float]) -> Bool {
         if from == to { return false }

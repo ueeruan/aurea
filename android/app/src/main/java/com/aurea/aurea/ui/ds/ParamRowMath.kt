@@ -359,6 +359,15 @@ object FxParamMath {
         return value.coerceIn(kotlin.math.min(min, max), kotlin.math.max(min, max))
     }
 
+    /**
+     * UI v2 (teste): o passo de `from` para `to` ENCOSTOU no limite da faixa ([lo] ou [hi]),
+     * vindo de dentro dela. Vibra uma vez; empurrar mais contra o limite não vibra de novo.
+     */
+    fun reachedLimit(from: Float, to: Float, lo: Float, hi: Float): Boolean {
+        if (from == to || !to.isFinite()) return false
+        return (lo.isFinite() && to == lo && from > lo) || (hi.isFinite() && to == hi && from < hi)
+    }
+
     /** O passo de `from` para `to` cruzou (ou chegou a) um risco de encaixe? Vibra uma vez. */
     fun crossedSnap(from: Float, to: Float, snaps: List<Float>): Boolean {
         if (from == to) return false

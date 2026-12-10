@@ -72,6 +72,16 @@ class FxParamMathTest {
     }
 
     @Test
+    fun reachingTheLimitBuzzesOnceFromInside() {
+        assertTrue(FxParamMath.reachedLimit(3f, 0f, 0f, 10f))
+        assertTrue(FxParamMath.reachedLimit(9f, 10f, 0f, 10f))
+        assertFalse(FxParamMath.reachedLimit(0f, 0f, 0f, 10f))     // empurrando contra o limite
+        assertFalse(FxParamMath.reachedLimit(0f, 1f, 0f, 10f))     // saindo do limite
+        assertFalse(FxParamMath.reachedLimit(3f, 4f, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY))
+        assertFalse(FxParamMath.reachedLimit(3f, Float.NaN, 0f, 10f))
+    }
+
+    @Test
     fun decimalsFollowTheStepAndAnglesShowTurns() {
         assertEquals(5, FxParamMath.decimalsForStep(0.00001f))
         assertEquals(3, FxParamMath.decimalsForStep(0.005f))

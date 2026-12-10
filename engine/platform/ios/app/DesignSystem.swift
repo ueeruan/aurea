@@ -499,6 +499,8 @@ private struct ValueDragModifier: ViewModifier {
     @State private var direction = 0
     /// O andado (dp, já com o ganho) mora no ímã desde o início do gesto.
     @State private var detent = RulerDetent()
+    /// O último valor enviado (UI v2: vibra ao encostar no limite).
+    @State private var sent: Float = 0
     /// Velocidade suavizada (pt/ms) e a última amostra do dedo.
     @State private var speed: Float = FxParamRowMath.fastSpeed
     @State private var lastX: CGFloat = 0
@@ -524,6 +526,7 @@ private struct ValueDragModifier: ViewModifier {
                     let s = start()
                     from = s.isFinite ? s : 0
                     detent = RulerDetent(points: snaps)
+                    sent = from
                     haptic.prepare()
                     speed = FxParamRowMath.fastSpeed
                     lastX = 0
@@ -546,7 +549,11 @@ private struct ValueDragModifier: ViewModifier {
                     haptic.impactOccurred(intensity: 0.6)
                 }
                 let v = detent.value(from: from, unitsPerDp: units, min: min, max: max)
-                if v.isFinite { onValue(v) }
+                // UI v2 (teste): encostar no mínimo ou no máximo vibra uma vez.
+                if UiV2.shared.ligada && FxParamMath.reachedLimit(from: sent, to: v, lo: min, hi: max) {
+                    haptic.impactOccurred(intensity: 0.6)
+                }
+                if v.isFinite { sent = v; onValue(v) }
             }
             .onEnded { _ in
                 finish()
@@ -2745,6 +2752,7 @@ struct FxRuler: View {
         if caught { haptic.impactOccurred(intensity: 0.6) }
         guard next.isFinite, next != live else { return }
         if !caught && FxParamMath.crossedSnap(from: live, to: next, snaps: snapsInRange) { haptic.impactOccurred(intensity: 0.2) }
+        else if UiV2.shared.ligada && FxParamMath.reachedLimit(from: live, to: next, lo: lo, hi: hi) { haptic.impactOccurred(intensity: 0.6) }
         live = next
         onValue(next)
     }

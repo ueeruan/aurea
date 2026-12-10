@@ -313,6 +313,7 @@ fun Modifier.valueDrag(
             val from = if (s.isFinite()) s else 0f
             // O andado mora no ímã (RulerDetent): sem encaixe por perto é o andado de sempre.
             val detent = RulerDetent(readSnaps)
+            var sent = from
             var pointer = first.id
             var last = first.uptimeMillis
             // Controle fino (ParamRowMath): dois dedos = 1/10; devagar = 1/4.
@@ -329,7 +330,11 @@ fun Modifier.valueDrag(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 val v = detent.value(from, units, lo, hi)
-                if (v.isFinite()) send(v)
+                // UI v2 (teste): encostar no mínimo ou no máximo vibra uma vez.
+                if (com.aurea.aurea.config.UiV2.ligada && FxParamMath.reachedLimit(sent, v, lo, hi)) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                if (v.isFinite()) { sent = v; send(v) }
             }
             begin()
             try {

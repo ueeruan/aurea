@@ -496,6 +496,7 @@ fun FxRuler(
                     if (caught) FxRow.tick(view)
                     if (v == state.live) return
                     if (!caught && FxParamMath.crossedSnap(before, v, snapList)) FxRow.tick(view)
+                    else if (com.aurea.aurea.config.UiV2.ligada && FxParamMath.reachedLimit(before, v, lo, hi)) FxRow.tick(view)
                     state.live = v
                     send(v)
                 }

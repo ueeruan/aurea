@@ -140,6 +140,13 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.color.clamp_chroma", EffectHuman(keywords = "clampchroma clamp chroma limitar croma luma cores seguras tv", principal = listOf(0, 1, 2, 3)))
     put("aurea.color.channel_switcher", EffectHuman(keywords = "channelswitcher channel switcher trocar canais rgb alfa luma montar", principal = listOf(0, 1, 2, 3)))
     put("aurea.color.show_bad_colors", EffectHuman(keywords = "showbadcolors show bad colors cores fora da faixa ilegais tv verificar", principal = listOf(0, 1, 8, 9, 10)))
+    // Desfoque: nome em inglês no cartão; as palavras ajudam a busca.
+    put("aurea.blur.filter_box_gauss", EffectHuman(keywords = "blur desfoque desfocar gauss gaussiano caixa box triangulo suave brilho", principal = listOf(1, 0, 8, 4, 7)))
+    put("aurea.blur.channel_amounts", EffectHuman(keywords = "blur channels desfoque por canal canais rgb alfa vermelho verde azul", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.blur.chroma_split", EffectHuman(keywords = "chroma blur desfoque croma cor cores luma brilho separado", principal = listOf(0, 1, 4, 5)))
+    put("aurea.blur.line_direction", EffectHuman(keywords = "directional linha line blur desfoque direcional angulo movimento rastro velocidade", principal = listOf(0, 1, 2, 3)))
+    put("aurea.blur.soft_focus_glow", EffectHuman(keywords = "soft focus foco suave sonho sonhador difuso glow brilho", principal = listOf(0, 3, 4, 5)))
+    put("aurea.blur.median_window", EffectHuman(keywords = "median mediana ruido limpar pintura bordas canais", principal = listOf(1, 0, 2)))
     val psykoParams = listOf(
         R.string.fx_intensidade, R.string.fx_frequencia, R.string.psyko_color_cycles,
         R.string.fxl_phase, R.string.fxl_phase_speed, R.string.psyko_source_detail,

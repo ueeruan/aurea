@@ -293,6 +293,13 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.color.clamp_chroma", EffectMeta(R.string.fx_desc_adj_clamp_chroma, AllTargets, "clampchroma clamp chroma limitar croma luma cores seguras tv"))
     put("aurea.color.channel_switcher", EffectMeta(R.string.fx_desc_adj_channel_switcher, AllTargets, "channelswitcher channel switcher trocar canais rgb alfa luma montar"))
     put("aurea.color.show_bad_colors", EffectMeta(R.string.fx_desc_adj_show_bad_colors, AllTargets, "showbadcolors show bad colors cores fora da faixa ilegais tv verificar"))
+    // Desfoque: seis efeitos (FilterBlur a MedianChannels).
+    put("aurea.blur.filter_box_gauss", EffectMeta(R.string.fx_desc_bfx_filter_box_gauss, AllTargets, "blur desfoque desfocar gauss gaussiano caixa box triangulo suave brilho"))
+    put("aurea.blur.channel_amounts", EffectMeta(R.string.fx_desc_bfx_channel_amounts, AllTargets, "blur channels desfoque por canal canais rgb alfa vermelho verde azul"))
+    put("aurea.blur.chroma_split", EffectMeta(R.string.fx_desc_bfx_chroma_split, AllTargets, "chroma blur desfoque croma cor cores luma brilho separado"))
+    put("aurea.blur.line_direction", EffectMeta(R.string.fx_desc_bfx_line_direction, AllTargets, "directional linha line blur desfoque direcional angulo movimento rastro velocidade"))
+    put("aurea.blur.soft_focus_glow", EffectMeta(R.string.fx_desc_bfx_soft_focus_glow, AllTargets, "soft focus foco suave sonho sonhador difuso glow brilho"))
+    put("aurea.blur.median_window", EffectMeta(R.string.fx_desc_bfx_median_window, AllTargets, "median mediana ruido limpar pintura bordas canais"))
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", EffectMeta(R.string.fx045g_desc_hyper_glitch, AllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao"))
     put("aurea.glitch.block_glitch", EffectMeta(R.string.fx045g_desc_block_glitch, AllTargets, "block glitch blocos davinci resolve canais trocados"))
@@ -1019,7 +1026,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.generate.audio_spectrum", "aurea.generate.audio_waveform", "aurea.generate.spectrum_analyzer",
             AudioFxKeys.Tone,
         ),
-        "blur" to listOf("aurea.time.flow_motion_blur", "aurea.blur.vector_blur", "aurea.blur.distort_blur"),
+        "blur" to listOf("aurea.time.flow_motion_blur", "aurea.blur.vector_blur", "aurea.blur.distort_blur",
+            "aurea.blur.filter_box_gauss", "aurea.blur.channel_amounts", "aurea.blur.chroma_split", "aurea.blur.line_direction", "aurea.blur.soft_focus_glow", "aurea.blur.median_window"),
         "stylize" to listOf("aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
             "aurea.light.glow_orthicon"),
     )

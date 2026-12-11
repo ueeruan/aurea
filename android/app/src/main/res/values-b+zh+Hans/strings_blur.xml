@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (FilterBlur a MedianChannels). -->
+<resources>
+    <string name="fxl_bfx_effect">效果</string>
+    <string name="fxl_bfx_rel_x">X 相对</string>
+    <string name="fxl_bfx_rel_y">Y 相对</string>
+    <string name="fxl_bfx_chroma_blur">色度模糊</string>
+    <string name="fxl_bfx_luma_blur">亮度模糊</string>
+    <string name="fxl_bfx_add_to_result">加到结果</string>
+    <string name="fxl_bfx_forward_weight">向前权重</string>
+    <string name="fxl_bfx_shift_red">移动红色</string>
+    <string name="fxl_bfx_shift_green">移动绿色</string>
+    <string name="fxl_bfx_shift_blue">移动蓝色</string>
+    <string name="fxl_bfx_mix_blurred">与模糊混合</string>
+    <string name="fxl_bfx_red_x">红色 X</string>
+    <string name="fxl_bfx_red_y">红色 Y</string>
+    <string name="fxl_bfx_green_x">绿色 X</string>
+    <string name="fxl_bfx_green_y">绿色 Y</string>
+    <string name="fxl_bfx_blue_x">蓝色 X</string>
+    <string name="fxl_bfx_blue_y">蓝色 Y</string>
+    <string name="fxl_bfx_alpha_x">Alpha X</string>
+    <string name="fxl_bfx_alpha_y">Alpha Y</string>
+    <string name="fxo_bfx_gauss">高斯</string>
+    <string name="fxo_bfx_all_channels">所有通道</string>
+    <string name="fxo_bfx_per_channel">按通道</string>
+    <string name="fx_desc_bfx_filter_box_gauss">方框、三角或高斯模糊，可调亮度和混合。</string>
+    <string name="fx_desc_bfx_channel_amounts">每个通道各自设定强度的模糊。</string>
+    <string name="fx_desc_bfx_chroma_split">分别模糊颜色和亮度。</string>
+    <string name="fx_desc_bfx_line_direction">沿角度的线性模糊，可调权重和偏移。</string>
+    <string name="fx_desc_bfx_soft_focus_glow">柔焦：将画面与模糊副本混合。</string>
+    <string name="fx_desc_bfx_median_window">按通道中值：去除噪点并保留边缘。</string>
+</resources>

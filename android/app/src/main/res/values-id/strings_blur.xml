@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (FilterBlur a MedianChannels). -->
+<resources>
+    <string name="fxl_bfx_effect">Efek</string>
+    <string name="fxl_bfx_rel_x">Relatif X</string>
+    <string name="fxl_bfx_rel_y">Relatif Y</string>
+    <string name="fxl_bfx_chroma_blur">Blur kroma</string>
+    <string name="fxl_bfx_luma_blur">Blur luma</string>
+    <string name="fxl_bfx_add_to_result">Tambah ke hasil</string>
+    <string name="fxl_bfx_forward_weight">Bobot ke depan</string>
+    <string name="fxl_bfx_shift_red">Geser merah</string>
+    <string name="fxl_bfx_shift_green">Geser hijau</string>
+    <string name="fxl_bfx_shift_blue">Geser biru</string>
+    <string name="fxl_bfx_mix_blurred">Campur dengan yang buram</string>
+    <string name="fxl_bfx_red_x">Merah X</string>
+    <string name="fxl_bfx_red_y">Merah Y</string>
+    <string name="fxl_bfx_green_x">Hijau X</string>
+    <string name="fxl_bfx_green_y">Hijau Y</string>
+    <string name="fxl_bfx_blue_x">Biru X</string>
+    <string name="fxl_bfx_blue_y">Biru Y</string>
+    <string name="fxl_bfx_alpha_x">Alfa X</string>
+    <string name="fxl_bfx_alpha_y">Alfa Y</string>
+    <string name="fxo_bfx_gauss">Gaussian</string>
+    <string name="fxo_bfx_all_channels">Semua kanal</string>
+    <string name="fxo_bfx_per_channel">Per kanal</string>
+    <string name="fx_desc_bfx_filter_box_gauss">Blur kotak, segitiga, atau Gaussian, dengan kecerahan dan campuran.</string>
+    <string name="fx_desc_bfx_channel_amounts">Blur dengan jumlah tersendiri untuk tiap kanal.</string>
+    <string name="fx_desc_bfx_chroma_split">Memburamkan warna dan kecerahan secara terpisah.</string>
+    <string name="fx_desc_bfx_line_direction">Blur garis pada sudut tertentu, dengan bobot dan geseran.</string>
+    <string name="fx_desc_bfx_soft_focus_glow">Fokus lembut: mencampur gambar dengan salinan yang buram.</string>
+    <string name="fx_desc_bfx_median_window">Median per kanal: menghapus noise dan menjaga tepi.</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (FilterBlur a MedianChannels). -->
+<resources>
+    <string name="fxl_bfx_effect">التأثير</string>
+    <string name="fxl_bfx_rel_x">نسبي في X</string>
+    <string name="fxl_bfx_rel_y">نسبي في Y</string>
+    <string name="fxl_bfx_chroma_blur">تمويه الكروما</string>
+    <string name="fxl_bfx_luma_blur">تمويه اللوما</string>
+    <string name="fxl_bfx_add_to_result">إضافة إلى النتيجة</string>
+    <string name="fxl_bfx_forward_weight">الوزن للأمام</string>
+    <string name="fxl_bfx_shift_red">إزاحة الأحمر</string>
+    <string name="fxl_bfx_shift_green">إزاحة الأخضر</string>
+    <string name="fxl_bfx_shift_blue">إزاحة الأزرق</string>
+    <string name="fxl_bfx_mix_blurred">المزج مع المموّه</string>
+    <string name="fxl_bfx_red_x">الأحمر في X</string>
+    <string name="fxl_bfx_red_y">الأحمر في Y</string>
+    <string name="fxl_bfx_green_x">الأخضر في X</string>
+    <string name="fxl_bfx_green_y">الأخضر في Y</string>
+    <string name="fxl_bfx_blue_x">الأزرق في X</string>
+    <string name="fxl_bfx_blue_y">الأزرق في Y</string>
+    <string name="fxl_bfx_alpha_x">ألفا في X</string>
+    <string name="fxl_bfx_alpha_y">ألفا في Y</string>
+    <string name="fxo_bfx_gauss">غاوسي</string>
+    <string name="fxo_bfx_all_channels">كل القنوات</string>
+    <string name="fxo_bfx_per_channel">لكل قناة</string>
+    <string name="fx_desc_bfx_filter_box_gauss">تمويه صندوقي أو مثلثي أو غاوسي، مع السطوع والمزج.</string>
+    <string name="fx_desc_bfx_channel_amounts">تمويه بمقدار خاص لكل قناة.</string>
+    <string name="fx_desc_bfx_chroma_split">يموّه اللون والسطوع كلًا على حدة.</string>
+    <string name="fx_desc_bfx_line_direction">تمويه خطي بزاوية، مع الوزن والإزاحة.</string>
+    <string name="fx_desc_bfx_soft_focus_glow">تركيز ناعم: يمزج الصورة مع نسخة مموّهة.</string>
+    <string name="fx_desc_bfx_median_window">وسيط لكل قناة: يزيل التشويش ويحافظ على الحواف.</string>
+</resources>

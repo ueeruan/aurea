@@ -1152,6 +1152,13 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.color.clamp_chroma", FxEffectHuman(keywords: "clampchroma clamp chroma limitar croma luma cores seguras tv", principal: [0, 1, 2, 3])),
     ("aurea.color.channel_switcher", FxEffectHuman(keywords: "channelswitcher channel switcher trocar canais rgb alfa luma montar", principal: [0, 1, 2, 3])),
     ("aurea.color.show_bad_colors", FxEffectHuman(keywords: "showbadcolors show bad colors cores fora da faixa ilegais tv verificar", principal: [0, 1, 8, 9, 10])),
+    // Desfoque: nome em inglês no cartão; as palavras ajudam a busca.
+    ("aurea.blur.filter_box_gauss", FxEffectHuman(keywords: "blur desfoque desfocar gauss gaussiano caixa box triangulo suave brilho", principal: [1, 0, 8, 4, 7])),
+    ("aurea.blur.channel_amounts", FxEffectHuman(keywords: "blur channels desfoque por canal canais rgb alfa vermelho verde azul", principal: [0, 1, 2, 3, 4])),
+    ("aurea.blur.chroma_split", FxEffectHuman(keywords: "chroma blur desfoque croma cor cores luma brilho separado", principal: [0, 1, 4, 5])),
+    ("aurea.blur.line_direction", FxEffectHuman(keywords: "directional linha line blur desfoque direcional angulo movimento rastro velocidade", principal: [0, 1, 2, 3])),
+    ("aurea.blur.soft_focus_glow", FxEffectHuman(keywords: "soft focus foco suave sonho sonhador difuso glow brilho", principal: [0, 3, 4, 5])),
+    ("aurea.blur.median_window", FxEffectHuman(keywords: "median mediana ruido limpar pintura bordas canais", principal: [1, 0, 2])),
     ("aurea.glitch.datamosh", FxEffectHuman(
         name: "fx_name_datamosh",
         keywords: "datamosh data mosh glitch compressao codec blocos macrobloco arrastar derreter i-frame p-frame pixel bleed",
@@ -2607,6 +2614,13 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.color.clamp_chroma", "fx_desc_adj_clamp_chroma", FxAllTargets, "clampchroma clamp chroma limitar croma luma cores seguras tv")
     put("aurea.color.channel_switcher", "fx_desc_adj_channel_switcher", FxAllTargets, "channelswitcher channel switcher trocar canais rgb alfa luma montar")
     put("aurea.color.show_bad_colors", "fx_desc_adj_show_bad_colors", FxAllTargets, "showbadcolors show bad colors cores fora da faixa ilegais tv verificar")
+    // Desfoque: seis efeitos (FilterBlur a MedianChannels).
+    put("aurea.blur.filter_box_gauss", "fx_desc_bfx_filter_box_gauss", FxAllTargets, "blur desfoque desfocar gauss gaussiano caixa box triangulo suave brilho")
+    put("aurea.blur.channel_amounts", "fx_desc_bfx_channel_amounts", FxAllTargets, "blur channels desfoque por canal canais rgb alfa vermelho verde azul")
+    put("aurea.blur.chroma_split", "fx_desc_bfx_chroma_split", FxAllTargets, "chroma blur desfoque croma cor cores luma brilho separado")
+    put("aurea.blur.line_direction", "fx_desc_bfx_line_direction", FxAllTargets, "directional linha line blur desfoque direcional angulo movimento rastro velocidade")
+    put("aurea.blur.soft_focus_glow", "fx_desc_bfx_soft_focus_glow", FxAllTargets, "soft focus foco suave sonho sonhador difuso glow brilho")
+    put("aurea.blur.median_window", "fx_desc_bfx_median_window", FxAllTargets, "median mediana ruido limpar pintura bordas canais")
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", "fx045g_desc_hyper_glitch", FxAllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao")
     put("aurea.glitch.block_glitch", "fx045g_desc_block_glitch", FxAllTargets, "block glitch blocos davinci resolve canais trocados")

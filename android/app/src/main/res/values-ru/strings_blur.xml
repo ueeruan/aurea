@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (FilterBlur a MedianChannels). -->
+<resources>
+    <string name="fxl_bfx_effect">Эффект</string>
+    <string name="fxl_bfx_rel_x">Относительно по X</string>
+    <string name="fxl_bfx_rel_y">Относительно по Y</string>
+    <string name="fxl_bfx_chroma_blur">Размытие цветности</string>
+    <string name="fxl_bfx_luma_blur">Размытие яркости</string>
+    <string name="fxl_bfx_add_to_result">Прибавить к результату</string>
+    <string name="fxl_bfx_forward_weight">Вес вперёд</string>
+    <string name="fxl_bfx_shift_red">Сдвиг красного</string>
+    <string name="fxl_bfx_shift_green">Сдвиг зелёного</string>
+    <string name="fxl_bfx_shift_blue">Сдвиг синего</string>
+    <string name="fxl_bfx_mix_blurred">Смешать с размытым</string>
+    <string name="fxl_bfx_red_x">Красный по X</string>
+    <string name="fxl_bfx_red_y">Красный по Y</string>
+    <string name="fxl_bfx_green_x">Зелёный по X</string>
+    <string name="fxl_bfx_green_y">Зелёный по Y</string>
+    <string name="fxl_bfx_blue_x">Синий по X</string>
+    <string name="fxl_bfx_blue_y">Синий по Y</string>
+    <string name="fxl_bfx_alpha_x">Альфа по X</string>
+    <string name="fxl_bfx_alpha_y">Альфа по Y</string>
+    <string name="fxo_bfx_gauss">Гаусс</string>
+    <string name="fxo_bfx_all_channels">Все каналы</string>
+    <string name="fxo_bfx_per_channel">По каналам</string>
+    <string name="fx_desc_bfx_filter_box_gauss">Размытие коробкой, треугольником или по Гауссу, с яркостью и смешиванием.</string>
+    <string name="fx_desc_bfx_channel_amounts">Размытие с отдельной силой для каждого канала.</string>
+    <string name="fx_desc_bfx_chroma_split">Размывает цвет и яркость по отдельности.</string>
+    <string name="fx_desc_bfx_line_direction">Линейное размытие под углом, с весом и сдвигом.</string>
+    <string name="fx_desc_bfx_soft_focus_glow">Мягкий фокус: смешивает изображение с размытой копией.</string>
+    <string name="fx_desc_bfx_median_window">Медиана по каналам: убирает шум и сохраняет края.</string>
+</resources>

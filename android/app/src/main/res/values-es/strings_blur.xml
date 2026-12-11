@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (FilterBlur a MedianChannels). -->
+<resources>
+    <string name="fxl_bfx_effect">Efecto</string>
+    <string name="fxl_bfx_rel_x">Relativo en X</string>
+    <string name="fxl_bfx_rel_y">Relativo en Y</string>
+    <string name="fxl_bfx_chroma_blur">Desenfoque del croma</string>
+    <string name="fxl_bfx_luma_blur">Desenfoque del luma</string>
+    <string name="fxl_bfx_add_to_result">Sumar al resultado</string>
+    <string name="fxl_bfx_forward_weight">Peso hacia adelante</string>
+    <string name="fxl_bfx_shift_red">Desplazar rojo</string>
+    <string name="fxl_bfx_shift_green">Desplazar verde</string>
+    <string name="fxl_bfx_shift_blue">Desplazar azul</string>
+    <string name="fxl_bfx_mix_blurred">Mezclar con el desenfocado</string>
+    <string name="fxl_bfx_red_x">Rojo en X</string>
+    <string name="fxl_bfx_red_y">Rojo en Y</string>
+    <string name="fxl_bfx_green_x">Verde en X</string>
+    <string name="fxl_bfx_green_y">Verde en Y</string>
+    <string name="fxl_bfx_blue_x">Azul en X</string>
+    <string name="fxl_bfx_blue_y">Azul en Y</string>
+    <string name="fxl_bfx_alpha_x">Alfa en X</string>
+    <string name="fxl_bfx_alpha_y">Alfa en Y</string>
+    <string name="fxo_bfx_gauss">Gaussiano</string>
+    <string name="fxo_bfx_all_channels">Todos los canales</string>
+    <string name="fxo_bfx_per_channel">Por canal</string>
+    <string name="fx_desc_bfx_filter_box_gauss">Desenfoque de caja, triángulo o gaussiano, con brillo y mezcla.</string>
+    <string name="fx_desc_bfx_channel_amounts">Desenfoque con una cantidad propia para cada canal.</string>
+    <string name="fx_desc_bfx_chroma_split">Desenfoca el color y el brillo por separado.</string>
+    <string name="fx_desc_bfx_line_direction">Desenfoque en línea con un ángulo, con peso y desplazamiento.</string>
+    <string name="fx_desc_bfx_soft_focus_glow">Foco suave: mezcla la imagen con una copia desenfocada.</string>
+    <string name="fx_desc_bfx_median_window">Mediana por canal: quita ruido y conserva los bordes.</string>
+</resources>

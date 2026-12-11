@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (FilterBlur a MedianChannels). -->
+<resources>
+    <string name="fxl_bfx_effect">Effect</string>
+    <string name="fxl_bfx_rel_x">Relative X</string>
+    <string name="fxl_bfx_rel_y">Relative Y</string>
+    <string name="fxl_bfx_chroma_blur">Chroma blur</string>
+    <string name="fxl_bfx_luma_blur">Luma blur</string>
+    <string name="fxl_bfx_add_to_result">Add to result</string>
+    <string name="fxl_bfx_forward_weight">Forward weight</string>
+    <string name="fxl_bfx_shift_red">Shift red</string>
+    <string name="fxl_bfx_shift_green">Shift green</string>
+    <string name="fxl_bfx_shift_blue">Shift blue</string>
+    <string name="fxl_bfx_mix_blurred">Mix with blurred</string>
+    <string name="fxl_bfx_red_x">Red X</string>
+    <string name="fxl_bfx_red_y">Red Y</string>
+    <string name="fxl_bfx_green_x">Green X</string>
+    <string name="fxl_bfx_green_y">Green Y</string>
+    <string name="fxl_bfx_blue_x">Blue X</string>
+    <string name="fxl_bfx_blue_y">Blue Y</string>
+    <string name="fxl_bfx_alpha_x">Alpha X</string>
+    <string name="fxl_bfx_alpha_y">Alpha Y</string>
+    <string name="fxo_bfx_gauss">Gaussian</string>
+    <string name="fxo_bfx_all_channels">All channels</string>
+    <string name="fxo_bfx_per_channel">Per channel</string>
+    <string name="fx_desc_bfx_filter_box_gauss">Box, triangle or Gaussian blur, with brightness and mix.</string>
+    <string name="fx_desc_bfx_channel_amounts">Blur with its own amount for each channel.</string>
+    <string name="fx_desc_bfx_chroma_split">Blurs color and brightness separately.</string>
+    <string name="fx_desc_bfx_line_direction">Line blur at an angle, with weight and shift.</string>
+    <string name="fx_desc_bfx_soft_focus_glow">Soft focus: blends the image with a blurred copy.</string>
+    <string name="fx_desc_bfx_median_window">Per-channel median: removes noise and keeps edges.</string>
+</resources>

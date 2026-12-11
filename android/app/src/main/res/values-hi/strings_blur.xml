@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (FilterBlur a MedianChannels). -->
+<resources>
+    <string name="fxl_bfx_effect">इफ़ेक्ट</string>
+    <string name="fxl_bfx_rel_x">X में सापेक्ष</string>
+    <string name="fxl_bfx_rel_y">Y में सापेक्ष</string>
+    <string name="fxl_bfx_chroma_blur">क्रोमा ब्लर</string>
+    <string name="fxl_bfx_luma_blur">ल्यूमा ब्लर</string>
+    <string name="fxl_bfx_add_to_result">परिणाम में जोड़ें</string>
+    <string name="fxl_bfx_forward_weight">आगे की ओर वज़न</string>
+    <string name="fxl_bfx_shift_red">लाल खिसकाएँ</string>
+    <string name="fxl_bfx_shift_green">हरा खिसकाएँ</string>
+    <string name="fxl_bfx_shift_blue">नीला खिसकाएँ</string>
+    <string name="fxl_bfx_mix_blurred">धुंधले के साथ मिलाएँ</string>
+    <string name="fxl_bfx_red_x">लाल X में</string>
+    <string name="fxl_bfx_red_y">लाल Y में</string>
+    <string name="fxl_bfx_green_x">हरा X में</string>
+    <string name="fxl_bfx_green_y">हरा Y में</string>
+    <string name="fxl_bfx_blue_x">नीला X में</string>
+    <string name="fxl_bfx_blue_y">नीला Y में</string>
+    <string name="fxl_bfx_alpha_x">अल्फ़ा X में</string>
+    <string name="fxl_bfx_alpha_y">अल्फ़ा Y में</string>
+    <string name="fxo_bfx_gauss">गॉसियन</string>
+    <string name="fxo_bfx_all_channels">सभी चैनल</string>
+    <string name="fxo_bfx_per_channel">हर चैनल अलग</string>
+    <string name="fx_desc_bfx_filter_box_gauss">बॉक्स, त्रिकोण या गॉसियन ब्लर, ब्राइटनेस और मिक्स के साथ।</string>
+    <string name="fx_desc_bfx_channel_amounts">हर चैनल के लिए अपनी मात्रा वाला ब्लर।</string>
+    <string name="fx_desc_bfx_chroma_split">रंग और ब्राइटनेस को अलग-अलग धुंधला करता है।</string>
+    <string name="fx_desc_bfx_line_direction">किसी कोण पर रेखा ब्लर, वज़न और खिसकाव के साथ।</string>
+    <string name="fx_desc_bfx_soft_focus_glow">सॉफ़्ट फ़ोकस: इमेज को उसकी धुंधली कॉपी के साथ मिलाता है।</string>
+    <string name="fx_desc_bfx_median_window">हर चैनल का मीडियन: नॉइज़ हटाता है और किनारे बनाए रखता है।</string>
+</resources>

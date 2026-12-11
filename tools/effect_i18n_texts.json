@@ -6813,5 +6813,71 @@
  },
  "Realismo": {
   "en": "Realism", "es": "Realismo", "ru": "Реализм", "hi": "यथार्थता", "id": "Realisme", "ar": "الواقعية"
+ },
+ "Efeito": {
+  "en": "Effect", "es": "Efecto", "ru": "Эффект", "hi": "इफ़ेक्ट", "id": "Efek", "ar": "التأثير", "zh": "效果"
+ },
+ "Relativo em X": {
+  "en": "Relative X", "es": "Relativo en X", "ru": "Относительно по X", "hi": "X में सापेक्ष", "id": "Relatif X", "ar": "نسبي في X", "zh": "X 相对"
+ },
+ "Relativo em Y": {
+  "en": "Relative Y", "es": "Relativo en Y", "ru": "Относительно по Y", "hi": "Y में सापेक्ष", "id": "Relatif Y", "ar": "نسبي في Y", "zh": "Y 相对"
+ },
+ "Desfoque do croma": {
+  "en": "Chroma blur", "es": "Desenfoque del croma", "ru": "Размытие цветности", "hi": "क्रोमा ब्लर", "id": "Blur kroma", "ar": "تمويه الكروما", "zh": "色度模糊"
+ },
+ "Desfoque do luma": {
+  "en": "Luma blur", "es": "Desenfoque del luma", "ru": "Размытие яркости", "hi": "ल्यूमा ब्लर", "id": "Blur luma", "ar": "تمويه اللوما", "zh": "亮度模糊"
+ },
+ "Somar ao resultado": {
+  "en": "Add to result", "es": "Sumar al resultado", "ru": "Прибавить к результату", "hi": "परिणाम में जोड़ें", "id": "Tambah ke hasil", "ar": "إضافة إلى النتيجة", "zh": "加到结果"
+ },
+ "Peso para a frente": {
+  "en": "Forward weight", "es": "Peso hacia adelante", "ru": "Вес вперёд", "hi": "आगे की ओर वज़न", "id": "Bobot ke depan", "ar": "الوزن للأمام", "zh": "向前权重"
+ },
+ "Deslocar vermelho": {
+  "en": "Shift red", "es": "Desplazar rojo", "ru": "Сдвиг красного", "hi": "लाल खिसकाएँ", "id": "Geser merah", "ar": "إزاحة الأحمر", "zh": "移动红色"
+ },
+ "Deslocar verde": {
+  "en": "Shift green", "es": "Desplazar verde", "ru": "Сдвиг зелёного", "hi": "हरा खिसकाएँ", "id": "Geser hijau", "ar": "إزاحة الأخضر", "zh": "移动绿色"
+ },
+ "Deslocar azul": {
+  "en": "Shift blue", "es": "Desplazar azul", "ru": "Сдвиг синего", "hi": "नीला खिसकाएँ", "id": "Geser biru", "ar": "إزاحة الأزرق", "zh": "移动蓝色"
+ },
+ "Misturar com o desfocado": {
+  "en": "Mix with blurred", "es": "Mezclar con el desenfocado", "ru": "Смешать с размытым", "hi": "धुंधले के साथ मिलाएँ", "id": "Campur dengan yang buram", "ar": "المزج مع المموّه", "zh": "与模糊混合"
+ },
+ "Vermelho em X": {
+  "en": "Red X", "es": "Rojo en X", "ru": "Красный по X", "hi": "लाल X में", "id": "Merah X", "ar": "الأحمر في X", "zh": "红色 X"
+ },
+ "Vermelho em Y": {
+  "en": "Red Y", "es": "Rojo en Y", "ru": "Красный по Y", "hi": "लाल Y में", "id": "Merah Y", "ar": "الأحمر في Y", "zh": "红色 Y"
+ },
+ "Verde em X": {
+  "en": "Green X", "es": "Verde en X", "ru": "Зелёный по X", "hi": "हरा X में", "id": "Hijau X", "ar": "الأخضر في X", "zh": "绿色 X"
+ },
+ "Verde em Y": {
+  "en": "Green Y", "es": "Verde en Y", "ru": "Зелёный по Y", "hi": "हरा Y में", "id": "Hijau Y", "ar": "الأخضر في Y", "zh": "绿色 Y"
+ },
+ "Azul em X": {
+  "en": "Blue X", "es": "Azul en X", "ru": "Синий по X", "hi": "नीला X में", "id": "Biru X", "ar": "الأزرق في X", "zh": "蓝色 X"
+ },
+ "Azul em Y": {
+  "en": "Blue Y", "es": "Azul en Y", "ru": "Синий по Y", "hi": "नीला Y में", "id": "Biru Y", "ar": "الأزرق في Y", "zh": "蓝色 Y"
+ },
+ "Alfa em X": {
+  "en": "Alpha X", "es": "Alfa en X", "ru": "Альфа по X", "hi": "अल्फ़ा X में", "id": "Alfa X", "ar": "ألفا في X", "zh": "Alpha X"
+ },
+ "Alfa em Y": {
+  "en": "Alpha Y", "es": "Alfa en Y", "ru": "Альфа по Y", "hi": "अल्फ़ा Y में", "id": "Alfa Y", "ar": "ألفا في Y", "zh": "Alpha Y"
+ },
+ "Gauss": {
+  "en": "Gaussian", "es": "Gaussiano", "ru": "Гаусс", "hi": "गॉसियन", "id": "Gaussian", "ar": "غاوسي", "zh": "高斯"
+ },
+ "Todos os canais": {
+  "en": "All channels", "es": "Todos los canales", "ru": "Все каналы", "hi": "सभी चैनल", "id": "Semua kanal", "ar": "كل القنوات", "zh": "所有通道"
+ },
+ "Por canal": {
+  "en": "Per channel", "es": "Por canal", "ru": "По каналам", "hi": "हर चैनल अलग", "id": "Per kanal", "ar": "لكل قناة", "zh": "按通道"
  }
 }

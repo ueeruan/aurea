@@ -1748,6 +1748,54 @@ constexpr PRule kAShowBadColors[] = {
     P(58, "High Color", "high_color", PConv::Color), P(59, "Low Color", "low_color", PConv::Color),
     P(60, "Output Matte", "output_matte", PConv::Bool), P(61, "Invert Matte", "invert_matte", PConv::Bool), I(0, "*"),
 };
+// Lote Desfoque 1 (FxBlur.cpp): índices medidos de cada parâmetro.
+constexpr PRule kABlur[] = {
+    U(1, "Matte from Layer", 0), E(2, "Effect", "effect", kMinus1), P(50, "Blur Amount", "blur_amount"),
+    P(51, "Blur Rel X", "blur_rel_x"), P(52, "Blur Rel Y", "blur_rel_y"), P(53, "Brightness", "brightness"),
+    P(100, "Scale Opacity", "scale_opacity"), P(54, "Offset Darks", "offset_darks"),
+    P(101, "Mix With Source", "mix_with_source"), E(55, "Filter", "filter", kMinus1),
+    P(56, "Subpixel", "subpixel", PConv::Bool), E(60, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kABlurChannels[] = {
+    U(1, "Matte from Layer", 0), P(50, "Blur Amount", "blur_amount"), P(51, "Blur Red", "blur_red"),
+    P(52, "Blur Green", "blur_green"), P(53, "Blur Blue", "blur_blue"), P(54, "Blur Alpha", "blur_alpha"),
+    P(55, "Blur Rel X", "blur_rel_x"), P(56, "Blur Rel Y", "blur_rel_y"), P(57, "Brightness", "brightness"),
+    P(58, "Scale Red", "scale_red"), P(59, "Scale Green", "scale_green"), P(60, "Scale Blue", "scale_blue"),
+    P(61, "Scale Alpha", "scale_alpha"), P(62, "Offset Darks", "offset_darks"), P(63, "Offset Red", "offset_red"),
+    P(64, "Offset Green", "offset_green"), P(65, "Offset Blue", "offset_blue"), P(66, "Offset Alpha", "offset_alpha"),
+    P(100, "Mix With Source", "mix_with_source"), E(67, "Filter", "filter", kMinus1),
+    P(68, "Subpixel", "subpixel", PConv::Bool), E(72, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kABlurChroma[] = {
+    U(1, "Matte from Layer", 0), P(50, "Blur Chroma", "blur_chroma"), P(51, "Blur Luminance", "blur_luminance"),
+    P(52, "Blur Rel X", "blur_rel_x"), P(53, "Blur Rel Y", "blur_rel_y"), P(54, "Scale Chroma", "scale_chroma"),
+    P(55, "Scale Luminance", "scale_luminance"), P(56, "Offset Result", "offset_result"),
+    P(100, "Mix With Source", "mix_with_source"), E(57, "Filter", "filter", kMinus1),
+    P(58, "Subpixel", "subpixel", PConv::Bool), E(61, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kABlurDirectional[] = {
+    U(1, "Matte from Layer", 0), P(50, "Blur Amount", "blur_amount"), P(51, "Angle", "angle"),
+    P(52, "Shift", "shift"), P(53, "Bias", "bias"), P(54, "Blur Red", "blur_red"), P(55, "Blur Green", "blur_green"),
+    P(56, "Blur Blue", "blur_blue"), P(57, "Shift Red", "shift_red"), P(58, "Shift Green", "shift_green"),
+    P(59, "Shift Blue", "shift_blue"), P(60, "Brightness", "brightness"), P(61, "Offset Darks", "offset_darks"),
+    P(62, "Mix With Source", "mix_with_source"), E(63, "Edge Mode", "edge_mode", kMinus1),
+    E(64, "Filter", "filter", kMinus1), E(68, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kASoftFocus[] = {
+    U(1, "Mask from Layer", 0), P(50, "Soft Width", "soft_width"), P(51, "Width Rel X", "width_rel_x"),
+    P(52, "Width Rel Y", "width_rel_y"), P(53, "Mix With Blurred", "mix_with_blurred"),
+    P(54, "Mix With Source", "mix_with_source"), P(55, "Brightness", "brightness"),
+    P(56, "Offset Darks", "offset_darks"), P(57, "Subpixel", "subpixel", PConv::Bool),
+    E(58, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAMedian[] = {
+    U(2, "Mask from Layer", 0), E(1, "Effect", "effect", kMinus1), P(50, "Size", "size"),
+    P(51, "Subpixel", "subpixel", PConv::Bool), P(52, "Size Rel X", "size_rel_x"), P(53, "Size Rel Y", "size_rel_y"),
+    P(54, "Red Rel Size X", "red_rel_size_x"), P(55, "Red Rel Size Y", "red_rel_size_y"),
+    P(56, "Green Rel Size X", "green_rel_size_x"), P(57, "Green Rel Size Y", "green_rel_size_y"),
+    P(58, "Blue Rel Size X", "blue_rel_size_x"), P(59, "Blue Rel Size Y", "blue_rel_size_y"),
+    P(60, "Alpha Rel Size X", "alpha_rel_size_x"), P(61, "Alpha Rel Size Y", "alpha_rel_size_y"), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2021,22 +2069,25 @@ const ERule kRules[] = {
     RULE("S_ClampChroma", "S_ClampChroma", "aurea.color.clamp_chroma", kAClampChroma),
     RULE("S_ChannelSwitcher", "S_ChannelSwitcher", "aurea.color.channel_switcher", kAChannelSwitcher),
     RULE("S_ShowBadColors", "S_ShowBadColors", "aurea.color.show_bad_colors", kAShowBadColors),
+    RULE("S_Blur", "S_Blur", "aurea.blur.filter_box_gauss", kABlur),
+    RULE("S_BlurChannels", "S_BlurChannels", "aurea.blur.channel_amounts", kABlurChannels),
+    RULE("S_BlurChroma", "S_BlurChroma", "aurea.blur.chroma_split", kABlurChroma),
+    RULE("S_BlurDirectional", "S_BlurDirectional", "aurea.blur.line_direction", kABlurDirectional),
+    RULE("S_SoftFocus", "S_SoftFocus", "aurea.blur.soft_focus_glow", kASoftFocus),
+    RULE("S_Median", "S_Median", "aurea.blur.median_window", kAMedian),
         SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"), SAPPHIRE("S_PseudoColor", "aurea.color.luma_hue_cycle"),
     SAPPHIRE("S_BleachBypass", "aurea.color.silver_retention"), SAPPHIRE("S_Solarize", "aurea.color.solarize"),
     SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
     SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"),
     RULEX("S_Vignette", "S_Vignette", "aurea.stylize.optical_vignette", kSapphireVignette,
           "geometria e opacidade da vinheta convertidas; o perfil de suavidade pode variar", nullptr, 0, nullptr),
-    SAPPHIRE("S_Blur", "aurea.blur.photographic"),
-    SAPPHIRE("S_BlurChannels", "aurea.blur.rgb_channels"), SAPPHIRE("S_BlurChroma", "aurea.blur.chroma_luma"),
-    SAPPHIRE("S_BlurDirectional", "aurea.blur.photographic_direction"), SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
+    SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_BlurMotion", "aurea.blur.transform_motion"), SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
     SAPPHIRE("S_DefocusPrism", "aurea.blur.prism_defocus"), SAPPHIRE("S_EdgeAwareBlur", "aurea.blur.bilateral"),
     SAPPHIRE("S_EdgeBlur", "aurea.blur.edge_masked"), SAPPHIRE("S_RackDefocus", "aurea.blur.rack_defocus"),
     RULEX("S_Sharpen", "S_Sharpen", "aurea.blur.detail_sharpen", kSapphireSharpen,
           "intensidade, detalhe e croma de nitidez convertidos; a escala de detalhes foi aproximada", nullptr, 0, nullptr),
-    SAPPHIRE("S_SoftFocus", "aurea.blur.soft_focus"),
-    SAPPHIRE("S_Median", "aurea.blur.median"), SAPPHIRE("S_Glow", "aurea.light.chromatic_halo"),
+    SAPPHIRE("S_Glow", "aurea.light.chromatic_halo"),
     SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"), SAPPHIRE("S_GlowDarks", "aurea.light.shadow_halo"),
     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
                "halo por distância do Aurea; máscaras e composição avançada do plugin podem diferir", nullptr, 0),

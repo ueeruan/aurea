@@ -695,6 +695,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_cloud3d_effect(registry);
     // Lote Ajuste (Monochrome a ShowBadColors, medidos no AE). Sempre no FIM.
     builtin::register_fx_adjust(registry);
+    // Lote Desfoque 1 (FilterBlur a MedianChannels, medidos no AE). Sempre no FIM.
+    builtin::register_fx_blur(registry);
 }
 
 } // namespace aurea

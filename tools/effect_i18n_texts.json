@@ -6879,5 +6879,155 @@
  },
  "Por canal": {
   "en": "Per channel", "es": "Por canal", "ru": "По каналам", "hi": "हर चैनल अलग", "id": "Per kanal", "ar": "لكل قناة", "zh": "按通道"
+ },
+ "Limiar de borda": {
+  "en": "Edge threshold", "es": "Umbral de borde", "ru": "Порог краёв", "hi": "एज थ्रेशोल्ड", "id": "Ambang tepi", "ar": "عتبة الحافة", "zh": "边缘阈值"
+ },
+ "Tamanho do detalhe pequeno": {
+  "en": "Small detail size", "es": "Tamaño del detalle pequeño", "ru": "Размер мелких деталей", "hi": "छोटे डिटेल का आकार", "id": "Ukuran detail kecil", "ar": "حجم التفاصيل الصغيرة", "zh": "小细节尺寸"
+ },
+ "Detalhes minúsculos": {
+  "en": "Tiny details", "es": "Detalles diminutos", "ru": "Мельчайшие детали", "hi": "बहुत छोटे डिटेल", "id": "Detail sangat kecil", "ar": "التفاصيل الدقيقة جدًا", "zh": "极细细节"
+ },
+ "Detalhes pequenos": {
+  "en": "Small details", "es": "Detalles pequeños", "ru": "Мелкие детали", "hi": "छोटे डिटेल", "id": "Detail kecil", "ar": "التفاصيل الصغيرة", "zh": "小细节"
+ },
+ "Detalhes médios": {
+  "en": "Medium details", "es": "Detalles medianos", "ru": "Средние детали", "hi": "मध्यम डिटेल", "id": "Detail sedang", "ar": "التفاصيل المتوسطة", "zh": "中等细节"
+ },
+ "Detalhes grandes": {
+  "en": "Large details", "es": "Detalles grandes", "ru": "Крупные детали", "hi": "बड़े डिटेल", "id": "Detail besar", "ar": "التفاصيل الكبيرة", "zh": "大细节"
+ },
+ "Largura (rápida)": {
+  "en": "Width (fast)", "es": "Ancho (rápida)", "ru": "Ширина (быстро)", "hi": "चौड़ाई (तेज़)", "id": "Lebar (cepat)", "ar": "العرض (سريع)", "zh": "宽度（快速）"
+ },
+ "Nitidez do luma": {
+  "en": "Luma sharpening", "es": "Nitidez del luma", "ru": "Резкость яркости", "hi": "ल्यूमा शार्पनिंग", "id": "Ketajaman luma", "ar": "حدة اللوما", "zh": "亮度锐化"
+ },
+ "Nitidez do croma": {
+  "en": "Chroma sharpening", "es": "Nitidez del croma", "ru": "Резкость цветности", "hi": "क्रोमा शार्पनिंग", "id": "Ketajaman kroma", "ar": "حدة الكروما", "zh": "色度锐化"
+ },
+ "Nitidez do vermelho": {
+  "en": "Red sharpening", "es": "Nitidez del rojo", "ru": "Резкость красного", "hi": "लाल शार्पनिंग", "id": "Ketajaman merah", "ar": "حدة الأحمر", "zh": "红色锐化"
+ },
+ "Nitidez do verde": {
+  "en": "Green sharpening", "es": "Nitidez del verde", "ru": "Резкость зелёного", "hi": "हरा शार्पनिंग", "id": "Ketajaman hijau", "ar": "حدة الأخضر", "zh": "绿色锐化"
+ },
+ "Nitidez do azul": {
+  "en": "Blue sharpening", "es": "Nitidez del azul", "ru": "Резкость синего", "hi": "नीला शार्पनिंग", "id": "Ketajaman biru", "ar": "حدة الأزرق", "zh": "蓝色锐化"
+ },
+ "Bordas do alfa": {
+  "en": "Alpha edges", "es": "Bordes del alfa", "ru": "Края альфы", "hi": "अल्फ़ा के किनारे", "id": "Tepi alfa", "ar": "حواف ألفا", "zh": "Alpha 边缘"
+ },
+ "Bordas nítidas": {
+  "en": "Sharp edges", "es": "Bordes nítidos", "ru": "Чёткие края", "hi": "तेज़ किनारे", "id": "Tepi tajam", "ar": "حواف حادة", "zh": "锐利边缘"
+ },
+ "Bordas mais suaves": {
+  "en": "Softer edges", "es": "Bordes más suaves", "ru": "Более мягкие края", "hi": "और नरम किनारे", "id": "Tepi lebih lembut", "ar": "حواف أنعم", "zh": "更柔和边缘"
+ },
+ "Suavizar luma": {
+  "en": "Smooth luma", "es": "Suavizar luma", "ru": "Сгладить яркость", "hi": "ल्यूमा स्मूद करें", "id": "Haluskan luma", "ar": "تنعيم اللوما", "zh": "平滑亮度"
+ },
+ "Suavizar croma": {
+  "en": "Smooth chroma", "es": "Suavizar croma", "ru": "Сгладить цветность", "hi": "क्रोमा स्मूद करें", "id": "Haluskan kroma", "ar": "تنعيم الكروما", "zh": "平滑色度"
+ },
+ "Largura das bordas": {
+  "en": "Edges width", "es": "Ancho de los bordes", "ru": "Ширина краёв", "hi": "किनारों की चौड़ाई", "id": "Lebar tepi", "ar": "عرض الحواف", "zh": "边缘宽度"
+ },
+ "Escala das bordas": {
+  "en": "Edges scale", "es": "Escala de los bordes", "ru": "Масштаб краёв", "hi": "किनारों का स्केल", "id": "Skala tepi", "ar": "مقياس الحواف", "zh": "边缘比例"
+ },
+ "Limiar das bordas": {
+  "en": "Edges threshold", "es": "Umbral de los bordes", "ru": "Порог краёв", "hi": "किनारों का थ्रेशोल्ड", "id": "Ambang tepi", "ar": "عتبة الحواف", "zh": "边缘阈值"
+ },
+ "Crescer bordas": {
+  "en": "Grow edges", "es": "Ampliar bordes", "ru": "Расширить края", "hi": "किनारे बढ़ाएँ", "id": "Perlebar tepi", "ar": "توسيع الحواف", "zh": "扩展边缘"
+ },
+ "Limiar de difusão": {
+  "en": "Diffuse threshold", "es": "Umbral de difusión", "ru": "Порог рассеивания", "hi": "डिफ़्यूज़ थ्रेशोल्ड", "id": "Ambang difusi", "ar": "عتبة الانتشار", "zh": "扩散阈值"
+ },
+ "Raio de difusão": {
+  "en": "Diffuse radius", "es": "Radio de difusión", "ru": "Радиус рассеивания", "hi": "डिफ़्यूज़ त्रिज्या", "id": "Radius difusi", "ar": "نصف قطر الانتشار", "zh": "扩散半径"
+ },
+ "Desfoque antes": {
+  "en": "Blur before", "es": "Desenfoque antes", "ru": "Размытие до", "hi": "पहले ब्लर", "id": "Blur sebelum", "ar": "تمويه قبل", "zh": "之前模糊"
+ },
+ "Desfoque depois": {
+  "en": "Blur after", "es": "Desenfoque después", "ru": "Размытие после", "hi": "बाद में ब्लर", "id": "Blur sesudah", "ar": "تمويه بعد", "zh": "之后模糊"
+ },
+ "Desfocar a cor": {
+  "en": "Blur color", "es": "Desenfocar el color", "ru": "Размыть цвет", "hi": "रंग धुंधला करें", "id": "Buramkan warna", "ar": "تمويه اللون", "zh": "模糊颜色"
+ },
+ "Desfocar em mono": {
+  "en": "Blur in mono", "es": "Desenfocar en mono", "ru": "Размыть в моно", "hi": "मोनो में ब्लर", "id": "Buramkan mono", "ar": "تمويه أحادي", "zh": "单色模糊"
+ },
+ "Deslocamento inicial X": {
+  "en": "Start shift X", "es": "Desplazamiento inicial X", "ru": "Начальный сдвиг X", "hi": "शुरुआती खिसकाव X", "id": "Geser awal X", "ar": "الإزاحة الأولى X", "zh": "起始偏移 X"
+ },
+ "Deslocamento inicial Y": {
+  "en": "Start shift Y", "es": "Desplazamiento inicial Y", "ru": "Начальный сдвиг Y", "hi": "शुरुआती खिसकाव Y", "id": "Geser awal Y", "ar": "الإزاحة الأولى Y", "zh": "起始偏移 Y"
+ },
+ "Deslocamento final X": {
+  "en": "End shift X", "es": "Desplazamiento final X", "ru": "Конечный сдвиг X", "hi": "अंतिम खिसकाव X", "id": "Geser akhir X", "ar": "الإزاحة الأخيرة X", "zh": "结束偏移 X"
+ },
+ "Deslocamento final Y": {
+  "en": "End shift Y", "es": "Desplazamiento final Y", "ru": "Конечный сдвиг Y", "hi": "अंतिम खिसकाव Y", "id": "Geser akhir Y", "ar": "الإزاحة الأخيرة Y", "zh": "结束偏移 Y"
+ },
+ "Nada": {
+  "en": "None", "es": "Nada", "ru": "Нет", "hi": "कुछ नहीं", "id": "Tidak ada", "ar": "لا شيء", "zh": "无"
+ },
+ "Resolução": {
+  "en": "Resolution", "es": "Resolución", "ru": "Разрешение", "hi": "रेज़ोल्यूशन", "id": "Resolusi", "ar": "الدقة", "zh": "分辨率"
+ },
+ "Inteira": {
+  "en": "Full", "es": "Completa", "ru": "Полное", "hi": "पूरा", "id": "Penuh", "ar": "كاملة", "zh": "完整"
+ },
+ "Metade": {
+  "en": "Half", "es": "Mitad", "ru": "Половина", "hi": "आधा", "id": "Setengah", "ar": "النصف", "zh": "一半"
+ },
+ "Um quarto": {
+  "en": "Quarter", "es": "Un cuarto", "ru": "Четверть", "hi": "चौथाई", "id": "Seperempat", "ar": "الربع", "zh": "四分之一"
+ },
+ "Formato": {
+  "en": "Shape", "es": "Forma", "ru": "Форма", "hi": "आकार", "id": "Bentuk", "ar": "الشكل", "zh": "形状"
+ },
+ "3 lados": {
+  "en": "3 sides", "es": "3 lados", "ru": "3 стороны", "hi": "3 भुजाएँ", "id": "3 sisi", "ar": "3 أضلاع", "zh": "3 边"
+ },
+ "4 lados": {
+  "en": "4 sides", "es": "4 lados", "ru": "4 стороны", "hi": "4 भुजाएँ", "id": "4 sisi", "ar": "4 أضلاع", "zh": "4 边"
+ },
+ "5 lados": {
+  "en": "5 sides", "es": "5 lados", "ru": "5 сторон", "hi": "5 भुजाएँ", "id": "5 sisi", "ar": "5 أضلاع", "zh": "5 边"
+ },
+ "6 lados": {
+  "en": "6 sides", "es": "6 lados", "ru": "6 сторон", "hi": "6 भुजाएँ", "id": "6 sisi", "ar": "6 أضلاع", "zh": "6 边"
+ },
+ "7 lados": {
+  "en": "7 sides", "es": "7 lados", "ru": "7 сторон", "hi": "7 भुजाएँ", "id": "7 sisi", "ar": "7 أضلاع", "zh": "7 边"
+ },
+ "Mostrar formato": {
+  "en": "Show shape", "es": "Mostrar forma", "ru": "Показать форму", "hi": "आकार दिखाएँ", "id": "Tampilkan bentuk", "ar": "إظهار الشكل", "zh": "显示形状"
+ },
+ "Ruído da lente": {
+  "en": "Lens noise", "es": "Ruido de la lente", "ru": "Шум объектива", "hi": "लेंस नॉइज़", "id": "Noise lensa", "ar": "تشويش العدسة", "zh": "镜头噪点"
+ },
+ "Frequência relativa em X": {
+  "en": "Relative frequency X", "es": "Frecuencia relativa en X", "ru": "Относительная частота X", "hi": "X में सापेक्ष आवृत्ति", "id": "Frekuensi relatif X", "ar": "التردد النسبي X", "zh": "X 相对频率"
+ },
+ "Desfoque gaussiano": {
+  "en": "Gaussian blur", "es": "Desenfoque gaussiano", "ru": "Размытие по Гауссу", "hi": "गॉसियन ब्लर", "id": "Blur Gaussian", "ar": "تمويه غاوسي", "zh": "高斯模糊"
+ },
+ "Reforçar luzes": {
+  "en": "Boost highlights", "es": "Reforzar luces", "ru": "Усилить блики", "hi": "हाइलाइट बढ़ाएँ", "id": "Perkuat sorotan", "ar": "تعزيز الإضاءات", "zh": "增强高光"
+ },
+ "Escala da cor": {
+  "en": "Color scale", "es": "Escala del color", "ru": "Масштаб цвета", "hi": "रंग का स्केल", "id": "Skala warna", "ar": "مقياس اللون", "zh": "颜色比例"
+ },
+ "Espessura do anel": {
+  "en": "Ring thickness", "es": "Grosor del anillo", "ru": "Толщина кольца", "hi": "रिंग की मोटाई", "id": "Ketebalan cincin", "ar": "سماكة الحلقة", "zh": "光环厚度"
+ },
+ "Distorção de cor": {
+  "en": "Color distortion", "es": "Distorsión de color", "ru": "Искажение цвета", "hi": "रंग विकृति", "id": "Distorsi warna", "ar": "تشوه اللون", "zh": "色彩扭曲"
  }
 }

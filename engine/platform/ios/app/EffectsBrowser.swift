@@ -969,7 +969,8 @@ private let fxTagByKey: [UInt32: [String]] = {
         ("time", ["aurea.time.echo", "aurea.time.wide_time", "aurea.enhance.video", "aurea.time.time_displacement_reference"]),
         ("audio", ["aurea.generate.audio_spectrum", "aurea.generate.audio_waveform", "aurea.generate.spectrum_analyzer", "aurea.audio.tone"]),
         ("blur", ["aurea.time.flow_motion_blur", "aurea.blur.vector_blur", "aurea.blur.distort_blur",
-                  "aurea.blur.filter_box_gauss", "aurea.blur.channel_amounts", "aurea.blur.chroma_split", "aurea.blur.line_direction", "aurea.blur.soft_focus_glow", "aurea.blur.median_window"]),
+                  "aurea.blur.filter_box_gauss", "aurea.blur.channel_amounts", "aurea.blur.chroma_split", "aurea.blur.line_direction", "aurea.blur.soft_focus_glow", "aurea.blur.median_window",
+                  "aurea.blur.sharpen_detail_bands", "aurea.blur.edge_aware_domain", "aurea.blur.grain_remove_edges", "aurea.blur.deband_diffuse", "aurea.blur.transform_motion_shutter", "aurea.blur.defocus_prism_rings"]),
         ("stylize", ["aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
                     "aurea.light.glow_orthicon"]),
     ]

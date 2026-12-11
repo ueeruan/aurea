@@ -1159,6 +1159,12 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.blur.line_direction", FxEffectHuman(keywords: "directional linha line blur desfoque direcional angulo movimento rastro velocidade", principal: [0, 1, 2, 3])),
     ("aurea.blur.soft_focus_glow", FxEffectHuman(keywords: "soft focus foco suave sonho sonhador difuso glow brilho", principal: [0, 3, 4, 5])),
     ("aurea.blur.median_window", FxEffectHuman(keywords: "median mediana ruido limpar pintura bordas canais", principal: [1, 0, 2])),
+    ("aurea.blur.sharpen_detail_bands", FxEffectHuman(keywords: "sharpen nitidez afiar nitido detalhe detalhes definicao foco", principal: [1, 3, 2, 0])),
+    ("aurea.blur.edge_aware_domain", FxEffectHuman(keywords: "edge aware blur desfoque bordas suavizar pele limpar preserva", principal: [0, 3, 6])),
+    ("aurea.blur.grain_remove_edges", FxEffectHuman(keywords: "grain remove grao ruido limpar suavizar denoise bordas", principal: [0, 1, 2, 5])),
+    ("aurea.blur.deband_diffuse", FxEffectHuman(keywords: "deband faixas banding degrade gradiente suavizar ceu", principal: [4, 3, 0])),
+    ("aurea.blur.transform_motion_shutter", FxEffectHuman(keywords: "motion blur movimento zoom giro rastro camera velocidade", principal: [6, 7, 1, 10])),
+    ("aurea.blur.defocus_prism_rings", FxEffectHuman(keywords: "defocus prism desfoque lente bokeh prisma aneis cor iris", principal: [0, 18, 19, 2, 6])),
     ("aurea.glitch.datamosh", FxEffectHuman(
         name: "fx_name_datamosh",
         keywords: "datamosh data mosh glitch compressao codec blocos macrobloco arrastar derreter i-frame p-frame pixel bleed",
@@ -2621,6 +2627,12 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.blur.line_direction", "fx_desc_bfx_line_direction", FxAllTargets, "directional linha line blur desfoque direcional angulo movimento rastro velocidade")
     put("aurea.blur.soft_focus_glow", "fx_desc_bfx_soft_focus_glow", FxAllTargets, "soft focus foco suave sonho sonhador difuso glow brilho")
     put("aurea.blur.median_window", "fx_desc_bfx_median_window", FxAllTargets, "median mediana ruido limpar pintura bordas canais")
+    put("aurea.blur.sharpen_detail_bands", "fx_desc_bfx_sharpen_detail_bands", FxAllTargets, "sharpen nitidez afiar nitido detalhe detalhes definicao foco")
+    put("aurea.blur.edge_aware_domain", "fx_desc_bfx_edge_aware_domain", FxAllTargets, "edge aware blur desfoque bordas suavizar pele limpar preserva")
+    put("aurea.blur.grain_remove_edges", "fx_desc_bfx_grain_remove_edges", FxAllTargets, "grain remove grao ruido limpar suavizar denoise bordas")
+    put("aurea.blur.deband_diffuse", "fx_desc_bfx_deband_diffuse", FxAllTargets, "deband faixas banding degrade gradiente suavizar ceu")
+    put("aurea.blur.transform_motion_shutter", "fx_desc_bfx_transform_motion_shutter", FxAllTargets, "motion blur movimento zoom giro rastro camera velocidade")
+    put("aurea.blur.defocus_prism_rings", "fx_desc_bfx_defocus_prism_rings", FxAllTargets, "defocus prism desfoque lente bokeh prisma aneis cor iris")
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", "fx045g_desc_hyper_glitch", FxAllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao")
     put("aurea.glitch.block_glitch", "fx045g_desc_block_glitch", FxAllTargets, "block glitch blocos davinci resolve canais trocados")

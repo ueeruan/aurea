@@ -147,6 +147,12 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.blur.line_direction", EffectHuman(keywords = "directional linha line blur desfoque direcional angulo movimento rastro velocidade", principal = listOf(0, 1, 2, 3)))
     put("aurea.blur.soft_focus_glow", EffectHuman(keywords = "soft focus foco suave sonho sonhador difuso glow brilho", principal = listOf(0, 3, 4, 5)))
     put("aurea.blur.median_window", EffectHuman(keywords = "median mediana ruido limpar pintura bordas canais", principal = listOf(1, 0, 2)))
+    put("aurea.blur.sharpen_detail_bands", EffectHuman(keywords = "sharpen nitidez afiar nitido detalhe detalhes definicao foco", principal = listOf(1, 3, 2, 0)))
+    put("aurea.blur.edge_aware_domain", EffectHuman(keywords = "edge aware blur desfoque bordas suavizar pele limpar preserva", principal = listOf(0, 3, 6)))
+    put("aurea.blur.grain_remove_edges", EffectHuman(keywords = "grain remove grao ruido limpar suavizar denoise bordas", principal = listOf(0, 1, 2, 5)))
+    put("aurea.blur.deband_diffuse", EffectHuman(keywords = "deband faixas banding degrade gradiente suavizar ceu", principal = listOf(4, 3, 0)))
+    put("aurea.blur.transform_motion_shutter", EffectHuman(keywords = "motion blur movimento zoom giro rastro camera velocidade", principal = listOf(6, 7, 1, 10)))
+    put("aurea.blur.defocus_prism_rings", EffectHuman(keywords = "defocus prism desfoque lente bokeh prisma aneis cor iris", principal = listOf(0, 18, 19, 2, 6)))
     val psykoParams = listOf(
         R.string.fx_intensidade, R.string.fx_frequencia, R.string.psyko_color_cycles,
         R.string.fxl_phase, R.string.fxl_phase_speed, R.string.psyko_source_detail,

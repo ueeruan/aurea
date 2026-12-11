@@ -2929,6 +2929,15 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_DefocusPrism", "aurea.blur.defocus_prism_rings", 60, "Chroma Ringthick", "chroma_ringthick", 0.37f},
         {"S_RackDefocus", "aurea.blur.rack_defocus_iris", 105, "Color Fringing", "color_fringing", 0.37f},
         {"S_EdgeBlur", "aurea.blur.edge_soften", 52, "Edge Strength", "edge_strength", 0.37f},
+        {"S_WarpTransform", "aurea.distort.warp_transform_plane", 102, "Perspective Amount", "perspective_amount", 0.37f},
+        {"S_WarpPolar", "aurea.distort.warp_polar_disk", 51, "Angle Repeats", "angle_repeats", 3.0f},
+        {"S_WarpVortex", "aurea.distort.warp_vortex_twist", 50, "Vortex Start", "vortex_start", 0.37f},
+        {"S_WarpWaves", "aurea.distort.warp_waves_sine", 50, "Amplitude", "amplitude", 0.37f},
+        {"S_WarpFishEye", "aurea.distort.warp_fisheye_lens", 50, "Amount", "amount", 0.37f},
+        {"S_WarpMagnify", "aurea.distort.warp_magnify_glass", 55, "Lens Edge Width", "lens_edge_width", 0.37f},
+        {"S_WarpPerspective", "aurea.distort.warp_perspective_plane", 54, "Tele Lens Width", "tele_lens_width", 0.37f},
+        {"S_WarpRepeat", "aurea.distort.warp_repeat_average", 100, "Warp Amount", "warp_amount", 0.37f},
+        {"S_WarpCornerPin", "aurea.distort.warp_corner_pin", 55, "Bulge X", "bulge_x", 0.37f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

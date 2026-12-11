@@ -1857,6 +1857,71 @@ constexpr PRule kAEdgeBlur[] = {
     P(55, "Subpixel", "subpixel", PConv::Bool), E(56, "Matte Use", "matte_use", kMinus1), E(57, "Opacity", "opacity", kMinus1),
     I(0, "*"),
 };
+// Lote Distorcer 1 (FxDistort.cpp): índices medidos de cada parâmetro.
+constexpr PRule kAWarpTransform[] = {
+    U(1, "Matte from Layer", 0), P(50, "Scale X", "scale_x"), P(51, "Scale Y", "scale_y"),
+    P(52, "Shift XY", "shift", PConv::PointRel), P(53, "Z Dist", "z_dist"), P(54, "Rotate", "rotate"),
+    P(100, "Swivel", "swivel"), P(101, "Tilt", "tilt"), P(102, "Perspective Amount", "perspective_amount"),
+    P(55, "Shear X", "shear_x"), P(56, "Shear Y", "shear_y"),
+    E(57, "Wrap X", "wrap_x", kMinus1), E(58, "Wrap Y", "wrap_y", kMinus1), P(59, "Filter", "filter", PConv::Bool),
+    I(0, "*"),
+};
+constexpr PRule kAWarpCornerPin[] = {
+    P(50, "Corner1 XY", "corner1", PConv::PointRel), P(51, "Corner2 XY", "corner2", PConv::PointRel),
+    P(52, "Corner3 XY", "corner3", PConv::PointRel), P(53, "Corner4 XY", "corner4", PConv::PointRel),
+    P(54, "Filter", "filter", PConv::Bool), P(55, "Bulge X", "bulge_x"), P(56, "Bulge Y", "bulge_y"),
+    E(57, "Wrap X", "wrap_x", kMinus1), E(58, "Wrap Y", "wrap_y", kMinus1), I(0, "*"),
+};
+constexpr PRule kAWarpPolar[] = {
+    U(1, "Matte from Layer", 0), P(50, "Angle", "angle"), P(51, "Angle Repeats", "angle_repeats"),
+    P(52, "Center XY", "center", PConv::PointRel), P(53, "Stretch X", "stretch_x"), P(54, "Stretch Y", "stretch_y"),
+    P(55, "Inner Radius", "inner_radius"), P(56, "Outer Radius", "outer_radius"),
+    E(57, "Wrap X", "wrap_x", kMinus1), E(58, "Wrap Y", "wrap_y", kMinus1), P(59, "Filter", "filter", PConv::Bool),
+    I(0, "*"),
+};
+constexpr PRule kAWarpVortex[] = {
+    U(1, "Matte from Layer", 0), P(50, "Vortex Start", "vortex_start"), P(51, "Vortex Speed", "vortex_speed"),
+    P(52, "Angle Offset", "angle_offset"), P(53, "Center XY", "center", PConv::PointRel), P(54, "Z Dist", "z_dist"),
+    P(55, "Inner Radius", "inner_radius"), E(56, "Wrap X", "wrap_x", kMinus1), E(57, "Wrap Y", "wrap_y", kMinus1),
+    P(58, "Filter", "filter", PConv::Bool), I(0, "*"),
+};
+constexpr PRule kAWarpWaves[] = {
+    U(1, "Matte from Layer", 0), P(50, "Amplitude", "amplitude"), P(51, "Frequency", "frequency"),
+    P(52, "Angle", "angle"), P(53, "Displace Angle", "displace_angle"), P(54, "Phase Start", "phase_start"),
+    P(55, "Phase Speed", "phase_speed"), P(56, "Z Dist", "z_dist"),
+    E(57, "Wrap X", "wrap_x", kMinus1), E(58, "Wrap Y", "wrap_y", kMinus1), P(59, "Filter", "filter", PConv::Bool),
+    I(0, "*"),
+};
+constexpr PRule kAWarpFishEye[] = {
+    U(1, "Matte from Layer", 0), P(50, "Amount", "amount"), P(51, "Center XY", "center", PConv::PointRel),
+    P(52, "Z Dist", "z_dist"), P(53, "Rotate", "rotate"), P(54, "Shift Orig X", "shift_orig_x"),
+    P(55, "Shift Orig Y", "shift_orig_y"), E(56, "Wrap X", "wrap_x", kMinus1), E(57, "Wrap Y", "wrap_y", kMinus1),
+    P(58, "Filter", "filter", PConv::Bool), I(0, "*"),
+};
+constexpr PRule kAWarpMagnify[] = {
+    U(1, "Matte from Layer", 0), P(50, "Magnify Amount", "magnify_amount"), P(51, "Magnify Rel X", "magnify_rel_x"),
+    P(52, "Magnify Rel Y", "magnify_rel_y"), P(53, "Lens Center", "lens_center", PConv::PointRel),
+    P(54, "Lens Radius", "lens_radius"), P(55, "Lens Edge Width", "lens_edge_width"),
+    P(56, "Lens Rel Height", "lens_rel_height"), P(57, "Lens Rel Width", "lens_rel_width"),
+    P(58, "Lens Rotate", "lens_rotate"), P(59, "Lens Edge Shape", "lens_edge_shape"),
+    E(60, "Wrap X", "wrap_x", kMinus1), E(61, "Wrap Y", "wrap_y", kMinus1), P(62, "Filter", "filter", PConv::Bool),
+    I(0, "*"),
+};
+constexpr PRule kAWarpPerspective[] = {
+    U(1, "Matte from Layer", 0), P(50, "Latitude", "latitude"), P(51, "Swing", "swing"), P(52, "Roll", "roll"),
+    P(53, "Z Dist", "z_dist"), P(54, "Tele Lens Width", "tele_lens_width"), P(55, "Shift Orig X", "shift_orig_x"),
+    P(56, "Shift Orig Y", "shift_orig_y"), E(57, "Wrap X", "wrap_x", kMinus1), E(58, "Wrap Y", "wrap_y", kMinus1),
+    P(100, "Wrap Above Horizon", "wrap_above_horizon", PConv::Bool), P(59, "Filter", "filter", PConv::Bool),
+    I(0, "*"),
+};
+constexpr PRule kAWarpRepeat[] = {
+    U(1, "Matte from Layer", 0), P(50, "Steps", "steps"), P(51, "Center XY", "center", PConv::PointRel),
+    P(52, "From Z Dist", "from_z_dist"), P(53, "From Rotate", "from_rotate"), P(54, "From Shift X", "from_shift_x"),
+    P(55, "From Shift Y", "from_shift_y"), P(56, "To Z Dist", "to_z_dist"), P(57, "To Rotate", "to_rotate"),
+    P(58, "To Shift X", "to_shift_x"), P(59, "To Shift Y", "to_shift_y"), P(100, "Warp Amount", "warp_amount"),
+    P(60, "Exposure Bias", "exposure_bias"), E(61, "Wrap X", "wrap_x", kMinus1), E(62, "Wrap Y", "wrap_y", kMinus1),
+    P(63, "Filter", "filter", PConv::Bool), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2144,6 +2209,15 @@ const ERule kRules[] = {
     RULE("S_DefocusPrism", "S_DefocusPrism", "aurea.blur.defocus_prism_rings", kADefocusPrism),
     RULE("S_RackDefocus", "S_RackDefocus", "aurea.blur.rack_defocus_iris", kARackDefocus),
     RULE("S_EdgeBlur", "S_EdgeBlur", "aurea.blur.edge_soften", kAEdgeBlur),
+    RULE("S_WarpTransform", "S_WarpTransform", "aurea.distort.warp_transform_plane", kAWarpTransform),
+    RULE("S_WarpCornerPin", "S_WarpCornerPin", "aurea.distort.warp_corner_pin", kAWarpCornerPin),
+    RULE("S_WarpPolar", "S_WarpPolar", "aurea.distort.warp_polar_disk", kAWarpPolar),
+    RULE("S_WarpVortex", "S_WarpVortex", "aurea.distort.warp_vortex_twist", kAWarpVortex),
+    RULE("S_WarpWaves", "S_WarpWaves", "aurea.distort.warp_waves_sine", kAWarpWaves),
+    RULE("S_WarpFishEye", "S_WarpFishEye", "aurea.distort.warp_fisheye_lens", kAWarpFishEye),
+    RULE("S_WarpMagnify", "S_WarpMagnify", "aurea.distort.warp_magnify_glass", kAWarpMagnify),
+    RULE("S_WarpPerspective", "S_WarpPerspective", "aurea.distort.warp_perspective_plane", kAWarpPerspective),
+    RULE("S_WarpRepeat", "S_WarpRepeat", "aurea.distort.warp_repeat_average", kAWarpRepeat),
         SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"), SAPPHIRE("S_PseudoColor", "aurea.color.luma_hue_cycle"),
     SAPPHIRE("S_BleachBypass", "aurea.color.silver_retention"), SAPPHIRE("S_Solarize", "aurea.color.solarize"),
     SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
@@ -2176,12 +2250,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"), SAPPHIRE("S_Mosaic", "aurea.stylize.mosaic"),
     SAPPHIRE("S_Emboss", "aurea.stylize.emboss"), SAPPHIRE("S_EdgeDetect", "aurea.stylize.chromatic_edges"),
     SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
-    SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"), SAPPHIRE("S_WarpCornerPin", "aurea.distort.projective_pin"),
-    SAPPHIRE("S_WarpFishEye", "aurea.distort.optical_fisheye"), SAPPHIRE("S_WarpMagnify", "aurea.distort.optical_lens"),
-    SAPPHIRE("S_WarpPerspective", "aurea.distort.plane_perspective"), SAPPHIRE("S_WarpPolar", "aurea.distort.polar_coordinates"),
-    SAPPHIRE("S_WarpRepeat", "aurea.distort.repeated_transform"), SAPPHIRE("S_WarpTransform", "aurea.transform.raster"),
-    SAPPHIRE("S_WarpVortex", "aurea.distort.swirl"), SAPPHIRE("S_WarpWaves", "aurea.distort.sine_waves"),
-    SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
+    SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"),                     SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
     SAPPHIRE("S_KaleidoPolar", "aurea.distort.polar_kaleidoscope"), SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
     SAPPHIRE("S_DissolveLuma", "aurea.transition.luma_dissolve"), SAPPHIRE("S_DissolveBlur", "aurea.transition.blur_dissolve"),
     SAPPHIRE("S_WipeLine", "aurea.transition.range_wipe"), SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),

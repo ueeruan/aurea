@@ -15848,3 +15848,4 @@ FloatImage render_with_temporal_neighbors(Scene& scene, FrameIndex frame, bool f
 #include "FxAdjustGpu.inl"
 #include "FxBlurGpu.inl"
 #include "FxBlur2Gpu.inl"
+#include "FxDistortGpu.inl"

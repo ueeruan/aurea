@@ -699,6 +699,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_blur(registry);
     // Lote Desfoque 2 (DetailSharpen a PrismDefocus, medidos no AE). Sempre no FIM.
     builtin::register_fx_blur2(registry);
+    // Lote Distorcer 1 (WarpTransform a WarpMagnify, medidos no AE). Sempre no FIM.
+    builtin::register_fx_distort(registry);
 }
 
 } // namespace aurea

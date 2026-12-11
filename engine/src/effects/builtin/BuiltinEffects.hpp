@@ -46,6 +46,8 @@ void register_fx_adjust(EffectRegistry& r);
 void register_fx_blur(EffectRegistry& r);
 /// Lote Desfoque 2 (FxBlur2.cpp): DetailSharpen a PrismDefocus. No fim.
 void register_fx_blur2(EffectRegistry& r);
+/// Lote Distorcer 1 (FxDistort.cpp): WarpTransform a WarpMagnify. No fim.
+void register_fx_distort(EffectRegistry& r);
 /// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
 void register_reference_batch_b(EffectRegistry& r);
 /// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.

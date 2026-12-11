@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (RackDefocus e EdgeBlur). -->
+<resources>
+    <string name="fxl_bfx3_color_fringing">色边</string>
+    <string name="fxl_bfx3_edge_strength">边缘强度</string>
+    <string name="fxl_bfx3_edge_threshold">边缘阈值</string>
+    <string name="fxl_bfx3_matte_use">遮罩使用</string>
+    <string name="fx_desc_bfx_rack_defocus_iris">镜头散焦，光圈可选多种形状，带散景和色边。</string>
+    <string name="fx_desc_bfx_edge_soften">只模糊图像边缘，其余保持清晰。</string>
+</resources>

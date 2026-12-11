@@ -307,6 +307,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.blur.deband_diffuse", EffectMeta(R.string.fx_desc_bfx_deband_diffuse, AllTargets, "deband faixas banding degrade gradiente suavizar ceu"))
     put("aurea.blur.transform_motion_shutter", EffectMeta(R.string.fx_desc_bfx_transform_motion_shutter, AllTargets, "motion blur movimento zoom giro rastro camera velocidade"))
     put("aurea.blur.defocus_prism_rings", EffectMeta(R.string.fx_desc_bfx_defocus_prism_rings, AllTargets, "defocus prism desfoque lente bokeh prisma aneis cor iris"))
+    put("aurea.blur.rack_defocus_iris", EffectMeta(R.string.fx_desc_bfx_rack_defocus_iris, AllTargets, "rack defocus desfoque lente bokeh iris foco camera franja"))
+    put("aurea.blur.edge_soften", EffectMeta(R.string.fx_desc_bfx_edge_soften, AllTargets, "edge blur desfocar bordas suavizar contorno serrilhado"))
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", EffectMeta(R.string.fx045g_desc_hyper_glitch, AllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao"))
     put("aurea.glitch.block_glitch", EffectMeta(R.string.fx045g_desc_block_glitch, AllTargets, "block glitch blocos davinci resolve canais trocados"))
@@ -1035,7 +1037,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         ),
         "blur" to listOf("aurea.time.flow_motion_blur", "aurea.blur.vector_blur", "aurea.blur.distort_blur",
             "aurea.blur.filter_box_gauss", "aurea.blur.channel_amounts", "aurea.blur.chroma_split", "aurea.blur.line_direction", "aurea.blur.soft_focus_glow", "aurea.blur.median_window",
-            "aurea.blur.sharpen_detail_bands", "aurea.blur.edge_aware_domain", "aurea.blur.grain_remove_edges", "aurea.blur.deband_diffuse", "aurea.blur.transform_motion_shutter", "aurea.blur.defocus_prism_rings"),
+            "aurea.blur.sharpen_detail_bands", "aurea.blur.edge_aware_domain", "aurea.blur.grain_remove_edges", "aurea.blur.deband_diffuse", "aurea.blur.transform_motion_shutter", "aurea.blur.defocus_prism_rings",
+            "aurea.blur.rack_defocus_iris", "aurea.blur.edge_soften"),
         "stylize" to listOf("aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
             "aurea.light.glow_orthicon"),
     )

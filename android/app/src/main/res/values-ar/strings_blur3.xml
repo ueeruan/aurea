@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (RackDefocus e EdgeBlur). -->
+<resources>
+    <string name="fxl_bfx3_color_fringing">هامش اللون</string>
+    <string name="fxl_bfx3_edge_strength">قوة الحافة</string>
+    <string name="fxl_bfx3_edge_threshold">عتبة الحافة</string>
+    <string name="fxl_bfx3_matte_use">استخدام القناع</string>
+    <string name="fx_desc_bfx_rack_defocus_iris">إزالة تركيز العدسة بقزحية بأشكال متعددة وبوكيه وهامش لوني.</string>
+    <string name="fx_desc_bfx_edge_soften">يموّه حواف الصورة فقط ويبقي الباقي حادًا.</string>
+</resources>

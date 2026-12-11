@@ -7029,5 +7029,17 @@
  },
  "Distorção de cor": {
   "en": "Color distortion", "es": "Distorsión de color", "ru": "Искажение цвета", "hi": "रंग विकृति", "id": "Distorsi warna", "ar": "تشوه اللون", "zh": "色彩扭曲"
+ },
+ "Franja de cor": {
+  "en": "Color fringing", "es": "Franja de color", "ru": "Цветная кайма", "hi": "रंग की किनारी", "id": "Pinggiran warna", "ar": "هامش اللون", "zh": "色边"
+ },
+ "Força da borda": {
+  "en": "Edge strength", "es": "Fuerza del borde", "ru": "Сила края", "hi": "किनारे की ताक़त", "id": "Kekuatan tepi", "ar": "قوة الحافة", "zh": "边缘强度"
+ },
+ "Limiar da borda": {
+  "en": "Edge threshold", "es": "Umbral del borde", "ru": "Порог края", "hi": "किनारे का थ्रेशोल्ड", "id": "Ambang tepi", "ar": "عتبة الحافة", "zh": "边缘阈值"
+ },
+ "Usar da máscara": {
+  "en": "Matte use", "es": "Uso de la máscara", "ru": "Использовать из маски", "hi": "मैट से उपयोग", "id": "Pakai dari matte", "ar": "استخدام القناع", "zh": "遮罩使用"
  }
 }

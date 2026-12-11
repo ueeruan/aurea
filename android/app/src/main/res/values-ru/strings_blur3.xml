@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (RackDefocus e EdgeBlur). -->
+<resources>
+    <string name="fxl_bfx3_color_fringing">Цветная кайма</string>
+    <string name="fxl_bfx3_edge_strength">Сила края</string>
+    <string name="fxl_bfx3_edge_threshold">Порог края</string>
+    <string name="fxl_bfx3_matte_use">Использовать из маски</string>
+    <string name="fx_desc_bfx_rack_defocus_iris">Расфокус объектива с диафрагмой разных форм, боке и цветной каймой.</string>
+    <string name="fx_desc_bfx_edge_soften">Размывает только края изображения, остальное остаётся чётким.</string>
+</resources>

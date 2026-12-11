@@ -11127,6 +11127,12 @@ enum AureaText {
         "fx_desc_bfx_deband_diffuse": "Apaga as faixas de degradês espalhando os tons vizinhos.",
         "fx_desc_bfx_transform_motion_shutter": "Rastro de câmera: zoom, giro e deslocamento durante a exposição.",
         "fx_desc_bfx_defocus_prism_rings": "Desfoque de lente com anéis coloridos por canal e íris de vários formatos.",
+        "fxl_bfx3_color_fringing": "Franja de cor",
+        "fxl_bfx3_edge_strength": "Força da borda",
+        "fxl_bfx3_edge_threshold": "Limiar da borda",
+        "fxl_bfx3_matte_use": "Usar da máscara",
+        "fx_desc_bfx_rack_defocus_iris": "Desfoque de lente com íris de vários formatos, bokeh e franja de cor.",
+        "fx_desc_bfx_edge_soften": "Desfoca só as bordas da imagem e deixa o resto nítido.",
     ] }
     private static let en: [String: String] = joined([
         enPart0,
@@ -22076,6 +22082,12 @@ enum AureaText {
         "fx_desc_bfx_deband_diffuse": "Removes gradient banding by spreading nearby tones.",
         "fx_desc_bfx_transform_motion_shutter": "Camera trail: zoom, spin and shift during the exposure.",
         "fx_desc_bfx_defocus_prism_rings": "Lens defocus with colored rings per channel and irises of several shapes.",
+        "fxl_bfx3_color_fringing": "Color fringing",
+        "fxl_bfx3_edge_strength": "Edge strength",
+        "fxl_bfx3_edge_threshold": "Edge threshold",
+        "fxl_bfx3_matte_use": "Matte use",
+        "fx_desc_bfx_rack_defocus_iris": "Lens defocus with irises of several shapes, bokeh and color fringing.",
+        "fx_desc_bfx_edge_soften": "Blurs only the edges of the image and keeps the rest sharp.",
     ] }
     private static let es: [String: String] = joined([
         esPart0,
@@ -33025,6 +33037,12 @@ enum AureaText {
         "fx_desc_bfx_deband_diffuse": "Elimina las bandas de los degradados esparciendo los tonos vecinos.",
         "fx_desc_bfx_transform_motion_shutter": "Rastro de cámara: zoom, giro y desplazamiento durante la exposición.",
         "fx_desc_bfx_defocus_prism_rings": "Desenfoque de lente con anillos de color por canal e iris de varias formas.",
+        "fxl_bfx3_color_fringing": "Franja de color",
+        "fxl_bfx3_edge_strength": "Fuerza del borde",
+        "fxl_bfx3_edge_threshold": "Umbral del borde",
+        "fxl_bfx3_matte_use": "Uso de la máscara",
+        "fx_desc_bfx_rack_defocus_iris": "Desenfoque de lente con iris de varias formas, bokeh y franja de color.",
+        "fx_desc_bfx_edge_soften": "Desenfoca solo los bordes de la imagen y deja el resto nítido.",
     ] }
     private static let ru: [String: String] = joined([
         ruPart0,
@@ -43974,6 +43992,12 @@ enum AureaText {
         "fx_desc_bfx_deband_diffuse": "Убирает полосы в градиентах, рассеивая соседние тона.",
         "fx_desc_bfx_transform_motion_shutter": "След камеры: зум, вращение и сдвиг во время экспозиции.",
         "fx_desc_bfx_defocus_prism_rings": "Расфокус объектива с цветными кольцами по каналам и диафрагмой разных форм.",
+        "fxl_bfx3_color_fringing": "Цветная кайма",
+        "fxl_bfx3_edge_strength": "Сила края",
+        "fxl_bfx3_edge_threshold": "Порог края",
+        "fxl_bfx3_matte_use": "Использовать из маски",
+        "fx_desc_bfx_rack_defocus_iris": "Расфокус объектива с диафрагмой разных форм, боке и цветной каймой.",
+        "fx_desc_bfx_edge_soften": "Размывает только края изображения, остальное остаётся чётким.",
     ] }
     private static let hi: [String: String] = joined([
         hiPart0,
@@ -54923,6 +54947,12 @@ enum AureaText {
         "fx_desc_bfx_deband_diffuse": "पास के टोन फैलाकर ग्रेडिएंट की पट्टियाँ हटाता है।",
         "fx_desc_bfx_transform_motion_shutter": "कैमरा ट्रेल: एक्सपोज़र के दौरान ज़ूम, घुमाव और खिसकाव।",
         "fx_desc_bfx_defocus_prism_rings": "हर चैनल में रंगीन रिंग और कई आकार के आइरिस वाला लेंस डीफ़ोकस।",
+        "fxl_bfx3_color_fringing": "रंग की किनारी",
+        "fxl_bfx3_edge_strength": "किनारे की ताक़त",
+        "fxl_bfx3_edge_threshold": "किनारे का थ्रेशोल्ड",
+        "fxl_bfx3_matte_use": "मैट से उपयोग",
+        "fx_desc_bfx_rack_defocus_iris": "कई आकार के आइरिस, बोके और रंग की किनारी वाला लेंस डीफ़ोकस।",
+        "fx_desc_bfx_edge_soften": "सिर्फ़ इमेज के किनारों को धुंधला करता है, बाकी तेज़ रहता है।",
     ] }
     private static let ar: [String: String] = joined([
         arPart0,
@@ -65872,6 +65902,12 @@ enum AureaText {
         "fx_desc_bfx_deband_diffuse": "يزيل تشرّط التدرجات بنشر الدرجات المجاورة.",
         "fx_desc_bfx_transform_motion_shutter": "أثر الكاميرا: تكبير ودوران وإزاحة أثناء التعريض.",
         "fx_desc_bfx_defocus_prism_rings": "إزالة تركيز العدسة بحلقات ملوّنة لكل قناة وقزحية بأشكال متعددة.",
+        "fxl_bfx3_color_fringing": "هامش اللون",
+        "fxl_bfx3_edge_strength": "قوة الحافة",
+        "fxl_bfx3_edge_threshold": "عتبة الحافة",
+        "fxl_bfx3_matte_use": "استخدام القناع",
+        "fx_desc_bfx_rack_defocus_iris": "إزالة تركيز العدسة بقزحية بأشكال متعددة وبوكيه وهامش لوني.",
+        "fx_desc_bfx_edge_soften": "يموّه حواف الصورة فقط ويبقي الباقي حادًا.",
     ] }
     private static let id: [String: String] = joined([
         idPart0,
@@ -76821,6 +76857,12 @@ enum AureaText {
         "fx_desc_bfx_deband_diffuse": "Menghilangkan banding gradasi dengan menyebarkan nada di sekitarnya.",
         "fx_desc_bfx_transform_motion_shutter": "Jejak kamera: zoom, putar, dan geser selama eksposur.",
         "fx_desc_bfx_defocus_prism_rings": "Defokus lensa dengan cincin berwarna per kanal dan iris berbagai bentuk.",
+        "fxl_bfx3_color_fringing": "Pinggiran warna",
+        "fxl_bfx3_edge_strength": "Kekuatan tepi",
+        "fxl_bfx3_edge_threshold": "Ambang tepi",
+        "fxl_bfx3_matte_use": "Pakai dari matte",
+        "fx_desc_bfx_rack_defocus_iris": "Defokus lensa dengan iris berbagai bentuk, bokeh, dan pinggiran warna.",
+        "fx_desc_bfx_edge_soften": "Memburamkan hanya tepi gambar dan menjaga sisanya tetap tajam.",
     ] }
     private static let zh: [String: String] = joined([
         zhPart0,
@@ -87770,6 +87812,12 @@ enum AureaText {
         "fx_desc_bfx_deband_diffuse": "通过扩散相邻色调消除渐变色带。",
         "fx_desc_bfx_transform_motion_shutter": "相机拖影：曝光期间的缩放、旋转和位移。",
         "fx_desc_bfx_defocus_prism_rings": "镜头散焦，每个通道带彩色光环，光圈可选多种形状。",
+        "fxl_bfx3_color_fringing": "色边",
+        "fxl_bfx3_edge_strength": "边缘强度",
+        "fxl_bfx3_edge_threshold": "边缘阈值",
+        "fxl_bfx3_matte_use": "遮罩使用",
+        "fx_desc_bfx_rack_defocus_iris": "镜头散焦，光圈可选多种形状，带散景和色边。",
+        "fx_desc_bfx_edge_soften": "只模糊图像边缘，其余保持清晰。",
     ] }
     private static let plurals: [String: [String: [String: String]]] = [
         "pt-BR": [

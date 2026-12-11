@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (RackDefocus e EdgeBlur). -->
+<resources>
+    <string name="fxl_bfx3_color_fringing">रंग की किनारी</string>
+    <string name="fxl_bfx3_edge_strength">किनारे की ताक़त</string>
+    <string name="fxl_bfx3_edge_threshold">किनारे का थ्रेशोल्ड</string>
+    <string name="fxl_bfx3_matte_use">मैट से उपयोग</string>
+    <string name="fx_desc_bfx_rack_defocus_iris">कई आकार के आइरिस, बोके और रंग की किनारी वाला लेंस डीफ़ोकस।</string>
+    <string name="fx_desc_bfx_edge_soften">सिर्फ़ इमेज के किनारों को धुंधला करता है, बाकी तेज़ रहता है।</string>
+</resources>

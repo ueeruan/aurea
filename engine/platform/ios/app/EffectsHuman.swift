@@ -1165,6 +1165,8 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.blur.deband_diffuse", FxEffectHuman(keywords: "deband faixas banding degrade gradiente suavizar ceu", principal: [4, 3, 0])),
     ("aurea.blur.transform_motion_shutter", FxEffectHuman(keywords: "motion blur movimento zoom giro rastro camera velocidade", principal: [6, 7, 1, 10])),
     ("aurea.blur.defocus_prism_rings", FxEffectHuman(keywords: "defocus prism desfoque lente bokeh prisma aneis cor iris", principal: [0, 18, 19, 2, 6])),
+    ("aurea.blur.rack_defocus_iris", FxEffectHuman(keywords: "rack defocus desfoque lente bokeh iris foco camera franja", principal: [1, 7, 3, 17])),
+    ("aurea.blur.edge_soften", FxEffectHuman(keywords: "edge blur desfocar bordas suavizar contorno serrilhado", principal: [0, 1, 2])),
     ("aurea.glitch.datamosh", FxEffectHuman(
         name: "fx_name_datamosh",
         keywords: "datamosh data mosh glitch compressao codec blocos macrobloco arrastar derreter i-frame p-frame pixel bleed",
@@ -2633,6 +2635,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.blur.deband_diffuse", "fx_desc_bfx_deband_diffuse", FxAllTargets, "deband faixas banding degrade gradiente suavizar ceu")
     put("aurea.blur.transform_motion_shutter", "fx_desc_bfx_transform_motion_shutter", FxAllTargets, "motion blur movimento zoom giro rastro camera velocidade")
     put("aurea.blur.defocus_prism_rings", "fx_desc_bfx_defocus_prism_rings", FxAllTargets, "defocus prism desfoque lente bokeh prisma aneis cor iris")
+    put("aurea.blur.rack_defocus_iris", "fx_desc_bfx_rack_defocus_iris", FxAllTargets, "rack defocus desfoque lente bokeh iris foco camera franja")
+    put("aurea.blur.edge_soften", "fx_desc_bfx_edge_soften", FxAllTargets, "edge blur desfocar bordas suavizar contorno serrilhado")
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", "fx045g_desc_hyper_glitch", FxAllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao")
     put("aurea.glitch.block_glitch", "fx045g_desc_block_glitch", FxAllTargets, "block glitch blocos davinci resolve canais trocados")

@@ -5125,6 +5125,38 @@ enum EffectI18nTable {
     aurea.blur.defocus_prism_rings|21|mix_with_source|fxl_blend_with_original|
     aurea.blur.defocus_prism_rings|22|edge_mode|fxl_border|fxo_transparent,fxo_repeat,fxo_reflect
     aurea.blur.defocus_prism_rings|23|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.blur.rack_defocus_iris|0|mode|fxl_mode|fxo_bfx2_blur_color,fxo_bfx2_blur_mono
+    aurea.blur.rack_defocus_iris|1|defocus_width|fxl_blur_width|
+    aurea.blur.rack_defocus_iris|2|rel_height|fxl_relative_height|
+    aurea.blur.rack_defocus_iris|3|shape|fxl_bfx2_shape|fxo_circle,fxo_bfx2_3_sides,fxo_bfx2_4_sides,fxo_bfx2_5_sides,fxo_bfx2_6_sides,fxo_bfx2_7_sides
+    aurea.blur.rack_defocus_iris|4|show_shape|fxl_bfx2_show_shape|
+    aurea.blur.rack_defocus_iris|5|roundness|fxl_round|
+    aurea.blur.rack_defocus_iris|6|rotate|fxl_rotate|
+    aurea.blur.rack_defocus_iris|7|bokeh|fxl_bokeh|
+    aurea.blur.rack_defocus_iris|8|lens_noise|fxl_bfx2_lens_noise|
+    aurea.blur.rack_defocus_iris|9|noise_freq|fxl_noise_frequency|
+    aurea.blur.rack_defocus_iris|10|noise_freq_rel_x|fxl_bfx2_noise_rel_x|
+    aurea.blur.rack_defocus_iris|11|noise_seed|fxl_noise_seed|
+    aurea.blur.rack_defocus_iris|12|gauss_blur|fxl_bfx2_gauss_blur|
+    aurea.blur.rack_defocus_iris|13|use_gamma|fxl_gamma_2|
+    aurea.blur.rack_defocus_iris|14|boost_highlights|fxl_bfx2_boost_highlights|
+    aurea.blur.rack_defocus_iris|15|highlight_threshold|fxl_highlights_threshold|
+    aurea.blur.rack_defocus_iris|16|chroma_distort|fxl_bfx2_chroma_distort|
+    aurea.blur.rack_defocus_iris|17|color_fringing|fxl_bfx3_color_fringing|
+    aurea.blur.rack_defocus_iris|18|brightness|fxo_tracery_brightness|
+    aurea.blur.rack_defocus_iris|19|offset_darks|fxl_115_offset_darks|
+    aurea.blur.rack_defocus_iris|20|mix_with_source|fxl_blend_with_original|
+    aurea.blur.rack_defocus_iris|21|edge_mode|fxl_border|fxo_transparent,fxo_repeat,fxo_reflect
+    aurea.blur.rack_defocus_iris|22|soft_borders|fxl_soft_edges|
+    aurea.blur.rack_defocus_iris|23|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.blur.edge_soften|0|blur_width|fxl_blur_width|
+    aurea.blur.edge_soften|1|edge_width|fxl_edge_width|
+    aurea.blur.edge_soften|2|edge_strength|fxl_bfx3_edge_strength|
+    aurea.blur.edge_soften|3|edge_threshold|fxl_bfx3_edge_threshold|
+    aurea.blur.edge_soften|4|show|fxl_show|fxo_result,fxl_edges
+    aurea.blur.edge_soften|5|subpixel|fxl_115_subpixel|
+    aurea.blur.edge_soften|6|matte_use|fxl_bfx3_matte_use|fx045g_opt_luma,fxo_alpha_2
+    aurea.blur.edge_soften|7|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     """
 
     /// "typeId#índice" → dica do parâmetro.

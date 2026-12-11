@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (RackDefocus e EdgeBlur). -->
+<resources>
+    <string name="fxl_bfx3_color_fringing">Franja de color</string>
+    <string name="fxl_bfx3_edge_strength">Fuerza del borde</string>
+    <string name="fxl_bfx3_edge_threshold">Umbral del borde</string>
+    <string name="fxl_bfx3_matte_use">Uso de la máscara</string>
+    <string name="fx_desc_bfx_rack_defocus_iris">Desenfoque de lente con iris de varias formas, bokeh y franja de color.</string>
+    <string name="fx_desc_bfx_edge_soften">Desenfoca solo los bordes de la imagen y deja el resto nítido.</string>
+</resources>

@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(10216).apply {
+        HashMap<Long, IntArray>(10280).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -5289,6 +5289,38 @@ internal object EffectI18nTable {
         m.put("aurea.blur.defocus_prism_rings", 21, /* mix_with_source */ intArrayOf(R.string.fxl_blend_with_original))
         m.put("aurea.blur.defocus_prism_rings", 22, /* edge_mode */ intArrayOf(R.string.fxl_border, R.string.fxo_transparent, R.string.fxo_repeat, R.string.fxo_reflect))
         m.put("aurea.blur.defocus_prism_rings", 23, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.blur.rack_defocus_iris", 0, /* mode */ intArrayOf(R.string.fxl_mode, R.string.fxo_bfx2_blur_color, R.string.fxo_bfx2_blur_mono))
+        m.put("aurea.blur.rack_defocus_iris", 1, /* defocus_width */ intArrayOf(R.string.fxl_blur_width))
+        m.put("aurea.blur.rack_defocus_iris", 2, /* rel_height */ intArrayOf(R.string.fxl_relative_height))
+        m.put("aurea.blur.rack_defocus_iris", 3, /* shape */ intArrayOf(R.string.fxl_bfx2_shape, R.string.fxo_circle, R.string.fxo_bfx2_3_sides, R.string.fxo_bfx2_4_sides, R.string.fxo_bfx2_5_sides, R.string.fxo_bfx2_6_sides, R.string.fxo_bfx2_7_sides))
+        m.put("aurea.blur.rack_defocus_iris", 4, /* show_shape */ intArrayOf(R.string.fxl_bfx2_show_shape))
+        m.put("aurea.blur.rack_defocus_iris", 5, /* roundness */ intArrayOf(R.string.fxl_round))
+        m.put("aurea.blur.rack_defocus_iris", 6, /* rotate */ intArrayOf(R.string.fxl_rotate))
+        m.put("aurea.blur.rack_defocus_iris", 7, /* bokeh */ intArrayOf(R.string.fxl_bokeh))
+        m.put("aurea.blur.rack_defocus_iris", 8, /* lens_noise */ intArrayOf(R.string.fxl_bfx2_lens_noise))
+        m.put("aurea.blur.rack_defocus_iris", 9, /* noise_freq */ intArrayOf(R.string.fxl_noise_frequency))
+        m.put("aurea.blur.rack_defocus_iris", 10, /* noise_freq_rel_x */ intArrayOf(R.string.fxl_bfx2_noise_rel_x))
+        m.put("aurea.blur.rack_defocus_iris", 11, /* noise_seed */ intArrayOf(R.string.fxl_noise_seed))
+        m.put("aurea.blur.rack_defocus_iris", 12, /* gauss_blur */ intArrayOf(R.string.fxl_bfx2_gauss_blur))
+        m.put("aurea.blur.rack_defocus_iris", 13, /* use_gamma */ intArrayOf(R.string.fxl_gamma_2))
+        m.put("aurea.blur.rack_defocus_iris", 14, /* boost_highlights */ intArrayOf(R.string.fxl_bfx2_boost_highlights))
+        m.put("aurea.blur.rack_defocus_iris", 15, /* highlight_threshold */ intArrayOf(R.string.fxl_highlights_threshold))
+        m.put("aurea.blur.rack_defocus_iris", 16, /* chroma_distort */ intArrayOf(R.string.fxl_bfx2_chroma_distort))
+        m.put("aurea.blur.rack_defocus_iris", 17, /* color_fringing */ intArrayOf(R.string.fxl_bfx3_color_fringing))
+        m.put("aurea.blur.rack_defocus_iris", 18, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.blur.rack_defocus_iris", 19, /* offset_darks */ intArrayOf(R.string.fxl_115_offset_darks))
+        m.put("aurea.blur.rack_defocus_iris", 20, /* mix_with_source */ intArrayOf(R.string.fxl_blend_with_original))
+        m.put("aurea.blur.rack_defocus_iris", 21, /* edge_mode */ intArrayOf(R.string.fxl_border, R.string.fxo_transparent, R.string.fxo_repeat, R.string.fxo_reflect))
+        m.put("aurea.blur.rack_defocus_iris", 22, /* soft_borders */ intArrayOf(R.string.fxl_soft_edges))
+        m.put("aurea.blur.rack_defocus_iris", 23, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.blur.edge_soften", 0, /* blur_width */ intArrayOf(R.string.fxl_blur_width))
+        m.put("aurea.blur.edge_soften", 1, /* edge_width */ intArrayOf(R.string.fxl_edge_width))
+        m.put("aurea.blur.edge_soften", 2, /* edge_strength */ intArrayOf(R.string.fxl_bfx3_edge_strength))
+        m.put("aurea.blur.edge_soften", 3, /* edge_threshold */ intArrayOf(R.string.fxl_bfx3_edge_threshold))
+        m.put("aurea.blur.edge_soften", 4, /* show */ intArrayOf(R.string.fxl_show, R.string.fxo_result, R.string.fxl_edges))
+        m.put("aurea.blur.edge_soften", 5, /* subpixel */ intArrayOf(R.string.fxl_115_subpixel))
+        m.put("aurea.blur.edge_soften", 6, /* matte_use */ intArrayOf(R.string.fxl_bfx3_matte_use, R.string.fx045g_opt_luma, R.string.fxo_alpha_2))
+        m.put("aurea.blur.edge_soften", 7, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */

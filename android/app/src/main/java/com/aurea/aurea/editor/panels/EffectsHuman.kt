@@ -153,6 +153,8 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.blur.deband_diffuse", EffectHuman(keywords = "deband faixas banding degrade gradiente suavizar ceu", principal = listOf(4, 3, 0)))
     put("aurea.blur.transform_motion_shutter", EffectHuman(keywords = "motion blur movimento zoom giro rastro camera velocidade", principal = listOf(6, 7, 1, 10)))
     put("aurea.blur.defocus_prism_rings", EffectHuman(keywords = "defocus prism desfoque lente bokeh prisma aneis cor iris", principal = listOf(0, 18, 19, 2, 6)))
+    put("aurea.blur.rack_defocus_iris", EffectHuman(keywords = "rack defocus desfoque lente bokeh iris foco camera franja", principal = listOf(1, 7, 3, 17)))
+    put("aurea.blur.edge_soften", EffectHuman(keywords = "edge blur desfocar bordas suavizar contorno serrilhado", principal = listOf(0, 1, 2)))
     val psykoParams = listOf(
         R.string.fx_intensidade, R.string.fx_frequencia, R.string.psyko_color_cycles,
         R.string.fxl_phase, R.string.fxl_phase_speed, R.string.psyko_source_detail,

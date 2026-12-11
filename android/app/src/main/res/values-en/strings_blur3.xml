@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (RackDefocus e EdgeBlur). -->
+<resources>
+    <string name="fxl_bfx3_color_fringing">Color fringing</string>
+    <string name="fxl_bfx3_edge_strength">Edge strength</string>
+    <string name="fxl_bfx3_edge_threshold">Edge threshold</string>
+    <string name="fxl_bfx3_matte_use">Matte use</string>
+    <string name="fx_desc_bfx_rack_defocus_iris">Lens defocus with irises of several shapes, bokeh and color fringing.</string>
+    <string name="fx_desc_bfx_edge_soften">Blurs only the edges of the image and keeps the rest sharp.</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desfoque: rótulos, opções e descrições dos seis efeitos novos (RackDefocus e EdgeBlur). -->
+<resources>
+    <string name="fxl_bfx3_color_fringing">Pinggiran warna</string>
+    <string name="fxl_bfx3_edge_strength">Kekuatan tepi</string>
+    <string name="fxl_bfx3_edge_threshold">Ambang tepi</string>
+    <string name="fxl_bfx3_matte_use">Pakai dari matte</string>
+    <string name="fx_desc_bfx_rack_defocus_iris">Defokus lensa dengan iris berbagai bentuk, bokeh, dan pinggiran warna.</string>
+    <string name="fx_desc_bfx_edge_soften">Memburamkan hanya tepi gambar dan menjaga sisanya tetap tajam.</string>
+</resources>

@@ -1922,6 +1922,42 @@ constexpr PRule kAWarpRepeat[] = {
     P(60, "Exposure Bias", "exposure_bias"), E(61, "Wrap X", "wrap_x", kMinus1), E(62, "Wrap Y", "wrap_y", kMinus1),
     P(63, "Filter", "filter", PConv::Bool), I(0, "*"),
 };
+// Lote Estilizar 1 (FxStylize.cpp): índices medidos de cada parâmetro.
+constexpr PRule kASolarize[] = {
+    U(1, "Mask from Layer", 0), P(50, "Threshold", "threshold"), P(51, "Saturation", "saturation"),
+    P(52, "Invert", "invert", PConv::Bool), P(53, "Brightness", "brightness"), P(54, "Offset Darks", "offset_darks"),
+    I(0, "*"),
+};
+constexpr PRule kABleachBypass[] = {
+    U(1, "Mask from Layer", 0), P(50, "Amount", "amount"), P(51, "Soft Focus", "soft_focus"),
+    P(52, "Sharpen", "sharpen"), P(53, "Saturation", "saturation"), P(54, "Scale Lights", "scale_lights"),
+    P(55, "Offset Darks", "offset_darks"), P(56, "Grain Amp", "grain_amp"), P(57, "Grain Amp Red", "grain_amp_red"),
+    P(58, "Grain Amp Green", "grain_amp_green"), P(59, "Grain Amp Blue", "grain_amp_blue"),
+    P(60, "Grain Amp Darks", "grain_amp_darks"), P(61, "Grain Amp Brights", "grain_amp_brights"),
+    P(62, "Grain Blur", "grain_blur"), P(63, "Grain Blur Red", "grain_blur_red"),
+    P(64, "Grain Blur Green", "grain_blur_green"), P(65, "Grain Blur Blue", "grain_blur_blue"),
+    P(66, "Grain Mono", "grain_mono", PConv::Bool), P(67, "Grain Seed", "grain_seed"),
+    P(68, "Scale Colors", "scale_colors", PConv::Color), I(0, "*"),
+};
+constexpr PRule kAPseudoColor[] = {
+    U(1, "Mask from Layer", 0), P(50, "Frequency", "frequency"), P(51, "Hue Shift", "hue_shift"),
+    P(52, "Saturation", "saturation"), P(53, "Brightness", "brightness"), P(54, "Scale By Source", "scale_by_source"),
+    P(55, "Scale By Src Amp", "scale_by_src_amp"), P(56, "Mix With Source", "mix_with_source"), I(0, "*"),
+};
+constexpr PRule kAVignette[] = {
+    P(50, "Center XY", "center", PConv::PointRel), P(51, "Squareness", "squareness"), P(52, "Radius", "radius"),
+    P(53, "Rel Height", "rel_height"), P(54, "Rel Width", "rel_width"), P(55, "Rotate", "rotate"),
+    P(56, "Edge Softness", "edge_softness"), P(57, "Smooth Curve", "smooth_curve"),
+    P(58, "Color", "color", PConv::Color), P(59, "Opacity", "opacity"), P(101, "Blur Amount", "blur_amount"),
+    P(102, "Blur Inside", "blur_inside"), P(60, "Source Brightness", "source_brightness"),
+    E(61, "Combine", "combine", kMinus1), I(0, "*"),
+};
+constexpr PRule kAMosaic[] = {
+    U(1, "Matte from Layer", 0), P(50, "Pixel Frequency", "pixel_frequency"),
+    P(51, "Pixel Rel Height", "pixel_rel_height"), P(52, "Pixel Shift X", "pixel_shift_x"),
+    P(53, "Pixel Shift Y", "pixel_shift_y"), P(54, "Smooth Colors", "smooth_colors"),
+    P(100, "Mix With Source", "mix_with_source"), E(58, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2218,12 +2254,13 @@ const ERule kRules[] = {
     RULE("S_WarpMagnify", "S_WarpMagnify", "aurea.distort.warp_magnify_glass", kAWarpMagnify),
     RULE("S_WarpPerspective", "S_WarpPerspective", "aurea.distort.warp_perspective_plane", kAWarpPerspective),
     RULE("S_WarpRepeat", "S_WarpRepeat", "aurea.distort.warp_repeat_average", kAWarpRepeat),
-        SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"), SAPPHIRE("S_PseudoColor", "aurea.color.luma_hue_cycle"),
-    SAPPHIRE("S_BleachBypass", "aurea.color.silver_retention"), SAPPHIRE("S_Solarize", "aurea.color.solarize"),
-    SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
+    RULE("S_Solarize", "S_Solarize", "aurea.stylize.solarize_fold", kASolarize),
+    RULE("S_BleachBypass", "S_BleachBypass", "aurea.stylize.bleach_bypass_luma", kABleachBypass),
+    RULE("S_PseudoColor", "S_PseudoColor", "aurea.stylize.pseudo_color_hue", kAPseudoColor),
+    RULE("S_Vignette", "S_Vignette", "aurea.stylize.vignette_ellipse", kAVignette),
+    RULE("S_Mosaic", "S_Mosaic", "aurea.stylize.mosaic_center", kAMosaic),
+        SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"),         SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
     SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"),
-    RULEX("S_Vignette", "S_Vignette", "aurea.stylize.optical_vignette", kSapphireVignette,
-          "geometria e opacidade da vinheta convertidas; o perfil de suavidade pode variar", nullptr, 0, nullptr),
     SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
     SAPPHIRE("S_Glow", "aurea.light.chromatic_halo"),
@@ -2247,8 +2284,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"), SAPPHIRE("S_Grain", "aurea.stylize.photographic_grain"),
     SAPPHIRE("S_UltraGrain", "aurea.stylize.film_profile_grain"), SAPPHIRE("S_ScanLines", "aurea.stylize.sinusoidal_scanlines"),
     SAPPHIRE("S_ScanLinesMono", "aurea.stylize.sinusoidal_scanlines_mono"), SAPPHIRE("S_HalfTone", "aurea.stylize.radial_screen"),
-    SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"), SAPPHIRE("S_Mosaic", "aurea.stylize.mosaic"),
-    SAPPHIRE("S_Emboss", "aurea.stylize.emboss"), SAPPHIRE("S_EdgeDetect", "aurea.stylize.chromatic_edges"),
+    SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"),     SAPPHIRE("S_Emboss", "aurea.stylize.emboss"), SAPPHIRE("S_EdgeDetect", "aurea.stylize.chromatic_edges"),
     SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
     SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"),                     SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
     SAPPHIRE("S_KaleidoPolar", "aurea.distort.polar_kaleidoscope"), SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),

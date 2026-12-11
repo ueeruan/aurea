@@ -48,6 +48,8 @@ void register_fx_blur(EffectRegistry& r);
 void register_fx_blur2(EffectRegistry& r);
 /// Lote Distorcer 1 (FxDistort.cpp): WarpTransform a WarpMagnify. No fim.
 void register_fx_distort(EffectRegistry& r);
+/// Lote Estilizar 1 (FxStylize.cpp): Solarize a Mosaic. No fim.
+void register_fx_stylize(EffectRegistry& r);
 /// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
 void register_reference_batch_b(EffectRegistry& r);
 /// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.

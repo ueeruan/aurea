@@ -701,6 +701,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_blur2(registry);
     // Lote Distorcer 1 (WarpTransform a WarpMagnify, medidos no AE). Sempre no FIM.
     builtin::register_fx_distort(registry);
+    // Lote Estilizar 1 (Solarize a Mosaic, medidos no AE). Sempre no FIM.
+    builtin::register_fx_stylize(registry);
 }
 
 } // namespace aurea

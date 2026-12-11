@@ -2784,7 +2784,6 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
         {"S_GlowRainbow", "S_GlowRainbow", "aurea.light.rainbow_halo"},
         {"S_UltraGlow", "S_UltraGlow", "aurea.light.multiscale_glow"},
         {"S_FilmDamage", "S_FilmDamage", "aurea.stylize.photochemical_film_damage"},
-        {"S_Vignette", "S_Vignette", "aurea.stylize.optical_vignette"},
         {"S_Flicker", "S_Flicker", "aurea.motion.flicker"},
         {"S_DissolveShake", "S_DissolveShake", "aurea.glitch.dissolve_shake"},
         {"ADBE Lumetri", "Lumetri Color", "aurea.color.grade"},
@@ -2938,6 +2937,11 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_WarpPerspective", "aurea.distort.warp_perspective_plane", 54, "Tele Lens Width", "tele_lens_width", 0.37f},
         {"S_WarpRepeat", "aurea.distort.warp_repeat_average", 100, "Warp Amount", "warp_amount", 0.37f},
         {"S_WarpCornerPin", "aurea.distort.warp_corner_pin", 55, "Bulge X", "bulge_x", 0.37f},
+        {"S_Solarize", "aurea.stylize.solarize_fold", 50, "Threshold", "threshold", 0.37f},
+        {"S_BleachBypass", "aurea.stylize.bleach_bypass_luma", 53, "Saturation", "saturation", 0.37f},
+        {"S_PseudoColor", "aurea.stylize.pseudo_color_hue", 51, "Hue Shift", "hue_shift", 0.37f},
+        {"S_Vignette", "aurea.stylize.vignette_ellipse", 52, "Radius", "radius", 0.37f},
+        {"S_Mosaic", "aurea.stylize.mosaic_center", 50, "Pixel Frequency", "pixel_frequency", 7.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

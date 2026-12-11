@@ -32,7 +32,7 @@ using namespace ae26;
 using namespace fx115;
 using namespace fxblur;
 
-enum Blur2Mode : u32 { kSharpen = 1, kEdgeWalk, kGrainEdges, kGrain, kBandEdges, kDiffuse, kBandJoin, kMotion, kPrism, kPrismPrep, kSharpenLimit, kLumaStats, kBandWeight, kBandGrow };
+enum Blur2Mode : u32 { kSharpen = 1, kEdgeWalk, kGrainEdges, kGrain, kBandEdges, kDiffuse, kBandJoin, kMotion, kPrism, kPrismPrep, kSharpenLimit, kLumaStats, kBandWeight, kBandGrow, kEdgeSource, kEdgeMix };
 
 class FxBlur2 : public FxBlur {
 public:
@@ -495,6 +495,146 @@ public:
     }
 };
 
+
+// --- RackDefocus -----------------------------------------------------------------
+// Medido nos pontos 5x5: disco duro de raio 1,03·largura; bokeh > 0 = cúpula
+// mix(1, 1 − ρ², b), < 0 = anel mix(1, ρ^1,5, −b); franja f ≥ 0: vermelho W/(1 + f),
+// azul W/(1 − f/2) (espelhado para f < 0).
+const char* const kRackModeItems[] = {"Desfocar a cor", "Desfocar em mono"};
+
+class RackDefocus final : public FxBlur2 {
+public:
+    enum : u32 { kMode = 0, kWidth, kRelHeight, kShape, kShowShape, kRoundness, kRotate, kBokeh, kNoise, kNoiseFreq, kNoiseRelX,
+                 kNoiseSeed, kGauss, kGamma, kBoost, kHighlight, kDistort, kFringe, kBright, kOffset, kMix, kEdge, kSoftBorders, kOpacity };
+    RackDefocus() : FxBlur2({"aurea.blur.rack_defocus_iris", "RackDefocus", "Desfoque", EffectClass::Neighborhood}) {}
+    void declare_parameters(ParameterRegistry& p) const override {
+        p.add_enum("mode", "Modo", kRackModeItems, 2, 0);
+        add_px(p, "defocus_width", "Largura do desfoque", 21.12f, 200.0f);
+        add_amount(p, "rel_height", "Altura relativa", 1.0f, 0.1f, 3.0f, 0.01f, 32767.0f);
+        p.add_enum("shape", "Formato", kIrisItems, 6, 0);
+        p.add_bool("show_shape", "Mostrar formato", false);
+        add_amount(p, "roundness", "Arredondar", 0.0f, -1.0f, 1.0f, -32767.0f, 32767.0f);
+        p.add_angle("rotate", "Girar", 0.0f);
+        add_amount(p, "bokeh", "Bokeh", 0.0f, -1.0f, 1.0f, -32767.0f, 32767.0f);
+        add_amount(p, "lens_noise", "Ruído da lente", 0.0f, 0.0f, 2.0f);
+        add_amount(p, "noise_freq", "Frequência do ruído", 40.0f, 1.0f, 100.0f, 0.01f, 32767.0f);
+        add_amount(p, "noise_freq_rel_x", "Frequência relativa em X", 1.0f, 0.1f, 4.0f, 0.01f, 32767.0f);
+        add_amount(p, "noise_seed", "Semente do ruído", 0.123f, 0.0f, 1.0f);
+        add_px(p, "gauss_blur", "Desfoque gaussiano", 0.0f, 50.0f);
+        add_amount(p, "use_gamma", "Gama", 1.0f, 0.1f, 4.0f, 0.1f, 32767.0f);
+        add_amount(p, "boost_highlights", "Reforçar luzes", 0.0f, 0.0f, 4.0f);
+        add_amount(p, "highlight_threshold", "Limiar das luzes", 0.9f, 0.0f, 1.0f);
+        add_amount(p, "chroma_distort", "Distorção de cor", 0.0f, -1.0f, 1.0f, -32767.0f, 32767.0f);
+        add_amount(p, "color_fringing", "Franja de cor", 0.0f, -1.0f, 1.0f, -32767.0f, 32767.0f);
+        add_scale(p, "brightness", "Brilho");
+        add_offset(p, "offset_darks", "Clarear escuros", -32767.0f, 32767.0f);
+        add_mix(p);
+        p.add_enum("edge_mode", "Borda", kEdgeItems, 3, 2);
+        p.add_bool("soft_borders", "Bordas suaves", false);
+        p.add_enum("opacity", "Opacidade", kOpacityItems, 3, 1);
+    }
+    /// Raio de cada canal (px): vermelho, verde, azul.
+    static Vec3 radii(f32 w, f32 f) noexcept {
+        const f32 g = 1.03f * std::max(w, 0.0f);
+        const f32 r = f >= 0.0f ? g / (1.0f + f) : g / std::max(1.0f + 0.5f * f, 0.05f);
+        const f32 b = f >= 0.0f ? g / std::max(1.0f - 0.5f * f, 0.05f) : g / (1.0f - f);
+        return Vec3{r, g, b};
+    }
+    f32 reach(const EffectEval& e) const noexcept {
+        const Vec3 r = radii(fin(e.f(kWidth), 0.0f), fin(e.f(kFringe), 0.0f));
+        return std::max({r.x, r.y, r.z}) * (1.0f + std::abs(fin(e.f(kDistort), 0.0f))) *
+               std::max(1.0f, std::max(fin(e.f(kRelHeight), 1.0f), 0.01f)) + 1.0f;
+    }
+    f32 input_margin(const EffectEval& e) const noexcept override { return margin(reach(e)); }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
+        const u32 form = form_of(e.e(kOpacity));
+        LayerImage prep, lit;
+        if (Status s = prepare(ctx, e, in, form, 0, prep); !s.ok()) return s;
+        AeUniforms g = ae_uniforms(e, prep);
+        g.p[1] = Vec4{std::max(fin(e.f(kGamma), 1.0f), 0.1f), std::max(fin(e.f(kBoost), 0.0f), 0.0f), fin(e.f(kHighlight), 0.9f), 0};
+        if (Status s = pass2(ctx, prep, g, kPrismPrep, {}, "rack-prepare", lit); !s.ok()) return s;
+        const f32 cap = quality(ctx) < 0.99f ? 12.0f : 28.0f;
+        f32 scale = in.texel_scale_x();
+        for (u32 i = 0; i < 6 && reach(e) * scale > cap && lit.width > 8 && lit.height > 8; ++i) {
+            LayerImage half;
+            if (Status s = half_size(ctx, lit, "rack-half", half); !s.ok()) return s;
+            lit = half;
+            scale *= 0.5f;
+        }
+        const Vec3 r = radii(fin(e.f(kWidth), 0.0f) * scale, fin(e.f(kFringe), 0.0f));
+        AeUniforms u = ae_uniforms(e, lit);
+        u.p[1] = Vec4{r.x, r.x + 0.01f, 0, 0};
+        u.p[2] = Vec4{r.y, r.y + 0.01f, 0, 0};
+        u.p[3] = Vec4{r.z, r.z + 0.01f, 0, 0};
+        const u32 shape = std::min(e.e(kShape), 5u);
+        u.p[4] = Vec4{shape == 0 ? 0.0f : static_cast<f32>(shape + 2), fin(e.f(kRoundness), 0.0f), fin(e.f(kRotate), 0.0f) * kRad,
+                      std::max(fin(e.f(kRelHeight), 1.0f), 0.01f)};
+        u.p[5] = Vec4{std::min(std::ceil(reach(e) * scale) + 1.0f, cap + 1.0f), std::max(fin(e.f(kGamma), 1.0f), 0.1f),
+                      std::max(fin(e.f(kNoise), 0.0f), 0.0f), std::max(fin(e.f(kNoiseFreq), 40.0f), 0.01f)};
+        const u32 edge = e.b(kSoftBorders) ? 0u : std::min(e.e(kEdge), 2u);
+        u.p[6] = Vec4{fin(e.f(kDistort), 0.0f), flag(e.b(kShowShape)), std::clamp(fin(e.f(kBokeh), 0.0f), -1.0f, 1.0f),
+                      static_cast<f32>(edge)};
+        u.p[7] = Vec4{flag(e.e(kMode) == 1), 0, 0, 0};
+        LayerImage blurred, soft;
+        if (Status s = pass2(ctx, lit, u, kPrism, {}, "rack-defocus", blurred, CommonSampler::NearestClamp); !s.ok()) return s;
+        const f32 gb = texels(box3_for_sigma(std::max(fin(e.f(kGauss), 0.0f), 0.0f)), in, true);
+        if (Status s = box_blur(ctx, blurred, gb, gb, 3, soft); !s.ok()) return s;
+        AeUniforms f = ae_uniforms(e, in);
+        const f32 b = fin(e.f(kBright), 1.0f), off = fin(e.f(kOffset), 0.0f);
+        // Medido com alfa: este desfoca o alfa também (o prisma não).
+        tone(f, form, Vec4{b, b, b, 1}, Vec4{off, off, off, 0}, fin(e.f(kMix), 0.0f), Vec4{1, 0, fin(e.f(kMix), 0.0f), 1});
+        return finish(ctx, in, f, {&soft}, "rack-finish", out);
+    }
+};
+
+// --- EdgeBlur --------------------------------------------------------------------
+// Medido: bordas = 2,6·σ·força·|∇luma| − limiar, luma gaussiano σ = 0,35·largura da
+// borda + 0,6; o resultado mistura a fonte com o desfoque Gauss de 3 caixas da largura
+// do desfoque, na proporção da borda.
+const char* const kMatteUseItems[] = {"Luma", "Alfa"};
+
+class EdgeBlur final : public FxBlur2 {
+public:
+    enum : u32 { kBlurWidth = 0, kEdgeWidth, kStrength, kThreshold, kShow, kSubpixel, kMatteUse, kOpacity };
+    EdgeBlur() : FxBlur2({"aurea.blur.edge_soften", "EdgeBlur", "Desfoque", EffectClass::Neighborhood}) {}
+    void declare_parameters(ParameterRegistry& p) const override {
+        add_px(p, "blur_width", "Largura do desfoque", 26.88f, 200.0f);
+        add_px(p, "edge_width", "Largura da borda", 26.88f, 200.0f);
+        add_amount(p, "edge_strength", "Força da borda", 0.5f, 0.0f, 4.0f);
+        add_amount(p, "edge_threshold", "Limiar da borda", 0.0f, 0.0f, 1.0f);
+        p.add_enum("show", "Mostrar", kShowItems, 2, 0);
+        p.add_bool("subpixel", "Subpixel", true);
+        p.add_enum("matte_use", "Usar da máscara", kMatteUseItems, 2, 0);
+        p.add_enum("opacity", "Opacidade", kOpacityItems, 3, 1);
+    }
+    f32 input_margin(const EffectEval& e) const noexcept override {
+        return margin(std::max(fin(e.f(kBlurWidth), 0.0f), 3.0f * (0.35f * fin(e.f(kEdgeWidth), 0.0f) + 0.6f)));
+    }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
+        const u32 form = form_of(e.e(kOpacity));
+        const bool sub = e.b(kSubpixel);
+        LayerImage prep, premult, src, srcSoft, edges, blurred, mixed;
+        if (Status s = prepare(ctx, e, in, form, 0, prep); !s.ok()) return s;
+        if (Status s = prepare(ctx, e, in, kPremult, 0, premult); !s.ok()) return s;
+        AeUniforms m = ae_uniforms(e, premult);
+        m.p[1] = Vec4{flag(e.e(kMatteUse) == 1), 0, 0, 0};
+        if (Status s = pass2(ctx, premult, m, kEdgeSource, {}, "edgeblur-source", src); !s.ok()) return s;
+        const f32 sigma = 0.35f * std::max(fin(e.f(kEdgeWidth), 0.0f), 0.0f) + 0.6f;
+        const f32 n = texels(box3_for_sigma(sigma), in, true);
+        if (Status s = box_blur(ctx, src, n, n, 3, srcSoft); !s.ok()) return s;
+        AeUniforms g = ae_uniforms(e, srcSoft);
+        g.p[1] = Vec4{2.6f * sigma * std::max(fin(e.f(kStrength), 0.5f), 0.0f) * srcSoft.texel_scale_x(),
+                      fin(e.f(kThreshold), 0.0f), 0, 0};
+        if (Status s = pass2(ctx, srcSoft, g, kGrainEdges, {}, "edgeblur-edges", edges); !s.ok()) return s;
+        const f32 bw = texels(std::max(fin(e.f(kBlurWidth), 0.0f), 0.0f), in, sub);
+        if (Status s = box_blur(ctx, prep, bw, bw, 3, blurred); !s.ok()) return s;
+        AeUniforms c = ae_uniforms(e, in);
+        c.p[1] = Vec4{flag(e.e(kShow) == 1), 0, 0, 0};
+        if (Status s = pass2(ctx, prep, c, kEdgeMix, {&blurred, &edges}, "edgeblur-mix", mixed); !s.ok()) return s;
+        return plain(ctx, e, in, form, mixed, "edgeblur-finish", out);
+    }
+};
+
 } // namespace
 
 void register_fx_blur2(EffectRegistry& registry) {
@@ -504,6 +644,8 @@ void register_fx_blur2(EffectRegistry& registry) {
     (void)registry.add(std::make_unique<Deband>());
     (void)registry.add(std::make_unique<TransformMotionBlur>());
     (void)registry.add(std::make_unique<PrismDefocus>());
+    (void)registry.add(std::make_unique<RackDefocus>());
+    (void)registry.add(std::make_unique<EdgeBlur>());
 }
 
 } // namespace aurea::builtin

@@ -2927,6 +2927,8 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_Deband", "aurea.blur.deband_diffuse", 54, "Diffuse Radius", "diffuse_radius", 7.0f},
         {"S_BlurMotion", "aurea.blur.transform_motion_shutter", 59, "Exposure Bias", "exposure_bias", 0.37f},
         {"S_DefocusPrism", "aurea.blur.defocus_prism_rings", 60, "Chroma Ringthick", "chroma_ringthick", 0.37f},
+        {"S_RackDefocus", "aurea.blur.rack_defocus_iris", 105, "Color Fringing", "color_fringing", 0.37f},
+        {"S_EdgeBlur", "aurea.blur.edge_soften", 52, "Edge Strength", "edge_strength", 0.37f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

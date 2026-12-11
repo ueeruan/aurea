@@ -69,11 +69,16 @@ vec4 edge_walk(vec2 at, vec2 size, vec2 dir, float h, float invT, int n, float s
 // arredondado para o círculo (roundness > 0) ou puxado para estrela (< 0).
 float iris(float a, float sides, float round_) {
     if (sides < 2.5) return 1.0;
+    // Medido ("mostrar formato" do AE): uma quina aponta para cima, o giro é horário, o raio
+    // da quina é o raio do desfoque; estrela puxa o meio dos lados por s^(1 + 3,5|r|);
+    // arredondar > 1 aperta as quinas (normalizado pelo maior alcance).
     const float sect = 6.2831853 / sides;
-    const float m = mod(a, sect) - 0.5 * sect;
-    // 1 na quina, cos(setor/2) no meio do lado.
+    const float m = mod(a + 1.5707963, sect) - 0.5 * sect;
     const float s = cos(0.5 * sect) / max(cos(m), 0.2);
-    return round_ >= 0.0 ? mix(s, 1.0, min(round_, 1.0)) : pow(s, 1.0 - 3.0 * round_);
+    if (round_ < 0.0) return pow(s, 1.0 - 3.5 * round_);
+    const float r = min(round_, 2.0);
+    const float v = s + r * (1.0 - s);
+    return r > 1.0 ? v / (cos(0.5 * sect) + r * (1.0 - cos(0.5 * sect))) : v;
 }
 // Peso de um canal: disco interno (1 − α)/Ri² e anel α/(Ro² − Ri²), borda de meio texel.
 float prism_weight(float r, vec4 k) {
@@ -83,7 +88,14 @@ float prism_weight(float r, vec4 k) {
     const float outer = k.w > 0.5 ? 1.0 - smoothstep(ro - k.w, ro + 0.5, r) : clamp(ro - r + 0.5, 0.0, 1.0);
     const float din = (1.0 - k.z) / max(ri * ri, 0.25);
     const float dring = k.z / max(ro * ro - ri * ri, 0.25);
-    return inner * din + max(outer - inner, 0.0) * dring;
+    float w = inner * din + max(outer - inner, 0.0) * dring;
+    // Perfil do bokeh (desfoque de câmera): > 0 cúpula mix(1, 1 − ρ², b), < 0 anel mix(1, ρ^1,5, −b).
+    const float b = u.p[6].z;
+    if (b != 0.0) {
+        const float rho = clamp(r / max(ro, 1e-3), 0.0, 1.0);
+        w *= b > 0.0 ? mix(1.0, 1.0 - rho * rho, b) : mix(1.0, pow(rho, 1.5), -b);
+    }
+    return w;
 }
 
 void main() {
@@ -247,7 +259,9 @@ void main() {
         const vec4 Lt = layer_texels(size);
         const int edge = int(u.p[6].w + 0.5);
         if (u.p[6].y > 0.5) { // mostrar o formato no meio da camada
-            const vec2 e = (at - (Lt.xy + 0.5 * Lt.zw)) * vec2(1.0, 1.0 / relH);
+            // Medido: o formato mostrado tem o raio da largura (o desfoque usa 1,03×).
+            // Medido: centro no texel (largura/2, (altura − 1)/2 para baixo).
+            const vec2 e = (at - (Lt.xy + vec2(floor(0.5 * Lt.z), floor(0.5 * (Lt.w - 1.0))))) * vec2(1.0, 1.0 / relH) * 1.03;
             const float r = length(e) / max(iris(atan(e.y, e.x) - u.p[4].z, u.p[4].x, u.p[4].y), 0.05);
             vec3 c;
             const vec4 ks[3] = vec4[3](kr, kg, kb);
@@ -256,7 +270,9 @@ void main() {
                 const float peak = max((1.0 - q.z) / max(q.x * q.x, 0.25), q.z / max(q.y * q.y - q.x * q.x, 0.25));
                 c[k] = prism_weight(r, q) / max(peak, 1e-9);
             }
-            o_color = vec4(clamp(c, 0.0, 1.0), 1.0);
+            // Medido: o formato aparece sobre fundo transparente.
+            c = clamp(c, 0.0, 1.0);
+            o_color = vec4(c, max(c.r, max(c.g, c.b)));
             return;
         }
         vec3 acc = vec3(0.0), ws = vec3(0.0);
@@ -266,7 +282,8 @@ void main() {
                 const vec2 o = vec2(dx, dy);
                 const vec2 e = vec2(o.x, o.y / relH);
                 const float rr = length(e);
-                const float reach = iris(atan(e.y, e.x) - u.p[4].z, u.p[4].x, u.p[4].y);
+                // Juntar (gather) usa o núcleo espelhado: o polígono ímpar vira de ponta-cabeça.
+                const float reach = iris(atan(-e.y, -e.x) - u.p[4].z, u.p[4].x, u.p[4].y);
                 float r = rr / max(reach, 0.05);
                 if (u.p[5].z > 0.0) r *= 1.0 + u.p[5].z * 0.15 * (h21(floor(e * u.p[5].w * 0.05), 3.1) - 0.5);
                 const vec3 w = vec3(prism_weight(r, kr), prism_weight(r, kg), prism_weight(r, kb));
@@ -286,6 +303,7 @@ void main() {
                 aacc += w.g * s.a;
             }
         vec3 c = acc / max(ws, vec3(1e-9));
+        if (u.p[7].x > 0.5) c = vec3(fx_luma(c));
         const float a = aacc / max(ws.g, 1e-9);
         const float g = max(u.p[5].y, 0.1);
         c = pow(max(c, vec3(0.0)), vec3(1.0 / g));
@@ -305,6 +323,19 @@ void main() {
     if (mode == 12) { // estatística do luma: (Y, Y², 0, 1)
         const float y = textureLod(u_tex0, uv, 0.0).r;
         o_color = vec4(y, y * y, 0.0, 1.0);
+        return;
+    }
+    if (mode == 15) { // fonte das bordas: luma da cor reta, ou o alfa (p[1].x)
+        const vec4 x = textureLod(u_tex0, uv, 0.0);
+        const float v = u.p[1].x > 0.5 ? x.a : fx_luma(fx_straight(x));
+        o_color = vec4(v, v, v, 1.0);
+        return;
+    }
+    if (mode == 16) { // misturar pela borda: tex0 = fonte, tex1 = desfocada, tex2 = bordas; p[1].x = mostrar bordas
+        const vec4 x = textureLod(u_tex0, uv, 0.0);
+        const float e = clamp(textureLod(u_tex2, uv, 0.0).r, 0.0, 1.0);
+        if (u.p[1].x > 0.5) { o_color = vec4(vec3(e), 1.0); return; } // medido: as bordas saem opacas
+        o_color = mix(x, textureLod(u_tex1, uv, 0.0), e);
         return;
     }
     if (mode == 10) { // prisma, preparar: p[1] = (gama, reforço das luzes, limiar)

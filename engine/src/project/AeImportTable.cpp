@@ -1840,6 +1840,23 @@ constexpr PRule kADefocusPrism[] = {
     P(102, "Mix With Source", "mix_with_source"), E(103, "Edge Mode", "edge_mode", kMinus1), E(61, "Opacity", "opacity", kMinus1),
     I(0, "*"),
 };
+constexpr PRule kARackDefocus[] = {
+    U(2, "Mask from Layer", 0), E(1, "Effect", "mode", kMinus1), P(51, "Defocus Width", "defocus_width"),
+    P(52, "Rel Height", "rel_height"), E(110, "Shape", "shape", kMinus1), P(111, "Show Shape", "show_shape", PConv::Bool),
+    P(112, "Roundness", "roundness"), P(113, "Rotate", "rotate"), P(114, "Bokeh", "bokeh"), P(115, "Lens Noise", "lens_noise"),
+    P(116, "Noise Freq", "noise_freq"), P(117, "Noise Freq Rel X", "noise_freq_rel_x"), P(118, "Noise Seed", "noise_seed"),
+    P(53, "Gauss Blur", "gauss_blur"), P(54, "Use Gamma", "use_gamma"), P(100, "Boost Highlights", "boost_highlights"),
+    P(101, "Hilight Threshold", "highlight_threshold"), P(104, "Chroma Distort", "chroma_distort"),
+    P(105, "Color Fringing", "color_fringing"), P(55, "Brightness", "brightness"), P(56, "Offset Darks", "offset_darks"),
+    P(102, "Mix With Source", "mix_with_source"), E(103, "Edge Mode", "edge_mode", kMinus1),
+    P(58, "Soft Borders", "soft_borders", PConv::Bool), E(59, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAEdgeBlur[] = {
+    U(1, "Edge_Source", 0), P(50, "Blur Width", "blur_width"), P(51, "Edge Width", "edge_width"),
+    P(52, "Edge Strength", "edge_strength"), P(53, "Edge Threshold", "edge_threshold"), E(54, "Show", "show", kMinus1),
+    P(55, "Subpixel", "subpixel", PConv::Bool), E(56, "Matte Use", "matte_use", kMinus1), E(57, "Opacity", "opacity", kMinus1),
+    I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2125,6 +2142,8 @@ const ERule kRules[] = {
     RULE("S_Deband", "S_Deband", "aurea.blur.deband_diffuse", kADeband),
     RULE("S_BlurMotion", "S_BlurMotion", "aurea.blur.transform_motion_shutter", kABlurMotion),
     RULE("S_DefocusPrism", "S_DefocusPrism", "aurea.blur.defocus_prism_rings", kADefocusPrism),
+    RULE("S_RackDefocus", "S_RackDefocus", "aurea.blur.rack_defocus_iris", kARackDefocus),
+    RULE("S_EdgeBlur", "S_EdgeBlur", "aurea.blur.edge_soften", kAEdgeBlur),
         SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"), SAPPHIRE("S_PseudoColor", "aurea.color.luma_hue_cycle"),
     SAPPHIRE("S_BleachBypass", "aurea.color.silver_retention"), SAPPHIRE("S_Solarize", "aurea.color.solarize"),
     SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
@@ -2133,7 +2152,6 @@ const ERule kRules[] = {
           "geometria e opacidade da vinheta convertidas; o perfil de suavidade pode variar", nullptr, 0, nullptr),
     SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
-    SAPPHIRE("S_EdgeBlur", "aurea.blur.edge_masked"), SAPPHIRE("S_RackDefocus", "aurea.blur.rack_defocus"),
     SAPPHIRE("S_Glow", "aurea.light.chromatic_halo"),
     SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"), SAPPHIRE("S_GlowDarks", "aurea.light.shadow_halo"),
     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

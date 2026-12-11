@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sty1_scale_lights">Escala de luces</string>
+    <string name="fxl_sty1_grain_red">Grano en rojo</string>
+    <string name="fxl_sty1_grain_green">Grano en verde</string>
+    <string name="fxl_sty1_grain_blue">Grano en azul</string>
+    <string name="fxl_sty1_grain_darks">Grano en sombras</string>
+    <string name="fxl_sty1_grain_blur">Desenfoque del grano</string>
+    <string name="fxl_sty1_grain_blur_red">Desenfoque del grano rojo</string>
+    <string name="fxl_sty1_grain_blur_green">Desenfoque del grano verde</string>
+    <string name="fxl_sty1_grain_blur_blue">Desenfoque del grano azul</string>
+    <string name="fxl_sty1_grain_mono">Grano mono</string>
+    <string name="fxl_sty1_grain_seed">Semilla del grano</string>
+    <string name="fxl_sty1_scale_colors">Escala de colores</string>
+    <string name="fxl_sty1_hue_shift">Desplazar tono</string>
+    <string name="fxl_sty1_by_source">Por el brillo de la fuente</string>
+    <string name="fxl_sty1_brightness_gain">Ganancia del brillo</string>
+    <string name="fxl_sty1_smooth_curve">Curva suave</string>
+    <string name="fxl_sty1_blur_inside">Desenfoque dentro</string>
+    <string name="fxl_sty1_source_brightness">Brillo de la fuente</string>
+    <string name="fxl_sty1_combine">Combinar</string>
+    <string name="fxo_sty1_composite">Componer</string>
+    <string name="fxo_sty1_subtract_inv">Restar invertido</string>
+    <string name="fxo_sty1_vignette_only">Solo la viñeta</string>
+    <string name="fxo_sty1_vignette_only_inv">Solo la viñeta invertida</string>
+    <string name="fxl_sty1_blocks_width">Bloques a lo ancho</string>
+    <string name="fxl_sty1_smooth_colors">Suavizar colores</string>
+    <string name="fx_desc_sty1_solarize_fold">Solarización: invierte los tonos por encima del umbral.</string>
+    <string name="fx_desc_sty1_bleach_bypass_luma">Bleach bypass: más contraste y menos color, como película.</string>
+    <string name="fx_desc_sty1_pseudo_color_hue">Pinta la imagen con colores sacados del brillo.</string>
+    <string name="fx_desc_sty1_vignette_ellipse">Viñeta: oscurece o tiñe los bordes de la imagen.</string>
+    <string name="fx_desc_sty1_mosaic_center">Mosaico de bloques con el color del centro de cada uno.</string>
+</resources>

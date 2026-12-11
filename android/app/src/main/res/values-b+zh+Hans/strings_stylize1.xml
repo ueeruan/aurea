@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sty1_scale_lights">高光比例</string>
+    <string name="fxl_sty1_grain_red">红色颗粒</string>
+    <string name="fxl_sty1_grain_green">绿色颗粒</string>
+    <string name="fxl_sty1_grain_blue">蓝色颗粒</string>
+    <string name="fxl_sty1_grain_darks">暗部颗粒</string>
+    <string name="fxl_sty1_grain_blur">颗粒模糊</string>
+    <string name="fxl_sty1_grain_blur_red">红色颗粒模糊</string>
+    <string name="fxl_sty1_grain_blur_green">绿色颗粒模糊</string>
+    <string name="fxl_sty1_grain_blur_blue">蓝色颗粒模糊</string>
+    <string name="fxl_sty1_grain_mono">单色颗粒</string>
+    <string name="fxl_sty1_grain_seed">颗粒种子</string>
+    <string name="fxl_sty1_scale_colors">颜色比例</string>
+    <string name="fxl_sty1_hue_shift">色相偏移</string>
+    <string name="fxl_sty1_by_source">按源亮度</string>
+    <string name="fxl_sty1_brightness_gain">亮度增益</string>
+    <string name="fxl_sty1_smooth_curve">平滑曲线</string>
+    <string name="fxl_sty1_blur_inside">内部模糊</string>
+    <string name="fxl_sty1_source_brightness">源亮度</string>
+    <string name="fxl_sty1_combine">合成</string>
+    <string name="fxo_sty1_composite">合成</string>
+    <string name="fxo_sty1_subtract_inv">反向相减</string>
+    <string name="fxo_sty1_vignette_only">仅暗角</string>
+    <string name="fxo_sty1_vignette_only_inv">仅反向暗角</string>
+    <string name="fxl_sty1_blocks_width">横向块数</string>
+    <string name="fxl_sty1_smooth_colors">平滑颜色</string>
+    <string name="fx_desc_sty1_solarize_fold">曝光过度效果：反转阈值以上的色调。</string>
+    <string name="fx_desc_sty1_bleach_bypass_luma">漂白效果：像胶片一样更高对比、更少色彩。</string>
+    <string name="fx_desc_sty1_pseudo_color_hue">用亮度决定的颜色给图像上色。</string>
+    <string name="fx_desc_sty1_vignette_ellipse">暗角：压暗或着色图像边缘。</string>
+    <string name="fx_desc_sty1_mosaic_center">以每块中心颜色组成的马赛克。</string>
+</resources>

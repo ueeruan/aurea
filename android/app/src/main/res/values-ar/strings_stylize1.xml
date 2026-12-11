@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sty1_scale_lights">مقياس الإضاءات</string>
+    <string name="fxl_sty1_grain_red">حبيبات في الأحمر</string>
+    <string name="fxl_sty1_grain_green">حبيبات في الأخضر</string>
+    <string name="fxl_sty1_grain_blue">حبيبات في الأزرق</string>
+    <string name="fxl_sty1_grain_darks">حبيبات في الظلال</string>
+    <string name="fxl_sty1_grain_blur">تمويه الحبيبات</string>
+    <string name="fxl_sty1_grain_blur_red">تمويه الحبيبات الحمراء</string>
+    <string name="fxl_sty1_grain_blur_green">تمويه الحبيبات الخضراء</string>
+    <string name="fxl_sty1_grain_blur_blue">تمويه الحبيبات الزرقاء</string>
+    <string name="fxl_sty1_grain_mono">حبيبات أحادية</string>
+    <string name="fxl_sty1_grain_seed">بذرة الحبيبات</string>
+    <string name="fxl_sty1_scale_colors">مقياس الألوان</string>
+    <string name="fxl_sty1_hue_shift">إزاحة التدرج</string>
+    <string name="fxl_sty1_by_source">حسب سطوع المصدر</string>
+    <string name="fxl_sty1_brightness_gain">كسب السطوع</string>
+    <string name="fxl_sty1_smooth_curve">منحنى ناعم</string>
+    <string name="fxl_sty1_blur_inside">تمويه في الداخل</string>
+    <string name="fxl_sty1_source_brightness">سطوع المصدر</string>
+    <string name="fxl_sty1_combine">دمج</string>
+    <string name="fxo_sty1_composite">تركيب</string>
+    <string name="fxo_sty1_subtract_inv">طرح معكوس</string>
+    <string name="fxo_sty1_vignette_only">التظليل فقط</string>
+    <string name="fxo_sty1_vignette_only_inv">التظليل المعكوس فقط</string>
+    <string name="fxl_sty1_blocks_width">كتل بالعرض</string>
+    <string name="fxl_sty1_smooth_colors">تنعيم الألوان</string>
+    <string name="fx_desc_sty1_solarize_fold">تشميس: يعكس الدرجات فوق العتبة.</string>
+    <string name="fx_desc_sty1_bleach_bypass_luma">تجاوز التبييض: تباين أكبر ولون أقل كالأفلام.</string>
+    <string name="fx_desc_sty1_pseudo_color_hue">يلوّن الصورة بألوان مأخوذة من السطوع.</string>
+    <string name="fx_desc_sty1_vignette_ellipse">تظليل: يعتّم حواف الصورة أو يلوّنها.</string>
+    <string name="fx_desc_sty1_mosaic_center">فسيفساء من كتل بلون مركز كل منها.</string>
+</resources>

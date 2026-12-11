@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sty1_scale_lights">Scale lights</string>
+    <string name="fxl_sty1_grain_red">Grain on red</string>
+    <string name="fxl_sty1_grain_green">Grain on green</string>
+    <string name="fxl_sty1_grain_blue">Grain on blue</string>
+    <string name="fxl_sty1_grain_darks">Grain in darks</string>
+    <string name="fxl_sty1_grain_blur">Grain blur</string>
+    <string name="fxl_sty1_grain_blur_red">Red grain blur</string>
+    <string name="fxl_sty1_grain_blur_green">Green grain blur</string>
+    <string name="fxl_sty1_grain_blur_blue">Blue grain blur</string>
+    <string name="fxl_sty1_grain_mono">Mono grain</string>
+    <string name="fxl_sty1_grain_seed">Grain seed</string>
+    <string name="fxl_sty1_scale_colors">Color scale</string>
+    <string name="fxl_sty1_hue_shift">Hue shift</string>
+    <string name="fxl_sty1_by_source">By source brightness</string>
+    <string name="fxl_sty1_brightness_gain">Brightness gain</string>
+    <string name="fxl_sty1_smooth_curve">Smooth curve</string>
+    <string name="fxl_sty1_blur_inside">Blur inside</string>
+    <string name="fxl_sty1_source_brightness">Source brightness</string>
+    <string name="fxl_sty1_combine">Combine</string>
+    <string name="fxo_sty1_composite">Composite</string>
+    <string name="fxo_sty1_subtract_inv">Subtract inverted</string>
+    <string name="fxo_sty1_vignette_only">Vignette only</string>
+    <string name="fxo_sty1_vignette_only_inv">Vignette only inverted</string>
+    <string name="fxl_sty1_blocks_width">Blocks across</string>
+    <string name="fxl_sty1_smooth_colors">Smooth colors</string>
+    <string name="fx_desc_sty1_solarize_fold">Solarization: inverts tones above the threshold.</string>
+    <string name="fx_desc_sty1_bleach_bypass_luma">Bleach bypass: more contrast and less color, like film.</string>
+    <string name="fx_desc_sty1_pseudo_color_hue">Paints the image with colors taken from brightness.</string>
+    <string name="fx_desc_sty1_vignette_ellipse">Vignette: darkens or tints the edges of the image.</string>
+    <string name="fx_desc_sty1_mosaic_center">Block mosaic using each block\'s center color.</string>
+</resources>

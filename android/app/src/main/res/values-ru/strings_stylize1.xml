@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sty1_scale_lights">Масштаб светов</string>
+    <string name="fxl_sty1_grain_red">Зерно в красном</string>
+    <string name="fxl_sty1_grain_green">Зерно в зелёном</string>
+    <string name="fxl_sty1_grain_blue">Зерно в синем</string>
+    <string name="fxl_sty1_grain_darks">Зерно в тенях</string>
+    <string name="fxl_sty1_grain_blur">Размытие зерна</string>
+    <string name="fxl_sty1_grain_blur_red">Размытие красного зерна</string>
+    <string name="fxl_sty1_grain_blur_green">Размытие зелёного зерна</string>
+    <string name="fxl_sty1_grain_blur_blue">Размытие синего зерна</string>
+    <string name="fxl_sty1_grain_mono">Моно-зерно</string>
+    <string name="fxl_sty1_grain_seed">Зерно генератора</string>
+    <string name="fxl_sty1_scale_colors">Масштаб цветов</string>
+    <string name="fxl_sty1_hue_shift">Сдвиг оттенка</string>
+    <string name="fxl_sty1_by_source">По яркости источника</string>
+    <string name="fxl_sty1_brightness_gain">Усиление яркости</string>
+    <string name="fxl_sty1_smooth_curve">Плавная кривая</string>
+    <string name="fxl_sty1_blur_inside">Размытие внутри</string>
+    <string name="fxl_sty1_source_brightness">Яркость источника</string>
+    <string name="fxl_sty1_combine">Совмещение</string>
+    <string name="fxo_sty1_composite">Наложение</string>
+    <string name="fxo_sty1_subtract_inv">Вычесть инвертированное</string>
+    <string name="fxo_sty1_vignette_only">Только виньетка</string>
+    <string name="fxo_sty1_vignette_only_inv">Только виньетка, инверт.</string>
+    <string name="fxl_sty1_blocks_width">Блоков по ширине</string>
+    <string name="fxl_sty1_smooth_colors">Сгладить цвета</string>
+    <string name="fx_desc_sty1_solarize_fold">Соляризация: инвертирует тона выше порога.</string>
+    <string name="fx_desc_sty1_bleach_bypass_luma">Отбеливание: больше контраста и меньше цвета, как на плёнке.</string>
+    <string name="fx_desc_sty1_pseudo_color_hue">Раскрашивает изображение цветами по яркости.</string>
+    <string name="fx_desc_sty1_vignette_ellipse">Виньетка: затемняет или окрашивает края изображения.</string>
+    <string name="fx_desc_sty1_mosaic_center">Мозаика из блоков цвета их центра.</string>
+</resources>

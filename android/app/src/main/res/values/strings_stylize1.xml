@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sty1_scale_lights">Escala das luzes</string>
+    <string name="fxl_sty1_grain_red">Grão no vermelho</string>
+    <string name="fxl_sty1_grain_green">Grão no verde</string>
+    <string name="fxl_sty1_grain_blue">Grão no azul</string>
+    <string name="fxl_sty1_grain_darks">Grão nos escuros</string>
+    <string name="fxl_sty1_grain_blur">Desfoque do grão</string>
+    <string name="fxl_sty1_grain_blur_red">Desfoque do grão vermelho</string>
+    <string name="fxl_sty1_grain_blur_green">Desfoque do grão verde</string>
+    <string name="fxl_sty1_grain_blur_blue">Desfoque do grão azul</string>
+    <string name="fxl_sty1_grain_mono">Grão mono</string>
+    <string name="fxl_sty1_grain_seed">Semente do grão</string>
+    <string name="fxl_sty1_scale_colors">Escala das cores</string>
+    <string name="fxl_sty1_hue_shift">Deslocar matiz</string>
+    <string name="fxl_sty1_by_source">Pelo brilho da fonte</string>
+    <string name="fxl_sty1_brightness_gain">Ganho do brilho</string>
+    <string name="fxl_sty1_smooth_curve">Curva suave</string>
+    <string name="fxl_sty1_blur_inside">Desfoque dentro</string>
+    <string name="fxl_sty1_source_brightness">Brilho da fonte</string>
+    <string name="fxl_sty1_combine">Combinar</string>
+    <string name="fxo_sty1_composite">Compor</string>
+    <string name="fxo_sty1_subtract_inv">Subtrair invertido</string>
+    <string name="fxo_sty1_vignette_only">Só a vinheta</string>
+    <string name="fxo_sty1_vignette_only_inv">Só a vinheta invertida</string>
+    <string name="fxl_sty1_blocks_width">Blocos na largura</string>
+    <string name="fxl_sty1_smooth_colors">Suavizar cores</string>
+    <string name="fx_desc_sty1_solarize_fold">Solarização: inverte os tons acima do limiar.</string>
+    <string name="fx_desc_sty1_bleach_bypass_luma">Bleach bypass: mais contraste e menos cor, como filme.</string>
+    <string name="fx_desc_sty1_pseudo_color_hue">Pinta a imagem com cores tiradas do brilho.</string>
+    <string name="fx_desc_sty1_vignette_ellipse">Vinheta: escurece ou colore as bordas da imagem.</string>
+    <string name="fx_desc_sty1_mosaic_center">Mosaico de blocos com a cor do centro de cada um.</string>
+</resources>

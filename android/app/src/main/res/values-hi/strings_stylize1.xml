@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sty1_scale_lights">रोशनी का स्केल</string>
+    <string name="fxl_sty1_grain_red">लाल में ग्रेन</string>
+    <string name="fxl_sty1_grain_green">हरे में ग्रेन</string>
+    <string name="fxl_sty1_grain_blue">नीले में ग्रेन</string>
+    <string name="fxl_sty1_grain_darks">गहरे हिस्सों में ग्रेन</string>
+    <string name="fxl_sty1_grain_blur">ग्रेन ब्लर</string>
+    <string name="fxl_sty1_grain_blur_red">लाल ग्रेन ब्लर</string>
+    <string name="fxl_sty1_grain_blur_green">हरा ग्रेन ब्लर</string>
+    <string name="fxl_sty1_grain_blur_blue">नीला ग्रेन ब्लर</string>
+    <string name="fxl_sty1_grain_mono">मोनो ग्रेन</string>
+    <string name="fxl_sty1_grain_seed">ग्रेन बीज</string>
+    <string name="fxl_sty1_scale_colors">रंगों का स्केल</string>
+    <string name="fxl_sty1_hue_shift">ह्यू खिसकाएँ</string>
+    <string name="fxl_sty1_by_source">स्रोत की ब्राइटनेस से</string>
+    <string name="fxl_sty1_brightness_gain">ब्राइटनेस गेन</string>
+    <string name="fxl_sty1_smooth_curve">स्मूद कर्व</string>
+    <string name="fxl_sty1_blur_inside">अंदर ब्लर</string>
+    <string name="fxl_sty1_source_brightness">स्रोत की ब्राइटनेस</string>
+    <string name="fxl_sty1_combine">मिलाएँ</string>
+    <string name="fxo_sty1_composite">कंपोज़िट</string>
+    <string name="fxo_sty1_subtract_inv">उल्टा घटाएँ</string>
+    <string name="fxo_sty1_vignette_only">सिर्फ़ विनेट</string>
+    <string name="fxo_sty1_vignette_only_inv">सिर्फ़ उल्टा विनेट</string>
+    <string name="fxl_sty1_blocks_width">चौड़ाई में ब्लॉक</string>
+    <string name="fxl_sty1_smooth_colors">रंग स्मूद करें</string>
+    <string name="fx_desc_sty1_solarize_fold">सोलराइज़ेशन: थ्रेशोल्ड से ऊपर के टोन उलट देता है।</string>
+    <string name="fx_desc_sty1_bleach_bypass_luma">ब्लीच बायपास: फ़िल्म जैसा ज़्यादा कंट्रास्ट और कम रंग।</string>
+    <string name="fx_desc_sty1_pseudo_color_hue">ब्राइटनेस से निकले रंगों से इमेज रंगता है।</string>
+    <string name="fx_desc_sty1_vignette_ellipse">विनेट: इमेज के किनारों को गहरा या रंगीन करता है।</string>
+    <string name="fx_desc_sty1_mosaic_center">हर ब्लॉक के बीच के रंग वाला मोज़ेक।</string>
+</resources>

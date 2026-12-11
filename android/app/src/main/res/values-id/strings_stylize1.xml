@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sty1_scale_lights">Skala terang</string>
+    <string name="fxl_sty1_grain_red">Grain merah</string>
+    <string name="fxl_sty1_grain_green">Grain hijau</string>
+    <string name="fxl_sty1_grain_blue">Grain biru</string>
+    <string name="fxl_sty1_grain_darks">Grain di gelap</string>
+    <string name="fxl_sty1_grain_blur">Blur grain</string>
+    <string name="fxl_sty1_grain_blur_red">Blur grain merah</string>
+    <string name="fxl_sty1_grain_blur_green">Blur grain hijau</string>
+    <string name="fxl_sty1_grain_blur_blue">Blur grain biru</string>
+    <string name="fxl_sty1_grain_mono">Grain mono</string>
+    <string name="fxl_sty1_grain_seed">Benih grain</string>
+    <string name="fxl_sty1_scale_colors">Skala warna</string>
+    <string name="fxl_sty1_hue_shift">Geser rona</string>
+    <string name="fxl_sty1_by_source">Menurut kecerahan sumber</string>
+    <string name="fxl_sty1_brightness_gain">Penguatan kecerahan</string>
+    <string name="fxl_sty1_smooth_curve">Kurva halus</string>
+    <string name="fxl_sty1_blur_inside">Blur di dalam</string>
+    <string name="fxl_sty1_source_brightness">Kecerahan sumber</string>
+    <string name="fxl_sty1_combine">Gabungkan</string>
+    <string name="fxo_sty1_composite">Komposit</string>
+    <string name="fxo_sty1_subtract_inv">Kurangi terbalik</string>
+    <string name="fxo_sty1_vignette_only">Hanya vinyet</string>
+    <string name="fxo_sty1_vignette_only_inv">Hanya vinyet terbalik</string>
+    <string name="fxl_sty1_blocks_width">Blok melintang</string>
+    <string name="fxl_sty1_smooth_colors">Haluskan warna</string>
+    <string name="fx_desc_sty1_solarize_fold">Solarisasi: membalik nada di atas ambang.</string>
+    <string name="fx_desc_sty1_bleach_bypass_luma">Bleach bypass: kontras lebih, warna kurang, seperti film.</string>
+    <string name="fx_desc_sty1_pseudo_color_hue">Mewarnai gambar dengan warna dari kecerahan.</string>
+    <string name="fx_desc_sty1_vignette_ellipse">Vinyet: menggelapkan atau mewarnai tepi gambar.</string>
+    <string name="fx_desc_sty1_mosaic_center">Mozaik blok dengan warna tengah tiap blok.</string>
+</resources>

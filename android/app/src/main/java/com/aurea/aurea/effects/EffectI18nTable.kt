@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(10478).apply {
+        HashMap<Long, IntArray>(10582).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -52,6 +52,7 @@ internal object EffectI18nTable {
             part41(this)
             part42(this)
             part43(this)
+            part44(this)
         }
     }
 
@@ -5424,6 +5425,61 @@ internal object EffectI18nTable {
         m.put("aurea.distort.warp_repeat_average", 12, /* wrap_x */ intArrayOf(R.string.fxl_115_wrap_x, R.string.fxo_none, R.string.fxo_repeat, R.string.fxo_reflect))
         m.put("aurea.distort.warp_repeat_average", 13, /* wrap_y */ intArrayOf(R.string.fxl_115_wrap_y, R.string.fxo_none, R.string.fxo_repeat, R.string.fxo_reflect))
         m.put("aurea.distort.warp_repeat_average", 14, /* filter */ intArrayOf(R.string.fxl_115_filter))
+        m.put("aurea.stylize.solarize_fold", 0, /* threshold */ intArrayOf(R.string.fx_limiar))
+        m.put("aurea.stylize.solarize_fold", 1, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.stylize.solarize_fold", 2, /* invert */ intArrayOf(R.string.fx_inverter))
+        m.put("aurea.stylize.solarize_fold", 3, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.stylize.solarize_fold", 4, /* offset_darks */ intArrayOf(R.string.fxl_115_offset_darks))
+        m.put("aurea.stylize.bleach_bypass_luma", 0, /* amount */ intArrayOf(R.string.fx045g_amount))
+        m.put("aurea.stylize.bleach_bypass_luma", 1, /* soft_focus */ intArrayOf(R.string.fx_name_refined_softfocus))
+        m.put("aurea.stylize.bleach_bypass_luma", 2, /* sharpen */ intArrayOf(R.string.fxl_sharpen))
+        m.put("aurea.stylize.bleach_bypass_luma", 3, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.stylize.bleach_bypass_luma", 4, /* scale_lights */ intArrayOf(R.string.fxl_sty1_scale_lights))
+        m.put("aurea.stylize.bleach_bypass_luma", 5, /* offset_darks */ intArrayOf(R.string.fxl_115_offset_darks))
+        m.put("aurea.stylize.bleach_bypass_luma", 6, /* grain_amp */ intArrayOf(R.string.fx_name_grain))
+        m.put("aurea.stylize.bleach_bypass_luma", 7, /* grain_amp_red */ intArrayOf(R.string.fxl_sty1_grain_red))
+        m.put("aurea.stylize.bleach_bypass_luma", 8, /* grain_amp_green */ intArrayOf(R.string.fxl_sty1_grain_green))
+        m.put("aurea.stylize.bleach_bypass_luma", 9, /* grain_amp_blue */ intArrayOf(R.string.fxl_sty1_grain_blue))
+        m.put("aurea.stylize.bleach_bypass_luma", 10, /* grain_amp_darks */ intArrayOf(R.string.fxl_sty1_grain_darks))
+        m.put("aurea.stylize.bleach_bypass_luma", 11, /* grain_amp_brights */ intArrayOf(R.string.fxl_highlights_grain))
+        m.put("aurea.stylize.bleach_bypass_luma", 12, /* grain_blur */ intArrayOf(R.string.fxl_sty1_grain_blur))
+        m.put("aurea.stylize.bleach_bypass_luma", 13, /* grain_blur_red */ intArrayOf(R.string.fxl_sty1_grain_blur_red))
+        m.put("aurea.stylize.bleach_bypass_luma", 14, /* grain_blur_green */ intArrayOf(R.string.fxl_sty1_grain_blur_green))
+        m.put("aurea.stylize.bleach_bypass_luma", 15, /* grain_blur_blue */ intArrayOf(R.string.fxl_sty1_grain_blur_blue))
+        m.put("aurea.stylize.bleach_bypass_luma", 16, /* grain_mono */ intArrayOf(R.string.fxl_sty1_grain_mono))
+        m.put("aurea.stylize.bleach_bypass_luma", 17, /* grain_seed */ intArrayOf(R.string.fxl_sty1_grain_seed))
+        m.put("aurea.stylize.bleach_bypass_luma", 18, /* scale_colors */ intArrayOf(R.string.fxl_sty1_scale_colors))
+        m.put("aurea.stylize.pseudo_color_hue", 0, /* frequency */ intArrayOf(R.string.fxl_frequency))
+        m.put("aurea.stylize.pseudo_color_hue", 1, /* hue_shift */ intArrayOf(R.string.fxl_sty1_hue_shift))
+        m.put("aurea.stylize.pseudo_color_hue", 2, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.stylize.pseudo_color_hue", 3, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.stylize.pseudo_color_hue", 4, /* scale_by_source */ intArrayOf(R.string.fxl_sty1_by_source))
+        m.put("aurea.stylize.pseudo_color_hue", 5, /* scale_by_src_amp */ intArrayOf(R.string.fxl_sty1_brightness_gain))
+        m.put("aurea.stylize.pseudo_color_hue", 6, /* mix_with_source */ intArrayOf(R.string.fxl_blend_with_original))
+        m.put("aurea.stylize.vignette_ellipse", 0, /* center */ intArrayOf(R.string.fxl_center))
+        m.put("aurea.stylize.vignette_ellipse", 1, /* squareness */ intArrayOf(R.string.fxo_square))
+        m.put("aurea.stylize.vignette_ellipse", 2, /* radius */ intArrayOf(R.string.fxl_radius))
+        m.put("aurea.stylize.vignette_ellipse", 3, /* rel_height */ intArrayOf(R.string.fxl_relative_height))
+        m.put("aurea.stylize.vignette_ellipse", 4, /* rel_width */ intArrayOf(R.string.fxl_relative_width))
+        m.put("aurea.stylize.vignette_ellipse", 5, /* rotate */ intArrayOf(R.string.fxl_rotate))
+        m.put("aurea.stylize.vignette_ellipse", 6, /* edge_softness */ intArrayOf(R.string.fx_suavidade_borda))
+        m.put("aurea.stylize.vignette_ellipse", 7, /* smooth_curve */ intArrayOf(R.string.fxl_sty1_smooth_curve))
+        m.put("aurea.stylize.vignette_ellipse", 8, /* color */ intArrayOf(R.string.fxl_color))
+        m.put("aurea.stylize.vignette_ellipse", 9, /* opacity */ intArrayOf(R.string.fxl_opacity))
+    }
+
+    private fun part44(m: HashMap<Long, IntArray>) {
+        m.put("aurea.stylize.vignette_ellipse", 10, /* blur_amount */ intArrayOf(R.string.fxl_blur))
+        m.put("aurea.stylize.vignette_ellipse", 11, /* blur_inside */ intArrayOf(R.string.fxl_sty1_blur_inside))
+        m.put("aurea.stylize.vignette_ellipse", 12, /* source_brightness */ intArrayOf(R.string.fxl_sty1_source_brightness))
+        m.put("aurea.stylize.vignette_ellipse", 13, /* combine */ intArrayOf(R.string.fxl_sty1_combine, R.string.fxo_sty1_composite, R.string.fxo_multiply, R.string.fxo_add_2, R.string.fxo_screen, R.string.fxo_sty1_subtract_inv, R.string.fxo_sty1_vignette_only, R.string.fxo_sty1_vignette_only_inv))
+        m.put("aurea.stylize.mosaic_center", 0, /* pixel_frequency */ intArrayOf(R.string.fxl_sty1_blocks_width))
+        m.put("aurea.stylize.mosaic_center", 1, /* pixel_rel_height */ intArrayOf(R.string.fxl_relative_height))
+        m.put("aurea.stylize.mosaic_center", 2, /* pixel_shift_x */ intArrayOf(R.string.fxl_shift_x))
+        m.put("aurea.stylize.mosaic_center", 3, /* pixel_shift_y */ intArrayOf(R.string.fxl_shift_y))
+        m.put("aurea.stylize.mosaic_center", 4, /* smooth_colors */ intArrayOf(R.string.fxl_sty1_smooth_colors))
+        m.put("aurea.stylize.mosaic_center", 5, /* mix_with_source */ intArrayOf(R.string.fxl_blend_with_original))
+        m.put("aurea.stylize.mosaic_center", 6, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */

@@ -7128,5 +7128,80 @@
  },
  "Quanto deformar": {
   "en": "Warp amount", "es": "Cantidad de deformación", "ru": "Сила деформации", "hi": "विकृति की मात्रा", "id": "Jumlah distorsi", "ar": "مقدار التشويه", "zh": "变形量"
+ },
+ "Escala das luzes": {
+  "en": "Scale lights", "es": "Escala de luces", "ru": "Масштаб светов", "hi": "रोशनी का स्केल", "id": "Skala terang", "ar": "مقياس الإضاءات", "zh": "高光比例"
+ },
+ "Grão no vermelho": {
+  "en": "Grain on red", "es": "Grano en rojo", "ru": "Зерно в красном", "hi": "लाल में ग्रेन", "id": "Grain merah", "ar": "حبيبات في الأحمر", "zh": "红色颗粒"
+ },
+ "Grão no verde": {
+  "en": "Grain on green", "es": "Grano en verde", "ru": "Зерно в зелёном", "hi": "हरे में ग्रेन", "id": "Grain hijau", "ar": "حبيبات في الأخضر", "zh": "绿色颗粒"
+ },
+ "Grão no azul": {
+  "en": "Grain on blue", "es": "Grano en azul", "ru": "Зерно в синем", "hi": "नीले में ग्रेन", "id": "Grain biru", "ar": "حبيبات في الأزرق", "zh": "蓝色颗粒"
+ },
+ "Grão nos escuros": {
+  "en": "Grain in darks", "es": "Grano en sombras", "ru": "Зерно в тенях", "hi": "गहरे हिस्सों में ग्रेन", "id": "Grain di gelap", "ar": "حبيبات في الظلال", "zh": "暗部颗粒"
+ },
+ "Desfoque do grão": {
+  "en": "Grain blur", "es": "Desenfoque del grano", "ru": "Размытие зерна", "hi": "ग्रेन ब्लर", "id": "Blur grain", "ar": "تمويه الحبيبات", "zh": "颗粒模糊"
+ },
+ "Desfoque do grão vermelho": {
+  "en": "Red grain blur", "es": "Desenfoque del grano rojo", "ru": "Размытие красного зерна", "hi": "लाल ग्रेन ब्लर", "id": "Blur grain merah", "ar": "تمويه الحبيبات الحمراء", "zh": "红色颗粒模糊"
+ },
+ "Desfoque do grão verde": {
+  "en": "Green grain blur", "es": "Desenfoque del grano verde", "ru": "Размытие зелёного зерна", "hi": "हरा ग्रेन ब्लर", "id": "Blur grain hijau", "ar": "تمويه الحبيبات الخضراء", "zh": "绿色颗粒模糊"
+ },
+ "Desfoque do grão azul": {
+  "en": "Blue grain blur", "es": "Desenfoque del grano azul", "ru": "Размытие синего зерна", "hi": "नीला ग्रेन ब्लर", "id": "Blur grain biru", "ar": "تمويه الحبيبات الزرقاء", "zh": "蓝色颗粒模糊"
+ },
+ "Grão mono": {
+  "en": "Mono grain", "es": "Grano mono", "ru": "Моно-зерно", "hi": "मोनो ग्रेन", "id": "Grain mono", "ar": "حبيبات أحادية", "zh": "单色颗粒"
+ },
+ "Semente do grão": {
+  "en": "Grain seed", "es": "Semilla del grano", "ru": "Зерно генератора", "hi": "ग्रेन बीज", "id": "Benih grain", "ar": "بذرة الحبيبات", "zh": "颗粒种子"
+ },
+ "Escala das cores": {
+  "en": "Color scale", "es": "Escala de colores", "ru": "Масштаб цветов", "hi": "रंगों का स्केल", "id": "Skala warna", "ar": "مقياس الألوان", "zh": "颜色比例"
+ },
+ "Deslocar matiz": {
+  "en": "Hue shift", "es": "Desplazar tono", "ru": "Сдвиг оттенка", "hi": "ह्यू खिसकाएँ", "id": "Geser rona", "ar": "إزاحة التدرج", "zh": "色相偏移"
+ },
+ "Pelo brilho da fonte": {
+  "en": "By source brightness", "es": "Por el brillo de la fuente", "ru": "По яркости источника", "hi": "स्रोत की ब्राइटनेस से", "id": "Menurut kecerahan sumber", "ar": "حسب سطوع المصدر", "zh": "按源亮度"
+ },
+ "Ganho do brilho": {
+  "en": "Brightness gain", "es": "Ganancia del brillo", "ru": "Усиление яркости", "hi": "ब्राइटनेस गेन", "id": "Penguatan kecerahan", "ar": "كسب السطوع", "zh": "亮度增益"
+ },
+ "Curva suave": {
+  "en": "Smooth curve", "es": "Curva suave", "ru": "Плавная кривая", "hi": "स्मूद कर्व", "id": "Kurva halus", "ar": "منحنى ناعم", "zh": "平滑曲线"
+ },
+ "Desfoque dentro": {
+  "en": "Blur inside", "es": "Desenfoque dentro", "ru": "Размытие внутри", "hi": "अंदर ब्लर", "id": "Blur di dalam", "ar": "تمويه في الداخل", "zh": "内部模糊"
+ },
+ "Brilho da fonte": {
+  "en": "Source brightness", "es": "Brillo de la fuente", "ru": "Яркость источника", "hi": "स्रोत की ब्राइटनेस", "id": "Kecerahan sumber", "ar": "سطوع المصدر", "zh": "源亮度"
+ },
+ "Combinar": {
+  "en": "Combine", "es": "Combinar", "ru": "Совмещение", "hi": "मिलाएँ", "id": "Gabungkan", "ar": "دمج", "zh": "合成"
+ },
+ "Compor": {
+  "en": "Composite", "es": "Componer", "ru": "Наложение", "hi": "कंपोज़िट", "id": "Komposit", "ar": "تركيب", "zh": "合成"
+ },
+ "Subtrair invertido": {
+  "en": "Subtract inverted", "es": "Restar invertido", "ru": "Вычесть инвертированное", "hi": "उल्टा घटाएँ", "id": "Kurangi terbalik", "ar": "طرح معكوس", "zh": "反向相减"
+ },
+ "Só a vinheta": {
+  "en": "Vignette only", "es": "Solo la viñeta", "ru": "Только виньетка", "hi": "सिर्फ़ विनेट", "id": "Hanya vinyet", "ar": "التظليل فقط", "zh": "仅暗角"
+ },
+ "Só a vinheta invertida": {
+  "en": "Vignette only inverted", "es": "Solo la viñeta invertida", "ru": "Только виньетка, инверт.", "hi": "सिर्फ़ उल्टा विनेट", "id": "Hanya vinyet terbalik", "ar": "التظليل المعكوس فقط", "zh": "仅反向暗角"
+ },
+ "Blocos na largura": {
+  "en": "Blocks across", "es": "Bloques a lo ancho", "ru": "Блоков по ширине", "hi": "चौड़ाई में ब्लॉक", "id": "Blok melintang", "ar": "كتل بالعرض", "zh": "横向块数"
+ },
+ "Suavizar cores": {
+  "en": "Smooth colors", "es": "Suavizar colores", "ru": "Сгладить цвета", "hi": "रंग स्मूद करें", "id": "Haluskan warna", "ar": "تنعيم الألوان", "zh": "平滑颜色"
  }
 }

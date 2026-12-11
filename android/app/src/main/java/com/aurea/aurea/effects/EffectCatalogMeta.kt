@@ -612,6 +612,11 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.distort.warp_magnify_glass", EffectMeta(R.string.fx_desc_dst1_warp_magnify_glass, AllTargets, "magnify lupa aumentar lente vidro zoom"))
     put("aurea.distort.warp_perspective_plane", EffectMeta(R.string.fx_desc_dst1_warp_perspective_plane, AllTargets, "perspective perspectiva chao plano infinito horizonte"))
     put("aurea.distort.warp_repeat_average", EffectMeta(R.string.fx_desc_dst1_warp_repeat_average, AllTargets, "repeat repetir copias eco zoom rastro"))
+    put("aurea.stylize.solarize_fold", EffectMeta(R.string.fx_desc_sty1_solarize_fold, AllTargets, "solarize solarizar inverter tons psicodelico"))
+    put("aurea.stylize.bleach_bypass_luma", EffectMeta(R.string.fx_desc_sty1_bleach_bypass_luma, AllTargets, "bleach bypass filme contraste dessaturar cinema"))
+    put("aurea.stylize.pseudo_color_hue", EffectMeta(R.string.fx_desc_sty1_pseudo_color_hue, AllTargets, "pseudo color pseudocor termico arco iris colorir"))
+    put("aurea.stylize.vignette_ellipse", EffectMeta(R.string.fx_desc_sty1_vignette_ellipse, AllTargets, "vignette vinheta bordas escurecer cinema foco"))
+    put("aurea.stylize.mosaic_center", EffectMeta(R.string.fx_desc_sty1_mosaic_center, AllTargets, "mosaic mosaico pixelar censura blocos pixel"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1050,7 +1055,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.blur.sharpen_detail_bands", "aurea.blur.edge_aware_domain", "aurea.blur.grain_remove_edges", "aurea.blur.deband_diffuse", "aurea.blur.transform_motion_shutter", "aurea.blur.defocus_prism_rings",
             "aurea.blur.rack_defocus_iris", "aurea.blur.edge_soften"),
         "stylize" to listOf("aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
-            "aurea.light.glow_orthicon"),
+            "aurea.light.glow_orthicon",
+            "aurea.stylize.solarize_fold", "aurea.stylize.bleach_bypass_luma", "aurea.stylize.pseudo_color_hue", "aurea.stylize.vignette_ellipse", "aurea.stylize.mosaic_center"),
     )
     val out = HashMap<Int, MutableList<String>>()
     table.forEach { (tag, keys) -> keys.forEach { out.getOrPut(effectTypeId(it)) { ArrayList() } += tag } }

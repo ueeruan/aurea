@@ -5256,6 +5256,58 @@ enum EffectI18nTable {
     aurea.distort.warp_repeat_average|12|wrap_x|fxl_115_wrap_x|fxo_none,fxo_repeat,fxo_reflect
     aurea.distort.warp_repeat_average|13|wrap_y|fxl_115_wrap_y|fxo_none,fxo_repeat,fxo_reflect
     aurea.distort.warp_repeat_average|14|filter|fxl_115_filter|
+    aurea.stylize.solarize_fold|0|threshold|fx_limiar|
+    aurea.stylize.solarize_fold|1|saturation|fx_saturacao|
+    aurea.stylize.solarize_fold|2|invert|fx_inverter|
+    aurea.stylize.solarize_fold|3|brightness|fxo_tracery_brightness|
+    aurea.stylize.solarize_fold|4|offset_darks|fxl_115_offset_darks|
+    aurea.stylize.bleach_bypass_luma|0|amount|fx045g_amount|
+    aurea.stylize.bleach_bypass_luma|1|soft_focus|fx_name_refined_softfocus|
+    aurea.stylize.bleach_bypass_luma|2|sharpen|fxl_sharpen|
+    aurea.stylize.bleach_bypass_luma|3|saturation|fx_saturacao|
+    aurea.stylize.bleach_bypass_luma|4|scale_lights|fxl_sty1_scale_lights|
+    aurea.stylize.bleach_bypass_luma|5|offset_darks|fxl_115_offset_darks|
+    aurea.stylize.bleach_bypass_luma|6|grain_amp|fx_name_grain|
+    aurea.stylize.bleach_bypass_luma|7|grain_amp_red|fxl_sty1_grain_red|
+    aurea.stylize.bleach_bypass_luma|8|grain_amp_green|fxl_sty1_grain_green|
+    aurea.stylize.bleach_bypass_luma|9|grain_amp_blue|fxl_sty1_grain_blue|
+    aurea.stylize.bleach_bypass_luma|10|grain_amp_darks|fxl_sty1_grain_darks|
+    aurea.stylize.bleach_bypass_luma|11|grain_amp_brights|fxl_highlights_grain|
+    aurea.stylize.bleach_bypass_luma|12|grain_blur|fxl_sty1_grain_blur|
+    aurea.stylize.bleach_bypass_luma|13|grain_blur_red|fxl_sty1_grain_blur_red|
+    aurea.stylize.bleach_bypass_luma|14|grain_blur_green|fxl_sty1_grain_blur_green|
+    aurea.stylize.bleach_bypass_luma|15|grain_blur_blue|fxl_sty1_grain_blur_blue|
+    aurea.stylize.bleach_bypass_luma|16|grain_mono|fxl_sty1_grain_mono|
+    aurea.stylize.bleach_bypass_luma|17|grain_seed|fxl_sty1_grain_seed|
+    aurea.stylize.bleach_bypass_luma|18|scale_colors|fxl_sty1_scale_colors|
+    aurea.stylize.pseudo_color_hue|0|frequency|fxl_frequency|
+    aurea.stylize.pseudo_color_hue|1|hue_shift|fxl_sty1_hue_shift|
+    aurea.stylize.pseudo_color_hue|2|saturation|fx_saturacao|
+    aurea.stylize.pseudo_color_hue|3|brightness|fxo_tracery_brightness|
+    aurea.stylize.pseudo_color_hue|4|scale_by_source|fxl_sty1_by_source|
+    aurea.stylize.pseudo_color_hue|5|scale_by_src_amp|fxl_sty1_brightness_gain|
+    aurea.stylize.pseudo_color_hue|6|mix_with_source|fxl_blend_with_original|
+    aurea.stylize.vignette_ellipse|0|center|fxl_center|
+    aurea.stylize.vignette_ellipse|1|squareness|fxo_square|
+    aurea.stylize.vignette_ellipse|2|radius|fxl_radius|
+    aurea.stylize.vignette_ellipse|3|rel_height|fxl_relative_height|
+    aurea.stylize.vignette_ellipse|4|rel_width|fxl_relative_width|
+    aurea.stylize.vignette_ellipse|5|rotate|fxl_rotate|
+    aurea.stylize.vignette_ellipse|6|edge_softness|fx_suavidade_borda|
+    aurea.stylize.vignette_ellipse|7|smooth_curve|fxl_sty1_smooth_curve|
+    aurea.stylize.vignette_ellipse|8|color|fxl_color|
+    aurea.stylize.vignette_ellipse|9|opacity|fxl_opacity|
+    aurea.stylize.vignette_ellipse|10|blur_amount|fxl_blur|
+    aurea.stylize.vignette_ellipse|11|blur_inside|fxl_sty1_blur_inside|
+    aurea.stylize.vignette_ellipse|12|source_brightness|fxl_sty1_source_brightness|
+    aurea.stylize.vignette_ellipse|13|combine|fxl_sty1_combine|fxo_sty1_composite,fxo_multiply,fxo_add_2,fxo_screen,fxo_sty1_subtract_inv,fxo_sty1_vignette_only,fxo_sty1_vignette_only_inv
+    aurea.stylize.mosaic_center|0|pixel_frequency|fxl_sty1_blocks_width|
+    aurea.stylize.mosaic_center|1|pixel_rel_height|fxl_relative_height|
+    aurea.stylize.mosaic_center|2|pixel_shift_x|fxl_shift_x|
+    aurea.stylize.mosaic_center|3|pixel_shift_y|fxl_shift_y|
+    aurea.stylize.mosaic_center|4|smooth_colors|fxl_sty1_smooth_colors|
+    aurea.stylize.mosaic_center|5|mix_with_source|fxl_blend_with_original|
+    aurea.stylize.mosaic_center|6|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     """
 
     /// "typeId#índice" → dica do parâmetro.

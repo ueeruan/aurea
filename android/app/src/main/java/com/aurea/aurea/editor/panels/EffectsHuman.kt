@@ -2429,6 +2429,11 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.distort.warp_magnify_glass", EffectHuman(keywords = "magnify lupa aumentar lente vidro zoom", principal = listOf(0, 3, 4, 5)))
     put("aurea.distort.warp_perspective_plane", EffectHuman(keywords = "perspective perspectiva chao plano infinito horizonte", principal = listOf(0, 1, 3, 4)))
     put("aurea.distort.warp_repeat_average", EffectHuman(keywords = "repeat repetir copias eco zoom rastro", principal = listOf(0, 2, 6, 3)))
+    put("aurea.stylize.solarize_fold", EffectHuman(keywords = "solarize solarizar inverter tons psicodelico", principal = listOf(0, 3, 1)))
+    put("aurea.stylize.bleach_bypass_luma", EffectHuman(keywords = "bleach bypass filme contraste dessaturar cinema", principal = listOf(0, 3, 4)))
+    put("aurea.stylize.pseudo_color_hue", EffectHuman(keywords = "pseudo color pseudocor termico arco iris colorir", principal = listOf(0, 1, 2)))
+    put("aurea.stylize.vignette_ellipse", EffectHuman(keywords = "vignette vinheta bordas escurecer cinema foco", principal = listOf(2, 6, 8, 9, 0)))
+    put("aurea.stylize.mosaic_center", EffectHuman(keywords = "mosaic mosaico pixelar censura blocos pixel", principal = listOf(0, 1, 4)))
 }
 
 /**

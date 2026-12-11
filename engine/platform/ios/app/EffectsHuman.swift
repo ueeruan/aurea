@@ -2068,6 +2068,11 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.distort.warp_magnify_glass", FxEffectHuman(keywords: "magnify lupa aumentar lente vidro zoom", principal: [0, 3, 4, 5])),
     ("aurea.distort.warp_perspective_plane", FxEffectHuman(keywords: "perspective perspectiva chao plano infinito horizonte", principal: [0, 1, 3, 4])),
     ("aurea.distort.warp_repeat_average", FxEffectHuman(keywords: "repeat repetir copias eco zoom rastro", principal: [0, 2, 6, 3])),
+    ("aurea.stylize.solarize_fold", FxEffectHuman(keywords: "solarize solarizar inverter tons psicodelico", principal: [0, 3, 1])),
+    ("aurea.stylize.bleach_bypass_luma", FxEffectHuman(keywords: "bleach bypass filme contraste dessaturar cinema", principal: [0, 3, 4])),
+    ("aurea.stylize.pseudo_color_hue", FxEffectHuman(keywords: "pseudo color pseudocor termico arco iris colorir", principal: [0, 1, 2])),
+    ("aurea.stylize.vignette_ellipse", FxEffectHuman(keywords: "vignette vinheta bordas escurecer cinema foco", principal: [2, 6, 8, 9, 0])),
+    ("aurea.stylize.mosaic_center", FxEffectHuman(keywords: "mosaic mosaico pixelar censura blocos pixel", principal: [0, 1, 4])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2778,6 +2783,11 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.distort.warp_magnify_glass", "fx_desc_dst1_warp_magnify_glass", FxAllTargets, "magnify lupa aumentar lente vidro zoom")
     put("aurea.distort.warp_perspective_plane", "fx_desc_dst1_warp_perspective_plane", FxAllTargets, "perspective perspectiva chao plano infinito horizonte")
     put("aurea.distort.warp_repeat_average", "fx_desc_dst1_warp_repeat_average", FxAllTargets, "repeat repetir copias eco zoom rastro")
+    put("aurea.stylize.solarize_fold", "fx_desc_sty1_solarize_fold", FxAllTargets, "solarize solarizar inverter tons psicodelico")
+    put("aurea.stylize.bleach_bypass_luma", "fx_desc_sty1_bleach_bypass_luma", FxAllTargets, "bleach bypass filme contraste dessaturar cinema")
+    put("aurea.stylize.pseudo_color_hue", "fx_desc_sty1_pseudo_color_hue", FxAllTargets, "pseudo color pseudocor termico arco iris colorir")
+    put("aurea.stylize.vignette_ellipse", "fx_desc_sty1_vignette_ellipse", FxAllTargets, "vignette vinheta bordas escurecer cinema foco")
+    put("aurea.stylize.mosaic_center", "fx_desc_sty1_mosaic_center", FxAllTargets, "mosaic mosaico pixelar censura blocos pixel")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

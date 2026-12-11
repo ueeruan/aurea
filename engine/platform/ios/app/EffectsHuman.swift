@@ -1138,6 +1138,20 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.distort.warp_puff", FxEffectHuman(keywords: "warppuff warp puff inchar inflar bordas derreter estilizar", principal: [0, 1, 2, 3])),
     ("aurea.distort.warp_chroma", FxEffectHuman(keywords: "warpchroma warp chroma aberracao cromatica rgb prisma arco iris zoom rastro", principal: [0, 1, 2, 6, 10])),
     ("aurea.blur.distort_blur", FxEffectHuman(keywords: "distortblur distort blur desfoque direcional lente vidro textura derreter", principal: [0, 1, 2, 3])),
+    // Ajustes de cor: nome em inglês no cartão; as palavras ajudam a busca.
+    ("aurea.color.weighted_mono", FxEffectHuman(keywords: "monochrome mono preto e branco pb cinza peso canais vermelho verde azul", principal: [0, 1, 2, 3, 4])),
+    ("aurea.color.gamma_rgb", FxEffectHuman(keywords: "gamma gama rgb canais claros escuros contraste correcao", principal: [0, 4, 8, 12])),
+    ("aurea.color.tint_lights_darks", FxEffectHuman(keywords: "tint tingir colorir claros escuros duas cores luzes sombras", principal: [0, 1, 2, 3, 4])),
+    ("aurea.color.invert_luma_chroma", FxEffectHuman(keywords: "invert inverter negativo luma croma brilho cores canais alfa", principal: [0, 1, 2, 3, 4])),
+    ("aurea.color.duotone_soft", FxEffectHuman(keywords: "duotone duo tone duas cores bicolor gradiente brilho suave", principal: [0, 1, 3, 4, 5])),
+    ("aurea.color.tritone", FxEffectHuman(keywords: "tritone tri tone tres cores gradiente brilho", principal: [0, 1, 2, 3, 9])),
+    ("aurea.color.quadtone_soft", FxEffectHuman(keywords: "quadtone quad tone quatro cores gradiente brilho", principal: [0, 1, 2, 3, 4])),
+    ("aurea.color.threshold_soft", FxEffectHuman(keywords: "threshold limiar alto contraste preto e branco corte suave canais", principal: [0, 1, 2, 6])),
+    ("aurea.light.hotspots_threshold", FxEffectHuman(keywords: "hotspots hot spots pontos claros luzes brilho limiar destaque", principal: [0, 1, 3, 4, 5])),
+    ("aurea.color.hue_sat_bright", FxEffectHuman(keywords: "huesatbright hue sat bright matiz saturacao brilho cor", principal: [0, 1, 2, 3])),
+    ("aurea.color.clamp_chroma", FxEffectHuman(keywords: "clampchroma clamp chroma limitar croma luma cores seguras tv", principal: [0, 1, 2, 3])),
+    ("aurea.color.channel_switcher", FxEffectHuman(keywords: "channelswitcher channel switcher trocar canais rgb alfa luma montar", principal: [0, 1, 2, 3])),
+    ("aurea.color.show_bad_colors", FxEffectHuman(keywords: "showbadcolors show bad colors cores fora da faixa ilegais tv verificar", principal: [0, 1, 8, 9, 10])),
     ("aurea.glitch.datamosh", FxEffectHuman(
         name: "fx_name_datamosh",
         keywords: "datamosh data mosh glitch compressao codec blocos macrobloco arrastar derreter i-frame p-frame pixel bleed",
@@ -2579,6 +2593,20 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.distort.warp_puff", "fx_desc_s115_warp_puff", FxAllTargets, "warppuff warp puff inchar inflar bordas derreter estilizar")
     put("aurea.distort.warp_chroma", "fx_desc_s115_warp_chroma", FxAllTargets, "warpchroma warp chroma aberracao cromatica rgb prisma arco iris zoom rastro")
     put("aurea.blur.distort_blur", "fx_desc_s115_distort_blur", FxAllTargets, "distortblur distort blur desfoque direcional lente vidro textura derreter")
+    // Ajustes de cor: treze efeitos (Monochrome a ShowBadColors).
+    put("aurea.color.weighted_mono", "fx_desc_adj_weighted_mono", FxAllTargets, "monochrome mono preto e branco pb cinza peso canais vermelho verde azul")
+    put("aurea.color.gamma_rgb", "fx_desc_adj_gamma_rgb", FxAllTargets, "gamma gama rgb canais claros escuros contraste correcao")
+    put("aurea.color.tint_lights_darks", "fx_desc_adj_tint_lights_darks", FxAllTargets, "tint tingir colorir claros escuros duas cores luzes sombras")
+    put("aurea.color.invert_luma_chroma", "fx_desc_adj_invert_luma_chroma", FxAllTargets, "invert inverter negativo luma croma brilho cores canais alfa")
+    put("aurea.color.duotone_soft", "fx_desc_adj_duotone_soft", FxAllTargets, "duotone duo tone duas cores bicolor gradiente brilho suave")
+    put("aurea.color.tritone", "fx_desc_adj_tritone", FxAllTargets, "tritone tri tone tres cores gradiente brilho")
+    put("aurea.color.quadtone_soft", "fx_desc_adj_quadtone_soft", FxAllTargets, "quadtone quad tone quatro cores gradiente brilho")
+    put("aurea.color.threshold_soft", "fx_desc_adj_threshold_soft", FxAllTargets, "threshold limiar alto contraste preto e branco corte suave canais")
+    put("aurea.light.hotspots_threshold", "fx_desc_adj_hotspots_threshold", FxAllTargets, "hotspots hot spots pontos claros luzes brilho limiar destaque")
+    put("aurea.color.hue_sat_bright", "fx_desc_adj_hue_sat_bright", FxAllTargets, "huesatbright hue sat bright matiz saturacao brilho cor")
+    put("aurea.color.clamp_chroma", "fx_desc_adj_clamp_chroma", FxAllTargets, "clampchroma clamp chroma limitar croma luma cores seguras tv")
+    put("aurea.color.channel_switcher", "fx_desc_adj_channel_switcher", FxAllTargets, "channelswitcher channel switcher trocar canais rgb alfa luma montar")
+    put("aurea.color.show_bad_colors", "fx_desc_adj_show_bad_colors", FxAllTargets, "showbadcolors show bad colors cores fora da faixa ilegais tv verificar")
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", "fx045g_desc_hyper_glitch", FxAllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao")
     put("aurea.glitch.block_glitch", "fx045g_desc_block_glitch", FxAllTargets, "block glitch blocos davinci resolve canais trocados")

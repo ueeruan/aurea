@@ -126,6 +126,20 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.distort.warp_puff", EffectHuman(keywords = "warppuff warp puff inchar inflar bordas derreter estilizar", principal = listOf(0, 1, 2, 3)))
     put("aurea.distort.warp_chroma", EffectHuman(keywords = "warpchroma warp chroma aberracao cromatica rgb prisma arco iris zoom rastro", principal = listOf(0, 1, 2, 6, 10)))
     put("aurea.blur.distort_blur", EffectHuman(keywords = "distortblur distort blur desfoque direcional lente vidro textura derreter", principal = listOf(0, 1, 2, 3)))
+    // Ajustes de cor: nome em inglês no cartão; as palavras ajudam a busca.
+    put("aurea.color.weighted_mono", EffectHuman(keywords = "monochrome mono preto e branco pb cinza peso canais vermelho verde azul", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.color.gamma_rgb", EffectHuman(keywords = "gamma gama rgb canais claros escuros contraste correcao", principal = listOf(0, 4, 8, 12)))
+    put("aurea.color.tint_lights_darks", EffectHuman(keywords = "tint tingir colorir claros escuros duas cores luzes sombras", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.color.invert_luma_chroma", EffectHuman(keywords = "invert inverter negativo luma croma brilho cores canais alfa", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.color.duotone_soft", EffectHuman(keywords = "duotone duo tone duas cores bicolor gradiente brilho suave", principal = listOf(0, 1, 3, 4, 5)))
+    put("aurea.color.tritone", EffectHuman(keywords = "tritone tri tone tres cores gradiente brilho", principal = listOf(0, 1, 2, 3, 9)))
+    put("aurea.color.quadtone_soft", EffectHuman(keywords = "quadtone quad tone quatro cores gradiente brilho", principal = listOf(0, 1, 2, 3, 4)))
+    put("aurea.color.threshold_soft", EffectHuman(keywords = "threshold limiar alto contraste preto e branco corte suave canais", principal = listOf(0, 1, 2, 6)))
+    put("aurea.light.hotspots_threshold", EffectHuman(keywords = "hotspots hot spots pontos claros luzes brilho limiar destaque", principal = listOf(0, 1, 3, 4, 5)))
+    put("aurea.color.hue_sat_bright", EffectHuman(keywords = "huesatbright hue sat bright matiz saturacao brilho cor", principal = listOf(0, 1, 2, 3)))
+    put("aurea.color.clamp_chroma", EffectHuman(keywords = "clampchroma clamp chroma limitar croma luma cores seguras tv", principal = listOf(0, 1, 2, 3)))
+    put("aurea.color.channel_switcher", EffectHuman(keywords = "channelswitcher channel switcher trocar canais rgb alfa luma montar", principal = listOf(0, 1, 2, 3)))
+    put("aurea.color.show_bad_colors", EffectHuman(keywords = "showbadcolors show bad colors cores fora da faixa ilegais tv verificar", principal = listOf(0, 1, 8, 9, 10)))
     val psykoParams = listOf(
         R.string.fx_intensidade, R.string.fx_frequencia, R.string.psyko_color_cycles,
         R.string.fxl_phase, R.string.fxl_phase_speed, R.string.psyko_source_detail,

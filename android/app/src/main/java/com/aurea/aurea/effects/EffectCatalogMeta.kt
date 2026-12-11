@@ -279,6 +279,20 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.distort.warp_puff", EffectMeta(R.string.fx_desc_s115_warp_puff, AllTargets, "warppuff warp puff inchar inflar bordas derreter estilizar"))
     put("aurea.distort.warp_chroma", EffectMeta(R.string.fx_desc_s115_warp_chroma, AllTargets, "warpchroma warp chroma aberracao cromatica rgb prisma arco iris zoom rastro"))
     put("aurea.blur.distort_blur", EffectMeta(R.string.fx_desc_s115_distort_blur, AllTargets, "distortblur distort blur desfoque direcional lente vidro textura derreter"))
+    // Ajustes de cor: treze efeitos (Monochrome a ShowBadColors).
+    put("aurea.color.weighted_mono", EffectMeta(R.string.fx_desc_adj_weighted_mono, AllTargets, "monochrome mono preto e branco pb cinza peso canais vermelho verde azul"))
+    put("aurea.color.gamma_rgb", EffectMeta(R.string.fx_desc_adj_gamma_rgb, AllTargets, "gamma gama rgb canais claros escuros contraste correcao"))
+    put("aurea.color.tint_lights_darks", EffectMeta(R.string.fx_desc_adj_tint_lights_darks, AllTargets, "tint tingir colorir claros escuros duas cores luzes sombras"))
+    put("aurea.color.invert_luma_chroma", EffectMeta(R.string.fx_desc_adj_invert_luma_chroma, AllTargets, "invert inverter negativo luma croma brilho cores canais alfa"))
+    put("aurea.color.duotone_soft", EffectMeta(R.string.fx_desc_adj_duotone_soft, AllTargets, "duotone duo tone duas cores bicolor gradiente brilho suave"))
+    put("aurea.color.tritone", EffectMeta(R.string.fx_desc_adj_tritone, AllTargets, "tritone tri tone tres cores gradiente brilho"))
+    put("aurea.color.quadtone_soft", EffectMeta(R.string.fx_desc_adj_quadtone_soft, AllTargets, "quadtone quad tone quatro cores gradiente brilho"))
+    put("aurea.color.threshold_soft", EffectMeta(R.string.fx_desc_adj_threshold_soft, AllTargets, "threshold limiar alto contraste preto e branco corte suave canais"))
+    put("aurea.light.hotspots_threshold", EffectMeta(R.string.fx_desc_adj_hotspots_threshold, AllTargets, "hotspots hot spots pontos claros luzes brilho limiar destaque"))
+    put("aurea.color.hue_sat_bright", EffectMeta(R.string.fx_desc_adj_hue_sat_bright, AllTargets, "huesatbright hue sat bright matiz saturacao brilho cor"))
+    put("aurea.color.clamp_chroma", EffectMeta(R.string.fx_desc_adj_clamp_chroma, AllTargets, "clampchroma clamp chroma limitar croma luma cores seguras tv"))
+    put("aurea.color.channel_switcher", EffectMeta(R.string.fx_desc_adj_channel_switcher, AllTargets, "channelswitcher channel switcher trocar canais rgb alfa luma montar"))
+    put("aurea.color.show_bad_colors", EffectMeta(R.string.fx_desc_adj_show_bad_colors, AllTargets, "showbadcolors show bad colors cores fora da faixa ilegais tv verificar"))
     // 0.4.5 (pedidos de usuários).
     put("aurea.glitch.hyper_glitch", EffectMeta(R.string.fx045g_desc_hyper_glitch, AllTargets, "hyper glitch pesado blocos fatias rgb rastro compressao"))
     put("aurea.glitch.block_glitch", EffectMeta(R.string.fx045g_desc_block_glitch, AllTargets, "block glitch blocos davinci resolve canais trocados"))
@@ -991,7 +1005,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "color" to listOf("aurea.color.studio_grade", "aurea.color.studio_look",
             "aurea.time.warp_rgb", "aurea.color.color_offset", "aurea.color.threshold_rgb", "aurea.color.rgb_split", "aurea.color.grade",
             "aurea.color.shift_channels",
-            "aurea.color.dog_vision", "aurea.color.vintage_2strip", "aurea.color.vintage_3strip", "aurea.color.zebrafy", "aurea.color.zebrafy_color", "aurea.distort.warp_chroma"),
+            "aurea.color.dog_vision", "aurea.color.vintage_2strip", "aurea.color.vintage_3strip", "aurea.color.zebrafy", "aurea.color.zebrafy_color", "aurea.distort.warp_chroma",
+            "aurea.color.weighted_mono", "aurea.color.gamma_rgb", "aurea.color.tint_lights_darks", "aurea.color.invert_luma_chroma", "aurea.color.duotone_soft", "aurea.color.tritone", "aurea.color.quadtone_soft", "aurea.color.threshold_soft", "aurea.light.hotspots_threshold", "aurea.color.hue_sat_bright", "aurea.color.clamp_chroma", "aurea.color.channel_switcher", "aurea.color.show_bad_colors"),
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
             "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges"),
         "glitch" to listOf(

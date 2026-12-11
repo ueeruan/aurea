@@ -2942,6 +2942,8 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_PseudoColor", "aurea.stylize.pseudo_color_hue", 51, "Hue Shift", "hue_shift", 0.37f},
         {"S_Vignette", "aurea.stylize.vignette_ellipse", 52, "Radius", "radius", 0.37f},
         {"S_Mosaic", "aurea.stylize.mosaic_center", 50, "Pixel Frequency", "pixel_frequency", 7.0f},
+        {"S_EdgeDetect", "aurea.stylize.edge_detect_single", 52, "Brightness", "brightness", 0.37f},
+        {"S_KaleidoPolar", "aurea.stylize.kaleido_polar_mirror", 56, "Angle Repeats", "angle_repeats", 4.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

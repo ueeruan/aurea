@@ -378,6 +378,32 @@ public:
     }
 };
 
+// --- KaleidoPolar (Estilizar) ----------------------------------------------------
+class KaleidoPolar final : public FxDistort {
+public:
+    enum : u32 { kCenter = 0, kZ, kRotate, kStretchX, kStretchY, kShiftY, kRepeats, kAmount, kFilter };
+    KaleidoPolar() : FxDistort({"aurea.stylize.kaleido_polar_mirror", "KaleidoPolar", "Estilizar", EffectClass::Domain}) {}
+    void declare_parameters(ParameterRegistry& p) const override {
+        add_center(p, "center", "Centro");
+        add_amount(p, "z_dist", "Distância", 1.0f, 0.1f, 4.0f, 0.001f, 32767.0f);
+        p.add_angle("rotate", "Girar", 0.0f);
+        add_amount(p, "stretch_x", "Esticar X", 1.0f, 0.1f, 4.0f);
+        add_amount(p, "stretch_y", "Esticar Y", 1.0f, 0.1f, 4.0f);
+        add_amount(p, "inside_shift_y", "Deslocar Y dentro", 0.0f, -200.0f, 200.0f);
+        add_amount(p, "angle_repeats", "Repetições", 6.0f, 1.0f, 24.0f);
+        add_amount(p, "kaleido_amount", "Espelhar", 1.0f, 0.0f, 1.0f);
+        p.add_bool("filter", "Filtrar", true);
+    }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
+        const Vec2 c = layer_point(e, in, kCenter);
+        AeUniforms u;
+        u.p[1] = Vec4{c.x, c.y, fin(e.f(kZ), 1.0f), fin(e.f(kRotate), 0.0f) * kRad};
+        u.p[2] = Vec4{fin(e.f(kStretchX), 1.0f), fin(e.f(kStretchY), 1.0f), fin(e.f(kShiftY), 0.0f), fin(e.f(kRepeats), 6.0f)};
+        u.p[3] = Vec4{fin(e.f(kAmount), 1.0f), 0, 0, 0};
+        return run(ctx, e, in, 2, 2, e.b(kFilter), 9, u, "kaleido-polar", out);
+    }
+};
+
 } // namespace
 
 void register_fx_distort(EffectRegistry& registry) {
@@ -390,6 +416,7 @@ void register_fx_distort(EffectRegistry& registry) {
     (void)registry.add(std::make_unique<WarpMagnify>());
     (void)registry.add(std::make_unique<WarpPerspective>());
     (void)registry.add(std::make_unique<WarpRepeat>());
+    (void)registry.add(std::make_unique<KaleidoPolar>());
 }
 
 } // namespace aurea::builtin

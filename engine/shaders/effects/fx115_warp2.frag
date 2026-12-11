@@ -79,6 +79,16 @@ vec2 fx_map(int mode, vec2 pos) {
         const vec3 q = u.p[4].xyz + abs(s) * w;
         return q.xy + 0.5 * L - u.p[5].xy;
     }
+    if (mode == 9) { // caleidoscópio polar: p[1] = (centro, z, giro rad); p[2] = (esticar xy, deslocar y dentro, setores); p[3].x = quanto
+        // Medido: x = L·triângulo(θ/setor) (setores espelhados), y = A − 2r (o raio vai de 0 a A/2).
+        const vec2 d = (pos - u.p[1].xy) * u.p[1].z / max(u.p[2].xy, vec2(1e-4));
+        const float r = length(d);
+        const float th = mod(atan(d.y, d.x) - u.p[1].w, 6.283185307);
+        const float q = th / (6.283185307 / max(u.p[2].w, 1e-3));
+        const float tri = 1.0 - abs(mod(q, 2.0) - 1.0);
+        // Quanto < 1: mistura a posição do caleidoscópio com a original (medido no y; o x fica aproximado).
+        return mix(pos, vec2(L.x * tri, L.y - 2.0 * r + u.p[2].z), clamp(u.p[3].x, 0.0, 1.0));
+    }
     // 6 lupa: p[1] = (centro, raio, largura da borda); p[2] = (aumento x, y, giro rad, forma da borda); p[3] = (largura rel., altura rel.)
     const vec2 d = pos - u.p[1].xy;
     const vec2 e = rot2(d, -u.p[2].z) / max(u.p[3].xy, vec2(1e-4));

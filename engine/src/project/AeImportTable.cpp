@@ -1958,6 +1958,20 @@ constexpr PRule kAMosaic[] = {
     P(53, "Pixel Shift Y", "pixel_shift_y"), P(54, "Smooth Colors", "smooth_colors"),
     P(100, "Mix With Source", "mix_with_source"), E(58, "Opacity", "opacity", kMinus1), I(0, "*"),
 };
+// Lote Estilizar 2 (EdgeDetect e KaleidoPolar): índices medidos de cada parâmetro.
+constexpr PRule kAEdgeDetect[] = {
+    U(2, "Mask from Layer", 0), E(1, "Effect", "effect", kMinus1), P(50, "Edge Smooth", "edge_smooth"),
+    P(51, "Subpixel Smooth", "subpixel_smooth", PConv::Bool), P(52, "Brightness", "brightness"),
+    P(53, "Saturation", "saturation"), P(54, "Threshold", "threshold"), P(55, "Weight Red", "weight_red"),
+    P(56, "Weight Green", "weight_green"), P(57, "Weight Blue", "weight_blue"), E(58, "Opacity", "opacity", kMinus1),
+    I(0, "*"),
+};
+constexpr PRule kAKaleidoPolar[] = {
+    U(1, "Mask from Layer", 0), P(50, "Center XY", "center", PConv::PointRel), P(51, "Z Dist", "z_dist"),
+    P(52, "Rotate", "rotate"), P(53, "Stretch X", "stretch_x"), P(54, "Stretch Y", "stretch_y"),
+    P(55, "Inside Shift Y", "inside_shift_y"), P(56, "Angle Repeats", "angle_repeats"),
+    P(100, "Kaleido Amount", "kaleido_amount"), P(57, "Filter", "filter", PConv::Bool), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2259,6 +2273,8 @@ const ERule kRules[] = {
     RULE("S_PseudoColor", "S_PseudoColor", "aurea.stylize.pseudo_color_hue", kAPseudoColor),
     RULE("S_Vignette", "S_Vignette", "aurea.stylize.vignette_ellipse", kAVignette),
     RULE("S_Mosaic", "S_Mosaic", "aurea.stylize.mosaic_center", kAMosaic),
+    RULE("S_EdgeDetect", "S_EdgeDetect", "aurea.stylize.edge_detect_single", kAEdgeDetect),
+    RULE("S_KaleidoPolar", "S_KaleidoPolar", "aurea.stylize.kaleido_polar_mirror", kAKaleidoPolar),
         SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"),         SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
     SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"),
     SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
@@ -2284,10 +2300,9 @@ const ERule kRules[] = {
     SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"), SAPPHIRE("S_Grain", "aurea.stylize.photographic_grain"),
     SAPPHIRE("S_UltraGrain", "aurea.stylize.film_profile_grain"), SAPPHIRE("S_ScanLines", "aurea.stylize.sinusoidal_scanlines"),
     SAPPHIRE("S_ScanLinesMono", "aurea.stylize.sinusoidal_scanlines_mono"), SAPPHIRE("S_HalfTone", "aurea.stylize.radial_screen"),
-    SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"),     SAPPHIRE("S_Emboss", "aurea.stylize.emboss"), SAPPHIRE("S_EdgeDetect", "aurea.stylize.chromatic_edges"),
-    SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
+    SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"),     SAPPHIRE("S_Emboss", "aurea.stylize.emboss"),     SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
     SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"),                     SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
-    SAPPHIRE("S_KaleidoPolar", "aurea.distort.polar_kaleidoscope"), SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
+    SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
     SAPPHIRE("S_DissolveLuma", "aurea.transition.luma_dissolve"), SAPPHIRE("S_DissolveBlur", "aurea.transition.blur_dissolve"),
     SAPPHIRE("S_WipeLine", "aurea.transition.range_wipe"), SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),
     SAPPHIRE("S_WipePlasma", "aurea.transition.wipe_plasma"), SAPPHIRE("S_WipeCircle", "aurea.transition.circular_aperture"),

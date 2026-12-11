@@ -37,8 +37,10 @@ void main() {
         const float t = u.p[1].x;
         // Medido: dobra no limiar (abaixo v + 1 − 2t, acima 1 − v); inverter troca o lado invertido.
         const vec3 below = vec3(lessThan(c, vec3(t)));
+        // Pico = max(t, 1 − t): abaixo v + (pico − t), acima pico + t − v (medido em t = 0,3/0,5/0,6/0,8).
+        const float peak = max(t, 1.0 - t);
         vec3 f = u.p[1].z > 0.5 ? mix(c, vec3(1.0) - c + vec3(2.0 * t - 1.0), below)
-                                : mix(vec3(1.0) - c, c + vec3(1.0 - 2.0 * t), below);
+                                : mix(vec3(peak + t) - c, c + vec3(peak - t), below);
         f *= u.p[1].w;
         f = vec3(fx_luma(f)) + u.p[1].y * (f - vec3(fx_luma(f)));
         c = f + u.p[2].x * (vec3(1.0) - f);
@@ -87,6 +89,17 @@ void main() {
         }
         c = mix(t.rgb, c, u.p[2].y);
         o_color = fx_out(vec4(clamp(c, 0.0, 1.0) * mix(t.a, s.a, u.p[2].y), mix(t.a, s.a, u.p[2].y)));
+        return;
+    }
+    else if (mode == 6) { // bordas, acabamento: tex0 = bordas (codificadas); c[0] = pesos rgb; p[1] = (efeito 0 cor 1 mono 2 croma, saturação)
+        c = c * u.c[0].rgb;
+        const float y = fx_luma(c);
+        const int fx = int(u.p[1].x + 0.5);
+        if (fx == 1) c = vec3(y);
+        else if (fx == 2) c = c - vec3(y) + vec3(0.5);
+        c = vec3(fx_luma(c)) + u.p[1].y * (c - vec3(fx_luma(c)));
+        const float a = textureLod(u_tex1, uv, 0.0).a;
+        o_color = fx_out(vec4(clamp(c, 0.0, 1.0) * a, a));
         return;
     }
     o_color = fx_out(vec4(clamp(c, 0.0, 1.0) * s.a, s.a));

@@ -175,6 +175,48 @@ public:
     }
 };
 
+// --- EdgeDetect ------------------------------------------------------------------
+// A versão simples do detector do lote 1.1.5 (mesmo passe medido de bordas), com
+// pesos por canal, mono/croma e saturação no fim.
+const char* const kEdgeEffect[] = {"Cor", "Mono", "Croma"};
+
+class EdgeDetect final : public FxStylize {
+public:
+    enum : u32 { kEffect = 0, kSmooth, kSubpixel, kBright, kSaturation, kThreshold, kWeightR, kWeightG, kWeightB, kOpacity };
+    EdgeDetect() : FxStylize({"aurea.stylize.edge_detect_single", "EdgeDetect", "Estilizar", EffectClass::Neighborhood}) {}
+    void declare_parameters(ParameterRegistry& p) const override {
+        p.add_enum("effect", "Efeito", kEdgeEffect, 3, 0);
+        p.add_float("edge_smooth", "Suavizar bordas", 5.376f, 0.0f, 50.0f, kPx, "px");
+        p.typed_range(0.0f, 500.0f);
+        p.add_bool("subpixel_smooth", "Subpixel", true);
+        add_amount(p, "brightness", "Brilho", 1.0f, 0.0f, 10.0f, 0.0f, 100.0f);
+        add_amount(p, "saturation", "Saturação", 1.0f, 0.0f, 3.0f, 0.0f, 10.0f);
+        add_amount(p, "threshold", "Limiar", 0.0f, 0.0f, 1.0f, 0.0f, 1.0f);
+        add_amount(p, "weight_red", "Peso do vermelho", 1.0f, 0.0f, 3.0f);
+        add_amount(p, "weight_green", "Peso do verde", 1.0f, 0.0f, 3.0f);
+        add_amount(p, "weight_blue", "Peso do azul", 1.0f, 0.0f, 3.0f);
+        static const char* const kOpacityItems[] = {"Tudo opaco", "Normal", "Como pré-multiplicado"};
+        p.add_enum("opacity", "Opacidade", kOpacityItems, 3, 1);
+    }
+    f32 input_margin(const EffectEval& e) const noexcept override { return std::clamp(fin(e.f(kSmooth), 0.0f) + 6.0f, 0.0f, 506.0f); }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
+        AeUniforms u = ae_uniforms(e, in);
+        Levels lv;
+        if (Status s = encode(ctx, e, in, 0, lv); !s.ok()) return s;
+        LayerImage edge, colored;
+        if (Status s = edges(ctx, lv.image[0], e.f(kSmooth), std::max(fin(e.f(kBright), 1.0f), 0.0f), u.layer.x, kMagnitude,
+                             std::max(fin(e.f(kThreshold), 0.0f), 0.0f), Vec2{1.0f, 0.0f}, edge); !s.ok()) return s;
+        u.p[1] = Vec4{0, 0, 1.0f, 0};
+        if (Status s = color_pass(ctx, in, u, kEdgeDouble, "edge-detect-edges", colored, &edge); !s.ok()) return s;
+        AeUniforms f = ae_uniforms(e, colored);
+        f.p[1] = Vec4{static_cast<f32>(std::min(e.e(kEffect), 2u)), fin(e.f(kSaturation), 1.0f), 0, 0};
+        f.c[0] = Vec4{fin(e.f(kWeightR), 1.0f), fin(e.f(kWeightG), 1.0f), fin(e.f(kWeightB), 1.0f), 1};
+        f.p[0].x = 6.0f;
+        const PassTexture extra{in.texture, {}, CommonSampler::LinearClamp};
+        return ae_pass(ctx, colored, f, ShaderId::effects_fx115_stylize_frag, "edge-detect", CommonSampler::LinearClamp, out, &extra, 1);
+    }
+};
+
 } // namespace
 
 void register_fx_stylize(EffectRegistry& registry) {
@@ -183,6 +225,7 @@ void register_fx_stylize(EffectRegistry& registry) {
     (void)registry.add(std::make_unique<PseudoColor>());
     (void)registry.add(std::make_unique<Vignette>());
     (void)registry.add(std::make_unique<Mosaic>());
+    (void)registry.add(std::make_unique<EdgeDetect>());
 }
 
 } // namespace aurea::builtin

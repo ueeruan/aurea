@@ -1,4 +1,4 @@
-// Lote Estilizar 1 (FxStylize.cpp): cada efeito contra a referência medida no After
+// Lote Estilizar 1 e 2 (FxStylize.cpp, FxDistort.cpp): cada efeito contra a referência medida no After
 // Effects, na mesma imagem do lote 1.1.5 (fx115_test::fixture). Dez pontos por caso,
 // longe da borda, cor codificada x 10000; padrão e vários controles mexidos. Erro em
 // níveis 0..255. Limite por caso: este lote ainda não bate o AE em tudo; o teste guarda o nível medido contra regressão.
@@ -44,6 +44,20 @@ const Case kCases[] = {
      R"j("value":0.8}])j",
      {{229,40,9294,5255,3451}, {62,160,902,6941,1569}, {248,33,8392,1490,1569}, {180,93,9137,9647,7843}, {142,29,1529,7804,1569},
       {191,121,8902,4902,7843}, {158,152,9373,4745,1569}, {225,83,6235,392,1569}, {286,137,3412,5529,4667}, {70,147,39,4314,1569}}, 42.9f},
+    {"aurea.stylize.edge_detect_single", R"j([])j",
+     {{137,95,1059,784,4706}, {91,134,1059,2157,7529}, {247,56,1059,1020,2902}, {159,34,1059,1529,7216}, {45,40,1059,706,1451},
+      {107,11,1059,980,2902}, {126,21,1059,353,78}, {211,130,1059,2706,1412}, {115,154,1059,2275,1922}, {40,19,1059,431,7216}}, 2.1f},
+    {"aurea.stylize.edge_detect_single", R"j([{"param":"edge_smooth","type":"Float","value":2.0},{"param":"brightness","type":"Float","value":2.0)j"
+     R"j(},{"param":"saturation","type":"Float","value":0.6}])j",
+     {{50,125,1451,2078,627}, {200,134,2235,3529,6196}, {99,118,2353,2588,9608}, {306,89,3020,4588,10000}, {56,87,1569,1843,2784},
+      {28,121,2196,2745,7412}, {161,49,2157,2588,7373}, {257,130,2000,3529,3176}, {180,40,2667,3176,10000}, {99,15,1804,1686,5725}}, 88.4f},
+    {"aurea.stylize.kaleido_polar_mirror", R"j([])j",
+     {{49,159,3765,275,1569}, {151,24,2039,8863,6863}, {245,41,314,4667,3843}, {191,18,4392,8863,7843}, {231,11,7725,431,1725},
+      {185,29,2980,8784,7569}, {140,157,8314,4784,7843}, {208,121,5765,3059,2431}, {292,74,9216,7882,1569}, {86,11,9216,4000,7843}}, 46.9f},
+    {"aurea.stylize.kaleido_polar_mirror", R"j([{"param":"angle_repeats","type":"Float","value":4.0},{"param":"rotate","type":"Angle","value":20.0})j"
+     R"j(])j",
+     {{253,142,6549,1725,7804}, {162,87,2196,4431,4941}, {74,146,4157,2549,1569}, {235,90,9647,3686,1569}, {213,22,9569,431,1569},
+      {304,21,9765,5412,7843}, {60,136,1765,2941,4157}, {180,45,2000,2627,1843}, {118,34,2824,9725,6706}, {225,75,2902,9804,3412}}, 104.2f},
 };
 
 } // namespace fx_stylize1_test

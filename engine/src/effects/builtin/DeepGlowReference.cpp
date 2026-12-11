@@ -254,6 +254,16 @@ Status build(EffectBuildContext& context, const EffectEval& e, const LayerImage&
     const CommonSampler sampler = edge_sampler(e.e(kEdgeBehaviour));
     const f32 firstRadius = kernelRadius / std::pow(2.f, static_cast<f32>(iterations - 1));
     const f32 stepsMultiplier = scalar(e, kStepsMultiplier, 1, .01f, 3);
+    // 10/12/2026: passos fixos no máximo (10000) com raio e expansão grandes
+    // passavam do tempo da GPU (o driver reinicia o aparelho). Mais de 4 amostras
+    // por texel não muda nada com filtro linear, e cada passe tem um teto de
+    // amostras: o resultado visível fica igual e o custo, limitado.
+    constexpr f64 kSampleBudget = 1.5e9;
+    const auto fit_steps = [&](f32 steps, f32 radiusTexels, u32 w, u32 h) {
+        steps = std::min(steps, std::max(1.f, std::ceil(std::abs(radiusTexels) * 4.f) + 1.f));
+        const f64 cap = std::max(1.0, std::floor(kSampleBudget / (2.0 * static_cast<f64>(w) * h)));
+        return static_cast<f32>(std::min<f64>(steps, cap));
+    };
     LayerImage sum = prepared;
     for (u32 level = 0; level < iterations; ++level) {
         const f32 levelScale = std::pow(downsample, static_cast<f32>(level));
@@ -263,10 +273,12 @@ Status build(EffectBuildContext& context, const EffectEval& e, const LayerImage&
         if (level == 0) texelRadius = std::max(texelRadius, 2.f);
         const f32 radiusX = texelRadius * (e.b(kAngleEnabled) ? 1.f : aspect);
         const f32 radiusY = texelRadius * (e.b(kAngleEnabled) ? 1.f : std::abs(2.f - aspect));
-        const f32 stepsX = e.b(kFixedSteps) ? scalar(e, kSteps, 1, 1, 10000) :
+        const f32 stepsXRaw = e.b(kFixedSteps) ? scalar(e, kSteps, 1, 1, 10000) :
             std::clamp(std::floor(radiusX * stepsMultiplier), 1.f, 10000.f);
-        const f32 stepsY = e.b(kFixedSteps) ? scalar(e, kSteps, 1, 1, 10000) :
+        const f32 stepsYRaw = e.b(kFixedSteps) ? scalar(e, kSteps, 1, 1, 10000) :
             std::clamp(std::floor(radiusY * stepsMultiplier), 1.f, 10000.f);
+        const f32 stepsX = fit_steps(stepsXRaw, radiusX, levelWidth, levelHeight);
+        const f32 stepsY = fit_steps(stepsYRaw, radiusY, width, height);
         uniforms.kernel = {cosine * radiusX / (levelWidth * stepsX),
             sine * radiusX / (levelHeight * stepsX), stepsX, 1};
         LayerImage horizontal;

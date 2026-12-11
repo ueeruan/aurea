@@ -2787,7 +2787,6 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
         {"S_Vignette", "S_Vignette", "aurea.stylize.optical_vignette"},
         {"S_Flicker", "S_Flicker", "aurea.motion.flicker"},
         {"S_DissolveShake", "S_DissolveShake", "aurea.glitch.dissolve_shake"},
-        {"S_DuoTone", "S_DuoTone", "aurea.color.duotone"},
         {"ADBE Lumetri", "Lumetri Color", "aurea.color.grade"},
         {"MB LookSuite3", "Looks", "aurea.color.looks"},
         {"RSMB", "RSMB", "aurea.time.flow_motion_blur"},
@@ -2839,6 +2838,44 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
     AUREA_CHECK(json.find("\"messageKey\":\"ae_msg_ok_ffx\"") != std::string::npos);
 }
 
+// Lote Ajuste (FxAdjust.cpp): o pacote de cor do After Effects entra exato, sem
+// aproximação — cada parâmetro no índice medido do AE cai no controle de mesmo nome.
+AUREA_TEST(AeImport, AdjustLotImportsExactlyWithItsParameters) {
+    struct Case { const char* match; const char* key; u32 index; const char* name; const char* id; };
+    const Case cases[] = {
+        {"S_Monochrome", "aurea.color.weighted_mono", 54, "Mix With Source", "mix_with_source"},
+        {"S_Gamma", "aurea.color.gamma_rgb", 65, "Offset Darks Blue", "offset_darks_blue"},
+        {"S_Tint", "aurea.color.tint_lights_darks", 54, "Offset Darks", "offset_darks"},
+        {"S_Invert", "aurea.color.invert_luma_chroma", 61, "Saturation", "saturation"},
+        {"S_DuoTone", "aurea.color.duotone_soft", 55, "Mix With Source", "mix_with_source"},
+        {"S_TriTone", "aurea.color.tritone", 59, "Mix With Source", "mix_with_source"},
+        {"S_QuadTone", "aurea.color.quadtone_soft", 62, "Mix With Source", "mix_with_source"},
+        {"S_Threshold", "aurea.color.threshold_soft", 56, "Saturation", "saturation"},
+        {"S_Hotspots", "aurea.light.hotspots_threshold", 54, "Brightness", "brightness"},
+        {"S_HueSatBright", "aurea.color.hue_sat_bright", 55, "Offset Darks", "offset_darks"},
+        {"S_ClampChroma", "aurea.color.clamp_chroma", 53, "Scale Luma", "scale_luma"},
+        {"S_ChannelSwitcher", "aurea.color.channel_switcher", 63, "Mix With Source", "mix_with_source"},
+        {"S_ShowBadColors", "aurea.color.show_bad_colors", 55, "Max Chroma", "max_chroma"},
+    };
+    const u32 ts = 24000;
+    for (const Case& c : cases) {
+        const std::string fx = effect(c.match, c.match, {{c.name, 2}}, {{c.index, prop(c.name, 1, {0.37}, ts)}});
+        const std::string file = ffx(ts, {{{{"ADBE Effect Parade", -1}, {c.match, 0}}, c.match}}, {fx});
+        AeRig rig;
+        const u64 layer = rig.shape();
+        const ae::ImportReport r = rig.e.import_ae_data(file, "lote.ffx", layer);
+        const Layer* l = rig.L(layer);
+        const bool mapped = r.ok && r.skipped.empty() && l && l->effects.size() == 1 &&
+                            l->effects[0].type == effect_type_id(c.key);
+        if (!mapped) { std::printf("\n      %s -> %s", c.match, c.key); dump(r); }
+        AUREA_CHECK_MSG(mapped, c.match);
+        if (!mapped) continue;
+        const u32 k = param_index(rig.e, c.key, c.id);
+        AUREA_CHECK_MSG(k < l->effects[0].params.size(), c.id);
+        if (k < l->effects[0].params.size()) AUREA_CHECK_NEAR(l->effects[0].params[k].constant.v[0], 0.37, 1e-5);
+    }
+}
+
 AUREA_TEST(AeImport, AepReportedEffectsKeepNativeParametersAndKeyframes) {
     constexpr u32 ts = 30720;
     std::string stack;
@@ -2860,8 +2897,8 @@ AUREA_TEST(AeImport, AepReportedEffectsKeepNativeParametersAndKeyframes) {
            {{8, prop("Slide", 1, {1}, ts)}, {45, prop_keys("Slide Amount", 1, {{0, {10}}, {ts, {80}}}, ts)},
             {78, prop("Scale Origin", 2, {.25, .75}, ts, 1, true)}});
     append("S_HueSatBright", "S_HueSatBright", {},
-           {{50, prop("Hue Shift", 1, {.25}, ts)}, {71, prop("Saturation", 1, {1.6}, ts)},
-            {72, prop("Brightness", 1, {.8}, ts)}});
+           {{50, prop("Hue Shift", 1, {.25}, ts)}, {52, prop("Saturation", 1, {1.6}, ts)},
+            {53, prop("Brightness", 1, {.8}, ts)}});
     // A vendor revision changes the effect match name and parameter IDs.
     append("BCC Direction Blur Vendor", "BCC Directional Blur OBSOLETE", {},
            {{92, prop("Blur Amount", 1, {42}, ts)}, {82, prop("Angle", 1, {63}, ts)},
@@ -2897,7 +2934,7 @@ AUREA_TEST(AeImport, AepReportedEffectsKeepNativeParametersAndKeyframes) {
     AUREA_CHECK(target && target->effects.size() == 8);
     if (!target || target->effects.size() != 8) return;
     const char* keys[] = {"aurea.distort.upscale_reference", "aurea.blur.lens", effect_keys::kShake,
-                          "aurea.motion.twitch_reference", effect_keys::kHueSaturation, "aurea.blur.photographic_direction",
+                          "aurea.motion.twitch_reference", "aurea.color.hue_sat_bright", "aurea.blur.photographic_direction",
                           effect_keys::kLumaKey, "aurea.light.displaced_halo"};
     for (usize i = 0; i < std::size(keys); ++i) AUREA_CHECK_EQ(target->effects[i].type, effect_type_id(keys[i]));
     const auto constant = [&](u32 index, const char* parameter, u32 channel = 0) {
@@ -2924,9 +2961,9 @@ AUREA_TEST(AeImport, AepReportedEffectsKeepNativeParametersAndKeyframes) {
     AUREA_CHECK_NEAR(constant(3, "scale_origin", 1), .75, 1e-5);
     const Track* slide = track(3, "slide_amount");
     AUREA_CHECK(slide && slide->keys.size() == 2 && slide->keys.back().value == 80);
-    AUREA_CHECK_NEAR(constant(4, "hue"), 90, 1e-5);
-    AUREA_CHECK_NEAR(constant(4, "chroma_scale"), 1.6, 1e-5);
-    AUREA_CHECK_NEAR(constant(4, "brightness_gain"), .8, 1e-5);
+    AUREA_CHECK_NEAR(constant(4, "hue_shift"), .25, 1e-5);
+    AUREA_CHECK_NEAR(constant(4, "saturation"), 1.6, 1e-5);
+    AUREA_CHECK_NEAR(constant(4, "brightness"), .8, 1e-5);
     AUREA_CHECK_NEAR(constant(5, "amount"), 42, 1e-5);
     AUREA_CHECK_NEAR(constant(5, "angle"), 63, 1e-5);
     AUREA_CHECK_NEAR(constant(5, "mix_source"), 12, 1e-5);

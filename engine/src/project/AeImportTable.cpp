@@ -1477,12 +1477,6 @@ constexpr PRule kSapphireSharpen[] = {
     P(50, "Sharpen Amp", "strength"), P(106, "Small Detail Size", "detail_size"),
     P(101, "Sharpen Chroma", "chroma"), I(0, "*"),
 };
-constexpr PRule kSapphireHueSatBright[] = {
-    P(1, "Hue Shift", "hue", PConv::Same, 360), P(2, "Saturation", "chroma_scale"),
-    P(3, "Brightness", "brightness_gain"), P(4, "Preserve Luma", "preserve_luma", PConv::Bool),
-    P(5, "Scale Colors", "channel_scale", PConv::Color), P(6, "Offset Darks", "dark_offset"),
-    U(7, "Mask from Layer", 0), I(8, "Load Preset"), I(9, "Save Preset"), I(10, "Edit Mocha"), I(11, "Help"),
-};
 // Lote 1.1.5 (Fx115.cpp): mesmos nomes, faixas e unidades; px e frações 1:1.
 constexpr PRule kSDogVision[] = {
     E(50, "Channels", "channels", kMinus1), P(51, "Rotate Channels", "rotate_channels"),
@@ -1668,6 +1662,92 @@ constexpr PRule kBccBrightnessContrast[] = {
 constexpr FixedValue kRetimeFixed[] = {{"speed", {100, 0, 0, 0}}};
 
 // --- a tabela ----------------------------------------------------------------
+// Lote Ajuste (FxAdjust.cpp): índices medidos no AE; números e cores 1:1, menus − 1.
+constexpr PRule kAMonochrome[] = {
+    U(1, "Mask from Layer", 0), P(50, "Weight Red", "weight_red"), P(51, "Weight Green", "weight_green"),
+    P(52, "Weight Blue", "weight_blue"), P(53, "Brightness", "brightness"),
+    P(54, "Mix With Source", "mix_with_source"), I(0, "*"),
+};
+constexpr PRule kAGamma[] = {
+    U(1, "Mask from Layer", 0), P(50, "Gamma", "gamma"), P(51, "Gamma Red", "gamma_red"),
+    P(52, "Gamma Green", "gamma_green"), P(53, "Gamma Blue", "gamma_blue"), P(54, "From Gamma", "from_gamma"),
+    P(55, "From Gamma Red", "from_gamma_red"), P(56, "From Gamma Green", "from_gamma_green"),
+    P(57, "From Gamma Blue", "from_gamma_blue"), P(58, "Scale Lights", "scale_lights"),
+    P(59, "Scale Lights Red", "scale_lights_red"), P(60, "Scale Lights Green", "scale_lights_green"),
+    P(61, "Scale Lights Blue", "scale_lights_blue"), P(62, "Offset Darks", "offset_darks"),
+    P(63, "Offset Darks Red", "offset_darks_red"), P(64, "Offset Darks Green", "offset_darks_green"),
+    P(65, "Offset Darks Blue", "offset_darks_blue"), I(0, "*"),
+};
+constexpr PRule kATint[] = {
+    U(1, "Mask from Layer", 0), P(50, "Tint Lights", "tint_lights", PConv::Color),
+    P(51, "Tint Darks", "tint_darks", PConv::Color), P(52, "Source Saturation", "source_saturation"),
+    P(53, "Scale Lights", "scale_lights"), P(54, "Offset Darks", "offset_darks"), I(0, "*"),
+};
+constexpr PRule kAInvert[] = {
+    U(1, "Mask from Layer", 0), P(50, "Invert Luma", "invert_luma", PConv::Bool),
+    P(51, "Invert Chroma", "invert_chroma", PConv::Bool), P(52, "Invert Red", "invert_red", PConv::Bool),
+    P(53, "Invert Green", "invert_green", PConv::Bool), P(54, "Invert Blue", "invert_blue", PConv::Bool),
+    P(55, "Invert Alpha", "invert_alpha", PConv::Bool), P(56, "Remult By Alpha", "remult_by_alpha", PConv::Bool),
+    P(57, "Scale Lights", "scale_lights"), P(58, "Tint Lights", "tint_lights", PConv::Color),
+    P(59, "Tint Darks", "tint_darks", PConv::Color), P(60, "Offset Darks", "offset_darks"),
+    P(61, "Saturation", "saturation"), I(0, "*"),
+};
+constexpr PRule kADuoTone[] = {
+    U(1, "Mask from Layer", 0), P(50, "Color1", "color1", PConv::Color), P(51, "Color0", "color0", PConv::Color),
+    P(52, "Invert", "invert", PConv::Bool), P(53, "Threshold", "threshold"), P(54, "Softness", "softness"),
+    P(55, "Mix With Source", "mix_with_source"), I(0, "*"),
+};
+constexpr PRule kATriTone[] = {
+    U(1, "Mask from Layer", 0), P(50, "Color2", "color2", PConv::Color), P(51, "Color1", "color1", PConv::Color),
+    P(52, "Color0", "color0", PConv::Color), P(53, "Softness", "softness"), P(54, "Softness 12", "softness_12"),
+    P(55, "Softness 01", "softness_01"), P(56, "Color2 At Bright", "color2_at"),
+    P(57, "Color1 At Bright", "color1_at"), P(58, "Color0 At Bright", "color0_at"),
+    P(59, "Mix With Source", "mix_with_source"), I(0, "*"),
+};
+constexpr PRule kAQuadTone[] = {
+    U(1, "Mask from Layer", 0), P(50, "Color3", "color3", PConv::Color), P(51, "Color2", "color2", PConv::Color),
+    P(52, "Color1", "color1", PConv::Color), P(53, "Color0", "color0", PConv::Color), P(54, "Softness", "softness"),
+    P(55, "Softness 23", "softness_23"), P(56, "Softness 12", "softness_12"), P(57, "Softness 01", "softness_01"),
+    P(58, "Color3 At Bright", "color3_at"), P(59, "Color2 At Bright", "color2_at"),
+    P(60, "Color1 At Bright", "color1_at"), P(61, "Color0 At Bright", "color0_at"),
+    P(62, "Mix With Source", "mix_with_source"), I(0, "*"),
+};
+constexpr PRule kAThreshold[] = {
+    U(1, "Mask from Layer", 0), P(50, "Threshold", "threshold"),
+    P(51, "Threshold Add Color", "threshold_add_color", PConv::Color), P(52, "Softness", "softness"),
+    P(53, "Soft Rel Red", "soft_rel_red"), P(54, "Soft Rel Green", "soft_rel_green"),
+    P(55, "Soft Rel Blue", "soft_rel_blue"), P(56, "Saturation", "saturation"), I(0, "*"),
+};
+constexpr PRule kAHotspots[] = {
+    U(1, "Mask from Layer", 0), P(50, "Blur Input", "blur_input"), P(51, "Threshold", "threshold"),
+    P(52, "Threshold Add Color", "threshold_add_color", PConv::Color), P(53, "Saturation", "saturation"),
+    P(54, "Brightness", "brightness"), E(55, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAHueSatBright[] = {
+    U(1, "Mask from Layer", 0), P(50, "Hue Shift", "hue_shift"), P(51, "Preserve Luma", "preserve_luma", PConv::Bool),
+    P(52, "Saturation", "saturation"), P(53, "Brightness", "brightness"),
+    P(54, "Scale Colors", "scale_colors", PConv::Color), P(55, "Offset Darks", "offset_darks"), I(0, "*"),
+};
+constexpr PRule kAClampChroma[] = {
+    U(1, "Mask from Layer", 0), P(50, "Clamp Chroma", "clamp_chroma"), P(51, "Scale Chroma", "scale_chroma"),
+    P(52, "Clamp Luma", "clamp_luma"), P(53, "Scale Luma", "scale_luma"), I(0, "*"),
+};
+constexpr PRule kAChannelSwitcher[] = {
+    U(1, "Mask from Layer", 0), E(50, "Red <-", "red_from", kMinus1), E(51, "Green <-", "green_from", kMinus1),
+    E(52, "Blue <-", "blue_from", kMinus1), E(53, "Alpha <-", "alpha_from", kMinus1),
+    P(54, "Scale Lights Red", "scale_red"), P(55, "Scale Lights Green", "scale_green"),
+    P(56, "Scale Lights Blue", "scale_blue"), P(57, "Scale Lights Alpha", "scale_alpha"),
+    P(58, "Offset Darks Red", "offset_red"), P(59, "Offset Darks Green", "offset_green"),
+    P(60, "Offset Darks Blue", "offset_blue"), P(61, "Offset Darks Alpha", "offset_alpha"),
+    P(62, "Output Premult", "output_premult", PConv::Bool), P(63, "Mix With Source", "mix_with_source"), I(0, "*"),
+};
+constexpr PRule kAShowBadColors[] = {
+    U(1, "Mask from Layer", 0), P(50, "Min", "min"), P(51, "Max", "max"), P(52, "Min Luma", "min_luma"),
+    P(53, "Max Luma", "max_luma"), P(54, "Min Chroma", "min_chroma"), P(55, "Max Chroma", "max_chroma"),
+    P(56, "Min Rgb", "min_rgb", PConv::Color), P(57, "Max Rgb", "max_rgb", PConv::Color),
+    P(58, "High Color", "high_color", PConv::Color), P(59, "Low Color", "low_color", PConv::Color),
+    P(60, "Output Matte", "output_matte", PConv::Bool), P(61, "Invert Matte", "invert_matte", PConv::Bool), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -1927,17 +2007,24 @@ const ERule kRules[] = {
     RULE("S_WarpPuff", "S_WarpPuff", "aurea.distort.warp_puff", kSWarpPuff),
     RULE("S_WarpChroma", "S_WarpChroma", "aurea.distort.warp_chroma", kSWarpChroma),
     RULE("S_DistortBlur", "S_DistortBlur", "aurea.blur.distort_blur", kSDistortBlur),
-    SAPPHIRE("S_Invert", "aurea.color.invert"), SAPPHIRE("S_Threshold", "aurea.color.soft_rgb_threshold"),
-    SAPPHIRE("S_Gamma", "aurea.color.levels"), SAPPHIRE("S_Tint", "aurea.color.tint"),
-    SAPPHIRE("S_DuoTone", "aurea.color.duotone"), SAPPHIRE("S_TriTone", "aurea.color.gradient_map"),
-    SAPPHIRE("S_QuadTone", "aurea.color.quadtone"), SAPPHIRE("S_Monochrome", "aurea.color.black_white"),
-    NAMED_RULE("S_HueSatBright", "HueSatBright", effect_keys::kHueSaturation, kSapphireHueSatBright,
-               "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0),
-    SAPPHIRE("S_ChannelSwitcher", "aurea.color.shift_channels"),
-    SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"), SAPPHIRE("S_PseudoColor", "aurea.color.luma_hue_cycle"),
+    // Lote Ajuste: efeitos medidos, com todos os parâmetros.
+    RULE("S_Monochrome", "S_Monochrome", "aurea.color.weighted_mono", kAMonochrome),
+    RULE("S_Gamma", "S_Gamma", "aurea.color.gamma_rgb", kAGamma),
+    RULE("S_Tint", "S_Tint", "aurea.color.tint_lights_darks", kATint),
+    RULE("S_Invert", "S_Invert", "aurea.color.invert_luma_chroma", kAInvert),
+    RULE("S_DuoTone", "S_DuoTone", "aurea.color.duotone_soft", kADuoTone),
+    RULE("S_TriTone", "S_TriTone", "aurea.color.tritone", kATriTone),
+    RULE("S_QuadTone", "S_QuadTone", "aurea.color.quadtone_soft", kAQuadTone),
+    RULE("S_Threshold", "S_Threshold", "aurea.color.threshold_soft", kAThreshold),
+    RULE("S_Hotspots", "S_Hotspots", "aurea.light.hotspots_threshold", kAHotspots),
+    RULE("S_HueSatBright", "S_HueSatBright", "aurea.color.hue_sat_bright", kAHueSatBright),
+    RULE("S_ClampChroma", "S_ClampChroma", "aurea.color.clamp_chroma", kAClampChroma),
+    RULE("S_ChannelSwitcher", "S_ChannelSwitcher", "aurea.color.channel_switcher", kAChannelSwitcher),
+    RULE("S_ShowBadColors", "S_ShowBadColors", "aurea.color.show_bad_colors", kAShowBadColors),
+        SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"), SAPPHIRE("S_PseudoColor", "aurea.color.luma_hue_cycle"),
     SAPPHIRE("S_BleachBypass", "aurea.color.silver_retention"), SAPPHIRE("S_Solarize", "aurea.color.solarize"),
-    SAPPHIRE("S_ClampChroma", "aurea.color.video_limiter"), SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
-    SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"), SAPPHIRE("S_ShowBadColors", "aurea.color.overbrights"),
+    SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
+    SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"),
     RULEX("S_Vignette", "S_Vignette", "aurea.stylize.optical_vignette", kSapphireVignette,
           "geometria e opacidade da vinheta convertidas; o perfil de suavidade pode variar", nullptr, 0, nullptr),
     SAPPHIRE("S_Blur", "aurea.blur.photographic"),
@@ -1958,7 +2045,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_Glare", "aurea.light.diffraction_glare"), SAPPHIRE("S_Glint", "aurea.light.spectral_glint"),
     SAPPHIRE("S_GlintRainbow", "aurea.light.prismatic_glints"), SAPPHIRE("S_LensFlare", "aurea.light.lens_flare"),
     SAPPHIRE("S_EdgeRays", "aurea.light.outline_rays"), SAPPHIRE("S_SpotLight", "aurea.light.spotlight"),
-    SAPPHIRE("S_Hotspots", "aurea.light.hotspots"), SAPPHIRE("S_Streaks", "aurea.light.exposure_streaks"),
+    SAPPHIRE("S_Streaks", "aurea.light.exposure_streaks"),
     SAPPHIRE("S_LightLeak", "aurea.light.light_leak"), SAPPHIRE("S_Caustics", "aurea.light.caustics"),
     SAPPHIRE("S_DropShadow", "aurea.stylize.drop_shadow_reference"), SAPPHIRE("S_Flicker", "aurea.motion.flicker"),
     SAPPHIRE("S_MotionDetect", "aurea.time.motion_detect"), SAPPHIRE("S_Retime", "aurea.time.flow_retime"),

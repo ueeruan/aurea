@@ -617,6 +617,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.pseudo_color_hue", EffectMeta(R.string.fx_desc_sty1_pseudo_color_hue, AllTargets, "pseudo color pseudocor termico arco iris colorir"))
     put("aurea.stylize.vignette_ellipse", EffectMeta(R.string.fx_desc_sty1_vignette_ellipse, AllTargets, "vignette vinheta bordas escurecer cinema foco"))
     put("aurea.stylize.mosaic_center", EffectMeta(R.string.fx_desc_sty1_mosaic_center, AllTargets, "mosaic mosaico pixelar censura blocos pixel"))
+    put("aurea.stylize.edge_detect_single", EffectMeta(R.string.fx_desc_sty2_edge_detect_single, AllTargets, "edge detect bordas contorno linhas desenho"))
+    put("aurea.stylize.kaleido_polar_mirror", EffectMeta(R.string.fx_desc_sty2_kaleido_polar_mirror, AllTargets, "kaleido caleidoscopio espelho disco mandala"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1056,7 +1058,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.blur.rack_defocus_iris", "aurea.blur.edge_soften"),
         "stylize" to listOf("aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
             "aurea.light.glow_orthicon",
-            "aurea.stylize.solarize_fold", "aurea.stylize.bleach_bypass_luma", "aurea.stylize.pseudo_color_hue", "aurea.stylize.vignette_ellipse", "aurea.stylize.mosaic_center"),
+            "aurea.stylize.solarize_fold", "aurea.stylize.bleach_bypass_luma", "aurea.stylize.pseudo_color_hue", "aurea.stylize.vignette_ellipse", "aurea.stylize.mosaic_center",
+            "aurea.stylize.edge_detect_single", "aurea.stylize.kaleido_polar_mirror"),
     )
     val out = HashMap<Int, MutableList<String>>()
     table.forEach { (tag, keys) -> keys.forEach { out.getOrPut(effectTypeId(it)) { ArrayList() } += tag } }

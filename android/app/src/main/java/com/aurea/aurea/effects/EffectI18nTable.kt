@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(10582).apply {
+        HashMap<Long, IntArray>(10620).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -5425,6 +5425,15 @@ internal object EffectI18nTable {
         m.put("aurea.distort.warp_repeat_average", 12, /* wrap_x */ intArrayOf(R.string.fxl_115_wrap_x, R.string.fxo_none, R.string.fxo_repeat, R.string.fxo_reflect))
         m.put("aurea.distort.warp_repeat_average", 13, /* wrap_y */ intArrayOf(R.string.fxl_115_wrap_y, R.string.fxo_none, R.string.fxo_repeat, R.string.fxo_reflect))
         m.put("aurea.distort.warp_repeat_average", 14, /* filter */ intArrayOf(R.string.fxl_115_filter))
+        m.put("aurea.stylize.kaleido_polar_mirror", 0, /* center */ intArrayOf(R.string.fxl_center))
+        m.put("aurea.stylize.kaleido_polar_mirror", 1, /* z_dist */ intArrayOf(R.string.fx_distancia))
+        m.put("aurea.stylize.kaleido_polar_mirror", 2, /* rotate */ intArrayOf(R.string.fxl_rotate))
+        m.put("aurea.stylize.kaleido_polar_mirror", 3, /* stretch_x */ intArrayOf(R.string.fxl_dst1_stretch_x))
+        m.put("aurea.stylize.kaleido_polar_mirror", 4, /* stretch_y */ intArrayOf(R.string.fxl_stretch_y))
+        m.put("aurea.stylize.kaleido_polar_mirror", 5, /* inside_shift_y */ intArrayOf(R.string.fxl_sty2_inside_shift_y))
+        m.put("aurea.stylize.kaleido_polar_mirror", 6, /* angle_repeats */ intArrayOf(R.string.fxl_repeats))
+        m.put("aurea.stylize.kaleido_polar_mirror", 7, /* kaleido_amount */ intArrayOf(R.string.fxo_mirror))
+        m.put("aurea.stylize.kaleido_polar_mirror", 8, /* filter */ intArrayOf(R.string.fxl_115_filter))
         m.put("aurea.stylize.solarize_fold", 0, /* threshold */ intArrayOf(R.string.fx_limiar))
         m.put("aurea.stylize.solarize_fold", 1, /* saturation */ intArrayOf(R.string.fx_saturacao))
         m.put("aurea.stylize.solarize_fold", 2, /* invert */ intArrayOf(R.string.fx_inverter))
@@ -5457,6 +5466,9 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.pseudo_color_hue", 5, /* scale_by_src_amp */ intArrayOf(R.string.fxl_sty1_brightness_gain))
         m.put("aurea.stylize.pseudo_color_hue", 6, /* mix_with_source */ intArrayOf(R.string.fxl_blend_with_original))
         m.put("aurea.stylize.vignette_ellipse", 0, /* center */ intArrayOf(R.string.fxl_center))
+    }
+
+    private fun part44(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.vignette_ellipse", 1, /* squareness */ intArrayOf(R.string.fxo_square))
         m.put("aurea.stylize.vignette_ellipse", 2, /* radius */ intArrayOf(R.string.fxl_radius))
         m.put("aurea.stylize.vignette_ellipse", 3, /* rel_height */ intArrayOf(R.string.fxl_relative_height))
@@ -5466,9 +5478,6 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.vignette_ellipse", 7, /* smooth_curve */ intArrayOf(R.string.fxl_sty1_smooth_curve))
         m.put("aurea.stylize.vignette_ellipse", 8, /* color */ intArrayOf(R.string.fxl_color))
         m.put("aurea.stylize.vignette_ellipse", 9, /* opacity */ intArrayOf(R.string.fxl_opacity))
-    }
-
-    private fun part44(m: HashMap<Long, IntArray>) {
         m.put("aurea.stylize.vignette_ellipse", 10, /* blur_amount */ intArrayOf(R.string.fxl_blur))
         m.put("aurea.stylize.vignette_ellipse", 11, /* blur_inside */ intArrayOf(R.string.fxl_sty1_blur_inside))
         m.put("aurea.stylize.vignette_ellipse", 12, /* source_brightness */ intArrayOf(R.string.fxl_sty1_source_brightness))
@@ -5480,6 +5489,16 @@ internal object EffectI18nTable {
         m.put("aurea.stylize.mosaic_center", 4, /* smooth_colors */ intArrayOf(R.string.fxl_sty1_smooth_colors))
         m.put("aurea.stylize.mosaic_center", 5, /* mix_with_source */ intArrayOf(R.string.fxl_blend_with_original))
         m.put("aurea.stylize.mosaic_center", 6, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.stylize.edge_detect_single", 0, /* effect */ intArrayOf(R.string.fxl_bfx_effect, R.string.fxl_color, R.string.fxo_mono, R.string.fxo_chroma))
+        m.put("aurea.stylize.edge_detect_single", 1, /* edge_smooth */ intArrayOf(R.string.fxl_115_edge_smooth))
+        m.put("aurea.stylize.edge_detect_single", 2, /* subpixel_smooth */ intArrayOf(R.string.fxl_115_subpixel))
+        m.put("aurea.stylize.edge_detect_single", 3, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.stylize.edge_detect_single", 4, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.stylize.edge_detect_single", 5, /* threshold */ intArrayOf(R.string.fx_limiar))
+        m.put("aurea.stylize.edge_detect_single", 6, /* weight_red */ intArrayOf(R.string.fxl_red_weight))
+        m.put("aurea.stylize.edge_detect_single", 7, /* weight_green */ intArrayOf(R.string.fxl_green_weight))
+        m.put("aurea.stylize.edge_detect_single", 8, /* weight_blue */ intArrayOf(R.string.fxl_blue_weight))
+        m.put("aurea.stylize.edge_detect_single", 9, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */

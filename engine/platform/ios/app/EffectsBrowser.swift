@@ -975,7 +975,8 @@ private let fxTagByKey: [UInt32: [String]] = {
                   "aurea.blur.rack_defocus_iris", "aurea.blur.edge_soften"]),
         ("stylize", ["aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
                     "aurea.light.glow_orthicon",
-                  "aurea.stylize.solarize_fold", "aurea.stylize.bleach_bypass_luma", "aurea.stylize.pseudo_color_hue", "aurea.stylize.vignette_ellipse", "aurea.stylize.mosaic_center"]),
+                  "aurea.stylize.solarize_fold", "aurea.stylize.bleach_bypass_luma", "aurea.stylize.pseudo_color_hue", "aurea.stylize.vignette_ellipse", "aurea.stylize.mosaic_center",
+                  "aurea.stylize.edge_detect_single", "aurea.stylize.kaleido_polar_mirror"]),
     ]
     var map: [UInt32: [String]] = [:]
     for (tag, keys) in table { for key in keys { map[fxEffectTypeId(key), default: []].append(tag) } }

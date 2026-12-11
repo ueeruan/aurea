@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sty2_inside_shift_y">अंदर Y खिसकाएँ</string>
+    <string name="fx_desc_sty2_edge_detect_single">इमेज के किनारे दिखाता है, रंग, मोनो या क्रोमा में।</string>
+    <string name="fx_desc_sty2_kaleido_polar_mirror">शीशे जैसी फाँकों वाला डिस्क कैलिडोस्कोप।</string>
+</resources>

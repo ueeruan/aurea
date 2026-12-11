@@ -2434,6 +2434,8 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.stylize.pseudo_color_hue", EffectHuman(keywords = "pseudo color pseudocor termico arco iris colorir", principal = listOf(0, 1, 2)))
     put("aurea.stylize.vignette_ellipse", EffectHuman(keywords = "vignette vinheta bordas escurecer cinema foco", principal = listOf(2, 6, 8, 9, 0)))
     put("aurea.stylize.mosaic_center", EffectHuman(keywords = "mosaic mosaico pixelar censura blocos pixel", principal = listOf(0, 1, 4)))
+    put("aurea.stylize.edge_detect_single", EffectHuman(keywords = "edge detect bordas contorno linhas desenho", principal = listOf(1, 3, 0)))
+    put("aurea.stylize.kaleido_polar_mirror", EffectHuman(keywords = "kaleido caleidoscopio espelho disco mandala", principal = listOf(6, 1, 2)))
 }
 
 /**

@@ -5256,6 +5256,15 @@ enum EffectI18nTable {
     aurea.distort.warp_repeat_average|12|wrap_x|fxl_115_wrap_x|fxo_none,fxo_repeat,fxo_reflect
     aurea.distort.warp_repeat_average|13|wrap_y|fxl_115_wrap_y|fxo_none,fxo_repeat,fxo_reflect
     aurea.distort.warp_repeat_average|14|filter|fxl_115_filter|
+    aurea.stylize.kaleido_polar_mirror|0|center|fxl_center|
+    aurea.stylize.kaleido_polar_mirror|1|z_dist|fx_distancia|
+    aurea.stylize.kaleido_polar_mirror|2|rotate|fxl_rotate|
+    aurea.stylize.kaleido_polar_mirror|3|stretch_x|fxl_dst1_stretch_x|
+    aurea.stylize.kaleido_polar_mirror|4|stretch_y|fxl_stretch_y|
+    aurea.stylize.kaleido_polar_mirror|5|inside_shift_y|fxl_sty2_inside_shift_y|
+    aurea.stylize.kaleido_polar_mirror|6|angle_repeats|fxl_repeats|
+    aurea.stylize.kaleido_polar_mirror|7|kaleido_amount|fxo_mirror|
+    aurea.stylize.kaleido_polar_mirror|8|filter|fxl_115_filter|
     aurea.stylize.solarize_fold|0|threshold|fx_limiar|
     aurea.stylize.solarize_fold|1|saturation|fx_saturacao|
     aurea.stylize.solarize_fold|2|invert|fx_inverter|
@@ -5308,6 +5317,16 @@ enum EffectI18nTable {
     aurea.stylize.mosaic_center|4|smooth_colors|fxl_sty1_smooth_colors|
     aurea.stylize.mosaic_center|5|mix_with_source|fxl_blend_with_original|
     aurea.stylize.mosaic_center|6|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.stylize.edge_detect_single|0|effect|fxl_bfx_effect|fxl_color,fxo_mono,fxo_chroma
+    aurea.stylize.edge_detect_single|1|edge_smooth|fxl_115_edge_smooth|
+    aurea.stylize.edge_detect_single|2|subpixel_smooth|fxl_115_subpixel|
+    aurea.stylize.edge_detect_single|3|brightness|fxo_tracery_brightness|
+    aurea.stylize.edge_detect_single|4|saturation|fx_saturacao|
+    aurea.stylize.edge_detect_single|5|threshold|fx_limiar|
+    aurea.stylize.edge_detect_single|6|weight_red|fxl_red_weight|
+    aurea.stylize.edge_detect_single|7|weight_green|fxl_green_weight|
+    aurea.stylize.edge_detect_single|8|weight_blue|fxl_blue_weight|
+    aurea.stylize.edge_detect_single|9|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     """
 
     /// "typeId#índice" → dica do parâmetro.

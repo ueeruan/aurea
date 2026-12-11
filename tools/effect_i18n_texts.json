@@ -7203,5 +7203,8 @@
  },
  "Suavizar cores": {
   "en": "Smooth colors", "es": "Suavizar colores", "ru": "Сгладить цвета", "hi": "रंग स्मूद करें", "id": "Haluskan warna", "ar": "تنعيم الألوان", "zh": "平滑颜色"
+ },
+ "Deslocar Y dentro": {
+  "en": "Inside shift Y", "es": "Desplazar Y dentro", "ru": "Сдвиг Y внутри", "hi": "अंदर Y खिसकाएँ", "id": "Geser Y di dalam", "ar": "إزاحة Y في الداخل", "zh": "内部 Y 偏移"
  }
 }

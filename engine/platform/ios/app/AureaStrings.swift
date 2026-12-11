@@ -11201,6 +11201,9 @@ enum AureaText {
         "fx_desc_sty1_pseudo_color_hue": "Pinta a imagem com cores tiradas do brilho.",
         "fx_desc_sty1_vignette_ellipse": "Vinheta: escurece ou colore as bordas da imagem.",
         "fx_desc_sty1_mosaic_center": "Mosaico de blocos com a cor do centro de cada um.",
+        "fxl_sty2_inside_shift_y": "Deslocar Y dentro",
+        "fx_desc_sty2_edge_detect_single": "Mostra as bordas da imagem, em cor, mono ou croma.",
+        "fx_desc_sty2_kaleido_polar_mirror": "Caleidoscópio em disco com fatias espelhadas.",
     ] }
     private static let en: [String: String] = joined([
         enPart0,
@@ -22224,6 +22227,9 @@ enum AureaText {
         "fx_desc_sty1_pseudo_color_hue": "Paints the image with colors taken from brightness.",
         "fx_desc_sty1_vignette_ellipse": "Vignette: darkens or tints the edges of the image.",
         "fx_desc_sty1_mosaic_center": "Block mosaic using each block's center color.",
+        "fxl_sty2_inside_shift_y": "Inside shift Y",
+        "fx_desc_sty2_edge_detect_single": "Shows the image edges, in color, mono or chroma.",
+        "fx_desc_sty2_kaleido_polar_mirror": "Disk kaleidoscope with mirrored slices.",
     ] }
     private static let es: [String: String] = joined([
         esPart0,
@@ -33247,6 +33253,9 @@ enum AureaText {
         "fx_desc_sty1_pseudo_color_hue": "Pinta la imagen con colores sacados del brillo.",
         "fx_desc_sty1_vignette_ellipse": "Viñeta: oscurece o tiñe los bordes de la imagen.",
         "fx_desc_sty1_mosaic_center": "Mosaico de bloques con el color del centro de cada uno.",
+        "fxl_sty2_inside_shift_y": "Desplazar Y dentro",
+        "fx_desc_sty2_edge_detect_single": "Muestra los bordes de la imagen, en color, mono o croma.",
+        "fx_desc_sty2_kaleido_polar_mirror": "Caleidoscopio en disco con porciones espejadas.",
     ] }
     private static let ru: [String: String] = joined([
         ruPart0,
@@ -44270,6 +44279,9 @@ enum AureaText {
         "fx_desc_sty1_pseudo_color_hue": "Раскрашивает изображение цветами по яркости.",
         "fx_desc_sty1_vignette_ellipse": "Виньетка: затемняет или окрашивает края изображения.",
         "fx_desc_sty1_mosaic_center": "Мозаика из блоков цвета их центра.",
+        "fxl_sty2_inside_shift_y": "Сдвиг Y внутри",
+        "fx_desc_sty2_edge_detect_single": "Показывает края изображения: цвет, моно или цветность.",
+        "fx_desc_sty2_kaleido_polar_mirror": "Калейдоскоп-диск с зеркальными секторами.",
     ] }
     private static let hi: [String: String] = joined([
         hiPart0,
@@ -55293,6 +55305,9 @@ enum AureaText {
         "fx_desc_sty1_pseudo_color_hue": "ब्राइटनेस से निकले रंगों से इमेज रंगता है।",
         "fx_desc_sty1_vignette_ellipse": "विनेट: इमेज के किनारों को गहरा या रंगीन करता है।",
         "fx_desc_sty1_mosaic_center": "हर ब्लॉक के बीच के रंग वाला मोज़ेक।",
+        "fxl_sty2_inside_shift_y": "अंदर Y खिसकाएँ",
+        "fx_desc_sty2_edge_detect_single": "इमेज के किनारे दिखाता है, रंग, मोनो या क्रोमा में।",
+        "fx_desc_sty2_kaleido_polar_mirror": "शीशे जैसी फाँकों वाला डिस्क कैलिडोस्कोप।",
     ] }
     private static let ar: [String: String] = joined([
         arPart0,
@@ -66316,6 +66331,9 @@ enum AureaText {
         "fx_desc_sty1_pseudo_color_hue": "يلوّن الصورة بألوان مأخوذة من السطوع.",
         "fx_desc_sty1_vignette_ellipse": "تظليل: يعتّم حواف الصورة أو يلوّنها.",
         "fx_desc_sty1_mosaic_center": "فسيفساء من كتل بلون مركز كل منها.",
+        "fxl_sty2_inside_shift_y": "إزاحة Y في الداخل",
+        "fx_desc_sty2_edge_detect_single": "يُظهر حواف الصورة بالألوان أو أحادية أو بالكروما.",
+        "fx_desc_sty2_kaleido_polar_mirror": "مشكال قرصي بشرائح معكوسة.",
     ] }
     private static let id: [String: String] = joined([
         idPart0,
@@ -77339,6 +77357,9 @@ enum AureaText {
         "fx_desc_sty1_pseudo_color_hue": "Mewarnai gambar dengan warna dari kecerahan.",
         "fx_desc_sty1_vignette_ellipse": "Vinyet: menggelapkan atau mewarnai tepi gambar.",
         "fx_desc_sty1_mosaic_center": "Mozaik blok dengan warna tengah tiap blok.",
+        "fxl_sty2_inside_shift_y": "Geser Y di dalam",
+        "fx_desc_sty2_edge_detect_single": "Menampilkan tepi gambar, berwarna, mono, atau kroma.",
+        "fx_desc_sty2_kaleido_polar_mirror": "Kaleidoskop cakram dengan irisan bercermin.",
     ] }
     private static let zh: [String: String] = joined([
         zhPart0,
@@ -88362,6 +88383,9 @@ enum AureaText {
         "fx_desc_sty1_pseudo_color_hue": "用亮度决定的颜色给图像上色。",
         "fx_desc_sty1_vignette_ellipse": "暗角：压暗或着色图像边缘。",
         "fx_desc_sty1_mosaic_center": "以每块中心颜色组成的马赛克。",
+        "fxl_sty2_inside_shift_y": "内部 Y 偏移",
+        "fx_desc_sty2_edge_detect_single": "显示图像边缘：彩色、单色或色度。",
+        "fx_desc_sty2_kaleido_polar_mirror": "带镜像扇区的圆盘万花筒。",
     ] }
     private static let plurals: [String: [String: [String: String]]] = [
         "pt-BR": [

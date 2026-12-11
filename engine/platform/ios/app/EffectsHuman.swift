@@ -2073,6 +2073,8 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.pseudo_color_hue", FxEffectHuman(keywords: "pseudo color pseudocor termico arco iris colorir", principal: [0, 1, 2])),
     ("aurea.stylize.vignette_ellipse", FxEffectHuman(keywords: "vignette vinheta bordas escurecer cinema foco", principal: [2, 6, 8, 9, 0])),
     ("aurea.stylize.mosaic_center", FxEffectHuman(keywords: "mosaic mosaico pixelar censura blocos pixel", principal: [0, 1, 4])),
+    ("aurea.stylize.edge_detect_single", FxEffectHuman(keywords: "edge detect bordas contorno linhas desenho", principal: [1, 3, 0])),
+    ("aurea.stylize.kaleido_polar_mirror", FxEffectHuman(keywords: "kaleido caleidoscopio espelho disco mandala", principal: [6, 1, 2])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2788,6 +2790,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.pseudo_color_hue", "fx_desc_sty1_pseudo_color_hue", FxAllTargets, "pseudo color pseudocor termico arco iris colorir")
     put("aurea.stylize.vignette_ellipse", "fx_desc_sty1_vignette_ellipse", FxAllTargets, "vignette vinheta bordas escurecer cinema foco")
     put("aurea.stylize.mosaic_center", "fx_desc_sty1_mosaic_center", FxAllTargets, "mosaic mosaico pixelar censura blocos pixel")
+    put("aurea.stylize.edge_detect_single", "fx_desc_sty2_edge_detect_single", FxAllTargets, "edge detect bordas contorno linhas desenho")
+    put("aurea.stylize.kaleido_polar_mirror", "fx_desc_sty2_kaleido_polar_mirror", FxAllTargets, "kaleido caleidoscopio espelho disco mandala")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

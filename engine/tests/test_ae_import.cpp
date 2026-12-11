@@ -2917,6 +2917,36 @@ AUREA_TEST(AeImport, BlurLotImportsExactlyWithItsParameters) {
     }
 }
 
+// Lote Desfoque 2 (FxBlur2.cpp): os seis efeitos entram exatos, no índice medido.
+AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
+    struct Case { const char* match; const char* key; u32 index; const char* name; const char* id; f32 value; };
+    const Case cases[] = {
+        {"S_Sharpen", "aurea.blur.sharpen_detail_bands", 109, "Scale Medium Details", "scale_medium_details", 0.37f},
+        {"S_EdgeAwareBlur", "aurea.blur.edge_aware_domain", 53, "Edge Threshold", "edge_threshold", 0.37f},
+        {"S_GrainRemove", "aurea.blur.grain_remove_edges", 54, "Edges Scale", "edges_scale", 0.37f},
+        {"S_Deband", "aurea.blur.deband_diffuse", 54, "Diffuse Radius", "diffuse_radius", 7.0f},
+        {"S_BlurMotion", "aurea.blur.transform_motion_shutter", 59, "Exposure Bias", "exposure_bias", 0.37f},
+        {"S_DefocusPrism", "aurea.blur.defocus_prism_rings", 60, "Chroma Ringthick", "chroma_ringthick", 0.37f},
+    };
+    const u32 ts = 24000;
+    for (const Case& c : cases) {
+        const std::string fx = effect(c.match, c.match, {{c.name, 2}}, {{c.index, prop(c.name, 1, {c.value}, ts)}});
+        const std::string file = ffx(ts, {{{{"ADBE Effect Parade", -1}, {c.match, 0}}, c.match}}, {fx});
+        AeRig rig;
+        const u64 layer = rig.shape();
+        const ae::ImportReport r = rig.e.import_ae_data(file, "lote.ffx", layer);
+        const Layer* l = rig.L(layer);
+        const bool mapped = r.ok && r.skipped.empty() && l && l->effects.size() == 1 &&
+                            l->effects[0].type == effect_type_id(c.key);
+        if (!mapped) { std::printf("\n      %s -> %s", c.match, c.key); dump(r); }
+        AUREA_CHECK_MSG(mapped, c.match);
+        if (!mapped) continue;
+        const u32 k = param_index(rig.e, c.key, c.id);
+        AUREA_CHECK_MSG(k < l->effects[0].params.size(), c.id);
+        if (k < l->effects[0].params.size()) AUREA_CHECK_NEAR(l->effects[0].params[k].constant.v[0], c.value, 1e-4);
+    }
+}
+
 AUREA_TEST(AeImport, AepReportedEffectsKeepNativeParametersAndKeyframes) {
     constexpr u32 ts = 30720;
     std::string stack;

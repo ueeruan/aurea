@@ -235,6 +235,7 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/Fx115.cpp
     src/effects/builtin/FxAdjust.cpp
     src/effects/builtin/FxBlur.cpp
+    src/effects/builtin/FxBlur2.cpp
     src/effects/builtin/SmearReference.cpp
     src/effects/builtin/GlitchifyReference.cpp
     src/effects/builtin/CardReferenceEffects.cpp

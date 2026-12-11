@@ -601,6 +601,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Texto, EffectTarget.Vetor, EffectTarget.Forma, EffectTarget.PreComposicao, EffectTarget.Cena3D),
         "boligrafo garabato шариковая ручка बॉलपॉइंट पेन قلم حبر جاف pulpen coretan"))
     put("aurea.transition.dust", EffectMeta(R.string.fx045_desc_dust,
+        listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Texto, EffectTarget.Vetor, EffectTarget.Forma, EffectTarget.PreComposicao, EffectTarget.Cena3D),
+        "polvo viento пыль ветер धूल हवा غبار رياح debu angin"))
     put("aurea.distort.warp_transform_plane", EffectMeta(R.string.fx_desc_dst1_warp_transform_plane, AllTargets, "transform transformar escala girar cisalhar perspectiva inclinar"))
     put("aurea.distort.warp_corner_pin", EffectMeta(R.string.fx_desc_dst1_warp_corner_pin, AllTargets, "corner pin cantos prender tela outdoor perspectiva"))
     put("aurea.distort.warp_polar_disk", EffectMeta(R.string.fx_desc_dst1_warp_polar_disk, AllTargets, "polar disco circulo enrolar planeta coordenadas"))
@@ -610,8 +612,6 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.distort.warp_magnify_glass", EffectMeta(R.string.fx_desc_dst1_warp_magnify_glass, AllTargets, "magnify lupa aumentar lente vidro zoom"))
     put("aurea.distort.warp_perspective_plane", EffectMeta(R.string.fx_desc_dst1_warp_perspective_plane, AllTargets, "perspective perspectiva chao plano infinito horizonte"))
     put("aurea.distort.warp_repeat_average", EffectMeta(R.string.fx_desc_dst1_warp_repeat_average, AllTargets, "repeat repetir copias eco zoom rastro"))
-        listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Texto, EffectTarget.Vetor, EffectTarget.Forma, EffectTarget.PreComposicao, EffectTarget.Cena3D),
-        "polvo viento пыль ветер धूल हवा غبار رياح debu angin"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */

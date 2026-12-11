@@ -2419,6 +2419,7 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.audio.distortion", EffectHuman(name = R.string.aefx_name_distortion,
         keywords = "distortion distorcao saturacao overdrive fuzz valvula bitcrusher audio som"))
     put("aurea.audio.gate", EffectHuman(name = R.string.aefx_name_gate,
+        keywords = "gate portao de ruido noise gate limiar silencio audio som"))
     put("aurea.distort.warp_transform_plane", EffectHuman(keywords = "transform transformar escala girar cisalhar perspectiva inclinar", principal = listOf(4, 6, 5, 0, 3)))
     put("aurea.distort.warp_corner_pin", EffectHuman(keywords = "corner pin cantos prender tela outdoor perspectiva", principal = listOf(0, 1, 2, 3)))
     put("aurea.distort.warp_polar_disk", EffectHuman(keywords = "polar disco circulo enrolar planeta coordenadas", principal = listOf(5, 6, 0, 1)))
@@ -2428,7 +2429,6 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.distort.warp_magnify_glass", EffectHuman(keywords = "magnify lupa aumentar lente vidro zoom", principal = listOf(0, 3, 4, 5)))
     put("aurea.distort.warp_perspective_plane", EffectHuman(keywords = "perspective perspectiva chao plano infinito horizonte", principal = listOf(0, 1, 3, 4)))
     put("aurea.distort.warp_repeat_average", EffectHuman(keywords = "repeat repetir copias eco zoom rastro", principal = listOf(0, 2, 6, 3)))
-        keywords = "gate portao de ruido noise gate limiar silencio audio som"))
 }
 
 /**

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dst1_swivel">绕 Y 旋转</string>
+    <string name="fxl_dst1_shear_x">斜切 X</string>
+    <string name="fxl_dst1_shear_y">斜切 Y</string>
+    <string name="fxl_dst1_corner1">角 1</string>
+    <string name="fxl_dst1_corner2">角 2</string>
+    <string name="fxl_dst1_corner3">角 3</string>
+    <string name="fxl_dst1_corner4">角 4</string>
+    <string name="fxl_dst1_bulge_x">凸起 X</string>
+    <string name="fxl_dst1_bulge_y">凸起 Y</string>
+    <string name="fxl_dst1_stretch_x">拉伸 X</string>
+    <string name="fxl_dst1_vortex">漩涡</string>
+    <string name="fxl_dst1_vortex_speed">每秒漩涡</string>
+    <string name="fxl_dst1_angle_offset">角度偏移</string>
+    <string name="fxl_dst1_displace_angle">位移角度</string>
+    <string name="fxl_dst1_phase_cycles">相位（周期）</string>
+    <string name="fxl_dst1_cycles_per_second">每秒周期</string>
+    <string name="fxl_dst1_shift_orig_x">原点偏移 X</string>
+    <string name="fxl_dst1_shift_orig_y">原点偏移 Y</string>
+    <string name="fxl_dst1_magnify">放大</string>
+    <string name="fxl_dst1_magnify_rel_x">相对放大 X</string>
+    <string name="fxl_dst1_magnify_rel_y">相对放大 Y</string>
+    <string name="fxl_dst1_lens_center">镜头中心</string>
+    <string name="fxl_dst1_lens_radius">镜头半径</string>
+    <string name="fxl_dst1_lens_rotate">旋转镜头</string>
+    <string name="fxl_dst1_edge_shape">边缘形状</string>
+    <string name="fxl_dst1_latitude">纬度</string>
+    <string name="fxl_dst1_roll">滚转</string>
+    <string name="fxl_dst1_tele">长焦</string>
+    <string name="fxl_dst1_warp_amount">变形量</string>
+    <string name="fx_desc_dst1_warp_transform_plane">缩放、旋转、斜切并以透视倾斜图像。</string>
+    <string name="fx_desc_dst1_warp_corner_pin">将图像四个角固定到选定的点。</string>
+    <string name="fx_desc_dst1_warp_polar_disk">将图像卷成围绕中心的圆盘。</string>
+    <string name="fx_desc_dst1_warp_vortex_twist">将图像围绕中心扭成漩涡。</string>
+    <string name="fx_desc_dst1_warp_waves_sine">用可随时间移动的波浪扭曲图像。</string>
+    <string name="fx_desc_dst1_warp_fisheye_lens">鱼眼镜头：放大中心、压缩边缘。</string>
+    <string name="fx_desc_dst1_warp_magnify_glass">放大镜：像玻璃一样放大圆形区域。</string>
+    <string name="fx_desc_dst1_warp_perspective_plane">将图像铺在透视的无限地面上。</string>
+    <string name="fx_desc_dst1_warp_repeat_average">混合多张变换后的图像副本。</string>
+</resources>

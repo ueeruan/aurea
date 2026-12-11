@@ -7041,5 +7041,92 @@
  },
  "Usar da máscara": {
   "en": "Matte use", "es": "Uso de la máscara", "ru": "Использовать из маски", "hi": "मैट से उपयोग", "id": "Pakai dari matte", "ar": "استخدام القناع", "zh": "遮罩使用"
+ },
+ "Girar em Y": {
+  "en": "Swivel", "es": "Girar en Y", "ru": "Поворот по Y", "hi": "Y पर घुमाएँ", "id": "Putar Y", "ar": "تدوير حول Y", "zh": "绕 Y 旋转"
+ },
+ "Cisalhar X": {
+  "en": "Shear X", "es": "Cizallar X", "ru": "Скос X", "hi": "शियर X", "id": "Geser miring X", "ar": "قص X", "zh": "斜切 X"
+ },
+ "Cisalhar Y": {
+  "en": "Shear Y", "es": "Cizallar Y", "ru": "Скос Y", "hi": "शियर Y", "id": "Geser miring Y", "ar": "قص Y", "zh": "斜切 Y"
+ },
+ "Canto 1": {
+  "en": "Corner 1", "es": "Esquina 1", "ru": "Угол 1", "hi": "कोना 1", "id": "Sudut 1", "ar": "الزاوية 1", "zh": "角 1"
+ },
+ "Canto 2": {
+  "en": "Corner 2", "es": "Esquina 2", "ru": "Угол 2", "hi": "कोना 2", "id": "Sudut 2", "ar": "الزاوية 2", "zh": "角 2"
+ },
+ "Canto 3": {
+  "en": "Corner 3", "es": "Esquina 3", "ru": "Угол 3", "hi": "कोना 3", "id": "Sudut 3", "ar": "الزاوية 3", "zh": "角 3"
+ },
+ "Canto 4": {
+  "en": "Corner 4", "es": "Esquina 4", "ru": "Угол 4", "hi": "कोना 4", "id": "Sudut 4", "ar": "الزاوية 4", "zh": "角 4"
+ },
+ "Inchar X": {
+  "en": "Bulge X", "es": "Abombar X", "ru": "Выпуклость X", "hi": "उभार X", "id": "Gembung X", "ar": "انتفاخ X", "zh": "凸起 X"
+ },
+ "Inchar Y": {
+  "en": "Bulge Y", "es": "Abombar Y", "ru": "Выпуклость Y", "hi": "उभार Y", "id": "Gembung Y", "ar": "انتفاخ Y", "zh": "凸起 Y"
+ },
+ "Esticar X": {
+  "en": "Stretch X", "es": "Estirar X", "ru": "Растянуть X", "hi": "खींचें X", "id": "Regang X", "ar": "مد X", "zh": "拉伸 X"
+ },
+ "Vórtice": {
+  "en": "Vortex", "es": "Vórtice", "ru": "Вихрь", "hi": "भंवर", "id": "Pusaran", "ar": "دوامة", "zh": "漩涡"
+ },
+ "Vórtice por segundo": {
+  "en": "Vortex per second", "es": "Vórtice por segundo", "ru": "Вихрь в секунду", "hi": "प्रति सेकंड भंवर", "id": "Pusaran per detik", "ar": "دوامة في الثانية", "zh": "每秒漩涡"
+ },
+ "Deslocar ângulo": {
+  "en": "Angle offset", "es": "Desplazar ángulo", "ru": "Смещение угла", "hi": "कोण खिसकाएँ", "id": "Geser sudut", "ar": "إزاحة الزاوية", "zh": "角度偏移"
+ },
+ "Ângulo do desvio": {
+  "en": "Displace angle", "es": "Ángulo del desplazamiento", "ru": "Угол смещения", "hi": "विस्थापन कोण", "id": "Sudut pergeseran", "ar": "زاوية الإزاحة", "zh": "位移角度"
+ },
+ "Fase (ciclos)": {
+  "en": "Phase (cycles)", "es": "Fase (ciclos)", "ru": "Фаза (циклы)", "hi": "फ़ेज़ (चक्र)", "id": "Fase (siklus)", "ar": "الطور (دورات)", "zh": "相位（周期）"
+ },
+ "Ciclos por segundo": {
+  "en": "Cycles per second", "es": "Ciclos por segundo", "ru": "Циклов в секунду", "hi": "प्रति सेकंड चक्र", "id": "Siklus per detik", "ar": "دورات في الثانية", "zh": "每秒周期"
+ },
+ "Deslocar origem X": {
+  "en": "Shift origin X", "es": "Desplazar origen X", "ru": "Сдвиг начала X", "hi": "मूल खिसकाएँ X", "id": "Geser asal X", "ar": "إزاحة الأصل X", "zh": "原点偏移 X"
+ },
+ "Deslocar origem Y": {
+  "en": "Shift origin Y", "es": "Desplazar origen Y", "ru": "Сдвиг начала Y", "hi": "मूल खिसकाएँ Y", "id": "Geser asal Y", "ar": "إزاحة الأصل Y", "zh": "原点偏移 Y"
+ },
+ "Aumento": {
+  "en": "Magnification", "es": "Aumento", "ru": "Увеличение", "hi": "आवर्धन", "id": "Perbesaran", "ar": "التكبير", "zh": "放大"
+ },
+ "Aumento relativo X": {
+  "en": "Relative magnification X", "es": "Aumento relativo X", "ru": "Относительное увеличение X", "hi": "सापेक्ष आवर्धन X", "id": "Perbesaran relatif X", "ar": "التكبير النسبي X", "zh": "相对放大 X"
+ },
+ "Aumento relativo Y": {
+  "en": "Relative magnification Y", "es": "Aumento relativo Y", "ru": "Относительное увеличение Y", "hi": "सापेक्ष आवर्धन Y", "id": "Perbesaran relatif Y", "ar": "التكبير النسبي Y", "zh": "相对放大 Y"
+ },
+ "Centro da lente": {
+  "en": "Lens center", "es": "Centro de la lente", "ru": "Центр линзы", "hi": "लेंस का केंद्र", "id": "Pusat lensa", "ar": "مركز العدسة", "zh": "镜头中心"
+ },
+ "Raio da lente": {
+  "en": "Lens radius", "es": "Radio de la lente", "ru": "Радиус линзы", "hi": "लेंस की त्रिज्या", "id": "Radius lensa", "ar": "نصف قطر العدسة", "zh": "镜头半径"
+ },
+ "Girar lente": {
+  "en": "Rotate lens", "es": "Girar lente", "ru": "Повернуть линзу", "hi": "लेंस घुमाएँ", "id": "Putar lensa", "ar": "تدوير العدسة", "zh": "旋转镜头"
+ },
+ "Forma da borda": {
+  "en": "Edge shape", "es": "Forma del borde", "ru": "Форма края", "hi": "किनारे का आकार", "id": "Bentuk tepi", "ar": "شكل الحافة", "zh": "边缘形状"
+ },
+ "Latitude": {
+  "en": "Latitude", "es": "Latitud", "ru": "Широта", "hi": "अक्षांश", "id": "Lintang", "ar": "خط العرض", "zh": "纬度"
+ },
+ "Rolar": {
+  "en": "Roll", "es": "Rodar", "ru": "Крен", "hi": "रोल", "id": "Guling", "ar": "لف", "zh": "滚转"
+ },
+ "Teleobjetiva": {
+  "en": "Telephoto", "es": "Teleobjetivo", "ru": "Телеобъектив", "hi": "टेलीफ़ोटो", "id": "Telefoto", "ar": "عدسة مقربة", "zh": "长焦"
+ },
+ "Quanto deformar": {
+  "en": "Warp amount", "es": "Cantidad de deformación", "ru": "Сила деформации", "hi": "विकृति की मात्रा", "id": "Jumlah distorsi", "ar": "مقدار التشويه", "zh": "变形量"
  }
 }

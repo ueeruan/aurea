@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dst1_swivel">Putar Y</string>
+    <string name="fxl_dst1_shear_x">Geser miring X</string>
+    <string name="fxl_dst1_shear_y">Geser miring Y</string>
+    <string name="fxl_dst1_corner1">Sudut 1</string>
+    <string name="fxl_dst1_corner2">Sudut 2</string>
+    <string name="fxl_dst1_corner3">Sudut 3</string>
+    <string name="fxl_dst1_corner4">Sudut 4</string>
+    <string name="fxl_dst1_bulge_x">Gembung X</string>
+    <string name="fxl_dst1_bulge_y">Gembung Y</string>
+    <string name="fxl_dst1_stretch_x">Regang X</string>
+    <string name="fxl_dst1_vortex">Pusaran</string>
+    <string name="fxl_dst1_vortex_speed">Pusaran per detik</string>
+    <string name="fxl_dst1_angle_offset">Geser sudut</string>
+    <string name="fxl_dst1_displace_angle">Sudut pergeseran</string>
+    <string name="fxl_dst1_phase_cycles">Fase (siklus)</string>
+    <string name="fxl_dst1_cycles_per_second">Siklus per detik</string>
+    <string name="fxl_dst1_shift_orig_x">Geser asal X</string>
+    <string name="fxl_dst1_shift_orig_y">Geser asal Y</string>
+    <string name="fxl_dst1_magnify">Perbesaran</string>
+    <string name="fxl_dst1_magnify_rel_x">Perbesaran relatif X</string>
+    <string name="fxl_dst1_magnify_rel_y">Perbesaran relatif Y</string>
+    <string name="fxl_dst1_lens_center">Pusat lensa</string>
+    <string name="fxl_dst1_lens_radius">Radius lensa</string>
+    <string name="fxl_dst1_lens_rotate">Putar lensa</string>
+    <string name="fxl_dst1_edge_shape">Bentuk tepi</string>
+    <string name="fxl_dst1_latitude">Lintang</string>
+    <string name="fxl_dst1_roll">Guling</string>
+    <string name="fxl_dst1_tele">Telefoto</string>
+    <string name="fxl_dst1_warp_amount">Jumlah distorsi</string>
+    <string name="fx_desc_dst1_warp_transform_plane">Menskalakan, memutar, memiringkan, dan menggeser gambar dalam perspektif.</string>
+    <string name="fx_desc_dst1_warp_corner_pin">Menyematkan empat sudut gambar ke titik yang dipilih.</string>
+    <string name="fx_desc_dst1_warp_polar_disk">Membungkus gambar menjadi cakram di sekitar pusat.</string>
+    <string name="fx_desc_dst1_warp_vortex_twist">Memelintir gambar menjadi pusaran di sekitar pusat.</string>
+    <string name="fx_desc_dst1_warp_waves_sine">Mengombakkan gambar dengan gelombang yang bisa bergerak.</string>
+    <string name="fx_desc_dst1_warp_fisheye_lens">Lensa mata ikan: memperbesar tengah dan menekan tepi.</string>
+    <string name="fx_desc_dst1_warp_magnify_glass">Kaca pembesar: memperbesar area bulat seperti kaca.</string>
+    <string name="fx_desc_dst1_warp_perspective_plane">Meletakkan gambar di lantai tak berujung dalam perspektif.</string>
+    <string name="fx_desc_dst1_warp_repeat_average">Mencampur beberapa salinan gambar yang diubah.</string>
+</resources>

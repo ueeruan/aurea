@@ -2059,6 +2059,15 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.environment", FxEffectHuman(name: "aefx_name_environment", keywords: "environment ambiente reflexo espelho cromado mapa de ambiente")),
     ("aurea.audio.distortion", FxEffectHuman(name: "aefx_name_distortion", keywords: "distortion distorcao saturacao overdrive fuzz valvula bitcrusher audio som")),
     ("aurea.audio.gate", FxEffectHuman(name: "aefx_name_gate", keywords: "gate portao de ruido noise gate limiar silencio audio som")),
+    ("aurea.distort.warp_transform_plane", FxEffectHuman(keywords: "transform transformar escala girar cisalhar perspectiva inclinar", principal: [4, 6, 5, 0, 3])),
+    ("aurea.distort.warp_corner_pin", FxEffectHuman(keywords: "corner pin cantos prender tela outdoor perspectiva", principal: [0, 1, 2, 3])),
+    ("aurea.distort.warp_polar_disk", FxEffectHuman(keywords: "polar disco circulo enrolar planeta coordenadas", principal: [5, 6, 0, 1])),
+    ("aurea.distort.warp_vortex_twist", FxEffectHuman(keywords: "vortex vortice redemoinho torcer girar espiral", principal: [0, 5, 2, 3])),
+    ("aurea.distort.warp_waves_sine", FxEffectHuman(keywords: "waves ondas ondular agua seno balançar", principal: [0, 1, 2, 5])),
+    ("aurea.distort.warp_fisheye_lens", FxEffectHuman(keywords: "fisheye olho de peixe lente grande angular barril", principal: [0, 1, 2])),
+    ("aurea.distort.warp_magnify_glass", FxEffectHuman(keywords: "magnify lupa aumentar lente vidro zoom", principal: [0, 3, 4, 5])),
+    ("aurea.distort.warp_perspective_plane", FxEffectHuman(keywords: "perspective perspectiva chao plano infinito horizonte", principal: [0, 1, 3, 4])),
+    ("aurea.distort.warp_repeat_average", FxEffectHuman(keywords: "repeat repetir copias eco zoom rastro", principal: [0, 2, 6, 3])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2760,6 +2769,15 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.color.area_deep_light", "fx_desc_area_deep_light", [.imagem, .video], "area deep light iluminação relight cor profundidade")
     put("aurea.distort.puppet", "fx_desc_puppet", FxAllTargets, "fantoche puppet pino pin marionete rig autorig 2d autoanimacao png personagem deformar")
     put("aurea.rig.face", "fx_desc_face_rig", [.imagem, .video], "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d")
+    put("aurea.distort.warp_transform_plane", "fx_desc_dst1_warp_transform_plane", FxAllTargets, "transform transformar escala girar cisalhar perspectiva inclinar")
+    put("aurea.distort.warp_corner_pin", "fx_desc_dst1_warp_corner_pin", FxAllTargets, "corner pin cantos prender tela outdoor perspectiva")
+    put("aurea.distort.warp_polar_disk", "fx_desc_dst1_warp_polar_disk", FxAllTargets, "polar disco circulo enrolar planeta coordenadas")
+    put("aurea.distort.warp_vortex_twist", "fx_desc_dst1_warp_vortex_twist", FxAllTargets, "vortex vortice redemoinho torcer girar espiral")
+    put("aurea.distort.warp_waves_sine", "fx_desc_dst1_warp_waves_sine", FxAllTargets, "waves ondas ondular agua seno balançar")
+    put("aurea.distort.warp_fisheye_lens", "fx_desc_dst1_warp_fisheye_lens", FxAllTargets, "fisheye olho de peixe lente grande angular barril")
+    put("aurea.distort.warp_magnify_glass", "fx_desc_dst1_warp_magnify_glass", FxAllTargets, "magnify lupa aumentar lente vidro zoom")
+    put("aurea.distort.warp_perspective_plane", "fx_desc_dst1_warp_perspective_plane", FxAllTargets, "perspective perspectiva chao plano infinito horizonte")
+    put("aurea.distort.warp_repeat_average", "fx_desc_dst1_warp_repeat_average", FxAllTargets, "repeat repetir copias eco zoom rastro")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

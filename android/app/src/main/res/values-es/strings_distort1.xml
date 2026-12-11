@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dst1_swivel">Girar en Y</string>
+    <string name="fxl_dst1_shear_x">Cizallar X</string>
+    <string name="fxl_dst1_shear_y">Cizallar Y</string>
+    <string name="fxl_dst1_corner1">Esquina 1</string>
+    <string name="fxl_dst1_corner2">Esquina 2</string>
+    <string name="fxl_dst1_corner3">Esquina 3</string>
+    <string name="fxl_dst1_corner4">Esquina 4</string>
+    <string name="fxl_dst1_bulge_x">Abombar X</string>
+    <string name="fxl_dst1_bulge_y">Abombar Y</string>
+    <string name="fxl_dst1_stretch_x">Estirar X</string>
+    <string name="fxl_dst1_vortex">Vórtice</string>
+    <string name="fxl_dst1_vortex_speed">Vórtice por segundo</string>
+    <string name="fxl_dst1_angle_offset">Desplazar ángulo</string>
+    <string name="fxl_dst1_displace_angle">Ángulo del desplazamiento</string>
+    <string name="fxl_dst1_phase_cycles">Fase (ciclos)</string>
+    <string name="fxl_dst1_cycles_per_second">Ciclos por segundo</string>
+    <string name="fxl_dst1_shift_orig_x">Desplazar origen X</string>
+    <string name="fxl_dst1_shift_orig_y">Desplazar origen Y</string>
+    <string name="fxl_dst1_magnify">Aumento</string>
+    <string name="fxl_dst1_magnify_rel_x">Aumento relativo X</string>
+    <string name="fxl_dst1_magnify_rel_y">Aumento relativo Y</string>
+    <string name="fxl_dst1_lens_center">Centro de la lente</string>
+    <string name="fxl_dst1_lens_radius">Radio de la lente</string>
+    <string name="fxl_dst1_lens_rotate">Girar lente</string>
+    <string name="fxl_dst1_edge_shape">Forma del borde</string>
+    <string name="fxl_dst1_latitude">Latitud</string>
+    <string name="fxl_dst1_roll">Rodar</string>
+    <string name="fxl_dst1_tele">Teleobjetivo</string>
+    <string name="fxl_dst1_warp_amount">Cantidad de deformación</string>
+    <string name="fx_desc_dst1_warp_transform_plane">Escala, gira, cizalla e inclina la imagen en perspectiva.</string>
+    <string name="fx_desc_dst1_warp_corner_pin">Fija las cuatro esquinas de la imagen en puntos elegidos.</string>
+    <string name="fx_desc_dst1_warp_polar_disk">Enrolla la imagen en un disco alrededor de un centro.</string>
+    <string name="fx_desc_dst1_warp_vortex_twist">Retuerce la imagen en un remolino alrededor de un centro.</string>
+    <string name="fx_desc_dst1_warp_waves_sine">Ondula la imagen con ondas que pueden moverse en el tiempo.</string>
+    <string name="fx_desc_dst1_warp_fisheye_lens">Lente ojo de pez: agranda el centro y comprime los bordes.</string>
+    <string name="fx_desc_dst1_warp_magnify_glass">Lupa: agranda un área redonda como un cristal.</string>
+    <string name="fx_desc_dst1_warp_perspective_plane">Tiende la imagen en un suelo infinito en perspectiva.</string>
+    <string name="fx_desc_dst1_warp_repeat_average">Mezcla varias copias transformadas de la imagen.</string>
+</resources>

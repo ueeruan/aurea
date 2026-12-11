@@ -601,6 +601,15 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Texto, EffectTarget.Vetor, EffectTarget.Forma, EffectTarget.PreComposicao, EffectTarget.Cena3D),
         "boligrafo garabato шариковая ручка बॉलपॉइंट पेन قلم حبر جاف pulpen coretan"))
     put("aurea.transition.dust", EffectMeta(R.string.fx045_desc_dust,
+    put("aurea.distort.warp_transform_plane", EffectMeta(R.string.fx_desc_dst1_warp_transform_plane, AllTargets, "transform transformar escala girar cisalhar perspectiva inclinar"))
+    put("aurea.distort.warp_corner_pin", EffectMeta(R.string.fx_desc_dst1_warp_corner_pin, AllTargets, "corner pin cantos prender tela outdoor perspectiva"))
+    put("aurea.distort.warp_polar_disk", EffectMeta(R.string.fx_desc_dst1_warp_polar_disk, AllTargets, "polar disco circulo enrolar planeta coordenadas"))
+    put("aurea.distort.warp_vortex_twist", EffectMeta(R.string.fx_desc_dst1_warp_vortex_twist, AllTargets, "vortex vortice redemoinho torcer girar espiral"))
+    put("aurea.distort.warp_waves_sine", EffectMeta(R.string.fx_desc_dst1_warp_waves_sine, AllTargets, "waves ondas ondular agua seno balançar"))
+    put("aurea.distort.warp_fisheye_lens", EffectMeta(R.string.fx_desc_dst1_warp_fisheye_lens, AllTargets, "fisheye olho de peixe lente grande angular barril"))
+    put("aurea.distort.warp_magnify_glass", EffectMeta(R.string.fx_desc_dst1_warp_magnify_glass, AllTargets, "magnify lupa aumentar lente vidro zoom"))
+    put("aurea.distort.warp_perspective_plane", EffectMeta(R.string.fx_desc_dst1_warp_perspective_plane, AllTargets, "perspective perspectiva chao plano infinito horizonte"))
+    put("aurea.distort.warp_repeat_average", EffectMeta(R.string.fx_desc_dst1_warp_repeat_average, AllTargets, "repeat repetir copias eco zoom rastro"))
         listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Texto, EffectTarget.Vetor, EffectTarget.Forma, EffectTarget.PreComposicao, EffectTarget.Cena3D),
         "polvo viento пыль ветер धूल हवा غبار رياح debu angin"))
 }
@@ -1024,7 +1033,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.color.dog_vision", "aurea.color.vintage_2strip", "aurea.color.vintage_3strip", "aurea.color.zebrafy", "aurea.color.zebrafy_color", "aurea.distort.warp_chroma",
             "aurea.color.weighted_mono", "aurea.color.gamma_rgb", "aurea.color.tint_lights_darks", "aurea.color.invert_luma_chroma", "aurea.color.duotone_soft", "aurea.color.tritone", "aurea.color.quadtone_soft", "aurea.color.threshold_soft", "aurea.light.hotspots_threshold", "aurea.color.hue_sat_bright", "aurea.color.clamp_chroma", "aurea.color.channel_switcher", "aurea.color.show_bad_colors"),
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
-            "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges"),
+            "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges",
+            "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average"),
         "glitch" to listOf(
             "aurea.stylize.pixel_sort", "aurea.stylize.jpeg_damage", "aurea.color.rgb_split", "aurea.stylize.pixel_encoder",
             "aurea.glitch.aurea_mosh", "aurea.stylize.pixel_galatic", "aurea.glitch.video_glitch",

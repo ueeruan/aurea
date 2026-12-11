@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dst1_swivel">تدوير حول Y</string>
+    <string name="fxl_dst1_shear_x">قص X</string>
+    <string name="fxl_dst1_shear_y">قص Y</string>
+    <string name="fxl_dst1_corner1">الزاوية 1</string>
+    <string name="fxl_dst1_corner2">الزاوية 2</string>
+    <string name="fxl_dst1_corner3">الزاوية 3</string>
+    <string name="fxl_dst1_corner4">الزاوية 4</string>
+    <string name="fxl_dst1_bulge_x">انتفاخ X</string>
+    <string name="fxl_dst1_bulge_y">انتفاخ Y</string>
+    <string name="fxl_dst1_stretch_x">مد X</string>
+    <string name="fxl_dst1_vortex">دوامة</string>
+    <string name="fxl_dst1_vortex_speed">دوامة في الثانية</string>
+    <string name="fxl_dst1_angle_offset">إزاحة الزاوية</string>
+    <string name="fxl_dst1_displace_angle">زاوية الإزاحة</string>
+    <string name="fxl_dst1_phase_cycles">الطور (دورات)</string>
+    <string name="fxl_dst1_cycles_per_second">دورات في الثانية</string>
+    <string name="fxl_dst1_shift_orig_x">إزاحة الأصل X</string>
+    <string name="fxl_dst1_shift_orig_y">إزاحة الأصل Y</string>
+    <string name="fxl_dst1_magnify">التكبير</string>
+    <string name="fxl_dst1_magnify_rel_x">التكبير النسبي X</string>
+    <string name="fxl_dst1_magnify_rel_y">التكبير النسبي Y</string>
+    <string name="fxl_dst1_lens_center">مركز العدسة</string>
+    <string name="fxl_dst1_lens_radius">نصف قطر العدسة</string>
+    <string name="fxl_dst1_lens_rotate">تدوير العدسة</string>
+    <string name="fxl_dst1_edge_shape">شكل الحافة</string>
+    <string name="fxl_dst1_latitude">خط العرض</string>
+    <string name="fxl_dst1_roll">لف</string>
+    <string name="fxl_dst1_tele">عدسة مقربة</string>
+    <string name="fxl_dst1_warp_amount">مقدار التشويه</string>
+    <string name="fx_desc_dst1_warp_transform_plane">يكبّر ويدوّر ويقص ويُميل الصورة بمنظور.</string>
+    <string name="fx_desc_dst1_warp_corner_pin">يثبّت زوايا الصورة الأربع في نقاط مختارة.</string>
+    <string name="fx_desc_dst1_warp_polar_disk">يلف الصورة على شكل قرص حول مركز.</string>
+    <string name="fx_desc_dst1_warp_vortex_twist">يلوي الصورة في دوامة حول مركز.</string>
+    <string name="fx_desc_dst1_warp_waves_sine">يموّج الصورة بموجات يمكن أن تتحرك مع الوقت.</string>
+    <string name="fx_desc_dst1_warp_fisheye_lens">عدسة عين السمكة: تكبّر الوسط وتضغط الحواف.</string>
+    <string name="fx_desc_dst1_warp_magnify_glass">مكبّر: يكبّر منطقة مستديرة كالزجاج.</string>
+    <string name="fx_desc_dst1_warp_perspective_plane">يضع الصورة على أرضية لا نهائية بمنظور.</string>
+    <string name="fx_desc_dst1_warp_repeat_average">يمزج عدة نسخ محوّلة من الصورة.</string>
+</resources>

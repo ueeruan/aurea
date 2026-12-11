@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dst1_swivel">Y पर घुमाएँ</string>
+    <string name="fxl_dst1_shear_x">शियर X</string>
+    <string name="fxl_dst1_shear_y">शियर Y</string>
+    <string name="fxl_dst1_corner1">कोना 1</string>
+    <string name="fxl_dst1_corner2">कोना 2</string>
+    <string name="fxl_dst1_corner3">कोना 3</string>
+    <string name="fxl_dst1_corner4">कोना 4</string>
+    <string name="fxl_dst1_bulge_x">उभार X</string>
+    <string name="fxl_dst1_bulge_y">उभार Y</string>
+    <string name="fxl_dst1_stretch_x">खींचें X</string>
+    <string name="fxl_dst1_vortex">भंवर</string>
+    <string name="fxl_dst1_vortex_speed">प्रति सेकंड भंवर</string>
+    <string name="fxl_dst1_angle_offset">कोण खिसकाएँ</string>
+    <string name="fxl_dst1_displace_angle">विस्थापन कोण</string>
+    <string name="fxl_dst1_phase_cycles">फ़ेज़ (चक्र)</string>
+    <string name="fxl_dst1_cycles_per_second">प्रति सेकंड चक्र</string>
+    <string name="fxl_dst1_shift_orig_x">मूल खिसकाएँ X</string>
+    <string name="fxl_dst1_shift_orig_y">मूल खिसकाएँ Y</string>
+    <string name="fxl_dst1_magnify">आवर्धन</string>
+    <string name="fxl_dst1_magnify_rel_x">सापेक्ष आवर्धन X</string>
+    <string name="fxl_dst1_magnify_rel_y">सापेक्ष आवर्धन Y</string>
+    <string name="fxl_dst1_lens_center">लेंस का केंद्र</string>
+    <string name="fxl_dst1_lens_radius">लेंस की त्रिज्या</string>
+    <string name="fxl_dst1_lens_rotate">लेंस घुमाएँ</string>
+    <string name="fxl_dst1_edge_shape">किनारे का आकार</string>
+    <string name="fxl_dst1_latitude">अक्षांश</string>
+    <string name="fxl_dst1_roll">रोल</string>
+    <string name="fxl_dst1_tele">टेलीफ़ोटो</string>
+    <string name="fxl_dst1_warp_amount">विकृति की मात्रा</string>
+    <string name="fx_desc_dst1_warp_transform_plane">इमेज को स्केल, घुमाता, तिरछा और परिप्रेक्ष्य में झुकाता है।</string>
+    <string name="fx_desc_dst1_warp_corner_pin">इमेज के चारों कोनों को चुने गए बिंदुओं पर लगाता है।</string>
+    <string name="fx_desc_dst1_warp_polar_disk">इमेज को एक केंद्र के चारों ओर डिस्क में लपेटता है।</string>
+    <string name="fx_desc_dst1_warp_vortex_twist">इमेज को एक केंद्र के चारों ओर भंवर में मरोड़ता है।</string>
+    <string name="fx_desc_dst1_warp_waves_sine">इमेज को लहरों से हिलाता है जो समय के साथ चल सकती हैं।</string>
+    <string name="fx_desc_dst1_warp_fisheye_lens">फ़िशआई लेंस: बीच को बड़ा और किनारों को दबाता है।</string>
+    <string name="fx_desc_dst1_warp_magnify_glass">आवर्धक: एक गोल हिस्से को काँच की तरह बड़ा करता है।</string>
+    <string name="fx_desc_dst1_warp_perspective_plane">इमेज को परिप्रेक्ष्य में अनंत फ़र्श पर बिछाता है।</string>
+    <string name="fx_desc_dst1_warp_repeat_average">इमेज की कई बदली हुई कॉपियाँ मिलाता है।</string>
+</resources>

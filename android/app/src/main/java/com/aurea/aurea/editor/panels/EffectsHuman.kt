@@ -2532,6 +2532,16 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.generate.clouds_psyko", EffectHuman(keywords = "clouds psyko nuvens psicodelico bandas cores", principal = listOf(0, 4)))
     put("aurea.generate.clouds_vortex", EffectHuman(keywords = "clouds vortex nuvens redemoinho espiral", principal = listOf(0, 7)))
     put("aurea.generate.clouds_perspective", EffectHuman(keywords = "clouds perspective nuvens perspectiva ceu chao", principal = listOf(0, 5)))
+    put("aurea.generate.texture_cells", EffectHuman(keywords = "texture cells celulas voronoi favo textura", principal = listOf(0, 4)))
+    put("aurea.generate.texture_spots", EffectHuman(keywords = "texture spots manchas pontos bolinhas textura", principal = listOf(0, 1)))
+    put("aurea.generate.texture_ridges", EffectHuman(keywords = "texture ridges cristas pedra rocha fractal", principal = listOf(0, 15)))
+    put("aurea.generate.texture_folded", EffectHuman(keywords = "texture folded dobras tecido metal liquido", principal = listOf(0, 4)))
+    put("aurea.generate.texture_flux", EffectHuman(keywords = "texture flux fluxo fios agua torcido", principal = listOf(0, 5)))
+    put("aurea.generate.texture_loops", EffectHuman(keywords = "texture loops lacos linhas curvas nivel", principal = listOf(0, 2)))
+    put("aurea.generate.texture_plasma", EffectHuman(keywords = "texture plasma linhas brilho energia", principal = listOf(0, 6)))
+    put("aurea.generate.texture_micro", EffectHuman(keywords = "texture micro filamentos fumaca fina", principal = listOf(0, 10)))
+    put("aurea.generate.texture_noise_emboss", EffectHuman(keywords = "texture noise emboss relevo rocha superficie", principal = listOf(0, 4)))
+    put("aurea.generate.texture_weave", EffectHuman(keywords = "texture weave trama tecido fios", principal = listOf(0, 12)))
 }
 
 /**

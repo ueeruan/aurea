@@ -8184,5 +8184,170 @@
  },
  "Deslocar o ângulo": {
   "en": "Angle offset", "es": "Desplazar el ángulo", "ru": "Сдвиг угла", "hi": "कोण खिसकाएँ", "id": "Geser sudut", "ar": "إزاحة الزاوية", "zh": "角度偏移"
+ },
+ "Girar os centros": {
+  "en": "Rotate centers", "es": "Girar los centros", "ru": "Вращать центры", "hi": "केंद्र घुमाएँ", "id": "Putar pusat", "ar": "تدوير المراكز", "zh": "旋转中心"
+ },
+ "Deslocar XY": {
+  "en": "Shift XY", "es": "Desplazar XY", "ru": "Сдвиг XY", "hi": "XY खिसकाएँ", "id": "Geser XY", "ar": "إزاحة XY", "zh": "偏移 XY"
+ },
+ "Só a textura": {
+  "en": "Texture only", "es": "Solo la textura", "ru": "Только текстура", "hi": "केवल टेक्सचर", "id": "Hanya tekstur", "ar": "النسيج فقط", "zh": "仅纹理"
+ },
+ "Torção aleatória": {
+  "en": "Random warp", "es": "Torsión aleatoria", "ru": "Случайное искажение", "hi": "यादृच्छिक मरोड़", "id": "Lengkung acak", "ar": "التواء عشوائي", "zh": "随机扭曲"
+ },
+ "Frequência da torção": {
+  "en": "Warp frequency", "es": "Frecuencia de la torsión", "ru": "Частота искажения", "hi": "मरोड़ की आवृत्ति", "id": "Frekuensi lengkung", "ar": "تردد الالتواء", "zh": "扭曲频率"
+ },
+ "Início da torção X": {
+  "en": "Warp start X", "es": "Inicio de la torsión X", "ru": "Начало искажения X", "hi": "मरोड़ की शुरुआत X", "id": "Awal lengkung X", "ar": "بداية الالتواء X", "zh": "扭曲起点 X"
+ },
+ "Início da torção Y": {
+  "en": "Warp start Y", "es": "Inicio de la torsión Y", "ru": "Начало искажения Y", "hi": "मरोड़ की शुरुआत Y", "id": "Awal lengkung Y", "ar": "بداية الالتواء Y", "zh": "扭曲起点 Y"
+ },
+ "Velocidade da torção X": {
+  "en": "Warp speed X", "es": "Velocidad de la torsión X", "ru": "Скорость искажения X", "hi": "मरोड़ की गति X", "id": "Kecepatan lengkung X", "ar": "سرعة الالتواء X", "zh": "扭曲速度 X"
+ },
+ "Velocidade da torção Y": {
+  "en": "Warp speed Y", "es": "Velocidad de la torsión Y", "ru": "Скорость искажения Y", "hi": "मरोड़ की गति Y", "id": "Kecepatan lengkung Y", "ar": "سرعة الالتواء Y", "zh": "扭曲速度 Y"
+ },
+ "Detalhes do ruído": {
+  "en": "Noise details", "es": "Detalles del ruido", "ru": "Детали шума", "hi": "शोर का विवरण", "id": "Detail derau", "ar": "تفاصيل الضوضاء", "zh": "噪点细节"
+ },
+ "Velocidade da fervura": {
+  "en": "Boil speed", "es": "Velocidad de ebullición", "ru": "Скорость кипения", "hi": "उबाल की गति", "id": "Kecepatan didih", "ar": "سرعة الغليان", "zh": "沸腾速度"
+ },
+ "Oitavas das cristas": {
+  "en": "Ridge octaves", "es": "Octavas de las crestas", "ru": "Октавы гребней", "hi": "चोटियों के ऑक्टेव", "id": "Oktaf punggung", "ar": "أوكتافات الحواف", "zh": "山脊倍频"
+ },
+ "Escala de frequência": {
+  "en": "Frequency scale", "es": "Escala de frecuencia", "ru": "Масштаб частоты", "hi": "आवृत्ति पैमाना", "id": "Skala frekuensi", "ar": "مقياس التردد", "zh": "频率缩放"
+ },
+ "Ganho por oitava": {
+  "en": "Gain per octave", "es": "Ganancia por octava", "ru": "Усиление на октаву", "hi": "प्रति ऑक्टेव लाभ", "id": "Penguatan per oktaf", "ar": "الكسب لكل أوكتاف", "zh": "每倍频增益"
+ },
+ "Limiar de inversão": {
+  "en": "Inversion threshold", "es": "Umbral de inversión", "ru": "Порог инверсии", "hi": "उलटने की सीमा", "id": "Ambang inversi", "ar": "عتبة الانعكاس", "zh": "反转阈值"
+ },
+ "Escalar claros": {
+  "en": "Scale lights", "es": "Escalar claros", "ru": "Масштаб светлых", "hi": "हल्के भाग बढ़ाएँ", "id": "Skala terang", "ar": "تكبير الفاتح", "zh": "缩放亮部"
+ },
+ "Deslocar escuros": {
+  "en": "Offset darks", "es": "Desplazar oscuros", "ru": "Сдвиг тёмных", "hi": "गहरे भाग खिसकाएँ", "id": "Geser gelap", "ar": "إزاحة الداكن", "zh": "偏移暗部"
+ },
+ "Amplitude da dobra": {
+  "en": "Fold amplitude", "es": "Amplitud del pliegue", "ru": "Амплитуда складки", "hi": "मोड़ का आयाम", "id": "Amplitudo lipatan", "ar": "سعة الطية", "zh": "褶皱幅度"
+ },
+ "Frequência da dobra": {
+  "en": "Fold frequency", "es": "Frecuencia del pliegue", "ru": "Частота складки", "hi": "मोड़ की आवृत्ति", "id": "Frekuensi lipatan", "ar": "تردد الطية", "zh": "褶皱频率"
+ },
+ "Oitavas da dobra": {
+  "en": "Fold octaves", "es": "Octavas del pliegue", "ru": "Октавы складки", "hi": "मोड़ के ऑक्टेव", "id": "Oktaf lipatan", "ar": "أوكتافات الطية", "zh": "褶皱倍频"
+ },
+ "Início da dobra X": {
+  "en": "Fold start X", "es": "Inicio del pliegue X", "ru": "Начало складки X", "hi": "मोड़ की शुरुआत X", "id": "Awal lipatan X", "ar": "بداية الطية X", "zh": "褶皱起点 X"
+ },
+ "Início da dobra Y": {
+  "en": "Fold start Y", "es": "Inicio del pliegue Y", "ru": "Начало складки Y", "hi": "मोड़ की शुरुआत Y", "id": "Awal lipatan Y", "ar": "بداية الطية Y", "zh": "褶皱起点 Y"
+ },
+ "Velocidade da dobra X": {
+  "en": "Fold speed X", "es": "Velocidad del pliegue X", "ru": "Скорость складки X", "hi": "मोड़ की गति X", "id": "Kecepatan lipatan X", "ar": "سرعة الطية X", "zh": "褶皱速度 X"
+ },
+ "Velocidade da dobra Y": {
+  "en": "Fold speed Y", "es": "Velocidad del pliegue Y", "ru": "Скорость складки Y", "hi": "मोड़ की गति Y", "id": "Kecepatan lipatan Y", "ar": "سرعة الطية Y", "zh": "褶皱速度 Y"
+ },
+ "Quantidade de bolhas": {
+  "en": "Bubble amount", "es": "Cantidad de burbujas", "ru": "Количество пузырей", "hi": "बुलबुलों की मात्रा", "id": "Jumlah gelembung", "ar": "كمية الفقاعات", "zh": "气泡量"
+ },
+ "Velocidade da mudança": {
+  "en": "Morph speed", "es": "Velocidad del cambio", "ru": "Скорость изменения", "hi": "बदलाव की गति", "id": "Kecepatan perubahan", "ar": "سرعة التحول", "zh": "变形速度"
+ },
+ "Mudança X": {
+  "en": "Morph X", "es": "Cambio X", "ru": "Изменение X", "hi": "बदलाव X", "id": "Perubahan X", "ar": "التحول X", "zh": "变形 X"
+ },
+ "Mudança Y": {
+  "en": "Morph Y", "es": "Cambio Y", "ru": "Изменение Y", "hi": "बदलाव Y", "id": "Perubahan Y", "ar": "التحول Y", "zh": "变形 Y"
+ },
+ "Frequência dos laços": {
+  "en": "Loop frequency", "es": "Frecuencia de los lazos", "ru": "Частота петель", "hi": "लूप की आवृत्ति", "id": "Frekuensi lingkaran", "ar": "تردد الحلقات", "zh": "环线频率"
+ },
+ "Alisar": {
+  "en": "Smooth", "es": "Alisar", "ru": "Сгладить", "hi": "चिकना करें", "id": "Haluskan", "ar": "تنعيم", "zh": "平滑"
+ },
+ "Frequência do laço 1": {
+  "en": "Loop 1 frequency", "es": "Frecuencia del lazo 1", "ru": "Частота петли 1", "hi": "लूप 1 की आवृत्ति", "id": "Frekuensi lingkaran 1", "ar": "تردد الحلقة 1", "zh": "环线 1 频率"
+ },
+ "Frequência do laço 2": {
+  "en": "Loop 2 frequency", "es": "Frecuencia del lazo 2", "ru": "Частота петли 2", "hi": "लूप 2 की आवृत्ति", "id": "Frekuensi lingkaran 2", "ar": "تردد الحلقة 2", "zh": "环线 2 频率"
+ },
+ "Frequência do laço 3": {
+  "en": "Loop 3 frequency", "es": "Frecuencia del lazo 3", "ru": "Частота петли 3", "hi": "लूप 3 की आवृत्ति", "id": "Frekuensi lingkaran 3", "ar": "تردد الحلقة 3", "zh": "环线 3 频率"
+ },
+ "Espessura do laço 1": {
+  "en": "Loop 1 thickness", "es": "Grosor del lazo 1", "ru": "Толщина петли 1", "hi": "लूप 1 की मोटाई", "id": "Ketebalan lingkaran 1", "ar": "سماكة الحلقة 1", "zh": "环线 1 粗细"
+ },
+ "Espessura do laço 2": {
+  "en": "Loop 2 thickness", "es": "Grosor del lazo 2", "ru": "Толщина петли 2", "hi": "लूप 2 की मोटाई", "id": "Ketebalan lingkaran 2", "ar": "سماكة الحلقة 2", "zh": "环线 2 粗细"
+ },
+ "Espessura do laço 3": {
+  "en": "Loop 3 thickness", "es": "Grosor del lazo 3", "ru": "Толщина петли 3", "hi": "लूप 3 की मोटाई", "id": "Ketebalan lingkaran 3", "ar": "سماكة الحلقة 3", "zh": "环线 3 粗细"
+ },
+ "Brilho do laço 1": {
+  "en": "Loop 1 brightness", "es": "Brillo del lazo 1", "ru": "Яркость петли 1", "hi": "लूप 1 की चमक", "id": "Kecerahan lingkaran 1", "ar": "سطوع الحلقة 1", "zh": "环线 1 亮度"
+ },
+ "Brilho do laço 2": {
+  "en": "Loop 2 brightness", "es": "Brillo del lazo 2", "ru": "Яркость петли 2", "hi": "लूप 2 की चमक", "id": "Kecerahan lingkaran 2", "ar": "سطوع الحلقة 2", "zh": "环线 2 亮度"
+ },
+ "Brilho do laço 3": {
+  "en": "Loop 3 brightness", "es": "Brillo del lazo 3", "ru": "Яркость петли 3", "hi": "लूप 3 की चमक", "id": "Kecerahan lingkaran 3", "ar": "سطوع الحلقة 3", "zh": "环线 3 亮度"
+ },
+ "Cor do laço 1": {
+  "en": "Loop 1 color", "es": "Color del lazo 1", "ru": "Цвет петли 1", "hi": "लूप 1 का रंग", "id": "Warna lingkaran 1", "ar": "لون الحلقة 1", "zh": "环线 1 颜色"
+ },
+ "Cor do laço 2": {
+  "en": "Loop 2 color", "es": "Color del lazo 2", "ru": "Цвет петли 2", "hi": "लूप 2 का रंग", "id": "Warna lingkaran 2", "ar": "لون الحلقة 2", "zh": "环线 2 颜色"
+ },
+ "Cor do laço 3": {
+  "en": "Loop 3 color", "es": "Color del lazo 3", "ru": "Цвет петли 3", "hi": "लूप 3 का रंग", "id": "Warna lingkaran 3", "ar": "لون الحلقة 3", "zh": "环线 3 颜色"
+ },
+ "Juntar os laços": {
+  "en": "Combine loops", "es": "Combinar los lazos", "ru": "Совмещение петель", "hi": "लूप मिलाएँ", "id": "Gabungkan lingkaran", "ar": "دمج الحلقات", "zh": "合并环线"
+ },
+ "Frequência X do ruído": {
+  "en": "Noise X frequency", "es": "Frecuencia X del ruido", "ru": "Частота шума по X", "hi": "शोर की X आवृत्ति", "id": "Frekuensi X derau", "ar": "تردد X للضوضاء", "zh": "噪点 X 频率"
+ },
+ "Somar degradê X": {
+  "en": "Add gradient X", "es": "Sumar degradado X", "ru": "Добавить градиент X", "hi": "ग्रेडिएंट X जोड़ें", "id": "Tambah gradien X", "ar": "إضافة تدرج X", "zh": "叠加渐变 X"
+ },
+ "Somar degradê Y": {
+  "en": "Add gradient Y", "es": "Sumar degradado Y", "ru": "Добавить градиент Y", "hi": "ग्रेडिएंट Y जोड़ें", "id": "Tambah gradien Y", "ar": "إضافة تدرج Y", "zh": "叠加渐变 Y"
+ },
+ "Camadas": {
+  "en": "Layers", "es": "Capas", "ru": "Слои", "hi": "परतें", "id": "Lapisan", "ar": "الطبقات", "zh": "层数"
+ },
+ "Brilho do brilho": {
+  "en": "Glow brightness", "es": "Brillo del resplandor", "ru": "Яркость свечения", "hi": "चमक की तीव्रता", "id": "Kecerahan pendar", "ar": "سطوع التوهج", "zh": "辉光亮度"
+ },
+ "Detalhes": {
+  "en": "Details", "es": "Detalles", "ru": "Детали", "hi": "विवरण", "id": "Detail", "ar": "التفاصيل", "zh": "细节"
+ },
+ "Cor da superfície": {
+  "en": "Surface color", "es": "Color de la superficie", "ru": "Цвет поверхности", "hi": "सतह का रंग", "id": "Warna permukaan", "ar": "لون السطح", "zh": "表面颜色"
+ },
+ "Frequência X das tramas H": {
+  "en": "Horizontal strands X frequency", "es": "Frecuencia X de las hebras H", "ru": "Частота X горизонтальных нитей", "hi": "क्षैतिज धागों की X आवृत्ति", "id": "Frekuensi X untaian H", "ar": "تردد X للخيوط الأفقية", "zh": "横向股线 X 频率"
+ },
+ "Oitavas das tramas H": {
+  "en": "Horizontal strands octaves", "es": "Octavas de las hebras H", "ru": "Октавы горизонтальных нитей", "hi": "क्षैतिज धागों के ऑक्टेव", "id": "Oktaf untaian H", "ar": "أوكتافات الخيوط الأفقية", "zh": "横向股线倍频"
+ },
+ "Frequência das tramas V": {
+  "en": "Vertical strands frequency", "es": "Frecuencia de las hebras V", "ru": "Частота вертикальных нитей", "hi": "ऊर्ध्वाधर धागों की आवृत्ति", "id": "Frekuensi untaian V", "ar": "تردد الخيوط العمودية", "zh": "纵向股线频率"
+ },
+ "Frequência Y das tramas V": {
+  "en": "Vertical strands Y frequency", "es": "Frecuencia Y de las hebras V", "ru": "Частота Y вертикальных нитей", "hi": "ऊर्ध्वाधर धागों की Y आवृत्ति", "id": "Frekuensi Y untaian V", "ar": "تردد Y للخيوط العمودية", "zh": "纵向股线 Y 频率"
+ },
+ "Oitavas das tramas V": {
+  "en": "Vertical strands octaves", "es": "Octavas de las hebras V", "ru": "Октавы вертикальных нитей", "hi": "ऊर्ध्वाधर धागों के ऑक्टेव", "id": "Oktaf untaian V", "ar": "أوكتافات الخيوط العمودية", "zh": "纵向股线倍频"
  }
 }

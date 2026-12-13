@@ -32,8 +32,13 @@ export const CODE_TTL_MS = 60 * 1000;
 const PAT_MAX = 20;
 const GRANTS_MAX = 50;
 
+// Relatório #16: registro e troca de token vêm dos SERVIDORES do cliente MCP (o Claude
+// sai pelos mesmos IPs para todo mundo): por IP só um teto alto; o limite fino é por
+// cliente (client_id ou o token de renovação), senão um usuário insistente travava todos.
 export const LIMITES_MCP = {
-  registro: { max: 20, janela: 3600 },
+  registro: { max: 1000, janela: 3600 },
+  tokenCliente: { max: 60, janela: 900 },
+  tokenIp: { max: 3000, janela: 900 },
   autorizar: { max: 30, janela: 3600 },
   parConta: { max: 10, janela: 600 },
   parIp: { max: 30, janela: 3600 },
@@ -135,8 +140,18 @@ export function redirectValido(u) {
   return p.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(p.hostname);
 }
 
+/** Relatório #16: uma linha por tentativa recusada, com o motivo (sem token, sem argumentos). */
+export function logNegado(req, motivo, resposta) {
+  try {
+    const url = new URL(req.url);
+    console.log(JSON.stringify({ mcp: "negado", rota: url.pathname, metodo: req.method, status: resposta.status, motivo,
+      ua: (req.headers.get("user-agent") ?? "").slice(0, 80) }));
+  } catch { /* log nunca derruba a resposta */ }
+  return resposta;
+}
+
 async function registrar(req, env) {
-  if (!(await dentroDoLimite(env, "mcp-register", ip(req), LIMITES_MCP.registro))) return jsonCors({ error: "slow_down" }, 429, { "retry-after": "3600" });
+  if (!(await dentroDoLimite(env, "mcp-register", ip(req), LIMITES_MCP.registro))) return logNegado(req, "rate_limited:register", jsonCors({ error: "slow_down" }, 429, { "retry-after": "3600" }));
   const { valor, erro } = await lerJson(req, 8192);
   if (erro) return jsonCors({ error: "invalid_client_metadata", error_description: erro }, 400);
   const uris = valor.redirect_uris;
@@ -307,9 +322,11 @@ async function emitir(env, { uid, kind, name, clientId, scope, ttl }) {
 }
 
 async function token(req, env) {
-  if (!(await dentroDoLimite(env, "mcp-token", ip(req), LIMITES_MCP.token))) return jsonCors({ error: "slow_down" }, 429, { "retry-after": "900" });
+  if (!(await dentroDoLimite(env, "mcp-token-ip", ip(req), LIMITES_MCP.tokenIp))) return logNegado(req, "rate_limited:token_ip", jsonCors({ error: "slow_down" }, 429, { "retry-after": "900" }));
   const f = await lerForm(req);
   if (!f) return erroToken("invalid_request", "form body expected");
+  const quem = String(f.client_id ?? "") || (f.refresh_token ? "rt:" + (await sha256hex(String(f.refresh_token))).slice(0, 24) : "") || ip(req);
+  if (!(await dentroDoLimite(env, "mcp-token", quem, LIMITES_MCP.tokenCliente))) return logNegado(req, "rate_limited:token_client", jsonCors({ error: "slow_down" }, 429, { "retry-after": "900" }));
   const agora = Date.now();
   if (f.grant_type === "authorization_code") {
     const code = String(f.code ?? "");

@@ -60,7 +60,9 @@ const RESULT_MAX = 900 * 1024;
 const LOG_MAX = 100;
 const DEVICE_RE = /^[A-Za-z0-9_-]{8,64}$/;
 /** Sem nada do app (mensagem ou "ping") por este tempo = socket morto (o app manda "ping" a cada 25 s). */
-export const HEARTBEAT_MS = 60_000;
+// Relatório #15: menor que CALL_TIMEOUT_MS — um iPhone congelado no fundo deixava a
+// chamada esperar 45 s pelo socket que só caía aos 60 s.
+export const HEARTBEAT_MS = 40_000;
 /** Um job na fila vale por isto; depois expira (o agente vê em job_status). */
 export const JOB_TTL_MS = 2 * 3600_000;
 /** Jobs terminados ficam para job_status por um dia. */
@@ -540,6 +542,15 @@ export class AureaMcpRelay extends DurableObject {
       if (result) return result;
     }
     this.jobWaiters.delete(id);
+    // Relatório #15: no iPhone, o que só roda com o Aurea na tela volta como ERRO claro
+    // (antes "Queued…" parecia sucesso e o agente seguia como se o projeto existisse).
+    if (held) return {
+      isError: true,
+      content: [{ type: "text", text: `Open Aurea on the phone and keep it on the screen: this iPhone only runs this call with Aurea open. `
+        + `It stays queued as job_id=${id} and runs as soon as Aurea is on the screen; check it with job_status {"job_id":"${id}"} `
+        + `(expires in ${Math.round(JOB_TTL_MS / 60_000)} min).` }],
+      structuredContent: { queued: true, job_id: id, state: "queued", expiresAt: job.expiresAt, wakeSent: woke > 0, needsAppOnScreen: true },
+    };
     return {
       content: [{ type: "text", text: `Queued as job_id=${id}: ` + (held
           ? "this phone only runs it (or a call before it) with Aurea open on the screen. Ask the person to open Aurea (or tap its notification); "

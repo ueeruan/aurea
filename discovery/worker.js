@@ -82,10 +82,14 @@ export default {
       if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(url.hostname))
         return json({ error: 'https_obrigatorio' }, 403);
       return await handle(req, env, ctx, url);
-    } catch {
+    } catch (e) {
       // Never expose SQL, credentials, URLs or provider bodies in error responses/logs.
-      console.error('aurea: request failed');
-      return json({ error: 'servico_indisponivel' }, 503);
+      // Relatório #16: só a rota e o TIPO do erro (D1 fora, limite...), para achar por que não conecta.
+      let rota = '';
+      try { rota = new URL(req.url).pathname.slice(0, 64); } catch { /* sem rota */ }
+      const msg = String(e?.message ?? ''); const tipo = String(e?.name ?? 'Error').slice(0, 32) + (/D1|D1_/.test(msg) ? ':d1' : /security_storage_unavailable/.test(msg) ? ':limites' : '');
+      console.error(JSON.stringify({ aurea: 'request failed', rota, tipo }));
+      return json({ error: 'servico_indisponivel' }, 503, { 'retry-after': '30' });
     }
   },
 };

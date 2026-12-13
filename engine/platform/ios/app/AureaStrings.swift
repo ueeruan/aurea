@@ -11548,6 +11548,7 @@ enum AureaText {
         "fxl_l1_spread_y": "Velocidade de espalhar Y",
         "fx_desc_l1_glow_darks_spread": "As partes escuras se espalham e escurecem em volta.",
         "fx_desc_l1_glow_noise_spread": "Brilho com ruído que se espalha e muda com o tempo.",
+        "fx_desc_l2_glow_rings_color": "Anéis de luz em volta das partes claras, um raio por cor.",
     ] }
     private static let en: [String: String] = joined([
         enPart0,
@@ -22918,6 +22919,7 @@ enum AureaText {
         "fxl_l1_spread_y": "Spread speed Y",
         "fx_desc_l1_glow_darks_spread": "Dark areas spread and darken their surroundings.",
         "fx_desc_l1_glow_noise_spread": "Glow with noise that spreads and changes over time.",
+        "fx_desc_l2_glow_rings_color": "Rings of light around bright areas, one radius per color.",
     ] }
     private static let es: [String: String] = joined([
         esPart0,
@@ -34288,6 +34290,7 @@ enum AureaText {
         "fxl_l1_spread_y": "Velocidad de dispersión Y",
         "fx_desc_l1_glow_darks_spread": "Las zonas oscuras se expanden y oscurecen alrededor.",
         "fx_desc_l1_glow_noise_spread": "Brillo con ruido que se dispersa y cambia con el tiempo.",
+        "fx_desc_l2_glow_rings_color": "Anillos de luz alrededor de las zonas claras, un radio por color.",
     ] }
     private static let ru: [String: String] = joined([
         ruPart0,
@@ -45658,6 +45661,7 @@ enum AureaText {
         "fxl_l1_spread_y": "Скорость растекания Y",
         "fx_desc_l1_glow_darks_spread": "Тёмные области растекаются и затемняют окружение.",
         "fx_desc_l1_glow_noise_spread": "Свечение с шумом, который растекается и меняется.",
+        "fx_desc_l2_glow_rings_color": "Кольца света вокруг светлых областей, свой радиус для каждого цвета.",
     ] }
     private static let hi: [String: String] = joined([
         hiPart0,
@@ -57028,6 +57032,7 @@ enum AureaText {
         "fxl_l1_spread_y": "फैलने की गति Y",
         "fx_desc_l1_glow_darks_spread": "अँधेरे हिस्से फैलकर आसपास को गहरा करते हैं।",
         "fx_desc_l1_glow_noise_spread": "शोर के साथ चमक जो फैलती और बदलती है।",
+        "fx_desc_l2_glow_rings_color": "चमकीले हिस्सों के चारों ओर रोशनी के छल्ले, हर रंग का अपना दायरा।",
     ] }
     private static let ar: [String: String] = joined([
         arPart0,
@@ -68398,6 +68403,7 @@ enum AureaText {
         "fxl_l1_spread_y": "سرعة الانتشار Y",
         "fx_desc_l1_glow_darks_spread": "تنتشر المناطق المظلمة وتُعتم ما حولها.",
         "fx_desc_l1_glow_noise_spread": "توهج بضوضاء تنتشر وتتغير مع الوقت.",
+        "fx_desc_l2_glow_rings_color": "حلقات ضوء حول المناطق الساطعة، نصف قطر لكل لون.",
     ] }
     private static let id: [String: String] = joined([
         idPart0,
@@ -79768,6 +79774,7 @@ enum AureaText {
         "fxl_l1_spread_y": "Kecepatan sebar Y",
         "fx_desc_l1_glow_darks_spread": "Area gelap menyebar dan menggelapkan sekitarnya.",
         "fx_desc_l1_glow_noise_spread": "Kilau dengan derau yang menyebar dan berubah seiring waktu.",
+        "fx_desc_l2_glow_rings_color": "Cincin cahaya di sekitar area terang, satu jari-jari per warna.",
     ] }
     private static let zh: [String: String] = joined([
         zhPart0,
@@ -91138,6 +91145,7 @@ enum AureaText {
         "fxl_l1_spread_y": "扩散速度 Y",
         "fx_desc_l1_glow_darks_spread": "暗部扩散并使周围变暗。",
         "fx_desc_l1_glow_noise_spread": "带有随时间扩散变化噪点的光晕。",
+        "fx_desc_l2_glow_rings_color": "亮部周围的光环，每种颜色一个半径。",
     ] }
     private static let plurals: [String: [String: [String: String]]] = [
         "pt-BR": [

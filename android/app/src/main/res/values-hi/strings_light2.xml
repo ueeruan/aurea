@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fx_desc_l2_glow_rings_color">चमकीले हिस्सों के चारों ओर रोशनी के छल्ले, हर रंग का अपना दायरा।</string>
+</resources>

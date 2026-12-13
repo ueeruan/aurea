@@ -2154,6 +2154,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.light.glow_threshold", FxEffectHuman(keywords: "glow brilho luz halo limiar neon", principal: [1, 3, 5])),
     ("aurea.light.glow_noise_spread", FxEffectHuman(keywords: "glow noise brilho ruido fumaca neon atmosfera", principal: [1, 3, 21])),
     ("aurea.light.glow_darks_spread", FxEffectHuman(keywords: "glow darks brilho escuro sombra escurecer", principal: [1, 2, 4])),
+    ("aurea.light.glow_rings_color", FxEffectHuman(keywords: "glow rings aneis brilho halo arco cor", principal: [1, 5, 12])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2950,6 +2951,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.light.glow_threshold", "fx_desc_l1_glow_threshold", FxAllTargets, "glow brilho luz halo limiar neon")
     put("aurea.light.glow_noise_spread", "fx_desc_l1_glow_noise_spread", FxAllTargets, "glow noise brilho ruido fumaca neon atmosfera")
     put("aurea.light.glow_darks_spread", "fx_desc_l1_glow_darks_spread", FxAllTargets, "glow darks brilho escuro sombra escurecer")
+    put("aurea.light.glow_rings_color", "fx_desc_l2_glow_rings_color", FxAllTargets, "glow rings aneis brilho halo arco cor")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

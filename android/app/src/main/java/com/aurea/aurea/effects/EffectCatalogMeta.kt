@@ -698,6 +698,7 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.light.glow_threshold", EffectMeta(R.string.fx_desc_l1_glow_threshold, AllTargets, "glow brilho luz halo limiar neon"))
     put("aurea.light.glow_noise_spread", EffectMeta(R.string.fx_desc_l1_glow_noise_spread, AllTargets, "glow noise brilho ruido fumaca neon atmosfera"))
     put("aurea.light.glow_darks_spread", EffectMeta(R.string.fx_desc_l1_glow_darks_spread, AllTargets, "glow darks brilho escuro sombra escurecer"))
+    put("aurea.light.glow_rings_color", EffectMeta(R.string.fx_desc_l2_glow_rings_color, AllTargets, "glow rings aneis brilho halo arco cor"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1072,7 +1073,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.light.glow", "aurea.light.deep_glow", "aurea.light.glow_scan", "aurea.light.saber",
             "aurea.light.light_burst", "aurea.light.halation", "aurea.light.rays", "aurea.light.sweep",
             "aurea.light.glow_threshold",
-            "aurea.light.glow_noise_spread", "aurea.light.glow_darks_spread"),
+            "aurea.light.glow_noise_spread", "aurea.light.glow_darks_spread",
+            "aurea.light.glow_rings_color"),
         "light" to listOf(
             "aurea.light.spotlight", "aurea.light.lens_flare", "aurea.generate.aurora", "aurea.light.saber",
             "aurea.light.light_burst", "aurea.color.exposure",

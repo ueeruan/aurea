@@ -6419,6 +6419,30 @@ enum EffectI18nTable {
     aurea.light.glow_darks_spread|11|bg_brightness|fxl_background_brightness|
     aurea.light.glow_darks_spread|12|show|fxl_show|fxo_result,fx_limiar
     aurea.light.glow_darks_spread|13|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.light.glow_rings_color|0|background|fxl_background_layer|
+    aurea.light.glow_rings_color|1|brightness|fxo_tracery_brightness|
+    aurea.light.glow_rings_color|2|color|fxl_color|
+    aurea.light.glow_rings_color|3|threshold|fx_limiar|
+    aurea.light.glow_rings_color|4|threshold_add_color|fxl_l1_threshold_add|
+    aurea.light.glow_rings_color|5|glow_width|fxl_glow_width|
+    aurea.light.glow_rings_color|6|width_x|fxl_width_x|
+    aurea.light.glow_rings_color|7|width_y|fxl_width_y|
+    aurea.light.glow_rings_color|8|width_red|fxl_red_width|
+    aurea.light.glow_rings_color|9|width_green|fxl_green_width|
+    aurea.light.glow_rings_color|10|width_blue|fxl_blue_width|
+    aurea.light.glow_rings_color|11|subpixel|fxl_115_subpixel|
+    aurea.light.glow_rings_color|12|thickness_red|fxl_red_thickness|
+    aurea.light.glow_rings_color|13|thickness_green|fxl_green_thickness|
+    aurea.light.glow_rings_color|14|thickness_blue|fxl_blue_thickness|
+    aurea.light.glow_rings_color|15|show|fxl_show|fxo_result,fx_limiar
+    aurea.light.glow_rings_color|16|combine|fxl_t3_combine|fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.light.glow_rings_color|17|affect_alpha|fxl_l1_affect_alpha|
+    aurea.light.glow_rings_color|18|glow_from_alpha|fxl_l1_glow_from_alpha|
+    aurea.light.glow_rings_color|19|glow_under_source|fxl_l1_glow_under|
+    aurea.light.glow_rings_color|20|light_background|fxl_l1_light_bg|
+    aurea.light.glow_rings_color|21|source_opacity|fxl_source_opacity|
+    aurea.light.glow_rings_color|22|bg_brightness|fxl_background_brightness|
+    aurea.light.glow_rings_color|23|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     """
 
     /// "typeId#índice" → dica do parâmetro.

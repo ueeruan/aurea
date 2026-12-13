@@ -2515,6 +2515,7 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.light.glow_threshold", EffectHuman(keywords = "glow brilho luz halo limiar neon", principal = listOf(1, 3, 5)))
     put("aurea.light.glow_noise_spread", EffectHuman(keywords = "glow noise brilho ruido fumaca neon atmosfera", principal = listOf(1, 3, 21)))
     put("aurea.light.glow_darks_spread", EffectHuman(keywords = "glow darks brilho escuro sombra escurecer", principal = listOf(1, 2, 4)))
+    put("aurea.light.glow_rings_color", EffectHuman(keywords = "glow rings aneis brilho halo arco cor", principal = listOf(1, 5, 12)))
 }
 
 /**

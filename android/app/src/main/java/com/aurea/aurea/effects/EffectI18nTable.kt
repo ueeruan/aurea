@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(12804).apply {
+        HashMap<Long, IntArray>(12852).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -6627,6 +6627,30 @@ internal object EffectI18nTable {
         m.put("aurea.light.glow_darks_spread", 11, /* bg_brightness */ intArrayOf(R.string.fxl_background_brightness))
         m.put("aurea.light.glow_darks_spread", 12, /* show */ intArrayOf(R.string.fxl_show, R.string.fxo_result, R.string.fx_limiar))
         m.put("aurea.light.glow_darks_spread", 13, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.light.glow_rings_color", 0, /* background */ intArrayOf(R.string.fxl_background_layer))
+        m.put("aurea.light.glow_rings_color", 1, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.light.glow_rings_color", 2, /* color */ intArrayOf(R.string.fxl_color))
+        m.put("aurea.light.glow_rings_color", 3, /* threshold */ intArrayOf(R.string.fx_limiar))
+        m.put("aurea.light.glow_rings_color", 4, /* threshold_add_color */ intArrayOf(R.string.fxl_l1_threshold_add))
+        m.put("aurea.light.glow_rings_color", 5, /* glow_width */ intArrayOf(R.string.fxl_glow_width))
+        m.put("aurea.light.glow_rings_color", 6, /* width_x */ intArrayOf(R.string.fxl_width_x))
+        m.put("aurea.light.glow_rings_color", 7, /* width_y */ intArrayOf(R.string.fxl_width_y))
+        m.put("aurea.light.glow_rings_color", 8, /* width_red */ intArrayOf(R.string.fxl_red_width))
+        m.put("aurea.light.glow_rings_color", 9, /* width_green */ intArrayOf(R.string.fxl_green_width))
+        m.put("aurea.light.glow_rings_color", 10, /* width_blue */ intArrayOf(R.string.fxl_blue_width))
+        m.put("aurea.light.glow_rings_color", 11, /* subpixel */ intArrayOf(R.string.fxl_115_subpixel))
+        m.put("aurea.light.glow_rings_color", 12, /* thickness_red */ intArrayOf(R.string.fxl_red_thickness))
+        m.put("aurea.light.glow_rings_color", 13, /* thickness_green */ intArrayOf(R.string.fxl_green_thickness))
+        m.put("aurea.light.glow_rings_color", 14, /* thickness_blue */ intArrayOf(R.string.fxl_blue_thickness))
+        m.put("aurea.light.glow_rings_color", 15, /* show */ intArrayOf(R.string.fxl_show, R.string.fxo_result, R.string.fx_limiar))
+        m.put("aurea.light.glow_rings_color", 16, /* combine */ intArrayOf(R.string.fxl_t3_combine, R.string.fxo_multiply, R.string.fxo_add_2, R.string.fxo_screen, R.string.fxo_difference, R.string.fxo_overlay))
+        m.put("aurea.light.glow_rings_color", 17, /* affect_alpha */ intArrayOf(R.string.fxl_l1_affect_alpha))
+        m.put("aurea.light.glow_rings_color", 18, /* glow_from_alpha */ intArrayOf(R.string.fxl_l1_glow_from_alpha))
+        m.put("aurea.light.glow_rings_color", 19, /* glow_under_source */ intArrayOf(R.string.fxl_l1_glow_under))
+        m.put("aurea.light.glow_rings_color", 20, /* light_background */ intArrayOf(R.string.fxl_l1_light_bg))
+        m.put("aurea.light.glow_rings_color", 21, /* source_opacity */ intArrayOf(R.string.fxl_source_opacity))
+        m.put("aurea.light.glow_rings_color", 22, /* bg_brightness */ intArrayOf(R.string.fxl_background_brightness))
+        m.put("aurea.light.glow_rings_color", 23, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */

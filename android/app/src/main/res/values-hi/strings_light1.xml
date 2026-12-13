@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_threshold_add">सीमा में जोड़ा रंग</string>
+    <string name="fxl_l1_affect_alpha">अल्फ़ा पर असर</string>
+    <string name="fxl_l1_glow_from_alpha">अल्फ़ा से चमक</string>
+    <string name="fxl_l1_glow_under">स्रोत के नीचे चमक</string>
+    <string name="fxl_l1_light_bg">बैकग्राउंड रोशन करें</string>
+    <string name="fx_desc_l1_glow_threshold">चमकीले हिस्सों से निकलती चमक, हर चैनल की चौड़ाई और रंग के साथ।</string>
+</resources>

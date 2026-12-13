@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1b: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_noise_amp">Noise amplitude</string>
+    <string name="fxl_l1_freq_rel_y">Relative Y frequency</string>
+    <string name="fxl_l1_spread_x">Spread speed X</string>
+    <string name="fxl_l1_spread_y">Spread speed Y</string>
+    <string name="fx_desc_l1_glow_darks_spread">Dark areas spread and darken their surroundings.</string>
+    <string name="fx_desc_l1_glow_noise_spread">Glow with noise that spreads and changes over time.</string>
+</resources>

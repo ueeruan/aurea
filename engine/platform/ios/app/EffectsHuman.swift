@@ -2151,6 +2151,9 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.time.flicker_match_matte", FxEffectHuman(keywords: "flicker match matte casar piscar fosco", principal: [0, 1, 2])),
     ("aurea.time.flicker_match_matte_color", FxEffectHuman(keywords: "flicker match matte color casar piscar fosco cor", principal: [0, 1, 2])),
     ("aurea.time.motion_detect_frames", FxEffectHuman(keywords: "motion detect detectar movimento diferenca quadros", principal: [0, 1, 5])),
+    ("aurea.light.glow_threshold", FxEffectHuman(keywords: "glow brilho luz halo limiar neon", principal: [1, 3, 5])),
+    ("aurea.light.glow_noise_spread", FxEffectHuman(keywords: "glow noise brilho ruido fumaca neon atmosfera", principal: [1, 3, 21])),
+    ("aurea.light.glow_darks_spread", FxEffectHuman(keywords: "glow darks brilho escuro sombra escurecer", principal: [1, 2, 4])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2944,6 +2947,9 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.time.flicker_match_matte", "fx_desc_t2_flicker_match_matte", FxAllTargets, "flicker match matte casar piscar fosco")
     put("aurea.time.flicker_match_matte_color", "fx_desc_t2_flicker_match_matte_color", FxAllTargets, "flicker match matte color casar piscar fosco cor")
     put("aurea.time.motion_detect_frames", "fx_desc_t3_motion_detect_frames", FxAllTargets, "motion detect detectar movimento diferenca quadros")
+    put("aurea.light.glow_threshold", "fx_desc_l1_glow_threshold", FxAllTargets, "glow brilho luz halo limiar neon")
+    put("aurea.light.glow_noise_spread", "fx_desc_l1_glow_noise_spread", FxAllTargets, "glow noise brilho ruido fumaca neon atmosfera")
+    put("aurea.light.glow_darks_spread", "fx_desc_l1_glow_darks_spread", FxAllTargets, "glow darks brilho escuro sombra escurecer")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_threshold_add">阈值附加颜色</string>
+    <string name="fxl_l1_affect_alpha">影响 Alpha</string>
+    <string name="fxl_l1_glow_from_alpha">从 Alpha 发光</string>
+    <string name="fxl_l1_glow_under">光晕在源之下</string>
+    <string name="fxl_l1_light_bg">照亮背景</string>
+    <string name="fx_desc_l1_glow_threshold">从亮部发出的光晕，可按通道设置宽度和颜色。</string>
+</resources>

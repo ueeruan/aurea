@@ -695,6 +695,9 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.time.flicker_match_matte", EffectMeta(R.string.fx_desc_t2_flicker_match_matte, AllTargets, "flicker match matte casar piscar fosco"))
     put("aurea.time.flicker_match_matte_color", EffectMeta(R.string.fx_desc_t2_flicker_match_matte_color, AllTargets, "flicker match matte color casar piscar fosco cor"))
     put("aurea.time.motion_detect_frames", EffectMeta(R.string.fx_desc_t3_motion_detect_frames, AllTargets, "motion detect detectar movimento diferenca quadros"))
+    put("aurea.light.glow_threshold", EffectMeta(R.string.fx_desc_l1_glow_threshold, AllTargets, "glow brilho luz halo limiar neon"))
+    put("aurea.light.glow_noise_spread", EffectMeta(R.string.fx_desc_l1_glow_noise_spread, AllTargets, "glow noise brilho ruido fumaca neon atmosfera"))
+    put("aurea.light.glow_darks_spread", EffectMeta(R.string.fx_desc_l1_glow_darks_spread, AllTargets, "glow darks brilho escuro sombra escurecer"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1068,7 +1071,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "glow" to listOf(
             "aurea.light.glow", "aurea.light.deep_glow", "aurea.light.glow_scan", "aurea.light.saber",
             "aurea.light.light_burst", "aurea.light.halation", "aurea.light.rays", "aurea.light.sweep",
-        ),
+            "aurea.light.glow_threshold",
+            "aurea.light.glow_noise_spread", "aurea.light.glow_darks_spread"),
         "light" to listOf(
             "aurea.light.spotlight", "aurea.light.lens_flare", "aurea.generate.aurora", "aurea.light.saber",
             "aurea.light.light_burst", "aurea.color.exposure",

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_threshold_add">Threshold add color</string>
+    <string name="fxl_l1_affect_alpha">Affect alpha</string>
+    <string name="fxl_l1_glow_from_alpha">Glow from alpha</string>
+    <string name="fxl_l1_glow_under">Glow under source</string>
+    <string name="fxl_l1_light_bg">Light background</string>
+    <string name="fx_desc_l1_glow_threshold">Glow from the bright areas, with width and color per channel.</string>
+</resources>

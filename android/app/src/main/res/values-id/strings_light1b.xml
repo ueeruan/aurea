@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1b: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_noise_amp">Amplitudo derau</string>
+    <string name="fxl_l1_freq_rel_y">Frekuensi Y relatif</string>
+    <string name="fxl_l1_spread_x">Kecepatan sebar X</string>
+    <string name="fxl_l1_spread_y">Kecepatan sebar Y</string>
+    <string name="fx_desc_l1_glow_darks_spread">Area gelap menyebar dan menggelapkan sekitarnya.</string>
+    <string name="fx_desc_l1_glow_noise_spread">Kilau dengan derau yang menyebar dan berubah seiring waktu.</string>
+</resources>

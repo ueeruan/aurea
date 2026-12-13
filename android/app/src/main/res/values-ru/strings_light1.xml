@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_threshold_add">Цвет, добавляемый к порогу</string>
+    <string name="fxl_l1_affect_alpha">Влиять на альфу</string>
+    <string name="fxl_l1_glow_from_alpha">Свечение из альфы</string>
+    <string name="fxl_l1_glow_under">Свечение под источником</string>
+    <string name="fxl_l1_light_bg">Освещать фон</string>
+    <string name="fx_desc_l1_glow_threshold">Свечение от светлых областей с шириной и цветом по каналам.</string>
+</resources>

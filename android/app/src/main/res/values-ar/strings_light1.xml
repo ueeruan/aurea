@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_threshold_add">لون مضاف إلى العتبة</string>
+    <string name="fxl_l1_affect_alpha">التأثير على الألفا</string>
+    <string name="fxl_l1_glow_from_alpha">توهج من الألفا</string>
+    <string name="fxl_l1_glow_under">توهج تحت المصدر</string>
+    <string name="fxl_l1_light_bg">إضاءة الخلفية</string>
+    <string name="fx_desc_l1_glow_threshold">توهج ينبع من المناطق الساطعة بعرض ولون لكل قناة.</string>
+</resources>

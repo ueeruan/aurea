@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1b: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_noise_amp">शोर का आयाम</string>
+    <string name="fxl_l1_freq_rel_y">सापेक्ष Y आवृत्ति</string>
+    <string name="fxl_l1_spread_x">फैलने की गति X</string>
+    <string name="fxl_l1_spread_y">फैलने की गति Y</string>
+    <string name="fx_desc_l1_glow_darks_spread">अँधेरे हिस्से फैलकर आसपास को गहरा करते हैं।</string>
+    <string name="fx_desc_l1_glow_noise_spread">शोर के साथ चमक जो फैलती और बदलती है।</string>
+</resources>

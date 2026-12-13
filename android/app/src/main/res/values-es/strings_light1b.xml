@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1b: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_noise_amp">Amplitud del ruido</string>
+    <string name="fxl_l1_freq_rel_y">Frecuencia Y relativa</string>
+    <string name="fxl_l1_spread_x">Velocidad de dispersión X</string>
+    <string name="fxl_l1_spread_y">Velocidad de dispersión Y</string>
+    <string name="fx_desc_l1_glow_darks_spread">Las zonas oscuras se expanden y oscurecen alrededor.</string>
+    <string name="fx_desc_l1_glow_noise_spread">Brillo con ruido que se dispersa y cambia con el tiempo.</string>
+</resources>

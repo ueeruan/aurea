@@ -7959,5 +7959,32 @@
  },
  "Só o movimento": {
   "en": "Motion only", "es": "Solo el movimiento", "ru": "Только движение", "hi": "केवल गति", "id": "Hanya gerakan", "ar": "الحركة فقط", "zh": "仅运动"
+ },
+ "Cor somada ao limiar": {
+  "en": "Threshold add color", "es": "Color sumado al umbral", "ru": "Цвет, добавляемый к порогу", "hi": "सीमा में जोड़ा रंग", "id": "Warna tambahan ambang", "ar": "لون مضاف إلى العتبة", "zh": "阈值附加颜色"
+ },
+ "Afetar o alfa": {
+  "en": "Affect alpha", "es": "Afectar el alfa", "ru": "Влиять на альфу", "hi": "अल्फ़ा पर असर", "id": "Pengaruhi alfa", "ar": "التأثير على الألفا", "zh": "影响 Alpha"
+ },
+ "Brilho do alfa": {
+  "en": "Glow from alpha", "es": "Brillo desde el alfa", "ru": "Свечение из альфы", "hi": "अल्फ़ा से चमक", "id": "Kilau dari alfa", "ar": "توهج من الألفا", "zh": "从 Alpha 发光"
+ },
+ "Brilho sob a fonte": {
+  "en": "Glow under source", "es": "Brillo bajo la fuente", "ru": "Свечение под источником", "hi": "स्रोत के नीचे चमक", "id": "Kilau di bawah sumber", "ar": "توهج تحت المصدر", "zh": "光晕在源之下"
+ },
+ "Iluminar o fundo": {
+  "en": "Light background", "es": "Iluminar el fondo", "ru": "Освещать фон", "hi": "बैकग्राउंड रोशन करें", "id": "Terangi latar", "ar": "إضاءة الخلفية", "zh": "照亮背景"
+ },
+ "Amplitude do ruído": {
+  "en": "Noise amplitude", "es": "Amplitud del ruido", "ru": "Амплитуда шума", "hi": "शोर का आयाम", "id": "Amplitudo derau", "ar": "سعة الضوضاء", "zh": "噪点幅度"
+ },
+ "Frequência Y relativa": {
+  "en": "Relative Y frequency", "es": "Frecuencia Y relativa", "ru": "Относительная частота Y", "hi": "सापेक्ष Y आवृत्ति", "id": "Frekuensi Y relatif", "ar": "تردد Y النسبي", "zh": "相对 Y 频率"
+ },
+ "Velocidade de espalhar X": {
+  "en": "Spread speed X", "es": "Velocidad de dispersión X", "ru": "Скорость растекания X", "hi": "फैलने की गति X", "id": "Kecepatan sebar X", "ar": "سرعة الانتشار X", "zh": "扩散速度 X"
+ },
+ "Velocidade de espalhar Y": {
+  "en": "Spread speed Y", "es": "Velocidad de dispersión Y", "ru": "Скорость растекания Y", "hi": "फैलने की गति Y", "id": "Kecepatan sebar Y", "ar": "سرعة الانتشار Y", "zh": "扩散速度 Y"
  }
 }

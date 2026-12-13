@@ -6351,6 +6351,74 @@ enum EffectI18nTable {
     aurea.time.motion_detect_frames|5|combine|fxl_t3_combine|fxl_t3_motion_only,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay,fxo_subtract
     aurea.time.motion_detect_frames|6|input_opacity|fxl_input_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     aurea.time.motion_detect_frames|7|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.light.glow_threshold|0|background|fxl_background_layer|
+    aurea.light.glow_threshold|1|brightness|fxo_tracery_brightness|
+    aurea.light.glow_threshold|2|color|fxl_color|
+    aurea.light.glow_threshold|3|threshold|fx_limiar|
+    aurea.light.glow_threshold|4|threshold_add_color|fxl_l1_threshold_add|
+    aurea.light.glow_threshold|5|glow_width|fxl_glow_width|
+    aurea.light.glow_threshold|6|width_x|fxl_width_x|
+    aurea.light.glow_threshold|7|width_y|fxl_width_y|
+    aurea.light.glow_threshold|8|width_red|fxl_red_width|
+    aurea.light.glow_threshold|9|width_green|fxl_green_width|
+    aurea.light.glow_threshold|10|width_blue|fxl_blue_width|
+    aurea.light.glow_threshold|11|subpixel|fxl_115_subpixel|
+    aurea.light.glow_threshold|12|show|fxl_show|fxo_result,fx_limiar
+    aurea.light.glow_threshold|13|combine|fxl_t3_combine|fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.light.glow_threshold|14|edge_mode|fxl_border|fxo_transparent,fxo_reflect
+    aurea.light.glow_threshold|15|affect_alpha|fxl_l1_affect_alpha|
+    aurea.light.glow_threshold|16|glow_from_alpha|fxl_l1_glow_from_alpha|
+    aurea.light.glow_threshold|17|glow_under_source|fxl_l1_glow_under|
+    aurea.light.glow_threshold|18|light_background|fxl_l1_light_bg|
+    aurea.light.glow_threshold|19|source_opacity|fxl_source_opacity|
+    aurea.light.glow_threshold|20|bg_brightness|fxl_background_brightness|
+    aurea.light.glow_threshold|21|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.light.glow_noise_spread|0|background|fxl_background_layer|
+    aurea.light.glow_noise_spread|1|brightness|fxo_tracery_brightness|
+    aurea.light.glow_noise_spread|2|color|fxl_color|
+    aurea.light.glow_noise_spread|3|threshold|fx_limiar|
+    aurea.light.glow_noise_spread|4|threshold_add_color|fxl_l1_threshold_add|
+    aurea.light.glow_noise_spread|5|glow_width|fxl_glow_width|
+    aurea.light.glow_noise_spread|6|width_x|fxl_width_x|
+    aurea.light.glow_noise_spread|7|width_y|fxl_width_y|
+    aurea.light.glow_noise_spread|8|width_red|fxl_red_width|
+    aurea.light.glow_noise_spread|9|width_green|fxl_green_width|
+    aurea.light.glow_noise_spread|10|width_blue|fxl_blue_width|
+    aurea.light.glow_noise_spread|11|subpixel|fxl_115_subpixel|
+    aurea.light.glow_noise_spread|12|show|fxl_show|fxo_result,fx_limiar
+    aurea.light.glow_noise_spread|13|combine|fxl_t3_combine|fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.light.glow_noise_spread|14|edge_mode|fxl_border|fxo_transparent,fxo_reflect
+    aurea.light.glow_noise_spread|15|affect_alpha|fxl_l1_affect_alpha|
+    aurea.light.glow_noise_spread|16|glow_from_alpha|fxl_l1_glow_from_alpha|
+    aurea.light.glow_noise_spread|17|glow_under_source|fxl_l1_glow_under|
+    aurea.light.glow_noise_spread|18|light_background|fxl_l1_light_bg|
+    aurea.light.glow_noise_spread|19|source_opacity|fxl_source_opacity|
+    aurea.light.glow_noise_spread|20|bg_brightness|fxl_background_brightness|
+    aurea.light.glow_noise_spread|21|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.light.glow_noise_spread|22|noise_amplitude|fxl_l1_noise_amp|
+    aurea.light.glow_noise_spread|23|noise_frequency|fxl_noise_frequency|
+    aurea.light.glow_noise_spread|24|noise_freq_rel_y|fxl_l1_freq_rel_y|
+    aurea.light.glow_noise_spread|25|noise_octaves|fx045g_noise_octaves|
+    aurea.light.glow_noise_spread|26|noise_seed|fxl_seed|
+    aurea.light.glow_noise_spread|27|noise_shift_x|fxl_cp_noise_shift_x|
+    aurea.light.glow_noise_spread|28|noise_shift_y|fxl_cp_noise_shift_y|
+    aurea.light.glow_noise_spread|29|spread_speed_x|fxl_l1_spread_x|
+    aurea.light.glow_noise_spread|30|spread_speed_y|fxl_l1_spread_y|
+    aurea.light.glow_noise_spread|31|jitter_frames|fxl_s4_jitter|
+    aurea.light.glow_darks_spread|0|background|fxl_background_layer|
+    aurea.light.glow_darks_spread|1|darkness|fxl_115_darkness|
+    aurea.light.glow_darks_spread|2|threshold|fx_limiar|
+    aurea.light.glow_darks_spread|3|glow_saturation|fx_saturacao|
+    aurea.light.glow_darks_spread|4|glow_width|fxl_glow_width|
+    aurea.light.glow_darks_spread|5|width_x|fxl_width_x|
+    aurea.light.glow_darks_spread|6|width_y|fxl_width_y|
+    aurea.light.glow_darks_spread|7|subpixel|fxl_115_subpixel|
+    aurea.light.glow_darks_spread|8|glow_from_alpha|fxl_l1_glow_from_alpha|
+    aurea.light.glow_darks_spread|9|glow_under_source|fxl_l1_glow_under|
+    aurea.light.glow_darks_spread|10|source_opacity|fxl_source_opacity|
+    aurea.light.glow_darks_spread|11|bg_brightness|fxl_background_brightness|
+    aurea.light.glow_darks_spread|12|show|fxl_show|fxo_result,fx_limiar
+    aurea.light.glow_darks_spread|13|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     """
 
     /// "typeId#índice" → dica do parâmetro.

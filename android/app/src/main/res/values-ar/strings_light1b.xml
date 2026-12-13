@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1b: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_noise_amp">سعة الضوضاء</string>
+    <string name="fxl_l1_freq_rel_y">تردد Y النسبي</string>
+    <string name="fxl_l1_spread_x">سرعة الانتشار X</string>
+    <string name="fxl_l1_spread_y">سرعة الانتشار Y</string>
+    <string name="fx_desc_l1_glow_darks_spread">تنتشر المناطق المظلمة وتُعتم ما حولها.</string>
+    <string name="fx_desc_l1_glow_noise_spread">توهج بضوضاء تنتشر وتتغير مع الوقت.</string>
+</resources>

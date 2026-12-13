@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1b: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_noise_amp">噪点幅度</string>
+    <string name="fxl_l1_freq_rel_y">相对 Y 频率</string>
+    <string name="fxl_l1_spread_x">扩散速度 X</string>
+    <string name="fxl_l1_spread_y">扩散速度 Y</string>
+    <string name="fx_desc_l1_glow_darks_spread">暗部扩散并使周围变暗。</string>
+    <string name="fx_desc_l1_glow_noise_spread">带有随时间扩散变化噪点的光晕。</string>
+</resources>

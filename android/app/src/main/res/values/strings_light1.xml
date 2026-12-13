@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_threshold_add">Cor somada ao limiar</string>
+    <string name="fxl_l1_affect_alpha">Afetar o alfa</string>
+    <string name="fxl_l1_glow_from_alpha">Brilho do alfa</string>
+    <string name="fxl_l1_glow_under">Brilho sob a fonte</string>
+    <string name="fxl_l1_light_bg">Iluminar o fundo</string>
+    <string name="fx_desc_l1_glow_threshold">Brilho que nasce das partes claras, com largura e cor por canal.</string>
+</resources>

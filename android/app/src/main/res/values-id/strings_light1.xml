@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l1_threshold_add">Warna tambahan ambang</string>
+    <string name="fxl_l1_affect_alpha">Pengaruhi alfa</string>
+    <string name="fxl_l1_glow_from_alpha">Kilau dari alfa</string>
+    <string name="fxl_l1_glow_under">Kilau di bawah sumber</string>
+    <string name="fxl_l1_light_bg">Terangi latar</string>
+    <string name="fx_desc_l1_glow_threshold">Kilau dari area terang, dengan lebar dan warna per kanal.</string>
+</resources>
